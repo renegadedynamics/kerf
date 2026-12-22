@@ -292,7 +292,7 @@ public class GeomAPI_IntSSOracleTests(ITestOutputHelper output) : IDisposable
     private static N.gp_Ax3 NativeAx3(Oracle theO, in Point3D theCentre, double theRange)
     {
         Direction3D aN = Oracle.Settled(theO.Dir());
-        Direction3D aX = Oracle.Settled(new Direction3D(new Vector3D(aN).Crossed(new Vector3D(theO.Dir()))));
+        Direction3D aX = Oracle.Settled(new Direction3D(new Vector3D(aN).Cross(new Vector3D(theO.Dir()))));
         var anAx = new CoordinateSystem(new Point3D(theCentre.X + theO.Real(-theRange, theRange), theCentre.Y + theO.Real(-theRange, theRange),
                                          theCentre.Z + theO.Real(-theRange, theRange)), aN, aX);
         return Oracle.ToNative(anAx);
@@ -429,8 +429,8 @@ public class GeomAPI_IntSSOracleTests(ITestOutputHelper output) : IDisposable
             {
                 int aK1 = i % 5, aK2 = (i / 5) % 5, aCase = i / 25;
                 Direction3D aN1 = Oracle.Settled(anO.Dir()), aN2 = Oracle.Settled(anO.Dir());
-                Direction3D aX1 = Oracle.Settled(new Direction3D(new Vector3D(aN1).Crossed(new Vector3D(anO.Dir()))));
-                Direction3D aX2 = Oracle.Settled(new Direction3D(new Vector3D(aN2).Crossed(new Vector3D(anO.Dir()))));
+                Direction3D aX1 = Oracle.Settled(new Direction3D(new Vector3D(aN1).Cross(new Vector3D(anO.Dir()))));
+                Direction3D aX2 = Oracle.Settled(new Direction3D(new Vector3D(aN2).Cross(new Vector3D(anO.Dir()))));
                 var anAx1 = new CoordinateSystem(new Point3D(anO.Real(-1, 1), anO.Real(-1, 1), anO.Real(-1, 1)), aN1, aX1);
                 var anAx2 = new CoordinateSystem(new Point3D(anO.Real(-1, 1), anO.Real(-1, 1), anO.Real(-1, 1)), aN2, aX2);
                 double aR1 = Math.Round(anO.Real(0.5, 3), 3), aR2 = Math.Round(anO.Real(0.5, 3), 3);
@@ -438,21 +438,21 @@ public class GeomAPI_IntSSOracleTests(ITestOutputHelper output) : IDisposable
                 switch (aCase)
                 {
                     case 1:
-                        anAx2 = new CoordinateSystem(anAx1.Location.Translated(new Vector3D(anAx1.Direction) * anO.Real(-2, 2)),
-                                           anAx1.Direction, anAx1.XDirection);
+                        anAx2 = new CoordinateSystem(anAx1.Origin.Translated(new Vector3D(anAx1.ZDirection) * anO.Real(-2, 2)),
+                                           anAx1.ZDirection, anAx1.XDirection);
                         break;
                     case 2:
-                        anAx2 = new CoordinateSystem(anAx1.Location.Translated(new Vector3D(anAx1.XDirection) * anO.Real(-2, 2)),
-                                           anAx1.Direction, anAx1.XDirection);
+                        anAx2 = new CoordinateSystem(anAx1.Origin.Translated(new Vector3D(anAx1.XDirection) * anO.Real(-2, 2)),
+                                           anAx1.ZDirection, anAx1.XDirection);
                         break;
                     case 3:
-                        anAx2 = aK1 == 4 || aK2 == 4 ? anAx1 : new CoordinateSystem(anAx1.Location, anAx2.Direction, anAx2.XDirection);
+                        anAx2 = aK1 == 4 || aK2 == 4 ? anAx1 : new CoordinateSystem(anAx1.Origin, anAx2.ZDirection, anAx2.XDirection);
                         aR1 = aK1 == 2 ? 0.0 : aR1;
                         aR2 = aK2 == 2 ? 0.0 : aR2;
                         break;
                     case 4:
-                        anAx2 = new CoordinateSystem(anAx1.Location.Translated(new Vector3D(anAx1.XDirection) * (aR1 + aR2)),
-                                           anAx1.Direction, anAx1.XDirection);
+                        anAx2 = new CoordinateSystem(anAx1.Origin.Translated(new Vector3D(anAx1.XDirection) * (aR1 + aR2)),
+                                           anAx1.ZDirection, anAx1.XDirection);
                         break;
                 }
                 N.Geom_Surface Make(int theKind, in CoordinateSystem theAx, double theR, double theAng)

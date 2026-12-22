@@ -34,7 +34,7 @@ internal sealed class SphereBounds : SurfaceBounds.ISurfaceEvaluator
     {
         Box box = new();
         Sphere3D sphere = _geom.Sphere;
-        Point3D p = sphere.Location;
+        Point3D p = sphere.Origin;
         double r = sphere.Radius;
         box.Update(p.X - r, p.Y - r, p.Z - r, p.X + r, p.Y + r, p.Z + r);
         box.Enlarge(tol);
@@ -49,7 +49,7 @@ internal sealed class SphereBounds : SurfaceBounds.ISurfaceEvaluator
                                       double vMax,
                                       ref Box box)
     {
-        Point3D p = sphere.Location;
+        Point3D p = sphere.Origin;
         double r = sphere.Radius;
 
         double xmin = p.X - r;
@@ -71,7 +71,7 @@ internal sealed class SphereBounds : SurfaceBounds.ISurfaceEvaluator
         // Check 6 extremal points (axis-aligned extrema of the full sphere).
         double u, v;
         double umax = uMin + 2.0 * M_PI;
-        CoordinateSystem pos = sphere.Position;
+        CoordinateSystem pos = sphere.CoordinateSystem;
         Point3D pExt = p;
 
         // -X extremum

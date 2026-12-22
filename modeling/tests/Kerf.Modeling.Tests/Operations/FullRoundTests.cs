@@ -14,11 +14,11 @@ public class FullRoundTests(ITestOutputHelper output)
 {
     private static Point3D P(double x, double y) => new(x, y, 0);
 
-    private static Edge RoundOf(Sketch rounded) => rounded.Edges().Where(GeomType.Circle).Single();
+    private static Edge RoundOf(Sketch rounded) => rounded.Edges().Where(GeometryKind.Circle).Single();
 
     // The round among arcs: the one not centred where the face's own arcs are
     private static Edge NewArc(Sketch rounded, params Point3D[] oldCentres) =>
-        rounded.Edges().Where(GeomType.Circle).Where(e => oldCentres.All(c => e.ArcCenter!.Value.DistanceTo(c) > 1e-6)).Single();
+        rounded.Edges().Where(GeometryKind.Circle).Where(e => oldCentres.All(c => e.ArcCenter!.Value.DistanceTo(c) > 1e-6)).Single();
 
     private static void AssertCircle(Sketch rounded, double x, double y, double r, double size, params Point3D[] oldCentres)
     {
@@ -94,16 +94,16 @@ public class FullRoundTests(ITestOutputHelper output)
         foreach (var (width, height, angle, _) in Trapezoids())
         {
             var exact = Independent.FullRound(width, 0, height, angle);
-            Sketch trapezoid = new Trapezoid(width, height, angle, align: new Alignment(Align.Center, Align.Min));
+            Sketch trapezoid = new Trapezoid(width, height, Angle.FromDegrees(angle), align: new Alignment(Align.Center, Align.Minimum));
             if (Math.Abs(exact.Tangent) < 1e-9 * height)
                 continue;   // touching at the bottom corners: on the edge of taking a round
             if (exact.Tangent <= 0)
             {
                 // The circle touches the sides' lines below the bottom: no round
-                Assert.Equal(ModelingDiagnostics.NoSolution, FullRound(trapezoid.Edges().OrderBy(Axis.Y)[^1], trapezoid).Error!.Code);
+                Assert.Equal(ModelingDiagnostics.NoSolution, FullRound(trapezoid.Edges().OrderBy(Axis3D.YAxis)[^1], trapezoid).Error!.Code);
                 continue;
             }
-            var rounded = FullRound(trapezoid.Edges().OrderBy(Axis.Y)[^1], trapezoid).Value;
+            var rounded = FullRound(trapezoid.Edges().OrderBy(Axis3D.YAxis)[^1], trapezoid).Value;
             var round = RoundOf(rounded);
             double size = Math.Max(width, height);
             worst = Math.Max(worst, Math.Max(Math.Abs(round.Radius!.Value - exact.Radius), Math.Abs(round.ArcCenter!.Value.Y - exact.Centre)) / size);
@@ -128,12 +128,12 @@ public class FullRoundTests(ITestOutputHelper output)
                     const double width = 2;
                     if (Math.Abs(left + right - 180) < 1e-9)
                         continue;   // parallel sides, a parallelogram: Parallel_neighbours_take_a_semicircle
-                    var made = MakeTrapezoid(width, height, left, right, align: new Alignment(Align.Center, Align.Min));
+                    var made = Trapezoid.Make(width, height, Angle.FromDegrees(left), Angle.FromDegrees(right), align: new Alignment(Align.Center, Align.Minimum));
                     if (made.IsFailure)
                         continue;
                     Sketch trapezoid = made.Value;
-                    var bottom = trapezoid.Edges().OrderBy(Axis.Y)[0];
-                    var top = trapezoid.Edges().OrderBy(Axis.Y)[^1];
+                    var bottom = trapezoid.Edges().OrderBy(Axis3D.YAxis)[0];
+                    var top = trapezoid.Edges().OrderBy(Axis3D.YAxis)[^1];
                     foreach (var (end, other) in new[] { (top, bottom), (bottom, top) })
                     {
                         var (q1, q2) = (end.PositionAt(0), end.PositionAt(1));
@@ -167,7 +167,7 @@ public class FullRoundTests(ITestOutputHelper output)
     [Fact]
     public void The_125_high_fin_is_rounded_by_the_touching_circle()
     {
-        Sketch fin = new Trapezoid(2.5, 125, 89.5, align: new Alignment(Align.Center, Align.Min));
+        Sketch fin = new Trapezoid(2.5, 125, Angle.FromDegrees(89.5), align: new Alignment(Align.Center, Align.Minimum));
         var rounded = FullRound(fin.Edges().OrderBy(ShapeKey.Length)[0], fin).Value;
         var exact = Independent.FullRound(2.5, 0, 125, 89.5);
         Assert.Equal(0.1605, exact.Radius, 1e-4);
@@ -188,7 +188,7 @@ public class FullRoundTests(ITestOutputHelper output)
     public void Parallel_neighbours_take_a_semicircle()
     {
         Sketch rect = new Rectangle(34, 10);
-        var end = rect.Edges().GroupBy(Axis.X).First()[0];
+        var end = rect.Edges().GroupBy(Axis3D.XAxis).First()[0];
         var convex = FullRound(end, rect).Value;
         AssertCircle(convex, -12, 0, 5, 34);
         AssertMeetsSmoothly(convex);
@@ -197,8 +197,8 @@ public class FullRoundTests(ITestOutputHelper output)
         AssertCircle(concave, -12, 0, 5, 34);
         Assert.Equal(29 * 10 - Math.PI * 25 / 2, concave.Area, 1e-9);
 
-        var flipped = (Face)(-Face.MakeRect(34, 10));
-        var rounded = FullRound(flipped.Edges().GroupBy(Axis.X).First()[0], flipped).Value;
+        var flipped = (Face)(-global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-34 * 0.5, 34 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value);
+        var rounded = FullRound(flipped.Edges().GroupBy(Axis3D.XAxis).First()[0], flipped).Value;
         AssertCircle(rounded, -12, 0, 5, 34);
         Assert.Equal(flipped.NormalAt(), rounded.SingleFace().NormalAt());
     }
@@ -209,7 +209,7 @@ public class FullRoundTests(ITestOutputHelper output)
     public void A_rounded_trapezoids_area_is_exact()
     {
         const double width = 0.5, height = 1, angle = 82;
-        Sketch trapezoid = new Trapezoid(width, height, angle, align: new Alignment(Align.Center, Align.Min));
+        Sketch trapezoid = new Trapezoid(width, height, Angle.FromDegrees(angle), align: new Alignment(Align.Center, Align.Minimum));
         var exact = Independent.FullRound(width, 0, height, angle);
         double cot = 1 / Math.Tan(angle * Math.PI / 180), halfAtTangent = width / 2 - exact.Tangent * cot;
         double polygon = (width / 2 + halfAtTangent) * exact.Tangent;
@@ -232,7 +232,7 @@ public class FullRoundTests(ITestOutputHelper output)
         Sketch tri = new Triangle(sideA: 10, sideB: 10, sideC: 10);
         var corners = tri.Vertices().Select(v => v.Point).ToList();
         double cx = corners.Average(p => p.X), cy = corners.Average(p => p.Y);
-        var rounded = FullRound(tri.Edges().OrderBy(Axis.X)[0], tri).Value;
+        var rounded = FullRound(tri.Edges().OrderBy(Axis3D.XAxis)[0], tri).Value;
         AssertCircle(rounded, cx, cy, 10 / (2 * Math.Sqrt(3)), 10);
     }
 
@@ -240,15 +240,15 @@ public class FullRoundTests(ITestOutputHelper output)
     [Fact]
     public void A_round_on_another_plane_is_the_same_circle()
     {
-        Sketch trapezoid = new Trapezoid(2.5, 4, 84, align: new Alignment(Align.Center, Align.Min));
+        Sketch trapezoid = new Trapezoid(2.5, 4, Angle.FromDegrees(84), align: new Alignment(Align.Center, Align.Minimum));
         var exact = Independent.FullRound(2.5, 0, 4, 84);
-        foreach (var plane in new[] { Plane.XZ, Plane.YZ, new Plane(new Point3D(1, 2, 3), new Vector3D(1, 1, 0), new Vector3D(1, -1, 1)) })
+        foreach (Frame3D plane in new[] { Frame3D.XZ, Frame3D.YZ, Frame3D.At(new Point3D(1, 2, 3), new Vector3D(1, 1, 0), new Vector3D(1, -1, 1)) })
         {
             Sketch moved = plane * trapezoid;
             var rounded = FullRound(moved.Edges().OrderBy(ShapeKey.Length)[0], moved).Value;
             var round = RoundOf(rounded);
             Assert.Equal(exact.Radius, round.Radius!.Value, 1e-12 * 4);
-            Assert.True(round.ArcCenter!.Value.DistanceTo(plane.FromLocalCoords(new Point3D(0, exact.Centre, 0))) <= 1e-12 * 4);
+            Assert.True(round.ArcCenter!.Value.DistanceTo(plane.FromLocalCoordinates(new Point3D(0, exact.Centre, 0))) <= 1e-12 * 4);
         }
     }
 
@@ -265,9 +265,9 @@ public class FullRoundTests(ITestOutputHelper output)
         double reach = Math.Sqrt(rho * rho - half * half);
         // Convex: the arc's centre to the left, bulging right; concave: to the right, bulging left into the face
         double ox = concave ? x0 + reach : x0 - reach, apex = concave ? ox - rho : ox + rho;
-        var arc = Edge.MakeThreePointArc(P(x0, -half), P(apex, 0), P(x0, half));
-        var face = MakeFace([arc, Edge.MakeLine(P(x0, half), P(0, half)), Edge.MakeLine(P(0, half), P(0, -half)), Edge.MakeLine(P(0, -half), P(x0, -half))]).Value;
-        var rounded = FullRound(face.Edges().Where(GeomType.Circle)[0], face).Value;
+        var arc = new ThreePointArc(P(x0, -half), P(apex, 0), P(x0, half)).Edge;
+        var face = FillOutline([arc, global::Kerf.Construction.ShapeFactory.Line(P(x0, half), P(0, half)).Value, global::Kerf.Construction.ShapeFactory.Line(P(0, half), P(0, -half)).Value, global::Kerf.Construction.ShapeFactory.Line(P(0, -half), P(x0, -half)).Value]).Value;
+        var rounded = FullRound(face.Edges().Where(GeometryKind.Circle)[0], face).Value;
         AssertCircle(rounded, apex - half, 0, half, 10);
     }
 
@@ -303,11 +303,11 @@ public class FullRoundTests(ITestOutputHelper output)
         // The left side is the circle centred at (d1, 0), the right the one at (−d2, 0); they meet at the top
         double xl = d1 - Math.Sqrt(r1 * r1 - k * k), xr = -d2 + Math.Sqrt(r2 * r2 - k * k);
         double xt = (r2 * r2 - r1 * r1 + d1 * d1 - d2 * d2) / (2 * (d1 + d2)), yt = Math.Sqrt(r1 * r1 - (xt - d1) * (xt - d1));
-        var left = Edge.MakeThreePointArc(P(xl, -k), P(d1 - r1, 0), P(xt, yt));
-        var right = Edge.MakeThreePointArc(P(xt, yt), P(-d2 + r2, 0), P(xr, -k));
-        var bottom = Edge.MakeLine(P(xr, -k), P(xl, -k));
-        face = MakeFace([left, right, bottom]).Value;
-        return face.Edges().Where(GeomType.Line)[0];
+        var left = new ThreePointArc(P(xl, -k), P(d1 - r1, 0), P(xt, yt)).Edge;
+        var right = new ThreePointArc(P(xt, yt), P(-d2 + r2, 0), P(xr, -k)).Edge;
+        var bottom = global::Kerf.Construction.ShapeFactory.Line(P(xr, -k), P(xl, -k)).Value;
+        face = FillOutline([left, right, bottom]).Value;
+        return face.Edges().Where(GeometryKind.Line)[0];
     }
 
     // An elliptical end between parallel sides, which takes Newton's method: the circle of half the width touching the
@@ -316,11 +316,12 @@ public class FullRoundTests(ITestOutputHelper output)
     public void An_elliptical_end_by_Newtons_method()
     {
         const double x0 = 2, a = 1, b = 2;
-        var plane = new Plane(new Point3D(x0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
-        var end = Edge.MakeEllipse(a, b, plane, -30, 30);
+        var plane = Frame3D.At(new Point3D(x0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
+        // b > a: the ellipse's angles are from its major axis, the plane's y, a quarter turn on
+        var end = global::Kerf.Construction.ShapeFactory.Arc(Ellipse3D.FromRadii(plane, a, b), Angle.FromDegrees(-30 - 90), Angle.FromDegrees(30 - 90)).Value;
         var (p1, p2) = (end.PositionAt(0), end.PositionAt(1));
-        var face = MakeFace([end, Edge.MakeLine(p2, P(0, p2.Y)), Edge.MakeLine(P(0, p2.Y), P(0, p1.Y)), Edge.MakeLine(P(0, p1.Y), p1)]).Value;
-        var rounded = FullRound(face.Edges().Where(GeomType.Ellipse)[0], face).Value;
+        var face = FillOutline([end, global::Kerf.Construction.ShapeFactory.Line(p2, P(0, p2.Y)).Value, global::Kerf.Construction.ShapeFactory.Line(P(0, p2.Y), P(0, p1.Y)).Value, global::Kerf.Construction.ShapeFactory.Line(P(0, p1.Y), p1).Value]).Value;
+        var rounded = FullRound(face.Edges().Where(GeometryKind.Ellipse)[0], face).Value;
         var round = RoundOf(rounded);
         Assert.Equal(1, round.Radius!.Value, 1e-9);
         Assert.Equal(x0 + a - 1, round.ArcCenter!.Value.X, 1e-9);
@@ -333,36 +334,36 @@ public class FullRoundTests(ITestOutputHelper output)
     public void A_round_the_edges_cant_take_is_refused()
     {
         // Sides opening away from a short bottom: the circle touching them is larger than the trapezoid is high
-        Sketch opening = new Trapezoid(1, 0.2, 120);
-        var result = FullRound(opening.Edges().OrderBy(Axis.Y)[0], opening);
+        Sketch opening = new Trapezoid(1, 0.2, Angle.FromDegrees(120));
+        var result = FullRound(opening.Edges().OrderBy(Axis3D.YAxis)[0], opening);
         Assert.Equal(ModelingDiagnostics.NoSolution, result.Error!.Code);
         Assert.Contains("beyond its end", result.Error.Message);
         output.WriteLine(result.Error.Message);
 
         // A side of a trapezoid: the top and bottom are parallel, a circle of half the height, wider than the top
-        Sketch trapezoid = new Trapezoid(0.5, 1, 82);
-        var side = FullRound(trapezoid.Edges().OrderBy(Axis.X)[^1], trapezoid);
+        Sketch trapezoid = new Trapezoid(0.5, 1, Angle.FromDegrees(82));
+        var side = FullRound(trapezoid.Edges().OrderBy(Axis3D.XAxis)[^1], trapezoid);
         Assert.Equal(ModelingDiagnostics.NoSolution, side.Error!.Code);
         Assert.Contains("beyond its end", side.Error.Message);
 
         // A notch down from the top: reaching past the arc (whose circle, centred at (2, 2) with radius 2, is 0.68 high at
         // x = 0.5), the round crosses it; reaching only into the circle above the arc, the round is made, as its arc keeps
         // clear, and hollowing (the arc the other way round) crosses it
-        var deep = MakeFace(Wire.MakePolygon([P(0, 0), P(4, 0), P(4, 10), P(1, 10), P(0.5, 0.3), P(0.2, 10), P(0, 10)], close: true).Edges()).Value;
-        var crossed = FullRound(deep.Edges().OrderBy(Axis.Y)[0], deep);
+        var deep = FillOutline(global::Kerf.Construction.ShapeFactory.Polygon([P(0, 0), P(4, 0), P(4, 10), P(1, 10), P(0.5, 0.3), P(0.2, 10), P(0, 10)], closed: true).Value.Edges()).Value;
+        var crossed = FullRound(deep.Edges().OrderBy(Axis3D.YAxis)[0], deep);
         Assert.Equal(ModelingDiagnostics.NoSolution, crossed.Error!.Code);
         Assert.Contains("crosses another edge", crossed.Error.Message);
-        var shallow = MakeFace(Wire.MakePolygon([P(0, 0), P(4, 0), P(4, 10), P(3, 10), P(2, 3), P(1, 10), P(0, 10)], close: true).Edges()).Value;
-        AssertCircle(FullRound(shallow.Edges().OrderBy(Axis.Y)[0], shallow).Value, 2, 2, 2, 10);
-        var hollowed = FullRound(shallow.Edges().OrderBy(Axis.Y)[0], shallow, invert: true);
+        var shallow = FillOutline(global::Kerf.Construction.ShapeFactory.Polygon([P(0, 0), P(4, 0), P(4, 10), P(3, 10), P(2, 3), P(1, 10), P(0, 10)], closed: true).Value.Edges()).Value;
+        AssertCircle(FullRound(shallow.Edges().OrderBy(Axis3D.YAxis)[0], shallow).Value, 2, 2, 2, 10);
+        var hollowed = FullRound(shallow.Edges().OrderBy(Axis3D.YAxis)[0], shallow, invert: true);
         Assert.Equal(ModelingDiagnostics.NoSolution, hollowed.Error!.Code);
         Assert.Contains("crosses another edge of the face, hollowed", hollowed.Error.Message);
         output.WriteLine(crossed.Error.Message);
 
         // An edge with a reflex corner at one end (a V cut into the top): the circle touching the three lines from the
         // face's side touches the far arm of the V beyond the corner
-        var reflex = MakeFace(Wire.MakePolygon([P(0, 0), P(4, 0), P(4, 4), P(2, 1), P(0, 4)], close: true).Edges()).Value;
-        var inner = FullRound(reflex.Edges().OrderBy(Axis.Y)[^1], reflex);
+        var reflex = FillOutline(global::Kerf.Construction.ShapeFactory.Polygon([P(0, 0), P(4, 0), P(4, 4), P(2, 1), P(0, 4)], closed: true).Value.Edges()).Value;
+        var inner = FullRound(reflex.Edges().OrderBy(Axis3D.YAxis)[^1], reflex);
         Assert.Equal(ModelingDiagnostics.NoSolution, inner.Error!.Code);
         output.WriteLine(inner.Error.Message);
     }
@@ -374,7 +375,7 @@ public class FullRoundTests(ITestOutputHelper output)
     public void A_hollow_that_would_leave_the_face_is_refused()
     {
         Sketch rect = new Rectangle(10, 5);
-        var top = rect.Edges().OrderBy(Axis.Y)[^1];
+        var top = rect.Edges().OrderBy(Axis3D.YAxis)[^1];
         var hollowed = FullRound(top, rect, invert: true);
         Assert.Equal(ModelingDiagnostics.NoSolution, hollowed.Error!.Code);
         Assert.Contains("hollowed, runs outside the face", hollowed.Error.Message);
@@ -396,7 +397,7 @@ public class FullRoundTests(ITestOutputHelper output)
             foreach (double delta in new[] { 0, 5e-9, -5e-9, 5e-7, -5e-7, 9e-7, -9e-7, 2e-6, -2e-6, 1e-5, -1e-5, 1e-3, -1e-3 })
             {
                 Sketch rect = new Rectangle(10 * s, 5 * s + delta);
-                var top = rect.Edges().OrderBy(Axis.Y)[^1];
+                var top = rect.Edges().OrderBy(Axis3D.YAxis)[^1];
                 var rounded = FullRound(top, rect);
                 string what = $"s {s}, delta {delta}";
                 if (delta < -Constants.Tolerance)
@@ -426,8 +427,8 @@ public class FullRoundTests(ITestOutputHelper output)
     [Fact]
     public void A_far_end_touch_under_invert()
     {
-        var face = MakeFace(Wire.MakePolygon([P(-1, 1), P(-3, 1), P(-3, -3), P(3, -3), P(3, 1), P(1, 1), P(1, 2), P(-1, 2)], close: true).Edges()).Value;
-        var top = face.Edges().OrderBy(Axis.Y)[^1];
+        var face = FillOutline(global::Kerf.Construction.ShapeFactory.Polygon([P(-1, 1), P(-3, 1), P(-3, -3), P(3, -3), P(3, 1), P(1, 1), P(1, 2), P(-1, 2)], closed: true).Value.Edges()).Value;
+        var top = face.Edges().OrderBy(Axis3D.YAxis)[^1];
         var hollowed = FullRound(top, face, invert: true).Value;
         AssertCircle(hollowed, 0, 1, 1, 6);
         Assert.Equal(24 - Math.PI / 2, hollowed.Area, 1e-9);
@@ -440,9 +441,9 @@ public class FullRoundTests(ITestOutputHelper output)
     [Fact]
     public void A_curve_passed_through_at_its_end_isnt_touched()
     {
-        var spline = Edge.MakeSpline([P(4, 0), P(4, 1), P(4, 2), P(3, 3)]);
-        var face = MakeFace([Edge.MakeLine(P(0, 0), P(4, 0)), spline, Edge.MakeLine(P(3, 3), P(0, 3)), Edge.MakeLine(P(0, 3), P(0, 0))]).Value;
-        var bottom = face.Edges().Where(GeomType.Line).Single(e => Math.Abs(e.Center().Y) < 1e-12);
+        var spline = new Spline([P(4, 0), P(4, 1), P(4, 2), P(3, 3)]).Edge;
+        var face = FillOutline([global::Kerf.Construction.ShapeFactory.Line(P(0, 0), P(4, 0)).Value, spline, global::Kerf.Construction.ShapeFactory.Line(P(3, 3), P(0, 3)).Value, global::Kerf.Construction.ShapeFactory.Line(P(0, 3), P(0, 0)).Value]).Value;
+        var bottom = face.Edges().Where(GeometryKind.Line).Single(e => Math.Abs(e.Center().Y) < 1e-12);
         var result = FullRound(bottom, face);
         Assert.Equal(ModelingDiagnostics.NoSolution, result.Error!.Code);
         Assert.Contains("beyond its end", result.Error.Message);
@@ -454,9 +455,9 @@ public class FullRoundTests(ITestOutputHelper output)
     [Fact]
     public void Holes_the_round_would_cut_away_are_refused()
     {
-        var outer = Wire.MakePolygon([P(-17, -5), P(17, -5), P(17, 5), P(-17, 5)], close: true);
-        Sketch With(Point3D centre, double radius) => new([Face.Make(outer, [Wire.MakeCircle(radius, new Plane(centre)).Reversed()])]);
-        Edge End(Sketch f) => f.Edges().Where(GeomType.Line).Single(e => Math.Abs(e.Center().X + 17) < 1e-9);
+        var outer = global::Kerf.Construction.ShapeFactory.Polygon([P(-17, -5), P(17, -5), P(17, 5), P(-17, 5)], closed: true).Value;
+        Sketch With(Point3D center, double radius) => new([global::Kerf.Construction.ShapeFactory.FromWires(outer, [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.At(center), radius)).Value]).Value.Reversed()], planarOnly: true, fix: true).Value]);
+        Edge End(Sketch f) => f.Edges().Where(GeometryKind.Line).Single(e => Math.Abs(e.Center().X + 17) < 1e-9);
 
         var corner = With(new Point3D(-16.5, 4.5, 0), 0.2);
         var cut = FullRound(End(corner), corner);
@@ -483,9 +484,9 @@ public class FullRoundTests(ITestOutputHelper output)
     public void A_false_root_is_no_circle()
     {
         const double sag = 1.5;
-        var arc = Edge.MakeThreePointArc(P(1, 3), P(1 + sag, 1.5), P(1, 0));
-        var face = MakeFace([Edge.MakeLine(P(-1, 0), P(1, 0)), arc, Edge.MakeLine(P(1, 3), P(-1, 3)), Edge.MakeLine(P(-1, 3), P(-1, 0))]).Value;
-        var bottom = face.Edges().Where(GeomType.Line).Single(e => Math.Abs(e.Center().Y) < 1e-12);
+        var arc = new ThreePointArc(P(1, 3), P(1 + sag, 1.5), P(1, 0)).Edge;
+        var face = FillOutline([global::Kerf.Construction.ShapeFactory.Line(P(-1, 0), P(1, 0)).Value, arc, global::Kerf.Construction.ShapeFactory.Line(P(1, 3), P(-1, 3)).Value, global::Kerf.Construction.ShapeFactory.Line(P(-1, 3), P(-1, 0)).Value]).Value;
+        var bottom = face.Edges().Where(GeometryKind.Line).Single(e => Math.Abs(e.Center().Y) < 1e-12);
         var result = FullRound(bottom, face);
         output.WriteLine(result.IsFailure ? result.Error!.Message : $"rounded, radius {NewArc(result.Value, P(1 + sag - (sag * sag + 2.25) / (2 * sag), 1.5)).Radius}");
         if (result.IsFailure)
@@ -498,9 +499,9 @@ public class FullRoundTests(ITestOutputHelper output)
     public void The_refusal_quotes_the_nearest_circle()
     {
         double h = 3, half = 2 - h / Math.Tan(70 * Math.PI / 180);
-        var top = Edge.MakeThreePointArc(P(half, h), P(0, h + 1), P(-half, h));
-        var face = MakeFace([Edge.MakeLine(P(-2, 0), P(2, 0)), Edge.MakeLine(P(2, 0), P(half, h)), top, Edge.MakeLine(P(-half, h), P(-2, 0))]).Value;
-        var result = FullRound(face.Edges().Where(GeomType.Circle).Single(), face);
+        var top = new ThreePointArc(P(half, h), P(0, h + 1), P(-half, h)).Edge;
+        var face = FillOutline([global::Kerf.Construction.ShapeFactory.Line(P(-2, 0), P(2, 0)).Value, global::Kerf.Construction.ShapeFactory.Line(P(2, 0), P(half, h)).Value, top, global::Kerf.Construction.ShapeFactory.Line(P(-half, h), P(-2, 0)).Value]).Value;
+        var result = FullRound(face.Edges().Where(GeometryKind.Circle).Single(), face);
         Assert.Equal(ModelingDiagnostics.NoSolution, result.Error!.Code);
         output.WriteLine(result.Error.Message);
         // The circle of radius 0.777 touching the top at its crown, past the sides' tops; not the larger one, of radius
@@ -522,7 +523,7 @@ public class FullRoundTests(ITestOutputHelper output)
                     continue;
                 double h = (10 + c) * s;
                 Sketch rect = new Rectangle(10 * s, h);
-                var hollowed = FullRound(rect.Edges().OrderBy(Axis.Y)[^1], rect, invert: true);
+                var hollowed = FullRound(rect.Edges().OrderBy(Axis3D.YAxis)[^1], rect, invert: true);
                 Assert.True(hollowed.IsSuccess, $"s {s}, clearance {c * s}: {hollowed.Error?.Message}");
                 double expected = 10 * s * (h - 5 * s) - Math.PI * 12.5 * s * s;
                 Assert.Equal(expected, hollowed.Value.Area, 1e-9 * expected);
@@ -530,11 +531,11 @@ public class FullRoundTests(ITestOutputHelper output)
 
         // An 85-degree trapezoid's bottom hollowed, its top 1e-4 clear of the circle
         double cot = 1 / Math.Tan(85 * Math.PI / 180);
-        var probe = MakeFace(Wire.MakePolygon([P(-5, 0), P(5, 0), P(5 - 20 * cot, 20), P(-5 + 20 * cot, 20)], close: true).Edges()).Value;
-        var round = RoundOf(FullRound(probe.Edges().OrderBy(Axis.Y)[0], probe).Value);
+        var probe = FillOutline(global::Kerf.Construction.ShapeFactory.Polygon([P(-5, 0), P(5, 0), P(5 - 20 * cot, 20), P(-5 + 20 * cot, 20)], closed: true).Value.Edges()).Value;
+        var round = RoundOf(FullRound(probe.Edges().OrderBy(Axis3D.YAxis)[0], probe).Value);
         double top = round.ArcCenter!.Value.Y + round.Radius!.Value + 1e-4, half = 5 - top * cot;
-        var face = MakeFace(Wire.MakePolygon([P(-5, 0), P(5, 0), P(half, top), P(-half, top)], close: true).Edges()).Value;
-        var deep = FullRound(face.Edges().OrderBy(Axis.Y)[0], face, invert: true);
+        var face = FillOutline(global::Kerf.Construction.ShapeFactory.Polygon([P(-5, 0), P(5, 0), P(half, top), P(-half, top)], closed: true).Value.Edges()).Value;
+        var deep = FullRound(face.Edges().OrderBy(Axis3D.YAxis)[0], face, invert: true);
         Assert.True(deep.IsSuccess, deep.Error?.Message);
         Assert.True(deep.Value.SingleFace().IsValid);
     }
@@ -544,16 +545,16 @@ public class FullRoundTests(ITestOutputHelper output)
     [Fact]
     public void A_round_on_a_holes_wire()
     {
-        var outer = Wire.MakePolygon([P(-10, -10), P(10, -10), P(10, 10), P(-10, 10)], close: true);
-        var holeWire = Wire.MakePolygon([P(-4, -4), P(-1, -4), P(-1, 0), P(1, 0), P(1, -4), P(4, -4), P(4, 4), P(-4, 4)], close: true).Reversed();
-        Edge Tip(Sketch f) => f.Edges().Where(GeomType.Line).Single(e => Math.Abs(e.Center().Y) < 1e-12 && Math.Abs(e.Center().X) < 1e-12);
-        var f = new Sketch([Face.Make(outer, [holeWire])]);
+        var outer = global::Kerf.Construction.ShapeFactory.Polygon([P(-10, -10), P(10, -10), P(10, 10), P(-10, 10)], closed: true).Value;
+        var holeWire = global::Kerf.Construction.ShapeFactory.Polygon([P(-4, -4), P(-1, -4), P(-1, 0), P(1, 0), P(1, -4), P(4, -4), P(4, 4), P(-4, 4)], closed: true).Value.Reversed();
+        Edge Tip(Sketch f) => f.Edges().Where(GeometryKind.Line).Single(e => Math.Abs(e.Center().Y) < 1e-12 && Math.Abs(e.Center().X) < 1e-12);
+        var f = new Sketch([global::Kerf.Construction.ShapeFactory.FromWires(outer, [holeWire], planarOnly: true, fix: true).Value]);
         var rounded = FullRound(Tip(f), f).Value;
         AssertCircle(rounded, 0, -1, 1, 20);
         Assert.Equal(f.Area - (2 - Math.PI / 2), rounded.Area, 1e-9);
 
-        var second = Wire.MakeCircle(0.05, new Plane(new Point3D(0.9, -0.1, 0))).Reversed();
-        var g = new Sketch([Face.Make(outer, [holeWire, second])]);
+        var second = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.At(new Point3D(0.9, -0.1, 0)), 0.05)).Value]).Value.Reversed();
+        var g = new Sketch([global::Kerf.Construction.ShapeFactory.FromWires(outer, [holeWire, second], planarOnly: true, fix: true).Value]);
         var cut = FullRound(Tip(g), g);
         Assert.Equal(ModelingDiagnostics.NoSolution, cut.Error!.Code);
         Assert.Contains("cut away a hole", cut.Error.Message);
@@ -564,8 +565,8 @@ public class FullRoundTests(ITestOutputHelper output)
     [Fact]
     public void An_edge_at_a_corner_another_face_shares()
     {
-        Sketch d = new Pos(-5, -5) * new Rectangle(10, 10) + new Pos(5, 5) * new Rectangle(10, 10);
-        var topOfLower = d.Edges().Where(GeomType.Line).Single(e => Math.Abs(e.Center().Y) < 1e-9 && e.Center().X < 0);
+        Sketch d = Placement.Translation(-5, -5) * new Rectangle(10, 10) + Placement.Translation(5, 5) * new Rectangle(10, 10);
+        var topOfLower = d.Edges().Where(GeometryKind.Line).Single(e => Math.Abs(e.Center().Y) < 1e-9 && e.Center().X < 0);
         var rounded = FullRound(topOfLower, d).Value;
         Assert.Equal(2, rounded.Faces().Count);
         Assert.Equal(50 + 25 * Math.PI / 2 + 100, rounded.Area, 1e-9);
@@ -585,8 +586,8 @@ public class FullRoundTests(ITestOutputHelper output)
             var (right, left) = sides(delta);
             var (rb, rt) = (right.PositionAt(0), right.PositionAt(1));
             var (lt, lb) = (left.PositionAt(0), left.PositionAt(1));
-            var face = MakeFace([Edge.MakeLine(lb, rb), right, Edge.MakeLine(rt, lt), left]).Value;
-            var top = face.Edges().Where(GeomType.Line).OrderBy(Axis.Y)[^1];
+            var face = FillOutline([global::Kerf.Construction.ShapeFactory.Line(lb, rb).Value, right, global::Kerf.Construction.ShapeFactory.Line(rt, lt).Value, left]).Value;
+            var top = face.Edges().Where(GeometryKind.Line).OrderBy(Axis3D.YAxis)[^1];
             var rounded = FullRound(top, face);
             string what = $"{name}, delta {delta}";
             if (delta > Constants.Tolerance)
@@ -607,13 +608,13 @@ public class FullRoundTests(ITestOutputHelper output)
             var result = rounded.Value;
             Assert.True(result.SingleFace().IsValid, what);
             Assert.Equal(Math.Abs(delta) <= Constants.Tolerance ? 2 : 4, result.Edges().Count);
-            var arc = result.Edges().Where(GeomType.Circle).Single(e => Math.Abs(e.Radius!.Value - radius) < 0.5 * radius);
+            var arc = result.Edges().Where(GeometryKind.Circle).Single(e => Math.Abs(e.Radius!.Value - radius) < 0.5 * radius);
             Assert.Equal(radius, arc.Radius!.Value, Constants.Tolerance);
             // The arc leaves each end along the side it touches there
             foreach (var end in new[] { arc.PositionAt(0), arc.PositionAt(1) })
             {
                 var side = right.DistanceTo(end) < left.DistanceTo(end) ? right : left;
-                double angle = arc.TangentAt(end).Crossed(side.TangentAt(end)).Magnitude;
+                double angle = arc.TangentAt(end).Cross(side.TangentAt(end)).Magnitude;
                 Assert.True(angle <= 2 * Constants.Tolerance / radius + 1e-12, $"{what}: the arc meets a side {angle:G3} radians off its tangent");
             }
             if (Math.Abs(delta) <= Constants.Tolerance) vertex++; else cut++;
@@ -634,8 +635,8 @@ public class FullRoundTests(ITestOutputHelper output)
             {
                 double X(double y) => 5 - rho + Math.Sqrt(rho * rho - (y + 2.5) * (y + 2.5));
                 double yb = -2.5 + delta;
-                return (Edge.MakeThreePointArc(P(X(yb), yb), P(X(0), 0), P(X(2.5), 2.5)),
-                        Edge.MakeThreePointArc(P(-X(2.5), 2.5), P(-X(0), 0), P(-X(yb), yb)));
+                return (new ThreePointArc(P(X(yb), yb), P(X(0), 0), P(X(2.5), 2.5)).Edge,
+                        new ThreePointArc(P(-X(2.5), 2.5), P(-X(0), 0), P(-X(yb), yb)).Edge);
             }, 5, NearEndOffsets);
     }
 
@@ -648,8 +649,8 @@ public class FullRoundTests(ITestOutputHelper output)
             AssertNearFarEnds($"degree-1 spline sides, knot span {span}", delta =>
             {
                 double yb = -2.5 + delta;
-                return (Edge.MakeBSpline([P(5, yb), P(5, 2.5)], [0, 0, span, span], 1),
-                        Edge.MakeBSpline([P(-5, 2.5), P(-5, yb)], [0, 0, span, span], 1));
+                return (new BSpline([P(5, yb), P(5, 2.5)], [0, 0, span, span], 1).Edge,
+                        new BSpline([P(-5, 2.5), P(-5, yb)], [0, 0, span, span], 1).Edge);
             }, 5, NearEndOffsets);
     }
 
@@ -664,8 +665,8 @@ public class FullRoundTests(ITestOutputHelper output)
         {
             double X(double y) => half - rho + Math.Sqrt(rho * rho - y * y);
             double yb = delta, yt = half;
-            return (Edge.MakeThreePointArc(P(X(yb), yb), P(X((yb + yt) / 2), (yb + yt) / 2), P(X(yt), yt)),
-                    Edge.MakeThreePointArc(P(-X(yt), yt), P(-X((yb + yt) / 2), (yb + yt) / 2), P(-X(yb), yb)));
+            return (new ThreePointArc(P(X(yb), yb), P(X((yb + yt) / 2), (yb + yt) / 2), P(X(yt), yt)).Edge,
+                    new ThreePointArc(P(-X(yt), yt), P(-X((yb + yt) / 2), (yb + yt) / 2), P(-X(yb), yb)).Edge);
         }, half, [0, 9e-7, -9e-7, 1e-5, -1e-5, 1e-4, -1e-4, 5e-4, -5e-4, 9e-4, -9e-4, 2e-3]);
     }
 
@@ -681,16 +682,18 @@ public class FullRoundTests(ITestOutputHelper output)
             AssertNearFarEnds($"elliptical sides at {s}", delta =>
             {
                 double a = 5 * s, b = 7 * s, yc = -2.5 * s, yt = 2.5 * s, yb = yc + delta;
-                var plane = new Plane(new Point3D(0, yc, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
+                var plane = Frame3D.At(new Point3D(0, yc, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
                 double tt = Math.Asin((yt - yc) / b) * 180 / Math.PI, tb = Math.Asin((yb - yc) / b) * 180 / Math.PI;
-                return (Edge.MakeEllipse(a, b, plane, tb, tt), Edge.MakeEllipse(a, b, plane, 180 - tt, 180 - tb));
+                // b > a: the ellipse's angles are from its major axis, the plane's y, a quarter turn on
+                var ellipse = Ellipse3D.FromRadii(plane, a, b);
+                return (global::Kerf.Construction.ShapeFactory.Arc(ellipse, Angle.FromDegrees(tb - 90), Angle.FromDegrees(tt - 90)).Value, global::Kerf.Construction.ShapeFactory.Arc(ellipse, Angle.FromDegrees(180 - tt - 90), Angle.FromDegrees(180 - tb - 90)).Value);
             }, 5 * s, offsets);
             AssertNearFarEnds($"circular sides at {s}", delta =>
             {
                 double rho = 10 * s, yb = -2.5 * s + delta, yt = 2.5 * s;
                 double X(double y) => -5 * s + Math.Sqrt(rho * rho - (y + 2.5 * s) * (y + 2.5 * s));
-                return (Edge.MakeThreePointArc(P(X(yb), yb), P(X((yb + yt) / 2), (yb + yt) / 2), P(X(yt), yt)),
-                        Edge.MakeThreePointArc(P(-X(yt), yt), P(-X((yb + yt) / 2), (yb + yt) / 2), P(-X(yb), yb)));
+                return (new ThreePointArc(P(X(yb), yb), P(X((yb + yt) / 2), (yb + yt) / 2), P(X(yt), yt)).Edge,
+                        new ThreePointArc(P(-X(yt), yt), P(-X((yb + yt) / 2), (yb + yt) / 2), P(-X(yb), yb)).Edge);
             }, 5 * s, offsets);
         }
     }
@@ -710,12 +713,12 @@ public class FullRoundTests(ITestOutputHelper output)
                     continue;   // within the tolerance of the far end: the arc takes the vertex
                 double X(double y) => 5 - rho + Math.Sqrt(rho * rho - (y + 2.5) * (y + 2.5));
                 double yb = -2.5 + delta;
-                var right = Edge.MakeThreePointArc(P(X(yb), yb), P(X(0), 0), P(X(2.5), 2.5));
-                var left = Edge.MakeThreePointArc(P(-X(2.5), 2.5), P(-X(0), 0), P(-X(yb), yb));
+                var right = new ThreePointArc(P(X(yb), yb), P(X(0), 0), P(X(2.5), 2.5)).Edge;
+                var left = new ThreePointArc(P(-X(2.5), 2.5), P(-X(0), 0), P(-X(yb), yb)).Edge;
                 var (rb, rt) = (right.PositionAt(0), right.PositionAt(1));
                 var (lt, lb) = (left.PositionAt(0), left.PositionAt(1));
-                var face = MakeFace([Edge.MakeLine(lb, rb), right, Edge.MakeLine(rt, lt), left]).Value;
-                var top = face.Edges().Where(GeomType.Line).OrderBy(Axis.Y)[^1];
+                var face = FillOutline([global::Kerf.Construction.ShapeFactory.Line(lb, rb).Value, right, global::Kerf.Construction.ShapeFactory.Line(rt, lt).Value, left]).Value;
+                var top = face.Edges().Where(GeometryKind.Line).OrderBy(Axis3D.YAxis)[^1];
                 var rounded = FullRound(top, face);
                 string what = $"radius {rho}, piece spanning {span}";
                 if (span < Tolerances.Parametric)
@@ -736,7 +739,7 @@ public class FullRoundTests(ITestOutputHelper output)
                 var result = rounded.Value.SingleFace();
                 Assert.True(result.IsValid, what);
                 Assert.Equal(4, result.Edges().Count);
-                var stubs = result.Edges().Where(GeomType.Circle).Where(e => e.Radius!.Value > 10).ToList();
+                var stubs = result.Edges().Where(GeometryKind.Circle).Where(e => e.Radius!.Value > 10).ToList();
                 Assert.Equal(2, stubs.Count);
                 foreach (var stub in stubs)
                     Assert.True(Math.Abs(stub.Length - span * rho) <= 1e-3 * span * rho, $"{what}: a stub {stub.Length} long");
@@ -753,11 +756,11 @@ public class FullRoundTests(ITestOutputHelper output)
     [Fact]
     public void The_check_at_the_arcs_ends_tells_a_cusp_from_a_smooth_join()
     {
-        var side = Edge.MakeLine(P(0, 1), P(0, -1));
+        var side = global::Kerf.Construction.ShapeFactory.Line(P(0, 1), P(0, -1)).Value;
         var corner = P(0, 1);
         double c = 1 - Math.Sqrt(0.5);
-        var up = Edge.MakeThreePointArc(P(0, 0), P(c, Math.Sqrt(0.5)), P(1, 1));       // leaves the touch towards the corner
-        var down = Edge.MakeThreePointArc(P(0, 0), P(c, -Math.Sqrt(0.5)), P(1, -1));   // leaves it away, back along the side
+        var up = new ThreePointArc(P(0, 0), P(c, Math.Sqrt(0.5)), P(1, 1)).Edge;       // leaves the touch towards the corner
+        var down = new ThreePointArc(P(0, 0), P(c, -Math.Sqrt(0.5)), P(1, -1)).Edge;   // leaves it away, back along the side
         Assert.True(TouchesAtEnd(up, side, corner, invert: false));
         Assert.False(TouchesAtEnd(down, side, corner, invert: false));
         Assert.True(TouchesAtEnd(down, side, corner, invert: true));
@@ -777,10 +780,10 @@ public class FullRoundTests(ITestOutputHelper output)
         foreach (double delta in new[] { -1.1e-6, -1e-5, -1e-4, -5e-4, -9e-4 })
         {
             double yb = -2.5 + delta;
-            var right = Edge.MakeBSpline([P(5, yb), P(5, 2.5)], [0, 0, 1e-5, 1e-5], 1);
-            var left = Edge.MakeBSpline([P(-5, 2.5), P(-5, yb)], [0, 0, 1e-5, 1e-5], 1);
-            var face = MakeFace([Edge.MakeLine(P(-5, yb), P(5, yb)), right, Edge.MakeLine(P(5, 2.5), P(-5, 2.5)), left]).Value;
-            var top = face.Edges().Where(GeomType.Line).OrderBy(Axis.Y)[^1];
+            var right = new BSpline([P(5, yb), P(5, 2.5)], [0, 0, 1e-5, 1e-5], 1).Edge;
+            var left = new BSpline([P(-5, 2.5), P(-5, yb)], [0, 0, 1e-5, 1e-5], 1).Edge;
+            var face = FillOutline([global::Kerf.Construction.ShapeFactory.Line(P(-5, yb), P(5, yb)).Value, right, global::Kerf.Construction.ShapeFactory.Line(P(5, 2.5), P(-5, 2.5)).Value, left]).Value;
+            var top = face.Edges().Where(GeometryKind.Line).OrderBy(Axis3D.YAxis)[^1];
             var rounded = FullRound(top, face);
             output.WriteLine($"delta {delta}: {(rounded.IsSuccess ? "built" : rounded.Error!.Message)}");
             if (delta > -9e-4)

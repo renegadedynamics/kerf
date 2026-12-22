@@ -188,11 +188,11 @@ internal class TriangleSet : PrimitiveSet<double, NCollection_Vec3<double>>
         bool isOK = true; // OCCT: isOK stops the loop at a shape without a mesh, but Init returns true regardless
         for (int shapeIdx = 0; shapeIdx < shapes.Count && isOK; ++shapeIdx)
         {
-            if (shapes[shapeIdx].Type == ShapeType.Face)
+            if (shapes[shapeIdx].Type == ShapeKind.Face)
             {
                 isOK = InitFace(ShapeCasts.Face(shapes[shapeIdx]), shapeIdx);
             }
-            else if (shapes[shapeIdx].Type == ShapeType.Edge)
+            else if (shapes[shapeIdx].Type == ShapeKind.Edge)
             {
                 isOK = InitEdge(ShapeCasts.Edge(shapes[shapeIdx]), shapeIdx);
             }
@@ -226,7 +226,7 @@ internal class TriangleSet : PrimitiveSet<double, NCollection_Vec3<double>>
 
         int vertOffset = _vertexArray.Size() - 1;
 
-        InitNodes(triangulation.MapNodeArray()!.ChangeArray1(), location.Transformation, index);
+        InitNodes(triangulation.MapNodeArray()!.ChangeArray1(), location.Transform, index);
 
         for (int triIdx = 1; triIdx <= triangulation.TriangleCount; ++triIdx)
         {
@@ -253,7 +253,7 @@ internal class TriangleSet : PrimitiveSet<double, NCollection_Vec3<double>>
 
         int vertOffset = _vertexArray.Size() - 1;
 
-        InitNodes(polygon.Nodes(), location.Transformation, index);
+        InitNodes(polygon.Nodes(), location.Transform, index);
 
         for (int vertIdx = 1; vertIdx < polygon.NodeCount; ++vertIdx)
         {

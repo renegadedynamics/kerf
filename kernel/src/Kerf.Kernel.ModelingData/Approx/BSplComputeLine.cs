@@ -5,7 +5,7 @@
 using Kerf.Engine.Approximation.Interfaces;
 using Kerf.Geometry;
 using static Kerf.Engine.Approximation.Constraint;
-using static Kerf.Geometry.ParametrizationType;
+using static Kerf.Geometry.ParametrizationKind;
 
 namespace Kerf.Engine.Approximation;
 
@@ -33,7 +33,7 @@ internal class BSplComputeLine<MultiLine, LineTool>
     private MultiBSpCurve _theMultiBSpCurve = new();
     private bool _alldone;
     private bool _tolreached;
-    private global::Kerf.Geometry.ParametrizationType _par;
+    private global::Kerf.Geometry.ParametrizationKind _par;
     private NCollection_HArray1<double>? _parameters;
     private NCollection_HArray1<double>? _myfirstParam;
     private NCollection_HArray1<double>? _myknots;
@@ -456,7 +456,7 @@ internal class BSplComputeLine<MultiLine, LineTool>
     /// <summary>Initialises the fields of the algorithm; <see cref="Perform"/> runs it.</summary>
     public BSplComputeLine(int degreemin = 4, int degreemax = 8, double tolerance3d = 1.0e-03,
                                   double tolerance2d = 1.0e-06, int nbIterations = 5, bool cutting = true,
-                                  global::Kerf.Geometry.ParametrizationType parametrization = ChordLength, bool squares = false)
+                                  global::Kerf.Geometry.ParametrizationKind parametrization = ChordLength, bool squares = false)
     {
         _constraints = new NCollection_HArray1<ConstraintCouple>(1, 2);
         _par = parametrization;
@@ -486,7 +486,7 @@ internal class BSplComputeLine<MultiLine, LineTool>
     /// </summary>
     public BSplComputeLine(MultiLine line, int degreemin = 4, int degreemax = 8, double tolerance3d = 1.0e-3,
                                   double tolerance2d = 1.0e-6, int nbIterations = 5, bool cutting = true,
-                                  global::Kerf.Geometry.ParametrizationType parametrization = ChordLength, bool squares = false)
+                                  global::Kerf.Geometry.ParametrizationKind parametrization = ChordLength, bool squares = false)
     {
         _constraints = new NCollection_HArray1<ConstraintCouple>(1, 2);
         _alldone = false;
@@ -719,13 +719,13 @@ internal class BSplComputeLine<MultiLine, LineTool>
                 for (j = 1; j <= nbP3d; j++)
                 {
                     Point3D p1 = tabP[j], p2 = tabPP[j];
-                    dist += p2.SquareDistanceTo(p1);
+                    dist += p2.DistanceSquaredTo(p1);
                 }
                 for (j = 1; j <= nbP2d; j++)
                 {
                     Point2D p12d = tabP2d[j], p22d = tabPP2d[j];
 
-                    dist += p22d.SquareDistanceTo(p12d);
+                    dist += p22d.DistanceSquaredTo(p12d);
                 }
 
                 dist = Math.Sqrt(dist);
@@ -984,7 +984,7 @@ internal class BSplComputeLine<MultiLine, LineTool>
     /// <summary>Initialises the fields of the algorithm.</summary>
     public void Init(int degreemin = 4, int degreemax = 8, double tolerance3d = 1.0e-03, double tolerance2d = 1.0e-06,
                      int nbIterations = 5, bool cutting = true,
-                     global::Kerf.Geometry.ParametrizationType parametrization = ChordLength, bool squares = false)
+                     global::Kerf.Geometry.ParametrizationKind parametrization = ChordLength, bool squares = false)
     {
         _mydegremin = degreemin;
         _mydegremax = degreemax;

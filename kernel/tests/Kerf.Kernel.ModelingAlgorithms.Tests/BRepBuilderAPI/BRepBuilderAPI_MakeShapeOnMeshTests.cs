@@ -9,14 +9,14 @@ using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Geometry;
 using Kerf.Topology;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>BRepBuilderAPI_MakeShapeOnMesh (unit 8H1; compared with native through StlAPI_Reader in RWStlNativeTests).</summary>
 public class BRepBuilderAPI_MakeShapeOnMeshTests
 {
-    private static int Count(in Shape theS, ShapeType theType)
+    private static int Count(in Shape theS, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theS, theType, aMap);
@@ -47,14 +47,14 @@ public class BRepBuilderAPI_MakeShapeOnMeshTests
         aMaker.Build();
         Assert.True(aMaker.IsDone);
         Shape aShape = aMaker.Shape();
-        Assert.Equal(ShapeType.Compound, aShape.Type);
+        Assert.Equal(ShapeKind.Compound, aShape.Type);
         Assert.True(aShape.TShape()!.IsFrozen);
-        Assert.Equal(2, Count(aShape, ShapeType.Face));
-        Assert.Equal(5, Count(aShape, ShapeType.Edge));
+        Assert.Equal(2, Count(aShape, ShapeKind.Face));
+        Assert.Equal(5, Count(aShape, ShapeKind.Edge));
         // the vertices of the nodes the triangles use
-        Assert.Equal(4, Count(aShape, ShapeType.Vertex));
+        Assert.Equal(4, Count(aShape, ShapeKind.Vertex));
         // both faces face +Z, as the triangles' node order says
-        for (var anExp = new Explorer(aShape, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aShape, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             var aSurf = new FaceSurfaceAdaptor(ShapeCasts.Face(anExp.Current()));
             Direction3D aNorm = aSurf.Plane().Axis.Direction;
@@ -69,7 +69,7 @@ public class BRepBuilderAPI_MakeShapeOnMeshTests
     {
         var aMaker = new MakeShapeOnMesh(Quad(new Triangle1(1, 1, 2), new Triangle1(3, 4, 5)));
         Shape aShape = aMaker.Shape();
-        Assert.Equal(2, Count(aShape, ShapeType.Face));
+        Assert.Equal(2, Count(aShape, ShapeKind.Face));
     }
 
     [Fact]

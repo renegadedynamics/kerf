@@ -53,7 +53,7 @@ internal sealed class EdgeOnSurfLaw : LocationLaw
             {
                 ipath++;
                 _edges!.SetValue(ipath, e);
-                for (trouve = false, exp.Init(surf, ShapeType.Face); exp.More() && !trouve; exp.Next())
+                for (trouve = false, exp.Init(surf, ShapeKind.Face); exp.More() && !trouve; exp.Next())
                 {
                     Face f = ShapeCasts.Face(exp.Current());
                     c = Tool.CurveOnSurface(e, f, out first, out last);

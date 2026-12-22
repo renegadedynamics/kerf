@@ -21,7 +21,7 @@ using Kerf.Topology;
 using System.Diagnostics;
 using System.Globalization;
 using Xunit.Abstractions;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.Oracle.Tests;
 
@@ -70,7 +70,7 @@ public sealed class BRepFilletAPIMakeFilletOracleTests(ITestOutputHelper output)
         return Math.Sqrt(aBox.SquareExtent());
     }
 
-    private static IndexedSet<Shape> Map(in Shape S, ShapeType T)
+    private static IndexedSet<Shape> Map(in Shape S, ShapeKind T)
     {
         IndexedSet<Shape> M = new(ShapeHasher.Instance);
         Exploration.MapShapes(S, T, M);
@@ -80,9 +80,9 @@ public sealed class BRepFilletAPIMakeFilletOracleTests(ITestOutputHelper output)
     /// <summary>The edges that are not degenerated and lie between two different faces (filletable).</summary>
     private static List<int> SharpEdges(in Shape S)
     {
-        IndexedSet<Shape> anEdges = Map(S, ShapeType.Edge);
+        IndexedSet<Shape> anEdges = Map(S, ShapeKind.Edge);
         IndexedMap<Shape, NCollection_List<Shape>> EF = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(S, ShapeType.Edge, ShapeType.Face, EF);
+        Exploration.MapShapesAndAncestors(S, ShapeKind.Edge, ShapeKind.Face, EF);
         List<int> r = [];
         for (int k = 1; k <= anEdges.Count; k++)
         {
@@ -131,12 +131,12 @@ public sealed class BRepFilletAPIMakeFilletOracleTests(ITestOutputHelper output)
         if (theFull)
         {
             // the edges of each of the first faces (a chain round the face)
-            IndexedSet<Shape> aFaces = Map(theShape, ShapeType.Face);
-            IndexedSet<Shape> anEdges = Map(theShape, ShapeType.Edge);
+            IndexedSet<Shape> aFaces = Map(theShape, ShapeKind.Face);
+            IndexedSet<Shape> anEdges = Map(theShape, ShapeKind.Edge);
             for (int f = 1; f <= Math.Min(3, aFaces.Count); f++)
             {
                 List<int> aChain = [];
-                for (Explorer ex = new(aFaces[f - 1], ShapeType.Edge); ex.More(); ex.Next())
+                for (Explorer ex = new(aFaces[f - 1], ShapeKind.Edge); ex.More(); ex.Next())
                 {
                     int k = anEdges.IndexOf(ex.Current()) + 1;
                     if (aSharp.Contains(k) && !aChain.Contains(k))
@@ -190,7 +190,7 @@ public sealed class BRepFilletAPIMakeFilletOracleTests(ITestOutputHelper output)
                 continue;
             }
             Assert.True(BrepTools.Read(out Shape aShape, aFile));
-            if (aShape.IsNull || !new Explorer(aShape, ShapeType.Solid).More())
+            if (aShape.IsDefault || !new Explorer(aShape, ShapeKind.Solid).More())
             {
                 continue;
             }
@@ -215,7 +215,7 @@ public sealed class BRepFilletAPIMakeFilletOracleTests(ITestOutputHelper output)
         Shape aCyl1 = new ApiMakeCylinder(new Frame3D(new Point3D(0, 0, -10), new Direction3D(0, 0, 1)), 3, 20).Shape();
         Cut aCut = new(aCommon, aCyl1);
         Shape aCutShape = aCut.Shape();
-        IndexedSet<Shape> anEdges = Map(aCutShape, ShapeType.Edge);
+        IndexedSet<Shape> anEdges = Map(aCutShape, ShapeKind.Edge);
         CaseEdge[] aSection = [.. aCut.SectionEdges().Select(e => new CaseEdge(anEdges.IndexOf(e) + 1, 0.7))];
         Compare(aRun, aTally, new Case("OCC1077 first cut, section edges r0.7", false, aSection), aCutShape);
         foreach (CaseEdge e in aSection)
@@ -248,7 +248,7 @@ public sealed class BRepFilletAPIMakeFilletOracleTests(ITestOutputHelper output)
         {
             Cut aCutC = new(aStage, aCyls[c]);
             Shape aCutCShape = aCutC.Shape();
-            IndexedSet<Shape> anEdgesC = Map(aCutCShape, ShapeType.Edge);
+            IndexedSet<Shape> anEdgesC = Map(aCutCShape, ShapeKind.Edge);
             MakeFillet aF = new(aCutCShape);
             foreach (Shape e in aCutC.SectionEdges())
             {
@@ -276,7 +276,7 @@ public sealed class BRepFilletAPIMakeFilletOracleTests(ITestOutputHelper output)
         {
             // its difference from native, attributed below, is the ball's: the port's walked faces are on it
             Shape anInput = OCC426Input();
-            IndexedSet<Shape> anEdges426 = Map(anInput, ShapeType.Edge);
+            IndexedSet<Shape> anEdges426 = Map(anInput, ShapeKind.Edge);
             MakeFillet aF = new(anInput);
             foreach (int k in SharpEdges(anInput))
             {
@@ -290,9 +290,9 @@ public sealed class BRepFilletAPIMakeFilletOracleTests(ITestOutputHelper output)
         }
         // OCC570: a box's first wire, variable and constant radii
         Shape aBox = new MakeBox(100, 100, 100).Shape();
-        IndexedSet<Shape> aBoxEdges = Map(aBox, ShapeType.Edge);
+        IndexedSet<Shape> aBoxEdges = Map(aBox, ShapeKind.Edge);
         List<int> aWire = [];
-        for (Explorer ex = new(new Explorer(aBox, ShapeType.Wire).Current(), ShapeType.Edge); ex.More(); ex.Next())
+        for (Explorer ex = new(new Explorer(aBox, ShapeKind.Wire).Current(), ShapeKind.Edge); ex.More(); ex.Next())
         {
             aWire.Add(aBoxEdges.IndexOf(ex.Current()) + 1);
         }
@@ -327,7 +327,7 @@ public sealed class BRepFilletAPIMakeFilletOracleTests(ITestOutputHelper output)
                             continue;
                         }
                         aSurface.D1(u, v, out Point3D p, out Vector3D du, out Vector3D dv);
-                        Vector3D n = du.Crossed(dv);
+                        Vector3D n = du.Cross(dv);
                         n = n.Divided(n.Magnitude).Multiplied(theRadius);
                         double aMiss = double.MaxValue;
                         foreach (double s in new[] { 1.0, -1.0 })
@@ -461,7 +461,7 @@ public sealed class BRepFilletAPIMakeFilletOracleTests(ITestOutputHelper output)
     {
         try
         {
-            IndexedSet<Shape> anEdges = Map(theInput, ShapeType.Edge);
+            IndexedSet<Shape> anEdges = Map(theInput, ShapeKind.Edge);
             MakeFillet aB = new(theInput);
             foreach (int k in theEdges)
             {
@@ -621,10 +621,10 @@ public sealed class BRepFilletAPIMakeFilletOracleTests(ITestOutputHelper output)
 
     internal static Outcome RunPort(Case theCase, Shape theInput)
     {
-        IndexedSet<Shape> anEdges = Map(theInput, ShapeType.Edge);
-        IndexedSet<Shape> aFaces = Map(theInput, ShapeType.Face);
+        IndexedSet<Shape> anEdges = Map(theInput, ShapeKind.Edge);
+        IndexedSet<Shape> aFaces = Map(theInput, ShapeKind.Face);
         IndexedMap<Shape, NCollection_List<Shape>> EF = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(theInput, ShapeType.Edge, ShapeType.Face, EF);
+        Exploration.MapShapesAndAncestors(theInput, ShapeKind.Edge, ShapeKind.Face, EF);
         try
         {
             LocalOperation aMaker;
@@ -690,7 +690,7 @@ public sealed class BRepFilletAPIMakeFilletOracleTests(ITestOutputHelper output)
                 return new Outcome(null, aStatus, null, []);
             }
             Shape aRes = aMaker.Shape();
-            IndexedSet<Shape> aResFaces = Map(aRes, ShapeType.Face);
+            IndexedSet<Shape> aResFaces = Map(aRes, ShapeKind.Face);
             Dictionary<string, (bool, int[])> aHistory = [];
             for (int i = 1; i <= aFaces.Count; i++)
             {
@@ -704,11 +704,11 @@ public sealed class BRepFilletAPIMakeFilletOracleTests(ITestOutputHelper output)
                     aHistory["E" + k] = (false, [.. aL.Select(x => (aResFaces.IndexOf(x) + 1))]);
                 }
             }
-            IndexedSet<Shape> aSolids = Map(theInput, ShapeType.Solid);
+            IndexedSet<Shape> aSolids = Map(theInput, ShapeKind.Solid);
             for (int i = 1; i <= aSolids.Count; i++)
             {
                 aHistory["So" + i] = (aMaker.IsDeleted(aSolids[i - 1]),
-                                      [.. aMaker.Modified(aSolids[i - 1]).SelectMany(x => Map(x, ShapeType.Face)).Select(x => (aResFaces.IndexOf(x) + 1))]);
+                                      [.. aMaker.Modified(aSolids[i - 1]).SelectMany(x => Map(x, ShapeKind.Face)).Select(x => (aResFaces.IndexOf(x) + 1))]);
             }
             return new Outcome(null, aStatus, aRes, aHistory);
         }
@@ -753,7 +753,7 @@ public sealed class BRepFilletAPIMakeFilletOracleTests(ITestOutputHelper output)
         {
             theTally.Differences.Add($"{aWhat}: the port's input changed");
         }
-        if (aP.Result is Shape aPR && !aPR.IsNull && !aPR.TShape()!.IsFrozen)
+        if (aP.Result is Shape aPR && !aPR.IsDefault && !aPR.TShape()!.IsFrozen)
         {
             theTally.Differences.Add($"{aWhat}: the port's result isn't frozen");
         }
@@ -825,7 +825,7 @@ public sealed class BRepFilletAPIMakeFilletOracleTests(ITestOutputHelper output)
     {
         Analyzer an = new(S);
         SortedSet<string> aFaults = [];
-        foreach (ShapeType T in new[] { ShapeType.Solid, ShapeType.Shell, ShapeType.Face, ShapeType.Wire, ShapeType.Edge, ShapeType.Vertex })
+        foreach (ShapeKind T in new[] { ShapeKind.Solid, ShapeKind.Shell, ShapeKind.Face, ShapeKind.Wire, ShapeKind.Edge, ShapeKind.Vertex })
         {
             for (Explorer exp = new(S, T); exp.More(); exp.Next())
             {
@@ -847,7 +847,7 @@ public sealed class BRepFilletAPIMakeFilletOracleTests(ITestOutputHelper output)
     // (surface type, area) of each face of a list, sorted
     private static List<(string Type, double Area)> Keys(in Shape theResult, int[] theFaces)
     {
-        IndexedSet<Shape> M = Map(theResult, ShapeType.Face);
+        IndexedSet<Shape> M = Map(theResult, ShapeKind.Face);
         return [.. theFaces.Select(i => i > 0
                                        ? (Kerf.Engine.Foundation.OcctTypeNames.Of(new FaceSurfaceAdaptor(ShapeCasts.Face(M[i - 1])).GetType()).Replace("GeomAbs_", ""), Area(M[i - 1]))
                                        : ("out", 0.0))
@@ -874,7 +874,7 @@ public sealed class BRepFilletAPIMakeFilletOracleTests(ITestOutputHelper output)
         {
             d.Add($"area {a1:G9} | {a2:G9}");
         }
-        foreach (ShapeType T in new[] { ShapeType.Solid, ShapeType.Shell, ShapeType.Face, ShapeType.Edge, ShapeType.Vertex })
+        foreach (ShapeKind T in new[] { ShapeKind.Solid, ShapeKind.Shell, ShapeKind.Face, ShapeKind.Edge, ShapeKind.Vertex })
         {
             int n1 = Map(aN, T).Count, n2 = Map(aP, T).Count;
             if (n1 != n2)

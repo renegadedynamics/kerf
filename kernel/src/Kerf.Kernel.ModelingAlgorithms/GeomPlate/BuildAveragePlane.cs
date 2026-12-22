@@ -54,7 +54,7 @@ internal class BuildAveragePlane
         _nbBoundPoints = nbBoundPoints;
         Vector3D oz = DefPlan(nOption);
 
-        if (oz.SquareMagnitude > 0)
+        if (oz.MagnitudeSquared > 0)
         {
             if (pOption == 1)
             {
@@ -65,7 +65,7 @@ internal class BuildAveragePlane
             else
             {
                 BasePlan(oz);
-                Direction3D nDir = new Direction3D(_ox ^ _oy);
+                Direction3D nDir = new Direction3D(_ox.Cross(_oy));
                 Direction3D uDir = new Direction3D(_ox);
                 CoordinateSystem triedre = new CoordinateSystem(_g, nDir, uDir);
                 _plane = new PlaneSurface(triedre);
@@ -123,10 +123,10 @@ internal class BuildAveragePlane
         else if (nn == 2)
         {
             bestVec = normals.Value(1) + normals.Value(2);
-            double sqMagn = bestVec.SquareMagnitude;
+            double sqMagn = bestVec.MagnitudeSquared;
             if (sqMagn < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
             {
-                double sq1 = normals.Value(1).SquareMagnitude, sq2 = normals.Value(2).SquareMagnitude;
+                double sq1 = normals.Value(1).MagnitudeSquared, sq2 = normals.Value(2).MagnitudeSquared;
 
                 if (sq1 > sq2)
                 {
@@ -149,7 +149,7 @@ internal class BuildAveragePlane
             {
                 for (j = i + 1; j <= nn; j++)
                 {
-                    double angle = normals.Value(i).AngleTo(normals.Value(j));
+                    double angle = normals.Value(i).AngleRadiansTo(normals.Value(j));
                     if (angle > maxAngle)
                     {
                         maxAngle = angle;
@@ -175,7 +175,7 @@ internal class BuildAveragePlane
                     double step = maxAngle / nint;
                     Vec = normals.Value(i) + normals.Value(j);
 
-                    double sqMagn = Vec.SquareMagnitude;
+                    double sqMagn = Vec.MagnitudeSquared;
 
                     if (sqMagn < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
                     {
@@ -184,8 +184,8 @@ internal class BuildAveragePlane
 
                     Vec = Vec.Divided(Math.Sqrt(sqMagn));
 
-                    cross1 = new Direction3D(normals.Value(i) ^ normals.Value(j));
-                    cross2 = new Direction3D(Vec ^ new Vector3D(cross1));
+                    cross1 = new Direction3D(normals.Value(i).Cross(normals.Value(j)));
+                    cross2 = new Direction3D(Vec.Cross(new Vector3D(cross1)));
                     Axis3D axe = new Axis3D(new Point3D(0, 0, 0), cross2);
 
                     vec1 = Vec.Rotated(axe, -maxAngle);
@@ -196,7 +196,7 @@ internal class BuildAveragePlane
                         double minScal = RealLast();
                         for (m = 1; m <= nn; m++)
                         {
-                            double scal = vec1 * normals.Value(m);
+                            double scal = vec1.Dot(normals.Value(m));
                             if (scal < minScal)
                             {
                                 minScal = scal;
@@ -235,23 +235,23 @@ internal class BuildAveragePlane
         }
         global::Kerf.Engine.Geometry.Library.GeomLib.AxeOfInertia(ptsArray, out axe2, out isSingular);
         Direction3D bestDir = new Direction3D(bestVec);
-        Direction3D xDir = bestDir ^ axe2.XDirection;
-        xDir ^= bestDir;
+        Direction3D xDir = bestDir.Cross(axe2.XDirection);
+        xDir = xDir.Cross(bestDir);
 
-        CoordinateSystem axe3 = new CoordinateSystem(axe2.Location, bestDir, xDir);
+        CoordinateSystem axe3 = new CoordinateSystem(axe2.Origin, bestDir, xDir);
         _plane = new PlaneSurface(axe3);
 
         // Initializing myUmin, myVmin, myUmax, myVmax
         Plane3D pln = _plane.Plane;
-        global::Kerf.Engine.Geometry.ElSLib.Parameters(pln, axe2.Location, out _umax, out _vmax);
+        global::Kerf.Engine.Geometry.ElSLib.Parameters(pln, axe2.Origin, out _umax, out _vmax);
         _umin = _umax;
         _vmin = _vmax;
         double u, v;
         for (i = 1; i <= _pts.Length(); i++)
         {
-            Vector3D vec = new Vector3D(pln.Location, _pts.Value(i));
+            Vector3D vec = new Vector3D(pln.Origin, _pts.Value(i));
             Vector3D normVec = new Vector3D(pln.Axis.Direction);
-            normVec = (vec * normVec) * normVec;
+            normVec = (vec.Dot(normVec)) * normVec;
 
             global::Kerf.Engine.Geometry.ElSLib.Parameters(pln, _pts.Value(i).Translated(-normVec), out u, out v);
             if (u > _umax)
@@ -322,7 +322,7 @@ internal class BuildAveragePlane
             _ox = new Vector3D(axe.XDirection);
             _oy = new Vector3D(axe.YDirection);
 
-            oz = new Vector3D(axe.Direction);
+            oz = new Vector3D(axe.ZDirection);
 
             if (_nbBoundPoints != 0 && _pts.Length() != _nbBoundPoints)
             {
@@ -335,13 +335,13 @@ internal class BuildAveragePlane
                     c = c.WithCoord(_pts.Value(i).Coord(1) - _pts.Value(1).Coord(1),
                                _pts.Value(i).Coord(2) - _pts.Value(1).Coord(2),
                                _pts.Value(i).Coord(3) - _pts.Value(1).Coord(3));
-                    d = b ^ c;
+                    d = b.Cross(c);
                     a = a.WithCoord(1, a.Coord(1) + d.Coord(1));
                     a = a.WithCoord(2, a.Coord(2) + d.Coord(2));
                     a = a.WithCoord(3, a.Coord(3) + d.Coord(3));
                 }
                 Vector3D oz1 = a;
-                double theAngle = oz.AngleTo(oz1);
+                double theAngle = oz.AngleRadiansTo(oz1);
                 if (theAngle > M_PI / 2)
                 {
                     theAngle = M_PI - theAngle;
@@ -364,7 +364,7 @@ internal class BuildAveragePlane
                 c = c.WithCoord(_pts.Value(i).Coord(1) - _pts.Value(1).Coord(1),
                            _pts.Value(i).Coord(2) - _pts.Value(1).Coord(2),
                            _pts.Value(i).Coord(3) - _pts.Value(1).Coord(3));
-                d = b ^ c;
+                d = b.Cross(c);
                 a = a.WithCoord(1, a.Coord(1) + d.Coord(1));
                 a = a.WithCoord(2, a.Coord(2) + d.Coord(2));
                 a = a.WithCoord(3, a.Coord(3) + d.Coord(3));
@@ -468,7 +468,7 @@ internal class BuildAveragePlane
             || ((Math.Abs(n1) <= _tol) && (Math.Abs(n3) <= _tol)))
         {
             _ox = _ox.WithCoord(v3[1], v3[2], v3[3]);
-            _oy = oz ^ _ox;
+            _oy = oz.Cross(_ox);
         }
         else
         {
@@ -490,14 +490,14 @@ internal class BuildAveragePlane
 
     public bool IsPlane()
     {
-        Vector3D oz = _ox ^ _oy;
-        return oz.SquareMagnitude != 0;
+        Vector3D oz = _ox.Cross(_oy);
+        return oz.MagnitudeSquared != 0;
     }
 
     public bool IsLine()
     {
-        Vector3D oz = _ox ^ _oy;
-        return oz.SquareMagnitude == 0;
+        Vector3D oz = _ox.Cross(_oy);
+        return oz.MagnitudeSquared == 0;
     }
 
     /// <summary>
@@ -530,8 +530,8 @@ internal class BuildAveragePlane
                 return true;
             }
             // 2
-            cross = newNormals.Value(1) ^ newNormals.Value(2);
-            if (cross.SquareMagnitude <= squareTol)
+            cross = newNormals.Value(1).Cross(newNormals.Value(2));
+            if (cross.MagnitudeSquared <= squareTol)
             {
                 return false;
             }
@@ -550,7 +550,7 @@ internal class BuildAveragePlane
             double scal;
             for (j = 1; j <= bset.Length(); j++)
             {
-                if ((scal = bset.Value(j)._vec * newNormals.Value(i)) >= -linTol)
+                if ((scal = bset.Value(j)._vec.Dot(newNormals.Value(i))) >= -linTol)
                 {
                     b2set.Append(bset.Value(j));
                 }
@@ -559,13 +559,13 @@ internal class BuildAveragePlane
             int ii = normals.Length() + 1;
             for (j = 1; j <= ii - 1; j++)
             {
-                if (normals.Value(j).SquareMagnitude == 0.0)
+                if (normals.Value(j).MagnitudeSquared == 0.0)
                 {
                     continue;
                 }
                 // 4
-                cross = newNormals.Value(i) ^ normals.Value(j);
-                if (cross.SquareMagnitude <= squareTol)
+                cross = newNormals.Value(i).Cross(normals.Value(j));
+                if (cross.MagnitudeSquared <= squareTol)
                 {
                     normals.Assign(saveNormals);
                     bset.Assign(saveBset);
@@ -584,9 +584,9 @@ internal class BuildAveragePlane
                             isNew = false;
                             break;
                         }
-                        cross1 = normals.Value(ind1) ^ newNormals.Value(i);
-                        cross2 = normals.Value(ind2) ^ newNormals.Value(i);
-                        if (cross1.SquareMagnitude <= squareTol || cross2.SquareMagnitude <= squareTol)
+                        cross1 = normals.Value(ind1).Cross(newNormals.Value(i));
+                        cross2 = normals.Value(ind2).Cross(newNormals.Value(i));
+                        if (cross1.MagnitudeSquared <= squareTol || cross2.MagnitudeSquared <= squareTol)
                         {
                             normals.Assign(saveNormals);
                             bset.Assign(saveBset);
@@ -594,7 +594,7 @@ internal class BuildAveragePlane
                         }
                         if (cross1.IsOpposite(cross2, angTol))
                         {
-                            cross2 = normals.Value(ind1) ^ normals.Value(ind2);
+                            cross2 = normals.Value(ind1).Cross(normals.Value(ind2));
                             if (cross1.IsOpposite(cross2, angTol))
                             {
                                 normals.Assign(saveNormals);
@@ -604,7 +604,7 @@ internal class BuildAveragePlane
                         }
                         else
                         {
-                            if (newNormals.Value(i).AngleTo(normals.Value(ind1)) > newNormals.Value(i).AngleTo(normals.Value(ind2)))
+                            if (newNormals.Value(i).AngleRadiansTo(normals.Value(ind1)) > newNormals.Value(i).AngleRadiansTo(normals.Value(ind2)))
                             {
                                 b2set[k]._ind2 = ind1;
                                 b2set[k]._ind1 = ii;
@@ -636,9 +636,9 @@ internal class BuildAveragePlane
                             isNew = false;
                             break;
                         }
-                        cross1 = normals.Value(ind1) ^ newNormals.Value(i);
-                        cross2 = normals.Value(ind2) ^ newNormals.Value(i);
-                        if (cross1.SquareMagnitude <= squareTol || cross2.SquareMagnitude <= squareTol)
+                        cross1 = normals.Value(ind1).Cross(newNormals.Value(i));
+                        cross2 = normals.Value(ind2).Cross(newNormals.Value(i));
+                        if (cross1.MagnitudeSquared <= squareTol || cross2.MagnitudeSquared <= squareTol)
                         {
                             normals.Assign(saveNormals);
                             bset.Assign(saveBset);
@@ -646,7 +646,7 @@ internal class BuildAveragePlane
                         }
                         if (cross1.IsOpposite(cross2, angTol))
                         {
-                            cross2 = normals.Value(ind1) ^ normals.Value(ind2);
+                            cross2 = normals.Value(ind1).Cross(normals.Value(ind2));
                             if (cross1.IsOpposite(cross2, angTol))
                             {
                                 normals.Assign(saveNormals);
@@ -656,7 +656,7 @@ internal class BuildAveragePlane
                         }
                         else
                         {
-                            if (newNormals.Value(i).AngleTo(normals.Value(ind1)) > newNormals.Value(i).AngleTo(normals.Value(ind2)))
+                            if (newNormals.Value(i).AngleRadiansTo(normals.Value(ind1)) > newNormals.Value(i).AngleRadiansTo(normals.Value(ind2)))
                             {
                                 b2set[k]._ind2 = ind1;
                                 b2set[k]._ind1 = ii;
@@ -682,11 +682,11 @@ internal class BuildAveragePlane
                 bool isGEnull = true;
                 for (k = 1; k <= normals.Length(); k++)
                 {
-                    if (normals.Value(k).SquareMagnitude == 0.0)
+                    if (normals.Value(k).MagnitudeSquared == 0.0)
                     {
                         continue;
                     }
-                    if (b1set.Value(j)._vec * normals.Value(k) < -linTol)
+                    if (b1set.Value(j)._vec.Dot(normals.Value(k)) < -linTol)
                     {
                         isGEnull = false;
                         break;
@@ -715,7 +715,7 @@ internal class BuildAveragePlane
             // 8
             for (j = 1; j <= normals.Length(); j++)
             {
-                if (normals.Value(j).SquareMagnitude == 0.0)
+                if (normals.Value(j).MagnitudeSquared == 0.0)
                 {
                     continue;
                 }

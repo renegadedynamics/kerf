@@ -62,7 +62,7 @@ replaces them (decision 1349, 58). Unit 10E applied these names: [api/kerf.map](
   Never a `Get` prefix on a property.
 - No OCCT protocol names in the public API: no `Perform`, `IsDone`, `Build`, `Init`/`More`/`Next`/`Value` (section 4).
 - Enum members without the enum's prefix: `TransformForm.Rotation`, not `gp_Rotation`. Code names them with their enum
-  (`ShapeType.Edge`), not bare through `using static`: several enums and types share names such as `Edge`, `Cylinder`
+  (`ShapeKind.Edge`), not bare through `using static`: several enums and types share names such as `Edge`, `Cylinder`
   and `In`.
 - A private method isn't named so that it overloads a public one: `LengthCore`, not `Length` beside `Length(…)`.
 
@@ -87,7 +87,8 @@ mechanically to ported code (`theX` → `x`, `myX` → `_x`, `aX` → `x`): tool
   - `default(T)` must be a valid value, or the type documents that it isn't and every API rejects it. A direction whose
     default is the zero vector is invalid: its constructors normalise and its API never accepts `default`.
   - Equality is exact (`==`, `Equals`, `GetHashCode` over the fields), because Bento compares cell values. Tolerant
-    comparison is a method with the tolerance spelt out: `IsEqual(other, tolerance)`, `IsParallel(other, angle)`.
+    comparison is a method with the tolerance spelt out: `IsNear(other, tolerance)` (was `IsEqual`; one name with
+    Kerf.Modeling's, the owner, decision 3098), `IsParallel(other, angle)`.
 - **Geometry and topology are sealed immutable classes**, or `readonly struct`s where a value is a reference plus a few
   fields, as a shape (a TShape, a location and an orientation) is.
 - **Records for options, results and diagnostics:** `sealed record` (or `readonly record struct` when small and
@@ -152,7 +153,7 @@ plainest cases as the code compiles.
   level of an iteration that does real work (decision 1855; [reliability.md](reliability.md)).
 - **A recursion on what a user or a file controls has a depth limit that fails cleanly,** since a stack overflow ends the
   process: `Builder.MaxCompoundNesting`, `ModelNode.MaxNesting`, or `RuntimeHelpers.EnsureSufficientExecutionStack()`. An
-  allocation sized by a request has a limit too (`MeshOptions.MaxTriangles`, `LocationList.MaxCount`). Test either in a
+  allocation sized by a request has a limit too (`MeshOptions.MaxTriangles`, `PlacementList.MaxCount`). Test either in a
   process of its own: `Kerf.Kernel.Reliability.Tests`.
 - **No ambient state:** no thread-static context, no global switches. What an operation needs, it is given (section
   10). The exceptions are what decision 1386 allows, where a chain is too long for a parameter: `OperationContext`, the
@@ -177,8 +178,10 @@ plainest cases as the code compiles.
   throws exactly one type for its failure: in the modelling layer `ModelingException`, carrying that result's
   diagnostics. Inside the layer a failure is never found out by catching .NET's own exception types: a step that
   can't be measured throws the layer's failure, which is caught by its type.
-- **Each warning travels with its value by one channel, and reaches a caller once:** a warning a result carries isn't
-  raised to the ambient `Warnings.Capture()` scopes as well; a scope collects what no result carries.
+- **Each warning travels with its value:** a warning is on the result of the operation that raised it and on the object
+  it made (the modeling layer's `ModelShape.Warnings`, decision 3032); a value that can't carry one (a measure, a
+  point, a kernel shape) is never given without it: the warning is thrown as the failure it would otherwise hide
+  (decision 3031).
 - **Callers who want exceptions** use the result's `Value`: it throws `InvalidOperationException` with the first
   error's code and message (a programmer's error, as `Nullable<T>.Value`'s is).
 - **Never catch and continue silently.** The engine's OCCT exceptions-as-statuses are replaced on hot paths and at the

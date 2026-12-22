@@ -53,7 +53,7 @@ internal class DispatchControl : CopyControl
     /// </summary>
     public override bool Search(Transient? ent, out Transient? res)
     {
-        res = _tp.FindTransient(ent);
+        res = (Transient?)_tp.FindTransient(ent);
         return res is not null;
     }
 

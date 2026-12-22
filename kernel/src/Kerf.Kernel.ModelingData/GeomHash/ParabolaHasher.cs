@@ -19,8 +19,8 @@ internal readonly struct ParabolaHasher(double theCompTolerance, double theHashT
         var axisHasher = new AxisPlacement(CompTolerance, HashTolerance);
         ReadOnlySpan<ulong> hashes =
         [
-            axisHasher.Hash(parabola.Position),
-            HashUtils.Hash((long)HashUtils.Round(parabola.Focal * factor))
+            axisHasher.Hash(parabola.Frame),
+            HashUtils.Hash((long)HashUtils.Round(parabola.FocalLength * factor))
         ];
         return HashUtils.HashBytes(hashes);
     }
@@ -29,7 +29,7 @@ internal readonly struct ParabolaHasher(double theCompTolerance, double theHashT
     public bool IsEqual(ParabolaCurve3D parabola1, ParabolaCurve3D parabola2)
     {
         var axisHasher = new AxisPlacement(CompTolerance, HashTolerance);
-        return axisHasher.IsEqual(parabola1.Position, parabola2.Position)
-               && Math.Abs(parabola1.Focal - parabola2.Focal) <= CompTolerance;
+        return axisHasher.IsEqual(parabola1.Frame, parabola2.Frame)
+               && Math.Abs(parabola1.FocalLength - parabola2.FocalLength) <= CompTolerance;
     }
 }

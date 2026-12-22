@@ -171,7 +171,7 @@ internal class NodeInsertionMeshAlgoOfDelabella<RangeSplitter> : CustomDelaunayB
     // Iterates over internal vertices of a face and creates corresponding nodes in data structure.
     private void InsertInternalVertices()
     {
-        Explorer explorer = new(GetDFace().GetFace(), ShapeType.Vertex, ShapeType.Edge);
+        Explorer explorer = new(GetDFace().GetFace(), ShapeKind.Vertex, ShapeKind.Edge);
         for (; explorer.More(); explorer.Next())
         {
             Vertex vertex = ShapeCasts.Vertex(explorer.Current());

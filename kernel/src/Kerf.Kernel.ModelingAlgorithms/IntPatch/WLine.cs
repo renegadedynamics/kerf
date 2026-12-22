@@ -332,7 +332,7 @@ internal class WLine : PointLine, IWLine<WLine>
 
     private static bool CompareVertexAndPoint(in Point3D v, in Point3D p, double tol)
     {
-        double sqDist = v.SquareDistanceTo(p);
+        double sqDist = v.DistanceSquaredTo(p);
         double sqTol = tol * tol;
         return (sqDist <= sqTol);
     }
@@ -730,7 +730,7 @@ internal class WLine : PointLine, IWLine<WLine>
         {
             PntOn2S pnt1 = _curv.Value(i - 1);
             PntOn2S pnt2 = _curv.Value(i);
-            double d = (pnt1.Value()).SquareDistanceTo((pnt2.Value()));
+            double d = (pnt1.Value()).DistanceSquaredTo((pnt2.Value()));
             if (d < dmini)
             {
                 _curv.RemovePoint(i);
@@ -871,7 +871,7 @@ internal class WLine : PointLine, IWLine<WLine>
                     int ind_point;
                     for (ind_point = 2; (ind_point <= nbponline && nbponline > 1); ind_point++)
                     {
-                        double d = (_curv.Value(ind_point - 1).Value()).SquareDistanceTo((_curv.Value(ind_point).Value()));
+                        double d = (_curv.Value(ind_point - 1).Value()).DistanceSquaredTo((_curv.Value(ind_point).Value()));
                         if (d < dmini)
                         {
                             _curv.RemovePoint(ind_point);

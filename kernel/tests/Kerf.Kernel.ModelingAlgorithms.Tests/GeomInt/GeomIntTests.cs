@@ -73,7 +73,7 @@ public class GeomIntTests
 
         BSplineCurve3D aC = Assert.IsType<BSplineCurve3D>(global::Kerf.Engine.Intersection.Surfaces.IntSS.MakeBSpline(aW, 2, 4));
         Assert.Equal(1, aC.Degree);
-        Assert.Equal(3, aC.PoleCount);
+        Assert.Equal(3, aC.ControlPointCount);
         Assert.Equal(new Point3D(1, 0, 0), aC.Pole(1));
         Assert.Equal(new Point3D(3, 0, 0), aC.Pole(3));
         Assert.Equal([0.0, 1.0, 2.0], aC.Knots.ToArray());
@@ -120,7 +120,7 @@ public class GeomIntTests
         Curve2D? aC2d = null;
         global::Kerf.Engine.Intersection.Surfaces.IntSS.BuildPCurves(0.0, 1.0e-9, -10, 10, -10, 10, ref aTol, aPlane, aLine, ref aC2d);
         BSplineCurve2D aBS = Assert.IsType<BSplineCurve2D>(aC2d);
-        Assert.Equal(2, aBS.PoleCount);
+        Assert.Equal(2, aBS.ControlPointCount);
         Assert.Equal([0.0, 1.0e-9], aBS.Knots.ToArray());
         Assert.True(aBS.Pole(1).IsEqual(new Point2D(1, 2), 1.0e-9));
         Assert.Equal(1.0e-7, aTol, 1.0e-12);

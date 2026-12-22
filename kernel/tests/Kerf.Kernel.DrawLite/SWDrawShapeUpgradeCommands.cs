@@ -79,7 +79,7 @@ internal static partial class SWDrawShapeUpgradeCommands
         }
 
         Shape aShape = theDI.GetShape(a[2]);
-        if (aShape.IsNull)
+        if (aShape.IsDefault)
         {
             return 1;
         }
@@ -99,7 +99,7 @@ internal static partial class SWDrawShapeUpgradeCommands
             for (int i = 3; i < n; i++)
             {
                 Shape aKeepShape = theDI.GetShape(a[i]);
-                if (!aKeepShape.IsNull)
+                if (!aKeepShape.IsDefault)
                 {
                     aKeepShapes.Add(aKeepShape);
                 }
@@ -239,14 +239,14 @@ internal static partial class SWDrawShapeUpgradeCommands
         }
 
         Shape aShape = theDI.GetShape(argv[2]);
-        if (aShape.IsNull)
+        if (aShape.IsDefault)
         {
             return 1;
         }
         var aRemLoc = new RemoveLocations();
         if (argc > 3)
         {
-            aRemLoc.SetRemoveLevel((ShapeType)theDI.Atoi(argv[3]));
+            aRemLoc.SetRemoveLevel((ShapeKind)theDI.Atoi(argv[3]));
         }
         aRemLoc.Remove(aShape);
         Shape aNewShape = aRemLoc.GetResult();
@@ -264,7 +264,7 @@ internal static partial class SWDrawShapeUpgradeCommands
             return 1;
         }
         Shape aShape = theDI.GetShape(argv[2]);
-        if (aShape.IsNull)
+        if (aShape.IsDefault)
         {
             return 1;
         }
@@ -294,7 +294,7 @@ internal static partial class SWDrawShapeUpgradeCommands
         }
 
         Shape aSource = theDI.GetShape(theArgv[2]);
-        if (aSource.IsNull)
+        if (aSource.IsDefault)
         {
             theResult.Append("Error: source shape ('").Append(theArgv[2]).Append("') is null\n");
             return 1;
@@ -302,7 +302,7 @@ internal static partial class SWDrawShapeUpgradeCommands
 
         var aReShaper = new ReShape();
 
-        ShapeType aShapeLevel = ShapeType.Shape;
+        ShapeKind aShapeLevel = ShapeKind.Shape;
 
         // Record the requested modifications
         for (int i = 3; i < theArgc; ++i)
@@ -318,14 +318,14 @@ internal static partial class SWDrawShapeUpgradeCommands
                 }
 
                 Shape aWhat = theDI.GetShape(theArgv[++i]);
-                if (aWhat.IsNull)
+                if (aWhat.IsDefault)
                 {
                     theResult.Append("Error: argument shape ('").Append(theArgv[i]).Append("') is null\n");
                     return 1;
                 }
 
                 Shape aWith = theDI.GetShape(theArgv[++i]);
-                if (aWith.IsNull)
+                if (aWith.IsDefault)
                 {
                     theResult.Append("Error: replacement shape ('").Append(theArgv[i]).Append("') is null\n");
                     return 1;
@@ -342,7 +342,7 @@ internal static partial class SWDrawShapeUpgradeCommands
                 }
 
                 Shape aWhat = theDI.GetShape(theArgv[++i]);
-                if (aWhat.IsNull)
+                if (aWhat.IsDefault)
                 {
                     theResult.Append("Error: shape to remove ('").Append(theArgv[i]).Append("') is null\n");
                     return 1;
@@ -361,39 +361,39 @@ internal static partial class SWDrawShapeUpgradeCommands
                 string aLevelStr = theArgv[++i].ToLowerInvariant();
                 if (aLevelStr == "compound" || aLevelStr == "cd")
                 {
-                    aShapeLevel = ShapeType.Compound;
+                    aShapeLevel = ShapeKind.Compound;
                 }
                 else if (aLevelStr == "compsolid" || aLevelStr == "c")
                 {
-                    aShapeLevel = ShapeType.CompSolid;
+                    aShapeLevel = ShapeKind.CompositeSolid;
                 }
                 else if (aLevelStr == "solid" || aLevelStr == "so")
                 {
-                    aShapeLevel = ShapeType.Solid;
+                    aShapeLevel = ShapeKind.Solid;
                 }
                 else if (aLevelStr == "shell" || aLevelStr == "sh")
                 {
-                    aShapeLevel = ShapeType.Shell;
+                    aShapeLevel = ShapeKind.Shell;
                 }
                 else if (aLevelStr == "face" || aLevelStr == "f")
                 {
-                    aShapeLevel = ShapeType.Face;
+                    aShapeLevel = ShapeKind.Face;
                 }
                 else if (aLevelStr == "wire" || aLevelStr == "w")
                 {
-                    aShapeLevel = ShapeType.Wire;
+                    aShapeLevel = ShapeKind.Wire;
                 }
                 else if (aLevelStr == "edge" || aLevelStr == "e")
                 {
-                    aShapeLevel = ShapeType.Edge;
+                    aShapeLevel = ShapeKind.Edge;
                 }
                 else if (aLevelStr == "vertex" || aLevelStr == "v")
                 {
-                    aShapeLevel = ShapeType.Vertex;
+                    aShapeLevel = ShapeKind.Vertex;
                 }
                 else if (aLevelStr == "shape" || aLevelStr == "s")
                 {
-                    aShapeLevel = ShapeType.Shape;
+                    aShapeLevel = ShapeKind.Shape;
                 }
                 else
                 {
@@ -410,7 +410,7 @@ internal static partial class SWDrawShapeUpgradeCommands
 
         // Apply all the recorded modifications
         Shape aResult = aReShaper.Apply(aSource, aShapeLevel);
-        if (aResult.IsNull)
+        if (aResult.IsDefault)
         {
             theResult.Append("Error: result shape is null\n");
             return 1;

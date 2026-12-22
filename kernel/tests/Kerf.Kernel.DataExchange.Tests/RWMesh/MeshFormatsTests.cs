@@ -287,7 +287,7 @@ public class MeshFormatsTests
 
         byte[] aGlb = WriteGlb(aTree, new GltfWriterOptions { MeshParameters = MeshParameters });
         Assert.Equal(WorldTriangles(aTree.Meshed(MeshParameters)!), WorldTriangles(ReadGltf(aGlb)));
-        Assert.Null(Tool.Triangulation(ShapeCasts.Face(new Explorer(aTree.Roots[0].Product.Components[0].Product.Shape, ShapeType.Face).Current()), out _));
+        Assert.Null(Tool.Triangulation(ShapeCasts.Face(new Explorer(aTree.Roots[0].Product.Components[0].Product.Shape, ShapeKind.Face).Current()), out _));
 
         Tree aHidden = SampleTree().WithLayers([new Layer("L1", false)]);
         Assert.Equal(2, ReadGltf(WriteGlb(aHidden)).Flatten().Count);
@@ -582,14 +582,14 @@ public class MeshFormatsTests
     {
         Instance aRoot = Assert.Single(theTree.Roots);
         Shape aShape = aRoot.Shape;
-        Assert.Equal(3, CountShapes(aShape, ShapeType.Face));
-        Assert.Equal(1, CountShapes(aShape, ShapeType.Compound));
+        Assert.Equal(3, CountShapes(aShape, ShapeKind.Face));
+        Assert.Equal(1, CountShapes(aShape, ShapeKind.Compound));
         Assert.Equal((5394, 4145), TriInfo(aShape));
         // INSTANCE COMPOUND "Lantern" -> ASSEMBLY COMPOUND "Lantern" -> three INSTANCE FACEs of PART FACEs
         Assert.Equal("Lantern", aRoot.DisplayName);
         Assert.True(aRoot.Product.IsAssembly);
         Assert.Equal(new[] { "LanternPole_Body", "LanternPole_Chain", "LanternPole_Lantern" }, aRoot.Product.Components.Select(c => c.DisplayName));
-        Assert.All(aRoot.Product.Components, c => Assert.Equal(ShapeType.Face, c.Product.Shape.Type));
+        Assert.All(aRoot.Product.Components, c => Assert.Equal(ShapeKind.Face, c.Product.Shape.Type));
         Assert.True(aRoot.Shape.TShape()!.IsFrozen);
     }
 

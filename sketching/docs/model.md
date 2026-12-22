@@ -5,12 +5,12 @@ equations each constraint becomes are in [equations.md](equations.md); the solve
 
 ## A sketch is a value
 
-`ConstrainedSketch` holds a `Plane` (`Plane.XY` if none is given), its entities and its constraints, each in the order
+`ConstrainedSketch` holds a `Frame3D` (`Frame3D.XY` if none is given), its entities and its constraints, each in the order
 they were added. Every method returns a new sketch and leaves the old one as it was (decision 2039), so a sketch can be
 kept, compared, shared between threads and built on:
 
 ```csharp
-var sketch = new ConstrainedSketch(Plane.XY)
+var sketch = new ConstrainedSketch(Frame3D.XY)
     .Line("bottom", new(0, 0), new(38, 1))
     .Horizontal("level", "bottom")
     .Length("width", "bottom", 40);
@@ -18,7 +18,7 @@ var wider = sketch.WithValue("width", 50);   // sketch is unchanged
 ```
 
 Coordinates are the plane's local x and y, in millimetres; angles are in degrees, counter-clockwise seen from the
-plane's normal (its `ZDir`). The positions given are where the entities are *drawn*: the solve's starting point, which
+plane's normal (its `ZDirection`). The positions given are where the entities are *drawn*: the solve's starting point, which
 it moves as little as it can.
 
 ## Entities
@@ -76,7 +76,7 @@ entity (`Coincident`, `On`, `Distance`, `Tangent`, `Concentric`, `Collinear` and
 | An elliptical edge | `Project(id, edge)` | a fixed `SketchEllipse` or `SketchEllipseArc`: itself if parallel to the plane; at an angle, the ellipse its conjugate semi-diameters project to |
 | Several edges | `ProjectEdges(prefix, edges)` | each as above, with the ids `prefix0`, `prefix1`… in the order given |
 
-- **`ConstrainedSketch.OnFace(face, xDir)`** is a sketch in a planar face's plane, `new Plane(face, xDir)`: at the face's
+- **`ConstrainedSketch.OnFace(face, xDir)`** is a sketch in a planar face's plane, `Frame3D.Of(face, xDir)`: at the face's
   centre of mass, normal to it (outwards from a solid), x along its surface's x direction. `OnFace(top).ProjectEdges("top", top.Edges())`
   projects its boundary.
 - **What degenerates is kept, and said:** a straight edge seen end-on (projected no longer than the tolerance) is a point;
@@ -169,7 +169,7 @@ what is held to a copy can move its original, and a dimension on a copy can set 
 | Kind | Method | Holds |
 |---|---|---|
 | Translated | `Translated(id, copy, original, step, k)` | every point of the copy at the same point of the original moved k times the vector of the line `step`, start to end; a radius (an ellipse's minor radius) the same |
-| Rotated | `Rotated(id, copy, original, center, degrees, k)` | every point turned k times the angle, counter-clockwise, about the point `center`; a radius the same |
+| Rotated | `Rotated(id, copy, original, center, angle, k)` | every point turned k times the angle, counter-clockwise, about the point `center`; a radius the same |
 | Offset | `Offset(id, copy, original, distance, ends = Moved)` | a line parallel at the distance, a circle or arc concentric with its radius less the distance, to the left as the original runs |
 
 - **A copy adds no freedom.** The constraint has one equation for each of the copy's coordinates, and the copy's own
@@ -212,8 +212,10 @@ what is held to a copy can move its original, and a dimension on a copy can set 
 
 **With a value, a dimension drives:** it is an equation. **Without one, it is driven:** it only measures, after the
 solve (`SketchSolution.DrivenValues`, in the order the dimensions were added), and never over-constrains.
-`WithValue(id, value)` makes a dimension drive with that value; `WithDriven(id)` makes it driven. `Measure(id)` on a
-solution measures any dimension, driving or driven.
+`WithValue(id, value)` makes a dimension drive with that value (millimeters, or an `Angle` for an angle's; a number given
+for an angle's is refused); `AsDriven(id)` makes it driven. `Measure(id)` on a solution measures any dimension, driving
+or driven: a `SketchMeasure` holding a `Distance` or an `Angle`. Angles are `Kerf.Geometry.Angle`, and the solver works in
+their degrees (decision 3015).
 
 Values: lengths, distances, radii and diameters finite and not negative; an angle any finite number, taken modulo 360°;
 a sweep more than 0° and less than 360°. Signed dimensions keep the side they are drawn on: a point-to-line distance
@@ -240,12 +242,12 @@ A success carries a `SketchSolution`:
   there;
 - `Entities`, `Entity(id)`, `Position(point)`: the solved geometry by id, as numbers;
 - `Edges()`: the lines, circles, arcs, ellipses, elliptical arcs and splines as Kerf edges in the plane, in the order
-  added, each with its id, for `Operations.MakeFace` and `Operations.MakeRegions`, reference geometry left out
+  added, each with its id, for `Operations.FillOutline` and `Operations.FindRegions`, reference geometry left out
   (`Edges(true)` includes it); `Edge(id)` for one; `GlobalPoint(point)` for a point in space;
 - `DrivenValues`, `Measure(id)`: the dimensions' values;
-- `Residuals` (by constraint id, and by arc id for an arc's own equation, in the solver's order), `MaxResidual`,
+- `Residuals` (by constraint id, and by arc id for an arc's own equation, in the solver's order), `MaximumResidual`,
   `Iterations`;
-- `Issues`: what the solve reports, the result's `Diagnostics` again, the same list in the same order (warnings, then a
+- `Diagnostics`: what the solve reports, the result's `Diagnostics` again, the same list in the same order (warnings, then a
   failure's error), each naming the constraints and entities it concerns in its `Ids` and carrying the numbers a program
   needs in its `Values` (`SketchValues`);
 - `DegreesOfFreedom`, `IsFullyConstrained`, `FreeEntities`: how many ways the sketch can still move, and which entities
@@ -258,7 +260,7 @@ the solved numbers don't ([determinism.md](determinism.md)).
 
 A failure's `Error` has one of these codes, a message naming the constraints or entities, their ids as data in its
 `Ids` (Kerf's `Diagnostic.Ids`, the most concerned first), and carries the last positions reached
-(`Result.TryGetInvalid`). A success may carry warnings, in `Result.Diagnostics`. The solution's `Issues` are the same
+(`Result.TryGetInvalid`). A success may carry warnings, in `Result.Diagnostics`. The solution's `Diagnostics` are the same
 diagnostics. No solve reports success for a sketch whose constraints don't hold (decision 1742), and none names what
 it found only in words: every id and every number a program needs is data. [diagnostics.md](diagnostics.md) gives the
 rules for each, and which values each carries.
@@ -275,7 +277,7 @@ rules for each, and which values each carries.
 | `sketching.redundant` | A constraint that follows from others, named with those it follows from; of a dependent set, the last by id (a warning: the sketch is solved) | 17B |
 | `sketching.flipped` | The solution reached a configuration other than the one drawn: an arc bulging the other way, a corner turning the other way, a tangency at end points on the other side, a line reversed (a warning) | 17B |
 | `sketching.ambiguous` | Two tangencies touch a curve at the same point with no point held there (17E), or constraints only just hold together where curves touch or cross (17F): the positions there are less precise, and where curves cross the degrees of freedom and redundancy can't be judged for certain (a warning) | 17E, 17F |
-| `sketching.other-answer-near` | With `SketchSolveOptions.OtherAnswerWithin`, another answer may lie within that distance, or whether one does can't be judged (a warning) | request 24 |
+| `sketching.other-answer-near` | With `SketchSolveOptions.AlternativeSolutionDistance`, another answer may lie within that distance, or whether one does can't be judged (a warning) | request 24 |
 | `sketching.projection-degenerate` | Reference geometry whose projection degenerated: a straight edge seen end-on is a point, a circle or arc seen edge-on a line (a warning, from every solve of the sketch) | 19D3 |
 
 A sketch whose collapse comes from constraints that conflict (horizontal, vertical and at 80°, met by a line of no

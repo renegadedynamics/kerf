@@ -83,9 +83,9 @@ internal class OutLiner : Transient
     /// </summary>
     public void Fill(in AlgorithmProjector p, Dictionary<Shape, AdaptorTool> mst, int nbIso)
     {
-        if (!_originalShape.IsNull)
+        if (!_originalShape.IsDefault)
         {
-            if (_outLinedShape.IsNull)
+            if (_outLinedShape.IsDefault)
             {
                 // Kerf: outlined in a working overlay (unit 10H6), unless one that takes writes is open here
                 using WorkingOverlay? overlay = WorkingOverlay.BeginUnlessWriting(_originalShape);
@@ -124,17 +124,17 @@ internal class OutLiner : Transient
 
         IndexedMap<Shape, NCollection_List<Shape>> veMap =
             new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(f, ShapeType.Vertex, ShapeType.Edge, veMap);
+        Exploration.MapShapesAndAncestors(f, ShapeKind.Vertex, ShapeKind.Edge, veMap);
 
         Shape nf; // = F;
         nf = f.EmptyCopied();
 
-        for (exW.Init(f, ShapeType.Wire); exW.More(); exW.Next())
+        for (exW.Init(f, ShapeKind.Wire); exW.More(); exW.Next())
         {
             Wire w = new();
             b.MakeWire(ref w);
 
-            for (exE.Init(exW.Current(), ShapeType.Edge); exE.More(); exE.Next())
+            for (exE.Init(exW.Current(), ShapeKind.Edge); exE.More(); exE.Next())
             {
                 Edge E = ShapeCasts.Edge(exE.Current());
                 if (_ds.EdgeHasSplE(E))
@@ -174,7 +174,7 @@ internal class OutLiner : Transient
                 Vertex V1, V2, v1, v2;
                 Exploration.Vertices(E, out V1, out V2);
                 bool sameEdge = false;
-                if (!V1.IsNull && veMap.ContainsKey(V1))
+                if (!V1.IsDefault && veMap.ContainsKey(V1))
                 {
                     NCollection_List<Shape> eList = veMap.GetValue(V1);
                     NCollection_List<Shape>.Iterator it = new(eList);
@@ -231,7 +231,7 @@ internal class OutLiner : Transient
                     {
                         Shape newE = itS.Value();
                         newE.Orient(Internal);
-                        if (w.IsNull)
+                        if (w.IsDefault)
                         {
                             b.MakeWire(ref w);
                         }
@@ -241,7 +241,7 @@ internal class OutLiner : Transient
                 }
                 else
                 {
-                    if (w.IsNull)
+                    if (w.IsDefault)
                     {
                         b.MakeWire(ref w);
                     }
@@ -249,7 +249,7 @@ internal class OutLiner : Transient
                     b.Add(w, E);
                 }
             }
-            if (!w.IsNull)
+            if (!w.IsDefault)
             {
                 b.Add(nf, w); // add the new wire in the new face.
             }
@@ -270,7 +270,7 @@ internal class OutLiner : Transient
                     {
                         Shape newE = itS.Value();
                         newE.Orient(Internal);
-                        if (w.IsNull)
+                        if (w.IsDefault)
                         {
                             b.MakeWire(ref w);
                         }
@@ -280,7 +280,7 @@ internal class OutLiner : Transient
                 }
                 else
                 {
-                    if (w.IsNull)
+                    if (w.IsDefault)
                     {
                         b.MakeWire(ref w);
                     }
@@ -288,7 +288,7 @@ internal class OutLiner : Transient
                     b.Add(w, e);
                 }
             }
-            if (!w.IsNull)
+            if (!w.IsDefault)
             {
                 b.Add(nf, w); // add the new wire in the new face.
             }
@@ -309,14 +309,14 @@ internal class OutLiner : Transient
         _outLinedShape = compound;
         HashSet<Shape> shapeMap = new(ShapeHasher.Instance);
 
-        for (exshell.Init(_originalShape, ShapeType.Shell); exshell.More(); exshell.Next())
+        for (exshell.Init(_originalShape, ShapeKind.Shell); exshell.More(); exshell.Next())
         { // faces in a shell (open or close)
 
             Shell theShell = new();
             b.MakeShell(ref theShell);
             theShell.Closed(exshell.Current().ClosedFlag);
 
-            for (exface.Init(exshell.Current(), ShapeType.Face); exface.More(); exface.Next())
+            for (exface.Init(exshell.Current(), ShapeKind.Face); exface.More(); exface.Next())
             {
                 if (shapeMap.Add(exface.Current()))
                 {
@@ -327,7 +327,7 @@ internal class OutLiner : Transient
             b.Add(_outLinedShape, theShell);
         }
 
-        for (exface.Init(_originalShape, ShapeType.Face, ShapeType.Shell); exface.More(); exface.Next())
+        for (exface.Init(_originalShape, ShapeKind.Face, ShapeKind.Shell); exface.More(); exface.Next())
         { // faces not in a shell
             if (shapeMap.Add(exface.Current()))
             {
@@ -335,7 +335,7 @@ internal class OutLiner : Transient
             }
         }
 
-        for (exedge.Init(_originalShape, ShapeType.Edge, ShapeType.Face); exedge.More(); exedge.Next())
+        for (exedge.Init(_originalShape, ShapeKind.Edge, ShapeKind.Face); exedge.More(); exedge.Next())
         { // edges not in a face
             b.Add(_outLinedShape, exedge.Current());
         }

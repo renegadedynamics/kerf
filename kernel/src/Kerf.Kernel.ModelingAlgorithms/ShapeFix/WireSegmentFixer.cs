@@ -232,5 +232,5 @@ internal struct WireSegmentFixer
 
     public readonly Vertex GetVertex() => _vertex;
 
-    public readonly bool IsVertex => !_vertex.IsNull;
+    public readonly bool IsVertex => !_vertex.IsDefault;
 }

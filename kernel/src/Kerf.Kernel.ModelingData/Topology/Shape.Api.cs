@@ -7,22 +7,22 @@ namespace Kerf.Topology;
 
 public partial struct Shape : IShape<Shape>
 {
-    static ShapeType IShape<Shape>.Type => ShapeType.Shape;
+    static ShapeKind IShape<Shape>.Type => ShapeKind.Shape;
 
     /// <inheritdoc/>
     public readonly Shape AsShape() => this;
 
     /// <summary>
     /// The sub-shapes of type <typeparamref name="T"/>, depth first, in OCCT's order, each as often as it is reached;
-    /// those inside a sub-shape of type <paramref name="avoid"/> are skipped (OCCT's <c>TopExp_Explorer</c>).
+    /// those inside a sub-shape of type <paramref name="skipInside"/> are skipped (OCCT's <c>TopExp_Explorer</c>).
     /// </summary>
     /// <exception cref="ArgumentException"><typeparamref name="T"/> is <see cref="Shape"/>.</exception>
-    public readonly SubShapes<T> Explore<T>(ShapeType? avoid = null) where T : struct, IShape<T> => ShapeTraversal.Explore<T>(this, avoid);
+    public readonly SubShapes<T> SubShapes<T>(ShapeKind? skipInside = null) where T : struct, IShape<T> => ShapeTraversal.Explore<T>(this, skipInside);
 
     /// <summary>This shape as a <typeparamref name="TShape"/>, if it is one (a null shape is any type).</summary>
     public readonly bool TryAs<TShape>(out TShape shape) where TShape : struct, IShape<TShape>
     {
-        if (IsNull || TShape.Type == ShapeType.Shape || Type == TShape.Type)
+        if (IsDefault || TShape.Type == ShapeKind.Shape || Type == TShape.Type)
         {
             shape = ShapeConversions.Narrow<TShape>(this);
             return true;
@@ -40,17 +40,17 @@ public partial struct Shape : IShape<Shape>
 
 public partial struct Vertex : IShape<Vertex>
 {
-    static ShapeType IShape<Vertex>.Type => ShapeType.Vertex;
+    static ShapeKind IShape<Vertex>.Type => ShapeKind.Vertex;
 
     /// <inheritdoc/>
     public readonly Shape AsShape() => this;
 
     /// <summary>
     /// The sub-shapes of type <typeparamref name="T"/>, depth first, in OCCT's order, each as often as it is reached;
-    /// those inside a sub-shape of type <paramref name="avoid"/> are skipped (OCCT's <c>TopExp_Explorer</c>).
+    /// those inside a sub-shape of type <paramref name="skipInside"/> are skipped (OCCT's <c>TopExp_Explorer</c>).
     /// </summary>
     /// <exception cref="ArgumentException"><typeparamref name="T"/> is <see cref="Shape"/>.</exception>
-    public readonly SubShapes<T> Explore<T>(ShapeType? avoid = null) where T : struct, IShape<T> => ShapeTraversal.Explore<T>(this, avoid);
+    public readonly SubShapes<T> SubShapes<T>(ShapeKind? skipInside = null) where T : struct, IShape<T> => ShapeTraversal.Explore<T>(this, skipInside);
 
     /// <summary>The shape as a vertex.</summary>
     /// <exception cref="InvalidCastException">The shape isn't a vertex (or null).</exception>
@@ -59,17 +59,17 @@ public partial struct Vertex : IShape<Vertex>
 
 public partial struct Edge : IShape<Edge>, IShape1D
 {
-    static ShapeType IShape<Edge>.Type => ShapeType.Edge;
+    static ShapeKind IShape<Edge>.Type => ShapeKind.Edge;
 
     /// <inheritdoc/>
     public readonly Shape AsShape() => this;
 
     /// <summary>
     /// The sub-shapes of type <typeparamref name="T"/>, depth first, in OCCT's order, each as often as it is reached;
-    /// those inside a sub-shape of type <paramref name="avoid"/> are skipped (OCCT's <c>TopExp_Explorer</c>).
+    /// those inside a sub-shape of type <paramref name="skipInside"/> are skipped (OCCT's <c>TopExp_Explorer</c>).
     /// </summary>
     /// <exception cref="ArgumentException"><typeparamref name="T"/> is <see cref="Shape"/>.</exception>
-    public readonly SubShapes<T> Explore<T>(ShapeType? avoid = null) where T : struct, IShape<T> => ShapeTraversal.Explore<T>(this, avoid);
+    public readonly SubShapes<T> SubShapes<T>(ShapeKind? skipInside = null) where T : struct, IShape<T> => ShapeTraversal.Explore<T>(this, skipInside);
 
     /// <summary>The shape as an edge.</summary>
     /// <exception cref="InvalidCastException">The shape isn't an edge (or null).</exception>
@@ -78,17 +78,17 @@ public partial struct Edge : IShape<Edge>, IShape1D
 
 public partial struct Wire : IShape<Wire>, IShape1D
 {
-    static ShapeType IShape<Wire>.Type => ShapeType.Wire;
+    static ShapeKind IShape<Wire>.Type => ShapeKind.Wire;
 
     /// <inheritdoc/>
     public readonly Shape AsShape() => this;
 
     /// <summary>
     /// The sub-shapes of type <typeparamref name="T"/>, depth first, in OCCT's order, each as often as it is reached;
-    /// those inside a sub-shape of type <paramref name="avoid"/> are skipped (OCCT's <c>TopExp_Explorer</c>).
+    /// those inside a sub-shape of type <paramref name="skipInside"/> are skipped (OCCT's <c>TopExp_Explorer</c>).
     /// </summary>
     /// <exception cref="ArgumentException"><typeparamref name="T"/> is <see cref="Shape"/>.</exception>
-    public readonly SubShapes<T> Explore<T>(ShapeType? avoid = null) where T : struct, IShape<T> => ShapeTraversal.Explore<T>(this, avoid);
+    public readonly SubShapes<T> SubShapes<T>(ShapeKind? skipInside = null) where T : struct, IShape<T> => ShapeTraversal.Explore<T>(this, skipInside);
 
     /// <summary>The shape as a wire.</summary>
     /// <exception cref="InvalidCastException">The shape isn't a wire (or null).</exception>
@@ -97,17 +97,17 @@ public partial struct Wire : IShape<Wire>, IShape1D
 
 public partial struct Face : IShape<Face>, IShape2D
 {
-    static ShapeType IShape<Face>.Type => ShapeType.Face;
+    static ShapeKind IShape<Face>.Type => ShapeKind.Face;
 
     /// <inheritdoc/>
     public readonly Shape AsShape() => this;
 
     /// <summary>
     /// The sub-shapes of type <typeparamref name="T"/>, depth first, in OCCT's order, each as often as it is reached;
-    /// those inside a sub-shape of type <paramref name="avoid"/> are skipped (OCCT's <c>TopExp_Explorer</c>).
+    /// those inside a sub-shape of type <paramref name="skipInside"/> are skipped (OCCT's <c>TopExp_Explorer</c>).
     /// </summary>
     /// <exception cref="ArgumentException"><typeparamref name="T"/> is <see cref="Shape"/>.</exception>
-    public readonly SubShapes<T> Explore<T>(ShapeType? avoid = null) where T : struct, IShape<T> => ShapeTraversal.Explore<T>(this, avoid);
+    public readonly SubShapes<T> SubShapes<T>(ShapeKind? skipInside = null) where T : struct, IShape<T> => ShapeTraversal.Explore<T>(this, skipInside);
 
     /// <summary>The shape as a face.</summary>
     /// <exception cref="InvalidCastException">The shape isn't a face (or null).</exception>
@@ -116,17 +116,17 @@ public partial struct Face : IShape<Face>, IShape2D
 
 public partial struct Shell : IShape<Shell>, IShape2D
 {
-    static ShapeType IShape<Shell>.Type => ShapeType.Shell;
+    static ShapeKind IShape<Shell>.Type => ShapeKind.Shell;
 
     /// <inheritdoc/>
     public readonly Shape AsShape() => this;
 
     /// <summary>
     /// The sub-shapes of type <typeparamref name="T"/>, depth first, in OCCT's order, each as often as it is reached;
-    /// those inside a sub-shape of type <paramref name="avoid"/> are skipped (OCCT's <c>TopExp_Explorer</c>).
+    /// those inside a sub-shape of type <paramref name="skipInside"/> are skipped (OCCT's <c>TopExp_Explorer</c>).
     /// </summary>
     /// <exception cref="ArgumentException"><typeparamref name="T"/> is <see cref="Shape"/>.</exception>
-    public readonly SubShapes<T> Explore<T>(ShapeType? avoid = null) where T : struct, IShape<T> => ShapeTraversal.Explore<T>(this, avoid);
+    public readonly SubShapes<T> SubShapes<T>(ShapeKind? skipInside = null) where T : struct, IShape<T> => ShapeTraversal.Explore<T>(this, skipInside);
 
     /// <summary>The shape as a shell.</summary>
     /// <exception cref="InvalidCastException">The shape isn't a shell (or null).</exception>
@@ -135,55 +135,55 @@ public partial struct Shell : IShape<Shell>, IShape2D
 
 public partial struct Solid : IShape<Solid>, IShape3D
 {
-    static ShapeType IShape<Solid>.Type => ShapeType.Solid;
+    static ShapeKind IShape<Solid>.Type => ShapeKind.Solid;
 
     /// <inheritdoc/>
     public readonly Shape AsShape() => this;
 
     /// <summary>
     /// The sub-shapes of type <typeparamref name="T"/>, depth first, in OCCT's order, each as often as it is reached;
-    /// those inside a sub-shape of type <paramref name="avoid"/> are skipped (OCCT's <c>TopExp_Explorer</c>).
+    /// those inside a sub-shape of type <paramref name="skipInside"/> are skipped (OCCT's <c>TopExp_Explorer</c>).
     /// </summary>
     /// <exception cref="ArgumentException"><typeparamref name="T"/> is <see cref="Shape"/>.</exception>
-    public readonly SubShapes<T> Explore<T>(ShapeType? avoid = null) where T : struct, IShape<T> => ShapeTraversal.Explore<T>(this, avoid);
+    public readonly SubShapes<T> SubShapes<T>(ShapeKind? skipInside = null) where T : struct, IShape<T> => ShapeTraversal.Explore<T>(this, skipInside);
 
     /// <summary>The shape as a solid.</summary>
     /// <exception cref="InvalidCastException">The shape isn't a solid (or null).</exception>
     public static explicit operator Solid(in Shape shape) => shape.As<Solid>();
 }
 
-public partial struct CompSolid : IShape<CompSolid>, IShape3D
+public partial struct CompositeSolid : IShape<CompositeSolid>, IShape3D
 {
-    static ShapeType IShape<CompSolid>.Type => ShapeType.CompSolid;
+    static ShapeKind IShape<CompositeSolid>.Type => ShapeKind.CompositeSolid;
 
     /// <inheritdoc/>
     public readonly Shape AsShape() => this;
 
     /// <summary>
     /// The sub-shapes of type <typeparamref name="T"/>, depth first, in OCCT's order, each as often as it is reached;
-    /// those inside a sub-shape of type <paramref name="avoid"/> are skipped (OCCT's <c>TopExp_Explorer</c>).
+    /// those inside a sub-shape of type <paramref name="skipInside"/> are skipped (OCCT's <c>TopExp_Explorer</c>).
     /// </summary>
     /// <exception cref="ArgumentException"><typeparamref name="T"/> is <see cref="Shape"/>.</exception>
-    public readonly SubShapes<T> Explore<T>(ShapeType? avoid = null) where T : struct, IShape<T> => ShapeTraversal.Explore<T>(this, avoid);
+    public readonly SubShapes<T> SubShapes<T>(ShapeKind? skipInside = null) where T : struct, IShape<T> => ShapeTraversal.Explore<T>(this, skipInside);
 
     /// <summary>The shape as a composite solid.</summary>
     /// <exception cref="InvalidCastException">The shape isn't a composite solid (or null).</exception>
-    public static explicit operator CompSolid(in Shape shape) => shape.As<CompSolid>();
+    public static explicit operator CompositeSolid(in Shape shape) => shape.As<CompositeSolid>();
 }
 
 public partial struct Compound : IShape<Compound>, IShape3D
 {
-    static ShapeType IShape<Compound>.Type => ShapeType.Compound;
+    static ShapeKind IShape<Compound>.Type => ShapeKind.Compound;
 
     /// <inheritdoc/>
     public readonly Shape AsShape() => this;
 
     /// <summary>
     /// The sub-shapes of type <typeparamref name="T"/>, depth first, in OCCT's order, each as often as it is reached;
-    /// those inside a sub-shape of type <paramref name="avoid"/> are skipped (OCCT's <c>TopExp_Explorer</c>).
+    /// those inside a sub-shape of type <paramref name="skipInside"/> are skipped (OCCT's <c>TopExp_Explorer</c>).
     /// </summary>
     /// <exception cref="ArgumentException"><typeparamref name="T"/> is <see cref="Shape"/>.</exception>
-    public readonly SubShapes<T> Explore<T>(ShapeType? avoid = null) where T : struct, IShape<T> => ShapeTraversal.Explore<T>(this, avoid);
+    public readonly SubShapes<T> SubShapes<T>(ShapeKind? skipInside = null) where T : struct, IShape<T> => ShapeTraversal.Explore<T>(this, skipInside);
 
     /// <summary>The shape as a compound.</summary>
     /// <exception cref="InvalidCastException">The shape isn't a compound (or null).</exception>
@@ -231,9 +231,9 @@ internal static class ShapeConversions
             return (TShape)(object)new Solid(shape.TShape(), shape.Placement, shape.Orientation);
         }
 
-        if (typeof(TShape) == typeof(CompSolid))
+        if (typeof(TShape) == typeof(CompositeSolid))
         {
-            return (TShape)(object)new CompSolid(shape.TShape(), shape.Placement, shape.Orientation);
+            return (TShape)(object)new CompositeSolid(shape.TShape(), shape.Placement, shape.Orientation);
         }
 
         if (typeof(TShape) == typeof(Compound))

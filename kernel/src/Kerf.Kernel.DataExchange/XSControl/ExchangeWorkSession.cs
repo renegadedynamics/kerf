@@ -245,7 +245,7 @@ internal class ExchangeWorkSession : WorkSession
                 s.Write(ne);
             }
             s.Write('\n');
-            ent = fp.FindTransient(finder);
+            ent = (Transient?)fp.FindTransient(finder);
             s.Write(" -> Type ");
             s.Write(finder.DynamicTypeName());
             s.Write('\n');
@@ -543,7 +543,7 @@ internal class ExchangeWorkSession : WorkSession
         SimpleBinderOfTransient trb = binder as SimpleBinderOfTransient;
         if (trb is not null)
         {
-            return trb.Result();
+            return (Transient?)trb.Result();
         }
         return binder;
     }
@@ -667,7 +667,7 @@ internal class ExchangeWorkSession : WorkSession
             return ReturnStatus.RetError;
         }
         InterfaceModel model = Model();
-        if (model is null || shape.IsNull)
+        if (model is null || shape.IsDefault)
         {
             return ReturnStatus.RetVoid;
         }

@@ -114,12 +114,12 @@ internal sealed class BisecAna : BisectorCurve
             // the status is determined only in case on curve ie:
             // tangent to the bissectrice is bisectrice of two vectors.
             double sinPlat = 1.0e-3;
-            if (Math.Abs(afirstdir ^ aseconddir) < sinPlat)
+            if (Math.Abs(afirstdir.Cross(aseconddir)) < sinPlat)
             { // flat
-                if (afirstdir * aseconddir >= 0.0)
+                if (afirstdir.Dot(aseconddir) >= 0.0)
                 { // tangent mixed
                     // correct if the scalar product is close to 1.
-                    if (Math.Abs(tangdir * afirstdir) < 0.5)
+                    if (Math.Abs(tangdir.Dot(afirstdir)) < 0.5)
                     {
                         astatus = false;
                     }
@@ -127,13 +127,13 @@ internal sealed class BisecAna : BisectorCurve
                 else
                 { // opposed tangents.
                     // correct if the scalar product is close to 0.
-                    if (Math.Abs(tangdir * afirstdir) > 0.5)
+                    if (Math.Abs(tangdir.Dot(afirstdir)) > 0.5)
                     {
                         astatus = false;
                     }
                 }
             }
-            else if ((afirstdir ^ tangdir) * (tangdir ^ aseconddir) < -1.0E-8)
+            else if ((afirstdir.Cross(tangdir)) * (tangdir.Cross(aseconddir)) < -1.0E-8)
             {
                 astatus = false;
             }
@@ -148,16 +148,16 @@ internal sealed class BisecAna : BisectorCurve
                 // Replacement of -1.E-8 for a tolerance 1.e-4
                 double tol = 1.0e-4;
 
-                if ((afirstdir ^ secdirrev) * adirection < -0.1)
+                if ((afirstdir.Cross(secdirrev)) * adirection < -0.1)
                 { // input
-                    if ((afirstdir ^ tangdir) * adirection < tol && (secdirrev ^ tangdir) * adirection < tol)
+                    if ((afirstdir.Cross(tangdir)) * adirection < tol && (secdirrev.Cross(tangdir)) * adirection < tol)
                     {
                         asense = false;
                     }
                 }
-                else if ((afirstdir ^ secdirrev) * adirection > 0.1)
+                else if ((afirstdir.Cross(secdirrev)) * adirection > 0.1)
                 { // output
-                    if ((afirstdir ^ tangdir) * adirection < tol || (secdirrev ^ tangdir) * adirection < tol)
+                    if ((afirstdir.Cross(tangdir)) * adirection < tol || (secdirrev.Cross(tangdir)) * adirection < tol)
                     {
                         asense = false;
                     }
@@ -166,7 +166,7 @@ internal sealed class BisecAna : BisectorCurve
                 { // flat
                     if (afirstdir.Dot(secdirrev) > 0.0)
                     { // tangent
-                        if ((afirstdir ^ tangdir) * adirection < 0.0)
+                        if ((afirstdir.Cross(tangdir)) * adirection < 0.0)
                         {
                             asense = false;
                         }
@@ -184,10 +184,10 @@ internal sealed class BisecAna : BisectorCurve
                 }
 
                 // jgv: for OCC26185
-                if (vecRef.SquareMagnitude != 0)
+                if (vecRef.MagnitudeSquared != 0)
                 {
                     Direction2D dirRef = new(vecRef);
-                    if (tangdir * dirRef < 0.0)
+                    if (tangdir.Dot(dirRef) < 0.0)
                     {
                         asense = false;
                     }
@@ -329,7 +329,7 @@ internal sealed class BisecAna : BisectorCurve
                 //-----------------------------------------------------
                 // Particular case when two circles are mixed.
                 //-----------------------------------------------------
-                if (circle1.Location.IsEqual(circle2.Location, preConf)
+                if (circle1.Origin.IsEqual(circle2.Origin, preConf)
                     && (Math.Abs(radius1 - radius2) <= preConf))
                 {
                     Point2D p1 = afirstcurve.Value(afirstcurve.LastParameter);
@@ -338,24 +338,24 @@ internal sealed class BisecAna : BisectorCurve
                     Line2D line;
                     pMil = new Point2D((p1.X + p2.X) / 2.0, (p1.Y + p2.Y) / 2.0);
                     //  Modified by skv - Fri Jul  1 16:23:32 2005 IDEM(Airbus) Begin
-                    if (!circle1.Location.IsEqual(pMil, preConf))
+                    if (!circle1.Origin.IsEqual(pMil, preConf))
                     {
                         // PMil doesn't coincide with the circle location.
                         line = new Line2D(pMil,
-                                            new Direction2D(circle1.Location.X - pMil.X,
-                                                         circle1.Location.Y - pMil.Y));
+                                            new Direction2D(circle1.Origin.X - pMil.X,
+                                                         circle1.Origin.Y - pMil.Y));
                     }
                     else if (radius1 >= preConf)
                     {
                         // PMil coincides with the circle location and radius is greater then 0.
-                        line = new Line2D(circle1.Location,
-                                            new Direction2D(p1.Y - circle1.Location.Y,
-                                                         circle1.Location.X - p1.X));
+                        line = new Line2D(circle1.Origin,
+                                            new Direction2D(p1.Y - circle1.Origin.Y,
+                                                         circle1.Origin.X - p1.X));
                     }
                     else
                     {
                         // radius is equal to 0. No matter what direction to chose.
-                        line = new Line2D(circle1.Location, new Direction2D(Direction2D.D.X));
+                        line = new Line2D(circle1.Origin, new Direction2D(Direction2D.D.X));
                     }
                     //  Modified by skv - Fri Jul  1 16:23:32 2005 IDEM(Airbus) End
 
@@ -381,7 +381,7 @@ internal sealed class BisecAna : BisectorCurve
                     else
                     {
                         double parameter2;
-                        parameter2 = global::Kerf.Engine.Geometry.ElCLib.Parameter(line, circle1.Location);
+                        parameter2 = global::Kerf.Engine.Geometry.ElCLib.Parameter(line, circle1.Origin);
                         parameter2 += 1.0e-8;
                         _thebisector = new TrimmedCurve2D(bisectorcurve, parameter, parameter2);
                     }
@@ -401,7 +401,7 @@ internal sealed class BisecAna : BisectorCurve
 
                 // small reframing of circles. in the case when the circles
                 // are OnCurve , if they are almost tangent they become tangent.
-                double entreAxe = circle1.Location.DistanceTo(circle2.Location);
+                double entreAxe = circle1.Origin.DistanceTo(circle2.Origin);
                 double d1 = 0.5 * (radius1 - entreAxe - radius2);
                 bool circlesTangent = false;
 
@@ -508,10 +508,10 @@ internal sealed class BisecAna : BisectorCurve
                                     //  and the reference point is too big.
                                     if (distancemini > tolerance)
                                     {
-                                        Point2D ploc = gpline.Location;
+                                        Point2D ploc = gpline.Origin;
                                         Direction2D newDir = new(apoint.XY() - ploc.XY());
                                         Line2D newLin = new(ploc, newDir);
-                                        Point2D cc2 = circle2.Location;
+                                        Point2D cc2 = circle2.Origin;
                                         double newDMin = newLin.DistanceTo(apoint);
                                         double tolConf = 1.0e-3;
                                         // Hope, aNewDMin is equal to 0...
@@ -527,8 +527,8 @@ internal sealed class BisecAna : BisectorCurve
                                     if (tan1.Dot(tan2) < 0.0)
                                     {
                                         // flat and not turn back.
-                                        double par1 = global::Kerf.Engine.Geometry.ElCLib.Parameter(gpline, circle1.Location);
-                                        double par2 = global::Kerf.Engine.Geometry.ElCLib.Parameter(gpline, circle2.Location);
+                                        double par1 = global::Kerf.Engine.Geometry.ElCLib.Parameter(gpline, circle1.Origin);
+                                        double par2 = global::Kerf.Engine.Geometry.ElCLib.Parameter(gpline, circle2.Origin);
                                         double minPar = Min(par1, par2);
                                         double maxPar = Max(par1, par2);
 
@@ -617,7 +617,7 @@ internal sealed class BisecAna : BisectorCurve
                 if (oncurve)
                 {
                     double radius1 = circle1.Radius;
-                    double d1 = (line2.DistanceTo(circle1.Location) - radius1);
+                    double d1 = (line2.DistanceTo(circle1.Origin) - radius1);
                     //  Modified by Sergey KHROMOV - Wed Oct 30 14:48:43 2002 Begin
                     if (Math.Abs(d1) < preConf && tan1.IsParallel(tan2, 1.0e-8))
                     {
@@ -682,7 +682,7 @@ internal sealed class BisecAna : BisectorCurve
                             Line2D gpline;
                             double secondparameter;
 
-                            circlecenter = circle1.Location;
+                            circlecenter = circle1.Origin;
                             gpline = theSol.Line();
                             secondparameter = global::Kerf.Engine.Geometry.ElCLib.Parameter(gpline, circlecenter);
                             bisectorcurve = new LineCurve2D(gpline);
@@ -760,7 +760,7 @@ internal sealed class BisecAna : BisectorCurve
                 if (direc1.IsParallel(direc2, 1.0e-8))
                 {
                     //  Modified by Sergey KHROMOV - Tue Sep 10 15:58:45 2002 End
-                    if (line1.DistanceTo(line2.Location) / 2.0 <= global::Kerf.Engine.Foundation.Precision.Confusion())
+                    if (line1.DistanceTo(line2.Origin) / 2.0 <= global::Kerf.Engine.Foundation.Precision.Confusion())
                     {
                         line = new Line2D(apoint, new Direction2D(-line1.Direction.Y, line1.Direction.X));
                     }
@@ -944,7 +944,7 @@ internal sealed class BisecAna : BisectorCurve
                             // Note : In this latter case the bisectrice is actually an ellipse of small null axis.
                             // ----------------------------------------------------------------------------
 
-                            circlecenter = circle.Location;
+                            circlecenter = circle.Origin;
                             line = theSol.Line();
                             secondparameter = global::Kerf.Engine.Geometry.ElCLib.Parameter(line, circlecenter);
                             bisectorcurve = new LineCurve2D(line);
@@ -1364,7 +1364,7 @@ internal sealed class BisecAna : BisectorCurve
             // If the parabole is degenerated, it is replaces by the straight
             // line starting at the Top and with direction of the axis of symmetry.
 
-            if (gpparabola.Focal < tolerance)
+            if (gpparabola.FocalLength < tolerance)
             {
                 Line2D gpline = new(gpparabola.MirrorAxis);
                 newBisector = new BLine(gpline);

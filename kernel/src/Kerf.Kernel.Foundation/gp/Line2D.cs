@@ -46,15 +46,15 @@ public readonly partial struct Line2D : IEquatable<Line2D>
     }
 
     /// <summary>A copy through <paramref name="point"/>, with the same direction.</summary>
-    public readonly Line2D WithLocation(in Point2D point)
+    public readonly Line2D WithOrigin(in Point2D point)
     {
         Axis2D pos = _pos;
-        pos = pos.WithLocation(point);
+        pos = pos.WithOrigin(point);
         return new Line2D(pos);
     }
 
     /// <summary>A copy positioned by <paramref name="axis"/>.</summary>
-    public readonly Line2D WithPosition(in Axis2D axis) => new(axis);
+    public readonly Line2D WithAxis(in Axis2D axis) => new(axis);
 
     // Queries
 
@@ -63,20 +63,23 @@ public readonly partial struct Line2D : IEquatable<Line2D>
     {
         a = _pos.Direction.Y;
         b = -_pos.Direction.X;
-        c = -(a * _pos.Location.X + b * _pos.Location.Y);
+        c = -(a * _pos.Origin.X + b * _pos.Origin.Y);
     }
 
     /// <summary>The unit direction.</summary>
     public readonly Direction2D Direction => _pos.Direction;
 
     /// <summary>The point the line is positioned by, where its parameter is 0.</summary>
-    public readonly Point2D Location => _pos.Location;
+    public readonly Point2D Origin => _pos.Origin;
 
     /// <summary>The axis the line is positioned by, which gives its location and sense.</summary>
-    public readonly Axis2D Position => _pos;
+    public readonly Axis2D Axis => _pos;
 
-    /// <summary>The signed angle between the directions of the two lines, in ]-PI, PI].</summary>
-    public readonly double AngleTo(in Line2D other) => _pos.Direction.AngleTo(other._pos.Direction);
+    /// <summary>The signed angle between the directions of the two lines, in (−180°, 180°].</summary>
+    public readonly Angle AngleTo(in Line2D other) => _pos.Direction.AngleTo(other._pos.Direction);
+
+    /// <summary><see cref="AngleTo"/> as a number of radians, for the engine's own calls.</summary>
+    internal readonly double AngleRadiansTo(in Line2D other) => _pos.Direction.AngleRadiansTo(other._pos.Direction);
 
     /// <summary>True when <paramref name="point"/> is within <paramref name="linearTolerance"/> of it.</summary>
     public readonly bool Contains(in Point2D point, double linearTolerance) => DistanceTo(point) <= linearTolerance;
@@ -85,7 +88,7 @@ public readonly partial struct Line2D : IEquatable<Line2D>
     public readonly double DistanceTo(in Point2D point)
     {
         Xy coord = point.XY();
-        coord.Subtract((_pos.Location).XY());
+        coord.Subtract((_pos.Origin).XY());
         return Math.Abs(coord.Crossed(_pos.Direction.XY()));
     }
 
@@ -95,35 +98,35 @@ public readonly partial struct Line2D : IEquatable<Line2D>
         double d = 0.0;
         if (_pos.IsParallel(other._pos, Constants.Resolution()))
         {
-            d = other.DistanceTo(_pos.Location);
+            d = other.DistanceTo(_pos.Origin);
         }
 
         return d;
     }
 
     /// <summary>The square of the distance, without the square root where it can be avoided.</summary>
-    public readonly double SquareDistanceTo(in Point2D point)
+    public readonly double DistanceSquaredTo(in Point2D point)
     {
         Xy coord = point.XY();
-        coord.Subtract((_pos.Location).XY());
+        coord.Subtract((_pos.Origin).XY());
         double d = coord.Crossed(_pos.Direction.XY());
         return d * d;
     }
 
     /// <summary>The square of the distance between the lines: 0 unless they are parallel.</summary>
-    public readonly double SquareDistanceTo(in Line2D other)
+    public readonly double DistanceSquaredTo(in Line2D other)
     {
         double d = 0.0;
         if (_pos.IsParallel(other._pos, Constants.Resolution()))
         {
-            d = other.SquareDistanceTo(_pos.Location);
+            d = other.DistanceSquaredTo(_pos.Origin);
         }
 
         return d;
     }
 
     /// <summary>The line through <paramref name="point"/> normal to this one.</summary>
-    public readonly Line2D Normal(in Point2D point)
+    public readonly Line2D PerpendicularThrough(in Point2D point)
         => new(new Axis2D(point, new Direction2D(-(_pos.Direction.Y), _pos.Direction.X)));
 
     /// <summary>The same line, running the other way.</summary>
@@ -150,19 +153,23 @@ public readonly partial struct Line2D : IEquatable<Line2D>
         return new Line2D(pos);
     }
 
+    /// <summary>Rotated about <paramref name="point"/> by <paramref name="angle"/>, anticlockwise.</summary>
+    public readonly Line2D Rotated(in Point2D point, Angle angle)
+        => Rotated(point, angle.Radians);
+
     /// <summary>Rotated about <paramref name="point"/> by <paramref name="angle"/> radians, anticlockwise.</summary>
-    public readonly Line2D Rotated(in Point2D point, double angle)
+    internal readonly Line2D Rotated(in Point2D point, double angle)
     {
         Axis2D pos = _pos;
         pos = pos.Rotated(point, angle);
         return new Line2D(pos);
     }
 
-    /// <summary>The location scaled about <paramref name="point"/> by <paramref name="factor"/>. The direction stays, unless a negative factor reverses it.</summary>
-    public readonly Line2D Scaled(in Point2D point, double factor)
+    /// <summary>The location scaled about <paramref name="center"/> by <paramref name="factor"/>. The direction stays, unless a negative factor reverses it.</summary>
+    public readonly Line2D Scaled(double factor, in Point2D center)
     {
         Axis2D pos = _pos;
-        pos = pos.Scaled(point, factor);
+        pos = pos.Scaled(factor, center);
         return new Line2D(pos);
     }
 
@@ -206,5 +213,5 @@ public readonly partial struct Line2D : IEquatable<Line2D>
     public static bool operator !=(in Line2D left, in Line2D right) => !left.Equals(right);
 
     /// <summary>A readable form for logs and the debugger, not a format to parse.</summary>
-    public override readonly string ToString() => $"Line2D({_pos.Location}, {_pos.Direction})";
+    public override readonly string ToString() => $"Line2D({_pos.Origin}, {_pos.Direction})";
 }

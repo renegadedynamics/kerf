@@ -14,7 +14,7 @@ using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Engine.Healing.Extend.ExtendStatus;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -49,7 +49,7 @@ public class ShapeFix_FaceTests
         return aPoly.Wire();
     }
 
-    private static List<Shape> SubShapes(in Shape theShape, ShapeType theType)
+    private static List<Shape> SubShapes(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -61,9 +61,9 @@ public class ShapeFix_FaceTests
         return aList;
     }
 
-    private static int Count(in Shape theShape, ShapeType theType) => SubShapes(theShape, theType).Count;
+    private static int Count(in Shape theShape, ShapeKind theType) => SubShapes(theShape, theType).Count;
 
-    private static bool HasTShapeOf(in Shape theIn, in Shape theShape, ShapeType theType)
+    private static bool HasTShapeOf(in Shape theIn, in Shape theShape, ShapeKind theType)
     {
         TShape? aTShape = theShape.TShape();
         return SubShapes(theIn, theType).Any(s => ReferenceEquals(s.TShape(), aTShape));
@@ -71,9 +71,9 @@ public class ShapeFix_FaceTests
 
     private static void AssertFrozen(in Shape theShape)
     {
-        Assert.False(theShape.IsNull);
+        Assert.False(theShape.IsDefault);
         Assert.True(theShape.TShape()!.IsFrozen);
-        foreach (Shape anE in SubShapes(theShape, ShapeType.Edge))
+        foreach (Shape anE in SubShapes(theShape, ShapeKind.Edge))
         {
             Assert.True(anE.TShape()!.IsFrozen);
         }
@@ -104,16 +104,16 @@ public class ShapeFix_FaceTests
 
         aSnap.AssertUnchanged(aFace);
         AssertFrozen(aResult);
-        Assert.Equal(ShapeType.Face, aResult.Type);
-        Assert.Equal(3, Count(aResult, ShapeType.Edge)); // two circles and the seam
+        Assert.Equal(ShapeKind.Face, aResult.Type);
+        Assert.Equal(3, Count(aResult, ShapeKind.Edge)); // two circles and the seam
         Assert.True(new Analyzer(aResult).IsValid());
 
         // the context answers for the caller's face and edges
         Assert.True(ReferenceEquals(aContext.Apply(aFace).TShape(), aResult.TShape()));
-        foreach (Shape anEdge in SubShapes(aFace, ShapeType.Edge))
+        foreach (Shape anEdge in SubShapes(aFace, ShapeKind.Edge))
         {
             Assert.True(aContext.IsRecorded(anEdge));
-            Assert.False(aContext.Value(anEdge).IsNull);
+            Assert.False(aContext.Value(anEdge).IsDefault);
         }
         Assert.NotEmpty(aContext.History().Modified(aFace));
     }
@@ -138,7 +138,7 @@ public class ShapeFix_FaceTests
         Assert.True(aFix.Status(ExtendStatus.DONE3));
         Assert.True(new Analyzer(aResult).IsValid());
         // a seam and the degenerated edge at the pole were added
-        Assert.Contains(SubShapes(aResult, ShapeType.Edge), e => Tool.Degenerated(ShapeCasts.Edge(e)));
+        Assert.Contains(SubShapes(aResult, ShapeKind.Edge), e => Tool.Degenerated(ShapeCasts.Edge(e)));
     }
 
     [Fact]
@@ -150,7 +150,7 @@ public class ShapeFix_FaceTests
         Assert.True(aFix.Status(ExtendStatus.DONE5));
         Face aResult = aFix.Face();
         AssertFrozen(aResult);
-        Assert.Equal(1, Count(aResult, ShapeType.Wire));
+        Assert.Equal(1, Count(aResult, ShapeKind.Wire));
         Assert.True(new Analyzer(aResult).IsValid());
     }
 
@@ -172,11 +172,11 @@ public class ShapeFix_FaceTests
         AssertFrozen(aResult);
         Assert.True(new Analyzer(aResult).IsValid());
         // all the edges and vertices are the caller's (reversing a wire changes no edge)
-        foreach (Shape anEdge in SubShapes(aFace, ShapeType.Edge))
+        foreach (Shape anEdge in SubShapes(aFace, ShapeKind.Edge))
         {
-            Assert.True(HasTShapeOf(aResult, anEdge, ShapeType.Edge));
+            Assert.True(HasTShapeOf(aResult, anEdge, ShapeKind.Edge));
         }
-        Assert.True(HasTShapeOf(aResult, anOuter, ShapeType.Wire));
+        Assert.True(HasTShapeOf(aResult, anOuter, ShapeKind.Wire));
     }
 
     [Fact]
@@ -210,8 +210,8 @@ public class ShapeFix_FaceTests
 
         aSnap.AssertUnchanged(aFace);
         AssertFrozen(aResult);
-        Assert.Equal(1, Count(aResult, ShapeType.Wire));
-        Assert.True(HasTShapeOf(aResult, anOuter, ShapeType.Wire));
+        Assert.Equal(1, Count(aResult, ShapeKind.Wire));
+        Assert.True(HasTShapeOf(aResult, anOuter, ShapeKind.Wire));
 
         // with the face mode, a face of small-area wires only is removed through the context
         var aFace2 = new MakeFace(aSliver, true).Face();
@@ -220,7 +220,7 @@ public class ShapeFix_FaceTests
         aFix2.SetContext(aContext);
         Assert.False(aFix2.FixSmallAreaWire(true));
         aFix2.Result(); // the public result re-keys the context to the caller's shapes
-        Assert.True(aContext.Apply(aFace2).IsNull);
+        Assert.True(aContext.Apply(aFace2).IsDefault);
     }
 
     [Fact]
@@ -263,11 +263,11 @@ public class ShapeFix_FaceTests
 
         aSnap.AssertUnchanged(aFace);
         AssertFrozen(aResult);
-        Assert.Equal(ShapeType.Compound, aResult.Type);
-        Assert.Equal(2, Count(aResult, ShapeType.Face));
+        Assert.Equal(ShapeKind.Compound, aResult.Type);
+        Assert.Equal(2, Count(aResult, ShapeKind.Face));
         // the caller's wires, untouched, are in the new faces
-        Assert.True(HasTShapeOf(aResult, aW1, ShapeType.Wire));
-        Assert.True(HasTShapeOf(aResult, aW2, ShapeType.Wire));
+        Assert.True(HasTShapeOf(aResult, aW1, ShapeKind.Wire));
+        Assert.True(HasTShapeOf(aResult, aW2, ShapeKind.Wire));
     }
 
     [Fact]
@@ -288,8 +288,8 @@ public class ShapeFix_FaceTests
         Assert.True(aFix.FixWiresTwoCoincEdges());
         Face aResult = aFix.Face();
         AssertFrozen(aResult);
-        Assert.Equal(1, Count(aResult, ShapeType.Wire));
-        Assert.True(HasTShapeOf(aResult, anOuter, ShapeType.Wire));
+        Assert.Equal(1, Count(aResult, ShapeKind.Wire));
+        Assert.True(HasTShapeOf(aResult, anOuter, ShapeKind.Wire));
     }
 
     [Fact]
@@ -317,9 +317,9 @@ public class ShapeFix_FaceTests
         Face aResult = aFix.InternalFace();
         Assert.False(aResult.TShape()!.IsFrozen);
         // the edges are the very ones of the input (no copy was made)
-        foreach (Shape anEdge in SubShapes(aFace, ShapeType.Edge))
+        foreach (Shape anEdge in SubShapes(aFace, ShapeKind.Edge))
         {
-            Assert.True(HasTShapeOf(aResult, anEdge, ShapeType.Edge));
+            Assert.True(HasTShapeOf(aResult, anEdge, ShapeKind.Edge));
         }
         Assert.Equal(Forward, aResult.Orientation);
     }

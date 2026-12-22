@@ -48,7 +48,7 @@ internal static class TopAbs
     public static Orientation Complement(Orientation or) => ComplementTable[(int)or];
 
     /// <summary>Writes the shape type's name.</summary>
-    public static TextWriter Print(ShapeType shapeType, TextWriter stream)
+    public static TextWriter Print(ShapeKind shapeType, TextWriter stream)
     {
         stream.Write(ShapeTypeToString(shapeType));
         return stream;
@@ -69,26 +69,26 @@ internal static class TopAbs
     }
 
     /// <summary>The upper-case name of the shape type ("COMPOUND", ..., "SHAPE").</summary>
-    public static string ShapeTypeToString(ShapeType type) => TopAbs_Table_PrintShapeEnum[(int)type];
+    public static string ShapeTypeToString(ShapeKind type) => TopAbs_Table_PrintShapeEnum[(int)type];
 
     /// <summary>The shape type of a name (case-insensitive), or SHAPE if the name is unknown.</summary>
-    public static ShapeType ShapeTypeFromString(string typeString)
+    public static ShapeKind ShapeTypeFromString(string typeString)
     {
-        ShapeType type = ShapeType.Shape;
+        ShapeKind type = ShapeKind.Shape;
         ShapeTypeFromString(typeString, ref type);
         return type;
     }
 
     /// <summary>Finds the shape type of a name (case-insensitive); false, leaving <paramref name="type"/> unchanged, if unknown.</summary>
-    public static bool ShapeTypeFromString(string typeString, ref ShapeType type)
+    public static bool ShapeTypeFromString(string typeString, ref ShapeKind type)
     {
         string name = typeString.ToUpperInvariant();
-        for (int typeIter = 0; typeIter <= (int)ShapeType.Shape; ++typeIter)
+        for (int typeIter = 0; typeIter <= (int)ShapeKind.Shape; ++typeIter)
         {
             string typeName = TopAbs_Table_PrintShapeEnum[typeIter];
             if (name == typeName)
             {
-                type = (ShapeType)typeIter;
+                type = (ShapeKind)typeIter;
                 return true;
             }
         }

@@ -10,7 +10,7 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Geometry.Continuity;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -23,10 +23,10 @@ public class HelixBRep_BuilderHelix_IntegrationTests
     // Helper method to validate helix wire properties
     private static void ValidateHelixWire(in Wire theWire, double theExpectedLength, double theTolerance = 0.05)
     {
-        Assert.False(theWire.IsNull);
-        Assert.Equal(ShapeType.Wire, theWire.Type);
+        Assert.False(theWire.IsDefault);
+        Assert.Equal(ShapeKind.Wire, theWire.Type);
         // Check that wire has edges
-        int aNbEdges = HelixBRep_BuilderHelixTests.CountShapes(theWire, ShapeType.Edge);
+        int aNbEdges = HelixBRep_BuilderHelixTests.CountShapes(theWire, ShapeKind.Edge);
         Assert.True(aNbEdges > 0);
         // Compute wire length
         double aWireLength = HelixBRep_BuilderHelixTests.ComputeWireLength(theWire);
@@ -53,8 +53,8 @@ public class HelixBRep_BuilderHelix_IntegrationTests
         aBuilder.Perform();
         Assert.Equal(0, aBuilder.ErrorStatus());
         Shape aHelixWire = aBuilder.Shape();
-        Assert.False(aHelixWire.IsNull);
-        Assert.Equal(ShapeType.Wire, aHelixWire.Type);
+        Assert.False(aHelixWire.IsDefault);
+        Assert.Equal(ShapeKind.Wire, aHelixWire.Type);
         // Calculate expected helix length
         double aCircumference = M_PI * 100.0; // D1 = 100
         double aTurns = 100.0 / 20.0;         // Height/Pitch for number of turns mode (20 = 100/5)
@@ -82,7 +82,7 @@ public class HelixBRep_BuilderHelix_IntegrationTests
         aBuilder.Perform();
         Assert.Equal(0, aBuilder.ErrorStatus());
         Shape aHelixWire = aBuilder.Shape();
-        Assert.False(aHelixWire.IsNull);
+        Assert.False(aHelixWire.IsDefault);
         // Calculate expected helix length - same as A1 since geometry is identical
         double aCircumference = M_PI * 100.0;
         double aTurns = 100.0 / 20.0; // Height/Pitch
@@ -113,7 +113,7 @@ public class HelixBRep_BuilderHelix_IntegrationTests
         aBuilder.Perform();
         Assert.Equal(0, aBuilder.ErrorStatus());
         Shape aHelixWire = aBuilder.Shape();
-        Assert.False(aHelixWire.IsNull);
+        Assert.False(aHelixWire.IsDefault);
         // For spiral helix, length calculation is more complex due to changing diameter
         // Just validate basic properties
         ValidateHelixWire(ShapeCasts.Wire(aHelixWire), 0); // Don't check exact length for complex spiral
@@ -138,7 +138,7 @@ public class HelixBRep_BuilderHelix_IntegrationTests
         aBuilder.Perform();
         Assert.Equal(0, aBuilder.ErrorStatus());
         Shape aHelixWire = aBuilder.Shape();
-        Assert.False(aHelixWire.IsNull);
+        Assert.False(aHelixWire.IsDefault);
         // Calculate expected length for cylindrical helix with multiple parts
         double aCircumference = M_PI * 100.0;
         double aTotalTurns = 2.0 + 6.0 + 2.0; // Sum of turns
@@ -183,7 +183,7 @@ public class HelixBRep_BuilderHelix_IntegrationTests
         aBuilder.Perform();
         Assert.Equal(0, aBuilder.ErrorStatus());
         Shape aHelixWire = aBuilder.Shape();
-        Assert.False(aHelixWire.IsNull);
+        Assert.False(aHelixWire.IsDefault);
         // Complex customer example - just validate basic properties
         ValidateHelixWire(ShapeCasts.Wire(aHelixWire), 0); // Don't check exact length for complex multi-part helix
     }
@@ -292,10 +292,10 @@ public class HelixBRep_BuilderHelix_IntegrationTests
         aBuilder.Perform();
         Assert.Equal(0, aBuilder.ErrorStatus());
         Shape aHelixWire = aBuilder.Shape();
-        Assert.False(aHelixWire.IsNull);
-        Assert.Equal(ShapeType.Wire, aHelixWire.Type);
+        Assert.False(aHelixWire.IsDefault);
+        Assert.Equal(ShapeKind.Wire, aHelixWire.Type);
         // Check that wire has multiple edges
-        int aNbEdges = HelixBRep_BuilderHelixTests.CountShapes(aHelixWire, ShapeType.Edge);
+        int aNbEdges = HelixBRep_BuilderHelixTests.CountShapes(aHelixWire, ShapeKind.Edge);
         Assert.True(aNbEdges > 1); // Should have multiple edges for multiple parts
         // Verify wire continuity by checking connectivity
         Wire aWire = ShapeCasts.Wire(aHelixWire);
@@ -317,7 +317,7 @@ public class HelixBRep_BuilderHelix_IntegrationTests
         Assert.Equal(1, aBuilder.WarningStatus());
         Assert.Equal(99.0, aBuilder.ToleranceReached());
         aBuilder.Perform(); // nothing set: does nothing
-        Assert.True(aBuilder.Shape().IsNull);
+        Assert.True(aBuilder.Shape().IsDefault);
 
         NCollection_Array1<double> aDiams = new(1, 3);
         aDiams[1] = 80.0;
@@ -334,7 +334,7 @@ public class HelixBRep_BuilderHelix_IntegrationTests
         Assert.Equal(0, aBuilder.ErrorStatus());
         Shape aWire = aBuilder.Shape();
         Assert.True(aWire.TShape()!.IsFrozen);
-        for (var anExp = new Explorer(aWire, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aWire, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Edge anEdge = ShapeCasts.Edge(anExp.Current());
             Assert.True(anEdge.TShape()!.IsFrozen);

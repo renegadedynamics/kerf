@@ -83,7 +83,7 @@ internal sealed class FClass2d
              currParam = SafeIncrement(currParam, endParam, parametricStep))
         {
             Point3D currentPoint = curve.Value(currParam);
-            if (startPoint.SquareDistanceTo(currentPoint) > global::Kerf.Engine.Foundation.Precision.Confusion())
+            if (startPoint.DistanceSquaredTo(currentPoint) > global::Kerf.Engine.Foundation.Precision.Confusion())
             {
                 return false;
             }
@@ -114,7 +114,7 @@ internal sealed class FClass2d
         const double eps = 1.0e-10;
         bool isBadWire = false;
         NCollection_Sequence<Point2D> seqPnt2d = Class2dPoints.Rent();
-        for (var faceExplorer = new Explorer(_face, ShapeType.Wire); (faceExplorer.More() && !isBadWire);
+        for (var faceExplorer = new Explorer(_face, ShapeKind.Wire); (faceExplorer.More() && !isBadWire);
              faceExplorer.Next())
         {
             int nbpnts = 0;
@@ -126,7 +126,7 @@ internal sealed class FClass2d
             int nbEdges = 0;
 
             var explorer = new Explorer();
-            for (explorer.Init(faceExplorer.Current(), ShapeType.Edge); explorer.More(); explorer.Next())
+            for (explorer.Init(faceExplorer.Current(), ShapeKind.Edge); explorer.More(); explorer.Next())
             {
                 nbEdges++;
             }
@@ -169,7 +169,7 @@ internal sealed class FClass2d
                     }
 
                     Exploration.Vertices(edge, out Vertex va, out Vertex vb);
-                    if (va.IsNull || vb.IsNull)
+                    if (va.IsDefault || vb.IsDefault)
                     {
                         degenerated = true;
                     }
@@ -274,7 +274,7 @@ internal sealed class FClass2d
                         u += du;
                         int ii = nbpnts;
                         //  Modified by Sergey KHROMOV - Fri Apr 19 09:46:12 2002 Begin
-                        if (ii > (avant + 4) && seqPnt2d[ii - 2].SquareDistanceTo(seqPnt2d[ii]) != 0.0)
+                        if (ii > (avant + 4) && seqPnt2d[ii - 2].DistanceSquaredTo(seqPnt2d[ii]) != 0.0)
                         //  Modified by Sergey KHROMOV - Fri Apr 19 09:46:13 2002 End
                         {
                             var lin = new Line2D(seqPnt2d[ii - 2], new Direction2D(new Vector2D(seqPnt2d[ii - 2], seqPnt2d[ii])));

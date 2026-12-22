@@ -39,7 +39,7 @@ internal static class BRepTestExtremaCommands
 
         Shape S1 = theDI.GetShape(a[1]);
         Shape S2 = theDI.GetShape(a[2]);
-        if (S1.IsNull || S2.IsNull)
+        if (S1.IsDefault || S2.IsDefault)
         {
             return 1;
         }
@@ -141,7 +141,7 @@ internal static class BRepTestExtremaCommands
 
         Shape aShape1 = theDI.GetShape(theArgs[1]);
         Shape aShape2 = theDI.GetShape(theArgs[2]);
-        if (aShape1.IsNull || aShape2.IsNull)
+        if (aShape1.IsDefault || aShape2.IsDefault)
         {
             theDI.Output.WriteLine("Error: Failed to find specified shapes");
             return 1;
@@ -268,7 +268,7 @@ internal static class BRepTestExtremaCommands
         }
 
         Shape aShape = theDI.GetShape(theArgs[1]);
-        if (aShape.IsNull)
+        if (aShape.IsDefault)
         {
             theDI.Output.WriteLine("Error: Failed to find specified shape");
             return 1;

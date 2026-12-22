@@ -49,9 +49,6 @@ public static class BoundingBoxExtensions
         /// <summary>The length of the body diagonal: the object's maximum size; zero for an empty box.</summary>
         public double Diagonal => box.IsEmpty ? 0.0 : Math.Sqrt(Square(box.Size.X) + Square(box.Size.Y) + Square(box.Size.Z));
 
-        /// <summary>The centre; the origin for an empty box, where the kernel's <see cref="BoundingBox.Centre"/> throws.</summary>
-        public Point3D Center() => box.IsEmpty ? Point3D.Origin : ((box.Min.ToVector() + box.Max.ToVector()) / 2).ToPoint();
-
         /// <summary>
         /// The axes relevant to an interior comparison as (selfMin, selfMax, otherMin, otherMax), or null if a
         /// degenerate axis at different coordinates rules out any shared interior.
@@ -61,7 +58,7 @@ public static class BoundingBoxExtensions
             var axes = new List<(double, double, double, double)>(3);
             for (int i = 0; i < 3; i++)
             {
-                double sMin = Component(box.Min, i), sMax = Component(box.Max, i), oMin = Component(other.Min, i), oMax = Component(other.Max, i);
+                double sMin = Component(box.Minimum, i), sMax = Component(box.Maximum, i), oMin = Component(other.Minimum, i), oMax = Component(other.Maximum, i);
                 bool selfDegenerate = sMax - sMin <= tolerance;
                 bool otherDegenerate = oMax - oMin <= tolerance;
                 if (selfDegenerate && otherDegenerate)
@@ -91,7 +88,7 @@ public static class BoundingBoxExtensions
             if (box.IsEmpty || other.IsEmpty)
                 return false;
             for (int i = 0; i < 3; i++)
-                if (!(Component(box.Min, i) <= Component(other.Min, i) + tolerance && Component(other.Max, i) <= Component(box.Max, i) + tolerance))
+                if (!(Component(box.Minimum, i) <= Component(other.Minimum, i) + tolerance && Component(other.Maximum, i) <= Component(box.Maximum, i) + tolerance))
                     return false;
             return true;
         }
@@ -130,7 +127,7 @@ public static class BoundingBoxExtensions
             double sum = 0;
             for (int i = 0; i < 3; i++)
             {
-                double min1 = Component(box.Min, i), max1 = Component(box.Max, i), min2 = Component(other.Min, i), max2 = Component(other.Max, i);
+                double min1 = Component(box.Minimum, i), max1 = Component(box.Maximum, i), min2 = Component(other.Minimum, i), max2 = Component(other.Maximum, i);
                 if ((min1 <= min2 && min2 <= max1) || (min2 <= min1 && min1 <= max2))
                     continue;
                 sum += Math.Min(Square(min1 - max2), Square(max1 - min2));
@@ -150,14 +147,14 @@ public static class BoundingBoxExtensions
             box.HasInteriorOverlap(other, tolerance) && !box.Contains(other, tolerance) && !other.Contains(box, tolerance);
 
         /// <summary>The amount to move the object to align it; nothing for an empty box.</summary>
-        public Vector3D ToAlignOffset(Alignment align) =>
-            box.IsEmpty ? align.Offset(Point3D.Origin, Point3D.Origin) : align.Offset(box.Min, box.Max);
+        public Vector3D AlignmentOffset(Alignment align) =>
+            box.IsEmpty ? align.Offset(Point3D.Origin, Point3D.Origin) : align.Offset(box.Minimum, box.Maximum);
 
         /// <summary>"bbox: 0.0 &lt;= x &lt;= 1.0, 0.0 &lt;= y &lt;= 1.0, 0.0 &lt;= z &lt;= 1.0".</summary>
         public string Describe()
         {
             static string Number(double v) => Formatting.Number(v);
-            var (min, max) = box.IsEmpty ? (Point3D.Origin, Point3D.Origin) : (box.Min, box.Max);
+            var (min, max) = box.IsEmpty ? (Point3D.Origin, Point3D.Origin) : (box.Minimum, box.Maximum);
             return $"bbox: {Number(min.X)} <= x <= {Number(max.X)}, {Number(min.Y)} <= y <= {Number(max.Y)}, {Number(min.Z)} <= z <= {Number(max.Z)}";
         }
     }
@@ -168,10 +165,10 @@ public static class BoundingBoxExtensions
 /// on an axis the transformation reverses, which a <see cref="BoundingBox"/> can't hold (build123d's <c>Bnd_Box(min, max)</c>
 /// keeps them so, and its tests pin it).
 /// </summary>
-/// <param name="Min">Where the box's minimum corner went.</param>
-/// <param name="Max">Where the box's maximum corner went.</param>
-public readonly record struct BoxCorners(Point3D Min, Point3D Max)
+/// <param name="Minimum">Where the box's minimum corner went.</param>
+/// <param name="Maximum">Where the box's maximum corner went.</param>
+public readonly record struct BoxCorners(Point3D Minimum, Point3D Maximum)
 {
     /// <summary>The box around both corners.</summary>
-    public BoundingBox ToBoundingBox() => BoundingBox.Of([Min, Max]);
+    public BoundingBox ToBoundingBox() => BoundingBox.Of([Minimum, Maximum]);
 }

@@ -189,7 +189,7 @@ internal sealed class Analyse
             Edge edgeInFace1 = new();
             Face aFace1 = face1;
             aFace1.Orient(Forward);
-            Explorer explo = new(aFace1, ShapeType.Edge);
+            Explorer explo = new(aFace1, ShapeKind.Edge);
             for (; explo.More(); explo.Next())
             {
                 Edge anEdge = ShapeCasts.Edge(explo.Current());
@@ -199,7 +199,7 @@ internal sealed class Analyse
                     break;
                 }
             }
-            if (edgeInFace1.IsNull)
+            if (edgeInFace1.IsDefault)
             {
                 return mixedCont;
             }
@@ -282,8 +282,8 @@ internal sealed class Analyse
     private static void BuildAncestors(in Shape s, IndexedMap<Shape, NCollection_List<Shape>> ma)
     {
         ma.Clear();
-        Exploration.MapShapesAndUniqueAncestors(s, ShapeType.Vertex, ShapeType.Edge, ma);
-        Exploration.MapShapesAndUniqueAncestors(s, ShapeType.Edge, ShapeType.Face, ma);
+        Exploration.MapShapesAndUniqueAncestors(s, ShapeKind.Vertex, ShapeKind.Edge, ma);
+        Exploration.MapShapesAndUniqueAncestors(s, ShapeKind.Edge, ShapeKind.Face, ma);
     }
 
     //=================================================================================================
@@ -306,7 +306,7 @@ internal sealed class Analyse
         BuildAncestors(S, _ancestors);
 
         NCollection_List<Shape> leTang = new();
-        Explorer exp = new(S.Oriented(Forward), ShapeType.Edge);
+        Explorer exp = new(S.Oriented(Forward), ShapeKind.Edge);
         using ProgressScope psOuter = new(range, null, 2);
         using ProgressScope ps = new(psOuter.Next(), "Performing edges analysis", 1, true);
         for (; exp.More(); exp.Next(), ps.Next())
@@ -415,7 +415,7 @@ internal sealed class Analyse
                     Shape v = itV.Value();
                     if (Ancestors(v).Extent() == 3)
                     {
-                        for (Explorer expE = new(fMin, ShapeType.Edge); expE.More(); expE.Next())
+                        for (Explorer expE = new(fMin, ShapeKind.Edge); expE.More(); expE.Next())
                         {
                             Shape eMin = expE.Current();
                             if (eMin.IsSame(e))
@@ -505,7 +505,7 @@ internal sealed class Analyse
         NCollection_List<NCollection_List<Shape>> lcb = new();
         IndexedMap<Shape, NCollection_List<Shape>> mveMap = new(ShapeHasher.Instance);
 
-        AlgoTools.MakeConnexityBlocks(ceTangent, ShapeType.Vertex, ShapeType.Edge, lcb, mveMap);
+        AlgoTools.MakeConnexityBlocks(ceTangent, ShapeKind.Vertex, ShapeKind.Edge, lcb, mveMap);
 
         // Analyze each block to find co-planar edges
         using ProgressScope ps3 = new(psOuter.Next(), "Analyzing blocks to find co-planar edges", lcb.Extent());
@@ -567,8 +567,8 @@ internal sealed class Analyse
 
                 Shape prism = mp.InternalShape();
                 IndexedMap<Shape, NCollection_List<Shape>> prismAncestors = new(ShapeHasher.Instance);
-                Exploration.MapShapesAndAncestors(prism, ShapeType.Edge, ShapeType.Face, prismAncestors);
-                Exploration.MapShapesAndAncestors(prism, ShapeType.Vertex, ShapeType.Edge, prismAncestors);
+                Exploration.MapShapesAndAncestors(prism, ShapeKind.Edge, ShapeKind.Face, prismAncestors);
+                Exploration.MapShapesAndAncestors(prism, ShapeKind.Vertex, ShapeKind.Edge, prismAncestors);
 
                 for (Iterator itE = new(block); itE.More(); itE.Next())
                 {
@@ -596,7 +596,7 @@ internal sealed class Analyse
 
                         // get bi-normal for the aFOpposite
                         Edge eInF = new();
-                        for (Explorer aExpE = new(fOpposite, ShapeType.Edge); aExpE.More(); aExpE.Next())
+                        for (Explorer aExpE = new(fOpposite, ShapeKind.Edge); aExpE.More(); aExpE.Next())
                         {
                             if (e.IsSame(aExpE.Current()))
                             {
@@ -645,7 +645,7 @@ internal sealed class Analyse
                         Edge eg = ShapeCasts.Edge(mp.InternalGenerated(v).First());
                         _generated[v] = eg;
                         {
-                            for (Explorer expEg = new(fNew, ShapeType.Edge); expEg.More(); expEg.Next())
+                            for (Explorer expEg = new(fNew, ShapeKind.Edge); expEg.More(); expEg.Next())
                             {
                                 if (expEg.Current().IsSame(eg))
                                 {
@@ -661,7 +661,7 @@ internal sealed class Analyse
                             {
                                 // Adjust orientation of generated edge to its new ancestor
                                 Edge eMin = ShapeCasts.Edge(dmveMin.GetValue(v));
-                                for (Explorer expEx = new(pSA.First(), ShapeType.Edge); expEx.More(); expEx.Next())
+                                for (Explorer expEx = new(pSA.First(), ShapeKind.Edge); expEx.More(); expEx.Next())
                                 {
                                     if (expEx.Current().IsSame(eMin))
                                     {
@@ -725,7 +725,7 @@ internal sealed class Analyse
 
                     // Find an edge opposite to tangential one and add ancestors for it
                     Edge eOpposite = new();
-                    for (Explorer anExpE = new(fNew, ShapeType.Edge); anExpE.More(); anExpE.Next())
+                    for (Explorer anExpE = new(fNew, ShapeKind.Edge); anExpE.More(); anExpE.Next())
                     {
                         if (!fNewEdgeMap.Contains(anExpE.Current()))
                         {
@@ -736,7 +736,7 @@ internal sealed class Analyse
 
                     {
                         // Find it in aFOpposite
-                        for (Explorer anExpE = new(fToRemove, ShapeType.Edge); anExpE.More(); anExpE.Next())
+                        for (Explorer anExpE = new(fToRemove, ShapeKind.Edge); anExpE.More(); anExpE.Next())
                         {
                             Shape eInFToRem = anExpE.Current();
                             if (e.IsSame(eInFToRem))
@@ -927,7 +927,7 @@ internal sealed class Analyse
     public void Edges(in Face f, TypeOfConcavity t, NCollection_List<Shape> le)
     {
         le.Clear();
-        Explorer exp = new(f, ShapeType.Edge);
+        Explorer exp = new(f, ShapeKind.Edge);
 
         for (; exp.More(); exp.Next())
         {
@@ -962,7 +962,7 @@ internal sealed class Analyse
         c3dRef = new EdgeCurveAdaptor(edge);
         vRef = c3dRef.DN(uRef, 1);
         CorrectOrientationOfTangent(ref vRef, vertex, edge);
-        if (vRef.SquareMagnitude < Constants.Resolution())
+        if (vRef.MagnitudeSquared < Constants.Resolution())
         {
             return;
         }
@@ -982,7 +982,7 @@ internal sealed class Analyse
             c3d = new EdgeCurveAdaptor(curE);
             v = c3d.DN(u, 1);
             CorrectOrientationOfTangent(ref v, vertex, curE);
-            if (v.SquareMagnitude < Constants.Resolution())
+            if (v.MagnitudeSquared < Constants.Resolution())
             {
                 continue;
             }
@@ -1011,7 +1011,7 @@ internal sealed class Analyse
         HashSet<Shape> map = new(ShapeHasher.Instance);
 
         Explorer fexp = new();
-        for (fexp.Init(_shape, ShapeType.Face); fexp.More(); fexp.Next())
+        for (fexp.Init(_shape, ShapeKind.Face); fexp.More(); fexp.Next())
         {
             if (map.Add(fexp.Current()))
             {
@@ -1040,7 +1040,7 @@ internal sealed class Analyse
         HashSet<Shape> map = new(ShapeHasher.Instance);
 
         Explorer fexp = new();
-        for (fexp.Init(_shape, ShapeType.Face); fexp.More(); fexp.Next())
+        for (fexp.Init(_shape, ShapeKind.Face); fexp.More(); fexp.Next())
         {
             if (map.Add(fexp.Current()))
             {

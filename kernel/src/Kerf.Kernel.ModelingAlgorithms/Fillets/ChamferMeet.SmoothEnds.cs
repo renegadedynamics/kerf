@@ -25,7 +25,7 @@ internal static partial class ChamferMeet
     /// where every other edge is between two faces tangent to each other, in the stripes' order; and how many of the edges asked
     /// are on those stripes. None where there's no such vertex.
     /// </summary>
-    internal static (Point3D[] Vertices, Edge[] Edges) SmoothEnds(Shape shape, MakeChamfer chamfer, ChamferSpec[] specs)
+    internal static (Point3D[] Vertices, Edge[] Edges) SmoothEnds(Shape shape, MakeChamfer chamfer, EdgeChamfer[] specs)
     {
         ChBuilder builder = chamfer.InternalBuilder();
         Face[] faces = shape.AllFaces().ToArray();

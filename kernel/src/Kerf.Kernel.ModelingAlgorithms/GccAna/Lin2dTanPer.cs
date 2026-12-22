@@ -91,7 +91,7 @@ internal sealed class Lin2dTanPer
     {
         _linsol[1] = new Line2D(thePnt,
                                  // ============================
-                                 new Direction2D(theCircle.Location.XY() - thePnt.XY()));
+                                 new Direction2D(theCircle.Origin.XY() - thePnt.XY()));
         //                      ================================================
         _pnttg1sol[1] = thePnt;
         _qualifier1[1] = Qualifier.Noqualifier;
@@ -165,13 +165,13 @@ internal sealed class Lin2dTanPer
         {
             signe = -signe;
             _nbrSol++;
-            _linsol[_nbrSol] = new Line2D(new Point2D((c1.Location.XY()).Added(signe * xy)),
+            _linsol[_nbrSol] = new Line2D(new Point2D((c1.Origin.XY()).Added(signe * xy)),
                                           //   =======================================================================
                                           new Direction2D(-theLin.Direction.Y,
                                                        //                           =================================
                                                        theLin.Direction.X));
             //                                    ========================
-            _pnttg1sol[_nbrSol] = new Point2D((c1.Location.XY()).Added(signe * xy));
+            _pnttg1sol[_nbrSol] = new Point2D((c1.Origin.XY()).Added(signe * xy));
             // the circle is on the solution's left for signe = 1 (OCCT never set the qualifier: Kerf decision 1544)
             _qualifier1[_nbrSol] = signe > 0 ? Qualifier.Enclosing : Qualifier.Outside;
             AnalyticIntersection intp = new(_linsol[_nbrSol], theLin);
@@ -218,8 +218,8 @@ internal sealed class Lin2dTanPer
         // intersection with TheCircle (OCCT always gave two lines tangent at C1's points on the line of centres,
         // which miss TheCircle's centre, and kept the last intersection: Kerf decision 1544)
         Circle2D c1 = qualified1.Qualified();
-        Point2D o = theCircle.Location;
-        double dist = o.DistanceTo(c1.Location);
+        Point2D o = theCircle.Origin;
+        double dist = o.DistanceTo(c1.Origin);
         double r1 = c1.Radius;
         _wellDone = true;
         if (dist < r1 || dist <= 0.0)
@@ -227,16 +227,16 @@ internal sealed class Lin2dTanPer
             return;
         }
         double h = Math.Sqrt(Math.Max(0.0, dist * dist - r1 * r1));
-        Xy u = (o.XY() - c1.Location.XY()) / dist;
+        Xy u = (o.XY() - c1.Origin.XY()) / dist;
         Xy w = new(-u.Y(), u.X());
         int nb = h > 0.0 ? 2 : 1;
         for (int j = 0; j < nb; j++)
         {
             double sign = j == 0 ? 1.0 : -1.0;
             // the tangency point: at r1 from C1's centre, making a right angle with the centre O
-            Point2D p1 = new(c1.Location.XY() + (r1 * r1 / dist) * u + (sign * r1 * h / dist) * w);
+            Point2D p1 = new(c1.Origin.XY() + (r1 * r1 / dist) * u + (sign * r1 * h / dist) * w);
             Line2D sol = p1.DistanceTo(o) > 0.0 ? new Line2D(p1, new Direction2D(o.XY() - p1.XY())) : new Line2D(p1, new Direction2D(w));
-            Qualifier side = (sol.Direction.XY() ^ (c1.Location.XY() - p1.XY())) >= 0.0 ? Qualifier.Enclosing : Qualifier.Outside;
+            Qualifier side = (sol.Direction.XY() ^ (c1.Origin.XY() - p1.XY())) >= 0.0 ? Qualifier.Enclosing : Qualifier.Outside;
             if (!qualified1.IsUnqualified && qualified1.Qualifier() != side)
             {
                 continue;
@@ -251,7 +251,7 @@ internal sealed class Lin2dTanPer
             _pntint2sol[n] = i1.DistanceTo(p1) <= i2.DistanceTo(p1) ? i1 : i2;
             _par1sol[n] = global::Kerf.Engine.Geometry.ElCLib.Parameter(sol, p1);
             _par2sol[n] = global::Kerf.Engine.Geometry.ElCLib.Parameter(sol, _pntint2sol[n]);
-            _pararg1[n] = p1.DistanceTo(c1.Location) <= Constants.Resolution() ? 0.0 : global::Kerf.Engine.Geometry.ElCLib.Parameter(c1, p1);
+            _pararg1[n] = p1.DistanceTo(c1.Origin) <= Constants.Resolution() ? 0.0 : global::Kerf.Engine.Geometry.ElCLib.Parameter(c1, p1);
             _pararg2[n] = theCircle.Radius <= Constants.Resolution() ? 0.0 : global::Kerf.Engine.Geometry.ElCLib.Parameter(theCircle, _pntint2sol[n]);
         }
     }

@@ -31,18 +31,18 @@ public class StepReadCheckTests
 
         Assert.True(read.IsSuccess, read.Error?.Message);
         Diagnostic warning = Assert.Single(read.Diagnostics);
-        Assert.Equal(Step.InvalidFace, warning.Code);
+        Assert.Equal(ExchangeDiagnostics.InvalidFace, warning.Code);
         Assert.Equal("exchange.invalid-face", warning.Code.Value);
         Assert.Equal(Severity.Warning, warning.Severity);
         Assert.StartsWith("2 faces of the STEP data are invalid as read (from #64)", warning.Message);
-        var faces = read.Value.ToShape().AllFaces();
+        var faces = read.Value.ToShape().Value.AllFaces();
         Assert.Equal(2, faces.Length);
         Assert.All(faces, face => Assert.False(face.Validate().IsValid));
 
         // With the fix, one valid face and nothing said
         Result<ModelNode> fixedRead = Step.Read(new MemoryStream(step));
         Assert.Empty(fixedRead.Diagnostics);
-        Assert.True(Assert.Single(fixedRead.Value.ToShape().AllFaces()).Validate().IsValid);
+        Assert.True(Assert.Single(fixedRead.Value.ToShape().Value.AllFaces()).Validate().IsValid);
     }
 
     [Fact]
@@ -57,13 +57,13 @@ public class StepReadCheckTests
 
         Assert.True(read.IsSuccess, read.Error?.Message);
         Diagnostic warning = Assert.Single(read.Diagnostics);
-        Assert.Equal(Step.InvalidFace, warning.Code);
+        Assert.Equal(ExchangeDiagnostics.InvalidFace, warning.Code);
         Assert.StartsWith("1 face of the STEP data is invalid as read (from #64)", warning.Message);
-        Assert.False(Assert.Single(read.Value.ToShape().AllFaces()).Validate().IsValid);
+        Assert.False(Assert.Single(read.Value.ToShape().Value.AllFaces()).Validate().IsValid);
 
         Result<ModelNode> fixedRead = Step.Read(new MemoryStream(step));
         Assert.Empty(fixedRead.Diagnostics);
-        Assert.True(Assert.Single(fixedRead.Value.ToShape().AllFaces()).Validate().IsValid);
+        Assert.True(Assert.Single(fixedRead.Value.ToShape().Value.AllFaces()).Validate().IsValid);
     }
 
     /// <summary>
@@ -80,14 +80,14 @@ public class StepReadCheckTests
         }
 
         Assert.True(read.IsSuccess, read.Error?.Message);
-        Assert.Equal(Step.InvalidFace, Assert.Single(read.Diagnostics).Code);
+        Assert.Equal(ExchangeDiagnostics.InvalidFace, Assert.Single(read.Diagnostics).Code);
     }
 
     /// <summary>A caller who won't take a model with invalid faces refuses on the warning's code.</summary>
     [Fact]
     public void A_caller_can_refuse_a_model_with_invalid_faces_by_the_warnings_code()
     {
-        static bool Accept(Result<ModelNode> read) => read.IsSuccess && !read.Diagnostics.Any(d => d.Code == Step.InvalidFace);
+        static bool Accept(Result<ModelNode> read) => read.IsSuccess && !read.Diagnostics.Any(d => d.Code == ExchangeDiagnostics.InvalidFace);
 
         using (UndoneFixes.Scope())
         {
@@ -175,8 +175,8 @@ public class StepReadCheckTests
         Result<ModelNode> read = Step.Read(aPath);
         Assert.True(read.IsSuccess, read.Error?.Message);
         Diagnostic warning = Assert.Single(read.Diagnostics);
-        Assert.Equal(Step.InvalidFace, warning.Code);
-        int invalid = read.Value.ToShape().AllFaces().Count(face => !face.Validate().IsValid);
+        Assert.Equal(ExchangeDiagnostics.InvalidFace, warning.Code);
+        int invalid = read.Value.ToShape().Value.AllFaces().Count(face => !face.Validate().IsValid);
         Assert.Equal(82, invalid);
         Assert.StartsWith("82 faces of the STEP data are invalid as read", warning.Message, StringComparison.Ordinal);
     }

@@ -118,7 +118,7 @@ internal class BuilderSolid : BuilderArea
                 Shape f = it.Value();
                 if (!_shapesToAvoid.Contains(f))
                 {
-                    Exploration.MapShapesAndAncestors(f, ShapeType.Edge, ShapeType.Face, mef);
+                    Exploration.MapShapesAndAncestors(f, ShapeKind.Edge, ShapeKind.Face, mef);
                 }
             }
             nbE = mef.Count;
@@ -304,7 +304,7 @@ internal class BuilderSolid : BuilderArea
         for (i = 1; i <= nbSh; ++i)
         {
             Shape ff = _shapesToAvoid[i - 1];
-            Exploration.MapShapesAndAncestors(ff, ShapeType.Edge, ShapeType.Face, efMap);
+            Exploration.MapShapesAndAncestors(ff, ShapeKind.Edge, ShapeKind.Face, efMap);
         }
         //
         for (i = 1; i <= nbSh; ++i)
@@ -330,7 +330,7 @@ internal class BuilderSolid : BuilderArea
             {
                 Face f = ShapeCasts.Face(itS.Value());
                 //
-                exp.Init(f, ShapeType.Edge);
+                exp.Init(f, ShapeKind.Edge);
                 for (; exp.More(); exp.Next())
                 {
                     Edge e = ShapeCasts.Edge(exp.Current());
@@ -396,7 +396,7 @@ internal class BuilderSolid : BuilderArea
                 else
                 {
                     holeShells.Add(shell);
-                    Exploration.MapShapes(shell, ShapeType.Face, mhf);
+                    Exploration.MapShapes(shell, ShapeKind.Face, mhf);
                 }
             }
         }
@@ -733,7 +733,7 @@ internal class BuilderSolid : BuilderArea
         for (i = 1; i <= nbF; ++i)
         {
             Shape f = mf[i - 1];
-            Exploration.MapShapesAndAncestors(f, ShapeType.Edge, ShapeType.Face, mef);
+            Exploration.MapShapesAndAncestors(f, ShapeKind.Edge, ShapeKind.Face, mef);
         }
         //
         for (i = 1; i <= nbF; ++i)
@@ -755,7 +755,7 @@ internal class BuilderSolid : BuilderArea
             {
                 Shape f = itAddedF.Value();
                 //
-                Explorer edgeExp = new(f, ShapeType.Edge);
+                Explorer edgeExp = new(f, ShapeKind.Edge);
                 for (; edgeExp.More(); edgeExp.Next())
                 {
                     Shape e = edgeExp.Current();
@@ -800,7 +800,7 @@ internal class BuilderSolid : BuilderArea
         //
         Solid pS2 = new(s2.TShape(), s2.Placement, s2.Orientation);
         //
-        exp.Init(s1, ShapeType.Face);
+        exp.Init(s1, ShapeKind.Face);
         if (!exp.More())
         {
             SolidClassifier clsf = context.SolidClassifier(pS2);
@@ -810,7 +810,7 @@ internal class BuilderSolid : BuilderArea
         else
         {
             IndexedSet<Shape> bounds = new(ShapeHasher.Instance);
-            Exploration.MapShapes(pS2, ShapeType.Edge, bounds);
+            Exploration.MapShapes(pS2, ShapeKind.Edge, bounds);
             Face f = ShapeCasts.Face(exp.Current());
             state = AlgoTools.ComputeState(f, pS2, global::Kerf.Engine.Foundation.Precision.Confusion(), bounds, context);
         }

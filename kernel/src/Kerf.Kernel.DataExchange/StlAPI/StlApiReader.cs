@@ -51,7 +51,7 @@ internal class StlApiReader
         }
 
         Shape result = converter.Shape();
-        if (result.IsNull)
+        if (result.IsDefault)
         {
             return false;
         }

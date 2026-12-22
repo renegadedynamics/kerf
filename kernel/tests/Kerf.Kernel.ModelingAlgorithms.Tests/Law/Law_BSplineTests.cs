@@ -85,7 +85,7 @@ public class Law_BSplineTests
         {
             Pair p = RandomPair(aRnd);
             Assert.Equal(p.Curve.Degree, p.Law.Degree());
-            Assert.Equal(p.Curve.PoleCount, p.Law.PoleCount);
+            Assert.Equal(p.Curve.ControlPointCount, p.Law.PoleCount);
             Assert.Equal(p.Curve.Continuity, p.Law.Continuity());
             Assert.Equal(p.Curve.IsRational, p.Law.IsRational);
             Assert.Equal(p.Curve.KnotDistribution, p.Law.KnotDistribution());
@@ -168,7 +168,7 @@ public class Law_BSplineTests
             BSpline anIns = aLaw.KnotInserted(u, 1);
             BSplineCurve2D aCIns = (BSplineCurve2D)p.Curve.Copy();
             aCIns.InsertKnot(u, 1);
-            Assert.Equal(aCIns.PoleCount, anIns.PoleCount);
+            Assert.Equal(aCIns.ControlPointCount, anIns.PoleCount);
             Assert.Equal(aCIns.KnotCount, anIns.KnotCount);
             AssertSameFunction(anIns, p.Curve, "InsertKnot");
 
@@ -176,7 +176,7 @@ public class Law_BSplineTests
             BSpline anInc = aLaw.DegreeIncreased(Math.Min(aLaw.Degree() + 2, BSpline.MaxDegree()));
             BSplineCurve2D aCInc = (BSplineCurve2D)p.Curve.Copy();
             aCInc.IncreaseDegree(anInc.Degree());
-            Assert.Equal(aCInc.PoleCount, anInc.PoleCount);
+            Assert.Equal(aCInc.ControlPointCount, anInc.PoleCount);
             // the same poles as Geom2d's degree elevation
             for (int k = 1; k <= anInc.PoleCount; k++)
             {
@@ -284,7 +284,7 @@ public class Law_BSplineTests
             Assert.False(aNP.IsPeriodic);
             BSplineCurve2D aCNP = (BSplineCurve2D)p.Curve.Copy();
             aCNP.SetNotPeriodic();
-            Assert.Equal(aCNP.PoleCount, aNP.PoleCount);
+            Assert.Equal(aCNP.ControlPointCount, aNP.PoleCount);
             AssertSameFunction(aNP, p.Curve, "SetNotPeriodic");
 
             if (aLaw.KnotCount > 2)

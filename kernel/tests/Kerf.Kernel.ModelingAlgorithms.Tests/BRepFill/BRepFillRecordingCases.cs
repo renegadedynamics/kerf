@@ -18,7 +18,7 @@ using Kerf.Topology;
 using System.IO.Compression;
 using System.Text;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -221,7 +221,7 @@ internal static class BRepFillRecordingCases
     {
         Transform3D aRot = new();
         double anAngle = r.R(-3, 3);
-        aRot = aRot.WithRotation(new Axis3D(new Point3D(0, 0, 0), Dir(r)), anAngle);
+        aRot = aRot.WithRotation(new Axis3D(new Point3D(0, 0, 0), Dir(r)), Angle.FromRadians(anAngle));
         Transform3D aTr = new();
         Point3D aP = Pnt(r, theScale);
         aTr = aTr.WithTranslation(new Vector3D(aP.XYZ()));
@@ -450,7 +450,7 @@ internal static class BRepFillRecordingCases
             Guard(() =>
             {
                 theLaw.D0(s, ref aV);
-                Line(aV.IsNull ? "D0 null" : "D0 " + Hex(Tool.Pnt(ShapeCasts.Vertex(aV))));
+                Line(aV.IsDefault ? "D0 null" : "D0 " + Hex(Tool.Pnt(ShapeCasts.Vertex(aV))));
             });
         }
         for (int i = 1; i <= N; i++)
@@ -549,7 +549,7 @@ internal static class BRepFillRecordingCases
             {
                 Guard(() => Line("VX " + Hex(Tool.Pnt(theLaw.Vertex(i, aMid)))));
             }
-            for (Explorer anExp = new(theWire, ShapeType.Edge); anExp.More(); anExp.Next())
+            for (Explorer anExp = new(theWire, ShapeKind.Edge); anExp.More(); anExp.Next())
             {
                 Shape anE = anExp.Current();
                 Guard(() => Line("IDX " + Int(theLaw.IndexOfEdge(anE))));
@@ -773,7 +773,7 @@ internal static class BRepFillRecordingCases
             double tx = r.R(-1, 1);
             double ty = r.R(-1, 1);
             aTr = aTr.WithTranslation(new Vector3D(tx, ty, 5.0 * i));
-            Transform3D aRot = new Transform3D().WithRotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), r.R(-0.5, 0.5));
+            Transform3D aRot = new Transform3D().WithRotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Angle.FromRadians(r.R(-0.5, 0.5)));
             aTr = aTr * aRot;
             if ((i == 1 && aFirstPoint) || (i == aNb && aLastPoint))
             {
@@ -835,7 +835,7 @@ internal static class BRepFillRecordingCases
             aShape = Located(r, C);
         }
         int aLevel = r.I(0, 4);
-        ShapeType aL = aLevel == 0 ? ShapeType.Shape : (ShapeType)(aLevel - 1);
+        ShapeKind aL = aLevel == 0 ? ShapeKind.Shape : (ShapeKind)(aLevel - 1);
         Line("LEVEL " + Int(aLevel));
         Guard(() =>
         {
@@ -869,11 +869,11 @@ internal static class BRepFillRecordingCases
             Text("WIRE", aSec.Wire());
             IndexedSet<Shape> aMap = new(ShapeHasher.Instance);
             Exploration.MapShapes(aSec.Wire(), aMap);
-            for (Explorer anExp = new(aProfile, ShapeType.Edge); anExp.More(); anExp.Next())
+            for (Explorer anExp = new(aProfile, ShapeKind.Edge); anExp.More(); anExp.Next())
             {
                 Line("MOD " + Int(aMap.IndexOf(aSec.ModifiedShape(anExp.Current())) + 1));
             }
-            for (Explorer anExp = new(aProfile, global::Kerf.Topology.ShapeType.Vertex); anExp.More(); anExp.Next())
+            for (Explorer anExp = new(aProfile, global::Kerf.Topology.ShapeKind.Vertex); anExp.More(); anExp.Next())
             {
                 Line("MOD " + Int(aMap.IndexOf(aSec.ModifiedShape(anExp.Current())) + 1));
             }

@@ -24,7 +24,7 @@ public sealed class EllipseCurve3D : ConicCurve3D
     {
         _majorRadius = ellipse.MajorRadius;
         _minorRadius = ellipse.MinorRadius;
-        _pos = ellipse.Position;
+        _pos = ellipse.Frame;
     }
 
     /// <summary>An ellipse placed by A with the given radii.</summary>
@@ -71,7 +71,7 @@ public sealed class EllipseCurve3D : ConicCurve3D
         CheckMutable();
         _majorRadius = e.MajorRadius;
         _minorRadius = e.MinorRadius;
-        _pos = e.Position;
+        _pos = e.Frame;
     }
 
     /// <exception cref="ConstructionErrorException">MajorRadius &lt; the minor radius.</exception>
@@ -106,7 +106,7 @@ public sealed class EllipseCurve3D : ConicCurve3D
     public Ellipse3D Ellipse => new Ellipse3D(_pos, _majorRadius, _minorRadius);
 
     /// <summary>2 * PI - U.</summary>
-    public sealed override double ReversedParameter(double u) => (2.0 * M_PI - u);
+    public sealed override double ReversedParameter(double parameter) => (2.0 * M_PI - parameter);
 
     /// <summary>The first directrix (see gp_Elips).</summary>
     /// <exception cref="ConstructionErrorException">The eccentricity is 0.</exception>
@@ -187,7 +187,7 @@ public sealed class EllipseCurve3D : ConicCurve3D
     }
 
     /// <summary>The distance between the foci.</summary>
-    public double Focal => 2.0 * Math.Sqrt(_majorRadius * _majorRadius - _minorRadius * _minorRadius);
+    public double FocalDistance => 2.0 * Math.Sqrt(_majorRadius * _majorRadius - _minorRadius * _minorRadius);
 
     /// <summary>The focus on the positive side of the major axis.</summary>
     public Point3D Focus1
@@ -196,7 +196,7 @@ public sealed class EllipseCurve3D : ConicCurve3D
         {
             double c = Math.Sqrt(_majorRadius * _majorRadius - _minorRadius * _minorRadius);
             double xp, yp, zp, xd, yd, zd;
-            _pos.Location.Coord(out xp, out yp, out zp);
+            _pos.Origin.Coord(out xp, out yp, out zp);
             _pos.XDirection.Coord(out xd, out yd, out zd);
             return new Point3D(xp + c * xd, yp + c * yd, zp + c * zd);
         }
@@ -209,14 +209,14 @@ public sealed class EllipseCurve3D : ConicCurve3D
         {
             double c = Math.Sqrt(_majorRadius * _majorRadius - _minorRadius * _minorRadius);
             double xp, yp, zp, xd, yd, zd;
-            _pos.Location.Coord(out xp, out yp, out zp);
+            _pos.Origin.Coord(out xp, out yp, out zp);
             _pos.XDirection.Coord(out xd, out yd, out zd);
             return new Point3D(xp - c * xd, yp - c * yd, zp - c * zd);
         }
     }
 
     /// <summary>The parameter of the ellipse: b² / a (0 when a is 0).</summary>
-    public double Parameter
+    public double SemiLatusRectum
     {
         get
         {

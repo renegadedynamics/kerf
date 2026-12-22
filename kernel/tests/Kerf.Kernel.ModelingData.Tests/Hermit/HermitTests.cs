@@ -66,7 +66,7 @@ public class HermitTest
         BSplineCurve2D aResult = global::Kerf.Engine.Approximation.Hermit.Solution(aBS);
 
         Assert.NotNull(aResult);
-        Assert.True(aResult.PoleCount >= 4);
+        Assert.True(aResult.ControlPointCount >= 4);
 
         // The result a(u) * D(u) should have value 1 at endpoints
         // For uniform weights D(u)=1 everywhere, so a(0)=1, a(1)=1
@@ -139,7 +139,7 @@ public class HermitTest
         BSplineCurve2D aResult = global::Kerf.Engine.Approximation.Hermit.Solution(aBS);
 
         Assert.NotNull(aResult);
-        for (int i = 1; i <= aResult.PoleCount; ++i)
+        for (int i = 1; i <= aResult.ControlPointCount; ++i)
         {
             Assert.True(aResult.Pole(i).Y > 0.0, $"Pole {i} Y should be positive");
         }

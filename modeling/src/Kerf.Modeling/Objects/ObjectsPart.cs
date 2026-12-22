@@ -5,32 +5,39 @@ namespace Kerf.Modeling;
 
 /// <summary>
 /// The base of the part objects (<see cref="Box"/>, <see cref="Cylinder"/>, …): a part made from a solid, aligned and then
-/// rotated.
+/// placed.
 /// </summary>
 public abstract class BasePartObject : Part
 {
-    /// <summary>A part object from a solid (or part), aligned by its bounding box and then rotated.</summary>
+    /// <summary>A part object from a solid (or part), aligned by its bounding box and then placed.</summary>
     /// <param name="part">The solid to make the object of.</param>
-    /// <param name="rotation">Angles to rotate it about X, Y and Z.</param>
+    /// <param name="placement">Where to put the object once aligned: a rigid placement, which may turn and move it; null for
+    /// none. The object's own shape is moved by it, so it is the object's <c>Placement</c>, and <c>new Box(…, placement: p)</c>
+    /// is <c>p * new Box(…)</c> (decision 3058).</param>
     /// <param name="align">How to align the solid's bounding box with the origin; null for no alignment.</param>
-    protected BasePartObject(Shape part, Rotation? rotation = null, Alignment? align = null)
-        : base(Prepare(part, rotation, align))
+    protected BasePartObject(Shape part, Placement? placement = null, Alignment? align = null)
+        : base(() => Prepare(part, placement, align))
     {
-        Rotation = rotation ?? new Rotation();
         MadeFromNothing();
     }
 
-    private static Shape Prepare(Shape part, Rotation? rotation, Alignment? align)
+    // A part object whose solid is made as its constructor's step: what making and aligning it warns is the object's
+    private protected BasePartObject(Func<Shape> part, Placement? placement = null, Alignment? align = null)
+        : base(() => Prepare(part(), placement, align))
     {
-        if (align is { } a)
-            part = part.Moved(new Location(part.Bounds().ToAlignOffset(a)));
-        var rotated = rotation is not null && rotation != new Rotation() ? part.Moved(rotation) : part;
-        // Don't add extra layers of compound
-        return rotated.TryAs<Compound>(out _) ? rotated : TopoUtil.MakeCompound([rotated]);
+        MadeFromNothing();
     }
 
-    /// <summary>The rotation applied to the object.</summary>
-    public Rotation Rotation { get; }
+    private static Shape Prepare(Shape part, Placement? placement, Alignment? align)
+    {
+        if (align is { } a)
+            part = part.Moved(Placement.Translation(part.BoxWithWarnings().AlignmentOffset(a)));
+        // Don't add extra layers of compound
+        Shape made = part.TryAs<Compound>(out _) ? part : TopoUtil.MakeCompound([part]);
+        // After the alignment, the object's own shape is moved, so its placement is the one given, datum and all: the
+        // object is that placement times the object made without it. The identity (no datum) moves nothing
+        return placement is { IsIdentity: false } p ? made.Moved(p) : made;
+    }
 
     /// <summary>A centred alignment on all three axes, the default of most part objects.</summary>
     internal static readonly Alignment Centered = new Alignment(Align.Center, Align.Center, Align.Center);
@@ -39,9 +46,19 @@ public abstract class BasePartObject : Part
 /// <summary>A box of a length (along X), width (along Y) and height (along Z); centred by default.</summary>
 public class Box : BasePartObject
 {
+    /// <summary>
+    /// <see cref="Box"/> as a result rather than an exception (decision 3037): the part, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Box&gt;</c> holds only a Box, so
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<Box> Make(double length, double width, double height, Placement? placement = null, Alignment? align = null) =>
+        Failures.Try(() => new Box(length, width, height, placement, align));
+
     /// <summary>A box; <paramref name="align"/> defaults to centred.</summary>
-    public Box(double length, double width, double height, Rotation? rotation = null, Alignment? align = null)
-        : base(Failures.Building(() => "box", () => Solid.MakeBox(length, width, height)), rotation, align ?? Centered)
+    public Box(double length, double width, double height, Placement? placement = null, Alignment? align = null)
+        : base(() => Failures.Building(() => "box", () => ShapeBuilders.BoxSolid(length, width, height)), placement, align ?? Centered)
     {
         (Length, Width, Height) = (length, width, height);
     }
@@ -59,12 +76,25 @@ public class Box : BasePartObject
 /// <summary>A full or partial cone of a bottom and top radius (which may be zero) and a height; centred by default.</summary>
 public class Cone : BasePartObject
 {
-    /// <summary>A cone; <paramref name="arcSize"/> is its angular size in degrees.</summary>
-    public Cone(double bottomRadius, double topRadius, double height, double arcSize = 360, Rotation? rotation = null,
+    /// <summary>
+    /// <see cref="Cone"/> as a result rather than an exception (decision 3037): the part, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Cone&gt;</c> holds only a Cone, so
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <remarks>Left null, <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<Cone> Make(double bottomRadius, double topRadius, double height, Angle? sweepAngle = null, Placement? placement = null,
+                                    Alignment? align = null) =>
+        Failures.Try(() => new Cone(bottomRadius, topRadius, height, sweepAngle, placement, align));
+
+    /// <summary>A cone; <paramref name="sweepAngle"/> is its angular size.</summary>
+    /// <remarks>Left null, <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
+    public Cone(double bottomRadius, double topRadius, double height, Angle? sweepAngle = null, Placement? placement = null,
                 Alignment? align = null)
-        : base(Failures.Building(() => "cone", () => Solid.MakeCone(bottomRadius, topRadius, height, angle: arcSize)), rotation, align ?? Centered)
+        : base(() => Failures.Building(() => "cone", () => ShapeBuilders.ConeSolid(bottomRadius, topRadius, height, angle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360)))), placement, align ?? Centered)
     {
-        (BottomRadius, TopRadius, Height, ArcSize, Align) = (bottomRadius, topRadius, height, arcSize, align ?? Centered);
+        (BottomRadius, TopRadius, Height, SweepAngle, Align) = (bottomRadius, topRadius, height, sweepAngle ?? Angle.FromDegrees(360), align ?? Centered);
     }
 
     /// <summary>The bottom radius.</summary>
@@ -76,8 +106,8 @@ public class Cone : BasePartObject
     /// <summary>The height (build123d's <c>cone_height</c>).</summary>
     public double Height { get; }
 
-    /// <summary>The angular size in degrees.</summary>
-    public double ArcSize { get; }
+    /// <summary>The angular size.</summary>
+    public Angle SweepAngle { get; }
 
     /// <summary>How it is placed relative to its bounding box on each axis, as it was built.</summary>
     public Alignment Align { get; }
@@ -86,11 +116,23 @@ public class Cone : BasePartObject
 /// <summary>A full or partial cylinder of a radius and height; centred by default.</summary>
 public class Cylinder : BasePartObject
 {
-    /// <summary>A cylinder; <paramref name="arcSize"/> is its angular size in degrees.</summary>
-    public Cylinder(double radius, double height, double arcSize = 360, Rotation? rotation = null, Alignment? align = null)
-        : base(Failures.Building(() => "cylinder", () => Solid.MakeCylinder(radius, height, angle: arcSize)), rotation, align ?? Centered)
+    /// <summary>
+    /// <see cref="Cylinder"/> as a result rather than an exception (decision 3037): the part, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Cylinder&gt;</c> holds only a Cylinder, so
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <remarks>Left null, <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<Cylinder> Make(double radius, double height, Angle? sweepAngle = null, Placement? placement = null, Alignment? align = null) =>
+        Failures.Try(() => new Cylinder(radius, height, sweepAngle, placement, align));
+
+    /// <summary>A cylinder; <paramref name="sweepAngle"/> is its angular size.</summary>
+    /// <remarks>Left null, <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
+    public Cylinder(double radius, double height, Angle? sweepAngle = null, Placement? placement = null, Alignment? align = null)
+        : base(() => Failures.Building(() => "cylinder", () => ShapeBuilders.CylinderSolid(radius, height, angle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360)))), placement, align ?? Centered)
     {
-        (Radius, Height, ArcSize, Align) = (radius, height, arcSize, align ?? Centered);
+        (Radius, Height, SweepAngle, Align) = (radius, height, sweepAngle ?? Angle.FromDegrees(360), align ?? Centered);
     }
 
     /// <summary>The radius.</summary>
@@ -99,8 +141,8 @@ public class Cylinder : BasePartObject
     /// <summary>The height (build123d's <c>cylinder_height</c>).</summary>
     public double Height { get; }
 
-    /// <summary>The angular size in degrees.</summary>
-    public double ArcSize { get; }
+    /// <summary>The angular size.</summary>
+    public Angle SweepAngle { get; }
 
     /// <summary>How it is placed relative to its bounding box on each axis, as it was built.</summary>
     public Alignment Align { get; }
@@ -109,26 +151,39 @@ public class Cylinder : BasePartObject
 /// <summary>A full or partial sphere of a radius; centred by default.</summary>
 public class Sphere : BasePartObject
 {
-    /// <summary>A sphere from latitude <paramref name="arcSize1"/> to <paramref name="arcSize2"/>, revolved through <paramref name="arcSize3"/> degrees.</summary>
-    public Sphere(double radius, double arcSize1 = -90, double arcSize2 = 90, double arcSize3 = 360, Rotation? rotation = null,
+    /// <summary>
+    /// <see cref="Sphere"/> as a result rather than an exception (decision 3037): the part, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Sphere&gt;</c> holds only a Sphere, so
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <remarks>Left null, <paramref name="minLatitude"/> -90° (−π/2 radians), <paramref name="maxLatitude"/> 90° (π/2 radians), <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<Sphere> Make(double radius, Angle? minLatitude = null, Angle? maxLatitude = null, Angle? sweepAngle = null,
+                                      Placement? placement = null, Alignment? align = null) =>
+        Failures.Try(() => new Sphere(radius, minLatitude, maxLatitude, sweepAngle, placement, align));
+
+    /// <summary>A sphere from latitude <paramref name="minLatitude"/> to <paramref name="maxLatitude"/>, revolved through <paramref name="sweepAngle"/>.</summary>
+    /// <remarks>Left null, <paramref name="minLatitude"/> -90° (−π/2 radians), <paramref name="maxLatitude"/> 90° (π/2 radians), <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
+    public Sphere(double radius, Angle? minLatitude = null, Angle? maxLatitude = null, Angle? sweepAngle = null, Placement? placement = null,
                   Alignment? align = null)
-        : base(Failures.Building(() => "sphere", () => Solid.MakeSphere(radius, angle1: arcSize1, angle2: arcSize2, angle3: arcSize3)), rotation,
+        : base(() => Failures.Building(() => "sphere", () => ShapeBuilders.SphereSolid(radius, minLatitude: Angle.FromDegrees((minLatitude?.Degrees ?? -90)), maxLatitude: Angle.FromDegrees((maxLatitude?.Degrees ?? 90)), sweepAngle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360)))), placement,
                align ?? Centered)
     {
-        (Radius, ArcSize1, ArcSize2, ArcSize3, Align) = (radius, arcSize1, arcSize2, arcSize3, align ?? Centered);
+        (Radius, MinLatitude, MaxLatitude, SweepAngle, Align) = (radius, minLatitude ?? Angle.FromDegrees(-90), maxLatitude ?? Angle.FromDegrees(90), sweepAngle ?? Angle.FromDegrees(360), align ?? Centered);
     }
 
     /// <summary>The radius.</summary>
     public double Radius { get; }
 
     /// <summary>The angular size of the bottom hemisphere.</summary>
-    public double ArcSize1 { get; }
+    public Angle MinLatitude { get; }
 
     /// <summary>The angular size of the top hemisphere.</summary>
-    public double ArcSize2 { get; }
+    public Angle MaxLatitude { get; }
 
     /// <summary>The angle revolved about the pole.</summary>
-    public double ArcSize3 { get; }
+    public Angle SweepAngle { get; }
 
     /// <summary>How it is placed relative to its bounding box on each axis, as it was built.</summary>
     public Alignment Align { get; }
@@ -137,15 +192,45 @@ public class Sphere : BasePartObject
 /// <summary>A full or partial torus of a major and minor radius; centred by default.</summary>
 public class Torus : BasePartObject
 {
-    /// <summary>A torus whose minor arc runs from <paramref name="minorStartAngle"/> to <paramref name="minorEndAngle"/>, revolved through <paramref name="majorAngle"/> degrees.</summary>
-    public Torus(double majorRadius, double minorRadius, double minorStartAngle = 0, double minorEndAngle = 360, double majorAngle = 360,
-                 Rotation? rotation = null, Alignment? align = null)
-        : base(Failures.Building(() => "torus", () => Solid.MakeTorus(majorRadius, minorRadius, startAngle: minorStartAngle, endAngle: minorEndAngle,
-                                                                   majorAngle: majorAngle)),
-               rotation, align ?? Centered)
+    // Before D3, the public Solid.MakeTorus, which only this class used
+    /// <summary>A full or partial torus centred on the plane's origin (default XY).</summary>
+    /// <remarks>Left null, <paramref name="endAngle"/> 360° (2π radians), <paramref name="majorAngle"/> 360° (2π radians).</remarks>
+    private static Solid TorusSolid(double majorRadius, double minorRadius, Frame3D? plane = null, Angle startAngle = default,
+                                  Angle? endAngle = null, Angle? majorAngle = null) =>
+        Failures.Doing(() => $"torus of radii {Formatting.Number(majorRadius)} and {Formatting.Number(minorRadius)}", () =>
+        {
+            var ax2 = (plane ?? Frame3D.XY);
+            var options = new TorusOptions
+            {
+                MinorStartAngle = startAngle,
+                MinorEndAngle = Angle.FromDegrees((endAngle?.Degrees ?? 360)),
+                MajorAngle = Angle.FromDegrees((majorAngle?.Degrees ?? 360)),
+            };
+            return Failures.Get(Solid.Torus(majorRadius, minorRadius, ax2, options), () => "torus").Shape;
+        });
+
+    /// <summary>
+    /// <see cref="Torus"/> as a result rather than an exception (decision 3037): the part, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Torus&gt;</c> holds only a Torus, so
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <remarks>Left null, <paramref name="minorEndAngle"/> 360° (2π radians), <paramref name="majorAngle"/> 360° (2π radians).</remarks>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<Torus> Make(double majorRadius, double minorRadius, Angle minorStartAngle = default, Angle? minorEndAngle = null,
+                                     Angle? majorAngle = null, Placement? placement = null, Alignment? align = null) =>
+        Failures.Try(() => new Torus(majorRadius, minorRadius, minorStartAngle, minorEndAngle, majorAngle, placement, align));
+
+    /// <summary>A torus whose minor arc runs from <paramref name="minorStartAngle"/> to <paramref name="minorEndAngle"/>, revolved through <paramref name="majorAngle"/>.</summary>
+    /// <remarks>Left null, <paramref name="minorEndAngle"/> 360° (2π radians), <paramref name="majorAngle"/> 360° (2π radians).</remarks>
+    public Torus(double majorRadius, double minorRadius, Angle minorStartAngle = default, Angle? minorEndAngle = null, Angle? majorAngle = null,
+                 Placement? placement = null, Alignment? align = null)
+        : base(() => Failures.Building(() => "torus", () => TorusSolid(majorRadius, minorRadius, startAngle: minorStartAngle, endAngle: Angle.FromDegrees((minorEndAngle?.Degrees ?? 360)),
+                                                                   majorAngle: Angle.FromDegrees((majorAngle?.Degrees ?? 360)))),
+               placement, align ?? Centered)
     {
         (MajorRadius, MinorRadius, MinorStartAngle, MinorEndAngle, MajorAngle, Align) =
-            (majorRadius, minorRadius, minorStartAngle, minorEndAngle, majorAngle, align ?? Centered);
+            (majorRadius, minorRadius, minorStartAngle, minorEndAngle ?? Angle.FromDegrees(360), majorAngle ?? Angle.FromDegrees(360), align ?? Centered);
     }
 
     /// <summary>The major radius.</summary>
@@ -155,49 +240,94 @@ public class Torus : BasePartObject
     public double MinorRadius { get; }
 
     /// <summary>Where the minor arc starts.</summary>
-    public double MinorStartAngle { get; }
+    public Angle MinorStartAngle { get; }
 
     /// <summary>Where the minor arc ends.</summary>
-    public double MinorEndAngle { get; }
+    public Angle MinorEndAngle { get; }
 
     /// <summary>The angle the minor arc is revolved through.</summary>
-    public double MajorAngle { get; }
+    public Angle MajorAngle { get; }
 
     /// <summary>How it is placed relative to its bounding box on each axis, as it was built.</summary>
     public Alignment Align { get; }
 }
 
 /// <summary>
-/// A wedge: a near face of <c>xsize</c> by <c>zsize</c>, a far face spanning <c>xmin</c> to
-/// <c>xmax</c> and <c>zmin</c> to <c>zmax</c>, and a depth of <c>ysize</c>.
+/// A wedge: a near face of <see cref="XSize"/> by <see cref="ZSize"/>, a far face spanning <see cref="TopMinimum"/> to
+/// <see cref="TopMaximum"/> in X and Z, and a depth of <see cref="YSize"/>.
 /// </summary>
 public class Wedge : BasePartObject
 {
-    /// <summary>A wedge; centred by default.</summary>
+    // Before D3, the public Solid.MakeWedge, which only this class used
+    /// <summary>A wedge on the plane (default XY).</summary>
+    private static Solid WedgeSolid(double xSize, double ySize, double zSize, double minimumX, double minimumZ, double maximumX, double maximumZ,
+                                  Frame3D? plane = null) =>
+        Failures.Doing(() => "wedge", () =>
+        {
+            var ax2 = (plane ?? Frame3D.XY);
+            var options = new WedgeOptions { TopMinimum = (minimumX, minimumZ), TopMaximum = (maximumX, maximumZ) };
+            return Failures.Get(Solid.Wedge(xSize, ySize, zSize, options, ax2), () => "wedge").Shape;
+        });
+
+    /// <summary>
+    /// <see cref="Wedge"/> as a result rather than an exception (decision 3037): the part, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Wedge&gt;</c> holds only a Wedge, so
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <param name="xSize">The size along X.</param>
+    /// <param name="ySize">The size along Y, the height to the top face.</param>
+    /// <param name="zSize">The size along Z.</param>
+    /// <param name="topMinimum">The top face's corner with the least X and Z.</param>
+    /// <param name="topMaximum">The top face's corner with the most X and Z.</param>
+    /// <param name="placement">Where to place it: a rigid placement applied after <paramref name="align"/>.</param>
+    /// <param name="align">How to align it; centred by default.</param>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<Wedge> Make(double xSize, double ySize, double zSize, (double X, double Z) topMinimum, (double X, double Z) topMaximum,
+                                     Placement? placement = null, Alignment? align = null) =>
+        Failures.Try(() => new Wedge(xSize, ySize, zSize, topMinimum, topMaximum, placement, align));
+
+    /// <summary>
+    /// A wedge: a box <paramref name="xSize"/> by <paramref name="ySize"/> by <paramref name="zSize"/> whose top face (at
+    /// Y = <paramref name="ySize"/>) is the rectangle from <paramref name="topMinimum"/> to <paramref name="topMaximum"/> in
+    /// X and Z, as the kernel's <see cref="WedgeOptions"/> say; centred by default.
+    /// </summary>
+    /// <param name="xSize">The size along X.</param>
+    /// <param name="ySize">The size along Y, the height to the top face.</param>
+    /// <param name="zSize">The size along Z.</param>
+    /// <param name="topMinimum">The top face's corner with the least X and Z.</param>
+    /// <param name="topMaximum">The top face's corner with the most X and Z.</param>
+    /// <param name="placement">Where to place it: a rigid placement applied after <paramref name="align"/>.</param>
+    /// <param name="align">How to align it; centred by default.</param>
     /// <exception cref="ArgumentException">A size isn't positive.</exception>
-    public Wedge(double xSize, double ySize, double zSize, double xMin, double zMin, double xMax, double zMax, Rotation? rotation = null,
+    public Wedge(double xSize, double ySize, double zSize, (double X, double Z) topMinimum, (double X, double Z) topMaximum, Placement? placement = null,
                  Alignment? align = null)
-        : base(Make(xSize, ySize, zSize, xMin, zMin, xMax, zMax), rotation, align ?? Centered)
+        : base(() => BuildShape(xSize, ySize, zSize, topMinimum.X, topMinimum.Z, topMaximum.X, topMaximum.Z), placement, align ?? Centered)
     {
-        (XSize, YSize, ZSize, XMin, ZMin, XMax, ZMax, Align) = (xSize, ySize, zSize, xMin, zMin, xMax, zMax, align ?? Centered);
+        (XSize, YSize, ZSize, TopMinimum, TopMaximum, Align) = (xSize, ySize, zSize, topMinimum, topMaximum, align ?? Centered);
     }
 
-    private static Solid Make(double xsize, double ysize, double zsize, double xmin, double zmin, double xmax, double zmax)
+    private static Solid BuildShape(double xsize, double ysize, double zsize, double xmin, double zmin, double xmax, double zmax)
     {
         if (xsize <= 0 || ysize <= 0 || zsize <= 0)
             throw new ArgumentException("xsize, ysize & zsize must all be greater than zero");
-        return Failures.Building(() => "wedge", () => Solid.MakeWedge(xsize, ysize, zsize, xmin, zmin, xmax, zmax));
+        return Failures.Building(() => "wedge", () => WedgeSolid(xsize, ysize, zsize, xmin, zmin, xmax, zmax));
     }
 
-#pragma warning disable CS1591 // The constructor's parameters
+    /// <summary>The size along X.</summary>
     public double XSize { get; }
+
+    /// <summary>The size along Y, the height to the top face.</summary>
     public double YSize { get; }
+
+    /// <summary>The size along Z.</summary>
     public double ZSize { get; }
-    public double XMin { get; }
-    public double ZMin { get; }
-    public double XMax { get; }
-    public double ZMax { get; }
-#pragma warning restore CS1591
+
+    /// <summary>The top face's corner with the least X and Z.</summary>
+    public (double X, double Z) TopMinimum { get; }
+
+    /// <summary>The top face's corner with the most X and Z.</summary>
+    public (double X, double Z) TopMaximum { get; }
 
     /// <summary>How it is placed relative to its bounding box on each axis, as it was built.</summary>
     public Alignment Align { get; }
@@ -214,19 +344,39 @@ public class Wedge : BasePartObject
 /// </remarks>
 public class ConvexPolyhedron : BasePartObject
 {
+    /// <summary>
+    /// The convex hull of the points as a solid, one planar face for each flat side: <see cref="ConvexPolyhedron"/>, as
+    /// a result rather than an exception (decisions 1996, 2008 and 3037).
+    /// </summary>
+    /// <param name="points">The points; those closer than <see cref="Constants.Tolerance"/> count as one.</param>
+    /// <param name="placement">Where to place it: a rigid placement applied after <paramref name="align"/>.</param>
+    /// <param name="align">How to align it; by default it isn't.</param>
+    /// <returns>
+    /// The polyhedron, or the failure <see cref="ModelingDiagnostics.HullFailed"/> saying why: the hull has no volume, a
+    /// coordinate isn't finite, or the solid wasn't valid (then carrying it on that error, among its <c>Shapes</c>: a
+    /// <c>Result&lt;ConvexPolyhedron&gt;</c> can't hold a solid that isn't one, decision 3037).
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="points"/> is null.</exception>
+    public static Result<ConvexPolyhedron> Make(IEnumerable<Point3D> points, Placement? placement = null, Alignment? align = null)
+    {
+        ArgumentNullException.ThrowIfNull(points);
+        // The constructor's failure, a ModelingException, is the result's (decision 2008)
+        return Failures.Try(() => new ConvexPolyhedron(points, placement, align));
+    }
+
     /// <summary>The convex hull of the points.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="points"/> is null.</exception>
     /// <exception cref="ModelingException">
     /// <see cref="ModelingDiagnostics.HullFailed"/>: the hull has no volume (fewer than four distinct points, or all of them
     /// on one line or in one plane, to within <see cref="Constants.Tolerance"/>), or a coordinate isn't finite. The message
-    /// says which. <see cref="Operations.MakeConvexPolyhedron"/> gives the same as a result.
+    /// says which. <see cref="Make"/> gives the same as a result.
     /// </exception>
-    public ConvexPolyhedron(IEnumerable<Point3D> points, Rotation? rotation = null, Alignment? align = null)
-        : base(Make(points ?? throw new ArgumentNullException(nameof(points))), rotation, align ?? Kerf.Modeling.Align.None)
+    public ConvexPolyhedron(IEnumerable<Point3D> points, Placement? placement = null, Alignment? align = null)
+        : base(() => BuildShape(points ?? throw new ArgumentNullException(nameof(points))), placement, align ?? Kerf.Modeling.Align.None)
     {
     }
 
-    private static Shape Make(IEnumerable<Point3D> points) => Failures.Building(() => "convex polyhedron", () => Build(points));
+    private static Shape BuildShape(IEnumerable<Point3D> points) => Failures.Building(() => "convex polyhedron", () => Build(points));
 
     private static Shape Build(IEnumerable<Point3D> points)
     {
@@ -242,7 +392,7 @@ public class ConvexPolyhedron : BasePartObject
         // The faces share their corners and edges as built, so nothing is sewn
         var polygons = hull.Sides.Select(s => (new Plane3D(s.Origin, new Direction3D(s.Normal)), s.Corners));
         var shell = Failures.Get(Shell.FromPolygons(hull.Points, polygons), () => "convex polyhedron: shell");
-        var solid = Solid.Make(shell);
+        var solid = SolidExtensions.MakeSolid(shell);
         var report = solid.Validate();
         if (!report.IsValid || solid.Volume <= 0)
             throw Failures.Invalid(solid, report, "The convex polyhedron");
@@ -251,7 +401,7 @@ public class ConvexPolyhedron : BasePartObject
 }
 
 /// <summary>
-/// The base of the hole objects: tools of a given depth, to cut from a part placed at a location (<c>part - at * hole</c>).
+/// The base of the hole objects: tools of a given depth, to cut from a part placed at a placement (<c>part - at * hole</c>).
 /// A hole right through a part needs the part, so is <see cref="Operations.CutHole"/>,
 /// <see cref="Operations.CutCounterBoreHole"/> or <see cref="Operations.CutCounterSinkHole"/>.
 /// </summary>
@@ -261,25 +411,35 @@ public class ConvexPolyhedron : BasePartObject
 /// </remarks>
 public abstract class BaseHole : BasePartObject
 {
-    private protected BaseHole(Shape part, Alignment? align) : base(part, null, align) { }
+    private protected BaseHole(Func<Shape> part, Alignment? align) : base(part, null, align) { }
 }
 
 /// <summary>A counterbored hole: a hole of <c>radius</c>, and a counterbore of a larger radius and a depth.</summary>
 public class CounterBoreHole : BaseHole
 {
     /// <summary>
+    /// <see cref="CounterBoreHole"/> as a result rather than an exception (decision 3037): the part, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;CounterBoreHole&gt;</c> holds only a CounterBoreHole, so
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<CounterBoreHole> Make(double radius, double counterBoreRadius, double counterBoreDepth, double depth) =>
+        Failures.Try(() => new CounterBoreHole(radius, counterBoreRadius, counterBoreDepth, depth));
+
+    /// <summary>
     /// A counterbored hole down from the origin to <paramref name="depth"/>, its counterbore's cylinder reaching as far
     /// above. For one right through a part, use <see cref="Operations.CutCounterBoreHole"/> with no depth.
     /// </summary>
     public CounterBoreHole(double radius, double counterBoreRadius, double counterBoreDepth, double depth)
-        : base(Failures.Building(() => "counterbored hole", () => Make(radius, counterBoreRadius, counterBoreDepth, depth)), null)
+        : base(() => Failures.Building(() => "counterbored hole", () => BuildShape(radius, counterBoreRadius, counterBoreDepth, depth)), null)
     {
         (Radius, CounterBoreRadius, CounterBoreDepth, HoleDepth) = (radius, counterBoreRadius, counterBoreDepth, depth);
     }
 
-    private static Shape Make(double radius, double counterBoreRadius, double counterBoreDepth, double depth) =>
-        Solid.MakeCylinder(radius, depth, new Plane(new Point3D(0, 0, 0), zDir: new Vector3D(0, 0, -1)))
-            .Fuse(Solid.MakeCylinder(counterBoreRadius, counterBoreDepth + depth, new Plane(new Point3D(0, 0, -counterBoreDepth))));
+    private static Shape BuildShape(double radius, double counterBoreRadius, double counterBoreDepth, double depth) =>
+        ShapeBuilders.CylinderSolid(radius, depth, Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(0, 0, -1)))
+            .Fuse(ShapeBuilders.CylinderSolid(counterBoreRadius, counterBoreDepth + depth, Frame3D.At(new Point3D(0, 0, -counterBoreDepth))));
 
 #pragma warning disable CS1591 // The constructor's parameters
     public double Radius { get; }
@@ -293,28 +453,40 @@ public class CounterBoreHole : BaseHole
 public class CounterSinkHole : BaseHole
 {
     /// <summary>
+    /// <see cref="CounterSinkHole"/> as a result rather than an exception (decision 3037): the part, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;CounterSinkHole&gt;</c> holds only a CounterSinkHole, so
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <remarks>Left null, <paramref name="counterSinkAngle"/> 82° (1.431169987 radians).</remarks>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<CounterSinkHole> Make(double radius, double counterSinkRadius, double depth, Angle? counterSinkAngle = null) =>
+        Failures.Try(() => new CounterSinkHole(radius, counterSinkRadius, depth, counterSinkAngle));
+
+    /// <summary>
     /// A countersunk hole down from the origin to <paramref name="depth"/>, a cylinder of the countersink's radius
     /// reaching as far above. For one right through a part, use <see cref="Operations.CutCounterSinkHole"/> with no depth.
     /// </summary>
-    public CounterSinkHole(double radius, double counterSinkRadius, double depth, double counterSinkAngle = 82)
-        : base(Failures.Building(() => "countersunk hole", () => Make(radius, counterSinkRadius, depth, counterSinkAngle)), null)
+    /// <remarks>Left null, <paramref name="counterSinkAngle"/> 82° (1.431169987 radians).</remarks>
+    public CounterSinkHole(double radius, double counterSinkRadius, double depth, Angle? counterSinkAngle = null)
+        : base(() => Failures.Building(() => "countersunk hole", () => BuildShape(radius, counterSinkRadius, depth, (counterSinkAngle?.Degrees ?? 82))), null)
     {
-        (Radius, CounterSinkRadius, HoleDepth, CounterSinkAngle) = (radius, counterSinkRadius, depth, counterSinkAngle);
+        (Radius, CounterSinkRadius, HoleDepth, CounterSinkAngle) = (radius, counterSinkRadius, depth, counterSinkAngle ?? Angle.FromDegrees(82));
     }
 
-    private static Shape Make(double radius, double counterSinkRadius, double depth, double angle)
+    private static Shape BuildShape(double radius, double counterSinkRadius, double depth, double angle)
     {
         var coneHeight = counterSinkRadius / Math.Tan(angle / 2.0 * Constants.DegToRad);
-        var down = new Plane(new Point3D(0, 0, 0), zDir: new Vector3D(0, 0, -1));
-        return Solid.MakeCylinder(radius, depth, down)
-            .Fuse(Solid.MakeCone(counterSinkRadius, 0.0, coneHeight, down), Solid.MakeCylinder(counterSinkRadius, depth));
+        var down = Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(0, 0, -1));
+        return ShapeBuilders.CylinderSolid(radius, depth, down)
+            .Fuse(ShapeBuilders.ConeSolid(counterSinkRadius, 0.0, coneHeight, down), ShapeBuilders.CylinderSolid(counterSinkRadius, depth));
     }
 
 #pragma warning disable CS1591 // The constructor's parameters
     public double Radius { get; }
     public double CounterSinkRadius { get; }
     public double HoleDepth { get; }
-    public double CounterSinkAngle { get; }
+    public Angle CounterSinkAngle { get; }
 #pragma warning restore CS1591
 }
 
@@ -322,11 +494,21 @@ public class CounterSinkHole : BaseHole
 public class Hole : BaseHole
 {
     /// <summary>
+    /// <see cref="Hole"/> as a result rather than an exception (decision 3037): the part, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Hole&gt;</c> holds only a Hole, so
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<Hole> Make(double radius, double depth) =>
+        Failures.Try(() => new Hole(radius, depth));
+
+    /// <summary>
     /// A hole at the origin, cutting <paramref name="depth"/> down and as far up, as build123d's does (so it clears a
     /// curved face it starts on). For one right through a part, use <see cref="Operations.CutHole"/> with no depth.
     /// </summary>
     public Hole(double radius, double depth)
-        : base(Failures.Building(() => "hole", () => Solid.MakeCylinder(radius, 2 * depth, new Plane(new Point3D(0, 0, 0), zDir: new Vector3D(0, 0, -1)))),
+        : base(() => Failures.Building(() => "hole", () => ShapeBuilders.CylinderSolid(radius, 2 * depth, Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(0, 0, -1)))),
                Centered)
     {
         (Radius, HoleDepth) = (radius, 2 * depth);

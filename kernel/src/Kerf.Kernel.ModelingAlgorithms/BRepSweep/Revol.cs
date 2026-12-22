@@ -45,11 +45,11 @@ internal sealed class Revol
         var n = new NumShape();
         if (Math.Abs(Angle(d) - 2 * Math.PI) <= global::Kerf.Engine.Foundation.Precision.Angular())
         {
-            n.Init(2, ShapeType.Edge, true, false, false);
+            n.Init(2, ShapeKind.Edge, true, false, false);
         }
         else
         {
-            n.Init(2, ShapeType.Edge);
+            n.Init(2, ShapeKind.Edge);
         }
         return n;
     }

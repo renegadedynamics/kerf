@@ -18,7 +18,7 @@ public sealed record Case(string Name, string F1, double Deflection, int Faces);
 /// The benchmark's shapes (phase4-plan 2.5): data/occ files of several sizes, and shapes built by native OCCT (a filleted
 /// box cut by cylinders, a fused part, a sphere, a torus), all written as BRep text without meshes so both sides read
 /// the same input. The deflection is the viewer's: 0.1% of the bounding box's diagonal (build123d.NET's
-/// MeshTolerances.For), with an angle of 0.2 rad.
+/// MeshOptions.For), with an angle of 0.2 rad.
 /// </summary>
 public static class Cases
 {

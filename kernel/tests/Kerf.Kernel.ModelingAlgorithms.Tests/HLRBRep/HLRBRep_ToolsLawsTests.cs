@@ -19,7 +19,7 @@ public class HLRBRep_ToolsLawsTests
 {
     private static FaceSurfaceAdaptor FaceOf(Shape theSolid, SurfaceKind theKind)
     {
-        foreach (Shape aF in BRepOffset_MakeOffsetTests.SubShapes(theSolid, ShapeType.Face))
+        foreach (Shape aF in BRepOffset_MakeOffsetTests.SubShapes(theSolid, ShapeKind.Face))
         {
             var anAdaptor = new FaceSurfaceAdaptor(ShapeCasts.Face(aF));
             if (anAdaptor.GetType() == theKind)
@@ -32,7 +32,7 @@ public class HLRBRep_ToolsLawsTests
 
     private static EdgeCurveAdaptor EdgeOf(Shape theShape, CurveKind theKind)
     {
-        foreach (Shape anE in BRepOffset_MakeOffsetTests.SubShapes(theShape, ShapeType.Edge))
+        foreach (Shape anE in BRepOffset_MakeOffsetTests.SubShapes(theShape, ShapeKind.Edge))
         {
             var anAdaptor = new EdgeCurveAdaptor(ShapeCasts.Edge(anE));
             if (anAdaptor.GetType() == theKind && !global::Kerf.Engine.Topology.Brep.Tool.Degenerated(ShapeCasts.Edge(anE)))
@@ -48,9 +48,9 @@ public class HLRBRep_ToolsLawsTests
     {
         FaceSurfaceAdaptor aPlane = FaceOf(new MakeBox(1, 2, 3).Shape(), SurfaceKind.Plane);
         Assert.Equal(SurfaceKind.Plane, BSurfaceTool.GetType(aPlane));
-        Assert.True(BSurfaceTool.Plane(aPlane).Axis.Direction.IsParallel(Direction3D.UnitX, 1e-12)
-                    || BSurfaceTool.Plane(aPlane).Axis.Direction.IsParallel(Direction3D.UnitY, 1e-12)
-                    || BSurfaceTool.Plane(aPlane).Axis.Direction.IsParallel(Direction3D.UnitZ, 1e-12));
+        Assert.True(BSurfaceTool.Plane(aPlane).Axis.Direction.IsParallel(Direction3D.UnitX, Angle.FromRadians(1e-12))
+                    || BSurfaceTool.Plane(aPlane).Axis.Direction.IsParallel(Direction3D.UnitY, Angle.FromRadians(1e-12))
+                    || BSurfaceTool.Plane(aPlane).Axis.Direction.IsParallel(Direction3D.UnitZ, Angle.FromRadians(1e-12)));
         Assert.Equal(2, BSurfaceTool.NbSamplesU(aPlane));
         Assert.Equal(2, BSurfaceTool.NbSamplesV(aPlane));
 
@@ -64,7 +64,7 @@ public class HLRBRep_ToolsLawsTests
         Assert.Equal(10, BSurfaceTool.NbSamplesU(aCylinder));
 
         FaceSurfaceAdaptor aCone = FaceOf(new ApiMakeCone(5, 2, 10).Shape(), SurfaceKind.Cone);
-        Assert.Equal(Math.Atan(0.3), Math.Abs(BSurfaceTool.Cone(aCone).SemiAngle), 12);
+        Assert.Equal(Math.Atan(0.3), Math.Abs(BSurfaceTool.Cone(aCone).SemiAngle.Radians), 12);
         FaceSurfaceAdaptor aSphere = FaceOf(new MakeSphere(4).Shape(), SurfaceKind.Sphere);
         Assert.Equal(4, BSurfaceTool.Sphere(aSphere).Radius);
         Assert.True(BSurfaceTool.IsVPeriodic(aSphere) == false);
@@ -92,7 +92,7 @@ public class HLRBRep_ToolsLawsTests
         Assert.Equal(aP, aP0);
         BSurfaceTool.D1(aCylinder, 1.0, 3.0, out _, out Vector3D aDu, out Vector3D aDv);
         Assert.Equal(2, aDu.Magnitude, 12);
-        Assert.True(aDv.IsParallel(Vector3D.UnitZ, 1e-12));
+        Assert.True(aDv.IsParallel(Vector3D.UnitZ, Angle.FromRadians(1e-12)));
         BSurfaceTool.D2(aCylinder, 1.0, 3.0, out _, out _, out _, out Vector3D aD2u, out Vector3D aD2v, out Vector3D aDuv);
         Assert.Equal(2, aD2u.Magnitude, 12);
         Assert.Equal(0, aD2v.Magnitude, 12);
@@ -123,9 +123,9 @@ public class HLRBRep_ToolsLawsTests
     {
         // a box face converted to a B-spline of degree 1 by 1, with 2 by 2 poles
         Shape aBox = new MakeBox(1, 2, 3).Shape();
-        Face aFace = ShapeCasts.Face(BRepOffset_MakeOffsetTests.SubShapes(aBox, ShapeType.Face)[0]);
+        Face aFace = ShapeCasts.Face(BRepOffset_MakeOffsetTests.SubShapes(aBox, ShapeKind.Face)[0]);
         Shape aSpline = new global::Kerf.Engine.Construction.Api.NurbsConvert(aFace).Shape();
-        var anAdaptor = new FaceSurfaceAdaptor(ShapeCasts.Face(BRepOffset_MakeOffsetTests.SubShapes(aSpline, ShapeType.Face)[0]));
+        var anAdaptor = new FaceSurfaceAdaptor(ShapeCasts.Face(BRepOffset_MakeOffsetTests.SubShapes(aSpline, ShapeKind.Face)[0]));
         Assert.Equal(SurfaceKind.BSplineSurface, BSurfaceTool.GetType(anAdaptor));
         Assert.Equal((1, 1), (BSurfaceTool.UDegree(anAdaptor), BSurfaceTool.VDegree(anAdaptor)));
         Assert.Equal((2, 2), (BSurfaceTool.NbUPoles(anAdaptor), BSurfaceTool.NbVPoles(anAdaptor)));
@@ -146,9 +146,9 @@ public class HLRBRep_ToolsLawsTests
         Assert.False(BCurveTool.IsClosed(aLine) || BCurveTool.IsPeriodic(aLine));
         Assert.Equal(1, BCurveTool.NbIntervals(aLine, Continuity.C2));
         Assert.Equal(Continuity.CN, BCurveTool.Continuity(aLine));
-        Assert.True(BCurveTool.Line(aLine).Direction.IsParallel(Direction3D.UnitX, 1e-12)
-                    || BCurveTool.Line(aLine).Direction.IsParallel(Direction3D.UnitY, 1e-12)
-                    || BCurveTool.Line(aLine).Direction.IsParallel(Direction3D.UnitZ, 1e-12));
+        Assert.True(BCurveTool.Line(aLine).Direction.IsParallel(Direction3D.UnitX, Angle.FromRadians(1e-12))
+                    || BCurveTool.Line(aLine).Direction.IsParallel(Direction3D.UnitY, Angle.FromRadians(1e-12))
+                    || BCurveTool.Line(aLine).Direction.IsParallel(Direction3D.UnitZ, Angle.FromRadians(1e-12)));
 
         EdgeCurveAdaptor aCircle = EdgeOf(new ApiMakeCylinder(2, 10).Shape(), CurveKind.Circle);
         Assert.Equal(2, BCurveTool.Circle(aCircle).Radius);
@@ -171,7 +171,7 @@ public class HLRBRep_ToolsLawsTests
         EdgeCurveAdaptor anEllipse = new(anEllipseEdge);
         Assert.Equal((5.0, 3.0), (BCurveTool.Ellipse(anEllipse).MajorRadius, BCurveTool.Ellipse(anEllipse).MinorRadius));
         Edge aParabolaEdge = new MakeEdge(new Parabola3D(new Frame3D(Point3D.Origin, Direction3D.UnitZ), 2), -1, 1).Edge();
-        Assert.Equal(2, BCurveTool.Parabola(new EdgeCurveAdaptor(aParabolaEdge)).Focal);
+        Assert.Equal(2, BCurveTool.Parabola(new EdgeCurveAdaptor(aParabolaEdge)).FocalLength);
         Edge aHyperbolaEdge = new MakeEdge(new Hyperbola3D(new Frame3D(Point3D.Origin, Direction3D.UnitZ), 3, 1), -1, 1).Edge();
         Assert.Equal(3, BCurveTool.Hyperbola(new EdgeCurveAdaptor(aHyperbolaEdge)).MajorRadius);
     }
@@ -204,10 +204,10 @@ public class HLRBRep_ToolsLawsTests
         }
         var aBezierAdaptor = new EdgeCurveAdaptor(new MakeEdge(aBezier).Edge());
         Assert.Equal(6, BCurveTool.NbSamples(aBezierAdaptor, 0, 1));
-        Assert.Equal(3, BCurveTool.Bezier(aBezierAdaptor).PoleCount);
+        Assert.Equal(3, BCurveTool.Bezier(aBezierAdaptor).ControlPointCount);
         var aSplineAdaptor = new EdgeCurveAdaptor(new MakeEdge(global::Kerf.Engine.Geometry.Conversion.GeomConvert.CurveToBSplineCurve(aBezier)).Edge());
         Assert.Equal(2, BCurveTool.NbKnots(aSplineAdaptor));
-        Assert.Equal(3, BCurveTool.BSpline(aSplineAdaptor).PoleCount);
+        Assert.Equal(3, BCurveTool.BSpline(aSplineAdaptor).ControlPointCount);
         // knots times degree over the part asked: 4 on the whole, 8 on half
         Assert.Equal(4, BCurveTool.NbSamples(aSplineAdaptor, 0, 1));
         Assert.Equal(8, BCurveTool.NbSamples(aSplineAdaptor, 0, 0.5));

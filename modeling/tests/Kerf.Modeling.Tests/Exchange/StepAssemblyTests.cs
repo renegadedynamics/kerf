@@ -1,3 +1,4 @@
+using Kerf.Exchange;
 using System.Text;
 using System.Text.RegularExpressions;
 using O = global::Kerf.Engine;
@@ -8,7 +9,7 @@ using Kerf.Modeling;
 
 /// <summary>
 /// STEP's names, colours and assemblies on the Kerf backend (Kerf's STEPCAFControl over its XdeDoc tree).
-/// What <see cref="Exporters3D.ExportStep(Shape, Stream, StepExportOptions?, CancellationToken)"/>
+/// What <see cref="Exporters3D.ExportStep(Shape, Stream, StepWriteOptions?, CancellationToken)"/>
 /// writes is compared with Kerf's STEPCAFControl_Writer (compared with native XCAF by Kerf's unit 8G2) over a
 /// document built with XCAF's calls, as build123d's <c>_create_xde</c> builds its XCAF document, but for one thing: a
 /// node without assembly children is a part even when its shape is a compound (build123d's Part is one), where
@@ -33,7 +34,7 @@ public class StepAssemblyTests
     private static byte[] Export(IShape shape)
     {
         var stream = new MemoryStream();
-        Assert.True(Exporters3D.ExportStep(shape, stream, new StepExportOptions { Timestamp = Timestamp }).IsSuccess);
+        Assert.True(Exporters3D.ExportStep(shape, stream, new StepWriteOptions { Timestamp = Timestamp }).IsSuccess);
         return stream.ToArray();
     }
 
@@ -109,8 +110,8 @@ public class StepAssemblyTests
     {
         var bolt = new Cylinder(1, 10).WithLabel("bolt").WithColor(Color.Parse("silver"));
         var plate = new Box(20, 20, 2).WithLabel("plate").WithColor(Color.Parse("steelblue", 0.5));
-        var bolts = new Assembly([bolt.Moved(new Location(new Point3D(5.0, 5.0, 0.0))), bolt.Moved(new Location(new Point3D(-5.0, 5.0, 0.0)))], "bolts");
-        return new Assembly([plate, bolts.Moved(new Location(new Point3D(0.0, 0.0, 6.0), new Vector3D(0.0, 0.0, 90.0)))], "fixture");
+        var bolts = new Assembly([bolt.Moved(Placement.At(new Point3D(5.0, 5.0, 0.0))), bolt.Moved(Placement.At(new Point3D(-5.0, 5.0, 0.0)))], "bolts");
+        return new Assembly([plate, bolts.Moved(Placement.At(new Point3D(0.0, 0.0, 6.0), Angle.FromDegrees(0.0), Angle.FromDegrees(0.0), Angle.FromDegrees(90.0)))], "fixture");
     }
 
     public static TheoryData<string> Names() => StepNativeTests.Names();
@@ -161,7 +162,7 @@ public class StepAssemblyTests
             Check.AlmostEqual(a.Y, b.Y, 6);
             Check.AlmostEqual(a.Z, b.Z, 6);
         }
-        Assert.True(bolts.Children[0].Shape.IsPartner(bolts.Children[1].Shape));
+        Assert.True(bolts.Children[0].Shape.SharesGeometryWith(bolts.Children[1].Shape));
         Assert.True(read.IsValid);
     }
 
@@ -181,7 +182,7 @@ public class StepAssemblyTests
     {
         // STEP's writer maps shapes to products, so the second name needs a shape of its own
         var ball = new Sphere(2);
-        var pair = new Assembly([ball.WithLabel("left"), ball.Moved(new Location(new Point3D(5.0, 0.0, 0.0))).WithLabel("right").WithColor(Color.Parse("blue"))]);
+        var pair = new Assembly([ball.WithLabel("left"), ball.Moved(Placement.At(new Point3D(5.0, 0.0, 0.0))).WithLabel("right").WithColor(Color.Parse("blue"))]);
         var read = Assert.IsType<Assembly>(Importers.ImportStep(new MemoryStream(Export(pair))).Value);
         Assert.Equal(["left", "right"], read.Children.Select(c => c.Label));
         Assert.Null(read.Children[0].Color);
@@ -202,7 +203,7 @@ public class StepAssemblyTests
     public void AnAssemblyIsWrittenInOtherUnits()
     {
         var stream = new MemoryStream();
-        Exporters3D.ExportStep(Fixture(), stream, new StepExportOptions { Unit = Unit.Inch });
+        Exporters3D.ExportStep(Fixture(), stream, new StepWriteOptions { FileUnit = LengthUnit.Inch });
         Assert.Contains("INCH", Encoding.Latin1.GetString(stream.ToArray()));
         stream.Position = 0;
         var read = Assert.IsType<Assembly>(Importers.ImportStep(stream).Value);
@@ -232,7 +233,7 @@ public class StepAssemblyTests
             Assert.Equal(2, read.Parts().Count);
             using var stream = File.OpenRead(main);
             var refused = Importers.ImportStep(stream);
-            Assert.Equal("exchange.external-references", refused.Error!.Code.Value);
+            Assert.Equal("exchange.external-references-not-read", refused.Error!.Code.Value);
             Assert.Contains("other STEP file", refused.Error.Message);
         }
         finally

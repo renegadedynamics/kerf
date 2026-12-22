@@ -63,7 +63,7 @@ internal class GTrsfModification : Modification
     {
         tol = 0.0;
         revWires = revFace = false;
-        GeneralTransform3D gtrsf = new GeneralTransform3D().WithVectorialPart(_gTrsf.VectorialPart);
+        GeneralTransform3D gtrsf = new GeneralTransform3D().WithLinearPart(_gTrsf.LinearPart);
         gtrsf = gtrsf.WithTranslationPart(_gTrsf.TranslationXyz());
         s = Tool.Surface(f, out l);
         if (s is null)
@@ -77,14 +77,14 @@ internal class GTrsfModification : Modification
         tol *= _gScale;
         revWires = false;
         revFace = _gTrsf.IsNegative;
-        s = (Surface)s.Transformed(l.Transformation);
+        s = (Surface)s.Transformed(l.Transform);
 
         if (s.GetType() == typeof(BSplineSurface))
         {
             BSplineSurface s2 = (BSplineSurface)s;
-            for (int i = 1; i <= s2.UPoleCount; i++)
+            for (int i = 1; i <= s2.UControlPointCount; i++)
             {
-                for (int j = 1; j <= s2.VPoleCount; j++)
+                for (int j = 1; j <= s2.VControlPointCount; j++)
                 {
                     Xyz coor = s2.Pole(i, j).Coord();
                     gtrsf.Transforms(ref coor);
@@ -96,9 +96,9 @@ internal class GTrsfModification : Modification
         else if (s.GetType() == typeof(BezierSurface))
         {
             BezierSurface s2 = (BezierSurface)s;
-            for (int i = 1; i <= s2.UPoleCount; i++)
+            for (int i = 1; i <= s2.UControlPointCount; i++)
             {
-                for (int j = 1; j <= s2.VPoleCount; j++)
+                for (int j = 1; j <= s2.VControlPointCount; j++)
                 {
                     Xyz coor = s2.Pole(i, j).Coord();
                     gtrsf.Transforms(ref coor);
@@ -123,18 +123,18 @@ internal class GTrsfModification : Modification
     /// <exception cref="NoSuchObjectException">The curve is neither a B-spline nor a Bezier curve.</exception>
     public override bool NewCurve(in Edge e, out Curve3D? c, out Placement L, out double tol)
     {
-        GeneralTransform3D gtrsf = new GeneralTransform3D().WithVectorialPart(_gTrsf.VectorialPart);
+        GeneralTransform3D gtrsf = new GeneralTransform3D().WithLinearPart(_gTrsf.LinearPart);
         gtrsf = gtrsf.WithTranslationPart(_gTrsf.TranslationXyz());
         tol = Tool.Tolerance(e) * _gScale;
         c = Tool.Curve(e, out L, out double f, out double l);
 
         if (c is not null)
         {
-            c = (Curve3D)c.Copy().Transformed(L.Transformation);
+            c = (Curve3D)c.Copy().Transformed(L.Transform);
             if (c.GetType() == typeof(BSplineCurve3D))
             {
                 BSplineCurve3D c2 = (BSplineCurve3D)c;
-                for (int i = 1; i <= c2.PoleCount; i++)
+                for (int i = 1; i <= c2.ControlPointCount; i++)
                 {
                     Xyz coor = c2.Pole(i).Coord();
                     gtrsf.Transforms(ref coor);
@@ -145,7 +145,7 @@ internal class GTrsfModification : Modification
             else if (c.GetType() == typeof(BezierCurve3D))
             {
                 BezierCurve3D c2 = (BezierCurve3D)c;
-                for (int i = 1; i <= c2.PoleCount; i++)
+                for (int i = 1; i <= c2.ControlPointCount; i++)
                 {
                     Xyz coor = c2.Pole(i).Coord();
                     gtrsf.Transforms(ref coor);
@@ -229,7 +229,7 @@ internal class GTrsfModification : Modification
         // From upstream 1349657592: into the face's own placement, which it keeps, and with the sign of the determinant, as the scale
         // here is never negative, so a mirror never turned its triangles
         GeneralTransform3D gTrsf = Representation(_gTrsf, loc, face.Placement);
-        Matrix3x3 vectorial = gTrsf.VectorialPart;
+        Matrix3x3 vectorial = gTrsf.LinearPart;
         bool isNegative = vectorial.Determinant < 0.0;
 
         triangulation = triangulation.Copy();
@@ -274,8 +274,8 @@ internal class GTrsfModification : Modification
     // The transformation of a mesh's values, from where they are held to where they will be read
     private static GeneralTransform3D Representation(in GeneralTransform3D transform, Placement source, Placement target)
     {
-        GeneralTransform3D into = new GeneralTransform3D(target.Transformation.Inverted());
-        return into.Multiplied(transform).Multiplied(new GeneralTransform3D(source.Transformation));
+        GeneralTransform3D into = new GeneralTransform3D(target.Transform.Inverted());
+        return into.Multiplied(transform).Multiplied(new GeneralTransform3D(source.Transform));
     }
 
     /// <summary>The edge's 3D polygon transformed; false if it has none.</summary>

@@ -26,7 +26,7 @@ internal static class TestCopies
     public static Shape ExactCopyForWrite(in Shape shape, out History history)
     {
         history = new History();
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return new Shape();
         }

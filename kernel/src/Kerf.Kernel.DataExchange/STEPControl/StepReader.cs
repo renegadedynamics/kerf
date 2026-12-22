@@ -651,7 +651,7 @@ internal class StepReader : FrameworkReader
                 // Kerf (Swarf's request 70, decision 2889): units of damaged data whose records are missing or of the
                 // wrong kind: the transfer couldn't read them either, and failed the representation (said as
                 // exchange.entity-skipped), so it is passed over here too
-                catch (Exception e) when (Diagnostic.IsKernelBug(e))
+                catch (Exception e) when (Kerf.Engine.Foundation.FailureDiagnostics.IsBug(e))
                 {
                     continue;
                 }

@@ -106,7 +106,7 @@ internal sealed class MakeRevolutionForm : RibSlot
         Explorer exx = new();
         double Rad = RealLast();
 
-        exx.Init(W, ShapeType.Edge);
+        exx.Init(W, ShapeKind.Edge);
         for (; exx.More(); exx.Next())
         {
             Edge e = ShapeCasts.Edge(exx.Current());
@@ -168,7 +168,7 @@ internal sealed class MakeRevolutionForm : RibSlot
         // ---Determination Tolerance : tolerance max on parameters
         _tol = global::Kerf.Engine.Foundation.Precision.Confusion();
 
-        exx.Init(W, ShapeType.Vertex);
+        exx.Init(W, ShapeKind.Vertex);
         for (; exx.More(); exx.Next())
         {
             double tol = Tool.Tolerance(ShapeCasts.Vertex(exx.Current()));
@@ -178,7 +178,7 @@ internal sealed class MakeRevolutionForm : RibSlot
             }
         }
 
-        exx.Init(sbase, ShapeType.Vertex);
+        exx.Init(sbase, ShapeKind.Vertex);
         for (; exx.More(); exx.Next())
         {
             double tol = Tool.Tolerance(ShapeCasts.Vertex(exx.Current()));
@@ -222,7 +222,7 @@ internal sealed class MakeRevolutionForm : RibSlot
         Common planeS = new(bndBox, planeFace);
         Explorer EXP = new();
         Shape planeSect = planeS.InternalShape();
-        EXP.Init(planeSect, ShapeType.Wire);
+        EXP.Init(planeSect, ShapeKind.Wire);
         Wire www = ShapeCasts.Wire(EXP.Current());
         LibraryMakeFace bndface = new(_pln.Plane, www, true);
         Face bndFace = ShapeCasts.Face(bndface.InternalShape());
@@ -489,7 +489,7 @@ internal sealed class MakeRevolutionForm : RibSlot
                         }
                     }
                     Edge ee1;
-                    if (thePreviousEdge.IsNull)
+                    if (thePreviousEdge.IsDefault)
                     {
                         LibraryMakeVertex v1 = new(_firstPnt);
                         LibraryMakeVertex v2 = new(pt);
@@ -534,7 +534,7 @@ internal sealed class MakeRevolutionForm : RibSlot
                     {
                         Curve3D ccc = Tool.Curve(E, out double f, out double l)!;
                         Vertex v1, v2;
-                        if (!thePreviousEdge.IsNull)
+                        if (!thePreviousEdge.IsDefault)
                         {
                             v1 = Exploration.LastVertex(thePreviousEdge, true);
                             v2 = Exploration.LastVertex(E, true);
@@ -563,7 +563,7 @@ internal sealed class MakeRevolutionForm : RibSlot
                         Point3D pf = Tool.Pnt(Exploration.FirstVertex(E, true));
                         Point3D pl = _lastPnt;
                         Edge ee;
-                        if (thePreviousEdge.IsNull)
+                        if (thePreviousEdge.IsDefault)
                         {
                             LibraryMakeEdge e = new(cc, pf, pl);
                             ee = ShapeCasts.Edge(e.InternalShape());
@@ -647,7 +647,7 @@ internal sealed class MakeRevolutionForm : RibSlot
                     double lpar = cc.LastParameter;
                     if (!firstOK)
                     {
-                        if (thePreviousEdge.IsNull)
+                        if (thePreviousEdge.IsDefault)
                         {
                             LibraryMakeEdge e = new(cc, fpar, lpar);
                             eeee = ShapeCasts.Edge(e.InternalShape());
@@ -662,7 +662,7 @@ internal sealed class MakeRevolutionForm : RibSlot
                     }
                     else
                     {
-                        if (thePreviousEdge.IsNull)
+                        if (thePreviousEdge.IsDefault)
                         {
                             LibraryMakeVertex v1 = new(cc.Value(fpar));
                             LibraryMakeEdge e = new(cc, v1.InternalVertex(), theFV);
@@ -723,7 +723,7 @@ internal sealed class MakeRevolutionForm : RibSlot
 
             if (sliding && counter1 > counter)
             {
-                Explorer ex2 = new(w, ShapeType.Edge);
+                Explorer ex2 = new(w, ShapeKind.Edge);
                 int ii = 0;
                 for (; ex2.More(); ex2.Next())
                 {
@@ -784,7 +784,7 @@ internal sealed class MakeRevolutionForm : RibSlot
         // ---Case without sliding : construction of the face profile
         if (!sliding)
         {
-            Explorer explo1 = new(bndFace, ShapeType.Wire);
+            Explorer explo1 = new(bndFace, ShapeKind.Wire);
             Wire WWW = ShapeCasts.Wire(explo1.Current());
             WireExplorer explo = new(WWW);
             BrepBuilder bu = new();
@@ -818,12 +818,12 @@ internal sealed class MakeRevolutionForm : RibSlot
                     }
                 }
 
-                if (vv.IsNull && newV1.IsNull)
+                if (vv.IsDefault && newV1.IsDefault)
                 {
                     continue;
                 }
 
-                if (!vv.IsNull && newV1.IsNull)
+                if (!vv.IsDefault && newV1.IsDefault)
                 {
                     newV1 = vv;
                     lastV = v2;
@@ -832,7 +832,7 @@ internal sealed class MakeRevolutionForm : RibSlot
                     continue;
                 }
 
-                if (vv.IsNull && !newV1.IsNull)
+                if (vv.IsDefault && !newV1.IsDefault)
                 {
                     LibraryMakeEdge ee1 = new(lastV, v2);
                     lastV = v2;
@@ -840,7 +840,7 @@ internal sealed class MakeRevolutionForm : RibSlot
                     continue;
                 }
 
-                if (!vv.IsNull && !newV1.IsNull)
+                if (!vv.IsDefault && !newV1.IsDefault)
                 {
                     newV2 = vv;
                     LibraryMakeEdge ee1 = new(lastV, newV2);
@@ -862,7 +862,7 @@ internal sealed class MakeRevolutionForm : RibSlot
             if (cl.Perform(checkpnt2d, true) == Out)
             {
                 Cut c = new(bndFace, newBndFace);
-                Explorer exp = new(c.InternalShape(), ShapeType.Wire);
+                Explorer exp = new(c.InternalShape(), ShapeKind.Wire);
                 Wire curWire = ShapeCasts.Wire(exp.Current());
                 LibraryMakeFace ff = new(_pln.Plane, curWire, true);
                 newBndFace = ShapeCasts.Face(ff.InternalShape());
@@ -924,7 +924,7 @@ internal sealed class MakeRevolutionForm : RibSlot
 
 
         Explorer exp1 = new();
-        for (exp1.Init(_sbase, ShapeType.Face); exp1.More(); exp1.Next())
+        for (exp1.Init(_sbase, ShapeKind.Face); exp1.More(); exp1.Next())
         {
             NCollection_List<Shape> thelist3 = new();
             _map[exp1.Current()] = thelist3;
@@ -939,7 +939,7 @@ internal sealed class MakeRevolutionForm : RibSlot
         if (_slface.Count == 0)
         {
             Explorer exp = new();
-            for (exp.Init(_sbase, ShapeType.Face); exp.More(); exp.Next())
+            for (exp.Init(_sbase, ShapeKind.Face); exp.More(); exp.Next())
             {
                 if (exp.Current().IsSame(f))
                 {
@@ -974,7 +974,7 @@ internal sealed class MakeRevolutionForm : RibSlot
     /// <summary>Builds the rib or groove.</summary>
     public void Perform()
     {
-        if (_sbase.IsNull || _skface.IsNull || _pbase.IsNull)
+        if (_sbase.IsDefault || _skface.IsDefault || _pbase.IsDefault)
         {
             _statusError = StatusError.NotInitialized;
             NotDone();
@@ -983,11 +983,11 @@ internal sealed class MakeRevolutionForm : RibSlot
 
         Point3D pt = new();
 
-        Explorer exx = new(_pbase, ShapeType.Vertex);
+        Explorer exx = new(_pbase, ShapeKind.Vertex);
         for (; exx.More(); exx.Next())
         {
             Vertex vv = ShapeCasts.Vertex(exx.Current());
-            if (!vv.IsNull)
+            if (!vv.IsDefault)
             {
                 pt = Tool.Pnt(vv);
                 break;
@@ -1003,8 +1003,8 @@ internal sealed class MakeRevolutionForm : RibSlot
             foreach (KeyValuePair<Shape, NCollection_List<Shape>> iter in _lfMap)
             {
                 Shape e1 = iter.Value.First();
-                Explorer ex1 = new(_pbase, ShapeType.Edge);
-                Explorer ex2 = new(pbase, ShapeType.Edge);
+                Explorer ex1 = new(_pbase, ShapeKind.Edge);
+                Explorer ex2 = new(pbase, ShapeKind.Edge);
                 for (; ex1.More(); ex1.Next())
                 {
                     if (ex1.Current().IsSame(e1))
@@ -1020,8 +1020,8 @@ internal sealed class MakeRevolutionForm : RibSlot
             foreach (KeyValuePair<Shape, NCollection_List<Shape>> iter1 in _slface)
             {
                 Shape e1 = iter1.Value.First();
-                Explorer ex1 = new(_pbase, ShapeType.Edge);
-                Explorer ex2 = new(pbase, ShapeType.Edge);
+                Explorer ex1 = new(_pbase, ShapeKind.Edge);
+                Explorer ex2 = new(pbase, ShapeKind.Edge);
                 for (; ex1.More(); ex1.Next())
                 {
                     if (ex1.Current().IsSame(e1))
@@ -1090,11 +1090,11 @@ internal sealed class MakeRevolutionForm : RibSlot
         b.MakeCompound(ref comp);
         Solid s1 = global::Kerf.Engine.Features.BRepFeat.Tool(f1, FF1, ori1);
         Solid s2 = global::Kerf.Engine.Features.BRepFeat.Tool(f2, FF2, ori2);
-        if (!s1.IsNull)
+        if (!s1.IsDefault)
         {
             b.Add(comp, s1);
         }
-        if (!s2.IsNull)
+        if (!s2.IsDefault)
         {
             b.Add(comp, s2);
         }
@@ -1112,11 +1112,11 @@ internal sealed class MakeRevolutionForm : RibSlot
                 continue;
             }
             Shape sh = it1.Value.First();
-            exx.Init(vraiForm, ShapeType.Face);
+            exx.Init(vraiForm, ShapeKind.Face);
             for (; exx.More(); exx.Next())
             {
                 Face fac = ShapeCasts.Face(exx.Current());
-                Explorer exx1 = new(fac, ShapeType.Wire);
+                Explorer exx1 = new(fac, ShapeKind.Wire);
                 Wire thew = ShapeCasts.Wire(exx1.Current());
                 if (thew.IsSame(_fShape))
                 {
@@ -1144,7 +1144,7 @@ internal sealed class MakeRevolutionForm : RibSlot
             }
         }
 
-        exx.Init(vraiForm, ShapeType.Face);
+        exx.Init(vraiForm, ShapeKind.Face);
         for (; exx.More(); exx.Next())
         {
             Face fac = ShapeCasts.Face(exx.Current());
@@ -1181,7 +1181,7 @@ internal sealed class MakeRevolutionForm : RibSlot
             _perfSelection = PerfSelection.SelectionSh;
         }
 
-        exx.Init(_pbase, ShapeType.Edge);
+        exx.Init(_pbase, ShapeKind.Edge);
         for (; exx.More(); exx.Next())
         {
             Edge e = ShapeCasts.Edge(exx.Current());
@@ -1195,7 +1195,7 @@ internal sealed class MakeRevolutionForm : RibSlot
 
         _gShape = vraiForm;
 
-        if (_gluedF.Count != 0 && !_sUntil.IsNull)
+        if (_gluedF.Count != 0 && !_sUntil.IsDefault)
         {
             _statusError = StatusError.InvShape;
             NotDone();
@@ -1231,7 +1231,7 @@ internal sealed class MakeRevolutionForm : RibSlot
         Edge e = new(), e1 = new();
         Point3D fp, lp;
         int ii = 0;
-        for (Ex.Init(sect.InternalShape(), ShapeType.Edge); Ex.More(); Ex.Next())
+        for (Ex.Init(sect.InternalShape(), ShapeKind.Edge); Ex.More(); Ex.Next())
         {
             ii++;
             if (ii == 1)
@@ -1244,13 +1244,13 @@ internal sealed class MakeRevolutionForm : RibSlot
                 break;
             }
         }
-        if (e.IsNull)
+        if (e.IsDefault)
         {
             falseside = false;
             return false;
         }
         //
-        if (!e1.IsNull)
+        if (!e1.IsDefault)
         {
             double tolV1, tolV2;
             _listOfEdges.Clear();
@@ -1288,7 +1288,7 @@ internal sealed class MakeRevolutionForm : RibSlot
             }
         }
         //
-        if (!e1.IsNull)
+        if (!e1.IsDefault)
         {
             _listOfEdges.Clear();
             NCollection_List<Shape> thelist1 = new();
@@ -1384,7 +1384,7 @@ internal sealed class MakeRevolutionForm : RibSlot
                 e1.Nullify();
             }
         }
-        if (e1.IsNull)
+        if (e1.IsDefault)
         {
             _listOfEdges.Clear();
             NCollection_List<Shape> thelist2 = new();
@@ -1415,7 +1415,7 @@ internal sealed class MakeRevolutionForm : RibSlot
         }
 
         IndexedMap<Shape, NCollection_List<Shape>> mapedges = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(_sbase, ShapeType.Edge, ShapeType.Face, mapedges);
+        Exploration.MapShapesAndAncestors(_sbase, ShapeKind.Edge, ShapeKind.Face, mapedges);
         Explorer ex = new();
         Edge firstEdge = new();
 
@@ -1428,29 +1428,29 @@ internal sealed class MakeRevolutionForm : RibSlot
         {
             // find edge connected to v1:
             Point3D pt = new();
-            if (!v1.IsNull)
+            if (!v1.IsDefault)
             {
                 pt = Tool.Pnt(v1);
             }
             Point3D ptprev = new();
-            if (!vprevious.IsNull)
+            if (!vprevious.IsDefault)
             {
                 ptprev = Tool.Pnt(vprevious);
             }
             Point3D ptpreprev = new();
-            if (!vpreprevious.IsNull)
+            if (!vpreprevious.IsDefault)
             {
                 ptpreprev = Tool.Pnt(vpreprevious);
             }
 
-            if ((!vprevious.IsNull && ptprev.DistanceTo(pt) <= _tol)
-                || (!vpreprevious.IsNull && ptpreprev.DistanceTo(pt) <= _tol))
+            if ((!vprevious.IsDefault && ptprev.DistanceTo(pt) <= _tol)
+                || (!vpreprevious.IsDefault && ptpreprev.DistanceTo(pt) <= _tol))
             {
                 falseside = false;
                 return false;
             }
 
-            for (ex.Init(currentFace, ShapeType.Edge); ex.More(); ex.Next())
+            for (ex.Init(currentFace, ShapeKind.Edge); ex.More(); ex.Next())
             {
                 Edge curEdge = ShapeCasts.Edge(ex.Current());
 
@@ -1497,7 +1497,7 @@ internal sealed class MakeRevolutionForm : RibSlot
             sectf.Build();
 
             Edge edg1 = new();
-            for (Ex.Init(sectf.InternalShape(), ShapeType.Edge); Ex.More(); Ex.Next())
+            for (Ex.Init(sectf.InternalShape(), ShapeKind.Edge); Ex.More(); Ex.Next())
             {
                 edg1 = ShapeCasts.Edge(Ex.Current());
                 Point3D ppp1 = Tool.Pnt(Exploration.FirstVertex(edg1, true));
@@ -1514,7 +1514,7 @@ internal sealed class MakeRevolutionForm : RibSlot
             _slface.GetValue(currentFace).Append(edg1);
             _listOfEdges.Append(edg1);
 
-            if (!edg1.IsNull)
+            if (!edg1.IsDefault)
             {
                 sliList.Prepend(currentFace);
             }
@@ -1562,29 +1562,29 @@ internal sealed class MakeRevolutionForm : RibSlot
         {
             // find edge connected to v2:
             Point3D pt = new();
-            if (!v2.IsNull)
+            if (!v2.IsDefault)
             {
                 pt = Tool.Pnt(v2);
             }
             Point3D ptprev = new();
-            if (!vprevious.IsNull)
+            if (!vprevious.IsDefault)
             {
                 ptprev = Tool.Pnt(vprevious);
             }
             Point3D ptpreprev = new();
-            if (!vpreprevious.IsNull)
+            if (!vpreprevious.IsDefault)
             {
                 ptpreprev = Tool.Pnt(vpreprevious);
             }
 
-            if ((!vprevious.IsNull && ptprev.DistanceTo(pt) <= _tol)
-                || (!vpreprevious.IsNull && ptpreprev.DistanceTo(pt) <= _tol))
+            if ((!vprevious.IsDefault && ptprev.DistanceTo(pt) <= _tol)
+                || (!vpreprevious.IsDefault && ptpreprev.DistanceTo(pt) <= _tol))
             {
                 falseside = false;
                 return false;
             }
 
-            for (ex.Init(currentFace, ShapeType.Edge); ex.More(); ex.Next())
+            for (ex.Init(currentFace, ShapeKind.Edge); ex.More(); ex.Next())
             {
                 Edge curEdge = ShapeCasts.Edge(ex.Current());
                 ExtPC projF = new(v2, curEdge);
@@ -1632,7 +1632,7 @@ internal sealed class MakeRevolutionForm : RibSlot
             sectf.Build();
 
             Edge edg2 = new();
-            for (Ex.Init(sectf.InternalShape(), ShapeType.Edge); Ex.More(); Ex.Next())
+            for (Ex.Init(sectf.InternalShape(), ShapeKind.Edge); Ex.More(); Ex.Next())
             {
                 edg2 = ShapeCasts.Edge(Ex.Current());
                 Point3D ppp1 = Tool.Pnt(Exploration.FirstVertex(edg2, true));
@@ -1648,7 +1648,7 @@ internal sealed class MakeRevolutionForm : RibSlot
             _slface.GetValue(currentFace).Append(edg2);
             _listOfEdges.Append(edg2);
 
-            if (!edg2.IsNull)
+            if (!edg2.IsDefault)
             {
                 sliList.Append(currentFace);
             }
@@ -1677,7 +1677,7 @@ internal sealed class MakeRevolutionForm : RibSlot
                 lastOK = true;
             }
         }
-        if (!e1.IsNull)
+        if (!e1.IsDefault)
         {
             _listOfEdges.Append(e1);
         }
@@ -1688,33 +1688,33 @@ internal sealed class MakeRevolutionForm : RibSlot
                                Dictionary<Shape, NCollection_List<Shape>> map,
                                ref Shape fShape, ref Shape lShape)
     {
-        Explorer exp = new(p.InternalFirstShape(), ShapeType.Wire);
+        Explorer exp = new(p.InternalFirstShape(), ShapeKind.Wire);
         if (exp.More())
         {
             fShape = exp.Current();
             NCollection_List<Shape> thelist = new();
             map[fShape] = thelist;
-            for (exp.Init(p.InternalFirstShape(), ShapeType.Face); exp.More(); exp.Next())
+            for (exp.Init(p.InternalFirstShape(), ShapeKind.Face); exp.More(); exp.Next())
             {
                 Shape sh = exp.Current();
                 map.GetValue(fShape).Append(sh);
             }
         }
 
-        exp.Init(p.InternalLastShape(), ShapeType.Wire);
+        exp.Init(p.InternalLastShape(), ShapeKind.Wire);
         if (exp.More())
         {
             lShape = exp.Current();
             NCollection_List<Shape> thelist1 = new();
             map[lShape] = thelist1;
-            for (exp.Init(p.InternalLastShape(), ShapeType.Face); exp.More(); exp.Next())
+            for (exp.Init(p.InternalLastShape(), ShapeKind.Face); exp.More(); exp.Next())
             {
                 Shape sh = exp.Current();
                 map.GetValue(lShape).Append(sh);
             }
         }
 
-        for (exp.Init(b, ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(b, ShapeKind.Edge); exp.More(); exp.Next())
         {
             if (!map.ContainsKey(exp.Current()))
             {

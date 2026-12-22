@@ -147,12 +147,12 @@ internal static class GeomAnalysis
             Direction3D d2 = new(v2);
             Direction3D d3 = new(v3);
             CoordinateSystem axes = new(new Point3D(0, 0, 0), d3, d1);
-            d3 = d3.Crossed(d1);
+            d3 = d3.Cross(d1);
             if (d3.Dot(d2) < 0)
             {
                 axes = axes.YReversed();
             }
-            trsf = trsf.WithTransformation(axes);
+            trsf = trsf.WithChangeOfCoordinates(axes);
         }
 
         if (Math.Abs(mm - 1.0) > prec)

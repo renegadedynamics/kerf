@@ -95,7 +95,7 @@ internal sealed class DenominatorMultiplier
                                out dv);
         Matrix bSplineBasisDeriv = new(1, 2, 1, 4, 0.0);
         double b1prim0, bprelastprim1,
-          lambda = (_surface.Weight(1, 1) / _surface.Weight(_surface.UPoleCount, 1));
+          lambda = (_surface.Weight(1, 1) / _surface.Weight(_surface.UControlPointCount, 1));
         int index, i;
 
         global::Kerf.Engine.Geometry.Splines.BSplCLib.EvalBsplineBasis(1, 4, _knotFlatVector, 0.0, out index, bSplineBasisDeriv);

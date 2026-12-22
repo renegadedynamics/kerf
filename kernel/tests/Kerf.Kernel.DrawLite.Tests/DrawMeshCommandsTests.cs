@@ -158,7 +158,7 @@ public class DrawMeshCommandsTests
         Assert.Equal("", Error(i, "tclean"));
     }
 
-    private static Shape FirstFace(in Shape theShape) => new Explorer(theShape, ShapeType.Face).Current();
+    private static Shape FirstFace(in Shape theShape) => new Explorer(theShape, ShapeKind.Face).Current();
 
     [Fact]
     public void Triepoints_binds_a_vertex_at_each_node_of_the_edges_polygons()

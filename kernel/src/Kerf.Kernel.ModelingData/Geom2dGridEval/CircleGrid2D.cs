@@ -36,9 +36,9 @@ internal sealed class CircleGrid2D : Geom2dGridEvalGrid2D.ICurveEvaluator
 
         // Extract circle data from geometry
         Circle2D circ = _geom.Circle;
-        Point2D center = circ.Location;
-        Direction2D xDir = circ.Position.XDirection;
-        Direction2D yDir = circ.Position.YDirection;
+        Point2D center = circ.Origin;
+        Direction2D xDir = circ.Frame.XDirection;
+        Direction2D yDir = circ.Frame.YDirection;
         double radius = circ.Radius;
 
         // Pre-extract coordinates for performance
@@ -74,9 +74,9 @@ internal sealed class CircleGrid2D : Geom2dGridEvalGrid2D.ICurveEvaluator
         NCollection_Array1<Curve2D.ResD1> result = new(1, nb);
 
         Circle2D circ = _geom.Circle;
-        Point2D center = circ.Location;
-        Direction2D xDir = circ.Position.XDirection;
-        Direction2D yDir = circ.Position.YDirection;
+        Point2D center = circ.Origin;
+        Direction2D xDir = circ.Frame.XDirection;
+        Direction2D yDir = circ.Frame.YDirection;
         double radius = circ.Radius;
 
         double cx = center.X;
@@ -116,9 +116,9 @@ internal sealed class CircleGrid2D : Geom2dGridEvalGrid2D.ICurveEvaluator
         NCollection_Array1<Curve2D.ResD2> result = new(1, nb);
 
         Circle2D circ = _geom.Circle;
-        Point2D center = circ.Location;
-        Direction2D xDir = circ.Position.XDirection;
-        Direction2D yDir = circ.Position.YDirection;
+        Point2D center = circ.Origin;
+        Direction2D xDir = circ.Frame.XDirection;
+        Direction2D yDir = circ.Frame.YDirection;
         double radius = circ.Radius;
 
         double cx = center.X;
@@ -160,9 +160,9 @@ internal sealed class CircleGrid2D : Geom2dGridEvalGrid2D.ICurveEvaluator
         NCollection_Array1<Curve2D.ResD3> result = new(1, nb);
 
         Circle2D circ = _geom.Circle;
-        Point2D center = circ.Location;
-        Direction2D xDir = circ.Position.XDirection;
-        Direction2D yDir = circ.Position.YDirection;
+        Point2D center = circ.Origin;
+        Direction2D xDir = circ.Frame.XDirection;
+        Direction2D yDir = circ.Frame.YDirection;
         double radius = circ.Radius;
 
         double cx = center.X;
@@ -206,8 +206,8 @@ internal sealed class CircleGrid2D : Geom2dGridEvalGrid2D.ICurveEvaluator
         NCollection_Array1<Vector2D> result = new(1, nb);
 
         Circle2D circ = _geom.Circle;
-        Direction2D xDir = circ.Position.XDirection;
-        Direction2D yDir = circ.Position.YDirection;
+        Direction2D xDir = circ.Frame.XDirection;
+        Direction2D yDir = circ.Frame.YDirection;
         double radius = circ.Radius;
 
         double xx = xDir.X;

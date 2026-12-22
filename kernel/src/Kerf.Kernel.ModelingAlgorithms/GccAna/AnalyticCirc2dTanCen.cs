@@ -66,7 +66,7 @@ internal sealed class AnalyticCirc2dTanCen
         double tol = Math.Abs(tolerance);
         Circle2D c1 = qualified1.Qualified();
         double r1 = c1.Radius;
-        Point2D center1 = c1.Location;
+        Point2D center1 = c1.Origin;
         double dist;
         int signe = 0;
         int signe1 = 0;
@@ -205,8 +205,8 @@ internal sealed class AnalyticCirc2dTanCen
         // ==================================================
         _qualifier1[1] = Qualifier.Noqualifier;
         _theSame1[1] = 0;
-        double xloc = linetan.Location.X;
-        double yloc = linetan.Location.Y;
+        double xloc = linetan.Origin.X;
+        double yloc = linetan.Origin.Y;
         double xdir = linetan.Direction.X;
         double ydir = linetan.Direction.Y;
 

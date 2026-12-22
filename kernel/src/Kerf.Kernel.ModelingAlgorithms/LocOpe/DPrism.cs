@@ -94,7 +94,7 @@ internal sealed class DPrism
 
             b.MakeCompound(ref c);
             NCollection_List<Shape>.Iterator it = new();
-            Explorer expS = new(aSpine, ShapeType.Edge);
+            Explorer expS = new(aSpine, ShapeKind.Edge);
             HashSet<Shape> view = new(ShapeHasher.Instance);
             for (; expS.More(); expS.Next())
             {
@@ -146,7 +146,7 @@ internal sealed class DPrism
 
                 for (it.Initialize(lffs); it.More(); it.Next())
                 {
-                    if (it.Value().Type == ShapeType.Edge)
+                    if (it.Value().Type == ShapeKind.Edge)
                     {
                         break;
                     }
@@ -161,11 +161,11 @@ internal sealed class DPrism
                     Explorer exp = new();
                     for (it.Initialize(lffs); it.More(); it.Next())
                     {
-                        if (it.Value().Type == ShapeType.Face)
+                        if (it.Value().Type == ShapeKind.Face)
                         {
-                            exp.Init(it.Value().Oriented(Forward), ShapeType.Wire);
+                            exp.Init(it.Value().Oriented(Forward), ShapeKind.Wire);
                             Shape theWire = exp.Current();
-                            if (newFace.IsNull)
+                            if (newFace.IsDefault)
                             {
                                 Surface s = Tool.Surface(ShapeCasts.Face(it.Value()))!;
                                 if (s.GetType() == typeof(TrimmedSurface))
@@ -180,7 +180,7 @@ internal sealed class DPrism
                                 b.MakeFace(ref newFace, s, Tool.Tolerance(ShapeCasts.Face(it.Value())));
                                 newFace.Orient(Forward);
                                 orref = theWire.Orientation;
-                                for (exp.Init(theWire.Oriented(Forward), ShapeType.Edge); exp.More(); exp.Next())
+                                for (exp.Init(theWire.Oriented(Forward), ShapeKind.Edge); exp.More(); exp.Next())
                                 {
                                     if (!exp.Current().IsSame(removedEdge))
                                     {
@@ -190,7 +190,7 @@ internal sealed class DPrism
                             }
                             else
                             {
-                                for (exp.Init(theWire.Oriented(Forward), ShapeType.Edge); exp.More(); exp.Next())
+                                for (exp.Init(theWire.Oriented(Forward), ShapeKind.Edge); exp.More(); exp.Next())
                                 {
                                     if (!exp.Current().IsSame(removedEdge))
                                     {
@@ -207,7 +207,7 @@ internal sealed class DPrism
                             }
                         }
                     }
-                    if (!newFace.IsNull)
+                    if (!newFace.IsDefault)
                     {
                         b.Add(newFace, newWire.Oriented(orref));
                         lcomplete.Append(newFace);
@@ -219,7 +219,7 @@ internal sealed class DPrism
                     {
                         for (it.Initialize(lffs); it.More(); it.Next())
                         {
-                            if (view.Add(it.Value()) && it.Value().Type == ShapeType.Face)
+                            if (view.Add(it.Value()) && it.Value().Type == ShapeKind.Face)
                             {
                                 lcomplete.Append(it.Value());
                             }
@@ -230,7 +230,7 @@ internal sealed class DPrism
                 {
                     for (it.Initialize(lffs); it.More(); it.Next())
                     {
-                        if (view.Add(it.Value()) && it.Value().Type == ShapeType.Face)
+                        if (view.Add(it.Value()) && it.Value().Type == ShapeKind.Face)
                         {
                             lcomplete.Append(it.Value());
                         }
@@ -238,12 +238,12 @@ internal sealed class DPrism
                 }
 
                 Explorer expS2 = new();
-                for (expS2.Init(es, ShapeType.Vertex); expS2.More(); expS2.Next())
+                for (expS2.Init(es, ShapeKind.Vertex); expS2.More(); expS2.Next())
                 {
                     NCollection_List<Shape> ls2 = _dPrism.InternalGeneratedShapes(expS2.Current(), _profile2);
                     for (it.Initialize(ls2); it.More(); it.Next())
                     {
-                        if (view.Add(it.Value()) && it.Value().Type == ShapeType.Face)
+                        if (view.Add(it.Value()) && it.Value().Type == ShapeKind.Face)
                         {
                             lcomplete.Append(it.Value());
                         }
@@ -297,7 +297,7 @@ internal sealed class DPrism
 
             b.MakeCompound(ref c);
             NCollection_List<Shape>.Iterator it = new();
-            Explorer expS = new(aSpine, ShapeType.Edge);
+            Explorer expS = new(aSpine, ShapeKind.Edge);
             HashSet<Shape> view = new(ShapeHasher.Instance);
             for (; expS.More(); expS.Next())
             {
@@ -353,12 +353,12 @@ internal sealed class DPrism
                     }
                 }
                 Explorer expS2 = new();
-                for (expS2.Init(es, ShapeType.Vertex); expS2.More(); expS2.Next())
+                for (expS2.Init(es, ShapeKind.Vertex); expS2.More(); expS2.Next())
                 {
                     NCollection_List<Shape> ls2 = _dPrism.InternalGeneratedShapes(expS2.Current(), _profile2);
                     for (it.Initialize(ls2); it.More(); it.Next())
                     {
-                        if (view.Add(it.Value()) && it.Value().Type == ShapeType.Face)
+                        if (view.Add(it.Value()) && it.Value().Type == ShapeKind.Face)
                         {
                             lcomplete.Append(it.Value());
                         }
@@ -379,7 +379,7 @@ internal sealed class DPrism
     {
         BrepBuilder b = new();
         IndexedMap<Shape, NCollection_List<Shape>> theMapEF = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(c, ShapeType.Edge, ShapeType.Face, theMapEF);
+        Exploration.MapShapesAndAncestors(c, ShapeKind.Edge, ShapeKind.Face, theMapEF);
         HashSet<Shape> view = new(ShapeHasher.Instance);
 
         for (int i = 0; i < theMapEF.Count; i++)
@@ -393,9 +393,9 @@ internal sealed class DPrism
                     Shape localShape = fac.EmptyCopied();
                     Face newFace = ShapeCasts.Face(localShape);
                     Explorer exp = new();
-                    for (exp.Init(fac.Oriented(Forward), ShapeType.Wire); exp.More(); exp.Next())
+                    for (exp.Init(fac.Oriented(Forward), ShapeKind.Wire); exp.More(); exp.Next())
                     {
-                        Explorer exp2 = new(exp.Current(), ShapeType.Edge);
+                        Explorer exp2 = new(exp.Current(), ShapeKind.Edge);
                         for (; exp2.More(); exp2.Next())
                         {
                             if (exp2.Current().IsSame(edg))
@@ -512,13 +512,13 @@ internal sealed class DPrism
 
         Plane3D p = pp.Plane;
         Direction3D normale = p.Axis.Direction;
-        if (!p.IsDirect)
+        if (!p.IsRightHanded)
         {
             normale = normale.Reversed();
         }
 
         HashSet<Shape> theMap = new(ShapeHasher.Instance);
-        Explorer exp = new(_spine.Oriented(Forward), ShapeType.Edge);
+        Explorer exp = new(_spine.Oriented(Forward), ShapeKind.Edge);
         double prm;
         int i;
 
@@ -532,7 +532,7 @@ internal sealed class DPrism
             if (!Tool.Degenerated(edg))
             {
                 Curve3D c = Tool.Curve(edg, out Placement loc, out double f, out double l)!;
-                c = (Curve3D)c.Transformed(loc.Transformation);
+                c = (Curve3D)c.Transformed(loc.Transform);
                 double u1 = -2 * Math.Abs(_height);
                 double u2 = 2 * Math.Abs(_height);
 
@@ -545,7 +545,7 @@ internal sealed class DPrism
                         d1 = d1.Reversed();
                     }
                     d1 = d1.Normalized();
-                    Direction3D locy = normale.Crossed(new Direction3D(d1));
+                    Direction3D locy = normale.Cross(new Direction3D(d1));
                     Vector3D ldir = new(dy * locy.XYZ() + dz * normale.XYZ());
                     Line3D lin = new(pt, new Direction3D(ldir));
                     LineCurve3D Lin = new(lin);
@@ -574,7 +574,7 @@ internal sealed class DPrism
 
         Plane3D p = pp.Plane;
         Direction3D normale = p.Axis.Direction;
-        if (!p.IsDirect)
+        if (!p.IsRightHanded)
         {
             normale = normale.Reversed();
         }
@@ -586,7 +586,7 @@ internal sealed class DPrism
         Vector3D vec = new(dz * normale.XYZ());
 
         NCollection_Sequence<Point3D> spt = new();
-        if (!_firstShape.IsNull)
+        if (!_firstShape.IsDefault)
         {
             global::Kerf.Engine.Features.Local.LocOpe.SampleEdges(_firstShape, spt);
         }

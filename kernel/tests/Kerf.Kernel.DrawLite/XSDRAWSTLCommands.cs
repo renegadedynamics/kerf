@@ -194,7 +194,7 @@ internal static class XSDRAWSTLCommands
             {
                 var aConverter = new MakeShapeOnMesh(aMesh);
                 aConverter.Build();
-                if (aConverter.IsDone && !aConverter.Shape().IsNull)
+                if (aConverter.IsDone && !aConverter.Shape().IsDefault)
                 {
                     aShape = aConverter.Shape();
                 }

@@ -207,7 +207,7 @@ internal sealed class BisectingLocus
             Point2D pf = bis.Value(bis.FirstParameter);
             Point2D pl = bis.Value(bis.LastParameter);
             Point2D pNode = GeomElt(anArc.FirstNode());
-            if (pNode.SquareDistanceTo(pf) > pNode.SquareDistanceTo(pl))
+            if (pNode.DistanceSquaredTo(pf) > pNode.DistanceSquaredTo(pl))
             {
                 reverse = true;
             }

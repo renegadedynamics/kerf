@@ -12,7 +12,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using System.Buffers.Binary;
 using System.Text;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.DataExchange.Tests;
 
@@ -46,7 +46,7 @@ public class RWStlTests
         return aFace;
     }
 
-    private static int CountShapeElements(in Shape theShape, ShapeType theType)
+    private static int CountShapeElements(in Shape theShape, ShapeKind theType)
     {
         int aCount = 0;
         for (var anExplorer = new Explorer(theShape, theType); anExplorer.More(); anExplorer.Next())
@@ -87,8 +87,8 @@ public class RWStlTests
         string aText = Encoding.ASCII.GetString(aStlContent);
         Assert.True(aText.Contains("solid", StringComparison.Ordinal) || aText.Contains("facet", StringComparison.Ordinal));
         Shape aReadShape = ReadFace(aStlContent);
-        Assert.False(aReadShape.IsNull);
-        Assert.True(CountShapeElements(aReadShape, ShapeType.Face) > 0);
+        Assert.False(aReadShape.IsDefault);
+        Assert.True(CountShapeElements(aReadShape, ShapeKind.Face) > 0);
     }
 
     [Fact]
@@ -108,11 +108,11 @@ public class RWStlTests
     {
         byte[] aStlContent = Write(CreateTriangulatedFace(), true);
         Assert.True(aStlContent.Length > 100);
-        Assert.False(ReadFace(aStlContent).IsNull);
+        Assert.False(ReadFace(aStlContent).IsDefault);
         // with ReadBRep on: StlAPI_Reader, a face per triangle
         Shape aShape = new();
         Assert.True(new StlApiReader().Read(ref aShape, new MemoryStream(aStlContent)));
-        Assert.Equal(2, CountShapeElements(aShape, ShapeType.Face));
+        Assert.Equal(2, CountShapeElements(aShape, ShapeKind.Face));
     }
 
     [Fact]
@@ -121,15 +121,15 @@ public class RWStlTests
         // a null shape: nothing written
         Assert.False(new ApiWriter().Write(new Shape(), new MemoryStream()));
         // invalid content
-        Assert.True(ReadFace(Encoding.ASCII.GetBytes("This is not valid STL content")).IsNull);
+        Assert.True(ReadFace(Encoding.ASCII.GetBytes("This is not valid STL content")).IsDefault);
     }
 
     [Fact]
     public void StreamErrorConditions()
     {
-        Assert.True(ReadFace(Encoding.ASCII.GetBytes("This is not STL data at all")).IsNull);
+        Assert.True(ReadFace(Encoding.ASCII.GetBytes("This is not STL data at all")).IsDefault);
         // partial STL data
-        Assert.True(ReadFace(Encoding.ASCII.GetBytes("solid test\n  facet normal 0 0 1\n")).IsNull);
+        Assert.True(ReadFace(Encoding.ASCII.GetBytes("solid test\n  facet normal 0 0 1\n")).IsDefault);
     }
 
     [Fact]
@@ -146,8 +146,8 @@ public class RWStlTests
         byte[] aContent1 = Write(CreateTriangulatedFace(), true);
         byte[] aContent2 = Write(aTriangleFace, true);
         Assert.NotEqual(aContent1, aContent2);
-        Assert.False(ReadFace(aContent1).IsNull);
-        Assert.False(ReadFace(aContent2).IsNull);
+        Assert.False(ReadFace(aContent1).IsDefault);
+        Assert.False(ReadFace(aContent2).IsDefault);
     }
 
     [Fact]
@@ -346,7 +346,7 @@ public class RWStlTests
             Assert.True(StlApi.Write(aFace, Path.Combine(aDir, "s.stl"), false));
             Shape aShape = new();
             Assert.True(new StlApiReader().Read(ref aShape, Path.Combine(aDir, "s.stl")));
-            Assert.Equal(18, CountShapeElements(aShape, ShapeType.Face));
+            Assert.Equal(18, CountShapeElements(aShape, ShapeKind.Face));
         }
         finally
         {

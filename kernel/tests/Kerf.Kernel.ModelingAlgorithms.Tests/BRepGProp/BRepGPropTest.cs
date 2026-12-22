@@ -147,7 +147,7 @@ public class BRepGPropTest
         aMults[2] = 4;
 
         var aSpline = new BSplineCurve3D(aPoles, aKnots, aMults, 3);
-        Assert.Equal(7, aSpline.PoleCount);
+        Assert.Equal(7, aSpline.ControlPointCount);
         Assert.Equal(3, aSpline.KnotCount);
 
         // Method 1: GCPnts_AbscissaPoint::Length

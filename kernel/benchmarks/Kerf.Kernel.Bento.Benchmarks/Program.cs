@@ -34,23 +34,23 @@ var examples = new (string Name, Func<ModelShape> Build)[]
     ("3 prismatic solid", () => Extrude(new Circle(Width) - new Rectangle(Length / 2, Width / 2), 2 * Thickness).Value),
     // A1 =CAD_CUT(CAD_SK_CIRCLE(90), CAD_MOVE(CAD_SK_RECT(15, 15), CAD_LOC_POS(45, 0)), CAD_MOVE(CAD_SK_CIRCLE(7.5), CAD_LOC_POS(0, 45)))
     // A2 =CAD_PT_EXTRUDE(A1, 15)
-    ("5 working point", () => Extrude(new Circle(90) - new Pos(45, 0.0) * new Rectangle(15, 15) - new Pos(0.0, 45) * new Circle(7.5), 15).Value),
+    ("5 working point", () => Extrude(new Circle(90) - Placement.Translation(45, 0.0) * new Rectangle(15, 15) - Placement.Translation(0.0, 45) * new Circle(7.5), 15).Value),
     // A1 =CAD_CUT(CAD_SK_CIRCLE(80), CAD_MOVE(CAD_SK_CIRCLE(10), CAD_LOC_LIST({60, 0; 0, 60; -60, 0; 0, -60}))); A2 =CAD_PT_EXTRUDE(A1, 10)
-    ("6 point lists", () => Extrude(new Circle(80) - new Locations(new Point3D(60, 0, 0), new Point3D(0, 60, 0), new Point3D(-60, 0, 0), new Point3D(0, -60, 0))
+    ("6 point lists", () => Extrude(new Circle(80) - new PlacementList(new Point3D(60, 0, 0), new Point3D(0, 60, 0), new Point3D(-60, 0, 0), new Point3D(0, -60, 0))
         .Select(loc => (Shape)(loc * new Circle(10))), 10).Value),
     // A1 =CAD_PT_BOX(80, 60, 10); A4 =CAD_PT_CHAMFER(A1, A1.Edges().GroupBy("Z")[-1], 4); A5 =CAD_PT_FILLET(A4, A4.Edges().FilterBy("Z"), 5)
     ("9 chamfer, fillet", () =>
     {
         Part a1 = new Box(Length, Width, Thickness);
-        Part a4 = Chamfer(a1, a1.Edges().GroupBy(Axis.Z)[^1], length: 4).Value;
-        return Fillet(a4, a4.Edges().ParallelTo(Axis.Z), radius: 5).Value;
+        Part a4 = Chamfer(a1, a1.Edges().GroupBy(Axis3D.ZAxis)[^1], 4).Value;
+        return Fillet(a4, a4.Edges().ParallelTo(Axis3D.ZAxis), radius: 5).Value;
     }),
     // A1 =CAD_PT_BOX(80, 60, 10); A2 =CAD_CUT(A1, CAD_PT_HOLE(60 / 4, 10)); A3 =CAD_PT_FILLET(A2, CAD_SEL_LAST(CAD_SEL_GROUP(CAD_SEL_NEW(A2, A1, {type: "edge"}), "Z")), 2)
     ("10 select last, hole", () =>
     {
         Part a1 = new Box(Length, Width, Thickness);
         Part a2 = a1 - new Hole(Width / 4, depth: Thickness);
-        return Fillet(a2, a2.Edges().Except(a1.Edges()).GroupBy(Axis.Z)[^1], 2).Value;
+        return Fillet(a2, a2.Edges().Except(a1.Edges()).GroupBy(Axis3D.ZAxis)[^1], 2).Value;
     }),
     // The classic OCC bottle (section 13): a profile, extruded, filleted, a neck added, and hollowed with offset
     ("29 bottle", () =>
@@ -60,36 +60,37 @@ var examples = new (string Name, Func<ModelShape> Build)[]
         var l2 = new ThreePointArc(l1.PositionAt(1), new Point3D(l / 2.0, w / 2.0 + t, 0), new Point3D(l, w / 2.0, 0));
         var l3 = new Line(l2.PositionAt(1), new Point3D(l2.PositionAt(1).X, 0, 0));
         Curve profile = l1 + l2 + l3;
-        profile += Mirror(profile);
-        Part body = Extrude(MakeFace(profile).Value, -(h + b)).Value;
+        profile += Mirror(profile, Frame3D.XZ);
+        Part body = Extrude(FillOutline(profile).Value, -(h + b)).Value;
         body = Fillet(body, body.Edges(), radius: w / 6).Value;
-        body += Extrude(new Plane(body.Faces().OrderBy(Axis.Z).Last()) * new Circle(t), n).Value;
-        return Offset(body, -b, new OffsetOptions { Openings = [body.Faces().OrderBy(Axis.Z).Last()] }).Value;
+        body += Extrude(Frame3D.Of(body.Faces().OrderBy(Axis3D.ZAxis).Last()) * new Circle(t), n).Value;
+        return Offset(body, -b, new ModelOffsetOptions { Openings = [body.Faces().OrderBy(Axis3D.ZAxis).Last()] }).Value;
     }),
     // Nested locations: CAD_LOC_COMBINE of a polar and a grid placement, fused and extruded (164 faces)
     ("31 nesting locations", () =>
     {
-        Sketch sk = new Rotation(z: 30) * new RegularPolygon(15, 6);
-        var cell = new RegularPolygon(5, 4) + new GridLocations(15, 15, 2, 2).Select(loc => (Shape)(loc * new RegularPolygon(5, 3)));
-        sk += new PolarLocations(40, 6).Select(loc => (Shape)(loc * cell));
+        Sketch sk = Placement.Rotation(z: Angle.FromDegrees(30)) * new RegularPolygon(15, 6);
+        var cell = new RegularPolygon(5, 4) + new GridPlacements(15, 15, 2, 2).Select(loc => (Shape)(loc * new RegularPolygon(5, 3)));
+        sk += new PolarPlacements(40, 6).Select(loc => (Shape)(loc * cell));
         return Extrude(sk, 3).Value;
     }),
     // A1 =CAD_FUSE(CAD_SK_REG_POLYGON(20, 6, {rotation: 30}), CAD_MOVE(CAD_SK_REG_POLYGON(10, 4), CAD_LOC_POLAR(40, 6)))
     // A2 =LET(faces, A1.Faces(), CAD_FUSE(MAP(SEQUENCE(LIST_COUNT(faces)), LAMBDA(i, CAD_PT_EXTRUDE(faces[i], 1 + 3 * (i - 1))))))
     ("32 for-loop", () =>
     {
-        Sketch a1 = new RegularPolygon(20, 6, rotation: 30);
-        a1 += new PolarLocations(40, 6).Select(loc => (Shape)(loc * new RegularPolygon(10, 4)));
+        Sketch a1 = new RegularPolygon(20, 6, rotation: Angle.FromDegrees(30));
+        a1 += new PolarPlacements(40, 6).Select(loc => (Shape)(loc * new RegularPolygon(10, 4)));
         return new Part().Add(a1.Faces().Select((face, i) => (Shape)Extrude(face, 1 + 3 * i).Value)).Value;
     }),
     // A1 =LET(locs, CAD_LOC_POLAR(40, 6), CAD_FUSE(MAP(SEQUENCE(6), LAMBDA(i, CAD_PT_EXTRUDE(SQUARE(5 + 2 * (i - 1), locs[i]), 1 + 2 * (i - 1))))))
     ("33 function, for-loop", () =>
-        new Part().Add(new PolarLocations(40, 6).Select((loc, i) => (Shape)Extrude(loc * new RegularPolygon(5 + 2 * i, 4), 1 + 2 * i).Value)).Value),
+        new Part().Add(new PolarPlacements(40, 6).Select((loc, i) => (Shape)Extrude(loc * new RegularPolygon(5 + 2 * i, 4), 1 + 2 * i).Value)).Value),
     // A1 =CAD_PT_REVOLVE(CAD_MOVE(CAD_SK_CIRCLE(6), CAD_LOC_POS(0, 50)), "X", {angle: 180})
     // A2 =CAD_FUSE(A1, CAD_PT_EXTRUDE(CAD_SK_RECT(6, 50), , {until: "next", target: A1}))
     ("36 extrude until", () =>
     {
-        Shape a1 = Revolve(new Pos(0, 50) * new Circle(6), Axis.X, revolutionArc: 180).Value;
+        // The objects' algebra: a kernel shape's operators are internal (OPS-A, decision 3112)
+        Part a1 = Revolve(Placement.Translation(0, 50) * new Circle(6), Axis3D.XAxis, angle: Angle.FromDegrees(180)).Value;
         return a1 + Extrude(new Rectangle(6, 50), Until.Next, a1).Value;
     }),
 };
@@ -208,7 +209,7 @@ if (args.Length > 0 && args[0] == "retained")
         {
             GC.KeepAlive(build().Triangulate());
         }
-        var keep = new (Shape Shape, ShapeMesh Mesh, double Volume)[held];
+        var keep = new (Shape Shape, ViewerMesh Mesh, double Volume)[held];
         long live = GC.GetTotalMemory(true);
         long start = GC.GetTotalAllocatedBytes(true);
         for (int i = 0; i < held; i++)
@@ -273,13 +274,13 @@ if (args.Length > 0 && args[0] == "measures")
     }
 
     // Besides the examples, faces the default is known to get wrong (OCCT #1675) and parts of other sizes
-    Shape Swept(double size) => Sweep(new Plane(new Point3D(size, 0, 0), zDir: new Vector3D(0, 1, 0)) * new Circle(size / 10),
-                                      new Helix(size / 2, size * 2, size), new SweepOptions { IsFrenet = true }).Value;
+    Shape Swept(double size) => Sweep(Frame3D.At(new Point3D(size, 0, 0), zDirection: new Vector3D(0, 1, 0)) * new Circle(size / 10),
+                                      new Helix(size / 2, size * 2, size), new ModelSweepOptions { IsFrenet = true }).Value;
     Shape Lofted() => Loft(new Shape[]
     {
-        new Plane(new Point3D(0, 0, 0)) * new Rectangle(20, 10),
-        new Plane(new Point3D(2, 3, 20)) * new Ellipse(12, 6),
-        new Plane(new Point3D(-3, 0, 40)) * new Rectangle(8, 16),
+        Frame3D.At(new Point3D(0, 0, 0)) * new Rectangle(20, 10),
+        Frame3D.At(new Point3D(2, 3, 20)) * new Ellipse(12, 6),
+        Frame3D.At(new Point3D(-3, 0, 40)) * new Rectangle(8, 16),
     }).Value;
     (string Name, Func<ModelShape> Build)[] others =
     [
@@ -307,8 +308,8 @@ if (args.Length > 0 && args[0] == "measures")
             // Warmed first, so the order of the precisions doesn't favour one with the JIT's work
             Cpu(() => shape.IntegrateVolume(options), 50);
             Cpu(() => shape.IntegrateArea(options), 50);
-            double volumeMs = Cpu(() => volume = shape.IntegrateVolume(options), measurePasses);
-            double areaMs = Cpu(() => area = shape.IntegrateArea(options), measurePasses);
+            double volumeMs = Cpu(() => volume = shape.IntegrateVolume(options).Value, measurePasses);
+            double areaMs = Cpu(() => area = shape.IntegrateArea(options).Value, measurePasses);
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                 $"  eps {eps:G3}: volume {volume:F6} in {volumeMs:F3} ms, area {area:F6} in {areaMs:F3} ms"));
         }
@@ -342,7 +343,7 @@ for (int pass = 0; pass < passes; pass++)
         Marks.Log?.Mark(pass == 0 ? examples[i].Name : $"pass {pass + 1}: {examples[i].Name}");
         var clock = Stopwatch.StartNew();
         Shape shape = examples[i].Build();
-        ShapeMesh mesh = shape.Triangulate();
+        ViewerMesh mesh = shape.Triangulate();
         results[i] = string.Create(CultureInfo.InvariantCulture,
             $"volume {shape.Volume:F3}, {shape.Faces().Count} faces, {mesh.TriangleCount} triangles");
         times[i][pass] = clock.Elapsed.TotalMilliseconds;
@@ -434,7 +435,7 @@ if (copies > 0)
             int i = k % examples.Length;
             long started = Stopwatch.GetTimestamp();
             Shape shape = examples[i].Build();
-            ShapeMesh mesh = shape.Triangulate();
+            ViewerMesh mesh = shape.Triangulate();
             string result = string.Create(CultureInfo.InvariantCulture,
                 $"volume {shape.Volume:F3}, {shape.Faces().Count} faces, {mesh.TriangleCount} triangles");
             if (result != results[i])

@@ -6,7 +6,7 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Topology;
 using Xunit.Abstractions;
 using static Kerf.Engine.Healing.Checks.StatusCheck;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.Oracle.Tests;
 
@@ -26,7 +26,7 @@ public class BRepCheckShellOracleTests(ITestOutputHelper output)
     {
         var aFaces = new List<Twin<N.TopoDS_Shape, Shape>>();
         var aNExp = new N.TopExp_Explorer(theBox.N, N.TopAbs_ShapeEnum.TopAbs_FACE);
-        var anExp = new Explorer(theBox.P, ShapeType.Face);
+        var anExp = new Explorer(theBox.P, ShapeKind.Face);
         for (; anExp.More(); anExp.Next(), aNExp.Next())
         {
             Assert.True(aNExp.More());

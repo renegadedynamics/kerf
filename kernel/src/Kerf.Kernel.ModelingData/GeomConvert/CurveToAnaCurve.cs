@@ -110,7 +110,7 @@ internal sealed class CurveToAnaCurve
         {
             for (int j = i + 1; j <= nbPoles; j++)
             {
-                double dist = aPoles[i].SquareDistanceTo(aPoles[j]);
+                double dist = aPoles[i].DistanceSquaredTo(aPoles[j]);
                 if (dist > dMax)
                 {
                     dMax = dist;
@@ -133,7 +133,7 @@ internal sealed class CurveToAnaCurve
         double max = 0.0;
         for (i = 1; i <= nbPoles; i++)
         {
-            double dist = alin.SquareDistanceTo(aPoles[i]);
+            double dist = alin.DistanceSquaredTo(aPoles[i]);
             if (dist > tol2)
             {
                 return false;
@@ -190,7 +190,7 @@ internal sealed class CurveToAnaCurve
 
         Point3D p1 = curve.Value(c1);
         Point3D p2 = curve.Value(c2);
-        if (p1.SquareDistanceTo(p2) < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+        if (p1.DistanceSquaredTo(p2) < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
         {
             return line;
         }
@@ -203,7 +203,7 @@ internal sealed class CurveToAnaCurve
         BSplineCurve3D? bsc = curve as BSplineCurve3D;
         if (bsc is not null)
         {
-            nbPoles = bsc.PoleCount;
+            nbPoles = bsc.ControlPointCount;
             poles = new NCollection_HArray1<Point3D>(bsc.InternalPoles());
         }
         else
@@ -211,7 +211,7 @@ internal sealed class CurveToAnaCurve
             BezierCurve3D? bzc = curve as BezierCurve3D;
             if (bzc is not null)
             {
-                nbPoles = bzc.PoleCount;
+                nbPoles = bzc.ControlPointCount;
                 poles = new NCollection_HArray1<Point3D>(bzc.InternalPoles());
             }
             else
@@ -279,11 +279,11 @@ internal sealed class CurveToAnaCurve
         }
 
         //  Align to P0
-        Point3D pc = crc.Location;
-        Frame3D axe = crc.Position;
+        Point3D pc = crc.Origin;
+        Frame3D axe = crc.Frame;
         var vx = new Vector3D(pc, p0);
         axe = axe.WithXDirection(new Direction3D(vx));
-        crc = crc.WithPosition(axe);
+        crc = crc.WithFrame(axe);
         return true;
     }
 
@@ -394,7 +394,7 @@ internal sealed class CurveToAnaCurve
             return false;
         }
 
-        Vector3D nv = v1.Crossed(v2);
+        Vector3D nv = v1.Cross(v2);
 
         int i;
         for (i = 1; i <= 3; ++i)
@@ -642,7 +642,7 @@ internal sealed class CurveToAnaCurve
 
         var ax = new CoordinateSystem(new Point3D(0, 0, 0), ndir);
         var tr = new Transform3D();
-        tr = tr.WithTransformation(ax);
+        tr = tr.WithChangeOfCoordinates(ax);
         Transform3D tr2 = tr.Inverted();
 
         var dt = new Matrix(1, 5, 1, 5);

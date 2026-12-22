@@ -16,18 +16,18 @@ public readonly struct BoundingBox : IEquatable<BoundingBox>
     private readonly Point3D _max;
     private readonly bool _isSet;
 
-    /// <summary>The box from <paramref name="min"/> to <paramref name="max"/>.</summary>
-    /// <exception cref="ArgumentException">A coordinate of <paramref name="min"/> is greater than <paramref name="max"/>'s,
+    /// <summary>The box from <paramref name="minimum"/> to <paramref name="maximum"/>.</summary>
+    /// <exception cref="ArgumentException">A coordinate of <paramref name="minimum"/> is greater than <paramref name="maximum"/>'s,
     /// or one is NaN.</exception>
-    public BoundingBox(Point3D min, Point3D max)
+    public BoundingBox(Point3D minimum, Point3D maximum)
     {
-        if (!(min.X <= max.X && min.Y <= max.Y && min.Z <= max.Z))
+        if (!(minimum.X <= maximum.X && minimum.Y <= maximum.Y && minimum.Z <= maximum.Z))
         {
-            throw new KernelArgumentException($"The box's minimum {min} is not below its maximum {max} in every coordinate.", nameof(min));
+            throw new KernelArgumentException($"The box's minimum {minimum} is not below its maximum {maximum} in every coordinate.", nameof(minimum));
         }
 
-        _min = min;
-        _max = max;
+        _min = minimum;
+        _max = maximum;
         _isSet = true;
     }
 
@@ -51,18 +51,18 @@ public readonly struct BoundingBox : IEquatable<BoundingBox>
 
     /// <summary>The corner of smallest coordinates.</summary>
     /// <exception cref="InvalidOperationException">The box is empty.</exception>
-    public Point3D Min => _isSet ? _min : throw EmptyBox();
+    public Point3D Minimum => _isSet ? _min : throw EmptyBox();
 
     /// <summary>The corner of largest coordinates.</summary>
     /// <exception cref="InvalidOperationException">The box is empty.</exception>
-    public Point3D Max => _isSet ? _max : throw EmptyBox();
+    public Point3D Maximum => _isSet ? _max : throw EmptyBox();
 
     /// <summary>The box's extent along each axis; zero if it is empty.</summary>
     public Vector3D Size => _isSet ? _max - _min : Vector3D.Zero;
 
     /// <summary>The centre.</summary>
     /// <exception cref="InvalidOperationException">The box is empty.</exception>
-    public Point3D Centre => _isSet
+    public Point3D Center => _isSet
         ? new Point3D(0.5 * (_min.X + _max.X), 0.5 * (_min.Y + _max.Y), 0.5 * (_min.Z + _max.Z))
         : throw EmptyBox();
 

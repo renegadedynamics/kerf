@@ -457,7 +457,7 @@ public partial class BndLibTest
         // Cone with semi-angle PI/4 (45 deg), reference radius 2
         // Cone parameterization: P(u,v) = Apex + (RefRadius + v*sin(SemiAngle)) * (cos(u)*XDir +
         // sin(u)*YDir) + v*cos(SemiAngle) * Axis
-        Cone3D aCone = new(new CoordinateSystem(new Point3D(0.0, 0.0, 0.0), new Direction3D(0.0, 0.0, 1.0)), M_PI / 4.0, 2.0);
+        Cone3D aCone = new(new CoordinateSystem(new Point3D(0.0, 0.0, 0.0), new Direction3D(0.0, 0.0, 1.0)), Angle.FromRadians(M_PI / 4.0), 2.0);
         Box aBox = new();
         double aTol = 0.0;
 
@@ -481,7 +481,7 @@ public partial class BndLibTest
     {
         // Cone with negative V range (cone extending in opposite direction)
         // Cone parameterization: Z = v*cos(SemiAngle)
-        Cone3D aCone = new(new CoordinateSystem(new Point3D(0.0, 0.0, 0.0), new Direction3D(0.0, 0.0, 1.0)), M_PI / 6.0, 3.0);
+        Cone3D aCone = new(new CoordinateSystem(new Point3D(0.0, 0.0, 0.0), new Direction3D(0.0, 0.0, 1.0)), Angle.FromRadians(M_PI / 6.0), 3.0);
         Box aBox = new();
         double aTol = 0.0;
 
@@ -503,7 +503,7 @@ public partial class BndLibTest
         // Cone with infinite V parameter
         // Note: BndLib::Add for cone with U,V parameters opens Z but not X/Y
         // since the cone's bounding in X/Y is computed from the circular cross-sections
-        Cone3D aCone = new(new CoordinateSystem(new Point3D(0.0, 0.0, 0.0), new Direction3D(0.0, 0.0, 1.0)), M_PI / 4.0, 2.0);
+        Cone3D aCone = new(new CoordinateSystem(new Point3D(0.0, 0.0, 0.0), new Direction3D(0.0, 0.0, 1.0)), Angle.FromRadians(M_PI / 4.0), 2.0);
         Box aBox = new();
         double aTol = 0.0;
 

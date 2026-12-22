@@ -41,12 +41,12 @@ public class ParallelFlagTests(ITestOutputHelper output)
     {
         // A face of a box, a line in its plane (found parallel), then a line through it: OCCT kept the first line's flag
         Shape box = Solid.Box(10, 10, 10).Value.Shape;
-        Face face = ShapeCasts.Face(new Explorer(box, ShapeType.Face).Current());
+        Face face = ShapeCasts.Face(new Explorer(box, ShapeKind.Face).Current());
         Kerf.Engine.Topology.Tools.BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
         Surface surface = Kerf.Engine.Topology.Brep.Tool.Surface(face)!;
         surface.D1((u0 + u1) / 2, (v0 + v1) / 2, out Point3D middle, out Vector3D du, out Vector3D dv);
         var inPlane = new Line3D(middle.Translated(du.Normalized() * -20), new Direction3D(du));
-        var through = new Line3D(middle.Translated(du.Crossed(dv).Normalized() * -5), new Direction3D(du.Crossed(dv)));
+        var through = new Line3D(middle.Translated(du.Cross(dv).Normalized() * -5), new Direction3D(du.Cross(dv)));
 
         foreach (bool carried in new[] { false, true })
         {

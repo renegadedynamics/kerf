@@ -39,23 +39,23 @@ public class Geom2dGcc_GeoLawsTests
 
     private static double DistanceToLine(in Point2D theP, in Line2D theLine)
     {
-        double dx = theP.X - theLine.Location.X, dy = theP.Y - theLine.Location.Y;
+        double dx = theP.X - theLine.Origin.X, dy = theP.Y - theLine.Origin.Y;
         return Math.Abs((dx * theLine.Direction.Y) - (dy * theLine.Direction.X));
     }
 
     private static void AssertTangentToCircle(in Circle2D theSolution, in Circle2D theArgument)
     {
-        double aD = theSolution.Location.DistanceTo(theArgument.Location);
+        double aD = theSolution.Origin.DistanceTo(theArgument.Origin);
         bool anExternal = Math.Abs(aD - theSolution.Radius - theArgument.Radius) < Tol;
         bool anInternal = Math.Abs(aD - Math.Abs(theSolution.Radius - theArgument.Radius)) < Tol;
         Assert.True(anExternal || anInternal, $"{aD} from a circle of {theArgument.Radius}, itself of {theSolution.Radius}");
     }
 
     private static void AssertTangentToLine(in Circle2D theSolution, in Line2D theArgument) =>
-        Assert.Equal(theSolution.Radius, DistanceToLine(theSolution.Location, theArgument), Tol);
+        Assert.Equal(theSolution.Radius, DistanceToLine(theSolution.Origin, theArgument), Tol);
 
     private static void AssertThrough(in Circle2D theSolution, in Point2D theP) =>
-        Assert.Equal(theSolution.Radius, theSolution.Location.DistanceTo(theP), Tol);
+        Assert.Equal(theSolution.Radius, theSolution.Origin.DistanceTo(theP), Tol);
 
     private static void AssertOn(Circ2d2TanOnGeo theSolver, Action<Circle2D> theCheck, int theAtLeast)
     {
@@ -68,10 +68,10 @@ public class Geom2dGcc_GeoLawsTests
         for (int i = 1; i <= theSolver.SolutionCount; i++)
         {
             Circle2D aSolution = theSolver.ThisSolution(i);
-            Assert.Equal(0, OffTrack(aSolution.Location), 1e-4);
+            Assert.Equal(0, OffTrack(aSolution.Origin), 1e-4);
             theCheck(aSolution);
             theSolver.CenterOn3(i, out _, out Point2D aCentre);
-            Assert.True(aCentre.DistanceTo(aSolution.Location) < Tol);
+            Assert.True(aCentre.DistanceTo(aSolution.Origin) < Tol);
             if (!theSolver.IsTheSame1(i))
             {
                 theSolver.Tangency1(i, out double aSol, out _, out Point2D aP);
@@ -175,7 +175,7 @@ public class Geom2dGcc_GeoLawsTests
         {
             AssertThrough(s, aOne);
             AssertThrough(s, aTwo);
-            Assert.Equal(0, s.Location.X, 1e-5);
+            Assert.Equal(0, s.Origin.X, 1e-5);
         }, 1);
         // the same point twice has no bisector
         var aSame = new Circ2d2TanOnGeo(aOne, aOne, Track(), 1e-7);

@@ -28,7 +28,7 @@ internal static partial class FilletLimits
     /// runs it.</summary>
     private static BSplineCurve3D EdgeSpline(Edge oriented)
     {
-        Curve3D curve = (Curve3D)Tool.Curve(oriented, out Placement placement, out double first, out double last)!.Transformed(placement.Transformation);
+        Curve3D curve = (Curve3D)Tool.Curve(oriented, out Placement placement, out double first, out double last)!.Transformed(placement.Transform);
         BSplineCurve3D spline = GeomConvert.CurveToBSplineCurve(new TrimmedCurve3D(curve, first, last));
         return oriented.Orientation == Orientation.Reversed ? (BSplineCurve3D)spline.Reversed() : spline;
     }
@@ -90,7 +90,7 @@ internal static partial class FilletLimits
         }
         BSplineCurve3D spline = EdgeSpline(neighbours.Oriented(face, edge));
         FacePlane at = frame;
-        if (spline.Poles.Any(p => Math.Abs(at.Depth(p)) > TightTolerance(edge, face)))
+        if (spline.ControlPoints.Any(p => Math.Abs(at.Depth(p)) > TightTolerance(edge, face)))
         {
             why = "a curved edge of the loop doesn't lie in the face's plane";
             return null;
@@ -123,7 +123,7 @@ internal static partial class FilletLimits
             return null;
         }
         Plane3D plane = new FaceSurfaceAdaptor(face).Plane();
-        var frame = new FacePlane(plane.Location, plane.Position.XDirection, up.Crossed(plane.Position.XDirection), up);
+        var frame = new FacePlane(plane.Origin, plane.CoordinateSystem.XDirection, up.Cross(plane.CoordinateSystem.XDirection), up);
         return Tightest(frame, EdgeSpline(neighbours.Oriented(face, edge)));
     }
 
@@ -225,8 +225,8 @@ internal static partial class FilletLimits
     {
         BSplineCurve3D spline = piece.Spline!;
         Flat apex = piece.Apex;
-        int count = spline.PoleCount;
-        IReadOnlyList<Point3D> poles = spline.Poles;
+        int count = spline.ControlPointCount;
+        IReadOnlyList<Point3D> poles = spline.ControlPoints;
         IReadOnlyList<double> weights = spline.Weights;
         var flat = new Flat[count];
         for (int i = 0; i < count; i++)

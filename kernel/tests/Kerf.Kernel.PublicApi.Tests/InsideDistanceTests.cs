@@ -21,11 +21,11 @@ public class InsideDistanceTests
     public void A_point_just_inside_a_box_is_no_distance_from_it(double x, double y, double z)
     {
         Solid box = Primitives.Box(10, 10, 10).Value.Shape;
-        Result<DistanceResult> result = box.Distance(Vertex.At(new Point3D(x, y, z)));
+        Result<DistanceResult> result = box.Distance(Vertex.VertexAt(new Point3D(x, y, z)));
         Assert.Empty(result.Diagnostics);
         Assert.Equal(0, result.Value.Value);
-        Assert.True(result.Value.IsInnerSolution);
-        Assert.Equal(new Point3D(x, y, z), result.Value.Solutions[0].OnB);
+        Assert.True(result.Value.IsInside);
+        Assert.Equal(new Point3D(x, y, z), result.Value.Solutions[0].PointOnB);
     }
 
     [Theory]
@@ -36,10 +36,10 @@ public class InsideDistanceTests
     public void A_point_on_or_just_outside_a_box_keeps_its_distance(double z, double expected)
     {
         Solid box = Primitives.Box(10, 10, 10).Value.Shape;
-        Result<DistanceResult> result = box.Distance(Vertex.At(new Point3D(5, 5, z)));
+        Result<DistanceResult> result = box.Distance(Vertex.VertexAt(new Point3D(5, 5, z)));
         Assert.Empty(result.Diagnostics);
         Assert.Equal(expected, result.Value.Value, 12);
-        Assert.False(result.Value.IsInnerSolution);
+        Assert.False(result.Value.IsInside);
     }
 
     // The review's nit (decision 2795): a vertex 1.1e-7 inside a box at its corner or edge is within the classifier's
@@ -52,7 +52,7 @@ public class InsideDistanceTests
     public void A_vertex_inside_by_the_models_tolerance_is_within_the_allowance_of_0(double x, double y, double z)
     {
         Solid box = Primitives.Box(10, 10, 10).Value.Shape;
-        DistanceResult result = box.Distance(Vertex.At(new Point3D(x, y, z))).Value;
-        Assert.True(result.Value <= result.Allowance, $"{result.Value} with an allowance of {result.Allowance}");
+        DistanceResult result = box.Distance(Vertex.VertexAt(new Point3D(x, y, z))).Value;
+        Assert.True(result.Value <= result.Uncertainty, $"{result.Value} with an allowance of {result.Uncertainty}");
     }
 }

@@ -35,7 +35,7 @@ internal static class DSFiller
                               Dictionary<Shape, AdaptorTool> mst, int nbIso)
     {
         HashSet<Shape> shapeMap = new(ShapeHasher.Instance);
-        Explorer ex = new(s, ShapeType.Face);
+        Explorer ex = new(s, ShapeKind.Face);
         ds.Clear();
         bool withPCurve = true; // instead of nbIso != 0;
         int f = 0;
@@ -174,7 +174,7 @@ internal static class DSFiller
                                         Surface s = Tool.Surface(f, out Placement loc)!;
                                         if (!loc.IsIdentity)
                                         {
-                                            s = (Surface)s.Transformed(loc.Transformation);
+                                            s = (Surface)s.Transformed(loc.Transform);
                                         }
                                         double Tol = 1e-7;
                                         c2d = global::Kerf.Engine.Geometry.Projection.GeomProjLib.Curve2d(c, first, last, s, ref Tol);
@@ -420,7 +420,7 @@ internal static class DSFiller
                                 }
 
                                 // add the edge in the DS
-                                if (!e.IsNull)
+                                if (!e.IsDefault)
                                 {
                                     intL.Append(e);
                                 }
@@ -466,7 +466,7 @@ internal static class DSFiller
                             continue;
                         }
                         Point3D pnt2 = Tool.Pnt(ver2[j]);
-                        if (pnt1.SquareDistanceTo(pnt2) <= sqTol)
+                        if (pnt1.DistanceSquaredTo(pnt2) <= sqTol)
                         {
                             BrepBuilder bb = new();
                             bb.Remove(intLine2, ver2[j]);

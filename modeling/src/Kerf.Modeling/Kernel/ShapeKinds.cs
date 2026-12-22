@@ -9,23 +9,23 @@ namespace Kerf.Modeling;
 internal static class ShapeKinds
 {
     /// <summary>Whether the shape isn't null and is of <paramref name="type"/>.</summary>
-    public static bool Is(this Shape shape, ShapeType type) => !shape.IsNull && shape.Type == type;
+    public static bool Is(this Shape shape, ShapeKind type) => !shape.IsDefault && shape.Type == type;
 
-    public static bool IsVertex(this Shape shape) => shape.Is(ShapeType.Vertex);
+    public static bool IsVertex(this Shape shape) => shape.Is(ShapeKind.Vertex);
 
-    public static bool IsEdge(this Shape shape) => shape.Is(ShapeType.Edge);
+    public static bool IsEdge(this Shape shape) => shape.Is(ShapeKind.Edge);
 
-    public static bool IsWire(this Shape shape) => shape.Is(ShapeType.Wire);
+    public static bool IsWire(this Shape shape) => shape.Is(ShapeKind.Wire);
 
-    public static bool IsFace(this Shape shape) => shape.Is(ShapeType.Face);
+    public static bool IsFace(this Shape shape) => shape.Is(ShapeKind.Face);
 
-    public static bool IsShell(this Shape shape) => shape.Is(ShapeType.Shell);
+    public static bool IsShell(this Shape shape) => shape.Is(ShapeKind.Shell);
 
-    public static bool IsSolid(this Shape shape) => shape.Is(ShapeType.Solid);
+    public static bool IsSolid(this Shape shape) => shape.Is(ShapeKind.Solid);
 
     /// <summary>The shapes of a type among others (LINQ's <c>OfType</c> looks at the static type, here always <see cref="Shape"/>).</summary>
     public static IEnumerable<T> OfKind<T>(this IEnumerable<Shape> shapes) where T : struct, IShape<T> =>
-        shapes.Where(s => !s.IsNull && s.Type == T.Type).Select(s => s.As<T>());
+        shapes.Where(s => !s.IsDefault && s.Type == T.Type).Select(s => s.As<T>());
 
-    public static bool IsCompound(this Shape shape) => shape.Is(ShapeType.Compound);
+    public static bool IsCompound(this Shape shape) => shape.Is(ShapeKind.Compound);
 }

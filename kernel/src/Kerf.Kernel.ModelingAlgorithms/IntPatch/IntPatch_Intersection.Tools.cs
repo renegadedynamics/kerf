@@ -200,7 +200,7 @@ internal partial class PatchIntersection
     {
         if (t != global::Kerf.Geometry.SurfaceKind.OffsetSurface)
         {
-            Curve3D gc = gs.UIso(u);
+            Curve3D gc = gs.UIsoCurve(u);
             if (isVP && (firstV == 0.0 && lastV == (2.0 * M_PI)))
             {
                 i = gc;
@@ -216,13 +216,13 @@ internal partial class PatchIntersection
         {
             global::Kerf.Geometry.OffsetSurface gos = (global::Kerf.Geometry.OffsetSurface)gs;
             Surface bs = gos.BasisSurface;
-            Curve3D gcbs = bs.UIso(u);
+            Curve3D gcbs = bs.UIsoCurve(u);
             CurveAdaptor gac = new(gcbs);
             CurveKind gact = gac.GetType();
             if (isVP || isVC || gact == BSplineCurve || gact == BezierCurve
                 || Math.Abs(lastV - firstV) < 1.0e+5)
             {
-                Curve3D gc = gos.UIso(u);
+                Curve3D gc = gos.UIsoCurve(u);
                 if (isVP && (firstV == 0.0 && lastV == (2 * M_PI)))
                 {
                     i = gc;
@@ -285,7 +285,7 @@ internal partial class PatchIntersection
                 // OCCT: the V range is given as a U trim (UTrim true), so the U iso keeps its infinite V range;
                 // ported as written.
                 TrimmedSurface rts = new(gos, VmTr, vmTr, true);
-                i = rts.UIso(u);
+                i = rts.UIsoCurve(u);
             }
         }
     }
@@ -298,7 +298,7 @@ internal partial class PatchIntersection
     {
         if (t != global::Kerf.Geometry.SurfaceKind.OffsetSurface)
         {
-            Curve3D gc = gs.VIso(v);
+            Curve3D gc = gs.VIsoCurve(v);
             if (isUP && (firstU == 0.0 && lastU == (2 * M_PI)))
             {
                 i = gc;
@@ -314,13 +314,13 @@ internal partial class PatchIntersection
         {
             global::Kerf.Geometry.OffsetSurface gos = (global::Kerf.Geometry.OffsetSurface)gs;
             Surface bs = gos.BasisSurface;
-            Curve3D gcbs = bs.VIso(v);
+            Curve3D gcbs = bs.VIsoCurve(v);
             CurveAdaptor gac = new(gcbs);
             CurveKind gact = gac.GetType();
             if (isUP || isUC || gact == BSplineCurve || gact == BezierCurve
                 || Math.Abs(lastU - firstU) < 1.0e+5)
             {
-                Curve3D gc = gos.VIso(v);
+                Curve3D gc = gos.VIsoCurve(v);
                 if (isUP && (firstU == 0.0 && lastU == (2 * M_PI)))
                 {
                     i = gc;
@@ -381,7 +381,7 @@ internal partial class PatchIntersection
                 }
                 // Make trimmed surface
                 TrimmedSurface rts = new(gos, UmTr, umTr, true);
-                i = rts.VIso(v);
+                i = rts.VIsoCurve(v);
             }
         }
     }
@@ -418,13 +418,13 @@ internal partial class PatchIntersection
         {
             if (t1 != global::Kerf.Geometry.SurfaceKind.OffsetSurface)
             {
-                c1 = gs1.UIso(ms1[0]);
+                c1 = gs1.UIsoCurve(ms1[0]);
             }
             else
             {
                 global::Kerf.Geometry.OffsetSurface gos = (global::Kerf.Geometry.OffsetSurface)gs1;
                 Surface bs = gos.BasisSurface;
-                c1 = bs.UIso(ms1[0]);
+                c1 = bs.UIsoCurve(ms1[0]);
             }
             CurveAdaptor gac = new(c1);
             if (gac.GetType() == global::Kerf.Geometry.CurveKind.Line)
@@ -436,13 +436,13 @@ internal partial class PatchIntersection
         {
             if (t1 != global::Kerf.Geometry.SurfaceKind.OffsetSurface)
             {
-                c1 = gs1.VIso(ms1[1]);
+                c1 = gs1.VIsoCurve(ms1[1]);
             }
             else
             {
                 global::Kerf.Geometry.OffsetSurface gos = (global::Kerf.Geometry.OffsetSurface)gs1;
                 Surface bs = gos.BasisSurface;
-                c1 = bs.VIso(ms1[1]);
+                c1 = bs.VIsoCurve(ms1[1]);
             }
             CurveAdaptor gac = new(c1);
             if (gac.GetType() == global::Kerf.Geometry.CurveKind.Line)
@@ -458,13 +458,13 @@ internal partial class PatchIntersection
         {
             if (t2 != global::Kerf.Geometry.SurfaceKind.OffsetSurface)
             {
-                c2 = gs2.UIso(ms2[0]);
+                c2 = gs2.UIsoCurve(ms2[0]);
             }
             else
             {
                 global::Kerf.Geometry.OffsetSurface gos = (global::Kerf.Geometry.OffsetSurface)gs2;
                 Surface bs = gos.BasisSurface;
-                c2 = bs.UIso(ms2[0]);
+                c2 = bs.UIsoCurve(ms2[0]);
             }
             CurveAdaptor gac = new(c2);
             if (gac.GetType() == global::Kerf.Geometry.CurveKind.Line)
@@ -476,13 +476,13 @@ internal partial class PatchIntersection
         {
             if (t2 != global::Kerf.Geometry.SurfaceKind.OffsetSurface)
             {
-                c2 = gs2.VIso(ms2[1]);
+                c2 = gs2.VIsoCurve(ms2[1]);
             }
             else
             {
                 global::Kerf.Geometry.OffsetSurface gos = (global::Kerf.Geometry.OffsetSurface)gs2;
                 Surface bs = gos.BasisSurface;
-                c2 = bs.VIso(ms2[1]);
+                c2 = bs.VIsoCurve(ms2[1]);
             }
             CurveAdaptor gac = new(c2);
             if (gac.GetType() == global::Kerf.Geometry.CurveKind.Line)
@@ -660,27 +660,27 @@ internal partial class PatchIntersection
         Curve3D? visoS1, visoS2, uisoS1, uisoS2;
         if (t1 != global::Kerf.Geometry.SurfaceKind.OffsetSurface)
         {
-            visoS1 = gs1.VIso(vm1);
-            uisoS1 = gs1.UIso(um1);
+            visoS1 = gs1.VIsoCurve(vm1);
+            uisoS1 = gs1.UIsoCurve(um1);
         }
         else
         {
             global::Kerf.Geometry.OffsetSurface gos = (global::Kerf.Geometry.OffsetSurface)gs1;
             Surface bs = gos.BasisSurface;
-            visoS1 = bs.VIso(vm1);
-            uisoS1 = bs.UIso(um1);
+            visoS1 = bs.VIsoCurve(vm1);
+            uisoS1 = bs.UIsoCurve(um1);
         }
         if (t2 != global::Kerf.Geometry.SurfaceKind.OffsetSurface)
         {
-            visoS2 = gs2.VIso(vm2);
-            uisoS2 = gs2.UIso(um2);
+            visoS2 = gs2.VIsoCurve(vm2);
+            uisoS2 = gs2.UIsoCurve(um2);
         }
         else
         {
             global::Kerf.Geometry.OffsetSurface gos = (global::Kerf.Geometry.OffsetSurface)gs2;
             Surface bs = gos.BasisSurface;
-            visoS2 = bs.VIso(vm2);
-            uisoS2 = bs.UIso(um2);
+            visoS2 = bs.VIsoCurve(vm2);
+            uisoS2 = bs.UIsoCurve(um2);
         }
         if (uisoS1 is null || uisoS2 is null || visoS1 is null || visoS2 is null)
         {

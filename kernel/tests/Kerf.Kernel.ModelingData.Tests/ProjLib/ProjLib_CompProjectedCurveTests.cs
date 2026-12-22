@@ -34,8 +34,8 @@ public class ProjLib_CompProjectedCurveTests
     {
         theS.D1(theP.X, theP.Y, out Point3D aS, out Vector3D aDU, out Vector3D aDV);
         Vector3D aV = new(theC.Value(theT), aS);
-        Assert.Equal(0.0, aV * aDU / aDU.Magnitude, 1.0e-6);
-        Assert.Equal(0.0, aV * aDV / aDV.Magnitude, 1.0e-6);
+        Assert.Equal(0.0, aV.Dot(aDU) / aDU.Magnitude, 1.0e-6);
+        Assert.Equal(0.0, aV.Dot(aDV) / aDV.Magnitude, 1.0e-6);
     }
 
     [Fact]

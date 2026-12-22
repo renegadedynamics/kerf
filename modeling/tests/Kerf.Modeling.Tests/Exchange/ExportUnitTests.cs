@@ -1,3 +1,4 @@
+using Kerf.Exchange;
 using System.Globalization;
 using System.Text;
 
@@ -16,7 +17,7 @@ public class ExportUnitTests
     {
         var box = new Box(10, 20, 30);
         var stream = new MemoryStream();
-        Assert.True(Exporters3D.ExportStep(box, stream, new StepExportOptions { Unit = Unit.Inch, Timestamp = "2000-01-01T00:00:00" }).IsSuccess);
+        Assert.True(Exporters3D.ExportStep(box, stream, new StepWriteOptions { FileUnit = LengthUnit.Inch, Timestamp = "2000-01-01T00:00:00" }).IsSuccess);
         string text = Encoding.ASCII.GetString(stream.ToArray());
         Assert.Contains("INCH", text, StringComparison.Ordinal);
         Assert.Contains((5 / 25.4).ToString("0.00000", CultureInfo.InvariantCulture), text, StringComparison.Ordinal); // the half-width, 5 mm
@@ -31,7 +32,7 @@ public class ExportUnitTests
     public void A_3MF_in_inches_holds_inches()
     {
         var stream = new MemoryStream();
-        Assert.True(Exporters3D.Export3mf(new Box(10, 20, 30), stream, new ThreeMfExportOptions { Unit = Unit.Inch }).IsSuccess);
+        Assert.True(Exporters3D.ExportThreeMf(new Box(10, 20, 30), stream, new ThreeMfWriteOptions { FileUnit = LengthUnit.Inch }).IsSuccess);
         var (objects, model) = MeshFileReading.ThreeMf(stream.ToArray());
         Assert.Equal("inch", (string?)model.Root!.Attribute("unit"));
         // The box's half-height, 15 mm, is 0.5906 inches

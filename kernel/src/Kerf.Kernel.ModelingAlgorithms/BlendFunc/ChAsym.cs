@@ -131,9 +131,9 @@ internal class ChAsym : BlendFunction
         }
 
         _surf1.D1(sol[1], sol[2], out _pt1, out Vector3D d1u1, out Vector3D d1v1);
-        nsurf1 = d1u1.Crossed(d1v1);
-        _tsurf1 = nsurf1.Crossed(np);
-        dwtsurf1 = nsurf1.Crossed(dnp);
+        nsurf1 = d1u1.Cross(d1v1);
+        _tsurf1 = nsurf1.Cross(np);
+        dwtsurf1 = nsurf1.Cross(dnp);
 
         _surf2.D1(sol[3], sol[4], out _pt2, out Vector3D d1u2, out Vector3D d1v2);
 
@@ -155,9 +155,9 @@ internal class ChAsym : BlendFunction
             secmember[2] = normg - dnp.Dot(pguis2);
             secmember[3] = -2.0 * d1gui.Dot(pguis1);
 
-            crossVec = _tsurf1.Crossed(s1s2);
+            crossVec = _tsurf1.Cross(s1s2);
             f4 = np.Dot(crossVec) * pScaInv;
-            temp = dnp.Dot(crossVec) + np.Dot(dwtsurf1.Crossed(s1s2));
+            temp = dnp.Dot(crossVec) + np.Dot(dwtsurf1.Cross(s1s2));
 
             temp -= f4 * dwtsurf1.Dot(s1s2);
             secmember[4] = pScaInv * temp;
@@ -187,8 +187,8 @@ internal class ChAsym : BlendFunction
 
             if (!_istangent)
             {
-                _tg1 = Vector3D.LinearForm(secmember[1], d1u1, secmember[2], d1v1);
-                _tg2 = Vector3D.LinearForm(secmember[3], d1u2, secmember[4], d1v2);
+                _tg1 = Vector3D.LinearCombination(secmember[1], d1u1, secmember[2], d1v1);
+                _tg2 = Vector3D.LinearCombination(secmember[3], d1u2, secmember[4], d1v2);
                 _tg12d = _tg12d.WithCoord(secmember[1], secmember[2]);
                 _tg22d = _tg22d.WithCoord(secmember[3], secmember[4]);
             }
@@ -239,12 +239,12 @@ internal class ChAsym : BlendFunction
             _surf2.D1(x[3], x[4], out _pt2, out d1u2, out d1v2);
         }
 
-        nsurf1 = d1u1.Crossed(d1v1);
-        _tsurf1 = nsurf1.Crossed(np);
+        nsurf1 = d1u1.Cross(d1v1);
+        _tsurf1 = nsurf1.Cross(np);
 
         Vector3D nps1 = new Vector3D(ptgui, _pt1), s1s2 = new Vector3D(_pt1, _pt2);
         pScaInv = 1.0 / _tsurf1.Dot(s1s2);
-        f4 = np.Dot(_tsurf1.Crossed(s1s2)) * pScaInv;
+        f4 = np.Dot(_tsurf1.Cross(s1s2)) * pScaInv;
 
         if (degF == 0)
         {
@@ -253,7 +253,7 @@ internal class ChAsym : BlendFunction
 
             _fx[1] = _pt1.XYZ().Dot(np.XYZ()) - dist;
             _fx[2] = _pt2.XYZ().Dot(np.XYZ()) - dist;
-            _fx[3] = _dist1 * _dist1 - nps1.SquareMagnitude;
+            _fx[3] = _dist1 * _dist1 - nps1.MagnitudeSquared;
             _fx[4] = _tgang - f4;
         }
 
@@ -262,8 +262,8 @@ internal class ChAsym : BlendFunction
             double temp;
             Vector3D tempVec;
             Vector3D d1utsurf1, d1vtsurf1;
-            d1utsurf1 = (d2u1.Crossed(d1v1) + d1u1.Crossed(d2uv1)).Crossed(np);
-            d1vtsurf1 = (d2uv1.Crossed(d1v1) + d1u1.Crossed(d2v1)).Crossed(np);
+            d1utsurf1 = (d2u1.Cross(d1v1) + d1u1.Cross(d2uv1)).Cross(np);
+            d1vtsurf1 = (d2uv1.Cross(d1v1) + d1u1.Cross(d2v1)).Cross(np);
 
             _dx[1, 1] = np.Dot(d1u1);
             _dx[1, 2] = np.Dot(d1v1);
@@ -282,17 +282,17 @@ internal class ChAsym : BlendFunction
             _dx[3, 4] = 0.0;
 
             temp = f4 * (d1utsurf1.Dot(s1s2) - _tsurf1.Dot(d1u1));
-            temp += np.Dot(_tsurf1.Crossed(d1u1) - d1utsurf1.Crossed(s1s2));
+            temp += np.Dot(_tsurf1.Cross(d1u1) - d1utsurf1.Cross(s1s2));
             _dx[4, 1] = temp * pScaInv;
 
             temp = f4 * (d1vtsurf1.Dot(s1s2) - _tsurf1.Dot(d1v1));
-            temp += np.Dot(_tsurf1.Crossed(d1v1) - d1vtsurf1.Crossed(s1s2));
+            temp += np.Dot(_tsurf1.Cross(d1v1) - d1vtsurf1.Cross(s1s2));
             _dx[4, 2] = temp * pScaInv;
 
-            temp = f4 * _tsurf1.Dot(d1u2) - np.Dot(_tsurf1.Crossed(d1u2));
+            temp = f4 * _tsurf1.Dot(d1u2) - np.Dot(_tsurf1.Cross(d1u2));
             _dx[4, 3] = temp * pScaInv;
 
-            temp = f4 * _tsurf1.Dot(d1v2) - np.Dot(_tsurf1.Crossed(d1v2));
+            temp = f4 * _tsurf1.Dot(d1v2) - np.Dot(_tsurf1.Cross(d1v2));
             _dx[4, 4] = temp * pScaInv;
         }
 
@@ -415,13 +415,13 @@ internal class ChAsym : BlendFunction
         np = d1gui.Normalized();
 
         _surf1.D1(u1, v1, out _, out Vector3D d1u1, out Vector3D d1v1);
-        nmF = d1u1.Crossed(d1v1);
+        nmF = d1u1.Cross(d1v1);
 
         _surf2.D1(u2, v2, out _, out Vector3D d1u2, out Vector3D d1v2);
-        nmL = d1u2.Crossed(d1v2);
+        nmL = d1u2.Cross(d1v2);
 
-        tgF = (np.Crossed(nmF)).Normalized();
-        tgL = (np.Crossed(nmL)).Normalized();
+        tgF = (np.Cross(nmF)).Normalized();
+        tgL = (np.Cross(nmL)).Normalized();
 
         if ((_choix == 2) || (_choix == 5))
         {
@@ -458,7 +458,7 @@ internal class ChAsym : BlendFunction
         Point3D pt2 = _surf2.Value(u2, v2);
         Direction3D dir = new Direction3D(new Vector3D(pt1, pt2));
 
-        c = c.WithLocation(pt1);
+        c = c.WithOrigin(pt1);
         c = c.WithDirection(dir);
 
         pdeb = 0.0;
@@ -589,9 +589,9 @@ internal class ChAsym : BlendFunction
         }
 
         _surf1.D1(sol[1], sol[2], out _pt1, out Vector3D d1u1, out Vector3D d1v1);
-        nsurf1 = d1u1.Crossed(d1v1);
-        _tsurf1 = nsurf1.Crossed(np);
-        dwtsurf1 = nsurf1.Crossed(dnp);
+        nsurf1 = d1u1.Cross(d1v1);
+        _tsurf1 = nsurf1.Cross(np);
+        dwtsurf1 = nsurf1.Cross(dnp);
 
         _surf2.D1(sol[3], sol[4], out _pt2, out Vector3D d1u2, out Vector3D d1v2);
 
@@ -609,9 +609,9 @@ internal class ChAsym : BlendFunction
         secmember[2] = normg - dnp.Dot(pguis2);
         secmember[3] = -2.0 * d1gui.Dot(pguis1);
 
-        crossVec = _tsurf1.Crossed(s1s2);
+        crossVec = _tsurf1.Cross(s1s2);
         f4 = np.Dot(crossVec) * pScaInv;
-        temp = dnp.Dot(crossVec) + np.Dot(dwtsurf1.Crossed(s1s2));
+        temp = dnp.Dot(crossVec) + np.Dot(dwtsurf1.Cross(s1s2));
 
         temp -= f4 * dwtsurf1.Dot(s1s2);
         secmember[4] = pScaInv * temp;
@@ -641,8 +641,8 @@ internal class ChAsym : BlendFunction
 
         if (!_istangent)
         {
-            _tg1 = Vector3D.LinearForm(secmember[1], d1u1, secmember[2], d1v1);
-            _tg2 = Vector3D.LinearForm(secmember[3], d1u2, secmember[4], d1v2);
+            _tg1 = Vector3D.LinearCombination(secmember[1], d1u1, secmember[2], d1v1);
+            _tg2 = Vector3D.LinearCombination(secmember[3], d1u2, secmember[4], d1v2);
             _tg12d = _tg12d.WithCoord(secmember[1], secmember[2]);
             _tg22d = _tg22d.WithCoord(secmember[3], secmember[4]);
         }

@@ -9,7 +9,7 @@ namespace Kerf.Engine.Topology;
 internal class TCompSolid : TShape
 {
     /// <summary>An empty TCompSolid.</summary>
-    public TCompSolid() : base(global::Kerf.Topology.ShapeType.CompSolid)
+    public TCompSolid() : base(global::Kerf.Topology.ShapeKind.CompositeSolid)
     {
     }
 

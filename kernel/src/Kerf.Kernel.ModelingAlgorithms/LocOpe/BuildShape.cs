@@ -52,7 +52,7 @@ internal sealed class BuildShape
 
         for (itl.Initialize(l); itl.More(); itl.Next())
         {
-            if (itl.Value().Type == ShapeType.Face && !mapF.Contains(itl.Value()))
+            if (itl.Value().Type == ShapeKind.Face && !mapF.Contains(itl.Value()))
             {
                 mapF.Add(itl.Value());
                 b.Add(c, itl.Value());
@@ -65,7 +65,7 @@ internal sealed class BuildShape
         }
 
         IndexedMap<Shape, NCollection_List<Shape>> theMapEF = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(c, ShapeType.Edge, ShapeType.Face, theMapEF);
+        Exploration.MapShapesAndAncestors(c, ShapeKind.Edge, ShapeKind.Face, theMapEF);
 
         NCollection_IntMap mapI = new(), mapIf = new();
         int nbedges = theMapEF.Count;
@@ -99,7 +99,7 @@ internal sealed class BuildShape
                     {
                         manifold = false;
                     }
-                    else if (faceRef.IsNull)
+                    else if (faceRef.IsDefault)
                     {
                         faceRef = mapF[j - 1];
                     }
@@ -108,7 +108,7 @@ internal sealed class BuildShape
 
                 Shell newSh = new();
                 b.MakeShell(ref newSh);
-                if (!manifold && faceRef.IsNull)
+                if (!manifold && faceRef.IsDefault)
                 {
                     // on a un paquet de faces. pas d'orientation possible ?
                     for (j = 1; j <= mapF.Count; j++)
@@ -142,7 +142,7 @@ internal sealed class BuildShape
                 else
                 {
                     IndexedMap<Shape, NCollection_List<Shape>> theMapEFbis = new(ShapeHasher.Instance);
-                    Exploration.MapShapesAndAncestors(newSh, ShapeType.Edge, ShapeType.Face, theMapEFbis);
+                    Exploration.MapShapesAndAncestors(newSh, ShapeKind.Edge, ShapeKind.Face, theMapEFbis);
                     for (k = 1; k <= theMapEFbis.Count; k++)
                     {
                         Edge ed = ShapeCasts.Edge(theMapEFbis.KeyAt(k - 1));
@@ -323,7 +323,7 @@ internal sealed class BuildShape
             {
                 mapF.Add(itl.Value());
                 Explorer exp = new();
-                for (exp.Init(itl.Value(), ShapeType.Edge); exp.More(); exp.Next())
+                for (exp.Init(itl.Value(), ShapeKind.Edge); exp.More(); exp.Next())
                 {
                     Shape edg = exp.Current();
                     int indedg = mapEF.IndexOf(edg) + 1;
@@ -358,7 +358,7 @@ internal sealed class BuildShape
         }
 
         Explorer exp = new();
-        for (exp.Init(f, ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(f, ShapeKind.Edge); exp.More(); exp.Next())
         {
             Shape edg = exp.Current();
 
@@ -372,7 +372,7 @@ internal sealed class BuildShape
             for (; itm.More(); itm.Next())
             {
                 Shape newF = mapF[itm.Key() - 1];
-                Explorer exp2 = new(newF, ShapeType.Edge);
+                Explorer exp2 = new(newF, ShapeKind.Edge);
                 for (; exp2.More(); exp2.Next())
                 {
                     if (exp2.Current().IsSame(edg))
@@ -413,7 +413,7 @@ internal sealed class BuildShape
     {
         SolidClassifier Class = new(s2);
         Explorer exp = new();
-        for (exp.Init(s1, ShapeType.Vertex); exp.More(); exp.Next())
+        for (exp.Init(s1, ShapeKind.Vertex); exp.More(); exp.Next())
         {
             Vertex vtx = ShapeCasts.Vertex(exp.Current());
             Point3D pttest = Tool.Pnt(vtx);

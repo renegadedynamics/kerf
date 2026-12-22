@@ -46,7 +46,7 @@ public class PngTests
         var stream = new MemoryStream();
         Assert.True(Png.Write(image, stream).IsSuccess);
         Assert.Equal(png, stream.ToArray());
-        Assert.Equal(Png.WriteFailed, Png.Write(image, new MemoryStream([], writable: false)).Error!.Code);
+        Assert.Equal(DrawingDiagnostics.PngWriteFailed, Png.Write(image, new MemoryStream([], writable: false)).Error!.Code);
     }
 
     // Pictures that use each filter: noise, flat colour, gradients across and down, stripes, and a render

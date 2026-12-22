@@ -12,9 +12,9 @@ public class PreciseMeasureTests
     private static (double Volume, double Area) OfMesh(Shape shape, double deflection)
     {
         double volume = 0, area = 0;
-        foreach (var face in shape.Mesh(new MeshOptions { LinearDeflection = deflection, AngularDeflection = 0.05, Parallel = false }).Value.Faces)
+        foreach (var face in shape.Mesh(new MeshOptions { LinearDeflection = deflection, AngularDeflection = Angle.FromRadians(0.05), Parallel = false }).Value.Faces)
         {
-            var nodes = face.Positions.Span;
+            var nodes = face.NodePositions.Span;
             var triangles = face.Triangles.Span;
             for (int i = 0; i + 2 < triangles.Length; i += 3)
             {
@@ -35,8 +35,8 @@ public class PreciseMeasureTests
     {
         Shape example = IntroductoryExamplesTests.Build(12);
         var mesh = OfMesh(example, 0.002);
-        Assert.True(Math.Abs(example.Volume - mesh.Volume) < Math.Abs(example.IntegrateVolume(FixedPoints) - mesh.Volume) / 2);
-        Assert.True(Math.Abs(example.Area - mesh.Area) < Math.Abs(example.IntegrateArea(FixedPoints) - mesh.Area) / 2);
+        Assert.True(Math.Abs(example.Volume - mesh.Volume) < Math.Abs(example.IntegrateVolume(FixedPoints).Value - mesh.Volume) / 2);
+        Assert.True(Math.Abs(example.Area - mesh.Area) < Math.Abs(example.IntegrateArea(FixedPoints).Value - mesh.Area) / 2);
         Assert.Equal(mesh.Area, example.Area, 1e-5 * mesh.Area);
     }
 
@@ -47,12 +47,12 @@ public class PreciseMeasureTests
     public void A_part_of_any_size_gets_its_known_volume(double size, double within)
     {
         // Four turns of a helix: a tube of radius size / 10, by the section's area and the way round it travels
-        Shape swept = Sweep(new Plane(new Point3D(size, 0, 0), zDir: new Vector3D(0, 1, 0)) * new Circle(size / 10),
-                            new Helix(size / 2, size * 2, size), new SweepOptions { IsFrenet = true }).Value;
+        Shape swept = Sweep(Frame3D.At(new Point3D(size, 0, 0), zDirection: new Vector3D(0, 1, 0)) * new Circle(size / 10),
+                            new Helix(size / 2, size * 2, size), new ModelSweepOptions { IsFrenet = true }).Value;
         double expected = Math.PI * Math.Pow(size / 10, 2) * (4 * 2 * Math.PI * size);
         Assert.Equal(expected, swept.Volume, expected * within);
         // And the integration itself is as close at every size
-        double tighter = swept.IntegrateVolume(new MassOptions { Tolerance = 1e-9 });
+        double tighter = swept.IntegrateVolume(new MassOptions { Tolerance = 1e-9 }).Value;
         Assert.Equal(tighter, swept.Volume, tighter * 1e-5);
     }
 

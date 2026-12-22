@@ -130,7 +130,7 @@ internal sealed class TranslateShell : ImportRoot
         }
 
         bool newShell = false;
-        if (sh.IsNull)
+        if (sh.IsDefault)
         {
             b.MakeShell(ref sh);
             newShell = true;

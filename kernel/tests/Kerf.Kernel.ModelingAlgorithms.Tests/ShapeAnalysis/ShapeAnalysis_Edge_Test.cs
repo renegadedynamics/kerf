@@ -8,7 +8,7 @@ using Kerf.Engine.Healing.Analysis;
 using Kerf.Engine.Topology;
 using Kerf.Geometry;
 using Kerf.Topology;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -37,8 +37,8 @@ public class ShapeAnalysis_EdgeTest
         Vertex aFirstVertex = anAnalyzer.FirstVertex(anEdge);
         Vertex aLastVertex = anAnalyzer.LastVertex(anEdge);
 
-        Assert.False(aFirstVertex.IsNull);
-        Assert.False(aLastVertex.IsNull);
+        Assert.False(aFirstVertex.IsDefault);
+        Assert.False(aLastVertex.IsDefault);
     }
 
     [Fact]
@@ -71,11 +71,11 @@ public class ShapeAnalysis_EdgeTest
         Shape aBox = aMakeBox.Shape();
         Assert.True(aMakeBox.IsDone);
 
-        var aFaceExp = new Explorer(aBox, ShapeType.Face);
+        var aFaceExp = new Explorer(aBox, ShapeKind.Face);
         Assert.True(aFaceExp.More());
         Face aFace = ShapeCasts.Face(aFaceExp.Current());
 
-        var anEdgeExp = new Explorer(aFace, ShapeType.Edge);
+        var anEdgeExp = new Explorer(aFace, ShapeKind.Edge);
         Assert.True(anEdgeExp.More());
         Edge anEdge = ShapeCasts.Edge(anEdgeExp.Current());
 

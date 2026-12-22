@@ -231,7 +231,7 @@ internal sealed class SimpleOffset : Modification
         _vertexInfo.Clear();
 
         // Faces loop. Compute offset surface for each face.
-        var expSF = new Explorer(shape, ShapeType.Face);
+        var expSF = new Explorer(shape, ShapeKind.Face);
         for (; expSF.More(); expSF.Next())
         {
             Face currFace = ShapeCasts.Face(expSF.Current());
@@ -241,7 +241,7 @@ internal sealed class SimpleOffset : Modification
         // Iterate over edges to compute 3d curve.
         var edgeFaceMap =
             new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(shape, ShapeType.Edge, ShapeType.Face, edgeFaceMap);
+        Exploration.MapShapesAndAncestors(shape, ShapeKind.Edge, ShapeKind.Face, edgeFaceMap);
         for (int idx = 1; idx <= edgeFaceMap.Count; ++idx)
         {
             Edge currEdge = ShapeCasts.Edge(edgeFaceMap.KeyAt(idx - 1));
@@ -251,7 +251,7 @@ internal sealed class SimpleOffset : Modification
         // Iterate over vertices to compute new vertex.
         var vertexEdgeMap =
             new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(shape, ShapeType.Vertex, ShapeType.Edge, vertexEdgeMap);
+        Exploration.MapShapesAndAncestors(shape, ShapeKind.Vertex, ShapeKind.Edge, vertexEdgeMap);
         for (int idx = 1; idx <= vertexEdgeMap.Count; ++idx)
         {
             Vertex currVertex = ShapeCasts.Vertex(vertexEdgeMap.KeyAt(idx - 1));
@@ -325,7 +325,7 @@ internal sealed class SimpleOffset : Modification
 
         // Compute max tolerance. Vertex tolerance usage is taken from existing offset computation
         // algorithm. This piece of code significantly influences resulting performance.
-        double tol = Tool.MaxTolerance(edge, ShapeType.Vertex);
+        double tol = Tool.MaxTolerance(edge, ShapeKind.Vertex);
         BrepLibrary.BuildCurves3d(newEdge, tol);
 
         NewEdgeData ned = new();
@@ -417,8 +417,8 @@ internal sealed class SimpleOffset : Modification
             Point3D pntF = c3d.Value(f);
             Point3D pntL = c3d.Value(l);
 
-            double sqDistF = pntF.SquareDistanceTo(currPnt);
-            double sqDistL = pntL.SquareDistanceTo(currPnt);
+            double sqDistF = pntF.DistanceSquaredTo(currPnt);
+            double sqDistL = pntL.DistanceSquaredTo(currPnt);
 
             double minParam = f, maxParam = l;
             if (sqDistL < sqDistF)
@@ -460,7 +460,7 @@ internal sealed class SimpleOffset : Modification
         double sqMaxDist = 0.0;
         for (int i = 0; i <= (offsetPointVec.Count - 1); ++i)
         {
-            double sqDist = center.SquareDistanceTo(offsetPointVec[i]);
+            double sqDist = center.DistanceSquaredTo(offsetPointVec[i]);
             if (sqDist > sqMaxDist)
             {
                 sqMaxDist = sqDist;

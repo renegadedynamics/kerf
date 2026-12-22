@@ -63,10 +63,10 @@ internal class TrsfModification : Modification
         revWires = false;
         revFace = _trsf.IsNegative;
 
-        Transform3D lt = l.Transformation;
+        Transform3D lt = l.Transform;
         lt = lt.Inverted();
         lt = lt.Multiplied(_trsf);
-        lt = lt.Multiplied(l.Transformation);
+        lt = lt.Multiplied(l.Transform);
 
         s = (Surface)s.Transformed(lt);
 
@@ -92,7 +92,7 @@ internal class TrsfModification : Modification
         Transform3D trsf = _trsf;
         if (!loc.IsIdentity)
         {
-            trsf = loc.Transformation.Inverted() * trsf * loc.Transformation;
+            trsf = loc.Transform.Inverted() * trsf * loc.Transform;
         }
 
         triangulation = triangulation.Copy();
@@ -161,7 +161,7 @@ internal class TrsfModification : Modification
         Transform3D trsf = _trsf;
         if (!loc.IsIdentity)
         {
-            trsf = loc.Transformation.Inverted() * trsf * loc.Transformation;
+            trsf = loc.Transform.Inverted() * trsf * loc.Transform;
         }
 
         p = p.Copy();
@@ -250,10 +250,10 @@ internal class TrsfModification : Modification
         tol = Tool.Tolerance(e);
         tol *= Math.Abs(_trsf.ScaleFactor);
 
-        Transform3D lt = l.Transformation;
+        Transform3D lt = l.Transform;
         lt = lt.Inverted();
         lt = lt.Multiplied(_trsf);
-        lt = lt.Multiplied(l.Transformation);
+        lt = lt.Multiplied(l.Transform);
 
         if (c is not null)
         {
@@ -374,7 +374,7 @@ internal class TrsfModification : Modification
     /// <summary>The vertex's parameter on the edge, transformed with the edge's curve; false for a null vertex.</summary>
     public override bool NewParameter(in Vertex v, in Edge e, ref double p, ref double tol)
     {
-        if (v.IsNull)
+        if (v.IsDefault)
         {
             return false; // infinite edge may have Null vertex
         }

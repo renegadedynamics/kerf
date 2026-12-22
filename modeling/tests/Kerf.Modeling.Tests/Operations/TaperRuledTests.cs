@@ -14,8 +14,8 @@ public class TaperRuledTests
     private static Point3D P(double x, double y) => new(x, y, 0);
 
     private static Result<Part> Tapered(Face face, double length, double taper, Vector3D? slant = null) => slant is { } s
-        ? Extrude([face], s.Magnitude, new ExtrudeOptions { Taper = taper, Direction = s })
-        : Extrude([face], length, new ExtrudeOptions { Taper = taper });
+        ? Extrude([face], s.Magnitude, new ModelExtrudeOptions { Taper = Angle.FromDegrees(taper), Direction = s })
+        : Extrude([face], length, new ModelExtrudeOptions { Taper = Angle.FromDegrees(taper) });
 
     // The taper built clean, every wire's sides ruled, measured by the referee within `largest` (never past 1e-7), each
     // wire's solid holding its taper's volume within 1e-7 of it, relatively; the measured figures, by wire
@@ -138,9 +138,9 @@ public class TaperRuledTests
         Ruled(TaperProfiles.HalfDisc(), length, -60, 1e-12);
         var part = Tapered(TaperProfiles.HalfDisc(), length, -60).Value;
         Assert.Equal(4, part.Faces().Count);
-        Assert.Contains(part.Faces(), f => f.GeomType == GeomType.Cone);
+        Assert.Contains(part.Faces(), f => f.GeometryKind == GeometryKind.Cone);
         // The line's plane and the two caps
-        Assert.Equal(3, part.Faces().Count(f => f.GeomType == GeomType.Plane));
+        Assert.Equal(3, part.Faces().Count(f => f.GeometryKind == GeometryKind.Plane));
     }
 
     // ---- Adversarial cases ----
@@ -156,8 +156,8 @@ public class TaperRuledTests
     {
         // The crossing runs from the vertex as the root of the offset; the heights crowd towards it as the fit needs. At
         // 1e-3 rad the referee's own figure is 1.36e-7 (the spike's too), within the tolerance
-        var face = Face.Make(Wire.Make([Edge.MakeLine(P(-10, 0), P(0, 0)), Edge.MakeBezier(P(0, 0), P(5, 5 * Math.Tan(theta)), P(10, 5), P(10, 10)),
-                                        Edge.MakeLine(P(10, 10), P(-10, 10)), Edge.MakeLine(P(-10, 10), P(-10, 0))]));
+        var face = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(P(-10, 0), P(0, 0)).Value, new Bezier(P(0, 0), P(5, 5 * Math.Tan(theta)), P(10, 5), P(10, 10)).Edge,
+                                        global::Kerf.Construction.ShapeFactory.Line(P(10, 10), P(-10, 10)).Value, global::Kerf.Construction.ShapeFactory.Line(P(-10, 10), P(-10, 0)).Value]).Value).Value;
         var result = Tapered(face, 4, 5);
         Assert.True(result.IsSuccess);
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == ModelingDiagnostics.TaperApproximate);
@@ -175,8 +175,8 @@ public class TaperRuledTests
     {
         Point3D On(double a) => P(-10 * Math.Sin(theta) + 10 * Math.Sin(a + theta), 10 * Math.Cos(theta) - 10 * Math.Cos(a + theta));
         var top = On(Math.PI / 2);
-        var face = Face.Make(Wire.Make([Edge.MakeLine(P(-10, 0), P(0, 0)), Edge.MakeThreePointArc(On(0), On(Math.PI / 4), top),
-                                        Edge.MakeLine(top, P(-10, top.Y)), Edge.MakeLine(P(-10, top.Y), P(-10, 0))]));
+        var face = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(P(-10, 0), P(0, 0)).Value, new ThreePointArc(On(0), On(Math.PI / 4), top).Edge,
+                                        global::Kerf.Construction.ShapeFactory.Line(top, P(-10, top.Y)).Value, global::Kerf.Construction.ShapeFactory.Line(P(-10, top.Y), P(-10, 0)).Value]).Value).Value;
         Ruled(face, 4, taper, 6e-8);
     }
 
@@ -185,8 +185,8 @@ public class TaperRuledTests
     [InlineData(1, 4.26e-8)]
     public void A_tiny_line_between_two_Beziers_is_ruled(double taper, double largest)
     {
-        var face = Face.Make(Wire.Make([Edge.MakeBezier(P(-10, 0), P(-6, 6), P(-3, 8), P(0, 8)), Edge.MakeLine(P(0, 8), P(0.01, 8)),
-                                        Edge.MakeBezier(P(0.01, 8), P(3.01, 6), P(6.01, 3), P(10.01, 0)), Edge.MakeLine(P(10.01, 0), P(-10, 0))]));
+        var face = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([new Bezier(P(-10, 0), P(-6, 6), P(-3, 8), P(0, 8)).Edge, global::Kerf.Construction.ShapeFactory.Line(P(0, 8), P(0.01, 8)).Value,
+                                        new Bezier(P(0.01, 8), P(3.01, 6), P(6.01, 3), P(10.01, 0)).Edge, global::Kerf.Construction.ShapeFactory.Line(P(10.01, 0), P(-10, 0)).Value]).Value).Value;
         Ruled(face, 1, taper, largest);
     }
 
@@ -227,10 +227,10 @@ public class TaperRuledTests
         var face = name switch
         {
             "half disc" => TaperProfiles.HalfDisc(),
-            "disc" => Face.Make(Wire.MakeCircle(5)),
-            "plate with hole" => Face.MakeRect(20, 12).MakeHoles([Wire.MakeCircle(3)]),
-            "slot" => Face.Make(Wire.Make([Edge.MakeLine(P(-10, -2), P(10, -2)), Edge.MakeThreePointArc(P(10, -2), P(12, 0), P(10, 2)),
-                                           Edge.MakeLine(P(10, 2), P(-10, 2)), Edge.MakeThreePointArc(P(-10, 2), P(-12, 0), P(-10, -2))])),
+            "disc" => global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 5)).Value]).Value).Value,
+            "plate with hole" => global::Kerf.Construction.ShapeFactory.WithHoles(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-12 * 0.5, 12 * 0.5)), checkResult: true).Value, [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 3)).Value]).Value.Reversed()]).Value,
+            "slot" => global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(P(-10, -2), P(10, -2)).Value, new ThreePointArc(P(10, -2), P(12, 0), P(10, 2)).Edge,
+                                           global::Kerf.Construction.ShapeFactory.Line(P(10, 2), P(-10, 2)).Value, new ThreePointArc(P(-10, 2), P(-12, 0), P(-10, -2)).Edge]).Value).Value,
             "D" => Letter("D"),
             _ => TaperProfiles.ClosedSpline((10, 10), (-10, 10), (-10, -10), (10, -10)),
         };
@@ -256,11 +256,11 @@ public class TaperRuledTests
         var outline = new TaperOutline(TaperProfiles.Arch(), new Vector3D(0, 0, 4), 20, true);
         var deviation = new TaperOutline.Deviation(2e-5, 1e-5, 0.5);
         var how = SolidExtensions.TaperHow(outline, 0, false, "a free-form side's offset folds at an end it's carried on past", true, true);
-        var lofted = outline.Approximate(Solid.MakeBox(1, 1, 1), 0, deviation, 1e-6, 0.05, how, ruled: false);
+        var lofted = outline.Approximate(global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape, 0, deviation, 1e-6, 0.05, how, ruled: false);
         Assert.Contains("Its sides couldn't be ruled exactly, as a free-form side's offset folds at an end it's carried on past", lofted.Message);
         Assert.Contains("so Kerf lofted them to their outline offset at the far end, and a loft only approaches the taper's sides", lofted.Message);
         Assert.Contains("its loft strays", lofted.Message);
-        var ruled = outline.Approximate(Solid.MakeBox(1, 1, 1), 0, deviation, 1e-6, 0.05,
+        var ruled = outline.Approximate(global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape, 0, deviation, 1e-6, 0.05,
                                         SolidExtensions.TaperHow(outline, 0, true, null, true, true), ruled: true);
         Assert.Contains("its ruled solid strays", ruled.Message);
         Assert.Contains("Kerf ruled its sides exactly", ruled.Message);
@@ -290,16 +290,16 @@ public class TaperRuledTests
             "loop" => (TaperProfiles.ClosedSpline((10, 10), (-10, 10), (-10, -10), (10, -10)), 4, 10, null),
             "bumped sharp" => (Bumped(64, 4), 4, 5, null),
             "slanted half disc" => (TaperProfiles.HalfDisc(), 4, 5, slant),
-            "slanted disc" => (Face.Make(Wire.MakeCircle(5)), 4, -5, slant),
-            "slanted two holes" => (Face.MakeRect(30, 14).MakeHoles([Wire.MakeCircle(3).Moved(new Location(new Point3D(-7, 0, 0))),
-                                                                     Wire.MakeCircle(2).Moved(new Location(new Point3D(7, 1, 0)))]), 4, 5, slant),
+            "slanted disc" => (global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 5)).Value]).Value).Value, 4, -5, slant),
+            "slanted two holes" => (global::Kerf.Construction.ShapeFactory.WithHoles(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-30 * 0.5, 30 * 0.5), new Interval(-14 * 0.5, 14 * 0.5)), checkResult: true).Value, [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 3)).Value]).Value.Moved(Placement.At(new Point3D(-7, 0, 0))).Reversed(),
+                                                                     global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 2)).Value]).Value.Moved(Placement.At(new Point3D(7, 1, 0))).Reversed()]).Value, 4, 5, slant),
             _ => (TaperProfiles.Blob(), 4, 5, slant),
         };
         var part = Tapered(face, length, taper, direction).Value;
         var height = (direction ?? new Vector3D(0, 0, length)).Z;
-        var top = part.Faces().Where(f => f.GeomType == GeomType.Plane && Math.Abs(f.Center().Z - height) < 1e-6).ToList();
+        var top = part.Faces().Where(f => f.GeometryKind == GeometryKind.Plane && Math.Abs(f.Center().Z - height) < 1e-6).ToList();
         Assert.Single(top);
-        var shelled = Offset(part, -0.05, new OffsetOptions { Openings = [.. top] });
+        var shelled = Offset(part, -0.05, new ModelOffsetOptions { Openings = [.. top] });
         Assert.True(shelled.IsSuccess, shelled.Error?.Message);
         Assert.True(shelled.Value.IsValid);
         // Thin walls: about the sides' and the bottom's area times the thickness
@@ -312,7 +312,7 @@ public class TaperRuledTests
         // The K3d review: the kernel's offset with sharp corners puts a crescent's horn (a convex arc meeting a concave one
         // nearly tangent) 0.09 mm from where the two offset circles cross. Measured against it, the ruled crescent slanted
         // (1, 0, 4) at −0.1° and −1° was refused. The referee works its section out on its own (decision 2931): clean
-        var crescent = Face.Make(Wire.Make([Edge.MakeThreePointArc(P(0, -5), P(6, 0), P(0, 5)), Edge.MakeThreePointArc(P(0, 5), P(3, 0), P(0, -5))]));
+        var crescent = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([new ThreePointArc(P(0, -5), P(6, 0), P(0, 5)).Edge, new ThreePointArc(P(0, 5), P(3, 0), P(0, -5)).Edge]).Value).Value;
         foreach (var taper in new[] { -0.1, -1.0, 1.0 })
             Ruled(crescent, 4, taper, 1e-9, new Vector3D(1, 0, 4));
     }
@@ -332,8 +332,8 @@ public class TaperRuledTests
         // The K3d re-check: the Bézier's offset crosses the line's several times within 2.4e-3 to 2.4e-2 of the vertex,
         // closer than the referee's first scan's steps, so it measured against the wrong crossing and refused right tapers
         // as 0.123 mm off. The scan refines where the offsets come close and keeps the crossing nearest the vertex
-        var face = Face.Make(Wire.Make([Edge.MakeLine(P(-10, 0), P(0, 0)), Edge.MakeBezier(P(0, 0), P(4, 4 * Math.Tan(theta)), P(8, -dip), P(10, 10)),
-                                        Edge.MakeLine(P(10, 10), P(-10, 10)), Edge.MakeLine(P(-10, 10), P(-10, 0))]));
+        var face = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(P(-10, 0), P(0, 0)).Value, new Bezier(P(0, 0), P(4, 4 * Math.Tan(theta)), P(8, -dip), P(10, 10)).Edge,
+                                        global::Kerf.Construction.ShapeFactory.Line(P(10, 10), P(-10, 10)).Value, global::Kerf.Construction.ShapeFactory.Line(P(-10, 10), P(-10, 0)).Value]).Value).Value;
         Ruled(face, 2, taper, 8e-8);
     }
 
@@ -344,8 +344,8 @@ public class TaperRuledTests
         // at the edge's end for a little way past it, and the loft it fell back on failed as well, saying both. Each side is
         // now carried on from its very end round its circle of curvature (decision 2936), and the corner's crossing is
         // found. (No taper of the K3e sweep falls back on the loft any more; its words are tested above, directly)
-        var face = Face.Make(Wire.Make([Edge.MakeBezier(P(-10, 0), P(-5, -3), P(-5 * Math.Cos(1e-6), -5 * Math.Sin(1e-6)), P(0, 0)),
-                                        Edge.MakeBezier(P(0, 0), P(5, 0), P(10, 5), P(10, 10)), Edge.MakeLine(P(10, 10), P(-10, 10)), Edge.MakeLine(P(-10, 10), P(-10, 0))]));
+        var face = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([new Bezier(P(-10, 0), P(-5, -3), P(-5 * Math.Cos(1e-6), -5 * Math.Sin(1e-6)), P(0, 0)).Edge,
+                                        new Bezier(P(0, 0), P(5, 0), P(10, 5), P(10, 10)).Edge, global::Kerf.Construction.ShapeFactory.Line(P(10, 10), P(-10, 10)).Value, global::Kerf.Construction.ShapeFactory.Line(P(-10, 10), P(-10, 0)).Value]).Value).Value;
         Ruled(face, 4, 5, 8e-8);
     }
 
@@ -365,7 +365,7 @@ public class TaperRuledTests
         // Liberation Sans's tP: at a limit of 5e-8 the t's ruled sides (3.5e-8) are accepted and the P's (6.3e-8) refused,
         // whichever order the faces come in; the refusal says which of them it is
         var (t, p) = (TaperProfiles.Letters("tP")[0], TaperProfiles.Letters("tP")[1]);
-        var options = new ExtrudeOptions { Taper = 1, TaperDeviationLimit = 5e-8 };
+        var options = new ModelExtrudeOptions { Taper = Angle.FromDegrees(1), MaxTaperDeviation = 5e-8 };
         Assert.Equal(1, FaceOf(Extrude([t, p], 1, options)));
         Assert.Equal(0, FaceOf(Extrude([p, t], 1, options)));
     }
@@ -375,25 +375,24 @@ public class TaperRuledTests
     {
         // A plate with a square window, drafted, and the blob standing in the window as a face of its own, ruled: refused at
         // a limit of 1e-9, naming the blob by its place among the faces given
-        var plate = Face.MakeRect(60, 60).MakeHoles([Wire.MakeRect(40, 44)]);
+        var plate = global::Kerf.Construction.ShapeFactory.WithHoles(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-60 * 0.5, 60 * 0.5), new Interval(-60 * 0.5, 60 * 0.5)), checkResult: true).Value, [global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(40 / 2.0, 44 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(40 / 2.0, 44 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(40 / -2.0, 44 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(40 / -2.0, 44 / 2.0, 0))], closed: true).Value]).Value;
         var blob = TaperProfiles.Blob();
-        var options = new ExtrudeOptions { Taper = 10, TaperDeviationLimit = 1e-9 };
+        var options = new ModelExtrudeOptions { Taper = Angle.FromDegrees(10), MaxTaperDeviation = 1e-9 };
         Assert.Equal(1, FaceOf(Extrude([plate, blob], 4, options)));
         Assert.Equal(0, FaceOf(Extrude([blob, plate], 4, options)));
     }
 
     [Fact]
-    public void The_warning_names_its_face_too_and_the_shorthand_names_none()
+    public void The_warning_names_its_face_too()
     {
         var deviation = new TaperOutline.Deviation(2e-5, 1e-5, 0.5);
         var how = "Kerf lofted its sides";
         var given = new TaperOutline(TaperProfiles.Arch(), new Vector3D(0, 0, 4), 20, true, face: 2);
-        Assert.True(given.Approximate(Solid.MakeBox(1, 1, 1), 0, deviation, 1e-6, 0.05, how, ruled: false).TryGetValue("face", out var face));
+        Assert.True(given.Approximate(global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape, 0, deviation, 1e-6, 0.05, how, ruled: false).TryGetValue("face", out var face));
         Assert.Equal(2, face);
         var alone = new TaperOutline(TaperProfiles.Arch(), new Vector3D(0, 0, 4), 20, true);
-        Assert.False(alone.Approximate(Solid.MakeBox(1, 1, 1), 0, deviation, 1e-6, 0.05, how, ruled: false).TryGetValue("face", out _));
-        var shorthand = Assert.Throws<ModelingException>(() => Solid.ExtrudeTaper(TaperProfiles.Letters("t")[0], new Vector3D(0, 0, 1), 1, deviationLimit: 1e-9));
-        Assert.False(shorthand.Error.TryGetValue("face", out _));
+        Assert.False(alone.Approximate(global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape, 0, deviation, 1e-6, 0.05, how, ruled: false).TryGetValue("face", out _));
+        // The shorthand, Solid.ExtrudeTaper, which named no face, has no public route (decision 3039)
     }
 
     // ---- The record (decision 2930) ----
@@ -437,10 +436,10 @@ public class TaperRuledTests
         var profile = TaperProfiles.HalfDisc();
         var outline = new TaperOutline(profile, new Vector3D(0, 0, 5.5), -60, true);
         var pieces = outline.Ruled(0);
-        var wire = profile.OuterWire();
+        var wire = profile.OuterWire().Value;
         var whole = outline.RuledRecord(0, pieces, wire, profile)!;
         Assert.True(whole.KeepsAllOf([profile], pieces.Solid, everyPiece: true));
-        var first = pieces.Modified.Keys.First(k => k.Type == ShapeType.Edge);
+        var first = pieces.Modified.Keys.First(k => k.Type == ShapeKind.Edge);
         var lacking = pieces with { Modified = new(pieces.Modified.Where(p => !p.Key.IsSame(first)), ShapeComparer.Same) };
         var partial = outline.RuledRecord(0, lacking, wire, profile)!;
         Assert.False(partial.KeepsAllOf([profile], pieces.Solid, everyPiece: true));

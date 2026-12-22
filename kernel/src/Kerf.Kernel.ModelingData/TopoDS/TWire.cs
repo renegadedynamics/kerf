@@ -9,7 +9,7 @@ namespace Kerf.Engine.Topology;
 internal class TWire : TShape
 {
     /// <summary>An empty TWire.</summary>
-    public TWire() : base(global::Kerf.Topology.ShapeType.Wire)
+    public TWire() : base(global::Kerf.Topology.ShapeKind.Wire)
     {
     }
 

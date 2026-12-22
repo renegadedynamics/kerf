@@ -1,0 +1,3 @@
+cyl False 0 error mesh.too-large: The mesh would have more than 10000 triangles: the deflection is too fine for this shape, or the limit, MeshOptions.MaxTriangles, too low.
+sphere False 0 error mesh.too-large: The mesh would have more than 10000 triangles: the deflection is too fine for this shape, or the limit, MeshOptions.MaxTriangles, too low.
+exit 0

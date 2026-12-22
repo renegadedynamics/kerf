@@ -10,7 +10,7 @@ using Kerf.Engine.Healing.Checks;
 using Kerf.Engine.Topology;
 using Kerf.Geometry;
 using Kerf.Topology;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -24,7 +24,7 @@ public class BRepFilletAPI_MakeChamferTests
         Shape aBox = aBoxMaker.Shape();
         Assert.True(aBoxMaker.IsDone);
 
-        Explorer anExp = new(aBox, ShapeType.Edge);
+        Explorer anExp = new(aBox, ShapeKind.Edge);
         Assert.True(anExp.More());
         Edge anEdge = ShapeCasts.Edge(anExp.Current());
 
@@ -44,9 +44,9 @@ public class BRepFilletAPI_MakeChamferTests
         Assert.True(aBoxMaker.IsDone);
 
         IndexedMap<Shape, NCollection_List<Shape>> anEdgeFaceMap = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(aBox, ShapeType.Edge, ShapeType.Face, anEdgeFaceMap);
+        Exploration.MapShapesAndAncestors(aBox, ShapeKind.Edge, ShapeKind.Face, anEdgeFaceMap);
 
-        Explorer anExp = new(aBox, ShapeType.Edge);
+        Explorer anExp = new(aBox, ShapeKind.Edge);
         Assert.True(anExp.More());
         Edge anEdge = ShapeCasts.Edge(anExp.Current());
         Face aFace = ShapeCasts.Face(anEdgeFaceMap.GetValue(anEdge).First());
@@ -66,7 +66,7 @@ public class BRepFilletAPI_MakeChamferTests
         Shape aBox = aBoxMaker.Shape();
         Assert.True(aBoxMaker.IsDone);
 
-        Explorer anExp = new(aBox, ShapeType.Edge);
+        Explorer anExp = new(aBox, ShapeKind.Edge);
         Assert.True(anExp.More());
         Edge anEdge = ShapeCasts.Edge(anExp.Current());
 
@@ -76,7 +76,7 @@ public class BRepFilletAPI_MakeChamferTests
         Assert.True(aChamfer.IsDone);
 
         int aFaceCount = 0;
-        for (Explorer aFaceExp = new(aResult, ShapeType.Face); aFaceExp.More(); aFaceExp.Next())
+        for (Explorer aFaceExp = new(aResult, ShapeKind.Face); aFaceExp.More(); aFaceExp.Next())
         {
             aFaceCount++;
         }
@@ -102,14 +102,14 @@ public class BRepFilletAPI_MakeChamferTests
         Shape aFused = aFuse.Shape();
 
         IndexedMap<Shape, NCollection_List<Shape>> aVtxFaceMap = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(aFused, ShapeType.Vertex, ShapeType.Face, aVtxFaceMap);
+        Exploration.MapShapesAndAncestors(aFused, ShapeKind.Vertex, ShapeKind.Face, aVtxFaceMap);
         IndexedMap<Shape, NCollection_List<Shape>> anEdgeFaceMap = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(aFused, ShapeType.Edge, ShapeType.Face, anEdgeFaceMap);
+        Exploration.MapShapesAndAncestors(aFused, ShapeKind.Edge, ShapeKind.Face, anEdgeFaceMap);
 
         // Select edges at vertices with 3+ adjacent faces (complex topology).
         MakeChamfer aChamfer = new(aFused);
         int anEdgeCount = 0;
-        for (Explorer anEdgeExp = new(aFused, ShapeType.Edge); anEdgeExp.More() && anEdgeCount < 4; anEdgeExp.Next())
+        for (Explorer anEdgeExp = new(aFused, ShapeKind.Edge); anEdgeExp.More() && anEdgeCount < 4; anEdgeExp.Next())
         {
             Edge anEdge = ShapeCasts.Edge(anEdgeExp.Current());
             if (!anEdgeFaceMap.ContainsKey(anEdge) || anEdgeFaceMap.GetValue(anEdge).IsEmpty())
@@ -117,7 +117,7 @@ public class BRepFilletAPI_MakeChamferTests
                 continue;
             }
             bool hasComplexVertex = false;
-            for (Explorer aVtxExp = new(anEdge, ShapeType.Vertex); aVtxExp.More(); aVtxExp.Next())
+            for (Explorer aVtxExp = new(anEdge, ShapeKind.Vertex); aVtxExp.More(); aVtxExp.Next())
             {
                 if (aVtxFaceMap.ContainsKey(aVtxExp.Current()) && aVtxFaceMap.GetValue(aVtxExp.Current()).Size() >= 3)
                 {
@@ -166,7 +166,7 @@ public class BRepFilletAPI_MakeChamferTests
         for (int i = 0; i < 3; ++i)
         {
             IndexedSet<Shape> anEdgeMap = new(ShapeHasher.Instance);
-            Exploration.MapShapes(aShape, ShapeType.Edge, anEdgeMap);
+            Exploration.MapShapes(aShape, ShapeKind.Edge, anEdgeMap);
             if (anEdgeMap.Count == 0)
             {
                 break;

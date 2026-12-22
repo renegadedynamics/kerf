@@ -36,7 +36,7 @@ internal sealed class EllipseGrid2D : Geom2dGridEvalGrid2D.ICurveEvaluator
         NCollection_Array1<Point2D> result = new(1, nb);
 
         Ellipse2D elips = _geom.Ellipse;
-        Point2D center = elips.Location;
+        Point2D center = elips.Origin;
         Direction2D xDir = elips.XAxis.Direction;
         Direction2D yDir = elips.YAxis.Direction;
         double majR = elips.MajorRadius;
@@ -75,7 +75,7 @@ internal sealed class EllipseGrid2D : Geom2dGridEvalGrid2D.ICurveEvaluator
         NCollection_Array1<Curve2D.ResD1> result = new(1, nb);
 
         Ellipse2D elips = _geom.Ellipse;
-        Point2D center = elips.Location;
+        Point2D center = elips.Origin;
         Direction2D xDir = elips.XAxis.Direction;
         Direction2D yDir = elips.YAxis.Direction;
         double majR = elips.MajorRadius;
@@ -118,7 +118,7 @@ internal sealed class EllipseGrid2D : Geom2dGridEvalGrid2D.ICurveEvaluator
         NCollection_Array1<Curve2D.ResD2> result = new(1, nb);
 
         Ellipse2D elips = _geom.Ellipse;
-        Point2D center = elips.Location;
+        Point2D center = elips.Origin;
         Direction2D xDir = elips.XAxis.Direction;
         Direction2D yDir = elips.YAxis.Direction;
         double majR = elips.MajorRadius;
@@ -163,7 +163,7 @@ internal sealed class EllipseGrid2D : Geom2dGridEvalGrid2D.ICurveEvaluator
         NCollection_Array1<Curve2D.ResD3> result = new(1, nb);
 
         Ellipse2D elips = _geom.Ellipse;
-        Point2D center = elips.Location;
+        Point2D center = elips.Origin;
         Direction2D xDir = elips.XAxis.Direction;
         Direction2D yDir = elips.YAxis.Direction;
         double majR = elips.MajorRadius;

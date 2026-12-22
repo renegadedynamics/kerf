@@ -68,7 +68,7 @@ internal class TransferParametersProjAnalysis : TransferParametersAnalysis
             return;
         }
 
-        if (f.IsNull)
+        if (f.IsDefault)
         {
             return;
         }
@@ -169,7 +169,7 @@ internal class TransferParametersProjAnalysis : TransferParametersAnalysis
         double              ppar;
         if (to2d)
         {
-            Point3D                   p1   = _curve!.Value(param).Transformed(_location.Inverted().Transformation);
+            Point3D                   p1   = _curve!.Value(param).Transformed(_location.Inverted().Transform);
             SurfaceAdaptorBase        adS  = _ac3d.GetSurface()!;
             CurveAdaptor2D      ac2d = new CurveAdaptor2D(_curve2d!, first, last);
             CurveOnSurface ad1  = new CurveOnSurface(ac2d, adS);
@@ -178,7 +178,7 @@ internal class TransferParametersProjAnalysis : TransferParametersAnalysis
         }
         else
         {
-            Point3D p1 = _ac3d.Value(param).Transformed(_location.Transformation);
+            Point3D p1 = _ac3d.Value(param).Transformed(_location.Transform);
             projDev   = sac.Project(_curve!, p1, _precision, out _, out ppar, first, last, false);
             linDev    = p1.DistanceTo(_curve!.Value(linPar));
         }
@@ -285,14 +285,14 @@ internal class TransferParametersProjAnalysis : TransferParametersAnalysis
 
         if (is2d)
         {
-            p1 = _ac3d.Value(firstPar).Transformed(_location.Transformation);
+            p1 = _ac3d.Value(firstPar).Transformed(_location.Transform);
             if (Kerf.Engine.Foundation.Precision.IsInfinite(p1.X) || Kerf.Engine.Foundation.Precision.IsInfinite(p1.Y) || Kerf.Engine.Foundation.Precision.IsInfinite(p1.Z))
             {
                 b.SameRange(newEdge, false);
                 return;
             }
 
-            p2 = _ac3d.Value(lastPar).Transformed(_location.Transformation);
+            p2 = _ac3d.Value(lastPar).Transformed(_location.Transform);
             if (Kerf.Engine.Foundation.Precision.IsInfinite(p2.X) || Kerf.Engine.Foundation.Precision.IsInfinite(p2.Y) || Kerf.Engine.Foundation.Precision.IsInfinite(p2.Z))
             {
                 b.SameRange(newEdge, false);
@@ -367,8 +367,8 @@ internal class TransferParametersProjAnalysis : TransferParametersAnalysis
                     double            first = toGC.First();
                     double            last  = toGC.Last();
                     double            len   = last - first;
-                    Point3D            ploc1 = p1.Transformed(loc.Transformation);
-                    Point3D            ploc2 = p2.Transformed(loc.Transformation);
+                    Point3D            ploc1 = p1.Transformed(loc.Transform);
+                    Point3D            ploc2 = p2.Transformed(loc.Transform);
                     CurveAdaptor gac   = new CurveAdaptor(c3d, first, last);
                     // CATIA bplseitli.model FAC1155 - Copy: protection for degenerated edges(3d case for
                     // symmetry)
@@ -441,8 +441,8 @@ internal class TransferParametersProjAnalysis : TransferParametersAnalysis
 
                 // gp_Pnt p1 = Ad1.Value(prevPar);
                 // gp_Pnt p2 = Ad1.Value(currPar);
-                Point3D ploc1 = p1.Transformed(loc.Transformation);
-                Point3D ploc2 = p2.Transformed(loc.Transformation);
+                Point3D ploc1 = p1.Transformed(loc.Transform);
+                Point3D ploc2 = p2.Transformed(loc.Transform);
                 // CATIA bplseitli.model FAC1155 - Copy: protection for degenerated edges
                 double linFirst = first + alpha * len;
                 double linLast  = first + beta * len;
@@ -545,7 +545,7 @@ internal class TransferParametersProjAnalysis : TransferParametersAnalysis
     public static Vertex CopyNMVertex(in Vertex v, in Edge toedge, in Edge fromedge)
     {
         Vertex anewV = InternalCopyNMVertex(v, toedge, fromedge);
-        if (!anewV.IsNull)
+        if (!anewV.IsDefault)
         {
             anewV.TShape()!.FreezeGraph();
         }
@@ -561,7 +561,7 @@ internal class TransferParametersProjAnalysis : TransferParametersAnalysis
     public static Vertex CopyNMVertex(in Vertex v, in Face toFace, in Face fromFace)
     {
         Vertex anewV = InternalCopyNMVertex(v, toFace, fromFace);
-        if (!anewV.IsNull)
+        if (!anewV.IsDefault)
         {
             anewV.TShape()!.FreezeGraph();
         }
@@ -579,7 +579,7 @@ internal class TransferParametersProjAnalysis : TransferParametersAnalysis
         }
 
         Curve3D? c1 = Tool.Curve(fromedge, out Placement fromLoc, out double f1, out double l1);
-        fromLoc        = fromLoc.Predivided(v.Placement);
+        fromLoc        = fromLoc.LeftDivided(v.Placement);
 
         Curve3D? c2 = Tool.Curve(toedge, out double f2, out double l2);
 
@@ -627,7 +627,7 @@ internal class TransferParametersProjAnalysis : TransferParametersAnalysis
                         continue;
                     }
 
-                    Placement l       = fromGC.Location().Predivided(v.Placement);
+                    Placement l       = fromGC.Location().LeftDivided(v.Placement);
                     Surface?   surface1 = fromGC.Surface();
                     Curve2D?   ac2d1    = fromGC.PCurve();
                     if (pr.IsPointOnCurveOnSurface(ac2d1, surface1, l))
@@ -689,13 +689,13 @@ internal class TransferParametersProjAnalysis : TransferParametersAnalysis
                 continue;
             }
 
-            Placement l = (toLoc * toGC.Location()).Predivided(v.Placement);
+            Placement l = (toLoc * toGC.Location()).LeftDivided(v.Placement);
             // aL.Predivided(theV.Location());
             Surface surface1 = toGC.Surface()!;
             Curve2D ac2d1    = toGC.PCurve()!;
             Point2D     p2d     = ac2d1.Value(apar);
             Point3D       p3d     = surface1.Value(p2d.X, p2d.Y);
-            p3d = p3d.Transformed(l.Transformation);
+            p3d = p3d.Transformed(l.Transform);
             double adist = pv.DistanceTo(p3d);
             if (adist > tol)
             {
@@ -723,7 +723,7 @@ internal class TransferParametersProjAnalysis : TransferParametersAnalysis
 
         Surface? fromSurf = Tool.Surface(fromFace, out Placement fromLoc);
         Surface? toSurf   = Tool.Surface(toFace, out Placement toLoc);
-        fromLoc                = fromLoc.Predivided(v.Placement);
+        fromLoc                = fromLoc.LeftDivided(v.Placement);
 
         anewV      = ShapeCasts.Vertex(v.EmptyCopied());
         Point3D apv = Tool.Pnt(anewV);

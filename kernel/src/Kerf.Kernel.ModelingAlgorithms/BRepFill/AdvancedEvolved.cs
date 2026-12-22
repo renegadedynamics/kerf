@@ -134,7 +134,7 @@ internal sealed class AdvancedEvolved
         _profile = profile;
 
         IndexedMap<Shape, NCollection_List<Shape>> mvep = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(profile, ShapeType.Vertex, ShapeType.Edge, mvep);
+        Exploration.MapShapesAndAncestors(profile, ShapeKind.Vertex, ShapeKind.Edge, mvep);
 
         Vector3D n2 = new();
         Point3D loc = new();
@@ -161,9 +161,9 @@ internal sealed class AdvancedEvolved
             ac1.D1(par1, out Point3D p, out Vector3D t1);
             ac1.D1(par2, out p, out Vector3D t2); // OCCT: anAC1, not anAC2
 
-            n2 = t1.Crossed(t2);
+            n2 = t1.Cross(t2);
 
-            if (n2.SquareMagnitude > global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+            if (n2.MagnitudeSquared > global::Kerf.Engine.Foundation.Precision.SquareConfusion())
             {
                 loc = Tool.Pnt(vc);
                 break;
@@ -173,7 +173,7 @@ internal sealed class AdvancedEvolved
         DistanceShapeShape extr = new();
         extr.LoadS1(spine);
 
-        if (n2.SquareMagnitude > global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+        if (n2.MagnitudeSquared > global::Kerf.Engine.Foundation.Precision.SquareConfusion())
         {
             Plane3D pln = new(loc, new Direction3D(n2));
             LibraryMakeFace mf = new(pln, profile);
@@ -230,7 +230,7 @@ internal sealed class AdvancedEvolved
                     Vertex v = ShapeCasts.Vertex(extr.SupportOnShape1(idxMin));
                     IndexedMap<Shape, NCollection_List<Shape>> mves =
                         new(ShapeHasher.Instance);
-                    Exploration.MapShapesAndAncestors(spine, ShapeType.Vertex, ShapeType.Edge, mves);
+                    Exploration.MapShapesAndAncestors(spine, ShapeKind.Vertex, ShapeKind.Edge, mves);
 
                     NCollection_List<Shape> le = mves.GetValue(v);
 
@@ -246,11 +246,11 @@ internal sealed class AdvancedEvolved
                     ac1.D1(par2, out p, out Vector3D t2); // OCCT: anAC1, not anAC2
 
                     // Find minimal sine
-                    double sqT1 = Max(t1.SquareMagnitude, 1.0 / global::Kerf.Engine.Foundation.Precision.Infinite());
-                    double sqT2 = Max(t2.SquareMagnitude, 1.0 / global::Kerf.Engine.Foundation.Precision.Infinite());
+                    double sqT1 = Max(t1.MagnitudeSquared, 1.0 / global::Kerf.Engine.Foundation.Precision.Infinite());
+                    double sqT2 = Max(t2.MagnitudeSquared, 1.0 / global::Kerf.Engine.Foundation.Precision.Infinite());
 
-                    double sqSin1 = t1.CrossSquareMagnitude(n2) / sqT1;
-                    double sqSin2 = t2.CrossSquareMagnitude(n2) / sqT2;
+                    double sqSin1 = t1.CrossMagnitudeSquared(n2) / sqT1;
+                    double sqSin2 = t2.CrossMagnitudeSquared(n2) / sqT2;
 
                     if (sqSin1 < sqSin2)
                     {
@@ -302,7 +302,7 @@ internal sealed class AdvancedEvolved
                     Vertex v = ShapeCasts.Vertex(extr.SupportOnShape2(idxMin));
                     IndexedMap<Shape, NCollection_List<Shape>> mves =
                         new(ShapeHasher.Instance);
-                    Exploration.MapShapesAndAncestors(profile, ShapeType.Vertex, ShapeType.Edge, mves);
+                    Exploration.MapShapesAndAncestors(profile, ShapeKind.Vertex, ShapeKind.Edge, mves);
 
                     NCollection_List<Shape> le = mves.GetValue(v);
 
@@ -318,8 +318,8 @@ internal sealed class AdvancedEvolved
                     ac1.D1(par2, out p, out Vector3D t2); // OCCT: anAC1, not anAC2
 
                     // Find maximal cosine
-                    double sqT1 = t1.SquareMagnitude;
-                    double sqT2 = t2.SquareMagnitude;
+                    double sqT1 = t1.MagnitudeSquared;
+                    double sqT2 = t2.MagnitudeSquared;
 
                     if (sqT1 < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
                     {
@@ -453,12 +453,12 @@ internal sealed class AdvancedEvolved
 
             Shell shell = new();
             IndexedSet<Shape> mfLids = new(ShapeHasher.Instance);
-            Exploration.MapShapes(_topBottom, ShapeType.Face, mfLids);
+            Exploration.MapShapes(_topBottom, ShapeKind.Face, mfLids);
 
-            for (Explorer exp = new(_result, ShapeType.Face); exp.More(); exp.Next())
+            for (Explorer exp = new(_result, ShapeKind.Face); exp.More(); exp.Next())
             {
                 BrepBuilder bb = new();
-                if (shell.IsNull)
+                if (shell.IsDefault)
                 {
                     bb.MakeShell(ref shell);
                 }
@@ -472,7 +472,7 @@ internal sealed class AdvancedEvolved
                 bb.Add(shell, f);
             }
 
-            if (!shell.IsNull)
+            if (!shell.IsDefault)
             {
                 _result = shell;
             }
@@ -514,7 +514,7 @@ internal sealed class AdvancedEvolved
 
     private void GetLids()
     {
-        if (_pipeShell.IsNull)
+        if (_pipeShell.IsDefault)
         {
             return;
         }
@@ -543,14 +543,14 @@ internal sealed class AdvancedEvolved
         // Square of the default angular tolerance in
         // BOPAlgo_Tools::EdgesToWires(...) and BOPAlgo_Tools::WiresToFaces(...) methods
         double sqAnguarTol = tol * tol / sqDiag;
-        Direction3D normal = surf.Position.Direction;
+        Direction3D normal = surf.CoordinateSystem.ZDirection;
 
         // Obtain free-edges from myPipeShell. All edges must be planar
         // and parallel to the plane of mySpine
 
         IndexedMap<Shape, NCollection_List<Shape>> mapEF = new(ShapeHasher.Instance);
 
-        Exploration.MapShapesAndAncestors(_pipeShell, ShapeType.Edge, ShapeType.Face, mapEF);
+        Exploration.MapShapesAndAncestors(_pipeShell, ShapeKind.Edge, ShapeKind.Face, mapEF);
 
         NCollection_List<Shape> le = new();
 
@@ -575,7 +575,7 @@ internal sealed class AdvancedEvolved
 
             ac.D1(0.5 * (ac.FirstParameter() + ac.LastParameter()), out Point3D ptmp, out Vector3D tan);
 
-            double sqModulus = tan.SquareMagnitude;
+            double sqModulus = tan.MagnitudeSquared;
             if (sqModulus < global::Kerf.Engine.Foundation.Precision.Confusion())
             {
                 continue;
@@ -625,15 +625,15 @@ internal sealed class AdvancedEvolved
             // Check orientation
 
             IndexedSet<Shape> mapV = new(ShapeHasher.Instance);
-            Exploration.MapShapes(_pipeShell, ShapeType.Vertex, mapV);
-            Explorer exp = new(compFS, ShapeType.Face);
+            Exploration.MapShapes(_pipeShell, ShapeKind.Vertex, mapV);
+            Explorer exp = new(compFS, ShapeKind.Face);
             for (; exp.More(); exp.Next())
             {
                 Face f = ShapeCasts.Face(exp.Current());
                 // OCCT dereferences the down-cast plane without a check.
                 PlaneSurface pln = Tool.Surface(f) as PlaneSurface ?? throw new NullReferenceException();
-                Xyz norm = pln.Position.Direction.XYZ();
-                Xyz locP = pln.Position.Location.XYZ();
+                Xyz norm = pln.CoordinateSystem.ZDirection.XYZ();
+                Xyz locP = pln.CoordinateSystem.Origin.XYZ();
 
                 bool isFound = false;
 
@@ -696,7 +696,7 @@ internal sealed class AdvancedEvolved
         NCollection_List<Shape> lf = new(), lSplits = new();
         Explorer expF = new();
 
-        for (expF.Init(_pipeShell, ShapeType.Face); expF.More(); expF.Next())
+        for (expF.Init(_pipeShell, ShapeKind.Face); expF.More(); expF.Next())
         {
             Face f = ShapeCasts.Face(expF.Current());
             if (!mapF.Add(f))
@@ -722,7 +722,7 @@ internal sealed class AdvancedEvolved
 
         lf.Clear();
         mapF.Clear();
-        for (expF.Init(_pipeShell, ShapeType.Face); expF.More(); expF.Next())
+        for (expF.Init(_pipeShell, ShapeKind.Face); expF.More(); expF.Next())
         {
             Face f = ShapeCasts.Face(expF.Current());
             if (!mapF.Add(f))
@@ -733,7 +733,7 @@ internal sealed class AdvancedEvolved
             lf.Append(f);
         }
 
-        if (!_topBottom.IsNull)
+        if (!_topBottom.IsDefault)
         {
             Iterator itLids = new(_topBottom);
             for (; itLids.More(); itLids.Next())
@@ -787,7 +787,7 @@ internal sealed class AdvancedEvolved
     private void ExtractOuterSolid(ref Shape shape, NCollection_List<Shape> argsList)
     {
         IndexedMap<Shape, NCollection_List<Shape>> mapS = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(shape, ShapeType.Face, ShapeType.Solid, mapS);
+        Exploration.MapShapesAndAncestors(shape, ShapeKind.Face, ShapeKind.Solid, mapS);
 
         // theArgsList.Clear();
         NCollection_List<Shape> newList = new();
@@ -857,7 +857,7 @@ internal sealed class AdvancedEvolved
         Explorer expSo = new();
         for (int i = 0; i < 2; i++)
         {
-            expSo.Init(resShape, ShapeType.Solid);
+            expSo.Init(resShape, ShapeKind.Solid);
             if (!expSo.More())
             {
                 // No any solids
@@ -888,7 +888,7 @@ internal sealed class AdvancedEvolved
 
         // Look for all solids containing lids
         {
-            expSo.Init(resShape, ShapeType.Solid);
+            expSo.Init(resShape, ShapeKind.Solid);
             for (; expSo.More(); expSo.Next())
             {
                 Solid sol = ShapeCasts.Solid(expSo.Current());
@@ -896,7 +896,7 @@ internal sealed class AdvancedEvolved
                 Exploration.MapShapes(sol, mapF);
 
                 bool areThereLids = false;
-                Explorer expLids = new(_topBottom, ShapeType.Face);
+                Explorer expLids = new(_topBottom, ShapeKind.Face);
                 for (; expLids.More(); expLids.Next())
                 {
                     areThereLids = true;
@@ -909,7 +909,7 @@ internal sealed class AdvancedEvolved
 
                     Face fSol = ShapeCasts.Face(mapF[fIdx - 1]);
 
-                    if (fSol.IsEqual(fLid))
+                    if (fSol.IsSameAndOriented(fLid))
                     {
                         solidList.Append(sol);
                     }
@@ -938,7 +938,7 @@ internal sealed class AdvancedEvolved
             if (solidList.Extent() > 0)
             {
                 BrepBuilder bb = new();
-                CompSolid compSol = new();
+                CompositeSolid compSol = new();
                 bb.MakeCompSolid(ref compSol);
                 NCollection_List<Shape>.Iterator itl = new(solidList);
                 for (; itl.More(); itl.Next())
@@ -979,11 +979,11 @@ internal sealed class AdvancedEvolved
                 }
             }
 
-            for (expSo.Init(resShape, ShapeType.Solid); expSo.More(); expSo.Next())
+            for (expSo.Init(resShape, ShapeKind.Solid); expSo.More(); expSo.Next())
             {
                 Solid so = ShapeCasts.Solid(expSo.Current());
                 IndexedSet<Shape> mapF = new(ShapeHasher.Instance);
-                Exploration.MapShapes(so, ShapeType.Face, mapF);
+                Exploration.MapShapes(so, ShapeKind.Face, mapF);
                 bool isToDelete = false;
 
                 for (itl.Initialize(listInvFaces); itl.More(); itl.Next())
@@ -1014,7 +1014,7 @@ internal sealed class AdvancedEvolved
 
                     // aF and aF1 are same shapes. Check if they are equal.
 
-                    if (!f.IsEqual(f1))
+                    if (!f.IsSameAndOriented(f1))
                     {
                         isToDelete = true;
                         break;
@@ -1044,7 +1044,7 @@ internal sealed class AdvancedEvolved
 
         {
             BrepBuilder bb = new();
-            CompSolid cmpSol = new();
+            CompositeSolid cmpSol = new();
             bb.MakeCompSolid(ref cmpSol);
 
             for (NCollection_List<Shape>.Iterator itl = new(solidList); itl.More(); itl.Next())
@@ -1167,13 +1167,13 @@ internal sealed class AdvancedEvolved
         }
 
         IndexedMap<Shape, NCollection_List<Shape>> mapVE = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndUniqueAncestors(wir, ShapeType.Vertex, ShapeType.Edge, mapVE);
+        Exploration.MapShapesAndUniqueAncestors(wir, ShapeKind.Vertex, ShapeKind.Edge, mapVE);
 
         WireExplorer exp = new(wir, face);
 
         Edge e1 = exp.Current(), firstEdge, lastEdge = new();
 
-        if (e1.IsNull)
+        if (e1.IsDefault)
         {
             // It is possible if aWir contains
             // only INTERNAL/EXTERNAL edges.
@@ -1188,7 +1188,7 @@ internal sealed class AdvancedEvolved
         HashSet<Shape> mapVofDE = new(ShapeHasher.Instance);
 
         {
-            Explorer expDE = new(wir, ShapeType.Edge);
+            Explorer expDE = new(wir, ShapeKind.Edge);
             for (; expDE.More(); expDE.Next())
             {
                 Edge e = ShapeCasts.Edge(expDE.Current());
@@ -1293,7 +1293,7 @@ internal sealed class AdvancedEvolved
             e1 = e2;
         }
 
-        if (firstEdge.IsNull || lastEdge.IsNull)
+        if (firstEdge.IsDefault || lastEdge.IsDefault)
         {
             return;
         }
@@ -1303,7 +1303,7 @@ internal sealed class AdvancedEvolved
         //(e.g. two halves of circle). Here, we process this case.
         Vertex[] v = new Vertex[4];
         Exploration.Vertices(firstEdge, out v[0], out v[1]);
-        if (!v[0].IsNull && v[0].IsSame(v[1]))
+        if (!v[0].IsDefault && v[0].IsSame(v[1]))
         {
             // Possible reason is the NOT-CLOSED edge
             // has only single vertex and is covered by it.
@@ -1311,7 +1311,7 @@ internal sealed class AdvancedEvolved
         }
 
         Exploration.Vertices(lastEdge, out v[2], out v[3]);
-        if (!v[2].IsNull && v[2].IsSame(v[3]))
+        if (!v[2].IsDefault && v[2].IsSame(v[3]))
         {
             // Possible reason is the NOT-CLOSED edge
             // has only single vertex and is covered by it.
@@ -1367,7 +1367,7 @@ internal sealed class AdvancedEvolved
         {
             HashSet<Shape> me = new(ShapeHasher.Instance);
             NCollection_List<Shape> le = new();
-            Explorer exp = new(f, ShapeType.Edge);
+            Explorer exp = new(f, ShapeKind.Edge);
             for (; exp.More(); exp.Next())
             {
                 Edge e = ShapeCasts.Edge(exp.Current());
@@ -1419,7 +1419,7 @@ internal sealed class AdvancedEvolved
             BuilderTools.WiresToFaces(compWS, ref compFS);
 
             me.Clear();
-            exp.Init(compFS, ShapeType.Face);
+            exp.Init(compFS, ShapeKind.Face);
             for (; exp.More(); exp.Next())
             {
                 Face aF = ShapeCasts.Face(exp.Current());
@@ -1451,7 +1451,7 @@ internal sealed class AdvancedEvolved
             Wire wir = ShapeCasts.Wire(expW.Value());
 
             NCollection_List<Shape> lgf = new();
-            Explorer eExp = new(wir, ShapeType.Edge);
+            Explorer eExp = new(wir, ShapeKind.Edge);
             for (; eExp.More(); eExp.Next())
             {
                 Edge e = ShapeCasts.Edge(eExp.Current());
@@ -1577,7 +1577,7 @@ internal sealed class AdvancedEvolved
     //=======================================================================
     private static void RemoveInternalWires(in Shape shape)
     {
-        Explorer expF = new(shape, ShapeType.Face);
+        Explorer expF = new(shape, ShapeKind.Face);
         for (; expF.More(); expF.Next())
         {
             Shape f = expF.Current();
@@ -1623,7 +1623,7 @@ internal sealed class AdvancedEvolved
             BrepTEdge te = (BrepTEdge)e.TShape()!;
             Placement eloc = e.Placement;
             //
-            vExp.Init(e, ShapeType.Vertex);
+            vExp.Init(e, ShapeKind.Vertex);
             for (; vExp.More(); vExp.Next())
             {
                 Vertex vx = ShapeCasts.Vertex(vExp.Current());
@@ -1645,7 +1645,7 @@ internal sealed class AdvancedEvolved
                 {
                     CurveRepresentation cr = itcr.Value();
                     Placement loc = cr.Location();
-                    Placement l = (eloc * loc).Predivided(aV.Placement);
+                    Placement l = (eloc * loc).LeftDivided(aV.Placement);
                     //
                     // 3D-Curve
                     if (cr.IsCurve3D)
@@ -1659,8 +1659,8 @@ internal sealed class AdvancedEvolved
                         // 3D-point treatment
                         param = Tool.Parameter(vx, e);
                         pc3D = c3D.Value(param);
-                        pc3D = pc3D.Transformed(l.Transformation);
-                        d2 = pv3D.SquareDistanceTo(pc3D);
+                        pc3D = pc3D.Transformed(l.Transform);
+                        d2 = pv3D.DistanceSquaredTo(pc3D);
                         if (d2 > tolMax2)
                         {
                             tolMax2 = d2;
@@ -1683,8 +1683,8 @@ internal sealed class AdvancedEvolved
                         param = Tool.Parameter(vx, e, s, l);
                         pc2D = c2D.Value(param);
                         s.D0(pc2D.X, pc2D.Y, out pc3D);
-                        pc3D = pc3D.Transformed(l.Transformation);
-                        d2 = pv3D.SquareDistanceTo(pc3D);
+                        pc3D = pc3D.Transformed(l.Transform);
+                        d2 = pv3D.DistanceSquaredTo(pc3D);
                         if (d2 > tolMax2)
                         {
                             tolMax2 = d2;
@@ -1750,8 +1750,8 @@ internal sealed class AdvancedEvolved
         IndexedMap<Shape, NCollection_List<Shape>> veMap = new(ShapeHasher.Instance),
             vfMap = new(ShapeHasher.Instance);
 
-        Exploration.MapShapesAndUniqueAncestors(aS, ShapeType.Vertex, ShapeType.Edge, veMap);
-        Exploration.MapShapesAndUniqueAncestors(aS, ShapeType.Vertex, ShapeType.Face, vfMap);
+        Exploration.MapShapesAndUniqueAncestors(aS, ShapeKind.Vertex, ShapeKind.Edge, veMap);
+        Exploration.MapShapesAndUniqueAncestors(aS, ShapeKind.Vertex, ShapeKind.Face, vfMap);
 
         nbV = veMap.Count;
         for (i = 1; i <= nbV; i++)

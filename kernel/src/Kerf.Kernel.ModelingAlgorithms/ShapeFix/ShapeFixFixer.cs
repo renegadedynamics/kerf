@@ -43,27 +43,27 @@ internal static partial class ShapeFixFixer
     {
         // Calculate number of edges
         int nbEdges = 0;
-        for (var edgeExp = new Explorer(shape, ShapeType.Edge); edgeExp.More(); edgeExp.Next())
+        for (var edgeExp = new Explorer(shape, ShapeKind.Edge); edgeExp.More(); edgeExp.Next())
         {
             ++nbEdges;
         }
 
         // Calculate number of faces
         int nbFaces = 0;
-        for (var edgeExp = new Explorer(shape, ShapeType.Face); edgeExp.More(); edgeExp.Next())
+        for (var edgeExp = new Explorer(shape, ShapeKind.Face); edgeExp.More(); edgeExp.Next())
         {
             ++nbFaces;
         }
 
         var mapEF = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(shape, ShapeType.Edge, ShapeType.Face, mapEF);
+        Exploration.MapShapesAndAncestors(shape, ShapeKind.Edge, ShapeKind.Face, mapEF);
 
         var    b       = new BrepBuilder();
         bool   status  = true;
         double tol     = preci;
         bool   iatol   = (tol > 0);
         var    sfe     = new EdgeFixer();
-        var    ex      = new Explorer(shape, ShapeType.Edge);
+        var    ex      = new Explorer(shape, ShapeKind.Edge);
         var    doneMsg = new Msg("FixEdge.SameParameter.MSG0");
 
         // Start progress scope (no need to check if progress exists -- it is safe)
@@ -141,7 +141,7 @@ internal static partial class ShapeFixFixer
 
             //: i2 abv 21 Aug 98: ProSTEP TR8 Motor.rle face 710:
             // Update tolerance of edges on planes (no pcurves are stored)
-            for (var exp = new Explorer(shape, ShapeType.Face); exp.More() && ps.More(); exp.Next(), ps.Next())
+            for (var exp = new Explorer(shape, ShapeKind.Face); exp.More() && ps.More(); exp.Next(), ps.Next())
             {
                 Face   face = ShapeCasts.Face(exp.Current());
                 Surface? surf = Tool.Surface(face);
@@ -160,7 +160,7 @@ internal static partial class ShapeFixFixer
                 }
 
                 var AS = new SurfaceAdaptor(plane);
-                for (var ed = new Explorer(face, ShapeType.Edge); ed.More(); ed.Next())
+                for (var ed = new Explorer(face, ShapeKind.Edge); ed.More(); ed.Next())
                 {
                     Edge edge = ShapeCasts.Edge(ed.Current());
                     Curve3D? crv  = Tool.Curve(edge, out double f, out double l);
@@ -187,7 +187,7 @@ internal static partial class ShapeFixFixer
                         double par  = (f * (ncontrol - 1 - i) + l * i) / (ncontrol - 1);
                         Point3D pnt  = crv.Value(par);
                         Point3D prj  = acs.Value(par);
-                        double dist = pnt.SquareDistanceTo(prj);
+                        double dist = pnt.DistanceSquaredTo(prj);
                         if (tol2 < dist)
                         {
                             tol2      = dist;
@@ -524,7 +524,7 @@ internal static partial class ShapeFixFixer
     internal static bool FixVertexPosition(ref Shape theshape, double tolerance, ReShapeBuilder thecontext)
     {
         var mapVertEdges = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-        var exp1         = new Explorer(theshape, ShapeType.Edge);
+        var exp1         = new Explorer(theshape, ShapeKind.Edge);
         for (; exp1.More(); exp1.Next())
         {
             var vert1 = new Shape();
@@ -732,7 +732,7 @@ internal static partial class ShapeFixFixer
     public static double LeastEdgeSize(in Shape shape)
     {
         double res = RealLast();
-        for (var exp = new Explorer(shape, ShapeType.Edge); exp.More(); exp.Next())
+        for (var exp = new Explorer(shape, ShapeKind.Edge); exp.More(); exp.Next())
         {
             Edge edge = ShapeCasts.Edge(exp.Current());
             Curve3D? c3d  = Tool.Curve(edge, out double first, out double last);

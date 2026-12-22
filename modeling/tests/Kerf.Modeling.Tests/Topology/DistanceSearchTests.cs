@@ -9,9 +9,12 @@ public class DistanceSearchTests
 {
     private static readonly Point3D[] Poles = [new(0, 0, 0), new(4, 0, 0.2), new(0.3, 0, 3), new(5, 0, 5), new(0, 0, 6)];
 
+    // Solid.Revolve of a wire, deleted (decision 3039): the face of the wire, as Face.Make made it, revolved
     private static Solid Repro() =>
-        Solid.Revolve(Wire.Make([Edge.MakeBSpline(Poles, [0, 0, 0, 0, 0.5, 1, 1, 1, 1], 3, [1, 20, 1, 20, 1]),
-                                 Edge.MakeLine(new Point3D(0, 0, 6), new Point3D(0, 0, 0))]), 360, Axis.Z);
+        (Solid)global::Kerf.Construction.Sweeps.Revolve(
+            global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([new BSpline(Poles, [0, 0, 0, 0, 0.5, 1, 1, 1, 1], 3, [1, 20, 1, 20, 1]).Edge,
+                                                                                    global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 6), new Point3D(0, 0, 0)).Value]).Value, planarOnly: true, fix: true).Value,
+            Axis3D.ZAxis, Angle.FromDegrees(360), copyProfile: true).Value.Shape;
 
     // The least distance from (rho, z) to the profile in the point's meridian plane: scanned finely, then each sample less
     // than its neighbours refined by golden sections
@@ -52,17 +55,17 @@ public class DistanceSearchTests
     public void A_point_near_a_rational_revolution_is_as_far_as_its_nearest_basin()
     {
         Solid solid = Repro();
-        Face face = solid.Faces().Single(f => f.GeomType == GeomType.Revolution);
+        Face face = solid.Faces().Single(f => f.GeometryKind == GeometryKind.Revolution);
         var point = new Point3D(-1.45837, -1.53059, 5.5763);
         double expected = Meridian(point);
         Assert.True(expected < 0.001);
 
-        using var warnings = Warnings.Capture();
+        using var warnings = WarningLog.Open();
         double distance = face.DistanceTo(point);
         Assert.True(Math.Abs(distance - expected) < 1e-9, $"{distance} isn't {expected}");
         var (onFace, _) = face.ClosestPoints(point);
         Assert.Equal(distance, onFace.DistanceTo(point), 9);
-        Assert.Empty(warnings.Diagnostics);
+        Assert.Empty(warnings.Raised);
     }
 
     [Fact]

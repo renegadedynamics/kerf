@@ -58,7 +58,7 @@ public class Geom_OffsetSurfaceOracleTests(ITestOutputHelper output)
 
         // the equivalent surface: none on both sides, or the same surface
         using N.Geom_Surface? aNEq = theN.Surface();
-        Surface? anEq = theP.Surface();
+        Surface? anEq = theP.EquivalentSurface();
         Assert.True((aNEq is null) == (anEq is null), $"{theWhat} Surface(): native {(aNEq is null ? "null" : "a surface")}, port {anEq?.GetType().Name ?? "null"}");
         if (aNEq is not null)
         {
@@ -172,7 +172,7 @@ public class Geom_OffsetSurfaceOracleTests(ITestOutputHelper output)
                 double anOffset = anOracle.Real(-3, 3);
                 using var aNO = N.Geom_OffsetSurface.DownCast(aN.Copy())!;
                 aNO.SetOffsetValue(anOffset);
-                OffsetSurface aPO = aP.WithOffsetValue(PortOffset(aP.BasisSurface, anOffset));
+                OffsetSurface aPO = aP.WithOffset(PortOffset(aP.BasisSurface, anOffset));
                 SameProperties(anOracle, aNO, aPO, aWhat + " SetOffsetValue");
                 SameEvaluation(anOracle, aNO, aPO, aWhat + " SetOffsetValue", 3);
 
@@ -216,7 +216,7 @@ public class Geom_OffsetSurfaceOracleTests(ITestOutputHelper output)
                 if (global::Kerf.Engine.Foundation.Precision.IsInfinite(aU1) || global::Kerf.Engine.Foundation.Precision.IsInfinite(aU2) || global::Kerf.Engine.Foundation.Precision.IsInfinite(aV1) || global::Kerf.Engine.Foundation.Precision.IsInfinite(aV2))
                 {
                     // AdvApprox on an unbounded range: skip (it can't approximate)
-                    if (((OffsetSurface)aPS).Surface() is null)
+                    if (((OffsetSurface)aPS).EquivalentSurface() is null)
                     {
                         continue;
                     }

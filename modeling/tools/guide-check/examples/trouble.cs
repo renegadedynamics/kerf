@@ -8,7 +8,7 @@ using Kerf.Modeling;
 using Kerf.Sketching;
 using static Kerf.Modeling.Operations;
 
-var rectangle = new ConstrainedSketch(Plane.XY)
+var rectangle = new ConstrainedSketch(Frame3D.XY)
     .Line("bottom", new(0, 0), new(38, 1)).Line("right", new(38, 1), new(39, 19))
     .Line("top", new(39, 19), new(1, 21)).Line("left", new(1, 21), new(0, 0))
     .Coincident("c1", "bottom.end", "right.start").Coincident("c2", "right.end", "top.start")
@@ -22,8 +22,8 @@ Console.WriteLine($"1 conflict: success {conflict.IsSuccess}, {conflict.Error!.C
 Console.WriteLine($"   {conflict.Error.Message}");
 if (conflict.TryGetInvalid(out var reached))
 {
-    foreach (var issue in reached.Issues) Console.WriteLine($"   issue {issue.Severity} {issue.Code}: ids {string.Join(", ", issue.Ids)}");
-    Console.WriteLine($"   reached: max residual {reached.MaxResidual:G3}, top.start ({reached.Position("top.start").X:F3}, {reached.Position("top.start").Y:F3})");
+    foreach (var issue in reached.Diagnostics) Console.WriteLine($"   issue {issue.Severity} {issue.Code}: ids {string.Join(", ", issue.Ids)}");
+    Console.WriteLine($"   reached: max residual {reached.MaximumResidual:G3}, top.start ({reached.Position("top.start").X:F3}, {reached.Position("top.start").Y:F3})");
 }
 
 // Unsatisfied: every equation holds, but the point lies beyond the rail's ends
@@ -44,7 +44,7 @@ Console.WriteLine($"   {collapsed.Error.Message}");
 // Under-constrained: solves, the free parts staying as near the drawing as they can
 SketchSolution loose = rectangle.Remove("origin").Remove("width").Solve().Value;
 Point2D start = loose.Position("bottom.start"), end = loose.Position("bottom.end");
-Console.WriteLine($"4 loose: success; bottom from ({start.X:F3}, {start.Y:F3}) to ({end.X:F3}, {end.Y:F3}), {loose.Issues.Length} issues");
+Console.WriteLine($"4 loose: success; bottom from ({start.X:F3}, {start.Y:F3}) to ({end.X:F3}, {end.Y:F3}), {loose.Diagnostics.Length} issues");
 
 // Misuse throws
 try { rectangle.Coincident("c9", "bottom.end", "nowhere.start"); }

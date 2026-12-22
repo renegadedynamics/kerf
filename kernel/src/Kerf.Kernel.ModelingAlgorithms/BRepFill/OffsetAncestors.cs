@@ -38,7 +38,7 @@ internal sealed class OffsetAncestors
         NCollection_List<Shape>.Iterator it = new();
 
         // on itere sur les edges.
-        for (exp.Init(spine, ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(spine, ShapeKind.Edge); exp.More(); exp.Next())
         {
             for (it.Initialize(paral.InternalGeneratedShapes(exp.Current())); it.More(); it.Next())
             {
@@ -47,7 +47,7 @@ internal sealed class OffsetAncestors
         }
 
         // on itere sur les vertex.
-        for (exp.Init(spine, ShapeType.Vertex); exp.More(); exp.Next())
+        for (exp.Init(spine, ShapeKind.Vertex); exp.More(); exp.Next())
         {
             for (it.Initialize(paral.InternalGeneratedShapes(exp.Current())); it.More(); it.Next())
             {

@@ -52,11 +52,11 @@ internal class LibraryMakeEdge2d : LibraryMakeShape
         var ac = new CurveAdaptor2D(c);
         if (ac.GetType() == Line)
         {
-            p = global::Kerf.Engine.Geometry.ElCLib.LineParameter(ac.Line().Position, P);
+            p = global::Kerf.Engine.Geometry.ElCLib.LineParameter(ac.Line().Axis, P);
         }
         else if (ac.GetType() == Circle)
         {
-            p = global::Kerf.Engine.Geometry.ElCLib.CircleParameter(ac.Circle().Position, P);
+            p = global::Kerf.Engine.Geometry.ElCLib.CircleParameter(ac.Circle().Frame, P);
         }
         else
         {
@@ -200,7 +200,7 @@ internal class LibraryMakeEdge2d : LibraryMakeShape
 
         double p1, p2;
 
-        if (v1.IsNull)
+        if (v1.IsDefault)
         {
             p1 = c.FirstParameter;
         }
@@ -209,7 +209,7 @@ internal class LibraryMakeEdge2d : LibraryMakeShape
             _error = LibraryEdgeError.PointProjectionFailed;
             return;
         }
-        if (v2.IsNull)
+        if (v2.IsDefault)
         {
             p2 = c.LastParameter;
         }
@@ -326,16 +326,16 @@ internal class LibraryMakeEdge2d : LibraryMakeShape
         // check if the vertices are on the curve
         if (closed)
         {
-            if (v1.IsNull && v2.IsNull)
+            if (v1.IsDefault && v2.IsDefault)
             {
                 b.MakeVertex(ref v1, Point(P1), preci);
                 v2 = v1;
             }
-            else if (v1.IsNull)
+            else if (v1.IsDefault)
             {
                 v1 = v2;
             }
-            else if (v2.IsNull)
+            else if (v2.IsDefault)
             {
                 v2 = v1;
             }
@@ -359,7 +359,7 @@ internal class LibraryMakeEdge2d : LibraryMakeShape
 
             if (p1inf)
             {
-                if (!v1.IsNull)
+                if (!v1.IsDefault)
                 {
                     _error = LibraryEdgeError.PointWithInfiniteParameter;
                     return;
@@ -368,7 +368,7 @@ internal class LibraryMakeEdge2d : LibraryMakeShape
             else
             {
                 Point3D p = Point(P1);
-                if (v1.IsNull)
+                if (v1.IsDefault)
                 {
                     b.MakeVertex(ref v1, p, preci);
                 }
@@ -376,7 +376,7 @@ internal class LibraryMakeEdge2d : LibraryMakeShape
 
             if (p2inf)
             {
-                if (!v2.IsNull)
+                if (!v2.IsDefault)
                 {
                     _error = LibraryEdgeError.PointWithInfiniteParameter;
                     return;
@@ -385,7 +385,7 @@ internal class LibraryMakeEdge2d : LibraryMakeShape
             else
             {
                 Point3D p = Point(P2);
-                if (v2.IsNull)
+                if (v2.IsDefault)
                 {
                     b.MakeVertex(ref v2, p, preci);
                 }
@@ -401,11 +401,11 @@ internal class LibraryMakeEdge2d : LibraryMakeShape
         Edge e = new();
         b.MakeEdge(ref e);
         b.UpdateEdge(e, c, BrepLibrary.Plane(), new Placement(), preci);
-        if (!v1.IsNull)
+        if (!v1.IsDefault)
         {
             b.Add(e, v1);
         }
-        if (!v2.IsNull)
+        if (!v2.IsDefault)
         {
             b.Add(e, v2);
         }

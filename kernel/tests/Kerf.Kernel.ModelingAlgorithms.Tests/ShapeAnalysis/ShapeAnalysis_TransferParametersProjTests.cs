@@ -145,7 +145,7 @@ public class ShapeAnalysis_TransferParametersProjTests
         aV.TShape()!.FreezeGraph();
 
         Vertex aCopy = TransferParametersProjAnalysis.CopyNMVertex(anInternal, aTo, anE);
-        Assert.False(aCopy.IsNull);
+        Assert.False(aCopy.IsDefault);
         Assert.False(aCopy.IsSame(aV));
         Assert.True(aCopy.TShape()!.IsFrozen);
         Assert.True(Tool.Pnt(aCopy).IsEqual(new Point3D(1, 0, 0), 0.0));
@@ -153,7 +153,7 @@ public class ShapeAnalysis_TransferParametersProjTests
         Assert.Equal(1.0, aPar, 1e-12);
 
         // a FORWARD vertex isn't copied
-        Assert.True(TransferParametersProjAnalysis.CopyNMVertex(aV, aTo, anE).IsNull);
+        Assert.True(TransferParametersProjAnalysis.CopyNMVertex(aV, aTo, anE).IsDefault);
 
         // the target edge must be writable: BRep_Builder.UpdateVertex refuses a locked (frozen) edge, as OCCT does
         aTo.TShape()!.FreezeGraph();

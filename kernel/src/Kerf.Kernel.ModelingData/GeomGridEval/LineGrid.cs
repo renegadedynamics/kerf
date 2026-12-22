@@ -34,7 +34,7 @@ internal sealed class LineGrid : GeomGridEvalGrid.ICurveEvaluator
 
         // Extract line data
         Line3D lin = _geom.Line;
-        Point3D loc = lin.Location;
+        Point3D loc = lin.Origin;
         Direction3D dir = lin.Direction;
 
         // Pre-extract coordinates for vectorization potential
@@ -65,7 +65,7 @@ internal sealed class LineGrid : GeomGridEvalGrid.ICurveEvaluator
         NCollection_Array1<Curve3D.ResD1> result = new(1, theParams.Length());
 
         Line3D lin = _geom.Line;
-        Point3D loc = lin.Location;
+        Point3D loc = lin.Origin;
         Direction3D dir = lin.Direction;
 
         double locX = loc.X;
@@ -101,7 +101,7 @@ internal sealed class LineGrid : GeomGridEvalGrid.ICurveEvaluator
         NCollection_Array1<Curve3D.ResD2> result = new(1, theParams.Length());
 
         Line3D lin = _geom.Line;
-        Point3D loc = lin.Location;
+        Point3D loc = lin.Origin;
         Direction3D dir = lin.Direction;
 
         double locX = loc.X;
@@ -138,7 +138,7 @@ internal sealed class LineGrid : GeomGridEvalGrid.ICurveEvaluator
         NCollection_Array1<Curve3D.ResD3> result = new(1, theParams.Length());
 
         Line3D lin = _geom.Line;
-        Point3D loc = lin.Location;
+        Point3D loc = lin.Origin;
         Direction3D dir = lin.Direction;
 
         double locX = loc.X;

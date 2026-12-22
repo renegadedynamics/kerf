@@ -358,7 +358,7 @@ internal class Variational
                             vt2d = tabV2d.Value(jp2d);
                             vt2d = vt2d.Normalized();
                             vc2d = tabV2dcurv.Value(jp2d);
-                            if (Math.Abs(Math.Abs(vc2d.AngleTo(vt2d)) - M_PI / 2.0) > global::Kerf.Engine.Foundation.Precision.Angular())
+                            if (Math.Abs(Math.Abs(vc2d.AngleRadiansTo(vt2d)) - M_PI / 2.0) > global::Kerf.Engine.Foundation.Precision.Angular())
                             {
                                 throw new ConstructionErrorException();
                             }
@@ -430,7 +430,7 @@ internal class Variational
                             vt2d = tabV2d.Value(jp2d);
                             vt2d = vt2d.Normalized();
                             vc2d = tabV2dcurv.Value(jp2d);
-                            if (Math.Abs(Math.Abs(vc2d.AngleTo(vt2d)) - M_PI / 2.0) > global::Kerf.Engine.Foundation.Precision.Angular())
+                            if (Math.Abs(Math.Abs(vc2d.AngleRadiansTo(vt2d)) - M_PI / 2.0) > global::Kerf.Engine.Foundation.Precision.Angular())
                             {
                                 throw new ConstructionErrorException();
                             }
@@ -2958,13 +2958,13 @@ internal class Variational
                     return false;
                 }
             }
-            theta1 = v ^ t;
+            theta1 = v.Cross(t);
             theta1 = theta1.Normalized();
             _ttheta.SetValue(begin, theta1.X);
             _ttheta.SetValue(begin + 1, theta1.Y);
             if (ndimen == 3)
             {
-                theta2 = t ^ theta1;
+                theta2 = t.Cross(theta1);
                 theta2 = theta2.Normalized();
                 _ttheta.SetValue(begin + 2, theta1.Z);
                 _ttheta.SetValue(begin + 3, theta2.X);

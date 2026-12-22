@@ -172,7 +172,7 @@ internal class CopyModification : Modification
     /// <summary>The vertex's parameter on the edge and its tolerance; false for a null vertex.</summary>
     public override bool NewParameter(in Vertex vertex, in Edge edge, ref double pnt, ref double tol)
     {
-        if (vertex.IsNull)
+        if (vertex.IsDefault)
         {
             return false; // infinite edge may have Null vertex
         }

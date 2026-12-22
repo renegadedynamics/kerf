@@ -199,14 +199,14 @@ internal class ConstrainedFilling
             {
                 tgn = tgn.Reversed();
             }
-            double ang = M_PI - tgi.AngleTo(tgn);
+            double ang = M_PI - tgi.AngleRadiansTo(tgn);
             stat[next].TgtAng(ang);
             if (bound[i].HasNormals && bound[next].HasNormals)
             {
                 stat[next].Constraint();
                 nori = bound[i].Norm(li);
                 norn = bound[next].Norm(fn);
-                ang = nori.AngleTo(norn);
+                ang = nori.AngleRadiansTo(norn);
                 stat[next].NorAng(ang);
             }
         }
@@ -1161,10 +1161,15 @@ internal class ConstrainedFilling
         var surface = new global::Kerf.Engine.Geometry.Adaptors.SurfaceAdaptor(_surf!);
         double worst = 0, tolerance = 0, ratio = 0;
         bool measured = true;
+        // Kerf (decision 3071): one projector for every foot, its sample grid of the surface built once, as a new one for
+        // each point would build it again: the grid is the surface's alone, and each point's search starts from it afresh
+        var ext = new global::Kerf.Engine.Extrema.ExtPS();
+        ext.SetFlag(global::Kerf.Engine.Extrema.ExtFlag.ExtFlag_MIN);
+        ext.Initialize(surface, surface.FirstUParameter(), surface.LastUParameter(), surface.FirstVParameter(), surface.LastVParameter(),
+                       global::Kerf.Engine.Foundation.Precision.PConfusion(), global::Kerf.Engine.Foundation.Precision.PConfusion());
         (double U, double V)? Foot(Point3D p)
         {
-            var ext = new global::Kerf.Engine.Extrema.ExtPS(p, surface, global::Kerf.Engine.Foundation.Precision.PConfusion(),
-                                                           global::Kerf.Engine.Foundation.Precision.PConfusion(), global::Kerf.Engine.Extrema.ExtFlag.ExtFlag_MIN);
+            ext.Perform(p);
             if (!ext.IsDone || ext.ExtCount == 0)
             {
                 return null;
@@ -1240,11 +1245,11 @@ internal class ConstrainedFilling
             Vector3D vfield = _tgalg[i]!.Value(uu);
             if (iu == 0)
             {
-                pmix = vfield.Dot(tgte.Crossed(norm));
+                pmix = vfield.Dot(tgte.Cross(norm));
             }
             else
             {
-                double pmixcur = vfield.Dot(tgte.Crossed(norm));
+                double pmixcur = vfield.Dot(tgte.Cross(norm));
                 if (pmix * pmixcur < 0.0)
                 {
                     return false;
@@ -1266,7 +1271,7 @@ internal class ConstrainedFilling
         {
             double uu = 0.2 + iu * ll;
             Vector3D vv = _tgalg[i]!.Value(uu);
-            double temp = vv.SquareMagnitude;
+            double temp = vv.MagnitudeSquared;
             if (temp < minmag)
             {
                 minmag = temp;
@@ -1413,7 +1418,7 @@ internal class ConstrainedFilling
             bou.D1(uu, out p1, out d1);
             Vector3D vtg = _tgalg[i]!.Value(uu);
             Vector3D vnor = bou.Norm(uu);
-            Vector3D vcros = d1.Crossed(vnor);
+            Vector3D vcros = d1.Cross(vnor);
             vcros = vcros.Normalized();
             if (iu == 0)
             {
@@ -1429,7 +1434,7 @@ internal class ConstrainedFilling
             }
             if (vnor.Magnitude > 1.0e-15 && vtg.Magnitude > 1.0e-15)
             {
-                double alpha = Math.Abs(M_PI / 2.0 - Math.Abs(vnor.AngleTo(vtg)));
+                double alpha = Math.Abs(M_PI / 2.0 - Math.Abs(vnor.AngleRadiansTo(vtg)));
                 if (Math.Abs(alpha) > maxang)
                 {
                     maxang = Math.Abs(alpha);
@@ -1471,7 +1476,7 @@ internal class ConstrainedFilling
                 vbound = bou.Norm(uu);
                 if (vapp.Magnitude > 1.0e-15 && vbound.Magnitude > 1.0e-15)
                 {
-                    double alpha = Math.Abs(M_PI / 2.0 - Math.Abs(vbound.AngleTo(vapp)));
+                    double alpha = Math.Abs(M_PI / 2.0 - Math.Abs(vbound.AngleRadiansTo(vapp)));
                     if (Math.Abs(alpha) > maxang)
                     {
                         maxang = Math.Abs(alpha);
@@ -1546,10 +1551,10 @@ internal class ConstrainedFilling
                 vbound[k] = bou.Norm(ww);
                 Vector3D V1, V2;
                 _surf.D1(uu, vv, out pres[k], out V1, out V2);
-                vres[k] = V1.Crossed(V2);
+                vres[k] = V1.Cross(V2);
                 if (vres[k].Magnitude > 1.0e-15 && vbound[k].Magnitude > 1.0e-15)
                 {
-                    double alpha = Math.Abs(vres[k].AngleTo(vbound[k]));
+                    double alpha = Math.Abs(vres[k].AngleRadiansTo(vbound[k]));
                     alpha = Min(alpha, Math.Abs(M_PI - alpha));
                     if (alpha > maxang)
                     {

@@ -71,7 +71,7 @@ public class IntImpParGenTests
         }
 
         public static double FindParameter(in TestSegment C, in Point2D Pnt, double Tol)
-            => new Vector2D(C.P0, Pnt).Dot(C.V) / C.V.SquareMagnitude;
+            => new Vector2D(C.P0, Pnt).Dot(C.V) / C.V.MagnitudeSquared;
 
         public static double FindParameter(in TestSegment C, in Point2D Pnt, double LowParameter,
                                            double HighParameter, double Tol)

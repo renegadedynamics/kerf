@@ -109,13 +109,13 @@ internal sealed class ShapeClassifier
     {
         _mymre.Clear();
         _mymren = 0;
-        if (_ref.Type == ShapeType.Face && _sameDomain == 1)
+        if (_ref.Type == ShapeKind.Face && _sameDomain == 1)
         {
-            Exploration.MapShapes(_ref, ShapeType.Edge, _mymre);
+            Exploration.MapShapes(_ref, ShapeKind.Edge, _mymre);
             _mymren = _mymre.Count;
             if (_mymren == 1)
             {
-                Explorer x = new(_ref, ShapeType.Edge);
+                Explorer x = new(_ref, ShapeKind.Edge);
                 Edge e = ShapeCasts.Edge(x.Current());
                 Exploration.Vertices(e, out Vertex v1, out Vertex v2);
                 if (v1.IsSame(v2))
@@ -192,8 +192,8 @@ internal sealed class ShapeClassifier
         _edge.Nullify();
         _face.Nullify();
 
-        ShapeType t = _s.Type;
-        if (t < ShapeType.Face)
+        ShapeKind t = _s.Type;
+        if (t < ShapeKind.Face)
         { // compsolid .. shell
             FindFace(_s);
             FindEdge(_face);
@@ -208,21 +208,21 @@ internal sealed class ShapeClassifier
     {
         _edge.Nullify();
         bool isavls = HasAvLS();
-        bool isavs = !_avS.IsNull;
-        if (s.IsNull)
+        bool isavs = !_avS.IsDefault;
+        if (s.IsDefault)
         {
             return;
         }
 
-        ShapeType tS = s.Type;
+        ShapeKind tS = s.Type;
         Explorer eex = new();
-        if (!_face.IsNull)
+        if (!_face.IsDefault)
         {
-            eex.Init(_face, ShapeType.Edge);
+            eex.Init(_face, ShapeKind.Edge);
         }
         else
         {
-            eex.Init(s, ShapeType.Edge);
+            eex.Init(s, ShapeKind.Edge);
         }
 
         for (; eex.More(); eex.Next())
@@ -232,14 +232,14 @@ internal sealed class ShapeClassifier
             if (isavls || isavs)
             {
                 toavoid = toavoid || _mapAvS.Contains(e);
-                if (!_avS.IsNull)
+                if (!_avS.IsDefault)
                 {
                     toavoid = toavoid || e.IsSame(_avS);
                 }
             }
             else if (Tool.Degenerated(e))
             {
-                toavoid = tS != ShapeType.Edge;
+                toavoid = tS != ShapeKind.Edge;
             }
             if (toavoid)
             {
@@ -254,8 +254,8 @@ internal sealed class ShapeClassifier
     {
         _face.Nullify();
         bool isavls = HasAvLS();
-        bool isavs = !_avS.IsNull;
-        Explorer fex = new(s, ShapeType.Face);
+        bool isavs = !_avS.IsDefault;
+        Explorer fex = new(s, ShapeKind.Face);
         for (; fex.More(); fex.Next())
         {
             Face f = ShapeCasts.Face(fex.Current());
@@ -263,7 +263,7 @@ internal sealed class ShapeClassifier
             if (isavls || isavs)
             {
                 toavoid = toavoid || _mapAvS.Contains(f);
-                if (!_avS.IsNull)
+                if (!_avS.IsDefault)
                 {
                     toavoid = toavoid || f.IsSame(_avS);
                 }
@@ -280,11 +280,11 @@ internal sealed class ShapeClassifier
     private void Perform()
     {
         _state = Unknown;
-        if (_s.IsNull)
+        if (_s.IsDefault)
         {
             return;
         }
-        if (_ref.IsNull)
+        if (_ref.IsDefault)
         {
             return;
         }
@@ -294,86 +294,86 @@ internal sealed class ShapeClassifier
             MapRef();
         }
 
-        if (!_avS.IsNull)
+        if (!_avS.IsDefault)
         {
             // tAvS = FACE,EDGE --> map(AvS,EDGE)
             // rejection des aretes de myS comme arete de classification
             // (le point de classification doit etre IN S)
             _mapAvS.Clear();
-            ShapeType tAvS = _avS.Type;
-            if (tAvS == ShapeType.Face)
+            ShapeKind tAvS = _avS.Type;
+            if (tAvS == ShapeKind.Face)
             {
                 _mapAvS.Add(_avS);
-                Exploration.MapShapes(_avS, ShapeType.Edge, _mapAvS);
+                Exploration.MapShapes(_avS, ShapeKind.Edge, _mapAvS);
             }
-            else if (tAvS == ShapeType.Edge)
+            else if (tAvS == ShapeKind.Edge)
             {
-                Exploration.MapShapes(_avS, ShapeType.Edge, _mapAvS);
+                Exploration.MapShapes(_avS, ShapeKind.Edge, _mapAvS);
             }
         }
         else if (HasAvLS())
         {
             // tAvS = FACE,EDGE --> map(AvS,EDGE)
             _mapAvS.Clear();
-            ShapeType tAvS = _pAvLS!.First().Type;
-            if (tAvS == ShapeType.Face)
+            ShapeKind tAvS = _pAvLS!.First().Type;
+            if (tAvS == ShapeKind.Face)
             {
                 NCollection_List<Shape>.Iterator it = new(_pAvLS);
                 for (; it.More(); it.Next())
                 {
                     Shape s = it.Value();
                     _mapAvS.Add(s);
-                    Exploration.MapShapes(s, ShapeType.Edge, _mapAvS);
+                    Exploration.MapShapes(s, ShapeKind.Edge, _mapAvS);
                 }
             }
-            else if (tAvS == ShapeType.Edge)
+            else if (tAvS == ShapeKind.Edge)
             {
                 NCollection_List<Shape>.Iterator it = new(_pAvLS);
                 for (; it.More(); it.Next())
                 {
                     Shape s = it.Value();
-                    Exploration.MapShapes(s, ShapeType.Edge, _mapAvS);
+                    Exploration.MapShapes(s, ShapeKind.Edge, _mapAvS);
                 }
             }
         }
         else
         {
-            if (_s.Type == ShapeType.Face)
+            if (_s.Type == ShapeKind.Face)
             {
                 _p3Ddef = SolidExplorer.FindAPointInTheFace(ShapeCasts.Face(_s), ref _p3D);
             }
         }
 
-        ShapeType tS = _s.Type;
-        ShapeType tR = _ref.Type;
+        ShapeKind tS = _s.Type;
+        ShapeKind tR = _ref.Type;
 
-        if (tS == ShapeType.Vertex)
+        if (tS == ShapeKind.Vertex)
         {
-            if (tR <= ShapeType.Solid)
+            if (tR <= ShapeKind.Solid)
             {
                 Point3D p3D = Tool.Pnt(ShapeCasts.Vertex(_s));
                 StateP3DReference(p3D);
             }
         }
-        else if (tS == ShapeType.Edge)
+        else if (tS == ShapeKind.Edge)
         {
-            if (tR == ShapeType.Face || tR <= ShapeType.Solid)
+            if (tR == ShapeKind.Face || tR <= ShapeKind.Solid)
             {
                 FindEdge();
                 StateEdgeReference();
             }
         }
-        else if (tS == ShapeType.Wire)
+        else if (tS == ShapeKind.Wire)
         {
-            if (tR == ShapeType.Face || tR <= ShapeType.Solid)
+            if (tR == ShapeKind.Face || tR <= ShapeKind.Solid)
             {
                 FindEdge();
                 StateEdgeReference();
             }
         }
-        else if (tS == ShapeType.Face)
+        else if (tS == ShapeKind.Face)
         {
-            if (tR == ShapeType.Face)
+            if (tR == ShapeKind.Face)
             {
                 FindEdge();
                 if (_sameDomain == 1)
@@ -397,7 +397,7 @@ internal sealed class ShapeClassifier
                     }
                 }
             }
-            else if (tR <= ShapeType.Solid)
+            else if (tR <= ShapeKind.Solid)
             {
                 FindEdge();
                 if (_p3Ddef)
@@ -410,17 +410,17 @@ internal sealed class ShapeClassifier
                 }
             }
         }
-        else if (tS == ShapeType.Shell)
+        else if (tS == ShapeKind.Shell)
         {
-            if (tR <= ShapeType.Solid)
+            if (tR <= ShapeKind.Solid)
             {
                 FindEdge();
                 StateEdgeReference();
             }
         }
-        else if (tS == ShapeType.Solid)
+        else if (tS == ShapeKind.Solid)
         {
-            if (tR <= ShapeType.Solid)
+            if (tR <= ShapeKind.Solid)
             {
                 FindEdge();
                 StateEdgeReference();
@@ -446,11 +446,11 @@ internal sealed class ShapeClassifier
     {
         _state = Unknown;
 
-        if (_edge.IsNull)
+        if (_edge.IsDefault)
         {
             return;
         }
-        if (_ref.IsNull)
+        if (_ref.IsDefault)
         {
             return;
         }
@@ -460,9 +460,9 @@ internal sealed class ShapeClassifier
         Curve2D? c2D;
         Point2D p2D;
 
-        ShapeType tR = _ref.Type;
+        ShapeKind tR = _ref.Type;
 
-        if (tR == ShapeType.Face)
+        if (tR == ShapeKind.Face)
         {
             Face f = ShapeCasts.Face(_ref);
             if (_sameDomain != 0)
@@ -498,7 +498,7 @@ internal sealed class ShapeClassifier
                 return;
             }
         }
-        else if (tR <= ShapeType.Solid)
+        else if (tR <= ShapeKind.Solid)
         {
             bool degen = Tool.Degenerated(_edge);
             if (degen)
@@ -534,18 +534,18 @@ internal sealed class ShapeClassifier
     public void StateP2DReference(in Point2D p2D)
     {
         _state = Unknown;
-        if (_ref.IsNull)
+        if (_ref.IsDefault)
         {
             return;
         }
-        ShapeType tR = _ref.Type;
+        ShapeKind tR = _ref.Type;
 
-        if (tR == ShapeType.Face)
+        if (tR == ShapeKind.Face)
         {
             if (_mymren == 1)
             {
                 Explorer x = new();
-                for (x.Init(_ref, ShapeType.Edge); x.More(); x.Next())
+                for (x.Init(_ref, ShapeKind.Edge); x.More(); x.Next())
                 {
                     Orientation o = x.Current().Orientation;
                     if (o == External)
@@ -583,13 +583,13 @@ internal sealed class ShapeClassifier
     public void StateP3DReference(in Point3D p3D)
     {
         _state = Unknown;
-        if (_ref.IsNull)
+        if (_ref.IsDefault)
         {
             return;
         }
-        ShapeType tR = _ref.Type;
+        ShapeKind tR = _ref.Type;
 
-        if (tR == ShapeType.Solid)
+        if (tR == ShapeKind.Solid)
         {
             _p3D = p3D;
             _p3Ddef = true;
@@ -598,12 +598,12 @@ internal sealed class ShapeClassifier
             _solidClassifier.Classify(so, p3D, tol3d);
             _state = _solidClassifier.State();
         }
-        else if (tR < ShapeType.Solid)
+        else if (tR < ShapeKind.Solid)
         {
             _p3D = p3D;
             _p3Ddef = true;
             Explorer ex = new();
-            for (ex.Init(_ref, ShapeType.Solid); ex.More(); ex.Next())
+            for (ex.Init(_ref, ShapeKind.Solid); ex.More(); ex.Next())
             {
                 Solid so = ShapeCasts.Solid(ex.Current());
                 double tol3d = global::Kerf.Engine.Foundation.Precision.Confusion();

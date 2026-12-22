@@ -22,7 +22,7 @@ public class GeomAdaptor_TransformedSurfaceTest
 
     private static Transform3D createRotationY(double theAngle)
     {
-        Transform3D aTrsf = new Transform3D().WithRotation(new Axis3D(new Point3D(0.0, 0.0, 0.0), new Direction3D(0.0, 1.0, 0.0)), theAngle);
+        Transform3D aTrsf = new Transform3D().WithRotation(new Axis3D(new Point3D(0.0, 0.0, 0.0), new Direction3D(0.0, 1.0, 0.0)), Angle.FromRadians(theAngle));
         return aTrsf;
     }
 
@@ -72,7 +72,7 @@ public class GeomAdaptor_TransformedSurfaceTest
         Assert.Same(aFirst, aSecond);
 
         Plane3D aCachedPlane = anAdaptor.Plane();
-        Assert.Equal(5.0, aCachedPlane.Location.Z, THE_TOLERANCE);
+        Assert.Equal(5.0, aCachedPlane.Origin.Z, THE_TOLERANCE);
     }
 
     [Fact]
@@ -102,7 +102,7 @@ public class GeomAdaptor_TransformedSurfaceTest
         Surface? aFirst = aCopy.GeomSurfaceTransformed();
         Surface? aSecond = aCopy.GeomSurfaceTransformed();
         Assert.Same(aFirst, aSecond);
-        Assert.Equal(4.0, aCopy.Plane().Location.Z, THE_TOLERANCE);
+        Assert.Equal(4.0, aCopy.Plane().Origin.Z, THE_TOLERANCE);
     }
 
     [Fact]
@@ -115,7 +115,7 @@ public class GeomAdaptor_TransformedSurfaceTest
         Surface? aSecond = anAdaptor.GeomSurfaceTransformed();
 
         Assert.NotSame(aFirst, aSecond);
-        Assert.Equal(3.0, anAdaptor.Plane().Location.Z, THE_TOLERANCE);
+        Assert.Equal(3.0, anAdaptor.Plane().Origin.Z, THE_TOLERANCE);
     }
 
     [Fact]

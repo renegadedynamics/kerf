@@ -8,7 +8,7 @@ namespace Kerf.Engine.Foundation;
 internal static partial class OcctTypeNames
 {
     private const string Table = """
-Kerf.Booleans.GlueMode BOPAlgo_GlueEnum
+Kerf.Booleans.CoincidentFaces BOPAlgo_GlueEnum
 Kerf.Construction.TransitionMode BRepBuilderAPI_TransitionMode
 Kerf.Engine.Approximation.Advanced.ApproxAFunc2Var AdvApp2Var_ApproxAFunc2Var
 Kerf.Engine.Approximation.Advanced.ApproxAFunction AdvApprox_ApproxAFunction
@@ -2814,18 +2814,6 @@ Kerf.Engine.Extrema.POnSurf Extrema_POnSurf
 Kerf.Engine.Extrema.POnSurfParams Extrema_POnSurfParams
 Kerf.Engine.Extrema.PcfOfEpcOfExtPC Extrema_PCFOfEPCOfExtPC
 Kerf.Engine.Extrema.PcfOfEpcOfExtPC2d Extrema_PCFOfEPCOfExtPC2d
-Kerf.Engine.Extrema.PointCurve.BSplineCurveExtrema ExtremaPC_BSplineCurve
-Kerf.Engine.Extrema.PointCurve.BezierCurveExtrema ExtremaPC_BezierCurve
-Kerf.Engine.Extrema.PointCurve.CircleExtrema ExtremaPC_Circle
-Kerf.Engine.Extrema.PointCurve.Curve ExtremaPC_Curve
-Kerf.Engine.Extrema.PointCurve.DistanceFunction ExtremaPC_DistanceFunction
-Kerf.Engine.Extrema.PointCurve.EllipseExtrema ExtremaPC_Ellipse
-Kerf.Engine.Extrema.PointCurve.GridEvaluator ExtremaPC_GridEvaluator
-Kerf.Engine.Extrema.PointCurve.HyperbolaExtrema ExtremaPC_Hyperbola
-Kerf.Engine.Extrema.PointCurve.LineExtrema ExtremaPC_Line
-Kerf.Engine.Extrema.PointCurve.OffsetCurveExtrema ExtremaPC_OffsetCurve
-Kerf.Engine.Extrema.PointCurve.OtherCurveExtrema ExtremaPC_OtherCurve
-Kerf.Engine.Extrema.PointCurve.ParabolaExtrema ExtremaPC_Parabola
 Kerf.Engine.Features.Api.DraftAngle BRepOffsetAPI_DraftAngle
 Kerf.Engine.Features.Api.MakeDraft BRepOffsetAPI_MakeDraft
 Kerf.Engine.Features.Draft.DraftEdgeInfo Draft_EdgeInfo
@@ -4295,7 +4283,7 @@ Kerf.Engine.Topology.Tools.Quilt BRepTools_Quilt
 Kerf.Engine.Topology.Tools.Substitution BRepTools_Substitution
 Kerf.Engine.Topology.Tools.TrsfModification BRepTools_TrsfModification
 Kerf.Engine.Topology.Tools.WireExplorer BRepTools_WireExplorer
-Kerf.Fillets.FilletShape ChFi3d_FilletShape
+Kerf.Fillets.FilletSurfaceForm ChFi3d_FilletShape
 Kerf.Geometry.Axis2D gp_Ax2d
 Kerf.Geometry.Axis3D gp_Ax1
 Kerf.Geometry.BSplineCurve2D Geom2d_BSplineCurve
@@ -4359,7 +4347,7 @@ Kerf.Geometry.Parabola2D gp_Parab2d
 Kerf.Geometry.Parabola3D gp_Parab
 Kerf.Geometry.ParabolaCurve2D Geom2d_Parabola
 Kerf.Geometry.ParabolaCurve3D Geom_Parabola
-Kerf.Geometry.ParametrizationType Approx_ParametrizationType
+Kerf.Geometry.ParametrizationKind Approx_ParametrizationType
 Kerf.Geometry.Plane3D gp_Pln
 Kerf.Geometry.PlaneSurface Geom_Plane
 Kerf.Geometry.Point2D gp_Pnt2d
@@ -4381,7 +4369,7 @@ Kerf.Geometry.TrimmedCurve3D Geom_TrimmedCurve
 Kerf.Geometry.TrimmedSurface Geom_RectangularTrimmedSurface
 Kerf.Geometry.Vector2D gp_Vec2d
 Kerf.Geometry.Vector3D gp_Vec
-Kerf.Topology.CompSolid TopoDS_CompSolid
+Kerf.Topology.CompositeSolid TopoDS_CompSolid
 Kerf.Topology.Compound TopoDS_Compound
 Kerf.Topology.Containment TopAbs_State
 Kerf.Topology.Edge TopoDS_Edge
@@ -4389,7 +4377,7 @@ Kerf.Topology.Face TopoDS_Face
 Kerf.Topology.Orientation TopAbs_Orientation
 Kerf.Topology.Placement TopLoc_Location
 Kerf.Topology.Shape TopoDS_Shape
-Kerf.Topology.ShapeType TopAbs_ShapeEnum
+Kerf.Topology.ShapeKind TopAbs_ShapeEnum
 Kerf.Topology.Shell TopoDS_Shell
 Kerf.Topology.Solid TopoDS_Solid
 Kerf.Topology.Vertex TopoDS_Vertex
@@ -4397,9 +4385,9 @@ Kerf.Topology.Wire TopoDS_Wire
 """;
 
     private const string MemberTable = """
-Kerf.Booleans.GlueMode.Full BOPAlgo_GlueFull
-Kerf.Booleans.GlueMode.Off BOPAlgo_GlueOff
-Kerf.Booleans.GlueMode.Shift BOPAlgo_GlueShift
+Kerf.Booleans.CoincidentFaces.Full BOPAlgo_GlueFull
+Kerf.Booleans.CoincidentFaces.Off BOPAlgo_GlueOff
+Kerf.Booleans.CoincidentFaces.Shift BOPAlgo_GlueShift
 Kerf.Construction.TransitionMode.RightCorner BRepBuilderAPI_RightCorner
 Kerf.Construction.TransitionMode.RoundCorner BRepBuilderAPI_RoundCorner
 Kerf.Construction.TransitionMode.Transformed BRepBuilderAPI_Transformed
@@ -6134,9 +6122,9 @@ Kerf.Engine.Offsets.SimpleOffsetStatus.ErrorOffsetComputation BRepOffsetSimple_E
 Kerf.Engine.Offsets.SimpleOffsetStatus.ErrorWallFaceComputation BRepOffsetSimple_ErrorWallFaceComputation
 Kerf.Engine.Offsets.SimpleOffsetStatus.NullInputShape BRepOffsetSimple_NullInputShape
 Kerf.Engine.Offsets.SimpleOffsetStatus.OK BRepOffsetSimple_OK
-Kerf.Fillets.FilletShape.Polynomial ChFi3d_Polynomial
-Kerf.Fillets.FilletShape.QuasiAngular ChFi3d_QuasiAngular
-Kerf.Fillets.FilletShape.Rational ChFi3d_Rational
+Kerf.Fillets.FilletSurfaceForm.Polynomial ChFi3d_Polynomial
+Kerf.Fillets.FilletSurfaceForm.QuasiAngular ChFi3d_QuasiAngular
+Kerf.Fillets.FilletSurfaceForm.Rational ChFi3d_Rational
 Kerf.Geometry.Continuity.C0 GeomAbs_C0
 Kerf.Geometry.Continuity.C1 GeomAbs_C1
 Kerf.Geometry.Continuity.C2 GeomAbs_C2
@@ -6153,7 +6141,6 @@ Kerf.Geometry.CurveKind.Line GeomAbs_Line
 Kerf.Geometry.CurveKind.OffsetCurve GeomAbs_OffsetCurve
 Kerf.Geometry.CurveKind.OtherCurve GeomAbs_OtherCurve
 Kerf.Geometry.CurveKind.Parabola GeomAbs_Parabola
-Kerf.Geometry.EulerSequence.EulerAngles gp_EulerAngles
 Kerf.Geometry.EulerSequence.ExtrinsicXYX gp_Extrinsic_XYX
 Kerf.Geometry.EulerSequence.ExtrinsicXYZ gp_Extrinsic_XYZ
 Kerf.Geometry.EulerSequence.ExtrinsicXZX gp_Extrinsic_XZX
@@ -6178,13 +6165,12 @@ Kerf.Geometry.EulerSequence.IntrinsicZXY gp_Intrinsic_ZXY
 Kerf.Geometry.EulerSequence.IntrinsicZXZ gp_Intrinsic_ZXZ
 Kerf.Geometry.EulerSequence.IntrinsicZYX gp_Intrinsic_ZYX
 Kerf.Geometry.EulerSequence.IntrinsicZYZ gp_Intrinsic_ZYZ
-Kerf.Geometry.EulerSequence.YawPitchRoll gp_YawPitchRoll
 Kerf.Geometry.JoinKind.Arc GeomAbs_Arc
 Kerf.Geometry.JoinKind.Intersection GeomAbs_Intersection
 Kerf.Geometry.JoinKind.Tangent GeomAbs_Tangent
-Kerf.Geometry.ParametrizationType.Centripetal Approx_Centripetal
-Kerf.Geometry.ParametrizationType.ChordLength Approx_ChordLength
-Kerf.Geometry.ParametrizationType.IsoParametric Approx_IsoParametric
+Kerf.Geometry.ParametrizationKind.Centripetal Approx_Centripetal
+Kerf.Geometry.ParametrizationKind.ChordLength Approx_ChordLength
+Kerf.Geometry.ParametrizationKind.IsoParametric Approx_IsoParametric
 Kerf.Geometry.SurfaceKind.BSplineSurface GeomAbs_BSplineSurface
 Kerf.Geometry.SurfaceKind.BezierSurface GeomAbs_BezierSurface
 Kerf.Geometry.SurfaceKind.Cone GeomAbs_Cone
@@ -6213,15 +6199,15 @@ Kerf.Topology.Orientation.External TopAbs_EXTERNAL
 Kerf.Topology.Orientation.Forward TopAbs_FORWARD
 Kerf.Topology.Orientation.Internal TopAbs_INTERNAL
 Kerf.Topology.Orientation.Reversed TopAbs_REVERSED
-Kerf.Topology.ShapeType.CompSolid TopAbs_COMPSOLID
-Kerf.Topology.ShapeType.Compound TopAbs_COMPOUND
-Kerf.Topology.ShapeType.Edge TopAbs_EDGE
-Kerf.Topology.ShapeType.Face TopAbs_FACE
-Kerf.Topology.ShapeType.Shape TopAbs_SHAPE
-Kerf.Topology.ShapeType.Shell TopAbs_SHELL
-Kerf.Topology.ShapeType.Solid TopAbs_SOLID
-Kerf.Topology.ShapeType.Vertex TopAbs_VERTEX
-Kerf.Topology.ShapeType.Wire TopAbs_WIRE
+Kerf.Topology.ShapeKind.CompSolid TopAbs_COMPSOLID
+Kerf.Topology.ShapeKind.Compound TopAbs_COMPOUND
+Kerf.Topology.ShapeKind.Edge TopAbs_EDGE
+Kerf.Topology.ShapeKind.Face TopAbs_FACE
+Kerf.Topology.ShapeKind.Shape TopAbs_SHAPE
+Kerf.Topology.ShapeKind.Shell TopAbs_SHELL
+Kerf.Topology.ShapeKind.Solid TopAbs_SOLID
+Kerf.Topology.ShapeKind.Vertex TopAbs_VERTEX
+Kerf.Topology.ShapeKind.Wire TopAbs_WIRE
 Kerf.Engine.BVH_Tools`2.BVH_PrjStateInTriangle.PrjStateInTriangle_EDGE BVH_PrjStateInTriangle_EDGE
 Kerf.Engine.BVH_Tools`2.BVH_PrjStateInTriangle.PrjStateInTriangle_INNER BVH_PrjStateInTriangle_INNER
 Kerf.Engine.BVH_Tools`2.BVH_PrjStateInTriangle.PrjStateInTriangle_VERTEX BVH_PrjStateInTriangle_VERTEX

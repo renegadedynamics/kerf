@@ -46,7 +46,7 @@ public class Geom2d_EllipseTest
     {
         // Focal distance = sqrt(a^2 - b^2) * 2
         double anExpected = 2.0 * Math.Sqrt(10.0 * 10.0 - 5.0 * 5.0);
-        Assert.Equal(anExpected, myEllipse.Focal, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(anExpected, myEllipse.FocalDistance, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public class Geom2d_EllipseTest
     public void Parameter()
     {
         // Semi-latus rectum = b^2/a = 25/10 = 2.5
-        Assert.Equal(2.5, myEllipse.Parameter, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(2.5, myEllipse.SemiLatusRectum, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
     [Fact]
@@ -147,8 +147,8 @@ public class Geom2d_EllipseTest
     {
         Transform2D aTrsf = new Transform2D().WithTranslation(new Vector2D(5.0, 10.0));
         myEllipse.Transform(aTrsf);
-        Assert.Equal(5.0, myEllipse.Location.X, global::Kerf.Engine.Foundation.Precision.Confusion());
-        Assert.Equal(10.0, myEllipse.Location.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(5.0, myEllipse.Origin.X, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(10.0, myEllipse.Origin.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
         Assert.Equal(10.0, myEllipse.MajorRadius, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 

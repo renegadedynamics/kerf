@@ -81,7 +81,7 @@ internal class ShapeWriter : ShapeSetBase
             bool elementary = (isSimple && power == 1);
             if (elementary)
             {
-                stream = stream << ObjectType.ObjectType_SimpleLocation << location.Transformation;
+                stream = stream << ObjectType.ObjectType_SimpleLocation << location.Transform;
             }
             else
             {
@@ -114,7 +114,7 @@ internal class ShapeWriter : ShapeSetBase
         // Kerf: a shape nested too deeply for the stack throws InsufficientExecutionStackException
         System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack();
 
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             stream = stream << ObjectType.ObjectType_EmptyShape;
             return;
@@ -162,7 +162,7 @@ internal class ShapeWriter : ShapeSetBase
         {
             switch (aShape.Type)
             {
-                case ShapeType.Vertex:
+                case ShapeKind.Vertex:
                 {
                     Vertex v = ShapeCasts.Vertex(aShape);
                     stream = stream << Tool.Tolerance(v);
@@ -199,7 +199,7 @@ internal class ShapeWriter : ShapeSetBase
                 }
                     break;
 
-                case ShapeType.Edge:
+                case ShapeKind.Edge:
                 {
                     BrepTEdge te = (BrepTEdge)aShape.TShape()!;
                     stream = stream << te.Tolerance();
@@ -294,7 +294,7 @@ internal class ShapeWriter : ShapeSetBase
                 }
                     break;
 
-                case ShapeType.Face:
+                case ShapeKind.Face:
                 {
                     BrepTFace tf = (BrepTFace)aShape.TShape()!;
                     Face f = ShapeCasts.Face(aShape);

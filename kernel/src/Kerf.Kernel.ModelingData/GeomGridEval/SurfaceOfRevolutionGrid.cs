@@ -29,7 +29,7 @@ internal sealed class SurfaceOfRevolutionGrid : GeomGridEvalGrid.ISurfaceEvaluat
         {
             _basisCurve = _geom.BasisCurve;
             _axis = _geom.Axis;
-            _axisLocation = _axis.Location;
+            _axisLocation = _axis.Origin;
         }
     }
 

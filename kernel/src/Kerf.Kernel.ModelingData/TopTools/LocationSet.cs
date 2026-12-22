@@ -101,7 +101,7 @@ internal class LocationSet
     private static void WriteTrsf(in Transform3D t, TextWriter os, bool compact)
     {
         Xyz v = t.TranslationXyz();
-        Matrix3x3 m = t.VectorialPart;
+        Matrix3x3 m = t.LinearPart;
 
         if (!compact)
         {
@@ -203,7 +203,7 @@ internal class LocationSet
                 os.Write("\n");
             }
 
-            WriteTrsf(l.Transformation, os, false);
+            WriteTrsf(l.Transform, os, false);
         }
     }
 
@@ -232,7 +232,7 @@ internal class LocationSet
             if (elementary)
             {
                 os.Write("1\n");
-                WriteTrsf(l.Transformation, os, true);
+                WriteTrsf(l.Transform, os, true);
             }
             else
             {
@@ -401,13 +401,13 @@ internal class LocationSet
 
         if (budget is null)
         {
-            return l1.Powered(p) * l;
+            return l1.Power(p) * l;
         }
 
         budget.ChargePlacementItems(BrepReadBudget.ProductCost(l1, p, l, index, factor));
         try
         {
-            return l1.Powered(p) * l;
+            return l1.Power(p) * l;
         }
         catch (Exception x) when (PowerOverflowException.In(x) is { } e)
         {

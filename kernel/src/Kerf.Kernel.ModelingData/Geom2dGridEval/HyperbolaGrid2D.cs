@@ -36,7 +36,7 @@ internal sealed class HyperbolaGrid2D : Geom2dGridEvalGrid2D.ICurveEvaluator
         NCollection_Array1<Point2D> result = new(1, nb);
 
         Hyperbola2D hypr = _geom.Hyperbola;
-        Point2D center = hypr.Location;
+        Point2D center = hypr.Origin;
         Direction2D xDir = hypr.XAxis.Direction;
         Direction2D yDir = hypr.YAxis.Direction;
         double majR = hypr.MajorRadius;
@@ -74,7 +74,7 @@ internal sealed class HyperbolaGrid2D : Geom2dGridEvalGrid2D.ICurveEvaluator
         NCollection_Array1<Curve2D.ResD1> result = new(1, nb);
 
         Hyperbola2D hypr = _geom.Hyperbola;
-        Point2D center = hypr.Location;
+        Point2D center = hypr.Origin;
         Direction2D xDir = hypr.XAxis.Direction;
         Direction2D yDir = hypr.YAxis.Direction;
         double majR = hypr.MajorRadius;
@@ -118,7 +118,7 @@ internal sealed class HyperbolaGrid2D : Geom2dGridEvalGrid2D.ICurveEvaluator
         NCollection_Array1<Curve2D.ResD2> result = new(1, nb);
 
         Hyperbola2D hypr = _geom.Hyperbola;
-        Point2D center = hypr.Location;
+        Point2D center = hypr.Origin;
         Direction2D xDir = hypr.XAxis.Direction;
         Direction2D yDir = hypr.YAxis.Direction;
         double majR = hypr.MajorRadius;
@@ -163,7 +163,7 @@ internal sealed class HyperbolaGrid2D : Geom2dGridEvalGrid2D.ICurveEvaluator
         NCollection_Array1<Curve2D.ResD3> result = new(1, nb);
 
         Hyperbola2D hypr = _geom.Hyperbola;
-        Point2D center = hypr.Location;
+        Point2D center = hypr.Origin;
         Direction2D xDir = hypr.XAxis.Direction;
         Direction2D yDir = hypr.YAxis.Direction;
         double majR = hypr.MajorRadius;

@@ -39,7 +39,7 @@ public class ChFi2d_BuilderTests
     private static Face Square(double theSize = 10.0) =>
         Polygon(new Point3D(0, 0, 0), new Point3D(theSize, 0, 0), new Point3D(theSize, theSize, 0), new Point3D(0, theSize, 0));
 
-    private static List<Shape> Sub(in Shape theShape, ShapeType theType)
+    private static List<Shape> Sub(in Shape theShape, ShapeKind theType)
     {
         IndexedSet<Shape> aMap = new(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -60,7 +60,7 @@ public class ChFi2d_BuilderTests
         string aBefore = BRepTextComparison.Write(aSquare);
         var aMaker = new MakeFillet2D(aSquare);
         Assert.Equal(ConstructionError.Ready, aMaker.Status());
-        foreach (Shape aV in Sub(aSquare, ShapeType.Vertex))
+        foreach (Shape aV in Sub(aSquare, ShapeKind.Vertex))
         {
             Edge aFillet = aMaker.AddFillet(ShapeCasts.Vertex(aV), 2.0);
             Assert.Equal(ConstructionError.IsDone, aMaker.Status());
@@ -72,14 +72,14 @@ public class ChFi2d_BuilderTests
         Assert.Equal(4, aMaker.FilletCount);
         Assert.Equal(0, aMaker.ChamferCount);
         Assert.Equal(4, aMaker.CurveCount);
-        Assert.Equal(8, Sub(aResult, ShapeType.Edge).Count);
+        Assert.Equal(8, Sub(aResult, ShapeKind.Edge).Count);
         Assert.Equal(100.0 - (4.0 - Math.PI) * 4.0, Area(aResult), 1.0e-9);
         Assert.True(new Analyzer(aResult).IsValid());
         Assert.Equal(aBefore, BRepTextComparison.Write(aSquare));
 
         // every edge of the square is trimmed: its descendant is in the result, and is built from it
-        List<Shape> aResultEdges = Sub(aResult, ShapeType.Edge);
-        foreach (Shape anE in Sub(aSquare, ShapeType.Edge))
+        List<Shape> aResultEdges = Sub(aResult, ShapeKind.Edge);
+        foreach (Shape anE in Sub(aSquare, ShapeKind.Edge))
         {
             Edge anEdge = ShapeCasts.Edge(anE);
             Assert.True(aMaker.IsModified(anEdge));
@@ -97,16 +97,16 @@ public class ChFi2d_BuilderTests
         Face aSquare = Square();
         var aMaker = new MakeFillet2D(aSquare);
         IndexedMap<Shape, NCollection_List<Shape>> aMap = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(aSquare, ShapeType.Vertex, ShapeType.Edge, aMap);
+        Exploration.MapShapesAndAncestors(aSquare, ShapeKind.Vertex, ShapeKind.Edge, aMap);
         NCollection_List<Shape> anEdges = aMap.ValueAt(0);
         Edge E1 = ShapeCasts.Edge(anEdges.First()), E2 = ShapeCasts.Edge(anEdges.Last());
         Edge aChamfer = aMaker.AddChamfer(E1, E2, 1.0, 2.0);
         Assert.Equal(ConstructionError.IsDone, aMaker.Status());
-        Assert.False(aChamfer.IsNull);
+        Assert.False(aChamfer.IsDefault);
         aMaker.Build();
         Shape aResult = aMaker.Shape();
         Assert.Equal(1, aMaker.ChamferCount);
-        Assert.Equal(5, Sub(aResult, ShapeType.Edge).Count);
+        Assert.Equal(5, Sub(aResult, ShapeKind.Edge).Count);
         Assert.Equal(100.0 - 1.0, Area(aResult), 1.0e-9);
 
         // the chamfer is a segment of length sqrt(1 + 4)
@@ -115,13 +115,13 @@ public class ChFi2d_BuilderTests
 
         Assert.True(aMaker.IsModified(E1));
         Assert.True(aMaker.IsModified(E2));
-        Edge anUntouched = ShapeCasts.Edge(Sub(aSquare, ShapeType.Edge)
+        Edge anUntouched = ShapeCasts.Edge(Sub(aSquare, ShapeKind.Edge)
                                              .First(e => !e.IsSame(E1) && !e.IsSame(E2)));
         Assert.False(aMaker.IsModified(anUntouched));
         // OCCT's Modified reads the history with Find: an edge without descendant throws
         EngineAssert.ThrowsAny<NoSuchObjectException>(() => aMaker.Modified(anUntouched));
         // the untouched edges are the caller's own
-        Assert.Contains(Sub(aResult, ShapeType.Edge), e => e.IsSame(anUntouched));
+        Assert.Contains(Sub(aResult, ShapeKind.Edge), e => e.IsSame(anUntouched));
     }
 
     [Fact]
@@ -129,9 +129,9 @@ public class ChFi2d_BuilderTests
     {
         Face aSquare = Square();
         var aMaker = new MakeFillet2D(aSquare);
-        Vertex aV = ShapeCasts.Vertex(Sub(aSquare, ShapeType.Vertex)[0]);
+        Vertex aV = ShapeCasts.Vertex(Sub(aSquare, ShapeKind.Vertex)[0]);
         IndexedMap<Shape, NCollection_List<Shape>> aMap = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(aSquare, ShapeType.Vertex, ShapeType.Edge, aMap);
+        Exploration.MapShapesAndAncestors(aSquare, ShapeKind.Vertex, ShapeKind.Edge, aMap);
         Edge E = ShapeCasts.Edge(aMap.GetValue(aV).First());
         aMaker.AddChamfer(E, aV, 2.0, Math.PI / 4.0);
         Assert.Equal(ConstructionError.IsDone, aMaker.Status());
@@ -146,7 +146,7 @@ public class ChFi2d_BuilderTests
         // a null face, a face that isn't planar
         Assert.Equal(ConstructionError.NoFace, new MakeFillet2D(new Face()).Status());
         Shape aCylinder = new ApiMakeCylinder(1.0, 2.0).Shape();
-        Face aLateral = ShapeCasts.Face(Sub(aCylinder, ShapeType.Face)
+        Face aLateral = ShapeCasts.Face(Sub(aCylinder, ShapeKind.Face)
                                            .First(f => Tool.Surface(ShapeCasts.Face(f)) is CylindricalSurface));
         Assert.Equal(ConstructionError.NotPlanar, new MakeFillet2D(aLateral).Status());
 
@@ -156,7 +156,7 @@ public class ChFi2d_BuilderTests
         aMaker.AddFillet(new MakeVertex(new Point3D(5, 5, 0)).Vertex(), 1.0);
         Assert.Equal(ConstructionError.ConnexionError, aMaker.Status());
         // a radius too large for the edges
-        Vertex aV = ShapeCasts.Vertex(Sub(aSquare, ShapeType.Vertex)[0]);
+        Vertex aV = ShapeCasts.Vertex(Sub(aSquare, ShapeKind.Vertex)[0]);
         aMaker.AddFillet(aV, 20.0);
         Assert.Equal(ConstructionError.ComputationError, aMaker.Status());
         aMaker.Build();
@@ -164,7 +164,7 @@ public class ChFi2d_BuilderTests
         EngineAssert.ThrowsAny<NotDoneException>(() => aMaker.Shape());
         // a chamfer distance not positive
         IndexedMap<Shape, NCollection_List<Shape>> aMap = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(aSquare, ShapeType.Vertex, ShapeType.Edge, aMap);
+        Exploration.MapShapesAndAncestors(aSquare, ShapeKind.Vertex, ShapeKind.Edge, aMap);
         aMaker.AddChamfer(ShapeCasts.Edge(aMap.ValueAt(1).First()), ShapeCasts.Edge(aMap.ValueAt(1).Last()), -1.0, 1.0);
         Assert.Equal(ConstructionError.ParametersError, aMaker.Status());
         // a fillet next to a fillet: the second vertex's edges include the first fillet
@@ -177,7 +177,7 @@ public class ChFi2d_BuilderTests
         // two collinear edges are tangent
         Face aFlat = Polygon(new Point3D(0, 0, 0), new Point3D(5, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 10, 0));
         var aFlatMaker = new MakeFillet2D(aFlat);
-        Vertex aMid = ShapeCasts.Vertex(Sub(aFlat, ShapeType.Vertex)
+        Vertex aMid = ShapeCasts.Vertex(Sub(aFlat, ShapeKind.Vertex)
                                            .First(v => Tool.Pnt(ShapeCasts.Vertex(v)).DistanceTo(new Point3D(5, 0, 0)) < 1e-9));
         aFlatMaker.AddFillet(aMid, 1.0);
         Assert.Equal(ConstructionError.TangencyError, aFlatMaker.Status());
@@ -188,7 +188,7 @@ public class ChFi2d_BuilderTests
     {
         Face aSquare = Square();
         var aMaker = new MakeFillet2D(aSquare);
-        Vertex aV = ShapeCasts.Vertex(Sub(aSquare, ShapeType.Vertex)[2]);
+        Vertex aV = ShapeCasts.Vertex(Sub(aSquare, ShapeKind.Vertex)[2]);
         Edge aFillet = aMaker.AddFillet(aV, 1.0);
         Edge aBigger = aMaker.ModifyFillet(aFillet, 3.0);
         Assert.Equal(ConstructionError.IsDone, aMaker.Status());
@@ -203,12 +203,12 @@ public class ChFi2d_BuilderTests
         Shape aResult = aMaker.Shape();
         Assert.Equal(100.0, Area(aResult), 1.0e-9);
         // the square's own edges are back
-        foreach (Shape anE in Sub(aSquare, ShapeType.Edge))
+        foreach (Shape anE in Sub(aSquare, ShapeKind.Edge))
         {
-            Assert.Contains(Sub(aResult, ShapeType.Edge), e => e.IsSame(anE));
+            Assert.Contains(Sub(aResult, ShapeKind.Edge), e => e.IsSame(anE));
         }
         // removing an edge that isn't a fillet does nothing and gives a null vertex
-        Assert.True(aMaker.RemoveFillet(ShapeCasts.Edge(Sub(aSquare, ShapeType.Edge)[0])).IsNull);
+        Assert.True(aMaker.RemoveFillet(ShapeCasts.Edge(Sub(aSquare, ShapeKind.Edge)[0])).IsDefault);
     }
 
     [Fact]
@@ -216,12 +216,12 @@ public class ChFi2d_BuilderTests
     {
         Face aSquare = Square();
         var aMaker = new MakeFillet2D(aSquare);
-        foreach (Shape aV in Sub(aSquare, ShapeType.Vertex).Take(2))
+        foreach (Shape aV in Sub(aSquare, ShapeKind.Vertex).Take(2))
         {
             aMaker.AddFillet(ShapeCasts.Vertex(aV), 1.5);
         }
         IndexedMap<Shape, NCollection_List<Shape>> aMap = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(aSquare, ShapeType.Vertex, ShapeType.Edge, aMap);
+        Exploration.MapShapesAndAncestors(aSquare, ShapeKind.Vertex, ShapeKind.Edge, aMap);
         aMaker.AddChamfer(ShapeCasts.Edge(aMap.ValueAt(2).First()), ShapeCasts.Edge(aMap.ValueAt(2).Last()), 1.0, 1.0);
         aMaker.Build();
         Face aModified = ShapeCasts.Face(aMaker.Shape());
@@ -233,14 +233,14 @@ public class ChFi2d_BuilderTests
         Assert.Equal(2, aBuilder.FilletCount);
         Assert.Equal(1, aBuilder.ChamferCount);
         Vertex aBack = aBuilder.RemoveFillet(ShapeCasts.Edge(aBuilder.FilletEdges()[0]));
-        Assert.False(aBack.IsNull);
+        Assert.False(aBack.IsDefault);
         Assert.Equal(1, aBuilder.FilletCount);
         Assert.Equal(100.0 - 0.5 - (4.0 - Math.PI) * 2.25 / 4.0, Area(aBuilder.Result()), 1.0e-9);
 
         // ChFi2d_Builder(F) builds the 3D curves the face's edges lack; these have them, so nothing is copied
         var aDirect = new PlanarBuilder(aSquare);
         Assert.Equal(ConstructionError.Ready, aDirect.Status());
-        aDirect.AddFillet(ShapeCasts.Vertex(Sub(aSquare, ShapeType.Vertex)[0]), 1.0);
+        aDirect.AddFillet(ShapeCasts.Vertex(Sub(aSquare, ShapeKind.Vertex)[0]), 1.0);
         Assert.Equal(ConstructionError.IsDone, aDirect.Status());
     }
 
@@ -253,16 +253,16 @@ public class ChFi2d_BuilderTests
         Assert.True(anAlgo.Perform(theR));
         Edge M1 = new(), M2 = new();
         Edge anArc = anAlgo.Result(ref M1, ref M2);
-        Assert.False(anArc.IsNull || M1.IsNull || M2.IsNull);
+        Assert.False(anArc.IsDefault || M1.IsDefault || M2.IsDefault);
         var aFillet = new EdgeCurveAdaptor(anArc);
         Assert.Equal(theR, aFillet.Circle().Radius, 1.0e-9);
-        Point3D aCentre = aFillet.Circle().Location;
+        Point3D aCentre = aFillet.Circle().Origin;
         foreach (Edge anE in new[] { theE1, theE2 })
         {
             var aC = new EdgeCurveAdaptor(anE);
             double aGap = aC.GetType() == CurveKind.Line
                               ? aC.Line().DistanceTo(aCentre)
-                              : Math.Abs(Math.Abs(aC.Circle().Location.DistanceTo(aCentre) - aC.Circle().Radius));
+                              : Math.Abs(Math.Abs(aC.Circle().Origin.DistanceTo(aCentre) - aC.Circle().Radius));
             Assert.Equal(theR, aGap, 1.0e-9);
         }
         // the arc's ends are the shrunk edges' ends at the corner
@@ -335,7 +335,7 @@ public class ChFi2d_BuilderTests
         // (a removal leaves the closed flags unset, as OCCT's did)
         void CheckWires(in Shape theFace, double theArea, bool theFlagged = true)
         {
-            List<Shape> aWires = Sub(theFace, ShapeType.Wire);
+            List<Shape> aWires = Sub(theFace, ShapeKind.Wire);
             Assert.Equal(2, aWires.Count);
             Assert.All(aWires, w => Assert.True(!theFlagged || ShapeCasts.Wire(w).ClosedFlag));
             Assert.Equal(theArea, Area(theFace), 1.0e-9);
@@ -343,7 +343,7 @@ public class ChFi2d_BuilderTests
         }
 
         Vertex Corner(in Shape theFace, Point3D theP)
-            => Sub(theFace, ShapeType.Vertex).Select(s => ShapeCasts.Vertex(s)).Single(v => Tool.Pnt(v).IsEqual(theP, 1.0e-9));
+            => Sub(theFace, ShapeKind.Vertex).Select(s => ShapeCasts.Vertex(s)).Single(v => Tool.Pnt(v).IsEqual(theP, 1.0e-9));
 
         var aFillet = new MakeFillet2D(aHoled);
         Edge aFilletEdge = aFillet.AddFillet(Corner(aHoled, new Point3D(10, 10, 0)), 2.0);
@@ -359,7 +359,7 @@ public class ChFi2d_BuilderTests
         // a chamfer on the hole's corner (3, 3): the face gains the corner's triangle
         Vertex anInner = Corner(aHoled, new Point3D(3, 3, 0));
         IndexedMap<Shape, NCollection_List<Shape>> aMap = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(aHoled, ShapeType.Vertex, ShapeType.Edge, aMap);
+        Exploration.MapShapesAndAncestors(aHoled, ShapeKind.Vertex, ShapeKind.Edge, aMap);
         NCollection_List<Shape> anEdges = aMap.GetValue(anInner);
         var aChamfer = new MakeFillet2D(aHoled);
         aChamfer.AddChamfer(ShapeCasts.Edge(anEdges.First()), ShapeCasts.Edge(anEdges.Last()), 1.0, 1.0);
@@ -384,7 +384,7 @@ public class ChFi2d_BuilderTests
         var aCurve = new EdgeCurveAdaptor(anArc);
         Assert.Equal(CurveKind.Circle, aCurve.GetType());
         Assert.Equal(2.0, aCurve.Circle().Radius, 1.0e-12);
-        Assert.True(aCurve.Circle().Location.IsEqual(new Point3D(8, 2, 0), 1.0e-12));
+        Assert.True(aCurve.Circle().Origin.IsEqual(new Point3D(8, 2, 0), 1.0e-12));
         Assert.Equal(8.0, new EdgeCurveAdaptor(M1).LastParameter() - new EdgeCurveAdaptor(M1).FirstParameter(), 1.0e-12);
 
         // apart by a gap: the iterative algorithm
@@ -402,7 +402,7 @@ public class ChFi2d_BuilderTests
         Assert.True(aSeg.Value(aSeg.FirstParameter()).IsEqual(new Point3D(9, 0, 0), 1.0e-12));
         Assert.True(aSeg.Value(aSeg.LastParameter()).IsEqual(new Point3D(10, 3, 0), 1.0e-12));
         // too long for the edge
-        Assert.True(aChamfer.Result(ref M1, ref M2, 20.0, 1.0).IsNull);
+        Assert.True(aChamfer.Result(ref M1, ref M2, 20.0, 1.0).IsDefault);
 
         // the analytical algorithm needs two edges
         EngineAssert.ThrowsAny<TypeMismatchException>(() => new AnaFilletAlgo(new MakeWire(E1).Wire(), aPln));

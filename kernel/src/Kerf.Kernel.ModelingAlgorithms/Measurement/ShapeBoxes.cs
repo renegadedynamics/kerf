@@ -11,7 +11,7 @@ namespace Kerf.Measurement;
 
 /// <summary>
 /// The <see cref="ShapeBox"/> of each frozen shape at each placement it is asked at, kept with its <c>TShape</c>
-/// (<see cref="MeasureOperations"/>' <c>CheckedBoundingBox</c>).
+/// (<see cref="MeasureOperations"/>' <c>CheckedBounds</c>).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -101,7 +101,29 @@ internal static class ShapeBoxes
     /// <summary>The box asked, as far as it is proven: known, an enclosure or unknown, with what fell back.</summary>
     internal static ShapeBox Asked(Shape shape, bool optimal, bool useTriangulation)
     {
-        (BoundingBox box, Diagnostic? fellBack) = Watched(shape, optimal, useTriangulation);
+        try
+        {
+            return AskedOrThrow(shape, optimal, useTriangulation);
+        }
+        catch (Exception e) when (Kerf.Engine.Foundation.Refusal.IsFailure(e))
+        {
+            // Kerf (decision 3036): a face or edge whose geometry won't load (a malformed file's curve) leaves the box
+            // unknown, saying what failed, where it let the engine's failure out of Bounds, a member returning a result
+            Diagnostic failed = Kerf.Engine.Foundation.FailureDiagnostics.ToDiagnostic(e);
+            return ShapeBox.Unknown(Diagnostic.Warning(failed.Code, $"Part of the shape couldn't be bounded: {failed.Message}"));
+        }
+    }
+
+    private static ShapeBox AskedOrThrow(Shape shape, bool optimal, bool useTriangulation)
+    {
+        (BoundingBox box, Diagnostic? fellBack, Diagnostic? inexact) = Watched(shape, optimal, useTriangulation);
+        if (inexact is not null)
+        {
+            // Kerf (decision 3008): a fit kept past its tolerance on the way, which threw before 0.11, leaves the box unproven
+            // (a curve on a face approximated off it bounds the face's parameters off): unknown, saying so, never a figure
+            return ShapeBox.Unknown(inexact);
+        }
+
         if (ShapeBox.IsFinite(box))
         {
             return fellBack is null ? ShapeBox.Known(box) : box.IsEmpty ? ShapeBox.Unknown(fellBack) : ShapeBox.Of(box, fellBack);
@@ -111,8 +133,8 @@ internal static class ShapeBoxes
         if (optimal)
         {
             // The tight box isn't finite: the loose one, where that is, holds the shape all the same
-            (BoundingBox loose, _) = Watched(shape, optimal: false, useTriangulation);
-            if (!loose.IsEmpty && ShapeBox.IsFinite(loose))
+            (BoundingBox loose, _, Diagnostic? looseInexact) = Watched(shape, optimal: false, useTriangulation);
+            if (looseInexact is null && !loose.IsEmpty && ShapeBox.IsFinite(loose))
             {
                 return ShapeBox.Of(loose, reason);
             }
@@ -121,19 +143,21 @@ internal static class ShapeBoxes
         return ShapeBox.Unknown(reason);
     }
 
-    // The plain box, and the kernel's warning where a face fell back, heard alone
-    private static (BoundingBox Box, Diagnostic? FellBack) Watched(Shape shape, bool optimal, bool useTriangulation)
+    // The plain box, the kernel's warning where a face fell back, heard alone, and the warning of a fit kept past its
+    // tolerance on the way (decision 2793), watched for here as at every public boundary (decision 3008)
+    private static (BoundingBox Box, Diagnostic? FellBack, Diagnostic? Inexact) Watched(Shape shape, bool optimal, bool useTriangulation)
     {
         using BoxFallbacks.AloneScope watched = BoxFallbacks.WatchAlone();
-        BoundingBox box = MeasureOperations.BoundingBox(shape, optimal, useTriangulation);
-        return (box, watched.Recorded.Warning());
+        using InexactFits.Scope fits = InexactFits.Watch();
+        BoundingBox box = MeasureOperations.BoundsOrThrow(shape, optimal, useTriangulation);
+        return (box, watched.Recorded.Warning(), fits.Recorded.Warning());
     }
 
     /// <summary>
     /// The reason a box that isn't finite has where no face said it fell back: the shape's geometry reaches infinity, or Kerf
     /// couldn't bound it and didn't say (a fault, as Swarf's request 68 was).
     /// </summary>
-    internal static Diagnostic Unbounded { get; } = Diagnostic.Warning(BoxFallbacks.Code,
+    internal static Diagnostic Unbounded { get; } = Diagnostic.Warning(MeasurementDiagnostics.BoxFallback,
             "The box isn't finite though no face of the shape fell back: its geometry reaches infinity (a face on a whole plane, a line), or Kerf couldn't bound it and didn't say why.")
         .WithValue("faces", 0);
 

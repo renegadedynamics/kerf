@@ -57,7 +57,7 @@ public class DamagedFileTests
         // Before, 1 GB and more, then out of memory; now under 600 MB, most of it the circles in cells up to their floor
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 800_000_000);
         Assert.False(mesh.IsSuccess);
-        Assert.Equal(Mesher.FacesRefused, mesh.Error!.Code);
+        Assert.Equal(MeshDiagnostics.FacesRefused, mesh.Error!.Code);
         Assert.True(mesh.TryGetInvalid(out ShapeMesh? rest));
         Assert.True(rest.TriangleCount > 0);
     }
@@ -82,7 +82,7 @@ public class DamagedFileTests
 
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 100_000_000);
         Assert.False(mesh.IsSuccess);
-        Assert.Equal(Mesher.FacesRefused, mesh.Error!.Code);
+        Assert.Equal(MeshDiagnostics.FacesRefused, mesh.Error!.Code);
         Assert.True(mesh.TryGetInvalid(out ShapeMesh? rest));
         Assert.True(rest.TriangleCount > 0);
     }

@@ -42,12 +42,12 @@ internal static class BRepTestBoundingCommands
         for (int i = 1; i < n; i++)
         {
             Shape aShape = theDI.GetShape(a[i]);
-            if (aShape.IsNull)
+            if (aShape.IsDefault)
             {
                 continue;
             }
 
-            if (aShape.Type == ShapeType.Vertex)
+            if (aShape.Type == ShapeKind.Vertex)
             {
                 Point3D aPnt = Tool.Pnt(ShapeCasts.Vertex(aShape));
                 di.Append(a[i]).Append(" (x,y,z) : ").Append(aPnt.X).Append(" ").Append(aPnt.Y).Append(" ").Append(aPnt.Z).Append("\n");
@@ -152,7 +152,7 @@ internal static class BRepTestBoundingCommands
             {
                 isFinitePart = true;
             }
-            else if (aShape.IsNull && !theDI.GetShape(theArgVal[anArgIter]).IsNull)
+            else if (aShape.IsDefault && !theDI.GetShape(theArgVal[anArgIter]).IsDefault)
             {
                 aShape = theDI.GetShape(theArgVal[anArgIter]);
             }
@@ -167,7 +167,7 @@ internal static class BRepTestBoundingCommands
             }
         }
 
-        if (anAABB.IsVoid && aShape.IsNull)
+        if (anAABB.IsVoid && aShape.IsDefault)
         {
             theDI.Output.WriteLine("Syntax error: input is not specified (neither shape nor coordinates)");
             return 1;
@@ -226,7 +226,7 @@ internal static class BRepTestBoundingCommands
         }
         else
         {
-            if (!aShape.IsNull)
+            if (!aShape.IsDefault)
             {
                 anAABB = Box.Void();
                 if (isOptimal)
@@ -321,7 +321,7 @@ internal static class BRepTestBoundingCommands
         double aHalfX = theBox.XHSize(), aHalfY = theBox.YHSize(), aHalfZ = theBox.ZHSize();
 
         Frame3D anAxes = new(aBaryCenter, new Direction3D(aZDir), new Direction3D(aXDir));
-        anAxes = anAxes.WithLocation(new Point3D(aBaryCenter.XYZ() - aHalfX * aXDir - aHalfY * aYDir - aHalfZ * aZDir));
+        anAxes = anAxes.WithOrigin(new Point3D(aBaryCenter.XYZ() - aHalfX * aXDir - aHalfY * aYDir - aHalfZ * aZDir));
         Solid aBox = new MakeBox(anAxes, 2.0 * aHalfX, 2.0 * aHalfY, 2.0 * aHalfZ).Solid();
         theDI.SetShape(theName, aBox);
         return 0;

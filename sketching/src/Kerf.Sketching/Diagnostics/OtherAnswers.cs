@@ -172,7 +172,7 @@ internal static class OtherAnswers
 
         string[] rows = Named(context, kept, weights);
         string[] entities = Moved(context, direction);
-        if (rows.Length > 0 && said.Any(w => w.Code == SketchCodes.Ambiguous && rows.All(w.Ids.Contains)))
+        if (rows.Length > 0 && said.Any(w => w.Code == SketchingDiagnostics.Ambiguous && rows.All(w.Ids.Contains)))
             return null;   // 17F's warning already names every one of them as only just holding together: the same near
                            // dependency, warned loudly. Containment, not equality: 17F names the whole group it tested
                            // (with its fixes), of which the weakest combination's rows are part
@@ -480,7 +480,7 @@ internal static class OtherAnswers
                   + (found
                       ? $"It found one other answer, {Mm(d)} away, by solving from where its estimate put one; there may be others it didn't find."
                       : $"Its estimate along their weakest direction puts one {Mm(d)} away; there may be others.");
-        var issue = Issue.Warning(SketchCodes.OtherAnswerNear, message, [.. rows, .. entities.Where(e => !rows.Contains(e))]);
+        var issue = Issue.Warning(SketchingDiagnostics.OtherAnswerNear, message, [.. rows, .. entities.Where(e => !rows.Contains(e))]);
         issue = Issue.With(issue, SketchValues.Within, within);
         if (apart is { } value)
         {
@@ -494,7 +494,7 @@ internal static class OtherAnswers
     private static Diagnostic CantJudge(double within, string[] ids, string why)
     {
         string message = $"Whether another answer of the sketch lies within {Mm(within)} of this one can't be judged: {why}.";
-        return Issue.With(Issue.Warning(SketchCodes.OtherAnswerNear, message, ids), SketchValues.Within, within);
+        return Issue.With(Issue.Warning(SketchingDiagnostics.OtherAnswerNear, message, ids), SketchValues.Within, within);
     }
 
     private static void Normalise(double[] v)

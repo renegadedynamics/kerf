@@ -2,7 +2,7 @@
 
 using Kerf.Engine.Booleans.Legacy.Data;
 using Kerf.Topology;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 using static Kerf.Engine.Booleans.Legacy.Data.DsKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
@@ -79,9 +79,9 @@ public class TopOpeBRepDSNativeTests
         for (int i = 1; i <= aDS.NbShapes(); i++)
         {
             Shape S = aDS.Shape(i);
-            Assert.False(S.IsNull);
+            Assert.False(S.IsDefault);
             Assert.Equal(i, aDS.Shape(S));
-            if (S.Type == ShapeType.Solid || S.Type == ShapeType.Shell) // a fillet on a shell: its SSIs (unit 7N2)
+            if (S.Type == ShapeKind.Solid || S.Type == ShapeKind.Shell) // a fillet on a shell: its SSIs (unit 7N2)
             {
                 for (DsInterferenceIterator it = new(aDS.ShapeInterferences(S)); it.More(); it.Next())
                 {
@@ -91,7 +91,7 @@ public class TopOpeBRepDSNativeTests
                     aNbSolidSurfaces++;
                 }
             }
-            if (S.Type == ShapeType.Face)
+            if (S.Type == ShapeKind.Face)
             {
                 for (DsCurveIterator it = aHDS.FaceCurves(S); it.More(); it.Next())
                 {

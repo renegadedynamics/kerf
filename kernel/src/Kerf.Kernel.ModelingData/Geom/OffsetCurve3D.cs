@@ -100,7 +100,7 @@ public sealed class OffsetCurve3D : Curve3D
     }
 
     /// <summary>The basis curve's reversed parameter.</summary>
-    public sealed override double ReversedParameter(double u) => _basisCurve.ReversedParameter(u);
+    public sealed override double ReversedParameter(double parameter) => _basisCurve.ReversedParameter(parameter);
 
     /// <summary>The reference direction.</summary>
     public Direction3D Direction => _direction;
@@ -296,7 +296,7 @@ public sealed class OffsetCurve3D : Curve3D
         Vector3D d1 = basisD3.D1, d2 = basisD3.D2, d3 = basisD3.D3;
 
         bool isDirectionChange = false;
-        if (d1.SquareMagnitude <= Constants.Resolution())
+        if (d1.MagnitudeSquared <= Constants.Resolution())
         {
             Vector3D dummyD4 = new Vector3D();
             if (!OffsetCurveUtils3D.AdjustDerivative(_basisCurve,
@@ -339,7 +339,7 @@ public sealed class OffsetCurve3D : Curve3D
         Vector3D d4 = d4Basis;
 
         bool isDirectionChange = false;
-        if (d1.SquareMagnitude <= Constants.Resolution())
+        if (d1.MagnitudeSquared <= Constants.Resolution())
         {
             if (!OffsetCurveUtils3D.AdjustDerivative(_basisCurve,
                                                         4,
@@ -418,7 +418,7 @@ public sealed class OffsetCurve3D : Curve3D
             Point3D pf, pl;
             D0(FirstParameter, out pf);
             D0(LastParameter, out pl);
-            return pf.SquareDistanceTo(pl) <= global::Kerf.Engine.Foundation.Precision.Computational();
+            return pf.DistanceSquaredTo(pl) <= global::Kerf.Engine.Foundation.Precision.Computational();
         }
     }
 
@@ -460,11 +460,11 @@ public sealed class OffsetCurve3D : Curve3D
         return copy;
     }
 
-    /// <summary>A copy offset by <paramref name="d"/>; this curve is unchanged.</summary>
-    public OffsetCurve3D WithOffsetValue(double d)
+    /// <summary>A copy offset by <paramref name="offset"/>; this curve is unchanged.</summary>
+    public OffsetCurve3D WithOffset(double offset)
     {
         OffsetCurve3D copy = (OffsetCurve3D)Copy();
-        copy.SetOffsetValue(d);
+        copy.SetOffsetValue(offset);
         return copy;
     }
 

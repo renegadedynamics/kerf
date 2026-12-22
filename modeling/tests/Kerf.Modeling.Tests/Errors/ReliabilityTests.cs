@@ -1,3 +1,4 @@
+using Kerf.Fillets;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Ops = Kerf.Modeling.Operations;
@@ -34,7 +35,7 @@ public class ReliabilityTests
             Assert.ThrowsAny<OperationCanceledException>(() => Ops.Fillet(shape, edges, 1));
             Assert.ThrowsAny<OperationCanceledException>(() => Ops.Chamfer(shape, edges, 1));
             Assert.ThrowsAny<OperationCanceledException>(() => Ops.Offset(shape, 1));
-            Assert.ThrowsAny<OperationCanceledException>(() => shape.Tessellate(0.1));
+            Assert.ThrowsAny<OperationCanceledException>(() => shape.Tessellate(0.1).Value);
             Assert.ThrowsAny<OperationCanceledException>(() => Exporters3D.ExportStep(shape, new MemoryStream()));
         }
 
@@ -51,7 +52,7 @@ public class ReliabilityTests
     public void A_lofts_chamfer_is_built_by_ChFi3d_on_every_platform()
     {
         Kerf.Topology.Shape shape = Loft();
-        var made = Ops.Chamfer(shape, shape.Edges(), 0.05, options: new Ops.ChamferOptions { TimeLimit = TimeSpan.FromMinutes(10) });
+        var made = Ops.Chamfer(shape, shape.Edges(), 0.05, options: new Kerf.Fillets.ChamferOptions { Timeout = TimeSpan.FromMinutes(10) });
         Assert.True(made.IsSuccess, made.Error?.ToString());
         Kerf.Topology.Shape chamfered = (Kerf.Topology.Shape)made.Value!;
         Assert.True(Kerf.Healing.HealingOperations.Validate(chamfered).IsValid);
@@ -59,7 +60,7 @@ public class ReliabilityTests
     }
 
     // The loft's chamfer at 0.0105, with a limit of a second: the layer's failure names the limit and how to change it, and
-    // carries the kernel's fillet.time-limit. The limit is read on a clock that says it has passed at the construction's first
+    // carries the kernel's fillet.timed-out. The limit is read on a clock that says it has passed at the construction's first
     // look, and whose timers never fire, so the test is the same on any machine (on the real clock a busy runner's thread
     // pool once let the construction run on past the limit, and the chamfer was built). At 0.05, the test's length until
     // then, ChFi3d builds the chamfer itself on macOS and Linux, where no construction runs and no limit applies; at 0.0105
@@ -72,13 +73,13 @@ public class ReliabilityTests
         Result<Part> made;
         using (Kerf.Fillets.ChamferMeet.ClockScope(clock))
         {
-            made = Ops.Chamfer(shape, shape.Edges(), 0.0105, options: new Ops.ChamferOptions { TimeLimit = TimeSpan.FromSeconds(1) });
+            made = Ops.Chamfer(shape, shape.Edges(), 0.0105, options: new Kerf.Fillets.ChamferOptions { Timeout = TimeSpan.FromSeconds(1) });
         }
         Assert.Equal(2, clock.Readings); // as the construction started, and at its first look, where it stopped
         Assert.False(made.IsSuccess);
         Assert.Equal(ModelingDiagnostics.ChamferFailed, made.Error!.Code);
-        Assert.Contains("time limit of 1 s; try another length, or a longer limit (ChamferOptions.TimeLimit", made.Error.Message, StringComparison.Ordinal);
-        Assert.Contains(made.Diagnostics, d => d.Code == Kerf.Fillets.FilletOperations.TimeLimit && d.Message.Contains("limit of 1 s", StringComparison.Ordinal));
+        Assert.Contains("time limit of 1 s; try another length, or a longer limit (ChamferOptions.Timeout", made.Error.Message, StringComparison.Ordinal);
+        Assert.Contains(made.Diagnostics, d => d.Code == FilletDiagnostics.TimedOut && d.Message.Contains("limit of 1 s", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -89,24 +90,24 @@ public class ReliabilityTests
     {
         Part box = new Box(10, 10, 10);
         Kerf.Topology.Shape shape = box;
-        Assert.Throws<ArgumentOutOfRangeException>(() => Ops.Chamfer(shape, shape.Edges(), 1, options: new Ops.ChamferOptions { TimeLimit = TimeSpan.FromSeconds(seconds) }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Ops.Chamfer(shape, shape.Edges(), 1, options: new Kerf.Fillets.ChamferOptions { Timeout = TimeSpan.FromSeconds(seconds) }));
     }
 
     private static Kerf.Topology.Shape Loft() =>
-        Ops.Loft([(Kerf.Topology.Shape)(Plane.XY * new Rectangle(10, 10)), (Kerf.Topology.Shape)(Plane.XY.Offset(10) * new Circle(4))]).Value;
+        Ops.Loft([(Kerf.Topology.Shape)(Frame3D.XY * new Rectangle(10, 10)), (Kerf.Topology.Shape)(Frame3D.XY.Offset(10) * new Circle(4))]).Value;
 
     [Theory]
     [InlineData(2_000_000_000)]
-    [InlineData(LocationList.MaxCount + 1)]
+    [InlineData(PlacementList.MaxCount + 1)]
     public void APatternTooLargeToBeMeantIsRefused(int count) =>
-        Assert.Throws<ArgumentException>(() => new PolarLocations(10, count));
+        Assert.Throws<ArgumentException>(() => new PolarPlacements(10, count));
 
     [Fact]
     public void APatternOfManyRowsIsRefusedBeforeItsCountOverflows()
     {
-        Assert.Throws<ArgumentException>(() => new GridLocations(1, 1, 100_000, 100_000));
-        Assert.Throws<ArgumentException>(() => new HexLocations(1, 100_000, 100_000));
-        Assert.Equal(100, new GridLocations(1, 1, 10, 10).Count);
+        Assert.Throws<ArgumentException>(() => new GridPlacements(1, 1, 100_000, 100_000));
+        Assert.Throws<ArgumentException>(() => new HexPlacements(1, 100_000, 100_000));
+        Assert.Equal(100, new GridPlacements(1, 1, 10, 10).Count);
     }
 
     // A spline's pipe at 0.72 failed after 320,000 sections for each end, 5 to 12 s. It should still fail, and the small one still work (decision 1884)
@@ -114,7 +115,7 @@ public class ReliabilityTests
     public void A_fillet_that_cannot_fit_a_pipe_still_fails_and_a_small_one_works()
     {
         var path = new Spline(new Point3D(0, 0, 0), new Point3D(10, 0, 10), new Point3D(20, 10, 20), new Point3D(20, 20, 30));
-        Shape pipe = Ops.Sweep(Plane.XY * new Circle(1), (Shape)path).Value;
+        Shape pipe = Ops.Sweep(Frame3D.XY * new Circle(1), (Shape)path).Value;
         Assert.False(Ops.Fillet(pipe, pipe.Edges(), 0.72).IsSuccess);
         Assert.True(Ops.Fillet(pipe, pipe.Edges(), 0.1).IsSuccess);
     }

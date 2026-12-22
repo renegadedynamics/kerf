@@ -94,12 +94,12 @@ internal static class HlrbRep
                 if (theCurve.IsPeriodic && !gAcurve.IsClosed)
                 {
                     theCurve.Segment(sta, end);
-                    NCollection_Array1<Point2D> poles = new(1, theCurve.PoleCount);
+                    NCollection_Array1<Point2D> poles = new(1, theCurve.ControlPointCount);
                     NCollection_Array1<double> knots = new(theCurve.InternalKnots());
                     NCollection_Array1<int> mults = new(theCurve.InternalMultiplicities());
                     if (theCurve.IsRational)
                     {
-                        NCollection_Array1<double> weights = new(1, theCurve.PoleCount);
+                        NCollection_Array1<double> weights = new(1, theCurve.ControlPointCount);
                         ec.PolesAndWeights(theCurve, poles, weights);
                         ec2d = new BSplineCurve2D(poles, weights, knots, mults, theCurve.Degree,
                                                        theCurve.IsPeriodic);

@@ -13,7 +13,7 @@ using System.Text.RegularExpressions;
 using Kerf.Kernel.TestHarness;
 using Xunit.Abstractions;
 using static Kerf.Engine.Healing.Extend.ExtendStatus;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.Oracle.Tests;
 
@@ -94,7 +94,7 @@ public class ShapeFixWireOracleTests(ITestOutputHelper output) : IDisposable
         Assert.True(BrepTools.Read(out Shape aPShape, aFile), aFile);
         Assert.True(BrepTools.Read(out Shape anUnfrozen, aFile), aFile);
         File.Delete(aFile);
-        if (!aPShape.IsNull)
+        if (!aPShape.IsDefault)
         {
             aPShape.TShape()!.FreezeGraph(); // a caller's shape
         }
@@ -293,7 +293,7 @@ public class ShapeFixWireOracleTests(ITestOutputHelper output) : IDisposable
         {
             double anAngle = 2.0 * Math.PI * (i + 0.3 * theOracle.Real(-1.0, 1.0)) / aNb;
             double r = aRadius * theOracle.Real(0.6, 1.4);
-            Point3D aP = anAx.Location;
+            Point3D aP = anAx.Origin;
             aP = aP.Translated(new Vector3D(anAx.XDirection) * (r * Math.Cos(anAngle)));
             aP = aP.Translated(new Vector3D(anAx.YDirection) * (r * Math.Sin(anAngle)));
             aPoints[i] = aP;
@@ -342,7 +342,7 @@ public class ShapeFixWireOracleTests(ITestOutputHelper output) : IDisposable
                 N.TopoDS_Edge? anEdge = null;
                 int aKind = theOracle.Int(0, 9);
                 Point3D aMid = new Point3D((aStart.XYZ() + anEnd.XYZ()) * 0.5);
-                Vector3D aSide = new Vector3D(anAx.Direction).Crossed(new Vector3D(aStart, anEnd));
+                Vector3D aSide = new Vector3D(anAx.ZDirection).Cross(new Vector3D(aStart, anEnd));
                 if (aKind >= 7 && aSide.Magnitude > 1.0e-6)
                 {
                     Point3D aBulge = aMid.Translated(aSide.Normalized() * (aStart.DistanceTo(anEnd) * theOracle.Real(-0.3, 0.3)));

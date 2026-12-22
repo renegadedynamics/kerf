@@ -47,7 +47,7 @@ internal class ShellSewing
     /// <summary><see cref="ApplySewing"/> without freezing the result, for ported callers (ShapeProcess).</summary>
     internal Shape InternalApplySewing(in Shape shape, double tol = 0.0)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return shape;
         }
@@ -70,17 +70,17 @@ internal class ShellSewing
 
     private void Init(in Shape shape)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return;
         }
-        if (shape.Type == ShapeType.Shell)
+        if (shape.Type == ShapeKind.Shell)
         {
             _shells.Add(shape);
         }
         else
         {
-            for (var exs = new Explorer(shape, ShapeType.Shell); exs.More(); exs.Next())
+            for (var exs = new Explorer(shape, ShapeKind.Shell); exs.More(); exs.Next())
             {
                 _shells.Add(exs.Current());
             }
@@ -94,14 +94,14 @@ internal class ShellSewing
         {
             Shell sl = ShapeCasts.Shell(_shells[i]);
             var ss = new Sewing(tol);
-            var exp = new Explorer(sl, ShapeType.Face);
+            var exp = new Explorer(sl, ShapeKind.Face);
             for (; exp.More(); exp.Next())
             {
                 ss.Add(exp.Current());
             }
             ss.Perform();
             Shape newsh = ss.InternalSewedShape();
-            if (!newsh.IsNull)
+            if (!newsh.IsDefault)
             {
                 _reShape.Replace(sl, newsh);
                 ns++;
@@ -112,17 +112,17 @@ internal class ShellSewing
 
     private Shape Apply(in Shape shape, double tol)
     {
-        if (shape.IsNull || _shells.Count == 0)
+        if (shape.IsDefault || _shells.Count == 0)
         {
             return shape;
         }
 
-        Shape res = _reShape.InternalApply(shape, ShapeType.Face, 2);
+        Shape res = _reShape.InternalApply(shape, ShapeKind.Face, 2);
 
         //  A present orienter les solides correctement
         _reShape.Clear();
         int ns = 0;
-        for (var exd = new Explorer(shape, ShapeType.Solid); exd.More(); exd.Next())
+        for (var exd = new Explorer(shape, ShapeKind.Solid); exd.More(); exd.Next())
         {
             Solid sd = ShapeCasts.Solid(exd.Current());
             // Kerf (unit 15C): the point at infinity reads only the faces' intersectors, so no tree of edges and vertices
@@ -136,7 +136,7 @@ internal class ShellSewing
         // szv#4:S4163:12Mar99 optimized
         if (ns != 0)
         {
-            res = _reShape.InternalApply(res, ShapeType.Shell, 2);
+            res = _reShape.InternalApply(res, ShapeKind.Shell, 2);
         }
 
         return res;

@@ -9,7 +9,7 @@ using Kerf.Topology;
 using Kerf.Engine;
 using static Kerf.Construction.TransitionMode;
 using static Kerf.Engine.Features.Draft.DraftErrorStatus;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.DrawLite;
 
@@ -67,7 +67,7 @@ internal static class BRepTestDraftAngleCommands
         Direction3D Dax = new();
         for (int ii = 0; ii < (narg - 6) / 8; ii++)
         {
-            Shape aLocalShape = theDI.GetShape(a[8 * ii + 6], ShapeType.Face);
+            Shape aLocalShape = theDI.GetShape(a[8 * ii + 6], ShapeKind.Face);
             F = ShapeCasts.Face(aLocalShape);
             //    F = TopoDS::Face(DBRep::Get(a[8*ii+6],TopAbs_FACE));
             Angle = theDI.Atof(a[8 * ii + 7]) * Math.PI / 180.0;
@@ -108,7 +108,7 @@ internal static class BRepTestDraftAngleCommands
             return 1;
         }
         Shape V = theDI.GetShape(a[2]);
-        if (V.IsNull)
+        if (V.IsDefault)
         {
             theCommands.Append(a[2]).Append(" is not a Shape\n");
             return 1;
@@ -125,11 +125,11 @@ internal static class BRepTestDraftAngleCommands
         bool Flag;
         for (int ii = 0; ii < (narg - 6) / 9; ii++)
         {
-            Shape aLocalFace = theDI.GetShape(a[9 * ii + 6], ShapeType.Face);
+            Shape aLocalFace = theDI.GetShape(a[9 * ii + 6], ShapeKind.Face);
             F = ShapeCasts.Face(aLocalFace);
             //    F = TopoDS::Face(DBRep::Get(a[9*ii+6],TopAbs_FACE));
 
-            if (F.IsNull)
+            if (F.IsDefault)
             {
                 theCommands.Append(a[9 * ii + 6]).Append(" is not a face\n");
                 return 1;
@@ -236,7 +236,7 @@ internal static class BRepTestDraftAngleCommands
         }
 
         Shape Stop = theDI.GetShape(a[7]); // shape d'arret
-        if (!Stop.IsNull)
+        if (!Stop.IsDefault)
         {
             bool KeepOutside = true;
             if (Inside == 0)

@@ -9,7 +9,7 @@ using Kerf.Sketching;
 using static Kerf.Modeling.Operations;
 
 // The top runs from the right side's end to the left side's start, a cubic of four control points
-var sketch = new ConstrainedSketch(Plane.XY)
+var sketch = new ConstrainedSketch(Frame3D.XY)
     .Line("bottom", new(0, 0), new(39, 1))
     .Line("right", new(39, 1), new(40, 19))
     .Spline("top", [new(40, 19), new(41, 31), new(-1, 29), new(1, 21)])
@@ -30,7 +30,7 @@ Console.WriteLine("1 top " + string.Join(" ", top.ControlPoints.Select(p => $"({
 Console.WriteLine($"2 degree {top.Degree}, knots {string.Join(" ", top.Knots)}, degrees of freedom {solution.DegreesOfFreedom} (guide: 3; 0 0 0 0 1 1 1 1; 0)");
 Point2D peak = solution.Position("peak");
 Console.WriteLine($"3 peak ({peak.X:F6}, {peak.Y:F6}) (guide: 20, 27.5)");
-Sketch face = MakeFace(solution.Edges().Select(e => (Shape)e.Edge)).Value;
+Sketch face = FillOutline(solution.Edges().Select(e => (Shape)e.Edge)).Value;
 Part block = Extrude(face, 10).Value;
 Console.WriteLine($"4 face {face.Area:F3}, volume {block.Volume:F3} (guide: 1040, 10400)");
 try { sketch.Tangent("t3", "top", "right"); }

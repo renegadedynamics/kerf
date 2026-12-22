@@ -9,13 +9,13 @@ namespace Kerf.Modeling;
 /// </summary>
 public readonly record struct Tangent
 {
-    private Tangent(Edge? edge, Axis? axis, Point3D? point, Tangency tangency) => (Edge, Axis, Point, Tangency) = (edge, axis, point, tangency);
+    private Tangent(Edge? edge, Axis3D? axis, Point3D? point, Tangency tangency) => (Edge, Axis, Point, Tangency) = (edge, axis, point, tangency);
 
     /// <summary>The edge to be tangent to.</summary>
     public Edge? Edge { get; }
 
     /// <summary>The axis to be tangent to (or, for an oriented line, to measure from).</summary>
-    public Axis? Axis { get; }
+    public Axis3D? Axis { get; }
 
     /// <summary>The point to pass through.</summary>
     public Point3D? Point { get; }
@@ -24,88 +24,31 @@ public readonly record struct Tangent
     public Tangency Tangency { get; }
 
 #pragma warning disable CS1591 // Conversions from each kind of target
-    public static implicit operator Tangent(Edge edge) => new(edge, null, null, Tangency.Unqualified);
-    public static implicit operator Tangent(BaseEdgeObject edge) => new(edge.Edge, null, null, Tangency.Unqualified);
-    public static implicit operator Tangent(Axis axis) => new(null, axis, null, Tangency.Unqualified);
-    public static implicit operator Tangent(Point3D point) => new(null, null, point, Tangency.Unqualified);
-    public static implicit operator Tangent(Vertex vertex) => new(null, null, vertex.Point, Tangency.Unqualified);
+    public static implicit operator Tangent(Edge edge) => new(edge, null, null, Tangency.Any);
+    public static implicit operator Tangent(BaseEdgeObject edge) => new(edge.Edge, null, null, Tangency.Any);
+    public static implicit operator Tangent(Axis3D axis) => new(null, axis, null, Tangency.Any);
+    public static implicit operator Tangent(Point3D point) => new(null, null, point, Tangency.Any);
+    public static implicit operator Tangent(Vertex vertex) => new(null, null, vertex.Point, Tangency.Any);
 #pragma warning restore CS1591
 
     /// <summary>An edge as a target, the solution on the side <paramref name="tangency"/> says.</summary>
     public Tangent(Edge edge, Tangency tangency) : this(edge, null, null, tangency) { }
 
     /// <summary>An axis as a target, the solution on the side <paramref name="tangency"/> says.</summary>
-    public Tangent(Axis axis, Tangency tangency) : this(null, axis, null, tangency) { }
+    public Tangent(Axis3D axis, Tangency tangency) : this(null, axis, null, tangency) { }
 
     /// <summary>The target with an axis made into an edge.</summary>
-    internal Tangent Resolved() => Axis is { } a ? new Tangent(Kerf.Topology.Edge.FromAxis(a), null, null, Tangency) : this;
+    internal Tangent Resolved() => Axis is { } a ? new Tangent(ShapeBuilders.AxisEdge(a), null, null, Tangency) : this;
 
     internal bool IsPoint => Point is not null;
 }
 
 public static partial class EdgeExtensions
 {
-    extension(Edge)
-    {
-        /// <summary>
-        /// The planar circular arcs on XY of <paramref name="radius"/> tangent to two curves or passing through points: of each
-        /// circle, the short arc, the long one or both between the two tangency points.
-        /// </summary>
-        /// <exception cref="ArgumentException">The radius isn't positive.</exception>
-        /// <exception cref="ModelingException">No tangent arc exists (<see cref="ModelingDiagnostics.NoSolution"/>).</exception>
-        public static ShapeList<Edge> MakeConstrainedArcs(Tangent tangencyOne, Tangent tangencyTwo, double radius, Sagitta sagitta = Sagitta.Short)
-        {
-            if (radius <= 0)
-                throw new ArgumentException("radius must be > 0.0");
-            return ConstrainedSolvers.TwoTanRadArcs(EdgeExtensions.Sorted(tangencyOne, tangencyTwo), radius, sagitta);
-        }
-
-        /// <summary>
-        /// The planar circular arcs on XY tangent to two objects whose centre lies on a curve (or axis): build123d's
-        /// <c>make_constrained_arcs</c> with <c>center_on</c>.
-        /// </summary>
-        public static ShapeList<Edge> MakeConstrainedArcsCenteredOn(Tangent tangencyOne, Tangent tangencyTwo, Tangent centerOn,
-                                                                    Sagitta sagitta = Sagitta.Short) =>
-            ConstrainedSolvers.TwoTanOnArcs(EdgeExtensions.Sorted(tangencyOne, tangencyTwo), centerOn.Resolved(), sagitta);
-
-        /// <summary>The planar circular arcs on XY tangent to three curves, between the tangency points of the first two.</summary>
-        public static ShapeList<Edge> MakeConstrainedArcs(Tangent tangencyOne, Tangent tangencyTwo, Tangent tangencyThree, Sagitta sagitta = Sagitta.Short) =>
-            ConstrainedSolvers.ThreeTanArcs(EdgeExtensions.Sorted(tangencyOne, tangencyTwo, tangencyThree), sagitta);
-
-        /// <summary>The planar circles on XY with a fixed centre tangent to a curve or passing through a point.</summary>
-        public static ShapeList<Edge> MakeConstrainedArcs(Tangent tangencyOne, Point3D center) =>
-            ConstrainedSolvers.TanCenArcs(tangencyOne.Resolved(), center);
-
-        /// <summary>The planar circles on XY of a radius, tangent to a curve or through a point, whose centre lies on a curve.</summary>
-        /// <exception cref="ArgumentException">The radius isn't positive.</exception>
-        public static ShapeList<Edge> MakeConstrainedArcs(Tangent tangencyOne, double radius, Tangent centerOn)
-        {
-            if (radius <= 0)
-                throw new ArgumentException("radius must be > 0.0");
-            return ConstrainedSolvers.TanOnRadArcs(tangencyOne.Resolved(), centerOn.Resolved(), radius);
-        }
-
-        /// <summary>The planar lines on XY tangent to two curves, or to a curve and through a point.</summary>
-        public static ShapeList<Edge> MakeConstrainedLines(Tangent tangencyOne, Tangent tangencyTwo)
-        {
-            var sorted = EdgeExtensions.Sorted(tangencyOne, tangencyTwo);
-            if (sorted[0].IsPoint)
-                throw new ArgumentException("Internal error - 1st tangency can't be an Axis | point");
-            return ConstrainedSolvers.TwoTanLines(sorted[0], sorted[1]);
-        }
-
-        /// <summary>The planar lines on XY tangent to a curve at <paramref name="angle"/> degrees from a reference axis.</summary>
-        public static ShapeList<Edge> MakeConstrainedLines(Tangent tangencyOne, Axis reference, double angle) =>
-            ConstrainedSolvers.TanOrientedLines(tangencyOne.Resolved(), reference, angle * Constants.DegToRad);
-
-        /// <summary>The planar lines on XY tangent to a curve in a direction (its X and Y), measured from a reference axis.</summary>
-        public static ShapeList<Edge> MakeConstrainedLines(Tangent tangencyOne, Axis reference, Vector3D direction) =>
-            ConstrainedSolvers.TanOrientedLines(tangencyOne.Resolved(), reference, Math.Atan2(direction.Y, direction.X));
-    }
 
 
     /// <summary>The targets with axes made into edges, points last (a stable sort, as build123d's).</summary>
-    private static List<Tangent> Sorted(params Tangent[] tangents) => [.. tangents.Select(t => t.Resolved()).OrderBy(t => t.IsPoint)];
+    internal static List<Tangent> Sorted(params Tangent[] tangents) => [.. tangents.Select(t => t.Resolved()).OrderBy(t => t.IsPoint)];
 }
 
 /// <summary>The constrained arc and line solvers of build123d's topology/constrained_lines.py, over the kernel's
@@ -131,14 +74,14 @@ internal static class ConstrainedSolvers
         return delta < 0.0 ? delta + period : delta;
     }
 
-    // The edge's curve in Plane.XY's coordinates, bounded by the edge's range
+    // The edge's curve in Frame3D.XY's coordinates, bounded by the edge's range
     internal static GccArg EdgeToQualified2D(Edge edge, Tangency tangency)
     {
         if (!edge.TryGetCurve(out var curve3d, out var range))
             throw new ArgumentException("Can't create a qualified curve from an edge without a 3D curve");
-        var h2d = Failures.Get(curve3d.ToCurve2D(PlnXY), () => "express the edge in Plane.XY");
+        var h2d = Failures.Get(curve3d.ToCurve2D(PlnXY), () => "express the edge in Frame3D.XY");
         // The values match GccEnt_Position, as Kerf.Geometry.Tangency's do
-        return new GccArg(TangentTarget2D.Tangent(h2d, range, (global::Kerf.Geometry.Tangency)(int)tangency), h2d, range.Min, range.Max);
+        return new GccArg(TangentTarget2D.Tangent(h2d, range, (global::Kerf.Geometry.Tangency)(int)tangency), h2d, range.Minimum, range.Maximum);
     }
 
     private static GccArg AsGccArg(Tangent t)
@@ -155,7 +98,7 @@ internal static class ConstrainedSolvers
 
     // The solutions, or the solver's failure (or no solution) as build123d's error
     private static ImmutableArray<T> Solved<T>(Result<ImmutableArray<T>> result, string message) =>
-        result.TryGetValue(out var solutions) && solutions.Length > 0 ? solutions
+        result.TryKeep(out var solutions) && solutions.Length > 0 ? solutions
             : throw Failures.Expected(ModelingDiagnostics.NoSolution, message, result.IsFailure ? result.Diagnostics : default);
 
     private static Edge EdgeFromCircle(CircleCurve2D circle, double u1, double u2) =>
@@ -193,7 +136,7 @@ internal static class ConstrainedSolvers
     }
 
     internal static Edge EdgeFromLine(Point2D p1, Point2D p2) =>
-        Edge.Line(new Point3D(p1.X, p1.Y, 0), new Point3D(p2.X, p2.Y, 0)).TryGetValue(out var edge)
+        Edge.Line(new Point3D(p1.X, p1.Y, 0), new Point3D(p2.X, p2.Y, 0)).TryKeep(out var edge)
             ? edge
             : throw Failures.Expected(ModelingDiagnostics.NoSolution, "The line between the contacts couldn't be made: they are the same point.");
 
@@ -207,7 +150,7 @@ internal static class ConstrainedSolvers
         foreach (var solution in circles)
         {
             var circ = solution.Circle;
-            var center = circ.Location;
+            var center = circ.Origin;
             var solRadius = circ.Radius;
             // The solver's parameters are unstable on transformed curves (ellipses especially): verify, then correct
             var corrected = new List<double>();
@@ -268,7 +211,7 @@ internal static class ConstrainedSolvers
         var on = AsGccArg(centerOn);
         if (!on.IsEdge)
             throw new ArgumentException("The centre must lie on an edge (a line, circle or curve).");
-        var circles = Solved(Tangents2D.CirclesCentredOn(args[0].Target, args[1].Target, on.H2d!, new Interval(on.First, on.Last),
+        var circles = Solved(Tangents2D.CirclesCenteredOn(args[0].Target, args[1].Target, on.H2d!, new Interval(on.First, on.Last),
                                                          Constants.Tolerance),
                              "Unable to find a tangent arc with center_on constraint");
         bool Ok(int i, in TangentContact2D c) =>
@@ -322,7 +265,7 @@ internal static class ConstrainedSolvers
         }
         else
         {
-            var circles = Solved(Tangents2D.CirclesCentredAt(arg.Target, c2d, Constants.Tolerance),
+            var circles = Solved(Tangents2D.CirclesCenteredAt(arg.Target, c2d, Constants.Tolerance),
                                  "Unexpected: GCC failed to return a tangent circle");
             foreach (var solution in circles)
             {
@@ -341,8 +284,8 @@ internal static class ConstrainedSolvers
         var arg = AsGccArg(tangent);
         if (centerOn.Edge is not { } onEdge)
             throw new ArgumentException("The centre must lie on an edge (a line, circle or curve).");
-        var on = EdgeToQualified2D(onEdge, Tangency.Unqualified);
-        var circles = Solved(Tangents2D.CirclesCentredOn(arg.Target, on.H2d!, radius, new Interval(on.First, on.Last), Constants.Tolerance),
+        var on = EdgeToQualified2D(onEdge, Tangency.Any);
+        var circles = Solved(Tangents2D.CirclesCenteredOn(arg.Target, on.H2d!, radius, new Interval(on.First, on.Last), Constants.Tolerance),
                              "Unable to find circle(s) for TanOnRad constraints");
         var solutions = new List<Edge>();
         foreach (var solution in circles)
@@ -351,7 +294,7 @@ internal static class ConstrainedSolvers
             if (arg.IsEdge && (contact.IsCoincident || !ParamInTrim(contact.TargetParameter, arg.First, arg.Last, arg.H2d!)))
                 continue;
             // The centre must lie on the trimmed locus (it lies on the locus, so its nearest projection is itself)
-            var projected = on.H2d!.Project(solution.Circle.Location);
+            var projected = on.H2d!.Project(solution.Circle.Origin);
             if (projected.IsEmpty || !ParamInTrim(projected[0].Parameter, on.First, on.Last, on.H2d!))
                 continue;
             var h2d = new CircleCurve2D(solution.Circle);
@@ -366,7 +309,7 @@ internal static class ConstrainedSolvers
     {
         var a1 = AsGccArg(one);
         var a2 = AsGccArg(two);
-        var lines = Solved(Tangents2D.Lines(a1.Target, a2.Target, Constants.Tolerance), "Unable to find common tangent line(s)");
+        var lines = Solved(Tangents2D.Lines(a1.Target, a2.Target, Angle.FromRadians(Constants.Tolerance)), "Unable to find common tangent line(s)");
         var edges = new List<Edge>();
         foreach (var line in lines)
         {
@@ -379,22 +322,22 @@ internal static class ConstrainedSolvers
         return new ShapeList<Edge>(edges.Select(e => e));
     }
 
-    internal static ShapeList<Edge> TanOrientedLines(Tangent tangent, Axis reference, double angle)
+    internal static ShapeList<Edge> TanOrientedLines(Tangent tangent, Axis3D reference, double angle)
     {
         if (Math.Abs(Math.Abs(reference.Direction.Z) - 1) < Constants.Tolerance)
-            throw new ArgumentException("reference Axis can't be perpendicular to Plane.XY");
+            throw new ArgumentException("reference Axis can't be perpendicular to Frame3D.XY");
         var arg = AsGccArg(tangent);
         var thetaAbs = Math.Atan2(reference.Direction.Y, reference.Direction.X) + angle;
         var dir2d = new Direction2D(Math.Cos(thetaAbs), Math.Sin(thetaAbs));
-        var refPnt = new Point2D(reference.Position.X, reference.Position.Y);
+        var refPnt = new Point2D(reference.Origin.X, reference.Origin.Y);
         var refDir = new Direction2D(reference.Direction.X, reference.Direction.Y);
         var refLin = new Line2D(new Axis2D(refPnt, refDir));
-        var solved = Tangents2D.LinesAtAngle(arg.Target, refLin, angle, Constants.Tolerance);
+        var solved = Tangents2D.LinesAtAngle(arg.Target, refLin, Angle.FromRadians(angle), Angle.FromRadians(Constants.Tolerance));
         // Lines parallel to the reference never meet it: no edge
-        if (Math.Abs(dir2d.Crossed(refDir)) <= Constants.Tolerance)
+        if (Math.Abs(dir2d.Cross(refDir)) <= Constants.Tolerance)
             return [];
         // A solver that fails finds no line
-        if (!solved.TryGetValue(out var lines))
+        if (!solved.TryKeep(out var lines))
             return [];
         var edges = new List<Edge>();
         foreach (var line in lines)

@@ -60,10 +60,10 @@ internal sealed class IsPlanarSurface
                     double newV = (vmin + vmax) / 2 + (vmax - vmin) * 0.1;
                     s.D1(newU, newV, out p, out DU, out DV);
                 }
-                dn = DU ^ DV;
+                dn = DU.Cross(DV);
                 if (dn.Magnitude > 1.0e-7)
                 {
-                    double angle = dir.AngleTo(new Direction3D(dn));
+                    double angle = dir.AngleRadiansTo(new Direction3D(dn));
                     if (angle > M_PI / 2)
                     {
                         angle = M_PI - angle;
@@ -76,10 +76,10 @@ internal sealed class IsPlanarSurface
                 {
                     CoordinateSystem axe = new(p, dir);
                     axe = axe.WithXDirection(new Direction3D(DU));
-                    _plan = _plan.WithPosition(axe);
-                    _plan = _plan.WithLocation(p);
+                    _plan = _plan.WithCoordinateSystem(axe);
+                    _plan = _plan.WithOrigin(p);
                     Curve3D c;
-                    c = s.UIso(umin);
+                    c = s.UIsoCurve(umin);
                     _isPlan = Controle(c, _plan, tol);
                 }
                 else
@@ -105,7 +105,7 @@ internal sealed class IsPlanarSurface
                     double newV = (vmin + vmax) / 2 + (vmax - vmin) * 0.1;
                     s.D1(newU, newV, out p, out Du, out Dv);
                 }
-                dn = Du ^ Dv;
+                dn = Du.Cross(Dv);
                 norm = dn.Magnitude;
                 if (norm > 1.0e-15)
                 {
@@ -117,10 +117,10 @@ internal sealed class IsPlanarSurface
                 if (essai)
                 {
                     CoordinateSystem axe = new(p, new Direction3D(dn), new Direction3D(Du));
-                    _plan = _plan.WithPosition(axe);
-                    _plan = _plan.WithLocation(p);
+                    _plan = _plan.WithCoordinateSystem(axe);
+                    _plan = _plan.WithOrigin(p);
                     Curve3D c;
-                    c = s.VIso((vmin + vmax) / 2);
+                    c = s.VIsoCurve((vmin + vmax) / 2);
                     _isPlan = Controle(c, _plan, tol);
                 }
                 else
@@ -186,12 +186,12 @@ internal sealed class IsPlanarSurface
             s.ParameterBounds(out umin, out umax, out vmin, out vmax);
             s.D1((umin + umax) / 2, (vmin + vmax) / 2, out p, out DU, out dv);
 
-            if (DU.SquareMagnitude > Constants.Resolution() && dv.SquareMagnitude > Constants.Resolution())
+            if (DU.MagnitudeSquared > Constants.Resolution() && dv.MagnitudeSquared > Constants.Resolution())
             {
                 // Choose DX as close as possible to DU
                 Direction3D du = new(DU);
-                double angle1 = du.AngleTo(dx);
-                double angle2 = du.AngleTo(dy);
+                double angle1 = du.AngleRadiansTo(dx);
+                double angle2 = du.AngleRadiansTo(dy);
                 if (angle1 > M_PI / 2)
                 {
                     angle1 = M_PI - angle1;
@@ -206,18 +206,18 @@ internal sealed class IsPlanarSurface
                     dy = dx;
                     dx = du;
                 }
-                if (dx.AngleTo(new Direction3D(DU)) > M_PI / 2)
+                if (dx.AngleRadiansTo(new Direction3D(DU)) > M_PI / 2)
                 {
                     dx = dx.Reversed();
                 }
-                if (dy.AngleTo(new Direction3D(dv)) > M_PI / 2)
+                if (dy.AngleRadiansTo(new Direction3D(dv)) > M_PI / 2)
                 {
                     dy = dy.Reversed();
                 }
 
-                CoordinateSystem axe = new(bary, dx ^ dy, dx);
-                plan = plan.WithPosition(axe);
-                plan = plan.WithLocation(bary);
+                CoordinateSystem axe = new(bary, dx.Cross(dy), dx);
+                plan = plan.WithCoordinateSystem(axe);
+                plan = plan.WithOrigin(bary);
                 isPlan = true;
             }
         }

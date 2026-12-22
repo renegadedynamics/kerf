@@ -11,7 +11,7 @@ using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingData.Tests;
 
@@ -22,7 +22,7 @@ public class BRepToolsTests
 {
     private static Face FaceAt(in Shape theShape, int theIndex)
     {
-        var anExp = new Explorer(theShape, ShapeType.Face);
+        var anExp = new Explorer(theShape, ShapeKind.Face);
         for (int i = 0; i < theIndex; i++)
         {
             anExp.Next();
@@ -69,11 +69,11 @@ public class BRepToolsTests
         BrepTools.UVBounds(aFace, out double u1, out double u2, out double v1, out double v2);
         AssertBounds((0.0, 4.0, 0.0, 4.0), (u1, u2, v1, v2));
 
-        var aWireExp = new Explorer(aFace, ShapeType.Wire);
+        var aWireExp = new Explorer(aFace, ShapeKind.Wire);
         BrepTools.UVBounds(aFace, ShapeCasts.Wire(aWireExp.Current()), out u1, out u2, out v1, out v2);
         AssertBounds((1.0, 2.0, 1.0, 3.0), (u1, u2, v1, v2));
 
-        Edge anEdge = ShapeCasts.Edge(new Explorer(aFace, ShapeType.Edge).Current());
+        Edge anEdge = ShapeCasts.Edge(new Explorer(aFace, ShapeKind.Edge).Current());
         BrepTools.UVBounds(aFace, anEdge, out u1, out u2, out v1, out v2);
         AssertBounds((1.0, 1.0, 1.0, 3.0), (u1, u2, v1, v2));
 
@@ -97,7 +97,7 @@ public class BRepToolsTests
         var anIt = new Iterator(aFace);
         anIt.Next();
         Assert.True(anOuter.IsSame(anIt.Value())); // the second wire
-        Assert.True(BrepTools.OuterWire(new Face()).IsNull);
+        Assert.True(BrepTools.OuterWire(new Face()).IsDefault);
     }
 
     [Fact]
@@ -138,7 +138,7 @@ public class BRepToolsTests
     {
         Solid aBox = TestShapes.Frozen(TestShapes.Box(1, 1, 1));
         Face aFace = FaceAt(aBox, 0);
-        var anExp = new Explorer(aFace, ShapeType.Edge);
+        var anExp = new Explorer(aFace, ShapeKind.Edge);
         Edge anEdge = ShapeCasts.Edge(anExp.Current());
         Assert.Equal(anEdge.Orientation, BrepTools.OriEdgeInFace(anEdge, aFace));
         Assert.True(BrepTools.Compare(anEdge, ShapeCasts.Edge(anEdge.Reversed())));
@@ -179,7 +179,7 @@ public class BRepToolsTests
         var aTri = new Triangulation(4, 2, false);
         var aBuilder = new BrepBuilder();
         aBuilder.UpdateFace(aFace, aTri);
-        for (var anExp = new Explorer(aFace, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aFace, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             aBuilder.UpdateEdge(ShapeCasts.Edge(anExp.Current()), new PolygonOnTriangulation(2, false), aTri, new Placement());
         }
@@ -189,7 +189,7 @@ public class BRepToolsTests
 
         BrepTools.Clean(aBox);
         Assert.Null(Tool.Triangulation(aFace, out _));
-        Edge anEdge = ShapeCasts.Edge(new Explorer(aFace, ShapeType.Edge).Current());
+        Edge anEdge = ShapeCasts.Edge(new Explorer(aFace, ShapeKind.Edge).Current());
         Assert.Null(Tool.PolygonOnTriangulation(anEdge, aTri, new Placement()));
 
         // CleanGeometry removes the surfaces and curves, and the pcurves on surfaces no face uses any more

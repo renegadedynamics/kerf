@@ -246,7 +246,7 @@ internal static partial class Build123dPhase7Capture
         for (int i = 1; i <= anIn.Count; i++)
         {
             Shape aS = anIn[i - 1];
-            if (aS.Type is not (ShapeType.Vertex or ShapeType.Edge or ShapeType.Face))
+            if (aS.Type is not (ShapeKind.Vertex or ShapeKind.Edge or ShapeKind.Face))
             {
                 continue;
             }
@@ -413,7 +413,7 @@ internal static partial class Build123dPhase7Capture
         }
         P7Args a = theCall.Args;
         var aFaces = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(theOps[0], ShapeType.Face, aFaces);
+        Exploration.MapShapes(theOps[0], ShapeKind.Face, aFaces);
         try
         {
             switch (theCall.Op)
@@ -432,7 +432,7 @@ internal static partial class Build123dPhase7Capture
                     string aStatus = $"done={aMT.IsDone} error={(int)aMT.MakeOffset().Error()}";
                     Shape aRes = aMT.Shape();
                     return new P7Port(null, aStatus, aRes,
-                                      theHistory && !aRes.IsNull ? PortHistory(theOps, aRes, s => aMT.Generated(s), s => aMT.Modified(s), s => aMT.IsDeleted(s)) : "");
+                                      theHistory && !aRes.IsDefault ? PortHistory(theOps, aRes, s => aMT.Generated(s), s => aMT.Modified(s), s => aMT.IsDeleted(s)) : "");
                 }
                 case P7Op.MakeOffset:
                 {
@@ -450,7 +450,7 @@ internal static partial class Build123dPhase7Capture
                     string aStatus = $"done={aMO.IsDone} error={(int)aMO.Error()}";
                     Shape aRes = aMO.Shape();
                     return new P7Port(null, aStatus, aRes,
-                                      theHistory && !aRes.IsNull ? PortHistory(theOps, aRes, s => aMO.Generated(s), s => aMO.Modified(s), s => aMO.IsDeleted(s)) : "");
+                                      theHistory && !aRes.IsDefault ? PortHistory(theOps, aRes, s => aMO.Generated(s), s => aMO.Modified(s), s => aMO.IsDeleted(s)) : "");
                 }
                 case P7Op.Draft:
                 {
@@ -519,8 +519,8 @@ internal static partial class Build123dPhase7Capture
                     aSplit.Add(anEdges);
                     aSplit.Build();
                     Shape aRes = aSplit.Shape();
-                    Shape[] aLeft = [.. aSplit.Left().Where(s => !s.IsNull)];
-                    Shape[] aRight = [.. aSplit.Right().Where(s => !s.IsNull)];
+                    Shape[] aLeft = [.. aSplit.Left().Where(s => !s.IsDefault)];
+                    Shape[] aRight = [.. aSplit.Right().Where(s => !s.IsDefault)];
                     string aHistory = "";
                     if (theHistory)
                     {

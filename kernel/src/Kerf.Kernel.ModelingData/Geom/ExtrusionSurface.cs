@@ -243,7 +243,7 @@ public sealed class ExtrusionSurface : SweptSurface
     }
 
     /// <summary>The U iso-curve: the line through the point of parameter U of the basis curve, along the direction.</summary>
-    public sealed override Curve3D UIso(double u)
+    public sealed override Curve3D UIsoCurve(double u)
     {
         LineCurve3D l;
         l = new LineCurve3D(_basisCurve!.Value(u), _direction);
@@ -251,7 +251,7 @@ public sealed class ExtrusionSurface : SweptSurface
     }
 
     /// <summary>The V iso-curve: a copy of the basis curve translated by V * Direction.</summary>
-    public sealed override Curve3D VIso(double v)
+    public sealed override Curve3D VIsoCurve(double v)
     {
         Vector3D vdir = new Vector3D(_direction);
         vdir = vdir.Multiplied(v);
@@ -309,11 +309,11 @@ public sealed class ExtrusionSurface : SweptSurface
         // transformation in the V Direction
         GeneralTransform2D tv = new GeneralTransform2D();
         Axis2D axis = new Axis2D(Constants.Origin2d(), Constants.DX2d());
-        tv = tv.WithAffinity(axis, Math.Abs(transform.ScaleFactor));
+        tv = tv.WithScaleAlong(axis, Math.Abs(transform.ScaleFactor));
         // transformation in the U Direction
         GeneralTransform2D tu = new GeneralTransform2D();
         axis = new Axis2D(Constants.Origin2d(), Constants.DY2d());
-        tu = tu.WithAffinity(axis, _basisCurve!.ParametricTransformation(transform));
+        tu = tu.WithScaleAlong(axis, _basisCurve!.ParametricTransformation(transform));
         return tu * tv;
     }
 

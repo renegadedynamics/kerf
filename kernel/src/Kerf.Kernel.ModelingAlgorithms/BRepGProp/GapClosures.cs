@@ -44,7 +44,7 @@ internal static class GapClosures
         int count = 0;
         try
         {
-            for (var edges = new Explorer(forward, ShapeType.Edge); edges.More(); edges.Next())
+            for (var edges = new Explorer(forward, ShapeKind.Edge); edges.More(); edges.Next())
             {
                 Edge edge = ShapeCasts.Edge(edges.Current());
                 bool reversed = edge.Orientation == Reversed;
@@ -54,8 +54,8 @@ internal static class GapClosures
                 }
 
                 Exploration.Vertices(edge, out Vertex start, out Vertex end, cumOri: true);
-                bool startGrown = !start.IsNull && Tool.Tolerance(start) > confusion;
-                bool endGrown = !end.IsNull && Tool.Tolerance(end) > confusion;
+                bool startGrown = !start.IsDefault && Tool.Tolerance(start) > confusion;
+                bool endGrown = !end.IsDefault && Tool.Tolerance(end) > confusion;
                 if (!startGrown && !endGrown)
                 {
                     continue;
@@ -208,6 +208,6 @@ internal static class GapClosures
     private static Point3D On(Surface surface, in Placement placement, in Point2D at)
     {
         Point3D point = surface.Value(at.X, at.Y);
-        return placement.IsIdentity ? point : point.Transformed(placement.Transformation);
+        return placement.IsIdentity ? point : point.Transformed(placement.Transform);
     }
 }

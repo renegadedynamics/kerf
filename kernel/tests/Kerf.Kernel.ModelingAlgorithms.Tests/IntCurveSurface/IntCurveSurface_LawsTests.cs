@@ -151,7 +151,7 @@ public class IntCurveSurface_LawsTests
         0 => new PlaneSurface(new Plane3D(new Point3D(0, 0, 0), Z)),
         1 => new CylindricalSurface(new CoordinateSystem(new Point3D(0, 0, 0), Z, X), 5),
         2 => ArchTunnel(),
-        3 => new ConicalSurface(new CoordinateSystem(new Point3D(0, 0, 0), Z, X), 0.3, 5),
+        3 => new ConicalSurface(new CoordinateSystem(new Point3D(0, 0, 0), Z, X), Angle.FromRadians(0.3), 5),
         _ => new TrimmedSurface(new PlaneSurface(new Plane3D(new Point3D(0, 0, 0), Z)), -50, 50, -50, 50),
     };
 
@@ -230,7 +230,7 @@ public class IntCurveSurface_LawsTests
         // each crosses the plane z = 0 in a curve that the conics above cross
         0 => new PlaneSurface(new Plane3D(new Point3D(3, 0, 0), X)),
         1 => new CylindricalSurface(new CoordinateSystem(new Point3D(0, 0, 0), Y, X), 3),
-        2 => new ConicalSurface(new CoordinateSystem(new Point3D(0, 0, -5), Z, X), 0.2, 2),
+        2 => new ConicalSurface(new CoordinateSystem(new Point3D(0, 0, -5), Z, X), Angle.FromRadians(0.2), 2),
         3 => new SphericalSurface(new CoordinateSystem(new Point3D(0, 0, 0), Z, X), 3),
         4 => new ToroidalSurface(new CoordinateSystem(new Point3D(0, 0, 0), Y, X), 3, 1),
         5 => new ExtrusionSurface(new BezierCurve3D(Poles(3, -9, -5, 2, 0, 0, 3, 9, 5)), new Direction3D(0, 0.1, 1)),

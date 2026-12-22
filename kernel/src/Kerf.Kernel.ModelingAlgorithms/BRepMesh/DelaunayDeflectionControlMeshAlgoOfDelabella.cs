@@ -253,7 +253,7 @@ internal class DelaunayDeflectionControlMeshAlgoOfDelabella<RangeSplitter> : Del
         for (int i = 0; i < 3; ++i)
         {
             links[i] = new Vector3D(nodesInfo[(i + 1) % 3].Point - nodesInfo[i].Point);
-            if (links[i].SquareMagnitude < minimalSqLength3d)
+            if (links[i].MagnitudeSquared < minimalSqLength3d)
             {
                 return false;
             }
@@ -269,14 +269,14 @@ internal class DelaunayDeflectionControlMeshAlgoOfDelabella<RangeSplitter> : Del
         Vector2D link2d2 = new(new Point2D(nodesInfo[1].Point2d), new Point2D(nodesInfo[2].Point2d));
 
         const double minimalArea2d = 1.0e-9;
-        return (Math.Abs(link2d1 ^ link2d2) > minimalArea2d);
+        return (Math.Abs(link2d1.Cross(link2d2)) > minimalArea2d);
     }
 
     // Computes normal using two link vectors. Returns true on success, false in case of normal of null magnitude.
     private static bool ComputeNormal(in Vector3D link1, in Vector3D link2, ref Vector3D normal)
     {
-        Vector3D aNormal = link1 ^ link2;
-        if (aNormal.SquareMagnitude > Constants.Resolution())
+        Vector3D aNormal = link1.Cross(link2);
+        if (aNormal.MagnitudeSquared > Constants.Resolution())
         {
             normal = aNormal.Normalized();
             return true;
@@ -345,7 +345,7 @@ internal class DelaunayDeflectionControlMeshAlgoOfDelabella<RangeSplitter> : Del
     {
         if (NodeNormal(nodeInfo1, node1, out Direction3D norm1) && NodeNormal(nodeInfo2, node2, out Direction3D norm2))
         {
-            double angle = norm1.AngleTo(norm2);
+            double angle = norm1.AngleRadiansTo(norm2);
             if (angle > GetParameters().AngleInterior)
             {
                 return false;
@@ -470,7 +470,7 @@ internal class DelaunayDeflectionControlMeshAlgoOfDelabella<RangeSplitter> : Del
                     MeshVertex vertex = GetStructure().GetNode(nodes[i]);
                     Point3D point = GetNodesMap()[vertex.Location3d()];
 
-                    if (pnt3d.SquareDistanceTo(point) < _sqMinSize)
+                    if (pnt3d.DistanceSquaredTo(point) < _sqMinSize)
                     {
                         return true;
                     }

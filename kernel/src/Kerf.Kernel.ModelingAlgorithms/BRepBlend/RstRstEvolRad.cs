@@ -178,7 +178,7 @@ internal class RstRstEvolRad : RstRstFunction, IEnvelopeSections
     // choix 3 and 4.
     private Vector3D Side(in Point3D ptRst1, in Point3D ptRst2, in Vector3D np)
     {
-        Vector3D side = new Vector3D(ptRst1, ptRst2).Crossed(np);
+        Vector3D side = new Vector3D(ptRst1, ptRst2).Cross(np);
         return _choix > 2 ? side.Reversed() : side;
     }
 
@@ -294,7 +294,7 @@ internal class RstRstEvolRad : RstRstFunction, IEnvelopeSections
         _normtg = _d1gui.Magnitude;
         _nplan = _d1gui.Normalized();
         _d = -_nplan.XYZ().Dot(_ptgui.XYZ());
-        return Vector3D.LinearForm(1.0 / _normtg, _d2gui, -1.0 / _normtg * (_nplan.Dot(_d2gui)), _nplan);
+        return Vector3D.LinearCombination(1.0 / _normtg, _d2gui, -1.0 / _normtg * (_nplan.Dot(_d2gui)), _nplan);
     }
 
     // The derivative of the ball's centre along the walk at prm and x, with the walk's derivative of x, the function
@@ -320,7 +320,7 @@ internal class RstRstEvolRad : RstRstFunction, IEnvelopeSections
 
         resol.Solve(dx);
         CentreD1(out Vector3D dcu, out Vector3D dcv);
-        dc = Vector3D.LinearForm(dx[1], dcu, dx[2], dcv, CentreDRay());
+        dc = Vector3D.LinearCombination(dx[1], dcu, dx[2], dcv, CentreDRay());
         return true;
     }
 
@@ -566,7 +566,7 @@ internal class RstRstEvolRad : RstRstFunction, IEnvelopeSections
             _prmrst2 = sol[2];
             _pt2drst2 = _rst2.Value(_prmrst2);
 
-            dnplan = Vector3D.LinearForm(1.0 / _normtg, _d2gui, -1.0 / _normtg * (_nplan.Dot(_d2gui)), _nplan);
+            dnplan = Vector3D.LinearCombination(1.0 / _normtg, _d2gui, -1.0 / _normtg * (_nplan.Dot(_d2gui)), _nplan);
             GuideSecondMember(secmember, dnplan);
 
             Gauss resol = new(gradsol);
@@ -613,7 +613,7 @@ internal class RstRstEvolRad : RstRstFunction, IEnvelopeSections
             n2 = n2.Normalized();
 
             cosa = n1.Dot(n2);
-            sina = _nplan.Dot(n1.Crossed(n2));
+            sina = _nplan.Dot(n1.Cross(n2));
 
             if (_choix % 2 != 0)
             {
@@ -630,7 +630,7 @@ internal class RstRstEvolRad : RstRstFunction, IEnvelopeSections
             if (!_istangent)
             {
                 CentreD1(out Vector3D dcu, out Vector3D dcv);
-                if (Envelope(Vector3D.LinearForm(secmember[1], dcu, secmember[2], dcv, CentreDRay()), out EnvelopeCircle envelope))
+                if (Envelope(Vector3D.LinearCombination(secmember[1], dcu, secmember[2], dcv, CentreDRay()), out EnvelopeCircle envelope))
                 {
                     angle = envelope.Angle();
                     if (angle < 0.0)
@@ -739,11 +739,11 @@ internal class RstRstEvolRad : RstRstFunction, IEnvelopeSections
         _rstref1!.Value(sol[1]).Coord(out u, out v);
         _surfref1!.D1(u, v, out ptTmp1, out d1u, out d1v);
         // Normal to the reference surface 1
-        nRst1 = d1u.Crossed(d1v);
+        nRst1 = d1u.Cross(d1v);
         _rstref2!.Value(sol[2]).Coord(out u, out v);
         _surfref2!.D1(u, v, out ptTmp2, out d1u, out d1v);
         // Normal to the reference surface 2
-        nRst2 = d1u.Crossed(d1v);
+        nRst2 = d1u.Cross(d1v);
 
         // The ball's (decision 2162): its centre, the section in the plane through it and both points, the reference
         // surfaces' normals projected into it.
@@ -762,7 +762,7 @@ internal class RstRstEvolRad : RstRstFunction, IEnvelopeSections
             nRst1InPlane = nRst1InPlane.Reversed();
         }
 
-        tgRst1 = np.Crossed(centptrst);
+        tgRst1 = np.Cross(centptrst);
 
         nRst2InPlane = nRst2 - np.Dot(nRst2) * np;
         norm = nRst2InPlane.Magnitude;
@@ -774,7 +774,7 @@ internal class RstRstEvolRad : RstRstFunction, IEnvelopeSections
             nRst2InPlane = nRst2InPlane.Reversed();
         }
 
-        tgRst2 = np.Crossed(centptrst);
+        tgRst2 = np.Cross(centptrst);
 
         if (_choix % 2 != 0)
         {
@@ -833,8 +833,8 @@ internal class RstRstEvolRad : RstRstFunction, IEnvelopeSections
         double dist; // distance between the middle of PtRst1,PtRst2 and Center
 
         // Calculate the center of the circle
-        vdMed = rst1rst2.Crossed(np);
-        norm2 = rst1rst2.SquareMagnitude;
+        vdMed = rst1rst2.Cross(np);
+        norm2 = rst1rst2.MagnitudeSquared;
         dist = _ray * _ray - 0.25 * norm2;
 
         if (_choix > 2)
@@ -875,13 +875,13 @@ internal class RstRstEvolRad : RstRstFunction, IEnvelopeSections
         {
             Vector3D plane = e.Plane;
             c = c.WithRadius(e.Radius);
-            c = c.WithPosition(new Frame3D(e.Centre, new Direction3D(plane), new Direction3D(e.N1)));
+            c = c.WithFrame(new Frame3D(e.Centre, new Direction3D(plane), new Direction3D(e.N1)));
             pdeb = 0;
             pfin = global::Kerf.Engine.Geometry.ElCLib.Parameter(c, _ptrst2);
             if (pfin > 1.5 * M_PI)
             {
                 plane = plane.Reversed();
-                c = c.WithPosition(new Frame3D(e.Centre, new Direction3D(plane), new Direction3D(e.N1)));
+                c = c.WithFrame(new Frame3D(e.Centre, new Direction3D(plane), new Direction3D(e.N1)));
                 pfin = global::Kerf.Engine.Geometry.ElCLib.Parameter(c, _ptrst2);
             }
             if (pfin < global::Kerf.Engine.Foundation.Precision.PConfusion())
@@ -908,7 +908,7 @@ internal class RstRstEvolRad : RstRstFunction, IEnvelopeSections
             np = np.Reversed();
         }
 
-        c = c.WithPosition(new Frame3D(center, new Direction3D(np), new Direction3D(ns)));
+        c = c.WithFrame(new Frame3D(center, new Direction3D(np), new Direction3D(ns)));
         pdeb = 0; // ElCLib::Parameter(C, pts);
         pfin = global::Kerf.Engine.Geometry.ElCLib.Parameter(c, _ptrst2);
 
@@ -916,7 +916,7 @@ internal class RstRstEvolRad : RstRstFunction, IEnvelopeSections
         if (pfin > 1.5 * M_PI)
         {
             np = np.Reversed();
-            c = c.WithPosition(new Frame3D(center, new Direction3D(np), new Direction3D(ns)));
+            c = c.WithFrame(new Frame3D(center, new Direction3D(np), new Direction3D(ns)));
             pfin = global::Kerf.Engine.Geometry.ElCLib.Parameter(c, _ptrst2);
         }
         if (pfin < global::Kerf.Engine.Foundation.Precision.PConfusion())
@@ -1114,7 +1114,7 @@ internal class RstRstEvolRad : RstRstFunction, IEnvelopeSections
         _tevol.D1(OnGuide(prm), out _ray, out _dray);
         _normtg = _d1gui.Magnitude;
         _nplan = _d1gui.Normalized();
-        dnplan = Vector3D.LinearForm(1.0 / _normtg, _d2gui, -1.0 / _normtg * (_nplan.Dot(_d2gui)), _nplan);
+        dnplan = Vector3D.LinearCombination(1.0 / _normtg, _d2gui, -1.0 / _normtg * (_nplan.Dot(_d2gui)), _nplan);
 
         sol[1] = _prmrst1 = p.ParameterOnC1();
         sol[2] = _prmrst2 = p.ParameterOnC2();
@@ -1168,7 +1168,7 @@ internal class RstRstEvolRad : RstRstFunction, IEnvelopeSections
 
             // The centre's derivative along the walk, then the unit chords'.
             CentreD1(out Vector3D dcu, out Vector3D dcv);
-            tgct = Vector3D.LinearForm(secmember[1], dcu, secmember[2], dcv, CentreDRay());
+            tgct = Vector3D.LinearCombination(secmember[1], dcu, secmember[2], dcv, CentreDRay());
             d1n1 = (_tgrst1 - tgct) / norm1;
             d1n1 = d1n1 - n1.Dot(d1n1) * n1;
             d1n2 = (_tgrst2 - tgct) / norm2;

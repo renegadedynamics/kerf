@@ -141,7 +141,7 @@ public class RWGltfReaderTests
         Assert.Same(aTree.Roots[0].Product, aTree.Roots[1].Product);
         Assert.False(aTree.Roots[0].Location.IsIdentity);
         // glTF's Z (2 m) is OCCT's -Y
-        Assert.Equal(-2000.0, aTree.Roots[1].Location.Transformation.TranslationXyz().Y(), 9);
+        Assert.Equal(-2000.0, aTree.Roots[1].Location.Transform.TranslationXyz().Y(), 9);
 
         // a scale: applied to the mesh (a copy for the node)
         JsonObject aScaled = Model();

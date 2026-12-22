@@ -28,7 +28,7 @@ internal sealed class GeometryMakeLine : GeometryRoot
     /// <summary>A 3D line, its location divided by the length factor.</summary>
     public GeometryMakeLine(in Line3D l, in Factors localFactors)
     {
-        Make(new MakeCartesianPoint(l.Location, localFactors.LengthFactor()),
+        Make(new MakeCartesianPoint(l.Origin, localFactors.LengthFactor()),
              new MakeVector(new Vector3D(l.Direction), localFactors));
     }
 
@@ -44,7 +44,7 @@ internal sealed class GeometryMakeLine : GeometryRoot
     /// <summary>A 2D line.</summary>
     public GeometryMakeLine(in Line2D l, in Factors localFactors)
     {
-        Make(new MakeCartesianPoint(l.Location, localFactors.LengthFactor()),
+        Make(new MakeCartesianPoint(l.Origin, localFactors.LengthFactor()),
              new MakeVector(new Vector2D(l.Direction), localFactors));
     }
 
@@ -62,7 +62,7 @@ internal sealed class GeometryMakeLine : GeometryRoot
     {
         Line3D l;
         l = gline.Line;
-        Make(new MakeCartesianPoint(l.Location, localFactors.LengthFactor()),
+        Make(new MakeCartesianPoint(l.Origin, localFactors.LengthFactor()),
              new MakeVector(new Vector3D(l.Direction), localFactors));
     }
 
@@ -80,7 +80,7 @@ internal sealed class GeometryMakeLine : GeometryRoot
     {
         Line2D l;
         l = gline.Line;
-        Make(new MakeCartesianPoint(l.Location, localFactors.LengthFactor()),
+        Make(new MakeCartesianPoint(l.Origin, localFactors.LengthFactor()),
              new MakeVector(new Vector2D(l.Direction), localFactors));
     }
 

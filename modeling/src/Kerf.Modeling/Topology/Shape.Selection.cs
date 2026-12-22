@@ -23,21 +23,21 @@ public static partial class ShapeExtensions
     extension<TSelf>(TSelf self) where TSelf : IShape
     {
         /// <summary>The distinct kernel sub-shapes of a type.</summary>
-        public IReadOnlyList<Shape> Entities(ShapeType type) =>
+        public IReadOnlyList<Shape> SubShapesOfType(ShapeKind type) =>
             self.IsEmpty ? [] : TopoUtil.Entities(self.AsShape(), type);
 
         /// <summary>All the vertices in this shape, as a selection (a vertex holds itself).</summary>
         public ShapeList<Vertex> Vertices() =>
-            self.AsShape() is { IsNull: false } s && s.IsVertex() ? new ShapeList<Vertex>([(Vertex)s], (IShape)self) : ShapeListOf<Vertex>(self);
+            self.AsShape() is { IsDefault: false } s && s.IsVertex() ? new ShapeList<Vertex>([(Vertex)s], (IShape)self) : ShapeListOf<Vertex>(self);
 
         /// <summary>All the non-degenerate edges in this shape, as a selection (a wire's in the order they connect).</summary>
         public ShapeList<Edge> Edges()
         {
             var shape = self.AsShape();
-            if (!shape.IsNull && shape.IsWire())
+            if (!shape.IsDefault && shape.IsWire())
                 return ((Wire)shape).OrderedEdgeList(self);
             var all = ShapeListOf<Edge>(self);
-            return all.Where(e => !e.IsDegenerated);
+            return all.Where(e => !e.IsDegenerate);
         }
 
         /// <summary>All the wires in this shape, as a selection.</summary>
@@ -78,7 +78,7 @@ public static partial class ShapeExtensions
         /// The non-compound shapes at this shape's first level: a compound's children, looking through nested compounds;
         /// any other shape is its own first level.
         /// </summary>
-        public ShapeList<Shape> GetTopLevelShapes() =>
+        public ShapeList<Shape> TopLevelShapes() =>
             self.IsEmpty ? [] : new ShapeList<Shape>(TopoUtil.TopLevelShapes(self.AsShape()));
 
         // ---- Convexity ----
@@ -115,7 +115,7 @@ public static partial class ShapeExtensions
         /// <exception cref="InvalidOperationException">The shape is of a kind that has none.</exception>
         internal Convexity ConvexityOfAny(Shape sub, Face? through)
         {
-            if (!sub.IsNull)
+            if (!sub.IsDefault)
             {
                 if (sub.TryAs(out Face face) && sub.IsFace())
                     return self.ConvexityOf(face);

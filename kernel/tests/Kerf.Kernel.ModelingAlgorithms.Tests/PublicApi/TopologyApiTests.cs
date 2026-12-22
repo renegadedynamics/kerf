@@ -22,11 +22,11 @@ public class TopologyApiTests
     {
         Solid box = Box();
         Shape shape = box;
-        Assert.Equal(ShapeType.Solid, shape.Type);
+        Assert.Equal(ShapeKind.Solid, shape.Type);
         Assert.Equal(Orientation.Forward, shape.Orientation);
         Assert.True(shape.Placement.IsIdentity);
-        Assert.False(shape.IsNull);
-        Assert.True(default(Shape).IsNull);
+        Assert.False(shape.IsDefault);
+        Assert.True(default(Shape).IsDefault);
         Assert.Equal(1, shape.ChildCount);
     }
 
@@ -54,12 +54,12 @@ public class TopologyApiTests
         Assert.Equal(6, box.AllWires().Length);
         Assert.Single(box.AllShells());
         Assert.Single(box.AllSolids());
-        Assert.Equal(24, box.Explore<Edge>().Count());
-        Assert.Equal(6, box.Explore<Face>().Count());
-        Assert.Empty(box.Explore<Edge>(avoid: ShapeType.Face));
+        Assert.Equal(24, box.SubShapes<Edge>().Count());
+        Assert.Equal(6, box.SubShapes<Face>().Count());
+        Assert.Empty(box.SubShapes<Edge>(skipInside: ShapeKind.Face));
         Assert.Single(box.Children);
-        Assert.Equal(ShapeType.Shell, box.Children.Single().Type);
-        KernelAssert.Throws<ArgumentException>(() => box.Explore<Shape>());
+        Assert.Equal(ShapeKind.Shell, box.Children.Single().Type);
+        KernelAssert.Throws<ArgumentException>(() => box.SubShapes<Shape>());
     }
 
     [Fact]
@@ -72,7 +72,7 @@ public class TopologyApiTests
         Assert.False(ShapeComparer.Equal.Equals(face, reversed));
         Assert.Equal(ShapeComparer.Same.GetHashCode(face), ShapeComparer.Same.GetHashCode(reversed));
         var set = new HashSet<Shape>(ShapeComparer.Same);
-        foreach (Edge edge in box.Explore<Edge>())
+        foreach (Edge edge in box.SubShapes<Edge>())
         {
             set.Add(edge);
         }
@@ -96,7 +96,7 @@ public class TopologyApiTests
         Assert.Equal(4, wire.AllEdges().Length);
         Solid solid = Solid.Create(box.AllShells());
         Assert.Equal(6, solid.AllFaces().Length);
-        CompSolid compSolid = CompSolid.Create([box]);
+        CompositeSolid compSolid = CompositeSolid.Create([box]);
         Assert.Single(compSolid.AllSolids());
         KernelAssert.Throws<ArgumentException>(() => Compound.Create([default(Shape)]));
     }
@@ -119,9 +119,9 @@ public class TopologyApiTests
     {
         Solid box = Box();
         Shape moved = box.Moved(Transform3D.Translation(new Vector3D(10, 0, 0)));
-        Assert.True(moved.IsPartner(box));
+        Assert.True(moved.SharesGeometryWith(box));
         Assert.False(moved.IsSame(box));
-        Assert.Equal(new Vector3D(10, 0, 0), moved.Placement.Transformation.TranslationPart);
+        Assert.Equal(new Vector3D(10, 0, 0), moved.Placement.Transform.TranslationPart);
         KernelAssert.Throws<ArgumentException>(() => box.Moved(Transform3D.Scale(Point3D.Origin, 2)));
     }
 
@@ -148,11 +148,11 @@ public class TopologyApiTests
         Edge edge = box.AllEdges()[0];
         Assert.True(edge.TryGetCurve(out Curve3D? curve, out Interval range));
         Assert.Equal(edge.Range, range);
-        Assert.True(curve!.Evaluate(range.Min).IsEqual(edge.FirstVertex.Point, 1e-7)
-                    || curve.Evaluate(range.Min).IsEqual(edge.LastVertex.Point, 1e-7));
-        Assert.False(edge.IsDegenerated);
+        Assert.True(curve!.Evaluate(range.Minimum).IsEqual(edge.FirstVertex.Point, 1e-7)
+                    || curve.Evaluate(range.Minimum).IsEqual(edge.LastVertex.Point, 1e-7));
+        Assert.False(edge.IsDegenerate);
         Assert.True(edge.Tolerance > 0);
-        Assert.Equal(range.Min, edge.ParameterOf(edge.Orientation == Orientation.Forward ? edge.FirstVertex : edge.LastVertex), 9);
+        Assert.Equal(range.Minimum, edge.ParameterOf(edge.Orientation == Orientation.Forward ? edge.FirstVertex : edge.LastVertex), 9);
         Assert.Throws<InvalidOperationException>(() => default(Edge).Range);
     }
 
@@ -160,30 +160,31 @@ public class TopologyApiTests
     public void Faces_read_their_surface_boundary_and_curves_on_them()
     {
         Solid cylinder = Cylinder();
-        Face side = cylinder.AllFaces().First(f => f.ToSurface().Kind == SurfaceKind.Cylinder);
+        Face side = cylinder.AllFaces().First(f => f.ToSurface().Value.Kind == SurfaceKind.Cylinder);
         Assert.True(side.TryGetSurface(out Surface? surface));
         Assert.Equal(SurfaceKind.Cylinder, surface!.Kind);
-        Assert.False(side.OuterWire.IsNull);
-        (Interval u, Interval v) = side.UVBounds;
+        Assert.False(side.OuterWire().Value.IsDefault);
+        (Interval u, Interval v) = side.UVBounds().Value;
         Assert.Equal(2 * Math.PI, u.Length, 9);
         Assert.Equal(2, v.Length, 9);
         Edge seam = side.AllEdges().First(e => e.IsSeam(side));
-        Assert.True(seam.TryGetCurveOnFace(side, out Curve2D? pcurve, out _));
-        Assert.Equal(CurveKind.Line, pcurve!.Kind);
-        Assert.Equal(4, side.OuterWire.OrderedEdges().Length);
+        Curve2D? pcurve = seam.CurveOnFace(side).Value?.Curve;
+        Assert.NotNull(pcurve);
+        Assert.Equal(CurveKind.Line, pcurve.Kind);
+        Assert.Equal(4, side.OuterWire().Value.OrderedEdges().Value.Length);
     }
 
     [Fact]
     public void Evaluators_answer_in_world_coordinates()
     {
         Solid cylinder = Cylinder();
-        Face side = cylinder.AllFaces().First(f => f.ToSurface().Kind == SurfaceKind.Cylinder);
-        FaceSurface surface = side.ToSurface();
+        Face side = cylinder.AllFaces().First(f => f.ToSurface().Value.Kind == SurfaceKind.Cylinder);
+        FaceSurface surface = side.ToSurface().Value;
         Assert.True(surface.TryGetCylinder(out Kerf.Geometry.Cylinder3D analytic));
         Assert.Equal(1, analytic.Radius);
         Assert.False(surface.TryGetPlane(out _));
         Direction3D normal = surface.Normal(0, 1);
-        Assert.True(normal.IsEqual(Direction3D.UnitX, 1e-9));
+        Assert.True(normal.IsNear(Direction3D.UnitX, Angle.FromRadians(1e-9)));
         Assert.True(surface.Evaluate(0, 1).IsEqual(new Point3D(1, 0, 1), 1e-9));
         Assert.Equal(1, surface.Derivatives(0, 1, 1).Order);
 
@@ -197,22 +198,22 @@ public class TopologyApiTests
         Assert.False(curve.TryGetLine(out _));
         Assert.Equal(circle, curve.Edge);
 
-        Face top = Box().AllFaces().First(f => f.ToSurface().TryGetPlane(out Plane3D p) && p.Location.Z > 2.5);
-        Assert.True(top.ToSurface().Normal(0, 0).IsEqual(Direction3D.UnitZ, 1e-9));
+        Face top = Box().AllFaces().First(f => f.ToSurface().Value.TryGetPlane(out Plane3D p) && p.Origin.Z > 2.5);
+        Assert.True(top.ToSurface().Value.Normal(0, 0).IsNear(Direction3D.UnitZ, Angle.FromRadians(1e-9)));
     }
 
     [Fact]
     public void A_graph_answers_ancestors()
     {
         Solid box = Box();
-        var graph = ShapeGraph.Build(box);
+        var graph = ShapeGraph.Of(box);
         Edge edge = box.AllEdges()[0];
-        Assert.Equal(2, graph.Ancestors(edge, ShapeType.Face).Length);
-        Assert.Single(graph.Ancestors(edge, ShapeType.Solid));
+        Assert.Equal(2, graph.Ancestors(edge, ShapeKind.Face).Length);
+        Assert.Single(graph.Ancestors(edge, ShapeKind.Solid));
         Assert.Equal(0, graph.IndexOf(box));
         Assert.Equal(-1, graph.IndexOf(Cylinder()));
-        Assert.Equal(12, graph.All(ShapeType.Edge).Length);
-        KernelAssert.Throws<ArgumentException>(() => graph.Ancestors(edge, ShapeType.Vertex));
+        Assert.Equal(12, graph.OfType(ShapeKind.Edge).Length);
+        KernelAssert.Throws<ArgumentException>(() => graph.Ancestors(edge, ShapeKind.Vertex));
     }
 
     [Fact]
@@ -242,7 +243,7 @@ public class TopologyApiTests
     public void A_built_shape_converts_to_its_shape()
     {
         Solid box = Box();
-        var built = new Kerf.Built<Solid>(box, ShapeHistory.Empty);
+        var built = new Kerf.ShapeWithHistory<Solid>(box, ShapeHistory.Empty);
         Solid shape = built;
         Assert.Equal(box, shape);
         Assert.Same(ShapeHistory.Empty, built.History);

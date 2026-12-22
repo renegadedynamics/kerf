@@ -144,12 +144,12 @@ internal class LibraryMakeShell : LibraryMakeShape
 
                 fbotvertices[iu + 1] = botvertices[iu + 1] = vrt;
                 b.MakeEdge(ref etop);
-                if (!vlt.IsNull)
+                if (!vlt.IsDefault)
                 {
                     vlt.Orient(Forward);
                     b.Add(etop, vlt);
                 }
-                if (!vrt.IsNull)
+                if (!vrt.IsDefault)
                 {
                     vrt.Orient(Reversed);
                     b.Add(etop, vrt);
@@ -183,12 +183,12 @@ internal class LibraryMakeShell : LibraryMakeShape
             if (!global::Kerf.Engine.Foundation.Precision.IsInfinite(upars[1]))
             {
                 b.MakeEdge(ref eright);
-                if (!vrb.IsNull)
+                if (!vrb.IsDefault)
                 {
                     vrb.Orient(Forward);
                     b.Add(eright, vrb);
                 }
-                if (!vrt.IsNull)
+                if (!vrt.IsDefault)
                 {
                     vrt.Orient(Reversed);
                     b.Add(eright, vrt);
@@ -255,12 +255,12 @@ internal class LibraryMakeShell : LibraryMakeShape
                     if (!global::Kerf.Engine.Foundation.Precision.IsInfinite(upars[iu + 1]))
                     {
                         b.MakeEdge(ref eright);
-                        if (!vrb.IsNull)
+                        if (!vrb.IsDefault)
                         {
                             vrb.Orient(Forward);
                             b.Add(eright, vrb);
                         }
-                        if (!vrt.IsNull)
+                        if (!vrt.IsDefault)
                         {
                             vrt.Orient(Reversed);
                             b.Add(eright, vrt);
@@ -270,7 +270,7 @@ internal class LibraryMakeShell : LibraryMakeShape
 
                 if (uperiodic && nu == 1)
                 {
-                    if (!eleft.IsNull && !eright.IsNull)
+                    if (!eleft.IsDefault && !eright.IsDefault)
                     {
                         b.UpdateEdge(eleft, uisos[2], uisos[1], f, tol);
                         b.Range(eleft, f, vpars[iv], vpars[iv + 1]);
@@ -278,12 +278,12 @@ internal class LibraryMakeShell : LibraryMakeShape
                 }
                 else
                 {
-                    if (!eleft.IsNull)
+                    if (!eleft.IsDefault)
                     {
                         b.UpdateEdge(eleft, uisos[iu], f, tol);
                         b.Range(eleft, f, vpars[iv], vpars[iv + 1]);
                     }
-                    if (!eright.IsNull)
+                    if (!eright.IsDefault)
                     {
                         b.UpdateEdge(eright, uisos[iu + 1], f, tol);
                         b.Range(eright, f, vpars[iv], vpars[iv + 1]);
@@ -302,12 +302,12 @@ internal class LibraryMakeShell : LibraryMakeShape
                     if (!global::Kerf.Engine.Foundation.Precision.IsInfinite(vpars[iv + 1]))
                     {
                         b.MakeEdge(ref etop);
-                        if (!vlt.IsNull)
+                        if (!vlt.IsDefault)
                         {
                             vlt.Orient(Forward);
                             b.Add(etop, vlt);
                         }
-                        if (!vrt.IsNull)
+                        if (!vrt.IsDefault)
                         {
                             vrt.Orient(Reversed);
                             b.Add(etop, vrt);
@@ -317,7 +317,7 @@ internal class LibraryMakeShell : LibraryMakeShape
 
                 if (vperiodic && nv == 1)
                 {
-                    if (!ebot.IsNull && !etop.IsNull)
+                    if (!ebot.IsDefault && !etop.IsDefault)
                     {
                         b.UpdateEdge(ebot, visos[1], visos[2], f, tol);
                         b.Range(ebot, f, vpars[iv], vpars[iv + 1]);
@@ -325,12 +325,12 @@ internal class LibraryMakeShell : LibraryMakeShape
                 }
                 else
                 {
-                    if (!ebot.IsNull)
+                    if (!ebot.IsDefault)
                     {
                         b.UpdateEdge(ebot, visos[iv], f, tol);
                         b.Range(ebot, f, upars[iu], upars[iu + 1]);
                     }
-                    if (!etop.IsNull)
+                    if (!etop.IsDefault)
                     {
                         b.UpdateEdge(etop, visos[iv + 1], f, tol);
                         b.Range(etop, f, upars[iu], upars[iu + 1]);
@@ -339,22 +339,22 @@ internal class LibraryMakeShell : LibraryMakeShape
 
                 botedges[iu] = etop;
 
-                if (!eleft.IsNull)
+                if (!eleft.IsDefault)
                 {
                     eleft.Orient(Reversed);
                     b.Add(w, eleft);
                 }
-                if (!ebot.IsNull)
+                if (!ebot.IsDefault)
                 {
                     ebot.Orient(Forward);
                     b.Add(w, ebot);
                 }
-                if (!eright.IsNull)
+                if (!eright.IsDefault)
                 {
                     eright.Orient(Forward);
                     b.Add(w, eright);
                 }
-                if (!etop.IsNull)
+                if (!etop.IsDefault)
                 {
                     etop.Orient(Reversed);
                     b.Add(w, etop);
@@ -373,7 +373,7 @@ internal class LibraryMakeShell : LibraryMakeShape
         // Additional checking for degenerated edges
         bool isDegenerated;
         double aTol = global::Kerf.Engine.Foundation.Precision.Confusion();
-        var exp = new Explorer(_shape, ShapeType.Edge);
+        var exp = new Explorer(_shape, ShapeKind.Edge);
         for (; exp.More(); exp.Next())
         {
             Edge edge = ShapeCasts.Edge(exp.Current());

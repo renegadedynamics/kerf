@@ -84,7 +84,7 @@ internal static class FaceIsoLiner
             vMax = vMin + Infinite;
         }
 
-        for (expEdges.Init(tf, ShapeType.Edge); // Edges of the face TF
+        for (expEdges.Init(tf, ShapeKind.Edge); // Edges of the face TF
              expEdges.More();
              expEdges.Next())
         {
@@ -103,7 +103,7 @@ internal static class FaceIsoLiner
         NCollection_Array1<Shape> sh = new(1, ne);
         NCollection_Array1<bool> il = new(1, ne); // internal OutLine
 
-        for (expEdges.Init(tf, ShapeType.Edge); expEdges.More(); expEdges.Next())
+        for (expEdges.Init(tf, ShapeKind.Edge); expEdges.More(); expEdges.Next())
         {
             int indE;
             Edge newE = ShapeCasts.Edge(expEdges.Current());
@@ -237,7 +237,7 @@ internal static class FaceIsoLiner
                                 }
                             }
                         }
-                        if (!v1U.IsNull && !v2U.IsNull)
+                        if (!v1U.IsDefault && !v2U.IsDefault)
                         {
                             MakeIsoLine(f, isoLine, ref v1U, ref v2U, u11, u21, tolerance, ds);
                         }
@@ -319,7 +319,7 @@ internal static class FaceIsoLiner
                                 }
                             }
                         }
-                        if (!v1V.IsNull && !v2V.IsNull)
+                        if (!v1V.IsDefault && !v2V.IsDefault)
                         {
                             MakeIsoLine(f, isoLine, ref v1V, ref v2V, u12, u22, tolerance, ds);
                         }

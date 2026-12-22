@@ -107,7 +107,7 @@ internal class History : Transient
         var it = new NCollection_List<Shape>.Iterator(arguments);
         for (; it.More(); it.Next())
         {
-            if (!it.Value().IsNull)
+            if (!it.Value().IsDefault)
             {
                 Exploration.MapShapes(it.Value(), argsMap);
             }
@@ -141,9 +141,9 @@ internal class History : Transient
     /// <summary>True if the type of the shape is supported by the history: a vertex, an edge, a face or a solid.</summary>
     public static bool IsSupportedType(in Shape shape)
     {
-        ShapeType type = shape.Type;
-        return type == ShapeType.Vertex || type == ShapeType.Edge || type == ShapeType.Face
-               || type == ShapeType.Solid;
+        ShapeKind type = shape.Type;
+        return type == ShapeKind.Vertex || type == ShapeKind.Edge || type == ShapeKind.Face
+               || type == ShapeKind.Solid;
     }
 
     /// <summary>Records the second shape as generated from the first.</summary>
@@ -237,7 +237,7 @@ internal class History : Transient
     public IReadOnlyList<Shape> Generated(in Shape initial)
     {
         // Apply the limitations.
-        if (!(initial.IsNull || IsSupportedType(initial)))
+        if (!(initial.IsDefault || IsSupportedType(initial)))
         {
             return Array.Empty<Shape>(); // Standard_ASSERT_RETURN: myMsgUnsupportedType
         }
@@ -465,7 +465,7 @@ internal class History : Transient
     // Returns 'true' on success.
     private bool PrepareGenerated(in Shape initial, in Shape generated)
     {
-        if (!(initial.IsNull || IsSupportedType(initial)))
+        if (!(initial.IsDefault || IsSupportedType(initial)))
         {
             return false; // Standard_ASSERT_RETURN: myMsgUnsupportedType
         }

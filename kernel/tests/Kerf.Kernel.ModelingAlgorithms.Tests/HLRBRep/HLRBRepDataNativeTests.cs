@@ -35,6 +35,11 @@ public class HLRBRepDataNativeTests
         // 4022000000000000 c01c000000000000 407d100000000000 4043000000000000 c01c000000000000 407d100000000000
         // 4040f3d70a3d71de c01c000000000000 407d100000000000 403f8000000003e6
         ["24E908F2275D2E5D"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): case hlrdata bspline-clone2 axo, line 38:",
+        // The one B-spline face of bug32747 has its type, 6 (GeomAbs_BSplineSurface), where 8.0.1 gave 10 (OtherSurface);
+        // every other value of the case, its hiding's included, is native's to the bit. The whole difference: case
+        // hlrdata bug32747 front, line 52: native fdata 1 1 0 0 0 1 0 1 1 0 0 0 0 0 0 10 4d03f03322c7ba80 33d6bf95 port
+        // fdata 1 1 0 0 0 1 0 1 1 0 0 0 0 0 0 6 4d03f03322c7ba80 33d6bf95
+        ["9382EBF99E07112D"] = "upstream's ec0167b409 (lane HLR, decisions.d/hlr.md): a B-spline face keeps its type: case hlrdata bug32747 front, line 52:",
     };
 
     private static readonly Lazy<Dictionary<string, List<string>>> theRecording = new(Load);

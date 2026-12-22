@@ -20,7 +20,7 @@ namespace Kerf.Geometry;
 /// <remarks>
 /// <para>
 /// OCCT returns its pole, weight and knot arrays by const reference. The port returns them to callers as
-/// <see cref="IReadOnlyList{T}"/> copies (<see cref="Poles"/>, <see cref="WeightsOrNull()"/>, ...), and gives ported
+/// <see cref="IReadOnlyList{T}"/> copies (<see cref="ControlPoints"/>, <see cref="WeightsOrNull()"/>, ...), and gives ported
 /// code the arrays themselves through internal <c>Internal...()</c> accessors, which must not be modified
 ///.
 /// </para>
@@ -202,7 +202,7 @@ public sealed partial class BezierCurve2D : BoundedCurve2D
     internal void InsertPoleAfter(int index, in Point2D p, double weight = 1.0)
     {
         CheckMutable();
-        int nbpoles = PoleCount;
+        int nbpoles = ControlPointCount;
 
         Refusal.ArgumentIf(nbpoles >= BezierCurve2D.MaxDegree
                                               || !RationalWeights.IsAllowed(weight), FailureKind.ConstructionError, "Geom2d_BezierCurve::InsertPoleAfter");
@@ -284,7 +284,7 @@ public sealed partial class BezierCurve2D : BoundedCurve2D
     internal void RemovePole(int index)
     {
         CheckMutable();
-        int nbpoles = PoleCount;
+        int nbpoles = ControlPointCount;
 
         Refusal.ArgumentIf(nbpoles <= 2, FailureKind.ConstructionError, "Geom2d_BezierCurve::RemovePole");
 
@@ -333,7 +333,7 @@ public sealed partial class BezierCurve2D : BoundedCurve2D
     {
         CheckMutable();
         Point2D p;
-        int i, nbpoles = PoleCount;
+        int i, nbpoles = ControlPointCount;
 
         // reverse poles
         for (i = 1; i <= nbpoles / 2; i++)
@@ -360,7 +360,7 @@ public sealed partial class BezierCurve2D : BoundedCurve2D
     }
 
     /// <summary>1 - U.</summary>
-    public sealed override double ReversedParameter(double u) => (1.0 - u);
+    public sealed override double ReversedParameter(double parameter) => (1.0 - parameter);
 
     /// <summary>
     /// Reparametrizes the portion of the curve between U1 and U2 onto [0, 1]. U1 &gt; U2 reverses the curve;
@@ -409,12 +409,12 @@ public sealed partial class BezierCurve2D : BoundedCurve2D
     internal void SetPole(int index, in Point2D p)
     {
         CheckMutable();
-        Refusal.RangeIf(index < 1 || index > PoleCount, FailureKind.OutOfRange, "Geom2d_BezierCurve::SetPole");
+        Refusal.RangeIf(index < 1 || index > ControlPointCount, FailureKind.OutOfRange, "Geom2d_BezierCurve::SetPole");
         _poles[index] = p;
 
         if (index == 1 || index == _poles.Length())
         {
-            _closed = (_poles[1].DistanceTo(_poles[PoleCount]) <= Constants.Resolution());
+            _closed = (_poles[1].DistanceTo(_poles[ControlPointCount]) <= Constants.Resolution());
         }
         _maxDerivInvOk = false;
     }
@@ -435,7 +435,7 @@ public sealed partial class BezierCurve2D : BoundedCurve2D
     internal void SetWeight(int index, double weight)
     {
         CheckMutable();
-        int nbpoles = PoleCount;
+        int nbpoles = ControlPointCount;
 
         Refusal.RangeIf(index < 1 || index > nbpoles, FailureKind.OutOfRange, "Geom2d_BezierCurve::SetWeight");
         Refusal.ArgumentIf(!RationalWeights.IsAllowed(weight), FailureKind.ConstructionError, "Geom2d_BezierCurve::SetWeight");
@@ -563,7 +563,7 @@ public sealed partial class BezierCurve2D : BoundedCurve2D
     public sealed override double LastParameter => 1.0;
 
     /// <summary>The number of poles.</summary>
-    public int PoleCount => _poles.Length();
+    public int ControlPointCount => _poles.Length();
 
     /// <summary>The pole of index Index.</summary>
     /// <exception cref="OutOfRangeException">Index is outside [1, NbPoles()].</exception>
@@ -582,7 +582,7 @@ public sealed partial class BezierCurve2D : BoundedCurve2D
     }
 
     /// <summary>The poles (a copy; OCCT returns a reference to its array).</summary>
-    public IReadOnlyList<Point2D> Poles => _poles.ToImmutableArray();
+    public IReadOnlyList<Point2D> ControlPoints => _poles.ToImmutableArray();
 
     /// <summary>The pole array itself, indexed from 1, for ported code: don't modify it.</summary>
     internal NCollection_Array1<Point2D> InternalPoles() => _poles;
@@ -609,7 +609,7 @@ public sealed partial class BezierCurve2D : BoundedCurve2D
     /// <exception cref="DimensionErrorException">W's length is not NbPoles().</exception>
     internal void CopyWeightsTo(NCollection_Array1<double> w)
     {
-        int nbpoles = PoleCount;
+        int nbpoles = ControlPointCount;
         Refusal.ArgumentIf(w.Length() != nbpoles, FailureKind.DimensionError, "Geom2d_BezierCurve::Weights");
         if (IsRational)
         {
@@ -640,7 +640,7 @@ public sealed partial class BezierCurve2D : BoundedCurve2D
     protected internal sealed override void Transform(in Transform2D transform)
     {
         CheckMutable();
-        int nbpoles = PoleCount;
+        int nbpoles = ControlPointCount;
 
         for (int i = 1; i <= nbpoles; i++)
         {
@@ -772,7 +772,7 @@ public sealed partial class BezierCurve2D : BoundedCurve2D
     // Non-mutating twins of the mutators (Kerf)
 
     /// <summary>A copy with its degree raised to Deg.</summary>
-    public BezierCurve2D Increased(int degree)
+    public BezierCurve2D WithDegree(int degree)
     {
         BezierCurve2D copy = new BezierCurve2D(this);
         copy.Increase(degree);
@@ -804,10 +804,10 @@ public sealed partial class BezierCurve2D : BoundedCurve2D
     }
 
     /// <summary>A copy reparametrized between U1 and U2 (see Segment).</summary>
-    public BezierCurve2D Segmented(double u1, double u2)
+    public BezierCurve2D Segmented(double start, double end)
     {
         BezierCurve2D copy = new BezierCurve2D(this);
-        copy.Segment(u1, u2);
+        copy.Segment(start, end);
         return copy;
     }
 

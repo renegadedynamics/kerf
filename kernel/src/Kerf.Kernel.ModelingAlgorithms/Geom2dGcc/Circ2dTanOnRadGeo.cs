@@ -46,7 +46,7 @@ internal sealed class Circ2dTanOnRadGeo
         for (int i = 1; i <= _nbrSol; i++)
         {
             Circle2D sol = _cirsol[i];
-            Point2D c = sol.Location;
+            Point2D c = sol.Origin;
             Point2D p = _pnttg1sol[i];
             bool ok = Math.Abs(p.DistanceTo(c) - radius) <= tol
                       && global::Kerf.Engine.Geometry.ElCLib.Value(_par1sol[i], sol).DistanceTo(p) <= tol
@@ -62,7 +62,7 @@ internal sealed class Circ2dTanOnRadGeo
             }
             else if (ok && circle is Circle2D ci)
             {
-                ok = Math.Abs(ci.Location.DistanceTo(p) - ci.Radius) <= tol
+                ok = Math.Abs(ci.Origin.DistanceTo(p) - ci.Radius) <= tol
                      && new CircleContact(new QualifiedCirc(ci, qualifier)).Touches(sol, tol, out _);
             }
             else if (ok && point is Point2D pt)
@@ -324,7 +324,7 @@ internal sealed class Circ2dTanOnRadGeo
         }
         NCollection_Array1<double> cote1   = new(1, 2);
         Circle2D                  c1      = qualified1.Qualified();
-        Point2D                   center1 = c1.Location;
+        Point2D                   center1 = c1.Origin;
         double                     r1      = c1.Radius;
 
         if (radius < 0.0)
@@ -440,7 +440,7 @@ internal sealed class Circ2dTanOnRadGeo
         int                        nbrcote1 = 0;
         NCollection_Array1<double> cote1    = new(1, 2);
         Line2D                   l1       = qualified1.Qualified();
-        Point2D                   origin1  = l1.Location;
+        Point2D                   origin1  = l1.Origin;
         Direction2D                   dir1     = l1.Direction;
         Direction2D                   norm1    = new(-dir1.Y, dir1.X);
 

@@ -56,8 +56,8 @@ internal sealed partial class AnalyticCirc2d3Tan
         Circle2D c2 = qualified2.Qualified();
         double r1 = c1.Radius;
         double r2 = c2.Radius;
-        Point2D center1 = c1.Location;
-        Point2D center2 = c2.Location;
+        Point2D center1 = c1.Origin;
+        Point2D center2 = c2.Origin;
 
         CircleContact a1 = new(qualified1);
         CircleContact a2 = new(qualified2);

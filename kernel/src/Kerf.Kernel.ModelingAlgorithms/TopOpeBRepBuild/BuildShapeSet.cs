@@ -29,8 +29,8 @@ namespace Kerf.Engine.Booleans.Legacy.Build;
 /// </remarks>
 internal class BuildShapeSet
 {
-    protected ShapeType _shapeType;
-    protected ShapeType _subShapeType;
+    protected ShapeKind _shapeType;
+    protected ShapeKind _subShapeType;
     protected readonly ToolShapeExplorer _subShapeExplorer = new();
     protected readonly NCollection_List<Shape> _startShapes = new();
     protected readonly NCollection_List<Shape>.Iterator _startShapesIter = new();
@@ -51,21 +51,21 @@ internal class BuildShapeSet
     /// shells; VERTEX: edges into wires).
     /// </summary>
     /// <exception cref="ProgramErrorException">Another type.</exception>
-    public BuildShapeSet(ShapeType subShapeType, bool checkshape = true)
+    public BuildShapeSet(ShapeKind subShapeType, bool checkshape = true)
     {
         _subShapeType = subShapeType;
         _checkShape = checkshape;
-        if (subShapeType == ShapeType.Edge)
+        if (subShapeType == ShapeKind.Edge)
         {
-            _shapeType = ShapeType.Face;
+            _shapeType = ShapeKind.Face;
         }
-        else if (subShapeType == ShapeType.Vertex)
+        else if (subShapeType == ShapeKind.Vertex)
         {
-            _shapeType = ShapeType.Edge;
+            _shapeType = ShapeKind.Edge;
         }
         else
         {
-            throw new ProgramErrorException("ShapeSet : bad ShapeType");
+            throw new ProgramErrorException("ShapeSet : bad ShapeKind");
         }
 
         _checkShape = false; // temporary NYI

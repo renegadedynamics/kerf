@@ -31,8 +31,8 @@ internal static class ConvexHullOfEdges
         public double[] Parameters { get; } = parameters;
         public bool Closed { get; } = closed;   // the last sample isn't kept: it is the first
         public bool Line { get; } = line;
-        public double Min => Curve.Range.Min;
-        public double Max => Curve.Range.Max;
+        public double Min => Curve.Range.Minimum;
+        public double Max => Curve.Range.Maximum;
 
         public bool Adjacent(int i, int j) =>
             Math.Abs(i - j) == 1 || (Closed && Math.Abs(i - j) == Parameters.Length - 1);
@@ -49,14 +49,14 @@ internal static class ConvexHullOfEdges
         {
             var curve = edge.AsCurve();
             var range = curve.Range;
-            bool line = edge.GeomType == GeomType.Line;
-            double deflection = Math.Max(tolerance * edge.Length, Tolerances.Confusion);
+            bool line = edge.GeometryKind == GeometryKind.Line;
+            double deflection = Math.Max(tolerance * edge.Length, Tolerances.Linear);
             List<double> parameters;
             if (line)
-                parameters = [range.Min, range.Max];
+                parameters = [range.Minimum, range.Maximum];
             else
                 parameters = Samples(curve, deflection);
-            bool closed = !line && (curve.Evaluate(range.Min) - curve.Evaluate(range.Max)).Magnitude <= Constants.Tolerance;
+            bool closed = !line && (curve.Evaluate(range.Minimum) - curve.Evaluate(range.Maximum)).Magnitude <= Constants.Tolerance;
             if (closed)
                 parameters.RemoveAt(parameters.Count - 1);
             bases.Add((edge, curve, parameters, closed, line, deflection));
@@ -136,7 +136,7 @@ internal static class ConvexHullOfEdges
         var range = curve.Range;
         var start = new SortedSet<double>(curve.Discretize(deflection));
         for (int k = 0; k <= 16; k++)
-            start.Add(range.Min + (range.Max - range.Min) * k / 16);
+            start.Add(range.Minimum + (range.Maximum - range.Minimum) * k / 16);
         var result = new List<double>();
         var pending = new Stack<(double, double, int)>();
         var list = start.ToList();
@@ -231,7 +231,7 @@ internal static class ConvexHullOfEdges
                 along[i] = null;
         if (along.All(s => s is not null) && along.All(s => s!.Value.From.Edge == along[0]!.Value.From.Edge))
         {
-            wire = Wire.Make(pieces[along[0]!.Value.From.Edge].Edge);   // one closed edge, all the way round
+            wire = WireExtensions.MakeWire([pieces[along[0]!.Value.From.Edge].Edge]);   // one closed edge, all the way round
             return [];
         }
 
@@ -289,7 +289,7 @@ internal static class ConvexHullOfEdges
                 var start = pieces[join.From].Curve.Evaluate(join.FromT);
                 var end = pieces[join.To].Curve.Evaluate(join.ToT);
                 if ((end - start).Magnitude > Constants.Tolerance)
-                    result.Add(Edge.MakeLine(start, end));
+                    result.Add(ShapeBuilders.LineEdge(start, end));
                 trace.Add(start);
                 trace.Add(end);
                 // Two joining lines at one sample: the hull follows the edge between where one ends and the next starts
@@ -312,7 +312,7 @@ internal static class ConvexHullOfEdges
             AddRun(result, trace, piece, t0, t1, increasing);
             step += count;
         }
-        wire = Wire.Make(result);   // already in order round the hull: sequencing them again is quadratic
+        wire = WireExtensions.MakeWireOrEmpty(result);   // already in order round the hull: sequencing them again is quadratic
         return [];
     }
 

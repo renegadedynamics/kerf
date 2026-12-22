@@ -247,7 +247,7 @@ internal sealed partial class ImpImpIntersection
 
                 if (nbSol == 1)
                 {
-                    Vector3D testCurvature = new(ptref, sp.Location);
+                    Vector3D testCurvature = new(ptref, sp.Origin);
                     Vector3D normsp, normcyl;
                     if (!reversed)
                     {
@@ -300,7 +300,7 @@ internal sealed partial class ImpImpIntersection
                 }
                 else
                 {
-                    if (tgt.DotCross(quad2.Normale(ptref), quad1.Normale(ptref)) > 0.0)
+                    if (tgt.ScalarTripleProduct(quad2.Normale(ptref), quad1.Normale(ptref)) > 0.0)
                     {
                         trans1 = WalkingTypeTrans.Out;
                         trans2 = WalkingTypeTrans.In;
@@ -315,7 +315,7 @@ internal sealed partial class ImpImpIntersection
 
                     cirsol = inter.Circle(2);
                     global::Kerf.Engine.Geometry.ElCLib.D1(0.0, cirsol, out ptref, out tgt);
-                    double qwe = tgt.DotCross(quad2.Normale(ptref), quad1.Normale(ptref));
+                    double qwe = tgt.ScalarTripleProduct(quad2.Normale(ptref), quad1.Normale(ptref));
                     if (qwe > 0.0000001)
                     {
                         trans1 = WalkingTypeTrans.Out;
@@ -395,7 +395,7 @@ internal sealed partial class ImpImpIntersection
                         ALine alig;
                         if (kount <= 5)
                         {
-                            double qwe = tgvalid.DotCross(quad2.Normale(ptvalid), quad1.Normale(ptvalid));
+                            double qwe = tgvalid.ScalarTripleProduct(quad2.Normale(ptvalid), quad1.Normale(ptvalid));
                             if (qwe > 0.00000001)
                             {
                                 trans1 = WalkingTypeTrans.Out;
@@ -521,7 +521,7 @@ internal sealed partial class ImpImpIntersection
                 {
                     cirsol = inter.Circle(j);
                     global::Kerf.Engine.Geometry.ElCLib.D1(0.0, cirsol, out ptref, out tgt);
-                    qwe = tgt.DotCross(quad2.Normale(ptref), quad1.Normale(ptref));
+                    qwe = tgt.ScalarTripleProduct(quad2.Normale(ptref), quad1.Normale(ptref));
                     if (qwe > 0.00000001)
                     {
                         trans1 = WalkingTypeTrans.Out;
@@ -627,7 +627,7 @@ internal sealed partial class ImpImpIntersection
                             ALine alig;
                             if (kount <= 5)
                             {
-                                double qwe = tgvalid.DotCross(quad2.Normale(ptvalid), quad1.Normale(ptvalid));
+                                double qwe = tgvalid.ScalarTripleProduct(quad2.Normale(ptvalid), quad1.Normale(ptvalid));
                                 if (qwe > 0.00000001)
                                 {
                                     trans1 = WalkingTypeTrans.Out;
@@ -724,7 +724,7 @@ internal sealed partial class ImpImpIntersection
             }
 
             Point3D p = crv.Value(prm);
-            double sqD = p.SquareDistanceTo(papx);
+            double sqD = p.DistanceSquaredTo(papx);
             if (sqD < sqTol)
             {
                 Curve c1 = crv;
@@ -883,7 +883,7 @@ internal sealed partial class ImpImpIntersection
                         trans1 = WalkingTypeTrans.In;
                         trans2 = WalkingTypeTrans.Out;
                         // gp_Dir::DotCross: the normals are converted to (normalised) directions, as in C++.
-                        if (linsol.Direction.DotCross(new Direction3D(quad2.Normale(ptbid)), new Direction3D(quad1.Normale(ptbid))) > 0.0)
+                        if (linsol.Direction.ScalarTripleProduct(new Direction3D(quad2.Normale(ptbid)), new Direction3D(quad1.Normale(ptbid))) > 0.0)
                         {
                             trans1 = WalkingTypeTrans.Out;
                             trans2 = WalkingTypeTrans.In;
@@ -959,7 +959,7 @@ internal sealed partial class ImpImpIntersection
                 {
                     Circle3D cirsol = inter.Circle(i);
                     global::Kerf.Engine.Geometry.ElCLib.D1(0.0, cirsol, out ptref, out tgt);
-                    double qwe = tgt.DotCross(quad2.Normale(ptref), quad1.Normale(ptref));
+                    double qwe = tgt.ScalarTripleProduct(quad2.Normale(ptref), quad1.Normale(ptref));
                     if (qwe > 0.00000001)
                     {
                         trans1 = WalkingTypeTrans.Out;
@@ -997,7 +997,7 @@ internal sealed partial class ImpImpIntersection
 
                 global::Kerf.Engine.Geometry.ElCLib.D1(0.0, elipsol, out Point3D ptref, out Vector3D tgt);
 
-                double qwe = tgt.DotCross(quad2.Normale(ptref), quad1.Normale(ptref));
+                double qwe = tgt.ScalarTripleProduct(quad2.Normale(ptref), quad1.Normale(ptref));
                 if (qwe > 0.00000001)
                 {
                     trans1 = WalkingTypeTrans.Out;
@@ -1036,7 +1036,7 @@ internal sealed partial class ImpImpIntersection
                 {
                     Hyperbola3D hyprsol = inter.Hyperbola(i);
                     global::Kerf.Engine.Geometry.ElCLib.D1(0.0, hyprsol, out ptref, out tgt);
-                    double qwe = tgt.DotCross(quad2.Normale(ptref), quad1.Normale(ptref));
+                    double qwe = tgt.ScalarTripleProduct(quad2.Normale(ptref), quad1.Normale(ptref));
                     if (qwe > 0.00000001)
                     {
                         trans1 = WalkingTypeTrans.Out;
@@ -1074,7 +1074,7 @@ internal sealed partial class ImpImpIntersection
 
                 Vector3D tgtorig = new(parabsol.YAxis.Direction);
                 double ptran =
-                    tgtorig.DotCross(quad2.Normale(parabsol.Location), quad1.Normale(parabsol.Location));
+                    tgtorig.ScalarTripleProduct(quad2.Normale(parabsol.Origin), quad1.Normale(parabsol.Origin));
                 if (ptran > 0.00000001)
                 {
                     trans1 = WalkingTypeTrans.Out;
@@ -1166,7 +1166,7 @@ internal sealed partial class ImpImpIntersection
                         {
                             para = (1.123 * first + para) / 2.123;
                             tgfound = curvsol.D1u(para, out ptvalid, out tgvalid);
-                            if (tgvalid.SquareMagnitude < 1e-14)
+                            if (tgvalid.MagnitudeSquared < 1e-14)
                             {
                                 //-- on se trouve ds un cas ou les normales n'auront pas de sens
                                 tgfound = false;
@@ -1180,7 +1180,7 @@ internal sealed partial class ImpImpIntersection
                         }
                         if (kount <= 5)
                         {
-                            double qwe = tgvalid.DotCross(quad2.Normale(ptvalid), quad1.Normale(ptvalid));
+                            double qwe = tgvalid.ScalarTripleProduct(quad2.Normale(ptvalid), quad1.Normale(ptvalid));
                             if (qwe > 0.000000001)
                             {
                                 trans1 = WalkingTypeTrans.Out;
@@ -1356,7 +1356,7 @@ internal sealed partial class ImpImpIntersection
                     //-- if (param >= paramapex) {
 
                     global::Kerf.Engine.Geometry.ElCLib.D1(0.0, cirsol, out ptref, out tgt);
-                    double qwe = tgt.DotCross(quad2.Normale(ptref), quad1.Normale(ptref));
+                    double qwe = tgt.ScalarTripleProduct(quad2.Normale(ptref), quad1.Normale(ptref));
                     if (qwe > 0.00000001)
                     {
                         trans1 = WalkingTypeTrans.Out;
@@ -1393,9 +1393,9 @@ internal sealed partial class ImpImpIntersection
                 spnt.Append(ptsol);
 
                 Circle3D cirsol = inter.Circle(1);
-                param = global::Kerf.Engine.Geometry.ElCLib.LineParameter(co.Axis, cirsol.Location);
+                param = global::Kerf.Engine.Geometry.ElCLib.LineParameter(co.Axis, cirsol.Origin);
                 global::Kerf.Engine.Geometry.ElCLib.D1(0.0, cirsol, out Point3D ptref, out Vector3D tgt);
-                double qwe = tgt.DotCross(quad2.Normale(ptref), quad1.Normale(ptref));
+                double qwe = tgt.ScalarTripleProduct(quad2.Normale(ptref), quad1.Normale(ptref));
 
                 if (param >= paramapex)
                 {
@@ -1506,7 +1506,7 @@ internal sealed partial class ImpImpIntersection
                         {
                             // para is computed and never read, as in OCCT.
                             para = global::Kerf.Engine.Geometry.ElCLib.LineParameter(co.Axis, ptvalid);
-                            double qwe = tgvalid.DotCross(quad2.Normale(ptvalid), quad1.Normale(ptvalid));
+                            double qwe = tgvalid.ScalarTripleProduct(quad2.Normale(ptvalid), quad1.Normale(ptvalid));
                             if (qwe > 0.000000001)
                             {
                                 trans1 = WalkingTypeTrans.Out;
@@ -1622,7 +1622,7 @@ internal sealed partial class ImpImpIntersection
                 Circle3D cirsol = inter.Circle(1);
                 global::Kerf.Engine.Geometry.ElCLib.D1(0.0, cirsol, out Point3D ptref, out Vector3D tgt);
 
-                double qwe = tgt.DotCross(quad2.Normale(ptref), quad1.Normale(ptref));
+                double qwe = tgt.ScalarTripleProduct(quad2.Normale(ptref), quad1.Normale(ptref));
                 if (qwe > 0.00000001)
                 {
                     trans1 = WalkingTypeTrans.Out;
@@ -1774,7 +1774,7 @@ internal sealed partial class ImpImpIntersection
                         AdjustToSeam(quad1.Torus(), ref c);
                     }
                     global::Kerf.Engine.Geometry.ElCLib.D1(0.0, c, out ptref, out tgt);
-                    double qwe = tgt.DotCross(quad2.Normale(ptref), quad1.Normale(ptref));
+                    double qwe = tgt.ScalarTripleProduct(quad2.Normale(ptref), quad1.Normale(ptref));
                     if (qwe > 0.00000001)
                     {
                         trans1 = WalkingTypeTrans.Out;

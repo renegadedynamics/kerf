@@ -112,7 +112,7 @@ internal class EvolvedSection : SurfaceSectionLaw
 
     public override void SectionShape(out int nbPoles, out int nbKnots, out int degree)
     {
-        nbPoles = _curve.PoleCount;
+        nbPoles = _curve.ControlPointCount;
         nbKnots = _curve.KnotCount;
         degree = _curve.Degree;
     }

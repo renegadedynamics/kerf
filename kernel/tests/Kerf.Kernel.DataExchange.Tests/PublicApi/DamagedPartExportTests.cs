@@ -10,11 +10,11 @@ namespace Kerf.Kernel.DataExchange.Tests.PublicApi;
 
 /// <summary>
 /// Decision 2682: a mesh writer judges a part whose box isn't known by its mesh, and writes it where the mesh fits, as STL
-/// does; but never in silence. Each format's result says what STL's says, <c>meshing.faces-not-meshed</c> for the faces
+/// does; but never in silence. Each format's result says what STL's says, <c>mesh.faces-not-meshed</c> for the faces
 /// left without triangles, and the formats that read the box (3MF, glTF, OBJ) say why it isn't known,
 /// <c>measurement.box-fallback</c>, naming the part. Two of the OCCT corpus's parts whose box is the whole space and one
 /// face of which meshes at no deflection: <c>cube_ellips.brep</c> and <c>bug26933.brep</c> (whose damaged face, at the
-/// writers' own tolerance, is refused by every format alike: <c>meshing.faces-refused</c>, decision 1942).
+/// writers' own tolerance, is refused by every format alike: <c>mesh.faces-refused</c>, decision 1942).
 /// </summary>
 public class DamagedPartExportTests
 {
@@ -26,10 +26,10 @@ public class DamagedPartExportTests
 
     private static Result Write(string writer, ModelNode model, Stream stream, double? tolerance) => writer switch
     {
-        "glb" => Gltf.Write(model, stream, tolerance is { } t ? new GltfWriteOptions { Tolerance = t } : null),
-        "3mf" => ThreeMf.Write(model, stream, tolerance is { } t ? new ThreeMfWriteOptions { Tolerance = t } : null),
-        "stl" => Stl.Write(model, stream, tolerance is { } t ? new StlWriteOptions { Tolerance = t } : null),
-        _ => Obj.Write(model, stream, options: tolerance is { } t ? new ObjWriteOptions { Tolerance = t } : null),
+        "glb" => Gltf.Write(model, stream, tolerance is { } t ? new GltfWriteOptions { LinearDeflection = t } : null),
+        "3mf" => ThreeMf.Write(model, stream, tolerance is { } t ? new ThreeMfWriteOptions { LinearDeflection = t } : null),
+        "stl" => Stl.Write(model, stream, tolerance is { } t ? new StlWriteOptions { LinearDeflection = t } : null),
+        _ => Obj.Write(model, stream, options: tolerance is { } t ? new ObjWriteOptions { LinearDeflection = t } : null),
     };
 
     private static Shape? Corpus(string file)
@@ -54,19 +54,19 @@ public class DamagedPartExportTests
             return;
         }
 
-        Assert.Equal(Kerf.Geometry.ShapeBoxKind.Unknown, part.CheckedBoundingBox().Kind);
+        Assert.Equal(Kerf.Geometry.ShapeBoxKind.Unknown, part.CheckedBounds().Kind);
 
         using var stream = new MemoryStream();
         Result written = Write(writer, ModelNode.Part(part, "damaged"), stream, 0.1);
 
         Assert.True(written.IsSuccess, string.Join("; ", written.Diagnostics));
         Assert.True(stream.Length > 0);
-        Diagnostic missing = Assert.Single(written.Diagnostics, d => d.Code == Mesher.FacesNotMeshed);
+        Diagnostic missing = Assert.Single(written.Diagnostics, d => d.Code == MeshDiagnostics.FacesNotMeshed);
         Assert.False(missing.IsError);
         if (writer != "stl")
         {
             // The formats that judge a part by its box say why it was judged by its mesh, naming it
-            Diagnostic reason = Assert.Single(written.Diagnostics, d => d.Code == MeasureOperations.BoxFallback);
+            Diagnostic reason = Assert.Single(written.Diagnostics, d => d.Code == MeasurementDiagnostics.BoxFallback);
             Assert.False(reason.IsError);
             Assert.StartsWith("damaged was judged by its mesh", reason.Message, StringComparison.Ordinal);
         }
@@ -86,7 +86,7 @@ public class DamagedPartExportTests
 
         Result written = Write(writer, ModelNode.Part(part, "damaged"), new MemoryStream(), null);
         Assert.True(written.IsFailure);
-        Assert.Equal(Mesher.FacesRefused, written.Error!.Code);
+        Assert.Equal(MeshDiagnostics.FacesRefused, written.Error!.Code);
     }
 
     // Review 1: an edge with no finite box is left out of the default's estimate, and said; the estimate fails only where no
@@ -102,9 +102,9 @@ public class DamagedPartExportTests
         Result<MeshOptions> options = Drawing.Renderer.DefaultMeshOptions(part);
         Assert.True(options.IsSuccess);
         Diagnostic estimated = Assert.Single(options.Diagnostics);
-        Assert.Equal(Mesher.DeflectionEstimated, estimated.Code);
+        Assert.Equal(MeshDiagnostics.DeflectionEstimated, estimated.Code);
         Assert.True(estimated.TryGetValue("unbounded-edges", out double left) && left == 4);
-        Assert.Equal(Math.Sqrt(2) / 1000, options.Value.LinearDeflection, 6);
+        Assert.Equal(Math.Sqrt(2) / 1000, options.Value.LinearDeflection!.Value, 6);
         Result<ShapeMesh> mesh = part.Mesh(options.Value);
         Assert.Equal(2, mesh.Value.TriangleCount);
     }
@@ -133,6 +133,6 @@ public class DamagedPartExportTests
 
         Result<MeshOptions> options = Drawing.Renderer.DefaultMeshOptions(part);
         Assert.True(options.IsFailure);
-        Assert.Equal(Mesher.DeflectionUnknown, options.Error!.Code);
+        Assert.Equal(MeshDiagnostics.DeflectionUnknown, options.Error!.Code);
     }
 }

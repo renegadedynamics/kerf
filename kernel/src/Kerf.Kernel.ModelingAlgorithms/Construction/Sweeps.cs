@@ -24,56 +24,8 @@ namespace Kerf.Construction;
 /// </summary>
 public static class Sweeps
 {
-    /// <summary>An extrusion or revolution the engine couldn't build: <c>construction.sweep-failed</c>.</summary>
-    public static DiagnosticCode SweepFailed { get; } = new("construction.sweep-failed");
 
-    /// <summary>A warning: the corrected Frenet frame failed, and the sweep used the Frenet frame: <c>construction.swept-with-frenet</c>.</summary>
-    public static DiagnosticCode SweptWithFrenet { get; } = new("construction.swept-with-frenet");
-
-    /// <summary>A warning: the corrected Frenet and Frenet frames failed, and the sweep used the discrete frame: <c>construction.swept-with-discrete</c>.</summary>
-    public static DiagnosticCode SweptWithDiscrete { get; } = new("construction.swept-with-discrete");
-
-    /// <summary>The profiles are closed but the sweep couldn't be closed into a solid: <c>construction.not-solid</c>.</summary>
-    public static DiagnosticCode NotSolid { get; } = new("construction.not-solid");
-
-    /// <summary>A solid swept or lofted with no volume, carried by the failure: its profile edge-on to its path, or its
-    /// sections in one plane: <c>construction.no-volume</c>.</summary>
-    public static DiagnosticCode NoVolume { get; } = new("construction.no-volume");
-
-    /// <summary>
-    /// A loft's sections differ in a way it can't join: different numbers of edges, open mixed with closed (the engine's
-    /// status), or, in Kerf.Modeling's loft of faces, different numbers of holes, the sections its shapes:
-    /// <c>construction.loft-sections-differ</c>.
-    /// </summary>
-    public static DiagnosticCode LoftSectionsDiffer { get; } = new("construction.loft-sections-differ");
-
-    /// <summary>
-    /// A loft whose surface folds back on itself, so it crosses itself and its volume is wrong, though every edge lies on its
-    /// faces and the validity check passes it: <c>construction.loft-folds</c>, carrying it. A closed loft of three squares 9 wide
-    /// at 120° on a radius of 30 was such a loft, 4,294.75 where its sections hold about 13,258.
-    /// </summary>
-    public static DiagnosticCode LoftFolds { get; } = new("construction.loft-folds");
-
-    /// <summary>
-    /// A sweep whose surface folds back on itself or crosses itself, or whose solid's volume comes out less than nothing, so
-    /// its volume is wrong, though the validity check passes it: <c>construction.sweep-folds</c>, carrying it. A circle of
-    /// radius 4.5 swept round a bend of radius 3 was such a sweep, a torus whose tube passes through its axis.
-    /// </summary>
-    public static DiagnosticCode SweepFolds { get; } = new("construction.sweep-folds");
-
-    /// <summary>
-    /// A sweep through several sections that passes further from one of them than its tolerance, a warning on the sweep it
-    /// keeps: <c>construction.sweep-misses-section</c>, its values <c>largest</c> (the furthest a sample of a section is from
-    /// the sweep), <c>tolerance</c> and <c>section</c> (that section's place among them, from 1). Each section is sampled
-    /// and measured after the sweep is built (decision 2917); a sweep that couldn't be measured says so with this code,
-    /// without <c>largest</c>. Each sample's figure is at least its true distance, so a sample within the tolerance is proved
-    /// within it, and <c>largest</c> may overstate; but the samples are evidence, not proof, between them: a sweep that
-    /// strays from a section only there isn't seen, so no warning doesn't prove the sweep passes through every section
-    /// (decision 2914).
-    /// </summary>
-    public static DiagnosticCode SweepMissesSection { get; } = new("construction.sweep-misses-section");
-
-    private static readonly Diagnostic Failure = Diagnostic.Error(SweepFailed, "The sweep couldn't be built.");
+    private static readonly Diagnostic Failure = Diagnostic.Error(ConstructionDiagnostics.SweepFailed, "The sweep couldn't be built.");
 
     /// <summary>
     /// A problem if the shape's solids enclose nothing, which the validity check can pass (decision 1927). Against its
@@ -81,39 +33,54 @@ public static class Sweeps
     /// </summary>
     /// <remarks>Kerf: given <paramref name="inverted"/>, a volume that comes out less than nothing is that problem too: a loft or
     /// a sweep that turns inside out where it crosses itself (decision 2866), as a closed ring of five hexagons lofted to
-    /// -2,670.</remarks>
-    private static Diagnostic? EnclosesNothing(in Shape shape, string what, DiagnosticCode? inverted = null)
+    /// -2,670.
+    /// <para>Kerf: with <paramref name="exactFirst"/> (a loft's), a solid whose faces allow it is integrated exactly first
+    /// (<see cref="ExactVolume"/>, decision 3084), and decided by that where the figure, less the bound on its rounding, is
+    /// past the line against the bound on its area: the verdict the true volume gives. Where the confirmed figure lies within
+    /// its own error (1e-6) of the line, its verdict could differ from that one, and this one is the right one. Otherwise
+    /// it is measured as before.</para></remarks>
+    private static Diagnostic? EnclosesNothing(in Shape shape, string what, DiagnosticCode? inverted = null, bool exactFirst = false)
     {
         if (shape.AllSolids().IsEmpty)
         {
             return null;
         }
 
+        if (exactFirst && ExactVolume.TryMeasure(shape, out double exact, out double areaBound, out double error)
+            && Math.Abs(exact) - error > 1e-10 * Math.Pow(areaBound, 1.5))
+        {
+            // Its size is past the line, and so is its sign, as the rounding is less than the figure
+            return Inverted(exact);
+        }
+
         try
         {
-            double area = shape.IntegrateArea();
-            double volume = shape.IntegrateVolume();
+            double area = shape.IntegrateAreaOrThrow();
+            double volume = shape.IntegrateVolumeOrThrow();
             if (!(area > 0 && Math.Abs(volume) > 1e-10 * Math.Pow(area, 1.5)))
             {
-                return Diagnostic.Error(NoVolume, $"{what} encloses no volume.");
+                return Diagnostic.Error(ConstructionDiagnostics.NoVolume, $"{what} encloses no volume.");
             }
 
-            return inverted is { } code && volume < 0
-                ? Diagnostic.Error(code, FormattableString.Invariant(
-                    $"{what}'s volume comes out at {volume:G6}, less than nothing: it turns inside out where it crosses itself, and its volume is wrong."))
-                : null;
+            return Inverted(volume);
         }
         catch (Kerf.Engine.Foundation.UnconfirmedMeasureException e)
         {
             // A volume not known proves nothing either way (decision 2460)
             return e.Diagnostic;
         }
+
+        Diagnostic? Inverted(double volume) =>
+            inverted is { } code && volume < 0
+                ? Diagnostic.Error(code, FormattableString.Invariant(
+                    $"{what}'s volume comes out at {volume:G6}, less than nothing: it turns inside out where it crosses itself, and its volume is wrong."))
+                : null;
     }
 
     /// <summary>Whether a profile needn't be measured: a plane's extrusion has a volume unless the direction lies in the plane.</summary>
     private static bool PlainlyHasVolume(in Shape profile, in Vector3D direction)
     {
-        if (profile.Type != ShapeType.Face)
+        if (profile.Type != ShapeKind.Face)
         {
             return false;
         }
@@ -133,29 +100,40 @@ public static class Sweeps
     {
         /// <summary>The profile extruded along <paramref name="direction"/> (its length the distance): vertices give
         /// edges, edges faces, faces solids.</summary>
-        public Result<Built<Shape>> Extrude(Vector3D direction, ExtrudeOptions? options = null,
+        public Result<ShapeWithHistory<Shape>> Extrude(Vector3D direction, ExtrudeOptions? options = null,
+                                            IProgress<double>? progress = null, CancellationToken cancellationToken = default) =>
+            // Kerf (decision 3010): inside the scope every public boundary opens, so an expected failure on the way is its
+            // failure and a fit kept past its tolerance its warning, never a throw
+            InexactFits.Watched(() => profile.ExtrudeWatched(direction, options, progress, cancellationToken));
+
+        private Result<ShapeWithHistory<Shape>> ExtrudeWatched(Vector3D direction, ExtrudeOptions? options = null,
                                             IProgress<double>? progress = null, CancellationToken cancellationToken = default)
         {
             options ??= ExtrudeOptions.Default;
             MakerOutcome.NotNull(profile.AsShape(), nameof(profile));
-            if (direction.Magnitude <= Tolerances.Confusion)
+            if (direction.Magnitude <= Tolerances.Linear)
             {
                 throw new KernelArgumentException("The extrusion's direction is zero.", nameof(direction));
             }
             Shape p = profile.AsShape();
             // A prism is as good as its profile, so only the profile is checked unless it's found wanting
             bool invalidProfile = options.CheckResult && Validity.Problem(p, "The profile") is not null;
-            Result<Built<Shape>> made = EngineOperation.Run<Shape>(range => SweepOutcome(new ApiMakePrism(p, direction, false, options.Canonize), range, p),
+            Result<ShapeWithHistory<Shape>> made = EngineOperation.Run<Shape>(range => SweepOutcome(new ApiMakePrism(p, direction, false, options.UseAnalyticSurfaces), range, p),
                                                                    Failure, progress, cancellationToken, invalidProfile ? "The extrusion" : null);
             // Only the profile is checked, unless it's found wanting or the extrusion might enclose nothing (decision 1927)
-            return options.CheckResult && !PlainlyHasVolume(p, direction) && made.TryGetValue(out Built<Shape>? built)
+            return options.CheckResult && !PlainlyHasVolume(p, direction) && made.TryGetValue(out ShapeWithHistory<Shape>? built)
                    && EnclosesNothing(built.Shape, "The extrusion") is { } problem
-                ? Result<Built<Shape>>.Invalid(built, problem, made.Diagnostics)
+                ? Result<ShapeWithHistory<Shape>>.Invalid(built, problem, made.Diagnostics)
                 : made;
         }
 
         /// <summary>The profile revolved about <paramref name="axis"/> by <paramref name="angle"/> (radians, at most 2π).</summary>
-        public Result<Built<Shape>> Revolve(in Axis3D axis, double angle = 2 * Math.PI,
+        /// <remarks><paramref name="angle"/>: the angle revolved through, at most a full turn; null (the default) for a full turn, 360° (2π radians).</remarks>
+        public Result<ShapeWithHistory<Shape>> Revolve(in Axis3D axis, Angle? angle = null, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+            => profile.Revolve(axis, angle?.Radians ?? 2 * Math.PI, progress, cancellationToken);
+
+        /// <summary>The profile revolved about <paramref name="axis"/> by <paramref name="angle"/> (radians, at most 2π).</summary>
+        internal Result<ShapeWithHistory<Shape>> Revolve(in Axis3D axis, double angle,
                                             IProgress<double>? progress = null, CancellationToken cancellationToken = default)
             => profile.Revolve(axis, angle, copyProfile: false, progress, cancellationToken);
 
@@ -164,12 +142,20 @@ public static class Sweeps
         /// <c>BRepPrimAPI_MakeRevol</c> with <c>Copy</c>, as build123d revolves): the result shares none of the profile's
         /// sub-shapes, and the history is the copy's.
         /// </summary>
-        public Result<Built<Shape>> Revolve(in Axis3D axis, double angle, bool copyProfile,
+        public Result<ShapeWithHistory<Shape>> Revolve(in Axis3D axis, Angle angle, bool copyProfile, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+            => profile.Revolve(axis, angle.Radians, copyProfile, progress, cancellationToken);
+
+        /// <summary>
+        /// The profile revolved, as <c>Revolve</c>, but with <paramref name="copyProfile"/> on a copy of the profile (OCCT's
+        /// <c>BRepPrimAPI_MakeRevol</c> with <c>Copy</c>, as build123d revolves): the result shares none of the profile's
+        /// sub-shapes, and the history is the copy's.
+        /// </summary>
+        internal Result<ShapeWithHistory<Shape>> Revolve(in Axis3D axis, double angle, bool copyProfile,
                                             IProgress<double>? progress = null, CancellationToken cancellationToken = default)
         {
             MakerOutcome.NotNull(profile.AsShape(), nameof(profile));
             MakerOutcome.Valid(axis, nameof(axis));
-            if (!(Math.Abs(angle) > Tolerances.Angular) || Math.Abs(angle) > 2 * Math.PI + Tolerances.Angular)
+            if (!(Math.Abs(angle) > Tolerances.AngularRadians) || Math.Abs(angle) > 2 * Math.PI + Tolerances.AngularRadians)
             {
                 throw new KernelArgumentOutOfRangeException(nameof(angle), angle, "The angle must be non-zero and at most 2π.");
             }
@@ -181,16 +167,10 @@ public static class Sweeps
         }
     }
 
-    /// <summary>A helix couldn't be built: <c>construction.helix-failed</c>.</summary>
-    public static DiagnosticCode HelixFailed { get; } = new("construction.helix-failed");
-
-    /// <summary>A helix's approximation is coarser than asked (a warning): <c>construction.helix-tolerance</c>.</summary>
-    public static DiagnosticCode HelixTolerance { get; } = new("construction.helix-tolerance");
-
     /// <summary>A helix on the world Z axis, starting at (<paramref name="radius"/>, 0, 0).</summary>
     /// <inheritdoc cref="Helix(in Frame3D, double, double, double, HelixOptions?)"/>
     public static Result<Wire> Helix(double radius, double pitch, double height, HelixOptions? options = null) =>
-        Helix(Frame3D.World, radius, pitch, height, options);
+        Helix(Frame3D.XY, radius, pitch, height, options);
 
     /// <summary>
     /// A helix about <paramref name="frame"/>'s axis, starting on its X direction at <paramref name="radius"/> from the
@@ -237,7 +217,7 @@ public static class Sweeps
         }
         if (builder.ErrorStatus() != 0)
         {
-            return Result<Wire>.Failure(Diagnostic.Error(HelixFailed, builder.ErrorStatus() switch
+            return Result<Wire>.Failure(Diagnostic.Error(ConstructionDiagnostics.HelixFailed, builder.ErrorStatus() switch
             {
                 2 => "The helix couldn't be approximated.",
                 3 => "An edge of the helix couldn't be made.",
@@ -250,28 +230,34 @@ public static class Sweeps
         }
         var wire = (Wire)builder.Shape();
         return builder.WarningStatus() != 0
-            ? Result<Wire>.Success(wire, [Diagnostic.Warning(HelixTolerance,
+            ? Result<Wire>.Success(wire, [Diagnostic.Warning(ConstructionDiagnostics.HelixToleranceExceeded,
                 $"The helix is approximated to {builder.ToleranceReached():G3}, not {options.Tolerance:G3}.")])
             : wire;
     }
 
-    /// <summary>The profile (a wire or a vertex) swept along <paramref name="spine"/>.</summary>
-    public static Result<Built<Shape>> Sweep(Shape profile, Wire spine, SweepOptions? options = null,
+    /// <summary>The profile (a wire or a vertex) swept along <paramref name="path"/>.</summary>
+    public static Result<ShapeWithHistory<Shape>> Sweep(Shape profile, Wire path, SweepOptions? options = null,
                                              IProgress<double>? progress = null, CancellationToken cancellationToken = default) =>
-        Sweep([profile], spine, options, progress, cancellationToken);
+        Sweep([profile], path, options, progress, cancellationToken);
 
-    /// <summary>A sweep through several profiles (wires or vertices) placed along <paramref name="spine"/>.</summary>
+    /// <summary>A sweep through several profiles (wires or vertices) placed along <paramref name="path"/>.</summary>
     /// <remarks>
     /// The corrected Frenet frame can fail where others work (OCCT #1630, cause not found), so by default the others are
     /// tried: see <see cref="SweepOptions.TryOtherFrames"/>.
     /// </remarks>
     /// <exception cref="ArgumentException">No profiles, a profile that isn't a wire or a vertex, or a frame option
     /// missing its value.</exception>
-    public static Result<Built<Shape>> Sweep(IReadOnlyList<Shape> profiles, Wire spine, SweepOptions? options = null,
+    public static Result<ShapeWithHistory<Shape>> Sweep(IReadOnlyList<Shape> profiles, Wire path, SweepOptions? options = null,
+                                             IProgress<double>? progress = null, CancellationToken cancellationToken = default) =>
+        // Kerf (decision 3010): inside the scope every public boundary opens, so an expected failure on the way is its
+        // failure and a fit kept past its tolerance its warning, never a throw
+        InexactFits.Watched(() => SweepWatched(profiles, path, options, progress, cancellationToken));
+
+    private static Result<ShapeWithHistory<Shape>> SweepWatched(IReadOnlyList<Shape> profiles, Wire path, SweepOptions? options = null,
                                              IProgress<double>? progress = null, CancellationToken cancellationToken = default)
     {
         options ??= SweepOptions.Default;
-        Result<Built<Shape>> first = SweepInFrame(profiles, spine, options, progress, cancellationToken);
+        Result<ShapeWithHistory<Shape>> first = SweepInFrame(profiles, path, options, progress, cancellationToken);
         if (first.IsSuccess || !options.TryOtherFrames || options.Frame != SweepFrame.CorrectedFrenet)
         {
             return first;
@@ -279,12 +265,12 @@ public static class Sweeps
 
         foreach ((SweepFrame frame, DiagnosticCode code, string name) in OtherFrames)
         {
-            Result<Built<Shape>> other = SweepInFrame(profiles, spine, options with { Frame = frame }, null, cancellationToken);
+            Result<ShapeWithHistory<Shape>> other = SweepInFrame(profiles, path, options with { Frame = frame }, null, cancellationToken);
             // A retry is only worth having if it's right
             if (other.TryGetValue(out var built) && new Analyzer(built.Shape, true, true).IsValid())
             {
                 string why = first.Error?.Message ?? "it failed";
-                return Result<Built<Shape>>.Success(built, [.. other.Diagnostics, Diagnostic.Warning(code,
+                return Result<ShapeWithHistory<Shape>>.Success(built, [.. other.Diagnostics, Diagnostic.Warning(code,
                     $"The sweep used the {name} frame, as the corrected Frenet frame couldn't make it: {why}")]);
             }
         }
@@ -294,21 +280,21 @@ public static class Sweeps
 
     private static readonly (SweepFrame Frame, DiagnosticCode Code, string Name)[] OtherFrames =
     [
-        (SweepFrame.Frenet, SweptWithFrenet, "Frenet"),
-        (SweepFrame.Discrete, SweptWithDiscrete, "discrete"),
+        (SweepFrame.Frenet, ConstructionDiagnostics.SweptWithFrenet, "Frenet"),
+        (SweepFrame.Discrete, ConstructionDiagnostics.SweptWithDiscrete, "discrete"),
     ];
 
-    private static Result<Built<Shape>> SweepInFrame(IReadOnlyList<Shape> profiles, Wire spine, SweepOptions options,
+    private static Result<ShapeWithHistory<Shape>> SweepInFrame(IReadOnlyList<Shape> profiles, Wire spine, SweepOptions options,
                                                      IProgress<double>? progress, CancellationToken cancellationToken)
     {
         KernelArgumentNullException.ThrowIfNull(profiles);
         MakerOutcome.NotNull(spine, nameof(spine));
         Shape[] sections = Sections(profiles, nameof(profiles));
         Shape[] inputs = [.. sections, spine];
-        bool closed = sections.All(static s => s.Type == ShapeType.Wire && Tool.IsClosed(s));
+        bool closed = sections.All(static s => s.Type == ShapeKind.Wire && Tool.IsClosed(s));
         if (TolerancePastSize(sections, spine) is { } refused)
         {
-            return Result<Built<Shape>>.Failure(refused);
+            return Result<ShapeWithHistory<Shape>>.Failure(refused);
         }
         Action<MakePipeShell> frame = FrameOf(options);
         return EngineOperation.Run<Shape>(range =>
@@ -317,7 +303,7 @@ public static class Sweeps
             frame(pipe);
             foreach (Shape section in sections)
             {
-                pipe.Add(section, options.WithContact, options.WithCorrection);
+                pipe.Add(section, options.MoveProfileToPath, options.TurnProfileNormalToPath);
             }
             pipe.SetTolerance(options.Tolerance);
             pipe.SetTransitionMode(options.Transition);
@@ -325,7 +311,7 @@ public static class Sweeps
             if (pipe.IsDone && options.MakeSolid && closed && !pipe.MakeSolid())
             {
                 return new EngineOutcome(false, static () => default,
-                                         Failure: Diagnostic.Error(NotSolid, "The sweep couldn't be closed into a solid."));
+                                         Failure: Diagnostic.Error(ConstructionDiagnostics.NotSolid, "The sweep couldn't be closed into a solid."));
             }
             if (!pipe.IsDone)
             {
@@ -345,8 +331,8 @@ public static class Sweeps
                                         Warnings: misses is null ? default : [misses]);
             return options.CheckResult ? outcome with { Valid = true } : outcome;
         }, Failure, progress, cancellationToken, options.CheckResult ? "The sweep's result" : null,
-           made => SurfaceFolds.Problem(made, SweepFolds, "sweep", SweepAdvice) ?? Validity.Problem(made, "The sweep's result")
-                   ?? (options.MakeSolid ? EnclosesNothing(made, "The sweep", SweepFolds) : null));
+           made => SurfaceFolds.Problem(made, ConstructionDiagnostics.SweepFolds, "sweep", SweepAdvice) ?? Validity.Problem(made, "The sweep's result")
+                   ?? (options.MakeSolid ? EnclosesNothing(made, "The sweep", ConstructionDiagnostics.SweepFolds) : null));
     }
 
     // The warning for a sweep that passes further from one of its sections than its tolerance, the furthest; null for none
@@ -366,7 +352,7 @@ public static class Sweeps
         {
             // The sweep is built; that it couldn't be measured is said, and it is kept, as an approximation that couldn't
             // be proved is (decision 2793). No figure: a diagnostic's values are finite
-            return Diagnostic.Warning(SweepMissesSection, FormattableString.Invariant(
+            return Diagnostic.Warning(ConstructionDiagnostics.SweepMissesSection, FormattableString.Invariant(
                     $"The sweep couldn't be measured against its sections, so it may not pass through them: {e.Message}"))
                 .WithValue("tolerance", tolerance);
         }
@@ -374,7 +360,7 @@ public static class Sweeps
         {
             return null;
         }
-        return Diagnostic.Warning(SweepMissesSection, FormattableString.Invariant(
+        return Diagnostic.Warning(ConstructionDiagnostics.SweepMissesSection, FormattableString.Invariant(
                 $"The sweep passes up to {largest:G3} from section {section + 1} of {placed.Count}, further than its tolerance of {tolerance:G3}, so it doesn't pass through that section."))
             .WithValue("largest", largest).WithValue("tolerance", tolerance).WithValue("section", section + 1);
     }
@@ -386,20 +372,20 @@ public static class Sweeps
         var ends = new HashSet<Shape>(ShapeHasher.Instance);
         foreach (Shape end in (ReadOnlySpan<Shape>)[pipe.FirstShape(), pipe.LastShape()])
         {
-            if (end.IsNull)
+            if (end.IsDefault)
             {
                 continue;
             }
-            for (var edges = new Explorer(end, ShapeType.Edge); edges.More(); edges.Next())
+            for (var edges = new Explorer(end, ShapeKind.Edge); edges.More(); edges.Next())
             {
                 ends.Add(edges.Current());
             }
         }
         var caps = new HashSet<Shape>(ShapeHasher.Instance);
-        for (var faces = new Explorer(swept, ShapeType.Face); faces.More(); faces.Next())
+        for (var faces = new Explorer(swept, ShapeKind.Face); faces.More(); faces.Next())
         {
             bool cap = true;
-            for (var edges = new Explorer(faces.Current(), ShapeType.Edge); edges.More() && cap; edges.Next())
+            for (var edges = new Explorer(faces.Current(), ShapeKind.Edge); edges.More() && cap; edges.Next())
             {
                 cap = ends.Contains(edges.Current());
             }
@@ -426,18 +412,18 @@ public static class Sweeps
         for (int i = 0; i <= sections.Length; i++)
         {
             Shape shape = i < sections.Length ? sections[i] : spine;
-            if (shape.Type == ShapeType.Vertex)
+            if (shape.Type == ShapeKind.Vertex)
             {
                 continue;
             }
             double tolerance = 0;
-            for (var vertices = new Explorer(shape, ShapeType.Vertex); vertices.More(); vertices.Next())
+            for (var vertices = new Explorer(shape, ShapeKind.Vertex); vertices.More(); vertices.Next())
             {
                 tolerance = Math.Max(tolerance, Tool.Tolerance((Vertex)vertices.Current()));
             }
             var low = new double[] { double.MaxValue, double.MaxValue, double.MaxValue };
             var high = new double[] { double.MinValue, double.MinValue, double.MinValue };
-            for (var edges = new Explorer(shape, ShapeType.Edge); edges.More(); edges.Next())
+            for (var edges = new Explorer(shape, ShapeKind.Edge); edges.More(); edges.Next())
             {
                 var edge = (Edge)edges.Current();
                 tolerance = Math.Max(tolerance, Tool.Tolerance(edge));
@@ -471,7 +457,7 @@ public static class Sweeps
     /// <summary>A loft: a surface (or solid) through <paramref name="sections"/> in order, each a wire, or a vertex at
     /// either end.</summary>
     /// <exception cref="ArgumentException">Fewer than two sections, or one that isn't a wire or a vertex.</exception>
-    public static Result<Built<Shape>> Loft(IReadOnlyList<Shape> sections, LoftOptions? options = null,
+    public static Result<ShapeWithHistory<Shape>> Loft(IReadOnlyList<Shape> sections, LoftOptions? options = null,
                                             IProgress<double>? progress = null, CancellationToken cancellationToken = default)
     {
         KernelArgumentNullException.ThrowIfNull(sections);
@@ -488,7 +474,7 @@ public static class Sweeps
             var loft = new ThruSections(options.MakeSolid, options.Ruled, options.Tolerance);
             foreach (Shape section in inputs)
             {
-                if (section.Type == ShapeType.Vertex)
+                if (section.Type == ShapeKind.Vertex)
                 {
                     loft.AddVertex((Vertex)section);
                 }
@@ -502,20 +488,70 @@ public static class Sweeps
             loft.SetParType(options.Parametrization);
             loft.SetMaxDegree(options.MaxDegree);
             loft.SetSmoothing(options.Smoothing);
-            EngineOutcome outcome = MakerOutcome.Of(loft, range, inputs, () => StatusDiagnostics.ToDiagnostic(loft.GetStatus()));
+            loft.Build(range);
+            Diagnostic? knots = null;
+            if (loft.IsDone)
+            {
+                // Before the shape is frozen: weights that are only the fit's noise go (decision 3083)
+                Shape made = loft.InternalShape();
+                LoftWeights.DropNoise(made);
+                knots = KnotsMerged(inputs, made);
+            }
+            EngineOutcome outcome = MakerOutcome.Done(loft, inputs, () => StatusDiagnostics.ToDiagnostic(loft.GetStatus()));
             matched = outcome.IsDone ? loft.MatchedSections() : null;
+            if (knots is not null)
+            {
+                outcome = outcome with { Warnings = [knots] };
+            }
             // Checked below, a fold first: a folded loft is often invalid too, and the fold is what went wrong
             return options.CheckResult ? outcome with { Valid = true } : outcome;
         }, Failure, progress, cancellationToken, options.CheckResult ? "The loft's result" : null,
-           made => SurfaceFolds.Problem(made, LoftFolds, "loft", LoftAdvice, meshed: options.Ruled)
+           made => SurfaceFolds.Problem(made, ConstructionDiagnostics.LoftFolds, "loft", LoftAdvice, meshed: options.Ruled)
                    ?? Validity.Problem(made, "The loft's result")
-                   ?? (options.MakeSolid ? EnclosesNothing(made, "The loft", LoftFolds) : null)
+                   ?? (options.MakeSolid ? EnclosesNothing(made, "The loft", ConstructionDiagnostics.LoftFolds, exactFirst: true) : null)
                    // last, so that a loft refused above keeps the reason given there (decision 2989)
-                   ?? SurfaceFolds.MirroredProblem(made, matched, LoftFolds, "loft", LoftAdvice));
+                   ?? SurfaceFolds.MirroredProblem(made, matched, ConstructionDiagnostics.LoftFolds, "loft", LoftAdvice));
+    }
+
+    // The loft's surface against its sections' edges, in knots (decision 3082): the warning if the surface has as many as
+    // sections of different parameters merge into it
+    private static Diagnostic? KnotsMerged(Shape[] sections, in Shape made)
+    {
+        int sectionKnots = 0;
+        foreach (Shape section in sections)
+        {
+            for (var edges = new Explorer(section, ShapeKind.Edge); edges.More(); edges.Next())
+            {
+                Curve3D? curve = Tool.Curve((Edge)edges.Current(), out _, out _);
+                while (curve is TrimmedCurve3D trimmed)
+                {
+                    curve = trimmed.BasisCurve;
+                }
+                if (curve is BSplineCurve3D bspline)
+                {
+                    sectionKnots = Math.Max(sectionKnots, bspline.InternalKnots().Length());
+                }
+            }
+        }
+        int surfaceKnots = 0;
+        for (var faces = new Explorer(made, ShapeKind.Face); faces.More(); faces.Next())
+        {
+            if (Tool.Surface((Face)faces.Current(), out _) is BSplineSurface bspline)
+            {
+                surfaceKnots = Math.Max(surfaceKnots, Math.Max(bspline.InternalUKnots().Length(), bspline.InternalVKnots().Length()));
+            }
+        }
+        if (!(surfaceKnots > 64 && surfaceKnots > 4 * Math.Max(sectionKnots, sections.Length)))
+        {
+            return null;
+        }
+        return Diagnostic.Warning(ConstructionDiagnostics.LoftKnotsMerged, FormattableString.Invariant(
+                $"The loft's surface has {surfaceKnots} knots where its sections' edges have at most {sectionKnots}: the sections' curves have different parameters, and the loft merged their knots, which makes everything done with it slower. Interpolate every section through the same parameters (the same count of points at the same parameters), or make the sections' edges with the same knots."))
+            .WithValue("surface-knots", surfaceKnots).WithValue("section-knots", sectionKnots);
     }
 
     /// <summary>The ruled face between two edges (OCCT's <c>BRepFill::Face</c>).</summary>
-    public static Result<Built<Face>> Ruled(Edge first, Edge second)
+    public static Result<ShapeWithHistory<Face>> Ruled(Edge first, Edge second)
     {
         MakerOutcome.NotNull(first, nameof(first));
         MakerOutcome.NotNull(second, nameof(second));
@@ -523,7 +559,7 @@ public static class Sweeps
     }
 
     /// <summary>The ruled shell between two wires of as many edges (OCCT's <c>BRepFill::Shell</c>).</summary>
-    public static Result<Built<Shell>> Ruled(Wire first, Wire second)
+    public static Result<ShapeWithHistory<Shell>> Ruled(Wire first, Wire second)
     {
         MakerOutcome.NotNull(first, nameof(first));
         MakerOutcome.NotNull(second, nameof(second));
@@ -539,7 +575,7 @@ public static class Sweeps
         foreach (Shape section in sections)
         {
             MakerOutcome.NotNull(section, name);
-            if (section.Type is not (ShapeType.Wire or ShapeType.Vertex))
+            if (section.Type is not (ShapeKind.Wire or ShapeKind.Vertex))
             {
                 throw new KernelArgumentException($"A section must be a wire or a vertex, not a {section.Type}.", name);
             }
@@ -554,8 +590,8 @@ public static class Sweeps
         SweepFrame.Discrete => static pipe => pipe.SetDiscreteMode(),
         SweepFrame.Fixed when options.FixedFrame is { } fixedFrame => pipe => pipe.SetMode(fixedFrame),
         SweepFrame.Binormal when options.Binormal is { } binormal => pipe => pipe.SetMode(binormal),
-        SweepFrame.Auxiliary when options.AuxiliarySpine is { IsNull: false } auxiliary =>
-            pipe => pipe.SetMode(auxiliary, options.CurvilinearEquivalence),
+        SweepFrame.Auxiliary when options.AuxiliaryPath is { IsDefault: false } auxiliary =>
+            pipe => pipe.SetMode(auxiliary, options.MatchAuxiliaryPathByLength),
         SweepFrame.Fixed or SweepFrame.Binormal or SweepFrame.Auxiliary =>
             throw new KernelArgumentException($"The sweep frame {options.Frame} needs its value in the options.", nameof(options)),
         _ => throw new KernelArgumentOutOfRangeException(nameof(options), options.Frame, "An unknown sweep frame."),
@@ -593,7 +629,7 @@ public static class Sweeps
             _pipe = pipe;
             Shape first = pipe.FirstShape(), last = pipe.LastShape();
             Map(sections[0], first, _first);
-            if (!last.IsNull && !last.IsSame(first))
+            if (!last.IsDefault && !last.IsSame(first))
             {
                 Map(sections[^1], last, _last);
             }
@@ -602,15 +638,15 @@ public static class Sweeps
         // Each edge and vertex of the profile to its copy in the section at one end, where that is one shape
         private void Map(Shape profile, Shape section, Dictionary<Shape, Shape> into)
         {
-            if (profile.IsNull || section.IsNull)
+            if (profile.IsDefault || section.IsDefault)
             {
                 return;
             }
             var sectionEdges = new IndexedSet<Shape>(ShapeHasher.Instance);
-            Exploration.MapShapes(section, ShapeType.Edge, sectionEdges);
+            Exploration.MapShapes(section, ShapeKind.Edge, sectionEdges);
             var sectionVertices = new IndexedSet<Shape>(ShapeHasher.Instance);
-            Exploration.MapShapes(section, ShapeType.Vertex, sectionVertices);
-            foreach (ShapeType type in (ReadOnlySpan<ShapeType>)[ShapeType.Edge, ShapeType.Vertex])
+            Exploration.MapShapes(section, ShapeKind.Vertex, sectionVertices);
+            foreach (ShapeKind type in (ReadOnlySpan<ShapeKind>)[ShapeKind.Edge, ShapeKind.Vertex])
             {
                 var subs = new IndexedSet<Shape>(ShapeHasher.Instance);
                 Exploration.MapShapes(profile, type, subs);
@@ -624,7 +660,7 @@ public static class Sweeps
                         for (var explorer = new Explorer(swept, type); explorer.More(); explorer.Next())
                         {
                             Shape candidate = explorer.Current();
-                            if ((type == ShapeType.Edge ? sectionEdges : sectionVertices).Contains(candidate)
+                            if ((type == ShapeKind.Edge ? sectionEdges : sectionVertices).Contains(candidate)
                                 && !touching.Any(t => t.IsSame(candidate)))
                             {
                                 touching.Add(candidate);
@@ -698,6 +734,6 @@ public static class Sweeps
             return generated;
         }
 
-        private bool Holds(in Shape shape) => !shape.IsNull && _inResult.Contains(shape);
+        private bool Holds(in Shape shape) => !shape.IsDefault && _inResult.Contains(shape);
     }
 }

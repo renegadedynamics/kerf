@@ -11,7 +11,7 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -25,7 +25,7 @@ public class BRepBuilderAPI_SewingTest
         Shape aBox = aBoxMaker.Shape();
         Assert.True(aBoxMaker.IsDone);
 
-        var anExp = new Explorer(aBox, ShapeType.Face);
+        var anExp = new Explorer(aBox, ShapeKind.Face);
         Assert.True(anExp.More());
         Face aFace1 = ShapeCasts.Face(anExp.Current());
         anExp.Next();
@@ -38,7 +38,7 @@ public class BRepBuilderAPI_SewingTest
         aSewing.Perform();
 
         Shape aResult = aSewing.SewedShape();
-        Assert.False(aResult.IsNull);
+        Assert.False(aResult.IsDefault);
     }
 
     [Fact]
@@ -48,7 +48,7 @@ public class BRepBuilderAPI_SewingTest
         Shape aBox = aBoxMaker.Shape();
         Assert.True(aBoxMaker.IsDone);
 
-        var anExp = new Explorer(aBox, ShapeType.Face);
+        var anExp = new Explorer(aBox, ShapeKind.Face);
         Assert.True(anExp.More());
         Face aFace1 = ShapeCasts.Face(anExp.Current());
         anExp.Next();
@@ -71,7 +71,7 @@ public class BRepBuilderAPI_SewingTest
         Shape aBox = aBoxMaker.Shape();
         Assert.True(aBoxMaker.IsDone);
 
-        var anExp = new Explorer(aBox, ShapeType.Face);
+        var anExp = new Explorer(aBox, ShapeKind.Face);
         Assert.True(anExp.More());
         Face aFace1 = ShapeCasts.Face(anExp.Current());
         anExp.Next();
@@ -104,14 +104,14 @@ public class BRepBuilderAPI_SewingTest
         Assert.True(aBoxMaker.IsDone);
 
         var aSewing = new Sewing();
-        for (var anExp = new Explorer(aBox, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aBox, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aSewing.Add(anExp.Current());
         }
         aSewing.Perform();
 
         Shape aResult = aSewing.SewedShape();
-        Assert.False(aResult.IsNull);
+        Assert.False(aResult.IsDefault);
 
         // All 6 faces of a box form a closed shell, so there should be no free edges.
         Assert.Equal(0, aSewing.FreeEdgeCount);
@@ -125,7 +125,7 @@ public class BRepBuilderAPI_SewingTest
 /// </summary>
 public class BRepBuilderAPI_SewingTests
 {
-    private static int Count(in Shape theS, ShapeType theType)
+    private static int Count(in Shape theS, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theS, theType, aMap);
@@ -151,7 +151,7 @@ public class BRepBuilderAPI_SewingTests
     {
         Shape aBox = new MakeBox(theDx, theDx, theDx).Shape();
         var aFaces = new List<Shape>();
-        for (var anExp = new Explorer(aBox, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aBox, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aFaces.Add(new Copy(anExp.Current()).Shape());
         }
@@ -175,12 +175,12 @@ public class BRepBuilderAPI_SewingTests
         aSewing.Perform();
 
         Shape aResult = aSewing.SewedShape();
-        Assert.Equal(ShapeType.Shell, aResult.Type);
+        Assert.Equal(ShapeKind.Shell, aResult.Type);
         Assert.True(aResult.ClosedFlag);
         Assert.True(AllFrozen(aResult));
-        Assert.Equal(6, Count(aResult, ShapeType.Face));
-        Assert.Equal(12, Count(aResult, ShapeType.Edge));
-        Assert.Equal(8, Count(aResult, ShapeType.Vertex));
+        Assert.Equal(6, Count(aResult, ShapeKind.Face));
+        Assert.Equal(12, Count(aResult, ShapeKind.Edge));
+        Assert.Equal(8, Count(aResult, ShapeKind.Vertex));
         Assert.Equal(0, aSewing.FreeEdgeCount);
         Assert.Equal(12, aSewing.ContigousEdgeCount);
         Assert.Equal(0, aSewing.MultipleEdgeCount);
@@ -202,7 +202,7 @@ public class BRepBuilderAPI_SewingTests
             Assert.Equal(2, aSewing.ContigousEdgeCouple(i).Count);
             Edge anEdge = aSewing.ContigousEdge(i);
             Assert.True(aSewing.IsModifiedSubShape(ShapeCasts.Edge(aSewing.ContigousEdgeCouple(i)[0])));
-            Assert.False(aSewing.WhichFace(anEdge).IsNull && aSewing.WhichFace(ShapeCasts.Edge(aSewing.ContigousEdgeCouple(i)[0])).IsNull);
+            Assert.False(aSewing.WhichFace(anEdge).IsDefault && aSewing.WhichFace(ShapeCasts.Edge(aSewing.ContigousEdgeCouple(i)[0])).IsDefault);
         }
     }
 
@@ -213,7 +213,7 @@ public class BRepBuilderAPI_SewingTests
         ShapeSnapshot aSnap = ShapeSnapshot.Of(aBox);
         var aSewing = new Sewing();
         var aFaces = new List<Shape>();
-        for (var anExp = new Explorer(aBox, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aBox, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aFaces.Add(anExp.Current());
             aSewing.Add(anExp.Current());
@@ -221,7 +221,7 @@ public class BRepBuilderAPI_SewingTests
         aSewing.Perform();
 
         Shape aResult = aSewing.SewedShape();
-        Assert.Equal(ShapeType.Shell, aResult.Type);
+        Assert.Equal(ShapeKind.Shell, aResult.Type);
         aSnap.AssertUnchanged(aBox);
         foreach (Shape aF in aFaces)
         {
@@ -229,7 +229,7 @@ public class BRepBuilderAPI_SewingTests
             Assert.True(aSewing.Modified(aF).IsSame(aF));
         }
         // Every face of the result is one of the caller's faces.
-        for (var anExp = new Explorer(aResult, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aResult, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             Shape aCurrent = anExp.Current();
             Assert.Contains(aFaces, f => f.IsSame(aCurrent));
@@ -246,7 +246,7 @@ public class BRepBuilderAPI_SewingTests
         aSewing.Add(aF1);
         aSewing.Add(aF2);
         aSewing.Perform();
-        Assert.Equal(ShapeType.Shell, aSewing.SewedShape().Type);
+        Assert.Equal(ShapeKind.Shell, aSewing.SewedShape().Type);
         Assert.Equal(1, aSewing.ContigousEdgeCount);
         Assert.Equal(6, aSewing.FreeEdgeCount);
         // The vertices at the gap are merged: their tolerance covers half the gap.
@@ -259,7 +259,7 @@ public class BRepBuilderAPI_SewingTests
         aTight.Add(aF1);
         aTight.Add(aF2);
         aTight.Perform();
-        Assert.Equal(ShapeType.Compound, aTight.SewedShape().Type);
+        Assert.Equal(ShapeKind.Compound, aTight.SewedShape().Type);
         Assert.Equal(0, aTight.ContigousEdgeCount);
         Assert.Equal(8, aTight.FreeEdgeCount);
         // Nothing was sewn: the faces are the caller's.
@@ -276,7 +276,7 @@ public class BRepBuilderAPI_SewingTests
 
         // The edge of A along y = 0.
         Edge aTop = new();
-        for (var anExp = new Explorer(aA, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aA, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Edge anE = ShapeCasts.Edge(anExp.Current());
             Exploration.Vertices(anE, out Vertex aV1, out Vertex aV2);
@@ -285,7 +285,7 @@ public class BRepBuilderAPI_SewingTests
                 aTop = anE;
             }
         }
-        Assert.False(aTop.IsNull);
+        Assert.False(aTop.IsDefault);
 
         var aSewing = new Sewing(1.0e-6);
         aSewing.Add(aA);
@@ -294,8 +294,8 @@ public class BRepBuilderAPI_SewingTests
         aSewing.Perform();
 
         Shape aResult = aSewing.SewedShape();
-        Assert.Equal(ShapeType.Shell, aResult.Type);
-        Assert.Equal(3, Count(aResult, ShapeType.Face));
+        Assert.Equal(ShapeKind.Shell, aResult.Type);
+        Assert.Equal(3, Count(aResult, ShapeKind.Face));
         Assert.Equal(3, aSewing.ContigousEdgeCount);
         Assert.Equal(7, aSewing.FreeEdgeCount);
         Assert.True(new Analyzer(aResult).IsValid());
@@ -304,7 +304,7 @@ public class BRepBuilderAPI_SewingTests
         // section is bound to its boundary (occt-issues.md, 6S).
         Assert.Equal(0, NbBoundSections(aSewing, aTop, aA));
         Assert.True(aSewing.IsModifiedSubShape(aTop));
-        Assert.Equal(ShapeType.Wire, aSewing.ModifiedSubShape(aTop).Type);
+        Assert.Equal(ShapeKind.Wire, aSewing.ModifiedSubShape(aTop).Type);
 
         // Analysis only (no sewn shape): the two contiguous edges along y = 0 each have a section of A's edge, bound
         // to it.
@@ -313,7 +313,7 @@ public class BRepBuilderAPI_SewingTests
         anAnalysis.Add(aB);
         anAnalysis.Add(aC);
         anAnalysis.Perform();
-        Assert.True(anAnalysis.SewedShape().IsNull);
+        Assert.True(anAnalysis.SewedShape().IsDefault);
         Assert.Equal(3, anAnalysis.ContigousEdgeCount);
         Assert.Equal(2, NbBoundSections(anAnalysis, aTop, aA));
     }
@@ -342,7 +342,7 @@ public class BRepBuilderAPI_SewingTests
     {
         Shape aCone = new ApiMakeCone(2.0, 0.0, 3.0).Shape();
         var aSewing = new Sewing();
-        for (var anExp = new Explorer(aCone, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aCone, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aSewing.Add(new Copy(anExp.Current()).Shape());
         }
@@ -362,7 +362,7 @@ public class BRepBuilderAPI_SewingTests
             aSewing.Add(aF);
         }
         aSewing.Perform();
-        Assert.True(aSewing.SewedShape().IsNull);
+        Assert.True(aSewing.SewedShape().IsDefault);
         Assert.Equal(0, aSewing.FreeEdgeCount);
         Assert.Equal(12, aSewing.ContigousEdgeCount);
         // An open box: the edges around the missing face are free.
@@ -405,9 +405,9 @@ public class BRepBuilderAPI_SewingTests
             aSewing.Add(aF);
         }
         aSewing.Perform();
-        Assert.False(aSewing.SewedShape().IsNull);
+        Assert.False(aSewing.SewedShape().IsDefault);
         aSewing.Load(new Shape());
-        Assert.True(aSewing.SewedShape().IsNull);
+        Assert.True(aSewing.SewedShape().IsDefault);
         Assert.Equal(0, aSewing.ContigousEdgeCount);
 
         var aWriter = new StringWriter();
@@ -431,11 +431,11 @@ public class BRepBuilderAPI_SewingTests
         anAgain.Perform();
         // A new shell (BRepTools_Quilt builds its shells), holding the same faces.
         Shape aResult = anAgain.SewedShape();
-        Assert.Equal(ShapeType.Shell, aResult.Type);
+        Assert.Equal(ShapeKind.Shell, aResult.Type);
         Assert.False(anAgain.IsModified(aShell));
         var aFaces = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(aShell, ShapeType.Face, aFaces);
-        for (var anExp = new Explorer(aResult, ShapeType.Face); anExp.More(); anExp.Next())
+        Exploration.MapShapes(aShell, ShapeKind.Face, aFaces);
+        for (var anExp = new Explorer(aResult, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             Assert.True(aFaces.Contains(anExp.Current()));
         }
@@ -489,10 +489,10 @@ public class BRepBuilderAPI_SewingTests
 
         Shape aResult = aFast.GetResult();
         Assert.True(AllFrozen(aResult));
-        Assert.Equal(1, Count(aResult, ShapeType.Shell));
-        Assert.Equal(3, Count(aResult, ShapeType.Face));
-        Assert.Equal(10, Count(aResult, ShapeType.Edge));
-        Assert.Equal(8, Count(aResult, ShapeType.Vertex));
+        Assert.Equal(1, Count(aResult, ShapeKind.Shell));
+        Assert.Equal(3, Count(aResult, ShapeKind.Face));
+        Assert.Equal(10, Count(aResult, ShapeKind.Edge));
+        Assert.Equal(8, Count(aResult, ShapeKind.Vertex));
         Assert.True(new Analyzer(aResult).IsValid());
         aSnap.AssertUnchanged(aFace);
 
@@ -535,6 +535,6 @@ public class BRepBuilderAPI_SewingTests
         Assert.True(aFast.Add(new BezierSurface(aPoles)));
         aFast.Perform();
         Assert.NotEqual(0u, aFast.GetStatuses() & (uint)FastSewing.FS_Statuses.FS_Degenerated);
-        Assert.Equal(1, Count(aFast.GetResult(), ShapeType.Face));
+        Assert.Equal(1, Count(aFast.GetResult(), ShapeKind.Face));
     }
 }

@@ -135,7 +135,7 @@ internal class MakeConnectedAlgorithm : Options
             return;
         }
 
-        if (_periodicityMaker.InternalShape().IsNull || _periodicityMaker.HasErrors)
+        if (_periodicityMaker.InternalShape().IsDefault || _periodicityMaker.HasErrors)
         {
             // The shape has not been made periodic yet
             AddWarning(new AlertShapeIsNotPeriodic(_shape));
@@ -159,7 +159,7 @@ internal class MakeConnectedAlgorithm : Options
             return;
         }
 
-        if (_periodicityMaker.InternalShape().IsNull || _periodicityMaker.HasErrors)
+        if (_periodicityMaker.InternalShape().IsDefault || _periodicityMaker.HasErrors)
         {
             // The shape has not been made periodic yet
             AddWarning(new AlertShapeIsNotPeriodic(_shape));
@@ -353,7 +353,7 @@ internal class MakeConnectedAlgorithm : Options
             // Glue the shapes
             BooleanBuilder gluer = new();
             gluer.SetArguments(_arguments);
-            gluer.SetGlue(global::Kerf.Booleans.GlueMode.Shift);
+            gluer.SetGlue(global::Kerf.Booleans.CoincidentFaces.Partial);
             gluer.SetRunParallel(_runParallel);
             gluer.SetNonDestructive(true);
             gluer.Perform();
@@ -441,19 +441,19 @@ internal class MakeConnectedAlgorithm : Options
         }
 
         // Define the element type and the material type
-        ShapeType elemType;
-        ShapeType materialType = lShapes.First().Type;
-        if (materialType == ShapeType.Solid || materialType == ShapeType.CompSolid)
+        ShapeKind elemType;
+        ShapeKind materialType = lShapes.First().Type;
+        if (materialType == ShapeKind.Solid || materialType == ShapeKind.CompositeSolid)
         {
-            elemType = ShapeType.Face;
+            elemType = ShapeKind.Face;
         }
-        else if (materialType == ShapeType.Face || materialType == ShapeType.Shell)
+        else if (materialType == ShapeKind.Face || materialType == ShapeKind.Shell)
         {
-            elemType = ShapeType.Edge;
+            elemType = ShapeKind.Edge;
         }
-        else if (materialType == ShapeType.Edge || materialType == ShapeType.Wire)
+        else if (materialType == ShapeKind.Edge || materialType == ShapeKind.Wire)
         {
-            elemType = ShapeType.Vertex;
+            elemType = ShapeKind.Vertex;
         }
         else
         {

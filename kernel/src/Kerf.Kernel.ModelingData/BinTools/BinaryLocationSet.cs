@@ -88,7 +88,7 @@ internal class BinaryLocationSet
     internal static void Write(Stream os, in Transform3D t)
     {
         Xyz v = t.TranslationXyz();
-        Matrix3x3 m = t.VectorialPart;
+        Matrix3x3 m = t.LinearPart;
 
         global::Kerf.Engine.Exchange.Brep.Binary.BinTools.PutReal(os, m[1, 1]);
         global::Kerf.Engine.Exchange.Brep.Binary.BinTools.PutReal(os, m[1, 2]);
@@ -165,7 +165,7 @@ internal class BinaryLocationSet
                 if (elementary)
                 {
                     os.WriteByte(1); // 1
-                    Write(os, l.Transformation);
+                    Write(os, l.Transform);
                 }
                 else
                 {

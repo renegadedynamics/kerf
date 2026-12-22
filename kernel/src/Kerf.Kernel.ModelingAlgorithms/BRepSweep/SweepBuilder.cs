@@ -35,7 +35,7 @@ internal sealed class SweepBuilder
 
     public void MakeCompSolid(ref Shape aCompSolid)
     {
-        CompSolid c = new();
+        CompositeSolid c = new();
         _builder.MakeCompSolid(ref c);
         aCompSolid = c;
     }

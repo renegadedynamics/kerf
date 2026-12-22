@@ -73,7 +73,7 @@ internal static class Tool
         Placement l = f.Placement * tf.Location();
         if (!l.IsIdentity)
         {
-            Geometry3D copy = s.Transformed(l.Transformation);
+            Geometry3D copy = s.Transformed(l.Transform);
             return (Surface)copy;
         }
 
@@ -166,7 +166,7 @@ internal static class Tool
         {
             if (!l.IsIdentity)
             {
-                Geometry3D copy = c.Transformed(l.Transformation);
+                Geometry3D copy = c.Transformed(l.Transform);
                 return (Curve3D)copy;
             }
         }
@@ -315,7 +315,7 @@ internal static class Tool
         var itcr = new NCollection_List<CurveRepresentation>.Iterator(te.Curves());
         if (itcr.More())
         {
-            Placement loc = l.Predivided(e.Placement);
+            Placement loc = l.LeftDivided(e.Placement);
             while (itcr.More())
             {
                 CurveRepresentation cr = itcr.Value();
@@ -383,7 +383,7 @@ internal static class Tool
             return null;
         }
 
-        curveLocation = curveLocation.Predivided(L);
+        curveLocation = curveLocation.LeftDivided(L);
         first = f;
         last = l;
 
@@ -410,7 +410,7 @@ internal static class Tool
         // Transform curve and update parameters in account of scale factor
         if (!curveLocation.IsIdentity)
         {
-            Transform3D trsf = curveLocation.Transformation;
+            Transform3D trsf = curveLocation.Transform;
             c3D = (Curve3D)c3D.Transformed(trsf);
             f = c3D.TransformedParameter(f, trsf);
             l = c3D.TransformedParameter(l, trsf);
@@ -425,7 +425,7 @@ internal static class Tool
         // the same order, without its dozen objects. A line that isn't in the plane is left to the projection, which makes
         // it a B-spline; so is a reversed range, for which the trimmed curve reverses the line.
         if (f < l && c3D is LineCurve3D lineCurve
-            && global::Kerf.Engine.Geometry.Projection.ProjectOnPlane.TryProjectLineKeepingParameters(gp.Position, gp.Position.Direction, lineCurve.Line, out Line3D lineOnPlane))
+            && global::Kerf.Engine.Geometry.Projection.ProjectOnPlane.TryProjectLineKeepingParameters(gp.CoordinateSystem, gp.CoordinateSystem.ZDirection, lineCurve.Line, out Line3D lineOnPlane))
         {
             var lineCurve2D = new LineCurve2D(global::Kerf.Engine.Geometry.Projection.PlaneProjector.ProjectLine(gp.Plane, lineOnPlane));
             lineCurve2D.Freeze();
@@ -516,7 +516,7 @@ internal static class Tool
         var trimmedCurve = new TrimmedCurve3D(c3D, f, l, true, false);
 
         // Perform projection
-        Curve3D? projOnPlane = global::Kerf.Engine.Geometry.Projection.GeomProjLib.ProjectOnPlane(trimmedCurve, gp, gp.Position.Direction, true);
+        Curve3D? projOnPlane = global::Kerf.Engine.Geometry.Projection.GeomProjLib.ProjectOnPlane(trimmedCurve, gp, gp.CoordinateSystem.ZDirection, true);
 
         var hs = new SurfaceAdaptor(gp);
         var hc = new CurveAdaptor(projOnPlane!);
@@ -638,7 +638,7 @@ internal static class Tool
     /// <summary>The polygon of the edge in the parametric space of the surface, or null.</summary>
     public static Polygon2D? PolygonOnSurface(in Edge e, Surface? s, in Placement L)
     {
-        Placement l = L.Predivided(e.Placement);
+        Placement l = L.LeftDivided(e.Placement);
         bool eisreversed = (e.Orientation == Reversed);
 
         // find the representation
@@ -743,7 +743,7 @@ internal static class Tool
                                                                       Triangulation? t,
                                                                       in Placement L)
     {
-        Placement l = L.Predivided(e.Placement);
+        Placement l = L.LeftDivided(e.Placement);
         bool eisreversed = (e.Orientation == Reversed);
 
         // find the representation
@@ -874,7 +874,7 @@ internal static class Tool
             return false;
         }
 
-        Placement l = L.Predivided(e.Placement);
+        Placement l = L.LeftDivided(e.Placement);
 
         // find the representation
         BrepTEdge te = (BrepTEdge)e.TShape()!;
@@ -902,7 +902,7 @@ internal static class Tool
             return false;
         }
 
-        Placement l = L.Predivided(e.Placement);
+        Placement l = L.LeftDivided(e.Placement);
 
         // find the representation
         BrepTEdge te = (BrepTEdge)e.TShape()!;
@@ -997,7 +997,7 @@ internal static class Tool
     /// <remarks>OCCT sets the edge's Modified flag here; the port does too, unless the edge is frozen.</remarks>
     public static void Range(in Edge e, Surface? s, in Placement L, out double first, out double last)
     {
-        Placement l = L.Predivided(e.Placement);
+        Placement l = L.LeftDivided(e.Placement);
 
         // find the representation
         BrepTEdge te = (BrepTEdge)e.TShape()!;
@@ -1046,7 +1046,7 @@ internal static class Tool
                                 out Point2D pFirst,
                                 out Point2D pLast)
     {
-        Placement l = L.Predivided(e.Placement);
+        Placement l = L.LeftDivided(e.Placement);
         bool eisreversed = (e.Orientation == Reversed);
 
         // find the representation
@@ -1101,7 +1101,7 @@ internal static class Tool
             Plane3D pln = gp.Plane;
 
             u = v = 0.0;
-            if (!vf.IsNull)
+            if (!vf.IsDefault)
             {
                 Point3D pf = Tool.Pnt(vf);
                 global::Kerf.Engine.Geometry.ElSLib.Parameters(pln, pf, out u, out v);
@@ -1110,7 +1110,7 @@ internal static class Tool
             pFirst = new Point2D(u, v);
 
             u = v = 0.0;
-            if (!vl.IsNull)
+            if (!vl.IsDefault)
             {
                 Point3D pl = Tool.Pnt(vl);
                 global::Kerf.Engine.Geometry.ElSLib.Parameters(pln, pl, out u, out v);
@@ -1146,7 +1146,7 @@ internal static class Tool
                                      in Point2D pFirst,
                                      in Point2D pLast)
     {
-        Placement l = L.Predivided(e.Placement);
+        Placement l = L.LeftDivided(e.Placement);
         bool eisreversed = (e.Orientation == Reversed);
 
         // find the representation
@@ -1212,8 +1212,8 @@ internal static class Tool
                                      in Placement L2)
     {
         Placement eloc = e.Placement;
-        Placement l1 = L1.Predivided(eloc);
-        Placement l2 = L2.Predivided(eloc);
+        Placement l1 = L1.LeftDivided(eloc);
+        Placement l2 = L2.LeftDivided(eloc);
 
         // find the representation
         BrepTEdge te = (BrepTEdge)e.TShape()!;
@@ -1240,8 +1240,8 @@ internal static class Tool
                                            in Placement L1,
                                            in Placement L2)
     {
-        Placement l1 = L1.Predivided(e.Placement);
-        Placement l2 = L2.Predivided(e.Placement);
+        Placement l1 = L1.LeftDivided(e.Placement);
+        Placement l2 = L2.LeftDivided(e.Placement);
 
         // find the representation
         // OCCT reads ChangeCurves(), which the port guards against frozen edges: Curves() is the same list
@@ -1318,7 +1318,7 @@ internal static class Tool
             return p;
         }
 
-        return p.Transformed(v.Placement.Transformation);
+        return p.Transformed(v.Placement.Transform);
     }
 
     /// <summary>The tolerance of the vertex, at least Precision::Confusion().</summary>
@@ -1373,7 +1373,7 @@ internal static class Tool
             Shape vcur = itv.Value();
             if (v.IsSame(vcur))
             {
-                if (vf.IsNull)
+                if (vf.IsDefault)
                 {
                     vf = vcur;
                 }
@@ -1390,7 +1390,7 @@ internal static class Tool
             itv.Next();
         }
 
-        if (!vf.IsNull)
+        if (!vf.IsDefault)
         {
             orient = vf.Orientation;
         }
@@ -1414,7 +1414,7 @@ internal static class Tool
         else
         {
             Curve3D? c = Tool.Curve(e, out Placement L, out f, out l);
-            L = L.Predivided(v.Placement);
+            L = L.LeftDivided(v.Placement);
             if (c is not null || Tool.Degenerated(e))
             {
                 BrepTVertex tv = (BrepTVertex)v.TShape()!;
@@ -1442,8 +1442,8 @@ internal static class Tool
                                 return true;
                             }
 
-                            Point3D pf = c.Value(f).Transformed(L.Transformation);
-                            Point3D pl = c.Value(l).Transformed(L.Transformation);
+                            Point3D pf = c.Value(f).Transformed(L.Transform);
+                            Point3D pl = c.Value(l).Transformed(L.Transform);
                             double tol = Tool.Tolerance(v);
                             if (pf.DistanceTo(pl) < tol)
                             {
@@ -1473,7 +1473,7 @@ internal static class Tool
                 // no 3d curve !!
                 // let us try with the first pcurve
                 Tool.CurveOnSurface(e, out Curve2D? pc, out Surface? s, out L, out f, out l);
-                L = L.Predivided(v.Placement);
+                L = L.LeftDivided(v.Placement);
                 BrepTVertex tv = (BrepTVertex)v.TShape()!;
                 var itpr = new NCollection_List<PointRepresentation>.Iterator(tv.Points());
 
@@ -1545,7 +1545,7 @@ internal static class Tool
         {
             if (v.IsSame(itv.Value()))
             {
-                if (vf.IsNull)
+                if (vf.IsDefault)
                 {
                     vf = itv.Value();
                 }
@@ -1563,7 +1563,7 @@ internal static class Tool
         }
 
         Orientation orient = Internal;
-        if (!vf.IsNull)
+        if (!vf.IsDefault)
         {
             orient = vf.Orientation;
         }
@@ -1602,7 +1602,7 @@ internal static class Tool
         //----------------------------------------------------------
 
         Curve3D? c = Tool.Curve(e, out Placement l1, out f, out l);
-        l1 = l1.Predivided(v.Placement);
+        l1 = l1.LeftDivided(v.Placement);
         if (c is not null || Degenerated(e))
         {
             BrepTVertex tv = (BrepTVertex)v.TShape()!;
@@ -1628,8 +1628,8 @@ internal static class Tool
                             return res;
                         }
 
-                        Point3D pf = c.Value(f).Transformed(l1.Transformation);
-                        Point3D pl = c.Value(l).Transformed(l1.Transformation);
+                        Point3D pf = c.Value(f).Transformed(l1.Transform);
+                        Point3D pl = c.Value(l).Transformed(l1.Transform);
                         double tol = Tool.Tolerance(v);
                         if (pf.DistanceTo(pl) < tol)
                         {
@@ -1664,7 +1664,7 @@ internal static class Tool
     public static Point2D Parameters(in Vertex v, in Face f)
     {
         Surface? s = Tool.Surface(f, out Placement l);
-        l = l.Predivided(v.Placement);
+        l = l.LeftDivided(v.Placement);
         BrepTVertex tv = (BrepTVertex)v.TShape()!;
         var itpr = new NCollection_List<PointRepresentation>.Iterator(tv.Points());
 
@@ -1684,7 +1684,7 @@ internal static class Tool
         // Otherwise the edges are searched (PMN 4/06/97) It is not possible to succeed 999/1000!
         // even if often there is a way to make more economically than above...
         var exp = new Explorer();
-        for (exp.Init(f, ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(f, ShapeKind.Edge); exp.More(); exp.Next())
         {
             e = ShapeCasts.Edge(exp.Current());
             Exploration.Vertices(e, out vf, out vl);
@@ -1711,14 +1711,14 @@ internal static class Tool
     /// </summary>
     public static bool IsClosed(in Shape shape)
     {
-        if (shape.Type == ShapeType.Shell)
+        if (shape.Type == ShapeKind.Shell)
         {
             return NoFreeEdge(shape);
         }
-        else if (shape.Type == ShapeType.Wire)
+        else if (shape.Type == ShapeKind.Wire)
         {
             var map = new HashSet<Shape>(ShapeHasher.Instance);
-            var exp = new Explorer(shape.Oriented(Forward), ShapeType.Vertex);
+            var exp = new Explorer(shape.Oriented(Forward), ShapeKind.Vertex);
             bool hasBound = false;
             for (; exp.More(); exp.Next())
             {
@@ -1737,10 +1737,10 @@ internal static class Tool
 
             return hasBound && map.Count == 0;
         }
-        else if (shape.Type == ShapeType.Edge)
+        else if (shape.Type == ShapeKind.Edge)
         {
             Exploration.Vertices(ShapeCasts.Edge(shape), out Vertex vFirst, out Vertex vLast);
-            return !vFirst.IsNull && vFirst.IsSame(vLast);
+            return !vFirst.IsDefault && vFirst.IsSame(vLast);
         }
 
         return shape.ClosedFlag;
@@ -1752,7 +1752,7 @@ internal static class Tool
     private static bool NoFreeEdge(in Shape shape)
     {
         var map = new HashSet<Shape>(ShapeHasher.Instance);
-        var exp = new Explorer(shape.Oriented(Forward), ShapeType.Edge);
+        var exp = new Explorer(shape.Oriented(Forward), ShapeKind.Edge);
         bool hasBound = false;
         for (; exp.More(); exp.Next())
         {
@@ -1799,13 +1799,13 @@ internal static class Tool
     }
 
     /// <summary>The largest tolerance of the sub-shapes of the given type (FACE, EDGE or VERTEX); 0 otherwise.</summary>
-    public static double MaxTolerance(in Shape shape, ShapeType subShape)
+    public static double MaxTolerance(in Shape shape, ShapeKind subShape)
     {
         double tol = 0.0;
 
         // Explorer Shape-Subshape.
         var expSS = new Explorer(shape, subShape);
-        if (subShape == ShapeType.Face)
+        if (subShape == ShapeKind.Face)
         {
             for (; expSS.More(); expSS.Next())
             {
@@ -1813,7 +1813,7 @@ internal static class Tool
                 tol = Max(tol, Tolerance(ShapeCasts.Face(currentSubShape)));
             }
         }
-        else if (subShape == ShapeType.Edge)
+        else if (subShape == ShapeKind.Edge)
         {
             for (; expSS.More(); expSS.Next())
             {
@@ -1821,7 +1821,7 @@ internal static class Tool
                 tol = Max(tol, Tolerance(ShapeCasts.Edge(currentSubShape)));
             }
         }
-        else if (subShape == ShapeType.Vertex)
+        else if (subShape == ShapeKind.Vertex)
         {
             for (; expSS.More(); expSS.Next())
             {

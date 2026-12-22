@@ -17,7 +17,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 public class BooleanCheckBoundsTests
 {
     private static Shape Placed(Shape shape) =>
-        shape.Moved(new Placement(new Transform3D().WithRotation(new Axis3D(new Point3D(1, 2, 3), new Direction3D(1, 1, 0.3)), 0.7)
+        shape.Moved(new Placement(new Transform3D().WithRotation(new Axis3D(new Point3D(1, 2, 3), new Direction3D(1, 1, 0.3)), Angle.FromRadians(0.7))
                                                    .WithTranslation(new Vector3D(17, -4, 9))));
 
     public static TheoryData<string> Shapes() => ["box", "cylinder", "cone", "sphere", "torus", "rounded box", "cut", "fuse"];

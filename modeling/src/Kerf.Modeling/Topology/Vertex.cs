@@ -13,13 +13,13 @@ public static partial class VertexExtensions
 
         internal Vertex TopoVertex => (Vertex)self;
 
-        /// <summary>The X coordinate, including the vertex's Location.</summary>
+        /// <summary>The X coordinate, including the vertex's Placement.</summary>
         public double X { get { self.NeedsGeometry("position"); return self.Point.X; } }
 
-        /// <summary>The Y coordinate, including the vertex's Location.</summary>
+        /// <summary>The Y coordinate, including the vertex's Placement.</summary>
         public double Y { get { self.NeedsGeometry("position"); return self.Point.Y; } }
 
-        /// <summary>The Z coordinate, including the vertex's Location.</summary>
+        /// <summary>The Z coordinate, including the vertex's Placement.</summary>
         public double Z { get { self.NeedsGeometry("position"); return self.Point.Z; } }
 
         /// <summary>The coordinates of the vertex.</summary>
@@ -42,14 +42,14 @@ public static partial class VertexExtensions
             switch (other)
             {
                 case Point3D v:
-                    other = Vertex.Make(v);
+                    other = Vertex.VertexAt(v);
                     break;
-                case Location l:
-                    other = Vertex.Make(l.Position);
+                case Placement l:
+                    other = Vertex.VertexAt(l.Origin);
                     break;
-                case Axis axis:
+                case Axis3D axis:
                     return axis.Intersect(self.Center()) is not null ? [self] : null;
-                case Plane plane:
+                case Frame3D plane:
                     return plane.Contains(self.Center(), tolerance) ? [self] : null;
             }
             if (other is Vertex vertex)
@@ -66,9 +66,9 @@ public static partial class VertexExtensions
             if (parent.IsEmpty || parent.Solids().Count > 0 || parent.Shells().Count > 0)
                 return null;
             var holding = new List<Face>();
-            foreach (var face in parent.Explore<Face>())
+            foreach (var face in parent.SubShapes<Face>())
             {
-                foreach (var vertex in face.Explore<Vertex>())
+                foreach (var vertex in face.SubShapes<Vertex>())
                     if (vertex.IsSame(self))
                     {
                         holding.Add(face);
@@ -88,19 +88,19 @@ public static partial class VertexExtensions
             var here = self.ParametersOn(face);
             var seen = new List<Edge>();
             var directions = new List<(double, double)>();
-            foreach (var edge in face.Explore<Edge>())
+            foreach (var edge in face.SubShapes<Edge>())
             {
                 if (seen.Any(e => edge.IsSame(e)))
                     continue;   // a seam edge is met once per side
                 seen.Add(edge);
-                if (!edge.TryGetCurveOnFace(face, out var curve, out var range))
+                if (edge.CurveOnFace(face).ValueOrFailure() is not var (curve, range))
                     continue;
-                foreach (var (param, sign) in new[] { (range.Min, 1.0), (range.Max, -1.0) })
+                foreach (var (param, sign) in new[] { (range.Minimum, 1.0), (range.Maximum, -1.0) })
                 {
                     var end = curve.Evaluate(param);
                     if (Math.Pow(end.X - here.X, 2) + Math.Pow(end.Y - here.Y, 2) > Constants.Tolerance)
                         continue;
-                    var tangent = curve.Derivatives(param, 1).D1;
+                    var tangent = curve.Derivatives(param, 1).FirstDerivative;
                     var length = Math.Sqrt(tangent.X * tangent.X + tangent.Y * tangent.Y);
                     if (length > 0)
                         directions.Add((sign * tangent.X / length, sign * tangent.Y / length));
@@ -124,11 +124,11 @@ public static partial class VertexExtensions
             var span = Math.Sqrt(bisector.U * bisector.U + bisector.V * bisector.V);
             if (span < Constants.Tolerance)
                 return Convexity.Smooth;   // the boundary runs straight through
-            var (us, vs) = face.UVBounds;
-            var step = 1e-4 * Math.Sqrt(Math.Pow(us.Max - us.Min, 2) + Math.Pow(vs.Max - vs.Min, 2)) / span;
+            var (us, vs) = face.UVBounds().ValueOrFailure();
+            var step = 1e-4 * Math.Sqrt(Math.Pow(us.Maximum - us.Minimum, 2) + Math.Pow(vs.Maximum - vs.Minimum, 2)) / span;
             var here = self.ParametersOn(face);
             var probe = new Point2D(here.X + bisector.U * step, here.Y + bisector.V * step);
-            return face.Classify(probe, Constants.Tolerance) == Containment.In ? Convexity.Convex : Convexity.Concave;
+            return face.Classify(probe, Constants.Tolerance).ValueOrFailure() == Containment.In ? Convexity.Convex : Convexity.Concave;
         }
 
         /// <summary>Classifies by the creases meeting at this vertex of a solid or shell.</summary>
@@ -137,11 +137,11 @@ public static partial class VertexExtensions
             if (parent.IsEmpty)
                 throw new InvalidOperationException(
                     "this vertex was not selected from a shape, so there is nothing to classify it against - take it from a face or solid");
-            var graph = ShapeGraph.Build(parent);
-            var own = TopoUtil.FindSame(self, graph.All(ShapeType.Vertex))
+            var graph = ShapeGraph.Of(parent);
+            var own = TopoUtil.FindSame(self, graph.OfType(ShapeKind.Vertex))
                       ?? throw new InvalidOperationException("The vertex isn't part of the shape it was selected from.");
             var kinds = new HashSet<Convexity>();
-            var edges = graph.Ancestors(own, ShapeType.Edge);
+            var edges = graph.Ancestors(own, ShapeKind.Edge);
             foreach (var topoEdge in edges)
                 kinds.Add(Shape1DExtensions.ConvexityNeeded((Edge)topoEdge, parent));
             kinds.Remove(Convexity.Smooth);
@@ -153,37 +153,6 @@ public static partial class VertexExtensions
             };
         }
     }
-
-    extension(Vertex)
-    {
-
-        /// <summary>The vertex the two edges share, or the empty Vertex if they share none.</summary>
-        public static Vertex CommonVertex(Edge edge1, Edge edge2)
-        {
-            foreach (var vertex1 in edge1.Explore<Vertex>())
-                foreach (var vertex2 in edge2.Explore<Vertex>())
-                    if (vertex1.IsSame(vertex2))
-                        return vertex1;
-            return default;
-        }
-    }
-
-
-
-    extension(Vertex)
-    {
-        /// <summary>A vertex at a point.</summary>
-        public static Vertex Make(double x, double y, double z = 0) => Vertex.Make(new Point3D(x, y, z));
-    }
-
-
-    extension(Vertex)
-    {
-        /// <summary>A vertex at a point.</summary>
-        public static Vertex Make(Point3D point) => Vertex.At(point);
-    }
-
-
 
     /// <summary>How <paramref name="parent"/> sits around a vertex of it (see <c>ConvexityOf</c>).</summary>
     internal static Convexity ConvexityIn(Vertex vertex, Shape parent, Face? through)

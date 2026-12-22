@@ -561,7 +561,7 @@ internal static class Poly
     public static bool Intersect(Triangulation tri, in Axis3D axis, bool isClosest, ref Triangle1 triangle, ref double distance)
     {
         const double conf = 1E-15;
-        Xyz loc = axis.Location.XYZ();
+        Xyz loc = axis.Origin.XYZ();
         Direction3D dir = axis.Direction;
 
         double result = isClosest ? RealLast() : 0.0;

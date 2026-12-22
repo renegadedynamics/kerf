@@ -168,7 +168,7 @@ internal partial class FilBuilder
             int nearest = 0;
             for (int i = 1; i <= Count; i++)
             {
-                if (line[i].SquareDistanceTo(p) < line[nearest].SquareDistanceTo(p))
+                if (line[i].DistanceSquaredTo(p) < line[nearest].DistanceSquaredTo(p))
                 {
                     nearest = i;
                 }
@@ -178,7 +178,7 @@ internal partial class FilBuilder
             for (int iter = 0; iter < 24; iter++)
             {
                 double a = lo + (hi - lo) / 3.0, b = hi - (hi - lo) / 3.0;
-                if (Line(a).SquareDistanceTo(p) < Line(b).SquareDistanceTo(p))
+                if (Line(a).DistanceSquaredTo(p) < Line(b).DistanceSquaredTo(p))
                 {
                     hi = b;
                 }
@@ -344,7 +344,7 @@ internal partial class FilBuilder
                 if (s1 * s1 * a11 + s2 * s2 * a22 < 1.0e-24)
                 {
                     D1(along, across, out q, out d1, out d2);
-                    Vector3D normal = d1.Crossed(d2);
+                    Vector3D normal = d1.Cross(d2);
                     height = new Vector3D(q, p).Dot(normal) / normal.Magnitude;
                     return true;
                 }
@@ -535,10 +535,10 @@ internal partial class FilBuilder
                 // How far apart the two surfaces' normals are there
                 lastSurface.D1(uv.X, uv.Y, out _, out Vector3D du, out Vector3D dv);
                 first.D1(w, s, out _, out Vector3D along, out Vector3D across);
-                Vector3D normal = du.Crossed(dv), nextNormal = along.Crossed(across);
+                Vector3D normal = du.Cross(dv), nextNormal = along.Cross(across);
                 if (normal.Magnitude > 0.0 && nextNormal.Magnitude > 0.0)
                 {
-                    sine = Math.Max(sine, normal.Normalized().Crossed(nextNormal.Normalized()).Magnitude);
+                    sine = Math.Max(sine, normal.Normalized().Cross(nextNormal.Normalized()).Magnitude);
                 }
             }
 

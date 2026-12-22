@@ -30,8 +30,8 @@ public class IntAnaQuadQuadGeoOracleTests(ITestOutputHelper output)
     private static CoordinateSystem Settled(Oracle theOracle)
     {
         CoordinateSystem anAx = theOracle.Ax3();
-        var aSettled = new CoordinateSystem(anAx.Location, Oracle.Settled(anAx.Direction), Oracle.Settled(anAx.XDirection));
-        return anAx.IsDirect ? aSettled : aSettled.YReversed();
+        var aSettled = new CoordinateSystem(anAx.Origin, Oracle.Settled(anAx.ZDirection), Oracle.Settled(anAx.XDirection));
+        return anAx.IsRightHanded ? aSettled : aSettled.YReversed();
     }
 
     private static void SameAxisDirection(Oracle theOracle, N.gp_Dir theNative, in Direction3D thePort, string theWhat)
@@ -72,7 +72,7 @@ public class IntAnaQuadQuadGeoOracleTests(ITestOutputHelper output)
                 using var aLoc = aLin.Location();
                 using var aDir = aLin.Direction();
                 Line3D aPort = thePort.Line(1);
-                theOracle.Same(aLoc, aPort.Location, $"{theWhat} line location");
+                theOracle.Same(aLoc, aPort.Origin, $"{theWhat} line location");
                 theOracle.Same(aDir.X(), aPort.Direction.X, $"{theWhat} line direction X");
                 theOracle.Same(aDir.Y(), aPort.Direction.Y, $"{theWhat} line direction Y");
                 theOracle.Same(aDir.Z(), aPort.Direction.Z, $"{theWhat} line direction Z");
@@ -86,7 +86,7 @@ public class IntAnaQuadQuadGeoOracleTests(ITestOutputHelper output)
                 using var anAxis = aCirc.Axis();
                 using var aNormal = anAxis.Direction();
                 Circle3D aPort = thePort.Circle(1);
-                theOracle.Same(aLoc, aPort.Location, $"{theWhat} circle centre");
+                theOracle.Same(aLoc, aPort.Origin, $"{theWhat} circle centre");
                 theOracle.Same(aCirc.Radius(), aPort.Radius, $"{theWhat} circle radius");
                 SameAxisDirection(theOracle, aNormal, aPort.Axis.Direction, $"{theWhat} circle");
                 break;
@@ -96,7 +96,7 @@ public class IntAnaQuadQuadGeoOracleTests(ITestOutputHelper output)
                 using var aNEllipse = N.Geom_Ellipse.DownCast(aBasis)!;
                 using var aLoc = aNEllipse.Location();
                 Ellipse3D aPort = thePort.Ellipse(1);
-                theOracle.Same(aLoc, aPort.Location, $"{theWhat} ellipse centre");
+                theOracle.Same(aLoc, aPort.Origin, $"{theWhat} ellipse centre");
                 theOracle.Same(aNEllipse.MajorRadius(), aPort.MajorRadius, $"{theWhat} ellipse major radius");
                 theOracle.Same(aNEllipse.MinorRadius(), aPort.MinorRadius, $"{theWhat} ellipse minor radius");
                 break;

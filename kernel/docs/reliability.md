@@ -41,9 +41,9 @@ Measured on Kerf at `6b66dd4e7`, the depth at which each died, on a 1 MB stack, 
 |---|---|---|
 | Mesh of a sphere of radius 10, deflection 1e-3 | 301,560 triangles, 3 s, 180 MB | the same |
 | 1e-4 | 3,018,318 triangles, 144 s, 3.1 GB | the same (cancellable) |
-| 1e-5, 1e-6, 1e-7 | out of 2 GB in 1 s | `meshing.too-large` in 125 to 233 ms |
+| 1e-5, 1e-6, 1e-7 | out of 2 GB in 1 s | `mesh.too-large` in 125 to 233 ms |
 | 1e-9 and finer | already a failure (`engine.numeric-error`) | the same |
-| Angular deflection on a sphere | 1e-3 out of 2 GB in 16 s; 1e-5 no result in 25 s | 1e-4 and 1e-5: `meshing.too-large` in 1 to 5 s |
+| Angular deflection on a sphere | 1e-3 out of 2 GB in 16 s; 1e-5 no result in 25 s | 1e-4 and 1e-5: `mesh.too-large` in 1 to 5 s |
 | `PolarLocations` of 10⁸, 2 × 10⁹ | out of 2 GB in 7 s | `ArgumentException` in 13 ms |
 | `GridLocations` or `HexLocations`, 50,000 × 50,000 | out of 2 GB in 1 to 5 s; the count overflowed an `int` | `ArgumentException` |
 | `Box` or `Sphere` of NaN, infinity, 1e300, 1e-300 | a failure already | the same |
@@ -205,7 +205,7 @@ Native 8.0.1 on the notch: no failures, 88 wrong of 267, 18 of them invalid Fuse
 | After, the same files, no cancel | 1,313 | 6, each large work: all stop when cancelled | 0 (3) |
 | After, 1,000 new files, cancelled at 3 s | 1,000 | **0** | 0 (3) |
 
-**The islands that were left** (3 to 6 in section 4) are failures, not stalls: each returned a failure in the probe here, so none is a hang risk and they stay as they are. A loft (square to circle) offset outwards by 0.1, 0.5 or 1 is `result.invalid`, "Bad orientation of subshape", and inwards it's valid. All edges chamfered at 0.05 or 0.1 fail, at 0.5 it works, and it fillets at all three. **Not looked into; for the next batch:** native can't be asked, so whose that orientation is isn't known. **Since:** the offset's was found and fixed by unit 15O (decision 2129), against native OCCT 8.0.1, which fails the same way; the chamfer's and fillet's weren't looked into (decision 2130).
+**The islands that were left** (3 to 6 in section 4) are failures, not stalls: each returned a failure in the probe here, so none is a hang risk and they stay as they are. A loft (square to circle) offset outwards by 0.1, 0.5 or 1 is `kerf.invalid-result`, "Bad orientation of subshape", and inwards it's valid. All edges chamfered at 0.05 or 0.1 fail, at 0.5 it works, and it fillets at all three. **Not looked into; for the next batch:** native can't be asked, so whose that orientation is isn't known. **Since:** the offset's was found and fixed by unit 15O (decision 2129), against native OCCT 8.0.1, which fails the same way; the chamfer's and fillet's weren't looked into (decision 2130).
 
 ## 4c. Phase 12: 12E, 12F, 12G (decisions 1922 to 1925)
 
@@ -248,7 +248,7 @@ Measured through `Kerf.Modeling`, on a loaded machine: 18 radii from 0.01 to 10,
 
 ## 4d. Section 2's loose ends (12H2, decisions 1942 to 1946)
 
-**Meshes that ran out of memory.** Of decision 1917's sweep, 6 BREP files. What grew, measured: a cone's seam split one point at a time over a range damaged to 1e17 or 2^31 (2 files), and faces whose cells were so small beside their triangles' circles that 209 triangles held 54 million circles in cells (4 files). A face may now hold 16,777,216 circles in cells and 1,024 more for each triangle, and a seam no more points than the mesh may have; past that the face is refused and the mesh fails with `meshing.faces-refused`, carrying the other faces. Decision 1856's cap on the circles had never applied to a face's own triangulation, and now does.
+**Meshes that ran out of memory.** Of decision 1917's sweep, 6 BREP files. What grew, measured: a cone's seam split one point at a time over a range damaged to 1e17 or 2^31 (2 files), and faces whose cells were so small beside their triangles' circles that 209 triangles held 54 million circles in cells (4 files). A face may now hold 16,777,216 circles in cells and 1,024 more for each triangle, and a seam no more points than the mesh may have; past that the face is refused and the mesh fails with `mesh.faces-refused`, carrying the other faces. Decision 1856's cap on the circles had never applied to a face's own triangulation, and now does.
 
 | | Before | Now |
 |---|---|---|
@@ -278,7 +278,7 @@ Of those read, 13 could spin or ran for minutes, and are bounded: the walk and t
 | Outcome | Now | On main, the same files |
 |---|---:|---|
 | Meshed | 714 | 715: those, and 1438 (below) |
-| Refused, carrying the rest (`meshing.faces-refused`) | 7 | 6 out of memory, as an exception, in 0.4 to 2 s; 1438 meshed |
+| Refused, carrying the rest (`mesh.faces-refused`) | 7 | 6 out of memory, as an exception, in 0.4 to 2 s; 1438 meshed |
 | An engine failure | 19 | the same |
 | Cancelled at 10 s | 10, each stopped within 0.7 s of the cancel | 9 cancelled, 2 of them taking 20 s and 77 s; 1 not stopped (78) |
 | Out of memory, as an exception | 2 (846 and 1822, lofts damaged to 1e300) | not stopped within 150 s |

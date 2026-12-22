@@ -41,7 +41,7 @@ public class FilletSmoothedGuideTests
         Point3D a = curve.Value(curve.FirstParameter), b = curve.Value(curve.LastParameter);
         Point3D c = new(b.X, -10, 0), d = new(a.X, -10, 0);
         Wire wire = ShapeFactory.FromEdges([top, ShapeFactory.Line(b, c).Value, ShapeFactory.Line(c, d).Value, ShapeFactory.Line(d, a).Value]).Value;
-        return ShapeFactory.FromWire(wire, onlyPlane: true).Value.Extrude(new Vector3D(0, 0, 5)).Value.Shape;
+        return ShapeFactory.FromWire(wire, planarOnly: true).Value.Extrude(new Vector3D(0, 0, 5)).Value.Shape;
     }
 
     private static (Shape Shape, Edge Edge) Case(string name)
@@ -99,7 +99,7 @@ public class FilletSmoothedGuideTests
         Assert.True(miss < builder._tolapp3d, $"{name} at {radius}: the ball misses by {miss}");
 
         // and the public fillet builds it, with its checks
-        Result<Built<Shape>> made = shape.Fillet([edge], radius);
+        Result<ShapeWithHistory<Shape>> made = shape.Fillet([edge], radius);
         Assert.True(made.IsSuccess, made.Error?.ToString());
     }
 
@@ -157,7 +157,7 @@ public class FilletSmoothedGuideTests
                     {
                         double w = j / 8.0;
                         surface.D1(from.X + ((to.X - from.X) * w), from.Y + ((to.Y - from.Y) * w), out Point3D p, out Vector3D du, out Vector3D dv);
-                        Vector3D n = du.Crossed(dv);
+                        Vector3D n = du.Cross(dv);
                         n = n.Multiplied(radius / n.Magnitude);
                         double best = double.MaxValue;
                         foreach (Point3D centre in new[] { new Point3D(p.X + n.X, p.Y + n.Y, p.Z + n.Z), new Point3D(p.X - n.X, p.Y - n.Y, p.Z - n.Z) })

@@ -7,7 +7,7 @@ using Kerf.Engine.Topology;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -16,7 +16,7 @@ public class ShapeFix_SplitCommonVertexTests
 {
     private static Vertex V(double x, double y) => new MakeVertex(new Point3D(x, y, 0)).Vertex();
 
-    private static IndexedSet<Shape> Map(in Shape theShape, ShapeType theType)
+    private static IndexedSet<Shape> Map(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -47,27 +47,27 @@ public class ShapeFix_SplitCommonVertexTests
 
         aSnap.AssertUnchanged(aFace);
         Assert.True(aResult.TShape()!.IsFrozen);
-        Assert.Equal(ShapeType.Face, aResult.Type);
+        Assert.Equal(ShapeKind.Face, aResult.Type);
         var aWires = new List<Shape>();
         for (var anIt = new Iterator(aResult); anIt.More(); anIt.Next())
         {
             aWires.Add(anIt.Value());
         }
         Assert.Equal(2, aWires.Count);
-        IndexedSet<Shape> aV1 = Map(aWires[0], ShapeType.Vertex);
-        IndexedSet<Shape> aV2 = Map(aWires[1], ShapeType.Vertex);
+        IndexedSet<Shape> aV1 = Map(aWires[0], ShapeKind.Vertex);
+        IndexedSet<Shape> aV2 = Map(aWires[1], ShapeKind.Vertex);
         for (int i = 0; i < aV1.Count; i++)
         {
             Assert.False(aV2.Contains(aV1[i]));
         }
 
         // the first wire is the caller's own; the second's edges at the corner were replaced through the context
-        Assert.True(Map(aFace, ShapeType.Wire).Contains(aWires[0]));
-        Assert.False(Map(aFace, ShapeType.Wire).Contains(aWires[1]));
-        Assert.True(Map(aResult, ShapeType.Vertex).Contains(aCommon));
-        Assert.Equal(7, Map(aResult, ShapeType.Vertex).Count);
+        Assert.True(Map(aFace, ShapeKind.Wire).Contains(aWires[0]));
+        Assert.False(Map(aFace, ShapeKind.Wire).Contains(aWires[1]));
+        Assert.True(Map(aResult, ShapeKind.Vertex).Contains(aCommon));
+        Assert.Equal(7, Map(aResult, ShapeKind.Vertex).Count);
         int aNbRecorded = 0;
-        IndexedSet<Shape> anEdges = Map(aFace, ShapeType.Edge);
+        IndexedSet<Shape> anEdges = Map(aFace, ShapeKind.Edge);
         for (int i = 0; i < anEdges.Count; i++)
         {
             if (aFix.Context()!.IsRecorded(anEdges[i]))

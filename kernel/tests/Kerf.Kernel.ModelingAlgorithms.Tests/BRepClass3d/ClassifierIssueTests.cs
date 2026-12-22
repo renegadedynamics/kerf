@@ -29,16 +29,16 @@ public class ClassifierIssueTests
     {
         Solid cheek = Read("1700-cheek").AllSolids().Single();
         Point3D p = new(142.98277910146606, -1.303540193564, 8.904633106342246);
-        Assert.True(cheek.BoundingBox().Min.Y > p.Y + 6);
+        Assert.True(cheek.Bounds(optimal: false).Value.Minimum.Y > p.Y + 6);
 
-        Assert.Equal(Containment.Out, cheek.Classify(p, 1e-7));
-        Assert.Equal(Containment.Out, cheek.Classify(p, 1e-3));
+        Assert.Equal(Containment.Out, cheek.Classify(p, 1e-7).Value);
+        Assert.Equal(Containment.Out, cheek.Classify(p, 1e-3).Value);
 
         Solid cube = Primitives.Box(new Point3D(p.X - 1, p.Y - 1, p.Z - 1), p).Value.Shape;
         foreach (bool parallel in new[] { false, true })
         {
             DistanceResult distance = cube.Distance(cheek, new DistanceOptions { Parallel = parallel }).Value;
-            Assert.False(distance.IsInnerSolution);
+            Assert.False(distance.IsInside);
             Assert.Equal(6.480287, distance.Value, 6);
         }
     }
@@ -49,9 +49,9 @@ public class ClassifierIssueTests
     {
         Solid box = Primitives.Box(1, 1, 1).Value.Shape;
         Shape reversed = ((Shape)box).Reversed();
-        Assert.Equal(Containment.In, reversed.ClassifyPoint(new Point3D(5, 5, 5)));
-        Assert.Equal(Containment.Out, reversed.ClassifyPoint(new Point3D(0.5, 0.5, 0.5)));
-        Assert.Equal(Containment.Out, box.ClassifyPoint(new Point3D(5, 5, 5)));
+        Assert.Equal(Containment.In, reversed.ClassifyPoint(new Point3D(5, 5, 5)).Value);
+        Assert.Equal(Containment.Out, reversed.ClassifyPoint(new Point3D(0.5, 0.5, 0.5)).Value);
+        Assert.Equal(Containment.Out, box.ClassifyPoint(new Point3D(5, 5, 5)).Value);
     }
 
     // A box placed with a scale, which the public layer no longer gives (decision 2452) but the kernel's own code and
@@ -67,7 +67,7 @@ public class ClassifierIssueTests
         Transform3D t = Transform3D.Scale(new Point3D(2, -3, 1), factor);
         if (rotate)
         {
-            t = t.Multiplied(Transform3D.Identity.WithRotation(new Axis3D(new Point3D(1, 2, 3), new Direction3D(1, 1, 0)), 0.7));
+            t = t.Multiplied(Transform3D.Identity.WithRotation(new Axis3D(new Point3D(1, 2, 3), new Direction3D(1, 1, 0)), Angle.FromRadians(0.7)));
         }
 
         KernelAssert.Throws<ArgumentException>(() => box.Moved(new Placement(t)));
@@ -80,7 +80,7 @@ public class ClassifierIssueTests
                      (new(3.1, 3.9, 4.9), Containment.Out), (new(-0.1, 2, 2.5), Containment.Out), (new(30, 40, 50), Containment.Out),
                  })
         {
-            Assert.Equal(expected, placed.ClassifyPoint(t * local));
+            Assert.Equal(expected, placed.ClassifyPoint(t * local).Value);
         }
     }
 
@@ -94,8 +94,8 @@ public class ClassifierIssueTests
     {
         Solid sleeve = Read("1703-teeth").AllSolids().Single();
         Point3D p = new(106.667, 6.60084, 0.465566);
-        Assert.Equal(Containment.Out, sleeve.Classify(p, 1e-6));
-        Assert.Equal(Containment.Out, sleeve.Classify(p, 1e-7));
-        Assert.True(Vertex.At(p).Distance(sleeve).Value.Value > 0.5);
+        Assert.Equal(Containment.Out, sleeve.Classify(p, 1e-6).Value);
+        Assert.Equal(Containment.Out, sleeve.Classify(p, 1e-7).Value);
+        Assert.True(Vertex.VertexAt(p).Distance(sleeve).Value.Value > 0.5);
     }
 }

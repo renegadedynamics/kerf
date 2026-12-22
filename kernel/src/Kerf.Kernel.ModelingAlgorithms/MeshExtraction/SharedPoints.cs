@@ -74,7 +74,7 @@ internal sealed class SharedPoints(Transform3D? last, int capacity = 16)
         int nbNodes = tri.NodeCount;
         ids.Fill(-1);
         var pending = new List<(int Node, Shape Key, int Index)>();
-        for (var exp = new Explorer(face, ShapeType.Edge); exp.More(); exp.Next())
+        for (var exp = new Explorer(face, ShapeKind.Edge); exp.More(); exp.Next())
         {
             Edge edge = ShapeCasts.Edge(exp.Current());
             PolygonOnTriangulation? polygon = Tool.PolygonOnTriangulation(edge, tri, loc);
@@ -115,7 +115,7 @@ internal sealed class SharedPoints(Transform3D? last, int capacity = 16)
                 }
 
                 Shape vertex = isDegenerated ? v1 : k == 1 ? v1 : k == n ? v2 : default;
-                if (!vertex.IsNull)
+                if (!vertex.IsDefault)
                 {
                     pending.Add((node, vertex, -1));
                 }
@@ -193,7 +193,7 @@ internal sealed class SharedPoints(Transform3D? last, int capacity = 16)
     {
         var sharing = new SharedPoints(null);
         int[] ids = [];
-        for (var exp = new Explorer(meshed, ShapeType.Face); exp.More(); exp.Next())
+        for (var exp = new Explorer(meshed, ShapeKind.Face); exp.More(); exp.Next())
         {
             Face face = ShapeCasts.Face(exp.Current());
             if (Tool.Triangulation(face, out Placement loc) is { NodeCount: > 0 } tri)
@@ -215,7 +215,7 @@ internal sealed class SharedPoints(Transform3D? last, int capacity = 16)
         Point3D p = tri.Node(node);
         if (!loc.IsIdentity)
         {
-            p = p.Transformed(loc.Transformation);
+            p = p.Transformed(loc.Transform);
         }
 
         if (last is { } move)

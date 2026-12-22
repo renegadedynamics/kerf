@@ -15,7 +15,7 @@ namespace Kerf.Engine.Foundation;
 /// An OCCT exception (a <see cref="FailureException"/>) has the code <c>engine.</c> followed by its OCCT class name,
 /// without the package, in lower case with hyphens between words: <c>StdFail_NotDone</c> is <c>engine.not-done</c>,
 /// <c>Standard_ConstructionError</c> <c>engine.construction-error</c>. Any other exception from inside the engine
-/// (an index out of range, a null reference) is a fault in the port: <c>engine.fault</c>. The Booleans' own failure
+/// (an index out of range, a null reference) is a fault in the port: <c>kerf.engine-fault</c>. The Booleans' own failure
 /// (<c>BRepAlgoAPI_Failure</c>) is <c>boolean.failed</c>. docs/api/diagnostics.md
 /// lists the codes.
 /// </para>
@@ -26,9 +26,6 @@ namespace Kerf.Engine.Foundation;
 /// </remarks>
 internal static partial class FailureDiagnostics
 {
-    /// <summary>The code of a fault: an exception from the engine that isn't one of OCCT's.</summary>
-    public static DiagnosticCode Fault { get; } = new("engine.fault");
-
     private static readonly ConcurrentDictionary<Type, DiagnosticCode> Codes = new();
 
     // The exceptions whose code the rule would make misleading: the Booleans' failure isn't Standard_Failure
@@ -37,12 +34,19 @@ internal static partial class FailureDiagnostics
         ["BRepAlgoAPI_Failure"] = "boolean.failed",
     };
 
+    /// <summary>
+    /// Whether an exception is a bug in the port: of the kinds the engine catches as OCCT catches signals
+    /// (<see cref="Refusal.IsBugKind"/>) but not one of the engine's failures or refusals. The kernel's own readers use this;
+    /// the layers over the kernel ask <c>Diagnostic.Whose</c> (unit ERR, decision 3035).
+    /// </summary>
+    public static bool IsBug(Exception exception) => !Refusal.IsFailure(exception) && Refusal.IsBugKind(exception);
+
     /// <summary>The code for an exception of type <paramref name="exceptionType"/>.</summary>
     public static DiagnosticCode CodeOf(Type exceptionType)
     {
         KernelArgumentNullException.ThrowIfNull(exceptionType);
         if (!typeof(FailureException).IsAssignableFrom(exceptionType))
-            return Fault;
+            return DiagnosticCode.EngineFault;
         return Codes.GetOrAdd(exceptionType, static type =>
             Overrides.TryGetValue(OcctTypeNames.Of(type), out var code) ? new(code) : new("engine." + Kebab(OcctName(type))));
     }

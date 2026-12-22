@@ -537,14 +537,14 @@ internal class CurveOnSurfaceApproximation
         if (type == Line)
         {
             Line2D lin2d = c2D.Line();
-            loc2d = lin2d.Location;
+            loc2d = lin2d.Origin;
             dir2d = lin2d.Direction;
             isAppropriateType = true;
         }
         else if (type == BSplineCurve)
         {
             BSplineCurve2D bSpline2d = c2D.BSpline();
-            if (bSpline2d.Degree != 1 || bSpline2d.PoleCount != 2)
+            if (bSpline2d.Degree != 1 || bSpline2d.ControlPointCount != 2)
             {
                 return false; // Not a line or uneven parameterization.
             }
@@ -553,7 +553,7 @@ internal class CurveOnSurfaceApproximation
 
             // Vector should be non-degenerated.
             Vector2D vec2d = new(bSpline2d.Pole(1), bSpline2d.Pole(2));
-            if (vec2d.SquareMagnitude < global::Kerf.Engine.Foundation.Precision.Confusion())
+            if (vec2d.MagnitudeSquared < global::Kerf.Engine.Foundation.Precision.Confusion())
             {
                 return false; // Degenerated spline.
             }
@@ -564,7 +564,7 @@ internal class CurveOnSurfaceApproximation
         else if (type == BezierCurve)
         {
             BezierCurve2D bezier2d = c2D.Bezier();
-            if (bezier2d.Degree != 1 || bezier2d.PoleCount != 2)
+            if (bezier2d.Degree != 1 || bezier2d.ControlPointCount != 2)
             {
                 return false; // Not a line or uneven parameterization.
             }
@@ -573,7 +573,7 @@ internal class CurveOnSurfaceApproximation
 
             // Vector should be non-degenerated.
             Vector2D vec2d = new(bezier2d.Pole(1), bezier2d.Pole(2));
-            if (vec2d.SquareMagnitude < global::Kerf.Engine.Foundation.Precision.Confusion())
+            if (vec2d.MagnitudeSquared < global::Kerf.Engine.Foundation.Precision.Confusion())
             {
                 return false; // Degenerated spline.
             }
@@ -663,7 +663,7 @@ internal class CurveOnSurfaceApproximation
                     return false;
                 }
             }
-            c3d = surf.UIso(param);
+            c3d = surf.UIsoCurve(param);
             if (isToTrim)
             {
                 c3d = new TrimmedCurve3D(c3d, v1Param, v2Param);
@@ -695,7 +695,7 @@ internal class CurveOnSurfaceApproximation
                     return false;
                 }
             }
-            c3d = surf.VIso(param);
+            c3d = surf.VIsoCurve(param);
             if (isToTrim)
             {
                 c3d = new TrimmedCurve3D(c3d, u1Param, u2Param);
@@ -736,7 +736,7 @@ internal class CurveOnSurfaceApproximation
             Point3D pntC3D = curve3d.Value(par);
             Point3D pntC2D = _surf.Value(pnt2d.X, pnt2d.Y);
 
-            double sqDeviation = pntC3D.SquareDistanceTo(pntC2D);
+            double sqDeviation = pntC3D.DistanceSquaredTo(pntC2D);
             _error3d = Max(sqDeviation, _error3d);
         }
 

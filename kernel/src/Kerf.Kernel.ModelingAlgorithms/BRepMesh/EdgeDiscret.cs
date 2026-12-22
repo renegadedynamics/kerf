@@ -89,7 +89,7 @@ internal class EdgeDiscret : ModelAlgo
         Edge edge = dEdge.GetEdge();
         Exploration.Vertices(edge, out Vertex firstVertex, out Vertex lastVertex);
 
-        if (firstVertex.IsNull || lastVertex.IsNull)
+        if (firstVertex.IsDefault || lastVertex.IsDefault)
         {
             return;
         }

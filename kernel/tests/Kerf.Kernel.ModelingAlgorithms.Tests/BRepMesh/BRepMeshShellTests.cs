@@ -15,7 +15,7 @@ using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Engine.Foundation.Status;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -55,7 +55,7 @@ public class BRepMeshShellTests
                 throw new FailureException("stub");
             }
 
-            if (theShape.IsNull)
+            if (theShape.IsDefault)
             {
                 SetStatus(Fail1);
                 return null;
@@ -149,7 +149,7 @@ public class BRepMeshShellTests
         FanTriangulation(theFace, out List<Vertex> aVertices);
         Face aFwd = ShapeCasts.Face(theFace.Oriented(Forward));
         ShapeTool.AttachToFace(theFace, theTri);
-        for (var anExp = new Explorer(aFwd, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aFwd, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Edge anE = ShapeCasts.Edge(anExp.Current());
             Exploration.Vertices(anE, out Vertex aV1, out Vertex aV2);
@@ -166,7 +166,7 @@ public class BRepMeshShellTests
         Face aFwd = ShapeCasts.Face(theFace.Oriented(Forward));
         Plane3D aPln = ((PlaneSurface)Tool.Surface(aFwd)!).Plane;
         aVertices = [];
-        for (var anExp = new Explorer(aFwd, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aFwd, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Exploration.Vertices(ShapeCasts.Edge(anExp.Current()), out Vertex aFirst, out _, true);
             aVertices.Add(aFirst);
@@ -176,7 +176,7 @@ public class BRepMeshShellTests
         var aTri = new Triangulation(n, n - 2, true);
         for (int i = 0; i < n; i++)
         {
-            Point3D aP = Tool.Pnt(aVertices[i]).Transformed(theFace.Placement.Transformation);
+            Point3D aP = Tool.Pnt(aVertices[i]).Transformed(theFace.Placement.Transform);
             aTri.SetNode(i + 1, aP);
             global::Kerf.Engine.Geometry.ElSLib.Parameters(aPln, Tool.Pnt(aVertices[i]), out double u, out double v);
             aTri.SetUVNode(i + 1, new Point2D(u, v));
@@ -186,7 +186,7 @@ public class BRepMeshShellTests
             aTri.SetTriangle(i, new Triangle1(1, i + 1, i + 2));
         }
         // the nodes in the face's definition, as ShapeTool.AddInFace stores them
-        Transform3D anInverse = theFace.Placement.Transformation.Inverted();
+        Transform3D anInverse = theFace.Placement.Transform.Inverted();
         for (int i = 1; i <= n; i++)
         {
             aTri.SetNode(i, aTri.Node(i).Transformed(anInverse));
@@ -222,7 +222,7 @@ public class BRepMeshShellTests
         // Meshing it again with the same parameters keeps every mesh: KeepUnchanged gives back the result itself.
         var aMesh2 = new IncrementalMesh(aMeshed, 0.1);
         Assert.Same(aMeshed.TShape(), aMesh2.Shape().TShape());
-        Assert.True(aMesh2.Shape().IsEqual(aMeshed));
+        Assert.True(aMesh2.Shape().IsSameAndOriented(aMeshed));
         Assert.Empty(aMesh2.History().Modified(Faces(aMeshed)[0]));
 
         Shape aTwin = IncrementalMesh.Meshed(aMeshed, new ToolParameters { Deflection = 0.1 }, out History aHistory);
@@ -261,7 +261,7 @@ public class BRepMeshShellTests
             Assert.True(aTri.IsFrozen);
             Assert.Equal(0.25, aTri.Deflection());
             EngineAssert.Throws<ImmutableObjectException>(() => aTri.Deflection(1.0));
-            for (var anExp = new Explorer(aF, ShapeType.Edge); anExp.More(); anExp.Next())
+            for (var anExp = new Explorer(aF, ShapeKind.Edge); anExp.More(); anExp.Next())
             {
                 PolygonOnTriangulation aPoly = Tool.PolygonOnTriangulation(ShapeCasts.Edge(anExp.Current()), aTri, aF.Placement)!;
                 Assert.True(aPoly.IsFrozen);
@@ -270,8 +270,8 @@ public class BRepMeshShellTests
 
         // The vertices are the input's own; each face is mapped to its meshed image.
         var aInVertices = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(aBox, ShapeType.Vertex, aInVertices);
-        for (var anExp = new Explorer(aResult, ShapeType.Vertex); anExp.More(); anExp.Next())
+        Exploration.MapShapes(aBox, ShapeKind.Vertex, aInVertices);
+        for (var anExp = new Explorer(aResult, ShapeKind.Vertex); anExp.More(); anExp.Next())
         {
             Assert.True(aInVertices.Contains(anExp.Current()));
         }
@@ -311,7 +311,7 @@ public class BRepMeshShellTests
         aMesh.SetShape(aBox);
         aMesh.ChangeParameters().Deflection = 0.25;
         aMesh.Perform(StubContext());
-        Assert.True(aMesh.Shape().IsEqual(aBox));
+        Assert.True(aMesh.Shape().IsSameAndOriented(aBox));
         Assert.Empty(aMesh.History().Modified(Faces(aBox)[0]));
 
         // Attached finished and frozen, though the shape isn't published (decision 1561; decision 488 attached them
@@ -329,7 +329,7 @@ public class BRepMeshShellTests
         {
             Triangulation aTri = Triangulation(aF)!;
             Assert.True(aTri.IsFrozen);
-            for (var anExp = new Explorer(aF, ShapeType.Edge); anExp.More(); anExp.Next())
+            for (var anExp = new Explorer(aF, ShapeKind.Edge); anExp.More(); anExp.Next())
             {
                 Assert.True(Tool.PolygonOnTriangulation(ShapeCasts.Edge(anExp.Current()), aTri, aF.Placement)!.IsFrozen);
             }
@@ -350,7 +350,7 @@ public class BRepMeshShellTests
         {
             Assert.Null(Triangulation(aF));
         }
-        Assert.True(IncrementalMesh.Meshed(new Shape(), new ToolParameters()).IsNull);
+        Assert.True(IncrementalMesh.Meshed(new Shape(), new ToolParameters()).IsDefault);
     }
 
     [Fact]
@@ -508,16 +508,16 @@ public class BRepMeshShellTests
         new ShapeExplorer(aCompound).Accept(aVisitor);
 
         // the free edge first, at the identity location
-        Assert.Equal(ShapeType.Edge, aVisitor.Visited[0].Type);
+        Assert.Equal(ShapeKind.Edge, aVisitor.Visited[0].Type);
         Assert.True(aVisitor.Visited[0].IsSame(aFree));
         Assert.True(aVisitor.Visited[0].Placement.IsIdentity);
 
         // then each face once (the reversed copy of a box face is the same face), forward, after its edges
-        List<Shape> aFaces = aVisitor.Visited.Where(s => s.Type == ShapeType.Face).ToList();
+        List<Shape> aFaces = aVisitor.Visited.Where(s => s.Type == ShapeKind.Face).ToList();
         Assert.Equal(6, aFaces.Count);
         Assert.All(aFaces, f => Assert.Equal(Forward, f.Orientation));
         Assert.Equal(1 + 6 * 4 + 6, aVisitor.Visited.Count);
-        int aFirstFace = aVisitor.Visited.FindIndex(s => s.Type == ShapeType.Face);
+        int aFirstFace = aVisitor.Visited.FindIndex(s => s.Type == ShapeKind.Face);
         Assert.Equal(5, aFirstFace); // the free edge and the first face's four edges
     }
 
@@ -529,11 +529,11 @@ public class BRepMeshShellTests
         Solid aBox = TestShapes.Frozen(TestShapes.Box(2, 3, 4));
         Face aFace = Faces(aBox)[0];
         double aMax = Tool.Tolerance(aFace);
-        for (var anExp = new Explorer(aFace, ShapeType.Vertex); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aFace, ShapeKind.Vertex); anExp.More(); anExp.Next())
         {
             aMax = Math.Max(aMax, Tool.Tolerance(ShapeCasts.Vertex(anExp.Current())));
         }
-        for (var anExp = new Explorer(aFace, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aFace, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             aMax = Math.Max(aMax, Tool.Tolerance(ShapeCasts.Edge(anExp.Current())));
         }
@@ -558,7 +558,7 @@ public class BRepMeshShellTests
         Assert.Equal((3.0, 1.0), (aF, aL));
 
         // Pcurve range and UV points on a box face.
-        Edge aBoxEdge = ShapeCasts.Edge(new Explorer(aFace, ShapeType.Edge).Current());
+        Edge aBoxEdge = ShapeCasts.Edge(new Explorer(aFace, ShapeKind.Edge).Current());
         Assert.True(ShapeTool.Range(aBoxEdge, aFace, out Curve2D? aPC, out aF, out aL));
         Assert.NotNull(aPC);
         Assert.True(ShapeTool.UVPoints(aBoxEdge, aFace, out Point2D aUV1, out Point2D aUV2));
@@ -576,7 +576,7 @@ public class BRepMeshShellTests
     {
         Solid aBox = TestShapes.Frozen(TestShapes.Box(2, 3, 4));
         Face aFace = ShapeCasts.Face(Faces(aBox)[0].Oriented(Forward));
-        Edge aBoxEdge = ShapeCasts.Edge(new Explorer(aFace, ShapeType.Edge).Current());
+        Edge aBoxEdge = ShapeCasts.Edge(new Explorer(aFace, ShapeKind.Edge).Current());
         var aDFace = new FaceData(aFace);
         var aDEdge = new EdgeData(aBoxEdge);
         PCurveModel aPCurve = aDEdge.AddPCurve(aDFace, aBoxEdge.Orientation);
@@ -632,7 +632,7 @@ public class BRepMeshShellTests
         EngineAssert.ThrowsAny<DomainErrorException>(() => aStored.Deflection(0.5));
 
         // Polygons: on the triangulation, a seam's pair, a 3D polygon; all frozen; removed by Nullify.
-        Edge anEdge = ShapeCasts.Edge(new Explorer(aFace, ShapeType.Edge).Current());
+        Edge anEdge = ShapeCasts.Edge(new Explorer(aFace, ShapeKind.Edge).Current());
         var aNodes = new NCollection_Array1<int>(1, 2);
         aNodes[1] = 1;
         aNodes[2] = 2;
@@ -642,7 +642,7 @@ public class BRepMeshShellTests
         Assert.True(aPoly.IsFrozen);
 
         var aPoly2 = new PolygonOnTriangulation(aNodes);
-        Edge anOther = ShapeCasts.Edge(new Explorer(Faces(aBox)[1], ShapeType.Edge).Current());
+        Edge anOther = ShapeCasts.Edge(new Explorer(Faces(aBox)[1], ShapeKind.Edge).Current());
         ShapeTool.UpdateEdge(anOther, aPoly, aPoly2, aTri, new Placement());
         Assert.True(aPoly2.IsFrozen);
 
@@ -675,7 +675,7 @@ public class BRepMeshShellTests
         Triangulation aTri = Triangulation(aFace)!;
         Assert.True(aTri.IsFrozen); // shared with the frozen input
 
-        Edge anEdge = ShapeCasts.Edge(new Explorer(aFace, ShapeType.Edge).Current());
+        Edge anEdge = ShapeCasts.Edge(new Explorer(aFace, ShapeKind.Edge).Current());
         Assert.NotNull(Tool.PolygonOnTriangulation(anEdge, aTri, aFace.Placement));
         ShapeTool.NullifyEdge(anEdge, aTri, aFace.Placement);
         Assert.Null(Tool.PolygonOnTriangulation(anEdge, aTri, aFace.Placement));

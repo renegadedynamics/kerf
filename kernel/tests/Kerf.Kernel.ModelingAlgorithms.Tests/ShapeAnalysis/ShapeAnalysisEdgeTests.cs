@@ -10,7 +10,7 @@ using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Engine.Healing.Extend.ExtendStatus;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -24,10 +24,10 @@ public class ShapeAnalysisEdgeTests
     private static IEnumerable<(Edge E, Face F)> EdgesOnFaces(in Shape theShape)
     {
         var aList = new List<(Edge, Face)>();
-        for (var aFExp = new Explorer(theShape, ShapeType.Face); aFExp.More(); aFExp.Next())
+        for (var aFExp = new Explorer(theShape, ShapeKind.Face); aFExp.More(); aFExp.Next())
         {
             Face aF = ShapeCasts.Face(aFExp.Current());
-            for (var anEExp = new Explorer(aF, ShapeType.Edge); anEExp.More(); anEExp.Next())
+            for (var anEExp = new Explorer(aF, ShapeKind.Edge); anEExp.More(); anEExp.Next())
             {
                 aList.Add((ShapeCasts.Edge(anEExp.Current()), aF));
             }
@@ -78,10 +78,10 @@ public class ShapeAnalysisEdgeTests
             // the tangent at the start points from the first UV point to the last (straight pcurves)
             Assert.True(sae.GetEndTangent2d(anE, aF, false, out Point2D aPos, out Vector2D aTan));
             Assert.True(aPos.DistanceTo(aUV1) < 1e-12);
-            Assert.True(aTan.IsParallel(new Vector2D(aUV1, aUV2), 1e-12) && aTan * new Vector2D(aUV1, aUV2) > 0);
+            Assert.True(aTan.IsParallel(new Vector2D(aUV1, aUV2), Angle.FromRadians(1e-12)) && aTan.Dot(new Vector2D(aUV1, aUV2)) > 0);
             Assert.True(sae.GetEndTangent2d(anE, aF, true, out aPos, out aTan, 0.1));
             Assert.True(aPos.DistanceTo(aUV2) < 1e-12);
-            Assert.True(aTan * new Vector2D(aUV1, aUV2) > 0);
+            Assert.True(aTan.Dot(new Vector2D(aUV1, aUV2)) > 0);
         }
         Assert.Equal(24, aCount);
     }

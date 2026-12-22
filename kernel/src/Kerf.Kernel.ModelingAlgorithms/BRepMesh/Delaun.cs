@@ -1265,7 +1265,7 @@ internal sealed class Delaun
 
         Vector2D refLinkDir = new(pivotVertex.Coord() - startEdgeVertexS.Coord());
 
-        if (refLinkDir.SquareMagnitude < Precision2)
+        if (refLinkDir.MagnitudeSquared < Precision2)
         {
             return true;
         }
@@ -1433,7 +1433,7 @@ internal sealed class Delaun
 
             Vector2D curLinkDir = new(GetVertex(otherNode).Coord() - pivotVertex.Coord());
 
-            if (curLinkDir.SquareMagnitude < Precision2)
+            if (curLinkDir.MagnitudeSquared < Precision2)
             {
                 deadLinks.Add(neighbourLinkId);
                 continue;
@@ -1444,7 +1444,7 @@ internal sealed class Delaun
                 leprousLinks.Add(neighbourLinkId);
             }
 
-            double angle = refLinkDir.AngleTo(curLinkDir);
+            double angle = refLinkDir.AngleRadiansTo(curLinkDir);
             bool isFrontier = (neighbourLink.Movability() == DegreeOfFreedom.Frontier);
 
             bool isCheckPointOnEdge = true;
@@ -1771,7 +1771,7 @@ internal sealed class Delaun
 
         MeshVertex firstVertex = GetVertex(polygonVertices[0]);
         Vector2D prevVertexDir = new(firstVertex.Coord() - centerPointXY);
-        if (prevVertexDir.SquareMagnitude < Precision2)
+        if (prevVertexDir.MagnitudeSquared < Precision2)
         {
             return true;
         }
@@ -1782,12 +1782,12 @@ internal sealed class Delaun
             MeshVertex polyVertex = GetVertex(polygonVertices[polyIt]);
 
             Vector2D curVertexDir = new(polyVertex.Coord() - centerPointXY);
-            if (curVertexDir.SquareMagnitude < Precision2)
+            if (curVertexDir.MagnitudeSquared < Precision2)
             {
                 return true;
             }
 
-            totalAng += curVertexDir.AngleTo(prevVertexDir);
+            totalAng += curVertexDir.AngleRadiansTo(prevVertexDir);
             prevVertexDir = curVertexDir;
         }
 
@@ -2015,7 +2015,7 @@ internal sealed class Delaun
                     Vector2D vec1 = new(intPnt, curPnts[1]);
                     Vector2D vec2 = new(intPnt, nextPnts[0]);
 
-                    loopArea += (vec1 ^ vec2) / 2.0;
+                    loopArea += (vec1.Cross(vec2)) / 2.0;
                     if (Math.Abs(loopArea) > smallLoopArea)
                     {
                         nextNodes[1] = curNodes[0];
@@ -2032,8 +2032,8 @@ internal sealed class Delaun
                         return;
                     }
 
-                    double dist1 = intPnt.SquareDistanceTo(nextPnts[0]);
-                    double dist2 = intPnt.SquareDistanceTo(nextPnts[1]);
+                    double dist1 = intPnt.DistanceSquaredTo(nextPnts[0]);
+                    double dist2 = intPnt.DistanceSquaredTo(nextPnts[1]);
 
                     // Choose node with lower distance
                     bool isCloseToStart = (dist1 < dist2);
@@ -2070,7 +2070,7 @@ internal sealed class Delaun
                         // Check is second link touches the first one
                         Vector2D vec1 = new(refPoint, nextPnts[0]);
                         Vector2D vec2 = new(refPoint, nextPnts[1]);
-                        if (Math.Abs(vec1 ^ vec2) < Precision)
+                        if (Math.Abs(vec1.Cross(vec2)) < Precision)
                         {
                             isFirstChopping = true;
                             break;
@@ -2314,8 +2314,8 @@ internal sealed class Delaun
             Point2D pivotVertex = new(GetVertex(pivotNode).Coord());
             Vector2D distanceDir = new(refVertices[1], pivotVertex);
 
-            double dist = refEdgeDir ^ distanceDir;
-            double angle = Math.Abs(refEdgeDir.AngleTo(distanceDir));
+            double dist = refEdgeDir.Cross(distanceDir);
+            double angle = Math.Abs(refEdgeDir.AngleRadiansTo(distanceDir));
             double absDist = Math.Abs(dist);
             if (absDist < Precision || dist < 0.0)
             {
@@ -2533,7 +2533,7 @@ internal sealed class Delaun
             Vector2D vec1 = new(refPnt, new Point2D(GetVertex(nodes[0]).Coord()));
             Vector2D vec2 = new(refPnt, new Point2D(GetVertex(nodes[1]).Coord()));
 
-            area += vec1 ^ vec2;
+            area += vec1.Cross(vec2);
         }
 
         return area / 2.0;

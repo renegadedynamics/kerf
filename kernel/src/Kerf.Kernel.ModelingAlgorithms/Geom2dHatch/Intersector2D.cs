@@ -95,11 +95,11 @@ internal sealed class Intersector2D : GInter, IIntersector<CurveAdaptor2D>
         TwoDDomain dl = new();
         if (p != RealLast())
         {
-            dl.SetValues(l.Location, 0.0, tol, global::Kerf.Engine.Geometry.ElCLib.Value(p, l), p, tol);
+            dl.SetValues(l.Origin, 0.0, tol, global::Kerf.Engine.Geometry.ElCLib.Value(p, l), p, tol);
         }
         else
         {
-            dl.SetValues(l.Location, 0.0, tol, true);
+            dl.SetValues(l.Origin, 0.0, tol, true);
         }
 
         TwoDDomain de = new(c.Value(c.FirstParameter()),

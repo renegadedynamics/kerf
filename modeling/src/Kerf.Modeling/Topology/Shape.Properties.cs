@@ -8,47 +8,27 @@ namespace Kerf.Modeling;
 
 public static partial class ShapeExtensions
 {
-    // Any mesh on the shape is ignored, as it can affect the box, unless the shape has nothing else (faces holding only
-    // triangles, as STL and glTF are read). The tolerance is accepted, as build123d accepts it, but unused.
-    private static BoundingBox BoxOf(Shape shape, bool optimal)
-    {
-        if (shape.IsEmpty)
-            return BoundingBox.Empty;
-        var box = CheckedBoxOf(shape, optimal);
-        if (box.IsKnown)
-            return box.Box;
-        // Measured from a mesh where the box asked fell back (the kernel's decision 2798): a size to within its tolerance,
-        // its note (measurement.box-measured) raised each time it is asked
-        if (box.Kind == ShapeBoxKind.Measured)
-        {
-            Warnings.Note(box.Reason!);
-            return box.Box;
-        }
-        // The kernel's warning measurement.box-fallback, where a face is held by a coarser enclosure (decision 2977), raised
-        // each time the box is asked; a box that isn't finite though no face fell back is the geometry's, and not warned of
-        if (box.Reason is { } reason && reason.TryGetValue("faces", out var faces) && faces > 0)
-            Warnings.Note(reason);
-        var figure = shape.BoundingBox(optimal);
-        return figure.IsEmpty ? shape.BoundingBox(optimal: false, useTriangulation: true) : figure;
-    }
+    // The kernel's box (decision 3036) for the layer's own code: its note or warning, where the box was measured or is only
+    // an enclosure, raised into the step asking; a box not known fails the step (measurement.box-unknown). A query with no
+    // step to carry them throws them (decision 3031)
+    private static BoundingBox BoxOf(Shape shape, bool optimal) =>
+        shape.IsEmpty ? BoundingBox.Empty : Failures.Get(shape.Bounds(optimal), () => "bound the shape");
 
     // The box as far as it is known (the kernel's decision 2679), kept with the shape's geometry; by a mesh's triangles where
     // the shape has nothing else to bound, as BoxOf
     private static ShapeBox CheckedBoxOf(Shape shape, bool optimal)
     {
-        if (shape.IsEmpty)
-            return default;
-        var box = shape.CheckedBoundingBox(optimal);
-        return box.TryGetBox(out var known) && known.IsEmpty ? shape.CheckedBoundingBox(optimal: false, useTriangulation: true) : box;
+        // The kernel's, which bounds a shape holding only triangles by them (decision 3036)
+        return shape.IsEmpty ? default : Kerf.Measurement.MeasureOperations.CheckedBounds(shape, optimal);
     }
 
     extension<TSelf>(TSelf self) where TSelf : IShape
     {
         // ---- Kind ----
 
-        /// <summary>The type of the underlying curve (of an edge) or surface (of a face); <see cref="GeomType.Other"/> for other shapes.</summary>
+        /// <summary>The type of the underlying curve (of an edge) or surface (of a face); <see cref="GeometryKind.Other"/> for other shapes.</summary>
         /// <exception cref="InvalidOperationException">The shape is empty.</exception>
-        public GeomType GeomType
+        public GeometryKind GeometryKind
         {
             get
             {
@@ -56,46 +36,36 @@ public static partial class ShapeExtensions
                     throw new InvalidOperationException("Cannot determine geometry type of an empty shape");
                 switch (self.AsShape().Type)
                 {
-                    case ShapeType.Edge:
+                    case ShapeKind.Edge:
                         return ShapeExtensions.GeomTypeOf(((Edge)self.AsShape()).ToCurve().Kind);
-                    case ShapeType.Face:
-                        return ShapeExtensions.GeomTypeOf(((Face)self.AsShape()).ToSurface().Kind);
+                    case ShapeKind.Face:
+                        return ShapeExtensions.GeomTypeOf(((Face)self.AsShape()).ToSurface().ValueOrFailure().Kind);
                     default:
-                        return GeomType.Other;
+                        return GeometryKind.Other;
                 }
             }
         }
 
         // ---- Placement ----
 
-        /// <summary>The shape's Location.</summary>
+        /// <summary>The shape's Placement.</summary>
         /// <exception cref="InvalidOperationException">The shape is empty.</exception>
-        public Location Location
+        public Placement Placement
         {
             get
             {
-                self.NeedsGeometry("location");
-                return new Location(self.AsShape().Placement);
+                self.NeedsGeometry("placement");
+                return self.AsShape().Placement;
             }
         }
 
-        /// <summary>The position part of the shape's Location.</summary>
+        /// <summary>The position part of the shape's Placement.</summary>
         public Point3D Position
         {
             get
             {
                 self.NeedsGeometry("position");
-                return self.Location.Position;
-            }
-        }
-
-        /// <summary>The orientation part of the shape's Location, as rotations in degrees.</summary>
-        public Vector3D OrientationAngles
-        {
-            get
-            {
-                self.NeedsGeometry("orientation");
-                return self.Location.Orientation;
+                return self.Placement.Origin;
             }
         }
 
@@ -103,22 +73,6 @@ public static partial class ShapeExtensions
 
         /// <summary>The surface area of all the faces in this shape.</summary>
         public double Area => self.IsEmpty ? 0.0 : TopoUtil.Area(self.AsShape());
-
-        /// <summary>The measure OCCT computes for the shape's kind: length, area or volume (build123d's <c>compute_volume</c>).
-        /// <paramref name="parallelVolumes"/> integrates a volume's faces on several threads (true) or one (false), the figure the
-        /// same either way; null follows <see cref="ParallelVolumes"/>, off unless a scope turns it on (decision 2092).</summary>
-        public double ComputeVolume(bool? parallelVolumes = null)
-        {
-            using ParallelVolumes.Scope parallel = TopoUtil.ParallelVolumesFor(parallelVolumes);
-            if (self.IsEmpty || self.AsShape().IsVertex())
-                return 0.0;
-            return TopoUtil.Measuring("volume", () => TopoUtil.ShapeTypeOf(self.AsShape()) switch
-            {
-                ShapeType.Edge or ShapeType.Wire => self.AsShape().IntegrateLength(),
-                ShapeType.Face or ShapeType.Shell => self.AsShape().IntegrateArea(TopoUtil.Measured),
-                _ => self.AsShape().IntegrateVolume(TopoUtil.Measured),
-            });
-        }
 
         /// <summary>The inertia tensor of the shape about its centre of mass, as rows.</summary>
         public ImmutableArray<ImmutableArray<double>> MatrixOfInertia
@@ -159,10 +113,10 @@ public static partial class ShapeExtensions
         }
 
         /// <summary>The radius of gyration of the shape about an axis.</summary>
-        public double RadiusOfGyration(Axis axis)
+        public double RadiusOfGyration(Axis3D axis)
         {
             self.NeedsGeometry("radius of gyration");
-            var ax1 = axis.ToAxis3D();
+            var ax1 = axis;
             return TopoUtil.MassProperties(self.AsShape(), Dimension.Volume).RadiusOfGyration(ax1);
         }
 
@@ -193,13 +147,13 @@ public static partial class ShapeExtensions
                 {
                     // The faces each edge is used by, once per use (TopExp::MapShapesAndAncestors): a seam counts its face twice
                     var uses = new Dictionary<Shape, int>(ShapeComparer.Same);
-                    foreach (var face in shape.Explore<Face>())
-                        foreach (var e in face.Explore<Edge>())
+                    foreach (var face in shape.SubShapes<Face>())
+                        foreach (var e in face.SubShapes<Edge>())
                             uses[e] = uses.GetValueOrDefault(e) + 1;
                     foreach (var (e, count) in uses)
                     {
                         // A degenerate edge (a sphere's pole, a cone's apex) belongs to one face only
-                        if (((Edge)e).IsDegenerated)
+                        if (((Edge)e).IsDegenerate)
                             continue;
                         if (count != 2)
                             return false;
@@ -212,65 +166,7 @@ public static partial class ShapeExtensions
             }
         }
 
-        // ---- Bounding boxes ----
-
-        /// <summary>
-        /// A box aligned with the axes containing this shape: tight unless <paramref name="optimal"/> is false, falling back
-        /// on a mesh for a shape with no geometry to bound, and empty for an empty shape. The kernel's <c>BoundingBox()</c>
-        /// is the fast, loose one, and doesn't fall back. Where a face's surface couldn't be evaluated where the box reads
-        /// it, the box is measured from a fine mesh of that face (the kernel's decision 2798), a size to within a tolerance,
-        /// and the kernel's note <c>measurement.box-measured</c> is raised (<see cref="Warnings"/>), each time it is asked;
-        /// where it can't be measured (the mesh fails, or can't keep to its deflection) it holds that face by a coarser
-        /// enclosure, and <c>measurement.box-fallback</c> is raised. A figure even where the box isn't known (the whole space,
-        /// ±1e100, or a box larger than the shape): <see cref="CheckedBounds"/> says which.
-        /// </summary>
-        /// <remarks>Measuring meshes the faces that fell back, once for a shape's geometry (a fraction of a second for a
-        /// face, up to seconds for one whose mesh is then refused), and so can be cancelled by the ambient cancellation, which
-        /// a box read never could before.</remarks>
-        /// <exception cref="OperationCanceledException">The ambient operation was cancelled while the box was measured.</exception>
-        public BoundingBox Bounds(bool optimal = true) => BoxOf(self.AsShape(), optimal);
-
-        /// <summary>
-        /// This shape's box as far as it is known (the kernel's <see cref="ShapeBox"/>, decision 2679), tight unless
-        /// <paramref name="optimal"/> is false: <see cref="ShapeBoxKind.Known"/>, the box <see cref="Bounds"/> gives;
-        /// <see cref="ShapeBoxKind.Measured"/>, measured from a fine mesh where the box asked fell back, a size to within its
-        /// <see cref="ShapeBox.Tolerance"/>, which <see cref="Bounds"/> gives with its note (decision 2798); only an
-        /// <see cref="ShapeBoxKind.Enclosure"/>, a finite box holding it but larger by an amount not known (a face held by a
-        /// coarser enclosure than asked); or <see cref="ShapeBoxKind.Unknown"/>, where no finite box is known to hold it (a
-        /// damaged face, a spline continued through a zero of its weight, an unbounded face), with the reason. Its size where
-        /// it isn't known throws (<c>measurement.box-unknown</c>): an unknown box is never a figure.
-        /// </summary>
-        /// <remarks>
-        /// Worked out once for the shape's geometry at its placement and kept with it, so a part asked again, or a moved copy
-        /// moved back, isn't bounded again; safe between threads. It raises nothing into <see cref="Warnings"/>: the reason
-        /// is in the value, for every reader alike. An empty shape's box is known and empty.
-        /// </remarks>
-        public ShapeBox CheckedBounds(bool optimal = true) => CheckedBoxOf(self.AsShape(), optimal);
-
-        /// <summary>The smallest box in any orientation containing this shape.</summary>
-        public OrientedBoundBox OrientedBoundingBox()
-        {
-            return Kerf.Modeling.OrientedBoundBox.FromOrientedBox(self.IsEmpty ? Kerf.Geometry.OrientedBox.Empty : self.AsShape().OrientedBox());
-        }
-
         // ---- Distances ----
-
-        /// <summary>
-        /// The minimal distance between this shape and another. Where it isn't proved the least (a face near enough
-        /// couldn't be searched to the end), the kernel's warning <c>measurement.distance-unproven</c> is raised
-        /// (<see cref="Warnings"/>), with the least it may be as its value <c>lower</c>; the same holds for the other
-        /// distances and closest points here. Otherwise it is proved the least to within the kernel's
-        /// <c>DistanceResult.Allowance</c>: the model's tolerance, or twice it against a solid, where it is settled in closed
-        /// form (planes, cylinders, spheres, lines and circles, coaxial cones), up to a thousandth of it where a search or
-        /// an iteration proves only that (free-form faces, spline edges, cones, skew circles): compare clearances with that.
-        /// </summary>
-        /// <exception cref="InvalidOperationException">Either shape is empty.</exception>
-        public double Distance(Shape other)
-        {
-            if (self.IsEmpty || other.IsEmpty)
-                throw new InvalidOperationException("Cannot calculate distance to or from an empty shape");
-            return Failures.GetWarned(MeasureOperations.Distance(self.AsShape(), other), () => "distance").Value;
-        }
 
         /// <summary>The minimal distance between this shape and another shape.</summary>
         public double DistanceTo(Shape other) => self.DistanceToWithClosestPoints(other).Distance;
@@ -306,14 +202,14 @@ public static partial class ShapeExtensions
             if (self.IsEmpty)
                 throw new InvalidOperationException("Cannot calculate distance to or from an empty shape");
             var pnt = point;
-            return self.DistanceToTopo(Vertex.At(pnt));
+            return self.DistanceToTopo(Vertex.VertexAt(pnt));
         }
 
         private (double, Point3D, Point3D) DistanceToTopo(Shape other)
         {
-            var distance = Failures.GetWarned(MeasureOperations.Distance(self.AsShape(), other), () => "distance");
+            var distance = Failures.Get(MeasureOperations.Distance(self.AsShape(), other), () => "distance");
             var nearest = distance.Solutions[0];
-            return (distance.Value, nearest.OnA, nearest.OnB);
+            return (distance.Value, nearest.PointOnA, nearest.PointOnB);
         }
 
         /// <summary>The minimal distances from this shape to each of <paramref name="others"/>.</summary>
@@ -325,34 +221,47 @@ public static partial class ShapeExtensions
             {
                 if (other.IsEmpty)
                     throw new InvalidOperationException("Cannot calculate distance to or from an empty shape");
-                yield return Failures.GetWarned(MeasureOperations.Distance(self.AsShape(), other), () => "distance").Value;
+                yield return Failures.Get(MeasureOperations.Distance(self.AsShape(), other), () => "distance").Value;
             }
         }
 
         /// <summary>The faces of this shape an axis passes through, nearest the axis's position first.</summary>
-        public ShapeList<Face> FacesIntersectedByAxis(Axis axis, double tolerance = 1e-4)
+        public ShapeList<Face> FacesIntersectedByAxis(Axis3D axis, double tolerance = 1e-4)
         {
             if (self.IsEmpty)
                 return [];
-            var ax1 = axis.ToAxis3D();
+            var ax1 = axis;
             var line = new Line3D(ax1);
-            var origin = axis.Position;
+            var origin = axis.Origin;
             var found = new List<(Face Face, double Distance)>();
-            foreach (var hit in MeasureOperations.Intersect(self.AsShape(), in line, tolerance))
-                found.Add((hit.Face, Math.Abs(origin.SquareDistanceTo(hit.Point))));
+            foreach (var hit in MeasureOperations.Intersect(self.AsShape(), in line, tolerance).ValueOrFailure())
+                found.Add((hit.Face, Math.Abs(origin.DistanceSquaredTo(hit.Point))));
             return new ShapeList<Face>(found.OrderBy(f => f.Distance).Select(f => (Face)(f.Face)));
         }
 
         // ---- Meshing ----
 
         /// <summary>A triangulated approximation: the vertices and the triangles as index triples into them.</summary>
-        public (IReadOnlyList<Point3D> Vertices, IReadOnlyList<(int, int, int)> Triangles) Tessellate(double tolerance, double angularTolerance = 0.1)
+        /// <returns>The mesh, with what the mesher warned of (a face further from its surface than the deflection,
+        /// <c>mesh.deflection-exceeded</c>), or the mesher's failure. Before 0.11 it returned the mesh itself and raised its
+        /// warnings into the ambient scope (decision 3032).</returns>
+        /// <remarks>Left null, <paramref name="angularDeflection"/> 0.1 radians (about 5.7°).</remarks>
+        /// <exception cref="InvalidOperationException">The shape is empty.</exception>
+        public Result<(IReadOnlyList<Point3D> Vertices, IReadOnlyList<(int, int, int)> Triangles)> Tessellate(double linearDeflection, Angle? angularDeflection = null)
         {
             if (self.IsEmpty)
                 throw new InvalidOperationException("Cannot tessellate an empty shape");
+            var shape = self.AsShape();
+            return Failures.Try(() => TessellateCore(shape, linearDeflection, angularDeflection));
+        }
+    }
+
+    private static (IReadOnlyList<Point3D> Vertices, IReadOnlyList<(int, int, int)> Triangles) TessellateCore(Shape self, double linearDeflection, Angle? angularDeflection)
+    {
+        {
             // The kernel's mesher leaves the shape alone and hands the meshes back (unit 10L3)
-            var options = new MeshOptions { LinearDeflection = tolerance, AngularDeflection = angularTolerance, Relative = true, Parallel = true };
-            var mesh = Failures.GetWarnedWithCodes(self.AsShape().Mesh(options), () => "tessellate");
+            var options = new MeshOptions { LinearDeflection = linearDeflection, AngularDeflection = Angle.FromRadians((angularDeflection?.Radians ?? 0.1)), IsRelative = true, Parallel = true };
+            var mesh = Failures.Get(self.AsShape().Mesh(options), () => "tessellate");
             var meshes = new Dictionary<Shape, global::Kerf.Meshing.FaceMesh>(ShapeComparer.Same);
             foreach (var faceMesh in mesh.Faces)
                 meshes.TryAdd(faceMesh.Face, faceMesh);
@@ -365,11 +274,11 @@ public static partial class ShapeExtensions
                     continue;
                 bool reverse = face.Orientation == Orientation.Reversed;
                 // The mesh's triangles follow the surface's normal, flipped again by a mirroring placement: this follows the face
-                bool mirrored = faceMesh.Face.Placement.Transformation.IsNegative;
-                var nodes = faceMesh.GetNodes();
+                bool mirrored = faceMesh.Face.Placement.Transform.IsNegative;
+                var nodes = faceMesh.ToNodeArray();
                 foreach (var node in nodes)
                     vertices.Add(new Point3D(node.X, node.Y, node.Z));
-                foreach (var t in faceMesh.GetTriangles())
+                foreach (var t in faceMesh.ToTriangleArray())
                 {
                     int a = t.A + offset, b = t.B + offset, c = t.C + offset;
                     triangles.Add(mirrored ? (a, c, b) : (a, b, c));
@@ -380,26 +289,77 @@ public static partial class ShapeExtensions
         }
     }
 
+    // The boxes only on the modeling layer's own shapes: on the kernel's value shapes the kernel's MeasureOperations
+    // members are the ones, so code with both namespaces in scope has one Bounds to call (review 1 of R1)
+    // The modeling layer's boxes for its own code on any shape (the kernel's value shapes too), with the measured
+    // fallback and its warnings as Bounds and CheckedBounds give them on a ModelShape; internal, so a consumer's
+    // solid.Bounds() is the kernel's alone
+    extension<TSelf>(TSelf self) where TSelf : IShape
+    {
+        internal BoundingBox BoxWithWarnings(bool optimal = true) => BoxOf(self.AsShape(), optimal);
+
+        internal ShapeBox CheckedBox(bool optimal = true) => CheckedBoxOf(self.AsShape(), optimal);
+
+        internal OrientedBox OrientedBoxOf() => self.IsEmpty ? Kerf.Geometry.OrientedBox.Empty : Kerf.Measurement.MeasureOperations.OrientedBounds(self.AsShape()).ValueOrFailure();
+    }
+
+    extension(ModelShape self)
+    {
+        // ---- Bounding boxes ----
+
+        /// <summary>
+        /// The box aligned with the axes holding this object: the kernel's <c>MeasureOperations.Bounds</c> of its shape
+        /// (decision 3036), tight unless <paramref name="optimal"/> is false. Where the box is known, the box; where the box
+        /// asked fell back and was measured from a fine mesh, that box with the note <c>measurement.box-measured</c>; where only
+        /// an enclosure is known, the enclosure with the warning <c>measurement.box-fallback</c>; where no finite box is known
+        /// to hold it, a failure (<c>measurement.box-unknown</c>), never a figure. An empty object's box is empty. Before
+        /// 0.11 this returned the box itself, raised its warnings into the ambient scope, and gave a figure (the whole space,
+        /// ±1e100) where the box wasn't known: read <c>.Bounds().Value</c> where a box is sure to be known.
+        /// </summary>
+        /// <remarks>Measuring meshes the faces that fell back, once for a shape's geometry (a fraction of a second for a
+        /// face, up to seconds for one whose mesh is then refused), and so can be canceled by the ambient cancellation, which
+        /// a box read never could before.</remarks>
+        /// <exception cref="OperationCanceledException">The ambient operation was canceled while the box was measured.</exception>
+        public Result<BoundingBox> Bounds(bool optimal = true) =>
+            self.IsEmpty ? Result<BoundingBox>.Success(BoundingBox.Empty) : self.Shape.Bounds(optimal);
+
+        /// <summary>
+        /// This object's box as far as it is known: the kernel's <c>MeasureOperations.CheckedBounds</c> of its shape
+        /// (decision 2679): <see cref="ShapeBoxKind.Known"/>, the box <see cref="Bounds"/> gives;
+        /// <see cref="ShapeBoxKind.Measured"/>, measured from a fine mesh where the box asked fell back, a size to within its
+        /// <see cref="ShapeBox.Tolerance"/> (decision 2798); only an <see cref="ShapeBoxKind.Enclosure"/>, a finite box holding
+        /// it but larger by an amount not known; or <see cref="ShapeBoxKind.Unknown"/>, where no finite box is known to hold it,
+        /// with the reason. The reason is in the value, for every reader alike. An empty object's box is known and empty.
+        /// </summary>
+        public ShapeBox CheckedBounds(bool optimal = true) => CheckedBoxOf(self.Shape, optimal);
+
+        /// <summary>The smallest box in any orientation containing this shape.</summary>
+        public OrientedBox OrientedBounds()
+        {
+            return self.IsEmpty ? Kerf.Geometry.OrientedBox.Empty : Kerf.Measurement.MeasureOperations.OrientedBounds(self.Shape).ValueOrFailure();
+        }
+    }
+
     extension(Shape)
     {
 
         /// <summary>The centre of several shapes, weighted by their volume (mass) or by their bounding boxes.</summary>
         /// <exception cref="ArgumentException"><see cref="CenterOf.Geometry"/> isn't implemented.</exception>
-        public static Point3D CombinedCenter<T>(IEnumerable<T> objects, CenterOf centerOf = CenterOf.Mass) where T : IShape
+        public static Point3D CombinedCenter<T>(IEnumerable<T> shapes, CenterOf centerOf = CenterOf.Mass) where T : IShape
         {
-            var list = objects.ToList();
+            var list = shapes.ToList();
             switch (centerOf)
             {
                 case CenterOf.Mass:
                 {
-                    var totalMass = list.Sum(o => o.ComputeVolume());
+                    var totalMass = list.Sum(o => TopoUtil.KindMeasure(o));
                     // A shape with no centre of mass (a shell) has no volume to weigh it by either
-                    var sum = list.Select(o => (o.Center(CenterOf.Mass) ?? o.Center()).ToVector() * o.ComputeVolume()).Aggregate((a, b) => a + b);
+                    var sum = list.Select(o => (o.Center(CenterOf.Mass) ?? o.Center()).ToVector() * TopoUtil.KindMeasure(o)).Aggregate((a, b) => a + b);
                     return (sum * (1.0 / totalMass)).ToPoint();
                 }
                 case CenterOf.BoundingBox:
                 {
-                    var sum = list.Select(o => o.Bounds().Center().ToVector()).Aggregate((a, b) => a + b);
+                    var sum = list.Select(o => o.BoxWithWarnings().Center.ToVector()).Aggregate((a, b) => a + b);
                     return (sum * (1.0 / list.Count)).ToPoint();
                 }
                 default:
@@ -410,41 +370,41 @@ public static partial class ShapeExtensions
 
 
     /// <summary>The geometry type of a kind of curve.</summary>
-    internal static GeomType GeomTypeOf(CurveKind type) => type switch
+    internal static GeometryKind GeomTypeOf(CurveKind type) => type switch
     {
-        CurveKind.Line => GeomType.Line,
-        CurveKind.Circle => GeomType.Circle,
-        CurveKind.Ellipse => GeomType.Ellipse,
-        CurveKind.Hyperbola => GeomType.Hyperbola,
-        CurveKind.Parabola => GeomType.Parabola,
-        CurveKind.BezierCurve => GeomType.Bezier,
-        CurveKind.BSplineCurve => GeomType.BSpline,
-        CurveKind.OffsetCurve => GeomType.Offset,
-        _ => GeomType.Other,
+        CurveKind.Line => GeometryKind.Line,
+        CurveKind.Circle => GeometryKind.Circle,
+        CurveKind.Ellipse => GeometryKind.Ellipse,
+        CurveKind.Hyperbola => GeometryKind.Hyperbola,
+        CurveKind.Parabola => GeometryKind.Parabola,
+        CurveKind.BezierCurve => GeometryKind.Bezier,
+        CurveKind.BSplineCurve => GeometryKind.BSpline,
+        CurveKind.OffsetCurve => GeometryKind.Offset,
+        _ => GeometryKind.Other,
     };
 
     /// <summary>The geometry type of a kind of surface.</summary>
-    internal static GeomType GeomTypeOf(SurfaceKind type) => type switch
+    internal static GeometryKind GeomTypeOf(SurfaceKind type) => type switch
     {
-        SurfaceKind.Plane => GeomType.Plane,
-        SurfaceKind.Cylinder => GeomType.Cylinder,
-        SurfaceKind.Cone => GeomType.Cone,
-        SurfaceKind.Sphere => GeomType.Sphere,
-        SurfaceKind.Torus => GeomType.Torus,
-        SurfaceKind.BezierSurface => GeomType.Bezier,
-        SurfaceKind.BSplineSurface => GeomType.BSpline,
-        SurfaceKind.SurfaceOfRevolution => GeomType.Revolution,
-        SurfaceKind.SurfaceOfExtrusion => GeomType.Extrusion,
-        SurfaceKind.OffsetSurface => GeomType.Offset,
-        _ => GeomType.Other,
+        SurfaceKind.Plane => GeometryKind.Plane,
+        SurfaceKind.Cylinder => GeometryKind.Cylinder,
+        SurfaceKind.Cone => GeometryKind.Cone,
+        SurfaceKind.Sphere => GeometryKind.Sphere,
+        SurfaceKind.Torus => GeometryKind.Torus,
+        SurfaceKind.BezierSurface => GeometryKind.Bezier,
+        SurfaceKind.BSplineSurface => GeometryKind.BSpline,
+        SurfaceKind.SurfaceOfRevolution => GeometryKind.Revolution,
+        SurfaceKind.SurfaceOfExtrusion => GeometryKind.Extrusion,
+        SurfaceKind.OffsetSurface => GeometryKind.Offset,
+        _ => GeometryKind.Other,
     };
 
     /// <summary>The mass properties for the shape's kind (length, area or volume); null for a vertex, which has none.</summary>
     internal static MassProperties? MassPropertiesOf(Shape shape) => TopoUtil.ShapeTypeOf(shape) switch
     {
-        ShapeType.Vertex => null,
-        ShapeType.Edge or ShapeType.Wire => shape.MassProperties(Dimension.Length),
-        ShapeType.Face or ShapeType.Shell => TopoUtil.MassProperties(shape, Dimension.Area),
+        ShapeKind.Vertex => null,
+        ShapeKind.Edge or ShapeKind.Wire => TopoUtil.MassOf(shape, Dimension.Length),
+        ShapeKind.Face or ShapeKind.Shell => TopoUtil.MassProperties(shape, Dimension.Area),
         _ => TopoUtil.MassProperties(shape, Dimension.Volume),
     };
 }

@@ -39,7 +39,7 @@ internal static class TheCurveLocatorOfTheProjPCurOfCInter
         for (int noSample = 1; noSample < nbU; noSample++, u += pasU)
         {
             pt = HiddenLineCurveTool.Value(c, u);
-            dist2 = pt.SquareDistanceTo(p);
+            dist2 = pt.DistanceSquaredTo(p);
             if (dist2 < dist2Min)
             {
                 dist2Min = dist2;
@@ -91,7 +91,7 @@ internal static class TheCurveLocatorOfTheProjPCurOfCInter
         for (int noSample = 1; noSample < nbU; noSample++, u += pasU)
         {
             pt = HiddenLineCurveTool.Value(c, u);
-            dist2 = pt.SquareDistanceTo(p);
+            dist2 = pt.DistanceSquaredTo(p);
             if (dist2 < dist2Min)
             {
                 dist2Min = dist2;

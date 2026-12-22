@@ -249,7 +249,7 @@ internal class ConstRad : BlendFunction
                         _tcurv.D2(t, out _ptgui, out _d1gui, out _d2gui);
                         _nplan = _d1gui.Normalized();
                         _invnormtg = ((double)1) / _d1gui.Magnitude;
-                        _dnplan = Vector3D.LinearForm(_invnormtg, _d2gui, -_invnormtg * (_nplan.Dot(_d2gui)), _nplan);
+                        _dnplan = Vector3D.LinearCombination(_invnormtg, _d2gui, -_invnormtg * (_nplan.Dot(_d2gui)), _nplan);
                         break;
                     }
                 case 2:
@@ -257,11 +257,11 @@ internal class ConstRad : BlendFunction
                         _tcurv.D3(t, out _ptgui, out _d1gui, out _d2gui, out _d3gui);
                         _nplan = _d1gui.Normalized();
                         _invnormtg = ((double)1) / _d1gui.Magnitude;
-                        _dnplan = Vector3D.LinearForm(_invnormtg, _d2gui, -_invnormtg * (_nplan.Dot(_d2gui)), _nplan);
+                        _dnplan = Vector3D.LinearCombination(_invnormtg, _d2gui, -_invnormtg * (_nplan.Dot(_d2gui)), _nplan);
                         _dinvnormtg = -_nplan.Dot(_d2gui) * _invnormtg * _invnormtg;
-                        _d2nplan = Vector3D.LinearForm(_invnormtg, _d3gui, _dinvnormtg, _d2gui);
+                        _d2nplan = Vector3D.LinearCombination(_invnormtg, _d3gui, _dinvnormtg, _d2gui);
                         aux = _dinvnormtg * (_nplan.Dot(_d2gui)) + _invnormtg * (_dnplan.Dot(_d2gui) + _nplan.Dot(_d3gui));
-                        _d2nplan = Vector3D.LinearForm(-_invnormtg * (_nplan.Dot(_d2gui)), _dnplan, -aux, _nplan, _d2nplan);
+                        _d2nplan = Vector3D.LinearCombination(-_invnormtg * (_nplan.Dot(_d2gui)), _dnplan, -aux, _nplan, _d2nplan);
                         break;
                     }
                 default:
@@ -280,36 +280,36 @@ internal class ConstRad : BlendFunction
                 case 0:
                     {
                         _surf1.D1(x[1], x[2], out _pts1, out _d1u1, out _d1v1);
-                        _nsurf1 = _d1u1.Crossed(_d1v1);
+                        _nsurf1 = _d1u1.Cross(_d1v1);
                         _surf2.D1(x[3], x[4], out _pts2, out _d1u2, out _d1v2);
-                        _nsurf2 = _d1u2.Crossed(_d1v2);
+                        _nsurf2 = _d1u2.Cross(_d1v2);
                         break;
                     }
                 case 1:
                     {
                         _surf1.D2(x[1], x[2], out _pts1, out _d1u1, out _d1v1, out _d2u1, out _d2v1, out _d2uv1);
-                        _nsurf1 = _d1u1.Crossed(_d1v1);
-                        _dns1u1 = _d2u1.Crossed(_d1v1).Added(_d1u1.Crossed(_d2uv1));
-                        _dns1v1 = _d2uv1.Crossed(_d1v1).Added(_d1u1.Crossed(_d2v1));
+                        _nsurf1 = _d1u1.Cross(_d1v1);
+                        _dns1u1 = _d2u1.Cross(_d1v1).Added(_d1u1.Cross(_d2uv1));
+                        _dns1v1 = _d2uv1.Cross(_d1v1).Added(_d1u1.Cross(_d2v1));
                         _surf2.D2(x[3], x[4], out _pts2, out _d1u2, out _d1v2, out _d2u2, out _d2v2, out _d2uv2);
-                        _nsurf2 = _d1u2.Crossed(_d1v2);
-                        _dns1u2 = _d2u2.Crossed(_d1v2).Added(_d1u2.Crossed(_d2uv2));
-                        _dns1v2 = _d2uv2.Crossed(_d1v2).Added(_d1u2.Crossed(_d2v2));
+                        _nsurf2 = _d1u2.Cross(_d1v2);
+                        _dns1u2 = _d2u2.Cross(_d1v2).Added(_d1u2.Cross(_d2uv2));
+                        _dns1v2 = _d2uv2.Cross(_d1v2).Added(_d1u2.Cross(_d2v2));
                         break;
                     }
                 case 2:
                     {
                         _surf1.D3(x[1], x[2], out _pts1, out _d1u1, out _d1v1, out _d2u1, out _d2v1, out _d2uv1, out _d3u1,
                                  out _d3v1, out _d3uuv1, out _d3uvv1);
-                        _nsurf1 = _d1u1.Crossed(_d1v1);
-                        _dns1u1 = _d2u1.Crossed(_d1v1).Added(_d1u1.Crossed(_d2uv1));
-                        _dns1v1 = _d2uv1.Crossed(_d1v1).Added(_d1u1.Crossed(_d2v1));
+                        _nsurf1 = _d1u1.Cross(_d1v1);
+                        _dns1u1 = _d2u1.Cross(_d1v1).Added(_d1u1.Cross(_d2uv1));
+                        _dns1v1 = _d2uv1.Cross(_d1v1).Added(_d1u1.Cross(_d2v1));
 
                         _surf2.D3(x[3], x[4], out _pts2, out _d1u2, out _d1v2, out _d2u2, out _d2v2, out _d2uv2, out _d3u2,
                                  out _d3v2, out _d3uuv2, out _d3uvv2);
-                        _nsurf2 = _d1u2.Crossed(_d1v2);
-                        _dns1u2 = _d2u2.Crossed(_d1v2).Added(_d1u2.Crossed(_d2uv2));
-                        _dns1v2 = _d2uv2.Crossed(_d1v2).Added(_d1u2.Crossed(_d2v2));
+                        _nsurf2 = _d1u2.Cross(_d1v2);
+                        _dns1u2 = _d2u2.Cross(_d1v2).Added(_d1u2.Cross(_d2uv2));
+                        _dns1v2 = _d2uv2.Cross(_d1v2).Added(_d1u2.Cross(_d2v2));
                         break;
                     }
                 default:
@@ -365,7 +365,7 @@ internal class ConstRad : BlendFunction
         nn2 = invnorm2 * _nsurf2;
 
         // The centre is pts1 - ray1 * nn1 = pts2 - ray2 * nn2.
-        resul = Vector3D.LinearForm(-_ray1, nn1, new Vector3D(_pts2, _pts1));
+        resul = Vector3D.LinearCombination(-_ray1, nn1, new Vector3D(_pts2, _pts1));
         resul = resul.Added(_ray2 * nn2);
 
         _e[2] = resul.X;
@@ -382,25 +382,25 @@ internal class ConstRad : BlendFunction
 
             // The derivatives of the reversed unit normals, -nn1 and -nn2, as OCCT's projected ones were.
             _dndu1 = -UnitNormalD1(nn1, invnorm1, _dns1u1);
-            resul = Vector3D.LinearForm(_ray1, _dndu1, _d1u1);
+            resul = Vector3D.LinearCombination(_ray1, _dndu1, _d1u1);
             _dedx[2, 1] = resul.X;
             _dedx[3, 1] = resul.Y;
             _dedx[4, 1] = resul.Z;
 
             _dndv1 = -UnitNormalD1(nn1, invnorm1, _dns1v1);
-            resul = Vector3D.LinearForm(_ray1, _dndv1, _d1v1);
+            resul = Vector3D.LinearCombination(_ray1, _dndv1, _d1v1);
             _dedx[2, 2] = resul.X;
             _dedx[3, 2] = resul.Y;
             _dedx[4, 2] = resul.Z;
 
             _dndu2 = -UnitNormalD1(nn2, invnorm2, _dns1u2);
-            resul = Vector3D.LinearForm(-_ray2, _dndu2, -1, _d1u2);
+            resul = Vector3D.LinearCombination(-_ray2, _dndu2, -1, _d1u2);
             _dedx[2, 3] = resul.X;
             _dedx[3, 3] = resul.Y;
             _dedx[4, 3] = resul.Z;
 
             _dndv2 = -UnitNormalD1(nn2, invnorm2, _dns1v2);
-            resul = Vector3D.LinearForm(-_ray2, _dndv2, -1, _d1v2);
+            resul = Vector3D.LinearCombination(-_ray2, _dndv2, -1, _d1v2);
             _dedx[2, 4] = resul.X;
             _dedx[3, 4] = resul.Y;
             _dedx[4, 4] = resul.Z;
@@ -435,48 +435,48 @@ internal class ConstRad : BlendFunction
                 // ==  Surface 1 ==
                 // ================
                 // The second derivatives of the surface's normal d1u ^ d1v
-                d2ns1u1 = Vector3D.LinearForm(1, _d3u1.Crossed(_d1v1), 2, _d2u1.Crossed(_d2uv1), 1, _d1u1.Crossed(_d3uuv1));
-                d2ns1uv1 = (_d3uuv1.Crossed(_d1v1)) + (_d2u1.Crossed(_d2v1)) + (_d1u1.Crossed(_d3uvv1));
-                d2ns1v1 = Vector3D.LinearForm(1, _d1u1.Crossed(_d3v1), 2, _d2uv1.Crossed(_d2v1), 1, _d3uvv1.Crossed(_d1v1));
+                d2ns1u1 = Vector3D.LinearCombination(1, _d3u1.Cross(_d1v1), 2, _d2u1.Cross(_d2uv1), 1, _d1u1.Cross(_d3uuv1));
+                d2ns1uv1 = (_d3uuv1.Cross(_d1v1)) + (_d2u1.Cross(_d2v1)) + (_d1u1.Cross(_d3uvv1));
+                d2ns1v1 = Vector3D.LinearCombination(1, _d1u1.Cross(_d3v1), 2, _d2uv1.Cross(_d2v1), 1, _d3uvv1.Cross(_d1v1));
 
                 _d2ndu1 = -UnitNormalD2(nn1, invnorm1, _dns1u1, _dns1u1, d2ns1u1);
-                resul = Vector3D.LinearForm(_ray1, _d2ndu1, _d2u1);
+                resul = Vector3D.LinearCombination(_ray1, _d2ndu1, _d2u1);
                 _d2EDX2[2, 1, 1] = resul.X;
                 _d2EDX2[3, 1, 1] = resul.Y;
                 _d2EDX2[4, 1, 1] = resul.Z;
 
                 _d2nduv1 = -UnitNormalD2(nn1, invnorm1, _dns1u1, _dns1v1, d2ns1uv1);
-                resul = Vector3D.LinearForm(_ray1, _d2nduv1, _d2uv1);
+                resul = Vector3D.LinearCombination(_ray1, _d2nduv1, _d2uv1);
                 _d2EDX2[2, 2, 1] = _d2EDX2[2, 1, 2] = resul.X;
                 _d2EDX2[3, 2, 1] = _d2EDX2[3, 1, 2] = resul.Y;
                 _d2EDX2[4, 2, 1] = _d2EDX2[4, 1, 2] = resul.Z;
 
                 _d2ndv1 = -UnitNormalD2(nn1, invnorm1, _dns1v1, _dns1v1, d2ns1v1);
-                resul = Vector3D.LinearForm(_ray1, _d2ndv1, _d2v1);
+                resul = Vector3D.LinearCombination(_ray1, _d2ndv1, _d2v1);
                 _d2EDX2[2, 2, 2] = resul.X;
                 _d2EDX2[3, 2, 2] = resul.Y;
                 _d2EDX2[4, 2, 2] = resul.Z;
                 // ================
                 // ==  Surface 2 ==
                 // ================
-                d2ns1u2 = Vector3D.LinearForm(1, _d3u2.Crossed(_d1v2), 2, _d2u2.Crossed(_d2uv2), 1, _d1u2.Crossed(_d3uuv2));
-                d2ns1uv2 = (_d3uuv2.Crossed(_d1v2)) + (_d2u2.Crossed(_d2v2)) + (_d1u2.Crossed(_d3uvv2));
-                d2ns1v2 = Vector3D.LinearForm(1, _d1u2.Crossed(_d3v2), 2, _d2uv2.Crossed(_d2v2), 1, _d3uvv2.Crossed(_d1v2));
+                d2ns1u2 = Vector3D.LinearCombination(1, _d3u2.Cross(_d1v2), 2, _d2u2.Cross(_d2uv2), 1, _d1u2.Cross(_d3uuv2));
+                d2ns1uv2 = (_d3uuv2.Cross(_d1v2)) + (_d2u2.Cross(_d2v2)) + (_d1u2.Cross(_d3uvv2));
+                d2ns1v2 = Vector3D.LinearCombination(1, _d1u2.Cross(_d3v2), 2, _d2uv2.Cross(_d2v2), 1, _d3uvv2.Cross(_d1v2));
 
                 _d2ndu2 = -UnitNormalD2(nn2, invnorm2, _dns1u2, _dns1u2, d2ns1u2);
-                resul = Vector3D.LinearForm(-_ray2, _d2ndu2, -1, _d2u2);
+                resul = Vector3D.LinearCombination(-_ray2, _d2ndu2, -1, _d2u2);
                 _d2EDX2[2, 3, 3] = resul.X;
                 _d2EDX2[3, 3, 3] = resul.Y;
                 _d2EDX2[4, 3, 3] = resul.Z;
 
                 _d2nduv2 = -UnitNormalD2(nn2, invnorm2, _dns1u2, _dns1v2, d2ns1uv2);
-                resul = Vector3D.LinearForm(-_ray2, _d2nduv2, -1, _d2uv2);
+                resul = Vector3D.LinearCombination(-_ray2, _d2nduv2, -1, _d2uv2);
                 _d2EDX2[2, 4, 3] = _d2EDX2[2, 3, 4] = resul.X;
                 _d2EDX2[3, 4, 3] = _d2EDX2[3, 3, 4] = resul.Y;
                 _d2EDX2[4, 4, 3] = _d2EDX2[4, 3, 4] = resul.Z;
 
                 _d2ndv2 = -UnitNormalD2(nn2, invnorm2, _dns1v2, _dns1v2, d2ns1v2);
-                resul = Vector3D.LinearForm(-_ray2, _d2ndv2, -1, _d2v2);
+                resul = Vector3D.LinearCombination(-_ray2, _d2ndv2, -1, _d2v2);
                 _d2EDX2[2, 4, 4] = resul.X;
                 _d2EDX2[3, 4, 4] = resul.Y;
                 _d2EDX2[4, 4, 4] = resul.Z;
@@ -557,7 +557,7 @@ internal class ConstRad : BlendFunction
                                        in Vector3D d2reference, out Vector3D np, out Vector3D dnp, out Vector3D d2np)
     {
         double n1 = ns1.Magnitude, n2 = ns2.Magnitude;
-        Vector3D w = ns1.Crossed(ns2);
+        Vector3D w = ns1.Cross(ns2);
         double norm = w.Magnitude;
         if (n1 < Eps || n2 < Eps || norm < SectionPlaneSine * n1 * n2)
         {
@@ -572,8 +572,8 @@ internal class ConstRad : BlendFunction
         double sign = reference.Dot(w) < 0.0 ? -1.0 : 1.0;
         double invnorm = 1.0 / norm;
         Vector3D nn = invnorm * w;
-        Vector3D dw = dns1.Crossed(ns2) + ns1.Crossed(dns2);
-        Vector3D d2w = d2ns1.Crossed(ns2) + 2 * dns1.Crossed(dns2) + ns1.Crossed(d2ns2);
+        Vector3D dw = dns1.Cross(ns2) + ns1.Cross(dns2);
+        Vector3D d2w = d2ns1.Cross(ns2) + 2 * dns1.Cross(dns2) + ns1.Cross(d2ns2);
         np = sign * nn;
         dnp = sign * UnitNormalD1(nn, invnorm, dw);
         d2np = sign * UnitNormalD2(nn, invnorm, dw, dw, d2w);
@@ -680,8 +680,8 @@ internal class ConstRad : BlendFunction
 
             if (!_istangent)
             {
-                _tg1 = Vector3D.LinearForm(solution[1], _d1u1, solution[2], _d1v1);
-                _tg2 = Vector3D.LinearForm(solution[3], _d1u2, solution[4], _d1v2);
+                _tg1 = Vector3D.LinearCombination(solution[1], _d1u1, solution[2], _d1v1);
+                _tg2 = Vector3D.LinearCombination(solution[3], _d1u2, solution[4], _d1v2);
                 _tg12d = _tg12d.WithCoord(solution[1], solution[2]);
                 _tg22d = _tg22d.WithCoord(solution[3], solution[4]);
             }
@@ -699,7 +699,7 @@ internal class ConstRad : BlendFunction
             }
 
             cosa = ns1.Dot(ns2);
-            sina = np.Dot(ns1.Crossed(ns2));
+            sina = np.Dot(ns1.Cross(ns2));
             if (_choix % 2 != 0)
             {
                 sina = -sina; // nplan is changed in -nplan
@@ -841,9 +841,9 @@ internal class ConstRad : BlendFunction
         if ((u1 != _xval[1]) || (v1 != _xval[2]) || (u2 != _xval[3]) || (v2 != _xval[4]))
         {
             _surf1.D1(u1, v1, out _, out Vector3D d1u, out Vector3D d1v);
-            nmF = ns1 = d1u.Crossed(d1v);
+            nmF = ns1 = d1u.Cross(d1v);
             _surf2.D1(u2, v2, out _, out d1u, out d1v);
-            nmL = d1u.Crossed(d1v);
+            nmL = d1u.Cross(d1v);
         }
         else
         {
@@ -857,8 +857,8 @@ internal class ConstRad : BlendFunction
         center = center.WithXYZ(_pts1.XYZ() + _ray1 * ns1.XYZ());
         Vector3D np = SectionNormal(nmF, nmL, _nplan);
 
-        tgF = np.Crossed(new Vector3D(center, _pts1));
-        tgL = np.Crossed(new Vector3D(center, _pts2));
+        tgF = np.Cross(new Vector3D(center, _pts1));
+        tgL = np.Cross(new Vector3D(center, _pts2));
         if (_choix % 2 == 1)
         {
             tgF = tgF.Reversed();
@@ -923,14 +923,14 @@ internal class ConstRad : BlendFunction
         }
 
         c = c.WithRadius(Math.Abs(_ray1));
-        c = c.WithPosition(new Frame3D(center, new Direction3D(np), new Direction3D(ns1)));
+        c = c.WithFrame(new Frame3D(center, new Direction3D(np), new Direction3D(ns1)));
         pdeb = 0.0;
         pfin = global::Kerf.Engine.Geometry.ElCLib.Parameter(c, _pts2);
         // Test negative and almost null angles : Singular Case
         if (pfin > 1.5 * M_PI)
         {
             np = np.Reversed();
-            c = c.WithPosition(new Frame3D(center, new Direction3D(np), new Direction3D(ns1)));
+            c = c.WithFrame(new Frame3D(center, new Direction3D(np), new Direction3D(ns1)));
             pfin = global::Kerf.Engine.Geometry.ElCLib.Parameter(c, _pts2);
         }
 
@@ -1114,11 +1114,11 @@ internal class ConstRad : BlendFunction
 
         if (!istgt)
         {
-            _tg1 = Vector3D.LinearForm(secmember[1], _d1u1, secmember[2], _d1v1);
-            _tg2 = Vector3D.LinearForm(secmember[3], _d1u2, secmember[4], _d1v2);
+            _tg1 = Vector3D.LinearCombination(secmember[1], _d1u1, secmember[2], _d1v1);
+            _tg2 = Vector3D.LinearCombination(secmember[3], _d1u2, secmember[4], _d1v2);
 
-            dnorm1w = Vector3D.LinearForm(secmember[1], _dndu1, secmember[2], _dndv1, _dn1w);
-            dnorm2w = Vector3D.LinearForm(secmember[3], _dndu2, secmember[4], _dndv2, _dn2w);
+            dnorm1w = Vector3D.LinearCombination(secmember[1], _dndu1, secmember[2], _dndv1, _dn1w);
+            dnorm2w = Vector3D.LinearCombination(secmember[3], _dndu2, secmember[4], _dndv2, _dn2w);
         }
 
         // Tops 2d
@@ -1156,7 +1156,7 @@ internal class ConstRad : BlendFunction
         center = center.WithXYZ(_pts1.XYZ() + _ray1 * ns1.XYZ());
         if (!istgt)
         {
-            tgc = Vector3D.LinearForm(_ray1, dnorm1w, _tg1); //  = tg1.Added(ray1*dn1w);
+            tgc = Vector3D.LinearCombination(_ray1, dnorm1w, _tg1); //  = tg1.Added(ray1*dn1w);
         }
 
         // ns1 is oriented from the center to pts1, and ns2 from the center to pts2
@@ -1271,28 +1271,28 @@ internal class ConstRad : BlendFunction
 
         if (!istgt)
         {
-            _tg1 = Vector3D.LinearForm(sol[1], _d1u1, sol[2], _d1v1);
-            _tg2 = Vector3D.LinearForm(sol[3], _d1u2, sol[4], _d1v2);
+            _tg1 = Vector3D.LinearCombination(sol[1], _d1u1, sol[2], _d1v1);
+            _tg2 = Vector3D.LinearCombination(sol[3], _d1u2, sol[4], _d1v2);
 
-            dnorm1w = Vector3D.LinearForm(sol[1], _dndu1, sol[2], _dndv1, _dn1w);
-            dnorm2w = Vector3D.LinearForm(sol[3], _dndu2, sol[4], _dndv2, _dn2w);
-            temp = Vector3D.LinearForm(sol[1] * sol[1], _d2u1, 2 * sol[1] * sol[2], _d2uv1, sol[2] * sol[2], _d2v1);
+            dnorm1w = Vector3D.LinearCombination(sol[1], _dndu1, sol[2], _dndv1, _dn1w);
+            dnorm2w = Vector3D.LinearCombination(sol[3], _dndu2, sol[4], _dndv2, _dn2w);
+            temp = Vector3D.LinearCombination(sol[1] * sol[1], _d2u1, 2 * sol[1] * sol[2], _d2uv1, sol[2] * sol[2], _d2v1);
 
-            dtg1 = Vector3D.LinearForm(secmember[1], _d1u1, secmember[2], _d1v1, temp);
+            dtg1 = Vector3D.LinearCombination(secmember[1], _d1u1, secmember[2], _d1v1, temp);
 
-            temp = Vector3D.LinearForm(sol[3] * sol[3], _d2u2, 2 * sol[3] * sol[4], _d2uv2, sol[4] * sol[4], _d2v2);
-            dtg2 = Vector3D.LinearForm(secmember[3], _d1u2, secmember[4], _d1v2, temp);
+            temp = Vector3D.LinearCombination(sol[3] * sol[3], _d2u2, 2 * sol[3] * sol[4], _d2uv2, sol[4] * sol[4], _d2v2);
+            dtg2 = Vector3D.LinearCombination(secmember[3], _d1u2, secmember[4], _d1v2, temp);
 
-            temp = Vector3D.LinearForm(sol[1] * sol[1], _d2ndu1, 2 * sol[1] * sol[2], _d2nduv1, sol[2] * sol[2], _d2ndv1);
+            temp = Vector3D.LinearCombination(sol[1] * sol[1], _d2ndu1, 2 * sol[1] * sol[2], _d2nduv1, sol[2] * sol[2], _d2ndv1);
 
-            tempbis = Vector3D.LinearForm(2 * sol[1], _d2ndtu1, 2 * sol[2], _d2ndtv1, _d2n1w);
+            tempbis = Vector3D.LinearCombination(2 * sol[1], _d2ndtu1, 2 * sol[2], _d2ndtv1, _d2n1w);
             temp += tempbis;
-            d2norm1w = Vector3D.LinearForm(secmember[1], _dndu1, secmember[2], _dndv1, temp);
+            d2norm1w = Vector3D.LinearCombination(secmember[1], _dndu1, secmember[2], _dndv1, temp);
 
-            temp = Vector3D.LinearForm(sol[3] * sol[3], _d2ndu2, 2 * sol[3] * sol[4], _d2nduv2, sol[4] * sol[4], _d2ndv2);
-            tempbis = Vector3D.LinearForm(2 * sol[3], _d2ndtu2, 2 * sol[4], _d2ndtv2, _d2n2w);
+            temp = Vector3D.LinearCombination(sol[3] * sol[3], _d2ndu2, 2 * sol[3] * sol[4], _d2nduv2, sol[4] * sol[4], _d2ndv2);
+            tempbis = Vector3D.LinearCombination(2 * sol[3], _d2ndtu2, 2 * sol[4], _d2ndtv2, _d2n2w);
             temp += tempbis;
-            d2norm2w = Vector3D.LinearForm(secmember[3], _dndu2, secmember[4], _dndv2, temp);
+            d2norm2w = Vector3D.LinearCombination(secmember[3], _dndu2, secmember[4], _dndv2, temp);
         }
 
         // Tops 2d
@@ -1336,8 +1336,8 @@ internal class ConstRad : BlendFunction
         center = center.WithXYZ(_pts1.XYZ() + _ray1 * ns1.XYZ());
         if (!istgt)
         {
-            tgc = Vector3D.LinearForm(_ray1, dnorm1w, _tg1);
-            dtgc = Vector3D.LinearForm(_ray1, d2norm1w, dtg1);
+            tgc = Vector3D.LinearCombination(_ray1, dnorm1w, _tg1);
+            dtgc = Vector3D.LinearCombination(_ray1, d2norm1w, dtg1);
         }
 
         // ns1 is oriented from the center to pts1 and ns2 from the center to pts2
@@ -1402,9 +1402,9 @@ internal class ConstRad : BlendFunction
 
         double normtg = d1gui.Magnitude;
         np = d1gui.Normalized();
-        dnp = Vector3D.LinearForm(1.0 / normtg, d2gui, -1.0 / normtg * (np.Dot(d2gui)), np);
+        dnp = Vector3D.LinearCombination(1.0 / normtg, d2gui, -1.0 / normtg * (np.Dot(d2gui)), np);
 
-        dirax = np.Crossed(dnp);
+        dirax = np.Cross(dnp);
         if (dirax.Magnitude >= Constants.Resolution())
         {
             axrot = axrot.WithDirection(new Direction3D(dirax));
@@ -1423,7 +1423,7 @@ internal class ConstRad : BlendFunction
             oriax = oriax.WithXYZ(ptgui.XYZ());
         }
 
-        axrot = axrot.WithLocation(oriax);
+        axrot = axrot.WithOrigin(oriax);
         return axrot;
     }
 

@@ -73,7 +73,7 @@ public static class Construction
             {
                 ApiMakePrism aPrism = new(aSquareFace, new Vector3D(0, 0, 10));
                 int aCount = 0;
-                for (Explorer anExp = new(aSquareFace, ShapeType.Edge); anExp.More(); anExp.Next())
+                for (Explorer anExp = new(aSquareFace, ShapeKind.Edge); anExp.More(); anExp.Next())
                 {
                     aCount += aPrism.Generated(anExp.Current()).Count;
                 }

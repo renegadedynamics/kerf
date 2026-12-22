@@ -21,7 +21,7 @@ namespace Kerf.Engine.Booleans.Data;
 internal class ShapeInfo
 {
     protected Shape _shape = new();
-    protected ShapeType _type;
+    protected ShapeKind _type;
     protected Box _box = new();
     protected NCollection_List<int> _subShapes;
     protected int _reference;
@@ -30,7 +30,7 @@ internal class ShapeInfo
     /// <summary>Empty information: type <see cref="Shape"/>, no reference, no flag.</summary>
     public ShapeInfo()
     {
-        _type = global::Kerf.Topology.ShapeType.Shape;
+        _type = global::Kerf.Topology.ShapeKind.Shape;
         _subShapes = new NCollection_List<int>();
         _reference = -1;
         _flag = -1;
@@ -51,9 +51,9 @@ internal class ShapeInfo
 
     public Shape Shape() => _shape;
 
-    internal void SetShapeType(ShapeType type) => _type = type;
+    internal void SetShapeType(ShapeKind type) => _type = type;
 
-    public ShapeType ShapeType() => _type;
+    public ShapeKind ShapeType() => _type;
 
     internal void SetBox(in Box box) => _box = box;
 
@@ -79,7 +79,7 @@ internal class ShapeInfo
     public bool HasBRep => DataTools.HasBRep(_type);
 
     /// <summary>True if the shape can take part in an interference.</summary>
-    public bool IsInterfering => HasBRep || _type == global::Kerf.Topology.ShapeType.Solid;
+    public bool IsInterfering => HasBRep || _type == global::Kerf.Topology.ShapeKind.Solid;
 
     public bool HasFlag() => _flag >= 0;
 
@@ -96,7 +96,7 @@ internal class ShapeInfo
     /// <summary>Writes the type and the sub-shape indices as OCCT's <c>Dump</c> prints them.</summary>
     public void Dump(TextWriter os)
     {
-        ShapeType ts = ShapeType();
+        ShapeKind ts = ShapeType();
         os.Write(" " + global::Kerf.Engine.Topology.TopAbs.ShapeTypeToString(ts));
         os.Write(" {");
         for (NCollection_List<int>.Iterator it = new(_subShapes); it.More(); it.Next())

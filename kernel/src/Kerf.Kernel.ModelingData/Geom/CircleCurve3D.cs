@@ -21,15 +21,15 @@ public sealed class CircleCurve3D : ConicCurve3D
     public CircleCurve3D(in Circle3D circle)
     {
         _radius = circle.Radius;
-        _pos = circle.Position;
+        _pos = circle.Frame;
     }
 
     /// <summary>A circle of radius R placed by A2.</summary>
     /// <exception cref="ConstructionErrorException">R &lt; 0.</exception>
-    public CircleCurve3D(in Frame3D frame, double r)
+    public CircleCurve3D(in Frame3D frame, double radius)
     {
-        _radius = r;
-        if (!(r >= 0.0))
+        _radius = radius;
+        if (!(radius >= 0.0))
         {
             throw Refusal.Argument(new ConstructionErrorException());
         }
@@ -51,7 +51,7 @@ public sealed class CircleCurve3D : ConicCurve3D
     public sealed override bool IsPeriodic => true;
 
     /// <summary>2 * PI - U.</summary>
-    public sealed override double ReversedParameter(double u) => (2.0 * M_PI - u);
+    public sealed override double ReversedParameter(double parameter) => (2.0 * M_PI - parameter);
 
     /// <summary>0.</summary>
     public sealed override double Eccentricity => 0.0;
@@ -69,7 +69,7 @@ public sealed class CircleCurve3D : ConicCurve3D
     {
         CheckMutable();
         _radius = c.Radius;
-        _pos = c.Position;
+        _pos = c.Frame;
     }
 
     /// <exception cref="ConstructionErrorException">R &lt; 0.</exception>
@@ -138,11 +138,11 @@ public sealed class CircleCurve3D : ConicCurve3D
     }
 
     /// <summary>A copy with this radius; this curve is unchanged.</summary>
-    /// <exception cref="ArgumentException"><paramref name="r"/> is negative.</exception>
-    public CircleCurve3D WithRadius(double r)
+    /// <exception cref="ArgumentException"><paramref name="radius"/> is negative.</exception>
+    public CircleCurve3D WithRadius(double radius)
     {
         CircleCurve3D copy = (CircleCurve3D)Copy();
-        copy.SetRadius(r);
+        copy.SetRadius(radius);
         return copy;
     }
 }

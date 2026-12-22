@@ -9,7 +9,7 @@ using Kerf.Topology;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingData.Tests;
 
@@ -37,6 +37,17 @@ public class BRepToolsUntrustedTests
     private static string Str(long theValue) => theValue.ToString(CultureInfo.InvariantCulture);
 
     private const string Identity = "1 0 0 0 0 1 0 0 0 0 1 0\n";
+
+    [Fact]
+    public void A_reference_without_its_location_is_rejected()
+    {
+        // Data cut after the root's orientation and index: its location can't be read, so it isn't taken as the identity
+        // (decision 3062); with its location it reads
+        string vertex = V3 + "Locations 0\n" + NoGeometry + "\nTShapes 1\nVe\n1e-07\n0 0 0\n0 0\n\n0101101\n*\n\n";
+        Assert.Equal(ShapeKind.Vertex, Read(vertex + "+1 0\n").Type);
+        Rejects(vertex + "+1 ");
+        Rejects(vertex + "+1");
+    }
 
     [Fact]
     public void Counts_beyond_the_input_are_rejected_before_allocating()
@@ -72,7 +83,7 @@ public class BRepToolsUntrustedTests
         var aReader = new StringReader(aText);
         Assert.Equal(StreamUtilities.UnknownInputLength, StreamUtilities.InputLength(aReader));
         BrepTools.Read(out Shape aShape, aReader);
-        Assert.True(aShape.IsNull);
+        Assert.True(aShape.IsDefault);
         // a stream reader over a seekable stream knows its length
         var aStreamReader = new StreamReader(new MemoryStream(Encoding.ASCII.GetBytes(aText)));
         Assert.Equal(aText.Length, StreamUtilities.InputLength(aStreamReader));
@@ -108,7 +119,7 @@ public class BRepToolsUntrustedTests
         string Curves(int theDepth) => V3 + "Locations 0\nCurve2ds 0\nCurves 1\n" + Trimmed(theDepth)
                                        + "Polygon3D 0\nPolygonOnTriangulations 0\nSurfaces 0\nTriangulations 0\n\nTShapes 0\n";
 
-        Assert.True(Read(Curves(global::Kerf.Engine.Exchange.Brep.GeomTools.MaxGeometryNesting)).IsNull);
+        Assert.True(Read(Curves(global::Kerf.Engine.Exchange.Brep.GeomTools.MaxGeometryNesting)).IsDefault);
         Rejects(Curves(global::Kerf.Engine.Exchange.Brep.GeomTools.MaxGeometryNesting + 1));
         Rejects(Curves(100000));
 
@@ -145,7 +156,7 @@ public class BRepToolsUntrustedTests
     {
         Shape aDeep = new();
         RunWithStack(() => aDeep = Read(NestedCompounds(BrepBuilder.MaxCompoundNesting + 1)), theStackSize: 4 << 20);
-        Assert.Equal(ShapeType.Compound, aDeep.Type);
+        Assert.Equal(ShapeKind.Compound, aDeep.Type);
         // and can be written back: on 4 MB always; on 1 MB it depends on the JIT's frame sizes (tier-0 frames are
         // larger), so there the writer may stop with its clean InsufficientExecutionStackException, never a crash
         RunWithStack(() => BrepTools.Write(aDeep, new StringWriter()), theStackSize: 4 << 20);
@@ -201,7 +212,7 @@ public class BRepToolsUntrustedTests
         Rejects(V3 + aTwo.Replace("Locations 2", "Locations 3", StringComparison.Ordinal) + aChain + " 0\n");
         // an elementary location to any power is one item
         Assert.True(Read(V3 + aTwo.Replace("Locations 2", "Locations 3", StringComparison.Ordinal) + "2 1 1000000 0\n" + NoGeometry
-                         + "\nTShapes 0\n").IsNull);
+                         + "\nTShapes 0\n").IsDefault);
         // a reference to a location not read yet, and a chain that ends with the input (OCCT loops for ever)
         Rejects(V3 + aTwo.Replace("Locations 2", "Locations 3", StringComparison.Ordinal) + "2 7 1 0\n");
         Rejects(V3 + aTwo.Replace("Locations 2", "Locations 3", StringComparison.Ordinal) + "2 1 1 2");
@@ -267,7 +278,7 @@ public class BRepToolsUntrustedTests
         try
         {
             Shape aShape = Read(theText);
-            if (!aShape.IsNull)
+            if (!aShape.IsDefault)
             {
                 if (!aShape.TShape()!.IsFrozen)
                 {

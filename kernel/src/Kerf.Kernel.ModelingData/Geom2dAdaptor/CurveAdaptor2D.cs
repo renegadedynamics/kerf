@@ -1274,11 +1274,11 @@ internal class CurveAdaptor2D : Curve2DAdaptorBase
         {
             if (_typeCurve == BezierCurve)
             {
-                return ((BezierCurve2D)_curve!).PoleCount;
+                return ((BezierCurve2D)_curve!).ControlPointCount;
             }
             else if (_typeCurve == BSplineCurve)
             {
-                return ((BSplineData)_curveData!).Curve!.PoleCount;
+                return ((BSplineData)_curveData!).Curve!.ControlPointCount;
             }
             else
             {
@@ -1327,7 +1327,7 @@ internal class CurveAdaptor2D : Curve2DAdaptorBase
         }
         else if (curve.IsKind<BezierCurve2D>())
         {
-            nbs = 3 + ((BezierCurve2D)curve).PoleCount;
+            nbs = 3 + ((BezierCurve2D)curve).ControlPointCount;
         }
         else if (curve.IsKind<BSplineCurve2D>())
         {

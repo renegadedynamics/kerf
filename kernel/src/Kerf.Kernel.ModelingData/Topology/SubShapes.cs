@@ -17,11 +17,11 @@ namespace Kerf.Topology;
 public readonly struct SubShapes<TShape> : IEnumerable<TShape> where TShape : struct, IShape<TShape>
 {
     private readonly Shape _root;
-    private readonly ShapeType _toFind;
-    private readonly ShapeType _toAvoid;
+    private readonly ShapeKind _toFind;
+    private readonly ShapeKind _toAvoid;
     private readonly bool _children;
 
-    internal SubShapes(Shape root, ShapeType toFind, ShapeType toAvoid, bool children)
+    internal SubShapes(Shape root, ShapeKind toFind, ShapeKind toAvoid, bool children)
     {
         _root = root;
         _toFind = toFind;
@@ -49,9 +49,9 @@ public readonly struct SubShapes<TShape> : IEnumerable<TShape> where TShape : st
         private bool _started;
         private TShape _current;
 
-        internal Enumerator(Shape root, ShapeType toFind, ShapeType toAvoid, bool children)
+        internal Enumerator(Shape root, ShapeKind toFind, ShapeKind toAvoid, bool children)
         {
-            if (root.IsNull)
+            if (root.IsDefault)
             {
                 return;
             }

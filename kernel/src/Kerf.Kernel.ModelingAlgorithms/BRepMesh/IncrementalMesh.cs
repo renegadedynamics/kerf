@@ -132,7 +132,7 @@ internal class IncrementalMesh : DiscretRoot
         Dictionary<TShape, TShape>? copies = null;
         Shape target = input;
         WorkingOverlay? overlay = null;
-        if (!input.IsNull && (_toCopyAlways || !WorkingOverlay.IsWritableInPlace(input)))
+        if (!input.IsDefault && (_toCopyAlways || !WorkingOverlay.IsWritableInPlace(input)))
         {
             target = WorkingOverlay.WithUnfrozenCopied(input, out copies);
             overlay = WorkingOverlay.Begin(target);
@@ -393,8 +393,8 @@ internal class IncrementalMesh : DiscretRoot
             triangulation.Triangle(i).Get(out int n1, out int n2, out int n3);
             Point3D a = triangulation.Node(n1);
             Vector3D ab = triangulation.Node(n2) - a, ac = triangulation.Node(n3) - a, bc = ac - ab;
-            double longest = Math.Max(ab.SquareMagnitude, Math.Max(ac.SquareMagnitude, bc.SquareMagnitude));
-            if (ab.Crossed(ac).Magnitude > DegenerateRatio * longest)
+            double longest = Math.Max(ab.MagnitudeSquared, Math.Max(ac.MagnitudeSquared, bc.MagnitudeSquared));
+            if (ab.Cross(ac).Magnitude > DegenerateRatio * longest)
             {
                 return true;
             }

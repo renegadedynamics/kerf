@@ -78,7 +78,7 @@ internal class ShapeProcessor
     public Shape ProcessShape(in Shape shape, global::Kerf.Engine.Healing.Process.ShapeProcess.OperationsFlags operations,
                                      ProgressRange progress = default)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return shape;
         }
@@ -93,7 +93,7 @@ internal class ShapeProcessor
     internal Shape InternalProcessShape(in Shape shape, global::Kerf.Engine.Healing.Process.ShapeProcess.OperationsFlags operations,
                                                ProgressRange progress = default)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return shape;
         }
@@ -128,7 +128,7 @@ internal class ShapeProcessor
         // Read and set detalization level.
         if (_parameters.TryGetValue("DetalizationLevel", out string result) && TCollection_AsciiString.IsIntegerValue(result))
         {
-            ShapeType detalizationLevel = (ShapeType)TCollection_AsciiString.IntegerValue(result);
+            ShapeKind detalizationLevel = (ShapeKind)TCollection_AsciiString.IntegerValue(result);
             _context.SetDetalisation(detalizationLevel);
         }
         // Read and set non-manifold flag.
@@ -174,7 +174,7 @@ internal class ShapeProcessor
         for (int i = Math.Max(firstTPItemIndex, 1); i <= transientProcess.MappedCount; ++i)
         {
             ShapeBinder? shapeBinder = transientProcess.MapItem(i) as ShapeBinder;
-            if (shapeBinder is null || shapeBinder.Result().IsNull)
+            if (shapeBinder is null || shapeBinder.Result().IsDefault)
             {
                 continue;
             }
@@ -199,7 +199,7 @@ internal class ShapeProcessor
                 var reShaper = new ReShape();
                 bool hasModifiedEdges = false;
                 // Remember modifications.
-                for (var expSE = new Explorer(originalShape, ShapeType.Edge); expSE.More(); expSE.Next())
+                for (var expSE = new Explorer(originalShape, ShapeKind.Edge); expSE.More(); expSE.Next())
                 {
                     if (modifiedShapesMap.ContainsKey(expSE.Current()))
                     {
@@ -280,7 +280,7 @@ internal class ShapeProcessor
                         {
                             continue;
                         }
-                        Transient? transientResult = finderProcess.FindTransient(subShapeMapper);
+                        Transient? transientResult = (Transient?)finderProcess.FindTransient(subShapeMapper);
                         if (transientResult is null)
                         {
                             continue;

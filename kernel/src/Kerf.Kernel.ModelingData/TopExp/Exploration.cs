@@ -25,9 +25,9 @@ internal static class Exploration
     /// <param name="hearCancel">Kerf: hear the cancellation in force every <see cref="CancelStride"/> sub-shapes met,
     /// for a walk of a shape that may be large (decision 2890).</param>
     /// <exception cref="OperationCanceledException">With <paramref name="hearCancel"/>, the cancellation in force was asked.</exception>
-    public static void MapShapes(in Shape s, ShapeType t, IndexedSet<Shape> m, bool hearCancel = false)
+    public static void MapShapes(in Shape s, ShapeKind t, IndexedSet<Shape> m, bool hearCancel = false)
     {
-        var ex = new Explorer(s, t, ShapeType.Shape, hearCancel);
+        var ex = new Explorer(s, t, ShapeKind.Shape, hearCancel);
         int visits = 0;
         while (ex.More())
         {
@@ -94,14 +94,14 @@ internal static class Exploration
     /// for a walk of a shape that may be large (decision 2890).</param>
     /// <exception cref="OperationCanceledException">With <paramref name="hearCancel"/>, the cancellation in force was asked.</exception>
     public static void MapShapesAndAncestors(in Shape s,
-                                             ShapeType ts,
-                                             ShapeType ta,
+                                             ShapeKind ts,
+                                             ShapeKind ta,
                                              IndexedMap<Shape, NCollection_List<Shape>> m,
                                              bool hearCancel = false)
     {
         int visits = 0;
         // visit ancestors
-        var exa = new Explorer(s, ta, ShapeType.Shape, hearCancel);
+        var exa = new Explorer(s, ta, ShapeKind.Shape, hearCancel);
         while (exa.More())
         {
             // visit shapes
@@ -153,8 +153,8 @@ internal static class Exploration
     /// IsEqual if <paramref name="useOrientation"/>.
     /// </summary>
     public static void MapShapesAndUniqueAncestors(in Shape s,
-                                                   ShapeType ts,
-                                                   ShapeType ta,
+                                                   ShapeKind ts,
+                                                   ShapeKind ta,
                                                    IndexedMap<Shape, NCollection_List<Shape>> m,
                                                    bool useOrientation = false)
     {
@@ -178,7 +178,7 @@ internal static class Exploration
                 var it = new NCollection_List<Shape>.Iterator(list);
                 for (; it.More(); it.Next())
                 {
-                    if (useOrientation ? anc.IsEqual(it.Value()) : anc.IsSame(it.Value()))
+                    if (useOrientation ? anc.IsSameAndOriented(it.Value()) : anc.IsSame(it.Value()))
                     {
                         break;
                     }

@@ -519,7 +519,7 @@ public class GeomGridEval_SurfaceTest
     [Fact]
     public void ConeDispatch()
     {
-        ConicalSurface aCone = new(SurfaceTestUtils.ZAxis(), M_PI / 4, 1.0);
+        ConicalSurface aCone = new(SurfaceTestUtils.ZAxis(), Angle.FromRadians(M_PI / 4), 1.0);
         SurfaceAdaptor anAdaptor = new(aCone);
 
         SurfaceGrid anEval = new(anAdaptor);
@@ -642,7 +642,7 @@ public partial class GeomGridEval_ConeTest
     [Fact]
     public void DerivativeD3()
     {
-        ConicalSurface aCone = new(SurfaceTestUtils.ZAxis(), M_PI / 4, 1.0);
+        ConicalSurface aCone = new(SurfaceTestUtils.ZAxis(), Angle.FromRadians(M_PI / 4), 1.0);
         ConeGrid anEval = new(aCone);
 
         NCollection_Array1<double> aUParams = CreateUniformParams(0.0, 2 * M_PI, 9);

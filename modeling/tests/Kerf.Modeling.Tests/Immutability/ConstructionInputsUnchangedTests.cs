@@ -13,9 +13,9 @@ public class ConstructionInputsUnchangedTests
 {
     private static Box Part() => new(10, 6, 4);
 
-    private static Face Top(Shape part) => part.Faces().OrderBy(Axis.Z).Last();
+    private static Face Top(Shape part) => part.Faces().OrderBy(Axis3D.ZAxis).Last();
 
-    private static Face Side(Shape part) => part.Faces().OrderBy(Axis.X).Last();
+    private static Face Side(Shape part) => part.Faces().OrderBy(Axis3D.XAxis).Last();
 
     private static byte[] Text(Shape shape) => Extras.WriteBRep(shape);
 
@@ -41,10 +41,10 @@ public class ConstructionInputsUnchangedTests
     {
         Box part = Part();
         Face top = Top(part);
-        Shape result = Untouched(part, () => Ops.Extrude(top, 3, new Ops.ExtrudeOptions { Clean = false }).Value);
+        Shape result = Untouched(part, () => Ops.Extrude(top, 3, new ModelExtrudeOptions { Clean = false }).Value);
         Assert.True(Holds(result, top));
         Assert.All(top.Edges(), e => Assert.True(Holds(result, e)));
-        Shape solid = Untouched(part, () => Solid.Extrude(top, new Vector3D(0, 0, 3)));
+        Shape solid = Untouched(part, () => (Solid)global::Kerf.Construction.Sweeps.Extrude(top, new Vector3D(0, 0, 3)).Value.Shape);
         Assert.True(Holds(solid, top));
     }
 
@@ -54,7 +54,7 @@ public class ConstructionInputsUnchangedTests
         // build123d revolves with copy (BRepPrimAPI_MakeRevol's last argument): the solid shares nothing with the face
         Box part = Part();
         Face side = Side(part);
-        Untouched(part, () => Ops.Revolve(side, new Axis(new Point3D(5.0, 20.0, 0.0), new Vector3D(0.0, 0.0, 1.0)), 90, clean: false).Value);
+        Untouched(part, () => Ops.Revolve(side, Axis3D.Through(new Point3D(5.0, 20.0, 0.0), new Vector3D(0.0, 0.0, 1.0)), Angle.FromDegrees(90), new ModelRevolveOptions { Clean = false }).Value);
     }
 
     [Fact]
@@ -62,8 +62,8 @@ public class ConstructionInputsUnchangedTests
     {
         Box part = Part();
         Face top = Top(part);
-        Edge path = Edge.MakeThreePointArc(new Point3D(5, 3, 4), new Point3D(5, 8, 9), new Point3D(5, 13, 4));
-        Untouched(part, () => Ops.Sweep(top, path, new Ops.SweepOptions { Clean = false }).Value);
+        Edge path = new ThreePointArc(new Point3D(5, 3, 4), new Point3D(5, 8, 9), new Point3D(5, 13, 4)).Edge;
+        Untouched(part, () => Ops.Sweep(top, path, new ModelSweepOptions { Clean = false }).Value);
     }
 
     [Fact]
@@ -71,7 +71,7 @@ public class ConstructionInputsUnchangedTests
     {
         Box part = Part();
         Box other = new(4, 4, 4);
-        Shape moved = other.Moved(new Location(new Point3D(0.0, 0.0, 10.0)));
+        Shape moved = other.Moved(Placement.At(new Point3D(0.0, 0.0, 10.0)));
         byte[] otherBefore = Text(other);
         Untouched(part, () => Ops.Loft([Top(part), Top(moved)], clean: false).Value);
         Assert.True(otherBefore.AsSpan().SequenceEqual(Text(other)));

@@ -17,17 +17,17 @@ public class MeshingTests
     public void Triangles_come_as_records_per_face_and_for_the_whole_mesh()
     {
         ShapeMesh mesh = Fixtures.Box().Mesh().Value;
-        Triangle[] all = mesh.GetTriangles();
+        MeshTriangle[] all = mesh.ToTriangleArray();
         Assert.Equal(mesh.TriangleCount, all.Length);
         ReadOnlySpan<int> buffer = mesh.Triangles.Span;
         foreach (FaceMesh face in mesh.Faces)
         {
-            Triangle[] own = face.GetTriangles();
+            MeshTriangle[] own = face.ToTriangleArray();
             Assert.Equal(face.TriangleCount, own.Length);
             for (int i = 0; i < own.Length; i++)
             {
                 int t = face.FirstTriangle + i;
-                Assert.Equal(new Triangle(buffer[3 * t], buffer[3 * t + 1], buffer[3 * t + 2]), own[i]);
+                Assert.Equal(new MeshTriangle(buffer[3 * t], buffer[3 * t + 1], buffer[3 * t + 2]), own[i]);
                 Assert.Equal(own[i] with { A = own[i].A + face.FirstNode, B = own[i].B + face.FirstNode, C = own[i].C + face.FirstNode }, all[t]);
             }
         }
@@ -40,8 +40,8 @@ public class MeshingTests
         double worst = 0;
         foreach (FaceMesh face in mesh.Faces)
         {
-            Point3D[] nodes = face.GetNodes();
-            foreach (Triangle t in face.GetTriangles())
+            Point3D[] nodes = face.ToNodeArray();
+            foreach (MeshTriangle t in face.ToTriangleArray())
             {
                 Point3D a = nodes[t.A], b = nodes[t.B], c = nodes[t.C];
                 Point3D[] samples =
@@ -65,11 +65,11 @@ public class MeshingTests
     {
         // OCCT #1444: 1.42 from the surface for 0.45 asked, and nothing said
         Shape face = Brep.Read(new MemoryStream(Fixtures.Bytes("thin-torus-face"))).Value;
-        ShapeMesh mesh = face.Mesh(new MeshOptions { LinearDeflection = 0.45, AngularDeflection = 0.27, MinSize = 0.2 }).Value;
+        ShapeMesh mesh = face.Mesh(new MeshOptions { LinearDeflection = 0.45, AngularDeflection = Angle.FromRadians(0.27), MinSize = 0.2 }).Value;
         Assert.InRange(Deviation(mesh), 0, 0.45);
 
         // A torus whose grid meets it isn't refined: 26 by 26 quadrilaterals, two triangles each
-        ShapeMesh plain = Solid.Torus(10, 2).Value.Shape.Mesh(new MeshOptions { LinearDeflection = 0.281, AngularDeflection = 0.5 }).Value;
+        ShapeMesh plain = Solid.Torus(10, 2).Value.Shape.Mesh(new MeshOptions { LinearDeflection = 0.281, AngularDeflection = Angle.FromRadians(0.5) }).Value;
         Assert.Equal(2 * 26 * 26, plain.TriangleCount);
         Assert.InRange(Deviation(plain), 0, 0.281);
     }
@@ -80,17 +80,17 @@ public class MeshingTests
         // Decision 1953: 1.70 times the deflection beside the seam, and twice it at the equator at a finer one, where
         // Delaunay took a length along u as 0.64 of what it is; the same 306 and 2,022 triangles now keep within it
         Shape sphere = Solid.Sphere(10).Value.Shape;
-        ShapeMesh coarse = sphere.Mesh(new MeshOptions { LinearDeflection = 0.354, AngularDeflection = 0.5 }).Value;
+        ShapeMesh coarse = sphere.Mesh(new MeshOptions { LinearDeflection = 0.354, AngularDeflection = Angle.FromRadians(0.5) }).Value;
         Assert.Equal(306, coarse.TriangleCount);
         Assert.InRange(Deviation(coarse), 0, 0.354);
 
-        ShapeMesh fine = sphere.Mesh(new MeshOptions { LinearDeflection = 0.05, AngularDeflection = 0.2 }).Value;
+        ShapeMesh fine = sphere.Mesh(new MeshOptions { LinearDeflection = 0.05, AngularDeflection = Angle.FromRadians(0.2) }).Value;
         Assert.Equal(2022, fine.TriangleCount);
         Assert.InRange(Deviation(fine), 0, 0.05);
 
         // A sphere's part on a box: 1.55 times out before
         Shape part = Solid.Box(20, 20, 20).Value.Shape.Fuse(Solid.Sphere(6, new Frame3D(new Point3D(10, 10, 10), new Direction3D(0, 0, 1))).Value.Shape).Value.Shape;
-        Assert.InRange(Deviation(part.Mesh(new MeshOptions { LinearDeflection = 0.1, AngularDeflection = 0.5 }).Value), 0, 0.1);
+        Assert.InRange(Deviation(part.Mesh(new MeshOptions { LinearDeflection = 0.1, AngularDeflection = Angle.FromRadians(0.5) }).Value), 0, 0.1);
     }
 
     [Fact]
@@ -98,19 +98,19 @@ public class MeshingTests
     {
         // OCCT #572, from its STEP file: its seam's pcurves lean by 2e-14, and it had no triangles and a warning
         Shape face = Brep.Read(new MemoryStream(Fixtures.Bytes("cone-leaning-seam"))).Value;
-        Result<ShapeMesh> meshed = face.Mesh(new MeshOptions { LinearDeflection = 0.1, AngularDeflection = 0.5 });
+        Result<ShapeMesh> meshed = face.Mesh(new MeshOptions { LinearDeflection = 0.1, AngularDeflection = Angle.FromRadians(0.5) });
         Assert.Empty(meshed.Diagnostics);
         ShapeMesh mesh = meshed.Value;
         Assert.True(mesh.TriangleCount > 0);
 
         double area = 0;
-        Point3D[] nodes = mesh.Faces[0].GetNodes();
-        foreach (Triangle t in mesh.Faces[0].GetTriangles())
+        Point3D[] nodes = mesh.Faces[0].ToNodeArray();
+        foreach (MeshTriangle t in mesh.Faces[0].ToTriangleArray())
         {
-            area += new Vector3D(nodes[t.A], nodes[t.B]).Crossed(new Vector3D(nodes[t.A], nodes[t.C])).Magnitude / 2;
+            area += new Vector3D(nodes[t.A], nodes[t.B]).Cross(new Vector3D(nodes[t.A], nodes[t.C])).Magnitude / 2;
         }
 
-        Assert.Equal(face.IntegrateArea(), area, face.IntegrateArea() * 0.01);
+        Assert.Equal(face.IntegrateArea().Value, area, face.IntegrateArea().Value * 0.01);
         Assert.InRange(Deviation(mesh), 0, 0.1);
     }
 
@@ -126,7 +126,7 @@ public class MeshingTests
         Assert.Equal(12, mesh.Edges.Count);
         Assert.Equal(12, mesh.TriangleCount);
         Assert.Equal(24, mesh.NodeCount);
-        Assert.Equal(3 * mesh.NodeCount, mesh.Positions.Length);
+        Assert.Equal(3 * mesh.NodeCount, mesh.NodePositions.Length);
         Assert.Equal(3 * mesh.NodeCount, mesh.Normals.Length);
         Assert.Equal(3 * mesh.TriangleCount, mesh.Triangles.Length);
         int nodes = 0, triangles = 0;
@@ -136,8 +136,8 @@ public class MeshingTests
             Assert.Equal(triangles, face.FirstTriangle);
             Assert.Equal(SurfaceKind.Plane, face.Kind);
             Assert.Equal(box.AllFaces().Single(f => f.IsSame(face.Face)).Orientation, face.Face.Orientation);
-            Assert.Equal(face.NodeCount, face.GetNodes().Length);
-            Assert.Equal(face.NodeCount, face.GetSurfaceParameters().Length);
+            Assert.Equal(face.NodeCount, face.ToNodeArray().Length);
+            Assert.Equal(face.NodeCount, face.ToSurfaceParameterArray().Length);
             nodes += face.NodeCount;
             triangles += face.TriangleCount;
         }
@@ -150,8 +150,8 @@ public class MeshingTests
     {
         foreach (Solid solid in new[] { Fixtures.Box(), Fixtures.Cylinder() })
         {
-            ShapeMesh mesh = solid.Mesh(new MeshOptions { LinearDeflection = 0.01, AngularDeflection = 0.1 }).Value;
-            Assert.Equal(solid.IntegrateArea(), MeshArea(mesh), 1e-2 * solid.IntegrateArea());
+            ShapeMesh mesh = solid.Mesh(new MeshOptions { LinearDeflection = 0.01, AngularDeflection = Angle.FromRadians(0.1) }).Value;
+            Assert.Equal(solid.IntegrateArea().Value, MeshArea(mesh), 1e-2 * solid.IntegrateArea().Value);
         }
     }
 
@@ -160,7 +160,7 @@ public class MeshingTests
     {
         Solid box = Fixtures.Box();
         ShapeMesh mesh = box.Mesh().Value;
-        ReadOnlySpan<float> normals = mesh.Normals.Span, positions = mesh.Positions.Span;
+        ReadOnlySpan<float> normals = mesh.Normals.Span, positions = mesh.NodePositions.Span;
         for (int i = 0; i < mesh.NodeCount; i++)
         {
             var n = new Vector3D(normals[3 * i], normals[3 * i + 1], normals[3 * i + 2]);
@@ -178,7 +178,7 @@ public class MeshingTests
         ShapeMesh first = box.Mesh().Value;
         Assert.Equal(before, BrepBytes(box));
         ShapeMesh second = Mesher.Mesh(box).Value;
-        Assert.Equal(first.Positions.ToArray(), second.Positions.ToArray());
+        Assert.Equal(first.NodePositions.ToArray(), second.NodePositions.ToArray());
         Assert.Equal(first.Triangles.ToArray(), second.Triangles.ToArray());
     }
 
@@ -186,7 +186,7 @@ public class MeshingTests
     public void Options_are_checked_and_meshing_can_be_cancelled()
     {
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => new MeshOptions { LinearDeflection = 0 });
-        KernelAssert.Throws<ArgumentOutOfRangeException>(() => new MeshOptions { AngularDeflection = -1 });
+        KernelAssert.Throws<ArgumentOutOfRangeException>(() => new MeshOptions { AngularDeflection = Angle.FromRadians(-1) });
         KernelAssert.Throws<ArgumentException>(() => default(Shape).Mesh());
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
@@ -205,12 +205,12 @@ public class MeshingTests
         double area = 0;
         foreach (FaceMesh face in mesh.Faces)
         {
-            Point3D[] nodes = face.GetNodes();
+            Point3D[] nodes = face.ToNodeArray();
             ReadOnlySpan<int> triangles = face.Triangles.Span;
             for (int i = 0; i < triangles.Length; i += 3)
             {
                 Vector3D u = nodes[triangles[i + 1]] - nodes[triangles[i]], v = nodes[triangles[i + 2]] - nodes[triangles[i]];
-                area += 0.5 * u.Crossed(v).Magnitude;
+                area += 0.5 * u.Cross(v).Magnitude;
             }
         }
 

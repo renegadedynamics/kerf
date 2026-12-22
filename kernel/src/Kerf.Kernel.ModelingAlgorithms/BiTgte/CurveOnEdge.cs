@@ -74,12 +74,12 @@ internal sealed class CurveOnEdge : CurveAdaptorBase
         _type = OtherCurve;
         if (curv.GetType() == global::Kerf.Geometry.CurveKind.Line && conF.GetType() == global::Kerf.Geometry.CurveKind.Circle)
         {
-            Axis3D a1 = curv.Line().Position;
+            Axis3D a1 = curv.Line().Axis;
             Axis3D a2 = conF.Circle().Axis;
             if (a1.IsCoaxial(a2, global::Kerf.Engine.Foundation.Precision.Angular(), global::Kerf.Engine.Foundation.Precision.Confusion()))
             {
                 _type = global::Kerf.Geometry.CurveKind.Circle;
-                _circ = new Circle3D(conF.Circle().Position, 0.0);
+                _circ = new Circle3D(conF.Circle().Frame, 0.0);
             }
         }
     }

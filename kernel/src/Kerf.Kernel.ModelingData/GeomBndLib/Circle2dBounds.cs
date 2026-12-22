@@ -46,7 +46,7 @@ internal sealed class Circle2dBounds : Curve2dBounds.ICurve2dEvaluator
     {
         Box2d box = new();
         double r = circ.Radius;
-        Xy o = circ.Location.XY();
+        Xy o = circ.Origin.XY();
         Xy xd = circ.XAxis.Direction.XY();
         Xy yd = circ.YAxis.Direction.XY();
 
@@ -72,7 +72,7 @@ internal sealed class Circle2dBounds : Curve2dBounds.ICurve2dEvaluator
         global::Kerf.Engine.Geometry.Bounds.BndLib.ReduceForTurns(ref u1, ref u2);
         Box2d box = new();
         double r = circ.Radius;
-        Xy o = circ.Location.XY();
+        Xy o = circ.Origin.XY();
         Xy xd = circ.XAxis.Direction.XY();
         Xy yd = circ.YAxis.Direction.XY();
 

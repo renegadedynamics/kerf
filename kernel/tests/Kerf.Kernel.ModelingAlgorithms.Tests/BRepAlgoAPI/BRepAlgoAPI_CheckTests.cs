@@ -66,7 +66,7 @@ public class BRepAlgoAPI_CheckTests
         Assert.False(aCheck.IsValid);
         Assert.Equal(CheckStatus.NotValid, aCheck.Result().Last().GetCheckStatus());
         Assert.True(aCheck.Result().Last().GetShape1().IsSame(aFace));
-        Assert.True(aCheck.Result().Last().GetShape2().IsNull);
+        Assert.True(aCheck.Result().Last().GetShape2().IsDefault);
     }
 
     [Fact]

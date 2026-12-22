@@ -12,7 +12,7 @@ using Kerf.Modeling;
 public class TaperCheckTests
 {
     private static Result<Part> Tapered(Face face, double length, double taper) =>
-        Extrude([face], length, new ExtrudeOptions { Taper = taper });
+        Extrude([face], length, new ModelExtrudeOptions { Taper = Angle.FromDegrees(taper) });
 
     private static Diagnostic Failed(Result<Part> result, DiagnosticCode code)
     {
@@ -75,7 +75,7 @@ public class TaperCheckTests
     public void A_cross_whose_arms_close_up_fails_saying_how_far_along()
     {
         // build123d's issue #567: arms 1 wide, drawn in by 0.5 at 2·tan 15° > 0.5, close up 0.5 / tan 15° along
-        var cross = (Face.MakeRect(10, 1) + Face.MakeRect(1, 10)).SingleFace();
+        var cross = (global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value + global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value).SingleFace();
         var error = Failed(Tapered(cross, 2, 15), ModelingDiagnostics.TaperChangesShape);
         Assert.Equal(0.5 / Math.Tan(15 * Math.PI / 180), Bound(error), 5);
     }
@@ -98,7 +98,7 @@ public class TaperCheckTests
         // The D's ruled sides measure 5e-8 (its hole's loft was 2.1e-3 off); a caller asking for 1e-9 has it refused, with
         // the figure and the limit, and a limit that isn't a distance is misuse
         var d = TaperProfiles.Letters("D")[0];
-        var strict = Extrude([d], 1, new ExtrudeOptions { Taper = 1, TaperDeviationLimit = 1e-9 });
+        var strict = Extrude([d], 1, new ModelExtrudeOptions { Taper = Angle.FromDegrees(1), MaxTaperDeviation = 1e-9 });
         var error = Failed(strict, ModelingDiagnostics.TaperInexact);
         Assert.Contains("further than the limit of 1E-09 mm", error.Message);
         Assert.Contains("A larger limit accepts the ruled solid as it is", error.Message);
@@ -107,12 +107,12 @@ public class TaperCheckTests
         // Its words name the ruled solid, never a loft it wasn't
         Assert.DoesNotContain("loft", error.Message, StringComparison.OrdinalIgnoreCase);
         // As it does
-        Assert.True(Extrude([d], 1, new ExtrudeOptions { Taper = 1, TaperDeviationLimit = 1e-7 }).IsSuccess);
+        Assert.True(Extrude([d], 1, new ModelExtrudeOptions { Taper = Angle.FromDegrees(1), MaxTaperDeviation = 1e-7 }).IsSuccess);
         Assert.True(error.TryGetValue("largest", out var largest));
         Assert.InRange(largest, 1e-9, 1e-7);
-        Assert.Equal(0.05, ExtrudeOptions.Default.TaperDeviationLimit);
-        Assert.Throws<ArgumentOutOfRangeException>(() => new ExtrudeOptions { TaperDeviationLimit = -1 });
-        Assert.Throws<ArgumentOutOfRangeException>(() => new ExtrudeOptions { TaperDeviationLimit = double.NaN });
+        Assert.Equal(0.05, ModelExtrudeOptions.Default.MaxTaperDeviation);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ModelExtrudeOptions { MaxTaperDeviation = -1 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ModelExtrudeOptions { MaxTaperDeviation = double.NaN });
     }
 
     [Fact]
@@ -123,10 +123,10 @@ public class TaperCheckTests
         // after it; under K3d the P's hole was ruled right and the a's, which the kernel offsets at the far end but not
         // along the length, failed as taper-not-offset. Its outline is now followed exactly with no kernel offset
         // (decision 2937), so every wire is ruled and the plate is built clean
-        var (p, a) = (TaperProfiles.Letters("P")[0].OuterWire(), TaperProfiles.Letters("a")[0].InnerWires()[0]);
+        var (p, a) = (TaperProfiles.Letters("P")[0].OuterWire().Value, TaperProfiles.Letters("a")[0].InnerWires()[0]);
         var (pc, ac) = (p.Center(), a.Center());
-        var plate = Face.MakeRect(40, 20).MakeHoles([p.Moved(new Location(new Point3D(-10 - pc.X, -pc.Y, 0))),
-                                                     a.Moved(new Location(new Point3D(10 - ac.X, -ac.Y, 0)))]);
+        var plate = global::Kerf.Construction.ShapeFactory.WithHoles(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-40 * 0.5, 40 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value, [p.Moved(Placement.At(new Point3D(-10 - pc.X, -pc.Y, 0))).Reversed(),
+                                                     a.Moved(Placement.At(new Point3D(10 - ac.X, -ac.Y, 0)))]).Value;
         TaperRuledTests.Ruled(plate, 1, Math.Atan(0.0001) * 180 / Math.PI, 8e-8);
     }
 
@@ -195,9 +195,9 @@ public class TaperCheckTests
     {
         var t = Math.Tan(taper * Math.PI / 180);
         double volume = 0, perimeters = 0;
-        foreach (var (wire, sign) in new[] { (face.OuterWire(), -1.0) }.Concat(face.InnerWires().Select(w => (w, 1.0))))
+        foreach (var (wire, sign) in new[] { (face.OuterWire().Value, -1.0) }.Concat(face.InnerWires().Select(w => (w, 1.0))))
         {
-            var (area, perimeter, far) = (Face.Make(wire).Area, wire.Length, sign * length * t);
+            var (area, perimeter, far) = (global::Kerf.Construction.ShapeFactory.FromWire(wire).Value.Area, wire.Length, sign * length * t);
             var held = length * (area + perimeter * far / 2 + Math.PI * far * far / 3);
             volume += sign < 0 ? held : -held;
             perimeters += perimeter;
@@ -253,7 +253,7 @@ public class TaperCheckTests
         // The same loop 1° over 1, its sides within 1e-7 of the taper's, and an ellipse, lofted
         var loop = TaperProfiles.ClosedSpline((10, 10), (-10, 10), (-10, -10), (10, -10));
         Assert.Equal(259.4998, Clean(Tapered(loop, 1, 1)).Volume, 4);
-        Assert.Equal(421.3079, Clean(Tapered(Face.Make(Wire.Make(Edge.MakeEllipse(8, 4))), 5, 10)).Volume, 4);
+        Assert.Equal(421.3079, Clean(Tapered(global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Frame3D.XY, 8, 4))).Value]).Value).Value, 5, 10)).Volume, 4);
     }
 
     [Fact]
@@ -262,7 +262,7 @@ public class TaperCheckTests
         // The review's: the stretched spline with a hole of radius 1 at (0, 3.2), 10° over 4, which the widening hole
         // breaks through the wall of. Each wire's sides are ruled and measured on their own, and the hole's solid cut from
         // the outer one's: clean (the outer one's loft was 8e-4 off)
-        var face = TaperProfiles.Stretched().MakeHoles([Wire.MakeCircle(1).Moved(new Location(new Point3D(0, 3.2, 0)))]);
+        var face = global::Kerf.Construction.ShapeFactory.WithHoles(TaperProfiles.Stretched(), [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value.Moved(Placement.At(new Point3D(0, 3.2, 0))).Reversed()]).Value;
         Assert.True(Clean(Tapered(face, 4, 10)).IsValid);
     }
 
@@ -275,8 +275,8 @@ public class TaperCheckTests
         // exactly and ruled (decisions 2936, 2937), it is built clean
         var (d, a) = (TaperProfiles.Letters("D")[0].InnerWires()[0], TaperProfiles.Letters("a")[0].InnerWires()[0]);
         var (dc, ac) = (d.Center(), a.Center());
-        var plate = Face.MakeRect(40, 20).MakeHoles([d.Moved(new Location(new Point3D(-10 - dc.X, -dc.Y, 0))),
-                                                     a.Moved(new Location(new Point3D(10 - ac.X, -ac.Y, 0)))]);
+        var plate = global::Kerf.Construction.ShapeFactory.WithHoles(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-40 * 0.5, 40 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value, [d.Moved(Placement.At(new Point3D(-10 - dc.X, -dc.Y, 0))),
+                                                     a.Moved(Placement.At(new Point3D(10 - ac.X, -ac.Y, 0)))]).Value;
         TaperRuledTests.Ruled(plate, 1, Math.Atan(0.013) * 180 / Math.PI, 8e-8);
     }
 
@@ -303,21 +303,13 @@ public class TaperCheckTests
         // collapse" (the kernel's offset of the outline leaves nothing at any distance); the outline is now worked out by
         // hand, and the corner said to part (decision 2936), not the shape to change: the true inward offset, rounding the
         // neck, would go on until the neck's width is gone, at d = 1.658
-        var error = Failed(Tapered(TaperProfiles.Peanut(), 1.5, 45), ModelingDiagnostics.TaperCornerUnmet);
+        var error = Failed(Tapered(TaperProfiles.Peanut(), 1.5, 45), ModelingDiagnostics.TaperCornerGap);
         Assert.Equal(0.5, Bound(error), 6);
         Assert.Contains("they no longer meet", error.Message);
         Assert.Matches(@"at the corner at \(2\.5, -?1\.65831, 0\) of face 0's outline", error.Message);
         // Short of it, and widening, it builds right
         Assert.True(Tapered(TaperProfiles.Peanut(), 0.45, 45).IsSuccess);
         Assert.True(Tapered(TaperProfiles.Peanut(), 1.5, -45).IsSuccess);
-    }
-
-    [Fact]
-    public void The_shorthand_throws_the_same_failure()
-    {
-        var e = Assert.Throws<ModelingException>(() => Solid.ExtrudeTaper(TaperProfiles.ChamferedRectangle(), new Vector3D(0, 0, 2), 45));
-        Assert.Equal(ModelingDiagnostics.TaperChangesShape, e.Error.Code);
-        Assert.StartsWith("tapered extrude failed: ", e.Message);
     }
 
     [Fact]
@@ -344,7 +336,7 @@ public class TaperCheckTests
         const double turn = 1e-7;
         var h = turn / (1.0 / 2 + 1.0 / 18);
         Point3D P(double x, double y) => new(x, y, 0);
-        var face = Face.Make(Wire.MakePolygon([P(-10, 0), P(-8, h), P(10, 0), P(10, 10), P(-10, 10)]));
+        var face = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([P(-10, 0), P(-8, h), P(10, 0), P(10, 10), P(-10, 10)], closed: true).Value).Value;
         var part = Tapered(face, 3, 45).Value;
         Assert.True(part.IsValid);
         // The rectangle's 366, and the bent profile's own figure (Steiner's, from its corners), agree within the tolerance
@@ -369,7 +361,7 @@ public class TaperCheckTests
         // The same bend 1e-4 high: a corner, its short side drawn in shrinking away 2 / (1 + tan(φ/2)) along, about 2, so
         // 45° over 1.5 builds and over 3 fails there
         Point3D P(double x, double y) => new(x, y, 0);
-        var face = Face.Make(Wire.MakePolygon([P(-10, 0), P(-8, 1e-4), P(10, 0), P(10, 10), P(-10, 10)]));
+        var face = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([P(-10, 0), P(-8, 1e-4), P(10, 0), P(10, 10), P(-10, 10)], closed: true).Value).Value;
         Assert.True(Tapered(face, 1.5, 45).Value.IsValid);
         var error = Failed(Tapered(face, 3, 45), ModelingDiagnostics.TaperChangesShape);
         Assert.Equal(2, Bound(error), 3);
@@ -390,19 +382,19 @@ public class TaperCheckTests
     public void Ordinary_tapers_are_built_as_before()
     {
         // A square, a plate with a hole, a disc, a rounded square and an ellipse, each against its own figure
-        var square = Tapered(Face.MakeRect(10, 10), 5, 10).Value;
+        var square = Tapered(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value, 5, 10).Value;
         Assert.Equal(PolygonTaper(100, 40, 4, 5, 10), square.Volume, 6);
         var t = Math.Tan(10 * Math.PI / 180);
-        var disc = Tapered(Face.Make(Wire.MakeCircle(5)), 5, 10).Value;
+        var disc = Tapered(global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 5)).Value]).Value).Value, 5, 10).Value;
         var top = 5 - 5 * t;
         Assert.Equal(Math.PI * 5 / 3 * (25 + 5 * top + top * top), disc.Volume, 6);
-        var plate = Tapered(Face.MakeRect(20, 12).MakeHoles([Wire.MakeCircle(3)]), 2, 10).Value;
+        var plate = Tapered(global::Kerf.Construction.ShapeFactory.WithHoles(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-12 * 0.5, 12 * 0.5)), checkResult: true).Value, [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 3)).Value]).Value.Reversed()]).Value, 2, 10).Value;
         var hole = Math.PI * 2 / 3 * (9 + 3 * (3 + 2 * t) + (3 + 2 * t) * (3 + 2 * t));
         Assert.Equal(PolygonTaper(240, 64, 4, 2, 10) - hole, plate.Volume, 6);
         // Steiner's formula for a smooth convex outline drawn in by d: A − P·d + π·d²
-        var ellipse = Face.Make(Wire.Make(Edge.MakeEllipse(8, 4)));
+        var ellipse = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Frame3D.XY, 8, 4))).Value]).Value).Value;
         var e = Tapered(ellipse, 5, 10).Value;
-        var p = ellipse.OuterWire().Length;
+        var p = ellipse.OuterWire().Value.Length;
         Assert.Equal(ellipse.Area * 5 - p * t * 25 / 2 + Math.PI * t * t * 125 / 3, e.Volume, 5);
     }
 }

@@ -31,9 +31,9 @@ public static partial class Shape2DExtensions
             Shape sum;
             try
             {
-                sum = Shell.Make(faces);
+                sum = ShellExtensions.MakeFromFaces(faces.ToList(), Constants.Tolerance);
             }
-            catch (Exception e) when (Failures.IsKernelFailure(e) || e is ArgumentException or InvalidOperationException)
+            catch (Exception e) when (Failures.IsFailure(e) || e is ArgumentException or InvalidOperationException)
             {
                 throw new ArgumentException(
                     "Unable to sew faces into a single connected Shell - faces must meet along shared edges, "
@@ -81,7 +81,7 @@ public static partial class Shape2DExtensions
                     return sides[0];
                 // Try to make a shell
                 var shell = TopoUtil.SewFaces(sides.Select(s => s));
-                return shell.IsShell() ? (shell) : Compound.Make(sides);
+                return shell.IsShell() ? (shell) : TopoUtil.MakeCompoundOf(sides);
             }
 
             // Split each perimeter edge where it crosses a seam, so the pieces lie in one patch of the surface
@@ -107,7 +107,7 @@ public static partial class Shape2DExtensions
             }
 
             var constructor = Failures.Get(FeatureOperations.SplitAlong(self.AsShape(), perimeterEdges), () => "split");
-            List<Shape> Sides(IEnumerable<Face> list) => [.. list.Where(s => !s.IsNull).Select(s => (s))];
+            List<Shape> Sides(IEnumerable<Face> list) => [.. list.Where(s => !s.IsDefault).Select(s => (s))];
             Shape left, right;
             left = ProcessSides(Sides(constructor.Left));
             right = ProcessSides(Sides(constructor.Right));
@@ -121,7 +121,7 @@ public static partial class Shape2DExtensions
         }
 
         /// <summary>The points where an axis meets the surface, nearest the axis's start first, each with the surface normal there.</summary>
-        public IReadOnlyList<(Point3D Point, Vector3D Normal)> FindIntersectionPoints(Axis other, double tolerance = Constants.Tolerance) =>
+        public IReadOnlyList<(Point3D Point, Vector3D Normal)> FindIntersectionPoints(Axis3D other, double tolerance = Constants.Tolerance) =>
             SurfaceIntersection.FindPoints(self.AsShape(), other, tolerance);
 
         internal ShapeList<Shape>? IntersectCoreOfShape2D(object other, double tolerance, bool includeTouched)
@@ -131,8 +131,8 @@ public static partial class Shape2DExtensions
             // Trim infinite edges before OCCT operations
             if (TopoUtil.Typed(shape) is Edge { IsInfinite: true } infinite)
             {
-                var box = self.Bounds(optimal: false);
-                shape = infinite.TrimInfinite(box.Diagonal + (infinite.Center() - box.Center()).Magnitude);
+                var box = self.BoxWithWarnings(optimal: false);
+                shape = infinite.TrimInfinite(box.Diagonal + (infinite.Center() - box.Center).Magnitude);
             }
             switch (TopoUtil.Typed(shape))
             {
@@ -144,16 +144,16 @@ public static partial class Shape2DExtensions
                     results.AddRange(commonFaces);
                     ShapeList<Shape> sectionEdges;
                     // The section's vertices are boundary contacts (touches), not intersections
-                    sectionEdges = new ShapeList<Shape>(ShapeExtensions.BoolOpList([self.AsShape()], [surface.AsShape()], BooleanKind.Section).OfType<Edge>().Upcast()).Expand();
+                    sectionEdges = new ShapeList<Shape>(ShapeExtensions.BoolOpList([self.AsShape()], [surface.AsShape()], BooleanKind.Section).OfType<Edge>().AsShapes()).Expand();
                     if (commonFaces.Count == 0)
                         results.AddRange(sectionEdges);
                     else
                     {
                         // Leave out edges on the boundary of the overlap, which aren't crossings
-                        var commonEdges = commonFaces.SelectMany(f => f.Edges()).Select(ce => (Edge: ce, Box: ce.Bounds(optimal: false))).ToList();
+                        var commonEdges = commonFaces.SelectMany(f => f.Edges()).Select(ce => (Edge: ce, Box: ce.BoxWithWarnings(optimal: false))).ToList();
                         foreach (var edge in sectionEdges)
                         {
-                            var box = edge.Bounds(optimal: false);
+                            var box = edge.BoxWithWarnings(optimal: false);
                             if (!commonEdges.Any(ce => box.IntersectsNear(ce.Box, tolerance) && edge.DistanceTo(ce.Edge) <= tolerance))
                                 results.Add(edge);
                         }
@@ -216,7 +216,7 @@ public static partial class Shape2DExtensions
             var foundVertices = new List<Vertex>();
             // All contact points (vertex-vertex, vertex-edge, vertex-face), with high precision to avoid duplicates
             var distance = self.AsShape().Distance(other, new DistanceOptions { Deflection = tolerance * 1e-3 });
-            if (distance.TryGetValue(out var extrema) && extrema.Value <= tolerance)
+            if (distance.TryKeep(out var extrema) && extrema.Value <= tolerance)
             {
                 var selfEdges = self.Edges();
                 var otherEdges = other.Edges();
@@ -224,10 +224,10 @@ public static partial class Shape2DExtensions
                 var otherVertices = other.Vertices();
                 foreach (var solution in extrema.Solutions)
                 {
-                    var (p1, p2) = (solution.OnA, solution.OnB);
+                    var (p1, p2) = (solution.PointOnA, solution.PointOnB);
                     if (p1.DistanceTo(p2) > tolerance)
                         continue;
-                    var vertex = Vertex.Make(p1.X, p1.Y, p1.Z);
+                    var vertex = Kerf.Construction.ShapeFactory.VertexAt(new Point3D(p1.X, p1.Y, p1.Z));
                     if (IsDuplicate(vertex, foundVertices))
                         continue;
                     // Skip edge-edge crossings, but keep corner touches
@@ -262,12 +262,12 @@ public static partial class Shape2DExtensions
             var options = new OffsetOptions
             {
                 Tolerance = Constants.Tolerance,
-                Intersection = true,
+                IntersectAllFaces = true,
                 Join = JoinKind.Intersection,
                 RemoveInternalEdges = true,
             };
             var offsetResult = self.AsShape().Offset(amount, options);
-            if (!offsetResult.TryGetValue(out var built) || built.Shape.IsNull)
+            if (!offsetResult.TryKeep(out var built) || built.Shape.IsDefault)
                 throw Failures.Expected(ModelingDiagnostics.OffsetFailed, $"The offset of the {typeof(TSelf).Name} by {Formatting.Number(amount)} failed.",
                                         offsetResult);
             var offset = built.Shape;
@@ -316,7 +316,7 @@ public static class Shape2DOperators
         {
             if (shape.IsEmpty)
                 throw new InvalidOperationException("Invalid Shape");
-            return shape.AsShape().Complemented().As<T>();
+            return shape.AsShape().WithComplementedOrientation().As<T>();
         }
     }
 }
@@ -329,6 +329,6 @@ public static class Shape2DOperations
         /// <summary>
         /// The face or shell offset along its own normals (see <see cref="IShape2D"/>): a positive amount follows the normal.
         /// </summary>
-        public T Offset(double amount) => TopoUtil.Rewrap(shape, shape.OffsetCore(amount));
+        public T Offset(double amount) => Failures.Step(() => TopoUtil.Rewrap(shape, shape.OffsetCore(amount)));
     }
 }

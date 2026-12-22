@@ -97,7 +97,7 @@ public class gp_VecTest
     {
         Vector3D aVx = new(1.0, 0.0, 0.0);
         Vector3D aVy = new(0.0, 1.0, 0.0);
-        Vector3D aCross = aVx.Crossed(aVy);
+        Vector3D aCross = aVx.Cross(aVy);
         Assert.Equal(0.0, aCross.X, global::Kerf.Engine.Foundation.Precision.Confusion());
         Assert.Equal(0.0, aCross.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
         Assert.Equal(1.0, aCross.Z, global::Kerf.Engine.Foundation.Precision.Confusion());
@@ -118,7 +118,7 @@ public class gp_VecTest
         Vector3D aV2 = new(0.0, 1.0, 0.0);
         Vector3D aV3 = new(0.0, 0.0, 1.0);
         // Triple scalar product of orthogonal unit vectors = 1
-        Assert.Equal(1.0, aV1.DotCross(aV2, aV3), global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(1.0, aV1.ScalarTripleProduct(aV2, aV3), global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
     [Fact]
@@ -126,7 +126,7 @@ public class gp_VecTest
     {
         Vector3D aVec = new(3.0, 4.0, 0.0);
         Assert.Equal(5.0, aVec.Magnitude, global::Kerf.Engine.Foundation.Precision.Confusion());
-        Assert.Equal(25.0, aVec.SquareMagnitude, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(25.0, aVec.MagnitudeSquared, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
     [Fact]
@@ -144,7 +144,7 @@ public class gp_VecTest
     {
         Vector3D aV1 = new(1.0, 0.0, 0.0);
         Vector3D aV2 = new(0.0, 1.0, 0.0);
-        Assert.Equal(M_PI_2, aV1.AngleTo(aV2), global::Kerf.Engine.Foundation.Precision.Angular());
+        Assert.Equal(M_PI_2, aV1.AngleTo(aV2).Radians, global::Kerf.Engine.Foundation.Precision.Angular());
     }
 
     [Fact]
@@ -152,7 +152,7 @@ public class gp_VecTest
     {
         Vector3D aV1 = new(1.0, 0.0, 0.0);
         Vector3D aV2 = new(5.0, 0.0, 0.0);
-        Assert.True(aV1.IsParallel(aV2, global::Kerf.Engine.Foundation.Precision.Angular()));
+        Assert.True(aV1.IsParallel(aV2, Kerf.Geometry.Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
     }
 
     [Fact]
@@ -160,7 +160,7 @@ public class gp_VecTest
     {
         Vector3D aV1 = new(1.0, 0.0, 0.0);
         Vector3D aV2 = new(0.0, 1.0, 0.0);
-        Assert.True(aV1.IsNormal(aV2, global::Kerf.Engine.Foundation.Precision.Angular()));
+        Assert.True(aV1.IsNormal(aV2, Kerf.Geometry.Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
     }
 
     [Fact]
@@ -168,7 +168,7 @@ public class gp_VecTest
     {
         Vector3D aV1 = new(1.0, 0.0, 0.0);
         Vector3D aV2 = new(-3.0, 0.0, 0.0);
-        Assert.True(aV1.IsOpposite(aV2, global::Kerf.Engine.Foundation.Precision.Angular()));
+        Assert.True(aV1.IsOpposite(aV2, Kerf.Geometry.Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
     }
 
     [Fact]
@@ -187,7 +187,7 @@ public class gp_VecTest
         Vector3D aV1 = new(1.0, 0.0, 0.0);
         Vector3D aV2 = new(0.0, 1.0, 0.0);
         Vector3D aResult = new();
-        aResult = Vector3D.LinearForm(2.0, aV1, 3.0, aV2);
+        aResult = Vector3D.LinearCombination(2.0, aV1, 3.0, aV2);
         Assert.Equal(2.0, aResult.X, global::Kerf.Engine.Foundation.Precision.Confusion());
         Assert.Equal(3.0, aResult.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
         Assert.Equal(0.0, aResult.Z, global::Kerf.Engine.Foundation.Precision.Confusion());

@@ -83,7 +83,7 @@ internal partial class FilletBuilderBase
         Curve3D? crv3d1 = null;
         if (pc1 is not null)
         {
-            crv3d1 = surfcoin.VIso(vFirst);
+            crv3d1 = surfcoin.VIsoCurve(vFirst);
         }
         Point2D pd1 = new(uFirst, vFirst), pf1 = new(uLast, vFirst);
         Line2D lfil1 = new(pd1, new Direction2D(new Vector2D(pd1, pf1)));
@@ -101,9 +101,9 @@ internal partial class FilletBuilderBase
             ChFi3d_SameParameter(hcS1, ref c2dtrim, s1, _tolapp3d, out tolreached);
             c2dtrim.Value(w).Coord(out x, out y);
             s1.D1(x, y, out p, out du, out dv);
-            Vector3D nf = du.Crossed(dv);
+            Vector3D nf = du.Cross(dv);
             surfcoin.D1(w, vFirst, out p, out du, out dv);
-            Vector3D ns = du.Crossed(dv);
+            Vector3D ns = du.Cross(dv);
             if (nf.Dot(ns) > 0.0)
             {
                 tra1 = Reversed;
@@ -122,7 +122,7 @@ internal partial class FilletBuilderBase
         Curve3D? crv3d2 = null;
         if (pc2 is not null)
         {
-            crv3d2 = surfcoin.VIso(vLast);
+            crv3d2 = surfcoin.VIsoCurve(vLast);
         }
         Point2D pd2 = new(uFirst, vLast), pf2 = new(uLast, vLast);
         Line2D lfil2 = new(pd2, new Direction2D(new Vector2D(pd2, pf2)));
@@ -135,9 +135,9 @@ internal partial class FilletBuilderBase
             ChFi3d_SameParameter(hcS2, ref c2dtrim, s2, _tolapp3d, out tolreached);
             c2dtrim.Value(w).Coord(out x, out y);
             s2.D1(x, y, out p, out du, out dv);
-            Vector3D np = du.Crossed(dv);
+            Vector3D np = du.Cross(dv);
             surfcoin.D1(w, vLast, out p, out du, out dv);
-            Vector3D ns = du.Crossed(dv);
+            Vector3D ns = du.Cross(dv);
             if (np.Dot(ns) < 0.0)
             {
                 tra2 = Reversed;
@@ -270,7 +270,7 @@ internal partial class FilletBuilderBase
         {
             Point3D p11 = new(), p21 = new();
             p11 = surf.Pole(1, 1);
-            p21 = surf.Pole(surf.UPoleCount, 1);
+            p21 = surf.Pole(surf.UControlPointCount, 1);
             if (p11.DistanceTo(p21) > eps)
             {
                 // to avoid extending surface with singular boundary
@@ -281,8 +281,8 @@ internal partial class FilletBuilderBase
         if (length2 > eps)
         {
             Point3D p12 = new(), p22 = new();
-            p12 = surf.Pole(1, surf.VPoleCount);
-            p22 = surf.Pole(surf.UPoleCount, surf.VPoleCount);
+            p12 = surf.Pole(1, surf.VControlPointCount);
+            p22 = surf.Pole(surf.UControlPointCount, surf.VControlPointCount);
             if (p12.DistanceTo(p22) > eps)
             {
                 // to avoid extending surface with singular boundary
@@ -299,15 +299,15 @@ internal partial class FilletBuilderBase
             p11 = lin.StartPointOnFirst().Value();
             p21 = lin.StartPointOnSecond().Value();
             surf.SetPole(1, 1, p11);
-            surf.SetPole(surf.UPoleCount, 1, p21);
+            surf.SetPole(surf.UControlPointCount, 1, p21);
         }
         if (!ext2)
         {
             Point3D p12 = new(), p22 = new();
             p12 = lin.EndPointOnFirst().Value();
             p22 = lin.EndPointOnSecond().Value();
-            surf.SetPole(1, surf.VPoleCount, p12);
-            surf.SetPole(surf.UPoleCount, surf.VPoleCount, p22);
+            surf.SetPole(1, surf.VControlPointCount, p12);
+            surf.SetPole(surf.UControlPointCount, surf.VControlPointCount, p22);
         }
 
         data.ChangeSurf(dStr.AddSurface(new DsSurface(surf, tolget3d)));
@@ -331,7 +331,7 @@ internal partial class FilletBuilderBase
         }
 
         // The SurfData is filled in what concerns S1,
-        Curve3D? crv3d1 = surf.UIso(uon1);
+        Curve3D? crv3d1 = surf.UIsoCurve(uon1);
         Point2D pori1 = new(uon1, 0.0);
         Line2D lfil1 = new(pori1, Constants.DY2d());
         Curve2D? pCurveOnSurf = new LineCurve2D(lfil1);
@@ -397,7 +397,7 @@ internal partial class FilletBuilderBase
         fint1.SetInterference(index1OfCurve, traOn1, pCurveOnFace, pCurveOnSurf);
 
         // SurfData is filled in what concerns S2,
-        Curve3D? crv3d2 = surf.UIso(uon2);
+        Curve3D? crv3d2 = surf.UIsoCurve(uon2);
         Point2D pori2 = new(uon2, 0.0);
         Line2D lfil2 = new(pori2, Constants.DY2d());
         pCurveOnSurf = new LineCurve2D(lfil2);
@@ -499,7 +499,7 @@ internal partial class FilletBuilderBase
             Vector3D du1 = new(), du2 = new(), dv1 = new(), dv2 = new();
 
             sref.D1(puv.X, puv.Y, out p, out du1, out dv1);
-            du1 = du1.Crossed(dv1);
+            du1 = du1.Cross(dv1);
 
             if (or1 == global::Kerf.Topology.Orientation.Reversed)
             {
@@ -507,7 +507,7 @@ internal partial class FilletBuilderBase
             }
 
             surf.D1(uFirst, param, out p, out du2, out dv2);
-            du2 = du2.Crossed(dv2);
+            du2 = du2.Cross(dv2);
 
             if (du1.Magnitude <= tolget3d || du2.Magnitude <= tolget3d)
             {
@@ -1381,7 +1381,7 @@ internal partial class FilletBuilderBase
                     // but we are to continue if there are no more faces on the side with arc
                     // check this condition
                     CommonPoint cp = debarc1 ? data.VertexFirstOnS1() : data.VertexFirstOnS2();
-                    if (cp.IsOnArc && bif.IsNull)
+                    if (cp.IsOnArc && bif.IsDefault)
                     {
                         backwContinueFailed = false;
                     }
@@ -1501,7 +1501,7 @@ internal partial class FilletBuilderBase
                     // but we are to continue if there are no more faces on the side with arc
                     // check this condition
                     CommonPoint cp = finarc1 ? data.VertexLastOnS1() : data.VertexLastOnS2();
-                    if (cp.IsOnArc && bif.IsNull)
+                    if (cp.IsOnArc && bif.IsDefault)
                     {
                         forwContinueFailed = false;
                     }

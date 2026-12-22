@@ -2,7 +2,7 @@ using System.Collections.Immutable;
 
 namespace Kerf.Sketching;
 
-public static partial class SketchCodes
+public static partial class SketchingDiagnostics
 {
     /// <summary>
     /// Constraints that can't all hold (an error): <c>sketching.conflicting</c>. The message and the issue name the
@@ -37,7 +37,7 @@ public static partial class SketchCodes
     public static DiagnosticCode Ambiguous { get; } = new("sketching.ambiguous");
 
     /// <summary>
-    /// Another answer of the sketch may lie within the distance asked (<see cref="SketchSolveOptions.OtherAnswerWithin"/>; a
+    /// Another answer of the sketch may lie within the distance asked (<see cref="SketchSolveOptions.AlternativeSolutionDistance"/>; a
     /// warning): <c>sketching.other-answer-near</c>. The solution's equations only just tell it from another answer, so a
     /// small change of a value, or a step of a solve that follows geometry, could give the other. It carries the distance
     /// asked (<see cref="SketchValues.Within"/>) and, where it can be estimated, how far the other answer is

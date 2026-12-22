@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Kerf.Booleans;
 using Kerf.Healing;
 using Kerf.Measurement;
 
@@ -20,7 +21,7 @@ namespace Kerf.Modeling;
 /// Inside the layer a failure travels as a <see cref="ModelingException"/>, an <see cref="InvalidOperationException"/>
 /// (decision 2008), holding its diagnostics (<see cref="Failed"/>), its message the first error's, its inner exception the
 /// kernel's own. The public operations that can fail as a caller should expect
-/// (<see cref="Operations"/>, the algebra's <c>Add</c>, <c>Subtract</c> and <c>Common</c>, the importers) catch it with
+/// (<see cref="Operations"/>, the algebra's <c>Add</c>, <c>Subtract</c> and <c>Intersect</c>, the importers) catch it with
 /// <see cref="Try{T}"/> and return a failed <see cref="Result{T}"/>; the shorthands that can't return a result (the
 /// operators, the objects' constructors, the topological shapes' methods) let it escape, as reading a failed result's
 /// value would. The modelling layer's own misuse errors (build123d's ArgumentException and
@@ -40,7 +41,7 @@ internal static class Failures
         {
             return operation();
         }
-        catch (Exception e) when (IsKernelFailure(e))
+        catch (ModelingException e)
         {
             throw In(what(), e);
         }
@@ -53,19 +54,19 @@ internal static class Failures
         {
             operation();
         }
-        catch (Exception e) when (IsKernelFailure(e))
+        catch (ModelingException e)
         {
             throw In(what(), e);
         }
     }
 
     /// <summary>
-    /// Whether an exception is a failure of the kernel's (its own exceptions, or one this class made from them), as the
-    /// modelling layer's best-effort paths catch.
+    /// Whether an exception is a failure (<see cref="Failed"/>): what the layer's best-effort paths catch. Since 0.11 the
+    /// kernel throws no expected failure (its members return results, kernel decisions 3008 and 3010) and an argument
+    /// exception is the caller's broken precondition, so the kernel's refusals of arguments are no longer read here (decision
+    /// 60004). The kernel's own failures a few of its members still let out where the geometry can't be made (unit MOB's
+    /// list) are Kerf's bugs (<see cref="Diagnostic.Whose(Exception)"/>) and reach the caller as they were thrown.
     /// </summary>
-    internal static bool IsKernelFailure(Exception e) => IsFailure(e) || Diagnostic.IsKernelFailure(e) || IsKernelArgumentError(e);
-
-    /// <summary>Whether an exception is a failure this class made (<see cref="Failed"/>).</summary>
     internal static bool IsFailure(Exception e) => e is ModelingException;
 
     /// <summary>A failure's diagnostics (<see cref="Failed"/>), or none if the exception isn't one.</summary>
@@ -90,49 +91,80 @@ internal static class Failures
         return new ModelingException(message, diagnostics, inner);
     }
 
-    // The kernel's public API checks its arguments first (ArgumentException) where OCCT's own checks came later, as its
-    // failures (Standard_DomainError): an argument the kernel refuses is the kernel's failure, said in context as one.
-    // The kernel's argument exceptions are types of its own, so this doesn't depend on which frame threw: once the JIT
-    // inlines a small kernel check into the layer's code, its throw comes from the layer's frame (decision 2028)
-    private static bool IsKernelArgumentError(Exception e) => Diagnostic.IsKernelArgumentError(e);
-
-    /// <summary>A refused argument's diagnostic: <c>kernel.invalid-argument</c>, with the kernel's message.</summary>
-    private static Diagnostic ArgumentDiagnostic(ArgumentException e)
-    {
-        var message = e.ParamName is { } name ? e.Message.Replace($" (Parameter '{name}')", "", StringComparison.Ordinal) : e.Message;
-        var newline = message.IndexOf('\n');
-        return Diagnostic.Error(InvalidArgument, newline < 0 ? message : message[..newline].TrimEnd());
-    }
-
-    private static DiagnosticCode InvalidArgument => ModelingDiagnostics.KernelInvalidArgument;
-
     /// <summary>
     /// A kernel operation's value, or, if it failed, a failure with its diagnostics that says what was being done
-    /// (<paramref name="what"/>, only formatted on failure). Its warnings aren't read.
+    /// (<paramref name="what"/>, only formatted on failure). Its warnings are raised for the step running
+    /// (<see cref="WarningLog"/>): no kernel result's warning is dropped (decision 3033; K-15 gap G7).
     /// </summary>
-    internal static T Get<T>(Result<T> result, Func<string> what) =>
-        result.TryGetValue(out var value) ? value : throw In(what(), Failed(result.Diagnostics).Carrying(result));
-
-    /// <summary>As <see cref="Get{T}"/>, raising the operation's warnings (<see cref="Warnings"/>).</summary>
-    internal static T GetWarned<T>(Result<T> result, Func<string> what)
+    internal static T Get<T>(Result<T> result, Func<string> what)
     {
-        var value = Get(result, what);
-        foreach (var diagnostic in result.Diagnostics)
-            if (!diagnostic.IsError)
-                Warnings.Note(diagnostic);
+        if (!result.TryGetValue(out var value))
+            throw In(what(), Failed(result.Diagnostics).Carrying(result));
+        RaiseWarnings(result.Diagnostics);
         return value;
     }
 
     /// <summary>
-    /// As <see cref="Get{T}"/>, raising the operation's warnings (<see cref="Warnings"/>) with their codes, for an
-    /// operation that returns no result of its own to carry them (a mesh's <c>meshing.deflection-exceeded</c>).
+    /// As <see cref="Get{T}"/>, for a kernel sweep: its word that the frame asked failed and another was used
+    /// (<c>construction.swept-with-frenet</c>, <c>construction.swept-with-discrete</c>) is raised as the layer's
+    /// <see cref="ModelingDiagnostics.SweepFrameChanged"/>, keeping its words, shapes and values, and its other warnings as
+    /// they are: each warning under one code (decision 3033).
     /// </summary>
-    internal static T GetWarnedWithCodes<T>(Result<T> result, Func<string> what)
+    internal static T GetSwept<T>(Result<T> result, Func<string> what)
     {
-        var value = Get(result, what);
-        foreach (var diagnostic in result.Diagnostics)
+        static bool IsFrame(Diagnostic d) =>
+            !d.IsError && (d.Code == global::Kerf.Construction.ConstructionDiagnostics.SweptWithFrenet || d.Code == global::Kerf.Construction.ConstructionDiagnostics.SweptWithDiscrete);
+        if (result.TryGetValue(out var value) && result.Diagnostics.Any(IsFrame))
+            result = Result<T>.Success(value, [.. result.Diagnostics.Select(d => IsFrame(d) ? d with { Code = ModelingDiagnostics.SweepFrameChanged } : d)]);
+        return Get(result, what);
+    }
+
+    /// <summary>
+    /// A kernel result's value, if it succeeded, its warnings raised for the step running as <see cref="Get{T}"/> raises
+    /// them; a failure is the caller's to say. For the kernel results the layer reads directly, where a failure is turned
+    /// into its own words or a fallback (decision 3033's list).
+    /// </summary>
+    internal static bool TryKeep<T>(this Result<T> result, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out T value)
+    {
+        if (!result.TryGetValue(out value))
+            return false;
+        RaiseWarnings(result.Diagnostics);
+        return true;
+    }
+
+    /// <summary>
+    /// A successful kernel result's warnings, raised for the step running: for a result read before the step knew it would
+    /// use it (a trial kept), raised once it is used (decision 3033's list).
+    /// </summary>
+    internal static void Keep<T>(Result<T> result)
+    {
+        if (result.IsSuccess)
+            RaiseWarnings(result.Diagnostics);
+    }
+
+    // The warnings among a successful kernel result's diagnostics, raised for the step running
+    private static void RaiseWarnings(ImmutableArray<Diagnostic> diagnostics)
+    {
+        foreach (var diagnostic in diagnostics)
             if (!diagnostic.IsError)
-                Warnings.Warn(diagnostic);
+                WarningLog.Raise(diagnostic);
+    }
+
+    /// <summary>
+    /// The value of a kernel member that returns a result where it threw its failure before 0.11 (a measure, a box, a point
+    /// by length: kernel decision 3008), or, if it failed, that failure thrown as the kernel's exception was: not yet said
+    /// in context, so the operation round it (<see cref="Doing{T}(Func{string}, Func{T})"/>, <see cref="Building{T}"/>,
+    /// <see cref="Try{T}"/>) says it in its own words, as it said the kernel's, and a caller with none round it meets the
+    /// kernel's diagnostics as they are, in a <see cref="ModelingException"/>. A success's warnings are raised for the step
+    /// running (<see cref="WarningLog"/>), as <see cref="Get{T}"/> raises them: a fit kept past its tolerance, which threw
+    /// before 0.11 and is the result's warning since, is carried by what the step makes, or, in a member whose value can't
+    /// carry it (a measure, a point), is thrown as the failure it threw before 0.11 (decision 3031).
+    /// </summary>
+    internal static T ValueOrFailure<T>(this Result<T> result)
+    {
+        if (!result.TryGetValue(out var value))
+            throw new ModelingException(Failed(result.Diagnostics).Message, result.Diagnostics, null) { Unsaid = true };
+        RaiseWarnings(result.Diagnostics);
         return value;
     }
 
@@ -146,13 +178,13 @@ internal static class Failures
     /// <summary>
     /// Whether <paramref name="point"/> is inside <paramref name="shape"/>, outside it or on it; where the kernel's classifier
     /// couldn't decide (every line it tried touches a B-spline or Bézier face, kernel decision 2941), the failure
-    /// <see cref="ModelingDiagnostics.ClassificationUnknown"/>, never a guess.
+    /// <see cref="MeasurementDiagnostics.ClassificationUnknown"/>, never a guess.
     /// </summary>
     internal static Containment Classified(in Shape shape, Point3D point, double tolerance)
     {
-        Containment state = shape.ClassifyPoint(point, tolerance);
+        Containment state = shape.ClassifyPoint(point, tolerance).ValueOrFailure();
         return state != Containment.Unknown ? state
-            : throw Expected(ModelingDiagnostics.ClassificationUnknown, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            : throw Expected(MeasurementDiagnostics.ClassificationUnknown, string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"Whether the point ({point.X:G9}, {point.Y:G9}, {point.Z:G9}) is inside the solid couldn't be decided: no line the classifier tried from it could be proved to cross the solid's curved faces where it does. The point may be too near a curved surface, or the shape may be invalid (a face reaching far beyond the rest, or shells that don't close)."));
     }
 
@@ -177,7 +209,7 @@ internal static class Failures
     internal static ModelingException? Foreign<T>(IEnumerable<Shape> own, IReadOnlyList<T> given, string kind, string purpose) where T : IShape
     {
         var owned = new HashSet<Shape>(own, ShapeComparer.Same);
-        Shape[] foreign = [.. given.Select(g => g.AsShape()).Where(g => g.IsNull || !owned.Contains(g))];
+        Shape[] foreign = [.. given.Select(g => g.AsShape()).Where(g => g.IsDefault || !owned.Contains(g))];
         if (foreign.Length == 0)
             return null;
         // A selection made on another copy of the part (before it was rebuilt, or moved) is the usual cause
@@ -197,7 +229,7 @@ internal static class Failures
     /// </summary>
     internal static ModelingException NoFaces(string what, IEnumerable<Shape> given, string? where = null)
     {
-        Shape[] shapes = [.. given.Where(g => !g.IsNull).SelectMany(TopoUtil.TopLevelShapes)];
+        Shape[] shapes = [.. given.Where(g => !g.IsDefault).SelectMany(TopoUtil.TopLevelShapes)];
         return Expected(ModelingDiagnostics.NoFaces,
                         $"There's nothing to {what}: {where ?? "no faces were given"}, only {Contents(shapes)}.", shapes: shapes);
     }
@@ -228,12 +260,12 @@ internal static class Failures
 
     private static string KindOf(Shape shape) => shape.Type switch
     {
-        ShapeType.Vertex => "vertex",
-        ShapeType.Edge => "edge",
-        ShapeType.Wire => "wire",
-        ShapeType.Face => "face",
-        ShapeType.Shell => "shell",
-        ShapeType.Solid => "solid",
+        ShapeKind.Vertex => "vertex",
+        ShapeKind.Edge => "edge",
+        ShapeKind.Wire => "wire",
+        ShapeKind.Face => "face",
+        ShapeKind.Shell => "shell",
+        ShapeKind.Solid => "solid",
         _ => "shape",
     };
 
@@ -241,7 +273,7 @@ internal static class Failures
 
     /// <summary>
     /// A failure the modelling layer detects from a kernel result: as <see cref="Expected(DiagnosticCode, string, ImmutableArray{Diagnostic}, Exception?, ReadOnlySpan{Shape})"/>,
-    /// or, if the kernel made something invalid, the kernel's <c>result.invalid</c> with this advice after it, carrying the shape
+    /// or, if the kernel made something invalid, the kernel's <c>kerf.invalid-result</c> with this advice after it, carrying the shape
     /// (decision 1742).
     /// </summary>
     internal static ModelingException Expected<T>(DiagnosticCode code, string message, Result<T> kernel)
@@ -254,7 +286,7 @@ internal static class Failures
     }
 
     /// <summary>
-    /// The failure for <paramref name="shape"/>, which isn't valid: <c>result.invalid</c>, saying what's wrong with what
+    /// The failure for <paramref name="shape"/>, which isn't valid: <c>kerf.invalid-result</c>, saying what's wrong with what
     /// the operation made (<paramref name="what"/>), carrying it (decision 1742).
     /// </summary>
     internal static ModelingException Invalid(Shape shape, ValidationReport report, string what, string? advice = null)
@@ -295,10 +327,10 @@ internal static class Failures
 
     private static Shape? ShapeOf<T>(T value) => value switch
     {
-        Built<Shape> built => built.Shape,
-        Built<Solid> built => built.Shape,
-        Built<Shell> built => built.Shape,
-        Built<Face> built => built.Shape,
+        ShapeWithHistory<Shape> built => built.Shape,
+        ShapeWithHistory<Solid> built => built.Shape,
+        ShapeWithHistory<Shell> built => built.Shape,
+        ShapeWithHistory<Face> built => built.Shape,
         Kerf.Features.SplitFacesResult split => split.Shape,
         Shape shape => shape,
         Solid solid => solid,
@@ -340,110 +372,230 @@ internal static class Failures
             : result.Map(c => c.As<T>());
 
     /// <summary>
-    /// Runs an operation, giving its value, or its failure as a result: a failure's diagnostics (<see cref="Failed"/>),
-    /// or a kernel failure that escaped as another exception. Misuse (the modelling layer's own argument checks) and
-    /// cancellation still throw.
+    /// Runs an operation as a step (<see cref="WarningLog"/>), giving its value, or its failure, as a result: a failure's
+    /// diagnostics (<see cref="Failed"/>). Misuse (an argument exception: the caller's broken precondition, decision 3034),
+    /// cancellation and a fault still throw. An invalid shape the failure carries is the result's (<c>TryGetInvalid</c>) where
+    /// the result's type can hold it; an object's own <c>Make</c> (<c>Result&lt;Ellipse&gt;</c>) can't hold a shape that isn't
+    /// that object, so there it is on the first error, among its shapes (decision 3037).
     /// </summary>
+    /// <remarks>
+    /// The warnings raised while it ran are the result's, in the order raised, and, where its value is an object
+    /// (<see cref="ModelShape"/>), that object's own (<see cref="ModelShape.WarningHistory"/>), the same diagnostics, its
+    /// inputs' histories beside them: so the two agree (decision 3032). A failure's diagnostics are its warnings, then its
+    /// errors. A step inside another hands its warnings on to the outer one, which carries them too.
+    /// </remarks>
     internal static Result<T> Try<T>(Func<T> operation)
     {
+        Result<T> result;
+        WarningLog.Collector log;
+        using (log = WarningLog.Open())
+            result = TryCore(operation);
+        var raised = log.Raised;
+        if (!result.TryGetValue(out var value))
+        {
+            if (raised.Count == 0)
+                return result;
+            var diagnostics = WithWarnings(raised, result.Diagnostics);
+            return result.TryGetInvalid(out var invalid) ? Result<T>.Invalid(invalid, diagnostics) : Result<T>.Failure(diagnostics);
+        }
+        value = Carried(value, log);
+        return raised.Count == 0 ? (ReferenceEquals(value, result.Value) ? result : Result<T>.Success(value)) : Result<T>.Success(value, [.. raised]);
+    }
+
+    /// <summary>
+    /// An operation that builds its own result as a step (decision 3032): the warnings it raises and those its result
+    /// already holds are the step's own, on the result and on the object it carries, each once; a failure it throws is its
+    /// failure, as <see cref="Try{T}"/>'s.
+    /// </summary>
+    internal static Result<T> Carrying<T>(Func<Result<T>> operation)
+    {
+        Result<Result<T>> tried;
+        WarningLog.Collector log;
+        using (log = WarningLog.Open())
+            tried = TryCore(() =>
+            {
+                var made = operation();
+                foreach (var diagnostic in made.Diagnostics)
+                    if (!diagnostic.IsError)
+                        WarningLog.Raise(diagnostic);
+                return made;
+            });
+        var raised = log.Raised;
+        if (!tried.TryGetValue(out var result))
+            return Result<T>.Failure(WithWarnings(raised, tried.Diagnostics));
+        if (result.TryGetValue(out var value))
+            return Result<T>.Success(Carried(value, log), [.. raised]);
+        var diagnostics = WithWarnings(raised, [.. result.Diagnostics.Where(d => d.IsError)]);
+        return result.TryGetInvalid(out var invalid) ? Result<T>.Invalid(invalid, diagnostics) : Result<T>.Failure(diagnostics);
+    }
+
+    /// <summary>
+    /// <paramref name="value"/> carrying the step's warnings (<paramref name="log"/>'s) and its inputs' histories, where it
+    /// is an object; any other value as it is (its result carries the warnings).
+    /// </summary>
+    internal static T Carried<T>(T value, WarningLog.Collector log)
+    {
+        // A loft's part, given with its report: the one value that holds an object rather than being one (found merging
+        // FOLDPROOF: its part carried none of the loft's warnings)
+        if (value is LoftedPart lofted)
+            return (T)(object)(lofted with { Part = Carried(lofted.Part, log) });
+        if (value is not ModelShape made)
+            return value;
+        // What the object already carries came from the step too (a copy of an input, an object made inside it)
+        var history = WarningHistory.Of(log.Raised, [.. log.Inputs, made.WarningsHeld], log.Met);
+        return (T)(object)made.WithWarnings(history);
+    }
+
+    // Warnings, then a failure's diagnostics, each once
+    private static ImmutableArray<Diagnostic> WithWarnings(IReadOnlyList<Diagnostic> warnings, ImmutableArray<Diagnostic> diagnostics)
+    {
+        var seen = new HashSet<Diagnostic>(ReferenceEqualityComparer.Instance);
+        var all = ImmutableArray.CreateBuilder<Diagnostic>();
+        foreach (var d in diagnostics.Where(d => !d.IsError).Concat(warnings).Concat(diagnostics.Where(d => d.IsError)))
+            if (seen.Add(d))
+                all.Add(d);
+        return all.ToImmutable();
+    }
+
+    /// <summary>
+    /// Runs <paramref name="operation"/>, the work of a step that collects in <paramref name="log"/>; a failure escaping it
+    /// carries the warnings raised before it, so they aren't lost with the value they would have been on.
+    /// </summary>
+    internal static T WarningsOnFailure<T>(WarningLog.Collector log, Func<T> operation)
+    {
+        try
+        {
+            return operation();
+        }
+        catch (ModelingException e) when (log.Raised.Count > 0)
+        {
+            throw e.WithWarnings(log.Raised, WithWarnings);
+        }
+    }
+
+    /// <summary>
+    /// A shorthand that makes an object (an operator, <c>Scaled</c>, <c>Clean</c>) run as a step: the object carries the
+    /// warnings raised meanwhile (<see cref="ModelShape.WarningHistory"/>), and a failure, which it throws, carries them.
+    /// </summary>
+    /// <remarks>
+    /// Where what it makes isn't an object (a kernel shape given for one), it can't carry them: asked alone, they are thrown
+    /// as <see cref="Uncarried{T}"/> throws them.
+    /// </remarks>
+    internal static T Step<T>(Func<T> operation)
+    {
+        bool outer = WarningLog.IsCarried;
+        T made;
+        WarningLog.Collector log;
+        using (log = WarningLog.Open())
+            made = WarningsOnFailure(log, operation);
+        if (made is not ModelShape && !outer && log.Raised.Count > 0)
+            throw WarningLog.NotCarried(log.Raised);
+        return Carried(made, log);
+    }
+
+    /// <summary>
+    /// A public member whose value can't carry a warning (a kernel shape, a measure), run whole before its warnings are
+    /// judged: run inside a step, the step carries them; asked alone, a failure it meets is thrown with the warnings raised
+    /// before it, and a value made with warnings is never given, the warnings thrown as the failure they would otherwise
+    /// hide (decision 3031), every one of them, rather than the first as it was raised.
+    /// </summary>
+    internal static T Uncarried<T>(Func<T> operation)
+    {
+        if (WarningLog.IsCarried)
+            return operation();
+        T made;
+        WarningLog.Collector log;
+        using (log = WarningLog.Open())
+            made = WarningsOnFailure(log, operation);
+        if (log.Raised.Count > 0)
+            throw WarningLog.NotCarried(log.Raised);
+        return made;
+    }
+
+    // The operation's value, or its failure as a result
+    private static Result<T> TryCore<T>(Func<T> operation)
+    {
+        // The Booleans' checks an operation makes share their faces' work, for the operation alone (the kernel's decision 3124,
+        // placeholder)
+        using var checks = BooleanChecks.Use();
         try
         {
             return Result<T>.Success(operation());
         }
-        catch (Exception e) when (IsFailure(e))
+        catch (ModelingException e) when (!e.Unsaid)
         {
-            return InvalidOf(e) is { } invalid && TryWrap(invalid, out T carried)
-                ? Result<T>.Invalid(carried, DiagnosticsOf(e))
-                : Result<T>.Failure(DiagnosticsOf(e));
+            if (InvalidOf(e) is not { } invalid)
+                return Result<T>.Failure(DiagnosticsOf(e));
+            if (TryWrap(invalid, out T carried))
+                return Result<T>.Invalid(carried, DiagnosticsOf(e));
+            var diagnostics = DiagnosticsOf(e);
+            int first = Enumerable.Range(0, diagnostics.Length).FirstOrDefault(i => diagnostics[i].IsError, -1);
+            return first < 0 || diagnostics[first].Shapes.Contains(invalid)
+                ? Result<T>.Failure(diagnostics)
+                : Result<T>.Failure(diagnostics.SetItem(first, diagnostics[first].WithShapes([.. diagnostics[first].Shapes, invalid])));
         }
-        catch (Exception e) when (e is not OperationCanceledException && IsKernelFailure(e))
+        catch (ModelingException e)
         {
             return Result<T>.Failure(DiagnosticsOf(In("operation", e)));
         }
     }
 
     /// <summary>
-    /// As <see cref="Try{T}"/>, with the warnings raised meanwhile (<see cref="Warnings"/>) on a successful result: each with
-    /// <paramref name="code"/>, or, if that's null, those raised for results (<see cref="Warnings.Warn(Diagnostic)"/>), each
-    /// with its own, keeping their shapes. The scopes round the operation get only what the result doesn't carry, so a
-    /// caller meets each warning once; what it carries goes on only to an operation round this one, whose result then
-    /// carries it in turn (an operation that uses another's value and drops its result would lose them otherwise).
-    /// </summary>
-    internal static Result<T> TryWarned<T>(DiagnosticCode? code, Func<T> operation)
-    {
-        Result<T> result;
-        IReadOnlyList<(Diagnostic Warning, bool ForResults)> raised;
-        WarningScope? outer;
-        using (var warnings = Warnings.CaptureForResult())
-        {
-            outer = warnings.Parent;
-            result = Try(operation);
-            raised = warnings.RaisedWithKind;
-        }
-        bool succeeded = result.TryGetValue(out var value);
-        bool nested = Warnings.InOperation(outer);
-        var carried = ImmutableArray.CreateBuilder<Diagnostic>();
-        foreach (var (warning, forResults) in raised)
-        {
-            bool carries = succeeded && (code is not null || forResults);
-            // Each keeps the shapes and values it was raised with
-            if (carries)
-                carried.Add(code is { } given ? warning with { Code = given } : warning);
-            if (!carries || nested)
-                Warnings.Raise(outer, warning, forResults);
-        }
-        // Carried only on a success, so the value is there
-        return carried.Count == 0 ? result : Result<T>.Success(value!, carried.ToImmutable());
-    }
-
-    /// <summary>
     /// Builds an object for its constructor, so that a failure met while building it is a <see cref="ModelingException"/>
     /// (decision 2008): one already said (<see cref="Failed"/>) as it is; the kernel's, said in context as
     /// <see cref="Doing{T}(Func{string}, Func{T})"/> does; the layer's own (an <see cref="ArgumentException"/> or
-    /// <see cref="InvalidOperationException"/> from deep in the topology code) as <see cref="ModelingDiagnostics.ObjectFailed"/>
-    /// with its message. The constructor checks its arguments on their own before, and those errors stay .NET's.
+    /// <see cref="InvalidOperationException"/> from deep in the topology code) as <see cref="ModelingDiagnostics.ConstructionFailed"/>
+    /// with its message. The constructor checks its arguments on their own before, and those errors stay .NET's, as an argument the
+    /// kernel refuses does (<see cref="IsKernelRefusal"/>, decision 3034).
     /// Cancellation still throws.
     /// </summary>
     internal static T Building<T>(Func<string> what, Func<T> build)
     {
+        // As in Try: the checks of the Booleans it makes share their faces' work, for this alone
+        using var checks = BooleanChecks.Use();
         try
         {
             return build();
         }
-        catch (ModelingException)
+        catch (ModelingException e) when (!e.Unsaid)
         {
             throw;
         }
-        catch (Exception e) when (e is not OperationCanceledException && (Diagnostic.IsKernelFailure(e) || IsKernelArgumentError(e)))
+        catch (ModelingException e)
         {
             throw In(what(), e);
         }
-        catch (Exception e) when (e is ArgumentException or InvalidOperationException)
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException && !IsKernelRefusal(e))
         {
             var message = e is ArgumentException { ParamName: { } name } ? e.Message.Replace($" (Parameter '{name}')", "", StringComparison.Ordinal) : e.Message;
-            throw Failed([Diagnostic.Error(ModelingDiagnostics.ObjectFailed, message)], e);
+            throw Failed([Diagnostic.Error(ModelingDiagnostics.ConstructionFailed, message)], e);
         }
     }
 
+    // The kernel's argument exceptions are types of its own (KernelArgumentException and its two kin, internal to it; its
+    // analyzer KERF0004 reports any other), each .NET's type of that name underneath: told by the assembly that defines the
+    // exception's type, so a kernel refusal is told wherever the JIT compiled the check (kernel decision 2028), on the
+    // public API alone (unit 10M1)
+    private static readonly System.Reflection.Assembly Kernel = typeof(Diagnostic).Assembly;
+
+    /// <summary>
+    /// Whether <paramref name="e"/> is an argument the kernel refused: the caller's broken precondition, which every step of
+    /// the layer lets through as it was thrown (decision 3034), where the layer's own argument exception met while building
+    /// is a failure.
+    /// </summary>
+    internal static bool IsKernelRefusal(Exception e) => e is ArgumentException && e.GetType().Assembly == Kernel;
+
     /// <summary>The failure for a kernel failure met while doing <paramref name="what"/>.</summary>
-    internal static ModelingException In(string what, Exception failure)
+    internal static ModelingException In(string what, ModelingException failure)
     {
         string operation = what;
         ImmutableArray<Diagnostic> cause;
         Exception kernel;
-        if (failure is ModelingException known)
-        {
-            // An operation that reported its own failure in its own name isn't named twice ("loft / loft")
-            if (known.Operation is { } inner && inner != what)
-                operation = $"{what} / {inner}";
-            cause = known.Cause ?? known.Diagnostics;
-            kernel = failure.InnerException ?? failure;
-        }
-        else
-        {
-            cause = [failure is ArgumentException argument && !Diagnostic.IsKernelFailure(failure) ? ArgumentDiagnostic(argument) : Diagnostic.FromException(failure)];
-            kernel = failure;
-        }
+        // An operation that reported its own failure in its own name isn't named twice ("loft / loft")
+        if (failure.Operation is { } inner && inner != what)
+            operation = $"{what} / {inner}";
+        cause = failure.Cause ?? failure.Diagnostics;
+        kernel = failure.InnerException ?? failure;
         var diagnostics = cause.Select(d => d.IsError ? d with { Message = $"{operation} failed: {d.Message}" } : d).ToImmutableArray();
         var exception = Failed(diagnostics, kernel);
         exception.Invalid = InvalidOf(failure);
@@ -451,4 +603,25 @@ internal static class Failures
         exception.Cause = cause;
         return exception;
     }
+}
+
+/// <summary>
+/// What a constructor makes as its step (<see cref="ModelShape"/>'s constructor taking a builder), made when the step runs and
+/// kept for the rest of the constructor to read: the shape and what it was made with (a text's font).
+/// </summary>
+internal sealed class Deferred<T>(Func<T> make)
+{
+    private T? _made;
+    private bool _done;
+
+    /// <summary>Makes it, once.</summary>
+    internal T Make()
+    {
+        if (!_done)
+            (_made, _done) = (make(), true);
+        return _made!;
+    }
+
+    /// <summary>What was made.</summary>
+    internal T Made => _done ? _made! : throw new InvalidOperationException("Read before it was made.");
 }

@@ -45,7 +45,7 @@ public class FilletSphereTests
     // What this stage makes, asked directly as after ChFi3d's failure
     private static Shape Staged(Shape shape, Edge edge, double radius)
     {
-        EngineOutcome? outcome = FilletLimits.AfterAlgorithm(shape, [new FilletSpec(edge, radius)], FilletOptions.Default);
+        EngineOutcome? outcome = FilletLimits.AfterAlgorithm(shape, [new EdgeFillet(edge, radius)], FilletOptions.Default);
         Assert.NotNull(outcome);
         return outcome.Value.Shape();
     }
@@ -73,7 +73,7 @@ public class FilletSphereTests
                 foreach (double b in (ReadOnlySpan<double>)[0.25, 0.5, 0.75])
                 {
                     surface.D1(u0 + (u1 - u0) * a, v0 + (v1 - v0) * b, out Point3D p, out Vector3D du, out Vector3D dv);
-                    Vector3D n = du.Crossed(dv);
+                    Vector3D n = du.Cross(dv);
                     n *= (face.Orientation == Orientation.Reversed ? -1 : 1) / n.Magnitude;
                     var vertex = new Vertex();
                     builder.MakeVertex(ref vertex, new Point3D(p.X + side * n.X * radius, p.Y + side * n.Y * radius, p.Z + side * n.Z * radius), 1e-7);
@@ -102,15 +102,15 @@ public class FilletSphereTests
         Shape rounded = Rounded(block, block.AllEdges().Where(Upright), r);
         Edge foot = rounded.AllEdges().First(e => !Upright(e) && At(e, p => Math.Abs(p.Z) < 1e-9) && Straight(e));
         double removed = Spandrel(r) * 2 * (w - 2 * r + d - 2 * r) + 4 * Corner(r);
-        double expected = rounded.IntegrateVolume(Precise) - removed;
+        double expected = rounded.IntegrateVolume(Precise).Value - removed;
 
         // ChFi3d's analytic sphere, and this stage's
         Shape chfi3d = rounded.Fillet([foot], r).Value.Shape;
-        Assert.Equal(expected, chfi3d.IntegrateVolume(Precise), 1e-9 * removed);
+        Assert.Equal(expected, chfi3d.IntegrateVolume(Precise).Value, 1e-9 * removed);
         Shape made = Staged(rounded, foot, r);
         Sound(rounded, made);
         Assert.Equal(18, made.AllFaces().Length);
-        Assert.Equal(expected, made.IntegrateVolume(Precise), 1e-6 * removed);
+        Assert.Equal(expected, made.IntegrateVolume(Precise).Value, 1e-6 * removed);
         OnTheBall(rounded, made, r, -1);
     }
 
@@ -126,12 +126,12 @@ public class FilletSphereTests
         Shape rounded = Rounded(pocket, corners, r);
         Edge floor = rounded.AllEdges().First(e => !Upright(e) && At(e, p => Math.Abs(p.Z - 5) < 1e-9) && Straight(e));
         double added = Spandrel(r) * 2 * (20 - 2 * r + 10 - 2 * r) + 4 * Corner(r);
-        double expected = rounded.IntegrateVolume(Precise) + added;
+        double expected = rounded.IntegrateVolume(Precise).Value + added;
 
-        Assert.Equal(expected, rounded.Fillet([floor], r).Value.Shape.IntegrateVolume(Precise), 1e-9 * added);
+        Assert.Equal(expected, rounded.Fillet([floor], r).Value.Shape.IntegrateVolume(Precise).Value, 1e-9 * added);
         Shape made = Staged(rounded, floor, r);
         Sound(rounded, made);
-        Assert.Equal(expected, made.IntegrateVolume(Precise), 1e-6 * added);
+        Assert.Equal(expected, made.IntegrateVolume(Precise).Value, 1e-6 * added);
         OnTheBall(rounded, made, r, 1);
     }
 
@@ -145,12 +145,12 @@ public class FilletSphereTests
         Shape rounded = Rounded(bar, bar.AllEdges().Where(e => At(e, p => Math.Abs(p.Y) < 1e-9 && Math.Abs(p.Z) < 1e-9)), r);
         Edge side = rounded.AllEdges().First(e => Upright(e) && At(e, p => Math.Abs(p.X - l) < 1e-9 && Math.Abs(p.Y) < 1e-9));
         double removed = Spandrel(r) * (h - r + w - r) + Corner(r);
-        double expected = rounded.IntegrateVolume(Precise) - removed;
+        double expected = rounded.IntegrateVolume(Precise).Value - removed;
 
-        Assert.Equal(expected, rounded.Fillet([side], r).Value.Shape.IntegrateVolume(Precise), 1e-9 * removed);
+        Assert.Equal(expected, rounded.Fillet([side], r).Value.Shape.IntegrateVolume(Precise).Value, 1e-9 * removed);
         Shape made = Staged(rounded, side, r);
         Sound(rounded, made);
-        Assert.Equal(expected, made.IntegrateVolume(Precise), 1e-6 * removed);
+        Assert.Equal(expected, made.IntegrateVolume(Precise).Value, 1e-6 * removed);
         OnTheBall(rounded, made, r, -1, p => Math.Abs(p.Z - h) < 1e-9 || Math.Abs(p.Y - w) < 1e-9);
     }
 
@@ -172,11 +172,11 @@ public class FilletSphereTests
         Edge side = rounded.AllEdges().First(e => Upright(e) && At(e, p => Math.Abs(p.X - l) < 1e-9 && Math.Abs(p.Y) < 1e-9));
         double spandrel = Spandrel(r), mean = r * (10 - 3 * Math.PI) / (3 * (4 - Math.PI));
         double removed = spandrel * (h - r) + Corner(r) + spandrel * (w - r) - tan * spandrel * mean;
-        double expected = rounded.IntegrateVolume(Precise) - removed;
+        double expected = rounded.IntegrateVolume(Precise).Value - removed;
 
         Shape made = Staged(rounded, side, r);
         Sound(rounded, made);
-        Assert.Equal(expected, made.IntegrateVolume(Precise), 1e-6 * removed);
+        Assert.Equal(expected, made.IntegrateVolume(Precise).Value, 1e-6 * removed);
         OnTheBall(rounded, made, r, -1, p => Math.Abs(p.Z - h) < 1e-9 || Math.Abs((p.X - l) * Math.Sin(phi) - (p.Y - w) * Math.Cos(phi)) < 1e-9);
     }
 
@@ -204,7 +204,7 @@ public class FilletSphereTests
         chfi3d.Add(r, foot);
         chfi3d.Build();
         Assert.False(chfi3d.IsDone);
-        Built<Shape> made = tilted.Fillet([foot], r).Value;
+        ShapeWithHistory<Shape> made = tilted.Fillet([foot], r).Value;
         Sound(tilted, made.Shape);
         Assert.True(made.History.IsRemoved(foot));
         Assert.NotEmpty(made.History.Generated(foot));
@@ -219,7 +219,7 @@ public class FilletSphereTests
         {
             removed += Rays(centres[i], up, azimuths[i], azimuths[i] + Math.PI / 2, r);
         }
-        Assert.Equal(tilted.IntegrateVolume(Precise) - removed, made.Shape.IntegrateVolume(Precise), 1e-5 * removed);
+        Assert.Equal(tilted.IntegrateVolume(Precise).Value - removed, made.Shape.IntegrateVolume(Precise).Value, 1e-5 * removed);
         OnTheBall(tilted, made.Shape, r, -1);
     }
 
@@ -262,7 +262,7 @@ public class FilletSphereTests
                         Vector3D du = (Direction(azimuth + h, w) - Direction(azimuth - h, w)) / (2 * h);
                         Vector3D dw = (Direction(azimuth, w + h) - Direction(azimuth, w - h)) / (2 * h);
                         double rho = Rho(u);
-                        sum += weights[a] * weights[b] * 0.25 / (panels * panels) * (to - from) * du.Crossed(dw).Magnitude * (rho * rho * rho - r * r * r) / 3;
+                        sum += weights[a] * weights[b] * 0.25 / (panels * panels) * (to - from) * du.Cross(dw).Magnitude * (rho * rho * rho - r * r * r) / 3;
                     }
                 }
             }
@@ -277,7 +277,7 @@ public class FilletSphereTests
         Shape block = Solid.Box(40, 30, 20).Value.Shape;
         Shape rounded = Rounded(block, block.AllEdges().Where(Upright), 3);
         Edge foot = rounded.AllEdges().First(e => !Upright(e) && At(e, p => Math.Abs(p.Z) < 1e-9) && Straight(e));
-        Assert.Null(FilletLimits.AfterAlgorithm(rounded, [new FilletSpec(foot, 3.001)], FilletOptions.Default));
-        Assert.Null(FilletLimits.AfterAlgorithm(rounded, [new FilletSpec(foot, 2.999)], FilletOptions.Default));
+        Assert.Null(FilletLimits.AfterAlgorithm(rounded, [new EdgeFillet(foot, 3.001)], FilletOptions.Default));
+        Assert.Null(FilletLimits.AfterAlgorithm(rounded, [new EdgeFillet(foot, 2.999)], FilletOptions.Default));
     }
 }

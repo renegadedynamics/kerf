@@ -41,7 +41,7 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
         var b = new Point3D(r * Math.Cos(half), r * Math.Sin(half), 0);
         // the closing lines long enough that a chamfer's distance along them never passes their length
         var p = new Point3D(-30, 0, 0);
-        Edge arc = Edge.Arc(new Circle3D(Frame3D.World, r), -half, half).Value;
+        Edge arc = Edge.Arc(new Circle3D(Frame3D.XY, r), Angle.FromRadians(-half), Angle.FromRadians(half)).Value;
         Face face = Face.FromWire(Wire.FromEdges([arc, Line(b, p), Line(p, a)]).Value).Value;
         var inside = new Point3D(-1, 0, 0);
         return new(string.Create(CultureInfo.InvariantCulture, $"arc of {degrees}°"), face, Point3D.Origin, r, r * 2 * half,
@@ -52,7 +52,7 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
     private static Case Semicircle()
     {
         var o = new Point3D(5, 10, 0);
-        Edge arc = Edge.Arc(new Circle3D(new Frame3D(o, Direction3D.UnitZ), 5), 0, Math.PI).Value;
+        Edge arc = Edge.Arc(new Circle3D(new Frame3D(o, Direction3D.UnitZ), 5), Angle.FromRadians(0), Angle.FromRadians(Math.PI)).Value;
         Face face = Face.FromWire(Wire.FromEdges([Line(new(0, 0, 0), new(10, 0, 0)), Line(new(10, 0, 0), new(10, 10, 0)), arc,
                                                   Line(new(0, 10, 0), new(0, 0, 0))]).Value).Value;
         var inside = new Point3D(5, 5, 0);
@@ -85,7 +85,7 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
         }
         Point3D q = k.At + n * r + dir * t;
         Vector3D toCorner = k.At - c.Centre, toTouch = q - c.Centre;
-        return c.Radius * toCorner.AngleTo(toTouch);
+        return c.Radius * toCorner.AngleTo(toTouch).Radians;
     }
 
     private static double? FilletGap(Case c, double r) =>
@@ -168,7 +168,7 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
 
     private static string? Wrong(Face made)
     {
-        double shortest = made.AllEdges().Min(static e => e.IntegrateLength());
+        double shortest = made.AllEdges().Min(static e => e.IntegrateLength().Value);
         return shortest < Tolerance ? string.Create(CultureInfo.InvariantCulture, $"an edge {shortest:G3} long")
             : made.Validate().IsValid ? null : "invalid";
     }
@@ -198,7 +198,7 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
                     double size = op == "chamfer" ? c.ArcLength / 2 * (1 - epsilon) : meeting!.Value * (1 - epsilon);
                     double? gap = op == "chamfer" ? c.ArcLength - 2 * size : FilletGap(c, size);
                     string at = string.Create(CultureInfo.InvariantCulture, $"{c.Name} {op} ε {epsilon} size {size:R} gap {gap:G6}");
-                    Result<Built<Face>> made = op == "chamfer" ? c.Face.Chamfer2D(corners, size) : c.Face.Fillet2D(corners, size);
+                    Result<ShapeWithHistory<Face>> made = op == "chamfer" ? c.Face.Chamfer2D(corners, size) : c.Face.Fillet2D(corners, size);
                     if (made.IsSuccess)
                     {
                         if (Wrong(made.Value.Shape) is { } why)
@@ -209,7 +209,7 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
                         {
                             // Well short, the check that the true gap is what's left: the arc's remaining piece
                             double piece = made.Value.Shape.AllEdges().Where(e => e.ToCurve().TryGetCircle(out Circle3D circle) && Math.Abs(circle.Radius - c.Radius) < 1e-9)
-                                                                       .Sum(e => e.IntegrateLength());
+                                                                       .Sum(e => e.IntegrateLength().Value);
                             if (Math.Abs(piece - left) > 1e-7)
                             {
                                 wrong.Add(string.Create(CultureInfo.InvariantCulture, $"{at}: the arc's piece left is {piece:G9}, not {left:G9}"));
@@ -228,7 +228,7 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
                     {
                         wrong.Add($"{at}: OCCT's words: {made.Error.Code} {message}");
                     }
-                    if (made.Error.Code == FilletOperations.Failed
+                    if (made.Error.Code == FilletDiagnostics.Failed
                         && (made.Error.Shapes.Length == 0 || !corners.Any(v => v.IsSame(made.Error.Shapes[0]))
                             || !message.Contains("couldn't be built at the corner at (", StringComparison.Ordinal)))
                     {
@@ -249,14 +249,14 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
 
         // An ellipse arc and a B-spline edge: ChFi2d joins only lines and circles, so each is refused as that, never with
         // a measure of what's left
-        Edge ellipse = Edge.FromCurve(new EllipseCurve3D(Frame3D.World, 10, 5), new Interval(0, Math.PI)).Value;
+        Edge ellipse = Edge.FromCurve(new EllipseCurve3D(Frame3D.XY, 10, 5), new Interval(0, Math.PI)).Value;
         Face half = Face.FromWire(Wire.FromEdges([ellipse, Line(new(-10, 0, 0), new(10, 0, 0))]).Value).Value;
         var spline = new BSplineCurve3D([new(10, 0, 0), new(10, 6, 0), new(-10, 6, 0), new(-10, 0, 0)], [0, 1], [4, 4], 3);
         Face hump = Face.FromWire(Wire.FromEdges([Edge.FromCurve(spline).Value, Line(new(-10, 0, 0), new(10, 0, 0))]).Value).Value;
         foreach ((string name, Face face) in new[] { ("ellipse arc", half), ("B-spline", hump) })
         {
             Vertex[] ends = [.. face.AllVertices()];
-            foreach ((string op, Result<Built<Face>> made) in new[] { ("chamfer", face.Chamfer2D(ends, 5)), ("fillet", face.Fillet2D(ends, 5)) })
+            foreach ((string op, Result<ShapeWithHistory<Face>> made) in new[] { ("chamfer", face.Chamfer2D(ends, 5)), ("fillet", face.Fillet2D(ends, 5)) })
             {
                 string outcome = made.IsSuccess ? "builds" : made.Error!.Code.Value.Replace("fillet.", "", StringComparison.Ordinal);
                 table.Append(CultureInfo.InvariantCulture, $"| {name} | {op} | {outcome} | | | | | |\n");
@@ -283,7 +283,7 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
     public void LengthAlong_measures_along_the_curve_and_past_its_ends()
     {
         // A semicircle of radius 5 from (10, 10) to (0, 10) about (5, 10): its middle is a quarter turn along, 5π/2
-        Edge arc = Edge.Arc(new Circle3D(new Frame3D(new Point3D(5, 10, 0), Direction3D.UnitZ), 5), 0, Math.PI).Value;
+        Edge arc = Edge.Arc(new Circle3D(new Frame3D(new Point3D(5, 10, 0), Direction3D.UnitZ), 5), Angle.FromRadians(0), Angle.FromRadians(Math.PI)).Value;
         Vertex start = arc.AllVertices().First(static v => v.Point.DistanceTo(new Point3D(10, 10, 0)) < 1e-9);
         Vertex end = arc.AllVertices().First(static v => v.Point.DistanceTo(new Point3D(0, 10, 0)) < 1e-9);
         Assert.Equal(5 * Math.PI / 2, arc.LengthAlong(start, new Point3D(5, 15, 0))!.Value, 1e-12);
@@ -294,7 +294,7 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
         Assert.Equal(-5 * 1e-3, arc.LengthAlong(end, past)!.Value, 1e-12);
 
         // An arc of 270 degrees, where the straight line isn't monotone: three quarters along is 3/4 of its length
-        Edge big = Edge.Arc(new Circle3D(Frame3D.World, 5), 0, 1.5 * Math.PI).Value;
+        Edge big = Edge.Arc(new Circle3D(Frame3D.XY, 5), Angle.FromRadians(0), Angle.FromRadians(1.5 * Math.PI)).Value;
         Vertex from = big.AllVertices().First(static v => v.Point.DistanceTo(new Point3D(5, 0, 0)) < 1e-9);
         Assert.Equal(5 * 1.25 * Math.PI, big.LengthAlong(from, new Point3D(5 * Math.Cos(1.25 * Math.PI), 5 * Math.Sin(1.25 * Math.PI), 0))!.Value, 1e-12);
 

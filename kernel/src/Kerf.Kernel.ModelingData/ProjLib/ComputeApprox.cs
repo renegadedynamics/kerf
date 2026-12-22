@@ -49,7 +49,7 @@ internal class ComputeApprox
 
         public PlaneProjector(in CoordinateSystem pos)
         {
-            Point3D loc = pos.Location;
+            Point3D loc = pos.Origin;
             _ox = loc.X;
             _oy = loc.Y;
             _oz = loc.Z;
@@ -213,8 +213,8 @@ internal class ComputeApprox
 
                 dU = t.Dot(d1U);
                 dV = t.Dot(d1V);
-                double nu = d1U.SquareMagnitude;
-                double nv = d1V.SquareMagnitude;
+                double nu = d1U.MagnitudeSquared;
+                double nv = d1V.MagnitudeSquared;
 
                 if (nu < Epsilon(1.0) || nv < Epsilon(1.0))
                 {
@@ -646,11 +646,11 @@ internal class ComputeApprox
                     Transform3D trsf = new();
                     //
                     Circle3D circle = myCurve.Circle();
-                    trsf = trsf.WithTransformation(sp.Position);
+                    trsf = trsf.WithChangeOfCoordinates(sp.CoordinateSystem);
                     circle = circle.Transformed(trsf);
                     //
                     r = sp.Radius;
-                    Plane3D plane = new(new CoordinateSystem(circle.Position));
+                    Plane3D plane = new(new CoordinateSystem(circle.Frame));
                     plane.Coefficients(out a, out b, out c, out D);
                     //
                     if (Math.Abs(c) < Tol)
@@ -794,7 +794,7 @@ internal class ComputeApprox
                     }
                     else
                     { // 0 or 2 solutions
-                        Point3D center = circle.Location;
+                        Point3D center = circle.Origin;
                         double u, v;
                         global::Kerf.Engine.Geometry.ElSLib.SphereParameters(new CoordinateSystem(Constants.XOY()), 1, center, out u, out v);
                         myU1 = u - M_PI;
@@ -827,7 +827,7 @@ internal class ComputeApprox
 
                         if (Math.Abs(pp.X * pp.X + pp.Y * pp.Y + pp.Z * pp.Z - r * r) < Tol)
                         {
-                            Point3D center = circle.Location;
+                            Point3D center = circle.Origin;
                             double u, v;
                             global::Kerf.Engine.Geometry.ElSLib.SphereParameters(new CoordinateSystem(Constants.XOY()), 1, center, out u, out v);
                             myU1 = u - M_PI;
@@ -1295,12 +1295,12 @@ internal class ComputeApprox
         {
             // get the poles and eventually the weights
             BSplineCurve3D bs = c.BSpline();
-            nbPoles = bs.PoleCount;
+            nbPoles = bs.ControlPointCount;
             NCollection_Array1<Point3D> p3d = bs.InternalPoles();
             NCollection_Array1<Point2D> poles = new(1, nbPoles);
 
             // Project poles onto plane using optimized projector (avoids gp_Trsf per point)
-            PlaneProjector proj = new(s.Plane().Position);
+            PlaneProjector proj = new(s.Plane().CoordinateSystem);
             for (int i = 1; i <= nbPoles; i++)
             {
                 poles.SetValue(i, proj.Project(p3d[i]));
@@ -1326,12 +1326,12 @@ internal class ComputeApprox
         {
             // get the poles and eventually the weights
             BezierCurve3D bezierCurvePtr = c.Bezier();
-            nbPoles = bezierCurvePtr.PoleCount;
+            nbPoles = bezierCurvePtr.ControlPointCount;
             NCollection_Array1<Point3D> p3d = bezierCurvePtr.InternalPoles();
             NCollection_Array1<Point2D> poles = new(1, nbPoles);
 
             // Project poles onto plane using optimized projector (avoids gp_Trsf per point)
-            PlaneProjector proj = new(s.Plane().Position);
+            PlaneProjector proj = new(s.Plane().CoordinateSystem);
             for (int i = 1; i <= nbPoles; i++)
             {
                 poles.SetValue(i, proj.Project(p3d[i]));

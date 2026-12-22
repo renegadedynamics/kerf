@@ -56,7 +56,7 @@ internal sealed class PrimitiveTorus : Revolution
     {
         Direction3D d = Axes().YDirection;
         d = d.Reversed();
-        Frame3D a = new(Axes().Location, d, Axes().XDirection);
+        Frame3D a = new(Axes().Origin, d, Axes().XDirection);
         Vector3D v = new(Axes().XDirection);
         v = v.Multiplied(_major);
         a = a.Translated(v);

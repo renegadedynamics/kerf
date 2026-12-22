@@ -418,7 +418,7 @@ internal sealed partial class ImpImpIntersection
                     currentparameter = currentpointonrst.Parameter();
                     currentarc.D1(currentparameter, out p2d, out d2d);
                     quadSurf.D1(p2d.X, p2d.Y, ref ptbid, ref d1u, ref d1v);
-                    vtgrst = Vector3D.LinearForm(d2d.X, d1u, d2d.Y, d1v);
+                    vtgrst = Vector3D.LinearCombination(d2d.X, d1u, d2d.Y, d1v);
                     goon = MultiplePoint(listpnt,
                                          domain,
                                          quadSurf,
@@ -496,7 +496,7 @@ internal sealed partial class ImpImpIntersection
                             //-- currentparameter = currentpointonrst.Parameter();
                             currentarc.D1(currentparameter, out p2d, out d2d);
                             quadSurf.D1(p2d.X, p2d.Y, ref ptbid, ref d1u, ref d1v);
-                            vtgrst = Vector3D.LinearForm(d2d.X, d1u, d2d.Y, d1v);
+                            vtgrst = Vector3D.LinearCombination(d2d.X, d1u, d2d.Y, d1v);
 
                             PatchLine lin = slin.Value(linenumber);
                             theType = lin.ArcType();
@@ -549,7 +549,7 @@ internal sealed partial class ImpImpIntersection
                                     //-- goon = false; ????
                                 }
 
-                                if (normale.SquareMagnitude < 1e-16)
+                                if (normale.MagnitudeSquared < 1e-16)
                                 {
                                     transline.SetValue(true, WalkingTypeTrans.Undecided);
                                     transarc.SetValue(true, WalkingTypeTrans.Undecided);
@@ -589,8 +589,8 @@ internal sealed partial class ImpImpIntersection
                                                     currentparameter = currentpointonrst.Parameter();
 
                                                     currentarc.D1(currentparameter, out p2d, out d2d);
-                                                    vtgrst = Vector3D.LinearForm(d2d.X, d1u, d2d.Y, d1v);
-                                                    if (normale.SquareMagnitude < 1e-16)
+                                                    vtgrst = Vector3D.LinearCombination(d2d.X, d1u, d2d.Y, d1v);
+                                                    if (normale.MagnitudeSquared < 1e-16)
                                                     {
                                                         transline.SetValue(true, WalkingTypeTrans.Undecided);
                                                         transarc.SetValue(true, WalkingTypeTrans.Undecided);
@@ -702,10 +702,10 @@ internal sealed partial class ImpImpIntersection
                         currentparameter = currentpointonrst.Parameter();
                         currentarc.D1(currentparameter, out Point2D p2d, out Vector2D d2d);
                         quadSurf.D1(p2d.X, p2d.Y, ref ptbid, ref d1u, ref d1v);
-                        vtgrst = Vector3D.LinearForm(d2d.X, d1u, d2d.Y, d1v);
+                        vtgrst = Vector3D.LinearCombination(d2d.X, d1u, d2d.Y, d1v);
 
                         //-- Si la normale est nulle (apex d un cone) On simule une transition UNKNOWN
-                        if (normale.SquareMagnitude < 1e-16)
+                        if (normale.MagnitudeSquared < 1e-16)
                         {
                             transline.SetValue(true, WalkingTypeTrans.Undecided);
                             transarc.SetValue(true, WalkingTypeTrans.Undecided);
@@ -740,8 +740,8 @@ internal sealed partial class ImpImpIntersection
                                             currentparameter = otherpt.Parameter();
 
                                             currentarc.D1(currentparameter, out p2d, out d2d);
-                                            vtgrst = Vector3D.LinearForm(d2d.X, d1u, d2d.Y, d1v);
-                                            if (normale.SquareMagnitude < 1e-16)
+                                            vtgrst = Vector3D.LinearCombination(d2d.X, d1u, d2d.Y, d1v);
+                                            if (normale.MagnitudeSquared < 1e-16)
                                             {
                                                 transline.SetValue(true, WalkingTypeTrans.Undecided);
                                                 transarc.SetValue(true, WalkingTypeTrans.Undecided);
@@ -839,8 +839,8 @@ internal sealed partial class ImpImpIntersection
                     currentparameter = currentpointonrst.Parameter();
                     currentarc.D1(currentparameter, out Point2D p2d, out Vector2D d2d);
                     quadSurf.D1(p2d.X, p2d.Y, ref ptbid, ref d1u, ref d1v);
-                    vtgrst = Vector3D.LinearForm(d2d.X, d1u, d2d.Y, d1v);
-                    if (normale.SquareMagnitude < 1e-16)
+                    vtgrst = Vector3D.LinearCombination(d2d.X, d1u, d2d.Y, d1v);
+                    if (normale.MagnitudeSquared < 1e-16)
                     {
                         transline.SetValue(true, WalkingTypeTrans.Undecided);
                         transarc.SetValue(true, WalkingTypeTrans.Undecided);
@@ -871,8 +871,8 @@ internal sealed partial class ImpImpIntersection
                                         currentarc = currentpointonrst.Arc();
                                         currentparameter = currentpointonrst.Parameter();
                                         currentarc.D1(currentparameter, out p2d, out d2d);
-                                        vtgrst = Vector3D.LinearForm(d2d.X, d1u, d2d.Y, d1v);
-                                        if (normale.SquareMagnitude < 1e-16)
+                                        vtgrst = Vector3D.LinearCombination(d2d.X, d1u, d2d.Y, d1v);
+                                        if (normale.MagnitudeSquared < 1e-16)
                                         {
                                             transline.SetValue(true, WalkingTypeTrans.Undecided);
                                             transarc.SetValue(true, WalkingTypeTrans.Undecided);
@@ -983,7 +983,7 @@ internal sealed partial class ImpImpIntersection
                         if (para <= upper && para >= lower)
                         {
                             pt = global::Kerf.Engine.Geometry.ElCLib.Value(para, ((GLine)lin).Line());
-                            sqDist = psurf.SquareDistanceTo(pt);
+                            sqDist = psurf.DistanceSquaredTo(pt);
                             if ((sqDist < sqTol) && (sqDist < sqDistMin))
                             {
                                 sqDistMin = sqDist;
@@ -1001,7 +1001,7 @@ internal sealed partial class ImpImpIntersection
                             || (para - 2.0 * M_PI <= upper && para - 2.0 * M_PI >= lower))
                         {
                             pt = global::Kerf.Engine.Geometry.ElCLib.Value(para, ((GLine)lin).Circle());
-                            sqDist = psurf.SquareDistanceTo(pt);
+                            sqDist = psurf.DistanceSquaredTo(pt);
                             if ((sqDist < sqTol) && (sqDist < sqDistMin))
                             {
                                 sqDistMin = sqDist;
@@ -1019,7 +1019,7 @@ internal sealed partial class ImpImpIntersection
                             || (para - 2.0 * M_PI <= upper && para - 2.0 * M_PI >= lower))
                         {
                             pt = global::Kerf.Engine.Geometry.ElCLib.Value(para, ((GLine)lin).Ellipse());
-                            sqDist = psurf.SquareDistanceTo(pt);
+                            sqDist = psurf.DistanceSquaredTo(pt);
                             if ((sqDist < sqTol) && (sqDist < sqDistMin))
                             {
                                 sqDistMin = sqDist;
@@ -1045,7 +1045,7 @@ internal sealed partial class ImpImpIntersection
                                 double parabis = para + 0.0000001;
 
                                 pt = global::Kerf.Engine.Geometry.ElCLib.Value(para, parab);
-                                sqDist = psurf.SquareDistanceTo(pt);
+                                sqDist = psurf.DistanceSquaredTo(pt);
 
                                 Point3D ptbis = global::Kerf.Engine.Geometry.ElCLib.Value(parabis, parab);
                                 double distbis = psurf.DistanceTo(ptbis);
@@ -1081,7 +1081,7 @@ internal sealed partial class ImpImpIntersection
                         if (para <= upper && para >= lower)
                         {
                             pt = global::Kerf.Engine.Geometry.ElCLib.Value(para, ((GLine)lin).Hyperbola());
-                            sqDist = psurf.SquareDistanceTo(pt);
+                            sqDist = psurf.DistanceSquaredTo(pt);
                             if ((sqDist < sqTol) && (sqDist < sqDistMin))
                             {
                                 sqDistMin = sqDist;
@@ -1106,7 +1106,7 @@ internal sealed partial class ImpImpIntersection
                             for (var itr = new NCollection_List<double>.Iterator(aLParams); itr.More(); itr.Next())
                             {
                                 pt = alin.Value(itr.Value());
-                                double sqD = psurf.SquareDistanceTo(pt);
+                                double sqD = psurf.DistanceSquaredTo(pt);
                                 if (sqD < sqDist)
                                 {
                                     sqDist = sqD;
@@ -1135,7 +1135,7 @@ internal sealed partial class ImpImpIntersection
                                                                        quadSurf1,
                                                                        lower,
                                                                        upper);
-                            sqDist = copiePsurf.SquareDistanceTo(psurf);
+                            sqDist = copiePsurf.DistanceSquaredTo(psurf);
                             if (intersectIsOk)
                             {
                                 if (sqDist < sqTol)

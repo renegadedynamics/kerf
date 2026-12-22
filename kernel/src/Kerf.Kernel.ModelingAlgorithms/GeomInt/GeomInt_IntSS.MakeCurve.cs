@@ -211,7 +211,7 @@ internal partial class IntSS
         ahc2d.D0(lastPar, out p2d);
         gahs.D0(p2d.X, p2d.Y, out p2);
 
-        if (p1.SquareDistanceTo(p2) > sqTol)
+        if (p1.DistanceSquaredTo(p2) > sqTol)
         {
             return false;
         }
@@ -219,7 +219,7 @@ internal partial class IntSS
         ahc2d.D0(0.5 * (firstPar + lastPar), out p2d);
         gahs.D0(p2d.X, p2d.Y, out p2);
 
-        return p1.SquareDistanceTo(p2) <= sqTol;
+        return p1.DistanceSquaredTo(p2) <= sqTol;
     }
 
     /// <summary>Makes the Geom curves of the line of index Index of the intersector (with their 2D curves on
@@ -658,7 +658,7 @@ internal partial class IntSS
 
                         // Kerf: a seam's point on its far side is brought to its neighbours' (decision 2119)
                         WLine aPart = LineTool.WithoutPeriodJumps(wl, myHS1, myHS2, ifprm, ilprm);
-                        global::Kerf.Geometry.ParametrizationType parType =
+                        global::Kerf.Geometry.ParametrizationKind parType =
                             KnotTools.DefineParType(aPart, ifprm, ilprm, anApprox, approx1, approx2);
 
                         theapp3d.SetParameters(myTolApprox, tol2d, 4, 8, 0, 30, myHS1 != myHS2, parType);
@@ -869,7 +869,7 @@ internal partial class IntSS
                                     double dist = Max(bs.StartPoint.XYZ().SquareModulus(),
                                                        bs.EndPoint.XYZ().SquareModulus());
                                     double eps = Epsilon(dist);
-                                    if (bs.StartPoint.SquareDistanceTo(bs.EndPoint) < 2.0 * eps)
+                                    if (bs.StartPoint.DistanceSquaredTo(bs.EndPoint) < 2.0 * eps)
                                     {
                                         // Avoid creating B-splines containing two coincident poles only
                                         if (mbspc.Degree() == 1 && nbpoles == 2)
@@ -880,9 +880,9 @@ internal partial class IntSS
                                         if (!bs.IsClosed && !bs.IsPeriodic)
                                         {
                                             // force Closed()
-                                            Point3D pm = new((bs.Pole(1).XYZ() + bs.Pole(bs.PoleCount).XYZ()) / 2.0);
+                                            Point3D pm = new((bs.Pole(1).XYZ() + bs.Pole(bs.ControlPointCount).XYZ()) / 2.0);
                                             bs.SetPole(1, pm);
-                                            bs.SetPole(bs.PoleCount, pm);
+                                            bs.SetPole(bs.ControlPointCount, pm);
                                         }
                                     }
                                     _sline.Append(bs);

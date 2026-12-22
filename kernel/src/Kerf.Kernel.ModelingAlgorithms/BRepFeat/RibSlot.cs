@@ -77,7 +77,7 @@ internal abstract class RibSlot : MakeShape
     /// <summary>General perform method: the topological reconstruction of the result.</summary>
     protected void LFPerform()
     {
-        if (_sbase.IsNull || _pbase.IsNull || _skface.IsNull || _gShape.IsNull || _lfMap.Count == 0)
+        if (_sbase.IsDefault || _pbase.IsDefault || _skface.IsDefault || _gShape.IsDefault || _lfMap.Count == 0)
         {
             _statusError = StatusError.NotInitialized;
             NotDone();
@@ -93,12 +93,12 @@ internal abstract class RibSlot : MakeShape
         }
 
         // Hope that there is just a solid in the result
-        if (!_sUntil.IsNull)
+        if (!_sUntil.IsDefault)
         {
-            for (exp2.Init(_sUntil, ShapeType.Face); exp2.More(); exp2.Next())
+            for (exp2.Init(_sUntil, ShapeKind.Face); exp2.More(); exp2.Next())
             {
                 Shape funtil = exp2.Current();
-                for (exp.Init(_sbase, ShapeType.Face); exp.More(); exp.Next())
+                for (exp.Init(_sbase, ShapeKind.Face); exp.More(); exp.Next())
                 {
                     if (exp.Current().IsSame(funtil))
                     {
@@ -124,7 +124,7 @@ internal abstract class RibSlot : MakeShape
             {
                 Face glface = ShapeCasts.Face(itm.Key);
                 Face fac = ShapeCasts.Face(_gluedF.GetValue(glface));
-                for (exp.Init(_gShape, ShapeType.Face); exp.More(); exp.Next())
+                for (exp.Init(_gShape, ShapeKind.Face); exp.More(); exp.Next())
                 {
                     if (exp.Current().IsSame(glface))
                     {
@@ -290,7 +290,7 @@ internal abstract class RibSlot : MakeShape
     /// <summary>The faces created from the shape <paramref name="s"/> (OCCT's virtual; unfrozen).</summary>
     internal override NCollection_List<Shape> InternalGenerated(in Shape s)
     {
-        if (s.Type != ShapeType.Face)
+        if (s.Type != ShapeKind.Face)
         {
             _generated.Clear();
             if (_lfMap.Count == 0 || !_lfMap.ContainsKey(s))
@@ -384,7 +384,7 @@ internal abstract class RibSlot : MakeShape
     /// <summary><see cref="FirstShape"/> without freezing, for ported code.</summary>
     internal NCollection_List<Shape> InternalFirstShape()
     {
-        if (!_fShape.IsNull)
+        if (!_fShape.IsDefault)
         {
             return _map.GetValue(_fShape);
         }
@@ -401,7 +401,7 @@ internal abstract class RibSlot : MakeShape
     /// <summary><see cref="LastShape"/> without freezing, for ported code.</summary>
     internal NCollection_List<Shape> InternalLastShape()
     {
-        if (!_lShape.IsNull)
+        if (!_lShape.IsDefault)
         {
             return _map.GetValue(_lShape);
         }
@@ -457,7 +457,7 @@ internal abstract class RibSlot : MakeShape
             tgt = tgt.Reversed();
         }
 
-        Vector3D d = -tgt.Crossed(new Vector3D(pln.Plane.Position.Direction)) / 10.0;
+        Vector3D d = -tgt.Cross(new Vector3D(pln.Plane.CoordinateSystem.ZDirection)) / 10.0;
         pp = pp.Translated(d);
 
         return pp;
@@ -609,7 +609,7 @@ internal abstract class RibSlot : MakeShape
         NCollection_Sequence<Curve3D?> scur = new();
         int counter = 0;
 
-        Axis3D axe = new(pp, pln.Position.Direction);
+        Axis3D axe = new(pp, pln.CoordinateSystem.ZDirection);
         for (int i = 1; i <= 8; i++)
         {
             Curve3D l = (Curve3D)l1.Rotated(axe, i * M_PI / 9.0);
@@ -651,7 +651,7 @@ internal abstract class RibSlot : MakeShape
     {
         Box box = new();
         Bounds.Add(sbase, ref box);
-        if (!sUntil.IsNull)
+        if (!sUntil.IsDefault)
         {
             Bounds.Add(sUntil, ref box);
         }
@@ -695,7 +695,7 @@ internal abstract class RibSlot : MakeShape
         bool firstOK = false, lastOK = false;
 
         int numberOfEdges = 0;
-        Explorer exp = new(_wire, ShapeType.Edge);
+        Explorer exp = new(_wire, ShapeKind.Edge);
 
         for (; exp.More(); exp.Next())
         {
@@ -736,7 +736,7 @@ internal abstract class RibSlot : MakeShape
                     // Find FirstFace : face of the base shape containing OnFirstEdge
                     //                  meeting ChoiceOfFaces
                     Explorer ex4 = new(), ex5 = new();
-                    ex4.Init(_sbase, ShapeType.Face);
+                    ex4.Init(_sbase, ShapeKind.Face);
                     NCollection_List<Shape> faces = new();
                     faces.Clear();
                     map.Clear();
@@ -747,7 +747,7 @@ internal abstract class RibSlot : MakeShape
                         {
                             continue;
                         }
-                        ex5.Init(ex4.Current(), ShapeType.Edge);
+                        ex5.Init(ex4.Current(), ShapeKind.Edge);
                         for (; ex5.More(); ex5.Next())
                         {
                             Edge ee = ShapeCasts.Edge(ex5.Current());
@@ -760,7 +760,7 @@ internal abstract class RibSlot : MakeShape
                     if (!faces.IsEmpty())
                     {
                         Face fff = ChoiceOfFaces(faces, cc, firstPar + bnd / 50.0, bnd / 50.0, pln);
-                        if (!fff.IsNull)
+                        if (!fff.IsDefault)
                         {
                             firstFace = fff;
                         }
@@ -771,7 +771,7 @@ internal abstract class RibSlot : MakeShape
                     // Find FirstFace : face of the base shape containing OnFirstVertex
                     //                  meeting ChoiceOfFaces
                     Explorer ex4 = new(), ex5 = new();
-                    ex4.Init(_sbase, ShapeType.Face);
+                    ex4.Init(_sbase, ShapeKind.Face);
                     NCollection_List<Shape> faces = new();
                     faces.Clear();
                     map.Clear();
@@ -782,7 +782,7 @@ internal abstract class RibSlot : MakeShape
                         {
                             continue;
                         }
-                        ex5.Init(ex4.Current(), ShapeType.Vertex);
+                        ex5.Init(ex4.Current(), ShapeKind.Vertex);
                         for (; ex5.More(); ex5.Next())
                         {
                             Vertex vv = ShapeCasts.Vertex(ex5.Current());
@@ -796,7 +796,7 @@ internal abstract class RibSlot : MakeShape
                     if (!faces.IsEmpty())
                     {
                         Face fff = ChoiceOfFaces(faces, cc, firstPar + bnd / 50.0, bnd / 50.0, pln);
-                        if (!fff.IsNull)
+                        if (!fff.IsDefault)
                         {
                             firstFace = fff;
                         }
@@ -815,7 +815,7 @@ internal abstract class RibSlot : MakeShape
                     // Find LastFace : face of the base shape containing OnLastEdge
                     //                 meeting ChoiceOfFaces
                     Explorer ex4 = new(), ex5 = new();
-                    ex4.Init(_sbase, ShapeType.Face);
+                    ex4.Init(_sbase, ShapeKind.Face);
                     NCollection_List<Shape> faces = new();
                     faces.Clear();
                     map.Clear();
@@ -826,7 +826,7 @@ internal abstract class RibSlot : MakeShape
                         {
                             continue;
                         }
-                        ex5.Init(ex4.Current(), ShapeType.Edge);
+                        ex5.Init(ex4.Current(), ShapeKind.Edge);
                         for (; ex5.More(); ex5.Next())
                         {
                             Edge ee = ShapeCasts.Edge(ex5.Current());
@@ -840,7 +840,7 @@ internal abstract class RibSlot : MakeShape
                     if (!faces.IsEmpty())
                     {
                         Face fff = ChoiceOfFaces(faces, cc, lastPar - bnd / 50.0, bnd / 50.0, pln);
-                        if (!fff.IsNull)
+                        if (!fff.IsDefault)
                         {
                             lastFace = fff;
                         }
@@ -851,7 +851,7 @@ internal abstract class RibSlot : MakeShape
                     // Find LastFace : face of the base shape containing OnLastVertex
                     //                 meeting ChoiceOfFaces
                     Explorer ex4 = new(), ex5 = new();
-                    ex4.Init(_sbase, ShapeType.Face);
+                    ex4.Init(_sbase, ShapeKind.Face);
                     NCollection_List<Shape> faces = new();
                     faces.Clear();
                     map.Clear();
@@ -862,7 +862,7 @@ internal abstract class RibSlot : MakeShape
                         {
                             continue;
                         }
-                        ex5.Init(ex4.Current(), ShapeType.Vertex);
+                        ex5.Init(ex4.Current(), ShapeKind.Vertex);
                         for (; ex5.More(); ex5.Next())
                         {
                             Vertex vv = ShapeCasts.Vertex(ex5.Current());
@@ -876,7 +876,7 @@ internal abstract class RibSlot : MakeShape
                     if (!faces.IsEmpty())
                     {
                         Face fff = ChoiceOfFaces(faces, cc, lastPar - bnd / 50.0, bnd / 50.0, pln);
-                        if (!fff.IsNull)
+                        if (!fff.IsDefault)
                         {
                             lastFace = fff;
                         }
@@ -888,7 +888,7 @@ internal abstract class RibSlot : MakeShape
                 onLastFace = true;
             }
 
-            if (!firstFace.IsNull && !lastFace.IsNull)
+            if (!firstFace.IsDefault && !lastFace.IsDefault)
             {
                 return true;
             }
@@ -920,7 +920,7 @@ internal abstract class RibSlot : MakeShape
                 int firstindex = lastindex - 1;
                 firstpar = asi.Point(1, firstindex).Parameter();
 
-                if (firstFace.IsNull)
+                if (firstFace.IsDefault)
                 {
                     firstFace = asi.Point(1, firstindex).Face();
                     cc.D0(firstpar, out firstpoint);
@@ -929,7 +929,7 @@ internal abstract class RibSlot : MakeShape
                     firstEdge = E;
                 }
 
-                if (lastFace.IsNull)
+                if (lastFace.IsDefault)
                 {
                     lastFace = asi.Point(1, lastindex).Face();
                     cc.D0(lastpar, out lastpoint);
@@ -953,7 +953,7 @@ internal abstract class RibSlot : MakeShape
                 onLastFace = p2.DistanceTo(lastpoint) <= global::Kerf.Engine.Foundation.Precision.Confusion();
             }
 
-            data = !(firstFace.IsNull || lastFace.IsNull);
+            data = !(firstFace.IsDefault || lastFace.IsDefault);
             return data;
         }
 
@@ -970,7 +970,7 @@ internal abstract class RibSlot : MakeShape
                 TrimmedCurve3D curve;
                 curve = new TrimmedCurve3D(cur, f, l, true);
                 Point3D P2 = Tool.Pnt(Exploration.LastVertex(E, true));
-                ex1.Init(_sbase, ShapeType.Face);
+                ex1.Init(_sbase, ShapeKind.Face);
                 Vertex theVertex = new();
                 Edge theEdge = new();
                 Face theFace = new();
@@ -991,7 +991,7 @@ internal abstract class RibSlot : MakeShape
                     for (; inter.More(); inter.Next())
                     {
                         Point3D thePoint = inter.Pnt();
-                        if (!firstVertex.IsNull)
+                        if (!firstVertex.IsDefault)
                         {
                             Point3D point = Tool.Pnt(firstVertex);
                             if (point.DistanceTo(thePoint) <= Tool.Tolerance(curFace))
@@ -1015,7 +1015,7 @@ internal abstract class RibSlot : MakeShape
                         PtOnEdgeVertex(revolRib, curFace, thePoint, firstVertex, lastVertex, ref ptOnEdge, ref onEdge,
                                        ref ptOnVertex, ref onVertex);
 
-                        if (firstEdge.IsNull && !theEdge.IsNull && !theFace.IsNull && !theVertex.IsNull)
+                        if (firstEdge.IsDefault && !theEdge.IsDefault && !theFace.IsDefault && !theVertex.IsDefault)
                         {
                             firstEdge = theEdge;
                             firstFace = theFace;
@@ -1031,12 +1031,12 @@ internal abstract class RibSlot : MakeShape
                                 faces.Clear();
                                 faces.Append(firstFace);
                                 Explorer ex2 = new();
-                                ex2.Init(_sbase, ShapeType.Face);
+                                ex2.Init(_sbase, ShapeKind.Face);
                                 for (; ex2.More(); ex2.Next())
                                 {
                                     Face fx = ShapeCasts.Face(ex2.Current());
                                     Explorer ex3 = new();
-                                    ex3.Init(fx, ShapeType.Edge);
+                                    ex3.Init(fx, ShapeKind.Edge);
                                     for (; ex3.More(); ex3.Next())
                                     {
                                         Edge e = ShapeCasts.Edge(ex3.Current());
@@ -1047,7 +1047,7 @@ internal abstract class RibSlot : MakeShape
                                     }
                                 }
                                 Face fff = ChoiceOfFaces(faces, curve, intpar + bnd / 10.0, bnd / 10.0, pln);
-                                if (!fff.IsNull)
+                                if (!fff.IsDefault)
                                 {
                                     firstFace = fff;
                                 }
@@ -1058,12 +1058,12 @@ internal abstract class RibSlot : MakeShape
                                 faces.Clear();
                                 faces.Append(firstFace);
                                 Explorer ex2 = new();
-                                ex2.Init(_sbase, ShapeType.Face);
+                                ex2.Init(_sbase, ShapeKind.Face);
                                 for (; ex2.More(); ex2.Next())
                                 {
                                     Face fx = ShapeCasts.Face(ex2.Current());
                                     Explorer ex3 = new();
-                                    ex3.Init(fx, ShapeType.Vertex);
+                                    ex3.Init(fx, ShapeKind.Vertex);
                                     for (; ex3.More(); ex3.Next())
                                     {
                                         Vertex v = ShapeCasts.Vertex(ex3.Current());
@@ -1074,18 +1074,18 @@ internal abstract class RibSlot : MakeShape
                                     }
                                 }
                                 Face fff = ChoiceOfFaces(faces, curve, intpar + bnd / 10.0, bnd / 10.0, pln);
-                                if (!fff.IsNull)
+                                if (!fff.IsDefault)
                                 {
                                     firstFace = fff;
                                 }
                             }
-                            if (!firstEdge.IsNull && !firstFace.IsNull && !firstVertex.IsNull)
+                            if (!firstEdge.IsDefault && !firstFace.IsDefault && !firstVertex.IsDefault)
                             {
                                 firstOK = true;
                             }
                         }
-                        if (lastEdge.IsNull && !theEdge.IsNull && !theFace.IsNull && !theVertex.IsNull
-                            && !firstEdge.IsNull)
+                        if (lastEdge.IsDefault && !theEdge.IsDefault && !theFace.IsDefault && !theVertex.IsDefault
+                            && !firstEdge.IsDefault)
                         {
                             lastEdge = theEdge;
                             lastFace = theFace;
@@ -1098,12 +1098,12 @@ internal abstract class RibSlot : MakeShape
                                 faces.Clear();
                                 faces.Append(lastFace);
                                 Explorer ex2 = new();
-                                ex2.Init(_sbase, ShapeType.Face);
+                                ex2.Init(_sbase, ShapeKind.Face);
                                 for (; ex2.More(); ex2.Next())
                                 {
                                     Face fx = ShapeCasts.Face(ex2.Current());
                                     Explorer ex3 = new();
-                                    ex3.Init(fx, ShapeType.Edge);
+                                    ex3.Init(fx, ShapeKind.Edge);
                                     for (; ex3.More(); ex3.Next())
                                     {
                                         Edge e = ShapeCasts.Edge(ex3.Current());
@@ -1114,7 +1114,7 @@ internal abstract class RibSlot : MakeShape
                                     }
                                 }
                                 Face fff = ChoiceOfFaces(faces, curve, intpar - bnd / 10.0, bnd / 10.0, pln);
-                                if (!fff.IsNull)
+                                if (!fff.IsDefault)
                                 {
                                     lastFace = fff;
                                 }
@@ -1125,12 +1125,12 @@ internal abstract class RibSlot : MakeShape
                                 faces.Clear();
                                 faces.Append(lastFace);
                                 Explorer ex2 = new();
-                                ex2.Init(_sbase, ShapeType.Face);
+                                ex2.Init(_sbase, ShapeKind.Face);
                                 for (; ex2.More(); ex2.Next())
                                 {
                                     Face fx = ShapeCasts.Face(ex2.Current());
                                     Explorer ex3 = new();
-                                    ex3.Init(fx, ShapeType.Vertex);
+                                    ex3.Init(fx, ShapeKind.Vertex);
                                     for (; ex3.More(); ex3.Next())
                                     {
                                         Vertex v = ShapeCasts.Vertex(ex3.Current());
@@ -1141,12 +1141,12 @@ internal abstract class RibSlot : MakeShape
                                     }
                                 }
                                 Face fff = ChoiceOfFaces(faces, curve, intpar - bnd / 10.0, bnd / 10.0, pln);
-                                if (!fff.IsNull)
+                                if (!fff.IsDefault)
                                 {
                                     lastFace = fff;
                                 }
                             }
-                            if (!lastEdge.IsNull && !lastFace.IsNull && !lastVertex.IsNull)
+                            if (!lastEdge.IsDefault && !lastFace.IsDefault && !lastVertex.IsDefault)
                             {
                                 lastOK = true;
                             }
@@ -1188,7 +1188,7 @@ internal abstract class RibSlot : MakeShape
         bool testOK;
 
         Explorer exp = new();
-        exp.Init(shape, ShapeType.Edge);
+        exp.Init(shape, ShapeKind.Edge);
         HashSet<Shape> map = new(ShapeHasher.Instance);
         for (; exp.More(); exp.Next())
         {
@@ -1291,8 +1291,8 @@ internal abstract class RibSlot : MakeShape
         if (revolRib)
         {
             Direction3D d1, d2;
-            d1 = ln1.Position.Direction;
-            d2 = ln2.Position.Direction;
+            d1 = ln1.Axis.Direction;
+            d2 = ln2.Axis.Direction;
             if (d1.IsOpposite(d2, myTol))
             {
                 double par1 = global::Kerf.Engine.Geometry.ElCLib.Parameter(ln1.Line, _firstPnt);
@@ -1344,7 +1344,7 @@ internal abstract class RibSlot : MakeShape
             // Points of intersection with the bounding box / Find Profile
             Point3D bndPnt1 = new(), bndPnt2 = new(), lastPnt = new();
             Explorer expl = new();
-            expl.Init(bndFace, ShapeType.Wire);
+            expl.Init(bndFace, ShapeKind.Wire);
             WireExplorer explo = new();
             Wire bndWire = ShapeCasts.Wire(expl.Current());
             explo.Init(bndWire);
@@ -1380,13 +1380,13 @@ internal abstract class RibSlot : MakeShape
                         bndPnt2 = p;
                     }
                 }
-                if (!bndEdge1.IsNull && !bndEdge2.IsNull)
+                if (!bndEdge1.IsDefault && !bndEdge2.IsDefault)
                 {
                     break;
                 }
             }
 
-            if (bndEdge1.IsNull || bndEdge2.IsNull)
+            if (bndEdge1.IsDefault || bndEdge2.IsDefault)
             {
                 profileOK = false;
                 return profileOK;
@@ -1426,7 +1426,7 @@ internal abstract class RibSlot : MakeShape
                 if (explo.More())
                 {
                     explo.Next();
-                    if (explo.Current().IsNull)
+                    if (explo.Current().IsDefault)
                     {
                         explo.Init(bndWire);
                     }
@@ -1463,7 +1463,7 @@ internal abstract class RibSlot : MakeShape
                     if (explo.More())
                     {
                         explo.Next();
-                        if (explo.Current().IsNull)
+                        if (explo.Current().IsDefault)
                         {
                             explo.Init(bndWire);
                         }
@@ -1565,7 +1565,7 @@ internal abstract class RibSlot : MakeShape
             {
                 // If face is not the correct part of BndFace take the complementary
                 Cut c = new(bndFace, fac);
-                Explorer exp = new(c.InternalShape(), ShapeType.Wire);
+                Explorer exp = new(c.InternalShape(), ShapeKind.Wire);
                 Wire w = ShapeCasts.Wire(exp.Current());
                 LibraryMakeFace ffx = new(w);
                 prof = ShapeCasts.Face(ffx.InternalShape());
@@ -1627,8 +1627,8 @@ internal abstract class RibSlot : MakeShape
         if (revolRib)
         {
             Direction3D d1, d2;
-            d1 = firstln.Position.Direction;
-            d2 = lastln.Position.Direction;
+            d1 = firstln.Axis.Direction;
+            d2 = lastln.Axis.Direction;
             if (d1.IsOpposite(d2, myTol))
             {
                 double par1 = global::Kerf.Engine.Geometry.ElCLib.Parameter(firstln.Line, _firstPnt);
@@ -1687,7 +1687,7 @@ internal abstract class RibSlot : MakeShape
                 }
                 else
                 {
-                    if (falseOnlyOne.IsNull)
+                    if (falseOnlyOne.IsDefault)
                     {
                         falseOnlyOne = lastEdge;
                     }
@@ -1710,7 +1710,7 @@ internal abstract class RibSlot : MakeShape
             Edge bndEdge1 = new(), bndEdge2 = new();
             Point3D bndPnt1 = new(), bndPnt2 = new(), lastPnt = new();
             Explorer expl = new();
-            expl.Init(bndFace, ShapeType.Wire);
+            expl.Init(bndFace, ShapeKind.Wire);
             WireExplorer explo = new();
             Wire bndWire = ShapeCasts.Wire(expl.Current());
             explo.Init(bndWire);
@@ -1746,20 +1746,20 @@ internal abstract class RibSlot : MakeShape
                         bndPnt2 = p;
                     }
                 }
-                if (!bndEdge1.IsNull && !bndEdge2.IsNull)
+                if (!bndEdge1.IsDefault && !bndEdge2.IsDefault)
                 {
                     break;
                 }
             }
 
-            if (bndEdge1.IsNull || bndEdge2.IsNull)
+            if (bndEdge1.IsDefault || bndEdge2.IsDefault)
             {
                 profileOK = false;
                 return profileOK;
             }
 
             Edge ee1;
-            if (theLastEdge.IsNull)
+            if (theLastEdge.IsDefault)
             {
                 LibraryMakeEdge e1 = new(lastpoint, bndPnt1);
                 ee1 = ShapeCasts.Edge(e1.InternalShape());
@@ -1773,7 +1773,7 @@ internal abstract class RibSlot : MakeShape
             }
             bb.Add(w, ee1);
             theLastEdge = ee1;
-            if (theFV.IsNull)
+            if (theFV.IsDefault)
             {
                 theFV = Exploration.FirstVertex(ee1, true);
                 theFirstpoint = Tool.Pnt(theFV);
@@ -1782,7 +1782,7 @@ internal abstract class RibSlot : MakeShape
             if (bndEdge1.IsSame(bndEdge2))
             {
                 Edge ee2, ee3;
-                if (theLastEdge.IsNull)
+                if (theLastEdge.IsDefault)
                 {
                     LibraryMakeEdge e2 = new(bndPnt1, bndPnt2);
                     ee2 = ShapeCasts.Edge(e2.InternalShape());
@@ -1796,12 +1796,12 @@ internal abstract class RibSlot : MakeShape
                 }
                 bb.Add(w, ee2);
                 theLastEdge = ee2;
-                if (theFV.IsNull)
+                if (theFV.IsDefault)
                 {
                     theFV = Exploration.FirstVertex(ee2, true);
                     theFirstpoint = Tool.Pnt(theFV);
                 }
-                if (theLastEdge.IsNull)
+                if (theLastEdge.IsDefault)
                 {
                     LibraryMakeEdge e3 = new(bndPnt2, firstpoint);
                     ee3 = ShapeCasts.Edge(e3.InternalShape());
@@ -1815,7 +1815,7 @@ internal abstract class RibSlot : MakeShape
                 }
                 bb.Add(w, ee3);
                 theLastEdge = ee3;
-                if (theFV.IsNull)
+                if (theFV.IsDefault)
                 {
                     theFV = Exploration.FirstVertex(ee3, true);
                     theFirstpoint = Tool.Pnt(theFV);
@@ -1836,7 +1836,7 @@ internal abstract class RibSlot : MakeShape
                             lastPnt = pp;
                         }
                         Edge eee;
-                        if (theLastEdge.IsNull)
+                        if (theLastEdge.IsDefault)
                         {
                             LibraryMakeEdge e2 = new(bndPnt1, lastPnt);
                             eee = ShapeCasts.Edge(e2.InternalShape());
@@ -1850,7 +1850,7 @@ internal abstract class RibSlot : MakeShape
                         }
                         bb.Add(w, eee);
                         theLastEdge = eee;
-                        if (theFV.IsNull)
+                        if (theFV.IsDefault)
                         {
                             theFV = Exploration.FirstVertex(eee, true);
                             theFirstpoint = Tool.Pnt(theFV);
@@ -1862,7 +1862,7 @@ internal abstract class RibSlot : MakeShape
                 if (explo.More())
                 {
                     explo.Next();
-                    if (explo.Current().IsNull)
+                    if (explo.Current().IsDefault)
                     {
                         explo.Init(bndWire);
                     }
@@ -1880,7 +1880,7 @@ internal abstract class RibSlot : MakeShape
                         Point3D pp;
                         pp = Tool.Pnt(Exploration.LastVertex(e, true));
                         Edge eee1;
-                        if (theLastEdge.IsNull)
+                        if (theLastEdge.IsDefault)
                         {
                             LibraryMakeEdge ee = new(lastPnt, pp);
                             eee1 = ShapeCasts.Edge(ee.InternalShape());
@@ -1894,7 +1894,7 @@ internal abstract class RibSlot : MakeShape
                         }
                         bb.Add(w, eee1);
                         theLastEdge = eee1;
-                        if (theFV.IsNull)
+                        if (theFV.IsDefault)
                         {
                             theFV = Exploration.FirstVertex(eee1, true);
                             theFirstpoint = Tool.Pnt(theFV);
@@ -1905,7 +1905,7 @@ internal abstract class RibSlot : MakeShape
                     {
                         fin = true;
                         Edge eee2;
-                        if (theLastEdge.IsNull)
+                        if (theLastEdge.IsDefault)
                         {
                             LibraryMakeEdge ee = new(lastPnt, bndPnt2);
                             eee2 = ShapeCasts.Edge(ee.InternalShape());
@@ -1919,7 +1919,7 @@ internal abstract class RibSlot : MakeShape
                         }
                         bb.Add(w, eee2);
                         theLastEdge = eee2;
-                        if (theFV.IsNull)
+                        if (theFV.IsDefault)
                         {
                             theFV = Exploration.FirstVertex(eee2, true);
                             theFirstpoint = Tool.Pnt(theFV);
@@ -1929,7 +1929,7 @@ internal abstract class RibSlot : MakeShape
                     if (explo.More())
                     {
                         explo.Next();
-                        if (explo.Current().IsNull)
+                        if (explo.Current().IsDefault)
                         {
                             explo.Init(bndWire);
                         }
@@ -1941,7 +1941,7 @@ internal abstract class RibSlot : MakeShape
                 }
 
                 Edge eee3;
-                if (theLastEdge.IsNull)
+                if (theLastEdge.IsDefault)
                 {
                     LibraryMakeEdge e3 = new(bndPnt2, firstpoint);
                     eee3 = ShapeCasts.Edge(e3.InternalShape());
@@ -1955,7 +1955,7 @@ internal abstract class RibSlot : MakeShape
                 }
                 bb.Add(w, eee3);
                 theLastEdge = eee3;
-                if (theFV.IsNull)
+                if (theFV.IsDefault)
                 {
                     theFV = Exploration.FirstVertex(eee3, true);
                     theFirstpoint = Tool.Pnt(theFV);
@@ -1966,7 +1966,7 @@ internal abstract class RibSlot : MakeShape
         if (concavite == 1)
         {
             Edge eee4;
-            if (theLastEdge.IsNull)
+            if (theLastEdge.IsDefault)
             {
                 LibraryMakeEdge e = new(pt, firstpoint);
                 eee4 = ShapeCasts.Edge(e.InternalShape());
@@ -1979,7 +1979,7 @@ internal abstract class RibSlot : MakeShape
                 eee4 = ShapeCasts.Edge(e.InternalShape());
             }
             bb.Add(w, eee4);
-            if (theFV.IsNull)
+            if (theFV.IsDefault)
             {
                 theFV = Exploration.FirstVertex(eee4, true);
                 theFirstpoint = Tool.Pnt(theFV);
@@ -1998,12 +1998,12 @@ internal abstract class RibSlot : MakeShape
             {
                 Edge theEdge;
                 Curve3D cc = Tool.Curve(falseOnlyOne, out double f, out double l)!;
-                if (!theLastEdge.IsNull)
+                if (!theLastEdge.IsDefault)
                 {
                     Vertex v1 = Exploration.LastVertex(theLastEdge, true);
                     Vertex v2;
                     Point3D pp = Tool.Pnt(Exploration.LastVertex(falseOnlyOne, true));
-                    if (!theFV.IsNull && theFirstpoint.DistanceTo(pp) <= myTol)
+                    if (!theFV.IsDefault && theFirstpoint.DistanceTo(pp) <= myTol)
                     {
                         v2 = theFV;
                     }
@@ -2019,7 +2019,7 @@ internal abstract class RibSlot : MakeShape
                     Vertex v1 = Exploration.FirstVertex(falseOnlyOne, true);
                     Vertex v2;
                     Point3D pp = Tool.Pnt(Exploration.LastVertex(falseOnlyOne, true));
-                    if (!theFV.IsNull && theFirstpoint.DistanceTo(pp) <= myTol)
+                    if (!theFV.IsDefault && theFirstpoint.DistanceTo(pp) <= myTol)
                     {
                         v2 = theFV;
                     }
@@ -2032,7 +2032,7 @@ internal abstract class RibSlot : MakeShape
                 }
                 _lfMap.GetValue(firstEdge).Append(theEdge);
                 bb.Add(w, theEdge);
-                if (theFV.IsNull)
+                if (theFV.IsDefault)
                 {
                     theFV = Exploration.FirstVertex(theEdge, true);
                 }
@@ -2042,13 +2042,13 @@ internal abstract class RibSlot : MakeShape
             {
                 Curve3D cc = Tool.Curve(firstEdge, out double f, out double l)!;
                 Edge theEdge;
-                if (!theLastEdge.IsNull)
+                if (!theLastEdge.IsDefault)
                 {
                     Vertex v1 = Exploration.LastVertex(theLastEdge, true);
                     Vertex v2;
                     // Attention case Wire Reversed -> LastVertex without true
                     Point3D pp = Tool.Pnt(Exploration.LastVertex(firstEdge));
-                    if (!theFV.IsNull && theFirstpoint.DistanceTo(pp) <= myTol)
+                    if (!theFV.IsDefault && theFirstpoint.DistanceTo(pp) <= myTol)
                     {
                         v2 = theFV;
                     }
@@ -2064,7 +2064,7 @@ internal abstract class RibSlot : MakeShape
                     Vertex v1 = Exploration.FirstVertex(firstEdge, true);
                     Vertex v2;
                     Point3D pp = Tool.Pnt(Exploration.LastVertex(firstEdge, true));
-                    if (!theFV.IsNull && theFirstpoint.DistanceTo(pp) <= myTol)
+                    if (!theFV.IsDefault && theFirstpoint.DistanceTo(pp) <= myTol)
                     {
                         v2 = theFV;
                     }
@@ -2077,7 +2077,7 @@ internal abstract class RibSlot : MakeShape
                 }
                 _lfMap.GetValue(firstEdge).Append(theEdge);
                 bb.Add(w, theEdge);
-                if (theFV.IsNull)
+                if (theFV.IsDefault)
                 {
                     theFV = Exploration.FirstVertex(theEdge, true);
                 }
@@ -2095,7 +2095,7 @@ internal abstract class RibSlot : MakeShape
             {
                 Edge theEdge;
                 Curve3D cc = Tool.Curve(firstEdge, out double f, out double l)!;
-                if (!theLastEdge.IsNull)
+                if (!theLastEdge.IsDefault)
                 {
                     Vertex v1 = Exploration.LastVertex(theLastEdge, true);
                     Vertex v2 = Exploration.LastVertex(firstEdge, true);
@@ -2108,7 +2108,7 @@ internal abstract class RibSlot : MakeShape
                 }
                 _lfMap.GetValue(firstEdge).Append(theEdge);
                 bb.Add(w, theEdge);
-                if (theFV.IsNull)
+                if (theFV.IsDefault)
                 {
                     theFV = Exploration.FirstVertex(theEdge, true);
                 }
@@ -2118,7 +2118,7 @@ internal abstract class RibSlot : MakeShape
             {
                 Edge theEdge;
                 Curve3D cc = Tool.Curve(falseFirstEdge, out double f, out double l)!;
-                if (!theLastEdge.IsNull)
+                if (!theLastEdge.IsDefault)
                 {
                     Vertex v1 = Exploration.LastVertex(theLastEdge, true);
                     Vertex v2 = Exploration.LastVertex(falseFirstEdge, true);
@@ -2131,7 +2131,7 @@ internal abstract class RibSlot : MakeShape
                 }
                 _lfMap.GetValue(firstEdge).Append(theEdge);
                 bb.Add(w, theEdge);
-                if (theFV.IsNull)
+                if (theFV.IsDefault)
                 {
                     theFV = Exploration.FirstVertex(theEdge, true);
                 }
@@ -2162,7 +2162,7 @@ internal abstract class RibSlot : MakeShape
                     }
                     Edge eee;
                     Curve3D cc = Tool.Curve(E, out double f, out double l)!;
-                    if (!theLastEdge.IsNull)
+                    if (!theLastEdge.IsDefault)
                     {
                         Vertex v1 = Exploration.LastVertex(theLastEdge, true);
                         Vertex v2 = Exploration.LastVertex(E, true);
@@ -2175,7 +2175,7 @@ internal abstract class RibSlot : MakeShape
                     }
                     _lfMap.GetValue(E).Append(eee);
                     bb.Add(w, eee);
-                    if (theFV.IsNull)
+                    if (theFV.IsDefault)
                     {
                         theFV = Exploration.FirstVertex(eee, true);
                     }
@@ -2199,12 +2199,12 @@ internal abstract class RibSlot : MakeShape
                     }
                     Edge eee;
                     Curve3D cc = Tool.Curve(edg, out double f, out double l)!;
-                    if (!theLastEdge.IsNull)
+                    if (!theLastEdge.IsDefault)
                     {
                         Vertex v1 = Exploration.LastVertex(theLastEdge, true);
                         Vertex v2;
                         Point3D pp = Tool.Pnt(Exploration.LastVertex(edg, true));
-                        if (!theFV.IsNull && theFirstpoint.DistanceTo(pp) <= myTol)
+                        if (!theFV.IsDefault && theFirstpoint.DistanceTo(pp) <= myTol)
                         {
                             v2 = theFV;
                         }
@@ -2220,7 +2220,7 @@ internal abstract class RibSlot : MakeShape
                         Vertex v1 = Exploration.FirstVertex(edg, true);
                         Vertex v2;
                         Point3D pp = Tool.Pnt(Exploration.LastVertex(edg, true));
-                        if (!theFV.IsNull && theFirstpoint.DistanceTo(pp) <= myTol)
+                        if (!theFV.IsDefault && theFirstpoint.DistanceTo(pp) <= myTol)
                         {
                             v2 = theFV;
                         }
@@ -2233,7 +2233,7 @@ internal abstract class RibSlot : MakeShape
                     }
                     _lfMap.GetValue(edg).Append(eee);
                     bb.Add(w, eee);
-                    if (theFV.IsNull)
+                    if (theFV.IsDefault)
                     {
                         theFV = Exploration.FirstVertex(eee, true);
                     }
@@ -2248,12 +2248,12 @@ internal abstract class RibSlot : MakeShape
                         _lfMap[lastEdge] = thelist4;
                     }
                     Curve3D cc = Tool.Curve(falseOnlyOne, out double f, out double l)!;
-                    if (!theLastEdge.IsNull)
+                    if (!theLastEdge.IsDefault)
                     {
                         Vertex v1 = Exploration.LastVertex(theLastEdge, true);
                         Vertex v2;
                         Point3D pp = Tool.Pnt(Exploration.LastVertex(falseOnlyOne, true));
-                        if (!theFV.IsNull && theFirstpoint.DistanceTo(pp) <= myTol)
+                        if (!theFV.IsDefault && theFirstpoint.DistanceTo(pp) <= myTol)
                         {
                             v2 = theFV;
                         }
@@ -2269,7 +2269,7 @@ internal abstract class RibSlot : MakeShape
                         Vertex v1 = Exploration.FirstVertex(falseOnlyOne, true);
                         Vertex v2;
                         Point3D pp = Tool.Pnt(Exploration.LastVertex(falseOnlyOne, true));
-                        if (!theFV.IsNull && theFirstpoint.DistanceTo(pp) <= myTol)
+                        if (!theFV.IsDefault && theFirstpoint.DistanceTo(pp) <= myTol)
                         {
                             v2 = theFV;
                         }
@@ -2282,7 +2282,7 @@ internal abstract class RibSlot : MakeShape
                     }
                     _lfMap.GetValue(lastEdge).Append(eee);
                     bb.Add(w, eee);
-                    if (theFV.IsNull)
+                    if (theFV.IsDefault)
                     {
                         theFV = Exploration.FirstVertex(eee, true);
                     }
@@ -2298,12 +2298,12 @@ internal abstract class RibSlot : MakeShape
                     _lfMap[lastEdge] = thelist5;
                 }
                 Curve3D cc = Tool.Curve(falseLastEdge, out double f, out double l)!;
-                if (!theLastEdge.IsNull)
+                if (!theLastEdge.IsDefault)
                 {
                     Vertex v1 = Exploration.LastVertex(theLastEdge, true);
                     Vertex v2;
                     Point3D pp = Tool.Pnt(Exploration.LastVertex(falseLastEdge, true));
-                    if (!theFV.IsNull && theFirstpoint.DistanceTo(pp) <= myTol)
+                    if (!theFV.IsDefault && theFirstpoint.DistanceTo(pp) <= myTol)
                     {
                         v2 = theFV;
                     }
@@ -2319,7 +2319,7 @@ internal abstract class RibSlot : MakeShape
                     Vertex v1 = Exploration.FirstVertex(falseLastEdge, true);
                     Vertex v2;
                     Point3D pp = Tool.Pnt(Exploration.LastVertex(falseLastEdge, true));
-                    if (!theFV.IsNull && theFirstpoint.DistanceTo(pp) <= myTol)
+                    if (!theFV.IsDefault && theFirstpoint.DistanceTo(pp) <= myTol)
                     {
                         v2 = theFV;
                     }
@@ -2332,7 +2332,7 @@ internal abstract class RibSlot : MakeShape
                 }
                 _lfMap.GetValue(lastEdge).Append(eee);
                 bb.Add(w, eee);
-                if (theFV.IsNull)
+                if (theFV.IsDefault)
                 {
                     theFV = Exploration.FirstVertex(eee, true);
                 }
@@ -2343,7 +2343,7 @@ internal abstract class RibSlot : MakeShape
         if (concavite == 1)
         {
             Edge eef;
-            if (theLastEdge.IsNull)
+            if (theLastEdge.IsDefault)
             {
                 LibraryMakeEdge ef = new(lastpoint, pt);
                 eef = ShapeCasts.Edge(ef.InternalShape());
@@ -2353,7 +2353,7 @@ internal abstract class RibSlot : MakeShape
                 Vertex v1 = Exploration.LastVertex(theLastEdge, true);
                 LibraryMakeVertex vv = new(pt);
                 Vertex v2 = ShapeCasts.Vertex(vv.InternalShape());
-                if (!theFV.IsNull && pt.DistanceTo(theFirstpoint) <= myTol)
+                if (!theFV.IsDefault && pt.DistanceTo(theFirstpoint) <= myTol)
                 {
                     v2 = theFV;
                 }
@@ -2361,7 +2361,7 @@ internal abstract class RibSlot : MakeShape
                 eef = ShapeCasts.Edge(ef.InternalShape());
             }
             bb.Add(w, eef);
-            if (theFV.IsNull)
+            if (theFV.IsDefault)
             {
                 theFV = Exploration.FirstVertex(eef, true);
             }
@@ -2393,7 +2393,7 @@ internal abstract class RibSlot : MakeShape
             if (cl.Perform(checkpnt2d, true) == Out)
             {
                 Cut c = new(bndFace, fac);
-                Explorer exp = new(c.InternalShape(), ShapeType.Wire);
+                Explorer exp = new(c.InternalShape(), ShapeKind.Wire);
                 UpdateDescendants(c, c.InternalShape(), false);
                 Wire ww = ShapeCasts.Wire(exp.Current());
                 LibraryMakeFace ff = new(ww);
@@ -2425,7 +2425,7 @@ internal abstract class RibSlot : MakeShape
         foreach (KeyValuePair<Shape, NCollection_List<Shape>> itdm in _map)
         {
             Shape orig = itdm.Key;
-            if (skipFace && orig.Type == ShapeType.Face)
+            if (skipFace && orig.Type == ShapeKind.Face)
             {
                 continue;
             }
@@ -2435,12 +2435,12 @@ internal abstract class RibSlot : MakeShape
             for (it.Initialize(itdm.Value); it.More(); it.Next())
             {
                 Shape sh = it.Value();
-                if (sh.Type != ShapeType.Face)
+                if (sh.Type != ShapeKind.Face)
                 {
                     continue;
                 }
                 Face fdsc = ShapeCasts.Face(it.Value());
-                for (exp.Init(s, ShapeType.Face); exp.More(); exp.Next())
+                for (exp.Init(s, ShapeKind.Face); exp.More(); exp.Next())
                 {
                     if (exp.Current().IsSame(fdsc))
                     { // preserved
@@ -2463,7 +2463,7 @@ internal abstract class RibSlot : MakeShape
             foreach (Shape itm in newdsc)
             {
                 // check the belonging to the shape...
-                for (exp.Init(s, ShapeType.Face); exp.More(); exp.Next())
+                for (exp.Init(s, ShapeKind.Face); exp.More(); exp.Next())
                 {
                     if (exp.Current().IsSame(itm))
                     {

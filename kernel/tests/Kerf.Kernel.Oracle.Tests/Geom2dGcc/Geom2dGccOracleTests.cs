@@ -257,10 +257,10 @@ public sealed partial class Geom2dGccOracleTests(ITestOutputHelper output) : IDi
             string aFile = Path.Combine(myDirectory, $"c{myFileNumber++}.brep");
             Assert.True(BrepTools.Write(Builder.MakeCompound(aFace, anEdge), aFile));
             Assert.True(BrepTools.Read(out Shape aPShape, aFile));
-            Face aPF = ShapeCasts.Face(new Explorer(aPShape, ShapeType.Face).Current());
+            Face aPF = ShapeCasts.Face(new Explorer(aPShape, ShapeKind.Face).Current());
             // The free edge is the last one met (after the face's four).
             Shape aPLast = new();
-            for (var anEx = new Explorer(aPShape, ShapeType.Edge); anEx.More(); anEx.Next())
+            for (var anEx = new Explorer(aPShape, ShapeKind.Edge); anEx.More(); anEx.Next())
             {
                 aPLast = anEx.Current();
             }
@@ -378,7 +378,7 @@ public sealed partial class Geom2dGccOracleTests(ITestOutputHelper output) : IDi
 
         public void Circ(string theName, in Circle2D theC)
         {
-            P(theName + ".loc", theC.Location);
+            P(theName + ".loc", theC.Origin);
             D(theName + ".xd.x", theC.XAxis.Direction.X);
             D(theName + ".xd.y", theC.XAxis.Direction.Y);
             D(theName + ".yd.x", theC.YAxis.Direction.X);
@@ -397,7 +397,7 @@ public sealed partial class Geom2dGccOracleTests(ITestOutputHelper output) : IDi
 
         public void Lin(string theName, in Line2D theL)
         {
-            P(theName + ".loc", theL.Location);
+            P(theName + ".loc", theL.Origin);
             D(theName + ".d.x", theL.Direction.X);
             D(theName + ".d.y", theL.Direction.Y);
         }

@@ -76,14 +76,14 @@ internal static class SWDRAWShapeFixCommands
         }
         Shape Sh1 = theDI.GetShape(a[1]);
         Shape Sh2 = theDI.GetShape(a[2]);
-        if (Sh1.IsNull || Sh2.IsNull)
+        if (Sh1.IsDefault || Sh2.IsDefault)
         {
             di.Append("Invalid arguments\n");
             return 1;
         }
         Edge e1 = ShapeCasts.Edge(Sh1);
         Edge e2 = ShapeCasts.Edge(Sh2);
-        if (e1.IsNull || e2.IsNull)
+        if (e1.IsDefault || e2.IsDefault)
         {
             di.Append("Invalid type of arguments\n");
             return 1;
@@ -176,37 +176,37 @@ internal static class SWDRAWShapeFixCommands
         string arg1 = argv[1];
         string arg2 = argv[2];
         Shape Shape = theDI.GetShape(arg1);
-        if (Shape.IsNull)
+        if (Shape.IsDefault)
         {
             di.Append("Shape unknown : ").Append(arg1).Append("\n");
             return 1 /* Error */;
         }
         char mod2 = arg2.Length > 0 ? arg2[0] : '\0';
         int premarg = 2;
-        ShapeType styp = ShapeType.Shape;
+        ShapeKind styp = ShapeKind.Shape;
         if (mod2 == 'v')
         {
-            styp = ShapeType.Vertex;
+            styp = ShapeKind.Vertex;
             premarg = 3;
         }
         if (mod2 == 'e')
         {
-            styp = ShapeType.Edge;
+            styp = ShapeKind.Edge;
             premarg = 3;
         }
         if (mod2 == 'w')
         {
-            styp = ShapeType.Wire;
+            styp = ShapeKind.Wire;
             premarg = 3;
         }
         if (mod2 == 'f')
         {
-            styp = ShapeType.Face;
+            styp = ShapeKind.Face;
             premarg = 3;
         }
         if (mod2 == 'a')
         {
-            styp = ShapeType.Shape;
+            styp = ShapeKind.Shape;
             premarg = 3;
         }
 
@@ -271,7 +271,7 @@ internal static class SWDRAWShapeFixCommands
         string arg1 = argv[1];
         string arg2 = argv[2];
         Shape Shape = theDI.GetShape(arg1);
-        if (Shape.IsNull)
+        if (Shape.IsDefault)
         {
             di.Append("Shape unknown : ").Append(arg1).Append("\n");
             return 1 /* Error */;
@@ -323,7 +323,7 @@ internal static class SWDRAWShapeFixCommands
         var resh = new ReShapeBuilder();
 
         int nbfc = 0;
-        for (var EF = new Explorer(Shape, ShapeType.Face); EF.More(); EF.Next())
+        for (var EF = new Explorer(Shape, ShapeKind.Face); EF.More(); EF.Next())
         {
             Face F = ShapeCasts.Face(EF.Current());
             // ShapeFix_Face copies a frozen face at the entry (decision 583): the variable's face is unchanged
@@ -340,7 +340,7 @@ internal static class SWDRAWShapeFixCommands
         if (nbfc > 0)
         {
             di.Append("Faces reprises par ShapeFix_Face : ").Append(nbfc).Append("\n");
-            theDI.SetShape(arg2, resh.Apply(Shape, ShapeType.Face, 2));
+            theDI.SetShape(arg2, resh.Apply(Shape, ShapeKind.Face, 2));
             return 0; // Done
         }
         else
@@ -427,7 +427,7 @@ internal static class SWDRAWShapeFixCommands
                     case 1:
                     {
                         Shape aShape = theDI.GetShape(argv[i]);
-                        if (aShape.IsNull)
+                        if (aShape.IsDefault)
                         {
                             continue;
                         }
@@ -477,7 +477,7 @@ internal static class SWDRAWShapeFixCommands
         }
 
         Shape aResult;
-        if (initShape.IsNull)
+        if (initShape.IsDefault)
         {
             // OCCT performs on the empty tool and sets a null shape
             sfs.Perform();
@@ -556,7 +556,7 @@ internal static class SWDRAWShapeFixCommands
         }
 
         Shape S = theDI.GetShape(a[2]);
-        if (S.IsNull)
+        if (S.IsDefault)
         {
             di.Append(" Shape is null\n");
             return 1;
@@ -590,7 +590,7 @@ internal static class SWDRAWShapeFixCommands
         }
 
         Shape S = theDI.GetShape(a[2]);
-        if (S.IsNull)
+        if (S.IsDefault)
         {
             di.Append(" Shape is null\n");
             return 1;
@@ -678,7 +678,7 @@ internal static class SWDRAWShapeFixCommands
         }
 
         Shape aShape = theDI.GetShape(theArgv[2]);
-        if (aShape.IsNull)
+        if (aShape.IsDefault)
         {
             theDi.Append("Error: Shape ").Append(theArgv[2]).Append(" is null\n");
             return 1;
@@ -718,7 +718,7 @@ internal static class SWDRAWShapeFixCommands
         Shape Sh1 = theDI.GetShape(a[1]);
         double ucoord = theDI.Atof(a[2]);
         double vcoord = theDI.Atof(a[3]);
-        if (Sh1.IsNull || Sh1.Type != ShapeType.Face)
+        if (Sh1.IsDefault || Sh1.Type != ShapeKind.Face)
         {
             di.Append("Invalid arguments\n");
             return 1;
@@ -763,7 +763,7 @@ internal static class SWDRAWShapeFixCommands
             return 1;
         }
         Shape aSh1 = theDI.GetShape(a[2]);
-        if (aSh1.IsNull)
+        if (aSh1.IsDefault)
         {
             di.Append("Shape is null\n");
             return 1;
@@ -779,7 +779,7 @@ internal static class SWDRAWShapeFixCommands
         {
             shared = theDI.Atoi(a[4]) == 1;
         }
-        var aExpE = new Explorer(aSh1, ShapeType.Edge);
+        var aExpE = new Explorer(aSh1, ShapeKind.Edge);
         var aSeqEdges = new NCollection_HSequence<Shape>();
         var aMapEdges = new IndexedSet<Shape>(ShapeHasher.Instance);
         for (; aExpE.More(); aExpE.Next())
@@ -798,7 +798,7 @@ internal static class SWDRAWShapeFixCommands
             Shape aW = aSeqWires.Value(i);
             di.Append("Wire - ").Append(i).Append(" : \n");
 
-            var aExp1 = new Explorer(aW, ShapeType.Edge);
+            var aExp1 = new Explorer(aW, ShapeKind.Edge);
             for (; aExp1.More(); aExp1.Next())
             {
                 if (shared)

@@ -10,7 +10,7 @@ using static Kerf.Engine.Fillets.Data.ChamfMode;
 using static Kerf.Engine.Fillets.Data.ErrorStatus;
 using static Kerf.Engine.Fillets.Data.State;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -159,7 +159,7 @@ public class ChFiDSTests
         Stripe S = new();
         FilSpine Sp = new();
         Face aFace = BlendRecorder.BoxFace();
-        for (Explorer anExp = new(aFace, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(aFace, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Sp.SetEdges(ShapeCasts.Edge(anExp.Current()));
         }
@@ -212,8 +212,8 @@ public class ChFiDSTests
     {
         Shape aBox = new MakeBox(10.0, 20.0, 30.0).Shape();
         Map M = new();
-        M.Fill(aBox, ShapeType.Edge, ShapeType.Face);
-        Explorer anExp = new(aBox, ShapeType.Edge);
+        M.Fill(aBox, ShapeKind.Edge, ShapeKind.Face);
+        Explorer anExp = new(aBox, ShapeKind.Edge);
         Edge E = ShapeCasts.Edge(anExp.Current());
         Assert.True(M.Contains(E));
         Assert.True(M.Contains(E.Reversed()));
@@ -279,7 +279,7 @@ public class ChFiDSTests
         Assert.False(Sp.IsPeriodic);
 
         // The cylinder's circle: closed, one edge, a full turn of length 10 pi.
-        for (Explorer anExp = new(BlendRecorder.CylinderTopFace(), ShapeType.Edge); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(BlendRecorder.CylinderTopFace(), ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Sp.SetEdges(ShapeCasts.Edge(anExp.Current()));
         }
@@ -307,7 +307,7 @@ public class ChFiDSTests
     public void FilSpine_RadiusOnEdgesAndVertices()
     {
         FilSpine Sp = new();
-        for (Explorer anExp = new(BlendRecorder.BoxFace(), ShapeType.Edge); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(BlendRecorder.BoxFace(), ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Sp.SetEdges(ShapeCasts.Edge(anExp.Current()));
         }

@@ -129,17 +129,17 @@ internal static class Scenarios
         ["compound-far-over-the-limit"] = () => RefusedToNest(1_000_000),
         ["compound-at-the-limit"] = () => RefusedToNest(Limit + 1),
         ["faces"] = () => Nested(Limit).AllFaces().Length.ToString(System.Globalization.CultureInfo.InvariantCulture),
-        ["volume"] = () => Nested(Limit).IntegrateVolume().ToString("F6", System.Globalization.CultureInfo.InvariantCulture),
+        ["volume"] = () => Nested(Limit).IntegrateVolume().Value.ToString("F6", System.Globalization.CultureInfo.InvariantCulture),
         ["mesh"] = () => Outcome(Nested(Limit).Mesh()),
         ["validate"] = () => Nested(Limit).Validate().IsValid ? "ok" : "invalid",
         ["transform"] = () => Outcome(Nested(Limit).Transformed(Transform3D.Translation(new Vector3D(1, 0, 0)))),
         ["transform-copy"] = () => Outcome(Nested(Limit).Transformed(Transform3D.Translation(new Vector3D(1, 0, 0)), true)),
-        ["mirror"] = () => Outcome(Nested(Limit).Mirrored(Frame3D.World)),
-        ["scale"] = () => Outcome(Nested(Limit).Scaled(new Point3D(0, 0, 0), 2)),
+        ["mirror"] = () => Outcome(Nested(Limit).Mirrored(Frame3D.XY)),
+        ["scale"] = () => Outcome(Nested(Limit).Scaled(2, new Point3D(0, 0, 0))),
         ["fuse"] = () => Outcome(BooleanOperations.Fuse(Nested(Limit), Solid.Box(1, 1, 1, new Frame3D(new Point3D(.5, 0, 0), Direction3D.UnitZ)).Value.Shape)),
         ["cut"] = () => Outcome(Nested(Limit).Cut(Solid.Box(1, 1, 1, new Frame3D(new Point3D(.5, 0, 0), Direction3D.UnitZ)).Value.Shape)),
         ["fix"] = () => Outcome(Nested(Limit).Fix()),
-        ["unify"] = () => Outcome(Nested(Limit).Unify()),
+        ["unify"] = () => Outcome(Nested(Limit).Simplify()),
         ["brep"] = () => Outcome(Brep.Write(Nested(Limit), new MemoryStream())),
         ["step"] = () => Outcome(Step.Write(ModelNode.Part(Nested(Limit)), new MemoryStream())),
         ["tree-over-the-limit"] = () => RefusedTree(Limit + 1),
@@ -154,7 +154,7 @@ internal static class Scenarios
         ["step-curves-deep-but-fine"] = () =>
         {
             Result<ModelNode> read = Step.Read(Bytes("deep-composite-curve-300.step.gz"));
-            return read.IsSuccess ? read.Value.ToShape().AllEdges().Length.ToString(System.Globalization.CultureInfo.InvariantCulture) : read.Error!.Code.Value;
+            return read.IsSuccess ? read.Value.ToShape().Value.AllEdges().Length.ToString(System.Globalization.CultureInfo.InvariantCulture) : read.Error!.Code.Value;
         },
         ["gltf-file-too-deep"] = () => Outcome(Gltf.Read(Bytes("deep-assembly-300.glb"))),
         ["brep-file-too-deep"] = () => Outcome(Brep.Read(Bytes("deep-compound-500.brep"))),
@@ -195,13 +195,13 @@ internal static class Scenarios
     {
         Shape shape = Box();
         var along = new Placement(Transform3D.Translation(new Vector3D(1, 0, 0)));
-        var turn = new Placement(Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), Direction3D.UnitZ), 0.001));
+        var turn = new Placement(Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), Direction3D.UnitZ), Angle.FromRadians(0.001)));
         for (int i = 0; i < 100_000; i++)
         {
             shape = shape.Moved(i % 2 == 0 ? along : turn);
         }
 
-        return shape.IntegrateVolume().ToString("F6", System.Globalization.CultureInfo.InvariantCulture);
+        return shape.IntegrateVolume().Value.ToString("F6", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     private static string PlacementChain()
@@ -213,8 +213,8 @@ internal static class Scenarios
         }
 
         var two = new Placement(Transform3D.Translation(new Vector3D(1, 0, 0))).Multiplied(new Placement(Transform3D.Translation(new Vector3D(0, 1, 0))));
-        Point3D far = new Point3D(0, 0, 0).Transformed(placement.Transformation);
-        Point3D powered = new Point3D(0, 0, 0).Transformed(two.Powered(100_000).Transformation);
+        Point3D far = new Point3D(0, 0, 0).Transformed(placement.Transform);
+        Point3D powered = new Point3D(0, 0, 0).Transformed(two.Power(100_000).Transform);
         return FormattableString.Invariant($"{far.X:F3} {powered.X:F3} {powered.Y:F3}");
     }
 }

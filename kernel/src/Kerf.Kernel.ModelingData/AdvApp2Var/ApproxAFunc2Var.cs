@@ -1220,7 +1220,7 @@ internal class ApproxAFunc2Var
                     + _degreeInV.ToString(c) + '\n');
             o.Write('\n');
             BSplineSurface s = (BSplineSurface)_surfaces!.Value(iesp)!;
-            o.Write("Number of poles in U : " + s.UPoleCount.ToString(c) + "  in V : " + s.VPoleCount.ToString(c)
+            o.Write("Number of poles in U : " + s.UControlPointCount.ToString(c) + "  in V : " + s.VControlPointCount.ToString(c)
                     + '\n');
             o.Write('\n');
             nbKU = s.UKnotCount;

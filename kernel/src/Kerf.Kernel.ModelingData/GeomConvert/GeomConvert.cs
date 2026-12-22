@@ -42,7 +42,7 @@ internal static class GeomConvert
         }
 
         theCurve = new BSplineCurve3D(poles, weights, knots, mults, convert.Degree(), convert.IsPeriodic);
-        Transform3D t = new Transform3D().WithTransformation(new CoordinateSystem(theConic.Position), new CoordinateSystem(Constants.XOY()));
+        Transform3D t = new Transform3D().WithChangeOfCoordinates(new CoordinateSystem(theConic.Frame), new CoordinateSystem(Constants.XOY()));
         BSplineCurve3D cres;
         cres = (BSplineCurve3D)theCurve.Transformed(t);
         return cres;
@@ -259,7 +259,7 @@ internal static class GeomConvert
 
             else if (curv is ParabolaCurve3D theParabola)
             {
-                Parabola2D prb2d = new(Constants.OX2d(), theParabola.Focal);
+                Parabola2D prb2d = new(Constants.OX2d(), theParabola.FocalLength);
                 ParabolaToBSplineCurve convert = new(prb2d, u1, u2);
                 theCurve = BSplineCurveBuilder(theParabola, convert);
             }
@@ -474,7 +474,7 @@ internal static class GeomConvert
         NCollection_Array1<Point3D> resPoles = new(1, resNbPoles);
         NCollection_Array1<double> resFlatKnots = new(1, resNbPoles + degree + 1);
         global::Kerf.Engine.Geometry.Splines.BSplCLib.KnotSequence(resKnots, resMults, resFlatKnots);
-        for (ii = 1; ii <= bs.PoleCount; ii++)
+        for (ii = 1; ii <= bs.ControlPointCount; ii++)
         {
             for (jj = 1; jj <= 3; jj++)
             {
@@ -510,12 +510,12 @@ internal static class GeomConvert
             if (tab[i].IsRational)
             {
                 a = tab[i].Weight(1);
-                if ((tab[i].Weight(2) == a) && (tab[i].Weight(tab[i].PoleCount - 1) == a)
-                    && (tab[i].Weight(tab[i].PoleCount) == a))
+                if ((tab[i].Weight(2) == a) && (tab[i].Weight(tab[i].ControlPointCount - 1) == a)
+                    && (tab[i].Weight(tab[i].ControlPointCount) == a))
                 {
                     // OCCT changes the caller's curve in place; the port puts a changed copy in the array
                     BSplineCurve3D curve = (BSplineCurve3D)tab[i].Copy();
-                    for (j = 1; j <= curve.PoleCount; j++)
+                    for (j = 1; j <= curve.ControlPointCount; j++)
                     {
                         curve.SetWeight(j, curve.Weight(j) / a);
                     }
@@ -531,15 +531,15 @@ internal static class GeomConvert
         if (bs.IsRational)
         {
             NCollection_Array1<double> tabWeights = bs.InternalWeightsArray();
-            return (global::Kerf.Engine.Geometry.Splines.BSplCLib.IsRational(tabWeights, 1, bs.PoleCount))
+            return (global::Kerf.Engine.Geometry.Splines.BSplCLib.IsRational(tabWeights, 1, bs.ControlPointCount))
                    && ((bs.Weight(1) < (1 - global::Kerf.Engine.Foundation.Precision.Confusion()))
                        || (bs.Weight(1) > (1 + global::Kerf.Engine.Foundation.Precision.Confusion()))
                        || (bs.Weight(2) < (1 - global::Kerf.Engine.Foundation.Precision.Confusion()))
                        || (bs.Weight(2) > (1 + global::Kerf.Engine.Foundation.Precision.Confusion()))
-                       || (bs.Weight(bs.PoleCount - 1) < (1 - global::Kerf.Engine.Foundation.Precision.Confusion()))
-                       || (bs.Weight(bs.PoleCount - 1) > (1 + global::Kerf.Engine.Foundation.Precision.Confusion()))
-                       || (bs.Weight(bs.PoleCount) < (1 - global::Kerf.Engine.Foundation.Precision.Confusion()))
-                       || (bs.Weight(bs.PoleCount) > (1 + global::Kerf.Engine.Foundation.Precision.Confusion())));
+                       || (bs.Weight(bs.ControlPointCount - 1) < (1 - global::Kerf.Engine.Foundation.Precision.Confusion()))
+                       || (bs.Weight(bs.ControlPointCount - 1) > (1 + global::Kerf.Engine.Foundation.Precision.Confusion()))
+                       || (bs.Weight(bs.ControlPointCount) < (1 - global::Kerf.Engine.Foundation.Precision.Confusion()))
+                       || (bs.Weight(bs.ControlPointCount) > (1 + global::Kerf.Engine.Foundation.Precision.Confusion())));
         }
         else
         {
@@ -782,7 +782,7 @@ internal static class GeomConvert
                     polynomialCoefficient[1] = b;
                     c = umin;
                     polynomialCoefficient[0] = c;
-                    NCollection_Array1<double> curve1FlatKnots = new(1, curve1.PoleCount + curve1.Degree + 1);
+                    NCollection_Array1<double> curve1FlatKnots = new(1, curve1.ControlPointCount + curve1.Degree + 1);
                     NCollection_Array1<int> knotC1Mults = new(curve1.InternalMultiplicities());
                     global::Kerf.Engine.Geometry.Splines.BSplCLib.KnotSequence(knotC1, knotC1Mults, curve1FlatKnots);
                     knotC1[1] = 0.0;
@@ -804,7 +804,7 @@ internal static class GeomConvert
                     NCollection_Array1<Point3D> newPoles = new(1, flatKnots.Length() - (2 * curve1.Degree + 1));
                     int status;
                     NCollection_Array1<double> curve1Weights = curve1.InternalWeightsArray();
-                    for (ii = 1; ii <= curve1.PoleCount; ii++)
+                    for (ii = 1; ii <= curve1.ControlPointCount; ii++)
                     {
                         for (jj = 1; jj <= 3; jj++)
                         {
@@ -1049,7 +1049,7 @@ internal static class GeomConvert
                         polynomialCoefficient[1] = b;
                         c = umin;
                         polynomialCoefficient[0] = c;
-                        NCollection_Array1<double> curve1FlatKnots = new(1, curve1.PoleCount + curve1.Degree + 1);
+                        NCollection_Array1<double> curve1FlatKnots = new(1, curve1.ControlPointCount + curve1.Degree + 1);
                         NCollection_Array1<int> knotC1Mults = new(curve1.InternalMultiplicities());
                         global::Kerf.Engine.Geometry.Splines.BSplCLib.KnotSequence(knotC1, knotC1Mults, curve1FlatKnots);
                         knotC1[1] = 0.0;
@@ -1071,7 +1071,7 @@ internal static class GeomConvert
                         NCollection_Array1<Point3D> newPoles = new(1, flatKnots.Length() - (2 * curve1.Degree + 1));
                         int status;
                         NCollection_Array1<double> curve1Weights = curve1.InternalWeightsArray();
-                        for (ii = 1; ii <= curve1.PoleCount; ii++)
+                        for (ii = 1; ii <= curve1.ControlPointCount; ii++)
                         {
                             for (jj = 1; jj <= 3; jj++)
                             {
@@ -1626,7 +1626,7 @@ internal static class GeomConvert
         Surface? s;
         if (sr is OffsetSurface offsetSur)
         {
-            s = offsetSur.Surface();
+            s = offsetSur.EquivalentSurface();
             if (s is not null)
             { // Convert the equivalent surface.
                 return SurfaceToBSplineSurface(s);
@@ -1644,7 +1644,7 @@ internal static class GeomConvert
             vLast = v2;
             if (surf is OffsetSurface offsetSurBasis)
             {
-                s = offsetSurBasis.Surface();
+                s = offsetSurBasis.EquivalentSurface();
                 if (s is not null)
                 {
                     surf = s;
@@ -1805,7 +1805,7 @@ internal static class GeomConvert
                 bool periodic = false;
 
                 // Poles of meridian = Vpoles
-                nbVPoles = c.PoleCount;
+                nbVPoles = c.ControlPointCount;
                 NCollection_Array1<Point3D> Poles = new(c.InternalPoles());
                 NCollection_Array1<double> weights = c.InternalWeightsArray();
 
@@ -1860,7 +1860,7 @@ internal static class GeomConvert
                     }
                 }
 
-                GeneralTransform3D aff = new GeneralTransform3D().WithAffinity(revol.Axis, 1 / Math.Cos(alfaU));
+                GeneralTransform3D aff = new GeneralTransform3D().WithScaleAlong(revol.Axis, 1 / Math.Cos(alfaU));
                 Xyz coord;
                 for (j = 1; j <= nbVPoles; j++)
                 {
@@ -1905,8 +1905,8 @@ internal static class GeomConvert
                     c = CurveToBSplineCurve(ct);
                 }
 
-                NCollection_Array2<Point3D> Poles = new(1, c.PoleCount, 1, 2);
-                NCollection_Array2<double> weights = new(1, c.PoleCount, 1, 2);
+                NCollection_Array2<Point3D> Poles = new(1, c.ControlPointCount, 1, 2);
+                NCollection_Array2<double> weights = new(1, c.ControlPointCount, 1, 2);
                 NCollection_Array1<double> uKnots = c.InternalKnots();
                 NCollection_Array1<int> uMults = c.InternalMultiplicities();
                 NCollection_Array1<double> vKnots = new(1, 2);
@@ -1918,7 +1918,7 @@ internal static class GeomConvert
                 Vector3D d = new(extru.Direction);
                 Vector3D dv1 = vFirst * d;
                 Vector3D dv2 = vLast * d;
-                for (int i = 1; i <= c.PoleCount; i++)
+                for (int i = 1; i <= c.ControlPointCount; i++)
                 {
                     Poles[i, 1] = c.Pole(i).Translated(dv1);
                     Poles[i, 2] = c.Pole(i).Translated(dv2);
@@ -2064,7 +2064,7 @@ internal static class GeomConvert
                 bool periodic = true;
 
                 // Poles of meridian = Vpoles
-                nbVPoles = c.PoleCount;
+                nbVPoles = c.ControlPointCount;
                 NCollection_Array1<Point3D> Poles = new(c.InternalPoles());
                 NCollection_Array1<double> weights = c.InternalWeightsArray();
 
@@ -2101,7 +2101,7 @@ internal static class GeomConvert
                     }
                 }
 
-                GeneralTransform3D aff = new GeneralTransform3D().WithAffinity(revol.Axis, 1 / Math.Cos(alfaU));
+                GeneralTransform3D aff = new GeneralTransform3D().WithScaleAlong(revol.Axis, 1 / Math.Cos(alfaU));
                 Xyz coord;
                 for (j = 1; j <= nbVPoles; j++)
                 {

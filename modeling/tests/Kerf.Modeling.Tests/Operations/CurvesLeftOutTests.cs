@@ -1,4 +1,4 @@
-// MakeFace makes one face from one closed loop, and fails where an edge given isn't part of it (Swarf's request 8, unit
+// FillOutline makes one face from one closed loop, and fails where an edge given isn't part of it (Swarf's request 8, unit
 // 16F), where build123d's make_face, which Kerf 0.6.0 followed, kept the first wire and dropped the rest silently; and
 // a 1D fillet or chamfer of a curve of several pieces keeps them all
 using static Kerf.Modeling.Operations;
@@ -20,25 +20,25 @@ public class CurvesLeftOutTests
     // A tail starting exactly on one of the frame's corners, which joins the frame's chain into one open wire
     private static Curve CornerTail => new Line(P(40, 20), P(50, 30));
 
-    private static Curve Square => new Pos(100, 0) * new Polyline([P(0, 0), P(10, 0), P(10, 10), P(0, 10)], close: true);
+    private static Curve Square => Placement.Translation(100, 0) * new Polyline([P(0, 0), P(10, 0), P(10, 10), P(0, 10)], close: true);
 
     private static Shape[] FrameEdges => [.. Frame.Edges().Select(e => (Shape)e)];
 
     // The error for curves left out, checked for the count and the first one's ends; its shapes are those edges
     private static Diagnostic LeftOut(IEnumerable<Shape> curves, int count, int given, string where)
     {
-        var e = Failed(MakeFace(curves));
+        var e = Failed(FillOutline(curves));
         Assert.Equal(ModelingDiagnostics.CurvesLeftOut, e.Code);
         Assert.Equal("modeling.curves-left-out", e.Code.ToString());
         var counted = count == 1 ? $"1 of the {given} edges given isn't part of it" : $"{count} of the {given} edges given aren't part of it";
-        Assert.Contains($"MakeFace makes one face from one closed loop, and {counted} ({where})", e.Message);
-        Assert.Contains("MakeRegions", e.Message);
+        Assert.Contains($"FillOutline makes one face from one closed loop, and {counted} ({where})", e.Message);
+        Assert.Contains("FindRegions", e.Message);
         Assert.Equal(count, e.Shapes.Length);
         Assert.All(e.Shapes, s => Assert.True(s.IsEdge()));
         return e;
     }
 
-    // MakeFace's failure, a result (row 5 of the API review): its first error
+    // FillOutline's failure, a result (row 5 of the API review): its first error
     private static Diagnostic Failed(Result<Sketch> made)
     {
         Assert.True(made.IsFailure);
@@ -71,7 +71,7 @@ public class CurvesLeftOutTests
     public void TwoOverlappingCircles()
     {
         // Swarf's third example: 314.159 mmÂ² in 0.6.0, the second circle gone
-        LeftOut([new CenterArc(P(0, 0), 10, 0, 360), new CenterArc(P(12, 0), 10, 0, 360)], 1, 2,
+        LeftOut([new CenterArc(P(0, 0), 10, Angle.FromDegrees(0), Angle.FromDegrees(360)), new CenterArc(P(12, 0), 10, Angle.FromDegrees(0), Angle.FromDegrees(360))], 1, 2,
                 "the first a closed curve through (22, 0, 0)");
     }
 
@@ -123,19 +123,19 @@ public class CurvesLeftOutTests
     public void AnEdgeGivenTwiceIsntLeftOut()
     {
         // A duplicate adds nothing: the face is the frame (0.6.0 threw "Face can only be created with closed wires")
-        var sketch = MakeFace([Frame, new Line(P(0, 0), P(40, 0))]).Value;
+        var sketch = FillOutline([Frame, new Line(P(0, 0), P(40, 0))]).Value;
         Check.AlmostEqual(800, sketch.Area, 9);
         Assert.Equal(4, sketch.Edges().Count);
         // Reversed, and the very same edge twice
-        Check.AlmostEqual(800, MakeFace([Frame, new Line(P(40, 0), P(0, 0))]).Value.Area, 9);
-        Check.AlmostEqual(800, MakeFace([.. FrameEdges, FrameEdges[2]]).Value.Area, 9);
+        Check.AlmostEqual(800, FillOutline([Frame, new Line(P(40, 0), P(0, 0))]).Value.Area, 9);
+        Check.AlmostEqual(800, FillOutline([.. FrameEdges, FrameEdges[2]]).Value.Area, 9);
     }
 
     [Fact]
     public void TheLoopGivenTwiceIsOneFace()
     {
         // 0.6.0 threw "fix face failed: The fixed face isn't valid"
-        var sketch = MakeFace([Frame, Frame]).Value;
+        var sketch = FillOutline([Frame, Frame]).Value;
         Assert.Single(sketch.Faces());
         Check.AlmostEqual(800, sketch.Area, 9);
     }
@@ -143,7 +143,7 @@ public class CurvesLeftOutTests
     [Fact]
     public void AnEdgeAlongPartOfTheLoopIsntLeftOut()
     {
-        var sketch = MakeFace([Frame, new Line(P(10, 0), P(20, 0))]).Value;
+        var sketch = FillOutline([Frame, new Line(P(10, 0), P(20, 0))]).Value;
         Check.AlmostEqual(800, sketch.Area, 9);
         Assert.Equal(4, sketch.Edges().Count);
     }
@@ -152,26 +152,26 @@ public class CurvesLeftOutTests
     public void InputThatDoesntCloseFailsSayingWhereItsOpen()
     {
         // An open loop is a failure a caller should expect, not misuse: a result with its code, carrying the curves given
-        var e = Failed(MakeFace([new Line(P(0, 0), P(10, 0)), new Line(P(10, 0), P(10, 10))]));
+        var e = Failed(FillOutline([new Line(P(0, 0), P(10, 0)), new Line(P(10, 0), P(10, 10))]));
         Assert.Equal(ModelingDiagnostics.LoopNotClosed, e.Code);
         Assert.Equal("modeling.loop-not-closed", e.Code.ToString());
         Assert.Contains("the loop is open from (0, 0, 0) to (10, 10, 0)", e.Message);
         Assert.Equal(2, e.Shapes.Length);
         // Two open pieces, whichever order
-        Assert.Equal(ModelingDiagnostics.LoopNotClosed, Failed(MakeFace([Divider, Tail])).Code);
-        Assert.Equal(ModelingDiagnostics.LoopNotClosed, Failed(MakeFace([Tail, Divider])).Code);
+        Assert.Equal(ModelingDiagnostics.LoopNotClosed, Failed(FillOutline([Divider, Tail])).Code);
+        Assert.Equal(ModelingDiagnostics.LoopNotClosed, Failed(FillOutline([Tail, Divider])).Code);
     }
 
     [Fact]
     public void TheFailureIsAResultAndMisuseStillThrows()
     {
-        Assert.Equal(ModelingDiagnostics.CurvesLeftOut, Failed(MakeFace([Frame, Tail])).Code);
-        Assert.Throws<ArgumentNullException>(() => MakeFace((IEnumerable<Shape>)null!));
-        Assert.Throws<ArgumentException>(() => MakeFace([Vertex.Make(P(0, 0))]));
+        Assert.Equal(ModelingDiagnostics.CurvesLeftOut, Failed(FillOutline([Frame, Tail])).Code);
+        Assert.Throws<ArgumentNullException>(() => FillOutline((IEnumerable<Shape>)null!));
+        Assert.Throws<ArgumentException>(() => FillOutline([global::Kerf.Construction.ShapeFactory.VertexAt(P(0, 0))]));
     }
 
-    // Every use of MakeFace in the tests (the introductory examples, the revolve and offset tests): the same face as
-    // 0.6.0's MakeFace, Face.Make of the first wire, flipped up
+    // Every use of FillOutline in the tests (the introductory examples, the revolve and offset tests): the same face as
+    // 0.6.0's FillOutline, Face.Make of the first wire, flipped up
     public static TheoryData<string> ExistingUses => [.. Uses.Keys];
 
     private static readonly Dictionary<string, Func<Shape[]>> Uses = new()
@@ -190,8 +190,8 @@ public class CurvesLeftOutTests
             double h = 20.0, w = 20.0, t = 1.0;
             Shape ln = new Polyline(P(0, h / 2), P(w / 2, h / 2), P(w / 2, h / 2 - t), P(t / 2, h / 2 - t),
                                     P(t / 2, t - h / 2), P(w / 2, t - h / 2), P(w / 2, -h / 2), P(0, -h / 2));
-            ln += Mirror(ln, Plane.YZ);
-            return [Plane.YZ * ln];
+            ln += Mirror(ln, Frame3D.YZ);
+            return [Frame3D.YZ * ln];
         },
         ["introductory 12"] = () =>
         {
@@ -210,7 +210,7 @@ public class CurvesLeftOutTests
             var l4 = new Line(l3.PositionAt(1), l3.PositionAt(1) + new Vector3D(0, -20, 0));
             var l5 = new Line(l4.PositionAt(1), P(0, l4.PositionAt(1).Y));
             Shape ln = new Curve().Add([l1, l2, l3, l4, l5]).Value;
-            ln += Mirror(ln, Plane.YZ);
+            ln += Mirror(ln, Frame3D.YZ);
             return [ln];
         },
         ["introductory 23"] = () =>
@@ -224,7 +224,7 @@ public class CurvesLeftOutTests
             var l2 = new ThreePointArc(l1.PositionAt(1), P(30, 18), P(60, 9));
             var l3 = new Line(l2.PositionAt(1), P(l2.PositionAt(1).X, 0));
             Shape ln = l1 + l2 + l3;
-            ln += Mirror(ln);
+            ln += Mirror(ln, Frame3D.XZ);
             return [ln];
         },
         ["introductory 30"] = () =>
@@ -241,13 +241,13 @@ public class CurvesLeftOutTests
         },
         ["line offset"] = () =>
         {
-            var l1 = Edge.MakeLine(P(0, 0), P(1, 0));
-            var l2 = Edge.MakeLine(l1.PositionAt(1), P(1, 1));
+            var l1 = global::Kerf.Construction.ShapeFactory.Line(P(0, 0), P(1, 0)).Value;
+            var l2 = global::Kerf.Construction.ShapeFactory.Line(l1.PositionAt(1), P(1, 1)).Value;
             return [Offset([l1, l2], 1).Value];
         },
         ["periodic spline"] = () => [new Spline([P(0, 0), P(10, -3), P(20, 2), P(15, 12), P(4, 10)], periodic: true)],
         ["arc and chord"] = () => [new RadiusArc(P(5, 0), P(-5, 0), 15) + new Line(P(5, 0), P(-5, 0))],
-        ["upside-down triangle"] = () => [.. Wire.MakePolygon([P(0, 0), P(1, 1), P(2, 0)]).Edges().Select(e => (Shape)e)],
+        ["upside-down triangle"] = () => [.. global::Kerf.Construction.ShapeFactory.Polygon([P(0, 0), P(1, 1), P(2, 0)], closed: true).Value.Edges().Select(e => (Shape)e)],
     };
 
     [Theory]
@@ -255,9 +255,9 @@ public class CurvesLeftOutTests
     public void ExistingUsesAreUnchanged(string use)
     {
         var curves = Uses[use]();
-        var made = MakeFace(curves).Value;
+        var made = FillOutline(curves).Value;
 
-        var old = Face.Make(Wire.Combine(curves.SelectMany(c => c.Edges()))[0]);
+        var old = global::Kerf.Construction.ShapeFactory.FromWire(Operations.ConnectEdges(curves.SelectMany(c => c.Edges())).Value[0]).Value;
         if (old.NormalAt().Z < 0)
             old = (Face)(-old);
         var face = Assert.Single(made.Faces());
@@ -265,14 +265,14 @@ public class CurvesLeftOutTests
         Assert.Equal(old.NormalAt(), face.NormalAt());
         Assert.Equal(old.Edges().Count, face.Edges().Count);
         // Where the curves' ends are separate vertices, the face is built of new edges each time: the same geometry
-        Assert.All(face.Edges(), e => Assert.Contains(old.Edges(), o => o.IsSame(e) || o.GeomEqual(e)));
+        Assert.All(face.Edges(), e => Assert.Contains(old.Edges(), o => o.IsSame(e) || o.IsGeometricallyEqual(e)));
     }
 
     [Fact]
     public void FilletingACurveOfSeveralPiecesKeepsThemAll()
     {
         // 0.6.0 filleted the curve's first wire and dropped the second (3 edges, 19.14 long, of 4 and 40), and failed for a
-        // vertex on the second ("Could not find fillet vertex on wire"), the same first-wire pattern as MakeFace's
+        // vertex on the second ("Could not find fillet vertex on wire"), the same first-wire pattern as FillOutline's
         var both = (Curve)(new Polyline(P(0, 0), P(10, 0), P(10, 10)) + new Polyline(P(20, 0), P(30, 0), P(30, 10)));
         Assert.Equal(2, both.Wires().Count);
         var arc = Math.PI;   // a quarter circle of radius 2
@@ -302,13 +302,13 @@ public class CurvesLeftOutTests
         // Lines from the ends of a spline aren't joined to it by shared vertices, so the face's edges are new ones, which
         // are matched to those given by their geometry
         var curves = Uses["introductory 12"]();
-        var face = MakeFace(curves).Value.Faces()[0];
+        var face = FillOutline(curves).Value.Faces()[0];
         Assert.DoesNotContain(face.Edges(), e => curves.Any(c => c.Edges().Any(g => g.IsSame(e))));
         Assert.Equal(4, face.Edges().Count);
     }
 
     // A closed loop that touches itself bounds no single face (decision 2631): it fails saying where, where the fix's
-    // "isn't valid: Bad orientation of subshape" said only that something was wrong; MakeRegions gives each region
+    // "isn't valid: Bad orientation of subshape" said only that something was wrong; FindRegions gives each region
     [Theory]
     [InlineData("one polyline")]
     [InlineData("two triangles")]
@@ -317,13 +317,13 @@ public class CurvesLeftOutTests
         Shape[] curves = given == "one polyline"
             ? [new Polyline([P(0, 0), P(10, 5), P(10, -5), P(0, 0), P(-10, 5), P(-10, -5)], close: true)]
             : [new Polyline([P(0, 0), P(10, 5), P(10, -5)], close: true), new Polyline([P(0, 0), P(-10, 5), P(-10, -5)], close: true)];
-        var e = Failed(MakeFace(curves));
+        var e = Failed(FillOutline(curves));
         Assert.Equal(ModelingDiagnostics.LoopTouchesItself, e.Code);
         Assert.Equal("modeling.loop-touches-itself", e.Code.ToString());
-        Assert.Contains("MakeFace makes one face from one closed loop, and this loop touches itself at (0, 0, 0)", e.Message);
-        Assert.Contains("MakeRegions", e.Message);
+        Assert.Contains("FillOutline makes one face from one closed loop, and this loop touches itself at (0, 0, 0)", e.Message);
+        Assert.Contains("FindRegions", e.Message);
         Assert.Equal(6, e.Shapes.Length);
-        var regions = MakeRegions(curves).Value;
+        var regions = FindRegions(curves).Value;
         Assert.Equal(2, regions.Faces().Count);
         Check.AlmostEqual(100, regions.Area, 9);
     }
@@ -332,7 +332,7 @@ public class CurvesLeftOutTests
     public void ANotchReachingTheFarSideFailsSayingWhere()
     {
         // The notch's tip touches the bottom side in its middle, not at a corner
-        var e = Failed(MakeFace([new Polyline([P(0, 0), P(10, 0), P(10, 10), P(6, 10), P(5, 0), P(4, 10), P(0, 10)], close: true)]));
+        var e = Failed(FillOutline([new Polyline([P(0, 0), P(10, 0), P(10, 10), P(6, 10), P(5, 0), P(4, 10), P(0, 10)], close: true)]));
         Assert.Equal(ModelingDiagnostics.LoopTouchesItself, e.Code);
         Assert.Contains("touches itself at (5, 0, 0)", e.Message);
     }
@@ -342,7 +342,7 @@ public class CurvesLeftOutTests
     {
         // The loop runs round the square and the triangle inside it through their shared corner: a valid face, the square
         // less the triangle, as before
-        var face = MakeFace([new Polyline([P(0, 0), P(10, 0), P(10, 10), P(0, 10)], close: true), new Polyline([P(0, 0), P(5, 2), P(2, 5)], close: true)]).Value;
+        var face = FillOutline([new Polyline([P(0, 0), P(10, 0), P(10, 10), P(0, 10)], close: true), new Polyline([P(0, 0), P(5, 2), P(2, 5)], close: true)]).Value;
         Assert.Single(face.Faces());
         Assert.True(face.IsValid);
         Check.AlmostEqual(89.5, face.Area, 9);

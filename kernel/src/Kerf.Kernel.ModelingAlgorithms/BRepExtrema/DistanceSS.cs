@@ -45,11 +45,14 @@ internal sealed class DistanceSS
     private bool _coversFirst, _coversSecond; // Kerf: see CoversFirst
     private bool _whole; // Kerf: see Whole
     private double _scale; // Kerf: the largest coordinate of the pair's boxes, for the floors' rounding (decision 2852)
+    private readonly DistanceWork? _work; // Kerf: what the computation's pairs share (decision 3072), or none
 
     /// <summary>
     /// Computes the distance between two shapes (face, edge or vertex), starting from the distance
     /// <paramref name="dstRef"/>; solutions within <paramref name="deflection"/> of the minimum are kept. The
-    /// flag and the algorithm apply only to point-face extrema.
+    /// flag and the algorithm apply only to point-face extrema. Kerf (decision 3072): <paramref name="work"/>, where given,
+    /// is what the computation's other pairs share with this one (a face's extrema, an edge's screw), which gives what this
+    /// pair would make itself.
     /// </summary>
     public DistanceSS(in Shape s1,
                                   in Shape s2,
@@ -58,8 +61,10 @@ internal sealed class DistanceSS
                                   double dstRef,
                                   double deflection = 1.0e-7, // Precision::Confusion()
                                   ExtFlag extFlag = ExtFlag_MINMAX,
-                                  ExtAlgo extAlgo = ExtAlgo_Grad)
+                                  ExtAlgo extAlgo = ExtAlgo_Grad,
+                                  DistanceWork? work = null)
     {
+        _work = work;
         _dstRef = dstRef;
         _modif = false;
         _eps = deflection;
@@ -328,13 +333,13 @@ internal sealed class DistanceSS
     {
         bIsInfinit = false;
 
-        ShapeType type1 = s1.Type;
-        ShapeType type2 = s2.Type;
+        ShapeKind type1 = s1.Type;
+        ShapeKind type2 = s2.Type;
 
         Edge e;
         Face f;
 
-        if (type1 == ShapeType.Edge && type2 == ShapeType.Face)
+        if (type1 == ShapeKind.Edge && type2 == ShapeKind.Face)
         {
             e = ShapeCasts.Edge(s1);
             if (Tool.Degenerated(e))
@@ -343,7 +348,7 @@ internal sealed class DistanceSS
             }
             f = ShapeCasts.Face(s2);
         }
-        else if (type2 == ShapeType.Edge && type1 == ShapeType.Face)
+        else if (type2 == ShapeKind.Edge && type1 == ShapeKind.Face)
         {
             e = ShapeCasts.Edge(s2);
             if (Tool.Degenerated(e))
@@ -740,24 +745,24 @@ internal sealed class DistanceSS
 
         switch (s1.Type)
         {
-            case ShapeType.Vertex:
+            case ShapeKind.Vertex:
             {
                 Vertex v1 = ShapeCasts.Vertex(s1);
                 switch (s2.Type)
                 {
-                    case ShapeType.Vertex:
+                    case ShapeKind.Vertex:
                     {
                         Vertex v2 = ShapeCasts.Vertex(s2);
                         Perform(v1, v2, _seqSolShape1, _seqSolShape2);
                         break;
                     }
-                    case ShapeType.Edge:
+                    case ShapeKind.Edge:
                     {
                         Edge e2 = ShapeCasts.Edge(s2);
                         Perform(v1, e2, _seqSolShape1, _seqSolShape2);
                         break;
                     }
-                    case ShapeType.Face:
+                    case ShapeKind.Face:
                     {
                         Face f2 = ShapeCasts.Face(s2);
                         Perform(v1, f2, _seqSolShape1, _seqSolShape2);
@@ -768,18 +773,18 @@ internal sealed class DistanceSS
                 }
                 break;
             }
-            case ShapeType.Edge:
+            case ShapeKind.Edge:
             {
                 Edge e1 = ShapeCasts.Edge(s1);
                 switch (s2.Type)
                 {
-                    case ShapeType.Vertex:
+                    case ShapeKind.Vertex:
                     {
                         Vertex v2 = ShapeCasts.Vertex(s2);
                         Perform(v2, e1, _seqSolShape2, _seqSolShape1);
                         break;
                     }
-                    case ShapeType.Edge:
+                    case ShapeKind.Edge:
                     {
                         Edge e2 = ShapeCasts.Edge(s2);
                         var trimEdge = new Edge();
@@ -798,7 +803,7 @@ internal sealed class DistanceSS
                         SearchPair(e1, e2, _seqSolShape1, _seqSolShape2);
                         break;
                     }
-                    case ShapeType.Face:
+                    case ShapeKind.Face:
                     {
                         Face f2 = ShapeCasts.Face(s2);
                         var trimFace = new Face();
@@ -816,18 +821,18 @@ internal sealed class DistanceSS
                 }
                 break;
             }
-            case ShapeType.Face:
+            case ShapeKind.Face:
             {
                 Face f1 = ShapeCasts.Face(s1);
                 switch (s2.Type)
                 {
-                    case ShapeType.Vertex:
+                    case ShapeKind.Vertex:
                     {
                         Vertex v2 = ShapeCasts.Vertex(s2);
                         Perform(v2, f1, _seqSolShape2, _seqSolShape1);
                         break;
                     }
-                    case ShapeType.Edge:
+                    case ShapeKind.Edge:
                     {
                         Edge e2 = ShapeCasts.Edge(s2);
                         var trimFace = new Face();
@@ -840,7 +845,7 @@ internal sealed class DistanceSS
                         SearchPair(e2, f1, _seqSolShape2, _seqSolShape1);
                         break;
                     }
-                    case ShapeType.Face:
+                    case ShapeKind.Face:
                     {
                         Face f2 = ShapeCasts.Face(s2);
                         Perform(f1, f2, _seqSolShape1, _seqSolShape2);
@@ -921,7 +926,7 @@ internal sealed class DistanceSS
             }
 
             // Kerf (decision 2750): and where the edge is a helix or on a helicoid, the screw's bound below it
-            if (feet.Count > 0 && PairNearest.ScrewFloor(Tool.Pnt(s1), s2, from) is { } screwed)
+            if (feet.Count > 0 && PairNearest.ScrewFloor(Tool.Pnt(s1), s2, from, _work) is { } screwed)
             {
                 floor = double.IsNaN(floor) ? Math.Min(screwed, from) : Math.Max(floor, Math.Min(screwed, from));
             }
@@ -1030,7 +1035,18 @@ internal sealed class DistanceSS
                          NCollection_Sequence<SolutionElem> seqSolShape1,
                          NCollection_Sequence<SolutionElem> seqSolShape2)
     {
-        var ext = new ExtPF(s1, s2, _flag, _algo);
+        // Kerf (decision 3072): the face's extrema the computation's pairs share, initialised once, performed for this vertex
+        ExtPF ext;
+        if (_work is not null)
+        {
+            ext = _work.Rent(s2, _flag, _algo);
+            ext.Perform(s1, s2);
+        }
+        else
+        {
+            ext = new ExtPF(s1, s2, _flag, _algo);
+        }
+
         int nbExtrema = ext.IsDone ? ext.ExtCount : 0;
         if (nbExtrema > 0)
         {
@@ -1082,7 +1098,9 @@ internal sealed class DistanceSS
             }
         }
 
-        if (!ext.IsExact)
+        bool exact = ext.IsExact;
+        _work?.Return(s2, ext);
+        if (!exact)
         {
             SearchFace(s1, s2, seqSolShape1, seqSolShape2);
         }
@@ -1152,7 +1170,7 @@ internal sealed class DistanceSS
             seqSolShape2.Append(Solution(found.Distance, b, s2));
         }
 
-        static SolutionElem Solution(double distance, PairNearest.Foot foot, in Shape shape) => shape.Type == ShapeType.Edge
+        static SolutionElem Solution(double distance, PairNearest.Foot foot, in Shape shape) => shape.Type == ShapeKind.Edge
             ? new SolutionElem(distance, foot.Point, SupportType.IsOnEdge, ShapeCasts.Edge(shape), foot.U)
             : new SolutionElem(distance, foot.Point, SupportType.IsInFace, ShapeCasts.Face(shape), foot.U, foot.V);
     }

@@ -32,7 +32,7 @@ internal static partial class OcctTypeNames
     }
 
     /// <summary>
-    /// An enum value's OCCT name (<c>TopAbs_EDGE</c> for <c>ShapeType.Edge</c>), as OCCT and the recordings of native
+    /// An enum value's OCCT name (<c>TopAbs_EDGE</c> for <c>ShapeKind.Edge</c>), as OCCT and the recordings of native
     /// OCCT print it, or its .NET name if OCCT has no other.
     /// </summary>
     public static string Of(Enum value)

@@ -203,7 +203,7 @@ public class ShapeConstruct_ProjectionLawTests
     public void ACurveThroughAConesApex_StaysOnTheCurve()
     {
         // down one generatrix to the apex, and up the opposite one
-        var aCone = new ConicalSurface(Z(), Math.PI / 6, 5);
+        var aCone = new ConicalSurface(Z(), Angle.FromRadians(Math.PI / 6), 5);
         double anApexV = -5 / Math.Sin(Math.PI / 6);
         BSplineCurve3D aCurve = Through(aCone, s => s < 0.5 ? (1.0, anApexV * 2 * s) : (1.0 + Math.PI, anApexV * 2 * (1 - s)));
         Curve2D aPCurve = Project(aCone, aCurve, 0, 1, 1e-4);

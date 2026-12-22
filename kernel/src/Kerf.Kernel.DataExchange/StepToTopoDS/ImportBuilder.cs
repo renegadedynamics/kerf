@@ -468,12 +468,12 @@ internal sealed class ImportBuilder : ImportRoot
                 }
 
                 Edge e = ShapeCasts.Edge(myTranEdge.InternalValue());
-                if (e.IsNull)
+                if (e.IsDefault)
                 {
                     continue; // NULL, on saute
                 }
 
-                if (w.IsNull)
+                if (w.IsDefault)
                 {
                     b.MakeWire(ref w);
                 }
@@ -481,14 +481,14 @@ internal sealed class ImportBuilder : ImportRoot
                 b.Add(w, e);
             }
 
-            if (w.IsNull)
+            if (w.IsDefault)
             {
                 continue;
             }
 
             w.Closed(Tool.IsClosed(w));
             b.Add(c, w);
-            if (_result.IsNull)
+            if (_result.IsDefault)
             {
                 _result = w;
             }
@@ -498,8 +498,8 @@ internal sealed class ImportBuilder : ImportRoot
             }
         }
 
-        _error = (_result.IsNull ? BuilderError.BuilderDone : BuilderError.BuilderOther); // OCCT: the codes are swapped
-        _done = !_result.IsNull;
+        _error = (_result.IsDefault ? BuilderError.BuilderDone : BuilderError.BuilderOther); // OCCT: the codes are swapped
+        _done = !_result.IsDefault;
 
         StepModel stepModel = tp.Model() as StepModel;
         ResetPreci(stepModel, _result, MaxTol());
@@ -560,12 +560,12 @@ internal sealed class ImportBuilder : ImportRoot
                 }
 
                 Face f = ShapeCasts.Face(myTranFace.InternalValue());
-                if (f.IsNull)
+                if (f.IsDefault)
                 {
                     continue; // NULL, on saute
                 }
 
-                if (s.IsNull)
+                if (s.IsDefault)
                 {
                     b.MakeShell(ref s);
                 }
@@ -573,14 +573,14 @@ internal sealed class ImportBuilder : ImportRoot
                 b.Add(s, f);
             }
 
-            if (s.IsNull)
+            if (s.IsDefault)
             {
                 continue;
             }
 
             s.Closed(Tool.IsClosed(s));
             b.Add(c, s);
-            if (_result.IsNull)
+            if (_result.IsDefault)
             {
                 _result = s;
             }
@@ -590,8 +590,8 @@ internal sealed class ImportBuilder : ImportRoot
             }
         }
 
-        _error = (_result.IsNull ? BuilderError.BuilderDone : BuilderError.BuilderOther); // OCCT: the codes are swapped
-        _done = !_result.IsNull;
+        _error = (_result.IsDefault ? BuilderError.BuilderDone : BuilderError.BuilderOther); // OCCT: the codes are swapped
+        _done = !_result.IsDefault;
 
         StepModel stepModel = tp.Model() as StepModel;
         ResetPreci(stepModel, _result, MaxTol());
@@ -656,7 +656,7 @@ internal sealed class ImportBuilder : ImportRoot
             string unmade = null; // Kerf: why the element made nothing, where known (decision 2957)
 
             Shape res = global::Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.ShapeResult(tp, ent);
-            if (!res.IsNull)
+            if (!res.IsDefault)
             { // already translated
                 B.Add(s, res);
                 continue;
@@ -690,7 +690,7 @@ internal sealed class ImportBuilder : ImportRoot
                             Compound comp = new Compound();
                             b.MakeCompound(ref comp);
                             var exp = new Explorer();
-                            for (exp.Init(trCC.InternalValue(), ShapeType.Edge); exp.More(); exp.Next())
+                            for (exp.Init(trCC.InternalValue(), ShapeKind.Edge); exp.More(); exp.Next())
                             {
                                 b.Add(comp, exp.Current());
                             }
@@ -783,7 +783,7 @@ internal sealed class ImportBuilder : ImportRoot
                         {
                             StepSurfacePatch patch = rcs.SegmentsValue(ii, j);
                             Face f = TranslateBoundedSurf(patch.ParentSurface(), preci, localFactors);
-                            if (!f.IsNull)
+                            if (!f.IsDefault)
                             {
                                 B.Add(c, f);
                             }
@@ -823,7 +823,7 @@ internal sealed class ImportBuilder : ImportRoot
                 unmade = "An element of a geometric set isn't a curve, point, surface or geometric item";
             }
 
-            if (!res.IsNull)
+            if (!res.IsDefault)
             {
                 B.Add(s, res);
                 global::Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.SetShapeResult(tp, ent, res);

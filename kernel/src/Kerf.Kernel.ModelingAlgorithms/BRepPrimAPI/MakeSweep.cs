@@ -102,7 +102,7 @@ internal abstract class MakeSweep : MakeShape
     /// <summary>A shape the sweep returns, with a sub-shape of the generating shape mapped to what stands for it now.</summary>
     private protected Shape FromSwept(in Shape s)
     {
-        if (_overlay is null || !_overlay.IsFinished || s.IsNull)
+        if (_overlay is null || !_overlay.IsFinished || s.IsDefault)
         {
             return s;
         }

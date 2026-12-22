@@ -74,7 +74,7 @@ internal sealed class ProductMesh
         var byColor = new Dictionary<ColorWithAlpha, Group>();
         Group? inherited = null;
 
-        for (var exp = new Explorer(part.Shape, ShapeType.Face); exp.More(); exp.Next())
+        for (var exp = new Explorer(part.Shape, ShapeKind.Face); exp.More(); exp.Next())
         {
             Face face = ShapeCasts.Face(exp.Current());
             ColorWithAlpha? color = null;
@@ -150,7 +150,7 @@ internal sealed class ProductMesh
             {
                 continue;
             }
-            for (var exp = new Explorer(sub.Shape, ShapeType.Face); exp.More(); exp.Next())
+            for (var exp = new Explorer(sub.Shape, ShapeKind.Face); exp.More(); exp.Next())
             {
                 Shape face = exp.Current();
                 Style aBase = result.TryGetValue(face, out Style known) ? known : new Style(null, null);
@@ -162,9 +162,9 @@ internal sealed class ProductMesh
 
     private static void AddFace(Group theGroup, in Face face, Triangulation tri, in Placement loc, bool toComputeNormals, SharedPoints? sharing)
     {
-        Transform3D trsf = loc.Transformation;
+        Transform3D trsf = loc.Transform;
         bool isIdentity = loc.IsIdentity;
-        bool isMirrored = trsf.VectorialPart.Determinant < 0.0;
+        bool isMirrored = trsf.LinearPart.Determinant < 0.0;
         bool isReversed = face.Orientation == Orientation.Reversed;
 
         Triangulation? normalsTri = tri.HasNormals

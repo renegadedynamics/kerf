@@ -89,10 +89,10 @@ internal abstract class Trsf : NumLinearRegularSweep
         double tl = global::Kerf.Engine.Foundation.Precision.Confusion();
         // Upstream 3f3d32d9f3: preserve shallow profile corners for subsequent fillet/chamfer selection. 8.0.1 coded a corner
         // under 0.00175 radians (0.1 degree) G1, which no fillet or chamfer would then take (decision 2973)
-        const double ta = global::Kerf.Geometry.Tolerances.Angular;
+        const double ta = global::Kerf.Geometry.Tolerances.AngularRadians;
         Continuity cont;
         BrepBuilder b = _builder.Builder();
-        if (aGenS.Type == ShapeType.Edge)
+        if (aGenS.Type == ShapeKind.Edge)
         {
             if (HasShape(aGenS, aDirS))
             {
@@ -135,14 +135,14 @@ internal abstract class Trsf : NumLinearRegularSweep
                 }
             }
         }
-        else if (aGenS.Type == ShapeType.Wire)
+        else if (aGenS.Type == ShapeKind.Wire)
         {
             Edge E1, E2;
             var e1 = new EdgeCurveAdaptor();
             var e2 = new EdgeCurveAdaptor();
             double u1, u2;
             var m = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-            Exploration.MapShapesAndAncestors(aGenS, ShapeType.Vertex, ShapeType.Edge, m);
+            Exploration.MapShapesAndAncestors(aGenS, ShapeKind.Vertex, ShapeKind.Edge, m);
             var it = new NCollection_List<Shape>.Iterator();
             var jt = new NCollection_List<Shape>.Iterator();
             for (int i = 0; i < m.Count; i++)

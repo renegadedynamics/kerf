@@ -182,7 +182,7 @@ internal class MakerVolume : BooleanBuilder
                 return;
             }
             // 3.3. Wires
-            FillImagesContainers(ShapeType.Wire, ps.Next(steps.GetStep((int)BooleanBuilder.BOPAlgo_PIOperation.PIOperation_TreatWires)));
+            FillImagesContainers(ShapeKind.Wire, ps.Next(steps.GetStep((int)BooleanBuilder.BOPAlgo_PIOperation.PIOperation_TreatWires)));
             if (HasErrors)
             {
                 return;
@@ -267,7 +267,7 @@ internal class MakerVolume : BooleanBuilder
         for (i = 0; i < nbShapes; ++i)
         {
             ShapeInfo si = _ds.ShapeInfo(i);
-            if (si.ShapeType() != ShapeType.Face)
+            if (si.ShapeType() != ShapeKind.Face)
             {
                 continue;
             }
@@ -310,7 +310,7 @@ internal class MakerVolume : BooleanBuilder
         //
         _sBox = new MakeBox(pMin, pMax).InternalSolid();
         //
-        Explorer exp = new(_sBox, ShapeType.Face);
+        Explorer exp = new(_sBox, ShapeKind.Face);
         for (; exp.More(); exp.Next())
         {
             Shape f = exp.Current();
@@ -353,7 +353,7 @@ internal class MakerVolume : BooleanBuilder
         {
             Shape sr = it.Value();
             //
-            exp.Init(sr, ShapeType.Face);
+            exp.Init(sr, ShapeKind.Face);
             for (; exp.More(); exp.Next())
             {
                 Shape f = exp.Current();
@@ -418,8 +418,8 @@ internal class MakerVolume : BooleanBuilder
         for (; itLA.More(); itLA.Next())
         {
             Shape s = itLA.Value();
-            ShapeType type = s.Type;
-            if (type == ShapeType.Wire)
+            ShapeKind type = s.Type;
+            if (type == ShapeKind.Wire)
             {
                 for (Iterator it = new(s); it.More(); it.Next())
                 {
@@ -430,7 +430,7 @@ internal class MakerVolume : BooleanBuilder
                     }
                 }
             }
-            else if (type == ShapeType.Vertex || type == ShapeType.Edge)
+            else if (type == ShapeKind.Vertex || type == ShapeKind.Edge)
             {
                 lve.Append(s);
             }

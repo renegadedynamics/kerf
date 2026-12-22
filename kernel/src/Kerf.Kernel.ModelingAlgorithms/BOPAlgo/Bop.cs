@@ -271,9 +271,9 @@ internal class Bop : ToolsProvider
         return true;
     }
 
-    protected override void BuildResult(ShapeType type)
+    protected override void BuildResult(ShapeKind type)
     {
-        ShapeType aType;
+        ShapeKind aType;
         BrepBuilder bb = new();
         HashSet<Shape> m = new(ShapeHasher.Instance);
         NCollection_List<Shape>.Iterator it = new(), itIm = new();
@@ -413,7 +413,7 @@ internal class Bop : ToolsProvider
             return;
         }
         //
-        BuildResult(ShapeType.Vertex);
+        BuildResult(ShapeKind.Vertex);
         if (HasErrors)
         {
             return;
@@ -425,20 +425,20 @@ internal class Bop : ToolsProvider
             return;
         }
         //
-        BuildResult(ShapeType.Edge);
+        BuildResult(ShapeKind.Edge);
         if (HasErrors)
         {
             return;
         }
         //
         // 3.3 Wires
-        FillImagesContainers(ShapeType.Wire, ps.Next(steps.GetStep((int)BooleanBuilder.BOPAlgo_PIOperation.PIOperation_TreatWires)));
+        FillImagesContainers(ShapeKind.Wire, ps.Next(steps.GetStep((int)BooleanBuilder.BOPAlgo_PIOperation.PIOperation_TreatWires)));
         if (HasErrors)
         {
             return;
         }
         //
-        BuildResult(ShapeType.Wire);
+        BuildResult(ShapeKind.Wire);
         if (HasErrors)
         {
             return;
@@ -451,20 +451,20 @@ internal class Bop : ToolsProvider
             return;
         }
 
-        BuildResult(ShapeType.Face);
+        BuildResult(ShapeKind.Face);
         if (HasErrors)
         {
             return;
         }
         //
         // 3.5 Shells
-        FillImagesContainers(ShapeType.Shell, ps.Next(steps.GetStep((int)BooleanBuilder.BOPAlgo_PIOperation.PIOperation_TreatShells)));
+        FillImagesContainers(ShapeKind.Shell, ps.Next(steps.GetStep((int)BooleanBuilder.BOPAlgo_PIOperation.PIOperation_TreatShells)));
         if (HasErrors)
         {
             return;
         }
         //
-        BuildResult(ShapeType.Shell);
+        BuildResult(ShapeKind.Shell);
         if (HasErrors)
         {
             return;
@@ -477,20 +477,20 @@ internal class Bop : ToolsProvider
             return;
         }
         //
-        BuildResult(ShapeType.Solid);
+        BuildResult(ShapeKind.Solid);
         if (HasErrors)
         {
             return;
         }
         //
         // 3.7 CompSolids
-        FillImagesContainers(ShapeType.CompSolid, ps.Next(steps.GetStep((int)BooleanBuilder.BOPAlgo_PIOperation.PIOperation_TreatCompsolids)));
+        FillImagesContainers(ShapeKind.CompositeSolid, ps.Next(steps.GetStep((int)BooleanBuilder.BOPAlgo_PIOperation.PIOperation_TreatCompsolids)));
         if (HasErrors)
         {
             return;
         }
         //
-        BuildResult(ShapeType.CompSolid);
+        BuildResult(ShapeKind.CompositeSolid);
         if (HasErrors)
         {
             return;
@@ -503,7 +503,7 @@ internal class Bop : ToolsProvider
             return;
         }
         //
-        BuildResult(ShapeType.Compound);
+        BuildResult(ShapeKind.Compound);
         if (HasErrors)
         {
             return;
@@ -532,7 +532,7 @@ internal class Bop : ToolsProvider
     {
         using var ps = new ProgressScope(range, null, 1);
 
-        ShapeType type;
+        ShapeKind type;
         Compound c = new();
         BrepBuilder bb = new();
         //
@@ -614,7 +614,7 @@ internal class Bop : ToolsProvider
             {
                 Shape s = ms[j - 1];
                 type = s.Type;
-                if (type == ShapeType.Edge)
+                if (type == ShapeKind.Edge)
                 {
                     Edge e = ShapeCasts.Edge(s);
                     bCheckEdges = true;
@@ -637,10 +637,10 @@ internal class Bop : ToolsProvider
                 else
                 {
                     msIm.Add(s);
-                    if (s.Type == ShapeType.Solid)
+                    if (s.Type == ShapeKind.Solid)
                     {
                         ToolSet st = new();
-                        st.Add(s, ShapeType.Face);
+                        st.Add(s, ShapeKind.Face);
                         if (!mSet.ContainsKey(st))
                         {
                             mSet.Add(st, s);
@@ -705,10 +705,10 @@ internal class Bop : ToolsProvider
             Shape s = mItExp[i - 1];
             //
             bContains = mCheckExp.Contains(s);
-            if (!bContains && s.Type == ShapeType.Solid)
+            if (!bContains && s.Type == ShapeKind.Solid)
             {
                 ToolSet st = new();
-                st.Add(s, ShapeType.Face);
+                st.Add(s, ShapeKind.Face);
                 bContains = mSetCheck.ContainsKey(st);
             }
             //
@@ -768,7 +768,7 @@ internal class Bop : ToolsProvider
         IndexedSet<Shape> mvc = new(ShapeHasher.Instance);
         //
         // 1. Vertices of aC
-        Exploration.MapShapes(c, ShapeType.Vertex, mvc);
+        Exploration.MapShapes(c, ShapeKind.Vertex, mvc);
         //
         // 2. DE candidates
         nb = _ds!.SourceShapeCount;
@@ -776,7 +776,7 @@ internal class Bop : ToolsProvider
         {
             ShapeInfo si = _ds.ShapeInfo(i);
             type = si.ShapeType();
-            if (type != ShapeType.Edge)
+            if (type != ShapeKind.Edge)
             {
                 continue;
             }
@@ -856,7 +856,7 @@ internal class Bop : ToolsProvider
         }
         //
         int i;
-        ShapeType type, t1, t2;
+        ShapeKind type, t1, t2;
         NCollection_List<Shape> lsc = new(), lcb = new();
         NCollection_List<Shape>.Iterator itLS = new(), itLSIm = new(), itLCB = new();
         Iterator it = new();
@@ -893,7 +893,7 @@ internal class Bop : ToolsProvider
             Shape sc = itLS.Value();
             mInpFence.Add(sc);
             //
-            AlgoTools.MakeContainer(ShapeType.Compound, ref rc);
+            AlgoTools.MakeContainer(ShapeKind.Compound, ref rc);
             //
             it.Initialize(sc);
             for (; it.More(); it.Next())
@@ -922,22 +922,22 @@ internal class Bop : ToolsProvider
             type = sc.Type;
             switch (type)
             {
-                case ShapeType.Wire:
+                case ShapeKind.Wire:
                 {
-                    t1 = ShapeType.Vertex;
-                    t2 = ShapeType.Edge;
+                    t1 = ShapeKind.Vertex;
+                    t2 = ShapeKind.Edge;
                     break;
                 }
-                case ShapeType.Shell:
+                case ShapeKind.Shell:
                 {
-                    t1 = ShapeType.Edge;
-                    t2 = ShapeType.Face;
+                    t1 = ShapeKind.Edge;
+                    t2 = ShapeKind.Face;
                     break;
                 }
                 default:
                 {
-                    t1 = ShapeType.Face;
-                    t2 = ShapeType.Solid;
+                    t1 = ShapeKind.Face;
+                    t2 = ShapeKind.Solid;
                     break;
                 }
             }
@@ -962,12 +962,12 @@ internal class Bop : ToolsProvider
                     bb.Add(rcb, cbs);
                 }
                 //
-                if (type == ShapeType.Wire)
+                if (type == ShapeKind.Wire)
                 {
                     // reorient wire
                     AlgoTools.OrientEdgesOnWire(ref rcb);
                 }
-                else if (type == ShapeType.Shell)
+                else if (type == ShapeKind.Shell)
                 {
                     AlgoTools.OrientFacesOnShell(ref rcb);
                 }
@@ -1062,12 +1062,12 @@ internal class Bop : ToolsProvider
             for (; itLS.More(); itLS.Next())
             {
                 Shape sa = itLS.Value();
-                exp.Init(sa, ShapeType.Solid);
+                exp.Init(sa, ShapeKind.Solid);
                 for (; exp.More(); exp.Next())
                 {
                     Shape sol = exp.Current();
                     msa.Add(sol);
-                    Exploration.MapShapesAndAncestors(sol, ShapeType.Face, ShapeType.Solid, mfs);
+                    Exploration.MapShapesAndAncestors(sol, ShapeKind.Face, ShapeKind.Solid, mfs);
                 }
                 //
                 // get Compsolids from input arguments
@@ -1127,7 +1127,7 @@ internal class Bop : ToolsProvider
         {
             Shape sx = muSols[i - 1];
             //
-            exp.Init(sx, ShapeType.Face);
+            exp.Init(sx, ShapeKind.Face);
             for (; exp.More(); exp.Next())
             {
                 if (mfs.ContainsKey(exp.Current()))
@@ -1143,7 +1143,7 @@ internal class Bop : ToolsProvider
             else
             {
                 ToolSet st = new();
-                st.Add(sx, ShapeType.Face);
+                st.Add(sx, ShapeKind.Face);
                 if (!dmsts.ContainsKey(st))
                 {
                     dmsts.Add(st, sx);
@@ -1166,13 +1166,13 @@ internal class Bop : ToolsProvider
             if (lSx.Extent() == 1)
             {
                 Shape fx = mfs.KeyAt(i - 1);
-                Exploration.MapShapesAndAncestors(fx, ShapeType.Edge, ShapeType.Face, mef);
+                Exploration.MapShapesAndAncestors(fx, ShapeKind.Edge, ShapeKind.Face, mef);
                 sfs.Append(fx);
             }
         }
         //
         Shape rc = new();
-        AlgoTools.MakeContainer(ShapeType.Compound, ref rc);
+        AlgoTools.MakeContainer(ShapeKind.Compound, ref rc);
         if (sfs.Extent() != 0)
         {
             // Build solids from set of faces
@@ -1220,7 +1220,7 @@ internal class Bop : ToolsProvider
         // of faces from arguments of type Compsolid
         //
         Shape result = new();
-        AlgoTools.MakeContainer(ShapeType.Compound, ref result);
+        AlgoTools.MakeContainer(ShapeKind.Compound, ref result);
         //
 
         it.Initialize(rc);
@@ -1238,7 +1238,7 @@ internal class Bop : ToolsProvider
         if (!it.More())
         {
             Shape aCS = new();
-            AlgoTools.MakeContainer(ShapeType.CompSolid, ref aCS);
+            AlgoTools.MakeContainer(ShapeKind.CompositeSolid, ref aCS);
             bb.Add(aCS, sol1);
             //
             bb.Add(result, aCS);
@@ -1252,7 +1252,7 @@ internal class Bop : ToolsProvider
         for (; itLS.More(); itLS.Next())
         {
             Shape aCs = itLS.Value();
-            exp.Init(aCs, ShapeType.Face);
+            exp.Init(aCs, ShapeKind.Face);
             for (; exp.More(); exp.Next())
             {
                 Shape f = exp.Current();
@@ -1278,7 +1278,7 @@ internal class Bop : ToolsProvider
         }
         // build connexity blocks from new solids
         NCollection_List<Shape> lcbs = new();
-        AlgoTools.MakeConnexityBlocks(rc, ShapeType.Face, ShapeType.Solid, lcbs);
+        AlgoTools.MakeConnexityBlocks(rc, ShapeKind.Face, ShapeKind.Solid, lcbs);
         //
         itLS.Initialize(lcbs);
         for (; itLS.More(); itLS.Next())
@@ -1286,7 +1286,7 @@ internal class Bop : ToolsProvider
             Shape cb = itLS.Value();
             //
             // check if the Compsolid should be created
-            exp.Init(cb, ShapeType.Face);
+            exp.Init(cb, ShapeKind.Face);
             for (; exp.More(); exp.Next())
             {
                 if (mfCs.Contains(exp.Current()))
@@ -1307,7 +1307,7 @@ internal class Bop : ToolsProvider
             //
             // make Compsolid
             Shape cs = new();
-            AlgoTools.MakeContainer(ShapeType.CompSolid, ref cs);
+            AlgoTools.MakeContainer(ShapeKind.CompositeSolid, ref cs);
             //
             it.Initialize(cb);
             for (; it.More(); it.Next())
@@ -1343,9 +1343,9 @@ internal class Bop : ToolsProvider
                 if (it.Value() is AlertWithShape shapeAlert)
                 {
                     Shape warnShape = shapeAlert.InternalGetShape();
-                    if (!warnShape.IsNull)
+                    if (!warnShape.IsDefault)
                     {
-                        Explorer expS = new(warnShape, ShapeType.Solid);
+                        Explorer expS = new(warnShape, ShapeKind.Solid);
                         for (; expS.More(); expS.Next())
                         {
                             failedSolids.Add(expS.Current());
@@ -1365,7 +1365,7 @@ internal class Bop : ToolsProvider
         for (int i = 0; i < nbS; ++i)
         {
             ShapeInfo si = _ds.ShapeInfo(i);
-            if (si.ShapeType() != ShapeType.Solid)
+            if (si.ShapeType() != ShapeKind.Solid)
             {
                 continue;
             }
@@ -1380,7 +1380,7 @@ internal class Bop : ToolsProvider
             for (Iterator itSh = new(solid); itSh.More(); itSh.Next())
             {
                 Shape sh = itSh.Value();
-                if (sh.Type != ShapeType.Shell)
+                if (sh.Type != ShapeKind.Shell)
                 {
                     continue;
                 }
@@ -1405,7 +1405,7 @@ internal class Bop : ToolsProvider
                     }
                     else
                     {
-                        Exploration.MapShapesAndAncestors(f, ShapeType.Edge, ShapeType.Face, mef);
+                        Exploration.MapShapesAndAncestors(f, ShapeKind.Edge, ShapeKind.Face, mef);
                     }
                 }
             }
@@ -1430,7 +1430,7 @@ internal class Bop : ToolsProvider
                     if (!isClosed)
                     {
                         // Check if the edge is not internal in the face
-                        Explorer expE = new(f, ShapeType.Edge);
+                        Explorer expE = new(f, ShapeKind.Edge);
                         for (; expE.More(); expE.Next())
                         {
                             if (expE.Current().IsSame(e))
@@ -1469,7 +1469,7 @@ internal class Bop : ToolsProvider
                 for (Iterator itSh = new(sIm); itSh.More(); itSh.Next())
                 {
                     Shape sh = itSh.Value();
-                    if (sh.Type != ShapeType.Shell)
+                    if (sh.Type != ShapeKind.Shell)
                     {
                         continue;
                     }
@@ -1493,26 +1493,26 @@ internal class Bop : ToolsProvider
         return false;
     }
 
-    private static ShapeType TypeToExplore(int dim)
+    private static ShapeKind TypeToExplore(int dim)
     {
-        ShapeType ret;
+        ShapeKind ret;
         //
         switch (dim)
         {
             case 0:
-                ret = ShapeType.Vertex;
+                ret = ShapeKind.Vertex;
                 break;
             case 1:
-                ret = ShapeType.Edge;
+                ret = ShapeKind.Edge;
                 break;
             case 2:
-                ret = ShapeType.Face;
+                ret = ShapeKind.Face;
                 break;
             case 3:
-                ret = ShapeType.Solid;
+                ret = ShapeKind.Solid;
                 break;
             default:
-                ret = global::Kerf.Topology.ShapeType.Shape;
+                ret = global::Kerf.Topology.ShapeKind.Shape;
                 break;
         }
         return ret;
@@ -1520,14 +1520,14 @@ internal class Bop : ToolsProvider
 
     private static void CollectContainers(in Shape s, NCollection_List<Shape> lsc)
     {
-        ShapeType type = s.Type;
-        if (type == ShapeType.Wire || type == ShapeType.Shell || type == ShapeType.CompSolid)
+        ShapeKind type = s.Type;
+        if (type == ShapeKind.Wire || type == ShapeKind.Shell || type == ShapeKind.CompositeSolid)
         {
             lsc.Append(s);
             return;
         }
         //
-        if (type != ShapeType.Compound)
+        if (type != ShapeKind.Compound)
         {
             return;
         }
@@ -1543,13 +1543,13 @@ internal class Bop : ToolsProvider
     // Filters the containers with identical contents
     private static void RemoveDuplicates(NCollection_List<Shape> containers)
     {
-        RemoveDuplicates(containers, ShapeType.Wire);
-        RemoveDuplicates(containers, ShapeType.Shell);
-        RemoveDuplicates(containers, ShapeType.CompSolid);
+        RemoveDuplicates(containers, ShapeKind.Wire);
+        RemoveDuplicates(containers, ShapeKind.Shell);
+        RemoveDuplicates(containers, ShapeKind.CompositeSolid);
     }
 
     // Filters the containers of given type with identical contents
-    private static void RemoveDuplicates(NCollection_List<Shape> containers, ShapeType type)
+    private static void RemoveDuplicates(NCollection_List<Shape> containers, ShapeKind type)
     {
         // get containers of given type
         NCollection_List<Shape> lc = new();
@@ -1672,7 +1672,7 @@ internal class Bop : ToolsProvider
     private static void MapFacesToBuildSolids(in Shape sol,
                                               IndexedMap<Shape, NCollection_List<Shape>> mfs)
     {
-        Explorer exp = new(sol, ShapeType.Face);
+        Explorer exp = new(sol, ShapeKind.Face);
         for (; exp.More(); exp.Next())
         {
             Shape f = exp.Current();

@@ -58,7 +58,7 @@ internal static class AlertDiagnostics
         var key = alert.GetMessageKey();
         var message = MsgFile.HasMsg(key) ? MsgFile.Msg(key) : Words(alert);
         var diagnostic = new Diagnostic { Severity = severity, Code = CodeOf(alert), Message = message };
-        return alert is AlertWithShape withShape && !withShape.InternalGetShape().IsNull
+        return alert is AlertWithShape withShape && !withShape.InternalGetShape().IsDefault
             ? diagnostic.WithShapes(withShape.GetShape())
             : diagnostic;
     }

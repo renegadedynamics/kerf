@@ -134,8 +134,8 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
         TriangleMesh box = Mesh(Box(10, 20, 30));
         MassProperties volume = box.Measure(Dimension.Volume).Value;
         Assert.Equal(6000, volume.Mass, 12);
-        Assert.Equal(new Point3D(5, 10, 15), volume.CentreOfMass);
-        Assert.InRange(volume.Error!.Value, 0, 1e-9);
+        Assert.Equal(new Point3D(5, 10, 15), volume.CenterOfMass);
+        Assert.InRange(volume.EstimatedError!.Value, 0, 1e-9);
         // A box's inertia about its centre: V (b² + c²) / 12 on the diagonal, nothing off it
         Assert.Equal(6000 * (400 + 900) / 12.0, At(volume.Inertia, 1, 1), 7);
         Assert.Equal(6000 * (100 + 900) / 12.0, At(volume.Inertia, 2, 2), 7);
@@ -145,11 +145,11 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(new BoundingBox(new Point3D(0, 0, 0), new Point3D(10, 20, 30)), box.Bounds);
 
         Shape solid = SolidOf(Box(10, 20, 30));
-        Assert.Equal(ShapeType.Solid, solid.Type);
+        Assert.Equal(ShapeKind.Solid, solid.Type);
         Assert.Equal(6, solid.AllFaces().Length);
         Assert.Equal(12, solid.AllEdges().Length);
         Assert.Equal(8, solid.AllVertices().Length);
-        Assert.Equal(6000, solid.IntegrateVolume(), 9);
+        Assert.Equal(6000, solid.IntegrateVolume().Value, 9);
     }
 
     [Fact]
@@ -158,9 +158,9 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
         TriangleMesh tetrahedron = new([0, 0, 0, 10, 0, 0, 0, 10, 0, 0, 0, 10], [0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3]);
         MassProperties mesh = tetrahedron.Measure(Dimension.Volume).Value;
         Assert.Equal(1000 / 6.0, mesh.Mass, 12);
-        Assert.Equal(2.5, mesh.CentreOfMass.X, 12);
+        Assert.Equal(2.5, mesh.CenterOfMass.X, 12);
         Shape solid = tetrahedron.ToSolid().Value;
-        MassProperties integrated = solid.MassProperties(Dimension.Volume);
+        MassProperties integrated = solid.Measure(Dimension.Volume).Value;
         for (int i = 1; i <= 3; i++)
         {
             for (int j = 1; j <= 3; j++)
@@ -172,7 +172,7 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
         // Its area too: three right triangles of 50 and an equilateral one of side 10√2
         Assert.Equal(150 + Math.Sqrt(3) / 4 * 200, tetrahedron.Area, 11);
         MassProperties area = tetrahedron.Measure(Dimension.Area).Value;
-        Assert.Equal(solid.MassProperties(Dimension.Area).CentreOfMass.Y, area.CentreOfMass.Y, 9);
+        Assert.Equal(solid.Measure(Dimension.Area).Value.CenterOfMass.Y, area.CenterOfMass.Y, 9);
     }
 
     [Theory]
@@ -188,8 +188,8 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
         double sagitta = 0;
         for (int t = 0; t < sphere.Corners.Length; t += 3)
         {
-            Point3D a = mesh.GetPoint(sphere.Corners[t]), b = mesh.GetPoint(sphere.Corners[t + 1]), c = mesh.GetPoint(sphere.Corners[t + 2]);
-            Vector3D n = new Vector3D(a, b).Crossed(new Vector3D(a, c)).Normalized();
+            Point3D a = mesh.PointAt(sphere.Corners[t]), b = mesh.PointAt(sphere.Corners[t + 1]), c = mesh.PointAt(sphere.Corners[t + 2]);
+            Vector3D n = new Vector3D(a, b).Cross(new Vector3D(a, c)).Normalized();
             sagitta = Math.Max(sagitta, r - Math.Abs(n.Dot(new Vector3D(a.X, a.Y, a.Z))));
         }
 
@@ -197,7 +197,7 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
         output.WriteLine($"{rings}x{segments}: {volume} against {exact}, sagitta {sagitta}");
         Assert.InRange(exact - volume, 0, 4 * Math.PI * r * r * sagitta);
         // And the solid's volume is the mesh's, to its merged faces' slack (here only the quads, flat to rounding)
-        Assert.Equal(volume, SolidOf(sphere).IntegrateVolume(), 6);
+        Assert.Equal(volume, SolidOf(sphere).IntegrateVolume().Value, 6);
     }
 
     [Fact]
@@ -206,7 +206,7 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
         MassProperties near = Mesh(Box(10, 20, 30)).Measure(Dimension.Volume).Value;
         MassProperties far = Mesh(Box(10, 20, 30, 1e5, -2e5, 3e5)).Measure(Dimension.Volume).Value;
         Assert.Equal(near.Mass, far.Mass, 9);
-        Assert.Equal(1e5 + 5, far.CentreOfMass.X, 9);
+        Assert.Equal(1e5 + 5, far.CenterOfMass.X, 9);
         Assert.Equal(At(near.Inertia, 1, 1), At(far.Inertia, 1, 1), 4);
     }
 
@@ -222,7 +222,7 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
         // By its size, wherever it sits: the same part at 1e5 merges as it does at the origin
         Assert.Equal(Mesh(Box(10, 20, 30)).PlanarTolerance, Mesh(Box(10, 20, 30, 1e5, 0, 0)).PlanarTolerance);
         Assert.Equal(Math.ScaleB(30, -22), Mesh(Box(10, 20, 30, 1e5, 0, 0)).PlanarTolerance);
-        Assert.Equal(6 * Math.Pow(25.4, 3), SolidOf(mm).IntegrateVolume(), 7);
+        Assert.Equal(6 * Math.Pow(25.4, 3), SolidOf(mm).IntegrateVolume().Value, 7);
     }
 
     [Fact]
@@ -315,7 +315,7 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
     [Fact]
     public void A_solid_too_large_for_the_memory_limit_is_refused_saying_so()
     {
-        Result<Shape> made = Mesh(Sphere(20, 8, 16)).ToSolid(new MeshSolidOptions { MemoryLimit = 10_000 });
+        Result<Shape> made = Mesh(Sphere(20, 8, 16)).ToSolid(new MeshSolidOptions { MaxMemoryBytes = 10_000 });
         Diagnostic d = Assert.Single(made.Diagnostics);
         Assert.Equal(MeshDiagnostics.LimitExceeded, d.Code);
         output.WriteLine(d.Message);
@@ -338,7 +338,7 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(3.0, ValueOf(d, "triangle"));
         Result<Shape> solid = Mesh((box.Points, c)).ToSolid();
         Assert.Equal(MeshDiagnostics.Flipped, Assert.Single(solid.Diagnostics).Code);
-        Assert.Equal(6000, solid.Value.IntegrateVolume(), 9);
+        Assert.Equal(6000, solid.Value.IntegrateVolume().Value, 9);
     }
 
     [Fact]
@@ -368,9 +368,9 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
         var hollow = Join(Box(10, 10, 10), Reversed(Box(4, 4, 4, 3, 3, 3)));
         Assert.Equal(1000 - 64, Mesh(hollow).Measure(Dimension.Volume).Value.Mass, 9);
         Shape solid = SolidOf(hollow);
-        Assert.Equal(ShapeType.Solid, solid.Type);
+        Assert.Equal(ShapeKind.Solid, solid.Type);
         Assert.Equal(2, solid.AllShells().Length);
-        Assert.Equal(1000 - 64, solid.IntegrateVolume(), 9);
+        Assert.Equal(1000 - 64, solid.IntegrateVolume().Value, 9);
         // A box inside a box in one object, both facing out: the region inside twice, malformed (decision 2811)
         Fails(Join(Box(10, 10, 10), Box(4, 4, 4, 3, 3, 3)), MeshDiagnostics.Nested);
         // The whole of it inside out (outer facing in, cavity facing out) is turned round as a whole, and said
@@ -380,7 +380,7 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
         // A solid inside the cavity is a solid of its own
         Shape nested = SolidOf(Join(hollow, Box(2, 2, 2, 4, 4, 4)));
         Assert.Equal(2, nested.AllSolids().Length);
-        Assert.Equal(1000 - 64 + 8, nested.IntegrateVolume(), 9);
+        Assert.Equal(1000 - 64 + 8, nested.IntegrateVolume().Value, 9);
     }
 
     // ---- merging flat triangles, and the tolerance ----
@@ -425,7 +425,7 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
         Side((u, v) => (4, u, v));
         Shape solid = SolidOf(([.. p], [.. c]));
         Assert.Equal(6, solid.AllFaces().Length);
-        Assert.Equal(6000, solid.IntegrateVolume(), 9);
+        Assert.Equal(6000, solid.IntegrateVolume().Value, 9);
     }
 
     [Theory]
@@ -449,7 +449,7 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
         output.WriteLine($"rise {rise:G3}, t {t:G3}, faces {solid.AllFaces().Length}, largest vertex tolerance {largest:G3}");
         Assert.InRange(largest, 1e-7, Math.Max(1e-7, merged ? 1.01 * 2 * rise : 1e-7 * 1.01));
         double meshVolume = Mesh((p, [.. c])).Measure(Dimension.Volume).Value.Mass;
-        Assert.InRange(Math.Abs(solid.IntegrateVolume() - meshVolume), 0, 200 * 2 * rise + 1e-9);
+        Assert.InRange(Math.Abs(solid.IntegrateVolume().Value - meshVolume), 0, 200 * 2 * rise + 1e-9);
         // With no merging asked, every triangle is a face
         Assert.Equal(c.Count / 3, SolidOf((p, [.. c]), new MeshSolidOptions { PlanarTolerance = 0 }).AllFaces().Length);
     }
@@ -484,7 +484,7 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
 
         Shape solid = SolidOf(([.. p], [.. c]));
         Assert.Equal(10, solid.AllFaces().Length);
-        Assert.Equal((900 - 100) * 5, solid.IntegrateVolume(), 9);
+        Assert.Equal((900 - 100) * 5, solid.IntegrateVolume().Value, 9);
         Assert.Contains(solid.AllFaces(), f => f.AllWires().Length == 2);
     }
 
@@ -497,24 +497,24 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
         Solid pin = Solid.Cylinder(2, 100, new Frame3D(new Point3D(5, 10, -35), Direction3D.UnitZ)).Value;
         Shape cut = box.Cut(pin).Value.Shape;
         Assert.True(cut.Validate().IsValid);
-        Assert.Equal(6000 - Math.PI * 4 * 30, cut.IntegrateVolume(), 6);
+        Assert.Equal(6000 - Math.PI * 4 * 30, cut.IntegrateVolume().Value, 6);
         // A B-rep box on its top, face to face: one solid of both
         Solid lid = Solid.Box(10, 20, 5, new Frame3D(new Point3D(0, 0, 30), Direction3D.UnitZ)).Value;
         Shape joined = box.Fuse(lid).Value.Shape;
         Assert.True(joined.Validate().IsValid);
-        Assert.Equal(7000, joined.IntegrateVolume(), 6);
+        Assert.Equal(7000, joined.IntegrateVolume().Value, 6);
         Assert.Single(joined.AllSolids());
         // Cut flush: its top 10 taken off by a box whose top is its top's plane
         Solid top = Solid.Box(10, 20, 10, new Frame3D(new Point3D(0, 0, 20), Direction3D.UnitZ)).Value;
         Shape lower = box.Cut(top).Value.Shape;
-        Assert.Equal(4000, lower.IntegrateVolume(), 6);
+        Assert.Equal(4000, lower.IntegrateVolume().Value, 6);
         // Cut by its own equal: nothing left
         Shape none = box.Cut(Solid.Box(10, 20, 30, new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitZ)).Value.Shape).Value.Shape;
-        Assert.Equal(0, none.IsNull ? 0 : none.IntegrateVolume(), 9);
+        Assert.Equal(0, none.IsDefault ? 0 : none.IntegrateVolume().Value, 9);
         // Touching a B-rep cylinder along a line on its side
         Solid touching = Solid.Cylinder(3, 30, new Frame3D(new Point3D(13, 10, 0), Direction3D.UnitZ)).Value;
         Shape both = box.Fuse(touching).Value.Shape;
-        Assert.Equal(6000 + Math.PI * 9 * 30, both.IntegrateVolume(), 5);
+        Assert.Equal(6000 + Math.PI * 9 * 30, both.IntegrateVolume().Value, 5);
     }
 
     // ---- the kernel's measures of a mesh-only face ----
@@ -523,14 +523,14 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
     public void A_mesh_only_faces_area_volume_and_box_read_its_triangles_placed_as_the_face_is()
     {
         Face face = Mesh(Box(10, 20, 30)).ToFace();
-        Assert.Equal(6000, face.IntegrateVolume(), 9);
-        Assert.Equal(2200, face.IntegrateArea(), 9);
+        Assert.Equal(6000, face.IntegrateVolume().Value, 9);
+        Assert.Equal(2200, face.IntegrateArea().Value, 9);
         Assert.Equal(6000, face.Measure(Dimension.Volume).Value.Mass, 9);
-        BoundingBox box = face.BoundingBox();
-        Assert.InRange(box.Max.Z, 30, 30 + 1e-6);
+        BoundingBox box = face.Bounds(optimal: false).Value;
+        Assert.InRange(box.Maximum.Z, 30, 30 + 1e-6);
         Shape moved = face.Moved(new Placement(Transform3D.Translation(new Vector3D(100, 0, 0))));
-        Assert.Equal(105, moved.MassProperties(Dimension.Volume).CentreOfMass.X, 9);
-        Assert.Equal(6000, moved.IntegrateVolume(), 9);
+        Assert.Equal(105, moved.Measure(Dimension.Volume).Value.CenterOfMass.X, 9);
+        Assert.Equal(6000, moved.IntegrateVolume().Value, 9);
         // Mirrored, it still faces out
         Shape mirrored = face.Moved(new Placement(Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitX))));
         Result<MassProperties> m = mirrored.Measure(Dimension.Volume);
@@ -540,8 +540,8 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
         var open = Box(10, 20, 30);
         Face openFace = new TriangleMesh(open.Points, open.Corners[3..]).ToFace();
         Assert.Equal(MeshDiagnostics.Open, Assert.Single(openFace.Measure(Dimension.Volume).Diagnostics).Code);
-        Assert.ThrowsAny<ArithmeticException>(() => openFace.IntegrateVolume());
-        Assert.Equal(2100, openFace.IntegrateArea(), 9);
+        Assert.Equal(MeshDiagnostics.Open, openFace.IntegrateVolume().Error!.Code);
+        Assert.Equal(2100, openFace.IntegrateArea().Value, 9);
     }
 
     // ---- the review's cases (3 December 2026) ----
@@ -580,7 +580,7 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
         MeshSolid figures = Mesh(fan).MakeSolid().Value;
         Assert.Equal(Mesh(fan).PlanarTolerance, figures.PlanarTolerance);
         Assert.Equal(face, figures.LargestTolerance, 12);
-        Assert.Equal(1, figures.RaisedFaces);
+        Assert.Equal(1, figures.FacesWithRaisedTolerance);
         // Past a threshold below it, warned, with the same figures
         Diagnostic said = Assert.Single(Mesh(fan).ToSolid(new MeshSolidOptions { MergeWarningThreshold = 0.5 * face }).Diagnostics);
         Assert.Equal(MeshDiagnostics.FacesMerged, said.Code);
@@ -588,7 +588,7 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Empty(Mesh(fan).ToSolid(new MeshSolidOptions { MergeWarningThreshold = 2 * face }).Diagnostics);
         // The volume differs from the triangles' by no more than the top's area times its stated tolerance
         double meshVolume = Mesh(fan).Measure(Dimension.Volume).Value.Mass;
-        Assert.InRange(Math.Abs(solid.IntegrateVolume() - meshVolume), 0, 200 * face + 1e-9 * meshVolume);
+        Assert.InRange(Math.Abs(solid.IntegrateVolume().Value - meshVolume), 0, 200 * face + 1e-9 * meshVolume);
     }
 
     [Fact]
@@ -605,8 +605,8 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
         System.Numerics.BigInteger twice = (I(x1) - I(x0)) * I(1e-12) + (I(sx1) - I(sx)) * (I(sy1) - I(sy));
         double exact = Math.ScaleB((double)twice, -200) / 2;
         double error = Math.Abs(m.Mass - exact);
-        output.WriteLine($"area {m.Mass:R}, exact {exact:R}, error {error:G3}, bound {m.Error:G3}");
-        Assert.InRange(error, 0, m.Error!.Value);
+        output.WriteLine($"area {m.Mass:R}, exact {exact:R}, error {error:G3}, bound {m.EstimatedError:G3}");
+        Assert.InRange(error, 0, m.EstimatedError!.Value);
     }
 
     /// <summary>Tetrahedron A, and a tetrahedron B whose apex lies exactly on A's face ABC (d = A/2 + B/4 + C/4).</summary>
@@ -647,7 +647,7 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
         Shape solid = SolidOf((p, [.. c]));
         // Bottom, three sides, the front (its three triangles one face), the tent's four, and the top's seven triangles
         Assert.Equal(16, solid.AllFaces().Length);
-        Assert.Equal(4000 + 50, solid.IntegrateVolume(), 9);
+        Assert.Equal(4000 + 50, solid.IntegrateVolume().Value, 9);
     }
 
     [Fact]
@@ -655,10 +655,10 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         var far = Box(10, 20, 30, 1e5, -2e5, 3e5);
         Shape solid = SolidOf(far);
-        MassProperties integrated = solid.MassProperties(Dimension.Volume);
+        MassProperties integrated = solid.Measure(Dimension.Volume).Value;
         MassProperties mesh = Mesh(far).Measure(Dimension.Volume).Value;
         Assert.Equal(6000, integrated.Mass, 7);
-        Assert.Equal(1e5 + 5, integrated.CentreOfMass.X, 7);
+        Assert.Equal(1e5 + 5, integrated.CenterOfMass.X, 7);
         double[] diagonal = [6000 * 1300 / 12.0, 6000 * 1000 / 12.0, 6000 * 500 / 12.0];
         for (int i = 1; i <= 3; i++)
         {
@@ -685,12 +685,12 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         Solid cube = Solid.Box(5, 5, 5, new Frame3D(new Point3D(-20, 0, 0), Direction3D.UnitZ)).Value;
         Compound both = Compound.Create([cube, Mesh(Box(10, 20, 30)).ToFace()]);
-        Assert.Equal(6125, both.IntegrateVolume(), 6);
-        Assert.Equal(150 + 2200, both.IntegrateArea(), 6);
+        Assert.Equal(6125, both.IntegrateVolume().Value, 6);
+        Assert.Equal(150 + 2200, both.IntegrateArea().Value, 6);
         // An open mesh beside it fails the volume, never counting as nothing
         var open = Box(10, 20, 30);
         Compound withOpen = Compound.Create([cube, new TriangleMesh(open.Points, open.Corners[3..]).ToFace()]);
-        Assert.ThrowsAny<ArithmeticException>(() => withOpen.IntegrateVolume());
+        Assert.Equal(MeshDiagnostics.Open, withOpen.IntegrateVolume().Error!.Code);
         Assert.Equal(MeshDiagnostics.Open, Assert.Single(withOpen.Measure(Dimension.Volume).Diagnostics).Code);
     }
 

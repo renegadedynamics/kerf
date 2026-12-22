@@ -11,7 +11,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -35,7 +35,7 @@ public class BRepLibMeshTests
             Face aFwd = ShapeCasts.Face(aF.Oriented(Forward));
             Plane3D aPln = ((PlaneSurface)Tool.Surface(aFwd)!).Plane;
             var aVertices = new List<Vertex>();
-            for (var anExp = new Explorer(aFwd, ShapeType.Edge); anExp.More(); anExp.Next())
+            for (var anExp = new Explorer(aFwd, ShapeKind.Edge); anExp.More(); anExp.Next())
             {
                 Exploration.Vertices(ShapeCasts.Edge(anExp.Current()), out Vertex aFirst, out _, true);
                 aVertices.Add(aFirst);
@@ -57,7 +57,7 @@ public class BRepLibMeshTests
             aTri.Deflection(theDeflection);
             aB.UpdateFace(aF, aTri);
 
-            for (var anExp = new Explorer(aFwd, ShapeType.Edge); anExp.More(); anExp.Next())
+            for (var anExp = new Explorer(aFwd, ShapeKind.Edge); anExp.More(); anExp.Next())
             {
                 Edge anE = ShapeCasts.Edge(anExp.Current());
                 Exploration.Vertices(anE, out Vertex aV1, out Vertex aV2);
@@ -117,7 +117,7 @@ public class BRepLibMeshTests
             Assert.True(aNew.IsFrozen);
             Assert.Equal(1, ((BrepTFace)aNewF.TShape()!).TriangulationCount);
             // the edges' polygons now refer to the copy
-            for (var anExp = new Explorer(aNewF, ShapeType.Edge); anExp.More(); anExp.Next())
+            for (var anExp = new Explorer(aNewF, ShapeKind.Edge); anExp.More(); anExp.Next())
             {
                 Edge anE = ShapeCasts.Edge(anExp.Current());
                 Assert.NotNull(Tool.PolygonOnTriangulation(anE, aNew, new Placement()));
@@ -141,8 +141,8 @@ public class BRepLibMeshTests
         }
         // the vertices are the box's own; every edge changed (its polygons refer to the copies)
         var aVertices = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(aResult, ShapeType.Vertex, aVertices);
-        for (var anExp = new Explorer(aBox, ShapeType.Vertex); anExp.More(); anExp.Next())
+        Exploration.MapShapes(aResult, ShapeKind.Vertex, aVertices);
+        for (var anExp = new Explorer(aBox, ShapeKind.Vertex); anExp.More(); anExp.Next())
         {
             Assert.True(aVertices.Contains(anExp.Current()));
         }
@@ -154,7 +154,7 @@ public class BRepLibMeshTests
             Assert.True(Triangulation(aF).HasNormals);
         }
         // normals present: nothing to do, and the result is the input itself
-        Assert.True(BrepLibrary.NormalConsistencyEnsured(aNormals, out isCorrected).IsEqual(aNormals));
+        Assert.True(BrepLibrary.NormalConsistencyEnsured(aNormals, out isCorrected).IsSameAndOriented(aNormals));
         Assert.False(isCorrected);
         aBefore.AssertUnchanged(aBox);
     }
@@ -204,7 +204,7 @@ public class BRepLibMeshTests
             }
             for (int i = 1; i <= aNew.NodeCount; i++)
             {
-                Assert.True(aNew.Normal(i).IsEqual(aN, 1e-6)); // the box's faces are at right angles: nothing is smoothed
+                Assert.True(aNew.Normal(i).IsNear(aN, Angle.FromRadians(1e-6))); // the box's faces are at right angles: nothing is smoothed
             }
         }
         // normals present: nothing to do
@@ -227,15 +227,15 @@ public class BRepLibMeshTests
         // nodes 3, 4 of the first face are (1, 1, 0), (0, 1, 0); nodes 1, 2 of the second
         foreach ((Triangulation aT, int aNode) in new[] { (aT1, 3), (aT1, 4), (aT2, 1), (aT2, 2) })
         {
-            Assert.True(aT.Normal(aNode).IsEqual(anAverage, 1e-6));
+            Assert.True(aT.Normal(aNode).IsNear(anAverage, Angle.FromRadians(1e-6)));
         }
-        Assert.True(aT1.Normal(1).IsEqual(new Direction3D(aN1), 1e-6));
-        Assert.True(aT2.Normal(3).IsEqual(new Direction3D(aN2), 1e-6));
+        Assert.True(aT1.Normal(1).IsNear(new Direction3D(aN1), Angle.FromRadians(1e-6)));
+        Assert.True(aT2.Normal(3).IsNear(new Direction3D(aN2), Angle.FromRadians(1e-6)));
 
         // a smaller angular tolerance: the normals are only computed
         Shape aCopy2 = BrepTools.CopyForWrite(aRoof, out _);
         Assert.True(BrepLibrary.EnsureNormalConsistency(aCopy2, 0.01));
-        Assert.True(Triangulation(BRepGPropTestShapes.Faces(aCopy2)[0]).Normal(3).IsEqual(new Direction3D(aN1), 1e-6));
+        Assert.True(Triangulation(BRepGPropTestShapes.Faces(aCopy2)[0]).Normal(3).IsNear(new Direction3D(aN1), Angle.FromRadians(1e-6)));
     }
 
     [Fact]
@@ -252,7 +252,7 @@ public class BRepLibMeshTests
         Direction3D aN = ((PlaneSurface)Tool.Surface(aF)!).Plane.Axis.Direction;
         for (int i = 1; i <= aWithNormals.NodeCount; i++)
         {
-            Assert.True(aWithNormals.Normal(i).IsEqual(aN, 1e-6));
+            Assert.True(aWithNormals.Normal(i).IsNear(aN, Angle.FromRadians(1e-6)));
         }
         Assert.Same(aWithNormals, ToolTriangulatedShape.NormalsComputed(aF, aWithNormals));
         Assert.Null(ToolTriangulatedShape.NormalsComputed(aF, null));
@@ -268,7 +268,7 @@ public class BRepLibMeshTests
     public void ComputeNormals_falls_back_to_flat_normals_at_a_singular_point()
     {
         // a cone apex: the surface normal is undefined at v = 0
-        var aCone = new ConicalSurface(new CoordinateSystem(), Math.PI / 4, 1.0);
+        var aCone = new ConicalSurface(new CoordinateSystem(), Angle.FromRadians(Math.PI / 4), 1.0);
         Face aF = BRepGPropTestShapes.NaturalFace(aCone);
         double aV0 = -1.0 / Math.Sin(Math.PI / 4); // the apex
         var aT = new Triangulation(3, 1, true);
@@ -282,7 +282,7 @@ public class BRepLibMeshTests
         ToolTriangulatedShape.ComputeNormals(aF, aT);
         global::Kerf.Engine.Geometry.Xyz v1 = aT.Node(2).Coord() - aT.Node(1).Coord();
         global::Kerf.Engine.Geometry.Xyz v2 = aT.Node(3).Coord() - aT.Node(2).Coord();
-        Assert.True(aT.Normal(1).IsEqual(new Direction3D(v1 ^ v2), 1e-6));
+        Assert.True(aT.Normal(1).IsNear(new Direction3D(v1 ^ v2), Angle.FromRadians(1e-6)));
     }
 
     private sealed class Collector : PointCloudShape
@@ -351,7 +351,7 @@ public class BRepLibMeshTests
         foreach ((Point3D aP, Vector3D aN, _, Shape aF) in aCloud.Points)
         {
             Direction3D aFaceN = ((PlaneSurface)Tool.Surface(ShapeCasts.Face(aF))!).Plane.Axis.Direction;
-            Assert.True(new Direction3D(aN).IsParallel(aFaceN, 1e-6));
+            Assert.True(new Direction3D(aN).IsParallel(aFaceN, Angle.FromRadians(1e-6)));
         }
         aBefore.AssertUnchanged(aBox);
 

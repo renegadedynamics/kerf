@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Foundation;
+using Kerf.Geometry;
 using Kerf.Topology;
 using EngineBox = Kerf.Engine.Construction.Api.MakeBox;
 
@@ -21,18 +22,18 @@ public class EngineOperationTests
     [Fact]
     public void A_done_algorithm_gives_its_shape_and_history()
     {
-        Result<Built<Solid>> result = EngineOperation.Run<Solid>(_ => Box(2), Failed);
+        Result<ShapeWithHistory<Solid>> result = EngineOperation.Run<Solid>(_ => Box(2), Failed);
         Assert.True(result.IsSuccess);
         Assert.Equal(6, result.Value.Shape.AllFaces().Length);
         Assert.False(result.Value.History.HasModified);
-        Result<Built<Shape>> asShape = EngineOperation.Run<Shape>(_ => Box(2), Failed);
-        Assert.Equal(ShapeType.Solid, asShape.Value.Shape.Type);
+        Result<ShapeWithHistory<Shape>> asShape = EngineOperation.Run<Shape>(_ => Box(2), Failed);
+        Assert.Equal(ShapeKind.Solid, asShape.Value.Shape.Type);
     }
 
     [Fact]
     public void An_engine_failure_is_a_failed_result()
     {
-        Result<Built<Solid>> result = EngineOperation.Run<Solid>(_ => Box(0), Failed);
+        Result<ShapeWithHistory<Solid>> result = EngineOperation.Run<Solid>(_ => Box(0), Failed);
         Assert.False(result.IsSuccess);
         Assert.NotNull(result.Error);
         Assert.StartsWith("engine.", result.Error!.Code.Value, StringComparison.Ordinal);
@@ -41,7 +42,7 @@ public class EngineOperationTests
     [Fact]
     public void An_algorithm_not_done_gives_the_operations_own_error()
     {
-        Result<Built<Solid>> result = EngineOperation.Run<Solid>(_ => new EngineOutcome(false, () => throw new InvalidOperationException()), Failed);
+        Result<ShapeWithHistory<Solid>> result = EngineOperation.Run<Solid>(_ => new EngineOutcome(false, () => throw new InvalidOperationException()), Failed);
         Assert.False(result.IsSuccess);
         Assert.Equal(Failed, result.Error);
     }
@@ -49,7 +50,7 @@ public class EngineOperationTests
     [Fact]
     public void A_result_of_another_type_is_a_failure()
     {
-        Result<Built<Face>> result = EngineOperation.Run<Face>(_ => Box(1), Failed);
+        Result<ShapeWithHistory<Face>> result = EngineOperation.Run<Face>(_ => Box(1), Failed);
         Assert.False(result.IsSuccess);
         Assert.Contains("Solid", result.Error!.Message, StringComparison.Ordinal);
     }
@@ -74,7 +75,7 @@ public class EngineOperationTests
     [Fact]
     public void An_approximation_kept_past_its_tolerance_is_said_on_the_result()
     {
-        Result<Built<Solid>> result = EngineOperation.Run<Solid>(_ =>
+        Result<ShapeWithHistory<Solid>> result = EngineOperation.Run<Solid>(_ =>
         {
             InexactFits.Report(3e-6, 1e-6, "an offset curve");
             InexactFits.Report(2e-4, 1e-4, "the swept surface");
@@ -82,7 +83,7 @@ public class EngineOperationTests
         }, Failed);
         Assert.True(result.IsSuccess);
         Diagnostic warning = Assert.Single(result.Diagnostics);
-        Assert.Equal(Kerf.Geometry.GeometryOperations.ConversionInexact, warning.Code);
+        Assert.Equal(GeometryDiagnostics.ConversionInexact, warning.Code);
         Assert.False(warning.IsError);
         Assert.True(warning.TryGetValue("largest", out double largest) && largest == 3e-6);
         Assert.True(warning.TryGetValue("tolerance", out double tolerance) && tolerance == 1e-6);

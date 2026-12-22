@@ -255,7 +255,7 @@ public class Bnd_BoxFormsTests
     public void A_2d_box_with_open_sides_transforms_them_too()
     {
         // a quarter turn takes +x to +y, and +y to -x
-        Transform2D aTurn = new Transform2D().WithRotation(new Point2D(0, 0), Math.PI / 2);
+        Transform2D aTurn = new Transform2D().WithRotation(new Point2D(0, 0), Angle.FromRadians(Math.PI / 2));
 
         Assert.True(Square(0, 1).OpenedXmax(BoxOpening.Unbounded).Transformed(aTurn).IsOpenYmax);
         Assert.True(Square(0, 1).OpenedXmin(BoxOpening.Unbounded).Transformed(aTurn).IsOpenYmin);

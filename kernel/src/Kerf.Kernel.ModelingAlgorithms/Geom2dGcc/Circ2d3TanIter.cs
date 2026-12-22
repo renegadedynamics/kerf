@@ -98,7 +98,7 @@ internal sealed class Circ2d3TanIter
             if (circ.IsDone)
             {
                 _cirsol             = circ.ThisSolution(1);
-                Point2D centre    = _cirsol.Location;
+                Point2D centre    = _cirsol.Origin;
                 double   normetan1 = tan1.Magnitude;
                 double   normetan2 = tan2.Magnitude;
                 double   normetan3 = tan3.Magnitude;
@@ -136,17 +136,17 @@ internal sealed class Circ2d3TanIter
                 Tol = 1.0e-12;
                 if (dot1 <= Tol && dot2 <= Tol && dot3 <= Tol)
                 {
-                    double angle1 = vec1.AngleTo(tan1);
+                    double angle1 = vec1.AngleRadiansTo(tan1);
                     if (qualified1.IsUnqualified || (qualified1.IsEnclosing && angle1 <= 0.0)
                             || (qualified1.IsOutside && angle1 >= 0.0)
                             || (qualified1.IsEnclosed && angle1 <= 0.0))
                     {
-                        angle1 = vec2.AngleTo(tan2);
+                        angle1 = vec2.AngleRadiansTo(tan2);
                         if (qualified2.IsUnqualified || (qualified2.IsEnclosing && angle1 <= 0.0)
                                 || (qualified2.IsOutside && angle1 >= 0)
                                 || (qualified2.IsEnclosed && angle1 <= 0.0))
                         {
-                            angle1 = vec3.AngleTo(tan3);
+                            angle1 = vec3.AngleRadiansTo(tan3);
                             if (qualified3.IsUnqualified || (qualified3.IsEnclosing && angle1 <= 0.0)
                                     || (qualified3.IsOutside && angle1 >= 0)
                                     || (qualified3.IsEnclosed && angle1 <= 0.0))
@@ -217,7 +217,7 @@ internal sealed class Circ2d3TanIter
         {
             root.Root(ufirst);
             func.Value(ufirst, umin);
-            Point2D centre1 = c1.Location;
+            Point2D centre1 = c1.Origin;
             double   r1 = c1.Radius;
             Point2D point1 = new(centre1.XY() + r1 * new Xy(Math.Cos(ufirst[1]), Math.Sin(ufirst[1])));
             Vector2D tan1 = new(new Xy(-Math.Sin(ufirst[1]), Math.Cos(ufirst[1])));
@@ -230,7 +230,7 @@ internal sealed class Circ2d3TanIter
             if (circ.IsDone)
             {
                 _cirsol = circ.ThisSolution(1);
-                Point2D centre = _cirsol.Location;
+                Point2D centre = _cirsol.Origin;
                 double   dist      = centre1.DistanceTo(centre);
                 double   rsol      = _cirsol.Radius;
                 double   normetan1 = tan1.Magnitude;
@@ -274,12 +274,12 @@ internal sealed class Circ2d3TanIter
                             || (qualified1.IsOutside && dist >= rsol)
                             || (qualified1.IsEnclosed && rsol <= r1 && dist <= rsol))
                     {
-                        double angle1 = vec2.AngleTo(tan2);
+                        double angle1 = vec2.AngleRadiansTo(tan2);
                         if (qualified2.IsUnqualified || (qualified2.IsEnclosing && angle1 <= 0.0)
                                 || (qualified2.IsOutside && angle1 >= 0)
                                 || (qualified2.IsEnclosed && angle1 <= 0.0))
                         {
-                            angle1 = vec3.AngleTo(tan3);
+                            angle1 = vec3.AngleRadiansTo(tan3);
                             if (qualified3.IsUnqualified || (qualified3.IsEnclosing && angle1 <= 0.0)
                                     || (qualified3.IsOutside && angle1 >= 0)
                                     || (qualified3.IsEnclosed && angle1 <= 0.0))
@@ -350,11 +350,11 @@ internal sealed class Circ2d3TanIter
         {
             root.Root(ufirst);
             func.Value(ufirst, umin);
-            Point2D centre1 = c1.Location;
+            Point2D centre1 = c1.Origin;
             double   r1 = c1.Radius;
             Point2D point1 = new(centre1.XY() + r1 * new Xy(Math.Cos(ufirst[1]), Math.Sin(ufirst[1])));
             Vector2D tan1 = new(new Xy(-Math.Sin(ufirst[1]), Math.Cos(ufirst[1])));
-            Point2D centre2 = c2.Location;
+            Point2D centre2 = c2.Origin;
             double   r2 = c2.Radius;
             Point2D point2 = new(centre2.XY() + r2 * new Xy(Math.Cos(ufirst[2]), Math.Sin(ufirst[2])));
             Vector2D tan2 = new(new Xy(-Math.Sin(ufirst[2]), Math.Cos(ufirst[2])));
@@ -365,7 +365,7 @@ internal sealed class Circ2d3TanIter
             if (circ.IsDone)
             {
                 _cirsol = circ.ThisSolution(1);
-                Point2D centre = _cirsol.Location;
+                Point2D centre = _cirsol.Origin;
                 double   dist      = centre1.DistanceTo(centre);
                 double   rsol      = _cirsol.Radius;
                 double   normetan1 = tan1.Magnitude;
@@ -416,7 +416,7 @@ internal sealed class Circ2d3TanIter
                                 || (qualified2.IsEnclosed && rsol <= r2 && dist <= rsol))
                         {
                             Vector2D vec = new(point3, centre);
-                            double   angle1 = vec.AngleTo(tan3);
+                            double   angle1 = vec.AngleRadiansTo(tan3);
                             if (qualified3.IsUnqualified || (qualified3.IsEnclosing && angle1 <= 0.0)
                                     || (qualified3.IsOutside && angle1 >= 0)
                                     || (qualified3.IsEnclosed && angle1 <= 0.0))
@@ -486,7 +486,7 @@ internal sealed class Circ2d3TanIter
         {
             root.Root(ufirst);
             func.Value(ufirst, umin);
-            Point2D centre1 = l1.Location;
+            Point2D centre1 = l1.Origin;
             Point2D point1 = new(centre1.XY() + ufirst[1] * l1.Direction.XY());
             Point2D point2 = new(), point3 = new();
             Vector2D tan2 = new(), tan3 = new();
@@ -496,10 +496,10 @@ internal sealed class Circ2d3TanIter
             if (circ.IsDone)
             {
                 _cirsol = circ.ThisSolution(1);
-                Point2D centre = _cirsol.Location;
+                Point2D centre = _cirsol.Origin;
 
                 // creation vaariables intermediaires pour WNT
-                Xy  dummy1 = centre.XY() - l1.Location.XY();
+                Xy  dummy1 = centre.XY() - l1.Origin.XY();
                 Xy  dummy2 = new(-l1.Direction.Y, l1.Direction.X);
                 double pscal = dummy1.Dot(dummy2);
 
@@ -545,13 +545,13 @@ internal sealed class Circ2d3TanIter
                             || (qualified1.IsEnclosed && pscal >= 0.0))
                     {
                         Vector2D vec = new(point2, centre);
-                        double   angle1 = vec.AngleTo(tan2);
+                        double   angle1 = vec.AngleRadiansTo(tan2);
                         if (qualified2.IsUnqualified || (qualified2.IsEnclosing && angle1 <= 0.0)
                                 || (qualified2.IsOutside && angle1 >= 0)
                                 || (qualified2.IsEnclosed && angle1 <= 0.0))
                         {
                             vec    = new Vector2D(point3, centre);
-                            angle1 = vec.AngleTo(tan3);
+                            angle1 = vec.AngleRadiansTo(tan3);
                             if (qualified3.IsUnqualified || (qualified3.IsEnclosing && angle1 <= 0.0)
                                     || (qualified3.IsOutside && angle1 >= 0)
                                     || (qualified3.IsEnclosed && angle1 <= 0.0))
@@ -620,9 +620,9 @@ internal sealed class Circ2d3TanIter
         {
             root.Root(ufirst);
             func.Value(ufirst, umin);
-            Point2D centre1 = l1.Location;
+            Point2D centre1 = l1.Origin;
             Point2D point1 = new(centre1.XY() + ufirst[1] * l1.Direction.XY());
-            Point2D centre2 = l2.Location;
+            Point2D centre2 = l2.Origin;
             Point2D point2 = new(centre2.XY() + ufirst[2] * l2.Direction.XY());
             Point2D point3 = new();
             Vector2D tan3 = new();
@@ -631,9 +631,9 @@ internal sealed class Circ2d3TanIter
             if (circ.IsDone)
             {
                 _cirsol = circ.ThisSolution(1);
-                Point2D centre = _cirsol.Location;
+                Point2D centre = _cirsol.Origin;
                 // the side of L1 from a point of it (OCCT measured from the origin: Kerf decision 1546)
-                double   pscal = (centre.XY() - l1.Location.XY()).Dot(new Xy(-l1.Direction.Y, l1.Direction.X));
+                double   pscal = (centre.XY() - l1.Origin.XY()).Dot(new Xy(-l1.Direction.Y, l1.Direction.X));
                 if (qualified1.IsUnqualified || (qualified1.IsOutside && pscal <= 0.0)
                         || (qualified1.IsEnclosed && pscal >= 0.0))
                 {
@@ -679,7 +679,7 @@ internal sealed class Circ2d3TanIter
                         if (qualified2.IsUnqualified || (qualified2.IsOutside && pscal <= 0.0)
                                 || (qualified2.IsEnclosed && pscal >= 0.0))
                         {
-                            double angle1 = vec3.AngleTo(tan3);
+                            double angle1 = vec3.AngleRadiansTo(tan3);
                             if (qualified3.IsUnqualified || (qualified3.IsEnclosing && angle1 <= 0.0)
                                     || (qualified3.IsOutside && angle1 >= 0)
                                     || (qualified3.IsEnclosed && angle1 <= 0.0))
@@ -757,7 +757,7 @@ internal sealed class Circ2d3TanIter
             if (circ.IsDone)
             {
                 _cirsol = circ.ThisSolution(1);
-                Point2D centre = _cirsol.Location;
+                Point2D centre = _cirsol.Origin;
                 Vector2D tan3 = new(-Math.Sin(ufirst[1]), Math.Cos(ufirst[1]));
                 double   normetan1 = tan1.Magnitude;
                 double   normetan2 = tan2.Magnitude;
@@ -796,12 +796,12 @@ internal sealed class Circ2d3TanIter
                 Tol = 1.0e-12;
                 if (dot1 <= Tol && dot2 <= Tol && dot3 <= Tol)
                 {
-                    double angle1 = vec1.AngleTo(tan1);
+                    double angle1 = vec1.AngleRadiansTo(tan1);
                     if (qualified1.IsUnqualified || (qualified1.IsEnclosing && angle1 <= 0.0)
                             || (qualified1.IsOutside && angle1 >= 0) || (qualified1.IsEnclosed && angle1 <= 0.0))
                     {
                         // the second curve with its own qualifier (OCCT tested Qualified1 again: Kerf decision 1546)
-                        angle1 = vec2.AngleTo(tan2);
+                        angle1 = vec2.AngleRadiansTo(tan2);
                         if (qualified2.IsUnqualified || (qualified2.IsEnclosing && angle1 <= 0.0)
                                 || (qualified2.IsOutside && angle1 >= 0)
                                 || (qualified2.IsEnclosed && angle1 <= 0.0))
@@ -875,7 +875,7 @@ internal sealed class Circ2d3TanIter
             if (circ.IsDone)
             {
                 _cirsol = circ.ThisSolution(1);
-                Point2D centre = _cirsol.Location;
+                Point2D centre = _cirsol.Origin;
                 Vector2D tan2 = new(-Math.Sin(ufirst[2]), Math.Cos(ufirst[2]));
                 Vector2D tan1 = new(-Math.Sin(ufirst[1]), Math.Cos(ufirst[1]));
                 double   normetan1 = tan1.Magnitude;
@@ -915,7 +915,7 @@ internal sealed class Circ2d3TanIter
                 Tol = 1.0e-12;
                 if (dot1 <= Tol && dot2 <= Tol && dot3 <= Tol)
                 {
-                    double angle1 = vec1.AngleTo(tan1);
+                    double angle1 = vec1.AngleRadiansTo(tan1);
                     if (qualified1.IsUnqualified || (qualified1.IsEnclosing && angle1 <= 0.0)
                             || (qualified1.IsOutside && angle1 >= 0) || (qualified1.IsEnclosed && angle1 <= 0.0))
                     {
@@ -980,7 +980,7 @@ internal sealed class Circ2d3TanIter
         {
             root.Root(ufirst);
             func.Value(ufirst, umin);
-            Point2D centre1 = l1.Location;
+            Point2D centre1 = l1.Origin;
             Point2D point1 = new(centre1.XY() + ufirst[2] * l1.Direction.XY());
             Point2D point2 = new();
             Vector2D tan2 = new();
@@ -990,9 +990,9 @@ internal sealed class Circ2d3TanIter
             if (circ.IsDone)
             {
                 _cirsol = circ.ThisSolution(1);
-                Point2D centre = _cirsol.Location;
+                Point2D centre = _cirsol.Origin;
                 // the side of L1 from a point of it (OCCT measured from the origin: Kerf decision 1546)
-                double   pscal = (centre.XY() - l1.Location.XY()).Dot(new Xy(-l1.Direction.Y, l1.Direction.X));
+                double   pscal = (centre.XY() - l1.Origin.XY()).Dot(new Xy(-l1.Direction.Y, l1.Direction.X));
                 Vector2D tan1 = new(l1.Direction.XY());
                 Vector2D tan3 = new(-Math.Sin(ufirst[1]), Math.Cos(ufirst[1]));
                 double   normetan1 = tan1.Magnitude;
@@ -1035,7 +1035,7 @@ internal sealed class Circ2d3TanIter
                     if (qualified1.IsUnqualified || (qualified1.IsOutside && pscal <= 0.0)
                             || (qualified1.IsEnclosed && pscal >= 0.0))
                     {
-                        double angle1 = vec2.AngleTo(tan2);
+                        double angle1 = vec2.AngleRadiansTo(tan2);
                         if (qualified2.IsUnqualified || (qualified2.IsEnclosing && angle1 <= 0.0)
                                 || (qualified2.IsOutside && angle1 >= 0)
                                 || (qualified2.IsEnclosed && angle1 <= 0.0))
@@ -1104,10 +1104,10 @@ internal sealed class Circ2d3TanIter
         {
             func.Value(ufirst, umin);
             root.Root(ufirst);
-            Point2D centre1 = c1.Location;
+            Point2D centre1 = c1.Origin;
             double   r1 = c1.Radius;
             Point2D point1 = new(centre1.XY() + r1 * new Xy(Math.Cos(ufirst[1]), Math.Sin(ufirst[1])));
-            Point2D centre2 = l2.Location;
+            Point2D centre2 = l2.Origin;
             Point2D point2 = new(centre2.XY() + ufirst[2] * l2.Direction.XY());
             Point2D point3 = new();
             Vector2D tan3 = new();
@@ -1116,7 +1116,7 @@ internal sealed class Circ2d3TanIter
             if (circ.IsDone)
             {
                 _cirsol = circ.ThisSolution(1);
-                Point2D centre = _cirsol.Location;
+                Point2D centre = _cirsol.Origin;
                 Vector2D tan1 = new(-Math.Sin(ufirst[1]), Math.Cos(ufirst[1]));
                 Vector2D tan2 = new(l2.Direction.XY());
                 double   normetan1 = tan1.Magnitude;
@@ -1163,11 +1163,11 @@ internal sealed class Circ2d3TanIter
                             || (qualified1.IsEnclosed && rsol <= r1 && dist <= rsol))
                     {
                         // the side of L2 from a point of it (OCCT measured from the origin: Kerf decision 1546)
-                        double pscal = (centre.XY() - l2.Location.XY()).Dot(new Xy(-l2.Direction.Y, l2.Direction.X));
+                        double pscal = (centre.XY() - l2.Origin.XY()).Dot(new Xy(-l2.Direction.Y, l2.Direction.X));
                         if (qualified2.IsUnqualified || (qualified2.IsOutside && pscal <= 0.0)
                                 || (qualified2.IsEnclosed && pscal >= 0.0))
                         {
-                            double angle1 = vec3.AngleTo(tan3);
+                            double angle1 = vec3.AngleRadiansTo(tan3);
                             if (qualified3.IsUnqualified || (qualified3.IsEnclosing && angle1 <= 0.0)
                                     || (qualified3.IsOutside && angle1 >= 0)
                                     || (qualified3.IsEnclosed && angle1 <= 0.0))
@@ -1236,7 +1236,7 @@ internal sealed class Circ2d3TanIter
         {
             root.Root(ufirst);
             func.Value(ufirst, umin);
-            Point2D centre1 = c1.Location;
+            Point2D centre1 = c1.Origin;
             double   r1 = c1.Radius;
             Point2D point1 = new(centre1.XY() + r1 * new Xy(Math.Cos(ufirst[1]), Math.Sin(ufirst[1])));
             Point2D point2 = new();
@@ -1248,7 +1248,7 @@ internal sealed class Circ2d3TanIter
             if (circ.IsDone)
             {
                 _cirsol = circ.ThisSolution(1);
-                Point2D centre = _cirsol.Location;
+                Point2D centre = _cirsol.Origin;
                 Vector2D tan1 = new(-Math.Sin(ufirst[1]), Math.Cos(ufirst[1]));
                 Vector2D tan3 = new(-Math.Sin(ufirst[2]), Math.Cos(ufirst[2]));
                 double   normetan2 = tan2.Magnitude;
@@ -1292,7 +1292,7 @@ internal sealed class Circ2d3TanIter
                             || (qualified1.IsOutside && dist >= rsol)
                             || (qualified1.IsEnclosed && rsol <= r1 && dist <= rsol))
                     {
-                        double angle1 = vec2.AngleTo(tan2);
+                        double angle1 = vec2.AngleRadiansTo(tan2);
                         if (qualified2.IsUnqualified || (qualified2.IsEnclosing && angle1 <= 0.0)
                                 || (qualified2.IsOutside && angle1 >= 0)
                                 || (qualified2.IsEnclosed && angle1 <= 0.0))

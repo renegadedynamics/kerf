@@ -31,7 +31,7 @@ public class BRepFeatLawsTests
 
     private static double Volume(in Shape theShape) => LocOpeTests.Volume(theShape);
 
-    private static int Count(in Shape theShape, ShapeType theType) => LocOpeTests.Count(theShape, theType);
+    private static int Count(in Shape theShape, ShapeKind theType) => LocOpeTests.Count(theShape, theType);
 
     private static (Shape Box, Face Top, Face Profile) Scene()
     {
@@ -45,7 +45,7 @@ public class BRepFeatLawsTests
     // A plane face through the axis along x, leaving it at the angle above +y
     private static Face HalfPlane(in Axis3D theAxis, double theAngle)
     {
-        Point3D anO = theAxis.Location;
+        Point3D anO = theAxis.Origin;
         const double aLength = 200;
         double aY = aLength * Math.Cos(theAngle), aZ = aLength * Math.Sin(theAngle);
         var aPoly = new MakePolygon(new Point3D(-100, anO.Y, anO.Z), new Point3D(110, anO.Y, anO.Z),
@@ -55,7 +55,7 @@ public class BRepFeatLawsTests
 
     private static Face FaceAt(in Shape theShape, Func<Point3D, bool> theWhere)
     {
-        for (var anExp = new Explorer(theShape, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theShape, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             var aProps = new Properties();
             MassPropertiesBuilder.SurfaceProperties(anExp.Current(), aProps);
@@ -69,7 +69,7 @@ public class BRepFeatLawsTests
 
     private static Edge EdgeAt(in Shape theShape, Func<Point3D, bool> theWhere)
     {
-        for (var anExp = new Explorer(theShape, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theShape, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             var aProps = new Properties();
             MassPropertiesBuilder.LinearProperties(anExp.Current(), aProps);
@@ -84,7 +84,7 @@ public class BRepFeatLawsTests
     private static (double Min, double Max) ZRange(in Shape theShape)
     {
         double aMin = double.MaxValue, aMax = double.MinValue;
-        for (var anExp = new Explorer(theShape, ShapeType.Vertex); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theShape, ShapeKind.Vertex); anExp.More(); anExp.Next())
         {
             double aZ = Tool.Pnt(ShapeCasts.Vertex(anExp.Current())).Z;
             aMin = Math.Min(aMin, aZ);
@@ -95,7 +95,7 @@ public class BRepFeatLawsTests
 
     private static void AssertSound(in Shape theResult)
     {
-        Assert.False(theResult.IsNull);
+        Assert.False(theResult.IsDefault);
         Assert.True(new Analyzer(theResult).IsValid());
         Assert.True(LocOpeTests.AllFrozen(theResult));
     }
@@ -158,7 +158,7 @@ public class BRepFeatLawsTests
         Assert.True(aPrism.IsDone);
         AssertSound(aPrism.Shape());
         Assert.Equal(BoxVolume + theAdded, Volume(aPrism.Shape()), 6);
-        Assert.Equal(theSolids, Count(aPrism.Shape(), ShapeType.Solid));
+        Assert.Equal(theSolids, Count(aPrism.Shape(), ShapeKind.Solid));
     }
 
     [Theory]
@@ -195,7 +195,7 @@ public class BRepFeatLawsTests
         var aPrism = new MakePrism(aBox, aProfile, aTop, Up, 2, true);
         aPrism.Perform(5.0);
         Assert.Equal(5 * Area, Volume(aPrism.Shape()), 6);
-        Assert.Equal(1, Count(aPrism.Shape(), ShapeType.Solid));
+        Assert.Equal(1, Count(aPrism.Shape(), ShapeKind.Solid));
     }
 
     [Fact]
@@ -367,12 +367,12 @@ public class BRepFeatLawsTests
         aUntil.Perform(Level(38));
         AssertSound(aUntil.Shape());
         Assert.Equal(BoxVolume + Narrowing(8), Volume(aUntil.Shape()), 4);
-        Assert.Equal(1, Count(aUntil.Shape(), ShapeType.Solid));
+        Assert.Equal(1, Count(aUntil.Shape(), ShapeKind.Solid));
         var aBetween = new MakeDraftPrism(aBox, aProfile, aTop, 3 * Math.PI / 180, 1, true);
         aBetween.Perform(Level(33), Level(38));
         AssertSound(aBetween.Shape());
         Assert.Equal(BoxVolume + Narrowing(8) - Narrowing(3), Volume(aBetween.Shape()), 4);
-        Assert.Equal(2, Count(aBetween.Shape(), ShapeType.Solid));
+        Assert.Equal(2, Count(aBetween.Shape(), ShapeKind.Solid));
     }
 
     // Through everything, and up to a height, the prism starts from below or above its profile, where the offset wire
@@ -577,7 +577,7 @@ public class BRepFeatLawsTests
         aBetween.Perform(Level(32), Level(35));
         Assert.True(aBetween.IsDone);
         AssertSound(aBetween.Shape());
-        Assert.Equal(2, Count(aBetween.Shape(), ShapeType.Solid));
+        Assert.Equal(2, Count(aBetween.Shape(), ShapeKind.Solid));
         Assert.Equal(BoxVolume + aV35 - aV32, Volume(aBetween.Shape()), 5);
     }
 
@@ -647,7 +647,7 @@ public class BRepFeatLawsTests
         Shape aSlot = new MakeBox(new Point3D(-1, -1, 10), new Point3D(8, 21, 20)).Shape();
         Shape aCut = new Cut(LocOpeTests.Box(), aSlot).Shape();
         var aHole = new MakeCylindricalHole();
-        aHole.Init(new Explorer(aCut, ShapeType.Solid).Current(), new Axis3D(new Point3D(theX, 10, 31), Down));
+        aHole.Init(new Explorer(aCut, ShapeKind.Solid).Current(), new Axis3D(new Point3D(theX, 10, 31), Down));
         return aHole;
     }
 

@@ -8,7 +8,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Geometry.Continuity;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingData.Tests;
 
@@ -29,7 +29,7 @@ public class BRepLPropTests
         Assert.True(aCentre.DistanceTo(new Point3D(1, 1, 0)) < 1e-14);
         Assert.True(aProps.IsTangentDefined());
         aProps.Tangent(out Direction3D aT);
-        Assert.True(aT.IsEqual(new Direction3D(-1, 0, 0), 1e-14));
+        Assert.True(aT.IsNear(new Direction3D(-1, 0, 0), Angle.FromRadians(1e-14)));
 
         // the properties keep their own copy of the adaptor
         aC.Initialize(TestShapes.Frozen(TestShapes.Edge(new Point3D(0, 0, 0), new Point3D(1, 0, 0))));
@@ -99,7 +99,7 @@ public class BRepLPropTests
 
         // a corner of a box: C0
         Shape aBox = TestShapes.Frozen(TestShapes.Box(1, 1, 1));
-        Wire aW = ShapeCasts.Wire(new Explorer(aBox, ShapeType.Wire).Current());
+        Wire aW = ShapeCasts.Wire(new Explorer(aBox, ShapeKind.Wire).Current());
         var anExp = new WireExplorer(aW);
         Edge anE1 = anExp.Current();
         anExp.Next();

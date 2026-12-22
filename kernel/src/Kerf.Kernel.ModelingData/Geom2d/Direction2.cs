@@ -77,7 +77,7 @@ internal class Direction2 : GeometryVector2D
     public override double SquareMagnitude() => 1.0;
 
     /// <summary>The cross product this ^ Other.</summary>
-    public override double Crossed(GeometryVector2D other) => _gpVec2d.Crossed(other.Vec2d());
+    public override double Crossed(GeometryVector2D other) => _gpVec2d.Cross(other.Vec2d());
 
     /// <summary>The cross product theLeft ^ Other.</summary>
     public static double operator ^(Direction2 left, GeometryVector2D other) => left.Crossed(other);

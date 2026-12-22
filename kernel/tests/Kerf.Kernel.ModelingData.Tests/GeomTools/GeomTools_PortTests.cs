@@ -178,8 +178,8 @@ public class GeomTools_PortTests
 
         global::Kerf.Engine.Exchange.Brep.GeomTools.Read(out Surface? aRead, new StringReader(aWriter.ToString()));
         var aCylinder2 = Assert.IsType<CylindricalSurface>(aRead);
-        Assert.False(aCylinder2.Position.IsDirect);
-        Assert.Equal(-1.0, aCylinder2.Position.YDirection.Y);
+        Assert.False(aCylinder2.CoordinateSystem.IsRightHanded);
+        Assert.Equal(-1.0, aCylinder2.CoordinateSystem.YDirection.Y);
     }
 
     [Fact]

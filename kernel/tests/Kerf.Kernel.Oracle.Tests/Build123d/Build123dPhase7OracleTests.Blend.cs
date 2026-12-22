@@ -10,7 +10,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using System.Globalization;
 using Kerf.Kernel.TestHarness;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.Oracle.Tests;
 
@@ -40,14 +40,14 @@ public sealed partial class Build123dPhase7OracleTests
         {
             aTally.Differences.Add($"{aWhat}: the port changed its frozen operands");
         }
-        if (aP.Result is Shape aPR && !aPR.IsNull && !aPR.TShape()!.IsFrozen)
+        if (aP.Result is Shape aPR && !aPR.IsDefault && !aPR.TShape()!.IsFrozen)
         {
             aTally.Differences.Add($"{aWhat}: the port's result isn't frozen");
         }
         CheckBlendTranscription(theCall, aN, aWhat);
         // in a known item, the port's outcome is compared with its snapshot of it (decision 2994)
         string aPRecord = $"{aP.Error ?? "no error"}; {aP.Status}; "
-                          + (aP.Result is Shape aPShape && !aPShape.IsNull ? Tape.TextOf(Text(aPShape) + aP.History) : "no result");
+                          + (aP.Result is Shape aPShape && !aPShape.IsDefault ? Tape.TextOf(Text(aPShape) + aP.History) : "no result");
         if (Tape.PortOnly(aWhat + " result", aPRecord, $"{aN.Error ?? "no error"}; {aN.Status}", aN.Error == aP.Error && aN.Status == aP.Status))
         {
             aTally.Snapshot++;
@@ -76,7 +76,7 @@ public sealed partial class Build123dPhase7OracleTests
             aTally.Identical++; // every probe's outcome and the radius
             return;
         }
-        if (aN.Result is null || aN.Result.IsNull() || aP.Result is not Shape aPRes || aPRes.IsNull)
+        if (aN.Result is null || aN.Result.IsNull() || aP.Result is not Shape aPRes || aPRes.IsDefault)
         {
             aTally.Differences.Add($"{aWhat}: a result on one side only");
             return;
@@ -176,13 +176,13 @@ public sealed partial class Build123dPhase7OracleTests
         var aProps = new Properties();
         switch (theShape.Type)
         {
-            case ShapeType.Face:
+            case ShapeKind.Face:
                 MassPropertiesBuilder.SurfaceProperties(theShape, aProps);
                 return ("F " + new FaceSurfaceAdaptor(ShapeCasts.Face(theShape)).GetType(), [aProps.Mass()]);
-            case ShapeType.Edge:
+            case ShapeKind.Edge:
                 MassPropertiesBuilder.LinearProperties(theShape, aProps);
                 return ("E " + new EdgeCurveAdaptor(ShapeCasts.Edge(theShape)).GetType(), [aProps.Mass()]);
-            case ShapeType.Vertex:
+            case ShapeKind.Vertex:
             {
                 Point3D aP = Tool.Pnt(ShapeCasts.Vertex(theShape));
                 return ("V", [aP.X, aP.Y, aP.Z]);

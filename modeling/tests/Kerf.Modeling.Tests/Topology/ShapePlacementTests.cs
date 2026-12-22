@@ -8,6 +8,8 @@
 // - relocated_assembly_keeps_its_tree: ported without the .parent and identity (assertIsNot) checks, and without the
 //   copy.copy case.
 // A child's global location is read as the assembly's location times the child's, as there is no parent link.
+using Kerf.Measurement;
+
 namespace Kerf.Modeling.Tests.Topology;
 
 using Kerf.Modeling;
@@ -15,32 +17,32 @@ using Kerf.Modeling;
 public class ShapePlacementTests
 {
     // Where every shape under test is built, and where it is sent
-    static readonly Location Placed = new(new Point3D(10, 20, 30), new Vector3D(0, 0, 90));
-    static readonly Location Elsewhere = new(new Point3D(-5, 1, 2), new Vector3D(90, 0, 0));
+    static readonly global::Kerf.Topology.Placement Placed = global::Kerf.Topology.Placement.At(new Point3D(10, 20, 30), Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(90));
+    static readonly global::Kerf.Topology.Placement Elsewhere = global::Kerf.Topology.Placement.At(new Point3D(-5, 1, 2), Angle.FromDegrees(90), Angle.FromDegrees(0), Angle.FromDegrees(0));
 
-    static Assembly MakeAssembly(Location location) =>
-        new Assembly([CompoundObjects.Box(1, 1, 1), new Pos(4, 0, 0) * CompoundObjects.Box(1, 1, 1)]).WithLocation(location);
+    static Assembly MakeAssembly(global::Kerf.Topology.Placement location) =>
+        new Assembly([CompoundObjects.Box(1, 1, 1), global::Kerf.Topology.Placement.Translation(4, 0, 0) * CompoundObjects.Box(1, 1, 1)]).Located(location);
 
     // Each kind builds a fresh shape at the given location, so a shape made at one location can be compared with the
     // same shape relocated to another
-    static readonly (string Name, Func<Location, Shape> Make)[] Kinds =
+    static readonly (string Name, Func<global::Kerf.Topology.Placement, Shape> Make)[] Kinds =
     [
-        ("vertex", loc => Vertex.Make(1, 2, 3).Moved(loc)),
+        ("vertex", loc => global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 2, 3)).Moved(loc)),
         ("vertex of a moved wire", loc =>
-            Wire.MakePolygon(new Point3D[] { new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(1, 1, 0) }, close: false).Moved(loc).Vertices()[1]),
-        ("edge", loc => Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Moved(loc)),
-        ("edge of a moved face", loc => Face.MakeRect(2, 1).Moved(loc).Edges()[0]),
-        ("wire", loc => Wire.MakePolygon(new Point3D[] { new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(1, 1, 0) }).Moved(loc)),
-        ("face", loc => Face.MakeRect(2, 1).Moved(loc)),
-        ("face with a hole", loc => Face.MakeRect(4, 4).MakeHoles([Wire.MakeCircle(1)]).Moved(loc)),
-        ("shell", loc => Solid.MakeBox(1, 2, 3).Shells()[0].Moved(loc)),
-        ("solid", loc => Solid.MakeBox(1, 2, 3).Moved(loc)),
-        ("labelled solid", loc => Solid.MakeBox(1, 2, 3).Moved(loc).WithLabel("brick")),
-        ("compound", loc => Compound.Make([Solid.MakeBox(1, 1, 1), Solid.MakeSphere(0.5).Moved(new Pos(3, 0, 0))]).Moved(loc)),
+            global::Kerf.Construction.ShapeFactory.Polygon([.. new Point3D[] { new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(1, 1, 0) }], closed: false).Value.Moved(loc).Vertices()[1]),
+        ("edge", loc => global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value.Moved(loc)),
+        ("edge of a moved face", loc => global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value.Moved(loc).Edges()[0]),
+        ("wire", loc => global::Kerf.Construction.ShapeFactory.Polygon([.. new Point3D[] { new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(1, 1, 0) }], closed: true).Value.Moved(loc)),
+        ("face", loc => global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value.Moved(loc)),
+        ("face with a hole", loc => global::Kerf.Construction.ShapeFactory.WithHoles(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-4 * 0.5, 4 * 0.5), new Interval(-4 * 0.5, 4 * 0.5)), checkResult: true).Value, [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value.Reversed()]).Value.Moved(loc)),
+        ("shell", loc => global::Kerf.Construction.Primitives.Box(1, 2, 3).Value.Shape.Shells()[0].Moved(loc)),
+        ("solid", loc => global::Kerf.Construction.Primitives.Box(1, 2, 3).Value.Shape.Moved(loc)),
+        ("labelled solid", loc => global::Kerf.Construction.Primitives.Box(1, 2, 3).Value.Shape.Moved(loc).WithLabel("brick")),
+        ("compound", loc => Compound.Create(((IEnumerable<Solid>)[global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape, global::Kerf.Construction.Primitives.Sphere(0.5).Value.Shape.Moved(global::Kerf.Topology.Placement.Translation(3, 0, 0))]).Select(shape => ((IShape)shape).AsShape())).Moved(loc)),
         ("assembly", loc => MakeAssembly(loc)),
         ("part", loc => loc * CompoundObjects.Box(1, 2, 3)),
         ("sketch", loc => loc * CompoundObjects.Rectangle(1, 2)),
-        ("curve", loc => loc * Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0))),
+        ("curve", loc => loc * global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value),
     ];
 
     static double R4(double value) => Math.Round(value, 4) + 0.0;   // + 0.0 turns -0 into 0
@@ -50,15 +52,15 @@ public class ShapePlacementTests
     static IReadOnlyList<Shape> ChildrenOf(Shape shape) => shape.IsCompound() ? shape.ChildShapes() : [];
 
     /// <summary>Everything about where a shape is: location, extent, vertices, children.</summary>
-    sealed record Placement(Location Location, string Min, string Max, string Vertices, string Children);
+    sealed record Placement(global::Kerf.Topology.Placement Location, string Min, string Max, string Vertices, string Children);
 
     static Placement PlacementOf(Shape shape)
     {
-        var bbox = shape.Bounds();
+        var bbox = shape.Bounds().Value;
         var vertices = shape.Vertices()
             .Select(v => (R4(v.X), R4(v.Y), R4(v.Z))).Order().Select(t => t.ToString());
-        var children = ChildrenOf(shape).Select(c => Rounded((Check.LocationOf(shape) * Check.LocationOf(c)).Position));
-        return new Placement(Check.LocationOf(shape), Rounded(bbox.Min), Rounded(bbox.Max),
+        var children = ChildrenOf(shape).Select(c => Rounded((Check.LocationOf(shape) * Check.LocationOf(c)).Origin));
+        return new Placement(Check.LocationOf(shape), Rounded(bbox.Minimum), Rounded(bbox.Maximum),
                              string.Join(" ", vertices), string.Join(" ", children));
     }
 
@@ -72,9 +74,9 @@ public class ShapePlacementTests
         var originalChildren = ChildrenOf(original);
         if (originalChildren.Count > 0)
             foreach (var (child, source) in ChildrenOf(shape).Zip(originalChildren))
-                Assert.True(child.IsPartner(source));
+                Assert.True(child.SharesGeometryWith(source));
         else
-            Assert.True(shape.IsPartner(original));
+            Assert.True(shape.SharesGeometryWith(original));
     }
 
     /// <summary>Every kind reports the location it was built at.</summary>
@@ -125,7 +127,7 @@ public class ShapePlacementTests
     public void RelocatedCopiesKeepTheirProvenance()
     {
         var cross = (CompoundObjects.Rectangle(8, 2) + CompoundObjects.Rectangle(2, 8)).SingleFace();
-        var solid = Solid.Extrude(cross, new Vector3D(0, 0, 2));   // extrude(cross, 2)
+        var solid = (Solid)global::Kerf.Construction.Sweeps.Extrude(cross, new Vector3D(0, 0, 2)).Value.Shape;   // extrude(cross, 2)
         foreach (var (name, relocated) in new[] { ("located", solid.Located(Elsewhere)), ("moved", solid.Moved(Elsewhere)) })
         {
             var interior = relocated.Edges().Where(Convexity.Concave);
@@ -156,11 +158,11 @@ public class ShapePlacementTests
             Assert.True(relocated.Children.Count == 2, name);
             foreach (var (child, source) in relocated.Children.Zip(original.Children))
             {
-                Assert.True(child.Shape.IsPartner(source.Shape), name);
-                Assert.True(child.Location == source.Location, name);
+                Assert.True(child.Shape.SharesGeometryWith(source.Shape), name);
+                Assert.True(child.Placement == source.Placement, name);
             }
             // the copy's compound was rebuilt from its children at its location
-            Assert.Equal(Rounded(MakeAssembly(Check.LocationOf(relocated)).Bounds().Max), Rounded(relocated.Bounds().Max));
+            Assert.Equal(Rounded(MakeAssembly(Check.LocationOf(relocated)).Bounds().Value.Maximum), Rounded(relocated.Bounds().Value.Maximum));
         }
     }
 }

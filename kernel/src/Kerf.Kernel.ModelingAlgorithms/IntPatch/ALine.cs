@@ -602,7 +602,7 @@ internal class ALine : PatchLine
                                    vtXm1.TransitionOnS2());
                     }
 
-                    if (vtx.Value().SquareDistanceTo(vtXm1.Value()) > 1e-12)
+                    if (vtx.Value().DistanceSquaredTo(vtXm1.Value()) > 1e-12)
                     {
                         PatchPoint copyVtx = vtXm1;
                         vtXm1.SetParameter(vtx.ParameterOnLine());

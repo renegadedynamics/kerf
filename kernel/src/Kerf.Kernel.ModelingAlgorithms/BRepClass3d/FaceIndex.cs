@@ -294,7 +294,7 @@ internal sealed class FaceIndex
         // Into `into`, the faces of the leaves whose boxes [from, to] of the line meets, by the slab test of the faces' own
         public void Reached(in Line3D l, double from, double to, List<int> into)
         {
-            Point3D o = l.Location;
+            Point3D o = l.Origin;
             Direction3D d = l.Direction;
             Span<int> stack = stackalloc int[128];
             int top = 0;

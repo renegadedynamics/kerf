@@ -125,8 +125,8 @@ internal static class OffsetSurfaceUtils
         // Normalize derivatives before normal calculation for stability
         Vector3D aD1U = d1U;
         Vector3D aD1V = d1V;
-        double d1UNorm2 = aD1U.SquareMagnitude;
-        double d1VNorm2 = aD1V.SquareMagnitude;
+        double d1UNorm2 = aD1U.MagnitudeSquared;
+        double d1VNorm2 = aD1V.MagnitudeSquared;
         if (d1UNorm2 > 1.0)
         {
             aD1U /= Math.Sqrt(d1UNorm2);
@@ -136,8 +136,8 @@ internal static class OffsetSurfaceUtils
             aD1V /= Math.Sqrt(d1VNorm2);
         }
 
-        Vector3D norm = aD1U.Crossed(aD1V);
-        return norm.SquareMagnitude <= tol * tol;
+        Vector3D norm = aD1U.Cross(aD1V);
+        return norm.MagnitudeSquared <= tol * tol;
     }
 
     /// <summary>The normalized normal in the non-singular case; false if singular.</summary>
@@ -147,8 +147,8 @@ internal static class OffsetSurfaceUtils
         // Normalize derivatives before normal calculation for stability
         Vector3D aD1U = d1U;
         Vector3D aD1V = d1V;
-        double d1UNorm2 = aD1U.SquareMagnitude;
-        double d1VNorm2 = aD1V.SquareMagnitude;
+        double d1UNorm2 = aD1U.MagnitudeSquared;
+        double d1VNorm2 = aD1V.MagnitudeSquared;
         if (d1UNorm2 > 1.0)
         {
             aD1U /= Math.Sqrt(d1UNorm2);
@@ -158,8 +158,8 @@ internal static class OffsetSurfaceUtils
             aD1V /= Math.Sqrt(d1VNorm2);
         }
 
-        normal = aD1U.Crossed(aD1V);
-        if (normal.SquareMagnitude <= tol * tol)
+        normal = aD1U.Cross(aD1V);
+        if (normal.MagnitudeSquared <= tol * tol)
         {
             return false;
         }
@@ -171,7 +171,7 @@ internal static class OffsetSurfaceUtils
     internal static Vector3D ComputeDNormalU(in Vector3D d1U, in Vector3D d1V, in Vector3D d2U, in Vector3D d2UV,
                                            in Vector3D normal)
     {
-        double scale = (d1U ^ d1V).Dot(normal);
+        double scale = (d1U.Cross(d1V)).Dot(normal);
 
         Vector3D n1U = new Vector3D();
         n1U = n1U.WithX(d2U.Y * d1V.Z + d1U.Y * d2UV.Z - d2U.Z * d1V.Y
@@ -191,7 +191,7 @@ internal static class OffsetSurfaceUtils
     internal static Vector3D ComputeDNormalV(in Vector3D d1U, in Vector3D d1V, in Vector3D d2V, in Vector3D d2UV,
                                            in Vector3D normal)
     {
-        double scale = (d1U ^ d1V).Dot(normal);
+        double scale = (d1U.Cross(d1V)).Dot(normal);
 
         Vector3D n1V = new Vector3D();
         n1V = n1V.WithX(d2UV.Y * d1V.Z + d2V.Z * d1U.Y - d2UV.Z * d1V.Y
@@ -411,8 +411,8 @@ internal static class OffsetSurfaceUtils
                                                    in TBasis basisSurf)
         where TBasis : struct, IBasisSurface
     {
-        bool isReplaceDU = du.SquareMagnitude < squareTol;
-        bool isReplaceDV = dv.SquareMagnitude < squareTol;
+        bool isReplaceDU = du.MagnitudeSquared < squareTol;
+        bool isReplaceDV = dv.MagnitudeSquared < squareTol;
         bool isReplaced = false;
 
         // Only handle case where exactly one derivative is zero
@@ -463,12 +463,12 @@ internal static class OffsetSurfaceUtils
 
                 Surface.ResD1 d1Result = basisSurf.EvalD1(aU, aV);
 
-                if (isReplaceDU && d1Result.D1U.SquareMagnitude > squareTol)
+                if (isReplaceDU && d1Result.D1U.MagnitudeSquared > squareTol)
                 {
                     du = d1Result.D1U;
                     isReplaced = true;
                 }
-                if (isReplaceDV && d1Result.D1V.SquareMagnitude > squareTol)
+                if (isReplaceDV && d1Result.D1V.MagnitudeSquared > squareTol)
                 {
                     dv = d1Result.D1V;
                     isReplaced = true;
@@ -496,8 +496,8 @@ internal static class OffsetSurfaceUtils
                                     in Vector3D d1V)
     {
         // Check if either U or V is singular (normally one of them is)
-        bool isUSingular = (d1U.SquareMagnitude < THE_D1_MAGNITUDE_TOL * THE_D1_MAGNITUDE_TOL);
-        bool isVSingular = (d1V.SquareMagnitude < THE_D1_MAGNITUDE_TOL * THE_D1_MAGNITUDE_TOL);
+        bool isUSingular = (d1U.MagnitudeSquared < THE_D1_MAGNITUDE_TOL * THE_D1_MAGNITUDE_TOL);
+        bool isVSingular = (d1V.MagnitudeSquared < THE_D1_MAGNITUDE_TOL * THE_D1_MAGNITUDE_TOL);
 
         // Compute vector to shift from start point to center of the surface;
         // if surface is periodic or singular in some direction, take shift in that direction zero
@@ -526,6 +526,221 @@ internal static class OffsetSurfaceUtils
         // A step below the last digit of a huge parameter moves nothing, and its callers would ask again for ever (decision 1883)
         return u != uBefore || v != vBefore;
     }
+
+    /// <summary>
+    /// Kerf (decision 3080): the factor, 1 or -1, that turns the normal CSLib gave at a singular point into the one the
+    /// surface has on the point's side of its line of zero speed, by continuity with its neighbours there (the owner's
+    /// ruling of 5 December 2026, decision 8 (a)). CSLib takes the normal's sign from a polynomial of the leading
+    /// derivatives of N = dS/du ^ dS/dv over every direction round the point, which doesn't say which side of the line a
+    /// point near it is on: an offset hyperbola's extrusion, its section's speed zero at t = 0, was offset on its own
+    /// side at t &lt; 0 and t = 0 and on the far side at 0 &lt; t &lt; 2.2e-5, 0.4 away. The neighbours are the first
+    /// points with a defined normal stepping from the point both ways along the parameter whose derivative is zero, or,
+    /// where neither first derivative is under the tolerance but N is (decision 3027: the derivatives short or nearly
+    /// parallel, as all through that band past 1.15e-5), along the parameter whose derivative is shorter, then the other;
+    /// the step doubling from PConfusion, at most 32 times, and not searched when the furthest of them both ways is
+    /// singular too (a pole, a collapsed edge). Both agreeing, the normal is theirs; disagreeing (a true fold), the point's own
+    /// N, when not zero, chooses the side it is on; one only (the range ends inside the band), its normal, turned to the
+    /// side of the point's own N when that isn't zero, as a fold may lie between them; else, with no neighbour (a pole, a
+    /// collapsed edge), or with both derivatives zero, or an osculating surface (the callers'), CSLib's normal is kept, and
+    /// <paramref name="sided"/> is false.
+    /// </summary>
+    internal static double SideFactor<TBasis>(double u,
+                                              double v,
+                                              double uMin,
+                                              double uMax,
+                                              double vMin,
+                                              double vMax,
+                                              in Vector3D d1U,
+                                              in Vector3D d1V,
+                                              in Direction3D normal,
+                                              in TBasis basisSurf,
+                                              out bool sided)
+        where TBasis : struct, IBasisSurface
+    {
+        sided = false;
+        bool isUSingular = d1U.MagnitudeSquared < THE_D1_MAGNITUDE_TOL * THE_D1_MAGNITUDE_TOL;
+        bool isVSingular = d1V.MagnitudeSquared < THE_D1_MAGNITUDE_TOL * THE_D1_MAGNITUDE_TOL;
+        if (isUSingular && isVSingular)
+        {
+            return 1.0;
+        }
+
+        Vector3D chosen;
+        if (isUSingular != isVSingular)
+        {
+            if (!SideOfNeighbours(isUSingular, u, v, uMin, uMax, vMin, vMax, d1U, d1V, basisSurf, out chosen))
+            {
+                return 1.0;
+            }
+        }
+        else
+        {
+            // Kerf (decision 3027): neither derivative is under the tolerance, but N is: across the line of zero speed
+            // first along the parameter whose derivative is the shorter, which the line crosses where one derivative
+            // vanishes on it (the band beside it is where that derivative is short but not yet zero), then along the
+            // other, should the line run along the first
+            bool alongU = d1U.MagnitudeSquared <= d1V.MagnitudeSquared;
+            if (!SideOfNeighbours(alongU, u, v, uMin, uMax, vMin, vMax, d1U, d1V, basisSurf, out chosen)
+                && !SideOfNeighbours(!alongU, u, v, uMin, uMax, vMin, vMax, d1U, d1V, basisSurf, out chosen))
+            {
+                return 1.0;
+            }
+        }
+
+        sided = true;
+        return chosen.Dot(new Vector3D(normal.XYZ())) < 0.0 ? -1.0 : 1.0;
+    }
+
+    // Kerf (decisions 3080, 3027): the normal of the point's side told by its first regular neighbours both ways along
+    // one parameter (SideFactor); false where there are none, or they disagree and the point's own N is zero
+    private static bool SideOfNeighbours<TBasis>(bool alongU,
+                                                 double u,
+                                                 double v,
+                                                 double uMin,
+                                                 double uMax,
+                                                 double vMin,
+                                                 double vMax,
+                                                 in Vector3D d1U,
+                                                 in Vector3D d1V,
+                                                 in TBasis basisSurf,
+                                                 out Vector3D chosen)
+        where TBasis : struct, IBasisSurface
+    {
+        chosen = default;
+        double at = alongU ? u : v, low = alongU ? uMin : vMin, high = alongU ? uMax : vMax;
+        // The steps are bounded (review 1, L2): at most SideSteps doublings from PConfusion (to about 4 in the parameter, or
+        // half the range if less), and first the furthest of them both ways, which a pole or a collapsed edge, singular all
+        // along the parameter, finds singular too, so it costs 2 evaluations, not a walk to the end of an infinite range
+        double furthest = Math.Min(global::Kerf.Engine.Foundation.Precision.PConfusion() * Math.Pow(2.0, SideSteps - 1), 0.5 * (high - low));
+        if (!(furthest > 0.0) || !RegularNear(at, furthest, low, high, alongU, u, v, basisSurf))
+        {
+            return false;
+        }
+
+        Vector3D below = default, above = default;
+        bool hasBelow = false, hasAbove = false, canBelow = true, canAbove = true;
+        int doublings = 0;
+        for (double step = global::Kerf.Engine.Foundation.Precision.PConfusion(); (canBelow && !hasBelow) || (canAbove && !hasAbove); step *= 2.0)
+        {
+            if (!double.IsFinite(step) || step > high - low || ++doublings > SideSteps)
+            {
+                break;
+            }
+
+            for (int side = -1; side <= 1; side += 2)
+            {
+                double t = at + side * step;
+                if (side < 0 ? (hasBelow || !canBelow) : (hasAbove || !canAbove))
+                {
+                    continue;
+                }
+
+                if (t < low || t > high || t == at)
+                {
+                    if (t < low || t > high)
+                    {
+                        if (side < 0)
+                        {
+                            canBelow = false;
+                        }
+                        else
+                        {
+                            canAbove = false;
+                        }
+                    }
+
+                    continue;
+                }
+
+                Surface.ResD1 d1 = alongU ? basisSurf.EvalD1(t, v) : basisSurf.EvalD1(u, t);
+                if (IsInfiniteCoord(d1.D1U) || IsInfiniteCoord(d1.D1V) || !ComputeNormal(d1.D1U, d1.D1V, out Vector3D n))
+                {
+                    continue;
+                }
+
+                if (side < 0)
+                {
+                    below = n;
+                    hasBelow = true;
+                }
+                else
+                {
+                    above = n;
+                    hasAbove = true;
+                }
+            }
+        }
+
+        if (hasBelow && hasAbove)
+        {
+            if (below.Dot(above) > 0.0)
+            {
+                chosen = below;
+                return true;
+            }
+
+            Vector3D own = d1U.Cross(d1V);
+            if (own.MagnitudeSquared == 0.0)
+            {
+                return false;
+            }
+
+            chosen = own.Dot(below) > 0.0 ? below : above;
+            return true;
+        }
+
+        if (hasBelow || hasAbove)
+        {
+            chosen = hasBelow ? below : above;
+            // Kerf (decision 3027, review 1): the range ends inside the band on the other side, so a fold may lie between
+            // the point and its lone neighbour (a basis trimmed just past one): the point's own N, where not zero, keeps
+            // its side, as between disagreeing neighbours
+            Vector3D ownLone = d1U.Cross(d1V);
+            if (ownLone.MagnitudeSquared > 0.0 && ownLone.Dot(chosen) < 0.0)
+            {
+                chosen = chosen.Reversed();
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Kerf (decision 3080): the most doublings of <see cref="SideFactor"/>'s step.</summary>
+    private const int SideSteps = 32;
+
+    // Kerf (decision 3080): whether the basis's normal is defined at either point the step away along the singular
+    // parameter (clamped to its range)
+    private static bool RegularNear<TBasis>(double at, double step, double low, double high, bool isU, double u, double v, in TBasis basisSurf)
+        where TBasis : struct, IBasisSurface
+    {
+        foreach (double t in new[] { Math.Max(low, at - step), Math.Min(high, at + step) })
+        {
+            if (t == at)
+            {
+                continue;
+            }
+
+            Surface.ResD1 d1 = isU ? basisSurf.EvalD1(t, v) : basisSurf.EvalD1(u, t);
+            if (!IsInfiniteCoord(d1.D1U) && !IsInfiniteCoord(d1.D1V) && ComputeNormal(d1.D1U, d1.D1V, out _))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Kerf (decision 3080): the factor, 1 or -1, for the derivatives of the normal CSLib's DNNormal gives at a point
+    /// beside a line of zero speed whose side its neighbours told (<see cref="SideFactor"/>): they are those of the normal
+    /// along N's first non-zero derivative there, whatever sign CSLib gave the normal itself, so they are turned to be the
+    /// derivatives of the normal used, <paramref name="side"/> times CSLib's. At a point with no regular neighbour along
+    /// the line (a pole, a collapsed edge) OCCT's derivatives are kept as they are.
+    /// </summary>
+    internal static double DerivativesSide(double side, in Direction3D normal, NCollection_Array2<Vector3D> derNUV, int orderU, int orderV) =>
+        derNUV.Value(orderU, orderV).Dot(new Vector3D(normal.XYZ())) * side < 0.0 ? -1.0 : 1.0;
 
     // Queries the osculating surfaces at (U, V) as OCCT's OscSurfQueryType does.
     private static void QueryOsculating(OsculatingSurface? oscQuery, double u, double v,
@@ -654,7 +869,9 @@ internal static class OffsetSurfaceUtils
 
             if (nStatus == Defined)
             {
-                value = value.WithXYZ(value.XYZ() + offset * oscInfo.Sign() * normal.XYZ());
+                // Kerf (decision 3080): the sign of the normal's side, by continuity
+                double side = oscInfo.HasOsculating ? 1.0 : SideFactor(u, v, uMin, uMax, vMin, vMax, aD1U, aD1V, normal, basisSurf, out _);
+                value = value.WithXYZ(value.XYZ() + offset * oscInfo.Sign() * side * normal.XYZ());
                 return true;
             }
 
@@ -733,8 +950,8 @@ internal static class OffsetSurfaceUtils
             // Check if singular by normalizing derivatives and computing cross product
             Vector3D aD1U = d1U;
             Vector3D aD1V = d1V;
-            double d1UNorm2 = aD1U.SquareMagnitude;
-            double d1VNorm2 = aD1V.SquareMagnitude;
+            double d1UNorm2 = aD1U.MagnitudeSquared;
+            double d1VNorm2 = aD1V.MagnitudeSquared;
             if (d1UNorm2 > 1.0)
             {
                 aD1U /= Math.Sqrt(d1UNorm2);
@@ -746,12 +963,12 @@ internal static class OffsetSurfaceUtils
 
             bool isSingular = false;
             const int maxOrder = 3;
-            Vector3D norm = aD1U.Crossed(aD1V);
+            Vector3D norm = aD1U.Cross(aD1V);
 
             // Query osculating surface only if singular
             OsculatingInfo oscInfo = default;
             BSplineSurface? oscSurf = null;
-            if (norm.SquareMagnitude <= THE_D1_MAGNITUDE_TOL * THE_D1_MAGNITUDE_TOL)
+            if (norm.MagnitudeSquared <= THE_D1_MAGNITUDE_TOL * THE_D1_MAGNITUDE_TOL)
             {
                 QueryOsculating(oscQuery, u, v, ref oscInfo, ref oscSurf);
                 isSingular = true;
@@ -768,7 +985,7 @@ internal static class OffsetSurfaceUtils
 
                 // Compute normal derivatives using inline formulas
                 Vector3D n0 = new Vector3D(norm.XYZ()), n1U = new Vector3D(), n1V = new Vector3D();
-                double scale = (d1U ^ d1V).Dot(n0);
+                double scale = (d1U.Cross(d1V)).Dot(n0);
                 n1U = n1U.WithX(aD2U.Y * d1V.Z + d1U.Y * aD2UV.Z - aD2U.Z * d1V.Y
                           - d1U.Z * aD2UV.Y);
                 n1U = n1U.WithY((aD2U.X * d1V.Z + d1U.X * aD2UV.Z - aD2U.Z * d1V.X
@@ -892,15 +1109,19 @@ internal static class OffsetSurfaceUtils
 
             if (nStatus == Defined)
             {
+                // Kerf (decision 3080): the normal on the point's side, by continuity, and its derivatives to agree with it
+                bool sided = false;
+                double side = oscInfo.HasOsculating ? 1.0 : SideFactor(u, v, uMin, uMax, vMin, vMax, d1U, d1V, normal, basisSurf, out sided);
+                double dnSide = sided ? DerivativesSide(side, normal, derNUV, orderU, orderV) : 1.0;
                 // Compute offset point
-                value = value.WithXYZ(value.XYZ() + offset * sign * normal.XYZ());
+                value = value.WithXYZ(value.XYZ() + offset * sign * side * normal.XYZ());
                 // Compute D1 using CSLib
                 d1U = global::Kerf.Engine.Geometry.CSLib.DNNormal(1, 0, derNUV, orderU, orderV);
                 d1V = global::Kerf.Engine.Geometry.CSLib.DNNormal(0, 1, derNUV, orderU, orderV);
 
-                d1U = d1U.Multiplied(offset * sign);
+                d1U = d1U.Multiplied(offset * sign * dnSide);
                 d1U = d1U.Added(derSurf[1, 0]);
-                d1V = d1V.Multiplied(offset * sign);
+                d1V = d1V.Multiplied(offset * sign * dnSide);
                 d1V = d1V.Added(derSurf[0, 1]);
                 return true;
             }
@@ -1064,14 +1285,20 @@ internal static class OffsetSurfaceUtils
 
             if (nStatus == Defined)
             {
+                // Kerf (decision 3080): at a singular point, the normal on the point's side, by continuity, and its
+                // derivatives to agree with it
+                bool isSingularHere = maxOrder > 0 && !oscInfo.HasOsculating;
+                bool sided = false;
+                double side = isSingularHere ? SideFactor(u, v, uMin, uMax, vMin, vMax, d1U, d1V, normal, basisSurf, out sided) : 1.0;
+                double dnSide = sided ? DerivativesSide(side, normal, derNUV, orderU, orderV) : 1.0;
                 double sign = offset * oscInfo.Sign();
 
                 // Compute offset point
-                value = value.WithXYZ(value.XYZ() + sign * normal.XYZ());
+                value = value.WithXYZ(value.XYZ() + sign * side * normal.XYZ());
 
                 // Compute D1 using CSLib::DNNormal
-                d1U = derSurf[1, 0].Added(global::Kerf.Engine.Geometry.CSLib.DNNormal(1, 0, derNUV, orderU, orderV).Multiplied(sign));
-                d1V = derSurf[0, 1].Added(global::Kerf.Engine.Geometry.CSLib.DNNormal(0, 1, derNUV, orderU, orderV).Multiplied(sign));
+                d1U = derSurf[1, 0].Added(global::Kerf.Engine.Geometry.CSLib.DNNormal(1, 0, derNUV, orderU, orderV).Multiplied(sign * dnSide));
+                d1V = derSurf[0, 1].Added(global::Kerf.Engine.Geometry.CSLib.DNNormal(0, 1, derNUV, orderU, orderV).Multiplied(sign * dnSide));
 
                 // For D2, re-fetch from basis surface
                 Vector3D dn20 = basisSurf.EvalDN(u, v, 2, 0);
@@ -1082,9 +1309,9 @@ internal static class OffsetSurfaceUtils
                 d2UV = dn11;
 
                 // Add offset corrections using CSLib::DNNormal
-                d2U = d2U.Added(global::Kerf.Engine.Geometry.CSLib.DNNormal(2, 0, derNUV, orderU, orderV).Multiplied(sign));
-                d2V = d2V.Added(global::Kerf.Engine.Geometry.CSLib.DNNormal(0, 2, derNUV, orderU, orderV).Multiplied(sign));
-                d2UV = d2UV.Added(global::Kerf.Engine.Geometry.CSLib.DNNormal(1, 1, derNUV, orderU, orderV).Multiplied(sign));
+                d2U = d2U.Added(global::Kerf.Engine.Geometry.CSLib.DNNormal(2, 0, derNUV, orderU, orderV).Multiplied(sign * dnSide));
+                d2V = d2V.Added(global::Kerf.Engine.Geometry.CSLib.DNNormal(0, 2, derNUV, orderU, orderV).Multiplied(sign * dnSide));
+                d2UV = d2UV.Added(global::Kerf.Engine.Geometry.CSLib.DNNormal(1, 1, derNUV, orderU, orderV).Multiplied(sign * dnSide));
                 return true;
             }
 
@@ -1249,14 +1476,20 @@ internal static class OffsetSurfaceUtils
 
             if (nStatus == Defined)
             {
+                // Kerf (decision 3080): at a singular point, the normal on the point's side, by continuity, and its
+                // derivatives to agree with it
+                bool isSingularHere = maxOrder > 0 && !oscInfo.HasOsculating;
+                bool sided = false;
+                double side = isSingularHere ? SideFactor(u, v, uMin, uMax, vMin, vMax, d1U, d1V, normal, basisSurf, out sided) : 1.0;
+                double dnSide = sided ? DerivativesSide(side, normal, derNUV, orderU, orderV) : 1.0;
                 double sign = offset * oscInfo.Sign();
 
                 // Compute offset point
-                value = value.WithXYZ(value.XYZ() + sign * normal.XYZ());
+                value = value.WithXYZ(value.XYZ() + sign * side * normal.XYZ());
 
                 // Compute D1 using CSLib::DNNormal
-                d1U = derSurf[1, 0].Added(global::Kerf.Engine.Geometry.CSLib.DNNormal(1, 0, derNUV, orderU, orderV).Multiplied(sign));
-                d1V = derSurf[0, 1].Added(global::Kerf.Engine.Geometry.CSLib.DNNormal(0, 1, derNUV, orderU, orderV).Multiplied(sign));
+                d1U = derSurf[1, 0].Added(global::Kerf.Engine.Geometry.CSLib.DNNormal(1, 0, derNUV, orderU, orderV).Multiplied(sign * dnSide));
+                d1V = derSurf[0, 1].Added(global::Kerf.Engine.Geometry.CSLib.DNNormal(0, 1, derNUV, orderU, orderV).Multiplied(sign * dnSide));
 
                 // For D2 and D3, re-fetch from basis surface
                 Vector3D dn20 = basisSurf.EvalDN(u, v, 2, 0);
@@ -1275,13 +1508,13 @@ internal static class OffsetSurfaceUtils
                 d3UVV = dn12;
 
                 // Add offset corrections using CSLib::DNNormal
-                d2U = d2U.Added(global::Kerf.Engine.Geometry.CSLib.DNNormal(2, 0, derNUV, orderU, orderV).Multiplied(sign));
-                d2V = d2V.Added(global::Kerf.Engine.Geometry.CSLib.DNNormal(0, 2, derNUV, orderU, orderV).Multiplied(sign));
-                d2UV = d2UV.Added(global::Kerf.Engine.Geometry.CSLib.DNNormal(1, 1, derNUV, orderU, orderV).Multiplied(sign));
-                d3U = d3U.Added(global::Kerf.Engine.Geometry.CSLib.DNNormal(3, 0, derNUV, orderU, orderV).Multiplied(sign));
-                d3V = d3V.Added(global::Kerf.Engine.Geometry.CSLib.DNNormal(0, 3, derNUV, orderU, orderV).Multiplied(sign));
-                d3UUV = d3UUV.Added(global::Kerf.Engine.Geometry.CSLib.DNNormal(2, 1, derNUV, orderU, orderV).Multiplied(sign));
-                d3UVV = d3UVV.Added(global::Kerf.Engine.Geometry.CSLib.DNNormal(1, 2, derNUV, orderU, orderV).Multiplied(sign));
+                d2U = d2U.Added(global::Kerf.Engine.Geometry.CSLib.DNNormal(2, 0, derNUV, orderU, orderV).Multiplied(sign * dnSide));
+                d2V = d2V.Added(global::Kerf.Engine.Geometry.CSLib.DNNormal(0, 2, derNUV, orderU, orderV).Multiplied(sign * dnSide));
+                d2UV = d2UV.Added(global::Kerf.Engine.Geometry.CSLib.DNNormal(1, 1, derNUV, orderU, orderV).Multiplied(sign * dnSide));
+                d3U = d3U.Added(global::Kerf.Engine.Geometry.CSLib.DNNormal(3, 0, derNUV, orderU, orderV).Multiplied(sign * dnSide));
+                d3V = d3V.Added(global::Kerf.Engine.Geometry.CSLib.DNNormal(0, 3, derNUV, orderU, orderV).Multiplied(sign * dnSide));
+                d3UUV = d3UUV.Added(global::Kerf.Engine.Geometry.CSLib.DNNormal(2, 1, derNUV, orderU, orderV).Multiplied(sign * dnSide));
+                d3UVV = d3UVV.Added(global::Kerf.Engine.Geometry.CSLib.DNNormal(1, 2, derNUV, orderU, orderV).Multiplied(sign * dnSide));
                 return true;
             }
 
@@ -1393,12 +1626,18 @@ internal static class OffsetSurfaceUtils
 
             if (nStatus == Defined)
             {
+                // Kerf (decision 3080): at a singular point, the normal on the point's side, by continuity, and its
+                // derivatives to agree with it
+                bool isSingularHere = maxOrder > 0 && !oscInfo.HasOsculating;
+                bool sided = false;
+                double side = isSingularHere ? SideFactor(u, v, uMin, uMax, vMin, vMax, aD1U, aD1V, normal, basisSurf, out sided) : 1.0;
+                double dnSide = sided ? DerivativesSide(side, normal, derNUV, orderU, orderV) : 1.0;
                 double sign = offset * oscInfo.Sign();
 
                 // Compute DN result: basis DN + offset * DNNormal
                 Vector3D basisDN = basisSurf.EvalDN(u, v, nu, nv);
                 result = basisDN;
-                result = result.Added(global::Kerf.Engine.Geometry.CSLib.DNNormal(nu, nv, derNUV, orderU, orderV).Multiplied(sign));
+                result = result.Added(global::Kerf.Engine.Geometry.CSLib.DNNormal(nu, nv, derNUV, orderU, orderV).Multiplied(sign * dnSide));
                 return true;
             }
 

@@ -180,7 +180,7 @@ public class BRepBndLibTests
     {
         // OCCT #1698: the face's tolerance was added whatever useShapeTolerance said
         Shape aShape = new MakeBox(100, 50, 20).Shape();
-        aShape = new Kerf.Engine.Healing.Fixes.ShapeToleranceFixer().WithTolerance(aShape, 2.0, ShapeType.Face);
+        aShape = new Kerf.Engine.Healing.Fixes.ShapeToleranceFixer().WithTolerance(aShape, 2.0, ShapeKind.Face);
         aShape = IncrementalMesh.Meshed(aShape, new global::Kerf.Engine.Meshing.Tools.ToolParameters { Deflection = 0.1 });
         Box aPlain = new();
         Bounds.AddOptimal(aShape, ref aPlain, true, false);
@@ -194,7 +194,7 @@ public class BRepBndLibTests
     public void Optimal_box_of_a_scaled_sphere_reaches_an_extreme_at_a_cell_centre()
     {
         // OCCT #1604: native 8.0.1 gives -19.8263 for x: the extreme is at the centre of a sampling cell
-        GeneralTransform3D aScale = new GeneralTransform3D().WithVectorialPart(new Matrix3x3(20, 0, 0, 0, 10, 0, 0, 0, 5));
+        GeneralTransform3D aScale = new GeneralTransform3D().WithLinearPart(new Matrix3x3(20, 0, 0, 0, 10, 0, 0, 0, 5));
         Shape aShape = new GTransform(new MakeSphere(1.0).Shape(), aScale, true).Shape();
         Box aBox = new();
         Bounds.AddOptimal(aShape, ref aBox, false, false);
@@ -221,7 +221,7 @@ public class BRepBndLibTests
         aLoft.AddWire(Circle(30, 20));
         aLoft.AddWire(Circle(10, 40));
         aLoft.Build();
-        Transform3D aTurn = Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), theDegrees * Math.PI / 180);
+        Transform3D aTurn = Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Angle.FromRadians(theDegrees * Math.PI / 180));
         Shape aShape = new Kerf.Engine.Construction.Api.Transform(aLoft.Shape(), aTurn, true).Shape();
         Box aBox = new();
         Bounds.AddOptimal(aShape, ref aBox, false, false);

@@ -143,7 +143,7 @@ internal class ValidateEdge
                     ((controlPointsNumber - i) * referenceFirstParam + i * referenceLastParam) / controlPointsNumber;
                 Point3D referencePoint = _referenceCurve.Value(controlPointParam);
                 Point3D otherPoint = _otherCurve.Value(controlPointParam);
-                double squareDistance = referencePoint.SquareDistanceTo(otherPoint);
+                double squareDistance = referencePoint.DistanceSquaredTo(otherPoint);
                 if (squareDistance > maxSquareDistance)
                 {
                     maxSquareDistance = squareDistance;
@@ -161,7 +161,7 @@ internal class ValidateEdge
         {
             Point3D referencePoint = _referenceCurve.Value(referenceFirstParam);
             Point3D otherPoint = _otherCurve.Value(otherFirstParam);
-            double squareDistance = referencePoint.SquareDistanceTo(otherPoint);
+            double squareDistance = referencePoint.DistanceSquaredTo(otherPoint);
             if (squareDistance > maxSquareDistance)
             {
                 maxSquareDistance = squareDistance;
@@ -175,7 +175,7 @@ internal class ValidateEdge
 
             referencePoint = _referenceCurve.Value(referenceLastParam);
             otherPoint = _otherCurve.Value(otherLastParam);
-            squareDistance = referencePoint.SquareDistanceTo(otherPoint);
+            squareDistance = referencePoint.DistanceSquaredTo(otherPoint);
             if (squareDistance > maxSquareDistance)
             {
                 maxSquareDistance = squareDistance;

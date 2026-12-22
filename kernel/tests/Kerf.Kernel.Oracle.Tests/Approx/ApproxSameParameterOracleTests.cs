@@ -87,7 +87,7 @@ public class ApproxSameParameterOracleTests(ITestOutputHelper output)
                 d2 = global::Kerf.Engine.Foundation.Precision.Infinite();
                 break;
             }
-            double temp = Pc3d.SquareDistanceTo(Pcons);
+            double temp = Pc3d.DistanceSquaredTo(Pcons);
             dist[i + 1] = temp;
             d2 = Max(d2, temp);
         }
@@ -183,7 +183,7 @@ public class ApproxSameParameterOracleTests(ITestOutputHelper output)
     // The native copy of a port B-spline (its own arrays).
     private static N.Geom2d_BSplineCurve ToNative(BSplineCurve2D theC)
     {
-        NCollection_Array1<Point2D> aPoles = new(1, theC.PoleCount);
+        NCollection_Array1<Point2D> aPoles = new(1, theC.ControlPointCount);
         theC.CopyPolesTo(aPoles);
         NCollection_Array1<double> aKnots = new(1, theC.KnotCount);
         theC.CopyKnotsTo(aKnots);
@@ -192,7 +192,7 @@ public class ApproxSameParameterOracleTests(ITestOutputHelper output)
         NCollection_Array1<double>? aWeights = null;
         if (theC.IsRational)
         {
-            aWeights = new NCollection_Array1<double>(1, theC.PoleCount);
+            aWeights = new NCollection_Array1<double>(1, theC.ControlPointCount);
             theC.CopyWeightsTo(aWeights);
         }
         return Oracle.ToNativeCurve(aPoles, aWeights, aKnots, aMults, theC.Degree, theC.IsPeriodic);
@@ -200,7 +200,7 @@ public class ApproxSameParameterOracleTests(ITestOutputHelper output)
 
     private static N.Geom_BSplineCurve ToNative(BSplineCurve3D theC)
     {
-        NCollection_Array1<Point3D> aPoles = new(1, theC.PoleCount);
+        NCollection_Array1<Point3D> aPoles = new(1, theC.ControlPointCount);
         theC.CopyPolesTo(aPoles);
         NCollection_Array1<double> aKnots = new(1, theC.KnotCount);
         theC.CopyKnotsTo(aKnots);
@@ -209,7 +209,7 @@ public class ApproxSameParameterOracleTests(ITestOutputHelper output)
         NCollection_Array1<double>? aWeights = null;
         if (theC.IsRational)
         {
-            aWeights = new NCollection_Array1<double>(1, theC.PoleCount);
+            aWeights = new NCollection_Array1<double>(1, theC.ControlPointCount);
             theC.CopyWeightsTo(aWeights);
         }
         return Oracle.ToNativeCurve(aPoles, aWeights, aKnots, aMults, theC.Degree, theC.IsPeriodic);
@@ -252,7 +252,7 @@ public class ApproxSameParameterOracleTests(ITestOutputHelper output)
                 {
                     // The angular parametrisation itself
                     return new EdgeCase { PortS = aPS, NativeS = aNS, PortC3d = aPC3, NativeC3d = aNC3,
-                        PortPC = aCircle2d, NativePC = new N.Geom2d_Circle(Oracle.ToNative(aCircle2d.Position), r),
+                        PortPC = aCircle2d, NativePC = new N.Geom2d_Circle(Oracle.ToNative(aCircle2d.Frame), r),
                         First = a, Last = b, Kind = "plane circle (same)" };
                 }
                 return new EdgeCase { PortS = aPS, NativeS = aNS, PortC3d = aPC3, NativeC3d = aNC3, PortPC = aPC,
@@ -362,7 +362,7 @@ public class ApproxSameParameterOracleTests(ITestOutputHelper output)
         double aFix = anIsU ? theO.Real(aU1, aU2) : theO.Real(aV1, aV2);
         double aLo = anIsU ? aV1 : aU1, aHi = anIsU ? aV2 : aU2;
         double a = theO.Real(aLo, aLo + 0.3 * (aHi - aLo)), b = theO.Real(aLo + 0.7 * (aHi - aLo), aHi);
-        BSplineCurve3D anIso = (BSplineCurve3D)(anIsU ? aPS.UIso(aFix) : aPS.VIso(aFix));
+        BSplineCurve3D anIso = (BSplineCurve3D)(anIsU ? aPS.UIsoCurve(aFix) : aPS.VIsoCurve(aFix));
         Point2D aS = anIsU ? new Point2D(aFix, a) : new Point2D(a, aFix);
         Point2D aE = anIsU ? new Point2D(aFix, b) : new Point2D(b, aFix);
         (BSplineCurve2D aPC, N.Geom2d_BSplineCurve aNPC) =

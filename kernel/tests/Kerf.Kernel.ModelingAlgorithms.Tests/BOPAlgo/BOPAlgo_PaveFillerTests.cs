@@ -11,7 +11,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.TestHarness;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -43,10 +43,10 @@ public class BOPAlgo_PaveFillerTests
     //! Check if shape has degenerated edges without pcurves
     private static bool HasDegeneratedEdgesWithoutPCurves(in Shape theShape)
     {
-        for (Explorer aFaceExp = new(theShape, ShapeType.Face); aFaceExp.More(); aFaceExp.Next())
+        for (Explorer aFaceExp = new(theShape, ShapeKind.Face); aFaceExp.More(); aFaceExp.Next())
         {
             Face aFace = ShapeCasts.Face(aFaceExp.Current());
-            for (Explorer anEdgeExp = new(aFace, ShapeType.Edge); anEdgeExp.More(); anEdgeExp.Next())
+            for (Explorer anEdgeExp = new(aFace, ShapeKind.Edge); anEdgeExp.More(); anEdgeExp.Next())
             {
                 Edge anEdge = ShapeCasts.Edge(anEdgeExp.Current());
                 if (Tool.Degenerated(anEdge))
@@ -92,7 +92,7 @@ public class BOPAlgo_PaveFillerTests
 
         Assert.True(aLoftMaker.IsDone); // Loft operation should succeed
         Shape aLoft = aLoftMaker.Shape();
-        Assert.False(aLoft.IsNull);
+        Assert.False(aLoft.IsDefault);
 
         // Create a box that intersects the loft
         Shape aBox = new MakeBox(new Point3D(-5, -5, 5), 10.0, 10.0, 10.0).Shape();
@@ -102,7 +102,7 @@ public class BOPAlgo_PaveFillerTests
         Fuse aFuser = new(aLoft, aBox);
 
         Assert.True(aFuser.IsDone); // Boolean fuse should succeed for loft with degenerated edges
-        Assert.False(aFuser.Shape().IsNull);
+        Assert.False(aFuser.Shape().IsDefault);
 
         // Verify the result has reasonable volume (both shapes contribute)
         double aLoftVolume = GetVolume(aLoft);
@@ -118,7 +118,7 @@ public class BOPAlgo_PaveFillerTests
     {
         // Create a cone - has degenerated edge at apex
         Shape aCone = new ApiMakeCone(10.0, 0.0, 20.0).Shape(); // R1=10, R2=0 (apex), H=20
-        Assert.False(aCone.IsNull);
+        Assert.False(aCone.IsDefault);
 
         // Create a box that intersects near the apex
         Shape aBox = new MakeBox(new Point3D(-5, -5, 15), 10.0, 10.0, 10.0).Shape();
@@ -126,7 +126,7 @@ public class BOPAlgo_PaveFillerTests
         // Perform Boolean fuse
         Fuse aFuser = new(aCone, aBox);
         Assert.True(aFuser.IsDone); // Boolean fuse of cone and box should succeed
-        Assert.False(aFuser.Shape().IsNull);
+        Assert.False(aFuser.Shape().IsDefault);
 
         double aResultVolume = GetVolume(aFuser.Shape());
         Assert.True(aResultVolume > 0.0); // Result should have positive volume
@@ -169,7 +169,7 @@ public class BOPAlgo_PaveFillerTests
         Fuse aFuser = new(aLoft1.Shape(), aLoft2.Shape());
 
         Assert.True(aFuser.IsDone); // Boolean fuse of two lofts should succeed
-        Assert.False(aFuser.Shape().IsNull);
+        Assert.False(aFuser.Shape().IsDefault);
 
         double aResultVolume = GetVolume(aFuser.Shape());
         Assert.True(aResultVolume > 0.0);
@@ -180,15 +180,15 @@ public class BOPAlgo_PaveFillerTests
     {
         // Create a standard cone - it has a degenerated edge at the apex
         Shape aCone = new ApiMakeCone(10.0, 0.0, 20.0).Shape();
-        Assert.False(aCone.IsNull);
+        Assert.False(aCone.IsDefault);
 
         // Find the conical face and its degenerated edge, then rebuild without pcurve
         Face aConicalFace = new();
         Edge aDegeneratedEdge = new();
-        for (Explorer aFaceExp = new(aCone, ShapeType.Face); aFaceExp.More(); aFaceExp.Next())
+        for (Explorer aFaceExp = new(aCone, ShapeKind.Face); aFaceExp.More(); aFaceExp.Next())
         {
             Face aFace = ShapeCasts.Face(aFaceExp.Current());
-            for (Explorer anEdgeExp = new(aFace, ShapeType.Edge); anEdgeExp.More(); anEdgeExp.Next())
+            for (Explorer anEdgeExp = new(aFace, ShapeKind.Edge); anEdgeExp.More(); anEdgeExp.Next())
             {
                 Edge anEdge = ShapeCasts.Edge(anEdgeExp.Current());
                 if (Tool.Degenerated(anEdge))
@@ -198,18 +198,18 @@ public class BOPAlgo_PaveFillerTests
                     break;
                 }
             }
-            if (!aDegeneratedEdge.IsNull)
+            if (!aDegeneratedEdge.IsDefault)
             {
                 break;
             }
         }
-        Assert.False(aDegeneratedEdge.IsNull);
+        Assert.False(aDegeneratedEdge.IsDefault);
 
         // Get the surface of the conical face
         Surface aSurf = Tool.Surface(aConicalFace)!;
         double aFirst = 0.0;
         double aLast = 2.0 * Math.PI;
-        Vertex aVertex = ShapeCasts.Vertex(new Explorer(aDegeneratedEdge, ShapeType.Vertex).Current());
+        Vertex aVertex = ShapeCasts.Vertex(new Explorer(aDegeneratedEdge, ShapeKind.Vertex).Current());
 
         // Create a new degenerated edge without pcurve
         BrepBuilder aBuilder = new();
@@ -224,11 +224,11 @@ public class BOPAlgo_PaveFillerTests
         // Rebuild the wire with the new degenerated edge
         Wire aNewWire = new();
         aBuilder.MakeWire(ref aNewWire);
-        Explorer aWireExp = new(aConicalFace, ShapeType.Wire);
+        Explorer aWireExp = new(aConicalFace, ShapeKind.Wire);
         if (aWireExp.More()) // Only process first wire
         {
             Wire aWire = ShapeCasts.Wire(aWireExp.Current());
-            for (Explorer anEdgeExp = new(aWire, ShapeType.Edge); anEdgeExp.More(); anEdgeExp.Next())
+            for (Explorer anEdgeExp = new(aWire, ShapeKind.Edge); anEdgeExp.More(); anEdgeExp.Next())
             {
                 Edge anEdge = ShapeCasts.Edge(anEdgeExp.Current());
                 if (Tool.Degenerated(anEdge))
@@ -250,7 +250,7 @@ public class BOPAlgo_PaveFillerTests
         // Build a new shell/solid with the modified face
         Shell aNewShell = new();
         aBuilder.MakeShell(ref aNewShell);
-        for (Explorer aFaceExp2 = new(aCone, ShapeType.Face); aFaceExp2.More(); aFaceExp2.Next())
+        for (Explorer aFaceExp2 = new(aCone, ShapeKind.Face); aFaceExp2.More(); aFaceExp2.Next())
         {
             Face aFace = ShapeCasts.Face(aFaceExp2.Current());
             aBuilder.Add(aNewShell, aFace.IsSame(aConicalFace) ? aNewFace : aFace);

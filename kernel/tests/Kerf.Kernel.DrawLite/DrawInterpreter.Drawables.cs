@@ -106,7 +106,7 @@ public sealed partial class DrawInterpreter
     /// <summary>DBRep::Set: binds a shape, frozen first (decision 272), to the variable.</summary>
     public void SetShape(string theName, in Shape theShape)
     {
-        if (!theShape.IsNull)
+        if (!theShape.IsDefault)
         {
             theShape.TShape()!.FreezeGraph();
         }
@@ -121,10 +121,10 @@ public sealed partial class DrawInterpreter
     /// DBRep::Get(name, type, complain): the shape when it is of the type, or a null shape, with Draw's message
     /// when it isn't.
     /// </summary>
-    public Shape GetShape(string theName, ShapeType theType, bool theToComplain = true)
+    public Shape GetShape(string theName, ShapeKind theType, bool theToComplain = true)
     {
         Shape aShape = GetShape(theName);
-        if (aShape.IsNull || theType == ShapeType.Shape || theType == aShape.Type)
+        if (aShape.IsDefault || theType == ShapeKind.Shape || theType == aShape.Type)
         {
             return aShape;
         }

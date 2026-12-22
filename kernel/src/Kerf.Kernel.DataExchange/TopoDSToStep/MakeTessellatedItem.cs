@@ -154,14 +154,14 @@ internal sealed class MakeTessellatedItem : ExportRoot
 
         var exp = new Explorer();
         int nbFaces = 0;
-        for (exp.Init(shell, ShapeType.Face); exp.More(); exp.Next(), ++nbFaces)
+        for (exp.Init(shell, ShapeKind.Face); exp.More(); exp.Next(), ++nbFaces)
         {
         }
 
         using var ps = new ProgressScope(progress, null, nbFaces);
 
         var tessFaces = new NCollection_Sequence<TessellatedStructuredItem>();
-        for (exp.Init(shell, ShapeType.Face); exp.More() && ps.More(); exp.Next(), ps.Next())
+        for (exp.Init(shell, ShapeKind.Face); exp.More() && ps.More(); exp.Next(), ps.Next())
         {
             Face face = ShapeCasts.Face(exp.Current());
             var makeFace = new MakeTessellatedItem(face, tool, fp, false, localFactors, ps.Next());

@@ -10,7 +10,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using System.Text;
 using Xunit.Abstractions;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 using static Kerf.Engine.Exchange.Brep.FormatVersion;
 
 namespace Kerf.Kernel.Oracle.Tests;
@@ -105,7 +105,7 @@ public class BRepLibRegularityOracleTests(ITestOutputHelper output) : IDisposabl
     private static Shape PortCopy(in Shape theShape) => BrepTools.CopyForWrite(theShape, out _);
 
     private static (N.TopTools_IndexedMapOfShape N, IndexedSet<Shape> P) Map(N.TopoDS_Shape theN, in Shape theP,
-                                                                                             ShapeType theType)
+                                                                                             ShapeKind theType)
     {
         var aNMap = new N.TopTools_IndexedMapOfShape();
         N.TopExp.MapShapes(theN, (N.TopAbs_ShapeEnum)(int)theType, aNMap);
@@ -157,7 +157,7 @@ public class BRepLibRegularityOracleTests(ITestOutputHelper output) : IDisposabl
             // every other edge, in a list
             aNC = NativeCopy(aN);
             aPC = PortCopy(aP);
-            (N.TopTools_IndexedMapOfShape aNE, IndexedSet<Shape> aPE) = Map(aNC, aPC, ShapeType.Edge);
+            (N.TopTools_IndexedMapOfShape aNE, IndexedSet<Shape> aPE) = Map(aNC, aPC, ShapeKind.Edge);
             var aNList = new N.TopTools_ListOfShape();
             var aPList = new NCollection_List<Shape>();
             for (int e = 1 + (i % 2); e <= aNE.Extent(); e += 2)
@@ -175,7 +175,7 @@ public class BRepLibRegularityOracleTests(ITestOutputHelper output) : IDisposabl
             var aNEF = new N.TopTools_IndexedDataMapOfShapeListOfShape();
             N.TopExp.MapShapesAndAncestors(aNC, N.TopAbs_ShapeEnum.TopAbs_EDGE, N.TopAbs_ShapeEnum.TopAbs_FACE, aNEF);
             var aPEF = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-            Exploration.MapShapesAndAncestors(aPC, ShapeType.Edge, ShapeType.Face, aPEF);
+            Exploration.MapShapesAndAncestors(aPC, ShapeKind.Edge, ShapeKind.Face, aPEF);
             Assert.Equal(aNEF.Extent(), aPEF.Count);
             for (int e = 1; e <= aNEF.Extent(); e++)
             {
@@ -206,7 +206,7 @@ public class BRepLibRegularityOracleTests(ITestOutputHelper output) : IDisposabl
             var aNEF = new N.TopTools_IndexedDataMapOfShapeListOfShape();
             N.TopExp.MapShapesAndAncestors(aN, N.TopAbs_ShapeEnum.TopAbs_EDGE, N.TopAbs_ShapeEnum.TopAbs_FACE, aNEF);
             var aPEF = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-            Exploration.MapShapesAndAncestors(aP, ShapeType.Edge, ShapeType.Face, aPEF);
+            Exploration.MapShapesAndAncestors(aP, ShapeKind.Edge, ShapeKind.Face, aPEF);
             for (int e = 1; e <= aNEF.Extent(); e++)
             {
                 N.TopoDS_Shape[] aNF = aNEF.FindFromIndex(e).ToArray();
@@ -241,7 +241,7 @@ public class BRepLibRegularityOracleTests(ITestOutputHelper output) : IDisposabl
         foreach (int i in Tape.Budget(Scenes))
         {
             (N.TopoDS_Shape aN, Shape aP, string aWhat) = Scene(anOracle, i, anOracle.Bool());
-            (N.TopTools_IndexedMapOfShape aNFaces, IndexedSet<Shape> aPFaces) = Map(aN, aP, ShapeType.Face);
+            (N.TopTools_IndexedMapOfShape aNFaces, IndexedSet<Shape> aPFaces) = Map(aN, aP, ShapeKind.Face);
 
             // SortFaces and ReverseSortFaces: the faces' indices
             for (int aReverse = 0; aReverse < 2; aReverse++)
@@ -267,7 +267,7 @@ public class BRepLibRegularityOracleTests(ITestOutputHelper output) : IDisposabl
             }
 
             // FindValidRange of each edge, through the edge and through its adaptor with random vertex tolerances
-            (N.TopTools_IndexedMapOfShape aNEdges, IndexedSet<Shape> aPEdges) = Map(aN, aP, ShapeType.Edge);
+            (N.TopTools_IndexedMapOfShape aNEdges, IndexedSet<Shape> aPEdges) = Map(aN, aP, ShapeKind.Edge);
             for (int e = 1; e <= aNEdges.Extent(); e++)
             {
                 N.TopoDS_Edge aNE = N.TopoDS.Edge(aNEdges.FindKey(e));
@@ -307,7 +307,7 @@ public class BRepLibRegularityOracleTests(ITestOutputHelper output) : IDisposabl
             }
 
             // BoundingVertex of random groups of vertices
-            (N.TopTools_IndexedMapOfShape aNV, IndexedSet<Shape> aPV) = Map(aN, aP, ShapeType.Vertex);
+            (N.TopTools_IndexedMapOfShape aNV, IndexedSet<Shape> aPV) = Map(aN, aP, ShapeKind.Vertex);
             for (int g = 0; g < 5 && aNV.Extent() > 0; g++)
             {
                 var aNList = new N.TopTools_ListOfShape();
@@ -347,12 +347,12 @@ public class BRepLibRegularityOracleTests(ITestOutputHelper output) : IDisposabl
             N.TopoDS_Shape aNC = isPolygon ? aN : NativeCopy(aN);
             Shape aPC = isPolygon ? aP : PortCopy(aP);
             CompareTexts(aNC, aPC, $"{aWhat}: before the planar pcurves", aTally);
-            (N.TopTools_IndexedMapOfShape aNFaces, IndexedSet<Shape> aPFaces) = Map(aNC, aPC, ShapeType.Face);
+            (N.TopTools_IndexedMapOfShape aNFaces, IndexedSet<Shape> aPFaces) = Map(aNC, aPC, ShapeKind.Face);
             for (int f = 1; f <= aNFaces.Extent(); f++)
             {
                 N.TopoDS_Face aNF = N.TopoDS.Face(aNFaces.FindKey(f));
                 Face aPF = ShapeCasts.Face(aPFaces[f - 1]);
-                (N.TopTools_IndexedMapOfShape aNE, IndexedSet<Shape> aPE) = Map(aNF, aPF, ShapeType.Edge);
+                (N.TopTools_IndexedMapOfShape aNE, IndexedSet<Shape> aPE) = Map(aNF, aPF, ShapeKind.Edge);
                 for (int e = 1; e <= aNE.Extent(); e++)
                 {
                     BrepLibrary.BuildPCurveForEdgeOnPlane(ShapeCasts.Edge(aPE[e - 1]), aPF, out _, out bool isToUpdate);
@@ -364,7 +364,7 @@ public class BRepLibRegularityOracleTests(ITestOutputHelper output) : IDisposabl
             CompareTexts(aNC, aPC, $"{aWhat}: planar pcurves", aTally);
             // ExtendFace, after the copies: OCCT extends a B-spline face's own surface in place (occt-issues.md)
             string aNBefore = NativeText(aN);
-            (aNFaces, aPFaces) = Map(aN, aP, ShapeType.Face);
+            (aNFaces, aPFaces) = Map(aN, aP, ShapeKind.Face);
             for (int f = 1; f <= aNFaces.Extent(); f++)
             {
                 double anExt = anOracle.Real(0.01, 2);
@@ -396,7 +396,7 @@ public class BRepLibRegularityOracleTests(ITestOutputHelper output) : IDisposabl
         {
             (N.TopoDS_Shape aN, Shape aP, string aWhat) = Scene(anOracle, 11 + 12 * i, false); // lofts
             string aNBefore = NativeText(aN), aPBefore = PortText(aP);
-            (N.TopTools_IndexedMapOfShape aNFaces, IndexedSet<Shape> aPFaces) = Map(aN, aP, ShapeType.Face);
+            (N.TopTools_IndexedMapOfShape aNFaces, IndexedSet<Shape> aPFaces) = Map(aN, aP, ShapeKind.Face);
             var aTally = new Tally();
             for (int f = 1; f <= aNFaces.Extent(); f++)
             {
@@ -428,7 +428,7 @@ public class BRepLibRegularityOracleTests(ITestOutputHelper output) : IDisposabl
             using N.gp_Ax3 aNCheck = Oracle.ToNative(anAx3);
             using N.gp_Dir aNX = aNCheck.XDirection(), aNY = aNCheck.YDirection(), aNZ = aNCheck.Direction();
             if (Oracle.FromNative(aNX.XYZ()) == anAx3.XDirection.XYZ() && Oracle.FromNative(aNY.XYZ()) == anAx3.YDirection.XYZ()
-                && Oracle.FromNative(aNZ.XYZ()) == anAx3.Direction.XYZ())
+                && Oracle.FromNative(aNZ.XYZ()) == anAx3.ZDirection.XYZ())
             {
                 break;
             }

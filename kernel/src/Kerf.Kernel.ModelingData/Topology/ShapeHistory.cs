@@ -26,7 +26,7 @@ public readonly record struct ShapeHistoryEntry(Shape Initial, ShapeHistoryKind 
 
 /// <summary>
 /// What an operation did to its inputs' sub-shapes: which were modified, which generated new ones, which were removed.
-/// Every operation that builds a shape returns one with it (<see cref="Built{TShape}"/>). Immutable.
+/// Every operation that builds a shape returns one with it (<see cref="ShapeWithHistory{TShape}"/>). Immutable.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -59,7 +59,7 @@ public sealed class ShapeHistory
         var history = new History();
         foreach (ShapeHistoryEntry entry in entries)
         {
-            if (entry.Initial.IsNull)
+            if (entry.Initial.IsDefault)
             {
                 throw new KernelArgumentException("A history entry's initial shape is null.", nameof(entries));
             }

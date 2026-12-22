@@ -47,7 +47,7 @@ public class Geom2d_BezierCurve_Test
 
         // Verify basic properties are identical
         Assert.Equal(myOriginalCurve.Degree, aCopiedCurve.Degree);
-        Assert.Equal(myOriginalCurve.PoleCount, aCopiedCurve.PoleCount);
+        Assert.Equal(myOriginalCurve.ControlPointCount, aCopiedCurve.ControlPointCount);
         Assert.Equal(myOriginalCurve.IsRational, aCopiedCurve.IsRational);
         Assert.Equal(myOriginalCurve.IsClosed, aCopiedCurve.IsClosed);
     }
@@ -58,7 +58,7 @@ public class Geom2d_BezierCurve_Test
         BezierCurve2D aCopiedCurve = new BezierCurve2D(myOriginalCurve);
 
         // Verify all poles are identical
-        for (int i = 1; i <= myOriginalCurve.PoleCount; ++i)
+        for (int i = 1; i <= myOriginalCurve.ControlPointCount; ++i)
         {
             Point2D anOrigPole = myOriginalCurve.Pole(i);
             Point2D aCopyPole = aCopiedCurve.Pole(i);
@@ -77,7 +77,7 @@ public class Geom2d_BezierCurve_Test
 
         // Verify the copy is functionally identical
         Assert.Equal(myOriginalCurve.Degree, aCopiedCurve.Degree);
-        Assert.Equal(myOriginalCurve.PoleCount, aCopiedCurve.PoleCount);
+        Assert.Equal(myOriginalCurve.ControlPointCount, aCopiedCurve.ControlPointCount);
 
         // Test evaluation at several points
         for (double u = 0.0; u <= 1.0; u += 0.25)
@@ -101,7 +101,7 @@ public class Geom2d_BezierCurve_Test
         Assert.True(aCopiedRational.IsRational);
 
         // Verify weights are copied correctly
-        for (int i = 1; i <= aRationalCurve.PoleCount; ++i)
+        for (int i = 1; i <= aRationalCurve.ControlPointCount; ++i)
         {
             Assert.Equal(aRationalCurve.Weight(i), aCopiedRational.Weight(i));
         }
@@ -200,9 +200,9 @@ public class Geom2d_BezierCurve_Test
     [Fact]
     public void InsertPoleAfter()
     {
-        int aNbBefore = myOriginalCurve.PoleCount;
+        int aNbBefore = myOriginalCurve.ControlPointCount;
         myOriginalCurve.InsertPoleAfter(2, new Point2D(1.5, 2));
-        Assert.Equal(aNbBefore + 1, myOriginalCurve.PoleCount);
+        Assert.Equal(aNbBefore + 1, myOriginalCurve.ControlPointCount);
         Assert.Equal(4, myOriginalCurve.Degree);
     }
 
@@ -210,9 +210,9 @@ public class Geom2d_BezierCurve_Test
     public void RemovePole()
     {
         myOriginalCurve.InsertPoleAfter(2, new Point2D(1.5, 2));
-        Assert.Equal(5, myOriginalCurve.PoleCount);
+        Assert.Equal(5, myOriginalCurve.ControlPointCount);
         myOriginalCurve.RemovePole(3);
-        Assert.Equal(4, myOriginalCurve.PoleCount);
+        Assert.Equal(4, myOriginalCurve.ControlPointCount);
     }
 
     [Fact]
@@ -268,7 +268,7 @@ public class Geom2d_BezierCurve_Test
     public void PolesAccess()
     {
         // OCCT returns a reference to its array; the port returns a read-only list (indexed from 0)
-        IReadOnlyList<Point2D> aPoles = myOriginalCurve.Poles;
+        IReadOnlyList<Point2D> aPoles = myOriginalCurve.ControlPoints;
         Assert.Equal(4, aPoles.Count);
         Assert.True(aPoles[0].IsEqual(new Point2D(0, 0), 1e-10));
     }
@@ -315,7 +315,7 @@ public class Geom2d_BezierCurve_Test
         BezierCurve2D aCurve = new BezierCurve2D(Poles3(new Point2D(0, 0), new Point2D(1, 1), new Point2D(2, 0)),
                                                            Weights3(1.0, 2.0, 1.0));
         aCurve.InsertPoleBefore(2, new Point2D(0.5, 0.5), 3.0);
-        Assert.Equal(4, aCurve.PoleCount);
+        Assert.Equal(4, aCurve.ControlPointCount);
         Assert.Equal(3.0, aCurve.Weight(2));
     }
 
@@ -405,7 +405,7 @@ public class Geom2d_BezierCurve_Test
         Assert.False(myOriginalCurve.IsRational);
         // The array itself is reached through the internal InternalWeightsArray() (decision 131)
         NCollection_Array1<double> aWeights = myOriginalCurve.InternalWeightsArray();
-        Assert.Equal(myOriginalCurve.PoleCount, aWeights.Length());
+        Assert.Equal(myOriginalCurve.ControlPointCount, aWeights.Length());
         Assert.False(aWeights.IsDeletable());
         for (int i = 1; i <= aWeights.Length(); ++i)
         {

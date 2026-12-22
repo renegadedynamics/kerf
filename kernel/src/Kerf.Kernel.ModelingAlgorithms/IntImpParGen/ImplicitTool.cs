@@ -135,7 +135,7 @@ internal static class ImplicitTool
         }
         else
         {
-            double sgn = tan1.Crossed(tan2);
+            double sgn = tan1.Cross(tan2);
             double norm = tan1.Magnitude * tan2.Magnitude;
 
             if (Math.Abs(sgn) <= TOLERANCE_ANGULAIRE * norm)

@@ -25,7 +25,7 @@ namespace Kerf.Geometry;
 /// <para>
 /// Arrays: <see cref="UKnots"/>, <see cref="VKnots"/>, <see cref="UMultiplicities"/>,
 /// <see cref="VMultiplicities"/>, <see cref="UKnotSequence"/> and <see cref="VKnotSequence"/> return
-/// immutable <see cref="IReadOnlyList{T}"/>s (index 0 is OCCT's index 1); <see cref="Poles"/>,
+/// immutable <see cref="IReadOnlyList{T}"/>s (index 0 is OCCT's index 1); <see cref="ControlPoints"/>,
 /// <see cref="WeightsOrNull()"/> and <see cref="Weights"/> return new copies of the two-dimensional arrays (OCCT
 /// returns references to the surface's arrays). Code inside Kerf uses the internal <c>Internal*</c>
 /// accessors, which return the stored arrays (shared: don't modify).
@@ -1862,7 +1862,7 @@ public sealed partial class BSplineSurface : BoundedSurface
         return _poles.Value(uIndex, vIndex);
     }
 
-    /// <summary>Copies the poles into P (deprecated in OCCT: use <see cref="Poles"/>).</summary>
+    /// <summary>Copies the poles into P (deprecated in OCCT: use <see cref="ControlPoints"/>).</summary>
     /// <exception cref="DimensionErrorException">P is not NbUPoles x NbVPoles.</exception>
     internal void CopyPolesTo(NCollection_Array2<Point3D> p)
     {
@@ -1871,10 +1871,10 @@ public sealed partial class BSplineSurface : BoundedSurface
     }
 
     /// <summary>The poles, NbUPoles rows by NbVPoles columns, indexed from 0 (a copy).</summary>
-    public Grid<Point3D> Poles => _poles.ToGrid();
+    public Grid<Point3D> ControlPoints => _poles.ToGrid();
 
     /// <summary>The U iso-curve (a B-spline curve in V) at U.</summary>
-    public sealed override Curve3D UIso(double u)
+    public sealed override Curve3D UIsoCurve(double u)
     {
         NCollection_Array1<Point3D> cpoles = new NCollection_Array1<Point3D>(1, _poles.RowLength());
         NCollection_Array1<double> cweights = new NCollection_Array1<double>(1, _poles.RowLength());
@@ -1899,7 +1899,7 @@ public sealed partial class BSplineSurface : BoundedSurface
     /// <summary>
     /// The U iso-curve at U; with CheckRational, the curve is non-rational when its weights are all equal.
     /// </summary>
-    public Curve3D UIso(double u, bool checkRational)
+    public Curve3D UIsoCurve(double u, bool checkRational)
     {
         NCollection_Array1<Point3D> cpoles = new NCollection_Array1<Point3D>(1, _poles.RowLength());
         NCollection_Array1<double> cweights = new NCollection_Array1<double>(1, _poles.RowLength());
@@ -1996,7 +1996,7 @@ public sealed partial class BSplineSurface : BoundedSurface
     public IReadOnlyList<int> UMultiplicities => _uMults.ToImmutableArray();
 
     /// <summary>The V iso-curve (a B-spline curve in U) at V.</summary>
-    public sealed override Curve3D VIso(double v)
+    public sealed override Curve3D VIsoCurve(double v)
     {
         NCollection_Array1<Point3D> cpoles = new NCollection_Array1<Point3D>(1, _poles.ColLength());
         NCollection_Array1<double> cweights = new NCollection_Array1<double>(1, _poles.ColLength());
@@ -2021,7 +2021,7 @@ public sealed partial class BSplineSurface : BoundedSurface
     /// <summary>
     /// The V iso-curve at V; with CheckRational, the curve is non-rational when its weights are all equal.
     /// </summary>
-    public Curve3D VIso(double v, bool checkRational)
+    public Curve3D VIsoCurve(double v, bool checkRational)
     {
         NCollection_Array1<Point3D> cpoles = new NCollection_Array1<Point3D>(1, _poles.ColLength());
         NCollection_Array1<double> cweights = new NCollection_Array1<double>(1, _poles.ColLength());
@@ -2088,11 +2088,11 @@ public sealed partial class BSplineSurface : BoundedSurface
         w.Assign(_weights);
     }
 
-    /// <summary>The weights, indexed from 0 as <see cref="Poles"/> (a copy), or null if the surface is non-rational
+    /// <summary>The weights, indexed from 0 as <see cref="ControlPoints"/> (a copy), or null if the surface is non-rational
     /// in both directions.</summary>
     internal Grid<double>? WeightsOrNull() => (_uRational || _vRational) ? _weights.ToGrid() : null;
 
-    /// <summary>The weights, all 1 for a non-rational surface, indexed from 0 as <see cref="Poles"/> (a copy).</summary>
+    /// <summary>The weights, all 1 for a non-rational surface, indexed from 0 as <see cref="ControlPoints"/> (a copy).</summary>
     public Grid<double> Weights => _weights.ToGrid();
 
     /// <summary>Transforms the poles by T.</summary>
@@ -2540,8 +2540,8 @@ public sealed partial class BSplineSurface : BoundedSurface
 
             double u1, u2, v1, v2;
             ParameterBounds(out u1, out u2, out v1, out v2);
-            Curve3D cuf = UIso(u1);
-            Curve3D cul = UIso(u2);
+            Curve3D cuf = UIsoCurve(u1);
+            Curve3D cul = UIsoCurve(u2);
             if (cuf is null || cul is null)
             {
                 return false;
@@ -2567,8 +2567,8 @@ public sealed partial class BSplineSurface : BoundedSurface
 
             double u1, u2, v1, v2;
             ParameterBounds(out u1, out u2, out v1, out v2);
-            Curve3D cvf = VIso(v1);
-            Curve3D cvl = VIso(v2);
+            Curve3D cvf = VIsoCurve(v1);
+            Curve3D cvl = VIsoCurve(v2);
             if (cvf is null || cvl is null)
             {
                 return false;
@@ -2956,13 +2956,13 @@ public sealed partial class BSplineSurface : BoundedSurface
     public int UKnotCount => _uKnots.Length();
 
     /// <summary>The number of poles in U (rows of the pole grid).</summary>
-    public int UPoleCount => _poles.ColLength();
+    public int UControlPointCount => _poles.ColLength();
 
     /// <summary>The number of V knots.</summary>
     public int VKnotCount => _vKnots.Length();
 
     /// <summary>The number of poles in V (columns of the pole grid).</summary>
-    public int VPoleCount => _poles.RowLength();
+    public int VControlPointCount => _poles.RowLength();
 
     /// <summary>The degree in U.</summary>
     public int UDegree => _uDeg;
@@ -3390,7 +3390,7 @@ public sealed partial class BSplineSurface : BoundedSurface
     private BSplineSurface CopyBSpline() => (BSplineSurface)Copy();
 
     /// <summary>A copy with U and V exchanged (see <see cref="ExchangeUV"/>).</summary>
-    public BSplineSurface ExchangedUV()
+    public BSplineSurface SwappedUV()
     {
         BSplineSurface copy = CopyBSpline();
         copy.ExchangeUV();
@@ -3430,7 +3430,7 @@ public sealed partial class BSplineSurface : BoundedSurface
     }
 
     /// <summary>A copy made non-periodic in U (see <see cref="SetUNotPeriodic"/>).</summary>
-    public BSplineSurface WithUNotPeriodic()
+    public BSplineSurface WithUNonPeriodic()
     {
         BSplineSurface copy = CopyBSpline();
         copy.SetUNotPeriodic();
@@ -3438,7 +3438,7 @@ public sealed partial class BSplineSurface : BoundedSurface
     }
 
     /// <summary>A copy made non-periodic in V (see <see cref="SetVNotPeriodic"/>).</summary>
-    public BSplineSurface WithVNotPeriodic()
+    public BSplineSurface WithVNonPeriodic()
     {
         BSplineSurface copy = CopyBSpline();
         copy.SetVNotPeriodic();
@@ -3446,7 +3446,7 @@ public sealed partial class BSplineSurface : BoundedSurface
     }
 
     /// <summary>A copy with the degrees raised (see <see cref="IncreaseDegree"/>).</summary>
-    public BSplineSurface DegreeIncreased(int uDegree, int vDegree)
+    public BSplineSurface WithDegree(int uDegree, int vDegree)
     {
         BSplineSurface copy = CopyBSpline();
         copy.IncreaseDegree(uDegree, vDegree);
@@ -3554,15 +3554,15 @@ public sealed partial class BSplineSurface : BoundedSurface
     }
 
     /// <summary>A copy restricted to [U1, U2] x [V1, V2] (see <see cref="Segment"/>).</summary>
-    public BSplineSurface Segmented(double u1,
-                                         double u2,
+    public BSplineSurface Segmented(double start,
+                                         double end,
                                          double v1,
                                          double v2,
                                          double uTolerance = Precision_PConfusion,
                                          double vTolerance = Precision_PConfusion)
     {
         BSplineSurface copy = CopyBSpline();
-        copy.Segment(u1, u2, v1, v2, uTolerance, vTolerance);
+        copy.Segment(start, end, v1, v2, uTolerance, vTolerance);
         return copy;
     }
 

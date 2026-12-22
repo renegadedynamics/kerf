@@ -15,8 +15,8 @@ public class ChamferTangentEndTests
     private static (Part Filleted, ShapeList<Edge> Vertical) FilletedBox()
     {
         Part box = new Box(30, 20, 10);
-        Part filleted = Fillet(box, box.Edges().GroupBy(Axis.Z).Last(), 2).Value;
-        ShapeList<Edge> vertical = filleted.Edges().ParallelTo(Axis.Z);
+        Part filleted = Fillet(box, box.Edges().GroupBy(Axis3D.ZAxis).Last(), 2).Value;
+        ShapeList<Edge> vertical = filleted.Edges().ParallelTo(Axis3D.ZAxis);
         Assert.Equal(4, vertical.Count);
         return (filleted, vertical);
     }
@@ -37,7 +37,7 @@ public class ChamferTangentEndTests
         Assert.Equal("The chamfer on 4 edge(s) runs on, along the edges tangent to them, to where the faces beside it meet smoothly at (-13, -8, 5) and 3 more; "
                      + "a chamfer can't be ended at such a vertex, so another length is unlikely to help (one may build by chance). "
                      + "Chamfer those edges before filleting the edges they run into, or fillet them instead.", made.Error.Message);
-        Assert.Contains(made.Diagnostics, d => d.Code == FilletOperations.TangentEnd);
+        Assert.Contains(made.Diagnostics, d => d.Code == FilletDiagnostics.TangentEnd);
         Assert.DoesNotContain("try a smaller", made.Error.Message, StringComparison.Ordinal);
     }
 
@@ -58,8 +58,8 @@ public class ChamferTangentEndTests
     {
         // The order the message suggests: the vertical edges chamfered first, then the top's outline filleted
         Part box = new Box(30, 20, 10);
-        Part chamfered = Chamfer(box, box.Edges().ParallelTo(Axis.Z), 1).Value;
-        Result<Part> filleted = Fillet(chamfered, chamfered.Edges().GroupBy(Axis.Z).Last(), 2);
+        Part chamfered = Chamfer(box, box.Edges().ParallelTo(Axis3D.ZAxis), 1).Value;
+        Result<Part> filleted = Fillet(chamfered, chamfered.Edges().GroupBy(Axis3D.ZAxis).Last(), 2);
         Assert.True(filleted.IsSuccess, filleted.Error?.Message);
         Assert.True(filleted.Value.IsValid);
     }

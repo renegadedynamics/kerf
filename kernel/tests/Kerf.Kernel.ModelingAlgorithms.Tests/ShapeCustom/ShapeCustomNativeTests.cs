@@ -15,7 +15,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Xunit.Abstractions;
 using static Kerf.Geometry.Continuity;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -217,8 +217,8 @@ public class ShapeCustomNativeTests(ITestOutputHelper output)
     {
         var aFaces = new IndexedSet<Shape>(ShapeHasher.Instance);
         var anEdges = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(theShape, ShapeType.Face, aFaces);
-        Exploration.MapShapes(theShape, ShapeType.Edge, anEdges);
+        Exploration.MapShapes(theShape, ShapeKind.Face, aFaces);
+        Exploration.MapShapes(theShape, ShapeKind.Edge, anEdges);
 
         int aNbSurf = 0;
         for (int i = 1; i <= aFaces.Count && aNbSurf < 30; i++)
@@ -286,7 +286,7 @@ public class ShapeCustomNativeTests(ITestOutputHelper output)
         {
             Face aF = ShapeCasts.Face(aFaces[j - 1]);
             var aFaceEdges = new IndexedSet<Shape>(ShapeHasher.Instance);
-            Exploration.MapShapes(aF, ShapeType.Edge, aFaceEdges);
+            Exploration.MapShapes(aF, ShapeKind.Edge, aFaceEdges);
             for (int k = 1; k <= aFaceEdges.Count && aNbPCurv < 40; k++)
             {
                 Edge anE = ShapeCasts.Edge(aFaceEdges[k - 1]);

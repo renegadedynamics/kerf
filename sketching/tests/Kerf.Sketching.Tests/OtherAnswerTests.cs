@@ -4,7 +4,7 @@ using static Kerf.Sketching.Tests.TestSupport;
 namespace Kerf.Sketching.Tests;
 
 /// <summary>
-/// Swarf's request 24: with <see cref="SketchSolveOptions.OtherAnswerWithin"/>, a solved sketch whose equations can't rule
+/// Swarf's request 24: with <see cref="SketchSolveOptions.AlternativeSolutionDistance"/>, a solved sketch whose equations can't rule
 /// out another answer within the distance says so (<c>sketching.other-answer-near</c>), with how far the other answer is
 /// where it can be found; one whose answers are further apart says nothing; and where it can't be judged, it says that,
 /// never "far". Written fresh.
@@ -19,7 +19,7 @@ public class OtherAnswerTests
         .Distance("d1", "hole.center", "edge.start", fromStart).Distance("d2", "hole.center", "edge", 5);
 
     private static Result<SketchSolution> Solve(ConstrainedSketch sketch, double within) =>
-        sketch.Solve(new SketchSolveOptions { OtherAnswerWithin = within });
+        sketch.Solve(new SketchSolveOptions { AlternativeSolutionDistance = within });
 
     [Fact]
     public void The_request_s_hole_is_warned_of_with_its_other_answer_found()
@@ -27,8 +27,8 @@ public class OtherAnswerTests
         // 5.000001 from the start: the answers are 2·√(5.000001² − 25) = 0.006325 mm apart
         var result = Solve(Hole(5.000001, 0.5), 0.01);
         Assert.True(result.IsSuccess);
-        var issue = Assert.Single(result.Value.Issues);
-        Assert.Equal(SketchCodes.OtherAnswerNear, issue.Code);
+        var issue = Assert.Single(result.Value.Diagnostics);
+        Assert.Equal(SketchingDiagnostics.OtherAnswerNear, issue.Code);
         Assert.Equal(Severity.Warning, issue.Severity);
         Assert.True(issue.TryGetValue(SketchValues.Within, out double within));
         Assert.Equal(0.01, within);
@@ -50,7 +50,7 @@ public class OtherAnswerTests
     {
         var result = Solve(Hole(fromStart, 1), 0.01);
         Assert.True(result.IsSuccess);
-        Assert.Empty(result.Value.Issues);
+        Assert.Empty(result.Value.Diagnostics);
     }
 
     [Fact]
@@ -58,7 +58,7 @@ public class OtherAnswerTests
     {
         var off = Hole(5.000001, 0.5).Solve();
         var on = Solve(Hole(5.000001, 0.5), 0.01);
-        Assert.Empty(off.Value.Issues);
+        Assert.Empty(off.Value.Diagnostics);
         Assert.Equal(Bits(off.Value), Bits(on.Value));
     }
 
@@ -68,8 +68,8 @@ public class OtherAnswerTests
         // From exactly 5: the circle touches the line, 17F's case; not said twice
         var result = Solve(Hole(5, 0), 0.01);
         Assert.True(result.IsSuccess);
-        Assert.DoesNotContain(result.Value.Issues, i => i.Code == SketchCodes.OtherAnswerNear);
-        Assert.Contains(result.Value.Issues, i => i.Code == SketchCodes.Ambiguous);
+        Assert.DoesNotContain(result.Value.Diagnostics, i => i.Code == SketchingDiagnostics.OtherAnswerNear);
+        Assert.Contains(result.Value.Diagnostics, i => i.Code == SketchingDiagnostics.Ambiguous);
     }
 
     [Fact]
@@ -83,8 +83,8 @@ public class OtherAnswerTests
             .Fix("o", "ab").Length("lb", "bc", 5).Length("lc", "ca", 5.0000001);
         var result = Solve(sketch, 0.01);
         Assert.True(result.IsSuccess);
-        Assert.Contains(result.Value.Issues, i => i.Code == SketchCodes.Ambiguous);
-        Assert.DoesNotContain(result.Value.Issues, i => i.Code == SketchCodes.OtherAnswerNear);
+        Assert.Contains(result.Value.Diagnostics, i => i.Code == SketchingDiagnostics.Ambiguous);
+        Assert.DoesNotContain(result.Value.Diagnostics, i => i.Code == SketchingDiagnostics.OtherAnswerNear);
     }
 
     [Fact]
@@ -93,7 +93,7 @@ public class OtherAnswerTests
         // A rectangle of fixed sides: every row linear in what moves
         var result = Solve(new ConstrainedSketch().Point("p", new(1, 1)).Point("q", new(5, 2)).HorizontalDistance("h", "p", "q", 4)
             .Fix("f", "p").VerticalDistance("v", "p", "q", 1), 0.01);
-        Assert.Empty(result.Value.Issues);
+        Assert.Empty(result.Value.Diagnostics);
     }
 
     [Fact]
@@ -101,8 +101,8 @@ public class OtherAnswerTests
     {
         // The hole's centre 6 mm from the edge's start, asked about 6.5 mm: the distance row divides by a length that could
         // reach zero within it, so its curvature there has no bound
-        var issue = Assert.Single(Solve(Hole(6, 1), 6.5).Value.Issues);
-        Assert.Equal(SketchCodes.OtherAnswerNear, issue.Code);
+        var issue = Assert.Single(Solve(Hole(6, 1), 6.5).Value.Diagnostics);
+        Assert.Equal(SketchingDiagnostics.OtherAnswerNear, issue.Code);
         Assert.Contains("can't be judged", issue.Message);
         Assert.Equal(["d1"], issue.Ids.AsEnumerable());
         Assert.False(issue.TryGetValue(SketchValues.Apart, out _));
@@ -114,8 +114,8 @@ public class OtherAnswerTests
         // 5.5 mm from the edge's start, asked about 2.5 mm: the least singular value, 0.3015, is more than the distance row's
         // curvature at the answer allows (2.5/(2·5.5) = 0.227) but not what it may reach within 2.5 mm (2.5/(2·3) = 0.417).
         // So nothing is ruled out; the one other answer, 4.583 mm away, is found and said as only that
-        var issue = Assert.Single(Solve(Hole(5.5, 2), 2.5).Value.Issues);
-        Assert.Equal(SketchCodes.OtherAnswerNear, issue.Code);
+        var issue = Assert.Single(Solve(Hole(5.5, 2), 2.5).Value.Diagnostics);
+        Assert.Equal(SketchingDiagnostics.OtherAnswerNear, issue.Code);
         Assert.True(issue.TryGetValue(SketchValues.Apart, out double apart));
         Near(2 * Math.Sqrt(5.5 * 5.5 - 25), apart, 1e-6);
         Assert.True(issue.TryGetValue(SketchValues.Found, out double found));
@@ -124,7 +124,7 @@ public class OtherAnswerTests
         Assert.Contains("there may be others", issue.Message);
 
         // And at 2 mm the bound over the ball (2/(2·3.5) = 0.286) is under it: none within
-        Assert.Empty(Solve(Hole(5.5, 2), 2).Value.Issues);
+        Assert.Empty(Solve(Hole(5.5, 2), 2).Value.Diagnostics);
     }
 
     [Fact]
@@ -133,11 +133,11 @@ public class OtherAnswerTests
         // The radius free: one freedom. 5.00001 mm from the start (least singular value 0.001414), L about 0.2. Asked about
         // 0.006: with no freedoms L·d/2 = 0.0006 passes; with freedoms L·3d/2 = 0.0018 doesn't (L·d = 0.0012 would have);
         // asked about 0.004, L·3d/2 = 0.0012 passes, and no other sheet of answers comes within it
-        Assert.Empty(Solve(Hole(5.00001, 1), 0.006).Value.Issues);
+        Assert.Empty(Solve(Hole(5.00001, 1), 0.006).Value.Diagnostics);
         var free = Solve(Hole(5.00001, 1).Remove("r"), 0.006).Value;
         Assert.Equal(1, free.DegreesOfFreedom);
-        Assert.Contains(free.Issues, i => i.Code == SketchCodes.OtherAnswerNear);
-        Assert.Empty(Solve(Hole(5.00001, 1).Remove("r"), 0.004).Value.Issues);
+        Assert.Contains(free.Diagnostics, i => i.Code == SketchingDiagnostics.OtherAnswerNear);
+        Assert.Empty(Solve(Hole(5.00001, 1).Remove("r"), 0.004).Value.Diagnostics);
     }
 
     // A line from a fixed start to an end held by linear distances from a fixed point: the line can move as far as any
@@ -151,10 +151,10 @@ public class OtherAnswerTests
     {
         // Every other row is linear: only 'on''s bound (≈ 1.2 over 3 mm) stands between the count and silence
         var sketch = MovingLine().Point("p", new(5, 0.6)).On("on", "p", "l").HorizontalDistance("hp", "q", "p", 5);
-        var issue = Assert.Single(Solve(sketch, 3).Value.Issues);
-        Assert.Equal(SketchCodes.OtherAnswerNear, issue.Code);
+        var issue = Assert.Single(Solve(sketch, 3).Value.Diagnostics);
+        Assert.Equal(SketchingDiagnostics.OtherAnswerNear, issue.Code);
         Assert.Contains("on", issue.Ids);
-        Assert.Empty(Solve(sketch, 0.1).Value.Issues);
+        Assert.Empty(Solve(sketch, 0.1).Value.Diagnostics);
     }
 
     [Fact]
@@ -163,9 +163,9 @@ public class OtherAnswerTests
         // The copy 8 to the left of a line that moves: only the offset's unit terms have curvature
         double nx = -1 / Math.Sqrt(101), ny = 10 / Math.Sqrt(101);
         var sketch = MovingLine().Line("c", new(8 * nx + 0.1, 8 * ny), new(10 + 8 * nx, 1 + 8 * ny - 0.1)).Offset("o", "c", "l", 8);
-        var issue = Assert.Single(Solve(sketch, 3).Value.Issues);
-        Assert.Equal(SketchCodes.OtherAnswerNear, issue.Code);
-        Assert.Empty(Solve(sketch, 0.1).Value.Issues);
+        var issue = Assert.Single(Solve(sketch, 3).Value.Diagnostics);
+        Assert.Equal(SketchingDiagnostics.OtherAnswerNear, issue.Code);
+        Assert.Empty(Solve(sketch, 0.1).Value.Diagnostics);
     }
 
     [Fact]
@@ -228,14 +228,14 @@ public class OtherAnswerTests
     {
         var spline = Solve(new ConstrainedSketch().Spline("s", [new(0, 0), new(5, 5), new(10, 0), new(15, 5)]).Fix("fs", "s")
             .Point("p", new(7, 2.6)).On("on", "p", "s").HorizontalDistance("h", "s.start", "p", 7), 0.01);
-        var issue = Assert.Single(spline.Value.Issues);
-        Assert.Equal(SketchCodes.OtherAnswerNear, issue.Code);
+        var issue = Assert.Single(spline.Value.Diagnostics);
+        Assert.Equal(SketchingDiagnostics.OtherAnswerNear, issue.Code);
         Assert.Contains("spline", issue.Message);
         Assert.Contains("on", issue.Ids);
 
         var ellipse = Solve(new ConstrainedSketch().Ellipse("e", new(0, 0), new(5, 0), 3).Fix("fe", "e")
             .Point("p", new(3, 2.3)).On("on", "p", "e").HorizontalDistance("h", "e.center", "p", 3), 0.01);
-        Assert.Contains(ellipse.Diagnostics, i => i.Code == SketchCodes.OtherAnswerNear && i.Message.Contains("ellipse"));
+        Assert.Contains(ellipse.Diagnostics, i => i.Code == SketchingDiagnostics.OtherAnswerNear && i.Message.Contains("ellipse"));
     }
 
     [Fact]
@@ -266,25 +266,25 @@ public class OtherAnswerTests
         // The hole's radius free: one freedom, which doesn't make the answers nearer; near ones still said
         var near = Solve(Hole(5.000001, 0.5).Remove("r"), 0.01);
         Assert.Equal(1, near.Value.DegreesOfFreedom);
-        Assert.Contains(near.Value.Issues, i => i.Code == SketchCodes.OtherAnswerNear);
+        Assert.Contains(near.Value.Diagnostics, i => i.Code == SketchingDiagnostics.OtherAnswerNear);
 
         var far = Solve(Hole(6, 1).Remove("r"), 0.01);
-        Assert.Empty(far.Value.Issues);
+        Assert.Empty(far.Value.Diagnostics);
     }
 
     [Fact]
     public void A_drag_frame_is_judged_too()
     {
-        var frame = Hole(5.000001, 0.5).Solve(new SketchSolveOptions { OtherAnswerWithin = 0.01, Drag = [new("hole.center", new(1, 6))] });
+        var frame = Hole(5.000001, 0.5).Solve(new SketchSolveOptions { AlternativeSolutionDistance = 0.01, Drags = [new("hole.center", new(1, 6))] });
         Assert.True(frame.IsSuccess);
-        Assert.Contains(frame.Value.Issues, i => i.Code == SketchCodes.OtherAnswerNear);
+        Assert.Contains(frame.Value.Diagnostics, i => i.Code == SketchingDiagnostics.OtherAnswerNear);
     }
 
     [Fact]
     public void A_distance_that_isn_t_a_finite_length_is_refused()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => Hole(6, 1).Solve(new SketchSolveOptions { OtherAnswerWithin = -1 }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Hole(6, 1).Solve(new SketchSolveOptions { OtherAnswerWithin = double.NaN }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Hole(6, 1).Solve(new SketchSolveOptions { AlternativeSolutionDistance = -1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Hole(6, 1).Solve(new SketchSolveOptions { AlternativeSolutionDistance = double.NaN }));
     }
 
     [Fact]
@@ -297,7 +297,7 @@ public class OtherAnswerTests
         {
             var result = Solve(sketch, 0.01);
             Assert.True(result.IsSuccess, name);
-            Assert.DoesNotContain(result.Value.Issues, i => i.Code == SketchCodes.OtherAnswerNear);
+            Assert.DoesNotContain(result.Value.Diagnostics, i => i.Code == SketchingDiagnostics.OtherAnswerNear);
         }
     }
 
@@ -308,12 +308,12 @@ public class OtherAnswerTests
         {
             var result = Solve(TimingSketches.Make(family, 10), 0.01);
             Assert.True(result.IsSuccess, family);
-            Assert.DoesNotContain(result.Value.Issues, i => i.Code == SketchCodes.OtherAnswerNear);
+            Assert.DoesNotContain(result.Value.Diagnostics, i => i.Code == SketchingDiagnostics.OtherAnswerNear);
         }
 
         // A chain of 50 lines has a least singular value of 0.0011 where 0.0034 is needed: its weak direction barely bends
         // its equations, but that isn't proved, so it is said
         var chain = Solve(TimingSketches.Make("chain", 50), 0.01);
-        Assert.Contains(chain.Value.Issues, i => i.Code == SketchCodes.OtherAnswerNear && i.Message.Contains("can't rule out"));
+        Assert.Contains(chain.Value.Diagnostics, i => i.Code == SketchingDiagnostics.OtherAnswerNear && i.Message.Contains("can't rule out"));
     }
 }

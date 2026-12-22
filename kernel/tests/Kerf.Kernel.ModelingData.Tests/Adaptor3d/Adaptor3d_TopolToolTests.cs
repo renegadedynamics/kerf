@@ -57,8 +57,8 @@ public class Adaptor3d_TopolToolTests
         public override int VKnotCount => BSpline().VKnotCount;
         public override int UDegree() => mySurf is global::Kerf.Geometry.BezierSurface B ? B.UDegree : BSpline().UDegree;
         public override int VDegree() => mySurf is global::Kerf.Geometry.BezierSurface B ? B.VDegree : BSpline().VDegree;
-        public override int UPoleCount => mySurf is global::Kerf.Geometry.BezierSurface B ? B.UPoleCount : BSpline().UPoleCount;
-        public override int VPoleCount => mySurf is global::Kerf.Geometry.BezierSurface B ? B.VPoleCount : BSpline().VPoleCount;
+        public override int UPoleCount => mySurf is global::Kerf.Geometry.BezierSurface B ? B.UControlPointCount : BSpline().UControlPointCount;
+        public override int VPoleCount => mySurf is global::Kerf.Geometry.BezierSurface B ? B.VControlPointCount : BSpline().VControlPointCount;
 
         public override double UResolution(double R3d)
         {
@@ -215,7 +215,7 @@ public class Adaptor3d_TopolToolTests
     {
         // A cone unbounded in V: the restrictions U = Usup and U = Uinf, plus the apex iso.
         CoordinateSystem ax = new(new Point3D(0, 0, 0), new Direction3D(0, 0, 1));
-        ConicalSurface cone = new(ax, Math.PI / 6, 2.0);
+        ConicalSurface cone = new(ax, Angle.FromRadians(Math.PI / 6), 2.0);
         double inf = global::Kerf.Engine.Foundation.Precision.Infinite();
         TopolTool T = new(new TestSurfaceAdaptor(cone, 0, 2 * Math.PI, -inf, inf));
         int n = 0;

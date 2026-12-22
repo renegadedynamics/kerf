@@ -44,7 +44,7 @@ internal class SurfaceNSections : SurfaceSectionLaw
         {
             gap++;
         }
-        int cdeg = surf.VDegree, cdim = surf.UPoleCount * gap, nbP = surf.VPoleCount;
+        int cdeg = surf.VDegree, cdim = surf.UControlPointCount * gap, nbP = surf.VControlPointCount;
 
         //  les noeuds plats
         NCollection_Array1<double> fKnots = surf.InternalVKnotSequence();
@@ -55,7 +55,7 @@ internal class SurfaceNSections : SurfaceSectionLaw
         int ii, jj, ipole = 1;
         for (jj = 1; jj <= nbP; jj++)
         {
-            for (ii = 1; ii <= surf.UPoleCount; ii++)
+            for (ii = 1; ii <= surf.UControlPointCount; ii++)
             {
                 sPoles[ipole] = surf.Pole(ii, jj).X;
                 sPoles[ipole + 1] = surf.Pole(ii, jj).Y;
@@ -163,7 +163,7 @@ internal class SurfaceNSections : SurfaceSectionLaw
         }
         else
         {
-            BSplineCurve3D curve = (BSplineCurve3D)_surface.VIso(v, false);
+            BSplineCurve3D curve = (BSplineCurve3D)_surface.VIsoCurve(v, false);
             NCollection_Array1<Point3D> poles = curve.InternalPoles();
             NCollection_Array1<double> weights = curve.InternalWeightsArray();
             int ii, l = Poles.Length();
@@ -198,13 +198,13 @@ internal class SurfaceNSections : SurfaceSectionLaw
             gap++;
         }
 
-        int dimResult = _surface.UPoleCount * gap;
+        int dimResult = _surface.UControlPointCount * gap;
         BSplineSurface? surf_deper = null;
         if (_surface.IsVPeriodic)
         {
             surf_deper = (BSplineSurface)_surface.Copy();
             surf_deper.SetVNotPeriodic();
-            dimResult = surf_deper.UPoleCount * gap;
+            dimResult = surf_deper.UControlPointCount * gap;
         }
         NCollection_Array1<double> result = new(1, dimResult);
         if (_surface.IsVPeriodic)
@@ -279,13 +279,13 @@ internal class SurfaceNSections : SurfaceSectionLaw
             gap++;
         }
 
-        int dimResult = _surface.UPoleCount * gap;
+        int dimResult = _surface.UControlPointCount * gap;
         BSplineSurface? surf_deper = null;
         if (_surface.IsVPeriodic)
         {
             surf_deper = (BSplineSurface)_surface.Copy();
             surf_deper.SetVNotPeriodic();
-            dimResult = surf_deper.UPoleCount * gap;
+            dimResult = surf_deper.UControlPointCount * gap;
         }
         NCollection_Array1<double> result = new(1, dimResult);
         if (_surface.IsVPeriodic)
@@ -470,7 +470,7 @@ internal class SurfaceNSections : SurfaceSectionLaw
             return;
         }
 
-        nbPoles = _surface.UPoleCount;
+        nbPoles = _surface.UControlPointCount;
         nbKnots = _surface.UKnotCount;
         degree = _surface.UDegree;
     }
@@ -633,7 +633,7 @@ internal class SurfaceNSections : SurfaceSectionLaw
 
         if (_surface.IsURational)
         {
-            int nbU = _surface.UPoleCount, nbV = _surface.VPoleCount;
+            int nbU = _surface.UControlPointCount, nbV = _surface.VControlPointCount;
             NCollection_Array2<double>? wSurfPtr = _surface.InternalWeights();
             if (wSurfPtr is null)
             {
@@ -685,10 +685,10 @@ internal class SurfaceNSections : SurfaceSectionLaw
                     bool samedir, samerad, samepos;
                     samedir = (c1.Axis.IsParallel(c2.Axis, 1.0e-4));
                     samerad = (Math.Abs(c1.Radius - c2.Radius) < tol);
-                    samepos = (c1.Location.DistanceTo(c2.Location) < tol);
+                    samepos = (c1.Origin.DistanceTo(c2.Origin) < tol);
                     if (!samepos)
                     {
-                        Axis3D d = new Axis3D(c1.Location, new Direction3D(new Vector3D(c1.Location, c2.Location)));
+                        Axis3D d = new Axis3D(c1.Origin, new Direction3D(new Vector3D(c1.Origin, c2.Origin)));
                         samepos = (c1.Axis.IsParallel(d, 1.0e-4));
                     }
                     isconst = samedir && samerad && samepos;
@@ -758,7 +758,7 @@ internal class SurfaceNSections : SurfaceSectionLaw
                 if (isconic)
                 {
                     Line3D line1 = new Line3D(c1.Axis);
-                    isconic = (line1.DistanceTo(c2.Location) < tol);
+                    isconic = (line1.DistanceTo(c2.Origin) < tol);
                     if (isconic)
                     {
                         //// Modified by jgv, 18.02.2009 for OCC20866 ////

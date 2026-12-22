@@ -44,7 +44,7 @@ internal class ShapeIntersector
         // counts only the new faces, so a second Load intersects the old shape's faces (occt-issues.md)
         var ex = new Explorer();
         int i;
-        for (_nbFaces = 0, i = 0, ex.Init(shape, global::Kerf.Topology.ShapeType.Face); ex.More(); ++i, ex.Next())
+        for (_nbFaces = 0, i = 0, ex.Init(shape, global::Kerf.Topology.ShapeKind.Face); ex.More(); ++i, ex.Next())
         {
             ++_nbFaces;
             Face currentFace = ShapeCasts.Face(ex.Current());

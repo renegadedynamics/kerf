@@ -120,7 +120,7 @@ internal sealed class WireframeBuilder : ExportRoot
 
         Vertex vFirst = new Vertex(), vLast = new Vertex();
         StepCartesianPoint sgcp1 = null, sgcp2 = null;
-        for (var exp = new Explorer(anEdge, ShapeType.Vertex); exp.More(); exp.Next())
+        for (var exp = new Explorer(anEdge, ShapeKind.Vertex); exp.More(); exp.Next())
         {
             Vertex vertex = ShapeCasts.Vertex(exp.Value());
             Point3D gpP = Tool.Pnt(vertex);
@@ -162,7 +162,7 @@ internal sealed class WireframeBuilder : ExportRoot
             double trim1 = ca.FirstParameter();
             double trim2 = ca.LastParameter();
 
-            if (vFirst.IsNull && vLast.IsNull && global::Kerf.Engine.Foundation.Precision.IsInfinite(first) && global::Kerf.Engine.Foundation.Precision.IsInfinite(last))
+            if (vFirst.IsDefault && vLast.IsDefault && global::Kerf.Engine.Foundation.Precision.IsInfinite(first) && global::Kerf.Engine.Foundation.Precision.IsInfinite(last))
             {
                 var curveMaker = new MakeCurve(c, localFactors);
                 if (curveMaker.IsDone)
@@ -175,13 +175,13 @@ internal sealed class WireframeBuilder : ExportRoot
                 return false;
             }
 
-            if (vFirst.IsNull)
+            if (vFirst.IsDefault)
             {
                 var gtsmcp = new MakeCartesianPoint(ca.Value(first), localFactors.LengthFactor());
                 sgcp1 = gtsmcp.Value();
             }
 
-            if (vLast.IsNull)
+            if (vLast.IsDefault)
             {
                 var gtsmcp = new MakeCartesianPoint(ca.Value(last), localFactors.LengthFactor());
                 sgcp2 = gtsmcp.Value();
@@ -195,7 +195,7 @@ internal sealed class WireframeBuilder : ExportRoot
             // a 3D Curve is constructed
             // -------------------------
             bool iPlan = false;
-            if (!face.IsNull)
+            if (!face.IsDefault)
             {
                 Curve2D c2d = Tool.CurveOnSurface(anEdge, face, out double cf, out double cl);
                 Surface s = Tool.Surface(face);
@@ -266,7 +266,7 @@ internal sealed class WireframeBuilder : ExportRoot
         var exp = new Explorer();
         bool result = false; // szv#4:S4163:12Mar99 `done` hid one from this, initialisation needed
 
-        for (exp.Init(aFace, ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(aFace, ShapeKind.Edge); exp.More(); exp.Next())
         {
             curShape = exp.Current();
             curEdge = ShapeCasts.Edge(curShape);
@@ -289,21 +289,21 @@ internal sealed class WireframeBuilder : ExportRoot
         // szv#4:S4163:12Mar99 optimized
         switch (aShape.Type)
         {
-            case ShapeType.Edge:
+            case ShapeKind.Edge:
             {
                 Edge curEdge = ShapeCasts.Edge(aShape);
                 Face nulFace = new Face();
                 result = GetTrimmedCurveFromEdge(curEdge, nulFace, aMap, ref aCurveList, localFactors);
                 break;
             }
-            case ShapeType.Wire:
+            case ShapeKind.Wire:
             {
                 Face nulFace = new Face();
                 Shape curShape;
                 Edge curEdge;
                 var exp = new Explorer();
 
-                for (exp.Init(aShape, ShapeType.Edge); exp.More(); exp.Next())
+                for (exp.Init(aShape, ShapeKind.Edge); exp.More(); exp.Next())
                 {
                     curShape = exp.Current();
                     curEdge = ShapeCasts.Edge(curShape);
@@ -315,13 +315,13 @@ internal sealed class WireframeBuilder : ExportRoot
 
                 break;
             }
-            case ShapeType.Face:
+            case ShapeKind.Face:
             {
                 Face curFace = ShapeCasts.Face(aShape);
                 result = GetTrimmedCurveFromFace(curFace, aMap, ref aCurveList, localFactors);
                 break;
             }
-            case ShapeType.Shell:
+            case ShapeKind.Shell:
             {
                 Shell sh = ShapeCasts.Shell(aShape);
                 it.Initialize(sh);
@@ -337,12 +337,12 @@ internal sealed class WireframeBuilder : ExportRoot
                 break;
             }
 
-            case ShapeType.Solid:
+            case ShapeKind.Solid:
             {
                 it.Initialize(aShape);
                 for (; it.More(); it.Next())
                 {
-                    if (it.Value().Type == ShapeType.Shell)
+                    if (it.Value().Type == ShapeKind.Shell)
                     {
                         if (GetTrimmedCurveFromShape(it.Value(), aMap, ref aCurveList, localFactors))
                         {
@@ -354,7 +354,7 @@ internal sealed class WireframeBuilder : ExportRoot
                 break;
             }
 
-            case ShapeType.Compound:
+            case ShapeKind.Compound:
             {
                 it.Initialize(aShape);
                 for (; it.More(); it.Next())

@@ -55,12 +55,12 @@ internal sealed partial class AnalyticCirc2d2TanRad
         Line2D l2     = qualified2.Qualified();
         double   x1dir  = (l1.Direction).X;
         double   y1dir  = (l1.Direction).Y;
-        double   lx1loc = (l1.Location).X;
-        double   ly1loc = (l1.Location).Y;
+        double   lx1loc = (l1.Origin).X;
+        double   ly1loc = (l1.Origin).Y;
         double   x2dir  = (l2.Direction).X;
         double   y2dir  = (l2.Direction).Y;
-        double   lx2loc = (l2.Location).X;
-        double   ly2loc = (l2.Location).Y;
+        double   lx2loc = (l2.Origin).X;
+        double   ly2loc = (l2.Origin).Y;
         Point2D origin1 = new(lx1loc, ly1loc);
         Point2D origin2 = new(lx2loc, ly2loc);
         // The lines' normals, to which the qualifiers computed for unqualified lines compare the side of the centre (OCCT

@@ -15,7 +15,7 @@ ported to C# and redesigned for .NET. See [docs/api](docs/api/README.md) for the
 ```csharp
 using Kerf.Geometry;
 
-Transform3D rotation = Transform3D.Rotation(Axis3D.ZAxis, Math.PI / 2);
+Transform3D rotation = Transform3D.Rotation(Axis3D.ZAxis, Angle.RightAngle);   // angles are Angle: FromDegrees/FromRadians
 Point3D point = new Point3D(1, 0, 0).Transformed(rotation);   // (0, 1, 0); the original is unchanged
 ```
 

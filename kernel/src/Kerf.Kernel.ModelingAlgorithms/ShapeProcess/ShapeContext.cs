@@ -44,7 +44,7 @@ internal class ShapeContext : ProcessContext
     private Shape _result;
     private readonly Dictionary<Shape, Shape> _map = new(ShapeHasher.Instance);
     private MsgRegistrator? _msg;
-    private ShapeType _until;
+    private ShapeKind _until;
     private bool _nonManifold;
 
     // Kerf: the working overlay of the result while operators run (decision 1022, unit 10H4); null when they run in
@@ -57,7 +57,7 @@ internal class ShapeContext : ProcessContext
                                      string? userDefaultsDirectory = null)
         : base(file, seq, defaultsDirectory, userDefaultsDirectory)
     {
-        _until = ShapeType.Face;
+        _until = ShapeKind.Face;
         _nonManifold = false;
     }
 
@@ -69,7 +69,7 @@ internal class ShapeContext : ProcessContext
                                      string? userDefaultsDirectory = null)
         : base(file, seq, defaultsDirectory, userDefaultsDirectory)
     {
-        _until = ShapeType.Face;
+        _until = ShapeKind.Face;
         _nonManifold = false;
         Init(s);
     }
@@ -127,13 +127,13 @@ internal class ShapeContext : ProcessContext
     }
 
     /// <summary>Sets the level down to which the history is recorded (TopAbs_SHAPE: all sub-shapes).</summary>
-    public void SetDetalisation(ShapeType level)
+    public void SetDetalisation(ShapeKind level)
     {
         _until = level;
     }
 
     /// <summary>The level down to which the history is recorded.</summary>
-    public ShapeType GetDetalisation() => _until;
+    public ShapeKind GetDetalisation() => _until;
 
     /// <summary>Sets the result, and records it as what the shape became.</summary>
     public void SetResult(in Shape s)
@@ -164,7 +164,7 @@ internal class ShapeContext : ProcessContext
         {
             return;
         }
-        _overlay = _result.IsNull ? null : WorkingOverlay.BeginUnlessWriting(_result);
+        _overlay = _result.IsDefault ? null : WorkingOverlay.BeginUnlessWriting(_result);
     }
 
     /// <summary>
@@ -207,7 +207,7 @@ internal class ShapeContext : ProcessContext
                                  MsgRegistrator? msg,
                                  Dictionary<Shape, Shape> map,
                                  MsgRegistrator? myMsg,
-                                 ShapeType until)
+                                 ShapeKind until)
     {
         Shape r = s;
         // gka  -modification to keep history for shape with location (OCC21617)
@@ -219,7 +219,7 @@ internal class ShapeContext : ProcessContext
         {
             r = map.GetValue(r);
         }
-        if (!r.IsNull)
+        if (!r.IsDefault)
         {
             Shape res = r;
 
@@ -249,7 +249,7 @@ internal class ShapeContext : ProcessContext
                     if (repl.ContainsKey(sh))
                     {
                         Shape newsh = repl.GetValue(sh);
-                        if (!newsh.IsNull)
+                        if (!newsh.IsDefault)
                         {
                             b.Add(result, newsh);
                         }
@@ -262,7 +262,7 @@ internal class ShapeContext : ProcessContext
                 }
                 if (modif)
                 {
-                    if (result.Type == ShapeType.Wire || result.Type == ShapeType.Shell)
+                    if (result.Type == ShapeKind.Wire || result.Type == ShapeKind.Shell)
                     {
                         result.Closed(Tool.IsClosed(result));
                     }
@@ -277,7 +277,7 @@ internal class ShapeContext : ProcessContext
         }
 
         // update messages (messages must be taken from each level in the substitution map)
-        if (!r.IsNull && myMsg is not null && msg is not null && msg.MapShape().Count > 0)
+        if (!r.IsDefault && myMsg is not null && msg is not null && msg.MapShape().Count > 0)
         {
             Dictionary<Shape, NCollection_List<Msg>> msgmap = msg.MapShape();
             if (msgmap.ContainsKey(r))
@@ -298,7 +298,7 @@ internal class ShapeContext : ProcessContext
             }
         }
 
-        if (until == global::Kerf.Topology.ShapeType.Shape || s.Type >= until)
+        if (until == global::Kerf.Topology.ShapeKind.Shape || s.Type >= until)
         {
             return;
         }
@@ -332,9 +332,9 @@ internal class ShapeContext : ProcessContext
                                  MsgRegistrator? msg,
                                  Dictionary<Shape, Shape> map,
                                  MsgRegistrator? myMsg,
-                                 ShapeType until)
+                                 ShapeKind until)
     {
-        if (s.IsNull)
+        if (s.IsDefault)
         {
             return;
         }
@@ -347,7 +347,7 @@ internal class ShapeContext : ProcessContext
         {
             r = map.GetValue(r);
         }
-        if (!r.IsNull)
+        if (!r.IsDefault)
         {
             if (repl.InternalStatus(r, out Shape res, true) != 0 && res != r)
             {
@@ -358,7 +358,7 @@ internal class ShapeContext : ProcessContext
             }
             else if (r.Type < s.Type)
             {
-                res = repl.InternalApply(r, (ShapeType)((int)s.Type + 1));
+                res = repl.InternalApply(r, (ShapeKind)((int)s.Type + 1));
                 if (res != r)
                 {
                     map[aS] = res;
@@ -367,7 +367,7 @@ internal class ShapeContext : ProcessContext
         }
 
         // update messages (messages must be taken from each level in the substitution map)
-        if (!r.IsNull && myMsg is not null && msg is not null && msg.MapShape().Count > 0)
+        if (!r.IsDefault && myMsg is not null && msg is not null && msg.MapShape().Count > 0)
         {
             Shape cur, next = r;
             Dictionary<Shape, NCollection_List<Msg>> msgmap = msg.MapShape();
@@ -387,10 +387,10 @@ internal class ShapeContext : ProcessContext
                     }
                 }
                 next = repl.InternalValue(cur);
-            } while (!next.IsNull && cur != next);
+            } while (!next.IsDefault && cur != next);
         }
 
-        if (until == global::Kerf.Topology.ShapeType.Shape || s.Type >= until)
+        if (until == global::Kerf.Topology.ShapeKind.Shape || s.Type >= until)
         {
             return;
         }
@@ -431,7 +431,7 @@ internal class ShapeContext : ProcessContext
     private static void ExplodeModifier(in Shape s,
                                         Modifier repl,
                                         Dictionary<Shape, Shape> map,
-                                        ShapeType until)
+                                        ShapeKind until)
     {
         Shape res = repl.InternalModifiedShape(s);
 
@@ -439,7 +439,7 @@ internal class ShapeContext : ProcessContext
         {
             map[s] = res;
         }
-        if (until == global::Kerf.Topology.ShapeType.Shape || s.Type >= until)
+        if (until == global::Kerf.Topology.ShapeKind.Shape || s.Type >= until)
         {
             return;
         }
@@ -521,9 +521,9 @@ internal class ShapeContext : ProcessContext
         foreach (KeyValuePair<Shape, Shape> it in map)
         {
             Shape keyshape = it.Key, valueshape = it.Value;
-            if (keyshape.Type == ShapeType.Shell)
+            if (keyshape.Type == ShapeKind.Shell)
             {
-                if (valueshape.IsNull)
+                if (valueshape.IsDefault)
                 {
                     sn++;
                 }
@@ -532,13 +532,13 @@ internal class ShapeContext : ProcessContext
                     ss++;
                 }
             }
-            else if (keyshape.Type == ShapeType.Face)
+            else if (keyshape.Type == ShapeKind.Face)
             {
-                if (valueshape.IsNull)
+                if (valueshape.IsDefault)
                 {
                     fn++;
                 }
-                else if (valueshape.Type == ShapeType.Shell)
+                else if (valueshape.Type == ShapeKind.Shell)
                 {
                     fs++;
                 }

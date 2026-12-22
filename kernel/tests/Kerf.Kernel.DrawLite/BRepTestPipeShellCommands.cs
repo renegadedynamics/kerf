@@ -66,8 +66,8 @@ internal static class BRepTestPipeShellCommands
     private static int geompipe(DrawInterpreter theDI, DrawResult di, IReadOnlyList<string> a)
     {
         int n = a.Count;
-        Shape Spine = theDI.GetShape(a[2], ShapeType.Edge);
-        if (Spine.IsNull)
+        Shape Spine = theDI.GetShape(a[2], ShapeKind.Edge);
+        if (Spine.IsDefault)
         {
             return 1;
         }
@@ -75,8 +75,8 @@ internal static class BRepTestPipeShellCommands
         {
             return 1;
         }
-        Shape Profile = theDI.GetShape(a[3], ShapeType.Edge);
-        if (Profile.IsNull)
+        Shape Profile = theDI.GetShape(a[3], ShapeKind.Edge);
+        if (Profile.IsDefault)
         {
             return 1;
         }
@@ -129,22 +129,22 @@ internal static class BRepTestPipeShellCommands
         }
 
         bool YaWIRE = false;
-        Shape S1 = theDI.GetShape(a[2], ShapeType.Edge);
-        if (S1.IsNull)
+        Shape S1 = theDI.GetShape(a[2], ShapeKind.Edge);
+        if (S1.IsDefault)
         {
-            S1 = theDI.GetShape(a[2], ShapeType.Wire);
-            if (S1.IsNull)
+            S1 = theDI.GetShape(a[2], ShapeKind.Wire);
+            if (S1.IsDefault)
             {
                 return 1;
             }
             YaWIRE = true;
         }
 
-        Shape S2 = theDI.GetShape(a[3], ShapeType.Edge);
-        if (S2.IsNull)
+        Shape S2 = theDI.GetShape(a[3], ShapeKind.Edge);
+        if (S2.IsDefault)
         {
-            S2 = theDI.GetShape(a[3], ShapeType.Wire);
-            if (S2.IsNull)
+            S2 = theDI.GetShape(a[3], ShapeKind.Wire);
+            if (S2.IsDefault)
             {
                 return 1;
             }
@@ -188,8 +188,8 @@ internal static class BRepTestPipeShellCommands
 
         for (int i = 2; i <= n - 1; i++)
         {
-            Shape = theDI.GetShape(a[i], ShapeType.Wire);
-            if (Shape.IsNull)
+            Shape = theDI.GetShape(a[i], ShapeKind.Wire);
+            if (Shape.IsDefault)
             {
                 return 1;
             }
@@ -247,17 +247,17 @@ internal static class BRepTestPipeShellCommands
                 continue;
             }
             bool IsWire = true;
-            Shape = theDI.GetShape(a[i], ShapeType.Wire);
-            if (!Shape.IsNull)
+            Shape = theDI.GetShape(a[i], ShapeKind.Wire);
+            if (!Shape.IsDefault)
             {
                 Generator.AddWire(global::Kerf.Engine.Topology.ShapeCasts.Wire(Shape));
                 IsFirstWire = !IsFirstWire;
             }
             else
             {
-                Shape = theDI.GetShape(a[i], ShapeType.Vertex);
+                Shape = theDI.GetShape(a[i], ShapeKind.Vertex);
                 IsWire = false;
-                if (!Shape.IsNull)
+                if (!Shape.IsDefault)
                 {
                     Generator.AddVertex(global::Kerf.Engine.Topology.ShapeCasts.Vertex(Shape));
                 }
@@ -269,7 +269,7 @@ internal static class BRepTestPipeShellCommands
 
             int cpt = 0;
             var PE = new global::Kerf.Engine.Topology.Explorer();
-            for (PE.Init(Shape, ShapeType.Edge); PE.More(); PE.Next())
+            for (PE.Init(Shape, ShapeKind.Edge); PE.More(); PE.Next())
             {
                 cpt++;
             }
@@ -343,8 +343,8 @@ internal static class BRepTestPipeShellCommands
         {
             return 1;
         }
-        Shape Spine = theDI.GetShape(a[1], ShapeType.Wire);
-        if (Spine.IsNull)
+        Shape Spine = theDI.GetShape(a[1], ShapeKind.Wire);
+        if (Spine.IsDefault)
         {
             return 1;
         }
@@ -435,8 +435,8 @@ internal static class BRepTestPipeShellCommands
                 di.Append("bad arguments !\n");
                 return 1;
             }
-            Shape Surf = theDI.GetShape(a[2], ShapeType.Shape);
-            if (Surf.IsNull)
+            Shape Surf = theDI.GetShape(a[2], ShapeKind.Shape);
+            if (Surf.IsDefault)
             {
                 di.Append(a[2]).Append("is not a shape !\n");
                 return 1;
@@ -482,7 +482,7 @@ internal static class BRepTestPipeShellCommands
             }
             else
             {
-                Shape Guide = theDI.GetShape(a[2], ShapeType.Wire);
+                Shape Guide = theDI.GetShape(a[2], ShapeKind.Wire);
                 bool CurvilinearEquivalence = theDI.Atoi(a[3]) != 0;
                 int KeepContact = theDI.Atoi(a[4]);
                 Sweep.SetMode(global::Kerf.Engine.Topology.ShapeCasts.Wire(Guide), CurvilinearEquivalence, (TypeOfContact)KeepContact);
@@ -556,9 +556,9 @@ internal static class BRepTestPipeShellCommands
         Vertex Vertex = new();
         Interpol? thelaw = null;
 
-        Section = theDI.GetShape(a[1], ShapeType.Shape);
-        if (Section.IsNull
-            || (Section.Type != ShapeType.Wire && Section.Type != ShapeType.Vertex))
+        Section = theDI.GetShape(a[1], ShapeKind.Shape);
+        if (Section.IsDefault
+            || (Section.Type != ShapeKind.Wire && Section.Type != ShapeKind.Vertex))
         {
             di.Append(a[1]).Append(" is not a wire and is not a vertex!\n");
             return 1;
@@ -570,9 +570,9 @@ internal static class BRepTestPipeShellCommands
         {
             int cur = 2;
             // Reading of Vertex
-            Shape InputVertex = theDI.GetShape(a[cur], ShapeType.Vertex);
+            Shape InputVertex = theDI.GetShape(a[cur], ShapeKind.Vertex);
             Vertex = global::Kerf.Engine.Topology.ShapeCasts.Vertex(InputVertex);
-            if (!Vertex.IsNull)
+            if (!Vertex.IsDefault)
             {
                 cur++;
                 HasVertex = true;
@@ -648,9 +648,9 @@ internal static class BRepTestPipeShellCommands
         {
             return 1;
         }
-        Shape InputShape = theDI.GetShape(a[1], ShapeType.Shape);
+        Shape InputShape = theDI.GetShape(a[1], ShapeKind.Shape);
         Wire Section = global::Kerf.Engine.Topology.ShapeCasts.Wire(InputShape);
-        if (Section.IsNull)
+        if (Section.IsDefault)
         {
             di.Append(a[1]).Append("is not a wire !\n");
             return 1;
@@ -833,19 +833,19 @@ internal static class BRepTestPipeShellCommands
         }
 
         Shape aShape = theDI.GetShape(a[2]);
-        if (aShape.IsNull)
+        if (aShape.IsDefault)
         {
             return 1;
         }
 
         Shape StartShape = theDI.GetShape(a[3]);
-        if (StartShape.IsNull)
+        if (StartShape.IsDefault)
         {
             return 1;
         }
 
         Shape EndShape = theDI.GetShape(a[4]);
-        if (EndShape.IsNull)
+        if (EndShape.IsDefault)
         {
             return 1;
         }

@@ -23,7 +23,7 @@ public class WorkingOverlayTests
 {
     private static Shape FrozenBox() => new MakeBox(10, 20, 30).Shape(); // published: frozen
 
-    private static List<Shape> SubShapes(in Shape shape, ShapeType type)
+    private static List<Shape> SubShapes(in Shape shape, ShapeKind type)
     {
         var map = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(shape, type, map);
@@ -54,7 +54,7 @@ public class WorkingOverlayTests
         return set;
     }
 
-    private static bool Holds(in Shape shape, in Shape sub, ShapeType type)
+    private static bool Holds(in Shape shape, in Shape sub, ShapeKind type)
     {
         TShape? tShape = sub.TShape();
         return SubShapes(shape, type).Exists(s => ReferenceEquals(s.TShape(), tShape));
@@ -64,8 +64,8 @@ public class WorkingOverlayTests
     public void Without_an_overlay_a_frozen_shape_still_refuses_writes()
     {
         Shape box = FrozenBox();
-        Vertex v = ShapeCasts.Vertex(SubShapes(box, ShapeType.Vertex)[0]);
-        Edge e = ShapeCasts.Edge(SubShapes(box, ShapeType.Edge)[0]);
+        Vertex v = ShapeCasts.Vertex(SubShapes(box, ShapeKind.Vertex)[0]);
+        Edge e = ShapeCasts.Edge(SubShapes(box, ShapeKind.Edge)[0]);
         EngineAssert.Throws<ImmutableObjectException>(() => new BrepBuilder().UpdateVertex(v, 1.0));
         EngineAssert.Throws<ImmutableObjectException>(() => new BrepBuilder().Range(e, 0, 1));
         EngineAssert.Throws<ImmutableObjectException>(() => ((BrepTVertex)v.TShape()!).Tolerance(1.0));
@@ -77,9 +77,9 @@ public class WorkingOverlayTests
     {
         Shape box = FrozenBox();
         ShapeSnapshot snapshot = ShapeSnapshot.Of(box);
-        Vertex v = ShapeCasts.Vertex(SubShapes(box, ShapeType.Vertex)[0]);
-        Edge e = ShapeCasts.Edge(SubShapes(box, ShapeType.Edge)[0]);
-        Face f = ShapeCasts.Face(SubShapes(box, ShapeType.Face)[0]);
+        Vertex v = ShapeCasts.Vertex(SubShapes(box, ShapeKind.Vertex)[0]);
+        Edge e = ShapeCasts.Edge(SubShapes(box, ShapeKind.Edge)[0]);
+        Face f = ShapeCasts.Face(SubShapes(box, ShapeKind.Face)[0]);
         double tolV = Tool.Tolerance(v);
         var builder = new BrepBuilder();
 
@@ -108,9 +108,9 @@ public class WorkingOverlayTests
         Assert.True(box.TShape()!.IsFrozen);
 
         // the result holds the changes, under new TShapes
-        Assert.Equal(0.5, SubShapes(result, ShapeType.Vertex).Max(s => Tool.Tolerance(ShapeCasts.Vertex(s))));
-        Assert.Equal(0.01, SubShapes(result, ShapeType.Face).Max(s => Tool.Tolerance(ShapeCasts.Face(s))));
-        Assert.Single(SubShapes(result, ShapeType.Edge), s => !Tool.SameParameter(ShapeCasts.Edge(s)));
+        Assert.Equal(0.5, SubShapes(result, ShapeKind.Vertex).Max(s => Tool.Tolerance(ShapeCasts.Vertex(s))));
+        Assert.Equal(0.01, SubShapes(result, ShapeKind.Face).Max(s => Tool.Tolerance(ShapeCasts.Face(s))));
+        Assert.Single(SubShapes(result, ShapeKind.Edge), s => !Tool.SameParameter(ShapeCasts.Edge(s)));
         Assert.False(ReferenceEquals(result.TShape(), box.TShape()));
     }
 
@@ -120,7 +120,7 @@ public class WorkingOverlayTests
     public void Unchanged_sub_shapes_are_shared_and_only_the_path_above_a_change_is_new()
     {
         Shape box = FrozenBox();
-        Vertex v = ShapeCasts.Vertex(SubShapes(box, ShapeType.Vertex)[0]);
+        Vertex v = ShapeCasts.Vertex(SubShapes(box, ShapeKind.Vertex)[0]);
         Shape result;
         using (var overlay = WorkingOverlay.Begin(box))
         {
@@ -134,20 +134,20 @@ public class WorkingOverlayTests
         // the vertex, its 3 edges, the 3 wires and 3 faces holding them, the shell and the solid
         Assert.Equal(1 + 3 + 3 + 3 + 1 + 1, fresh.Count);
         Assert.Equal(before.Count, after.Count);
-        foreach (Shape face in SubShapes(box, ShapeType.Face))
+        foreach (Shape face in SubShapes(box, ShapeKind.Face))
         {
-            Assert.Equal(!Holds(face, v, ShapeType.Vertex), Holds(result, face, ShapeType.Face));
+            Assert.Equal(!Holds(face, v, ShapeKind.Vertex), Holds(result, face, ShapeKind.Face));
         }
         // the edges away from the vertex are the caller's own
-        Assert.Equal(12 - 3, SubShapes(box, ShapeType.Edge).Count(edge => Holds(result, edge, ShapeType.Edge)));
-        Assert.Equal(0.5, SubShapes(result, ShapeType.Vertex).Max(s => Tool.Tolerance(ShapeCasts.Vertex(s))));
+        Assert.Equal(12 - 3, SubShapes(box, ShapeKind.Edge).Count(edge => Holds(result, edge, ShapeKind.Edge)));
+        Assert.Equal(0.5, SubShapes(result, ShapeKind.Vertex).Max(s => Tool.Tolerance(ShapeCasts.Vertex(s))));
     }
 
     [Fact]
     public void The_history_is_direct()
     {
         Shape box = FrozenBox();
-        Vertex v = ShapeCasts.Vertex(SubShapes(box, ShapeType.Vertex)[0]);
+        Vertex v = ShapeCasts.Vertex(SubShapes(box, ShapeKind.Vertex)[0]);
         Shape result;
         History history;
         using (var overlay = WorkingOverlay.Begin(box))
@@ -160,11 +160,11 @@ public class WorkingOverlayTests
 
         IReadOnlyList<Shape> modified = history.Modified(v);
         Assert.Single(modified);
-        Assert.True(Holds(result, modified[0], ShapeType.Vertex));
+        Assert.True(Holds(result, modified[0], ShapeKind.Vertex));
         Assert.Equal(0.5, Tool.Tolerance(ShapeCasts.Vertex(modified[0])));
-        foreach (Shape face in SubShapes(box, ShapeType.Face))
+        foreach (Shape face in SubShapes(box, ShapeKind.Face))
         {
-            bool isTouched = Holds(face, v, ShapeType.Vertex);
+            bool isTouched = Holds(face, v, ShapeKind.Vertex);
             Assert.Equal(isTouched ? 1 : 0, history.Modified(face).Count);
             Assert.False(history.IsRemoved(face));
         }
@@ -175,7 +175,7 @@ public class WorkingOverlayTests
     public void Nothing_written_or_nothing_changed_gives_back_the_input()
     {
         Shape box = FrozenBox();
-        Vertex v = ShapeCasts.Vertex(SubShapes(box, ShapeType.Vertex)[0]);
+        Vertex v = ShapeCasts.Vertex(SubShapes(box, ShapeKind.Vertex)[0]);
         using (var overlay = WorkingOverlay.Begin(box))
         {
             Assert.Equal(Tool.Tolerance(v), Tool.Tolerance(v));
@@ -197,9 +197,9 @@ public class WorkingOverlayTests
     public void Sub_shapes_removed_and_added_in_the_overlay()
     {
         Shape box = FrozenBox();
-        Face face = ShapeCasts.Face(SubShapes(box, ShapeType.Face)[0]);
-        Wire wire = ShapeCasts.Wire(SubShapes(face, ShapeType.Wire)[0].Oriented(Orientation.Forward));
-        Edge edge = ShapeCasts.Edge(SubShapes(wire, ShapeType.Edge)[0]);
+        Face face = ShapeCasts.Face(SubShapes(box, ShapeKind.Face)[0]);
+        Wire wire = ShapeCasts.Wire(SubShapes(face, ShapeKind.Wire)[0].Oriented(Orientation.Forward));
+        Edge edge = ShapeCasts.Edge(SubShapes(wire, ShapeKind.Edge)[0]);
         ShapeSnapshot snapshot = ShapeSnapshot.Of(box);
         Shape result;
         using (var overlay = WorkingOverlay.Begin(box))
@@ -224,8 +224,8 @@ public class WorkingOverlayTests
 
         snapshot.AssertUnchanged(box);
         Assert.Equal(4, wire.ChildCount);
-        Shape newWire = SubShapes(result, ShapeType.Wire).Find(w => !Holds(box, w, ShapeType.Wire));
-        Assert.False(newWire.IsNull);
+        Shape newWire = SubShapes(result, ShapeKind.Wire).Find(w => !Holds(box, w, ShapeKind.Wire));
+        Assert.False(newWire.IsDefault);
         // the edge is the caller's own, reversed and last in the new wire
         Shape last = default;
         for (var it = new Iterator(newWire, false, false); it.More(); it.Next())
@@ -233,15 +233,15 @@ public class WorkingOverlayTests
             last = it.Value();
         }
         Assert.Same(edge.TShape(), last.TShape());
-        Assert.Equal(12, SubShapes(result, ShapeType.Edge).Count(e => Holds(box, e, ShapeType.Edge)));
+        Assert.Equal(12, SubShapes(result, ShapeKind.Edge).Count(e => Holds(box, e, ShapeKind.Edge)));
     }
 
     [Fact]
     public void Nested_overlays_see_the_outer_writes_and_keep_their_own()
     {
         Shape box = FrozenBox();
-        Vertex v = ShapeCasts.Vertex(SubShapes(box, ShapeType.Vertex)[0]);
-        Edge far = ShapeCasts.Edge(SubShapes(box, ShapeType.Edge).Find(e => !Holds(e, v, ShapeType.Vertex)));
+        Vertex v = ShapeCasts.Vertex(SubShapes(box, ShapeKind.Vertex)[0]);
+        Edge far = ShapeCasts.Edge(SubShapes(box, ShapeKind.Edge).Find(e => !Holds(e, v, ShapeKind.Vertex)));
         Tool.Range(far, out double first0, out double last0);
         var builder = new BrepBuilder();
 
@@ -268,14 +268,14 @@ public class WorkingOverlayTests
         Assert.Equal(1, outer.WorkingCount);
 
         // the inner result holds both its writes, as it saw them
-        Assert.Equal(0.75, SubShapes(inner, ShapeType.Vertex).Max(s => Tool.Tolerance(ShapeCasts.Vertex(s))));
+        Assert.Equal(0.75, SubShapes(inner, ShapeKind.Vertex).Max(s => Tool.Tolerance(ShapeCasts.Vertex(s))));
         Shape outerResult = outer.Finish(box);
         outer.Dispose();
         Assert.Null(WorkingOverlay.Current);
-        Assert.Equal(0.5, SubShapes(outerResult, ShapeType.Vertex).Max(s => Tool.Tolerance(ShapeCasts.Vertex(s))));
-        Assert.True(Holds(outerResult, far, ShapeType.Edge));
-        Assert.Equal(0.75, SubShapes(inner, ShapeType.Vertex).Max(s => Tool.Tolerance(ShapeCasts.Vertex(s))));
-        Assert.False(Holds(inner, far, ShapeType.Edge));
+        Assert.Equal(0.5, SubShapes(outerResult, ShapeKind.Vertex).Max(s => Tool.Tolerance(ShapeCasts.Vertex(s))));
+        Assert.True(Holds(outerResult, far, ShapeKind.Edge));
+        Assert.Equal(0.75, SubShapes(inner, ShapeKind.Vertex).Max(s => Tool.Tolerance(ShapeCasts.Vertex(s))));
+        Assert.False(Holds(inner, far, ShapeKind.Edge));
     }
 
     [Fact]
@@ -283,7 +283,7 @@ public class WorkingOverlayTests
     {
         Shape box = FrozenBox();
         ShapeSnapshot snapshot = ShapeSnapshot.Of(box);
-        List<Shape> vertices = SubShapes(box, ShapeType.Vertex);
+        List<Shape> vertices = SubShapes(box, ShapeKind.Vertex);
         var results = new Shape[64];
         Parallel.For(0, results.Length, i =>
         {
@@ -297,7 +297,7 @@ public class WorkingOverlayTests
         snapshot.AssertUnchanged(box);
         for (int i = 0; i < results.Length; i++)
         {
-            var tolerances = SubShapes(results[i], ShapeType.Vertex).Select(s => Tool.Tolerance(ShapeCasts.Vertex(s))).ToList();
+            var tolerances = SubShapes(results[i], ShapeKind.Vertex).Select(s => Tool.Tolerance(ShapeCasts.Vertex(s))).ToList();
             Assert.Equal(1.0 + i, tolerances.Max());
             Assert.Equal(7, tolerances.Count(t => t < 1.0));
         }
@@ -308,7 +308,7 @@ public class WorkingOverlayTests
     {
         Shape box = FrozenBox();
         ShapeSnapshot snapshot = ShapeSnapshot.Of(box);
-        List<Shape> edges = SubShapes(box, ShapeType.Edge);
+        List<Shape> edges = SubShapes(box, ShapeKind.Edge);
         Shape result;
         using (var overlay = WorkingOverlay.Begin(box))
         {
@@ -319,17 +319,17 @@ public class WorkingOverlayTests
         }
 
         snapshot.AssertUnchanged(box);
-        Assert.All(SubShapes(result, ShapeType.Edge), edge => Assert.Equal(0.125, Tool.Tolerance(ShapeCasts.Edge(edge))));
-        Assert.All(SubShapes(box, ShapeType.Vertex), v => Assert.True(Holds(result, v, ShapeType.Vertex)));
+        Assert.All(SubShapes(result, ShapeKind.Edge), edge => Assert.Equal(0.125, Tool.Tolerance(ShapeCasts.Edge(edge))));
+        Assert.All(SubShapes(box, ShapeKind.Vertex), v => Assert.True(Holds(result, v, ShapeKind.Vertex)));
     }
 
     [Fact]
     public void The_context_answers_for_the_callers_shapes()
     {
         Shape box = FrozenBox();
-        Vertex v = ShapeCasts.Vertex(SubShapes(box, ShapeType.Vertex)[0]);
-        Edge e = ShapeCasts.Edge(SubShapes(box, ShapeType.Edge).Find(s => Holds(s, v, ShapeType.Vertex)));
-        Edge other = ShapeCasts.Edge(SubShapes(box, ShapeType.Edge).Find(s => !Holds(s, v, ShapeType.Vertex)));
+        Vertex v = ShapeCasts.Vertex(SubShapes(box, ShapeKind.Vertex)[0]);
+        Edge e = ShapeCasts.Edge(SubShapes(box, ShapeKind.Edge).Find(s => Holds(s, v, ShapeKind.Vertex)));
+        Edge other = ShapeCasts.Edge(SubShapes(box, ShapeKind.Edge).Find(s => !Holds(s, v, ShapeKind.Vertex)));
         var context = new ReShapeBuilder();
         Shape result;
         using (var overlay = WorkingOverlay.Begin(box, context))
@@ -340,14 +340,14 @@ public class WorkingOverlayTests
         }
 
         Assert.True(context.IsRecorded(other));
-        Assert.True(context.Value(other).IsNull);
+        Assert.True(context.Value(other).IsDefault);
         Assert.True(context.IsRecorded(v));
         Assert.Equal(0.5, Tool.Tolerance(ShapeCasts.Vertex(context.Value(v))));
-        Assert.True(Holds(result, context.Value(v), ShapeType.Vertex));
+        Assert.True(Holds(result, context.Value(v), ShapeKind.Vertex));
         // an edge above the vertex changed too: recorded as replaced by the result's
         Assert.True(context.IsRecorded(e));
-        Assert.True(Holds(result, context.Value(e), ShapeType.Edge));
-        Assert.True(Holds(context.Value(e), context.Value(v), ShapeType.Vertex));
+        Assert.True(Holds(result, context.Value(e), ShapeKind.Edge));
+        Assert.True(Holds(context.Value(e), context.Value(v), ShapeKind.Vertex));
     }
 
     [Fact]
@@ -359,7 +359,7 @@ public class WorkingOverlayTests
         overlay.Finish(box);
         EngineAssert.Throws<ProgramErrorException>(() => overlay.Finish(box));
         // after Finish the overlay takes no more writes
-        Vertex v = ShapeCasts.Vertex(SubShapes(box, ShapeType.Vertex)[0]);
+        Vertex v = ShapeCasts.Vertex(SubShapes(box, ShapeKind.Vertex)[0]);
         EngineAssert.Throws<ImmutableObjectException>(() => new BrepBuilder().UpdateVertex(v, 1.0));
     }
 
@@ -395,8 +395,8 @@ public class WorkingOverlayTests
         Face cylinder = TestShapes.Frozen(TestShapes.CylinderFace(5, 10));
         Edge circle = TestShapes.Frozen(CircleOnTop());
         Shape box = FrozenBox();
-        Edge boxEdge = ShapeCasts.Edge(SubShapes(box, ShapeType.Edge)[0]);
-        Face boxFace = ShapeCasts.Face(SubShapes(box, ShapeType.Face)[0]);
+        Edge boxEdge = ShapeCasts.Edge(SubShapes(box, ShapeKind.Edge)[0]);
+        Face boxFace = ShapeCasts.Face(SubShapes(box, ShapeKind.Face)[0]);
         var fixer = new EdgeFixer();
 
         void Same(in Shape input, Shape before, Shape after)
@@ -414,7 +414,7 @@ public class WorkingOverlayTests
              fixer.RemovePCurveFixed(boxEdge, boxFace, out _));
         Same(box, OnCopy(box, null, s => new ShapeToleranceFixer().LimitTolerance(s, 1e-3, 1e-2)),
              new ShapeToleranceFixer().ToleranceLimited(box, 1e-3, out _, 1e-2));
-        Same(box, OnCopy(box, null, s => { new ShapeToleranceFixer().SetTolerance(s, 1e-4, ShapeType.Wire); return true; }),
-             new ShapeToleranceFixer().WithTolerance(box, 1e-4, ShapeType.Wire));
+        Same(box, OnCopy(box, null, s => { new ShapeToleranceFixer().SetTolerance(s, 1e-4, ShapeKind.Wire); return true; }),
+             new ShapeToleranceFixer().WithTolerance(box, 1e-4, ShapeKind.Wire));
     }
 }

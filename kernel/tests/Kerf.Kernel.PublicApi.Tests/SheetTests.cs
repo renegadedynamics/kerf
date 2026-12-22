@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Fonts;
 using System.Xml.Linq;
 using Kerf.Drawing;
 using Kerf.Geometry;
@@ -34,11 +35,11 @@ public class SheetTests
         Assert.Equal((width, height), (landscape.Width, landscape.Height));
         Assert.Equal((height, width), (portrait.Width, portrait.Height));
         // The title block fits the frame's width on every paper; on A4 upright it is the whole of it
-        Assert.True(portrait.TitleBlockArea.Min.X >= portrait.Frame.Min.X - 1e-9);
-        Assert.Equal(Math.Min(180, landscape.Frame.Max.X - landscape.Frame.Min.X), landscape.TitleBlockArea.Max.X - landscape.TitleBlockArea.Min.X, 1e-9);
-        Assert.True(portrait.TitleBlockArea.Max.Y < portrait.Frame.Max.Y);
+        Assert.True(portrait.TitleBlockArea.Min.X >= portrait.Border.Min.X - 1e-9);
+        Assert.Equal(Math.Min(180, landscape.Border.Max.X - landscape.Border.Min.X), landscape.TitleBlockArea.Max.X - landscape.TitleBlockArea.Min.X, 1e-9);
+        Assert.True(portrait.TitleBlockArea.Max.Y < portrait.Border.Max.Y);
         if (size == PageSize.A4)
-            Assert.Equal(portrait.Frame.Min.X, portrait.TitleBlockArea.Min.X, 1e-9);
+            Assert.Equal(portrait.Border.Min.X, portrait.TitleBlockArea.Min.X, 1e-9);
         LineDrawing drawing = portrait.Draw().Value;
         Assert.Equal(12, drawing.Edges.Length); // the border's 4 lines, the block's 3 and its 5 cells' dividers
         Assert.Equal(9, drawing.Notes.Length);  // the labels, and the units and sheet number they have by default
@@ -66,7 +67,7 @@ public class SheetTests
         Assert.Equal(top.Hidden.Count() + front.Hidden.Count(), drawing.Hidden.Count());
         // The top view, 10 × 20 at 2:1, is 20 × 40 about (80, 140)
         var view = new LineDrawing(Camera.Top, drawing.Edges.Skip(12).Take(top.Edges.Length));
-        (Point2D min, Point2D max) = view.GetBounds()!.Value;
+        (Point2D min, Point2D max) = view.Bounds()!.Value;
         Assert.Equal(70, min.X, 1e-9);
         Assert.Equal(120, min.Y, 1e-9);
         Assert.Equal(90, max.X, 1e-9);
@@ -75,14 +76,14 @@ public class SheetTests
         string[] texts = [.. drawing.Notes.Select(n => n.Text)];
         Assert.Equal(["TITLE", "Box", "PART NUMBER", "KF-0001", "SCALE", "2:1", "UNITS", "mm", "DATE", "2026-11-09", "AUTHOR", "J. Davies", "SHEET", "1 of 1"], texts);
         // The whole sheet in the paper: its border 20 mm from the left, 10 from the others
-        Assert.Equal((new Point2D(20, 10), new Point2D(287, 200)), drawing.GetBounds()!.Value);
+        Assert.Equal((new Point2D(20, 10), new Point2D(287, 200)), drawing.Bounds()!.Value);
     }
 
     [Fact]
     public void A_sheet_is_written_as_svg_on_its_paper()
     {
         Sheet sheet = Example();
-        string text = Svg.WriteToString(sheet.Draw().Value, sheet.PageOptions());
+        string text = Svg.WriteToString(sheet.Draw().Value, sheet.ToSvgOptions());
         XDocument svg = XDocument.Parse(text);
         Assert.Equal("297mm", (string?)svg.Root!.Attribute("width"));
         Assert.Equal("210mm", (string?)svg.Root!.Attribute("height"));
@@ -91,9 +92,9 @@ public class SheetTests
         XElement[] visible = [.. svg.Root!.Elements(SvgNs + "g").Single(g => (string?)g.Attribute("id") == "visible").Elements(SvgNs + "path")];
         Assert.Equal("M 20 200 L 287 200", (string?)visible[0].Attribute("d"));
         Assert.Equal(14, svg.Root!.Elements(SvgNs + "g").Single(g => (string?)g.Attribute("id") == "notes").Elements(SvgNs + "path").Count());
-        XDocument asText = XDocument.Parse(Svg.WriteToString(sheet.Draw().Value, sheet.PageOptions(new SvgOptions { TextOutput = TextOutput.Text })));
+        XDocument asText = XDocument.Parse(Svg.WriteToString(sheet.Draw().Value, sheet.ToSvgOptions(new SvgOptions { TextOutput = TextOutput.Text })));
         Assert.Contains(asText.Descendants(SvgNs + "text"), t => t.Value == "KF-0001");
-        Assert.Equal(TextOutput.Text, sheet.PageOptions(new SvgOptions { TextOutput = TextOutput.Text }).TextOutput);
+        Assert.Equal(TextOutput.Text, sheet.ToSvgOptions(new SvgOptions { TextOutput = TextOutput.Text }).TextOutput);
     }
 
     [Fact]
@@ -106,13 +107,13 @@ public class SheetTests
         };
         Result<LineDrawing> drawn = sheet.Draw();
         Assert.True(drawn.IsSuccess);
-        Assert.Equal(2, drawn.Diagnostics.Count(d => d.Code == Sheet.Overflow && d.Severity == Severity.Warning));
+        Assert.Equal(2, drawn.Diagnostics.Count(d => d.Code == DrawingDiagnostics.SheetOverflow && d.Severity == Severity.Warning));
         Assert.Contains(drawn.Diagnostics, d => d.Message.Contains("over the title block", StringComparison.Ordinal));
         Assert.Contains(drawn.Diagnostics, d => d.Message.Contains("part number", StringComparison.Ordinal));
         Result<LineDrawing> outside = (Example() with { Views = [new SheetView(Fixtures.Box().ProjectLines(Camera.Top).Value, new Point2D(5, 100), 1)] }).Draw();
         Assert.Contains(outside.Diagnostics, d => d.Message.Contains("outside the border", StringComparison.Ordinal));
         // An entry the font can't set fails
-        Assert.Equal(Fonts.TextShapes.MissingGlyph, (Example() with { TitleBlock = new TitleBlock { Title = "" } }).Draw().Error!.Code);
+        Assert.Equal(FontDiagnostics.MissingGlyph, (Example() with { TitleBlock = new TitleBlock { Title = "" } }).Draw().Error!.Code);
     }
 
     [Theory]
@@ -123,7 +124,7 @@ public class SheetTests
     [InlineData(5, "5:1")]
     public void Scales_are_written_as_ratios(double scale, string text)
     {
-        Assert.Equal(text, Sheet.ScaleText(scale));
+        Assert.Equal(text, Sheet.FormatScale(scale));
         var notes = new Sheet(PageSize.A3) { Views = [new SheetView(Fixtures.Box().ProjectLines(Camera.Top).Value, new Point2D(100, 100), scale)] }
             .Draw().Value.Notes;
         Assert.Equal(text, notes[notes.IndexOf(notes.Single(n => n.Text == "SCALE")) + 1].Text);

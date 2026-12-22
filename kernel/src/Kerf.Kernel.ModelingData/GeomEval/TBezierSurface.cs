@@ -326,13 +326,13 @@ internal sealed class TBezierSurface : BoundedSurface
     internal override bool IsCNv(int n) => true;
 
     /// <summary>Not supported: throws <see cref="MethodNotImplementedException"/>.</summary>
-    public override Curve3D UIso(double u)
+    public override Curve3D UIsoCurve(double u)
     {
         throw new MethodNotImplementedException("GeomEval_TBezierSurface::UIso");
     }
 
     /// <summary>Not supported: throws <see cref="MethodNotImplementedException"/>.</summary>
-    public override Curve3D VIso(double v)
+    public override Curve3D VIsoCurve(double v)
     {
         throw new MethodNotImplementedException("GeomEval_TBezierSurface::VIso");
     }

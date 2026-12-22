@@ -1,0 +1,384 @@
+# date	2026-12-10
+# commit	ac53fcf53 with uncommitted changes
+# machine	AMD Ryzen 9 9900X 12-Core Processor, 24 logical processors, 126 GB, Microsoft Windows 11 Pro
+# runtime	dotnet 10.0.400
+# quiet	yes: 4.9% total CPU at the start, none over 10% before any suite
+# readytorun	yes
+# set	full
+group	name	metric	value	runs	spread%
+opening	from the process's start to the end of the first pass	ms	937.469	8	25.3
+opening	the JIT's time in that	ms	476.668	8	20.7
+opening	methods the JIT compiled in that	count	3700.000	8	0.1
+bento	2 plate with hole	first ms	186.829	8	22.2
+bento	2 plate with hole	recalc ms	6.014	8	20.2
+bento	2 plate with hole	alloc MB	2.716	8	2.2
+bento	2 plate with hole	result	volume 44198.673, 7 faces, 268 triangles	8	
+bento	2 plate with hole	settled ms	6.121	5	17.1
+bento	3 prismatic solid	first ms	43.264	8	29.2
+bento	3 prismatic solid	recalc ms	3.588	8	18.4
+bento	3 prismatic solid	alloc MB	1.822	8	1.6
+bento	3 prismatic solid	result	volume 202194.671, 7 faces, 268 triangles	8	
+bento	3 prismatic solid	settled ms	3.404	5	10.6
+bento	5 working point	first ms	6.403	8	26.9
+bento	5 working point	recalc ms	5.875	8	22.1
+bento	5 working point	alloc MB	2.911	8	2.1
+bento	5 working point	result	volume 375677.789, 8 faces, 524 triangles	8	
+bento	5 working point	settled ms	5.869	5	19.6
+bento	6 point lists	first ms	11.044	8	30.2
+bento	6 point lists	recalc ms	8.579	8	29.8
+bento	6 point lists	alloc MB	3.786	8	3.4
+bento	6 point lists	result	volume 188495.559, 7 faces, 1272 triangles	8	
+bento	6 point lists	settled ms	8.541	5	12.3
+bento	9 chamfer, fillet	first ms	130.339	8	32.2
+bento	9 chamfer, fillet	recalc ms	14.459	8	27.0
+bento	9 chamfer, fillet	alloc MB	7.352	8	0.7
+bento	9 chamfer, fillet	result	volume 45706.902, 14 faces, 348 triangles	8	
+bento	9 chamfer, fillet	settled ms	14.455	5	34.2
+bento	10 select last, hole	first ms	33.433	8	21.9
+bento	10 select last, hole	recalc ms	20.552	8	28.4
+bento	10 select last, hole	alloc MB	4.857	8	2.7
+bento	10 select last, hole	result	volume 40848.104, 8 faces, 2284 triangles	8	
+bento	10 select last, hole	settled ms	22.038	5	12.6
+bento	29 bottle	first ms	268.283	8	36.7
+bento	29 bottle	recalc ms	157.122	8	25.4
+bento	29 bottle	alloc MB	57.031	8	0.9
+bento	29 bottle	result	volume 15893.315, 56 faces, 9556 triangles	8	
+bento	29 bottle	settled ms	152.814	5	9.1
+bento	31 nesting locations	first ms	25.045	8	34.1
+bento	31 nesting locations	recalc ms	20.396	8	28.7
+bento	31 nesting locations	alloc MB	17.221	8	1.1
+bento	31 nesting locations	result	volume 4991.970, 164 faces, 284 triangles	8	
+bento	31 nesting locations	settled ms	19.731	5	12.7
+bento	32 for-loop	first ms	12.026	8	50.2
+bento	32 for-loop	recalc ms	13.410	8	35.2
+bento	32 for-loop	alloc MB	9.234	8	1.6
+bento	32 for-loop	result	volume 14839.230, 44 faces, 92 triangles	8	
+bento	32 for-loop	settled ms	13.445	5	13.0
+bento	33 function, for-loop	first ms	11.231	8	42.2
+bento	33 function, for-loop	recalc ms	11.334	8	25.2
+bento	33 function, for-loop	alloc MB	7.132	8	1.5
+bento	33 function, for-loop	result	volume 10840.000, 36 faces, 72 triangles	8	
+bento	33 function, for-loop	settled ms	11.505	5	19.4
+bento	36 extrude until	first ms	172.358	8	23.5
+bento	36 extrude until	recalc ms	97.477	8	28.0
+bento	36 extrude until	alloc MB	26.255	8	12.1
+bento	36 extrude until	result	volume 30298.935, 8 faces, 4156 triangles	8	
+bento	36 extrude until	settled ms	111.815	5	11.9
+bento	total	first ms	896.522	8	25.3
+bento	total	recalc ms	352.545	8	24.1
+bento	total	alloc MB	140.897	8	2.8
+bento	total	processor time in a recalculation ms	703.125	8	68.9
+bento	total	settled ms	373.752	5	5.6
+process	the serial passes	longest collector's pause ms	2.897	5	26.8
+process	the serial passes	collector's pause ms	204.224	5	5.5
+process	the serial passes	generation 0 count	187.000	5	2.7
+process	the serial passes	generation 2 count	13.000	5	38.5
+parallel	24 copies of every example on 24 processors	round ms	2263.154	3	6.3
+parallel	24 copies of every example on 24 processors	serial work ms	8461.075	3	18.3
+parallel	24 copies of every example on 24 processors	speed-up x	3.687	3	24.4
+parallel	24 copies of every example on 24 processors	alloc MB	3414.803	3	1.5
+parallel	24 copies of every example on 24 processors	collector's pause in a round ms	1101.709	3	5.6
+parallel	24 copies of every example on 24 processors	slowest one model in any round ms	1823.911	3	3.1
+parallel	24 copies of every example on 24 processors	processor time in a round ms	23921.875	3	6.9
+parallel	24 copies of every example on 24 processors	contended locks in a round count	8.000	3	50.0
+parallel	24 copies of every example on 24 processors	peak working set in MB, count	294.008	3	9.4
+parallel	24 copies of every example on 24 processors	result	0 differing from the serial run	3	
+process	with the parallel rounds	longest collector's pause ms	21.838	3	27.7
+process	with the parallel rounds	collector's pause ms	3273.072	3	2.0
+process	with the parallel rounds	generation 0 count	769.000	3	1.2
+process	with the parallel rounds	generation 2 count	53.000	3	3.8
+host opening	from the process's start to the end of the first pass	ms	1126.324	3	6.3
+host opening	the JIT's time in that	ms	1667.653	3	5.6
+host opening	methods the JIT compiled in that	count	6975.000	3	1.0
+host bento	2 plate with hole	first ms	244.572	3	6.4
+host bento	2 plate with hole	recalc ms	4.432	3	17.6
+host bento	2 plate with hole	alloc MB	2.691	3	0.3
+host bento	2 plate with hole	result	volume 44198.673, 7 faces, 268 triangles	3	
+host bento	3 prismatic solid	first ms	56.988	3	9.4
+host bento	3 prismatic solid	recalc ms	2.790	3	10.0
+host bento	3 prismatic solid	alloc MB	1.785	3	0.6
+host bento	3 prismatic solid	result	volume 202194.671, 7 faces, 268 triangles	3	
+host bento	5 working point	first ms	8.649	3	3.4
+host bento	5 working point	recalc ms	4.327	3	18.8
+host bento	5 working point	alloc MB	2.862	3	1.4
+host bento	5 working point	result	volume 375677.789, 8 faces, 524 triangles	3	
+host bento	6 point lists	first ms	13.237	3	10.2
+host bento	6 point lists	recalc ms	5.847	3	13.6
+host bento	6 point lists	alloc MB	3.722	3	0.9
+host bento	6 point lists	result	volume 188495.559, 7 faces, 1272 triangles	3	
+host bento	9 chamfer, fillet	first ms	171.979	3	6.5
+host bento	9 chamfer, fillet	recalc ms	11.954	3	7.1
+host bento	9 chamfer, fillet	alloc MB	7.241	3	0.1
+host bento	9 chamfer, fillet	result	volume 45706.902, 14 faces, 348 triangles	3	
+host bento	10 select last, hole	first ms	40.886	3	24.6
+host bento	10 select last, hole	recalc ms	16.862	3	4.6
+host bento	10 select last, hole	alloc MB	4.772	3	1.0
+host bento	10 select last, hole	result	volume 40848.104, 8 faces, 2284 triangles	3	
+host bento	29 bottle	first ms	336.844	3	7.7
+host bento	29 bottle	recalc ms	141.795	3	7.9
+host bento	29 bottle	alloc MB	56.586	3	0.2
+host bento	29 bottle	result	volume 15893.315, 56 faces, 9556 triangles	3	
+host bento	31 nesting locations	first ms	24.637	3	7.9
+host bento	31 nesting locations	recalc ms	14.812	3	7.3
+host bento	31 nesting locations	alloc MB	16.996	3	0.1
+host bento	31 nesting locations	result	volume 4991.970, 164 faces, 284 triangles	3	
+host bento	32 for-loop	first ms	14.873	3	28.7
+host bento	32 for-loop	recalc ms	10.523	3	16.5
+host bento	32 for-loop	alloc MB	9.056	3	0.1
+host bento	32 for-loop	result	volume 14839.230, 44 faces, 92 triangles	3	
+host bento	33 function, for-loop	first ms	9.423	3	52.1
+host bento	33 function, for-loop	recalc ms	8.128	3	21.9
+host bento	33 function, for-loop	alloc MB	6.994	3	0.2
+host bento	33 function, for-loop	result	volume 10840.000, 36 faces, 72 triangles	3	
+host bento	36 extrude until	first ms	173.884	3	13.4
+host bento	36 extrude until	recalc ms	74.784	3	9.9
+host bento	36 extrude until	alloc MB	29.077	3	10.2
+host bento	36 extrude until	result	volume 30298.935, 8 faces, 4156 triangles	3	
+host bento	total	first ms	1078.324	3	6.0
+host bento	total	recalc ms	293.892	3	6.8
+host bento	total	alloc MB	141.739	3	2.2
+host bento	total	processor time in a recalculation ms	671.875	3	18.6
+host parallel	24 copies of every example on 24 processors	round ms	614.385	3	1.4
+host parallel	24 copies of every example on 24 processors	serial work ms	7053.413	3	6.8
+host parallel	24 copies of every example on 24 processors	speed-up x	11.480	3	5.4
+host parallel	24 copies of every example on 24 processors	alloc MB	3359.449	3	0.5
+host parallel	24 copies of every example on 24 processors	collector's pause in a round ms	90.748	3	16.0
+host parallel	24 copies of every example on 24 processors	slowest one model in any round ms	566.194	3	11.0
+host parallel	24 copies of every example on 24 processors	processor time in a round ms	13156.250	3	5.0
+host parallel	24 copies of every example on 24 processors	contended locks in a round count	7.000	3	71.4
+host parallel	24 copies of every example on 24 processors	peak working set in MB, count	518.648	3	26.0
+host parallel	24 copies of every example on 24 processors	result	0 differing from the serial run	3	
+host process	with the parallel rounds	longest collector's pause ms	23.994	3	69.4
+host process	with the parallel rounds	collector's pause ms	379.606	3	2.4
+host process	with the parallel rounds	generation 0 count	216.000	3	13.0
+host process	with the parallel rounds	generation 2 count	28.000	3	21.4
+images	2 plate with hole	svg ms	0.558	3	7.9
+images	2 plate with hole	svg MB	0.205	3	0.5
+images	2 plate with hole	png ms	6.476	3	4.0
+images	2 plate with hole	png MB	5.451	3	0.6
+images	2 plate with hole	result	23 edges, 1945 characters of SVG, 23186 bytes of PNG	3	
+images	3 prismatic solid	svg ms	0.606	3	3.3
+images	3 prismatic solid	svg MB	0.250	3	0.0
+images	3 prismatic solid	png ms	7.227	3	2.1
+images	3 prismatic solid	png MB	5.423	3	0.4
+images	3 prismatic solid	result	23 edges, 1910 characters of SVG, 29137 bytes of PNG	3	
+images	5 working point	svg ms	0.893	3	3.5
+images	5 working point	svg MB	0.376	3	0.0
+images	5 working point	png ms	7.428	3	3.0
+images	5 working point	png MB	5.809	3	0.3
+images	5 working point	result	30 edges, 2451 characters of SVG, 24915 bytes of PNG	3	
+images	6 point lists	svg ms	1.807	3	55.4
+images	6 point lists	svg MB	0.727	3	0.0
+images	6 point lists	png ms	9.157	3	18.3
+images	6 point lists	png MB	6.761	3	1.3
+images	6 point lists	result	53 edges, 4317 characters of SVG, 27527 bytes of PNG	3	
+images	9 chamfer, fillet	svg ms	1.596	3	7.3
+images	9 chamfer, fillet	svg MB	0.641	3	0.0
+images	9 chamfer, fillet	png ms	6.672	3	2.9
+images	9 chamfer, fillet	png MB	5.921	3	0.0
+images	9 chamfer, fillet	result	39 edges, 3732 characters of SVG, 22492 bytes of PNG	3	
+images	10 select last, hole	svg ms	3.724	3	3.8
+images	10 select last, hole	svg MB	0.939	3	0.0
+images	10 select last, hole	png ms	10.506	3	2.1
+images	10 select last, hole	png MB	6.083	3	0.1
+images	10 select last, hole	result	26 edges, 2894 characters of SVG, 28284 bytes of PNG	3	
+images	29 bottle	svg ms	24.163	3	27.0
+images	29 bottle	svg MB	6.351	3	0.0
+images	29 bottle	png ms	16.149	3	27.6
+images	29 bottle	png MB	13.489	3	0.6
+images	29 bottle	result	176 edges, 16030 characters of SVG, 28038 bytes of PNG	3	
+images	31 nesting locations	svg ms	4.284	3	7.6
+images	31 nesting locations	svg MB	2.595	3	3.5
+images	31 nesting locations	png ms	9.739	3	4.3
+images	31 nesting locations	png MB	11.415	3	0.7
+images	31 nesting locations	result	328 edges, 20611 characters of SVG, 34265 bytes of PNG	3	
+images	32 for-loop	svg ms	1.395	3	5.8
+images	32 for-loop	svg MB	0.784	3	3.3
+images	32 for-loop	png ms	6.553	3	4.6
+images	32 for-loop	png MB	6.688	3	0.3
+images	32 for-loop	result	94 edges, 6206 characters of SVG, 20029 bytes of PNG	3	
+images	33 function, for-loop	svg ms	1.133	3	7.1
+images	33 function, for-loop	svg MB	0.599	3	3.5
+images	33 function, for-loop	png ms	5.791	3	6.3
+images	33 function, for-loop	png MB	6.251	3	0.2
+images	33 function, for-loop	result	72 edges, 4836 characters of SVG, 18122 bytes of PNG	3	
+images	36 extrude until	svg ms	8.166	3	16.1
+images	36 extrude until	svg MB	1.778	3	0.5
+images	36 extrude until	png ms	24.480	3	3.5
+images	36 extrude until	png MB	8.416	3	0.1
+images	36 extrude until	result	27 edges, 5475 characters of SVG, 50397 bytes of PNG	3	
+first use	loaded as Bento does: collectible, from bytes	fillet, cut and STEP ms	2621.723	5	15.5
+first use	loaded as Bento does: collectible, from bytes	methods compiled by the JIT count	4302.000	5	0.6
+first use	loaded as Bento does: collectible, from bytes	result	849.923308	5	
+first use	Kerf from its files, not collectible	fillet, cut and STEP ms	299.433	5	5.3
+first use	Kerf from its files, not collectible	methods compiled by the JIT count	1611.000	5	0.0
+first use	Kerf from its files, not collectible	result	849.923308	5	
+meshing	Pump_Nut.brep, serial	mesh ms	34.790	3	28.3
+meshing	Pump_Nut.brep, serial	extract ms	0.727	3	36.9
+meshing	Pump_Nut.brep, serial	alloc MB	5.958	3	0.2
+meshing	Pump_Nut.brep, parallel	mesh ms	27.570	3	16.3
+meshing	Pump_Nut.brep, parallel	extract ms	0.754	3	2.9
+meshing	Pump_Nut.brep, parallel	alloc MB	7.987	3	4.7
+meshing	bottle.brep, serial	mesh ms	61.374	3	4.4
+meshing	bottle.brep, serial	extract ms	2.160	3	2.2
+meshing	bottle.brep, serial	alloc MB	13.761	3	0.0
+meshing	bottle.brep, parallel	mesh ms	13.892	3	10.2
+meshing	bottle.brep, parallel	extract ms	2.174	3	16.9
+meshing	bottle.brep, parallel	alloc MB	15.070	3	1.6
+meshing	CrankArm.brep, serial	mesh ms	35.969	3	35.6
+meshing	CrankArm.brep, serial	extract ms	2.437	3	36.6
+meshing	CrankArm.brep, serial	alloc MB	12.467	3	0.2
+meshing	CrankArm.brep, parallel	mesh ms	9.119	3	5.0
+meshing	CrankArm.brep, parallel	extract ms	2.424	3	26.4
+meshing	CrankArm.brep, parallel	alloc MB	12.504	3	0.0
+meshing	hammer.brep, serial	mesh ms	63.462	3	37.0
+meshing	hammer.brep, serial	extract ms	2.895	3	35.5
+meshing	hammer.brep, serial	alloc MB	18.489	3	0.2
+meshing	hammer.brep, parallel	mesh ms	14.012	3	33.2
+meshing	hammer.brep, parallel	extract ms	2.499	3	61.7
+meshing	hammer.brep, parallel	alloc MB	18.491	3	0.2
+meshing	MODERN_Chair_1.brep, serial	mesh ms	27.138	3	35.0
+meshing	MODERN_Chair_1.brep, serial	extract ms	1.325	3	25.3
+meshing	MODERN_Chair_1.brep, serial	alloc MB	16.254	3	0.3
+meshing	MODERN_Chair_1.brep, parallel	mesh ms	6.767	3	3.9
+meshing	MODERN_Chair_1.brep, parallel	extract ms	1.359	3	13.3
+meshing	MODERN_Chair_1.brep, parallel	alloc MB	16.276	3	0.3
+meshing	Motor-c.brep, serial	mesh ms	161.394	3	18.2
+meshing	Motor-c.brep, serial	extract ms	5.804	3	17.8
+meshing	Motor-c.brep, serial	alloc MB	49.173	3	0.3
+meshing	Motor-c.brep, parallel	mesh ms	30.601	3	3.0
+meshing	Motor-c.brep, parallel	extract ms	5.486	3	7.7
+meshing	Motor-c.brep, parallel	alloc MB	54.938	3	1.6
+meshing	Axis_of_bearing.brep, serial	mesh ms	166.381	3	24.6
+meshing	Axis_of_bearing.brep, serial	extract ms	3.397	3	21.2
+meshing	Axis_of_bearing.brep, serial	alloc MB	34.239	3	0.1
+meshing	Axis_of_bearing.brep, parallel	mesh ms	30.288	3	7.3
+meshing	Axis_of_bearing.brep, parallel	extract ms	3.601	3	14.1
+meshing	Axis_of_bearing.brep, parallel	alloc MB	39.692	3	0.9
+construction	prism of a square face	us	36.489	3	9.9
+construction	prism of a square face	alloc KB	32.305	3	0.0
+construction	prism of a circle face	us	16.885	3	14.0
+construction	prism of a circle face	alloc KB	17.898	3	0.0
+construction	prism, history of every edge	us	24.192	3	9.6
+construction	prism, history of every edge	alloc KB	32.156	3	1.9
+construction	revolution of a face	us	95.404	3	4.1
+construction	revolution of a face	alloc KB	75.789	3	0.0
+construction	pipe of a circle face	us	464.488	3	6.0
+construction	pipe of a circle face	alloc KB	378.531	3	0.0
+construction	loft of three circles	us	2003.950	3	12.0
+construction	loft of three circles	alloc KB	819.716	3	0.0
+construction	ruled face of two edges	us	63.060	3	5.7
+construction	ruled face of two edges	alloc KB	33.273	3	0.1
+construction	ruled shell of two wires	us	77.829	3	4.0
+construction	ruled shell of two wires	alloc KB	63.041	3	0.2
+construction	evolved	us	114.866	3	6.8
+construction	evolved	alloc KB	183.367	3	0.0
+construction	projection on a cylinder	us	2568.811	3	5.6
+construction	projection on a cylinder	alloc KB	1731.642	3	0.0
+construction	face of a frozen wire	us	21.219	3	45.2
+construction	face of a frozen wire	alloc KB	36.633	3	0.0
+construction	face of a frozen circle	us	23.600	3	35.2
+construction	face of a frozen circle	alloc KB	29.680	3	0.0
+construction	wire of four frozen edges	us	3.138	3	50.9
+construction	wire of four frozen edges	alloc KB	4.141	3	0.0
+construction	pipe along a polyline	us	429.837	3	11.5
+construction	pipe along a polyline	alloc KB	403.763	3	0.1
+construction	tolerances updated (twin)	us	19.091	3	6.4
+construction	tolerances updated (twin)	alloc KB	45.133	3	0.1
+features	offset, arc join	ms	96.692	3	11.8
+features	offset, arc join	alloc MB	49.291	3	0.4
+features	offset, arc join	result	0 runs failed	3	
+features	offset, intersection	ms	65.778	3	5.8
+features	offset, intersection	alloc MB	39.809	3	0.7
+features	offset, intersection	result	0 runs failed	3	
+features	thick solid	ms	91.481	3	13.7
+features	thick solid	alloc MB	71.246	3	0.3
+features	thick solid	result	0 runs failed	3	
+features	fillet every edge	ms	57.640	3	6.9
+features	fillet every edge	alloc MB	38.895	3	0.0
+features	fillet every edge	result	0 runs failed	3	
+features	chamfer every edge	ms	47.394	3	3.0
+features	chamfer every edge	alloc MB	40.244	3	0.0
+features	chamfer every edge	result	0 runs failed	3	
+features	draft the sides	ms	4.913	3	13.7
+features	draft the sides	alloc MB	5.397	3	0.2
+features	draft the sides	result	0 runs failed	3	
+features	boss (BRepFeat)	ms	34.466	3	19.9
+features	boss (BRepFeat)	alloc MB	22.994	3	0.0
+features	boss (BRepFeat)	result	0 runs failed	3	
+booleans	simple, 407 cases	serial ms	1747.488	2	3.4
+booleans	simple, 407 cases	parallel ms	1369.591	2	0.8
+booleans	simple, 407 cases	speed-up x	1.276	2	2.5
+booleans	simple, 407 cases	clean ms	180.292	2	5.3
+booleans	simple, 407 cases	alloc MB	1703.041	2	0.1
+booleans	simple, 407 cases	clean alloc MB	135.229	2	0.0
+booleans	simple, 407 cases	result	5450 faces	2	
+booleans	complex, 193 cases	serial ms	1974.574	2	0.3
+booleans	complex, 193 cases	parallel ms	1329.609	2	4.1
+booleans	complex, 193 cases	speed-up x	1.431	2	3.8
+booleans	complex, 193 cases	clean ms	210.279	2	0.4
+booleans	complex, 193 cases	alloc MB	1103.721	2	0.2
+booleans	complex, 193 cases	clean alloc MB	53.778	2	0.4
+booleans	complex, 193 cases	result	1658 faces	2	
+booleans	complex, 193 cases	pave filler ms	1192.711	1	0.0
+booleans	complex, 193 cases	builder ms	284.012	1	0.0
+booleans	simple, 407 cases	pave filler ms	1313.265	1	0.0
+booleans	simple, 407 cases	builder ms	615.535	1	0.0
+step	parser, 340 files, 125.3 MB	ms	831.944	3	7.8
+step, 289 files	import with healing	ms	4806.432	2	10.6
+step, 289 files	import with healing	alloc MB	2673.248	2	0.3
+step, 289 files	ShapeFixer	ms	1907.284	2	7.0
+step, 289 files	ShapeFixer	alloc MB	1142.287	2	0.4
+step, 289 files	UnifySameDomain	ms	592.360	2	1.3
+step, 289 files	UnifySameDomain	alloc MB	419.726	2	0.4
+step, 289 files	export	ms	1351.394	2	11.6
+step, 289 files	export	alloc MB	1096.485	2	0.2
+step, 289 files	all four	result	0 runs failed	2	
+user cases	fuse-boss	ms	17.362	2	2.5
+user cases	fuse-boss	alloc MB	13.741	2	0.1
+user cases	fuse-boss	result	1 shapes, volume 37461.279, 0 invalid, 52 faces	2	
+user cases	fuse-detent	ms	22.720	2	17.5
+user cases	fuse-detent	alloc MB	18.498	2	2.7
+user cases	fuse-detent	result	1 shapes, volume 37619.791, 0 invalid, 78 faces	2	
+user cases	chamfer-guide-box	ms	3.117	2	29.5
+user cases	chamfer-guide-box	alloc MB	2.526	2	3.0
+user cases	chamfer-guide-box	result	1 shapes, volume 35794.110, 0 invalid, 18 faces	2	
+user cases	collapse-guide-box	ms	5.388	2	23.6
+user cases	collapse-guide-box	alloc MB	2.679	2	2.5
+user cases	collapse-guide-box	result	1 shapes, volume 35336.538, 0 invalid, 18 faces	2	
+user cases	chamfer-housing	ms	7.965	2	23.9
+user cases	chamfer-housing	alloc MB	6.377	2	5.7
+user cases	chamfer-housing	result	1 shapes, volume 80717.166, 0 invalid, 42 faces	2	
+user cases	collapse-housing	ms	12.556	2	20.8
+user cases	collapse-housing	alloc MB	5.580	2	4.7
+user cases	collapse-housing	result	1 shapes, volume 80080.527, 0 invalid, 42 faces	2	
+user cases	enclosure	ms	3217.830	2	5.2
+user cases	enclosure	alloc MB	3483.337	2	0.1
+user cases	enclosure	result	48 shapes, volume 569174.175, 0 invalid, 1190 faces	2	
+user cases	enclosure-v0.16	ms	2896.003	2	1.0
+user cases	enclosure-v0.16	alloc MB	3472.350	2	0.2
+user cases	enclosure-v0.16	result	48 shapes, volume 579785.723, 0 invalid, 1215 faces	2	
+user cases	shaft-gauge	ms	3674.829	2	0.4
+user cases	shaft-gauge	alloc MB	5051.317	2	0.3
+user cases	shaft-gauge	result	6 shapes, volume 186714.373, 0 invalid, 2409 faces	2	
+exact bento	2 plate with hole	alloc MB	2.622	1	0.0
+exact bento	3 prismatic solid	alloc MB	1.619	1	0.0
+exact bento	5 working point	alloc MB	2.606	1	0.0
+exact bento	6 point lists	alloc MB	3.246	1	0.0
+exact bento	9 chamfer, fillet	alloc MB	7.158	1	0.0
+exact bento	10 select last, hole	alloc MB	4.697	1	0.0
+exact bento	29 bottle	alloc MB	51.467	1	0.0
+exact bento	31 nesting locations	alloc MB	16.827	1	0.0
+exact bento	32 for-loop	alloc MB	9.018	1	0.0
+exact bento	33 function, for-loop	alloc MB	6.947	1	0.0
+exact bento	36 extrude until	alloc MB	25.195	1	0.0
+exact bento	total	alloc MB	131.402	1	0.0
+exact user cases	fuse-boss	alloc MB	12.744	1	0.0
+exact user cases	fuse-detent	alloc MB	17.746	1	0.0
+exact user cases	chamfer-guide-box	alloc MB	2.450	1	0.0
+exact user cases	collapse-guide-box	alloc MB	2.632	1	0.0
+exact user cases	chamfer-housing	alloc MB	6.184	1	0.0
+exact user cases	collapse-housing	alloc MB	5.452	1	0.0
+exact user cases	enclosure	alloc MB	3279.894	1	0.0
+exact user cases	enclosure-v0.16	alloc MB	3270.835	1	0.0
+exact user cases	shaft-gauge	alloc MB	3995.539	1	0.0

@@ -7,7 +7,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using System.Collections.Concurrent;
 using Kerf.Kernel.TestHarness;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.Harness;
 
@@ -51,7 +51,7 @@ public class HarnessTests
         var aShell = new Shell();
         aBuilder.MakeShell(ref aShell);
         int i = 0;
-        foreach (Shape aFace in CanonicalShapeComparer.SubShapes(Box(), ShapeType.Face))
+        foreach (Shape aFace in CanonicalShapeComparer.SubShapes(Box(), ShapeKind.Face))
         {
             if (i++ != skipFace)
             {
@@ -64,8 +64,8 @@ public class HarnessTests
     // The same shape with the children of every compound, compsolid, solid and shell in a random order.
     private static Shape Renumber(Shape theShape, Random theRandom)
     {
-        ShapeType aType = theShape.Type;
-        if (aType is not (ShapeType.Compound or ShapeType.CompSolid or ShapeType.Solid or ShapeType.Shell))
+        ShapeKind aType = theShape.Type;
+        if (aType is not (ShapeKind.Compound or ShapeKind.CompositeSolid or ShapeKind.Solid or ShapeKind.Shell))
         {
             return theShape;
         }
@@ -89,17 +89,17 @@ public class HarnessTests
         Shape aNew;
         switch (aType)
         {
-            case ShapeType.Compound:
+            case ShapeKind.Compound:
                 var aCompound = new Compound();
                 aBuilder.MakeCompound(ref aCompound);
                 aNew = aCompound;
                 break;
-            case ShapeType.CompSolid:
-                var aCompSolid = new CompSolid();
+            case ShapeKind.CompositeSolid:
+                var aCompSolid = new CompositeSolid();
                 aBuilder.MakeCompSolid(ref aCompSolid);
                 aNew = aCompSolid;
                 break;
-            case ShapeType.Solid:
+            case ShapeKind.Solid:
                 var aSolid = new Solid();
                 aBuilder.MakeSolid(ref aSolid);
                 aNew = aSolid;
@@ -193,7 +193,7 @@ public class HarnessTests
     private static int CountChildren(Shape theShape)
     {
         int aMax = 0;
-        foreach (ShapeType aType in new[] { ShapeType.Compound, ShapeType.CompSolid, ShapeType.Solid, ShapeType.Shell })
+        foreach (ShapeKind aType in new[] { ShapeKind.Compound, ShapeKind.CompositeSolid, ShapeKind.Solid, ShapeKind.Shell })
         {
             foreach (Shape aContainer in CanonicalShapeComparer.SubShapes(theShape, aType))
             {
@@ -227,7 +227,7 @@ public class HarnessTests
     {
         Shape aBox = Box();
         Shape aCopy = TestCopies.ExactCopyForWrite(aBox, out _);
-        Vertex aVertex = ShapeCasts.Vertex(CanonicalShapeComparer.SubShapes(aCopy, ShapeType.Vertex)[0]);
+        Vertex aVertex = ShapeCasts.Vertex(CanonicalShapeComparer.SubShapes(aCopy, ShapeKind.Vertex)[0]);
         Point3D aP = Tool.Pnt(aVertex);
         new BrepBuilder().UpdateVertex(aVertex, new Point3D(aP.X + 1.0e-12, aP.Y, aP.Z), Tool.Tolerance(aVertex));
 
@@ -244,7 +244,7 @@ public class HarnessTests
     {
         Shape aBox = Box();
         Shape aCopy = TestCopies.ExactCopyForWrite(aBox, out _);
-        Vertex aVertex = ShapeCasts.Vertex(CanonicalShapeComparer.SubShapes(aCopy, ShapeType.Vertex)[3]);
+        Vertex aVertex = ShapeCasts.Vertex(CanonicalShapeComparer.SubShapes(aCopy, ShapeKind.Vertex)[3]);
         new BrepBuilder().UpdateVertex(aVertex, 1.0e-4);
 
         CanonicalComparison aComparison = CanonicalShapeComparer.Compare(aBox, aCopy);
@@ -261,7 +261,7 @@ public class HarnessTests
                                                                          new CanonicalOptions { CheckValidity = false });
         Assert.False(aComparison.IsIdentical);
         Assert.False(aComparison.CountsEqual);
-        Assert.Equal((6, 5), aComparison.Counts[ShapeType.Face]);
+        Assert.Equal((6, 5), aComparison.Counts[ShapeKind.Face]);
         Assert.Contains(aComparison.Unmatched, l => l.StartsWith("TopAbs_FACE", StringComparison.Ordinal));
     }
 
@@ -324,7 +324,7 @@ public class HarnessTests
     {
         Shape aBox = Box();
         Shape aResult = DeterminismHarness.AssertSerialEqualsParallel(() => new Copy(aBox).Shape(), 2);
-        Assert.False(aResult.IsNull);
+        Assert.False(aResult.IsDefault);
 
         DeterminismHarness.AssertSerialEqualsParallel([aBox], () =>
         {
@@ -381,7 +381,7 @@ public class HarnessTests
         Shape aBox = Box();
         Shape aCopy = TestCopies.ExactCopyForWrite(aBox, out History aHistory);
         var anEmpty = new History();
-        Shape aFace = CanonicalShapeComparer.SubShapes(aBox, ShapeType.Face)[0];
+        Shape aFace = CanonicalShapeComparer.SubShapes(aBox, ShapeKind.Face)[0];
         anEmpty.Remove(aFace);
 
         List<string> aDifferences = HistoryComparison.Compare([aBox], aCopy, aHistory, [aBox], aCopy, anEmpty);

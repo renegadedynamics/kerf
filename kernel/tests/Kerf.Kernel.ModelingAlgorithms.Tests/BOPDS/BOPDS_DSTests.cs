@@ -11,7 +11,7 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
 using System.Runtime.InteropServices;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BOPDS;
 
@@ -37,7 +37,7 @@ public class BOPDS_DSTests
         return aDS;
     }
 
-    private static List<int> IndicesOfType(DS theDS, ShapeType theType, int theRank = -1)
+    private static List<int> IndicesOfType(DS theDS, ShapeKind theType, int theRank = -1)
     {
         List<int> anIndices = [];
         for (int i = 0; i < theDS.SourceShapeCount; ++i)
@@ -77,31 +77,31 @@ public class BOPDS_DSTests
             Assert.Equal(i, aDS.Index(aDS.Shape(i)));
         }
 
-        Assert.Equal(ShapeType.Solid, aDS.ShapeInfo(0).ShapeType());
-        Assert.Equal(6, IndicesOfType(aDS, ShapeType.Face, 0).Count);
-        Assert.Equal(12, IndicesOfType(aDS, ShapeType.Edge, 1).Count);
-        Assert.Equal(8, IndicesOfType(aDS, ShapeType.Vertex, 1).Count);
+        Assert.Equal(ShapeKind.Solid, aDS.ShapeInfo(0).ShapeType());
+        Assert.Equal(6, IndicesOfType(aDS, ShapeKind.Face, 0).Count);
+        Assert.Equal(12, IndicesOfType(aDS, ShapeKind.Edge, 1).Count);
+        Assert.Equal(8, IndicesOfType(aDS, ShapeKind.Vertex, 1).Count);
 
         // With two arguments the solids keep their shells as sub-shapes, and no box
         ShapeInfo aSolid = aDS.ShapeInfo(0);
         Assert.Equal(1, aSolid.SubShapes().Extent());
-        Assert.Equal(ShapeType.Shell, aDS.ShapeInfo(aSolid.SubShapes().First()).ShapeType());
+        Assert.Equal(ShapeKind.Shell, aDS.ShapeInfo(aSolid.SubShapes().First()).ShapeType());
         Assert.True(aSolid.Box().IsVoid);
 
         // A face's sub-shapes become its edges and vertices
-        foreach (int nF in IndicesOfType(aDS, ShapeType.Face))
+        foreach (int nF in IndicesOfType(aDS, ShapeKind.Face))
         {
             ShapeInfo aFace = aDS.ShapeInfo(nF);
             Assert.Equal(8, aFace.SubShapes().Extent());
-            Assert.Equal(4, aFace.SubShapes().Count(i => aDS.ShapeInfo(i).ShapeType() == ShapeType.Edge));
-            Assert.Equal(4, aFace.SubShapes().Count(i => aDS.ShapeInfo(i).ShapeType() == ShapeType.Vertex));
+            Assert.Equal(4, aFace.SubShapes().Count(i => aDS.ShapeInfo(i).ShapeType() == ShapeKind.Edge));
+            Assert.Equal(4, aFace.SubShapes().Count(i => aDS.ShapeInfo(i).ShapeType() == ShapeKind.Vertex));
             Assert.False(aFace.Box().IsVoid);
             Assert.True(aFace.HasBRep);
             Assert.True(aFace.IsInterfering);
         }
 
         // An edge's box holds its vertices' boxes, with the half fuzzy gap added
-        foreach (int nE in IndicesOfType(aDS, ShapeType.Edge))
+        foreach (int nE in IndicesOfType(aDS, ShapeKind.Edge))
         {
             ShapeInfo anEdge = aDS.ShapeInfo(nE);
             Assert.Equal(2, anEdge.SubShapes().Extent());
@@ -111,7 +111,7 @@ public class BOPDS_DSTests
                 Assert.False(anEdge.Box().IsOut(aDS.ShapeInfo(nV).Box()));
             }
         }
-        foreach (int nV in IndicesOfType(aDS, ShapeType.Vertex))
+        foreach (int nV in IndicesOfType(aDS, ShapeKind.Vertex))
         {
             Box aBox = aDS.ShapeInfo(nV).Box();
             Assert.Equal(Tool.Tolerance(ShapeCasts.Vertex(aDS.Shape(nV))) + global::Kerf.Engine.Foundation.Precision.Confusion() * 0.5, aBox.GetGap());
@@ -128,7 +128,7 @@ public class BOPDS_DSTests
         ShapeInfo aSolid = aDS.ShapeInfo(0);
         // the faces, and the faces' sub-shapes: edges and vertices
         Assert.Equal(26, aSolid.SubShapes().Extent());
-        Assert.Equal(6, aSolid.SubShapes().Count(i => aDS.ShapeInfo(i).ShapeType() == ShapeType.Face));
+        Assert.Equal(6, aSolid.SubShapes().Count(i => aDS.ShapeInfo(i).ShapeType() == ShapeKind.Face));
         Assert.False(aSolid.Box().IsVoid);
         Assert.False(aSolid.Box().IsOpen);
 
@@ -174,7 +174,7 @@ public class BOPDS_DSTests
     public void PaveBlocks_OfAnEdge()
     {
         DS aDS = MakeDS(Box(0, 0, 0));
-        int nE = IndicesOfType(aDS, ShapeType.Edge)[0];
+        int nE = IndicesOfType(aDS, ShapeKind.Edge)[0];
         Assert.False(aDS.HasPaveBlocks(nE));
         Assert.True(aDS.PaveBlocks(nE).IsEmpty());
 
@@ -206,7 +206,7 @@ public class BOPDS_DSTests
 
         // The vertex/edge map makes the pave blocks of every edge of a vertex
         aDS.InitPaveBlocksForVertex(nV1);
-        int aNbEdgesOfV1 = IndicesOfType(aDS, ShapeType.Edge).Count(e => aDS.ShapeInfo(e).HasSubShape(nV1));
+        int aNbEdgesOfV1 = IndicesOfType(aDS, ShapeKind.Edge).Count(e => aDS.ShapeInfo(e).HasSubShape(nV1));
         Assert.Equal(3, aNbEdgesOfV1);
         Assert.Equal(3, aDS.PaveBlocksPool().Count);
     }
@@ -279,10 +279,10 @@ public class BOPDS_DSTests
     public void UpdatePaveBlocks_SplitsTheEdgesWithExtraPaves()
     {
         DS aDS = MakeDS(Box(0, 0, 0));
-        int nE = IndicesOfType(aDS, ShapeType.Edge)[0];
+        int nE = IndicesOfType(aDS, ShapeKind.Edge)[0];
         PaveBlock aPB = aDS.ChangePaveBlocks(nE).First();
         aPB.Range(out double aT1, out double aT2);
-        int nV = IndicesOfType(aDS, ShapeType.Vertex).First(v => !aDS.ShapeInfo(nE).HasSubShape(v));
+        int nV = IndicesOfType(aDS, ShapeKind.Vertex).First(v => !aDS.ShapeInfo(nE).HasSubShape(v));
         aPB.AppendExtPave(new Pave(nV, 0.5 * (aT1 + aT2)));
 
         aDS.UpdatePaveBlocks();
@@ -300,7 +300,7 @@ public class BOPDS_DSTests
         // UpdatePaveBlock splits one pave block in its edge's list
         PaveBlock aPBFirst = aLPB.First();
         aPBFirst.Range(out double aF, out double aL);
-        aPBFirst.AppendExtPave(new Pave(IndicesOfType(aDS, ShapeType.Vertex).Last(), 0.5 * (aF + aL)));
+        aPBFirst.AppendExtPave(new Pave(IndicesOfType(aDS, ShapeKind.Vertex).Last(), 0.5 * (aF + aL)));
         aDS.UpdatePaveBlock(aPBFirst);
         Assert.Equal(3, aDS.PaveBlocks(nE).Extent());
         Assert.DoesNotContain(aPBFirst, aDS.PaveBlocks(nE));
@@ -310,7 +310,7 @@ public class BOPDS_DSTests
     public void ReleasePaveBlocks_ForgetsUntouchedEdges()
     {
         DS aDS = MakeDS(Box(0, 0, 0));
-        List<int> anEdges = IndicesOfType(aDS, ShapeType.Edge);
+        List<int> anEdges = IndicesOfType(aDS, ShapeKind.Edge);
         aDS.ChangePaveBlocks(anEdges[0]);
         aDS.ChangePaveBlocks(anEdges[1]);
         aDS.ReleasePaveBlocks();
@@ -323,8 +323,8 @@ public class BOPDS_DSTests
     public void CommonBlocks()
     {
         DS aDS = MakeDS(Box(0, 0, 0), Box(20, 0, 0));
-        int nE1 = IndicesOfType(aDS, ShapeType.Edge, 0)[0];
-        int nE2 = IndicesOfType(aDS, ShapeType.Edge, 1)[0];
+        int nE1 = IndicesOfType(aDS, ShapeKind.Edge, 0)[0];
+        int nE2 = IndicesOfType(aDS, ShapeKind.Edge, 1)[0];
         PaveBlock aPB1 = aDS.ChangePaveBlocks(nE1).First();
         PaveBlock aPB2 = aDS.ChangePaveBlocks(nE2).First();
 
@@ -385,9 +385,9 @@ public class BOPDS_DSTests
         // Two boxes sharing a face: the edges of the shared square coincide pairwise
         DS aDS = MakeDS(Box(0, 0, 0), Box(10, 0, 0));
         int nE1 = -1, nE2 = -1;
-        foreach (int e1 in IndicesOfType(aDS, ShapeType.Edge, 0))
+        foreach (int e1 in IndicesOfType(aDS, ShapeKind.Edge, 0))
         {
-            foreach (int e2 in IndicesOfType(aDS, ShapeType.Edge, 1))
+            foreach (int e2 in IndicesOfType(aDS, ShapeKind.Edge, 1))
             {
                 EdgeCurveAdaptor aC1 = new(ShapeCasts.Edge(aDS.Shape(e1)));
                 EdgeCurveAdaptor aC2 = new(ShapeCasts.Edge(aDS.Shape(e2)));
@@ -422,7 +422,7 @@ public class BOPDS_DSTests
         // A new vertex in the middle of both
         aPB1.Range(out double aT1, out double aT2);
         int nVNew = aDS.Append(new MakeVertex(new Point3D(50, 50, 50)).Vertex());
-        aDS.ChangeShapeInfo(nVNew).SetShapeType(ShapeType.Vertex);
+        aDS.ChangeShapeInfo(nVNew).SetShapeType(ShapeKind.Vertex);
         Assert.True(aDS.IsNewShape(nVNew));
         aPB1.AppendExtPave(new Pave(nVNew, 0.5 * (aT1 + aT2)));
         aPB2.Range(out aT1, out aT2);
@@ -533,7 +533,7 @@ public class BOPDS_DSTests
         Assert.Single(aDS.InterfZZ());
 
         // HasInterfShapeSubShapes / HasInterfSubShapes on a face of the first box
-        int nF = IndicesOfType(aDS, ShapeType.Face, 0)[0];
+        int nF = IndicesOfType(aDS, ShapeKind.Face, 0)[0];
         List<int> aFaceSubs = [.. aDS.ShapeInfo(nF).SubShapes()];
         Assert.False(aDS.HasInterfShapeSubShapes(50, nF));
         aDS.AddInterf(50, aFaceSubs[0]);
@@ -557,22 +557,22 @@ public class BOPDS_DSTests
         // OCCT: SetCommonPart is IntTools_CommonPrt's assignment, which appends the second edge's ranges to the
         // ones already there (occt-issues.md, unit 6A)
         CommonPrt aCP = new();
-        aCP.SetType(ShapeType.Edge);
+        aCP.SetType(ShapeKind.Edge);
         aCP.AppendRange2(0.0, 1.0);
         InterfEE anEE = new();
         anEE.SetCommonPart(aCP);
         Assert.Equal(1, anEE.CommonPart().Ranges2().Length());
         anEE.SetCommonPart(aCP);
         Assert.Equal(2, anEE.CommonPart().Ranges2().Length());
-        Assert.Equal(ShapeType.Edge, anEE.CommonPart().Type());
+        Assert.Equal(ShapeKind.Edge, anEE.CommonPart().Type());
     }
 
     [Fact]
     public void FaceInfo_OnInAndAloneVertices()
     {
         DS aDS = MakeDS(Box(0, 0, 0), Box(20, 0, 0));
-        int nF = IndicesOfType(aDS, ShapeType.Face, 0)[0];
-        foreach (int nE in aDS.ShapeInfo(nF).SubShapes().Where(i => aDS.ShapeInfo(i).ShapeType() == ShapeType.Edge))
+        int nF = IndicesOfType(aDS, ShapeKind.Face, 0)[0];
+        foreach (int nE in aDS.ShapeInfo(nF).SubShapes().Where(i => aDS.ShapeInfo(i).ShapeType() == ShapeKind.Edge))
         {
             aDS.ChangePaveBlocks(nE);
         }
@@ -589,7 +589,7 @@ public class BOPDS_DSTests
         Assert.True(aFI.VerticesIn().IsEmpty());
 
         // A vertex/face interference puts the vertex In the face
-        int nV = IndicesOfType(aDS, ShapeType.Vertex, 1)[0];
+        int nV = IndicesOfType(aDS, ShapeKind.Vertex, 1)[0];
         InterfVF aVF = new InterfVF();
         aDS.InterfVF().Add(aVF);
         aVF.SetIndices(nV, nF);
@@ -633,15 +633,15 @@ public class BOPDS_DSTests
     public void SubShapesOnIn_AndSharedEdges()
     {
         DS aDS = MakeDS(Box(0, 0, 0));
-        List<int> aFaces = IndicesOfType(aDS, ShapeType.Face);
-        foreach (int nE in IndicesOfType(aDS, ShapeType.Edge))
+        List<int> aFaces = IndicesOfType(aDS, ShapeKind.Face);
+        foreach (int nE in IndicesOfType(aDS, ShapeKind.Edge))
         {
             aDS.ChangePaveBlocks(nE).First().SetEdge(nE);
         }
         // Two adjacent faces share one edge
         int nF1 = aFaces[0];
         int nF2 = aFaces.First(f => f != nF1 && aDS.ShapeInfo(f).SubShapes().Any(s =>
-            aDS.ShapeInfo(s).ShapeType() == ShapeType.Edge && aDS.ShapeInfo(nF1).HasSubShape(s)));
+            aDS.ShapeInfo(s).ShapeType() == ShapeKind.Edge && aDS.ShapeInfo(nF1).HasSubShape(s)));
         foreach (int nF in aFaces)
         {
             aDS.ChangeFaceInfo(nF);
@@ -666,7 +666,7 @@ public class BOPDS_DSTests
     public void IsValidShrunkData()
     {
         DS aDS = MakeDS(Box(0, 0, 0));
-        int nE = IndicesOfType(aDS, ShapeType.Edge)[0];
+        int nE = IndicesOfType(aDS, ShapeKind.Edge)[0];
         PaveBlock aPB = aDS.ChangePaveBlocks(nE).First();
         Assert.False(aDS.IsValidShrunkData(aPB));
         aPB.Range(out double aT1, out double aT2);
@@ -692,7 +692,7 @@ public class BOPDS_DSTests
         Assert.EndsWith(" ******\n", aText);
 
         using StringWriter aShapeWriter = new();
-        int nV = Enumerable.Range(0, aDS.ShapeCount).First(i => aDS.ShapeInfo(i).ShapeType() == ShapeType.Vertex);
+        int nV = Enumerable.Range(0, aDS.ShapeCount).First(i => aDS.ShapeInfo(i).ShapeType() == ShapeKind.Vertex);
         aDS.ShapeInfo(nV).Dump(aShapeWriter);
         Assert.Equal(" VERTEX { }", aShapeWriter.ToString());
     }

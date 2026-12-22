@@ -85,16 +85,16 @@ internal sealed class MitredOutline
         {
             var (start, finish) = (new Point3D(s.X0, s.Y0, 0), new Point3D(s.X1, s.Y1, 0));
             if (!s.IsArc)
-                edges.Add(Edge.MakeLine(start, finish));
+                edges.Add(ShapeBuilders.LineEdge(start, finish));
             else if (Math.Abs(Math.Abs(s.Sweep) - 2 * Math.PI) < 1e-9)
-                edges.Add(Edge.MakeCircle(s.Radius, new Plane(new Point3D(s.Cx, s.Cy, 0), zDir: new Vector3D(0, 0, Math.Sign(s.Sweep)))));
+                edges.Add(ShapeBuilders.CircularEdge(s.Radius, Frame3D.At(new Point3D(s.Cx, s.Cy, 0), zDirection: new Vector3D(0, 0, Math.Sign(s.Sweep)))));
             else
             {
                 var middle = Math.Atan2(s.Y0 - s.Cy, s.X0 - s.Cx) + s.Sweep / 2;
-                edges.Add(Edge.MakeThreePointArc(start, new Point3D(s.Cx + s.Radius * Math.Cos(middle), s.Cy + s.Radius * Math.Sin(middle), 0), finish));
+                edges.Add(ShapeBuilders.ThreePointArcEdge(start, new Point3D(s.Cx + s.Radius * Math.Cos(middle), s.Cy + s.Radius * Math.Sin(middle), 0), finish));
             }
         }
-        return Wire.Make(edges);
+        return WireExtensions.MakeWireOrEmpty(edges);
     }
 
     /// <summary>The wire, if it is one of these (closed, of lines and circular arcs, no spike); null otherwise.</summary>
@@ -118,8 +118,8 @@ internal sealed class MitredOutline
     // start of each; null if it isn't of lines and arcs, isn't closed, or has a spike
     private static (Side[] Sides, double[] Turns, bool Merged)? Sides(Wire wire)
     {
-        var edges = wire.OrderedEdges().ToList();
-        if (edges.Count == 0 || edges.Any(e => e.GeomType is not (GeomType.Line or GeomType.Circle)))
+        var edges = wire.OrderedEdges().ValueOrFailure().ToList();
+        if (edges.Count == 0 || edges.Any(e => e.GeometryKind is not (GeometryKind.Line or GeometryKind.Circle)))
             return null;
         var sides = new List<Side>();
         (double X, double Y) previousEnd = default;
@@ -131,7 +131,7 @@ internal sealed class MitredOutline
             if (reversed)
                 (p0, p1, t0) = (p1, p0, -t1);
             previousEnd = (p1.X, p1.Y);
-            if (e.GeomType == GeomType.Line)
+            if (e.GeometryKind == GeometryKind.Line)
                 sides.Add(new(false, p0.X, p0.Y, p1.X, p1.Y, Distance((p0.X, p0.Y), (p1.X, p1.Y)), t0.X, t0.Y, 0, 0, 0, 0));
             else
             {

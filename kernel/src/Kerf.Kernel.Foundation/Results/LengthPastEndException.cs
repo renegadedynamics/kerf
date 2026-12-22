@@ -4,10 +4,9 @@ namespace Kerf.Engine.Foundation;
 
 /// <summary>
 /// A point by length that can't be given (decision 2988): a length within a curve whose search came back past its end, or
-/// a length past its end whose run on along the curve came back within it, where the curve's extension turns back. A
-/// caller sees an <see cref="InvalidOperationException"/> whose message is the diagnostic's (<c>measurement.length-past-end</c>),
-/// turned back into that diagnostic by <see cref="Diagnostic.FromException"/>; <see cref="Diagnostic.IsKernelFailure"/> knows
-/// it, so Kerf.Modeling's operations say it as a failure.
+/// a length past its end whose run on along the curve came back within it, where the curve's extension turns back. An
+/// <see cref="InvalidOperationException"/> whose message is the diagnostic's (<c>measurement.length-past-end</c>): the engine's own callers catch it, and at a public member's boundary it is the result's error (unit A1b-K, decisions
+/// 42001 and 42003): no public member of the kernel throws it.
 /// </summary>
 internal sealed class LengthPastEndException(Diagnostic diagnostic) : InvalidOperationException(diagnostic.ToString())
 {

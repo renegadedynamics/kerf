@@ -8,7 +8,7 @@ using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingData.Tests;
 
@@ -18,14 +18,14 @@ namespace Kerf.Kernel.ModelingData.Tests;
 /// </summary>
 public class BRepTools_ReShapeQuiltSubstitutionTests
 {
-    private static Shape SubShape(in Shape theShape, ShapeType theType, int theIndex)
+    private static Shape SubShape(in Shape theShape, ShapeKind theType, int theIndex)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
         return aMap[theIndex - 1];
     }
 
-    private static int Count(in Shape theShape, ShapeType theType)
+    private static int Count(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -51,7 +51,7 @@ public class BRepTools_ReShapeQuiltSubstitutionTests
         Solid aBox = TestShapes.Frozen(TestShapes.Box(1, 2, 3));
         var aSnapshot = ShapeSnapshot.Of(aBox);
 
-        Vertex aV = ShapeCasts.Vertex(SubShape(aBox, ShapeType.Vertex, 1));
+        Vertex aV = ShapeCasts.Vertex(SubShape(aBox, ShapeKind.Vertex, 1));
         Vertex aNewV = TestShapes.Frozen(TestShapes.Vertex(new Point3D(-0.1, 0, 0)));
         var aReShape = new ReShape();
         aReShape.Replace(aV, aNewV);
@@ -60,15 +60,15 @@ public class BRepTools_ReShapeQuiltSubstitutionTests
         aSnapshot.AssertUnchanged(aBox);
         Assert.True(aResult.TShape()!.IsFrozen);
         Assert.False(aResult.IsSame(aBox));
-        Assert.Equal(8, Count(aResult, ShapeType.Vertex));
-        Assert.Equal(12, Count(aResult, ShapeType.Edge));
-        Assert.Equal(6, Count(aResult, ShapeType.Face));
+        Assert.Equal(8, Count(aResult, ShapeKind.Vertex));
+        Assert.Equal(12, Count(aResult, ShapeKind.Edge));
+        Assert.Equal(6, Count(aResult, ShapeKind.Face));
         Assert.True(Contains(aResult, aNewV));
         Assert.False(Contains(aResult, aV));
 
         // The three faces away from the vertex are shared, the three at it are rebuilt.
         int aShared = 0;
-        for (var anExp = new Explorer(aBox, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aBox, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aShared += Contains(aResult, anExp.Current()) ? 1 : 0;
         }
@@ -76,7 +76,7 @@ public class BRepTools_ReShapeQuiltSubstitutionTests
         Assert.Equal(3, aShared);
 
         // Rebuilt edges keep their ranges (CopyRanges), rebuilt wires and shells their closure.
-        for (var anExp = new Explorer(aBox, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aBox, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Edge anE = ShapeCasts.Edge(anExp.Current());
             Shape aNewE = aReShape.Value(anE);
@@ -86,7 +86,7 @@ public class BRepTools_ReShapeQuiltSubstitutionTests
             Assert.Equal(l1, l2);
         }
 
-        for (var anExp = new Explorer(aResult, ShapeType.Wire); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aResult, ShapeKind.Wire); anExp.More(); anExp.Next())
         {
             Assert.True(anExp.Current().ClosedFlag);
         }
@@ -96,9 +96,9 @@ public class BRepTools_ReShapeQuiltSubstitutionTests
         Assert.Single(aHistory.Modified(aV));
         Assert.True(aHistory.Modified(aV)[0].IsSame(aNewV));
         int aModifiedEdges = 0;
-        for (int i = 1; i <= Count(aBox, ShapeType.Edge); i++)
+        for (int i = 1; i <= Count(aBox, ShapeKind.Edge); i++)
         {
-            foreach (Shape aM in aHistory.Modified(SubShape(aBox, ShapeType.Edge, i)))
+            foreach (Shape aM in aHistory.Modified(SubShape(aBox, ShapeKind.Edge, i)))
             {
                 Assert.True(aM.TShape()!.IsFrozen);
                 aModifiedEdges++;
@@ -115,21 +115,21 @@ public class BRepTools_ReShapeQuiltSubstitutionTests
     {
         Solid aBox = TestShapes.Frozen(TestShapes.Box(1, 1, 1));
         var aSnapshot = ShapeSnapshot.Of(aBox);
-        Shape aF = SubShape(aBox, ShapeType.Face, 2);
+        Shape aF = SubShape(aBox, ShapeKind.Face, 2);
 
         var aReShape = new ReShape();
         aReShape.Remove(aF);
         Assert.True(aReShape.IsRecorded(aF));
         Assert.Equal(-1, aReShape.Status(aF, out Shape aNewSh));
-        Assert.True(aNewSh.IsNull);
+        Assert.True(aNewSh.IsDefault);
 
         Shape aResult = aReShape.Apply(aBox);
         aSnapshot.AssertUnchanged(aBox);
-        Assert.Equal(5, Count(aResult, ShapeType.Face));
+        Assert.Equal(5, Count(aResult, ShapeKind.Face));
         Assert.True(aResult.TShape()!.IsFrozen);
 
         // The rebuilt shell is no longer closed.
-        Shape aShell = SubShape(aResult, ShapeType.Shell, 1);
+        Shape aShell = SubShape(aResult, ShapeKind.Shell, 1);
         Assert.False(aShell.ClosedFlag);
 
         History aHistory = aReShape.History();
@@ -141,11 +141,11 @@ public class BRepTools_ReShapeQuiltSubstitutionTests
     public void ReShape_ApplyUntil_StopsAtTheType()
     {
         Solid aBox = TestShapes.Frozen(TestShapes.Box(1, 1, 1));
-        Vertex aV = ShapeCasts.Vertex(SubShape(aBox, ShapeType.Vertex, 1));
+        Vertex aV = ShapeCasts.Vertex(SubShape(aBox, ShapeKind.Vertex, 1));
         var aReShape = new ReShape();
         aReShape.Replace(aV, TestShapes.Frozen(TestShapes.Vertex(new Point3D(5, 5, 5))));
         // faces are neither rebuilt nor explored
-        Shape aResult = aReShape.Apply(aBox, ShapeType.Face);
+        Shape aResult = aReShape.Apply(aBox, ShapeKind.Face);
         Assert.True(aResult.IsSame(aBox));
     }
 
@@ -190,7 +190,7 @@ public class BRepTools_ReShapeQuiltSubstitutionTests
         aReShape.Replace(aA, aB);
         Assert.True(aReShape.IsRecorded(aA.Located(aL)));
         Shape aValue = aReShape.Value(aA.Located(aL));
-        Assert.True(aValue.IsPartner(aB));
+        Assert.True(aValue.SharesGeometryWith(aB));
         Assert.True(aValue.Placement.IsEqual(aL));
     }
 
@@ -208,7 +208,7 @@ public class BRepTools_ReShapeQuiltSubstitutionTests
         aReShape.Merge([aE1, aE2], aProduct);
         // the ordinary part is removed by Value, the main one replaced
         Assert.True(aReShape.Value(aE1).IsSame(aProduct));
-        Assert.True(aReShape.Value(aE2).IsNull);
+        Assert.True(aReShape.Value(aE2).IsDefault);
         History aHistory = aReShape.History();
         Assert.True(aHistory.Modified(aE1)[0].IsSame(aProduct));
         Assert.True(aHistory.Modified(aE2)[0].IsSame(aProduct));
@@ -218,15 +218,15 @@ public class BRepTools_ReShapeQuiltSubstitutionTests
     public void ReShape_InternalApply_LeavesTheResultUnfrozen_PublicFreezes()
     {
         Solid aBox = TestShapes.Frozen(TestShapes.Box(1, 1, 1));
-        Vertex aV = ShapeCasts.Vertex(SubShape(aBox, ShapeType.Vertex, 1));
+        Vertex aV = ShapeCasts.Vertex(SubShape(aBox, ShapeKind.Vertex, 1));
         var aReShape = new ReShape();
         aReShape.Replace(aV, TestShapes.Frozen(TestShapes.Vertex(new Point3D(-1, 0, 0))));
         Shape anInternal = aReShape.InternalApply(aBox);
         Assert.False(anInternal.TShape()!.IsFrozen);
         // the recorded intermediate results are unfrozen too until handed out
-        Shape anEdge = aReShape.InternalValue(SubShape(aBox, ShapeType.Edge, 1));
+        Shape anEdge = aReShape.InternalValue(SubShape(aBox, ShapeKind.Edge, 1));
         Assert.False(anEdge.TShape()!.IsFrozen);
-        Assert.True(aReShape.Value(SubShape(aBox, ShapeType.Edge, 1)).TShape()!.IsFrozen);
+        Assert.True(aReShape.Value(SubShape(aBox, ShapeKind.Edge, 1)).TShape()!.IsFrozen);
         Assert.True(aReShape.Apply(aBox).TShape()!.IsFrozen);
     }
 
@@ -258,7 +258,7 @@ public class BRepTools_ReShapeQuiltSubstitutionTests
         Solid aBox = TestShapes.Frozen(TestShapes.Box(1, 1, 1));
         var aSnapshot = ShapeSnapshot.Of(aBox);
         var aQuilt = new Quilt();
-        for (var anExp = new Explorer(aBox, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aBox, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aQuilt.Add(anExp.Current());
         }
@@ -266,13 +266,13 @@ public class BRepTools_ReShapeQuiltSubstitutionTests
         Shape aShells = aQuilt.Shells();
         aSnapshot.AssertUnchanged(aBox);
         Assert.True(aShells.TShape()!.IsFrozen);
-        Assert.Equal(ShapeType.Compound, aShells.Type);
+        Assert.Equal(ShapeKind.Compound, aShells.Type);
         Assert.Equal(1, aShells.ChildCount);
         Shape aShell = new Iterator(aShells).Value();
         Assert.True(aShell.ClosedFlag);
         Assert.True(aShell.OrientableFlag);
-        Assert.Equal(6, Count(aShell, ShapeType.Face));
-        Assert.Equal(12, Count(aShell, ShapeType.Edge));
+        Assert.Equal(6, Count(aShell, ShapeKind.Face));
+        Assert.Equal(12, Count(aShell, ShapeKind.Edge));
     }
 
     [Fact]
@@ -281,8 +281,8 @@ public class BRepTools_ReShapeQuiltSubstitutionTests
         Solid aBox = TestShapes.Frozen(TestShapes.Box(1, 1, 1));
         var aQuilt = new Quilt();
         // two opposite faces: two shells, each open
-        aQuilt.Add(SubShape(aBox, ShapeType.Face, 1));
-        aQuilt.Add(SubShape(aBox, ShapeType.Face, 2));
+        aQuilt.Add(SubShape(aBox, ShapeKind.Face, 1));
+        aQuilt.Add(SubShape(aBox, ShapeKind.Face, 2));
         Shape aShells = aQuilt.Shells();
         Assert.Equal(2, aShells.ChildCount);
         for (var anIt = new Iterator(aShells); anIt.More(); anIt.Next())
@@ -332,8 +332,8 @@ public class BRepTools_ReShapeQuiltSubstitutionTests
         Shape aShells = aQuilt.Shells();
         Assert.Equal(1, aShells.ChildCount);
         Shape aShell = new Iterator(aShells).Value();
-        Assert.Equal(2, Count(aShell, ShapeType.Face));
-        Assert.Equal(7, Count(aShell, ShapeType.Edge));
+        Assert.Equal(2, Count(aShell, ShapeKind.Face));
+        Assert.Equal(7, Count(aShell, ShapeKind.Edge));
         Assert.False(aShell.ClosedFlag);
     }
 
@@ -354,9 +354,9 @@ public class BRepTools_ReShapeQuiltSubstitutionTests
     public void Substitution_ReplaceAnEdgeOfAFrozenFace()
     {
         Solid aBox = TestShapes.Frozen(TestShapes.Box(1, 1, 1));
-        Face aF = ShapeCasts.Face(SubShape(aBox, ShapeType.Face, 1));
+        Face aF = ShapeCasts.Face(SubShape(aBox, ShapeKind.Face, 1));
         var aSnapshot = ShapeSnapshot.Of(aF);
-        Edge anE = ShapeCasts.Edge(SubShape(aF, ShapeType.Edge, 1));
+        Edge anE = ShapeCasts.Edge(SubShape(aF, ShapeKind.Edge, 1));
 
         // replace the edge by two halves, and remove another edge
         Vertex aV1 = Exploration.FirstVertex(anE), aV2 = Exploration.LastVertex(anE);
@@ -365,7 +365,7 @@ public class BRepTools_ReShapeQuiltSubstitutionTests
         var aNew = new NCollection_List<Shape>();
         aNew.Append(TestShapes.Frozen(TestShapes.Edge(aV1, aVM)));
         aNew.Append(TestShapes.Frozen(TestShapes.Edge(aVM, aV2)));
-        Shape anOther = SubShape(aF, ShapeType.Edge, 3);
+        Shape anOther = SubShape(aF, ShapeKind.Edge, 3);
 
         var aSubst = new Substitution();
         aSubst.Substitute(anE, aNew);
@@ -378,13 +378,13 @@ public class BRepTools_ReShapeQuiltSubstitutionTests
         Assert.True(aSubst.IsCopied(anE));
         Assert.True(aSubst.IsCopied(anOther));
         Assert.Empty(aSubst.Copy(anOther));
-        EngineAssert.Throws<NoSuchObjectException>(() => aSubst.Copy(SubShape(aF, ShapeType.Edge, 2)));
+        EngineAssert.Throws<NoSuchObjectException>(() => aSubst.Copy(SubShape(aF, ShapeKind.Edge, 2)));
         var aCopies = aSubst.Copy(aF);
         Assert.Single(aCopies);
         Shape aNewF = aCopies[0];
         Assert.True(aNewF.TShape()!.IsFrozen);
         Assert.Equal(Forward, aNewF.Orientation);
-        Assert.Equal(4, Count(aNewF, ShapeType.Edge));
+        Assert.Equal(4, Count(aNewF, ShapeKind.Edge));
         Assert.False(Contains(aNewF, anE));
         Assert.False(Contains(aNewF, anOther));
 

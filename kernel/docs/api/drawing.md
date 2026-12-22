@@ -41,7 +41,7 @@ foreach (DrawnEdge edge in drawing.Value.Visible) { /* edge.Curve, edge.Kind, ed
 - **Two algorithms,** as OCCT: `Exact` (HLRBRep_Algo, the default) is slower and gives true curves; `Polygonal`
   (HLRBRep_PolyAlgo) hides the edges of a mesh (made in the mesher's overlay, the shape untouched) and gives polylines.
   The polygonal one is orthographic only: OCCT's results conversion ignores the perspective.
-- **Kinds** (OCCT's `HLRBRep_TypeOfResultingEdge`): `Sharp`, `Smooth` (G1 between faces), `Sewn` (CN inside a surface,
+- **Kinds** (OCCT's `HLRBRep_TypeOfResultingEdge`): `Sharp`, `Smooth` (G1 between faces), `Seam` (CN inside a surface,
   such as a seam), `Outline` (silhouettes), `IsoLine` (`IsoLineCount` per face direction, exact only). OCCT's rules are
   kept: an edge lying on an outline is drawn as sharp.
 - **Curves** are public 2D curves, bounded: `TrimmedCurve2D` of `LineCurve2D`, `CircleCurve2D` or `EllipseCurve2D`,
@@ -53,7 +53,7 @@ foreach (DrawnEdge edge in drawing.Value.Visible) { /* edge.Curve, edge.Kind, ed
   one. A null source means the engine didn't know.
 - **Order:** by kind (sharp, smooth, sewn, outline, isoline), visible before hidden, then the engine's. The same input
   gives the same drawing, on any thread.
-- **Results:** an engine failure is `drawing.failed` (or the engine's code); a polygonal mesh missing faces gives the
+- **Results:** an engine failure is `drawing.projection-failed` (or the engine's code); a polygonal mesh missing faces gives the
   warning `drawing.faces-not-meshed`. Nothing to draw is an empty drawing. Cancellation throws.
 - **The sight-line check** (`CheckVisibility`, off by default; decisions 2648 to 2652): OCCT's exact hiding can draw a
   line visible behind the part, or hidden with nothing in front. Kerf hides two kinds OCCT draws visible: an edge
@@ -93,7 +93,7 @@ Result written = Svg.Write(drawing, stream);
   `<text>` a line, at its anchor, in the font's family (Liberation Sans with Arial, which has its widths, after it),
   size, weight and style, `text-anchor` for its alignment, `rotate` for its rotation and `xml:space="preserve"`.
 - **`Area`** fixes the part of the view plane the page shows in place of the drawing's extent: a sheet's page.
-- A stream that can't be written is `svg.write-failed`.
+- A stream that can't be written is `drawing.svg-write-failed`.
 - `await Svg.WriteAsync(drawing, stream, options, token)` writes the same bytes asynchronously: the SVG made in memory
   on the calling thread, then written and the stream flushed without blocking a thread (unit 14G, exchange.md).
 
@@ -112,7 +112,7 @@ string svg = Svg.WriteToString(annotated, new SvgOptions { TextOutput = TextOutp
 - A note is text at a point of the view plane: `Size` the font's em, as `TextShapes.Make` and build123d's `Text` size it
   (a capital is about 0.7 of it), `Font` (Liberation Sans by default), `Horizontal` and `Vertical` alignment on its
   position as `TextOptions` has them, and `Rotation` in degrees about it. `Make` draws it once with `TextShapes.Make`
-  and fails as that does (`text.empty`, `text.missing-glyph`, `result.invalid`).
+  and fails as that does (`font.text-empty`, `font.missing-glyph`, `kerf.invalid-result`).
 - **`Contours`** are its outlines, placed: closed loops of lines and Bézier curves, outer contours counter-clockwise and
   holes clockwise. **`Lines`** are its lines for writing as text: each line's characters (a tab as the spaces it
   advances) and its anchor, the point on its baseline where the alignment puts the line's start, centre or end, so a
@@ -121,7 +121,7 @@ string svg = Svg.WriteToString(annotated, new SvgOptions { TextOutput = TextOutp
   tolerance; in DXF 2013 they are also filled, as the SVG fills them: a solid `HATCH` for each outer contour, its
   boundary that contour's polyline and the holes in it, under the contours, in the notes' layer and its colour
   (`fillOutlines: false` leaves the fill out). R12 has no `HATCH`, so its notes are their contours alone (unit 13N).
-- A drawing keeps its notes (`LineDrawing.Notes`, `WithNotes`, or the constructor), and `GetBounds` counts them, so a
+- A drawing keeps its notes (`LineDrawing.Notes`, `WithNotes`, or the constructor), and `Bounds` counts them, so a
   page fitted to the drawing fits its notes too. A drawing without notes is written as before.
 
 ## Sheets
@@ -133,7 +133,7 @@ var sheet = new Sheet(PageSize.A3)            // landscape; PageOrientation.Port
     Views = [new SheetView(part.ProjectLines(Camera.Front).Value, new Point2D(120, 180), 0.5)],   // 1:2, centred there
 };
 Result<LineDrawing> drawn = sheet.Draw();
-string svg = Svg.WriteToString(drawn.Value, sheet.PageOptions());
+string svg = Svg.WriteToString(drawn.Value, sheet.ToSvgOptions());
 ```
 
 - **Paper:** ISO A0 to A10 and US letter, legal and ledger (build123d's `PageSize`), with ANSI C, D and E; `AnsiA` is
@@ -145,8 +145,8 @@ string svg = Svg.WriteToString(drawn.Value, sheet.PageOptions());
 - **Views:** each a line drawing, the centre of its extent placed at a point of the paper, drawn at a scale (paper
   millimetres to the drawing's unit); its curves are transformed, its notes made again at the scale.
 - **`Draw`** gives the sheet as one `LineDrawing` in millimetres from the paper's bottom left corner, so it is written
-  as any drawing is: `Svg` on a page of the paper's size with `PageOptions` (or any `SvgOptions` with `PageOptions(style)`),
-  Kerf.Modeling's `ExportDxf.AddDrawing` as it is. A view outside the border or over the title block, and an entry wider
+  as any drawing is: `Svg` on a page of the paper's size with `ToSvgOptions` (or any `SvgOptions` with `ToSvgOptions(style)`),
+  Kerf.Modeling's `ExportDxf.WithDrawing` as it is. A view outside the border or over the title block, and an entry wider
   than its cell, are warnings (`drawing.sheet-overflow`); an entry the default font can't set fails.
 
 ## Pictures
@@ -165,14 +165,14 @@ byte[] png = Png.Encode(picture.Value);
 - **The default mesh** (`Renderer.DefaultMeshOptions`, a `Result<MeshOptions>`) has a deflection of a thousandth of the
   shape's size. Where the size isn't known (its box is only an enclosure, or no finite box is known to hold it: a damaged
   face; decision 2680) it is a thousandth of the enclosure, or of the extent of its edges (each by its tight box; an
-  edge with no finite box, as an infinite line, left out and counted), with the warning `meshing.deflection-estimated`,
-  which the picture carries; where neither has a size, the picture fails with `meshing.deflection-unknown`: give
+  edge with no finite box, as an infinite line, left out and counted), with the warning `mesh.deflection-estimated`,
+  which the picture carries; where neither has a size, the picture fails with `mesh.deflection-unknown`: give
   `meshOptions`.
 - **The renderer** is a software rasteriser over `ShapeMesh`, in managed code: no native or GPU dependency. It projects
   every node with the camera, fits the scene in the picture inside `Margin` (or uses `Scale`, pixels a unit, centred
   on the target), and rasterises triangles with a depth buffer (nearer wins, whatever the order), into a buffer
   `Supersampling`² times larger (2 × 2 by default), averaged down with the colours weighted by opacity.
-- **Shading:** `Smooth` interpolates the mesh's normals; `Flat` uses each triangle's. The light is `Ambient` plus each
+- **Shading:** `Smooth` interpolates the mesh's normals; `Flat` uses each triangle's. The light is `AmbientLight` plus each
   `DirectionalLight`'s intensity times the cosine, the lights given in the view's frame so they follow the camera; the
   colour is the face's sRGB colour times the light, clamped. A triangle seen from behind is lit as if it faced the eye.
 - **See-through:** a colour's opacity under 1 (`new Color(r, g, b, a)`) makes those faces, and the item's edges,
@@ -190,7 +190,7 @@ byte[] png = Png.Encode(picture.Value);
 - **Determinism:** IEEE double arithmetic with no library function but `Math.Sqrt`, and bands of 16 rows rasterised in
   parallel, each owning its pixels: the same pixels on every machine, serial or parallel.
 - Points at or behind a perspective eye are left out with their triangles; there is no near plane beyond that.
-- `render.failed` is a scene whose coordinates aren't finite; the meshing's failures come through `part.Render` and
+- `drawing.render-failed` is a scene whose coordinates aren't finite; the meshing's failures come through `part.Render` and
   `ToScene`. An empty scene is the background.
 
 ## PNG

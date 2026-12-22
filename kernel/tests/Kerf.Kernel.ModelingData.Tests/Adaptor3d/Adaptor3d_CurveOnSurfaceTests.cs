@@ -136,7 +136,7 @@ public class Adaptor3d_CurveOnSurfaceTests
 
         Assert.Equal(Line, aCOS.GetType());
         Line3D aLin = aCOS.Line();
-        Assert.True(aLin.Location.IsEqual(aPlane.Value(1.0, 2.0), Tol));
+        Assert.True(aLin.Origin.IsEqual(aPlane.Value(1.0, 2.0), Tol));
         Assert.Equal(-3.0, aCOS.FirstParameter());
         Assert.Equal(4.0, aCOS.LastParameter());
         Assert.False(aCOS.IsPeriodic);
@@ -155,7 +155,7 @@ public class Adaptor3d_CurveOnSurfaceTests
         Assert.Equal(2.5, aCOS.Circle().Radius, 1e-12);
         Assert.True(aCOS.IsPeriodic);
         Assert.Equal(2 * Math.PI, aCOS.Period());
-        Assert.True(aCOS.Circle().Location.IsEqual(aPlane.Value(1, 2), Tol));
+        Assert.True(aCOS.Circle().Origin.IsEqual(aPlane.Value(1, 2), Tol));
         CheckEval(aCOS, aPlane, aCircle, Params(0.0, 2 * Math.PI));
 
         EllipseCurve2D anEllipse = new EllipseCurve2D(new Axis2D(new Point2D(-1, 0.5), new Direction2D(1, -2)), 3.0, 1.0);
@@ -194,7 +194,7 @@ public class Adaptor3d_CurveOnSurfaceTests
     private static Surface Elementary(string theName) => theName switch
     {
         "cylinder" => new CylindricalSurface(SomeAxes(), 2.0),
-        "cone" => new ConicalSurface(SomeAxes(), 0.4, 1.5),
+        "cone" => new ConicalSurface(SomeAxes(), Angle.FromRadians(0.4), 1.5),
         "sphere" => new SphericalSurface(SomeAxes(), 2.0),
         _ => new ToroidalSurface(SomeAxes(), 3.0, 1.0),
     };

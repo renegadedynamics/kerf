@@ -164,7 +164,7 @@ internal sealed class Lin2dTanObl
                 lin.Tangency1(out _par1sol[1], out _pararg1[1], out _pnttg1sol[1]);
                 // kept if it is tangent to the curve, as the sampling constructor's Add checks
                 ConstraintCurveTool.D1(C1, _pararg1[1], out _, out Vector2D vTan);
-                if (vTan.Magnitude <= 0.0 || Math.Abs(_linsol[1].Direction.Crossed(new Direction2D(vTan))) > tolAng)
+                if (vTan.Magnitude <= 0.0 || Math.Abs(_linsol[1].Direction.Cross(new Direction2D(vTan))) > tolAng)
                 {
                     _wellDone = false;
                     return;
@@ -319,7 +319,7 @@ internal sealed class Lin2dTanObl
 
         ConstraintCurveTool.D1(c1, par1arg, out _, out Vector2D vTan);
 
-        if (Math.Abs(linDir.Crossed(new Direction2D(vTan))) > tol)
+        if (Math.Abs(linDir.Cross(new Direction2D(vTan))) > tol)
         {
             return false;
         }

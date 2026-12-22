@@ -181,11 +181,11 @@ internal abstract partial class FilletBuilderBase
     private static void CompleteDS(DsDataStructure dStr, in Shape s)
     {
         Map mapEW = new(), mapFS = new();
-        mapEW.Fill(s, ShapeType.Edge, ShapeType.Wire);
-        mapFS.Fill(s, ShapeType.Face, ShapeType.Shell);
+        mapEW.Fill(s, ShapeKind.Edge, ShapeKind.Wire);
+        mapFS.Fill(s, ShapeKind.Face, ShapeKind.Shell);
 
         Explorer expE = new();
-        for (expE.Init(s, ShapeType.Edge); expE.More(); expE.Next())
+        for (expE.Init(s, ShapeKind.Edge); expE.More(); expE.Next())
         {
             Edge e = ShapeCasts.Edge(expE.Current());
             bool hasgeom = dStr.HasGeometry(e);
@@ -203,7 +203,7 @@ internal abstract partial class FilletBuilderBase
         }
 
         Explorer expF = new();
-        for (expF.Init(s, ShapeType.Face); expF.More(); expF.Next())
+        for (expF.Init(s, ShapeKind.Face); expF.More(); expF.Next())
         {
             Face f = ShapeCasts.Face(expF.Current());
             bool hasgeom = dStr.HasGeometry(f);
@@ -290,11 +290,11 @@ internal abstract partial class FilletBuilderBase
             // caller's sub-shapes the computation changed, the caller's own for the rest
             if (overlay is not null)
             {
-                if (_done && !_shapeResult.IsNull)
+                if (_done && !_shapeResult.IsDefault)
                 {
                     _shapeResult = overlay.Finish(_shapeResult);
                 }
-                else if (_hasresult && !_badShape.IsNull)
+                else if (_hasresult && !_badShape.IsDefault)
                 {
                     _badShape = overlay.Finish(_badShape);
                 }
@@ -402,14 +402,14 @@ internal abstract partial class FilletBuilderBase
 
 
         NCollection_IntMap mapIndSo = new(); // NCollection_Map<int>: iterated in OCCT's order
-        Explorer expso = new(_shape, ShapeType.Solid);
+        Explorer expso = new(_shape, ShapeKind.Solid);
         for (; expso.More(); expso.Next())
         {
             Shape cursol = expso.Current();
             int indcursol = dStr.AddShape(cursol);
             mapIndSo.Add(indcursol);
         }
-        Explorer expsh = new(_shape, ShapeType.Shell, ShapeType.Solid);
+        Explorer expsh = new(_shape, ShapeKind.Shell, ShapeKind.Solid);
         for (; expsh.More(); expsh.Next())
         {
             Shape cursh = expsh.Current();
@@ -541,7 +541,7 @@ internal abstract partial class FilletBuilderBase
                 for (; i <= n; i++)
                 {
                     Shape s = dStr.Shape(i);
-                    if (s.Type != ShapeType.Edge)
+                    if (s.Type != ShapeKind.Edge)
                     {
                         continue;
                     }
@@ -555,7 +555,7 @@ internal abstract partial class FilletBuilderBase
                     {
                         Edge newE = ShapeCasts.Edge(it.Value());
                         double tole = Tool.Tolerance(newE);
-                        Explorer exv = new(newE, ShapeType.Vertex);
+                        Explorer exv = new(newE, ShapeKind.Vertex);
                         for (; exv.More(); exv.Next())
                         {
                             Vertex v = ShapeCasts.Vertex(exv.Current());
@@ -587,10 +587,10 @@ internal abstract partial class FilletBuilderBase
                             // However there is a problem for compound of open Shell.
                             while (its.More())
                             {
-                                ShapeType letype = curshape.Type;
-                                if (letype == ShapeType.Shell)
+                                ShapeKind letype = curshape.Type;
+                                if (letype == ShapeKind.Shell)
                                 {
-                                    Explorer expsh2 = new(its.Value(), ShapeType.Shell);
+                                    Explorer expsh2 = new(its.Value(), ShapeKind.Shell);
                                     Shape cursh = expsh2.Current();
                                     b1.Add(_shapeResult, cursh);
                                     its.Next();
@@ -912,11 +912,11 @@ internal abstract partial class FilletBuilderBase
     internal NCollection_List<Shape> InternalGenerated(in Shape eouV)
     {
         _generated.Clear();
-        if (eouV.IsNull)
+        if (eouV.IsDefault)
         {
             return _generated;
         }
-        if (eouV.Type != ShapeType.Edge && eouV.Type != ShapeType.Vertex)
+        if (eouV.Type != ShapeKind.Edge && eouV.Type != ShapeKind.Vertex)
         {
             return _generated;
         }

@@ -30,7 +30,7 @@ internal sealed class MakeBSplineCurveWithKnotsAndRationalBSplineCurve : Geometr
     /// <summary>A 3D B-spline curve with its weights, its poles divided by the length factor.</summary>
     public MakeBSplineCurveWithKnotsAndRationalBSplineCurve(BSplineCurve3D bs, in Factors localFactors)
     {
-        int n = bs.PoleCount;
+        int n = bs.ControlPointCount;
         NCollection_Array1<Point3D> p = bs.InternalPoles();
         NCollection_HArray1<StepCartesianPoint> listpoints = new NCollection_HArray1<StepCartesianPoint>(1, n);
         for (int i = p.Lower(); i <= p.Upper(); i++)
@@ -55,7 +55,7 @@ internal sealed class MakeBSplineCurveWithKnotsAndRationalBSplineCurve : Geometr
     /// <summary>A 2D B-spline curve with its weights.</summary>
     public MakeBSplineCurveWithKnotsAndRationalBSplineCurve(BSplineCurve2D bs, in Factors localFactors)
     {
-        int n = bs.PoleCount;
+        int n = bs.ControlPointCount;
         NCollection_Array1<Point2D> p = bs.InternalPoles();
         NCollection_HArray1<StepCartesianPoint> listpoints = new NCollection_HArray1<StepCartesianPoint>(1, n);
         for (int i = p.Lower(); i <= p.Upper(); i++)

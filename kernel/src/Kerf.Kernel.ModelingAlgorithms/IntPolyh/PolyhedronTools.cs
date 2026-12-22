@@ -150,7 +150,7 @@ internal static class PolyhedronTools
                 // Compute the point
                 surf.D1(u, v, out Point3D p, out Vector3D du, out Vector3D dv);
                 // Compute normal
-                Vector3D vNorm = du.Crossed(dv);
+                Vector3D vNorm = du.Cross(dv);
                 double length = vNorm.Magnitude;
                 if (length > Constants.Resolution())
                 {

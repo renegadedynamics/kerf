@@ -107,7 +107,7 @@ internal class ShapeLaw : SectionLaw
         for (nbEdge = 0, wexp.Init(w); wexp.More(); wexp.Next())
         {
             e = wexp.Current();
-            if (!e.IsNull && !Tool.Degenerated(e))
+            if (!e.IsDefault && !Tool.Degenerated(e))
             {
                 Curve3D? c = Tool.Curve(e, out first, out last);
                 if (c is not null)
@@ -125,7 +125,7 @@ internal class ShapeLaw : SectionLaw
         for (wexp.Init(w); wexp.More(); wexp.Next())
         {
             e = wexp.Current();
-            if (!e.IsNull && !Tool.Degenerated(wexp.Current()))
+            if (!e.IsDefault && !Tool.Degenerated(wexp.Current()))
             {
                 Curve3D? c = Tool.Curve(e, out first, out last);
                 if (c is not null)
@@ -360,7 +360,7 @@ internal class ShapeLaw : SectionLaw
             Wire w;
             Vertex v = new();
             w = ShapeCasts.Wire(_shape);
-            if (!w.IsNull)
+            if (!w.IsDefault)
             {
                 //  Concatenation of edges
                 int ii;

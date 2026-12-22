@@ -303,7 +303,7 @@ public class ShapeAlgo_AlgoContainerTests
         MassPropertiesBuilder.VolumeProperties(aResult, aProps);
         Assert.Equal(6.0, aProps.Mass(), 1e-9);
         int aFaces = 0;
-        for (Explorer ex = new(aResult, ShapeType.Face); ex.More(); ex.Next())
+        for (Explorer ex = new(aResult, ShapeKind.Face); ex.More(); ex.Next())
         {
             aFaces++;
         }

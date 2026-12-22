@@ -162,7 +162,7 @@ internal sealed class MPC : ParallelAlgo, BooleanParallel.IContextSolver<Interse
                 copyE = AlgoTools.CopyEdge(copyE);
 
                 int iErr = 1;
-                if (!_ez.IsNull)
+                if (!_ez.IsDefault)
                 {
                     // Attach pcurve from the original edge
                     AlgoTools.MakeSplitEdge(_ez, _v1, _t1, _v2, _t2, out Edge spz);
@@ -417,7 +417,7 @@ internal partial class PaveFiller
             CommonBlock? cBk = bse.CommonBlock();
             //
             ShapeInfo si = new();
-            si.SetShapeType(ShapeType.Edge);
+            si.SetShapeType(ShapeKind.Edge);
             si.SetShape(sp);
             si.ChangeBox() = box;
             NCollection_List<int> subShapes = si.ChangeSubShapes();
@@ -446,7 +446,7 @@ internal partial class PaveFiller
         Edge e, sp;
         ShapeInfo si = new();
         //
-        si.SetShapeType(ShapeType.Edge);
+        si.SetShapeType(ShapeKind.Edge);
         //
         e = ShapeCasts.Edge(_ds!.Shape(nE));
         e.Orient(Forward);
@@ -743,7 +743,7 @@ internal partial class PaveFiller
             c2D.D0(t[j], out p2Dx);
             p2Dx.Coord(out ux, out vx);
             s.D0(ux, vx, out p3Dx);
-            d2 = p3D.SquareDistanceTo(p3Dx);
+            d2 = p3D.DistanceSquaredTo(p3Dx);
             if (d2 > tolV2)
             {
                 d = Math.Sqrt(d2);
@@ -766,7 +766,7 @@ internal partial class PaveFiller
             // do not allow storing pcurves in original edges if non-destructive mode is on
             return;
         }
-        Span<ShapeType> type = [ShapeType.Vertex, ShapeType.Edge, ShapeType.Face];
+        Span<ShapeKind> type = [ShapeKind.Vertex, ShapeKind.Edge, ShapeKind.Face];
         bool bIsBasedOnPlane;
         int i, nb, n1, nF, nbF;
         Explorer exp = new();
@@ -881,12 +881,12 @@ internal partial class PaveFiller
         HashSet<Pair> seen = new();
         for (int nF = 0; nF < _ds!.SourceShapeCount; ++nF)
         {
-            if (_ds.ShapeInfo(nF).ShapeType() != ShapeType.Face)
+            if (_ds.ShapeInfo(nF).ShapeType() != ShapeKind.Face)
             {
                 continue;
             }
 
-            for (Explorer edges = new(_ds.Shape(nF), ShapeType.Edge); edges.More(); edges.Next())
+            for (Explorer edges = new(_ds.Shape(nF), ShapeKind.Edge); edges.More(); edges.Next())
             {
                 int nE = _ds.Index(edges.Current());
                 if (nE < 0 || !seen.Add(new Pair(nE, nF)) || !_ds.HasPaveBlocks(nE))
@@ -966,7 +966,7 @@ internal partial class PaveFiller
         }
 
         Exploration.Vertices(edge, out Vertex first, out Vertex last);
-        if (first.IsNull || last.IsNull || first.IsSame(last))
+        if (first.IsDefault || last.IsDefault || first.IsSame(last))
         {
             return;
         }
@@ -1015,8 +1015,8 @@ internal partial class PaveFiller
             Point3D aOn = EndAt(first, faces[side], onEdges), bOn = EndAt(last, faces[side], onEdges);
             if (!placement.IsIdentity)
             {
-                aOn = aOn.Transformed(placement.Inverted().Transformation);
-                bOn = bOn.Transformed(placement.Inverted().Transformation);
+                aOn = aOn.Transformed(placement.Inverted().Transform);
+                bOn = bOn.Transformed(placement.Inverted().Transform);
             }
             Point2D start = onSurface.Value(from), end = onSurface.Value(to);
             open |= surface.Value(start.X, start.Y).DistanceTo(aOn) > confusion || surface.Value(end.X, end.Y).DistanceTo(bOn) > confusion;
@@ -1049,7 +1049,7 @@ internal partial class PaveFiller
                 }
 
                 own.SetPole(1, a);
-                own.SetPole(own.PoleCount, b);
+                own.SetPole(own.ControlPointCount, b);
             }
 
             BSplineCurve2D?[] owns = new BSplineCurve2D?[2];
@@ -1068,7 +1068,7 @@ internal partial class PaveFiller
                 }
 
                 own2.SetPole(1, ends[2 * side]);
-                own2.SetPole(own2.PoleCount, ends[2 * side + 1]);
+                own2.SetPole(own2.ControlPointCount, ends[2 * side + 1]);
                 owns[side] = own2;
             }
 

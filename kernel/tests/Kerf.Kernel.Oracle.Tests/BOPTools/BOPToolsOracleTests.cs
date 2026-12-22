@@ -12,7 +12,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using System.Reflection;
 using Xunit.Abstractions;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.Oracle.Tests;
 
@@ -86,7 +86,7 @@ public class BOPToolsOracleTests(ITestOutputHelper output)
                 continue;
             }
             var aNExp = new N.TopExp_Explorer(aShapes.N, N.TopAbs_ShapeEnum.TopAbs_SOLID);
-            var aPExp = new Explorer(aShapes.P, ShapeType.Solid);
+            var aPExp = new Explorer(aShapes.P, ShapeKind.Solid);
             int iS = 0;
             for (; aNExp.More() && iS < 4; aNExp.Next(), aPExp.Next(), iS++)
             {
@@ -111,7 +111,7 @@ public class BOPToolsOracleTests(ITestOutputHelper output)
                                          z0 + (z1 - z0) * (1.2 * aRnd.NextDouble() - 0.1)));
                 }
                 int iV = 0;
-                for (var aVExp = new Explorer(aPS, ShapeType.Vertex); aVExp.More() && iV < 20; aVExp.Next(), iV++)
+                for (var aVExp = new Explorer(aPS, ShapeKind.Vertex); aVExp.More() && iV < 20; aVExp.Next(), iV++)
                 {
                     Point3D aV = Tool.Pnt(ShapeCasts.Vertex(aVExp.Current()));
                     double d = 1e-3 * (x1 - x0) * aRnd.NextDouble();
@@ -162,7 +162,7 @@ public class BOPToolsOracleTests(ITestOutputHelper output)
             var aCtx = new IntersectionContext();
             // faces: ProjPS
             var aNExp = new N.TopExp_Explorer(aShapes.N, N.TopAbs_ShapeEnum.TopAbs_FACE);
-            var aPExp = new Explorer(aShapes.P, ShapeType.Face);
+            var aPExp = new Explorer(aShapes.P, ShapeKind.Face);
             for (int iF = 0; aNExp.More() && iF < MaxFacesPerFile; aNExp.Next(), aPExp.Next(), iF++)
             {
                 int aFace = iF;
@@ -214,7 +214,7 @@ public class BOPToolsOracleTests(ITestOutputHelper output)
             }
             // edges: ProjPC
             var aNEExp = new N.TopExp_Explorer(aShapes.N, N.TopAbs_ShapeEnum.TopAbs_EDGE);
-            var aPEExp = new Explorer(aShapes.P, ShapeType.Edge);
+            var aPEExp = new Explorer(aShapes.P, ShapeKind.Edge);
             for (int iE = 0; aNEExp.More() && iE < MaxFacesPerFile; aNEExp.Next(), aPEExp.Next(), iE++)
             {
                 int anEdge = iE;

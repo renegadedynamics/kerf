@@ -54,12 +54,12 @@ internal static class SWDRAWShapeAnalysisCommands
         }
         string arg1 = argv[1];
         Shape Shape = theDI.GetShape(arg1);
-        if (Shape.IsNull)
+        if (Shape.IsDefault)
         {
             di.Append("Shape unknown : ").Append(arg1).Append("\n");
             return 1 /* Error */;
         }
-        if (Shape.Type != ShapeType.Face)
+        if (Shape.Type != ShapeKind.Face)
         {
             di.Append("Not a face\n");
             return 1 /* Error */;
@@ -168,9 +168,9 @@ internal static class SWDRAWShapeAnalysisCommands
 
         Curve3D? C;
         double cf, cl;
-        if (!Shape.IsNull)
+        if (!Shape.IsDefault)
         {
-            if (Shape.Type == ShapeType.Edge)
+            if (Shape.Type == ShapeKind.Edge)
             {
                 Edge E = ShapeCasts.Edge(Shape);
                 C = Tool.Curve(E, out cf, out cl);
@@ -227,13 +227,13 @@ internal static class SWDRAWShapeAnalysisCommands
         }
 
         Edge aEdge = ShapeCasts.Edge(theDI.GetShape(argv[1]));
-        if (aEdge.IsNull)
+        if (aEdge.IsDefault)
         {
             di.Append("SHAPE ").Append(argv[1]).Append(" is not an EDGE\n");
             return 1 /* Error */;
         }
         Face aFace = ShapeCasts.Face(theDI.GetShape(argv[2]));
-        if (aFace.IsNull)
+        if (aFace.IsDefault)
         {
             di.Append("SHAPE ").Append(argv[2]).Append(" is not a FACE\n");
             return 1 /* Error */;
@@ -296,7 +296,7 @@ internal static class SWDRAWShapeAnalysisCommands
             arg3 = argv[3];
         }
         Shape Shape = theDI.GetShape(arg1);
-        if (Shape.IsNull)
+        if (Shape.IsDefault)
         {
             di.Append("Shape unknown : ").Append(arg1).Append("\n");
             return 1 /* Error */;
@@ -395,7 +395,7 @@ internal static class SWDRAWShapeAnalysisCommands
         }
 
         Shape shape = theDI.GetShape(argv[1]);
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             di.Append("Shape name \"").Append(argv[1]).Append("\" is invalid\n");
             return 1;
@@ -427,7 +427,7 @@ internal static class SWDRAWShapeAnalysisCommands
         double relmax = 0, relmin = 0, relave = 0.0;
         var sae = new EdgeAnalysis();
         Edge edmax = new(), edmaxrel = new();
-        for (var exp = new Explorer(shape, ShapeType.Edge); exp.More(); exp.Next())
+        for (var exp = new Explorer(shape, ShapeKind.Edge); exp.More(); exp.Next())
         {
             double tol = 0;
             Edge edge = ShapeCasts.Edge(exp.Current());
@@ -493,10 +493,10 @@ internal static class SWDRAWShapeAnalysisCommands
                 di.Append("; edge with max relation saved to ").Append(name).Append("\n");
             }
             int num1 = 0;
-            for (var fac = new Explorer(shape, ShapeType.Face); fac.More(); fac.Next())
+            for (var fac = new Explorer(shape, ShapeKind.Face); fac.More(); fac.Next())
             {
                 Face face = ShapeCasts.Face(fac.Current());
-                for (var ed = new Explorer(face, ShapeType.Edge); ed.More(); ed.Next())
+                for (var ed = new Explorer(face, ShapeKind.Edge); ed.More(); ed.Next())
                 {
                     Edge edge = ShapeCasts.Edge(ed.Current());
                     if (edge.IsSame(edmax) || edge.IsSame(edmaxrel))
@@ -536,7 +536,7 @@ internal static class SWDRAWShapeAnalysisCommands
             return 1;
         }
         Shape shape = theDI.GetShape(a[1]);
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return 1;
         }
@@ -598,7 +598,7 @@ internal static class SWDRAWShapeAnalysisCommands
         }
 
         Shape source = theDI.GetShape(a[1]);
-        if (source.IsNull)
+        if (source.IsDefault)
         {
             di.Append("Error : unknown shape ").Append(a[1]).Append("\n");
             return 1;
@@ -677,7 +677,7 @@ internal static class SWDRAWShapeAnalysisCommands
             return 1;
         }
         Shape shape = theDI.GetShape(a[1]);
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return 1;
         }
@@ -721,12 +721,12 @@ internal static class SWDRAWShapeAnalysisCommands
             return 1;
         }
         Shape shape = theDI.GetShape(a[1]);
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             di.Append("Shape is not defined\n");
             return 1;
         }
-        if (shape.Type != ShapeType.Wire)
+        if (shape.Type != ShapeKind.Wire)
         {
             di.Append("invalid type of argument\n");
             return 1;
@@ -747,7 +747,7 @@ internal static class SWDRAWShapeAnalysisCommands
 
         // Get wire.
         Shape wire = theDI.GetShape(argv[1]);
-        if (wire.IsNull || wire.Type != ShapeType.Wire)
+        if (wire.IsDefault || wire.Type != ShapeKind.Wire)
         {
             di.Append("A null shape or not a wire is used.\n");
             return 2;
@@ -758,7 +758,7 @@ internal static class SWDRAWShapeAnalysisCommands
         if (argc > 2)
         {
             face = theDI.GetShape(argv[2]);
-            if (face.IsNull || face.Type != ShapeType.Face)
+            if (face.IsDefault || face.Type != ShapeKind.Face)
             {
                 di.Append("A null shape or not a face is used.\n");
                 return 3;
@@ -766,7 +766,7 @@ internal static class SWDRAWShapeAnalysisCommands
         }
 
         // If the face is null, make a plane inside the wire.
-        if (face.IsNull)
+        if (face.IsDefault)
         {
             var mkFace = new MakeFace(ShapeCasts.Wire(wire), true);
             if (mkFace.IsDone)
@@ -805,7 +805,7 @@ internal static class SWDRAWShapeAnalysisCommands
 
         // Get edge.
         Shape edge = theDI.GetShape(argv[1]);
-        if (edge.IsNull || edge.Type != ShapeType.Edge)
+        if (edge.IsDefault || edge.Type != ShapeKind.Edge)
         {
             di.Append("A null shape or not an edge is used.\n");
             return 2;
@@ -816,7 +816,7 @@ internal static class SWDRAWShapeAnalysisCommands
         if (argc == 3)
         {
             face = theDI.GetShape(argv[2]);
-            if (face.IsNull || face.Type != ShapeType.Face)
+            if (face.IsDefault || face.Type != ShapeKind.Face)
             {
                 di.Append("A null shape or not a face is used.\n");
                 return 3;
@@ -843,7 +843,7 @@ internal static class SWDRAWShapeAnalysisCommands
             di.Append("Edge doesn't have a 3d-curve\n");
         }
 
-        if (!face.IsNull)
+        if (!face.IsDefault)
         {
             // Curve 2D.
             if (analyser.HasPCurve(ShapeCasts.Edge(edge), ShapeCasts.Face(face)))
@@ -884,13 +884,13 @@ internal static class SWDRAWShapeAnalysisCommands
             return 1;
         }
         Shape sh = theDI.GetShape(a[2]);
-        if (sh.IsNull)
+        if (sh.IsDefault)
         {
             return 1;
         }
-        ShapeType aShType = sh.Type;
-        if (aShType != ShapeType.Shell && aShType != ShapeType.Face
-            && aShType != ShapeType.Edge && aShType != ShapeType.Wire)
+        ShapeKind aShType = sh.Type;
+        if (aShType != ShapeKind.Shell && aShType != ShapeKind.Face
+            && aShType != ShapeKind.Edge && aShType != ShapeKind.Wire)
         {
             di.Append("Wrong shape type, shape can be shell or face or edge or wire\n");
             return 1;
@@ -927,7 +927,7 @@ internal static class SWDRAWShapeAnalysisCommands
 
         // get sample target for edge and wire
         var aSampleSurf = new SurfaceAdaptor();
-        if (n > 5 && (sh.Type == ShapeType.Edge || sh.Type == ShapeType.Wire))
+        if (n > 5 && (sh.Type == ShapeKind.Edge || sh.Type == ShapeKind.Wire))
         {
             Surface? aGSurf = DrawTrSurf.GetSurface(theDI, a[5]);
             if (aGSurf is null)
@@ -1025,12 +1025,12 @@ internal static class SWDRAWShapeAnalysisCommands
             return 1;
         }
         Shape sh = theDI.GetShape(a[2]);
-        if (sh.IsNull)
+        if (sh.IsDefault)
         {
             return 1;
         }
-        ShapeType aShType = sh.Type;
-        if (aShType != ShapeType.Wire && aShType != ShapeType.Edge)
+        ShapeKind aShType = sh.Type;
+        if (aShType != ShapeKind.Wire && aShType != ShapeKind.Edge)
         {
             di.Append("Wrong shape type, shape can be wire or an edge \n");
             return 1;

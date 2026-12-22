@@ -9,7 +9,7 @@ namespace Kerf.Engine.Topology;
 internal class TSolid : TShape
 {
     /// <summary>An empty TSolid.</summary>
-    public TSolid() : base(global::Kerf.Topology.ShapeType.Solid)
+    public TSolid() : base(global::Kerf.Topology.ShapeKind.Solid)
     {
         Orientable(false);
     }

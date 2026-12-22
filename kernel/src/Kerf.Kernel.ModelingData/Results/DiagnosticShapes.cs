@@ -78,7 +78,7 @@ public static class DiagnosticShapes
 /// <typeparam name="TShape">The shape's type: <see cref="Shape"/> or one of the eight typed shapes.</typeparam>
 /// <param name="Shape">The shape built.</param>
 /// <param name="History">What the operation did to its inputs' sub-shapes.</param>
-public sealed record Built<TShape>(TShape Shape, ShapeHistory History) where TShape : struct, IShape<TShape>
+public sealed record ShapeWithHistory<TShape>(TShape Shape, ShapeHistory History) where TShape : struct, IShape<TShape>
 {
     /// <summary>The history; never null.</summary>
     public ShapeHistory History
@@ -88,7 +88,7 @@ public sealed record Built<TShape>(TShape Shape, ShapeHistory History) where TSh
     } = History ?? throw new KernelArgumentNullException(nameof(History));
 
     /// <summary>The shape built.</summary>
-    public static implicit operator TShape(Built<TShape> built)
+    public static implicit operator TShape(ShapeWithHistory<TShape> built)
     {
         KernelArgumentNullException.ThrowIfNull(built);
         return built.Shape;

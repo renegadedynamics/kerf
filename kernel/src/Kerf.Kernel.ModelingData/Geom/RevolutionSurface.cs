@@ -33,7 +33,7 @@ public sealed class RevolutionSurface : SweptSurface
     /// </summary>
     public RevolutionSurface(Curve3D curve, in Axis3D axis)
     {
-        _loc = axis.Location;
+        _loc = axis.Origin;
         _direction = axis.Direction;
         SetBasisCurve(curve);
     }
@@ -74,7 +74,7 @@ public sealed class RevolutionSurface : SweptSurface
         CheckMutable();
         ClearEvalRepresentation();
         _direction = a1.Direction;
-        _loc = a1.Location;
+        _loc = a1.Origin;
     }
 
     /// <summary>Changes the direction of the axis of revolution.</summary>
@@ -127,7 +127,7 @@ public sealed class RevolutionSurface : SweptSurface
     }
 
     /// <summary>A copy whose axis of revolution passes through P.</summary>
-    public RevolutionSurface WithLocation(in Point3D point)
+    public RevolutionSurface WithOrigin(in Point3D point)
     {
         RevolutionSurface copy = (RevolutionSurface)Copy();
         copy.SetLocation(point);
@@ -138,11 +138,11 @@ public sealed class RevolutionSurface : SweptSurface
     public Axis3D Axis => new Axis3D(_loc, _direction);
 
     /// <summary>The location point of the axis of revolution.</summary>
-    public Point3D Location => _loc;
+    public Point3D Origin => _loc;
 
     /// <summary>Not implemented in OCCT.</summary>
     /// <exception cref="MethodNotImplementedException">Always.</exception>
-    public Frame3D ReferencePlane
+    public Frame3D ReferenceFrame
     {
         get
         {
@@ -184,7 +184,7 @@ public sealed class RevolutionSurface : SweptSurface
     {
         GeneralTransform2D t2 = new GeneralTransform2D();
         Axis2D axis = new Axis2D(Constants.Origin2d(), Constants.DX2d());
-        t2 = t2.WithAffinity(axis, _basisCurve!.ParametricTransformation(transform));
+        t2 = t2.WithScaleAlong(axis, _basisCurve!.ParametricTransformation(transform));
         return t2;
     }
 
@@ -221,7 +221,7 @@ public sealed class RevolutionSurface : SweptSurface
     public sealed override bool IsVPeriodic => _basisCurve!.IsPeriodic;
 
     /// <summary>The U iso-curve: a copy of the basis curve rotated by U.</summary>
-    public sealed override Curve3D UIso(double u)
+    public sealed override Curve3D UIsoCurve(double u)
     {
         Curve3D c = (Curve3D)_basisCurve!.Copy();
         Axis3D rotAxis = new Axis3D(_loc, _direction);
@@ -230,7 +230,7 @@ public sealed class RevolutionSurface : SweptSurface
     }
 
     /// <summary>The V iso-curve: the circle described by the point of parameter V of the basis curve.</summary>
-    public sealed override Curve3D VIso(double v)
+    public sealed override Curve3D VIsoCurve(double v)
     {
         CircleCurve3D circ;
         Point3D pc = _basisCurve!.Value(v);

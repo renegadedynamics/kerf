@@ -24,7 +24,7 @@ public static class SketchValues
     /// On <c>sketching.ambiguous</c>: how far, in millimetres, the positions where the curves touch may be from where they
     /// truly touch, the equations being met only within the tolerance there. Carried where it can be judged (not where the
     /// constraints cross, whose warning says it can't). On <c>sketching.other-answer-near</c>: the distance asked
-    /// (<see cref="SketchSolveOptions.OtherAnswerWithin"/>).
+    /// (<see cref="SketchSolveOptions.AlternativeSolutionDistance"/>).
     /// </summary>
     public const string Within = "within";
 

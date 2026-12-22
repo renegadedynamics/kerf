@@ -386,7 +386,7 @@ internal sealed class TangentialDeflection
             case BSplineCurve:
             {
                 BSplineCurve3D bs = c.BSpline();
-                if (bs.PoleCount == 2)
+                if (bs.ControlPointCount == 2)
                 {
                     PerformLinear(c);
                 }
@@ -399,7 +399,7 @@ internal sealed class TangentialDeflection
             case BezierCurve:
             {
                 BezierCurve3D bz = c.Bezier();
-                if (bz.PoleCount == 2)
+                if (bz.ControlPointCount == 2)
                 {
                     PerformLinear(c);
                 }
@@ -842,7 +842,7 @@ internal sealed class TangentialDeflection
             {
                 if (umax - u1 > _uTol && u2 - umax > _uTol)
                 {
-                    if (p1.SquareDistanceTo(middlePoint) > minLen2 && p2.SquareDistanceTo(middlePoint) > minLen2)
+                    if (p1.DistanceSquaredTo(middlePoint) > minLen2 && p2.DistanceSquaredTo(middlePoint) > minLen2)
                     {
                         _parameters.InsertAfter(i, umax);
                         _points.InsertAfter(i, middlePoint);
@@ -1025,7 +1025,7 @@ internal sealed class TangentialDeflection
             case BSplineCurve:
             {
                 BSplineCurve2D bs = c.BSpline();
-                if (bs.PoleCount == 2)
+                if (bs.ControlPointCount == 2)
                 {
                     PerformLinear(c);
                 }
@@ -1038,7 +1038,7 @@ internal sealed class TangentialDeflection
             case BezierCurve:
             {
                 BezierCurve2D bz = c.Bezier();
-                if (bz.PoleCount == 2)
+                if (bz.ControlPointCount == 2)
                 {
                     PerformLinear(c);
                 }
@@ -1481,7 +1481,7 @@ internal sealed class TangentialDeflection
             {
                 if (umax - u1 > _uTol && u2 - umax > _uTol)
                 {
-                    if (p1.SquareDistanceTo(middlePoint) > minLen2 && p2.SquareDistanceTo(middlePoint) > minLen2)
+                    if (p1.DistanceSquaredTo(middlePoint) > minLen2 && p2.DistanceSquaredTo(middlePoint) > minLen2)
                     {
                         _parameters.InsertAfter(i, umax);
                         _points.InsertAfter(i, middlePoint);

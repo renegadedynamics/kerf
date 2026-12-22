@@ -11,7 +11,7 @@ namespace Kerf.Topology;
 /// <remarks>
 /// <para>
 /// While anything else holds the shape's data (a shape of it, here or moved), <see cref="TryGetShape"/> gives the shape back,
-/// <see cref="Shape.IsEqual"/> to the one it was made from. Once nothing does, it gives nothing; and then no shape anyone
+/// <see cref="Shape.IsSameAndOriented"/> to the one it was made from. Once nothing does, it gives nothing; and then no shape anyone
 /// holds can be <see cref="Shape.IsSame"/> as it, so a comparison with what is held answers as the shape itself would have.
 /// It may give the shape back for a while after the last holder lets go, until the runtime collects it.
 /// </para>

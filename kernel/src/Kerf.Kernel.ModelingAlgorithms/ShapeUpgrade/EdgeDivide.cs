@@ -75,7 +75,7 @@ internal class EdgeDivide : UpgradeTool
         // assume that if seam-edge, its pcurve1 and pcurve2 has the same split knots !!!
         double f2d = 0.0, l2d = 0.0;
         Curve2D? pcurve1 = null;
-        if (!_face.IsNull)
+        if (!_face.IsDefault)
         { // process free edges
             var sae = new EdgeAnalysis();
             sae.PCurve(anEdge, _face, out pcurve1, out f2d, out l2d, false);

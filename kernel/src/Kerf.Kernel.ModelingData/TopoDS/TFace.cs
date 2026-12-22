@@ -9,7 +9,7 @@ namespace Kerf.Engine.Topology;
 internal class TFace : TShape
 {
     /// <summary>An empty TFace.</summary>
-    public TFace() : base(global::Kerf.Topology.ShapeType.Face)
+    public TFace() : base(global::Kerf.Topology.ShapeKind.Face)
     {
     }
 

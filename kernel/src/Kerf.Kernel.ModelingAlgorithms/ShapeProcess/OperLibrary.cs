@@ -69,7 +69,7 @@ internal static class OperLibrary
         Shape sf = s.Oriented(Forward);
 
         // Process COMPOUNDs separately in order to handle sharing in assemblies
-        if (sf.Type == ShapeType.Compound)
+        if (sf.Type == ShapeKind.Compound)
         {
             bool locModified = false;
             var c = new Compound();

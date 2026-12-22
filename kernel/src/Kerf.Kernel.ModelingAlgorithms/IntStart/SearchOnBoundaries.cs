@@ -410,7 +410,7 @@ internal class SearchOnBoundaries<TheSOBTool, TheFunction, ThePathPoint, TheSegm
         if (typeQuad == SurfaceKind.Cone)
         {
             Cone3D cone = quadric.Cone();
-            double semiAngle = Math.Abs(cone.SemiAngle);
+            double semiAngle = Math.Abs(cone.SemiAngle.Radians);
             if (semiAngle < 0.02 || semiAngle > 1.55)
             {
                 return true;

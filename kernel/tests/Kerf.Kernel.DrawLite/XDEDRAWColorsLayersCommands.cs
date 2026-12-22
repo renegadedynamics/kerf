@@ -121,7 +121,7 @@ internal static class XDEDRAWColorsLayersCommands
         if (aLabel.IsNull)
         {
             aShape = theDI.GetShape(argv[2]);
-            if (aShape.IsNull)
+            if (aShape.IsDefault)
             {
                 return fail(theDI, "Syntax error: " + argv[2] + " is not a label nor shape");
             }
@@ -319,7 +319,7 @@ internal static class XDEDRAWColorsLayersCommands
             return 0;
         }
         Shape aShape = theDI.GetShape(argv[2]);
-        if (aShape.IsNull)
+        if (aShape.IsDefault)
         {
             return fail(theDI, "Syntax error: " + argv[2] + " is not a label nor shape");
         }
@@ -338,7 +338,7 @@ internal static class XDEDRAWColorsLayersCommands
         if (aLabel.IsNull)
         {
             Shape aShape = theDI.GetShape(theArg);
-            if (!aShape.IsNull)
+            if (!aShape.IsDefault)
             {
                 aLabel = theDoc.FindShape(aShape, true);
             }
@@ -414,7 +414,7 @@ internal static class XDEDRAWColorsLayersCommands
             return aLabel;
         }
         Shape aShape = theDI.GetShape(theArg);
-        return !aShape.IsNull && theDoc.Search(aShape, out Label aFound) ? aFound : default;
+        return !aShape.IsDefault && theDoc.Search(aShape, out Label aFound) ? aFound : default;
     }
 
     private static int addLayer(DrawInterpreter theDI, DrawResult di, IReadOnlyList<string> argv)
@@ -492,7 +492,7 @@ internal static class XDEDRAWColorsLayersCommands
         {
             aDoc.SetLayer(aLabel, argv[3], shapeInOneLayer);
         }
-        else if (!isLabel && !theDI.GetShape(argv[2]).IsNull)
+        else if (!isLabel && !theDI.GetShape(argv[2]).IsDefault)
         {
             // XCAFDoc_LayerTool::SetLayer (shape, name) adds the layer before searching the shape
             aDoc.AddLayer(argv[3]);
@@ -732,7 +732,7 @@ internal static class XDEDRAWColorsLayersCommands
         if (aLabel.IsNull)
         {
             Shape aShape = theDI.GetShape(theArg);
-            if (!aShape.IsNull)
+            if (!aShape.IsDefault)
             {
                 aLabel = theDoc.FindShape(aShape);
             }
@@ -757,7 +757,7 @@ internal static class XDEDRAWColorsLayersCommands
         if (aLabel.IsNull)
         {
             aShape = theDI.GetShape(argv[2]);
-            if (!aShape.IsNull)
+            if (!aShape.IsDefault)
             {
                 aLabel = aDoc.FindShape(aShape);
             }

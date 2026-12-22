@@ -54,7 +54,7 @@ internal class NurbsConvert : ModifyShape
     private void CorrectVertexTol()
     {
         var initVertices = new HashSet<Shape>(ShapeHasher.Instance);
-        var exp = new Explorer(_initialShape, ShapeType.Vertex);
+        var exp = new Explorer(_initialShape, ShapeKind.Vertex);
         for (; exp.More(); exp.Next())
         {
             initVertices.Add(exp.Current());
@@ -116,7 +116,7 @@ internal class NurbsConvert : ModifyShape
 
     internal override Shape InternalModifiedShape(in Shape s)
     {
-        if (s.Type == ShapeType.Vertex)
+        if (s.Type == ShapeKind.Vertex)
         {
             if (_vtxToReplace.ContainsKey(s))
             {
@@ -137,7 +137,7 @@ internal class NurbsConvert : ModifyShape
     internal override NCollection_List<Shape> InternalModified(in Shape f)
     {
         _generated.Clear();
-        if (f.Type == ShapeType.Vertex)
+        if (f.Type == ShapeKind.Vertex)
         {
             if (_vtxToReplace.ContainsKey(f))
             {

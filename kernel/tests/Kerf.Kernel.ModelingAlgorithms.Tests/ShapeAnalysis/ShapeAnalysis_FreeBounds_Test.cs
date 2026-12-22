@@ -9,7 +9,7 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -82,7 +82,7 @@ public class ShapeAnalysis_FreeBoundsTest
         {
             Shape aWire = theResult.Value(i);
             int aNbWireEdges = 0;
-            for (var anExp = new Explorer(aWire, ShapeType.Edge); anExp.More(); anExp.Next())
+            for (var anExp = new Explorer(aWire, ShapeKind.Edge); anExp.More(); anExp.Next())
             {
                 ++aNbEdges;
                 ++aNbWireEdges;
@@ -274,12 +274,12 @@ public class ShapeAnalysis_FreeBoundsTest
         Compound anOpen = aFreeBounds.GetOpenWires();
 
         int aNbClosed = 0;
-        for (var anExp = new Explorer(aClosed, ShapeType.Wire); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aClosed, ShapeKind.Wire); anExp.More(); anExp.Next())
         {
             ++aNbClosed;
         }
         int aNbOpen = 0;
-        for (var anExp = new Explorer(anOpen, ShapeType.Wire); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(anOpen, ShapeKind.Wire); anExp.More(); anExp.Next())
         {
             ++aNbOpen;
         }

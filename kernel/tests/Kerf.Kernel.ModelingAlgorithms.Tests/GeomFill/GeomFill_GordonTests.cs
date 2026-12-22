@@ -26,7 +26,7 @@ public class GeomFill_GordonTests
     }
 
     private static string Snapshot(BSplineCurve3D theCurve) =>
-        string.Join(";", theCurve.Poles.ToArray().Select(p => p.ToString()))
+        string.Join(";", theCurve.ControlPoints.ToArray().Select(p => p.ToString()))
         + "|" + string.Join(";", theCurve.Knots.ToArray()) + "|" + theCurve.Degree + "|" + theCurve.IsPeriodic;
 
     [Fact]
@@ -192,7 +192,7 @@ public class GeomFill_GordonTests
         }
         // the curve itself is not changed
         Assert.Equal(1.0, aCurve.LastParameter);
-        Assert.Equal(3, aCurve.PoleCount);
+        Assert.Equal(3, aCurve.ControlPointCount);
     }
 
     [Fact]
@@ -236,7 +236,7 @@ public class GeomFill_GordonTests
         // a second Perform from the same seeds gives the same poles
         BSplineSurface aCopy = (BSplineSurface)aSurface.Copy();
         aGordon.Perform();
-        Assert.Equal(aCopy.Poles.Values.ToArray(), aGordon.Surface().Poles.Values.ToArray());
+        Assert.Equal(aCopy.ControlPoints.Values.ToArray(), aGordon.Surface().ControlPoints.Values.ToArray());
     }
 
     [Fact]

@@ -18,7 +18,7 @@ internal static class ShapeCasts
     /// <exception cref="TypeMismatchException">The shape is neither null nor of type VERTEX.</exception>
     public static Vertex Vertex(in Shape shape)
     {
-        Standard_TypeMismatch_Raise_if(shape.IsNull ? false : shape.Type != ShapeType.Vertex,
+        Standard_TypeMismatch_Raise_if(shape.IsDefault ? false : shape.Type != ShapeKind.Vertex,
                                        "TopoDS::Vertex");
         return new Vertex(shape.TShape(), shape.Placement, shape.Orientation);
     }
@@ -27,7 +27,7 @@ internal static class ShapeCasts
     /// <exception cref="TypeMismatchException">The shape is neither null nor of type EDGE.</exception>
     public static Edge Edge(in Shape shape)
     {
-        Standard_TypeMismatch_Raise_if(shape.IsNull ? false : shape.Type != ShapeType.Edge,
+        Standard_TypeMismatch_Raise_if(shape.IsDefault ? false : shape.Type != ShapeKind.Edge,
                                        "TopoDS::Edge");
         return new Edge(shape.TShape(), shape.Placement, shape.Orientation);
     }
@@ -36,7 +36,7 @@ internal static class ShapeCasts
     /// <exception cref="TypeMismatchException">The shape is neither null nor of type WIRE.</exception>
     public static Wire Wire(in Shape shape)
     {
-        Standard_TypeMismatch_Raise_if(shape.IsNull ? false : shape.Type != ShapeType.Wire,
+        Standard_TypeMismatch_Raise_if(shape.IsDefault ? false : shape.Type != ShapeKind.Wire,
                                        "TopoDS::Wire");
         return new Wire(shape.TShape(), shape.Placement, shape.Orientation);
     }
@@ -45,7 +45,7 @@ internal static class ShapeCasts
     /// <exception cref="TypeMismatchException">The shape is neither null nor of type FACE.</exception>
     public static Face Face(in Shape shape)
     {
-        Standard_TypeMismatch_Raise_if(shape.IsNull ? false : shape.Type != ShapeType.Face,
+        Standard_TypeMismatch_Raise_if(shape.IsDefault ? false : shape.Type != ShapeKind.Face,
                                        "TopoDS::Face");
         return new Face(shape.TShape(), shape.Placement, shape.Orientation);
     }
@@ -54,7 +54,7 @@ internal static class ShapeCasts
     /// <exception cref="TypeMismatchException">The shape is neither null nor of type SHELL.</exception>
     public static Shell Shell(in Shape shape)
     {
-        Standard_TypeMismatch_Raise_if(shape.IsNull ? false : shape.Type != ShapeType.Shell,
+        Standard_TypeMismatch_Raise_if(shape.IsDefault ? false : shape.Type != ShapeKind.Shell,
                                        "TopoDS::Shell");
         return new Shell(shape.TShape(), shape.Placement, shape.Orientation);
     }
@@ -63,25 +63,25 @@ internal static class ShapeCasts
     /// <exception cref="TypeMismatchException">The shape is neither null nor of type SOLID.</exception>
     public static Solid Solid(in Shape shape)
     {
-        Standard_TypeMismatch_Raise_if(shape.IsNull ? false : shape.Type != ShapeType.Solid,
+        Standard_TypeMismatch_Raise_if(shape.IsDefault ? false : shape.Type != ShapeKind.Solid,
                                        "TopoDS::Solid");
         return new Solid(shape.TShape(), shape.Placement, shape.Orientation);
     }
 
     /// <summary>Casts <paramref name="shape"/> to a TopoDS_CompSolid.</summary>
     /// <exception cref="TypeMismatchException">The shape is neither null nor of type COMPSOLID.</exception>
-    public static CompSolid CompSolid(in Shape shape)
+    public static CompositeSolid CompSolid(in Shape shape)
     {
-        Standard_TypeMismatch_Raise_if(shape.IsNull ? false : shape.Type != ShapeType.CompSolid,
-                                       "TopoDS::CompSolid");
-        return new CompSolid(shape.TShape(), shape.Placement, shape.Orientation);
+        Standard_TypeMismatch_Raise_if(shape.IsDefault ? false : shape.Type != ShapeKind.CompositeSolid,
+                                       "TopoDS::CompositeSolid");
+        return new CompositeSolid(shape.TShape(), shape.Placement, shape.Orientation);
     }
 
     /// <summary>Casts <paramref name="shape"/> to a TopoDS_Compound.</summary>
     /// <exception cref="TypeMismatchException">The shape is neither null nor of type COMPOUND.</exception>
     public static Compound Compound(in Shape shape)
     {
-        Standard_TypeMismatch_Raise_if(shape.IsNull ? false : shape.Type != ShapeType.Compound,
+        Standard_TypeMismatch_Raise_if(shape.IsDefault ? false : shape.Type != ShapeKind.Compound,
                                        "TopoDS::Compound");
         return new Compound(shape.TShape(), shape.Placement, shape.Orientation);
     }
@@ -109,7 +109,7 @@ internal static class ShapeCasts
     internal static ref Shape AsShapeRef(ref Solid shape) => ref Unsafe.As<Solid, Shape>(ref shape);
 
     /// <summary>A TopoDS_Shape reference to the TopoDS_CompSolid variable, for a C++ non-const TopoDS_Shape&amp; argument.</summary>
-    internal static ref Shape AsShapeRef(ref CompSolid shape) => ref Unsafe.As<CompSolid, Shape>(ref shape);
+    internal static ref Shape AsShapeRef(ref CompositeSolid shape) => ref Unsafe.As<CompositeSolid, Shape>(ref shape);
 
     /// <summary>A TopoDS_Shape reference to the TopoDS_Compound variable, for a C++ non-const TopoDS_Shape&amp; argument.</summary>
     internal static ref Shape AsShapeRef(ref Compound shape) => ref Unsafe.As<Compound, Shape>(ref shape);

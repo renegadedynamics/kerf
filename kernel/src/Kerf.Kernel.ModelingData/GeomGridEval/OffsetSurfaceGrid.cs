@@ -44,7 +44,7 @@ internal sealed class OffsetSurfaceGrid : GeomGridEvalGrid.ISurfaceEvaluator
     {
         if (_geom is not null)
         {
-            Surface? equivSurf = _geom.Surface();
+            Surface? equivSurf = _geom.EquivalentSurface();
             if (equivSurf is not null && !ReferenceEquals(equivSurf, _geom))
             {
                 return equivSurf;

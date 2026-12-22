@@ -71,7 +71,7 @@ internal sealed class MakeLin2d : Root
     // OCCT: documented as on the right for a positive distance; the code offsets along the left normal
     public MakeLin2d(in Line2D line, double dist)
     {
-        Point2D point = new(line.Location.XY() + dist * new Xy(-line.Direction.Y, line.Direction.X));
+        Point2D point = new(line.Origin.XY() + dist * new Xy(-line.Direction.Y, line.Direction.X));
         _theLin2d = new Line2D(point, line.Direction);
         _theError = Done;
     }

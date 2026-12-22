@@ -36,7 +36,7 @@ public class DrawRemoveFeaturesCommandsTests(ITestOutputHelper output) : ICorpus
         Shape aShape = new Cut(new MakeBox(10.0, 10.0, 10.0).Shape(), aTool).Shape();
         i.SetShape("s", aShape);
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(aShape, ShapeType.Face, aMap);
+        Exploration.MapShapes(aShape, ShapeKind.Face, aMap);
         Shape aHole = aMap
                                        .First(f => Tool.Surface(ShapeCasts.Face(f)) is CylindricalSurface);
         i.SetShape("f", aHole);
@@ -136,19 +136,19 @@ public class DrawRemoveFeaturesCommandsTests(ITestOutputHelper output) : ICorpus
             i.Eval("rename removefeatures __capture_removefeatures");
             i.Register("removefeatures", (theDI, a) =>
             {
-                if (a.Count >= 4 && theDI.GetShape(a[2]) is { } anInput && !anInput.IsNull)
+                if (a.Count >= 4 && theDI.GetShape(a[2]) is { } anInput && !anInput.IsDefault)
                 {
                     var aFaces = new IndexedSet<Shape>(ShapeHasher.Instance);
-                    Exploration.MapShapes(anInput, ShapeType.Face, aFaces);
+                    Exploration.MapShapes(anInput, ShapeKind.Face, aFaces);
                     List<int> anIndices = [];
                     for (int k = 3; k < a.Count; ++k)
                     {
                         Shape aFeature = theDI.GetShape(a[k]);
-                        if (aFeature.IsNull)
+                        if (aFeature.IsDefault)
                         {
                             continue;
                         }
-                        for (Explorer anExp = new(aFeature, ShapeType.Face); anExp.More(); anExp.Next())
+                        for (Explorer anExp = new(aFeature, ShapeKind.Face); anExp.More(); anExp.Next())
                         {
                             anIndices.Add(aFaces.IndexOf(anExp.Current()) + 1);
                         }

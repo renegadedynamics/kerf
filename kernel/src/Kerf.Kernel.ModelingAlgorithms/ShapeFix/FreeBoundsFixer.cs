@@ -128,7 +128,7 @@ internal sealed class FreeBoundsFixer
             _edges.Nullify();
             FreeBounds.InternalDispatchWires(newwires, ref _wires, ref _edges);
 
-            for (var exp = new Explorer(_shape, ShapeType.Edge); exp.More(); exp.Next())
+            for (var exp = new Explorer(_shape, ShapeKind.Edge); exp.More(); exp.Next())
             {
                 Edge edge = ShapeCasts.Edge(exp.Current());
                 // OCCT removes and adds vertices of the edge while iterating over them (reading a freed list node);
@@ -164,8 +164,8 @@ internal sealed class FreeBoundsFixer
         if (overlay is not null)
         {
             _shape = overlay.Finish(_shape, [_wires, _edges]);
-            _wires = _wires.IsNull ? _wires : ShapeCasts.Compound(overlay.Final(_wires));
-            _edges = _edges.IsNull ? _edges : ShapeCasts.Compound(overlay.Final(_edges));
+            _wires = _wires.IsDefault ? _wires : ShapeCasts.Compound(overlay.Final(_wires));
+            _edges = _edges.IsDefault ? _edges : ShapeCasts.Compound(overlay.Final(_edges));
         }
         return true;
     }

@@ -29,7 +29,7 @@ internal class BrepTransferReader
         _filest = 0;
         _newpr = false;
         _shapes = new NCollection_HSequence<Shape>();
-        _transi = new NCollection_HSequence<Transient>();
+        _transi = new NCollection_HSequence<ITransient>();
     }
 
     /// <summary>Records the protocol to be used for read and transfer roots.</summary>
@@ -175,7 +175,7 @@ internal class BrepTransferReader
         for (int i = 1; i <= nb; i++)
         {
             Transient? ent = _proc.Root(i);
-            Transient? res = _proc.FindTransient(ent);
+            ITransient? res = _proc.FindTransient(ent);
             if (res is not null)
             {
                 _transi.Append(res);
@@ -374,13 +374,13 @@ internal class BrepTransferReader
     }
 
     /// <summary>Returns the complete list of produced Transient Results.</summary>
-    public NCollection_HSequence<Transient> Transients()
+    public NCollection_HSequence<ITransient> Transients()
     {
         return _transi;
     }
 
     /// <summary>Returns a Transient Root Result, given its rank (by default the first one).</summary>
-    public Transient? Transient(int num = 1)
+    public ITransient? Transient(int num = 1)
     {
         return _transi.Value(num);
     }
@@ -433,5 +433,5 @@ internal class BrepTransferReader
     private int _filest;
     private bool _newpr;
     private readonly NCollection_HSequence<Shape> _shapes;
-    private readonly NCollection_HSequence<Transient> _transi;
+    private readonly NCollection_HSequence<ITransient> _transi;
 }

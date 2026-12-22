@@ -67,7 +67,7 @@ internal sealed class GeometryMakeCircle : GeometryRoot
         StepAxis2Placement2d ax2Step;
         double rayon;
 
-        MakeAxis2Placement2d mkAxis2 = new MakeAxis2Placement2d(c2d.Position, localFactors);
+        MakeAxis2Placement2d mkAxis2 = new MakeAxis2Placement2d(c2d.Frame, localFactors);
         ax2Step = mkAxis2.Value();
         rayon = c2d.Radius;
         ax2.SetValue(ax2Step);
@@ -90,7 +90,7 @@ internal sealed class GeometryMakeCircle : GeometryRoot
         StepAxis2Placement3d ax2Step;
         double rayon;
 
-        Axis2Placement3dMaker mkAxis2 = new Axis2Placement3dMaker(c.Position, localFactors);
+        Axis2Placement3dMaker mkAxis2 = new Axis2Placement3dMaker(c.Frame, localFactors);
         ax2Step = mkAxis2.Value();
         rayon = c.Radius;
         ax2.SetValue(ax2Step);

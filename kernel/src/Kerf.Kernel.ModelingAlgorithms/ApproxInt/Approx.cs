@@ -8,7 +8,7 @@ using Kerf.Engine.Intersection.Implicit;
 using Kerf.Engine.Intersection.Walking;
 using Kerf.Geometry;
 using static Kerf.Engine.Approximation.Constraint;
-using static Kerf.Geometry.ParametrizationType;
+using static Kerf.Geometry.ParametrizationKind;
 using static Kerf.Geometry.SurfaceKind;
 
 namespace Kerf.Engine.Intersection.Approximation;
@@ -100,7 +100,7 @@ internal class Approx<ThePSurface, ThePSurfaceTool, TheWLine>
         public double Xo, Yo, Zo, U1o, V1o, U2o, V2o;
         public bool ApproxXYZ, ApproxU1V1, ApproxU2V2;
         public int indicemin, indicemax, NbPntMax;
-        public global::Kerf.Geometry.ParametrizationType parametrization;
+        public global::Kerf.Geometry.ParametrizationKind parametrization;
     }
 
     private readonly BSplComputeLine<global::Kerf.Engine.Intersection.Approximation.MultiLine<TheWLine>, MultiLineTool<TheWLine>>
@@ -169,7 +169,7 @@ internal class Approx<ThePSurface, ThePSurfaceTool, TheWLine>
     /// for the parametrisation <paramref name="par"/>, from 0 to 1, in <paramref name="theParameters"/>.
     /// </summary>
     public static void Parameters(global::Kerf.Engine.Intersection.Approximation.MultiLine<TheWLine> line, int firstP, int lastP,
-                                  global::Kerf.Geometry.ParametrizationType par, math_Vector theParameters)
+                                  global::Kerf.Geometry.ParametrizationKind par, math_Vector theParameters)
     {
         int i, j, nbP2d, nbP3d;
         double dist;
@@ -226,13 +226,13 @@ internal class Approx<ThePSurface, ThePSurfaceTool, TheWLine>
                 for (j = 1; j <= nbP3d; j++)
                 {
                     Point3D p1 = tabP[j], p2 = tabPP[j];
-                    dist += p2.SquareDistanceTo(p1);
+                    dist += p2.DistanceSquaredTo(p1);
                 }
                 for (j = 1; j <= nbP2d; j++)
                 {
                     Point2D p12d = tabP2d[j], p22d = tabPP2d[j];
 
-                    dist += p22d.SquareDistanceTo(p12d);
+                    dist += p22d.DistanceSquaredTo(p12d);
                 }
 
                 dist = Math.Sqrt(dist);
@@ -481,7 +481,7 @@ internal class Approx<ThePSurface, ThePSurfaceTool, TheWLine>
     /// </summary>
     public void SetParameters(double tol3d, double tol2d, int degMin, int degMax, int nbIterMax, int nbPntMax = 30,
                               bool approxWithTangency = true,
-                              global::Kerf.Geometry.ParametrizationType parametrization = ChordLength)
+                              global::Kerf.Geometry.ParametrizationKind parametrization = ChordLength)
     {
         _data.NbPntMax = nbPntMax;
         _tol3d = tol3d / RatioTol;

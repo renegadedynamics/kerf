@@ -166,13 +166,13 @@ internal class Chamfer : GenChamfer
         nplan = _corde1.NPlan();
 
         _surf1.D1(u1, v1, out _, out Vector3D d1u1, out Vector3D d1v1);
-        nmF = d1u1.Crossed(d1v1);
+        nmF = d1u1.Cross(d1v1);
 
         _surf2.D1(u2, v2, out _, out Vector3D d1u2, out Vector3D d1v2);
-        nmL = d1u2.Crossed(d1v2);
+        nmL = d1u2.Cross(d1v2);
 
-        tgF = (nplan.Crossed(nmF)).Normalized();
-        tgL = (nplan.Crossed(nmL)).Normalized();
+        tgF = (nplan.Cross(nmF)).Normalized();
+        tgL = (nplan.Cross(nmL)).Normalized();
 
         if ((_choix == 2) || (_choix == 5))
         {

@@ -8,7 +8,7 @@ using Kerf.Engine.Measurement;
 using Kerf.Engine.Topology;
 using Kerf.Geometry;
 using Kerf.Topology;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepAlgoAPI;
 
@@ -40,10 +40,10 @@ public static class TKBool_BRepAlgoAPITests
         Solid aCutSolid = new();
         int aNbSolids = 0;
         Explorer anExp = new();
-        for (anExp.Init(aCut.Shape(), ShapeType.Solid); anExp.More(); anExp.Next())
+        for (anExp.Init(aCut.Shape(), ShapeKind.Solid); anExp.More(); anExp.Next())
         {
             Solid aSol = ShapeCasts.Solid(anExp.Current());
-            if (!aSol.IsNull)
+            if (!aSol.IsDefault)
             {
                 aCutSolid = aSol;
                 aNbSolids++;
@@ -129,10 +129,10 @@ public static class TKBool_BRepAlgoAPITests
 
             int aNbCommon = 0;
             Shape aFoundSolid = new();
-            for (anExp.Init(aCommon.Shape(), ShapeType.Solid); anExp.More(); anExp.Next())
+            for (anExp.Init(aCommon.Shape(), ShapeKind.Solid); anExp.More(); anExp.Next())
             {
                 Solid aSol = ShapeCasts.Solid(anExp.Current());
-                if (!aSol.IsNull)
+                if (!aSol.IsDefault)
                 {
                     aFoundSolid = aSol;
                     aNbCommon++;
@@ -191,11 +191,11 @@ public static class TKBool_BRepAlgoAPITests
             // Extract solid
             Solid aCutSolid = new();
             Explorer anExp = new();
-            for (anExp.Init(aCut.Shape(), ShapeType.Solid); anExp.More(); anExp.Next())
+            for (anExp.Init(aCut.Shape(), ShapeKind.Solid); anExp.More(); anExp.Next())
             {
                 aCutSolid = ShapeCasts.Solid(anExp.Current());
             }
-            Assert.False(aCutSolid.IsNull);
+            Assert.False(aCutSolid.IsDefault);
 
             // Surface area: outer box 6*900=5400, inner box adds 6*100=600 => total=6000
             Properties aSProps = new();
@@ -209,7 +209,7 @@ public static class TKBool_BRepAlgoAPITests
 
     private static void CheckResult(in Shape aResult, double theArea, double theTol)
     {
-        Assert.False(aResult.IsNull);
+        Assert.False(aResult.IsDefault);
 
         Properties aSProps = new();
         MassPropertiesBuilder.SurfaceProperties(aResult, aSProps);
@@ -354,7 +354,7 @@ public static class TKBool_BRepAlgoAPITests
 
             SectionOperation aSection = new(aCylinder, aSphere);
             Assert.True(aSection.IsDone);
-            Assert.False(aSection.Shape().IsNull);
+            Assert.False(aSection.Shape().IsDefault);
         }
     }
 }

@@ -89,7 +89,7 @@ internal sealed class MakePln : Root
     /// <summary>A plane parallel to Pl at the signed distance Dist (along its normal when positive).</summary>
     public MakePln(in Plane3D pl, double dist)
     {
-        Point3D center = new(pl.Location.XYZ() + dist * pl.Axis.Direction.XYZ());
+        Point3D center = new(pl.Origin.XYZ() + dist * pl.Axis.Direction.XYZ());
         _thePln = new Plane3D(new CoordinateSystem(center, pl.Axis.Direction, pl.XAxis.Direction));
         _theError = Done;
     }
@@ -104,7 +104,7 @@ internal sealed class MakePln : Root
     /// <summary>A plane through the location of Axis, normal to its direction.</summary>
     public MakePln(in Axis3D axis)
     {
-        _thePln = new Plane3D(axis.Location, axis.Direction);
+        _thePln = new Plane3D(axis.Origin, axis.Direction);
         _theError = Done;
     }
 

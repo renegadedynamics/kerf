@@ -34,7 +34,7 @@ internal sealed class ShapeSnapshot
         var anIndex = new Dictionary<TShape, int>(ReferenceEqualityComparer.Instance);
         aText.Append(CultureInfo.InvariantCulture, $"root {Ref(theShape, anIndex, anObjects)}\n");
         var aQueue = new Queue<TShape>();
-        if (!theShape.IsNull)
+        if (!theShape.IsDefault)
         {
             aQueue.Enqueue(theShape.TShape()!);
         }
@@ -108,7 +108,7 @@ internal sealed class ShapeSnapshot
 
     private static string Ref(in Shape theShape, Dictionary<TShape, int> theIndex, List<object?> theObjects)
     {
-        if (theShape.IsNull)
+        if (theShape.IsDefault)
         {
             return "null";
         }
@@ -124,7 +124,7 @@ internal sealed class ShapeSnapshot
         return $"T{anIndex} {theShape.Orientation} {Loc(theShape.Placement)}";
     }
 
-    private static string Loc(in Placement theLoc) => theLoc.IsIdentity ? "I" : theLoc.Transformation.ToString();
+    private static string Loc(in Placement theLoc) => theLoc.IsIdentity ? "I" : theLoc.Transform.ToString();
 
     /// <summary>
     /// Asserts that another shape graph has this one's values: the same structure, flags (apart from the frozen state),

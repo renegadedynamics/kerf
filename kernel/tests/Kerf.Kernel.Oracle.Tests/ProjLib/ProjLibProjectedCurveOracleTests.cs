@@ -51,10 +51,10 @@ public class ProjLibProjectedCurveOracleTests(ITestOutputHelper output)
         {
             using N.Geom2d_BSplineCurve aNB = N.Geom2d_BSplineCurve.DownCast(theN)!;
             theO.Same(aNB.Degree(), aPB.Degree, theWhat + " degree");
-            theO.Same(aNB.NbPoles(), aPB.PoleCount, theWhat + " poles");
+            theO.Same(aNB.NbPoles(), aPB.ControlPointCount, theWhat + " poles");
             theO.Same(aNB.NbKnots(), aPB.KnotCount, theWhat + " knots");
             theO.Same(aNB.IsRational(), aPB.IsRational, theWhat + " rational");
-            for (int i = 1; i <= aPB.PoleCount; i++)
+            for (int i = 1; i <= aPB.ControlPointCount; i++)
             {
                 using N.gp_Pnt2d aNP = aNB.Pole(i);
                 theO.Same(aNP, aPB.Pole(i), $"{theWhat} pole {i}");
@@ -144,7 +144,7 @@ public class ProjLibProjectedCurveOracleTests(ITestOutputHelper output)
         TrimmedCurve3D aTrimmedCurve = new(C3D, f, l, true, false);
 
         // Perform projection
-        Curve3D? ProjOnPlane = global::Kerf.Engine.Geometry.Projection.GeomProjLib.ProjectOnPlane(aTrimmedCurve, GP, GP.Position.Direction, true);
+        Curve3D? ProjOnPlane = global::Kerf.Engine.Geometry.Projection.GeomProjLib.ProjectOnPlane(aTrimmedCurve, GP, GP.CoordinateSystem.ZDirection, true);
 
         global::Kerf.Engine.Geometry.Adaptors.SurfaceAdaptor HS = new(GP);
         global::Kerf.Engine.Geometry.Adaptors.CurveAdaptor HC = new(ProjOnPlane!);

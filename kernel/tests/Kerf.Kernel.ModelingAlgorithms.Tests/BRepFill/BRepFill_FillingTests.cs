@@ -63,14 +63,14 @@ public class BRepFill_FillingTests
         aFilling.Build();
         Assert.True(aFilling.IsDone);
         Shape aFace = aFilling.Shape();
-        Assert.Equal(ShapeType.Face, aFace.Type);
+        Assert.Equal(ShapeKind.Face, aFace.Type);
         Assert.True(aFace.TShape()!.IsFrozen);
         Assert.True(new Analyzer(aFace).IsValid());
         Assert.True(aFilling.G0Error() < 1.0e-3, $"G0 {aFilling.G0Error()}");
         Assert.Equal(0.0, aFilling.G1Error());
 
         // four new edges on new vertices, each generated from a boundary edge
-        var anExp = new Explorer(aFace, ShapeType.Edge);
+        var anExp = new Explorer(aFace, ShapeKind.Edge);
         int aNb = 0;
         for (; anExp.More(); anExp.Next())
         {
@@ -127,7 +127,7 @@ public class BRepFill_FillingTests
         var aHalfCyl = aCylFace;
         Surface aSurf = Tool.Surface(aHalfCyl)!;
         // the two semicircles of the face (the edges along v = 0 and v = 10)
-        var anExp = new Explorer(aHalfCyl, ShapeType.Edge);
+        var anExp = new Explorer(aHalfCyl, ShapeKind.Edge);
         var aCircles = new List<Edge>();
         var aLines = new List<Edge>();
         for (; anExp.More(); anExp.Next())
@@ -172,7 +172,7 @@ public class BRepFill_FillingTests
             .Face();
         var aCircles = new List<Edge>();
         var aLines = new List<Edge>();
-        for (var anExp = new Explorer(aHalfCyl, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aHalfCyl, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Edge anEdge = ShapeCasts.Edge(anExp.Current());
             (new EdgeCurveAdaptor(anEdge).GetType() == CurveKind.Circle ? aCircles : aLines).Add(anEdge);
@@ -215,7 +215,7 @@ public class BRepFill_FillingTests
         var aFilling = new SurfaceFilling();
         aFilling.Build();
         Assert.False(aFilling.IsDone);
-        Assert.True(aFilling.Face().IsNull);
+        Assert.True(aFilling.Face().IsDefault);
         var aMaker = new MakeFilling();
         EngineAssert.Throws<NotDoneException>(() => aMaker.Shape());
     }

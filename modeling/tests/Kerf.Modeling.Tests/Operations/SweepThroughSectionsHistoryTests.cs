@@ -28,17 +28,17 @@ public class SweepThroughSectionsHistoryTests
     private static Curve PathOf(string name) => name switch
     {
         "line" => new Line(P(0, 0, 0), P(0, 0, 10)),
-        "arc" => new CenterArc(P(0, 0, 0), 10, 0, 120),
+        "arc" => new CenterArc(P(0, 0, 0), 10, Angle.FromDegrees(0), Angle.FromDegrees(120)),
         _ => new Spline([P(0, 0, 0), P(3, 2, 4), P(1, 5, 9), P(4, 4, 14)]),
     };
 
     // Rectangles of four edges each, of alternating sizes, placed square to the path at even steps along it
     private static List<Wire> Sections(Curve path, int count) =>
-        [.. Enumerable.Range(0, count).Select(i => ((Sketch)(path.LocationAt(i / (double)(count - 1)) * new Rectangle(i % 2 == 0 ? 1.6 : 2.2, 1.2))).Faces()[0].OuterWire())];
+        [.. Enumerable.Range(0, count).Select(i => ((Sketch)(path.PlacementAt(i / (double)(count - 1)) * new Rectangle(i % 2 == 0 ? 1.6 : 2.2, 1.2))).Faces()[0].OuterWire().Value)];
 
     private static (Shape Swept, ShapeHistory History) Swept(Curve path, List<Wire> sections)
     {
-        var built = global::Kerf.Construction.Sweeps.Sweep([.. sections.Select(s => (Shape)s)], Wire.Make(path.Edges()),
+        var built = global::Kerf.Construction.Sweeps.Sweep([.. sections.Select(s => (Shape)s)], global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder(path.Edges()).Value,
                                                            new global::Kerf.Construction.SweepOptions { MakeSolid = true });
         Assert.True(built.IsSuccess, built.Error?.Message);
         return (built.Value.Shape, built.Value.History);
@@ -72,7 +72,7 @@ public class SweepThroughSectionsHistoryTests
                 Point3D middle = edges[e].PositionAt(0.5);
                 Face expected = sides.MinBy(f => f.DistanceTo(middle));
                 Assert.True(expected.DistanceTo(middle) <= 1e-4, $"section {s} edge {e} is {expected.DistanceTo(middle):G3} from the sweep");
-                var generated = history.Generated(edges[e]).Where(g => g.Type == ShapeType.Face).ToList();
+                var generated = history.Generated(edges[e]).Where(g => g.Type == ShapeKind.Face).ToList();
                 Assert.True(generated.Count == 1 && generated[0].IsSame(expected),
                             $"section {s} of {count} along the {pathName}, edge {e}: generated {generated.Count} faces, the side face holding it {(generated.Any(g => g.IsSame(expected)) ? "among them" : "not")}");
             }
@@ -98,41 +98,17 @@ public class SweepThroughSectionsHistoryTests
             int Through(Edge theEdge) => Enumerable.Range(0, vertices.Count).Single(k => theEdge.DistanceTo(vertices[k].Point) <= 1e-4);
             images.Add([.. vertices.Select(v =>
             {
-                var generated = history.Generated(v).Where(g => g.Type == ShapeType.Edge && along.Any(a => a.IsSame(g))).ToList();
+                var generated = history.Generated(v).Where(g => g.Type == ShapeKind.Edge && along.Any(a => a.IsSame(g))).ToList();
                 return generated.Count == 1 ? Through(along.First(a => a.IsSame(generated[0]))) : -1;
             })]);
         }
         return images;
     }
 
+    // Review 3 of fix/windows-drift, S1: a history that gave each vertex its neighbour's edge along the path passed every
+    // test, as only the sections' edges were checked. The two vertices of each section's first edge were given each
+    // other's edge through two or more sections (decision 2996), till decision 3081
     [Theory]
-    [MemberData(nameof(Sweeps))]
-    public void Each_sections_vertex_generates_one_edge_along_the_path_as_recorded(string pathName, int count)
-    {
-        // review 3 of fix/windows-drift, S1: a history that gave each vertex its neighbour's edge along the path passed
-        // every test, as only the sections' edges were checked. This pins what each vertex generates today, exactly: the
-        // edge along the path through it, but for the two vertices of each section's first edge, which are given each
-        // other's: a known silent wrong of sweeps through several sections (decision 2996; one section maps them right),
-        // left for its own lane, and checked the right way by the skipped test below. So a vertex given any other edge
-        // fails here, and the fix fails here too, to be written down then
-        using var log = HistoryLog.Open();
-        var sections = Sections(PathOf(pathName), count);
-        List<int[]> images = VertexImages(pathName, count);
-        for (int s = 0; s < count; s++)
-        {
-            var vertices = sections[s].Vertices();
-            var onFirst = sections[s].Edges()[0].Vertices();
-            int[] swapped = [.. Enumerable.Range(0, vertices.Count).Where(k => onFirst.Any(f => f.IsSame(vertices[k])))];
-            Assert.Equal(2, swapped.Length);
-            int[] expected = [.. Enumerable.Range(0, vertices.Count).Select(k => k == swapped[0] ? swapped[1] : k == swapped[1] ? swapped[0] : k)];
-            Assert.True(expected.SequenceEqual(images[s]),
-                        $"section {s} of {count} along the {pathName}: its vertices generate the edges through corners {string.Join(", ", images[s])}, "
-                        + $"recorded as {string.Join(", ", expected)}");
-        }
-    }
-
-    [Theory(Skip = "a known silent wrong (decision 2996): through two or more sections, the two vertices of each section's first edge "
-                   + "generate each other's edge along the path; left for its own lane")]
     [MemberData(nameof(Sweeps))]
     public void Each_sections_vertex_generates_the_edge_along_the_path_through_it(string pathName, int count)
     {
@@ -158,14 +134,14 @@ public class SweepThroughSectionsHistoryTests
         foreach (Edge edge in sections[0].Edges())
         {
             var rebuilt = history.Modified(edge);
-            Edge copy = Assert.Single(rebuilt.Where(m => m.Type == ShapeType.Edge).Select(m => (Edge)m));
+            Edge copy = Assert.Single(rebuilt.Where(m => m.Type == ShapeKind.Edge).Select(m => (Edge)m));
             Assert.Contains(first.Edges(), c => c.IsSame(copy));
             Assert.True(Off(edge, copy) <= 1e-7);
         }
         // OCCT's LastShape: each edge of the last section generates the last cap's edge on it, beside its side face
         foreach (Edge edge in sections[^1].Edges())
         {
-            var copies = history.Generated(edge).Where(g => g.Type == ShapeType.Edge).Select(g => (Edge)g).ToList();
+            var copies = history.Generated(edge).Where(g => g.Type == ShapeKind.Edge).Select(g => (Edge)g).ToList();
             Edge copy = Assert.Single(copies);
             Assert.Contains(last.Edges(), c => c.IsSame(copy));
             Assert.True(Off(edge, copy) <= 1e-7);
@@ -173,8 +149,8 @@ public class SweepThroughSectionsHistoryTests
         // the sections between are neither
         foreach (Edge edge in sections.Skip(1).SkipLast(1).SelectMany(s => s.Edges()))
         {
-            Assert.DoesNotContain(history.Modified(edge), m => m.Type == ShapeType.Edge);
-            Assert.DoesNotContain(history.Generated(edge), g => g.Type == ShapeType.Edge);
+            Assert.DoesNotContain(history.Modified(edge), m => m.Type == ShapeKind.Edge);
+            Assert.DoesNotContain(history.Generated(edge), g => g.Type == ShapeKind.Edge);
         }
     }
 
@@ -201,7 +177,7 @@ public class SweepThroughSectionsHistoryTests
         var sides = swept.Faces().Where(f => !f.IsSame(first) && !f.IsSame(last)).ToList();
         foreach (Wire section in sections)
         {
-            var named = section.Edges().SelectMany(e => part.History!.Generated(e).Where(g => g.Type == ShapeType.Face)).ToList();
+            var named = section.Edges().SelectMany(e => part.History!.Generated(e).Where(g => g.Type == ShapeKind.Face)).ToList();
             Assert.Equal(4, named.Count);
             Assert.All(sides, f => Assert.Single(named, n => n.IsSame(f)));
         }

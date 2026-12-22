@@ -139,7 +139,7 @@ internal sealed class DsBuildTool
 
             Orientation oV = Forward;
 
-            Explorer exV = new(e, ShapeType.Vertex);
+            Explorer exV = new(e, ShapeKind.Vertex);
             for (; exV.More(); exV.Next())
             {
                 Vertex vofe = ShapeCasts.Vertex(exV.Current());

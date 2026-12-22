@@ -55,7 +55,7 @@ internal class BuilderFace : BuilderArea
 
     protected override void CheckData()
     {
-        if (_face.IsNull)
+        if (_face.IsDefault)
         {
             AddError(new AlertNullInputShapes());
             return;
@@ -128,7 +128,7 @@ internal class BuilderFace : BuilderArea
                 Shape e = it.Value();
                 if (!_shapesToAvoid.Contains(e))
                 {
-                    Exploration.MapShapesAndAncestors(e, ShapeType.Vertex, ShapeType.Edge, mve);
+                    Exploration.MapShapesAndAncestors(e, ShapeKind.Vertex, ShapeKind.Edge, mve);
                 }
             }
             nbV = mve.Count;
@@ -279,7 +279,7 @@ internal class BuilderFace : BuilderArea
         for (i = 1; i <= nbEA; ++i)
         {
             Shape ee = _shapesToAvoid[i - 1];
-            Exploration.MapShapesAndAncestors(ee, ShapeType.Vertex, ShapeType.Edge, veMap);
+            Exploration.MapShapesAndAncestors(ee, ShapeKind.Vertex, ShapeKind.Edge, veMap);
         }
         //
         bFlag = true;
@@ -401,7 +401,7 @@ internal class BuilderFace : BuilderArea
                 else
                 {
                     holeFaces.Add(face);
-                    Exploration.MapShapes(wire, ShapeType.Edge, mhe);
+                    Exploration.MapShapes(wire, ShapeKind.Edge, mhe);
                 }
             }
         }
@@ -737,7 +737,7 @@ internal class BuilderFace : BuilderArea
         for (i = 1; i <= nbE; ++i)
         {
             Shape e = me[i - 1];
-            Exploration.MapShapesAndAncestors(e, ShapeType.Vertex, ShapeType.Edge, mve);
+            Exploration.MapShapesAndAncestors(e, ShapeKind.Vertex, ShapeKind.Edge, mve);
         }
         //
         for (i = 1; i <= nbE; ++i)
@@ -759,7 +759,7 @@ internal class BuilderFace : BuilderArea
             {
                 Shape e = itAdded.Value();
                 //
-                Explorer exp = new(e, ShapeType.Vertex);
+                Explorer exp = new(e, ShapeKind.Vertex);
                 for (; exp.More(); exp.Next())
                 {
                     Shape v = exp.Current();
@@ -786,7 +786,7 @@ internal class BuilderFace : BuilderArea
     {
         // Avoid edges of the face
         IndexedSet<Shape> faceEdgesMap = new(ShapeHasher.Instance);
-        Exploration.MapShapes(f, ShapeType.Edge, faceEdgesMap);
+        Exploration.MapShapes(f, ShapeKind.Edge, faceEdgesMap);
 
         // Get classification tool from the context
         Face aF = ShapeCasts.Face(f);
@@ -795,7 +795,7 @@ internal class BuilderFace : BuilderArea
         bool isInside = false;
 
         // Iterate on wire edges until first classification is performed
-        Explorer exp = new(wire, ShapeType.Edge);
+        Explorer exp = new(wire, ShapeKind.Edge);
         for (; exp.More(); exp.Next())
         {
             Edge e = ShapeCasts.Edge(exp.Current());

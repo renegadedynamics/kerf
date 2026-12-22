@@ -80,7 +80,7 @@ internal sealed class Substitution
             //------------------------------------------
             newS.EmptyCopy();
 
-            if (newS.Type == ShapeType.Edge)
+            if (newS.Type == ShapeKind.Edge)
             {
                 Tool.Range(ShapeCasts.Edge(s), out double f, out double l);
                 b.Range(ShapeCasts.Edge(newS), f, l);
@@ -117,8 +117,8 @@ internal sealed class Substitution
             }
             if (!hasSubShape)
             {
-                if (newS.Type == ShapeType.Wire || newS.Type == ShapeType.Shell
-                    || newS.Type == ShapeType.Solid || newS.Type == ShapeType.Compound)
+                if (newS.Type == ShapeKind.Wire || newS.Type == ShapeKind.Shell
+                    || newS.Type == ShapeKind.Solid || newS.Type == ShapeKind.Compound)
                 {
                     //-----------------------------------------------------------------
                     // Wire,Solid,Shell,Compound must have subshape else they disappear
@@ -132,7 +132,7 @@ internal sealed class Substitution
         // NewS has the same orientation than S in its ancestors
         // so NewS is bound with orientation FORWARD.
         //-------------------------------------------------------
-        if (!newS.IsNull)
+        if (!newS.IsDefault)
         {
             l2.Append(newS.Oriented(Forward));
         }

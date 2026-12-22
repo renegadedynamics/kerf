@@ -522,7 +522,7 @@ internal class NurbsRangeSplitter : UVParamRangeSplitter
             for (int i = startIndex; i <= endIndex; ++i)
             {
                 _currParam = _params.Value(i);
-                _iso = new CurveAdaptor(_isoU ? _surface.UIso(_currParam) : _surface.VIso(_currParam));
+                _iso = new CurveAdaptor(_isoU ? _surface.UIsoCurve(_currParam) : _surface.VIsoCurve(_currParam));
 
                 _prevControlParam = _controlParams.Value(1);
                 _iso.D1(_prevControlParam, out _prevControlPnt, out _prevControlVec);
@@ -550,10 +550,10 @@ internal class NurbsRangeSplitter : UVParamRangeSplitter
 
             double angle = 0.0;
 
-            if ((_prevControlVec.SquareMagnitude > global::Kerf.Engine.Foundation.Precision.SquareConfusion())
-                && (_currControlVec.SquareMagnitude > global::Kerf.Engine.Foundation.Precision.SquareConfusion()))
+            if ((_prevControlVec.MagnitudeSquared > global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+                && (_currControlVec.MagnitudeSquared > global::Kerf.Engine.Foundation.Precision.SquareConfusion()))
             {
-                angle = _prevControlVec.AngleTo(_currControlVec);
+                angle = _prevControlVec.AngleRadiansTo(_currControlVec);
             }
 
             double sqMaxDeflection = _dFace.GetDeflection() * _dFace.GetDeflection();
@@ -614,9 +614,9 @@ internal class NurbsRangeSplitter : UVParamRangeSplitter
             if (sqDist < _dFace.GetDeflection() * _dFace.GetDeflection())
             {
                 // Lets check parameters for angular deflection.
-                if (_prevControlVec.SquareMagnitude < Constants.Resolution()
-                    || tmpVec.SquareMagnitude < Constants.Resolution()
-                    || _prevControlVec.AngleTo(tmpVec) < _parameters.AngleInterior)
+                if (_prevControlVec.MagnitudeSquared < Constants.Resolution()
+                    || tmpVec.MagnitudeSquared < Constants.Resolution()
+                    || _prevControlVec.AngleRadiansTo(tmpVec) < _parameters.AngleInterior)
                 {
                     // For current Iso line we can remove this parameter.
                     _controlParamsToRemove.Add(_currControlParam);

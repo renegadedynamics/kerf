@@ -1165,7 +1165,7 @@ internal class IWalking<TheIWFunction, TheIWLine>
                     pointAlone2 = line2a.Value(1);
                 }
                 p2d2 = pointAlone2.ValueOnSurface(_reversed);
-                double sqDist = p2d1.SquareDistanceTo(p2d2);
+                double sqDist = p2d1.DistanceSquaredTo(p2d2);
                 if (sqDist < minSqDist)
                 {
                     minSqDist = sqDist;
@@ -1203,7 +1203,7 @@ internal class IWalking<TheIWFunction, TheIWLine>
             Point3D pnt1 = pointAlone1.Value();
             Point3D pnt2 = pointAlone2.Value();
             p2d2 = pointAlone2.ValueOnSurface(_reversed);
-            double minSqDist3d = pnt1.SquareDistanceTo(pnt2);
+            double minSqDist3d = pnt1.DistanceSquaredTo(pnt2);
             if (minSqDist3d <= _epsilon
                 || (Math.Abs(p2d1.X - p2d2.X) <= _tolerance[1] && Math.Abs(p2d1.Y - p2d2.Y) <= _tolerance[2])) // close points
             {
@@ -1223,8 +1223,8 @@ internal class IWalking<TheIWFunction, TheIWLine>
                     Vector2D p1P2 = new(p2d1, p2d2);
                     Vector2D p1Pmid = new(p2d1, pmid);
                     Vector2D p2Pmid = new(p2d2, pmid);
-                    double scalProd1 = p1P2 * p1Pmid;
-                    double scalProd2 = p1P2 * p2Pmid;
+                    double scalProd1 = p1P2.Dot(p1Pmid);
+                    double scalProd2 = p1P2.Dot(p2Pmid);
                     bool isPmidValid = (scalProd1 > 0.0 && scalProd2 < 0); // Pmid is in the middle
                     if (isPmidValid)
                     {
@@ -1335,7 +1335,7 @@ internal class IWalking<TheIWFunction, TheIWLine>
                     CutVectorByTolerances(ref vec1, _tolerance);
                     CutVectorByTolerances(ref vec2, _tolerance);
 
-                    scal = vec1 * vec2;
+                    scal = vec1.Dot(vec2);
 
                     // if a stop point is found: stop the line on this point.
                     if (scal < 0)
@@ -1365,7 +1365,7 @@ internal class IWalking<TheIWFunction, TheIWLine>
                             CutVectorByTolerances(ref vec1, _tolerance);
                             CutVectorByTolerances(ref vec2, _tolerance);
 
-                            scal = vec1 * vec2;
+                            scal = vec1.Dot(vec2);
 
                             if (scal < 0)
                             {
@@ -1425,7 +1425,7 @@ internal class IWalking<TheIWFunction, TheIWLine>
                 CutVectorByTolerances(ref vec1, _tolerance);
                 CutVectorByTolerances(ref vec2, _tolerance);
 
-                scal = vec1 * vec2;
+                scal = vec1.Dot(vec2);
 
                 if (scal < 0)
                 {
@@ -1450,7 +1450,7 @@ internal class IWalking<TheIWFunction, TheIWLine>
                         CutVectorByTolerances(ref vec1, _tolerance);
                         CutVectorByTolerances(ref vec2, _tolerance);
 
-                        scal = vec1 * vec2;
+                        scal = vec1.Dot(vec2);
 
                         if (scal < 0)
                         {
@@ -1569,7 +1569,7 @@ internal class IWalking<TheIWFunction, TheIWLine>
                 }
                 else
                 {
-                    double tyutuyt = PathPointTool.Direction3d(pathPnt) * _previousd3d;
+                    double tyutuyt = PathPointTool.Direction3d(pathPnt).Dot(_previousd3d);
                     if (tyutuyt < 0)
                     {
                         stepSign = -1;
@@ -2707,7 +2707,7 @@ internal class IWalking<TheIWFunction, TheIWLine>
 
         Vector3D corde = new(_previousPoint.Value(), sp.Point());
 
-        double norme = corde.SquareMagnitude;
+        double norme = corde.MagnitudeSquared;
 
         if ((norme <= 4.0 * global::Kerf.Engine.Foundation.Precision.SquareConfusion())
             && ((duv <= global::Kerf.Engine.Foundation.Precision.SquarePConfusion()) || (statusPrecedent != StatusDeflection.OK)))
@@ -2720,12 +2720,12 @@ internal class IWalking<TheIWFunction, TheIWLine>
         }
         else
         {
-            double cosi = corde * _previousd3d;
+            double cosi = corde.Dot(_previousd3d);
             double cosi2 = 0.0;
 
             if (cosi * stepSign >= 0.0)
             { // angle 3d <= pi/2 !!!!
-                double div = _previousd3d.SquareMagnitude * norme;
+                double div = _previousd3d.MagnitudeSquared * norme;
                 if (div == 0)
                 {
                     return status;
@@ -2803,8 +2803,8 @@ internal class IWalking<TheIWFunction, TheIWLine>
                     return status;
                 }
 
-                cosi = corde * sp.Direction3d();
-                cosi2 = cosi * cosi / sp.Direction3d().SquareMagnitude / norme;
+                cosi = corde.Dot(sp.Direction3d());
+                cosi2 = cosi * cosi / sp.Direction3d().MagnitudeSquared / norme;
                 if (cosi2 < CosRef3D)
                 { // angle 3d too great
                     step = step / 2.0;
@@ -2821,7 +2821,7 @@ internal class IWalking<TheIWFunction, TheIWLine>
                 }
                 cosi = du * sp.Direction2d().X + dv * sp.Direction2d().Y;
                 cosi2 = cosi * cosi / duv;
-                if (cosi2 < CosRef2D || sp.Direction2d() * _previousd2d < 0)
+                if (cosi2 < CosRef2D || sp.Direction2d().Dot(_previousd2d) < 0)
                 {
                     // angle 2d too great or change the side
                     step = step / 2.0;
@@ -3103,7 +3103,7 @@ internal class IWalking<TheIWFunction, TheIWLine>
                 Point2D p2d2 = line.Value(i + 1).ValueOnSurface(_reversed);
                 Vector2D pp1 = new(p2d, p2d1);
                 Vector2D pp2 = new(p2d, p2d2);
-                if (pp1 * pp2 < 0)
+                if (pp1.Dot(pp2) < 0)
                 {
                     return true;
                 }
@@ -3202,8 +3202,8 @@ internal class IWalking<TheIWFunction, TheIWLine>
             solver.Root(vecPrms);
 
             Point3D pa = func.PSurface().Value(uMin, vMin), pb = func.PSurface().Value(vecPrms[1], vecPrms[2]);
-            double sqD1 = pb.SquareDistanceTo(p3d);
-            double sqD2 = pa.SquareDistanceTo(pb);
+            double sqD1 = pb.DistanceSquaredTo(p3d);
+            double sqD2 = pa.DistanceSquaredTo(pb);
 
             if (sqD1 < 4.0 * sqD2)
             {

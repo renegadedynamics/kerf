@@ -346,14 +346,14 @@ internal class LibraryMakeFace : LibraryMakeShape
         else if (type == BSplineCurve)
         {
             BSplineCurve3D bs = ac.BSpline();
-            int nbPoles = bs.PoleCount;
+            int nbPoles = bs.ControlPointCount;
             double maxPoleDist2 = 0.0, maxTol2 = maxTol * maxTol;
             Point3D p1, p2;
             p1 = bs.Pole(1);
             for (int i = 2; i <= nbPoles; i++)
             {
                 p2 = bs.Pole(i);
-                double poleDist2 = p1.SquareDistanceTo(p2);
+                double poleDist2 = p1.DistanceSquaredTo(p2);
                 if (poleDist2 > maxTol2)
                 {
                     return false;
@@ -369,14 +369,14 @@ internal class LibraryMakeFace : LibraryMakeShape
         else if (type == BezierCurve)
         {
             BezierCurve3D bz = ac.Bezier();
-            int nbPoles = bz.PoleCount;
+            int nbPoles = bz.ControlPointCount;
             double maxPoleDist2 = 0.0, maxTol2 = maxTol * maxTol;
             Point3D p1, p2;
             p1 = bz.Pole(1);
             for (int i = 2; i <= nbPoles; i++)
             {
                 p2 = bz.Pole(i);
-                double poleDist2 = p1.SquareDistanceTo(p2);
+                double poleDist2 = p1.DistanceSquaredTo(p2);
                 if (poleDist2 > maxTol2)
                 {
                     return false;
@@ -513,22 +513,22 @@ internal class LibraryMakeFace : LibraryMakeShape
 
         if (!umininf)
         {
-            cumin = s.UIso(uMin);
+            cumin = s.UIsoCurve(uMin);
             dumin = IsDegenerated(cumin, maxTol, out uminTol);
         }
         if (!umaxinf)
         {
-            cumax = s.UIso(uMax);
+            cumax = s.UIsoCurve(uMax);
             dumax = IsDegenerated(cumax, maxTol, out umaxTol);
         }
         if (!vmininf)
         {
-            cvmin = s.VIso(vMin);
+            cvmin = s.VIsoCurve(vMin);
             dvmin = IsDegenerated(cvmin, maxTol, out vminTol);
         }
         if (!vmaxinf)
         {
-            cvmax = s.VIso(vMax);
+            cvmax = s.VIsoCurve(vMax);
             dvmax = IsDegenerated(cvmax, maxTol, out vmaxTol);
         }
 

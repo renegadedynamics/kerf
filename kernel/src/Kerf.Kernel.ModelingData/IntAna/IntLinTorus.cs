@@ -42,19 +42,19 @@ internal class IntLinTorus
     /// <summary>Intersects a line and a torus.</summary>
     public void Perform(in Line3D l, in Torus3D T)
     {
-        Point3D pl = l.Location;
+        Point3D pl = l.Origin;
         Direction3D dl = l.Direction;
 
         // Reparametrize the line:
         // set its location as nearest to the location of torus
-        Point3D torLoc = T.Location;
+        Point3D torLoc = T.Origin;
         double paramOfNewPL = new Vector3D(pl, torLoc).Dot(new Vector3D(dl));
         Point3D newPL = new(pl.XYZ() + paramOfNewPL * dl.XYZ());
 
         //--------------------------------------------------------------
         //-- Coefficients of the line in the torus reference frame
         //--
-        Transform3D trsf = new Transform3D().WithTransformation(T.Position);
+        Transform3D trsf = new Transform3D().WithChangeOfCoordinates(T.CoordinateSystem);
         newPL = newPL.Transformed(trsf);
         dl = dl.Transformed(trsf);
 
@@ -97,7 +97,7 @@ internal class IntLinTorus
                 Point3D pSolL = global::Kerf.Engine.Geometry.ElCLib.Value(t, l);
                 global::Kerf.Engine.Geometry.ElSLib.Parameters(T, pSolL, out u, out v);
                 Point3D pSolT = global::Kerf.Engine.Geometry.ElSLib.Value(u, v, T);
-                a0 = pSolT.SquareDistanceTo(pSolL);
+                a0 = pSolT.DistanceSquaredTo(pSolL);
 
                 if (a0 > 0.0000000001)
                 {

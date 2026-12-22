@@ -56,7 +56,7 @@ internal abstract class ModifyShape : MakeShape
 
     private void DoModif()
     {
-        if (_initialShape.IsNull || _modification is null)
+        if (_initialShape.IsDefault || _modification is null)
         {
             throw new NullObjectException();
         }
@@ -75,7 +75,7 @@ internal abstract class ModifyShape : MakeShape
     /// <summary>Performs the previously given modification on the shape <paramref name="s"/>.</summary>
     protected void DoModif(in Shape s)
     {
-        if (!s.IsEqual(_initialShape) || !IsDone)
+        if (!s.IsSameAndOriented(_initialShape) || !IsDone)
         {
             _initialShape = s;
             _modifier.Init(s);

@@ -87,7 +87,7 @@ public class ThreadedRodTests
 
     // At phase 11 the cut was a success that left the flat below's material in place: 1963.408 for 1901.671, the point
     // (100, -2.95, 0) inside it, and the common 61.863, half what it should be, so the two agreed and the volume check
-    // passed. Five other phases failed (result.invalid); at the six left the cut was right in volume and invalid to the
+    // passed. Five other phases failed (kerf.invalid-result); at the six left the cut was right in volume and invalid to the
     // exact check. Now each cut and common is a success, right to the worked volumes, valid to the exact check, and
     // the points in the flats are outside the cut and inside the common.
     [Theory]
@@ -108,21 +108,21 @@ public class ThreadedRodTests
         double phase = 68.434 + step * Pitch / 12;
         (Shape rod, Shape flats) = Build(phase);
         (double rodVolume, double inFlats) = Worked(phase);
-        Assert.Equal(rodVolume, rod.IntegrateVolume(Measured), 0.001);
+        Assert.Equal(rodVolume, rod.IntegrateVolume(Measured).Value, 0.001);
 
-        Result<Built<Shape>> cut = rod.Cut(flats), common = rod.Common(flats);
+        Result<ShapeWithHistory<Shape>> cut = rod.Cut(flats), common = rod.Intersect(flats);
 
         Assert.True(cut.IsSuccess, cut.Error?.Message);
         Assert.True(common.IsSuccess, common.Error?.Message);
         Shape cutShape = cut.Value.Shape, commonShape = common.Value.Shape;
-        Assert.Equal(rodVolume - inFlats, cutShape.IntegrateVolume(Measured), 0.001);
-        Assert.Equal(inFlats, commonShape.IntegrateVolume(Measured), 0.001);
+        Assert.Equal(rodVolume - inFlats, cutShape.IntegrateVolume(Measured).Value, 0.001);
+        Assert.Equal(inFlats, commonShape.IntegrateVolume(Measured).Value, 0.001);
         foreach (Point3D point in new[] { new Point3D(100, 2.95, 0), new Point3D(100, -2.95, 0) })
         {
-            Assert.Equal(Containment.Out, cutShape.ClassifyPoint(point));
-            Assert.Equal(Containment.In, commonShape.ClassifyPoint(point));
+            Assert.Equal(Containment.Out, cutShape.ClassifyPoint(point).Value);
+            Assert.Equal(Containment.In, commonShape.ClassifyPoint(point).Value);
         }
-        Assert.Equal(Containment.In, cutShape.ClassifyPoint(new Point3D(100, 0, 2.95)));
+        Assert.Equal(Containment.In, cutShape.ClassifyPoint(new Point3D(100, 0, 2.95)).Value);
         Assert.True(cutShape.Validate(new ValidationOptions { Exact = true }).IsValid);
         Assert.True(commonShape.Validate(new ValidationOptions { Exact = true }).IsValid);
     }

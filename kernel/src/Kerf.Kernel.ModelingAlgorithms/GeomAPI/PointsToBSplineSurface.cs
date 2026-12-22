@@ -7,7 +7,7 @@ using Kerf.Engine.Approximation;
 using Kerf.Engine.Foundation;
 using Kerf.Geometry;
 using static Kerf.Engine.Approximation.Constraint;
-using static Kerf.Geometry.ParametrizationType;
+using static Kerf.Geometry.ParametrizationKind;
 using static Kerf.Geometry.Continuity;
 
 namespace Kerf.Engine.Geometry.Api;
@@ -36,7 +36,7 @@ internal class PointsToBSplineSurface
     }
 
     private static void BuildParameters(MultiLine line,
-                                        global::Kerf.Geometry.ParametrizationType parT,
+                                        global::Kerf.Geometry.ParametrizationKind parT,
                                         NCollection_Array1<double> pars)
     {
         int i, j, nbP3d = line.PointCount;
@@ -63,7 +63,7 @@ internal class PointsToBSplineSurface
                 for (j = 1; j <= nbP3d; j++)
                 {
                     Point3D p1 = mpc.Point(j), p2 = mpc1.Point(j);
-                    dist += p2.SquareDistanceTo(p1);
+                    dist += p2.DistanceSquaredTo(p1);
                 }
 
                 dist = Math.Sqrt(dist);
@@ -215,7 +215,7 @@ internal class PointsToBSplineSurface
     }
 
     /// <summary>Approximates <paramref name="points"/> with the parametrisation <paramref name="parType"/>.</summary>
-    public PointsToBSplineSurface(NCollection_Array2<Point3D> points, global::Kerf.Geometry.ParametrizationType parType,
+    public PointsToBSplineSurface(NCollection_Array2<Point3D> points, global::Kerf.Geometry.ParametrizationKind parType,
                                           int degMin = 3, int degMax = 8, Continuity continuity = C2,
                                           double tol3D = 1.0e-3)
     {
@@ -253,7 +253,7 @@ internal class PointsToBSplineSurface
     }
 
     /// <summary>Interpolates <paramref name="points"/> with the parametrisation <paramref name="parType"/>, periodic in U if asked.</summary>
-    public void Interpolate(NCollection_Array2<Point3D> points, global::Kerf.Geometry.ParametrizationType parType,
+    public void Interpolate(NCollection_Array2<Point3D> points, global::Kerf.Geometry.ParametrizationKind parType,
                             bool periodic = false)
     {
         int degMin, degMax;
@@ -274,7 +274,7 @@ internal class PointsToBSplineSurface
     /// Approximates <paramref name="points"/> with the parametrisation <paramref name="parType"/>, or interpolates
     /// them if <paramref name="tol3D"/> ≤ 0; periodic in U if asked.
     /// </summary>
-    public void Init(NCollection_Array2<Point3D> points, global::Kerf.Geometry.ParametrizationType parType, int degMin = 3,
+    public void Init(NCollection_Array2<Point3D> points, global::Kerf.Geometry.ParametrizationKind parType, int degMin = 3,
                      int degMax = 8, Continuity continuity = C2, double tol3D = 1.0e-3,
                      bool periodic = false)
     {

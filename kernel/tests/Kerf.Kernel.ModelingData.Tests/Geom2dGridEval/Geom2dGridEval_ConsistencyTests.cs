@@ -176,7 +176,7 @@ public class Geom2dGridEval_ConsistencyTest(ITestOutputHelper theOutput)
     {
         return theKind switch
         {
-            "Line" => new LineCurve2D(new Axis2D(RandomAx22d(theRnd).Location, RandomAx22d(theRnd).XDirection)),
+            "Line" => new LineCurve2D(new Axis2D(RandomAx22d(theRnd).Origin, RandomAx22d(theRnd).XDirection)),
             "Circle" => new CircleCurve2D(RandomAx22d(theRnd), 0.1 + 10 * theRnd.NextDouble()),
             "Ellipse" => RandomEllipse(theRnd),
             "Hyperbola" => new HyperbolaCurve2D(RandomAx22d(theRnd), 3 + 5 * theRnd.NextDouble(),
@@ -551,7 +551,7 @@ public class Geom2dGridEval_ConsistencyTest(ITestOutputHelper theOutput)
                 Point2D aP = aGrid.Value(i).Point;
                 Assert.Equal(aDirectrix.DistanceTo(aP), aP.DistanceTo(aFocus), 1e-9 * aScale);
                 // the side of the mirror axis the frame's Y direction says
-                Assert.Equal(Math.Sign(aU), Math.Sign((aP.XY() - anAxes.Location.XY()).Dot(anAxes.YDirection.XY())));
+                Assert.Equal(Math.Sign(aU), Math.Sign((aP.XY() - anAxes.Origin.XY()).Dot(anAxes.YDirection.XY())));
             }
         }
     }

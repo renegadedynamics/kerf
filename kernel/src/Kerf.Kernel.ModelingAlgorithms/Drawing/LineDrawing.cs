@@ -17,7 +17,7 @@ public enum LineKind
     Smooth,
 
     /// <summary>An edge inside one smooth surface (CN), such as a cylinder's seam.</summary>
-    Sewn,
+    Seam,
 
     /// <summary>A silhouette: where a curved face turns away from the view. It isn't an edge of the shape.</summary>
     Outline,
@@ -76,7 +76,7 @@ public sealed record DrawingOptions
     /// Whether the exact algorithm's drawing is checked by sight lines (unit 19K): from the middle of each line towards
     /// the eye, against the exact shapes. A line drawn visible that the shapes' faces cover, or hidden that none covers,
     /// on its sight line and on the two beside it two tolerances either side, makes the drawing a failure that carries
-    /// it (<see cref="DrawingOperations.VisibilityWrong"/>; <c>TryGetInvalid</c>). False by default: it adds a fifth to
+    /// it (<see cref="DrawingDiagnostics.VisibilityWrong"/>; <c>TryGetInvalid</c>). False by default: it adds a fifth to
     /// a drawing's time and two fifths to its allocations. The polygonal algorithm isn't checked.
     /// </summary>
     public bool CheckVisibility { get; init; }
@@ -169,12 +169,12 @@ public sealed class LineDrawing
     public IEnumerable<DrawnEdge> Hidden => Edges.Where(e => !e.IsVisible);
 
     /// <summary>The edges of a kind, visible or hidden.</summary>
-    public IEnumerable<DrawnEdge> Of(LineKind kind, bool visible) => Edges.Where(e => e.Kind == kind && e.IsVisible == visible);
+    public IEnumerable<DrawnEdge> EdgesOf(LineKind kind, bool visible) => Edges.Where(e => e.Kind == kind && e.IsVisible == visible);
 
     /// <summary>The drawing's extent in the view plane, from points sampled on its edges and its notes' outlines; null for
     /// an empty drawing.</summary>
     /// <param name="includeHidden">Whether the hidden edges count.</param>
-    public (Point2D Min, Point2D Max)? GetBounds(bool includeHidden = true)
+    public (Point2D Min, Point2D Max)? Bounds(bool includeHidden = true)
     {
         double xMin = double.PositiveInfinity, yMin = double.PositiveInfinity, xMax = double.NegativeInfinity, yMax = double.NegativeInfinity;
         foreach (DrawingNote note in Notes)

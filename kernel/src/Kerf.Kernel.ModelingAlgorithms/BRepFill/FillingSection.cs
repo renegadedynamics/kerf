@@ -66,15 +66,15 @@ internal partial struct FillingSection : IEquatable<FillingSection>
         _originalShape = profile;
 
         RemoveLocations remLoc = new();
-        remLoc.SetRemoveLevel(ShapeType.Compound);
+        remLoc.SetRemoveLevel(ShapeKind.Compound);
         remLoc.Remove(profile);
         Shape aProfile = remLoc.InternalGetResult();
 
-        if (aProfile.Type == global::Kerf.Topology.ShapeType.Wire)
+        if (aProfile.Type == global::Kerf.Topology.ShapeKind.Wire)
         {
             _wire = ShapeCasts.Wire(aProfile);
         }
-        else if (aProfile.Type == global::Kerf.Topology.ShapeType.Vertex)
+        else if (aProfile.Type == global::Kerf.Topology.ShapeKind.Vertex)
         {
             _ispunctual = true;
             Vertex vertex = ShapeCasts.Vertex(aProfile);
@@ -143,13 +143,13 @@ internal partial struct FillingSection : IEquatable<FillingSection>
 
         switch (shape.Type)
         {
-            case global::Kerf.Topology.ShapeType.Wire:
+            case global::Kerf.Topology.ShapeKind.Wire:
                 if (shape.IsSame(_originalShape))
                 {
                     modifiedShape = _wire;
                 }
                 break;
-            case ShapeType.Edge:
+            case ShapeKind.Edge:
                 {
                     Iterator itor = new(_originalShape);
                     Iterator itw = new(_wire);
@@ -165,16 +165,16 @@ internal partial struct FillingSection : IEquatable<FillingSection>
                     }
                 }
                 break;
-            case global::Kerf.Topology.ShapeType.Vertex:
+            case global::Kerf.Topology.ShapeKind.Vertex:
                 if (shape.IsSame(_originalShape))
                 {
-                    Explorer explo = new(_wire, global::Kerf.Topology.ShapeType.Vertex);
+                    Explorer explo = new(_wire, global::Kerf.Topology.ShapeKind.Vertex);
                     modifiedShape = explo.Current();
                 }
                 else
                 {
-                    Explorer expOrig = new(_originalShape, global::Kerf.Topology.ShapeType.Vertex);
-                    Explorer expWire = new(_wire, global::Kerf.Topology.ShapeType.Vertex);
+                    Explorer expOrig = new(_originalShape, global::Kerf.Topology.ShapeKind.Vertex);
+                    Explorer expWire = new(_wire, global::Kerf.Topology.ShapeKind.Vertex);
                     for (; expOrig.More(); expOrig.Next(), expWire.Next())
                     {
                         Shape originalVertex = expOrig.Current();

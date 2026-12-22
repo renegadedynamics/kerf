@@ -270,7 +270,7 @@ internal sealed class SameParameter
                 d2 = global::Kerf.Engine.Foundation.Precision.Infinite();
                 break;
             }
-            d2 = Max(d2, pc3d.SquareDistanceTo(pcons));
+            d2 = Max(d2, pc3d.DistanceSquaredTo(pcons));
         }
 
         const double mult = 1.0 + 0.05; //
@@ -332,7 +332,7 @@ internal sealed class SameParameter
             }
             tprev = tcons[0];
             Point3D pcons = cons.Value(tcons[0]);
-            double temp = Pc3d.SquareDistanceTo(pcons);
+            double temp = Pc3d.DistanceSquaredTo(pcons);
             if (temp > d2)
             {
                 d2 = temp;
@@ -723,12 +723,12 @@ internal sealed class SameParameter
         Point3D pcons, pc3d;
         data.COnS.D0(data.C2dPF, out pcons);
         _c3d.D0(data.C3dPF, out pc3d);
-        double dist2 = pcons.SquareDistanceTo(pc3d);
+        double dist2 = pcons.DistanceSquaredTo(pc3d);
         double dmax2 = dist2;
 
         data.COnS.D0(data.C2dPL, out pcons);
         _c3d.D0(data.C3dPL, out pc3d);
-        dist2 = pcons.SquareDistanceTo(pc3d);
+        dist2 = pcons.DistanceSquaredTo(pc3d);
         dmax2 = Max(dmax2, dist2);
 
         LocateExtPC projector = new();
@@ -742,7 +742,7 @@ internal sealed class SameParameter
         {
             data.COnS.D0(data.PC2d[ii], out pcons);
             _c3d.D0(data.PC3d[ii], out pc3d);
-            dist2 = pcons.SquareDistanceTo(pc3d);
+            dist2 = pcons.DistanceSquaredTo(pc3d);
 
             // Same parameter point.
             bool isUseParam = (dist2 <= tol2 && // Good distance.
@@ -801,7 +801,7 @@ internal sealed class SameParameter
             for (int i = 1; i <= nbExt; i++)
             {
                 Point3D p = pr.Point(i).Value();
-                double aDist2 = p.SquareDistanceTo(pcons);
+                double aDist2 = p.DistanceSquaredTo(pcons);
                 if (aDist2 < curDistMin)
                 {
                     curDistMin = aDist2;

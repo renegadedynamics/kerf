@@ -14,7 +14,7 @@ using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -23,7 +23,7 @@ internal static class PrimitiveGTestHelpers
     public static int CountFaces(in Shape theShape)
     {
         int aFaceCount = 0;
-        for (Explorer anExp = new(theShape, ShapeType.Face); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(theShape, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aFaceCount++;
         }
@@ -47,7 +47,7 @@ public class BRepPrimAPI_MakeBoxTest
         Shape aShape = aBox.Shape();
 
         Assert.True(aBox.IsDone, "Unit box creation failed");
-        Assert.False(aShape.IsNull, "Resulting shape is null");
+        Assert.False(aShape.IsDefault, "Resulting shape is null");
 
         Analyzer anAnalyzer = new(aShape);
         Assert.True(anAnalyzer.IsValid(), "Unit box shape is not valid");
@@ -63,7 +63,7 @@ public class BRepPrimAPI_MakeBoxTest
         Assert.Equal(6, PrimitiveGTestHelpers.CountFaces(aShape));
 
         int anEdgeCount = 0;
-        for (Explorer anExp = new(aShape, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(aShape, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             anEdgeCount++;
         }
@@ -71,7 +71,7 @@ public class BRepPrimAPI_MakeBoxTest
         Assert.Equal(24, anEdgeCount);
 
         int aVertexCount = 0;
-        for (Explorer anExp = new(aShape, ShapeType.Vertex); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(aShape, ShapeKind.Vertex); anExp.More(); anExp.Next())
         {
             aVertexCount++;
         }
@@ -116,7 +116,7 @@ public class BRepPrimAPI_MakeBoxTest
         MakeBox aBox = new(aP1, aP2);
         Shape aShape = aBox.Shape();
         Assert.True(aBox.IsDone, "Box from two corner points failed");
-        Assert.False(aShape.IsNull);
+        Assert.False(aShape.IsDefault);
 
         Analyzer anAnalyzer = new(aShape);
         Assert.True(anAnalyzer.IsValid(), "Box from two points is not valid");
@@ -145,7 +145,7 @@ public class BRepPrimAPI_MakeConeTest
         ApiMakeCone aCone = new(new Frame3D(), 5.0, 0.0, 10.0);
         Shape aShape = aCone.Shape();
         Assert.True(aCone.IsDone, "Full cone creation failed");
-        Assert.False(aShape.IsNull, "Resulting shape is null");
+        Assert.False(aShape.IsDefault, "Resulting shape is null");
 
         Analyzer anAnalyzer = new(aShape);
         Assert.True(anAnalyzer.IsValid(), "Full cone shape is not valid");
@@ -157,7 +157,7 @@ public class BRepPrimAPI_MakeConeTest
         ApiMakeCone aCone = new(new Frame3D(), 5.0, 2.0, 10.0);
         Shape aShape = aCone.Shape();
         Assert.True(aCone.IsDone, "Truncated cone creation failed");
-        Assert.False(aShape.IsNull, "Resulting shape is null");
+        Assert.False(aShape.IsDefault, "Resulting shape is null");
 
         Analyzer anAnalyzer = new(aShape);
         Assert.True(anAnalyzer.IsValid(), "Truncated cone shape is not valid");
@@ -206,7 +206,7 @@ public class BRepPrimAPI_MakeConeTest
         ApiMakeCone aCone = new(new Frame3D(), 5.0, 2.0, 10.0, M_PI);
         Shape aShape = aCone.Shape();
         Assert.True(aCone.IsDone, "Partial cone creation failed");
-        Assert.False(aShape.IsNull, "Resulting shape is null");
+        Assert.False(aShape.IsDefault, "Resulting shape is null");
 
         Analyzer anAnalyzer = new(aShape);
         Assert.True(anAnalyzer.IsValid(), "Partial cone shape is not valid");
@@ -225,7 +225,7 @@ public class BRepPrimAPI_MakeCylinderTest
         ApiMakeCylinder aCylinder = new(aRadius, aHeight);
         Shape aShape = aCylinder.Shape();
         Assert.True(aCylinder.IsDone, "Full cylinder creation failed");
-        Assert.False(aShape.IsNull, "Resulting shape is null");
+        Assert.False(aShape.IsDefault, "Resulting shape is null");
 
         Analyzer anAnalyzer = new(aShape);
         Assert.True(anAnalyzer.IsValid(), "Full cylinder shape is not valid");
@@ -264,7 +264,7 @@ public class BRepPrimAPI_MakeCylinderTest
         ApiMakeCylinder aCylinder = new(aRadius, aHeight, M_PI);
         Shape aShape = aCylinder.Shape();
         Assert.True(aCylinder.IsDone, "Partial cylinder creation failed");
-        Assert.False(aShape.IsNull);
+        Assert.False(aShape.IsDefault);
 
         Analyzer anAnalyzer = new(aShape);
         Assert.True(anAnalyzer.IsValid(), "Partial cylinder shape is not valid");
@@ -294,7 +294,7 @@ public class BRepPrimAPI_MakeSphereTest
         MakeSphere aSphere = new(aRadius);
         Shape aShape = aSphere.Shape();
         Assert.True(aSphere.IsDone, "Full sphere creation failed");
-        Assert.False(aShape.IsNull, "Resulting shape is null");
+        Assert.False(aShape.IsDefault, "Resulting shape is null");
 
         Analyzer anAnalyzer = new(aShape);
         Assert.True(anAnalyzer.IsValid(), "Full sphere shape is not valid");
@@ -330,7 +330,7 @@ public class BRepPrimAPI_MakeSphereTest
         MakeSphere aSphere = new(aRadius, M_PI);
         Shape aShape = aSphere.Shape();
         Assert.True(aSphere.IsDone, "Partial sphere creation failed");
-        Assert.False(aShape.IsNull);
+        Assert.False(aShape.IsDefault);
 
         Analyzer anAnalyzer = new(aShape);
         Assert.True(anAnalyzer.IsValid(), "Partial sphere shape is not valid");
@@ -366,7 +366,7 @@ public class BRepPrimAPI_MakeTorusTest
         Frame3D anAxis = new(new Point3D(0, 0, 0), new Direction3D(0, 0, 1));
         MakeTorus aMakeTorus = new(anAxis, theR1, theR2, theAngle1, theAngle2, theAngle);
         Shape aShape = aMakeTorus.Shape();
-        if (!aMakeTorus.IsDone || aShape.IsNull)
+        if (!aMakeTorus.IsDone || aShape.IsDefault)
         {
             return false;
         }
@@ -385,7 +385,7 @@ public class BRepPrimAPI_MakeTorusTest
         Shape aShape = aMakeTorus.Shape();
 
         Assert.True(aMakeTorus.IsDone, "Full torus creation failed");
-        Assert.False(aShape.IsNull, "Resulting shape is null");
+        Assert.False(aShape.IsDefault, "Resulting shape is null");
 
         Analyzer anAnalyzer = new(aShape);
         Assert.True(anAnalyzer.IsValid(), "Full torus shape is not valid");
@@ -405,7 +405,7 @@ public class BRepPrimAPI_MakeTorusTest
         Shape aShape = aMakeTorus.Shape();
 
         Assert.True(aMakeTorus.IsDone, "Partial torus (angle only) creation failed");
-        Assert.False(aShape.IsNull, "Resulting shape is null");
+        Assert.False(aShape.IsDefault, "Resulting shape is null");
 
         Analyzer anAnalyzer = new(aShape);
         Assert.True(anAnalyzer.IsValid(), "Partial torus (angle only) shape is not valid");
@@ -424,7 +424,7 @@ public class BRepPrimAPI_MakeTorusTest
         Shape aShape = aMakeTorus.Shape();
         Assert.True(aMakeTorus.IsDone);
 
-        Explorer anExp = new(aShape, ShapeType.Face);
+        Explorer anExp = new(aShape, ShapeKind.Face);
         Assert.True(anExp.More(), "No faces found");
 
         Face aFace = ShapeCasts.Face(anExp.Current());
@@ -459,7 +459,7 @@ public class BRepPrimAPI_MakeTorusTest
         Shape aShape = aMakeTorus.Shape();
 
         Assert.True(aMakeTorus.IsDone, "Torus creation failed");
-        Assert.False(aShape.IsNull, "Resulting shape is null");
+        Assert.False(aShape.IsDefault, "Resulting shape is null");
 
         Analyzer anAnalyzer = new(aShape);
         Assert.True(anAnalyzer.IsValid(), "Symmetric partial torus should be valid");
@@ -493,7 +493,7 @@ public class BRepPrimAPI_MakeTorusTest
         Shape aShape = aMakeTorus.Shape();
 
         Assert.True(aMakeTorus.IsDone, "Torus creation failed");
-        Assert.False(aShape.IsNull, "Resulting shape is null");
+        Assert.False(aShape.IsDefault, "Resulting shape is null");
 
         Analyzer anAnalyzer = new(aShape);
         Assert.True(anAnalyzer.IsValid(), "Bug 23612 fixed: V range (90, 270) should produce valid shape");
@@ -602,7 +602,7 @@ public class BRepPrimAPI_MakeTorusTest
         Shape aShape = aMakeTorus.Shape();
 
         Assert.True(aMakeTorus.IsDone, "Torus creation failed");
-        Assert.False(aShape.IsNull, "Shape is null");
+        Assert.False(aShape.IsDefault, "Shape is null");
 
         Analyzer anAnalyzer = new(aShape);
         Assert.True(anAnalyzer.IsValid(), "Full torus (no sides) with equal heights should be valid");
@@ -617,7 +617,7 @@ public class BRepPrimAPI_MakeWedgeTest
         MakeWedge aWedge = new(10.0, 10.0, 10.0, 5.0);
         Shape aShape = aWedge.Shape();
         Assert.True(aWedge.IsDone, "Wedge creation failed");
-        Assert.False(aShape.IsNull, "Resulting shape is null");
+        Assert.False(aShape.IsDefault, "Resulting shape is null");
 
         Analyzer anAnalyzer = new(aShape);
         Assert.True(anAnalyzer.IsValid(), "Wedge shape is not valid");
@@ -666,7 +666,7 @@ public class BRepPrimAPI_MakeWedgeTest
         MakeWedge aWedge = new(20.0, 10.0, 20.0, 5.0, 5.0, 15.0, 15.0);
         Shape aShape = aWedge.Shape();
         Assert.True(aWedge.IsDone, "Wedge with full parameters creation failed");
-        Assert.False(aShape.IsNull, "Resulting shape is null");
+        Assert.False(aShape.IsDefault, "Resulting shape is null");
 
         Analyzer anAnalyzer = new(aShape);
         Assert.True(anAnalyzer.IsValid(), "Wedge with full parameters shape is not valid");

@@ -412,8 +412,8 @@ internal static class RWStl
                 Point3D p3 = mesh.Node(elem2);
                 var vec1 = new Vector3D(p1, p2);
                 var vec2 = new Vector3D(p1, p3);
-                Vector3D vNorm = vec1.Crossed(vec2);
-                if (vNorm.SquareMagnitude > Constants.Resolution())
+                Vector3D vNorm = vec1.Cross(vec2);
+                if (vNorm.MagnitudeSquared > Constants.Resolution())
                 {
                     vNorm = vNorm.Normalized();
                 }
@@ -503,8 +503,8 @@ internal static class RWStl
                 Point3D p3 = mesh.Node(id2);
                 var vec1 = new Vector3D(p1, p2);
                 var vec2 = new Vector3D(p1, p3);
-                Vector3D vNorm = vec1.Crossed(vec2);
-                if (vNorm.SquareMagnitude > Constants.Resolution())
+                Vector3D vNorm = vec1.Cross(vec2);
+                if (vNorm.MagnitudeSquared > Constants.Resolution())
                 {
                     vNorm = vNorm.Normalized();
                 }

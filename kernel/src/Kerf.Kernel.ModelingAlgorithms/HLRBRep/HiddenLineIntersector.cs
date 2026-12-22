@@ -385,8 +385,13 @@ internal sealed class HiddenLineIntersector
         _polyhedron = null;
     }
 
-    /// <summary>The intersection of the line L with the loaded surface, up to the parameter P on the line.</summary>
-    public void Perform(in Line3D l, double P)
+    /// <summary>
+    /// The intersection of the line L with the loaded surface, up to the parameter P on the line. Kerf (decision
+    /// 59005): with <paramref name="enough"/>, a surface sampled by a polyhedron may stop being searched once
+    /// <paramref name="enough"/> holds for a point stored; the points stored are then the whole search's first ones, so
+    /// a caller that reads them in order and stops at the first for which <paramref name="enough"/> holds reads the same.
+    /// </summary>
+    public void Perform(in Line3D l, double P, Func<CurveSurfaceIntersectionPoint, bool>? enough = null)
     {
         _typePerform = 2;
         SurfaceKind typ = HiddenLineSurfaceTool.GetType(_surface!);
@@ -503,7 +508,14 @@ internal sealed class HiddenLineIntersector
                     }
                 }
                 ThePolygonOfInterCSurf polygon = new(l, pmin, pmax, 3);
-                _csIntersector.Perform(l, polygon, _surface!, _polyhedron);
+                if (enough is null)
+                {
+                    _csIntersector.Perform(l, polygon, _surface!, _polyhedron);
+                }
+                else
+                {
+                    _csIntersector.Perform(l, polygon, _surface!, _polyhedron, enough);
+                }
 
                 break;
             }

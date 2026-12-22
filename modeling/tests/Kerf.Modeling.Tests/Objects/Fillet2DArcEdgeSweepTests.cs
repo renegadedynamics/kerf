@@ -41,22 +41,22 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
         if (t <= 0)
             return null;
         var q = at + n * r + dir * t;
-        return radius * (at - centre).AngleTo(q - centre);
+        return radius * (at - centre).AngleTo(q - centre).Radians;
     };
 
     private static Case ArcCase(double degrees)
     {
         double half = degrees * Math.PI / 360, r = 5;
         Point3D a = P(r * Math.Cos(-half), r * Math.Sin(-half)), b = P(r * Math.Cos(half), r * Math.Sin(half)), p = P(-30, 0);
-        var arc = Edge.MakeThreePointArc(a, P(r, 0), b);
-        var wire = Wire.Make([arc, Edge.MakeLine(b, p), Edge.MakeLine(p, a)]);
+        var arc = new ThreePointArc(a, P(r, 0), b).Edge;
+        var wire = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([arc, global::Kerf.Construction.ShapeFactory.Line(b, p).Value, global::Kerf.Construction.ShapeFactory.Line(p, a).Value]).Value;
         return new(string.Create(CultureInfo.InvariantCulture, $"arc of {degrees}°"), wire, arc, [a, b], CircleAlong(Point3D.Origin, r, _ => p, P(-1, 0)));
     }
 
     private static Case Semicircle()
     {
-        var arc = Edge.MakeThreePointArc(P(10, 10), P(5, 15), P(0, 10));
-        var wire = Wire.Make([Edge.MakeLine(P(0, 0), P(10, 0)), Edge.MakeLine(P(10, 0), P(10, 10)), arc, Edge.MakeLine(P(0, 10), P(0, 0))]);
+        var arc = new ThreePointArc(P(10, 10), P(5, 15), P(0, 10)).Edge;
+        var wire = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(P(0, 0), P(10, 0)).Value, global::Kerf.Construction.ShapeFactory.Line(P(10, 0), P(10, 10)).Value, arc, global::Kerf.Construction.ShapeFactory.Line(P(0, 10), P(0, 0)).Value]).Value;
         return new("semicircle on a square", wire, arc, [P(10, 10), P(0, 10)],
                    CircleAlong(P(5, 10), 5, at => at.X > 5 ? P(10, 0) : P(0, 0), P(5, 5)));
     }
@@ -72,14 +72,14 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
         Assert.True(curved.TryGetCurve(out var curve, out var range));
         double Distance(double u) => curve.Evaluate(u).DistanceTo(end);
         // The parameter nearest the end: a fine scan, then golden sections about the best
-        double best = range.Min, bestD = double.MaxValue;
+        double best = range.Minimum, bestD = double.MaxValue;
         for (int i = 0; i <= 2000; i++)
         {
-            double u = range.Min + (range.Max - range.Min) * i / 2000;
+            double u = range.Minimum + (range.Maximum - range.Minimum) * i / 2000;
             if (Distance(u) < bestD)
                 (best, bestD) = (u, Distance(u));
         }
-        double step = (range.Max - range.Min) / 2000, lo = Math.Max(range.Min, best - step), hi = Math.Min(range.Max, best + step);
+        double step = (range.Maximum - range.Minimum) / 2000, lo = Math.Max(range.Minimum, best - step), hi = Math.Min(range.Maximum, best + step);
         for (int i = 0; i < 200; i++)
         {
             double m1 = hi - (hi - lo) * 0.618033988749895, m2 = lo + (hi - lo) * 0.618033988749895;
@@ -89,7 +89,7 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
                 lo = m1;
         }
         double uEnd = (lo + hi) / 2;
-        double uCorner = curve.Evaluate(range.Min).DistanceTo(at) < curve.Evaluate(range.Max).DistanceTo(at) ? range.Min : range.Max;
+        double uCorner = curve.Evaluate(range.Minimum).DistanceTo(at) < curve.Evaluate(range.Maximum).DistanceTo(at) ? range.Minimum : range.Maximum;
         return Simpson(curve, Math.Min(uCorner, uEnd), Math.Max(uCorner, uEnd));
     };
 
@@ -100,22 +100,22 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
         for (int i = 0; i <= n; i++)
         {
             double w = i == 0 || i == n ? 1 : i % 2 == 1 ? 4 : 2;
-            sum += w * curve.Derivatives(a + i * h, 1).D1.Magnitude;
+            sum += w * curve.Derivatives(a + i * h, 1).FirstDerivative.Magnitude;
         }
         return sum * h / 3;
     }
 
     private static Case Ellipse()
     {
-        var ellipse = Edge.MakeEllipse(10, 5, startAngle: 0, endAngle: 180);
-        var wire = Wire.Make([ellipse, Edge.MakeLine(P(-10, 0), P(10, 0))]);
+        var ellipse = global::Kerf.Construction.ShapeFactory.Arc(new Ellipse3D(Frame3D.XY, 10, 5), Angle.FromDegrees(0), Angle.FromDegrees(180)).Value;
+        var wire = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([ellipse, global::Kerf.Construction.ShapeFactory.Line(P(-10, 0), P(10, 0)).Value]).Value;
         return new("ellipse arc", wire, ellipse, [P(10, 0), P(-10, 0)], SolvedAlong(wire, ellipse));
     }
 
     private static Case Spline()
     {
-        var spline = Edge.MakeSpline([P(10, 0), P(5, 3), P(-4, 3.5), P(-10, 0)]);
-        var wire = Wire.Make([spline, Edge.MakeLine(P(-10, 0), P(10, 0))]);
+        var spline = new global::Kerf.Modeling.Spline([P(10, 0), P(5, 3), P(-4, 3.5), P(-10, 0)]).Edge;
+        var wire = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([spline, global::Kerf.Construction.ShapeFactory.Line(P(-10, 0), P(10, 0)).Value]).Value;
         return new("B-spline", wire, spline, [P(10, 0), P(-10, 0)], SolvedAlong(wire, spline));
     }
 
@@ -176,7 +176,7 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
                 var at = string.Create(CultureInfo.InvariantCulture, $"{c.Name} ε {epsilon} r {r:R} gap {gap:G6}");
                 try
                 {
-                    var made = c.Wire.Fillet2D(r, corners);
+                    var made = c.Wire.Fillet2DOrThrow(r, corners);
                     if (!made.IsValid || made.Edges().Any(e => e.Length < Constants.Tolerance))
                         wrong.Add($"{at}: built wrong");
                     row.Add("builds");

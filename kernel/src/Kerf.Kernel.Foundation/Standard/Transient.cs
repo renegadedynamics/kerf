@@ -9,9 +9,10 @@ namespace Kerf.Engine.Foundation;
 /// collector replaces the reference count, so a handle is a plain (nullable) reference: <c>IsNull()</c> is
 /// <c>is null</c> and <c>DownCast</c> is <c>as</c>.
 /// </summary>
-public abstract class Transient
+internal abstract class Transient : ITransient
 {
-    // Nothing of it is public (question 55): the public geometry only needs it as a base
+    // Internal, and the base of the engine's classes only: the public geometry (Geometry2D, Geometry3D) derives from
+    // object and implements ITransient instead (question 55, decisions 3005 and 3137)
     private protected Transient()
     {
     }
@@ -31,6 +32,20 @@ public abstract class Transient
     internal bool IsInstance(Type type) => GetType() == type;
 
     internal Transient This() => this;
+
+    Type ITransient.DynamicType() => DynamicType();
+
+    string ITransient.DynamicTypeName() => DynamicTypeName();
+
+    bool ITransient.IsKind(Type type) => IsKind(type);
+
+    bool ITransient.IsInstance(Type type) => IsInstance(type);
+
+    bool ITransient.IsFrozen => IsFrozen;
+
+    void ITransient.Freeze() => Freeze();
+
+    void ITransient.CheckMutable() => CheckMutable();
 
     // Freezing (Kerf, not OCCT): objects that callers or topology share must not change underneath them.
     // Ported mutators of geometry and topology classes start with CheckMutable(); the port freezes an object

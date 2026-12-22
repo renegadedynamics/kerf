@@ -21,8 +21,8 @@ public class GpOracleTests(ITestOutputHelper output)
             using var aN1 = Oracle.ToNative(aD1);
             using var aN2 = Oracle.ToNative(aD2);
             using var aNRef = Oracle.ToNative(aRef);
-            anOracle.Same(aN1.Angle(aN2), aD1.AngleTo(aD2), "Angle");
-            anOracle.Same(aN1.AngleWithRef(aN2, aNRef), aD1.AngleWithRef(aD2, aRef), "AngleWithRef");
+            anOracle.Same(aN1.Angle(aN2), aD1.AngleTo(aD2).Radians, "Angle");
+            anOracle.Same(aN1.AngleWithRef(aN2, aNRef), aD1.SignedAngleTo(aD2, aRef).Radians, "AngleWithRef");
         }
 
         anOracle.Report("gp_Dir angles");
@@ -63,7 +63,7 @@ public class GpOracleTests(ITestOutputHelper output)
             using var aNNewDir = Oracle.ToNative(aNewDir);
             aNSystem.SetDirection(aNNewDir);
             CoordinateSystem aChanged = aSystem.WithDirection(aNewDir);
-            anOracle.Same(aNSystem.Direct(), aChanged.IsDirect, "Direct");
+            anOracle.Same(aNSystem.Direct(), aChanged.IsRightHanded, "Direct");
             using (var aNX = aNSystem.XDirection())
             using (var aNY = aNSystem.YDirection())
             {
@@ -134,7 +134,7 @@ public class GpOracleTests(ITestOutputHelper output)
                 }
                 else
                 {
-                    anOracle.Same(aNPow, aT1.Powered(aPower), $"{aKind1} to the power {aPower}", 1e-10);
+                    anOracle.Same(aNPow, aT1.Power(aPower), $"{aKind1} to the power {aPower}", 1e-10);
                 }
                 anOracle.NotComparing = false;
             }
@@ -149,7 +149,7 @@ public class GpOracleTests(ITestOutputHelper output)
     // transformation applied |N| times (to the origin), native's read as recorded.
     private static void SamePowerOfScaled(Oracle theOracle, N.gp_Trsf theNative, in Transform3D theT, int thePower, string theWhat)
     {
-        Transform3D aPort = theT.Powered(thePower);
+        Transform3D aPort = theT.Power(thePower);
         Transform3D aStep = thePower > 0 ? theT : theT.Inverted();
         var aMoved = new Point3D();
         for (int k = 0; k < Math.Abs(thePower); k++)
@@ -195,16 +195,18 @@ public class GpOracleTests(ITestOutputHelper output)
             anOracle.Same(aNFromMat.X(), aFromMat.X(), "SetMatrix x");
             anOracle.Same(aNFromMat.W(), aFromMat.W(), "SetMatrix w");
 
-            var aSequence = (EulerSequence)anOracle.Int(0, 25);
+            // OCCT's number, drawn as before; Kerf's sequence by name (its enum is ordered differently, and has no aliases)
+            var aNSequence = (N.gp_EulerSequence)anOracle.Int(0, 25);
+            var aSequence = KerfSequence(aNSequence);
             double aNA = 0, aNB = 0, aNG = 0;
-            aNQ.GetEulerAngles((N.gp_EulerSequence)(int)aSequence, ref aNA, ref aNB, ref aNG);
+            aNQ.GetEulerAngles(aNSequence, ref aNA, ref aNB, ref aNG);
             aQ.GetEulerAngles(aSequence, out double anA, out double aB, out double aG);
             anOracle.Same(aNA, anA, $"{aSequence} alpha", 1e-9);
             anOracle.Same(aNB, aB, $"{aSequence} beta", 1e-9);
             anOracle.Same(aNG, aG, $"{aSequence} gamma", 1e-9);
 
             using var aNEuler = new N.gp_Quaternion();
-            aNEuler.SetEulerAngles((N.gp_EulerSequence)(int)aSequence, anA, aB, aG);
+            aNEuler.SetEulerAngles(aNSequence, anA, aB, aG);
             var anEuler = Quaternion3.FromEulerAngles(aSequence, anA, aB, aG);
             anOracle.Same(aNEuler.X(), anEuler.X(), "SetEulerAngles x");
             anOracle.Same(aNEuler.Y(), anEuler.Y(), "SetEulerAngles y");
@@ -227,7 +229,7 @@ public class GpOracleTests(ITestOutputHelper output)
                 double anAngle = theOracle.Angle();
                 using var aNAxis = Oracle.ToNative(anAxis);
                 aNative.SetRotation(aNAxis, anAngle);
-                return (aNative, Transform3D.Rotation(anAxis, anAngle), "rotation");
+                return (aNative, Transform3D.Rotation(anAxis, Angle.FromRadians(anAngle)), "rotation");
             }
             case 1:
             {
@@ -271,7 +273,7 @@ public class GpOracleTests(ITestOutputHelper output)
                 using var aNFrom = Oracle.ToNative(aFrom);
                 using var aNTo = Oracle.ToNative(aTo);
                 aNative.SetTransformation(aNFrom, aNTo);
-                return (aNative, Transform3D.Transformation(aFrom, aTo), "transformation");
+                return (aNative, Transform3D.ChangeOfCoordinates(aFrom, aTo), "transformation");
             }
             case 7:
             {
@@ -279,12 +281,12 @@ public class GpOracleTests(ITestOutputHelper output)
                 using var aNFrom = Oracle.ToNative(aFrom);
                 using var aNTo = Oracle.ToNative(aTo);
                 aNative.SetDisplacement(aNFrom, aNTo);
-                return (aNative, Transform3D.Displacement(aFrom, aTo), "displacement");
+                return (aNative, Transform3D.MoveBetween(aFrom, aTo), "displacement");
             }
             default:
             {
                 // A general matrix: SetValues extracts the scale and orthogonalises
-                var aRotation = Transform3D.Rotation(theOracle.Ax1(), theOracle.Angle()).WithScaleFactor(theOracle.Real(0.5, 2));
+                var aRotation = Transform3D.Rotation(theOracle.Ax1(), Angle.FromRadians(theOracle.Angle())).WithScaleFactor(theOracle.Real(0.5, 2));
                 double[] a = new double[12];
                 for (int r = 1; r <= 3; r++)
                 {
@@ -295,8 +297,16 @@ public class GpOracleTests(ITestOutputHelper output)
                 }
 
                 aNative.SetValues(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11]);
-                return (aNative, Transform3D.Values(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11]), "values");
+                return (aNative, Transform3D.FromValues(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11]), "values");
             }
         }
     }
+
+    // OCCT's sequence as Kerf's, by name: gp_Intrinsic_XYZ is IntrinsicXYZ; OCCT's aliases are the sequences they name
+    private static EulerSequence KerfSequence(N.gp_EulerSequence theSequence) => theSequence switch
+    {
+        N.gp_EulerSequence.gp_EulerAngles => EulerSequence.IntrinsicZXZ,
+        N.gp_EulerSequence.gp_YawPitchRoll => EulerSequence.IntrinsicZYX,
+        _ => Enum.Parse<EulerSequence>(theSequence.ToString()["gp_".Length..].Replace("_", "")),
+    };
 }

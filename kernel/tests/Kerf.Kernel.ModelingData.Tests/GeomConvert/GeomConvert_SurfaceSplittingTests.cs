@@ -303,7 +303,7 @@ public class GeomConvert_SurfaceSplittingTests
         var aSurf = new BSplineSurface(aPoles, Array([0.0, 1.0, 2.0]), Array([0.0, 1.0]), Array([3, 2, 3]),
                                             Array([3, 3]), 2, 2);
         NCollection_Array2<BezierSurface> aPatches = Split(aSurf);
-        aPatches[2, 1] = aPatches[2, 1].Increased(3, 2);
+        aPatches[2, 1] = aPatches[2, 1].WithDegree(3, 2);
         aPatches[1, 1].Freeze();
         aPatches[2, 1].Freeze();
 

@@ -832,8 +832,8 @@ internal partial class PWalking
             surf1.D1(u10, v10, out Point3D pt, out Vector3D du1, out Vector3D dv1);
             surf2.D1(u20, v20, out pt, out Vector3D du2, out Vector3D dv2);
 
-            Vector3D n1 = du1.Crossed(dv1), n2 = du2.Crossed(dv2);
-            double dp = n1.Dot(n2), sq1 = n1.SquareMagnitude, sq2 = n2.SquareMagnitude;
+            Vector3D n1 = du1.Cross(dv1), n2 = du2.Cross(dv2);
+            double dp = n1.Dot(n2), sq1 = n1.MagnitudeSquared, sq2 = n2.MagnitudeSquared;
 
             if ((sq1 < RealSmall()) || (sq2 < RealSmall()))
             {

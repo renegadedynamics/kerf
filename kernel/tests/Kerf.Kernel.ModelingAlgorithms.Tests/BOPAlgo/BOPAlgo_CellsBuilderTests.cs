@@ -5,7 +5,7 @@ using Kerf.Engine.Construction.Api;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.TestHarness;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 using static Kerf.Kernel.ModelingAlgorithms.Tests.BOPAlgo_MakerVolumeTests;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
@@ -36,8 +36,8 @@ public class BOPAlgo_CellsBuilderTests
     {
         Shape aA = BoxA(), aB = BoxB();
         CellsBuilder aCB = Build(false, aA, aB);
-        Assert.Equal(3, Count(aCB.GetAllParts(), ShapeType.Solid));
-        Assert.Equal(0, Count(aCB.Shape(), ShapeType.Solid));
+        Assert.Equal(3, Count(aCB.GetAllParts(), ShapeKind.Solid));
+        Assert.Equal(0, Count(aCB.Shape(), ShapeKind.Solid));
 
         aCB.AddToResult(L(aA), L(aB));
         Assert.Equal(875.0, Volume(aCB.Shape()), 1.0e-6);
@@ -46,7 +46,7 @@ public class BOPAlgo_CellsBuilderTests
         aCB.RemoveFromResult(L(aA), L(aB));
         Assert.Equal(125.0, Volume(aCB.Shape()), 1.0e-6);
         aCB.RemoveAllFromResult();
-        Assert.Equal(0, Count(aCB.Shape(), ShapeType.Solid));
+        Assert.Equal(0, Count(aCB.Shape(), ShapeKind.Solid));
     }
 
     [Fact]
@@ -58,8 +58,8 @@ public class BOPAlgo_CellsBuilderTests
         Shape aFirst = aCB.Shape();
         Assert.True(aFirst.TShape()!.IsFrozen);
         aCB.AddToResult(L(aB), L(aA));
-        Assert.Equal(1, Count(aFirst, ShapeType.Solid));
-        Assert.Equal(2, Count(aCB.Shape(), ShapeType.Solid));
+        Assert.Equal(1, Count(aFirst, ShapeKind.Solid));
+        Assert.Equal(2, Count(aCB.Shape(), ShapeKind.Solid));
     }
 
     [Fact]
@@ -69,7 +69,7 @@ public class BOPAlgo_CellsBuilderTests
         CellsBuilder aCB = Build(false, aA, aB);
         aCB.AddAllToResult(1, true);
         Shape aR = aCB.Shape();
-        Assert.Equal(1, Count(aR, ShapeType.Solid));
+        Assert.Equal(1, Count(aR, ShapeKind.Solid));
         Assert.Equal(1875.0, Volume(aR), 1.0e-6);
         // the history: each box modified into the fused solid
         Assert.Single(aCB.Modified(aA));
@@ -80,7 +80,7 @@ public class BOPAlgo_CellsBuilderTests
         aCB.AddToResult(L(aA), L(), 1);
         aCB.AddToResult(L(aB), L(aA), 2);
         aCB.RemoveInternalBoundaries();
-        Assert.Equal(2, Count(aCB.Shape(), ShapeType.Solid));
+        Assert.Equal(2, Count(aCB.Shape(), ShapeKind.Solid));
     }
 
     [Fact]
@@ -90,14 +90,14 @@ public class BOPAlgo_CellsBuilderTests
         Shape aF1 = new MakeFace(new Plane3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), 0, 10, 0, 10).Shape();
         Shape aF2 = new MakeFace(new Plane3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), 5, 15, 0, 10).Shape();
         CellsBuilder aCB = Build(false, aF1, aF2);
-        Assert.Equal(3, Count(aCB.GetAllParts(), ShapeType.Face));
+        Assert.Equal(3, Count(aCB.GetAllParts(), ShapeKind.Face));
         aCB.AddAllToResult(1, true);
-        Assert.Equal(1, Count(aCB.Shape(), ShapeType.Face));
+        Assert.Equal(1, Count(aCB.Shape(), ShapeKind.Face));
 
         aCB.RemoveAllFromResult();
         aCB.AddAllToResult();
         aCB.MakeContainers();
-        Assert.Equal(1, Count(aCB.Shape(), ShapeType.Shell));
+        Assert.Equal(1, Count(aCB.Shape(), ShapeKind.Shell));
     }
 
     [Fact]

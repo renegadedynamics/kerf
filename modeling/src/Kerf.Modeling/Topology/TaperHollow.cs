@@ -1,3 +1,4 @@
+using Kerf.Offsets;
 using System.Globalization;
 using Kerf.Measurement;
 
@@ -83,7 +84,7 @@ internal static class TaperHollow
         var faces = solid.Faces();
         if (faces.Count < 3)
             return null;
-        var planes = faces.Where(f => f.GeomType == GeomType.Plane).ToList();
+        var planes = faces.Where(f => f.GeometryKind == GeometryKind.Plane).ToList();
         if (planes.Count < 2)
             return null;
         var normals = planes.Select(f => f.NormalAt().Normalized()).ToList();
@@ -117,13 +118,14 @@ internal static class TaperHollow
     private static bool IsRebuilt(Solid solid, Taper taper)
     {
         Solid rebuilt;
-        using (Warnings.CaptureForResult())
+        // A trial: the rebuilt taper only confirms the solid, and is then thrown away, so what it warns isn't the shell's
+        using (WarningLog.Trying())
         {
             try
             {
                 rebuilt = SolidExtensions.ExtrudeTaperExactly(taper.Profile, taper.Height * taper.Up, taper.Angle, taper.FlipInner, taper.Rounding);
             }
-            catch (Exception e) when (e is ModelingException or NotExact or PieceChanges || Failures.IsKernelFailure(e))
+            catch (Exception e) when (e is ModelingException or NotExact or PieceChanges || Failures.IsFailure(e))
             {
                 return false;
             }
@@ -133,15 +135,15 @@ internal static class TaperHollow
 
     // How many poles a cap's edges hold: a line or circle counts one
     private static int Complexity(Face cap) =>
-        cap.Edges().Sum(e => e.TryGetCurve(out var curve, out _) && curve is BSplineCurve3D spline ? spline.Poles.Count
-                             : curve is BezierCurve3D bezier ? bezier.Poles.Count : 1);
+        cap.Edges().Sum(e => e.TryGetCurve(out var curve, out _) && curve is BSplineCurve3D spline ? spline.ControlPoints.Count
+                             : curve is BezierCurve3D bezier ? bezier.ControlPoints.Count : 1);
 
     private static Taper? Candidate(Solid solid, ShapeList<Face> faces, Face near, Face far, Vector3D up, double height)
     {
         var walls = faces.Where(f => !f.IsSame(near) && !f.IsSame(far)).ToList();
         // The slope of the side on each of the profile's wires, by the side its first edge makes: positive where it leans
         // away from its wire's region going up (an outer wire narrowing, a hole widening)
-        var wires = new List<Wire> { near.OuterWire() };
+        var wires = new List<Wire> { near.OuterWire().ValueOrFailure() };
         wires.AddRange(near.InnerWires());
         var slopes = new List<double>();
         foreach (var wire in wires)
@@ -164,7 +166,7 @@ internal static class TaperHollow
         }
         // The slope read exactly where a side is a plane or a cone (a free-form side's is its far curve's fit, 1e-7 over
         // the height): the shell's other side is off by the slope's error times the height
-        var exact = walls.FirstOrDefault(w => w.GeomType is GeomType.Plane or GeomType.Cone);
+        var exact = walls.FirstOrDefault(w => w.GeometryKind is GeometryKind.Plane or GeometryKind.Cone);
         if (!exact.IsEmpty)
             sine = Math.Sign(sine) * Math.Abs(exact.NormalAt(0.5, 0.5).Normalized().Dot(up));
         else
@@ -189,12 +191,12 @@ internal static class TaperHollow
         var angle = Math.Asin(sine) / Constants.DegToRad;
         // Rounded corners (decision 2923): a wall that is a cone whose apex is a vertex of the near cap, the round the taper
         // made about that vertex; the taper is rebuilt with those corners rounded
-        var size = Math.Max(1, near.Bounds().Diagonal);
+        var size = Math.Max(1, near.BoxWithWarnings().Diagonal);
         var vertices = near.Vertices();
         var apexes = new List<Point3D>();
         // (a round's face is its two rulings from the apex and its arc at the far end, its apex's edge degenerate, so three
         // edges and three vertices; an arc's cone has four edges, and a whole circle's two vertices and a seam)
-        foreach (var wall in walls.Where(w => w.GeomType == GeomType.Cone && w.Edges().Count == 3 && w.Vertices().Count == 3))
+        foreach (var wall in walls.Where(w => w.GeometryKind == GeometryKind.Cone && w.Edges().Count == 3 && w.Vertices().Count == 3))
             foreach (var apex in wall.Vertices())
                 if (vertices.Any(v => v.Point.DistanceTo(apex.Point) <= SameWithin * size))
                     apexes.Add(apex.Point);
@@ -210,9 +212,9 @@ internal static class TaperHollow
     /// </summary>
     internal static bool LiesOn(Solid solid, Taper taper, Solid longer)
     {
-        var size = Math.Max(1, solid.Bounds().Diagonal);
+        var size = Math.Max(1, solid.BoxWithWarnings().Diagonal);
         var within = SameWithin * size;
-        bool IsCap(Face f) => f.GeomType == GeomType.Plane && Math.Abs(f.NormalAt().Normalized().Dot(taper.Up)) > 1 - 1e-12;
+        bool IsCap(Face f) => f.GeometryKind == GeometryKind.Plane && Math.Abs(f.NormalAt().Normalized().Dot(taper.Up)) > 1 - 1e-12;
         var ourWalls = solid.Faces().Where(f => !f.IsSame(taper.Near) && !f.IsSame(taper.Far)).ToList();
         var theirFaces = longer.Faces();
         var theirWalls = theirFaces.Where(f => !IsCap(f)).ToList();
@@ -229,7 +231,7 @@ internal static class TaperHollow
             var points = Points(wall);
             var match = -1;
             for (int k = 0; k < theirWalls.Count && match < 0; k++)
-                if (!used[k] && theirWalls[k].GeomType == wall.GeomType && points.All(p => theirWalls[k].DistanceTo(p) <= within))
+                if (!used[k] && theirWalls[k].GeometryKind == wall.GeometryKind && points.All(p => theirWalls[k].DistanceTo(p) <= within))
                     match = k;
             if (match < 0)
                 return false;
@@ -244,13 +246,13 @@ internal static class TaperHollow
     private static List<Point3D> Points(Face face)
     {
         var points = new List<Point3D>();
-        var (uMin, uMax, vMin, vMax) = face.UVBounds();
+        var (uMin, uMax, vMin, vMax) = face.ParameterRange();
         for (int a = 0; a < 5; a++)
             for (int b = 0; b < 5; b++)
             {
                 // Classified by its parameters, which never leaves a point undecided as a point's classification can
                 var (u, v) = (uMin + (uMax - uMin) * (a + 0.5) / 5, vMin + (vMax - vMin) * (b + 0.5) / 5);
-                if (MeasureOperations.Classify(face, new Point2D(u, v)) == Containment.In)
+                if (MeasureOperations.Classify(face, new Point2D(u, v)).ValueOrFailure() == Containment.In)
                     points.Add(face.PositionAt((a + 0.5) / 5, (b + 0.5) / 5));
             }
         points.AddRange(face.Edges().Select(e => e.PositionAt(0.5)));
@@ -264,7 +266,7 @@ internal static class TaperHollow
         var (ours, theirs) = (solid.Faces(), rebuilt.Faces());
         if (ours.Count != theirs.Count)
             return false;
-        var size = Math.Max(1, solid.Bounds().Diagonal);
+        var size = Math.Max(1, solid.BoxWithWarnings().Diagonal);
         var volume = solid.Volume;
         if (!(Math.Abs(volume - rebuilt.Volume) <= 3 * TopoUtil.Measured.Tolerance * Math.Abs(volume)))
             return false;
@@ -275,7 +277,7 @@ internal static class TaperHollow
             var (area, centre) = (face.Area, face.Center());
             var match = -1;
             for (int k = 0; k < theirs.Count && match < 0; k++)
-                if (theirs[k].GeomType == face.GeomType && Math.Abs(areas[k] - area) <= 3 * TopoUtil.Measured.Tolerance * Math.Max(1, area)
+                if (theirs[k].GeometryKind == face.GeometryKind && Math.Abs(areas[k] - area) <= 3 * TopoUtil.Measured.Tolerance * Math.Max(1, area)
                     && (centres[k] - centre).Magnitude <= 1e-6 * size)
                     match = k;
             if (match < 0)
@@ -336,7 +338,7 @@ internal static class TaperHollow
     private static Shape Sides(Solid wire, Vector3D up) => TopoUtil.MakeCompound(SideFaces(wire, up).Select(f => (Shape)f));
 
     private static List<Face> SideFaces(Solid wire, Vector3D up) =>
-        [.. wire.Faces().Where(f => !(f.GeomType == GeomType.Plane && Math.Abs(f.NormalAt().Normalized().Dot(up)) > 1 - 1e-9))];
+        [.. wire.Faces().Where(f => !(f.GeometryKind == GeometryKind.Plane && Math.Abs(f.NormalAt().Normalized().Dot(up)) > 1 - 1e-9))];
 
     /// <summary>
     /// The height along <paramref name="up"/> of the lowest point where a side of the one set meets a side of the other,
@@ -365,8 +367,8 @@ internal static class TaperHollow
             var da = a.S.Derivatives(q[0], q[1], 1);
             var db = b.S.Derivatives(q[2], q[3], 1);
             var gap = da.Point - db.Point;
-            var na = da.DU.Cross(da.DV);
-            var nb = db.DU.Cross(db.DV);
+            var na = da.DerivativeU.Cross(da.DerivativeV);
+            var nb = db.DerivativeU.Cross(db.DerivativeV);
             var level = na.Normalized().Cross(nb.Normalized()).Dot(up);
             return [gap.X, gap.Y, gap.Z, level];
         }
@@ -383,7 +385,7 @@ internal static class TaperHollow
                 var sampled = (near - origin).Dot(up);
                 // (on the faces by Kerf's distance to each: a periodic surface's projection can name the parameter a turn away)
                 var point = a.S.Evaluate(x[0], x[1]);
-                bool Touches(Face face) => MeasureOperations.Distance(Vertex.Make(point), face).TryGetValue(out var d) && d.Value <= 1e-9 * scale + d.Allowance;
+                bool Touches(Face face) => MeasureOperations.Distance(Kerf.Construction.ShapeFactory.VertexAt(point), face).TryGetValue(out var d) && d.Value <= 1e-9 * scale + d.Uncertainty;
                 // (on any of each set's faces: a hole's side ruled in two halves meets the outline across their seam, its
                 // solve on the one half's surface carried past it: the review's off-centre hole)
                 var onBoth = ours.Any(Touches) && theirs.Any(Touches);
@@ -447,7 +449,7 @@ internal static class TaperHollow
     /// <paramref name="solid"/> shelled to <paramref name="thickness"/> (positive outwards) with <paramref name="openings"/>
     /// left open, built exactly where it is a taper this can shell (decision 2940); null where it isn't, and the kernel's
     /// offset is used, as for any other solid. Throws where the shell is refused: its inner wall's outline changes shape
-    /// (<see cref="ModelingDiagnostics.TaperChangesShape"/>, <see cref="ModelingDiagnostics.TaperCornerUnmet"/>, each with
+    /// (<see cref="ModelingDiagnostics.TaperChangesShape"/>, <see cref="ModelingDiagnostics.TaperCornerGap"/>, each with
     /// the thickness that keeps it as its <see cref="DiagnosticValue.Limit"/>), or the shell is too thick for the taper.
     /// </summary>
     internal static Shape? Shell(Solid solid, IReadOnlyList<Face> openings, double thickness, JoinKind join)
@@ -462,7 +464,7 @@ internal static class TaperHollow
         // A slope so slight that the sides move along the extrusion past ten thousand times the part's size is all but a
         // prism's: the taper carried on that far loses more to rounding than the shell's tolerance (3e-7°, its open top
         // 1.04e-7 off: the review of e7b02401d), so the kernel's offset shells it as it does a prism
-        if (Math.Abs(thickness / Math.Sin(taper.Angle * Constants.DegToRad)) > 1e4 * Math.Max(1, solid.Bounds().Diagonal))
+        if (Math.Abs(thickness / Math.Sin(taper.Angle * Constants.DegToRad)) > 1e4 * Math.Max(1, solid.BoxWithWarnings().Diagonal))
             return null;
         // Only the caps may be left open: a side left open needs its neighbours carried on to meet it
         var (nearOpen, farOpen) = (false, false);
@@ -499,14 +501,14 @@ internal static class TaperHollow
     // The corners of the taper's profile concave for the solid: where its wire turns away from the solid's side
     private static List<Concave> ConcaveCorners(Taper taper)
     {
-        var plane = new Plane(taper.Profile);
-        var up = plane.ZDir;
-        var wires = new List<Wire> { taper.Profile.OuterWire() };
+        var plane = Frame3D.Of(taper.Profile);
+        var up = plane.ZDirection;
+        var wires = new List<Wire> { taper.Profile.OuterWire().ValueOrFailure() };
         wires.AddRange(taper.Profile.InnerWires());
         var found = new List<Concave>();
         for (int w = 0; w < wires.Count; w++)
         {
-            var edges = wires[w].OrderedEdges().ToList();
+            var edges = wires[w].OrderedEdges().ValueOrFailure().ToList();
             var travel = Travel(edges);
             // The wire's own turning about the profile's normal, by the shoelace of its points as it runs
             double twice = 0;
@@ -529,9 +531,9 @@ internal static class TaperHollow
                 if (Math.Abs(turn) <= 1e-6 && ta.Dot(tb) > 0 || turn * side > 0)
                     continue;
                 // A corner the taper rounds is smooth in the solid, its sides tangent to its cone (decision 2923)
-                if (taper.Rounding is { } rounded && rounded.At.Any(p => p.DistanceTo(a[^1]) <= SameWithin * Math.Max(1, taper.Profile.Bounds().Diagonal)))
+                if (taper.Rounding is { } rounded && rounded.At.Any(p => p.DistanceTo(a[^1]) <= SameWithin * Math.Max(1, taper.Profile.BoxWithWarnings().Diagonal)))
                     continue;
-                var straight = edges[k].GeomType == GeomType.Line && edges[(k + 1) % edges.Count].GeomType == GeomType.Line;
+                var straight = edges[k].GeometryKind == GeometryKind.Line && edges[(k + 1) % edges.Count].GeometryKind == GeometryKind.Line;
                 found.Add(new Concave(a[^1], (1.0 * side) * ta.Cross(up), (1.0 * side) * tb.Cross(up), straight));
             }
         }
@@ -578,7 +580,10 @@ internal static class TaperHollow
                            $"its floor and roof would meet, as the taper is only {Formatting.Number(height)} long");
         var (a, b) = (low - s, high - s);
         Shape region;
-        using (Warnings.CaptureForResult())
+        // A trial: the taper carried on only confirms the solid and bounds the region taken from it, whose own faces are
+        // the shell's; the shell is checked as a whole after, and what that warns is the shell's (as before ERR, decision
+        // 60003 names this the one deliberate discard)
+        using (WarningLog.Trying())
         {
             try
             {
@@ -599,19 +604,19 @@ internal static class TaperHollow
                 region = Region(taper, a, b, above, length);
             }
             catch (PieceChanges changed) when (changed.Change.Code == ModelingDiagnostics.TaperChangesShape
-                                               || changed.Change.Code == ModelingDiagnostics.TaperCornerUnmet)
+                                               || changed.Change.Code == ModelingDiagnostics.TaperCornerGap)
             {
                 // Said only of a solid confirmed as the taper: one that merely looks like it is the kernel's to shell
                 if (!IsRebuilt(solid, taper))
                     return null;
                 throw Changes(taper, changed.Change, changed.Above, t, nearOpen, farOpen);
             }
-            catch (Exception e) when (e is NotExact or PieceChanges or ModelingException || Failures.IsKernelFailure(e))
+            catch (Exception e) when (e is NotExact or PieceChanges or ModelingException || Failures.IsFailure(e))
             {
                 // Not built exactly: the kernel's offset, as for any other solid
                 return null;
             }
-            region = region.Moved(new Location(s * up));
+            region = region.Moved(Placement.Translation(s * up));
         }
         // Nothing inside: the walls moved in fill the taper (an O whose stroke is thinner than the shell's two walls)
         if (!(region.Volume > TopoUtil.Measured.Tolerance * solid.Volume))
@@ -626,7 +631,7 @@ internal static class TaperHollow
             {
                 blend = CornerBlend(taper, corner, -t, low, high);
             }
-            catch (Exception e) when (e is ModelingException || Failures.IsKernelFailure(e))
+            catch (Exception e) when (e is ModelingException || Failures.IsFailure(e))
             {
                 return null;
             }
@@ -658,6 +663,8 @@ internal static class TaperHollow
         // pieces), the kernel's offset is used, as before, with its own checks
         if (!right && concave.Count > 0)
             return null;
+        // The cut kept, its warnings are the step's (decision 3033)
+        Failures.Keep(cut);
         if (!right)
             throw Failures.Expected(ModelingDiagnostics.OffsetFailed, string.Create(CultureInfo.InvariantCulture,
                 $"The shell of the tapered extrusion couldn't be built right: Kerf builds it exactly, as the taper less its own sides moved by "
@@ -700,7 +707,7 @@ internal static class TaperHollow
     {
         var message = $"The shell {Formatting.Number(Math.Abs(t))} thick can't be built: {why}."
                       + (bound > 0 ? $" No shell {Formatting.Number(bound)} thick or more fits; a thinner one may." : " A thinner shell may fit.");
-        var error = Diagnostic.Error(Kerf.Offsets.OffsetOperations.TooLarge, message);
+        var error = Diagnostic.Error(OffsetDiagnostics.TooLarge, message);
         if (bound > 0)
             error = error.WithValue(DiagnosticValue.Bound, bound);
         return Failures.Failed([error]);
@@ -725,12 +732,12 @@ internal static class TaperHollow
         var (cutBelow, cutAbove) = (a > 0, b < 0 || b > 0 && b < length);
         if (cutBelow || cutAbove)
         {
-            var size = 4 * (region.Bounds().Diagonal + Math.Abs(a) + Math.Abs(b));
+            var size = 4 * (region.BoxWithWarnings().Diagonal + Math.Abs(a) + Math.Abs(b));
             var origin = taper.Profile.Center();
             var from = cutBelow ? a : b - size;
             var to = cutAbove ? b : from + size;
-            var frame = new Plane(origin + from * up, zDir: up);
-            var box = Solid.MakeBox(size, size, to - from, new Plane(frame.Origin - 0.5 * size * frame.XDir - 0.5 * size * frame.YDir, frame.XDir, up));
+            var frame = Frame3D.At(origin + from * up, zDirection: up);
+            var box = ShapeBuilders.BoxSolid(size, size, to - from, Frame3D.At(frame.Origin - 0.5 * size * frame.XDirection - 0.5 * size * frame.YDirection, frame.XDirection, up));
             region = ShapeExtensions.BoolOp([region], [box], BooleanKind.Common);
         }
         return region;

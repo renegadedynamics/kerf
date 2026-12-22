@@ -118,18 +118,18 @@ public class BOPAlgo_CheckNativeTests(ITestOutputHelper output)
 
         public ShapeIndex(in Shape theS1, in Shape theS2)
         {
-            if (!theS1.IsNull)
+            if (!theS1.IsDefault)
             {
                 Exploration.MapShapes(theS1, myMap);
             }
-            if (!theS2.IsNull)
+            if (!theS2.IsDefault)
             {
                 Exploration.MapShapes(theS2, myMap);
             }
         }
 
         public string Of(in Shape theS) =>
-            theS.IsNull ? "-" : $"{(myMap.IndexOf(theS) + 1)}o{(int)theS.Orientation}";
+            theS.IsDefault ? "-" : $"{(myMap.IndexOf(theS) + 1)}o{(int)theS.Orientation}";
     }
 
     private static string Results(IEnumerable<CheckResult> theResults, ShapeIndex theIndex)
@@ -190,7 +190,7 @@ public class BOPAlgo_CheckNativeTests(ITestOutputHelper output)
             case "aa":
             {
                 string aModes = aRun[1];
-                if (aRun[4] == "1" && !aS2.IsNull)
+                if (aRun[4] == "1" && !aS2.IsDefault)
                 {
                     aS2 = new Copy(aS2).Shape();
                 }
@@ -198,7 +198,7 @@ public class BOPAlgo_CheckNativeTests(ITestOutputHelper output)
                 aChecker.SetFuzzyValue(FromHex(aRun[3]));
                 aChecker.SetRunParallel(theParallel);
                 aChecker.SetShape1(aS1);
-                if (!aS2.IsNull)
+                if (!aS2.IsDefault)
                 {
                     aChecker.SetShape2(aS2);
                 }
@@ -222,7 +222,7 @@ public class BOPAlgo_CheckNativeTests(ITestOutputHelper output)
                 aChecker.SetFuzzyValue(FromHex(aRun[4]));
                 aChecker.SetRunParallel(theParallel);
                 bool aSE = aRun[2] == "1", aSI = aRun[3] == "1";
-                if (aS2.IsNull)
+                if (aS2.IsDefault)
                 {
                     aChecker.SetData(aS1, aSE, aSI);
                 }

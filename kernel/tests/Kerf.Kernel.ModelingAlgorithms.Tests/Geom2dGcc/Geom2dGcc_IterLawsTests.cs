@@ -56,8 +56,8 @@ public class Geom2dGcc_IterLawsTests
 
     private static void AssertAnswer(in Circle2D theSolution)
     {
-        Assert.Equal(0, theSolution.Location.X, Tol);
-        Assert.Equal(0, theSolution.Location.Y, Tol);
+        Assert.Equal(0, theSolution.Origin.X, Tol);
+        Assert.Equal(0, theSolution.Origin.Y, Tol);
         Assert.Equal(2, theSolution.Radius, Tol);
     }
 
@@ -65,7 +65,7 @@ public class Geom2dGcc_IterLawsTests
     {
         // the point is on the answer, at the parameter it says
         Assert.True(ElCLib.Value(theParSol, theSolution).DistanceTo(thePoint) < Tol);
-        Assert.Equal(theSolution.Radius, theSolution.Location.DistanceTo(thePoint), Tol);
+        Assert.Equal(theSolution.Radius, theSolution.Origin.DistanceTo(thePoint), Tol);
     }
 
     private static void AssertSolved(Circ2d3TanIter theSolver)
@@ -120,8 +120,8 @@ public class Geom2dGcc_IterLawsTests
         Circ2d3TanIter aSolver = Three(theForm, Qualifier.Unqualified, 0.01);
         Assert.True(aSolver.IsDone);
         Circle2D aSolution = aSolver.ThisSolution();
-        Assert.Equal(0, aSolution.Location.X, 0.01);
-        Assert.Equal(0, aSolution.Location.Y, 0.01);
+        Assert.Equal(0, aSolution.Origin.X, 0.01);
+        Assert.Equal(0, aSolution.Origin.Y, 0.01);
         Assert.Equal(2, aSolution.Radius, 0.01);
     }
 
@@ -210,7 +210,7 @@ public class Geom2dGcc_IterLawsTests
         theSolver.Tangency2(out double aSol2, out _, out Point2D aP2);
         AssertTangency(aSolution, aSol2, aP2);
         theSolver.CenterOn3(out _, out Point2D aCentre);
-        Assert.True(aCentre.DistanceTo(aSolution.Location) < Tol);
+        Assert.True(aCentre.DistanceTo(aSolution.Origin) < Tol);
         Assert.False(theSolver.IsTheSame1());
     }
 
@@ -228,8 +228,8 @@ public class Geom2dGcc_IterLawsTests
         Circ2d2TanOnIter aSolver = TwoOn(theForm, Qualifier.Unqualified, 0.01);
         Assert.True(aSolver.IsDone);
         Circle2D aSolution = aSolver.ThisSolution();
-        Assert.Equal(0, aSolution.Location.X, 0.1);
-        Assert.Equal(0, aSolution.Location.Y, 0.1);
+        Assert.Equal(0, aSolution.Origin.X, 0.1);
+        Assert.Equal(0, aSolution.Origin.Y, 0.1);
         Assert.Equal(2, aSolution.Radius, 0.1);
     }
 
@@ -276,13 +276,13 @@ public class Geom2dGcc_IterLawsTests
         Assert.True(theSolver.IsDone);
         Line2D aLine = theSolver.ThisSolution();
         Assert.Equal(0, aLine.Direction.Y, 1e-6);
-        Assert.Equal(1, aLine.Location.Y, 1e-6);
+        Assert.Equal(1, aLine.Origin.Y, 1e-6);
         theSolver.Tangency1(out double aParSol, out _, out Point2D aP1);
         Assert.True(ElCLib.Value(aParSol, aLine).DistanceTo(aP1) < 1e-6);
         theSolver.Tangency2(out double aParSol2, out _, out Point2D aP2);
         // on the line; OCCT gives the parameter unsigned, whichever way the line runs (occt-issues.md)
         Assert.True(ElCLib.Value(ElCLib.Parameter(aLine, aP2), aLine).DistanceTo(aP2) < 1e-6);
-        Assert.Equal(aLine.Location.DistanceTo(aP2), Math.Abs(aParSol2), 1e-6);
+        Assert.Equal(aLine.Origin.DistanceTo(aP2), Math.Abs(aParSol2), 1e-6);
         theSolver.WhichQualifier(out Qualifier aQ1, out Qualifier aQ2);
         Assert.NotEqual(Qualifier.Noqualifier, aQ1);
         Assert.NotEqual(Qualifier.Noqualifier, aQ2);
@@ -322,7 +322,7 @@ public class Geom2dGcc_IterLawsTests
         Assert.True(theSolver.IsDone);
         Line2D aLine = theSolver.ThisSolution();
         Assert.Equal(0, aLine.Direction.Y, 1e-6);
-        Assert.Equal(1, aLine.Location.Y, 1e-6);
+        Assert.Equal(1, aLine.Origin.Y, 1e-6);
     }
 
     // Circles of a given radius, their centre on something, tangent to a curve
@@ -335,14 +335,14 @@ public class Geom2dGcc_IterLawsTests
         {
             Circle2D aCircle = theSolver.ThisSolution(i);
             Assert.Equal(theRadius, aCircle.Radius, Tol);
-            Assert.Equal(0, theOn(aCircle.Location), 1e-5);
+            Assert.Equal(0, theOn(aCircle.Origin), 1e-5);
             if (!theSolver.IsTheSame1(i))
             {
                 theSolver.Tangency1(i, out double aParSol, out _, out Point2D aP);
                 Assert.True(ElCLib.Value(aParSol, aCircle).DistanceTo(aP) < 1e-5);
             }
             theSolver.CenterOn3(i, out _, out Point2D aCentre);
-            Assert.True(aCentre.DistanceTo(aCircle.Location) < Tol);
+            Assert.True(aCentre.DistanceTo(aCircle.Origin) < Tol);
             theSolver.WhichQualifier(i, out _);
         }
         Assert.Throws<Kerf.Engine.Foundation.OutOfRangeException>(() => theSolver.ThisSolution(theSolver.SolutionCount + 1));

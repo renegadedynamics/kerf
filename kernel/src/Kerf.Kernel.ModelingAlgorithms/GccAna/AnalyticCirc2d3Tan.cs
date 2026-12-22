@@ -91,9 +91,9 @@ internal sealed partial class AnalyticCirc2d3Tan
         double r1 = cir1.Radius;
         double r2 = cir2.Radius;
         double r3 = cir3.Radius;
-        Point2D center1 = cir1.Location;
-        Point2D center2 = cir2.Location;
-        Point2D center3 = cir3.Location;
+        Point2D center1 = cir1.Origin;
+        Point2D center2 = cir2.Origin;
+        Point2D center3 = cir3.Origin;
 
         double x1 = center1.X;
         double x2 = center2.X;
@@ -931,7 +931,7 @@ internal sealed partial class AnalyticCirc2d3Tan
 
                 //   ==========================================================
 
-                if (center.DistanceTo(cir1.Location) <= tolerance)
+                if (center.DistanceTo(cir1.Origin) <= tolerance)
                 {
                     _theSame1[_nbrSol] = 1;
                 }
@@ -941,18 +941,18 @@ internal sealed partial class AnalyticCirc2d3Tan
                     Direction2D dc = new();
                     if ((i == 2 || i == 5 || i == 6 || i == 8) || rSol[j] > r1)
                     {
-                        dc = dc.WithXY(cir1.Location.XY() - center.XY());
+                        dc = dc.WithXY(cir1.Origin.XY() - center.XY());
                     }
                     else
                     {
-                        dc = dc.WithXY(center.XY() - cir1.Location.XY());
+                        dc = dc.WithXY(center.XY() - cir1.Origin.XY());
                     }
                     _pnttg1sol[_nbrSol] = new Point2D(center.XY() + rSol[j] * dc.XY());
                     _par1sol[_nbrSol] = global::Kerf.Engine.Geometry.ElCLib.Parameter(_cirsol[_nbrSol], _pnttg1sol[_nbrSol]);
                     _pararg1[_nbrSol] = global::Kerf.Engine.Geometry.ElCLib.Parameter(cir1, _pnttg1sol[_nbrSol]);
                 }
 
-                if (center.DistanceTo(cir2.Location) <= tolerance)
+                if (center.DistanceTo(cir2.Origin) <= tolerance)
                 {
                     _theSame2[_nbrSol] = 1;
                 }
@@ -962,18 +962,18 @@ internal sealed partial class AnalyticCirc2d3Tan
                     Direction2D dc = new();
                     if ((i == 3 || i == 5 || i == 7 || i == 8) || rSol[j] > r2)
                     {
-                        dc = dc.WithXY(cir2.Location.XY() - center.XY());
+                        dc = dc.WithXY(cir2.Origin.XY() - center.XY());
                     }
                     else
                     {
-                        dc = dc.WithXY(center.XY() - cir2.Location.XY());
+                        dc = dc.WithXY(center.XY() - cir2.Origin.XY());
                     }
                     _pnttg2sol[_nbrSol] = new Point2D(center.XY() + rSol[j] * dc.XY());
                     _par2sol[_nbrSol] = global::Kerf.Engine.Geometry.ElCLib.Parameter(_cirsol[_nbrSol], _pnttg2sol[_nbrSol]);
                     _pararg2[_nbrSol] = global::Kerf.Engine.Geometry.ElCLib.Parameter(cir2, _pnttg2sol[_nbrSol]);
                 }
 
-                if (center.DistanceTo(cir3.Location) <= tolerance)
+                if (center.DistanceTo(cir3.Origin) <= tolerance)
                 {
                     _theSame3[_nbrSol] = 1;
                 }
@@ -983,11 +983,11 @@ internal sealed partial class AnalyticCirc2d3Tan
                     Direction2D dc = new();
                     if ((i == 4 || i == 6 || i == 7 || i == 8) || rSol[j] > r3)
                     {
-                        dc = dc.WithXY(cir3.Location.XY() - center.XY());
+                        dc = dc.WithXY(cir3.Origin.XY() - center.XY());
                     }
                     else
                     {
-                        dc = dc.WithXY(center.XY() - cir3.Location.XY());
+                        dc = dc.WithXY(center.XY() - cir3.Origin.XY());
                     }
                     _pnttg3sol[_nbrSol] = new Point2D(center.XY() + rSol[j] * dc.XY());
                     _par3sol[_nbrSol] = global::Kerf.Engine.Geometry.ElCLib.Parameter(_cirsol[_nbrSol], _pnttg3sol[_nbrSol]);
@@ -1012,7 +1012,7 @@ internal sealed partial class AnalyticCirc2d3Tan
         }
         for (int i = 1; i <= _nbrSol; i++)
         {
-            if (_cirsol[i].Location.DistanceTo(sol.Location) <= tolerance && Math.Abs(_cirsol[i].Radius - sol.Radius) <= tolerance)
+            if (_cirsol[i].Origin.DistanceTo(sol.Origin) <= tolerance && Math.Abs(_cirsol[i].Radius - sol.Radius) <= tolerance)
             {
                 return;
             }

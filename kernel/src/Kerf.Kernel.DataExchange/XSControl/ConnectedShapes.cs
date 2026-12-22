@@ -60,12 +60,12 @@ internal class ConnectedShapes : SelectExplore
             return false;
         }
         Shape shape = global::Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.ShapeResult(tp, ent);
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return false;
         }
         NCollection_HSequence<Transient> li =
-            AdjacentEntities(shape, tp, ShapeType.Face);
+            AdjacentEntities(shape, tp, ShapeKind.Face);
         explored.AddList(li);
         return true;
     }
@@ -82,7 +82,7 @@ internal class ConnectedShapes : SelectExplore
     /// <summary>
     /// This functions considers a shape from a transfer and performs the search function explained above
     /// </summary>
-    public static NCollection_HSequence<Transient>? AdjacentEntities(Shape ashape, TransientProcess? tp, ShapeType type)
+    public static NCollection_HSequence<Transient>? AdjacentEntities(Shape ashape, TransientProcess? tp, ShapeKind type)
     {
         NCollection_HSequence<Transient> li =
             new NCollection_HSequence<Transient>();
@@ -90,7 +90,7 @@ internal class ConnectedShapes : SelectExplore
         //  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> adj (nb);
         HashSet<Shape> vtx = new HashSet<Shape>(ShapeHasher.Instance);
 
-        for (Explorer vert = new Explorer(ashape, ShapeType.Vertex); vert.More(); vert.Next())
+        for (Explorer vert = new Explorer(ashape, ShapeKind.Vertex); vert.More(); vert.Next())
         {
             vtx.Add(vert.Current());
         }
@@ -99,7 +99,7 @@ internal class ConnectedShapes : SelectExplore
         {
             Binder bnd = tp.MapItem(i);
             Shape sh = global::Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.ShapeResult(bnd);
-            if (sh.IsNull)
+            if (sh.IsDefault)
             {
                 continue;
             }
@@ -107,7 +107,7 @@ internal class ConnectedShapes : SelectExplore
             {
                 continue;
             }
-            for (Explorer vsh = new Explorer(sh, ShapeType.Vertex); vsh.More(); vsh.Next())
+            for (Explorer vsh = new Explorer(sh, ShapeKind.Vertex); vsh.More(); vsh.Next())
             {
                 Shape avtx = vsh.Current();
                 if (vtx.Contains(avtx))

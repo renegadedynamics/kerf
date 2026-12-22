@@ -16,7 +16,7 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
-using static Kerf.Geometry.ParametrizationType;
+using static Kerf.Geometry.ParametrizationKind;
 using static Kerf.Geometry.Continuity;
 using static Kerf.Geometry.SurfaceKind;
 using static Kerf.Topology.Orientation;
@@ -61,7 +61,7 @@ internal class ThruSections : MakeShape
     private bool _degen2;
     private readonly Dictionary<Shape, Shape> _edgeFace = new(ShapeHasher.Instance);
     private Continuity _continuity;
-    private global::Kerf.Geometry.ParametrizationType _paramType;
+    private global::Kerf.Geometry.ParametrizationKind _paramType;
     private int _degMax;
     private readonly double[] _critWeights = new double[3];
     private bool _useSmoothing;
@@ -112,7 +112,7 @@ internal class ThruSections : MakeShape
         }
 
         bool ok = false;
-        if (!w.IsNull)
+        if (!w.IsDefault)
         {
             FindPlane searcher = new(w, presPln);
             if (searcher.Found())
@@ -141,16 +141,16 @@ internal class ThruSections : MakeShape
 
     private static bool IsSameOriented(in Shape aFace, in Shape aShell)
     {
-        Explorer explo = new(aFace, ShapeType.Edge);
+        Explorer explo = new(aFace, ShapeKind.Edge);
         Shape edge = explo.Current();
         Orientation or1 = edge.Orientation;
 
         IndexedMap<Shape, NCollection_List<Shape>> eFmap = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(aShell, ShapeType.Edge, ShapeType.Face, eFmap);
+        Exploration.MapShapesAndAncestors(aShell, ShapeKind.Edge, ShapeKind.Face, eFmap);
 
         Shape adjacentFace = eFmap.GetValue(edge).First();
         Shape theEdge = new();
-        for (explo.Init(adjacentFace, ShapeType.Edge); explo.More(); explo.Next())
+        for (explo.Init(adjacentFace, ShapeKind.Edge); explo.More(); explo.Next())
         {
             theEdge = explo.Current();
             if (theEdge.IsSame(edge))
@@ -172,7 +172,7 @@ internal class ThruSections : MakeShape
                                           ref Face face1,
                                           ref Face face2)
     {
-        if (shell.IsNull)
+        if (shell.IsDefault)
         {
             throw new NotDoneException("Thrusections is not build");
         }
@@ -188,20 +188,20 @@ internal class ThruSections : MakeShape
                 b = PerformPlan(wire2, presPln, ref face2);
                 if (b)
                 {
-                    if (!face1.IsNull && !IsSameOriented(face1, shell))
+                    if (!face1.IsDefault && !IsSameOriented(face1, shell))
                     {
                         face1.Reverse();
                     }
-                    if (!face2.IsNull && !IsSameOriented(face2, shell))
+                    if (!face2.IsDefault && !IsSameOriented(face2, shell))
                     {
                         face2.Reverse();
                     }
 
-                    if (!face1.IsNull)
+                    if (!face1.IsDefault)
                     {
                         bb.Add(shell, face1);
                     }
-                    if (!face2.IsNull)
+                    if (!face2.IsDefault)
                     {
                         bb.Add(shell, face2);
                     }
@@ -371,7 +371,7 @@ internal class ThruSections : MakeShape
         for (i = 2; i <= _wires.Length() - 1; i++)
         {
             bool wdeg = true;
-            for (explo.Init(_wires.Value(i), ShapeType.Edge); explo.More(); explo.Next())
+            for (explo.Init(_wires.Value(i), ShapeKind.Edge); explo.More(); explo.Next())
             {
                 Edge edge = ShapeCasts.Edge(explo.Current());
                 wdeg = wdeg && (Tool.Degenerated(edge));
@@ -387,7 +387,7 @@ internal class ThruSections : MakeShape
             bool wdeg = true;
             for (i = 1; i <= _wires.Length(); i++)
             {
-                for (explo.Init(_wires.Value(i), ShapeType.Edge); explo.More(); explo.Next())
+                for (explo.Init(_wires.Value(i), ShapeKind.Edge); explo.More(); explo.Next())
                 {
                     Edge edge = ShapeCasts.Edge(explo.Current());
                     wdeg = wdeg && (Tool.Degenerated(edge));
@@ -490,7 +490,7 @@ internal class ThruSections : MakeShape
             Edge edge = new();
             for (int ii = 1; ii <= _wires.Length(); ii++)
             {
-                Explorer Explo = new(_wires.Value(ii), ShapeType.Edge);
+                Explorer Explo = new(_wires.Value(ii), ShapeKind.Edge);
                 int inde = 1;
                 for (; Explo.More(); Explo.Next(), inde++)
                 {
@@ -623,11 +623,11 @@ internal class ThruSections : MakeShape
         // history
         WireExplorer exp1 = new(), exp2 = new();
         IndexedMap<Shape, NCollection_List<Shape>> m = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(shell, ShapeType.Edge, ShapeType.Face, m);
+        Exploration.MapShapesAndAncestors(shell, ShapeKind.Edge, ShapeKind.Face, m);
         NCollection_List<Shape>.Iterator it = new();
 
         IndexedMap<Shape, NCollection_List<Shape>> mv = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(shell, ShapeType.Vertex, ShapeType.Face, mv);
+        Exploration.MapShapesAndAncestors(shell, ShapeKind.Vertex, ShapeKind.Face, mv);
 
         for (i = 1; i <= nbSects - 1; i++)
         {
@@ -880,7 +880,7 @@ internal class ThruSections : MakeShape
             }
             else
             {
-                b.MakeEdge(ref edge1, surface.VIso(f2), global::Kerf.Engine.Foundation.Precision.Confusion());
+                b.MakeEdge(ref edge1, surface.VIsoCurve(f2), global::Kerf.Engine.Foundation.Precision.Confusion());
             }
             v1f.Orient(Forward);
             b.Add(edge1, v1f);
@@ -910,7 +910,7 @@ internal class ThruSections : MakeShape
                 }
                 else
                 {
-                    b.MakeEdge(ref edge2, surface.VIso(l2), global::Kerf.Engine.Foundation.Precision.Confusion());
+                    b.MakeEdge(ref edge2, surface.VIsoCurve(l2), global::Kerf.Engine.Foundation.Precision.Confusion());
                 }
                 v2f.Orient(Forward);
                 b.Add(edge2, v2f);
@@ -923,7 +923,7 @@ internal class ThruSections : MakeShape
             // --- edge 3
             if (i == 1)
             {
-                b.MakeEdge(ref edge3, surface.UIso(f1), global::Kerf.Engine.Foundation.Precision.Confusion());
+                b.MakeEdge(ref edge3, surface.UIsoCurve(f1), global::Kerf.Engine.Foundation.Precision.Confusion());
                 v1f.Orient(Forward);
                 b.Add(edge3, v1f);
                 v2f.Orient(Reversed);
@@ -947,7 +947,7 @@ internal class ThruSections : MakeShape
             }
             else
             {
-                b.MakeEdge(ref edge4, surface.UIso(l1), global::Kerf.Engine.Foundation.Precision.Confusion());
+                b.MakeEdge(ref edge4, surface.UIsoCurve(l1), global::Kerf.Engine.Foundation.Precision.Confusion());
                 v1l.Orient(Forward);
                 b.Add(edge4, v1l);
                 v2l.Orient(Reversed);
@@ -1059,7 +1059,7 @@ internal class ThruSections : MakeShape
         Done();
 
         Dictionary<Shape, double> vertexToleranceMap = new(ShapeHasher.Instance);
-        Explorer topExplorer = new(_shape, ShapeType.Edge);
+        Explorer topExplorer = new(_shape, ShapeKind.Edge);
         while (topExplorer.More())
         {
             Edge curEdge = ShapeCasts.Edge(topExplorer.Current());
@@ -1079,14 +1079,14 @@ internal class ThruSections : MakeShape
                 if (newTolerance > 0)
                 {
                     Exploration.Vertices(curEdge, out Vertex vertex1, out Vertex vertex2);
-                    if (!vertex1.IsNull)
+                    if (!vertex1.IsDefault)
                     {
                         if (!vertexToleranceMap.TryGetValue(vertex1, out double oldTolerance) || oldTolerance < newTolerance)
                         {
                             vertexToleranceMap[vertex1] = newTolerance;
                         }
                     }
-                    if (!vertex2.IsNull)
+                    if (!vertex2.IsDefault)
                     {
                         if (!vertexToleranceMap.TryGetValue(vertex2, out double oldTolerance) || oldTolerance < newTolerance)
                         {
@@ -1179,7 +1179,7 @@ internal class ThruSections : MakeShape
             // apply transformation if needed
             if (!loc.IsIdentity)
             {
-                bsCurve.Transform(loc.Transformation);
+                bsCurve.Transform(loc.Transform);
             }
 
             // reparameterize to [0,1]
@@ -1395,7 +1395,7 @@ internal class ThruSections : MakeShape
         _generated.Clear();
 
         NCollection_Sequence<Shape> allFaces = new();
-        Explorer explo = new(_shape, ShapeType.Face);
+        Explorer explo = new(_shape, ShapeKind.Face);
         for (; explo.More(); explo.Next())
         {
             allFaces.Append(explo.Current());
@@ -1404,7 +1404,7 @@ internal class ThruSections : MakeShape
         Shape sw = s;         // the key of the maps
         Shape sf = Final(sw); // Kerf: as it stands in the result
 
-        if (s.Type == ShapeType.Edge)
+        if (s.Type == ShapeKind.Edge)
         {
             if (!_edgeNewIndices.ContainsKey(sw))
             {
@@ -1443,7 +1443,7 @@ internal class ThruSections : MakeShape
                 }
             }
         }
-        else if (s.Type == ShapeType.Vertex)
+        else if (s.Type == ShapeKind.Vertex)
         {
             if (!_vertexIndex.ContainsKey(sw))
             {
@@ -1469,7 +1469,7 @@ internal class ThruSections : MakeShape
                         continue;
                     }
 
-                    explo.Init(endSections[i], ShapeType.Vertex);
+                    explo.Init(endSections[i], ShapeKind.Vertex);
                     Shape vertex = Final(explo.Current());
                     if (sf.IsSame(vertex))
                     {
@@ -1485,7 +1485,7 @@ internal class ThruSections : MakeShape
             {
                 // For start or end degenerated section
                 // we return the whole bunch of longitudinal edges
-                Exploration.MapShapesAndAncestors(_shape, ShapeType.Vertex, ShapeType.Edge, vEmap);
+                Exploration.MapShapesAndAncestors(_shape, ShapeKind.Vertex, ShapeKind.Edge, vEmap);
                 IndexedSet<Shape> emap = new(ShapeHasher.Instance);
                 Shape newShape = sf;
                 if ((_isRuled || !_mutableInput) && _bfGenerator is not null)
@@ -1530,7 +1530,7 @@ internal class ThruSections : MakeShape
                             {
                                 wireSection = ResultShape(_wires.Value(indOfSec));
                             }
-                            Exploration.MapShapes(wireSection, ShapeType.Edge, emapOfSection);
+                            Exploration.MapShapes(wireSection, ShapeKind.Edge, emapOfSection);
                             if (_overlay is not null)
                             {
                                 // Kerf: the section's edges as they stand in the result
@@ -1565,11 +1565,11 @@ internal class ThruSections : MakeShape
             // Find the first longitudinal edge
             Face firstFace = ShapeCasts.Face(allFaces.Value(eindex));
             firstFace.Orient(Forward);
-            explo.Init(firstFace, ShapeType.Edge);
+            explo.Init(firstFace, ShapeKind.Edge);
             Edge edge2 = new();
             FaceSurfaceAdaptor bAsurf = new(firstFace, false);
             Vertex firstVertex = new();
-            Exploration.MapShapesAndAncestors(firstFace, ShapeType.Vertex, ShapeType.Edge, vEmap);
+            Exploration.MapShapesAndAncestors(firstFace, ShapeKind.Vertex, ShapeKind.Edge, vEmap);
             if (_degen1 && bAsurf.GetType() == Plane)
             {
                 // There are only 3 edges in the face in this case:
@@ -1649,21 +1649,58 @@ internal class ThruSections : MakeShape
             _generated.Append(edge2);
             if (_isRuled)
             {
-                // Find the chain of longitudinal edges from first to last
+                // Find the chain of longitudinal edges from first to last.
+                // Kerf (decision 3129): OCCT takes the vertex's other edge in the face, which assumes two edges at a
+                // vertex of a face; a face between sections of one closed edge each (a circle, an ellipse) has a seam,
+                // so three, and OCCT's walk took the section's edge for the lateral one (a wrong history for three
+                // sections), then looked for a vertex in a face without it (Standard_NoSuchObject from the fourth). The
+                // next lateral edge is the next face's edge at the vertex the last one reached on section i that isn't
+                // one of that section's edges.
                 for (int i = 2; i < _wires.Length(); i++)
                 {
-                    firstVertex = Exploration.LastVertex(edge2);
-                    NCollection_List<Shape> elist1 = vEmap.GetValue(firstVertex);
-                    Edge firstEdge = (edge2.IsSame(elist1.First())) ? ShapeCasts.Edge(elist1.Last())
-                                                                             : ShapeCasts.Edge(elist1.First());
+                    Shape section = _bfGenerator is not null ? ResultShape(_wires.Value(i)) : Final(_wires.Value(i));
+                    IndexedSet<Shape> sectionEdges = new(ShapeHasher.Instance);
+                    IndexedSet<Shape> sectionVertices = new(ShapeHasher.Instance);
+                    Exploration.MapShapes(section, ShapeKind.Edge, sectionEdges);
+                    Exploration.MapShapes(section, ShapeKind.Vertex, sectionVertices);
+                    Exploration.Vertices(edge2, out Vertex end1, out Vertex end2);
                     eindex += _nbEdgesInSection;
+                    // Exactly one end of the last lateral edge is on section i, and exactly one edge of the next face
+                    // leaves it that isn't the last edge, degenerate or one of section i's edges; anything else is a map
+                    // the walk can't read, and the history is refused, loud, as OCCT's lookup was, rather than guessed
+                    bool onEnd1 = sectionVertices.Contains(end1), onEnd2 = sectionVertices.Contains(end2);
+                    if (onEnd1 == onEnd2)
+                    {
+                        throw new NoSuchObjectException(FormattableString.Invariant(
+                            $"BRepOffsetAPI_ThruSections::Generated: the lateral edge into section {i} has {(onEnd1 ? "both" : "neither")} of its ends on it (face {eindex})"));
+                    }
+                    firstVertex = onEnd2 ? end2 : end1;
                     firstFace = ShapeCasts.Face(allFaces.Value(eindex));
                     firstFace.Orient(Forward);
                     vEmap.Clear();
-                    Exploration.MapShapesAndAncestors(firstFace, ShapeType.Vertex, ShapeType.Edge, vEmap);
-                    NCollection_List<Shape> elist2 = vEmap.GetValue(firstVertex);
-                    edge2 = (firstEdge.IsSame(elist2.First())) ? ShapeCasts.Edge(elist2.Last())
-                                                                 : ShapeCasts.Edge(elist2.First());
+                    Exploration.MapShapesAndAncestors(firstFace, ShapeKind.Vertex, ShapeKind.Edge, vEmap);
+                    Edge next = new();
+                    int found = 0;
+                    if (vEmap.ContainsKey(firstVertex))
+                    {
+                        for (NCollection_List<Shape>.Iterator elist2 = new(vEmap.GetValue(firstVertex)); elist2.More(); elist2.Next())
+                        {
+                            Edge candidate = ShapeCasts.Edge(elist2.Value());
+                            if (candidate.IsSame(edge2) || Tool.Degenerated(candidate) || sectionEdges.Contains(candidate)
+                                || (found > 0 && candidate.IsSame(next)))
+                            {
+                                continue; // a seam is listed twice, once in each orientation: the same edge
+                            }
+                            next = candidate;
+                            found++;
+                        }
+                    }
+                    if (found != 1)
+                    {
+                        throw new NoSuchObjectException(FormattableString.Invariant(
+                            $"BRepOffsetAPI_ThruSections::Generated: {(found == 0 ? "no" : found.ToString(System.Globalization.CultureInfo.InvariantCulture))} lateral edges leave section {i} in face {eindex}, where one should"));
+                    }
+                    edge2 = next;
                     _generated.Append(edge2);
                 }
             }
@@ -1748,13 +1785,13 @@ internal class ThruSections : MakeShape
     //=================================================================================================
 
     /// <summary>Sets the parametrisation of the approximation (chord length by default).</summary>
-    public void SetParType(global::Kerf.Geometry.ParametrizationType parType)
+    public void SetParType(global::Kerf.Geometry.ParametrizationKind parType)
     {
         _paramType = parType;
     }
 
     /// <summary>The parametrisation of the approximation.</summary>
-    public global::Kerf.Geometry.ParametrizationType ParType()
+    public global::Kerf.Geometry.ParametrizationKind ParType()
     {
         return _paramType;
     }

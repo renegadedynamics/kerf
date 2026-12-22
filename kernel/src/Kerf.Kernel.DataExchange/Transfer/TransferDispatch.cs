@@ -71,7 +71,7 @@ internal class TransferDispatch : CopyTool
         {
             return false; // Produces something, but what ?
         }
-        entto = (result as SimpleBinderOfTransient).Result();
+        entto = (Transient?)(result as SimpleBinderOfTransient).Result();
         return true;
     }
 

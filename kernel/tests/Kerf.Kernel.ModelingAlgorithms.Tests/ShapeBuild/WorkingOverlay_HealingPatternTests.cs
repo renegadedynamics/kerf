@@ -9,7 +9,7 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -23,7 +23,7 @@ public class WorkingOverlay_HealingPatternTests
 {
     private static Shape Box() => new MakeBox(10, 20, 30).Shape();
 
-    private static List<Shape> SubShapes(in Shape theShape, ShapeType theType)
+    private static List<Shape> SubShapes(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -35,7 +35,7 @@ public class WorkingOverlay_HealingPatternTests
         return aList;
     }
 
-    private static bool HasTShapeOf(in Shape theShape, in Shape theSub, ShapeType theType)
+    private static bool HasTShapeOf(in Shape theShape, in Shape theSub, ShapeKind theType)
     {
         foreach (Shape aSub in SubShapes(theShape, theType))
         {
@@ -50,9 +50,9 @@ public class WorkingOverlay_HealingPatternTests
     // A face not holding the vertex.
     private static Face FaceWithout(in Shape theShape, in Shape theVertex, int theSkip = 0)
     {
-        foreach (Shape aF in SubShapes(theShape, ShapeType.Face))
+        foreach (Shape aF in SubShapes(theShape, ShapeKind.Face))
         {
-            if (!HasTShapeOf(aF, theVertex, ShapeType.Vertex) && theSkip-- == 0)
+            if (!HasTShapeOf(aF, theVertex, ShapeKind.Vertex) && theSkip-- == 0)
             {
                 return ShapeCasts.Face(aF);
             }
@@ -77,11 +77,11 @@ public class WorkingOverlay_HealingPatternTests
 
         // 2. OCCT's code, unchanged, on the caller's shape
         var aB = new BrepBuilder();
-        if (!aV.IsNull)
+        if (!aV.IsDefault)
         {
             aB.UpdateVertex(aV, 0.01); // in place, unrecorded (as ShapeFix_Edge's tolerance fixes)
         }
-        if (!aF.IsNull)
+        if (!aF.IsDefault)
         {
             Shape aNewF = aF.EmptyCopied();
             for (var anIt = new Iterator(aF, false, false); anIt.More(); anIt.Next())
@@ -103,7 +103,7 @@ public class WorkingOverlay_HealingPatternTests
     {
         Shape aBox = Box();
         ShapeSnapshot aSnap = ShapeSnapshot.Of(aBox);
-        Shape aVertex = SubShapes(aBox, ShapeType.Vertex)[0];
+        Shape aVertex = SubShapes(aBox, ShapeKind.Vertex)[0];
         Face aFace = FaceWithout(aBox, aVertex);
         var aContext = new ReShapeBuilder();
 
@@ -115,21 +115,21 @@ public class WorkingOverlay_HealingPatternTests
 
         // of the 6 faces: 3 hold the vertex (changed in place), 1 was replaced; 2 are the caller's own
         int aNbKept = 0;
-        foreach (Shape aF in SubShapes(aResult, ShapeType.Face))
+        foreach (Shape aF in SubShapes(aResult, ShapeKind.Face))
         {
-            if (HasTShapeOf(aBox, aF, ShapeType.Face))
+            if (HasTShapeOf(aBox, aF, ShapeKind.Face))
             {
                 aNbKept++;
             }
         }
-        Assert.Equal(6, SubShapes(aResult, ShapeType.Face).Count);
+        Assert.Equal(6, SubShapes(aResult, ShapeKind.Face).Count);
         Assert.Equal(2, aNbKept);
 
         // the edges that don't touch the vertex are the caller's (12 - 3)
         int aNbKeptEdges = 0;
-        foreach (Shape anE in SubShapes(aResult, ShapeType.Edge))
+        foreach (Shape anE in SubShapes(aResult, ShapeKind.Edge))
         {
-            if (HasTShapeOf(aBox, anE, ShapeType.Edge))
+            if (HasTShapeOf(aBox, anE, ShapeKind.Edge))
             {
                 aNbKeptEdges++;
             }
@@ -142,7 +142,7 @@ public class WorkingOverlay_HealingPatternTests
     public void Context_AnswersForTheCallersSubShapes()
     {
         Shape aBox = Box();
-        Shape aVertex = SubShapes(aBox, ShapeType.Vertex)[0];
+        Shape aVertex = SubShapes(aBox, ShapeKind.Vertex)[0];
         Face aFace = FaceWithout(aBox, aVertex);
         var aContext = new ReShapeBuilder();
 
@@ -152,12 +152,12 @@ public class WorkingOverlay_HealingPatternTests
         Shape aNewV = aContext.Value(aVertex);
         Assert.False(ReferenceEquals(aNewV.TShape(), aVertex.TShape()));
         Assert.Equal(0.01, Tool.Tolerance(ShapeCasts.Vertex(aNewV)));
-        Assert.True(HasTShapeOf(aResult, aNewV, ShapeType.Vertex));
+        Assert.True(HasTShapeOf(aResult, aNewV, ShapeKind.Vertex));
 
         // the replaced face: its replacement is in the result
         Shape aNewF = aContext.Value(aFace);
         Assert.False(ReferenceEquals(aNewF.TShape(), aFace.TShape()));
-        Assert.True(HasTShapeOf(aResult, aNewF, ShapeType.Face));
+        Assert.True(HasTShapeOf(aResult, aNewF, ShapeKind.Face));
 
         // a face that needed nothing: itself
         Face aKept = FaceWithout(aBox, aVertex, 1);
@@ -179,7 +179,7 @@ public class WorkingOverlay_HealingPatternTests
     public void History_AndComposedAlgorithmHistory()
     {
         Shape aBox = Box();
-        Shape aVertex = SubShapes(aBox, ShapeType.Vertex)[0];
+        Shape aVertex = SubShapes(aBox, ShapeKind.Vertex)[0];
         Face aFace = FaceWithout(aBox, aVertex);
         var aContext = new ReShapeBuilder();
 
@@ -195,22 +195,22 @@ public class WorkingOverlay_HealingPatternTests
         aB.UpdateVertex(ShapeCasts.Vertex(aVertex), 0.01);
         var anAlgoHistory = new History();
         anAlgoHistory.AddModified(aF, aNewF);
-        Shape aRemovedE = SubShapes(aBox, ShapeType.Edge)[5];
+        Shape aRemovedE = SubShapes(aBox, ShapeKind.Edge)[5];
         anAlgoHistory.Remove(aRemovedE);
         Shape aResult = anOverlay.Finish(new Shape(), [aNewF]);
 
-        Assert.True(aResult.IsNull);
+        Assert.True(aResult.IsDefault);
         History aComposed = anOverlay.Composed(anAlgoHistory);
         Assert.True(ReferenceEquals(aComposed.Modified(aFace)[0].TShape(), aNewF.TShape()));
-        Assert.True(aComposed.IsRemoved(SubShapes(aBox, ShapeType.Edge)[5]));
+        Assert.True(aComposed.IsRemoved(SubShapes(aBox, ShapeKind.Edge)[5]));
         Assert.Single(aComposed.Modified(aVertex)); // changed in place: modified into what stands for it
         Assert.Single(anOverlay.History().Modified(aVertex));
 
         // the new face holds the caller's edges where they are unchanged
         int aNbCallers = 0;
-        foreach (Shape anE in SubShapes(aNewF, ShapeType.Edge))
+        foreach (Shape anE in SubShapes(aNewF, ShapeKind.Edge))
         {
-            if (HasTShapeOf(aBox, anE, ShapeType.Edge))
+            if (HasTShapeOf(aBox, anE, ShapeKind.Edge))
             {
                 aNbCallers++;
             }
@@ -227,7 +227,7 @@ public class WorkingOverlay_HealingPatternTests
 
         Assert.Equal(0, anOverlay.WorkingCount);
         Assert.True(ReferenceEquals(aResult.TShape(), aBox.TShape()));
-        Assert.True(anOverlay.History().Modified(SubShapes(aBox, ShapeType.Face)[0]).Count == 0);
+        Assert.True(anOverlay.History().Modified(SubShapes(aBox, ShapeKind.Face)[0]).Count == 0);
         Assert.False(aContext.History().HasModified);
     }
 
@@ -235,7 +235,7 @@ public class WorkingOverlay_HealingPatternTests
     public void UnfrozenInput_RunsInPlace()
     {
         Shape aBox = TestCopies.ExactCopyForWrite(Box(), out _); // owned by ported code: unfrozen
-        Shape aVertex = SubShapes(aBox, ShapeType.Vertex)[0];
+        Shape aVertex = SubShapes(aBox, ShapeKind.Vertex)[0];
         var aContext = new ReShapeBuilder();
         Shape aResult = ToyFix(aBox, aContext, aVertex, new Face(), out WorkingOverlay anOverlay);
 
@@ -249,16 +249,16 @@ public class WorkingOverlay_HealingPatternTests
     {
         Shape aBox = Box();
         ShapeSnapshot aSnap = ShapeSnapshot.Of(aBox);
-        Shape aFace = SubShapes(aBox, ShapeType.Face)[2];
+        Shape aFace = SubShapes(aBox, ShapeKind.Face)[2];
         var aContext = new ReShapeBuilder();
         aContext.Remove(aFace); // a caller's request on its own face
 
         Shape aResult = ToyFix(aBox, aContext, new Vertex(), new Face(), out _);
 
         aSnap.AssertUnchanged(aBox);
-        Assert.Equal(5, SubShapes(aResult, ShapeType.Face).Count);
+        Assert.Equal(5, SubShapes(aResult, ShapeKind.Face).Count);
         Assert.True(aContext.IsRecorded(aFace));
-        Assert.True(aContext.Value(aFace).IsNull);
+        Assert.True(aContext.Value(aFace).IsDefault);
         Assert.True(aContext.History().IsRemoved(aFace));
     }
 

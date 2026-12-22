@@ -55,7 +55,7 @@ internal sealed class ReadBudget
     /// </summary>
     public long Uses(in Shape shape)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return 0;
         }

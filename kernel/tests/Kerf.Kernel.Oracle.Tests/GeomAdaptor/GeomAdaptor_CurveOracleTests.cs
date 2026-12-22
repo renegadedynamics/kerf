@@ -74,14 +74,14 @@ public class GeomAdaptor_CurveOracleTests(ITestOutputHelper output)
             {
                 using N.gp_Lin aNL = theN.Line();
                 using N.gp_Ax1 aNA = aNL.Position();
-                SameAx1(theO, aNA, theP.Line().Position, theWhat + " Line");
+                SameAx1(theO, aNA, theP.Line().Axis, theWhat + " Line");
                 break;
             }
             case CurveKind.Circle:
             {
                 using N.gp_Circ aNC = theN.Circle();
                 using N.gp_Ax2 aNA = aNC.Position();
-                SameAx2(theO, aNA, theP.Circle().Position, theWhat + " Circle");
+                SameAx2(theO, aNA, theP.Circle().Frame, theWhat + " Circle");
                 theO.Same(aNC.Radius(), theP.Circle().Radius, theWhat + " Circle radius");
                 break;
             }
@@ -89,7 +89,7 @@ public class GeomAdaptor_CurveOracleTests(ITestOutputHelper output)
             {
                 using N.gp_Elips aNE = theN.Ellipse();
                 using N.gp_Ax2 aNA = aNE.Position();
-                SameAx2(theO, aNA, theP.Ellipse().Position, theWhat + " Ellipse");
+                SameAx2(theO, aNA, theP.Ellipse().Frame, theWhat + " Ellipse");
                 theO.Same(aNE.MajorRadius(), theP.Ellipse().MajorRadius, theWhat + " Ellipse major");
                 theO.Same(aNE.MinorRadius(), theP.Ellipse().MinorRadius, theWhat + " Ellipse minor");
                 break;
@@ -98,7 +98,7 @@ public class GeomAdaptor_CurveOracleTests(ITestOutputHelper output)
             {
                 using N.gp_Hypr aNH = theN.Hyperbola();
                 using N.gp_Ax2 aNA = aNH.Position();
-                SameAx2(theO, aNA, theP.Hyperbola().Position, theWhat + " Hyperbola");
+                SameAx2(theO, aNA, theP.Hyperbola().Frame, theWhat + " Hyperbola");
                 theO.Same(aNH.MajorRadius(), theP.Hyperbola().MajorRadius, theWhat + " Hyperbola major");
                 theO.Same(aNH.MinorRadius(), theP.Hyperbola().MinorRadius, theWhat + " Hyperbola minor");
                 break;
@@ -107,8 +107,8 @@ public class GeomAdaptor_CurveOracleTests(ITestOutputHelper output)
             {
                 using N.gp_Parab aNPa = theN.Parabola();
                 using N.gp_Ax2 aNA = aNPa.Position();
-                SameAx2(theO, aNA, theP.Parabola().Position, theWhat + " Parabola");
-                theO.Same(aNPa.Focal(), theP.Parabola().Focal, theWhat + " Parabola focal");
+                SameAx2(theO, aNA, theP.Parabola().Frame, theWhat + " Parabola");
+                theO.Same(aNPa.Focal(), theP.Parabola().FocalLength, theWhat + " Parabola focal");
                 break;
             }
             case CurveKind.BezierCurve:

@@ -92,7 +92,7 @@ public abstract record LoftEnd
         public ImmutableArray<Face> Faces
         {
             get;
-            init => field = value.IsDefaultOrEmpty || value.Any(f => f.IsNull)
+            init => field = value.IsDefaultOrEmpty || value.Any(f => f.IsDefault)
                 ? throw new ArgumentException("A tangent condition needs one face or more, none of them null.", nameof(value))
                 : value;
         }
@@ -121,13 +121,25 @@ public enum LoftPairing
     /// By arc length: between two joined points (vertices, connectors and seams), equal fractions of each section's length
     /// are paired. Within each face the sections' own exact curves are paired by their parameters, which for a line is its
     /// length and for a circular arc its angle; elsewhere (an ellipse, a B-spline) that strays from equal arc length:
-    /// <see cref="LoftReport.PairingDeparture"/> says how far, and past a thousandth of a face the loft warns with
+    /// <see cref="LoftReport.PairingDeviation"/> says how far, and past a thousandth of a face the loft warns with
     /// <see cref="ModelingDiagnostics.LoftPairingApproximate"/>. Connectors place points exactly where it matters.
     /// </summary>
     ArcLength,
 
     /// <summary>By each edge's own parameter: equal fractions of the edges' parameter ranges, summed round the section.</summary>
     Parameter,
+
+    /// <summary>
+    /// By arc length throughout, asked for: as <see cref="ArcLength"/> between the joined points, and within each face too,
+    /// to 1e-5 of the face's width. Where the sections' own exact curves don't run evenly together (an ellipse, a
+    /// B-spline), some are reparametrized: the same curves, of a higher degree (9 or 12 across a conic) and with more
+    /// knots. That costs: roughly 4 to 36 times the time and memory of the same loft by <see cref="ArcLength"/>, and later
+    /// Booleans on the result up to 75 times as long. Where it can't be done (a composed degree past 25, a curve approximated, or the loft
+    /// so made refused, most often as not shown free of folds), the faces are as by <see cref="ArcLength"/>, and past 1e-5
+    /// the loft warns with <see cref="ModelingDiagnostics.LoftPairingApproximate"/>, its value <c>fell-back</c> 1 where the
+    /// loft so made was refused.
+    /// </summary>
+    ArcLengthThroughout,
 }
 
 /// <summary>
@@ -145,14 +157,14 @@ public sealed record LoftReport
     /// <param name="IsChosen">Whether the loft chose it (no seams or connectors given for these sections), rather than the caller.</param>
     public sealed record Connector(int Section, Point3D From, Point3D To, bool IsSeam, bool IsChosen);
 
-    /// <summary>How the loft leaves its first section or arrives at its last, in degrees.</summary>
-    /// <param name="Asked">The condition asked.</param>
-    /// <param name="OffNormal">The largest angle between the loft's surface and the section's normal along the section:
-    /// 0 where it meets the section square. NaN for a section that isn't planar.</param>
-    /// <param name="OffAsked">The largest angle from what was asked: for <see cref="LoftEnd.Normal"/> the same as
-    /// <paramref name="OffNormal"/>, for <see cref="LoftEnd.Tangent"/> between the loft's surface and the faces'; null for
+    /// <summary>How the loft leaves its first section or arrives at its last; the angles are held in degrees.</summary>
+    /// <param name="Requested">The condition asked.</param>
+    /// <param name="AngleFromNormal">The largest angle between the loft's surface and the section's normal along the section:
+    /// 0 where it meets the section square; null for a section that isn't planar (NaN before 0.11).</param>
+    /// <param name="AngleFromRequested">The largest angle from what was asked: for <see cref="LoftEnd.Normal"/> the same as
+    /// <paramref name="AngleFromNormal"/>, for <see cref="LoftEnd.Tangent"/> between the loft's surface and the faces'; null for
     /// <see cref="LoftEnd.Free"/>.</param>
-    public sealed record EndReport(LoftEnd Asked, double OffNormal, double? OffAsked);
+    public sealed record EndReport(LoftEnd Requested, Angle? AngleFromNormal, Angle? AngleFromRequested);
 
     /// <summary>The pairing used.</summary>
     public required LoftPairing Pairing { get; init; }
@@ -164,20 +176,21 @@ public sealed record LoftReport
     public required ImmutableArray<Connector> Connectors { get; init; }
 
     /// <summary>
-    /// For each pair of consecutive sections (the last and the first too, for a closed loft), the mean angle in degrees
-    /// that the loft turns about its way between them, each point of one taken to its partner, about their centers;
-    /// positive anticlockwise looking along the loft.
+    /// For each pair of consecutive sections (the last and the first too, for a closed loft), the mean angle that the
+    /// loft turns about its way between them, each point of one taken to its partner, about their centers; positive
+    /// anticlockwise looking along the loft; held in degrees.
     /// </summary>
-    public required ImmutableArray<double> Twists { get; init; }
+    public required ImmutableArray<Angle> Twists { get; init; }
 
     /// <summary>
     /// The largest share of a face's width by which the pairing within it strays from <see cref="Pairing"/>'s equal
     /// fractions: at a ruling across a face, the difference between two consecutive sections' fractions of their parts
     /// there. 0 for lines, under 1e-5 for circular arcs, more for ellipses and B-splines by arc length (two 12 × 4
     /// ellipses a quarter turn apart: 0.287). Past 1e-3 the loft warns, with
-    /// <see cref="ModelingDiagnostics.LoftPairingApproximate"/>.
+    /// <see cref="ModelingDiagnostics.LoftPairingApproximate"/>. By <see cref="LoftPairing.ArcLengthThroughout"/>, under
+    /// 1e-5 where the curves can be reparametrized (the two ellipses: 2.4e-6), and the loft warns past 1e-5.
     /// </summary>
-    public required double PairingDeparture { get; init; }
+    public required double PairingDeviation { get; init; }
 
     /// <summary>How the loft leaves its first section; null for a closed loft.</summary>
     public required EndReport? Start { get; init; }
@@ -186,7 +199,7 @@ public sealed record LoftReport
     public required EndReport? End { get; init; }
 
     /// <summary>The lateral faces round the loft, one between each pair of neighboring joined points.</summary>
-    public required int Columns { get; init; }
+    public required int LateralFaceCount { get; init; }
 }
 
 /// <summary>A controlled loft's part and its report (<see cref="Operations.ControlledLoft"/>).</summary>

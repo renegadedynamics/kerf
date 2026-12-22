@@ -53,9 +53,9 @@ internal sealed class LinkTopoBilo
         Shape s = explo.Shape();
         int indContour = 1;
 
-        if (s.Type == ShapeType.Face)
+        if (s.Type == ShapeKind.Face)
         {
-            Explorer exp = new(s, ShapeType.Wire);
+            Explorer exp = new(s, ShapeKind.Wire);
 
             while (exp.More())
             {

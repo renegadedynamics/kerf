@@ -54,7 +54,7 @@ public class DrawBisecCommandsTests(ITestOutputHelper output)
         // two points: their perpendicular bisector
         Assert.Equal("There is 1 Solution.\n", i.Eval("bisec m p1 p2"));
         Line2D aM = Geometry<LineCurve2D>(i, "m").Line;
-        Assert.Equal(1.0, aM.Location.X, 1e-15);
+        Assert.Equal(1.0, aM.Origin.X, 1e-15);
     }
 
     [Fact]

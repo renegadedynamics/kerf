@@ -48,7 +48,7 @@ internal class MakeFillet : LocalOperation
     /// ChFi3d_QuasiAngular (a NURBS representation whose parametrization matches the circle's) or ChFi3d_Polynomial
     /// (a polynomial representation of circles).
     /// </summary>
-    public MakeFillet(in Shape s, global::Kerf.Fillets.FilletShape fShape = global::Kerf.Fillets.FilletShape.Rational)
+    public MakeFillet(in Shape s, global::Kerf.Fillets.FilletSurfaceForm fShape = global::Kerf.Fillets.FilletSurfaceForm.Rational)
     {
         _builder = new FilBuilder(s, fShape);
     }
@@ -295,7 +295,7 @@ internal class MakeFillet : LocalOperation
     //=================================================================================================
 
     /// <summary>Assigns the type of fillet surface.</summary>
-    public void SetFilletShape(global::Kerf.Fillets.FilletShape fShape)
+    public void SetFilletShape(global::Kerf.Fillets.FilletSurfaceForm fShape)
     {
         _builder.SetFilletShape(fShape);
     }
@@ -303,7 +303,7 @@ internal class MakeFillet : LocalOperation
     //=================================================================================================
 
     /// <summary>The type of fillet surface.</summary>
-    public global::Kerf.Fillets.FilletShape GetFilletShape()
+    public global::Kerf.Fillets.FilletSurfaceForm GetFilletShape()
     {
         return _builder.GetFilletShape();
     }
@@ -427,7 +427,7 @@ internal class MakeFillet : LocalOperation
 
             // creation of the Map.
             Explorer ex = new();
-            for (ex.Init(_shape, ShapeType.Face); ex.More(); ex.Next())
+            for (ex.Init(_shape, ShapeKind.Face); ex.More(); ex.Next())
             {
                 _map.Add(ex.Current());
             }

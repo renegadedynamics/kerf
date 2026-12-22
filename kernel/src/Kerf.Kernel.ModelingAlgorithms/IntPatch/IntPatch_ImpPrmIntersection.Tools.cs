@@ -45,7 +45,7 @@ internal partial class ImpPrmIntersection
 
         SurfaceKind type = qSurf.GetType();
 
-        if ((type == SurfaceKind.Cone) && (qSurf.Cone().Apex.SquareDistanceTo(p3d) < tol3D * tol3D))
+        if ((type == SurfaceKind.Cone) && (qSurf.Cone().Apex.DistanceSquaredTo(p3d) < tol3D * tol3D))
         {
             return SpecPntType.SPntPoleSeamU;
         }
@@ -53,13 +53,13 @@ internal partial class ImpPrmIntersection
         {
             double sqTol = tol3D * tol3D;
             Point3D p = global::Kerf.Engine.Geometry.ElSLib.Value(0.0, M_PI_2, qSurf.Sphere());
-            if (p.SquareDistanceTo(p3d) < sqTol)
+            if (p.DistanceSquaredTo(p3d) < sqTol)
             {
                 return SpecPntType.SPntPoleSeamU;
             }
 
             p = global::Kerf.Engine.Geometry.ElSLib.Value(0.0, -M_PI_2, qSurf.Sphere());
-            if (p.SquareDistanceTo(p3d) < sqTol)
+            if (p.DistanceSquaredTo(p3d) < sqTol)
             {
                 return SpecPntType.SPntPoleSeamU;
             }
@@ -193,10 +193,10 @@ internal partial class ImpPrmIntersection
 
                     pSurf.D1(x[1], x[2], out _, out d1u, out d1v);
                     thearc.D1(theparam, out p2d, out d2d);
-                    v2 = Vector3D.LinearForm(d2d.X, d1u, d2d.Y, d1v);
-                    v1 = d1u.Crossed(d1v);
+                    v2 = Vector3D.LinearCombination(d2d.X, d1u, d2d.Y, d1v);
+                    v1 = d1u.Cross(d1v);
 
-                    test = vectg.Dot(v1.Crossed(v2));
+                    test = vectg.Dot(v1.Cross(v2));
                     if (pStart.IsNew())
                     {
                         if ((test < 0.0 && arcorien == Forward) || (test > 0.0 && arcorien == Reversed))
@@ -269,9 +269,9 @@ internal partial class ImpPrmIntersection
                                         if (arcorien == Forward || arcorien == Reversed)
                                         {
                                             ispassing = false;
-                                            v2 = Vector3D.LinearForm(d2d.X, d1u, d2d.Y, d1v);
+                                            v2 = Vector3D.LinearCombination(d2d.X, d1u, d2d.Y, d1v);
 
-                                            test = vectg.Dot(v1.Crossed(v2));
+                                            test = vectg.Dot(v1.Cross(v2));
                                             vtxorien = domain.Orientation(pStart.Vertex());
                                             if (Math.Abs(test) <= tole)
                                             {
@@ -886,8 +886,16 @@ internal partial class ImpPrmIntersection
         return result;
     }
 
+    /// <remarks>
+    /// Kerf: the end point's U on the quadric is taken from its neighbor's only where the move leaves the quadric's point where
+    /// it is, within <paramref name="tol3D"/>: at the cone's apex or the sphere's pole, where U is undetermined (decision 3017,
+    /// placeholder). OCCT moves it wherever U jumps more than π/32 (a sphere's π/16) to the next point and the point isn't on
+    /// the seam, on any cone or sphere whose line's first step in U passes that: a disc of 0.5 drafted 4° against a halved
+    /// torus gave the line round the cone a point 0.035 off in its curves, and the fuse took the two as apart (889.98 for
+    /// 889.77); native's own recording of a cone of 0.5 at 30° against a patch moves a point 0.25.
+    /// </remarks>
     private static void ToSmooth(LineOn2S line, bool isReversed, in SurfaceQuadric quad, bool isFirst,
-                                 ref double d3D)
+                                 ref double d3D, double tol3D)
     {
         if (line.PointCount <= 10)
         {
@@ -997,6 +1005,13 @@ internal partial class ImpPrmIntersection
         {
             double dU = Math.Min((ddu / 10.0), 5.0e-8);
             double u = (u2 > u3) ? (u2 + dU) : (u2 - dU);
+            // Kerf: only where U is undetermined, the move leaving the quadric's point where it is (decision 3017,
+            // placeholder): measured between the quadric's two points, not against the line's, which at a pole lies off the
+            // quadric by the walk's own error (review 1's F1)
+            if (quad.Value(u, v1).DistanceTo(quad.Value(u1, v1)) > tol3D)
+            {
+                return;
+            }
             if (isReversed)
             {
                 line.SetUV(index1, false, u, v1);
@@ -1938,16 +1953,16 @@ internal partial class ImpPrmIntersection
             bool hasInternals = HasInternals(sline, vLine);
 
             double d3F = 0.0, d3L = 0.0;
-            ToSmooth(sline, isReversed, quad, true, ref d3F);
-            ToSmooth(sline, isReversed, quad, false, ref d3L);
+            ToSmooth(sline, isReversed, quad, true, ref d3F, arcTol);
+            ToSmooth(sline, isReversed, quad, false, ref d3L, arcTol);
 
             if (addVF || addVL)
             {
                 bool isAdded = AddVertices(sline, vf, addVF, vl, addVL, d3F, d3L);
                 if (isAdded)
                 {
-                    ToSmooth(sline, isReversed, quad, true, ref d3F);
-                    ToSmooth(sline, isReversed, quad, false, ref d3L);
+                    ToSmooth(sline, isReversed, quad, true, ref d3F, arcTol);
+                    ToSmooth(sline, isReversed, quad, false, ref d3L, arcTol);
                 }
             }
 

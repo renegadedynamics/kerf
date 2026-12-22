@@ -38,16 +38,16 @@ public sealed class TrimmedSurface : BoundedSurface
     /// U1 == U2 or V1 == V2, or a non-periodic direction is trimmed outside the bounds of S.
     /// </exception>
     public TrimmedSurface(Surface surface,
-                                          double u1,
-                                          double u2,
+                                          double start,
+                                          double end,
                                           double v1,
                                           double v2,
-                                          bool uSense = true,
-                                          bool vSense = true)
+                                          bool keepUDirection = true,
+                                          bool keepVDirection = true)
     {
-        _utrim1 = u1;
+        _utrim1 = start;
         _vtrim1 = v1;
-        _utrim2 = u2;
+        _utrim2 = end;
         _vtrim2 = v2;
         _isutrimmed = true;
         _isvtrimmed = true;
@@ -67,11 +67,11 @@ public sealed class TrimmedSurface : BoundedSurface
         if (o is not null)
         {
             TrimmedSurface s2 =
-                new TrimmedSurface(o.BasisSurface, u1, u2, v1, v2, uSense, vSense);
+                new TrimmedSurface(o.BasisSurface, start, end, v1, v2, keepUDirection, keepVDirection);
             _basisSurf = new OffsetSurface(s2, o.Offset, true);
         }
 
-        SetTrim(u1, u2, v1, v2, uSense, vSense);
+        SetTrim(start, end, v1, v2, keepUDirection, keepVDirection);
     }
 
     /// <summary>
@@ -82,10 +82,10 @@ public sealed class TrimmedSurface : BoundedSurface
     /// Param1 == Param2, or the direction is not periodic and is trimmed outside the bounds of S.
     /// </exception>
     public TrimmedSurface(Surface surface,
-                                          double param1,
-                                          double param2,
-                                          bool uTrim,
-                                          bool sense = true)
+                                          double start,
+                                          double end,
+                                          bool trimInU,
+                                          bool keepDirection = true)
     {
         // kill trimmed basis surfaces
         TrimmedSurface? t = surface as TrimmedSurface;
@@ -102,27 +102,27 @@ public sealed class TrimmedSurface : BoundedSurface
         if (o is not null)
         {
             TrimmedSurface s2 =
-                new TrimmedSurface(o.BasisSurface, param1, param2, uTrim, sense);
+                new TrimmedSurface(o.BasisSurface, start, end, trimInU, keepDirection);
             _basisSurf = new OffsetSurface(s2, o.Offset, true);
         }
 
         if (t is not null)
         {
-            if (uTrim && t._isvtrimmed)
+            if (trimInU && t._isvtrimmed)
             {
-                SetTrim(param1, param2, t._vtrim1, t._vtrim2, sense, true);
+                SetTrim(start, end, t._vtrim1, t._vtrim2, keepDirection, true);
                 return;
             }
-            else if (!uTrim && t._isutrimmed)
+            else if (!trimInU && t._isutrimmed)
             {
-                SetTrim(t._utrim1, t._utrim2, param1, param2, true, sense);
+                SetTrim(t._utrim1, t._utrim2, start, end, true, keepDirection);
                 return;
             }
         }
 
         // OCCT reads isutrimmed/isvtrimmed (and utrim*/vtrim*) here before this constructor initialises them. OCCT's
         // allocator clears memory by default (MMGT_CLEAR), so they are false/0 there as in C#.
-        SetTrim(param1, param2, uTrim, sense);
+        SetTrim(start, end, trimInU, keepDirection);
     }
 
     /// <summary>Changes the trim values in both directions (see the first constructor).</summary>
@@ -305,24 +305,24 @@ public sealed class TrimmedSurface : BoundedSurface
 
     /// <summary>A copy trimmed in both directions (see the first constructor).</summary>
     /// <exception cref="ConstructionErrorException">As the first constructor.</exception>
-    public TrimmedSurface WithTrim(double u1,
-                                                   double u2,
+    public TrimmedSurface WithTrim(double start,
+                                                   double end,
                                                    double v1,
                                                    double v2,
-                                                   bool uSense = true,
-                                                   bool vSense = true)
+                                                   bool keepUDirection = true,
+                                                   bool keepVDirection = true)
     {
         TrimmedSurface copy = (TrimmedSurface)Copy();
-        copy.SetTrim(u1, u2, v1, v2, uSense, vSense);
+        copy.SetTrim(start, end, v1, v2, keepUDirection, keepVDirection);
         return copy;
     }
 
     /// <summary>A copy trimmed in one direction (see the second constructor).</summary>
     /// <exception cref="ConstructionErrorException">As the second constructor.</exception>
-    public TrimmedSurface WithTrim(double param1, double param2, bool uTrim, bool sense = true)
+    public TrimmedSurface WithTrim(double start, double end, bool trimInU, bool keepDirection = true)
     {
         TrimmedSurface copy = (TrimmedSurface)Copy();
-        copy.SetTrim(param1, param2, uTrim, sense);
+        copy.SetTrim(start, end, trimInU, keepDirection);
         return copy;
     }
 
@@ -504,9 +504,9 @@ public sealed class TrimmedSurface : BoundedSurface
     public sealed override double VPeriod => _basisSurf.VPeriod;
 
     /// <summary>The U iso-curve of the basis surface, trimmed in V if V is trimmed.</summary>
-    public sealed override Curve3D UIso(double u)
+    public sealed override Curve3D UIsoCurve(double u)
     {
-        Curve3D c = _basisSurf.UIso(u);
+        Curve3D c = _basisSurf.UIsoCurve(u);
 
         if (_isvtrimmed)
         {
@@ -521,9 +521,9 @@ public sealed class TrimmedSurface : BoundedSurface
     }
 
     /// <summary>The V iso-curve of the basis surface, trimmed in U if U is trimmed.</summary>
-    public sealed override Curve3D VIso(double v)
+    public sealed override Curve3D VIsoCurve(double v)
     {
-        Curve3D c = _basisSurf.VIso(v);
+        Curve3D c = _basisSurf.VIsoCurve(v);
 
         if (_isutrimmed)
         {

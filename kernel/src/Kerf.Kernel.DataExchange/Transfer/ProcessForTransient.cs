@@ -546,7 +546,7 @@ internal class ProcessForTransient : Transient
     /// Binds a starting object with a Transient Result. Uses a SimpleBinderOfTransient to work. If there is already
     /// one but with no Result set, sets its Result.
     /// </summary>
-    public void BindTransient(Transient? start, Transient? res)
+    public void BindTransient(Transient? start, ITransient? res)
     {
         if (res is null)
         {
@@ -578,7 +578,7 @@ internal class ProcessForTransient : Transient
     /// Returns the Result of the Transfer of an object <paramref name="start"/> as a Transient Result. Returns a Null
     /// Handle if there is no Transient Result. Supposes that Binding is done with a SimpleBinderOfTransient.
     /// </summary>
-    public Transient? FindTransient(Transient? start)
+    public ITransient? FindTransient(Transient? start)
     {
         SimpleBinderOfTransient? binder = Find(start) as SimpleBinderOfTransient;
         if (binder is null)
@@ -641,7 +641,7 @@ internal class ProcessForTransient : Transient
     /// transient result IsKind(atype). Returns True and fills <paramref name="val"/> if found. Else, returns False
     /// (<paramref name="val"/> is not touched, not even nullified).
     /// </summary>
-    public bool FindTypedTransient(Transient? start, Type? atype, ref Transient? val)
+    public bool FindTypedTransient(Transient? start, Type? atype, ref ITransient? val)
     {
         return GetTypedTransient(Find(start), atype, ref val);
     }
@@ -650,7 +650,7 @@ internal class ProcessForTransient : Transient
     /// Searches for a transient result recorded in a Binder, whatever this Binder is recorded or not in this process.
     /// Strictly equivalent to <see cref="SimpleBinderOfTransient.GetTypedResult"/>.
     /// </summary>
-    public bool GetTypedTransient(Binder? binder, Type? atype, ref Transient? val)
+    public bool GetTypedTransient(Binder? binder, Type? atype, ref ITransient? val)
     {
         return SimpleBinderOfTransient.GetTypedResult(binder, atype, ref val);
     }

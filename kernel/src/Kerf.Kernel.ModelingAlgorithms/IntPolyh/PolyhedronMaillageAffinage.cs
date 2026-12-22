@@ -1843,8 +1843,8 @@ internal sealed partial class PolyhedronMaillageAffinage
         Vector3D ve = new(edge.X(), edge.Y(), edge.Z());
         Vector3D vc = new(cote.X(), cote.Y(), cote.Z());
         //
-        de = ve.SquareMagnitude;
-        dc = vc.SquareMagnitude;
+        de = ve.MagnitudeSquared;
+        dc = vc.MagnitudeSquared;
         //
         if (de > SquareMyConfusionPrecision)
         {
@@ -3556,7 +3556,7 @@ internal sealed partial class PolyhedronMaillageAffinage
                 }
 
                 p2 = aS.Value(u, v);
-                d2 = p1.SquareDistanceTo(p2);
+                d2 = p1.DistanceSquaredTo(p2);
                 if (d2 > aTol2)
                 {
                     return bRet;
@@ -3589,7 +3589,7 @@ internal sealed partial class PolyhedronMaillageAffinage
                 }
 
                 p2 = aS.Value(u, v);
-                d2 = p1.SquareDistanceTo(p2);
+                d2 = p1.DistanceSquaredTo(p2);
                 if (d2 > aTol2)
                 {
                     return bRet;

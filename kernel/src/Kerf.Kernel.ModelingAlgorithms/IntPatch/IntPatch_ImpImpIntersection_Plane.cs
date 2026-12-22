@@ -48,8 +48,8 @@ internal sealed partial class ImpImpIntersection
         else if (typint != Empty)
         { // on a une ligne
             Line3D linsol = inter.Line(1);
-            double discri = linsol.Direction.DotCross(new Direction3D(quad2.Normale(linsol.Location)),
-                                                        new Direction3D(quad1.Normale(linsol.Location)));
+            double discri = linsol.Direction.ScalarTripleProduct(new Direction3D(quad2.Normale(linsol.Origin)),
+                                                        new Direction3D(quad1.Normale(linsol.Origin)));
 
             if (discri > 0.0)
             {
@@ -118,10 +118,10 @@ internal sealed partial class ImpImpIntersection
             case global::Kerf.Engine.Intersection.ResultType.Line:
                 {
                     Line3D linsol = inter.Line(1);
-                    Point3D orig = linsol.Location;
+                    Point3D orig = linsol.Origin;
                     if (nbSol == 1)
                     { // ligne de tangence
-                        Vector3D testCurvature = new(orig, cy.Location);
+                        Vector3D testCurvature = new(orig, cy.Origin);
                         Vector3D normp, normcyl;
                         if (!reversed)
                         {
@@ -177,7 +177,7 @@ internal sealed partial class ImpImpIntersection
                         // on a 2 droites. Il faut determiner les transitions
                         // de chacune.
 
-                        if (linsol.Direction.DotCross(new Direction3D(quad2.Normale(orig)), new Direction3D(quad1.Normale(orig)))
+                        if (linsol.Direction.ScalarTripleProduct(new Direction3D(quad2.Normale(orig)), new Direction3D(quad1.Normale(orig)))
                             > 0.0)
                         {
                             trans1 = WalkingTypeTrans.Out;
@@ -192,9 +192,9 @@ internal sealed partial class ImpImpIntersection
                         slin.Append(glig);
 
                         linsol = inter.Line(2);
-                        orig = linsol.Location;
+                        orig = linsol.Origin;
 
-                        if (linsol.Direction.DotCross(new Direction3D(quad2.Normale(orig)), new Direction3D(quad1.Normale(orig)))
+                        if (linsol.Direction.ScalarTripleProduct(new Direction3D(quad2.Normale(orig)), new Direction3D(quad1.Normale(orig)))
                             > 0.0)
                         {
                             trans1 = WalkingTypeTrans.Out;
@@ -221,7 +221,7 @@ internal sealed partial class ImpImpIntersection
                     // modified by NIZNHY-PKV Thu Sep 15 11:30:15 2011t
                     global::Kerf.Engine.Geometry.ElCLib.D1(0.0, cirsol, out Point3D ptref, out Vector3D tgt);
 
-                    if (tgt.DotCross(quad2.Normale(ptref), quad1.Normale(ptref)) > 0.0)
+                    if (tgt.ScalarTripleProduct(quad2.Normale(ptref), quad1.Normale(ptref)) > 0.0)
                     {
                         trans1 = WalkingTypeTrans.Out;
                         trans2 = WalkingTypeTrans.In;
@@ -241,7 +241,7 @@ internal sealed partial class ImpImpIntersection
                     Ellipse3D elipsol = inter.Ellipse(1);
                     global::Kerf.Engine.Geometry.ElCLib.D1(0.0, elipsol, out Point3D ptref, out Vector3D tgt);
 
-                    if (tgt.DotCross(quad2.Normale(ptref), quad1.Normale(ptref)) > 0.0)
+                    if (tgt.ScalarTripleProduct(quad2.Normale(ptref), quad1.Normale(ptref)) > 0.0)
                     {
                         trans1 = WalkingTypeTrans.Out;
                         trans2 = WalkingTypeTrans.In;
@@ -334,7 +334,7 @@ internal sealed partial class ImpImpIntersection
                     // modified by NIZNHY-PKV Thu Sep 15 11:30:15 2011t
                     global::Kerf.Engine.Geometry.ElCLib.D1(0.0, cirsol, out Point3D ptref, out Vector3D tgt);
 
-                    if (tgt.DotCross(quad2.Normale(ptref), quad1.Normale(ptref)) > 0.0)
+                    if (tgt.ScalarTripleProduct(quad2.Normale(ptref), quad1.Normale(ptref)) > 0.0)
                     {
                         trans1 = WalkingTypeTrans.Out;
                         trans2 = WalkingTypeTrans.In;
@@ -522,7 +522,7 @@ internal sealed partial class ImpImpIntersection
                         // de l axe du cone. Les transitions de chaque ligne seront
                         // inverses l une de l autre => on ne fait le calcul que sur
                         // la premiere.
-                        if (linsol.Direction.DotCross(new Direction3D(quad2.Normale(ptbid)), new Direction3D(quad1.Normale(ptbid)))
+                        if (linsol.Direction.ScalarTripleProduct(new Direction3D(quad2.Normale(ptbid)), new Direction3D(quad1.Normale(ptbid)))
                             > 0.0)
                         {
                             trans1 = WalkingTypeTrans.Out;
@@ -566,7 +566,7 @@ internal sealed partial class ImpImpIntersection
                         }
                         para = global::Kerf.Engine.Geometry.ElCLib.Parameter(linsol, apex);
                         ptbid = global::Kerf.Engine.Geometry.ElCLib.Value(para + 5.0, linsol);
-                        if (linsol.Direction.DotCross(new Direction3D(quad2.Normale(ptbid)), new Direction3D(quad1.Normale(ptbid)))
+                        if (linsol.Direction.ScalarTripleProduct(new Direction3D(quad2.Normale(ptbid)), new Direction3D(quad1.Normale(ptbid)))
                             > 0.0)
                         {
                             trans1 = WalkingTypeTrans.Out;
@@ -607,7 +607,7 @@ internal sealed partial class ImpImpIntersection
                     // modified by NIZNHY-PKV Thu Sep 15 11:36:08 2011t
                     global::Kerf.Engine.Geometry.ElCLib.D1(0.0, cirsol, out Point3D ptref, out Vector3D tgt);
 
-                    if (tgt.DotCross(quad2.Normale(ptref), quad1.Normale(ptref)) > 0.0)
+                    if (tgt.ScalarTripleProduct(quad2.Normale(ptref), quad1.Normale(ptref)) > 0.0)
                     {
                         trans1 = WalkingTypeTrans.Out;
                         trans2 = WalkingTypeTrans.In;
@@ -627,7 +627,7 @@ internal sealed partial class ImpImpIntersection
                     Ellipse3D elipsol = inter.Ellipse(1);
                     global::Kerf.Engine.Geometry.ElCLib.D1(0.0, elipsol, out Point3D ptref, out Vector3D tgt);
 
-                    if (tgt.DotCross(quad2.Normale(ptref), quad1.Normale(ptref)) > 0.0)
+                    if (tgt.ScalarTripleProduct(quad2.Normale(ptref), quad1.Normale(ptref)) > 0.0)
                     {
                         trans1 = WalkingTypeTrans.Out;
                         trans2 = WalkingTypeTrans.In;
@@ -648,7 +648,7 @@ internal sealed partial class ImpImpIntersection
 
                     Vector3D tgtorig = new(parabsol.YAxis.Direction);
                     double ptran =
-                        tgtorig.DotCross(quad2.Normale(parabsol.Location), quad1.Normale(parabsol.Location));
+                        tgtorig.ScalarTripleProduct(quad2.Normale(parabsol.Origin), quad1.Normale(parabsol.Origin));
                     if (ptran > 0.00000001)
                     {
                         trans1 = WalkingTypeTrans.Out;
@@ -678,7 +678,7 @@ internal sealed partial class ImpImpIntersection
                         Hyperbola3D hyprsol = inter.Hyperbola(i);
                         tophypr = global::Kerf.Engine.Geometry.ElCLib.Value(hyprsol.MajorRadius, new Line3D(hyprsol.XAxis));
                         tgttop = new Vector3D(hyprsol.YAxis.Direction);
-                        double qwe = tgttop.DotCross(quad2.Normale(tophypr), quad1.Normale(tophypr));
+                        double qwe = tgttop.ScalarTripleProduct(quad2.Normale(tophypr), quad1.Normale(tophypr));
 
                         if (qwe > 0.00000001)
                         {
@@ -752,7 +752,7 @@ internal sealed partial class ImpImpIntersection
                         }
                         global::Kerf.Engine.Geometry.ElCLib.D1(0.0, c, out Point3D ptref, out Vector3D tgt);
                         //
-                        if (tgt.DotCross(quad2.Normale(ptref), quad1.Normale(ptref)) > 0.0)
+                        if (tgt.ScalarTripleProduct(quad2.Normale(ptref), quad1.Normale(ptref)) > 0.0)
                         {
                             trans1 = WalkingTypeTrans.Out;
                             trans2 = WalkingTypeTrans.In;
@@ -786,10 +786,10 @@ internal sealed partial class ImpImpIntersection
     {
         Frame3D ax2;
         //
-        Point3D pLoc = aCirc.Location;
-        CoordinateSystem ax3 = aQuad.Position;
+        Point3D pLoc = aCirc.Origin;
+        CoordinateSystem ax3 = aQuad.CoordinateSystem;
         SeamPosition(pLoc, ax3, out ax2);
-        aCirc = aCirc.WithPosition(ax2);
+        aCirc = aCirc.WithFrame(ax2);
     }
 
     //=================================================================================================
@@ -799,16 +799,16 @@ internal sealed partial class ImpImpIntersection
         Frame3D ax2;
         //
         Axis3D ax1C = aCirc.Axis;
-        CoordinateSystem ax3 = aQuad.Position;
+        CoordinateSystem ax3 = aQuad.CoordinateSystem;
         Axis3D ax1Q = ax3.Axis;
         //
         Direction3D dirC = ax1C.Direction;
         Direction3D dirQ = ax1Q.Direction;
         if (dirC.IsParallel(dirQ, aTolAng))
         {
-            Point3D pLoc = aCirc.Location;
+            Point3D pLoc = aCirc.Origin;
             SeamPosition(pLoc, ax3, out ax2);
-            aCirc = aCirc.WithPosition(ax2);
+            aCirc = aCirc.WithFrame(ax2);
         }
     }
 
@@ -818,10 +818,10 @@ internal sealed partial class ImpImpIntersection
     {
         Frame3D ax2;
         //
-        Point3D pLoc = aCirc.Location;
-        CoordinateSystem ax3 = aQuad.Position;
+        Point3D pLoc = aCirc.Origin;
+        CoordinateSystem ax3 = aQuad.CoordinateSystem;
         SeamPosition(pLoc, ax3, out ax2);
-        aCirc = aCirc.WithPosition(ax2);
+        aCirc = aCirc.WithFrame(ax2);
     }
 
     //=================================================================================================
@@ -830,17 +830,17 @@ internal sealed partial class ImpImpIntersection
     {
         Frame3D ax2;
         //
-        Point3D pLoc = aCirc.Location;
-        CoordinateSystem ax3 = aQuad.Position;
+        Point3D pLoc = aCirc.Origin;
+        CoordinateSystem ax3 = aQuad.CoordinateSystem;
         SeamPosition(pLoc, ax3, out ax2);
-        aCirc = aCirc.WithPosition(ax2);
+        aCirc = aCirc.WithFrame(ax2);
     }
 
     //=================================================================================================
 
     private static void SeamPosition(in Point3D aPLoc, in CoordinateSystem aPos, out Frame3D aSeamPos)
     {
-        Direction3D dz = aPos.Direction;
+        Direction3D dz = aPos.ZDirection;
         Direction3D dx = aPos.XDirection;
         Frame3D ax2 = new(aPLoc, dz, dx);
         aSeamPos = ax2;

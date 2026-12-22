@@ -45,7 +45,7 @@ internal sealed class DelaunayDeflectionGuardMeshAlgo<RangeSplitter> : DelaunayD
         if (_hasTorus)
         {
             Torus3D torus = surface.Torus();
-            _centre = torus.Location;
+            _centre = torus.Origin;
             _axis = torus.Axis.Direction;
             _major = torus.MajorRadius;
             _minor = torus.MinorRadius;

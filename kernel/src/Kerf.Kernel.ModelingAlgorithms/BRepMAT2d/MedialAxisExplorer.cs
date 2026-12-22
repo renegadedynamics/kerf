@@ -60,7 +60,7 @@ internal sealed class MedialAxisExplorer
         _shape = aFace;
         Face f = ShapeCasts.Face(aFace);
         f.Orient(Forward);
-        Explorer exp = new(f, ShapeType.Wire);
+        Explorer exp = new(f, ShapeKind.Wire);
         Surface surf = Tool.Surface(f)!;
         // Kerf: InternalFace, unfrozen: the wires are added to it.
         Face newF = new MakeFace(surf, global::Kerf.Engine.Foundation.Precision.Confusion()).InternalFace();
@@ -469,7 +469,7 @@ internal sealed class MedialAxisExplorer
             }
             else
             {
-                bCurve.SetPole(bCurve.PoleCount, p);
+                bCurve.SetPole(bCurve.ControlPointCount, p);
                 return new TrimmedCurve2D(bCurve, bCurve.FirstParameter, bCurve.LastParameter);
             }
         }

@@ -23,7 +23,7 @@ public class TransparencyTests
     private static readonly ShapeMesh Plate = Solid.Box(4, 4, 1, new Frame3D(new Point3D(3, 8, 40), Direction3D.UnitZ)).Value.Shape.Mesh().Value;
 
     private static (byte R, byte G, byte B, byte A) Centre(Scene scene, RenderOptions? options = null) =>
-        Renderer.Render(scene, Camera.Top, options ?? Small).Value.GetPixel(100, 75);
+        Renderer.Render(scene, Camera.Top, options ?? Small).Value.PixelAt(100, 75);
 
     [Fact]
     public void A_see_through_plate_shows_the_box_behind_it()
@@ -74,7 +74,7 @@ public class TransparencyTests
         {
             for (int x = 80; x < 120; x++)
             {
-                inside.Add(image.GetPixel(x, y));
+                inside.Add(image.PixelAt(x, y));
             }
         }
 
@@ -90,17 +90,17 @@ public class TransparencyTests
         // The box's left edge at column 66 (as in RenderingTests), in the edge colour 0.1 (26) when opaque
         RgbaImage opaque = Renderer.Render(new Scene(new SceneItem(Grey)), Camera.Top, options).Value;
         RgbaImage glass = Renderer.Render(new Scene(new SceneItem(Grey, new Color(0.8, 0.8, 0.8, 0.5))), Camera.Top, options).Value;
-        Assert.InRange(opaque.GetPixel(66, 75).R, 24, 27);
+        Assert.InRange(opaque.PixelAt(66, 75).R, 24, 27);
         // See-through, at column 66: the bottom (grey 200, half) over white, the top (half), then the item's nearest edge
         // (half; its bottom edge there is the same item's, so not laid again): 227.5, 213.75, then 119.9
-        Assert.InRange(glass.GetPixel(66, 75).R, 117, 123);
+        Assert.InRange(glass.PixelAt(66, 75).R, 117, 123);
         // An opaque red cube inside the see-through box: its edges and top show through the box's top, half grey. Its left
         // edge, x = 3, is at column 66.25 + 3 × 6.75 = 86.5: 26 under grey at half, 113; its top, red 250, 225, 100, 100
         var cube = Solid.Box(4, 4, 1, new Frame3D(new Point3D(3, 8, 10), Direction3D.UnitZ)).Value.Shape.Mesh().Value;
         RgbaImage inside = Renderer.Render(new Scene(new SceneItem(Grey, new Color(0.8, 0.8, 0.8, 0.5)), new SceneItem(cube, new Color(1, 0, 0))),
                                            Camera.Top, options).Value;
-        Assert.InRange(inside.GetPixel(86, 75).R, 110, 116);
-        (byte r, byte g, byte b, _) = inside.GetPixel(100, 75);
+        Assert.InRange(inside.PixelAt(86, 75).R, 110, 116);
+        (byte r, byte g, byte b, _) = inside.PixelAt(100, 75);
         Assert.InRange(r, 223, 227);
         Assert.InRange(g, 98, 102);
         Assert.Equal(g, b);

@@ -202,7 +202,7 @@ public static class Booleans
     // The two files' shapes as one compound, written by the port (both sides read it)
     private static string? CompoundText(string theA, string theB)
     {
-        if (!BrepTools.Read(out Shape aA, theA) || !BrepTools.Read(out Shape aB, theB) || aA.IsNull || aB.IsNull)
+        if (!BrepTools.Read(out Shape aA, theA) || !BrepTools.Read(out Shape aB, theB) || aA.IsDefault || aB.IsDefault)
         {
             return null;
         }
@@ -255,7 +255,7 @@ public static class Booleans
         anOp.SetRunParallel(theParallel);
         anOp.SetNonDestructive(true);
         anOp.SetFuzzyValue(theCase.Fuzzy);
-        anOp.SetGlue(theCase.Glue ? GlueMode.Shift : GlueMode.Off);
+        anOp.SetGlue(theCase.Glue ? CoincidentFaces.Partial : CoincidentFaces.None);
         return anOp;
     }
 
@@ -331,7 +331,7 @@ public static class Booleans
             double aPortSerial = Measure(() => PortRun(aCase, aPObjects, aPTools, false));
             double aPortParallel = Measure(() => PortRun(aCase, aPObjects, aPTools, true));
             double aPortClean = 0, aCleanAllocated = 0;
-            if (!aPResult.IsNull)
+            if (!aPResult.IsDefault)
             {
                 aBytes = GC.GetTotalAllocatedBytes(true);
                 PortClean(aPResult);
@@ -349,9 +349,9 @@ public static class Booleans
             aT.AllocatedMB += anAllocated;
             aT.CleanAllocatedMB += aCleanAllocated;
             aT.Slowest.Add((aCase.Name, aPortSerial));
-            if (!aPResult.IsNull)
+            if (!aPResult.IsDefault)
             {
-                for (Explorer anExplorer = new(aPResult, ShapeType.Face); anExplorer.More(); anExplorer.Next())
+                for (Explorer anExplorer = new(aPResult, ShapeKind.Face); anExplorer.More(); anExplorer.Next())
                 {
                     aT.Faces++;
                 }
@@ -411,7 +411,7 @@ public static class Booleans
                 aPF.SetArguments(anAll);
                 aPF.SetNonDestructive(true);
                 aPF.SetFuzzyValue(aCase.Fuzzy);
-                aPF.SetGlue(aCase.Glue ? GlueMode.Shift : GlueMode.Off);
+                aPF.SetGlue(aCase.Glue ? CoincidentFaces.Partial : CoincidentFaces.None);
                 aPF.Perform();
                 long t1 = Stopwatch.GetTimestamp();
                 var aBOP = new Bop();

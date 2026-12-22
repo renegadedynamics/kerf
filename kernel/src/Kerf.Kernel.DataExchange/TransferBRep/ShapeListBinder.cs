@@ -73,7 +73,7 @@ internal class ShapeListBinder : Binder
         return _theres.Value(num);
     }
 
-    public ShapeType ShapeType(int num)
+    public ShapeKind ShapeType(int num)
     {
         return _theres.Value(num).Type;
     }
@@ -108,7 +108,7 @@ internal class ShapeListBinder : Binder
         return ShapeCasts.Solid(_theres.Value(num));
     }
 
-    public CompSolid CompSolid(int num)
+    public CompositeSolid CompSolid(int num)
     {
         return ShapeCasts.CompSolid(_theres.Value(num));
     }

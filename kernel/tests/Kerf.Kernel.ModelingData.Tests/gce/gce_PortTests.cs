@@ -29,7 +29,7 @@ public class gce_PortTest
         Assert.Equal(new Direction3D(0, 1, 0), aLin.Direction);
 
         Line2D aLin2d = new MakeLin2d(new Line2D(new Point2D(0, 0), new Direction2D(1, 0)), 2.0).Value();
-        Assert.Equal(new Point2D(0, 2), aLin2d.Location); // to the left of the line for a positive distance
+        Assert.Equal(new Point2D(0, 2), aLin2d.Origin); // to the left of the line for a positive distance
         Assert.Equal(NullAxis, new MakeLin2d(0, 0, 1).Status());
         Assert.Equal(1.0, new MakeLin2d(0, 1, -1).Value().DistanceTo(new Point2D(5, 0)), Tol);
 
@@ -46,7 +46,7 @@ public class gce_PortTest
         Assert.True(aMaker.IsDone);
         Circle3D aCirc = aMaker.Value();
         Assert.Equal(1.0, aCirc.Radius, Tol);
-        Assert.Equal(0.0, aCirc.Location.DistanceTo(new Point3D(0, 0, 0)), Tol);
+        Assert.Equal(0.0, aCirc.Origin.DistanceTo(new Point3D(0, 0, 0)), Tol);
 
         Assert.Equal(ColinearPoints, new MakeCirc(new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(2, 0, 0)).Status());
         Assert.Equal(ConfusedPoints, new MakeCirc(new Point3D(0, 0, 0), new Point3D(0, 0, 0), new Point3D(2, 0, 0)).Status());
@@ -76,9 +76,9 @@ public class gce_PortTest
 
         var aCirc = new MakeCirc2d(new Point2D(1, 0), new Point2D(0, 1), new Point2D(-1, 0)).Value();
         Assert.Equal(1.0, aCirc.Radius, Tol);
-        Assert.True(aCirc.IsDirect);
+        Assert.True(aCirc.IsCounterclockwise);
         var aReversed = new MakeCirc2d(new Point2D(-1, 0), new Point2D(0, 1), new Point2D(1, 0)).Value();
-        Assert.False(aReversed.IsDirect);
+        Assert.False(aReversed.IsCounterclockwise);
     }
 
     [Fact]
@@ -88,7 +88,7 @@ public class gce_PortTest
         Assert.Equal(BadEquation, new MakePln(0, 0, 0, 1).Status());
         Plane3D aPln = new MakePln(new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(0, 1, 0)).Value();
         Assert.Equal(new Direction3D(0, 0, 1), aPln.Axis.Direction);
-        Assert.Equal(3.0, new MakePln(aPln, 3.0).Value().Location.Z, Tol);
+        Assert.Equal(3.0, new MakePln(aPln, 3.0).Value().Origin.Z, Tol);
         Assert.Equal(ConfusedPoints, new MakePln(new Point3D(1, 1, 1), new Point3D(1, 1, 1)).Status());
     }
 
@@ -100,7 +100,7 @@ public class gce_PortTest
         Assert.Equal(InvertRadius, new MakeElips2d(new Axis2D(), 1, 2).Status());
         Assert.Equal(NullFocusLength, new MakeParab(new Frame3D(), -1).Status());
         Assert.Equal(NullAxis, new MakeParab2d(new Point2D(1, 1), new Point2D(1, 1)).Status());
-        Assert.Equal(2.0, new MakeParab2d(new Point2D(2, 0), new Point2D(0, 0)).Value().Focal, Tol);
+        Assert.Equal(2.0, new MakeParab2d(new Point2D(2, 0), new Point2D(0, 0)).Value().FocalLength, Tol);
         Assert.Equal(BadAngle, new MakeCone(new Frame3D(), 0.0, 1.0).Status());
         Assert.Equal(NullAxis, new MakeCone(new Point3D(0, 0, 0), new Point3D(0, 0, 0), 1.0, 2.0).Status());
         Assert.Equal(NegativeRadius, new MakeCylinder(new Cylinder3D(new CoordinateSystem(), 1.0), -2.0).Status());
@@ -112,15 +112,15 @@ public class gce_PortTest
     {
         Point3D aP = new(1, 2, 3);
         Axis3D anAx = new(aP, new Direction3D(0, 1, 0));
-        Assert.Equal(Transform3D.Rotation(anAx, 0.5), new MakeRotation(anAx, 0.5).Value());
-        Assert.Equal(Transform3D.Rotation(anAx, 0.5), (Transform3D)new MakeRotation(new Line3D(anAx), 0.5));
+        Assert.Equal(Transform3D.Rotation(anAx, Angle.FromRadians(0.5)), new MakeRotation(anAx, 0.5).Value());
+        Assert.Equal(Transform3D.Rotation(anAx, Angle.FromRadians(0.5)), (Transform3D)new MakeRotation(new Line3D(anAx), 0.5));
         Assert.Equal(Transform3D.Scale(aP, 2.0), new MakeScale(aP, 2.0).Value());
         Assert.Equal(Transform3D.Translation(new Vector3D(1, 1, 1)), new MakeTranslation(new Point3D(0, 0, 0), new Point3D(1, 1, 1)).Value());
         Assert.Equal(Transform3D.Mirror(anAx), new MakeMirror(new Line3D(anAx)).Value());
         Assert.Equal(Transform3D.Mirror(new Frame3D(aP, new Direction3D(0, 0, 1))), new MakeMirror(new Plane3D(aP, new Direction3D(0, 0, 1))).Value());
 
         Point2D aP2 = new(1, 2);
-        Assert.Equal(Transform2D.Rotation(aP2, 0.5), new MakeRotation2d(aP2, 0.5).Value());
+        Assert.Equal(Transform2D.Rotation(aP2, Angle.FromRadians(0.5)), new MakeRotation2d(aP2, 0.5).Value());
         Assert.Equal(Transform2D.Scale(aP2, 3.0), new MakeScale2d(aP2, 3.0).Value());
         Assert.Equal(Transform2D.Translation(new Vector2D(1, 2)), new MakeTranslation2d(new Vector2D(1, 2)).Value());
         Assert.Equal(Transform2D.Mirror(aP2), new MakeMirror2d(aP2).Value());

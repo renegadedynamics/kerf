@@ -9,7 +9,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Engine.Healing.Extend.Parametrisation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -37,26 +37,26 @@ public class ShapeExtendHealingTests
         ShapeSnapshot aSnap = ShapeSnapshot.Of(aBox);
         var see = new ExtendExplorer();
 
-        Shape aFaces = see.SortedCompound(aBox, ShapeType.Face, true, false);
-        Assert.Equal(ShapeType.Compound, aFaces.Type);
+        Shape aFaces = see.SortedCompound(aBox, ShapeKind.Face, true, false);
+        Assert.Equal(ShapeKind.Compound, aFaces.Type);
         Assert.True(aFaces.TShape()!.IsFrozen);
-        Assert.Equal(ShapeType.Face, see.ShapeType(aFaces, true));
+        Assert.Equal(ShapeKind.Face, see.ShapeType(aFaces, true));
         Assert.Equal(6, see.SeqFromCompound(aFaces, false).Length());
 
         // a single shell is returned itself; an edge asked as a wire becomes a wire
-        Shape aShell = see.SortedCompound(aBox, ShapeType.Shell, true, false);
-        Assert.Equal(ShapeType.Shell, aShell.Type);
-        Shape anEdge = new Explorer(aBox, ShapeType.Edge).Current();
-        Assert.Equal(ShapeType.Wire, see.SortedCompound(anEdge, ShapeType.Wire, false, false).Type);
-        Assert.True(see.SortedCompound(aBox, ShapeType.Face, false, false).IsNull); // no exploration of a solid
+        Shape aShell = see.SortedCompound(aBox, ShapeKind.Shell, true, false);
+        Assert.Equal(ShapeKind.Shell, aShell.Type);
+        Shape anEdge = new Explorer(aBox, ShapeKind.Edge).Current();
+        Assert.Equal(ShapeKind.Wire, see.SortedCompound(anEdge, ShapeKind.Wire, false, false).Type);
+        Assert.True(see.SortedCompound(aBox, ShapeKind.Face, false, false).IsDefault); // no exploration of a solid
 
         // nested compounds, mixed types
         NCollection_HSequence<Shape> aSeq = see.SeqFromCompound(aFaces, false);
         aSeq.Append(anEdge);
         Shape aMixed = see.CompoundFromSeq(aSeq);
-        Assert.Equal(ShapeType.Compound, see.ShapeType(aMixed, true));
-        Assert.Equal(ShapeType.Compound, see.ShapeType(aMixed, false));
-        Assert.Equal(ShapeType.Shape, see.ShapeType(new Shape(), true));
+        Assert.Equal(ShapeKind.Compound, see.ShapeType(aMixed, true));
+        Assert.Equal(ShapeKind.Compound, see.ShapeType(aMixed, false));
+        Assert.Equal(ShapeKind.Shape, see.ShapeType(new Shape(), true));
 
         var aList = new NCollection_List<Shape>();
         see.ListFromSeq(aSeq, aList);
@@ -75,7 +75,7 @@ public class ShapeExtendHealingTests
     public void Explorer_InternalForms_DontFreeze()
     {
         var see = new ExtendExplorer();
-        Shape aFaces = see.InternalSortedCompound(Box(), ShapeType.Face, true, false);
+        Shape aFaces = see.InternalSortedCompound(Box(), ShapeKind.Face, true, false);
         Assert.False(aFaces.TShape()!.IsFrozen);
         Assert.False(see.InternalCompoundFromSeq(see.SeqFromCompound(aFaces, false)).TShape()!.IsFrozen);
     }
@@ -103,7 +103,7 @@ public class ShapeExtendHealingTests
         Assert.Equal(new Point2D(15, 2), aSurf.LocalToGlobal(2, 1, aLocal));
         Assert.False(aSurf.GlobalToLocalTransformation(2, 1, out double aFact, out _));
         Assert.Equal(1.0, aFact);
-        Assert.Null(aSurf.UIso(1)); // not implemented, as OCCT
+        Assert.Null(aSurf.UIsoCurve(1)); // not implemented, as OCCT
     }
 
     [Fact]
@@ -194,7 +194,7 @@ public class ShapeExtendHealingTests
     public void MsgRegistrator_CollectsMessagesPerObject()
     {
         Shape aBox = Box();
-        Shape aFace = new Explorer(aBox, ShapeType.Face).Current();
+        Shape aFace = new Explorer(aBox, ShapeKind.Face).Current();
         var aReg = new MsgRegistrator();
         aReg.Send(aFace, new Msg("first"), Gravity.Warning);
         aReg.Send(aFace, new Msg("second"), Gravity.Info);

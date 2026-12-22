@@ -75,7 +75,7 @@ public class Convert_CircleToBSplineCurveTest
         // Verify first pole matches conic point at U1
         NCollection_Array1<Point2D> aPoles = aConv.Poles();
         double aR = aCirc.Radius;
-        Point2D aCenter = aCirc.Location;
+        Point2D aCenter = aCirc.Origin;
         Direction2D aXDir = aCirc.XAxis.Direction;
         Direction2D aYDir = aCirc.YAxis.Direction;
 

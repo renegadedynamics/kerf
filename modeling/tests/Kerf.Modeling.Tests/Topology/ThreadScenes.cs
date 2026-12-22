@@ -60,7 +60,7 @@ internal static class ThreadScenes
         var profile = new List<(double R, double Z)> { (wall, -Pitch / 2) };
         profile.AddRange(side);
         profile.Add((wall, Pitch / 2));
-        Edge Turn(double r, double z) => Edge.MakeHelix(Pitch, Pitch, r, new Point3D(0, 0, z));
+        Edge Turn(double r, double z) => new Helix(Pitch, Pitch, r, new Point3D(0, 0, z)).Edge;
         var faces = new List<Face>();
         for (int t = 0; t < turns; t++)
         {
@@ -68,26 +68,26 @@ internal static class ThreadScenes
             var helices = side.Select(p => Turn(p.R, z + p.Z)).ToList();
             for (int k = 0; k + 1 < helices.Count; k++)
             {
-                faces.Add(Face.MakeSurfaceFromCurves(helices[k], helices[k + 1]));
+                faces.Add((Face)global::Kerf.Construction.Sweeps.Ruled(helices[k], helices[k + 1]).Value.Shape);
             }
 
             Edge low = Turn(wall, z - Pitch / 2), high = Turn(wall, z + Pitch / 2);
-            faces.Add(Face.MakeSurfaceFromCurves(low, high));
+            faces.Add((Face)global::Kerf.Construction.Sweeps.Ruled(low, high).Value.Shape);
             if (t == 0)
             {
-                faces.Add(Face.MakeSurfaceFromCurves(low, helices[0]));
+                faces.Add((Face)global::Kerf.Construction.Sweeps.Ruled(low, helices[0]).Value.Shape);
             }
 
             if (t == turns - 1)
             {
-                faces.Add(Face.MakeSurfaceFromCurves(helices[^1], high));
+                faces.Add((Face)global::Kerf.Construction.Sweeps.Ruled(helices[^1], high).Value.Shape);
             }
         }
 
-        Face end = Face.Make(Wire.MakePolygon(profile.Select(p => new Point3D(p.R, 0, first + p.Z))));
+        Face end = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([.. profile.Select(p => new Point3D(p.R, 0, first + p.Z))], closed: true).Value).Value;
         faces.Add(end);
-        faces.Add(end.Moved(new Location(new Vector3D(0, 0, turns * Pitch))));
-        return Solid.Make(Shell.Make(faces, 1e-6));
+        faces.Add(end.Moved(Placement.Translation(new Vector3D(0, 0, turns * Pitch))));
+        return global::Kerf.Healing.HealingOperations.MakeSolid((Shell)global::Kerf.Healing.HealingOperations.Sew(faces.Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape).Value.Shape;
     }
 
     /// <summary>
@@ -102,14 +102,14 @@ internal static class ThreadScenes
         int turns = (int)Math.Ceiling((1.5 * Pitch - first) / Pitch);
         Solid screw = Screw(HoleMajor, HoleMinor, inner, turns, first);
         double coreBottom = first + 0.75 * Pitch, coreTop = first + turns * Pitch - 0.75 * Pitch;
-        Part coreCylinder = new Cylinder(core, coreTop - coreBottom, align: new Alignment(Align.Center, Align.Center, Align.Min))
-            .Moved(new Location(new Vector3D(0, 0, coreBottom)));
-        Part box = new Box(20, 20, thickness, align: new Alignment(Align.Center, Align.Center, Align.Max));
+        Part coreCylinder = new Cylinder(core, coreTop - coreBottom, align: new Alignment(Align.Center, Align.Center, Align.Minimum))
+            .Moved(Placement.Translation(new Vector3D(0, 0, coreBottom)));
+        Part box = new Box(20, 20, thickness, align: new Alignment(Align.Center, Align.Center, Align.Maximum));
         return box.Subtract([(Shape)screw, coreCylinder.Shape]).Value;
     }
 
     // A tool turned about Z by an angle in radians
-    private static Shape Turned(Shape tool, double angle) => new Part(tool).Rotate(Axis.Z, angle * 180 / Math.PI).Shape;
+    private static Shape Turned(Shape tool, double angle) => new Part(tool).Rotated(Axis3D.ZAxis, Angle.FromDegrees(angle * 180 / Math.PI)).Shape;
 
     // The turn Swarf gives a right-hand tool on Z whose frame is at height `origin` and whose screw starts at `bottom` in it,
     // so that the form's crest is at height 0 at angle 0 whichever way it was made: a hole and its bolt are one helix
@@ -135,25 +135,25 @@ internal static class ThreadScenes
         double radius = HoleMajor + Pitch / 2, bottom = -thickness - 1.5 * Pitch;
         double inner = HoleMinor / 2, core = (inner + HoleMinor) / 2, coreBottom = bottom + 1.25 * Pitch;
         Solid screw = Screw(HoleMajor, HoleMinor, inner, TurnsReaching(bottom, 1.5 * Pitch), bottom + Pitch / 2);
-        Part coreCylinder = new Cylinder(core, Pitch / 2 - coreBottom, align: new Alignment(Align.Center, Align.Center, Align.Min))
-            .Moved(new Location(new Vector3D(0, 0, coreBottom)));
-        Part blank = new Cylinder(radius, thickness, align: new Alignment(Align.Center, Align.Center, Align.Max));
+        Part coreCylinder = new Cylinder(core, Pitch / 2 - coreBottom, align: new Alignment(Align.Center, Align.Center, Align.Minimum))
+            .Moved(Placement.Translation(new Vector3D(0, 0, coreBottom)));
+        Part blank = new Cylinder(radius, thickness, align: new Alignment(Align.Center, Align.Center, Align.Maximum));
         Part sleeve = blank.Subtract([(Shape)screw, coreCylinder.Shape]).Value;
         double tip = HoleMinor * 0.625, mouth = HoleMajor + Pitch / 4, low = tip - mouth;
         Part start = leadIn
-            ? new Cone(tip, mouth + Pitch, Pitch - low, align: new Alignment(Align.Center, Align.Center, Align.Min)).Moved(new Location(new Vector3D(0, 0, low)))
-            : new Cylinder(HoleMajor + hair, Pitch + Pitch / 16, align: new Alignment(Align.Center, Align.Center, Align.Min)).Moved(new Location(new Vector3D(0, 0, -Pitch / 16)));
-        Part exit = new Cylinder(HoleMajor + hair, Pitch + Pitch / 16, align: new Alignment(Align.Center, Align.Center, Align.Max))
-            .Moved(new Location(new Vector3D(0, 0, -thickness + Pitch / 16)));
+            ? new Cone(tip, mouth + Pitch, Pitch - low, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Moved(Placement.Translation(new Vector3D(0, 0, low)))
+            : new Cylinder(HoleMajor + hair, Pitch + Pitch / 16, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Moved(Placement.Translation(new Vector3D(0, 0, -Pitch / 16)));
+        Part exit = new Cylinder(HoleMajor + hair, Pitch + Pitch / 16, align: new Alignment(Align.Center, Align.Center, Align.Maximum))
+            .Moved(Placement.Translation(new Vector3D(0, 0, -thickness + Pitch / 16)));
         sleeve = sleeve.Subtract([start.Shape, exit.Shape]).Value;
 
-        Part box = new Box(20, 20, thickness, align: new Alignment(Align.Center, Align.Center, Align.Max));
-        Part bore = new Cylinder(radius, thickness + 1, align: new Alignment(Align.Center, Align.Center, Align.Max)).Moved(new Location(new Vector3D(0, 0, 1)));
+        Part box = new Box(20, 20, thickness, align: new Alignment(Align.Center, Align.Center, Align.Maximum));
+        Part bore = new Cylinder(radius, thickness + 1, align: new Alignment(Align.Center, Align.Center, Align.Maximum)).Moved(Placement.Translation(new Vector3D(0, 0, 1)));
         Part bored = box.Subtract([bore.Shape]).Value;
         var placed = new Part(Turned(sleeve.Shape, Phase(0, bottom)));
-        bool Spent(Face f) => f.GeomType == GeomType.Cylinder && f.Radius is { } r && Math.Abs(r - radius) < 1e-7;
+        bool Spent(Face f) => f.GeometryKind == GeometryKind.Cylinder && f.Radius is { } r && Math.Abs(r - radius) < 1e-7;
         var faces = bored.Faces().Where(f => !Spent(f)).Concat(placed.Faces().Where(f => !Spent(f))).ToList();
-        return new Part(Solid.Make(Shell.Make(faces, 1e-6))).Clean();
+        return new Part(global::Kerf.Healing.HealingOperations.MakeSolid((Shell)global::Kerf.Healing.HealingOperations.Sew(faces.Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape).Value.Shape).Clean();
     }
 
     /// <summary>
@@ -166,9 +166,9 @@ internal static class ThreadScenes
     {
         double bottom = -(high - low) - 1.5 * Pitch, wall = Major / 2 + Pitch / 2;
         Solid screw = Screw(BoltMajor, BoltMinor, wall, TurnsReaching(bottom, 1.5 * Pitch), bottom + Pitch / 2);
-        var top = new Location(new Vector3D(0, 0, high));
-        Part rod = new Cylinder(Major / 2, high - low, align: new Alignment(Align.Center, Align.Center, Align.Min))
-            .Moved(new Location(new Vector3D(0, 0, low)));
+        var top = Placement.Translation(new Vector3D(0, 0, high));
+        Part rod = new Cylinder(Major / 2, high - low, align: new Alignment(Align.Center, Align.Center, Align.Minimum))
+            .Moved(Placement.Translation(new Vector3D(0, 0, low)));
         Part bolt = rod.Subtract([new Part(Turned((Shape)screw, Phase(high, bottom))).Moved(top).Shape]).Value;
         if (!chamfer)
         {
@@ -176,9 +176,9 @@ internal static class ThreadScenes
         }
 
         double e = Pitch / 4;
-        Face triangle = Face.Make(Wire.MakePolygon([
-            new Point3D(BoltMinor - e, 0, e), new Point3D(wall + e, 0, e), new Point3D(wall + e, 0, e - (wall + 2 * e - BoltMinor))]));
-        Part ring = Kerf.Modeling.Operations.Revolve((Shape)triangle, Axis.Z, 360).Value;
+        Face triangle = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([
+            new Point3D(BoltMinor - e, 0, e), new Point3D(wall + e, 0, e), new Point3D(wall + e, 0, e - (wall + 2 * e - BoltMinor))], closed: true).Value).Value;
+        Part ring = Kerf.Modeling.Operations.Revolve((Shape)triangle, Axis3D.ZAxis, Angle.FromDegrees(360)).Value;
         return bolt.Subtract([ring.Moved(top).Shape]).Value;
     }
 }

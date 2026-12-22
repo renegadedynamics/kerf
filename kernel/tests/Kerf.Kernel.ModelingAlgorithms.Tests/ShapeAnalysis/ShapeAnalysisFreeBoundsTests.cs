@@ -8,7 +8,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -23,7 +23,7 @@ public class ShapeAnalysisFreeBoundsTests
     private static List<Shape> Faces(in Shape theShape)
     {
         var aList = new List<Shape>();
-        for (var anExp = new Explorer(theShape, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theShape, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aList.Add(anExp.Current());
         }
@@ -48,7 +48,7 @@ public class ShapeAnalysisFreeBoundsTests
         return aShell;
     }
 
-    private static int Count(in Shape theShape, ShapeType theType)
+    private static int Count(in Shape theShape, ShapeKind theType)
     {
         int n = 0;
         for (var anExp = new Explorer(theShape, theType); anExp.More(); anExp.Next())
@@ -85,7 +85,7 @@ public class ShapeAnalysisFreeBoundsTests
         var sas = new ShellAnalysis();
         Assert.False(sas.CheckOrientedShells(ShellWithout(aBox, [0]), true));
         Assert.True(sas.HasFreeEdges);
-        Assert.Equal(4, Count(sas.FreeEdges(), ShapeType.Edge));
+        Assert.Equal(4, Count(sas.FreeEdges(), ShapeKind.Edge));
         Assert.True(sas.FreeEdges().TShape()!.IsFrozen);
         Assert.False(sas.InternalFreeEdges().TShape()!.IsFrozen);
 
@@ -93,7 +93,7 @@ public class ShapeAnalysisFreeBoundsTests
         Shell aBad = ShellWithout(aBox, [], 2);
         Assert.True(sas2.CheckOrientedShells(aBad, true));
         Assert.True(sas2.HasBadEdges);
-        Assert.Equal(4, Count(sas2.BadEdges(), ShapeType.Edge)); // the reversed face's edges, met twice the same way
+        Assert.Equal(4, Count(sas2.BadEdges(), ShapeKind.Edge)); // the reversed face's edges, met twice the same way
         Assert.Equal(1, sas2.LoadedCount);
         aSnap.AssertUnchanged(aBox);
     }
@@ -107,9 +107,9 @@ public class ShapeAnalysisFreeBoundsTests
         Compound aClosed = aFB.GetClosedWires();
         Compound anOpen = aFB.GetOpenWires();
         Assert.True(aClosed.TShape()!.IsFrozen);
-        Assert.Equal(1, Count(aClosed, ShapeType.Wire));
-        Assert.Equal(4, Count(aClosed, ShapeType.Edge));
-        Assert.Equal(0, Count(anOpen, ShapeType.Wire));
+        Assert.Equal(1, Count(aClosed, ShapeKind.Wire));
+        Assert.Equal(4, Count(aClosed, ShapeKind.Edge));
+        Assert.Equal(0, Count(anOpen, ShapeKind.Wire));
         aSnap.AssertUnchanged(aBox);
     }
 
@@ -120,14 +120,14 @@ public class ShapeAnalysisFreeBoundsTests
         List<Shape> aFaces = Faces(aBox);
         // faces 0 and 2 of BRepPrim's box are adjacent (x = 0 and y = 0)
         var aFB = new FreeBounds(ShellWithout(aBox, [0, 2]), false, false);
-        Assert.Equal(1, Count(aFB.GetClosedWires(), ShapeType.Wire));
-        Assert.Equal(6, Count(aFB.GetClosedWires(), ShapeType.Edge));
+        Assert.Equal(1, Count(aFB.GetClosedWires(), ShapeKind.Wire));
+        Assert.Equal(6, Count(aFB.GetClosedWires(), ShapeKind.Edge));
         Assert.Equal(6, aFaces.Count);
 
         // the closed box: nothing free (null compounds)
         var aNone = new FreeBounds(aBox);
-        Assert.True(aNone.GetClosedWires().IsNull);
-        Assert.True(aNone.GetOpenWires().IsNull);
+        Assert.True(aNone.GetClosedWires().IsDefault);
+        Assert.True(aNone.GetOpenWires().IsDefault);
     }
 
     [Fact]
@@ -146,19 +146,19 @@ public class ShapeAnalysisFreeBoundsTests
 
         NCollection_HSequence<Shape> aWires = FreeBounds.ConnectEdgesToWires(aEdges, 1e-7, false);
         Assert.Equal(1, aWires.Length());
-        Assert.Equal(3, Count(aWires.Value(1), ShapeType.Edge));
+        Assert.Equal(3, Count(aWires.Value(1), ShapeKind.Edge));
         Assert.False(aWires.Value(1).ClosedFlag);
         Assert.True(aWires.Value(1).TShape()!.IsFrozen);
 
         // dispatch into the caller's frozen compounds: new compounds
         Compound aClosed = new(), anOpen = new();
         FreeBounds.DispatchWires(aWires, ref aClosed, ref anOpen);
-        Assert.Equal(1, Count(anOpen, ShapeType.Wire));
-        Assert.Equal(0, Count(aClosed, ShapeType.Wire));
+        Assert.Equal(1, Count(anOpen, ShapeKind.Wire));
+        Assert.Equal(0, Count(aClosed, ShapeKind.Wire));
         Compound anOpenBefore = anOpen;
         FreeBounds.DispatchWires(aWires, ref aClosed, ref anOpen);
-        Assert.Equal(2, Count(anOpen, ShapeType.Wire));
-        Assert.Equal(1, Count(anOpenBefore, ShapeType.Wire));
+        Assert.Equal(2, Count(anOpen, ShapeKind.Wire));
+        Assert.Equal(1, Count(anOpenBefore, ShapeKind.Wire));
 
         // a closed loop with a tail: the loop is split off
         Edge e30 = new MakeEdge(aPts[3], new Point3D(1, 1, 0)).Edge();
@@ -173,7 +173,7 @@ public class ShapeAnalysisFreeBoundsTests
                                             out NCollection_HSequence<Shape> anO);
         Assert.Equal(0, aC.Length());
         Assert.Equal(1, anO.Length());
-        Assert.False(e30.IsNull);
+        Assert.False(e30.IsDefault);
     }
 
     [Fact]
@@ -188,7 +188,7 @@ public class ShapeAnalysisFreeBoundsTests
         var aVertices = new Dictionary<Shape, Shape>(ShapeHasher.Instance);
         NCollection_HSequence<Shape> aWires = FreeBounds.ConnectWiresToWires(aSeq, 1e-3, false, aVertices);
         Assert.Equal(1, aWires.Length());
-        Assert.Equal(2, Count(aWires.Value(1), ShapeType.Edge));
+        Assert.Equal(2, Count(aWires.Value(1), ShapeKind.Edge));
         Assert.Equal(2, aVertices.Count);
         foreach (KeyValuePair<Shape, Shape> aPair in aVertices)
         {
@@ -226,7 +226,7 @@ public class ShapeAnalysisFreeBoundsTests
         Wire aW = aMaker.Wire();
         var aProps = new FreeBoundsPropertiesAnalysis();
         Assert.True(aProps.CheckNotches(aW, 1, out Wire aNotch, out double aDist));
-        Assert.Equal(2, Count(aNotch, ShapeType.Edge));
+        Assert.Equal(2, Count(aNotch, ShapeKind.Edge));
         Assert.True(aNotch.TShape()!.IsFrozen);
         Assert.Equal(1.0 / Math.Sqrt(100.01), aDist, 1e-12); // from (0,0,0) to the second edge's line
         double aDist0 = aDist;

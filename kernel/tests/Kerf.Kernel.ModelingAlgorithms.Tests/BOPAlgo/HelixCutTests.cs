@@ -41,7 +41,7 @@ public class HelixCutTests(ITestOutputHelper output)
         var aCurve = new WireCurveAdaptor(aSpine);
         aCurve.D1(aCurve.FirstParameter(), out Point3D aStart, out Vector3D aTangent);
         var aT = new Direction3D(aTangent);
-        var anX = new Direction3D(new Vector3D(aT.X, aT.Y, aT.Z).Crossed(new Vector3D(0, 0, 1)));
+        var anX = new Direction3D(new Vector3D(aT.X, aT.Y, aT.Z).Cross(new Vector3D(0, 0, 1)));
         Wire aProfile = new MakeWire(new MakeEdge(new Circle3D(new Frame3D(aStart, aT, anX), TubeRadius)).Edge()).Wire();
 
         var aPipe = new MakePipeShell(aSpine);

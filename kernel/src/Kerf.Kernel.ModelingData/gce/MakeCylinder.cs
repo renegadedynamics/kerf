@@ -58,7 +58,7 @@ internal sealed class MakeCylinder : Root
             {
                 direc = new Direction3D(z, 0.0, -x);
             }
-            _theCylinder = new Cylinder3D(new CoordinateSystem(new Frame3D(axis.Location, d, direc)), radius);
+            _theCylinder = new Cylinder3D(new CoordinateSystem(new Frame3D(axis.Origin, d, direc)), radius);
             _theError = Done;
         }
     }
@@ -66,7 +66,7 @@ internal sealed class MakeCylinder : Root
     /// <summary>A cylinder whose axis and radius are those of a circle.</summary>
     public MakeCylinder(in Circle3D circ)
     {
-        _theCylinder = new Cylinder3D(new CoordinateSystem(circ.Position), circ.Radius);
+        _theCylinder = new Cylinder3D(new CoordinateSystem(circ.Frame), circ.Radius);
         _theError = Done;
     }
 

@@ -79,7 +79,7 @@ internal class ConstThroat : GenChamfer
         if (Math.Abs(valsol[1]) <= tol && Math.Abs(valsol[2]) <= tol && Math.Abs(valsol[3]) <= tol * tol
             && Math.Abs(valsol[4]) <= tol * tol)
         {
-            dnplan = Vector3D.LinearForm(1.0 / _normtg, _d2gui, -1.0 / _normtg * (_nplan.Dot(_d2gui)), _nplan);
+            dnplan = Vector3D.LinearCombination(1.0 / _normtg, _d2gui, -1.0 / _normtg * (_nplan.Dot(_d2gui)), _nplan);
 
             temp1 = temp1.WithXYZ(_pts1.XYZ() - _ptgui.XYZ());
             temp2 = temp2.WithXYZ(_pts2.XYZ() - _ptgui.XYZ());
@@ -97,8 +97,8 @@ internal class ConstThroat : GenChamfer
             if (resol.IsDone)
             {
                 resol.Solve(secmember);
-                _tg1 = Vector3D.LinearForm(secmember[1], _d1u1, secmember[2], _d1v1);
-                _tg2 = Vector3D.LinearForm(secmember[3], _d1u2, secmember[4], _d1v2);
+                _tg1 = Vector3D.LinearCombination(secmember[1], _d1u1, secmember[2], _d1v1);
+                _tg2 = Vector3D.LinearCombination(secmember[3], _d1u2, secmember[4], _d1v2);
                 _tg12d = _tg12d.WithCoord(secmember[1], secmember[2]);
                 _tg22d = _tg22d.WithCoord(secmember[3], secmember[4]);
                 _istangent = false;
@@ -127,12 +127,12 @@ internal class ConstThroat : GenChamfer
         Point3D ptmid = new Point3D((_pts1.XYZ() + _pts2.XYZ()) / 2);
         Vector3D vmid = new Vector3D(_ptgui, ptmid);
 
-        f[3] = vmid.SquareMagnitude - _throat * _throat;
+        f[3] = vmid.MagnitudeSquared - _throat * _throat;
 
         Vector3D vref1 = new Vector3D(_ptgui, _pts1);
         Vector3D vref2 = new Vector3D(_ptgui, _pts2);
 
-        f[4] = vref1.SquareMagnitude - vref2.SquareMagnitude;
+        f[4] = vref1.MagnitudeSquared - vref2.MagnitudeSquared;
 
         return true;
     }
@@ -227,13 +227,13 @@ internal class ConstThroat : GenChamfer
         bool revL = false;
 
         _surf1.D1(u1, v1, out _, out Vector3D d1u, out Vector3D d1v);
-        nmF = d1u.Crossed(d1v);
+        nmF = d1u.Cross(d1v);
 
         _surf2.D1(u2, v2, out _, out d1u, out d1v);
-        nmL = d1u.Crossed(d1v);
+        nmL = d1u.Cross(d1v);
 
-        tgF = (_nplan.Crossed(nmF)).Normalized();
-        tgL = (_nplan.Crossed(nmL)).Normalized();
+        tgF = (_nplan.Cross(nmF)).Normalized();
+        tgL = (_nplan.Cross(nmL)).Normalized();
 
         if ((_choix == 2) || (_choix == 5))
         {

@@ -109,7 +109,7 @@ internal static class ClassificationTestShapes
     public static Shape RotatedZ(in Shape theShape, double theAngle)
     {
         var aT = new Transform3D();
-        aT = aT.WithRotation(new Axis3D(new Point3D(), new Direction3D(0, 0, 1)), theAngle);
+        aT = aT.WithRotation(new Axis3D(new Point3D(), new Direction3D(0, 0, 1)), Angle.FromRadians(theAngle));
         return theShape.Moved(new Placement(aT));
     }
 }

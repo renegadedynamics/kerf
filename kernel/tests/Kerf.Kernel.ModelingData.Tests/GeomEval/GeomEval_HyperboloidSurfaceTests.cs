@@ -135,8 +135,8 @@ public class GeomEval_HyperboloidSurfaceTest
     {
         CoordinateSystem anAx3 = new();
         HyperboloidSurface aSurf = new(anAx3, 2.0, 3.0);
-        EngineAssert.ThrowsAny<global::Kerf.Engine.Foundation.MethodNotImplementedException>(() => aSurf.UIso(0.5));
-        EngineAssert.ThrowsAny<global::Kerf.Engine.Foundation.MethodNotImplementedException>(() => aSurf.VIso(0.5));
+        EngineAssert.ThrowsAny<global::Kerf.Engine.Foundation.MethodNotImplementedException>(() => aSurf.UIsoCurve(0.5));
+        EngineAssert.ThrowsAny<global::Kerf.Engine.Foundation.MethodNotImplementedException>(() => aSurf.VIsoCurve(0.5));
     }
 
     [Fact]

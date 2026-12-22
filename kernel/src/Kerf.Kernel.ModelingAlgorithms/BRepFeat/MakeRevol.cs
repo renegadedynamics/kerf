@@ -89,7 +89,7 @@ internal sealed class MakeRevol : Form
         _fShape.Nullify();
         _lShape.Nullify();
         Explorer exp = new();
-        for (exp.Init(_sbase, ShapeType.Face); exp.More(); exp.Next())
+        for (exp.Init(_sbase, ShapeKind.Face); exp.More(); exp.Next())
         {
             NCollection_List<Shape> thelist = new();
             _map[exp.Current()] = thelist;
@@ -104,7 +104,7 @@ internal sealed class MakeRevol : Form
     {
         using WorkingOverlay.Scope scope = EnterWork(); // Kerf: the working overlay (unit 10H5)
         Explorer exp = new();
-        for (exp.Init(_sbase, ShapeType.Face); exp.More(); exp.Next())
+        for (exp.Init(_sbase, ShapeKind.Face); exp.More(); exp.Next())
         {
             if (exp.Current().IsSame(f))
             {
@@ -116,7 +116,7 @@ internal sealed class MakeRevol : Form
             throw new ConstructionErrorException();
         }
 
-        for (exp.Init(_pbase, ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(_pbase, ShapeKind.Edge); exp.More(); exp.Next())
         {
             if (exp.Current().IsSame(e))
             {
@@ -181,7 +181,7 @@ internal sealed class MakeRevol : Form
         _gShape = vraiRevol;
         GeneratedShapeValid();
         Shape Base = theRevol.InternalFirstShape();
-        exp.Init(Base, ShapeType.Face);
+        exp.Init(Base, ShapeKind.Face);
         Face theBase = ShapeCasts.Face(exp.Current());
         exp.Next();
         if (exp.More())
@@ -194,14 +194,14 @@ internal sealed class MakeRevol : Form
 
         bool found = false;
 
-        if (!_skface.IsNull || _slface.Count != 0)
+        if (!_skface.IsDefault || _slface.Count != 0)
         {
-            if (_lShape.Type == ShapeType.Wire)
+            if (_lShape.Type == ShapeKind.Wire)
             {
-                Explorer ex1 = new(vraiRevol, ShapeType.Face);
+                Explorer ex1 = new(vraiRevol, ShapeKind.Face);
                 for (; ex1.More(); ex1.Next())
                 {
-                    Explorer ex2 = new(ex1.Current(), ShapeType.Wire);
+                    Explorer ex2 = new(ex1.Current(), ShapeKind.Wire);
                     for (; ex2.More(); ex2.Next())
                     {
                         if (ex2.Current().IsSame(_lShape))
@@ -218,7 +218,7 @@ internal sealed class MakeRevol : Form
                 }
             }
 
-            Explorer anExp = new(_sbase, ShapeType.Face);
+            Explorer anExp = new(_sbase, ShapeKind.Face);
             for (; anExp.More(); anExp.Next())
             {
                 Face ff = ShapeCasts.Face(anExp.Current());
@@ -233,7 +233,7 @@ internal sealed class MakeRevol : Form
         }
 
         GluedFacesValid();
-        if (!_skface.IsNull)
+        if (!_skface.IsDefault)
         {
             VerifGluedFaces(_skface, theBase, ref _bCurve, _curves, theRevol, _gluedF);
         }
@@ -271,16 +271,16 @@ internal sealed class MakeRevol : Form
         double angle = 0.0;
         bool tourComplet = false;
 
-        if (until.IsNull)
+        if (until.IsDefault)
         {
             throw new ConstructionErrorException();
         }
-        Explorer exp = new(until, ShapeType.Face);
+        Explorer exp = new(until, ShapeKind.Face);
         if (!exp.More())
         {
             throw new ConstructionErrorException();
         }
-        if (!_skface.IsNull && until.IsSame(_skface))
+        if (!_skface.IsDefault && until.IsSame(_skface))
         {
             angle = 2 * M_PI;
             tourComplet = true;
@@ -310,7 +310,7 @@ internal sealed class MakeRevol : Form
             GeneratedShapeValid();
 
             Shape Base = theRevol.InternalFirstShape();
-            exp.Init(Base, ShapeType.Face);
+            exp.Init(Base, ShapeKind.Face);
             exp.Next();
             if (exp.More())
             {
@@ -340,16 +340,16 @@ internal sealed class MakeRevol : Form
                 BrepBuilder b = new();
                 b.MakeCompound(ref comp);
                 Solid s = global::Kerf.Engine.Features.BRepFeat.Tool(_sUntil, fUntil, or);
-                if (!s.IsNull)
+                if (!s.IsDefault)
                 {
                     b.Add(comp, s);
                 }
                 Cut trP = new(vraiRevol, comp);
                 Shape cutsh = trP.InternalShape();
-                Explorer ex = new(cutsh, ShapeType.Solid);
+                Explorer ex = new(cutsh, ShapeKind.Solid);
                 for (; ex.More(); ex.Next())
                 {
-                    Explorer ex1 = new(ex.Current(), ShapeType.Face);
+                    Explorer ex1 = new(ex.Current(), ShapeKind.Face);
                     for (; ex1.More(); ex1.Next())
                     {
                         Face fac = ShapeCasts.Face(ex1.Current());
@@ -383,11 +383,11 @@ internal sealed class MakeRevol : Form
     public void Perform(in Shape From, in Shape until)
     {
         using WorkingOverlay.Scope scope = EnterWork(); // Kerf: the working overlay (unit 10H5)
-        if (From.IsNull || until.IsNull)
+        if (From.IsDefault || until.IsDefault)
         {
             throw new ConstructionErrorException();
         }
-        if (!_skface.IsNull)
+        if (!_skface.IsDefault)
         {
             if (From.IsSame(_skface))
             {
@@ -414,12 +414,12 @@ internal sealed class MakeRevol : Form
         _perfSelection = PerfSelection.SelectionFU;
         PerfSelectionValid();
 
-        Explorer exp = new(From, ShapeType.Face);
+        Explorer exp = new(From, ShapeKind.Face);
         if (!exp.More())
         {
             throw new ConstructionErrorException();
         }
-        exp.Init(until, ShapeType.Face);
+        exp.Init(until, ShapeKind.Face);
         if (!exp.More())
         {
             throw new ConstructionErrorException();
@@ -501,18 +501,18 @@ internal sealed class MakeRevol : Form
             BrepBuilder b = new();
             b.MakeCompound(ref comp);
             Solid sf = global::Kerf.Engine.Features.BRepFeat.Tool(_sFrom, fFrom, orF);
-            if (!sf.IsNull)
+            if (!sf.IsDefault)
             {
                 b.Add(comp, sf);
             }
             Solid su = global::Kerf.Engine.Features.BRepFeat.Tool(_sUntil, fUntil, orU);
-            if (!su.IsNull)
+            if (!su.IsDefault)
             {
                 b.Add(comp, su);
             }
             Cut trP = new(vraiRevol, comp);
             Shape cutsh = trP.InternalShape();
-            Explorer ex = new(cutsh, ShapeType.Solid);
+            Explorer ex = new(cutsh, ShapeKind.Solid);
             vraiRevol = ex.Current();
             for (; ex.More(); ex.Next())
             {
@@ -559,7 +559,7 @@ internal sealed class MakeRevol : Form
         using WorkingOverlay.Scope scope = EnterWork(); // Kerf: the working overlay (unit 10H5)
         // OCCT: neither of the two first calls returns: a null Until goes on and throws below, a zero angle goes on and
         // builds the revolution again with the angle 0
-        if (until.IsNull)
+        if (until.IsDefault)
         {
             Perform(angle);
         }
@@ -567,13 +567,13 @@ internal sealed class MakeRevol : Form
         {
             Perform(until);
         }
-        Explorer exp = new(until, ShapeType.Face);
+        Explorer exp = new(until, ShapeKind.Face);
         if (!exp.More())
         {
             throw new ConstructionErrorException();
         }
 
-        if (!_skface.IsNull && until.IsSame(_skface))
+        if (!_skface.IsDefault && until.IsSame(_skface))
         {
             Perform(angle);
             return;
@@ -603,7 +603,7 @@ internal sealed class MakeRevol : Form
             GeneratedShapeValid();
 
             Shape Base = theRevol.InternalFirstShape();
-            exp.Init(Base, ShapeType.Face);
+            exp.Init(Base, ShapeKind.Face);
             exp.Next();
             if (exp.More())
             {
@@ -633,16 +633,16 @@ internal sealed class MakeRevol : Form
                 BrepBuilder b = new();
                 b.MakeCompound(ref comp);
                 Solid s = global::Kerf.Engine.Features.BRepFeat.Tool(_sUntil, fUntil, or);
-                if (!s.IsNull)
+                if (!s.IsDefault)
                 {
                     b.Add(comp, s);
                 }
                 Cut trP = new(vraiRevol, comp);
                 Shape cutsh = trP.InternalShape();
-                Explorer ex = new(cutsh, ShapeType.Solid);
+                Explorer ex = new(cutsh, ShapeKind.Solid);
                 for (; ex.More(); ex.Next())
                 {
-                    Explorer ex1 = new(ex.Current(), ShapeType.Face);
+                    Explorer ex1 = new(ex.Current(), ShapeKind.Face);
                     for (; ex1.More(); ex1.Next())
                     {
                         Face fac = ShapeCasts.Face(ex1.Current());
@@ -706,20 +706,20 @@ internal sealed class MakeRevol : Form
             BrepBuilder b = new();
             b.MakeCompound(ref comp);
             Solid s = global::Kerf.Engine.Features.BRepFeat.Tool(skface, fSk, or);
-            if (!s.IsNull)
+            if (!s.IsDefault)
             {
                 b.Add(comp, s);
             }
             Cut trP = new(vraiRevol, comp);
             Shape cutsh = trP.InternalShape();
-            Explorer ex = new(cutsh, ShapeType.Solid);
+            Explorer ex = new(cutsh, ShapeKind.Solid);
             for (; ex.More(); ex.Next())
             {
-                Explorer ex1 = new(ex.Current(), ShapeType.Face);
+                Explorer ex1 = new(ex.Current(), ShapeKind.Face);
                 for (; ex1.More(); ex1.Next())
                 {
                     Face fac1 = ShapeCasts.Face(ex1.Current());
-                    Explorer ex2 = new(pbase, ShapeType.Face);
+                    Explorer ex2 = new(pbase, ShapeKind.Face);
                     for (; ex2.More(); ex2.Next())
                     {
                         Face fac2 = ShapeCasts.Face(ex2.Current());
@@ -751,31 +751,31 @@ internal sealed class MakeRevol : Form
                                Dictionary<Shape, NCollection_List<Shape>> map,
                                ref Shape fShape, ref Shape lShape)
     {
-        Explorer exp = new(p.InternalFirstShape(), ShapeType.Wire);
+        Explorer exp = new(p.InternalFirstShape(), ShapeKind.Wire);
         if (exp.More())
         {
             fShape = exp.Current();
             NCollection_List<Shape> thelist = new();
             map[fShape] = thelist;
-            for (exp.Init(p.InternalFirstShape(), ShapeType.Face); exp.More(); exp.Next())
+            for (exp.Init(p.InternalFirstShape(), ShapeKind.Face); exp.More(); exp.Next())
             {
                 map.GetValue(fShape).Append(exp.Current());
             }
         }
 
-        exp.Init(p.InternalLastShape(), ShapeType.Wire);
+        exp.Init(p.InternalLastShape(), ShapeKind.Wire);
         if (exp.More())
         {
             lShape = exp.Current();
             NCollection_List<Shape> thelist1 = new();
             map[lShape] = thelist1;
-            for (exp.Init(p.InternalLastShape(), ShapeType.Face); exp.More(); exp.Next())
+            for (exp.Init(p.InternalLastShape(), ShapeKind.Face); exp.More(); exp.Next())
             {
                 map.GetValue(lShape).Append(exp.Current());
             }
         }
 
-        for (exp.Init(b, ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(b, ShapeKind.Edge); exp.More(); exp.Next())
         {
             if (!map.ContainsKey(exp.Current()))
             {
@@ -786,7 +786,7 @@ internal sealed class MakeRevol : Form
 
     private static bool ToFuse(in Face f1, in Face f2)
     {
-        if (f1.IsNull || f2.IsNull)
+        if (f1.IsDefault || f2.IsDefault)
         {
             return false;
         }
@@ -822,7 +822,7 @@ internal sealed class MakeRevol : Form
             Plane3D pl1 = (s1 as PlaneSurface)!.Plane;
             Plane3D pl2 = (s2 as PlaneSurface)!.Plane;
 
-            if (pl1.Position.IsCoplanar(pl2.Position, tollin, tolang))
+            if (pl1.CoordinateSystem.IsCoplanar(pl2.CoordinateSystem, tollin, tolang))
             {
                 valRet = true;
             }

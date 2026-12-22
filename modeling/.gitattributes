@@ -3,3 +3,5 @@
 tests/Kerf.Modeling.Tests/Reference/Exchange/** -text
 # NIST's CTC-05 STEP file is kept byte for byte as NIST published it (CRLF), so its SHA-256 matches the notice
 tests/Kerf.Modeling.Tests/Reference/Nist/** -text
+# Unit ERR's proof goldens are compared line by line: LF on every checkout (the test strips a CR as well)
+tests/Kerf.Modeling.Tests/Topology/warnings-carried.*.txt text eol=lf

@@ -16,7 +16,7 @@ internal sealed class SubShape
     /// <exception cref="ArgumentException">The shape is null.</exception>
     public SubShape(in Shape shape, Attributes attributes)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             throw new KernelArgumentException("A sub-shape needs a shape", nameof(shape));
         }

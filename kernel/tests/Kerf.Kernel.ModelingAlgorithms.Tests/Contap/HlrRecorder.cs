@@ -17,7 +17,7 @@ using static Kerf.Engine.HiddenLines.Contours.ContourLineType;
 using static Kerf.Geometry.CurveKind;
 using static Kerf.Engine.Intersection.Walking.WalkingTypeTrans;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -145,7 +145,7 @@ internal sealed class HlrRecorder
             End();
             Line3D aL = P.Shoot(THE_PTS[i, 0], THE_PTS[i, 1]);
             Tag("shoot");
-            Pnt(aL.Location);
+            Pnt(aL.Origin);
             Dir(aL.Direction);
             End();
         }
@@ -168,7 +168,7 @@ internal sealed class HlrRecorder
         RecProjector("persp top", new AlgorithmProjector(new Frame3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)),
                                                         20.0));
 
-        Transform3D aT = new Transform3D().WithTransformation(new CoordinateSystem(new Point3D(1, -2, 0.5), new Direction3D(1, 1, 1), new Direction3D(1, -1, 0)));
+        Transform3D aT = new Transform3D().WithChangeOfCoordinates(new CoordinateSystem(new Point3D(1, -2, 0.5), new Direction3D(1, 1, 1), new Direction3D(1, -1, 0)));
         Transform3D aS = new Transform3D().WithScale(new Point3D(0.5, 0.5, 0.5), 2.5);
         Transform3D aTS = aS * aT;
         RecProjector("trsf", new AlgorithmProjector(aTS, false, 0.0));
@@ -474,7 +474,7 @@ internal sealed class HlrRecorder
                 if (C.TypeContour() == global::Kerf.Geometry.CurveKind.Circle)
                 {
                     Circle3D aC = C.Circle();
-                    Pnt(aC.Location);
+                    Pnt(aC.Origin);
                     Dir(aC.Axis.Direction);
                     Dir(aC.XAxis.Direction);
                     Hex(aC.Radius);
@@ -484,7 +484,7 @@ internal sealed class HlrRecorder
                     for (int i = 1; i <= C.ContourCount; i++)
                     {
                         Line3D aL = C.Line(i);
-                        Pnt(aL.Location);
+                        Pnt(aL.Origin);
                         Dir(aL.Direction);
                     }
                 }
@@ -497,7 +497,7 @@ internal sealed class HlrRecorder
     {
         Sphere3D aSph = new(new CoordinateSystem(new Point3D(1, 2, 3), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 5.0);
         Cylinder3D aCyl = new(new CoordinateSystem(new Point3D(-1, 0, 2), new Direction3D(0.2, 0.1, 1), new Direction3D(1, 0, -0.2)), 3.0);
-        Cone3D aCone = new(new CoordinateSystem(new Point3D(0, 1, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 0.4, 2.0);
+        Cone3D aCone = new(new CoordinateSystem(new Point3D(0, 1, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), Angle.FromRadians(0.4), 2.0);
         Direction3D aD1 = new(0.3, -0.4, 0.8), aD2 = new(0, 0, 1), aD3 = new(1, 0, 0);
         Point3D aEye = new(20, -15, 30), aEyeIn = new(1, 2, 4);
         Line("case contana sphere");
@@ -564,14 +564,14 @@ internal sealed class HlrRecorder
                 case ContourLineType.Lin:
                 {
                     Line3D aL = L.Line();
-                    Pnt(aL.Location);
+                    Pnt(aL.Origin);
                     Dir(aL.Direction);
                     break;
                 }
                 case ContourLineType.Circle:
                 {
                     Circle3D aC = L.Circle();
-                    Pnt(aC.Location);
+                    Pnt(aC.Origin);
                     Dir(aC.Axis.Direction);
                     Dir(aC.XAxis.Direction);
                     Hex(aC.Radius);
@@ -624,7 +624,7 @@ internal sealed class HlrRecorder
 
     internal static Face FirstFace(Shape S, int theRank)
     {
-        Explorer anExp = new(S, ShapeType.Face);
+        Explorer anExp = new(S, ShapeKind.Face);
         for (int i = 1; i < theRank; i++)
         {
             anExp.Next();

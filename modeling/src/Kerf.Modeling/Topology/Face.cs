@@ -1,6 +1,7 @@
 using Kerf.Construction;
 using Kerf.Fillets;
 using Kerf.Measurement;
+using Kerf.Modeling;
 
 namespace Kerf.Modeling;
 
@@ -20,7 +21,7 @@ public static partial class FaceExtensions
         public double AreaWithoutHoles => self.IsEmpty ? 0.0 : self.WithoutHoles().Area;
 
         /// <summary>The axis of rotation of a cone, cylinder, sphere, torus or surface of revolution; else null.</summary>
-        public Axis? AxisOfRotation
+        public Axis3D? AxisOfRotation
         {
             get
             {
@@ -42,21 +43,21 @@ public static partial class FaceExtensions
                 switch (surface)
                 {
                     case ConicalSurface cone:
-                        return new Axis(cone.Cone.Axis);
+                        return cone.Cone.Axis;
                     case CylindricalSurface cylinder:
-                        return new Axis(cylinder.Cylinder.Axis);
+                        return cylinder.Cylinder.Axis;
                     case SphericalSurface sphere:
                     {
-                        var ax3 = sphere.Sphere.Position;
-                        var loc = ax3.Location;
-                        var dir = ax3.Direction;
+                        var ax3 = sphere.Sphere.CoordinateSystem;
+                        var loc = ax3.Origin;
+                        var dir = ax3.ZDirection;
                         var ax1 = new Axis3D(loc, dir);
-                        return new Axis(ax1);
+                        return ax1;
                     }
                     case ToroidalSurface torus:
-                        return new Axis(torus.Torus.Axis);
+                        return torus.Torus.Axis;
                     case RevolutionSurface revolution:
-                        return new Axis(revolution.Axis);
+                        return revolution.Axis;
                     default:
                         return null;
                 }
@@ -70,13 +71,13 @@ public static partial class FaceExtensions
         /// </summary>
         /// <remarks>A face that isn't planar has none here: the list is empty (the question isn't asked of curved faces).</remarks>
         /// <exception cref="InvalidOperationException">The face is empty.</exception>
-        public IReadOnlyList<Axis> AxesOfSymmetry
+        public IReadOnlyList<Axis3D> AxesOfSymmetry
         {
             get
             {
                 if (self.IsEmpty)
                     throw new InvalidOperationException("An empty face has no axes of symmetry.");
-                if (self.IsPlanar is null)
+                if (!self.TryGetPlane(out _))
                     return [];
                 var cog = self.Center();
                 var normal = self.NormalAt();
@@ -93,13 +94,13 @@ public static partial class FaceExtensions
                 }
                 else
                 {
-                    var outer = self.OuterWire();
+                    var outer = self.OuterWire().ValueOrFailure();
                     var shapeEdges = outer.Edges();
                     IEnumerable<Edge> edges = shapeEdges;
-                    if (shapeEdges.Any(e => e.GeomType != GeomType.Line))
+                    if (shapeEdges.Any(e => e.GeometryKind != GeometryKind.Line))
                     {
-                        var corners = self.OrientedBoundingBox().Corners;
-                        edges = edges.Concat(Enumerable.Range(0, 4).Select(i => Edge.MakeLine(corners[i], corners[(i + 1) % 4])));
+                        var corners = (self.IsEmpty ? OrientedBox.Empty : Kerf.Measurement.MeasureOperations.OrientedBounds(self, optimal: false).ValueOrFailure()).DistinctCorners;
+                        edges = edges.Concat(Enumerable.Range(0, 4).Select(i => ShapeBuilders.LineEdge(corners[i], corners[(i + 1) % 4])));
                     }
                     crossDirs = [.. edges.SelectMany(e => new[] { 0.0, 0.5, 1.0 }.Select(p => (e.PositionAt(p) - cog).Normalized()))];
                 }
@@ -108,13 +109,13 @@ public static partial class FaceExtensions
                 foreach (var crossDir in crossDirs)
                 {
                     // Split the face along the candidate axis and flip the top over
-                    var splitPlane = Plane.Create(cog, crossDir, crossDir.Cross(normal));
+                    var splitPlane = FrameExtensions.Create(cog, crossDir, crossDir.Cross(normal));
                     var (top, bottom) = self.SplitBoth(splitPlane);
                     if (top.Count == 0 || bottom.Count == 0 || top.Count != bottom.Count)
                         continue;
-                    var axis = new Axis(cog, crossDir);
+                    var axis = Axis3D.Through(cog, crossDir);
                     var bottomList = bottom.OrderBy(axis);
-                    var flipped = new ShapeList<Shape>(top.Select(f => f.Mirror(splitPlane))).OrderBy(axis);
+                    var flipped = new ShapeList<Shape>(top.Select(f => f.Mirrored(splitPlane))).OrderBy(axis);
                     var bottomArea = bottomList.Sum(f => f.Area);
                     double intersectArea = 0;
                     foreach (var (f, b) in flipped.Zip(bottomList))
@@ -134,41 +135,45 @@ public static partial class FaceExtensions
                         && !symmetryDirs.Any(d => d.Dot(crossDir) < -1 + Constants.Tolerance) && !symmetryDirs.Any(d => d.IsNear(crossDir)))
                         symmetryDirs.Add(crossDir);
                 }
-                return [.. symmetryDirs.Select(d => new Axis(cog, d))];
+                return [.. symmetryDirs.Select(d => Axis3D.Through(cog, d))];
             }
         }
 
-        /// <summary>The location at the centre of the face, normal to it.</summary>
-        public Location CenterLocation
+        /// <summary>The placement at the center of the face, normal to it.</summary>
+        public Placement CenterPlacement
         {
             get
             {
                 self.NeedsGeometry("center");
                 var origin = self.PositionAt(0.5, 0.5);
-                return new Plane(origin, zDir: self.NormalAt(origin)).Location;
+                return Placement.FromFrame(Frame3D.At(origin, zDirection: self.NormalAt(origin)));
             }
         }
 
-        /// <summary>The kind of planar face: "POLYGON", "RECTANGLE" or "SQUARE"; null for others.</summary>
-        public string? Geometry
+        /// <summary>
+        /// The kind of planar polygon the face is: <see cref="Modeling.PolygonKind.Polygon"/>,
+        /// <see cref="Modeling.PolygonKind.Rectangle"/> or <see cref="Modeling.PolygonKind.Square"/>; null for a face that
+        /// isn't a planar polygon (build123d's <c>geometry</c>, a string, before 0.11 <c>Geometry</c>).
+        /// </summary>
+        public PolygonKind? PolygonKind
         {
             get
             {
-                if (self.IsEmpty || self.IsPlanar is null)
+                if (self.IsEmpty || !self.TryGetPlane(out _))
                     return null;
-                var flat = new Plane(self).ToLocalCoords(self);
+                var flat = Frame3D.Of(self).ToLocalCoordinates(self);
                 var flatEdges = flat.Edges();
-                if (!flatEdges.All(e => e.GeomType == GeomType.Line))
+                if (!flatEdges.All(e => e.GeometryKind == GeometryKind.Line))
                     return null;
-                var result = "POLYGON";
+                var result = Modeling.PolygonKind.Polygon;
                 if (flatEdges.Count == 4)
                 {
                     var pairs = flat.Vertices().Select(v => flatEdges.Where(e => e.Vertices().Contains(v, ShapeComparer<Vertex>.Same)).ToList()).ToList();
-                    if (pairs.All(p => p[0].TangentAt(0).GetAngle(p[1].TangentAt(0)) == 90))
+                    if (pairs.All(p => p[0].TangentAt(0).AngleTo(p[1].TangentAt(0)).Degrees == 90))
                     {
-                        result = "RECTANGLE";
+                        result = Modeling.PolygonKind.Rectangle;
                         if (flatEdges.GroupBy(ShapeKey.Length).Count == 1)
-                            result = "SQUARE";
+                            result = Modeling.PolygonKind.Square;
                     }
                 }
                 return result;
@@ -189,8 +194,8 @@ public static partial class FaceExtensions
             {
                 if (self.IsEmpty)
                     throw new InvalidOperationException("an empty face has no convexity");
-                var surface = self.ToSurface();
-                var (uMin, uMax, vMin, vMax) = self.UVBounds();
+                var surface = self.ToSurface().ValueOrFailure();
+                var (uMin, uMax, vMin, vMax) = self.ParameterRange();
                 double[] fractions = [0.15, 0.5, 0.85];
                 var kinds = new HashSet<Convexity>();
                 foreach (var uf in fractions)
@@ -207,8 +212,8 @@ public static partial class FaceExtensions
                         var propsNormal = props.Normal;
                         var normalDir = normal.ToDirection();
                         var sign = propsNormal.Dot(normalDir) > 0 ? 1.0 : -1.0;
-                        var a = sign * props.Min;
-                        var b = sign * props.Max;
+                        var a = sign * props.Minimum;
+                        var b = sign * props.Maximum;
                         var (low, high) = (Math.Min(a, b), Math.Max(a, b));
                         bool away = low < -Constants.Tolerance;
                         bool into = high > Constants.Tolerance;
@@ -242,26 +247,28 @@ public static partial class FaceExtensions
             return surface!.TryGetPlane(Constants.Tolerance, out _);
         }
 
-        /// <summary>The plane the face lies in if it is planar, even though its geometry type may not be Plane; else null.</summary>
-        public Plane? IsPlanar
+        /// <summary>
+        /// Whether the face is planar, even though its geometry type may not be Plane, and its plane if so (before 0.11,
+        /// <c>IsPlanar</c>, a <c>Plane?</c>); <c>default</c> if not.
+        /// </summary>
+        public bool TryGetPlane(out Frame3D frame)
         {
-            get
+            frame = default;
+            if (self.IsEmpty)
+                return false;
+            self.TryGetSurface(out var surface);
+            if (!surface!.TryGetPlane(Constants.Tolerance, out var pln))
+                return false;
+            var position = pln.CoordinateSystem;
+            if (!position.IsRightHanded)
             {
-                if (self.IsEmpty)
-                    return null;
-                self.TryGetSurface(out var surface);
-                if (!surface!.TryGetPlane(Constants.Tolerance, out var pln))
-                    return null;
-                var position = pln.Position;
-                if (!position.IsDirect)
-                {
-                    // A left-handed plane was returned
-                    var ax2 = position.Frame;
-                    var ax3 = new CoordinateSystem(ax2);
-                    pln = new Plane3D(ax3);
-                }
-                return new Plane(pln);
+                // A left-handed frame was returned
+                var ax2 = position.Frame;
+                var ax3 = new CoordinateSystem(ax2);
+                pln = new Plane3D(ax3);
             }
+            frame = Frame3D.Of(pln);
+            return true;
         }
 
         /// <summary>
@@ -274,10 +281,10 @@ public static partial class FaceExtensions
             {
                 if (self.IsEmpty)
                     return null;
-                if (self.IsPlanar is not null)
+                if (self.TryGetPlane(out _))
                 {
-                    // Repositioned on Plane.XY
-                    var vertices = new Plane(self).ToLocalCoords(self).Vertices().OrderBy(Axis.X);
+                    // Repositioned on Frame3D.XY
+                    var vertices = Frame3D.Of(self).ToLocalCoordinates(self).Vertices().OrderBy(Axis3D.XAxis);
                     return vertices[^1].X - vertices[0].X;
                 }
                 return null;
@@ -294,9 +301,9 @@ public static partial class FaceExtensions
             {
                 if (self.IsEmpty)
                     return null;
-                if (self.IsPlanar is not null)
+                if (self.TryGetPlane(out _))
                 {
-                    var vertices = new Plane(self).ToLocalCoords(self).Vertices().OrderBy(Axis.Y);
+                    var vertices = Frame3D.Of(self).ToLocalCoordinates(self).Vertices().OrderBy(Axis3D.YAxis);
                     return vertices[^1].Y - vertices[0].Y;
                 }
                 return null;
@@ -308,9 +315,9 @@ public static partial class FaceExtensions
         {
             get
             {
-                if (self.GeomType != GeomType.Torus)
+                if (self.GeometryKind != GeometryKind.Torus)
                     return null;
-                self.ToSurface().TryGetTorus(out var torus);
+                self.ToSurface().ValueOrFailure().TryGetTorus(out var torus);
                 return (torus.MajorRadius, torus.MinorRadius);
             }
         }
@@ -322,15 +329,15 @@ public static partial class FaceExtensions
             {
                 if (self.IsEmpty)
                     return null;
-                var adaptor = self.ToSurface();
-                switch (self.GeomType)
+                var adaptor = self.ToSurface().ValueOrFailure();
+                switch (self.GeometryKind)
                 {
-                    case GeomType.Cylinder:
+                    case GeometryKind.Cylinder:
                     {
                         adaptor.TryGetCylinder(out var c);
                         return c.Radius;
                     }
-                    case GeomType.Sphere:
+                    case GeometryKind.Sphere:
                     {
                         adaptor.TryGetSphere(out var s);
                         return s.Radius;
@@ -350,15 +357,15 @@ public static partial class FaceExtensions
             }
         }
 
-        /// <summary>The semi-angle in degrees of a cone, else null.</summary>
-        public double? SemiAngle
+        /// <summary>The semi-angle of a cone (the kernel's, held in radians), else null.</summary>
+        public Angle? SemiAngle
         {
             get
             {
-                if (self.GeomType != GeomType.Cone)
+                if (self.GeometryKind != GeometryKind.Cone)
                     return null;
-                self.ToSurface().TryGetCone(out var cone);
-                return cone.SemiAngle * Constants.RadToDeg;
+                self.ToSurface().ValueOrFailure().TryGetCone(out var cone);
+                return cone.SemiAngle;
             }
         }
 
@@ -372,11 +379,11 @@ public static partial class FaceExtensions
             return surface!;
         }
 
-        internal (double UMin, double UMax, double VMin, double VMax) UVBounds()
+        internal (double UMin, double UMax, double VMin, double VMax) ParameterRange()
         {
             self.NeedsGeometry("surface");
-            var (u, v) = self.UVBounds;
-            return (u.Min, u.Max, v.Min, v.Max);
+            var (u, v) = self.UVBounds().ValueOrFailure();
+            return (u.Minimum, u.Maximum, v.Minimum, v.Maximum);
         }
 
         /// <summary>
@@ -386,10 +393,10 @@ public static partial class FaceExtensions
         internal Point3D CenterOfFace(CenterOf centerOf)
         {
             self.NeedsGeometry("center");
-            if (centerOf == CenterOf.Mass || (centerOf == CenterOf.Geometry && self.IsPlanar is not null))
+            if (centerOf == CenterOf.Mass || (centerOf == CenterOf.Geometry && self.TryGetPlane(out _)))
                 return TopoUtil.FaceCenter(self);
             if (centerOf == CenterOf.BoundingBox)
-                return self.Bounds().Center();
+                return self.BoxWithWarnings().Center;
             return TopoUtil.FacePosition(self, 0.5, 0.5);
         }
 
@@ -400,7 +407,7 @@ public static partial class FaceExtensions
         public Vector3D NormalAt(double u, double v)
         {
             self.NeedsGeometry("normal");
-            var (u0, u1, v0, v1) = self.UVBounds();
+            var (u0, u1, v0, v1) = self.ParameterRange();
             return self.NormalAtParameters(u0 + u * (u1 - u0), v0 + v * (v1 - v0));
         }
 
@@ -439,12 +446,12 @@ public static partial class FaceExtensions
             double scale = 1.0;
             if (normalize)
             {
-                var (uMin, uMax, vMin, vMax) = self.UVBounds();
+                var (uMin, uMax, vMin, vMax) = self.ParameterRange();
                 u = uMin + u * (uMax - uMin);
                 v = vMin + v * (vMax - vMin);
                 scale = Math.Pow(uMax - uMin, uOrder) * Math.Pow(vMax - vMin, vOrder);
             }
-            var d = self.ToSurface().DerivativeN(u, v, uOrder, vOrder);
+            var d = self.ToSurface().ValueOrFailure().Derivative(u, v, uOrder, vOrder);
             return d * scale;
         }
 
@@ -453,7 +460,7 @@ public static partial class FaceExtensions
         /// <see cref="PositionAt"/> uses) or OCCT's own. On a periodic surface they are those nearest the middle of the face.
         /// </summary>
         /// <exception cref="ArgumentException">The point isn't on the surface.</exception>
-        public (double U, double V) ParamAtPoint(Point3D point, bool normalize = true)
+        public (double U, double V) ParameterAtPoint(Point3D point, bool normalize = true)
         {
             if (self.IsEmpty)
                 throw new InvalidOperationException("Can't find param on empty face");
@@ -463,7 +470,7 @@ public static partial class FaceExtensions
             if (separation > Constants.Tolerance)
                 throw new ArgumentException($"point ({point.Describe()}) is {separation} from the face's surface");
             double u = uv.X, v = uv.Y;
-            var (uMin, uMax, vMin, vMax) = self.UVBounds();
+            var (uMin, uMax, vMin, vMax) = self.ParameterRange();
             if (surface.IsUPeriodic)
             {
                 var period = surface.UPeriod;
@@ -483,85 +490,70 @@ public static partial class FaceExtensions
         }
 
         /// <summary>
-        /// The location on the surface at normalised (u, v): its origin on the surface, z along the face's normal, and x
-        /// along <paramref name="xDir"/> or else the u tangent.
+        /// The placement on the surface at normalized (u, v): its origin on the surface, z along the face's normal, and x
+        /// along <paramref name="xDirection"/> or else the u tangent.
         /// </summary>
-        public Location LocationAt(double u, double v, Vector3D? xDir = null)
+        public Placement PlacementAt(double u, double v, Vector3D? xDirection = null)
         {
-            self.NeedsGeometry("location");
-            var (uMin, uMax, vMin, vMax) = self.UVBounds();
-            return self.LocationAtParameters(uMin + u * (uMax - uMin), vMin + v * (vMax - vMin), xDir);
+            self.NeedsGeometry("placement");
+            var (uMin, uMax, vMin, vMax) = self.ParameterRange();
+            return self.PlacementAtParameters(uMin + u * (uMax - uMin), vMin + v * (vMax - vMin), xDirection);
         }
 
-        /// <summary>The location on the surface at the point nearest <paramref name="surfacePoint"/> (default the middle of the face).</summary>
-        public Location LocationAt(Point3D? surfacePoint = null, Vector3D? xDir = null)
+        /// <summary>The placement on the surface at the point nearest <paramref name="surfacePoint"/> (default the middle of the face).</summary>
+        public Placement PlacementAt(Point3D? surfacePoint = null, Vector3D? xDirection = null)
         {
-            self.NeedsGeometry("location");
+            self.NeedsGeometry("placement");
             if (surfacePoint is null)
-                return self.LocationAt(0.5, 0.5, xDir);
+                return self.PlacementAt(0.5, 0.5, xDirection);
             var (u, v) = self.NearestParameters(surfacePoint.Value);
-            return self.LocationAtParameters(u, v, xDir);
+            return self.PlacementAtParameters(u, v, xDirection);
         }
 
-        private Location LocationAtParameters(double u, double v, Vector3D? xDir)
+        private Placement PlacementAtParameters(double u, double v, Vector3D? xDir)
         {
             var d = self.AsSurface().Derivatives(u, v, 1);
-            var (pnt, du, dv) = (d.Point, d.DU, d.DV);
+            var (pnt, du, dv) = (d.Point, d.DerivativeU, d.DerivativeV);
             var origin = pnt;
             var zDir = du.Cross(dv).Normalized();
             // The surface normal ignores the face's orientation, so flip it to match the face's own (see NormalAt)
             if (self.Orientation == Orientation.Reversed)
                 zDir = -zDir;
             var x = xDir is { } given ? given.Normalized() : du.Normalized();
-            return new Location(Plane.Create(origin, x, zDir));
+            return Placement.FromFrame(FrameExtensions.Create(origin, x, zDir));
         }
 
         // ---- Wires ----
 
-        /// <summary>The perimeter wire.</summary>
-        public Wire OuterWire()
-        {
-            self.NeedsGeometry("outer wire");
-            return (Wire)self.OuterWire;
-        }
+        // The perimeter wire is the kernel's Face.OuterWire(), a result since 0.11 (kernel decision 3009): this layer's
+        // extension of the same name, which the kernel's method now hides, is gone (one name per concept)
 
         /// <summary>The hole wires.</summary>
         public ShapeList<Wire> InnerWires()
         {
             if (self.IsEmpty)
                 return [];
-            var outer = self.OuterWire();
+            self.NeedsGeometry("outer wire");
+            var outer = self.OuterWire().ValueOrFailure();
             return new ShapeList<Wire>(self.Wires().Where(w => !w.IsSame(outer)));
         }
 
-        /// <summary>Whether this planar face lies in <paramref name="plane"/>.</summary>
-        public bool IsCoplanar(Plane plane)
+        /// <summary>Whether this planar face lies in <paramref name="frame"/>.</summary>
+        public bool IsCoplanar(Frame3D frame)
         {
-            var (u0, _, v0, _) = self.UVBounds();
-            var pnt = self.ToSurface().Evaluate(u0, v0);
+            var (u0, _, v0, _) = self.ParameterRange();
+            var pnt = self.ToSurface().ValueOrFailure().Evaluate(u0, v0);
             var normal = TopoUtil.FaceNormalVector(self, u0, v0);
-            return plane.Contains(pnt) && 1 - Math.Abs(plane.ZDir.Dot(normal)) < Constants.Tolerance;
+            return frame.Contains(pnt) && 1 - Math.Abs(frame.ZDirection.Dot(normal)) < Constants.Tolerance;
         }
 
         /// <summary>
         /// Whether a point lies on the face within a tolerance, its boundary included: the shorthand of the kernel's
         /// <c>IsOnFace</c>, whose result is a failure where the point can't be decided.
         /// </summary>
-        /// <exception cref="ModelingException">It couldn't be decided (<see cref="ModelingDiagnostics.ClassificationUnknown"/>):
+        /// <exception cref="ModelingException">It couldn't be decided (<see cref="MeasurementDiagnostics.ClassificationUnknown"/>):
         /// the kernel's <c>face.IsOnFace(point, tolerance)</c> gives that as a failed result.</exception>
         public bool IsInside(Point3D point, double tolerance = 1.0e-6) => TopoUtil.PointOnFace(self, point, tolerance);
-
-        /// <summary>
-        /// This face with holes cut by interior wires, which must lie wholly inside it. More efficient than a boolean; OCCT may
-        /// fail if a wire runs the wrong way.
-        /// </summary>
-        public Face MakeHoles(IEnumerable<Wire> interiorWires)
-        {
-            var made = self.WithHoles(interiorWires.Select(w => w), checkResult: false);
-            if (!made.TryGetValue(out var holed))
-                throw Failures.Expected(ModelingDiagnostics.FaceFailed, "The inner wires can't be added as holes to the face.", made);
-            return Failures.Valid(holed.Fix(), "The face with holes");
-        }
 
         /// <summary>This face with its holes filled in.</summary>
         public Face WithoutHoles()
@@ -578,37 +570,38 @@ public static partial class FaceExtensions
 
         /// <summary>
         /// This face with the given corners chamfered: <paramref name="distance"/> along the first edge at each corner
-        /// (along <paramref name="edge"/> if given) and <paramref name="distance2"/> along the other.
+        /// (along <paramref name="edge"/> if given) and <paramref name="secondDistance"/> along the other.
         /// </summary>
-        public Face Chamfer2D(double distance, double distance2, IEnumerable<Vertex> vertices, Edge? edge = null)
-        {
-            // The face's own MakeFillet2d, as build123d chamfered before it worked around OCCT's merging of a face's wires
-            // (kernel decision 1474 keeps them apart)
-            var list = vertices.Where(v => !v.IsEmpty).ToList();
-            if (list.Count == 0)
-                return self;
-            var graph = ShapeGraph.Build(self);
-            var corners = new List<(Edge, Edge)>();
-            foreach (var v in list)
+        internal Face Chamfer2DOrThrow(double distance, double secondDistance, IEnumerable<Vertex> vertices, Edge? edge = null, Angle? angle = null) =>
+            Failures.Uncarried(() =>
             {
-                var edges = graph.Ancestors(v, ShapeType.Edge);
-                var (edge1, edge2) = Wire.OrderChamferEdges(edge, ((Edge)edges.First(),
-                                                                   (Edge)edges.Last()));
-                if (!edge1.IsEmpty && !edge2.IsEmpty)
-                    corners.Add((edge1, edge2));
-            }
-            var built = Failures.Get(self.Chamfer2D(corners, distance, distance2, checkResult: false), () => "2D chamfer");
-            var face = Failures.Valid(built.Shape.Fix(), "The 2D chamfer's result", "Try a smaller length.");
-            if (!self.NormalAt().IsNear(face.NormalAt()))
-                face = (Face)(-face);
-            // The edges the chamfers trimmed are modified (OCCT's DescendantEdge); the builder answers nothing as generated
-            var record = ModelHistory.FromAlgorithm(s => built.History.Modified(s), _ => [], [self], face);
-            return (Face)face.MadeBy(record.AddModified(self, face));
-        }
+                // The face's own MakeFillet2d, as build123d chamfered before it worked around OCCT's merging of a face's wires
+                // (kernel decision 1474 keeps them apart)
+                var list = vertices.Where(v => !v.IsEmpty).ToList();
+                if (list.Count == 0)
+                    return self;
+                var graph = ShapeGraph.Of(self);
+                var corners = new List<(Vertex, Edge, Edge)>();
+                foreach (var v in list)
+                {
+                    var edges = graph.Ancestors(v, ShapeKind.Edge);
+                    var (edge1, edge2) = ShapeBuilders.ChamferEdgesInOrder(edge, ((Edge)edges.First(),
+                                                                       (Edge)edges.Last()));
+                    if (!edge1.IsEmpty && !edge2.IsEmpty)
+                        corners.Add((v, edge1, edge2));
+                }
+                var built = Chamfers2D.Corners(self, corners, distance, secondDistance, angle);
+                var face = Failures.Valid(built.Shape.Fix(), "The 2D chamfer's result", "Try a smaller length.");
+                if (!self.NormalAt().IsNear(face.NormalAt()))
+                    face = (Face)(-face);
+                // The edges the chamfers trimmed are modified (OCCT's DescendantEdge); the builder answers nothing as generated
+                var record = ModelHistory.FromAlgorithm(built.Modified, _ => [], [self], face);
+                return (Face)face.MadeBy(record.WithModified(self, face));
+            });
 
         /// <summary>This face with the given corners filleted.</summary>
-        public Face Fillet2D(double radius, IEnumerable<Vertex> vertices) =>
-            self.EditWires(vertices, (wire, inWire) => wire.Fillet2D(radius, inWire));
+        internal Face Fillet2DOrThrow(double radius, IEnumerable<Vertex> vertices) =>
+            Failures.Uncarried(() => self.EditWires(vertices, (wire, inWire) => wire.Fillet2DOrThrow(radius, inWire)));
 
         /// <summary>
         /// Fillets each wire on its own, with build123d's wire fillet, and rebuilds the face, recording the face as modified.
@@ -621,7 +614,7 @@ public static partial class FaceExtensions
             var wires = new List<Wire>();
             // The face is what the edit started from: a record from nothing would call its trimmed sides new
             var record = new ModelHistory([self]);
-            foreach (var wire in new[] { self.OuterWire() }.Concat(self.InnerWires()))
+            foreach (var wire in new[] { self.OuterWire().ValueOrFailure() }.Concat(self.InnerWires()))
             {
                 var wireVertices = wire.Vertices();
                 var inWire = list.Where(v => wireVertices.Any(wv => wv.IsSame(v))).ToList();
@@ -634,10 +627,10 @@ public static partial class FaceExtensions
                 else
                     wires.Add(wire);
             }
-            var face = Face.Make(wires[0], wires.Skip(1));
+            var face = FaceExtensions.MakeFromWires(wires[0], wires.Skip(1), null);
             if (!self.NormalAt().IsNear(face.NormalAt()))
                 face = (Face)(-face);
-            return (Face)face.MadeBy(record.AddModified(self, face));
+            return (Face)face.MadeBy(record.WithModified(self, face));
         }
 
         /// <summary>
@@ -654,7 +647,7 @@ public static partial class FaceExtensions
             if (targetObject.TryAs(out Face face))
             {
                 var shape = TopoUtil.BoolOp([extruded], [face], BooleanKind.Common);
-                if (!shape.IsNull)
+                if (!shape.IsDefault)
                     intersected.AddRange(TopoUtil.TopLevelShapes(shape).Select(f => (IShape2D)(Face)f));
             }
             else
@@ -663,197 +656,12 @@ public static partial class FaceExtensions
                     var shape = TopoUtil.BoolOp([extruded], [shell], BooleanKind.Common);
                     intersected.AddRange(TopoUtil.TopLevelShapes(shape).Select(s => (IShape2D)(Shell)s));
                 }
-            var sorted = new ShapeList<IShape2D>(intersected).OrderBy(new Axis(self.Center(), direction));
+            var sorted = new ShapeList<IShape2D>(intersected).OrderBy(Axis3D.Through(self.Center(), direction));
             return new ShapeList<IShape2D>(sorted.Select(s => s.Faces().Count == 1 ? (IShape2D)s.SingleFace() : s));
         }
     }
 
-    extension(Face)
-    {
-
-        /// <summary>A face on the plane, as large as OCCT's defaults allow (an infinite plane).</summary>
-        public static Face FromPlane(Plane plane) => ShapeExtensions.MakePlaneFace(plane);
-
-        // ---- Factories ----
-
-        /// <summary>An edge extruded into a face.</summary>
-        public static Face Extrude(Edge obj, Vector3D direction)
-        {
-            if (obj.IsEmpty)
-                throw new ArgumentException("Can't extrude empty object");
-            return (Face)TopoUtil.Extrude(obj, direction);
-        }
-
-        /// <summary>A Bézier surface from a 2D array of control points (up to 25 each way), rational with weights.</summary>
-        public static Face MakeBezierSurface(IReadOnlyList<IReadOnlyList<Point3D>> points, IReadOnlyList<IReadOnlyList<double>>? weights = null)
-        {
-            if (points.Count < 2 || points[0].Count < 2)
-                throw new ArgumentException("Give at least two control points, the start and the end.");
-            if (points.Count > 25 || points[0].Count > 25)
-                throw new ArgumentException("The maximum number of control points is 25");
-            if (weights is { Count: > 0 } && (points.Count != weights.Count || points[0].Count != weights[0].Count))
-                throw new ArgumentException("Give a weight for each control point.");
-            var poles = FaceExtensions.Grid(points, p => p);
-            BezierSurface bezier = weights is { Count: > 0 } ? new BezierSurface(poles, FaceExtensions.Grid(weights, w => w)) : new BezierSurface(poles);
-            return Failures.Get(Face.FromSurface(bezier), () => "Bezier face");
-        }
-
-        /// <summary>A rectangle centred on the plane's origin (default XY).</summary>
-        public static Face MakeRect(double width, double height, Plane? plane = null)
-        {
-            plane ??= Plane.XY;
-            var pln = plane.ToPlane3D();
-            var bounds = (new Interval(-width * 0.5, width * 0.5), new Interval(-height * 0.5, height * 0.5));
-            return Failures.Get(Face.FromSurface(new PlaneSurface(pln), bounds), () => "rectangle");
-        }
-
-        /// <summary>
-        /// A possibly non-planar face bounded by a wire (or edges), optionally refined by points on the surface, with holes.
-        /// </summary>
-        /// <exception cref="ArgumentException">An edge of the exterior is empty, or there are none.</exception>
-        /// <exception cref="ModelingException">The face can't be built, or isn't valid (<see cref="ModelingDiagnostics.FaceFailed"/>).</exception>
-        public static Face MakeSurface(IEnumerable<Edge> exterior, IEnumerable<Point3D>? surfacePoints = null, IEnumerable<Wire>? interiorWires = null)
-        {
-            var edges = exterior.ToList();
-            if (edges.Any(e => e.IsEmpty))
-                throw new ArgumentException("exterior contains empty edges");
-            // BRepOffsetAPI_MakeFilling(3, 15, 2, false, 1e-5, 1e-4, 0.01, 0.1, 8, 9): OCCT's defaults
-            var boundaries = edges.Select(edge => new FillBoundary(edge, Continuity.C0)).ToList();
-            var face = FaceExtensions.BuildFilling(boundaries, FillOptions.Default, "Error building non-planar face with provided exterior");
-            var points = surfacePoints?.ToList();
-            if (points is { Count: > 0 })
-                face = FaceExtensions.BuildFilling(boundaries, FillOptions.Default with { Points = [.. points.Select(p => p)] },
-                                    "Error building non-planar face with provided surface_points");
-            if (interiorWires is not null)
-            {
-                var wires = interiorWires.ToList();
-                if (wires.Count > 0)
-                    face = FaceExtensions.AddSurfaceHoles(face, wires);
-            }
-            face = face.Fix();
-            if (!face.IsValid)
-                throw Failures.Expected(ModelingDiagnostics.FaceFailed, "The non-planar face made from the exterior isn't valid.", shapes: face);
-            return face;
-        }
-
-        /// <inheritdoc cref="MakeSurface(IEnumerable{Edge}, IEnumerable{Point3D}?, IEnumerable{Wire}?)"/>
-        public static Face MakeSurface(Wire exterior, IEnumerable<Point3D>? surfacePoints = null, IEnumerable<Wire>? interiorWires = null) =>
-            Face.MakeSurface(exterior.Edges(), surfacePoints, interiorWires);
-
-        /// <summary>
-        /// A spline surface approximating a 2D array of points: the first index is v, the second u, in the face's parameters.
-        /// <paramref name="smoothing"/> weights raise the maximum degree to at least 6.
-        /// </summary>
-        public static Face MakeSurfaceFromArrayOfPoints(IReadOnlyList<IReadOnlyList<Point3D>> points, double tolerance = 1e-2,
-                                                        (double, double, double)? smoothing = null, int minDeg = 1, int maxDeg = 3)
-        {
-            var array = FaceExtensions.Grid(points, p => p);
-            var options = smoothing is var (w1, w2, w3)
-                // The smoothing asks for C2, whose Jacobi basis needs a degree of at least 6 (OCCT 8)
-                ? new ApproximationOptions { Smoothing = (w1, w2, w3), MaxDegree = Math.Max(maxDeg, 6), Continuity = Continuity.C2, Tolerance = tolerance }
-                : new ApproximationOptions { MinDegree = minDeg, MaxDegree = maxDeg, Continuity = Continuity.C2, Tolerance = tolerance };
-            if (!BSplineSurface.Approximate(array, options).TryGetValue(out var surface))
-                throw Failures.Expected(ModelingDiagnostics.SplineFailed, "No B-spline surface approximates the points.");
-            return Failures.Get(Face.FromSurface(surface), () => "B-spline face");
-        }
-
-        /// <summary>A ruled surface between two edges.</summary>
-        public static Face MakeSurfaceFromCurves(Edge edge1, Edge edge2) =>
-            (Face)(Failures.Get(Sweeps.Ruled(edge1, edge2), () => "ruled surface").Shape);
-
-        /// <summary>A ruled surface between two wires with the same number of edges: a face, or a shell of several.</summary>
-        public static Shape MakeSurfaceFromCurves(Wire wire1, Wire wire2) =>
-            (Failures.Get(Sweeps.Ruled(wire1, wire2), () => "ruled surface").Shape);
-
-        /// <summary>
-        /// A possibly non-planar patch bounded by edges, each optionally tangent (or curvature) continuous with a support face,
-        /// optionally refined by points on the surface.
-        /// </summary>
-        /// <exception cref="ArgumentException">No edge constraints are given.</exception>
-        /// <exception cref="ModelingException">The patch can't be built, or isn't valid (<see cref="ModelingDiagnostics.FaceFailed"/>).</exception>
-        public static Face MakeSurfacePatch(IEnumerable<(Edge Edge, Face Face, ContinuityLevel Continuity)>? edgeFaceConstraints = null,
-                                            IEnumerable<Edge>? edgeConstraints = null, IEnumerable<Point3D>? pointConstraints = null)
-        {
-            static Continuity Continuity(ContinuityLevel c) => c switch
-            {
-                ContinuityLevel.C0 => global::Kerf.Geometry.Continuity.C0,
-                ContinuityLevel.C1 => global::Kerf.Geometry.Continuity.G1,
-                _ => global::Kerf.Geometry.Continuity.G2,
-            };
-            var boundaries = new List<FillBoundary>();
-            foreach (var (edge, face, continuity) in edgeFaceConstraints ?? [])
-                boundaries.Add(new FillBoundary(edge, Continuity(continuity)) { Support = face });
-            foreach (var edge in edgeConstraints ?? [])
-                boundaries.Add(new FillBoundary(edge, global::Kerf.Geometry.Continuity.C0));
-            var options = FillOptions.Default with { Points = [.. (pointConstraints ?? []).Select(p => p)] };
-            var result = FaceExtensions.BuildFilling(boundaries, options, "Error building non-planar face with provided constraints").Fix();
-            if (!result.IsValid || result.IsEmpty)
-                throw Failures.Expected(ModelingDiagnostics.FaceFailed, "The non-planar face made from the constraints isn't valid, or is empty.");
-            return result;
-        }
-
-        /// <summary>An edge revolved through <paramref name="angle"/> degrees about an axis.</summary>
-        public static Face Revolve(Edge profile, double angle, Axis axis)
-        {
-            var ax1 = axis.ToAxis3D();
-            // On a copy of the profile, as build123d revolves (BRepPrimAPI_MakeRevol with copy)
-            var revolved = Failures.Get(profile.Revolve(ax1, angle * Constants.DegToRad, copyProfile: true), () => "revolve");
-            return (Face)revolved.Shape;
-        }
-
-        /// <summary>The faces sewn together, as groups of contiguous faces.</summary>
-        public static IReadOnlyList<ShapeList<Face>> SewFaces(IEnumerable<Face> faces)
-        {
-            var sewn = TopoUtil.SewFaces(faces.Select(f => (Shape)f));
-            var groups = new List<ShapeList<Face>>();
-            foreach (var top in TopoUtil.TopLevelShapes(sewn))
-            {
-                groups.Add(top.Type switch
-                {
-                    ShapeType.Face => [(Face)top],
-                    ShapeType.Shell => top.Faces(),
-                    ShapeType.Solid => new ShapeList<Face>(TopoUtil.Entities(top, ShapeType.Face).Select(f => (Face)f)),
-                    _ => throw Failures.Expected(ModelingDiagnostics.FaceFailed, $"Sewing the faces made a {TopoUtil.TypeName(top)}, not faces or shells.", shapes: top),
-                });
-            }
-            return groups;
-        }
-
-        /// <summary>A one-edge profile swept along a one-edge path (see <c>Shell.Sweep</c> for more edges).</summary>
-        public static Face Sweep(Shape profile, Shape path, Transition transition = Transition.Transformed)
-        {
-            if (profile.Edges().Count != 1 || path.Edges().Count != 1)
-                throw new ArgumentException("Use Shell.sweep for multi Edge objects");
-            var profileWire = Wire.Make([profile.SingleEdge()]);
-            var pathWire = Wire.Make([path.SingleEdge()]);
-            // BRepOffsetAPI_MakePipeShell's defaults (corrected Frenet), not closed into a solid
-            var options = new SweepOptions { MakeSolid = false, Transition = FaceExtensions.TransitionMode(transition) };
-            var built = Failures.GetWarned(Sweeps.Sweep(profileWire, pathWire, options), () => "sweep");
-            // The pipe builds a shell holding the one face
-            var swept = TopoUtil.Downcast(built.Shape);
-            var result = swept.IsFace() ? (Face)swept
-                                        : (Face)TopoUtil.Entities(swept, ShapeType.Face).Single();
-            return result.Clean();
-        }
-    }
-
-
-
-    extension(Face)
-    {
-        /// <summary>
-        /// A face bounded by a closed wire, with optional holes. It lies on <paramref name="surface"/>'s surface (used
-        /// untrimmed, where that face places it), or on the plane the wires lie in when no surface is given. The wires must
-        /// lie on the surface; they aren't projected onto it.
-        /// </summary>
-        /// <exception cref="ArgumentException">A wire isn't closed, or the surface is empty.</exception>
-        /// <exception cref="ModelingException">The wires aren't planar (without a surface), <see cref="ModelingDiagnostics.NotPlanar"/>;
-        /// or they bound no single face, or don't lie on the surface, <see cref="ModelingDiagnostics.FaceFailed"/>.</exception>
-        public static Face Make(Wire outerWire, IEnumerable<Wire>? innerWires = null, Face? surface = null) => FaceExtensions.MakeFromWires(outerWire, innerWires, surface);
-    }
-
-
-    private static Face MakeFromWires(Wire outerWire, IEnumerable<Wire>? innerWires, Face? surface)
+    internal static Face MakeFromWires(Wire outerWire, IEnumerable<Wire>? innerWires, Face? surface)
     {
         var inner = innerWires?.Select(w => w).ToList() ?? [];
         if (!outerWire.IsClosed || inner.Any(w => !w.IsClosed))
@@ -867,49 +675,182 @@ public static partial class FaceExtensions
 
     internal static Face FromTopoFace(Face face) => face;
 
-    // Rows of values as a grid, each row as long as the first
-    private static Grid<TOut> Grid<TIn, TOut>(IReadOnlyList<IReadOnlyList<TIn>> rows, Func<TIn, TOut> convert)
+    internal static global::Kerf.Construction.TransitionMode TransitionMode(TransitionMode transition) => transition switch
     {
-        int columns = rows[0].Count;
-        var values = new TOut[rows.Count * columns];
-        for (int i = 0; i < rows.Count; i++)
-            for (int j = 0; j < rows[i].Count; j++)
-                values[i * columns + j] = convert(rows[i][j]);
-        return new Grid<TOut>(values, rows.Count, columns);
-    }
-
-    private static Face BuildFilling(IReadOnlyList<FillBoundary> boundaries, FillOptions options, string error)
-    {
-        // OCCT's filling of no boundary isn't done; the kernel's refuses the argument
-        if (boundaries.Count == 0)
-            throw new ArgumentException(error);
-        // The callers fix the face and check it
-        var filled = Surfaces.Fill(boundaries, options with { CheckResult = false });
-        if (!filled.TryGetValue(out var face))
-            throw Failures.Expected(ModelingDiagnostics.FaceFailed, error, filled.Diagnostics);
-        return face.Shape;
-    }
-
-    private static Face AddSurfaceHoles(Face surfaceFace, IEnumerable<Wire> interiorWires)
-    {
-        var holes = new List<Wire>();
-        foreach (var wire in interiorWires)
-        {
-            if (wire.IsEmpty)
-                throw new ArgumentException("An inner wire is empty.");
-            holes.Add(wire);
-        }
-        // The caller fixes the face and checks it
-        var made = surfaceFace.WithHoles(holes, checkResult: false);
-        if (!made.TryGetValue(out var face))
-            throw Failures.Expected(ModelingDiagnostics.FaceFailed, "The inner wires can't be added as holes to the non-planar face.", made);
-        return face;
-    }
-
-    internal static global::Kerf.Construction.TransitionMode TransitionMode(Transition transition) => transition switch
-    {
-        Transition.Transformed => global::Kerf.Construction.TransitionMode.Transformed,
-        Transition.Round => global::Kerf.Construction.TransitionMode.RoundCorner,
+        Kerf.Construction.TransitionMode.Transformed => global::Kerf.Construction.TransitionMode.Transformed,
+        Kerf.Construction.TransitionMode.RoundCorner => global::Kerf.Construction.TransitionMode.RoundCorner,
         _ => global::Kerf.Construction.TransitionMode.RightCorner,
     };
+}
+
+/// <summary>
+/// The 2D chamfer of a face's corners, by two distances or by a distance and an angle (decision 3104, OPS-A review S2).
+/// </summary>
+internal static class Chamfers2D
+{
+    // Within this (radians) of 180°, an angle and the opening count as reaching it: the chamfer would be as long as the edges
+    // are many times over, and the opening, read from the faces' normals, is itself rounded
+    private const double ClosesNever = 1e-9;
+
+    // Within this of square, a corner takes the second distance as distance·tan(angle), as before, bit for bit
+    private const double SquareCosine = 1e-12;
+
+    /// <summary>
+    /// The face with each corner chamfered: <paramref name="distance"/> along its first edge, and along its second either
+    /// <paramref name="secondDistance"/> or, with an <paramref name="angle"/> from the first edge, the side that closes the
+    /// triangle: distance·sin(angle) / sin(corner + angle), the corner the angle its edges make. Corners with different
+    /// second sides are chamfered one group after another, as the kernel's 2D chamfer takes one pair of distances.
+    /// </summary>
+    /// <exception cref="ModelingException">An angle that can't close at a corner: <see cref="ModelingDiagnostics.NoSolution"/>.</exception>
+    /// <remarks>Each corner is passed down by its vertex: an arc and its chord meet at both ends, and a pair of edges alone
+    /// chamfered whichever end the kernel found first (decision 3113).</remarks>
+    internal static (Face Shape, Func<Shape, IEnumerable<Shape>> Modified) Corners(Face face, List<(Vertex Corner, Edge First, Edge Second)> corners,
+                                                                                   double distance, double secondDistance, Angle? angle)
+    {
+        double[] seconds = [.. corners.Select(c => angle is { } a ? ByAngle(distance, a, c) : secondDistance)];
+        double[] groups = [.. seconds.Distinct()];
+        if (groups.Length <= 1)
+        {
+            var built = Failures.Get(face.Chamfer2D(corners.Select(static c => (c.Corner, c.First)), distance, groups.Length == 0 ? secondDistance : groups[0], checkResult: false),
+                                     () => "2D chamfer");
+            return (built.Shape, s => built.History.Modified(s));
+        }
+        // The way each edge leaves its corner, to find the corners again in the face each group leaves
+        var leaving = corners.Select(c => (First: Leaving(c.First, c.Corner.Point), Second: Leaving(c.Second, c.Corner.Point))).ToList();
+        var histories = new List<ShapeWithHistory<Face>>();
+        Face current = face;
+        foreach (double second in groups)
+        {
+            var graph = ShapeGraph.Of(current);
+            var pairs = new List<(Vertex, Edge)>();
+            for (int i = 0; i < corners.Count; i++)
+            {
+                if (seconds[i] != second)
+                    continue;
+                pairs.Add(histories.Count == 0 ? (corners[i].Corner, corners[i].First) : Again(current, graph, corners[i].Corner.Point, leaving[i]));
+            }
+            var built = Failures.Get(current.Chamfer2D(pairs, distance, second, checkResult: false), () => "2D chamfer");
+            histories.Add(built);
+            current = built.Shape;
+        }
+        return (current, s => Through(histories, s));
+    }
+
+    // A shape's descendants through each group's chamfer in turn: none where no group modified it
+    private static IEnumerable<Shape> Through(List<ShapeWithHistory<Face>> histories, Shape shape)
+    {
+        List<Shape> current = [shape];
+        bool changed = false;
+        foreach (var step in histories)
+        {
+            var next = new List<Shape>();
+            foreach (var s in current)
+            {
+                var modified = step.History.Modified(s);
+                changed |= modified.Count > 0;
+                next.AddRange(modified.Count > 0 ? modified : [s]);
+            }
+            current = next;
+        }
+        return changed ? current : [];
+    }
+
+    // The second side for an angle from the first edge, the reference, which is straight (a curved one is refused: an angle
+    // from a curve is no one direction). Where the other edge is straight too, the triangle has the corner's angle at the
+    // vertex and the angle at the first edge, so it closes only where they make less than 180°. Where it is curved, the
+    // chamfer's line is drawn from the point at the distance along the reference, at the angle, and the side is the length
+    // along the curve from the corner to where the line first meets it, as the kernel measures it (OPS-A re-review, RB1)
+    private static double ByAngle(double distance, Angle angle, (Vertex Corner, Edge First, Edge Second) corner)
+    {
+        Point3D at = corner.Corner.Point;
+        if (corner.First.GeometryKind != GeometryKind.Line)
+            throw Failures.Expected(ModelingDiagnostics.NoSolution,
+                $"A chamfer by an angle is measured from a straight edge, and the reference edge at the corner at {Formatting.Point(at)} "
+                + "is curved: give two distances there, or a straight edge as the reference.",
+                shapes: [corner.First, corner.Second]);
+        Vector3D u1 = Leaving(corner.First, at), u2 = Leaving(corner.Second, at);
+        double radians = angle.Radians;
+        if (corner.Second.GeometryKind != GeometryKind.Line)
+            return AlongCurve(distance, angle, corner, at, u1, u2);
+        double cosine = Math.Clamp(u1.Dot(u2), -1, 1);
+        if (Math.Abs(cosine) <= SquareCosine)
+            return distance * Math.Tan(angle.Degrees * Constants.DegToRad);
+        double opening = Math.Acos(cosine);
+        if (opening + radians >= Math.PI - ClosesNever)
+            throw Failures.Expected(ModelingDiagnostics.NoSolution,
+                $"A chamfer at {Formatting.Number(angle.Degrees)}° from its edge can't be built at the corner at {Formatting.Point(at)}: its edges meet at "
+                + $"{Formatting.Number(Math.Round(opening * 180 / Math.PI, 6))}°, so a line at that angle from one never meets the other. The angle has to be less "
+                + $"than {Formatting.Number(Math.Round(180 - opening * 180 / Math.PI, 6))}° there.",
+                shapes: [corner.First, corner.Second]);
+        return distance * Math.Sin(radians) / Math.Sin(opening + radians);
+    }
+
+    // The length along a curved second edge, from the corner to where the chamfer's line first meets it
+    private static double AlongCurve(double distance, Angle angle, (Vertex Corner, Edge First, Edge Second) corner, Point3D at, Vector3D u1, Vector3D u2)
+    {
+        // The line starts on the reference at the distance and turns from back along it toward the other edge's side
+        Point3D start = at + u1 * distance;
+        Vector3D across = u2 - u1 * u2.Dot(u1);
+        if (across.Magnitude < 1e-9)
+            throw Failures.Expected(ModelingDiagnostics.NoSolution,
+                $"The edges at the corner at {Formatting.Point(at)} leave it tangent to each other, so there is no corner there for a chamfer by an angle.",
+                shapes: [corner.First, corner.Second]);
+        Vector3D direction = -u1 * Math.Cos(angle.Radians) + across.Normalized() * Math.Sin(angle.Radians);
+        double reach = 4 * (corner.First.Length + corner.Second.Length + distance);
+        Edge line = ShapeBuilders.LineEdge(start, start + direction * reach);
+        var hits = line.FindIntersections(corner.Second)
+                       .Where(p => p.DistanceTo(at) > Constants.Tolerance && p.DistanceTo(start) > Constants.Tolerance)
+                       .OrderBy(p => p.DistanceTo(start)).ToList();
+        if (hits.Count == 0)
+            throw Failures.Expected(ModelingDiagnostics.NoSolution,
+                $"A chamfer at {Formatting.Number(angle.Degrees)}° from its edge can't be built at the corner at {Formatting.Point(at)}: the line at that "
+                + $"angle from {Formatting.Number(distance)} along the reference edge never meets the curved edge beside it.",
+                shapes: [corner.First, corner.Second]);
+        Edge other = corner.Second;
+        bool fromStart = other.PositionAt(0).DistanceTo(at) <= other.PositionAt(1).DistanceTo(at);
+        Edge piece = fromStart ? other.Trim(0.0, hits[0]) : other.Trim(hits[0], 1.0);
+        return piece.Length;
+    }
+
+    // The unit direction in which an edge leaves its end at a point: the tangent there, turned to run into the edge
+    private static Vector3D Leaving(Edge edge, Point3D at)
+    {
+        bool atStart = edge.PositionAt(0).DistanceTo(at) <= edge.PositionAt(1).DistanceTo(at);
+        double end = atStart ? 0 : 1, inside = atStart ? 0.25 : 0.75;
+        Vector3D tangent = edge.TangentAt(end);
+        return tangent.Dot(new Vector3D(at, edge.PositionAt(inside))) < 0 ? -tangent : tangent;
+    }
+
+    // A corner found again in a face a group of chamfers made: its vertex by position, and its edges by the ways they leave it
+    private static (Vertex, Edge) Again(Face face, ShapeGraph graph, Point3D at, (Vector3D First, Vector3D Second) leaving)
+    {
+        // Exactly one vertex at the corner's place, with its two edges: otherwise the corners chamfered before took it away,
+        // or two vertices sit there, and which is meant isn't known (OPS-A re-review, Rn1)
+        var there = face.Vertices().Where(v => v.Point.DistanceTo(at) <= Constants.Tolerance).ToList();
+        var edges = there.Count == 1
+            ? graph.Ancestors(there[0], ShapeKind.Edge).Select(e => (Edge)e).DistinctBy(e => e, ShapeComparer<Edge>.Same).ToList()
+            : [];
+        if (edges.Count != 2)
+            throw Failures.Expected(ModelingDiagnostics.ChamferFailed,
+                $"The corner at {Formatting.Point(at)} wasn't found again after the corners of another angle were chamfered before it "
+                + $"({(there.Count == 0 ? "no vertex is left there" : there.Count > 1 ? $"{there.Count} vertices are there" : "its vertex hasn't two edges")}): "
+                + "chamfer the corners of each angle in a call of their own.",
+                shapes: [face]);
+        var vertex = there[0];
+        Vector3D a = Leaving(edges[0], vertex.Point);
+        return (vertex, a.Dot(leaving.First) >= a.Dot(leaving.Second) ? edges[0] : edges[1]);
+    }
+}
+
+/// <summary>The kind of planar polygon a face is (<see cref="FaceExtensions"/>' <c>PolygonKind</c>).</summary>
+public enum PolygonKind
+{
+    /// <summary>A planar face bounded by straight edges.</summary>
+    Polygon,
+
+    /// <summary>A polygon of four edges meeting at right angles.</summary>
+    Rectangle,
+
+    /// <summary>A rectangle whose four edges are the same length.</summary>
+    Square,
 }

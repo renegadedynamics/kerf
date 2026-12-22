@@ -9,7 +9,7 @@ using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -41,7 +41,7 @@ public class BOPAlgo_BuilderFaceTests
     private static NCollection_List<Shape> EdgesOf(in Face theF)
     {
         NCollection_List<Shape> aLE = new();
-        for (global::Kerf.Engine.Topology.Explorer anExp = new(theF, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (global::Kerf.Engine.Topology.Explorer anExp = new(theF, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             aLE.Append(anExp.Current());
         }
@@ -208,7 +208,7 @@ public class BOPAlgo_BuilderFaceTests
     {
         Shape aCyl = new ApiMakeCylinder(5, 10).Shape();
         Face aLateral = new();
-        for (global::Kerf.Engine.Topology.Explorer anExp = new(aCyl, ShapeType.Face); anExp.More(); anExp.Next())
+        for (global::Kerf.Engine.Topology.Explorer anExp = new(aCyl, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             Face aFx = global::Kerf.Engine.Topology.ShapeCasts.Face(anExp.Current());
             if (Tool.Surface(aFx) is CylindricalSurface)
@@ -216,7 +216,7 @@ public class BOPAlgo_BuilderFaceTests
                 aLateral = aFx;
             }
         }
-        Assert.False(aLateral.IsNull);
+        Assert.False(aLateral.IsDefault);
 
         BuilderFace aBF = Build(aLateral, EdgesOf(aLateral));
         Assert.Equal(1, aBF.Areas().Extent());
@@ -228,7 +228,7 @@ public class BOPAlgo_BuilderFaceTests
     public void SphereFace_WithDegeneratedEdges_IsRebuilt()
     {
         Shape aSph = new MakeSphere(3).Shape();
-        Face aF = global::Kerf.Engine.Topology.ShapeCasts.Face(new global::Kerf.Engine.Topology.Explorer(aSph, ShapeType.Face).Current());
+        Face aF = global::Kerf.Engine.Topology.ShapeCasts.Face(new global::Kerf.Engine.Topology.Explorer(aSph, ShapeKind.Face).Current());
 
         BuilderFace aBF = Build(aF, EdgesOf(aF));
         Assert.Equal(1, aBF.Areas().Extent());

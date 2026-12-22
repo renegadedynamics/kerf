@@ -53,8 +53,8 @@ public class Geom_BezierSurfaceOracleTests(ITestOutputHelper output)
 
     private static void Compare(Oracle theOracle, N.Geom_BezierSurface theN, BezierSurface theP, string theWhat)
     {
-        theOracle.Same(theN.NbUPoles(), theP.UPoleCount, theWhat + " NbUPoles");
-        theOracle.Same(theN.NbVPoles(), theP.VPoleCount, theWhat + " NbVPoles");
+        theOracle.Same(theN.NbUPoles(), theP.UControlPointCount, theWhat + " NbUPoles");
+        theOracle.Same(theN.NbVPoles(), theP.VControlPointCount, theWhat + " NbVPoles");
         theOracle.Same(theN.UDegree(), theP.UDegree, theWhat + " UDegree");
         theOracle.Same(theN.VDegree(), theP.VDegree, theWhat + " VDegree");
         theOracle.Same(theN.IsURational(), theP.IsURational, theWhat + " IsURational");
@@ -63,9 +63,9 @@ public class Geom_BezierSurfaceOracleTests(ITestOutputHelper output)
         theOracle.Same(theN.IsVClosed(), theP.IsVClosed, theWhat + " IsVClosed");
         theOracle.Same(theN.IsUPeriodic(), theP.IsUPeriodic, theWhat + " IsUPeriodic");
         theOracle.Same((int)theN.Continuity(), (int)theP.Continuity, theWhat + " Continuity");
-        for (int i = 1; i <= theP.UPoleCount; i++)
+        for (int i = 1; i <= theP.UControlPointCount; i++)
         {
-            for (int j = 1; j <= theP.VPoleCount; j++)
+            for (int j = 1; j <= theP.VControlPointCount; j++)
             {
                 using N.gp_Pnt aNP = theN.Pole(i, j);
                 theOracle.Same(aNP, theP.Pole(i, j), theWhat + " Pole");
@@ -250,7 +250,7 @@ public class Geom_BezierSurfaceOracleTests(ITestOutputHelper output)
 
     private static bool Edit(Oracle theOracle, N.Geom_BezierSurface theN, BezierSurface theP, int theEdit, out string theWhat)
     {
-        int aNbU = theP.UPoleCount, aNbV = theP.VPoleCount;
+        int aNbU = theP.UControlPointCount, aNbV = theP.VControlPointCount;
         switch (theEdit)
         {
             case 0:

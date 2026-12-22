@@ -14,12 +14,65 @@ namespace Kerf.Geometry;
 /// </summary>
 /// <remarks>
 /// Geom objects are immutable to callers: <see cref="Transformed"/>, <see cref="Mirrored(in Point3D)"/>,
-/// <see cref="Rotated"/>, ... and the <c>With</c> methods of the derived classes return changed copies. Inside
+/// <see cref="Rotated(in Axis3D, Angle)"/>, ... and the <c>With</c> methods of the derived classes return changed copies. Inside
 /// Kerf the in-place mutators remain (internal), and throw <see cref="ImmutableObjectException"/> once the
 /// object is frozen (shared, for instance by topology). <see cref="Copy"/> always returns an unfrozen object.
 /// </remarks>
-public abstract class Geometry3D : Transient
+public abstract class Geometry3D : ITransient
 {
+    // The engine's handle protocol (ITransient) and Kerf's freezing, as Transient has them: the public geometry derives
+    // from no engine type (rename spec B.6, unit R1)
+    private FreezeFlag _freeze;
+
+    /// <summary>The object's type, as OCCT's <c>DynamicType()</c>.</summary>
+    internal Type DynamicType() => GetType();
+
+    /// <summary>The name of the object's type, as OCCT's <c>DynamicType()->Name()</c>.</summary>
+    internal string DynamicTypeName() => OcctTypeNames.Of(GetType());
+
+    /// <summary>True if this object is of the type or derives from it, as OCCT's <c>IsKind</c>.</summary>
+    internal bool IsKind(Type type) => type.IsInstanceOfType(this);
+
+    internal bool IsKind<T>() => this is T;
+
+    /// <summary>True if this object is exactly of the type, as OCCT's <c>IsInstance</c>.</summary>
+    internal bool IsInstance(Type type) => GetType() == type;
+
+    /// <summary>True once the object can no longer change.</summary>
+    internal bool IsFrozen => _freeze.IsFrozen;
+
+    /// <summary>Makes the object unchangeable from now on. Idempotent and thread-safe.</summary>
+    internal void Freeze()
+    {
+        if (!_freeze.IsFrozen)
+        {
+            OnFreezing();
+            _freeze.MarkFrozen();
+        }
+    }
+
+    /// <summary>Called on the object as it's frozen, if it wasn't yet, perhaps by several threads: any change has to leave it reading the same.</summary>
+    private protected virtual void OnFreezing()
+    {
+    }
+
+    /// <summary>Throws <see cref="ImmutableObjectException"/> if the object is frozen: the first line of every mutator.</summary>
+    internal void CheckMutable() => _freeze.CheckMutable(GetType());
+
+    Type ITransient.DynamicType() => DynamicType();
+
+    string ITransient.DynamicTypeName() => DynamicTypeName();
+
+    bool ITransient.IsKind(Type type) => IsKind(type);
+
+    bool ITransient.IsInstance(Type type) => IsInstance(type);
+
+    bool ITransient.IsFrozen => IsFrozen;
+
+    void ITransient.Freeze() => Freeze();
+
+    void ITransient.CheckMutable() => CheckMutable();
+
     /// <summary>Only the kernel derives from it.</summary>
     private protected Geometry3D()
     {
@@ -111,8 +164,12 @@ public abstract class Geometry3D : Transient
         return g;
     }
 
-    /// <summary>A copy rotated by Ang radians about A1.</summary>
-    public Geometry3D Rotated(in Axis3D axis, double angle)
+    /// <summary>A copy rotated by <paramref name="angle"/> about <paramref name="axis"/>.</summary>
+    public Geometry3D Rotated(in Axis3D axis, Angle angle)
+        => Rotated(axis, angle.Radians);
+
+    /// <summary>A copy rotated by <paramref name="angle"/> radians about <paramref name="axis"/>.</summary>
+    internal Geometry3D Rotated(in Axis3D axis, double angle)
     {
         Geometry3D g = Copy();
         g.Rotate(axis, angle);
@@ -120,10 +177,10 @@ public abstract class Geometry3D : Transient
     }
 
     /// <summary>A copy scaled by S about P.</summary>
-    public Geometry3D Scaled(in Point3D point, double factor)
+    public Geometry3D Scaled(double factor, in Point3D center)
     {
         Geometry3D g = Copy();
-        g.Scale(point, factor);
+        g.Scale(center, factor);
         return g;
     }
 

@@ -8,7 +8,7 @@ namespace Kerf.Sketching.Tests;
 public class ClassicSketchTests
 {
     private static double Area(SketchSolution solution, params string[] leaveOut) =>
-        MakeFace(solution.Edges().Where(e => !leaveOut.Contains(e.Id)).Select(e => (Shape)e.Edge)).Value.Area;
+        FillOutline(solution.Edges().Where(e => !leaveOut.Contains(e.Id)).Select(e => (Shape)e.Edge)).Value.Area;
 
     [Fact]
     public void The_rectangle_solves_to_the_exact_rectangle_and_makes_a_face_of_800_mm2()
@@ -26,12 +26,12 @@ public class ClassicSketchTests
     [Fact]
     public void The_rectangle_on_another_plane_has_its_edges_on_that_plane()
     {
-        var plane = new Plane(new Point3D(1, 2, 3), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0));
+        var plane = Frame3D.At(new Point3D(1, 2, 3), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0));
         var solution = Solved(ClassicSketches.RectangleSketch(plane));
         var corner = solution.GlobalPoint("right.end");   // (40, 20) in the plane: origin + 40·y + 20·(x × y… the plane's y)
         Assert.True(plane.Contains(corner));
         Near(800, Area(solution), 1e-9);
-        var local = plane.ToLocalCoords(corner);
+        var local = plane.ToLocalCoordinates(corner);
         Near(40, local.X, 1e-9);
         Near(20, local.Y, 1e-9);
     }
@@ -50,8 +50,8 @@ public class ClassicSketchTests
         At(solution, "top.end", 0, 5);
         At(solution, "left.start", 0, 5);
         At(solution, "left.end", 0, -5);
-        Near(180, ((SketchArc)solution.Entity("right")).SweepAngle, 1e-9);
-        Near(180, ((SketchArc)solution.Entity("left")).SweepAngle, 1e-9);
+        Near(180, ((SketchArc)solution.Entity("right")).SweepAngle.Degrees, 1e-9);
+        Near(180, ((SketchArc)solution.Entity("left")).SweepAngle.Degrees, 1e-9);
         Near(40 * 10 + Math.PI * 25, Area(solution), 1e-6);
     }
 
@@ -94,7 +94,7 @@ public class ClassicSketchTests
         At(solution, "left.start", 0, 35);
         At(solution, "left.end", 0, 5);
         foreach (string arc in new[] { "bl", "br", "tr", "tl" })
-            Near(90, ((SketchArc)solution.Entity(arc)).SweepAngle, 1e-9);
+            Near(90, ((SketchArc)solution.Entity(arc)).SweepAngle.Degrees, 1e-9);
         Near(60 * 40 - (4 - Math.PI) * 25, Area(solution), 1e-6);
     }
 
@@ -102,7 +102,7 @@ public class ClassicSketchTests
     public void A_solution_s_regions_are_one_face_for_each_closed_loop()
     {
         var solution = Solved(ClassicSketches.SlotSketch());
-        var regions = MakeRegions(solution.Edges().Select(e => (Shape)e.Edge)).Value;
+        var regions = FindRegions(solution.Edges().Select(e => (Shape)e.Edge)).Value;
         Assert.Single(regions.Faces());
         Near(40 * 10 + Math.PI * 25, regions.Area, 1e-6);
     }

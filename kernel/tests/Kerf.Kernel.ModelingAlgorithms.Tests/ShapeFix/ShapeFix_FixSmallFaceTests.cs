@@ -8,14 +8,14 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>Unit tests of ShapeFix_FixSmallFace (unit 6H3) on frozen shapes.</summary>
 public class ShapeFix_FixSmallFaceTests
 {
-    private static int Count(in Shape theShape, ShapeType theType)
+    private static int Count(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -69,7 +69,7 @@ public class ShapeFix_FixSmallFaceTests
 
         aSnap.AssertUnchanged(aShape);
         Assert.True(aResult.TShape()!.IsFrozen);
-        Assert.Equal(0, Count(aResult, ShapeType.Face));
+        Assert.Equal(0, Count(aResult, ShapeKind.Face));
         Assert.True(aFix.Context()!.IsRecorded(aTiny)); // the caller's face, removed
     }
 
@@ -88,7 +88,7 @@ public class ShapeFix_FixSmallFaceTests
 
         aSnap.AssertUnchanged(aBox);
         Assert.True(aResult.TShape()!.IsFrozen);
-        Assert.True(Count(aResult, ShapeType.Face) < 6);
+        Assert.True(Count(aResult, ShapeKind.Face) < 6);
     }
 
     // Needs ShapeFix_Face.Perform (fork A, through FixShape): runs after the merge.
@@ -108,7 +108,7 @@ public class ShapeFix_FixSmallFaceTests
 
         aSnap.AssertUnchanged(aShape);
         Assert.True(aResult.TShape()!.IsFrozen);
-        Assert.Equal(6, Count(aResult, ShapeType.Face));
+        Assert.Equal(6, Count(aResult, ShapeKind.Face));
         Assert.True(aFix.Context()!.IsRecorded(aTiny));
     }
 }

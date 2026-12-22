@@ -113,9 +113,9 @@ internal class Check : Options
         _faultyShapes = new NCollection_List<CheckResult>(analyzer.InternalGetCheckResult());
 
         // Check the topological validity of the shapes
-        bool isValidS1 = !_s1.IsNull ? new Analyzer(_s1).IsValid() : true;
+        bool isValidS1 = !_s1.IsDefault ? new Analyzer(_s1).IsValid() : true;
 
-        bool isValidS2 = !_s2.IsNull ? new Analyzer(_s2).IsValid() : true;
+        bool isValidS2 = !_s2.IsDefault ? new Analyzer(_s2).IsValid() : true;
 
         if (!isValidS1 || !isValidS2)
         {

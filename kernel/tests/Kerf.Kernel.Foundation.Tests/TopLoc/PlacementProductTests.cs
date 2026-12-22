@@ -20,7 +20,7 @@ public class PlacementProductTests
         {
             var axis = new Axis3D(new Point3D(random.NextDouble(), random.NextDouble(), random.NextDouble()),
                 new Direction3D(random.NextDouble() - 0.5, random.NextDouble() - 0.5, random.NextDouble() + 0.1));
-            Transform3D t = Transform3D.Rotation(axis, random.NextDouble() * 3)
+            Transform3D t = Transform3D.Rotation(axis, Angle.FromRadians(random.NextDouble() * 3))
                 .Multiplied(Transform3D.Translation(new Vector3D(random.NextDouble() * 100, -random.NextDouble() * 50, 7.25 * i)));
             datums[i] = new Datum3D(t);
         }
@@ -38,7 +38,7 @@ public class PlacementProductTests
             {
                 0 => result * item.Inverted(),
                 1 => item * result,
-                2 => result * item.Powered(random.Next(1, 3)),
+                2 => result * item.Power(random.Next(1, 3)),
                 _ => result * item,
             };
         }
@@ -62,8 +62,8 @@ public class PlacementProductTests
             }
 
             Placement product = left * right;
-            Assert.True(product.Transformation == Placement.ProductTransformation(left, right), $"round {round}");
-            Assert.True(left.Predivided(right).Transformation == Placement.ProductTransformation(right.Inverted(), left), $"round {round}, predivided");
+            Assert.True(product.Transform == Placement.ProductTransformation(left, right), $"round {round}");
+            Assert.True(left.LeftDivided(right).Transform == Placement.ProductTransformation(right.Inverted(), left), $"round {round}, predivided");
             if (product.IsIdentity && !left.IsIdentity)
             {
                 cancelled++;
@@ -88,7 +88,7 @@ public class PlacementProductTests
                 right *= new Placement(datums[i % 2]);
             }
 
-            Assert.True((left * right).Transformation == Placement.ProductTransformation(left, right), $"length {length}");
+            Assert.True((left * right).Transform == Placement.ProductTransformation(left, right), $"length {length}");
         }
     }
 }

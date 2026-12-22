@@ -27,7 +27,7 @@ internal sealed class GeometryMakePlane : GeometryRoot
         StepPlane plan = new StepPlane();
         StepAxis2Placement3d position;
 
-        Axis2Placement3dMaker mkAxis2 = new Axis2Placement3dMaker(p.Position, localFactors);
+        Axis2Placement3dMaker mkAxis2 = new Axis2Placement3dMaker(p.CoordinateSystem, localFactors);
         position = mkAxis2.Value();
         plan.SetPosition(position);
         TCollection_HAsciiString name = new TCollection_HAsciiString("");
@@ -54,7 +54,7 @@ internal sealed class GeometryMakePlane : GeometryRoot
 
         p = gpln.Plane;
 
-        Axis2Placement3dMaker mkAxis2 = new Axis2Placement3dMaker(p.Position, localFactors);
+        Axis2Placement3dMaker mkAxis2 = new Axis2Placement3dMaker(p.CoordinateSystem, localFactors);
         position = mkAxis2.Value();
         plan.SetPosition(position);
         TCollection_HAsciiString name = new TCollection_HAsciiString("");

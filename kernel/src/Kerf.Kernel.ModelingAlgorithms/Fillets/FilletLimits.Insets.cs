@@ -121,7 +121,7 @@ internal static partial class FilletLimits
             {
                 return null;
             }
-            Vertex[] ends = [.. edge.AllVertices().Where(static v => !v.IsNull)];
+            Vertex[] ends = [.. edge.AllVertices().Where(static v => !v.IsDefault)];
             if (ends.Length != 2 || ends[0].IsSame(ends[1]))
             {
                 return null;
@@ -134,7 +134,7 @@ internal static partial class FilletLimits
             {
                 tangent *= -1;
             }
-            Vector3D inward = new Vector3D(normal).Crossed(tangent);
+            Vector3D inward = new Vector3D(normal).Cross(tangent);
             bool asked = chamfered.Contains(edge);
             double rate = 0;
             if (asked)

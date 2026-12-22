@@ -123,7 +123,7 @@ public class BisectorTests
             double u = aPC.FirstParameter + k * (aPC.LastParameter - aPC.FirstParameter) / 10.0;
             Point2D aP = aPC.Value(u);
             Assert.Equal(aP.DistanceTo(new Point2D(1.5, -2.0)), Dist(aS, aP), 1e-7);
-            Assert.Equal(aP.SquareDistanceTo(new Point2D(1.5, -2.0)), aPC.Distance(u), 1e-9);
+            Assert.Equal(aP.DistanceSquaredTo(new Point2D(1.5, -2.0)), aPC.Distance(u), 1e-9);
             Assert.Equal(u, aPC.LinkCurveBis(aPC.LinkBisCurve(u)));
         }
         EngineAssert.ThrowsAny<MethodNotImplementedException>(() => aPC.Reversed());

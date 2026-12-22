@@ -141,6 +141,13 @@ internal abstract class Form : MakeShape
     }
 
     /// <summary>
+    /// Kerf: true where the feature hands out its generated shape (<c>_gShape</c>), which <see cref="FinishWorkingShapes"/>
+    /// then assembles with the result (decision 3018, placeholder): the Boolean the feature runs on it writes into it in the
+    /// working overlay, and unassembled it is read outside the overlay half written, an open shell.
+    /// </summary>
+    private protected virtual bool HandsOutGenerated => false;
+
+    /// <summary>
     /// Kerf: ends the working overlay (decision 1052, unit 10H5): the result and the lists get new TShapes for the
     /// caller's sub-shapes the feature changed; the history is keyed by the caller's shapes. Once per construction;
     /// called by every accessor of the result and the history.
@@ -160,10 +167,20 @@ internal abstract class Form : MakeShape
         }
         shapes.AddRange(_newEdges);
         shapes.AddRange(_tgtEdges);
+        // Kerf: the generated shape too, where the feature hands it out (decision 3018, placeholder)
+        bool withGenerated = HandsOutGenerated && !_gShape.IsDefault;
+        if (withGenerated)
+        {
+            shapes.Add(_gShape);
+        }
         work.Finish(shapes);
         if (!work.IsWritten)
         {
             return;
+        }
+        if (withGenerated)
+        {
+            _gShape = work.Final(_gShape);
         }
         _shape = work.Final(_shape);
         foreach (Shape key in _map.Keys.ToList())
@@ -215,13 +232,13 @@ internal abstract class Form : MakeShape
         bool fromInShape = false;
         bool untilInShape = false;
 
-        if (!_sFrom.IsNull)
+        if (!_sFrom.IsDefault)
         {
             fromInShape = true;
-            for (exp2.Init(_sFrom, ShapeType.Face); exp2.More(); exp2.Next())
+            for (exp2.Init(_sFrom, ShapeKind.Face); exp2.More(); exp2.Next())
             {
                 Shape ffrom = exp2.Current();
-                for (exp.Init(_sbase, ShapeType.Face); exp.More(); exp.Next())
+                for (exp.Init(_sbase, ShapeKind.Face); exp.More(); exp.Next())
                 {
                     if (exp.Current().IsSame(ffrom))
                     {
@@ -236,13 +253,13 @@ internal abstract class Form : MakeShape
             }
         }
 
-        if (!_sUntil.IsNull)
+        if (!_sUntil.IsDefault)
         {
             untilInShape = true;
-            for (exp2.Init(_sUntil, ShapeType.Face); exp2.More(); exp2.Next())
+            for (exp2.Init(_sUntil, ShapeKind.Face); exp2.More(); exp2.Next())
             {
                 Shape funtil = exp2.Current();
-                for (exp.Init(_sbase, ShapeType.Face); exp.More(); exp.Next())
+                for (exp.Init(_sbase, ShapeKind.Face); exp.More(); exp.Next())
                 {
                     if (exp.Current().IsSame(funtil))
                     {
@@ -275,14 +292,14 @@ internal abstract class Form : MakeShape
         //--- 1) by intersection
 
         // Intersection Tool Shape From
-        if (!_sFrom.IsNull)
+        if (!_sFrom.IsDefault)
         {
             asi1.Init(_sFrom);
             asi1.Perform(scur!);
         }
 
         // Intersection Tool Shape Until
-        if (!_sUntil.IsNull)
+        if (!_sUntil.IsDefault)
         {
             asi2.Init(_sUntil);
             asi2.Perform(scur!);
@@ -434,18 +451,18 @@ internal abstract class Form : MakeShape
             Compound comp = new();
             BrepBuilder b = new();
             b.MakeCompound(ref comp);
-            if (!_sFrom.IsNull)
+            if (!_sFrom.IsDefault)
             {
                 Solid s = global::Kerf.Engine.Features.BRepFeat.Tool(_sFrom, fFrom, oriffrom);
-                if (!s.IsNull)
+                if (!s.IsDefault)
                 {
                     b.Add(comp, s);
                 }
             }
-            if (!_sUntil.IsNull)
+            if (!_sUntil.IsDefault)
             {
                 Solid s = global::Kerf.Engine.Features.BRepFeat.Tool(_sUntil, fUntil, orifuntil);
-                if (!s.IsNull)
+                if (!s.IsDefault)
                 {
                     b.Add(comp, s);
                 }
@@ -453,12 +470,12 @@ internal abstract class Form : MakeShape
 
             FindEdges theFE = new();
             Dictionary<Shape, NCollection_List<Shape>> locmap = new(ShapeHasher.Instance);
-            Explorer expp = new(comp, ShapeType.Solid);
-            if (expp.More() && !comp.IsNull && !_gShape.IsNull)
+            Explorer expp = new(comp, ShapeKind.Solid);
+            if (expp.More() && !comp.IsDefault && !_gShape.IsDefault)
             {
                 Cut trP = new(_gShape, comp);
-                exp.Init(trP.InternalShape(), ShapeType.Solid);
-                if (exp.Current().IsNull)
+                exp.Init(trP.InternalShape(), ShapeKind.Solid);
+                if (exp.Current().IsDefault)
                 {
                     theOpe = 2;
                     changeOpe = true;
@@ -481,10 +498,10 @@ internal abstract class Form : MakeShape
                     }
                     else
                     { // else X1
-                        if (!_sFrom.IsNull)
+                        if (!_sFrom.IsDefault)
                         {
                             Explorer ex = new();
-                            ex.Init(_sFrom, ShapeType.Face);
+                            ex.Init(_sFrom, ShapeKind.Face);
                             for (; ex.More(); ex.Next())
                             {
                                 Face fac = ShapeCasts.Face(ex.Current());
@@ -520,10 +537,10 @@ internal abstract class Form : MakeShape
                             }
                         } // if(!mySFrom.IsNull())
                         //
-                        if (!_sUntil.IsNull)
+                        if (!_sUntil.IsDefault)
                         {
                             Explorer ex = new();
-                            ex.Init(_sUntil, ShapeType.Face);
+                            ex.Init(_sUntil, ShapeKind.Face);
                             for (; ex.More(); ex.Next())
                             {
                                 Face fac = ShapeCasts.Face(ex.Current());
@@ -609,7 +626,7 @@ internal abstract class Form : MakeShape
                 {
                     Face glface = ShapeCasts.Face(itm.Key);
                     Face fac = ShapeCasts.Face(_gluedF.GetValue(glface));
-                    for (exp.Init(_gShape, ShapeType.Face); exp.More(); exp.Next())
+                    for (exp.Init(_gShape, ShapeKind.Face); exp.More(); exp.Next())
                     {
                         if (exp.Current().IsSame(glface))
                         {
@@ -641,7 +658,7 @@ internal abstract class Form : MakeShape
             // Add gluing on start and end face if necessary !!!
             if (fromInShape && collage)
             {
-                Explorer ex = new(_sFrom, ShapeType.Face);
+                Explorer ex = new(_sFrom, ShapeKind.Face);
                 for (; ex.More(); ex.Next())
                 {
                     Face fac2 = ShapeCasts.Face(ex.Current());
@@ -660,7 +677,7 @@ internal abstract class Form : MakeShape
 
             if (untilInShape && collage)
             {
-                Explorer ex = new(_sUntil, ShapeType.Face);
+                Explorer ex = new(_sUntil, ShapeKind.Face);
                 for (; ex.More(); ex.Next())
                 {
                     Face fac2 = ShapeCasts.Face(ex.Current());
@@ -731,24 +748,24 @@ internal abstract class Form : MakeShape
             Compound comp = new();
             BrepBuilder b = new();
             b.MakeCompound(ref comp);
-            if (!_sFrom.IsNull || !_sUntil.IsNull)
+            if (!_sFrom.IsDefault || !_sUntil.IsDefault)
             {
-                if (!_sFrom.IsNull && !fromInShape)
+                if (!_sFrom.IsDefault && !fromInShape)
                 {
                     Solid s = global::Kerf.Engine.Features.BRepFeat.Tool(_sFrom, fFrom, oriffrom);
-                    if (!s.IsNull)
+                    if (!s.IsDefault)
                     {
                         b.Add(comp, s);
                     }
                 }
-                if (!_sUntil.IsNull && !untilInShape)
+                if (!_sUntil.IsDefault && !untilInShape)
                 {
-                    if (!_sFrom.IsNull)
+                    if (!_sFrom.IsDefault)
                     {
                         if (!_sFrom.IsSame(_sUntil))
                         {
                             Solid s = global::Kerf.Engine.Features.BRepFeat.Tool(_sUntil, fUntil, orifuntil);
-                            if (!s.IsNull)
+                            if (!s.IsDefault)
                             {
                                 b.Add(comp, s);
                             }
@@ -757,7 +774,7 @@ internal abstract class Form : MakeShape
                     else
                     {
                         Solid s = global::Kerf.Engine.Features.BRepFeat.Tool(_sUntil, fUntil, orifuntil);
-                        if (!s.IsNull)
+                        if (!s.IsDefault)
                         {
                             b.Add(comp, s);
                         }
@@ -779,12 +796,12 @@ internal abstract class Form : MakeShape
                 _perfSelection = PerfSelection.NoSelection;
             }
 
-            Explorer expp = new(comp, ShapeType.Solid);
-            if (expp.More() && !comp.IsNull && !_gShape.IsNull)
+            Explorer expp = new(comp, ShapeKind.Solid);
+            if (expp.More() && !comp.IsDefault && !_gShape.IsDefault)
             {
                 Cut trP = new(_gShape, comp);
                 // the result is necessarily a compound.
-                exp.Init(trP.InternalShape(), ShapeType.Solid);
+                exp.Init(trP.InternalShape(), ShapeKind.Solid);
                 if (!exp.More())
                 {
                     _statusError = StatusError.EmptyCutResult;
@@ -805,11 +822,11 @@ internal abstract class Form : MakeShape
                     NotDone();
                     return;
                 }
-                if (!_sFrom.IsNull)
+                if (!_sFrom.IsDefault)
                 {
                     if (!fromInShape)
                     {
-                        Explorer ex = new(_sFrom, ShapeType.Face);
+                        Explorer ex = new(_sFrom, ShapeKind.Face);
                         for (; ex.More(); ex.Next())
                         {
                             Face fac = ShapeCasts.Face(ex.Current());
@@ -829,11 +846,11 @@ internal abstract class Form : MakeShape
                         }
                     }
                 }
-                if (!_sUntil.IsNull)
+                if (!_sUntil.IsDefault)
                 {
                     if (!untilInShape)
                     {
-                        Explorer ex = new(_sUntil, ShapeType.Face);
+                        Explorer ex = new(_sUntil, ShapeKind.Face);
                         for (; ex.More(); ex.Next())
                         {
                             Face fac = ShapeCasts.Face(ex.Current());
@@ -987,7 +1004,7 @@ internal abstract class Form : MakeShape
                 {
                     // modif of the test for cts21181 : (prbmax2 and prnmin2) -> (prbmin1 and prbmax1)
                     // correction take into account flag2 for pro15323 and flag3 for pro16060
-                    if (!_sUntil.IsNull)
+                    if (!_sUntil.IsDefault)
                     {
                         HashSet<Shape> mapFuntil = new(ShapeHasher.Instance);
                         Descendants(_sUntil, theBuilder, mapFuntil);
@@ -996,7 +1013,7 @@ internal abstract class Form : MakeShape
                             for (it.Initialize(lshape); it.More(); it.Next())
                             {
                                 Explorer expf = new();
-                                for (expf.Init(it.Value(), ShapeType.Face); expf.More(); expf.Next())
+                                for (expf.Init(it.Value(), ShapeKind.Face); expf.More(); expf.Next())
                                 {
                                     if (mapFuntil.Contains(expf.Current()))
                                     {
@@ -1059,7 +1076,7 @@ internal abstract class Form : MakeShape
                             it.Initialize(lshape);
                         }
                     }
-                    if (!_sFrom.IsNull)
+                    if (!_sFrom.IsDefault)
                     {
                         HashSet<Shape> mapFfrom = new(ShapeHasher.Instance);
                         Descendants(_sFrom, theBuilder, mapFfrom);
@@ -1068,7 +1085,7 @@ internal abstract class Form : MakeShape
                             for (it.Initialize(lshape); it.More(); it.Next())
                             {
                                 Explorer expf = new();
-                                for (expf.Init(it.Value(), ShapeType.Face); expf.More(); expf.Next())
+                                for (expf.Init(it.Value(), ShapeKind.Face); expf.More(); expf.Next())
                                 {
                                     if (mapFfrom.Contains(expf.Current()))
                                     {
@@ -1217,7 +1234,7 @@ internal abstract class Form : MakeShape
                         }
                         if ((min < pmax - delta) && (max > pmin + delta))
                         {
-                            if (!it.Value().IsNull)
+                            if (!it.Value().IsDefault)
                             {
                                 b.Add(compo, it.Value());
                             }
@@ -1275,7 +1292,7 @@ internal abstract class Form : MakeShape
             return _generated;
         }
 
-        if (_sbase.IsEqual(f))
+        if (_sbase.IsSameAndOriented(f))
         {
             _generated.Append(_shape);
             return _generated;
@@ -1305,7 +1322,7 @@ internal abstract class Form : MakeShape
         {
             return _generated;
         }
-        if (_map.ContainsKey(s) && s.Type != ShapeType.Face)
+        if (_map.ContainsKey(s) && s.Type != ShapeKind.Face)
         { // check if filter on face or not
             NCollection_List<Shape>.Iterator ite = new(_map.GetValue(s));
             for (; ite.More(); ite.Next())
@@ -1364,7 +1381,7 @@ internal abstract class Form : MakeShape
     internal NCollection_List<Shape> InternalFirstShape()
     {
         FinishWorkingShapes();
-        if (!_fShape.IsNull)
+        if (!_fShape.IsDefault)
         {
             return _map.GetValue(_fShape);
         }
@@ -1382,7 +1399,7 @@ internal abstract class Form : MakeShape
     internal NCollection_List<Shape> InternalLastShape()
     {
         FinishWorkingShapes();
-        if (!_lShape.IsNull)
+        if (!_lShape.IsDefault)
         {
             return _map.GetValue(_lShape);
         }
@@ -1441,7 +1458,7 @@ internal abstract class Form : MakeShape
             return trf;
         }
 
-        Explorer exp = new(shapefu, ShapeType.Face);
+        Explorer exp = new(shapefu, ShapeKind.Face);
         if (!exp.More())
         { // no faces... It is necessary to return an error
             return trf;
@@ -1462,7 +1479,7 @@ internal abstract class Form : MakeShape
             if (s.GetType() == typeof(PlaneSurface) || s.GetType() == typeof(CylindricalSurface)
                 || s.GetType() == typeof(ConicalSurface))
             {
-                Explorer exp1 = new(fac, ShapeType.Wire);
+                Explorer exp1 = new(fac, ShapeKind.Wire);
                 if (!exp1.More())
                 {
                     trf = true;
@@ -1509,7 +1526,7 @@ internal abstract class Form : MakeShape
     {
         mapF.Clear();
         Explorer exp = new();
-        for (exp.Init(s, ShapeType.Face); exp.More(); exp.Next())
+        for (exp.Init(s, ShapeKind.Face); exp.More(); exp.Next())
         {
             Face fdsc = ShapeCasts.Face(exp.Current());
             foreach (Shape aS in fb.Modified(fdsc))
@@ -1527,7 +1544,7 @@ internal abstract class Form : MakeShape
         foreach (KeyValuePair<Shape, NCollection_List<Shape>> itdm in _map)
         {
             Shape orig = itdm.Key;
-            if (skipFace && orig.Type == ShapeType.Face)
+            if (skipFace && orig.Type == ShapeKind.Face)
             {
                 continue;
             }
@@ -1542,12 +1559,12 @@ internal abstract class Form : MakeShape
             for (it.Initialize(itdm.Value); it.More(); it.Next())
             {
                 Shape sh = it.Value();
-                if (sh.Type != ShapeType.Face)
+                if (sh.Type != ShapeKind.Face)
                 {
                     continue;
                 }
                 Face fdsc = ShapeCasts.Face(it.Value());
-                for (exp.Init(s, ShapeType.Face); exp.More(); exp.Next())
+                for (exp.Init(s, ShapeKind.Face); exp.More(); exp.Next())
                 {
                     if (exp.Current().IsSame(fdsc))
                     { // preserved
@@ -1570,7 +1587,7 @@ internal abstract class Form : MakeShape
             foreach (Shape itm in newdsc)
             {
                 // check the appartenance to the shape...
-                for (exp.Init(s, ShapeType.Face); exp.More(); exp.Next())
+                for (exp.Init(s, ShapeKind.Face); exp.More(); exp.Next())
                 {
                     if (exp.Current().IsSame(itm))
                     {

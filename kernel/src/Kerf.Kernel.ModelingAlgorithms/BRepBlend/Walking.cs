@@ -817,7 +817,7 @@ internal class Walking
                 function.Tangent(_sol[1], _sol[2], _sol[3], _sol[4], out tgp1, out tgp2, out nor1, out nor2);
                 nor1 = nor1.Normalized();
                 nor2 = nor2.Normalized();
-                double testra = tgp1.Dot(nor1.Crossed(v1));
+                double testra = tgp1.Dot(nor1.Cross(v1));
                 if (Math.Abs(testra) > global::Kerf.Engine.Foundation.Precision.Confusion())
                 {
                     tras1 = WalkingTypeTrans.In;
@@ -826,7 +826,7 @@ internal class Walking
                         tras1 = WalkingTypeTrans.Out;
                     }
 
-                    testra = tgp2.Dot(nor2.Crossed(v2));
+                    testra = tgp2.Dot(nor2.Cross(v2));
                     if (Math.Abs(testra) > global::Kerf.Engine.Foundation.Precision.Confusion())
                     {
                         tras2 = WalkingTypeTrans.Out;
@@ -931,10 +931,10 @@ internal class Walking
         }
 
         Vector3D corde = new(prevP, psurf);
-        norme = corde.SquareMagnitude;
+        norme = corde.MagnitudeSquared;
         if (!prevpointistangent)
         {
-            prevNorme = prevTg.SquareMagnitude;
+            prevNorme = prevTg.MagnitudeSquared;
         }
 
         double toler3d = 0.01 * _tolpoint3d;
@@ -949,7 +949,7 @@ internal class Walking
             {
                 return BlendStatus.SamePoints;
             }
-            cosi = _sens * corde * prevTg;
+            cosi = (_sens * corde).Dot(prevTg);
             if (cosi < 0.0)
             { // 3d angle > pi/2: going back
                 return BlendStatus.Backward;
@@ -964,8 +964,8 @@ internal class Walking
 
         if (!curpointistangent)
         {
-            cosi = _sens * corde * tgsurf;
-            cosi2 = cosi * cosi / tgsurf.SquareMagnitude / norme;
+            cosi = (_sens * corde).Dot(tgsurf);
+            cosi2 = cosi * cosi / tgsurf.MagnitudeSquared / norme;
             if (cosi2 < cosRef3D || cosi < 0.0)
             {
                 return BlendStatus.StepTooLarge;
@@ -1543,7 +1543,7 @@ internal class Walking
             }
         }
 
-        tgrst = Vector3D.LinearForm(dp2d.X, d1u, dp2d.Y, d1v);
+        tgrst = Vector3D.LinearCombination(dp2d.X, d1u, dp2d.Y, d1v);
 
         global::Kerf.Engine.Geometry.CSLib.Normal(d1u, d1v, 1.0e-9, out stat, ref thenormal);
         if (stat == Defined)
@@ -1806,14 +1806,14 @@ internal class Walking
         {
             _hguide.D1(_param, out ptOnGuide, out tgOnGuide);
             // Check deflection on guide
-            cosi = prevTgOnGuide * tgOnGuide;
+            cosi = prevTgOnGuide.Dot(tgOnGuide);
             if (cosi < Constants.Resolution())
             { // angle>=pi/2 or null magnitude
                 cosi2 = 0.0;
             }
             else
             {
-                cosi2 = cosi * cosi / prevTgOnGuide.SquareMagnitude / tgOnGuide.SquareMagnitude;
+                cosi2 = cosi * cosi / prevTgOnGuide.MagnitudeSquared / tgOnGuide.MagnitudeSquared;
             }
             if (cosi2 < CosRef3D_File) // angle 3d too great
             {
@@ -2037,7 +2037,7 @@ internal class Walking
                                 }
                                 Plane3D thePlane = planeBuilder.Value();
                                 Direction3D dirPlane = thePlane.Axis.Direction;
-                                Vector3D theProd = dir0 ^ new Vector3D(dirPlane);
+                                Vector3D theProd = dir0.Cross(new Vector3D(dirPlane));
                                 double prodMod = theProd.Magnitude;
                                 if (prodMod <= tolProd)
                                 {
@@ -2464,15 +2464,15 @@ internal class Walking
         for (int ind = 1; ind <= theElSpine.VertexCount; ind++)
         {
             Axis3D ax1 = theElSpine.VertexWithTangent(ind);
-            Point3D pnt = ax1.Location;
-            double sqDist = pointOnGuide.SquareDistanceTo(pnt);
+            Point3D pnt = ax1.Origin;
+            double sqDist = pointOnGuide.DistanceSquaredTo(pnt);
             if (sqDist < globalMinSqDist)
             {
                 globalMinSqDist = sqDist;
                 theAx1 = ax1;
             }
         }
-        Point3D pnt0 = theAx1.Location;
+        Point3D pnt0 = theAx1.Origin;
         Direction3D dir0 = theAx1.Direction;
         // Check new point: is it real solution?
         Point3D oldPonGuide = _hguide.Value(param);
@@ -2484,7 +2484,7 @@ internal class Walking
         }
         Plane3D oldPlane = planeBuilder.Value();
         Direction3D oldDir = oldPlane.Axis.Direction;
-        double angle = oldDir.AngleTo(dir0);
+        double angle = oldDir.AngleRadiansTo(dir0);
         if (angle > M_PI / 2)
         {
             angle = M_PI - angle;
@@ -2507,7 +2507,7 @@ internal class Walking
         }
         Plane3D newPlane = planeBuilder.Value();
         Direction3D dirOfNewPlane = newPlane.Axis.Direction;
-        angle = dir0.AngleTo(dirOfNewPlane);
+        angle = dir0.AngleRadiansTo(dirOfNewPlane);
         if (angle > M_PI / 2)
         {
             angle = M_PI - angle;

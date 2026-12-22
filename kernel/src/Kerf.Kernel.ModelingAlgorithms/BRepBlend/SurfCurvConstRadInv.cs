@@ -84,7 +84,7 @@ internal class SurfCurvConstRadInv : SurfCurvFuncInv
         _rst!.D1(x[3], out Point2D p2drst, out Vector2D d1rst);
         _surf.D2(p2drst.X, p2drst.Y, out Point3D pts, out Vector3D d1u, out Vector3D d1v, out Vector3D d2u, out Vector3D d2v,
                  out Vector3D duv);
-        Vector3D nsurf = d1u.Crossed(d1v);
+        Vector3D nsurf = d1u.Cross(d1v);
         double invnorm = ConstRad.InverseNorm(nsurf);
         Vector3D nn = invnorm * nsurf;
         Point3D center = pts.Translated(-_ray * nn);
@@ -92,7 +92,7 @@ internal class SurfCurvConstRadInv : SurfCurvFuncInv
 
         f[1] = (nplan.XYZ().Dot(pts.XYZ()) + nplan.XYZ().Dot(ptcur.XYZ())) / 2 + theD;
         f[2] = corde.Dot(tcur);
-        f[3] = corde.SquareMagnitude - _ray * _ray;
+        f[3] = corde.MagnitudeSquared - _ray * _ray;
         if (order == 0 || d is null)
         {
             return;
@@ -112,9 +112,9 @@ internal class SurfCurvConstRadInv : SurfCurvFuncInv
         d[3, 2] = -2 * corde.Dot(d1cur);
 
         // In the arc's parameter: the surface's point and its reversed unit normal along the arc.
-        Vector3D dwrstpts = Vector3D.LinearForm(d1rst.X, d1u, d1rst.Y, d1v);
-        Vector3D dwrstnsurf = Vector3D.LinearForm(d1rst.X, d2u.Crossed(d1v).Added(d1u.Crossed(duv)), d1rst.Y,
-                                                  d1u.Crossed(d2v).Added(duv.Crossed(d1v)));
+        Vector3D dwrstpts = Vector3D.LinearCombination(d1rst.X, d1u, d1rst.Y, d1v);
+        Vector3D dwrstnsurf = Vector3D.LinearCombination(d1rst.X, d2u.Cross(d1v).Added(d1u.Cross(duv)), d1rst.Y,
+                                                  d1u.Cross(d2v).Added(duv.Cross(d1v)));
         Vector3D dcenter = dwrstpts - _ray * ConstRad.UnitNormalD1(nn, invnorm, dwrstnsurf);
         d[1, 3] = nplan.Dot(dwrstpts) / 2;
         d[2, 3] = dcenter.Dot(tcur);

@@ -29,7 +29,7 @@ internal class GlobOptFuncCS : MultipleVarFunctionWithHessian
 
     private void ValueCore(double cu, double su, double sv, out double f)
     {
-        f = _c.Value(cu).SquareDistanceTo(_s.Value(su, sv));
+        f = _c.Value(cu).DistanceSquaredTo(_s.Value(su, sv));
     }
 
     private void GradientCore(double cu, double su, double sv, math_Vector g)

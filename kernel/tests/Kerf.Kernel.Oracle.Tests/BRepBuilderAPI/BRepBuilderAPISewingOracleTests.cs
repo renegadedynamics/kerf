@@ -166,7 +166,7 @@ public sealed class BRepBuilderAPISewingOracleTests(ITestOutputHelper output) : 
     }
 
     private static Shape PortCompound(IEnumerable<Shape> theShapes) =>
-        Builder.MakeCompound(theShapes.Where(s => !s.IsNull));
+        Builder.MakeCompound(theShapes.Where(s => !s.IsDefault));
 
     /// <summary>Native OCCT reads the file and writes it in the current format; both sides read that. Null if unreadable.</summary>
     private string? NativeF1(string theFile, bool theExplodeFaces)
@@ -491,7 +491,7 @@ public sealed class BRepBuilderAPISewingOracleTests(ITestOutputHelper output) : 
         using var aNEdges = new N.TopTools_IndexedMapOfShape();
         N.TopExp.MapShapes(aNShape, N.TopAbs_ShapeEnum.TopAbs_EDGE, aNEdges);
         var aPEdges = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(aPShape, ShapeType.Edge, aPEdges);
+        Exploration.MapShapes(aPShape, ShapeKind.Edge, aPEdges);
         CompareValue(theTally, aCase, "input edges", aNEdges.Extent(), aPEdges.Count);
         if (aNEdges.Extent() == aPEdges.Count)
         {
@@ -516,7 +516,7 @@ public sealed class BRepBuilderAPISewingOracleTests(ITestOutputHelper output) : 
             {
                 CompareValue(theTally, aCase, "IsModifiedSubShape count", aNModified, aPModified);
             }
-            CompareValue(theTally, aCase, "null ModifiedSubShape", aNSub.Count(s => s.IsNull()), aPSub.Count(s => s.IsNull));
+            CompareValue(theTally, aCase, "null ModifiedSubShape", aNSub.Count(s => s.IsNull()), aPSub.Count(s => s.IsDefault));
             isIdentical &= CompareText(theTally, aCase, "ModifiedSubShape", NativeText(NativeCompound(aNSub)), PortText(PortCompound(aPSub)));
         }
 

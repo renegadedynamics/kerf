@@ -24,7 +24,7 @@ public class CrossingsApartTests
     private static (Shape Cylinder, Shape Tool) Inputs(double radius, double offset)
     {
         Shape cylinder = Solid.Cylinder(radius, 2 * radius).Value.Shape.Transformed(Transform3D.Translation(new Vector3D(0, 0, -radius))).Value.Shape;
-        var turn = Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), Direction3D.UnitX), Math.PI / 2);
+        var turn = Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), Direction3D.UnitX), Angle.FromRadians(Math.PI / 2));
         Shape tool = Solid.Cylinder(radius, 4 * radius).Value.Shape.Transformed(turn).Value.Shape
             .Transformed(Transform3D.Translation(new Vector3D(offset, 2 * radius, radius))).Value.Shape;
         return (cylinder, tool);
@@ -51,7 +51,7 @@ public class CrossingsApartTests
     private static int Gaps(Shape shape)
     {
         int gaps = 0;
-        for (var faces = new Explorer(shape, ShapeType.Face); faces.More(); faces.Next())
+        for (var faces = new Explorer(shape, ShapeKind.Face); faces.More(); faces.Next())
         {
             gaps += GapClosures.Of(ShapeCasts.Face(faces.Current()))?.Count ?? 0;
         }
@@ -73,7 +73,7 @@ public class CrossingsApartTests
     private static double WidestVertex(Shape shape)
     {
         double widest = 0;
-        for (var vertices = new Explorer(shape, ShapeType.Vertex); vertices.More(); vertices.Next())
+        for (var vertices = new Explorer(shape, ShapeKind.Vertex); vertices.More(); vertices.Next())
         {
             widest = Math.Max(widest, Tool.Tolerance(ShapeCasts.Vertex(vertices.Current())));
         }
@@ -97,7 +97,7 @@ public class CrossingsApartTests
         Shape made = Cut(500, offset, 10);
         Assert.Equal(0, Gaps(made));
         Assert.True(made.Validate().IsValid);
-        Assert.Null(BooleanVolumes.Check(BooleanVolumeRule.Cut, [Inputs(500, offset).Cylinder], [Inputs(500, offset).Tool], made, 0));
+        Assert.Null(BooleanVolumes.Check(BooleanKind.Cut, [Inputs(500, offset).Cylinder], [Inputs(500, offset).Tool], made, 0));
         Assert.Equal(expected, AsOcct(made), 1e-9 * expected);
         Assert.True(WidestVertex(made) < 0.1 * apart);
     }
@@ -112,7 +112,7 @@ public class CrossingsApartTests
         double apart = Math.Sqrt(2 * Radius * Offset);
         Shape made = Cut(Radius, Offset, 10);
         int found = 0;
-        for (var vertices = new Explorer(made, ShapeType.Vertex); vertices.More(); vertices.Next())
+        for (var vertices = new Explorer(made, ShapeKind.Vertex); vertices.More(); vertices.Next())
         {
             Point3D at = Tool.Pnt(ShapeCasts.Vertex(vertices.Current()));
             if (Math.Abs(at.Z - Radius) < 1e-9 && Math.Abs(Math.Abs(at.Y) - apart) < 1e-6 && Math.Abs(Math.Abs(at.X) - Radius) < 1e-6)
@@ -193,13 +193,156 @@ public class CrossingsApartTests
         foreach ((Shape made, double expected) in new[]
                  {
                      (cylinder.Cut(tool).Value.Shape, one - common),
-                     (cylinder.Common(tool).Value.Shape, common),
+                     (cylinder.Intersect(tool).Value.Shape, common),
                      (cylinder.Fuse(tool).Value.Shape, 3 * one - common),
                  })
         {
             Assert.Equal(0, Gaps(made));
             Assert.True(made.Validate().IsValid);
             Assert.Equal(expected, AsOcct(made), 1e-8 * expected);
+        }
+    }
+
+    // Decision 3022 (the owner's perf decision 5): a result made again to close its faces' gaps says so, with how many there
+    // were and whether that closed them, as it's slow; a Boolean whose first result had none says nothing of it
+    [Fact]
+    public void A_result_made_again_to_close_its_gaps_says_so()
+    {
+        (Shape cylinder, Shape tool) = Inputs(500, 1e-10);
+        Assert.True(Gaps(Cut(500, 1e-10, 0)) > 0);
+        Result<ShapeWithHistory<Shape>> cut = cylinder.Cut(tool);
+        Assert.True(cut.IsSuccess);
+        Diagnostic said = Assert.Single(cut.Diagnostics, static d => d.Code == BooleanDiagnostics.MadeAgainClosed);
+        Assert.False(said.IsError);
+        Assert.Contains("made again with its crossings held apart", said.Message);
+        Assert.Contains("and is the result", said.Message);
+        Assert.Equal(0, Gaps(cut.Value.Shape));
+
+        Shape plain = Solid.Box(10, 10, 10).Value.Shape.Cut(Solid.Cylinder(2, 20).Value.Shape.Transformed(Transform3D.Translation(new Vector3D(5, 5, -5))).Value.Shape).Value.Shape;
+        Assert.DoesNotContain(Solid.Box(10, 10, 10).Value.Shape.Cut(plain).Diagnostics, static d => d.Code == BooleanDiagnostics.MadeAgainClosed);
+    }
+
+    private static (double Exact, double Gaps, double InputGaps, double GapsLeft) Values(Diagnostic said)
+    {
+        Assert.True(said.TryGetValue("exact", out double exact));
+        Assert.True(said.TryGetValue("gaps", out double gaps));
+        Assert.True(said.TryGetValue("input-gaps", out double inputGaps));
+        Assert.True(said.TryGetValue("gaps-left", out double gapsLeft));
+        return (exact, gaps, inputGaps, gapsLeft);
+    }
+
+    // Decision 3088: a result made again and closed says it's exact, and is: closed, valid, passing the check, the geometry's
+    // volume to 1e-9 for each rule, and the cut the same volume as the first result OCCT made, read across its gaps
+    [Fact]
+    public void A_result_made_again_exact_is_the_geometrys_and_says_so()
+    {
+        const double Radius = 500, Offset = 1e-10;
+        (Shape cylinder, Shape tool) = Inputs(Radius, Offset);
+        double one = Math.PI * Radius * Radius * 2 * Radius, common = 8.0 / 3 * Radius * Radius * Radius;
+        foreach ((Result<ShapeWithHistory<Shape>> made, BooleanKind kind, double expected) in new[]
+                 {
+                     (cylinder.Cut(tool), BooleanKind.Cut, one - common),
+                     (cylinder.Intersect(tool), BooleanKind.Intersect, common),
+                     (cylinder.Fuse(tool), BooleanKind.Fuse, 3 * one - common),
+                 })
+        {
+            Assert.True(made.IsSuccess);
+            (double exact, double gaps, double inputGaps, double gapsLeft) = Values(Assert.Single(made.Diagnostics, static d => d.Code == BooleanDiagnostics.MadeAgainClosed));
+            Assert.Equal(1, exact);
+            Assert.True(gaps > 0);
+            Assert.Equal(0, inputGaps);
+            Assert.Equal(0, gapsLeft);
+
+            Shape shape = made.Value.Shape;
+            Assert.Equal(0, Gaps(shape));
+            Assert.True(shape.Validate().IsValid);
+            Assert.Null(BooleanVolumes.Check(kind, [cylinder], [tool], shape, 0));
+            Assert.Equal(expected, shape.IntegrateVolume(new MassOptions { Tolerance = 1e-9 }).Value, 1e-9 * expected);
+        }
+
+        Shape first = Cut(Radius, Offset, 0);
+        Assert.True(Gaps(first) > 0);
+        double firstVolume = first.IntegrateVolume(new MassOptions { Tolerance = 1e-9 }).Value;
+        Assert.Equal(firstVolume, cylinder.Cut(tool).Value.Shape.IntegrateVolume(new MassOptions { Tolerance = 1e-9 }).Value, 1e-9 * firstVolume);
+    }
+
+    // Decision 3088: where none of the ways made again leaves fewer gaps, the first result stands with its gaps and says it
+    // isn't exact: radius 5000, 1e-12 past crossing, each rule. Lane MADEAGAIN's sweep of this family (6 radii, 13 offsets, the
+    // tool turned either way, 468 Booleans) made 407 again, 401 exact; these 6 were the rest
+    [Fact]
+    public void A_result_whose_gaps_stay_says_it_isnt_exact()
+    {
+        (Shape cylinder, Shape tool) = Inputs(5000, 1e-12);
+        foreach (Result<ShapeWithHistory<Shape>> made in new[] { cylinder.Cut(tool), cylinder.Intersect(tool), cylinder.Fuse(tool) })
+        {
+            Assert.True(made.IsSuccess);
+            Diagnostic said = Assert.Single(made.Diagnostics, static d => d.Code == BooleanDiagnostics.MadeAgainClosed);
+            Assert.Contains("the first stands", said.Message);
+            (double exact, double gaps, double inputGaps, double gapsLeft) = Values(said);
+            Assert.Equal(0, exact);
+            Assert.True(gaps > 0);
+            Assert.Equal(0, inputGaps);
+            Assert.Equal(gaps, gapsLeft);
+            Assert.Equal(gapsLeft, Gaps(made.Value.Shape));
+        }
+    }
+
+    // Decision 3088 (review 1, finding 1): a way made again is kept with gaps still in it, so it isn't exact. The cylinder of
+    // radius 5000 cut at its top as above keeps 2 gaps of its own; a second tool whose axis lies in its bottom end plane makes
+    // more, and the way kept closes some: leaving as many as its inputs had (along Y, 1e-10 off, a cut), more (along Y,
+    // 5e-10 off, a cut: 10), or fewer but not none (along X, 5e-10 off, a common: 1). Each says the way is the result, and
+    // exact 0, which it would say as 1 if the value asked only whether a way was kept
+    [Theory]
+    [InlineData(false, 1e-10, BooleanKind.Cut, 2)]
+    [InlineData(false, 5e-10, BooleanKind.Cut, 10)]
+    [InlineData(true, 5e-10, BooleanKind.Intersect, 1)]
+    public void A_result_made_again_with_gaps_left_isnt_exact(bool alongX, double offset, BooleanKind kind, int left)
+    {
+        const double Radius = 5000;
+        (Shape cylinder, Shape top) = Inputs(Radius, 1e-12);
+        Shape gapped = cylinder.Cut(top).Value.Shape;
+        Assert.Equal(2, Gaps(gapped));
+        // The second tool's axis lies in the bottom end plane, along X or Y, the given distance off the cylinder's axis
+        Transform3D turn = alongX
+            ? Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), Direction3D.UnitY), Angle.FromRadians(Math.PI / 2))
+            : Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), Direction3D.UnitX), Angle.FromRadians(Math.PI / 2));
+        Shape bottom = Solid.Cylinder(Radius, 4 * Radius).Value.Shape.Transformed(turn).Value.Shape
+            .Transformed(Transform3D.Translation(alongX ? new Vector3D(-2 * Radius, offset, -Radius) : new Vector3D(offset, 2 * Radius, -Radius))).Value.Shape;
+
+        Result<ShapeWithHistory<Shape>> made = kind == BooleanKind.Cut ? gapped.Cut(bottom) : gapped.Intersect(bottom);
+        Assert.True(made.IsSuccess);
+        Diagnostic said = Assert.Single(made.Diagnostics, static d => d.Code == BooleanDiagnostics.MadeAgainClosed);
+        Assert.Contains("and is the result", said.Message);
+        (double exact, double gaps, double inputGaps, double gapsLeft) = Values(said);
+        Assert.Equal(0, exact);
+        Assert.Equal(2, inputGaps);
+        Assert.Equal(left, gapsLeft);
+        Assert.True(gaps > gapsLeft);
+        Assert.Equal(left, Gaps(made.Value.Shape));
+        Assert.True(made.Value.Shape.Validate().IsValid);
+    }
+
+    // Decision 3088: each outcome's values, the words beside them. A way kept with no gap is exact and with any isn't; where
+    // the first stands, whether a way that left fewer was turned away (review 1, finding 1: no input of the sweeps was) or
+    // none left fewer, it isn't, and has the first's gaps left
+    [Fact]
+    public void Each_outcome_says_its_values()
+    {
+        foreach ((int gaps, int given, int left, bool remade, bool refused, double exact, string says) in new[]
+                 {
+                     (4, 0, 0, true, false, 1.0, "one of those ways left 0"),
+                     (4, 0, 0, true, true, 1.0, "one of those ways left 0"),
+                     (14, 2, 2, true, false, 0.0, "one of those ways left 2"),
+                     (5, 2, 1, true, true, 0.0, "one of those ways left 1"),
+                     (3, 0, 3, false, true, 0.0, "a way that left fewer wasn't valid, failed the check or hadn't the first's volume or area, so the first stands"),
+                     (1, 0, 1, false, false, 0.0, "none of those ways left fewer, so the first stands"),
+                 })
+        {
+            Diagnostic said = BooleanOperations.MadeAgainSaid(gaps, given, left, remade, refused);
+            Assert.Equal(BooleanDiagnostics.MadeAgainClosed, said.Code);
+            Assert.False(said.IsError);
+            Assert.Contains(says, said.Message);
+            Assert.Equal((exact, (double)gaps, (double)given, (double)left), Values(said));
         }
     }
 
@@ -211,13 +354,13 @@ public class CrossingsApartTests
     {
         const double Radius = 0.1;
         Shape cylinder = Solid.Cylinder(Radius, 2 * Radius).Value.Shape.Transformed(Transform3D.Translation(new Vector3D(0, 0, -Radius))).Value.Shape;
-        var turn = Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), Direction3D.UnitX), -Math.PI / 2);
+        var turn = Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), Direction3D.UnitX), Angle.FromRadians(-Math.PI / 2));
         Shape tool = Solid.Cylinder(Radius, 4 * Radius).Value.Shape.Transformed(turn).Value.Shape
             .Transformed(Transform3D.Translation(new Vector3D(-2e-7, -2 * Radius, 0.5 * Radius))).Value.Shape;
         Shape made = cylinder.Cut(tool).Value.Shape;
         Assert.Equal(0, Gaps(made));
         Assert.True(made.Validate().IsValid);
-        double read = made.IntegrateVolume(new MassOptions { Tolerance = 1e-9 });
+        double read = made.IntegrateVolume(new MassOptions { Tolerance = 1e-9 }).Value;
         Assert.Equal(read, AsOcct(made), 1e-9 * read);
         Assert.Equal(0.0020677179, read, 1e-9);
     }
@@ -251,7 +394,7 @@ public class CrossingsApartTests
         double one = Math.PI * radius * radius * 2 * radius, common = 8.0 / 3 * radius * radius * radius;
         double expected = fuse ? 3 * one - common : one - common;
         Assert.True(made.Validate().IsValid);
-        Assert.Null(BooleanVolumes.Check(fuse ? BooleanVolumeRule.Fuse : BooleanVolumeRule.Cut, [cylinder], [tool], made, 0));
-        Assert.Equal(expected, made.IntegrateVolume(new MassOptions { Tolerance = 1e-8 }), 1e-10 * expected);
+        Assert.Null(BooleanVolumes.Check(fuse ? BooleanKind.Fuse : BooleanKind.Cut, [cylinder], [tool], made, 0));
+        Assert.Equal(expected, made.IntegrateVolume(new MassOptions { Tolerance = 1e-8 }).Value, 1e-10 * expected);
     }
 }

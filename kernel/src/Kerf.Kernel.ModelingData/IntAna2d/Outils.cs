@@ -308,7 +308,7 @@ internal static class Outils
         // We return these coordinates in the "absolute" reference frame
 
         dir1.Direction.Coord(out t11, out t21);
-        dir1.Location.Coord(out t13, out t23);
+        dir1.Origin.Coord(out t13, out t23);
 
         t22 = t11;
         t12 = -t21;

@@ -130,14 +130,14 @@ internal class BezierCurves
     // OCCT's Poles() and WeightsArray() const references: copies of the values (the curves are this object's own).
     private static NCollection_Array1<Point3D> PolesOf(BezierCurve3D c)
     {
-        NCollection_Array1<Point3D> p = new(1, c.PoleCount);
+        NCollection_Array1<Point3D> p = new(1, c.ControlPointCount);
         c.CopyPolesTo(p);
         return p;
     }
 
     private static NCollection_Array1<double> WeightsOf(BezierCurve3D c)
     {
-        NCollection_Array1<double> w = new(1, c.PoleCount);
+        NCollection_Array1<double> w = new(1, c.ControlPointCount);
         c.CopyWeightsTo(w);
         return w;
     }
@@ -278,8 +278,8 @@ internal class BezierCurves
         NCollection_Array1<Point3D> poles = new(1, 2);
         double tol = global::Kerf.Engine.Foundation.Precision.Confusion();
         tol = tol * tol;
-        if (c1.StartPoint.SquareDistanceTo(c2.StartPoint) > tol
-            && c1.StartPoint.SquareDistanceTo(c2.EndPoint) > tol)
+        if (c1.StartPoint.DistanceSquaredTo(c2.StartPoint) > tol
+            && c1.StartPoint.DistanceSquaredTo(c2.EndPoint) > tol)
         {
             poles[1] = c1.StartPoint;
         }
@@ -288,8 +288,8 @@ internal class BezierCurves
             poles[1] = c1.EndPoint;
         }
 
-        if (c3.StartPoint.SquareDistanceTo(c2.StartPoint) > tol
-            && c3.StartPoint.SquareDistanceTo(c2.EndPoint) > tol)
+        if (c3.StartPoint.DistanceSquaredTo(c2.StartPoint) > tol
+            && c3.StartPoint.DistanceSquaredTo(c2.EndPoint) > tol)
         {
             poles[2] = c3.StartPoint;
         }

@@ -14,7 +14,7 @@ using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Engine.Healing.Extend.ExtendStatus;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -203,14 +203,14 @@ public class ShapeFix_WireTests
     {
         Shape aCone = new ApiMakeCone(0.0, 5.0, 10.0).Shape();
         Face aLateral = new();
-        for (var anExp = new Explorer(aCone, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aCone, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             if (Tool.Surface(ShapeCasts.Face(anExp.Current())) is ConicalSurface)
             {
                 aLateral = ShapeCasts.Face(anExp.Current());
             }
         }
-        Assert.False(aLateral.IsNull);
+        Assert.False(aLateral.IsDefault);
         // the lateral face's wire without its degenerated edge
         var aKept = new List<Edge>();
         int aNbDegenerated = 0;

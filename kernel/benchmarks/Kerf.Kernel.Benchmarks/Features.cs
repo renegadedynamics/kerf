@@ -43,7 +43,7 @@ internal static class Features
         }
     }
 
-    private static List<Shape> Sub(in Shape shape, ShapeType type)
+    private static List<Shape> Sub(in Shape shape, ShapeKind type)
     {
         var map = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(shape, type, map);
@@ -52,7 +52,7 @@ internal static class Features
 
     // The face with the highest centre
     private static Face Top(in Shape shape) =>
-        ShapeCasts.Face(Sub(shape, ShapeType.Face).MaxBy(f =>
+        ShapeCasts.Face(Sub(shape, ShapeKind.Face).MaxBy(f =>
         {
             var b = new Kerf.Engine.Geometry.Bounds.Box();
             Kerf.Engine.Measurement.Bounds.Add(f, ref b);
@@ -87,7 +87,7 @@ internal static class Features
             ("fillet every edge", s =>
             {
                 var f = new MakeFillet(s);
-                foreach (Shape e in Sub(s, ShapeType.Edge))
+                foreach (Shape e in Sub(s, ShapeKind.Edge))
                 {
                     f.Add(0.5, ShapeCasts.Edge(e));
                 }
@@ -97,7 +97,7 @@ internal static class Features
             ("chamfer every edge", s =>
             {
                 var c = new MakeChamfer(s);
-                foreach (Shape e in Sub(s, ShapeType.Edge))
+                foreach (Shape e in Sub(s, ShapeKind.Edge))
                 {
                     c.Add(0.5, ShapeCasts.Edge(e));
                 }
@@ -107,7 +107,7 @@ internal static class Features
             ("draft the sides", s =>
             {
                 var d = new DraftAngle(s);
-                foreach (Shape f in Sub(s, ShapeType.Face))
+                foreach (Shape f in Sub(s, ShapeKind.Face))
                 {
                     if (Tool.Surface(ShapeCasts.Face(f)) is not PlaneSurface p || Math.Abs(p.Plane.Axis.Direction.Z) < 1.0e-9)
                     {

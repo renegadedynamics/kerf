@@ -52,7 +52,7 @@ internal class ShellCheck : ResultCheck
         for (int idx = 0; idx < mapF.Count; ++idx)
         {
             Shape aFace = mapF[idx];
-            for (var ex = new Explorer(aFace, ShapeType.Edge); ex.More(); ex.Next())
+            for (var ex = new Explorer(aFace, ShapeKind.Edge); ex.More(); ex.Next())
             {
                 Edge edg = ShapeCasts.Edge(ex.Current());
                 // Test if the edge is in the map (only oriented edges are present).
@@ -109,14 +109,14 @@ internal class ShellCheck : ResultCheck
             NCollection_List<StatusCheck> lst = _map.SetValueRef(_shape, newList);
 
             // it is checked if the shell is "connected"
-            var exp = new Explorer(_shape, ShapeType.Face);
+            var exp = new Explorer(_shape, ShapeKind.Face);
             int nbface = 0;
             _mapEF.Clear();
             for (; exp.More(); exp.Next())
             {
                 nbface++;
                 var expe = new Explorer();
-                for (expe.Init(exp.Current(), ShapeType.Edge); expe.More(); expe.Next())
+                for (expe.Init(exp.Current(), ShapeKind.Edge); expe.More(); expe.Next())
                 {
                     Shape edg = expe.Current();
                     int index = _mapEF.IndexOf(edg) + 1;
@@ -190,7 +190,7 @@ internal class ShellCheck : ResultCheck
 
         NCollection_List<StatusCheck> lst = hList;
 
-        Explorer exp = new(s, ShapeType.Shell);
+        Explorer exp = new(s, ShapeKind.Shell);
         for (; exp.More(); exp.Next())
         {
             if (exp.Current().IsSame(_shape))
@@ -205,10 +205,10 @@ internal class ShellCheck : ResultCheck
             return;
         }
 
-        ShapeType styp = s.Type;
+        ShapeKind styp = s.Type;
         switch (styp)
         {
-            case ShapeType.Solid:
+            case ShapeKind.Solid:
             {
                 StatusCheck fst = Closed();
                 if ((fst == StatusCheck.NotClosed && s.ClosedFlag) || (fst != StatusCheck.NoError))
@@ -281,13 +281,13 @@ internal class ShellCheck : ResultCheck
         // Checks if the oriented faces of the shell give a "closed" shell,
         // i-e if each oriented edge on oriented faces is found 2 times.
         //
-        exp.Init(_shape, ShapeType.Face);
+        exp.Init(_shape, ShapeKind.Face);
         for (; exp.More(); exp.Next())
         {
             Shape f = exp.Current();
             if (IsOriented(f))
             {
-                ede.Init(exp.Current(), ShapeType.Edge);
+                ede.Init(exp.Current(), ShapeKind.Edge);
                 for (; ede.More(); ede.Next())
                 {
                     Shape e = ede.Current();
@@ -300,7 +300,7 @@ internal class ShellCheck : ResultCheck
         }
 
         //
-        exp.Init(_shape, ShapeType.Face);
+        exp.Init(_shape, ShapeKind.Face);
         for (; exp.More(); exp.Next())
         {
             Shape f = exp.Current();
@@ -319,7 +319,7 @@ internal class ShellCheck : ResultCheck
                     return _cstat;
                 }
                 //
-                ede.Init(exp.Current(), ShapeType.Edge);
+                ede.Init(exp.Current(), ShapeKind.Edge);
                 for (; ede.More(); ede.Next())
                 {
                     Shape e = ede.Current();
@@ -345,7 +345,7 @@ internal class ShellCheck : ResultCheck
             mapS.Clear();
             // Search for the first oriented face
             Shape f = new();
-            exp.Init(_shape, ShapeType.Face);
+            exp.Init(_shape, ShapeKind.Face);
             for (; exp.More(); exp.Next())
             {
                 f = exp.Current();
@@ -459,7 +459,7 @@ internal class ShellCheck : ResultCheck
         var mapOfShapeOrientation = new Dictionary<Shape, int>(ShapeHasher.Instance);
         Explorer exp = new(), ede = new();
 
-        for (exp.Init(_shape, ShapeType.Face); exp.More(); exp.Next())
+        for (exp.Init(_shape, ShapeKind.Face); exp.More(); exp.Next())
         {
             if (!mapOfShapeOrientation.TryAdd(exp.Current(), (int)exp.Current().Orientation))
             {
@@ -523,7 +523,7 @@ internal class ShellCheck : ResultCheck
                     // edge is examined
                     if (!lite.Value().IsSame(fref)) // edge non "closed"
                     {
-                        for (ede.Init(fref, ShapeType.Edge); ede.More(); ede.Next())
+                        for (ede.Init(fref, ShapeKind.Edge); ede.More(); ede.Next())
                         {
                             if (ede.Current().IsSame(edg))
                             {
@@ -550,7 +550,7 @@ internal class ShellCheck : ResultCheck
                         orf = (Orientation)oriFCur;
                         fcur.Orient(orf);
 
-                        for (ede.Init(fcur, ShapeType.Edge); ede.More(); ede.Next())
+                        for (ede.Init(fcur, ShapeKind.Edge); ede.More(); ede.Next())
                         {
                             if (ede.Current().IsSame(edg))
                             {
@@ -612,7 +612,7 @@ internal class ShellCheck : ResultCheck
                     orf = (Orientation)iorf;
                     fcur.Orient(orf);
 
-                    for (ede.Init(fcur, ShapeType.Edge); ede.More(); ede.Next())
+                    for (ede.Init(fcur, ShapeKind.Edge); ede.More(); ede.Next())
                     {
                         if (ede.Current().IsSame(edg))
                         {
@@ -665,7 +665,7 @@ internal class ShellCheck : ResultCheck
         //          BRepCheck_UnorientableShape is checked
         if (_ostat == StatusCheck.BadOrientationOfSubshape)
         {
-            if (!fref.IsNull)
+            if (!fref.IsDefault)
             {
                 if (nbedges > 0)
                 {
@@ -696,7 +696,7 @@ internal class ShellCheck : ResultCheck
                         var edFcur = new Explorer();
                         alre.Add(fref);
 
-                        for (ede.Init(fref, ShapeType.Edge); ede.More(); ede.Next())
+                        for (ede.Init(fref, ShapeKind.Edge); ede.More(); ede.Next())
                         {
                             Edge edg = ShapeCasts.Edge(ede.Current());
                             Orientation orient = edg.Orientation;
@@ -734,7 +734,7 @@ internal class ShellCheck : ResultCheck
                             orf = (Orientation)oriFCur;
                             fcur.Orient(orf);
 
-                            for (edFcur.Init(fcur, ShapeType.Edge); edFcur.More(); edFcur.Next())
+                            for (edFcur.Init(fcur, ShapeKind.Edge); edFcur.More(); edFcur.Next())
                             {
                                 if (edFcur.Current().IsSame(edg))
                                 {
@@ -839,10 +839,10 @@ internal class ShellCheck : ResultCheck
         // The connections are found
         var parents = new global::Kerf.Engine.Collections.IndexedMap<Shape, NCollection_List<Shape>>(
             ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(_shape, ShapeType.Edge, ShapeType.Face, parents);
+        Exploration.MapShapesAndAncestors(_shape, ShapeKind.Edge, ShapeKind.Face, parents);
         // All faces are taken
         var theFaces = new HashSet<Shape>(ShapeHasher.Instance);
-        var exsh = new Explorer(_shape, ShapeType.Face);
+        var exsh = new Explorer(_shape, ShapeKind.Face);
         for (; exsh.More(); exsh.Next())
         {
             theFaces.Add(exsh.Current());
@@ -898,7 +898,7 @@ internal class ShellCheck : ResultCheck
                         {
                             adFac = lesCur.First();
                             lesCur.RemoveFirst();
-                            for (exsh.Init(adFac, ShapeType.Edge); exsh.More(); exsh.Next())
+                            for (exsh.Init(adFac, ShapeKind.Edge); exsh.More(); exsh.Next())
                             {
                                 Shape ced = exsh.Current();
                                 if (!theMultiEd.Contains(ced))

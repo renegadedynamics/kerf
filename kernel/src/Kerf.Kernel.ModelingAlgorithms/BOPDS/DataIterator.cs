@@ -98,7 +98,7 @@ internal class DataIterator
     }
 
     /// <summary>Starts iterating the pairs of shapes of the two types, sorted.</summary>
-    public void Initialize(ShapeType aType1, ShapeType aType2)
+    public void Initialize(ShapeKind aType1, ShapeKind aType2)
     {
         int iX;
         //
@@ -185,7 +185,7 @@ internal class DataIterator
         for (int i = 0; i < nb; ++i)
         {
             ShapeInfo si = _ds.ShapeInfo(i);
-            if (!si.IsInterfering || (si.ShapeType() == ShapeType.Solid))
+            if (!si.IsInterfering || (si.ShapeType() == ShapeKind.Solid))
             {
                 continue;
             }
@@ -233,7 +233,7 @@ internal class DataIterator
             int i = tsRi.Index();
             ShapeInfo si = _ds.ShapeInfo(i);
             int iRankI = _ds.Rank(i);
-            ShapeType ti = si.ShapeType();
+            ShapeKind ti = si.ShapeType();
             int iTI = DataTools.TypeToInteger(ti);
 
             for (NCollection_List<int>.Iterator itLI = new(li); itLI.More(); itLI.Next())
@@ -246,7 +246,7 @@ internal class DataIterator
                 }
 
                 ShapeInfo sj = _ds.ShapeInfo(j);
-                ShapeType tj = sj.ShapeType();
+                ShapeKind tj = sj.ShapeType();
                 int iTJ = DataTools.TypeToInteger(tj);
 
                 // avoid interfering of the shape with its sub-shapes
@@ -336,8 +336,8 @@ internal class DataIterator
                 ShapeInfo si1 = _ds.ShapeInfo(pair.ID1);
                 ShapeInfo si2 = _ds.ShapeInfo(pair.ID2);
 
-                ShapeType type1 = si1.ShapeType();
-                ShapeType type2 = si2.ShapeType();
+                ShapeKind type1 = si1.ShapeType();
+                ShapeKind type2 = si2.ShapeType();
 
                 int iType1 = DataTools.TypeToInteger(type1);
                 int iType2 = DataTools.TypeToInteger(type2);

@@ -220,11 +220,11 @@ internal class ShapeConvertToBezier : ShapeDivide
             var sae = new EdgeAnalysis();
             var sbe = new BuildEdgeBuilder();
             double preci = Kerf.Engine.Foundation.Precision.PConfusion();
-            for (var exp = new Explorer(_result, ShapeType.Face); exp.More(); exp.Next())
+            for (var exp = new Explorer(_result, ShapeKind.Face); exp.More(); exp.Next())
             {
                 Face face = ShapeCasts.Face(exp.Current());
                 face.Orient(Forward);
-                for (var exp1 = new Explorer(face, ShapeType.Wire); exp1.More(); exp1.Next())
+                for (var exp1 = new Explorer(face, ShapeKind.Wire); exp1.More(); exp1.Next())
                 {
                     Wire wire = ShapeCasts.Wire(exp1.Current());
                     var sfw = new WireFixer(wire, face, _precision);
@@ -264,7 +264,7 @@ internal class ShapeConvertToBezier : ShapeDivide
                                     if (p2.DistanceTo(p2v) > Kerf.Engine.Foundation.Precision.Confusion())
                                     {
                                         bezier3d = Mutable3d(bezier3d);
-                                        bezier3d.SetPole(bezier3d.PoleCount, p2v);
+                                        bezier3d.SetPole(bezier3d.ControlPointCount, p2v);
                                     }
                                     B.UpdateEdge(edge, bezier3d, 0.0);
                                 }
@@ -453,7 +453,7 @@ internal class ShapeConvertToBezier : ShapeDivide
                             if (p2d2.DistanceTo(p2d1next) > Kerf.Engine.Foundation.Precision.PConfusion())
                             {
                                 var pmid = new Point2D(0.5 * (p2d2.XY() + p2d1next.XY()));
-                                SetPoles(bezier.PoleCount, 1, pmid);
+                                SetPoles(bezier.ControlPointCount, 1, pmid);
                             }
                         }
 
@@ -462,7 +462,7 @@ internal class ShapeConvertToBezier : ShapeDivide
                             if (p2d2.DistanceTo(p2d2next) > Kerf.Engine.Foundation.Precision.PConfusion())
                             {
                                 var pmid = new Point2D(0.5 * (p2d2.XY() + p2d2next.XY()));
-                                SetPoles(bezier.PoleCount, beziernext.PoleCount, pmid);
+                                SetPoles(bezier.ControlPointCount, beziernext.ControlPointCount, pmid);
                             }
                         }
 
@@ -480,7 +480,7 @@ internal class ShapeConvertToBezier : ShapeDivide
                             if (p2d1.DistanceTo(p2d2next) > Kerf.Engine.Foundation.Precision.PConfusion())
                             {
                                 var pmid = new Point2D(0.5 * (p2d1.XY() + p2d2next.XY()));
-                                SetPoles(1, beziernext.PoleCount, pmid);
+                                SetPoles(1, beziernext.ControlPointCount, pmid);
                             }
                         }
                     }

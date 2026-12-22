@@ -8,7 +8,7 @@ using Kerf.Modeling;
 using Kerf.Sketching;
 using static Kerf.Modeling.Operations;
 
-var bracket = new ConstrainedSketch(Plane.XY)
+var bracket = new ConstrainedSketch(Frame3D.XY)
     .Line("base", new(0, 0), new(58, 1))
     .Line("toe", new(58, 1), new(59, 11))
     .Line("ledge", new(59, 11), new(11, 9))
@@ -33,10 +33,10 @@ var bracket = new ConstrainedSketch(Plane.XY)
 
 Result<SketchSolution> solved = bracket.Solve();
 if (!solved.TryGetValue(out var solution)) { Console.WriteLine(solved.Error); return; }
-Console.WriteLine($"1 driven: {string.Join(", ", solution.DrivenValues.Select(d => $"{d.Id} {d.Value:F3}"))} (guide: inside 30, shelf 50)");
-Sketch face = MakeFace(solution.Edges().Select(e => (Shape)e.Edge)).Value;
+Console.WriteLine($"1 driven: {string.Join(", ", solution.DrivenValues.Select(d => $"{d.Id} {d.Distance!.Value:F3}"))} (guide: inside 30, shelf 50)");
+Sketch face = FillOutline(solution.Edges().Select(e => (Shape)e.Edge)).Value;
 Console.WriteLine($"2 face {face.Area:F3} (guide: 900)");
 Console.WriteLine($"3 extruded 8: {Extrude(face, 8).Value.Volume:F3} (guide: 7200)");
 // A driven dimension made to drive, and the one it now fixes made driven
-SketchSolution taller = solution.Sketch.WithDriven("height").WithValue("inside", 50).Solve().Value;
-Console.WriteLine($"4 height now {taller.Measure("height"):F3}, face {MakeFace(taller.Edges().Select(e => (Shape)e.Edge)).Value.Area:F3} (guide: 60, 1100)");
+SketchSolution taller = solution.Sketch.AsDriven("height").WithValue("inside", 50).Solve().Value;
+Console.WriteLine($"4 height now {taller.Measure("height").Distance!.Value:F3}, face {FillOutline(taller.Edges().Select(e => (Shape)e.Edge)).Value.Area:F3} (guide: 60, 1100)");

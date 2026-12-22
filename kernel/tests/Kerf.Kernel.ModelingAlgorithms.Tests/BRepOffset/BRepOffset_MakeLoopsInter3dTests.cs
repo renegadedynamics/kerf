@@ -12,7 +12,7 @@ using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -31,7 +31,7 @@ public class BRepOffset_MakeLoopsInter3dTests
         return ShapeCasts.Face(TestCopies.ExactCopyForWrite(aFace, out _));
     }
 
-    private static List<Shape> SubShapes(in Shape theShape, ShapeType theType)
+    private static List<Shape> SubShapes(in Shape theShape, ShapeKind theType)
     {
         IndexedSet<Shape> aMap = new(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -48,7 +48,7 @@ public class BRepOffset_MakeLoopsInter3dTests
     {
         Face aF = Square(0);
         AsDes anAsDes = new();
-        for (Explorer anExp = new(aF.Oriented(Forward), ShapeType.Edge); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(aF.Oriented(Forward), ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Edge anE = ShapeCasts.Edge(anExp.Current());
             anAsDes.Add(aF, anE);
@@ -66,8 +66,8 @@ public class BRepOffset_MakeLoopsInter3dTests
         Assert.True(anImage.HasImage(aF));
         NCollection_List<Shape> aNF = anImage.Image(aF);
         Assert.Equal(1, aNF.Extent());
-        Assert.Equal(4, SubShapes(aNF.First(), ShapeType.Edge).Count);
-        foreach (Shape anE in SubShapes(aF, ShapeType.Edge))
+        Assert.Equal(4, SubShapes(aNF.First(), ShapeKind.Edge).Count);
+        foreach (Shape anE in SubShapes(aF, ShapeKind.Edge))
         {
             Assert.True(anImage.HasImage(anE));
             Assert.Equal(1, anImage.Image(anE).Extent());
@@ -110,7 +110,7 @@ public class BRepOffset_MakeLoopsInter3dTests
         Assert.True(anInter.TouchedFaces().Contains(aCF));
         NCollection_List<Shape> aLE = anAsDes.Descendant(aCF);
         Assert.Equal(4, aLE.Extent());
-        foreach (Shape anE in SubShapes(aCF, ShapeType.Edge))
+        foreach (Shape anE in SubShapes(aCF, ShapeKind.Edge))
         {
             Assert.Equal(!theInSide, anInitOffsetEdge.HasImage(anE));
             if (theInSide)

@@ -47,12 +47,12 @@ internal static partial class Bounds
         int i, nbNodes;
         EdgeCurveAdaptor? bc = null;
 
-        for (ex.Init(s, ShapeType.Face); ex.More(); ex.Next())
+        for (ex.Init(s, ShapeKind.Face); ex.More(); ex.Next())
         {
             Face f = ShapeCasts.Face(ex.Current());
             Triangulation? t = Tool.Triangulation(f, out l);
             Surface? gs = Tool.Surface(f, out dummyLoc);
-            if ((useTriangulation || gs is null) && t is not null && t.MinMax(ref b, l.Transformation))
+            if ((useTriangulation || gs is null) && t is not null && t.MinMax(ref b, l.Transform))
             {
                 //       B.Enlarge(T->Deflection());
                 b.Enlarge(t.Deflection() + Tool.Tolerance(f));
@@ -66,6 +66,8 @@ internal static partial class Bounds
                     // sample) has no finite box that is proved: its box is the whole space, said (BoxFallbacks), so the shape's
                     // box holds it, coarser, never short: classifiers and searches read boxes with no scope to say it to. Only
                     // an undefined value or derivative is caught: any other failure is a fault, and throws
+                    // The face being bounded is this thread's (decision 3074): no parallel loop or task, and no await, while it's
+                    // bounded, or its reports from another thread would each count as a face of their own
                     using BoxFallbacks.SubjectScope about = BoxFallbacks.About(f.TShape()!);
                     Box fb = new();
                     try
@@ -100,7 +102,7 @@ internal static partial class Bounds
                         else
                         {
                             // on travaille directement sur les courbes 3d.
-                            var ex2 = new Explorer(f, ShapeType.Edge);
+                            var ex2 = new Explorer(f, ShapeKind.Edge);
                             if (!ex2.More())
                             {
                                 bs.Initialize(f);
@@ -133,7 +135,7 @@ internal static partial class Bounds
         }
 
         // Add the edges not in faces
-        for (ex.Init(s, ShapeType.Edge, ShapeType.Face); ex.More(); ex.Next())
+        for (ex.Init(s, ShapeKind.Edge, ShapeKind.Face); ex.More(); ex.Next())
         {
             Edge e = ShapeCasts.Edge(ex.Current());
             if (!useTriangulation && Tool.IsGeometric(e))
@@ -157,7 +159,7 @@ internal static partial class Bounds
                     }
                     else
                     {
-                        b.Add(nodes[i].Transformed(l.Transformation));
+                        b.Add(nodes[i].Transformed(l.Transform));
                     }
                 }
 
@@ -182,7 +184,7 @@ internal static partial class Bounds
                     {
                         for (i = 1; i <= nbNodes; i++)
                         {
-                            b.Add(t.Node(indices[i]).Transformed(l.Transformation));
+                            b.Add(t.Node(indices[i]).Transformed(l.Transform));
                         }
                     }
 
@@ -203,7 +205,7 @@ internal static partial class Bounds
 
         // Add the vertices not in edges
 
-        for (ex.Init(s, ShapeType.Vertex, ShapeType.Edge); ex.More(); ex.Next())
+        for (ex.Init(s, ShapeKind.Vertex, ShapeKind.Edge); ex.More(); ex.Next())
         {
             b.Add(Tool.Pnt(ShapeCasts.Vertex(ex.Current())));
             b.Enlarge(Tool.Tolerance(ShapeCasts.Vertex(ex.Current())));
@@ -225,7 +227,7 @@ internal static partial class Bounds
 
         var bc = new EdgeCurveAdaptor();
 
-        for (ex.Init(s, ShapeType.Edge); ex.More(); ex.Next())
+        for (ex.Init(s, ShapeKind.Edge); ex.More(); ex.Next())
         {
             Edge edge = ShapeCasts.Edge(ex.Current());
             if (Tool.IsGeometric(edge))
@@ -237,7 +239,7 @@ internal static partial class Bounds
 
         // Add the vertices not in edges
 
-        for (ex.Init(s, ShapeType.Vertex, ShapeType.Edge); ex.More(); ex.Next())
+        for (ex.Init(s, ShapeKind.Vertex, ShapeKind.Edge); ex.More(); ex.Next())
         {
             b.Add(Tool.Pnt(ShapeCasts.Vertex(ex.Current())));
         }
@@ -277,14 +279,16 @@ internal static partial class Bounds
         var bc = new EdgeCurveAdaptor();
         List<Face>? analytic = null, searched = null;
 
-        for (ex.Init(s, ShapeType.Face); ex.More(); ex.Next())
+        for (ex.Init(s, ShapeKind.Face); ex.More(); ex.Next())
         {
             Face f = ShapeCasts.Face(ex.Current());
             // What a face's box reports, however deep, counts the face once (BoxFallbacks)
+            // The face being bounded is this thread's (decision 3074): no parallel loop or task, and no await, while it's
+            // bounded, or its reports from another thread would each count as a face of their own
             using BoxFallbacks.SubjectScope about = BoxFallbacks.About(f.TShape()!);
             t = Tool.Triangulation(f, out l);
             Box locBox = new();
-            if (useTriangulation && t is not null && t.MinMax(ref locBox, l.Transformation))
+            if (useTriangulation && t is not null && t.MinMax(ref locBox, l.Transform))
             {
                 // OCCT adds the face's tolerance whatever useShapeTolerance says (#1698, decision 1779)
                 locBox.Enlarge(t.Deflection() + (useShapeTolerance ? Tool.Tolerance(f) : 0.0));
@@ -299,7 +303,7 @@ internal static partial class Bounds
                     bs.Initialize(f, false);
                     if (EdgesBound(f))
                     {
-                        var ex2 = new Explorer(f, ShapeType.Edge);
+                        var ex2 = new Explorer(f, ShapeKind.Edge);
                         if (!ex2.More())
                         {
                             bs.Initialize(f);
@@ -344,6 +348,8 @@ internal static partial class Bounds
 
         foreach (Face f in (analytic ?? []).Concat(searched ?? []))
         {
+            // The face being bounded is this thread's (decision 3074): no parallel loop or task, and no await, while it's
+            // bounded, or its reports from another thread would each count as a face of their own
             using BoxFallbacks.SubjectScope about = BoxFallbacks.About(f.TShape()!);
             try
             {
@@ -356,7 +362,7 @@ internal static partial class Bounds
         }
 
         // Add the edges not in faces
-        for (ex.Init(s, ShapeType.Edge, ShapeType.Face); ex.More(); ex.Next())
+        for (ex.Init(s, ShapeKind.Edge, ShapeKind.Face); ex.More(); ex.Next())
         {
             Edge e = ShapeCasts.Edge(ex.Current());
             Box locBox = new();
@@ -373,7 +379,7 @@ internal static partial class Bounds
                     }
                     else
                     {
-                        locBox.Add(nodes[i].Transformed(l.Transformation));
+                        locBox.Add(nodes[i].Transformed(l.Transform));
                     }
                 }
 
@@ -395,7 +401,7 @@ internal static partial class Bounds
                         }
                         else
                         {
-                            locBox.Add(t.Node(indices[i]).Transformed(l.Transformation));
+                            locBox.Add(t.Node(indices[i]).Transformed(l.Transform));
                         }
                     }
 
@@ -422,7 +428,7 @@ internal static partial class Bounds
 
         // Add the vertices not in edges
 
-        for (ex.Init(s, ShapeType.Vertex, ShapeType.Edge); ex.More(); ex.Next())
+        for (ex.Init(s, ShapeKind.Vertex, ShapeKind.Edge); ex.More(); ex.Next())
         {
             Box locBox = new();
             Vertex v = ShapeCasts.Vertex(ex.Current());
@@ -569,7 +575,7 @@ internal static partial class Bounds
         // OCCT bounds by them, so their box stays OCCT's to the bit, and every reading AdjustFaceBox compares
         bool skipping = reading != Reading.Every, skipping3d = reading == Reading.Skipping;
         Box sofar = held;
-        for (var ex = new Explorer(f, ShapeType.Edge); ex.More(); ex.Next())
+        for (var ex = new Explorer(f, ShapeKind.Edge); ex.More(); ex.Next())
         {
             Edge e = ShapeCasts.Edge(ex.Current());
             double tol = useShapeTolerance ? Tool.Tolerance(e) : 0.0;
@@ -763,7 +769,7 @@ internal static partial class Bounds
             }
             AddSurface.Add(bs, u1, u2, v1, v2, tol, ref b);
         }
-        for (var ex = new Explorer(f, ShapeType.Edge); ex.More(); ex.Next())
+        for (var ex = new Explorer(f, ShapeKind.Edge); ex.More(); ex.Next())
         {
             Edge edge = ShapeCasts.Edge(ex.Current());
             if (!Tool.Degenerated(edge) && Tool.IsGeometric(edge))
@@ -782,7 +788,7 @@ internal static partial class Bounds
     {
         v1 = double.PositiveInfinity;
         v2 = double.NegativeInfinity;
-        for (var ex = new Explorer(f, ShapeType.Edge); ex.More(); ex.Next())
+        for (var ex = new Explorer(f, ShapeKind.Edge); ex.More(); ex.Next())
         {
             Curve2D? c = Tool.CurveOnSurface(ShapeCasts.Edge(ex.Current()), f, out double t1, out double t2);
             if (c is null)
@@ -817,7 +823,7 @@ internal static partial class Bounds
     {
         double u1 = bas.FirstUParameter(), u2 = bas.LastUParameter(), v1 = bas.FirstVParameter(), v2 = bas.LastVParameter();
         double slack = global::Kerf.Engine.Foundation.Precision.PConfusion();
-        for (var ex = new Explorer(f, ShapeType.Edge); ex.More(); ex.Next())
+        for (var ex = new Explorer(f, ShapeKind.Edge); ex.More(); ex.Next())
         {
             Curve2D? c = Tool.CurveOnSurface(ShapeCasts.Edge(ex.Current()), f, out double t1, out double t2);
             if (c is null)
@@ -955,14 +961,14 @@ internal static partial class Bounds
         switch (s)
         {
             case RevolutionSurface revolution when Untrimmed(revolution.BasisCurve) is LineCurve3D turned:
-                (line, axis) = (turned.Position, revolution.Axis);
+                (line, axis) = (turned.Axis, revolution.Axis);
                 return true;
             case ConicalSurface cone:
             {
-                CoordinateSystem frame = cone.Position;
-                Vector3D x = new(frame.XDirection), z = new(frame.Direction);
-                Vector3D along = x * Math.Sin(cone.SemiAngle) + z * Math.Cos(cone.SemiAngle);
-                line = new Axis3D(frame.Location.Translated(x * cone.RefRadius), new Direction3D(along.X, along.Y, along.Z));
+                CoordinateSystem frame = cone.CoordinateSystem;
+                Vector3D x = new(frame.XDirection), z = new(frame.ZDirection);
+                Vector3D along = x * Math.Sin(cone.SemiAngle.Radians) + z * Math.Cos(cone.SemiAngle.Radians);
+                line = new Axis3D(frame.Origin.Translated(x * cone.ReferenceRadius), new Direction3D(along.X, along.Y, along.Z));
                 axis = frame.Axis;
                 return true;
             }
@@ -995,13 +1001,13 @@ internal static partial class Bounds
     // opposite sides of the basis, so its boundary read one way needn't bound it read the other; its loose box holds both
     private static Apex ApexOf(Surface basis, in Axis3D line, in Axis3D axis, in Face f, bool faceKnown)
     {
-        Vector3D d = new(line.Direction), a = new(axis.Direction), w = new(axis.Location, line.Location);
-        Vector3D n = d.Crossed(a);
+        Vector3D d = new(line.Direction), a = new(axis.Direction), w = new(axis.Origin, line.Origin);
+        Vector3D n = d.Cross(a);
         double scale = Math.Max(1, w.Magnitude);
         if (n.Magnitude <= 1e-12)
         {
             // Parallel: a cylinder, unless the line is the axis itself
-            return w.Crossed(a).Magnitude > 1e-9 * scale ? Apex.None : Apex.Maybe;
+            return w.Cross(a).Magnitude > 1e-9 * scale ? Apex.None : Apex.Maybe;
         }
         if (Math.Abs(w.Dot(n)) > 1e-12 * scale * n.Magnitude)
         {
@@ -1019,7 +1025,7 @@ internal static partial class Bounds
         {
             return Apex.Maybe;
         }
-        return basis is ConicalSurface cone && cone.RefRadius + 0.5 * (v1 + v2) * Math.Sin(cone.SemiAngle) < 0 ? Apex.Maybe : Apex.Off;
+        return basis is ConicalSurface cone && cone.ReferenceRadius + 0.5 * (v1 + v2) * Math.Sin(cone.SemiAngle.Radians) < 0 ? Apex.Maybe : Apex.Off;
     }
 
     // Whether the face lies on an offset of a turned line or a cone whose apex it may reach, where the offset can't be
@@ -1046,7 +1052,7 @@ internal static partial class Bounds
         Face face = f;
         face.Orient(Forward);
         bool any = false;
-        for (var ex = new Explorer(face, ShapeType.Edge); ex.More(); ex.Next())
+        for (var ex = new Explorer(face, ShapeKind.Edge); ex.More(); ex.Next())
         {
             Curve2D? c = Tool.CurveOnSurface(ShapeCasts.Edge(ex.Current()), face, out double t1, out double t2);
             if (c is null)
@@ -1079,7 +1085,7 @@ internal static partial class Bounds
         umin = umax = vmin = vmax = 0.0;
         Face f = ff;
         f.Orient(Forward);
-        var ex = new Explorer(f, ShapeType.Edge);
+        var ex = new Explorer(f, ShapeKind.Edge);
         //
         // Check Natural restriction
         // Kerf (decision 2950): the flag is trusted only where every pcurve lies within its surface's bounds. A face
@@ -1117,7 +1123,7 @@ internal static partial class Bounds
 
                 //
                 c2D.D1((t1 + t2) / 2.0, out Point2D p, out Vector2D aV);
-                double magn = aV.SquareMagnitude;
+                double magn = aV.MagnitudeSquared;
                 if (magn < Constants.Resolution())
                 {
                     break;
@@ -1143,7 +1149,7 @@ internal static partial class Bounds
                 //
                 if (Math.Abs(u - umin) <= tolU || Math.Abs(u - umax) <= tolU)
                 {
-                    double d = dv * aV;
+                    double d = dv.Dot(aV);
                     // Kerf (decision 2747): and the whole pcurve proved on that bound, not only its middle and its
                     // tangent there: a pcurve bulging out and back (an S) through the bound at its middle passed
                     if (1.0 - Math.Abs(d) <= global::Kerf.Engine.Foundation.Precision.PConfusion()
@@ -1162,7 +1168,7 @@ internal static partial class Bounds
                 }
                 else if (Math.Abs(v - vmin) <= tolV || Math.Abs(v - vmax) <= tolV)
                 {
-                    double d = du * aV;
+                    double d = du.Dot(aV);
                     if (1.0 - Math.Abs(d) <= global::Kerf.Engine.Foundation.Precision.PConfusion()
                         && OnBound(c2D, t1, t2, false, Math.Abs(v - vmin) <= tolV ? vmin : vmax, tolV))
                     {
@@ -1206,7 +1212,7 @@ internal static partial class Bounds
             double tolV = Max(bas.VResolution(tol), global::Kerf.Engine.Foundation.Precision.PConfusion());
             double tolUV = Max(tolU, tolV);
             Box2d box = new();
-            ex.Init(f, ShapeType.Edge);
+            ex.Init(f, ShapeKind.Edge);
             for (; ex.More(); ex.Next())
             {
                 Edge e = ShapeCasts.Edge(ex.Current());
@@ -1396,7 +1402,7 @@ internal static partial class Bounds
         }
         if (!placed.IsIdentity)
         {
-            s = (Surface)s.Transformed(placed.Transformation);
+            s = (Surface)s.Transformed(placed.Transform);
         }
         s = Untrimmed(s);
         double offset = 0;
@@ -1405,7 +1411,7 @@ internal static partial class Bounds
             // An offset of a sphere or torus is the sphere or torus it is equivalent to: its radius from the one rule the
             // offset's own evaluation reads (R + d, or R − d where the frame is indirect: a reversed or mirrored one), never
             // a second copy of it. Any other offset is its basis moved along the basis's own normal, as the core bounds it
-            if (o.Surface() is { } equivalent && Untrimmed(equivalent) is SphericalSurface or ToroidalSurface)
+            if (o.EquivalentSurface() is { } equivalent && Untrimmed(equivalent) is SphericalSurface or ToroidalSurface)
             {
                 s = Untrimmed(equivalent);
             }
@@ -1448,9 +1454,9 @@ internal static partial class Bounds
         {
             return false;
         }
-        CoordinateSystem frame = sphere.Position;
-        double a = Coordinate(frame.XDirection, k), b = Coordinate(frame.YDirection, k), c = Coordinate(frame.Direction, k);
-        double centre = Coordinate(frame.Location, k);
+        CoordinateSystem frame = sphere.CoordinateSystem;
+        double a = Coordinate(frame.XDirection, k), b = Coordinate(frame.YDirection, k), c = Coordinate(frame.ZDirection, k);
+        double centre = Coordinate(frame.Origin, k);
         foreach (int s in new[] { -1, 1 })
         {
             double value = centre + s * radius * Math.Sqrt(a * a + b * b + c * c);
@@ -1478,9 +1484,9 @@ internal static partial class Bounds
         {
             return false;
         }
-        CoordinateSystem frame = torus.Position;
-        double a = Coordinate(frame.XDirection, k), b = Coordinate(frame.YDirection, k), c = Coordinate(frame.Direction, k);
-        double centre = Coordinate(frame.Location, k), scale = major + minor + Math.Abs(centre);
+        CoordinateSystem frame = torus.CoordinateSystem;
+        double a = Coordinate(frame.XDirection, k), b = Coordinate(frame.YDirection, k), c = Coordinate(frame.ZDirection, k);
+        double centre = Coordinate(frame.Origin, k), scale = major + minor + Math.Abs(centre);
         double Value(double u, double v) => centre + (major + minor * Math.Cos(v)) * (Math.Cos(u) * a + Math.Sin(u) * b) + minor * Math.Sin(v) * c;
         double rho = Math.Sqrt(a * a + b * b);
         if (rho <= 1e-12)

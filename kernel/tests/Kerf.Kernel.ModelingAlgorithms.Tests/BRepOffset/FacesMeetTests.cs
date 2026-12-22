@@ -13,13 +13,13 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepOffset;
 /// </summary>
 public class FacesMeetTests
 {
-    private static readonly Diagnostic Meet = Diagnostic.Error(OffsetOperations.FacesMeet, "Two faces meet.");
+    private static readonly Diagnostic Meet = Diagnostic.Error(OffsetDiagnostics.FacesMeet, "Two faces meet.");
 
     [Fact]
     public void It_goes_first_only_ahead_of_a_failure_that_says_nothing_was_made()
     {
         // "it made no shape", not done or an unknown error: offset.failed, which says less than this does
-        var none = Diagnostic.Error(OffsetOperations.Failed, "The offset couldn't be built: it made no shape.");
+        var none = Diagnostic.Error(OffsetDiagnostics.Failed, "The offset couldn't be built: it made no shape.");
         Assert.Equal([Meet, none], OffsetOperations.FacesMeetPlaced(Meet, [none]).ToArray());
         // Kerf's own check that what was made isn't valid, as for a result found wrong
         var invalid = Diagnostic.Error(DiagnosticCode.InvalidResult, "The offset's result isn't valid.");

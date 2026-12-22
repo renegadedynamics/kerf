@@ -44,8 +44,8 @@ internal class LibraryMakeEdge : LibraryMakeShape
         Point3D p1, p2;
         p1 = gac.Value(gac.FirstParameter());
         p2 = gac.Value(gac.LastParameter());
-        d1 = p1.SquareDistanceTo(P);
-        d2 = p2.SquareDistanceTo(P);
+        d1 = p1.DistanceSquaredTo(P);
+        d2 = p2.DistanceSquaredTo(P);
         if ((d1 < d2) && (d1 <= eps2))
         {
             p = gac.FirstParameter();
@@ -103,8 +103,8 @@ internal class LibraryMakeEdge : LibraryMakeShape
         Point3D p1, p2;
         p1 = acos.Value(acos.FirstParameter());
         p2 = acos.Value(acos.LastParameter());
-        d1 = p1.SquareDistanceTo(P);
-        d2 = p2.SquareDistanceTo(P);
+        d1 = p1.DistanceSquaredTo(P);
+        d2 = p2.DistanceSquaredTo(P);
         if ((d1 < d2) && (d1 <= eps2))
         {
             p = acos.FirstParameter();
@@ -136,7 +136,7 @@ internal class LibraryMakeEdge : LibraryMakeShape
             if (index != 0)
             {
                 POnCurv poc = extrema.Point(index);
-                if (P.SquareDistanceTo(poc.Value()) <= global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+                if (P.DistanceSquaredTo(poc.Value()) <= global::Kerf.Engine.Foundation.Precision.SquareConfusion())
                 {
                     p = poc.Parameter();
                     return true;
@@ -282,7 +282,7 @@ internal class LibraryMakeEdge : LibraryMakeShape
 
         double p1, p2;
 
-        if (v1.IsNull)
+        if (v1.IsDefault)
         {
             p1 = c.FirstParameter;
         }
@@ -291,7 +291,7 @@ internal class LibraryMakeEdge : LibraryMakeShape
             _error = LibraryEdgeError.PointProjectionFailed;
             return;
         }
-        if (v2.IsNull)
+        if (v2.IsDefault)
         {
             p2 = c.LastParameter;
         }
@@ -418,16 +418,16 @@ internal class LibraryMakeEdge : LibraryMakeShape
         // check if the vertices are on the curve
         if (closed)
         {
-            if (v1.IsNull && v2.IsNull)
+            if (v1.IsDefault && v2.IsDefault)
             {
                 b.MakeVertex(ref v1, P1, preci);
                 v2 = v1;
             }
-            else if (v1.IsNull)
+            else if (v1.IsDefault)
             {
                 v1 = v2;
             }
-            else if (v2.IsNull)
+            else if (v2.IsDefault)
             {
                 v2 = v1;
             }
@@ -459,7 +459,7 @@ internal class LibraryMakeEdge : LibraryMakeShape
 
             if (p1inf)
             {
-                if (!v1.IsNull)
+                if (!v1.IsDefault)
                 {
                     _error = LibraryEdgeError.PointWithInfiniteParameter;
                     return;
@@ -467,7 +467,7 @@ internal class LibraryMakeEdge : LibraryMakeShape
             }
             else
             {
-                if (v1.IsNull)
+                if (v1.IsDefault)
                 {
                     b.MakeVertex(ref v1, P1, preci);
                 }
@@ -480,7 +480,7 @@ internal class LibraryMakeEdge : LibraryMakeShape
 
             if (p2inf)
             {
-                if (!v2.IsNull)
+                if (!v2.IsDefault)
                 {
                     _error = LibraryEdgeError.PointWithInfiniteParameter;
                     return;
@@ -488,7 +488,7 @@ internal class LibraryMakeEdge : LibraryMakeShape
             }
             else
             {
-                if (v2.IsNull)
+                if (v2.IsDefault)
                 {
                     b.MakeVertex(ref v2, P2, preci);
                 }
@@ -510,11 +510,11 @@ internal class LibraryMakeEdge : LibraryMakeShape
         // the same: MakeEdge gives a new TShape with the identity location, FORWARD.
         Edge e = new();
         b.MakeEdge(ref e, c, preci);
-        if (!v1.IsNull)
+        if (!v1.IsDefault)
         {
             b.Add(e, v1);
         }
-        if (!v2.IsNull)
+        if (!v2.IsDefault)
         {
             b.Add(e, v2);
         }
@@ -563,7 +563,7 @@ internal class LibraryMakeEdge : LibraryMakeShape
 
         double p1, p2;
 
-        if (v1.IsNull)
+        if (v1.IsDefault)
         {
             p1 = c.FirstParameter;
         }
@@ -572,7 +572,7 @@ internal class LibraryMakeEdge : LibraryMakeShape
             _error = LibraryEdgeError.PointProjectionFailed;
             return;
         }
-        if (v2.IsNull)
+        if (v2.IsDefault)
         {
             p2 = c.LastParameter;
         }
@@ -699,16 +699,16 @@ internal class LibraryMakeEdge : LibraryMakeShape
         // check if the vertices are on the curve
         if (closed)
         {
-            if (v1.IsNull && v2.IsNull)
+            if (v1.IsDefault && v2.IsDefault)
             {
                 b.MakeVertex(ref v1, P1, preci);
                 v2 = v1;
             }
-            else if (v1.IsNull)
+            else if (v1.IsDefault)
             {
                 v1 = v2;
             }
-            else if (v2.IsNull)
+            else if (v2.IsDefault)
             {
                 v2 = v1;
             }
@@ -732,7 +732,7 @@ internal class LibraryMakeEdge : LibraryMakeShape
 
             if (p1inf)
             {
-                if (!v1.IsNull)
+                if (!v1.IsDefault)
                 {
                     _error = LibraryEdgeError.PointWithInfiniteParameter;
                     return;
@@ -740,7 +740,7 @@ internal class LibraryMakeEdge : LibraryMakeShape
             }
             else
             {
-                if (v1.IsNull)
+                if (v1.IsDefault)
                 {
                     b.MakeVertex(ref v1, P1, preci);
                 }
@@ -753,7 +753,7 @@ internal class LibraryMakeEdge : LibraryMakeShape
 
             if (p2inf)
             {
-                if (!v2.IsNull)
+                if (!v2.IsDefault)
                 {
                     _error = LibraryEdgeError.PointWithInfiniteParameter;
                     return;
@@ -761,7 +761,7 @@ internal class LibraryMakeEdge : LibraryMakeShape
             }
             else
             {
-                if (v2.IsNull)
+                if (v2.IsDefault)
                 {
                     b.MakeVertex(ref v2, P2, preci);
                 }
@@ -783,11 +783,11 @@ internal class LibraryMakeEdge : LibraryMakeShape
         b.MakeEdge(ref e);
         b.UpdateEdge(e, c, s, new Placement(), preci);
 
-        if (!v1.IsNull)
+        if (!v1.IsDefault)
         {
             b.Add(e, v1);
         }
-        if (!v2.IsNull)
+        if (!v2.IsDefault)
         {
             b.Add(e, v2);
         }

@@ -26,7 +26,7 @@ internal static class IntSurf
         // Compute the mixed product of normal, tangent 1, tangent 2
         // to get the type of transition.
 
-        Vector3D pvect = tgSecond.Crossed(tgFirst);
+        Vector3D pvect = tgSecond.Cross(tgFirst);
 
         double nTgSecond = tgSecond.Magnitude;
         double nTgFirst = tgFirst.Magnitude;

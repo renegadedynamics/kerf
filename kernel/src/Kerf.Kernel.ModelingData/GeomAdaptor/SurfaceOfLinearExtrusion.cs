@@ -267,7 +267,7 @@ internal class SurfaceOfLinearExtrusion : SurfaceAdaptor
         {
             double prm = uFirst + (i - 1) * deltau;
             _basisCurve.D1(prm, out p, out d1u);
-            newZ = d1u.Normalized().Crossed(new Vector3D(_direction));
+            newZ = d1u.Normalized().Cross(new Vector3D(_direction));
             if (newZ.Magnitude > 1.0e-12)
             {
                 break;
@@ -287,7 +287,7 @@ internal class SurfaceOfLinearExtrusion : SurfaceAdaptor
         Standard_NoSuchObject_Raise_if(GetType() != global::Kerf.Geometry.SurfaceKind.Cylinder, "GeomAdaptor_SurfaceOfLinearExtrusion::Cylinder");
 
         Circle3D c = _basisCurve!.Circle();
-        CoordinateSystem ax3 = new CoordinateSystem(c.Position);
+        CoordinateSystem ax3 = new CoordinateSystem(c.Frame);
         if (_direction.Dot((c.Axis).Direction) < 0.0)
         {
             ax3 = ax3.ZReversed();

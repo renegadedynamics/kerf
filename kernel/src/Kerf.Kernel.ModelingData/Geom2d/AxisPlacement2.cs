@@ -33,7 +33,7 @@ internal class AxisPlacement2 : Geometry2D
     public Direction2D Direction() => _axis.Direction;
 
     /// <summary>The origin.</summary>
-    public Point2D Location() => _axis.Location;
+    public Point2D Location() => _axis.Origin;
 
     /// <summary>Reverses the direction in place.</summary>
     internal void Reverse()
@@ -67,7 +67,7 @@ internal class AxisPlacement2 : Geometry2D
     internal void SetLocation(in Point2D p)
     {
         CheckMutable();
-        _axis = _axis.WithLocation(p);
+        _axis = _axis.WithOrigin(p);
     }
 
     internal void SetDirection(in Direction2D v)
@@ -77,7 +77,7 @@ internal class AxisPlacement2 : Geometry2D
     }
 
     /// <summary>The angle, in [-PI, PI], between the directions of this axis and Other.</summary>
-    public double Angle(AxisPlacement2 other) => _axis.AngleTo(other.Ax2d());
+    public double Angle(AxisPlacement2 other) => _axis.AngleRadiansTo(other.Ax2d());
 
     // Non-mutating twins of the Set methods (Kerf)
 

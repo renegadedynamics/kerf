@@ -52,7 +52,7 @@ internal static class Healing
                 aReader.TransferRoots();
                 aShape = aReader.OneShape();
             });
-            if (aShape.IsNull)
+            if (aShape.IsDefault)
             {
                 continue;
             }

@@ -48,7 +48,7 @@ internal static class EngineShapes
 
         public long Of(Shape shape)
         {
-            if (!shape.IsNull)
+            if (!shape.IsDefault)
                 Visit(shape);
             return _bytes;
         }
@@ -96,8 +96,8 @@ internal static class EngineShapes
             _bytes += 80;
             switch (c)
             {
-                case BSplineCurve3D b: _bytes += 32L * b.PoleCount + 12L * b.KnotCount; break;
-                case BezierCurve3D z: _bytes += 32L * z.PoleCount; break;
+                case BSplineCurve3D b: _bytes += 32L * b.ControlPointCount + 12L * b.KnotCount; break;
+                case BezierCurve3D z: _bytes += 32L * z.ControlPointCount; break;
                 case TrimmedCurve3D t: Curve(t.BasisCurve); break;
                 case OffsetCurve3D o: Curve(o.BasisCurve); break;
             }
@@ -110,8 +110,8 @@ internal static class EngineShapes
             _bytes += 64;
             switch (c)
             {
-                case BSplineCurve2D b: _bytes += 24L * b.PoleCount + 12L * b.KnotCount; break;
-                case BezierCurve2D z: _bytes += 24L * z.PoleCount; break;
+                case BSplineCurve2D b: _bytes += 24L * b.ControlPointCount + 12L * b.KnotCount; break;
+                case BezierCurve2D z: _bytes += 24L * z.ControlPointCount; break;
                 case TrimmedCurve2D t: Curve2d(t.BasisCurve); break;
                 case OffsetCurve2D o: Curve2d(o.BasisCurve); break;
             }
@@ -124,8 +124,8 @@ internal static class EngineShapes
             _bytes += 120;
             switch (s)
             {
-                case BSplineSurface b: _bytes += 32L * b.UPoleCount * b.VPoleCount + 12L * (b.UKnotCount + b.VKnotCount); break;
-                case BezierSurface z: _bytes += 32L * z.UPoleCount * z.VPoleCount; break;
+                case BSplineSurface b: _bytes += 32L * b.UControlPointCount * b.VControlPointCount + 12L * (b.UKnotCount + b.VKnotCount); break;
+                case BezierSurface z: _bytes += 32L * z.UControlPointCount * z.VControlPointCount; break;
                 case TrimmedSurface t: Surface(t.BasisSurface); break;
                 case OffsetSurface o: Surface(o.BasisSurface); break;
                 case SweptSurface w: Curve(w.BasisCurve); break;

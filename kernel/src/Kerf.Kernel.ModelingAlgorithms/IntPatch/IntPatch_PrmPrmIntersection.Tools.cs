@@ -68,8 +68,8 @@ internal partial class PrmPrmIntersection
                     {
                         if (pntDMin > tDistance && tDistance > global::Kerf.Engine.Foundation.Precision.PConfusion())
                         {
-                            double sqDist1 = pcs1.SquareDistanceTo(pts1),
-                                   sqDist2 = pcs2.SquareDistanceTo(pts2);
+                            double sqDist1 = pcs1.DistanceSquaredTo(pts1),
+                                   sqDist2 = pcs2.DistanceSquaredTo(pts2);
                             if ((sqDist1 < rmaxS1 * rmaxS1) && (sqDist2 < rmaxS2 * rmaxS2))
                             {
                                 pntDMin = tDistance;
@@ -294,10 +294,10 @@ internal partial class PrmPrmIntersection
                 poly1.Parameters(pt1, out ua, out va);
                 poly1.Parameters(pt2, out ub, out vb);
                 poly1.Parameters(pt3, out uc, out vc);
-                Vector3D normale = new Vector3D(pa, pb).Crossed(new Vector3D(pa, pc));
-                cc = (new Vector3D(pa, pb).Crossed(new Vector3D(pa, p))).Dot(normale);
-                ca = (new Vector3D(pb, pc).Crossed(new Vector3D(pb, p))).Dot(normale);
-                cb = (new Vector3D(pc, pa).Crossed(new Vector3D(pc, p))).Dot(normale);
+                Vector3D normale = new Vector3D(pa, pb).Cross(new Vector3D(pa, pc));
+                cc = (new Vector3D(pa, pb).Cross(new Vector3D(pa, p))).Dot(normale);
+                ca = (new Vector3D(pb, pc).Cross(new Vector3D(pb, p))).Dot(normale);
+                cb = (new Vector3D(pc, pa).Cross(new Vector3D(pc, p))).Dot(normale);
                 cabc = ca + cb + cc;
 
                 ca /= cabc;
@@ -341,10 +341,10 @@ internal partial class PrmPrmIntersection
                 poly2.Parameters(pt1, out ua, out va);
                 poly2.Parameters(pt2, out ub, out vb);
                 poly2.Parameters(pt3, out uc, out vc);
-                Vector3D normale = new Vector3D(pa, pb).Crossed(new Vector3D(pa, pc));
-                cc = (new Vector3D(pa, pb).Crossed(new Vector3D(pa, p))).Dot(normale);
-                ca = (new Vector3D(pb, pc).Crossed(new Vector3D(pb, p))).Dot(normale);
-                cb = (new Vector3D(pc, pa).Crossed(new Vector3D(pc, p))).Dot(normale);
+                Vector3D normale = new Vector3D(pa, pb).Cross(new Vector3D(pa, pc));
+                cc = (new Vector3D(pa, pb).Cross(new Vector3D(pa, p))).Dot(normale);
+                ca = (new Vector3D(pb, pc).Cross(new Vector3D(pb, p))).Dot(normale);
+                cb = (new Vector3D(pc, pa).Cross(new Vector3D(pc, p))).Dot(normale);
                 cabc = ca + cb + cc;
 
                 ca /= cabc;
@@ -597,8 +597,8 @@ internal partial class PrmPrmIntersection
                 }
                 else
                 {
-                    double dab = pa.SquareDistanceTo(pb);
-                    double dap = pa.SquareDistanceTo(pStart);
+                    double dab = pa.DistanceSquaredTo(pb);
+                    double dap = pa.DistanceSquaredTo(pStart);
 
                     if (dap < dab)
                     {
@@ -606,7 +606,7 @@ internal partial class PrmPrmIntersection
                     }
                     else
                     {
-                        double dbp = pb.SquareDistanceTo(pStart);
+                        double dbp = pb.DistanceSquaredTo(pStart);
 
                         if (dbp < dab)
                         {

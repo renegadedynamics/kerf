@@ -106,7 +106,7 @@ internal class ExtendWireData : Transient
             }
 
             // chainage? Si pas bon et chained False on repart sur WireExplorer
-            if (!vlast.IsNull && !vlast.IsSame(v1) && manifoldMode)
+            if (!vlast.IsDefault && !vlast.IsSame(v1) && manifoldMode)
             {
                 ok = false;
                 if (!chained)
@@ -272,7 +272,7 @@ internal class ExtendWireData : Transient
             return;
         }
 
-        if (edge.IsNull)
+        if (edge.IsDefault)
         {
             return;
         }
@@ -292,7 +292,7 @@ internal class ExtendWireData : Transient
     /// <summary>Adds the edges of a wire, in their stored order, as <see cref="Add(in Edge, int)"/>.</summary>
     public void Add(in Wire wire, int atnum = 0)
     {
-        if (wire.IsNull)
+        if (wire.IsDefault)
         {
             return;
         }
@@ -400,11 +400,11 @@ internal class ExtendWireData : Transient
     /// <summary>Adds an edge or the edges of a wire; other shapes are ignored.</summary>
     public void Add(in Shape shape, int atnum = 0)
     {
-        if (shape.Type == global::Kerf.Topology.ShapeType.Edge)
+        if (shape.Type == global::Kerf.Topology.ShapeKind.Edge)
         {
             Add(ShapeCasts.Edge(shape), atnum);
         }
-        else if (shape.Type == global::Kerf.Topology.ShapeType.Wire)
+        else if (shape.Type == global::Kerf.Topology.ShapeKind.Wire)
         {
             Add(ShapeCasts.Wire(shape), atnum);
         }
@@ -416,7 +416,7 @@ internal class ExtendWireData : Transient
     /// </summary>
     public void AddOriented(in Edge edge, int mode)
     {
-        if (edge.IsNull || mode < 0)
+        if (edge.IsDefault || mode < 0)
         {
             return;
         }
@@ -433,7 +433,7 @@ internal class ExtendWireData : Transient
     /// <summary>Adds the edges of a wire, as <see cref="AddOriented(in Edge, int)"/>.</summary>
     public void AddOriented(in Wire wire, int mode)
     {
-        if (wire.IsNull || mode < 0)
+        if (wire.IsDefault || mode < 0)
         {
             return;
         }
@@ -450,11 +450,11 @@ internal class ExtendWireData : Transient
     /// <summary>Adds an edge or the edges of a wire, as <see cref="AddOriented(in Edge, int)"/>.</summary>
     public void AddOriented(in Shape shape, int mode)
     {
-        if (shape.Type == global::Kerf.Topology.ShapeType.Edge)
+        if (shape.Type == global::Kerf.Topology.ShapeKind.Edge)
         {
             AddOriented(ShapeCasts.Edge(shape), mode);
         }
-        else if (shape.Type == global::Kerf.Topology.ShapeType.Wire)
+        else if (shape.Type == global::Kerf.Topology.ShapeKind.Wire)
         {
             AddOriented(ShapeCasts.Wire(shape), mode);
         }
@@ -535,7 +535,7 @@ internal class ExtendWireData : Transient
     private static void SwapSeam(in Shape s, in Face f)
     {
         Edge e = ShapeCasts.Edge(s);
-        if (e.IsNull || f.IsNull)
+        if (e.IsDefault || f.IsDefault)
         {
             return;
         }
@@ -578,7 +578,7 @@ internal class ExtendWireData : Transient
     internal void Reverse(in Face face)
     {
         Reverse();
-        if (face.IsNull)
+        if (face.IsDefault)
         {
             return;
         }
@@ -746,7 +746,7 @@ internal class ExtendWireData : Transient
         if (ismanifold)
         {
             Exploration.Vertices(w, out Vertex vf, out Vertex vl);
-            if (!vf.IsNull && !vl.IsNull && vf.IsSame(vl))
+            if (!vf.IsDefault && !vl.IsDefault && vf.IsSame(vl))
             {
                 w.Closed(true);
             }
@@ -768,7 +768,7 @@ internal class ExtendWireData : Transient
     public Wire WireAPIMake()
     {
         Wire w = InternalWireAPIMake();
-        if (!w.IsNull)
+        if (!w.IsDefault)
         {
             w.TShape()!.FreezeGraph();
         }

@@ -27,7 +27,7 @@ internal static partial class BrepTools
     internal static Shape CopyForWrite(in Shape shape, out History history, bool copyMesh = true)
     {
         history = new History();
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return new Shape();
         }
@@ -41,7 +41,7 @@ internal static partial class BrepTools
         {
             Shape s = map[i];
             Shape newS = modifier.InternalModifiedShape(s);
-            if (copyMesh && s.Type == ShapeType.Face && !ReferenceEquals(s.TShape(), newS.TShape()))
+            if (copyMesh && s.Type == ShapeKind.Face && !ReferenceEquals(s.TShape(), newS.TShape()))
             {
                 BrepTFace tf = (BrepTFace)s.TShape()!;
                 if (tf.TriangulationCount > 1)
@@ -62,7 +62,7 @@ internal static partial class BrepTools
     private static Shape OnCopy(in Shape shape, Action<Shape> operation, out History history)
     {
         Shape copy = CopyForWrite(shape, out history);
-        if (copy.IsNull)
+        if (copy.IsDefault)
         {
             return copy;
         }

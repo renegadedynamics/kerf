@@ -83,7 +83,7 @@ internal class SurfPointEvolRadInv : SurfPointFuncInv
 
         _surf.D2(x[2], x[3], out Point3D pts, out Vector3D d1u, out Vector3D d1v, out Vector3D d2u, out Vector3D d2v,
                  out Vector3D duv);
-        Vector3D nsurf = d1u.Crossed(d1v);
+        Vector3D nsurf = d1u.Cross(d1v);
         double invnorm = ConstRad.InverseNorm(nsurf);
         Vector3D nn = invnorm * nsurf;
         Point3D center = pts.Translated(-_ray * nn);
@@ -91,7 +91,7 @@ internal class SurfPointEvolRadInv : SurfPointFuncInv
 
         f[1] = (nplan.XYZ().Dot(pts.XYZ()) + nplan.XYZ().Dot(_point.XYZ())) / 2 + theD;
         f[2] = corde.Dot(_tangent);
-        f[3] = corde.SquareMagnitude - _ray * _ray;
+        f[3] = corde.MagnitudeSquared - _ray * _ray;
         if (order == 0 || d is null)
         {
             return;
@@ -105,8 +105,8 @@ internal class SurfPointEvolRadInv : SurfPointFuncInv
         d[3, 1] = -2 * dray * corde.Dot(nn) - 2 * _ray * dray;
 
         // In u and v: the surface's point and its reversed unit normal.
-        Vector3D dcu = d1u - _ray * ConstRad.UnitNormalD1(nn, invnorm, d2u.Crossed(d1v).Added(d1u.Crossed(duv)));
-        Vector3D dcv = d1v - _ray * ConstRad.UnitNormalD1(nn, invnorm, duv.Crossed(d1v).Added(d1u.Crossed(d2v)));
+        Vector3D dcu = d1u - _ray * ConstRad.UnitNormalD1(nn, invnorm, d2u.Cross(d1v).Added(d1u.Cross(duv)));
+        Vector3D dcv = d1v - _ray * ConstRad.UnitNormalD1(nn, invnorm, duv.Cross(d1v).Added(d1u.Cross(d2v)));
         d[1, 2] = nplan.Dot(d1u) / 2;
         d[1, 3] = nplan.Dot(d1v) / 2;
         d[2, 2] = dcu.Dot(_tangent);

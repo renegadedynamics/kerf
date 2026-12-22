@@ -312,7 +312,7 @@ public class ShapeConstruct_ProjectCurveOnSurfaceTest
     {
         double aRadius = 5.0;
         double aSemiAngle = Math.PI / 6.0; // 30 degrees
-        ConicalSurface aCone = new(new CoordinateSystem(new Frame3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1))), aSemiAngle, aRadius);
+        ConicalSurface aCone = new(new CoordinateSystem(new Frame3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1))), Angle.FromRadians(aSemiAngle), aRadius);
 
         // Circle at height Z=5, radius increases with height
         double aZ = 5.0;
@@ -945,12 +945,12 @@ public class ShapeConstruct_ProjectCurveOnSurfaceTest
         BSplineSurface aSurface = new(aPoles, aUKnots, aVKnots, aUMults, aVMults, 3, 3, true, false);
         foreach (bool toExchange in new[] { false, true })
         {
-            BSplineSurface aSurf = toExchange ? aSurface.ExchangedUV() : aSurface;
+            BSplineSurface aSurf = toExchange ? aSurface.SwappedUV() : aSurface;
             foreach (double aBoundary in new[] { 2.0, 10.0 })
             {
                 foreach (bool toReverse in new[] { false, true })
                 {
-                    Curve3D aCurve = toExchange ? aSurf.VIso(aBoundary) : aSurf.UIso(aBoundary);
+                    Curve3D aCurve = toExchange ? aSurf.VIsoCurve(aBoundary) : aSurf.UIsoCurve(aBoundary);
                     if (toReverse)
                     {
                         aCurve = aCurve.Reversed();

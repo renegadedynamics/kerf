@@ -8,7 +8,7 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -33,7 +33,7 @@ public class ShapeFix_EdgeConnectTests
     private static List<Edge> Edges(in Shape theShape)
     {
         var aList = new List<Edge>();
-        for (var anExp = new Explorer(theShape, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theShape, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             aList.Add(ShapeCasts.Edge(anExp.Current()));
         }
@@ -105,7 +105,7 @@ public class ShapeFix_EdgeConnectTests
 
         aSnap.AssertUnchanged(aWire);
         var aVertices = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(aResult, ShapeType.Vertex, aVertices);
+        Exploration.MapShapes(aResult, ShapeKind.Vertex, aVertices);
         Assert.Equal(3, aVertices.Count);
         Assert.True(Tool.IsClosed(aResult));
     }

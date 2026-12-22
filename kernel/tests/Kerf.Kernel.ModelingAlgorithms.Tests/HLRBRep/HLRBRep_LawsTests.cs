@@ -31,7 +31,7 @@ public class HLRBRep_LawsTests
 
     private static double Length(in Shape theShape)
     {
-        if (theShape.IsNull)
+        if (theShape.IsDefault)
         {
             return 0;
         }
@@ -326,7 +326,7 @@ public class HLRBRep_LawsTests
         // a box with a rounded edge: the fillet's boundaries are G1, not sharp
         Shape aBox = new MakeBox(10, 10, 10).Shape();
         var aFillet = new Kerf.Engine.Fillets.Api.MakeFillet(aBox);
-        for (var anExp = new Explorer(aBox, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aBox, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Edge anEdge = ShapeCasts.Edge(anExp.Current());
             Exploration.Vertices(anEdge, out Vertex aV1, out Vertex aV2);

@@ -27,11 +27,11 @@ public class SearchCreditTests(ITestOutputHelper output)
         Result<DistanceResult> measured = MeasureOperations.Distance(c.A(), c.B());
         Assert.True(measured.IsSuccess);
         DistanceResult d = measured.Value;
-        output.WriteLine($"{name}: value {d.Value:R}, truth {truth:R}, allowance {d.Allowance:G3}, warnings {measured.Diagnostics.Length}");
+        output.WriteLine($"{name}: value {d.Value:R}, truth {truth:R}, allowance {d.Uncertainty:G3}, warnings {measured.Diagnostics.Length}");
         // The value is a pair of the shapes' points, so no nearer than the truth (the reference's refinement is as exact
         // as its doubles); and the allowance is what was proved, so the truth is no nearer than the value less it
         Assert.True(d.Value >= truth - 1e-9, $"{name}: the value {d.Value:R} is below the truth {truth:R}");
-        Assert.True(d.Value - d.Allowance <= truth + Slack(c), $"{name}: {d.Value:R} less {d.Allowance:G3} is above the truth {truth:R}");
+        Assert.True(d.Value - d.Uncertainty <= truth + Slack(c), $"{name}: {d.Value:R} less {d.Uncertainty:G3} is above the truth {truth:R}");
         foreach (Diagnostic warning in measured.Diagnostics)
         {
             output.WriteLine($"  {warning.Code}: {warning.Message}");
@@ -52,14 +52,14 @@ public class SearchCreditTests(ITestOutputHelper output)
 
         static (Shape Shape, Reference Ref)? One(Shape s, Reference r)
         {
-            if (s.Type == ShapeType.Solid)
+            if (s.Type == ShapeKind.Solid)
             {
                 var faces = s.Faces();
-                var sides = faces.Count == 1 ? faces : [.. faces.Where(f => f.GeomType is GeomType.Cylinder or GeomType.Cone)];
+                var sides = faces.Count == 1 ? faces : [.. faces.Where(f => f.GeometryKind is GeometryKind.Cylinder or GeometryKind.Cone)];
                 return sides.Count == 1 ? ((Shape)sides[0], new Reference([r.Patches[0]])) : null;
             }
 
-            return s.Type is ShapeType.Face or ShapeType.Edge ? (s, r) : null;
+            return s.Type is ShapeKind.Face or ShapeKind.Edge ? (s, r) : null;
         }
     }
 
@@ -68,8 +68,8 @@ public class SearchCreditTests(ITestOutputHelper output)
     private static bool Inside(double[] at, Shape a, Shape b)
     {
         static bool In(double x) => x > 1e-4 && x < 1 - 1e-4;
-        bool insideA = a.Type == ShapeType.Edge ? In(at[0]) : In(at[0]) && In(at[1]);
-        bool insideB = b.Type == ShapeType.Edge ? In(at[2]) : In(at[2]) && In(at[3]);
+        bool insideA = a.Type == ShapeKind.Edge ? In(at[0]) : In(at[0]) && In(at[1]);
+        bool insideB = b.Type == ShapeKind.Edge ? In(at[2]) : In(at[2]) && In(at[3]);
         return insideA && insideB;
     }
 
@@ -111,7 +111,7 @@ public class SearchCreditTests(ITestOutputHelper output)
         // Decision 2853: a vertex against an edge that is no line or circle, OCCT's sampled extrema refined, is searched
         // along the edge; its floor is no further than the curve's nearest point, and within the tolerance of it
         Point3D[] poles = [new(-1, 0, 0), new(0, 0.4, 0.3), new(1, -0.2, 0.1), new(2, 0.5, 0)];
-        Edge edge = Edge.MakeBezier(poles);
+        Edge edge = new Bezier(poles).Edge;
         var point = new Point3D(x, y, z);
         double truth = Reference.Distance(Reference.Of((_, _) => point), Reference.Of((s, _) => Casteljau(poles, s)));
         var found = PairNearest.PointFloor(point, edge, truth + 1e-3, Tolerance);
@@ -129,8 +129,8 @@ public class SearchCreditTests(ITestOutputHelper output)
         // where the share gave a thousandth of the distance (decision 2854's tightening)
         CreditCase c = SearchCreditCases.All.Single(x => x.Name == "bezier-bezier");
         DistanceResult d = MeasureOperations.Distance(c.A(), c.B()).Value;
-        Assert.InRange(d.Allowance, 0, 1e-6);
-        Assert.True(d.Allowance < 1e-3 * d.Value / 10, $"the allowance {d.Allowance:G3} is the share's of {d.Value:G6}");
+        Assert.InRange(d.Uncertainty, 0, 1e-6);
+        Assert.True(d.Uncertainty < 1e-3 * d.Value / 10, $"the allowance {d.Uncertainty:G3} is the share's of {d.Value:G6}");
     }
 
     [Fact]
@@ -141,21 +141,21 @@ public class SearchCreditTests(ITestOutputHelper output)
         // the review's M3, misses it). Faces with curved trims: a plate's top with a round hole (twice, the second turned), the
         // hole's own side, a cylinder's side drilled
         // across (B-spline pcurves), a cylinder's side with a window, a sphere with a bite
-        Shape plate = Solid.MakeBox(4, 4, 1) - Solid.MakeCylinder(0.5, 1, new Plane(new Point3D(2, 2, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)));
+        Shape plate = global::Kerf.Construction.Primitives.Box(4, 4, 1).Value.Shape - global::Kerf.Construction.Primitives.Cylinder(0.5, 1, Frame3D.At(new Point3D(2, 2, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))).Value.Shape;
         // The hole's circle started 0.3 rad off the plate's axes, so its pieces' ends miss its extremes and an arc between
         // them bulges past its ends' box
-        Shape turned = Solid.MakeBox(4, 4, 1) - Solid.MakeCylinder(0.5, 1, new Plane(new Point3D(2, 2, 0), new Vector3D(Math.Cos(0.3), Math.Sin(0.3), 0), new Vector3D(0, 0, 1)));
-        Shape drilled = Solid.MakeCylinder(1, 3) - Solid.MakeCylinder(0.3, 3, new Plane(new Point3D(-1.5, 0, 1.5), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0)));
-        Shape windowed = Solid.MakeCylinder(1, 3) - Solid.MakeBox(1.5, 1.95, 1, new Plane(new Point3D(0.5, 0.05, 1), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)));
-        Shape bitten = Solid.MakeSphere(1) - Solid.MakeBox(2, 3, 3, new Plane(new Point3D(0.2, -1.5, -1.5), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)));
+        Shape turned = global::Kerf.Construction.Primitives.Box(4, 4, 1).Value.Shape - global::Kerf.Construction.Primitives.Cylinder(0.5, 1, Frame3D.At(new Point3D(2, 2, 0), new Vector3D(Math.Cos(0.3), Math.Sin(0.3), 0), new Vector3D(0, 0, 1))).Value.Shape;
+        Shape drilled = global::Kerf.Construction.Primitives.Cylinder(1, 3).Value.Shape - global::Kerf.Construction.Primitives.Cylinder(0.3, 3, Frame3D.At(new Point3D(-1.5, 0, 1.5), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0))).Value.Shape;
+        Shape windowed = global::Kerf.Construction.Primitives.Cylinder(1, 3).Value.Shape - global::Kerf.Construction.Primitives.Box(1.5, 1.95, 1, Frame3D.At(new Point3D(0.5, 0.05, 1), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))).Value.Shape;
+        Shape bitten = global::Kerf.Construction.Primitives.Sphere(1).Value.Shape - global::Kerf.Construction.Primitives.Box(2, 3, 3, Frame3D.At(new Point3D(0.2, -1.5, -1.5), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))).Value.Shape;
         Face[] faces =
         [
-            plate.Faces().Where(f => f.GeomType == GeomType.Plane).OrderByDescending(f => f.Center().Z).First(),
-            turned.Faces().Where(f => f.GeomType == GeomType.Plane).OrderByDescending(f => f.Center().Z).First(),
-            turned.Faces().First(f => f.GeomType == GeomType.Cylinder),
-            drilled.Faces().Where(f => f.GeomType == GeomType.Cylinder).OrderByDescending(f => f.Area).First(),
-            windowed.Faces().First(f => f.GeomType == GeomType.Cylinder),
-            bitten.Faces().First(f => f.GeomType == GeomType.Sphere),
+            plate.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).OrderByDescending(f => f.Center().Z).First(),
+            turned.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).OrderByDescending(f => f.Center().Z).First(),
+            turned.Faces().First(f => f.GeometryKind == GeometryKind.Cylinder),
+            drilled.Faces().Where(f => f.GeometryKind == GeometryKind.Cylinder).OrderByDescending(f => f.Area).First(),
+            windowed.Faces().First(f => f.GeometryKind == GeometryKind.Cylinder),
+            bitten.Faces().First(f => f.GeometryKind == GeometryKind.Sphere),
         ];
         int samples = 0;
         foreach (Face face in faces)
@@ -170,7 +170,7 @@ public class SearchCreditTests(ITestOutputHelper output)
                 {
                     var p = curve.Evaluate(first + (last - first) * k / 4000);
                     Assert.True(boxes.Any(b => p.X >= b.U0 && p.X <= b.U1 && p.Y >= b.V0 && p.Y <= b.V1),
-                                $"{face.GeomType}: the pcurve's point ({p.X:R}, {p.Y:R}) is in none of its boxes");
+                                $"{face.GeometryKind}: the pcurve's point ({p.X:R}, {p.Y:R}) is in none of its boxes");
                     samples++;
                 }
             }

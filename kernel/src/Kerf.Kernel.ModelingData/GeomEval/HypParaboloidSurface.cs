@@ -24,7 +24,7 @@ internal sealed class HypParaboloidSurface : ElementarySurface
 
     /// <summary>Creates a hyperbolic paraboloid with the given local coordinate system and semi-axes.</summary>
     /// <exception cref="ConstructionErrorException">theA &lt;= 0 or theB &lt;= 0.</exception>
-    public HypParaboloidSurface(in CoordinateSystem position, double a, double b)
+    public HypParaboloidSurface(in CoordinateSystem coordinateSystem, double a, double b)
     {
         _a = a;
         _b = b;
@@ -36,7 +36,7 @@ internal sealed class HypParaboloidSurface : ElementarySurface
         {
             throw new ConstructionErrorException("GeomEval_HypParaboloidSurface: semi-axis B must be > 0");
         }
-        _pos = position;
+        _pos = coordinateSystem;
     }
 
     /// <summary>The semi-axis length A.</summary>
@@ -131,23 +131,23 @@ internal sealed class HypParaboloidSurface : ElementarySurface
     public override bool IsVPeriodic => false;
 
     /// <summary>Not supported: throws <see cref="MethodNotImplementedException"/>.</summary>
-    public override Curve3D UIso(double u)
+    public override Curve3D UIsoCurve(double u)
     {
         throw new MethodNotImplementedException("GeomEval_HypParaboloidSurface::UIso");
     }
 
     /// <summary>Not supported: throws <see cref="MethodNotImplementedException"/>.</summary>
-    public override Curve3D VIso(double v)
+    public override Curve3D VIsoCurve(double v)
     {
         throw new MethodNotImplementedException("GeomEval_HypParaboloidSurface::VIso");
     }
 
     internal override Point3D EvalD0(double u, double v)
     {
-        Point3D o = _pos.Location;
+        Point3D o = _pos.Origin;
         Direction3D xDir = _pos.XDirection;
         Direction3D yDir = _pos.YDirection;
-        Direction3D zDir = _pos.Direction;
+        Direction3D zDir = _pos.ZDirection;
 
         double a2 = _a * _a;
         double b2 = _b * _b;
@@ -160,10 +160,10 @@ internal sealed class HypParaboloidSurface : ElementarySurface
 
     internal override ResD1 EvalD1(double u, double v)
     {
-        Point3D o = _pos.Location;
+        Point3D o = _pos.Origin;
         Direction3D xDir = _pos.XDirection;
         Direction3D yDir = _pos.YDirection;
-        Direction3D zDir = _pos.Direction;
+        Direction3D zDir = _pos.ZDirection;
 
         double a2 = _a * _a;
         double b2 = _b * _b;
@@ -193,10 +193,10 @@ internal sealed class HypParaboloidSurface : ElementarySurface
 
     internal override ResD2 EvalD2(double u, double v)
     {
-        Point3D o = _pos.Location;
+        Point3D o = _pos.Origin;
         Direction3D xDir = _pos.XDirection;
         Direction3D yDir = _pos.YDirection;
-        Direction3D zDir = _pos.Direction;
+        Direction3D zDir = _pos.ZDirection;
 
         double a2 = _a * _a;
         double b2 = _b * _b;
@@ -237,10 +237,10 @@ internal sealed class HypParaboloidSurface : ElementarySurface
 
     internal override ResD3 EvalD3(double u, double v)
     {
-        Point3D o = _pos.Location;
+        Point3D o = _pos.Origin;
         Direction3D xDir = _pos.XDirection;
         Direction3D yDir = _pos.YDirection;
-        Direction3D zDir = _pos.Direction;
+        Direction3D zDir = _pos.ZDirection;
 
         double a2 = _a * _a;
         double b2 = _b * _b;
@@ -296,7 +296,7 @@ internal sealed class HypParaboloidSurface : ElementarySurface
 
         Direction3D xDir = _pos.XDirection;
         Direction3D yDir = _pos.YDirection;
-        Direction3D zDir = _pos.Direction;
+        Direction3D zDir = _pos.ZDirection;
 
         double a2 = _a * _a;
         double b2 = _b * _b;
@@ -377,7 +377,7 @@ internal sealed class HypParaboloidSurface : ElementarySurface
         // Transform to global coordinates using:
         //   (X_L, Y_L, Z_L)^T = T * (x, y, z, 1)^T
         // where T is the transformation matrix from pos.
-        Transform3D t = new Transform3D().WithTransformation(_pos);
+        Transform3D t = new Transform3D().WithChangeOfCoordinates(_pos);
         double t11 = t.Value(1, 1);
         double t12 = t.Value(1, 2);
         double t13 = t.Value(1, 3);

@@ -56,7 +56,7 @@ public class FilletLimitSweepTests
         var wide = new Box(s, 2 * s, 3 * s);
         yield return new("box along Z", wide, [At(wide, s / 2, s, 0)], s, r => PrismAnswer(2 * s * s, 6 * s, 3 * s, Corner(r, Half)));
         yield return new("box along X", wide, [At(wide, 0, s, 1.5 * s)], 2 * s, r => PrismAnswer(6 * s * s, 10 * s, s, Corner(r, Half)));
-        Part moved = (Part)(new Pos(3 * s, 4 * s, 5 * s) * new Rotation(10, 20, 30) * (Shape)cube);
+        Part moved = (Part)(Placement.Translation(3 * s, 4 * s, 5 * s) * Placement.Rotation(Angle.FromDegrees(10), Angle.FromDegrees(20), Angle.FromDegrees(30)) * (Shape)cube);
         yield return new("cube, moved and turned", moved, [moved.Edges().First()], s, r => PrismAnswer(s * s, 4 * s, s, Corner(r, Half)));
 
         // Several edges apart: sharing a face, not sharing one, and four to a cylinder
@@ -219,7 +219,7 @@ public class FilletLimitSweepTests
                 Assert.Contains(Most, message, StringComparison.Ordinal);
 
                 // Refused from the geometry: nothing of ChFi3d's in what it says
-                Assert.DoesNotContain(failed.Diagnostics, d => d.Code != FilletOperations.TooLarge && d.Code != ModelingDiagnostics.FilletFailed);
+                Assert.DoesNotContain(failed.Diagnostics, d => d.Code != FilletDiagnostics.TooLarge && d.Code != ModelingDiagnostics.FilletFailed);
 
                 // And what it says fits is the limit, to tolerance: asked for, it does what the limit does
                 int start = message.IndexOf(Most, StringComparison.Ordinal) + Most.Length;
@@ -236,7 +236,7 @@ public class FilletLimitSweepTests
     {
         foreach (Case c in Cases(s))
         {
-            double? claimed = c.Solid.FilletLimit(c.Edges);
+            double? claimed = c.Solid.FilletRadiusBound(c.Edges).Value?.Value;
             Assert.NotNull(claimed);
             Assert.True(Math.Abs(claimed.Value - c.Limit) <= 1e-8, $"{c.Name} at size {s}: {claimed}, by hand {c.Limit}");
         }
@@ -262,7 +262,7 @@ public class FilletLimitSweepTests
                 foreach (double m in new[] { 1, 2, 3, 5, 7 })
                 {
                     double radius = s + sign * m * Math.Pow(10, e) * Math.Min(1, s);
-                    var made = Fillet(cube, edge, radius);
+                    var made = Fillet(cube, [edge], radius);
                     double past = radius - s;
                     if (past > 1.1e-7)
                     {
@@ -342,8 +342,8 @@ public class FilletLimitSweepTests
         Part shape = Prism(1, 30, (0, 0), (0, bottom), (25, bottom), (25, -fall), (5, 0));
         Edge edge = At(shape, 0, 0, 15);
         double radius = 7.5;
-        var made = Fillet(shape, edge, radius);
-        double? limit = ((Shape)shape).FilletLimit([edge]);
+        var made = Fillet(shape, [edge], radius);
+        double? limit = ((Shape)shape).FilletRadiusBound([edge]).Value?.Value;
         if (!carriesOn)
         {
             Assert.Equal(5, limit!.Value, 1e-9);
@@ -388,7 +388,7 @@ public class FilletLimitSweepTests
         var made = Fillet(ell, edges, r);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Right(made.Value, (planArea * 3 * s - removed, null), $"at size {s}", s < 0.5 ? 1e-5 : 1e-6);
-        Assert.Contains(made.Value.Faces(), f => f.GeomType == GeomType.Torus);
+        Assert.Contains(made.Value.Faces(), f => f.GeometryKind == GeometryKind.Torus);
     }
 
     [Theory]
@@ -406,7 +406,7 @@ public class FilletLimitSweepTests
         foreach (double off in new[] { 1e-5, 1e-6, 3e-7, 1e-7, 3e-8, 1e-8, 3e-9, 1e-9 })
         {
             double r = 5 - off;
-            var made = Fillet(shape, edge, r);
+            var made = Fillet(shape, [edge], r);
             Assert.True(made.IsSuccess, $"{off}: {made.Error?.Message}");
             Assert.True(made.Value.IsValid);
             Assert.Equal((section - r * r * (1 - Math.PI / 4)) * 30, made.Value.Volume, 1e-6 * section * 30);
@@ -427,7 +427,7 @@ public class FilletLimitSweepTests
         foreach ((Part shape, IEnumerable<Edge> edges) in cases)
         {
             Edge[] list = [.. shape.Edges().Where(e => edges.Any(o => Math.Abs(o.Center().X - e.Center().X) + Math.Abs(o.Center().Y - e.Center().Y) + Math.Abs(o.Center().Z - e.Center().Z) < 1e-6))];
-            double limit = ((Shape)shape).FilletLimit(list)!.Value;
+            double limit = ((Shape)shape).FilletRadiusBound(list).Value!.Value.Value;
             int before = 0, after = 0;
             double Search(double min, double max, int iteration, bool skip, ref int tries)
             {
@@ -448,13 +448,13 @@ public class FilletLimitSweepTests
                 }
                 return mid - min <= 0.1 ? mid : Search(mid, max, iteration + 1, skip, ref tries);
             }
-            double diagonal = shape.Bounds().Diagonal;
+            double diagonal = shape.Bounds().Value.Diagonal;
             double all = Search(0, 2 * diagonal, 0, false, ref before);
             double fewer = Search(0, 2 * diagonal, 0, true, ref after);
             Assert.Equal(all, fewer);
 
             // And it's the limit that's the answer, as each of these is now built there (decision 1909)
-            Assert.Equal(limit, shape.MaxFillet(list).Value);
+            Assert.Equal(limit, shape.FindMaximumFilletRadius(list).Value);
             Assert.True(after < before, $"{after} tries, from {before}");
         }
     }

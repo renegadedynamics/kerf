@@ -27,14 +27,14 @@ namespace Kerf.Engine.Healing.Upgrade;
 /// </remarks>
 internal sealed class RemoveLocations : Transient
 {
-    private ShapeType _levelRemoving;
+    private ShapeKind _levelRemoving;
     private Shape _shape = new();
     private readonly Dictionary<Shape, Shape> _mapNewShapes = new(ShapeHasher.Instance);
 
     /// <summary>Empty constructor; the level is TopAbs_SHAPE.</summary>
     public RemoveLocations()
     {
-        _levelRemoving = ShapeType.Shape;
+        _levelRemoving = ShapeKind.Shape;
     }
 
     /// <summary>Removes all locations correspondingly to <see cref="RemoveLevel"/>; true if something changed.</summary>
@@ -42,8 +42,8 @@ internal sealed class RemoveLocations : Transient
     {
         Shape aShape = shape;
         _shape = aShape;
-        ShapeType shtype = shape.Type;
-        bool isRemoveLoc = ((shtype != ShapeType.Compound && _levelRemoving == ShapeType.Shape)
+        ShapeKind shtype = shape.Type;
+        bool isRemoveLoc = ((shtype != ShapeKind.Compound && _levelRemoving == ShapeKind.Shape)
                             || ((int)_levelRemoving <= ((int)shtype)));
         Shape s = new();
         bool isDone = MakeNewShape(shape, s, ref _shape, isRemoveLoc);
@@ -65,12 +65,12 @@ internal sealed class RemoveLocations : Transient
     /// Sets the level from which locations are removed (TopAbs_SHAPE by default: the locations are kept for the given
     /// shape, and for the sub-shapes of the first level of a compound). Levels below TopAbs_FACE are TopAbs_FACE.
     /// </summary>
-    public void SetRemoveLevel(ShapeType level)
+    public void SetRemoveLevel(ShapeKind level)
     {
 
-        if ((int)level > (int)ShapeType.Face)
+        if ((int)level > (int)ShapeKind.Face)
         {
-            _levelRemoving = ShapeType.Face;
+            _levelRemoving = ShapeKind.Face;
         }
         else
         {
@@ -79,7 +79,7 @@ internal sealed class RemoveLocations : Transient
     }
 
     /// <summary>The level from which locations are removed.</summary>
-    public ShapeType RemoveLevel() => _levelRemoving;
+    public ShapeKind RemoveLevel() => _levelRemoving;
 
     /// <summary>The shape made from <paramref name="initShape"/> (itself if unchanged), frozen.</summary>
     public Shape ModifiedShape(in Shape initShape)
@@ -128,7 +128,7 @@ internal sealed class RemoveLocations : Transient
         bool isRebuild = false;
         if (!loc.IsIdentity)
         {
-            Surface anewSurf = (Surface)surf.Transformed(loc.Transformation);
+            Surface anewSurf = (Surface)surf.Transformed(loc.Transform);
             b.MakeFace(ref newFace, anewSurf, Tool.Tolerance(face));
             isRebuild = true;
         }
@@ -154,7 +154,7 @@ internal sealed class RemoveLocations : Transient
             {
                 if (!loc.IsIdentity)
                 {
-                    Curve3D anewC3d = (Curve3D)c3d.Transformed(loc.Transformation);
+                    Curve3D anewC3d = (Curve3D)c3d.Transformed(loc.Transform);
                     c3d = anewC3d;
                 }
 
@@ -168,7 +168,7 @@ internal sealed class RemoveLocations : Transient
             }
             isRebuild = true;
         }
-        if (!face.IsNull)
+        if (!face.IsDefault)
         {
             Surface surf = Tool.Surface(face)!;
             if (!(surf is PlaneSurface))
@@ -235,7 +235,7 @@ internal sealed class RemoveLocations : Transient
     {
         bool isDone = false;
         Shape aNewShape = new();
-        ShapeType shtype = shape.Type;
+        ShapeKind shtype = shape.Type;
         BrepBuilder b = new();
         Shape aShape = shape;
         if (!removeLoc && !shape.Placement.IsIdentity)
@@ -253,7 +253,7 @@ internal sealed class RemoveLocations : Transient
                 Placement l = shape.Placement;
                 aNewShape.Location(l);
             }
-            if (shtype != ShapeType.Edge)
+            if (shtype != ShapeKind.Edge)
             {
                 newShape = aNewShape;
                 return true;
@@ -263,22 +263,22 @@ internal sealed class RemoveLocations : Transient
         bool isRemoveLoc = removeLoc;
         if (!removeLoc)
         {
-            isRemoveLoc = ((shtype != ShapeType.Compound && _levelRemoving == ShapeType.Shape)
+            isRemoveLoc = ((shtype != ShapeKind.Compound && _levelRemoving == ShapeKind.Shape)
                            || ((int)_levelRemoving <= ((int)shtype)));
         }
 
         bool rebuild = false;
         Shape anAncShape = ancShape;
-        if (shtype == ShapeType.Face)
+        if (shtype == ShapeKind.Face)
         {
             anAncShape = aShape;
         }
         if (isRemoveLoc
-            && (!aShape.Placement.IsIdentity || shtype == ShapeType.Edge || shtype == ShapeType.Face))
+            && (!aShape.Placement.IsIdentity || shtype == ShapeKind.Edge || shtype == ShapeKind.Face))
         {
 
             // Rebuild geometry for shape with location.
-            if (shtype == ShapeType.Face)
+            if (shtype == ShapeKind.Face)
             {
                 Face anewFace = new();
                 Face oldFace = ShapeCasts.Face(aShape);
@@ -289,13 +289,13 @@ internal sealed class RemoveLocations : Transient
                     _mapNewShapes[oldFace] = aNewShape;
                 }
             }
-            else if (shtype == ShapeType.Edge)
+            else if (shtype == ShapeKind.Edge)
             {
                 Edge oldEdge = ShapeCasts.Edge(aShape);
                 Edge anewEdge = new();
                 Face f = new(), newFace = new();
 
-                if (!anAncShape.IsNull)
+                if (!anAncShape.IsDefault)
                 {
                     f = ShapeCasts.Face(anAncShape);
                     newFace = f;
@@ -311,7 +311,7 @@ internal sealed class RemoveLocations : Transient
                 rebuild = RebuildShape(oldEdge, ref anewEdge, f, newFace, isBound);
                 aNewShape = anewEdge;
             }
-            else if (shtype == ShapeType.Vertex)
+            else if (shtype == ShapeKind.Vertex)
             {
                 Vertex vnew = new();
                 Vertex v = ShapeCasts.Vertex(aShape);

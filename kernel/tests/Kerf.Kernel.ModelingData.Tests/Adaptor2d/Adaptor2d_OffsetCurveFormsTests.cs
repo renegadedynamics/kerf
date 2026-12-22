@@ -67,10 +67,10 @@ public class Adaptor2d_OffsetCurveFormsTests
         anOffset.D1(theU, out Point2D aP, out Vector2D aV1);
         Near(anOffset.Value(theU), aP);
         Vector2D aDiff1 = new(anOffset.Value(theU - H), anOffset.Value(theU + H));
-        Assert.True((aDiff1 / (2 * H)).IsEqual(aV1, 1e-5, 1e-3));
+        Assert.True((aDiff1 / (2 * H)).IsEqual(aV1, 1e-5, Angle.FromRadians(1e-3).Radians));
 
         anOffset.D2(theU, out aP, out Vector2D aV1b, out Vector2D aV2);
-        Assert.True(aV1.IsEqual(aV1b, 1e-12, 1e-9));
+        Assert.True(aV1.IsEqual(aV1b, 1e-12, Angle.FromRadians(1e-9).Radians));
         anOffset.D1(theU - H, out _, out Vector2D aBefore);
         anOffset.D1(theU + H, out _, out Vector2D anAfter);
         Vector2D aDiff2 = (anAfter - aBefore) / (2 * H);
@@ -110,7 +110,7 @@ public class Adaptor2d_OffsetCurveFormsTests
     {
         Assert.Equal(3.0, new OffsetCurveAdaptor2D(new CurveAdaptor2D(new EllipseCurve2D(new Ellipse2D(XY, 5, 3))), 0).Ellipse().MinorRadius);
         Assert.Equal(3.0, new OffsetCurveAdaptor2D(new CurveAdaptor2D(new HyperbolaCurve2D(new Hyperbola2D(XY, 5, 3)), -1, 1), 0).Hyperbola().MinorRadius);
-        Assert.Equal(2.0, new OffsetCurveAdaptor2D(new CurveAdaptor2D(new ParabolaCurve2D(new Parabola2D(XY, 2)), -1, 1), 0).Parabola().Focal);
+        Assert.Equal(2.0, new OffsetCurveAdaptor2D(new CurveAdaptor2D(new ParabolaCurve2D(new Parabola2D(XY, 2)), -1, 1), 0).Parabola().FocalLength);
 
         BSplineCurve2D aSpline = TwoSpans();
         OffsetCurveAdaptor2D aZero = new(new CurveAdaptor2D(aSpline), 0);

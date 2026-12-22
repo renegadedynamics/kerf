@@ -72,7 +72,8 @@ internal static class PointOrder
         return acc == ulong.MaxValue ? 1546275796 : (long)acc;
     }
 
-    /// <summary>The distinct points (by <c>IsNear</c>), in the table's order.</summary>
+    /// <summary>The distinct points, by their components rounded to five decimal places (<c>PointComparer.Rounded</c>; not
+    /// <c>IsNear</c>, a tolerance test that can't key a table), in the table's order.</summary>
     internal static List<Point3D> Distinct(IEnumerable<Point3D> points)
     {
         var table = new (Point3D Key, long Hash, bool Used)[MinSize];
@@ -108,7 +109,7 @@ internal static class PointOrder
                     table[j] = (point, hash, true);
                     return true;
                 }
-                if (table[j].Hash == hash && table[j].Key.IsNear(point))
+                if (table[j].Hash == hash && table[j].Key.Key == point.Key)
                     return false;
                 j++;
             } while (probes-- > 0);

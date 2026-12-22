@@ -143,7 +143,7 @@ internal sealed partial class WorkingOverlay
     public static Shape WithUnfrozenCopied(in Shape input, out Dictionary<TShape, TShape>? copies)
     {
         copies = null;
-        if (input.IsNull || input.TShape()!.IsFrozen)
+        if (input.IsDefault || input.TShape()!.IsFrozen)
         {
             return input;
         }
@@ -160,7 +160,7 @@ internal sealed partial class WorkingOverlay
     /// </summary>
     public static Shape UncopiedWhereUnchanged(in Shape result, Dictionary<TShape, TShape>? copies)
     {
-        if (copies is null || result.IsNull)
+        if (copies is null || result.IsDefault)
         {
             return result;
         }
@@ -230,7 +230,7 @@ internal sealed partial class WorkingOverlay
     /// </summary>
     public static Shape CopiedIn(in Shape shape, Dictionary<TShape, TShape>? copies)
     {
-        if (copies is null || shape.IsNull || !copies.TryGetValue(shape.TShape()!, out TShape? copy))
+        if (copies is null || shape.IsDefault || !copies.TryGetValue(shape.TShape()!, out TShape? copy))
         {
             return shape;
         }

@@ -9,7 +9,7 @@ namespace Kerf.Engine.Topology;
 internal abstract class TVertex : TShape
 {
     /// <summary>An empty TVertex.</summary>
-    protected TVertex() : base(global::Kerf.Topology.ShapeType.Vertex)
+    protected TVertex() : base(global::Kerf.Topology.ShapeKind.Vertex)
     {
         Closed(true);
         Convex(true);

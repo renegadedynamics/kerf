@@ -114,7 +114,7 @@ internal class LibraryMakePolygon : LibraryMakeShape
 
     private void AddCore(in Vertex v)
     {
-        if (_firstVertex.IsNull)
+        if (_firstVertex.IsDefault)
         {
             _firstVertex = v;
         }
@@ -123,7 +123,7 @@ internal class LibraryMakePolygon : LibraryMakeShape
             _edge.Nullify();
             var b = new BrepBuilder();
             Vertex last;
-            bool second = _lastVertex.IsNull;
+            bool second = _lastVertex.IsDefault;
             if (second)
             {
                 last = _firstVertex;
@@ -172,13 +172,13 @@ internal class LibraryMakePolygon : LibraryMakeShape
     /// <summary>Returns true if the last vertex added was not rejected.</summary>
     public bool Added()
     {
-        return !_edge.IsNull;
+        return !_edge.IsDefault;
     }
 
     /// <summary>Closes the polygon with an edge from the last vertex to the first, unless it is already closed.</summary>
     public void Close()
     {
-        if (_firstVertex.IsNull || _lastVertex.IsNull)
+        if (_firstVertex.IsDefault || _lastVertex.IsDefault)
         {
             return;
         }

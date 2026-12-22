@@ -61,7 +61,7 @@ public class BRepFill_EvolvedTests
         return aProps.Mass();
     }
 
-    private static int Count(in Shape theShape, ShapeType theType)
+    private static int Count(in Shape theShape, ShapeKind theType)
     {
         int aNb = 0;
         for (Explorer anExp = new(theShape, theType); anExp.More(); anExp.Next())
@@ -83,15 +83,15 @@ public class BRepFill_EvolvedTests
         Shape aResult = aMaker.Shape();
         Assert.True(aResult.TShape()!.IsFrozen);
         Assert.True(new Analyzer(aResult).IsValid());
-        Assert.Equal(4, Count(aResult, ShapeType.Face));
+        Assert.Equal(4, Count(aResult, ShapeKind.Face));
         Assert.Equal(200.0, Area(aResult), 1.0e-9);
 
         // each spine edge generates one wall from the profile's edge
-        Explorer aSpineEdges = new(aSpine, ShapeType.Edge);
-        Explorer aProfileEdges = new(aProfile, ShapeType.Edge);
+        Explorer aSpineEdges = new(aSpine, ShapeKind.Edge);
+        Explorer aProfileEdges = new(aProfile, ShapeKind.Edge);
         IReadOnlyList<Shape> aGenerated = aMaker.GeneratedShapes(aSpineEdges.Current(), aProfileEdges.Current());
         Assert.Single(aGenerated);
-        Assert.Equal(ShapeType.Face, aGenerated[0].Type);
+        Assert.Equal(ShapeKind.Face, aGenerated[0].Type);
         Assert.True(aGenerated[0].TShape()!.IsFrozen);
         Assert.Empty(aMaker.GeneratedShapes(aProfileEdges.Current(), aSpineEdges.Current()));
 
@@ -109,11 +109,11 @@ public class BRepFill_EvolvedTests
 
         MakeEvolved aMaker = new(aFace, aProfile, global::Kerf.Geometry.JoinKind.Arc, true, true);
         Shape aResult = aMaker.Shape();
-        Assert.Equal(ShapeType.Solid, aResult.Type);
+        Assert.Equal(ShapeKind.Solid, aResult.Type);
         Assert.True(new Analyzer(aResult).IsValid());
         Assert.Equal(500.0, Volume(aResult), 1.0e-9);
-        Assert.False(aMaker.Top().IsNull);
-        Assert.False(aMaker.Bottom().IsNull);
+        Assert.False(aMaker.Top().IsDefault);
+        Assert.False(aMaker.Bottom().IsDefault);
         Assert.Equal(100.0, Area(aMaker.Top()), 1.0e-9);
         Assert.Equal(100.0, Area(aMaker.Bottom()), 1.0e-9);
         Assert.Equal(aFaceText, Text(aFace));
@@ -138,7 +138,7 @@ public class BRepFill_EvolvedTests
         Assert.Equal(theVolume, Volume(aResult), 1.0e-12);
         Assert.Equal(theBottom, Area(aMaker.Bottom()), 1.0e-12);
         Assert.Equal(theTop, Area(aMaker.Top()), 1.0e-12);
-        Assert.Equal(theNbFaces, Count(aResult, ShapeType.Face));
+        Assert.Equal(theNbFaces, Count(aResult, ShapeKind.Face));
     }
 
     // Native OCCT V8_0_1's values (tools/evorec, unit 5S2): profiles with slanted segments, which BRepFill_Evolved sweeps
@@ -168,7 +168,7 @@ public class BRepFill_EvolvedTests
         {
             Assert.Equal(theVolume, Volume(aResult), 1.0e-9);
         }
-        Assert.Equal(theNbFaces, Count(aResult, ShapeType.Face));
+        Assert.Equal(theNbFaces, Count(aResult, ShapeKind.Face));
         Assert.Equal(aSpineText, Text(aSpine));
         Assert.Equal(aProfileText, Text(aProfile));
     }
@@ -181,7 +181,7 @@ public class BRepFill_EvolvedTests
         MakeEvolved aMaker = new(aSpine, aProfile);
         Shape aResult = aMaker.Shape();
         Assert.True(new Analyzer(aResult).IsValid());
-        Assert.True(Count(aResult, ShapeType.Face) >= 1);
+        Assert.True(Count(aResult, ShapeKind.Face) >= 1);
         // a ring between the parallels at distances 1 and 3 of the square, outside or inside it
         double anArea = Area(aResult);
         double anOutside = (100 + 4 * 10 * 3 + Math.PI * 9) - (100 + 4 * 10 * 1 + Math.PI * 1);
@@ -213,7 +213,7 @@ public class BRepFill_EvolvedTests
         aProfileSnap.AssertUnchanged(aProfile);
         Assert.True(aMaker.IsDone);
         Shape aResult = aMaker.Shape();
-        Assert.False(aResult.IsNull);
+        Assert.False(aResult.IsDefault);
         Assert.True(new Analyzer(aResult).IsValid());
         Assert.Equal(100.0, Volume(aResult), 1.0e-6);
         EngineAssert.Throws<TypeMismatchException>(() => aMaker.Evolved());

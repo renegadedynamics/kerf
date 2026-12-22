@@ -56,7 +56,7 @@ internal sealed class TestCurveAdaptor(Curve3D theCurve, double theFirst, double
     public override Parabola3D Parabola() => ((ParabolaCurve3D)theCurve).Parabola;
     public override int Degree() => theCurve is BezierCurve3D B ? B.Degree : ((BSplineCurve3D)theCurve).Degree;
     public override bool IsRational => theCurve is BezierCurve3D B ? B.IsRational : theCurve is BSplineCurve3D S && S.IsRational;
-    public override int PoleCount => theCurve is BezierCurve3D B ? B.PoleCount : ((BSplineCurve3D)theCurve).PoleCount;
+    public override int PoleCount => theCurve is BezierCurve3D B ? B.ControlPointCount : ((BSplineCurve3D)theCurve).ControlPointCount;
     public override int KnotCount => ((BSplineCurve3D)theCurve).KnotCount;
     public override BezierCurve3D Bezier() => (BezierCurve3D)theCurve;
     public override BSplineCurve3D BSpline() => (BSplineCurve3D)theCurve;
@@ -157,8 +157,8 @@ internal sealed class TestSurfaceAdaptor : SurfaceAdaptorBase
     public override Torus3D Torus() => ((ToroidalSurface)mySurf).Torus;
     public override int UDegree() => mySurf is global::Kerf.Geometry.BezierSurface B ? B.UDegree : ((global::Kerf.Geometry.BSplineSurface)mySurf).UDegree;
     public override int VDegree() => mySurf is global::Kerf.Geometry.BezierSurface B ? B.VDegree : ((global::Kerf.Geometry.BSplineSurface)mySurf).VDegree;
-    public override int UPoleCount => mySurf is global::Kerf.Geometry.BezierSurface B ? B.UPoleCount : ((global::Kerf.Geometry.BSplineSurface)mySurf).UPoleCount;
-    public override int VPoleCount => mySurf is global::Kerf.Geometry.BezierSurface B ? B.VPoleCount : ((global::Kerf.Geometry.BSplineSurface)mySurf).VPoleCount;
+    public override int UPoleCount => mySurf is global::Kerf.Geometry.BezierSurface B ? B.UControlPointCount : ((global::Kerf.Geometry.BSplineSurface)mySurf).UControlPointCount;
+    public override int VPoleCount => mySurf is global::Kerf.Geometry.BezierSurface B ? B.VControlPointCount : ((global::Kerf.Geometry.BSplineSurface)mySurf).VControlPointCount;
     public override int UKnotCount => ((global::Kerf.Geometry.BSplineSurface)mySurf).UKnotCount;
     public override int VKnotCount => ((global::Kerf.Geometry.BSplineSurface)mySurf).VKnotCount;
     public override bool IsURational => mySurf is global::Kerf.Geometry.BezierSurface B ? B.IsURational : ((global::Kerf.Geometry.BSplineSurface)mySurf).IsURational;

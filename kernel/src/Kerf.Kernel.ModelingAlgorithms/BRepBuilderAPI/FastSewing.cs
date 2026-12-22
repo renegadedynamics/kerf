@@ -210,7 +210,7 @@ internal class FastSewing : Transient
     public bool Add(in Shape shape)
     {
         bool result = false;
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             SetStatus(FS_Statuses.FS_EmptyInput);
             return result;
@@ -218,7 +218,7 @@ internal class FastSewing : Transient
 
         var ms = new HashSet<Shape>(ShapeHasher.Instance);
         // aMS.Add(theShape);
-        var fExp = new Explorer(shape, ShapeType.Face);
+        var fExp = new Explorer(shape, ShapeKind.Face);
         for (; fExp.More(); fExp.Next())
         {
             Face face = ShapeCasts.Face(fExp.Current());
@@ -689,11 +689,11 @@ internal class FastSewing : Transient
                     Point3D p3df = surf.Value(p2df.X, p2df.Y);
                     Point3D p3dl = surf.Value(p2dl.X, p2dl.Y);
 
-                    p3df = p3df.Transformed(location.Transformation);
-                    p3dl = p3dl.Transformed(location.Transformation);
+                    p3df = p3df.Transformed(location.Transform);
+                    p3dl = p3dl.Transformed(location.Transform);
 
-                    double sqD1 = p3df.SquareDistanceTo(pref);
-                    double sqD2 = p3dl.SquareDistanceTo(pref);
+                    double sqD1 = p3df.DistanceSquaredTo(pref);
+                    double sqD2 = p3dl.DistanceSquaredTo(pref);
 
                     if (sqD2 < sqD1)
                     {
@@ -718,7 +718,7 @@ internal class FastSewing : Transient
         public void CreateTopologicalFace()
         {
             Standard_ProgramError_Raise_if(
-                myWire.IsNull,
+                myWire.IsDefault,
                 "BRepBuilderAPI_FastSewing::FS_Face::CreateTopologicalFace: Cannot create wire.");
 
             var builder = new BrepBuilder();
@@ -817,16 +817,16 @@ internal class FastSewing : Transient
             switch (edgeID)
             {
                 case 0:
-                    a3dCurv = surf.VIso(vf);
+                    a3dCurv = surf.VIsoCurve(vf);
                     break;
                 case 1:
-                    a3dCurv = surf.UIso(ul);
+                    a3dCurv = surf.UIsoCurve(ul);
                     break;
                 case 2:
-                    a3dCurv = surf.VIso(vl);
+                    a3dCurv = surf.VIsoCurve(vl);
                     break;
                 case 3:
-                    a3dCurv = surf.UIso(uf);
+                    a3dCurv = surf.UIsoCurve(uf);
                     break;
                 default:
                     throw new OutOfRangeException("FS_Edge::CreateTopologicalEdge()");
@@ -869,7 +869,7 @@ internal class FastSewing : Transient
         public CellFilterAction Inspect(int id)
         {
             Point3D pt = _vecOfVertexes[id].myPnt;
-            double sqDist = pt.SquareDistanceTo(_point);
+            double sqDist = pt.DistanceSquaredTo(_point);
             if (sqDist < _sqToler)
             {
                 _sqToler = sqDist;

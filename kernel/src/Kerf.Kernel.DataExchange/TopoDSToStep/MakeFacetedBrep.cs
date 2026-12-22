@@ -85,7 +85,7 @@ internal sealed class MakeFacetedBrep : ExportRoot
         // Looking for the Outer Shell
         Shell outerShell = global::Kerf.Engine.Classification.BRepClass3d.OuterShell(aSolid);
 
-        if (!outerShell.IsNull)
+        if (!outerShell.IsDefault)
         {
             if (outerShell.ClosedFlag)
             {

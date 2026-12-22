@@ -40,18 +40,18 @@ internal sealed class Prism
 
     public Vector3D Vec() => _translation.Vec();
 
-    private static NumShape NumShape() => new(2, ShapeType.Edge);
+    private static NumShape NumShape() => new(2, ShapeKind.Edge);
 
     private static NumShape NumShape(bool inf)
     {
         var n = new NumShape();
         if (inf)
         {
-            n.Init(0, ShapeType.Edge, false, true, true);
+            n.Init(0, ShapeKind.Edge, false, true, true);
         }
         else
         {
-            n.Init(1, ShapeType.Edge, false, false, true);
+            n.Init(1, ShapeKind.Edge, false, false, true);
         }
         return n;
     }

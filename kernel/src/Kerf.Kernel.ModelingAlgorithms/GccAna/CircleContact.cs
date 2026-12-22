@@ -57,7 +57,7 @@ internal readonly struct CircleContact
         {
             case Kind.Circle:
                 {
-                    double d = sol.Location.DistanceTo(_circle.Location);
+                    double d = sol.Origin.DistanceTo(_circle.Origin);
                     double ra = _circle.Radius;
                     // the asked position first, then the nearest one for an unqualified circle
                     double outside = Math.Abs(d - r - ra);
@@ -78,7 +78,7 @@ internal readonly struct CircleContact
                 }
             case Kind.Line:
                 {
-                    double s = SignedDistance(sol.Location);
+                    double s = SignedDistance(sol.Origin);
                     Qualifier side = s >= 0.0 ? Qualifier.Enclosed : Qualifier.Outside;
                     if (_qualifier == Qualifier.Unqualified)
                     {
@@ -87,25 +87,25 @@ internal readonly struct CircleContact
                     return qualifier == side && Math.Abs(Math.Abs(s) - r) <= tolerance;
                 }
             default:
-                return Math.Abs(sol.Location.DistanceTo(_point) - r) <= tolerance;
+                return Math.Abs(sol.Origin.DistanceTo(_point) - r) <= tolerance;
         }
     }
 
     /// <summary>True if the circle is the argument circle itself.</summary>
     public bool IsSame(in Circle2D sol, double tolerance)
-        => _kind == Kind.Circle && sol.Location.DistanceTo(_circle.Location) <= tolerance
+        => _kind == Kind.Circle && sol.Origin.DistanceTo(_circle.Origin) <= tolerance
            && Math.Abs(sol.Radius - _circle.Radius) <= tolerance;
 
     /// <summary>Where the circle touches the argument, given the qualifier it touches it with.</summary>
     public Point2D TouchPoint(in Circle2D sol, Qualifier qualifier)
     {
-        Point2D c = sol.Location;
+        Point2D c = sol.Origin;
         switch (_kind)
         {
             case Kind.Circle:
                 {
                     // along the line of centres: towards the argument's centre, away from it when enclosed
-                    Xy u = _circle.Location.XY() - c.XY();
+                    Xy u = _circle.Origin.XY() - c.XY();
                     double d = u.Modulus();
                     if (d <= 0.0)
                     {
@@ -135,7 +135,7 @@ internal readonly struct CircleContact
         {
             case Kind.Circle:
                 {
-                    double d = center.DistanceTo(_circle.Location);
+                    double d = center.DistanceTo(_circle.Origin);
                     radii[n++] = d + _circle.Radius;
                     if (Math.Abs(d - _circle.Radius) > 0.0)
                     {
@@ -174,10 +174,10 @@ internal readonly struct CircleContact
     /// <summary>The parameter of a point on the argument (0 for a point, and at the centre of a circle of radius 0).</summary>
     public double Parameter(in Point2D p) => _kind switch
     {
-        Kind.Circle => p.DistanceTo(_circle.Location) <= Constants.Resolution() ? 0.0 : ElCLib.Parameter(_circle, p),
+        Kind.Circle => p.DistanceTo(_circle.Origin) <= Constants.Resolution() ? 0.0 : ElCLib.Parameter(_circle, p),
         Kind.Line => ElCLib.Parameter(_line, p),
         _ => 0.0,
     };
 
-    private double SignedDistance(in Point2D p) => _line.Direction.XY() ^ (p.XY() - _line.Location.XY());
+    private double SignedDistance(in Point2D p) => _line.Direction.XY() ^ (p.XY() - _line.Origin.XY());
 }

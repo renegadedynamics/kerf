@@ -11,7 +11,7 @@ using Kerf.Topology;
 namespace Kerf.Booleans;
 
 /// <summary>
-/// Whether a unification (OCCT's <c>ShapeUpgrade_UnifySameDomain</c>, a Boolean's <c>SimplifyResult</c> or <c>Unify</c>) left
+/// Whether a unification (OCCT's <c>ShapeUpgrade_UnifySameDomain</c>, a Boolean's <c>SimplifyResult</c> or <c>Simplify</c>) left
 /// the shape it was given as it was: only tidying, it may merge faces lying on one surface, never move a boundary (decision
 /// 2823). Asked only where it changed a face on a sphere made with the spheres turned (decision 2820), or near-coincident with
 /// another of the shapes' spheres; then the faces it
@@ -36,7 +36,7 @@ internal static class Unified
     /// </summary>
     internal static bool Kept(Shape given, Shape unified, Func<double> tolerance)
     {
-        if (given.IsNull || unified.IsNull || given.IsSame(unified))
+        if (given.IsDefault || unified.IsDefault || given.IsSame(unified))
         {
             return true;
         }
@@ -46,7 +46,7 @@ internal static class Unified
             return true;
         }
         bool Asked(Shape face) => Tool.Surface(ShapeCasts.Face(face)) is SphericalSurface sphere
-            && asked.Exists(s => s.Centre.DistanceTo(sphere.Location) <= Same * s.Radius && Math.Abs(s.Radius - sphere.Radius) <= Same * s.Radius);
+            && asked.Exists(s => s.Centre.DistanceTo(sphere.Origin) <= Same * s.Radius && Math.Abs(s.Radius - sphere.Radius) <= Same * s.Radius);
 
         var inGiven = Faces(given);
         var inUnified = Faces(unified);
@@ -86,7 +86,7 @@ internal static class Unified
             // Then the whole volumes, which decide: the faces changed alone don't always tell, as what bounds them where they
             // meet the faces left alone (the gaps closed inside a vertex's tolerance, decision 2257) isn't theirs. A thread's cut,
             // unified to the same volume to 2e-12, had the faces it changed 3.3 apart
-            double volumeBefore = given.IntegrateVolume(Precise), volumeAfter = unified.IntegrateVolume(Precise);
+            double volumeBefore = given.IntegrateVolumeOrThrow(Precise), volumeAfter = unified.IntegrateVolumeOrThrow(Precise);
             return Math.Abs(volumeAfter - volumeBefore) <= tolerance() * area + Rounding * Math.Max(Math.Abs(volumeBefore), Math.Abs(volumeAfter));
         }
         catch (Exception e) when (e is UnconfirmedMeasureException || Refusal.IsFailure(e))
@@ -116,12 +116,12 @@ internal static class Unified
         var spheres = new List<(Point3D Centre, double Radius, bool Turned)>();
         foreach (Shape shape in new[] { given, unified })
         {
-            for (var faces = new Explorer(shape, ShapeType.Face); faces.More(); faces.Next())
+            for (var faces = new Explorer(shape, ShapeKind.Face); faces.More(); faces.Next())
             {
                 if (Tool.Surface(ShapeCasts.Face(faces.Current())) is SphericalSurface sphere
-                    && !spheres.Exists(s => s.Centre.DistanceTo(sphere.Location) <= Same * s.Radius && Math.Abs(s.Radius - sphere.Radius) <= Same * s.Radius))
+                    && !spheres.Exists(s => s.Centre.DistanceTo(sphere.Origin) <= Same * s.Radius && Math.Abs(s.Radius - sphere.Radius) <= Same * s.Radius))
                 {
-                    spheres.Add((sphere.Location, sphere.Radius, TurnedSpheres.IsTurned(sphere)));
+                    spheres.Add((sphere.Origin, sphere.Radius, TurnedSpheres.IsTurned(sphere)));
                 }
             }
         }
@@ -161,7 +161,7 @@ internal static class Unified
     private static Dictionary<Shape, List<Shape>> Faces(Shape shape)
     {
         var faces = new Dictionary<Shape, List<Shape>>(ShapeHasher.Instance);
-        for (var explorer = new Explorer(shape, ShapeType.Face); explorer.More(); explorer.Next())
+        for (var explorer = new Explorer(shape, ShapeKind.Face); explorer.More(); explorer.Next())
         {
             Shape key = explorer.Current().Oriented(Orientation.Forward);
             if (!faces.TryGetValue(key, out List<Shape>? uses))

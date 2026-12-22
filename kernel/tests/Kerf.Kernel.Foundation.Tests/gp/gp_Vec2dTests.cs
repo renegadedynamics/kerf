@@ -91,12 +91,12 @@ public class gp_Vec2dTests
         Vector2D aV1 = new(1.0, 0.0);
         Vector2D aV2 = new(0.0, 1.0);
         // V1.X*V2.Y - V1.Y*V2.X = 1*1 - 0*0 = 1
-        Assert.Equal(1.0, aV1.Crossed(aV2), global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(1.0, aV1.Cross(aV2), global::Kerf.Engine.Foundation.Precision.Confusion());
 
         Vector2D aV3 = new(3.0, 4.0);
         Vector2D aV4 = new(2.0, 5.0);
         // 3*5 - 4*2 = 15 - 8 = 7
-        Assert.Equal(7.0, aV3.Crossed(aV4), global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(7.0, aV3.Cross(aV4), global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
     [Fact]
@@ -104,7 +104,7 @@ public class gp_Vec2dTests
     {
         Vector2D aVec = new(3.0, 4.0);
         Assert.Equal(5.0, aVec.Magnitude, global::Kerf.Engine.Foundation.Precision.Confusion());
-        Assert.Equal(25.0, aVec.SquareMagnitude, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(25.0, aVec.MagnitudeSquared, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
     [Fact]
@@ -122,7 +122,7 @@ public class gp_Vec2dTests
     {
         Vector2D aV1 = new(1.0, 0.0);
         Vector2D aV2 = new(0.0, 1.0);
-        Assert.Equal(M_PI_2, aV1.AngleTo(aV2), global::Kerf.Engine.Foundation.Precision.Angular());
+        Assert.Equal(M_PI_2, aV1.AngleTo(aV2).Radians, global::Kerf.Engine.Foundation.Precision.Angular());
     }
 
     [Fact]
@@ -130,7 +130,7 @@ public class gp_Vec2dTests
     {
         Vector2D aV1 = new(1.0, 0.0);
         Vector2D aV2 = new(5.0, 0.0);
-        Assert.True(aV1.IsParallel(aV2, global::Kerf.Engine.Foundation.Precision.Angular()));
+        Assert.True(aV1.IsParallel(aV2, Kerf.Geometry.Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
     }
 
     [Fact]
@@ -138,7 +138,7 @@ public class gp_Vec2dTests
     {
         Vector2D aV1 = new(1.0, 0.0);
         Vector2D aV2 = new(0.0, 1.0);
-        Assert.True(aV1.IsNormal(aV2, global::Kerf.Engine.Foundation.Precision.Angular()));
+        Assert.True(aV1.IsNormal(aV2, Kerf.Geometry.Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
     }
 
     [Fact]
@@ -146,7 +146,7 @@ public class gp_Vec2dTests
     {
         Vector2D aV1 = new(1.0, 0.0);
         Vector2D aV2 = new(-3.0, 0.0);
-        Assert.True(aV1.IsOpposite(aV2, global::Kerf.Engine.Foundation.Precision.Angular()));
+        Assert.True(aV1.IsOpposite(aV2, Kerf.Geometry.Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
     }
 
     [Fact]
@@ -164,7 +164,7 @@ public class gp_Vec2dTests
         Vector2D aV1 = new(1.0, 0.0);
         Vector2D aV2 = new(0.0, 1.0);
         Vector2D aResult = new();
-        aResult = Vector2D.LinearForm(2.0, aV1, 3.0, aV2);
+        aResult = Vector2D.LinearCombination(2.0, aV1, 3.0, aV2);
         Assert.Equal(2.0, aResult.X, global::Kerf.Engine.Foundation.Precision.Confusion());
         Assert.Equal(3.0, aResult.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
@@ -175,11 +175,11 @@ public class gp_Vec2dTests
         // OCC26750: gp_Vec2d::IsNormal() returned FALSE when the angle is -PI/2 (not only +PI/2).
         Vector2D aVec1 = new(1.0, 0.0);
         Vector2D aVec2 = new(0.0, -1.0); // -90 degrees
-        Assert.True(aVec1.IsNormal(aVec2, global::Kerf.Engine.Foundation.Precision.Angular()), "Vectors at -90 degrees should be recognized as normal");
+        Assert.True(aVec1.IsNormal(aVec2, Kerf.Geometry.Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())), "Vectors at -90 degrees should be recognized as normal");
 
         // Verify gp_Dir2d as well
         Direction2D aD1 = new(Direction2D.D.X);
         Direction2D aD2 = new(Direction2D.D.NY);
-        Assert.True(aD1.IsNormal(aD2, global::Kerf.Engine.Foundation.Precision.Angular()), "Direction X and direction -Y should be recognized as normal");
+        Assert.True(aD1.IsNormal(aD2, Kerf.Geometry.Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())), "Direction X and direction -Y should be recognized as normal");
     }
 }

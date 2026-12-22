@@ -55,7 +55,7 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
             Kind.OffsetSphere => new OffsetSurface(new SphericalSurface(frame, 5), 0.5),
             Kind.TiltedTorus => TiltedTorus(),
             Kind.Cylinder => new CylindricalSurface(frame, 5),
-            Kind.Cone => new ConicalSurface(frame, 0.3, 5),
+            Kind.Cone => new ConicalSurface(frame, Angle.FromRadians(0.3), 5),
             Kind.Open => KnotOverhangBoxTests.Make(KnotOverhangBoxTests.Kind.Open),
             Kind.Bezier => KnotOverhangBoxTests.Make(KnotOverhangBoxTests.Kind.Bezier),
             Kind.Revolution => new RevolutionSurface(Meridian(), new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1))),
@@ -107,7 +107,7 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
             {
                 var (from, to, alongU) = around[k];
                 Point2D a = square[from], b = square[to];
-                Curve3D curve = alongU ? surface.VIso(a.Y) : surface.UIso(a.X);
+                Curve3D curve = alongU ? surface.VIsoCurve(a.Y) : surface.UIsoCurve(a.X);
                 Curve2D line = new LineCurve2D(new Point2D(alongU ? 0 : a.X, alongU ? a.Y : 0), alongU ? new Direction2D(1, 0) : new Direction2D(0, 1));
                 Edge edge = TestShapes.Edge(curve, alongU ? a.X : a.Y, alongU ? b.X : b.Y, corner[from], corner[to]);
                 builder.UpdateEdge(edge, line, face, 1e-7);
@@ -128,7 +128,7 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
             var (from, to, alongU, outward) = sides[k];
             Point2D a = corners[from], b = corners[to];
             double t1 = alongU ? a.X : a.Y, t2 = alongU ? b.X : b.Y;
-            Curve3D curve = alongU ? surface.VIso(a.Y) : surface.UIso(a.X);
+            Curve3D curve = alongU ? surface.VIsoCurve(a.Y) : surface.UIsoCurve(a.X);
             Curve2D pcurve = new LineCurve2D(new Point2D(alongU ? 0 : a.X, alongU ? a.Y : 0), alongU ? new Direction2D(1, 0) : new Direction2D(0, 1));
             double tolerance;
             if ((int)arched == k)
@@ -177,7 +177,7 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
     private static BoundingBox Truth(Face valid)
     {
         var (trim, curves, _) = Reference(valid);
-        return BoundingBox.Of([trim.Min, trim.Max, curves.Min, curves.Max]);
+        return BoundingBox.Of([trim.Minimum, trim.Maximum, curves.Minimum, curves.Maximum]);
     }
 
     public static TheoryData<Kind, Side, double, bool, bool> Cases()
@@ -219,8 +219,8 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
         Kerf.Topology.Shape whole = Compound.Create([damaged, TestShapes.Vertex(new Point3D(100, 100, 100))]);
         foreach (var (name, box) in new[]
                  {
-                     ("optimal", damaged.BoundingBox(optimal: true)), ("whole shape's optimal", whole.BoundingBox(optimal: true)),
-                     ("loose", damaged.BoundingBox()), ("whole shape's loose", whole.BoundingBox()),
+                     ("optimal", damaged.BoundsOrThrow(optimal: true)), ("whole shape's optimal", whole.BoundsOrThrow(optimal: true)),
+                     ("loose", damaged.BoundsOrThrow(optimal: false)), ("whole shape's loose", whole.BoundsOrThrow(optimal: false)),
                  })
         {
             double shortBy = Short(box, truth);
@@ -245,7 +245,7 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
         surface.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
         Face valid = ArchedFace(surface, (u1, u2, v1, v2), Side.UHigh, 0.1, damaged: false);
         Face damaged = ArchedFace(surface, (u1, u2, v1, v2), Side.UHigh, 0.1, damaged: true);
-        BoundingBox validLimit = valid.BoundingBox().Enlarged(1e-6), damagedLimit = damaged.BoundingBox().Enlarged(1e-6);
+        BoundingBox validLimit = valid.BoundsOrThrow(optimal: false).Enlarged(1e-6), damagedLimit = damaged.BoundsOrThrow(optimal: false).Enlarged(1e-6);
         Assert.True(ProvedBoxes.Within(ProvedBoxes.Enclosing(valid, validLimit), validLimit), "The valid face is refused");
         Assert.False(ProvedBoxes.Within(ProvedBoxes.Enclosing(damaged, damagedLimit), damagedLimit), "The damaged face passed the size check");
     }
@@ -290,14 +290,14 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
         Face valid = ArchedFace(surface, (0, 1, 0, 1), Side.UHigh, 0.4, damaged: false);
         Face damaged = ArchedFace(surface, (0, 1, 0, 1), Side.UHigh, 0.4, damaged: true);
         BoundingBox truth = Truth(valid);
-        Assert.True(truth.Max.Z >= 0.9499, $"The reference misses the peak: {truth.Max.Z}");
-        foreach (var (name, box) in new[] { ("optimal", damaged.BoundingBox(optimal: true)), ("loose", damaged.BoundingBox()) })
+        Assert.True(truth.Maximum.Z >= 0.9499, $"The reference misses the peak: {truth.Maximum.Z}");
+        foreach (var (name, box) in new[] { ("optimal", damaged.BoundsOrThrow(optimal: true)), ("loose", damaged.BoundsOrThrow(optimal: false)) })
         {
-            output.WriteLine($"{name}: max z {box.Max.Z:R}, short by {Short(box, truth):G3}");
+            output.WriteLine($"{name}: max z {box.Maximum.Z:R}, short by {Short(box, truth):G3}");
             Assert.True(Short(box, truth) <= 1e-9, $"The damaged face's {name} box is short of it by {Short(box, truth):G4}");
             Assert.False(box.IsInfinite, $"The damaged face's {name} box is infinite");
         }
-        BoundingBox limit = damaged.BoundingBox().Enlarged(1e-6);
+        BoundingBox limit = damaged.BoundsOrThrow(optimal: false).Enlarged(1e-6);
         Assert.False(ProvedBoxes.Within(ProvedBoxes.Enclosing(damaged, limit), limit), "The damaged face passed the size check");
     }
 
@@ -310,8 +310,12 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
     {
         Surface surface = Make(Kind.Open);
         Face damaged = ArchedFace(surface, Rectangle(Kind.Open), Side.UHigh, 0.3, damaged: true, curveOn: new OffsetSurface(surface, 0.1));
-        Assert.True(damaged.BoundingBox().IsInfinite, "The loose box is finite");
-        Assert.True(damaged.BoundingBox(optimal: true).IsInfinite, "The optimal box is finite");
+        Assert.True(damaged.BoundsOrThrow(optimal: false).IsInfinite, "The loose box is finite");
+        // The public box of a shape no finite box holds is a failure saying so (decision 3036)
+        Assert.Equal(MeasurementDiagnostics.BoxUnknown, damaged.Bounds(optimal: false).Error!.Code);
+        Assert.True(damaged.BoundsOrThrow(optimal: true).IsInfinite, "The optimal box is finite");
+        // The public box of a shape no finite box holds is a failure saying so (decision 3036)
+        Assert.Equal(MeasurementDiagnostics.BoxUnknown, damaged.Bounds(optimal: true).Error!.Code);
     }
 
     // The review's trimmed surfaces: a sphere of radius 5 trimmed to u in [0, 1], v in [-0.5, 0.5], and a revolution about z
@@ -343,12 +347,12 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
         double share = revolution ? 1.5 : 2.0;
         BoundingBox truth = Truth(ArchedFace(surface, r, side, share, damaged: false));
         Face damaged = ArchedFace(surface, r, side, share, damaged: true);
-        foreach (var (name, box) in new[] { ("optimal", damaged.BoundingBox(optimal: true)), ("loose", damaged.BoundingBox()) })
+        foreach (var (name, box) in new[] { ("optimal", damaged.BoundsOrThrow(optimal: true)), ("loose", damaged.BoundsOrThrow(optimal: false)) })
         {
             output.WriteLine($"{name}: short by {Short(box, truth):G3}");
             Assert.True(Short(box, truth) <= 1e-9, $"The damaged face's {name} box is short of it by {Short(box, truth):G4}");
         }
-        BoundingBox limit = damaged.BoundingBox().Enlarged(1e-6);
+        BoundingBox limit = damaged.BoundsOrThrow(optimal: false).Enlarged(1e-6);
         Assert.False(ProvedBoxes.Within(ProvedBoxes.Enclosing(damaged, limit), limit), "The damaged face passed the size check");
     }
 
@@ -367,15 +371,15 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
         Surface surface = new RevolutionSurface(new TrimmedCurve3D(meridian, 0.1, 0.9), new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)));
         var r = (-0.3, 0.3, 0.2, 0.8);
         BoundingBox truth = Truth(ArchedFace(surface, r, Side.VHigh, 1.1, damaged: false));
-        Assert.True(truth.Max.X >= 19.9999, $"The reference misses the peak: {truth.Max.X}");
+        Assert.True(truth.Maximum.X >= 19.9999, $"The reference misses the peak: {truth.Maximum.X}");
         Face damaged = ArchedFace(surface, r, Side.VHigh, 1.1, damaged: true);
-        foreach (var (name, box) in new[] { ("optimal", damaged.BoundingBox(optimal: true)), ("loose", damaged.BoundingBox()) })
+        foreach (var (name, box) in new[] { ("optimal", damaged.BoundsOrThrow(optimal: true)), ("loose", damaged.BoundsOrThrow(optimal: false)) })
         {
-            output.WriteLine($"{name}: max x {box.Max.X:R}, short by {Short(box, truth):G3}");
+            output.WriteLine($"{name}: max x {box.Maximum.X:R}, short by {Short(box, truth):G3}");
             Assert.True(Short(box, truth) <= 1e-9, $"The damaged face's {name} box is short of it by {Short(box, truth):G4}");
             Assert.False(box.IsInfinite, $"The damaged face's {name} box is infinite");
         }
-        BoundingBox limit = damaged.BoundingBox().Enlarged(1e-6);
+        BoundingBox limit = damaged.BoundsOrThrow(optimal: false).Enlarged(1e-6);
         Assert.False(ProvedBoxes.Within(ProvedBoxes.Enclosing(damaged, limit), limit), "The damaged face passed the size check");
     }
 
@@ -407,11 +411,11 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
         Surface surface = Turned(meridian);
         var r = (-0.3, 0.3, 0.2, 0.8);
         BoundingBox truth = Truth(ArchedFace(surface, r, Side.VHigh, 1.1, damaged: false));
-        Assert.True(truth.Max.X >= 19.4999, $"The reference misses the peak: {truth.Max.X}");
+        Assert.True(truth.Maximum.X >= 19.4999, $"The reference misses the peak: {truth.Maximum.X}");
         Face damaged = ArchedFace(surface, r, Side.VHigh, 1.1, damaged: true);
-        foreach (var (name, box) in new[] { ("optimal", damaged.BoundingBox(optimal: true)), ("loose", damaged.BoundingBox()) })
+        foreach (var (name, box) in new[] { ("optimal", damaged.BoundsOrThrow(optimal: true)), ("loose", damaged.BoundsOrThrow(optimal: false)) })
         {
-            output.WriteLine($"{wrapping} {name}: max x {box.Max.X:R}, short by {Short(box, truth):G3}");
+            output.WriteLine($"{wrapping} {name}: max x {box.Maximum.X:R}, short by {Short(box, truth):G3}");
             Assert.True(Short(box, truth) <= 1e-9, $"The damaged face's {name} box is short of it by {Short(box, truth):G4}");
             Assert.False(box.IsInfinite, $"The damaged face's {name} box is infinite");
         }
@@ -428,12 +432,16 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
     {
         Surface unlisted = Turned(new OffsetCurve3D(PeakedMeridian(), 0.5, new Direction3D(0, 1, 0)));
         Face off = ArchedFace(unlisted, (-0.3, 0.3, 0.2, 0.8), Side.VHigh, 0.3, damaged: true, curveOn: new OffsetSurface(unlisted, 0.1));
-        Assert.True(off.BoundingBox().IsInfinite, "The unlisted kind's loose box is finite: its edge wasn't projected");
-        Assert.True(off.BoundingBox(optimal: true).IsInfinite, "The unlisted kind's optimal box is finite: its edge wasn't projected");
+        Assert.True(off.BoundsOrThrow(optimal: false).IsInfinite, "The unlisted kind's loose box is finite: its edge wasn't projected");
+        // The public box of a shape no finite box holds is a failure saying so (decision 3036)
+        Assert.Equal(MeasurementDiagnostics.BoxUnknown, off.Bounds(optimal: false).Error!.Code);
+        Assert.True(off.BoundsOrThrow(optimal: true).IsInfinite, "The unlisted kind's optimal box is finite: its edge wasn't projected");
+        // The public box of a shape no finite box holds is a failure saying so (decision 3036)
+        Assert.Equal(MeasurementDiagnostics.BoxUnknown, off.Bounds(optimal: true).Error!.Code);
         Surface sphere = Make(Kind.Sphere);
         Face listed = ArchedFace(sphere, Rectangle(Kind.Sphere), Side.UHigh, 0.3, damaged: true, curveOn: new OffsetSurface(sphere, 0.1));
         var (_, curves, _) = Reference(ArchedFace(sphere, Rectangle(Kind.Sphere), Side.UHigh, 0.3, damaged: false, curveOn: new OffsetSurface(sphere, 0.1)));
-        foreach (BoundingBox box in new[] { listed.BoundingBox(), listed.BoundingBox(optimal: true) })
+        foreach (BoundingBox box in new[] { listed.BoundsOrThrow(optimal: false), listed.BoundsOrThrow(optimal: true) })
         {
             Assert.False(box.IsInfinite, "The sphere's box is infinite");
             Assert.True(Short(box, curves) <= 1e-9, "The sphere's box is short of its 3D curves");
@@ -452,7 +460,7 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
         Face valid = ArchedFace(surface, (-0.4, 0.4, 0.25, 0.9), Side.VLow, 0, damaged: false);
         Assert.False(BrepTools.HasUnreadEdge(valid));
         BoundingBox truth = Truth(valid);
-        foreach (var (name, box) in new[] { ("optimal", valid.BoundingBox(optimal: true)), ("loose", valid.BoundingBox()) })
+        foreach (var (name, box) in new[] { ("optimal", valid.BoundsOrThrow(optimal: true)), ("loose", valid.BoundsOrThrow(optimal: false)) })
         {
             output.WriteLine($"{name}: short by {Short(box, truth):G3}");
             Assert.True(Short(box, truth) <= 1e-9, $"The valid face's {name} box is short of it by {Short(box, truth):G4}");
@@ -470,10 +478,10 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
         Surface surface = new RevolutionSurface(parabola, new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)));
         Face damaged = ArchedFace(surface, (0.3, 1.5, -1, 1), Side.UHigh, 1.0, damaged: true);
         BoundingBox truth = Truth(ArchedFace(surface, (0.3, 1.5, -1, 1), Side.UHigh, 1.0, damaged: false));
-        foreach (var (name, box) in new[] { ("optimal", damaged.BoundingBox(optimal: true)), ("loose", damaged.BoundingBox()) })
+        foreach (var (name, box) in new[] { ("optimal", damaged.BoundsOrThrow(optimal: true)), ("loose", damaged.BoundsOrThrow(optimal: false)) })
         {
             output.WriteLine($"{name}: {box}");
-            Assert.False(double.IsNaN(box.Min.X + box.Min.Y + box.Min.Z + box.Max.X + box.Max.Y + box.Max.Z), $"The {name} box has NaN");
+            Assert.False(double.IsNaN(box.Minimum.X + box.Minimum.Y + box.Minimum.Z + box.Maximum.X + box.Maximum.Y + box.Maximum.Z), $"The {name} box has NaN");
             Assert.True(box.IsInfinite, $"The {name} box is finite");
             Assert.True(Short(box, truth) <= 1e-9, $"The {name} box is short by {Short(box, truth):G4}");
         }
@@ -494,7 +502,7 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
         BoundingBox face = Truth(ArchedFace(surface, r, Side.UHigh, 1.0, damaged: false));
         Face damaged = ArchedFace(surface, r, Side.UHigh, 1.0, damaged: true, curveOn: new CylindricalSurface(frame, 9));
         var (_, curves, _) = Reference(ArchedFace(surface, r, Side.UHigh, 1.0, damaged: false, curveOn: new CylindricalSurface(frame, 9)));
-        foreach (var (name, box) in new[] { ("optimal", damaged.BoundingBox(optimal: true)), ("loose", damaged.BoundingBox()) })
+        foreach (var (name, box) in new[] { ("optimal", damaged.BoundsOrThrow(optimal: true)), ("loose", damaged.BoundsOrThrow(optimal: false)) })
         {
             output.WriteLine($"{name}: short of the face by {Short(box, face):G3}, of the 3D curves by {Short(box, curves):G3}");
             Assert.True(Short(box, curves) <= 1e-9, $"The {name} box is short of the 3D curves");
@@ -541,12 +549,12 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
             Vertex[] high = [.. Enumerable.Range(0, pieces).Select(k => TestShapes.Vertex(cylinder.Value(U(k), 6)))];
             Edge[] Circle(double v, Vertex[] at) => [.. Enumerable.Range(0, pieces).Select(k =>
             {
-                Edge arc = TestShapes.Edge(cylinder.VIso(v), U(k), U(k + 1), at[k], at[(k + 1) % pieces]);
+                Edge arc = TestShapes.Edge(cylinder.VIsoCurve(v), U(k), U(k + 1), at[k], at[(k + 1) % pieces]);
                 builder.UpdateEdge(arc, new LineCurve2D(new Point2D(0, v), new Direction2D(1, 0)), face, tol);
                 return arc;
             })];
             Edge[] bottom = Circle(0, low), top = Circle(6, high);
-            Edge seam = TestShapes.Edge(cylinder.UIso(start), 0, 6, low[0], high[0]);
+            Edge seam = TestShapes.Edge(cylinder.UIsoCurve(start), 0, 6, low[0], high[0]);
             // With noise, the seam's pcurve leans by 1e-7 over its length: an iso-line only to that noise
             Direction2D up = noise == 0 ? new Direction2D(0, 1) : new Direction2D(1e-7 / 6, 1);
             Curve2D right = new LineCurve2D(new Point2D(start + 2 * Math.PI, 0), up), left = new LineCurve2D(new Point2D(start, 0), up);
@@ -597,13 +605,13 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
         Vertex a = V(from, 0), m = V(at, 0), b = V(to, 0), c = V(to, 6), d = V(from, 6), tip = V(at, 3);
         Edge Along(double v, double u1, double u2, Vertex start, Vertex end)
         {
-            Edge e = TestShapes.Edge(cylinder.VIso(v), u1, u2, start, end);
+            Edge e = TestShapes.Edge(cylinder.VIsoCurve(v), u1, u2, start, end);
             builder.UpdateEdge(e, new LineCurve2D(new Point2D(0, v), new Direction2D(1, 0)), face, 1e-7);
             return e;
         }
         Edge Up(double u, double v1, double v2, Vertex start, Vertex end)
         {
-            Edge e = TestShapes.Edge(cylinder.UIso(u), v1, v2, start, end);
+            Edge e = TestShapes.Edge(cylinder.UIsoCurve(u), v1, v2, start, end);
             builder.UpdateEdge(e, new LineCurve2D(new Point2D(u, 0), new Direction2D(0, 1)), face, 1e-7);
             return e;
         }
@@ -653,7 +661,7 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
         var frame = new CoordinateSystem(new Point3D(1, 2, 3), new Direction3D(0.2, 0.1, 1), new Direction3D(1, 0, -0.2));
         var slanted = new LineCurve3D(new Axis3D(new Point3D(4, 0, 0), new Direction3D(0.3, 0, 1)));
         // Their apexes within the sampled range of v, [-3, 3]: at v = -1.69 and -1.74
-        var sharp = new ConicalSurface(frame, 0.3, 0.5);
+        var sharp = new ConicalSurface(frame, Angle.FromRadians(0.3), 0.5);
         var crossing = new RevolutionSurface(new LineCurve3D(new Axis3D(new Point3D(0.5, 0, 0), new Direction3D(0.3, 0, 1))),
                                              new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)));
         BSplineSurface ruled = new(new Grid<Point3D>(new Point3D[] { new(0, 0, 0), new(0, 4, 1), new(2, 0, 3), new(2, 5, 0), new(5, 1, 1), new(4, 4, 4) }, 3, 2),
@@ -662,10 +670,10 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
         BezierSurface ruledBezier = new(new Grid<Point3D>(new Point3D[] { new(0, 0, 0), new(0, 4, 1), new(2, 0, 3), new(2, 5, 0) }, 2, 2));
         Surface[] surfaces =
         [
-            new PlaneSurface(frame), new CylindricalSurface(frame, 5), new ConicalSurface(frame, 0.3, 5), new SphericalSurface(frame, 5),
+            new PlaneSurface(frame), new CylindricalSurface(frame, 5), new ConicalSurface(frame, Angle.FromRadians(0.3), 5), new SphericalSurface(frame, 5),
             TiltedTorus(), Make(Kind.Open), Make(Kind.Bezier), ruled, ruledBezier, Make(Kind.Revolution), Make(Kind.Extrusion),
             new RevolutionSurface(slanted, new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1))),
-            new OffsetSurface(new CylindricalSurface(frame, 5), 0.5), new OffsetSurface(new ConicalSurface(frame, 0.3, 5), 0.5),
+            new OffsetSurface(new CylindricalSurface(frame, 5), 0.5), new OffsetSurface(new ConicalSurface(frame, Angle.FromRadians(0.3), 5), 0.5),
             new OffsetSurface(Make(Kind.Extrusion), 0.5), Make(Kind.OffsetOpen), new OffsetSurface(ruled, 0.5), sharp, crossing,
             new OffsetSurface(sharp, 0.2), new OffsetSurface(crossing, 0.2),
             new OffsetSurface(new RevolutionSurface(new LineCurve3D(new Axis3D(new Point3D(4, 0, 0), new Direction3D(0, 0, 1))),
@@ -745,7 +753,7 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
                 continue;
             }
             Vector3D ab = new(pa, pb), ac = new(pa, pc);
-            if (ab.Crossed(ac).Magnitude > 1e-9 * Math.Max(1e-300, ab.Magnitude * ac.Magnitude) + 1e-12)
+            if (ab.Cross(ac).Magnitude > 1e-9 * Math.Max(1e-300, ab.Magnitude * ac.Magnitude) + 1e-12)
             {
                 return false;
             }

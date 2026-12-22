@@ -19,7 +19,7 @@ internal readonly struct HyperbolaHasher(double theCompTolerance, double theHash
         var axisHasher = new AxisPlacement(CompTolerance, HashTolerance);
         ReadOnlySpan<ulong> hashes =
         [
-            axisHasher.Hash(hyperbola.Position),
+            axisHasher.Hash(hyperbola.Frame),
             HashUtils.Hash((long)HashUtils.Round(hyperbola.MajorRadius * factor)),
             HashUtils.Hash((long)HashUtils.Round(hyperbola.MinorRadius * factor))
         ];
@@ -30,7 +30,7 @@ internal readonly struct HyperbolaHasher(double theCompTolerance, double theHash
     public bool IsEqual(HyperbolaCurve3D hyperbola1, HyperbolaCurve3D hyperbola2)
     {
         var axisHasher = new AxisPlacement(CompTolerance, HashTolerance);
-        return axisHasher.IsEqual(hyperbola1.Position, hyperbola2.Position)
+        return axisHasher.IsEqual(hyperbola1.Frame, hyperbola2.Frame)
                && Math.Abs(hyperbola1.MajorRadius - hyperbola2.MajorRadius) <= CompTolerance
                && Math.Abs(hyperbola1.MinorRadius - hyperbola2.MinorRadius) <= CompTolerance;
     }

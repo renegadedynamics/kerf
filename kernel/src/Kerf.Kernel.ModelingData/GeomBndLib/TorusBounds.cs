@@ -57,10 +57,10 @@ internal sealed class TorusBounds : SurfaceBounds.ISurfaceEvaluator
         Box box = new();
         Span<double> low = [0.0, 0.0, 0.0];
         Span<double> high = [0.0, 0.0, 0.0];
-        Xyz location = torus.Location.XYZ();
-        Xyz x = torus.Position.XDirection.XYZ();
-        Xyz y = torus.Position.YDirection.XYZ();
-        Xyz z = torus.Position.Direction.XYZ();
+        Xyz location = torus.Origin.XYZ();
+        Xyz x = torus.CoordinateSystem.XDirection.XYZ();
+        Xyz y = torus.CoordinateSystem.YDirection.XYZ();
+        Xyz z = torus.CoordinateSystem.ZDirection.XYZ();
         for (int k = 1; k <= 3; k++)
         {
             ExtremesOfCoordinate(location.Coord(k), x.Coord(k), y.Coord(k), z.Coord(k), torus.MajorRadius, torus.MinorRadius,

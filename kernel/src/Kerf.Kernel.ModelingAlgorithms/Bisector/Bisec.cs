@@ -80,7 +80,7 @@ internal sealed class Bisec
             {
                 bs = (BSplineCurve2D)afirstcurve;
             }
-            if (bs.Degree == 1 && bs.PoleCount == 2)
+            if (bs.Degree == 1 && bs.ControlPointCount == 2)
             {
                 if (bs.Pole(1).DistanceTo(bs.Pole(2)) < 1.0e-4)
                 {
@@ -101,7 +101,7 @@ internal sealed class Bisec
             {
                 bs = (BSplineCurve2D)asecondcurve;
             }
-            if (bs.Degree == 1 && bs.PoleCount == 2)
+            if (bs.Degree == 1 && bs.ControlPointCount == 2)
             {
                 if (bs.Pole(1).DistanceTo(bs.Pole(2)) < 1.0e-4)
                 {
@@ -534,25 +534,25 @@ internal sealed class Bisec
         double norm2;
 
         c.D2(us, out Point2D _, out Vector2D d1, out Vector2D d2);
-        norm2 = d1.SquareMagnitude;
+        norm2 = d1.MagnitudeSquared;
         if (norm2 < Constants.Resolution())
         {
             kf = 0.0;
         }
         else
         {
-            kf = Math.Abs(d1 ^ d2) / (norm2 * Math.Sqrt(norm2));
+            kf = Math.Abs(d1.Cross(d2)) / (norm2 * Math.Sqrt(norm2));
         }
 
         c.D2(ul, out Point2D _, out d1, out d2);
-        norm2 = d1.SquareMagnitude;
+        norm2 = d1.MagnitudeSquared;
         if (norm2 < Constants.Resolution())
         {
             kl = 0.0;
         }
         else
         {
-            kl = Math.Abs(d1 ^ d2) / (norm2 * Math.Sqrt(norm2));
+            kl = Math.Abs(d1.Cross(d2)) / (norm2 * Math.Sqrt(norm2));
         }
 
         bool isMax = false;

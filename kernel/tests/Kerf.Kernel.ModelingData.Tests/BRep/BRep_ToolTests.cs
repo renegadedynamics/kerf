@@ -12,7 +12,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Geometry.Continuity;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingData.Tests;
 
@@ -33,7 +33,7 @@ public class BRep_ToolTests
     public void Pnt_FromVertex()
     {
         Shape aBox = MakeBox();
-        var anExp = new Explorer(aBox, ShapeType.Vertex);
+        var anExp = new Explorer(aBox, ShapeKind.Vertex);
         Assert.True(anExp.More());
         Vertex aVertex = ShapeCasts.Vertex(anExp.Current());
         Point3D aPnt = Tool.Pnt(aVertex);
@@ -47,7 +47,7 @@ public class BRep_ToolTests
     [Fact]
     public void Tolerance_Vertex()
     {
-        var anExp = new Explorer(MakeBox(), ShapeType.Vertex);
+        var anExp = new Explorer(MakeBox(), ShapeKind.Vertex);
         Assert.True(anExp.More());
         Assert.True(Tool.Tolerance(ShapeCasts.Vertex(anExp.Current())) >= 0.0);
     }
@@ -55,7 +55,7 @@ public class BRep_ToolTests
     [Fact]
     public void Tolerance_Edge()
     {
-        var anExp = new Explorer(MakeBox(), ShapeType.Edge);
+        var anExp = new Explorer(MakeBox(), ShapeKind.Edge);
         Assert.True(anExp.More());
         Assert.True(Tool.Tolerance(ShapeCasts.Edge(anExp.Current())) >= 0.0);
     }
@@ -63,7 +63,7 @@ public class BRep_ToolTests
     [Fact]
     public void Tolerance_Face()
     {
-        var anExp = new Explorer(MakeBox(), ShapeType.Face);
+        var anExp = new Explorer(MakeBox(), ShapeKind.Face);
         Assert.True(anExp.More());
         Assert.True(Tool.Tolerance(ShapeCasts.Face(anExp.Current())) >= 0.0);
     }
@@ -71,7 +71,7 @@ public class BRep_ToolTests
     [Fact]
     public void Curve_FromEdge()
     {
-        var anExp = new Explorer(MakeBox(), ShapeType.Edge);
+        var anExp = new Explorer(MakeBox(), ShapeKind.Edge);
         Assert.True(anExp.More());
         Edge anEdge = ShapeCasts.Edge(anExp.Current());
         Curve3D? aCurve = Tool.Curve(anEdge, out double aFirst, out double aLast);
@@ -82,7 +82,7 @@ public class BRep_ToolTests
     [Fact]
     public void Surface_FromFace()
     {
-        var anExp = new Explorer(MakeBox(), ShapeType.Face);
+        var anExp = new Explorer(MakeBox(), ShapeKind.Face);
         Assert.True(anExp.More());
         Assert.NotNull(Tool.Surface(ShapeCasts.Face(anExp.Current())));
     }
@@ -104,7 +104,7 @@ public class BRep_ToolTests
     [Fact]
     public void Degenerated()
     {
-        var anExp = new Explorer(MakeBox(), ShapeType.Edge);
+        var anExp = new Explorer(MakeBox(), ShapeKind.Edge);
         Assert.True(anExp.More());
         Assert.False(Tool.Degenerated(ShapeCasts.Edge(anExp.Current())));
     }
@@ -201,11 +201,11 @@ public class BRep_ToolTests
     public void Box_faces_have_pcurves_matching_their_edges()
     {
         Shape aBox = MakeBox();
-        for (var aFaceExp = new Explorer(aBox, ShapeType.Face); aFaceExp.More(); aFaceExp.Next())
+        for (var aFaceExp = new Explorer(aBox, ShapeKind.Face); aFaceExp.More(); aFaceExp.Next())
         {
             Face aFace = ShapeCasts.Face(aFaceExp.Current());
             Surface aSurf = Tool.Surface(aFace)!;
-            for (var anEdgeExp = new Explorer(aFace, ShapeType.Edge); anEdgeExp.More(); anEdgeExp.Next())
+            for (var anEdgeExp = new Explorer(aFace, ShapeKind.Edge); anEdgeExp.More(); anEdgeExp.Next())
             {
                 Edge anEdge = ShapeCasts.Edge(anEdgeExp.Current());
                 Curve2D aPC = Tool.CurveOnSurface(anEdge, aFace, out double f, out double l, out bool isStored)!;
@@ -230,7 +230,7 @@ public class BRep_ToolTests
     public void Vertex_parameters_on_edges_and_faces()
     {
         Shape aBox = MakeBox();
-        var anEdgeExp = new Explorer(aBox, ShapeType.Edge);
+        var anEdgeExp = new Explorer(aBox, ShapeKind.Edge);
         Edge anEdge = ShapeCasts.Edge(anEdgeExp.Current());
         Exploration.Vertices(anEdge, out Vertex aV1, out Vertex aV2);
         Tool.Range(anEdge, out double f, out double l);
@@ -242,9 +242,9 @@ public class BRep_ToolTests
         Assert.Equal(f, Tool.Parameter(aV1, aRev));
 
         // the parameters of a vertex on a face come from the UV points of its edges
-        var aFaceExp = new Explorer(aBox, ShapeType.Face);
+        var aFaceExp = new Explorer(aBox, ShapeKind.Face);
         Face aFace = ShapeCasts.Face(aFaceExp.Current());
-        var aVExp = new Explorer(aFace, ShapeType.Vertex);
+        var aVExp = new Explorer(aFace, ShapeKind.Vertex);
         Vertex aV = ShapeCasts.Vertex(aVExp.Current());
         Point2D aUV = Tool.Parameters(aV, aFace);
         Assert.True(Tool.Surface(aFace)!.Value(aUV.X, aUV.Y).DistanceTo(Tool.Pnt(aV)) < 1e-12);
@@ -260,7 +260,7 @@ public class BRep_ToolTests
     {
         Face aFace = TestShapes.Frozen(TestShapes.CylinderFace(2.0, 3.0));
         int aSeams = 0;
-        for (var anExp = new Explorer(aFace, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aFace, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Edge anEdge = ShapeCasts.Edge(anExp.Current());
             if (!Tool.IsClosed(anEdge, aFace))
@@ -330,7 +330,7 @@ public class BRep_ToolTests
     {
         Shape aBox = TestShapes.Box(1, 1, 1);
         var aBuilder = new BrepBuilder();
-        var anExp = new Explorer(aBox, ShapeType.Edge);
+        var anExp = new Explorer(aBox, ShapeKind.Edge);
         Edge anEdge = ShapeCasts.Edge(anExp.Current());
 
         Assert.True(Tool.SameParameter(anEdge) && Tool.SameRange(anEdge));
@@ -340,13 +340,13 @@ public class BRep_ToolTests
         Assert.Equal(0.25, Tool.Tolerance(anEdge));
         aBuilder.UpdateEdge(anEdge, 0.1); // tolerances only grow
         Assert.Equal(0.25, Tool.Tolerance(anEdge));
-        Assert.Equal(0.25, Tool.MaxTolerance(aBox, ShapeType.Edge));
-        Assert.Equal(global::Kerf.Engine.Foundation.Precision.Confusion(), Tool.MaxTolerance(aBox, ShapeType.Vertex));
-        Assert.Equal(0.0, Tool.MaxTolerance(aBox, ShapeType.Wire));
+        Assert.Equal(0.25, Tool.MaxTolerance(aBox, ShapeKind.Edge));
+        Assert.Equal(global::Kerf.Engine.Foundation.Precision.Confusion(), Tool.MaxTolerance(aBox, ShapeKind.Vertex));
+        Assert.Equal(0.0, Tool.MaxTolerance(aBox, ShapeKind.Wire));
 
         // the continuity between the two faces of the edge
         var aFaces = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(aBox, ShapeType.Edge, ShapeType.Face, aFaces);
+        Exploration.MapShapesAndAncestors(aBox, ShapeKind.Edge, ShapeKind.Face, aFaces);
         NCollection_List<Shape> aList = aFaces.GetValue(anEdge);
         Face aF1 = ShapeCasts.Face(aList.First()), aF2 = ShapeCasts.Face(aList.Last());
         Assert.False(Tool.HasContinuity(anEdge));
@@ -367,11 +367,11 @@ public class BRep_ToolTests
     public void IsClosed_shells_and_wires()
     {
         Shape aBox = MakeBox();
-        var aShellExp = new Explorer(aBox, ShapeType.Shell);
+        var aShellExp = new Explorer(aBox, ShapeKind.Shell);
         Assert.True(Tool.IsClosed(aShellExp.Current()));
-        var aWireExp = new Explorer(aBox, ShapeType.Wire);
+        var aWireExp = new Explorer(aBox, ShapeKind.Wire);
         Assert.True(Tool.IsClosed(aWireExp.Current()));
-        var aFaceExp = new Explorer(aBox, ShapeType.Face);
+        var aFaceExp = new Explorer(aBox, ShapeKind.Face);
         Assert.False(Tool.IsClosed(aFaceExp.Current())); // the Closed flag of a face
     }
 
@@ -379,9 +379,9 @@ public class BRep_ToolTests
     public void Range_on_a_face_sets_Modified_unless_frozen()
     {
         Shape aBox = TestShapes.Box(1, 1, 1);
-        var aFaceExp = new Explorer(aBox, ShapeType.Face);
+        var aFaceExp = new Explorer(aBox, ShapeKind.Face);
         Face aFace = ShapeCasts.Face(aFaceExp.Current());
-        Edge anEdge = ShapeCasts.Edge(new Explorer(aFace, ShapeType.Edge).Current());
+        Edge anEdge = ShapeCasts.Edge(new Explorer(aFace, ShapeKind.Edge).Current());
         anEdge.TShape()!.Modified(false);
         Tool.Range(anEdge, aFace, out double f, out double l);
         Assert.Equal(0.0, f);

@@ -59,9 +59,9 @@ internal static class BRepTestCurveCommands
             return 1;
         }
 
-        Shape S = theDI.GetShape(c[2], ShapeType.Wire);
+        Shape S = theDI.GetShape(c[2], ShapeKind.Wire);
 
-        if (S.IsNull)
+        if (S.IsDefault)
         {
             return 1; // test if the shape is empty
         }
@@ -88,12 +88,12 @@ internal static class BRepTestCurveCommands
         else if (n == 4)
         {
             Shape S = theDI.GetShape(a[3]);
-            if (S.IsNull)
+            if (S.IsDefault)
             {
                 return 0;
             }
 
-            if (S.Type != ShapeType.Edge)
+            if (S.Type != ShapeKind.Edge)
             {
                 return 0;
             }
@@ -155,12 +155,12 @@ internal static class BRepTestCurveCommands
         for (int i = 2; i < n; i++)
         {
             Shape S = theDI.GetShape(a[i]);
-            if (S.IsNull)
+            if (S.IsDefault)
             {
                 return 1;
             }
 
-            if (S.Type != ShapeType.Vertex)
+            if (S.Type != ShapeKind.Vertex)
             {
                 return 1;
             }
@@ -187,16 +187,16 @@ internal static class BRepTestCurveCommands
             for (int i = 2; i < n; i++)
             {
                 Shape S = theDI.GetShape(a[i]);
-                if (S.IsNull)
+                if (S.IsDefault)
                 {
                     continue;
                 }
 
-                if (S.Type == ShapeType.Edge)
+                if (S.Type == ShapeKind.Edge)
                 {
                     MW.Add(ShapeCasts.Edge(S));
                 }
-                else if (S.Type == ShapeType.Wire)
+                else if (S.Type == ShapeKind.Wire)
                 {
                     MW.Add(ShapeCasts.Wire(S));
                 }
@@ -208,10 +208,10 @@ internal static class BRepTestCurveCommands
             for (int i = 3; i < n; i++)
             {
                 Shape S = theDI.GetShape(a[i]);
-                for (var Exp = new Explorer(S, ShapeType.Edge); Exp.More(); Exp.Next())
+                for (var Exp = new Explorer(S, ShapeKind.Edge); Exp.More(); Exp.Next())
                 {
                     Edge anE = ShapeCasts.Edge(Exp.Current());
-                    if (!anE.IsNull)
+                    if (!anE.IsDefault)
                     {
                         aLE.Append(anE);
                     }
@@ -291,10 +291,10 @@ internal static class BRepTestCurveCommands
                 }
             }
 
-            Vertex V1 = ShapeCasts.Vertex(theDI.GetShape(At(a, 3 + i), ShapeType.Vertex));
+            Vertex V1 = ShapeCasts.Vertex(theDI.GetShape(At(a, 3 + i), ShapeKind.Vertex));
             if (n == 5 + i)
             {
-                if (V1.IsNull)
+                if (V1.IsDefault)
                 {
                     if (C is not null)
                     {
@@ -311,7 +311,7 @@ internal static class BRepTestCurveCommands
                 }
                 else
                 {
-                    Vertex V2 = ShapeCasts.Vertex(theDI.GetShape(a[4 + i], ShapeType.Vertex));
+                    Vertex V2 = ShapeCasts.Vertex(theDI.GetShape(a[4 + i], ShapeKind.Vertex));
                     if (C is not null)
                     {
                         edge = new MakeEdge(C, V1, V2).Edge();
@@ -328,7 +328,7 @@ internal static class BRepTestCurveCommands
             }
             else if (n == 7 + i)
             {
-                Vertex V2 = ShapeCasts.Vertex(theDI.GetShape(a[5 + i], ShapeType.Vertex));
+                Vertex V2 = ShapeCasts.Vertex(theDI.GetShape(a[5 + i], ShapeKind.Vertex));
                 if (C is not null)
                 {
                     edge = new MakeEdge(C, V1, V2, theDI.Atof(a[4]), theDI.Atof(a[6])).Edge();
@@ -363,8 +363,8 @@ internal static class BRepTestCurveCommands
         }
 
         // mkoricurve only changes the colour of the drawn curve
-        Shape S = theDI.GetShape(a[2], ShapeType.Edge);
-        if (S.IsNull)
+        Shape S = theDI.GetShape(a[2], ShapeKind.Edge);
+        if (S.IsDefault)
         {
             return 1;
         }
@@ -377,7 +377,7 @@ internal static class BRepTestCurveCommands
         }
 
         C = new TrimmedCurve3D(C, f, l);
-        DrawTrSurf.Set(theDI, a[1], C.Transformed(L.Transformation));
+        DrawTrSurf.Set(theDI, a[1], C.Transformed(L.Transform));
         return 0;
     }
 
@@ -388,8 +388,8 @@ internal static class BRepTestCurveCommands
             return 1;
         }
 
-        Shape S = theDI.GetShape(a[2], ShapeType.Vertex);
-        if (S.IsNull)
+        Shape S = theDI.GetShape(a[2], ShapeKind.Vertex);
+        if (S.IsDefault)
         {
             return 1;
         }
@@ -406,8 +406,8 @@ internal static class BRepTestCurveCommands
             return 1;
         }
 
-        Shape S = theDI.GetShape(a[2], ShapeType.Edge);
-        if (S.IsNull)
+        Shape S = theDI.GetShape(a[2], ShapeKind.Edge);
+        if (S.IsDefault)
         {
             return 1;
         }
@@ -425,8 +425,8 @@ internal static class BRepTestCurveCommands
         }
         else if (na == 4)
         {
-            S = theDI.GetShape(a[3], ShapeType.Face);
-            if (S.IsNull)
+            S = theDI.GetShape(a[3], ShapeKind.Face);
+            if (S.IsDefault)
             {
                 int ind = theDI.Atoi(a[3]);
                 Tool.CurveOnSurface(E, ref C, ref Surf, ref L, ref f, ref l, ind);
@@ -461,9 +461,9 @@ internal static class BRepTestCurveCommands
             return 1;
         }
 
-        Shape V1 = theDI.GetShape(a[2], ShapeType.Vertex);
-        Shape V2 = theDI.GetShape(a[3], ShapeType.Vertex);
-        if (V1.IsNull || V2.IsNull)
+        Shape V1 = theDI.GetShape(a[2], ShapeKind.Vertex);
+        Shape V2 = theDI.GetShape(a[3], ShapeKind.Vertex);
+        if (V1.IsDefault || V2.IsDefault)
         {
             return 1;
         }
@@ -483,8 +483,8 @@ internal static class BRepTestCurveCommands
         double p = theDI.Atof(a[3]);
         double p1 = theDI.Atof(a[4]);
         double p2 = theDI.Atof(a[5]);
-        Shape Sh = theDI.GetShape(a[2], ShapeType.Face);
-        if (Sh.IsNull)
+        Shape Sh = theDI.GetShape(a[2], ShapeKind.Face);
+        if (Sh.IsDefault)
         {
             return 1;
         }
@@ -508,12 +508,12 @@ internal static class BRepTestCurveCommands
         LineCurve2D L;
         if (uiso)
         {
-            C = TS.UIso(p);
+            C = TS.UIsoCurve(p);
             L = new LineCurve2D(new Point2D(p, 0), new Direction2D(0, 1));
         }
         else
         {
-            C = TS.VIso(p);
+            C = TS.VIsoCurve(p);
             L = new LineCurve2D(new Point2D(0, p), new Direction2D(1, 0));
         }
 
@@ -624,7 +624,7 @@ internal static class BRepTestCurveCommands
                         goto badargs;
                     }
 
-                    P = P.WithLocation(new Point3D(theDI.Atof(a[i - 2]), theDI.Atof(a[i - 1]), theDI.Atof(a[i])));
+                    P = P.WithOrigin(new Point3D(theDI.Atof(a[i - 2]), theDI.Atof(a[i - 1]), theDI.Atof(a[i])));
                     stayfirst = true;
                     break;
 
@@ -651,8 +651,8 @@ internal static class BRepTestCurveCommands
                             return 1;
                         }
 
-                        var ax = new Frame3D(P.Location, new Direction3D(vn), new Direction3D(vx));
-                        P = P.WithPosition(new CoordinateSystem(ax));
+                        var ax = new Frame3D(P.Origin, new Direction3D(vn), new Direction3D(vx));
+                        P = P.WithCoordinateSystem(new CoordinateSystem(ax));
                     }
 
                     stayfirst = true;
@@ -667,8 +667,8 @@ internal static class BRepTestCurveCommands
                     }
 
                     {
-                        Face Face = ShapeCasts.Face(theDI.GetShape(a[i], ShapeType.Face));
-                        if (Face.IsNull)
+                        Face Face = ShapeCasts.Face(theDI.GetShape(a[i], ShapeKind.Face));
+                        if (Face.IsDefault)
                         {
                             di.Append("profile : no face found");
                             return 1;
@@ -1023,18 +1023,18 @@ internal static class BRepTestCurveCommands
             }
         }
 
-        Shape Base = theDI.GetShape(a[2], ShapeType.Face);
+        Shape Base = theDI.GetShape(a[2], ShapeKind.Face);
 
-        if (Base.IsNull)
+        if (Base.IsDefault)
         {
             Base = theDI.GetShape(a[2]);
-            if (Base.IsNull)
+            if (Base.IsDefault)
             {
                 return 1;
             }
             Paral.Init(theJoinType);
             Explorer exp = new();
-            for (exp.Init(Base, ShapeType.Wire); exp.More(); exp.Next())
+            for (exp.Init(Base, ShapeKind.Wire); exp.More(); exp.Next())
             {
                 Wire aLocalShape = ShapeCasts.Wire(exp.Current());
                 Paral.AddWire(aLocalShape);
@@ -1113,12 +1113,12 @@ internal static class BRepTestCurveCommands
             }
         }
 
-        Shape Base = theDI.GetShape(a[2], ShapeType.Face);
+        Shape Base = theDI.GetShape(a[2], ShapeKind.Face);
 
-        if (Base.IsNull)
+        if (Base.IsDefault)
         {
-            Base = theDI.GetShape(a[2], ShapeType.Wire);
-            if (Base.IsNull)
+            Base = theDI.GetShape(a[2], ShapeKind.Wire);
+            if (Base.IsDefault)
             {
                 return 1;
             }

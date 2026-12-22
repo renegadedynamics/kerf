@@ -736,7 +736,10 @@ internal class HiddenLineData : Transient
                 fd.Back(false);
                 bool found = false;
 
-                for (_faceItr1.InitEdge(fd); _faceItr1.MoreEdge() && !found; _faceItr1.NextEdge())
+                // Kerf (decision 3067): every edge's midpoint is read, not only up to the first that isn't edge-on, so
+                // that a face turning both ways without an outline found is known (OCCT stops at the first); Back is
+                // still the first's
+                for (_faceItr1.InitEdge(fd); _faceItr1.MoreEdge(); _faceItr1.NextEdge())
                 {
                     _fe = _faceItr1.Edge();
                     _feOri = _faceItr1.Orientation();
@@ -769,9 +772,16 @@ internal class HiddenLineData : Transient
                                 }
                                 if (Abs(r) > _toler * 10)
                                 {
-                                    fd.Back(r < 0);
-                                    found = true;
-                                    break;
+                                    if (!found)
+                                    {
+                                        fd.Back(r < 0);
+                                        found = true;
+                                    }
+                                    else if ((r < 0) != fd.Back())
+                                    {
+                                        fd.TwoSided(true);
+                                        break;
+                                    }
                                 }
                             }
                         }
@@ -1413,7 +1423,7 @@ internal class HiddenLineData : Transient
                     nrmFace = nrmFace.Reversed();
                 }
 
-                double scal = (tngEdge.SquareMagnitude > 1.0e-10) ? nrmFace.Dot(new Direction3D(tngEdge)) : 0.0;
+                double scal = (tngEdge.MagnitudeSquared > 1.0e-10) ? nrmFace.Dot(new Direction3D(tngEdge)) : 0.0;
 
                 if (scal > _toler * 10)
                 {
@@ -1615,7 +1625,7 @@ internal class HiddenLineData : Transient
                             tg = tg.Transformed(t);
                             pt = pt.Transformed(t);
                             nm = nm.Transformed(t);
-                            nm = nm.Crossed(tg);
+                            nm = nm.Cross(tg);
                             if (tg.Magnitude < Constants.Resolution())
                             {
                                 // OCCT_DEBUG trace left out
@@ -1749,8 +1759,11 @@ internal class HiddenLineData : Transient
     /// <summary>
     /// The state of the edge ED against the current face: classifies a point of the edge (the parameter param with
     /// LevelFlag, counting in Level how many times the face covers it) by shooting a line of sight at the face.
+    /// Kerf (decision 3068): with <paramref name="stateOnly"/> the caller reads only the state, so the line's search
+    /// stops at the first point the face covers, as it does without LevelFlag, and Level counts at most that one.
     /// </summary>
-    public Containment Classify(int e, HiddenLineEdgeData ed, bool levelFlag, ref int level, double param)
+    public Containment Classify(int e, HiddenLineEdgeData ed, bool levelFlag, ref int level, double param,
+                                bool stateOnly = false)
     {
         _ = e; // avoid compiler warning
 
@@ -1835,80 +1848,94 @@ internal class HiddenLineData : Transient
 
         Line3D l = _proj.Value.Shoot(psta.X, psta.Y);
         double wLim = global::Kerf.Engine.Geometry.ElCLib.Parameter(l, pLim);
-        _intersector.Perform(l, wLim);
+        // Kerf (decision 3068): the tolerance and the periods are read before the search, so that a search that only
+        // needs the first point the face covers can stop at it (OCCT reads them after, the same values)
+        double tolZ = _bigSize * 0.000001;
+        if (_iFaceTest)
+        {
+            if (!_leOutLine && !_leInternal)
+            {
+                tolZ = _bigSize * 0.001;
+            }
+            else
+            {
+                tolZ = _bigSize * 0.01;
+            }
+        }
+        double periodU, periodV, uMin = 0.0, uMax = 0.0, vMin = 0.0, vMax = 0.0;
+        if (_iFaceGeom!.IsUPeriodic)
+        {
+            periodU = _iFaceGeom.UPeriod();
+            uMin = _iFaceGeom.FirstUParameter();
+            uMax = _iFaceGeom.LastUParameter();
+        }
+        else
+        {
+            periodU = 0.0;
+        }
+        if (_iFaceGeom.IsVPeriodic)
+        {
+            periodV = _iFaceGeom.VPeriod();
+            vMin = _iFaceGeom.FirstVParameter();
+            vMax = _iFaceGeom.LastVParameter();
+        }
+        else
+        {
+            periodV = 0;
+        }
+        bool firstOnly = !levelFlag || stateOnly;
+        double wCover = wLim - tolZ;
+        _intersector.Perform(l, wLim, firstOnly
+            ? point => CoveredAt(point, wCover, periodU > 0.0, uMin, uMax, periodU, periodV > 0.0, vMin, vMax, periodV)
+                       != global::Kerf.Topology.Containment.Out
+            : null);
         if (_intersector.IsDone())
         {
             int nbPoints = _intersector.NbPoints();
             if (nbPoints > 0)
             {
-                double tolZ = _bigSize * 0.000001;
-                if (_iFaceTest)
-                {
-                    if (!_leOutLine && !_leInternal)
-                    {
-                        tolZ = _bigSize * 0.001;
-                    }
-                    else
-                    {
-                        tolZ = _bigSize * 0.01;
-                    }
-                }
-                wLim -= tolZ;
-                double periodU, periodV, uMin = 0.0, uMax = 0.0, vMin = 0.0, vMax = 0.0;
-                if (_iFaceGeom!.IsUPeriodic)
-                {
-                    periodU = _iFaceGeom.UPeriod();
-                    uMin = _iFaceGeom.FirstUParameter();
-                    uMax = _iFaceGeom.LastUParameter();
-                }
-                else
-                {
-                    periodU = 0.0;
-                }
-                if (_iFaceGeom.IsVPeriodic)
-                {
-                    periodV = _iFaceGeom.VPeriod();
-                    vMin = _iFaceGeom.FirstVParameter();
-                    vMax = _iFaceGeom.LastVParameter();
-                }
-                else
-                {
-                    periodV = 0;
-                }
-                Point3D pInter;
-                double u, v, w;
-                TransitionOnCurve tr;
-
+                wLim = wCover;
                 for (i = 1; i <= nbPoints; i++)
                 {
-                    _intersector.CSPoint(i).Values(out pInter, out u, out v, out w, out tr);
-                    if (w < wLim)
+                    if (CoveredAt(_intersector.CSPoint(i), wLim, periodU > 0.0, uMin, uMax, periodU, periodV > 0.0, vMin,
+                                  vMax, periodV) != global::Kerf.Topology.Containment.Out)
                     {
-                        double dummyShift;
-                        if (periodU > 0.0)
+                        state = global::Kerf.Topology.Containment.In;
+                        level++;
+                        if (firstOnly)
                         {
-                            global::Kerf.Engine.Intersection.Surfaces.GeomInt.AdjustPeriodic(u, uMin, uMax, periodU, out u, out dummyShift);
-                        }
-                        if (periodV > 0.0)
-                        {
-                            global::Kerf.Engine.Intersection.Surfaces.GeomInt.AdjustPeriodic(v, vMin, vMax, periodV, out v, out dummyShift);
-                        }
-
-                        Point2D pnt2d = new(u, v);
-                        if (_classifier!.Classify(pnt2d, global::Kerf.Engine.Foundation.Precision.PConfusion()) != global::Kerf.Topology.Containment.Out)
-                        {
-                            state = global::Kerf.Topology.Containment.In;
-                            level++;
-                            if (!levelFlag)
-                            {
-                                return state;
-                            }
+                            return state;
                         }
                     }
                 }
             }
         }
         return state;
+    }
+
+    /// <summary>
+    /// Kerf (decision 3068): the state in the current face of the line-of-sight point <paramref name="point"/>, Out
+    /// unless it lies before <paramref name="wLim"/> on the line; its parameters are first brought into the face's
+    /// periods where asked. The one test of <see cref="Classify"/> and <see cref="CoversBeside"/>, both on the points
+    /// found and on each point as the search finds it.
+    /// </summary>
+    private Containment CoveredAt(in CurveSurfaceIntersectionPoint point, double wLim, bool adjustU, double uMin,
+                                  double uMax, double periodU, bool adjustV, double vMin, double vMax, double periodV)
+    {
+        point.Values(out _, out double u, out double v, out double w, out _);
+        if (!(w < wLim))
+        {
+            return global::Kerf.Topology.Containment.Out;
+        }
+        if (adjustU)
+        {
+            global::Kerf.Engine.Intersection.Surfaces.GeomInt.AdjustPeriodic(u, uMin, uMax, periodU, out u, out _);
+        }
+        if (adjustV)
+        {
+            global::Kerf.Engine.Intersection.Surfaces.GeomInt.AdjustPeriodic(v, vMin, vMax, periodV, out v, out _);
+        }
+        return _classifier!.Classify(new Point2D(u, v), global::Kerf.Engine.Foundation.Precision.PConfusion());
     }
 
     /// <summary>
@@ -1931,28 +1958,25 @@ internal class HiddenLineData : Transient
         double offset = (left ? 1.0e-4 : -1.0e-4) * _bigSize / n;
         Line3D l = _proj.Value.Shoot(p.X - t.Y * offset, p.Y + t.X * offset);
         double wLim = global::Kerf.Engine.Geometry.ElCLib.Parameter(l, ec.Value3D(param)) - _bigSize * 0.000001;
-        _intersector.Perform(l, wLim);
+        bool adjustU = _iFaceGeom!.IsUPeriodic, adjustV = _iFaceGeom.IsVPeriodic;
+        double uMin = adjustU ? _iFaceGeom.FirstUParameter() : 0.0, uMax = adjustU ? _iFaceGeom.LastUParameter() : 0.0;
+        double periodU = adjustU ? _iFaceGeom.UPeriod() : 0.0;
+        double vMin = adjustV ? _iFaceGeom.FirstVParameter() : 0.0, vMax = adjustV ? _iFaceGeom.LastVParameter() : 0.0;
+        double periodV = adjustV ? _iFaceGeom.VPeriod() : 0.0;
+        // Kerf (decision 3068): the search stops at the first point the face covers, the one the loop below returns at
+        _intersector.Perform(l, wLim,
+            point => CoveredAt(point, wLim, adjustU, uMin, uMax, periodU, adjustV, vMin, vMax, periodV)
+                     == global::Kerf.Topology.Containment.In);
         if (!_intersector.IsDone())
         {
             return false;
         }
         for (int i = 1; i <= _intersector.NbPoints(); i++)
         {
-            _intersector.CSPoint(i).Values(out _, out double u, out double v, out double w, out _);
-            if (w < wLim)
+            if (CoveredAt(_intersector.CSPoint(i), wLim, adjustU, uMin, uMax, periodU, adjustV, vMin, vMax, periodV)
+                == global::Kerf.Topology.Containment.In)
             {
-                if (_iFaceGeom!.IsUPeriodic)
-                {
-                    global::Kerf.Engine.Intersection.Surfaces.GeomInt.AdjustPeriodic(u, _iFaceGeom.FirstUParameter(), _iFaceGeom.LastUParameter(), _iFaceGeom.UPeriod(), out u, out _);
-                }
-                if (_iFaceGeom.IsVPeriodic)
-                {
-                    global::Kerf.Engine.Intersection.Surfaces.GeomInt.AdjustPeriodic(v, _iFaceGeom.FirstVParameter(), _iFaceGeom.LastVParameter(), _iFaceGeom.VPeriod(), out v, out _);
-                }
-                if (_classifier!.Classify(new Point2D(u, v), global::Kerf.Engine.Foundation.Precision.PConfusion()) == global::Kerf.Topology.Containment.In)
-                {
-                    return true;
-                }
+                return true;
             }
         }
         return false;
@@ -2141,7 +2165,7 @@ internal class HiddenLineData : Transient
                     {
                         douteux = true;
                         _feGeom.D2(psav, out ptsav, out tgsav, out nmsav);
-                        if (tgsav.SquareMagnitude <= DERIVEE_PREMIERE_NULLE)
+                        if (tgsav.MagnitudeSquared <= DERIVEE_PREMIERE_NULLE)
                         {
                             tgsav = nmsav;
                         }
@@ -2156,7 +2180,7 @@ internal class HiddenLineData : Transient
                     {
                         douteux = true;
                         _feGeom.D2(psav, out ptsav, out tgsav, out nmsav);
-                        if (tgsav.SquareMagnitude <= DERIVEE_PREMIERE_NULLE)
+                        if (tgsav.MagnitudeSquared <= DERIVEE_PREMIERE_NULLE)
                         {
                             tgsav = nmsav;
                         }
@@ -2192,7 +2216,7 @@ internal class HiddenLineData : Transient
                     {
                         douteux = true;
                         _leGeom.D2(psav, out ptsav, out tgsav, out nmsav);
-                        if (tgsav.SquareMagnitude <= DERIVEE_PREMIERE_NULLE)
+                        if (tgsav.MagnitudeSquared <= DERIVEE_PREMIERE_NULLE)
                         {
                             tgsav = nmsav;
                         }
@@ -2205,7 +2229,7 @@ internal class HiddenLineData : Transient
                     {
                         douteux = true;
                         _leGeom.D2(psav, out ptsav, out tgsav, out nmsav);
-                        if (tgsav.SquareMagnitude <= DERIVEE_PREMIERE_NULLE)
+                        if (tgsav.MagnitudeSquared <= DERIVEE_PREMIERE_NULLE)
                         {
                             tgsav = nmsav;
                         }
@@ -2286,14 +2310,14 @@ internal class HiddenLineData : Transient
         _leGeom!.D1(p1, out _, out Vector2D t1);
         _feGeom!.D2(p2, out Point2D f, out Vector2D t2, out Vector2D a2);
         double n1 = t1.Magnitude, n2 = t2.Magnitude;
-        if (n1 <= DERIVEE_PREMIERE_NULLE || n2 <= DERIVEE_PREMIERE_NULLE || Abs(t1.Crossed(t2)) >= EndNearTangent * n1 * n2)
+        if (n1 <= DERIVEE_PREMIERE_NULLE || n2 <= DERIVEE_PREMIERE_NULLE || Abs(t1.Cross(t2)) >= EndNearTangent * n1 * n2)
         {
             return type;
         }
 
         // the boundary's left normal and signed curvature (positive turning left) at the meeting point
         Vector2D left = new(-t2.Y / n2, t2.X / n2);
-        double kappa = t2.Crossed(a2) / (n2 * n2 * n2);
+        double kappa = t2.Cross(a2) / (n2 * n2 * n2);
         double range = _leGeom.Parameter3d(_leGeom.LastParameter()) - _leGeom.Parameter3d(_leGeom.FirstParameter());
         double tol = _bigSize * 1.0e-6;
         for (double fraction = 1.0 / 256; fraction <= 1.0 / 64; fraction *= 4)
@@ -2301,7 +2325,7 @@ internal class HiddenLineData : Transient
             Vector2D d = _leGeom.Value(head ? p1 + range * fraction : p1 - range * fraction) - f;
 
             // the signed distance from the osculating circle, positive on the left; d . left for a straight boundary
-            double side = (2 * d.Dot(left) - kappa * d.SquareMagnitude) / (1 + (d * kappa - left).Magnitude);
+            double side = (2 * d.Dot(left) - kappa * d.MagnitudeSquared) / (1 + (d * kappa - left).Magnitude);
             if (Abs(side) > tol)
             {
                 return (side > 0) != head ? TypeTrans.Out : TypeTrans.In;

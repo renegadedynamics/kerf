@@ -129,8 +129,8 @@ internal class SplitSurface : Transient
             // in further computations
             double umid = (uf + ul) / 2, vmid = (vf + vl) / 2;
             var trSurf = new TrimmedSurface(_surface, uf, ul, vf, vl);
-            Curve3D uiso = trSurf.UIso(umid);
-            Curve3D viso = trSurf.VIso(vmid);
+            Curve3D uiso = trSurf.UIsoCurve(umid);
+            Curve3D viso = trSurf.VIsoCurve(vmid);
             Edge edgeUiso = new LibraryMakeEdge(uiso).InternalEdge();
             Edge edgeViso = new LibraryMakeEdge(viso).InternalEdge();
             Properties gprop1 = new(), gprop2 = new();

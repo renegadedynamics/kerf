@@ -107,7 +107,7 @@ internal sealed class Circ2d2TanOnIter
             global::Kerf.Engine.Geometry.ElCLib.D1(ufirst[1], l1, out point1, out tan1);
             ConstraintCurveTool.D1(cu2, ufirst[2], out point2, out tan2);
             Vector2D tan3 = new(onLine.Direction.XY());
-            Point2D point3new = new(onLine.Location.XY() + ufirst[3] * tan3.XY());
+            Point2D point3new = new(onLine.Origin.XY() + ufirst[3] * tan3.XY());
             double   dist1 = point3new.DistanceTo(point1);
             double   dist2 = point3new.DistanceTo(point2);
             if (Math.Abs(dist1 - dist2) / 2.0 <= Tol)
@@ -120,7 +120,7 @@ internal sealed class Circ2d2TanOnIter
                 double   angle2;
                 if (normevec2 >= Constants.Resolution() && normetan2 >= Constants.Resolution())
                 {
-                    angle2 = vec2.AngleTo(tan2);
+                    angle2 = vec2.AngleRadiansTo(tan2);
                 }
                 else
                 {
@@ -207,7 +207,7 @@ internal sealed class Circ2d2TanOnIter
             ConstraintCurveTool.D1(cu1, ufirst[1], out point1, out tan1);
             ConstraintCurveTool.D1(cu2, ufirst[2], out point2, out tan2);
             Vector2D tan3 = new(onLine.Direction.XY());
-            Point2D point3new = new(onLine.Location.XY() + ufirst[3] * tan3.XY());
+            Point2D point3new = new(onLine.Origin.XY() + ufirst[3] * tan3.XY());
             double   dist1 = point3new.DistanceTo(point1);
             double   dist2 = point3new.DistanceTo(point2);
             if ((dist1 + dist2) / 2.0 < Tol)
@@ -226,7 +226,7 @@ internal sealed class Circ2d2TanOnIter
                 double   angle1, angle2;
                 if (normevec1 >= Constants.Resolution() && normetan1 >= Constants.Resolution())
                 {
-                    angle1 = vec1.AngleTo(tan1);
+                    angle1 = vec1.AngleRadiansTo(tan1);
                 }
                 else
                 {
@@ -234,7 +234,7 @@ internal sealed class Circ2d2TanOnIter
                 }
                 if (normevec2 >= Constants.Resolution() && normetan2 >= Constants.Resolution())
                 {
-                    angle2 = vec2.AngleTo(tan2);
+                    angle2 = vec2.AngleRadiansTo(tan2);
                 }
                 else
                 {
@@ -323,7 +323,7 @@ internal sealed class Circ2d2TanOnIter
                 double   angle1;
                 if (normevec1 >= Constants.Resolution() && normetan1 >= Constants.Resolution())
                 {
-                    angle1 = vec1.AngleTo(tan1);
+                    angle1 = vec1.AngleRadiansTo(tan1);
                 }
                 else
                 {
@@ -420,13 +420,13 @@ internal sealed class Circ2d2TanOnIter
                 double   angle2;
                 if (normevec2 >= Constants.Resolution() && normetan2 >= Constants.Resolution())
                 {
-                    angle2 = vec2.AngleTo(tan2);
+                    angle2 = vec2.AngleRadiansTo(tan2);
                 }
                 else
                 {
                     angle2 = 0.0;
                 }
-                double dist = c1.Location.DistanceTo(point3);
+                double dist = c1.Origin.DistanceTo(point3);
                 double rsol = _cirsol.Radius;
                 if (qualified1.IsUnqualified || (qualified1.IsEnclosing && rsol >= r1 && dist <= rsol)
                         || (qualified1.IsOutside && dist >= rsol)
@@ -523,13 +523,13 @@ internal sealed class Circ2d2TanOnIter
                 double   angle2;
                 if (normevec2 >= Constants.Resolution() && normetan2 >= Constants.Resolution())
                 {
-                    angle2 = vec2.AngleTo(tan2);
+                    angle2 = vec2.AngleRadiansTo(tan2);
                 }
                 else
                 {
                     angle2 = 0.0;
                 }
-                double dist = c1.Location.DistanceTo(point3);
+                double dist = c1.Origin.DistanceTo(point3);
                 double rsol = _cirsol.Radius;
                 if (qualified1.IsUnqualified || (qualified1.IsEnclosing && rsol >= r1 && dist <= rsol)
                         || (qualified1.IsOutside && dist >= rsol)
@@ -624,7 +624,7 @@ internal sealed class Circ2d2TanOnIter
                 double   angle2;
                 if (normevec2 >= Constants.Resolution() && normetan2 >= Constants.Resolution())
                 {
-                    angle2 = vec2.AngleTo(tan2);
+                    angle2 = vec2.AngleRadiansTo(tan2);
                 }
                 else
                 {
@@ -699,7 +699,7 @@ internal sealed class Circ2d2TanOnIter
         Point2D point1 = ConstraintCurveTool.Value(cu1, param1);
         Point2D point2 = ConstraintCurveTool.Value(cu2, param2);
         double   r1     = onCirc.Radius;
-        Point2D point3 = new(onCirc.Location.XY() + r1 * new Xy(Math.Cos(param3), Math.Sin(param3)));
+        Point2D point3 = new(onCirc.Origin.XY() + r1 * new Xy(Math.Cos(param3), Math.Sin(param3)));
         ufirst[4] = (point3.DistanceTo(point2) + point3.DistanceTo(point1)) / 2.0;
         FunctionTanCuCuOnCu func = new(cu1, cu2, onCirc, Max(ufirst[4], Tol));
         FunctionSetRoot          root = new(func, tol);
@@ -713,7 +713,7 @@ internal sealed class Circ2d2TanOnIter
             ConstraintCurveTool.D1(cu1, ufirst[1], out point1, out tan1);
             ConstraintCurveTool.D1(cu2, ufirst[2], out point2, out tan2);
             point3 =
-                new Point2D(onCirc.Location.XY() + r1 * new Xy(Math.Cos(ufirst[3]), Math.Sin(ufirst[3])));
+                new Point2D(onCirc.Origin.XY() + r1 * new Xy(Math.Cos(ufirst[3]), Math.Sin(ufirst[3])));
             double dist1 = point3.DistanceTo(point1);
             double dist2 = point3.DistanceTo(point2);
             if (Math.Abs(dist1 - dist2) / 2.0 <= Tol)
@@ -728,7 +728,7 @@ internal sealed class Circ2d2TanOnIter
                 double   angle1, angle2;
                 if (normevec1 >= Constants.Resolution() && normetan1 >= Constants.Resolution())
                 {
-                    angle1 = vec1.AngleTo(tan1);
+                    angle1 = vec1.AngleRadiansTo(tan1);
                 }
                 else
                 {
@@ -736,7 +736,7 @@ internal sealed class Circ2d2TanOnIter
                 }
                 if (normevec2 >= Constants.Resolution() && normetan2 >= Constants.Resolution())
                 {
-                    angle2 = vec2.AngleTo(tan2);
+                    angle2 = vec2.AngleRadiansTo(tan2);
                 }
                 else
                 {
@@ -825,7 +825,7 @@ internal sealed class Circ2d2TanOnIter
                 double   angle1;
                 if (normevec1 >= Constants.Resolution() && normetan1 >= Constants.Resolution())
                 {
-                    angle1 = vec1.AngleTo(tan1);
+                    angle1 = vec1.AngleRadiansTo(tan1);
                 }
                 else
                 {
@@ -921,7 +921,7 @@ internal sealed class Circ2d2TanOnIter
                 double   angle1, angle2;
                 if (normevec1 >= Constants.Resolution() && normetan1 >= Constants.Resolution())
                 {
-                    angle1 = vec1.AngleTo(tan1);
+                    angle1 = vec1.AngleRadiansTo(tan1);
                 }
                 else
                 {
@@ -929,7 +929,7 @@ internal sealed class Circ2d2TanOnIter
                 }
                 if (normevec2 >= Constants.Resolution() && normetan2 >= Constants.Resolution())
                 {
-                    angle2 = vec2.AngleTo(tan2);
+                    angle2 = vec2.AngleRadiansTo(tan2);
                 }
                 else
                 {
@@ -1029,13 +1029,13 @@ internal sealed class Circ2d2TanOnIter
                 double   angle2;
                 if (normevec2 >= Constants.Resolution() && normetan2 >= Constants.Resolution())
                 {
-                    angle2 = vec2.AngleTo(tan2);
+                    angle2 = vec2.AngleRadiansTo(tan2);
                 }
                 else
                 {
                     angle2 = 0.0;
                 }
-                double dist = c1.Location.DistanceTo(point3);
+                double dist = c1.Origin.DistanceTo(point3);
                 double rsol = _cirsol.Radius;
                 if (qualified1.IsUnqualified || (qualified1.IsEnclosing && rsol >= r1 && dist <= rsol)
                         || (qualified1.IsOutside && dist >= rsol)
@@ -1129,7 +1129,7 @@ internal sealed class Circ2d2TanOnIter
                 double   angle2;
                 if (normevec2 >= Constants.Resolution() && normetan2 >= Constants.Resolution())
                 {
-                    angle2 = vec2.AngleTo(tan2);
+                    angle2 = vec2.AngleRadiansTo(tan2);
                 }
                 else
                 {
@@ -1219,7 +1219,7 @@ internal sealed class Circ2d2TanOnIter
                 double   angle1;
                 if (normevec1 >= Constants.Resolution() && normetan1 >= Constants.Resolution())
                 {
-                    angle1 = vec1.AngleTo(tan1);
+                    angle1 = vec1.AngleRadiansTo(tan1);
                 }
                 else
                 {

@@ -191,7 +191,7 @@ internal partial class CheckerSI
         Containment state;
         HashSet<Pair> mpk = new();
         //
-        _iterator!.Initialize(ShapeType.Vertex, ShapeType.Solid);
+        _iterator!.Initialize(ShapeKind.Vertex, ShapeKind.Solid);
         iSize = _iterator.ExpectedLength();
         if (iSize == 0)
         {
@@ -269,13 +269,13 @@ internal partial class CheckerSI
     /// <summary>Edge/solid intersection.</summary>
     protected virtual void PerformEZ(ProgressRange range)
     {
-        PerformSZ(ShapeType.Edge, range);
+        PerformSZ(ShapeKind.Edge, range);
     }
 
     /// <summary>Face/solid intersection.</summary>
     protected virtual void PerformFZ(ProgressRange range)
     {
-        PerformSZ(ShapeType.Face, range);
+        PerformSZ(ShapeKind.Face, range);
     }
 
     /// <summary>Solid/solid intersection.</summary>
@@ -286,7 +286,7 @@ internal partial class CheckerSI
         bool bHasInterf;
         int iSize, nZ1, nZ, k, nbSolidSolid;
         //
-        _iterator!.Initialize(ShapeType.Solid, ShapeType.Solid);
+        _iterator!.Initialize(ShapeKind.Solid, ShapeKind.Solid);
         iSize = _iterator.ExpectedLength();
         if (iSize == 0)
         {
@@ -340,14 +340,14 @@ internal partial class CheckerSI
     }
 
     /// <summary>Edge/solid or face/solid intersection: the shape and the solid share interfering sub-shapes.</summary>
-    protected virtual void PerformSZ(ShapeType ts, ProgressRange range)
+    protected virtual void PerformSZ(ShapeKind ts, ProgressRange range)
     {
         using var psOuter = new ProgressScope(range, null, 1);
 
         bool bHasInterf;
         int iSize, nS, nZ, k, nbShapeSolid;
         //
-        _iterator!.Initialize(ts, ShapeType.Solid);
+        _iterator!.Initialize(ts, ShapeKind.Solid);
         iSize = _iterator.ExpectedLength();
         if (iSize == 0)
         {
@@ -369,7 +369,7 @@ internal partial class CheckerSI
         nbShapeSolid = vShapeSolid.Count;
 
         using var psParallel = new ProgressScope(psOuter.Next(),
-                                                          ts == ShapeType.Edge ? "Performing Edge-Solid intersection"
+                                                          ts == ShapeKind.Edge ? "Performing Edge-Solid intersection"
                                                                                : "Performing Face-Solid intersection",
                                                           nbShapeSolid);
         for (int iSS = 0; iSS < nbShapeSolid; ++iSS)
@@ -395,7 +395,7 @@ internal partial class CheckerSI
             {
                 shapeSolid.Indices(out nS, out nZ);
                 //
-                if (ts == ShapeType.Edge)
+                if (ts == ShapeKind.Edge)
                 {
                     InterfEZ ez =  new InterfEZ();
                     eZs.Add(ez);

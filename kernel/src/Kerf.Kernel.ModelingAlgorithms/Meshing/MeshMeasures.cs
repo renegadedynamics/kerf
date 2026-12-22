@@ -10,7 +10,7 @@ namespace Kerf.Meshing;
 /// A mesh's area, volume, centre and inertia, exact for its triangles in closed form (decision 2807): each triangle's
 /// moments, or each tetrahedron's from a point to it (divergence theorem), summed with compensation about the centre of
 /// the triangles' box, so a part far from the origin isn't measured as differences of large numbers. What isn't exact is
-/// the arithmetic, and <see cref="MassProperties.Error"/> bounds the mass's: each term's rounding (at most a few units
+/// the arithmetic, and <see cref="MassProperties.EstimatedError"/> bounds the mass's: each term's rounding (at most a few units
 /// in the last place of the product of its sides' lengths, a triangle's two sides from one corner for an area, the
 /// three corners' distances from the centre for a volume) and the sums'. The centre and inertia are taken from the
 /// points moved to the box's centre, each rounded by up to a unit of its distance from it: relative to their own size
@@ -23,7 +23,7 @@ internal static class MeshMeasures
 
     /// <summary>The measures of <paramref name="dimension"/> (area or volume) of the triangles on the points.</summary>
     public static MassProperties Of(ReadOnlySpan<double> p, ReadOnlySpan<int> tri, Dimension dimension) =>
-        MeasureOperations.ToMassProperties(PropertiesOf(p, tri, dimension, out double error), dimension) with { Error = error };
+        MeasureOperations.ToMassProperties(PropertiesOf(p, tri, dimension, out double error), dimension) with { EstimatedError = error };
 
     /// <summary>The engine's properties of the triangles, for the shapes' measures, and the bound on their rounding.</summary>
     public static Properties PropertiesOf(ReadOnlySpan<double> p, ReadOnlySpan<int> tri, Dimension dimension, out double error)
@@ -158,7 +158,7 @@ public sealed partial class TriangleMesh
 
     /// <summary>
     /// The triangles' area, or the volume they enclose, with its centre and inertia, in closed form (decision 2807):
-    /// exact for the triangles, its <see cref="MassProperties.Error"/> a bound on the arithmetic's rounding.
+    /// exact for the triangles, its <see cref="MassProperties.EstimatedError"/> a bound on the arithmetic's rounding.
     /// </summary>
     /// <param name="dimension"><see cref="Dimension.Area"/> or <see cref="Dimension.Volume"/>.</param>
     /// <param name="cancellationToken">Stops the checks a volume needs.</param>

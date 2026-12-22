@@ -1,6 +1,7 @@
 // The check of a shell the kernel's offset made (decision 2922): one solid in is one solid out, and points across each face
 // it made lie at the thickness from the input's surface, by Kerf's proved distances. A failure proves the shell wrong; a pass
 // proves nothing beyond the points measured.
+using Kerf.Offsets;
 using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests;
@@ -10,37 +11,37 @@ using Kerf.Modeling;
 
 public class ShellRefereeTests
 {
-    private static Face Top(Shape shape) => shape.Faces().Where(f => f.GeomType == GeomType.Plane).MaxBy(f => f.Center().Z);
+    private static Face Top(Shape shape) => shape.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).MaxBy(f => f.Center().Z);
 
     [Theory]
     [InlineData(JoinKind.Arc)]
     [InlineData(JoinKind.Intersection)]
     public void A_right_shell_passes(JoinKind join)
     {
-        var box = Solid.MakeBox(30, 20, 10);
-        var shelled = new Part(box).Hollow([Top(box)], -1, kind: join == JoinKind.Arc ? Kind.Arc : Kind.Intersection);
+        var box = global::Kerf.Construction.Primitives.Box(30, 20, 10).Value.Shape;
+        var shelled = new Part(box).Hollow([Top(box)], -1, kind: join == JoinKind.Arc ? JoinKind.Arc : JoinKind.Intersection);
         Assert.Null(ShellReferee.Check(box, shelled, -1, join, [Top(box)], 1e-4));
-        var cylinder = Solid.MakeCylinder(10, 20);
-        var cup = new Part(cylinder).Hollow([Top(cylinder)], -2, kind: Kind.Arc);
+        var cylinder = global::Kerf.Construction.Primitives.Cylinder(10, 20).Value.Shape;
+        var cup = new Part(cylinder).Hollow([Top(cylinder)], -2, kind: JoinKind.Arc);
         Assert.Null(ShellReferee.Check(cylinder, cup, -2, JoinKind.Arc, [Top(cylinder)], 1e-4));
     }
 
     private static Face Poly(params (double X, double Y)[] points) =>
-        Face.Make(Wire.MakePolygon([.. points.Select(p => new Point3D(p.X, p.Y, 0))], close: true));
+        global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([.. points.Select(p => new Point3D(p.X, p.Y, 0))], closed: true).Value).Value;
 
-    public static TheoryData<string, double, Kind> Prisms()
+    public static TheoryData<string, double, JoinKind> Prisms()
     {
-        var data = new TheoryData<string, double, Kind>();
+        var data = new TheoryData<string, double, JoinKind>();
         foreach (var name in new[] { "L", "U", "T" })
             foreach (var t in new[] { -0.5, -1.5, -4.0, 0.5, 1.5 })
-                foreach (var kind in new[] { Kind.Intersection, Kind.Arc })
+                foreach (var kind in new[] { JoinKind.Intersection, JoinKind.Arc })
                     data.Add(name, t, kind);
         return data;
     }
 
     [Theory]
     [MemberData(nameof(Prisms))]
-    public void A_prism_with_concave_corners_is_never_refused_by_the_check(string name, double t, Kind kind)
+    public void A_prism_with_concave_corners_is_never_refused_by_the_check(string name, double t, JoinKind kind)
     {
         // The review of e7b02401d: with the intersection join the offsets of a concave edge's faces are carried on past it to
         // meet, further than the thickness from the input, and the first form of the check read them as too near and refused
@@ -52,7 +53,7 @@ public class ShellRefereeTests
             _ => Poly((0, 0), (30, 0), (30, 8), (20, 8), (20, 20), (10, 20), (10, 8), (0, 8)),
         };
         var prism = Extrude([face], 10).Value;
-        var shelled = Offset(prism, t, new OffsetOptions { Openings = [Top(prism)], Kind = kind });
+        var shelled = Offset(prism, t, new ModelOffsetOptions { Openings = [Top(prism)], Join = kind });
         if (!shelled.IsSuccess)
             Assert.DoesNotContain("Kerf checks a shell", shelled.Error!.Message);
     }
@@ -63,7 +64,7 @@ public class ShellRefereeTests
         // The review's case: the L (area 400, 10 tall) with its walls moved in by 4 has an inside of arms 2 wide, 22 × 2 and
         // 2 × 10 (area 64), from the floor at 4 to its open top: 4000 − 64 × 6 = 3616
         var prism = Extrude([Poly((0, 0), (30, 0), (30, 10), (10, 10), (10, 20), (0, 20))], 10).Value;
-        var shelled = Offset(prism, -4, new OffsetOptions { Openings = [Top(prism)], Kind = Kind.Intersection });
+        var shelled = Offset(prism, -4, new ModelOffsetOptions { Openings = [Top(prism)], Join = JoinKind.Intersection });
         Assert.True(shelled.IsSuccess, shelled.Error?.Message);
         Assert.Equal(3616, shelled.Value.Volume, 1e-6);
     }
@@ -72,8 +73,8 @@ public class ShellRefereeTests
     public void A_shell_whose_walls_are_the_wrong_thickness_is_refused_with_how_far_off()
     {
         // The box shelled 1 thick, judged as though 1.5 were asked: each wall is 0.5 nearer than it should be
-        var box = Solid.MakeBox(30, 20, 10);
-        var shelled = new Part(box).Hollow([Top(box)], -1, kind: Kind.Arc);
+        var box = global::Kerf.Construction.Primitives.Box(30, 20, 10).Value.Shape;
+        var shelled = new Part(box).Hollow([Top(box)], -1, kind: JoinKind.Arc);
         var wrong = ShellReferee.Check(box, shelled, -1.5, JoinKind.Arc, [Top(box)], 1e-4);
         Assert.NotNull(wrong);
         Assert.Equal(ModelingDiagnostics.OffsetFailed, wrong!.Error.Code);
@@ -89,15 +90,15 @@ public class ShellRefereeTests
         // came out in 2 solids from 1"). Since kernel decision 2969 (upstream 88cc61507b) the kernel refuses it itself: the
         // shell its walls were glued into is open, and the failure says along how many edges and near where
         var h = Kerf.Modeling.Tests.Topology.TaperProfiles.Letters("h")[0];
-        var part = Extrude([h], 1, new ExtrudeOptions { Taper = 1 }).Value;
+        var part = Extrude([h], 1, new ModelExtrudeOptions { Taper = Angle.FromDegrees(1) }).Value;
         var up = h.NormalAt().Normalized();
-        var origin = h.OuterWire().Edges()[0].PositionAt(0);
-        var top = part.Faces().Where(f => f.GeomType == GeomType.Plane && Math.Abs((f.Center() - origin).Dot(up) - 1) < 1e-6).ToList();
-        var shelled = Offset(part, -0.1, new OffsetOptions { Openings = [.. top], Kind = Kind.Arc });
+        var origin = h.OuterWire().Value.Edges()[0].PositionAt(0);
+        var top = part.Faces().Where(f => f.GeometryKind == GeometryKind.Plane && Math.Abs((f.Center() - origin).Dot(up) - 1) < 1e-6).ToList();
+        var shelled = Offset(part, -0.1, new ModelOffsetOptions { Openings = [.. top], Join = JoinKind.Arc });
         Assert.False(shelled.IsSuccess);
         Assert.Equal(ModelingDiagnostics.OffsetFailed, shelled.Error!.Code);
         Assert.Contains("the shell its offset walls and kept faces were glued into is open along", shelled.Error.Message);
-        Assert.Contains(shelled.Diagnostics, d => d.Code == Kerf.Offsets.OffsetOperations.ShellOpen && d.TryGetValue("edges", out double edges) && edges > 0);
+        Assert.Contains(shelled.Diagnostics, d => d.Code == OffsetDiagnostics.ShellOpen && d.TryGetValue("edges", out double edges) && edges > 0);
     }
 
     [Fact]
@@ -106,8 +107,8 @@ public class ShellRefereeTests
         // The re-review of b6afdc2b0: one suspect proved right waved through another no proof settled. The cheap measure
         // biased 0.5, every point of the box's right shell is a suspect; the proofs clear those they settle, and those with
         // x < 15 they can't settle, so the shell is refused as unconfirmed
-        var box = Solid.MakeBox(30, 20, 10);
-        var shelled = new Part(box).Hollow([Top(box)], -1, kind: Kind.Arc);
+        var box = global::Kerf.Construction.Primitives.Box(30, 20, 10).Value.Shape;
+        var shelled = new Part(box).Hollow([Top(box)], -1, kind: JoinKind.Arc);
         ShellReferee.Seams.Value = new ShellReferee.TestSeams(CheapBias: _ => 0.5);
         try
         {
@@ -127,8 +128,8 @@ public class ShellRefereeTests
     public void A_new_face_that_cannot_be_meshed_is_refused_as_unconfirmed()
     {
         // A face the check can't sample isn't passed: the box's inner walls and floor, their meshes forced to fail
-        var box = Solid.MakeBox(30, 20, 10);
-        var shelled = new Part(box).Hollow([Top(box)], -1, kind: Kind.Arc);
+        var box = global::Kerf.Construction.Primitives.Box(30, 20, 10).Value.Shape;
+        var shelled = new Part(box).Hollow([Top(box)], -1, kind: JoinKind.Arc);
         ShellReferee.Seams.Value = new ShellReferee.TestSeams(MeshFails: f => f.Center().X > 0.5 && f.Center().X < 29.5 && f.Center().Y > 0.5 && f.Center().Y < 19.5 && f.Center().Z < 9.9);
         try
         {
@@ -145,8 +146,8 @@ public class ShellRefereeTests
     [Fact]
     public void A_shell_in_two_solids_is_refused()
     {
-        var box = Solid.MakeBox(30, 20, 10);
-        var pieces = TopoUtil.MakeCompound([Solid.MakeBox(10, 20, 10), Solid.MakeBox(10, 20, 10).Moved(new Location(new Point3D(20, 0, 0)))]);
+        var box = global::Kerf.Construction.Primitives.Box(30, 20, 10).Value.Shape;
+        var pieces = TopoUtil.MakeCompound([global::Kerf.Construction.Primitives.Box(10, 20, 10).Value.Shape, global::Kerf.Construction.Primitives.Box(10, 20, 10).Value.Shape.Moved(Placement.At(new Point3D(20, 0, 0)))]);
         var wrong = ShellReferee.Check(box, pieces, -1, JoinKind.Arc, [Top(box)], 1e-4);
         Assert.NotNull(wrong);
         Assert.Contains("2 solids", wrong!.Error.Message);

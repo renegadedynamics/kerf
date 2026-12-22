@@ -34,8 +34,8 @@ public class Geom_SurfacesOracleTests(ITestOutputHelper output)
         using N.gp_Dir aDir = theN.Direction();
         using N.gp_Dir aXDir = theN.XDirection();
         using N.gp_Dir aYDir = theN.YDirection();
-        theOracle.Same(aLoc, theP.Location, theWhat + " location");
-        SameDir(theOracle, aDir, theP.Direction, theWhat + " direction");
+        theOracle.Same(aLoc, theP.Origin, theWhat + " location");
+        SameDir(theOracle, aDir, theP.ZDirection, theWhat + " direction");
         SameDir(theOracle, aXDir, theP.XDirection, theWhat + " X direction");
         SameDir(theOracle, aYDir, theP.YDirection, theWhat + " Y direction");
     }
@@ -233,7 +233,7 @@ public class Geom_SurfacesOracleTests(ITestOutputHelper output)
             {
                 double anAng = theOracle.Real(0.05, 1.5) * (theOracle.Int(0, 1) == 0 ? 1 : -1);
                 double R = theOracle.Int(0, 4) == 0 ? 0.0 : theOracle.Real(0.1, 20);
-                return (new N.Geom_ConicalSurface(aNAx3, anAng, R), new ConicalSurface(anAx3, anAng, R));
+                return (new N.Geom_ConicalSurface(aNAx3, anAng, R), new ConicalSurface(anAx3, Angle.FromRadians(anAng), R));
             }
             case 3:
             {
@@ -254,7 +254,7 @@ public class Geom_SurfacesOracleTests(ITestOutputHelper output)
     {
         using (N.gp_Ax3 aNPos = theN.Position())
         {
-            SameAx3(theOracle, aNPos, theP.Position, theWhat + " position");
+            SameAx3(theOracle, aNPos, theP.CoordinateSystem, theWhat + " position");
         }
 
         double A1 = 0, A2 = 0, A3 = 0, B1 = 0, B2 = 0, B3 = 0, C1 = 0, C2 = 0, C3 = 0, D = 0;
@@ -285,9 +285,9 @@ public class Geom_SurfacesOracleTests(ITestOutputHelper output)
                 using var aNCone = N.Geom_ConicalSurface.DownCast(theN)!;
                 aNCone.Coefficients(ref A1, ref A2, ref A3, ref B1, ref B2, ref B3, ref C1, ref C2, ref C3, ref D);
                 aCone.Coefficients(out a1, out a2, out a3, out b1, out b2, out b3, out c1, out c2, out c3, out d);
-                theOracle.Same(aNCone.SemiAngle(), aCone.SemiAngle, theWhat + " SemiAngle");
-                theOracle.Same(aNCone.RefRadius(), aCone.RefRadius, theWhat + " RefRadius");
-                if (Math.Abs(aCone.SemiAngle) > 1e-3)
+                theOracle.Same(aNCone.SemiAngle(), aCone.SemiAngle.Radians, theWhat + " SemiAngle");
+                theOracle.Same(aNCone.RefRadius(), aCone.ReferenceRadius, theWhat + " RefRadius");
+                if (Math.Abs(aCone.SemiAngle.Radians) > 1e-3)
                 {
                     using N.gp_Pnt anApex = aNCone.Apex();
                     theOracle.Same(anApex, aCone.Apex, theWhat + " Apex");
@@ -456,7 +456,7 @@ public class Geom_SurfacesOracleTests(ITestOutputHelper output)
         {
             using var aNRev = N.Geom_SurfaceOfRevolution.DownCast(theN)!;
             using N.gp_Pnt aNLoc = aNRev.Location();
-            theOracle.Same(aNLoc, aRev.Location, theWhat + " Location");
+            theOracle.Same(aNLoc, aRev.Origin, theWhat + " Location");
         }
         using N.Geom_Curve aNBasis = theN.BasisCurve()!;
         Curve3D aBasis = theP.BasisCurve;

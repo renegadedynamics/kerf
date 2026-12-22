@@ -34,7 +34,7 @@ internal static partial class IntersectionTools
         p1 = Tool.Pnt(aV1);
         p2 = Tool.Pnt(aV2);
         tolSum = tolSum * tolSum;
-        d = p1.SquareDistanceTo(p2);
+        d = p1.DistanceSquaredTo(p2);
         if (d < tolSum)
         {
             return 0;
@@ -47,7 +47,7 @@ internal static partial class IntersectionTools
     {
         bool bFlag = true;
 
-        Explorer exp = new(aW, ShapeType.Edge);
+        Explorer exp = new(aW, ShapeKind.Edge);
         for (; exp.More(); exp.Next())
         {
             Edge e = ShapeCasts.Edge(exp.Current());
@@ -97,14 +97,14 @@ internal static partial class IntersectionTools
         EdgeCurveAdaptor bac = new(aE);
         bac.D0(t, out pt);
 
-        Explorer exp = new(aE, ShapeType.Vertex);
+        Explorer exp = new(aE, ShapeKind.Vertex);
         for (; exp.More(); exp.Next())
         {
             v = ShapeCasts.Vertex(exp.Current());
             _ = Tool.Tolerance(v);
             tolV2 = 1.0e-12; // OCCT: the vertex's tolerance is computed, then overwritten
             pv = Tool.Pnt(v);
-            d2 = pv.SquareDistanceTo(pt);
+            d2 = pv.DistanceSquaredTo(pt);
             if (d2 < tolV2)
             {
                 return true;
@@ -125,7 +125,7 @@ internal static partial class IntersectionTools
         tolV = Tool.Tolerance(aV);
         tolV2 = tolV * tolV;
         pv = Tool.Pnt(aV);
-        d2 = pv.SquareDistanceTo(pt);
+        d2 = pv.DistanceSquaredTo(pt);
         return d2 < tolV2;
     }
 
@@ -172,7 +172,7 @@ internal static partial class IntersectionTools
 
         sumTol = tol1 + tol2;
         sumTol = sumTol * sumTol;
-        d2 = p1.SquareDistanceTo(p2);
+        d2 = p1.DistanceSquaredTo(p2);
         bRet = d2 < sumTol;
         return bRet;
     }
@@ -191,7 +191,7 @@ internal static partial class IntersectionTools
         //
         pv = Tool.Pnt(aV);
         //
-        d = pv.SquareDistanceTo(aP);
+        d = pv.DistanceSquaredTo(aP);
         tolV = tolV * tolV;
         bRet = (d <= tolV);
         return bRet;
@@ -373,7 +373,7 @@ internal static partial class IntersectionTools
         //
         pc = global::Kerf.Engine.Foundation.Precision.Confusion();
         pc = pc * pc;
-        dist = p1.SquareDistanceTo(p2);
+        dist = p1.DistanceSquaredTo(p2);
         bRet = dist < pc;
         return bRet;
     }
@@ -436,7 +436,7 @@ internal static partial class IntersectionTools
         Axis3D xAxis = parab.XAxis;
         LineCurve3D gAxis = new(xAxis);
 
-        focal = gp.Focal;
+        focal = gp.FocalLength;
         if (focal == 0.0)
         {
             return;
@@ -615,12 +615,12 @@ internal static partial class IntersectionTools
         iRet = 0;
         tol = tolLin + tolPln;
         //
-        CoordinateSystem posPln = pln.Position;
-        Direction3D dirPln = posPln.Direction;
-        Point3D locPln = posPln.Location;
+        CoordinateSystem posPln = pln.CoordinateSystem;
+        Direction3D dirPln = posPln.ZDirection;
+        Point3D locPln = posPln.Origin;
         //
         Direction3D dirLin = lin.Direction;
-        Point3D locLin = lin.Location;
+        Point3D locLin = lin.Origin;
         //
         p1 = p1.WithXYZ(locLin.XYZ() + tLin1 * dirLin.XYZ());
         dist1 = dirPln.X * (p1.X - locPln.X) + dirPln.Y * (p1.Y - locPln.Y)

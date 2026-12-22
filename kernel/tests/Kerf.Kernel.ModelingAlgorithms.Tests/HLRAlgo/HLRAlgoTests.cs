@@ -44,7 +44,7 @@ public class HLRAlgoTests
         Assert.Equal(0.0, Y0, Tol);
         Assert.Equal(0.0, Z0, Tol);
         // moving a point along the view direction changes only the depth
-        Direction3D aZ = View().Direction;
+        Direction3D aZ = View().ZDirection;
         Point3D aA = new(3, -1, 2);
         Point3D aB = aA.Translated(new Vector3D(aZ).Multiplied(5.0));
         P.Project(aA, out double XA, out double YA, out double ZA);
@@ -126,7 +126,7 @@ public class HLRAlgoTests
     [Fact]
     public void Projector_Scaled_KeepsTheScaleAndTranslation()
     {
-        Transform3D aT = new Transform3D().WithTransformation(new CoordinateSystem(View()));
+        Transform3D aT = new Transform3D().WithChangeOfCoordinates(new CoordinateSystem(View()));
         Transform3D aS = new Transform3D().WithScale(new Point3D(0, 0, 0), 2.0);
         Transform3D aTS = aS * aT;
         AlgorithmProjector P = new(aTS, false, 0.0);

@@ -11,11 +11,12 @@ using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
+using Kerf.Measurement;
 using Kerf.Topology;
 using System.Reflection;
 using Kerf.Kernel.TestHarness;
 using Xunit.Abstractions;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.Oracle.Tests;
 
@@ -231,6 +232,102 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
 
     private readonly List<string> myNativeVaries = [];
 
+    // Decision 3129: a ruled loft's vertex history where native's walk along a seam went wrong and the port's didn't
+    private readonly List<string> myIntendedHistory = [];
+
+    // Ruled vertex histories that differ from native's and aren't decision 3129's fix: each fails the test at its report
+    private readonly List<string> myWalkWrong = [];
+
+    // Native's chain for a vertex of a ruled loft, against the port's (decision 3129). An intended difference only where
+    // the port's chain is the right one: one edge per gap between sections, all distinct, edge k with one end on section k
+    // and the other on section k + 1 (so none is a section's edge, closed or not); and native either lost the vertex
+    // (Standard_NoSuchObject) or gave the port's edges up to an edge that is a section's closed edge. Which section a
+    // vertex is on is read from the geometry (its distance to each input section), not from the loft's maps. Anything else
+    // stays a difference, with the reason in theWhy.
+    private static bool IsSeamWalkFix(string theNative, string thePort, IndexedSet<Shape> thePResMap, Shape[] theSections,
+                                      out string theWhy)
+    {
+        theWhy = "";
+        string[] aP = thePort.Split(',');
+        var aPEdges = new List<Edge>();
+        foreach (string anIndex in aP)
+        {
+            if (!int.TryParse(anIndex, out int aI) || aI < 1 || aI > thePResMap.Count || thePResMap[aI - 1].Type != ShapeKind.Edge)
+            {
+                theWhy = $"the port's chain {thePort} isn't edges of the result";
+                return false;
+            }
+            aPEdges.Add(ShapeCasts.Edge(thePResMap[aI - 1]));
+        }
+        if (aPEdges.Count != theSections.Length - 1)
+        {
+            theWhy = $"the port's chain {thePort} has {aPEdges.Count} edges for {theSections.Length - 1} gaps between sections";
+            return false;
+        }
+        for (int k = 0; k < aPEdges.Count; k++)
+        {
+            for (int j = 0; j < k; j++)
+            {
+                if (aPEdges[k].IsSame(aPEdges[j]))
+                {
+                    theWhy = $"the port's chain {thePort} repeats edge {aP[k]}";
+                    return false;
+                }
+            }
+            Exploration.Vertices(aPEdges[k], out Vertex aF, out Vertex aL);
+            int aSF = SectionOf(aF, theSections), aSL = SectionOf(aL, theSections);
+            if (!((aSF == k && aSL == k + 1) || (aSF == k + 1 && aSL == k)))
+            {
+                theWhy = $"the port's edge {aP[k]} joins sections {aSF + 1} and {aSL + 1}, not {k + 1} and {k + 2}";
+                return false;
+            }
+        }
+        if (theNative == "Standard_NoSuchObject")
+        {
+            return true;
+        }
+        string[] aN = theNative.Split(',');
+        for (int k = 0; k < aN.Length; k++)
+        {
+            if (!int.TryParse(aN[k], out int aNI) || aNI < 1 || aNI > thePResMap.Count || thePResMap[aNI - 1].Type != ShapeKind.Edge)
+            {
+                theWhy = $"native's chain {theNative} isn't edges of the result";
+                return false;
+            }
+            Exploration.Vertices(ShapeCasts.Edge(thePResMap[aNI - 1]), out Vertex aNF, out Vertex aNL);
+            if (aNF.IsSame(aNL))
+            {
+                // native's walk took a closed edge here; before it, both sides must agree
+                return true;
+            }
+            if (k >= aP.Length || aN[k] != aP[k])
+            {
+                theWhy = $"native's chain {theNative} and the port's {thePort} differ at edge {k + 1} before any closed edge";
+                return false;
+            }
+        }
+        theWhy = $"native's chain {theNative} names no closed edge";
+        return false;
+    }
+
+    // The section (index in the loft's order) a vertex of the result is on: the one input section it is within 1e-6 of
+    private static int SectionOf(in Vertex theVertex, Shape[] theSections)
+    {
+        int aFound = -1;
+        for (int k = 0; k < theSections.Length; k++)
+        {
+            if (theVertex.Distance(theSections[k]).Value.Value < 1.0e-6)
+            {
+                if (aFound >= 0 && !theSections[k].IsSame(theSections[aFound]))
+                {
+                    return -2; // on two sections: not a lateral edge's end the check can place
+                }
+                aFound = aFound >= 0 ? aFound : k;
+            }
+        }
+        return aFound;
+    }
+
     private int[] Counters() => [myBuilt, myNotDone, myExceptions, myIdentical, myFreeMasked, myCanonical, mySolids, myHistory, myLooping, myBoundsIdentical];
 
     private void Counters(int[] theC) =>
@@ -321,7 +418,7 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
             }
             if (theO.ParType >= 0)
             {
-                aP.SetParType((global::Kerf.Geometry.ParametrizationType)theO.ParType);
+                aP.SetParType((global::Kerf.Geometry.ParametrizationKind)theO.ParType);
             }
             if (theO.Continuity >= 0)
             {
@@ -338,7 +435,7 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
             aP.SetMutableInput(theO.Mutable);
             foreach (int k in theSections)
             {
-                if (thePIn[k].Type == ShapeType.Vertex)
+                if (thePIn[k].Type == ShapeKind.Vertex)
                 {
                     aP.AddVertex(ShapeCasts.Vertex(thePIn[k]));
                 }
@@ -400,7 +497,7 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
 
         N.TopoDS_Shape aNRes = aN.Shape();
         Shape aPRes = aP.Shape();
-        mySolids += aPRes.Type == ShapeType.Solid ? 1 : 0;
+        mySolids += aPRes.Type == ShapeKind.Solid ? 1 : 0;
         if (!CompareShapes(aWhat + " result", aNRes, aPRes, true))
         {
             return;
@@ -431,7 +528,7 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
             {
                 N.TopoDS_Shape aNS = aNInMap.FindKey(i);
                 Shape aPS = aPInMap[i - 1];
-                if (aPS.Type != ShapeType.Edge && aPS.Type != ShapeType.Vertex)
+                if (aPS.Type != ShapeKind.Edge && aPS.Type != ShapeKind.Vertex)
                 {
                     continue;
                 }
@@ -452,9 +549,25 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
                 {
                     aPG = global::Kerf.Engine.Foundation.OcctTypeNames.Of(Refusal.Unwrapped(f).GetType());
                 }
+                if (theO.Ruled && aPS.Type == ShapeKind.Vertex && aNG != aPG)
+                {
+                    if (IsSeamWalkFix(aNG, aPG, aPResMap, [.. theSections.Select(s => thePIn[s])], out string aWhy))
+                    {
+                        // Decision 3129: native's walk along a seam took a section's closed edge, or lost its vertex
+                        myIntendedHistory.Add($"{aWhat} {k}.{i}: native {aNG}, port {aPG}");
+                        aNG = aPG;
+                    }
+                    else
+                    {
+                        // Failed at the report, not as a difference here: a difference reruns native, whose recordings
+                        // hold no rerun, and the tape's mismatch would hide this reason
+                        myWalkWrong.Add($"{aWhat} {k}.{i}: native {aNG}, port {aPG}: {aWhy}");
+                        aNG = aPG;
+                    }
+                }
                 aNH.Add($"{k}.{i}:{aNG}");
                 aPH.Add($"{k}.{i}:{(aNG.StartsWith(aPG, StringComparison.Ordinal) ? aNG : aPG)}");
-                if (aPS.Type == ShapeType.Edge)
+                if (aPS.Type == ShapeKind.Edge)
                 {
                     aNH.Add($"{k}.{i}f:{aNResMap.FindIndex(aN.GeneratedFace(aNS))}");
                     aPH.Add($"{k}.{i}f:{(aPResMap.IndexOf(aP.GeneratedFace(aPS)) + 1)}");
@@ -475,11 +588,11 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
     // Compares the shapes: BRep text, then with the Free column masked, then canonically. Counts the results' outcomes.
     private bool CompareShapes(string theWhat, N.TopoDS_Shape theN, in Shape theP, bool theCount)
     {
-        if (theN.IsNull() || theP.IsNull)
+        if (theN.IsNull() || theP.IsDefault)
         {
-            if (theN.IsNull() != theP.IsNull)
+            if (theN.IsNull() != theP.IsDefault)
             {
-                myDifferences.Add($"{theWhat}: null natively {theN.IsNull()}, in the port {theP.IsNull}");
+                myDifferences.Add($"{theWhat}: null natively {theN.IsNull()}, in the port {theP.IsDefault}");
                 return false;
             }
             return true;
@@ -526,6 +639,13 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
         {
             output.WriteLine("  native varies: " + aVaries);
         }
+        output.WriteLine($"  ruled vertex histories intended to differ (decision 3129, native's walk along a seam): {myIntendedHistory.Count}");
+        foreach (string anIntended in myIntendedHistory)
+        {
+            output.WriteLine("    " + anIntended);
+        }
+        Assert.True(myWalkWrong.Count == 0, $"{theWhat}: {myWalkWrong.Count} ruled vertex histories differ from native's and aren't "
+                                            + "decision 3129's walk along a seam:\n" + string.Join("\n", myWalkWrong.Take(10)));
         foreach (string aDiff in myDifferences.Take(40))
         {
             output.WriteLine("  " + aDiff);
@@ -545,7 +665,7 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
     }
 
     private static Point3D OnPlane(in Frame3D theAx, double theU, double theV) =>
-        theAx.Location.Translated(new Vector3D(theAx.XDirection) * theU + new Vector3D(theAx.YDirection) * theV);
+        theAx.Origin.Translated(new Vector3D(theAx.XDirection) * theU + new Vector3D(theAx.YDirection) * theV);
 
     private static Wire Polyline(bool theClosed, params Point3D[] thePoints)
     {
@@ -607,13 +727,13 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
                 for (int i = 0; i < 4; i++)
                 {
                     (double x, double y, double a) = aCorners[i];
-                    Frame3D aCAx = new(OnPlane(theAx, x, y), theAx.Direction, theAx.XDirection);
+                    Frame3D aCAx = new(OnPlane(theAx, x, y), theAx.ZDirection, theAx.XDirection);
                     TrimmedCurve3D anArc = new MakeArcOfCircle(new Circle3D(aCAx, c), a, a + 0.5 * Math.PI, true).Value();
                     aMW.Add(new MakeEdge(anArc).Edge());
                     (double nx, double ny, double na) = aCorners[(i + 1) % 4];
                     Point3D aFrom = anArc.EndPoint;
-                    Frame3D aNAx = new(OnPlane(theAx, nx, ny), theAx.Direction, theAx.XDirection);
-                    Point3D aTo = new Circle3D(aNAx, c).Position.Location.Translated(
+                    Frame3D aNAx = new(OnPlane(theAx, nx, ny), theAx.ZDirection, theAx.XDirection);
+                    Point3D aTo = new Circle3D(aNAx, c).Frame.Origin.Translated(
                         new Vector3D(aNAx.XDirection) * (c * Math.Cos(na)) + new Vector3D(aNAx.YDirection) * (c * Math.Sin(na)));
                     aMW.Add(new MakeEdge(aFrom, aTo).Edge());
                 }
@@ -676,7 +796,7 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
         Point3D aLoc = new(theTilted ? theOracle.Real(-0.5, 0.5) : 0, theTilted ? theOracle.Real(-0.5, 0.5) : 0, 3.0 * theIndex + (theTilted ? theOracle.Real(-0.5, 0.5) : 0));
         Direction3D aN = theTilted ? new Direction3D(theOracle.Real(-0.2, 0.2), theOracle.Real(-0.2, 0.2), 1) : new Direction3D(0, 0, 1);
         Frame3D anAx = new(aLoc, Oracle.Settled(aN));
-        return theTilted ? anAx.Rotated(new Axis3D(aLoc, anAx.Direction), theOracle.Real(-0.3, 0.3)) : anAx;
+        return theTilted ? anAx.Rotated(new Axis3D(aLoc, anAx.ZDirection), Angle.FromRadians(theOracle.Real(-0.3, 0.3))) : anAx;
     }
 
     private static Shape Varied(Oracle theOracle, Shape theWire)
@@ -991,7 +1111,7 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
                     (N.TopoDS_Shape aN, Shape aP) = aShapes[t[1]];
                     int i = 1;
                     var aNE = new N.TopExp_Explorer(aN, N.TopAbs_ShapeEnum.TopAbs_WIRE);
-                    for (Explorer aPE = new(aP, global::Kerf.Topology.ShapeType.Wire); aPE.More(); aPE.Next(), aNE.Next(), i++)
+                    for (Explorer aPE = new(aP, global::Kerf.Topology.ShapeKind.Wire); aPE.More(); aPE.Next(), aNE.Next(), i++)
                     {
                         aShapes[$"{t[1]}_{i}"] = (aNE.Current(), aPE.Current());
                         Func<Dictionary<int, N.TopoDS_Shape>, N.TopoDS_Shape> aParent = anAgain[t[1]];
@@ -1035,8 +1155,8 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
                         {
                             return false;
                         }
-                        bool isWire = aS.Item2.Type == global::Kerf.Topology.ShapeType.Wire;
-                        if (!isWire && aS.Item2.Type != ShapeType.Vertex)
+                        bool isWire = aS.Item2.Type == global::Kerf.Topology.ShapeKind.Wire;
+                        if (!isWire && aS.Item2.Type != ShapeKind.Vertex)
                         {
                             return false;
                         }
@@ -1054,7 +1174,7 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
                             isFirstWire = !isFirstWire;
                         }
                         int aCpt = 0;
-                        for (Explorer aPE = new(aS.Item2, ShapeType.Edge); aPE.More(); aPE.Next())
+                        for (Explorer aPE = new(aS.Item2, ShapeKind.Edge); aPE.More(); aPE.Next())
                         {
                             aCpt++;
                         }

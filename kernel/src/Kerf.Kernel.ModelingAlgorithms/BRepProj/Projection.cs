@@ -93,19 +93,19 @@ internal sealed class Projection
         // if theShape is compound, extract only faces -- section algorithm
         // may refuse to work if e.g. vertex is present
         Shape aShape = new();
-        if (shape.Type == ShapeType.Face || shape.Type == ShapeType.Shell
-            || shape.Type == ShapeType.Solid || shape.Type == ShapeType.CompSolid)
+        if (shape.Type == ShapeKind.Face || shape.Type == ShapeKind.Shell
+            || shape.Type == ShapeKind.Solid || shape.Type == ShapeKind.CompositeSolid)
         {
             aShape = shape;
         }
-        else if (shape.Type == ShapeType.Compound)
+        else if (shape.Type == ShapeKind.Compound)
         {
             Compound c = new();
             BrepBuilder b = new();
-            Explorer exp = new(shape, ShapeType.Face);
+            Explorer exp = new(shape, ShapeKind.Face);
             for (; exp.More(); exp.Next())
             {
-                if (c.IsNull)
+                if (c.IsDefault)
                 {
                     b.MakeCompound(ref c);
                 }
@@ -113,7 +113,7 @@ internal sealed class Projection
             }
             aShape = c;
         }
-        if (aShape.IsNull)
+        if (aShape.IsDefault)
         {
             throw new ConstructionErrorException("BRepProj_Projection.cxx: target shape has no faces");
         }
@@ -138,7 +138,7 @@ internal sealed class Projection
 
         // get edges of the result
         NCollection_HSequence<Shape> edges = new();
-        Explorer exp2 = new(sectionTool.Shape(), ShapeType.Edge);
+        Explorer exp2 = new(sectionTool.Shape(), ShapeKind.Edge);
         for (; exp2.More(); exp2.Next())
         {
             edges.Append(exp2.Current());
@@ -186,8 +186,8 @@ internal sealed class Projection
         _isDone = false;
         _itr = 0;
         // Check the input
-        Standard_NullObject_Raise_if((wire.IsNull || shape.IsNull), "BRepProj_Projection.cxx: null input shape");
-        if (wire.Type != ShapeType.Edge && wire.Type != global::Kerf.Topology.ShapeType.Wire)
+        Standard_NullObject_Raise_if((wire.IsDefault || shape.IsDefault), "BRepProj_Projection.cxx: null input shape");
+        if (wire.Type != ShapeKind.Edge && wire.Type != global::Kerf.Topology.ShapeKind.Wire)
         {
             throw new ConstructionErrorException("BRepProj_Projection.cxx: projected shape is neither wire nor edge");
         }
@@ -225,15 +225,15 @@ internal sealed class Projection
         _isDone = false;
         _itr = 0;
         // Check the input
-        Standard_NullObject_Raise_if((wire.IsNull || shape.IsNull), "BRepProj_Projection.cxx: null input shape");
-        if (wire.Type != ShapeType.Edge && wire.Type != global::Kerf.Topology.ShapeType.Wire)
+        Standard_NullObject_Raise_if((wire.IsDefault || shape.IsDefault), "BRepProj_Projection.cxx: null input shape");
+        if (wire.Type != ShapeKind.Edge && wire.Type != global::Kerf.Topology.ShapeKind.Wire)
         {
             throw new ConstructionErrorException("BRepProj_Projection.cxx: projected shape is neither wire nor edge");
         }
 
         // if Wire is only an edge, transform it into a Wire
         Wire aWire = new();
-        if (wire.Type == ShapeType.Edge)
+        if (wire.Type == ShapeKind.Edge)
         {
             BrepBuilder bb = new();
             bb.MakeWire(ref aWire);
@@ -249,7 +249,7 @@ internal sealed class Projection
 
         // Initialize iterator to get first sub-shape of Wire
         Explorer expWire = new();
-        expWire.Init(aWire, ShapeType.Vertex);
+        expWire.Init(aWire, ShapeKind.Vertex);
 
         // get the first Point of the first sub-shape os the Wire
         Point3D pc = Tool.Pnt(ShapeCasts.Vertex(expWire.Current()));

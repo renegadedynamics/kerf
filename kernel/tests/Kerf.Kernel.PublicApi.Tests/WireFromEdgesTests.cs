@@ -9,7 +9,7 @@ namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
 /// <c>Wire.FromEdges</c> takes the edges in the order given, each meeting the wire so far, and fails on one that doesn't,
-/// naming it; it never leaves an edge out (decision 3000). <c>Wire.Connect</c> takes them in any order.
+/// naming it; it never leaves an edge out (decision 3000). <c>Wire.FromEdgesInAnyOrder</c> takes them in any order.
 /// </summary>
 public class WireFromEdgesTests
 {
@@ -31,7 +31,7 @@ public class WireFromEdgesTests
 
         Assert.True(made.IsFailure);
         Diagnostic error = made.Error!;
-        Assert.Equal("construction.disconnected-wire", error.Code.Value);
+        Assert.Equal("construction.wire-not-connected", error.Code.Value);
         Assert.True(error.TryGetValue("edge", out double index));
         Assert.Equal(1, index);
         Assert.True(error.TryGetValue("gap", out double gap));
@@ -39,7 +39,7 @@ public class WireFromEdgesTests
         Assert.True(Assert.Single(error.Shapes).IsSame(edges[2]));
         Assert.Equal("Edge 1 doesn't meet the wire of edge 0: its ends, at (10, 10, 0) and (0, 10, 0), are 10 and 10 from "
                      + "the wire's open ends at (0, 0, 0) and (10, 0, 0). Wire.FromEdges takes the edges in the order given, "
-                     + "each meeting the wire so far; Wire.Connect takes them in any order.", error.Message);
+                     + "each meeting the wire so far; Wire.FromEdgesInAnyOrder takes them in any order.", error.Message);
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public class WireFromEdgesTests
 
         Assert.Equal(4, square.AllEdges().Length);
         Assert.Equal(4, square.AllVertices().Length);   // closed: each corner shared by two edges
-        Assert.Equal(100, Math.Abs(Face.FromWire(square).Value.IntegrateArea()), 9);
+        Assert.Equal(100, Math.Abs(Face.FromWire(square).Value.IntegrateArea().Value), 9);
     }
 
     [Fact]
@@ -75,7 +75,7 @@ public class WireFromEdgesTests
 
         Assert.Equal(3, chain.AllEdges().Length);
         Assert.Equal(4, chain.AllVertices().Length);
-        Assert.Equal(30, chain.IntegrateLength(), 9);
+        Assert.Equal(30, chain.IntegrateLength().Value, 9);
     }
 
     [Fact]
@@ -108,17 +108,49 @@ public class WireFromEdgesTests
         Assert.Contains("the nearest vertex of the wire, which has no open end", made.Error.Message);
     }
 
+    // A closed edge's two ends are one point, said once
     [Fact]
-    public void Connect_takes_the_edges_in_any_order()
+    public void A_closed_edge_that_does_not_meet_has_its_one_end_said_once()
     {
         Edge[] edges = SquareEdges();
-        Wire connected = Wire.Connect([edges[0], edges[2], edges[1], edges[3]]).Value;
+        Edge circle = Edge.Circle(new Circle3D(new Frame3D(new Point3D(20, 0, 0), Direction3D.UnitZ, Direction3D.UnitX), 5)).Value;
+        Result<Wire> made = Wire.FromEdges([edges[0], edges[1], circle]);
+
+        Assert.True(made.Error!.TryGetValue("edge", out double index));
+        Assert.Equal(2, index);
+        Assert.Contains("Edge 2 doesn't meet the wire of edges 0 to 1: both its ends, at (25, 0, 0), are 18 from the wire's "
+                        + "open ends at ", made.Error.Message);
+    }
+
+    // Three or more open ends (a branching wire) are listed "A, B and C"
+    [Fact]
+    public void Three_open_ends_are_listed_with_commas()
+    {
+        Edge[] branching =
+        [
+            Edge.Line(new(0, 0, 0), new(10, 0, 0)).Value,
+            Edge.Line(new(10, 0, 0), new(20, 0, 0)).Value,
+            Edge.Line(new(10, 0, 0), new(10, 10, 0)).Value,
+        ];
+        Edge away = Edge.Line(new(50, 0, 0), new(60, 0, 0)).Value;
+        Result<Wire> made = Wire.FromEdges([.. branching, away]);
+
+        Assert.True(made.Error!.TryGetValue("edge", out double index));
+        Assert.Equal(3, index);
+        Assert.Matches(@"from the wire's open ends at \([^)]*\), \([^)]*\) and \([^)]*\)\. ", made.Error.Message);
+    }
+
+    [Fact]
+    public void FromEdgesInAnyOrder_takes_the_edges_in_any_order()
+    {
+        Edge[] edges = SquareEdges();
+        Wire connected = Wire.FromEdgesInAnyOrder([edges[0], edges[2], edges[1], edges[3]]).Value;
 
         Assert.Equal(4, connected.AllEdges().Length);
-        Assert.Equal(100, Math.Abs(Face.FromWire(connected).Value.IntegrateArea()), 9);
+        Assert.Equal(100, Math.Abs(Face.FromWire(connected).Value.IntegrateArea().Value), 9);
         // An edge meeting none of the others fails it, never left out
         Edge away = Edge.Line(new(20, 0, 0), new(30, 0, 0)).Value;
-        Assert.Equal("construction.disconnected-wire", Wire.Connect([edges[0], edges[2], away, edges[1], edges[3]]).Error!.Code.Value);
+        Assert.Equal("construction.wire-not-connected", Wire.FromEdgesInAnyOrder([edges[0], edges[2], away, edges[1], edges[3]]).Error!.Code.Value);
     }
 
     [Fact]

@@ -13,7 +13,7 @@ public class MemoryPressureTests
     [Fact]
     public void SmallShapesArentWorthTelling()
     {
-        var line = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0));
+        var line = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value;
         Assert.InRange(EngineShapes.EstimateMemory(line), 1, 4095);
     }
 
@@ -22,8 +22,8 @@ public class MemoryPressureTests
     {
         var box = new Box(1, 1, 1);
         var one = EngineShapes.EstimateMemory(box.Shape);
-        var twice = EngineShapes.EstimateMemory(Compound.Make([box, box]));
-        var apart = EngineShapes.EstimateMemory(Compound.Make([box, new Box(1, 1, 1)]));
+        var twice = EngineShapes.EstimateMemory(Compound.Create(((IEnumerable<Box>)[box, box]).Select(shape => ((IShape)shape).AsShape())));
+        var apart = EngineShapes.EstimateMemory(Compound.Create(((IEnumerable<Box>)[box, new Box(1, 1, 1)]).Select(shape => ((IShape)shape).AsShape())));
         Assert.InRange(twice - one, 0, 200);   // the compound itself
         Assert.True(apart > 2 * one - 200);
     }

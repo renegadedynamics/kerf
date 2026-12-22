@@ -23,8 +23,8 @@ public class Geom2d_CircleTest
     {
         CircleCurve2D aCircle = new CircleCurve2D(new Axis2D(new Point2D(1.0, 2.0), new Direction2D(1.0, 0.0)), 3.0);
         Assert.Equal(3.0, aCircle.Radius, global::Kerf.Engine.Foundation.Precision.Confusion());
-        Assert.Equal(1.0, aCircle.Location.X, global::Kerf.Engine.Foundation.Precision.Confusion());
-        Assert.Equal(2.0, aCircle.Location.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(1.0, aCircle.Origin.X, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(2.0, aCircle.Origin.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
     [Fact]
@@ -33,7 +33,7 @@ public class Geom2d_CircleTest
         Frame2D anAxis = new Frame2D(new Point2D(3.0, 4.0), new Direction2D(1.0, 0.0), new Direction2D(0.0, 1.0));
         CircleCurve2D aCircle = new CircleCurve2D(anAxis, 7.0);
         Assert.Equal(7.0, aCircle.Radius, global::Kerf.Engine.Foundation.Precision.Confusion());
-        Assert.Equal(3.0, aCircle.Location.X, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(3.0, aCircle.Origin.X, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
     [Fact]
@@ -145,8 +145,8 @@ public class Geom2d_CircleTest
     {
         Transform2D aTrsf = new Transform2D().WithTranslation(new Vector2D(10.0, 20.0));
         myCircle.Transform(aTrsf);
-        Assert.Equal(10.0, myCircle.Location.X, global::Kerf.Engine.Foundation.Precision.Confusion());
-        Assert.Equal(20.0, myCircle.Location.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(10.0, myCircle.Origin.X, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(20.0, myCircle.Origin.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
         Assert.Equal(5.0, myCircle.Radius, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
@@ -157,7 +157,7 @@ public class Geom2d_CircleTest
         for (double u = 0.0; u < 2.0 * M_PI; u += M_PI / 6.0)
         {
             Point2D aPnt = myCircle.EvalD0(u);
-            double aDist = aPnt.DistanceTo(myCircle.Location);
+            double aDist = aPnt.DistanceTo(myCircle.Origin);
             Assert.Equal(5.0, aDist, global::Kerf.Engine.Foundation.Precision.Confusion());
         }
     }

@@ -378,7 +378,7 @@ internal partial class WireFixer
                 if (n1 == n2)
                 {
                     bsp1.SetPole(1, vpnt);
-                    bsp1.SetPole(bsp1.PoleCount, vpnt);
+                    bsp1.SetPole(bsp1.ControlPointCount, vpnt);
                 }
                 else
                 {
@@ -388,7 +388,7 @@ internal partial class WireFixer
                     }
                     else
                     {
-                        bsp1.SetPole(bsp1.PoleCount, vpnt);
+                        bsp1.SetPole(bsp1.ControlPointCount, vpnt);
                     }
                 }
                 first1 = bsp1.FirstParameter;
@@ -404,7 +404,7 @@ internal partial class WireFixer
                 }
                 if (reversed2)
                 {
-                    bsp2.SetPole(bsp2.PoleCount, vpnt);
+                    bsp2.SetPole(bsp2.ControlPointCount, vpnt);
                 }
                 else
                 {
@@ -729,7 +729,7 @@ internal partial class WireFixer
                 Shape tmpE1 = newE1.Oriented(Forward);
                 b.UpdateEdge(ShapeCasts.Edge(tmpE1), c1, 0.0);
                 sbe.SetRange3d(ShapeCasts.Edge(tmpE1), first1, last1);
-                sfst.SetTolerance(newE1, Kerf.Engine.Foundation.Precision.Confusion(), ShapeType.Edge);
+                sfst.SetTolerance(newE1, Kerf.Engine.Foundation.Precision.Confusion(), ShapeKind.Edge);
                 b.SameRange(newE1, false);
                 //      B.SameParameter(newE1,false);
 
@@ -759,7 +759,7 @@ internal partial class WireFixer
                 Shape tmpE2 = newE2.Oriented(Forward);
                 b.UpdateEdge(ShapeCasts.Edge(tmpE2), c2, 0.0);
                 sbe.SetRange3d(ShapeCasts.Edge(tmpE2), first2, last2);
-                sfst.SetTolerance(newE2, Kerf.Engine.Foundation.Precision.Confusion(), ShapeType.Edge);
+                sfst.SetTolerance(newE2, Kerf.Engine.Foundation.Precision.Confusion(), ShapeKind.Edge);
                 b.SameRange(newE2, false);
                 //      B.SameParameter(newE2,false);
 
@@ -1086,7 +1086,7 @@ internal partial class WireFixer
                 if (n1 == n2)
                 {
                     bsp1.SetPole(1, mpnt);
-                    bsp1.SetPole(bsp1.PoleCount, mpnt);
+                    bsp1.SetPole(bsp1.ControlPointCount, mpnt);
                 }
                 else
                 {
@@ -1096,7 +1096,7 @@ internal partial class WireFixer
                     }
                     else
                     {
-                        bsp1.SetPole(bsp1.PoleCount, mpnt);
+                        bsp1.SetPole(bsp1.ControlPointCount, mpnt);
                     }
                 }
                 first1 = bsp1.FirstParameter;
@@ -1112,7 +1112,7 @@ internal partial class WireFixer
                 }
                 if (reversed2)
                 {
-                    bsp2.SetPole(bsp2.PoleCount, mpnt);
+                    bsp2.SetPole(bsp2.ControlPointCount, mpnt);
                 }
                 else
                 {
@@ -1843,7 +1843,7 @@ internal partial class WireFixer
                 Shape tmpE1 = newE1.Oriented(Forward);
                 b.UpdateEdge(ShapeCasts.Edge(tmpE1), pc1, face, 0.0);
                 b.Range(ShapeCasts.Edge(tmpE1), face, first1, last1);
-                sfst.SetTolerance(newE1, Kerf.Engine.Foundation.Precision.Confusion(), ShapeType.Edge);
+                sfst.SetTolerance(newE1, Kerf.Engine.Foundation.Precision.Confusion(), ShapeKind.Edge);
                 b.SameRange(newE1, false);
                 //      B.SameParameter(newE1,false);
 
@@ -1873,7 +1873,7 @@ internal partial class WireFixer
                 Shape tmpE2 = newE2.Oriented(Forward);
                 b.UpdateEdge(ShapeCasts.Edge(tmpE2), pc2, face, 0.0);
                 b.Range(ShapeCasts.Edge(tmpE2), face, first2, last2);
-                sfst.SetTolerance(newE2, Kerf.Engine.Foundation.Precision.Confusion(), ShapeType.Edge);
+                sfst.SetTolerance(newE2, Kerf.Engine.Foundation.Precision.Confusion(), ShapeKind.Edge);
                 b.SameRange(newE2, false);
                 //      B.SameParameter(newE2,false);
                 // To keep NM vertices belonging initial edges

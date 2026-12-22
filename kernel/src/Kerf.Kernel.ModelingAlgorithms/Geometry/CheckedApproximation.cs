@@ -27,12 +27,12 @@ internal static class CheckedApproximation
 
     /// <summary>
     /// <paramref name="curve"/>, bounded, approximated within <paramref name="options"/>: the whole of it if that comes within
-    /// the tolerance, else its pieces joined, else <see cref="GeometryOperations.ConversionInexact"/>.
+    /// the tolerance, else its pieces joined, else <see cref="GeometryDiagnostics.ConversionInexact"/>.
     /// </summary>
     public static Result<BSplineCurve3D> Of(Curve3D curve, ConversionOptions options)
     {
         var tolerance = options.Tolerance;
-        var (first, last) = (curve.Range.Min, curve.Range.Max);
+        var (first, last) = (curve.Range.Minimum, curve.Range.Maximum);
         var breaks = Breaks(curve, first, last);
         var (whole, largest) = Fit(curve, first, last, options);
         if (whole is { } accepted && largest <= tolerance)
@@ -81,7 +81,7 @@ internal static class CheckedApproximation
         var words = double.IsFinite(found)
             ? string.Create(CultureInfo.InvariantCulture, $"The curve couldn't be approximated within {options.Tolerance}: the nearest approximation found strays {found:G3} from it, even approximated piece by piece.")
             : string.Create(CultureInfo.InvariantCulture, $"The curve couldn't be approximated within {options.Tolerance}: no approximation of it was made, even piece by piece.");
-        var error = Diagnostic.Error(GeometryOperations.ConversionInexact, words).WithValue("tolerance", options.Tolerance);
+        var error = Diagnostic.Error(GeometryDiagnostics.ConversionInexact, words).WithValue("tolerance", options.Tolerance);
         if (double.IsFinite(found))
             error = error.WithValue("largest", found);
         return Result<BSplineCurve3D>.Failure(error);
@@ -99,7 +99,7 @@ internal static class CheckedApproximation
     // never names a nearest approximation inside the tolerance
     private static (BSplineCurve3D? Fit, double Deviation) Fit(Curve3D curve, double a, double b, ConversionOptions options)
     {
-        Curve3D piece = a == curve.Range.Min && b == curve.Range.Max ? curve : new TrimmedCurve3D(curve, a, b);
+        Curve3D piece = a == curve.Range.Minimum && b == curve.Range.Maximum ? curve : new TrimmedCurve3D(curve, a, b);
         var approx = new ApproxCurve(piece, options.Tolerance, options.Continuity, options.MaxSegments, options.MaxDegree);
         return approx.HasResult ? (approx.InternalCurve(), approx.Deviation) : (null, double.PositiveInfinity);
     }
@@ -123,7 +123,7 @@ internal static class CheckedApproximation
     // A proved bound on the distance between the curve and its approximation at the same parameter (FitDeviation,
     // decision 2797), infinite where none could be proved: what decides whether a fit is kept
     private static double Deviation(Curve3D curve, BSplineCurve3D fit, double tolerance) =>
-        FitDeviation.Of(new CurveAdaptor(curve, fit.Range.Min, fit.Range.Max), fit, tolerance).Upper;
+        FitDeviation.Of(new CurveAdaptor(curve, fit.Range.Minimum, fit.Range.Maximum), fit, tolerance).Upper;
 
     // The pieces, in order end to end, as one B-spline of the highest of their degrees, its parameter theirs. At each join
     // the two meet at the curve's point (each piece's end is fitted to it), so a join is first a knot of full multiplicity
@@ -140,8 +140,8 @@ internal static class CheckedApproximation
         var joins = new List<int>();
         foreach (var given in pieces)
         {
-            var piece = given.Degree < degree ? given.DegreeIncreased(degree) : given;
-            var (piecePoles, pieceKnots, pieceMults) = (piece.Poles, piece.Knots, piece.Multiplicities);
+            var piece = given.Degree < degree ? given.WithDegree(degree) : given;
+            var (piecePoles, pieceKnots, pieceMults) = (piece.ControlPoints, piece.Knots, piece.Multiplicities);
             if (poles.Count == 0)
             {
                 poles.AddRange(piecePoles);

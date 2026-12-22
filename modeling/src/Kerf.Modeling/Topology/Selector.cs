@@ -3,7 +3,7 @@ namespace Kerf.Modeling;
 
 /// <summary>
 /// A selection written as plain values: the faces, edges or vertices of a shape, narrowed by a few filters and
-/// groups, such as <c>Faces().Where(GeomType.Plane).GroupBy(Axis.Z).Last()</c>. It can be kept (in a cell, say) and
+/// groups, such as <c>Faces().Where(GeometryKind.Plane).GroupBy(Axis3D.ZAxis).Last()</c>. It can be kept (in a cell, say) and
 /// applied again to a changed model, where a picked face itself would be lost.
 /// </summary>
 /// <remarks>
@@ -15,19 +15,19 @@ public sealed class Selector : IEquatable<Selector>
 {
     /// <summary>A selector of <paramref name="of"/> (faces, edges or vertices) narrowed by <paramref name="steps"/>.</summary>
     /// <exception cref="ArgumentException"><paramref name="of"/> isn't Face, Edge or Vertex.</exception>
-    public Selector(ShapeType of, IEnumerable<Step> steps)
+    public Selector(ShapeKind of, IEnumerable<Stage> steps)
     {
-        if (of is not (ShapeType.Face or ShapeType.Edge or ShapeType.Vertex))
+        if (of is not (ShapeKind.Face or ShapeKind.Edge or ShapeKind.Vertex))
             throw new ArgumentException($"A selector selects faces, edges or vertices, not {of}", nameof(of));
-        Of = of;
+        ShapeKind = of;
         Steps = [.. steps];
     }
 
     /// <summary>What is selected: faces, edges or vertices.</summary>
-    public ShapeType Of { get; }
+    public ShapeKind ShapeKind { get; }
 
     /// <summary>The filters and groups, in order.</summary>
-    public IReadOnlyList<Step> Steps { get; }
+    public IReadOnlyList<Stage> Steps { get; }
 
     /// <summary>The sub-shapes of <paramref name="shape"/> this selects.</summary>
     /// <returns>
@@ -36,13 +36,15 @@ public sealed class Selector : IEquatable<Selector>
     /// a selector was kept for has changed. The error names the step, as its <see cref="DiagnosticValue.Step"/> value (from 0)
     /// and in words, and carries the shapes the step couldn't measure.
     /// </returns>
-    public Result<ShapeList<Shape>> Apply(Shape shape)
+    public Result<ShapeList<Shape>> Apply(Shape shape) => Failures.Carrying(() => ApplyCore(shape));
+
+    private Result<ShapeList<Shape>> ApplyCore(Shape shape)
     {
-        var selected = Of switch
+        var selected = ShapeKind switch
         {
-            ShapeType.Face => shape.Faces().Upcast(),
-            ShapeType.Edge => shape.Edges().Upcast(),
-            _ => shape.Vertices().Upcast(),
+            ShapeKind.Face => shape.Faces().AsShapes(),
+            ShapeKind.Edge => shape.Edges().AsShapes(),
+            _ => shape.Vertices().AsShapes(),
         };
         for (int i = 0; i < Steps.Count; i++)
         {
@@ -52,7 +54,7 @@ public sealed class Selector : IEquatable<Selector>
             }
             // A measure a shape hasn't (modeling.not-measurable), or one the kernel couldn't confirm: the layer's own failures,
             // never a caller's misuse, which still throws
-            catch (Exception e) when (Failures.IsKernelFailure(e))
+            catch (Exception e) when (Failures.IsFailure(e))
             {
                 return Result<ShapeList<Shape>>.Failure(NotApplicable(i, selected, e).Diagnostics);
             }
@@ -69,15 +71,16 @@ public sealed class Selector : IEquatable<Selector>
         {
             try
             {
-                step.Apply(new ShapeList<Shape>([s]));
+                // The list's origin kept: a convexity step measures against it
+                step.Apply(new ShapeList<Shape>([s], given.Origin));
                 return false;
             }
-            catch (Exception e) when (Failures.IsKernelFailure(e))
+            catch (Exception e) when (Failures.IsFailure(e))
             {
                 return true;
             }
         })];
-        return NotApplicable(ToString(), index, step, Of, given.Count, unsuited, failure);
+        return NotApplicable(ToString(), index, step, ShapeKind, given.Count, unsuited, failure);
     }
 
     /// <summary>
@@ -85,9 +88,9 @@ public sealed class Selector : IEquatable<Selector>
     /// which <paramref name="unsuited"/> can't be measured alone. Where each can be alone but not all together, it says so and
     /// names none: which are at fault isn't known.
     /// </summary>
-    internal static ModelingException NotApplicable(string selector, int index, Step step, ShapeType of, int given, Shape[] unsuited, Exception failure)
+    internal static ModelingException NotApplicable(string selector, int index, Stage step, ShapeKind of, int given, Shape[] unsuited, Exception failure)
     {
-        var kind = of switch { ShapeType.Face => "face", ShapeType.Edge => "edge", _ => "vertex" };
+        var kind = of switch { ShapeKind.Face => "face", ShapeKind.Edge => "edge", _ => "vertex" };
         var kinds = kind == "vertex" ? "vertices" : kind + "s";
         var them = given == 1 ? $"the {kind} it was given"
             : unsuited.Length == given ? $"all of the {given} {kinds} it was given"
@@ -100,23 +103,23 @@ public sealed class Selector : IEquatable<Selector>
         return Failures.Failed([error], failure);
     }
 
-    /// <summary>The selector as C#: <c>Faces().GroupBy(Axis.Z).Last()</c>.</summary>
+    /// <summary>The selector as C#: <c>Faces().GroupBy(Axis3D.ZAxis).Last()</c>.</summary>
     public override string ToString() =>
-        (Of switch { ShapeType.Face => "Faces()", ShapeType.Edge => "Edges()", _ => "Vertices()" }) + string.Concat(Steps.Select(s => "." + s));
+        (ShapeKind switch { ShapeKind.Face => "Faces()", ShapeKind.Edge => "Edges()", _ => "Vertices()" }) + string.Concat(Steps.Select(s => "." + s));
 
     /// <inheritdoc/>
-    public bool Equals(Selector? other) => other is not null && Of == other.Of && Steps.SequenceEqual(other.Steps);
+    public bool Equals(Selector? other) => other is not null && ShapeKind == other.ShapeKind && Steps.SequenceEqual(other.Steps);
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is Selector s && Equals(s);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => Steps.Aggregate(Of.GetHashCode(), HashCode.Combine);
+    public override int GetHashCode() => Steps.Aggregate(ShapeKind.GetHashCode(), HashCode.Combine);
 
     // ---- Steps ----
 
     // The defaults of ShapeSelection's own arguments, which a step's are too
-    private const double AngleTolerance = 1e-5;
+    private static readonly Angle AngleTolerance = Angle.FromDegrees(1e-5);
     private const int DefaultDigits = 6;
 
     /// <summary>
@@ -126,25 +129,109 @@ public sealed class Selector : IEquatable<Selector>
     /// </summary>
     /// <remarks>
     /// The text and the step select the same, but for one difference: a group step whose index is past the groups there are
-    /// (<c>GroupBy(Axis.Y)[40]</c>, or <c>First()</c> of no groups) selects nothing, where its text, run as C#, throws as an
+    /// (<c>GroupBy(Axis3D.YAxis)[40]</c>, or <c>First()</c> of no groups) selects nothing, where its text, run as C#, throws as an
     /// index past a list's end does. A step is kept for a model that may change, and one group fewer is the model's, not
     /// a mistake in the call; the text is the call as a caller would write it, for a model they can see.
     /// </remarks>
-    public abstract record Step
+    public abstract record Stage
     {
-        private protected Step() { }
+        private protected Stage() { }
 
         internal abstract ShapeList<Shape> Apply(ShapeList<Shape> shapes);
 
         // The step's values as C#, so that ToString is C# a caller can paste after Faces() whatever the values are
-        private protected static string Name(Axis axis) =>
-            axis.Equals(Axis.X) ? "Axis.X" : axis.Equals(Axis.Y) ? "Axis.Y" : axis.Equals(Axis.Z) ? "Axis.Z"
-            : $"new Axis({Name(axis.Position)}, {Name((Vector3D)axis.Direction)})";
+        // A preset is named where the value is the preset, exactly (==), so the text and the step select the same: an axis
+        // tilted by 4e-6 radians is written as itself, not as Axis3D.ZAxis (review 1, S4). Any other axis or frame is written
+        // so that it reads back to exactly the same numbers (decision 3061): Axis3D.Through and Frame3D.At normalize what
+        // they're given, so the vector written is the one, of the direction and its neighbors a few units in the last place
+        // away, that they turn into the direction itself
+        private protected static string Name(Axis3D axis) =>
+            axis == Axis3D.XAxis ? "Axis3D.XAxis" : axis == Axis3D.YAxis ? "Axis3D.YAxis" : axis == Axis3D.ZAxis ? "Axis3D.ZAxis"
+            : $"Axis3D.Through({Name(axis.Origin)}, {Name(Exact(axis.Direction, v => Axis3D.Through(axis.Origin, v).Direction))})";
 
-        private protected static string Name(Plane plane) =>
-            plane.Equals(Plane.XY) ? "Plane.XY" : plane.Equals(Plane.YZ) ? "Plane.YZ" : plane.Equals(Plane.ZX) ? "Plane.ZX"
-            : plane.Equals(Plane.XZ) ? "Plane.XZ" : plane.Equals(Plane.YX) ? "Plane.YX" : plane.Equals(Plane.ZY) ? "Plane.ZY"
-            : $"new Plane({Name(plane.Origin)}, {Name((Vector3D)plane.XDir)}, {Name((Vector3D)plane.ZDir)})";
+        private static readonly (Frame3D Frame, string Name)[] Frames =
+        [
+            (Frame3D.XY, "Frame3D.XY"), (Frame3D.YZ, "Frame3D.YZ"), (Frame3D.ZX, "Frame3D.ZX"), (Frame3D.XZ, "Frame3D.XZ"),
+            (Frame3D.YX, "Frame3D.YX"), (Frame3D.ZY, "Frame3D.ZY"), (Frame3D.Back, "Frame3D.Back"), (Frame3D.Left, "Frame3D.Left"),
+            (Frame3D.Bottom, "Frame3D.Bottom"), (Frame3D.Isometric, "Frame3D.Isometric"),
+        ];
+
+        private protected static string Name(Frame3D frame)
+        {
+            foreach (var (preset, name) in Frames)
+            {
+                if (frame == preset)
+                    return name;
+            }
+
+            // A plane step holds its frame at its origin with its normal (Normal): that, written, reads back exactly
+            Vector3D z = Exact(frame.ZDirection, v => Frame3D.At(frame.Origin, null, v).ZDirection);
+            if (Bits(Frame3D.At(frame.Origin, null, z)) != Bits(frame))
+                throw new InvalidOperationException($"The selector can't write {frame} as C# that reads back to it exactly: give the step a frame at its origin with its normal (Frame3D.At(origin, zDirection: normal)).");
+            return $"Frame3D.At({Name(frame.Origin)}, zDirection: {Name(z)})";
+        }
+
+        // A frame as a plane step holds it: at its origin with its normal, the kernel's X direction for that normal; a preset
+        // as it is
+        private protected static Frame3D Normal(Frame3D frame)
+        {
+            if (Frames.Any(p => frame == p.Frame))
+                return frame;
+            return Frame3D.At(frame.Origin, null, Exact(frame.ZDirection, v => Frame3D.At(frame.Origin, null, v).ZDirection));
+        }
+
+        private static (long, long, long, long, long, long, long, long, long) Bits(Frame3D f)
+            => (BitConverter.DoubleToInt64Bits(f.XDirection.X), BitConverter.DoubleToInt64Bits(f.XDirection.Y), BitConverter.DoubleToInt64Bits(f.XDirection.Z),
+                BitConverter.DoubleToInt64Bits(f.YDirection.X), BitConverter.DoubleToInt64Bits(f.YDirection.Y), BitConverter.DoubleToInt64Bits(f.YDirection.Z),
+                BitConverter.DoubleToInt64Bits(f.ZDirection.X), BitConverter.DoubleToInt64Bits(f.ZDirection.Y), BitConverter.DoubleToInt64Bits(f.ZDirection.Z));
+
+        // The vector that make turns into the direction exactly: the direction itself, or failing that the nearest of it,
+        // scaled, and its neighbors up to three units in the last place away in each component
+        private static Vector3D Exact(Direction3D direction, Func<Vector3D, Direction3D> make)
+        {
+            // 1, then 1.25 to 20 by quarters: a normalized vector loses its scale, but not how it was rounded
+            foreach (double scale in Enumerable.Range(0, 77).Select(k => k == 0 ? 1.0 : 1 + k * 0.25))
+            {
+                Vector3D start = direction.ToVector() * scale;
+                double[] xs = Near(start.X), ys = Near(start.Y), zs = Near(start.Z);
+                foreach (double x in xs)
+                    foreach (double y in ys)
+                        foreach (double z in zs)
+                        {
+                            var v = new Vector3D(x, y, z);
+                            Direction3D made;
+                            try
+                            {
+                                made = make(v);
+                            }
+                            catch (ArgumentException)
+                            {
+                                continue;
+                            }
+                            if (Same(made.X, direction.X) && Same(made.Y, direction.Y) && Same(made.Z, direction.Z))
+                                return v;
+                        }
+            }
+            throw new InvalidOperationException($"The selector can't write {direction} as C# that reads back to it exactly.");
+
+            // The number, then its neighbors outwards
+            static double[] Near(double d)
+            {
+                double[] near = new double[7];
+                near[0] = d;
+                double down = d, up = d;
+                for (int i = 1; i <= 3; i++)
+                {
+                    down = Math.BitDecrement(down);
+                    up = Math.BitIncrement(up);
+                    near[2 * i - 1] = down;
+                    near[2 * i] = up;
+                }
+                return near;
+            }
+
+            static bool Same(double a, double b) => BitConverter.DoubleToInt64Bits(a) == BitConverter.DoubleToInt64Bits(b);
+        }
 
         private protected static string Name(Point3D point) => $"new Point3D({Name(point.X)}, {Name(point.Y)}, {Name(point.Z)})";
 
@@ -165,35 +252,47 @@ public sealed class Selector : IEquatable<Selector>
         private protected static string Named(string name, int value, int byDefault) =>
             value == byDefault ? "" : $", {name}: {value.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
 
+        // An angle as C#: in the unit it was made in, so that the text reads back as the same angle
+        private protected static string Named(string name, Angle value, Angle byDefault) =>
+            value == byDefault ? "" : $", {name}: {AngleText(value)}";
+
+        private static string AngleText(Angle angle)
+        {
+            string text = angle.ToString();
+            return text.EndsWith('°') ? $"Angle.FromDegrees({text[..^1]})"
+                : text.EndsWith(" rad", StringComparison.Ordinal) ? $"Angle.FromRadians({text[..^" rad".Length]})"
+                : "Angle.Zero";   // the unitless zero prints its number alone
+        }
+
         private protected static string Named(string name, bool value, bool byDefault) =>
             value == byDefault ? "" : $", {name}: {(value ? "true" : "false")}";
     }
 
     // ---- Filters ----
 
-    /// <summary>The shapes of a geometry type: <c>Where(GeomType.Plane)</c>.</summary>
-    public sealed record OfGeomType(GeomType GeomType) : Step
+    /// <summary>The shapes of a geometry type: <c>Where(GeometryKind.Plane)</c>.</summary>
+    public sealed record OfGeometryKind(GeometryKind GeometryKind) : Stage
     {
-        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.Where(GeomType);
+        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.Where(GeometryKind);
 
         /// <inheritdoc/>
-        public override string ToString() => $"Where(GeomType.{GeomType})";
+        public override string ToString() => $"Where(GeometryKind.{GeometryKind})";
     }
 
-    /// <summary>The shapes not of a geometry type: <c>WhereNot(GeomType.Plane)</c>.</summary>
-    public sealed record NotOfGeomType(GeomType GeomType) : Step
+    /// <summary>The shapes not of a geometry type: <c>WhereNot(GeometryKind.Plane)</c>.</summary>
+    public sealed record NotOfGeometryKind(GeometryKind GeometryKind) : Stage
     {
-        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.WhereNot(GeomType);
+        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.WhereNot(GeometryKind);
 
         /// <inheritdoc/>
-        public override string ToString() => $"WhereNot(GeomType.{GeomType})";
+        public override string ToString() => $"WhereNot(GeometryKind.{GeometryKind})";
     }
 
     /// <summary>
     /// The shapes of a convexity relative to the shape they were selected from: <c>Where(Convexity.Concave)</c>, the inner
     /// corners of a pocket.
     /// </summary>
-    public sealed record OfConvexity(Convexity Convexity) : Step
+    public sealed record OfConvexity(Convexity Convexity) : Stage
     {
         internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.Where(Convexity);
 
@@ -202,7 +301,7 @@ public sealed class Selector : IEquatable<Selector>
     }
 
     /// <summary>The shapes not of a convexity relative to the shape they were selected from: <c>WhereNot(Convexity.Smooth)</c>.</summary>
-    public sealed record NotOfConvexity(Convexity Convexity) : Step
+    public sealed record NotOfConvexity(Convexity Convexity) : Stage
     {
         internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.WhereNot(Convexity);
 
@@ -211,48 +310,84 @@ public sealed class Selector : IEquatable<Selector>
     }
 
     /// <summary>
-    /// The planar faces or linear edges parallel to an axis within <paramref name="Tolerance"/> radians:
-    /// <c>ParallelTo(Axis.Z)</c>.
+    /// The planar faces or linear edges parallel to an axis within <paramref name="Tolerance"/>: <c>ParallelTo(Axis3D.ZAxis)</c>.
     /// </summary>
-    public sealed record ParallelTo(Axis Axis, double Tolerance = AngleTolerance) : Step
+    public sealed record ParallelTo(Axis3D Axis, Angle Tolerance) : Stage
     {
+        /// <summary>Within the default tolerance, 1e-5°.</summary>
+        public ParallelTo(Axis3D axis) : this(axis, AngleTolerance)
+        {
+        }
+
         internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.ParallelTo(Axis, Tolerance);
 
         /// <inheritdoc/>
         public override string ToString() => $"ParallelTo({Name(Axis)}{Named("tolerance", Tolerance, AngleTolerance)})";
     }
 
-    /// <summary>The shapes <see cref="ParallelTo"/> leaves out: <c>NotParallelTo(Axis.Z)</c>.</summary>
-    public sealed record NotParallelTo(Axis Axis, double Tolerance = AngleTolerance) : Step
+    /// <summary>The shapes <see cref="ParallelTo"/> leaves out: <c>NotParallelTo(Axis3D.ZAxis)</c>.</summary>
+    public sealed record NotParallelTo(Axis3D Axis, Angle Tolerance) : Stage
     {
+        /// <summary>Within the default tolerance, 1e-5°.</summary>
+        public NotParallelTo(Axis3D axis) : this(axis, AngleTolerance)
+        {
+        }
+
         internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.NotParallelTo(Axis, Tolerance);
 
         /// <inheritdoc/>
         public override string ToString() => $"NotParallelTo({Name(Axis)}{Named("tolerance", Tolerance, AngleTolerance)})";
     }
 
-    /// <summary>The faces, wires and edges parallel to a plane within <paramref name="Tolerance"/>: <c>ParallelTo(Plane.XY)</c>.</summary>
-    public sealed record ParallelToPlane(Plane Plane, double Tolerance = AngleTolerance) : Step
+    /// <summary>
+    /// The faces, wires and edges parallel to a plane within <paramref name="Tolerance"/>, an angle, an edge lying in a
+    /// plane to within <paramref name="PlanarTolerance"/>, a distance (decision 3100): <c>ParallelTo(Frame3D.XY)</c>. Text
+    /// written before 0.11, with no <c>planarTolerance</c>, reads as the default; its tolerance, a number of degrees, is
+    /// the same angle, but an edge is now judged by it (see <c>ShapeSelection.ParallelTo(Frame3D, Angle?, double)</c>).
+    /// </summary>
+    public sealed record ParallelToPlane(Frame3D Frame, Angle Tolerance, double PlanarTolerance = Constants.Tolerance) : Stage
     {
-        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.ParallelTo(Plane, Tolerance);
+        /// <summary>The plane: the frame given, at its origin with its normal, its X direction the kernel's for that normal
+        /// (<c>Frame3D.At(origin, zDirection: normal)</c>), so that its text reads back to it exactly; a preset is kept as
+        /// it is (decision 3061). Only the normal counts in the selection.</summary>
+        public Frame3D Frame { get; } = Normal(Frame);
+
+        /// <summary>Within the default tolerances, 1e-5° and 1e-6 (<see cref="Constants.Tolerance"/>).</summary>
+        public ParallelToPlane(Frame3D frame) : this(frame, AngleTolerance)
+        {
+        }
+
+        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.ParallelTo(Frame, Tolerance, PlanarTolerance);
 
         /// <inheritdoc/>
-        public override string ToString() => $"ParallelTo({Name(Plane)}{Named("tolerance", Tolerance, AngleTolerance)})";
+        public override string ToString() =>
+            $"ParallelTo({Name(Frame)}{Named("tolerance", Tolerance, AngleTolerance)}{Named("planarTolerance", PlanarTolerance, Constants.Tolerance)})";
     }
 
-    /// <summary>The shapes <see cref="ParallelToPlane"/> leaves out: <c>NotParallelTo(Plane.XY)</c>.</summary>
-    public sealed record NotParallelToPlane(Plane Plane, double Tolerance = AngleTolerance) : Step
+    /// <summary>The shapes <see cref="ParallelToPlane"/> leaves out: <c>NotParallelTo(Frame3D.XY)</c>.</summary>
+    public sealed record NotParallelToPlane(Frame3D Frame, Angle Tolerance, double PlanarTolerance = Constants.Tolerance) : Stage
     {
-        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.NotParallelTo(Plane, Tolerance);
+        /// <summary>The plane: the frame given, at its origin with its normal, its X direction the kernel's for that normal
+        /// (<c>Frame3D.At(origin, zDirection: normal)</c>), so that its text reads back to it exactly; a preset is kept as
+        /// it is (decision 3061). Only the normal counts in the selection.</summary>
+        public Frame3D Frame { get; } = Normal(Frame);
+
+        /// <summary>Within the default tolerances, 1e-5° and 1e-6 (<see cref="Constants.Tolerance"/>).</summary>
+        public NotParallelToPlane(Frame3D frame) : this(frame, AngleTolerance)
+        {
+        }
+
+        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.NotParallelTo(Frame, Tolerance, PlanarTolerance);
 
         /// <inheritdoc/>
-        public override string ToString() => $"NotParallelTo({Name(Plane)}{Named("tolerance", Tolerance, AngleTolerance)})";
+        public override string ToString() =>
+            $"NotParallelTo({Name(Frame)}{Named("tolerance", Tolerance, AngleTolerance)}{Named("planarTolerance", PlanarTolerance, Constants.Tolerance)})";
     }
 
     /// <summary>
-    /// The shapes whose centre lies between two positions along an axis, sorted along it: <c>Between(Axis.Z, 0, 5)</c>.
+    /// The shapes whose center lies between two positions along an axis, sorted along it: <c>Between(Axis3D.ZAxis, 0, 5)</c>.
     /// </summary>
-    public sealed record Between(Axis Axis, double Minimum, double Maximum, bool IncludeMinimum = true, bool IncludeMaximum = true) : Step
+    public sealed record Between(Axis3D Axis, double Minimum, double Maximum, bool IncludeMinimum = true, bool IncludeMaximum = true) : Stage
     {
         internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.Between(Axis, Minimum, Maximum, IncludeMinimum, IncludeMaximum);
 
@@ -265,7 +400,7 @@ public sealed class Selector : IEquatable<Selector>
     /// The shapes whose measure is within <paramref name="Tolerance"/> of a value: <c>WithValue(ShapeKey.Radius, 2)</c>. A
     /// shape without the measure (the radius of a planar face) doesn't match.
     /// </summary>
-    public sealed record WithValue(ShapeKey Key, double Value, double Tolerance = Constants.Tolerance) : Step
+    public sealed record WithValue(ShapeKey Key, double Value, double Tolerance = Constants.Tolerance) : Stage
     {
         internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.WithValue(Key, Value, Tolerance);
 
@@ -274,7 +409,7 @@ public sealed class Selector : IEquatable<Selector>
     }
 
     /// <summary>The shapes <see cref="WithValue"/> leaves out, those without the measure among them: <c>WithoutValue(ShapeKey.Radius, 2)</c>.</summary>
-    public sealed record WithoutValue(ShapeKey Key, double Value, double Tolerance = Constants.Tolerance) : Step
+    public sealed record WithoutValue(ShapeKey Key, double Value, double Tolerance = Constants.Tolerance) : Stage
     {
         internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.WithoutValue(Key, Value, Tolerance);
 
@@ -286,9 +421,9 @@ public sealed class Selector : IEquatable<Selector>
 
     /// <summary>
     /// The shapes sorted by the position of their centres along an axis, or the furthest first if
-    /// <paramref name="Descending"/>: <c>OrderBy(Axis.X)</c>, <c>OrderByDescending(Axis.X)</c>.
+    /// <paramref name="Descending"/>: <c>OrderBy(Axis3D.XAxis)</c>, <c>OrderByDescending(Axis3D.XAxis)</c>.
     /// </summary>
-    public sealed record OrderByAxis(Axis Axis, bool Descending = false) : Step
+    public sealed record OrderByAxis(Axis3D Axis, bool Descending = false) : Stage
     {
         internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => Descending ? shapes.OrderByDescending(Axis) : shapes.OrderBy(Axis);
 
@@ -300,7 +435,7 @@ public sealed class Selector : IEquatable<Selector>
     /// The shapes sorted by a measure, the smallest first, or the largest if <paramref name="Descending"/>:
     /// <c>OrderBy(ShapeKey.Length)</c>. A sort by radius leaves out the shapes without one.
     /// </summary>
-    public sealed record OrderByKey(ShapeKey Key, bool Descending = false) : Step
+    public sealed record OrderByKey(ShapeKey Key, bool Descending = false) : Stage
     {
         internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => Descending ? shapes.OrderByDescending(Key) : shapes.OrderBy(Key);
 
@@ -312,7 +447,7 @@ public sealed class Selector : IEquatable<Selector>
     /// The shapes sorted by their distance to a point, the nearest first, or the furthest if <paramref name="Descending"/>:
     /// <c>OrderByDistanceTo(new Point3D(0, 0, 10))</c>.
     /// </summary>
-    public sealed record OrderByDistanceTo(Point3D Point, bool Descending = false) : Step
+    public sealed record OrderByDistanceTo(Point3D Point, bool Descending = false) : Stage
     {
         internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) =>
             Descending ? shapes.OrderByDescendingDistanceTo(Point) : shapes.OrderByDistanceTo(Point);
@@ -325,10 +460,10 @@ public sealed class Selector : IEquatable<Selector>
 
     /// <summary>
     /// A group along an axis, by its index from the start (0 is the first) or, if negative, from the end (-1 is the
-    /// last), the positions rounded to <paramref name="Digits"/> decimal places: <c>GroupBy(Axis.Z).Last()</c>,
-    /// <c>GroupBy(Axis.X)[2]</c>. An index past the groups selects nothing.
+    /// last), the positions rounded to <paramref name="Digits"/> decimal places: <c>GroupBy(Axis3D.ZAxis).Last()</c>,
+    /// <c>GroupBy(Axis3D.XAxis)[2]</c>. An index past the groups selects nothing.
     /// </summary>
-    public sealed record GroupByAxis(Axis Axis, int Index, int Digits = DefaultDigits) : Step
+    public sealed record GroupByAxis(Axis3D Axis, int Index, int Digits = DefaultDigits) : Stage
     {
         internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => Pick(shapes.GroupBy(Axis, Digits), Index);
 
@@ -340,7 +475,7 @@ public sealed class Selector : IEquatable<Selector>
     /// A group by a measure, indexed as <see cref="GroupByAxis"/> is: <c>GroupBy(ShapeKey.Area).Last()</c> is the
     /// group of the largest.
     /// </summary>
-    public sealed record GroupByKey(ShapeKey Key, int Index, int Digits = DefaultDigits) : Step
+    public sealed record GroupByKey(ShapeKey Key, int Index, int Digits = DefaultDigits) : Stage
     {
         internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => Pick(shapes.GroupBy(Key, Digits), Index);
 
@@ -352,7 +487,7 @@ public sealed class Selector : IEquatable<Selector>
     /// A group by convexity relative to the shape the shapes were selected from, the groups in the enum's order and indexed
     /// as <see cref="GroupByAxis"/> is: <c>GroupByConvexity().First()</c>.
     /// </summary>
-    public sealed record GroupByConvexity(int Index) : Step
+    public sealed record GroupByConvexity(int Index) : Stage
     {
         internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => Pick(shapes.GroupByConvexity(), Index);
 
@@ -389,7 +524,7 @@ public sealed class Selector : IEquatable<Selector>
     /// <summary>
     /// Selectors that pick exactly the set <paramref name="picked"/>, faces, edges or vertices of
     /// <paramref name="shape"/> (all of one kind), such as a box's four top edges giving
-    /// <c>Edges().GroupBy(Axis.Z).Last()</c>: up to <paramref name="count"/>, cheapest first. Empty if nothing of up to
+    /// <c>Edges().GroupBy(Axis3D.ZAxis).Last()</c>: up to <paramref name="count"/>, cheapest first. Empty if nothing of up to
     /// <paramref name="maxSteps"/> steps picks the set alone. A pick given twice counts once.
     /// </summary>
     /// <remarks>
@@ -421,7 +556,7 @@ public sealed class Selector : IEquatable<Selector>
         if (picked.Count == 0)
             throw new ArgumentException("Nothing was picked", nameof(picked));
         foreach (var pick in picked)
-            if (pick.IsNull || pick.Type is not (ShapeType.Face or ShapeType.Edge or ShapeType.Vertex))
+            if (pick.IsDefault || pick.Type is not (ShapeKind.Face or ShapeKind.Edge or ShapeKind.Vertex))
                 throw new ArgumentException($"Only a face, edge or vertex can be picked, not a {TopoUtil.KindName(pick)}", nameof(picked));
         var of = picked[0].Type;
         int mixed = picked.FindIndex(p => p.Type != of);
@@ -467,7 +602,7 @@ public sealed class Selector : IEquatable<Selector>
     /// </summary>
     private sealed class Search
     {
-        private static readonly Axis[] Axes = [Axis.Z, Axis.X, Axis.Y];
+        private static readonly Axis3D[] Axes = [Axis3D.ZAxis, Axis3D.XAxis, Axis3D.YAxis];
         private static readonly ShapeKey[] MeasureOrder = [ShapeKey.Area, ShapeKey.Length, ShapeKey.Radius, ShapeKey.Volume, ShapeKey.Distance];
         // The costs For's remarks give: a step, then each move on top of it
         private const int StepCost = 4, EndGroupCost = 0, FilterCost = 1, MeasureCost = 2, InnerGroupCost = 5, DistanceCost = 12;
@@ -475,25 +610,25 @@ public sealed class Selector : IEquatable<Selector>
         private readonly int _n;
         private readonly int _targets;
         // Each move narrows a set to the part holding the targets, at a cost, or doesn't apply
-        private readonly List<Func<int[], (Step Step, int Cost, int[] Set)?>> _moves = [];
+        private readonly List<Func<int[], (Stage Step, int Cost, int[] Set)?>> _moves = [];
 
         internal Search(ShapeList<Shape> all, int[] targets)
         {
             _n = all.Count;
             _targets = targets.Length;
             // Groups along the model's axes: the most robust as a model changes, the outermost most of all
-            foreach (var axis in Axes)
+            foreach (Axis3D axis in Axes)
             {
-                var axisAsLocation = axis.Location.Inverse();
-                var key = all.Select(o => (double?)Math.Round((axisAsLocation * new Location(o.Center())).Position.Z, 6)).ToArray();
+                var axisAsLocation = Placement.FromFrame(Frame3D.At(axis.Origin, zDirection: axis.Direction)).Inverted();
+                var key = all.Select(o => (double?)Math.Round((axisAsLocation * Placement.At(o.Center())).Origin.Z, 6)).ToArray();
                 if (Shared(key, targets) is { } want)
                     _moves.Add(set => Group(set, key, want, index => new GroupByAxis(axis, index), EndGroupCost, inner: true));
             }
             // Filters by type and direction, which every target passes
-            var types = all.Select(o => Try(() => o.GeomType)).ToArray();
+            var types = all.Select(o => Try(() => o.GeometryKind)).ToArray();
             if (types[targets[0]] is { } type && targets.All(i => types[i] == type))
-                _moves.Add(set => Filter(set, i => types[i] == type, new OfGeomType(type)));
-            foreach (var axis in Axes)
+                _moves.Add(set => Filter(set, i => types[i] == type, new OfGeometryKind(type)));
+            foreach (Axis3D axis in Axes)
             {
                 var parallel = all.ParallelTo(axis).ToHashSet(ShapeComparer.Same);
                 if (targets.All(i => parallel.Contains(all[i])))
@@ -517,7 +652,7 @@ public sealed class Selector : IEquatable<Selector>
         /// The step lists that leave exactly the targets, cheapest first (a tie in the order the moves are tried), leaving
         /// out any that holds a simpler one already given.
         /// </summary>
-        internal IEnumerable<IReadOnlyList<Step>> Run(int maxSteps)
+        internal IEnumerable<IReadOnlyList<Stage>> Run(int maxSteps)
         {
             var start = Enumerable.Range(0, _n).ToArray();
             if (start.Length == _targets)
@@ -531,7 +666,7 @@ public sealed class Selector : IEquatable<Selector>
             var queue = new PriorityQueue<(int[] Set, Path? Path), (int Cost, int Order)>();
             int order = 0;
             queue.Enqueue((start, null), (0, order++));
-            var given = new List<Step[]>();
+            var given = new List<Stage[]>();
             while (queue.TryDequeue(out var node, out var priority))
             {
                 if (node.Set.Length == _targets)
@@ -560,7 +695,7 @@ public sealed class Selector : IEquatable<Selector>
             }
         }
 
-        private static (Step, int, int[])? Filter(int[] set, Func<int, bool> keep, Step step) =>
+        private static (Stage, int, int[])? Filter(int[] set, Func<int, bool> keep, Stage step) =>
             (step, FilterCost, [.. set.Where(keep)]);
 
         /// <summary>
@@ -568,7 +703,7 @@ public sealed class Selector : IEquatable<Selector>
         /// <paramref name="endCost"/>, an inner one (if <paramref name="inner"/>) dearer the further in. Not applicable if
         /// any candidate lacks a key, as grouping it would throw.
         /// </summary>
-        private static (Step, int, int[])? Group(int[] set, double?[] key, double want, Func<int, Step> step, int endCost, bool inner)
+        private static (Stage, int, int[])? Group(int[] set, double?[] key, double want, Func<int, Stage> step, int endCost, bool inner)
         {
             if (set.Any(i => key[i] is null))
                 return null;
@@ -586,7 +721,7 @@ public sealed class Selector : IEquatable<Selector>
         private static double? Shared(double?[] key, int[] targets) =>
             key[targets[0]] is { } want && targets.All(i => key[i] == want) ? want : null;
 
-        private static bool IsSubsequence(Step[] small, Step[] large)
+        private static bool IsSubsequence(Stage[] small, Stage[] large)
         {
             int k = 0;
             foreach (var step in large)
@@ -596,16 +731,16 @@ public sealed class Selector : IEquatable<Selector>
         }
 
         /// <summary>A path of steps, shared by the paths that go on from it.</summary>
-        private sealed class Path(Step step, Path? previous)
+        private sealed class Path(Stage step, Path? previous)
         {
-            private readonly Step _step = step;
+            private readonly Stage _step = step;
             private readonly Path? _previous = previous;
 
             internal int Depth { get; } = (previous?.Depth ?? 0) + 1;
 
-            internal Step[] Steps()
+            internal Stage[] Steps()
             {
-                var steps = new Step[Depth];
+                var steps = new Stage[Depth];
                 for (var p = this; p is not null; p = p._previous)
                     steps[p.Depth - 1] = p._step;
                 return steps;
@@ -635,7 +770,7 @@ public sealed class Selector : IEquatable<Selector>
                 return get();
             }
             // A measure a candidate hasn't (modeling.not-measurable) or the kernel couldn't confirm: no move by it
-            catch (Exception e) when (Failures.IsKernelFailure(e))
+            catch (Exception e) when (Failures.IsFailure(e))
             {
                 return null;
             }

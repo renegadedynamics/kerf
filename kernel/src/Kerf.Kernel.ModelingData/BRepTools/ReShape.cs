@@ -143,7 +143,7 @@ internal class ReShape : Transient
             Placement nullLoc = new();
             shape.Location(nullLoc);
         }
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return false;
         }
@@ -160,7 +160,7 @@ internal class ReShape : Transient
     internal virtual Shape InternalValue(in Shape ashape)
     {
         Shape res = new();
-        if (ashape.IsNull)
+        if (ashape.IsDefault)
         {
             return res;
         }
@@ -217,7 +217,7 @@ internal class ReShape : Transient
     /// <summary>The end of the replacement chain, as <see cref="ValueLeaf"/>, without freezing it (ported code).</summary>
     internal Shape InternalValueLeaf(in Shape shape)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return new Shape();
         }
@@ -235,7 +235,7 @@ internal class ReShape : Transient
         for (;;)
         {
             Shape next = InternalValue(current);
-            if (next.IsNull)
+            if (next.IsDefault)
             {
                 return next;
             }
@@ -270,7 +270,7 @@ internal class ReShape : Transient
     {
         int res = 0;
         newsh = new Shape();
-        if (ashape.IsNull)
+        if (ashape.IsDefault)
         {
             newsh.Nullify();
             return res;
@@ -296,32 +296,32 @@ internal class ReShape : Transient
         }
         if (res > 0)
         {
-            if (newsh.IsNull)
+            if (newsh.IsDefault)
             {
                 res = -1;
             }
-            else if (newsh.IsEqual(shape))
+            else if (newsh.IsSameAndOriented(shape))
             {
                 res = 0;
             }
             else if (last
-                     && ((_considerLocation && !newsh.IsPartner(shape))
+                     && ((_considerLocation && !newsh.SharesGeometryWith(shape))
                          || (!_considerLocation && !newsh.IsSame(shape))))
             {
                 //  sln 29.11.01 Bug24: Correction iteration through maps. Way of iteration used early does
                 //  not correspond to way of storing information in the maps.
-                newsh = InternalApply(shape, ShapeType.Shape);
-                if (newsh.IsNull)
+                newsh = InternalApply(shape, ShapeKind.Shape);
+                if (newsh.IsDefault)
                 {
                     res = -1;
                 }
-                if (newsh.IsEqual(shape))
+                if (newsh.IsSameAndOriented(shape))
                 {
                     res = 0;
                 }
             }
         }
-        if (_considerLocation && !newsh.IsNull)
+        if (_considerLocation && !newsh.IsDefault)
         {
             Placement resLoc =
                 (res > 0 && !newsh.Placement.IsIdentity ? locSh * newsh.Placement : locSh);
@@ -381,11 +381,11 @@ internal class ReShape : Transient
     /// of type <paramref name="until"/> are neither rebuilt nor explored. A sub-shape can be replaced by a shape of the
     /// same type or by a container of shapes of that type; other types are ignored (status FAIL1). The result is frozen.
     /// </summary>
-    public Shape Apply(in Shape shape, ShapeType until = ShapeType.Shape) =>
+    public Shape Apply(in Shape shape, ShapeKind until = ShapeKind.Shape) =>
         Published(InternalApply(shape, until));
 
     /// <summary>Applies the substitution requests, as <see cref="Apply"/>, without freezing the result (ported code).</summary>
-    internal virtual Shape InternalApply(in Shape shape, ShapeType until = ShapeType.Shape)
+    internal virtual Shape InternalApply(in Shape shape, ShapeKind until = ShapeKind.Shape)
     {
         // With no requests the walk below changes nothing, and ends with this status
         if (HasNoRequests)
@@ -402,10 +402,10 @@ internal class ReShape : Transient
     /// The recursive worker of Apply, with a set of the TShapes being processed further up (by identity), so that a
     /// replacement containing the original shape doesn't recurse without end.
     /// </summary>
-    protected Shape ApplyImpl(in Shape shape, ShapeType until, HashSet<TShape> inFlight)
+    protected Shape ApplyImpl(in Shape shape, ShapeKind until, HashSet<TShape> inFlight)
     {
         _status = EncodeStatus(0); // ShapeExtend::EncodeStatus ( ShapeExtend_OK );
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return shape;
         }
@@ -414,7 +414,7 @@ internal class ReShape : Transient
         Shape newsh = InternalValue(shape);
 
         // if shape removed, return NULL
-        if (newsh.IsNull)
+        if (newsh.IsDefault)
         {
             _status = EncodeStatus(2); // ShapeExtend_DONE2
             return newsh;
@@ -429,7 +429,7 @@ internal class ReShape : Transient
         }
 
         // if shape replaced, apply modifications to the result recursively
-        if ((_considerLocation && !newsh.IsPartner(shape))
+        if ((_considerLocation && !newsh.SharesGeometryWith(shape))
             || (!_considerLocation && !newsh.IsSame(shape)))
         {
             inFlight.Add(shape.TShape()!);
@@ -439,12 +439,12 @@ internal class ReShape : Transient
             return res;
         }
 
-        ShapeType st = shape.Type;
-        if (st > until || (st == until && until > ShapeType.Compound))
+        ShapeKind st = shape.Type;
+        if (st > until || (st == until && until > ShapeKind.Compound))
         {
             return newsh; // stopping criteria
         }
-        if (st == ShapeType.Vertex || st == ShapeType.Shape)
+        if (st == ShapeKind.Vertex || st == ShapeKind.Shape)
         {
             return shape;
         }
@@ -492,7 +492,7 @@ internal class ReShape : Transient
                 locStatus |= EncodeStatus(3); // ShapeExtend::EncodeStatus ( ShapeExtend_DONE3 );
                 continue;
             }
-            if (newsh.IsNull)
+            if (newsh.IsDefault)
             {
                 locStatus |= EncodeStatus(4); // ShapeExtend::EncodeStatus ( ShapeExtend_DONE4 );
                 continue;
@@ -502,7 +502,7 @@ internal class ReShape : Transient
                 isEmpty = false;
             }
             locStatus |= EncodeStatus(3); // ShapeExtend::EncodeStatus ( ShapeExtend_DONE3 );
-            if (st == ShapeType.Compound || newsh.Type == sh.Type)
+            if (st == ShapeKind.Compound || newsh.Type == sh.Type)
             { // fix for SAMTECH bug OCC322 about absent internal vertices after sewing.
                 B.Add(result, newsh);
                 continue;
@@ -533,18 +533,18 @@ internal class ReShape : Transient
 
         // For empty topological containers (any kind of shape except vertex, edge
         // and face) we have to produce an empty result
-        if (isEmpty && st != ShapeType.Vertex && st != ShapeType.Edge && st != ShapeType.Face)
+        if (isEmpty && st != ShapeKind.Vertex && st != ShapeKind.Edge && st != ShapeKind.Face)
         {
             result = new Shape();
         }
         else
         {
             // restore Range on edge broken by EmptyCopied()
-            if (st == ShapeType.Edge)
+            if (st == ShapeKind.Edge)
             {
                 CopyRanges(result, shape, 0, 1);
             }
-            else if (st == ShapeType.Face)
+            else if (st == ShapeKind.Face)
             {
                 Face face = ShapeCasts.Face(shape);
                 if (Tool.NaturalRestriction(face))
@@ -553,7 +553,7 @@ internal class ReShape : Transient
                     b.NaturalRestriction(ShapeCasts.Face(result), true);
                 }
             }
-            else if (st == ShapeType.Wire || st == ShapeType.Shell)
+            else if (st == ShapeKind.Wire || st == ShapeKind.Shell)
             {
                 result.Closed(Tool.IsClosed(result));
             }
@@ -561,7 +561,7 @@ internal class ReShape : Transient
             result.Orient(orien);
         }
 
-        ReplaceCore(shape, result, result.IsNull ? TReplacementKind.TReplacementKind_Remove : TReplacementKind.TReplacementKind_Modify);
+        ReplaceCore(shape, result, result.IsDefault ? TReplacementKind.TReplacementKind_Remove : TReplacementKind.TReplacementKind_Modify);
         _status = locStatus;
 
         return result;
@@ -644,7 +644,7 @@ internal class ReShape : Transient
                 else if (replacement.RelationKind() != global::Kerf.Engine.Topology.History.TRelationType.TRelationType_Removed)
                 {
                     Shape result = replacement.RelationResult();
-                    if (!result.IsNull)
+                    if (!result.IsDefault)
                     {
                         Add(intermediates, result);
                     }
@@ -680,7 +680,7 @@ internal class ReShape : Transient
     {
         Shape shape = ashape;
         Shape newshape = anewshape;
-        if (shape.IsNull || shape == newshape)
+        if (shape.IsDefault || shape == newshape)
         {
             return;
         }
@@ -778,8 +778,8 @@ internal class ReShape : Transient
     // adds the sub-shapes of the shape instead.
     private static void Add(HashSet<Shape> map, in Shape shape)
     {
-        ShapeType type = shape.Type;
-        if (type != ShapeType.Wire && type != ShapeType.Shell && type != ShapeType.CompSolid)
+        ShapeKind type = shape.Type;
+        if (type != ShapeKind.Wire && type != ShapeKind.Shell && type != ShapeKind.CompositeSolid)
         {
             map.Add(shape);
             return;
@@ -794,8 +794,8 @@ internal class ReShape : Transient
     // The same, for an indexed map.
     private static void Add(IndexedSet<Shape> map, in Shape shape)
     {
-        ShapeType type = shape.Type;
-        if (type != ShapeType.Wire && type != ShapeType.Shell && type != ShapeType.CompSolid)
+        ShapeKind type = shape.Type;
+        if (type != ShapeKind.Wire && type != ShapeKind.Shell && type != ShapeKind.CompositeSolid)
         {
             map.Add(shape);
             return;

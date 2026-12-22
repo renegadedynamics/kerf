@@ -375,7 +375,7 @@ internal class ProximityDistTool : BvhDistance<double, BVH_Vec3d, BVH_Vec3d, Tri
 
         int faceID1 = _set1!.GetShapeIDOfVtx(_proxVtxIdx1);
 
-        if (_shapeList1[faceID1].Type == ShapeType.Edge)
+        if (_shapeList1[faceID1].Type == ShapeKind.Edge)
         {
             NCollection_LinearVector<BVH_Vec3d> vertices1 = _set1.GetVertices();
             int vtxSize = vertices1.Size();
@@ -396,7 +396,7 @@ internal class ProximityDistTool : BvhDistance<double, BVH_Vec3d, BVH_Vec3d, Tri
                 _pntStatus1 = ProxPnt_Status.ProxPnt_Status_MIDDLE;
             }
         }
-        else if (_shapeList1[faceID1].Type == ShapeType.Face)
+        else if (_shapeList1[faceID1].Type == ShapeKind.Face)
         {
             int nodeIdx = _set1.GetVtxIdxInShape(_proxVtxIdx1) + 1;
 
@@ -419,7 +419,7 @@ internal class ProximityDistTool : BvhDistance<double, BVH_Vec3d, BVH_Vec3d, Tri
         int trgIdx = _proxPrjState.GetTrgIdx();
         int faceID2 = _set2!.GetFaceID(trgIdx);
 
-        if (_shapeList2[faceID2].Type == ShapeType.Edge)
+        if (_shapeList2[faceID2].Type == ShapeKind.Edge)
         {
             if (_proxPrjState.GetPrjState() == BVH_PrjState.PrjStateInTriangle_INNER)
             {
@@ -470,7 +470,7 @@ internal class ProximityDistTool : BvhDistance<double, BVH_Vec3d, BVH_Vec3d, Tri
                 }
             }
         }
-        else if (_shapeList2[faceID2].Type == ShapeType.Face)
+        else if (_shapeList2[faceID2].Type == ShapeKind.Face)
         {
             if (_proxPrjState.GetPrjState() == BVH_PrjState.PrjStateInTriangle_INNER)
             {

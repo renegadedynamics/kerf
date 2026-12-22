@@ -70,7 +70,7 @@ public class ProjLib_ProjectedCurveTests
         var aProj = new global::Kerf.Engine.Geometry.Projection.ProjectedCurve(aS, aC);
         Assert.Equal(CurveKind.Line, aProj.GetType());
         Line2D aExpected = global::Kerf.Engine.Geometry.Projection.ProjLib.Project(new Plane3D(Tilted), aLin);
-        Assert.Equal(aExpected.Location.X, aProj.Line().Location.X, 1.0e-14);
+        Assert.Equal(aExpected.Origin.X, aProj.Line().Origin.X, 1.0e-14);
         Assert.Equal(aExpected.Direction.Y, aProj.Line().Direction.Y, 1.0e-14);
         Assert.Equal(-2.0, aProj.FirstParameter());
         Assert.Equal(3.0, aProj.LastParameter());

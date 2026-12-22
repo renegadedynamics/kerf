@@ -10,7 +10,7 @@ using Kerf.Engine.Geometry;
 using Kerf.Geometry;
 using static Kerf.Engine.Fillets.Blend.AppBlendDebug;
 using static Kerf.Engine.Approximation.Constraint;
-using static Kerf.Geometry.ParametrizationType;
+using static Kerf.Geometry.ParametrizationKind;
 using static Kerf.Geometry.Continuity;
 
 namespace Kerf.Engine.Fillets.Blend;
@@ -57,7 +57,7 @@ internal class AppSurf<TheSectionGenerator, TheLine, ThePoint> : Approx
     private readonly NCollection_Sequence<NCollection_HArray1<Point2D>> _seqPoles2d = new();
     private double _tol3dreached;
     private double _tol2dreached;
-    private global::Kerf.Geometry.ParametrizationType _paramtype;
+    private global::Kerf.Geometry.ParametrizationKind _paramtype;
     private Continuity _continuity;
     private readonly double[] _critweights = new double[3];
 
@@ -146,12 +146,12 @@ internal class AppSurf<TheSectionGenerator, TheLine, ThePoint> : Approx
     public Continuity Continuity() => _continuity;
 
     /// <summary>The type of parametrisation of the approximation.</summary>
-    public void SetParType(global::Kerf.Geometry.ParametrizationType parType)
+    public void SetParType(global::Kerf.Geometry.ParametrizationKind parType)
     {
         _paramtype = parType;
     }
 
-    public global::Kerf.Geometry.ParametrizationType ParType() => _paramtype;
+    public global::Kerf.Geometry.ParametrizationKind ParType() => _paramtype;
 
     /// <summary>
     /// Approximates the sections of <paramref name="lin"/>: Bezier pieces joined (AppDef_Compute), or with

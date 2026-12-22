@@ -140,7 +140,7 @@ internal static class Pinches
         reshape.Replace(e2, Both(halves2.Before, halves2.After));
         reshape.Replace(face, Both(lobes.First, lobes.Second));
         Shape made = reshape.Apply(shape);
-        if (made.IsNull)
+        if (made.IsDefault)
         {
             return null;
         }
@@ -158,14 +158,14 @@ internal static class Pinches
     private static List<Face> FacesOf(Shape shape, Edge edge)
     {
         var faces = new List<Face>();
-        for (var exp = new Explorer(shape, ShapeType.Face); exp.More(); exp.Next())
+        for (var exp = new Explorer(shape, ShapeKind.Face); exp.More(); exp.Next())
         {
             Face face = ShapeCasts.Face(exp.Current());
             if (faces.Any(f => f.IsSame(face)))
             {
                 continue;
             }
-            for (var edges = new Explorer(face, ShapeType.Edge); edges.More(); edges.Next())
+            for (var edges = new Explorer(face, ShapeKind.Edge); edges.More(); edges.Next())
             {
                 if (edges.Current().IsSame(edge))
                 {
@@ -180,7 +180,7 @@ internal static class Pinches
     // The edge as the forward face holds it, with its orientation there
     private static Edge OnFace(Face face, Edge edge)
     {
-        for (var exp = new Explorer(face, ShapeType.Edge); exp.More(); exp.Next())
+        for (var exp = new Explorer(face, ShapeKind.Edge); exp.More(); exp.Next())
         {
             if (exp.Current().IsSame(edge))
             {
@@ -354,7 +354,7 @@ internal static class Pinches
         }
         if (!placement.IsIdentity)
         {
-            Transform3D move = placement.Transformation;
+            Transform3D move = placement.Transform;
             curve = (Curve3D)curve.Transformed(move);
             first = curve.TransformedParameter(first, move);
             last = curve.TransformedParameter(last, move);
@@ -372,7 +372,7 @@ internal static class Pinches
                 break;
             }
             var check = new ValidateEdge(along, new CurveOnSurface(new CurveAdaptor2D(onSurface, f, l),
-                                                                   new SurfaceAdaptor((Surface)surface!.Transformed(where.Transformation))), true);
+                                                                   new SurfaceAdaptor((Surface)surface!.Transformed(where.Transform))), true);
             check.SetExactMethod(true);
             check.Process();
             if (check.IsDone)
@@ -419,7 +419,7 @@ internal static class Pinches
                                                     (Edge Before, Edge After) halves2, Vertex pinch, Edge? across)
     {
         var pieces = new List<Edge>();
-        for (var exp = new Explorer(face, ShapeType.Edge); exp.More(); exp.Next())
+        for (var exp = new Explorer(face, ShapeKind.Edge); exp.More(); exp.Next())
         {
             Edge edge = ShapeCasts.Edge(exp.Current());
             (Edge Before, Edge After)? halves = edge.IsSame(original1) ? halves1 : edge.IsSame(original2) ? halves2 : null;

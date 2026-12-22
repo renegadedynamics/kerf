@@ -2,7 +2,7 @@ namespace Kerf.Sketching;
 
 /// <summary>
 /// An ellipse of centre <see cref="Center"/> (<c>id.center</c>), whose major axis runs from the centre to
-/// <see cref="Major"/> (<c>id.major</c>), and whose minor radius is <see cref="MinorRadius"/> (unit 19D1). Five freedoms:
+/// <see cref="MajorAxisEnd"/> (<c>id.major</c>), and whose minor radius is <see cref="MinorRadius"/> (unit 19D1). Five freedoms:
 /// the centre, the axis's end and the minor radius, a variable of its own as a circle's radius is.
 /// </summary>
 /// <remarks>
@@ -17,7 +17,7 @@ public sealed record SketchEllipse : SketchEntity, IEllipse
     internal SketchEllipse(string id, Point2D center, Point2D major, double minorRadius) : base(id)
     {
         Center = center;
-        Major = major;
+        MajorAxisEnd = major;
         MinorRadius = minorRadius;
     }
 
@@ -25,10 +25,10 @@ public sealed record SketchEllipse : SketchEntity, IEllipse
     public Point2D Center { get; }
 
     /// <summary>The end of its major axis.</summary>
-    public Point2D Major { get; }
+    public Point2D MajorAxisEnd { get; }
 
     /// <summary>Its major radius, |major − centre|.</summary>
-    public double MajorRadius => Distance(Center, Major);
+    public double MajorRadius => Distance(Center, MajorAxisEnd);
 
     /// <summary>Its minor radius, along the axis a quarter turn counter-clockwise from the major.</summary>
     public double MinorRadius { get; }
@@ -39,13 +39,13 @@ public sealed record SketchEllipse : SketchEntity, IEllipse
 
     internal override double Scalar => MinorRadius;
 
-    internal override Point2D PointAt(int index) => index == 0 ? Center : Major;
+    internal override Point2D PointAt(int index) => index == 0 ? Center : MajorAxisEnd;
 
     internal override SketchEntity With(ReadOnlySpan<double> c) => new SketchEllipse(Id, new(c[0], c[1]), new(c[2], c[3]), c[4]);
 }
 
 /// <summary>
-/// An arc of the ellipse of centre <see cref="Center"/>, major axis's end <see cref="Major"/> and minor radius
+/// An arc of the ellipse of centre <see cref="Center"/>, major axis's end <see cref="MajorAxisEnd"/> and minor radius
 /// <see cref="MinorRadius"/>, from <see cref="Start"/> counter-clockwise to <see cref="End"/> (<c>id.center</c>,
 /// <c>id.major</c>, <c>id.start</c>, <c>id.end</c>), seen from the plane's normal (unit 19D1). The solve keeps the start
 /// and end on the ellipse, two equations of its own, so seven freedoms; drawn, they may be off it.
@@ -57,7 +57,7 @@ public sealed record SketchEllipseArc : SketchEntity, IEllipse
     internal SketchEllipseArc(string id, Point2D center, Point2D major, double minorRadius, Point2D start, Point2D end) : base(id)
     {
         Center = center;
-        Major = major;
+        MajorAxisEnd = major;
         MinorRadius = minorRadius;
         Start = start;
         End = end;
@@ -67,10 +67,10 @@ public sealed record SketchEllipseArc : SketchEntity, IEllipse
     public Point2D Center { get; }
 
     /// <summary>The end of its ellipse's major axis (which needn't be on the arc).</summary>
-    public Point2D Major { get; }
+    public Point2D MajorAxisEnd { get; }
 
     /// <summary>Its ellipse's major radius, |major − centre|.</summary>
-    public double MajorRadius => Distance(Center, Major);
+    public double MajorRadius => Distance(Center, MajorAxisEnd);
 
     /// <summary>Its ellipse's minor radius.</summary>
     public double MinorRadius { get; }
@@ -87,7 +87,7 @@ public sealed record SketchEllipseArc : SketchEntity, IEllipse
 
     internal override double Scalar => MinorRadius;
 
-    internal override Point2D PointAt(int index) => index switch { 0 => Center, 1 => Major, 2 => Start, _ => End };
+    internal override Point2D PointAt(int index) => index switch { 0 => Center, 1 => MajorAxisEnd, 2 => Start, _ => End };
 
     internal override SketchEntity With(ReadOnlySpan<double> c) =>
         new SketchEllipseArc(Id, new(c[0], c[1]), new(c[2], c[3]), c[8], new(c[4], c[5]), new(c[6], c[7]));
@@ -98,7 +98,7 @@ internal interface IEllipse
 {
     Point2D Center { get; }
 
-    Point2D Major { get; }
+    Point2D MajorAxisEnd { get; }
 
     double MinorRadius { get; }
 }
@@ -117,7 +117,7 @@ internal static class EllipseGeometry
     /// </summary>
     public static (double X, double Y) Normal(IEllipse e, Point2D p)
     {
-        double mx = e.Major.X - e.Center.X, my = e.Major.Y - e.Center.Y;
+        double mx = e.MajorAxisEnd.X - e.Center.X, my = e.MajorAxisEnd.Y - e.Center.Y;
         double a2 = mx * mx + my * my, b2 = e.MinorRadius * e.MinorRadius;
         if (a2 == 0 || b2 == 0)
             return (0, 0);
@@ -130,7 +130,7 @@ internal static class EllipseGeometry
     /// <summary>Where the line through <paramref name="a"/> and <paramref name="b"/> comes nearest the ellipse's centre in its stretched frame: where it touches, if tangent; null if there is no line or no ellipse.</summary>
     public static Point2D? LineTouch(IEllipse e, Point2D a, Point2D b)
     {
-        double mx = e.Major.X - e.Center.X, my = e.Major.Y - e.Center.Y;
+        double mx = e.MajorAxisEnd.X - e.Center.X, my = e.MajorAxisEnd.Y - e.Center.Y;
         double major = Math.Sqrt(mx * mx + my * my), minor = e.MinorRadius;
         if (major == 0 || minor == 0)
             return null;
@@ -148,7 +148,7 @@ internal static class EllipseGeometry
 
     private static (double X, double Y) Stretched(IEllipse e, Point2D p, double major, double minor)
     {
-        double mx = e.Major.X - e.Center.X, my = e.Major.Y - e.Center.Y;
+        double mx = e.MajorAxisEnd.X - e.Center.X, my = e.MajorAxisEnd.Y - e.Center.Y;
         double dx = p.X - e.Center.X, dy = p.Y - e.Center.Y;
         return ((dx * mx + dy * my) / major, (mx * dy - my * dx) / minor);
     }

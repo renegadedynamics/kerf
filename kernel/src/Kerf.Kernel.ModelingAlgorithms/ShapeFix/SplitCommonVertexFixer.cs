@@ -53,17 +53,17 @@ internal class SplitCommonVertexFixer : RootFixer
     /// <summary>Splits the common vertices of the wires of each face.</summary>
     public void Perform()
     {
-        ShapeType st = _shape.Type;
-        if (st > ShapeType.Face)
+        ShapeKind st = _shape.Type;
+        if (st > ShapeKind.Face)
         {
             return;
         }
-        for (var itf = new Explorer(_shape, ShapeType.Face); itf.More(); itf.Next())
+        for (var itf = new Explorer(_shape, ShapeKind.Face); itf.More(); itf.Next())
         {
             Cancellation.ThrowIfRequested(); // Kerf: most of writing a large solid as STEP (decision 1855)
             Shape tmpFace = Context()!.InternalApply(itf.Current());
             Face  f       = ShapeCasts.Face(tmpFace);
-            if (f.IsNull)
+            if (f.IsDefault)
             {
                 continue;
             }
@@ -71,7 +71,7 @@ internal class SplitCommonVertexFixer : RootFixer
             var wires = new NCollection_Sequence<Shape>();
             for (var itw = new Iterator(f, false); itw.More(); itw.Next())
             {
-                if (itw.Value().Type != ShapeType.Wire)
+                if (itw.Value().Type != ShapeKind.Wire)
                 {
                     continue;
                 }
@@ -92,10 +92,10 @@ internal class SplitCommonVertexFixer : RootFixer
                     Wire w2    = ShapeCasts.Wire(wires.Value(nw2));
                     var         sewd2 = new ExtendWireData(w2);
 
-                    for (var expv1 = new Explorer(w1, ShapeType.Vertex); expv1.More(); expv1.Next())
+                    for (var expv1 = new Explorer(w1, ShapeKind.Vertex); expv1.More(); expv1.Next())
                     {
                         Vertex v1 = ShapeCasts.Vertex(expv1.Current());
-                        for (var expv2 = new Explorer(w2, ShapeType.Vertex); expv2.More(); expv2.Next())
+                        for (var expv2 = new Explorer(w2, ShapeKind.Vertex); expv2.More(); expv2.Next())
                         {
                             Vertex v2 = ShapeCasts.Vertex(expv2.Current());
                             if (v1 == v2)

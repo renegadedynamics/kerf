@@ -52,8 +52,8 @@ internal struct Explorer
     // The top level's current child
     private Shape _current;
     private Shape _shape;
-    private ShapeType _toFind;
-    private ShapeType _toAvoid;
+    private ShapeKind _toFind;
+    private ShapeKind _toAvoid;
     private bool _hasMore;
     // Kerf: whether the walk hears the cancellation in force, and the levels entered since (decision 2890)
     private bool _hearCancel;
@@ -63,8 +63,8 @@ internal struct Explorer
     public Explorer()
     {
         _shape = new Shape();
-        _toFind = ShapeType.Shape;
-        _toAvoid = ShapeType.Shape;
+        _toFind = ShapeKind.Shape;
+        _toAvoid = ShapeKind.Shape;
         _hasMore = false;
     }
 
@@ -72,7 +72,7 @@ internal struct Explorer
     /// <param name="s">The shape to explore.</param>
     /// <param name="toFind">The type of the shapes to find: VERTEX, EDGE, ...</param>
     /// <param name="toAvoid">The type of the shapes to skip; no effect if SHAPE, or if the same as or simpler than ToFind.</param>
-    public Explorer(in Shape s, ShapeType toFind, ShapeType toAvoid = ShapeType.Shape)
+    public Explorer(in Shape s, ShapeKind toFind, ShapeKind toAvoid = ShapeKind.Shape)
     {
         _shape = new Shape();
         _toFind = toFind;
@@ -82,13 +82,13 @@ internal struct Explorer
     }
 
     /// <summary>
-    /// Kerf: an explorer as <see cref="Explorer(in Shape, ShapeType, ShapeType)"/> that, with <paramref name="hearCancel"/>,
+    /// Kerf: an explorer as <see cref="Explorer(in Shape, ShapeKind, ShapeKind)"/> that, with <paramref name="hearCancel"/>,
     /// hears the cancellation in force every 256 shapes it enters or passes over (decisions 2890 and 2696): a walk that
     /// finds little, such as one for the vertices outside every edge, or one for solids among a million faces, otherwise
     /// passes every place of a large shape with nothing to check between.
     /// </summary>
     /// <exception cref="OperationCanceledException">With <paramref name="hearCancel"/>, the cancellation in force was asked.</exception>
-    public Explorer(in Shape s, ShapeType toFind, ShapeType toAvoid, bool hearCancel)
+    public Explorer(in Shape s, ShapeKind toFind, ShapeKind toAvoid, bool hearCancel)
     {
         _shape = new Shape();
         _toFind = toFind;
@@ -102,7 +102,7 @@ internal struct Explorer
     /// <param name="s">The shape to explore.</param>
     /// <param name="toFind">The type of the shapes to find: VERTEX, EDGE, ...</param>
     /// <param name="toAvoid">The type of the shapes to skip; no effect if SHAPE, or if the same as or simpler than ToFind.</param>
-    public void Init(in Shape s, ShapeType toFind, ShapeType toAvoid = ShapeType.Shape)
+    public void Init(in Shape s, ShapeKind toFind, ShapeKind toAvoid = ShapeKind.Shape)
     {
         Clear();
 
@@ -110,19 +110,19 @@ internal struct Explorer
         _toFind = toFind;
         _toAvoid = toAvoid;
 
-        if (s.IsNull)
+        if (s.IsDefault)
         {
             _hasMore = false;
             return;
         }
 
-        if (_toFind == ShapeType.Shape)
+        if (_toFind == ShapeKind.Shape)
         {
             _hasMore = false;
         }
         else
         {
-            ShapeType ty = s.Type;
+            ShapeKind ty = s.Type;
 
             if (ty > _toFind)
             {
@@ -148,7 +148,7 @@ internal struct Explorer
     {
         if (_depth == 0)
         {
-            ShapeType ty = _shape.Type;
+            ShapeKind ty = _shape.Type;
             if (IsSameType(ty, _toFind))
             {
                 _hasMore = false;
@@ -173,7 +173,7 @@ internal struct Explorer
         {
             if (TopHasMore())
             {
-                ShapeType ty = _current.Type;
+                ShapeKind ty = _current.Type;
                 if (IsSameType(ty, _toFind))
                 {
                     _hasMore = true;
@@ -309,12 +309,12 @@ internal struct Explorer
     }
 
     // Returns true if the given type matches the type to find.
-    private static bool IsSameType(ShapeType type, ShapeType toFind) => toFind == type;
+    private static bool IsSameType(ShapeKind type, ShapeKind toFind) => toFind == type;
 
     // Returns true if the given type should be avoided.
-    private static bool ShouldAvoid(ShapeType type, ShapeType toAvoid)
-        => toAvoid != ShapeType.Shape && toAvoid == type;
+    private static bool ShouldAvoid(ShapeKind type, ShapeKind toAvoid)
+        => toAvoid != ShapeKind.Shape && toAvoid == type;
 
     // Returns true if the given type is more complex than the type to find.
-    private static bool IsMoreComplex(ShapeType type, ShapeType toFind) => toFind > type;
+    private static bool IsMoreComplex(ShapeKind type, ShapeKind toFind) => toFind > type;
 }

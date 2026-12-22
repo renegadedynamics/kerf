@@ -21,7 +21,7 @@ public class WeakShapeTests
             .Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(5, 0, 0)))).Reversed();
         var weak = new WeakShape(face);
         Assert.True(weak.TryGetShape(out var back));
-        Assert.True(back.IsEqual(face));   // the same data, placement and orientation
+        Assert.True(back.IsSameAndOriented(face));   // the same data, placement and orientation
         GC.KeepAlive(box);
     }
 
@@ -39,14 +39,14 @@ public class WeakShapeTests
             GC.WaitForPendingFinalizers();
         }
         Assert.False(weak.TryGetShape(out var shape));
-        Assert.True(shape.IsNull);
+        Assert.True(shape.IsDefault);
     }
 
     [Fact]
     public void ANullShapeNamesNothing()
     {
         Assert.False(new WeakShape(new Shape()).TryGetShape(out var shape));
-        Assert.True(shape.IsNull);
+        Assert.True(shape.IsDefault);
         Assert.False(default(WeakShape).TryGetShape(out _));
     }
 }

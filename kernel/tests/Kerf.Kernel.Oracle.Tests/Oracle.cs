@@ -251,7 +251,7 @@ internal sealed class Oracle(ITestOutputHelper output, int seed = 20261028) : Ta
 
     public static N.gp_Ax2d ToNative(in Axis2D theA)
     {
-        using var aP = ToNative(theA.Location);
+        using var aP = ToNative(theA.Origin);
         using var aD = ToNative(theA.Direction);
         return new N.gp_Ax2d(aP, aD);
     }
@@ -259,7 +259,7 @@ internal sealed class Oracle(ITestOutputHelper output, int seed = 20261028) : Ta
     /// <summary>A native gp_Ax22d with exactly the port's two directions.</summary>
     public static N.gp_Ax22d ToNative(in Frame2D theA)
     {
-        using var aP = ToNative(theA.Location);
+        using var aP = ToNative(theA.Origin);
         using var aX = ToNative(theA.XDirection);
         using var aY = ToNative(theA.YDirection);
         return new N.gp_Ax22d(aP, aX, aY);
@@ -277,15 +277,15 @@ internal sealed class Oracle(ITestOutputHelper output, int seed = 20261028) : Ta
 
     public static N.gp_Ax1 ToNative(in Axis3D theA)
     {
-        using var aP = ToNative(theA.Location);
+        using var aP = ToNative(theA.Origin);
         using var aD = ToNative(theA.Direction);
         return new N.gp_Ax1(aP, aD);
     }
 
     public static N.gp_Ax2 ToNative(in Frame3D theA)
     {
-        using var aP = ToNative(theA.Location);
-        using var aN = ToNative(theA.Direction);
+        using var aP = ToNative(theA.Origin);
+        using var aN = ToNative(theA.ZDirection);
         using var aX = ToNative(theA.XDirection);
         return new N.gp_Ax2(aP, aN, aX);
     }
@@ -293,11 +293,11 @@ internal sealed class Oracle(ITestOutputHelper output, int seed = 20261028) : Ta
     /// <summary>A native gp_Ax3 with exactly the port's three directions (a left-handed system stays left-handed).</summary>
     public static N.gp_Ax3 ToNative(in CoordinateSystem theA)
     {
-        using var aP = ToNative(theA.Location);
-        using var aN = ToNative(theA.Direction);
+        using var aP = ToNative(theA.Origin);
+        using var aN = ToNative(theA.ZDirection);
         using var aX = ToNative(theA.XDirection);
         var aNative = new N.gp_Ax3(aP, aN, aX);
-        if (!theA.IsDirect)
+        if (!theA.IsRightHanded)
         {
             aNative.YReverse();
         }

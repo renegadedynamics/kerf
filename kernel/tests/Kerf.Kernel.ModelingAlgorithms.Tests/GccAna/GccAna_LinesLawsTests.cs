@@ -108,7 +108,7 @@ public class GccAna_LinesLawsTests(ITestOutputHelper theOutput)
     internal static Func<Line2D, string?> Perpendicular(object theSecond, double theTol) => l => theSecond switch
     {
         Line2D t => Math.Abs(l.Direction.XY().Dot(t.Direction.XY())) <= 1.0e-9 ? null : "not perpendicular",
-        Circle2D c => Math.Abs(SignedDistance(l, c.Location)) <= theTol ? null : "not through the circle's centre",
+        Circle2D c => Math.Abs(SignedDistance(l, c.Origin)) <= theTol ? null : "not through the circle's centre",
         _ => "?",
     };
 
@@ -158,7 +158,7 @@ public class GccAna_LinesLawsTests(ITestOutputHelper theOutput)
                         Line2D aLine = RandomLine(aR);
                         // some angles 0 and pi: solutions parallel to the line
                         double anAngle = aR.Next(6) switch { 0 => 0.0, 1 => Math.PI, _ => (aR.NextDouble() - 0.5) * 2 * Math.PI };
-                        aCase = Describe([a]) + $"; line {aLine.Location} {aLine.Direction}; angle {anAngle}";
+                        aCase = Describe([a]) + $"; line {aLine.Origin} {aLine.Direction}; angle {anAngle}";
                         aBroken = CheckLines(() =>
                         {
                             AnalyticLin2dTanObl S = a is CircArg x ? new(Q(x), aLine, anAngle) : new(((PntArg)a).P, aLine, anAngle);

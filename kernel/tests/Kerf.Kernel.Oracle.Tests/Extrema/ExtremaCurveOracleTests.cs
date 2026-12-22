@@ -435,7 +435,7 @@ public class ExtremaCurveOracleTests(ITestOutputHelper output)
                     anOracle.Same(aNP2, aQ2.Value(), $"{aW} point on 2");
                     // DistShapeShape's Value() is the least distance of all its solutions; the solution's own is the
                     // distance between its points
-                    anOracle.Same(Oracle.FromNative(aNP1).SquareDistanceTo(Oracle.FromNative(aNP2)),
+                    anOracle.Same(Oracle.FromNative(aNP1).DistanceSquaredTo(Oracle.FromNative(aNP2)),
                         aPort.SquareDistance(aMatch), $"{aW} square distance");
                     Assert.True(Math.Sqrt(aPort.SquareDistance(aMatch)) - aN.Value() < 1e-7, $"{aW} distance");
                     aCompared++;

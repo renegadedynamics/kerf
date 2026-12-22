@@ -5,7 +5,7 @@ using Kerf.Engine.Collections;
 using Kerf.Engine.Foundation.Std;
 using Kerf.Geometry;
 using System.Runtime.InteropServices;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BOPDS;
 

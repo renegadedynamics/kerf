@@ -83,7 +83,7 @@ public class AreaSurfaceTests
         Assert.All(new[] { typeof(MeasureOperations), typeof(HealingOperations), typeof(Mesher), typeof(Step), typeof(Stl), typeof(Gltf),
                            typeof(ThreeMf), typeof(Obj), typeof(Brep) },
                    t => Assert.True(t.IsAbstract && t.IsSealed, $"{t} is not static."));
-        Assert.All(new[] { typeof(MassOptions), typeof(DistanceOptions), typeof(FixOptions), typeof(SewOptions), typeof(UnifyOptions),
+        Assert.All(new[] { typeof(MassOptions), typeof(DistanceOptions), typeof(FixOptions), typeof(SewOptions), typeof(SimplifyOptions),
                            typeof(MeshOptions), typeof(StepWriteOptions), typeof(GltfWriteOptions), typeof(ReadLimits) },
                    t => Assert.NotNull(t.GetProperty("Default", BindingFlags.Public | BindingFlags.Static)));
     }

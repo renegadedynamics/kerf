@@ -9,7 +9,7 @@ using Kerf.Sketching;
 using static Kerf.Modeling.Operations;
 
 // Arcs run counter-clockwise from start to end: the right one up its right side, the left one down its left
-var slot = new ConstrainedSketch(Plane.XY)
+var slot = new ConstrainedSketch(Frame3D.XY)
     .Line("bottom", new(1, -4), new(29, -5))
     .Arc("right", new(31, 1), new(29, -5), new(30, 6))
     .Line("top", new(30, 6), new(0, 4))
@@ -30,6 +30,6 @@ var right = (SketchArc)solution.Entity("right");
 Console.WriteLine($"1 right arc centre ({right.Center.X:F6}, {right.Center.Y:F6}), radius {right.Radius:F6}, sweep {right.SweepAngle:F6} (guide: 30, 0; 5; 180)");
 Point2D topStart = solution.Position("top.start");
 Console.WriteLine($"2 top.start ({topStart.X:F6}, {topStart.Y:F6}) (guide: 30, 5)");
-Sketch face = MakeFace(solution.Edges().Select(e => (Shape)e.Edge)).Value;
+Sketch face = FillOutline(solution.Edges().Select(e => (Shape)e.Edge)).Value;
 Console.WriteLine($"3 face {face.Area:F3} (guide: 378.540, 30 x 10 + 25 pi)");
-Console.WriteLine($"4 steps {solution.Iterations}, max residual {solution.MaxResidual:G3}");
+Console.WriteLine($"4 steps {solution.Iterations}, max residual {solution.MaximumResidual:G3}");

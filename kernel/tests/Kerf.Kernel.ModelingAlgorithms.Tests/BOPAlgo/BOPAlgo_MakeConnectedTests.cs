@@ -8,7 +8,7 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.TestHarness;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -19,7 +19,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// </summary>
 public class BOPAlgo_MakeConnectedTests
 {
-    private static int Count(in Shape theShape, ShapeType theType) => BOPAlgo_MakePeriodicTests.Count(theShape, theType);
+    private static int Count(in Shape theShape, ShapeKind theType) => BOPAlgo_MakePeriodicTests.Count(theShape, theType);
 
     // [0, 10]^3 and [10, 20] x [0, 10]^2: they touch along the face x = 10
     private static Shape BoxA() => new MakeBox(10.0, 10.0, 10.0).Shape();
@@ -28,7 +28,7 @@ public class BOPAlgo_MakeConnectedTests
 
     private static Shape FaceAt(in Shape theShape, double theX)
     {
-        for (Explorer anExp = new(theShape, ShapeType.Face); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(theShape, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             var aProps = new Properties();
             MassPropertiesBuilder.SurfaceProperties(anExp.Current(), aProps);
@@ -59,8 +59,8 @@ public class BOPAlgo_MakeConnectedTests
         MakeConnectedAlgorithm aTool = Connected(aA, aB);
         Assert.False(aTool.HasErrors);
         Shape aC = aTool.Shape();
-        Assert.Equal(2, Count(aC, ShapeType.Solid));
-        Assert.Equal(11, Count(aC, ShapeType.Face));
+        Assert.Equal(2, Count(aC, ShapeKind.Solid));
+        Assert.Equal(11, Count(aC, ShapeKind.Face));
         Assert.True(aC.TShape()!.IsFrozen);
         Assert.Equal(aTextA, BRepTextComparison.Write(aA));
         Assert.Equal(aTextB, BRepTextComparison.Write(aB));
@@ -130,7 +130,7 @@ public class BOPAlgo_MakeConnectedTests
         aParams.myPeriod[1] = 10.0;
         aTool.MakePeriodic(aParams);
         Assert.False(aTool.HasWarnings);
-        Assert.Equal(2, Count(aTool.PeriodicShape(), ShapeType.Solid));
+        Assert.Equal(2, Count(aTool.PeriodicShape(), ShapeKind.Solid));
         // the faces at x = 0 and x = 20 are twins
         Shape aP = aTool.PeriodicShape();
         Assert.True(aTool.PeriodicityTool().GetTwins(FaceAt(aP, 0.0)).Single().IsSame(FaceAt(aP, 20.0)));
@@ -138,7 +138,7 @@ public class BOPAlgo_MakeConnectedTests
         aTool.RepeatShape(1, -2);
         Assert.False(aTool.HasWarnings);
         Shape aR = aTool.PeriodicShape();
-        Assert.Equal(12, Count(aR, ShapeType.Solid));
+        Assert.Equal(12, Count(aR, ShapeKind.Solid));
         Assert.Equal(12000.0, BOPAlgo_MakePeriodicTests.Volume(aR), 1e-6);
         // the faces the copies share at x = 20 have a copy of A on one side and of B on the other, both from the
         // original arguments
@@ -146,11 +146,11 @@ public class BOPAlgo_MakeConnectedTests
         List<Shape> aSides = [.. aTool.MaterialsOnPositiveSide(aShared20), .. aTool.MaterialsOnNegativeSide(aShared20)];
         Assert.Equal(2, aSides.Count);
         // the A solid generates its copies
-        Shape aSolidA = new Explorer(aA, ShapeType.Solid).Current();
+        Shape aSolidA = new Explorer(aA, ShapeKind.Solid).Current();
         Assert.True(aTool.History()!.Generated(aSolidA).Count >= 5);
 
         aTool.ClearRepetitions();
-        Assert.Equal(2, Count(aTool.PeriodicShape(), ShapeType.Solid));
+        Assert.Equal(2, Count(aTool.PeriodicShape(), ShapeKind.Solid));
         Assert.True(aTool.PeriodicShape().TShape()!.IsFrozen);
         Assert.Equal(aTextA, BRepTextComparison.Write(aA));
     }
@@ -171,7 +171,7 @@ public class BOPAlgo_MakeConnectedTests
         Shape anOuter = FaceAt(aA, 0.0);
         Assert.Equal(1, aTool.MaterialsOnPositiveSide(anOuter).Count + aTool.MaterialsOnNegativeSide(anOuter).Count);
         aTool.RepeatShape(0, 1);
-        Assert.Equal(4, Count(aTool.PeriodicShape(), ShapeType.Solid));
+        Assert.Equal(4, Count(aTool.PeriodicShape(), ShapeKind.Solid));
         Assert.Equal(1, aTool.MaterialsOnPositiveSide(anOuter).Count + aTool.MaterialsOnNegativeSide(anOuter).Count);
         Assert.Equal(aTextA, BRepTextComparison.Write(aA));
     }

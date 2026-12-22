@@ -14,7 +14,7 @@ using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using Xunit.Abstractions;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -97,7 +97,7 @@ public class BRepOffsetNativeTests(ITestOutputHelper output)
                 {
                     var anA = new Analyse(theShape, anAngle);
                     var anEdges = new IndexedSet<Shape>(ShapeHasher.Instance);
-                    Exploration.MapShapes(theShape, ShapeType.Edge, anEdges);
+                    Exploration.MapShapes(theShape, ShapeKind.Edge, anEdges);
                     var aS = new StringBuilder();
                     for (int i = 1; i <= anEdges.Count; i++)
                     {
@@ -117,7 +117,7 @@ public class BRepOffsetNativeTests(ITestOutputHelper output)
                     foreach (Shape aC in aCompounds)
                     {
                         int aNb = 0;
-                        for (var anExp = new Explorer(aC, ShapeType.Face); anExp.More(); anExp.Next())
+                        for (var anExp = new Explorer(aC, ShapeKind.Face); anExp.More(); anExp.Next())
                         {
                             ++aNb;
                         }
@@ -134,7 +134,7 @@ public class BRepOffsetNativeTests(ITestOutputHelper output)
             case "OFF":
             {
                 var aFaces = new IndexedSet<Shape>(ShapeHasher.Instance);
-                Exploration.MapShapes(theShape, ShapeType.Face, aFaces);
+                Exploration.MapShapes(theShape, ShapeKind.Face, aFaces);
                 aRes.Add((theHead, ""));
                 try
                 {

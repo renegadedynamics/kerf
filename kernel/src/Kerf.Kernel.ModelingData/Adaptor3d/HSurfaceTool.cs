@@ -167,12 +167,12 @@ internal static class HSurfaceTool
             if (alongU)
             {
                 double isoPar = (vf + vl) / 2.0;
-                bc = bs.VIso(isoPar) as BSplineCurve3D;
+                bc = bs.VIsoCurve(isoPar) as BSplineCurve3D;
             }
             else
             {
                 double isoPar = (uf + ul) / 2.0;
-                bc = bs.UIso(isoPar) as BSplineCurve3D;
+                bc = bs.UIsoCurve(isoPar) as BSplineCurve3D;
             }
         }
 

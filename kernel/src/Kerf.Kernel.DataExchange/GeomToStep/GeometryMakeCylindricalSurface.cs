@@ -29,7 +29,7 @@ internal sealed class GeometryMakeCylindricalSurface : GeometryRoot
         StepAxis2Placement3d position;
         double radius;
 
-        Axis2Placement3dMaker mkAxis2 = new Axis2Placement3dMaker(cs.Position, localFactors);
+        Axis2Placement3dMaker mkAxis2 = new Axis2Placement3dMaker(cs.CoordinateSystem, localFactors);
         position = mkAxis2.Value();
         radius = cs.Radius;
         cSstep = new StepCylindricalSurface();

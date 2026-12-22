@@ -29,7 +29,7 @@ public class BooleanCheckCostTests(ITestOutputHelper output)
     private int Asked(Shape argument, Shape tool, Shape result, out Diagnostic? said)
     {
         BooleanVolumes.s_pointsAsked = 0;
-        said = BooleanVolumes.Check(BooleanVolumeRule.Fuse, [argument], [tool], result);
+        said = BooleanVolumes.Check(BooleanKind.Fuse, [argument], [tool], result);
         int asked = BooleanVolumes.s_pointsAsked;
         output.WriteLine($"{asked} points asked");
         return asked;

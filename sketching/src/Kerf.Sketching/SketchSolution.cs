@@ -8,7 +8,7 @@ namespace Kerf.Sketching;
 /// The codes of what a solve reports, the <c>sketching.*</c> family (sketching/docs/model.md lists them;
 /// sketching/docs/diagnostics.md gives 17B's: <c>sketching.conflicting</c>, <c>sketching.redundant</c>, <c>sketching.flipped</c>).
 /// </summary>
-public static partial class SketchCodes
+public static partial class SketchingDiagnostics
 {
     /// <summary>
     /// The solve didn't reach positions where every constraint holds within <see cref="ConstrainedSketch.Tolerance"/>
@@ -30,10 +30,16 @@ public static partial class SketchCodes
     public static DiagnosticCode Degenerate { get; } = new("sketching.degenerate");
 }
 
-/// <summary>A dimension's value, measured on the solved geometry (millimetres, or degrees for an angle or sweep).</summary>
+/// <summary>A dimension's value, measured on the solved geometry: a distance or an angle, the other null.</summary>
 /// <param name="Id">The dimension's id.</param>
-/// <param name="Value">Its value.</param>
-public sealed record SketchMeasure(string Id, double Value);
+/// <param name="Distance">A distance, length, radius or diameter in millimeters (never negative); null for an angle.</param>
+/// <param name="Angle">An angle, in (-180°, 180°], or a sweep, in [0°, 360°), held in degrees as the solver measures it; null for a distance.</param>
+public sealed record SketchMeasure(string Id, double? Distance, Kerf.Geometry.Angle? Angle)
+{
+    // The solver's number for a constraint: degrees for an angle's, millimeters otherwise
+    internal static SketchMeasure Of(SketchConstraint constraint, double value)
+        => constraint.IsAngular ? new(constraint.Id, null, Kerf.Geometry.Angle.FromDegrees(value)) : new(constraint.Id, value, null);
+}
 
 /// <summary>How far a constraint (or an arc's equal radii, under the arc's id) is from holding: its largest residual's magnitude, in millimetres.</summary>
 /// <param name="Id">The constraint's id, or the arc's.</param>
@@ -50,7 +56,7 @@ public sealed record SketchEdge(string Id, Edge Edge);
 /// as Kerf geometry (<see cref="Edges()"/>, <see cref="GlobalPoint"/>), and each driven dimension's value. A failed solve
 /// may carry one too (<see cref="Result{T}.TryGetInvalid"/>), holding the last positions reached, to look at. What the
 /// solve reports is the result's <see cref="Result{T}.Diagnostics"/>, which the solution holds too, as
-/// <see cref="Issues"/>.
+/// <see cref="Diagnostics"/>.
 /// </summary>
 public sealed partial class SketchSolution
 {
@@ -61,7 +67,7 @@ public sealed partial class SketchSolution
         DrivenValues = drivenValues;
         Residuals = residuals;
         Iterations = iterations;
-        Issues = issues;
+        this.Diagnostics = issues;
         double max = 0;
         foreach (var r in residuals)
         {
@@ -69,7 +75,7 @@ public sealed partial class SketchSolution
                 max = r.Residual;
         }
 
-        MaxResidual = max;
+        MaximumResidual = max;
     }
 
     /// <summary>
@@ -79,7 +85,7 @@ public sealed partial class SketchSolution
     public ConstrainedSketch Sketch { get; }
 
     /// <summary>The sketch's plane.</summary>
-    public Plane Plane => Sketch.Plane;
+    public Frame3D Frame => Sketch.Frame;
 
     /// <summary>Every entity, solved, in the order they were added.</summary>
     public ImmutableArray<SketchEntity> Entities => Sketch.Entities;
@@ -94,7 +100,7 @@ public sealed partial class SketchSolution
     public ImmutableArray<SketchResidual> Residuals { get; }
 
     /// <summary>The largest of <see cref="Residuals"/>, in millimetres: no more than <see cref="ConstrainedSketch.Tolerance"/> in a success.</summary>
-    public double MaxResidual { get; }
+    public double MaximumResidual { get; }
 
     /// <summary>How many steps the solve took, accepted or not, in all its phases (sketching/docs/solver.md, dragging.md).</summary>
     public int Iterations { get; }
@@ -105,7 +111,7 @@ public sealed partial class SketchSolution
     /// the constraints and entities it concerns in <see cref="Diagnostic.Ids"/>, the most concerned first, and carries the
     /// numbers a program needs in <see cref="Diagnostic.Values"/> (<see cref="SketchValues"/>; sketching/docs/diagnostics.md).
     /// </summary>
-    public ImmutableArray<Diagnostic> Issues { get; }
+    public ImmutableArray<Diagnostic> Diagnostics { get; }
 
     /// <summary>An entity, solved.</summary>
     /// <exception cref="ArgumentException">No entity has the id <paramref name="id"/>.</exception>
@@ -117,24 +123,25 @@ public sealed partial class SketchSolution
 
     /// <summary>A point's solved position in space, on the sketch's plane.</summary>
     /// <exception cref="ArgumentException"><paramref name="point"/> names no point.</exception>
-    public Point3D GlobalPoint(string point) => Global(Plane, Sketch.Position(point));
+    public Point3D GlobalPoint(string point) => Global(Frame, Sketch.Position(point));
 
     /// <summary>
     /// A dimension's value measured on the solved geometry, driving or driven: a distance, length, radius or diameter in
-    /// millimetres (never negative), an angle in degrees in (-180, 180], a sweep in degrees in [0, 360).
+    /// millimetres (never negative, <see cref="SketchMeasure.Distance"/>), an angle in (-180°, 180°] or a sweep in [0°, 360°)
+    /// (<see cref="SketchMeasure.Angle"/>).
     /// </summary>
     /// <exception cref="ArgumentException"><paramref name="dimension"/> isn't a dimension of the sketch.</exception>
-    public double Measure(string dimension)
+    public SketchMeasure Measure(string dimension)
     {
         var constraint = Sketch.Constraint(dimension);
         if (!constraint.IsDimension)
             throw new ArgumentException($"'{dimension}' is a {constraint.Kind} constraint, not a dimension.", nameof(dimension));
-        return Solving.Measures.Of(constraint, Sketch);
+        return SketchMeasure.Of(constraint, Solving.Measures.Of(constraint, Sketch));
     }
 
     /// <summary>
     /// The solved lines, circles, arcs, ellipses, elliptical arcs and splines as Kerf edges in the sketch's plane, in the
-    /// order they were added, each with its entity's id: what <c>Operations.MakeFace</c> and <c>Operations.MakeRegions</c>
+    /// order they were added, each with its entity's id: what <c>Operations.FillOutline</c> and <c>Operations.FindRegions</c>
     /// take. The edges are made on each call, through the kernel (whose arithmetic may differ in the last bits between
     /// platforms, unlike the solved numbers). A circle is a whole circle; an arc runs counter-clockwise from its start to its
     /// end, which are its solved points exactly. An ellipse is <c>Edge.MakeEllipse</c>'s, centred on its centre with its x
@@ -180,16 +187,16 @@ public sealed partial class SketchSolution
         switch (entity)
         {
             case SketchLine line:
-                return Kerf.Topology.Edge.MakeLine(Global(Plane, line.Start), Global(Plane, line.End));
+                return global::Kerf.Construction.ShapeFactory.Line(Global(Frame, line.Start), Global(Frame, line.End)).Value;
             case SketchCircle circle:
-                return Kerf.Topology.Edge.MakeCircle(circle.Radius, Plane.WithOrigin(Global(Plane, circle.Center)));
+                return global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame.WithOrigin(Global(Frame, circle.Center)), circle.Radius)).Value;
             case SketchEllipse ellipse:
                 return MakeEllipse(ellipse, null);
             case SketchEllipseArc ellipseArc:
                 return MakeEllipse(ellipseArc, ellipseArc);
             case SketchSpline spline:
                 // The kernel's B-spline of the same control points, knots and degree: the same curve (unit 19D2)
-                return Kerf.Topology.Edge.MakeBSpline(spline.ControlPoints.Select(p => Global(Plane, p)), spline.Knots, spline.Degree);
+                return new BSpline(spline.ControlPoints.Select(p => Global(Frame, p)), spline.Knots, spline.Degree).Edge;
             default:
             {
                 // Through the middle of the counter-clockwise arc: the centre plus the radius along the chord's clockwise
@@ -198,23 +205,34 @@ public sealed partial class SketchSolution
                 double qx = arc.End.X - arc.Start.X, qy = arc.End.Y - arc.Start.Y;
                 double chord = Math.Sqrt(qx * qx + qy * qy), r = arc.Radius;
                 var middle = new Point2D(arc.Center.X + r * qy / chord, arc.Center.Y - r * qx / chord);
-                return Kerf.Topology.Edge.MakeThreePointArc(Global(Plane, arc.Start), Global(Plane, middle), Global(Plane, arc.End));
+                return new ThreePointArc(Global(Frame, arc.Start), Global(Frame, middle), Global(Frame, arc.End)).Edge;
             }
         }
     }
 
-    // Edge.MakeEllipse in the plane at the centre with its x axis along the major axis (it turns the ellipse a quarter
-    // turn itself if the minor radius is the larger); an arc from its start's parameter to its end's, counter-clockwise,
-    // the parameter of P being the angle of (X/a, Y/b), X and Y its coordinates along the axes
+    // Kerf.Modeling's degrees to radians (its Constants.DegToRad), as the factory multiplied by it
+    private const double DegToRad = Math.PI / 180.0;
+
+    // The ellipse in the plane at the center with its x axis along the major axis, turned a quarter turn where the minor
+    // radius is the larger (Ellipse3D.FromRadii); an arc from its start's parameter to its
+    // end's, counter-clockwise, the parameter of P being the angle of (X/a, Y/b), X and Y its coordinates along the axes.
+    // Before D3 this was Kerf.Modeling's Edge.MakeEllipse, which D3 deleted (decision 3039): the same steps, in the
+    // kernel's public calls, so the same edge to the bit.
     private Edge MakeEllipse(IEllipse ellipse, SketchEllipseArc? arc)
     {
-        double mx = ellipse.Major.X - ellipse.Center.X, my = ellipse.Major.Y - ellipse.Center.Y;
+        double mx = ellipse.MajorAxisEnd.X - ellipse.Center.X, my = ellipse.MajorAxisEnd.Y - ellipse.Center.Y;
         double a = Math.Sqrt(mx * mx + my * my), b = ellipse.MinorRadius;
-        var xDir = Plane.XDir * (mx / a) + Plane.YDir * (my / a);
-        var plane = new Plane(Global(Plane, ellipse.Center), xDir, Plane.ZDir);
-        if (arc is null)
-            return Kerf.Topology.Edge.MakeEllipse(a, b, plane);
-        return Kerf.Topology.Edge.MakeEllipse(a, b, plane, Parameter(arc.Start), Parameter(arc.End));
+        var xDir = Frame.XDirection * (mx / a) + Frame.YDirection * (my / a);
+        var plane = Frame3D.At(Global(Frame, ellipse.Center), xDir, Frame.ZDirection);
+        double correction = b > a ? 90.0 * DegToRad : 0.0;
+        var curve = Ellipse3D.FromRadii(plane, a, b);   // turned a quarter where b is the larger: angles on it less the correction
+        // A full ellipse, as the factory made one where the arc's ends are at one parameter
+        if (arc is null || Parameter(arc.Start) == Parameter(arc.End))
+            return global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(curve)).Value;
+        double start = Parameter(arc.Start) * DegToRad - correction, end = Parameter(arc.End) * DegToRad - correction;
+        if (end <= start)
+            end += 2 * Math.PI;
+        return global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(curve, Angle.FromRadians(start), Angle.FromRadians(end), true).Value).Value;
 
         double Parameter(Point2D p)
         {
@@ -224,5 +242,5 @@ public sealed partial class SketchSolution
         }
     }
 
-    private static Point3D Global(Plane plane, Point2D p) => plane.FromLocalCoords(new Point3D(p.X, p.Y, 0));
+    private static Point3D Global(Frame3D plane, Point2D p) => plane.FromLocalCoordinates(new Point3D(p.X, p.Y, 0));
 }

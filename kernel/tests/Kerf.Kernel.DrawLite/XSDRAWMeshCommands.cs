@@ -217,7 +217,7 @@ internal static class XSDRAWMeshCommands
             return aDoc;
         }
         Shape aShape = theDI.GetShape(theName);
-        if (aShape.IsNull)
+        if (aShape.IsDefault)
         {
             fail(theDI, "Syntax error: '" + theName + "' is not a shape nor document");
             return null;

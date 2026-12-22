@@ -42,7 +42,7 @@ internal static class DrawCapture
                     Dictionary<string, string> aShapes = new(StringComparer.Ordinal);
                     foreach (string aWord in a.Skip(1))
                     {
-                        if (!aShapes.ContainsKey(aWord) && theDI.GetDrawable(aWord) is DrawShape { Shape: var aShape } && !aShape.IsNull)
+                        if (!aShapes.ContainsKey(aWord) && theDI.GetDrawable(aWord) is DrawShape { Shape: var aShape } && !aShape.IsDefault)
                         {
                             aShapes[aWord] = Write(aShape);
                         }

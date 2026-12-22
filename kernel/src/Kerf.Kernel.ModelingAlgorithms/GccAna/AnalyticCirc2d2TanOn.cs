@@ -68,7 +68,7 @@ internal sealed partial class AnalyticCirc2d2TanOn
         }
         for (int i = 1; i <= _nbrSol; i++)
         {
-            if (_cirsol[i].Location.DistanceTo(sol.Location) <= tolerance && Math.Abs(_cirsol[i].Radius - sol.Radius) <= tolerance)
+            if (_cirsol[i].Origin.DistanceTo(sol.Origin) <= tolerance && Math.Abs(_cirsol[i].Radius - sol.Radius) <= tolerance)
             {
                 return;
             }
@@ -83,7 +83,7 @@ internal sealed partial class AnalyticCirc2d2TanOn
         _qualifier2[n] = q2;
         _theSame1[n] = a1.Touch(n, sol, q1, tolerance, _pnttg1sol, _par1sol, _pararg1);
         _theSame2[n] = a2.Touch(n, sol, q2, tolerance, _pnttg2sol, _par2sol, _pararg2);
-        _pntcen[n] = sol.Location;
+        _pntcen[n] = sol.Origin;
         _parcen3[n] = parcen;
         _wellDone = true;
     }
@@ -132,7 +132,7 @@ internal sealed partial class AnalyticCirc2d2TanOn
 
     /// <summary>The parameter of a centre on a circle locus (0 at the centre of a circle of radius 0).</summary>
     private static double ParameterOn(in Circle2D onCirc, in Point2D center)
-        => center.DistanceTo(onCirc.Location) <= Constants.Resolution() ? 0.0 : global::Kerf.Engine.Geometry.ElCLib.Parameter(onCirc, center);
+        => center.DistanceTo(onCirc.Origin) <= Constants.Resolution() ? 0.0 : global::Kerf.Engine.Geometry.ElCLib.Parameter(onCirc, center);
 
     /// <summary>The foot of a point on a line locus, a candidate centre of OCCT's boundary cases.</summary>
     private void AddFoot(in Point2D p, in Line2D onLine, in CircleContact a1, in CircleContact a2, double tolerance)
@@ -147,7 +147,7 @@ internal sealed partial class AnalyticCirc2d2TanOn
     /// </summary>
     private void AddAlong(in Point2D p, in Circle2D onCirc, in CircleContact a1, in CircleContact a2, double tolerance)
     {
-        Xy d = p.XY() - onCirc.Location.XY();
+        Xy d = p.XY() - onCirc.Origin.XY();
         double m = d.Modulus();
         if (m <= tolerance)
         {
@@ -155,7 +155,7 @@ internal sealed partial class AnalyticCirc2d2TanOn
         }
         foreach (double sign in (ReadOnlySpan<double>)[1.0, -1.0])
         {
-            Point2D center = new(onCirc.Location.XY() + (sign * onCirc.Radius / m) * d);
+            Point2D center = new(onCirc.Origin.XY() + (sign * onCirc.Radius / m) * d);
             AddCandidates(center, a1, a2, ParameterOn(onCirc, center), tolerance);
         }
     }
@@ -190,8 +190,8 @@ internal sealed partial class AnalyticCirc2d2TanOn
         Circle2D c2 = qualified2.Qualified();
         CircleContact a1 = new(qualified1);
         CircleContact a2 = new(qualified2);
-        Point2D center1 = c1.Location;
-        Point2D center2 = c2.Location;
+        Point2D center1 = c1.Origin;
+        Point2D center2 = c2.Origin;
 
         // OCCT's boundary cases: centres where the line meets the line of the circles' centres
         if (center1.DistanceTo(center2) > tol)

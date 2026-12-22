@@ -32,16 +32,16 @@ internal class LibraryMakeSolid : LibraryMakeShape
     }
 
     /// <summary>Makes a solid from a compsolid: one shell of the faces that are in only one of its shells.</summary>
-    public LibraryMakeSolid(in CompSolid s)
+    public LibraryMakeSolid(in CompositeSolid s)
     {
         var b = new BrepBuilder();
         MakeSolid(b);
 
         Explorer ex1 = new(), ex2 = new();
         var mapOfFaces = new HashSet<Shape>(ShapeHasher.Instance);
-        for (ex1.Init(s, ShapeType.Shell); ex1.More(); ex1.Next())
+        for (ex1.Init(s, ShapeKind.Shell); ex1.More(); ex1.Next())
         {
-            for (ex2.Init(ex1.Current(), ShapeType.Face); ex2.More(); ex2.Next())
+            for (ex2.Init(ex1.Current(), ShapeKind.Face); ex2.More(); ex2.Next())
             {
                 if (!mapOfFaces.Add(ex2.Current()))
                 {
@@ -100,7 +100,7 @@ internal class LibraryMakeSolid : LibraryMakeShape
         var b = new BrepBuilder();
         MakeSolid(b);
         var ex = new Explorer();
-        for (ex.Init(so, ShapeType.Shell); ex.More(); ex.Next())
+        for (ex.Init(so, ShapeKind.Shell); ex.More(); ex.Next())
         {
             b.Add(_shape, ex.Current());
         }
@@ -113,7 +113,7 @@ internal class LibraryMakeSolid : LibraryMakeShape
         var b = new BrepBuilder();
         MakeSolid(b);
         var ex = new Explorer();
-        for (ex.Init(so, ShapeType.Shell); ex.More(); ex.Next())
+        for (ex.Init(so, ShapeKind.Shell); ex.More(); ex.Next())
         {
             b.Add(_shape, ex.Current());
         }

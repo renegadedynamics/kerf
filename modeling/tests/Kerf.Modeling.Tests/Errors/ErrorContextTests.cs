@@ -14,104 +14,70 @@ using Kerf.Modeling;
 public class ErrorContextTests
 {
     [Fact]
-    public void APrimitiveSaysWhatItWasMaking()
+    public void A_primitives_size_out_of_range_is_the_callers_argument_error()
     {
-        var failed = Failures.Try(() => new Box(0, 1, 1));
-        // The kernel's public API refuses the size before OCCT would (unit 10M1): the refusal is said in context
-        Assert.Equal("kernel.invalid-argument", failed.Error!.Code.Value);
-        Assert.StartsWith("box 0 × 1 × 1 failed: The value must be a positive number", failed.Error.Message);
-        // A constructor can't return a result: it throws, with the kernel's failure inside
-        var e = Assert.Throws<ModelingException>(() => new Box(0, 1, 1));
-        Assert.True(Failures.IsKernelFailure(e.InnerException!));
-        Assert.StartsWith("box 0 × 1 × 1 failed: The value must be a positive number", e.Message);
+        // Decision 3034: a size checkable without the geometry is the caller's to get right, an argument exception, as a
+        // color's channel out of range is; the constructor and Make alike. Before unit ERR the layer made it a failure
+        var thrown = Assert.ThrowsAny<ArgumentOutOfRangeException>(() => new Box(0, 1, 1));
+        Assert.Contains("The value must be a positive number", thrown.Message, StringComparison.Ordinal);
+        Assert.Equal(Whose.NotKerfs, Diagnostic.Whose(thrown));
+        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => Box.Make(0, 1, 1));
     }
 
     [Fact]
-    public void A_kernel_refusal_is_the_kernel_s_whichever_frame_throws_it()
+    public void A_kernel_refusal_goes_through_the_layer_as_it_was_thrown()
     {
-        // Decision 2028: once a call is hot, the JIT inlines the kernel's small checks, and the public methods calling
-        // them, into the layer's methods, so a refusal is thrown from a frame of the layer's. Each refusal here is thrown
-        // again from this test's frame, as the inlined check throws it, with nothing of the kernel's on its stack: the layer
-        // must still take it for the kernel's, said in context. When the layer told them by the frame that threw
-        // (decisions 2014, 2017), every one escaped Failures.Try as a bare argument exception
+        // Decision 2028 made the layer tell the kernel's refusals by their type, wherever the JIT inlined the check, to make
+        // them failures; since unit ERR (decision 3034) a refusal of an argument is the caller's, and every step of the
+        // layer lets it through as it is, whichever frame threw it
         Exception[] refusals =
         [
-            Assert.Throws<ModelingException>(() => new Box(0, 1, 1)).InnerException!,                     // ArgumentOutOfRangeException
-            Assert.Throws<ModelingException>(() => new Cone(0, 0, 1)).InnerException!,                    // ArgumentException
-            Assert.Throws<ModelingException>(() => Solid.Extrude(Face.MakeRect(1, 1), new Vector3D(0, 0, 0))).InnerException!,
-            new Kerf.Engine.Foundation.KernelArgumentNullException("profile"),                            // ArgumentNullException
+            Assert.ThrowsAny<ArgumentOutOfRangeException>(() => new Box(0, 1, 1)),
+            Assert.ThrowsAny<ArgumentException>(() => new Cone(0, 0, 1)),
+            Assert.ThrowsAny<ArgumentException>(() => (Solid)global::Kerf.Construction.Sweeps.Extrude(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value, new Vector3D(0, 0, 0)).Value.Shape),
+            new Kerf.Engine.Foundation.KernelArgumentNullException("profile"),
         ];
         foreach (var refusal in refusals)
         {
-            Assert.True(Diagnostic.IsKernelArgumentError(refusal), refusal.GetType().Name);
-            var tried = Failures.Try<int>(() => throw refusal);
-            Assert.Equal("kernel.invalid-argument", tried.Error!.Code.Value);
-            Assert.StartsWith("operation failed: ", tried.Error.Message);
-            // Thrown from here: no frame on its stack is the kernel's
-            Assert.DoesNotContain(new System.Diagnostics.StackTrace(refusal).GetFrames(),
-                                  f => System.Diagnostics.DiagnosticMethodInfo.Create(f)?.DeclaringAssemblyName.StartsWith("Kerf.Kernel.", StringComparison.Ordinal) == true);
-            var built = Assert.Throws<ModelingException>(() => Failures.Building<int>(() => "box", () => throw refusal));
-            Assert.Equal("kernel.invalid-argument", built.Error.Code.Value);
-            Assert.StartsWith("box failed: ", built.Message);
-            var done = Assert.Throws<ModelingException>(() => Failures.Doing<int>(() => "extrude", () => throw refusal));
-            Assert.Equal("kernel.invalid-argument", done.Error.Code.Value);
+            Assert.Same(refusal, Assert.ThrowsAny<ArgumentException>(() => Failures.Try<int>(() => throw refusal)));
+            Assert.Same(refusal, Assert.ThrowsAny<ArgumentException>(() => Failures.Building<int>(() => "box", () => throw refusal)));
+            Assert.Same(refusal, Assert.ThrowsAny<ArgumentException>(() => Failures.Doing<int>(() => "extrude", () => throw refusal)));
+            Assert.Equal(Whose.NotKerfs, Diagnostic.Whose(refusal));
         }
 
-        // And the layer's own misuse, an argument exception of .NET's, still passes through as it is
+        // And the layer's own misuse, an argument exception of .NET's, passes through as it is
         var misuse = new ArgumentException("Locations doesn't accept type Int32");
         Assert.Same(misuse, Assert.Throws<ArgumentException>(() => Failures.Try<int>(() => throw misuse)));
     }
 
     [Fact]
-    public void A_kernel_refusal_is_the_kernel_s_once_the_JIT_has_optimised_the_call()
+    public void A_kernel_refusal_is_an_argument_exception_once_the_JIT_has_optimized_the_call()
     {
         // The refusals that became the layer's own once hot, before decision 2028: the box and the extrusion (decision 2014),
-        // and the cone, sphere, torus, circle and Bezier curve that went on doing so, measured on main after 13G (each said
-        // modeling.object-failed, without its context, after about 450 rounds of ConstructorFailureTests' failing values).
-        // Run long enough to be optimised (tiering waits 100 ms after 30 calls), each must still be the kernel's, every time
+        // and the cone, sphere, torus, circle and Bezier curve. Run long enough to be optimized (tiering waits 100 ms after
+        // 30 calls), each must still be thrown as the argument exception it is, every time
         Func<object>[] refused =
         [
             () => new Box(0, 1, 1),
             () => new Cone(0, 0, 1),
-            () => new Sphere(1, 10, 10),
+            () => new Sphere(1, Angle.FromDegrees(10), Angle.FromDegrees(10)),
             () => new Torus(1, 1),
-            () => new Circle(1, 0),
+            () => new Circle(1, Angle.FromDegrees(0)),
             () => new Bezier([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(2, 0, 0)], [1, -1, 1]),
-            () => Solid.Extrude(Face.MakeRect(1, 1), new Vector3D(0, 0, 0)),
+            () => (Solid)global::Kerf.Construction.Sweeps.Extrude(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value, new Vector3D(0, 0, 0)).Value.Shape,
         ];
         var watch = System.Diagnostics.Stopwatch.StartNew();
         int runs = 0;
         while (watch.ElapsedMilliseconds < 1500 || runs < 200)
         {
             foreach (var make in refused)
-            {
-                var result = Failures.Try(make);
-                Assert.Equal("kernel.invalid-argument", result.Error!.Code.Value);
-                Assert.Contains(" failed: ", result.Error.Message);
-            }
+                Assert.ThrowsAny<ArgumentException>(() => Failures.Try(make));
             runs++;
         }
     }
 
-    [Theory]
-    [InlineData("extrude")]
-    [InlineData("loft")]
-    [InlineData("revolve")]
-    [InlineData("sweep")]
-    public void AFeatureSaysWhichItWas(string feature)
-    {
-        Func<Shape> make = feature switch
-        {
-            "extrude" => () => Solid.Extrude(Face.MakeRect(1, 1), new Vector3D(0, 0, 0)),
-            "loft" => () => Solid.MakeLoft([Wire.MakeRect(1, 1), Wire.MakeRect(1, 1)]),
-            "revolve" => () => Solid.Revolve(Face.MakeRect(1, 1).Moved(new Location(new Point3D(5.0, 0.0, 0.0))), 0, Axis.Y),
-            _ => () => Solid.Sweep(Wire.MakeCircle(1), Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 0, 1e-9))),
-        };
-        var failed = Failures.Try(make);
-        Assert.StartsWith($"{feature} failed: ", failed.Error!.Message);
-        // The kernel's code: an engine failure's, a refused argument's or the operation's own (construction.sweep-failed)
-        Assert.Matches(@"^[a-z0-9-]+\.[a-z0-9-]+$", failed.Error.Code.Value);
-    }
+    // AFeatureSaysWhichItWas, the shorthands' extrude, loft, revolve and sweep saying which failed, went with them
+    // (decision 3039): their routes are the kernel's own, which say what failed without the layer's context
 
     [Fact]
     public void ANestedOperationSaysBoth()
@@ -154,11 +120,11 @@ public class ErrorContextTests
         Assert.Equal(ModelingDiagnostics.FilletFailed, fillet.Error.Code);
         // The kernel's diagnostics follow the layer's own
         Assert.Contains(fillet.Diagnostics.Skip(1), d => d.IsError && !d.Code.Value.StartsWith("modeling.", StringComparison.Ordinal));
-        // The shorthand throws with the same message, the kernel's failure inside
+        // The shorthand throws with the same message and the kernel's diagnostics
         var box = new Box(1, 1, 1);
-        var e = Assert.Throws<ModelingException>(() => box.Fillet(5, box.Edges()));
+        var e = Assert.Throws<ModelingException>(() => box.Fillet(box.Edges(), 5));
         Assert.Contains("It failed on 12 of 12 edges", e.Message);
-        Assert.True(Failures.IsKernelFailure(e.InnerException!));
+        Assert.Contains(e.Diagnostics.Skip(1), d => d.IsError && !d.Code.Value.StartsWith("modeling.", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -172,5 +138,30 @@ public class ErrorContextTests
         var common = TopoUtil.Boolean(BooleanKind.Common, [box], [box]);
         Assert.True(common.IsSuccess);
         Assert.DoesNotContain(common.Diagnostics, d => d.IsError);
+    }
+
+    [Fact]
+    public void A_helix_circle_or_sweep_path_that_cant_be_is_refused_up_front()
+    {
+        // Review 1's finding 9, the owner's ruling: each was a failure in the wrong words or the kernel's refusal; each is
+        // the caller's argument error now, said before anything is built (decision 3034)
+        var pitch = Assert.Throws<ArgumentOutOfRangeException>(() => new Helix(0, 10, 2));
+        Assert.Equal("pitch", pitch.ParamName);
+        Assert.Contains("A helix's pitch must be above 0", pitch.Message, StringComparison.Ordinal);
+        Assert.Equal(Whose.NotKerfs, Diagnostic.Whose(pitch));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Helix.Make(0, 10, 2));
+        Assert.Equal("height", Assert.Throws<ArgumentOutOfRangeException>(() => new Helix(1, 0, 2)).ParamName);
+        Assert.Equal("radius", Assert.Throws<ArgumentOutOfRangeException>(() => new Helix(1, 10, 0)).ParamName);
+        // A cone grows from radius 0
+        Assert.True(new Helix(1, 4, 0, coneAngle: Angle.FromDegrees(10)).IsValid);
+
+        var circle = Assert.Throws<ArgumentOutOfRangeException>(() => new Circle(0));
+        Assert.Equal("radius", circle.ParamName);
+        Assert.Contains("A circle's radius must be above 0", circle.Message, StringComparison.Ordinal);
+        Assert.Throws<ArgumentOutOfRangeException>(() => Circle.Make(double.NaN));
+
+        var path = Assert.Throws<ArgumentException>(() => Operations.Sweep(new List<Shape> { new Circle(1).Faces()[0] }, Array.Empty<Edge>()));
+        Assert.Equal("path", path.ParamName);
+        Assert.Contains("Can't sweep along an empty path", path.Message, StringComparison.Ordinal);
     }
 }

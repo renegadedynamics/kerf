@@ -123,7 +123,7 @@ internal static class ShapeUpgrade
     private static BSplineCurve3D BSplineCurve2dTo3d(BSplineCurve2D bs)
     {
         int deg = bs.Degree;
-        int nbPoles = bs.PoleCount;
+        int nbPoles = bs.ControlPointCount;
         NCollection_Array1<Point2D> poles2d = bs.InternalPoles();
         NCollection_Array1<double> weights = bs.InternalWeightsArray();
         NCollection_Array1<double> knots = bs.InternalKnots();
@@ -142,7 +142,7 @@ internal static class ShapeUpgrade
     private static BSplineCurve2D BSplineCurve3dTo2d(BSplineCurve3D bs)
     {
         int deg = bs.Degree;
-        int nbPoles = bs.PoleCount;
+        int nbPoles = bs.ControlPointCount;
         NCollection_Array1<Point3D> poles3d = bs.InternalPoles();
         NCollection_Array1<double> weights = bs.InternalWeightsArray();
         NCollection_Array1<double> knots = bs.InternalKnots();

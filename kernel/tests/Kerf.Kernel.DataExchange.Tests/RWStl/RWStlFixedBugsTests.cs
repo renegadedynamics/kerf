@@ -60,7 +60,7 @@ public class RWStlFixedBugsTests
 
         Shape aShape = new();
         Assert.True(new StlApiReader().Read(ref aShape, new MemoryStream(aData)));
-        Assert.False(aShape.IsNull);
+        Assert.False(aShape.IsDefault);
     }
 
     [Fact]

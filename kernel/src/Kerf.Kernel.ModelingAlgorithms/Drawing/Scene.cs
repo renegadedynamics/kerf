@@ -69,7 +69,7 @@ public sealed record SceneItem
     {
         for (int i = 0; i < Mesh.Faces.Count; i++)
         {
-            if (!Mesh.Faces[i].Face.AsShape().IsNull && Mesh.Faces[i].Face.IsSame(face))
+            if (!Mesh.Faces[i].Face.AsShape().IsDefault && Mesh.Faces[i].Face.IsSame(face))
             {
                 return this with { FaceColors = FaceColors.SetItem(i, color) };
             }
@@ -127,7 +127,7 @@ public sealed record RenderOptions
         [new(new Vector3D(-0.35, 0.55, 1.0), 0.65), new(new Vector3D(0.6, -0.25, 0.6), 0.2)];
 
     /// <summary>The light everywhere, whatever a face's direction: 0 to 1.</summary>
-    public double Ambient
+    public double AmbientLight
     {
         get;
         init => field = value is >= 0 and <= 1 ? value : throw new KernelArgumentOutOfRangeException(nameof(value), value, "The ambient light must be from 0 to 1.");
@@ -146,12 +146,12 @@ public sealed record RenderOptions
         init => field = value > 0 ? value : throw new KernelArgumentOutOfRangeException(nameof(value), value, "The width must be more than zero.");
     } = 1.0;
 
-    /// <summary>The angle in degrees between faces above which their edge is a feature edge.</summary>
-    public double FeatureAngle
+    /// <summary>The angle between faces above which their edge is a feature edge, from 0° to less than 180°; 20° by default.</summary>
+    public Angle FeatureAngle
     {
         get;
-        init => field = value is >= 0 and < 180 ? value : throw new KernelArgumentOutOfRangeException(nameof(value), value, "The angle must be from 0 to 180 degrees.");
-    } = 20;
+        init => field = value.Degrees is >= 0 and < 180 ? value : throw new KernelArgumentOutOfRangeException(nameof(value), value, "The angle must be from 0 to 180 degrees.");
+    } = Angle.FromDegrees(20);
 
     /// <summary>Anti-aliasing: each pixel is the mean of this many samples squared (1, none, to 4).</summary>
     public int Supersampling

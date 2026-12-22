@@ -63,7 +63,7 @@ public class CanonicalRecognitionApproxTest
 
         Assert.True(aResult, "Polyline should be recognized as planar");
 
-        Point3D aOrigin = aResultPlane.Location;
+        Point3D aOrigin = aResultPlane.Origin;
         Direction3D aNormal = aResultPlane.Axis.Direction;
         Assert.Equal(1.0, Math.Abs(aNormal.Z), myTolerance);
         Assert.Equal(0.0, aOrigin.Z, myTolerance);
@@ -91,7 +91,7 @@ public class CanonicalRecognitionApproxTest
     {
         double aHalfAngle = M_PI / 6.0;
         var aAxis = new Frame3D(new Point3D(0, 0, 0), new Direction3D(Direction3D.D.Z));
-        var aConeSurf = new ConicalSurface(new CoordinateSystem(aAxis), aHalfAngle, 2.0);
+        var aConeSurf = new ConicalSurface(new CoordinateSystem(aAxis), Angle.FromRadians(aHalfAngle), 2.0);
         var aFaceMaker = new MakeFace(aConeSurf, 0, 2 * M_PI, 0, 3, Kerf.Engine.Foundation.Precision.Confusion());
         Assert.True(aFaceMaker.IsDone);
         Face aNurbsFace = ShapeCasts.Face(CanonicalRecognitionTestUtils.NurbsConverted(aFaceMaker.Face()));
@@ -101,7 +101,7 @@ public class CanonicalRecognitionApproxTest
         bool aResult = myRecognizer.IsCone(myTolerance, ref aResultCone);
 
         Assert.True(aResult, "NURBS face should be recognized as cone");
-        Assert.Equal(aHalfAngle, aResultCone.SemiAngle, myTolerance);
+        Assert.Equal(aHalfAngle, aResultCone.SemiAngle.Radians, myTolerance);
     }
 
     [Fact]
@@ -293,7 +293,7 @@ public class CanonicalRecognitionBaseSurfaceTest
     public void TrimmedConeRecognition_B3()
     {
         double aSemiAngle = M_PI / 6.0;
-        var aConeSurf = new ConicalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(Direction3D.D.Z)), aSemiAngle, 0);
+        var aConeSurf = new ConicalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(Direction3D.D.Z)), Angle.FromRadians(aSemiAngle), 0);
         Face aNurbsFace = ShapeCasts.Face(CanonicalRecognitionTestUtils.NurbsConverted(Face(aConeSurf, 0, 2 * M_PI, -1, 0)));
 
         myRecognizer.SetShape(aNurbsFace);
@@ -301,7 +301,7 @@ public class CanonicalRecognitionBaseSurfaceTest
         bool aResult = myRecognizer.IsCone(myTolerance, ref aResultCone);
 
         Assert.True(aResult, "Conical surface should be recognized as cone");
-        Assert.Equal(aSemiAngle, aResultCone.SemiAngle, myTolerance);
+        Assert.Equal(aSemiAngle, aResultCone.SemiAngle.Radians, myTolerance);
     }
 
     [Fact]
@@ -327,7 +327,7 @@ public class CanonicalRecognitionBaseSurfaceTest
         var aPlane = new PlaneSurface(new Plane3D());
         Shape aSewnShape = CanonicalRecognitionTestUtils.Sew(
             Face(aPlane, -1, 0, -1, 0), Face(aPlane, -1, 0, 0, 1), Face(aPlane, 0, 1, 0, 1), Face(aPlane, 0, 1, -1, 0));
-        Assert.False(aSewnShape.IsNull);
+        Assert.False(aSewnShape.IsDefault);
         Shape aNurbsShape = CanonicalRecognitionTestUtils.NurbsConverted(aSewnShape);
 
         myRecognizer.SetShape(aNurbsShape);
@@ -358,7 +358,7 @@ public class CanonicalRecognitionBaseSurfaceTest
     public void SewnConicalSurfaceRecognition_B7()
     {
         double aSemiAngle = M_PI / 6.0;
-        var aConeSurf = new ConicalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(Direction3D.D.Z)), aSemiAngle, 0);
+        var aConeSurf = new ConicalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(Direction3D.D.Z)), Angle.FromRadians(aSemiAngle), 0);
         Shape aSewnShape = CanonicalRecognitionTestUtils.Sew(
             Face(aConeSurf, 0, 3, 0, 1), Face(aConeSurf, 0, 3, 1, 2), Face(aConeSurf, 3, 6, 1, 2), Face(aConeSurf, 3, 6, 0, 1));
         Shape aNurbsShape = CanonicalRecognitionTestUtils.NurbsConverted(aSewnShape);
@@ -368,7 +368,7 @@ public class CanonicalRecognitionBaseSurfaceTest
         bool aResult = myRecognizer.IsCone(myTolerance, ref aResultCone);
 
         Assert.True(aResult, "Sewn conical surface should be recognized as cone");
-        Assert.Equal(aSemiAngle, aResultCone.SemiAngle, myTolerance);
+        Assert.Equal(aSemiAngle, aResultCone.SemiAngle.Radians, myTolerance);
     }
 
     [Fact]

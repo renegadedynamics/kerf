@@ -21,26 +21,26 @@ All new, over the engine's `BRepPrimAPI`, `BRepBuilderAPI`, `BRepOffsetAPI_MakeP
 public static class Primitives
 {
     // in extension(Solid) blocks: Solid.Box(…), Solid.Cylinder(…)
-    public static Result<Built<Solid>> Box(double dx, double dy, double dz, in Frame3D frame = default /* World */);
-    public static Result<Built<Solid>> Box(Point3D corner1, Point3D corner2);
-    public static Result<Built<Solid>> Cylinder(double radius, double height, in Frame3D frame = default, double angle = 2 * Math.PI);
-    public static Result<Built<Solid>> Cone(double radius1, double radius2, double height, in Frame3D frame = default, double angle = 2 * Math.PI);
-    public static Result<Built<Solid>> Sphere(double radius, in Frame3D frame = default, SphereOptions? options = null);  // angles
-    public static Result<Built<Solid>> Torus(double majorRadius, double minorRadius, in Frame3D frame = default, TorusOptions? options = null);   // part of the minor circle: a slice of the tube, not OCCT's solid under the arc
-    public static Result<Built<Solid>> Wedge(double dx, double dy, double dz, WedgeOptions options, in Frame3D frame = default);
+    public static Result<ShapeWithHistory<Solid>> Box(double dx, double dy, double dz, in Frame3D frame = default /* World */);
+    public static Result<ShapeWithHistory<Solid>> Box(Point3D corner1, Point3D corner2);
+    public static Result<ShapeWithHistory<Solid>> Cylinder(double radius, double height, in Frame3D frame = default, double angle = 2 * Math.PI);
+    public static Result<ShapeWithHistory<Solid>> Cone(double radius1, double radius2, double height, in Frame3D frame = default, double angle = 2 * Math.PI);
+    public static Result<ShapeWithHistory<Solid>> Sphere(double radius, in Frame3D frame = default, SphereOptions? options = null);  // angles
+    public static Result<ShapeWithHistory<Solid>> Torus(double majorRadius, double minorRadius, in Frame3D frame = default, TorusOptions? options = null);   // part of the minor circle: a slice of the tube, not OCCT's solid under the arc
+    public static Result<ShapeWithHistory<Solid>> Wedge(double dx, double dy, double dz, WedgeOptions options, in Frame3D frame = default);
     public static Result<Solid> HalfSpace(Face boundary, Point3D inside);
 }
 
 public static class Sweeps
 {
     // extension(Shape profile): profile.Extrude(…), profile.Revolve(…)
-    public static Result<Built<Shape>> Extrude(Shape profile, Vector3D direction, ExtrudeOptions? options = null);
-    public static Result<Built<Shape>> Revolve(Shape profile, in Axis3D axis, double angle, RevolveOptions? options = null);
-    public static Result<Built<Shape>> Sweep(Shape profile, Wire spine, SweepOptions? options = null,
+    public static Result<ShapeWithHistory<Shape>> Extrude(Shape profile, Vector3D direction, ExtrudeOptions? options = null);
+    public static Result<ShapeWithHistory<Shape>> Revolve(Shape profile, in Axis3D axis, Angle? angle = null, RevolveOptions? options = null);   // null: a full turn
+    public static Result<ShapeWithHistory<Shape>> Sweep(Shape profile, Wire spine, SweepOptions? options = null,
                                              IProgress<double>? progress = null, CancellationToken cancellationToken = default);
-    public static Result<Built<Shape>> Sweep(IReadOnlyList<Shape> profiles, Wire spine, SweepOptions? options = null, …);
-    public static Result<Built<Shape>> Loft(IReadOnlyList<Shape> sections, LoftOptions? options = null, …);
-    public static Result<Built<Face>> Ruled(Edge first, Edge second);         // and (Wire, Wire) -> Shell: BRepFill.Face/Shell
+    public static Result<ShapeWithHistory<Shape>> Sweep(IReadOnlyList<Shape> profiles, Wire spine, SweepOptions? options = null, …);
+    public static Result<ShapeWithHistory<Shape>> Loft(IReadOnlyList<Shape> sections, LoftOptions? options = null, …);
+    public static Result<ShapeWithHistory<Face>> Ruled(Edge first, Edge second);         // and (Wire, Wire) -> Shell: BRepFill.Face/Shell
 }
 
 public sealed record SweepOptions
@@ -59,17 +59,24 @@ public static class ShapeFactory   // static extension members
 {
     // Vertex.At(Point3D)
     // Edge.Line(Point3D, Point3D), Edge.FromCurve(Curve3D, Interval? range = null), Edge.FromCurve(Curve2D, Surface, Interval?),
-    // Edge.Circle(Circle3D), Edge.Arc(Circle3D, double, double)                                  -> Result<Edge>
+    // Edge.Circle(Circle3D), Edge.Arc(Circle3D | Ellipse3D, Angle, Angle, bool counterclockwise = true),
+    //   Edge.Arc(Hyperbola3D | Parabola3D, double, double, bool counterclockwise = true)        -> Result<Edge>  (clockwise: the
+    //                                     counterclockwise arc from the end to the start, reversed; decision 3045)
+    // Ellipse3D.FromRadii(Frame3D, double xRadius, double yRadius)                                -> Ellipse3D     (either radius
+    //                                     larger: the major axis the frame's Y where yRadius is; decision 3045)
     // Edge.FromCurves(Curve3D, Interval, Vertex, Vertex, IEnumerable<(Curve2D, Surface)>, double tolerance)
     //                                     -> Result<Edge>  (an edge faces on those surfaces share; curves-apart; decision 2927)
     // Edge.Degenerate(Vertex, Curve2D, Surface, Interval, double tolerance)
     //                                     -> Result<Edge>  (a point that is a line in a surface's parameters, a cone's apex; decision 2923)
     // Wire.FromEdges(IEnumerable<Edge>)                                                         -> Result<Wire>   (in the order given, each edge
-    //                                     meeting the wire so far; one that doesn't fails it, construction.disconnected-wire naming
+    //                                     meeting the wire so far; one that doesn't fails it, construction.wire-not-connected naming
     //                                     the edge by its index, value `edge`, and its nearest end's distance, `gap`; decision 3000)
-    // Wire.Connect(IEnumerable<Edge>)                                                           -> Result<Wire>   (the edges in any order)
+    // Wire.FromEdgesInAnyOrder(IEnumerable<Edge>)                                                           -> Result<Wire>   (the edges in any order)
     // Wire.Polygon(ReadOnlySpan<Point3D>, bool closed)                                           -> Result<Wire>
-    // Face.FromWire(Wire, bool onlyPlane = false), Face.FromWires(Wire outer, IEnumerable<Wire> holes)  -> Result<Face>
+    // Face.FromWire(Wire, bool planarOnly = false, bool checkResult = true, bool fix = false),
+    //   Face.FromWires(Wire outer, IEnumerable<Wire> holes, …, bool fix = false)                -> Result<Face>  (fix: the wires
+    //                                     and the face fixed, as Kerf.Modeling makes faces; a face with holes needs it, or
+    //                                     its holes must already run the other way round; decision 3045)
     // Face.FromSurface(Surface, (Interval U, Interval V)? bounds = null, Wire? boundary = null)    -> Result<Face>
     // Face.FromPlane(Plane3D, Wire? boundary = null)
     // Shell.FromSurface(Surface, …), Solid.FromShells(IEnumerable<Shell>)                       -> Result<Solid>
@@ -79,10 +86,10 @@ public static class ShapeFactory   // static extension members
 
 public static class ShapeTransforms  // extension(Shape shape)
 {
-    public static Result<Built<Shape>> Transformed(Shape shape, in Transform3D transform);        // BRepBuilderAPI_Transform: copies when scaling
-    public static Result<Built<Shape>> Transformed(Shape shape, in GeneralTransform3D transform); // BRepBuilderAPI_GTransform: non-uniform scale
-    public static Result<Built<Shape>> Mirrored(Shape shape, in Frame3D plane);
-    public static Result<Built<Shape>> Scaled(Shape shape, Point3D centre, double factor);
+    public static Result<ShapeWithHistory<Shape>> Transformed(Shape shape, in Transform3D transform);        // BRepBuilderAPI_Transform: copies when scaling
+    public static Result<ShapeWithHistory<Shape>> Transformed(Shape shape, in GeneralTransform3D transform); // BRepBuilderAPI_GTransform: non-uniform scale
+    public static Result<ShapeWithHistory<Shape>> Mirrored(Shape shape, in Frame3D frame);
+    public static Result<ShapeWithHistory<Shape>> Scaled(Shape shape, double factor, Point3D center);
 }
 
 public static class Projections
@@ -93,8 +100,8 @@ public static class Projections
 
 public static class Surfaces
 {
-    public static Result<Built<Face>> Fill(IReadOnlyList<FillBoundary> boundaries, FillOptions? options = null, …);
-    // FillBoundary: an Edge with a Continuity (C0, G1, G2) and an optional support Face; FillOptions: degree, points on curve, iterations, tolerances
+    public static Result<ShapeWithHistory<Face>> Fill(IReadOnlyList<FillConstraint> boundaries, FillOptions? options = null, …);
+    // FillConstraint: an Edge with a Continuity (C0, G1, G2) and an optional support Face; FillOptions: degree, points on curve, iterations, tolerances
 }
 ```
 
@@ -115,7 +122,7 @@ var swept = Sweeps.Sweep(profile, path, new SweepOptions { Transition = Transiti
 ```
 
 A profile or spine whose tolerance is larger than itself (a vertex whose tolerance covers the whole shape, as some files
-have) is refused with `input.invalid`, naming the tolerance: repair it with `Fix` first. A right or round corner whose trim
+have) is refused with `kerf.invalid-input`, naming the tolerance: repair it with `Fix` first. A right or round corner whose trim
 merges a thin profile's sides into one vertex fails saying so; the default transition, `Transformed`, may sweep it
 (decisions 2357, 2358).
 
@@ -124,7 +131,7 @@ var lofted = Sweeps.Loft([bottomWire, middleWire, topWire], new LoftOptions { Ru
 ```
 
 ```csharp
-var spun = Sweeps.Revolve(profile, new Axis3D(Point3D.Origin, Direction3D.Z), Math.PI);
+var spun = Sweeps.Revolve(profile, new Axis3D(Point3D.Origin, Direction3D.Z), Angle.HalfTurn);
 IReadOnlyList<Shape> capFaces = spun.Value.History.Generated(profile);   // what build123d's revolve history needs
 ```
 
@@ -134,7 +141,7 @@ IReadOnlyList<Shape> capFaces = spun.Value.History.Generated(profile);   // what
 |---|---|
 | `BRepPrimAPI_MakeBox/Cylinder/Cone/Sphere/Torus/Wedge`, `.Solid()` | `Primitives.Box`… (`Solid.Box`…) |
 | `BRepPrimAPI_MakeHalfSpace` | `Primitives.HalfSpace` |
-| `BRepPrimAPI_MakePrism`, `MakeRevol` (and their `FirstShape`/`LastShape`) | `Sweeps.Extrude`, `Revolve` (history: `Generated`, plus `Built.History` entries for the caps) |
+| `BRepPrimAPI_MakePrism`, `MakeRevol` (and their `FirstShape`/`LastShape`) | `Sweeps.Extrude`, `Revolve` (history: `Generated`, plus `ShapeWithHistory.History` entries for the caps) |
 | `BRepOffsetAPI_MakePipeShell` (`Add`, `SetMode`, `SetTransitionMode`, `Build`, `MakeSolid`) | `Sweeps.Sweep` with `SweepOptions` |
 | `GeomFill_Frenet`, `GeomFill_CorrectedFrenet`, `GeomFill_TrihedronLaw` | `SweepFrame` |
 | `BRepBuilderAPI_TransitionMode` | `Transition` |
@@ -142,7 +149,7 @@ IReadOnlyList<Shape> capFaces = spun.Value.History.Generated(profile);   // what
 | `BRepFill.Face`, `BRepFill.Shell` | `Sweeps.Ruled` |
 | `BRepOffsetAPI_MakeFilling` | `Surfaces.Fill` |
 | `BRepBuilderAPI_MakeVertex/Edge/Wire/Polygon/Face/Solid` | `Vertex.At`, `Edge.Line`/`FromCurve`, `Wire.FromEdges`/`Polygon`, `Face.FromWire`/`FromSurface`, `Solid.FromShells` |
-| `BRepBuilderAPI_WireError`, `FaceError`, `EdgeError` | Diagnostics (`construction.disconnected-wire`, `construction.non-manifold-wire`…) |
+| `BRepBuilderAPI_WireError`, `FaceError`, `EdgeError` | Diagnostics (`construction.wire-not-connected`, `construction.non-manifold-wire`…) |
 | `BRepBuilderAPI_Transform`, `GTransform` | `ShapeTransforms.Transformed` |
 | `BRepBuilderAPI_Copy` | Not needed: shapes are immutable; `Transformed` copies when it must |
 | `BRepLib.BuildCurves3d` | Done by the factories that make edges on surfaces |
@@ -150,11 +157,11 @@ IReadOnlyList<Shape> capFaces = spun.Value.History.Generated(profile);   // what
 | `BRepProj_Projection` | `Projections.Project` |
 
 **Disappears:** the `Make…` objects' `Build`/`IsDone`/`Shape()` protocol; `BRepBuilderAPI_MakeShape`'s
-`Modified`/`Generated` (now `Built.History`); `BRepPrimAPI_MakeOneAxis`/`MakeSweep` bases; `BRepPreviewAPI`.
+`Modified`/`Generated` (now `ShapeWithHistory.History`); `BRepPrimAPI_MakeOneAxis`/`MakeSweep` bases; `BRepPreviewAPI`.
 
 ## Open points
 
-- `Frame3D` defaults: `in Frame3D frame = default` can't express `Frame3D.World`; 10L uses overloads (with and without a
+- `Frame3D` defaults: `in Frame3D frame = default` can't express `Frame3D.XY`; 10L uses overloads (with and without a
   frame) rather than a `default` that means the world frame, since `default(Frame3D)` is invalid.
 - Helices (`HelixBRep`, `HelixGeom`) aren't used by the modelling layer, which builds its helix from geometry; add
   `Sweeps.Helix` when wanted.

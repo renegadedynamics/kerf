@@ -318,7 +318,7 @@ internal class MakeChamfer : LocalOperation
 
             // creation of the Map.
             Explorer ex = new();
-            for (ex.Init(_shape, ShapeType.Face); ex.More(); ex.Next())
+            for (ex.Init(_shape, ShapeKind.Face); ex.More(); ex.Next())
             {
                 _map.Add(ex.Current());
             }

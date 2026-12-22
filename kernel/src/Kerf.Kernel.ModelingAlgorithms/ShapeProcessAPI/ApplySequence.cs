@@ -32,7 +32,7 @@ internal class ApplySequence
                                          string? userDefaultsDirectory = null)
     {
         _context = new ShapeContext(rscName, "", defaultsDirectory, userDefaultsDirectory);
-        _context.SetDetalisation(ShapeType.Face);
+        _context.SetDetalisation(ShapeKind.Face);
         string str = seqName;
 
         // initialize operators
@@ -54,11 +54,11 @@ internal class ApplySequence
     /// Performs the sequence on the shape (if the resource file defines it) and returns the result, frozen. The
     /// other arguments are unused, as in OCCT.
     /// </summary>
-    public Shape PrepareShape(in Shape shape, bool fillmap = false, ShapeType until = ShapeType.Shape,
+    public Shape PrepareShape(in Shape shape, bool fillmap = false, ShapeKind until = ShapeKind.Shape,
                                      ProgressRange progress = default)
     {
         Shape result = InternalPrepareShape(shape, progress);
-        return shape.IsNull ? result : _context.Result();
+        return shape.IsDefault ? result : _context.Result();
     }
 
     /// <summary>
@@ -66,7 +66,7 @@ internal class ApplySequence
     /// </summary>
     internal Shape InternalPrepareShape(in Shape shape, ProgressRange progress = default)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return shape;
         }

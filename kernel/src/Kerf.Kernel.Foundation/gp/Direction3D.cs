@@ -110,13 +110,26 @@ public readonly partial struct Direction3D : IEquatable<Direction3D>
 
     internal readonly Xyz XYZ() => _coord;
 
+    /// <summary>
+    /// True when the angle to <paramref name="other"/> is at most <paramref name="tolerance"/> (opposite directions
+    /// aren't near): a tolerance test, not an equality (<c>==</c> is exact), so it can't key a set. Kerf.Modeling's
+    /// <c>IsNear(other)</c> gives it a default, 1e-5 radians.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="tolerance"/> is negative.</exception>
+    public readonly bool IsNear(in Direction3D other, Angle tolerance)
+        => IsEqual(other, Tolerances.CheckedAngle(tolerance, nameof(tolerance)).Radians);
+
     /// <summary>True when the angle to <paramref name="other"/> is at most <paramref name="angularTolerance"/> radians.</summary>
-    public readonly bool IsEqual(in Direction3D other, double angularTolerance) => AngleTo(other) <= angularTolerance;
+    internal readonly bool IsEqual(in Direction3D other, double angularTolerance) => AngleRadiansTo(other) <= angularTolerance;
+
+    /// <summary>True when at right angles to <paramref name="other"/>, within <paramref name="angularTolerance"/>.</summary>
+    public readonly bool IsNormal(in Direction3D other, Angle angularTolerance)
+        => IsNormal(other, angularTolerance.Radians);
 
     /// <summary>True when at right angles to <paramref name="other"/>, within <paramref name="angularTolerance"/> radians.</summary>
-    public readonly bool IsNormal(in Direction3D other, double angularTolerance)
+    internal readonly bool IsNormal(in Direction3D other, double angularTolerance)
     {
-        double ang = M_PI / 2.0 - AngleTo(other);
+        double ang = M_PI / 2.0 - AngleRadiansTo(other);
         if (ang < 0)
         {
             ang = -ang;
@@ -125,18 +138,29 @@ public readonly partial struct Direction3D : IEquatable<Direction3D>
         return ang <= angularTolerance;
     }
 
+    /// <summary>True when pointing the opposite way to <paramref name="other"/>, within <paramref name="angularTolerance"/>.</summary>
+    public readonly bool IsOpposite(in Direction3D other, Angle angularTolerance)
+        => IsOpposite(other, angularTolerance.Radians);
+
     /// <summary>True when pointing the opposite way to <paramref name="other"/>, within <paramref name="angularTolerance"/> radians.</summary>
-    public readonly bool IsOpposite(in Direction3D other, double angularTolerance) => M_PI - AngleTo(other) <= angularTolerance;
+    internal readonly bool IsOpposite(in Direction3D other, double angularTolerance) => M_PI - AngleRadiansTo(other) <= angularTolerance;
+
+    /// <summary>True when parallel to <paramref name="other"/>, in either sense, within <paramref name="angularTolerance"/>.</summary>
+    public readonly bool IsParallel(in Direction3D other, Angle angularTolerance)
+        => IsParallel(other, angularTolerance.Radians);
 
     /// <summary>True when parallel to <paramref name="other"/>, in either sense, within <paramref name="angularTolerance"/> radians.</summary>
-    public readonly bool IsParallel(in Direction3D other, double angularTolerance)
+    internal readonly bool IsParallel(in Direction3D other, double angularTolerance)
     {
-        double ang = AngleTo(other);
+        double ang = AngleRadiansTo(other);
         return ang <= angularTolerance || M_PI - ang <= angularTolerance;
     }
 
-    /// <summary>The angle between them, in [0, PI] radians, with no sign.</summary>
-    public readonly double AngleTo(in Direction3D other)
+    /// <summary>The angle between them, from 0° to 180°, with no sign.</summary>
+    public readonly Angle AngleTo(in Direction3D other) => Angle.FromRadians(AngleRadiansTo(other));
+
+    /// <summary><see cref="AngleTo"/> as a number of radians, for the engine's own calls.</summary>
+    internal readonly double AngleRadiansTo(in Direction3D other)
     {
         double cosinus = _coord.Dot(other._coord);
         if (cosinus > -0.70710678118655 && cosinus < 0.70710678118655)
@@ -157,8 +181,11 @@ public readonly partial struct Direction3D : IEquatable<Direction3D>
         }
     }
 
-    /// <summary>The angle to <paramref name="other"/>, in [-PI, PI] radians: positive when this cross <paramref name="other"/> points to the same side as <paramref name="reference"/>.</summary>
-    public readonly double AngleWithRef(in Direction3D other, in Direction3D reference)
+    /// <summary>The angle to <paramref name="other"/>, from −180° to 180°: positive when this cross <paramref name="other"/> points to the same side as <paramref name="reference"/>.</summary>
+    public readonly Angle SignedAngleTo(in Direction3D other, in Direction3D reference) => Angle.FromRadians(SignedAngleRadiansTo(other, reference));
+
+    /// <summary><see cref="SignedAngleTo"/> as a number of radians, for the engine's own calls.</summary>
+    internal readonly double SignedAngleRadiansTo(in Direction3D other, in Direction3D reference)
     {
         double ang;
         Xyz xyz = _coord.Crossed(other._coord);
@@ -192,7 +219,7 @@ public readonly partial struct Direction3D : IEquatable<Direction3D>
 
     /// <summary>The unit vector along this cross <paramref name="right"/>.</summary>
     /// <exception cref="ArgumentException">The two are parallel, so the cross product has no length.</exception>
-    public readonly Direction3D Crossed(in Direction3D right)
+    public readonly Direction3D Cross(in Direction3D right)
     {
         Xyz coord = _coord;
         coord.Cross(right._coord);
@@ -207,12 +234,12 @@ public readonly partial struct Direction3D : IEquatable<Direction3D>
         return new Direction3D(coord, isUnit: true);
     }
 
-    /// <summary>The unit vector along this cross (<paramref name="v1"/> cross <paramref name="v2"/>).</summary>
+    /// <summary>The unit vector along this cross (<paramref name="first"/> cross <paramref name="second"/>).</summary>
     /// <exception cref="ArgumentException">The triple product has no length.</exception>
-    public readonly Direction3D CrossCrossed(in Direction3D v1, in Direction3D v2)
+    public readonly Direction3D CrossOfCross(in Direction3D first, in Direction3D second)
     {
         Xyz coord = _coord;
-        coord.CrossCross(v1._coord, v2._coord);
+        coord.CrossCross(first._coord, second._coord);
         double sqMod = coord.SquareModulus();
         if (sqMod >= (1.0 - Constants.Resolution()) && sqMod <= (1.0 + Constants.Resolution()))
         {
@@ -227,8 +254,8 @@ public readonly partial struct Direction3D : IEquatable<Direction3D>
     /// <summary>The dot product.</summary>
     public readonly double Dot(in Direction3D other) => _coord.Dot(other._coord);
 
-    /// <summary>The scalar triple product: this dot (<paramref name="v1"/> cross <paramref name="v2"/>).</summary>
-    public readonly double DotCross(in Direction3D v1, in Direction3D v2) => _coord.Dot(v1._coord.Crossed(v2._coord));
+    /// <summary>The scalar triple product: this dot (<paramref name="first"/> cross <paramref name="second"/>).</summary>
+    public readonly double ScalarTripleProduct(in Direction3D first, in Direction3D second) => _coord.Dot(first._coord.Crossed(second._coord));
 
     /// <summary>The opposite direction.</summary>
     public readonly Direction3D Reversed()
@@ -283,12 +310,16 @@ public readonly partial struct Direction3D : IEquatable<Direction3D>
     /// <summary>The reflection in a plane normal to the main direction of <paramref name="frame"/>; a direction has no position, so the frame's location doesn't matter.</summary>
     public readonly Direction3D Mirrored(in Frame3D frame)
     {
-        Direction3D vz = frame.Direction;
+        Direction3D vz = frame.ZDirection;
         return Mirrored(vz).Reversed();
     }
 
+    /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/>, anticlockwise looking against the axis's direction. Only the axis's direction matters: a direction has no position.</summary>
+    public readonly Direction3D Rotated(in Axis3D axis, Angle angle)
+        => Rotated(axis, angle.Radians);
+
     /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/> radians, anticlockwise looking against the axis's direction. Only the axis's direction matters: a direction has no position.</summary>
-    public readonly Direction3D Rotated(in Axis3D axis, double angle)
+    internal readonly Direction3D Rotated(in Axis3D axis, double angle)
     {
         Xyz coord = _coord;
         Transform3D t = new Transform3D().WithRotation(axis, angle);
@@ -329,12 +360,6 @@ public readonly partial struct Direction3D : IEquatable<Direction3D>
 
     /// <summary>The opposite direction.</summary>
     public static Direction3D operator -(in Direction3D v) => v.Reversed();
-
-    /// <summary>The dot product, as OCCT's <c>operator*</c>.</summary>
-    public static double operator *(in Direction3D left, in Direction3D right) => left.Dot(right);
-
-    /// <summary>The cross product, as OCCT's <c>operator^</c>.</summary>
-    public static Direction3D operator ^(in Direction3D left, in Direction3D right) => left.Crossed(right);
 
     /// <summary>True when every component is exactly equal: no tolerance is applied.</summary>
     public readonly bool Equals(Direction3D other) => _coord.Equals(other._coord);

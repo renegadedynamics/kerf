@@ -13,7 +13,7 @@ using Kerf.Topology;
 using System.Reflection;
 using Kerf.Kernel.ModelingData.Tests;
 using Xunit.Abstractions;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -45,7 +45,7 @@ public class ShapeFix_FixSmallSolidTests(ITestOutputHelper output)
         return aShape;
     }
 
-    private static int Count(in Shape theShape, ShapeType theType)
+    private static int Count(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -122,7 +122,7 @@ public class ShapeFix_FixSmallSolidTests(ITestOutputHelper output)
 
         aSnap.AssertUnchanged(aShape);
         Assert.True(aResult.TShape()!.IsFrozen);
-        foreach (ShapeType aType in new[] { ShapeType.Solid, ShapeType.Shell, ShapeType.Face, ShapeType.Edge, ShapeType.Vertex })
+        foreach (ShapeKind aType in new[] { ShapeKind.Solid, ShapeKind.Shell, ShapeKind.Face, ShapeKind.Edge, ShapeKind.Vertex })
         {
             Assert.True(Count(aRef, aType) == Count(aResult, aType), $"{theCase}: {aType}");
         }
@@ -137,8 +137,8 @@ public class ShapeFix_FixSmallSolidTests(ITestOutputHelper output)
 
         // the faces of the result are the caller's own (removing and merging only rebuild shells and solids)
         var anInputFaces = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(aShape, ShapeType.Face, anInputFaces);
-        for (var anExp = new Explorer(aResult, ShapeType.Face); anExp.More(); anExp.Next())
+        Exploration.MapShapes(aShape, ShapeKind.Face, anInputFaces);
+        for (var anExp = new Explorer(aResult, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             Assert.True(anInputFaces.Contains(anExp.Current()), theCase);
         }
@@ -178,30 +178,30 @@ public class ShapeFix_FixSmallSolidTests(ITestOutputHelper output)
         // volume only
         aFSS.SetVolumeThreshold(100);
         Shape aResult = aFSS.Remove(aShape, new ReShapeBuilder());
-        Assert.Equal(1, Count(aResult, ShapeType.Solid));
-        Assert.True(Count(aResult, ShapeType.Face) == 6);
+        Assert.Equal(1, Count(aResult, ShapeKind.Solid));
+        Assert.True(Count(aResult, ShapeKind.Face) == 6);
 
         // both thresholds in mode 0: the thin solid must pass both (width factor 0.098 < 1, volume 10 < 100)
         aFSS.SetWidthFactorThreshold(0.05);
-        Assert.Equal(2, Count(aFSS.Remove(aShape, new ReShapeBuilder()), ShapeType.Solid));
+        Assert.Equal(2, Count(aFSS.Remove(aShape, new ReShapeBuilder()), ShapeKind.Solid));
         aFSS.SetWidthFactorThreshold(1);
-        Assert.Equal(1, Count(aFSS.Remove(aShape, new ReShapeBuilder()), ShapeType.Solid));
+        Assert.Equal(1, Count(aFSS.Remove(aShape, new ReShapeBuilder()), ShapeKind.Solid));
 
         // mode 2: volume only; mode 1: width only
         aFSS.SetWidthFactorThreshold(0.05);
         aFSS.SetFixMode(2);
-        Assert.Equal(1, Count(aFSS.Remove(aShape, new ReShapeBuilder()), ShapeType.Solid));
+        Assert.Equal(1, Count(aFSS.Remove(aShape, new ReShapeBuilder()), ShapeKind.Solid));
         aFSS.SetFixMode(1);
-        Assert.Equal(2, Count(aFSS.Remove(aShape, new ReShapeBuilder()), ShapeType.Solid));
+        Assert.Equal(2, Count(aFSS.Remove(aShape, new ReShapeBuilder()), ShapeKind.Solid));
         aFSS.SetWidthFactorThreshold(5); // both solids are thinner than that
-        Assert.Equal(0, Count(aFSS.Remove(aShape, new ReShapeBuilder()), ShapeType.Solid));
+        Assert.Equal(0, Count(aFSS.Remove(aShape, new ReShapeBuilder()), ShapeKind.Solid));
         aFSS.SetFixMode(7); // out of range: 0
         aFSS.SetVolumeThreshold(-1); // cleared
         aFSS.SetWidthFactorThreshold(-1);
         Assert.True(aFSS.Remove(aShape, new ReShapeBuilder()).IsSame(aShape));
 
         // a face or a shell isn't a valid input
-        Shape aFace = new Explorer(aBig, ShapeType.Face).Current();
+        Shape aFace = new Explorer(aBig, ShapeKind.Face).Current();
         aFSS.SetVolumeThreshold(1e9);
         Assert.True(aFSS.Remove(aFace, new ReShapeBuilder()).IsSame(aFace));
     }
@@ -214,7 +214,7 @@ public class ShapeFix_FixSmallSolidTests(ITestOutputHelper output)
         Shape aSmall = Box(10, 0, 0, 1, 10, 10);
         // build the shared-face compound by hand: the small box's face at x = 10 replaced by the big box's
         Face aBigFace = new(), aSmallFace = new();
-        for (var anExp = new Explorer(aBig, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aBig, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             var aProps = new Properties();
             MassPropertiesBuilder.SurfaceProperties(anExp.Current(), aProps);
@@ -223,7 +223,7 @@ public class ShapeFix_FixSmallSolidTests(ITestOutputHelper output)
                 aBigFace = ShapeCasts.Face(anExp.Current());
             }
         }
-        for (var anExp = new Explorer(aSmall, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aSmall, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             var aProps = new Properties();
             MassPropertiesBuilder.SurfaceProperties(anExp.Current(), aProps);
@@ -246,12 +246,12 @@ public class ShapeFix_FixSmallSolidTests(ITestOutputHelper output)
 
         aSnap.AssertUnchanged(aShape);
         Assert.True(aResult.TShape()!.IsFrozen);
-        Assert.Equal(1, Count(aResult, ShapeType.Solid));
+        Assert.Equal(1, Count(aResult, ShapeKind.Solid));
         // the merged shell: 5 + 5 faces, the shared one dropped
-        Assert.Equal(10, Count(aResult, ShapeType.Face));
+        Assert.Equal(10, Count(aResult, ShapeKind.Face));
         var aProps2 = new Properties();
         MassPropertiesBuilder.VolumeProperties(aResult, aProps2);
         Assert.Equal(1100, aProps2.Mass(), 6);
-        Assert.True(aContext.IsRecorded(new Explorer(aSmallShared, ShapeType.Solid).Current()));
+        Assert.True(aContext.IsRecorded(new Explorer(aSmallShared, ShapeKind.Solid).Current()));
     }
 }

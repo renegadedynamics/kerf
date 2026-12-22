@@ -145,7 +145,7 @@ internal class CSConstRad : CSFunction
             _prmc = sol[3];
             _surf.D1(sol[1], sol[2], out _pts, out Vector3D d1u1, out Vector3D d1v1);
             _curv.D1(sol[3], out _ptc, out Vector3D d1);
-            dnplan = Vector3D.LinearForm(1.0 / _normtg, _d2gui, -1.0 / _normtg * (_nplan.Dot(_d2gui)), _nplan);
+            dnplan = Vector3D.LinearCombination(1.0 / _normtg, _d2gui, -1.0 / _normtg * (_nplan.Dot(_d2gui)), _nplan);
 
             temp = temp.WithXYZ(_pts.XYZ() - _ptgui.XYZ());
             secmember[1] = _normtg - dnplan.Dot(temp);
@@ -153,17 +153,17 @@ internal class CSConstRad : CSFunction
             temp = temp.WithXYZ(_ptc.XYZ() - _ptgui.XYZ());
             secmember[2] = _normtg - dnplan.Dot(temp);
 
-            ns = d1u1.Crossed(d1v1);
-            ncrossns = _nplan.Crossed(ns);
+            ns = d1u1.Cross(d1v1);
+            ncrossns = _nplan.Cross(ns);
             ndotns = _nplan.Dot(ns);
             norm = ncrossns.Magnitude;
 
-            grosterme = ncrossns.Dot(dnplan.Crossed(ns)) / norm / norm;
-            temp = Vector3D.LinearForm(_ray / norm * (dnplan.Dot(ns) - grosterme * ndotns), _nplan, _ray * ndotns / norm, dnplan,
+            grosterme = ncrossns.Dot(dnplan.Cross(ns)) / norm / norm;
+            temp = Vector3D.LinearCombination(_ray / norm * (dnplan.Dot(ns) - grosterme * ndotns), _nplan, _ray * ndotns / norm, dnplan,
                                _ray * grosterme / norm, ns);
 
-            ns = Vector3D.LinearForm(ndotns / norm, _nplan, -1.0 / norm, ns);
-            resul = Vector3D.LinearForm(_ray, ns, new Vector3D(_ptc, _pts));
+            ns = Vector3D.LinearCombination(ndotns / norm, _nplan, -1.0 / norm, ns);
+            resul = Vector3D.LinearCombination(_ray, ns, new Vector3D(_ptc, _pts));
 
             secmember[3] = -2.0 * (temp.Dot(resul));
 
@@ -172,7 +172,7 @@ internal class CSConstRad : CSFunction
             {
                 resol.Solve(secmember);
 
-                _tgs = Vector3D.LinearForm(secmember[1], d1u1, secmember[2], d1v1);
+                _tgs = Vector3D.LinearCombination(secmember[1], d1u1, secmember[2], d1v1);
                 _tgc = secmember[3] * d1;
                 _tg2d = _tg2d.WithCoord(secmember[1], secmember[2]);
                 _istangent = false;
@@ -187,7 +187,7 @@ internal class CSConstRad : CSFunction
             ns2 = -resul.Normalized();
 
             cosa = ns.Dot(ns2);
-            sina = _nplan.Dot(ns.Crossed(ns2));
+            sina = _nplan.Dot(ns.Cross(ns2));
             if (_choix % 2 != 0)
             {
                 sina = -sina; // nplan est change en -nplan
@@ -224,12 +224,12 @@ internal class CSConstRad : CSFunction
         f[1] = _nplan.XYZ().Dot(_pts.XYZ()) + _d;
         f[2] = _nplan.XYZ().Dot(_ptc.XYZ()) + _d;
 
-        Vector3D vref = new Vector3D(), ns = d1u1.Crossed(d1v1);
-        double norm = _nplan.Crossed(ns).Magnitude;
-        ns = Vector3D.LinearForm(_nplan.Dot(ns) / norm, _nplan, -1.0 / norm, ns);
-        vref = Vector3D.LinearForm(_ray, ns, new Vector3D(_ptc, _pts));
+        Vector3D vref = new Vector3D(), ns = d1u1.Cross(d1v1);
+        double norm = _nplan.Cross(ns).Magnitude;
+        ns = Vector3D.LinearCombination(_nplan.Dot(ns) / norm, _nplan, -1.0 / norm, ns);
+        vref = Vector3D.LinearCombination(_ray, ns, new Vector3D(_ptc, _pts));
 
-        f[3] = vref.SquareMagnitude - _ray * _ray;
+        f[3] = vref.MagnitudeSquared - _ray * _ray;
 
         _pt2d = new Point2D(x[1], x[2]);
         return true;
@@ -253,27 +253,27 @@ internal class CSConstRad : CSFunction
         d[2, 2] = 0.0;
         d[2, 3] = _nplan.Dot(d1);
 
-        ns = d1u1.Crossed(d1v1);
-        ncrossns = _nplan.Crossed(ns);
+        ns = d1u1.Cross(d1v1);
+        ncrossns = _nplan.Cross(ns);
         norm = ncrossns.Magnitude;
         ndotns = _nplan.Dot(ns);
 
-        vref = Vector3D.LinearForm(ndotns, _nplan, -1.0, ns);
+        vref = Vector3D.LinearCombination(ndotns, _nplan, -1.0, ns);
         vref = vref.Divided(norm);
-        vref = Vector3D.LinearForm(_ray, vref, new Vector3D(_ptc, _pts));
+        vref = Vector3D.LinearCombination(_ray, vref, new Vector3D(_ptc, _pts));
 
         // Derivee par rapport a u1
-        temp = d2u1.Crossed(d1v1).Added(d1u1.Crossed(d2uv1));
-        grosterme = ncrossns.Dot(_nplan.Crossed(temp)) / norm / norm;
-        resul = Vector3D.LinearForm(-_ray / norm * (grosterme * ndotns - _nplan.Dot(temp)), _nplan, _ray * grosterme / norm, ns,
+        temp = d2u1.Cross(d1v1).Added(d1u1.Cross(d2uv1));
+        grosterme = ncrossns.Dot(_nplan.Cross(temp)) / norm / norm;
+        resul = Vector3D.LinearCombination(-_ray / norm * (grosterme * ndotns - _nplan.Dot(temp)), _nplan, _ray * grosterme / norm, ns,
                             -_ray / norm, temp, d1u1);
 
         d[3, 1] = 2.0 * (resul.Dot(vref));
 
         // Derivee par rapport a v1
-        temp = d2uv1.Crossed(d1v1).Added(d1u1.Crossed(d2v1));
-        grosterme = ncrossns.Dot(_nplan.Crossed(temp)) / norm / norm;
-        resul = Vector3D.LinearForm(-_ray / norm * (grosterme * ndotns - _nplan.Dot(temp)), _nplan, _ray * grosterme / norm, ns,
+        temp = d2uv1.Cross(d1v1).Added(d1u1.Cross(d2v1));
+        grosterme = ncrossns.Dot(_nplan.Cross(temp)) / norm / norm;
+        resul = Vector3D.LinearCombination(-_ray / norm * (grosterme * ndotns - _nplan.Dot(temp)), _nplan, _ray * grosterme / norm, ns,
                             -_ray / norm, temp, d1v1);
 
         d[3, 2] = 2.0 * (resul.Dot(vref));
@@ -305,29 +305,29 @@ internal class CSConstRad : CSFunction
         d[2, 2] = 0.0;
         d[2, 3] = _nplan.Dot(d1);
 
-        ns = d1u1.Crossed(d1v1);
-        ncrossns = _nplan.Crossed(ns);
+        ns = d1u1.Cross(d1v1);
+        ncrossns = _nplan.Cross(ns);
         norm = ncrossns.Magnitude;
         ndotns = _nplan.Dot(ns);
 
-        vref = Vector3D.LinearForm(ndotns, _nplan, -1.0, ns);
+        vref = Vector3D.LinearCombination(ndotns, _nplan, -1.0, ns);
         vref = vref.Divided(norm);
-        vref = Vector3D.LinearForm(_ray, vref, new Vector3D(_ptc, _pts));
+        vref = Vector3D.LinearCombination(_ray, vref, new Vector3D(_ptc, _pts));
 
-        f[3] = vref.SquareMagnitude - _ray * _ray;
+        f[3] = vref.MagnitudeSquared - _ray * _ray;
 
         // Derivee par rapport a u1
-        temp = d2u1.Crossed(d1v1).Added(d1u1.Crossed(d2uv1));
-        grosterme = ncrossns.Dot(_nplan.Crossed(temp)) / norm / norm;
-        resul = Vector3D.LinearForm(-_ray / norm * (grosterme * ndotns - _nplan.Dot(temp)), _nplan, _ray * grosterme / norm, ns,
+        temp = d2u1.Cross(d1v1).Added(d1u1.Cross(d2uv1));
+        grosterme = ncrossns.Dot(_nplan.Cross(temp)) / norm / norm;
+        resul = Vector3D.LinearCombination(-_ray / norm * (grosterme * ndotns - _nplan.Dot(temp)), _nplan, _ray * grosterme / norm, ns,
                             -_ray / norm, temp, d1u1);
 
         d[3, 1] = 2.0 * (resul.Dot(vref));
 
         // Derivee par rapport a v1
-        temp = d2uv1.Crossed(d1v1).Added(d1u1.Crossed(d2v1));
-        grosterme = ncrossns.Dot(_nplan.Crossed(temp)) / norm / norm;
-        resul = Vector3D.LinearForm(-_ray / norm * (grosterme * ndotns - _nplan.Dot(temp)), _nplan, _ray * grosterme / norm, ns,
+        temp = d2uv1.Cross(d1v1).Added(d1u1.Cross(d2v1));
+        grosterme = ncrossns.Dot(_nplan.Cross(temp)) / norm / norm;
+        resul = Vector3D.LinearCombination(-_ray / norm * (grosterme * ndotns - _nplan.Dot(temp)), _nplan, _ray * grosterme / norm, ns,
                             -_ray / norm, temp, d1v1);
 
         d[3, 2] = 2.0 * (resul.Dot(vref));
@@ -400,12 +400,12 @@ internal class CSConstRad : CSFunction
     {
         _surf.D1(u, v, out Point3D bid, out Vector3D d1u, out Vector3D d1v);
         Vector3D ns;
-        nmS = ns = d1u.Crossed(d1v);
+        nmS = ns = d1u.Cross(d1v);
 
-        double norm = _nplan.Crossed(ns).Magnitude;
-        ns = Vector3D.LinearForm(_nplan.Dot(ns) / norm, _nplan, -1.0 / norm, ns);
+        double norm = _nplan.Cross(ns).Magnitude;
+        ns = Vector3D.LinearCombination(_nplan.Dot(ns) / norm, _nplan, -1.0 / norm, ns);
         Point3D center = new Point3D(bid.XYZ() + _ray * ns.XYZ());
-        tgS = _nplan.Crossed(new Vector3D(center, bid));
+        tgS = _nplan.Cross(new Vector3D(center, bid));
         if (_choix % 2 == 1)
         {
             tgS = tgS.Reversed();
@@ -425,18 +425,18 @@ internal class CSConstRad : CSFunction
         _surf.D1(u, v, out _pts, out Vector3D d1u1, out Vector3D d1v1);
         _ptc = _curv.Value(w);
 
-        ns = d1u1.Crossed(d1v1);
-        norm = _nplan.Crossed(ns).Magnitude;
-        ns = Vector3D.LinearForm(_nplan.Dot(ns) / norm, _nplan, -1.0 / norm, ns);
+        ns = d1u1.Cross(d1v1);
+        norm = _nplan.Cross(ns).Magnitude;
+        ns = Vector3D.LinearCombination(_nplan.Dot(ns) / norm, _nplan, -1.0 / norm, ns);
         center = center.WithXYZ(_pts.XYZ() + _ray * ns.XYZ());
         c = c.WithRadius(Math.Abs(_ray));
         if (_choix % 2 == 0)
         {
-            c = c.WithPosition(new Frame3D(center, new Direction3D(_nplan), new Direction3D(ns)));
+            c = c.WithFrame(new Frame3D(center, new Direction3D(_nplan), new Direction3D(ns)));
         }
         else
         {
-            c = c.WithPosition(new Frame3D(center, new Direction3D(_nplan.Reversed()), new Direction3D(ns)));
+            c = c.WithFrame(new Frame3D(center, new Direction3D(_nplan.Reversed()), new Direction3D(ns)));
         }
 
         pdeb = 0.0;
@@ -482,7 +482,7 @@ internal class CSConstRad : CSFunction
         _guide.D2(param, out _ptgui, out _d1gui, out _d2gui);
         _normtg = _d1gui.Magnitude;
         _nplan = _d1gui.Normalized();
-        dnplan = Vector3D.LinearForm(1.0 / _normtg, _d2gui, -1.0 / _normtg * (_nplan.Dot(_d2gui)), _nplan);
+        dnplan = Vector3D.LinearCombination(1.0 / _normtg, _d2gui, -1.0 / _normtg * (_nplan.Dot(_d2gui)), _nplan);
 
         sol[1] = u;
         sol[2] = v;
@@ -499,19 +499,19 @@ internal class CSConstRad : CSFunction
         temp = temp.WithXYZ(_ptc.XYZ() - _ptgui.XYZ());
         secmember[2] = _normtg - dnplan.Dot(temp);
 
-        ns = d1u1.Crossed(d1v1);
-        ncrossns = _nplan.Crossed(ns);
+        ns = d1u1.Cross(d1v1);
+        ncrossns = _nplan.Cross(ns);
         ndotns = _nplan.Dot(ns);
         norm = ncrossns.Magnitude;
 
         // Derivee de n1 par rapport a w
 
-        grosterme = ncrossns.Dot(dnplan.Crossed(ns)) / norm / norm;
-        dnw = Vector3D.LinearForm((dnplan.Dot(ns) - grosterme * ndotns) / norm, _nplan, ndotns / norm, dnplan,
+        grosterme = ncrossns.Dot(dnplan.Cross(ns)) / norm / norm;
+        dnw = Vector3D.LinearCombination((dnplan.Dot(ns) - grosterme * ndotns) / norm, _nplan, ndotns / norm, dnplan,
                           grosterme / norm, ns);
 
-        temp = Vector3D.LinearForm(ndotns / norm, _nplan, -1.0 / norm, ns);
-        resul = Vector3D.LinearForm(_ray, temp, new Vector3D(_ptc, _pts));
+        temp = Vector3D.LinearCombination(ndotns / norm, _nplan, -1.0 / norm, ns);
+        resul = Vector3D.LinearCombination(_ray, temp, new Vector3D(_ptc, _pts));
         secmember[3] = -2.0 * _ray * (dnw.Dot(resul)); // jag 950105 il manquait ray
 
         Gauss resol = new(gradsol);
@@ -519,29 +519,29 @@ internal class CSConstRad : CSFunction
         {
             resol.Solve(secmember);
 
-            _tgs = Vector3D.LinearForm(secmember[1], d1u1, secmember[2], d1v1);
+            _tgs = Vector3D.LinearCombination(secmember[1], d1u1, secmember[2], d1v1);
             _tgc = secmember[3] * d1;
 
             // Derivee de n1 par rapport a u1
-            temp = d2u1.Crossed(d1v1).Added(d1u1.Crossed(d2uv1));
-            grosterme = ncrossns.Dot(_nplan.Crossed(temp)) / norm / norm;
-            resulu = Vector3D.LinearForm(-(grosterme * ndotns - _nplan.Dot(temp)) / norm, _nplan, grosterme / norm, ns,
+            temp = d2u1.Cross(d1v1).Added(d1u1.Cross(d2uv1));
+            grosterme = ncrossns.Dot(_nplan.Cross(temp)) / norm / norm;
+            resulu = Vector3D.LinearCombination(-(grosterme * ndotns - _nplan.Dot(temp)) / norm, _nplan, grosterme / norm, ns,
                                  -1.0 / norm, temp);
 
             // Derivee de n1 par rapport a v1
-            temp = d2uv1.Crossed(d1v1).Added(d1u1.Crossed(d2v1));
-            grosterme = ncrossns.Dot(_nplan.Crossed(temp)) / norm / norm;
-            resulv = Vector3D.LinearForm(-(grosterme * ndotns - _nplan.Dot(temp)) / norm, _nplan, grosterme / norm, ns,
+            temp = d2uv1.Cross(d1v1).Added(d1u1.Cross(d2v1));
+            grosterme = ncrossns.Dot(_nplan.Cross(temp)) / norm / norm;
+            resulv = Vector3D.LinearCombination(-(grosterme * ndotns - _nplan.Dot(temp)) / norm, _nplan, grosterme / norm, ns,
                                  -1.0 / norm, temp);
 
-            dnw = Vector3D.LinearForm(secmember[1], resulu, secmember[2], resulv, dnw);
-            ns = Vector3D.LinearForm(ndotns / norm, _nplan, -1.0 / norm, ns);
+            dnw = Vector3D.LinearCombination(secmember[1], resulu, secmember[2], resulv, dnw);
+            ns = Vector3D.LinearCombination(ndotns / norm, _nplan, -1.0 / norm, ns);
 
-            dn2w = Vector3D.LinearForm(_ray, dnw, -1.0, _tgc, _tgs);
+            dn2w = Vector3D.LinearCombination(_ray, dnw, -1.0, _tgc, _tgs);
             norm = resul.Magnitude;
             dn2w = dn2w.Divided(norm);
             ns2 = -resul.Normalized();
-            dn2w = Vector3D.LinearForm(ns2.Dot(dn2w), ns2, -1.0, dn2w);
+            dn2w = Vector3D.LinearCombination(ns2.Dot(dn2w), ns2, -1.0, dn2w);
 
             if (_choix % 2 != 0)
             {
@@ -558,7 +558,7 @@ internal class CSConstRad : CSFunction
             if (nbPoint > 2)
             {
                 cosa = ns.Dot(ns2);
-                sina = _nplan.Dot(ns.Crossed(ns2));
+                sina = _nplan.Dot(ns.Cross(ns2));
                 angle = Math.Acos(cosa);
                 if (sina < 0.0)
                 {
@@ -566,8 +566,8 @@ internal class CSConstRad : CSFunction
                 }
 
                 dangle = -(dnw.Dot(ns2) + ns.Dot(dn2w)) / sina;
-                ncrn = _nplan.Crossed(ns);
-                dncrn = dnplan.Crossed(ns).Added(_nplan.Crossed(dnw));
+                ncrn = _nplan.Cross(ns);
+                dncrn = dnplan.Cross(ns).Added(_nplan.Cross(dnw));
             }
 
             for (i = 2; i <= nbPoint - 1; i++)
@@ -577,7 +577,7 @@ internal class CSConstRad : CSFunction
                 sina = Math.Sin(lambda * angle);
                 tabP[lowp + i - 1] = tabP[lowp + i - 1].WithXYZ(_pts.XYZ() + Math.Abs(_ray) * ((cosa - 1) * ns.XYZ() + sina * ncrn.XYZ()));
 
-                temp = Vector3D.LinearForm(-sina, ns, cosa, ncrn);
+                temp = Vector3D.LinearCombination(-sina, ns, cosa, ncrn);
                 temp = temp.Multiplied(lambda * dangle);
                 temp = temp.Added(((cosa - 1) * dnw).Added(sina * dncrn));
                 temp = temp.Multiplied(Math.Abs(_ray));
@@ -684,10 +684,10 @@ internal class CSConstRad : CSFunction
             return;
         }
 
-        ns = d1u1.Crossed(d1v1);
-        norm = _nplan.Crossed(ns).Magnitude;
+        ns = d1u1.Cross(d1v1);
+        norm = _nplan.Cross(ns).Magnitude;
 
-        ns = Vector3D.LinearForm(_nplan.Dot(ns) / norm, _nplan, -1.0 / norm, ns);
+        ns = Vector3D.LinearCombination(_nplan.Dot(ns) / norm, _nplan, -1.0 / norm, ns);
 
         center = center.WithXYZ(_pts.XYZ() + _ray * ns.XYZ());
 
@@ -723,7 +723,7 @@ internal class CSConstRad : CSFunction
         _guide.D2(prm, out _ptgui, out _d1gui, out _d2gui);
         _normtg = _d1gui.Magnitude;
         _nplan = _d1gui.Normalized();
-        dnplan = Vector3D.LinearForm(1.0 / _normtg, _d2gui, -1.0 / _normtg * (_nplan.Dot(_d2gui)), _nplan);
+        dnplan = Vector3D.LinearCombination(1.0 / _normtg, _d2gui, -1.0 / _normtg * (_nplan.Dot(_d2gui)), _nplan);
 
         p.ParametersOnS(out sol[1], out sol[2]);
         sol[3] = p.ParameterOnC();
@@ -740,19 +740,19 @@ internal class CSConstRad : CSFunction
         temp = temp.WithXYZ(_ptc.XYZ() - _ptgui.XYZ());
         secmember[2] = _normtg - dnplan.Dot(temp);
 
-        ns = d1u1.Crossed(d1v1);
-        ncrossns = _nplan.Crossed(ns);
+        ns = d1u1.Cross(d1v1);
+        ncrossns = _nplan.Cross(ns);
         ndotns = _nplan.Dot(ns);
         norm = ncrossns.Magnitude;
 
         // Derivee de n1 par rapport a w
 
-        grosterme = ncrossns.Dot(dnplan.Crossed(ns)) / norm / norm;
-        dnw = Vector3D.LinearForm((dnplan.Dot(ns) - grosterme * ndotns) / norm, _nplan, ndotns / norm, dnplan,
+        grosterme = ncrossns.Dot(dnplan.Cross(ns)) / norm / norm;
+        dnw = Vector3D.LinearCombination((dnplan.Dot(ns) - grosterme * ndotns) / norm, _nplan, ndotns / norm, dnplan,
                           grosterme / norm, ns);
 
-        temp = Vector3D.LinearForm(ndotns / norm, _nplan, -1.0 / norm, ns);
-        resul = Vector3D.LinearForm(_ray, temp, new Vector3D(_ptc, _pts));
+        temp = Vector3D.LinearCombination(ndotns / norm, _nplan, -1.0 / norm, ns);
+        resul = Vector3D.LinearCombination(_ray, temp, new Vector3D(_ptc, _pts));
         secmember[3] = -2.0 * _ray * (dnw.Dot(resul)); // jag 950105 il manquait ray
 
         Gauss resol = new(gradsol);
@@ -761,35 +761,35 @@ internal class CSConstRad : CSFunction
         {
             resol.Solve(secmember);
 
-            _tgs = Vector3D.LinearForm(secmember[1], d1u1, secmember[2], d1v1);
+            _tgs = Vector3D.LinearCombination(secmember[1], d1u1, secmember[2], d1v1);
             _tgc = secmember[3] * d1;
 
             // Derivee de n1 par rapport a u1
-            temp = d2u1.Crossed(d1v1).Added(d1u1.Crossed(d2uv1));
-            grosterme = ncrossns.Dot(_nplan.Crossed(temp)) / norm / norm;
-            resulu = Vector3D.LinearForm(-(grosterme * ndotns - _nplan.Dot(temp)) / norm, _nplan, grosterme / norm, ns,
+            temp = d2u1.Cross(d1v1).Added(d1u1.Cross(d2uv1));
+            grosterme = ncrossns.Dot(_nplan.Cross(temp)) / norm / norm;
+            resulu = Vector3D.LinearCombination(-(grosterme * ndotns - _nplan.Dot(temp)) / norm, _nplan, grosterme / norm, ns,
                                  -1.0 / norm, temp);
 
             // Derivee de n1 par rapport a v1
-            temp = d2uv1.Crossed(d1v1).Added(d1u1.Crossed(d2v1));
-            grosterme = ncrossns.Dot(_nplan.Crossed(temp)) / norm / norm;
-            resulv = Vector3D.LinearForm(-(grosterme * ndotns - _nplan.Dot(temp)) / norm, _nplan, grosterme / norm, ns,
+            temp = d2uv1.Cross(d1v1).Added(d1u1.Cross(d2v1));
+            grosterme = ncrossns.Dot(_nplan.Cross(temp)) / norm / norm;
+            resulv = Vector3D.LinearCombination(-(grosterme * ndotns - _nplan.Dot(temp)) / norm, _nplan, grosterme / norm, ns,
                                  -1.0 / norm, temp);
 
-            dnw = Vector3D.LinearForm(secmember[1], resulu, secmember[2], resulv, dnw);
-            ns = Vector3D.LinearForm(ndotns / norm, _nplan, -1.0 / norm, ns);
+            dnw = Vector3D.LinearCombination(secmember[1], resulu, secmember[2], resulv, dnw);
+            ns = Vector3D.LinearCombination(ndotns / norm, _nplan, -1.0 / norm, ns);
 
-            dn2w = Vector3D.LinearForm(_ray, dnw, -1.0, _tgc, _tgs);
+            dn2w = Vector3D.LinearCombination(_ray, dnw, -1.0, _tgc, _tgs);
             norm = resul.Magnitude;
             dn2w = dn2w.Divided(norm);
             ns2 = -resul.Normalized();
-            dn2w = Vector3D.LinearForm(ns2.Dot(dn2w), ns2, -1.0, dn2w);
+            dn2w = Vector3D.LinearCombination(ns2.Dot(dn2w), ns2, -1.0, dn2w);
 
             istgt = false;
         }
         else
         {
-            ns = Vector3D.LinearForm(ndotns / norm, _nplan, -1.0 / norm, ns);
+            ns = Vector3D.LinearCombination(ndotns / norm, _nplan, -1.0 / norm, ns);
             ns2 = -resul.Normalized();
             istgt = true;
         }

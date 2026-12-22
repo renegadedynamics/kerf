@@ -402,7 +402,7 @@ internal sealed class Lin2d2Tan
 
         ConstraintCurveTool.D1(c1, par1arg, out _, out Vector2D vTan);
 
-        if (Math.Abs(linDir.Crossed(new Direction2D(vTan))) > tol)
+        if (Math.Abs(linDir.Cross(new Direction2D(vTan))) > tol)
         {
             return false;
         }
@@ -411,7 +411,7 @@ internal sealed class Lin2d2Tan
         {
             ConstraintCurveTool.D1(c2, par2arg, out _, out vTan);
 
-            if (Math.Abs(linDir.Crossed(new Direction2D(vTan))) > tol)
+            if (Math.Abs(linDir.Cross(new Direction2D(vTan))) > tol)
             {
                 return false;
             }

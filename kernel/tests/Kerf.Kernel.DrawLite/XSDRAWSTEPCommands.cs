@@ -311,7 +311,7 @@ internal static class XSDRAWSTEPCommands
         }
         global::Kerf.Engine.Exchange.Framework.ExchangeWorkSession aWS = XSDRAWCommands.Session(theDI);
         Shape shape = theDI.GetShape(argv[1]);
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             di.Append("Not a shape : ").Append(argv[1]).Append("\n");
             return 1;
@@ -493,7 +493,7 @@ internal static class XSDRAWSTEPCommands
             aFileNames[anInd - 1] = argv[anInd];
         }
         Shape aShape = theDI.GetShape(aShName);
-        if (aShape.IsNull)
+        if (aShape.IsDefault)
         {
             di.Append("Syntax error: wrong number of arguments");
             return 1;

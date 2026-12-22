@@ -20,7 +20,7 @@ internal partial class PaveFiller
     {
         int n1, n2, iFlag, size;
         //
-        _iterator!.Initialize(ShapeType.Vertex, ShapeType.Vertex);
+        _iterator!.Initialize(ShapeKind.Vertex, ShapeKind.Vertex);
         size = _iterator.ExpectedLength();
         using var ps = new ProgressScope(range, null, 2.0);
         if (size == 0)
@@ -147,7 +147,7 @@ internal partial class PaveFiller
         {
             // Append new vertex to the DS
             ShapeInfo sIn = new();
-            sIn.SetShapeType(ShapeType.Vertex);
+            sIn.SetShapeType(ShapeKind.Vertex);
             sIn.SetShape(vn);
             nV = _ds!.Append(sIn);
         }

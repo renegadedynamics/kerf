@@ -1,0 +1,287 @@
+member	slot	unit	flag
+Kerf.Geometry.Axis2D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Circle2D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Ellipse2D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Frame2D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Hyperbola2D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Line2D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Parabola2D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Point2D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Geometry2D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Axis3D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Circle3D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Cone3D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.CoordinateSystem.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Cylinder3D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Direction3D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Ellipse3D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Frame3D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Hyperbola3D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Line3D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Parabola3D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Plane3D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Point3D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Sphere3D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Torus3D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Vector3D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Geometry3D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Direction2D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Vector2D.Rotated	angle	radians	keeps-double
+Kerf.Geometry.Axis2D.AngleTo	return	radians
+Kerf.Geometry.Axis3D.AngleTo	return	radians
+Kerf.Geometry.CoordinateSystem.AngleTo	return	radians
+Kerf.Geometry.Direction2D.AngleTo	return	radians
+Kerf.Geometry.Direction3D.AngleTo	return	radians
+Kerf.Geometry.Frame3D.AngleTo	return	radians
+Kerf.Geometry.Line2D.AngleTo	return	radians
+Kerf.Geometry.Line3D.AngleTo	return	radians
+Kerf.Geometry.Vector2D.AngleTo	return	radians
+Kerf.Geometry.Vector3D.AngleTo	return	radians
+Kerf.Geometry.Direction3D.SignedAngleTo	return	radians
+Kerf.Geometry.Vector3D.SignedAngleTo	return	radians
+Kerf.Geometry.Axis2D.IsNormal	angularTolerance	radians	keeps-double
+Kerf.Geometry.Axis2D.IsOpposite	angularTolerance	radians	keeps-double
+Kerf.Geometry.Axis2D.IsParallel	angularTolerance	radians	keeps-double
+Kerf.Geometry.Axis3D.IsNormal	angularTolerance	radians	keeps-double
+Kerf.Geometry.Axis3D.IsOpposite	angularTolerance	radians	keeps-double
+Kerf.Geometry.Axis3D.IsParallel	angularTolerance	radians	keeps-double
+Kerf.Geometry.Direction2D.IsNormal	angularTolerance	radians	keeps-double
+Kerf.Geometry.Direction2D.IsOpposite	angularTolerance	radians	keeps-double
+Kerf.Geometry.Direction2D.IsParallel	angularTolerance	radians	keeps-double
+Kerf.Geometry.Direction3D.IsNormal	angularTolerance	radians	keeps-double
+Kerf.Geometry.Direction3D.IsOpposite	angularTolerance	radians	keeps-double
+Kerf.Geometry.Direction3D.IsParallel	angularTolerance	radians	keeps-double
+Kerf.Geometry.Vector2D.IsNormal	angularTolerance	radians	keeps-double
+Kerf.Geometry.Vector2D.IsOpposite	angularTolerance	radians	keeps-double
+Kerf.Geometry.Vector2D.IsParallel	angularTolerance	radians	keeps-double
+Kerf.Geometry.Vector3D.IsNormal	angularTolerance	radians	keeps-double
+Kerf.Geometry.Vector3D.IsOpposite	angularTolerance	radians	keeps-double
+Kerf.Geometry.Vector3D.IsParallel	angularTolerance	radians	keeps-double
+Kerf.Geometry.Axis2D.IsCoaxial	angularTolerance	radians	keeps-double
+Kerf.Geometry.Axis3D.IsCoaxial	angularTolerance	radians	keeps-double
+Kerf.Geometry.Direction2D.IsEqual	angularTolerance	radians	keeps-double
+Kerf.Geometry.Direction3D.IsEqual	angularTolerance	radians	keeps-double
+Kerf.Geometry.Vector2D.IsEqual	angularTolerance	radians	keeps-double
+Kerf.Geometry.Vector3D.IsEqual	angularTolerance	radians	keeps-double
+Kerf.Geometry.CoordinateSystem.IsCoplanar	angularTolerance	radians	keeps-double
+Kerf.Geometry.Frame3D.IsCoplanar	angularTolerance	radians	keeps-double
+Kerf.Geometry.Plane3D.Contains	angularTolerance	radians	keeps-double
+Kerf.Geometry.Cone3D.Cone3D	angle	radians	keeps-double
+Kerf.Geometry.Cone3D.SemiAngle	value	radians
+Kerf.Geometry.Cone3D.WithSemiAngle	angle	radians	keeps-double
+Kerf.Geometry.ConicalSurface.ConicalSurface	angle	radians	keeps-double
+Kerf.Geometry.ConicalSurface.SemiAngle	value	radians
+Kerf.Geometry.ConicalSurface.WithSemiAngle	angle	radians	keeps-double
+Kerf.Geometry.Tolerances.Angular	value	radians
+Kerf.Geometry.Transform2D.RotationAngle	value	radians
+Kerf.Geometry.Transform2D.WithRotation	angle	radians	keeps-double
+Kerf.Geometry.Transform3D.WithRotation	angle	radians	keeps-double
+Kerf.Geometry.Transform2D.Rotation	angle	radians	keeps-double
+Kerf.Geometry.Transform3D.Rotation	angle	radians	keeps-double
+Kerf.Geometry.Transform3D.Rotation	alpha	radians	keeps-double
+Kerf.Geometry.Transform3D.Rotation	beta	radians	keeps-double
+Kerf.Geometry.Transform3D.Rotation	gamma	radians	keeps-double
+Kerf.Geometry.GeometryOperations.Arc	startAngle	radians	keeps-double
+Kerf.Geometry.GeometryOperations.Arc	endAngle	radians	keeps-double
+Kerf.Geometry.Tangents2D.Lines	angularTolerance	radians	keeps-double
+Kerf.Geometry.Tangents2D.LinesAtAngle	angle	radians	keeps-double
+Kerf.Geometry.Tangents2D.LinesAtAngle	angularTolerance	radians	keeps-double
+Kerf.Topology.EdgeCurve.ContinuityWith	angularTolerance	radians	keeps-double
+Kerf.Construction.Primitives.Cone	sweepAngle	radians	keeps-double
+Kerf.Construction.Primitives.Cylinder	sweepAngle	radians	keeps-double
+Kerf.Construction.ShapeFactory.Arc	startAngle	radians	keeps-double
+Kerf.Construction.ShapeFactory.Arc	endAngle	radians	keeps-double
+Kerf.Construction.Sweeps.Revolve	angle	radians	keeps-double
+Kerf.Construction.SphereOptions.MaxLatitude	value	radians
+Kerf.Construction.SphereOptions.MinLatitude	value	radians
+Kerf.Construction.SphereOptions.SweepAngle	value	radians
+Kerf.Construction.TorusOptions.MajorAngle	value	radians
+Kerf.Construction.TorusOptions.MinorEndAngle	value	radians
+Kerf.Construction.TorusOptions.MinorStartAngle	value	radians
+Kerf.Construction.FillOptions.AngularTolerance	value	radians
+Kerf.Features.FeatureOperations.Draft	angle	radians	keeps-double
+Kerf.Features.FeatureOperations.ExtrudeUntil	taper	radians	keeps-double
+Kerf.Fillets.EdgeChamfer.EdgeChamfer	Angle	radians
+Kerf.Fillets.EdgeChamfer.Angle	value	radians
+Kerf.Fillets.FilletOptions.AngularTolerance	value	radians
+Kerf.Fillets.FilletTolerances.Angular	value	radians
+Kerf.Healing.SimplifyOptions.AngularTolerance	value	radians
+Kerf.Meshing.MeshOptions.AngularDeflection	value	radians
+Kerf.Exchange.GltfWriteOptions.AngularDeflection	value	radians
+Kerf.Exchange.ObjWriteOptions.AngularDeflection	value	radians
+Kerf.Exchange.StlWriteOptions.AngularDeflection	value	radians
+Kerf.Exchange.ThreeMfWriteOptions.AngularDeflection	value	radians
+Kerf.Drawing.NoteStyle.Rotation	value	degrees
+Kerf.Drawing.RenderOptions.FeatureAngle	value	degrees
+Kerf.Fonts.Font.ItalicAngle	value	degrees
+Kerf.Fonts.TextOptions.Slant	value	degrees
+Kerf.Modeling.BaseSketchObject.BaseSketchObject	rotation	degrees	retype
+Kerf.Modeling.BaseSketchObject.Rotation	value	degrees
+Kerf.Modeling.CenterArc.CenterArc	arcSize	degrees	retype
+Kerf.Modeling.CenterArc.CenterArc	startAngle	degrees	retype
+Kerf.Modeling.Circle.ArcSize	value	degrees
+Kerf.Modeling.Circle.Circle	arcSize	degrees	retype
+Kerf.Modeling.Cone.ArcSize	value	degrees
+Kerf.Modeling.Cone.Cone	arcSize	degrees	retype
+Kerf.Modeling.ConstrainedLines.ConstrainedLines	angle	degrees	retype
+Kerf.Modeling.CounterSinkHole.CounterSinkAngle	value	degrees
+Kerf.Modeling.CounterSinkHole.CounterSinkHole	counterSinkAngle	degrees	retype
+Kerf.Modeling.Cylinder.ArcSize	value	degrees
+Kerf.Modeling.Cylinder.Cylinder	arcSize	degrees	retype
+Kerf.Modeling.EdgeExtensions.MakeCircle	endAngle	degrees	retype
+Kerf.Modeling.EdgeExtensions.MakeCircle	startAngle	degrees	retype
+Kerf.Modeling.EdgeExtensions.MakeConstrainedLines	angle	degrees	retype
+Kerf.Modeling.EdgeExtensions.MakeEllipse	endAngle	degrees	retype
+Kerf.Modeling.EdgeExtensions.MakeEllipse	startAngle	degrees	retype
+Kerf.Modeling.EdgeExtensions.MakeHelix	coneAngle	degrees	retype
+Kerf.Modeling.EdgeExtensions.MakeHyperbola	endAngle	degrees	retype
+Kerf.Modeling.EdgeExtensions.MakeHyperbola	startAngle	degrees	retype
+Kerf.Modeling.EdgeExtensions.MakeParabola	endAngle	degrees	retype
+Kerf.Modeling.EdgeExtensions.MakeParabola	startAngle	degrees	retype
+Kerf.Modeling.EdgeExtensions.ParametersWithTangentAngle	angle	degrees	retype
+Kerf.Modeling.Ellipse.Ellipse	rotation	degrees	retype
+Kerf.Modeling.EllipticalCenterArc.EllipticalCenterArc	arcSize	degrees	retype
+Kerf.Modeling.EllipticalCenterArc.EllipticalCenterArc	rotation	degrees	retype
+Kerf.Modeling.EllipticalCenterArc.EllipticalCenterArc	startAngle	degrees	retype
+Kerf.Modeling.EllipticalStartArc.EllipticalStartArc	arcSize	degrees	retype
+Kerf.Modeling.EllipticalStartArc.EllipticalStartArc	startAngle	degrees	retype
+Kerf.Modeling.FaceExtensions.Revolve	angle	degrees	retype
+Kerf.Modeling.FaceExtensions.SemiAngle	value	degrees
+Kerf.Modeling.Helix.Helix	coneAngle	degrees	retype
+Kerf.Modeling.HyperbolicCenterArc.HyperbolicCenterArc	arcSize	degrees	retype
+Kerf.Modeling.HyperbolicCenterArc.HyperbolicCenterArc	rotation	degrees	retype
+Kerf.Modeling.HyperbolicCenterArc.HyperbolicCenterArc	startAngle	degrees	retype
+Kerf.Modeling.LoftReport.EndReport.AngleFromNormal	value	degrees
+Kerf.Modeling.LoftReport.EndReport.AngleFromRequested	value	degrees
+Kerf.Modeling.LoftReport.EndReport.EndReport	AngleFromNormal	degrees
+Kerf.Modeling.LoftReport.EndReport.EndReport	AngleFromRequested	degrees
+Kerf.Modeling.MeshOptionsExtensions.For	angularDeflection	radians	retype
+Kerf.Modeling.ModelExtrudeOptions.Taper	value	degrees
+Kerf.Modeling.ModelShapeOperations.Rotated	angle	degrees	retype
+Kerf.Modeling.Operations.Chamfer	angle	degrees	retype
+Kerf.Modeling.Operations.CutCounterSinkHole	counterSinkAngle	degrees	retype
+Kerf.Modeling.Operations.Draft	angle	degrees	retype
+Kerf.Modeling.Operations.MakeCenterArc	arcSize	degrees	retype
+Kerf.Modeling.Operations.MakeCenterArc	startAngle	degrees	retype
+Kerf.Modeling.Operations.MakeCircle	arcSize	degrees	retype
+Kerf.Modeling.Operations.MakeCone	arcSize	degrees	retype
+Kerf.Modeling.Operations.MakeConstrainedLines	angle	degrees	retype
+Kerf.Modeling.Operations.MakeCounterSinkHole	counterSinkAngle	degrees	retype
+Kerf.Modeling.Operations.MakeCylinder	arcSize	degrees	retype
+Kerf.Modeling.Operations.MakeEllipse	rotation	degrees	retype
+Kerf.Modeling.Operations.MakeEllipticalCenterArc	arcSize	degrees	retype
+Kerf.Modeling.Operations.MakeEllipticalCenterArc	rotation	degrees	retype
+Kerf.Modeling.Operations.MakeEllipticalCenterArc	startAngle	degrees	retype
+Kerf.Modeling.Operations.MakeEllipticalStartArc	arcSize	degrees	retype
+Kerf.Modeling.Operations.MakeEllipticalStartArc	startAngle	degrees	retype
+Kerf.Modeling.Operations.MakeHelix	coneAngle	degrees	retype
+Kerf.Modeling.Operations.MakeHyperbolicCenterArc	arcSize	degrees	retype
+Kerf.Modeling.Operations.MakeHyperbolicCenterArc	rotation	degrees	retype
+Kerf.Modeling.Operations.MakeHyperbolicCenterArc	startAngle	degrees	retype
+Kerf.Modeling.Operations.MakeParabolicCenterArc	arcSize	degrees	retype
+Kerf.Modeling.Operations.MakeParabolicCenterArc	rotation	degrees	retype
+Kerf.Modeling.Operations.MakeParabolicCenterArc	startAngle	degrees	retype
+Kerf.Modeling.Operations.MakePolarLine	angle	degrees	retype
+Kerf.Modeling.Operations.MakePolygon	rotation	degrees	retype
+Kerf.Modeling.Operations.MakeRectangle	rotation	degrees	retype
+Kerf.Modeling.Operations.MakeRectangleRounded	rotation	degrees	retype
+Kerf.Modeling.Operations.MakeRegularPolygon	rotation	degrees	retype
+Kerf.Modeling.Operations.MakeSlotCenterPoint	rotation	degrees	retype
+Kerf.Modeling.Operations.MakeSlotCenterToCenter	rotation	degrees	retype
+Kerf.Modeling.Operations.MakeSlotCurve	rotation	degrees	retype
+Kerf.Modeling.Operations.MakeSlotOverall	rotation	degrees	retype
+Kerf.Modeling.Operations.MakeSphere	maxLatitude	degrees	retype
+Kerf.Modeling.Operations.MakeSphere	minLatitude	degrees	retype
+Kerf.Modeling.Operations.MakeSphere	sweepAngle	degrees	retype
+Kerf.Modeling.Operations.MakeSuperellipse	rotation	degrees	retype
+Kerf.Modeling.Operations.MakeTangentRadiusArc	arcSize	degrees	retype
+Kerf.Modeling.Operations.MakeText	rotation	degrees	retype
+Kerf.Modeling.Operations.MakeTorus	majorAngle	degrees	retype
+Kerf.Modeling.Operations.MakeTorus	minorEndAngle	degrees	retype
+Kerf.Modeling.Operations.MakeTorus	minorStartAngle	degrees	retype
+Kerf.Modeling.Operations.MakeTrapezoid	leftSideAngle	degrees	retype
+Kerf.Modeling.Operations.MakeTrapezoid	rightSideAngle	degrees	retype
+Kerf.Modeling.Operations.MakeTrapezoid	rotation	degrees	retype
+Kerf.Modeling.Operations.MakeTriangle	angleA	degrees	retype
+Kerf.Modeling.Operations.MakeTriangle	angleB	degrees	retype
+Kerf.Modeling.Operations.MakeTriangle	angleC	degrees	retype
+Kerf.Modeling.Operations.MakeTriangle	rotation	degrees	retype
+Kerf.Modeling.Operations.Revolve	revolutionArc	degrees	retype
+Kerf.Modeling.ParabolicCenterArc.ParabolicCenterArc	arcSize	degrees	retype
+Kerf.Modeling.ParabolicCenterArc.ParabolicCenterArc	rotation	degrees	retype
+Kerf.Modeling.ParabolicCenterArc.ParabolicCenterArc	startAngle	degrees	retype
+Kerf.Modeling.PolarLine.PolarLine	angle	degrees	retype
+Kerf.Modeling.PolarLocations.PolarLocations	angularRange	degrees	retype
+Kerf.Modeling.PolarLocations.PolarLocations	startAngle	degrees	retype
+Kerf.Modeling.Polygon.Polygon	rotation	degrees	retype
+Kerf.Modeling.Rectangle.Rectangle	rotation	degrees	retype
+Kerf.Modeling.RectangleRounded.RectangleRounded	rotation	degrees	retype
+Kerf.Modeling.RegularPolygon.RegularPolygon	rotation	degrees	retype
+Kerf.Modeling.Selector.NotParallelTo.NotParallelTo	Tolerance	degrees
+Kerf.Modeling.Selector.NotParallelTo.Tolerance	value	degrees
+Kerf.Modeling.Selector.NotParallelToPlane.NotParallelToPlane	Tolerance	degrees
+Kerf.Modeling.Selector.NotParallelToPlane.Tolerance	value	degrees
+Kerf.Modeling.Selector.ParallelTo.ParallelTo	Tolerance	degrees
+Kerf.Modeling.Selector.ParallelTo.Tolerance	value	degrees
+Kerf.Modeling.Selector.ParallelToPlane.ParallelToPlane	Tolerance	degrees
+Kerf.Modeling.Selector.ParallelToPlane.Tolerance	value	degrees
+Kerf.Modeling.Shape1DExtensions.TangentAngleAt	return	degrees
+Kerf.Modeling.Shape3DExtensions.DraftPrism	taper	degrees	retype
+Kerf.Modeling.ShapeExtensions.Tessellate	angularDeflection	radians	retype
+Kerf.Modeling.ShapeExtensions.Triangulate	angularDeflection	radians	retype
+Kerf.Modeling.ShapeOperations.Rotated	angle	degrees	retype
+Kerf.Modeling.ShapeSelection.NotParallelTo	tolerance	degrees	retype
+Kerf.Modeling.ShapeSelection.ParallelTo	tolerance	degrees	retype
+Kerf.Modeling.ShellExtensions.Revolve	angle	degrees	retype
+Kerf.Modeling.SlotCenterPoint.SlotCenterPoint	rotation	degrees	retype
+Kerf.Modeling.SlotCenterToCenter.SlotCenterToCenter	rotation	degrees	retype
+Kerf.Modeling.SlotCurve.SlotCurve	rotation	degrees	retype
+Kerf.Modeling.SlotOverall.SlotOverall	rotation	degrees	retype
+Kerf.Modeling.SolidExtensions.Draft	angle	degrees	retype
+Kerf.Modeling.SolidExtensions.ExtrudeLinearWithRotation	angle	degrees	retype
+Kerf.Modeling.SolidExtensions.ExtrudeTaper	taper	degrees	retype
+Kerf.Modeling.SolidExtensions.MakeCone	angle	degrees	retype
+Kerf.Modeling.SolidExtensions.MakeCylinder	angle	degrees	retype
+Kerf.Modeling.SolidExtensions.MakeSphere	maxLatitude	degrees	retype
+Kerf.Modeling.SolidExtensions.MakeSphere	minLatitude	degrees	retype
+Kerf.Modeling.SolidExtensions.MakeSphere	sweepAngle	degrees	retype
+Kerf.Modeling.SolidExtensions.MakeTorus	endAngle	degrees	retype
+Kerf.Modeling.SolidExtensions.MakeTorus	majorAngle	degrees	retype
+Kerf.Modeling.SolidExtensions.MakeTorus	startAngle	degrees	retype
+Kerf.Modeling.SolidExtensions.Revolve	angle	degrees	retype
+Kerf.Modeling.Sphere.MaxLatitude	value	degrees
+Kerf.Modeling.Sphere.MinLatitude	value	degrees
+Kerf.Modeling.Sphere.Sphere	maxLatitude	degrees	retype
+Kerf.Modeling.Sphere.Sphere	minLatitude	degrees	retype
+Kerf.Modeling.Sphere.Sphere	sweepAngle	degrees	retype
+Kerf.Modeling.Sphere.SweepAngle	value	degrees
+Kerf.Modeling.Superellipse.Superellipse	rotation	degrees	retype
+Kerf.Modeling.TangentRadiusArc.TangentRadiusArc	arcSize	degrees	retype
+Kerf.Modeling.Text.Text	rotation	degrees	retype
+Kerf.Modeling.Torus.MajorAngle	value	degrees
+Kerf.Modeling.Torus.MinorEndAngle	value	degrees
+Kerf.Modeling.Torus.MinorStartAngle	value	degrees
+Kerf.Modeling.Torus.Torus	majorAngle	degrees	retype
+Kerf.Modeling.Torus.Torus	minorEndAngle	degrees	retype
+Kerf.Modeling.Torus.Torus	minorStartAngle	degrees	retype
+Kerf.Modeling.TransformExtensions.Rotated	angle	degrees	retype
+Kerf.Modeling.Trapezoid.LeftSideAngle	value	degrees
+Kerf.Modeling.Trapezoid.RightSideAngle	value	degrees
+Kerf.Modeling.Trapezoid.Trapezoid	leftSideAngle	degrees	retype
+Kerf.Modeling.Trapezoid.Trapezoid	rightSideAngle	degrees	retype
+Kerf.Modeling.Trapezoid.Trapezoid	rotation	degrees	retype
+Kerf.Modeling.Triangle.AngleA	value	degrees
+Kerf.Modeling.Triangle.AngleB	value	degrees
+Kerf.Modeling.Triangle.AngleC	value	degrees
+Kerf.Modeling.Triangle.Triangle	angleA	degrees	retype
+Kerf.Modeling.Triangle.Triangle	angleB	degrees	retype
+Kerf.Modeling.Triangle.Triangle	angleC	degrees	retype
+Kerf.Modeling.Triangle.Triangle	rotation	degrees	retype
+Kerf.Modeling.WireExtensions.MakeEllipse	endAngle	degrees	retype
+Kerf.Modeling.WireExtensions.MakeEllipse	startAngle	degrees	retype
+Kerf.Sketching.ConstrainedSketch.Angle	degrees	degrees
+Kerf.Sketching.ConstrainedSketch.Rotated	degrees	degrees
+Kerf.Sketching.ConstrainedSketch.SweepAngle	degrees	degrees
+Kerf.Sketching.SketchArc.SweepAngle	value	degrees
+Kerf.Sketching.ConstrainedSketch.WithValue	call	degrees	report
+Kerf.Modeling.Axis.AngleInDegreesTo	return	degrees

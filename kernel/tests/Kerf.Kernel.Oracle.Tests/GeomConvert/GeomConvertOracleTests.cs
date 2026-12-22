@@ -22,14 +22,14 @@ public class GeomConvertOracleTests(ITestOutputHelper output)
         theO.Same(theN.Degree(), theP.Degree, theWhat + " degree");
         theO.Same(theN.IsPeriodic(), theP.IsPeriodic, theWhat + " periodic");
         theO.Same(theN.IsRational(), theP.IsRational, theWhat + " rational");
-        theO.Same(theN.NbPoles(), theP.PoleCount, theWhat + " NbPoles");
+        theO.Same(theN.NbPoles(), theP.ControlPointCount, theWhat + " NbPoles");
         theO.Same(theN.NbKnots(), theP.KnotCount, theWhat + " NbKnots");
-        if (theN.NbPoles() != theP.PoleCount || theN.NbKnots() != theP.KnotCount)
+        if (theN.NbPoles() != theP.ControlPointCount || theN.NbKnots() != theP.KnotCount)
         {
             return;
         }
 
-        for (int i = 1; i <= theP.PoleCount; i++)
+        for (int i = 1; i <= theP.ControlPointCount; i++)
         {
             using N.gp_Pnt aNP = theN.Pole(i);
             theO.Same(aNP, theP.Pole(i), theWhat + " pole");
@@ -56,19 +56,19 @@ public class GeomConvertOracleTests(ITestOutputHelper output)
         theO.Same(theN.IsVPeriodic(), theP.IsVPeriodic, theWhat + " VPeriodic");
         theO.Same(theN.IsURational(), theP.IsURational, theWhat + " URational");
         theO.Same(theN.IsVRational(), theP.IsVRational, theWhat + " VRational");
-        theO.Same(theN.NbUPoles(), theP.UPoleCount, theWhat + " NbUPoles");
-        theO.Same(theN.NbVPoles(), theP.VPoleCount, theWhat + " NbVPoles");
+        theO.Same(theN.NbUPoles(), theP.UControlPointCount, theWhat + " NbUPoles");
+        theO.Same(theN.NbVPoles(), theP.VControlPointCount, theWhat + " NbVPoles");
         theO.Same(theN.NbUKnots(), theP.UKnotCount, theWhat + " NbUKnots");
         theO.Same(theN.NbVKnots(), theP.VKnotCount, theWhat + " NbVKnots");
-        if (theN.NbUPoles() != theP.UPoleCount || theN.NbVPoles() != theP.VPoleCount
+        if (theN.NbUPoles() != theP.UControlPointCount || theN.NbVPoles() != theP.VControlPointCount
             || theN.NbUKnots() != theP.UKnotCount || theN.NbVKnots() != theP.VKnotCount)
         {
             return;
         }
 
-        for (int i = 1; i <= theP.UPoleCount; i++)
+        for (int i = 1; i <= theP.UControlPointCount; i++)
         {
-            for (int j = 1; j <= theP.VPoleCount; j++)
+            for (int j = 1; j <= theP.VControlPointCount; j++)
             {
                 using N.gp_Pnt aNP = theN.Pole(i, j);
                 if (!theComparePoles)
@@ -419,7 +419,7 @@ public class GeomConvertOracleTests(ITestOutputHelper output)
 
             using N.Geom_Surface aNSOwned = aNS;
             Surface aBasis = aPS is TrimmedSurface aTrim ? aTrim.BasisSurface : aPS;
-            bool isApprox = aBasis is OffsetSurface anOffset && anOffset.Surface() is null;
+            bool isApprox = aBasis is OffsetSurface anOffset && anOffset.EquivalentSurface() is null;
             string aWhat = NativeSurfaceKind(aNS) + (isApprox ? " approximated" : " equivalent");
             N.Geom_BSplineSurface? aN = null;
             BSplineSurface? aP = null;

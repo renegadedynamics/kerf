@@ -81,7 +81,7 @@ internal sealed class SineWaveCurve : Curve3D
 
     internal override Point3D EvalD0(double u)
     {
-        Xyz o = _position.Location.XYZ();
+        Xyz o = _position.Origin.XYZ();
         Xyz xd = _position.XDirection.XYZ();
         Xyz yd = _position.YDirection.XYZ();
 
@@ -92,7 +92,7 @@ internal sealed class SineWaveCurve : Curve3D
 
     internal override ResD1 EvalD1(double u)
     {
-        Xyz o = _position.Location.XYZ();
+        Xyz o = _position.Origin.XYZ();
         Xyz xd = _position.XDirection.XYZ();
         Xyz yd = _position.YDirection.XYZ();
 
@@ -109,7 +109,7 @@ internal sealed class SineWaveCurve : Curve3D
 
     internal override ResD2 EvalD2(double u)
     {
-        Xyz o = _position.Location.XYZ();
+        Xyz o = _position.Origin.XYZ();
         Xyz xd = _position.XDirection.XYZ();
         Xyz yd = _position.YDirection.XYZ();
 
@@ -128,7 +128,7 @@ internal sealed class SineWaveCurve : Curve3D
 
     internal override ResD3 EvalD3(double u)
     {
-        Xyz o = _position.Location.XYZ();
+        Xyz o = _position.Origin.XYZ();
         Xyz xd = _position.XDirection.XYZ();
         Xyz yd = _position.YDirection.XYZ();
 

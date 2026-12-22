@@ -519,8 +519,8 @@ public class GeomFill_SweepTests
     private static (BSplineCurve3D Path, BSplineCurve3D C1, BSplineCurve3D C2) EdgeCurves(double theR)
     {
         BSplineCurve3D aPath = Path3d(0.5);
-        NCollection_Array1<Point3D> aP1 = new(1, aPath.PoleCount), aP2 = new(1, aPath.PoleCount);
-        for (int i = 1; i <= aPath.PoleCount; i++)
+        NCollection_Array1<Point3D> aP1 = new(1, aPath.ControlPointCount), aP2 = new(1, aPath.ControlPointCount);
+        for (int i = 1; i <= aPath.ControlPointCount; i++)
         {
             aP1[i] = aPath.Pole(i).Translated(new Vector3D(0, theR, 0));
             aP2[i] = aPath.Pole(i).Translated(new Vector3D(0, 0, theR));
@@ -582,7 +582,7 @@ public class GeomFill_SweepTests
         NCollection_Array1<Point2D> aP2 = new(1, 1);
         aGen.Section(aNbS, aP, aP2, aW);
         // the last section is the first one rotated by 2 radians about the circle's axis
-        Transform3D aRot = new Transform3D().WithRotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), 2);
+        Transform3D aRot = new Transform3D().WithRotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Angle.FromRadians(2));
         BSplineCurve3D aFirst = OpenSection(new Point3D(8, 0, 0));
         Assert.True(aP[1].DistanceTo(aFirst.Pole(1).Transformed(aRot)) < 1e-9);
         EngineAssert.Throws<RangeErrorException>(() => aGen.Transformation(aNbS));
@@ -777,8 +777,8 @@ public class GeomFill_SweepTests
     public void Pipe_with_a_guide()
     {
         BSplineCurve3D aPath = Path3d(0.5);
-        NCollection_Array1<Point3D> aPoles = new(1, aPath.PoleCount);
-        for (int i = 1; i <= aPath.PoleCount; i++)
+        NCollection_Array1<Point3D> aPoles = new(1, aPath.ControlPointCount);
+        for (int i = 1; i <= aPath.ControlPointCount; i++)
         {
             aPoles[i] = aPath.Pole(i).Translated(new Vector3D(0, 3, 0));
         }

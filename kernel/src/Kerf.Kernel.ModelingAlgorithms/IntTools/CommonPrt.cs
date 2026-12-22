@@ -17,7 +17,7 @@ internal sealed class CommonPrt
 {
     private Edge _edge1 = new();
     private Edge _edge2 = new();
-    private ShapeType _type;
+    private ShapeKind _type;
     private ParameterRange _range1 = new();
     private double _vertPar1;
     private double _vertPar2;
@@ -29,7 +29,7 @@ internal sealed class CommonPrt
     /// <summary>An empty common part, of type <c>Shape</c>.</summary>
     public CommonPrt()
     {
-        _type = ShapeType.Shape;
+        _type = ShapeKind.Shape;
         _allNullFlag = false;
         //
         _pnt1 = _pnt1.WithCoord(0.0, 0.0, 0.0);
@@ -88,7 +88,7 @@ internal sealed class CommonPrt
     internal void SetEdge2(in Edge anEdge) => _edge2 = anEdge;
 
     /// <summary>Sets the type of the common part: vertex or edge.</summary>
-    internal void SetType(ShapeType aType) => _type = aType;
+    internal void SetType(ShapeKind aType) => _type = aType;
 
     internal void SetRange1(in ParameterRange aRange) => _range1 = aRange;
 
@@ -115,7 +115,7 @@ internal sealed class CommonPrt
     public Edge Edge2() => _edge2;
 
     /// <summary>The type of the common part: vertex or edge.</summary>
-    public ShapeType Type() => _type;
+    public ShapeKind Type() => _type;
 
     public ParameterRange Range1() => _range1;
 

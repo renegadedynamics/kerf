@@ -71,23 +71,23 @@ public class LoftOffsetTests
         Shape aResult = anAlgo.Shape();
 
         Assert.True(new Analyzer(aResult).IsValid());
-        Assert.True(BRepOffset_MakeOffsetTests.SubShapes(aResult, ShapeType.Shell).All(s => Tool.IsClosed(s)));
-        foreach (Shape aFace in BRepOffset_MakeOffsetTests.SubShapes(aResult, ShapeType.Face))
+        Assert.True(BRepOffset_MakeOffsetTests.SubShapes(aResult, ShapeKind.Shell).All(s => Tool.IsClosed(s)));
+        foreach (Shape aFace in BRepOffset_MakeOffsetTests.SubShapes(aResult, ShapeKind.Face))
         {
             Assert.True(Area(aFace) > 1.0e-6);
         }
         // four tubes end in a point where their faces are tangent
-        Assert.Equal(4, BRepOffset_MakeOffsetTests.SubShapes(aResult, ShapeType.Edge).Count(e => Tool.Degenerated(ShapeCasts.Edge(e))));
+        Assert.Equal(4, BRepOffset_MakeOffsetTests.SubShapes(aResult, ShapeKind.Edge).Count(e => Tool.Degenerated(ShapeCasts.Edge(e))));
         Assert.Empty(EdgeCrossings.All(aLoft, aResult));
         // the history follows the sewing: each of the loft's faces generated one face of the result, and each of its
         // edges but the one along which its faces are tangent (of 15) a tube
-        List<Shape> aResultFaces = BRepOffset_MakeOffsetTests.SubShapes(aResult, ShapeType.Face);
-        foreach (Shape aFace in BRepOffset_MakeOffsetTests.SubShapes(aLoft, ShapeType.Face))
+        List<Shape> aResultFaces = BRepOffset_MakeOffsetTests.SubShapes(aResult, ShapeKind.Face);
+        foreach (Shape aFace in BRepOffset_MakeOffsetTests.SubShapes(aLoft, ShapeKind.Face))
         {
             Shape aGenerated = Assert.Single(anAlgo.Generated(aFace));
             Assert.Contains(aResultFaces, f => f.IsSame(aGenerated));
         }
-        List<Shape> aLoftEdges = BRepOffset_MakeOffsetTests.SubShapes(aLoft, ShapeType.Edge);
+        List<Shape> aLoftEdges = BRepOffset_MakeOffsetTests.SubShapes(aLoft, ShapeKind.Edge);
         Assert.Equal(15, aLoftEdges.Count);
         List<Shape> aTubes = [.. aLoftEdges.SelectMany(e => anAlgo.Generated(e))];
         Assert.Equal(14, aTubes.Count);
@@ -115,6 +115,6 @@ public class LoftOffsetTests
         Shape aLoft = Loft();
         Shape aResult = Offset(aLoft, -0.5);
         Assert.True(new Analyzer(aResult).IsValid());
-        Assert.Equal(0, BRepOffset_MakeOffsetTests.SubShapes(aResult, ShapeType.Face).Count(f => new FaceSurfaceAdaptor(ShapeCasts.Face(f)).GetType() == SurfaceKind.Sphere));
+        Assert.Equal(0, BRepOffset_MakeOffsetTests.SubShapes(aResult, ShapeKind.Face).Count(f => new FaceSurfaceAdaptor(ShapeCasts.Face(f)).GetType() == SurfaceKind.Sphere));
     }
 }

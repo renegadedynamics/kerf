@@ -36,7 +36,7 @@ public class MassPropertiesTests
 
         // Test radius of gyration (should be sqrt(2/5) * r)
         var expectedRadiusOfGyration = Math.Sqrt(2.0 / 5) * r;
-        Check.AlmostEqual(expectedRadiusOfGyration, sphere.RadiusOfGyration(Axis.X), 5);
+        Check.AlmostEqual(expectedRadiusOfGyration, sphere.RadiusOfGyration(Axis3D.XAxis), 5);
     }
 
     [Fact]
@@ -63,7 +63,7 @@ public class MassPropertiesTests
 
         // Test radius of gyration (should be sqrt(1/6) * side)
         var expectedRadiusOfGyration = Math.Sqrt(1.0 / 6) * side;
-        Check.AlmostEqual(expectedRadiusOfGyration, cube.RadiusOfGyration(Axis.X), 5);
+        Check.AlmostEqual(expectedRadiusOfGyration, cube.RadiusOfGyration(Axis3D.XAxis), 5);
     }
 
     [Fact]
@@ -86,8 +86,8 @@ public class MassPropertiesTests
         // Test radius of gyration (should be sqrt(I/m))
         var expectedRadiusX = Math.Sqrt(expectedInertiaXX / volume);
         var expectedRadiusZ = Math.Sqrt(expectedInertiaZZ / volume);
-        Check.AlmostEqual(expectedRadiusX, cylinder.RadiusOfGyration(Axis.X), 5);
-        Check.AlmostEqual(expectedRadiusZ, cylinder.RadiusOfGyration(Axis.Z), 5);
+        Check.AlmostEqual(expectedRadiusX, cylinder.RadiusOfGyration(Axis3D.XAxis), 5);
+        Check.AlmostEqual(expectedRadiusZ, cylinder.RadiusOfGyration(Axis3D.ZAxis), 5);
     }
 }
 
@@ -115,14 +115,7 @@ public class EmptyShapeMassPropertiesTests
     [Fact]
     public void RadiusOfGyration()
     {
-        var error = Assert.Throws<InvalidOperationException>(() => default(Solid).RadiusOfGyration(Axis.Z));
+        var error = Assert.Throws<InvalidOperationException>(() => default(Solid).RadiusOfGyration(Axis3D.ZAxis));
         Assert.Contains("empty Solid has no radius", error.Message);
-    }
-
-    [Fact]
-    public void Orientation()
-    {
-        var error = Assert.Throws<InvalidOperationException>(() => default(Solid).OrientationAngles);
-        Assert.Contains("empty Solid has no orientation", error.Message);
     }
 }

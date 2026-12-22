@@ -88,7 +88,7 @@ internal sealed class CompBezierSurfacesToBSplineSurface
         // --> in U
         _uKnots.SetValue(1, 0);
         jj = _vKnots.Length() / 2;
-        firstCurve = beziers[1, jj].VIso(0.3);
+        firstCurve = beziers[1, jj].VIsoCurve(0.3);
         firstCurve.D0(0, out p1);
         firstCurve.D0(0.5, out p2);
         firstCurve.D1(1, out p3, out vec);
@@ -105,7 +105,7 @@ internal sealed class CompBezierSurfacesToBSplineSurface
 
         for (ii = 2; ii < _uKnots.Length(); ii++)
         {
-            secondCurve = beziers[ii, jj].VIso(0.3);
+            secondCurve = beziers[ii, jj].VIsoCurve(0.3);
             secondCurve.D1(0, out p1, out vec);
             v2 = vec.Magnitude;
             secondCurve.D0(0.5, out p2);
@@ -148,7 +148,7 @@ internal sealed class CompBezierSurfacesToBSplineSurface
         // --> en V
         _vKnots.SetValue(1, 0);
         ii = _uKnots.Length() / 2;
-        firstCurve = beziers[ii, 1].UIso(0.3);
+        firstCurve = beziers[ii, 1].UIsoCurve(0.3);
         firstCurve.D0(0, out p1);
         firstCurve.D0(0.5, out p2);
         firstCurve.D1(1, out p3, out vec);
@@ -165,7 +165,7 @@ internal sealed class CompBezierSurfacesToBSplineSurface
 
         for (jj = 2; jj < _vKnots.Length(); jj++)
         {
-            secondCurve = beziers[ii, jj].UIso(0.3);
+            secondCurve = beziers[ii, jj].UIsoCurve(0.3);
             secondCurve.D1(0, out p1, out vec);
             v2 = vec.Magnitude;
             secondCurve.D0(0.5, out p2);

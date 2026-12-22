@@ -50,7 +50,7 @@ internal sealed class FaceConnectFixer
     /// <summary>Records that the two faces are to be connected; false if one is null.</summary>
     public bool Add(in Face aFirst, in Face aSecond)
     {
-        if (!aFirst.IsNull && !aSecond.IsNull)
+        if (!aFirst.IsDefault && !aSecond.IsDefault)
         {
             // Process first face
             if (_connected.ContainsKey(aFirst))
@@ -164,7 +164,7 @@ internal sealed class FaceConnectFixer
         for (var itf = new Iterator(result); itf.More(); itf.Next())
         {
             theFace = itf.Value();
-            for (var expe = new Explorer(theFace, ShapeType.Edge); expe.More(); expe.Next())
+            for (var expe = new Explorer(theFace, ShapeKind.Edge); expe.More(); expe.Next())
             {
                 theEdge = expe.Current();
                 if (theFreeEdges.ContainsKey(theEdge))
@@ -338,7 +338,7 @@ internal sealed class FaceConnectFixer
                                 if (sewing_ok)
                                 {
                                     // Kerf: the internal forms (decision 606): the shapes sewn are the ones being built
-                                    if (theSewer.InternalSewedShape().IsNull)
+                                    if (theSewer.InternalSewedShape().IsDefault)
                                     {
                                         sewing_ok = false;
                                     }
@@ -366,7 +366,7 @@ internal sealed class FaceConnectFixer
                                                 if (theSewer.IsModified(theAuxE))
                                                 {
                                                     // Fill map of result edges
-                                                    for (var expe = new Explorer(theSewer.InternalModified(theAuxE), ShapeType.Edge);
+                                                    for (var expe = new Explorer(theSewer.InternalModified(theAuxE), ShapeKind.Edge);
                                                          expe.More();
                                                          expe.Next())
                                                     {
@@ -475,7 +475,7 @@ internal sealed class FaceConnectFixer
                         // Process vertices for replacing
                         dist1 = -1.0;
                         dist2 = -1.0;
-                        for (var expv = new Explorer(theNewW, ShapeType.Vertex); expv.More(); expv.Next())
+                        for (var expv = new Explorer(theNewW, ShapeKind.Vertex); expv.More(); expv.Next())
                         {
                             Vertex theNewVtx = ShapeCasts.Vertex(expv.Current());
                             Point3D theNewPt = Tool.Pnt(theNewVtx);
@@ -596,7 +596,7 @@ internal sealed class FaceConnectFixer
                         Face empFace = ShapeCasts.Face(emptyCopiedFace);
                         for (var itw = new Iterator(newface); itw.More(); itw.Next())
                         {
-                            if (itw.Value().Type != ShapeType.Wire)
+                            if (itw.Value().Type != ShapeKind.Wire)
                             {
                                 continue;
                             }

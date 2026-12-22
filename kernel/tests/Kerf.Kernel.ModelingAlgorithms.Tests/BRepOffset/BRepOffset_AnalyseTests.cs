@@ -14,7 +14,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Engine.Fillets.Data.TypeOfConcavity;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -24,7 +24,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// </summary>
 public class BRepOffset_AnalyseTests
 {
-    private static List<Shape> SubShapes(in Shape theShape, ShapeType theType)
+    private static List<Shape> SubShapes(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -34,7 +34,7 @@ public class BRepOffset_AnalyseTests
     private static Dictionary<TypeOfConcavity, int> Types(Analyse theA, in Shape theShape)
     {
         var aCounts = new Dictionary<TypeOfConcavity, int>();
-        foreach (Shape anE in SubShapes(theShape, ShapeType.Edge))
+        foreach (Shape anE in SubShapes(theShape, ShapeKind.Edge))
         {
             foreach (OffsetInterval anI in theA.Type(ShapeCasts.Edge(anE)))
             {
@@ -71,7 +71,7 @@ public class BRepOffset_AnalyseTests
         anA.Explode(aL, TypeOfConcavity.Convex);
         Assert.Equal(1, aL.Extent());
 
-        Vertex aV = ShapeCasts.Vertex(SubShapes(aBox, ShapeType.Vertex)[0]);
+        Vertex aV = ShapeCasts.Vertex(SubShapes(aBox, ShapeKind.Vertex)[0]);
         Assert.Equal(3, anA.Ancestors(aV).Extent());
         anA.Edges(aV, TypeOfConcavity.Convex, aL);
         Assert.Equal(3, aL.Extent());
@@ -90,7 +90,7 @@ public class BRepOffset_AnalyseTests
         var anA = new Analyse(aShape, 0.01);
         Dictionary<TypeOfConcavity, int> aTypes = Types(anA, aShape);
         Assert.Equal(1, aTypes[TypeOfConcavity.Concave]);
-        Edge aConcave = ShapeCasts.Edge(SubShapes(aShape, ShapeType.Edge).Single(e => anA.Type(ShapeCasts.Edge(e)).First().Type() == TypeOfConcavity.Concave));
+        Edge aConcave = ShapeCasts.Edge(SubShapes(aShape, ShapeKind.Edge).Single(e => anA.Type(ShapeCasts.Edge(e)).First().Type() == TypeOfConcavity.Concave));
         var aC = new EdgeCurveAdaptor(aConcave);
         Point3D aMid = aC.Value(0.5 * (aC.FirstParameter() + aC.LastParameter()));
         Assert.Equal(10.0, aMid.Y, 9);
@@ -109,7 +109,7 @@ public class BRepOffset_AnalyseTests
         anA.Explode(aL, TypeOfConcavity.Tangential);
         Assert.Equal(3, aL.Extent()); // the side band, the top and the bottom
 
-        foreach (Shape anE in SubShapes(aS, ShapeType.Edge))
+        foreach (Shape anE in SubShapes(aS, ShapeKind.Edge))
         {
             NCollection_List<Shape> aFaces = anA.Ancestors(anE);
             Face aF1 = ShapeCasts.Face(aFaces.First()), aF2 = ShapeCasts.Face(aFaces.Last());
@@ -129,7 +129,7 @@ public class BRepOffset_AnalyseTests
         Assert.True(aS.TShape()!.IsFrozen);
         ShapeSnapshot aSnap = ShapeSnapshot.Of(aS);
         var aMap = new Dictionary<Shape, double>(ShapeHasher.Instance);
-        foreach (Shape aF in SubShapes(aS, ShapeType.Face))
+        foreach (Shape aF in SubShapes(aS, ShapeKind.Face))
         {
             if (Tool.Surface(ShapeCasts.Face(aF)) is CylindricalSurface)
             {
@@ -143,11 +143,11 @@ public class BRepOffset_AnalyseTests
         aSnap.AssertUnchanged(aS);
         Assert.True(anA.IsDone);
         Assert.Equal(4, anA.NewFaces().Extent());
-        foreach (Shape anE in SubShapes(aS, ShapeType.Edge))
+        foreach (Shape anE in SubShapes(aS, ShapeKind.Edge))
         {
             if (anA.HasGenerated(anE))
             {
-                Assert.Equal(ShapeType.Face, anA.Generated(anE).Type);
+                Assert.Equal(ShapeKind.Face, anA.Generated(anE).Type);
             }
         }
     }
@@ -157,7 +157,7 @@ public class BRepOffset_AnalyseTests
     {
         Shape aBox = new MakeBox(10, 20, 30).Shape();
         var anA = new Analyse(aBox, 0.01);
-        Edge anE = ShapeCasts.Edge(SubShapes(aBox, ShapeType.Edge)[0]);
+        Edge anE = ShapeCasts.Edge(SubShapes(aBox, ShapeKind.Edge)[0]);
         NCollection_List<Shape> aFaces = anA.Ancestors(anE);
         int aChoice = global::Kerf.Engine.Fillets.ChFi3d.ConcaveSide(new FaceSurfaceAdaptor(ShapeCasts.Face(aFaces.First())),
                                          new FaceSurfaceAdaptor(ShapeCasts.Face(aFaces.Last())), anE,

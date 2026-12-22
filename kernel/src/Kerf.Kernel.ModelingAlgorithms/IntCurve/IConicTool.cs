@@ -45,7 +45,7 @@ internal struct IConicTool : IImpTool
         : this()
     {
         line.Coefficients(out _prm1, out _prm2, out _prm3);
-        _axis = new Frame2D(line.Position, true);
+        _axis = new Frame2D(line.Axis, true);
         _type = global::Kerf.Geometry.CurveKind.Line;
     }
 
@@ -55,8 +55,8 @@ internal struct IConicTool : IImpTool
         _prm1 = elips.MajorRadius;
         _prm2 = elips.MinorRadius;
         _prm3 = Math.Sqrt(_prm1 * _prm1 - _prm2 * _prm2);
-        _axis = elips.Axis;
-        _absToObject = _absToObject.WithTransformation(Constants.OX2d(), _axis.XAxis);
+        _axis = elips.Frame;
+        _absToObject = _absToObject.WithChangeOfCoordinates(Constants.OX2d(), _axis.XAxis);
         _type = Ellipse;
     }
 
@@ -64,20 +64,20 @@ internal struct IConicTool : IImpTool
         : this()
     {
         _prm1 = c.Radius;
-        _axis = c.Axis;
-        _prm2 = _axis.Location.X;
-        _prm3 = _axis.Location.Y;
-        _absToObject = _absToObject.WithTransformation(Constants.OX2d(), _axis.XAxis);
+        _axis = c.Frame;
+        _prm2 = _axis.Origin.X;
+        _prm3 = _axis.Origin.Y;
+        _absToObject = _absToObject.WithChangeOfCoordinates(Constants.OX2d(), _axis.XAxis);
         _type = Circle;
     }
 
     public IConicTool(in Parabola2D p)
         : this()
     {
-        _prm1 = p.Focal;
+        _prm1 = p.FocalLength;
         _prm2 = 4.0 * _prm1;
-        _axis = p.Axis;
-        _absToObject = _absToObject.WithTransformation(Constants.OX2d(), _axis.XAxis);
+        _axis = p.Frame;
+        _absToObject = _absToObject.WithChangeOfCoordinates(Constants.OX2d(), _axis.XAxis);
         _type = Parabola;
     }
 
@@ -86,8 +86,8 @@ internal struct IConicTool : IImpTool
     {
         _prm1 = h.MajorRadius;
         _prm2 = h.MinorRadius;
-        _axis = h.Axis;
-        _absToObject = _absToObject.WithTransformation(Constants.OX2d(), _axis.XAxis);
+        _axis = h.Frame;
+        _absToObject = _absToObject.WithChangeOfCoordinates(Constants.OX2d(), _axis.XAxis);
         _type = Hyperbola;
     }
 

@@ -50,10 +50,10 @@ public sealed class TrimmedCurve2D : BoundedCurve2D
     /// <exception cref="ConstructionErrorException">
     /// C is null, U1 == U2, or (C not periodic) U1 or U2 is outside C's bounds.
     /// </exception>
-    public TrimmedCurve2D(Curve2D curve, double u1, double u2, bool sense = true, bool adjustPeriodic = true)
+    public TrimmedCurve2D(Curve2D curve, double start, double end, bool keepDirection = true, bool adjustPeriodic = true)
     {
-        _uTrim1 = u1;
-        _uTrim2 = u2;
+        _uTrim1 = start;
+        _uTrim2 = end;
         if (curve is null)
         {
             throw Refusal.Argument(new ConstructionErrorException("Geom2d_TrimmedCurve:: C is null"));
@@ -64,7 +64,7 @@ public sealed class TrimmedCurve2D : BoundedCurve2D
         Curve2D basis = curve is TrimmedCurve2D t ? t._basisCurve : curve;
         _basisShared = basis.IsFrozen;
         _basisCurve = _basisShared ? basis : (Curve2D)basis.Copy();
-        SetTrim(u1, u2, sense, adjustPeriodic);
+        SetTrim(start, end, keepDirection, adjustPeriodic);
     }
 
     // Kerf: the basis curve may have been handed out (and frozen) by BasisCurve(); copy it before changing it.
@@ -89,7 +89,7 @@ public sealed class TrimmedCurve2D : BoundedCurve2D
     }
 
     /// <summary>The basis curve's reversed parameter of U.</summary>
-    public sealed override double ReversedParameter(double u) => _basisCurve.ReversedParameter(u);
+    public sealed override double ReversedParameter(double parameter) => _basisCurve.ReversedParameter(parameter);
 
     /// <summary>Changes the trim parameters, as the constructor sets them.</summary>
     /// <exception cref="ConstructionErrorException">
@@ -155,10 +155,10 @@ public sealed class TrimmedCurve2D : BoundedCurve2D
     }
 
     /// <summary>A copy with the trim parameters U1 and U2 (see the constructor).</summary>
-    public TrimmedCurve2D WithTrim(double u1, double u2, bool sense = true, bool adjustPeriodic = true)
+    public TrimmedCurve2D WithTrim(double start, double end, bool keepDirection = true, bool adjustPeriodic = true)
     {
         TrimmedCurve2D copy = (TrimmedCurve2D)Copy();
-        copy.SetTrim(u1, u2, sense, adjustPeriodic);
+        copy.SetTrim(start, end, keepDirection, adjustPeriodic);
         return copy;
     }
 
@@ -226,7 +226,7 @@ public sealed class TrimmedCurve2D : BoundedCurve2D
                     return true;
                 }
             }
-            return Value(FirstParameter).SquareDistanceTo(Value(LastParameter))
+            return Value(FirstParameter).DistanceSquaredTo(Value(LastParameter))
                    <= global::Kerf.Engine.Foundation.Precision.Computational();
         }
     }

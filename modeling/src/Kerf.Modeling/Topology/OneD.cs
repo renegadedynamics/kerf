@@ -10,7 +10,7 @@ internal static class OneD
     /// <summary>The wires made by connecting edges end to end within <paramref name="tolerance"/>.</summary>
     internal static ShapeList<Wire> EdgesToWires(IEnumerable<Edge> edges, double tolerance = 1e-6)
     {
-        var wiresOut = HealingOperations.ConnectEdges(edges.Where(e => !e.IsEmpty).Select(e => e), tolerance, shared: false);
+        var wiresOut = HealingOperations.ConnectEdges(edges.Where(e => !e.IsEmpty).Select(e => e), tolerance, edgesShareVertices: false).ValueOrFailure();
         return new ShapeList<Wire>(wiresOut.Select(w => w));
     }
 
@@ -37,7 +37,7 @@ internal static class OneD
                 {
                     sum = JoinedWire(summandEdges, [], brought);
                 }
-                catch (Exception e) when (e is ArgumentException or InvalidOperationException || Failures.IsKernelFailure(e))
+                catch (Exception e) when (e is ArgumentException or InvalidOperationException || Failures.IsFailure(e))
                 {
                     sum = summands[0].Fuse(summands.Skip(1));
                     if (sum.History is { } record)
@@ -51,7 +51,7 @@ internal static class OneD
             {
                 sum = JoinedWire([.. self.Edges(), .. summandEdges], [self], brought);
             }
-            catch (Exception e) when (e is ArgumentException or InvalidOperationException || Failures.IsKernelFailure(e))
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException || Failures.IsFailure(e))
             {
                 sum = self.Fuse(summands);
             }
@@ -69,8 +69,9 @@ internal static class OneD
     }
 
     /// <summary>See <c>Edge.ConnectedEdges</c>.</summary>
-    internal static ShapeList<Edge> ConnectedEdges(Edge edge, Shape parent, ContinuityLevel continuity = ContinuityLevel.C0)
+    internal static ShapeList<Edge> ConnectedEdges(Edge edge, Shape parent, Continuity continuity = Continuity.C0)
     {
+        ContinuityLevels.Checked(continuity, nameof(continuity));
         if (parent.IsEmpty)
             throw new ArgumentException("edge has no valid parent");
         if (edge.IsEmpty)
@@ -88,11 +89,11 @@ internal static class OneD
             if (given.IsSame(other))
                 continue;
             var otherEdge = (Edge)other;
-            var common = VertexExtensions.CommonVertex(given, otherEdge);
+            var common = given.FindCommonVertex(otherEdge) ?? default;
             if (common.IsEmpty)
                 continue;
-            var level = ContinuityLevel.C0;
-            if (continuity > ContinuityLevel.C0 && MeetsSmoothly(given, otherEdge))
+            var level = Continuity.C0;
+            if (continuity > Continuity.C0 && MeetsSmoothly(given, otherEdge))
             {
                 // The kernel grades continuity only of edges that run on one into the other (one ends where the next starts),
                 // so two smooth edges that both end at the vertex read as a corner (Swarf's request 20): graded both ways,
@@ -100,12 +101,12 @@ internal static class OneD
                 var u1 = given.ParameterOf(common);
                 var u2 = otherEdge.ParameterOf(common);
                 var actual = (Continuity)Math.Max(
-                    (int)given.ToCurve().ContinuityWith(otherEdge.ToCurve(), u1, u2, Constants.Tolerance, Constants.Tolerance),
-                    (int)given.ToCurve().ContinuityWith(((Edge)otherEdge.Reversed()).ToCurve(), u1, u2, Constants.Tolerance, Constants.Tolerance));
+                    (int)given.ToCurve().ContinuityWith(otherEdge.ToCurve(), u1, u2, Constants.Tolerance, Angle.FromRadians(Constants.Tolerance)),
+                    (int)given.ToCurve().ContinuityWith(((Edge)otherEdge.Reversed()).ToCurve(), u1, u2, Constants.Tolerance, Angle.FromRadians(Constants.Tolerance)));
                 level = actual switch
                 {
-                    Continuity.C0 or Continuity.G1 or Continuity.C1 => ContinuityLevel.C1,
-                    _ => ContinuityLevel.C2,
+                    Continuity.C0 or Continuity.G1 or Continuity.C1 => Continuity.C1,
+                    _ => Continuity.C2,
                 };
             }
             if (level >= continuity && !connected.Any(c => c.IsSame(other)))
@@ -128,16 +129,16 @@ internal static class OneD
         if (a.IsSame(b))
             throw new ArgumentException("The two edges are the same edge.");
         bool shared = false;
-        foreach (var va in a.Explore<Vertex>())
+        foreach (var va in a.SubShapes<Vertex>())
         {
-            if (!b.Explore<Vertex>().Any(vb => vb.IsSame(va)))
+            if (!b.SubShapes<Vertex>().Any(vb => vb.IsSame(va)))
                 continue;
             shared = true;
             var point = va.Point;
             var leavingA = Leaving(a, point);
             var leavingB = Leaving(b, point);
             // Smooth here if some way off along one is straight back along the other
-            if (!leavingA.Any(la => leavingB.Any(lb => la.AngleTo(-lb) <= Constants.Tolerance)))
+            if (!leavingA.Any(la => leavingB.Any(lb => la.AngleTo(-lb).Radians <= Constants.Tolerance)))
                 return false;
         }
         return shared;
@@ -167,14 +168,14 @@ internal static class OneD
             throw new ArgumentException("Can't explore from an empty edge");
         if (parent.IsEmpty)
             throw new InvalidOperationException("edge has no valid parent");
-        var graph = ShapeGraph.Build(parent);
-        // The graph keys on TShape and Location, so a moved edge isn't found by Contains
-        var parentEdge = TopoUtil.FindSame(edge.AsShape(), graph.All(ShapeType.Edge));
+        var graph = ShapeGraph.Of(parent);
+        // The graph keys on TShape and Placement, so a moved edge isn't found by Contains
+        var parentEdge = TopoUtil.FindSame(edge.AsShape(), graph.OfType(ShapeKind.Edge));
         if (parentEdge is null)
             return [];
         var relocation = TopoUtil.RelocationBetween(parentEdge.Value, edge.AsShape());
         // Each face once, in the order exploration first meets it
-        var faces = graph.Ancestors(parentEdge.Value, ShapeType.Face);
+        var faces = graph.Ancestors(parentEdge.Value, ShapeKind.Face);
         return [.. faces.Select(f => (Face)f.Moved(relocation))];
     }
 
@@ -182,7 +183,7 @@ internal static class OneD
     internal static bool IsSeamOf(Edge edge, Face face)
     {
         int count = 0;
-        foreach (var current in face.Explore<Edge>())
+        foreach (var current in face.SubShapes<Edge>())
             if (current.IsSame(edge))
                 count++;
         return count > 1;
@@ -191,7 +192,7 @@ internal static class OneD
     /// <summary>The edge with the orientation it has in the face's boundary.</summary>
     private static Edge AsBoundedBy(Face face, Edge edge)
     {
-        foreach (var current in face.Explore<Edge>())
+        foreach (var current in face.SubShapes<Edge>())
             if (current.IsSame(edge))
                 return current;
         throw new ArgumentException("edge is not on the face");
@@ -207,15 +208,15 @@ internal static class OneD
                                                 int samples = 7, double sinTolerance = 1e-4)
     {
         var curve = edge.ToCurve();
-        double first = curve.Range.Min, last = curve.Range.Max;
-        edge.TryGetCurveOnFace(face1, out var pcurve1, out _);
-        edge.TryGetCurveOnFace(face2, out var pcurve2, out _);
+        double first = curve.Range.Minimum, last = curve.Range.Maximum;
+        Curve2D? pcurve1 = edge.CurveOnFace(face1).ValueOrFailure()?.Curve;
+        Curve2D? pcurve2 = edge.CurveOnFace(face2).ValueOrFailure()?.Curve;
         bool reversedInFace2 = AsBoundedBy(face2, edge).Orientation == Orientation.Reversed;
         var kinds = new HashSet<Convexity>();
         for (int i = 0; i < samples; i++)
         {
             var param = first + (last - first) * (i + 0.5) / samples;
-            var tangent = curve.Derivatives(param, 1).D1;
+            var tangent = curve.Derivatives(param, 1).FirstDerivative;
             var uv1 = pcurve1!.Evaluate(param);
             var uv2 = pcurve2!.Evaluate(param);
             var normal1 = TopoUtil.FaceNormalVector(face1, uv1.X, uv1.Y);
@@ -225,7 +226,7 @@ internal static class OneD
             tangent = tangent.Normalized();
             normal1 = normal1.Normalized();
             normal2 = normal2.Normalized();
-            var cross = normal1.Crossed(normal2);
+            var cross = normal1.Cross(normal2);
             if (cross.Magnitude < sinTolerance)
             {
                 kinds.Add(Convexity.Smooth);
@@ -233,7 +234,7 @@ internal static class OneD
             }
             if (reversedInFace2)
                 tangent = tangent.Reversed();
-            var intoFace2 = normal2.Crossed(tangent);
+            var intoFace2 = normal2.Cross(tangent);
             kinds.Add(intoFace2.Dot(normal1) < 0 ? Convexity.Convex : Convexity.Concave);
         }
         if (kinds.Count == 0)
@@ -254,7 +255,7 @@ internal static class OneD
     /// </summary>
     internal static Wire JoinedWire(IReadOnlyList<Edge> edges, IEnumerable<Shape> before, IEnumerable<Shape> brought)
     {
-        var wire = Wire.Make(edges);
+        var wire = WireExtensions.MakeWireOrEmpty(edges);
         var history = new List<ShapeHistoryEntry>();
         var placed = wire.Edges();
         var midpoints = placed.Select(e => e.PositionAt(0.5)).ToList();
@@ -276,10 +277,10 @@ internal static class OneD
     /// <summary>Records the vertices of a rebuilt edge as modified from those at the same points.</summary>
     internal static void RecordMatchingVertices(List<ShapeHistoryEntry> history, Shape source, Shape placed)
     {
-        var placedVertices = ModelHistory.TrackedSubshapes([placed]).Where(v => v.Type == ShapeType.Vertex).ToList();
+        var placedVertices = ModelHistory.TrackedSubshapes([placed]).Where(v => v.Type == ShapeKind.Vertex).ToList();
         foreach (var old in ModelHistory.TrackedSubshapes([source]))
         {
-            if (old.Type != ShapeType.Vertex)
+            if (old.Type != ShapeKind.Vertex)
                 continue;
             var oldPoint = ((Vertex)old).Point;
             foreach (var @new in placedVertices)
@@ -323,29 +324,29 @@ internal static class OneD
     /// <see cref="Shape1DExtensions"/>' <c>Offset2D</c>, with the kernel's warnings handed to <paramref name="warn"/>: the public
     /// method raises them, and a taper, which offsets each wire many times to measure its loft, keeps the worst.
     /// </summary>
-    internal static IShape1D Offset2D(IShape1D self, double distance, Kind kind, Side side, bool closed, Plane? plane, bool asBSpline,
+    internal static IShape1D Offset2D(IShape1D self, double distance, JoinKind kind, Side side, bool closed, Frame3D? plane, bool asBSpline,
                                       Action<Diagnostic> warn)
     {
         var join = kind switch
         {
-            Kind.Arc => JoinKind.Arc,
-            Kind.Intersection => JoinKind.Intersection,
-            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "An offset's kind is Kind.Arc or Kind.Intersection."),
+            JoinKind.Arc => JoinKind.Arc,
+            JoinKind.Intersection => JoinKind.Intersection,
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "An offset's kind is JoinKind.Arc or JoinKind.Intersection."),
         };
         var line = TopoUtil.AsWire(self);
         var lineEdges = line.Edges();
         var start = line.PositionAt(0);
         var tangent = line.TangentAt(0);
-        var startAxis = new Axis(start, tangent);
-        bool isStraight = lineEdges.All(e => e.GeomType == GeomType.Line
-                                             && new Axis(e.PositionAt(0), e.TangentAt(0)).IsCoaxial(startAxis));
+        var startAxis = Axis3D.Through(start, tangent);
+        bool isStraight = lineEdges.All(e => e.GeometryKind == GeometryKind.Line
+                                             && Axis3D.Through(e.PositionAt(0), e.TangentAt(0)).IsCoaxial(startAxis, Constants.AngularTolerance, 1e-5));
 
         // The normal of the plane of the offset: the curve fixes the plane but not which way its normal points (and a
-        // straight one doesn't fix the plane), so both are settled by the curve's location, or failing that Plane.XY
-        Vector3D[] references = [self.Location.ZAxis.Direction, lineEdges[0].Location.ZAxis.Direction, new Vector3D(0, 0, 1)];
+        // straight one doesn't fix the plane), so both are settled by the curve's placement, or failing that Frame3D.XY
+        Vector3D[] references = [Axis3D.Through(self.Placement.Frame.Origin, self.Placement.Frame.ZDirection).Direction, Axis3D.Through(lineEdges[0].Placement.Frame.Origin, lineEdges[0].Placement.Frame.ZDirection).Direction, new Vector3D(0, 0, 1)];
         Vector3D? normal = null;
         if (plane is not null)
-            normal = plane.ZDir;
+            normal = plane.Value.ZDirection;
         else if (isStraight)
         {
             foreach (var r in references)
@@ -357,9 +358,9 @@ internal static class OneD
         }
         else if (line.CommonPlane() is { } own)
         {
-            normal = own.ZDir;
+            normal = own.ZDirection;
             foreach (var r in references)
-                if (Math.Abs(own.ZDir.Dot(r)) > 1 - Constants.Tolerance)
+                if (Math.Abs(own.ZDirection.Dot(r)) > 1 - Constants.Tolerance)
                 {
                     normal = r;
                     break;
@@ -382,12 +383,12 @@ internal static class OneD
 
         // Avoiding a bug when the wire contains a single edge
         Wire topoWire = lineEdges.Count == 1
-            ? Wire.Make([lineEdges[0].Trim(0.0, 0.5), lineEdges[0].Trim(0.5, 1.0)])
+            ? WireExtensions.MakeWireOrEmpty([lineEdges[0].Trim(0.0, 0.5), lineEdges[0].Trim(0.5, 1.0)])
             : line;
         var options = new Offset2DOptions { Join = join };
         // A straight line has no plane of its own to offset within
         var offsetted = isStraight && normal is { } sn
-            ? topoWire.Offset2D(signedDistance, ShapeExtensions.MakePlaneFace(new Plane(start, zDir: sn)), options)
+            ? topoWire.Offset2D(signedDistance, ShapeExtensions.MakePlaneFace(Frame3D.At(start, zDirection: sn)), options)
             : topoWire.Offset2D(signedDistance, options);
         if (!offsetted.TryGetValue(out var built))
             throw Failures.Expected(ModelingDiagnostics.OffsetFailed, $"The offset by {Formatting.Number(distance)} in the plane failed.",
@@ -416,11 +417,11 @@ internal static class OneD
             // Remove the end arcs
             Point3D[] endpoints = [line.PositionAt(0), line.PositionAt(1)];
             var offsetEdges = offsetWire.Edges().Where(
-                e => !(e.GeomType == GeomType.Circle && endpoints.Any(pt => (e.ArcCenter!.Value - pt).Magnitude < Constants.Tolerance))).ToShapeList();
+                e => !(e.GeometryKind == GeometryKind.Circle && endpoints.Any(pt => (e.ArcCenter!.Value - pt).Magnitude < Constants.Tolerance))).ToShapeList();
             var wires = OneD.EdgesToWires(offsetEdges);
             if (normal is null)
             {
-                var angles = wires.Select(w => line.TangentAt(0).GetSignedAngle(w.PositionAt(0.5) - line.PositionAt(0))).ToList();
+                var angles = wires.Select(w => line.TangentAt(0).SignedAngleTo(w.PositionAt(0.5) - line.PositionAt(0), new Vector3D(0, 0, -1)).Degrees).ToList();
                 offsetWire = side == Side.Left ? wires[angles[0] > angles[1] ? 1 : 0] : wires[angles[0] <= angles[1] ? 1 : 0];
             }
             else
@@ -447,10 +448,10 @@ internal static class OneD
                 var end1 = offsetWire.PositionAt(1);
                 Edge edge0, edge1;
                 if ((self0 - end0).Magnitude - Math.Abs(distance) <= Constants.Tolerance)
-                    (edge0, edge1) = (Edge.MakeLine(self0, end0), Edge.MakeLine(self1, end1));
+                    (edge0, edge1) = (ShapeBuilders.LineEdge(self0, end0), ShapeBuilders.LineEdge(self1, end1));
                 else
-                    (edge0, edge1) = (Edge.MakeLine(self0, end1), Edge.MakeLine(self1, end0));
-                offsetWire = Wire.Make([.. line.Edges(), .. offsetWire.Edges(), edge0, edge1]);
+                    (edge0, edge1) = (ShapeBuilders.LineEdge(self0, end1), ShapeBuilders.LineEdge(self1, end0));
+                offsetWire = WireExtensions.MakeWireOrEmpty([.. line.Edges(), .. offsetWire.Edges(), edge0, edge1]);
             }
         }
         var result = offsetWire.Edges();
@@ -464,20 +465,20 @@ internal static class OneD
     internal static Wire OffsetCurvesToBSplines(Wire wire)
     {
         var edges = wire.Edges();
-        if (edges.All(e => e.GeomType != GeomType.Offset))
+        if (edges.All(e => e.GeometryKind != GeometryKind.Offset))
             return wire;
         var fitted = new List<Edge>();
         foreach (var edge in edges)
         {
-            if (edge.GeomType != GeomType.Offset)
+            if (edge.GeometryKind != GeometryKind.Offset)
             {
                 fitted.Add(edge);
                 continue;
             }
             var adaptor = edge.AsCurve();
-            // Fit only the part of the offset curve the edge uses, as it lies before the edge's location
+            // Fit only the part of the offset curve the edge uses, as it lies before the edge's placement
             edge.TryGetLocalCurve(out var curve, out _, out _);
-            var trimmed = new TrimmedCurve3D(curve!, adaptor.Range.Min, adaptor.Range.Max);
+            var trimmed = new TrimmedCurve3D(curve!, adaptor.Range.Minimum, adaptor.Range.Maximum);
             // GeomConvert_ApproxCurve within a tenth of the tolerance
             var options = new ConversionOptions
             {
@@ -493,10 +494,10 @@ internal static class OneD
             var made = Failures.Get(Edge.FromCurve(spline), () => "edge");
             // The curve is stored without the placement or direction of its edge
             var placed = made.Located(edge.Placement);
-            fitted.Add((Edge)placed.Oriented(edge.Orientation));
+            fitted.Add(placed.Oriented(edge.Orientation));
         }
         // The edges came from the wire with its direction applied, so the new wire winds the same way
-        return Wire.Make(fitted);
+        return WireExtensions.MakeWireOrEmpty(fitted);
     }
 }
 
@@ -509,23 +510,36 @@ public static partial class Shape1DExtensions
         /// </summary>
         /// <remarks>
         /// Left and right are those of someone travelling along the curve from its start, the plane's normal pointing up. The
-        /// plane is <paramref name="plane"/> if given, else the one the curve lies in, with its normal taken from the curve's
-        /// location or from Plane.XY where one of them matches; a straight curve lies in many planes, and that of its location
-        /// is used if the line is in it, then Plane.XY. The offset of a line is a line and of a circle a circle; other curves
+        /// plane is <paramref name="frame"/> if given, else the one the curve lies in, with its normal taken from the curve's
+        /// placement or from Frame3D.XY where one of them matches; a straight curve lies in many planes, and that of its placement
+        /// is used if the line is in it, then Frame3D.XY. The offset of a line is a line and of a circle a circle; other curves
         /// offset into offset curves, which are replaced by B-splines unless <paramref name="asBSpline"/> is false.
         /// </remarks>
         /// <param name="distance">How far to offset.</param>
         /// <param name="kind">The transition at corners.</param>
         /// <param name="side">Which side to offset to.</param>
         /// <param name="closed">For one side of an open curve, close the offset back to the curve.</param>
-        /// <param name="plane">The plane of the offset.</param>
+        /// <param name="frame">The plane of the offset.</param>
         /// <param name="asBSpline">Replace offset curves by B-splines.</param>
         /// <returns>An edge, or a wire.</returns>
-        public IShape1D Offset2D(double distance, Kind kind = Kind.Arc, Side side = Side.Both, bool closed = true, Plane? plane = null,
+        public IShape1D Offset2D(double distance, JoinKind kind = JoinKind.Arc, Side side = Side.Both, bool closed = true, Frame3D? frame = null,
                                 bool asBSpline = true)
         {
-            return OneD.Offset2D(self, distance, kind, side, closed, plane, asBSpline, Warnings.Warn);
+            return OneD.Offset2D(self, distance, kind, side, closed, frame, asBSpline, WarningLog.Raise);
         }
     }
 
+}
+
+/// <summary>
+/// The continuity levels the modeling layer takes, C0, C1 and C2, of the kernel's <see cref="Continuity"/> (before 0.11,
+/// Kerf.Modeling's own <c>ContinuityLevel</c>, whose numbers differed: C1 was 1, now 2). G1, G2, C3 and CN are refused.
+/// </summary>
+internal static class ContinuityLevels
+{
+    /// <exception cref="ArgumentOutOfRangeException">Not C0, C1 or C2.</exception>
+    internal static Continuity Checked(Continuity continuity, string name) =>
+        continuity is Continuity.C0 or Continuity.C1 or Continuity.C2
+            ? continuity
+            : throw new ArgumentOutOfRangeException(name, continuity, "The modeling layer takes C0, C1 or C2 here.");
 }

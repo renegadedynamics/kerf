@@ -11,7 +11,7 @@ using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Engine.Geometry.IsoType;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -46,7 +46,7 @@ public class BRepGPropKnownAnswerTests
 
     private static Placement RigidLocation()
     {
-        Transform3D aR = Transform3D.Rotation(new Axis3D(new Point3D(1, -2, 0.5), new Direction3D(1, 2, 3)), 0.7);
+        Transform3D aR = Transform3D.Rotation(new Axis3D(new Point3D(1, -2, 0.5), new Direction3D(1, 2, 3)), Angle.FromRadians(0.7));
         return new Placement(Transform3D.Translation(new Vector3D(4, -1, 2)).Multiplied(aR));
     }
 
@@ -93,7 +93,7 @@ public class BRepGPropKnownAnswerTests
     public void Located_box_moves_its_centre_and_turns_its_inertia()
     {
         Placement aLoc = RigidLocation();
-        Transform3D aT = aLoc.Transformation;
+        Transform3D aT = aLoc.Transform;
         Shape aBox = TestShapes.Frozen(TestShapes.Box(2, 3, 4));
         Shape aMoved = aBox.MovedAny(aLoc);
 
@@ -101,7 +101,7 @@ public class BRepGPropKnownAnswerTests
         Properties aV = MassPropertiesBuilder.VolumeProperties(aMoved);
         Assert.Equal(24.0, aV.Mass(), 1e-11);
         AssertPnt(aRef.CentreOfMass().Transformed(aT), aV.CentreOfMass(), 1e-11);
-        Matrix3x3 aR = aT.VectorialPart;
+        Matrix3x3 aR = aT.LinearPart;
         AssertMat(aR.Multiplied(aRef.MatrixOfInertia()).Multiplied(aR.Transposed()), aV.MatrixOfInertia(), 1e-9);
 
         Assert.Equal(52.0, MassPropertiesBuilder.SurfaceProperties(aMoved).Mass(), 1e-11);
@@ -145,7 +145,7 @@ public class BRepGPropKnownAnswerTests
         Properties aV = MassPropertiesBuilder.VolumeProperties(aC);
         Assert.Equal(18.0, aV.Mass(), 1e-11);
         var aC0 = new Point3D(0.5, 1, 1.5);
-        Xyz anExpected = (aC0.XYZ() + aC0.Transformed(aL1.Transformation).XYZ() + aC0.Transformed(aL2.Transformation).XYZ()) / 3.0;
+        Xyz anExpected = (aC0.XYZ() + aC0.Transformed(aL1.Transform).XYZ() + aC0.Transformed(aL2.Transform).XYZ()) / 3.0;
         AssertPnt(new Point3D(anExpected), aV.CentreOfMass(), 1e-11);
 
         // the same as adding the instances one by one
@@ -407,8 +407,8 @@ public class BRepGPropKnownAnswerTests
         Placement aLoc = RigidLocation();
         Properties aVL = MassPropertiesBuilder.VolumeProperties(aMeshed.MovedAny(aLoc), false, false, true);
         Assert.Equal(6.0, aVL.Mass(), 1e-11);
-        AssertPnt(new Point3D(0.5, 1, 1.5).Transformed(aLoc.Transformation), aVL.CentreOfMass(), 1e-11);
-        Matrix3x3 aR = aLoc.Transformation.VectorialPart;
+        AssertPnt(new Point3D(0.5, 1, 1.5).Transformed(aLoc.Transform), aVL.CentreOfMass(), 1e-11);
+        Matrix3x3 aR = aLoc.Transform.LinearPart;
         AssertMat(aR.Multiplied(aV.MatrixOfInertia()).Multiplied(aR.Transposed()), aVL.MatrixOfInertia(), 1e-9);
 
         var aScale = new Placement(Transform3D.Scale(new Point3D(1, 1, 1), 2.0));
@@ -558,7 +558,7 @@ public class BRepGPropKnownAnswerTests
         aB.MakeWire(ref aW);
         Edge anInternal = TestShapes.Edge(new Point3D(0.2, 0.2, 0), new Point3D(0.8, 0.8, 0));
         aB.Add(aW, anInternal.Oriented(Internal));
-        for (var anExp = new Explorer(aSquare, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aSquare, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             aB.Add(aW, anExp.Current());
         }
@@ -636,7 +636,7 @@ public class BRepGPropKnownAnswerTests
         Assert.Equal(2 * Math.PI * 2.0 * 12.0, aProps.Mass(), 1e-8);
         AssertPnt(new Point3D(1, 2, 6), aProps.CentreOfMass(), 1e-8);
 
-        var aCone = new ConicalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Math.PI / 6, 1.0);
+        var aCone = new ConicalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Angle.FromRadians(Math.PI / 6), 1.0);
         Face aCF = BRepGPropTestShapes.NaturalFace(new TrimmedSurface(aCone, 0.0, 2 * Math.PI, 0.5, 4.0));
         var aCKnots = new NCollection_Array1<double>(1, new FaceIntegrand(aCF).SVIntSubs() + 1);
         new FaceIntegrand(aCF).VKnots(aCKnots);

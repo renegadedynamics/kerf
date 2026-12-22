@@ -71,12 +71,12 @@ public class Geom_OffsetSurfacePortTests
         EngineAssert.Throws<ImmutableObjectException>(() => anOff.Transform(new Transform3D()));
         EngineAssert.Throws<ImmutableObjectException>(() => anOff.ClearEvalRepresentation());
 
-        OffsetSurface aCopy = anOff.WithOffsetValue(2.0);
+        OffsetSurface aCopy = anOff.WithOffset(2.0);
         Assert.False(aCopy.IsFrozen);
         Assert.Equal(2.0, aCopy.Offset);
         Assert.Equal(1.0, anOff.Offset);
         Assert.True(aCopy.HasEvalRepresentation); // the equivalent cylinder of radius 4
-        Assert.Equal(4.0, ((CylindricalSurface)aCopy.Surface()!).Radius);
+        Assert.Equal(4.0, ((CylindricalSurface)aCopy.EquivalentSurface()!).Radius);
 
         OffsetSurface aNoRep = anOff.WithoutEvalRepresentation();
         Assert.False(aNoRep.HasEvalRepresentation);
@@ -84,14 +84,14 @@ public class Geom_OffsetSurfacePortTests
 
         OffsetSurface aRebased = anOff.WithBasisSurface(Dome());
         Assert.IsType<BSplineSurface>(aRebased.BasisSurface);
-        Assert.Null(aRebased.Surface());
+        Assert.Null(aRebased.EquivalentSurface());
     }
 
     [Fact]
     public void ZeroOffset_Surface_Is_The_Frozen_Basis()
     {
         OffsetSurface anOff = new(Cylinder(), 0.0);
-        Surface? anEquiv = anOff.Surface();
+        Surface? anEquiv = anOff.EquivalentSurface();
         Assert.Same(anOff.BasisSurface, anEquiv);
         Assert.True(anEquiv!.IsFrozen);
     }
@@ -107,7 +107,7 @@ public class Geom_OffsetSurfacePortTests
         Assert.IsType<CylindricalSurface>(aBasis.BasisSurface);
         anOuter.ParameterBounds(out double aU1, out double aU2, out double aV1, out double aV2);
         Assert.Equal((0.5, 2.0, -1.0, 3.0), (aU1, aU2, aV1, aV2));
-        Assert.Equal(2.75, ((CylindricalSurface)((TrimmedSurface)anOuter.Surface()!).BasisSurface).Radius);
+        Assert.Equal(2.75, ((CylindricalSurface)((TrimmedSurface)anOuter.EquivalentSurface()!).BasisSurface).Radius);
     }
 
     [Fact]

@@ -30,7 +30,7 @@ public sealed class CircleCurve2D : ConicCurve2D
     public CircleCurve2D(in Circle2D circle)
     {
         _radius = circle.Radius;
-        _pos = circle.Axis;
+        _pos = circle.Frame;
     }
 
     /// <summary>
@@ -38,14 +38,14 @@ public sealed class CircleCurve2D : ConicCurve2D
     /// counterclockwise).
     /// </summary>
     /// <exception cref="ConstructionErrorException">Radius &lt; 0.</exception>
-    public CircleCurve2D(in Axis2D axis, double radius, bool sense = true)
+    public CircleCurve2D(in Axis2D axis, double radius, bool counterclockwise = true)
     {
         _radius = radius;
         if (!(radius >= 0.0))
         {
             throw Refusal.Argument(new ConstructionErrorException());
         }
-        _pos = new Frame2D(axis, sense);
+        _pos = new Frame2D(axis, counterclockwise);
     }
 
     /// <summary>The circle of radius Radius in the coordinate system A.</summary>
@@ -64,7 +64,7 @@ public sealed class CircleCurve2D : ConicCurve2D
     {
         CheckMutable();
         _radius = c.Radius;
-        _pos = c.Axis;
+        _pos = c.Frame;
     }
 
     internal void SetRadius(double r)
@@ -84,7 +84,7 @@ public sealed class CircleCurve2D : ConicCurve2D
     public Circle2D Circle => new Circle2D(_pos, _radius);
 
     /// <summary>2*PI - U.</summary>
-    public sealed override double ReversedParameter(double u) => (2.0 * M_PI - u);
+    public sealed override double ReversedParameter(double parameter) => (2.0 * M_PI - parameter);
 
     /// <summary>0.</summary>
     public sealed override double Eccentricity => 0.0;
@@ -154,10 +154,10 @@ public sealed class CircleCurve2D : ConicCurve2D
 
     /// <summary>A copy of radius R.</summary>
     /// <exception cref="ConstructionErrorException">R &lt; 0.</exception>
-    public CircleCurve2D WithRadius(double r)
+    public CircleCurve2D WithRadius(double radius)
     {
         CircleCurve2D copy = (CircleCurve2D)Copy();
-        copy.SetRadius(r);
+        copy.SetRadius(radius);
         return copy;
     }
 }

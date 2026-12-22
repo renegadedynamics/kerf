@@ -148,8 +148,8 @@ public class ProvedBoundsTests(ITestOutputHelper output)
     // it), laid over the range by whole periods, added to a grid's box
     private static (double[] Lo, double[] Hi) Seeded((double[] Lo, double[] Hi) box, BSplineSurface s, double u1, double u2, double v1, double v2)
     {
-        var us = Abscissae(s.IsUPeriodic ? s.WithUNotPeriodic() : s, alongU: true, u1, u2, s.IsUPeriodic ? s.UPeriod : 0);
-        var vs = Abscissae(s.IsVPeriodic ? s.WithVNotPeriodic() : s, alongU: false, v1, v2, s.IsVPeriodic ? s.VPeriod : 0);
+        var us = Abscissae(s.IsUPeriodic ? s.WithUNonPeriodic() : s, alongU: true, u1, u2, s.IsUPeriodic ? s.UPeriod : 0);
+        var vs = Abscissae(s.IsVPeriodic ? s.WithVNonPeriodic() : s, alongU: false, v1, v2, s.IsVPeriodic ? s.VPeriod : 0);
         foreach (double u in us)
         {
             foreach (double v in vs)

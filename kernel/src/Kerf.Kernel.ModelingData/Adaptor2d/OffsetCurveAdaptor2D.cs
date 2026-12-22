@@ -393,7 +393,7 @@ internal class OffsetCurveAdaptor2D : Curve2DAdaptorBase
             {
                 Circle2D c1 = _curve!.Circle();
                 double radius = c1.Radius;
-                Frame2D axes = c1.Axis;
+                Frame2D axes = c1.Frame;
                 Direction2D xd = axes.XDirection;
                 Direction2D yd = axes.YDirection;
                 double crossed = xd.X * yd.Y - xd.Y * yd.X;

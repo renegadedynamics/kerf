@@ -170,14 +170,14 @@ internal class RemoveFeaturesAlgorithm : BuilderShape
         _shape = _inputShape;
 
         // Check the type of input shape
-        ShapeType type = _inputShape.Type;
+        ShapeKind type = _inputShape.Type;
 
-        if (type == ShapeType.Solid || type == ShapeType.CompSolid)
+        if (type == ShapeKind.Solid || type == ShapeKind.CompositeSolid)
         {
             return; // OK
         }
 
-        if (type == ShapeType.Compound)
+        if (type == ShapeKind.Compound)
         {
             NCollection_List<Shape> shapes = new();
             HashSet<Shape> mFence = new(ShapeHasher.Instance);
@@ -197,7 +197,7 @@ internal class RemoveFeaturesAlgorithm : BuilderShape
             for (; it.More(); it.Next())
             {
                 Shape s = it.Value();
-                if (s.Type == ShapeType.Solid || s.Type == ShapeType.CompSolid)
+                if (s.Type == ShapeKind.Solid || s.Type == ShapeKind.CompositeSolid)
                 {
                     solids.Append(s);
                 }
@@ -260,7 +260,7 @@ internal class RemoveFeaturesAlgorithm : BuilderShape
         for (; it.More(); it.Next(), ps.Next())
         {
             Shape s = it.Value();
-            Explorer expF = new(s, ShapeType.Face);
+            Explorer expF = new(s, ShapeKind.Face);
             for (; expF.More(); expF.Next())
             {
                 if (UserBreak(ps))
@@ -291,7 +291,7 @@ internal class RemoveFeaturesAlgorithm : BuilderShape
         }
 
         // Fill the list of features with connexity blocks of faces
-        AlgoTools.MakeConnexityBlocks(cfToRemove, ShapeType.Edge, ShapeType.Face, _features);
+        AlgoTools.MakeConnexityBlocks(cfToRemove, ShapeKind.Edge, ShapeKind.Face, _features);
     }
 
     //=======================================================================
@@ -406,7 +406,7 @@ internal class RemoveFeaturesAlgorithm : BuilderShape
                     return;
                 }
                 Shape f = it.Value();
-                Explorer expE = new(f, ShapeType.Edge);
+                Explorer expE = new(f, ShapeKind.Edge);
                 for (; expE.More(); expE.Next())
                 {
                     Shape e = expE.Current();
@@ -443,7 +443,7 @@ internal class RemoveFeaturesAlgorithm : BuilderShape
                 {
                     return;
                 }
-                Explorer expEA = new(mfAdjacent[i - 1], ShapeType.Edge);
+                Explorer expEA = new(mfAdjacent[i - 1], ShapeKind.Edge);
                 for (; expEA.More(); expEA.Next())
                 {
                     // Faces adjacent to the face adjacent to the feature
@@ -529,14 +529,14 @@ internal class RemoveFeaturesAlgorithm : BuilderShape
             // Prepare the EF map of the extended faces after intersection
             // to select from them only boundary edges
             IndexedMap<Shape, NCollection_List<Shape>> efExtMap = new(ShapeHasher.Instance);
-            Exploration.MapShapesAndAncestors(intResult, ShapeType.Edge, ShapeType.Face, efExtMap);
+            Exploration.MapShapesAndAncestors(intResult, ShapeKind.Edge, ShapeKind.Face, efExtMap);
 
             // Get the splits of the extended faces after intersection
             // and trim them by the edges of the original faces
 
             // Map the edges of the Feature to avoid them during the trim
             IndexedSet<Shape> featureEdgesMap = new(ShapeHasher.Instance);
-            Exploration.MapShapes(_feature, ShapeType.Edge, featureEdgesMap);
+            Exploration.MapShapes(_feature, ShapeKind.Edge, featureEdgesMap);
 
             using var ps = new ProgressScope(psOuter.Next(), "Trimming faces", nbF);
             for (int i = 1; i <= nbF && ps.More(); ++i, ps.Next())
@@ -558,7 +558,7 @@ internal class RemoveFeaturesAlgorithm : BuilderShape
             // Map all edges of the extended face, to filter the result of trim
             // from the faces containing these edges
             HashSet<Shape> mExtEdges = new(ShapeHasher.Instance);
-            Explorer expE = new(fExt, ShapeType.Edge);
+            Explorer expE = new(fExt, ShapeKind.Edge);
             for (; expE.More(); expE.Next())
             {
                 Edge e = ShapeCasts.Edge(expE.Current());
@@ -590,7 +590,7 @@ internal class RemoveFeaturesAlgorithm : BuilderShape
 
             // Add edges of the original faces
             HashSet<Shape> mEdgesToCheckOri = new(ShapeHasher.Instance);
-            expE.Init(fOriginal, ShapeType.Edge);
+            expE.Init(fOriginal, ShapeKind.Edge);
             for (; expE.More(); expE.Next())
             {
                 Edge e = ShapeCasts.Edge(expE.Current());
@@ -608,7 +608,7 @@ internal class RemoveFeaturesAlgorithm : BuilderShape
             }
 
             // Avoid faces intersection
-            gfTrim.SetGlue(global::Kerf.Booleans.GlueMode.Shift);
+            gfTrim.SetGlue(global::Kerf.Booleans.CoincidentFaces.Partial);
             gfTrim.SetRunParallel(_runParallel);
             gfTrim.SetNonDestructive(true);
 
@@ -623,11 +623,11 @@ internal class RemoveFeaturesAlgorithm : BuilderShape
             // Filter the trimmed faces and save the valid ones into result map
             NCollection_List<Shape> lfTrimmed = new();
 
-            Explorer expF = new(splits, ShapeType.Face);
+            Explorer expF = new(splits, ShapeKind.Face);
             for (; expF.More(); expF.Next())
             {
                 Shape sp = expF.Current();
-                expE.Init(sp, ShapeType.Edge);
+                expE.Init(sp, ShapeKind.Edge);
                 for (; expE.More(); expE.Next())
                 {
                     if (mExtEdges.Contains(expE.Current()))
@@ -649,7 +649,7 @@ internal class RemoveFeaturesAlgorithm : BuilderShape
                 NCollection_List<Shape>.Iterator itLF0 = new(lfTrimmed);
                 for (; itLF0.More(); itLF0.Next())
                 {
-                    Exploration.MapShapesAndAncestors(itLF0.Value(), ShapeType.Edge, ShapeType.Face, efMap);
+                    Exploration.MapShapesAndAncestors(itLF0.Value(), ShapeKind.Edge, ShapeKind.Face, efMap);
                 }
 
                 // Check edges orientations
@@ -672,7 +672,7 @@ internal class RemoveFeaturesAlgorithm : BuilderShape
                     }
 
                     NCollection_List<Shape> lcb = new();
-                    AlgoTools.MakeConnexityBlocks(cf, ShapeType.Edge, ShapeType.Face, lcb);
+                    AlgoTools.MakeConnexityBlocks(cf, ShapeKind.Edge, ShapeKind.Face, lcb);
                     if (lcb.Extent() > 1)
                     {
                         NCollection_List<Shape>.Iterator itLCB = new(lcb);
@@ -773,12 +773,12 @@ internal class RemoveFeaturesAlgorithm : BuilderShape
         // Make Edge-Face connection map of the input
         // shape to find faces adjacent to the feature
         IndexedMap<Shape, NCollection_List<Shape>> efMap = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(_inputShape, ShapeType.Edge, ShapeType.Face, efMap);
+        Exploration.MapShapesAndAncestors(_inputShape, ShapeKind.Edge, ShapeKind.Face, efMap);
 
         // Make Face-Solid connection map to find the solids
         // participating in the removal of each feature
         IndexedMap<Shape, NCollection_List<Shape>> fsMap = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(_inputShape, ShapeType.Face, ShapeType.Solid, fsMap);
+        Exploration.MapShapesAndAncestors(_inputShape, ShapeKind.Face, ShapeKind.Solid, fsMap);
 
         // Tool for reconstruction of the faces adjacent to the feature
         // in parallel threads if necessary.
@@ -986,7 +986,7 @@ internal class RemoveFeaturesAlgorithm : BuilderShape
 
         // Result of MV operation
         Shape aSolids = mv.InternalShape();
-        Explorer expS = new(aSolids, ShapeType.Solid);
+        Explorer expS = new(aSolids, ShapeKind.Solid);
         if (!expS.More())
         {
             // No solids have been built - add warning for the feature
@@ -1037,7 +1037,7 @@ internal class RemoveFeaturesAlgorithm : BuilderShape
             {
                 return;
             }
-            Explorer expF = new(s, ShapeType.Face);
+            Explorer expF = new(s, ShapeKind.Face);
             for (; expF.More(); expF.Next())
             {
                 Shape f = expF.Current();
@@ -1235,23 +1235,23 @@ internal class RemoveFeaturesAlgorithm : BuilderShape
     /// <summary>Post treatment: restores the type of the input shape.</summary>
     protected void PostTreat()
     {
-        ShapeType inputType = _inputShape.Type;
-        ShapeType resType = _shape.Type;
+        ShapeKind inputType = _inputShape.Type;
+        ShapeKind resType = _shape.Type;
         if (resType == inputType)
         {
             return;
         }
 
-        Explorer expS = new(_shape, ShapeType.Solid);
+        Explorer expS = new(_shape, ShapeKind.Solid);
 
-        if (inputType == ShapeType.Solid)
+        if (inputType == ShapeKind.Solid)
         {
             _shape = expS.Current();
             return;
         }
 
         Shape res;
-        if (inputType == ShapeType.Compound)
+        if (inputType == ShapeKind.Compound)
         {
             Compound c = new();
             new BrepBuilder().MakeCompound(ref c);
@@ -1259,7 +1259,7 @@ internal class RemoveFeaturesAlgorithm : BuilderShape
         }
         else
         {
-            CompSolid cs = new();
+            CompositeSolid cs = new();
             new BrepBuilder().MakeCompSolid(ref cs);
             res = cs;
         }
@@ -1341,7 +1341,7 @@ internal class RemoveFeaturesAlgorithm : BuilderShape
         for (; itLS.More(); itLS.Next())
         {
             Shape shape = itLS.Value();
-            Explorer expF = new(shape, ShapeType.Face);
+            Explorer expF = new(shape, ShapeKind.Face);
             for (; expF.More(); expF.Next())
             {
                 Shape f = expF.Current();
@@ -1429,7 +1429,7 @@ internal class RemoveFeaturesAlgorithm : BuilderShape
             }
         }
 
-        Explorer expS = new(shape, ShapeType.Solid);
+        Explorer expS = new(shape, ShapeKind.Solid);
         for (; expS.More(); expS.Next())
         {
             Shape sol = expS.Current();
@@ -1446,7 +1446,7 @@ internal class RemoveFeaturesAlgorithm : BuilderShape
             for (; itSh.More(); itSh.Next())
             {
                 Shape sh = itSh.Value();
-                if (sh.Type != ShapeType.Shell)
+                if (sh.Type != ShapeKind.Shell)
                 {
                     internalShapes.Append(sh);
                     continue;
@@ -1511,7 +1511,7 @@ internal class RemoveFeaturesAlgorithm : BuilderShape
                                        NCollection_List<Shape> lsRes,
                                        NCollection_List<Shape> removedShapes)
     {
-        Explorer expS = new(mv.InternalShape(), ShapeType.Solid);
+        Explorer expS = new(mv.InternalShape(), ShapeKind.Solid);
         for (; expS.More(); expS.Next())
         {
             lsRes.Append(expS.Current());
@@ -1522,7 +1522,7 @@ internal class RemoveFeaturesAlgorithm : BuilderShape
             // Find Solids filling the holes in the initial shape
             HashSet<Shape> solidsToAvoid = new(ShapeHasher.Instance);
             IndexedMap<Shape, NCollection_List<Shape>> fsMap = new(ShapeHasher.Instance);
-            Exploration.MapShapesAndAncestors(mv.InternalShape(), ShapeType.Face, ShapeType.Solid, fsMap);
+            Exploration.MapShapesAndAncestors(mv.InternalShape(), ShapeKind.Face, ShapeKind.Solid, fsMap);
             FindExtraShapes(fsMap, facesToCheckOri, mv, solidsToAvoid);
 
             NCollection_List<Shape>.Iterator itLS = new(lsRes);
@@ -1549,7 +1549,7 @@ internal class RemoveFeaturesAlgorithm : BuilderShape
         {
             // Remove solids containing only the adjacent faces
             HashSet<Shape> origFacesRes = new(ShapeHasher.Instance);
-            Explorer expF = new(origFaces, ShapeType.Face);
+            Explorer expF = new(origFaces, ShapeKind.Face);
             for (; expF.More(); expF.Next())
             {
                 TakeModified(expF.Current(), mv, origFacesRes);
@@ -1558,7 +1558,7 @@ internal class RemoveFeaturesAlgorithm : BuilderShape
             NCollection_List<Shape>.Iterator itLS = new(lsRes);
             for (; itLS.More();)
             {
-                expF.Init(itLS.Value(), ShapeType.Face);
+                expF.Init(itLS.Value(), ShapeKind.Face);
                 for (; expF.More(); expF.Next())
                 {
                     if (origFacesRes.Contains(expF.Current()))
@@ -1661,7 +1661,7 @@ internal class RemoveFeaturesAlgorithm : BuilderShape
         NCollection_List<Shape>.Iterator itLS = new(lSolids);
         for (; itLS.More(); itLS.Next())
         {
-            Exploration.MapShapesAndAncestors(itLS.Value(), ShapeType.Face, ShapeType.Solid, fsMap);
+            Exploration.MapShapesAndAncestors(itLS.Value(), ShapeKind.Face, ShapeKind.Solid, fsMap);
         }
 
         NCollection_List<Shape> anExtraFaces = new();
@@ -1670,7 +1670,7 @@ internal class RemoveFeaturesAlgorithm : BuilderShape
         for (; itLS.More(); itLS.Next())
         {
             Shape sol = itLS.Value();
-            Explorer expF = new(sol, ShapeType.Face);
+            Explorer expF = new(sol, ShapeKind.Face);
             for (; expF.More(); expF.Next())
             {
                 Shape f = expF.Current();
@@ -1720,7 +1720,7 @@ internal class RemoveFeaturesAlgorithm : BuilderShape
             Shape solOut = new();
             FindSolid(aSolIn, solidsOut, adjFaces, builder, ref solOut);
 
-            if (solOut.IsNull)
+            if (solOut.IsDefault)
             {
                 solidsHistory.Remove(aSolIn);
                 continue;
@@ -1728,8 +1728,8 @@ internal class RemoveFeaturesAlgorithm : BuilderShape
 
             // Check if the solid has really been modified
             ToolSet stIn = new(), stOut = new();
-            stIn.Add(aSolIn, ShapeType.Face);
-            stOut.Add(solOut, ShapeType.Face);
+            stIn.Add(aSolIn, ShapeKind.Face);
+            stOut.Add(solOut, ShapeKind.Face);
             if (stIn.IsEqual(stOut))
             {
                 // The solids are the same. Replace the resulting solid in the result list
@@ -1796,7 +1796,7 @@ internal class RemoveFeaturesAlgorithm : BuilderShape
         IntersectionContext? ctx = builder.Context();
 
         // Take the face in the IN solid, and find it in the OUT list
-        Explorer expF = new(solIn, ShapeType.Face);
+        Explorer expF = new(solIn, ShapeKind.Face);
         for (; expF.More(); expF.Next())
         {
             Shape fs = expF.Current();
@@ -1820,7 +1820,7 @@ internal class RemoveFeaturesAlgorithm : BuilderShape
             for (; itLS.More(); itLS.Next())
             {
                 Shape sol = itLS.Value();
-                Explorer expFOut = new(sol, ShapeType.Face);
+                Explorer expFOut = new(sol, ShapeKind.Face);
                 for (; expFOut.More(); expFOut.Next())
                 {
                     Shape f = expFOut.Current();

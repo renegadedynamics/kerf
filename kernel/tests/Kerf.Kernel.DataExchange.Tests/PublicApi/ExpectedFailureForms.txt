@@ -1,0 +1,313 @@
+box IntegrateVolume | ok 480
+box IntegrateArea | ok 376
+box IntegrateLength | ok 192
+box CenterOfArea | ok (4.999999999999999, 4, 2.9999999999999996)
+box Intersect (1, 1, -50) | ok (1, 1, 0) 50 1 1 In; (1, 1, 6) 56 1 1 In
+box Intersect (-50, 2.5, 1.5) | ok (0, 2.5, 1.5) 50 1.5 -2.5 In; (10, 2.5, 1.5) 60 1.5 -2.5 In
+box ClassifyPoint (1, 1, 1) | ok In
+box Classify(Solid) (1, 1, 1) | ok In
+box ClassifyPoint (0, 0, 0) | ok On
+box Classify(Solid) (0, 0, 0) | ok On
+box ClassifyPoint (50, 50, 50) | ok Out
+box Classify(Solid) (50, 50, 50) | ok Out
+box Bounds | ok (0, 0, 0) (10, 8, 6)
+box Bounds loose | ok (-1E-07, -1E-07, -1E-07) (10.0000001, 8.0000001, 6.0000001)
+box OrientedBounds | ok (5, 3.9999999999999996, 3) <4.000000099999999, 5.000000099999999, 3.0000001000000003> <0, -1, -0> <1, 0, 0>
+box CheckedBounds | ok Known (0, 0, 0) (10, 8, 6) 
+box face 0 OuterWire | ok 0
+box face 0 UVBounds | ok [0, 6] [-8, 0]
+box face 0 ToSurface | ok Plane [0, 6] [-8, 0] (0, 3.2, 1.7999999999999998)
+box face 0 Classify | ok Out
+box face 0 ParameterClassifier | ok Out
+box face 1 OuterWire | ok 0
+box face 1 UVBounds | ok [0, 6] [-8, 0]
+box face 1 ToSurface | ok Plane [0, 6] [-8, 0] (10, 3.2, 1.7999999999999998)
+box face 1 Classify | ok Out
+box face 1 ParameterClassifier | ok Out
+box face 2 OuterWire | ok 0
+box face 2 UVBounds | ok [0, 6] [0, 10]
+box face 2 ToSurface | ok Plane [0, 6] [0, 10] (6, 0, 1.7999999999999998)
+box face 2 Classify | ok In
+box face 2 ParameterClassifier | ok In
+box face 3 OuterWire | ok 0
+box face 3 UVBounds | ok [0, 6] [0, 10]
+box face 3 ToSurface | ok Plane [0, 6] [0, 10] (6, 8, 1.7999999999999998)
+box face 3 Classify | ok In
+box face 3 ParameterClassifier | ok In
+box wire 0 OrderedEdges | ok 0 1 2 3
+box wire 0 ToCurve | ok [0, 4] 28 (0, 1.5999999999999996, 6)
+box wire 0 ParameterAtLength | ok 3.9125
+box wire 1 OrderedEdges | ok 0 3 2 1
+box wire 1 ToCurve | ok [0, 4] 28 (10, 1.5999999999999996, 0)
+box wire 1 ParameterAtLength | ok 3.9125
+box wire 2 OrderedEdges | ok 0 1 2 3
+box wire 2 ToCurve | ok [0, 4] 32 (10, 0, 1.1999999999999997)
+box wire 2 ParameterAtLength | ok 3.8833333333333333
+box edge 0 TryGetCurveOnFace | ok [0, 6] (1.7999999999999998, 0)
+box edge 0 TryGetCurveOnPlane | ok [0, 6] (-0.15689290811054712, -0.07655590023509523)
+box edge 0 ParameterAtLength | ok 5.6
+box edge 1 TryGetCurveOnFace | ok [0, 8] (6, -2.4)
+box edge 1 TryGetCurveOnPlane | ok [0, 8] (-0.9805806756909203, 1.9100697108656277)
+box edge 1 ParameterAtLength | ok 7.6
+box edge 2 TryGetCurveOnFace | ok [0, 6] (1.7999999999999998, -8)
+box edge 2 TryGetCurveOnPlane | ok [0, 6] (-0.15689290811054715, 7.885257724214814)
+box edge 2 ParameterAtLength | ok 5.6
+box edge 3 TryGetCurveOnFace | ok [0, 8] (0, -2.4)
+box edge 3 TryGetCurveOnPlane | ok [0, 8] (0.19611613513818407, 2.484238962628842)
+box edge 3 ParameterAtLength | ok 7.6
+box edge 4 TryGetCurveOnFace | ok [0, 6] (1.7999999999999998, 0)
+box edge 4 TryGetCurveOnPlane | ok [0, 6] (9.648913848798657, -0.26794565082283356)
+box edge 4 ParameterAtLength | ok 5.6
+box FilletRadiusBound | ok 4 4.9999999999999985E-08
+box ChamferDistanceBound | ok 4 5E-08
+box OpenBoundaries | ok 0: 
+box ConnectEdges | ok 4: 6 10 4 4
+box ModelNode.ToShape | ok 6 faces 24 edges
+filleted IntegrateVolume | ok 460.73745797544905
+filleted IntegrateArea | ok 333.66370614359175
+filleted IntegrateLength | ok 363.3982236861548
+filleted CenterOfArea | ok (5, 4.000000000000002, 3.000000000000001)
+filleted Intersect (1, 1, -50) | ok (1, 1, 0) 50 1 1 On; (1, 1, 0) 50 1.5707963267948968 1 On; (1, 1, 0) 50 1.5707963267948968 1 On; (1, 1, 6) 56 1 1 On; (1, 1, 6) 56 1.5707963267948968 1 On; (1, 1, 6) 56 1.5707963267948968 1 On
+filleted Intersect (-50, 2.5, 1.5) | ok (0, 2.5, 1.5) 50 1.5 -2.5 In; (10, 2.5, 1.5) 60 1.5 -2.5 In
+filleted ClassifyPoint (1, 1, 1) | ok In
+filleted ClassifyPoint (0, 0, 0) | ok Out
+filleted ClassifyPoint (50, 50, 50) | ok Out
+filleted Bounds | ok (-2.220446049250313E-16, -2.220446049250313E-16, -2.220446049250313E-16) (10, 8, 6)
+filleted Bounds loose | ok (-1.000000002220446E-07, -1.000000002220446E-07, -1.000000002220446E-07) (10.0000001, 8.0000001, 6.0000001)
+filleted OrientedBounds | ok (5, 3.9999999999999996, 3) <5.000000099999999, 4.000000099999999, 3.0000001000000003> <1, 0, 0> <0, 1, 0>
+filleted CheckedBounds | ok Known (-2.220446049250313E-16, -2.220446049250313E-16, -2.220446049250313E-16) (10, 8, 6) 
+filleted face 0 OuterWire | ok 0
+filleted face 0 UVBounds | ok [0.9999999999999998, 5] [-7, -0.9999999999999998]
+filleted face 0 ToSurface | ok Plane [0.9999999999999998, 5] [-7, -0.9999999999999998] (0, 3.4000000000000004, 2.1999999999999997)
+filleted face 0 Classify | ok Out
+filleted face 0 ParameterClassifier | ok Out
+filleted face 1 OuterWire | ok 0
+filleted face 1 UVBounds | ok [0.9999999999999998, 5] [-7, -0.9999999999999998]
+filleted face 1 ToSurface | ok Plane [0.9999999999999998, 5] [-7, -0.9999999999999998] (10, 3.4000000000000004, 2.1999999999999997)
+filleted face 1 Classify | ok Out
+filleted face 1 ParameterClassifier | ok Out
+filleted face 2 OuterWire | ok 0
+filleted face 2 UVBounds | ok [0.9999999999999998, 5] [0.9999999999999997, 9]
+filleted face 2 ToSurface | ok Plane [0.9999999999999998, 5] [0.9999999999999997, 9] (5.8, 0, 2.1999999999999997)
+filleted face 2 Classify | ok Out
+filleted face 2 ParameterClassifier | ok Out
+filleted face 3 OuterWire | ok 0
+filleted face 3 UVBounds | ok [0.9999999999999998, 5] [0.9999999999999997, 9]
+filleted face 3 ToSurface | ok Plane [0.9999999999999998, 5] [0.9999999999999997, 9] (5.8, 8, 2.1999999999999997)
+filleted face 3 Classify | ok Out
+filleted face 3 ParameterClassifier | ok Out
+filleted wire 0 OrderedEdges | ok 0 2 3 1
+filleted wire 0 ToCurve | ok [0, 4] 20 (-2.220446049250313E-16, 2.1999999999999993, 5)
+filleted wire 0 ParameterAtLength | ok 3.8833333333333333
+filleted wire 1 OrderedEdges | ok 0 1 3 2
+filleted wire 1 ToCurve | ok [0, 4] 20 (10, 2.1999999999999993, 0.9999999999999998)
+filleted wire 1 ParameterAtLength | ok 3.8833333333333333
+filleted wire 2 OrderedEdges | ok 0 1 3 2
+filleted wire 2 ToCurve | ok [0, 4] 24 (2.599999999999999, -2.220446049250313E-16, 0.9999999999999998)
+filleted wire 2 ParameterAtLength | ok 3.9125
+filleted edge 0 TryGetCurveOnFace | ok [0.9999999999999998, 5] (2.1999999999999997, -0.9999999999999998)
+filleted edge 0 TryGetCurveOnPlane | ok [0.9999999999999998, 5] (-0.23533936216582096, 0.8803928527035955)
+filleted edge 0 ParameterAtLength | ok 4.6
+filleted edge 1 TryGetCurveOnFace | ok [0.9999999999999998, 7] (0.9999999999999998, -2.8)
+filleted edge 1 TryGetCurveOnPlane | ok [0.9999999999999998, 7] (-1.5092094240998222E-16, 2.7866347685574677)
+filleted edge 1 ParameterAtLength | ok 6.6
+filleted edge 2 TryGetCurveOnFace | ok [0.9999999999999998, 7] (5, -2.8)
+filleted edge 2 TryGetCurveOnPlane | ok [0.9999999999999998, 7] (-0.7844645405527364, 2.4038552673819913)
+filleted edge 2 ParameterAtLength | ok 6.6
+filleted edge 3 TryGetCurveOnFace | ok [0.9999999999999998, 5] (2.1999999999999997, -7)
+filleted edge 3 TryGetCurveOnPlane | ok [0.9999999999999998, 5] (-0.23533936216582094, 6.851753071041028)
+filleted edge 3 ParameterAtLength | ok 4.6
+filleted edge 4 TryGetCurveOnFace | ok [0.9999999999999998, 5] (2.1999999999999997, -0.9999999999999998)
+filleted edge 4 TryGetCurveOnPlane | ok [0.9999999999999998, 5] (9.570467394743382, 0.6890031021158569)
+filleted edge 4 ParameterAtLength | ok 4.6
+filleted FilletRadiusBound | ok null
+filleted ChamferDistanceBound | ok 2 5.000000000000001E-08
+filleted OpenBoundaries | ok 0: 
+filleted ConnectEdges | ok 4: 37 12 51 4
+filleted ModelNode.ToShape | ok 26 faces 104 edges
+round IntegrateVolume | ok 321.63462095128045
+round IntegrateArea | ok 257.15948518572696
+round IntegrateLength | ok 80.28123025109312
+round CenterOfArea | ok (-2.495602303644713E-16, -2.87936077604004E-16, 1.4659817745338166)
+round Intersect (1, 1, -50) | ok (1, 1, -3.7416573867739444) 46.258342613226056 0.7853981633974483 -1.209429202888189 In; (1, 1, 8) 58 1 1 In
+round Intersect (-50, 2.5, 1.5) | ok (-2.738612787525831, 2.5, 1.5) 47.26138721247417 2.4017118792110526 0.384396774495639 In; (2.738612787525831, 2.5, 1.5) 52.73861278752583 0.7398807743787407 0.384396774495639 In
+round ClassifyPoint (1, 1, 1) | ok In
+round ClassifyPoint (0, 0, 0) | ok In
+round ClassifyPoint (50, 50, 50) | ok Out
+round Bounds | ok (-4, -4, -4) (4, 4, 8)
+round Bounds loose | ok (-4.0000001, -4.0000001, -4.0000001) (4.0000001, 4.0000001, 8.0000001)
+round OrientedBounds | ok (3.934841175786684E-16, 6.498427391148058E-17, 2) <4.0000001, 4.0000001, 6.000000100000001> <0.15742702862928074, 0.9875306226426377, -4.009382285354341E-17> <-0.9875306226426377, 0.15742702862928074, 1.9991271431037909E-16>
+round CheckedBounds | ok Known (-4, -4, -4) (4, 4, 8) 
+round face 0 OuterWire | ok 0
+round face 0 UVBounds | ok [-2.220446049250313E-16, 6.283185307179586] [-1.5707963267948966, 1.0471975511965976]
+round face 0 ToSurface | ok Sphere [-2.220446049250313E-16, 6.283185307179586] [-1.5707963267948966, 1.0471975511965976] (-1.2360679774997885, 3.8042260651806146, -8.881784197001252E-16)
+round face 0 Classify | ok In
+round face 0 ParameterClassifier | ok In
+round face 1 OuterWire | ok 0
+round face 1 UVBounds | ok [-2.220446049250313E-16, 6.283185307179586] [3.4641016151377215, 8]
+round face 1 ToSurface | ok Cylinder [-2.220446049250313E-16, 6.283185307179586] [3.4641016151377215, 8] (-0.6180339887498942, 1.9021130325903073, 6.185640646055088)
+round face 1 Classify | ok Out
+round face 1 ParameterClassifier | ok Out
+round face 2 OuterWire | ok 0
+round face 2 UVBounds | ok [-2, 2] [-2, 2]
+round face 2 ToSurface | ok Plane [-2, 2] [-2, 2] (-0.8, 0.3999999999999999, 8)
+round face 2 Classify | ok In
+round face 2 ParameterClassifier | ok In
+round wire 0 OrderedEdges | ok 0 3 2 1
+round wire 0 ToCurve | ok [0, 3] 33.510321638291046 (1.6180339887498936, -1.175570504584948, 3.4641016151377544)
+round wire 0 ParameterAtLength | ok 2.9331549239014034
+round wire 1 OrderedEdges | ok 0 3 2 1
+round wire 1 ToCurve | ok [0, 4] 34.20453799844291 (0.6180339887498945, -1.9021130325903073, 8)
+round wire 1 ParameterAtLength | ok 3.9442957699178365
+round wire 2 OrderedEdges | ok 0
+round wire 2 ToCurve | ok [0, 1] 12.566370614359174 (-0.6180339887498947, 1.9021130325903073, 8)
+round wire 2 ParameterAtLength | ok 0.9442957699178367
+round edge 0 TryGetCurveOnFace | ok [1.5707963267948963, 7.853981633974483] (1.8849555921538759, 1.0471975511965976)
+round edge 0 TryGetCurveOnPlane | ok [1.5707963267948963, 7.853981633974483] (-1.0892822468508987, 1.6690603588500967)
+round edge 0 ParameterAtLength | ok 7.653981633974483
+round edge 1 TryGetCurveOnFace | ok [4.71238898038469, 7.330382858376174] (6.283185307179586, -0.7853981633974509)
+round edge 1 TryGetCurveOnPlane | ok [4.71238898038469, 7.330382858376174] (3.5243174047052106, 0.31222765120865226)
+round edge 1 ParameterAtLength | ok 7.230382858376174
+round edge 2 TryGetCurveOnFace | ok [0, 6.283185307179586] (1.8849555921538759, -1.5707963267948966)
+round edge 2 TryGetCurveOnPlane | ok none
+round edge 2 ParameterAtLength | ok 0
+round edge 3 TryGetCurveOnFace | ok [4.71238898038469, 7.330382858376174] (0, -0.7853981633974509)
+round edge 3 TryGetCurveOnPlane | ok [4.71238898038469, 7.330382858376174] (3.5243174047052106, 0.31222765120865226)
+round edge 3 ParameterAtLength | ok 7.230382858376174
+round edge 4 TryGetCurveOnFace | ok [3.4641016151377215, 8] (6.283185307179586, 4.824871130596405)
+round edge 4 TryGetCurveOnPlane | ok [3.4641016151377215, 8] (1.2110424078476574, -0.40429851597509125)
+round edge 4 ParameterAtLength | ok 7.6
+round FilletRadiusBound | ok null
+round ChamferDistanceBound | ok null
+round OpenBoundaries | ok 0: 
+round ConnectEdges | ok 2: 8 1
+round ModelNode.ToShape | ok 3 faces 9 edges
+prism IntegrateVolume | ok 451.56599769423775
+prism IntegrateArea | ok 367.8658873826479
+prism IntegrateLength | ok 179.79159081990278
+prism CenterOfArea | ok (4.789281154443096, 2.370303265397087, 2.5)
+prism Intersect (1, 1, -50) | ok (1, 1, 0) 50 3.791849694177583 -1.3264155837500682 In; (1, 1, 5) 55 3.791849694177583 -1.3264155837500682 In
+prism Intersect (-50, 2.5, 1.5) | ok (0.6542956167343519, 2.5, 1.5) 50.65429561673435 0.05038772250944809 -1.5 In; (9.17695906261283, 2.5, 1.5) 59.17695906261283 0.9998424297560807 -1.5 In
+prism ClassifyPoint (1, 1, 1) | ok In
+prism Classify(Solid) (1, 1, 1) | ok In
+prism ClassifyPoint (0, 0, 0) | ok On
+prism Classify(Solid) (0, 0, 0) | ok On
+prism ClassifyPoint (50, 50, 50) | ok Out
+prism Classify(Solid) (50, 50, 50) | ok Out
+prism Bounds | ok (-1.000000004440892E-07, -5.000000100000001, -1E-07) (10.0000001, 9.850286101212637, 5.0000001)
+prism Bounds loose | ok (-1E-07, -5.000000100000001, -1E-07) (10.0000001, 10.371199124015854, 5.0000001)
+prism OrientedBounds | ok (5.36949445714257, 2.2250612381039816, 2.4999999999999987) <2.5000001000000114, 4.93245382435077, 7.515619621756017> <2.3157181147740174E-15, 3.0350295796042435E-18, 1> <0.9864907448701525, -0.1638170024311631, -2.2839372985047054E-15>
+prism CheckedBounds | ok Known (-1.000000004440892E-07, -5.000000100000001, -1E-07) (10.0000001, 9.850286101212637, 5.0000001) 
+prism face 0 OuterWire | ok 0
+prism face 0 UVBounds | ok [0, 1] [-5, 0]
+prism face 0 ToSurface | ok SurfaceOfExtrusion [0, 1] [-5, 0] (2.8507921497598727, 7.952228540219617, 2)
+prism face 0 Classify | ok Out
+prism face 0 ParameterClassifier | ok Out
+prism face 1 OuterWire | ok 0
+prism face 1 UVBounds | ok [0, 8.602325267042627] [-5, 0]
+prism face 1 ToSurface | ok Plane [0, 8.602325267042627] [-5, 0] (7.9, -1.5, 2)
+prism face 1 Classify | ok Out
+prism face 1 ParameterClassifier | ok Out
+prism face 2 OuterWire | ok 0
+prism face 2 UVBounds | ok [0, 5.830951894845301] [-5, 0]
+prism face 2 ToSurface | ok Plane [0, 5.830951894845301] [-5, 0] (2.0999999999999996, -3.5, 2)
+prism face 2 Classify | ok Out
+prism face 2 ParameterClassifier | ok Out
+prism face 3 OuterWire | ok 0
+prism face 3 UVBounds | ok [-5.208150305822417, 4.791849694177584] [-7.3264155837500695, 8.92286353806817]
+prism face 3 ToSurface | ok Plane [-5.208150305822417, 4.791849694177584] [-7.3264155837500695, 8.92286353806817] (7, 4.749567473090941, 0)
+prism face 3 Classify | ok In
+prism face 3 ParameterClassifier | ok In
+prism wire 0 OrderedEdges | ok 0 3 1 2
+prism wire 0 ToCurve | ok [0, 4] 56.02924108639458 (2.0879181708418155, 6.55591537227411, 5)
+prism wire 0 ParameterAtLength | ok 3.987891070179084
+prism wire 1 OrderedEdges | ok 0 3 1 2
+prism wire 1 ToCurve | ok [0, 4] 27.20465053408526 (8.6, -0.9999999999999998, 5)
+prism wire 1 ParameterAtLength | ok 3.918626652879327
+prism wire 2 OrderedEdges | ok 0 3 1 2
+prism wire 2 ToCurve | ok [0, 4] 21.6619037896906 (2.4000000000000004, -4, 5)
+prism wire 2 ParameterAtLength | ok 3.879950990400244
+prism edge 0 TryGetCurveOnFace | ok [0, 5] (0, -1.5)
+prism edge 0 TryGetCurveOnPlane | ok [0, 5] (-0.09805806756909202, -0.04784743764693454)
+prism edge 0 ParameterAtLength | ok 4.6
+prism edge 1 TryGetCurveOnFace | ok [0, 5] (1, -1.5)
+prism edge 1 TryGetCurveOnPlane | ok [0, 5] (9.70774868934011, -0.23923718823467285)
+prism edge 1 ParameterAtLength | ok 4.6
+prism edge 2 TryGetCurveOnFace | ok [0, 1] (0.3, 0)
+prism edge 2 TryGetCurveOnPlane | ok [0, 1] (2.9915478276040908, 7.95540382747436)
+prism edge 2 ParameterAtLength | ok 0.9999818405447776
+prism edge 3 TryGetCurveOnFace | ok [0, 1] (0.3, -5)
+prism edge 3 TryGetCurveOnPlane | ok [0, 1] (2.01096715191317, 7.476929451005015)
+prism edge 3 ParameterAtLength | ok 0.9999818405447776
+prism edge 4 TryGetCurveOnFace | ok [0, 5] (0, -1.5)
+prism edge 4 TryGetCurveOnPlane | ok [0, 5] (9.70774868934011, -0.23923718823467285)
+prism edge 4 ParameterAtLength | ok 4.6
+prism FilletRadiusBound | ok 1.473694218 1E-07
+prism ChamferDistanceBound | ok null
+prism OpenBoundaries | ok 0: 
+prism ConnectEdges | ok 2: 16 2
+prism ModelNode.ToShape | ok 5 faces 18 edges
+box unconfirmed IntegrateVolume | ok 480
+box unconfirmed IntegrateArea | failed error measurement.accuracy-unconfirmed | The area couldn't be confirmed to 1E-06: face 1 (a Plane) gave figures that integrations up to ten thousand times finer don't agree with, or has a boundary that couldn't be read. | 
+box unconfirmed IntegrateLength | ok 192
+box unconfirmed CenterOfArea | failed error measurement.accuracy-unconfirmed | The area couldn't be confirmed to 1E-09: face 1 (a Plane) gave figures that integrations up to ten thousand times finer don't agree with, or has a boundary that couldn't be read. | 
+box unconfirmed Intersect (1, 1, -50) | ok (1, 1, 0) 50 1 1 In; (1, 1, 6) 56 1 1 In
+box unconfirmed Intersect (-50, 2.5, 1.5) | ok (0, 2.5, 1.5) 50 1.5 -2.5 In; (10, 2.5, 1.5) 60 1.5 -2.5 In
+box unconfirmed ClassifyPoint (1, 1, 1) | ok In
+box unconfirmed Classify(Solid) (1, 1, 1) | ok In
+box unconfirmed ClassifyPoint (0, 0, 0) | ok On
+box unconfirmed Classify(Solid) (0, 0, 0) | ok On
+box unconfirmed ClassifyPoint (50, 50, 50) | ok Out
+box unconfirmed Classify(Solid) (50, 50, 50) | ok Out
+round unconfirmed IntegrateVolume | ok 321.63462095128045
+round unconfirmed IntegrateArea | failed error measurement.accuracy-unconfirmed | The area couldn't be confirmed to 1E-06: face 1 (a Sphere) gave figures that integrations up to ten thousand times finer don't agree with, or has a boundary that couldn't be read. | 
+round unconfirmed IntegrateLength | ok 80.28123025109312
+round unconfirmed CenterOfArea | failed error measurement.accuracy-unconfirmed | The area couldn't be confirmed to 1E-09: face 1 (a Sphere) gave figures that integrations up to ten thousand times finer don't agree with, or has a boundary that couldn't be read. | 
+round unconfirmed Intersect (1, 1, -50) | ok (1, 1, -3.7416573867739444) 46.258342613226056 0.7853981633974483 -1.209429202888189 In; (1, 1, 8) 58 1 1 In
+round unconfirmed Intersect (-50, 2.5, 1.5) | ok (-2.738612787525831, 2.5, 1.5) 47.26138721247417 2.4017118792110526 0.384396774495639 In; (2.738612787525831, 2.5, 1.5) 52.73861278752583 0.7398807743787407 0.384396774495639 In
+round unconfirmed ClassifyPoint (1, 1, 1) | ok In
+round unconfirmed ClassifyPoint (0, 0, 0) | ok In
+round unconfirmed ClassifyPoint (50, 50, 50) | ok Out
+fresh box unconfirmed IntegrateVolume | failed error measurement.accuracy-unconfirmed | The volume couldn't be confirmed to 1E-06: face 1 (a Plane) gave figures that integrations up to ten thousand times finer don't agree with, or has a boundary that couldn't be read. | 
+fresh box unconfirmed IntegrateArea | failed error measurement.accuracy-unconfirmed | The area couldn't be confirmed to 1E-06: face 1 (a Plane) gave figures that integrations up to ten thousand times finer don't agree with, or has a boundary that couldn't be read. | 
+fresh box unconfirmed IntegrateLength | ok 192
+fresh box unconfirmed CenterOfArea | failed error measurement.accuracy-unconfirmed | The area couldn't be confirmed to 1E-09: face 1 (a Plane) gave figures that integrations up to ten thousand times finer don't agree with, or has a boundary that couldn't be read. | 
+fresh box unconfirmed Intersect (1, 1, -50) | ok (1, 1, 0) 50 1 1 In; (1, 1, 5) 55 1 1 In
+fresh box unconfirmed Intersect (-50, 2.5, 1.5) | ok (0, 2.5, 1.5) 50 1.5 -2.5 In; (12, 2.5, 1.5) 62 1.5 -2.5 In
+fresh box unconfirmed ClassifyPoint (1, 1, 1) | ok In
+fresh box unconfirmed Classify(Solid) (1, 1, 1) | ok In
+fresh box unconfirmed ClassifyPoint (0, 0, 0) | ok On
+fresh box unconfirmed Classify(Solid) (0, 0, 0) | ok On
+fresh box unconfirmed ClassifyPoint (50, 50, 50) | ok Out
+fresh box unconfirmed Classify(Solid) (50, 50, 50) | ok Out
+offset edge TryGetCurveOnPlane | ok [0, 31] (-16.90253318829437, 47.46952473679896)
+offset edge TryGetCurveOnPlane XY | ok [0, 31] (-17.437269311254266, 47.26571167614958)
+offset edge Bounds | ok (-50.37956061915154, -50.37956061915155, -1E-07) (54.51460209136049, 50.37956061915155, 1E-07)
+offset edge OrientedBounds | ok (2.145553593601595, 0.2190161534386481, 0) <1E-07, 50.37975379907246, 52.5364569076351> <0, -0, 1> <0.1015513691101454, -0.9948302968003413, -0>
+offset curve Join | ok 14 | warns warning geometry.conversion-inexact | The result may be off by up to 0.0428: an approximation of an offset curve was kept up to 0.0428 from it, past its tolerance of 0.0001, as there was no exact form to fall back on. | largest=0.04277094488827789 tolerance=0.0001
+Curve3D.ParameterAtLength span 0.001 past 0.001 | ok 1.00000004377932
+EdgeCurve.ParameterAtLength span 0.001 past 0.001 | ok 1.0000000437793248
+WireCurve.ParameterAtLength span 0.001 past 0.001 | ok 1.0000000437793248
+Curve3D.ParameterAtLength span 0.001 past 0.5 | ok 1.0000209934641187
+EdgeCurve.ParameterAtLength span 0.001 past 0.5 | ok 1.0000209934641229
+WireCurve.ParameterAtLength span 0.001 past 0.5 | ok 1.0000209934641229
+Curve3D.ParameterAtLength span 1E-05 past 0.001 | ok 1.0000000004378478
+EdgeCurve.ParameterAtLength span 1E-05 past 0.001 | ok 1.000000000437848
+WireCurve.ParameterAtLength span 1E-05 past 0.001 | ok 1.000000000437848
+Curve3D.ParameterAtLength span 1E-05 past 0.5 | failed error measurement.length-past-end | The point 23.5138 along the curve from 0 can't be given: the length runs past the curve's end, and the search along the curve's extension came back within it. | length=23.513778878795577 from=0
+EdgeCurve.ParameterAtLength span 1E-05 past 0.5 | failed error measurement.length-past-end | The point 23.5138 along the curve from 0 can't be given: the length runs past the curve's end, and the search along the curve's extension came back within it. | length=23.51377887902823 from=0
+WireCurve.ParameterAtLength span 1E-05 past 0.5 | failed error measurement.length-past-end | The point 23.5138 along the curve from 0 can't be given: the length runs past the curve's end, and the search along the curve's extension came back within it. | length=23.513778878898126 from=0
+Classify(Solid) unproved (0, 0, 0) | ok Unknown
+ClassifyPoint unproved (0, 0, 0) | ok Unknown
+Classify(Solid) unproved (9.99, 0, 0.1) | ok Unknown
+ClassifyPoint unproved (9.99, 0, 0.1) | ok Unknown
+Classify(Solid) unproved (0, 0, 20) | ok Out
+ClassifyPoint unproved (0, 0, 20) | ok Out
+BooleanVolumes.Check | ok null
+CheckToleranceGrowth | ok null
+OffsetVolumes.Check | ok null
+OffsetVolumes.CheckFaces | ok null
+BooleanVolumes.Check unconfirmed | ok error measurement.accuracy-unconfirmed | The volume couldn't be confirmed to 1E-06: face 1 (a Plane) gave figures that integrations up to ten thousand times finer don't agree with, or has a boundary that couldn't be read. | 
+CheckToleranceGrowth unconfirmed | ok null
+OffsetVolumes.Check unconfirmed | ok error measurement.accuracy-unconfirmed | The volume couldn't be confirmed to 1E-06: face 1 (a Plane) gave figures that integrations up to ten thousand times finer don't agree with, or has a boundary that couldn't be read. | 
+OffsetVolumes.CheckFaces unconfirmed | ok error offset.face-left-out | the offset is wrong: it lacks material next to 5 of the input's faces and edges, a planar face among them, nearer than the 1 it was moved outwards, so their offsets were left out. | 

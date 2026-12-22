@@ -8,7 +8,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -246,7 +246,7 @@ public class BRepLibStaticsTests
 
         Face aResult = ShapeCasts.Face(aReShape.Apply(aFrozen));
         Assert.True(aResult.TShape()!.IsFrozen);
-        Edge aNE = ShapeCasts.Edge(new Explorer(aResult, ShapeType.Edge).Current());
+        Edge aNE = ShapeCasts.Edge(new Explorer(aResult, ShapeKind.Edge).Current());
         Assert.True(Tool.SameParameter(aNE));
         Assert.True(MaxDeviation(aNE, aResult) <= Tool.Tolerance(aNE));
         Assert.False(Tool.SameParameter(anE));
@@ -264,7 +264,7 @@ public class BRepLibStaticsTests
         BrepLibrary.SameParameter(aFrozen, aReShape, 1e-6, true);
         aSnapshot.AssertUnchanged(aFrozen);
         Shape aResult = aReShape.Apply(aFrozen);
-        Edge aNE = ShapeCasts.Edge(new Explorer(aResult, ShapeType.Edge).Current());
+        Edge aNE = ShapeCasts.Edge(new Explorer(aResult, ShapeKind.Edge).Current());
         Assert.False(aNE.IsSame(anE));
         Assert.True(MaxDeviation(aNE, ShapeCasts.Face(aResult)) <= Tool.Tolerance(aNE));
     }
@@ -274,12 +274,12 @@ public class BRepLibStaticsTests
     {
         Solid aBox = TestShapes.Box(2, 3, 4);
         var aB = new BrepBuilder();
-        Face aTop = ShapeCasts.Face(new Explorer(aBox, ShapeType.Face).Current());
+        Face aTop = ShapeCasts.Face(new Explorer(aBox, ShapeKind.Face).Current());
         aB.UpdateFace(aTop, 1e-3);
 
         BrepLibrary.UpdateTolerances(aBox);
 
-        for (var anExp = new Explorer(aTop, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aTop, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Edge anE = ShapeCasts.Edge(anExp.Current());
             Assert.Equal(1e-3, Tool.Tolerance(anE));
@@ -287,7 +287,7 @@ public class BRepLibStaticsTests
             Assert.True(Tool.Tolerance(aV1) >= 1e-3);
             Assert.True(Tool.Tolerance(aV2) >= 1e-3);
         }
-        Assert.Equal(1e-3, Tool.MaxTolerance(aBox, ShapeType.Edge));
+        Assert.Equal(1e-3, Tool.MaxTolerance(aBox, ShapeKind.Edge));
     }
 
     [Fact]
@@ -295,7 +295,7 @@ public class BRepLibStaticsTests
     {
         Solid aBox = TestShapes.Box(2, 3, 4);
         var aB = new BrepBuilder();
-        for (var anExp = new Explorer(aBox, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aBox, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aB.UpdateFace(ShapeCasts.Face(anExp.Current()), 0.5);
         }
@@ -303,7 +303,7 @@ public class BRepLibStaticsTests
         BrepLibrary.UpdateTolerances(aBox, true);
 
         // a plane face: Confusion times its largest box dimension (enlarged by the face's own old tolerance)
-        for (var anExp = new Explorer(aBox, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aBox, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             double aTol = Tool.Tolerance(ShapeCasts.Face(anExp.Current()));
             Assert.True(aTol < 1e-5, $"{aTol}");
@@ -315,7 +315,7 @@ public class BRepLibStaticsTests
     public void UpdateTolerances_ReShape_form_leaves_a_frozen_shape_unchanged()
     {
         Solid aBox = TestShapes.Box(2, 3, 4);
-        Face aTop = ShapeCasts.Face(new Explorer(aBox, ShapeType.Face).Current());
+        Face aTop = ShapeCasts.Face(new Explorer(aBox, ShapeKind.Face).Current());
         new BrepBuilder().UpdateFace(aTop, 1e-3);
         Solid aFrozen = TestShapes.Frozen(aBox);
         var aSnapshot = ShapeSnapshot.Of(aFrozen);
@@ -326,8 +326,8 @@ public class BRepLibStaticsTests
 
         Shape aResult = aReShape.Apply(aFrozen);
         Assert.True(aResult.TShape()!.IsFrozen);
-        Assert.Equal(1e-3, Tool.MaxTolerance(aResult, ShapeType.Edge));
-        Assert.Equal(global::Kerf.Engine.Foundation.Precision.Confusion(), Tool.MaxTolerance(aFrozen, ShapeType.Edge));
+        Assert.Equal(1e-3, Tool.MaxTolerance(aResult, ShapeKind.Edge));
+        Assert.Equal(global::Kerf.Engine.Foundation.Precision.Confusion(), Tool.MaxTolerance(aFrozen, ShapeKind.Edge));
     }
 
     [Fact]
@@ -394,7 +394,7 @@ public class BRepLibStaticsTests
         // same range: a copy for write (BRepTools_Modifier, as BRepBuilderAPI_Copy) gives a pcurve the 3D range
         (Edge anE, Face aF) = BentEdge(true);
         Face aFrozen = TestShapes.Frozen(aF);
-        Edge aFrozenE = ShapeCasts.Edge(new Explorer(aFrozen, ShapeType.Edge).Current());
+        Edge aFrozenE = ShapeCasts.Edge(new Explorer(aFrozen, ShapeKind.Edge).Current());
         var aSnapshot = ShapeSnapshot.Of(aFrozen);
 
         EngineAssert.ThrowsAny<global::Kerf.Engine.Foundation.FailureException>(() => BrepLibrary.SameParameter(aFrozen, 1e-6));
@@ -418,7 +418,7 @@ public class BRepLibStaticsTests
     public void UpdateTolerances_throws_on_a_frozen_shape_that_needs_it()
     {
         Solid aBox = TestShapes.Box(2, 3, 4);
-        Face aTop = ShapeCasts.Face(new Explorer(aBox, ShapeType.Face).Current());
+        Face aTop = ShapeCasts.Face(new Explorer(aBox, ShapeKind.Face).Current());
         new BrepBuilder().UpdateFace(aTop, 1e-3);
         Solid aFrozen = TestShapes.Frozen(aBox);
         EngineAssert.ThrowsAny<global::Kerf.Engine.Foundation.FailureException>(() => BrepLibrary.UpdateTolerances(aFrozen));

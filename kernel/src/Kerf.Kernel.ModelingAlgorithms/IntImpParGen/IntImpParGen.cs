@@ -42,21 +42,21 @@ internal static class IntImpParGen
         t1.SetPosition(pos1);
         t2.SetPosition(pos2);
 
-        if (tan1.SquareMagnitude <= DERIVEE_PREMIERE_NULLE)
+        if (tan1.MagnitudeSquared <= DERIVEE_PREMIERE_NULLE)
         {
             tan1 = norm1;
             courbure1 = false;
-            if (tan1.SquareMagnitude <= DERIVEE_PREMIERE_NULLE)
+            if (tan1.MagnitudeSquared <= DERIVEE_PREMIERE_NULLE)
             { // transition undecided
                 decide = false;
             }
         }
 
-        if (tan2.SquareMagnitude <= DERIVEE_PREMIERE_NULLE)
+        if (tan2.MagnitudeSquared <= DERIVEE_PREMIERE_NULLE)
         {
             tan2 = norm2;
             courbure2 = false;
-            if (tan2.SquareMagnitude <= DERIVEE_PREMIERE_NULLE)
+            if (tan2.MagnitudeSquared <= DERIVEE_PREMIERE_NULLE)
             { // transition undecided
                 decide = false;
             }
@@ -69,7 +69,7 @@ internal static class IntImpParGen
         }
         else
         {
-            double sgn = tan1.Crossed(tan2);
+            double sgn = tan1.Cross(tan2);
             double norm = tan1.Magnitude * tan2.Magnitude;
 
             if (Math.Abs(sgn) <= TOLERANCE_ANGULAIRE * norm)
@@ -175,7 +175,7 @@ internal static class IntImpParGen
             return (false);
         }
 
-        double sgn = tan1.Crossed(tan2);
+        double sgn = tan1.Cross(tan2);
         double norm = tan1Magnitude * tan2Magnitude;
 
         if (Math.Abs(sgn) <= TOLERANCE_ANGULAIRE * norm)

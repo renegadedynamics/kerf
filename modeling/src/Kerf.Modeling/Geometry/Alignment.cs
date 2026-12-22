@@ -26,35 +26,35 @@ public readonly record struct Alignment
     public Alignment(Align x, Align y, Align z) : this(3, x, y, z) { }
 
     /// <summary>
-    /// The amount to move an object spanning <paramref name="min"/> to <paramref name="max"/> to align it.
+    /// The amount to move an object spanning <paramref name="minimum"/> to <paramref name="maximum"/> to align it.
     /// </summary>
-    /// <param name="min">The object's minimum corner.</param>
-    /// <param name="max">The object's maximum corner.</param>
+    /// <param name="minimum">The object's minimum corner.</param>
+    /// <param name="maximum">The object's maximum corner.</param>
     /// <param name="center">The point Center aligns; defaults to the midpoint of min and max.</param>
-    public Vector3D Offset(Point3D min, Point3D max, Point3D? center = null)
+    public Vector3D Offset(Point3D minimum, Point3D maximum, Point3D? center = null)
     {
-        var c = center ?? ((min.ToVector() + max.ToVector()) / 2).ToPoint();
+        var c = center ?? ((minimum.ToVector() + maximum.ToVector()) / 2).ToPoint();
         if (Count == 1)
         {
             return _x switch
             {
                 Align.None => new Vector3D(0, 0, 0),
-                Align.Min => -min.ToVector(),
-                Align.Max => -max.ToVector(),
+                Align.Minimum => -minimum.ToVector(),
+                Align.Maximum => -maximum.ToVector(),
                 _ => -c.ToVector(),
             };
         }
 
         // Per-axis alignment; a two-axis alignment leaves Z at zero
         Span<double> offset = [0, 0, 0];
-        ReadOnlySpan<double> mins = [min.X, min.Y, min.Z], centres = [c.X, c.Y, c.Z], maxes = [max.X, max.Y, max.Z];
+        ReadOnlySpan<double> mins = [minimum.X, minimum.Y, minimum.Z], centres = [c.X, c.Y, c.Z], maxes = [maximum.X, maximum.Y, maximum.Z];
         for (int i = 0; i < Count; i++)
         {
             offset[i] = this[i] switch
             {
-                Align.Min => -mins[i],
+                Align.Minimum => -mins[i],
                 Align.Center => -centres[i],
-                Align.Max => -maxes[i],
+                Align.Maximum => -maxes[i],
                 _ => 0,
             };
         }

@@ -10,7 +10,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -19,7 +19,7 @@ public class ShapeExtendWireDataTests
 {
     private static Face FirstFace(in Shape theShape, Func<Face, bool>? thePredicate = null)
     {
-        for (var anExp = new Explorer(theShape, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theShape, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             Face aF = ShapeCasts.Face(anExp.Current());
             if (thePredicate is null || thePredicate(aF))
@@ -76,8 +76,8 @@ public class ShapeExtendWireDataTests
         }
         for (int i = 1; i <= 4; i++)
         {
-            Assert.True(aWD.Edge(i).IsEqual(anEdges[i - 1]));
-            Assert.True(aWD.Edge(-i).IsEqual(anEdges[i - 1].Reversed()));
+            Assert.True(aWD.Edge(i).IsSameAndOriented(anEdges[i - 1]));
+            Assert.True(aWD.Edge(-i).IsSameAndOriented(anEdges[i - 1].Reversed()));
             Assert.Equal(i, aWD.Index(aWD.Edge(i)));
             Assert.False(aWD.IsSeam(i));
         }
@@ -88,7 +88,7 @@ public class ShapeExtendWireDataTests
         Assert.Equal(4, aNew.ChildCount);
 
         Wire anAPI = aWD.WireAPIMake();
-        Assert.False(anAPI.IsNull);
+        Assert.False(anAPI.IsDefault);
         Assert.True(anAPI.TShape()!.IsFrozen);
         Assert.True(anAPI.ClosedFlag);
 
@@ -137,7 +137,7 @@ public class ShapeExtendWireDataTests
         Assert.Equal(4, aWD.EdgeCount);
         Assert.Equal(1, aWD.NonManifoldEdgeCount);
         Assert.True(aWD.NonmanifoldEdge(1).IsSame(anInternal));
-        Assert.True(aWD.NonmanifoldEdge(-1).IsNull);
+        Assert.True(aWD.NonmanifoldEdge(-1).IsDefault);
         Assert.Single(aWD.NonmanifoldEdges());
         Assert.Equal(5, aWD.Wire().ChildCount);
 
@@ -169,7 +169,7 @@ public class ShapeExtendWireDataTests
         aTarget.ManifoldMode() = false;
         aTarget.Add(aSource);
         Assert.Equal(3, aTarget.EdgeCount);
-        Assert.True(aTarget.Edge(3).IsEqual(s[0])); // not the internal edge
+        Assert.True(aTarget.Edge(3).IsSameAndOriented(s[0])); // not the internal edge
 
         var aManifold = new ExtendWireData();
         aManifold.Add(aSource);
@@ -191,17 +191,17 @@ public class ShapeExtendWireDataTests
         Assert.Equal(4, aWD.EdgeCount);
         for (int i = 1; i <= 4; i++)
         {
-            Assert.True(aWD.Edge(i).IsEqual(s[i - 1]));
+            Assert.True(aWD.Edge(i).IsSameAndOriented(s[i - 1]));
         }
 
         aWD.Remove();                         // the last
         Assert.Equal(3, aWD.EdgeCount);
         aWD.Remove(1);
-        Assert.True(aWD.Edge(1).IsEqual(s[1]));
+        Assert.True(aWD.Edge(1).IsSameAndOriented(s[1]));
         aWD.Set(s[3]);                        // replaces the last
-        Assert.True(aWD.Edge(2).IsEqual(s[3]));
+        Assert.True(aWD.Edge(2).IsSameAndOriented(s[3]));
         aWD.Set(s[0], 1);
-        Assert.True(aWD.Edge(1).IsEqual(s[0]));
+        Assert.True(aWD.Edge(1).IsSameAndOriented(s[0]));
 
         // AddOriented: 0 at the end, 1 reversed at the end, 2 at the start, 3 reversed at the start
         var anOr = new ExtendWireData();
@@ -211,20 +211,20 @@ public class ShapeExtendWireDataTests
         anOr.AddOriented(s[3], 3);
         anOr.AddOriented(s[3], -1);           // ignored
         Assert.Equal(4, anOr.EdgeCount);
-        Assert.True(anOr.Edge(1).IsEqual(s[3].Reversed()));
-        Assert.True(anOr.Edge(2).IsEqual(s[2]));
-        Assert.True(anOr.Edge(3).IsEqual(s[0]));
-        Assert.True(anOr.Edge(4).IsEqual(s[1].Reversed()));
+        Assert.True(anOr.Edge(1).IsSameAndOriented(s[3].Reversed()));
+        Assert.True(anOr.Edge(2).IsSameAndOriented(s[2]));
+        Assert.True(anOr.Edge(3).IsSameAndOriented(s[0]));
+        Assert.True(anOr.Edge(4).IsSameAndOriented(s[1].Reversed()));
 
         // a wire added reversed
         var aW = new ExtendWireData();
         aW.AddOriented((Shape)WireOf(s[0], s[1]), 1);
         Assert.Equal(2, aW.EdgeCount);
-        Assert.True(aW.Edge(1).IsEqual(s[0].Reversed()));
+        Assert.True(aW.Edge(1).IsSameAndOriented(s[0].Reversed()));
         aW.Add(WireOf(s[2], s[3]), 1);
         Assert.Equal(4, aW.EdgeCount);
-        Assert.True(aW.Edge(1).IsEqual(s[2]));
-        Assert.True(aW.Edge(2).IsEqual(s[3]));
+        Assert.True(aW.Edge(1).IsSameAndOriented(s[2]));
+        Assert.True(aW.Edge(2).IsSameAndOriented(s[3]));
     }
 
     [Fact]
@@ -235,19 +235,19 @@ public class ShapeExtendWireDataTests
         aWD.Reverse();
         for (int i = 1; i <= 4; i++)
         {
-            Assert.True(aWD.Edge(i).IsEqual(s[4 - i].Reversed()));
+            Assert.True(aWD.Edge(i).IsSameAndOriented(s[4 - i].Reversed()));
         }
         aWD.Reverse();
         aWD.SetLast(2);                       // s[1] last: s[2] s[3] s[0] s[1]
-        Assert.True(aWD.Edge(1).IsEqual(s[2]));
-        Assert.True(aWD.Edge(4).IsEqual(s[1]));
+        Assert.True(aWD.Edge(1).IsSameAndOriented(s[2]));
+        Assert.True(aWD.Edge(4).IsSameAndOriented(s[1]));
         aWD.SetLast(0);                       // nothing
-        Assert.True(aWD.Edge(1).IsEqual(s[2]));
+        Assert.True(aWD.Edge(1).IsSameAndOriented(s[2]));
 
         // odd count: the middle edge is reversed too
         var anOdd = new ExtendWireData(WireOf(s[0], s[1], s[2]));
         anOdd.Reverse();
-        Assert.True(anOdd.Edge(2).IsEqual(s[1].Reversed()));
+        Assert.True(anOdd.Edge(2).IsSameAndOriented(s[1].Reversed()));
     }
 
     [Fact]
@@ -281,7 +281,7 @@ public class ShapeExtendWireDataTests
         Assert.True(aFirstDeg > 0);
         Edge aDeg = aSph.Edge(aFirstDeg);
         aSph.SetDegeneratedLast();
-        Assert.True(aSph.Edge(aSph.EdgeCount).IsEqual(aDeg));
+        Assert.True(aSph.Edge(aSph.EdgeCount).IsSameAndOriented(aDeg));
     }
 
     [Fact]
@@ -315,7 +315,7 @@ public class ShapeExtendWireDataTests
         var aWD = new ExtendWireData();
         aWD.Add(TestShapes.Edge(new Point3D(0, 0, 0), new Point3D(1, 0, 0)));
         aWD.Add(TestShapes.Edge(new Point3D(5, 0, 0), new Point3D(6, 0, 0)));
-        Assert.True(aWD.WireAPIMake().IsNull);
+        Assert.True(aWD.WireAPIMake().IsDefault);
         Assert.False(aWD.Wire().ClosedFlag);
         Assert.True(IsPlanar(FirstFace(new MakeBox(1, 1, 1).Shape())));
     }

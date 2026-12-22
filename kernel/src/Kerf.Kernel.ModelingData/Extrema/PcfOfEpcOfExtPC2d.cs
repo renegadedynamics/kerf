@@ -357,7 +357,7 @@ internal class PcfOfEpcOfExtPC2d : FunctionWithDerivative
         {
             throw new TypeMismatchException();
         }
-        _sqDist.Append(_pc.SquareDistanceTo(_p));
+        _sqDist.Append(_pc.DistanceSquaredTo(_p));
 
         // It is necessary to always compute myD1f.
         Values(_u, out _, out _);

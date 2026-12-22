@@ -35,8 +35,8 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
         _axis = new Axis3D(point, normal);
         _vydir = normal;
         _vxdir = normal;
-        _vxdir = _vxdir.CrossCrossed(xDirection, normal);
-        _vydir = _vydir.Crossed(_vxdir);
+        _vxdir = _vxdir.CrossOfCross(xDirection, normal);
+        _vydir = _vydir.Cross(_vxdir);
     }
 
     internal Frame3D(in Point3D p, Direction3D.D n, Direction3D.D vx)
@@ -115,7 +115,7 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
         Axis3D newAxis = _axis;
         Direction3D vydir = _vydir;
         Direction3D vxdir = _vxdir;
-        double a = axis.Direction * vxdir;
+        double a = axis.Direction.Dot(vxdir);
         if (Math.Abs(Math.Abs(a) - 1.0) <= global::Kerf.Engine.Foundation.Precision.Angular())
         {
             if (a > 0.0)
@@ -133,8 +133,8 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
         else
         {
             newAxis = axis;
-            vxdir = newAxis.Direction.CrossCrossed(vxdir, newAxis.Direction);
-            vydir = newAxis.Direction.Crossed(vxdir);
+            vxdir = newAxis.Direction.CrossOfCross(vxdir, newAxis.Direction);
+            vydir = newAxis.Direction.Cross(vxdir);
         }
         return new Frame3D(newAxis, vydir, vxdir);
     }
@@ -145,7 +145,7 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
         Axis3D axis = _axis;
         Direction3D vydir = _vydir;
         Direction3D vxdir = _vxdir;
-        double a = direction * vxdir;
+        double a = direction.Dot(vxdir);
         if (Math.Abs(Math.Abs(a) - 1.0) <= global::Kerf.Engine.Foundation.Precision.Angular())
         {
             if (a > 0.0)
@@ -163,17 +163,17 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
         else
         {
             axis = axis.WithDirection(direction);
-            vxdir = direction.CrossCrossed(vxdir, direction);
-            vydir = direction.Crossed(vxdir);
+            vxdir = direction.CrossOfCross(vxdir, direction);
+            vydir = direction.Cross(vxdir);
         }
         return new Frame3D(axis, vydir, vxdir);
     }
 
     /// <summary>A copy moved so that its origin is <paramref name="point"/>; its directions stay.</summary>
-    public readonly Frame3D WithLocation(in Point3D point)
+    public readonly Frame3D WithOrigin(in Point3D point)
     {
         Axis3D axis = _axis;
-        axis = axis.WithLocation(point);
+        axis = axis.WithOrigin(point);
         return new Frame3D(axis, _vydir, _vxdir);
     }
 
@@ -183,8 +183,8 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
     {
         Direction3D vydir = _vydir;
         Direction3D vxdir = _vxdir;
-        vxdir = _axis.Direction.CrossCrossed(xDirection, _axis.Direction);
-        vydir = _axis.Direction.Crossed(vxdir);
+        vxdir = _axis.Direction.CrossOfCross(xDirection, _axis.Direction);
+        vydir = _axis.Direction.Cross(vxdir);
         return new Frame3D(_axis, vydir, vxdir);
     }
 
@@ -194,24 +194,27 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
     {
         Direction3D vydir = _vydir;
         Direction3D vxdir = _vxdir;
-        vxdir = yDirection.Crossed(_axis.Direction);
-        vydir = _axis.Direction.Crossed(vxdir);
+        vxdir = yDirection.Cross(_axis.Direction);
+        vydir = _axis.Direction.Cross(vxdir);
         return new Frame3D(_axis, vydir, vxdir);
     }
 
     // Queries
 
-    /// <summary>The angle between the main directions, in [0, PI] radians, with no sign.</summary>
-    public readonly double AngleTo(in Frame3D other) => _axis.AngleTo(other._axis);
+    /// <summary>The angle between the main directions, from 0° to 180°, with no sign.</summary>
+    public readonly Angle AngleTo(in Frame3D other) => _axis.AngleTo(other._axis);
+
+    /// <summary><see cref="AngleTo"/> as a number of radians, for the engine's own calls.</summary>
+    internal readonly double AngleRadiansTo(in Frame3D other) => _axis.AngleRadiansTo(other._axis);
 
     /// <summary>The main axis: the location and the main direction.</summary>
     public readonly Axis3D Axis => _axis;
 
     /// <summary>The main direction, normal to the XY plane.</summary>
-    public readonly Direction3D Direction => _axis.Direction;
+    public readonly Direction3D ZDirection => _axis.Direction;
 
     /// <summary>The origin.</summary>
-    public readonly Point3D Location => _axis.Location;
+    public readonly Point3D Origin => _axis.Origin;
 
     /// <summary>The X direction, a unit vector.</summary>
     public readonly Direction3D XDirection => _vxdir;
@@ -219,12 +222,16 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
     /// <summary>The Y direction: the main direction cross the X direction.</summary>
     public readonly Direction3D YDirection => _vydir;
 
+    /// <summary>True when the main directions are parallel within <paramref name="angularTolerance"/> and the other's location is within <paramref name="linearTolerance"/> of this XY plane.</summary>
+    public readonly bool IsCoplanar(in Frame3D other, double linearTolerance, Angle angularTolerance)
+        => IsCoplanar(other, linearTolerance, angularTolerance.Radians);
+
     /// <summary>True when the main directions are parallel within <paramref name="angularTolerance"/> radians and the other's location is within <paramref name="linearTolerance"/> of this XY plane.</summary>
-    public readonly bool IsCoplanar(in Frame3D other, double linearTolerance, double angularTolerance)
+    internal readonly bool IsCoplanar(in Frame3D other, double linearTolerance, double angularTolerance)
     {
         Direction3D dd = _axis.Direction;
-        Point3D pp = _axis.Location;
-        Point3D op = other._axis.Location;
+        Point3D pp = _axis.Origin;
+        Point3D op = other._axis.Origin;
         double d1 = dd.X * (op.X - pp.X) + dd.Y * (op.Y - pp.Y) + dd.Z * (op.Z - pp.Z);
         if (d1 < 0)
         {
@@ -234,12 +241,16 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
         return d1 <= linearTolerance && _axis.IsParallel(other._axis, angularTolerance);
     }
 
+    /// <summary>True when <paramref name="axis"/> is normal to the main direction within <paramref name="angularTolerance"/> and its location is within <paramref name="linearTolerance"/> of this XY plane.</summary>
+    public readonly bool IsCoplanar(in Axis3D axis, double linearTolerance, Angle angularTolerance)
+        => IsCoplanar(axis, linearTolerance, angularTolerance.Radians);
+
     /// <summary>True when <paramref name="axis"/> is normal to the main direction within <paramref name="angularTolerance"/> radians and its location is within <paramref name="linearTolerance"/> of this XY plane.</summary>
-    public readonly bool IsCoplanar(in Axis3D axis, double linearTolerance, double angularTolerance)
+    internal readonly bool IsCoplanar(in Axis3D axis, double linearTolerance, double angularTolerance)
     {
         Direction3D dd = _axis.Direction;
-        Point3D pp = _axis.Location;
-        Point3D ap = axis.Location;
+        Point3D pp = _axis.Origin;
+        Point3D ap = axis.Origin;
         double d1 = dd.X * (ap.X - pp.X) + dd.Y * (ap.Y - pp.Y) + dd.Z * (ap.Z - pp.Z);
         if (d1 < 0)
         {
@@ -255,9 +266,9 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
         Axis3D axis = _axis;
         Direction3D vydir = _vydir;
         Direction3D vxdir = _vxdir;
-        Point3D temp = axis.Location;
+        Point3D temp = axis.Origin;
         temp = temp.Mirrored(point);
-        axis = axis.WithLocation(temp);
+        axis = axis.WithOrigin(temp);
         vxdir = vxdir.Reversed();
         vydir = vydir.Reversed();
         return new Frame3D(axis, vydir, vxdir);
@@ -271,10 +282,10 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
         Direction3D vxdir = _vxdir;
         vydir = vydir.Mirrored(axis);
         vxdir = vxdir.Mirrored(axis);
-        Point3D temp = newAxis.Location;
+        Point3D temp = newAxis.Origin;
         temp = temp.Mirrored(axis);
-        newAxis = newAxis.WithLocation(temp);
-        newAxis = newAxis.WithDirection(vxdir.Crossed(vydir));
+        newAxis = newAxis.WithOrigin(temp);
+        newAxis = newAxis.WithDirection(vxdir.Cross(vydir));
         return new Frame3D(newAxis, vydir, vxdir);
     }
 
@@ -286,37 +297,41 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
         Direction3D vxdir = _vxdir;
         vydir = vydir.Mirrored(frame);
         vxdir = vxdir.Mirrored(frame);
-        Point3D temp = axis.Location;
+        Point3D temp = axis.Origin;
         temp = temp.Mirrored(frame);
-        axis = axis.WithLocation(temp);
-        axis = axis.WithDirection(vxdir.Crossed(vydir));
+        axis = axis.WithOrigin(temp);
+        axis = axis.WithDirection(vxdir.Cross(vydir));
         return new Frame3D(axis, vydir, vxdir);
     }
 
+    /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/>, anticlockwise looking against the axis's direction.</summary>
+    public readonly Frame3D Rotated(in Axis3D axis, Angle angle)
+        => Rotated(axis, angle.Radians);
+
     /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/> radians, anticlockwise looking against the axis's direction.</summary>
-    public readonly Frame3D Rotated(in Axis3D axis, double angle)
+    internal readonly Frame3D Rotated(in Axis3D axis, double angle)
     {
         Axis3D newAxis = _axis;
         Direction3D vydir = _vydir;
         Direction3D vxdir = _vxdir;
-        Point3D temp = newAxis.Location;
+        Point3D temp = newAxis.Origin;
         temp = temp.Rotated(axis, angle);
-        newAxis = newAxis.WithLocation(temp);
+        newAxis = newAxis.WithOrigin(temp);
         vxdir = vxdir.Rotated(axis, angle);
         vydir = vydir.Rotated(axis, angle);
-        newAxis = newAxis.WithDirection(vxdir.Crossed(vydir));
+        newAxis = newAxis.WithDirection(vxdir.Cross(vydir));
         return new Frame3D(newAxis, vydir, vxdir);
     }
 
-    /// <summary>The location scaled about <paramref name="point"/> by <paramref name="factor"/>. A negative factor reverses the X and Y directions, keeping the main one and the handedness.</summary>
-    public readonly Frame3D Scaled(in Point3D point, double factor)
+    /// <summary>The location scaled about <paramref name="center"/> by <paramref name="factor"/>. A negative factor reverses the X and Y directions, keeping the main one and the handedness.</summary>
+    public readonly Frame3D Scaled(double factor, in Point3D center)
     {
         Axis3D axis = _axis;
         Direction3D vydir = _vydir;
         Direction3D vxdir = _vxdir;
-        Point3D temp = axis.Location;
-        temp = temp.Scaled(point, factor);
-        axis = axis.WithLocation(temp);
+        Point3D temp = axis.Origin;
+        temp = temp.Scaled(factor, center);
+        axis = axis.WithOrigin(temp);
         if (factor < 0.0)
         {
             vxdir = vxdir.Reversed();
@@ -331,12 +346,12 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
         Axis3D axis = _axis;
         Direction3D vydir = _vydir;
         Direction3D vxdir = _vxdir;
-        Point3D temp = axis.Location;
+        Point3D temp = axis.Origin;
         temp = temp.Transformed(transform);
-        axis = axis.WithLocation(temp);
+        axis = axis.WithOrigin(temp);
         vxdir = vxdir.Transformed(transform);
         vydir = vydir.Transformed(transform);
-        axis = axis.WithDirection(vxdir.Crossed(vydir));
+        axis = axis.WithDirection(vxdir.Cross(vydir));
         return new Frame3D(axis, vydir, vxdir);
     }
 
@@ -449,5 +464,5 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
     public static bool operator !=(in Frame3D left, in Frame3D right) => !left.Equals(right);
 
     /// <summary>A readable form for logs and the debugger, not a format to parse.</summary>
-    public override readonly string ToString() => $"Frame3D({_axis.Location}, {_axis.Direction}, {_vxdir})";
+    public override readonly string ToString() => $"Frame3D({_axis.Origin}, {_axis.Direction}, {_vxdir})";
 }

@@ -162,7 +162,7 @@ internal class LegacyBuilder
 
         IndexedMap<Shape, NCollection_List<Shape>> vElists = new(ShapeHasher.Instance);
         vElists.Clear();
-        Exploration.MapShapesAndAncestors(aWire, ShapeType.Vertex, ShapeType.Edge, vElists);
+        Exploration.MapShapesAndAncestors(aWire, ShapeKind.Vertex, ShapeKind.Edge, vElists);
         int nbVer = vElists.Count, i;
 
         for (i = 1; i <= nbVer; i++)

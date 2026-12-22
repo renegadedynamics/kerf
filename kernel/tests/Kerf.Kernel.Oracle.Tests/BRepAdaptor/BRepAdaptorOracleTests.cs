@@ -12,7 +12,7 @@ using Kerf.Topology;
 using Xunit.Abstractions;
 using static Kerf.Geometry.CurveKind;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.Oracle.Tests;
 
@@ -178,7 +178,7 @@ public class BRepAdaptorOracleTests(ITestOutputHelper output)
     private static void Compare(Oracle theOracle, Twin<N.TopoDS_Shape, Shape> theShape, Counts theCounts)
     {
         // edges alone
-        foreach (Twin<N.TopoDS_Shape, Shape> anE in TopologyOracleTests.Explore(theShape, ShapeType.Edge))
+        foreach (Twin<N.TopoDS_Shape, Shape> anE in TopologyOracleTests.Explore(theShape, ShapeKind.Edge))
         {
             theCounts.Edges++;
             N.TopoDS_Edge aNE = N.TopoDS.Edge(anE.N);
@@ -194,12 +194,12 @@ public class BRepAdaptorOracleTests(ITestOutputHelper output)
         }
 
         // edges on faces
-        foreach (Twin<N.TopoDS_Shape, Shape> aF in TopologyOracleTests.Explore(theShape, ShapeType.Face))
+        foreach (Twin<N.TopoDS_Shape, Shape> aF in TopologyOracleTests.Explore(theShape, ShapeKind.Face))
         {
             theCounts.Faces++;
             N.TopoDS_Face aNF = N.TopoDS.Face(aF.N);
             Face aPF = ShapeCasts.Face(aF.P);
-            foreach (Twin<N.TopoDS_Shape, Shape> anE in TopologyOracleTests.Explore(aF, ShapeType.Edge))
+            foreach (Twin<N.TopoDS_Shape, Shape> anE in TopologyOracleTests.Explore(aF, ShapeKind.Edge))
             {
                 theCounts.EdgeFaces++;
                 N.TopoDS_Edge aNE = N.TopoDS.Edge(anE.N);
@@ -214,14 +214,14 @@ public class BRepAdaptorOracleTests(ITestOutputHelper output)
             }
 
             CompareSurfaceProps(theOracle, aNF, aPF);
-            foreach (Twin<N.TopoDS_Shape, Shape> aW in TopologyOracleTests.Explore(aF, ShapeType.Wire))
+            foreach (Twin<N.TopoDS_Shape, Shape> aW in TopologyOracleTests.Explore(aF, ShapeKind.Wire))
             {
                 CompareWireExplorer(theOracle, aW, aF, theCounts);
             }
         }
 
         // wires (with no face), and the composite curves
-        foreach (Twin<N.TopoDS_Shape, Shape> aW in TopologyOracleTests.Explore(theShape, ShapeType.Wire))
+        foreach (Twin<N.TopoDS_Shape, Shape> aW in TopologyOracleTests.Explore(theShape, ShapeKind.Wire))
         {
             theCounts.Wires++;
             CompareWireExplorer(theOracle, aW, null, theCounts);
@@ -276,7 +276,7 @@ public class BRepAdaptorOracleTests(ITestOutputHelper output)
                 using N.gp_Lin aNL = theN.Line();
                 Line3D aL = theP.Line();
                 using N.gp_Pnt aNLoc = aNL.Location();
-                theOracle.Same(aNLoc, aL.Location, theWhat + " Line.Location");
+                theOracle.Same(aNLoc, aL.Origin, theWhat + " Line.Location");
                 using N.gp_Dir aND = aNL.Direction();
                 theOracle.Same(aND.X(), aL.Direction.X, theWhat + " Line.Direction");
                 theOracle.Same(aND.Y(), aL.Direction.Y, theWhat + " Line.Direction");
@@ -288,7 +288,7 @@ public class BRepAdaptorOracleTests(ITestOutputHelper output)
                 using N.gp_Circ aNCi = theN.Circle();
                 Circle3D aCi = theP.Circle();
                 using N.gp_Pnt aNLoc = aNCi.Location();
-                theOracle.Same(aNLoc, aCi.Location, theWhat + " Circle.Location");
+                theOracle.Same(aNLoc, aCi.Origin, theWhat + " Circle.Location");
                 theOracle.Same(aNCi.Radius(), aCi.Radius, theWhat + " Circle.Radius");
                 break;
             }
@@ -374,7 +374,7 @@ public class BRepAdaptorOracleTests(ITestOutputHelper output)
     private static void CompareWireExplorer(Oracle theOracle, Twin<N.TopoDS_Shape, Shape> theWire,
                                             Twin<N.TopoDS_Shape, Shape>? theFace, Counts theCounts)
     {
-        List<Twin<N.TopoDS_Shape, Shape>> anEdges = TopologyOracleTests.Explore(theWire, ShapeType.Edge);
+        List<Twin<N.TopoDS_Shape, Shape>> anEdges = TopologyOracleTests.Explore(theWire, ShapeKind.Edge);
         N.TopoDS_Wire aNW = N.TopoDS.Wire(theWire.N);
         Wire aPW = ShapeCasts.Wire(theWire.P);
         using N.BRepTools_WireExplorer aNExp = theFace is { } aF ? new N.BRepTools_WireExplorer(aNW, N.TopoDS.Face(aF.N)) : new N.BRepTools_WireExplorer(aNW);
@@ -388,12 +388,12 @@ public class BRepAdaptorOracleTests(ITestOutputHelper output)
             Edge aPE = anExp.Current();
             int anIndex = anEdges.FindIndex(e => e.N.IsEqual(aNE));
             Assert.True(anIndex >= 0);
-            theOracle.Same(true, anEdges[anIndex].P.IsEqual(aPE), "WireExplorer.Current");
+            theOracle.Same(true, anEdges[anIndex].P.IsSameAndOriented(aPE), "WireExplorer.Current");
             theOracle.Same((int)aNExp.Orientation(), (int)anExp.Orientation(), "WireExplorer.Orientation");
             using N.TopoDS_Vertex aNV = aNExp.CurrentVertex();
             Vertex aV = anExp.CurrentVertex();
-            theOracle.Same(aNV.IsNull(), aV.IsNull, "WireExplorer.CurrentVertex is null");
-            if (!aV.IsNull)
+            theOracle.Same(aNV.IsNull(), aV.IsDefault, "WireExplorer.CurrentVertex is null");
+            if (!aV.IsDefault)
             {
                 using N.gp_Pnt aNPnt = N.BRep_Tool.Pnt(aNV);
                 theOracle.Same(aNPnt, Tool.Pnt(aV), "WireExplorer.CurrentVertex");

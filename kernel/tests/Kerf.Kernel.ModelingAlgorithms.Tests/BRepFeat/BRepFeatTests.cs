@@ -11,7 +11,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Engine.Features.StatusError;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -22,7 +22,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// </summary>
 public class BRepFeatTests
 {
-    private static int Count(in Shape theShape, ShapeType theType) => LocOpeTests.Count(theShape, theType);
+    private static int Count(in Shape theShape, ShapeKind theType) => LocOpeTests.Count(theShape, theType);
 
     private static double Volume(in Shape theShape) => LocOpeTests.Volume(theShape);
 
@@ -58,7 +58,7 @@ public class BRepFeatTests
         aRectSnap.AssertUnchanged(aRect);
         // OCCT: a prism of a length without glued faces never reaches GlobalPerform, which sets the status
         Assert.Equal(StatusError.NotInitialized, aPrism.CurrentStatusError());
-        Assert.Equal(11, Count(aRes, ShapeType.Face));
+        Assert.Equal(11, Count(aRes, ShapeKind.Face));
     }
 
     [Fact]
@@ -79,8 +79,8 @@ public class BRepFeatTests
     public void MakePrism_Depression_UntilAFace()
     {
         (Shape aBox, Face aTop, Face aRect) = BoxAndRect();
-        Shape aBottom = new Explorer(aBox, ShapeType.Face).Current();
-        for (var anExp = new Explorer(aBox, ShapeType.Face); anExp.More(); anExp.Next())
+        Shape aBottom = new Explorer(aBox, ShapeKind.Face).Current();
+        for (var anExp = new Explorer(aBox, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             var aProps = new Properties();
             MassPropertiesBuilder.SurfaceProperties(anExp.Current(), aProps);
@@ -98,7 +98,7 @@ public class BRepFeatTests
     // The bottom face of the box (z = 0)
     private static Shape Bottom(in Shape theBox)
     {
-        for (var anExp = new Explorer(theBox, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theBox, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             var aProps = new Properties();
             MassPropertiesBuilder.SurfaceProperties(anExp.Current(), aProps);
@@ -204,8 +204,8 @@ public class BRepFeatTests
         Shape aBox = LocOpeTests.Box();
         Face aTop = LocOpeTests.TopFace(aBox);
         Face aRect = Rect(3, 7, 14, 18, 30);
-        Shape aBack = new Explorer(aBox, ShapeType.Face).Current();
-        for (var anExp = new Explorer(aBox, ShapeType.Face); anExp.More(); anExp.Next())
+        Shape aBack = new Explorer(aBox, ShapeKind.Face).Current();
+        for (var anExp = new Explorer(aBox, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             var aProps = new Properties();
             MassPropertiesBuilder.SurfaceProperties(anExp.Current(), aProps);
@@ -269,7 +269,7 @@ public class BRepFeatTests
         aSplit.Add(BrepTools.OuterWire(aRect), aTop);
         aSplit.Build();
         Assert.True(aSplit.IsDone);
-        Assert.Equal(7, Count(aSplit.Shape(), ShapeType.Face));
+        Assert.Equal(7, Count(aSplit.Shape(), ShapeKind.Face));
         Assert.Equal(2, aSplit.Modified(aTop).Count);
         aSnap.AssertUnchanged(aBox);
 

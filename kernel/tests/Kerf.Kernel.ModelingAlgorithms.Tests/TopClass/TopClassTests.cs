@@ -31,18 +31,18 @@ public class TopClassTests
         {
             ResetFields();
             _done = true;
-            Point2D anO = L.Location;
+            Point2D anO = L.Origin;
             Vector2D aD = new(L.Direction);
             Vector2D aV = E.V();
-            double aDenom = aD.Crossed(aV);
+            double aDenom = aD.Cross(aV);
             if (Math.Abs(aDenom) < 1e-12)
             {
                 return; // parallel: ignored by this test intersector
             }
 
             Vector2D aW = new(anO, E.P0);
-            double t = aW.Crossed(aV) / aDenom;
-            double s = aW.Crossed(aD) / aDenom;
+            double t = aW.Cross(aV) / aDenom;
+            double s = aW.Cross(aD) / aDenom;
             if (t < -Tol || t > P + Tol || s < -1e-9 || s > 1 + 1e-9)
             {
                 return;

@@ -111,7 +111,7 @@ public class IntPatch_IntersectionTests
         Assert.Equal(1, anInt.LineCount);
         Assert.Equal(PatchLineType.Lin, anInt.Line(1).ArcType());
         Line3D aL = ((GLine)anInt.Line(1)).Line();
-        Assert.True(aL.Direction.IsParallel(new Direction3D(0, 1, 0), 1.0e-12));
+        Assert.True(aL.Direction.IsParallel(new Direction3D(0, 1, 0), Angle.FromRadians(1.0e-12)));
         Assert.Equal(0.0, aL.DistanceTo(new Point3D(0.5, 0, 0)), 1.0e-12);
         Assert.Same(anInt.SequenceOfLine().Value(1), anInt.Line(1));
     }
@@ -203,7 +203,7 @@ public class IntPatch_IntersectionTests
         // A cone of semi-angle 0.01 cut by a plane across its axis: treated as Bezier (TreatAsBiParametric), so
         // plane/cone goes through ImpPrm and gives walking lines, not a conic.
         var aCone = new SurfaceAdaptor(new ConicalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)),
-                                                                    0.01, 1), 0, 2 * M_PI, -2, 2);
+                                                                    Angle.FromRadians(0.01), 1), 0, 2 * M_PI, -2, 2);
         SurfaceAdaptor aPln = Plane(new Point3D(0, 0, 0.5), new Direction3D(1, 0, 0), 3);
         PatchIntersection anInt = Run(aPln, aCone, thePostProc: false);
         Assert.True(anInt.IsDone);
@@ -363,7 +363,7 @@ public class IntPatch_IntersectionTests
     public void PrepareSurfaces_splits_a_flat_cone_at_its_apex()
     {
         var aCone = new SurfaceAdaptor(new ConicalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)),
-                                                                    M_PI / 2 - 1.0e-9, 0), 0, 2 * M_PI, -1, 1);
+                                                                    Angle.FromRadians(M_PI / 2 - 1.0e-9), 0), 0, 2 * M_PI, -1, 1);
         SurfaceAdaptor aPln = Plane(new Point3D(0, 0, 0), new Direction3D(0, 0, 1));
         var aV1 = new List<SurfaceAdaptorBase>();
         var aV2 = new List<SurfaceAdaptorBase>();
@@ -379,7 +379,7 @@ public class IntPatch_IntersectionTests
 
         // A cone of ordinary angle is kept whole.
         var aCone2 = new SurfaceAdaptor(new ConicalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)),
-                                                                     M_PI / 6, 0), 0, 2 * M_PI, -1, 1);
+                                                                     Angle.FromRadians(M_PI / 6), 0), 0, 2 * M_PI, -1, 1);
         var aV3 = new List<SurfaceAdaptorBase>();
         var aV4 = new List<SurfaceAdaptorBase>();
         PatchIntersection.PrepareSurfaces(aCone2, new TopolTool(aCone2), aPln,

@@ -60,10 +60,10 @@ public class RayProofTests
     {
         Shape plate = Read("swarf43-tapped-plate");
         var point = new Point3D(0, 2.59, -3.84);
-        Assert.Equal(Containment.Out, plate.ClassifyPoint(point));
-        Assert.Equal(Containment.Out, plate.ClassifyPoint(point, 1e-7));
-        Assert.Equal(Containment.Out, plate.ClassifyPoint(new Point3D(0, 2.59, -3.83)));
-        Assert.Equal(0.01, Vertex.At(point).Distance(plate).Value.Value, 9);
+        Assert.Equal(Containment.Out, plate.ClassifyPoint(point).Value);
+        Assert.Equal(Containment.Out, plate.ClassifyPoint(point, 1e-7).Value);
+        Assert.Equal(Containment.Out, plate.ClassifyPoint(new Point3D(0, 2.59, -3.83)).Value);
+        Assert.Equal(0.01, Vertex.VertexAt(point).Distance(plate).Value.Value, 9);
 
         // The ray alone, as before
         SClassifier.s_withoutProof = true;
@@ -180,15 +180,15 @@ public class RayProofTests
             var classifier = new SolidClassifier(plate, new Point3D(0, 2.59, -3.84), 1e-6);
             Assert.Equal(Containment.Unknown, classifier.StateOrUnknown());
             Assert.True(classifier.Rejected());
-            Assert.Equal(Containment.Unknown, plate.ClassifyPoint(new Point3D(0, 2.59, -3.84)));
-            Assert.Equal(MeasureOperations.ClassificationUnknown,
-                Diagnostic.FromException(Assert.ThrowsAny<ArithmeticException>(() => classifier.State())).Code);
+            Assert.Equal(Containment.Unknown, plate.ClassifyPoint(new Point3D(0, 2.59, -3.84)).Value);
+            Assert.Equal(MeasurementDiagnostics.ClassificationUnknown,
+                Kerf.Engine.Foundation.FailureDiagnostics.ToDiagnostic(Assert.ThrowsAny<ArithmeticException>(() => classifier.State())).Code);
             // IsOnFace's undecided point is a failed result with the code, not a throw
             Result<bool> onFace = plate.IsOnFace(new Point3D(0, 2.59, -3.84));
             Assert.True(onFace.IsFailure);
-            Assert.Equal(MeasureOperations.ClassificationUnknown, onFace.Error!.Code);
-            Assert.Equal(Containment.Out, plate.ClassifyPoint(new Point3D(0, 2.59, 3)));
-            Assert.Equal(Containment.In, plate.ClassifyPoint(new Point3D(8, 8, -4)));
+            Assert.Equal(MeasurementDiagnostics.ClassificationUnknown, onFace.Error!.Code);
+            Assert.Equal(Containment.Out, plate.ClassifyPoint(new Point3D(0, 2.59, 3)).Value);
+            Assert.Equal(Containment.In, plate.ClassifyPoint(new Point3D(8, 8, -4)).Value);
         }
         finally
         {
@@ -244,7 +244,7 @@ public class RayProofTests
                 }
 
                 var p = new Point3D(o.X + x, o.Y + y, o.Z + w);
-                Containment state = shape.ClassifyPoint(p);
+                Containment state = shape.ClassifyPoint(p).Value;
                 if (state != (d < 0 ? Containment.In : Containment.Out))
                 {
                     wrong.Add($"{name} at ({x}, {y}, {w}) + {offset}: {state}");
@@ -255,7 +255,7 @@ public class RayProofTests
         Assert.Empty(wrong);
 
         // Inside the torus's tube, the distance to it is 0, an inner solution
-        DistanceResult inside = Vertex.At(new Point3D(o.X + 5, o.Y, o.Z)).Distance(solids[3].Shape).Value;
+        DistanceResult inside = Vertex.VertexAt(new Point3D(o.X + 5, o.Y, o.Z)).Distance(solids[3].Shape).Value;
         Assert.Equal(0, inside.Value, 9);
     }
 
@@ -285,11 +285,18 @@ public class RayProofTests
         {
             Assert.Equal(Containment.Unknown, new SolidClassifier(plate, point, 1e-6).StateOrUnknown());
             var e = Assert.ThrowsAny<ArithmeticException>(() => new SolidClassifier(plate, point, 1e-6).State());
-            Assert.Equal(MeasureOperations.ClassificationUnknown, Diagnostic.FromException(e).Code);
+            Assert.Equal(MeasurementDiagnostics.ClassificationUnknown, Kerf.Engine.Foundation.FailureDiagnostics.ToDiagnostic(e).Code);
             Assert.Contains("took more than", e.Message, StringComparison.Ordinal);
-            var distance = Vertex.At(point).Distance(plate.AllSolids().Single(), new DistanceOptions { Parallel = false });
+            var distance = Vertex.VertexAt(point).Distance(plate.AllSolids().Single(), new DistanceOptions { Parallel = false });
             Assert.False(distance.IsSuccess);
-            Assert.Equal(MeasureOperations.ClassificationUnknown, distance.Diagnostics.First(d => d.IsError).Code);
+            Assert.Equal(MeasurementDiagnostics.ClassificationUnknown, distance.Diagnostics.First(d => d.IsError).Code);
+            // The public members, results since 0.11 (decision 3008): the point is Unknown, a value (decision 2942), its
+            // result neither failed nor warning; the work ran out on a real proof, not one told to prove nothing
+            Result<Containment> classified = plate.ClassifyPoint(point, 1e-6);
+            Assert.True(classified.IsSuccess);
+            Assert.Equal(Containment.Unknown, classified.Value);
+            Assert.Empty(classified.Diagnostics);
+            Assert.Equal(Containment.Unknown, plate.AllSolids().Single().Classify(point, 1e-6).Value);
         }
         finally
         {
@@ -313,7 +320,7 @@ public class RayProofTests
         {
             ValidationReport report = hollow.Validate();
             Assert.False(report.IsValid);
-            ShapeProblem problem = Assert.Single(report.Problems, p => p.Code == MeasureOperations.ClassificationUnknown);
+            ShapeProblem problem = Assert.Single(report.Problems, p => p.Code == MeasurementDiagnostics.ClassificationUnknown);
             Assert.Contains("couldn't be decided", problem.Message, StringComparison.Ordinal);
         }
         finally

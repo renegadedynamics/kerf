@@ -181,14 +181,14 @@ internal static partial class PairNearest
     private static Screw? Anchor(in Shape s)
     {
         Screw? screw = null;
-        if (s.Type == ShapeType.Face)
+        if (s.Type == ShapeKind.Face)
         {
             // A helicoid's own, else one of its edges': a crest's cylinder or a chamfer's cone cut by the thread
             Face face = ShapeCasts.Face(s);
             screw = SheetOf(face, null)?.Screw;
             if (screw is null)
             {
-                foreach (Edge e in face.Explore<Edge>())
+                foreach (Edge e in face.SubShapes<Edge>())
                 {
                     if (!Tool.Degenerated(e) && Anchor(e) is { } edges)
                     {
@@ -197,7 +197,7 @@ internal static partial class PairNearest
                 }
             }
         }
-        else if (s.Type == ShapeType.Edge)
+        else if (s.Type == ShapeKind.Edge)
         {
             Edge e = ShapeCasts.Edge(s);
             screw = HelixOf(e, null)?.Screw is { } h && Rises(h) ? h : SheetUnder(e);
@@ -212,16 +212,23 @@ internal static partial class PairNearest
     /// A bound below a point's distance from an edge where the edge is a helix or lies on a helicoid face (decision 2750),
     /// for pairs no further than <paramref name="limit"/>; null where it isn't.
     /// </summary>
-    public static double? ScrewFloor(in Point3D point, in Edge edge, double limit)
+    public static double? ScrewFloor(in Point3D point, in Edge edge, double limit, DistanceWork? work = null)
     {
-        if ((HelixOf(edge, null)?.Screw ?? SheetUnder(edge)) is not { } screw || EdgeStrip(edge, screw) is not { } strip)
+        // Kerf (decision 3072): the edge's screw and strip, made once for a computation's pairs where it shares them
+        if ((work is null ? EdgeScrew(edge) : work.ScrewOf(edge, EdgeScrew)) is not { } found)
         {
             return null;
         }
 
+        var (screw, strip) = found;
+
         Strip at = PointOf(point, screw);
         return Helicoids.Nearest(at, strip, screw.C, limit + strip.Deviation) is var (low, _, _, _, _) ? Math.Max(0, low - strip.Deviation) : null;
     }
+
+    // The edge's screw (its own as a helix, or a helicoid face's it lies on) and its strip of it; null where it has none
+    private static (Screw Screw, Strip Strip)? EdgeScrew(Edge edge) =>
+        (HelixOf(edge, null)?.Screw ?? SheetUnder(edge)) is { } screw && EdgeStrip(edge, screw) is { } strip ? (screw, strip) : null;
 
     // The screw of a helicoid face an edge has a pcurve on
     internal static Screw? SheetUnder(in Edge e)
@@ -254,7 +261,7 @@ internal static partial class PairNearest
     /// </summary>
     private static List<Piece>? Pieces(Element element, in Shape shape, in Screw screw)
     {
-        if (shape.Type == ShapeType.Edge)
+        if (shape.Type == ShapeKind.Edge)
         {
             Edge e = ShapeCasts.Edge(shape);
             if (HelixOf(e, screw) is var (_, strip, u0, theta0, k))
@@ -265,7 +272,7 @@ internal static partial class PairNearest
             return EdgeStrip(e, screw) is { } other ? [new Piece(other, null)] : null;
         }
 
-        if (shape.Type != ShapeType.Face)
+        if (shape.Type != ShapeKind.Face)
         {
             return null;
         }
@@ -322,13 +329,13 @@ internal static partial class PairNearest
                 }
 
                 // Tilted, its points are off the square plane through its axis's point by up to the tilt times their radius
-                double misaligned = n.Crossed(screw.A).Magnitude * most;
+                double misaligned = n.Cross(screw.A).Magnitude * most;
                 if (!(misaligned <= 1e-8))
                 {
                     return null;
                 }
 
-                double h = new Vector3D(screw.O, pl.Location).Dot(n) / n.Dot(screw.A);
+                double h = new Vector3D(screw.O, pl.Origin).Dot(n) / n.Dot(screw.A);
                 round = new Round(element, [], pl, null, h, 0, 0, 0, 0, 0, misaligned);
                 break;
             }
@@ -336,24 +343,24 @@ internal static partial class PairNearest
             {
                 Cone3D co = s.Cone();
                 var dir = new Vector3D(co.Axis.Direction);
-                var off = new Vector3D(screw.O, co.Location);
-                double height = off.Dot(screw.A), apart = (off - screw.A * height).Magnitude, sine = Math.Sin(co.SemiAngle);
-                double reach = Math.Abs(co.RefRadius) + Math.Max(Math.Abs(element.V0), Math.Abs(element.V1));
-                double misaligned = apart + dir.Crossed(screw.A).Magnitude * reach;
+                var off = new Vector3D(screw.O, co.Origin);
+                double height = off.Dot(screw.A), apart = (off - screw.A * height).Magnitude, sine = Math.Sin(co.SemiAngle.Radians);
+                double reach = Math.Abs(co.ReferenceRadius) + Math.Max(Math.Abs(element.V0), Math.Abs(element.V1));
+                double misaligned = apart + dir.Cross(screw.A).Magnitude * reach;
                 if (!(misaligned <= 1e-8) || Math.Abs(sine) < 1e-6)
                 {
                     return null;
                 }
 
                 double sigma = dir.Dot(screw.A) >= 0 ? 1 : -1;
-                round = new Round(element, [], null, co, height, co.RefRadius, sine, sigma * Math.Cos(co.SemiAngle), element.V0, element.V1, misaligned);
+                round = new Round(element, [], null, co, height, co.ReferenceRadius, sine, sigma * Math.Cos(co.SemiAngle.Radians), element.V0, element.V1, misaligned);
                 break;
             }
             default:
                 return null;
         }
 
-        foreach (Edge e in face.Explore<Edge>())
+        foreach (Edge e in face.SubShapes<Edge>())
         {
             if (Tool.Degenerated(e))
             {

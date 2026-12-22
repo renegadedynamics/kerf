@@ -42,7 +42,7 @@ public class BRepFeatRibLawsTests
 
     private static void AssertSound(in Shape theShape)
     {
-        Assert.False(theShape.IsNull);
+        Assert.False(theShape.IsDefault);
         Assert.True(new Analyzer(theShape).IsValid());
         Assert.True(LocOpeTests.AllFrozen(theShape));
     }
@@ -149,7 +149,7 @@ public class BRepFeatRibLawsTests
         Shape aPart = Ell();
         Wire aContour = Across(50, 100, 100, 50);
         var aRib = new MakeLinearForm(aPart, aContour, RibPlane(), new Vector3D(0, 5, 0), new Vector3D(0, -3, 0), 1, true);
-        Edge anEdge = ShapeCasts.Edge(new Explorer(aContour, ShapeType.Edge).Current());
+        Edge anEdge = ShapeCasts.Edge(new Explorer(aContour, ShapeKind.Edge).Current());
         Face aFloor = Floor(aPart);
         aRib.Add(anEdge, aFloor);
         aRib.Add(anEdge, aFloor);
@@ -165,7 +165,7 @@ public class BRepFeatRibLawsTests
 
     private static Face Floor(in Shape thePart)
     {
-        for (var anExp = new Explorer(thePart, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(thePart, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             var aProps = new Kerf.Engine.Measurement.Properties();
             Kerf.Engine.Measurement.MassPropertiesBuilder.SurfaceProperties(anExp.Current(), aProps);

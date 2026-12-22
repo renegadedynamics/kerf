@@ -141,7 +141,7 @@ public class STEPConstructPartLawsTests
         Assert.Equal(ReturnStatus.RetDone, aWriter.Transfer(aBox, ModelType.AsIs));
         var aFinder = aWriter.WS()!.TransferWriter()!.FinderProcess()!;
         Assert.IsType<StepManifoldSolidBrep>(StepConstruct.FindEntity(aFinder, aBox));
-        Shape aFace = new Explorer(aBox, ShapeType.Face).Current();
+        Shape aFace = new Explorer(aBox, ShapeKind.Face).Current();
         Assert.IsType<StepAdvancedFace>(StepConstruct.FindEntity(aFinder, aFace));
         // moved, the box isn't what was written; asked with its placement, it's found unmoved, and the placement says so
         Shape aMoved = aBox.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(1, 0, 0))));
@@ -166,7 +166,7 @@ public class STEPConstructPartLawsTests
         var aProps = new Properties();
         MassPropertiesBuilder.VolumeProperties(aRead, aProps);
         Assert.Equal(6000, aProps.Mass(), 6);
-        Assert.True(StepConstruct.FindShape(aProcess, new StepManifoldSolidBrep()).IsNull);
+        Assert.True(StepConstruct.FindShape(aProcess, new StepManifoldSolidBrep()).IsDefault);
     }
 
     [Theory]

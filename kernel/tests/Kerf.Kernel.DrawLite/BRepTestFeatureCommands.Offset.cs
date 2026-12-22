@@ -11,7 +11,7 @@ using Kerf.Engine;
 using static Kerf.Engine.Offsets.Error;
 using static Kerf.Engine.Offsets.OffsetMode;
 using static Kerf.Geometry.JoinKind;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.DrawLite;
 
@@ -105,7 +105,7 @@ internal static partial class BRepTestFeatureCommands
             return 1;
         }
         Shape S = theDI.GetShape(a[2]);
-        if (S.IsNull)
+        if (S.IsDefault)
         {
             return 1;
         }
@@ -140,7 +140,7 @@ internal static partial class BRepTestFeatureCommands
         Error aRetCode = B.Error();
         reportOffsetState(theCommands, aRetCode);
 
-        if (!B.Shape().IsNull)
+        if (!B.Shape().IsDefault)
         {
             theDI.SetShape(a[1], B.Shape());
         }
@@ -157,7 +157,7 @@ internal static partial class BRepTestFeatureCommands
             return 0;
         }
         Shape aShape = theDI.GetShape(theArgVec[2]);
-        if (aShape.IsNull)
+        if (aShape.IsDefault)
         {
             theDIResult.Append("Shape is null");
             return 1;
@@ -229,7 +229,7 @@ internal static partial class BRepTestFeatureCommands
             return 1;
         }
         Shape S = theDI.GetShape(a[2]);
-        if (S.IsNull)
+        if (S.IsDefault)
         {
             return 1;
         }
@@ -248,8 +248,8 @@ internal static partial class BRepTestFeatureCommands
         double Tol = global::Kerf.Engine.Foundation.Precision.Confusion();
         if (n > 4)
         {
-            Shape SF = theDI.GetShape(a[4], ShapeType.Face);
-            if (SF.IsNull)
+            Shape SF = theDI.GetShape(a[4], ShapeKind.Face);
+            if (SF.IsDefault)
             {
                 IB = 5;
                 Tol = theDI.Atof(a[4]);
@@ -263,8 +263,8 @@ internal static partial class BRepTestFeatureCommands
 
         for (int i = IB; i < n; i++)
         {
-            Shape SF = theDI.GetShape(a[i], ShapeType.Face);
-            if (!SF.IsNull)
+            Shape SF = theDI.GetShape(a[i], ShapeKind.Face);
+            if (!SF.IsDefault)
             {
                 YaBouchon = true;
                 B.AddFace(ShapeCasts.Face(SF));
@@ -283,7 +283,7 @@ internal static partial class BRepTestFeatureCommands
         Error aRetCode = B.Error();
         reportOffsetState(theCommands, aRetCode);
 
-        if (!B.Shape().IsNull)
+        if (!B.Shape().IsDefault)
         {
             theDI.SetShape(a[1], B.Shape());
         }
@@ -375,7 +375,7 @@ internal static partial class BRepTestFeatureCommands
             return 1;
         }
         Shape S = theDI.GetShape(a[1]);
-        if (S.IsNull)
+        if (S.IsDefault)
         {
             return 1;
         }
@@ -392,8 +392,8 @@ internal static partial class BRepTestFeatureCommands
         //----------------------------------------
         for (int i = 3; i < n; i++)
         {
-            Shape SF = theDI.GetShape(a[i], ShapeType.Face);
-            if (!SF.IsNull)
+            Shape SF = theDI.GetShape(a[i], ShapeKind.Face);
+            if (!SF.IsDefault)
             {
                 s.TheOffset.AddFace(ShapeCasts.Face(SF));
             }
@@ -416,8 +416,8 @@ internal static partial class BRepTestFeatureCommands
         OffsetState s = Offset(theDI);
         for (int i = 1; i < n; i += 2)
         {
-            Shape SF = theDI.GetShape(a[i], ShapeType.Face);
-            if (!SF.IsNull)
+            Shape SF = theDI.GetShape(a[i], ShapeKind.Face);
+            if (!SF.IsDefault)
             {
                 // OCCT reads a[i + 1] past the arguments for an odd count; Draw-lite reads an empty word.
                 double Of = theDI.Atof(i + 1 < n ? a[i + 1] : "");
@@ -493,7 +493,7 @@ internal static partial class BRepTestFeatureCommands
 
         // Input data.
         Shape aShape = theDI.GetShape(a[2]);
-        if (aShape.IsNull)
+        if (aShape.IsDefault)
         {
             theCommands.Append("Input shape is null");
             return 0;

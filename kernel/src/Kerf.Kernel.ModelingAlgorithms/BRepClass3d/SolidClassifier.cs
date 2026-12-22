@@ -47,6 +47,17 @@ internal class SolidClassifier : SClassifier
         _isaholeinspace = false;
     }
 
+    /// <summary>
+    /// Kerf (decision 3028): a classifier of the shape <paramref name="s"/> whose faces' intersectors come from
+    /// <paramref name="intersectors"/>, shared with the other classifiers made with it, on one thread at a time.
+    /// </summary>
+    internal SolidClassifier(in Shape s, FaceIntersectors intersectors)
+    {
+        _aSolidLoaded = true;
+        _explorer = new SolidExplorer(s, intersectors);
+        _isaholeinspace = false;
+    }
+
     // Kerf: a classifier of the explorer given
     private SolidClassifier(SolidExplorer explorer)
     {
@@ -102,6 +113,14 @@ internal class SolidClassifier : SClassifier
             PerformInfinitePoint(_explorer, tol);
             _isaholeinspace = State() != Out;
         }
+    }
+
+    /// <summary>Kerf (decision 3023): whether the classifier is kept for points asked later, so its explorer keeps fewer
+    /// extrema (<see cref="SolidExplorer.KeptForLater"/>).</summary>
+    internal bool KeptForLater
+    {
+        get => _explorer.KeptForLater;
+        init => _explorer.KeptForLater = value;
     }
 
     /// <summary>Unloads the shape (OCCT's Destroy, also called by its destructor).</summary>

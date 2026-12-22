@@ -35,7 +35,7 @@ internal sealed class EllipseGrid : GeomGridEvalGrid.ICurveEvaluator
         NCollection_Array1<Point3D> result = new(1, nb);
 
         Ellipse3D elips = _geom.Ellipse;
-        Point3D center = elips.Location;
+        Point3D center = elips.Origin;
         Direction3D xDir = elips.XAxis.Direction;
         Direction3D yDir = elips.YAxis.Direction;
         double majR = elips.MajorRadius;
@@ -78,7 +78,7 @@ internal sealed class EllipseGrid : GeomGridEvalGrid.ICurveEvaluator
         NCollection_Array1<Curve3D.ResD1> result = new(1, nb);
 
         Ellipse3D elips = _geom.Ellipse;
-        Point3D center = elips.Location;
+        Point3D center = elips.Origin;
         Direction3D xDir = elips.XAxis.Direction;
         Direction3D yDir = elips.YAxis.Direction;
         double majR = elips.MajorRadius;
@@ -127,7 +127,7 @@ internal sealed class EllipseGrid : GeomGridEvalGrid.ICurveEvaluator
         NCollection_Array1<Curve3D.ResD2> result = new(1, nb);
 
         Ellipse3D elips = _geom.Ellipse;
-        Point3D center = elips.Location;
+        Point3D center = elips.Origin;
         Direction3D xDir = elips.XAxis.Direction;
         Direction3D yDir = elips.YAxis.Direction;
         double majR = elips.MajorRadius;
@@ -180,7 +180,7 @@ internal sealed class EllipseGrid : GeomGridEvalGrid.ICurveEvaluator
         NCollection_Array1<Curve3D.ResD3> result = new(1, nb);
 
         Ellipse3D elips = _geom.Ellipse;
-        Point3D center = elips.Location;
+        Point3D center = elips.Origin;
         Direction3D xDir = elips.XAxis.Direction;
         Direction3D yDir = elips.YAxis.Direction;
         double majR = elips.MajorRadius;

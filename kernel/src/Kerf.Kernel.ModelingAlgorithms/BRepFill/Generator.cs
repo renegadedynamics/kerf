@@ -87,7 +87,7 @@ internal sealed class Generator
             {
                 return -1;
             }
-            curv1 = (Curve3D)curv1.Transformed(loc.Transformation);
+            curv1 = (Curve3D)curv1.Transformed(loc.Transform);
             ff = first1;
             ll = last1;
             if (edge1.Orientation == Reversed)
@@ -101,7 +101,7 @@ internal sealed class Generator
             {
                 // first circular section
                 iType = 1;
-                pos1 = adC1.Circle().Location;
+                pos1 = adC1.Circle().Origin;
                 dist1 = adC1.Circle().Radius;
                 axe1 = adC1.Circle().Axis;
             }
@@ -109,7 +109,7 @@ internal sealed class Generator
             {
                 // first straight line section
                 iType = 4;
-                pos1 = adC1.Line().Location;
+                pos1 = adC1.Line().Origin;
                 dist1 = adC1.Value(first1).DistanceTo(adC1.Value(last1));
                 Vector3D vec = new(adC1.Value(first1), adC1.Value(last1));
                 Direction3D dir = new(vec);
@@ -168,7 +168,7 @@ internal sealed class Generator
                 {
                     return -1;
                 }
-                curv = (Curve3D)curv.Transformed(loc.Transformation);
+                curv = (Curve3D)curv.Transformed(loc.Transform);
                 ff = first2;
                 ll = last2;
                 if (edge2.Orientation == Reversed)
@@ -231,7 +231,7 @@ internal sealed class Generator
                                     iType = 0;
                                 }
                             }
-                            if (adC.Circle().Location.IsEqual(pos1, global::Kerf.Engine.Foundation.Precision.Confusion()))
+                            if (adC.Circle().Origin.IsEqual(pos1, global::Kerf.Engine.Foundation.Precision.Confusion()))
                             {
                                 // the centers are mixed
                                 iType = 0;
@@ -262,7 +262,7 @@ internal sealed class Generator
                     }
                     else
                     {
-                        pos = adC.Line().Location;
+                        pos = adC.Line().Origin;
                         dist = adC.Value(first2).DistanceTo(adC.Value(last2));
                         Vector3D vec = new(adC.Value(first2), adC.Value(last2));
                         Direction3D aDir = new(vec);
@@ -306,7 +306,7 @@ internal sealed class Generator
                     else if (adC.GetType() == Circle)
                     {
                         // the only particular case with degenerated edge at the beginning the cone
-                        pos = adC.Circle().Location;
+                        pos = adC.Circle().Origin;
                         axe = adC.Circle().Axis;
                         if (pos1.IsEqual(pos, global::Kerf.Engine.Foundation.Precision.Confusion()))
                         {
@@ -379,7 +379,7 @@ internal sealed class Generator
             {
                 return false;
             }
-            C1 = (Curve3D)C1.Transformed(loc.Transformation);
+            C1 = (Curve3D)C1.Transformed(loc.Transform);
             aa = a1;
             bb = b1;
             if (edge1.Orientation == Reversed)
@@ -410,7 +410,7 @@ internal sealed class Generator
             {
                 return false;
             }
-            C2 = (Curve3D)C2.Transformed(loc.Transformation);
+            C2 = (Curve3D)C2.Transformed(loc.Transform);
             if (edge2.Orientation == Reversed)
             {
                 C2.Reverse();
@@ -452,8 +452,8 @@ internal sealed class Generator
             // cylindrical surface
             Circle3D c1 = c1Adaptor.Circle();
             Circle3D c2 = c2Adaptor.Circle();
-            CoordinateSystem ac1 = new(c1.Position);
-            v = new Vector3D(c1.Location, c2.Location).Dot(new Vector3D(ac1.Direction));
+            CoordinateSystem ac1 = new(c1.Frame);
+            v = new Vector3D(c1.Origin, c2.Origin).Dot(new Vector3D(ac1.ZDirection));
             if (v < 0.0)
             {
                 ac1 = ac1.ZReversed();
@@ -466,16 +466,16 @@ internal sealed class Generator
         {
             // conical surface
             Circle3D k1 = c1Adaptor.Circle();
-            CoordinateSystem ak1 = new(k1.Position);
+            CoordinateSystem ak1 = new(k1.Frame);
             if (degen2)
             {
-                v = new Vector3D(k1.Location, Tool.Pnt(v2f)).Dot(new Vector3D(ak1.Direction));
+                v = new Vector3D(k1.Origin, Tool.Pnt(v2f)).Dot(new Vector3D(ak1.ZDirection));
                 rad = -k1.Radius;
             }
             else
             {
                 Circle3D k2 = c2Adaptor.Circle();
-                v = new Vector3D(k1.Location, k2.Location).Dot(new Vector3D(ak1.Direction));
+                v = new Vector3D(k1.Origin, k2.Origin).Dot(new Vector3D(ak1.ZDirection));
                 rad = k2.Radius - k1.Radius;
             }
 
@@ -493,9 +493,9 @@ internal sealed class Generator
         {
             // conical surface with the top at the beginning (degen1 is true)
             Circle3D k2 = c2Adaptor.Circle();
-            CoordinateSystem ak2 = new(k2.Position);
-            ak2 = ak2.WithLocation(Tool.Pnt(v1f));
-            v = new Vector3D(Tool.Pnt(v1f), k2.Location).Dot(new Vector3D(ak2.Direction));
+            CoordinateSystem ak2 = new(k2.Frame);
+            ak2 = ak2.WithOrigin(Tool.Pnt(v1f));
+            v = new Vector3D(Tool.Pnt(v1f), k2.Origin).Dot(new Vector3D(ak2.ZDirection));
             rad = k2.Radius; // - k2.Radius();
             if (v < 0.0)
             {
@@ -526,12 +526,12 @@ internal sealed class Generator
                 line = l2;
             }
 
-            Point3D p1 = (degen1) ? Tool.Pnt(v1f) : l1.Location;
-            Point3D p2 = (degen2) ? Tool.Pnt(v2f) : l2.Location;
+            Point3D p1 = (degen1) ? Tool.Pnt(v1f) : l1.Origin;
+            Point3D p2 = (degen2) ? Tool.Pnt(v2f) : l2.Origin;
 
             Vector3D p1P2 = new(p1, p2);
             Direction3D d1 = line.Direction;
-            CoordinateSystem ax = new(line.Location, d1.Crossed(new Direction3D(p1P2)), d1);
+            CoordinateSystem ax = new(line.Origin, d1.Cross(new Direction3D(p1P2)), d1);
             PlaneSurface plan = new(ax);
             v = p1P2.Dot(new Vector3D(ax.YDirection));
             surface = plan;
@@ -824,7 +824,7 @@ internal sealed class Generator
                     }
                     if (!sameLoc)
                     {
-                        c1.Transform(L1.Transformation);
+                        c1.Transform(L1.Transform);
                     }
                     if (edge1.Orientation == Reversed)
                     {
@@ -842,7 +842,7 @@ internal sealed class Generator
                     }
                     if (!sameLoc)
                     {
-                        c2.Transform(L2.Transformation);
+                        c2.Transform(L2.Transform);
                     }
                     if (edge2.Orientation == Reversed)
                     {
@@ -901,7 +901,7 @@ internal sealed class Generator
                         if (iType == 0)
                         {
                             // general case : Edge3 corresponds to iso U=f1
-                            cc = surf.UIso(f1);
+                            cc = surf.UIsoCurve(f1);
                         }
                         else
                         {
@@ -948,7 +948,7 @@ internal sealed class Generator
                         if (iType == 0)
                         {
                             // general case : Edge4 corresponds to iso U=l1
-                            cc = surf.UIso(l1);
+                            cc = surf.UIsoCurve(l1);
                         }
                         else
                         {

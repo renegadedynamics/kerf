@@ -126,7 +126,7 @@ internal class MakeThickSolid : MakeOffsetShape
         else if (_lastUsedAlgo == OffsetAlgo_Type.OffsetAlgo_SIMPLE)
         {
             Shape modShape = _simpleOffsetShape.InternalModified(f);
-            if (!modShape.IsNull)
+            if (!modShape.IsDefault)
             {
                 _generated.Append(modShape);
             }

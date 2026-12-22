@@ -99,7 +99,7 @@ show, not what users do. Mesh and volume run on every recalculation whatever the
 
 | Rank | Operation | Thread time | Without "until" | Allocation | In the guide | Why here |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | **Meshing and the mesh's tolerance** | 15.0% + 12.7% | 30.8% + 23.3% | 29.2% + 8.3% | every recalculation | Runs on every shape. The second figure is `MeshTolerances.For` asking for an *optimal* bounding box to set the deflection: extrema on every face, for one number. It's the likeliest cheap win; a cheaper box has to give the same deflection, or the meshes change |
+| 1 | **Meshing and the mesh's tolerance** | 15.0% + 12.7% | 30.8% + 23.3% | 29.2% + 8.3% | every recalculation | Runs on every shape. The second figure is `MeshOptions.For` asking for an *optimal* bounding box to set the deflection: extrema on every face, for one number. It's the likeliest cheap win; a cheaper box has to give the same deflection, or the meshes change |
 | 2 | **Curve extrema in "extrude until"** (`DistanceShapeShape`, `GlobOptMin`, `NewtonMinimum`) | 48.6% | | 17.6% | `CAD_PT_EXTRUDE` 11, few with `until` | The longest by far, and 226 ms over target alone. It's one example, and slow on native too (457 ms). 11E may change the algorithm |
 | 3 | **Booleans**: pave filler, builder, clean | 8.1% + 2.2% + 1.2% | 14.0% + 4.5% + 2.4% | 16.9% + 2.3% + 4.8% | `CAD_CUT`, `CAD_FUSE`, `CAD_INTERSECT` 21 | The most used modelling operation. Each is quick, and there are many |
 | – | **The collector** (threads stopped, across all of the above) | 16.5% | 31.3% | | | Not an operation: 11B's measure. Doubles, `NCollection_Array1<double>`, `VectorBase` and `NCollection_Array2` are 29% of the bytes, which supports proposal 5 as the first step |
@@ -206,6 +206,14 @@ one processor and the JIT alone, are the code's own: read a flag on an allocatio
   Small parts allocate 10% to 30% more, mostly recording history through the chain (2773). The release check against
   0.9.0's packages passes with enclosure, enclosure-v0.16 and shaft-gauge explained (+25% to +40%: the Boolean check of
   decisions 2944 and 2945, history and valid face boxes), every result the same (decision 2997).
+- **0.11.0, 10 December:** [the release's run](benchmarks/2026-12-10-ac53fcf53.md), quiet, is the one to compare with now
+  (decision 3142). Recalculation 353 ms (0.51x native), opening 937 ms, 141 MB allocated per recalculation; under a
+  host's settings 294 ms. The bottle is back to 157 ms (its fixes queued at 0.10.0); the small examples each take 13% to
+  40% longer, 1 to 4 ms, the fillets and chamfers 1.2 to 1.3 times, each now checked by its volume (decision 3085). The
+  parallel speed-up falls (4.78 to 3.69) because the serial work fell by 16% while the round didn't; the host's first
+  pass and longest parallel pause don't reproduce interleaved with 0.10.0's code (the release's attribution, decision 3141).
+  The full corpus doesn't differ from 0.10.0's. The release check against 0.10.0's packages passes, no case more than
+  17% slower, every result the same (decision 3141).
 - **What none of these show: Bento's own loading gets no ReadyToRun.** An extension's `AssemblyLoadContext` is collectible, and it loads from bytes, and the runtime doesn't use precompiled code in either case. So all of Kerf is compiled by the JIT there. **Measured, a fillet, a cut and a STEP export, first thing in a new process, on Kerf's packages:** 170 ms loaded normally, 2,200 ms collectible from bytes (twice each, on a quiet machine). The rig's opening figures, and the effect on code that's still warming up, don't apply to Bento's extension as it stands. The rig needs a row that loads as Bento does, and it's Bento's choice how Kerf is loaded; `bento-integration.md` has the options. **Since then (12D):** the rig has those rows, `first-bento-today` and `first-bento-files`, 2,444 and 225 ms on a loaded machine, and Bento's branch `kerf/load-from-files` loads Kerf from its files: 2,205 to 330 ms through its real loader, on the same terms ([12d-bento.md](../../modeling/docs/12d-bento.md)). What this paragraph says holds until that's merged.
 - **Before non-local generics went, 7 November:** [that run](benchmarks/2026-11-07-bcf6d5826.md), quiet. Recalculation 251 ms (0.37× native), opening 446 ms (0.48×), 127 MB allocated per recalculation, settled 290 ms; the default parallel round 2,068 ms and a speed-up of 2.97×; under a host's settings 166 ms, a round of 511 ms and a speed-up of 7.87×. The default round moves by about 12% within a run, so 1,903 and 2,068 ms aren't a difference; its bytes are, 3,495 to 3,189 MB. It holds the fix for the bottle's rise below (decision 1887). All nine suites pass, and the full corpus doesn't differ, in all 17,872 cases, by status.
 - **The morning of 7 November:** [the run after the modelling layer and the reliability second pass](benchmarks/2026-11-07-b54ad69ed.md), quiet, is the one to compare with now. Recalculation 256 ms (0.37× native), opening 454 ms (0.49×), 138 MB allocated per recalculation, settled 302 ms; the default parallel round 1,903 ms (from 2,378), with a speed-up of 3.25× and collector's pauses 27% shorter; under a host's settings 174 ms, a round of 531 ms and a speed-up of 7.97×. The longest single pause is 2.6 ms serially, 21.1 ms in a default round and 20.0 ms under a host's settings. Its flags: the bottle's allocation 46.6 to 49.2 MB, which hid a larger rise from decision 1881 that the modelling layer's cuts covered, 36.7 to 49.2 MB, since fixed (decision 1887); and a thick solid's 79.1 to 80.8 MB, not yet traced.
@@ -318,7 +326,7 @@ loaded machine lets more methods tier up during the first pass. The quiet run sh
     simply be reused;
   - the growth of the mesher's `Triangle[]`, `MeshCircle[]` and cell list arrays;
   - `Explorer`'s iterators and `Placement.Inverted`, from `ReShapeBuilder`;
-  - `MeshTolerances.For`'s optimal box, which is 11E's: finding it less often is an algorithm change.
+  - `MeshOptions.For`'s optimal box, which is 11E's: finding it less often is an algorithm change.
 
 To profile again, take a trace as `tools/profile-report.cs` says and read it with `tools/alloc-report.cs`, which sorts the bytes
 by type and by the first frame that isn't a collection.
@@ -349,7 +357,7 @@ The optimal box alone, warm: the bottle 121 to 13.5 ms, "extrude until" 25 to 2.
 
 ### The mesh's tolerance box
 
-**Why it's optimal:** `MeshTolerances.For` is build123d's: 0.1% of the box's diagonal. It has to keep the optimal box, or the meshes change: the loose box is 2.5% longer on the bottle and 8.2% on "extrude until". The mesher is
+**Why it's optimal:** `MeshOptions.For` is build123d's: 0.1% of the box's diagonal. It has to keep the optimal box, or the meshes change: the loose box is 2.5% longer on the bottle and 8.2% on "extrude until". The mesher is
 sensitive: a change of 3.4e-10 in the deflection moved `data/occ/bottle.brep` by 10 triangles. So the box got cheaper, and stayed the same box. Most of the time was in faces that could never affect the answer.
 
 | Commit | What changed |
@@ -1511,7 +1519,7 @@ Counted, not timed: the machine was shared with the owner and another helper, an
 #### Candidates, not done
 
 - **A cache of a few spans** for a B-spline adaptor: 15.5% of what's left of that check. The span must still be the one `LocateParameter` gives, so the same coefficients are used; a new cache allocates where a rebuild doesn't, so bytes go up a little where an adaptor walks along a curve.
-- **The placements in a validity check** (`bug26701`): `(eloc * loc).Predivided(vloc)` for each vertex, each of its edges and each representation, half of that case's bytes. A shape's identity reads its chain, so a shortcut has to give the very chain the product does. **Done** by composing only where read, and taking a product's transformation without its chain: -48% (decision 1971, "The perf search").
+- **The placements in a validity check** (`bug26701`): `(eloc * loc).LeftDivided(vloc)` for each vertex, each of its edges and each representation, half of that case's bytes. A shape's identity reads its chain, so a shortcut has to give the very chain the product does. **Done** by composing only where read, and taking a product's transformation without its chain: -48% (decision 1971, "The perf search").
 - **The box of a pcurve's arc** (`bug25232_9`): the segmented poles without the copy, if they come out the same. Measured since: the copy is 3% of the case and the segmentation 9% ("The perf search").
 
 ## The perf search (8 November 2026)
@@ -1675,6 +1683,14 @@ alike; the figure is the median. A case stops the release when the candidate is 
 differs from the last release's, from its fixed result or between runs; the script exits 1 naming each. A stop that a
 decision explains is passed with `-Explained`. A case the last release can't run (a later API) has no baseline, and is
 checked against its fixed result only. The release steps are in [handover.md](handover.md#releasing).
+
+**Across a rename** (decision 3127, from 0.11.0): each side's program is built from its own source, the last release's
+from the cases as they were at its tag, written for its API, and the candidate's from the tree, so the cases can follow
+a renamed API without being kept compilable against the release before. The check refuses, before running anything, if
+the two sources don't define the same cases on the same inputs: the same names and descriptions, the same data files
+(line endings aside) and the same numbers in each `.cs` file, in order, comments aside, which a rename doesn't touch;
+a difference passes only named with its reason (`-Added`, `-Removed`, `-InputsChanged`). The sources' whole
+difference is written beside the builds for a reader.
 
 **It would have stopped 0.4.0.** 0.3.0 against 0.4.0, both from nuget.org, on a loaded machine (9% total CPU at the start,
 60% at the end; the sides share it alike), times in ms:

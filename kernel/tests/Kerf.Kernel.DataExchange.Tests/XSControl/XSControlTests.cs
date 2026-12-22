@@ -208,8 +208,8 @@ public class XSControlTests
         Assert.Equal(0, reader.GiveList("xst-shared", reader.GiveList("(1)"))!.Length()); // not in full mode: none
         Assert.Equal(3, reader.TransferRoots());
         Assert.Equal(3, reader.ShapeCount);
-        Assert.True(reader.Shape(1).IsNull); // the toy's results are no shapes (null shapes are kept)
-        Assert.True(reader.OneShape().IsNull);
+        Assert.True(reader.Shape(1).IsDefault); // the toy's results are no shapes (null shapes are kept)
+        Assert.True(reader.OneShape().IsDefault);
         Assert.True(reader.TransferOne(2));
         Assert.Equal(4, reader.ShapeCount);
         Assert.False(reader.TransferEntity(null));
@@ -260,15 +260,15 @@ public class XSControlTests
         Shape aBox = new MakeBox(1, 2, 3).Shape();
         vars.SetShape("s", aBox);
         Assert.True(vars.GetShape("s").IsSame(aBox));
-        Assert.True(vars.GetShape("a").IsNull);
+        Assert.True(vars.GetShape("a").IsDefault);
 
         var xu = new Utils();
         Assert.Equal("TCollection_HAsciiString", xu.TypeName(new TCollection_HAsciiString("x")));
         Assert.Equal("HAsciiString", xu.TypeName(new TCollection_HAsciiString("x"), true));
-        Assert.Equal(ShapeType.Solid, xu.ShapeType(aBox, true));
-        Shape faces = xu.SortedCompound(aBox, ShapeType.Face, true, false);
-        Assert.Equal(ShapeType.Compound, faces.Type);
-        Assert.Equal(ShapeType.Face, xu.ShapeType(faces, true));
+        Assert.Equal(ShapeKind.Solid, xu.ShapeType(aBox, true));
+        Shape faces = xu.SortedCompound(aBox, ShapeKind.Face, true, false);
+        Assert.Equal(ShapeKind.Compound, faces.Type);
+        Assert.Equal(ShapeKind.Face, xu.ShapeType(faces, true));
         Assert.True(xu.BinderShape(xu.ShapeBinder(aBox)).IsSame(aBox));
         Assert.True(xu.BinderShape(xu.ShapeBinder(aBox, false)).IsSame(aBox));
         NCollection_HSequence<TCollection_HAsciiString> seq = xu.NewSeqCStr();
@@ -284,13 +284,13 @@ public class XSControlTests
         ToyModel M = ToyNorm.Model(new ToyEntity("f1"), new ToyEntity("f2"));
         TP.SetModel(M);
         var aFaces = new List<Shape>();
-        for (var anExp = new Explorer(aBox, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aBox, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aFaces.Add(anExp.Current());
         }
         Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.SetShapeResult(TP, M.Value(1), aFaces[0]);
         Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.SetShapeResult(TP, M.Value(2), aFaces[2]);
-        NCollection_HSequence<Transient>? adj = ConnectedShapes.AdjacentEntities(aFaces[0], TP, ShapeType.Face);
+        NCollection_HSequence<Transient>? adj = ConnectedShapes.AdjacentEntities(aFaces[0], TP, ShapeKind.Face);
         Assert.Equal("f1 f2", Names(adj)); // the box's faces 1 and 3 share an edge
     }
 }

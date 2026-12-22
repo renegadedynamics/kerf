@@ -319,13 +319,13 @@ internal sealed class TrimEdgeTool
                 double par = global::Kerf.Engine.Geometry.ElCLib.Parameter(anL, aP);
                 if (par >= _bis.FirstParameter() && par <= _bis.LastParameter())
                 {
-                    d = anL.SquareDistanceTo(aP);
+                    d = anL.DistanceSquaredTo(aP);
                 }
                 ac1.D0(ac1.LastParameter(), out aP);
                 par = global::Kerf.Engine.Geometry.ElCLib.Parameter(anL, aP);
                 if (par >= _bis.FirstParameter() && par <= _bis.LastParameter())
                 {
-                    d = Min(anL.SquareDistanceTo(aP), d);
+                    d = Min(anL.DistanceSquaredTo(aP), d);
                 }
                 isFar1 = d > dmax;
                 //
@@ -334,13 +334,13 @@ internal sealed class TrimEdgeTool
                 par = global::Kerf.Engine.Geometry.ElCLib.Parameter(anL, aP);
                 if (par >= _bis.FirstParameter() && par <= _bis.LastParameter())
                 {
-                    d = anL.SquareDistanceTo(aP);
+                    d = anL.DistanceSquaredTo(aP);
                 }
                 ac2.D0(ac2.LastParameter(), out aP);
                 par = global::Kerf.Engine.Geometry.ElCLib.Parameter(anL, aP);
                 if (par >= _bis.FirstParameter() && par <= _bis.LastParameter())
                 {
-                    d = Min(anL.SquareDistanceTo(aP), d);
+                    d = Min(anL.DistanceSquaredTo(aP), d);
                 }
                 isFar2 = d > dmax;
                 //
@@ -372,7 +372,7 @@ internal sealed class TrimEdgeTool
 
             double t = ac1.FirstParameter();
             Point2D pc = ac1.Value(t);
-            dmin = pc.SquareDistanceTo(pBis);
+            dmin = pc.DistanceSquaredTo(pBis);
             Point3D p = new(tBis, t, 0.0);
             if (dmin < dmax)
             {
@@ -381,7 +381,7 @@ internal sealed class TrimEdgeTool
 
             t = ac1.LastParameter();
             pc = ac1.Value(t);
-            double dmin1 = pc.SquareDistanceTo(pBis);
+            double dmin1 = pc.DistanceSquaredTo(pBis);
             if (dmin > dmin1 && dmin1 < dmax)
             {
                 p = p.WithY(t);
@@ -403,7 +403,7 @@ internal sealed class TrimEdgeTool
 
             double t = ac2.FirstParameter();
             Point2D pc = ac2.Value(t);
-            dmin = pc.SquareDistanceTo(pBis);
+            dmin = pc.DistanceSquaredTo(pBis);
             Point3D p = new(tBis, t, 0.0);
             if (dmin < dmax)
             {
@@ -412,7 +412,7 @@ internal sealed class TrimEdgeTool
 
             t = ac2.LastParameter();
             pc = ac2.Value(t);
-            double dmin1 = pc.SquareDistanceTo(pBis);
+            double dmin1 = pc.DistanceSquaredTo(pBis);
             if (dmin > dmin1 && dmin1 < dmax)
             {
                 p = p.WithY(t);
@@ -493,8 +493,8 @@ internal sealed class TrimEdgeTool
         // Now we define: if there are more than one point of intersection
         // is it Ok ?
         double init_fpar = RealFirst(), init_lpar = RealLast();
-        if (nbPoints > 1 && joinType == global::Kerf.Geometry.JoinKind.Intersection && initShape1.Type != ShapeType.Vertex
-            && initShape2.Type != ShapeType.Vertex)
+        if (nbPoints > 1 && joinType == global::Kerf.Geometry.JoinKind.Intersection && initShape1.Type != ShapeKind.Vertex
+            && initShape2.Type != ShapeKind.Vertex)
         {
             // definition of initial first and last parameters:
             // this is inverse procedure to extension of parameters

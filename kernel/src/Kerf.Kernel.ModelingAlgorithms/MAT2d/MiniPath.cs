@@ -262,7 +262,7 @@ internal sealed class MiniPath
 
                 if (type1 == typeof(CartesianPoint2) && type2 == typeof(CartesianPoint2))
                 {
-                    distP1P22 = p1.SquareDistanceTo(p2);
+                    distP1P22 = p1.DistanceSquaredTo(p2);
                     if (distP1P22 <= distL1L22)
                     {
                         distL1L22 = distP1P22;

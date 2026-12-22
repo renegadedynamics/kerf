@@ -125,7 +125,7 @@ internal static class CheckComparison
 
         for (int i = 0; i < fullResults.Length; i++)
         {
-            if (!fastResults[i].Shape.IsEqual(fullResults[i].Shape))
+            if (!fastResults[i].Shape.IsSameAndOriented(fullResults[i].Shape))
             {
                 return $"sub-shape {i} isn't the same one";
             }

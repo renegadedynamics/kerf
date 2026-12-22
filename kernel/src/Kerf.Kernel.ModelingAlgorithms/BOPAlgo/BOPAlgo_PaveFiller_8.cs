@@ -31,7 +31,7 @@ internal partial class PaveFiller
         for (int edgeIndex = 0; edgeIndex < _ds!.SourceShapeCount; ++edgeIndex)
         {
             ShapeInfo edgeInfo = _ds.ShapeInfo(edgeIndex);
-            if (edgeInfo.ShapeType() != ShapeType.Edge)
+            if (edgeInfo.ShapeType() != ShapeKind.Edge)
             {
                 continue;
             }
@@ -46,7 +46,7 @@ internal partial class PaveFiller
                     nV = nVSD;
                 }
 
-                if (sif.ShapeType() == ShapeType.Face)
+                if (sif.ShapeType() == ShapeKind.Face)
                 {
                     // 1. Find PaveBlocks that go through nV for nF
                     NCollection_List<PaveBlock> lpbOut = new();
@@ -70,7 +70,7 @@ internal partial class PaveFiller
                     //
                     MakeSplitEdge(edgeIndex, nF);
                 }
-                if (sif.ShapeType() == ShapeType.Edge)
+                if (sif.ShapeType() == ShapeKind.Edge)
                 {
                     Edge de = ShapeCasts.Edge(_ds.Shape(edgeIndex));
                     Vertex vn = ShapeCasts.Vertex(_ds.Shape(nV));
@@ -82,7 +82,7 @@ internal partial class PaveFiller
                     bb.Degenerated(e, true);
                     bb.UpdateEdge(e, global::Kerf.Engine.Foundation.Precision.Confusion());
                     ShapeInfo si = new();
-                    si.SetShapeType(ShapeType.Edge);
+                    si.SetShapeType(ShapeKind.Edge);
                     si.SetShape(e);
                     int nEn = _ds.Append(si);
                     NCollection_List<PaveBlock> lpbd = _ds.ChangePaveBlocks(edgeIndex);
@@ -130,7 +130,7 @@ internal partial class PaveFiller
         NCollection_List<PaveBlock>.Iterator itLPB = new();
         ShapeInfo si = new();
         //
-        si.SetShapeType(ShapeType.Edge);
+        si.SetShapeType(ShapeKind.Edge);
         //
         de = ShapeCasts.Edge(_ds!.Shape(nDE));
         de.Orient(Forward);

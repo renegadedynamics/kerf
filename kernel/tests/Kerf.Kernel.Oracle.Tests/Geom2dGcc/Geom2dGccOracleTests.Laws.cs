@@ -93,12 +93,12 @@ public sealed partial class Geom2dGccOracleTests
         {
             case Line2D l:
                 {
-                    double s = l.Direction.XY() ^ (theSol.Location.XY() - l.Location.XY());
+                    double s = l.Direction.XY() ^ (theSol.Origin.XY() - l.Origin.XY());
                     return theA.Q == (s >= 0 ? Qualifier.Enclosed : Qualifier.Outside);
                 }
             case Circle2D c:
                 {
-                    double d = theSol.Location.DistanceTo(c.Location);
+                    double d = theSol.Origin.DistanceTo(c.Origin);
                     return theA.Q switch
                     {
                         Qualifier.Outside => Math.Abs(d - theSol.Radius - c.Radius) <= theTol,
@@ -127,7 +127,7 @@ public sealed partial class Geom2dGccOracleTests
     private static bool IsSolution(in Circle2D theSol, Laws theLaws, double theTol)
     {
         double R = theSol.Radius;
-        Point2D C = theSol.Location;
+        Point2D C = theSol.Origin;
         if (theLaws.Radius is double aR && Math.Abs(R - aR) > theTol)
         {
             return false;
@@ -172,7 +172,7 @@ public sealed partial class Geom2dGccOracleTests
                 continue;
             }
             Circle2D aSol = Circle(aT, $"s.{i}");
-            Point2D C = aSol.Location;
+            Point2D C = aSol.Origin;
             double R = aSol.Radius;
             if (theLaws.Radius is double aR && Math.Abs(R - aR) > aTol)
             {
@@ -210,7 +210,7 @@ public sealed partial class Geom2dGccOracleTests
                 }
                 if (aT.GetValueOrDefault($"same{k}.{i}") == "1")
                 {
-                    if (Analytic(anA) is Circle2D c && (c.Location.DistanceTo(C) > aTol || Math.Abs(c.Radius - R) > aTol))
+                    if (Analytic(anA) is Circle2D c && (c.Origin.DistanceTo(C) > aTol || Math.Abs(c.Radius - R) > aTol))
                     {
                         aBroken.Add($"solution {i}: IsTheSame{k} but not the argument");
                     }
@@ -265,9 +265,9 @@ public sealed partial class Geom2dGccOracleTests
         foreach (Circle2D aNative in Circles(theNative))
         {
             if (IsSolution(aNative, theLaws, aTol)
-                && !aPort.Any(p => p.Location.DistanceTo(aNative.Location) <= aTol && Math.Abs(p.Radius - aNative.Radius) <= aTol))
+                && !aPort.Any(p => p.Origin.DistanceTo(aNative.Origin) <= aTol && Math.Abs(p.Radius - aNative.Radius) <= aTol))
             {
-                theWhy = FormattableString.Invariant($"native's solution ({aNative.Location.X}, {aNative.Location.Y}) r {aNative.Radius} is lost");
+                theWhy = FormattableString.Invariant($"native's solution ({aNative.Origin.X}, {aNative.Origin.Y}) r {aNative.Radius} is lost");
                 return false;
             }
         }
@@ -286,7 +286,7 @@ public sealed partial class Geom2dGccOracleTests
     private static Line2D Line(Dictionary<string, string> theT, string theName)
         => new(Pnt(theT, theName + ".loc"), new Direction2D(Num(theT, theName + ".d.x"), Num(theT, theName + ".d.y")));
 
-    private static double Side(in Line2D theL, in Point2D theP) => theL.Direction.XY() ^ (theP.XY() - theL.Location.XY());
+    private static double Side(in Line2D theL, in Point2D theP) => theL.Direction.XY() ^ (theP.XY() - theL.Origin.XY());
 
     /// <summary>The laws solution i of a record breaks, judged from its own tokens (native's solutions are judged so too).</summary>
     private static List<string> LineSolutionLaws(Dictionary<string, string> theT, int i, LineLaws theLaws, double theTol)
@@ -356,7 +356,7 @@ public sealed partial class Geom2dGccOracleTests
                 aBroken.Add($"solution {i}: not tangent to argument {k}");
             }
             if (anA.Q != Qualifier.Unqualified && Analytic(anA) is Circle2D c && c.Radius > theTol
-                && (Side(aSol, c.Location) >= 0 ? Qualifier.Enclosing : Qualifier.Outside) != anA.Q)
+                && (Side(aSol, c.Origin) >= 0 ? Qualifier.Enclosing : Qualifier.Outside) != anA.Q)
             {
                 aBroken.Add($"solution {i}: qualifier {anA.Q} of argument {k}");
             }
@@ -398,9 +398,9 @@ public sealed partial class Geom2dGccOracleTests
                 continue;
             }
             Line2D aNative = Line(aN, $"s.{i}");
-            if (!aPort.Any(p => Math.Abs(p.Direction.XY() ^ aNative.Direction.XY()) <= aTol && p.DistanceTo(aNative.Location) <= aTol))
+            if (!aPort.Any(p => Math.Abs(p.Direction.XY() ^ aNative.Direction.XY()) <= aTol && p.DistanceTo(aNative.Origin) <= aTol))
             {
-                theWhy = FormattableString.Invariant($"native's solution through ({aNative.Location.X}, {aNative.Location.Y}) is lost");
+                theWhy = FormattableString.Invariant($"native's solution through ({aNative.Origin.X}, {aNative.Origin.Y}) is lost");
                 return false;
             }
         }

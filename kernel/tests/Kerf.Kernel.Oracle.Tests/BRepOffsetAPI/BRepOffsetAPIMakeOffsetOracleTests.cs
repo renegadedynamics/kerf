@@ -14,7 +14,7 @@ using Kerf.Topology;
 using Kerf.Kernel.TestHarness;
 using Xunit.Abstractions;
 using static Kerf.Geometry.JoinKind;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.Oracle.Tests;
 
@@ -93,7 +93,7 @@ public sealed class BRepOffsetAPIMakeOffsetOracleTests(ITestOutputHelper output)
     // ---- inputs ----
 
     private static Point3D OnPlane(in Frame3D theAx, double theU, double theV)
-        => theAx.Location.Translated(new Vector3D(theAx.XDirection) * theU + new Vector3D(theAx.YDirection) * theV);
+        => theAx.Origin.Translated(new Vector3D(theAx.XDirection) * theU + new Vector3D(theAx.YDirection) * theV);
 
     private static Edge Segment(in Point3D theA, in Point3D theB) => new MakeEdge(theA, theB).Edge();
 
@@ -104,7 +104,7 @@ public sealed class BRepOffsetAPIMakeOffsetOracleTests(ITestOutputHelper output)
     private static Edge Bulge(in Frame3D theAx, in Point3D theA, in Point3D theB, double theBulge)
     {
         var aSide = new Vector3D(theA, theB);
-        Vector3D aNormal = new Vector3D(theAx.Direction).Crossed(aSide);
+        Vector3D aNormal = new Vector3D(theAx.ZDirection).Cross(aSide);
         return Arc(theA, theA.Translated(aSide * 0.5).Translated(aNormal * theBulge), theB);
     }
 
@@ -161,7 +161,7 @@ public sealed class BRepOffsetAPIMakeOffsetOracleTests(ITestOutputHelper output)
         string anInputText = PortText(aPIn);
         N.TopoDS_Shape? aNPlane = null;
         Shape aPPlane = new();
-        if (!theSpine.PlaneFace.IsNull)
+        if (!theSpine.PlaneFace.IsDefault)
         {
             (aNPlane, aPPlane) = Both(theSpine.PlaneFace);
         }
@@ -353,13 +353,13 @@ public sealed class BRepOffsetAPIMakeOffsetOracleTests(ITestOutputHelper output)
     // The plane the port's offset works in: the spine's face, the plane's face given with a wire, or the wire's own plane
     private static Face PlaneOf(Spine theSpine, Shape theSpineShape, Shape thePlaneFace) =>
         theSpine.IsFace ? ShapeCasts.Face(theSpineShape)
-        : !thePlaneFace.IsNull ? ShapeCasts.Face(thePlaneFace)
+        : !thePlaneFace.IsDefault ? ShapeCasts.Face(thePlaneFace)
         : new MakeFace(ShapeCasts.Wire(theSpineShape), true).Face();
 
     // A wire of the shape marked closed whose ends aren't joined (decision 2442)
     private static bool LeftOpen(in Shape theShape)
     {
-        for (Explorer anExp = new(theShape, ShapeType.Wire); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(theShape, ShapeKind.Wire); anExp.More(); anExp.Next())
         {
             if (anExp.Current().ClosedFlag && !global::Kerf.Engine.Topology.Brep.Tool.IsClosed(anExp.Current()))
             {
@@ -460,7 +460,7 @@ public sealed class BRepOffsetAPIMakeOffsetOracleTests(ITestOutputHelper output)
                 Shape aPlane = new();
                 if (!isArcs && new MakeFace(aWire, true).Error() != FaceError.FaceDone)
                 {
-                    aPlane = new MakeFace(new Plane3D(anAx.Location, anAx.Direction)).Face();
+                    aPlane = new MakeFace(new Plane3D(anAx.Origin, anAx.ZDirection)).Face();
                 }
                 JoinKind aJoin = Join(anOracle);
                 bool isOpen = anOracle.Bool();

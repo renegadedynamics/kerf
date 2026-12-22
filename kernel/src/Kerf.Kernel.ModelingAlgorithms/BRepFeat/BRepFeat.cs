@@ -43,7 +43,7 @@ internal static class BRepFeat
     public static void Barycenter(in Shape s, out Point3D b)
     {
         HashSet<Shape> theMap = new(ShapeHasher.Instance);
-        Explorer exp = new(s, ShapeType.Edge);
+        Explorer exp = new(s, ShapeKind.Edge);
         Curve3D c;
         double prm;
         Xyz bar = new(0.0, 0.0, 0.0);
@@ -59,7 +59,7 @@ internal static class BRepFeat
             if (!global::Kerf.Engine.Topology.Brep.Tool.Degenerated(edg))
             {
                 c = global::Kerf.Engine.Topology.Brep.Tool.Curve(edg, out Placement loc, out double f, out double l)!;
-                c = (Curve3D)c.Transformed(loc.Transformation);
+                c = (Curve3D)c.Transformed(loc.Transform);
                 for (i = 1; i < Nechantbaryc; i++)
                 {
                     prm = ((Nechantbaryc - i) * f + i * l) / Nechantbaryc;
@@ -69,7 +69,7 @@ internal static class BRepFeat
             }
         }
         // Adds every vertex
-        for (exp.Init(s, ShapeType.Vertex); exp.More(); exp.Next())
+        for (exp.Init(s, ShapeKind.Vertex); exp.More(); exp.Next())
         {
             if (theMap.Add(exp.Current()))
             {
@@ -87,7 +87,7 @@ internal static class BRepFeat
     public static double ParametricBarycenter(in Shape s, Curve3D cc)
     {
         HashSet<Shape> theMap = new(ShapeHasher.Instance);
-        Explorer exp = new(s, ShapeType.Edge);
+        Explorer exp = new(s, ShapeKind.Edge);
         Curve3D c;
         double prm;
         int i, nbp = 0;
@@ -106,7 +106,7 @@ internal static class BRepFeat
             if (!global::Kerf.Engine.Topology.Brep.Tool.Degenerated(edg))
             {
                 c = global::Kerf.Engine.Topology.Brep.Tool.Curve(edg, out Placement loc, out double f, out double l)!;
-                c = (Curve3D)c.Transformed(loc.Transformation);
+                c = (Curve3D)c.Transformed(loc.Transform);
                 for (i = 1; i < Nechantbaryc; i++)
                 {
                     prm = ((Nechantbaryc - i) * f + i * l) / Nechantbaryc;
@@ -134,7 +134,7 @@ internal static class BRepFeat
             }
         }
         // Adds every vertex
-        for (exp.Init(s, ShapeType.Vertex); exp.More(); exp.Next())
+        for (exp.Init(s, ShapeKind.Vertex); exp.More(); exp.Next())
         {
             if (theMap.Add(exp.Current()))
             {
@@ -203,7 +203,7 @@ internal static class BRepFeat
         }
 
         HashSet<Shape> theMap = new(ShapeHasher.Instance);
-        Explorer exp = new(s, ShapeType.Edge);
+        Explorer exp = new(s, ShapeKind.Edge);
         Curve3D c;
         double prm;
         int i;
@@ -222,7 +222,7 @@ internal static class BRepFeat
             if (!global::Kerf.Engine.Topology.Brep.Tool.Degenerated(edg))
             {
                 c = global::Kerf.Engine.Topology.Brep.Tool.Curve(edg, out Placement loc, out double f, out double l)!;
-                c = (Curve3D)c.Transformed(loc.Transformation);
+                c = (Curve3D)c.Transformed(loc.Transform);
                 for (i = 1; i < Nechantbaryc; i++)
                 {
                     prm = ((Nechantbaryc - i) * f + i * l) / Nechantbaryc;
@@ -256,7 +256,7 @@ internal static class BRepFeat
             }
         }
         // Adds every vertex
-        for (exp.Init(s, ShapeType.Vertex); exp.More(); exp.Next())
+        for (exp.Init(s, ShapeKind.Vertex); exp.More(); exp.Next())
         {
             if (theMap.Add(exp.Current()))
             {
@@ -406,7 +406,7 @@ internal static class BRepFeat
     public static bool IsInside(in Face F1, in Face f2)
     {
         Explorer exp = new();
-        exp.Init(F1, ShapeType.Edge);
+        exp.Init(F1, ShapeKind.Edge);
 
         double uperiod = 0, vperiod = 0;
         int flagu = 0, flagv = 0;
@@ -578,10 +578,10 @@ internal static class BRepFeat
     public static Solid Tool(in Shape sRef, in Face fac, Orientation orf)
     {
         NCollection_List<Shape> lfaces = new();
-        Explorer exp = new(sRef, ShapeType.Face);
+        Explorer exp = new(sRef, ShapeKind.Face);
         for (; exp.More(); exp.Next())
         {
-            if (exp.Current().Type == ShapeType.Face)
+            if (exp.Current().Type == ShapeKind.Face)
             {
                 lfaces.Append(exp.Current());
             }
@@ -590,14 +590,14 @@ internal static class BRepFeat
         BuildShape bs = new(lfaces);
         Shape res = bs.InternalShape();
         Shell sh = new();
-        if (res.Type == ShapeType.Shell)
+        if (res.Type == ShapeKind.Shell)
         {
             // faire un solide
             sh = ShapeCasts.Shell(res);
         }
-        else if (res.Type == ShapeType.Solid)
+        else if (res.Type == ShapeKind.Solid)
         {
-            exp.Init(res, ShapeType.Shell);
+            exp.Init(res, ShapeKind.Shell);
             sh = ShapeCasts.Shell(exp.Current());
             exp.Next();
             if (exp.More())
@@ -606,7 +606,7 @@ internal static class BRepFeat
             }
         }
 
-        if (sh.IsNull)
+        if (sh.IsDefault)
         {
             Solid so = new();
             return so;
@@ -616,7 +616,7 @@ internal static class BRepFeat
 
         Orientation orient = Forward;
 
-        for (exp.Init(sh, ShapeType.Face); exp.More(); exp.Next())
+        for (exp.Init(sh, ShapeKind.Face); exp.More(); exp.Next())
         {
             if (exp.Current().IsSame(fac))
             {

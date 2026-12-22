@@ -32,11 +32,11 @@ public class OffsetInputsUnchangedTests
 
     private static Shape Box() => new MakeBox(10, 20, 30).Shape();
 
-    private static List<Shape> SubShapes(in Shape shape, ShapeType type) =>
+    private static List<Shape> SubShapes(in Shape shape, ShapeKind type) =>
         BRepOffset_MakeOffsetTests.SubShapes(shape, type);
 
     // The number of the input's sub-shapes of the type whose TShapes are in the result
-    private static int Shared(in Shape result, in Shape input, ShapeType type)
+    private static int Shared(in Shape result, in Shape input, ShapeKind type)
     {
         var tShapes = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
         foreach (Shape s in SubShapes(result, type))
@@ -48,7 +48,7 @@ public class OffsetInputsUnchangedTests
 
     // The face of the box at z = value
     private static Face FaceAtZ(in Shape box, double value) =>
-        ShapeCasts.Face(SubShapes(box, ShapeType.Face).Single(f =>
+        ShapeCasts.Face(SubShapes(box, ShapeKind.Face).Single(f =>
         {
             var props = new Kerf.Engine.Measurement.Properties();
             Kerf.Engine.Measurement.MassPropertiesBuilder.SurfaceProperties(f, props);
@@ -68,7 +68,7 @@ public class OffsetInputsUnchangedTests
         Assert.True(BRepOffset_MakeOffsetTests.AllFrozen(result));
         Assert.True(new Analyzer(result).IsValid());
         // the history answers for the caller's faces
-        foreach (Shape face in SubShapes(box, ShapeType.Face))
+        foreach (Shape face in SubShapes(box, ShapeKind.Face))
         {
             Assert.Single(offset.Generated(face));
         }
@@ -93,8 +93,8 @@ public class OffsetInputsUnchangedTests
         Assert.True(new Analyzer(result).IsValid());
         Assert.Equal(10.0 * 20.0 * 30.0 - 8.0 * 18.0 * 29.0, BRepOffset_MakeOffsetTests.Volume(result), 3);
         // the bottom face is the caller's own; the faces round the opening share its edges, whose vertices changed
-        Assert.Contains(SubShapes(result, ShapeType.Face), f => ReferenceEquals(f.TShape(), bottom.TShape()));
-        Assert.Equal(1, Shared(result, box, ShapeType.Face));
+        Assert.Contains(SubShapes(result, ShapeKind.Face), f => ReferenceEquals(f.TShape(), bottom.TShape()));
+        Assert.Equal(1, Shared(result, box, ShapeKind.Face));
         Assert.True(thick.IsDeleted(top) || thick.Modified(top).Count > 0);
     }
 
@@ -107,7 +107,7 @@ public class OffsetInputsUnchangedTests
         Assert.True(BrepTools.Read(out Shape shape, path), path);
         shape.TShape()!.FreezeGraph();
         ShapeSnapshot snapshot = ShapeSnapshot.Of(shape);
-        List<Shape> faces = SubShapes(shape, ShapeType.Face);
+        List<Shape> faces = SubShapes(shape, ShapeKind.Face);
         var surfaces = faces.Select(f => Tool.Surface(ShapeCasts.Face(f))).ToList();
         var closing = new NCollection_List<Shape>();
         closing.Append(faces[5]);
@@ -118,8 +118,8 @@ public class OffsetInputsUnchangedTests
         Assert.True(thick.IsDone);
         Shape result = thick.Shape();
         Assert.True(BRepOffset_MakeOffsetTests.AllFrozen(result));
-        Assert.Equal(7, SubShapes(result, ShapeType.Face).Count);
-        Assert.Single(SubShapes(result, ShapeType.Shell));
+        Assert.Equal(7, SubShapes(result, ShapeKind.Face).Count);
+        Assert.Single(SubShapes(result, ShapeKind.Shell));
         Assert.Equal(1185.03, LocOpeTests.Area(result), 1);
     }
 
@@ -129,9 +129,9 @@ public class OffsetInputsUnchangedTests
         Shape box = Box();
         ShapeSnapshot snapshot = ShapeSnapshot.Of(box);
         Face top = FaceAtZ(box, 30);
-        Face side = ShapeCasts.Face(SubShapes(box, ShapeType.Face).First(f => !f.IsSame(top)
-            && SubShapes(f, ShapeType.Edge).Exists(e => SubShapes(top, ShapeType.Edge).Exists(t => t.IsSame(e)))));
-        Edge edge = ShapeCasts.Edge(SubShapes(side, ShapeType.Edge).First(e => SubShapes(top, ShapeType.Edge).Exists(t => t.IsSame(e))));
+        Face side = ShapeCasts.Face(SubShapes(box, ShapeKind.Face).First(f => !f.IsSame(top)
+            && SubShapes(f, ShapeKind.Edge).Exists(e => SubShapes(top, ShapeKind.Edge).Exists(t => t.IsSame(e)))));
+        Edge edge = ShapeCasts.Edge(SubShapes(side, ShapeKind.Edge).First(e => SubShapes(top, ShapeKind.Edge).Exists(t => t.IsSame(e))));
         var topOffset = new Offset(top, 2.0);
         var sideOffset = new Offset(side, 2.0);
         Edge e1 = ShapeCasts.Edge(topOffset.Generated(edge)), e2 = ShapeCasts.Edge(sideOffset.Generated(edge));
@@ -145,7 +145,7 @@ public class OffsetInputsUnchangedTests
         Assert.True(BRepOffset_MakeOffsetTests.AllFrozen(pipe));
         Assert.True(new Analyzer(pipe).IsValid());
         // the edges given got pcurves on the pipe: in the pipe they are new TShapes
-        Assert.DoesNotContain(SubShapes(pipe, ShapeType.Edge), e => e.IsSame(e1) || e.IsSame(e2));
+        Assert.DoesNotContain(SubShapes(pipe, ShapeKind.Edge), e => e.IsSame(e1) || e.IsSame(e2));
     }
 
     [Fact]
@@ -153,7 +153,7 @@ public class OffsetInputsUnchangedTests
     {
         Shape box = new MakeBox(10, 10, 10).Shape();
         ShapeSnapshot snapshot = ShapeSnapshot.Of(box);
-        List<Shape> faces = SubShapes(box, ShapeType.Face);
+        List<Shape> faces = SubShapes(box, ShapeKind.Face);
         var blend = new OffsetBlend(box, -2.0, 1.0e-4, false);
         blend.SetFaces(ShapeCasts.Face(faces[0]), ShapeCasts.Face(faces[2]));
         blend.Perform(true);
@@ -162,9 +162,9 @@ public class OffsetInputsUnchangedTests
         Shape result = blend.Shape();
         Assert.True(BRepOffset_MakeOffsetTests.AllFrozen(result));
         // the faces it rebuilt keep the box's surfaces
-        var surfaces = new HashSet<object>(SubShapes(box, ShapeType.Face).Select(f => (object)Tool.Surface(ShapeCasts.Face(f))!),
+        var surfaces = new HashSet<object>(SubShapes(box, ShapeKind.Face).Select(f => (object)Tool.Surface(ShapeCasts.Face(f))!),
                                            ReferenceEqualityComparer.Instance);
-        Assert.Contains(SubShapes(result, ShapeType.Face), f => surfaces.Contains(Tool.Surface(ShapeCasts.Face(f))!));
+        Assert.Contains(SubShapes(result, ShapeKind.Face), f => surfaces.Contains(Tool.Surface(ShapeCasts.Face(f))!));
     }
 
     [Fact]
@@ -180,6 +180,6 @@ public class OffsetInputsUnchangedTests
         Assert.True(simple.IsDone);
         Shape result = simple.GetResultShape();
         Assert.True(BRepOffset_MakeOffsetTests.AllFrozen(result));
-        Assert.Equal(6, SubShapes(result, ShapeType.Face).Count);
+        Assert.Equal(6, SubShapes(result, ShapeKind.Face).Count);
     }
 }

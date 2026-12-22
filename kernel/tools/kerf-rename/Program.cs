@@ -6,6 +6,13 @@
 //                     [--engine-namespace Kerf.Engine]
 //   kerf-rename apply --solution Kerf.slnx --assembly Kerf.Kernel.Foundation [--package gp ...] --map reviewed.map
 //                     [--report report.txt] [--applied applied.map] [--rename-files] [--dry-run] [-p:Name=Value ...]
+//   kerf-rename wrap-angles --solution Kerf.slnx --table angles.tsv [--internal-callers <assembly> ...] [--renames 0.11.0.tsv] [--report report.txt]
+//                     [--dry-run]: the call sites of members whose angles become Kerf.Geometry.Angle (unit ANG; AngleWrapper)
+//   kerf-rename rewrite-twins --solution Kerf.slnx --table 0.11.0-twins.tsv [--only-project <name>...] [--skip-project <name>...]
+//                     [--report report.txt] [--dry-run]: types merged into
+//                     survivors with other constructors and members, every site rewritten from a table (unit R2; TwinRewriter)
+//   kerf-rename strip-casts --solution Kerf.slnx [--report report.txt] [--dry-run]: the casts round a typed shape's Moved/Located that
+//                     are identity conversions since the kernel's typed shapes return their own type (unit D3; CastStripper)
 
 using System.Diagnostics;
 using System.Text;
@@ -17,7 +24,7 @@ internal static class Program
 {
     public static async Task<int> Main(string[] args)
     {
-        if (args.Length == 0 || args[0] is not ("draft" or "apply"))
+        if (args.Length == 0 || args[0] is not ("draft" or "apply" or "apply-tsv" or "wrap-angles" or "rewrite-twins" or "strip-casts"))
         {
             Console.Error.WriteLine("usage: kerf-rename draft|apply --solution <sln> | --project <csproj>... --assembly <name>... [--package <prefix>...] ...");
             return 2;
@@ -32,7 +39,7 @@ internal static class Program
                 string[] pair = args[i][3..].Split('=', 2);
                 properties[pair[0]] = pair[1];
             }
-            else if (args[i] is "--dry-run" or "--rename-files")
+            else if (args[i] is "--dry-run" or "--rename-files" or "--verify")
             {
                 options[args[i]] = [];
             }
@@ -56,6 +63,38 @@ internal static class Program
         string? One(string name) => Get(name).LastOrDefault();
 
         List<string> inputs = [.. Get("--solution"), .. Get("--project")];
+        if (args[0] == "wrap-angles")
+        {
+            string table = One("--table") ?? throw new ArgumentException("--table is required");
+            Loaded angles = await Loaded.OpenAsync([.. inputs.Select(Path.GetFullPath)], properties, Console.Out);
+            return await AngleWrapper.RunAsync(angles, table, Get("--internal-callers"), options.ContainsKey("--dry-run"), One("--report"), Console.Out, One("--renames"));
+        }
+
+        if (args[0] == "rewrite-twins")
+        {
+            string table = One("--table") ?? throw new ArgumentException("--table is required");
+            Loaded twins = await Loaded.OpenAsync([.. inputs.Select(Path.GetFullPath)], properties, Console.Out);
+            // --only-project / --skip-project: the documents of those projects alone, or of all but those (unit D3: a table
+            // for Kerf.Modeling's own code, another for the rest)
+            List<string> only = Get("--only-project"), skip = Get("--skip-project");
+            if (only.Count > 0 || skip.Count > 0)
+            {
+                twins = new Loaded
+                {
+                    Solution = twins.Solution, Compilations = twins.Compilations, Workspace = twins.Workspace,
+                    Documents = [.. twins.Documents.Where(d => (only.Count == 0 || only.Contains(d.Project.Name)) && !skip.Contains(d.Project.Name))],
+                };
+            }
+
+            return await TwinRewriter.RunAsync(twins, table, options.ContainsKey("--dry-run"), One("--report"), Console.Out);
+        }
+
+        if (args[0] == "strip-casts")
+        {
+            Loaded typed = await Loaded.OpenAsync([.. inputs.Select(Path.GetFullPath)], properties, Console.Out);
+            return await CastStripper.RunAsync(typed, options.ContainsKey("--dry-run"), One("--report"), Console.Out);
+        }
+
         if (inputs.Count == 0 || Get("--assembly").Count == 0)
         {
             Console.Error.WriteLine("--solution (or --project) and --assembly are required");
@@ -74,14 +113,32 @@ internal static class Program
             return 0;
         }
 
-        string mapPath = One("--map") ?? throw new ArgumentException("--map is required");
-        NameMap map = NameMap.Load(mapPath);
+        string mapPath;
+        NameMap map;
+        if (args[0] == "apply-tsv")
+        {
+            // The release form: resolve its rows to ids against the loaded code, write the map, then apply it
+            string tsvPath = One("--tsv") ?? throw new ArgumentException("--tsv is required");
+            var resolution = new StringBuilder();
+            map = TsvMap.Resolve(loaded, TsvMap.Read(tsvPath), Get("--overload"), resolution);
+            mapPath = One("--map") ?? Path.ChangeExtension(tsvPath, ".map");
+            map.Save(mapPath, [$"kerf-rename map resolved from {Path.GetFileName(tsvPath)}"]);
+            string resolutionPath = Path.ChangeExtension(mapPath, ".resolution.txt");
+            File.WriteAllText(resolutionPath, resolution.ToString());
+            log.WriteLine($"Resolved {tsvPath} to {mapPath}; {resolution.ToString().Split('\n')[0].Trim()} ({resolutionPath})");
+        }
+        else
+        {
+            mapPath = One("--map") ?? throw new ArgumentException("--map is required");
+            map = NameMap.Load(mapPath);
+        }
+
         return await ApplyAsync(loaded, map, scope, mapPath, One("--report"), One("--applied"), options.ContainsKey("--dry-run"),
-            options.ContainsKey("--rename-files"), inputs, clock, log);
+            options.ContainsKey("--rename-files"), options.ContainsKey("--verify"), inputs, clock, log, Get("--calls-omitting"));
     }
 
     private static async Task<int> ApplyAsync(Loaded loaded, NameMap map, Scope scope, string mapPath, string? reportPath, string? appliedPath,
-        bool dryRun, bool renameFiles, List<string> inputs, Stopwatch clock, TextWriter log)
+        bool dryRun, bool renameFiles, bool verify, List<string> inputs, Stopwatch clock, TextWriter log, List<string> omitting)
     {
         Plan plan = Planner.Build(loaded, map, scope, log);
         var scanner = new Scanner(plan, map, scope);
@@ -102,19 +159,36 @@ internal static class Program
             }
         }
 
-        // Edits
+        // Edits: each document's changes, then the moved declarations placed in their targets
         var editor = new Editor(plan);
         int files = 0, changes = 0;
         var renamedFiles = new List<(string From, string To)>();
         var generated = new SortedDictionary<string, int>(StringComparer.Ordinal);
-        foreach (DocumentScan scan in scans)
+        List<Editor.Prepared> prepared = [.. scans.Select(editor.Prepare)];
+        var moveReport = new List<string>();
+        var insertions = editor.PlaceMoves(prepared, loaded, moveReport);
+        foreach (string line in moveReport)
         {
-            (string? text, int count) = editor.Edit(scan);
+            plan.Notices.Add("move: " + line);
+        }
+
+        var edits = new Dictionary<string, (string NewText, List<Microsoft.CodeAnalysis.Text.TextChange> Changes)>(StringComparer.OrdinalIgnoreCase);
+        foreach (Editor.Prepared document in prepared)
+        {
+            DocumentScan scan = document.Scan;
+            (string? text, List<Microsoft.CodeAnalysis.Text.TextChange> made) = editor.Finish(document, insertions);
+            int count = made.Count;
             if (text is null)
             {
                 continue;
             }
 
+            edits[scan.Path] = (text, made);
+            if (Environment.GetEnvironmentVariable("KERF_RENAME_DUMP") is { Length: > 0 } dump && scan.Path.Contains(dump, StringComparison.OrdinalIgnoreCase)
+                && reportPath is not null)
+            {
+                File.WriteAllText(Path.Combine(Path.GetDirectoryName(reportPath)!, Path.GetFileName(scan.Path) + ".after"), text);
+            }
             files++;
             changes += count;
             if (scan.Path.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase) || scan.Text.ToString(new Microsoft.CodeAnalysis.Text.TextSpan(0, Math.Min(400, scan.Text.Length))).Contains("<auto-generated", StringComparison.Ordinal))
@@ -130,6 +204,17 @@ internal static class Program
             {
                 renamedFiles.Add((scan.Path, newPath));
             }
+        }
+
+        string? verification = verify ? await Verifier.RunAsync(loaded, plan, edits, log) : null;
+        foreach (string omitted in omitting)
+        {
+            // Type.Member(parameter): the call sites that leave the parameter to its default, bound before the renames
+            int paren = omitted.IndexOf('(');
+            (string typeName, string memberName) = TsvMap.SplitLast(omitted[..paren]);
+            INamedTypeSymbol? type = Planner.FindType(loaded, typeName);
+            var members = type is null ? [] : type.GetMembers(memberName).Concat(type.GetTypeMembers().Where(t => t.IsExtension).SelectMany(t => t.GetMembers(memberName))).ToList();
+            verification += Environment.NewLine + await DefaultedCalls.FindAsync(loaded, members, omitted[(paren + 1)..^1], log);
         }
 
         foreach ((string folder, int count) in generated)
@@ -170,7 +255,7 @@ internal static class Program
         }
 
         log.WriteLine($"{(dryRun ? "Would change" : "Changed")} {files} files ({changes} edits, {msbuild} MSBuild Using items, {renamedFiles.Count} files renamed) in {clock.Elapsed.TotalSeconds:F1} s");
-        WriteReport(reportPath, plan, scans, map, mapPath, scope, files, changes, msbuild, renamedFiles, clock.Elapsed, inputs[0], log);
+        WriteReport(reportPath, plan, scans, map, mapPath, scope, files, changes, msbuild, renamedFiles, clock.Elapsed, inputs[0], log, verification);
 
         if (appliedPath is not null)
         {
@@ -212,7 +297,7 @@ internal static class Program
     }
 
     private static void WriteReport(string? path, Plan plan, DocumentScan[] scans, NameMap map, string mapPath, Scope scope, int files, int changes,
-        int msbuild, List<(string From, string To)> renamedFiles, TimeSpan elapsed, string inputRoot, TextWriter log)
+        int msbuild, List<(string From, string To)> renamedFiles, TimeSpan elapsed, string inputRoot, TextWriter log, string? verification)
     {
         var report = new StringBuilder();
         report.AppendLine($"kerf-rename apply: {string.Join(", ", scope.Assemblies)}"
@@ -255,6 +340,12 @@ internal static class Program
             {
                 report.AppendLine($"  {from} -> {Path.GetFileName(to)}");
             }
+        }
+
+        if (verification is not null)
+        {
+            report.AppendLine();
+            report.Append(verification);
         }
 
         // Paths relative to the solution's folder

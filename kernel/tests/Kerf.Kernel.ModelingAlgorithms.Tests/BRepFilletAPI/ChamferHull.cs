@@ -34,7 +34,7 @@ internal static class ChamferHull
     /// proportion to its length, chained end to end and turned anticlockwise seen from +z.</summary>
     public static Outline OfFace(Face face) => count =>
     {
-        Edge[] edges = [.. face.OuterWire.AllEdges()];
+        Edge[] edges = [.. face.OuterWire().Value.AllEdges()];
         double total = edges.Sum(e => Length(e));
         var runs = new List<List<(double X, double Y, double Tx, double Ty)>>();
         foreach (Edge edge in edges)

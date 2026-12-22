@@ -137,8 +137,8 @@ public class GeomEval_AHTBezierSurfaceTest
     public void Iso_NotImplemented()
     {
         AhtBezierSurface aSurf = createPolynomialSurface();
-        EngineAssert.ThrowsAny<global::Kerf.Engine.Foundation.MethodNotImplementedException>(() => aSurf.UIso(0.5));
-        EngineAssert.ThrowsAny<global::Kerf.Engine.Foundation.MethodNotImplementedException>(() => aSurf.VIso(0.5));
+        EngineAssert.ThrowsAny<global::Kerf.Engine.Foundation.MethodNotImplementedException>(() => aSurf.UIsoCurve(0.5));
+        EngineAssert.ThrowsAny<global::Kerf.Engine.Foundation.MethodNotImplementedException>(() => aSurf.VIsoCurve(0.5));
     }
 
     [Fact]

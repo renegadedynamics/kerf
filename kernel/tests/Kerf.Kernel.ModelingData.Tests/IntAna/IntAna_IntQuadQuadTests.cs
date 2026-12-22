@@ -32,7 +32,7 @@ public partial class IntAna_IntQuadQuad_Test
         myCylinder1 = new Cylinder3D(anAxis, 3.0);
 
         // Create cone with semi-angle 30 degrees
-        myCone1 = new Cone3D(anAxis, M_PI / 6, 2.0);
+        myCone1 = new Cone3D(anAxis, Angle.FromRadians(M_PI / 6), 2.0);
 
         // Create plane at Z = 2
         Point3D aPlaneOrigin = new(0, 0, 2);

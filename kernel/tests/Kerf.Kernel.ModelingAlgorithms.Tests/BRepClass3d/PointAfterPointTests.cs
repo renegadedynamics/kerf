@@ -33,7 +33,7 @@ public class PointAfterPointTests
         {
             return;
         }
-        Shape solid = shape.Explore<Solid>().First();
+        Shape solid = shape.SubShapes<Solid>().First();
         var before = new Point3D(527886.85, 341093.0166666667, 128.13333333333333);
         var point = new Point3D(527902.0999998761, 341111.8499998463, 133.699999968279);
 

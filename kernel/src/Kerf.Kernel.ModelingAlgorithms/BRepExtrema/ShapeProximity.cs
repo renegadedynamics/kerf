@@ -116,12 +116,12 @@ internal sealed class ShapeProximity
     {
         subshapesList.Clear();
 
-        for (var iter = new Explorer(shape, ShapeType.Face); iter.More(); iter.Next())
+        for (var iter = new Explorer(shape, ShapeKind.Face); iter.More(); iter.Next())
         {
             subshapesList.Add(iter.Current());
         }
 
-        for (var iter = new Explorer(shape, ShapeType.Edge); iter.More(); iter.Next())
+        for (var iter = new Explorer(shape, ShapeKind.Edge); iter.More(); iter.Next())
         {
             subshapesList.Add(iter.Current());
         }

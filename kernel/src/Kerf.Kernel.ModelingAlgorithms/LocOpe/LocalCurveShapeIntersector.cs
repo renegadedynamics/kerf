@@ -42,7 +42,7 @@ internal sealed class LocalCurveShapeIntersector
     {
         _done = false;
         _points.Clear();
-        if (s.IsNull)
+        if (s.IsDefault)
         {
             return;
         }
@@ -58,7 +58,7 @@ internal sealed class LocalCurveShapeIntersector
     {
         _done = false;
         _points.Clear();
-        if (s.IsNull)
+        if (s.IsDefault)
         {
             return;
         }

@@ -43,7 +43,7 @@ public class TopoDS_AlertsTests
         Shape aShape = anAlert.GetShape();
         Assert.True(aShape.IsSame(anEdge));
         Assert.True(anEdge.TShape()!.IsFrozen);
-        Assert.True(ShapeCasts.Edge(aShape).IsEqual(anEdge));
+        Assert.True(ShapeCasts.Edge(aShape).IsSameAndOriented(anEdge));
     }
 
     [Fact]

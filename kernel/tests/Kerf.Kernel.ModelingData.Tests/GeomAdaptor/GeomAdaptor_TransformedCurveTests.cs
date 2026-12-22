@@ -33,7 +33,7 @@ public class GeomAdaptor_TransformedCurveTest
     //! Helper function to create a rotation transformation around Z axis.
     private static Transform3D CreateRotationZ(double theAngleRad)
     {
-        Transform3D aTrsf = new Transform3D().WithRotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), theAngleRad);
+        Transform3D aTrsf = new Transform3D().WithRotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Angle.FromRadians(theAngleRad));
         return aTrsf;
     }
 
@@ -264,9 +264,9 @@ public class GeomAdaptor_TransformedCurveTest
         Line3D aExtracted = aCurve.Line();
 
         // Line should be translated: origin at (0,0,5), direction unchanged
-        Assert.Equal(0.0, aExtracted.Location.X, THE_TOLERANCE);
-        Assert.Equal(0.0, aExtracted.Location.Y, THE_TOLERANCE);
-        Assert.Equal(5.0, aExtracted.Location.Z, THE_TOLERANCE);
+        Assert.Equal(0.0, aExtracted.Origin.X, THE_TOLERANCE);
+        Assert.Equal(0.0, aExtracted.Origin.Y, THE_TOLERANCE);
+        Assert.Equal(5.0, aExtracted.Origin.Z, THE_TOLERANCE);
         Assert.Equal(1.0, aExtracted.Direction.X, THE_TOLERANCE);
     }
 
@@ -279,9 +279,9 @@ public class GeomAdaptor_TransformedCurveTest
         Circle3D aExtracted = aCurve.Circle();
 
         // Circle center should be translated to (10,0,0)
-        Assert.Equal(10.0, aExtracted.Location.X, THE_TOLERANCE);
-        Assert.Equal(0.0, aExtracted.Location.Y, THE_TOLERANCE);
-        Assert.Equal(0.0, aExtracted.Location.Z, THE_TOLERANCE);
+        Assert.Equal(10.0, aExtracted.Origin.X, THE_TOLERANCE);
+        Assert.Equal(0.0, aExtracted.Origin.Y, THE_TOLERANCE);
+        Assert.Equal(0.0, aExtracted.Origin.Z, THE_TOLERANCE);
         Assert.Equal(2.0, aExtracted.Radius, THE_TOLERANCE);
     }
 

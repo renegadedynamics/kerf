@@ -53,7 +53,7 @@ public class ParallelVolumesTests
     private static void SameBits(MassProperties expected, MassProperties actual)
     {
         Assert.Equal(BitConverter.DoubleToInt64Bits(expected.Mass), BitConverter.DoubleToInt64Bits(actual.Mass));
-        Assert.Equal(expected.CentreOfMass, actual.CentreOfMass);
+        Assert.Equal(expected.CenterOfMass, actual.CenterOfMass);
         Assert.Equal(expected.Inertia, actual.Inertia);
     }
 
@@ -116,12 +116,12 @@ public class ParallelVolumesTests
 
             int before = Integrations;
             MassProperties serial = spheres.MassProperties(Dimension.Volume, off);
-            double serialVolume = spheres.IntegrateVolume(off);
+            double serialVolume = spheres.IntegrateVolume(off).Value;
             MassProperties byDefault = spheres.MassProperties(Dimension.Volume, unset);
             Assert.Equal(before, Integrations);
 
             MassProperties parallel = spheres.MassProperties(Dimension.Volume, on);
-            double parallelVolume = spheres.IntegrateVolume(on);
+            double parallelVolume = spheres.IntegrateVolume(on).Value;
             Assert.Equal(before + 2, Integrations);
             SameBits(serial, parallel);
             SameBits(serial, byDefault);
@@ -149,9 +149,9 @@ public class ParallelVolumesTests
         var measured = new MassOptions { ParallelVolumes = false };
 
         int before = Integrations;
-        Result<Built<Shape>> serial = BooleanOperations.Cut([plate], holes, off);
+        Result<ShapeWithHistory<Shape>> serial = BooleanOperations.Cut([plate], holes, off);
         Assert.Equal(before, Integrations);
-        Result<Built<Shape>> parallel = BooleanOperations.Cut([plate], holes, on);
+        Result<ShapeWithHistory<Shape>> parallel = BooleanOperations.Cut([plate], holes, on);
         Assert.True(Integrations > before);
 
         Assert.True(serial.IsSuccess);

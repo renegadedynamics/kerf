@@ -328,7 +328,7 @@ static string? EnumCase(string name)
 
     if (name == "COMPSOLID")
     {
-        return "CompSolid";
+        return "CompositeSolid";
     }
 
     string cased = string.Concat(name.Split('_', StringSplitOptions.RemoveEmptyEntries)

@@ -39,10 +39,10 @@ internal sealed class ParabolaGrid : GeomGridEvalGrid.ICurveEvaluator
         NCollection_Array1<Point3D> result = new(1, nb);
 
         Parabola3D parab = _geom.Parabola;
-        Point3D center = parab.Location;
+        Point3D center = parab.Origin;
         Direction3D xDir = parab.XAxis.Direction;
         Direction3D yDir = parab.YAxis.Direction;
-        double focal = parab.Focal;
+        double focal = parab.FocalLength;
 
         double cx = center.X;
         double cy = center.Y;
@@ -83,10 +83,10 @@ internal sealed class ParabolaGrid : GeomGridEvalGrid.ICurveEvaluator
         NCollection_Array1<Curve3D.ResD1> result = new(1, nb);
 
         Parabola3D parab = _geom.Parabola;
-        Point3D center = parab.Location;
+        Point3D center = parab.Origin;
         Direction3D xDir = parab.XAxis.Direction;
         Direction3D yDir = parab.YAxis.Direction;
-        double focal = parab.Focal;
+        double focal = parab.FocalLength;
 
         double cx = center.X;
         double cy = center.Y;
@@ -135,10 +135,10 @@ internal sealed class ParabolaGrid : GeomGridEvalGrid.ICurveEvaluator
         NCollection_Array1<Curve3D.ResD2> result = new(1, nb);
 
         Parabola3D parab = _geom.Parabola;
-        Point3D center = parab.Location;
+        Point3D center = parab.Origin;
         Direction3D xDir = parab.XAxis.Direction;
         Direction3D yDir = parab.YAxis.Direction;
-        double focal = parab.Focal;
+        double focal = parab.FocalLength;
 
         double cx = center.X;
         double cy = center.Y;
@@ -193,10 +193,10 @@ internal sealed class ParabolaGrid : GeomGridEvalGrid.ICurveEvaluator
         NCollection_Array1<Curve3D.ResD3> result = new(1, nb);
 
         Parabola3D parab = _geom.Parabola;
-        Point3D center = parab.Location;
+        Point3D center = parab.Origin;
         Direction3D xDir = parab.XAxis.Direction;
         Direction3D yDir = parab.YAxis.Direction;
-        double focal = parab.Focal;
+        double focal = parab.FocalLength;
 
         double cx = center.X;
         double cy = center.Y;
@@ -251,7 +251,7 @@ internal sealed class ParabolaGrid : GeomGridEvalGrid.ICurveEvaluator
         Parabola3D parab = _geom.Parabola;
         Direction3D xDir = parab.XAxis.Direction;
         Direction3D yDir = parab.YAxis.Direction;
-        double focal = parab.Focal;
+        double focal = parab.FocalLength;
 
         double xx = xDir.X;
         double xy = xDir.Y;

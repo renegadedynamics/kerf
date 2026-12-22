@@ -10,7 +10,7 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -50,7 +50,7 @@ public class BRepFill_PipeShellTests
         Assert.True(aPipe.MakeSolid());
 
         Shape aResult = aPipe.Shape();
-        Assert.False(aResult.IsNull);
+        Assert.False(aResult.IsDefault);
         Assert.True(aResult.ClosedFlag);
 
         Analyzer anAnalyzer = new(aResult);
@@ -76,7 +76,7 @@ public class BRepFill_PipeShellTests
         Assert.True(aPipe.MakeSolid());
 
         Shape aResult = aPipe.Shape();
-        Assert.False(aResult.IsNull);
+        Assert.False(aResult.IsDefault);
         Assert.True(aResult.ClosedFlag);
     }
 
@@ -108,27 +108,27 @@ public class BRepFill_PipeShellTests
 
         Shape aResult = aPipe.Shape();
         Assert.True(aResult.TShape()!.IsFrozen);
-        Assert.Equal(ShapeType.Solid, aResult.Type);
+        Assert.Equal(ShapeKind.Solid, aResult.Type);
 
         // every edge of the profile generates faces of the result, every edge of the spine too
         IndexedSet<Shape> aFaces = new(global::Kerf.Engine.Topology.ShapeHasher.Instance);
-        global::Kerf.Engine.Topology.Exploration.MapShapes(aResult, ShapeType.Face, aFaces);
+        global::Kerf.Engine.Topology.Exploration.MapShapes(aResult, ShapeKind.Face, aFaces);
         NCollection_List<Shape> aList = new();
-        foreach (ShapeType aType in new[] { ShapeType.Edge, ShapeType.Vertex })
+        foreach (ShapeKind aType in new[] { ShapeKind.Edge, ShapeKind.Vertex })
         {
             foreach (Shape aWire in new Shape[] { aProfile, aSpine })
             {
                 for (global::Kerf.Engine.Topology.Explorer anExp = new(aWire, aType); anExp.More(); anExp.Next())
                 {
                     aPipe.Generated(anExp.Current(), aList);
-                    if (aType == ShapeType.Edge)
+                    if (aType == ShapeKind.Edge)
                     {
                         Assert.False(aList.IsEmpty());
                     }
                     for (NCollection_List<Shape>.Iterator anIt = new(aList); anIt.More(); anIt.Next())
                     {
                         Assert.True(anIt.Value().TShape()!.IsFrozen);
-                        if (anIt.Value().Type == ShapeType.Face)
+                        if (anIt.Value().Type == ShapeKind.Face)
                         {
                             Assert.True(aFaces.Contains(anIt.Value()));
                         }
@@ -162,7 +162,7 @@ public class BRepFill_PipeShellTests
         Wire aPipeSpine = aPipe.Spine();
         Assert.True(aPipeSpine.ClosedFlag);
         Assert.False(aPipeSpine.IsSame(anOpen));
-        global::Kerf.Engine.Topology.Explorer anExp1 = new(anOpen, ShapeType.Edge), anExp2 = new(aPipeSpine, ShapeType.Edge);
+        global::Kerf.Engine.Topology.Explorer anExp1 = new(anOpen, ShapeKind.Edge), anExp2 = new(aPipeSpine, ShapeKind.Edge);
         for (; anExp1.More(); anExp1.Next(), anExp2.Next())
         {
             Assert.True(anExp1.Current().IsSame(anExp2.Current()));

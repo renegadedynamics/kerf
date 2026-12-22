@@ -61,7 +61,7 @@ internal class VectorWithMagnitude : GeometryVector3D
 
     public override double Magnitude() => _gpVec.Magnitude;
 
-    public override double SquareMagnitude() => _gpVec.SquareMagnitude;
+    public override double SquareMagnitude() => _gpVec.MagnitudeSquared;
 
     internal void Add(GeometryVector3D other)
     {
@@ -80,28 +80,28 @@ internal class VectorWithMagnitude : GeometryVector3D
     protected internal override void Cross(GeometryVector3D other)
     {
         CheckMutable();
-        _gpVec = _gpVec.Crossed(other.Vec());
+        _gpVec = _gpVec.Cross(other.Vec());
     }
 
     /// <summary>this ^ Other.</summary>
     public override GeometryVector3D Crossed(GeometryVector3D other)
     {
         Vector3D v = _gpVec;
-        v = v.Crossed(other.Vec());
+        v = v.Cross(other.Vec());
         return new VectorWithMagnitude(v);
     }
 
     protected internal override void CrossCross(GeometryVector3D v1, GeometryVector3D v2)
     {
         CheckMutable();
-        _gpVec = _gpVec.CrossCrossed(v1.Vec(), v2.Vec());
+        _gpVec = _gpVec.CrossOfCross(v1.Vec(), v2.Vec());
     }
 
     /// <summary>this ^ (V1 ^ V2).</summary>
     public override GeometryVector3D CrossCrossed(GeometryVector3D v1, GeometryVector3D v2)
     {
         Vector3D v = _gpVec;
-        v = v.CrossCrossed(v1.Vec(), v2.Vec());
+        v = v.CrossOfCross(v1.Vec(), v2.Vec());
         return new VectorWithMagnitude(v);
     }
 

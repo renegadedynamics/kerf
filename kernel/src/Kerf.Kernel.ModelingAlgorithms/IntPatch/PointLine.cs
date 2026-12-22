@@ -97,10 +97,10 @@ internal abstract class PointLine : PatchLine
         s1.D2(u1, v1, out pt, out du1, out dv1, out duu1, out dvv1, out duv1);
         s2.D2(u2, v2, out pt, out du2, out dv2, out duu2, out dvv2, out duv2);
 
-        Vector3D n1 = du1.Crossed(dv1), n2 = du2.Crossed(dv2);
+        Vector3D n1 = du1.Cross(dv1), n2 = du2.Cross(dv2);
         // Tangent vector to the intersection curve
-        Vector3D cTan = n1.Crossed(n2);
-        double sqMagnFDer = cTan.SquareMagnitude;
+        Vector3D cTan = n1.Cross(n2);
+        double sqMagnFDer = cTan.MagnitudeSquared;
 
         if (sqMagnFDer < 1.0e-8)
         {
@@ -115,19 +115,19 @@ internal abstract class PointLine : PatchLine
         {
             // This algorithm is described in NonSingularProcessing() function
             // in ApproxInt_ImpPrmSvSurfaces.gxx file
-            double sqNMagn = n1.SquareMagnitude;
-            Vector3D tgU = cTan.Crossed(du1), tgV = cTan.Crossed(dv1);
-            double deltaU = tgV.SquareMagnitude / sqNMagn;
-            double deltaV = tgU.SquareMagnitude / sqNMagn;
+            double sqNMagn = n1.MagnitudeSquared;
+            Vector3D tgU = cTan.Cross(du1), tgV = cTan.Cross(dv1);
+            double deltaU = tgV.MagnitudeSquared / sqNMagn;
+            double deltaV = tgU.MagnitudeSquared / sqNMagn;
 
             duS1 = Math.CopySign(Math.Sqrt(deltaU), tgV.Dot(n1));
             dvS1 = -Math.CopySign(Math.Sqrt(deltaV), tgU.Dot(n1));
 
-            sqNMagn = n2.SquareMagnitude;
-            tgU = tgU.WithXYZ(cTan.Crossed(du2).XYZ());
-            tgV = tgV.WithXYZ(cTan.Crossed(dv2).XYZ());
-            deltaU = tgV.SquareMagnitude / sqNMagn;
-            deltaV = tgU.SquareMagnitude / sqNMagn;
+            sqNMagn = n2.MagnitudeSquared;
+            tgU = tgU.WithXYZ(cTan.Cross(du2).XYZ());
+            tgV = tgV.WithXYZ(cTan.Cross(dv2).XYZ());
+            deltaU = tgV.MagnitudeSquared / sqNMagn;
+            deltaV = tgU.MagnitudeSquared / sqNMagn;
 
             duS2 = Math.CopySign(Math.Sqrt(deltaU), tgV.Dot(n2));
             dvS2 = -Math.CopySign(Math.Sqrt(deltaV), tgU.Dot(n2));
@@ -160,7 +160,7 @@ internal abstract class PointLine : PatchLine
 
         // Principal normal to the intersection curve
         Vector3D cNorm = (f1 * c - f2 * b) / detSyst * n1 + (a * f2 - f1 * b) / detSyst * n2;
-        double sqMagnSDer = cNorm.CrossSquareMagnitude(cTan);
+        double sqMagnSDer = cNorm.CrossMagnitudeSquared(cTan);
 
         if (sqMagnSDer < sqSmallValue)
         { // Intersection curve has null curvature in observed point

@@ -8,7 +8,7 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 using static Kerf.Topology.Containment;
 using static Kerf.Engine.Booleans.Legacy.Data.DsConfig;
 using static Kerf.Engine.Booleans.Legacy.Data.DsKind;
@@ -25,7 +25,7 @@ public class TopOpeBRepDSTests
 {
     private static readonly Shape theBox = new MakeBox(10.0, 20.0, 30.0).Shape();
 
-    private static Shape Sub(in Shape S, ShapeType T, int k)
+    private static Shape Sub(in Shape S, ShapeKind T, int k)
     {
         IndexedSet<Shape> M = new(global::Kerf.Engine.Topology.ShapeHasher.Instance);
         global::Kerf.Engine.Topology.Exploration.MapShapes(S, T, M);
@@ -40,8 +40,8 @@ public class TopOpeBRepDSTests
         DsTransition T = new();
         Assert.Equal(global::Kerf.Topology.Containment.Unknown, T.Before());
         Assert.Equal(global::Kerf.Topology.Containment.Unknown, T.After());
-        Assert.Equal(ShapeType.Face, T.ShapeBefore());
-        Assert.Equal(ShapeType.Face, T.ONAfter());
+        Assert.Equal(ShapeKind.Face, T.ShapeBefore());
+        Assert.Equal(ShapeKind.Face, T.ONAfter());
         Assert.True(T.IsUnknown);
         Assert.Equal(0, T.Index());
         Assert.Equal("UNKNOWN/UNKNOWN FACE/FACE 0/0", T.ToString());
@@ -77,12 +77,12 @@ public class TopOpeBRepDSTests
         Assert.Equal(Forward, new DsTransition(Out, On).Orientation(In));
 
         // the complement of an ON transition exchanges before and after, states and shapes
-        DsTransition T = new(On, In, ShapeType.Edge, ShapeType.Face);
+        DsTransition T = new(On, In, ShapeKind.Edge, ShapeKind.Face);
         DsTransition C = T.Complement();
         Assert.Equal(In, C.Before());
         Assert.Equal(On, C.After());
-        Assert.Equal(ShapeType.Face, C.ShapeBefore());
-        Assert.Equal(ShapeType.Edge, C.ShapeAfter());
+        Assert.Equal(ShapeKind.Face, C.ShapeBefore());
+        Assert.Equal(ShapeKind.Edge, C.ShapeAfter());
     }
 
     [Fact]
@@ -139,7 +139,7 @@ public class TopOpeBRepDSTests
     public void DataStructure_ShapesAreIndexedOnceWhateverTheirOrientation()
     {
         DsDataStructure DS = new();
-        Shape F1 = Sub(theBox, ShapeType.Face, 1);
+        Shape F1 = Sub(theBox, ShapeKind.Face, 1);
         Assert.Equal(1, DS.AddShape(F1));
         Assert.Equal(1, DS.AddShape(F1.Reversed(), 2));
         Assert.Equal(0, DS.AncestorRank(1)); // a shape already there keeps its rank
@@ -155,13 +155,13 @@ public class TopOpeBRepDSTests
 
         Assert.Equal(F1.Orientation, DS.Shape(1).Orientation);
         Assert.Equal(1, DS.Shape(F1.Reversed()));
-        Assert.True(DS.Shape(3).IsNull);
+        Assert.True(DS.Shape(3).IsDefault);
         Assert.False(DS.HasGeometry(F1));
 
         // a shape not kept is hidden from the default queries
         DS.ChangeKeepShape(1, false);
-        Assert.True(DS.Shape(1).IsNull);
-        Assert.False(DS.Shape(1, false).IsNull);
+        Assert.True(DS.Shape(1).IsDefault);
+        Assert.False(DS.Shape(1, false).IsDefault);
         Assert.Equal(0, DS.Shape(F1));
         Assert.Equal(1, DS.Shape(F1, false));
         Assert.False(DS.HasShape(F1));
@@ -171,7 +171,7 @@ public class TopOpeBRepDSTests
     public void DataStructure_ShapeInterferences()
     {
         DsDataStructure DS = new();
-        Shape F1 = Sub(theBox, ShapeType.Face, 1);
+        Shape F1 = Sub(theBox, ShapeKind.Face, 1);
         int iF = DS.AddShape(F1);
         DsInterference I1 = new(new DsTransition(), DsKind.Face, iF, DsKind.Curve, 1);
         DsInterference I2 = new(new DsTransition(), DsKind.Face, iF, DsKind.Curve, 2);
@@ -196,7 +196,7 @@ public class TopOpeBRepDSTests
         // OCCT: the Change* accessors give a shape not in the data structure the data structure's own empty list, for
         // writing; what is appended there is then every missing shape's list (decision 1066, occt-issues 7L)
         DsDataStructure DS = new();
-        Shape F1 = Sub(theBox, ShapeType.Face, 1), F2 = Sub(theBox, ShapeType.Face, 2);
+        Shape F1 = Sub(theBox, ShapeKind.Face, 1), F2 = Sub(theBox, ShapeKind.Face, 2);
         DsInterference I = new(new DsTransition(), DsKind.Face, 1, DsKind.Curve, 1);
         DS.AddShapeInterference(F1, I);
         Assert.Equal(0, DS.NbShapes());
@@ -242,11 +242,11 @@ public class TopOpeBRepDSTests
     // the face of the box at height z
     private static Shape TopoDS_Shape_Of(in Shape theBox, double z)
     {
-        for (global::Kerf.Engine.Topology.Explorer ex = new(theBox, ShapeType.Face); ex.More(); ex.Next())
+        for (global::Kerf.Engine.Topology.Explorer ex = new(theBox, ShapeKind.Face); ex.More(); ex.Next())
         {
             FaceSurfaceAdaptor S = new(global::Kerf.Engine.Topology.ShapeCasts.Face(ex.Current()));
             if (S.GetType() == SurfaceKind.Plane && Math.Abs(S.Plane().Axis.Direction.Z) > 0.5
-                && Math.Abs(S.Plane().Location.Z - z) < 1.0e-9)
+                && Math.Abs(S.Plane().Origin.Z - z) < 1.0e-9)
             {
                 return ex.Current();
             }
@@ -281,7 +281,7 @@ public class TopOpeBRepDSTests
         Assert.Equal(2, new DsPointExplorer(DS, false).NbPoint());
 
         // a vertex's point and tolerance
-        Shape V = Sub(theBox, ShapeType.Vertex, 1);
+        Shape V = Sub(theBox, ShapeKind.Vertex, 1);
         DsPoint PV = new(V);
         Assert.True(PV.Point().IsEqual(Tool.Pnt(global::Kerf.Engine.Topology.ShapeCasts.Vertex(V)), 0.0));
         Assert.Equal(Tool.Tolerance(global::Kerf.Engine.Topology.ShapeCasts.Vertex(V)), PV.Tolerance());
@@ -292,7 +292,7 @@ public class TopOpeBRepDSTests
     public void DataStructure_Curves()
     {
         DsDataStructure DS = new();
-        Shape F1 = Sub(theBox, ShapeType.Face, 1), F2 = Sub(theBox, ShapeType.Face, 3);
+        Shape F1 = Sub(theBox, ShapeKind.Face, 1), F2 = Sub(theBox, ShapeKind.Face, 3);
         DS.AddShape(F1);
         DS.AddShape(F2);
 
@@ -367,7 +367,7 @@ public class TopOpeBRepDSTests
         Assert.Equal(2, DS.NbSurfaces());
         Assert.Equal(1, new DsSurfaceExplorer(DS, false).NbSurface());
 
-        Shape F1 = Sub(theBox, ShapeType.Face, 1);
+        Shape F1 = Sub(theBox, ShapeKind.Face, 1);
         Assert.False(DS.HasNewSurface(F1));
         DS.SetNewSurface(F1, P);
         Assert.True(DS.HasNewSurface(F1.Reversed()));
@@ -382,13 +382,13 @@ public class TopOpeBRepDSTests
         DS.AddPoint(new DsPoint());
         DS.AddCurve(new DsCurve());
         DS.AddSurface(new DsSurface());
-        DS.AddSectionEdge(global::Kerf.Engine.Topology.ShapeCasts.Edge(Sub(theBox, ShapeType.Edge, 1)));
+        DS.AddSectionEdge(global::Kerf.Engine.Topology.ShapeCasts.Edge(Sub(theBox, ShapeKind.Edge, 1)));
         Assert.Equal(1, DS.NbSectionEdges());
         // a section edge is one only once it is a shape of the data structure too (OCCT)
-        Assert.False(DS.IsSectionEdge(global::Kerf.Engine.Topology.ShapeCasts.Edge(Sub(theBox, ShapeType.Edge, 1)), false));
-        DS.AddShape(Sub(theBox, ShapeType.Edge, 1));
-        Assert.True(DS.IsSectionEdge(global::Kerf.Engine.Topology.ShapeCasts.Edge(Sub(theBox, ShapeType.Edge, 1))));
-        Assert.Equal(1, DS.SectionEdge(global::Kerf.Engine.Topology.ShapeCasts.Edge(Sub(theBox, ShapeType.Edge, 1))));
+        Assert.False(DS.IsSectionEdge(global::Kerf.Engine.Topology.ShapeCasts.Edge(Sub(theBox, ShapeKind.Edge, 1)), false));
+        DS.AddShape(Sub(theBox, ShapeKind.Edge, 1));
+        Assert.True(DS.IsSectionEdge(global::Kerf.Engine.Topology.ShapeCasts.Edge(Sub(theBox, ShapeKind.Edge, 1))));
+        Assert.Equal(1, DS.SectionEdge(global::Kerf.Engine.Topology.ShapeCasts.Edge(Sub(theBox, ShapeKind.Edge, 1))));
         DS.Init();
         Assert.Equal((0, 0, 0, 0, 0), (DS.NbShapes(), DS.NbPoints(), DS.NbCurves(), DS.NbSurfaces(), DS.NbSectionEdges()));
     }
@@ -486,7 +486,7 @@ public class TopOpeBRepDSTests
     {
         DsHDataStructure HDS = new();
         DsDataStructure DS = HDS.ChangeDS();
-        Shape F1 = Sub(theBox, ShapeType.Face, 1), E1 = Sub(theBox, ShapeType.Edge, 1);
+        Shape F1 = Sub(theBox, ShapeKind.Face, 1), E1 = Sub(theBox, ShapeKind.Edge, 1);
         int iF = DS.AddShape(F1);
         DS.AddShape(E1);
         int iC = DS.AddCurve(new DsCurve(new LineCurve3D(new Axis3D()), 0.0));
@@ -533,13 +533,13 @@ public class TopOpeBRepDSTests
         DsHDataStructure HDS = new();
         DsDataStructure DS = HDS.ChangeDS();
         DS.AddShape(theBox, 1);
-        DS.AddShape(Sub(theBox, ShapeType.Edge, 1));
+        DS.AddShape(Sub(theBox, ShapeKind.Edge, 1));
         HDS.AddAncestors(theBox);
         // the edge's two wires, their two faces, the shell and the solid
         Assert.Equal(2, HDS.NbTopology(DsKind.Wire));
         Assert.Equal(2, HDS.NbTopology(DsKind.Face));
         Assert.Equal(1, HDS.NbTopology(DsKind.Shell));
-        Assert.Equal(1, DS.AncestorRank(Sub(theBox, ShapeType.Shell, 1)));
+        Assert.Equal(1, DS.AncestorRank(Sub(theBox, ShapeKind.Shell, 1)));
     }
 
     [Fact]
@@ -572,7 +572,7 @@ public class TopOpeBRepDSTests
     {
         DsHDataStructure HDS = new();
         DsDataStructure DS = HDS.ChangeDS();
-        Shape F1 = Sub(theBox, ShapeType.Face, 1), F2 = Sub(theBox, ShapeType.Face, 3);
+        Shape F1 = Sub(theBox, ShapeKind.Face, 1), F2 = Sub(theBox, ShapeKind.Face, 3);
         DS.AddShape(F1);
         DS.AddShape(F2);
         DsCurve C = new(new LineCurve3D(new Axis3D()), 1.0e-7);
@@ -619,9 +619,9 @@ public class TopOpeBRepDSTests
     {
         DsHDataStructure HDS = new();
         DsDataStructure DS = HDS.ChangeDS();
-        Shape S = Sub(theBox, ShapeType.Solid, 1);
-        Shape F1 = Sub(theBox, ShapeType.Face, 1), F2 = Sub(theBox, ShapeType.Face, 2);
-        Shape E1 = Sub(theBox, ShapeType.Edge, 1), V1 = Sub(theBox, ShapeType.Vertex, 1);
+        Shape S = Sub(theBox, ShapeKind.Solid, 1);
+        Shape F1 = Sub(theBox, ShapeKind.Face, 1), F2 = Sub(theBox, ShapeKind.Face, 2);
+        Shape E1 = Sub(theBox, ShapeKind.Edge, 1), V1 = Sub(theBox, ShapeKind.Vertex, 1);
         int iS = DS.AddShape(S, 1);
         int iF1 = DS.AddShape(F1.Reversed(), 1);
         DS.FillShapesSameDomain(F1, F2);
@@ -633,7 +633,7 @@ public class TopOpeBRepDSTests
         DS.AddPoint(new DsPoint(new Point3D(1, 2, 3), 0.5));
         DS.RemovePoint(2);
 
-        DsTransition T = new DsTransition(Out, In, ShapeType.Edge, ShapeType.Face).WithIndex(2);
+        DsTransition T = new DsTransition(Out, In, ShapeKind.Edge, ShapeKind.Face).WithIndex(2);
         DsSurfaceCurveInterference SCI1 = new(T, DsKind.Face, iF1, DsKind.Curve, 1,
                                                          new LineCurve2D(new Point2D(0.5, 1.0 / 3.0), new Direction2D(0, 1)));
         DsSurfaceCurveInterference SCI2 = new(T.Complement(), DsKind.Face, 2, DsKind.Curve, 1, null);

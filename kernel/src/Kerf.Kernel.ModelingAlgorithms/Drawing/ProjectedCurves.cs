@@ -121,12 +121,12 @@ internal static class ProjectedCurves
         {
             var theCurve = (BSplineCurve3D)bspline.Copy();
             theCurve.Segment(sta, end);
-            var poles = new NCollection_Array1<Point2D>(1, theCurve.PoleCount);
+            var poles = new NCollection_Array1<Point2D>(1, theCurve.ControlPointCount);
             var knots = new NCollection_Array1<double>(theCurve.InternalKnots());
             var mults = new NCollection_Array1<int>(theCurve.InternalMultiplicities());
             if (theCurve.IsRational)
             {
-                var weights = new NCollection_Array1<double>(1, theCurve.PoleCount);
+                var weights = new NCollection_Array1<double>(1, theCurve.ControlPointCount);
                 ec.PolesAndWeights(theCurve, poles, weights);
                 return new BSplineCurve2D(poles, weights, knots, mults, theCurve.Degree, theCurve.IsPeriodic);
             }
@@ -157,7 +157,7 @@ internal static class ProjectedCurves
     private static Curve2D? Sampled(HiddenLineCurve ec, double u1, double u2, double tolerance)
     {
         List<Point2D> points = Flattening.Flatten(ec.Value, Math.Min(u1, u2), Math.Max(u1, u2), tolerance);
-        return points.Count >= 2 && points[0].SquareDistanceTo(points[^1]) + Length2(points) > 1e-20 ? Polyline(points) : null;
+        return points.Count >= 2 && points[0].DistanceSquaredTo(points[^1]) + Length2(points) > 1e-20 ? Polyline(points) : null;
     }
 
     private static double Length2(List<Point2D> points)
@@ -165,7 +165,7 @@ internal static class ProjectedCurves
         double sum = 0;
         for (int i = 1; i < points.Count; i++)
         {
-            sum += points[i - 1].SquareDistanceTo(points[i]);
+            sum += points[i - 1].DistanceSquaredTo(points[i]);
         }
 
         return sum;

@@ -12,9 +12,6 @@ namespace Kerf.Engine.Foundation;
 /// </summary>
 internal static class OperationDiagnostics
 {
-    /// <summary>The code of a failed Boolean whose report holds no error: <c>boolean.failed</c>.</summary>
-    public static DiagnosticCode BooleanFailed { get; } = new("boolean.failed");
-
     /// <summary>
     /// The diagnostics of an exception that escaped an engine operation: a Boolean's report's alerts (with the sub-shapes
     /// they name) for a <see cref="BooleanFailureException"/>, else the one error <see cref="FailureDiagnostics"/> gives.

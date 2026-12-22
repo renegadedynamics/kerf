@@ -56,18 +56,18 @@ internal static class ShapeAnalysisAnalysis
         v1 = new Vertex();
         v2 = new Vertex();
         EdgeAnalysis ea = new EdgeAnalysis();
-        if (shape.Type == ShapeType.Wire)
+        if (shape.Type == ShapeKind.Wire)
         {
             Wire w = ShapeCasts.Wire(shape);
             // invalid work with reversed wires replaced on TopExp
             Exploration.Vertices(w, out v1, out v2);
         }
-        else if (shape.Type == ShapeType.Edge)
+        else if (shape.Type == ShapeKind.Edge)
         {
             v1 = ea.FirstVertex(ShapeCasts.Edge(shape));
             v2 = ea.LastVertex(ShapeCasts.Edge(shape));
         }
-        else if (shape.Type == ShapeType.Vertex)
+        else if (shape.Type == ShapeKind.Vertex)
         {
             v1 = v2 = ShapeCasts.Vertex(shape);
         }
@@ -168,7 +168,7 @@ internal static class ShapeAnalysisAnalysis
         Wire w = new Wire();
         f.Orient(Forward);
         int nbw = 0;
-        for (Explorer exp = new Explorer(f, ShapeType.Wire); exp.More(); exp.Next())
+        for (Explorer exp = new Explorer(f, ShapeKind.Wire); exp.More(); exp.Next())
         {
             w = ShapeCasts.Wire(exp.Current());
             nbw++;
@@ -201,7 +201,7 @@ internal static class ShapeAnalysisAnalysis
         Face f = face;
         f.Orient(Forward);
 
-        Explorer it = new Explorer(f, ShapeType.Wire);
+        Explorer it = new Explorer(f, ShapeKind.Wire);
         while (it.More())
         {
             Wire wire = ShapeCasts.Wire(it.Value());
@@ -233,7 +233,7 @@ internal static class ShapeAnalysisAnalysis
     {
         Face ff = F;
         ff.Orient(Forward);
-        Explorer ex = new Explorer(ff, ShapeType.Edge);
+        Explorer ex = new Explorer(ff, ShapeKind.Edge);
         if (!ex.More())
         {
             Tool.Surface(F, out _)!.ParameterBounds(out uMin, out uMax, out vMin, out vMax);

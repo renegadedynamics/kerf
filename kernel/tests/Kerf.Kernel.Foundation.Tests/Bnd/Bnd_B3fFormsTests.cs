@@ -27,7 +27,7 @@ public class Bnd_B3fFormsTests
 
     private static Transform3D Rotation(double theAngle, double theX = 0, double theY = 0)
     {
-        Transform3D aTurn = new Transform3D().WithRotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), theAngle);
+        Transform3D aTurn = new Transform3D().WithRotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Angle.FromRadians(theAngle));
         Transform3D aMove = new Transform3D().WithTranslation(new Vector3D(theX, theY, 0));
         return aMove.Multiplied(aTurn);
     }
@@ -141,7 +141,7 @@ public class Bnd_B3fFormsTests
         // each of the three directions of a box separated only along it, under a turn about each axis
         B3f aBox = Cube(1);
         Transform3D About(Direction3D theAxis, double theAngle, Vector3D theMove)
-            => new Transform3D().WithTranslation(theMove).Multiplied(new Transform3D().WithRotation(new Axis3D(new Point3D(0, 0, 0), theAxis), theAngle));
+            => new Transform3D().WithTranslation(theMove).Multiplied(new Transform3D().WithRotation(new Axis3D(new Point3D(0, 0, 0), theAxis), Angle.FromRadians(theAngle)));
 
         foreach (Direction3D anAxis in new[] { new Direction3D(1, 0, 0), new Direction3D(0, 1, 0), new Direction3D(0, 0, 1) })
         {

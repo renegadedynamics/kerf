@@ -167,9 +167,9 @@ public class ElSLibTests
 
         global::Kerf.Engine.Geometry.ElSLib.ConeD0(aU, aV, aPos, Radius, SAngle, out aP);
         Assert.Equal(global::Kerf.Engine.Geometry.ElSLib.ConeValue(aU, aV, aPos, Radius, SAngle), aP);
-        global::Kerf.Engine.Geometry.ElSLib.D0(aU, aV, new Cone3D(aPos, SAngle, Radius), out aP);
+        global::Kerf.Engine.Geometry.ElSLib.D0(aU, aV, new Cone3D(aPos, Angle.FromRadians(SAngle), Radius), out aP);
         Assert.Equal(global::Kerf.Engine.Geometry.ElSLib.ConeValue(aU, aV, aPos, Radius, SAngle), aP);
-        Assert.Equal(global::Kerf.Engine.Geometry.ElSLib.ConeValue(aU, aV, aPos, Radius, SAngle), global::Kerf.Engine.Geometry.ElSLib.Value(aU, aV, new Cone3D(aPos, SAngle, Radius)));
+        Assert.Equal(global::Kerf.Engine.Geometry.ElSLib.ConeValue(aU, aV, aPos, Radius, SAngle), global::Kerf.Engine.Geometry.ElSLib.Value(aU, aV, new Cone3D(aPos, Angle.FromRadians(SAngle), Radius)));
 
         global::Kerf.Engine.Geometry.ElSLib.SphereD0(aU, aV, aPos, Radius, out aP);
         Assert.Equal(global::Kerf.Engine.Geometry.ElSLib.SphereValue(aU, aV, aPos, Radius), aP);
@@ -190,7 +190,7 @@ public class ElSLibTests
         Assert.Equal(aP2, aP);
         Assert.Equal(aVu2, aVu);
         Assert.Equal(aVv2, aVv);
-        global::Kerf.Engine.Geometry.ElSLib.Parameters(new Cone3D(aPos, SAngle, Radius), aP, out double aPU, out double aPV);
+        global::Kerf.Engine.Geometry.ElSLib.Parameters(new Cone3D(aPos, Angle.FromRadians(SAngle), Radius), aP, out double aPU, out double aPV);
         global::Kerf.Engine.Geometry.ElSLib.ConeParameters(aPos, Radius, SAngle, aP, out double aPU2, out double aPV2);
         Assert.Equal(aPU2, aPU);
         Assert.Equal(aPV2, aPV);
@@ -229,7 +229,7 @@ public class ElSLibTests
     // sin(x) is sin(x + n*PI/2).
     private static global::Kerf.Engine.Geometry.Xyz ReferenceDN(string theSurface, double U, double V, in CoordinateSystem Pos, int Nu, int Nv)
     {
-        global::Kerf.Engine.Geometry.Xyz X = Pos.XDirection.XYZ(), Y = Pos.YDirection.XYZ(), Z = Pos.Direction.XYZ();
+        global::Kerf.Engine.Geometry.Xyz X = Pos.XDirection.XYZ(), Y = Pos.YDirection.XYZ(), Z = Pos.ZDirection.XYZ();
         double CosUn = Math.Cos(U + Nu * M_PI_2), SinUn = Math.Sin(U + Nu * M_PI_2);
         double CosVn = Math.Cos(V + Nv * M_PI_2), SinVn = Math.Sin(V + Nv * M_PI_2);
         global::Kerf.Engine.Geometry.Xyz Radial = X * CosUn + Y * SinUn;
@@ -343,12 +343,12 @@ public class ElSLibTests
     }
 
     private static Point3D OnLine(in Line3D theL, double theT)
-        => new(theL.Location.XYZ() + theL.Direction.XYZ() * theT);
+        => new(theL.Origin.XYZ() + theL.Direction.XYZ() * theT);
 
     private static Point3D OnCircle(in Circle3D theC, double theT)
-        => new(theC.Location.XYZ()
-               + theC.Position.XDirection.XYZ() * (theC.Radius * Math.Cos(theT))
-               + theC.Position.YDirection.XYZ() * (theC.Radius * Math.Sin(theT)));
+        => new(theC.Origin.XYZ()
+               + theC.Frame.XDirection.XYZ() * (theC.Radius * Math.Cos(theT))
+               + theC.Frame.YDirection.XYZ() * (theC.Radius * Math.Sin(theT)));
 
     [Theory]
     [MemberData(nameof(Systems))]
@@ -393,6 +393,6 @@ public class ElSLibTests
         // A sphere's parallel just past the pole (#23170)
         Circle3D aS = global::Kerf.Engine.Geometry.ElSLib.SphereVIso(aPos, Radius, M_PI_2 + 0.1);
         Assert.Equal(Radius * Math.Sin(0.1), aS.Radius, Tol);
-        Assert.Equal(-1.0, aS.Position.Direction.Z, Tol);
+        Assert.Equal(-1.0, aS.Frame.ZDirection.Z, Tol);
     }
 }

@@ -87,11 +87,11 @@ internal sealed class SectionPlacement
         Curve3D? curve = null;
 
         // Here we are simply looking for the first valid curve in the section.
-        Explorer edgeExplorer = new(_section, ShapeType.Edge);
+        Explorer edgeExplorer = new(_section, ShapeKind.Edge);
         for (; edgeExplorer.More(); edgeExplorer.Next())
         {
             Edge edge = ShapeCasts.Edge(edgeExplorer.Current());
-            if (edge.IsNull || Tool.Degenerated(edge))
+            if (edge.IsDefault || Tool.Degenerated(edge))
             {
                 continue;
             }
@@ -109,7 +109,7 @@ internal sealed class SectionPlacement
         if (curve is null)
         {
             // No edge found : the section is a vertex
-            Explorer vertexExplorer = new(_section, global::Kerf.Topology.ShapeType.Vertex);
+            Explorer vertexExplorer = new(_section, global::Kerf.Topology.ShapeKind.Vertex);
             Vertex firstVertex = ShapeCasts.Vertex(vertexExplorer.Current());
             Point3D point = Tool.Pnt(firstVertex);
             section = new CartesianPoint(point);
@@ -127,7 +127,7 @@ internal sealed class SectionPlacement
                 {
                     Edge edge = ShapeCasts.Edge(edgeExplorer.Current());
                     // avoid null, degenerated edges
-                    if (edge.IsNull || Tool.Degenerated(edge))
+                    if (edge.IsDefault || Tool.Degenerated(edge))
                     {
                         continue;
                     }
@@ -202,7 +202,7 @@ internal sealed class SectionPlacement
         // Search of the <Ind1> by vertex <TheV>
         bool isVertexOnLaw = false;
         Vertex aVertex = ShapeCasts.Vertex(vertex);
-        if (!aVertex.IsNull)
+        if (!aVertex.IsDefault)
         {
             for (int currentLawIndex = 1; currentLawIndex <= _law.LawCount; ++currentLawIndex)
             {

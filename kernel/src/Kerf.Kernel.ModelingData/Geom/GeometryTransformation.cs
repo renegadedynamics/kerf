@@ -46,10 +46,10 @@ internal class GeometryTransformation : Transient
 
     /// <summary>The passage from the coordinate system theFromSystem1 to theToSystem2.</summary>
     public static GeometryTransformation Transformation(in CoordinateSystem fromSystem1, in CoordinateSystem toSystem2) =>
-        new(Transform3D.Transformation(fromSystem1, toSystem2));
+        new(Transform3D.ChangeOfCoordinates(fromSystem1, toSystem2));
 
     /// <summary>The passage from the global coordinate system to theToSystem.</summary>
-    public static GeometryTransformation Transformation(in CoordinateSystem toSystem) => new(Transform3D.Transformation(toSystem));
+    public static GeometryTransformation Transformation(in CoordinateSystem toSystem) => new(Transform3D.ChangeOfCoordinates(toSystem));
 
     /// <summary>The translation by theVec.</summary>
     public static GeometryTransformation Translation(in Vector3D vec) => new(Transform3D.Translation(vec));
@@ -92,13 +92,13 @@ internal class GeometryTransformation : Transient
     internal void SetTransformation(in CoordinateSystem fromSystem1, in CoordinateSystem toSystem2)
     {
         CheckMutable();
-        _gpTrsf = _gpTrsf.WithTransformation(fromSystem1, toSystem2);
+        _gpTrsf = _gpTrsf.WithChangeOfCoordinates(fromSystem1, toSystem2);
     }
 
     internal void SetTransformation(in CoordinateSystem toSystem)
     {
         CheckMutable();
-        _gpTrsf = _gpTrsf.WithTransformation(toSystem);
+        _gpTrsf = _gpTrsf.WithChangeOfCoordinates(toSystem);
     }
 
     internal void SetTranslation(in Vector3D vec)
@@ -134,7 +134,7 @@ internal class GeometryTransformation : Transient
     internal void Power(int n)
     {
         CheckMutable();
-        _gpTrsf = _gpTrsf.Powered(n);
+        _gpTrsf = _gpTrsf.Power(n);
     }
 
     internal void PreMultiply(GeometryTransformation other)
@@ -173,7 +173,7 @@ internal class GeometryTransformation : Transient
     public GeometryTransformation Powered(int n)
     {
         Transform3D t = _gpTrsf;
-        t = t.Powered(n);
+        t = t.Power(n);
         return new GeometryTransformation(t);
     }
 

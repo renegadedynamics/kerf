@@ -90,7 +90,7 @@ public sealed record TitleBlock
     /// <summary>The part's number.</summary>
     public string PartNumber { get; init => field = value ?? throw new KernelArgumentNullException(nameof(value)); } = "";
 
-    /// <summary>The scale as written; null for the views' scale (<see cref="Sheet.ScaleText"/>), or "As shown" where they
+    /// <summary>The scale as written; null for the views' scale (<see cref="Sheet.FormatScale"/>), or "As shown" where they
     /// differ.</summary>
     public string? Scale { get; init; }
 
@@ -146,7 +146,7 @@ public sealed record SheetView
 /// <summary>
 /// A drawing sheet: paper of a standard size with a border, a title block in its bottom right corner, and views of a part
 /// at chosen scales. <see cref="Draw"/> makes it one <see cref="LineDrawing"/> in millimetres, from the paper's bottom
-/// left corner, which <see cref="Svg"/> writes on a page of the paper's size (<see cref="PageOptions"/>)
+/// left corner, which <see cref="Svg"/> writes on a page of the paper's size (<see cref="ToSvgOptions"/>)
 /// and Kerf.Modeling's DXF exporter writes as it is.
 /// </summary>
 /// <remarks>
@@ -198,10 +198,6 @@ public sealed record Sheet
         (Width, Height) = orientation == PageOrientation.Landscape ? (length, breadth) : (breadth, length);
     }
 
-    /// <summary>A view or a note that doesn't fit: outside the border, over the title block, or past its cell
-    /// (a warning): <c>drawing.sheet-overflow</c>.</summary>
-    public static DiagnosticCode Overflow { get; } = new("drawing.sheet-overflow");
-
     /// <summary>The paper.</summary>
     public PageSize Size { get; }
 
@@ -227,24 +223,24 @@ public sealed record Sheet
     /// <summary>The inside of the border, where views go.</summary>
     /// <remarks>20 mm from the left edge and 10 mm from the others, or less in proportion on paper smaller than A4 (its
     /// short side under 210 mm).</remarks>
-    public (Point2D Min, Point2D Max) Frame
+    public (Point2D Min, Point2D Max) Border
         => (new Point2D(LeftMargin * MarginScale, Margin * MarginScale), new Point2D(Width - Margin * MarginScale, Height - Margin * MarginScale));
 
     /// <summary>The title block, in the frame's bottom right corner.</summary>
     /// <remarks>180 mm wide and 25 high, or smaller in proportion on paper whose frame is narrower than 180 mm (A5 and
     /// smaller, upright or not).</remarks>
     public (Point2D Min, Point2D Max) TitleBlockArea
-        => (new Point2D(Frame.Max.X - BlockWidth * BlockScale, Frame.Min.Y), new Point2D(Frame.Max.X, Frame.Min.Y + (BottomRow + TopRow) * BlockScale));
+        => (new Point2D(Border.Max.X - BlockWidth * BlockScale, Border.Min.Y), new Point2D(Border.Max.X, Border.Min.Y + (BottomRow + TopRow) * BlockScale));
 
     // The margins' scale: 1 on A4 and larger paper
     private double MarginScale => Math.Min(1, Math.Min(Width, Height) / 210);
 
     // The title block's scale: 1 where the frame is 180 mm wide or wider
-    private double BlockScale => Math.Min(1, (Frame.Max.X - Frame.Min.X) / BlockWidth);
+    private double BlockScale => Math.Min(1, (Border.Max.X - Border.Min.X) / BlockWidth);
 
     /// <summary>A scale as a title block writes it: <c>1:2</c> for 0.5, <c>5:1</c> for 5, <c>1:1</c>.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The scale isn't more than zero.</exception>
-    public static string ScaleText(double scale)
+    public static string FormatScale(double scale)
     {
         if (!double.IsFinite(scale) || scale <= 0)
         {
@@ -257,9 +253,9 @@ public sealed record Sheet
 
     /// <summary>SVG options for a page of the paper's size, the sheet's corner at the page's, at full size in millimetres,
     /// with <paramref name="style"/>'s lines, notes and background.</summary>
-    public SvgOptions PageOptions(SvgOptions? style = null) => (style ?? SvgOptions.Default) with
+    public SvgOptions ToSvgOptions(SvgOptions? style = null) => (style ?? SvgOptions.Default) with
     {
-        Unit = SvgUnit.Millimetre,
+        Unit = SvgUnit.Millimeter,
         PageWidth = Width,
         PageHeight = Height,
         Scale = 1,
@@ -271,7 +267,7 @@ public sealed record Sheet
     /// The sheet as a line drawing in millimetres from the paper's bottom left corner: the border and the title block's
     /// lines (visible, sharp), each view's lines placed and scaled, the title block's text and each view's notes.
     /// </summary>
-    /// <returns>The drawing, with an <see cref="Overflow"/> warning for each view outside the frame or over the title block
+    /// <returns>The drawing, with an <see cref="DrawingDiagnostics.SheetOverflow"/> warning for each view outside the frame or over the title block
     /// and each entry wider than its cell; or a failure where an entry can't be set (a character the default font hasn't).</returns>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
     public Result<LineDrawing> Draw(CancellationToken cancellationToken = default)
@@ -288,7 +284,7 @@ public sealed record Sheet
         }
 
         // The border
-        (Point2D f0, Point2D f1) = Frame;
+        (Point2D f0, Point2D f1) = Border;
         Line(f0.X, f0.Y, f1.X, f0.Y);
         Line(f1.X, f0.Y, f1.X, f1.Y);
         Line(f1.X, f1.Y, f0.X, f1.Y);
@@ -304,7 +300,7 @@ public sealed record Sheet
         string scale = block.Scale ?? (Views.Select(v => v.Scale).Distinct().ToList() switch
         {
             [] => "",
-            [double one] => ScaleText(one),
+            [double one] => FormatScale(one),
             _ => "As shown",
         });
         (string Label, string Value, double Width, double Size)[] top = [("TITLE", block.Title, 120 * k, 5 * k), ("PART NUMBER", block.PartNumber, 60 * k, 3.5 * k)];
@@ -326,7 +322,7 @@ public sealed record Sheet
                 }
 
                 Result<DrawingNote> labelNote = DrawingNote.Make(label, new Point2D(x + Inset * k, y1 - Inset * k),
-                    new NoteStyle { Size = 1.8 * k, Vertical = TextAlign.Top }, cancellationToken);
+                    new NoteStyle { Size = 1.8 * k, VerticalAlignment = TextAlign.Top }, cancellationToken);
                 notes.Add(labelNote.Value);
                 if (value.Trim().Length > 0)
                 {
@@ -341,7 +337,7 @@ public sealed record Sheet
                     warnings.AddRange(valueNote.Diagnostics);
                     if (valueNote.Value.Bounds.Max.X > x + cell - 0.5 * k || valueNote.Value.Bounds.Max.Y > y1 - 2.5 * k)
                     {
-                        warnings.Add(Diagnostic.Warning(Overflow, $"The title block's {label.ToLowerInvariant()} doesn't fit its cell: '{value}'."));
+                        warnings.Add(Diagnostic.Warning(DrawingDiagnostics.SheetOverflow, $"The title block's {label.ToLowerInvariant()} doesn't fit its cell: '{value}'."));
                     }
                 }
 
@@ -353,7 +349,7 @@ public sealed record Sheet
         for (int v = 0; v < Views.Length; v++)
         {
             SheetView view = Views[v];
-            if (view.Drawing.GetBounds() is not { } bounds)
+            if (view.Drawing.Bounds() is not { } bounds)
             {
                 continue;
             }
@@ -383,7 +379,7 @@ public sealed record Sheet
             bool overBlock = max.X > b0.X && min.X < b1.X && min.Y < b1.Y && max.Y > b0.Y;
             if (outside || overBlock)
             {
-                warnings.Add(Diagnostic.Warning(Overflow, string.Create(CultureInfo.InvariantCulture,
+                warnings.Add(Diagnostic.Warning(DrawingDiagnostics.SheetOverflow, string.Create(CultureInfo.InvariantCulture,
                     $"View {v + 1} ({min.X:0.#}, {min.Y:0.#}) to ({max.X:0.#}, {max.Y:0.#}) is {(outside ? "outside the border" : "over the title block")}.")));
             }
         }

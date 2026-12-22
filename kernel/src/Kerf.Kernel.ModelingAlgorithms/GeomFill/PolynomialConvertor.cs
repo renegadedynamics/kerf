@@ -107,7 +107,7 @@ internal sealed class PolynomialConvertor
         double Cos_b = Math.Cos(angle), Sin_b = Math.Sin(angle);
         double beta, beta2, beta3;
         Vector3D v1 = new Vector3D(center, firstPnt), v2;
-        v2 = dir ^ v1;
+        v2 = dir.Cross(v1);
         beta = angle / 2;
         beta2 = beta * beta;
         beta3 = beta * beta2;
@@ -157,7 +157,7 @@ internal sealed class PolynomialConvertor
         double Cos_b = Math.Cos(angle), Sin_b = Math.Sin(angle);
         double beta, beta2, beta3, bprim;
         Vector3D v1 = new Vector3D(center, firstPnt), v1Prim, v2;
-        v2 = dir ^ v1;
+        v2 = dir.Cross(v1);
         beta = angle / 2;
         bprim = dAngle / 2;
         beta2 = beta * beta;
@@ -166,7 +166,7 @@ internal sealed class PolynomialConvertor
         // Calcul des  transformations
         Matrix3x3 m = new Matrix3x3(v1.X, v2.X, 0, v1.Y, v2.Y, 0, v1.Z, v2.Z, 0);
         v1Prim = dFirstPnt - dCenter;
-        v2 = (dDir ^ v1) + (dir ^ v1Prim);
+        v2 = (dDir.Cross(v1)) + (dir.Cross(v1Prim));
         Matrix3x3 mPrim = new Matrix3x3(v1Prim.X, v2.X, 0, v1Prim.Y, v2.Y, 0, v1Prim.Z, v2.Z, 0);
 
         // Calcul des contraintes  -----------
@@ -238,7 +238,7 @@ internal sealed class PolynomialConvertor
         double aux, Cos_b = Math.Cos(angle), Sin_b = Math.Sin(angle);
         double beta, beta2, beta3, bprim, bprim2, bsecn;
         Vector3D v1 = new Vector3D(center, firstPnt), v1Prim, v1Secn, v2;
-        v2 = dir ^ v1;
+        v2 = dir.Cross(v1);
         beta = angle / 2;
         bprim = dAngle / 2;
         bsecn = d2Angle / 2;
@@ -250,13 +250,13 @@ internal sealed class PolynomialConvertor
         // Calcul des  transformations
         Matrix3x3 m = new Matrix3x3(v1.X, v2.X, 0, v1.Y, v2.Y, 0, v1.Z, v2.Z, 0);
         v1Prim = dFirstPnt - dCenter;
-        v2 = (dDir ^ v1) + (dir ^ v1Prim);
+        v2 = (dDir.Cross(v1)) + (dir.Cross(v1Prim));
 
         Matrix3x3 mPrim = new Matrix3x3(v1Prim.X, v2.X, 0, v1Prim.Y, v2.Y, 0, v1Prim.Z, v2.Z, 0);
         v1Secn = d2FirstPnt - d2Center;
-        v2 = dDir ^ v1Prim;
+        v2 = dDir.Cross(v1Prim);
         v2 *= 2;
-        v2 += (d2Dir ^ v1) + (dir ^ v1Secn);
+        v2 += (d2Dir.Cross(v1)) + (dir.Cross(v1Secn));
 
         Matrix3x3 mSecn = new Matrix3x3(v1Secn.X, v2.X, 0, v1Secn.Y, v2.Y, 0, v1Secn.Z, v2.Z, 0);
 

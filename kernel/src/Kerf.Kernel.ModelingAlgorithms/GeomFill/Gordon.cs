@@ -10,7 +10,7 @@ using Kerf.Engine.Geometry.Api;
 using Kerf.Engine.Geometry.Evaluation.Grid;
 using Kerf.Engine.Numerics;
 using Kerf.Geometry;
-using static Kerf.Geometry.ParametrizationType;
+using static Kerf.Geometry.ParametrizationKind;
 using static Kerf.Geometry.Continuity;
 
 namespace Kerf.Engine.Construction.Surfaces;
@@ -188,7 +188,7 @@ internal class Gordon
         {
             if (curves.At(curveIdx) is not null)
             {
-                nbSamples = Max(nbSamples, curves.At(curveIdx)!.PoleCount);
+                nbSamples = Max(nbSamples, curves.At(curveIdx)!.ControlPointCount);
             }
         }
         return Max(nbSamples, BSplineCurve3D.MaxDegree / 2);

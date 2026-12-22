@@ -37,9 +37,9 @@ internal static class CSLib
     public static void Normal(in Vector3D d1U, in Vector3D d1V, double sinTol,
                               out DerivativeStatus status, ref Direction3D normal)
     {
-        double d1UMag  = d1U.SquareMagnitude;
-        double d1VMag  = d1V.SquareMagnitude;
-        Vector3D d1UxD1V = d1U.Crossed(d1V);
+        double d1UMag  = d1U.MagnitudeSquared;
+        double d1VMag  = d1V.MagnitudeSquared;
+        Vector3D d1UxD1V = d1U.Cross(d1V);
 
         if (d1UMag <= Constants.Resolution() && d1VMag <= Constants.Resolution())
         {
@@ -55,7 +55,7 @@ internal static class CSLib
         }
         else
         {
-            double sin2 = d1UxD1V.SquareMagnitude / (d1UMag * d1VMag);
+            double sin2 = d1UxD1V.MagnitudeSquared / (d1UMag * d1VMag);
             if (sin2 < sinTol * sinTol)
             {
                 status = D1uIsParallelD1v;
@@ -81,14 +81,14 @@ internal static class CSLib
         // where N = D1U ^ D1V, so dN/du = D2U ^ D1V + D1U ^ D2UV
         // and dN/dv = D2UV ^ D1V + D1U ^ D2V
 
-        Vector3D d1Nu = d2U.Crossed(d1V);
-        d1Nu = d1Nu.Added(d1U.Crossed(d2UV));
+        Vector3D d1Nu = d2U.Cross(d1V);
+        d1Nu = d1Nu.Added(d1U.Cross(d2UV));
 
-        Vector3D d1Nv = d2UV.Crossed(d1V);
-        d1Nv = d1Nv.Added(d1U.Crossed(d2V));
+        Vector3D d1Nv = d2UV.Cross(d1V);
+        d1Nv = d1Nv.Added(d1U.Cross(d2V));
 
-        double ld1Nu = d1Nu.SquareMagnitude;
-        double ld1Nv = d1Nv.SquareMagnitude;
+        double ld1Nu = d1Nu.MagnitudeSquared;
+        double ld1Nv = d1Nv.MagnitudeSquared;
 
         if (ld1Nu <= RealEpsilon() && ld1Nv <= RealEpsilon())
         {
@@ -119,8 +119,8 @@ internal static class CSLib
         }
         else
         {
-            Vector3D d1NCross = d1Nu.Crossed(d1Nv);
-            double sin2     = d1NCross.SquareMagnitude / (ld1Nu * ld1Nv);
+            Vector3D d1NCross = d1Nu.Cross(d1Nv);
+            double sin2     = d1NCross.MagnitudeSquared / (ld1Nu * ld1Nv);
 
             if (sin2 < sinTol * sinTol)
             {
@@ -145,7 +145,7 @@ internal static class CSLib
     {
         double d1UMag  = d1U.Magnitude;
         double d1VMag  = d1V.Magnitude;
-        Vector3D d1UxD1V = d1U.Crossed(d1V);
+        Vector3D d1UxD1V = d1U.Cross(d1V);
         double nMag    = d1UxD1V.Magnitude;
 
         if (nMag <= magTol || d1UMag <= magTol || d1VMag <= magTol)
@@ -157,7 +157,7 @@ internal static class CSLib
             // Normalize tangent vectors first for better numerical stability.
             Direction3D d1UDir = new(d1U);
             Direction3D d1VDir = new(d1V);
-            normal = d1UDir.Crossed(d1VDir);
+            normal = d1UDir.Cross(d1VDir);
             status = Defined;
         }
     }
@@ -383,7 +383,7 @@ internal static class CSLib
             {
                 Vector3D vg      = derSurf.Value(i + 1, j);
                 Vector3D vd      = derSurf.Value(nu - i, nv + 1 - j);
-                Vector3D cross   = vg.Crossed(vd);
+                Vector3D cross   = vg.Cross(vd);
                 double binCoef = global::Kerf.Engine.Numerics.Polynomials.PLib.Bin(nu, i) * global::Kerf.Engine.Numerics.Polynomials.PLib.Bin(nv, j);
                 result = result.Added(binCoef * cross);
             }
@@ -407,7 +407,7 @@ internal static class CSLib
             {
                 Vector3D vg      = derSurf1.Value(i + 1, j);
                 Vector3D vd      = derSurf2.Value(nu - i, nv + 1 - j);
-                Vector3D cross   = vg.Crossed(vd);
+                Vector3D cross   = vg.Cross(vd);
                 double binCoef = global::Kerf.Engine.Numerics.Polynomials.PLib.Bin(nu, i) * global::Kerf.Engine.Numerics.Polynomials.PLib.Bin(nv, j);
                 result = result.Added(binCoef * cross);
             }

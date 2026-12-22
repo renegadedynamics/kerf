@@ -100,7 +100,7 @@ internal class SurfaceContinuity
             {
                 _lambda1V = norm1v / norm2v;
             }
-            angu = v1u.AngleTo(v2u);
+            angu = v1u.AngleRadiansTo(v2u);
             if (angu > M_PI / 2)
             {
                 _contC1U = M_PI - angu;
@@ -109,7 +109,7 @@ internal class SurfaceContinuity
             {
                 _contC1U = angu;
             }
-            angv = v1v.AngleTo(v2v);
+            angv = v1v.AngleRadiansTo(v2v);
             if (angv > M_PI / 2)
             {
                 _contC1V = M_PI - angv;
@@ -154,7 +154,7 @@ internal class SurfaceContinuity
                     _lambda1U = norm11u / norm12u;
                     _lambda2U = norm21u / norm22u;
                 }
-                ang = v21u.AngleTo(v22u);
+                ang = v21u.AngleRadiansTo(v22u);
                 if (ang > M_PI / 2)
                 {
                     _contC2U = M_PI - ang;
@@ -199,7 +199,7 @@ internal class SurfaceContinuity
                     _lambda1V = norm11v / norm12v;
                     _lambda2V = norm21v / norm22v;
                 }
-                ang = v21v.AngleTo(v22v);
+                ang = v21v.AngleRadiansTo(v22v);
                 if (ang > M_PI / 2)
                 {
                     _contC2V = M_PI - ang;
@@ -228,7 +228,7 @@ internal class SurfaceContinuity
         {
             Direction3D d1 = surf1.Normal();
             Direction3D d2 = surf2.Normal();
-            double ang = d1.AngleTo(d2);
+            double ang = d1.AngleRadiansTo(d2);
             if (ang > M_PI / 2)
             {
                 _contG1 = M_PI - ang;
@@ -266,7 +266,7 @@ internal class SurfaceContinuity
                                   (Math.Abs(y1) + Math.Abs(y2)) / 2,
                                   (Math.Abs(z1) + Math.Abs(z2)) / 2);
 
-            _alpha = mcd1.AngleTo(mcd2);
+            _alpha = mcd1.AngleRadiansTo(mcd2);
             rmin1 = surf1.MinCurvature();
             rmax1 = surf1.MaxCurvature();
             rmin2 = surf2.MinCurvature();

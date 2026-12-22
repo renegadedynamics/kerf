@@ -2,6 +2,7 @@
 // rebuilt by the port, comparing volume, area, centre, bounding box and topology counts.
 using System.Text.Json;
 using Xunit.Sdk;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling.Tests.Topology;
 
@@ -12,89 +13,91 @@ public class TopologyReferenceTests
     static readonly JsonElement Data = JsonDocument.Parse(
         File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Reference", "topology.json"))).RootElement;
 
-    static Solid Box(double l, double w, double h, Point3D? at = null) => Solid.MakeBox(l, w, h, new Plane(at ?? new Point3D(0, 0, 0)));
+    static Solid Box(double l, double w, double h, Point3D? at = null) => global::Kerf.Construction.Primitives.Box(l, w, h, Frame3D.At(at ?? new Point3D(0, 0, 0))).Value.Shape;
 
     /// <summary>The cases, named as in topology_reference.py.</summary>
     static Dictionary<string, Func<Shape>> Cases()
     {
         var block = Box(10, 10, 10);
-        var rect = Face.MakeRect(4, 2);
-        var holed = Face.Make(Wire.MakeRect(6, 6), [Wire.MakeCircle(1)]);
-        var path = Wire.Make([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 0, 5)), Edge.MakeThreePointArc(new Point3D(0, 0, 5), new Point3D(0.6, 0, 6.2), new Point3D(2, 0, 7))]);
-        var square = Wire.MakeRect(4, 4);
+        var rect = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-4 * 0.5, 4 * 0.5), new Interval(-2 * 0.5, 2 * 0.5)), checkResult: true).Value;
+        var holed = global::Kerf.Construction.ShapeFactory.FromWires(global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(6 / 2.0, 6 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(6 / 2.0, 6 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(6 / -2.0, 6 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(6 / -2.0, 6 / 2.0, 0))], closed: true).Value, [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value], planarOnly: true, fix: true).Value;
+        var path = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0, 0, 5)).Value, new ThreePointArc(new Point3D(0, 0, 5), new Point3D(0.6, 0, 6.2), new Point3D(2, 0, 7)).Edge]).Value;
+        var square = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 4 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 4 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 4 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 4 / 2.0, 0))], closed: true).Value;
         Point3D[] splinePoints = [new Point3D(0, 0, 0), new Point3D(1, 2, 0), new Point3D(3, 1, 1), new Point3D(4, 3, 0)];
         return new()
         {
             // Primitives
             ["box"] = () => Box(1, 2, 3),
-            ["cylinder"] = () => Solid.MakeCylinder(2, 5),
-            ["partial_cylinder"] = () => Solid.MakeCylinder(2, 5, Plane.XZ, angle: 120),
-            ["cone"] = () => Solid.MakeCone(3, 1, 4),
-            ["sphere"] = () => Solid.MakeSphere(2.5),
-            ["partial_sphere"] = () => Solid.MakeSphere(2, angle1: -45, angle2: 60, angle3: 270),
-            ["torus"] = () => Solid.MakeTorus(5, 1),
-            ["wedge"] = () => Solid.MakeWedge(4, 3, 2, 1, 0.5, 3, 1.5),
+            ["cylinder"] = () => global::Kerf.Construction.Primitives.Cylinder(2, 5).Value.Shape,
+            ["partial_cylinder"] = () => global::Kerf.Construction.Primitives.Cylinder(2, 5, Frame3D.XZ, sweepAngle: Angle.FromDegrees(120)).Value.Shape,
+            ["cone"] = () => global::Kerf.Construction.Primitives.Cone(3, 1, 4).Value.Shape,
+            ["sphere"] = () => global::Kerf.Construction.Primitives.Sphere(2.5).Value.Shape,
+            ["partial_sphere"] = () => global::Kerf.Construction.Primitives.Sphere(2, new global::Kerf.Construction.SphereOptions { MinLatitude = Angle.FromDegrees(-45), MaxLatitude = Angle.FromDegrees(60), SweepAngle = Angle.FromDegrees(270) }).Value.Shape,
+            ["torus"] = () => global::Kerf.Construction.Primitives.Torus(5, 1).Value.Shape,
+            ["wedge"] = () => global::Kerf.Construction.Primitives.Wedge(4, 3, 2, new global::Kerf.Construction.WedgeOptions { TopMinimum = (1, 0.5), TopMaximum = (3, 1.5) }, Frame3D.XY).Value.Shape,
             // Booleans
-            ["box_minus_cylinder"] = () => Box(10, 10, 10, new Point3D(-5, -5, -5)) - Solid.MakeCylinder(3, 10, new Plane(new Point3D(0, 0, -5))),
+            ["box_minus_cylinder"] = () => Box(10, 10, 10, new Point3D(-5, -5, -5)) - global::Kerf.Construction.Primitives.Cylinder(3, 10, Frame3D.At(new Point3D(0, 0, -5))).Value.Shape,
             ["box_plus_box"] = () => Box(2, 2, 2) + Box(2, 2, 2, new Point3D(1, 1, 1)),
-            ["box_and_sphere"] = () => Box(4, 4, 4, new Point3D(-2, -2, -2)) & Solid.MakeSphere(2.5),
+            ["box_and_sphere"] = () => Box(4, 4, 4, new Point3D(-2, -2, -2)) & global::Kerf.Construction.Primitives.Sphere(2.5).Value.Shape,
             ["disjoint_fuse"] = () => Box(1, 1, 1) + Box(1, 1, 1, new Point3D(3, 0, 0)),
             ["pocket"] = () => Box(20, 20, 10) - Box(10, 10, 10, new Point3D(5, 5, 5)),
             // Features
-            ["fillet_top"] = () => block.Fillet(1.5, block.Edges().GroupBy(Axis.Z).Last()),
-            ["chamfer_vertical"] = () => block.Chamfer(1, null, block.Edges().ParallelTo(Axis.Z)),
-            ["chamfer_asymmetric"] = () => block.Chamfer(2, 1, block.Edges().GroupBy(Axis.Z).Last()),
-            ["hollow"] = () => block.Hollow([block.Faces().OrderBy(Axis.Z).Last()], -1),
+            ["fillet_top"] = () => block.FilletedOrThrow(1.5, block.Edges().GroupBy(Axis3D.ZAxis).Last()),
+            ["chamfer_vertical"] = () => block.ChamferedOrThrow(1, null, null, block.Edges().ParallelTo(Axis3D.ZAxis)),
+            ["chamfer_asymmetric"] = () => block.ChamferedOrThrow(2, 1, null, block.Edges().GroupBy(Axis3D.ZAxis).Last()),
+            ["hollow"] = () => block.Hollow([block.Faces().OrderBy(Axis3D.ZAxis).Last()], -1),
             ["offset_3d"] = () => block.Offset3D(null, 1),
             // Faces and extrusions
             ["rect_face"] = () => rect,
-            ["extrude_rect"] = () => Solid.Extrude(rect, new Vector3D(0, 0, 3)),
-            ["extrude_taper"] = () => Solid.ExtrudeTaper(Face.MakeRect(4, 4), new Vector3D(0, 0, 2), 10),
-            ["revolve_rect"] = () => Solid.Revolve(Face.MakeRect(1, 2, Plane.XZ.Offset(0).ShiftOriginBy(3, 0)), 270, Axis.Z),
+            ["extrude_rect"] = () => (Solid)global::Kerf.Construction.Sweeps.Extrude(rect, new Vector3D(0, 0, 3)).Value.Shape,
+            ["extrude_taper"] = () => Operations.Extrude(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-4 * 0.5, 4 * 0.5), new Interval(-4 * 0.5, 4 * 0.5)), checkResult: true).Value, 2, new ModelExtrudeOptions { Taper = Angle.FromDegrees(10), Direction = new Vector3D(0, 0, 2), Clean = false }).Value.Solids()[0],
+            ["revolve_rect"] = () => (Solid)global::Kerf.Construction.Sweeps.Revolve(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XZ.Offset(0).ShiftOriginBy(3, 0)))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-2 * 0.5, 2 * 0.5)), checkResult: true).Value, Axis3D.ZAxis, Angle.FromDegrees(270), copyProfile: true).Value.Shape,
             ["holed_face"] = () => holed,
-            ["extrude_holed"] = () => Solid.Extrude(holed, new Vector3D(0, 0, 1)),
-            ["thicken_face"] = () => Solid.Thicken(Face.MakeRect(3, 3), 0.5),
-            ["face_from_spline_wire"] = () => Face.Make(Wire.Make([Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(2, 1, 0), new Point3D(4, 0, 0)]), Edge.MakeLine(new Point3D(4, 0, 0), new Point3D(0, 0, 0))])),
+            ["extrude_holed"] = () => (Solid)global::Kerf.Construction.Sweeps.Extrude(holed, new Vector3D(0, 0, 1)).Value.Shape,
+            ["thicken_face"] = () => Operations.Thicken(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-3 * 0.5, 3 * 0.5), new Interval(-3 * 0.5, 3 * 0.5)), checkResult: true).Value, 0.5).Value.Solids()[0],
+            ["face_from_spline_wire"] = () => global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([new Spline([new Point3D(0, 0, 0), new Point3D(2, 1, 0), new Point3D(4, 0, 0)]).Edge, global::Kerf.Construction.ShapeFactory.Line(new Point3D(4, 0, 0), new Point3D(0, 0, 0)).Value]).Value).Value,
             // Lofts and sweeps
-            ["loft"] = () => Solid.MakeLoft([Wire.MakeRect(4, 4), Wire.MakeCircle(1, Plane.XY.Offset(5))]),
-            ["loft_ruled"] = () => Solid.MakeLoft([Wire.MakeRect(2, 2), Wire.MakeRect(1, 1, Plane.XY.Offset(3))], ruled: true),
-            ["loft_to_vertex"] = () => Solid.MakeLoft([Wire.MakeRect(2, 2), Vertex.Make(0, 0, 3)]),
-            ["sweep_circle"] = () => Solid.Sweep(Wire.MakeCircle(0.5), path),
-            ["sweep_helix"] = () => Solid.Sweep(Wire.MakeCircle(0.2, new Plane(new Point3D(3, 0, 0), zDir: new Vector3D(0, 1, 0))),
-                                                Wire.Make([Edge.MakeHelix(2, 6, 3)]), isFrenet: true),
+            ["loft"] = () => (Solid)global::Kerf.Construction.Sweeps.Loft([.. ((IEnumerable<Wire>)[global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 4 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 4 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 4 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 4 / 2.0, 0))], closed: true).Value, global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY.Offset(5), 1)).Value]).Value]).Select(shape => ((IShape)shape).AsShape())]).Value.Shape,
+            ["loft_ruled"] = () => (Solid)global::Kerf.Construction.Sweeps.Loft([.. ((IEnumerable<Wire>)[global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(2 / 2.0, 2 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / 2.0, 2 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / -2.0, 2 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / -2.0, 2 / 2.0, 0))], closed: true).Value, global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.Offset(3).FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / 2.0, 0)), Frame3D.XY.Offset(3).FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / -2.0, 0)), Frame3D.XY.Offset(3).FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / -2.0, 0)), Frame3D.XY.Offset(3).FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / 2.0, 0))], closed: true).Value]).Select(shape => ((IShape)shape).AsShape())], new global::Kerf.Construction.LoftOptions { Ruled = true }).Value.Shape,
+            ["loft_to_vertex"] = () => (Solid)global::Kerf.Construction.Sweeps.Loft([global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(2 / 2.0, 2 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / 2.0, 2 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / -2.0, 2 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / -2.0, 2 / 2.0, 0))], closed: true).Value, global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 3))]).Value.Shape,
+            ["sweep_circle"] = () => global::Kerf.Construction.Sweeps.Sweep(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 0.5)).Value]).Value, path).Value.Shape,
+            ["sweep_helix"] = () => global::Kerf.Construction.Sweeps.Sweep(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.At(new Point3D(3, 0, 0), zDirection: new Vector3D(0, 1, 0)), 0.2)).Value]).Value,
+                                                global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([new Helix(2, 6, 3).Edge]).Value,
+                                                new global::Kerf.Construction.SweepOptions { Frame = global::Kerf.Construction.SweepFrame.Frenet }).Value.Shape,
             // Edges and wires
-            ["line"] = () => Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(3, 4, 0)),
-            ["circle"] = () => Edge.MakeCircle(2),
-            ["arc"] = () => Edge.MakeCircle(2, startAngle: 30, endAngle: 200),
-            ["arc_cw"] = () => Edge.MakeCircle(2, startAngle: 30, endAngle: 200, angularDirection: AngularDirection.Clockwise),
-            ["arc_xz"] = () => Edge.MakeCircle(1.5, Plane.XZ, 0, 90),
-            ["ellipse"] = () => Edge.MakeEllipse(3, 1),
-            ["ellipse_arc"] = () => Edge.MakeEllipse(1, 3, startAngle: 10, endAngle: 250),
-            ["spline"] = () => Edge.MakeSpline(splinePoints),
-            ["spline_tangents"] = () => Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(2, 1, 0), new Point3D(4, 0, 0)], [new Vector3D(0, 1, 0), new Vector3D(0, -1, 0)]),
-            ["bezier"] = () => Edge.MakeBezier(new Point3D(0, 0, 0), new Point3D(1, 2, 0), new Point3D(3, 2, 0), new Point3D(4, 0, 0)),
-            ["helix"] = () => Edge.MakeHelix(1, 4, 2),
-            ["conical_helix"] = () => Edge.MakeHelix(1, 4, 2, angle: 15),
-            ["three_point_arc"] = () => Edge.MakeThreePointArc(new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)),
-            ["tangent_arc"] = () => Edge.MakeTangentArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Point3D(2, 2, 0)),
-            ["trimmed_spline"] = () => Edge.MakeSpline(splinePoints).Trim(0.2, 0.7),
-            ["polygon"] = () => Wire.MakePolygon([new Point3D(0, 0, 0), new Point3D(3, 0, 0), new Point3D(3, 2, 0), new Point3D(1, 3, 0)]),
-            ["rect_wire"] = () => Wire.MakeRect(5, 3, Plane.XZ),
-            ["offset_wire"] = () => Wire.MakeRect(4, 2).Offset2D(0.5).AsShape(),
-            ["offset_wire_intersection"] = () => Wire.MakeRect(4, 2).Offset2D(-0.5, kind: Kind.Intersection).AsShape(),
-            ["offset_arc"] = () => Edge.MakeCircle(3, startAngle: 0, endAngle: 120).Offset2D(0.5).AsShape(),
-            ["offset_arc_left"] = () => Edge.MakeCircle(3, startAngle: 0, endAngle: 120).Offset2D(0.5, side: Side.Left).AsShape(),
-            ["chamfer_wire"] = () => square.Chamfer2D(1, 0.5, square.Vertices()[..2]),
+            ["line"] = () => global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(3, 4, 0)).Value,
+            ["circle"] = () => global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 2)).Value,
+            ["arc"] = () => global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 2), Angle.FromDegrees(30), Angle.FromDegrees(200)).Value).Value,
+            ["arc_cw"] = () => global::Kerf.Construction.ShapeFactory.Arc(new Circle3D(Frame3D.XY, 2), Angle.FromDegrees(200), Angle.FromDegrees(30), counterclockwise: false).Value,
+            ["arc_xz"] = () => global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XZ, 1.5), Angle.FromDegrees(0), Angle.FromDegrees(90)).Value).Value,
+            ["ellipse"] = () => global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Frame3D.XY, 3, 1))).Value,
+            ["ellipse_arc"] = () => global::Kerf.Construction.ShapeFactory.Arc(Ellipse3D.FromRadii(Frame3D.XY, 1, 3), Angle.FromDegrees(10 - 90), Angle.FromDegrees(250 - 90)).Value,   // from the major axis, y
+            ["spline"] = () => new Spline(splinePoints).Edge,
+            ["spline_tangents"] = () => new Spline([new Point3D(0, 0, 0), new Point3D(2, 1, 0), new Point3D(4, 0, 0)], [new Vector3D(0, 1, 0), new Vector3D(0, -1, 0)]).Edge,
+            ["bezier"] = () => new Bezier(new Point3D(0, 0, 0), new Point3D(1, 2, 0), new Point3D(3, 2, 0), new Point3D(4, 0, 0)).Edge,
+            ["helix"] = () => new Helix(1, 4, 2).Edge,
+            ["conical_helix"] = () => new Helix(1, 4, 2, coneAngle: Angle.FromDegrees(15)).Edge,
+            ["three_point_arc"] = () => new ThreePointArc(new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)).Edge,
+            ["tangent_arc"] = () => new TangentArc(new Point3D(0, 0, 0), new Point3D(2, 2, 0), new Vector3D(1, 0, 0)).Edge,
+            ["trimmed_spline"] = () => new Spline(splinePoints).Edge.Trim(0.2, 0.7),
+            ["polygon"] = () => global::Kerf.Construction.ShapeFactory.Polygon([new Point3D(0, 0, 0), new Point3D(3, 0, 0), new Point3D(3, 2, 0), new Point3D(1, 3, 0)], closed: true).Value,
+            ["rect_wire"] = () => global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XZ.FromLocalCoordinates(new Point3D(5.0 / 2.0, 3.0 / 2.0, 0)), Frame3D.XZ.FromLocalCoordinates(new Point3D(5.0 / 2.0, 3.0 / -2.0, 0)), Frame3D.XZ.FromLocalCoordinates(new Point3D(5.0 / -2.0, 3.0 / -2.0, 0)), Frame3D.XZ.FromLocalCoordinates(new Point3D(5.0 / -2.0, 3.0 / 2.0, 0))], closed: true).Value,
+            ["offset_wire"] = () => global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 2 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 2 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 2 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 2 / 2.0, 0))], closed: true).Value.Offset2D(0.5).AsShape(),
+            ["offset_wire_intersection"] = () => global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 2 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 2 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 2 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 2 / 2.0, 0))], closed: true).Value.Offset2D(-0.5, kind: JoinKind.Intersection).AsShape(),
+            ["offset_arc"] = () => global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 3), Angle.FromDegrees(0), Angle.FromDegrees(120)).Value).Value.Offset2D(0.5).AsShape(),
+            ["offset_arc_left"] = () => global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 3), Angle.FromDegrees(0), Angle.FromDegrees(120)).Value).Value.Offset2D(0.5, side: Side.Left).AsShape(),
+            ["chamfer_wire"] = () => square.Chamfer2DOrThrow(1, 0.5, square.Vertices()[..2]),
             // Transforms
-            ["mirror_box"] = () => Box(1, 2, 3, new Point3D(1, 1, 1)).Mirror(Plane.YZ),
-            ["rotate_box"] = () => Box(1, 2, 3).Rotate(Axis.Z, 30),
-            ["scale_box"] = () => Box(1, 2, 3).Scale(2),
-            ["scale_box_xyz"] = () => Box(1, 2, 3).Scale(new Vector3D(1, 2, 3)),
-            ["transformed_box"] = () => Box(1, 2, 3).Transformed(new Vector3D(10, 20, 30), new Vector3D(1, 2, 3)),
-            ["located_cylinder"] = () => Solid.MakeCylinder(1, 2).Located(new Location(new Point3D(1, 2, 3), new Vector3D(30, 0, 45))),
+            ["mirror_box"] = () => Box(1, 2, 3, new Point3D(1, 1, 1)).Mirrored(Frame3D.YZ),
+            ["rotate_box"] = () => Box(1, 2, 3).Rotated(Axis3D.ZAxis, Angle.FromDegrees(30)),
+            ["scale_box"] = () => Box(1, 2, 3).Scaled(2),
+            ["scale_box_xyz"] = () => Box(1, 2, 3).Scaled(new Vector3D(1, 2, 3)),
+            // build123d's transformed(rotate, offset): its geometry turned about X, Y then Z and moved (the kernel's Transformed)
+            ["transformed_box"] = () => Kerf.Construction.ShapeTransforms.Transformed((Shape)Box(1, 2, 3), (Placement.Translation(1, 2, 3) * Placement.Rotation(Angle.FromDegrees(10), Angle.FromDegrees(20), Angle.FromDegrees(30))).Transform, copyGeometry: true).Value.Shape,
+            ["located_cylinder"] = () => global::Kerf.Construction.Primitives.Cylinder(1, 2).Value.Shape.Located(Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees(30), Angle.FromDegrees(0), Angle.FromDegrees(45))),
             // Splits
-            ["split_top"] = () => Box(2, 2, 2).Split(new Plane(new Point3D(0, 0, 0.5)))[0],
-            ["split_bottom"] = () => Box(2, 2, 2).Split(new Plane(new Point3D(0, 0, 0.5)), Keep.Bottom)[0],
+            ["split_top"] = () => Box(2, 2, 2).Split(Frame3D.At(new Point3D(0, 0, 0.5)))[0],
+            ["split_bottom"] = () => Box(2, 2, 2).Split(Frame3D.At(new Point3D(0, 0, 0.5)), Keep.Bottom)[0],
             // Clean
             ["clean_fuse"] = () => (Box(1, 1, 1) + Box(1, 1, 1, new Point3D(1, 0, 0))).Clean(),
         };
@@ -154,25 +157,25 @@ public class TopologyReferenceTests
         // Boxes come from the same OCCT algorithms, so they agree closely; areas and volumes to the precision asked for, as build123d integrates by the fixed default
         Close(expected.GetProperty("volume").GetDouble(), shape.Volume, "volume", 1e-6);
         Close(expected.GetProperty("area").GetDouble(), shape.Area, "area", 1e-6);
-        var box = shape.Bounds();
+        var box = shape.Bounds().Value;
         if (LooserUntilProved.TryGetValue(name, out var looser))
         {
             // Kerf (decision 2977): a box larger than build123d's where the cut of a side back to the face's edges isn't
             // proved yet, pinned: it holds build123d's box, and is this, so one closed by the face oracle (the next lane) or
             // moved fails
-            double[] min = [box.Min.X, box.Min.Y, box.Min.Z], max = [box.Max.X, box.Max.Y, box.Max.Z];
+            double[] min = [box.Minimum.X, box.Minimum.Y, box.Minimum.Z], max = [box.Maximum.X, box.Maximum.Y, box.Maximum.Z];
             for (int i = 0; i < 3; i++)
             {
                 Assert.True(min[i] <= expected.GetProperty("bbox_min")[i].GetDouble() + 1e-7 && max[i] >= expected.GetProperty("bbox_max")[i].GetDouble() - 1e-7,
                             $"{name}'s box doesn't hold build123d's on axis {i}");
             }
-            CloseVector(looser.Min, box.Min.ToVector(), "bbox min (looser until proved)", 1e-7);
-            CloseVector(looser.Max, box.Max.ToVector(), "bbox max (looser until proved)", 1e-7);
+            CloseVector(looser.Min, box.Minimum.ToVector(), "bbox min (looser until proved)", 1e-7);
+            CloseVector(looser.Max, box.Maximum.ToVector(), "bbox max (looser until proved)", 1e-7);
         }
         else
         {
-            CloseVector(expected.GetProperty("bbox_min"), box.Min, "bbox min", 1e-7);
-            CloseVector(expected.GetProperty("bbox_max"), box.Max, "bbox max", 1e-7);
+            CloseVector(expected.GetProperty("bbox_min"), box.Minimum, "bbox min", 1e-7);
+            CloseVector(expected.GetProperty("bbox_max"), box.Maximum, "bbox max", 1e-7);
         }
         // These lengths and midpoints were by too few Gauss points (decision 1768): the ellipse's centre, half way round
         // it, was recorded at x = -2.99867 and not -3. ArcLengthLawTests holds them to the true length

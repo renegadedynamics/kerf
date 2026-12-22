@@ -60,7 +60,7 @@ public sealed class FontLibraryTests : IDisposable
             Result<Font> found = library.Find("Kerf Test Glyf", style);
             Assert.Equal("Kerf Test Glyf", found.Value.FamilyName);
             Diagnostic warning = Assert.Single(found.Diagnostics);
-            Assert.Equal(FontLibrary.Substituted, warning.Code);
+            Assert.Equal(FontDiagnostics.Substituted, warning.Code);
             Assert.False(warning.IsError);
             Assert.Contains("regular style is used", warning.Message, StringComparison.Ordinal);
         }
@@ -73,7 +73,7 @@ public sealed class FontLibraryTests : IDisposable
         Result<Font> found = library.Find("Arial", FontStyle.BoldItalic);
         Assert.Same(FontLibrary.Default(FontStyle.BoldItalic), found.Value);
         Diagnostic warning = Assert.Single(found.Diagnostics);
-        Assert.Equal(FontLibrary.Substituted, warning.Code);
+        Assert.Equal(FontDiagnostics.Substituted, warning.Code);
         Assert.Contains("'Arial' (bold italic) isn't installed: Liberation Sans, which has Arial's widths, is used instead", warning.Message, StringComparison.Ordinal);
 
         // Liberation Sans itself needs no warning: it is in the packages

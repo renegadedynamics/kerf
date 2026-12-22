@@ -311,7 +311,7 @@ internal sealed class DsDataStructure
     public bool KeepShape(in Shape s, bool findKeep = true)
     {
         bool b = false;
-        if ((_shapes.Count != 0) && (!s.IsNull) && _shapes.ContainsKey(s))
+        if ((_shapes.Count != 0) && (!s.IsDefault) && _shapes.ContainsKey(s))
         {
             DsShapeData sd = _shapes.GetValue(s);
             if (findKeep)
@@ -337,7 +337,7 @@ internal sealed class DsDataStructure
 
     internal void ChangeKeepShape(in Shape s, bool findKeep)
     {
-        if (!s.IsNull && _shapes.ContainsKey(s))
+        if (!s.IsDefault && _shapes.ContainsKey(s))
         {
             DsShapeData sd = _shapes.GetValue(s);
             sd.ChangeKeep(findKeep);
@@ -472,7 +472,7 @@ internal sealed class DsDataStructure
     /// <summary>The shapes sharing the geometrical domain of <paramref name="s"/>.</summary>
     public NCollection_List<Shape> ShapeSameDomain(in Shape s)
     {
-        if (!s.IsNull)
+        if (!s.IsDefault)
         {
             if (_shapes.ContainsKey(s))
             {
@@ -564,7 +564,7 @@ internal sealed class DsDataStructure
     /// <summary>The index of the same-domain reference of the shape <paramref name="s"/>, or 0.</summary>
     public int SameDomainRef(in Shape s)
     {
-        if (s.IsNull)
+        if (s.IsDefault)
         {
             return 0;
         }
@@ -586,7 +586,7 @@ internal sealed class DsDataStructure
 
     internal void SameDomainRef(in Shape s, int Ref)
     {
-        if (s.IsNull)
+        if (s.IsDefault)
         {
             return;
         }
@@ -610,7 +610,7 @@ internal sealed class DsDataStructure
     /// <summary>How the shape <paramref name="s"/> lies with respect to its same-domain reference.</summary>
     public DsConfig SameDomainOri(in Shape s)
     {
-        if (!s.IsNull)
+        if (!s.IsDefault)
         {
             if (_shapes.ContainsKey(s))
             {
@@ -631,7 +631,7 @@ internal sealed class DsDataStructure
 
     internal void SameDomainOri(in Shape s, DsConfig ori)
     {
-        if (!s.IsNull)
+        if (!s.IsDefault)
         {
             if (_shapes.ContainsKey(s))
             {
@@ -654,7 +654,7 @@ internal sealed class DsDataStructure
     /// <summary>The same-domain index of the shape <paramref name="s"/>, or 0.</summary>
     public int SameDomainInd(in Shape s)
     {
-        if (!s.IsNull)
+        if (!s.IsDefault)
         {
             if (_shapes.ContainsKey(s))
             {
@@ -675,7 +675,7 @@ internal sealed class DsDataStructure
 
     internal void SameDomainInd(in Shape s, int ind)
     {
-        if (s.IsNull)
+        if (s.IsDefault)
         {
             return;
         }
@@ -699,7 +699,7 @@ internal sealed class DsDataStructure
     /// <summary>The ancestor rank of the shape <paramref name="s"/>, or 0.</summary>
     public int AncestorRank(in Shape s)
     {
-        if (s.IsNull)
+        if (s.IsDefault)
         {
             return 0;
         }
@@ -721,7 +721,7 @@ internal sealed class DsDataStructure
 
     internal void AncestorRank(in Shape s, int ianc)
     {
-        if (s.IsNull)
+        if (s.IsDefault)
         {
             return;
         }

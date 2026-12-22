@@ -124,7 +124,7 @@ internal sealed class Pipe
             double par = fpar + i * delta;
             Point3D pnt = curve.Value(par);
             Point3D prj = conS.Value(par);
-            double sqdist = pnt.SquareDistanceTo(prj);
+            double sqdist = pnt.DistanceSquaredTo(prj);
             if (sqdist > tolTol)
             {
                 tolTol = sqdist;
@@ -276,7 +276,7 @@ internal sealed class Pipe
         }
 
         RemoveLocations remLoc = new();
-        remLoc.SetRemoveLevel(ShapeType.Compound);
+        remLoc.SetRemoveLevel(ShapeKind.Compound);
         remLoc.Remove(_first);
         _first = remLoc.InternalGetResult();
 
@@ -607,7 +607,7 @@ internal sealed class Pipe
         switch (s.Type)
         {
 
-            case ShapeType.Vertex:
+            case ShapeKind.Vertex:
             {
                 Wire aW = new();
                 b.MakeWire(ref aW);
@@ -615,7 +615,7 @@ internal sealed class Pipe
                 break;
             }
 
-            case global::Kerf.Topology.ShapeType.Edge:
+            case global::Kerf.Topology.ShapeKind.Edge:
             {
                 Wire w = new();
                 Shell sh = new();
@@ -625,14 +625,14 @@ internal sealed class Pipe
                 b.Add(w, s);
                 w.Closed(Tool.IsClosed(s));
                 theS = w;
-                if (!firstShape.IsNull)
+                if (!firstShape.IsDefault)
                 {
                     b.MakeWire(ref w);
                     b.Add(w, firstShape);
                     w.Closed(Tool.IsClosed(firstShape));
                     theFirst = w;
                 }
-                if (!lastShape.IsNull)
+                if (!lastShape.IsDefault)
                 {
                     b.MakeWire(ref w);
                     b.Add(w, lastShape);
@@ -643,7 +643,7 @@ internal sealed class Pipe
                 break;
             }
 
-            case ShapeType.Wire:
+            case ShapeKind.Wire:
             {
                 Shell sh = new();
                 b.MakeShell(ref sh);
@@ -651,13 +651,13 @@ internal sealed class Pipe
                 break;
             }
 
-            case global::Kerf.Topology.ShapeType.Face:
+            case global::Kerf.Topology.ShapeKind.Face:
             {
                 Shell sh = new();
                 b.MakeShell(ref sh);
                 result = sh;
                 explode = true;
-                if (!_spine.ClosedFlag && !theFirst.IsNull)
+                if (!_spine.ClosedFlag && !theFirst.IsDefault)
                 {
                     b.Add(result, theFirst.Reversed());
                 }
@@ -665,20 +665,20 @@ internal sealed class Pipe
                 break;
             }
 
-            case ShapeType.Shell:
+            case ShapeKind.Shell:
             {
-                CompSolid cs = new();
+                CompositeSolid cs = new();
                 b.MakeCompSolid(ref cs);
                 result = cs;
                 explode = true;
                 break;
             }
 
-            case ShapeType.Solid:
-            case ShapeType.CompSolid:
+            case ShapeKind.Solid:
+            case ShapeKind.CompositeSolid:
                 throw new DomainErrorException("BRepFill_Pipe::profile contains solids");
 
-            case ShapeType.Compound:
+            case ShapeKind.Compound:
             {
                 Compound c = new();
                 b.MakeCompound(ref c);
@@ -695,11 +695,11 @@ internal sealed class Pipe
             // add the subshapes
             Iterator itFirst = new(), itLast = new();
             Shape first = new(), last = new();
-            if (!theFirst.IsNull)
+            if (!theFirst.IsDefault)
             {
                 itFirst.Initialize(theFirst);
             }
-            if (!theLast.IsNull)
+            if (!theLast.IsDefault)
             {
                 itLast.Initialize(theLast);
             }
@@ -708,15 +708,15 @@ internal sealed class Pipe
             Iterator itorig = new(originalS);
             for (; it.More(); it.Next(), itorig.Next())
             {
-                if (!theFirst.IsNull)
+                if (!theFirst.IsDefault)
                 {
                     first = itFirst.Value();
                 }
-                if (!theLast.IsNull)
+                if (!theLast.IsDefault)
                 {
                     last = itLast.Value();
                 }
-                if (theS.Type == global::Kerf.Topology.ShapeType.Face)
+                if (theS.Type == global::Kerf.Topology.ShapeKind.Face)
                 {
                     MakeShape(it.Value(), itorig.Value(), first, last);
                 }
@@ -725,11 +725,11 @@ internal sealed class Pipe
                     b.Add(result, MakeShape(it.Value(), itorig.Value(), first, last));
                 }
 
-                if (!theFirst.IsNull)
+                if (!theFirst.IsDefault)
                 {
                     itFirst.Next();
                 }
-                if (!theLast.IsNull)
+                if (!theLast.IsDefault)
                 {
                     itLast.Next();
                 }
@@ -738,7 +738,7 @@ internal sealed class Pipe
 
         else
         {
-            if (theS.Type == ShapeType.Vertex)
+            if (theS.Type == ShapeKind.Vertex)
             {
                 ShapeLaw section = new(ShapeCasts.Vertex(theS));
                 Sweep mkSw = new(section, _loc!, true);
@@ -770,7 +770,7 @@ internal sealed class Pipe
                 BuildHistory(mkSw, originalS);
             }
 
-            if (theS.Type == ShapeType.Wire)
+            if (theS.Type == ShapeKind.Wire)
             {
                 ShapeLaw section = new(ShapeCasts.Wire(theS));
                 Sweep mkSw = new(section, _loc!, true);
@@ -859,11 +859,11 @@ internal sealed class Pipe
             }
         }
 
-        if (theS.Type == global::Kerf.Topology.ShapeType.Face)
+        if (theS.Type == global::Kerf.Topology.ShapeKind.Face)
         {
             int ii, jj;
             // jgv
-            Explorer explo = new(result, global::Kerf.Topology.ShapeType.Face);
+            Explorer explo = new(result, global::Kerf.Topology.ShapeKind.Face);
             for (; explo.More(); explo.Next())
             {
                 Shape face = explo.Current();
@@ -875,10 +875,10 @@ internal sealed class Pipe
             {
                 for (jj = 1; jj <= _faces.RowLength(); jj++)
                 {
-                    if (_faces.Value(ii, jj).Type == global::Kerf.Topology.ShapeType.Face)
+                    if (_faces.Value(ii, jj).Type == global::Kerf.Topology.ShapeKind.Face)
                     {
                         f = ShapeCasts.Face(_faces.Value(ii, jj));
-                        if (!f.IsNull)
+                        if (!f.IsDefault)
                         {
                             b.Add(result, f);
                         }
@@ -932,7 +932,7 @@ internal sealed class Pipe
         switch (s.Type)
         {
 
-            case global::Kerf.Topology.ShapeType.Edge:
+            case global::Kerf.Topology.ShapeKind.Edge:
             {
                 initialLength++;
                 if (s.IsSame(e))
@@ -942,7 +942,7 @@ internal sealed class Pipe
                 break;
             }
 
-            case ShapeType.Wire:
+            case ShapeKind.Wire:
             {
                 ShapeLaw section = new(ShapeCasts.Wire(s), false);
                 int nbLaw = section.LawCount;
@@ -958,9 +958,9 @@ internal sealed class Pipe
                 break;
             }
 
-            case global::Kerf.Topology.ShapeType.Face:
-            case ShapeType.Shell:
-            case ShapeType.Compound:
+            case global::Kerf.Topology.ShapeKind.Face:
+            case ShapeKind.Shell:
+            case ShapeKind.Compound:
             {
                 for (Iterator it = new(s); it.More() && (result == 0); it.Next())
                 {
@@ -969,8 +969,8 @@ internal sealed class Pipe
                 break;
             }
 
-            case ShapeType.Solid:
-            case ShapeType.CompSolid:
+            case ShapeKind.Solid:
+            case ShapeKind.CompositeSolid:
                 throw new DomainErrorException("BRepFill_Pipe::SOLID or COMPSOLID");
             default:
                 break;
@@ -990,7 +990,7 @@ internal sealed class Pipe
 
         switch (s.Type)
         {
-            case ShapeType.Vertex:
+            case ShapeKind.Vertex:
             {
                 initialLength++;
                 if (s.IsSame(v))
@@ -1000,7 +1000,7 @@ internal sealed class Pipe
                 break;
             }
 
-            case global::Kerf.Topology.ShapeType.Edge:
+            case global::Kerf.Topology.ShapeKind.Edge:
             {
                 Exploration.Vertices(ShapeCasts.Edge(s), out Vertex vf, out Vertex vl);
                 if (s.Orientation == Reversed)
@@ -1022,7 +1022,7 @@ internal sealed class Pipe
                 break;
             }
 
-            case ShapeType.Wire:
+            case ShapeKind.Wire:
             {
                 int ii = initialLength + 1;
                 ShapeLaw section = new(ShapeCasts.Wire(s), false);
@@ -1038,9 +1038,9 @@ internal sealed class Pipe
                 break;
             }
 
-            case global::Kerf.Topology.ShapeType.Face:
-            case ShapeType.Shell:
-            case ShapeType.Compound:
+            case global::Kerf.Topology.ShapeKind.Face:
+            case ShapeKind.Shell:
+            case ShapeKind.Compound:
             {
                 for (Iterator it = new(s); it.More() && (result == 0); it.Next())
                 {
@@ -1049,8 +1049,8 @@ internal sealed class Pipe
                 break;
             }
 
-            case ShapeType.Solid:
-            case ShapeType.CompSolid:
+            case ShapeKind.Solid:
+            case ShapeKind.CompositeSolid:
                 throw new DomainErrorException("BRepFill_Pipe::SOLID or COMPSOLID");
             default:
                 break;
@@ -1171,7 +1171,7 @@ internal sealed class Pipe
 
         int inde;
 
-        if (section.Type == ShapeType.Wire)
+        if (section.Type == ShapeKind.Wire)
         {
             Wire aSection = ShapeCasts.Wire(section);
             WireExplorer wexp_sec = new(aSection);
@@ -1223,7 +1223,7 @@ internal sealed class Pipe
                     for (jj = 1; jj <= uEdges.UpperCol(); jj++)
                     {
                         Shape uedge = uEdges.Value(uIndex[kk], jj);
-                        if (!uedge.IsNull)
+                        if (!uedge.IsDefault)
                         {
                             elist.Append(uedge);
                         }

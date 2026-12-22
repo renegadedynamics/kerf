@@ -278,8 +278,8 @@ internal class BSpGradient<MultiLine, ToolLine>
                     i2 += nbpoles;
 
                     myV = new Vector3D(pt, tabP[k]);
-                    fu += myV * v1;
-                    dfu += v1.SquareMagnitude;
+                    fu += myV.Dot(v1);
+                    dfu += v1.MagnitudeSquared;
                 }
                 i2 = 0;
                 for (k = 1; k <= nbP2d; k++)
@@ -302,8 +302,8 @@ internal class BSpGradient<MultiLine, ToolLine>
                     i2 += nbpoles;
 
                     myV2d = new Vector2D(pt2d, tabP2d[k]);
-                    fu += myV2d * v12d;
-                    dfu += v12d.SquareMagnitude;
+                    fu += myV2d.Dot(v12d);
+                    dfu += v12d.MagnitudeSquared;
                 }
 
                 if (dfu >= RealEpsilon())

@@ -106,7 +106,7 @@ internal static class BRepTestHistoryCommands
     private static Shape GetShape(DrawInterpreter theDI, DrawResult di, string theName)
     {
         Shape aS = theDI.GetShape(theName);
-        if (aS.IsNull)
+        if (aS.IsDefault)
         {
             di.Append(theName).Append(" is a null shape.");
             return new Shape();
@@ -147,7 +147,7 @@ internal static class BRepTestHistoryCommands
             return 1;
         }
         Shape aS = GetShape(theDI, di, a[3]);
-        if (aS.IsNull)
+        if (aS.IsDefault)
         {
             return 1;
         }
@@ -173,7 +173,7 @@ internal static class BRepTestHistoryCommands
             return 1;
         }
         Shape aS = GetShape(theDI, di, a[3]);
-        if (aS.IsNull)
+        if (aS.IsDefault)
         {
             return 1;
         }
@@ -199,7 +199,7 @@ internal static class BRepTestHistoryCommands
             return 1;
         }
         Shape aS = GetShape(theDI, di, a[2]);
-        if (aS.IsNull)
+        if (aS.IsDefault)
         {
             return 1;
         }

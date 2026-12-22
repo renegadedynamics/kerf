@@ -61,7 +61,7 @@ public class GeomLibCheckCurveOnSurfaceOracleTests(ITestOutputHelper output)
                 Point2D aP2d = C2d.Value(t);
                 Point3D aPC = C3d.Value(t);
                 Point3D aPS = S.Value(aP2d.X, aP2d.Y);
-                d = aPS.SquareDistanceTo(aPC);
+                d = aPS.DistanceSquaredTo(aPC);
                 if (d > dmax)
                 {
                     dmax = d;
@@ -73,7 +73,7 @@ public class GeomLibCheckCurveOnSurfaceOracleTests(ITestOutputHelper output)
                 Point2D aP2d = C2d.Value(t);
                 Point3D aPC = C3d.Value(t);
                 Point3D aPS = S.Value(aP2d.X, aP2d.Y);
-                d = aPS.SquareDistanceTo(aPC);
+                d = aPS.DistanceSquaredTo(aPC);
                 if (d > dmax)
                 {
                     dmax = d;

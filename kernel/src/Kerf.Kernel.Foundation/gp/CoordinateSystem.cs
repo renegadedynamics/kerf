@@ -44,8 +44,8 @@ public readonly partial struct CoordinateSystem : IEquatable<CoordinateSystem>
         _axis = new Axis3D(point, normal);
         _vydir = normal;
         _vxdir = normal;
-        _vxdir = _vxdir.CrossCrossed(xDirection, normal);
-        _vydir = _vydir.Crossed(_vxdir);
+        _vxdir = _vxdir.CrossOfCross(xDirection, normal);
+        _vydir = _vydir.Cross(_vxdir);
     }
 
     internal CoordinateSystem(in Point3D p, Direction3D.D n, Direction3D.D vx)
@@ -102,7 +102,7 @@ public readonly partial struct CoordinateSystem : IEquatable<CoordinateSystem>
         }
 
         _vxdir = d;
-        _vydir = direction.Crossed(_vxdir);
+        _vydir = direction.Cross(_vxdir);
     }
 
     internal CoordinateSystem(in Point3D p, Direction3D.D v)
@@ -143,7 +143,7 @@ public readonly partial struct CoordinateSystem : IEquatable<CoordinateSystem>
     /// <summary>A copy whose main axis is <paramref name="axis"/>. The old X direction is projected on to the new XY plane; if it is parallel to the axis, the old directions swap roles instead.</summary>
     public readonly CoordinateSystem WithAxis(in Axis3D axis)
     {
-        return new CoordinateSystem(_axis.WithLocation(axis.Location), _vydir, _vxdir).WithDirection(axis.Direction);
+        return new CoordinateSystem(_axis.WithOrigin(axis.Origin), _vydir, _vxdir).WithDirection(axis.Direction);
     }
 
     /// <summary>A copy with this main direction. The old X direction is projected on to the new XY plane; if it is parallel to <paramref name="direction"/>, the old directions swap roles instead.</summary>
@@ -169,26 +169,26 @@ public readonly partial struct CoordinateSystem : IEquatable<CoordinateSystem>
         }
         else
         {
-            bool direct = IsDirect;
+            bool direct = IsRightHanded;
             axis = axis.WithDirection(direction);
-            vxdir = direction.CrossCrossed(vxdir, direction);
+            vxdir = direction.CrossOfCross(vxdir, direction);
             if (direct)
             {
-                vydir = direction.Crossed(vxdir);
+                vydir = direction.Cross(vxdir);
             }
             else
             {
-                vydir = vxdir.Crossed(direction);
+                vydir = vxdir.Cross(direction);
             }
         }
         return new CoordinateSystem(axis, vydir, vxdir);
     }
 
     /// <summary>A copy moved so that its origin is <paramref name="point"/>; its directions stay.</summary>
-    public readonly CoordinateSystem WithLocation(in Point3D point)
+    public readonly CoordinateSystem WithOrigin(in Point3D point)
     {
         Axis3D axis = _axis;
-        axis = axis.WithLocation(point);
+        axis = axis.WithOrigin(point);
         return new CoordinateSystem(axis, _vydir, _vxdir);
     }
 
@@ -215,15 +215,15 @@ public readonly partial struct CoordinateSystem : IEquatable<CoordinateSystem>
         }
         else
         {
-            bool direct = IsDirect;
-            vxdir = axis.Direction.CrossCrossed(xDirection, axis.Direction);
+            bool direct = IsRightHanded;
+            vxdir = axis.Direction.CrossOfCross(xDirection, axis.Direction);
             if (direct)
             {
-                vydir = axis.Direction.Crossed(vxdir);
+                vydir = axis.Direction.Cross(vxdir);
             }
             else
             {
-                vydir = vxdir.Crossed(axis.Direction);
+                vydir = vxdir.Cross(axis.Direction);
             }
         }
         return new CoordinateSystem(axis, vydir, vxdir);
@@ -252,9 +252,9 @@ public readonly partial struct CoordinateSystem : IEquatable<CoordinateSystem>
         }
         else
         {
-            bool isDirect = IsDirect;
-            vxdir = yDirection.Crossed(axis.Direction);
-            vydir = axis.Direction.Crossed(vxdir);
+            bool isDirect = IsRightHanded;
+            vxdir = yDirection.Cross(axis.Direction);
+            vydir = axis.Direction.Cross(vxdir);
             if (!isDirect)
             {
                 vxdir = vxdir.Reversed();
@@ -265,8 +265,11 @@ public readonly partial struct CoordinateSystem : IEquatable<CoordinateSystem>
 
     // Queries
 
-    /// <summary>The angle between the main directions, in [0, PI] radians, with no sign.</summary>
-    public readonly double AngleTo(in CoordinateSystem other) => _axis.AngleTo(other._axis);
+    /// <summary>The angle between the main directions, from 0° to 180°, with no sign.</summary>
+    public readonly Angle AngleTo(in CoordinateSystem other) => _axis.AngleTo(other._axis);
+
+    /// <summary><see cref="AngleTo"/> as a number of radians, for the engine's own calls.</summary>
+    internal readonly double AngleRadiansTo(in CoordinateSystem other) => _axis.AngleRadiansTo(other._axis);
 
     /// <summary>The main axis: the location and the main direction.</summary>
     public readonly Axis3D Axis => _axis;
@@ -277,20 +280,20 @@ public readonly partial struct CoordinateSystem : IEquatable<CoordinateSystem>
         get
         {
             Direction3D zz = _axis.Direction;
-            if (!IsDirect)
+            if (!IsRightHanded)
             {
                 zz = zz.Reversed();
             }
 
-            return new Frame3D(_axis.Location, zz, _vxdir);
+            return new Frame3D(_axis.Origin, zz, _vxdir);
         }
     }
 
     /// <summary>The main direction, normal to the XY plane.</summary>
-    public readonly Direction3D Direction => _axis.Direction;
+    public readonly Direction3D ZDirection => _axis.Direction;
 
     /// <summary>The origin.</summary>
-    public readonly Point3D Location => _axis.Location;
+    public readonly Point3D Origin => _axis.Origin;
 
     /// <summary>The X direction, a unit vector.</summary>
     public readonly Direction3D XDirection => _vxdir;
@@ -299,12 +302,16 @@ public readonly partial struct CoordinateSystem : IEquatable<CoordinateSystem>
     public readonly Direction3D YDirection => _vydir;
 
     /// <summary>True for a right-handed system.</summary>
-    public readonly bool IsDirect => _vxdir.Crossed(_vydir).Dot(_axis.Direction) > 0.0;
+    public readonly bool IsRightHanded => _vxdir.Cross(_vydir).Dot(_axis.Direction) > 0.0;
+
+    /// <summary>True when the main directions are parallel within <paramref name="angularTolerance"/>, and each location is within <paramref name="linearTolerance"/> of the other's XY plane.</summary>
+    public readonly bool IsCoplanar(in CoordinateSystem other, double linearTolerance, Angle angularTolerance)
+        => IsCoplanar(other, linearTolerance, angularTolerance.Radians);
 
     /// <summary>True when the main directions are parallel within <paramref name="angularTolerance"/> radians, and each location is within <paramref name="linearTolerance"/> of the other's XY plane.</summary>
-    public readonly bool IsCoplanar(in CoordinateSystem other, double linearTolerance, double angularTolerance)
+    internal readonly bool IsCoplanar(in CoordinateSystem other, double linearTolerance, double angularTolerance)
     {
-        Vector3D vec = new(_axis.Location, other._axis.Location);
+        Vector3D vec = new(_axis.Origin, other._axis.Origin);
         double d1 = new Vector3D(_axis.Direction).Dot(vec);
         if (d1 < 0)
         {
@@ -320,17 +327,21 @@ public readonly partial struct CoordinateSystem : IEquatable<CoordinateSystem>
         return d1 <= linearTolerance && d2 <= linearTolerance && _axis.IsParallel(other._axis, angularTolerance);
     }
 
+    /// <summary>True when <paramref name="axis"/> is normal to the main direction within <paramref name="angularTolerance"/> and this location is within <paramref name="linearTolerance"/> of the axis, not only of its plane.</summary>
+    public readonly bool IsCoplanar(in Axis3D axis, double linearTolerance, Angle angularTolerance)
+        => IsCoplanar(axis, linearTolerance, angularTolerance.Radians);
+
     /// <summary>True when <paramref name="axis"/> is normal to the main direction within <paramref name="angularTolerance"/> radians and this location is within <paramref name="linearTolerance"/> of the axis, not only of its plane.</summary>
-    public readonly bool IsCoplanar(in Axis3D axis, double linearTolerance, double angularTolerance)
+    internal readonly bool IsCoplanar(in Axis3D axis, double linearTolerance, double angularTolerance)
     {
-        Vector3D vec = new(_axis.Location, axis.Location);
+        Vector3D vec = new(_axis.Origin, axis.Origin);
         double d1 = new Vector3D(_axis.Direction).Dot(vec);
         if (d1 < 0)
         {
             d1 = -d1;
         }
 
-        double d2 = new Vector3D(axis.Direction).Crossed(vec).Magnitude;
+        double d2 = new Vector3D(axis.Direction).Cross(vec).Magnitude;
         if (d2 < 0)
         {
             d2 = -d2;
@@ -375,8 +386,12 @@ public readonly partial struct CoordinateSystem : IEquatable<CoordinateSystem>
         return new CoordinateSystem(axis, vydir, vxdir);
     }
 
+    /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/>, anticlockwise looking against the axis's direction.</summary>
+    public readonly CoordinateSystem Rotated(in Axis3D axis, Angle angle)
+        => Rotated(axis, angle.Radians);
+
     /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/> radians, anticlockwise looking against the axis's direction.</summary>
-    public readonly CoordinateSystem Rotated(in Axis3D axis, double angle)
+    internal readonly CoordinateSystem Rotated(in Axis3D axis, double angle)
     {
         Axis3D newAxis = _axis;
         Direction3D vydir = _vydir;
@@ -387,13 +402,13 @@ public readonly partial struct CoordinateSystem : IEquatable<CoordinateSystem>
         return new CoordinateSystem(newAxis, vydir, vxdir);
     }
 
-    /// <summary>The location scaled about <paramref name="point"/> by <paramref name="factor"/>. A negative factor reverses all three directions, which flips the handedness.</summary>
-    public readonly CoordinateSystem Scaled(in Point3D point, double factor)
+    /// <summary>The location scaled about <paramref name="center"/> by <paramref name="factor"/>. A negative factor reverses all three directions, which flips the handedness.</summary>
+    public readonly CoordinateSystem Scaled(double factor, in Point3D center)
     {
         Axis3D axis = _axis;
         Direction3D vydir = _vydir;
         Direction3D vxdir = _vxdir;
-        axis = axis.Scaled(point, factor);
+        axis = axis.Scaled(factor, center);
         if (factor < 0.0)
         {
             vxdir = vxdir.Reversed();
@@ -441,5 +456,5 @@ public readonly partial struct CoordinateSystem : IEquatable<CoordinateSystem>
     public static bool operator !=(in CoordinateSystem left, in CoordinateSystem right) => !left.Equals(right);
 
     /// <summary>A readable form for logs and the debugger, not a format to parse.</summary>
-    public override readonly string ToString() => $"CoordinateSystem({_axis.Location}, {_axis.Direction}, {_vxdir}, {_vydir})";
+    public override readonly string ToString() => $"CoordinateSystem({_axis.Origin}, {_axis.Direction}, {_vxdir}, {_vydir})";
 }

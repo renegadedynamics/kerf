@@ -426,7 +426,7 @@ internal static class AlgoTools2D
         }
         else
         {
-            c3D2 = (Curve3D)c3D!.Transformed(loc.Transformation);
+            c3D2 = (Curve3D)c3D!.Transformed(loc.Transform);
         }
 
         //
@@ -601,7 +601,7 @@ internal static class AlgoTools2D
         Explorer exp = new();
         //
         tolMax = 0.0;
-        exp.Init(aF, ShapeType.Edge);
+        exp.Init(aF, ShapeKind.Edge);
         for (; exp.More(); exp.Next())
         {
             Edge e = ShapeCasts.Edge(exp.Current());
@@ -626,7 +626,7 @@ internal static class AlgoTools2D
 
         pc.D1(0.5 * (first + last), out _, out Vector2D t);
 
-        double sqMagn = t.SquareMagnitude;
+        double sqMagn = t.MagnitudeSquared;
         if (sqMagn <= Constants.Resolution())
         {
             return;
@@ -823,7 +823,7 @@ internal static class AlgoTools2D
         Direction2D d2DX = Constants.DX2d();
         //
         // Directoion of closeness: U-Closed or V-Closed
-        scPr = d2DS12 * d2DX;
+        scPr = d2DS12.Dot(d2DX);
         bUClosed = true;
         if (Math.Abs(scPr) < tol)
         {
@@ -878,7 +878,7 @@ internal static class AlgoTools2D
         //
         // 4 Order the 2D curves
         bRevOrder = false;
-        scPr = v2D * v2DS1;
+        scPr = v2D.Dot(v2DS1);
         if (scPr < 0.0)
         {
             bRevOrder = !bRevOrder;
@@ -909,7 +909,7 @@ internal static class AlgoTools2D
             int iCnt;
             //
             iCnt = 0;
-            Explorer exp = new(aF, ShapeType.Edge);
+            Explorer exp = new(aF, ShapeKind.Edge);
             for (; (exp.More() || iCnt == 2); exp.Next()) // OCCT
             {
                 Shape ex = exp.Current();

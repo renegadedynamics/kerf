@@ -67,7 +67,7 @@ public class StepWriteModesLawsTests
         return aProps.Mass();
     }
 
-    private static int Count(in Shape theShape, ShapeType theType)
+    private static int Count(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -80,8 +80,8 @@ public class StepWriteModesLawsTests
         Shape aBox = new MakeBox(10, 10, 10).Shape();
         Shape aCavity = new MakeBox(new Point3D(4, 4, 4), 2, 2, 2).Shape();
         Shape aHollow = new Cut(aBox, aCavity).Shape();
-        Assert.Equal(1, Count(aHollow, ShapeType.Solid));
-        Assert.Equal(2, Count(aHollow, ShapeType.Shell));
+        Assert.Equal(1, Count(aHollow, ShapeKind.Solid));
+        Assert.Equal(2, Count(aHollow, ShapeKind.Shell));
         return aHollow;
     }
 
@@ -95,8 +95,8 @@ public class StepWriteModesLawsTests
         Assert.Equal(ReturnStatus.RetDone, aStatus);
         Assert.Contains(theEntity, aText);
         Shape aRead = Read(aText);
-        Assert.Equal(2, Count(aRead, ShapeType.Shell));
-        Assert.Equal(12, Count(aRead, ShapeType.Face));
+        Assert.Equal(2, Count(aRead, ShapeKind.Shell));
+        Assert.Equal(12, Count(aRead, ShapeKind.Face));
         Assert.Equal(1000 - 8, Volume(aRead), 6);
         Assert.Equal(600 + 24, Area(aRead), 6);
     }
@@ -111,7 +111,7 @@ public class StepWriteModesLawsTests
         Assert.Contains("POLY_LOOP", aText);
         Assert.DoesNotContain("EDGE_CURVE", aText);
         Shape aRead = Read(aText);
-        Assert.Equal(6, Count(aRead, ShapeType.Face));
+        Assert.Equal(6, Count(aRead, ShapeKind.Face));
         Assert.Equal(6000, Volume(aRead), 6);
     }
 
@@ -149,7 +149,7 @@ public class StepWriteModesLawsTests
         Shape aBox = new MakeBox(10, 10, 10).Shape();
         var aSew = new Sewing(1.0e-6);
         int aKept = 0;
-        for (var anExp = new Explorer(aBox, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aBox, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             if (aKept++ < 5)
             {
@@ -163,8 +163,8 @@ public class StepWriteModesLawsTests
         Assert.Contains("SHELL_BASED_SURFACE_MODEL", aText);
         Assert.Contains("OPEN_SHELL", aText);
         Shape aRead = Read(aText);
-        Assert.Equal(5, Count(aRead, ShapeType.Face));
-        Assert.Equal(1, Count(aRead, ShapeType.Shell));
+        Assert.Equal(5, Count(aRead, ShapeKind.Face));
+        Assert.Equal(1, Count(aRead, ShapeKind.Shell));
         Assert.Equal(500, Area(aRead), 6);
     }
 
@@ -190,7 +190,7 @@ public class StepWriteModesLawsTests
         Assert.Equal(ReturnStatus.RetDone, aStatus);
         Assert.Contains("GEOMETRIC_CURVE_SET", aText);
         Shape aRead = Read(aText);
-        Assert.Equal(0, Count(aRead, ShapeType.Face));
+        Assert.Equal(0, Count(aRead, ShapeKind.Face));
         // the twelve edges, each once
         Assert.Equal(4 * (10 + 20 + 30), Length(aRead), 6);
     }
@@ -224,10 +224,10 @@ public class StepWriteModesLawsTests
         Assert.Contains("GEOMETRIC_CURVE_SET", aText);
         Shape aRead = Read(aText);
         Assert.Equal(16, Length(aRead), 9);
-        Assert.Equal(0, Count(aRead, ShapeType.Face));
+        Assert.Equal(0, Count(aRead, ShapeKind.Face));
         // the loose points come back where they were, besides the square's corners
         var aVertices = new List<Point3D>();
-        for (var anExp = new Explorer(aRead, ShapeType.Vertex); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aRead, ShapeKind.Vertex); anExp.More(); anExp.Next())
         {
             aVertices.Add(Tool.Pnt(ShapeCasts.Vertex(anExp.Current())));
         }

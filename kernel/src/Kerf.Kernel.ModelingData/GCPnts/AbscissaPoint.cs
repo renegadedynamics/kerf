@@ -172,7 +172,7 @@ internal sealed class AbscissaPoint
             case BezierCurve:
             {
                 BezierCurve3D bz = c.Bezier();
-                if (bz.PoleCount == 2 && !bz.IsRational)
+                if (bz.ControlPointCount == 2 && !bz.IsRational)
                 {
                     ratio = bz.DN(0, 1).Magnitude;
                     return LengthParametrized;
@@ -182,7 +182,7 @@ internal sealed class AbscissaPoint
             case BSplineCurve:
             {
                 BSplineCurve3D bs = c.BSpline();
-                if (bs.PoleCount == 2 && !bs.IsRational)
+                if (bs.ControlPointCount == 2 && !bs.IsRational)
                 {
                     ratio = bs.DN(bs.FirstParameter, 1).Magnitude;
                     return LengthParametrized;
@@ -545,7 +545,7 @@ internal sealed class AbscissaPoint
             case BezierCurve:
             {
                 BezierCurve2D bz = c.Bezier();
-                if (bz.PoleCount == 2 && !bz.IsRational)
+                if (bz.ControlPointCount == 2 && !bz.IsRational)
                 {
                     ratio = bz.DN(0, 1).Magnitude;
                     return LengthParametrized;
@@ -555,7 +555,7 @@ internal sealed class AbscissaPoint
             case BSplineCurve:
             {
                 BSplineCurve2D bs = c.BSpline();
-                if (bs.PoleCount == 2 && !bs.IsRational)
+                if (bs.ControlPointCount == 2 && !bs.IsRational)
                 {
                     ratio = bs.DN(bs.FirstParameter, 1).Magnitude;
                     return LengthParametrized;

@@ -43,9 +43,9 @@ public class BRepLibValidateEdgeOracleTests(ITestOutputHelper output)
                     aP[i] = new Point3D(anOracle.Real(-10, 10), anOracle.Real(-10, 10), 0);
                 }
             }
-            while (Math.Abs(new Vector3D(aP[0], aP[1]).Crossed(new Vector3D(aP[0], aP[2])).Z) < 10);
+            while (Math.Abs(new Vector3D(aP[0], aP[1]).Cross(new Vector3D(aP[0], aP[2])).Z) < 10);
 
-            if (new Vector3D(aP[0], aP[1]).Crossed(new Vector3D(aP[0], aP[2])).Z < 0)
+            if (new Vector3D(aP[0], aP[1]).Cross(new Vector3D(aP[0], aP[2])).Z < 0)
             {
                 (aP[1], aP[2]) = (aP[2], aP[1]);
             }

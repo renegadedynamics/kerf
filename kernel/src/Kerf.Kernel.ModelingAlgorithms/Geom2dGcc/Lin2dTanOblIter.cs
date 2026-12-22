@@ -114,8 +114,8 @@ internal sealed class Lin2dTanOblIter
                         if (intp.PointCount == 1)
                         {
                             _pntint2sol = intp.Point(1).Value();
-                            _par2sol    = new Vector2D(_linsol.Direction).Dot(new Vector2D(_linsol.Location, _pntint2sol));
-                            _pararg2    = new Vector2D(theLin.Direction).Dot(new Vector2D(theLin.Location, _pntint2sol));
+                            _par2sol    = new Vector2D(_linsol.Direction).Dot(new Vector2D(_linsol.Origin, _pntint2sol));
+                            _pararg2    = new Vector2D(theLin.Direction).Dot(new Vector2D(theLin.Origin, _pntint2sol));
                         }
                     }
                 }

@@ -9,7 +9,7 @@ using Kerf.Engine.Topology;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.TestHarness;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -34,7 +34,7 @@ public class BOPAlgo_BuilderTests
     private static List<Shape> Solids(in Shape theShape)
     {
         List<Shape> aSolids = [];
-        for (Explorer anExp = new(theShape, ShapeType.Solid); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(theShape, ShapeKind.Solid); anExp.More(); anExp.Next())
         {
             aSolids.Add(anExp.Current());
         }
@@ -58,7 +58,7 @@ public class BOPAlgo_BuilderTests
         Assert.False(aBuilder.HasErrors);
 
         Shape aResult = aBuilder.Shape();
-        Assert.Equal(ShapeType.Compound, aResult.Type);
+        Assert.Equal(ShapeKind.Compound, aResult.Type);
         List<Shape> aSolids = Solids(aResult);
         Assert.Equal(3, aSolids.Count);
 
@@ -86,7 +86,7 @@ public class BOPAlgo_BuilderTests
 
         // A's face at x = 0 is untouched: neither modified nor deleted; its face at x = 10 is split by B
         Shape aFaceX0 = new(), aFaceX10 = new();
-        for (Explorer anExp = new(aA, ShapeType.Face); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(aA, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             var aProps = new Properties();
             MassPropertiesBuilder.SurfaceProperties(anExp.Current(), aProps);
@@ -104,7 +104,7 @@ public class BOPAlgo_BuilderTests
         Assert.False(aBuilder.IsDeleted(aFaceX0));
         Assert.Equal(2, aBuilder.Modified(aFaceX10).Count);
         // the section edges with B's faces at y = 5 and z = 5 are generated from it
-        Assert.Equal(2, aBuilder.Generated(aFaceX10).Count(s => s.Type == ShapeType.Edge));
+        Assert.Equal(2, aBuilder.Generated(aFaceX10).Count(s => s.Type == ShapeKind.Edge));
 
         // every modified shape is in the result
         Shape aResult = aBuilder.Shape();

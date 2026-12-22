@@ -65,9 +65,9 @@ internal sealed class FuncCurNul2d : FunctionWithDerivative
         Vector2D tangent = deriv1 / speed;
         Vector2D d2 = deriv2 / speed;
         Vector2D d3 = deriv3 / speed;
-        double turn = tangent.Crossed(d2);
+        double turn = tangent.Cross(d2);
         f = _parameterSpan * turn;
-        d = _parameterSpan * (tangent.Crossed(d3) - 2.0 * turn * tangent.Dot(d2));
+        d = _parameterSpan * (tangent.Cross(d3) - 2.0 * turn * tangent.Dot(d2));
         return true;
     }
 
@@ -75,8 +75,8 @@ internal sealed class FuncCurNul2d : FunctionWithDerivative
     private bool NativeValues(double u, out double f, out double d)
     {
         _nativeCurve!.D3(u, out Point2D _, out Vector2D deriv1, out Vector2D deriv2, out Vector2D deriv3);
-        double cross12 = deriv1.Crossed(deriv2);
-        double cross13 = deriv1.Crossed(deriv3);
+        double cross12 = deriv1.Cross(deriv2);
+        double cross13 = deriv1.Cross(deriv3);
         double dot12 = deriv1.Dot(deriv2);
         double dot23 = deriv2.Dot(deriv3);
         double norm1 = deriv1.Magnitude;

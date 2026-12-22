@@ -29,7 +29,7 @@ public class StepReadLimitsTests
     private static int Solids(Shape shape)
     {
         int solids = 0;
-        foreach (Solid _ in shape.Explore<Solid>())
+        foreach (Solid _ in shape.SubShapes<Solid>())
         {
             solids++;
         }
@@ -178,7 +178,7 @@ public class StepReadLimitsTests
         }
 
         // 10 copies of the box, then 10 of the ten: 110 boxes' sub-shapes, each counted at every place it is used
-        Assert.Equal(100, Solids(read.Value.ToShape()));
+        Assert.Equal(100, Solids(read.Value.ToShape().Value));
         Result<ModelNode> past = Read(step, new ReadLimits { MaxExpandedShapes = limit - 1 });
         Assert.False(past.IsSuccess);
         Assert.Equal(limit, Value(past.Error!, "count"));
@@ -243,7 +243,7 @@ public class StepReadLimitsTests
         Assert.Equal(64, Value(deep.Error, "limit"));
         Assert.Contains("compounds 65 deep", deep.Error.Message, StringComparison.Ordinal);
         Assert.True(deepest.IsSuccess, deepest.Error?.Message);
-        Assert.Equal(65, Solids(deepest.Value.ToShape()));
+        Assert.Equal(65, Solids(deepest.Value.ToShape().Value));
     }
 
     [Fact]
@@ -277,7 +277,7 @@ public class StepReadLimitsTests
         Shape box30 = box.Moved(Along(30)), box300 = box.Moved(Along(300));
         Shape pair = Compound.Create([box, box30]);
         Shape pair100 = pair.Moved(Along(100));
-        Shape face = box.Explore<Face>().First();
+        Shape face = box.SubShapes<Face>().First();
         Shape[] results = [pair100, box300, pair100, box, box30, face, pair, face.Moved(Along(5)), box300];
         var held = new Kerf.Engine.Exchange.Step.HeldShapes();
         var occt = new Kerf.Engine.Collections.IndexedSet<Shape>(Kerf.Engine.Topology.ShapeHasher.Instance);
@@ -407,7 +407,7 @@ public class StepReadLimitsTests
         Result<ModelNode> read = Read(Damaged(damage));
 
         Assert.True(read.IsSuccess, read.Error?.Message);
-        Assert.Equal(1, Solids(read.Value.ToShape()));
+        Assert.Equal(1, Solids(read.Value.ToShape().Value));
         Assert.Contains(read.Diagnostics, d => d.Code.Value == "exchange.entity-skipped");
     }
 
@@ -441,7 +441,7 @@ public class StepReadLimitsTests
             Assert.True(File.Exists(Path.Combine(folder, "partA.stp")));
             File.WriteAllText(Path.Combine(folder, "partA.stp"), damaged);
 
-            Result<ModelNode> read = Step.Read(main, new StepReadOptions { ExternalReferences = true });
+            Result<ModelNode> read = Step.Read(main, new StepReadOptions { ReadExternalReferences = true });
 
             Assert.True(read.IsSuccess, read.Error?.Message);
             string skipped = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.entity-skipped").Message;

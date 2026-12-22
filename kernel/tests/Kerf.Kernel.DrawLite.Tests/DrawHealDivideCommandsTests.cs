@@ -22,7 +22,7 @@ public class DrawHealDivideCommandsTests
         return anInterpreter;
     }
 
-    private static int Count(in Shape theShape, ShapeType theType)
+    private static int Count(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -41,36 +41,36 @@ public class DrawHealDivideCommandsTests
         DrawInterpreter i = Load();
         i.Eval("pcylinder c 10 20");
         Shape aCylinder = i.GetShape("c");
-        int aFaces = Count(aCylinder, ShapeType.Face);
+        int aFaces = Count(aCylinder, ShapeKind.Face);
 
         // the lateral face spans 360 degrees: split into 4 (95 degrees at most each)
         Assert.Contains("Status: DONE2", i.Eval("DT_SplitAngle r c"), StringComparison.Ordinal);
-        Assert.Equal(aFaces + 3, Count(i.GetShape("r"), ShapeType.Face));
+        Assert.Equal(aFaces + 3, Count(i.GetShape("r"), ShapeKind.Face));
         i.Eval("DT_SplitAngle r c 180");
-        Assert.Equal(aFaces + 1, Count(i.GetShape("r"), ShapeType.Face));
+        Assert.Equal(aFaces + 1, Count(i.GetShape("r"), ShapeKind.Face));
         Assert.Equal("Status: OK\n", i.Eval("DT_ShapeDivide r c 0.01"));
-        Assert.Equal(aFaces, Count(i.GetShape("r"), ShapeType.Face));
+        Assert.Equal(aFaces, Count(i.GetShape("r"), ShapeKind.Face));
 
         // closed faces split in two
         i.Eval("DT_ClosedSplit r c");
-        Assert.Equal(aFaces + 1, Count(i.GetShape("r"), ShapeType.Face));
+        Assert.Equal(aFaces + 1, Count(i.GetShape("r"), ShapeKind.Face));
 
         // a face split by number
         i.Eval("plane p 0 0 0 0 0 1; mkface f p 0 10 0 10");
         i.Eval("DT_SplitByNumber r f 4");
-        Assert.Equal(4, Count(i.GetShape("r"), ShapeType.Face));
+        Assert.Equal(4, Count(i.GetShape("r"), ShapeKind.Face));
         i.Eval("DT_SplitByNumber r f 2 3");
-        Assert.Equal(6, Count(i.GetShape("r"), ShapeType.Face));
+        Assert.Equal(6, Count(i.GetShape("r"), ShapeKind.Face));
         Assert.Contains("Incorrect number of parts", Error(i, "DT_SplitByNumber r f 0"), StringComparison.Ordinal);
         Assert.Contains("Incorrect numbers in U or V", Error(i, "DT_SplitByNumber r f 2 0"), StringComparison.Ordinal);
         i.Eval("DT_SplitByArea r f 30");
-        Assert.True(Count(i.GetShape("r"), ShapeType.Face) > 1);
+        Assert.True(Count(i.GetShape("r"), ShapeKind.Face) > 1);
 
         // splitface by U and V values
         string aSplit = i.Eval("splitface r f u 5 v 3 7");
         Assert.Contains("Splitting by U: , 5", aSplit, StringComparison.Ordinal);
         Assert.Contains("Splitting by V: 3, 7", aSplit, StringComparison.Ordinal);
-        Assert.Equal(6, Count(i.GetShape("r"), ShapeType.Face));
+        Assert.Equal(6, Count(i.GetShape("r"), ShapeKind.Face));
         // the plane is infinite: the range goes 100 beyond the face's bounds
         Assert.Contains("Splitting by U: , 50", i.Eval("splitface r f u 50"), StringComparison.Ordinal);
         Assert.Contains("Values should be inside range of surface; skipped\nNo splitting defined",
@@ -83,7 +83,7 @@ public class DrawHealDivideCommandsTests
 
         // the input is unchanged
         Assert.True(ReferenceEquals(aCylinder.TShape(), i.GetShape("c").TShape()));
-        Assert.Equal(aFaces, Count(i.GetShape("c"), ShapeType.Face));
+        Assert.Equal(aFaces, Count(i.GetShape("c"), ShapeKind.Face));
     }
 
     [Fact]
@@ -131,7 +131,7 @@ public class DrawHealDivideCommandsTests
         Assert.Contains("Must be 4", Error(i, "scaleshape r c"), StringComparison.Ordinal);
 
         i.Eval("bsplres r c 1e-3 1e-3 9 100 C1 C1 1 1");
-        Assert.True(Count(i.GetShape("r"), ShapeType.Face) == 3);
+        Assert.True(Count(i.GetShape("r"), ShapeKind.Face) == 3);
         Assert.Contains("Must be 10", Error(i, "bsplres r c 1e-3"), StringComparison.Ordinal);
 
         Assert.True(ReferenceEquals(aCylinder.TShape(), i.GetShape("c").TShape()));
@@ -173,7 +173,7 @@ public class DrawHealDivideCommandsTests
         string aRes = i.Eval("RemoveIntWires r 10 s");
         // the hole's two circles, and the cylindrical face left with no wire
         Assert.Equal("2 internal wires were removed\n1 small faces were removed\n", aRes);
-        Assert.Equal(6, Count(i.GetShape("r"), ShapeType.Face));
+        Assert.Equal(6, Count(i.GetShape("r"), ShapeKind.Face));
         Assert.Contains("Invalid type of first shape", Error(i, "explode s e; RemoveIntWires r 10 s_1"), StringComparison.Ordinal);
         Assert.Contains("bad number of arguments", Error(i, "RemoveIntWires r 10"), StringComparison.Ordinal);
     }

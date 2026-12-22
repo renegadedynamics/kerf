@@ -111,9 +111,9 @@ internal static class FullRoundCircle
     /// </summary>
     internal static Found Find(Face face, Edge edge, Edge first, Edge second, bool invert, int seedPointCount)
     {
-        if (face.GeomType != GeomType.Plane)
+        if (face.GeometryKind != GeometryKind.Plane)
             throw Failures.Expected(ModelingDiagnostics.NoSolution,
-                $"A full round is made in a flat face, and this edge's face is a {face.GeomType.ToString().ToLowerInvariant()}.",
+                $"A full round is made in a flat face, and this edge's face is a {face.GeometryKind.ToString().ToLowerInvariant()}.",
                 shapes: edge);
         var normal = face.NormalAt();
         var start = edge.PositionAt(0);
@@ -121,7 +121,7 @@ internal static class FullRoundCircle
         if (along.Magnitude < Constants.Tolerance)
             along = edge.TangentAt(0);
         var x = (along - normal * along.Dot(normal)).Normalized();
-        var frame = new Frame(start, x, normal.Crossed(x));
+        var frame = new Frame(start, x, normal.Cross(x));
 
         Edge[] edges = [edge, first, second];
         var sides = edges.Select(e => SideOf(e, frame)).ToArray();
@@ -160,15 +160,15 @@ internal static class FullRoundCircle
 
     private static Side SideOf(Edge edge, Frame frame)
     {
-        switch (edge.GeomType)
+        switch (edge.GeometryKind)
         {
-            case GeomType.Line:
+            case GeometryKind.Line:
             {
                 var (px, py) = frame.Local(edge.PositionAt(0));
                 var (nx, ny) = InwardNormal(edge, edge.PositionAt(0.5), frame);
                 return new Side(edge, Kind.Line, frame) { Px = px, Py = py, Nx = nx, Ny = ny };
             }
-            case GeomType.Circle when edge.ArcCenter is { } centre && edge.Radius is { } radius:
+            case GeometryKind.Circle when edge.ArcCenter is { } centre && edge.Radius is { } radius:
             {
                 var (ox, oy) = frame.Local(centre);
                 var middle = edge.PositionAt(0.5);
@@ -389,7 +389,7 @@ internal static class FullRoundCircle
         for (int i = 1; i < 3; i++)
         {
             var neighbour = edges[i];
-            var shared = VertexExtensions.CommonVertex(edges[0], neighbour).Point;
+            var shared = (edges[0].FindCommonVertex(neighbour) ?? default).Point;
             Point3D first = neighbour.PositionAt(0), last = neighbour.PositionAt(1);
             bool sharedAtStart = first.DistanceTo(shared) <= last.DistanceTo(shared);
             var far = sharedAtStart ? last : first;
@@ -410,14 +410,14 @@ internal static class FullRoundCircle
                 // rounds. A curve that isn't periodic (a line, an open spline) has no such limit: its piece is longer
                 // than the tolerance, which is all it needs
                 double u = PositionAlong(sides[i], neighbour, feet[i], positions[i], frame);
-                double span = Math.Abs(neighbour.ParamAt(u) - neighbour.ParamAt(sharedAtStart ? 1.0 : 0.0));
+                double span = Math.Abs(neighbour.ParameterAt(u) - neighbour.ParameterAt(sharedAtStart ? 1.0 : 0.0));
                 if (neighbour.TryGetCurve(out var curve, out _) && curve!.IsPeriodic && span < Tolerances.Parametric)
                     return (35, string.Create(inv, $"{circle} touches {names[i]} {feet[i].DistanceTo(far):G3} from its far end: the piece of it left beyond the round spans {span:G3} of its curve's parameter, too short for the kernel to keep in a face."), neighbour, null);
                 kept.Add((neighbour, sharedAtStart ? neighbour.Trim(u, 1.0) : neighbour.Trim(0.0, u)));
             }
         }
         var through = invert ? centre + (centre - feet[0]) : feet[0];
-        var arc = Edge.MakeThreePointArc(ends[0], through, ends[1]);
+        var arc = ShapeBuilders.ThreePointArcEdge(ends[0], through, ends[1]);
 
         // The arc, not the whole circle, must keep clear of the face's other edges: the circle may reach past the far end of
         // a slender face where the arc doesn't. An edge from a vertex the arc ends at meets it there; it must meet it
@@ -500,7 +500,7 @@ internal static class FullRoundCircle
     {
         double Along(double u) => (edge.PositionAt(u) - centre).Dot(edge.TangentAt(u));
         double length = edge.Length;
-        double u0 = edge.ParamAtPoint(edge.DistanceToWithClosestPoints(centre).OnThis), u1 = u0 + 1e-6;
+        double u0 = edge.ParameterAtPoint(edge.DistanceToWithClosestPoints(centre).OnThis), u1 = u0 + 1e-6;
         double g0 = Along(u0), g1 = Along(u1);
         for (int i = 0; i < 60; i++)
         {

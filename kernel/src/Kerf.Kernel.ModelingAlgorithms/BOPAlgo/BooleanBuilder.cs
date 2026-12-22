@@ -47,7 +47,7 @@ internal partial class BooleanBuilder : BuilderShape
     protected Dictionary<Shape, NCollection_List<Shape>> _origins = new(ShapeHasher.Instance); //!< Origins - map of Origins, back map of Images
     protected Dictionary<Shape, NCollection_List<Shape>> _inParts = new(ShapeHasher.Instance); //!< InParts - map of own and acquired IN faces of the arguments solids
     protected bool _nonDestructive;                                                                                    //!< Safe processing option allows avoiding modification of the input shapes
-    protected global::Kerf.Booleans.GlueMode _glue;                                                                                  //!< Gluing option allows speeding up the intersection of the input shapes
+    protected global::Kerf.Booleans.CoincidentFaces _glue;                                                                                  //!< Gluing option allows speeding up the intersection of the input shapes
     protected bool _checkInverted;                                                                                     //!< Check inverted option allows disabling the check of input solids on inverted status
 
     public BooleanBuilder()
@@ -56,7 +56,7 @@ internal partial class BooleanBuilder : BuilderShape
         _ds = null;
         _entryPoint = 0;
         _nonDestructive = false;
-        _glue = global::Kerf.Booleans.GlueMode.Off;
+        _glue = global::Kerf.Booleans.CoincidentFaces.None;
         _checkInverted = true;
     }
 
@@ -124,10 +124,10 @@ internal partial class BooleanBuilder : BuilderShape
     public bool NonDestructive() => _nonDestructive;
 
     /// <summary>Sets the glue option.</summary>
-    public void SetGlue(global::Kerf.Booleans.GlueMode glue) => _glue = glue;
+    public void SetGlue(global::Kerf.Booleans.CoincidentFaces glue) => _glue = glue;
 
     /// <summary>The glue option.</summary>
-    public global::Kerf.Booleans.GlueMode Glue() => _glue;
+    public global::Kerf.Booleans.CoincidentFaces Glue() => _glue;
 
     /// <summary>Enables or disables the check of the input solids for being inverted.</summary>
     public void SetCheckInverted(bool check) => _checkInverted = check;
@@ -197,7 +197,7 @@ internal partial class BooleanBuilder : BuilderShape
         // Report for the method
         Report aReport = report is null ? _report : report;
 
-        if (_arguments.IsEmpty() || _shape.IsNull)
+        if (_arguments.IsEmpty() || _shape.IsDefault)
         {
             aReport.AddAlert(Fail, new AlertBuilderFailed());
             return;
@@ -235,7 +235,7 @@ internal partial class BooleanBuilder : BuilderShape
                 }
 
                 // Check if the shape is a solid or collection of them
-                if (s.Type != ShapeType.Solid)
+                if (s.Type != ShapeKind.Solid)
                 {
                     NCollection_List<Shape> ls = new();
                     HashSet<Shape> mFence0 = new(ShapeHasher.Instance);
@@ -245,7 +245,7 @@ internal partial class BooleanBuilder : BuilderShape
                     for (; it.More(); it.Next())
                     {
                         Shape sx = it.Value();
-                        if (sx.Type != ShapeType.Solid && sx.Type != ShapeType.CompSolid)
+                        if (sx.Type != ShapeKind.Solid && sx.Type != ShapeKind.CompositeSolid)
                         {
                             aReport.AddAlert(Fail, new AlertUnsupportedType(s));
                             return;
@@ -280,11 +280,11 @@ internal partial class BooleanBuilder : BuilderShape
             for (; itLS.More(); itLS.Next())
             {
                 Shape shape = itLS.Value();
-                Explorer expS = new(shape, ShapeType.Solid);
+                Explorer expS = new(shape, ShapeKind.Solid);
                 for (; expS.More(); expS.Next())
                 {
                     Shape s = expS.Current();
-                    Explorer expF = new(s, ShapeType.Face);
+                    Explorer expF = new(s, ShapeKind.Face);
                     for (; expF.More(); expF.Next())
                     {
                         Shape f = expF.Current();
@@ -474,7 +474,7 @@ internal partial class BooleanBuilder : BuilderShape
                 Shape solid = itA.Value();
                 // The solid must contain at least one face
                 // from either of objects or tools
-                Explorer expF = new(solid, ShapeType.Face);
+                Explorer expF = new(solid, ShapeKind.Face);
                 for (; expF.More(); expF.Next())
                 {
                     Shape f = expF.Current();
@@ -510,7 +510,7 @@ internal partial class BooleanBuilder : BuilderShape
 
         // Build blocks from the unused faces
         NCollection_List<Shape> lcb = new();
-        AlgoTools.MakeConnexityBlocks(unUsedFaces, ShapeType.Edge, ShapeType.Face, lcb);
+        AlgoTools.MakeConnexityBlocks(unUsedFaces, ShapeKind.Edge, ShapeKind.Face, lcb);
 
         // Build solid from each block
         NCollection_List<Shape>.Iterator itCB = new(lcb);
@@ -521,7 +521,7 @@ internal partial class BooleanBuilder : BuilderShape
             bb.MakeShell(ref shell0);
             Shape shell = shell0;
             // Add faces of the block to the shell
-            Explorer anExpF = new(cb, ShapeType.Face);
+            Explorer anExpF = new(cb, ShapeKind.Face);
             for (; anExpF.More(); anExpF.Next())
             {
                 bb.Add(shell, anExpF.Current());
@@ -546,7 +546,7 @@ internal partial class BooleanBuilder : BuilderShape
                 NCollection_List<Shape>.Iterator itLS = new(list);
                 for (; itLS.More(); itLS.Next())
                 {
-                    Explorer expS = new(itLS.Value(), ShapeType.Solid);
+                    Explorer expS = new(itLS.Value(), ShapeKind.Solid);
                     for (; expS.More(); expS.Next())
                     {
                         Shape s = expS.Current(); // Solid
@@ -693,7 +693,7 @@ internal partial class BooleanBuilder : BuilderShape
             ShapeInfo si = _ds.ShapeInfo(i);
             switch (si.ShapeType())
             {
-                case ShapeType.Edge:
+                case ShapeKind.Edge:
                 {
                     if (_ds.HasPaveBlocks(i))
                     {
@@ -701,10 +701,10 @@ internal partial class BooleanBuilder : BuilderShape
                     }
                     break;
                 }
-                case ShapeType.Wire:
+                case ShapeKind.Wire:
                     counter.NbWires()++;
                     break;
-                case ShapeType.Face:
+                case ShapeKind.Face:
                 {
                     if (_ds.HasFaceInfo(i))
                     {
@@ -712,16 +712,16 @@ internal partial class BooleanBuilder : BuilderShape
                     }
                     break;
                 }
-                case ShapeType.Shell:
+                case ShapeKind.Shell:
                     counter.NbShells()++;
                     break;
-                case ShapeType.Solid:
+                case ShapeKind.Solid:
                     counter.NbSolids()++;
                     break;
-                case ShapeType.CompSolid:
+                case ShapeKind.CompositeSolid:
                     counter.NbCompsolids()++;
                     break;
-                case ShapeType.Compound:
+                case ShapeKind.Compound:
                     counter.NbCompounds()++;
                     break;
                 default:
@@ -813,7 +813,7 @@ internal partial class BooleanBuilder : BuilderShape
             return;
         }
         //
-        BuildResult(ShapeType.Vertex);
+        BuildResult(ShapeKind.Vertex);
         if (HasErrors)
         {
             return;
@@ -825,20 +825,20 @@ internal partial class BooleanBuilder : BuilderShape
             return;
         }
         //
-        BuildResult(ShapeType.Edge);
+        BuildResult(ShapeKind.Edge);
         if (HasErrors)
         {
             return;
         }
         //
         // 3.3 Wires
-        FillImagesContainers(ShapeType.Wire, ps.Next(steps.GetStep((int)BOPAlgo_PIOperation.PIOperation_TreatWires)));
+        FillImagesContainers(ShapeKind.Wire, ps.Next(steps.GetStep((int)BOPAlgo_PIOperation.PIOperation_TreatWires)));
         if (HasErrors)
         {
             return;
         }
         //
-        BuildResult(ShapeType.Wire);
+        BuildResult(ShapeKind.Wire);
         if (HasErrors)
         {
             return;
@@ -851,19 +851,19 @@ internal partial class BooleanBuilder : BuilderShape
             return;
         }
         //
-        BuildResult(ShapeType.Face);
+        BuildResult(ShapeKind.Face);
         if (HasErrors)
         {
             return;
         }
         // 3.5 Shells
-        FillImagesContainers(ShapeType.Shell, ps.Next(steps.GetStep((int)BOPAlgo_PIOperation.PIOperation_TreatShells)));
+        FillImagesContainers(ShapeKind.Shell, ps.Next(steps.GetStep((int)BOPAlgo_PIOperation.PIOperation_TreatShells)));
         if (HasErrors)
         {
             return;
         }
 
-        BuildResult(ShapeType.Shell);
+        BuildResult(ShapeKind.Shell);
         if (HasErrors)
         {
             return;
@@ -875,19 +875,19 @@ internal partial class BooleanBuilder : BuilderShape
             return;
         }
 
-        BuildResult(ShapeType.Solid);
+        BuildResult(ShapeKind.Solid);
         if (HasErrors)
         {
             return;
         }
         // 3.7 CompSolids
-        FillImagesContainers(ShapeType.CompSolid, ps.Next(steps.GetStep((int)BOPAlgo_PIOperation.PIOperation_TreatCompsolids)));
+        FillImagesContainers(ShapeKind.CompositeSolid, ps.Next(steps.GetStep((int)BOPAlgo_PIOperation.PIOperation_TreatCompsolids)));
         if (HasErrors)
         {
             return;
         }
 
-        BuildResult(ShapeType.CompSolid);
+        BuildResult(ShapeKind.CompositeSolid);
         if (HasErrors)
         {
             return;
@@ -900,7 +900,7 @@ internal partial class BooleanBuilder : BuilderShape
             return;
         }
 
-        BuildResult(ShapeType.Compound);
+        BuildResult(ShapeKind.Compound);
         if (HasErrors)
         {
             return;
@@ -960,7 +960,7 @@ internal partial class BooleanBuilder : BuilderShape
     protected virtual void PostTreat(ProgressRange range)
     {
         int i, nbS;
-        ShapeType type;
+        ShapeKind type;
         IndexedSet<Shape> ma = new(ShapeHasher.Instance);
         if (_paveFiller!.NonDestructive())
         {
@@ -970,7 +970,7 @@ internal partial class BooleanBuilder : BuilderShape
             {
                 ShapeInfo si = _ds.ShapeInfo(i);
                 type = si.ShapeType();
-                if (type == ShapeType.Vertex || type == ShapeType.Edge || type == ShapeType.Face)
+                if (type == ShapeKind.Vertex || type == ShapeKind.Edge || type == ShapeKind.Face)
                 {
                     Shape s = si.Shape();
                     ma.Add(s);

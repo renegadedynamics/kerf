@@ -83,7 +83,7 @@ internal static partial class ChamferMeet
     /// <summary>The result's volume, <paramref name="measured"/> to <paramref name="measuredError"/>, against the expected,
     /// the integrals refined only until that's decided; with the allowance and what the chamfers take off at the last level asked.</summary>
     private static (Verdict Verdict, double Allowed, double Removed) VolumeJudged(Shape input, Face[] faces, List<Band> bands, List<Corner> corners,
-                                                                                  List<Carried> carried, Edge[] chamfered, ChamferSpec[] specs, Face[] referenceFaces,
+                                                                                  List<Carried> carried, Edge[] chamfered, EdgeChamfer[] specs, Face[] referenceFaces,
                                                                                   double tolerance, double near, double measured, double measuredError, double share)
     {
         (double before, double beforeError) = MeasuredVolume(input);
@@ -122,7 +122,7 @@ internal static partial class ChamferMeet
     private readonly record struct VolumeTaken(double Removed, double Area, double Error);
 
     private static VolumeTaken? ExpectedVolume(Shape input, Face[] faces, List<Band> bands, List<Corner> corners, List<Carried> carried,
-                                               Edge[] chamfered, ChamferSpec[] specs, Face[] referenceFaces, double near, int level)
+                                               Edge[] chamfered, EdgeChamfer[] specs, Face[] referenceFaces, double near, int level)
     {
         if (bands.Any(static b => !b.Convex))
         {
@@ -292,7 +292,7 @@ internal static partial class ChamferMeet
     {
         var e1 = new Vector3D(c, p1);
         var e2 = new Vector3D(c, p2);
-        double area = 0.5 * e1.Crossed(e2).Magnitude;
+        double area = 0.5 * e1.Cross(e2).Magnitude;
         Vector3D moment = (e1 + e2) / 3 * area;
         foreach ((Point3D p, Point3D other, Face face) in new[] { (p1, p2, face1), (p2, p1, face2) })
         {

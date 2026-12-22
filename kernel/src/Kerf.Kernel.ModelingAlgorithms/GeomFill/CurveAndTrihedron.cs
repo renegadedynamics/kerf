@@ -35,7 +35,7 @@ internal class CurveAndTrihedron : SurfaceLocationLaw
         _law = trihedron;
         _curve = null;
         _trans = new Matrix3x3();
-        _trans = _trans.WithIdentity();
+        _trans = Matrix3x3.Identity;
         _withTrans = false;
     }
 
@@ -61,7 +61,7 @@ internal class CurveAndTrihedron : SurfaceLocationLaw
     public override void SetTrsf(in Matrix3x3 transfo)
     {
         _trans = transfo;
-        Matrix3x3 aux = new Matrix3x3().WithIdentity();
+        Matrix3x3 aux = Matrix3x3.Identity;
         aux -= _trans;
 
         _withTrans = false; // Au cas ou Trans = I
@@ -280,6 +280,6 @@ internal class CurveAndTrihedron : SurfaceLocationLaw
 
     public override void Rotation(ref Point3D centre)
     {
-        centre = _curve!.Circle().Location;
+        centre = _curve!.Circle().Origin;
     }
 }

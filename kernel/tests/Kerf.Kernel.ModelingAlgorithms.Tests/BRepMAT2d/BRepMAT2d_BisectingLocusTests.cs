@@ -15,7 +15,7 @@ using Xunit.Abstractions;
 
 using static Kerf.Geometry.JoinKind;
 using static Kerf.Engine.Offsets.MedialAxis.MedialSide;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -223,7 +223,7 @@ public class BRepMAT2d_BisectingLocusTests(ITestOutputHelper theOutput)
         (MedialAxisExplorer anExplo, BisectingLocus aLocus, Face aFace) = Compute(LShape);
         LinkTopoBilo aLink = new(anExplo, aLocus);
         IndexedSet<Shape> anEdges = new(ShapeHasher.Instance);
-        Exploration.MapShapes(aFace, ShapeType.Edge, anEdges);
+        Exploration.MapShapes(aFace, ShapeKind.Edge, anEdges);
         int aNb = 0;
         for (int k = 0; k < anEdges.Count; k++)
         {

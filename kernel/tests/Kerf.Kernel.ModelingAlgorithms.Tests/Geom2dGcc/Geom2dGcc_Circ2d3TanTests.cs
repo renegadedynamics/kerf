@@ -20,14 +20,14 @@ public class Geom2dGcc_Circ2d3TanTests
                                                   int theSolutionIndex,
                                                   double theTolerance = 1e-6)
     {
-        Point2D aSolCenter = theSolution.Location;
+        Point2D aSolCenter = theSolution.Origin;
         double aSolRadius = theSolution.Radius;
 
         // Check tangency to each input circle
         for (int i = 1; i <= 3; i++)
         {
             Circle2D aCircle = (i == 1) ? theCircle1 : (i == 2) ? theCircle2 : theCircle3;
-            Point2D aCircCenter = aCircle.Location;
+            Point2D aCircCenter = aCircle.Origin;
             double aCircRadius = aCircle.Radius;
 
             double aDistanceCenters = aSolCenter.DistanceTo(aCircCenter);
@@ -69,7 +69,7 @@ public class Geom2dGcc_Circ2d3TanTests
         Assert.True(theSolution.Radius > 0, $"Solution {theSolutionIndex} should have positive radius");
         Assert.True(theSolution.Radius < theMaxRadius, $"Solution {theSolutionIndex} should have reasonable radius");
 
-        Point2D aCenter = theSolution.Location;
+        Point2D aCenter = theSolution.Origin;
         Assert.True(aCenter.X > theMinX, $"Solution {theSolutionIndex} X coordinate should be reasonable");
         Assert.True(aCenter.X < theMaxX, $"Solution {theSolutionIndex} X coordinate should be reasonable");
         Assert.True(aCenter.Y > theMinY, $"Solution {theSolutionIndex} Y coordinate should be reasonable");
@@ -109,8 +109,8 @@ public class Geom2dGcc_Circ2d3TanTests
         {
             // Solution 1: center(500, 1900), radius=400 - this is actually one of the input circles
             Circle2D aSol1 = aTangentSolver.ThisSolution(1);
-            Assert.Equal(500.0, aSol1.Location.X, 1.0);
-            Assert.Equal(1900.0, aSol1.Location.Y, 1.0);
+            Assert.Equal(500.0, aSol1.Origin.X, 1.0);
+            Assert.Equal(1900.0, aSol1.Origin.Y, 1.0);
             Assert.Equal(400.0, aSol1.Radius, 1.0);
         }
     }
@@ -335,8 +335,8 @@ public class Geom2dGcc_Circ2d3TanTests
         Assert.True(aSolver.IsDone);
         Assert.Equal(1, aSolver.SolutionCount);
         Circle2D aSol = aSolver.ThisSolution(1);
-        Assert.Equal(2.0, aSol.Location.X, 1.0e-9);
-        Assert.Equal(1.5, aSol.Location.Y, 1.0e-9);
+        Assert.Equal(2.0, aSol.Origin.X, 1.0e-9);
+        Assert.Equal(1.5, aSol.Origin.Y, 1.0e-9);
         Assert.Equal(1.5, aSol.Radius, 1.0e-9);
         aSolver.Tangency1(1, out double aSol1, out double aPar1, out Point2D aP1);
         Assert.Equal(anA, aPar1, 1.0e-12);

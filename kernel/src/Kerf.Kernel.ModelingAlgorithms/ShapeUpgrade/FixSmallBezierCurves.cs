@@ -84,7 +84,7 @@ internal class FixSmallBezierCurves : FixSmallCurves
                 return false;
             }
         }
-        if (_face.IsNull)
+        if (_face.IsDefault)
         {
             return true;
         }

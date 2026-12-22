@@ -1,3 +1,4 @@
+using Kerf.Exchange;
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
@@ -17,16 +18,16 @@ using Kerf.Modeling;
 /// </summary>
 public class ClosedMeshTests
 {
-    private static readonly Location Turned = new Pos(7.3, -4.1, 4) * new Rotation(0, 0, 30);
+    private static readonly Placement Turned = Placement.Translation(7.3, -4.1, 4) * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(30));
 
-    private static Part Plate(string pocket, Location at)
+    private static Part Plate(string pocket, Placement at)
     {
-        Part plate = new Pos(0, 0, 2) * new Box(40, 40, 4);
+        Part plate = Placement.Translation(0, 0, 2) * new Box(40, 40, 4);
         Part cut = pocket switch
         {
             "box" => at * new Box(10, 6, 1.2),
             "cylinder" => at * new Cylinder(3, 1.2),
-            _ => Extrude((Sketch)(at * (Sketch)MakeText("58S", 9, "Liberation Sans", fontStyle: Kerf.Fonts.FontStyle.Bold).Value), -0.6).Value,
+            _ => Extrude((Sketch)(at * (Sketch)Text.Make("58S", 9, new ModelTextOptions { Font = "Liberation Sans", FontStyle = Kerf.Fonts.FontStyle.Bold }).Value), -0.6).Value,
         };
         return plate - cut;
     }
@@ -70,7 +71,7 @@ public class ClosedMeshTests
     private static (int Triangles, double Volume) Stl(IShape shape)
     {
         var stream = new MemoryStream();
-        Assert.True(Exporters3D.ExportStl(shape, stream, new StlExportOptions { Ascii = false }).IsSuccess);
+        Assert.True(Exporters3D.ExportStl(shape, stream, ExportTolerances.Stl with { Ascii = false }).IsSuccess);
         byte[] data = stream.ToArray();
         int count = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(80));
         var vertices = new List<(double, double, double)>();
@@ -91,7 +92,7 @@ public class ClosedMeshTests
     private static void AssertClosed3mf(IShape shape, int euler = 2)
     {
         var stream = new MemoryStream();
-        Assert.True(Exporters3D.Export3mf(shape, stream).IsSuccess);
+        Assert.True(Exporters3D.ExportThreeMf(shape, stream).IsSuccess);
         var (vertices, triangles) = Read3mf(stream.ToArray());
         Assert.Equal(0, OpenEdges(triangles));
         Assert.Equal(vertices.Count, vertices.Distinct().Count());              // one vertex per node
@@ -112,7 +113,7 @@ public class ClosedMeshTests
     [InlineData("text", true)]
     public void The_reports_plates_are_closed_in_3mf(string pocket, bool turned)
     {
-        Part plate = Plate(pocket, turned ? Turned : new Pos(0, 0, 4));
+        Part plate = Plate(pocket, turned ? Turned : Placement.Translation(0, 0, 4));
         Assert.True(plate.IsValid);
         AssertClosed3mf(plate);
     }
@@ -120,7 +121,7 @@ public class ClosedMeshTests
     [Fact]
     public void A_part_of_several_solids_is_closed_each()
     {
-        Part two = new Box(10, 10, 10) + Turned * new Pos(20, 0, 0) * new Cylinder(3, 8);
+        Part two = new Box(10, 10, 10) + Turned * Placement.Translation(20, 0, 0) * new Cylinder(3, 8);
         Assert.Equal(2, two.Solids().Count);
         AssertClosed3mf(two, euler: 4);
     }
@@ -145,7 +146,7 @@ public class ClosedMeshTests
         // STL has no indices: a reader joins identical vertices, so a node's copies must round to the same floats
         Part plate = Plate(pocket, Turned);
         var stream = new MemoryStream();
-        Assert.True(Exporters3D.ExportStl(plate, stream, new StlExportOptions { Ascii = false }).IsSuccess);
+        Assert.True(Exporters3D.ExportStl(plate, stream, new StlWriteOptions { Ascii = false }).IsSuccess);
         byte[] data = stream.ToArray();
         int count = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(80));
         var ids = new Dictionary<(float, float, float), int>();
@@ -205,7 +206,7 @@ public class ClosedMeshTests
         // glTF's vertices carry normals, so a crease keeps a vertex per face; but a node's copies are at one position
         Part plate = Plate(pocket, Turned);
         var stream = new MemoryStream();
-        Assert.True(Exporters3D.ExportGltf(plate, stream, new GltfExportOptions { Binary = true }).IsSuccess);
+        Assert.True(Exporters3D.ExportGltf(plate, stream, ExportTolerances.Gltf with { Binary = true }).IsSuccess);
         var primitives = ReadGlb(stream.ToArray());
         var ids = new Dictionary<(float, float, float), int>();
         var triangles = primitives.SelectMany(p => p.Triangles.Select(t => t.Select(i => ids.TryGetValue(p.Positions[i], out int id) ? id : ids[p.Positions[i]] = ids.Count).ToArray()))

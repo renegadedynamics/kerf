@@ -32,7 +32,7 @@ internal sealed class MakeMirror
     public MakeMirror(in Line3D line)
     {
         _theMirror = new GeometryTransformation();
-        _theMirror.SetMirror(new Axis3D(line.Location, line.Direction));
+        _theMirror.SetMirror(new Axis3D(line.Origin, line.Direction));
     }
 
     /// <summary>The symmetry with respect to the axis through Point with direction Direc.</summary>
@@ -53,7 +53,7 @@ internal sealed class MakeMirror
     public MakeMirror(in Plane3D plane)
     {
         _theMirror = new GeometryTransformation();
-        _theMirror.SetMirror(plane.Position.Frame);
+        _theMirror.SetMirror(plane.CoordinateSystem.Frame);
     }
 
     /// <summary>The constructed transformation (frozen).</summary>

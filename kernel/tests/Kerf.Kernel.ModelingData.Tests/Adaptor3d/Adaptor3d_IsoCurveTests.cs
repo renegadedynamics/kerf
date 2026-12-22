@@ -69,7 +69,7 @@ public class Adaptor3d_IsoCurveTests
     {
         "plane" => new TestSurfaceAdaptor(new PlaneSurface(TheAx3), -5, 5, -4, 4),
         "cylinder" => new TestSurfaceAdaptor(new CylindricalSurface(TheAx3, 2.0), 0, 2 * Math.PI, -3, 3),
-        "cone" => new TestSurfaceAdaptor(new ConicalSurface(TheAx3, 0.4, 2.0), 0, 2 * Math.PI, -3, 3),
+        "cone" => new TestSurfaceAdaptor(new ConicalSurface(TheAx3, Angle.FromRadians(0.4), 2.0), 0, 2 * Math.PI, -3, 3),
         "sphere" => new TestSurfaceAdaptor(new SphericalSurface(TheAx3, 2.0)),
         "torus" => new TestSurfaceAdaptor(new ToroidalSurface(TheAx3, 5.0, 1.5)),
         "bspline" => new TestSurfaceAdaptor(MakeBSplineSurface()),
@@ -79,7 +79,7 @@ public class Adaptor3d_IsoCurveTests
     };
 
     private static void SameVec(in Vector3D theExpected, in Vector3D theActual, string theWhat)
-        => Assert.True(theExpected.IsEqual(theActual, 1e-12, 1e-12) || (theExpected - theActual).Magnitude == 0.0,
+        => Assert.True(theExpected.IsEqual(theActual, 1e-12, Angle.FromRadians(1e-12).Radians) || (theExpected - theActual).Magnitude == 0.0,
                        $"{theWhat}: {theExpected} {theActual}");
 
     [Theory]
@@ -194,7 +194,7 @@ public class Adaptor3d_IsoCurveTests
         Assert.Equal(C2, aU.Continuity());
         // The iso-curve's B-spline is the surface's own UIso, and evaluates as the adaptor does
         BSplineCurve3D anIso = aU.BSpline();
-        Assert.Equal(4, anIso.PoleCount);
+        Assert.Equal(4, anIso.ControlPointCount);
         for (int k = 0; k <= 8; k++)
         {
             double t = aU.FirstParameter() + (aU.LastParameter() - aU.FirstParameter()) * k / 8.0;
@@ -223,7 +223,7 @@ public class Adaptor3d_IsoCurveTests
         TestSurfaceAdaptor anExt = MakeSurface("extrusion");
         IsoCurve anEV = new IsoCurve(anExt, IsoV, 1.5);
         Circle3D aC = anEV.Circle();
-        Assert.True(aC.Location.IsEqual(new Point3D(0, 0, 0).Translated(1.5 * new Vector3D(new Direction3D(0.1, 0.2, 1.0))), 1e-12));
+        Assert.True(aC.Origin.IsEqual(new Point3D(0, 0, 0).Translated(1.5 * new Vector3D(new Direction3D(0.1, 0.2, 1.0))), 1e-12));
         EngineAssert.ThrowsAny<global::Kerf.Engine.Foundation.NoSuchObjectException>(() => anEV.Hyperbola());
         EngineAssert.ThrowsAny<global::Kerf.Engine.Foundation.NoSuchObjectException>(() => anEV.Parabola());
     }

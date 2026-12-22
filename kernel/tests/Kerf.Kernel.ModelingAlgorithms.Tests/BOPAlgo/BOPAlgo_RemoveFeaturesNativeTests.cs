@@ -120,7 +120,7 @@ public class BOPAlgo_RemoveFeaturesNativeTests(ITestOutputHelper output)
     {
         BrepTools.Read(out Shape anInput, new StringReader(theCase.ShapeText));
         var aFaces = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(anInput, ShapeType.Face, aFaces);
+        Exploration.MapShapes(anInput, ShapeKind.Face, aFaces);
         Defeaturing aDF = new();
         aDF.SetShape(anInput);
         foreach (int anIndex in theCase.Faces)

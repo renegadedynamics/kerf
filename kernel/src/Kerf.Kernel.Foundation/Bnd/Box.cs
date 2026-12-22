@@ -889,7 +889,7 @@ internal partial struct Box : IEquatable<Box>, ISpatialTreeBox<Box>
             bool xToSet, yToSet;
             Get(out double myXmin, out double myYmin, out double myZmin, out double myXmax, out double myYmax, out double myZmax);
 
-            Xyz loc = l.Location.XYZ();
+            Xyz loc = l.Origin.XYZ();
             Xyz dir = l.Direction.XYZ();
             double dirX = Math.Abs(dir.X());
             double dirY = Math.Abs(dir.Y());

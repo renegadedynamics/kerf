@@ -32,7 +32,7 @@ internal class LegacyWireEdgeSet : BuildShapeSet
 
     /// <summary>A wire/edge set on the face <paramref name="f"/>.</summary>
     public LegacyWireEdgeSet(in Shape f)
-        : base(ShapeType.Vertex)
+        : base(ShapeKind.Vertex)
     {
         _face = ShapeCasts.Face(f);
     }
@@ -44,7 +44,7 @@ internal class LegacyWireEdgeSet : BuildShapeSet
     public override void AddShape(in Shape s)
     {
         bool tocheck = true;
-        bool iswire = s.Type == ShapeType.Wire;
+        bool iswire = s.Type == ShapeKind.Wire;
         if (iswire)
         {
             FaceSurfaceAdaptor bas = new(_face, false);
@@ -73,7 +73,7 @@ internal class LegacyWireEdgeSet : BuildShapeSet
     public override void AddStartElement(in Shape s)
     {
         bool tocheck = true;
-        bool isedge = s.Type == ShapeType.Edge;
+        bool isedge = s.Type == ShapeKind.Edge;
         if (isedge)
         {
             EdgeCurveAdaptor cac = new(ShapeCasts.Edge(s));
@@ -227,7 +227,7 @@ internal class LegacyWireEdgeSet : BuildShapeSet
                         d1EE = d1EE.Reversed();
                     }
 
-                    double cross = d1E.Crossed(d1EE);
+                    double cross = d1E.Cross(d1EE);
                     VertexConnectsEdges(v, e, ee, out Orientation oVE, out _);
 
                     bool t2 = ((cross > 0) && oVE == Reversed) || ((cross < 0) && oVE == Forward);
@@ -264,11 +264,11 @@ internal class LegacyWireEdgeSet : BuildShapeSet
         o1 = Forward;
         o2 = Forward;
         ToolShapeExplorer ex1 = new(), ex2 = new();
-        for (ex1.Init(e1, ShapeType.Vertex); ex1.More(); ex1.Next())
+        for (ex1.Init(e1, ShapeKind.Vertex); ex1.More(); ex1.Next())
         {
             if (v.IsSame(ex1.Current()))
             {
-                for (ex2.Init(e2, ShapeType.Vertex); ex2.More(); ex2.Next())
+                for (ex2.Init(e2, ShapeKind.Vertex); ex2.More(); ex2.Next())
                 {
                     if (v.IsSame(ex2.Current()))
                     {
@@ -323,7 +323,7 @@ internal class LegacyWireEdgeSet : BuildShapeSet
             // (une FORWARD et une REVERSED)
             Orientation oe1 = e1.Orientation;
             Orientation oe2 = e2.Orientation;
-            bool iseq = e1.IsEqual(e2);
+            bool iseq = e1.IsSameAndOriented(e2);
             if ((c1 && c2) && (oe1 == oe2) && (!iseq))
             {
                 resu = VertexConnectsEdges(v, e1, e2, out _, out _);
@@ -355,7 +355,7 @@ internal class LegacyWireEdgeSet : BuildShapeSet
         double parE = Tool.Parameter(V, e);
 
         Curve3D ce = Tool.Curve(e, out Placement loc, out _, out _)!;
-        ce = (Curve3D)ce.Transformed(loc.Transformation);
+        ce = (Curve3D)ce.Transformed(loc.Transform);
 
         ce.D1(parE, out Point3D p3dE, out Vector3D d3dE);
 

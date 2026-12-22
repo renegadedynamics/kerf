@@ -133,7 +133,7 @@ public class HelixGeom_HelixCurveTests
 
         // Check B-spline properties
         Assert.True(aBSpline.Degree <= 8);
-        Assert.True(aBSpline.PoleCount > 0);
+        Assert.True(aBSpline.ControlPointCount > 0);
     }
 
     [Fact]

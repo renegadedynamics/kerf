@@ -134,7 +134,7 @@ internal class CurveSet
             os.Write("\n  Origin :");
         }
 
-        Print(c.Location, os, compact);
+        Print(c.Origin, os, compact);
         if (!compact)
         {
             os.Write("\n  Axis   :");
@@ -167,7 +167,7 @@ internal class CurveSet
             os.Write("\n  Center :");
         }
 
-        Print(c.Location, os, compact);
+        Print(c.Origin, os, compact);
         if (!compact)
         {
             os.Write("\n  Axis   :");
@@ -218,7 +218,7 @@ internal class CurveSet
             os.Write("\n  Center :");
         }
 
-        Print(c.Location, os, compact);
+        Print(c.Origin, os, compact);
         if (!compact)
         {
             os.Write("\n  Axis   :");
@@ -276,7 +276,7 @@ internal class CurveSet
             os.Write("\n  Center :");
         }
 
-        Print(c.Location, os, compact);
+        Print(c.Origin, os, compact);
         if (!compact)
         {
             os.Write("\n  Axis   :");
@@ -300,7 +300,7 @@ internal class CurveSet
             os.Write("\n  Focal  :");
         }
 
-        Out(os, c.Focal);
+        Out(os, c.FocalLength);
         if (!compact)
         {
             os.Write("\n");
@@ -327,7 +327,7 @@ internal class CurveSet
             os.Write("\n  Center :");
         }
 
-        Print(c.Location, os, compact);
+        Print(c.Origin, os, compact);
         if (!compact)
         {
             os.Write("\n  Axis   :");
@@ -475,7 +475,7 @@ internal class CurveSet
         // poles and weights
         int i, degree, nbpoles, nbknots;
         degree = b.Degree;
-        nbpoles = b.PoleCount;
+        nbpoles = b.ControlPointCount;
         nbknots = b.KnotCount;
         if (!compact)
         {

@@ -88,7 +88,7 @@ public class HelixGeom_BuilderHelixCoilTests
         Assert.NotNull(aBSpline);
         // Check B-spline properties
         Assert.True(aBSpline.Degree <= 8);
-        Assert.True(aBSpline.PoleCount > 0);
+        Assert.True(aBSpline.ControlPointCount > 0);
     }
 }
 
@@ -130,9 +130,9 @@ public class HelixGeom_BuilderHelixTests
         Frame3D aTestPosition = new(new Point3D(10.0, 20.0, 30.0), new Direction3D(Direction3D.D.X), new Direction3D(Direction3D.D.Y));
         aBuilder.SetPosition(aTestPosition);
         Frame3D aRetrievedPosition = aBuilder.Position();
-        Assert.True(aRetrievedPosition.Location.IsEqual(aTestPosition.Location, 1e-15));
-        Assert.True(aRetrievedPosition.Direction.IsEqual(aTestPosition.Direction, 1e-15));
-        Assert.True(aRetrievedPosition.XDirection.IsEqual(aTestPosition.XDirection, 1e-15));
+        Assert.True(aRetrievedPosition.Origin.IsEqual(aTestPosition.Origin, 1e-15));
+        Assert.True(aRetrievedPosition.ZDirection.IsNear(aTestPosition.ZDirection, Angle.FromRadians(1e-15)));
+        Assert.True(aRetrievedPosition.XDirection.IsNear(aTestPosition.XDirection, Angle.FromRadians(1e-15)));
     }
 
     [Fact]

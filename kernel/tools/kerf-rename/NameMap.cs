@@ -20,6 +20,10 @@ namespace Kerf.Tools.Rename;
 /// <item><c>param id#name newName</c>: a parameter's name, overriding the rule.</item>
 /// <item><c>alias name newName</c>: a using alias (<c>math_Vector</c>), in code and in MSBuild's Using items.</item>
 /// <item><c>keep id</c>: no rule applies to this symbol (a reported collision, or a reviewer's choice).</item>
+/// <item><c>move id Full.Type.NewName</c>: a static member leaves its type for another, existing one (a diagnostic code
+/// for its area's holder); its declaration moves, or is dropped when the target already has the name.</item>
+/// <item><c>merge id Full.Target</c>: a type's references go to an existing type; its declaration is left to delete by hand.</item>
+/// <item><c>overload id</c>: a member renamed into the name of another member of its type, as an overload, on purpose.</item>
 /// </list>
 /// </remarks>
 internal sealed class NameMap
@@ -52,6 +56,9 @@ internal sealed class NameMap
     public SortedDictionary<string, string> Params { get; } = new(StringComparer.Ordinal);
     public SortedDictionary<string, string> Aliases { get; } = new(StringComparer.Ordinal);
     public SortedSet<string> Keep { get; } = new(StringComparer.Ordinal);
+    public SortedDictionary<string, string> Moves { get; } = new(StringComparer.Ordinal);
+    public SortedDictionary<string, string> Merges { get; } = new(StringComparer.Ordinal);
+    public SortedSet<string> Overloads { get; } = new(StringComparer.Ordinal);
 
     /// <summary>Notes kept with entries, by "kind id", written back after them.</summary>
     public Dictionary<string, string> Notes { get; } = new(StringComparer.Ordinal);
@@ -115,6 +122,15 @@ internal sealed class NameMap
                 case "keep":
                     map.Keep.Add(Need(1));
                     break;
+                case "move":
+                    map.Moves[Need(1)] = Need(2);
+                    break;
+                case "merge":
+                    map.Merges[Need(1)] = Need(2);
+                    break;
+                case "overload":
+                    map.Overloads.Add(Need(1));
+                    break;
                 default:
                     throw new FormatException($"{path}({lineNumber}): unknown entry '{parts[0]}'");
             }
@@ -151,6 +167,16 @@ internal sealed class NameMap
         Section(text, "member", Members);
         Section(text, "property", Properties);
         Section(text, "param", Params);
+        Section(text, "move", Moves);
+        Section(text, "merge", Merges);
+        if (Overloads.Count > 0)
+        {
+            text.AppendLine();
+            foreach (string id in Overloads)
+            {
+                text.AppendLine(WithNote("overload " + id, "overload " + id));
+            }
+        }
         if (Keep.Count > 0)
         {
             text.AppendLine();

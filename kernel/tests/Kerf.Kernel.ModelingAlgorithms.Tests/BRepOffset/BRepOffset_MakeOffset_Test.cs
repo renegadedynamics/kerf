@@ -14,7 +14,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Engine.Offsets.OffsetMode;
 using static Kerf.Geometry.JoinKind;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -106,13 +106,13 @@ public class BRepOffset_MakeOffset_Test
         ThruSections aLoftMaker = new(true, theRuled);
         foreach (Wire aW in theWires)
         {
-            Assert.False(aW.IsNull, "Failed to create wire");
+            Assert.False(aW.IsDefault, "Failed to create wire");
             aLoftMaker.AddWire(aW);
         }
         aLoftMaker.Build();
         Assert.True(aLoftMaker.IsDone, "Failed to create loft");
         Shape aShape = aLoftMaker.Shape();
-        Assert.False(aShape.IsNull, "Loft shape is null");
+        Assert.False(aShape.IsDefault, "Loft shape is null");
         return aShape;
     }
 
@@ -168,7 +168,7 @@ public class BRepOffset_MakeOffset_Test
         }
         Shape aThickShape = aThickMaker.Shape();
         // Note: Shape may be null even if IsDone() is true in some edge cases
-        if (!aThickShape.IsNull)
+        if (!aThickShape.IsDefault)
         {
             Assert.True(new Analyzer(aThickShape).IsValid(), "Thick solid shape is not valid");
         }
@@ -187,7 +187,7 @@ public class BRepOffset_MakeOffset_Test
             return;
         }
         Shape aThickShape = aThickMaker.Shape();
-        if (!aThickShape.IsNull)
+        if (!aThickShape.IsDefault)
         {
             Assert.True(new Analyzer(aThickShape).IsValid(), "Thick solid shape is not valid");
         }
@@ -201,7 +201,7 @@ public class BRepOffset_MakeOffset_Test
         MakeThickSolid? aThickMaker = Thick(aShape, 2.0);
         Assert.NotNull(aThickMaker);
         Assert.True(aThickMaker.IsDone, "ThickSolid on simple ruled solid failed");
-        Assert.False(aThickMaker.Shape().IsNull, "Thick solid shape is null");
+        Assert.False(aThickMaker.Shape().IsDefault, "Thick solid shape is null");
     }
 
     [Fact]
@@ -364,7 +364,7 @@ public class BRepOffsetAPI_MakeThickSolidTest
 {
     private static Face FirstFace(in Shape theShape)
     {
-        Explorer anExp = new(theShape, ShapeType.Face);
+        Explorer anExp = new(theShape, ShapeKind.Face);
         Assert.True(anExp.More());
         return ShapeCasts.Face(anExp.Current());
     }
@@ -392,7 +392,7 @@ public class BRepOffsetAPI_MakeThickSolidTest
         Assert.True(aMaker.IsDone);
 
         Shape aResult = aMaker.Shape();
-        Assert.False(aResult.IsNull);
+        Assert.False(aResult.IsDefault);
         Assert.True(new Analyzer(aResult).IsValid());
     }
 
@@ -413,7 +413,7 @@ public class BRepOffsetAPI_MakeThickSolidTest
         Assert.True(aMaker.IsDone);
 
         Shape aResult = aMaker.Shape();
-        Assert.False(aResult.IsNull);
+        Assert.False(aResult.IsDefault);
         // Hollowed box must have less volume than the original solid.
         Assert.True(Volume(aResult) < anOrigVolume);
     }
@@ -432,7 +432,7 @@ public class BRepOffsetAPI_MakeThickSolidTest
         Assert.True(aMaker.IsDone);
 
         Shape aResult = aMaker.Shape();
-        Assert.False(aResult.IsNull);
+        Assert.False(aResult.IsDefault);
         Assert.True(new Analyzer(aResult).IsValid());
     }
 
@@ -456,7 +456,7 @@ public class BRepOffsetAPI_MakeThickSolidTest
         Assert.True(aMaker.IsDone);
 
         Shape aResult = aMaker.Shape();
-        Assert.False(aResult.IsNull);
+        Assert.False(aResult.IsDefault);
         // A planar face of area A thickened by offset d produces volume approximately A*d.
         Assert.True(Math.Abs(Volume(aResult)) > aFaceArea * anOffset * 0.5);
     }

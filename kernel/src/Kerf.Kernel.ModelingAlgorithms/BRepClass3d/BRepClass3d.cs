@@ -31,7 +31,7 @@ internal static class BRepClass3d
         var bb = new BrepBuilder();
         var sc = new SolidClassifier();
         //
-        if (aSolid.IsNull)
+        if (aSolid.IsDefault)
         {
             return dummy;
         }
@@ -45,7 +45,7 @@ internal static class BRepClass3d
         for (it.Initialize(aSolid); it.More(); it.Next())
         {
             Shape sx = it.Value();
-            if (sx.Type == ShapeType.Shell)
+            if (sx.Type == ShapeKind.Shell)
             {
                 shell = ShapeCasts.Shell(sx);
                 shellCounter++;
@@ -69,7 +69,7 @@ internal static class BRepClass3d
         for (it.Initialize(aSolid); it.More(); it.Next())
         {
             Shape sx = it.Value();
-            if (sx.Type == ShapeType.Shell)
+            if (sx.Type == ShapeKind.Shell)
             {
                 shell = ShapeCasts.Shell(sx);
                 if (!IsInternal(shell))

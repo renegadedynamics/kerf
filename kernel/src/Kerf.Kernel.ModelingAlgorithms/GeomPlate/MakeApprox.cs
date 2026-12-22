@@ -296,7 +296,7 @@ internal class MakeApprox
                 {
                     //    a l'ordre 1
                     _plate.D1(p2d.X(), p2d.Y(), out pp, out v1h, out v2h);
-                    v3h = v1h ^ v2h;
+                    v3h = v1h.Cross(v2h);
                     Xyz p3d = new Xyz(v3h.X, v3h.Y, v3h.Z);
                     seq3d.Append(p3d);
                 }

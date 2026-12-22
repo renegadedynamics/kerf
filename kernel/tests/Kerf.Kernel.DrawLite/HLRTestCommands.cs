@@ -142,7 +142,7 @@ internal static class HLRTestCommands
         }
         string name = a.Count > 2 ? a[2] : "";
         Shape S = theDI.GetShape(name);
-        if (S.IsNull)
+        if (S.IsDefault)
         {
             di.Append(name).Append(" is not a shape.\n");
             return 1;
@@ -213,7 +213,7 @@ internal static class HLRTestCommands
             di.Append(name2).Append(" is not an OutLiner.\n");
             return 1;
         }
-        if (HS.OutLinedShape().IsNull)
+        if (HS.OutLinedShape().IsDefault)
         {
             di.Append(name2).Append(" has no OutLinedShape.\n");
             return 1;
@@ -250,7 +250,7 @@ internal static class HLRTestCommands
             if (HS is null)
             {
                 Shape S = theDI.GetShape(name);
-                if (S.IsNull)
+                if (S.IsDefault)
                 {
                     di.Append(name).Append(" is not an OutLiner and not a shape.\n");
                     return 1;
@@ -314,7 +314,7 @@ internal static class HLRTestCommands
         }
         HlrToShape HS = new(Hider(theDI));
 
-        if (S.IsNull)
+        if (S.IsDefault)
         {
             V = HS.VCompound();
             V1 = HS.Rg1LineVCompound();
@@ -344,7 +344,7 @@ internal static class HLRTestCommands
             [("vl", V), ("v1l", V1), ("vnl", VN), ("vol", VO), ("vil", VI), ("hl", H), ("h1l", H1), ("hnl", HN), ("hol", HO), ("hil", HI)];
         foreach ((string aName, Shape aShape) in aResults)
         {
-            if (!aShape.IsNull)
+            if (!aShape.IsDefault)
             {
                 theDI.SetShape(aName, aShape);
             }
@@ -356,7 +356,7 @@ internal static class HLRTestCommands
     private static ReflectLines? MakeReflector(DrawInterpreter theDI, IReadOnlyList<string> a, bool theEye)
     {
         Shape aShape = theDI.GetShape(a[2]);
-        if (aShape.IsNull)
+        if (aShape.IsDefault)
         {
             return null;
         }
@@ -420,7 +420,7 @@ internal static class HLRTestCommands
             Reflector.GetCompoundOf3dEdges(TypeOfResultingEdge.OutLine, true, theIn3d),
             Reflector.GetCompoundOf3dEdges(TypeOfResultingEdge.Rg1Line, true, theIn3d),
         ];
-        theDI.SetShape(a[1], Builder.MakeCompound(aParts.Where(s => !s.IsNull).ToArray()));
+        theDI.SetShape(a[1], Builder.MakeCompound(aParts.Where(s => !s.IsDefault).ToArray()));
         return 0;
     }
 
@@ -442,7 +442,7 @@ internal static class HLRTestCommands
 
         bool Ok;
         Shape S = theDI.GetShape(a[1]);
-        if (S.IsNull)
+        if (S.IsDefault)
         {
             return 1;
         }
@@ -504,7 +504,7 @@ internal sealed class DrawHlrProjector(in AlgorithmProjector theProjector) : Dra
         }
         Transform3D aTransformation = Projector.Transformation();
         Xyz aTranslationVector = aTransformation.TranslationXyz();
-        Matrix3x3 aMatrix = aTransformation.VectorialPart;
+        Matrix3x3 aMatrix = aTransformation.LinearPart;
         for (int r = 1; r <= 3; r++)
         {
             for (int c = 1; c <= 3; c++)

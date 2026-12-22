@@ -97,7 +97,7 @@ internal class SolidFixer : RootFixer
         for (int i = 1; i <= aSeqShells.Length(); i++)
         {
             Shell shell1   = ShapeCasts.Shell(aSeqShells.Value(i));
-            var          expEdges = new Explorer(shell1, ShapeType.Edge);
+            var          expEdges = new Explorer(shell1, ShapeKind.Edge);
             if (!Tool.IsClosed(shell1) || !expEdges.More())
             {
                 continue;
@@ -165,7 +165,7 @@ internal class SolidFixer : RootFixer
                     Containment pointstatus = Unknown;
                     int          numon       = 0;
                     var          amapVert    = new IndexedSet<Shape>(ShapeHasher.Instance);
-                    for (var expVert = new Explorer(shell2, ShapeType.Vertex); expVert.More() && amapVert.Count < 10;
+                    for (var expVert = new Explorer(shell2, ShapeKind.Vertex); expVert.More() && amapVert.Count < 10;
                          expVert.Next())
                     {
                         amapVert.Add(expVert.Current());
@@ -250,7 +250,7 @@ internal class SolidFixer : RootFixer
     {
         var  seqShells = new NCollection_Sequence<Shape>();
         bool isDone     = false;
-        for (var expShell = new Explorer(shape, ShapeType.Shell); expShell.More(); expShell.Next())
+        for (var expShell = new Explorer(shape, ShapeKind.Shell); expShell.More(); expShell.Next())
         {
             seqShells.Append(expShell.Current());
         }
@@ -262,7 +262,7 @@ internal class SolidFixer : RootFixer
         for (int i = 0; i < mapShellHoles.Count; ++i)
         {
             Shell shell    = ShapeCasts.Shell(mapShellHoles.KeyAt(i));
-            var          expEdges = new Explorer(shell, ShapeType.Edge);
+            var          expEdges = new Explorer(shell, ShapeKind.Edge);
             if (!Tool.IsClosed(shell) || !expEdges.More())
             {
                 shellSolid.Add(shell, shell);
@@ -329,7 +329,7 @@ internal class SolidFixer : RootFixer
         }
         // Creation of compsolid from shells containing shared faces.
         var mapFaceShells = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(shape, ShapeType.Face, ShapeType.Shell, mapFaceShells);
+        Exploration.MapShapesAndAncestors(shape, ShapeKind.Face, ShapeKind.Shell, mapFaceShells);
         for (int i = 0; i < mapFaceShells.Count; i++)
         {
             NCollection_List<Shape> lshells = mapFaceShells.ValueAt(i);
@@ -337,17 +337,17 @@ internal class SolidFixer : RootFixer
             {
                 continue;
             }
-            var compSolid = new CompSolid();
+            var compSolid = new CompositeSolid();
             var b         = new BrepBuilder();
             b.MakeCompSolid(ref compSolid);
-            isDone = (shape.Type != ShapeType.CompSolid || isDone);
+            isDone = (shape.Type != ShapeKind.CompositeSolid || isDone);
             int nbSol = 0;
             for (var lItSh = new NCollection_List<Shape>.Iterator(lshells); lItSh.More(); lItSh.Next())
             {
                 if (shellSolid.ContainsKey(lItSh.Value()))
                 {
                     Shape aShape  = shellSolid.GetValue(lItSh.Value());
-                    var          expSol = new Explorer(aShape, global::Kerf.Topology.ShapeType.Solid);
+                    var          expSol = new Explorer(aShape, global::Kerf.Topology.ShapeKind.Solid);
                     for (; expSol.More(); expSol.Next())
                     {
                         b.Add(compSolid, expSol.Current());
@@ -415,7 +415,7 @@ internal class SolidFixer : RootFixer
 
         // Calculate number of underlying shells
         int nbShells = 0;
-        for (var expSh = new Explorer(s, ShapeType.Shell); expSh.More(); expSh.Next())
+        for (var expSh = new Explorer(s, ShapeKind.Shell); expSh.More(); expSh.Next())
         {
             nbShells++;
         }
@@ -429,7 +429,7 @@ internal class SolidFixer : RootFixer
             using var psFixShell = new ProgressScope(ps.Next(), "Fixing shell", nbShells);
 
             // Fix shell by shell using ShapeFix_Shell tool
-            for (var expSh = new Explorer(s, ShapeType.Shell); expSh.More() && psFixShell.More(); expSh.Next())
+            for (var expSh = new Explorer(s, ShapeKind.Shell); expSh.More() && psFixShell.More(); expSh.Next())
             {
                 Shape sh = expSh.Current();
 
@@ -462,7 +462,7 @@ internal class SolidFixer : RootFixer
         if (NbShells == 1)
         {
             Shape tmpShape = context.InternalApply(_shape);
-            var          exp     = new Explorer(tmpShape, ShapeType.Shell);
+            var          exp     = new Explorer(tmpShape, ShapeKind.Shell);
             bool         isClosed = false;
             if (exp.More())
             {
@@ -471,12 +471,12 @@ internal class SolidFixer : RootFixer
                 Compound c1     = sfb.InternalGetClosedWires();
                 Compound c2     = sfb.InternalGetOpenWires();
                 int             numedge = 0;
-                var             exp1   = new Explorer(c1, ShapeType.Edge);
+                var             exp1   = new Explorer(c1, ShapeKind.Edge);
                 for (; exp1.More(); exp1.Next())
                 {
                     numedge++;
                 }
-                for (exp1.Init(c2, ShapeType.Edge); exp1.More(); exp1.Next())
+                for (exp1.Init(c2, ShapeKind.Edge); exp1.More(); exp1.Next())
                 {
                     numedge++;
                 }
@@ -488,11 +488,11 @@ internal class SolidFixer : RootFixer
             {
                 var          itersh = new Iterator(tmpShape);
                 Shell shell = new();
-                if (itersh.More() && itersh.Value().Type == ShapeType.Shell)
+                if (itersh.More() && itersh.Value().Type == ShapeKind.Shell)
                 {
                     shell = ShapeCasts.Shell(itersh.Value());
                 }
-                if (!shell.IsNull)
+                if (!shell.IsDefault)
                 {
                     Solid sol = InternalSolidFromShell(shell);
                     if (global::Kerf.Engine.Healing.Extend.ShapeExtend.DecodeStatus(_status, ExtendStatus.DONE2))
@@ -523,7 +523,7 @@ internal class SolidFixer : RootFixer
                 if (mapSolids.Count == 1)
                 {
                     Shape resSol = mapSolids[0];
-                    if (resShape.Type == ShapeType.Shell && _createOpenSolidMode)
+                    if (resShape.Type == ShapeKind.Shell && _createOpenSolidMode)
                     {
                         var solid = new Solid();
                         var B     = new BrepBuilder();
@@ -534,7 +534,7 @@ internal class SolidFixer : RootFixer
                     else
                     {
                         _solid = resSol;
-                        if (resSol.Type == ShapeType.Shell)
+                        if (resSol.Type == ShapeKind.Shell)
                         {
                             SendFail(new Msg("FixAdvSolid.FixShell.MSG10")); // Solid can not be created from open shell.
                         }
@@ -551,7 +551,7 @@ internal class SolidFixer : RootFixer
                     for (int i = 1; (i <= mapSolids.Count) && (psCreatingSolid.More()); i++, psCreatingSolid.Next())
                     {
                         Shape resSh = mapSolids[i - 1];
-                        if (resShape.Type == ShapeType.Shell && _createOpenSolidMode)
+                        if (resShape.Type == ShapeKind.Shell && _createOpenSolidMode)
                         {
                             resSh.Closed(false);
                             var solid = new Solid();
@@ -560,7 +560,7 @@ internal class SolidFixer : RootFixer
                             b.Add(solid, resSh);
                             resSh = solid;
                         }
-                        else if (resShape.Type == ShapeType.Shell)
+                        else if (resShape.Type == ShapeKind.Shell)
                         {
                             SendFail(new Msg("FixAdvSolid.FixShell.MSG10")); // Solid can not be created from open shell.
                         }

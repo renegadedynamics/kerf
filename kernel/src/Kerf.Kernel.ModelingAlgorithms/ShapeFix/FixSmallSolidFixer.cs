@@ -62,16 +62,16 @@ internal class FixSmallSolidFixer : RootFixer
     // Check if an input shape is valid
     private static bool IsValidInput(in Shape shape)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return false;
         }
 
         switch (shape.Type)
         {
-            case ShapeType.Compound:
-            case ShapeType.CompSolid:
-            case ShapeType.Solid:
+            case ShapeKind.Compound:
+            case ShapeKind.CompositeSolid:
+            case ShapeKind.Solid:
                 return true;
             default:
                 return false;
@@ -95,7 +95,7 @@ internal class FixSmallSolidFixer : RootFixer
         }
 
         // Find and remove all small solids
-        var solidIter = new Explorer(shape, ShapeType.Solid);
+        var solidIter = new Explorer(shape, ShapeKind.Solid);
         for (; solidIter.More(); solidIter.Next())
         {
             Shape solid = solidIter.Current();
@@ -180,7 +180,7 @@ internal class FixSmallSolidFixer : RootFixer
         for (; shellIter.More(); shellIter.Next())
         {
             Shape shell = shellIter.Value();
-            if (shell.Type != ShapeType.Shell)
+            if (shell.Type != ShapeKind.Shell)
             {
                 continue;
             }
@@ -189,7 +189,7 @@ internal class FixSmallSolidFixer : RootFixer
             for (; faceIter.More(); faceIter.Next())
             {
                 Shape face = faceIter.Value();
-                if (face.Type != ShapeType.Face)
+                if (face.Type != ShapeKind.Face)
                 {
                     continue;
                 }
@@ -220,7 +220,7 @@ internal class FixSmallSolidFixer : RootFixer
         for (; shellIter.More(); shellIter.Next())
         {
             Shape solidShell = shellIter.Value();
-            if (solidShell.Type != ShapeType.Shell)
+            if (solidShell.Type != ShapeKind.Shell)
             {
                 continue;
             }
@@ -231,7 +231,7 @@ internal class FixSmallSolidFixer : RootFixer
             for (; faceIter.More(); faceIter.Next())
             {
                 Shape face = faceIter.Value();
-                if (face.Type != ShapeType.Face)
+                if (face.Type != ShapeKind.Face)
                 {
                     continue;
                 }
@@ -315,7 +315,7 @@ internal class FixSmallSolidFixer : RootFixer
                 Shape face = faceIter.Value();
 
                 // non-face element in a shell - just add it to the new shell
-                if (face.Type != ShapeType.Face)
+                if (face.Type != ShapeKind.Face)
                 {
                     builder.Add(newShell, face);
                     continue;
@@ -385,7 +385,7 @@ internal class FixSmallSolidFixer : RootFixer
         builder.MakeCompound(ref compound);
 
         // Add the base shell to the compound
-        if (!baseShell.IsNull)
+        if (!baseShell.IsDefault)
         {
             builder.Add(compound, baseShell);
         }
@@ -423,7 +423,7 @@ internal class FixSmallSolidFixer : RootFixer
         // but not shared between two non-small solids
         var smallSolids = new NCollection_List<Shape>();
         var mapFacesToShells = new Dictionary<Shape, Shape>(ShapeHasher.Instance);
-        var solidIter = new Explorer(shape, ShapeType.Solid);
+        var solidIter = new Explorer(shape, ShapeKind.Solid);
         for (; solidIter.More(); solidIter.Next())
         {
             Shape solid = solidIter.Current();

@@ -8,7 +8,7 @@ using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 using static Kerf.Kernel.ModelingAlgorithms.Tests.EdgeIntersectorRecordings;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
@@ -34,7 +34,7 @@ public class IntTools_EdgeIntersectorTests
         Assert.True(anEE.IsDone);
         Assert.Equal(1, anEE.CommonParts().Length());
         CommonPrt aCP = anEE.CommonParts().Value(1);
-        Assert.Equal(ShapeType.Vertex, aCP.Type());
+        Assert.Equal(ShapeKind.Vertex, aCP.Type());
         Assert.Equal(1.0, aCP.VertexParameter1(), 1e-12);
         Assert.Equal(1.0, aCP.VertexParameter2(), 1e-12);
     }
@@ -46,7 +46,7 @@ public class IntTools_EdgeIntersectorTests
         anEE.Perform();
         Assert.Equal(1, anEE.CommonParts().Length());
         CommonPrt aCP = anEE.CommonParts().Value(1);
-        Assert.Equal(global::Kerf.Topology.ShapeType.Edge, aCP.Type());
+        Assert.Equal(global::Kerf.Topology.ShapeKind.Edge, aCP.Type());
         aCP.Range1(out double f, out double l);
         Assert.Equal(1.0, f, 1e-12);
         Assert.Equal(2.0, l, 1e-12);
@@ -78,7 +78,7 @@ public class IntTools_EdgeIntersectorTests
         Assert.Equal(2, anEE.CommonParts().Length());
         foreach (CommonPrt aCP in anEE.CommonParts())
         {
-            Assert.Equal(ShapeType.Vertex, aCP.Type());
+            Assert.Equal(ShapeKind.Vertex, aCP.Type());
             Assert.True(aCP.Edge1().IsSame(aLine)); // the edges are swapped inside, not in the common parts
             Point3D aP = Tool.Curve(aLine, out _, out _)!.Value(aCP.VertexParameter1());
             Assert.Equal(1.0, Math.Sqrt(aP.X * aP.X + aP.Y * aP.Y), 1e-6);
@@ -89,10 +89,10 @@ public class IntTools_EdgeIntersectorTests
     public void EdgeFace_LineThroughPlane_GivesOneVertex_LineInPlane_GivesTheEdge()
     {
         global::Kerf.Topology.Face aF = PlaneFace(5);
-        foreach ((global::Kerf.Topology.Edge E, ShapeType Type, double Param) in new[]
+        foreach ((global::Kerf.Topology.Edge E, ShapeKind Type, double Param) in new[]
                  {
-                     (Segment(1, 1, -1, 1, 1, 3), ShapeType.Vertex, 1.0),
-                     (Segment(-1, 0, 0, 3, 0, 0), global::Kerf.Topology.ShapeType.Edge, 0.0),
+                     (Segment(1, 1, -1, 1, 1, 3), ShapeKind.Vertex, 1.0),
+                     (Segment(-1, 0, 0, 3, 0, 0), global::Kerf.Topology.ShapeKind.Edge, 0.0),
                  })
         {
             EdgeFace anEF = new();
@@ -105,7 +105,7 @@ public class IntTools_EdgeIntersectorTests
             Assert.Equal(0, anEF.ErrorStatus());
             Assert.Equal(1, anEF.CommonParts().Length());
             Assert.Equal(Type, anEF.CommonParts().Value(1).Type());
-            if (Type == ShapeType.Vertex)
+            if (Type == ShapeKind.Vertex)
             {
                 Assert.Equal(Param, anEF.CommonParts().Value(1).VertexParameter1(), 1e-9);
             }
@@ -124,7 +124,7 @@ public class IntTools_EdgeIntersectorTests
     [Fact]
     public void BeanFace_CircleOnCylinder_IsCoincident_LineMissingSphere_IsEmpty()
     {
-        global::Kerf.Topology.Face aCyl = ShapeCasts.Face(new Explorer(new ApiMakeCylinder(1, 2).Shape(), global::Kerf.Topology.ShapeType.Face).Current());
+        global::Kerf.Topology.Face aCyl = ShapeCasts.Face(new Explorer(new ApiMakeCylinder(1, 2).Shape(), global::Kerf.Topology.ShapeKind.Face).Current());
         global::Kerf.Topology.Edge aCircle = new MakeEdge(new Circle3D(new Frame3D(new Point3D(0, 0, 1), new Direction3D(0, 0, 1)), 1.0)).Edge();
         BeanFaceIntersector aBF = new(aCircle, aCyl);
         Tool.Range(aCircle, out double f, out double l);
@@ -138,7 +138,7 @@ public class IntTools_EdgeIntersectorTests
         aBF.Result(aCopy);
         Assert.Equal(1, aCopy.Length());
 
-        global::Kerf.Topology.Face aSph = ShapeCasts.Face(new Explorer(new MakeSphere(1).Shape(), global::Kerf.Topology.ShapeType.Face).Current());
+        global::Kerf.Topology.Face aSph = ShapeCasts.Face(new Explorer(new MakeSphere(1).Shape(), global::Kerf.Topology.ShapeKind.Face).Current());
         global::Kerf.Topology.Edge aLine = Segment(-3, 2, 0, 3, 2, 0);
         BeanFaceIntersector aBF2 = new(aLine, aSph);
         aBF2.SetBeanParameters(0, 6);
@@ -161,7 +161,7 @@ public class IntTools_EdgeIntersectorTests
     public void BeanFace_EdgeBesideANarrowSplineStrip_IsToldApart_OrGivesUpItsLocalisation(double theGap, double theWidth, bool isRational)
     {
         Vector3D anAlong = new(0.6, 0.5, Math.Sqrt(0.39)), anAcross = new Vector3D(0.5, -0.6, 0).Normalized();
-        Vector3D aNormal = anAlong.Crossed(anAcross).Normalized();
+        Vector3D aNormal = anAlong.Cross(anAcross).Normalized();
         Point3D At(double theLength, double theSide, double theHeight)
         {
             Vector3D aP = (anAlong * theLength) + (anAcross * theSide) + (aNormal * theHeight);

@@ -16,7 +16,7 @@ public class SampleSeparationTests
 {
     private static readonly Vector3D Along = new(0.6, 0.5, Math.Sqrt(0.39));
     private static readonly Vector3D Across = new Vector3D(0.5, -0.6, 0).Normalized();
-    private static readonly Vector3D Up = Along.Crossed(Across).Normalized();
+    private static readonly Vector3D Up = Along.Cross(Across).Normalized();
 
     // Askew to the axes, as the boxes it replaces are worst at
     private static Point3D At(double theAlong, double theAcross, double theUp)
@@ -90,7 +90,7 @@ public class SampleSeparationTests
             Point3D aP = theCurve.EvalD0(t0 + ((t1 - t0) * k / OnCurve));
             foreach (Point3D aQ in aGrid)
             {
-                aLeast = Math.Min(aLeast, aP.SquareDistanceTo(aQ));
+                aLeast = Math.Min(aLeast, aP.DistanceSquaredTo(aQ));
             }
         }
         return Math.Sqrt(aLeast);
@@ -173,7 +173,7 @@ public class SampleSeparationTests
                 {
                     continue;
                 }
-                Vector3D aSide = aTangent.Crossed(aBend.Normalized());
+                Vector3D aSide = aTangent.Cross(aBend.Normalized());
                 Point3D[] aPoles = new Point3D[16];
                 for (int i = 0; i < 4; i++)
                 {
@@ -323,7 +323,7 @@ public class SampleSeparationTests
         double[] aWeights = new double[56];
         Array.Fill(aWeights, 1.0);
         aWeights[20] = 2.0;
-        BSplineSurface aRational = new(aWavy.Poles, [0.0, 1, 2, 3, 4], [0.0, 1, 2, 4, 7, 8], [4, 1, 1, 1, 4], [4, 1, 1, 1, 1, 4], 3, 3,
+        BSplineSurface aRational = new(aWavy.ControlPoints, [0.0, 1, 2, 3, 4], [0.0, 1, 2, 4, 7, 8], [4, 1, 1, 1, 4], [4, 1, 1, 1, 1, 4], 3, 3,
                                        false, false, new Grid<double>(aWeights, 7, 8));
         Assert.False(Of(aFar, aRational, out _, out _).Apart(aFirst, aLast, 0, 1, 0, 1, 1e-3));
         Assert.False(Of(aFar, new OffsetSurface(aWavy, 0.01), out _, out _).Apart(aFirst, aLast, 0, 1, 0, 1, 1e-3));
@@ -386,7 +386,7 @@ public class SampleSeparationTests
             Point3D aP = theCurve.EvalD0(t0 + ((t1 - t0) * k / OnCurve));
             foreach (Point3D aQ in aGrid)
             {
-                aLeast = Math.Min(aLeast, aP.SquareDistanceTo(aQ));
+                aLeast = Math.Min(aLeast, aP.DistanceSquaredTo(aQ));
             }
         }
         return Math.Sqrt(aLeast);

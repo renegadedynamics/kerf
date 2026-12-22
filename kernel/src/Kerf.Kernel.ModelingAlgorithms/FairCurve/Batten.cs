@@ -352,7 +352,7 @@ internal class Batten
         // Definition of constraints of interpolation
         NCollection_Array1<Xy> aDelta = new(1, l);
         Vector2D vOld = new(_oldP1, _oldP2), vNew = new(-(_oldP1.XY() + deltaP1.XY()) + (_oldP2.XY() + deltaP2.XY()));
-        double dAngleRef = vNew.AngleTo(vOld);
+        double dAngleRef = vNew.AngleRadiansTo(vOld);
 
         aDelta[1] = deltaP1.XY();
         kk = 2;
@@ -422,8 +422,8 @@ internal class Batten
 
         // Angles corresponding to axis ox
 
-        angle1 = ox.AngleTo(p1P2) + alph1;
-        angle2 = -ox.AngleTo(p1P2) + alph2;
+        angle1 = ox.AngleRadiansTo(p1P2) + alph1;
+        angle2 = -ox.AngleRadiansTo(p1P2) + alph2;
 
         // Calculation of the length of sliding (imposed or initial);
 
@@ -492,7 +492,7 @@ internal class Batten
             {
                 Vector2D tangente = new(_poles.Value(_poles.Lower() + 1).Coord()
                                         - _poles.Value(_poles.Lower()).Coord());
-                _oldAngle1 = p1P2.AngleTo(tangente);
+                _oldAngle1 = p1P2.AngleRadiansTo(tangente);
             }
             else
             {
@@ -503,7 +503,7 @@ internal class Batten
             {
                 Vector2D tangente = new(_poles.Value(_poles.Upper()).Coord()
                                         - _poles.Value(_poles.Upper() - 1).Coord());
-                _oldAngle2 = (-tangente).AngleTo(-p1P2);
+                _oldAngle2 = (-tangente).AngleRadiansTo(-p1P2);
             }
             else
             {
@@ -841,7 +841,7 @@ internal class Batten
     private void Angles(in Point2D p1, in Point2D p2)
     {
         Vector2D vOld = new(_newP1, _newP2), vNew = new(p1, p2);
-        double dangle = vOld.AngleTo(vNew);
+        double dangle = vOld.AngleRadiansTo(vNew);
         _newAngle1 -= dangle;
         _newAngle2 += dangle;
     }

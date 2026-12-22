@@ -44,10 +44,10 @@ internal sealed class CylinderGrid : GeomGridEvalGrid.ISurfaceEvaluator
     private Data ExtractData()
     {
         Cylinder3D cyl = _geom!.Cylinder;
-        Point3D center = cyl.Location;
-        Direction3D xDir = cyl.Position.XDirection;
-        Direction3D yDir = cyl.Position.YDirection;
-        Direction3D zDir = cyl.Position.Direction;
+        Point3D center = cyl.Origin;
+        Direction3D xDir = cyl.CoordinateSystem.XDirection;
+        Direction3D yDir = cyl.CoordinateSystem.YDirection;
+        Direction3D zDir = cyl.CoordinateSystem.ZDirection;
         return new Data
         {
             CX = center.X,

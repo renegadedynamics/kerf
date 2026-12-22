@@ -383,7 +383,7 @@ internal class FrameworkReader
         bool nonNullShapeAdded = false;
         foreach (Shape currShape in _theshapes)
         {
-            if (!currShape.IsNull)
+            if (!currShape.IsDefault)
             {
                 builder.Add(result, currShape);
                 nonNullShapeAdded = true;

@@ -18,7 +18,7 @@ while (dragging)
 ```
 
 - **`ConstrainedSketch.Solve(SketchSolveOptions options)`** solves as `Solve()` does, with the points in
-  `options.Drag` pulled towards their targets. `SketchSolveOptions` is an immutable record; with no drags it is
+  `options.Drags` pulled towards their targets. `SketchSolveOptions` is an immutable record; with no drags it is
   `Solve()`, bit for bit.
 - **`SketchDrag(string Point, Point2D Target)`**: the point, named as everywhere (`"top.start"`, `"arc1.center"`, a point
   entity's id), and where it is pulled to, in the sketch's plane.
@@ -33,7 +33,7 @@ while (dragging)
    moves of every coordinate, as in `Solve()`), with the dragged points held where 1 put them.
 
 A point the constraints hold doesn't move, and the solve still succeeds: a drag is not a constraint. It never makes a
-sketch fail, and it isn't in `Residuals` or `MaxResidual`. A sketch that fails without the drag (constraints that
+sketch fail, and it isn't in `Residuals` or `MaximumResidual`. A sketch that fails without the drag (constraints that
 conflict, a sketch that can't be solved) fails with it, as `Solve()` would.
 
 If the sketch doesn't hold where the frame begins (a drawing never solved, or a dimension just changed), it is first

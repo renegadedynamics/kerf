@@ -40,7 +40,7 @@ for f in $conflicts; do
   esac
 done
 if git diff --name-only --diff-filter=U | grep -q .; then echo "Stopping: resolve the code conflicts by hand."; exit 2; fi
-perl "$S/renumber.pl" kernel
+perl "$S/renumber.pl" kernel || { echo "Stopping: renumber.pl refused (above); merge left uncommitted."; exit 2; }
 note="Decisions renumbered into sequence."
 # Runs the suites the merge's change can affect (choose-suites.pl: from the paths it changes and the project graph), or
 # all of them with --all or when the choice says so; prints the choice, dotnet's output and the suites it ran

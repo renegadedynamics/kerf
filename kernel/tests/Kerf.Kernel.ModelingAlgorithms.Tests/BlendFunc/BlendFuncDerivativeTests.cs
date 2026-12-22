@@ -288,13 +288,13 @@ public class BlendFuncDerivativeTests
             math_Vector X = aRoot.Root();
             S1.D1(X[1], X[2], out Point3D aP1, out Vector3D aU1, out Vector3D aV1);
             S2.D1(X[3], X[4], out Point3D aP2, out Vector3D aU2, out Vector3D aV2);
-            Vector3D aN1 = aU1.Crossed(aV1).Normalized(), aN2 = aU2.Crossed(aV2).Normalized();
+            Vector3D aN1 = aU1.Cross(aV1).Normalized(), aN2 = aU2.Cross(aV2).Normalized();
             // The centre on both normals at the radius.
             bool Centre(math_Vector theX, double theRadius, out Point3D theCentre)
             {
                 S1.D1(theX[1], theX[2], out Point3D aQ1, out Vector3D aDu1, out Vector3D aDv1);
                 S2.D1(theX[3], theX[4], out Point3D aQ2, out Vector3D aDu2, out Vector3D aDv2);
-                Vector3D aM1 = aDu1.Crossed(aDv1).Normalized(), aM2 = aDu2.Crossed(aDv2).Normalized();
+                Vector3D aM1 = aDu1.Cross(aDv1).Normalized(), aM2 = aDu2.Cross(aDv2).Normalized();
                 Vector3D aC1 = new Vector3D(aQ1.XYZ()), aC2 = new Vector3D(aQ2.XYZ());
                 theCentre = default;
                 bool aHas = false;
@@ -362,7 +362,7 @@ public class BlendFuncDerivativeTests
                 continue;
             }
 
-            Vector3D aAxis = aN1.Crossed(aN2);
+            Vector3D aAxis = aN1.Cross(aN2);
             if (aAxis.Magnitude < 1.0e-6)
             {
                 continue;

@@ -24,9 +24,9 @@ public class SweepFramesTests
     public void The_default_falls_back_on_another_frame_says_so_and_gives_a_valid_result()
     {
         var (section, spine) = Issue1630();
-        Result<Built<Shape>> swept = Sweeps.Sweep(section, spine);
+        Result<ShapeWithHistory<Shape>> swept = Sweeps.Sweep(section, spine);
         Assert.True(swept.IsSuccess, swept.ToString());
-        Diagnostic warning = Assert.Single(swept.Diagnostics, d => d.Code == Sweeps.SweptWithFrenet);
+        Diagnostic warning = Assert.Single(swept.Diagnostics, d => d.Code == ConstructionDiagnostics.SweptWithFrenet);
         Assert.False(warning.IsError);
         Assert.Contains("the Frenet frame", warning.Message);
         Assert.True(swept.Value.Shape.Validate().IsValid);
@@ -39,12 +39,12 @@ public class SweepFramesTests
         Shape frenet = Sweeps.Sweep(section, spine, new SweepOptions { Frame = SweepFrame.Frenet }).Value.Shape;
         Shape swept = Sweeps.Sweep(section, spine).Value.Shape;
         var precise = new MassOptions { Tolerance = 1e-7 };
-        Assert.Equal(frenet.IntegrateVolume(precise), swept.IntegrateVolume(precise), 9);
+        Assert.Equal(frenet.IntegrateVolume(precise).Value, swept.IntegrateVolume(precise).Value, 9);
         // Pipe of the circle: its side, 217.81, as discrete gives too, and the two ends
         double ends = 2 * Math.PI;
-        Assert.Equal(217.81 + ends, swept.IntegrateArea(precise), 1);
+        Assert.Equal(217.81 + ends, swept.IntegrateArea(precise).Value, 1);
         Shape discrete = Sweeps.Sweep(section, spine, new SweepOptions { Frame = SweepFrame.Discrete }).Value.Shape;
-        Assert.Equal(217.81 + ends, discrete.IntegrateArea(precise), 1);
+        Assert.Equal(217.81 + ends, discrete.IntegrateArea(precise).Value, 1);
     }
 
     [Fact]
@@ -58,9 +58,9 @@ public class SweepFramesTests
     public void A_frame_asked_for_is_not_replaced_and_says_nothing()
     {
         var (section, spine) = Issue1630();
-        Result<Built<Shape>> plain = Sweeps.Sweep(section, spine, new SweepOptions { Frame = SweepFrame.Frenet });
+        Result<ShapeWithHistory<Shape>> plain = Sweeps.Sweep(section, spine, new SweepOptions { Frame = SweepFrame.Frenet });
         Assert.True(plain.IsSuccess);
-        Assert.DoesNotContain(plain.Diagnostics, d => d.Code == Sweeps.SweptWithFrenet || d.Code == Sweeps.SweptWithDiscrete);
+        Assert.DoesNotContain(plain.Diagnostics, d => d.Code == ConstructionDiagnostics.SweptWithFrenet || d.Code == ConstructionDiagnostics.SweptWithDiscrete);
     }
 
     [Fact]

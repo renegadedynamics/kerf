@@ -57,7 +57,7 @@ internal partial class BooleanBuilder
         for (i = 0; i < nbS; ++i)
         {
             ShapeInfo si = _ds.ShapeInfo(i);
-            if (si.ShapeType() == ShapeType.Solid)
+            if (si.ShapeType() == ShapeKind.Solid)
             {
                 break;
             }
@@ -106,7 +106,7 @@ internal partial class BooleanBuilder
         for (i = 0; i < nbS; ++i)
         {
             ShapeInfo si = _ds.ShapeInfo(i);
-            if (si.ShapeType() != ShapeType.Face)
+            if (si.ShapeType() != ShapeKind.Face)
             {
                 continue;
             }
@@ -149,7 +149,7 @@ internal partial class BooleanBuilder
         for (i = 0; i < nbS; ++i)
         {
             ShapeInfo si = _ds.ChangeShapeInfo(i);
-            if (si.ShapeType() != ShapeType.Solid)
+            if (si.ShapeType() != ShapeKind.Solid)
             {
                 continue;
             }
@@ -265,7 +265,7 @@ internal partial class BooleanBuilder
         for (; it1.More(); it1.Next())
         {
             Shape sh = it1.Value();
-            if (sh.Type != ShapeType.Shell)
+            if (sh.Type != ShapeKind.Shell)
             {
                 continue; // mb internal edges,vertices
             }
@@ -369,7 +369,7 @@ internal partial class BooleanBuilder
         {
             ShapeInfo si = _ds.ShapeInfo(i);
             //
-            if (si.ShapeType() != ShapeType.Solid)
+            if (si.ShapeType() != ShapeKind.Solid)
             {
                 continue;
             }
@@ -390,7 +390,7 @@ internal partial class BooleanBuilder
             //
             ToolSet st = new();
             //
-            st.Add(s, ShapeType.Face);
+            st.Add(s, ShapeKind.Face);
             mst.Add(st);
             //
         } // for (i=1; i<=aNbS; ++i)
@@ -402,7 +402,7 @@ internal partial class BooleanBuilder
         for (i = 0; i < nbS; ++i)
         {
             ShapeInfo si = _ds.ShapeInfo(i);
-            if (si.ShapeType() != ShapeType.Solid)
+            if (si.ShapeType() != ShapeKind.Solid)
             {
                 continue;
             }
@@ -424,7 +424,7 @@ internal partial class BooleanBuilder
             sfs.Clear();
             //
             // 1.1 Fill Shell Faces Set
-            exp.Init(sd, ShapeType.Face);
+            exp.Init(sd, ShapeKind.Face);
             for (; exp.More(); exp.Next())
             {
                 Shape f = exp.Current();
@@ -526,7 +526,7 @@ internal partial class BooleanBuilder
                     ToolSet st = new();
                     //
                     Shape sr = it.Value();
-                    st.Add(sr, ShapeType.Face);
+                    st.Add(sr, ShapeKind.Face);
                     //
                     bFlagSD = mst.Contains(st);
                     //
@@ -553,7 +553,7 @@ internal partial class BooleanBuilder
     protected void FillInternalShapes(ProgressRange range)
     {
         int i, j, nbS, nbSI, nbSx;
-        ShapeType type;
+        ShapeKind type;
         Containment state;
         Iterator itS = new();
         BrepBuilder bb = new();
@@ -589,7 +589,7 @@ internal partial class BooleanBuilder
         {
             Shape s = it.Value();
             type = s.Type;
-            if (type == ShapeType.Wire)
+            if (type == ShapeKind.Wire)
             {
                 itS.Initialize(s);
                 for (; itS.More(); itS.Next())
@@ -601,7 +601,7 @@ internal partial class BooleanBuilder
                     }
                 }
             }
-            else if (type == ShapeType.Vertex || type == ShapeType.Edge)
+            else if (type == ShapeKind.Vertex || type == ShapeKind.Edge)
             {
                 lArgs.Append(s);
             }
@@ -613,7 +613,7 @@ internal partial class BooleanBuilder
         {
             Shape s = it.Value();
             type = s.Type;
-            if (type == ShapeType.Vertex || type == ShapeType.Edge || type == ShapeType.Wire)
+            if (type == ShapeKind.Vertex || type == ShapeKind.Edge || type == ShapeKind.Wire)
             {
                 if (mFence.Add(s))
                 {
@@ -653,7 +653,7 @@ internal partial class BooleanBuilder
         for (i = 0; i < nbS && !anyInternal; ++i)
         {
             ShapeInfo aSI = _ds.ShapeInfo(i);
-            if (aSI.ShapeType() == ShapeType.Solid)
+            if (aSI.ShapeType() == ShapeKind.Solid)
             {
                 mx.Clear();
                 OwnInternalShapes(aSI.Shape(), mx);
@@ -664,7 +664,7 @@ internal partial class BooleanBuilder
         {
             ShapeInfo aSI = _ds.ShapeInfo(i);
             //
-            if (aSI.ShapeType() != ShapeType.Solid)
+            if (aSI.ShapeType() != ShapeKind.Solid)
             {
                 continue;
             }
@@ -710,9 +710,9 @@ internal partial class BooleanBuilder
                     {
                         if (anyInternal)
                         {
-                            Exploration.MapShapesAndAncestors(sp, ShapeType.Vertex, ShapeType.Edge, mSx);
-                            Exploration.MapShapesAndAncestors(sp, ShapeType.Vertex, ShapeType.Face, mSx);
-                            Exploration.MapShapesAndAncestors(sp, ShapeType.Edge, ShapeType.Face, mSx);
+                            Exploration.MapShapesAndAncestors(sp, ShapeKind.Vertex, ShapeKind.Edge, mSx);
+                            Exploration.MapShapesAndAncestors(sp, ShapeKind.Vertex, ShapeKind.Face, mSx);
+                            Exploration.MapShapesAndAncestors(sp, ShapeKind.Edge, ShapeKind.Face, mSx);
                         }
                         lSd.Append(sp);
                     }
@@ -724,9 +724,9 @@ internal partial class BooleanBuilder
                 {
                     if (anyInternal)
                     {
-                        Exploration.MapShapesAndAncestors(s, ShapeType.Vertex, ShapeType.Edge, mSx);
-                        Exploration.MapShapesAndAncestors(s, ShapeType.Vertex, ShapeType.Face, mSx);
-                        Exploration.MapShapesAndAncestors(s, ShapeType.Edge, ShapeType.Face, mSx);
+                        Exploration.MapShapesAndAncestors(s, ShapeKind.Vertex, ShapeKind.Edge, mSx);
+                        Exploration.MapShapesAndAncestors(s, ShapeKind.Vertex, ShapeKind.Face, mSx);
+                        Exploration.MapShapesAndAncestors(s, ShapeKind.Edge, ShapeKind.Face, mSx);
                     }
                     lSd.Append(s);
                     msOr.Add(s);
@@ -843,7 +843,7 @@ internal partial class BooleanBuilder
         for (; it.More(); it.Next())
         {
             Shape sx = it.Value();
-            if (sx.Type != ShapeType.Shell)
+            if (sx.Type != ShapeKind.Shell)
             {
                 mx.Add(sx);
             }

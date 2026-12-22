@@ -81,7 +81,7 @@ internal sealed class BezierSurfaceGrid : GeomGridEvalGrid.ISurfaceEvaluator
             try
             {
                 // Extract V-isoline curve (parameterized by U)
-                Curve3D? curve = _geom.VIso(vParams.Value(vParams.Lower()));
+                Curve3D? curve = _geom.VIsoCurve(vParams.Value(vParams.Lower()));
                 if (curve is not null)
                 {
                     // Use unified curve evaluator

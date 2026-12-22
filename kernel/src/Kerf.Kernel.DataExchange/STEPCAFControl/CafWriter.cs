@@ -486,7 +486,7 @@ internal class CafWriter
 
             ExchangeDocument doc = curL.Document;
             Shape curShape = doc.GetShape(curL);
-            if (curShape.IsNull)
+            if (curShape.IsDefault)
             {
                 continue;
             }
@@ -545,7 +545,7 @@ internal class CafWriter
                         continue;
                     }
                     Shape curSh = doc.GetShape(curSubShL);
-                    if (curSh.IsNull)
+                    if (curSh.IsDefault)
                     {
                         continue;
                     }
@@ -695,7 +695,7 @@ internal class CafWriter
 
                     // Access topological data
                     Shape subS = subL.Document.GetShape(subL);
-                    if (subS.IsNull)
+                    if (subS.IsDefault)
                     {
                         continue;
                     }
@@ -948,7 +948,7 @@ internal class CafWriter
         Label topShL = shapeTool.FindShape(shape, false);
         Shape topLevSh = topShL.IsNull ? new Shape() : shapeTool.GetShape(topShL);
         bool isFound = false;
-        if (topLevSh.IsNull || !mapCompMDGPR.ContainsKey(topLevSh))
+        if (topLevSh.IsDefault || !mapCompMDGPR.ContainsKey(topLevSh))
         {
             return false;
         }
@@ -1122,7 +1122,7 @@ internal class CafWriter
         StyledItem stePstyle = theOverride;
         if (hasOwn)
         {
-            if (shape.Type != ShapeType.Compound || isComponent)
+            if (shape.Type != ShapeKind.Compound || isComponent)
             { // skip compounds, let subshapes inherit its colors
                 Placement location = new Placement();
                 NCollection_Sequence<Transient> seqRI = new NCollection_Sequence<Transient>();
@@ -1171,7 +1171,7 @@ internal class CafWriter
         }
 
         // iterate on subshapes (except vertices :)
-        if (shape.Type == ShapeType.Edge)
+        if (shape.Type == ShapeKind.Edge)
         {
             return;
         }
@@ -1493,7 +1493,7 @@ internal class CafWriter
 
         ExchangeDocument doc = label.Document;
         Shape shape = doc.GetShape(label);
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return false;
         }

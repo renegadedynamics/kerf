@@ -358,11 +358,11 @@ internal partial class PrmPrmIntersection
                                             Vector3D tgline = new(pw.TangentAtLine(out int indextg));
                                             pw.Line().Value(indextg).ParametersOnS1(out double locu, out double locv);
                                             surf1.D1(locu, locv, out Point3D ptbid, out Vector3D d1u, out Vector3D d1v);
-                                            norm1 = d1u.Crossed(d1v);
+                                            norm1 = d1u.Cross(d1v);
                                             pw.Line().Value(indextg).ParametersOnS2(out locu, out locv);
                                             surf2.D1(locu, locv, out ptbid, out d1u, out d1v);
-                                            norm2 = d1u.Crossed(d1v);
-                                            if (tgline.DotCross(norm2, norm1) > 0.0)
+                                            norm2 = d1u.Cross(d1v);
+                                            if (tgline.ScalarTripleProduct(norm2, norm1) > 0.0)
                                             {
                                                 trans1 = WalkingTypeTrans.Out;
                                                 trans2 = WalkingTypeTrans.In;
@@ -536,11 +536,11 @@ internal partial class PrmPrmIntersection
                                         Vector3D tgline = new(pw.TangentAtLine(out int indextg));
                                         pw.Line().Value(indextg).ParametersOnS1(out double locu, out double locv);
                                         surf1.D1(locu, locv, out Point3D ptbid, out Vector3D d1u, out Vector3D d1v);
-                                        norm1 = d1u.Crossed(d1v);
+                                        norm1 = d1u.Cross(d1v);
                                         pw.Line().Value(indextg).ParametersOnS2(out locu, out locv);
                                         surf2.D1(locu, locv, out ptbid, out d1u, out d1v);
-                                        norm2 = d1u.Crossed(d1v);
-                                        if (tgline.DotCross(norm2, norm1) > 0.0)
+                                        norm2 = d1u.Cross(d1v);
+                                        if (tgline.ScalarTripleProduct(norm2, norm1) > 0.0)
                                         {
                                             trans1 = WalkingTypeTrans.Out;
                                             trans2 = WalkingTypeTrans.In;
@@ -792,11 +792,11 @@ internal partial class PrmPrmIntersection
                                             Vector3D tgline = new(pw.TangentAtLine(out int indextg));
                                             pw.Line().Value(indextg).ParametersOnS1(out double locu, out double locv);
                                             surf1.D1(locu, locv, out Point3D ptbid, out Vector3D d1u, out Vector3D d1v);
-                                            norm1 = d1u.Crossed(d1v);
+                                            norm1 = d1u.Cross(d1v);
                                             pw.Line().Value(indextg).ParametersOnS2(out locu, out locv);
                                             surf1.D1(locu, locv, out ptbid, out d1u, out d1v);
-                                            norm2 = d1u.Crossed(d1v);
-                                            if (tgline.DotCross(norm2, norm1) > 0.0)
+                                            norm2 = d1u.Cross(d1v);
+                                            if (tgline.ScalarTripleProduct(norm2, norm1) > 0.0)
                                             {
                                                 trans1 = WalkingTypeTrans.Out;
                                                 trans2 = WalkingTypeTrans.In;
@@ -924,11 +924,11 @@ internal partial class PrmPrmIntersection
                                         Vector3D tgline = new(pw.TangentAtLine(out int indextg));
                                         pw.Line().Value(indextg).ParametersOnS1(out double locu, out double locv);
                                         surf1.D1(locu, locv, out Point3D ptbid, out Vector3D d1u, out Vector3D d1v);
-                                        norm1 = d1u.Crossed(d1v);
+                                        norm1 = d1u.Cross(d1v);
                                         pw.Line().Value(indextg).ParametersOnS2(out locu, out locv);
                                         surf1.D1(locu, locv, out ptbid, out d1u, out d1v);
-                                        norm2 = d1u.Crossed(d1v);
-                                        if (tgline.DotCross(norm2, norm1) > 0.0)
+                                        norm2 = d1u.Cross(d1v);
+                                        if (tgline.ScalarTripleProduct(norm2, norm1) > 0.0)
                                         {
                                             trans1 = WalkingTypeTrans.Out;
                                             trans2 = WalkingTypeTrans.In;
@@ -1555,11 +1555,11 @@ internal partial class PrmPrmIntersection
                                 Vector3D tgline = new(pw.TangentAtLine(out int indextg));
                                 pw.Line().Value(indextg).ParametersOnS1(out double locu, out double locv);
                                 surf1.D1(locu, locv, out Point3D ptbid, out Vector3D d1u, out Vector3D d1v);
-                                norm1 = d1u.Crossed(d1v);
+                                norm1 = d1u.Cross(d1v);
                                 pw.Line().Value(indextg).ParametersOnS2(out locu, out locv);
                                 surf2.D1(locu, locv, out ptbid, out d1u, out d1v);
-                                norm2 = d1u.Crossed(d1v);
-                                if (tgline.DotCross(norm2, norm1) >= 0.0)
+                                norm2 = d1u.Cross(d1v);
+                                if (tgline.ScalarTripleProduct(norm2, norm1) >= 0.0)
                                 {
                                     trans1 = WalkingTypeTrans.Out;
                                     trans2 = WalkingTypeTrans.In;
@@ -1665,11 +1665,11 @@ internal partial class PrmPrmIntersection
                     Vector3D tgline = new(pw.TangentAtLine(out int indextg));
                     pw.Line().Value(indextg).ParametersOnS1(out double locu, out double locv);
                     surf1.D1(locu, locv, out Point3D ptbid, out Vector3D d1u, out Vector3D d1v);
-                    norm1 = d1u.Crossed(d1v);
+                    norm1 = d1u.Cross(d1v);
                     pw.Line().Value(indextg).ParametersOnS2(out locu, out locv);
                     surf2.D1(locu, locv, out ptbid, out d1u, out d1v);
-                    norm2 = d1u.Crossed(d1v);
-                    if (tgline.DotCross(norm2, norm1) > 0.0)
+                    norm2 = d1u.Cross(d1v);
+                    if (tgline.ScalarTripleProduct(norm2, norm1) > 0.0)
                     {
                         trans1 = WalkingTypeTrans.Out;
                         trans2 = WalkingTypeTrans.In;

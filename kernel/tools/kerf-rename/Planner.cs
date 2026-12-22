@@ -41,6 +41,22 @@ internal static class Planner
             }
         }
 
+        // Merges: references go to an existing type; the declaration stays, to delete by hand
+        foreach ((string id, string targetName) in map.Merges)
+        {
+            if (loaded.Find(id) is not INamedTypeSymbol type || !scope.Contains(type))
+            {
+                continue;
+            }
+
+            INamedTypeSymbol target = FindType(loaded, targetName) ?? throw new ArgumentException($"merge {id}: no type {targetName}");
+            plan.Names[id] = target.Name;
+            plan.Categories[id] = Category.Type;
+            plan.Merges[id] = target;
+            plan.OldNames[type.Name] = 0;
+            plan.TypeOldNames[type.Name] = 0;
+        }
+
         CheckTypes(loaded, plan, sourceTypes);
         foreach (string key in plan.Namespaces.Keys)
         {
@@ -58,6 +74,38 @@ internal static class Planner
             if (loaded.Find(id) is { } member && scope.Contains(member))
             {
                 plan.Add(id, member.Name, newName, Category.Member);
+            }
+        }
+
+        // Static members that move to another type, renamed or not
+        foreach ((string id, string target) in map.Moves)
+        {
+            if (loaded.Find(id) is not { IsStatic: true } member || !scope.Contains(member))
+            {
+                continue;
+            }
+
+            int dot = target.LastIndexOf('.');
+            INamedTypeSymbol holder = FindType(loaded, target[..dot]) ?? throw new ArgumentException($"move {id}: no type {target[..dot]}");
+            plan.Names[id] = target[(dot + 1)..];
+            plan.Categories[id] = Category.Member;
+            plan.OldNames[member.Name] = 0;
+            plan.Moves[id] = holder;
+            plan.MoveTargets[Keys.Of(holder)!] = 0;
+            if (!CanSee(loaded, member.ContainingAssembly.Name, holder.ContainingAssembly.Name))
+            {
+                plan.MoveStays[id] = 0;
+            }
+        }
+
+        // The map's parameters, planned before the scan so that named arguments in any document find them; a body that
+        // then finds a collision cancels its own (an extension block's receiver and a positional record's parameter have
+        // no body that plans them)
+        foreach ((string id, string newName) in map.Params)
+        {
+            if (Find(loaded, id) is IParameterSymbol parameter && scope.Contains(parameter.ContainingSymbol))
+            {
+                plan.Add(id, parameter.Name, newName, Category.Parameter);
             }
         }
 
@@ -120,9 +168,51 @@ internal static class Planner
             }
         }
 
-        CheckMembers(plan, sourceTypes, scope);
+        CheckMembers(plan, sourceTypes, scope, map.Overloads);
         log.WriteLine($"Planned {plan.Names.Count} renames of types, members and fields; {plan.Cancelled.Count} cancelled");
         return plan;
+    }
+
+    /// <summary>Whether code compiled into one assembly can name the types of another.</summary>
+    public static bool CanSee(Loaded loaded, string from, string to)
+        => from == to || loaded.Compilations.Values.FirstOrDefault(c => c.Assembly.Name == from) is { } compilation
+           && compilation.ReferencedAssemblyNames.Any(n => n.Name == to);
+
+    /// <summary>A type by its full name (nested types with dots), in any compilation.</summary>
+    public static INamedTypeSymbol? FindType(Loaded loaded, string fullName)
+    {
+        string[] parts = fullName.Split('.');
+        for (int nested = 0; nested < parts.Length; nested++)
+        {
+            string candidate = string.Join('.', parts[..(parts.Length - nested)]) + string.Concat(parts[(parts.Length - nested)..].Select(p => "+" + p));
+            foreach (Compilation compilation in loaded.Compilations.Values)
+            {
+                if (compilation.GetTypeByMetadataName(candidate) is { } type)
+                {
+                    return type;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>A parameter by its key: its owner's id, <c>#</c>, its name; an extension block's receiver too.</summary>
+    public static IParameterSymbol? Find(Loaded loaded, string key)
+    {
+        int hash = key.LastIndexOf('#');
+        if (hash < 0)
+        {
+            return null;
+        }
+
+        return loaded.Find(key[..hash]) switch
+        {
+            IMethodSymbol method => method.Parameters.FirstOrDefault(p => p.Name == key[(hash + 1)..]),
+            IPropertySymbol property => property.Parameters.FirstOrDefault(p => p.Name == key[(hash + 1)..]),
+            INamedTypeSymbol { ExtensionParameter: { } receiver } when receiver.Name == key[(hash + 1)..] => receiver,
+            _ => null,
+        };
     }
 
     /// <summary>Why a method can't become a get-only property, or null if it can.</summary>
@@ -174,6 +264,11 @@ internal static class Planner
         foreach (INamedTypeSymbol type in sourceTypes)
         {
             string key = Keys.Of(type)!;
+            if (plan.Merges.ContainsKey(key))
+            {
+                continue;
+            }
+
             string name = plan.NameOf(key) ?? type.Name;
             string container = type.ContainingType is { } outer
                 ? Keys.Of(outer)!
@@ -248,7 +343,7 @@ internal static class Planner
         foreach (INamedTypeSymbol type in sourceTypes)
         {
             string key = Keys.Of(type)!;
-            if (plan.NameOf(key) is { } newName && type.GetMembers().Any(m => m.Name == newName || (m.CanBeReferencedByName && plan.NameOf(Keys.Of(m) ?? "") == newName)))
+            if (!plan.Merges.ContainsKey(key) && plan.NameOf(key) is { } newName && type.GetMembers().Any(m => m.Name == newName || (m.CanBeReferencedByName && plan.NameOf(Keys.Of(m) ?? "") == newName)))
             {
                 plan.Cancel(key, $"a member of the type is called {newName}");
             }
@@ -272,7 +367,7 @@ internal static class Planner
     /// Members: after renaming, no two members visible in one type may share a name unless they all are methods (overloads)
     /// or they already shared it. Checked in every type of the scope and every type derived from one.
     /// </summary>
-    private static void CheckMembers(Plan plan, List<INamedTypeSymbol> sourceTypes, Scope scope)
+    private static void CheckMembers(Plan plan, List<INamedTypeSymbol> sourceTypes, Scope scope, IReadOnlySet<string> overloads)
     {
         bool InHierarchyOfScope(INamedTypeSymbol type)
         {
@@ -305,7 +400,7 @@ internal static class Planner
                         }
 
                         string? key = Keys.Of(member);
-                        if (key is null)
+                        if (key is null || plan.Moves.ContainsKey(key))
                         {
                             continue;
                         }
@@ -342,6 +437,12 @@ internal static class Planner
                     // (unit 10E)
                     bool converting = group.Keys.Any(plan.Converts);
                     if (group.Count < 2 || (!converting && group.Values.Select(m => m.Name).Distinct().Count() < 2))
+                    {
+                        continue;
+                    }
+
+                    // Overloads made on purpose: every member renamed into the name is allowed, and all are methods
+                    if (!converting && group.All(m => m.Value is IMethodSymbol) && group.Keys.Where(k => plan.NameOf(k) is { } n && n != group[k].Name).All(overloads.Contains))
                     {
                         continue;
                     }

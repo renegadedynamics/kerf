@@ -59,6 +59,16 @@ internal class SurfaceCache : Transient
         return _paramsU.IsCacheValid(parameterU) && _paramsV.IsCacheValid(parameterV);
     }
 
+    /// <summary>Kerf: the knot spans this cache was built for (decision 3069).</summary>
+    internal (int U, int V) Spans => (_paramsU.SpanIndex, _paramsV.SpanIndex);
+
+    /// <summary>
+    /// Kerf: the knot spans <see cref="BuildCache"/> would build this cache for at (<paramref name="parameterU"/>,
+    /// <paramref name="parameterV"/>), without building it (decision 3069).
+    /// </summary>
+    internal (int U, int V) SpansOf(double parameterU, double parameterV, NCollection_Array1<double> flatKnotsU, NCollection_Array1<double> flatKnotsV)
+        => (_paramsU.SpanIndexOf(parameterU, flatKnotsU), _paramsV.SpanIndexOf(parameterV, flatKnotsV));
+
     /// <summary>
     /// Recomputes the cache for the span of (<paramref name="parameterU"/>, <paramref name="parameterV"/>),
     /// without checking whether it is valid.
@@ -477,12 +487,26 @@ internal class SurfaceCache : Transient
             // So usually min(aMinDeriv, 1) is sufficient for non-rational.
             int deriv = isRational ? minDeriv : Min(minDeriv, 1);
 
-            global::Kerf.Engine.Numerics.Polynomials.PLib.EvalPolynomial(minParam,
-                                deriv,
-                                isMaxU ? paramsV.Degree : paramsU.Degree,
-                                dimension,
-                                transientCoeffs[cacheCols..],
-                                resultArray[rowStride..]);
+            if (uDerivMax == 1 && vDerivMax == 1)
+            {
+                // Kerf (decision 3089): the first derivatives alone never read the mixed (1,1) derivative, so this row's value
+                // is all D1 needs; the value is the same recurrence, to the bit, with or without the derivative beside it
+                global::Kerf.Engine.Numerics.Polynomials.PLib.NoDerivativeEvalPolynomial(minParam,
+                                                isMaxU ? paramsV.Degree : paramsU.Degree,
+                                                dimension,
+                                                (isMaxU ? paramsV.Degree : paramsU.Degree) * dimension,
+                                                transientCoeffs[cacheCols..],
+                                                resultArray[rowStride..]);
+            }
+            else
+            {
+                global::Kerf.Engine.Numerics.Polynomials.PLib.EvalPolynomial(minParam,
+                                    deriv,
+                                    isMaxU ? paramsV.Degree : paramsU.Degree,
+                                    dimension,
+                                    transientCoeffs[cacheCols..],
+                                    resultArray[rowStride..]);
+            }
 
             if (maxDeriv > 1)
             {
@@ -512,6 +536,14 @@ internal class SurfaceCache : Transient
                                         resultArray[(rowStride << 1)..]);
                 }
             }
+        }
+
+        if (isRational && uDerivMax == 1 && vDerivMax == 1)
+        {
+            // Kerf (decision 3089): D1's point and two tangents, as RationalDerivative's general loop works them out, without
+            // the mixed derivative it works out beside them and D1 never reads (the (1,1) slots are left as they are)
+            SurfaceBSplSLib.RationalFirstDerivatives(resultArray);
+            return;
         }
 
         if (isRational)

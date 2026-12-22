@@ -408,7 +408,7 @@ public partial class DrawLiteShapesOracleTests(ITestOutputHelper output)
                 Assert.Equal("s ", aDI.Eval(aCopyGeom ? "tcopy r s" : "tcopy -n r s"));
                 using var aCopy = new N.BRepBuilderAPI_Copy(aNS, aCopyGeom, false);
                 CompareShape(anOracle, aDI, aCopy.Shape(), $"{aFileName} tcopy {aCopyGeom}");
-                Assert.False(aDI.GetShape("s").IsPartner(aDI.GetShape("r")));
+                Assert.False(aDI.GetShape("s").SharesGeometryWith(aDI.GetShape("r")));
                 aChecks++;
             }
 

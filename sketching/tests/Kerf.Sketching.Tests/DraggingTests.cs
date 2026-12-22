@@ -10,9 +10,9 @@ public class DraggingTests
 {
     private static SketchSolution Dragged(ConstrainedSketch sketch, params (string Point, Point2D Target)[] drags)
     {
-        var result = sketch.Solve(new SketchSolveOptions { Drag = [.. drags.Select(d => new SketchDrag(d.Point, d.Target))] });
+        var result = sketch.Solve(new SketchSolveOptions { Drags = [.. drags.Select(d => new SketchDrag(d.Point, d.Target))] });
         Assert.True(result.IsSuccess, result.IsSuccess ? "" : result.Error!.ToString());
-        Assert.True(result.Value.MaxResidual <= ConstrainedSketch.Tolerance);
+        Assert.True(result.Value.MaximumResidual <= ConstrainedSketch.Tolerance);
         return result.Value;
     }
 
@@ -139,7 +139,7 @@ public class DraggingTests
     {
         var sketch = ClassicSketches.RoundedRectangle();
         Assert.Equal(Bits(Solved(sketch)), Bits(Dragged(sketch)));
-        var result = sketch.Solve(new SketchSolveOptions { Drag = default });
+        var result = sketch.Solve(new SketchSolveOptions { Drags = default });
         Assert.Equal(Bits(Solved(sketch)), Bits(result.Value));
     }
 
@@ -170,7 +170,7 @@ public class DraggingTests
     public void A_drag_never_makes_a_sketch_fail_but_a_conflict_still_does()
     {
         var conflict = Rectangle().Length("w1", "bottom", 40).Length("w2", "top", 30);
-        var result = conflict.Solve(new SketchSolveOptions { Drag = [new("right.end", new(45, 25))] });
+        var result = conflict.Solve(new SketchSolveOptions { Drags = [new("right.end", new(45, 25))] });
         Assert.False(result.IsSuccess);
         Assert.True(result.TryGetInvalid(out var solution));
         Assert.True(conflict.Solve().TryGetInvalid(out var plain));
@@ -184,7 +184,7 @@ public class DraggingTests
     public void Misuse_throws_an_argument_exception(string name)
     {
         var sketch = Rectangle();
-        static SketchSolveOptions Drag(params SketchDrag[] drags) => new() { Drag = [.. drags] };
+        static SketchSolveOptions Drag(params SketchDrag[] drags) => new() { Drags = [.. drags] };
         Action misuse = name switch
         {
             "no such point" => () => sketch.Solve(Drag(new SketchDrag("nowhere", new(0, 0)))),

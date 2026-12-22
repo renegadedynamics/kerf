@@ -48,14 +48,14 @@ public class CurveOnPlaneLineTests
             double first = 100 * random.NextDouble() - 50;
             double last = first + 0.001 + 50 * random.NextDouble();
 
-            Assert.True(ProjectOnPlane.TryProjectLineKeepingParameters(position, position.Direction, line.Line, out Line3D onPlane));
+            Assert.True(ProjectOnPlane.TryProjectLineKeepingParameters(position, position.ZDirection, line.Line, out Line3D onPlane));
             Line2D shortCut = PlaneProjector.ProjectLine(plane.Plane, onPlane);
 
             var projected = Assert.IsType<LineCurve2D>(Tool.CurveOnPlaneByProjection(line, first, last, plane));
             Line2D expected = projected.Line;
 
-            Assert.Equal(expected.Location.X, shortCut.Location.X);
-            Assert.Equal(expected.Location.Y, shortCut.Location.Y);
+            Assert.Equal(expected.Origin.X, shortCut.Origin.X);
+            Assert.Equal(expected.Origin.Y, shortCut.Origin.Y);
             Assert.Equal(expected.Direction.X, shortCut.Direction.X);
             Assert.Equal(expected.Direction.Y, shortCut.Direction.Y);
         }
@@ -66,7 +66,7 @@ public class CurveOnPlaneLineTests
     {
         var position = new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1));
         var slanted = new Line3D(new Point3D(1, 2, 3), new Direction3D(1, 0, 1));
-        Assert.False(ProjectOnPlane.TryProjectLineKeepingParameters(position, position.Direction, slanted, out _));
+        Assert.False(ProjectOnPlane.TryProjectLineKeepingParameters(position, position.ZDirection, slanted, out _));
 
         Curve2D projected = Tool.CurveOnPlaneByProjection(new LineCurve3D(slanted), 0.0, 1.0, new PlaneSurface(position));
         Assert.IsType<BSplineCurve2D>(projected);

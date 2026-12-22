@@ -138,9 +138,9 @@ internal partial class PaveFiller
     /// <summary>The edge/face interferences.</summary>
     protected virtual void PerformEF(ProgressRange range)
     {
-        FillShrunkData(ShapeType.Edge, ShapeType.Face);
+        FillShrunkData(ShapeKind.Edge, ShapeKind.Face);
         //
-        _iterator!.Initialize(ShapeType.Edge, ShapeType.Face);
+        _iterator!.Initialize(ShapeKind.Edge, ShapeKind.Face);
         using var psOuter = new ProgressScope(range, null, 10);
         int iSize = _iterator.ExpectedLength();
         if (iSize == 0)
@@ -150,7 +150,7 @@ internal partial class PaveFiller
         //
         int nE, nF;
         //
-        if (_glue == global::Kerf.Booleans.GlueMode.Full)
+        if (_glue == global::Kerf.Booleans.CoincidentFaces.Full)
         {
             // there is no need to intersect edges with faces in this mode
             // just initialize FaceInfo for faces
@@ -174,7 +174,7 @@ internal partial class PaveFiller
         Span<int> nV = stackalloc int[2];
         int nbEdgeFace, k;
         double tolE, tolF, ts1 = 0.0, ts2 = 0.0, t1 = 0.0, t2 = 0.0;
-        ShapeType type;
+        ShapeKind type;
         NCollection_List<PaveBlock>.Iterator it = new();
         List<EdgeFaceJob> vEdgeFace = new();
         //-----------------------------------------------------scope f
@@ -347,7 +347,7 @@ internal partial class PaveFiller
             //
             anewSR.Range(out ts1, out ts2);
             //
-            if (cPrts[1].Type() == ShapeType.Vertex)
+            if (cPrts[1].Type() == ShapeKind.Vertex)
             {
                 // for the intersection type VERTEX
                 // extend vertices ranges using Edge/Edge intersections
@@ -379,7 +379,7 @@ internal partial class PaveFiller
                 type = cPart.Type();
                 switch (type)
                 {
-                    case ShapeType.Vertex:
+                    case ShapeKind.Vertex:
                     {
                         int j;
                         double t, tolToDecide;
@@ -401,7 +401,7 @@ internal partial class PaveFiller
                             if (bV[0] && bV[1])
                             {
                                 CommonPrt cp = new(cPart);
-                                cp.SetType(ShapeType.Edge);
+                                cp.SetType(ShapeKind.Edge);
                                 InterfEF ef0 =  new InterfEF();
                                 eFs.Add(ef0);
                                 iX = eFs.Count - 1;
@@ -541,7 +541,7 @@ internal partial class PaveFiller
                         mvcpb.Add(vnew, cpb);
                     }
                     break;
-                    case ShapeType.Edge:
+                    case ShapeKind.Edge:
                     {
                         miefc.Add(nF);
                         //
@@ -705,7 +705,7 @@ internal partial class PaveFiller
         for (; itLI.More(); itLI.Next())
         {
             nE1 = itLI.Value();
-            if (_ds.ShapeInfo(nE1).ShapeType() == ShapeType.Edge)
+            if (_ds.ShapeInfo(nE1).ShapeType() == ShapeKind.Edge)
             {
                 mfe.Add(nE1);
             }
@@ -780,7 +780,7 @@ internal partial class PaveFiller
         for (int nE = 0; nE < nbS; ++nE)
         {
             ShapeInfo si = _ds.ShapeInfo(nE);
-            if (si.ShapeType() != ShapeType.Edge)
+            if (si.ShapeType() != ShapeKind.Edge)
             {
                 // Not an edge
                 continue;
@@ -870,7 +870,7 @@ internal partial class PaveFiller
         for (int nF = 0; nF < nbS; ++nF)
         {
             ShapeInfo si = _ds.ShapeInfo(nF);
-            if (si.ShapeType() != ShapeType.Face)
+            if (si.ShapeType() != ShapeKind.Face)
             {
                 // Not a face
                 continue;
@@ -977,7 +977,7 @@ internal partial class PaveFiller
                 // Middle point
                 // Tangent vector in the middle point
                 bac.D1(AlgoTools2D.IntermediatePoint(ts[0], ts[1]), out Point3D pOnE, out Vector3D veTgt);
-                if (veTgt.SquareMagnitude < Constants.Resolution())
+                if (veTgt.MagnitudeSquared < Constants.Resolution())
                 {
                     continue;
                 }
@@ -1014,7 +1014,7 @@ internal partial class PaveFiller
                 {
                     Point3D pOnS = projPS.NearestPoint();
                     Vector3D vfNorm = new(pOnS, pOnE);
-                    if (vfNorm.SquareMagnitude > Constants.Resolution())
+                    if (vfNorm.MagnitudeSquared > Constants.Resolution())
                     {
                         // Angle between vectors should be close to 90 degrees.
                         // We allow deviation of 25 degrees.
@@ -1134,7 +1134,7 @@ internal partial class PaveFiller
             }
 
             CommonPrt cp = cParts[1];
-            if (cp.Type() != ShapeType.Edge)
+            if (cp.Type() != ShapeKind.Edge)
             {
                 continue;
             }
@@ -1182,8 +1182,8 @@ internal partial class PaveFiller
         {
             CommonPrt part = parts[i];
             double c1 = 0.0, c2 = 0.0;
-            int crossings = part.Type() == ShapeType.Vertex ? TouchCrossings(part, e, f, tolerances, out c1, out c2) : 0;
-            if (part.Type() == ShapeType.Vertex)
+            int crossings = part.Type() == ShapeKind.Vertex ? TouchCrossings(part, e, f, tolerances, out c1, out c2) : 0;
+            if (part.Type() == ShapeKind.Vertex)
             {
                 // Where a section's curve that stops short within this stretch should have ended (EndsAtACrossing)
                 EdgeCurveAdaptor along = new(e);

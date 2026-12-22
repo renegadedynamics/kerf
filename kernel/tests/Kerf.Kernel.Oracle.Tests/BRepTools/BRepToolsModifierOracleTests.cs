@@ -10,7 +10,7 @@ using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Xunit.Abstractions;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.Oracle.Tests;
 
@@ -26,8 +26,8 @@ public class BRepToolsModifierOracleTests(ITestOutputHelper output)
 {
     private const int Scenes = 48;
 
-    private static readonly ShapeType[] theAllTypes =
-        [ShapeType.Compound, ShapeType.CompSolid, ShapeType.Solid, ShapeType.Shell, ShapeType.Face, ShapeType.Wire, ShapeType.Edge, ShapeType.Vertex];
+    private static readonly ShapeKind[] theAllTypes =
+        [ShapeKind.Compound, ShapeKind.CompositeSolid, ShapeKind.Solid, ShapeKind.Shell, ShapeKind.Face, ShapeKind.Wire, ShapeKind.Edge, ShapeKind.Vertex];
 
     [Fact]
     public void Copy_answers_as_BRepBuilderAPI_Copy()
@@ -146,7 +146,7 @@ public class BRepToolsModifierOracleTests(ITestOutputHelper output)
         var aNC = new NurbsConvert(S);
         Assert.True(aNC.IsDone);
         var aPlain = new Modifier(S, new NurbsConvertModification());
-        for (var anExp = new Explorer(S, ShapeType.Vertex); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(S, ShapeKind.Vertex); anExp.More(); anExp.Next())
         {
             // a vertex the conversion keeps, which CorrectVertexTol replaced
             if (aPlain.InternalModifiedShape(anExp.Current()).IsSame(anExp.Current())
@@ -292,7 +292,7 @@ public class BRepToolsModifierOracleTests(ITestOutputHelper output)
         {
             var aTwins = new TwinShapes();
             var aDone = new HashSet<Shape>(ShapeHasher.Instance);
-            foreach (Twin<N.TopoDS_Shape, Shape> aF in TopologyOracleTests.Explore(aShape, ShapeType.Face))
+            foreach (Twin<N.TopoDS_Shape, Shape> aF in TopologyOracleTests.Explore(aShape, ShapeKind.Face))
             {
                 if (aDone.Add(aF.P) && theOracle.Bool())
                 {
@@ -314,10 +314,10 @@ public class BRepToolsModifierOracleTests(ITestOutputHelper output)
         aS.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
         Twin<N.TopoDS_Vertex, Vertex> V(double u, double v) => aTwins.Vertex(aS.Value(u, v), 1e-6);
         Twin<N.TopoDS_Vertex, Vertex> v11 = V(u1, v1), v21 = V(u2, v1), v22 = V(u2, v2), v12 = V(u1, v2);
-        Twin<N.TopoDS_Edge, Edge> e1 = aTwins.EdgeOn(aNS.VIso(v1)!, aS.VIso(v1), new Placement(), null, u1, u2, v11, v21);
-        Twin<N.TopoDS_Edge, Edge> e2 = aTwins.EdgeOn(aNS.UIso(u2)!, aS.UIso(u2), new Placement(), null, v1, v2, v21, v22);
-        Twin<N.TopoDS_Edge, Edge> e3 = aTwins.EdgeOn(aNS.VIso(v2)!, aS.VIso(v2), new Placement(), null, u1, u2, v12, v22);
-        Twin<N.TopoDS_Edge, Edge> e4 = aTwins.EdgeOn(aNS.UIso(u1)!, aS.UIso(u1), new Placement(), null, v1, v2, v11, v12);
+        Twin<N.TopoDS_Edge, Edge> e1 = aTwins.EdgeOn(aNS.VIso(v1)!, aS.VIsoCurve(v1), new Placement(), null, u1, u2, v11, v21);
+        Twin<N.TopoDS_Edge, Edge> e2 = aTwins.EdgeOn(aNS.UIso(u2)!, aS.UIsoCurve(u2), new Placement(), null, v1, v2, v21, v22);
+        Twin<N.TopoDS_Edge, Edge> e3 = aTwins.EdgeOn(aNS.VIso(v2)!, aS.VIsoCurve(v2), new Placement(), null, u1, u2, v12, v22);
+        Twin<N.TopoDS_Edge, Edge> e4 = aTwins.EdgeOn(aNS.UIso(u1)!, aS.UIsoCurve(u1), new Placement(), null, v1, v2, v11, v12);
         Twin<N.TopoDS_Face, Face> aFace = aTwins.FaceOn(aNS, aS,
                                                                (e1, false, NLine(u1, v1, u2, v1, u1, u2), Line(u1, v1, u2, v1, u1, u2)),
                                                                (e2, false, NLine(u2, v1, u2, v2, v1, v2), Line(u2, v1, u2, v2, v1, v2)),
@@ -385,7 +385,7 @@ public class BRepToolsModifierOracleTests(ITestOutputHelper output)
     {
         (N.TopLoc_Location aNL, Placement aL) = TopologyOracleTests.RandomLocation(theOracle);
         using N.gp_Trsf aNRigid = aNL.Transformation();
-        Transform3D aRigid = aL.Transformation;
+        Transform3D aRigid = aL.Transform;
         var aNT = new N.gp_Trsf();
         var aT = new Transform3D();
         Point3D aP = theOracle.Pnt();
@@ -441,7 +441,7 @@ public class BRepToolsModifierOracleTests(ITestOutputHelper output)
     {
         var aList = new List<Twin<N.TopoDS_Shape, Shape>> { theShape };
         var aDone = new HashSet<Shape>(ShapeHasher.Instance) { theShape.P };
-        foreach (ShapeType aType in theAllTypes)
+        foreach (ShapeKind aType in theAllTypes)
         {
             foreach (Twin<N.TopoDS_Shape, Shape> aS in TopologyOracleTests.Explore(theShape, aType))
             {
@@ -482,7 +482,7 @@ public class BRepToolsModifierOracleTests(ITestOutputHelper output)
 
         // the public result is the same shape, frozen
         Shape aPublished = thePublish();
-        Assert.True(aPublished.IsEqual(theResult));
+        Assert.True(aPublished.IsSameAndOriented(theResult));
         Assert.True(aPublished.TShape()!.IsFrozen);
 
         TopologyOracleTests.CompareTopology(theOracle, aTwin, theCounts);
@@ -506,7 +506,7 @@ public class BRepToolsModifierOracleTests(ITestOutputHelper output)
         theOracle.Same((int)theN.Orientation(), (int)theP.Orientation, theWhat + " orientation");
         using (N.gp_Trsf aNT = theN.Location().Transformation())
         {
-            theOracle.Same(aNT, theP.Placement.Transformation, theWhat + " location");
+            theOracle.Same(aNT, theP.Placement.Transform, theWhat + " location");
         }
 
         var aNMap = new N.TopTools_IndexedMapOfShape();
@@ -518,7 +518,7 @@ public class BRepToolsModifierOracleTests(ITestOutputHelper output)
 
     internal static void CompareMeshes(Oracle theOracle, Twin<N.TopoDS_Shape, Shape> theShape)
     {
-        foreach (Twin<N.TopoDS_Shape, Shape> aF in TopologyOracleTests.Explore(theShape, ShapeType.Face))
+        foreach (Twin<N.TopoDS_Shape, Shape> aF in TopologyOracleTests.Explore(theShape, ShapeKind.Face))
         {
             using var aNLoc = new N.TopLoc_Location();
             N.Poly_Triangulation? aNT = N.BRep_Tool.Triangulation(N.TopoDS.Face(aF.N), aNLoc);
@@ -531,7 +531,7 @@ public class BRepToolsModifierOracleTests(ITestOutputHelper output)
 
             using (N.gp_Trsf aNTrsf = aNLoc.Transformation())
             {
-                theOracle.Same(aNTrsf, aLoc.Transformation, "triangulation location");
+                theOracle.Same(aNTrsf, aLoc.Transform, "triangulation location");
             }
 
             theOracle.Same(aNT.NbNodes(), aT.NodeCount, "triangulation nodes");

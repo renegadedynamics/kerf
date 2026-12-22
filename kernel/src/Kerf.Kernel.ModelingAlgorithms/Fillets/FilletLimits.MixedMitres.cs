@@ -121,7 +121,7 @@ internal static partial class FilletLimits
             static bool Differs(double actual, double expected) => Math.Abs(actual - expected) > MitreAgreement * Math.Max(Math.Abs(expected), 1);
 
             Diagnostic Wrong(double actual, double expected) =>
-                Diagnostic.Error(FilletOperations.Failed,
+                Diagnostic.Error(FilletDiagnostics.Failed,
                     $"The {what} with a {size} of {value.ToString("G6", CultureInfo.CurrentCulture)} on these {edges.Count} edges is wrong where two of them meet at a corner at different angles: "
                     + $"its volume is {actual.ToString("G9", CultureInfo.CurrentCulture)}, where each edge's own has {expected.ToString("G9", CultureInfo.CurrentCulture)} in common, "
                     + $"and this case can't be built yet: try a smaller {size}.").WithShapes(edges.Select(static e => (Shape)e));
@@ -163,13 +163,13 @@ internal static partial class FilletLimits
             {
                 tangent = tangent.Reversed();
             }
-            return new Side(face, normal, normal.Crossed(tangent), null, default, Math.Max(Tolerance, Kerf.Engine.Topology.Brep.Tool.Tolerance(face)));
+            return new Side(face, normal, normal.Cross(tangent), null, default, Math.Max(Tolerance, Kerf.Engine.Topology.Brep.Tool.Tolerance(face)));
         }
         if (Side(faces[0]) is not { } one || Side(faces[1]) is not { } two)
         {
             return null;
         }
-        double angle = one.Inward.AngleTo(two.Inward);
+        double angle = one.Inward.AngleRadiansTo(two.Inward);
         return angle < 1e-6 || angle > Math.PI - 1e-6 ? null : new Corner(edge, start, end, one, two);
     }
 

@@ -6,7 +6,7 @@ using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingData.Tests;
 
@@ -75,7 +75,7 @@ public class BRepTools_ReShapeTest
         aReShape.Replace(aA, aB);
         aReShape.Remove(aB);
 
-        Assert.True(aReShape.ValueLeaf(aA).IsNull);
+        Assert.True(aReShape.ValueLeaf(aA).IsDefault);
     }
 
     // A direct A->B then B->A creates a cycle in the replacement map; both bindings
@@ -95,7 +95,7 @@ public class BRepTools_ReShapeTest
 
         // Apply() must terminate (DFS in-flight guard) and return a defined shape.
         Shape aResult = aReShape.Apply(aA);
-        Assert.False(aResult.IsNull, "Apply must terminate via the DFS guard");
+        Assert.False(aResult.IsDefault, "Apply must terminate via the DFS guard");
     }
 
     // Longer cycles A -> B -> C -> A are accepted at Replace() time and broken at
@@ -118,7 +118,7 @@ public class BRepTools_ReShapeTest
 
         // Apply() must terminate (DFS in-flight guard) and return a defined shape.
         Shape aResult = aReShape.Apply(aA);
-        Assert.False(aResult.IsNull, "Apply must terminate via the DFS guard");
+        Assert.False(aResult.IsDefault, "Apply must terminate via the DFS guard");
     }
 
     // Apply() must not stack-overflow when a shape's replacement is a compound that
@@ -138,7 +138,7 @@ public class BRepTools_ReShapeTest
         aReShape.Replace(anE, aContainer); // e -> compound{e, v3}
 
         Shape aResult = aReShape.Apply(anE);
-        Assert.False(aResult.IsNull);
+        Assert.False(aResult.IsDefault);
     }
 
     // Legitimate diamond sharing (the same sub-shape reached via different parent
@@ -162,12 +162,12 @@ public class BRepTools_ReShapeTest
         aReShape.Replace(aV2, aV2Repl);
 
         Shape aResult = aReShape.Apply(aPair);
-        Assert.False(aResult.IsNull);
+        Assert.False(aResult.IsDefault);
 
         // aV2 must have been substituted everywhere it appeared; aV2Repl must appear;
         // the original aV2 TShape must no longer be present in the result.
         int aNbReplVertices = 0;
-        for (var anExp = new Explorer(aResult, ShapeType.Vertex); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aResult, ShapeKind.Vertex); anExp.More(); anExp.Next())
         {
             Assert.False(ReferenceEquals(anExp.Current().TShape(), aV2.TShape()),
                          "Original v2 must have been replaced on every diamond arm");
@@ -240,7 +240,7 @@ public class BRepTools_ReShapeTest
         aReShape.Remove(aV2);
 
         Shape aResult = aReShape.Apply(aParent);
-        Assert.False(aResult.IsNull);
+        Assert.False(aResult.IsDefault);
 
         int aNbVerts = 0;
         for (var anIt = new Iterator(aResult); anIt.More(); anIt.Next())
@@ -274,11 +274,11 @@ public class BRepTools_ReShapeTest
 
         Shape aResultA = aReShape.Apply(aParentA);
         Shape aResultB = aReShape.Apply(aParentB);
-        Assert.False(aResultA.IsNull);
-        Assert.False(aResultB.IsNull);
+        Assert.False(aResultA.IsDefault);
+        Assert.False(aResultB.IsDefault);
 
         bool aFoundNewInA = false, aFoundNewInB = false;
-        for (var anExp = new Explorer(aResultA, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aResultA, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Assert.False(ReferenceEquals(anExp.Current().TShape(), aE1.TShape()));
             if (ReferenceEquals(anExp.Current().TShape(), aE1New.TShape()))
@@ -287,7 +287,7 @@ public class BRepTools_ReShapeTest
             }
         }
 
-        for (var anExp = new Explorer(aResultB, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aResultB, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Assert.False(ReferenceEquals(anExp.Current().TShape(), aE1.TShape()));
             if (ReferenceEquals(anExp.Current().TShape(), aE1New.TShape()))
@@ -332,7 +332,7 @@ public class BRepTools_ReShapeTest
         aReShape.Replace(anE, anOuter); // e -> outer{inner{e}, extra}
 
         Shape aResult = aReShape.Apply(anE);
-        Assert.False(aResult.IsNull);
+        Assert.False(aResult.IsDefault);
     }
 
     // Locations must be tracked when ModeConsiderLocation is enabled.

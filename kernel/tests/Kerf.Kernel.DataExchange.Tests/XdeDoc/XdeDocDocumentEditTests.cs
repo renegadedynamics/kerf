@@ -123,7 +123,7 @@ public class XdeDocDocumentEditTests
         Assert.Equal(1, aDoc.NbComponents(anAssembly));
         Assert.Equal(1, CountChildren(aDoc.GetShape(anAssembly)));
         Assert.True(aDoc.RemoveShape(aPart2));
-        Assert.True(aDoc.GetShape(aPart2).IsNull);
+        Assert.True(aDoc.GetShape(aPart2).IsDefault);
         Assert.True(aDoc.FindShape(aBox2).IsNull);
         var aFree = new NCollection_Sequence<Label>();
         aDoc.GetFreeShapes(aFree);

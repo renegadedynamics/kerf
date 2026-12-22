@@ -42,15 +42,15 @@ internal sealed class OffsetCurveBounds : CurveBounds.ICurveEvaluator
 
         Direction3D dir = off.Direction;
         Line3D basisLin = line.Line;
-        Vector3D shift = new Vector3D(basisLin.Direction).Crossed(new Vector3D(dir));
-        if (shift.SquareMagnitude <= global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+        Vector3D shift = new Vector3D(basisLin.Direction).Cross(new Vector3D(dir));
+        if (shift.MagnitudeSquared <= global::Kerf.Engine.Foundation.Precision.SquareConfusion())
         {
             return new Box();
         }
 
         shift = shift.Normalized();
         shift *= off.Offset;
-        Point3D loc = basisLin.Location.Translated(shift);
+        Point3D loc = basisLin.Origin.Translated(shift);
         Box box = LineBounds.Box(new Line3D(loc, basisLin.Direction), u1, u2, 0.0);
         box.Enlarge(tol);
         return box;
@@ -74,20 +74,20 @@ internal sealed class OffsetCurveBounds : CurveBounds.ICurveEvaluator
 
         double uMid = 0.5 * (u1 + u2);
         global::Kerf.Engine.Geometry.ElCLib.D1(uMid, basisCirc, out Point3D p, out Vector3D v1);
-        if (v1.SquareMagnitude <= global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+        if (v1.MagnitudeSquared <= global::Kerf.Engine.Foundation.Precision.SquareConfusion())
         {
             return new Box();
         }
 
-        Vector3D normal = v1.Crossed(new Vector3D(dir));
-        if (normal.SquareMagnitude <= global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+        Vector3D normal = v1.Cross(new Vector3D(dir));
+        if (normal.MagnitudeSquared <= global::Kerf.Engine.Foundation.Precision.SquareConfusion())
         {
             return new Box();
         }
         normal = normal.Normalized();
 
-        Vector3D radial = new(basisCirc.Location, p);
-        if (radial.SquareMagnitude <= global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+        Vector3D radial = new(basisCirc.Origin, p);
+        if (radial.MagnitudeSquared <= global::Kerf.Engine.Foundation.Precision.SquareConfusion())
         {
             return new Box();
         }
@@ -109,7 +109,7 @@ internal sealed class OffsetCurveBounds : CurveBounds.ICurveEvaluator
         }
         else if (Math.Abs(newRadius) <= global::Kerf.Engine.Foundation.Precision.Confusion())
         {
-            box.Add(basisCirc.Location);
+            box.Add(basisCirc.Origin);
         }
         else
         {

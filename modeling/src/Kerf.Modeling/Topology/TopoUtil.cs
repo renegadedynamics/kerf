@@ -10,13 +10,24 @@ namespace Kerf.Modeling;
 internal static partial class TopoUtil
 {
     /// <summary>Whether a shape has nothing in it: a null shape, or a compound without children.</summary>
-    internal static bool IsNothing(Shape shape) => shape.IsNull || IsEmptyCompound(shape);
+    internal static bool IsNothing(Shape shape) => shape.IsDefault || IsEmptyCompound(shape);
 
     /// <summary>A compound of the shapes that aren't empty.</summary>
     internal static Compound MakeCompoundOf(IEnumerable<Shape> shapes) => MakeCompound(shapes.Where(s => !IsNothing(s)));
 
     /// <summary>The name of a shape's kind, for messages.</summary>
-    internal static string KindName(Shape shape) => shape.IsNull ? "Shape" : shape.Type.ToString();
+    internal static string KindName(Shape shape) => shape.IsDefault ? "Shape" : shape.Type.ToString();
+
+    /// <summary>
+    /// A result of the type of <paramref name="original"/> moved rigidly by <paramref name="moved"/>: an object keeps its class
+    /// and attributes, without a history, and the positions it keeps move with it (decision 3120).
+    /// </summary>
+    internal static T Rewrap<T>(T original, Shape result, in Transform3D moved) where T : IShape
+    {
+        if (original is ModelShape model)
+            return (T)(object)model.Rewrapped(result).MovedSinceBuilt(moved);
+        return Rewrap(original, result);
+    }
 
     /// <summary>A result of the type of <paramref name="original"/>: an object keeps its class and attributes, without a history.</summary>
     internal static T Rewrap<T>(T original, Shape result) where T : IShape
@@ -32,7 +43,7 @@ internal static partial class TopoUtil
     internal static Wire AsWire(IShape1D curve)
     {
         var shape = curve.AsShape();
-        return shape.IsWire() ? (Wire)shape : shape.IsEdge() ? Wire.Make((Edge)shape) : Wire.Make(shape.Edges());
+        return shape.IsWire() ? (Wire)shape : shape.IsEdge() ? WireExtensions.MakeWire([(Edge)shape]) : WireExtensions.MakeWireOrEmpty(shape.Edges());
     }
 
     /// <summary>The shape as its one-dimensional type.</summary>
@@ -42,65 +53,65 @@ internal static partial class TopoUtil
     internal static IShape2D As2D(Shape shape) => shape.IsShell() ? (Shell)shape : (Face)shape;
 
     /// <summary>The shape as a solid or compound.</summary>
-    internal static IShape3D As3D(Shape shape) => shape.IsSolid() ? (Solid)shape : shape.IsCompound() ? (Compound)shape : (CompSolid)shape;
+    internal static IShape3D As3D(Shape shape) => shape.IsSolid() ? (Solid)shape : shape.IsCompound() ? (Compound)shape : (CompositeSolid)shape;
 
     /// <summary>The shape boxed as its own type, for code that matches on it.</summary>
     internal static object Typed(Shape shape)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
             return shape;
         // Not a switch expression: its natural type would be Shape, and every arm would box as one
         switch (shape.Type)
         {
-            case ShapeType.Vertex: return (Vertex)shape;
-            case ShapeType.Edge: return (Edge)shape;
-            case ShapeType.Wire: return (Wire)shape;
-            case ShapeType.Face: return (Face)shape;
-            case ShapeType.Shell: return (Shell)shape;
-            case ShapeType.Solid: return (Solid)shape;
-            case ShapeType.Compound: return (Compound)shape;
-            case ShapeType.CompSolid: return (CompSolid)shape;
+            case ShapeKind.Vertex: return (Vertex)shape;
+            case ShapeKind.Edge: return (Edge)shape;
+            case ShapeKind.Wire: return (Wire)shape;
+            case ShapeKind.Face: return (Face)shape;
+            case ShapeKind.Shell: return (Shell)shape;
+            case ShapeKind.Solid: return (Solid)shape;
+            case ShapeKind.Compound: return (Compound)shape;
+            case ShapeKind.CompositeSolid: return (CompositeSolid)shape;
             default: return shape;
         }
     }
 
     /// <summary>The OCCT shape type of a Shapes name ("Edge" → TopAbs_EDGE).</summary>
-    internal static ShapeType ToTopAbs(ShapeType type) => type switch
+    internal static ShapeKind ToTopAbs(ShapeKind type) => type switch
     {
-        ShapeType.Vertex => ShapeType.Vertex,
-        ShapeType.Edge => ShapeType.Edge,
-        ShapeType.Wire => ShapeType.Wire,
-        ShapeType.Face => ShapeType.Face,
-        ShapeType.Shell => ShapeType.Shell,
-        ShapeType.Solid => ShapeType.Solid,
-        ShapeType.CompSolid => ShapeType.CompSolid,
-        ShapeType.Compound => ShapeType.Compound,
+        ShapeKind.Vertex => ShapeKind.Vertex,
+        ShapeKind.Edge => ShapeKind.Edge,
+        ShapeKind.Wire => ShapeKind.Wire,
+        ShapeKind.Face => ShapeKind.Face,
+        ShapeKind.Shell => ShapeKind.Shell,
+        ShapeKind.Solid => ShapeKind.Solid,
+        ShapeKind.CompositeSolid => ShapeKind.CompositeSolid,
+        ShapeKind.Compound => ShapeKind.Compound,
         _ => throw new ArgumentOutOfRangeException(nameof(type)),
     };
 
-    internal static ShapeType FromTopAbs(ShapeType type) => type switch
+    internal static ShapeKind FromTopAbs(ShapeKind type) => type switch
     {
-        ShapeType.Vertex => ShapeType.Vertex,
-        ShapeType.Edge => ShapeType.Edge,
-        ShapeType.Wire => ShapeType.Wire,
-        ShapeType.Face => ShapeType.Face,
-        ShapeType.Shell => ShapeType.Shell,
-        ShapeType.Solid => ShapeType.Solid,
-        ShapeType.CompSolid => ShapeType.CompSolid,
-        ShapeType.Compound => ShapeType.Compound,
+        ShapeKind.Vertex => ShapeKind.Vertex,
+        ShapeKind.Edge => ShapeKind.Edge,
+        ShapeKind.Wire => ShapeKind.Wire,
+        ShapeKind.Face => ShapeKind.Face,
+        ShapeKind.Shell => ShapeKind.Shell,
+        ShapeKind.Solid => ShapeKind.Solid,
+        ShapeKind.CompositeSolid => ShapeKind.CompositeSolid,
+        ShapeKind.Compound => ShapeKind.Compound,
         _ => throw new ArgumentException($"Unable to cast {type}"),
     };
 
     /// <summary>The shape's TopAbs type; a null shape has none.</summary>
-    internal static ShapeType ShapeTypeOf(Shape obj)
+    internal static ShapeKind ShapeTypeOf(Shape obj)
     {
-        if (obj.IsNull)
+        if (obj.IsDefault)
             throw new ArgumentException("The shape is null");
         return obj.Type;
     }
 
     /// <summary>What a message calls a shape: its type, or <c>null shape</c>.</summary>
-    internal static string TypeName(Shape obj) => obj.IsNull ? "null shape" : obj.Type.ToString();
+    internal static string TypeName(Shape obj) => obj.IsDefault ? "null shape" : obj.Type.ToString();
 
     /// <summary>
     /// The shape itself, checked to be one: the native binding's wrapper of its own type once (<c>TopoDS_Edge</c> for an
@@ -113,29 +124,29 @@ internal static partial class TopoUtil
     }
 
     /// <summary>The sub-shapes of a type, in exploration order, with repeats (OCCT reaches a shared sub-shape more than once).</summary>
-    internal static List<Shape> Explore(Shape shape, ShapeType type,
-                                                              ShapeType? avoid = null) => type switch
+    internal static List<Shape> Explore(Shape shape, ShapeKind type,
+                                                              ShapeKind? avoid = null) => type switch
     {
-        ShapeType.Vertex => [.. shape.Explore<Vertex>(avoid).Select(s => s.AsShape())],
-        ShapeType.Edge => [.. shape.Explore<Edge>(avoid).Select(s => s.AsShape())],
-        ShapeType.Wire => [.. shape.Explore<Wire>(avoid).Select(s => s.AsShape())],
-        ShapeType.Face => [.. shape.Explore<Face>(avoid).Select(s => s.AsShape())],
-        ShapeType.Shell => [.. shape.Explore<Shell>(avoid).Select(s => s.AsShape())],
-        ShapeType.Solid => [.. shape.Explore<Solid>(avoid).Select(s => s.AsShape())],
-        ShapeType.CompSolid => [.. shape.Explore<CompSolid>(avoid).Select(s => s.AsShape())],
-        ShapeType.Compound => [.. shape.Explore<Compound>(avoid).Select(s => s.AsShape())],
+        ShapeKind.Vertex => [.. shape.SubShapes<Vertex>(avoid).Select(s => s.AsShape())],
+        ShapeKind.Edge => [.. shape.SubShapes<Edge>(avoid).Select(s => s.AsShape())],
+        ShapeKind.Wire => [.. shape.SubShapes<Wire>(avoid).Select(s => s.AsShape())],
+        ShapeKind.Face => [.. shape.SubShapes<Face>(avoid).Select(s => s.AsShape())],
+        ShapeKind.Shell => [.. shape.SubShapes<Shell>(avoid).Select(s => s.AsShape())],
+        ShapeKind.Solid => [.. shape.SubShapes<Solid>(avoid).Select(s => s.AsShape())],
+        ShapeKind.CompositeSolid => [.. shape.SubShapes<CompositeSolid>(avoid).Select(s => s.AsShape())],
+        ShapeKind.Compound => [.. shape.SubShapes<Compound>(avoid).Select(s => s.AsShape())],
         _ => throw new ArgumentOutOfRangeException(nameof(type)),
     };
 
     /// <summary>The distinct sub-shapes of a type (by <c>IsSame</c>), in the order exploration first reaches them.</summary>
-    internal static List<Shape> Unique(Shape shape, ShapeType type) => type switch
+    internal static List<Shape> Unique(Shape shape, ShapeKind type) => type switch
     {
-        ShapeType.Vertex => [.. shape.AllVertices().Select(s => s.AsShape())],
-        ShapeType.Edge => [.. shape.AllEdges().Select(s => s.AsShape())],
-        ShapeType.Wire => [.. shape.AllWires().Select(s => s.AsShape())],
-        ShapeType.Face => [.. shape.AllFaces().Select(s => s.AsShape())],
-        ShapeType.Shell => [.. shape.AllShells().Select(s => s.AsShape())],
-        ShapeType.Solid => [.. shape.AllSolids().Select(s => s.AsShape())],
+        ShapeKind.Vertex => [.. shape.AllVertices().Select(s => s.AsShape())],
+        ShapeKind.Edge => [.. shape.AllEdges().Select(s => s.AsShape())],
+        ShapeKind.Wire => [.. shape.AllWires().Select(s => s.AsShape())],
+        ShapeKind.Face => [.. shape.AllFaces().Select(s => s.AsShape())],
+        ShapeKind.Shell => [.. shape.AllShells().Select(s => s.AsShape())],
+        ShapeKind.Solid => [.. shape.AllSolids().Select(s => s.AsShape())],
         _ => [.. Explore(shape, type).Distinct(ShapeComparer.Same)],
     };
 
@@ -155,7 +166,7 @@ internal static partial class TopoUtil
     /// isn't valid: that fails first, carrying the fix. A warning from <paramref name="wrong"/> (a fix that couldn't be checked,
     /// <c>offset.unverified</c>) is no error: the fix succeeds, carrying it.
     /// </summary>
-    internal static Result<Built<Shape>> Repaired(Result<Built<Shape>> made, Func<Shape, Diagnostic?> wrong)
+    internal static Result<ShapeWithHistory<Shape>> Repaired(Result<ShapeWithHistory<Shape>> made, Func<Shape, Diagnostic?> wrong)
     {
         if (!made.TryGetInvalid(out var invalid))
             return made;
@@ -164,10 +175,10 @@ internal static partial class TopoUtil
             return made;
         return wrong(repaired) switch
         {
-            null => Result<Built<Shape>>.Success(new Built<Shape>(repaired, invalid.History)),
-            { IsError: false } unchecked_ => Result<Built<Shape>>.Success(new Built<Shape>(repaired, invalid.History), [unchecked_]),
-            { } leftOut when leftOut.Code == OffsetOperations.FaceLeftOut =>
-                Result<Built<Shape>>.Invalid(new Built<Shape>(repaired, invalid.History), [leftOut, .. made.Diagnostics]),
+            null => Result<ShapeWithHistory<Shape>>.Success(new ShapeWithHistory<Shape>(repaired, invalid.History)),
+            { IsError: false } unchecked_ => Result<ShapeWithHistory<Shape>>.Success(new ShapeWithHistory<Shape>(repaired, invalid.History), [unchecked_]),
+            { } leftOut when leftOut.Code == OffsetDiagnostics.FaceLeftOut =>
+                Result<ShapeWithHistory<Shape>>.Invalid(new ShapeWithHistory<Shape>(repaired, invalid.History), [leftOut, .. made.Diagnostics]),
             _ => made,
         };
     }
@@ -209,13 +220,13 @@ internal static partial class TopoUtil
     }
 
     /// <summary>The dimension of a shape: 0 to 3, or null for a compound of mixed dimension.</summary>
-    internal static int? Dim(Shape shape) => shape.IsNull ? null : shape.Type switch
+    internal static int? Dim(Shape shape) => shape.IsDefault ? null : shape.Type switch
     {
-        ShapeType.Vertex => 0,
-        ShapeType.Edge or ShapeType.Wire => 1,
-        ShapeType.Face or ShapeType.Shell => 2,
-        ShapeType.Solid => 3,
-        ShapeType.Compound => CompoundDim(shape),
+        ShapeKind.Vertex => 0,
+        ShapeKind.Edge or ShapeKind.Wire => 1,
+        ShapeKind.Face or ShapeKind.Shell => 2,
+        ShapeKind.Solid => 3,
+        ShapeKind.Compound => CompoundDim(shape),
         _ => null,
     };
 
@@ -263,9 +274,9 @@ internal static partial class TopoUtil
     }
 
     /// <summary>The distinct sub-shapes of a type, in exploration order (OCCT reaches a shared sub-shape more than once).</summary>
-    internal static List<Shape> Entities(Shape shape, ShapeType type)
+    internal static List<Shape> Entities(Shape shape, ShapeKind type)
     {
-        // Once each by IsSame (the same TShape at the same location), so orientations of one sub-shape count once, in the
+        // Once each by IsSame (the same TShape at the same placement), so orientations of one sub-shape count once, in the
         // place it was first reached and the orientation it was last reached in, as build123d keeps it. build123d keys
         // them by hash alone, and Kerf did, but a TShape's hash is 31 random bits: two different sub-shapes share one
         // about once in 2³¹ pairs, and one of them went missing from the list (decision 2790). The hash only finds the
@@ -287,17 +298,57 @@ internal static partial class TopoUtil
     }
 
     /// <summary>The surface area of a shape's faces.</summary>
-    internal static double Area(Shape shape) => Measuring("area", () => shape.IntegrateArea(Measured));
+    internal static double Area(Shape shape) => Measuring("area", () => shape.IntegrateArea(Measured).ValueOrFailure());
 
     /// <summary>
     /// A measure, or where the kernel couldn't confirm it to its precision a <see cref="ModelingException"/> with
-    /// <c>measurement.unconfirmed</c>, naming the face and why, rather than its <see cref="ArithmeticException"/> (decision 2460).
+    /// <c>measurement.accuracy-unconfirmed</c>, naming the face and why, as the kernel's failed result said it (decisions 2460, kernel 3008).
     /// </summary>
     internal static T Measuring<T>(string what, Func<T> measure) => Failures.Doing(() => what, measure);
 
+    /// <summary>
+    /// The measure OCCT computes for the shape's kind: length, area or volume (build123d's <c>compute_volume</c>, public
+    /// before 0.11, now Volume, Length or Area by kind); for the center of mass's weights.
+    /// </summary>
+    internal static double KindMeasure(IShape self, bool? parallelVolumes = null)
+    {
+        using ParallelVolumes.Scope parallel = ParallelVolumesFor(parallelVolumes);
+        if (self.IsEmpty || self.AsShape().IsVertex())
+            return 0.0;
+        return Measuring("volume", () => ShapeTypeOf(self.AsShape()) switch
+        {
+            ShapeKind.Edge or ShapeKind.Wire => self.AsShape().IntegrateLength().ValueOrFailure(),
+            ShapeKind.Face or ShapeKind.Shell => self.AsShape().IntegrateArea(Measured).ValueOrFailure(),
+            _ => VolumeAtHome(self.AsShape()),
+        });
+    }
+
+    /// <summary>
+    /// A solid's or a compound's volume (kernel decision 3097): at a rigid placement, forward or reversed, its <c>TShape</c>'s
+    /// in its own frame (no placement, forward), negative where it's reversed: the figure the kernel keeps for a frozen shape
+    /// and its Boolean check reads at any rigid placement (decision 3020), so a moved or turned copy isn't integrated again.
+    /// It differs from integrating the copy where it is by rounding: up to 99 ulps, 2e-14 relative, measured at a move of
+    /// 1.6e4 mm. A placement with a mirror, or another orientation, is measured as placed. Inside a <see cref="ParallelVolumes"/>
+    /// scope the kernel integrates the shape at home on several threads, the same bits.
+    /// </summary>
+    internal static double VolumeAtHome(Shape shape)
+    {
+        if (shape.Placement.Transform.ScaleFactor != 1.0 || shape.Orientation is not (Orientation.Forward or Orientation.Reversed))
+            return shape.IntegrateVolume(Measured).ValueOrFailure();
+        double home = shape.Located(Placement.Identity).Oriented(Orientation.Forward).IntegrateVolume(Measured).ValueOrFailure();
+        return shape.Orientation == Orientation.Reversed ? -home : home;
+    }
+
+    /// <summary>The kernel's <c>Measure</c>, its failure thrown as the layer's failure, for <see cref="Measuring"/> to say.</summary>
+    internal static MassProperties MassOf(Shape shape, Dimension dimension, MassOptions? options = null)
+    {
+        var measured = shape.Measure(dimension, options);
+        return measured.TryKeep(out var value) ? value : throw Failures.Failed(measured.Diagnostics);
+    }
+
     /// <summary>A shape's mass properties to <see cref="MeasuredMoments"/>, as <see cref="Measuring"/> says a failure.</summary>
     internal static MassProperties MassProperties(Shape shape, Dimension dimension) =>
-        Measuring(dimension == Dimension.Area ? "area" : "volume", () => shape.MassProperties(dimension, MeasuredMoments));
+        Measuring(dimension == Dimension.Area ? "area" : "volume", () => MassOf(shape, dimension, MeasuredMoments));
 
     /// <summary>
     /// How areas and volumes are integrated: adaptively, to a millionth of each face's contribution. OCCT's default of a
@@ -338,20 +389,25 @@ internal static partial class TopoUtil
     /// </summary>
     /// <remarks>A section is OCCT's plain one unless <paramref name="options"/> say otherwise: not approximated, its edges
     /// without curves on the faces.</remarks>
-    internal static Result<Built<Shape>> Boolean(BooleanKind operation, IReadOnlyList<Shape> args,
+    internal static Result<ShapeWithHistory<Shape>> Boolean(BooleanKind operation, IReadOnlyList<Shape> args,
                                                                       IReadOnlyList<Shape> tools, BooleanOptions? options = null)
     {
         // BoolOp checks what comes out of the clean, once
         var o = options is null ? Unsimplified : options with { Simplify = false, CheckResult = false };
-        return operation switch
+        var result = operation switch
         {
             BooleanKind.Fuse => BooleanOperations.Fuse(args, tools, o),
             BooleanKind.Cut => BooleanOperations.Cut(args, tools, o),
-            BooleanKind.Common => BooleanOperations.Common(args, tools, o),
+            BooleanKind.Common => BooleanOperations.Intersect(args, tools, o),
             BooleanKind.Section => BooleanOperations.Section(args, tools, o),
             BooleanKind.Split => BooleanOperations.Split(args, tools, o),
             _ => throw new ArgumentOutOfRangeException(nameof(operation)),
         };
+        // The kernel's boolean.empty-result restates the value: the layer gives an empty result as what it is (a typed zero,
+        // an empty list, "these don't meet"), so it is read as the value says it, not raised (decision 3033)
+        return result.TryGetValue(out var built) && result.Diagnostics.Any(d => d.Code == BooleanDiagnostics.EmptyResult)
+            ? Result<ShapeWithHistory<Shape>>.Success(built, [.. result.Diagnostics.Where(d => d.Code != BooleanDiagnostics.EmptyResult)])
+            : result;
     }
 
     private static readonly BooleanOptions Unsimplified = new() { Simplify = false, SectionCurvesOnFaces = false, CheckResult = false };
@@ -382,8 +438,8 @@ internal static partial class TopoUtil
     /// </summary>
     internal static Vector3D FaceNormalVector(Face face, double u, double v)
     {
-        var d = face.ToSurface().Derivatives(u, v, 1);
-        var normal = d.DU.Crossed(d.DV);
+        var d = face.ToSurface().ValueOrFailure().Derivatives(u, v, 1);
+        var normal = d.DerivativeU.Cross(d.DerivativeV);
         if (face.Orientation == Orientation.Reversed)
             normal = normal.Reversed();
         return normal;
@@ -404,14 +460,14 @@ internal static partial class TopoUtil
 {
     /// <summary>
     /// The candidate that is <paramref name="query"/>, allowing for a relocation: an exact IsSame match is preferred,
-    /// failing that the first IsPartner one (the same TShape at another Location).
+    /// failing that the first IsPartner one (the same TShape at another Placement).
     /// </summary>
     internal static Shape? FindSame(Shape query, IEnumerable<Shape> candidates)
     {
         var list = candidates.ToList();
         int i = list.FindIndex(c => c.IsSame(query));
         if (i < 0)
-            i = list.FindIndex(c => c.IsPartner(query));
+            i = list.FindIndex(c => c.SharesGeometryWith(query));
         return i < 0 ? null : list[i];
     }
 
@@ -419,12 +475,12 @@ internal static partial class TopoUtil
     private static readonly Compound PlacementProbe = EmptyCompound();
 
     /// <summary>
-    /// Whether two placements are the same one, as OCCT compares shapes' locations (by identity: <c>TopLoc_Location::IsEqual</c>),
+    /// Whether two placements are the same one, as OCCT compares shapes' placements (by identity: <c>TopLoc_Location::IsEqual</c>),
     /// where <c>==</c> compares their transformations.
     /// </summary>
     internal static bool IsSamePlacement(Placement a, Placement b) => PlacementProbe.Located(a).IsSame(PlacementProbe.Located(b));
 
-    /// <summary>The Location that carries <paramref name="source"/>'s frame onto <paramref name="target"/>'s.</summary>
+    /// <summary>The Placement that carries <paramref name="source"/>'s frame onto <paramref name="target"/>'s.</summary>
     internal static Placement RelocationBetween(Shape source, Shape target)
     {
         var s = source.Placement;

@@ -62,10 +62,10 @@ public class GpFixedBugsTests
 
     private static IEnumerable<(string, Transform2D)> Transforms2D()
     {
-        yield return ("rotation about the origin", new Transform2D().WithRotation(new Point2D(), 0.7));
-        yield return ("rotation about a point", new Transform2D().WithRotation(new Point2D(1, -2), 0.7));
+        yield return ("rotation about the origin", new Transform2D().WithRotation(new Point2D(), Angle.FromRadians(0.7)));
+        yield return ("rotation about a point", new Transform2D().WithRotation(new Point2D(1, -2), Angle.FromRadians(0.7)));
         yield return ("scale", new Transform2D().WithScale(new Point2D(1, -2), 1.3));
-        yield return ("scaled rotation", new Transform2D().WithRotation(new Point2D(1, -2), 0.7)
+        yield return ("scaled rotation", new Transform2D().WithRotation(new Point2D(1, -2), Angle.FromRadians(0.7))
                                                          .Multiplied(new Transform2D().WithScale(new Point2D(-0.5, 3), 1.3)));
         yield return ("scaled mirror", new Transform2D().WithMirror(new Axis2D(new Point2D(0.5, 1), new Direction2D(1, 2)))
                                                        .Multiplied(new Transform2D().WithScale(new Point2D(2, 1), 0.8)));
@@ -86,8 +86,8 @@ public class GpFixedBugsTests
                 {
                     anExpected = Apply(aStep, anExpected);
                 }
-                Near(anExpected, Apply(aT.Powered(n), aPoint), $"{aWhat} to the power {n}");
-                Near(anExpected, Apply(new GeneralTransform2D(aT).Powered(n), aPoint), $"{aWhat} as a general transformation to the power {n}");
+                Near(anExpected, Apply(aT.Power(n), aPoint), $"{aWhat} to the power {n}");
+                Near(anExpected, Apply(new GeneralTransform2D(aT).Power(n), aPoint), $"{aWhat} as a general transformation to the power {n}");
             }
         }
     }
@@ -109,7 +109,7 @@ public class GpFixedBugsTests
             }
         }
 
-        GeneralTransform2D anAffinity = new GeneralTransform2D().WithAffinity(new Axis2D(new Point2D(1, 1), new Direction2D(1, 3)), 1.7);
+        GeneralTransform2D anAffinity = new GeneralTransform2D().WithScaleAlong(new Axis2D(new Point2D(1, 1), new Direction2D(1, 3)), 1.7);
         var aPoint = new Xy(0.3, -1.7);
         foreach (int n in new[] { 2, 3, 4, 5, -2, -3 })
         {
@@ -119,7 +119,7 @@ public class GpFixedBugsTests
             {
                 anExpectedPoint = Apply(aStep, anExpectedPoint);
             }
-            Near(anExpectedPoint, Apply(anAffinity.Powered(n), aPoint), $"affinity to the power {n}");
+            Near(anExpectedPoint, Apply(anAffinity.Power(n), aPoint), $"affinity to the power {n}");
         }
     }
 
@@ -127,7 +127,7 @@ public class GpFixedBugsTests
     [Fact]
     public void Powers_of_scaled_3d_transformations_are_repeated_products()
     {
-        Transform3D aT = new Transform3D().WithRotation(new Axis3D(new Point3D(1, 0, 2), new Direction3D(1, 2, 3)), 0.6)
+        Transform3D aT = new Transform3D().WithRotation(new Axis3D(new Point3D(1, 0, 2), new Direction3D(1, 2, 3)), Angle.FromRadians(0.6))
                                           .Multiplied(new Transform3D().WithScale(new Point3D(-1, 2, 0.5), 1.4));
         var aPoint = new Xyz(0.3, -1.7, 2.2);
         foreach (int n in new[] { 2, 3, 4, 5, -2, -3 })
@@ -138,7 +138,7 @@ public class GpFixedBugsTests
             {
                 anExpected = Apply(aStep, anExpected);
             }
-            Near(anExpected, Apply(aT.Powered(n), aPoint), $"scaled rotation to the power {n}");
+            Near(anExpected, Apply(aT.Power(n), aPoint), $"scaled rotation to the power {n}");
         }
     }
 
@@ -146,7 +146,7 @@ public class GpFixedBugsTests
     [Fact]
     public void Negative_powers_of_3d_affinities_invert()
     {
-        GeneralTransform3D anAffinity = new GeneralTransform3D().WithAffinity(new Axis3D(new Point3D(1, 1, 0), new Direction3D(1, 3, 2)), 1.7);
+        GeneralTransform3D anAffinity = new GeneralTransform3D().WithScaleAlong(new Axis3D(new Point3D(1, 1, 0), new Direction3D(1, 3, 2)), 1.7);
         var aPoint = new Xyz(0.3, -1.7, 2.2);
         foreach (int n in new[] { 2, 3, -2, -3, -4 })
         {
@@ -156,7 +156,7 @@ public class GpFixedBugsTests
             {
                 anExpected = Apply(aStep, anExpected);
             }
-            Near(anExpected, Apply(anAffinity.Powered(n), aPoint), $"affinity to the power {n}");
+            Near(anExpected, Apply(anAffinity.Power(n), aPoint), $"affinity to the power {n}");
         }
     }
 
@@ -164,8 +164,8 @@ public class GpFixedBugsTests
     [Fact]
     public void A_product_of_2d_rotations_applies_both()
     {
-        Transform2D aT1 = new Transform2D().WithRotation(new Point2D(), 0.4);
-        Transform2D aT2 = new Transform2D().WithRotation(new Point2D(2, -1), 1.1);
+        Transform2D aT1 = new Transform2D().WithRotation(new Point2D(), Angle.FromRadians(0.4));
+        Transform2D aT2 = new Transform2D().WithRotation(new Point2D(2, -1), Angle.FromRadians(1.1));
         var aPoint = new Xy(0.3, -1.7);
         Near(Apply(aT1, Apply(aT2, aPoint)), Apply(aT1.Multiplied(aT2), aPoint), "origin rotation times point rotation");
         Near(Apply(aT2, Apply(aT1, aPoint)), Apply(aT2.Multiplied(aT1), aPoint), "point rotation times origin rotation");
@@ -186,7 +186,7 @@ public class GpFixedBugsTests
                 double t = 20.0;
                 Xy aFar = x.Multiplied(a * Math.Cosh(t)).Added(y.Multiplied(aSign * b * Math.Sinh(t)));
                 Near(aFar.Normalized(), anAsymptote.Direction.XY(), $"asymptote of a = {a}, b = {b}", 1e-9);
-                Near(aFrame.Location.XY(), anAsymptote.Location.XY(), "through the centre");
+                Near(aFrame.Origin.XY(), anAsymptote.Origin.XY(), "through the centre");
             }
         }
     }
@@ -203,7 +203,7 @@ public class GpFixedBugsTests
         foreach (double t in new[] { -2.0, -0.5, 0.0, 0.7, 1.5 })
         {
             // a point of the branch on the side of -X
-            var aP = new Point2D(aFrame.Location.XY().Subtracted(x.Multiplied(3.0 * Math.Cosh(t))).Added(y.Multiplied(1.2 * Math.Sinh(t))));
+            var aP = new Point2D(aFrame.Origin.XY().Subtracted(x.Multiplied(3.0 * Math.Cosh(t))).Added(y.Multiplied(1.2 * Math.Sinh(t))));
             Assert.Equal(aHypr.Eccentricity, aP.DistanceTo(aF2) / new Line2D(aD2).DistanceTo(aP), 1e-10);
         }
         Assert.Equal(0.0, aD2.Direction.XY().Dot(x), Tol);
@@ -214,7 +214,7 @@ public class GpFixedBugsTests
     {
         // OCCT #1355: a quarter turn about Z, twice the size, moved by (1, 2, 3), given as a 4 by 4 matrix
         double[] matrix = [0, -2, 0, 1, 2, 0, 0, 2, 0, 0, 2, 3, 0, 0, 0, 1];
-        GeneralTransform3D general = new GeneralTransform3D().WithMat4(matrix);
+        GeneralTransform3D general = new GeneralTransform3D().WithMatrix4x4(matrix);
         Point3D moved = new Point3D(1, 0, 0).Transformed(general.ToTransform());
         Assert.Equal(1, moved.X, 1e-12);
         Assert.Equal(4, moved.Y, 1e-12);
@@ -229,13 +229,13 @@ public class GpFixedBugsTests
         Assert.Equal(0, back.Z(), 1e-12);
 
         // A mirror is one, with a negative scale
-        Point3D mirrored = new Point3D(1, 2, 3).Transformed(new GeneralTransform3D().WithMat4([-1, 0, 0, 0, 0, -1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1]).ToTransform());
+        Point3D mirrored = new Point3D(1, 2, 3).Transformed(new GeneralTransform3D().WithMatrix4x4([-1, 0, 0, 0, 0, -1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1]).ToTransform());
         Assert.Equal(-1, mirrored.X, 1e-12);
         Assert.Equal(-3, mirrored.Z, 1e-12);
 
         // A shear and a stretch in one direction aren't, and neither is a singular matrix
-        Assert.Throws<InvalidOperationException>(() => new GeneralTransform3D().WithMat4([1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]).ToTransform());
-        Assert.Throws<InvalidOperationException>(() => new GeneralTransform3D().WithMat4([2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]).ToTransform());
-        Assert.Throws<InvalidOperationException>(() => new GeneralTransform3D().WithMat4([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]).ToTransform());
+        Assert.Throws<InvalidOperationException>(() => new GeneralTransform3D().WithMatrix4x4([1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]).ToTransform());
+        Assert.Throws<InvalidOperationException>(() => new GeneralTransform3D().WithMatrix4x4([2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]).ToTransform());
+        Assert.Throws<InvalidOperationException>(() => new GeneralTransform3D().WithMatrix4x4([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]).ToTransform());
     }
 }

@@ -217,7 +217,7 @@ internal class MeshCurveTessellator : CurveTessellator
     {
         // PTv, chl/922/G9, Take into account internal vertices
         // it is necessary for internal edges, which do not split other edges, by their vertex
-        Explorer vertexIt = new(_edge, ShapeType.Vertex);
+        Explorer vertexIt = new(_edge, ShapeKind.Vertex);
         for (; vertexIt.More(); vertexIt.Next())
         {
             Vertex vertex = ShapeCasts.Vertex(vertexIt.Current());
@@ -271,7 +271,7 @@ internal class MeshCurveTessellator : CurveTessellator
 
         surface.D0(uv.X, uv.Y, out Point3D pntOnSurf);
 
-        return (point.SquareDistanceTo(pntOnSurf) < _edgeSqTol);
+        return (point.DistanceSquaredTo(pntOnSurf) < _edgeSqTol);
     }
 
     private void SplitSegment(Surface surf,
@@ -308,7 +308,7 @@ internal class MeshCurveTessellator : CurveTessellator
         p3dF = surf.Value(uvf.X, uvf.Y);
         p3dL = surf.Value(uvl.X, uvl.Y);
 
-        if (p3dF.SquareDistanceTo(p3dL) < _squareMinSize)
+        if (p3dF.DistanceSquaredTo(p3dL) < _squareMinSize)
         {
             return;
         }
@@ -341,7 +341,7 @@ internal class MeshCurveTessellator : CurveTessellator
         // damaged to 1e300 beside an edge that isn't is nowhere near it, and splitting can't close the gap: each segment
         // went 10 levels down, 44,000 points on an edge of a loft, which its other face then had to mesh for minutes. The
         // face is marked, to be refused when it's meshed, and the edge keeps the points it has (decision 2060)
-        if (midP3dFromSurf.SquareDistanceTo(midP3d) > _squareReach)
+        if (midP3dFromSurf.DistanceSquaredTo(midP3d) > _squareReach)
         {
             _splitFace!.MarkEdgesOffSurface();
             return;

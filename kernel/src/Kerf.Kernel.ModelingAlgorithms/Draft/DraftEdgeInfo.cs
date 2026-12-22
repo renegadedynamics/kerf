@@ -43,11 +43,11 @@ internal sealed class DraftEdgeInfo
 
     public void Add(in Face f)
     {
-        if (_firstF.IsNull)
+        if (_firstF.IsDefault)
         {
             _firstF = f;
         }
-        else if (!_firstF.IsSame(f) && _seconF.IsNull)
+        else if (!_firstF.IsSame(f) && _seconF.IsDefault)
         {
             _seconF = f;
         }

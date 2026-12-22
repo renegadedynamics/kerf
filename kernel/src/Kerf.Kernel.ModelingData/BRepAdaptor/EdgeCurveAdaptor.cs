@@ -101,7 +101,7 @@ internal class EdgeCurveAdaptor : TransformedCurve
                 throw new NullObjectException("BRepAdaptor_Curve::No geometry");
             }
         }
-        _trsf = l.Transformation;
+        _trsf = l.Transform;
     }
 
     /// <summary>Loads the geometry of the edge, computed from its pcurve on the face.</summary>
@@ -120,7 +120,7 @@ internal class EdgeCurveAdaptor : TransformedCurve
         _conSurf = new CurveOnSurface();
         _conSurf.Load(hc, hs);
 
-        _trsf = l.Transformation;
+        _trsf = l.Transform;
     }
 
     /// <summary>The edge.</summary>

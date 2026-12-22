@@ -29,7 +29,7 @@ internal sealed class MakeToroidalSurface : GeometryRoot
         StepAxis2Placement3d position;
         double majorRadius, minorRadius;
 
-        Axis2Placement3dMaker mkAxis2 = new Axis2Placement3dMaker(s.Position, localFactors);
+        Axis2Placement3dMaker mkAxis2 = new Axis2Placement3dMaker(s.CoordinateSystem, localFactors);
         position = mkAxis2.Value();
         majorRadius = s.MajorRadius;
         minorRadius = s.MinorRadius;

@@ -13,7 +13,7 @@ public class Geom_LineTest
     {
         Axis3D anAx1 = new(new Point3D(0.0, 0.0, 0.0), new Direction3D(1.0, 0.0, 0.0));
         LineCurve3D aLine = new(anAx1);
-        Point3D aLoc = aLine.Line.Location;
+        Point3D aLoc = aLine.Line.Origin;
         Assert.True(aLoc.IsEqual(new Point3D(0.0, 0.0, 0.0), global::Kerf.Engine.Foundation.Precision.Confusion()));
     }
 
@@ -21,9 +21,9 @@ public class Geom_LineTest
     public void ConstructFromPointAndDir()
     {
         LineCurve3D aLine = new(new Point3D(1.0, 2.0, 3.0), new Direction3D(0.0, 0.0, 1.0));
-        Point3D aLoc = aLine.Line.Location;
+        Point3D aLoc = aLine.Line.Origin;
         Assert.True(aLoc.IsEqual(new Point3D(1.0, 2.0, 3.0), global::Kerf.Engine.Foundation.Precision.Confusion()));
-        Assert.True(aLine.Line.Direction.IsEqual(new Direction3D(0.0, 0.0, 1.0), global::Kerf.Engine.Foundation.Precision.Angular()));
+        Assert.True(aLine.Line.Direction.IsNear(new Direction3D(0.0, 0.0, 1.0), Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
     }
 
     [Fact]
@@ -70,7 +70,7 @@ public class Geom_LineTest
     {
         LineCurve3D aLine = new(new Point3D(0.0, 0.0, 0.0), new Direction3D(1.0, 0.0, 0.0));
         aLine.Reverse();
-        Assert.True(aLine.Line.Direction.IsEqual(new Direction3D(-1.0, 0.0, 0.0), global::Kerf.Engine.Foundation.Precision.Angular()));
+        Assert.True(aLine.Line.Direction.IsNear(new Direction3D(-1.0, 0.0, 0.0), Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
     }
 
     [Fact]
@@ -80,7 +80,7 @@ public class Geom_LineTest
         Curve3D aReversed = aLine.Reversed();
         LineCurve3D? aRevLine = aReversed as LineCurve3D;
         Assert.NotNull(aRevLine);
-        Assert.True(aRevLine.Line.Direction.IsEqual(new Direction3D(-1.0, 0.0, 0.0), global::Kerf.Engine.Foundation.Precision.Angular()));
+        Assert.True(aRevLine.Line.Direction.IsNear(new Direction3D(-1.0, 0.0, 0.0), Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
     }
 
     [Fact]
@@ -89,7 +89,7 @@ public class Geom_LineTest
         LineCurve3D aLine = new(new Point3D(0.0, 0.0, 0.0), new Direction3D(1.0, 0.0, 0.0));
         Transform3D aTrsf = new Transform3D().WithTranslation(new Vector3D(0.0, 0.0, 5.0));
         aLine.Transform(aTrsf);
-        Assert.Equal(5.0, aLine.Line.Location.Z, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(5.0, aLine.Line.Origin.Z, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
     [Fact]
@@ -99,6 +99,6 @@ public class Geom_LineTest
         Geometry3D aCopy = aLine.Copy();
         LineCurve3D? aCopyLine = aCopy as LineCurve3D;
         Assert.NotNull(aCopyLine);
-        Assert.True(aCopyLine.Line.Location.IsEqual(new Point3D(1.0, 2.0, 3.0), global::Kerf.Engine.Foundation.Precision.Confusion()));
+        Assert.True(aCopyLine.Line.Origin.IsEqual(new Point3D(1.0, 2.0, 3.0), global::Kerf.Engine.Foundation.Precision.Confusion()));
     }
 }

@@ -58,7 +58,7 @@ public class GeomFill_TrihedronTests
         Assert.Equal(0.0, theF.T.Dot(theF.B), theTol);
         Assert.Equal(0.0, theF.N.Dot(theF.B), theTol);
         // right-handed: N = B ^ T
-        AssertNear(theF.B.Crossed(theF.T), theF.N, theTol, "N = B ^ T");
+        AssertNear(theF.B.Cross(theF.T), theF.N, theTol, "N = B ^ T");
     }
 
     /// <summary>D1 and D2 against central differences of D0 and D1, and D0 within D1 and D2.</summary>
@@ -530,9 +530,9 @@ public class GeomFill_TrihedronTests
         aF.SetRatio(0.5);
         aC.D3(0.7, out _, out Vector3D aD1, out Vector3D aD2, out Vector3D aD3);
         Point3D aP = aF.Value(0.7);
-        AssertNear((aD1 * 0.5).Crossed(aD2), new Vector3D(aP.XYZ()), 1.0e-12, "value");
+        AssertNear((aD1 * 0.5).Cross(aD2), new Vector3D(aP.XYZ()), 1.0e-12, "value");
         aF.D1(0.7, out _, out Vector3D aV);
-        AssertNear((aD1 * 0.5).Crossed(aD3), aV, 1.0e-12, "derivative");
+        AssertNear((aD1 * 0.5).Cross(aD3), aV, 1.0e-12, "derivative");
         Assert.Equal(CurveKind.OtherCurve, aF.GetType());
         Assert.Equal(anAd.NbIntervals(Continuity.C2), aF.NbIntervals(Continuity.C0));
         EngineAssert.Throws<global::Kerf.Engine.Foundation.MethodNotImplementedException>(() => aF.DN(0.7, 4));

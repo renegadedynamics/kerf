@@ -4,7 +4,7 @@ Kerf.Modeling is a .NET 10 CAD modelling library: build123d's API, in C#, over K
 Open CASCADE). This guide gets you from nothing to a part, a mesh and a STEP file, and covers what most often
 trips people up. If you know build123d, [name-map.md](name-map.md) lists every name that changed.
 
-Every example here was compiled and run against Kerf 0.10.0, and its volumes checked by hand.
+Every example here was compiled and run against Kerf 0.11.0, and its volumes checked by hand.
 
 ## 1. Setting up
 
@@ -12,7 +12,7 @@ You need the .NET 10 SDK (`dotnet --version` shows 10.0 or later). The quickest 
 `dotnet run`: no project file needed.
 
 ```csharp
-#:package Kerf.Modeling@0.10.0
+#:package Kerf.Modeling@0.11.0
 #:property PublishAot=false
 using Kerf;
 using Kerf.Geometry;
@@ -21,7 +21,7 @@ using Kerf.Modeling;
 using static Kerf.Modeling.Operations;
 
 Part plate = new Box(80, 60, 10);
-plate -= new GridLocations(60, 40, 2, 2) * new Cylinder(5, 10);
+plate -= new GridPlacements(60, 40, 2, 2) * new Cylinder(5, 10);
 Console.WriteLine($"Volume {plate.Volume:F3}");          // 44858.407
 Exporters3D.ExportStep(plate, "plate.step");
 ```
@@ -31,7 +31,7 @@ runs are quick.
 
 - `#:property PublishAot=false` stops a file-based app from pulling in the native-compilation package, which isn't
   needed and gives a NuGet warning.
-- In a project instead: `dotnet add package Kerf.Modeling --version 0.10.0`. It brings the four kernel packages with it.
+- In a project instead: `dotnet add package Kerf.Modeling --version 0.11.0`. It brings the four kernel packages with it.
 - The packages carry IL only (from 0.8.0), the same on every platform, so `dotnet run` compiles Kerf with the JIT as it
   goes. For a faster start, an application sets `PublishReadyToRun` when it publishes
   (`dotnet publish -r win-x64 -p:PublishReadyToRun=true`), which compiles Kerf ahead of time with it.
@@ -42,25 +42,28 @@ runs are quick.
 ## 2. The model in five rules
 
 1. **Algebra mode only.** There's no `BuildPart`/`BuildSketch` builder mode. You combine objects with operators:
-   `a + b` (fuse), `a - b` (cut), `a & b` (common). `Location * shape` places a shape; `locations * shape` copies it
-   to each.
-2. **Shapes never change.** Every operation returns a new shape. `part.Moved(…)`, `part.Rotate(…)`, `WithLabel(…)`
+   `a + b` (fuse), `a - b` (cut), `a & b` (common). `placement * shape` places a shape (`Translation(0, 0, 7) * part`, with
+   `using static Kerf.Topology.Placement;`); `placements * shape` copies it to each.
+2. **Shapes never change.** Every operation returns a new shape. `part.Moved(…)`, `part.Rotated(…)`, `WithLabel(…)`
    are copies; there's no `shape.location = …`.
+   **Angles are `Angle`s,** never bare numbers: `Angle.FromDegrees(30)` or `Angle.FromRadians(r)` in, `.Degrees` or
+   `.Radians` out (`part.Rotated(Axis3D.ZAxis, Angle.FromDegrees(30))`, `new Cone(10, 4, 20, Angle.FromDegrees(270))`). An
+   angle reads back exactly in the unit it was made in, and the kernel's and the modelling layer's are the same type.
 3. **Operations that can fail return `Result<T>`.** Every operation in `Operations` that can fail (fillet, chamfer,
-   offset, hollow, loft, sweep, extrude, revolve, draft, thicken, split, project, `MakeFace`, `MakeHull`, `Section`,
+   offset, hollow, loft, sweep, extrude, revolve, draft, thicken, split, project, `FillOutline`, `ConvexHull`, `Section`,
    `Trace`…), the imports and exports, and a kept `Selector`'s `Apply` return a `Result`; the few that are pure
-   computations on a valid shape (`Mirror`, `Scale`, `BoundingBox`, `ProjectPoints` and `ProjectWorkplane`) return the value. None throws for a failure a caller should expect. Check it
-   (section 6). Only misuse throws .NET's exceptions (a null, a NaN, a size out of range, the wrong kind of shape), and
-   cancellation `OperationCanceledException`.
+   computations on a valid shape (`Mirror`, `Scale`, `ProjectPoints` and `ProjectWorkplane`) return the value. None
+   throws for a failure a caller should expect. Check it (section 6). Only misuse throws .NET's exceptions (a null, a
+   NaN, a size out of range, the wrong kind of shape), and cancellation `OperationCanceledException`.
 4. **Operators, constructors and properties can't return a `Result`,** so each is a shorthand of one that does and
    throws exactly one type for its failure, `ModelingException`, carrying the `Result`'s diagnostics: `a - b` if the
    Boolean fails, `new Triangle(…)` if no triangle has those sides, `part.Volume` if it can't be confirmed. Use the
-   methods `a.Subtract(b)`, `a.Add(b)` and `a.Common(b)`, which return a `Result<Part>` (or `Sketch`, `Curve`), each
-   object's `Make…` twin (`MakeTriangle(…)`, `MakeSpline(…)`) and `part.Measure()`, where a failure is possible and you
+   methods `a.Subtract(b)`, `a.Add(b)` and `a.Intersect(b)`, which return a `Result<Part>` (or `Sketch`, `Curve`), each
+   object's own `Make` (`Triangle.Make(…)`, `Spline.Make(…)`) and `part.Measure()`, where a failure is possible and you
    want to handle it. A question a shape's kind may have no answer to is null, never a throw: a line's `Radius`, a
    solid's `Center(CenterOf.Geometry)`.
-5. **Python names become .NET names:** `fillet` → `Fillet`, `Align.MIN` → `Align.Min`, `edges()` → `Edges()`,
-   `sort_by(Axis.Z)` → `OrderBy(Axis.Z)`, `group_by(Axis.Z)[-1]` → `GroupBy(Axis.Z).Last()`. See
+5. **Python names become .NET names:** `fillet` → `Fillet`, `Align.MIN` → `Align.Minimum`, `edges()` → `Edges()`,
+   `sort_by(Axis.Z)` → `OrderBy(Axis3D.ZAxis)`, `group_by(Axis.Z)[-1]` → `GroupBy(Axis3D.ZAxis).Last()`. See
    [name-map.md](name-map.md).
 
 The three object kinds are `Part` (3D), `Sketch` (2D faces) and `Curve` (1D), as in build123d. `part.Shape` is the
@@ -78,32 +81,32 @@ Sketch outline = new Rectangle(50, 20) - new Circle(4);
 Result<Part> bar = Extrude(outline, 8);                 // 7597.876
 
 // A profile on another plane, revolved about Z
-Sketch profile = new Location(Plane.XZ) * new Rectangle(5, 10, align: new Alignment(Align.Min, Align.Min));
-Result<Part> ring = Revolve(profile.Moved(new Location(new Vector3D(10, 0, 0))), Axis.Z);   // π(15² − 10²)·10
+Sketch profile = Frame3D.XZ * new Rectangle(5, 10, align: new Alignment(Align.Minimum, Align.Minimum));
+Result<Part> ring = Revolve(profile.Moved(Placement.Translation(10, 0, 0)), Axis3D.ZAxis);   // π(15² − 10²)·10
 
 // A loft between sections. It's checked: one whose surface folds back on itself or crosses itself fails
 // (construction.loft-folds; a sweep, construction.sweep-folds), as does a solid whose first or last section isn't planar,
 // which can't be capped (modeling.not-planar)
 Sketch bottom = new Rectangle(20, 20);
-Sketch top = new Location(new Vector3D(0, 0, 30)) * new Circle(6);
+Sketch top = Placement.Translation(0, 0, 30) * new Circle(6);
 Result<Part> loft = Loft([bottom, top]);
 
 // The convex hull of points: one face for each flat side (points closer than 1e-6 count as one)
 Part hull = new ConvexPolyhedron(points);
-Result<Part> checkedHull = MakeConvexPolyhedron(points);   // modeling.hull-failed if the points are flat or too few
+Result<ConvexPolyhedron> checkedHull = ConvexPolyhedron.Make(points);   // modeling.hull-failed if the points are flat or too few
 
 // Patterns: spacing first, then counts
-Part plate = new Box(100, 60, 5) - new GridLocations(40, 40, 3, 2) * new Cylinder(3, 5);   // six holes
+Part plate = new Box(100, 60, 5) - new GridPlacements(40, 40, 3, 2) * new Cylinder(3, 5);   // six holes
 ```
 
 **Sections for a smooth loft: one parametrisation for all.** A smooth `Loft` makes its sections compatible by merging
 their knots, so each section's knots become every section's. A spline through points is parametrised by chord length
-unless you give it parameters (`Spline` and `MakeSpline` always are; `Edge.MakeSpline` takes `parameters`), so sections
+unless you give it parameters (`Spline` always is; the kernel's `BSplineCurve3D.Interpolate` takes `Parameters` in its options), so sections
 sampled differently each get knots of their own, and the loft's surface carries all of them: 28 sections of 72 points
-made a surface with 1,136 knots round it, where the same points at shared parameters made 73. Nothing fails or warns,
-and the shape is the same to within a hair, but everything done with the loft afterwards (measuring it, cutting it,
-sectioning or meshing it) is ten to twenty times slower. Interpolate every section through the same number of points at
-the same parameters, `i / n`:
+made a surface with 1,136 knots round it, where the same points at shared parameters made 73. Nothing fails, and the
+shape is the same to within a hair, but everything done with the loft afterwards (measuring it, cutting it, sectioning or
+meshing it) is ten to twenty times slower, and `Loft`'s result warns of it (`construction.loft-knots-merged`).
+Interpolate every section through the same number of points at the same parameters, `i / n`:
 
 ```csharp
 // The same count of points in every section; a closed section takes n + 1 parameters, the last of them 1
@@ -111,7 +114,8 @@ Sketch Section(IReadOnlyList<Point3D> points)
 {
     int n = points.Count;
     var parameters = Enumerable.Range(0, n + 1).Select(i => (double)i / n).ToList();
-    return MakeFace([Edge.MakeSpline(points, periodic: true, parameters: parameters)]).Value;
+    var spline = BSplineCurve3D.Interpolate([.. points], new InterpolationOptions { Periodic = true, Parameters = [.. parameters], Tolerance = 1e-6 });
+    return FillOutline([Kerf.Construction.ShapeFactory.FromCurve(spline.Value).Value]).Value;
 }
 ```
 
@@ -119,7 +123,7 @@ A section of several edges (an outline with corners) does the same edge by edge:
 points in every section, at `i / (m - 1)` for m points.
 
 **A loft you control: `ControlledLoft`.** Beside `Loft`, which stays the default, `ControlledLoft(sections, options)`
-joins the points you name and leaves its ends as you ask. `LoftOptions.Connectors` join a point of one section to a
+joins the points you name and leaves its ends as you ask. `ModelLoftOptions.Connectors` join a point of one section to a
 point of the next (`SectionPoint.Vertex(i)`, counted in the wire's own order, or `SectionPoint.Near(point)`), and
 `Seams` say where each section's first face starts; what you don't give is chosen, and the report says which. Between the
 joined points the sections are paired by arc length (`LoftPairing.ArcLength`) or by each edge's parameter. `Start` and
@@ -127,7 +131,7 @@ joined points the sections are paired by arc length (`LoftPairing.ArcLength`) or
 faces the section bounds, as a handle meets its boss); a weight of 1 carries the loft on at its mean speed.
 
 ```csharp
-var duct = ControlledLoft([circle, square], new LoftOptions
+var duct = ControlledLoft([circle, square], new ModelLoftOptions
 {
     Connectors = [new LoftConnector(0, new SectionPoint.Near(circlePoint), new SectionPoint.Vertex(0))],
     Start = new LoftEnd.Normal(), End = new LoftEnd.Normal(1.5),
@@ -142,13 +146,17 @@ poles that it doesn't fold or pinch and that its parts that don't meet lie apart
 `largest-end-weight` are the largest that build, each end's with the other as asked; one it can't show free of them
 (a twist within a degree of half a turn) fails with `modeling.loft-not-proved`. Where an ellipse's or a B-spline's
 exact curve pairs more than a thousandth of a face away from equal arc length, the result warns with
-`modeling.loft-pairing-approximate`, and the report's `PairingDeparture` says how far. Connectors that cross fail with `modeling.loft-connectors-cross`, a
+`modeling.loft-pairing-approximate`, and the report's `PairingDeviation` says how far. Asked for,
+`LoftPairing.ArcLengthThroughout` pairs by arc length within each face too, to 1e-5 of a face: such curves are
+reparametrized (the same curves, of degree 9 or 12 across a conic), at roughly 4 to 36 times the loft's time and memory and up
+to 75 times as long for later Booleans on it; where that can't be done, the faces are as by arc length and past 1e-5 the
+result warns. Connectors that cross fail with `modeling.loft-connectors-cross`, a
 vertex an edit took away with `modeling.loft-no-such-vertex`, a ring whose connectors don't come round with
 `modeling.loft-ring-twisted`.
 
 **Holes into a part: `CutHole`, `CutCounterBoreHole`, `CutCounterSinkHole`.** Each takes the part, where each hole
-starts (a location on the part's surface, its Z out of the part, as `face.LocationAt(point)` gives), the hole's sizes
-and, last, its depth. A location gives the hole's **start plane**, through its origin and square to its Z, and its
+starts (a placement on the part's surface, its Z out of the part, as `face.PlacementAt(point)` gives), the hole's sizes
+and, last, its depth. A placement gives the hole's **start plane**, through its origin and square to its Z, and its
 axis, down its −Z; depths (the hole's, a counterbore's) are measured from the start plane. The hole's **start face**
 is the face whose surface passes through the start and which the hole's outline meets there; the start needn't be on
 the face's material, so in the mouth of an existing hole the face round it is the start face. What a hole removes:
@@ -176,7 +184,7 @@ the face's material, so in the mouth of an existing hole the face round it is th
   top, the half or quarter of the hole that is there. A start in a concave corner (the foot of a boss or a riser), or
   where one face runs smoothly into another (unless square to both), has no one face to start on, and fails.
 
-So a hole can be enlarged or counterbored from its own location, tilted or not, and a tube bored out from its end or a
+So a hole can be enlarged or counterbored from its own placement, tilted or not, and a tube bored out from its end or a
 hole widened from inside its bore. Whether a hole misses is decided by what it would remove, not by where its axis
 goes. A head must have a **seat**: a counterbore a flat face of the result in its floor's plane, facing the start,
 within the floor's ring (partly is enough, near an edge); a countersink some of its cone's face, with the hole carrying
@@ -193,24 +201,24 @@ blind hole no deeper than its counterbore or than its countersink's cone). Start
 face, on a torus or a free-form face with some of the part behind the start plane meeting it, or from inside a bore
 too narrow for the hole at its angle, fails too, as above. A start level with a face but over a pocket or an opening
 wider than the hole's outline is on no face, and fails, as a hole placed from the stock's top before the pocket was cut
-will: start it on the face it goes into, the pocket's floor (that face's `LocationAt` gives a location there). A cut
+will: start it on the face it goes into, the pocket's floor (that face's `PlacementAt` gives a placement there). A cut
 that takes away a whole solid of the part (a pin a through hole passes over) or splits one in two
 succeeds with the warning `modeling.hole-changed-solids` in its result's diagnostics.
 
 A countersink's angle has no default (82° is usual for imperial screws, 90° for metric), and comes before the depth,
-so `CutCounterSinkHole(part, at, 2, 4, 90)` is a 90° countersink through the part. The hole objects (`Hole`,
-`CounterBoreHole`, `CounterSinkHole`) are tools of a given depth to cut by hand; `Hole` cuts its depth both below and
-above its origin, as build123d's does.
+so `CutCounterSinkHole(part, at, 2, 4, Angle.FromDegrees(90))` is a 90° countersink through the part. The hole
+objects (`Hole`, `CounterBoreHole`, `CounterSinkHole`) are tools of a given depth to cut by hand; `Hole` cuts its depth
+both below and above its origin, as build123d's does.
 
 ```csharp
 Part plate = new Box(40, 30, 10);                                   // 12000; its top at z = 5
-Location top = new(new Plane(new Point3D(0, 0, 5)));
+Placement top = Placement.Translation(0, 0, 5);
 Result<Part> through = CutHole(plate, [top], 2);                    // 12000 - 40π: right through
 Result<Part> blind = CutHole(plate, [top], 2, depth: 4);            // 12000 - 16π
 Result<Part> bored = CutCounterBoreHole(plate, [top], 2, 4, 3);     // 12000 - 76π
-Result<Part> sunk = CutCounterSinkHole(plate, [top], 2, 4, 90);     // 12000 - 40π - 32π/3
+Result<Part> sunk = CutCounterSinkHole(plate, [top], 2, 4, Angle.FromDegrees(90));   // 12000 - 40π - 32π/3
 Result<Part> wider = CutHole(through.Value, [top], 3);              // 12000 - 90π: the hole enlarged from its mouth
-Result<Part> above = CutHole(plate, [new Pos(0, 0, 20)], 2);        // modeling.hole-failed: in the air, 15 from the part
+Result<Part> above = CutHole(plate, [Placement.Translation(0, 0, 20)], 2);        // modeling.hole-failed: in the air, 15 from the part
 Result<Part> deep = CutCounterBoreHole(plate, [top], 2, 4, 11, depth: 15);  // modeling.hole-failed: only 10 thick
 ```
 
@@ -218,16 +226,16 @@ Sketch objects: `Rectangle`, `RectangleRounded`, `Circle`, `Ellipse`, `Polygon`,
 `Triangle`, the `Slot…` family, `Superellipse`. Curves: `Line`, `Polyline`, `CenterArc`, `ThreePointArc`,
 `TangentArc`, `RadiusArc`, `Spline`, `Bezier`, `Helix`, `FilletPolyline` and others, as in build123d.
 
-**`MakeFace` makes one face from one closed loop of curves,** and every curve given must be part of it. A line across
+**`FillOutline` makes one face from one closed loop of curves,** and every curve given must be part of it. A line across
 the loop, a tail or a second loop is a failure with `modeling.curves-left-out`, saying how many edges were left out and
 where the first is, the edges as the error's shapes; build123d's `make_face` drops them silently. Curves that don't
 close fail with `modeling.loop-not-closed`, saying where the loop is open. An edge given twice, or lying along the loop,
-isn't left out. For faces from any set of curves, use `MakeRegions`.
+isn't left out. For faces from any set of curves, use `FindRegions`.
 
 ```csharp
 Curve frame = new Polyline([new Point3D(0, 0, 0), new Point3D(40, 0, 0), new Point3D(40, 20, 0), new Point3D(0, 20, 0)], close: true);
-Sketch panel = MakeFace(frame).Value;   // 800 mm²
-Result<Sketch> divided = MakeFace([frame, new Line(new Point3D(25, 0, 0), new Point3D(25, 20, 0))]);   // modeling.curves-left-out: the divider
+Sketch panel = FillOutline(frame).Value;   // 800 mm²
+Result<Sketch> divided = FillOutline([frame, new Line(new Point3D(25, 0, 0), new Point3D(25, 20, 0))]);   // modeling.curves-left-out: the divider
 ```
 
 **An object that can't be made from its values throws `ModelingException`,** carrying the error a `Result` would
@@ -237,8 +245,8 @@ in `Operations` returning a `Result`,** `Make` and its name, with the same param
 shape:
 
 ```csharp
-Result<Sketch> tri = MakeTriangle(sideA: 1, sideB: 1, sideC: 3);   // modeling.no-solution: No such triangle
-Result<Curve> arc = MakeRadiusArc(new Point3D(0, 0, 0), new Point3D(4, 0, 0), 1);   // modeling.no-solution
+Result<Triangle> tri = Triangle.Make(sideA: 1, sideB: 1, sideC: 3);   // modeling.no-solution: No such triangle
+Result<RadiusArc> arc = RadiusArc.Make(new Point3D(0, 0, 0), new Point3D(4, 0, 0), 1);   // modeling.no-solution
 try { var s = new Spline(points); }
 catch (ModelingException e) { Console.WriteLine(e.Error.Code); }   // modeling.spline-failed
 ```
@@ -246,16 +254,16 @@ catch (ModelingException e) { Console.WriteLine(e.Error.Code); }   // modeling.s
 An argument that is wrong on its own (a null, too few points, a missing angle, a negative size the object checks before building)
 is still an `ArgumentException`, from the constructor and its `Make…` alike.
 
-Objects are centred by default, as in build123d. `align: new Alignment(Align.Min, Align.Min, Align.Min)` puts the
-minimum corner at the origin; `GridLocations(xSpacing, ySpacing, xCount, yCount)` takes the spacing between
+Objects are centred by default, as in build123d. `align: new Alignment(Align.Minimum, Align.Minimum, Align.Minimum)` puts the
+minimum corner at the origin; `GridPlacements(xSpacing, ySpacing, xCount, yCount)` takes the spacing between
 centres, not the overall size.
 
 Options are records, not keyword arguments:
 
 ```csharp
-Extrude(face, 10, new ExtrudeOptions { Both = true, Taper = 5 });
+Extrude(face, 10, new ModelExtrudeOptions { BothDirections = true, Taper = Angle.FromDegrees(5) });
 Extrude(face, Until.Next, target);
-Sweep([section], path, new SweepOptions { IsFrenet = true });
+Sweep([section], path, new ModelSweepOptions { IsFrenet = true });
 ```
 
 A tapered extrusion's section is the face's outline moved in (or out) with sharp corners: each edge offset along its own
@@ -266,7 +274,7 @@ to the far end, with no kernel offset, so it is right only while that keeps the 
 `modeling.taper-changes-shape`, its `bound` the length at which the outline first changes, past the length where a side
 would shrink away, a free-form side's offset would fold (a convex stretch drawn in past its radius of curvature, or a
 concave one moved out past its), or two parts of the outline would touch (a slot or gap closing, or a narrow neck drawn
-in until the outline would pinch into two); with `modeling.taper-corner-unmet`, naming the corner and the face, where
+in until the outline would pinch into two); with `modeling.taper-corner-gap`, naming the corner and the face, where
 two sides carried on past their ends curve away from each other and stop meeting (two arcs meeting at a neck, drawn in,
 or a tight curve turning back from a line at a sharp corner); a sharp corner that nearly turns back (about 117° to 162°)
 beside a tightly curving side is refused this way almost at once, after a move of a few microns, so Liberation Sans's p,
@@ -277,18 +285,18 @@ planes, cylinders or cones along the face's normal are drafted; any others are r
 point to its own offset at the far end (a line's side a plane, an arc's a cone, a free-form edge's a ruled surface to
 its offset within 1e-7 mm), and a wire whose sides can't be ruled is lofted, the words saying why. Sides that aren't
 drafted are measured against the taper's: within the tolerance it is built; past it, within
-`ExtrudeOptions.TaperDeviationLimit` (0.05 mm by default), it is built with the warning `modeling.taper-approximate`,
+`ModelExtrudeOptions.MaxTaperDeviation` (0.05 mm by default), it is built with the warning `modeling.taper-approximate`,
 whose values `largest` and `mean` say how far they stray, in millimetres, for the caller to judge; past the limit, or
 with its volume more than 0.1% off, it is refused.
 
-**Rounded corners.** With `ExtrudeOptions.TaperCorners = TaperCorners.Rounded` (or `corners:` on `Solid.ExtrudeTaper`),
+**Rounded corners.** With `ModelExtrudeOptions.TaperCorners = TaperCorners.Rounded`,
 the section is the outline's true offset instead: each corner the taper opens out (a convex corner widening, or a
 concave one narrowing) is rounded about the face's vertex at the distance moved, so its round is a cone from the vertex
 at the taper's own angle, tangent to both its sides along their rulings, whatever those sides are; a corner the taper
 closes stays sharp, where its sides simply meet. No side is carried on past its end at a rounded corner, so such a
-corner never fails with `modeling.taper-corner-unmet`: the y and 4 above are built at a degree and the p at half a
+corner never fails with `modeling.taper-corner-gap`: the y and 4 above are built at a degree and the p at half a
 degree (at a degree the p fails as a change of shape 0.618 along, where a tight curve of it folds, which the true offset
-does too). `ExtrudeOptions.RoundedCorners` names the vertices to round, the others staying sharp (one named where the
+does too). `ModelExtrudeOptions.RoundedCorners` names the vertices to round, the others staying sharp (one named where the
 taper closes its corner stays sharp, as the true offset is); empty, every corner the taper opens is rounded. Each round
 is made from its vertex, in the record. A wire with no corner to round is tapered exactly as with sharp corners, and a
 rounded taper is never drafted or lofted: where its sides can't be ruled exactly it fails with
@@ -309,14 +317,14 @@ Both joins are built inwards and the intersection join outwards, with either cap
 a corner concave for the solid with a cylinder of the shell's thickness about the taper's corner edge, where two lines
 meet there. Where the shell's other side would change shape (its outline moved in until a side shrinks away, a corner's
 sides stop meeting, or a hole meets the outline), it fails as the taper would, with `modeling.taper-changes-shape` or
-`modeling.taper-corner-unmet`, its `limit` the most thickness that keeps its shape; a shell whose floor and roof meet,
+`modeling.taper-corner-gap`, its `limit` the most thickness that keeps its shape; a shell whose floor and roof meet,
 or whose walls fill the taper, fails with `offset.too-large`, its `bound` the thickness no shell reaches where that is known. A slanted taper, a side face left open, the arc join
 outwards, and a concave corner whose edge is curved (a line meeting an arc or a Bézier) with the arc join, are left to
 the kernel's offset, as before.
 
 ### Regions: faces from any curves
 
-`MakeFace` makes one face from curves that join into one closed loop. `MakeRegions` takes any curves in one plane,
+`FillOutline` makes one face from curves that join into one closed loop. `FindRegions` takes any curves in one plane,
 open or closed, crossing, overlapping, dividing one another or with tails, and gives a `Result<Sketch>` with a face for
 every bounded region they enclose, as Fusion's profiles: a line across a frame makes two faces, two crossing circles
 three, and a closed curve inside a region a face of its own and a hole in the one round it.
@@ -325,12 +333,12 @@ three, and a closed curve inside a region a face of its own and a hole in the on
 Curve frame = new Polyline([new Point3D(0, 0, 0), new Point3D(40, 0, 0), new Point3D(40, 20, 0), new Point3D(0, 20, 0)], close: true);
 Curve divider = new Line(new Point3D(25, 0, 0), new Point3D(25, 20, 0));
 Curve tail = new Line(new Point3D(40, 10, 0), new Point3D(50, 10, 0));
-Result<Sketch> regions = MakeRegions([frame, divider, tail]);   // 2 faces: 500 and 300
+Result<Sketch> regions = FindRegions([frame, divider, tail]);   // 2 faces: 500 and 300
 // warning modeling.curves-enclose-nothing: 1 curve encloses nothing and was left out: curve 3, from (40, 10, 0) to (50, 10, 0).
-Result<Part> left = Extrude(regions.Value.Faces().OrderBy(Axis.X).First(), 5);   // 2500
+Result<Part> left = Extrude(regions.Value.Faces().OrderBy(Axis3D.XAxis).First(), 5);   // 2500
 
-Result<Sketch> lens = MakeRegions([new CenterArc(new Point3D(0, 0, 0), 10, 0, 360),
-                                   new CenterArc(new Point3D(12, 0, 0), 10, 0, 360)]);   // 224.700, 224.700, 89.459
+Result<Sketch> lens = FindRegions([new CenterArc(new Point3D(0, 0, 0), 10, Angle.Zero, Angle.FullTurn),
+                                   new CenterArc(new Point3D(12, 0, 0), 10, Angle.Zero, Angle.FullTurn)]);   // 224.700, 224.700, 89.459
 ```
 
 - **The order is stable:** by area, largest first, then by the centre's x and then y in the plane (areas equal to a
@@ -341,7 +349,7 @@ Result<Sketch> lens = MakeRegions([new CenterArc(new Point3D(0, 0, 0), 10, 0, 36
   message gives their ends; a curve part of which bounds a region (a line running on past a frame) isn't named. Edges
   on one line, circle or spline that meet where no other edge does are joined into one.
 - **The plane** is found from the curves, facing up (towards +y in a vertical plane, then +x), or given:
-  `MakeRegions(curves, Plane.XZ)` gives faces whose normal is the plane's. Curves not in it fail with
+  `FindRegions(curves, Frame3D.XZ)` gives faces whose normal is the plane's. Curves not in it fail with
   `modeling.regions-not-planar`, naming them; curves that enclose nothing fail with `modeling.no-regions`.
 - **Ends meet within the curves' own tolerances** (1e-7 for curves Kerf makes), so a gap of 1e-8 closes and one of
   1e-5 doesn't: the curve that falls short is a tail, and the warning names it.
@@ -356,29 +364,31 @@ emboss it, or down into one to engrave it:
 using Kerf.Fonts;   // FontStyle, TextAlign
 
 Part plate = new Box(80, 30, 4);
-Sketch label = new Text("KERF 0.5", 10, font: "Liberation Sans", fontStyle: FontStyle.Bold);
-Sketch onTop = label.Moved(new Location(new Vector3D(0, 0, 2)));   // on the plate's top face
+Sketch label = new Text("KERF 0.5", 10, new ModelTextOptions { Font = "Liberation Sans", FontStyle = FontStyle.Bold });
+Sketch onTop = label.Moved(Placement.Translation(0, 0, 2));   // on the plate's top face
 Part embossed = plate + Extrude(onTop, 1).Value;                   // 9600 + 129.622 = 9729.622
 Part engraved = plate - Extrude(onTop, -0.5).Value;                // 9600 - 129.622 / 2 = 9535.189
 
 // A note in lines, its box's top left at the origin
-Sketch note = new Text("Line one\nLine two", 5, "Liberation Sans", textAlign: (TextAlign.Left, TextAlign.Top),
-                       align: new Alignment(Align.Min, Align.Max));
+Sketch note = new Text("Line one\nLine two", 5, new ModelTextOptions { Font = "Liberation Sans", HorizontalAlignment = TextAlign.Left, VerticalAlignment = TextAlign.Top, Align = new Alignment(Align.Minimum, Align.Maximum) });
 
 // Along a path: each character upright on the curve
-Sketch arc = new Text("ROUND THE ARC", 6, "Liberation Sans", textAlign: (TextAlign.Left, TextAlign.Bottom),
-                      path: Edge.MakeCircle(30, startAngle: 0, endAngle: 180), positionOnPath: 0.05);
+Sketch arc = new Text("ROUND THE ARC", 6, new ModelTextOptions { Font = "Liberation Sans", HorizontalAlignment = TextAlign.Left, VerticalAlignment = TextAlign.Bottom, Path = new CenterArc(new Point3D(0, 0, 0), 30, Angle.FromDegrees(0), Angle.FromDegrees(180)), PositionOnPath = 0.05 });
 ```
 
 - The size is the font's em in model units, as in build123d: a capital is about 0.7 of it.
+- The settings are a `ModelTextOptions`: `Font`, `FontPath`, `FontStyle`, `HorizontalAlignment`, `VerticalAlignment`,
+  `Align`, `Path`, `PositionOnPath`, `SingleLineWidth` and `Rotation`. `text.Options` holds them as used (the family
+  found, its file, the strokes' width), so `new Text(t.Content, t.FontSize, t.Options)` makes the same text.
 - Fonts are found by family among those installed for everyone and for you, on Windows, macOS and Linux, or read
-  from `fontPath`. build123d's default is Arial; where Arial, or any family asked for, isn't installed, Kerf's own
-  Liberation Sans stands in, which has Arial's widths, with a warning (`Warnings.Capture()`, or `font.substituted` on
-  `MakeText`'s result). Name `"Liberation Sans"` to get the same text on every machine.
-- `MakeText(…)` gives the same as a `Result<Text>`: a character the font has no glyph for fails as
-  `text.missing-glyph`, naming it, where build123d draws an empty box; an empty text as `text.empty`.
+  from `FontPath`. Kerf's default is Liberation Sans, which it carries, so text that names no font is the same on every
+  machine (build123d's is Arial, which most Linux machines haven't). Where a family asked for isn't installed,
+  Liberation Sans, which has Arial's widths, stands in, with a warning, `font.substituted`, on the text
+  (`text.Warnings`) and on `Text.Make`'s result.
+- `Text.Make(…)` gives the same as a `Result<Text>`: a character the font has no glyph for fails as
+  `font.missing-glyph`, naming it, where build123d draws an empty box; an empty text as `font.text-empty`.
 - A single-stroke engraving font (one whose family starts with "olf " or says "SingleLine") draws its strokes at
-  `singleLineWidth`, 4% of the size by default.
+  `SingleLineWidth`, 4% of the size by default.
 
 ## 4. Selecting faces and edges
 
@@ -386,21 +396,21 @@ Selections are lists you filter, order and group, with LINQ alongside:
 
 ```csharp
 Part box = new Box(30, 30, 10);
-var topEdges = box.Edges().GroupBy(Axis.Z).Last();       // the four edges at the top
-var vertical = box.Edges().ParallelTo(Axis.Z);           // the four vertical edges
-Face top = box.Faces().OrderBy(Axis.Z).Last();           // the top face
-var circles = part.Edges().Where(GeomType.Circle);
+var topEdges = box.Edges().GroupBy(Axis3D.ZAxis).Last();       // the four edges at the top
+var vertical = box.Edges().ParallelTo(Axis3D.ZAxis);           // the four vertical edges
+Face top = box.Faces().OrderBy(Axis3D.ZAxis).Last();           // the top face
+var circles = part.Edges().Where(GeometryKind.Circle);
 var longest = part.Edges().OrderBy(ShapeKey.Length).Last();
-var near = part.Faces().Between(Axis.Z, 0, 5);
+var near = part.Faces().Between(Axis3D.ZAxis, 0, 5);
 ```
 
-`Where(GeomType.…)`, `ParallelTo(…)`, `OrderBy(Axis…)` and `OrderBy(ShapeKey…)`, `GroupBy(…)`, `Between(…)` and
+`Where(GeometryKind.…)`, `ParallelTo(…)`, `OrderBy(Axis…)` and `OrderBy(ShapeKey…)`, `GroupBy(…)`, `Between(…)` and
 their `Not…`/`…Descending` forms cover build123d's `filter_by`, `sort_by`, `group_by` and `filter_by_position`.
 Ordinary LINQ (`Where(e => e.Length > 5)`, `First()`, `Last()`) works too; `ToShapeList()` makes a list again.
 
 `edge.MeetsSmoothly(other)` says whether two edges share an end and run on into each other there without a corner,
 whichever way each runs: following it from edge to edge gives a tangent chain, such as the eight edges round a box's top
-after its upright edges are filleted. `ConnectedEdges(parent, ContinuityLevel.C1)` finds the smooth neighbours the
+after its upright edges are filleted. `ConnectedEdges(parent, Continuity.C1)` finds the smooth neighbours the
 same way.
 
 ### What an operation made: Select.New and Select.Last
@@ -412,7 +422,7 @@ picks out a feature by how it was made rather than where it is, so it still hold
 ```csharp
 Part block = Extrude(new Rectangle(40, 20), 10).Value;
 var made = block.Faces(Select.New).Value;                  // the four sides and the top, not the profile
-Part holed = block - new Pos(z: 10) * new Cylinder(4, 8);
+Part holed = block - Placement.Translation(z: 10) * new Cylinder(4, 8);
 var rim = holed.Edges(Select.New).Value;                   // the circle the cut made in the top
 Part rounded = Fillet(holed, rim, 1).Value;                // so the round follows the hole
 ```
@@ -424,7 +434,7 @@ are `Faces()`.
 What each operation records:
 
 - **The objects** (`Box`, `Rectangle`, `Line`…): everything in them is new.
-- **Booleans** (`+ - &`, `Add`, `Subtract`, `Common`): a cut makes new only the edges where the tool met the part; the
+- **Booleans** (`+ - &`, `Add`, `Subtract`, `Intersect`): a cut makes new only the edges where the tool met the part; the
   tool's faces it brought in are last.
 - **`Extrude`** (one way, both ways, or up to a face): the sides and the far end are new, the profile isn't.
 - **`Revolve`**: the sides and, short of a whole turn, the end; the start is a copy of the profile, so isn't new.
@@ -446,7 +456,7 @@ What each operation records:
 These last keep what they were given in some form (a profile, a thickened face, a shell's walls), and their record
 must say where every vertex, edge and face of it went; one that doesn't is dropped rather than kept. So a face
 thickened both ways (it ends up inside and goes), a taper built by the loft it falls back on for any of its wires, a multi-section sweep, a
-sweep of curves, an `Offset` of a sketch or curve, `MakeFace` and `MakeRegions` (made from curves, so all their own), and an object given its shape
+sweep of curves, an `Offset` of a sketch or curve, `FillOutline` and `FindRegions` (made from curves, so all their own), and an object given its shape
 (`new Part(solid)`, an import) have no record: their `History` is null, and `Select.New` and `Select.Last` fail with
 `modeling.no-history`. Moving an object keeps its record.
 
@@ -458,7 +468,7 @@ the object it made:
 
 ```csharp
 Part plate = new Box(60, 40, 10);
-Part boss = Extrude(new Pos(z: 5) * new Rectangle(20, 10), 8).Value;
+Part boss = Extrude(Placement.Translation(z: 5) * new Rectangle(20, 10), 8).Value;
 Part joined = plate + boss;
 Part rounded = Fillet(joined, joined.EdgesMadeBy(boss).Value.Where(e => e.Center().Z > 12.9), 1).Value;
 var bosses = rounded.FacesMadeBy(boss).Value;                                   // its four walls and its top, trimmed
@@ -485,8 +495,8 @@ combined it:
   none of the result, which is an answer: an empty list.
 - **Extrude, Revolve, Loft, Sweep and Thicken** make everything of their result, the profile's own face too.
 - **Mirror and patterns** make their copies, each remembering what it copies: `MadeByIncluding.Copies` adds the copies
-  of what the step made. `Mirror(part, plane)` and `locations * part` (a list of locations, even of one) copy;
-  `location * part` moves, and `part.Mirror(plane)` transforms, and what they move stays its maker's.
+  of what the step made. `Mirror(part, frame)` and `placements * part` (a list of placements, even of one) copy;
+  `placement * part` moves, and `part.Mirrored(plane)` transforms, and what they move stays its maker's.
 - **A face merged from the faces of two steps** (a boss flush with a plate's side) is left out and said, as the warning
   `modeling.made-by-shared` carrying it; `MadeByIncluding.Shared` includes it.
 
@@ -511,8 +521,8 @@ of each operand that meet there. So a selection can be kept as "the face made fr
 still finds the face when the sketch is edited and the part rebuilt:
 
 ```csharp
-Sketch slot = new Rectangle(20, 10) + new Pos(10, 0) * new Circle(5);
-Edge arc = slot.Edges().Single(e => e.GeomType == GeomType.Circle);
+Sketch slot = new Rectangle(20, 10) + Placement.Translation(10, 0) * new Circle(5);
+Edge arc = slot.Edges().Single(e => e.GeometryKind == GeometryKind.Circle);
 Part part = Extrude(slot, 5).Value;
 Part rounded = Fillet(part, part.Edges().Where(e => e.Center().Z > 4.9), 0.5).Value;
 var side = rounded.FacesDerivedFrom([arc], slot, directly: true).Value;    // the half-cylinder, trimmed by the rounds
@@ -522,7 +532,7 @@ var from = rounded.ParentsOf(side[0], slot).Value;                         // th
 
 `FacesDerivedFrom`, `EdgesDerivedFrom` and `VerticesDerivedFrom` follow the links through every later step (one
 generation with `directly: true`); `ParentsOf` gives a sub-shape's parents, as sub-shapes of the object named, and can
-be narrowed to one `DerivationKind`: `OfItsKind` (an offset, a far edge, a far cap), `OfAnotherKind` (a round from an
+be narrowed to one `DerivationKind`: `FromSameKind` (an offset, a far edge, a far cap), `FromOtherKind` (a round from an
 edge, a side from a profile edge), `Intersection` (where two operands meet) or `Between` (a fillet's or chamfer's new edge,
 between its new face and the face beside it). A sub-shape a later step keeps or trims
 is the same sub-shape, never one derived from itself. Nothing is guessed from the geometry: where an operation didn't
@@ -530,7 +540,7 @@ say what it made something from (a fillet's new corners, the edge where two of i
 record), the answer
 is the failure `modeling.derivation-unrecorded` carrying what might be derived, never a shorter list.
 
-Every kind of copy (a move, `part.Mirror(plane)`, a pattern's copies, `Ops.Mirror`'s) is what it copies placed again,
+Every kind of copy (a move, `part.Mirrored(plane)`, a pattern's copies, `Ops.Mirror`'s) is what it copies placed again,
 never derived from it, and answers alike. **Asked of an object made before the copy** (the box itself), the copy stands
 for its original: the copy's edge is the box's edge placed again, so a round on it is derived from the box's edge, and
 its parent is the box's edge; a sketch moved into place and extruded is asked about as the sketch. **Asked of an object
@@ -541,12 +551,12 @@ whole chain; for a round on a copy, asked of the original, both give the origina
 
 ```csharp
 Part box = new Box(10, 10, 10);
-var copies = new Locations(new Point3D(0, 0, 0), new Point3D(30, 0, 0)) * box;
+var copies = new PlacementList(new Point3D(0, 0, 0), new Point3D(30, 0, 0)) * box;
 Part row = box + copies[1];
 // The edges along the front of a part's top, from left to right
 List<Edge> Fronts(Part p) => [.. p.Edges().Where(e => e.Center().Y < -4.9 && e.Center().Z > 4.9).OrderBy(e => e.Center().X)];
 Part rounded = Fillet(row, [Fronts(row)[1]], 1).Value;                   // the copy's
-var round = rounded.Faces().Single(f => f.GeomType == GeomType.Cylinder);
+var round = rounded.Faces().Single(f => f.GeometryKind == GeometryKind.Cylinder);
 var ofBox = rounded.FacesDerivedFrom([Fronts(box)[0]], box).Value;      // the round: on the box's edge placed again
 var ofRow = rounded.FacesDerivedFrom([Fronts(row)[0]], row).Value;      // none: in the row, the copy's edge is its own
 var parent = rounded.ParentsOf(round, box).Value;                       // the box's front edge
@@ -561,7 +571,7 @@ The pieces of an edge a step splits are sub-shapes of their own. Asked about a w
 only where the history proves it: asked about one piece of a face split after something was made from the whole (a
 boss's section circle, a slot cut across the top later), where the same object is given twice, or asked of a part moved
 as a whole about what was made from it unmoved, the answer is `modeling.derivation-ambiguous`, never one chosen. A
-sketch made by `MakeFace` or `MakeRegions` is a step of its own, all of it its own and derived from nothing, so "derived
+sketch made by `FillOutline` or `FindRegions` is a step of its own, all of it its own and derived from nothing, so "derived
 from this edge of the sketch" can be asked of whatever is made from it; a `Loft`'s sides are derived from one edge of
 each section.
 
@@ -574,8 +584,8 @@ kind.
 ```csharp
 Part box = new Box(30, 30, 10);
 IReadOnlyList<Selector> forOne = Selector.For(box, box.Edges()[0]);       // up to three, cheapest first
-var forTop = Selector.For(box, box.Edges().GroupBy(Axis.Z).Last().Upcast());
-Console.WriteLine(forTop[0]);                                             // Edges().GroupBy(Axis.Z).Last()
+var forTop = Selector.For(box, box.Edges().GroupBy(Axis3D.ZAxis).Last().AsShapes());
+Console.WriteLine(forTop[0]);                                             // Edges().GroupBy(Axis3D.ZAxis).Last()
 ShapeList<Shape> again = forTop[0].Apply(new Box(40, 30, 12)).Value;      // the top edges of a bigger box
 ```
 
@@ -583,22 +593,22 @@ Every selector returned has been applied to the shape and selects exactly the pi
 to `maxSteps` steps (3 by default) does. They come cheapest first: each step costs 4, plus 0 for a group at an end of
 the X, Y or Z axis, 1 for a filter by type or direction, 2 for the smallest or largest area, length, radius or volume,
 5 and more for a group further in, and 12 for the nearest or furthest from the origin. So two end groups
-(`GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()`) come before an inner group (`GroupBy(Axis.X)[5]`), which a new
+(`GroupBy(Axis3D.ZAxis).Last().GroupBy(Axis3D.XAxis).First()`) come before an inner group (`GroupBy(Axis3D.XAxis)[5]`), which a new
 feature can move, and anything of end groups and filters before the distance from the origin, which moving the part
 changes.
 
-A selector's steps are `Selector.Step` values, one for each selection that takes plain values: by geometry type
-(`OfGeomType`, `NotOfGeomType`), convexity (`OfConvexity`, `NotOfConvexity`, `GroupByConvexity`), direction
+A selector's steps are `Selector.Stage` values, one for each selection that takes plain values: by geometry type
+(`OfGeometryKind`, `NotOfGeometryKind`), convexity (`OfConvexity`, `NotOfConvexity`, `GroupByConvexity`), direction
 (`ParallelTo`, `NotParallelTo`, `ParallelToPlane`, `NotParallelToPlane`), position (`Between`, `GroupByAxis`,
 `OrderByAxis`), measure (`WithValue`, `WithoutValue`, `GroupByKey`, `OrderByKey`) and distance to a point
 (`OrderByDistanceTo`). Each writes itself as the call it stands for, so a selector's text is C#:
 
 ```csharp
-var pocketFloor = new Selector(ShapeType.Edge, [new Selector.OfConvexity(Convexity.Concave), new Selector.Between(Axis.Z, 0, 5)]);
-Console.WriteLine(pocketFloor);                       // Edges().Where(Convexity.Concave).Between(Axis.Z, 0, 5)
+var pocketFloor = new Selector(ShapeKind.Edge, [new Selector.OfConvexity(Convexity.Concave), new Selector.Between(Axis3D.ZAxis, 0, 5)]);
+Console.WriteLine(pocketFloor);                       // Edges().Where(Convexity.Concave).Between(Axis3D.ZAxis, 0, 5)
 ```
 
-The one difference: a group step whose index is past the groups there are (`GroupBy(Axis.Y)[40]`) selects nothing,
+The one difference: a group step whose index is past the groups there are (`GroupBy(Axis3D.YAxis)[40]`) selects nothing,
 where its text, run, throws as an index past a list's end does. A step that can't measure what it is given (the length
 of a cylindrical face) fails with `modeling.selector-not-applicable`, naming the step and the shapes.
 
@@ -610,15 +620,41 @@ largest measure; the other steps are for selections written by hand and kept.
 ```csharp
 Result<Part> rounded = Fillet(box, topEdges, 2);                   // 8900.059
 Result<Part> chamfered = Chamfer(box, vertical, 1.5);              // 9000 − 4 · 1.5²/2 · 10 = 8955
-Result<Part> cup = Offset(box, -1.5, new OffsetOptions { Openings = [top] });   // 9000 − 27 · 27 · 8.5 = 2803.5
+Result<Part> cup = Offset(box, -1.5, new ModelOffsetOptions { Openings = [top] });   // 9000 − 27 · 27 · 8.5 = 2803.5
 ```
 
 **An outline offset in its plane past a curve's tightest bend is near its distance, not exact,** and says so with the
-warning `offset.approximate`: where an edge other than a line or an arc bends tighter than the distance on the side
+warning `offset.approximated`: where an edge other than a line or an arc bends tighter than the distance on the side
 it's offset to (text drawn out, an ellipse drawn in), the kernel puts a polyline in its place, a thousandth of the
 distance from the curve, so the offset there is up to about that far from its distance (Liberation Sans's S offset by
 0.705, 7e-4). The warning's values `largest`, `distance` and `deflection` give the figures; `Offset` carries it in its
-result, `Offset2D` raises it to `Warnings`.
+result and its object; `Offset2D`, whose kernel shape can't carry it, throws it, as any value that can't carry a
+warning does (section 6).
+
+A chamfer is one of three forms, told apart by their types: one distance on both faces; two distances, the first on
+the reference face (the first face of each edge's by default); or a distance on the reference face and the angle the
+chamfer makes with it. The angle is the one asked on every edge, whatever angle the faces meet at. Distances must be
+above zero and the angle between 0° and 90°, or the call throws `ArgumentOutOfRangeException`. The angle and the angle
+the faces make must also come to less than 180°, or the chamfer's face never meets the other face: on two planes that
+is the failure `modeling.no-solution`, whose message gives the largest angle that fits (under 60° on a hexagonal
+prism's upright edge, whose faces meet at 120°). The vertex forms, for a sketch's or a curve's corners, are the same
+three with an `Edge` reference, the angle measured from it and the same at every corner, and give a `Sketch` or a
+`Curve`:
+
+```csharp
+Result<Part> even = Chamfer(box, vertical, 1.5);
+Face left = box.Faces().GroupBy(Axis3D.XAxis).First()[0];
+Result<Part> uneven = Chamfer(box, left.Edges().ParallelTo(Axis3D.ZAxis), 1.5, 0.5, reference: left);   // edges of the reference face
+Result<Part> sloped = Chamfer(box, vertical, 1.5, Angle.FromDegrees(30));
+Sketch plate = new Rectangle(20, 10);
+Result<Sketch> corners = Chamfer(plate, plate.Vertices(), 2);
+```
+
+The objects have the same operations as shorthands, in the kernel's argument order (the selection, then the sizes),
+returning the object and throwing a `ModelingException` where the operation fails; a warning is on the object, as an
+operation's is: `box.Fillet(topEdges, 2)`, `box.Chamfer(vertical, 1.5, Angle.FromDegrees(30))`,
+`sketch.Fillet2D(sketch.Vertices(), 1)`, `curve.Chamfer2D(curve.Vertices(), 0.5)`. A kernel `Solid` or `Face` has only
+the kernel's members of those names (`Kerf.Fillets`), which return a `Result`.
 
 Pass the part as the first argument (`Fillet(box, edges, r)`): the edges alone don't know which solid they came
 from. **A chamfer can't be longer than the tightest convex arc in a face beside its edges:** on that face
@@ -626,12 +662,12 @@ its edge is the outline stepped in by the length, and past the arc's radius that
 `Chamfer` refuses such a length at once, saying what fits (`modeling.chamfer-failed`: "… the most that fits is 1.7,
 the radius of the tightest convex arc in a face beside them …"), as `Fillet` does for a radius wider than a face.
 With two lengths, or a length and an angle, it's the length on that face that counts. A chain of tangent edges is
-chamfered all round, so one straight edge of a rounded outline is held to the arcs too. `MaxChamfer(edges)`, as
-`MaxFillet`, finds the largest single length that builds: the proved limit where it builds, or else just under it, by
+chamfered all round, so one straight edge of a rounded outline is held to the arcs too. `FindMaximumChamferDistance(edges)`, as
+`FindMaximumFilletRadius`, finds the largest single length that builds: the proved limit where it builds, or else just under it, by
 twice the shape's tolerance there, where that builds (1.6999998 on the box above, whose corners close to a point at
 1.7), and otherwise a search to within 0.1. Both return a `Result<double>`, a failure with the fillet's or chamfer's
-code where the search finds none. The kernel's `ChamferSizeLimit` and `FilletSizeLimit` (on a `Part`, its own
-`part.FilletSizeLimit(edges)`) give the limit with that tolerance, without trying. **Within that tolerance of a limit, either way (1e-7 on most parts), a radius or length is the limit,** for
+code where the search finds none. The kernel's `ChamferDistanceBound` and `FilletRadiusBound` (on a `Part`, its own
+`part.FilletRadiusBound(edges)`) give the limit with that tolerance, without trying. **Within that tolerance of a limit, either way (1e-7 on most parts), a radius or length is the limit,** for
 fillets and chamfers alike: a chamfer of 5 + 1e-9 on the top rim of a cylinder of radius 5 gives the same cone as 5, and
 10 − 1e-9 on one edge of a 10 mm cube the same half. What a failure says fits is the real limit, the less of an arc's
 radius and a face's width: 4 for the top rim of a cylinder of radius 5 and height 4, and 2 with both rims. **At such a
@@ -672,14 +708,14 @@ can't be built yet, as does a vertex of four or more chamfered edges, such as a 
 ```csharp
 var cube = new Box(10, 10, 10);
 Part octahedron = Chamfer(cube, cube.Edges(), 5).Value;                         // 4/3 · 5³ = 166.667
-Part hipped = Chamfer(cube, cube.Edges().GroupBy(Axis.Z).Last(), 5).Value;      // 500 + 100 · 5/3 = 666.667
+Part hipped = Chamfer(cube, cube.Edges().GroupBy(Axis3D.ZAxis).Last(), 5).Value;      // 500 + 100 · 5/3 = 666.667
 Part hex = Extrude(new RegularPolygon(5, 6), 8).Value;
-double most = hex.MaxChamfer(hex.Edges().GroupBy(Axis.Z).Last()).Value;        // 4.330127019, the apothem
+double most = hex.FindMaximumChamferDistance(hex.Edges().GroupBy(Axis3D.ZAxis).Last()).Value;        // 4.330127019, the apothem
 ```
 
 Where two cylinders meet and turn tangent, as in a tee of equal cylinders, the fillet narrows to nothing at
 those points; Kerf builds it where OCCT's fails, and checks it by rolling the ball over it. A shell is `Offset` with `Openings`, negative to go inwards. 2D offsets of sketches and curves are `Offset`
-too, with `Kind` (`Arc`, `Intersection`) and `Side` in `OffsetOptions`.
+too, with `Join` (`JoinKind.Arc`, `JoinKind.Intersection`) and `Side` in `ModelOffsetOptions`.
 
 **A curved face can't be thickened past the centre it curves about.** Thickening a cylinder's round face inwards by
 its radius or more would carry it through its axis, where it turns inside out, and OCCT (and build123d) quietly made a
@@ -699,11 +735,11 @@ inwards by more than its radius did, fails with `offset.too-large`, carrying wha
 
 **A pointed cone's side thickened outwards.** Thickening the side of a cone that comes to a point outwards gives a thick
 cone whose outer side runs on to its own tip, the thickness divided by the sine of its half-angle beyond the first
-(1671.28 for `Solid.MakeCone(10, 0, 20)`'s side thickened by 2). The kernel's offset can't close a whole turn of a cone
+(1671.28 for `new Cone(10, 0, 20)`'s side thickened by 2). The kernel's offset can't close a whole turn of a cone
 at its tip with the sharp joins `Thicken` uses (it left the outer cone open, a solid reaching the whole space), so
 Kerf builds it in two halves split along the cone and joins them. A thickening that still comes out reaching further
 than its shape allows fails, with the kernel's `offset.cone-apex` where it was at a cone's apex, naming the face and
-its apex, and `result.invalid` otherwise. Inwards it is built the same way: the cone carried down its axis by the
+its apex, and `kerf.invalid-result` otherwise. Inwards it is built the same way: the cone carried down its axis by the
 thickness over the sine of its half-angle (1168.62 for the same side thickened by −2), up to where the normal at its
 wide end's rim reaches the axis (its radius over the cosine of the half-angle, 11.18 there), past which it is refused
 with `offset.too-large`, saying so. Part of a cone's side, half or a quarter, is built inwards the same way, its part of
@@ -714,7 +750,7 @@ thickened exactly as one made where it stands; a shape placed by a mirroring pla
 **A shell too thick for the solid.** Hollowing a box 20 tall and 30 wide by 16 with its top open makes walls that meet:
 the two sides 30 apart meet at 15. It fails with the kernel's `offset.faces-meet`, naming the two faces and carrying 15
 as its `bound` value ("… two faces facing each other 30 apart meet at 15, so no more than that can fit, and less may
-not either."), where it was a `result.invalid` about volumes. A bound, not a limit: no wall past 15 can be made, but
+not either."), where it was a `kerf.invalid-result` about volumes. A bound, not a limit: no wall past 15 can be made, but
 the check of a wall can't see a cavity under a ten-thousandth of the volume, so 14.99 fails too (saying the faces "come
 within 0.02 of each other"). A face moved to an opening facing it (the bottom of a box 10 tall, hollowed by 11 with its
 top open) says the same. A box shrunk until its top and bottom meet (`Offset` by −11 of a box 20 tall) carries 10 as
@@ -774,20 +810,20 @@ refused, saying why:
 
 ```csharp
 Part block = new Box(40, 30, 30);
-Part body = Fillet(block, block.Edges().ParallelTo(Axis.Z), 1.7).Value;
-var end = body.Edges().GroupBy(Axis.Z).Last();
+Part body = Fillet(block, block.Edges().ParallelTo(Axis3D.ZAxis), 1.7).Value;
+var end = body.Edges().GroupBy(Axis3D.ZAxis).Last();
 Result<Part> refused = Chamfer(body, end, 3);                        // longer than the 1.7 corners
 Result<Part> past = Chamfer(body, end, 3, options: new ChamferOptions { TightCorners = TightCorners.Collapse });   // 35336.538
 ```
 
-Below every corner's radius the option changes nothing. `MaxChamfer` and the kernel's `ChamferLimit` take no options
+Below every corner's radius the option changes nothing. `FindMaximumChamferDistance` and the kernel's `ChamferDistanceBound` take no options
 and give the default's limit, the arcs' radius; with `Collapse` the arcs set no limit, and what fits is set by the
 face's width, which they don't work out.
 
 **A fillet or chamfer whose edges meet** where no vertex is, or run along each other (the surfaces run through each
 other where two fillets' ends meet: OCCT #1570's part at 5.5), is a failure with the kernel's code
 `fillet.self-intersecting`, carrying the shape in `TryGetInvalid` and naming the edges, though the shape passes
-`IsValid`; a smaller size is clean, and `MaxFillet` stops below it. Where they only touch, because the fillet's face
+`IsValid`; a smaller size is clean, and `FindMaximumFilletRadius` stops below it. Where they only touch, because the fillet's face
 narrows to a point between them (its line just reaching a notch, or its edge's faces tangent at a point), the fillet
 is built, its face in two meeting at that point.
 
@@ -795,20 +831,20 @@ is built, its face in two meeting at that point.
 faces turn tangent at the top, is built Kerf's own way and checked by its volume, in seconds rather than OCCT's fraction of
 one (that loft with every edge chamfered: about 5 s at 0.05, 11 to 14 s at lengths near 0.01). It has a time limit, 20 s by default: past it the
 chamfer fails with `modeling.chamfer-failed`, saying it couldn't be built within its time limit of so many seconds,
-and the kernel's `fillet.time-limit` among the diagnostics, followed by OCCT's own failure. A token or
+and the kernel's `fillet.timed-out` among the diagnostics, followed by OCCT's own failure. A token or
 `Cancellation.Use` still stops it sooner, as a cancellation.
 
 The limit is wall-clock time, so a chamfer close to it can build on a quiet machine and fail on a busy one. Set it
-per call with `ChamferOptions.TimeLimit`: any positive `TimeSpan` up to 49 days raises or lowers it, and
+per call with `ChamferOptions.Timeout`: any positive `TimeSpan` up to 49 days raises or lowers it, and
 `Timeout.InfiniteTimeSpan` turns it off, leaving only a token to stop it. Zero, a negative time or one over 49 days is
 refused with an `ArgumentOutOfRangeException`.
 
 ```csharp
 Sketch square = new Rectangle(10, 10);
-Sketch circle = new Location(new Vector3D(0, 0, 10)) * new Circle(4);
+Sketch circle = Placement.Translation(0, 0, 10) * new Circle(4);
 Part loft = Loft([square, circle]).Value;
-var slow = Chamfer(loft, loft.Edges(), 0.05, options: new ChamferOptions { TimeLimit = TimeSpan.FromMinutes(2) });
-var unbounded = Chamfer(loft, loft.Edges(), 0.05, options: new ChamferOptions { TimeLimit = Timeout.InfiniteTimeSpan });
+var slow = Chamfer(loft, loft.Edges(), 0.05, options: new ChamferOptions { Timeout = TimeSpan.FromMinutes(2) });
+var unbounded = Chamfer(loft, loft.Edges(), 0.05, options: new ChamferOptions { Timeout = Timeout.InfiniteTimeSpan });
 ```
 
 **Chamfer edges before filleting what they run into.** A chamfer runs on along the edges tangent to its own, as a
@@ -822,10 +858,10 @@ fillet instead.
 
 ```csharp
 Part block = new Box(30, 20, 10);
-Part rounded = Fillet(block, block.Edges().GroupBy(Axis.Z).Last(), 2).Value;
-Result<Part> runsOn = Chamfer(rounded, rounded.Edges().ParallelTo(Axis.Z), 1);       // fails: fillet.tangent-end
-Part first = Chamfer(block, block.Edges().ParallelTo(Axis.Z), 1).Value;
-Part then = Fillet(first, first.Edges().GroupBy(Axis.Z).Last(), 2).Value;          // builds
+Part rounded = Fillet(block, block.Edges().GroupBy(Axis3D.ZAxis).Last(), 2).Value;
+Result<Part> runsOn = Chamfer(rounded, rounded.Edges().ParallelTo(Axis3D.ZAxis), 1);       // fails: fillet.tangent-end
+Part first = Chamfer(block, block.Edges().ParallelTo(Axis3D.ZAxis), 1).Value;
+Part then = Fillet(first, first.Edges().GroupBy(Axis3D.ZAxis).Last(), 2).Value;          // builds
 ```
 
 ## 6. Results, failures and warnings
@@ -846,7 +882,7 @@ Part p = Fillet(box, topEdges, 2).Value;    // throws InvalidOperationException,
 - `IsSuccess`, `IsFailure`, `Value`, `TryGetValue`, `GetValueOrDefault`, `Error` (the first error) and `Diagnostics`
   (every error and warning). `Map`, `Bind` and LINQ's `from … select` chain results.
 - **Read the error's message:** it says what failed and usually why (here, the largest radius that fits). Its `Code`
-  is stable, for code to test: `modeling.fillet-failed`, `modeling.offset-failed`, `meshing.failed` and so on.
+  is stable, for code to test: `modeling.fillet-failed`, `modeling.offset-failed`, `mesh.failed` and so on.
 - **A program reads the code, the shapes and the values, not the words,** which may be reworded. `Shapes` are the
   sub-shapes concerned (here the edges that don't fit, on the layer's error and on the kernel's `fillet.too-large`
   after it), and `Values` the numbers, by name: `limit` where Kerf knows the most that fits (a size a thousandth
@@ -857,7 +893,7 @@ Part p = Fillet(box, topEdges, 2).Value;    // throws InvalidOperationException,
   code carries.
 
 ```csharp
-var tooLarge = tooBig.Diagnostics.First(d => d.Code == FilletOperations.TooLarge);
+var tooLarge = tooBig.Diagnostics.First(d => d.Code == FilletDiagnostics.TooLarge);
 if (tooLarge.TryGetValue(DiagnosticValue.Limit, out double most))
     Console.WriteLine($"At most {most} mm, on {tooLarge.Shapes.Length} edges");   // At most 10 mm, on 4 edges
 ```
@@ -869,39 +905,63 @@ if (tooLarge.TryGetValue(DiagnosticValue.Limit, out double most))
 - **A Boolean whose volume proves it wrong, or whose result isn't valid, is made again before it fails:** with its
   inputs the other way round, then with a fuzzy value of ten times their largest tolerance, then a thousand times, then
   with each crossing near a vertex given a vertex of its own. A retry that passes is the result, with the warning
-  `boolean.other-way-round`, `boolean.fuzzy-value` (which names the value) or `boolean.crossings-apart`: in
-  `Diagnostics` from `Add`, `Subtract` and `Common`, and raised to `Warnings` from `Cut`, `Fuse`, `Intersect` and the
-  operators.
+  `boolean.retried-with-inputs-swapped`, `boolean.retried-with-fuzzy-tolerance` (which names the value) or `boolean.retried-with-separate-crossing-vertices`: in
+  `Diagnostics` from `Add`, `Subtract` and `Intersect`, and on the object made by them and by the operators
+  (`Warnings`).
   A retry is checked as the first attempt was, at the fuzzy value you asked for (none by default), so a fuzzy value
   that only hides what was wrong doesn't make it a success.
 - **A Boolean whose result's exact edges' tolerance grew far past its inputs' says so** with the warning `boolean.tolerance-grown`
   (kernel decision 2955), naming both tolerances: its faces meet, and its volume and area are sure, only to within it.
   Nearly coincident inputs make such results (two spheres of radius 100, 1e-3 apart: 5e-4 from 1e-7). It's in
-  `Diagnostics` from `Add`, `Subtract` and `Common`, and raised to `Warnings` from the others, as the retries' warnings are.
+  `Diagnostics` from `Add`, `Subtract` and `Intersect`, and on the object made (`Warnings`), as the retries' warnings are.
+- **A Boolean that had to be made again to close its faces says so** with the warning `boolean.made-again-closed`
+  (kernel decision 3022): its first result's faces had more gaps in their boundaries inside a vertex's tolerance than
+  its inputs' had, so the kernel made it again with its crossings held apart, up to four ways, each checked and measured,
+  which can take a minute on smooth parts. The message counts the gaps and says whether that closed them. A face crossed
+  almost tangentially, as a thin band grazing a curved face, is the usual cause; moving it clear, or overlapping it
+  decisively, avoids it. It's in `Diagnostics` from `Add`, `Subtract` and `Intersect`, and on the object made
+  (`Warnings`). Its value `exact` says without the words whether the result can be trusted as fully as a Boolean that was
+  never made again (kernel decision 3088): 1 where one of those ways is the result and its faces have no gap at all,
+  0 where the first result stands or gaps remain. The value describes the Boolean as the kernel made it, from the
+  inputs as given (or with their spheres turned, where `boolean.retried-with-spheres-turned` says so). Where the part
+  is made again after it (with its spheres turned, or because its own check found it wrong), it can carry more than
+  one of these warnings, so trust `exact` 1 only where none of them says 0. It also carries `gaps` (the first
+  result's), `input-gaps` and `gaps-left` (the result's):
+
+  ```csharp
+  bool doubtful = part.Warnings.Any(d => d.Code == BooleanDiagnostics.MadeAgainClosed
+      && !(d.TryGetValue("exact", out double exact) && exact == 1));
+  ```
 - **A Boolean whose result's faces don't close fails,** even where every point of it is near where it should be: the
   faces then bound no definite solid, and its volume depends on where it's measured from. It's made again first, as
-  above, and fails with `result.invalid` only if nothing closes it; `TryGetInvalid` gives what was made. This is
+  above, and fails with `kerf.invalid-result` only if nothing closes it; `TryGetInvalid` gives what was made. This is
   checked only where surfaces nearly touched (a result's tolerance over 1e-5, 64 faces or fewer). A gap inside a
   vertex's tolerance isn't one: `Volume`, `Area` and the check read a face's boundary straight across it, as the
   mesh does.
 - **`Volume`, `Area`, `Center` and the moments are right to their precision, or throw:** each face that isn't a plane,
   cylinder, cone, sphere or torus is checked against an integration ten times finer, and a figure that can't be
-  confirmed throws `ModelingException` with `measurement.unconfirmed`, naming the face and why. It's rare: one measure
+  confirmed throws `ModelingException` with `measurement.accuracy-unconfirmed`, naming the face and why. It's rare: one measure
   in about 1,600 over OCCT's test shapes, at a precision far tighter than these use. They are shorthands of
   `part.Measure()`, which returns the mass properties as a `Result` and that failure as a failed one.
 - `part.IsValid` checks any shape, as build123d's `is_valid`. Check what you import.
-- **Each warning reaches you once.** A warning an operation's `Result` carries is in its `Diagnostics` alone. Warnings
-  raised where no result can carry them (the shorthands, `Tessellate`, and an operation that then failed) go to every
-  `Warnings.Capture()` scope open on the flow: `Messages` gives their words, and `Diagnostics` each as a `Diagnostic`
-  with its code and shapes, to tell them apart. Reading both the result and the scope, you see each once.
-  **A result's warnings are on the result:** code that takes an operation's `.Value` (or `TryGetValue`) and drops the
-  result, outside an operation that returns a result of its own, drops its warnings with it; read `Diagnostics` first.
+- **An object carries its warnings.** What an operation warned of is on its `Result` (`Diagnostics`) and on the object
+  it made (`Warnings`), the same warnings; an object made from warned objects carries theirs too, earlier steps first,
+  each once, so the last part of a model says what the steps that made it warned of. That holds where each step was
+  given objects: an object converted to a kernel `Shape` before a call (parts given to an `IEnumerable<Shape>` overload)
+  is a kernel shape there, and its earlier warnings stay on the object, not on what is made. `WarningHistory` gives them
+  as a tree: `Own`, the step's (empty where it warned of nothing), and `Inputs`, the steps before. A warning names the sub-shapes it was about when it was raised,
+  which a later step may have cut away. A mesh carries its own (`ViewerMesh.Warnings`, `Tessellate`'s result).
+  **A warning with nowhere to go is thrown:** a measure, a point or a kernel shape can't carry one, so where one warns
+  (the volume of a mesh with a triangle turned round), it throws the warning as a `ModelingException`, never a figure
+  given without it.
 
 ```csharp
-using var warnings = Warnings.Capture();
-part.Tessellate(0.005, 0.5);
-foreach (Diagnostic w in warnings.Diagnostics)
-    Console.WriteLine($"{w.Code}: {w.Shapes.Length} shapes");   // meshing.deflection-exceeded: 1 shapes
+var mesh = part.Tessellate(0.005, Angle.FromRadians(0.5));
+foreach (Diagnostic w in mesh.Diagnostics)
+    Console.WriteLine($"{w.Code}: {w.Shapes.Length} shapes");   // mesh.deflection-exceeded: 1 shapes
+var cut = part - hole;
+foreach (Diagnostic w in cut.Warnings)                          // the Boolean's warnings, and part's and hole's
+    Console.WriteLine(w);
 ```
 
 ## 7. Meshing
@@ -910,7 +970,7 @@ Two ways in. For a quick look, the modelling layer's `Triangulate`:
 
 ```csharp
 var mesh = rounded.Value.Triangulate(0.05);   // linear deflection 0.05, angular 0.2 rad
-// mesh.Faces[i].Positions, .Normals, .Triangles; mesh.Edges[i].Points; in the order of Faces() and Edges()
+// mesh.Faces[i].NodePositions, .Normals, .Triangles; mesh.Edges[i].Positions; in the order of Faces() and Edges()
 ```
 
 `Triangulate` throws `ModelingException`, with the mesher's diagnostics, if the shape can't be meshed. **When meshing might fail, or you
@@ -919,30 +979,29 @@ need to know which faces did, use the kernel's mesher,** which returns a `Result
 ```csharp
 using Kerf.Meshing;
 
-Result<Kerf.Meshing.ShapeMesh> result = part.Shape.Mesh(new MeshOptions { LinearDeflection = 0.05, AngularDeflection = 0.3 });
-if (result.IsFailure) Console.WriteLine(result.Error);           // meshing.failed: why
-foreach (var d in result.Diagnostics) Console.WriteLine(d);      // meshing.faces-not-meshed: which faces were left out
-var m = result.Value;                                            // Positions, Normals, Triangles, Faces, Edges
+Result<Kerf.Meshing.ShapeMesh> result = part.Shape.Mesh(new MeshOptions { LinearDeflection = 0.05, AngularDeflection = Angle.FromRadians(0.3) });
+if (result.IsFailure) Console.WriteLine(result.Error);           // mesh.failed: why
+foreach (var d in result.Diagnostics) Console.WriteLine(d);      // mesh.faces-not-meshed: which faces were left out
+var m = result.Value;                                            // NodePositions, Normals, Triangles, Faces, Edges
 ```
 
-- `Kerf.Modeling` and `Kerf.Meshing` both have a `ShapeMesh`: write `Kerf.Meshing.ShapeMesh` or use `var`.
 - **Deflection is a distance in the model's units,** the most a triangle may be from the surface. Pick it from the
-  part's size: `MeshTolerances.For(part.Shape)` gives 0.1% of the bounding box's diagonal. Where the box isn't known (a
+  part's size: `MeshOptions.For(part.Shape)` gives 0.1% of the bounding box's diagonal. Where the box isn't known (a
   damaged face, whose box is the whole space: `part.CheckedBounds()` says so), it takes 0.1% of the box measured from a
   fine mesh (`ShapeBoxKind.Measured`, a size to within its `Tolerance`), of a box that holds the part, or of its edges'
-  extent, and warns `meshing.deflection-estimated`; where neither has a size it throws
-  `meshing.deflection-unknown`, so give tolerances. `Renderer.DefaultMeshOptions` does the same as a result. A tiny deflection on a
+  extent, and warns `mesh.deflection-estimated`; where neither has a size it throws
+  `mesh.deflection-unknown`, so give tolerances. `Renderer.DefaultMeshOptions` does the same as a result. A tiny deflection on a
   large part asks for millions of triangles. `MeshOptions.MaxTriangles` (10 million by default) refuses a mesh it
-  expects to go past the limit, as `meshing.too-large`.
-- `MeshOptions { Relative = true }` makes the deflection a proportion of each edge's size, as OCCT's relative mode.
+  expects to go past the limit, as `mesh.too-large`.
+- `MeshOptions { IsRelative = true }` makes the deflection a proportion of each edge's size, as OCCT's relative mode.
 - **A closed solid's mesh is closed, wherever it is placed** (the kernel's decision 2704): the faces either side of an
-  edge share its points (`m.Points`, and `m.GetPointTriangles()` for the triangles on them), and a part moved or turned
-  meshes as it does where it was drawn, moved, the same triangles.
-- Exports mesh for you: `ExportStl`, `ExportGltf` and `Export3mf` take a `Tolerance`, the most a facet may stand off
-  the surface in millimetres, and an `Angle` in radians (0.01 and 0.1 by default; before 0.10 the tolerance was
+  edge share its points (`m.PointPositions`, and `m.ToPointTriangleArray()` for the triangles on them), and a part
+  moved or turned meshes as it does where it was drawn, moved, the same triangles.
+- Exports mesh for you: `ExportStl`, `ExportGltf` and `ExportThreeMf` take a `LinearDeflection`, the most a facet may stand
+  off the surface in millimetres, and an `AngularDeflection` (0.01 and 0.1 rad by default; before 0.10 the tolerance was
   relative to each edge's size). A mesh you have made already is written as it is with the kernel's writers
   (`Kerf.Exchange.Stl.Write(mesh, stream)`, `ThreeMf.Write([ModelNode.Part(mesh, "name")], stream)`).
-- **A mesh further from the surface than the deflection says so,** with the warning `meshing.deflection-exceeded`:
+- **A mesh further from the surface than the deflection says so,** with the warning `mesh.deflection-exceeded`:
   every face's mesh is bounded once made, whatever its surface (planes, spheres and cylinders exactly, other surfaces by
   a grid's points plus the interpolation's error from their second derivatives, proven from the poles on B-splines and
   Béziers, sampled on offsets and said so), spheres and tori are refined as
@@ -951,28 +1010,28 @@ var m = result.Value;                                            // Positions, N
   `proven` 1 where a point is proven past the tolerance (the mesh is off) or 0 where the bound alone couldn't confirm
   it within (it may be). A B-spline
   extrusion meshed at 0.001 mm is 0.0107 mm off, and the warning says so. The
-  exports give it in their results' `Diagnostics`; `Triangulate`, `Tessellate` and `TriangulateTree` raise it to
-  `Warnings` (section 6); the kernel's `Mesh` in its `Diagnostics`, with the faces in `Shapes`.
+  exports give it in their results' `Diagnostics`; `Triangulate` and `TriangulateTree` on their meshes' `Warnings`,
+  `Tessellate` on its result (section 6); the kernel's `Mesh` in its `Diagnostics`, with the faces in `Shapes`.
 
 ```csharp
 Part rod = new Cylinder(10, 40);
-Part pin = Fillet(rod, rod.Edges().GroupBy(Axis.Z).Last(), 0.3).Value;
-var meshed = pin.Shape.Mesh(new MeshOptions { LinearDeflection = 0.005, AngularDeflection = 0.5, Relative = true });
-foreach (var d in meshed.Diagnostics) Console.WriteLine(d);               // warning meshing.deflection-exceeded: Face 2 is … 1.032 times the deflection
+Part pin = Fillet(rod, rod.Edges().GroupBy(Axis3D.ZAxis).Last(), 0.3).Value;
+var meshed = pin.Shape.Mesh(new MeshOptions { LinearDeflection = 0.005, AngularDeflection = Angle.FromRadians(0.5), IsRelative = true });
+foreach (var d in meshed.Diagnostics) Console.WriteLine(d);               // warning mesh.deflection-exceeded: Face 2 is … 1.032 times the deflection
 ```
 
 ## 8. Import and export
 
 ```csharp
 Exporters3D.ExportStep(part, "part.step");
-Exporters3D.ExportStl(part, "part.stl", new StlExportOptions { Tolerance = 0.01 });     // millimetres
-Exporters3D.ExportGltf(part, "part.glb", new GltfExportOptions { Binary = true });
-Exporters3D.Export3mf(part, "part.3mf");
+Exporters3D.ExportStl(part, "part.stl", new StlWriteOptions { LinearDeflection = 0.01 });     // millimetres
+Exporters3D.ExportGltf(part, "part.glb", new GltfWriteOptions { Binary = true });
+Exporters3D.ExportThreeMf(part, "part.3mf");
 Exporters3D.ExportBrep(part, "part.brep");
 
 Result<ModelShape> step = Importers.ImportStep("part.step");     // assemblies, labels and colours
 Result<ModelShape> brep = Importers.ImportBrep("part.brep");     // a Part, Sketch or Curve by what it holds
-Result<ModelShape> mesh = Importers.ImportStl("part.stl", Unit.Millimeter, new ImportOptions { Limits = new ImportLimits(MaxTriangles: 1_000_000) });
+Result<ModelShape> mesh = Importers.ImportStl("part.stl", LengthUnit.Millimeter, new ImportOptions { Limits = new ReadLimits { MaxTriangles = 1_000_000 } });
 ```
 
 An STL is measured, cut and joined as a solid is (Swarf's request 38). Its `Volume` is the volume its triangles enclose,
@@ -982,7 +1041,7 @@ as a `Part` to keep (an STL's sketch refuses the sketch algebra, whose result wo
 the part, or the shape's `Cut`). A mesh that bounds no solid is refused saying why, never measured as 0 or cut quietly wrong:
 `mesh.open` (a hole), `mesh.non-manifold`, `mesh.non-orientable`, `mesh.degenerate` (a triangle of no area),
 `mesh.self-intersecting` (always checked, exactly), `mesh.nested` (a piece inside another facing the same way) or `mesh.limit-exceeded` (about 500,000 faces by default, set by
-memory: `MeshSolidOptions.MemoryLimit`). Triangles wound the wrong way are turned round and warned of (`mesh.flipped`,
+memory: `MeshSolidOptions.MaxMemoryBytes`). Triangles wound the wrong way are turned round and warned of (`mesh.flipped`,
 `mesh.inside-out`) in the operation's `Result`. A mesh of 100,000 triangles that don't merge (a scan) takes a few
 seconds to make a solid and cuts slowly for now; a mechanical part's flat faces merge and cut quickly.
 
@@ -994,31 +1053,33 @@ Result<Part> holed = Operations.MeshToSolid(stl).Value.Subtract(new Cylinder(2, 
 
 A closed part's mesh is written closed, wherever it is placed: in 3MF the faces share their edges' vertices, so a
 slicer reads it as one watertight mesh; in glTF and STL a vertex shared by faces has the same coordinates in each (since
-0.5.1, and for parts placed after a Boolean of moved parts since 0.10). `ExportStep` and `Export3mf` in inches write
+0.5.1, and for parts placed after a Boolean of moved parts since 0.10). `ExportStep` and `ExportThreeMf` in inches write
 inches, the model's millimetres converted (before 0.10 they wrote the millimetres labelled as inches). A STEP file read
 names the units it declares, and warns of a part that declares none (`exchange.unit-missing`, naming it).
 
 Every exporter and importer returns a `Result`, and every importer a `Result<ModelShape>`: a `Part`, `Sketch` or
 `Curve` by what was read (an STL's triangles are a sketch of one face), or an `Assembly` where it has children. Each
-takes an `ImportOptions` (the `ImportLimits`, and for STEP a `Name` for the data in its messages) and the cancellation
+takes an `ImportOptions` (the `ReadLimits`, and for STEP a `Name` for the data in its messages) and the cancellation
 token last. A missing folder or file is `DirectoryNotFoundException` or `FileNotFoundException`, as everywhere in .NET;
 data past the limits (size, nesting) fails with `exchange.limit-exceeded`. A STEP import that had to leave entities out, a
 reference to something that isn't in the file say, succeeds with a warning in its `Diagnostics`
-(`exchange.entity-skipped`) that names them. One that reads nothing at all, from data that parsed (no product or shape
+(`exchange.entity-skipped`) that names them. A face that loses one of its bounds that way is left out and named with
+them, never imported as its whole surface (since 0.11); so is a curve, point or surface placed straight in a shape
+representation, which STEP readers don't read outside a geometric set. One that reads nothing at all, from data that parsed (no product or shape
 representation in it, every entity of a type Kerf doesn't support, or every part lost), fails with
-`exchange.nothing-done` (the kernel's `Step.NothingDone`), saying which, with that warning beside it: an empty model is
+`exchange.nothing-done` (the kernel's `ExchangeDiagnostics.NothingDone`), saying which, with that warning beside it: an empty model is
 never a success (since 0.10).
 
 A STEP import checks the faces it may have read wrongly: those its healing changed (a seam added, a wire reversed, an
 edge fixed), those with a vertex off its edge's curve, and slivers bounded by two edges or fewer. Where one is invalid, the import succeeds with the warning
 `exchange.invalid-face`, which says how many faces and which STEP faces they were read from. The model holds them as
-read. To refuse such a model, test for the code (the kernel's `Step.InvalidFace`); to check every face, which costs
+read. To refuse such a model, test for the code (the kernel's `ExchangeDiagnostics.InvalidFace`); to check every face, which costs
 about a fifth of a read, read the shape's `IsValid`:
 
 ```csharp
 Result<ModelShape> step = Importers.ImportStep("part.step");
-if (step.Diagnostics.Any(d => d.Code == Kerf.Exchange.Step.InvalidFace))
-    throw new InvalidDataException(step.Diagnostics.First(d => d.Code == Kerf.Exchange.Step.InvalidFace).Message);
+if (step.Diagnostics.Any(d => d.Code == ExchangeDiagnostics.InvalidFace))
+    throw new InvalidDataException(step.Diagnostics.First(d => d.Code == ExchangeDiagnostics.InvalidFace).Message);
 ```
 
 **Async forms.** Every importer and exporter, and `ExportDxf.Write`, has an async form named `…Async`, taking a
@@ -1072,31 +1133,31 @@ string front = Svg.WriteToString(part.Shape.ProjectLines(Camera.Front).Value,
 
 ```csharp
 // A sketch's outline to cut, and a hole's to engrave, in millimetres
-Result written = new ExportDxf(unit: Unit.Millimeter)
-    .AddLayer("cut", ColorIndex.Red)
-    .AddLayer("engrave", ColorIndex.Blue, lineWeight: 0.25)
-    .AddShape(new Rectangle(50, 20) - new Circle(4), "cut")
-    .AddShape(new Pos(18, 0) * new Circle(2), "engrave")
+Result written = new ExportDxf(new DxfWriteOptions { Unit = LengthUnit.Millimeter })
+    .WithLayer("cut", ColorIndex.Red)
+    .WithLayer("engrave", ColorIndex.Blue, lineWeight: 0.25)
+    .WithShape(new Rectangle(50, 20) - new Circle(4), "cut")
+    .WithShape(Placement.Translation(18, 0) * new Circle(2), "engrave")
     .Write("plate.dxf");
 
 // A drawing: the visible lines on "visible", the hidden ones on "hidden" (grey, dashed)
 Result<LineDrawing> drawing = part.Shape.ProjectLines(Camera.Isometric);
-new ExportDxf().AddDrawing(drawing.Value).Write("part.dxf");
+new ExportDxf().WithDrawing(drawing.Value).Write("part.dxf");
 ```
 
-- **Each call returns a new exporter;** chain them, or keep the result: `dxf.AddShape(s);` on its own adds nothing.
+- **Each call returns a new exporter;** chain them, or keep the result: `dxf.WithShape(s);` on its own adds nothing.
 - Edges are drawn in the XY plane: lines, circles, arcs, ellipses and splines exactly (a rational spline with its
   weights), anything else as a polyline within `tolerance` (1e-3). An edge off the plane is projected onto it, and
   `Write` warns (`modeling.dxf-not-planar`). Coordinates aren't scaled: `unit` names them in the header.
-- `new ExportDxf(DxfVersion.R12)` writes the old R12 format, which some laser cutters' software reads better:
+- `new ExportDxf(new DxfWriteOptions { Version = DxfVersion.R12 })` writes the old R12 format, which some laser cutters' software reads better:
   ellipses and splines become polylines, and the header has no units.
 - A layer must be added before a shape goes on it; `""` is the default layer, `"0"`. Line weights are DXF's standard
   ones (0.05, 0.09, 0.13 … 2.11 mm).
 - `Text`'s faces are written as their edges, as any other shape's. A drawing's notes (next) are written as closed
   polylines of their outlines by default, filled in DXF 2013 by a solid HATCH under each letter's contours (holes
-  kept), so they look as in the SVG; `new ExportDxf(fillOutlines: false)` writes the contours alone, for a laser cutter
+  kept), so they look as in the SVG; `new ExportDxf(new DxfWriteOptions { FillOutlines = false })` writes the contours alone, for a laser cutter
   to engrave the outlines, say. R12 has no HATCH: its notes are their contours either way. Or notes can be TEXT, with
-  `new ExportDxf(textOutput: TextOutput.Text)`.
+  `new ExportDxf(new DxfWriteOptions { TextOutput = TextOutput.Text })`.
 
 ### Drawing sheets
 
@@ -1120,14 +1181,14 @@ var sheet = new Sheet(PageSize.A4)          // landscape by default; ISO A0 to A
     ],
 };
 LineDrawing drawn = sheet.Draw().Value;      // a Result: it warns of a view or an entry that doesn't fit
-File.WriteAllText("plate.svg", Svg.WriteToString(drawn, sheet.PageOptions()));   // a page of the paper's size
-new ExportDxf().AddDrawing(drawn).Write("plate.dxf");                             // millimetres from its corner
+File.WriteAllText("plate.svg", Svg.WriteToString(drawn, sheet.ToSvgOptions()));   // a page of the paper's size
+new ExportDxf().WithDrawing(drawn).Write("plate.dxf");                             // millimetres from its corner
 
 // A note on any drawing: text at a point, set in a font
 DrawingNote note = DrawingNote.Make("Ø8 through", new Point2D(20, 15), new NoteStyle { Size = 3.5 }).Value;
 LineDrawing annotated = plate.Shape.ProjectLines(Camera.Top).Value.WithNotes(note);
 string asText = Svg.WriteToString(annotated, new SvgOptions { TextOutput = TextOutput.Text });
-new ExportDxf(textOutput: TextOutput.Text).AddDrawing(annotated).Write("plate-top.dxf");
+new ExportDxf(new DxfWriteOptions { TextOutput = TextOutput.Text }).WithDrawing(annotated).Write("plate-top.dxf");
 ```
 
 - **Text is outlines by default,** in both formats: SVG fills each note's glyph outlines, DXF writes each contour as a
@@ -1136,14 +1197,14 @@ new ExportDxf(textOutput: TextOutput.Text).AddDrawing(annotated).Write("plate-to
   each font (`LiberationSans-Regular.ttf`), smaller and editable but drawn in whatever font the reader has. R12's text is
   ASCII, so a note that isn't is written as outlines there, with a warning (`modeling.dxf-text-as-outlines`).
 - A note's size is the font's em, as `Text`'s is; `NoteStyle` sets the font, the alignment on the note's position
-  (`TextAlign.Left`, `Center`, `Right`; `Bottom`, `Center`, `Top`, `TopFirstLine`) and a rotation in degrees.
-  `DrawingNote.Make` fails as `MakeText` does (`text.missing-glyph`, `text.empty`).
+  (`TextAlign.Left`, `Center`, `Right`; `Bottom`, `Center`, `Top`, `TopFirstLine`) and a rotation, an `Angle`.
+  `DrawingNote.Make` fails as `Text.Make` does (`font.missing-glyph`, `font.text-empty`).
 - The title block's fields are plain text the caller fills: title, part number, scale (the views' own, `2:1`, or `As shown`
   when they differ, unless given), units (`mm`), date, author and sheet (`1 of 1`). Nothing reads the clock, so the same sheet is the same file.
 - A view is placed by the centre of its drawing's extent, at a scale of paper millimetres to the model's unit; a view
   outside the border or over the title block, or an entry too long for its cell, is a warning (`drawing.sheet-overflow`).
-- `ExportDxf.AddDrawing` puts notes on a layer `"notes"` (`notesLayer:` to change it, null to leave them out);
-  `AddNotes(notes, layer)` adds notes alone.
+- `ExportDxf.WithDrawing` puts notes on a layer `"notes"` (`notesLayer:` to change it, null to leave them out);
+  `WithNotes(notes, layer)` adds notes alone.
 
 ### Pictures: shaded PNG
 
@@ -1189,8 +1250,8 @@ int[] sizes = [40, 50, 60, 70];
 // Each part built and written on a thread of its own
 Parallel.ForEach(sizes, size =>
 {
-    Part plate = new Box(size, 30, 8) - new GridLocations(size / 2.0, 15, 2, 2) * new Cylinder(3, 8);
-    Part part = Fillet(plate, plate.Edges().GroupBy(Axis.Z).Last(), 1.5).Value;
+    Part plate = new Box(size, 30, 8) - new GridPlacements(size / 2.0, 15, 2, 2) * new Cylinder(3, 8);
+    Part part = Fillet(plate, plate.Edges().GroupBy(Axis3D.ZAxis).Last(), 1.5).Value;
     Exporters3D.ExportStep(part, $"plate-{size}.step");
 });
 
@@ -1219,9 +1280,8 @@ using (ParallelVolumes.Use())
     Part enclosure = BuildEnclosure();
 }
 
-// Or one call
-Shape plate = block.Cut(holes, parallelVolumes: true);
-double volume = plate.ComputeVolume(parallelVolumes: true);
+// Or one kernel Boolean (using Kerf.Booleans)
+Shape plate = BooleanOperations.Cut([block], holes, new BooleanOptions { ParallelVolumes = true }).Value.Shape;
 ```
 
 - **Turn it on** for one large part built by one caller, on a machine whose other processors are otherwise idle: the
@@ -1231,9 +1291,9 @@ double volume = plate.ComputeVolume(parallelVolumes: true);
   workbooks at once): they keep the processors busy themselves, and the extra threads only cost processor time and
   waits (the Bento examples' parallel round waited twice as often). Off is also right for small parts, which gain
   nothing.
-- `Cut`, `Fuse`, `Intersect` and `ComputeVolume` take `parallelVolumes`, which overrides the scope either way
-  (`false` keeps one call on one thread inside a scope); operators, `Volume` and the other mass properties follow the
-  scope. In the kernel, `BooleanOptions.ParallelVolumes` and `MassOptions.ParallelVolumes` do the same.
+- The kernel's `BooleanOptions.ParallelVolumes` and `MassOptions.ParallelVolumes` override the scope for one call
+  either way (`false` keeps it on one thread inside a scope); operators, `Volume` and the other mass properties follow
+  the scope.
 
 **The runtime's settings belong to your application** (`.csproj` or `runtimeconfig.json`), and matter once many
 operations run at once:
@@ -1248,16 +1308,15 @@ operations run at once:
   There, keep the workstation collector (the default), or try `GCNoAffinitize`.
 - `GCConserveMemory` and a heap mask over part of the processors didn't help.
 
-**Cancellation, warnings and `ParallelVolumes` follow the flow of control,** on a thread and through `await` alike (each
+**Cancellation and `ParallelVolumes` follow the flow of control,** on a thread and through `await` alike (each
 keeps its state in an `AsyncLocal`):
 
-- `using (Cancellation.Use(token)) { … }`, `using (var warnings = Warnings.Capture()) { … }` and
-  `using (ParallelVolumes.Use()) { … }` apply to the code inside: on its thread, after its `await`s, and in the tasks
+- `using (Cancellation.Use(token)) { … }` and `using (ParallelVolumes.Use()) { … }` apply to the code inside: on its thread, after its `await`s, and in the tasks
   and `Parallel` loops it starts. A token passed to an operation overrides the one in force, as `parallelVolumes` does
   the scope's. (`SkipClean`, the ambient switch for the Booleans' clean, is gone in 0.10: a Boolean always cleans, and
   an operation that offers not to takes `Clean` in its options.)
-- Other callers don't see them: two cells computed at once on two threads each collect their own warnings, and one
-  that is cancelled doesn't change the other.
+- Other callers don't see them: one of two cells computed at once on two threads that is canceled doesn't change the
+  other, and each cell's objects carry their own warnings.
 - A scope collects the warnings of a `Parallel` loop started inside it, from every thread. A cancelled operation in
   a loop's body throws `OperationCanceledException`, which `Parallel` gathers into an `AggregateException`.
 - An `async` method's scopes end with it, even one it never disposed: its caller doesn't see them.
@@ -1287,11 +1346,11 @@ every operation on the calling thread, as on one processor. For threads:
 Kerf.Sketching is a 2D constraint solver, as a CAD program's sketcher has: you draw points, lines, circles and arcs
 roughly, each with an id you choose, say how they relate (coincident, horizontal, tangent, equal…) and how big they
 are, and the solve moves them to the nearest positions that meet every constraint. The solution comes back as numbers
-by id and as Kerf edges, which `MakeFace` and `MakeRegions` take. build123d has no solver (its sketches are built from
+by id and as Kerf edges, which `FillOutline` and `FindRegions` take. build123d has no solver (its sketches are built from
 exact positions), so nothing here has a build123d counterpart. Its own documentation is in
 [sketching/docs](../../sketching/docs/model.md).
 
-The examples in this section were run against Kerf.Sketching 0.10.0's packages, and their numbers checked by hand.
+The examples in this section were run against Kerf.Sketching 0.11.0's packages, and their numbers checked by hand.
 
 ### The package
 
@@ -1299,7 +1358,7 @@ Kerf.Sketching is a package of its own, versioned with Kerf from 0.8.0, its firs
 which it brings with it, with the kernel's packages.
 
 ```csharp
-#:package Kerf.Sketching@0.10.0
+#:package Kerf.Sketching@0.11.0
 #:property PublishAot=false
 using Kerf;
 using Kerf.Geometry;     // Point2D
@@ -1309,15 +1368,15 @@ using Kerf.Sketching;
 using static Kerf.Modeling.Operations;
 ```
 
-In a project: `dotnet add package Kerf.Sketching --version 0.10.0`. Each Kerf.Sketching names the Kerf.Modeling
+In a project: `dotnet add package Kerf.Sketching --version 0.11.0`. Each Kerf.Sketching names the Kerf.Modeling
 it was built and checked with as the least it takes; to use a later Kerf.Modeling, reference that too.
 
 ### The model
 
-A `ConstrainedSketch` is an immutable value in a `Plane` (`Plane.XY` if none is given): each method adds or changes
+A `ConstrainedSketch` is an immutable value in a `Frame3D` (`Frame3D.XY` if none is given): each method adds or changes
 something and returns a new sketch, leaving the old one as it was, so a sketch can be kept, shared between threads and
 built on. Coordinates are the plane's local x and y, in millimetres, written `new(x, y)` (a `Point2D`); angles are
-degrees, counter-clockwise seen from the plane's normal. The positions you give are where things are **drawn**: the
+`Angle`s, counter-clockwise seen from the plane's normal. The positions you give are where things are **drawn**: the
 solve starts there and moves them as little as it can.
 
 | Entity | Made by | Its points |
@@ -1365,13 +1424,14 @@ Each is a method named for it, taking its own id first, then the ids it concerns
 ### Dimensions: driving and driven
 
 `Distance` (two points, a point and a line, or two parallel lines), `HorizontalDistance`, `VerticalDistance`, `Length`,
-`Radius`, `Diameter`, `Angle` (from one line's direction to another's, counter-clockwise) and `Sweep` (an arc's).
+`Radius`, `Diameter`, `Angle` (from one line's direction to another's, counter-clockwise) and `SweepAngle` (an arc's).
 
 - **With a value, a dimension drives:** it is a constraint. `Length("width", "bottom", 40)`.
 - **Without one, it is driven:** it only measures, after the solve, and never over-constrains.
-  `Length("inside", "wall")`, then `solution.Measure("inside")`, or all of them in `solution.DrivenValues`.
-- `WithValue(id, value)` makes a dimension drive with a new value; `WithDriven(id)` makes it driven. Each returns a new
-  sketch.
+  `Length("inside", "wall")`, then `solution.Measure("inside")`, or all of them in `solution.DrivenValues`: each a
+  `SketchMeasure` with a `Distance` (millimetres) or an `Angle`.
+- `WithValue(id, value)` makes a dimension drive with a new value (a number of millimetres, or an `Angle` for an angle's);
+  `AsDriven(id)` makes it driven. Each returns a new sketch.
 - A distance from a point to a line, and horizontal and vertical distances, keep the side drawn; an angle keeps its
   sense, so 30°, −30° and 210° are different angles. Measured values are never negative.
 
@@ -1380,7 +1440,7 @@ Each is a method named for it, taking its own id first, then the ids it concerns
 `Solve()` gives a `Result<SketchSolution>`. Here a 40 × 20 rectangle, drawn roughly, fully constrained:
 
 ```csharp
-var sketch = new ConstrainedSketch(Plane.XY)
+var sketch = new ConstrainedSketch(Frame3D.XY)
     .Line("bottom", new(0, 0), new(38, 1))
     .Line("right", new(38, 1), new(39, 19))
     .Line("top", new(39, 19), new(1, 21))
@@ -1399,7 +1459,7 @@ var sketch = new ConstrainedSketch(Plane.XY)
 Result<SketchSolution> solved = sketch.Solve();
 if (!solved.TryGetValue(out var solution)) { Console.WriteLine(solved.Error); return; }
 Point2D corner = solution.Position("top.start");                   // (40, 20)
-double diagonal = solution.Measure("diagonal");                     // 44.721
+double diagonal = solution.Measure("diagonal").Distance!.Value;                     // 44.721
 var bottom = (SketchLine)solution.Entity("bottom");                 // (0, 0) to (40, 0), Length 40
 
 // A new value: a new sketch, solved from where the last solve left it
@@ -1416,24 +1476,24 @@ SketchSolution wider = solution.Sketch.WithValue("width", 50).Solve().Value;   /
   bits between platforms.
 - **The solution:** `Sketch` (the sketch with everything where the solve put it, the same constraints: solve it again
   and it starts there), `Entities`, `Entity(id)` and `Position(point)` (the geometry by id), `Edges()` and `Edge(id)`,
-  `GlobalPoint(point)` (a point in space), `DrivenValues` and `Measure(id)`, `Residuals`, `MaxResidual`,
-  `Iterations` and `Issues`.
+  `GlobalPoint(point)` (a point in space), `DrivenValues` and `Measure(id)`, `Residuals`, `MaximumResidual`,
+  `Iterations` and `Diagnostics`.
 
-### Into faces: MakeFace and MakeRegions
+### Into faces: FillOutline and FindRegions
 
 `solution.Edges()` gives the lines, circles and arcs as Kerf edges in the sketch's plane, in the order they were added,
-each a `SketchEdge` with its entity's id. `MakeFace` makes one face from one closed loop; `MakeRegions` a face for
+each a `SketchEdge` with its entity's id. `FillOutline` makes one face from one closed loop; `FindRegions` a face for
 every region any set of curves encloses, holes included (section 3).
 
 ```csharp
-Sketch face = MakeFace(solution.Edges().Select(e => (Shape)e.Edge)).Value;   // the rectangle: 800 mm²
+Sketch face = FillOutline(solution.Edges().Select(e => (Shape)e.Edge)).Value;   // the rectangle: 800 mm²
 Part plate = Extrude(face, 5).Value;                                   // 4000
 ```
 
-A plate with a hole, placed by dimensions, gives two loops, which is `MakeRegions`' work:
+A plate with a hole, placed by dimensions, gives two loops, which is `FindRegions`' work:
 
 ```csharp
-static ConstrainedSketch Plate(Plane plane) => new ConstrainedSketch(plane)
+static ConstrainedSketch Plate(Frame3D frame) => new ConstrainedSketch(frame)
     .Line("bottom", new(0, 0), new(38, 1)).Line("right", new(38, 1), new(39, 19))
     .Line("top", new(39, 19), new(1, 21)).Line("left", new(1, 21), new(0, 0))
     .Coincident("c1", "bottom.end", "right.start").Coincident("c2", "right.end", "top.start")
@@ -1445,19 +1505,19 @@ static ConstrainedSketch Plate(Plane plane) => new ConstrainedSketch(plane)
     .HorizontalDistance("holeX", "bottom.start", "hole.center", 20)
     .VerticalDistance("holeY", "bottom.start", "hole.center", 10);
 
-SketchSolution solution = Plate(Plane.XY).Solve().Value;
-Result<Sketch> regions = MakeRegions(solution.Edges().Select(e => (Shape)e.Edge));   // 721.460 (the plate), 78.540 (the hole)
+SketchSolution solution = Plate(Frame3D.XY).Solve().Value;
+Result<Sketch> regions = FindRegions(solution.Edges().Select(e => (Shape)e.Edge));   // 721.460 (the plate), 78.540 (the hole)
 Part plate = Extrude(regions.Value.Faces()[0], 5).Value;                              // 3607.301
-// MakeFace refuses the same edges: modeling.curves-left-out, the hole being a second loop
+// FillOutline refuses the same edges: modeling.curves-left-out, the hole being a second loop
 
-SketchSolution upright = Plate(Plane.XZ).Solve().Value;
+SketchSolution upright = Plate(Frame3D.XZ).Solve().Value;
 Point3D corner = upright.GlobalPoint("top.start");    // (40, 0, 20): the same numbers, in the XZ plane
-Result<Sketch> uprightRegions = MakeRegions(upright.Edges().Select(e => (Shape)e.Edge), Plane.XZ);
+Result<Sketch> uprightRegions = FindRegions(upright.Edges().Select(e => (Shape)e.Edge), Frame3D.XZ);
 ```
 
 **Kerf.Sketching has no construction geometry the solve moves:** every line, circle, arc, ellipse and spline is an
 edge, unless it is fixed reference geometry (below). Leave guides out of what
-you give `MakeFace`, by id (the hexagon below), or give everything to `MakeRegions` and choose the faces you want.
+you give `FillOutline`, by id (the hexagon below), or give everything to `FindRegions` and choose the faces you want.
 
 ### The classic sketches
 
@@ -1465,7 +1525,7 @@ you give `MakeFace`, by id (the hexagon below), or give everything to `MakeRegio
 its right side and the left one down its left:
 
 ```csharp
-var slot = new ConstrainedSketch(Plane.XY)
+var slot = new ConstrainedSketch(Frame3D.XY)
     .Line("bottom", new(1, -4), new(29, -5))
     .Arc("right", new(31, 1), new(29, -5), new(30, 6))
     .Line("top", new(30, 6), new(0, 4))
@@ -1485,7 +1545,7 @@ var slot = new ConstrainedSketch(Plane.XY)
 **An L bracket,** with driven dimensions, then one made to drive:
 
 ```csharp
-var bracket = new ConstrainedSketch(Plane.XY)
+var bracket = new ConstrainedSketch(Frame3D.XY)
     .Line("base", new(0, 0), new(58, 1)).Line("toe", new(58, 1), new(59, 11))
     .Line("ledge", new(59, 11), new(11, 9)).Line("wall", new(11, 9), new(9, 39))
     .Line("cap", new(9, 39), new(1, 41)).Line("back", new(1, 41), new(0, 0))
@@ -1500,7 +1560,7 @@ var bracket = new ConstrainedSketch(Plane.XY)
     .Length("inside", "wall")      // driven: 30
     .Length("shelf", "ledge");     // driven: 50
 SketchSolution solution = bracket.Solve().Value;                                     // the face 900
-SketchSolution taller = solution.Sketch.WithDriven("height").WithValue("inside", 50).Solve().Value;
+SketchSolution taller = solution.Sketch.AsDriven("height").WithValue("inside", 50).Solve().Value;
 // height now measures 60; the face 1100
 ```
 
@@ -1508,7 +1568,7 @@ SketchSolution taller = solution.Sketch.WithDriven("height").WithValue("inside",
 The circle only guides the corners, so it is left out of the face:
 
 ```csharp
-var hexagon = new ConstrainedSketch(Plane.XY)
+var hexagon = new ConstrainedSketch(Frame3D.XY)
     .Circle("pitch", new(0, 0), 19)
     .Line("s1", new(-9, -18), new(11, -17)).Line("s2", new(11, -17), new(21, 1))
     .Line("s3", new(21, 1), new(10, 18)).Line("s4", new(10, 18), new(-11, 17))
@@ -1525,15 +1585,15 @@ var hexagon = new ConstrainedSketch(Plane.XY)
     .Radius("size", "pitch", 20)
     .Distance("acrossFlats", "s1", "s4");   // driven: 34.641
 SketchSolution solution = hexagon.Solve().Value;
-Sketch face = MakeFace(solution.Edges().Where(e => e.Id != "pitch").Select(e => (Shape)e.Edge)).Value;   // 1039.230 (600√3)
-// MakeRegions of every edge: 7 faces, the hexagon and the six pieces of circle round it
+Sketch face = FillOutline(solution.Edges().Where(e => e.Id != "pitch").Select(e => (Shape)e.Edge)).Value;   // 1039.230 (600√3)
+// FindRegions of every edge: 7 faces, the hexagon and the six pieces of circle round it
 ```
 
 **A rounded rectangle:** four sides and four corner arcs, each joint coincident and tangent. A loop adds the joints,
 since a sketch is a value like any other:
 
 ```csharp
-var rounded = new ConstrainedSketch(Plane.XY)
+var rounded = new ConstrainedSketch(Frame3D.XY)
     .Line("bottom", new(5, 0), new(54, 1)).Arc("br", new(55, 6), new(54, 1), new(60, 6))
     .Line("right", new(60, 6), new(61, 34)).Arc("tr", new(55, 34), new(61, 34), new(55, 40))
     .Line("top", new(55, 40), new(6, 41)).Arc("tl", new(5, 35), new(6, 41), new(0, 35))
@@ -1565,7 +1625,7 @@ freedoms. Here an elliptical slot, two half-ellipses 6 across and 5 up joined by
 minor axes:
 
 ```csharp
-var slot = new ConstrainedSketch(Plane.XY)
+var slot = new ConstrainedSketch(Frame3D.XY)
     .EllipseArc("right", new(20.4, 0.3), new(26.2, 0.1), 4.8, new(20.2, -5.1), new(19.8, 5.2))
     .Line("top", new(19.8, 5.2), new(0.3, 4.8))
     .EllipseArc("left", new(0.2, -0.1), new(-5.7, 0.4), 5.3, new(0.3, 4.8), new(-0.2, -4.9))
@@ -1581,7 +1641,7 @@ var slot = new ConstrainedSketch(Plane.XY)
     .Distance("centres", "left.center", "right.center", 20);
 SketchSolution solution = slot.Solve().Value;                          // fully constrained: 0 freedoms
 var right = (SketchEllipseArc)solution.Entity("right");                // centre (20, 0), major (26, 0)
-Sketch face = MakeFace(solution.Edges().Select(e => (Shape)e.Edge)).Value;   // 294.248: 20 × 10 + π·6·5
+Sketch face = FillOutline(solution.Edges().Select(e => (Shape)e.Edge)).Value;   // 294.248: 20 × 10 + π·6·5
 Part bar = Extrude(face, 3).Value;                                     // 882.743
 ```
 
@@ -1591,14 +1651,14 @@ Part bar = Extrude(face, 3).Value;                                     // 882.74
   arc (halfway by the ellipse's parameter); and **the major axis as a line**, from the centre to `id.major`, for
   `Horizontal`, `Vertical`, `Parallel`, `Perpendicular`, `Collinear`, `Angle` and `Symmetric`.
 - **Dimensions:** `MajorRadius(id, ellipse[, value])` and `MinorRadius(id, ellipse[, value])`, driving or driven.
-  `Radius`, `Diameter`, `Equal` and `Sweep` stay circles' and arcs'.
+  `Radius`, `Diameter`, `Equal` and `SweepAngle` stay circles' and arcs'.
 - **An ellipse and a circle, arc or another ellipse are tangent only at a point the constraints hold on both:** ends
   joined (`Coincident`), or a point `On` both. No equation of the solver's arithmetic says where an ellipse and a circle
   touch otherwise, so without one the solve fails, `sketching.unsatisfied`, saying so.
 - **The same bits everywhere,** as before: a point is on the ellipse when it is on the circle of radius a in the
   ellipse's frame stretched along its minor axis by a/b, and a line is tangent when it is tangent to that circle there,
   all with + − × ÷ and √.
-- **The edges** are `Edge.MakeEllipse`'s, so a face of one extrudes to an elliptical cylinder of volume π·a·b·h: the
+- **The edges** are the kernel's ellipse of those radii (`Ellipse3D.FromRadii`) and its arcs, so a face of one extrudes to an elliptical cylinder of volume π·a·b·h: the
   ellipse of a = 10 and b = 4 at 30°, its face 125.664 (40π), extruded by 5 is 628.319. An elliptical arc's ends are
   the ellipse's points at its start's and end's parameters, which are its solved points within the solve's residual.
 - **A minor radius made larger than the major** is the same ellipse with its axes' roles swapped: its edge is made so,
@@ -1611,12 +1671,12 @@ spline: a B-spline of degree 3 (a cubic) unless given otherwise, from 1 to 9, cl
 control point and ends at the last, leaving and arriving along the first and last legs of its control polygon, with
 uniform knots. Its control points are ordinary points of the sketch, `id.start`, `id.p1`, `id.p2`, …, `id.end`: the
 solve moves them, and every point constraint takes them (`Coincident`, `Fix`, `Distance`, `Horizontal`, `On` a line…).
-Its edge is the kernel's B-spline of the same control points, knots and degree, so it goes into `MakeFace`,
-`MakeRegions` and `Extrude` as the other curves do. Here a rectangle's top is a spline tangent to its sides, its inner
+Its edge is the kernel's B-spline of the same control points, knots and degree, so it goes into `FillOutline`,
+`FindRegions` and `Extrude` as the other curves do. Here a rectangle's top is a spline tangent to its sides, its inner
 control points 10 above its ends, with a point on it halfway across:
 
 ```csharp
-var sketch = new ConstrainedSketch(Plane.XY)
+var sketch = new ConstrainedSketch(Frame3D.XY)
     .Line("bottom", new(0, 0), new(39, 1))
     .Line("right", new(39, 1), new(40, 19))
     .Spline("top", [new(40, 19), new(41, 31), new(-1, 29), new(1, 21)])
@@ -1633,7 +1693,7 @@ var sketch = new ConstrainedSketch(Plane.XY)
 SketchSolution solution = sketch.Solve().Value;
 var top = (SketchSpline)solution.Entity("top");   // (40, 20), (40, 30), (0, 30), (0, 20); knots 0 0 0 0 1 1 1 1
 Point2D peak = solution.Position("peak");          // (20, 27.5): the top's middle, 20 + 30·t(1 − t) at t = ½
-Sketch face = MakeFace(solution.Edges().Select(e => (Shape)e.Edge)).Value;   // 1040 mm²: 800 and 240 under the curve
+Sketch face = FillOutline(solution.Edges().Select(e => (Shape)e.Edge)).Value;   // 1040 mm²: 800 and 240 under the curve
 Part block = Extrude(face, 10).Value;                                   // 10400 mm³
 ```
 
@@ -1655,7 +1715,7 @@ Misuse throws an `ArgumentException`, as in the rest of Kerf: a null, an id that
 reference to nothing (`"nowhere.start"`), the wrong kind of entity, a negative length. **What a sketch itself can do is
 the `Result`,** never an exception. A failure's `Error` has one of these codes and a message naming the constraints or
 entities, and the constraints and entities it concerns as data, in its `Ids`, the most concerned first; it carries the
-positions the solve reached (`TryGetInvalid`), whose `Issues` are the result's diagnostics again, so an application can
+positions the solve reached (`TryGetInvalid`), whose `Diagnostics` are the result's diagnostics again, so an application can
 show how far it got and where. A solve obeys cancellation (`Solve(options, cancellationToken)`, or the cancellation in
 force), at every step, and is then stopped with an `OperationCanceledException`:
 
@@ -1686,7 +1746,7 @@ A solution reports how finished the sketch is, so an application can colour free
 - **`DegreesOfFreedom`:** 0 when the sketch is fully constrained (`IsFullyConstrained`). Moving or turning the whole
   sketch counts, so one with nothing fixed has at least 3.
 - **`FreeEntities`:** each entity that can still move, with the coordinates that can (`left.start.y`, `rim.radius`).
-- **Warnings** in the `Result`'s `Diagnostics` (the solution's `Issues` are the same list), each with its `Ids`:
+- **Warnings** in the `Result`'s `Diagnostics` (the solution's `Diagnostics` are the same list), each with its `Ids`:
   `sketching.redundant`, a constraint that follows from others, named with them, with how many of its equations follow
   as values (`SketchValues.Equations`, `SketchValues.RedundantEquations`: fewer than all, and it still takes a freedom
   away); `sketching.flipped`, where the solve turned part of the sketch the other way from the drawing (a mirrored
@@ -1717,7 +1777,7 @@ and everything else moves as little as it can from where it was. A point the con
 solve still succeeds.
 
 ```csharp
-var frame = withoutHeight.Solve(new SketchSolveOptions { Drag = [new SketchDrag("top.start", new Point2D(45, 25))] });
+var frame = withoutHeight.Solve(new SketchSolveOptions { Drags = [new SketchDrag("top.start", new Point2D(45, 25))] });
 // top.start goes to (40, 25): only the free height can change
 ```
 
@@ -1732,7 +1792,7 @@ var frame = withoutHeight.Solve(new SketchSolveOptions { Drag = [new SketchDrag(
 To sketch on a face of a part, lined up with its edges, project them into the sketch. A projected vertex, edge or point is
 **reference geometry**: fixed where it was projected, never moved by the solve, counting no freedoms, and left out of
 `Edges()`, but referred to by constraints as any entity is, by the id you give it. `ConstrainedSketch.OnFace(face)` is a
-sketch in a planar face's plane, `new Plane(face)`.
+sketch in a planar face's plane, `Frame3D.Of(face)`.
 
 | Projected | Becomes |
 |---|---|
@@ -1745,11 +1805,11 @@ sketch in a planar face's plane, `new Plane(face)`.
 A ring about a plate's hole and a tab in its corner, placed by the projected edges alone, then extruded onto the plate:
 
 ```csharp
-Shape plate = Solid.MakeBox(40, 30, 10).Cut(Solid.MakeCylinder(4, 10, Plane.XY.WithOrigin(new Point3D(20, 15, 0))));
-Face top = plate.Faces().OrderBy(Axis.Z).Last();
-Edge rim = plate.Edges().Where(GeomType.Circle).OrderBy(Axis.Z).First();   // the hole's rim, underneath
-Edge back = top.Edges().Where(GeomType.Line).OrderBy(Axis.Y).Last();
-Edge right = top.Edges().Where(GeomType.Line).OrderBy(Axis.X).Last();
+Shape plate = Kerf.Booleans.BooleanOperations.Cut([Kerf.Construction.Primitives.Box(40, 30, 10).Value.Shape], [Kerf.Construction.Primitives.Cylinder(4, 10, Frame3D.XY.WithOrigin(new Point3D(20, 15, 0))).Value.Shape]).Value.Shape;
+Face top = plate.Faces().OrderBy(Axis3D.ZAxis).Last();
+Edge rim = plate.Edges().Where(GeometryKind.Circle).OrderBy(Axis3D.ZAxis).First();   // the hole's rim, underneath
+Edge back = top.Edges().Where(GeometryKind.Line).OrderBy(Axis3D.YAxis).Last();
+Edge right = top.Edges().Where(GeometryKind.Line).OrderBy(Axis3D.XAxis).Last();
 
 var sketch = ConstrainedSketch.OnFace(top)                                  // origin at the face's centre, (20, 15, 10)
     .Project("hole", rim).Project("back", back).Project("right", right)
@@ -1766,10 +1826,10 @@ var sketch = ConstrainedSketch.OnFace(top)                                  // o
 
 SketchSolution solution = sketch.Solve().Value;          // DegreesOfFreedom 0; a.end at (40, 30, 10) in space
 // solution.Edges(): outer, inner, a, b, c, dd (Edges(includeReferences: true) adds the three projected)
-Sketch regions = MakeRegions(solution.Edges().Select(e => (Shape)e.Edge), solution.Plane).Value;   // 50, 50.265, 150.796
+Sketch regions = FindRegions(solution.Edges().Select(e => (Shape)e.Edge), solution.Frame).Value;   // 50, 50.265, 150.796
 var ring = regions.Faces().Single(f => Math.Abs(f.Area - 48 * Math.PI) < 1e-6);
 var tab = regions.Faces().Single(f => Math.Abs(f.Area - 50) < 1e-6);
-Shape whole = plate.Fuse(Extrude([ring, tab], 5).Value);                                       // 12501.327, one solid
+Shape whole = Kerf.Booleans.BooleanOperations.Fuse([plate], [Extrude([ring, tab], 5).Value.Shape]).Value.Shape;   // 12501.327, one solid
 ```
 
 - **It doesn't move.** A constraint that would move it conflicts with it, as with a fix:
@@ -1793,24 +1853,27 @@ Shape whole = plate.Fuse(Extrude([ring, tab], 5).Value);                        
 ## 11. Common mistakes
 
 - **Not checking a `Result`.** `.Value` on a failure throws; use `IsFailure` or `TryGetValue` and print `Error`.
-- **`ShapeMesh` is ambiguous** with both `Kerf.Modeling` and `Kerf.Meshing` imported: qualify it or use `var`.
 - **`Shape` is ambiguous** if another library you use has one: Kerf's is `Kerf.Topology.Shape`.
 - **Points and vectors are different types.** `new Point3D(x, y, z)` for a position, `new Vector3D(x, y, z)` for an
   offset or direction; tuples don't convert.
-- **`==` on points is exact.** Use `a.IsNear(b)` to compare with a tolerance.
+- **`==` on points, placements, frames and axes is exact.** `a.IsNear(b)` is the tolerant test: positions within a
+  distance (`Constants.NearTolerance`, 1e-5, or the tolerance given), directions within an angle
+  (`Constants.NearAngularTolerance`, 1e-5 radians), so 1.0000049999 and 1.0000050001 are near. It isn't an equality and
+  can't key a set: `PointComparer.Rounded` and `PlacementComparer.Rounded` key a set or a dictionary by the components
+  rounded to five decimal places.
 - **A fillet, chamfer or draft takes its part first:** `Fillet(part, edges, r)`. The forms without it, which found the
   part from where the edges were selected and failed once a LINQ step had lost that, are gone in 0.10.
 - **Edges, faces or vertices from another copy of the part.** A selection belongs to the shape it was taken from: an
   equal box made again, or the part moved or rebuilt, has edges of its own. `Fillet`, `Chamfer`, `Draft` and
   `Offset`'s `Openings` given another copy's fail with `modeling.foreign-selection`, carrying them, and so do a 2D or
   1D fillet or chamfer of another copy's vertices, `Hollow`'s openings (the shorthand throws it as a
-  `ModelingException`) and `MaxFillet`'s and `MaxChamfer`'s edges; select again from the part.
+  `ModelingException`) and `FindMaximumFilletRadius`'s and `FindMaximumChamferDistance`'s edges; select again from the part.
 - **Extruding a sketch with no faces.** `Extrude`, `Revolve`, `Sweep`, `Thicken` and `Loft` of a sketch of points, or
   a curve, fail with `modeling.no-faces` ("There's nothing to extrude: no faces were given, only 1 vertex."); a fillet
   or chamfer of a sketch whose faces have loose points beside them fails with `modeling.mixed-dimensions`. An empty
   sketch still gives an empty part.
-- **Angles are degrees** in objects and operations (`Rotation`, `Revolve`, `Taper`), as in build123d; mesh angular
-  deflections are radians.
+- **Angles are `Angle`s** in objects, operations and mesh options alike (`Rotation`, `Revolve`, `Taper`,
+  `AngularDeflection`): `Angle.FromDegrees(…)` or `Angle.FromRadians(…)`, never a bare number.
 - **Not ported yet:** builder mode, `import_svg`. SVG drawings come from `Kerf.Drawing`, DXF from `ExportDxf`
   (section 8). [name-map.md](name-map.md) lists the rest.
 
@@ -1827,7 +1890,7 @@ export_step(p.part, "part.step")
 ```csharp
 // Kerf.Modeling
 Part box = new Box(30, 30, 10);
-Part part = Fillet(box, box.Edges().GroupBy(Axis.Z).Last(), 2).Value;
+Part part = Fillet(box, box.Edges().GroupBy(Axis3D.ZAxis).Last(), 2).Value;
 Exporters3D.ExportStep(part, "part.step");
 ```
 

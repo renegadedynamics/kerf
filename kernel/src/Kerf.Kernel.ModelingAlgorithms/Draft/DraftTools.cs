@@ -39,12 +39,12 @@ internal static class DraftTools
         }
 
         double angle;
-        s = (Surface)s.Transformed(lo.Transformation);
+        s = (Surface)s.Transformed(lo.Transform);
         if (typeS == typeof(PlaneSurface))
         {
-            CoordinateSystem ax3 = ((PlaneSurface)s).Plane.Position;
-            Vector3D normale = new(ax3.Direction);
-            if (!ax3.IsDirect)
+            CoordinateSystem ax3 = ((PlaneSurface)s).Plane.CoordinateSystem;
+            Vector3D normale = new(ax3.ZDirection);
+            if (!ax3.IsRightHanded)
             {
                 normale = normale.Reversed();
             }
@@ -74,7 +74,7 @@ internal static class DraftTools
             }
             BrepTools.UVBounds(f, out double umin, out double umax, out double vmin, out double vmax);
             global::Kerf.Engine.Geometry.ElSLib.D1(umin + umax / 2.0, vmin + vmax / 2.0, co, out Point3D _, out Vector3D d1u, out Vector3D d1v);
-            d1u = d1u.Crossed(d1v);
+            d1u = d1u.Cross(d1v);
             d1u = d1u.Normalized();
             if (f.Orientation == Reversed)
             {

@@ -43,7 +43,7 @@ internal sealed partial class DraftModification : Modification
     {
         _comp = false;
         _shape = s;
-        Exploration.MapShapesAndAncestors(_shape, ShapeType.Edge, ShapeType.Face, _efMap);
+        Exploration.MapShapesAndAncestors(_shape, ShapeKind.Edge, ShapeKind.Face, _efMap);
     }
 
     //=================================================================================================
@@ -67,7 +67,7 @@ internal sealed partial class DraftModification : Modification
     {
         _shape = s;
         Clear();
-        Exploration.MapShapesAndAncestors(_shape, ShapeType.Edge, ShapeType.Face, _efMap);
+        Exploration.MapShapesAndAncestors(_shape, ShapeKind.Edge, ShapeKind.Face, _efMap);
     }
 
     //=================================================================================================
@@ -79,7 +79,7 @@ internal sealed partial class DraftModification : Modification
     /// <exception cref="ConstructionErrorException">An earlier Add failed and the bad face wasn't removed.</exception>
     public bool Add(in Face f, in Direction3D direction, double angle, in Plane3D neutralPlane, bool flag = true)
     {
-        if (!_badShape.IsNull)
+        if (!_badShape.IsDefault)
         {
             throw new ConstructionErrorException();
         }
@@ -142,7 +142,7 @@ internal sealed partial class DraftModification : Modification
     //=================================================================================================
 
     /// <summary>True if <see cref="Perform"/> succeeded.</summary>
-    public bool IsDone => _comp && _badShape.IsNull;
+    public bool IsDone => _comp && _badShape.IsDefault;
 
     //=================================================================================================
 
@@ -190,7 +190,7 @@ internal sealed partial class DraftModification : Modification
     /// <exception cref="NotDoneException">An Add failed.</exception>
     public NCollection_List<Shape> ModifiedFaces()
     {
-        if (!_badShape.IsNull)
+        if (!_badShape.IsDefault)
         {
             throw new NotDoneException();
         }
@@ -199,7 +199,7 @@ internal sealed partial class DraftModification : Modification
         for (int i = 0; i < _fMap.Count; i++)
         {
             Face theF = ShapeCasts.Face(_fMap.KeyAt(i));
-            if (!_fMap.GetValue(theF).RootFace().IsNull)
+            if (!_fMap.GetValue(theF).RootFace().IsDefault)
             {
                 _conneF.Append(theF);
             }
@@ -395,15 +395,15 @@ internal sealed partial class DraftModification : Modification
             //
             newPF = c!.Value(0.5 * (fp + lp));
             //
-            d2 = newPF.SquareDistanceTo(pf);
+            d2 = newPF.DistanceSquaredTo(pf);
             //
             bTranslate = false;
-            if (newPF.Translated(vectra).SquareDistanceTo(pf) < d2)
+            if (newPF.Translated(vectra).DistanceSquaredTo(pf) < d2)
             {
                 v2DT = vectra;
                 bTranslate = !bTranslate; // True
             }
-            else if (newPF.Translated(-vectra).SquareDistanceTo(pf) < d2)
+            else if (newPF.Translated(-vectra).DistanceSquaredTo(pf) < d2)
             {
                 v2DT = -vectra;
                 bTranslate = !bTranslate; // True
@@ -470,14 +470,14 @@ internal sealed partial class DraftModification : Modification
             {
                 paramf = firstPar;
                 fv.Orient(e.Orientation);
-                if (v.IsEqual(fv))
+                if (v.IsSameAndOriented(fv))
                 {
                     p = paramf;
                 }
             }
 
             fv.Orient(e.Orientation);
-            if (!v.IsEqual(fv) && p <= paramf)
+            if (!v.IsSameAndOriented(fv) && p <= paramf)
             {
                 if (gc.IsPeriodic)
                 {

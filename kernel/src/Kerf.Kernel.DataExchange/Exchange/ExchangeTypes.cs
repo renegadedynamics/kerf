@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using Kerf.Drawing;
 using Kerf.Meshing;
 using Kerf.Topology;
+using Kerf.Geometry;
 
 namespace Kerf.Exchange;
 
@@ -71,7 +72,7 @@ public sealed record ModelNode
     /// The length units the file a model was read from declares, by the names it gives them ("INCH", "millimetre"), each
     /// once, in the order met; set on the root of a model read from STEP, whose lengths were converted from them to
     /// millimetres (decision 2707), and empty otherwise. A unit the file converts from another without naming it is the
-    /// empty name, "" (decision 2815; <c>Step.UnitUnnamed</c> warns of it with its size).
+    /// empty name, "" (decision 2815; <c>ExchangeDiagnostics.UnitUnnamed</c> warns of it with its size).
     /// </summary>
     public ImmutableArray<string> FileUnits { get; init; } = [];
 
@@ -81,7 +82,7 @@ public sealed record ModelNode
     /// <summary>A part of a shape (placed by its own placement).</summary>
     /// <exception cref="ArgumentException">The shape is null.</exception>
     public static ModelNode Part(Shape shape, string? name = null, Color? color = null)
-        => shape.IsNull ? throw new KernelArgumentException("The shape is null.", nameof(shape)) : new() { Shape = shape, Name = name, Color = color };
+        => shape.IsDefault ? throw new KernelArgumentException("The shape is null.", nameof(shape)) : new() { Shape = shape, Name = name, Color = color };
 
     /// <summary>A part of a mesh (a shape's: <see cref="ShapeMesh.ToTriangleMesh"/>).</summary>
     /// <exception cref="ArgumentNullException"><paramref name="mesh"/> is null.</exception>
@@ -107,16 +108,21 @@ public sealed record ModelNode
     /// (<see cref="TriangleMesh.ToFace"/>), which every measure and operation reads as the mesh it is (decision 2809).
     /// Meshes were left out before, so a glTF read made a shape of nothing.
     /// </summary>
-    public Shape ToShape()
+    /// <returns>The shape; an approximation kept past its tolerance while placing the parts is the result's warning
+    /// (decision 2797). Before 0.11 such an approximation threw (decision 3008).</returns>
+    public Result<Shape> ToShape()
     {
         if (Shape is { } shape)
         {
             return shape;
         }
 
-        var shapes = new List<Shape>();
-        Collect(this, new Placement(), shapes);
-        return Compound.Create(shapes);
+        return ExpectedFailures.Run(this, static node =>
+        {
+            var shapes = new List<Shape>();
+            Collect(node, new Placement(), shapes);
+            return (Shape)Compound.Create(shapes);
+        });
     }
 
     /// <summary>
@@ -126,7 +132,12 @@ public sealed record ModelNode
     /// </summary>
     /// <returns>The scene, or the first part's meshing failure.</returns>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
-    public Result<Scene> ToScene(MeshOptions? meshOptions = null, Color? defaultColor = null, CancellationToken cancellationToken = default)
+    public Result<Scene> ToScene(MeshOptions? meshOptions = null, Color? defaultColor = null, CancellationToken cancellationToken = default) =>
+        // Kerf (decision 3010): inside the scope every public boundary opens, so an expected failure on the way is its
+        // failure and a fit kept past its tolerance its warning, never a throw
+        InexactFits.Watched(() => ToSceneWatched(meshOptions, defaultColor, cancellationToken));
+
+    private Result<Scene> ToSceneWatched(MeshOptions? meshOptions = null, Color? defaultColor = null, CancellationToken cancellationToken = default)
     {
         var items = new List<SceneItem>();
         var warnings = new List<Diagnostic>();
@@ -164,7 +175,7 @@ public sealed record ModelNode
                 return shown.Error;
             }
 
-            items.Add(new SceneItem(value, color) { Transform = placement.Transformation });
+            items.Add(new SceneItem(value, color) { Transform = placement.Transform });
             return null;
         }
 
@@ -208,22 +219,22 @@ public sealed record ModelNode
 public enum LengthUnit
 {
     /// <summary>The millimetre.</summary>
-    Millimetre,
+    Millimeter = 0,
 
     /// <summary>The micrometre.</summary>
-    Micrometre,
+    Micrometer = 1,
 
     /// <summary>The centimetre.</summary>
-    Centimetre,
+    Centimeter = 2,
 
     /// <summary>The metre.</summary>
-    Metre,
+    Meter = 3,
 
     /// <summary>The inch.</summary>
-    Inch,
+    Inch = 4,
 
     /// <summary>The foot.</summary>
-    Foot,
+    Foot = 5,
 }
 
 /// <summary>The conversions of <see cref="LengthUnit"/>.</summary>
@@ -231,14 +242,27 @@ public static class LengthUnits
 {
     /// <summary>The unit's size in millimetres.</summary>
     /// <exception cref="ArgumentOutOfRangeException">Not one of the enum's units.</exception>
-    public static double Millimetres(this LengthUnit unit) => unit switch
+    public static double MillimetersPerUnit(this LengthUnit unit) => unit switch
     {
-        LengthUnit.Millimetre => 1.0,
-        LengthUnit.Micrometre => 0.001,
-        LengthUnit.Centimetre => 10.0,
-        LengthUnit.Metre => 1000.0,
+        LengthUnit.Millimeter => 1.0,
+        LengthUnit.Micrometer => 0.001,
+        LengthUnit.Centimeter => 10.0,
+        LengthUnit.Meter => 1000.0,
         LengthUnit.Inch => 25.4,
         LengthUnit.Foot => 304.8,
+        _ => throw new KernelArgumentOutOfRangeException(nameof(unit), unit, "Not a length unit."),
+    };
+
+    /// <summary>The unit's symbol: "mm", "µm", "cm", "m", "in" or "ft".</summary>
+    /// <exception cref="ArgumentOutOfRangeException">Not one of the enum's units.</exception>
+    public static string Symbol(this LengthUnit unit) => unit switch
+    {
+        LengthUnit.Millimeter => "mm",
+        LengthUnit.Micrometer => "µm",
+        LengthUnit.Centimeter => "cm",
+        LengthUnit.Meter => "m",
+        LengthUnit.Inch => "in",
+        LengthUnit.Foot => "ft",
         _ => throw new KernelArgumentOutOfRangeException(nameof(unit), unit, "Not a length unit."),
     };
 }
@@ -298,7 +322,7 @@ public sealed record ReadLimits
     /// is added to it; and the finishing of every face of version-1 data, used or not (each edge use against its edge's
     /// curves). Counted before each walk, as an upper bound of it.
     /// </summary>
-    public long MaxWalkSteps { get; init; } = 200_000_000;
+    public long MaxTraversalSteps { get; init; } = 200_000_000;
 
     /// <summary>
     /// The most sub-shapes a BREP read's table of shapes may list (decision 2687): every shape each entry of the table
@@ -326,17 +350,17 @@ public sealed record StepReadOptions
     public bool Heal { get; init; } = true;
 
     /// <summary>Name the nodes by their products (else their instances), as build123d names STEP's components.</summary>
-    public bool ProductNames { get; init; } = true;
+    public bool ReadProductNames { get; init; } = true;
 
     /// <summary>
     /// Read the other STEP files the data refers to, from the file's folder and only from inside it (with
     /// <c>Step.Read(path)</c>); otherwise data that refers to other files is refused.
     /// </summary>
-    public bool ExternalReferences { get; init; }
+    public bool ReadExternalReferences { get; init; }
 }
 
 /// <summary>The precision STEP records in its uncertainty (OCCT's <c>write.precision.mode</c>).</summary>
-public enum StepPrecision
+public enum StepUncertainty
 {
     /// <summary>The least tolerance of the shapes.</summary>
     Least = -1,
@@ -346,9 +370,6 @@ public enum StepPrecision
 
     /// <summary>The greatest tolerance.</summary>
     Greatest = 1,
-
-    /// <summary>OCCT's session value (<c>write.precision.val</c>).</summary>
-    Session = 2,
 }
 
 /// <summary>How STEP is written (AP214).</summary>
@@ -358,7 +379,7 @@ public sealed record StepWriteOptions
     public static StepWriteOptions Default { get; } = new();
 
     /// <summary>The shapes' unit: the unit their numbers are in.</summary>
-    public LengthUnit Unit { get; init; } = LengthUnit.Millimetre;
+    public LengthUnit Unit { get; init; } = LengthUnit.Millimeter;
 
     /// <summary>
     /// The unit the file is written in, its numbers converted from <see cref="Unit"/> (a 10 mm box written in inches
@@ -367,13 +388,30 @@ public sealed record StepWriteOptions
     public LengthUnit? FileUnit { get; init; }
 
     /// <summary>Write the edges' curves on their faces (OCCT's <c>write.surfacecurve.mode</c>).</summary>
-    public bool WritePcurves { get; init; } = true;
+    public bool WriteParametricCurves { get; init; } = true;
 
     /// <summary>The precision recorded.</summary>
-    public StepPrecision Precision { get; init; } = StepPrecision.Average;
+    public StepUncertainty Uncertainty { get; init; } = StepUncertainty.Average;
 
     /// <summary>The application protocol written (OCCT's <c>write.step.schema</c>).</summary>
     public StepSchema Schema { get; init; } = StepSchema.Ap214;
+
+    /// <summary>The time stamp <see cref="Timestamp"/> has by default, <c>2000-01-01T00:00:00</c> (decision 3117).</summary>
+    public const string FixedTimestamp = "2000-01-01T00:00:00";
+
+    /// <summary>
+    /// The time stamp written in the header's FILE_NAME, an ISO 8601 time: <see cref="FixedTimestamp"/> by default, so a
+    /// shape written twice gives the same bytes (decision 3117). For the time of writing, give it:
+    /// <c>DateTime.UtcNow.ToString("s", CultureInfo.InvariantCulture)</c>.
+    /// </summary>
+    /// <exception cref="ArgumentNullException">Set to null.</exception>
+    public string Timestamp
+    {
+        get => _timestamp;
+        init => _timestamp = value ?? throw new KernelArgumentNullException(nameof(Timestamp), "A STEP file's time stamp can't be null: StepWriteOptions.FixedTimestamp is the default, DateTime.UtcNow.ToString(\"s\") the time of writing.");
+    }
+
+    private readonly string _timestamp = FixedTimestamp;
 
     /// <summary>
     /// Merge equal points, directions, lines, planes, circles and placements after the transfer, and remove the duplicates,
@@ -405,7 +443,7 @@ public sealed record StlReadOptions
     public ReadLimits Limits { get; init; } = ReadLimits.Default;
 
     /// <summary>The data's unit, scaled to millimetres.</summary>
-    public LengthUnit Unit { get; init; } = LengthUnit.Millimetre;
+    public LengthUnit Unit { get; init; } = LengthUnit.Millimeter;
 }
 
 /// <summary>
@@ -418,11 +456,24 @@ internal static class WriteTolerances
     /// <summary>The default distance: a thousandth of the model's unit, as <see cref="MeshOptions.Default"/>.</summary>
     public const double Tolerance = 1e-3;
 
-    /// <summary>The default angle, in radians, as <see cref="MeshOptions.Default"/>.</summary>
-    public const double Angle = 0.5;
+    /// <summary>The default angle, 0.5 radians (about 28.6°), as <see cref="MeshOptions.Default"/>.</summary>
+    public const double AngleRadians = 0.5;
 
     public static double Checked(double value, string name) =>
         value > 0 && double.IsFinite(value) ? value : throw new KernelArgumentOutOfRangeException(name, value, "The tolerance must be a finite number more than zero.");
+
+    /// <summary>A tolerance that may be left unset (null): checked where it is set.</summary>
+    public static double? Checked(double? value, string name) => value is { } set ? Checked(set, name) : null;
+
+    /// <summary>An angular tolerance: more than zero (an <see cref="Angle"/> is always finite).</summary>
+    public static Angle Checked(Angle value, string name) =>
+        value.Radians > 0 ? value : throw new KernelArgumentOutOfRangeException(name, value, "The tolerance must be an angle more than zero.");
+
+    /// <summary>An angular tolerance that may be left unset (null): checked where it is set.</summary>
+    public static Angle? Checked(Angle? value, string name) => value is { } set ? Checked(set, name) : null;
+
+    /// <summary>The mark a writer writes: the kernel's, "Kerf", where none is set (null); none where it is empty.</summary>
+    public static string? Mark(string? producer) => producer is null ? "Kerf" : producer.Length == 0 ? null : producer;
 
     /// <summary>The producer's name, as it can be written in any of the formats: printable ASCII, at most 80 characters.</summary>
     public static string? Producer(string? value, string name) =>
@@ -430,8 +481,10 @@ internal static class WriteTolerances
             ? value
             : throw new KernelArgumentException("The producer's name must be printable ASCII of at most 80 characters, as an STL header holds it.", name);
 
-    /// <summary>The mesher's options of a distance and an angle (absolute, in parallel: the serial result).</summary>
-    public static MeshOptions Mesh(double tolerance, double angle) => new() { LinearDeflection = tolerance, AngularDeflection = angle, Parallel = true };
+    /// <summary>The mesher's options of a distance and an angle (absolute, in parallel: the serial result); either left unset
+    /// (null) is the kernel's default, <see cref="Tolerance"/> or <see cref="AngleRadians"/>.</summary>
+    public static MeshOptions Mesh(double? tolerance, double? angle) =>
+        new() { LinearDeflection = tolerance ?? Tolerance, AngularDeflection = Angle.FromRadians(angle ?? AngleRadians), Parallel = true };
 }
 
 /// <summary>How STL is written.</summary>
@@ -445,16 +498,18 @@ public sealed record StlWriteOptions
 
     /// <summary>
     /// The most a shape's mesh may stand off its surface, a distance in the model's units (decision 2705); only for parts
-    /// given as shapes.
+    /// given as shapes. Null (the default) for the caller's default: the kernel's 0.001, or the modeling layer's 0.01 mm.
     /// </summary>
-    public double Tolerance { get; init => field = WriteTolerances.Checked(value, nameof(Tolerance)); } = WriteTolerances.Tolerance;
+    public double? LinearDeflection { get; init => field = WriteTolerances.Checked(value, nameof(LinearDeflection)); }
 
-    /// <summary>The largest angle between neighbouring facets of a shape's mesh, in radians.</summary>
-    public double Angle { get; init => field = WriteTolerances.Checked(value, nameof(Angle)); } = WriteTolerances.Angle;
+    /// <summary>The largest angle between neighbouring facets of a shape's mesh; null (the default) for the caller's
+    /// default: the kernel's 0.5 radians (about 28.6°), or the modeling layer's 0.1 radians (about 5.7°).</summary>
+    public Angle? AngularDeflection { get; init => field = WriteTolerances.Checked(value, nameof(AngularDeflection)); }
 
     /// <summary>
     /// The writer's mark (decision 2706): the binary header's text (padded with zeros), or the name after <c>solid</c>
-    /// in ASCII; null for none. Printable ASCII, at most 80 characters, and not beginning "solid", which would make a
+    /// in ASCII; empty for none, null (the default) for the caller's default: the kernel's "Kerf", or the modeling
+    /// layer's "Kerf.Modeling". Printable ASCII, at most 80 characters, and not beginning "solid", which would make a
     /// binary file look like text to readers that judge by its first word.
     /// </summary>
     public string? Producer
@@ -463,7 +518,7 @@ public sealed record StlWriteOptions
         init => field = WriteTolerances.Producer(value, nameof(Producer)) is { } text && text.TrimStart().StartsWith("solid", StringComparison.OrdinalIgnoreCase)
             ? throw new KernelArgumentException("An STL's mark can't begin \"solid\": a binary file would look like text.", nameof(Producer))
             : value;
-    } = "Kerf";
+    }
 }
 
 /// <summary>How glTF is read.</summary>
@@ -476,7 +531,7 @@ public sealed record GltfReadOptions
     public ReadLimits Limits { get; init; } = ReadLimits.Default;
 
     /// <summary>The unit the model is read into (glTF is in metres, Y up; the reader turns it Z up).</summary>
-    public LengthUnit Unit { get; init; } = LengthUnit.Millimetre;
+    public LengthUnit Unit { get; init; } = LengthUnit.Millimeter;
 }
 
 /// <summary>How glTF is written.</summary>
@@ -486,22 +541,26 @@ public sealed record GltfWriteOptions
     public static GltfWriteOptions Default { get; } = new();
 
     /// <summary>Binary (<c>.glb</c>); otherwise JSON with the buffer embedded as a <c>data:</c> URI, since one stream
-    /// can't carry the <c>.bin</c> file beside it.</summary>
-    public bool Binary { get; init; } = true;
+    /// can't carry the <c>.bin</c> file beside it. Null (the default) for the caller's default: binary in the kernel, JSON in
+    /// the modeling layer.</summary>
+    public bool? Binary { get; init; }
 
     /// <summary>The shapes' unit (glTF is in metres).</summary>
-    public LengthUnit Unit { get; init; } = LengthUnit.Millimetre;
+    public LengthUnit Unit { get; init; } = LengthUnit.Millimeter;
 
     /// <summary>The most a part's mesh may stand off its surface, a distance in the shapes' unit (decision 2705); meshes
-    /// are written as they are.</summary>
-    public double Tolerance { get; init => field = WriteTolerances.Checked(value, nameof(Tolerance)); } = WriteTolerances.Tolerance;
+    /// are written as they are; null (the default) for the caller's default: the kernel's 0.001, or the modeling layer's
+    /// 0.01 mm.</summary>
+    public double? LinearDeflection { get; init => field = WriteTolerances.Checked(value, nameof(LinearDeflection)); }
 
-    /// <summary>The largest angle between neighbouring facets of a part's mesh, in radians.</summary>
-    public double Angle { get; init => field = WriteTolerances.Checked(value, nameof(Angle)); } = WriteTolerances.Angle;
+    /// <summary>The largest angle between neighbouring facets of a part's mesh; null (the default) for the caller's
+    /// default: the kernel's 0.5 radians (about 28.6°), or the modeling layer's 0.1 radians (about 5.7°).</summary>
+    public Angle? AngularDeflection { get; init => field = WriteTolerances.Checked(value, nameof(AngularDeflection)); }
 
-    /// <summary>The writer's mark, the file's <c>asset.generator</c> (decision 2706); null for none. Printable ASCII, at most
-    /// 80 characters; another throws as it is set.</summary>
-    public string? Producer { get; init => field = WriteTolerances.Producer(value, nameof(Producer)); } = "Kerf";
+    /// <summary>The writer's mark, the file's <c>asset.generator</c> (decision 2706); empty for none, null (the default) for
+    /// the caller's default: the kernel's "Kerf", or the modeling layer's "Kerf.Modeling". Printable ASCII, at most 80
+    /// characters; another throws as it is set.</summary>
+    public string? Producer { get; init => field = WriteTolerances.Producer(value, nameof(Producer)); }
 }
 
 /// <summary>How 3MF is written (3MF Core).</summary>
@@ -511,7 +570,7 @@ public sealed record ThreeMfWriteOptions
     public static ThreeMfWriteOptions Default { get; } = new();
 
     /// <summary>The shapes' unit: the unit their numbers are in.</summary>
-    public LengthUnit Unit { get; init; } = LengthUnit.Millimetre;
+    public LengthUnit Unit { get; init; } = LengthUnit.Millimeter;
 
     /// <summary>
     /// The unit the file is written in (its <c>unit</c>), the numbers converted from <see cref="Unit"/>; null to write
@@ -520,15 +579,18 @@ public sealed record ThreeMfWriteOptions
     public LengthUnit? FileUnit { get; init; }
 
     /// <summary>The most a part's mesh may stand off its surface, a distance in the shapes' unit (decision 2705); meshes
-    /// are written as they are.</summary>
-    public double Tolerance { get; init => field = WriteTolerances.Checked(value, nameof(Tolerance)); } = WriteTolerances.Tolerance;
+    /// are written as they are; null (the default) for the caller's default: the kernel's 0.001, or the modeling layer's
+    /// 0.01 mm.</summary>
+    public double? LinearDeflection { get; init => field = WriteTolerances.Checked(value, nameof(LinearDeflection)); }
 
-    /// <summary>The largest angle between neighbouring facets of a part's mesh, in radians.</summary>
-    public double Angle { get; init => field = WriteTolerances.Checked(value, nameof(Angle)); } = WriteTolerances.Angle;
+    /// <summary>The largest angle between neighbouring facets of a part's mesh; null (the default) for the caller's
+    /// default: the kernel's 0.5 radians (about 28.6°), or the modeling layer's 0.1 radians (about 5.7°).</summary>
+    public Angle? AngularDeflection { get; init => field = WriteTolerances.Checked(value, nameof(AngularDeflection)); }
 
-    /// <summary>The writer's mark, the model's <c>Application</c> metadata (decision 2706); null for none. Printable ASCII, at
-    /// most 80 characters; another throws as it is set.</summary>
-    public string? Producer { get; init => field = WriteTolerances.Producer(value, nameof(Producer)); } = "Kerf";
+    /// <summary>The writer's mark, the model's <c>Application</c> metadata (decision 2706); empty for none, null (the default)
+    /// for the caller's default: the kernel's "Kerf", or the modeling layer's "Kerf.Modeling". Printable ASCII, at most 80
+    /// characters; another throws as it is set.</summary>
+    public string? Producer { get; init => field = WriteTolerances.Producer(value, nameof(Producer)); }
 }
 
 /// <summary>How Wavefront OBJ is written.</summary>
@@ -548,14 +610,15 @@ public sealed record ObjWriteOptions
 
     /// <summary>The most a part's mesh may stand off its surface, a distance in the model's units (decision 2705); meshes
     /// are written as they are.</summary>
-    public double Tolerance { get; init => field = WriteTolerances.Checked(value, nameof(Tolerance)); } = WriteTolerances.Tolerance;
+    public double LinearDeflection { get; init => field = WriteTolerances.Checked(value, nameof(LinearDeflection)); } = WriteTolerances.Tolerance;
 
-    /// <summary>The largest angle between neighbouring facets of a part's mesh, in radians.</summary>
-    public double Angle { get; init => field = WriteTolerances.Checked(value, nameof(Angle)); } = WriteTolerances.Angle;
+    /// <summary>The largest angle between neighbouring facets of a part's mesh; 0.5 radians (about 28.6°) by default.</summary>
+    public Angle AngularDeflection { get; init => field = WriteTolerances.Checked(value, nameof(AngularDeflection)); } = Angle.FromRadians(WriteTolerances.AngleRadians);
 
-    /// <summary>The writer's mark, the file's first comment (decision 2706); null for none. Printable ASCII, at most 80
-    /// characters; another throws as it is set.</summary>
-    public string? Producer { get; init => field = WriteTolerances.Producer(value, nameof(Producer)); } = "Kerf";
+    /// <summary>The writer's mark, the file's first comment (decision 2706); empty for none, null (the default) for the
+    /// kernel's "Kerf", as the other writers' options. Printable ASCII, at most 80 characters; another throws as it is
+    /// set.</summary>
+    public string? Producer { get; init => field = WriteTolerances.Producer(value, nameof(Producer)); }
 }
 
 /// <summary>How BREP (OCCT's own format) is written.</summary>

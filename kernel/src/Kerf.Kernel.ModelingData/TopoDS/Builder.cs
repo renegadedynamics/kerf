@@ -71,7 +71,7 @@ internal class Builder
         builder.MakeCompound(ref compound);
         foreach (Shape shape in shapes)
         {
-            Standard_NullObject_Raise_if(shape.IsNull, "TopoDS_Builder::MakeCompound: a shape is null");
+            Standard_NullObject_Raise_if(shape.IsDefault, "TopoDS_Builder::MakeCompound: a shape is null");
             builder.Add(compound, shape);
         }
 
@@ -127,9 +127,9 @@ internal class Builder
     /// </summary>
     /// <exception cref="NullObjectException">A shape is null.</exception>
     /// <exception cref="IncompatibleShapesException">A shape isn't a solid.</exception>
-    public static CompSolid MakeCompSolid(IEnumerable<Shape> solids)
+    public static CompositeSolid MakeCompSolid(IEnumerable<Shape> solids)
     {
-        CompSolid compSolid = new CompSolid();
+        CompositeSolid compSolid = new CompositeSolid();
         new Builder().MakeCompSolid(ref compSolid);
         Fill(compSolid, solids, "MakeCompSolid");
         return compSolid;
@@ -141,7 +141,7 @@ internal class Builder
         var builder = new Builder();
         foreach (Shape component in shapes)
         {
-            Standard_NullObject_Raise_if(component.IsNull, $"TopoDS_Builder::{what}: a shape is null");
+            Standard_NullObject_Raise_if(component.IsDefault, $"TopoDS_Builder::{what}: a shape is null");
             builder.Add(shape, component);
         }
 
@@ -170,7 +170,7 @@ internal class Builder
     }
 
     /// <summary>Makes an empty composite solid.</summary>
-    public void MakeCompSolid(ref CompSolid c)
+    public void MakeCompSolid(ref CompositeSolid c)
     {
         TCompSolid tc = new TCompSolid();
         MakeShape(ref ShapeCasts.AsShapeRef(ref c), tc);
@@ -230,7 +230,7 @@ internal class Builder
                 TShape tShape = WorkingOverlay.ForWrite(aShape.TShape()!);
                 tShape.CheckMutable(); // Kerf: frozen
                 // Kerf: a depth every walk of a shape can afford, or a stack overflow would end the process (decision 1854)
-                if (iC == (uint)ShapeType.Compound)
+                if (iC == (uint)ShapeKind.Compound)
                 {
                     int nesting = componentTShape._compoundNesting + 1;
                     if (nesting > MaxCompoundNesting)
@@ -290,21 +290,21 @@ internal class Builder
     private static readonly uint[] ATb =
     [
         // COMPOUND to:
-        1u << (int)ShapeType.Compound,
+        1u << (int)ShapeKind.Compound,
         // COMPSOLID to:
-        1u << (int)ShapeType.Compound,
+        1u << (int)ShapeKind.Compound,
         // SOLID to:
-        (1u << (int)ShapeType.Compound) | (1u << (int)ShapeType.CompSolid),
+        (1u << (int)ShapeKind.Compound) | (1u << (int)ShapeKind.CompositeSolid),
         // SHELL to:
-        (1u << (int)ShapeType.Compound) | (1u << (int)ShapeType.Solid),
+        (1u << (int)ShapeKind.Compound) | (1u << (int)ShapeKind.Solid),
         // FACE to:
-        (1u << (int)ShapeType.Compound) | (1u << (int)ShapeType.Shell),
+        (1u << (int)ShapeKind.Compound) | (1u << (int)ShapeKind.Shell),
         // WIRE to:
-        (1u << (int)ShapeType.Compound) | (1u << (int)ShapeType.Face),
+        (1u << (int)ShapeKind.Compound) | (1u << (int)ShapeKind.Face),
         // EDGE to:
-        (1u << (int)ShapeType.Compound) | (1u << (int)ShapeType.Solid) | (1u << (int)ShapeType.Wire),
+        (1u << (int)ShapeKind.Compound) | (1u << (int)ShapeKind.Solid) | (1u << (int)ShapeKind.Wire),
         // VERTEX to:
-        (1u << (int)ShapeType.Compound) | (1u << (int)ShapeType.Solid) | (1u << (int)ShapeType.Face) | (1u << (int)ShapeType.Edge),
+        (1u << (int)ShapeKind.Compound) | (1u << (int)ShapeKind.Solid) | (1u << (int)ShapeKind.Face) | (1u << (int)ShapeKind.Edge),
         // SHAPE to:
         0,
     ];
@@ -327,7 +327,7 @@ internal class Builder
             s.Reverse();
         }
 
-        s.Location(s.Placement.Predivided(aShape.Placement), false);
+        s.Location(s.Placement.LeftDivided(aShape.Placement), false);
 
         // Kerf: a frozen shape loses the child in the working overlay's copy of it, if one is open
         TShape tShape = aShape.TShape()!;

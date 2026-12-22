@@ -61,7 +61,7 @@ internal class MakeEvolved : MakeShape
                                      bool runInParallel = false)
     {
         _isVolume = isVolume;
-        if (spine.Type != ShapeType.Wire && spine.Type != ShapeType.Face)
+        if (spine.Type != ShapeKind.Wire && spine.Type != ShapeKind.Face)
         {
             throw new TypeMismatchException("BRepOffsetAPI_MakeEvolved: face or wire is expected as a spine");
         }
@@ -69,7 +69,7 @@ internal class MakeEvolved : MakeShape
         {
             _volume.SetParallelMode(runInParallel);
             Wire aSpine;
-            if (spine.Type == ShapeType.Wire)
+            if (spine.Type == ShapeKind.Wire)
             {
                 aSpine = ShapeCasts.Wire(spine);
             }
@@ -95,7 +95,7 @@ internal class MakeEvolved : MakeShape
                     return;
                 }
             }
-            if (spine.Type == ShapeType.Wire)
+            if (spine.Type == ShapeKind.Wire)
             {
                 _evolved.Perform(ShapeCasts.Wire(spine), profile, axis, joinType, isSolid);
             }

@@ -8,7 +8,7 @@ using Kerf.Topology;
 using Kerf.Kernel.DataExchange.Tests.Interface;
 using Kerf.Kernel.DataExchange.Tests.Transfer;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 using static Kerf.Kernel.DataExchange.Tests.Interface.ToyNorm;
 
 namespace Kerf.Kernel.DataExchange.Tests.TransferBRep;
@@ -22,7 +22,7 @@ public class TransferBRepTests
 
     public TransferBRepTests()
     {
-        for (var anExp = new Explorer(myBox, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(myBox, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             myFaces.Add(anExp.Current());
         }
@@ -32,11 +32,11 @@ public class TransferBRepTests
     public void Shape_binders()
     {
         var aBinder = new global::Kerf.Engine.Exchange.Framework.Transfer.ShapeBinder();
-        Assert.Equal(ShapeType.Shape, aBinder.ShapeType());
+        Assert.Equal(ShapeKind.Shape, aBinder.ShapeType());
         Assert.Equal("TopoDS_Shape", aBinder.ResultTypeName());
         Assert.Equal(typeof(TShape), aBinder.ResultType());
         aBinder.SetResult(myFaces[0]);
-        Assert.Equal(ShapeType.Face, aBinder.ShapeType());
+        Assert.Equal(ShapeKind.Face, aBinder.ShapeType());
         Assert.Equal("TopoDS_Face", aBinder.ResultTypeName());
         Assert.True(aBinder.Face().IsSame(myFaces[0]));
         EngineAssert.Throws<TypeMismatchException>(() => aBinder.Edge());
@@ -45,7 +45,7 @@ public class TransferBRepTests
 
         var aSolid = new global::Kerf.Engine.Exchange.Framework.Transfer.ShapeBinder(myBox);
         Assert.True(aSolid.HasResult);
-        Assert.Equal(ShapeType.Solid, aSolid.ShapeType());
+        Assert.Equal(ShapeKind.Solid, aSolid.ShapeType());
         Assert.True(aSolid.Solid().IsSame(myBox));
 
         var anOfShape = new global::Kerf.Engine.Exchange.Framework.Transfer.BinderOfShape();
@@ -61,7 +61,7 @@ public class TransferBRepTests
         aList.SetResult(1, myFaces[2]);
         Assert.True(aList.IsMultiple());
         Assert.Equal(2, aList.ShapeCount);
-        Assert.Equal(ShapeType.Solid, aList.ShapeType(2));
+        Assert.Equal(ShapeKind.Solid, aList.ShapeType(2));
         Assert.True(aList.Face(1).IsSame(myFaces[2]));
         Assert.True(aList.Solid(2).IsSame(myBox));
         Assert.Equal("list(TopoDS_Shape)", aList.ResultTypeName());
@@ -127,10 +127,10 @@ public class TransferBRepTests
 
         Assert.True(Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.ShapeResult(TP, A).IsSame(myFaces[0]));
         Assert.True(Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.ShapeResult(TP, C).IsSame(myBox)); // an HShape result
-        Assert.True(Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.ShapeResult(TP, B).IsNull); // a list: no single shape
+        Assert.True(Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.ShapeResult(TP, B).IsDefault); // a list: no single shape
         Assert.True(Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.ShapeResult(TP, new TopoDS_HShape(myFaces[5])).IsSame(myFaces[5]));
         Assert.True(Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.ShapeResult(TP, aChain).IsSame(myFaces[3])); // a binder as entity
-        Assert.True(Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.ShapeResult(TP, new ToyEntity("Z")).IsNull);
+        Assert.True(Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.ShapeResult(TP, new ToyEntity("Z")).IsDefault);
 
         Assert.Equal(3, Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.Shapes(TP)!.Length()); // the roots: A, and D with its next result
         Assert.Equal(6, Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.Shapes(TP, false)!.Length());
@@ -164,8 +164,8 @@ public class TransferBRepTests
         Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.SetTransientFromShape(FP, myFaces[0], A);
         Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.SetTransientFromShape(FP, myBox, B);
         var aShapeTypes = new NCollection_HSequence<int>();
-        aShapeTypes.Append((int)ShapeType.Face);
-        aShapeTypes.Append((int)ShapeType.Shape);
+        aShapeTypes.Append((int)ShapeKind.Face);
+        aShapeTypes.Append((int)ShapeKind.Shape);
         Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.TransferResultInfo(FP, aShapeTypes, out anInfos);
         Assert.Equal(1, anInfos.Value(1).Result());
         Assert.Equal(2, anInfos.Value(2).Result());
@@ -268,7 +268,7 @@ public class TransferBRepTests
         Assert.Equal(2, aReader.ShapeCount); // A and C
         Assert.True(aReader.Shape(1).TShape()!.IsFrozen);
         Shape aOne = aReader.OneShape();
-        Assert.Equal(ShapeType.Compound, aOne.Type);
+        Assert.Equal(ShapeKind.Compound, aOne.Type);
         Assert.True(aOne.TShape()!.IsFrozen);
         Assert.Equal(0, aReader.TransientCount);
         Assert.True(aReader.ShapeResult(C).IsSame(aReader.Shape(2)));
@@ -279,7 +279,7 @@ public class TransferBRepTests
         Assert.Equal(3, aReader.ShapeCount);
         aReader.Clear();
         Assert.True(aReader.Transfer(2));
-        Assert.Equal(ShapeType.Solid, aReader.OneShape().Type);
+        Assert.Equal(ShapeKind.Solid, aReader.OneShape().Type);
         Assert.False(aReader.Transfer(4));
         aReader.ModeNewTransfer() = true;
         global::Kerf.Engine.Exchange.Framework.Transfer.TransientProcess? aBefore = aReader.TransientProcess();
@@ -298,6 +298,6 @@ public class TransferBRepTests
         Assert.False(aReader.CheckListResult().IsEmpty(true));
         aReader.Clear();
         Assert.Equal(0, aReader.ShapeCount);
-        Assert.True(aReader.OneShape().IsNull);
+        Assert.True(aReader.OneShape().IsDefault);
     }
 }

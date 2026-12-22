@@ -133,7 +133,7 @@ internal class TorusToBSplineSurface : ElementarySurfaceToBSplineSurface
         // Replace the bspline in the reference of the torus.
         // and calculate the weight of the bspline.
         double w1, w2;
-        Transform3D trsf = new Transform3D().WithTransformation(t.Position, new CoordinateSystem(Constants.XOY()));
+        Transform3D trsf = new Transform3D().WithChangeOfCoordinates(t.CoordinateSystem, new CoordinateSystem(Constants.XOY()));
 
         for (i = 1; i <= _nbUPoles; i++)
         {
@@ -248,7 +248,7 @@ internal class TorusToBSplineSurface : ElementarySurfaceToBSplineSurface
 
         // Replace the bspline in the reference of the torus.
         // and calculate the weight of the bspline.
-        Transform3D trsf = new Transform3D().WithTransformation(t.Position, new CoordinateSystem(Constants.XOY()));
+        Transform3D trsf = new Transform3D().WithChangeOfCoordinates(t.CoordinateSystem, new CoordinateSystem(Constants.XOY()));
 
         for (i = 1; i <= _nbUPoles; i++)
         {
@@ -312,7 +312,7 @@ internal class TorusToBSplineSurface : ElementarySurfaceToBSplineSurface
 
         // Replace the bspline in the mark of the torus.
         // and calculate the weight of the bspline.
-        Transform3D trsf = new Transform3D().WithTransformation(t.Position, new CoordinateSystem(Constants.XOY()));
+        Transform3D trsf = new Transform3D().WithChangeOfCoordinates(t.CoordinateSystem, new CoordinateSystem(Constants.XOY()));
 
         for (i = 1; i <= _nbUPoles; i++)
         {

@@ -42,12 +42,12 @@ internal sealed class MakeFacetedBrepAndBrepWithVoids : ExportRoot
         var stepB = new ExportBuilder();
         var tool = new ExportTool(stepModel);
 
-        if (!outShell.IsNull)
+        if (!outShell.IsDefault)
         {
             int nbshapes = 0;
             for (it.Initialize(aSolid); it.More(); it.Next())
             {
-                if (it.Value().Type == ShapeType.Shell)
+                if (it.Value().Type == ShapeKind.Shell)
                 {
                     nbshapes++;
                 }
@@ -56,7 +56,7 @@ internal sealed class MakeFacetedBrepAndBrepWithVoids : ExportRoot
             using var ps = new ProgressScope(progress, null, nbshapes);
             for (it.Initialize(aSolid); it.More() && ps.More(); it.Next())
             {
-                if (it.Value().Type == ShapeType.Shell)
+                if (it.Value().Type == ShapeKind.Shell)
                 {
                     ProgressRange range = ps.Next();
                     Shell currentShell = ShapeCasts.Shell(it.Value());
@@ -69,7 +69,7 @@ internal sealed class MakeFacetedBrepAndBrepWithVoids : ExportRoot
                         if (stepB.IsDone)
                         {
                             cShell = stepB.Value() as StepClosedShell;
-                            if (outShell.IsEqual(it.Value()))
+                            if (outShell.IsSameAndOriented(it.Value()))
                             {
                                 outer = cShell;
                             }

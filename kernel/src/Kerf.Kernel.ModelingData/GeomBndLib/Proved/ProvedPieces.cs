@@ -43,13 +43,13 @@ internal static class ProvedPieces
         BSplineSurface s = surface;
         if (s.IsUPeriodic)
         {
-            s = s.WithUNotPeriodic();
+            s = s.WithUNonPeriodic();
         }
         if (s.IsVPeriodic)
         {
-            s = s.WithVNotPeriodic();
+            s = s.WithVNonPeriodic();
         }
-        int nu = s.UPoleCount, nv = s.VPoleCount;
+        int nu = s.UControlPointCount, nv = s.VControlPointCount;
         bool rational = s.IsURational || s.IsVRational;
         var poles = new double[nu * nv * 4];
         for (int i = 0; i < nu; i++)
@@ -107,7 +107,7 @@ internal static class ProvedPieces
             c = (BSplineCurve3D)curve.Copy();
             c.SetNotPeriodic();
         }
-        int n = c.PoleCount;
+        int n = c.ControlPointCount;
         var poles = new double[n * 4];
         for (int i = 0; i < n; i++)
         {
@@ -134,7 +134,7 @@ internal static class ProvedPieces
             c = (BSplineCurve2D)curve.Copy();
             c.SetNotPeriodic();
         }
-        int n = c.PoleCount;
+        int n = c.ControlPointCount;
         var poles = new double[n * 3];
         for (int i = 0; i < n; i++)
         {

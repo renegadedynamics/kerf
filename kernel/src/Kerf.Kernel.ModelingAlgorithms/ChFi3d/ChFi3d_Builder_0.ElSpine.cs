@@ -17,7 +17,7 @@ using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
-using static Kerf.Geometry.ParametrizationType;
+using static Kerf.Geometry.ParametrizationKind;
 using static Kerf.Engine.Geometry.Conversion.ParameterisationType;
 using static Kerf.Geometry.Continuity;
 using static Kerf.Topology.Orientation;
@@ -387,7 +387,7 @@ internal static partial class Builder_0
             localWF = bSpline.FirstParameter;
         }
         //
-        if (!es.IsPeriodic && !pFin.IsEqual(bSpline.Pole(bSpline.PoleCount), tol))
+        if (!es.IsPeriodic && !pFin.IsEqual(bSpline.Pole(bSpline.ControlPointCount), tol))
         {
             // Prolongement C3 en fin
             if (bSpline.IsRational)
@@ -675,7 +675,7 @@ internal static partial class Builder_0
                     c.D0(t, out p1);
                     lProp.CentreOfCurvature(out p2);
                     Vector3D vec = new(p1, p2);
-                    double angle = prevVec.AngleTo(vec);
+                    double angle = prevVec.AngleRadiansTo(vec);
                     if (angle > Math.PI / 3.0)
                     {
                         return false;

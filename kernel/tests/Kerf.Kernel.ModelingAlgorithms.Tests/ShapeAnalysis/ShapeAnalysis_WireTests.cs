@@ -11,7 +11,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Engine.Healing.Extend.ExtendStatus;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -404,15 +404,15 @@ public class ShapeAnalysis_WireTests
         var aSAW = new WireAnalysis(WireData(anE1, anE2), PlaneFace(), Prec);
         Edge anE11 = new(), anE12 = new(), anE21 = new(), anE22 = new();
         Assert.True(aSAW.CheckTail(anE1, anE2, 0.01, 0.001, 0.1, ref anE11, ref anE12, ref anE21, ref anE22));
-        Assert.True(anE11.IsEqual(anE1));
-        Assert.True(anE21.IsEqual(anE2));
-        Assert.True(anE12.IsNull);
-        Assert.True(anE22.IsNull);
+        Assert.True(anE11.IsSameAndOriented(anE1));
+        Assert.True(anE21.IsSameAndOriented(anE2));
+        Assert.True(anE12.IsDefault);
+        Assert.True(anE22.IsDefault);
 
         // a right angle is no tail
         anE11 = new Edge();
         Assert.False(aSAW.CheckTail(Edge(aVA, aVB), Edge(aVB, Vertex(10, 5)), 0.01, 0.001, 0.1, ref anE11, ref anE12, ref anE21, ref anE22));
-        Assert.True(anE11.IsNull);
+        Assert.True(anE11.IsDefault);
     }
 
     [Fact]
@@ -494,7 +494,7 @@ public class ShapeAnalysis_WireTests
         Assert.Equal(0, aSAW.EdgeCount);
         Assert.Equal(global::Kerf.Engine.Foundation.Precision.Confusion(), aSAW.Precision());
         aSAW.SetSurface(new PlaneSurface(new Plane3D()));
-        Assert.False(aSAW.Face().IsNull);
+        Assert.False(aSAW.Face().IsDefault);
         Assert.True(aSAW.Face().TShape()!.IsFrozen);
         Assert.NotNull(aSAW.Surface());
         aSAW.Load(WireData(SquareEdges()));

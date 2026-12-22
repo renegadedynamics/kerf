@@ -99,9 +99,9 @@ public class GccAna_NativeTests(ITestOutputHelper theOutput)
         foreach (Circle2D aNative in GccAnaRecordings.NativeCircles(theCase))
         {
             if (GccLaws.IsSolution(aNative, aLaw.Args, aLaw.Locus, aLaw.Radius, aTol)
-                && !aPort.Any(p => p.Location.DistanceTo(aNative.Location) <= aTol && Math.Abs(p.Radius - aNative.Radius) <= aTol))
+                && !aPort.Any(p => p.Origin.DistanceTo(aNative.Origin) <= aTol && Math.Abs(p.Radius - aNative.Radius) <= aTol))
             {
-                theWhy = FormattableString.Invariant($"native's solution ({aNative.Location.X}, {aNative.Location.Y}) r {aNative.Radius} is lost");
+                theWhy = FormattableString.Invariant($"native's solution ({aNative.Origin.X}, {aNative.Origin.Y}) r {aNative.Radius} is lost");
                 return false;
             }
         }
@@ -132,9 +132,9 @@ public class GccAna_NativeTests(ITestOutputHelper theOutput)
         foreach (Line2D aNative in GccAnaRecordings.NativeLines(theCase))
         {
             bool isSolution = theLaw.Args.All(a => GccLaws.Touches(aNative, a, aTol)) && theLaw.Direction?.Invoke(aNative) is null;
-            if (isSolution && !aPort.Any(p => Math.Abs(p.Direction.XY() ^ aNative.Direction.XY()) <= aTol && p.DistanceTo(aNative.Location) <= aTol))
+            if (isSolution && !aPort.Any(p => Math.Abs(p.Direction.XY() ^ aNative.Direction.XY()) <= aTol && p.DistanceTo(aNative.Origin) <= aTol))
             {
-                theWhy = FormattableString.Invariant($"native's solution through ({aNative.Location.X}, {aNative.Location.Y}) is lost");
+                theWhy = FormattableString.Invariant($"native's solution through ({aNative.Origin.X}, {aNative.Origin.Y}) is lost");
                 return false;
             }
         }

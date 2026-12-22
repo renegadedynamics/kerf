@@ -55,7 +55,7 @@ public class BRepMeshFaceMeshingTests
     private static List<Triangulation?> Triangulations(in Shape theShape)
     {
         List<Triangulation?> aList = [];
-        for (Explorer anExp = new(theShape, ShapeType.Face); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(theShape, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aList.Add(Tool.Triangulation(ShapeCasts.Face(anExp.Current()), out _));
         }

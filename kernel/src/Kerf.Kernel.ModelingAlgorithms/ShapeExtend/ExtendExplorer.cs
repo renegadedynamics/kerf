@@ -49,7 +49,7 @@ internal sealed class ExtendExplorer
         for (var it = new Iterator(comp); it.More(); it.Next())
         {
             Shape sub = it.Value();
-            if (sub.Type != global::Kerf.Topology.ShapeType.Compound)
+            if (sub.Type != global::Kerf.Topology.ShapeKind.Compound)
             {
                 list.Append(sub);
             }
@@ -71,11 +71,11 @@ internal sealed class ExtendExplorer
     public NCollection_HSequence<Shape> SeqFromCompound(in Shape comp, bool expcomp)
     {
         var list = new NCollection_HSequence<Shape>();
-        if (comp.IsNull)
+        if (comp.IsDefault)
         {
             return list;
         }
-        if (comp.Type != global::Kerf.Topology.ShapeType.Compound)
+        if (comp.Type != global::Kerf.Topology.ShapeKind.Compound)
         {
             list.Append(comp);
             return list;
@@ -120,54 +120,54 @@ internal sealed class ExtendExplorer
     /// type of its items if they all have the same (an edge and a wire count as wires, a face and a shell as
     /// shells), COMPOUND if they differ, SHAPE if it is empty. SHAPE for a null shape.
     /// </summary>
-    public ShapeType ShapeType(in Shape shape, bool compound)
+    public ShapeKind ShapeType(in Shape shape, bool compound)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
-            return global::Kerf.Topology.ShapeType.Shape;
+            return global::Kerf.Topology.ShapeKind.Shape;
         }
-        ShapeType res = shape.Type;
-        if (!compound || res != global::Kerf.Topology.ShapeType.Compound)
+        ShapeKind res = shape.Type;
+        if (!compound || res != global::Kerf.Topology.ShapeKind.Compound)
         {
             return res;
         }
-        res = global::Kerf.Topology.ShapeType.Shape;
+        res = global::Kerf.Topology.ShapeKind.Shape;
         for (var iter = new Iterator(shape); iter.More(); iter.Next())
         {
             Shape sh = iter.Value();
-            if (sh.IsNull)
+            if (sh.IsDefault)
             {
                 continue;
             }
-            ShapeType typ = sh.Type;
-            if (typ == global::Kerf.Topology.ShapeType.Compound)
+            ShapeKind typ = sh.Type;
+            if (typ == global::Kerf.Topology.ShapeKind.Compound)
             {
                 typ = ShapeType(sh, compound);
             }
-            if (res == global::Kerf.Topology.ShapeType.Shape)
+            if (res == global::Kerf.Topology.ShapeKind.Shape)
             {
                 res = typ;
                 //   Egalite : OK;  Pseudo-Egalite : EDGE/WIRE ou FACE/SHELL
             }
-            else if (res == global::Kerf.Topology.ShapeType.Edge && typ == global::Kerf.Topology.ShapeType.Wire)
+            else if (res == global::Kerf.Topology.ShapeKind.Edge && typ == global::Kerf.Topology.ShapeKind.Wire)
             {
                 res = typ;
             }
-            else if (res == global::Kerf.Topology.ShapeType.Wire && typ == global::Kerf.Topology.ShapeType.Edge)
+            else if (res == global::Kerf.Topology.ShapeKind.Wire && typ == global::Kerf.Topology.ShapeKind.Edge)
             {
                 continue;
             }
-            else if (res == global::Kerf.Topology.ShapeType.Face && typ == global::Kerf.Topology.ShapeType.Shell)
+            else if (res == global::Kerf.Topology.ShapeKind.Face && typ == global::Kerf.Topology.ShapeKind.Shell)
             {
                 res = typ;
             }
-            else if (res == global::Kerf.Topology.ShapeType.Shell && typ == global::Kerf.Topology.ShapeType.Face)
+            else if (res == global::Kerf.Topology.ShapeKind.Shell && typ == global::Kerf.Topology.ShapeKind.Face)
             {
                 continue;
             }
             else if (res != typ)
             {
-                return global::Kerf.Topology.ShapeType.Compound;
+                return global::Kerf.Topology.ShapeKind.Compound;
             }
         }
         return res;
@@ -179,22 +179,22 @@ internal sealed class ExtendExplorer
     /// shells when it is SHELL. With <paramref name="compound"/>, the items are gathered in compounds following the
     /// starting compounds, solids and shells. A single item is returned itself, nothing as a null shape. Frozen.
     /// </summary>
-    public Shape SortedCompound(in Shape shape, ShapeType type, bool explore, bool compound) =>
+    public Shape SortedCompound(in Shape shape, ShapeKind type, bool explore, bool compound) =>
         Published(InternalSortedCompound(shape, type, explore, compound));
 
     /// <summary>The sorted compound, as <see cref="SortedCompound"/>, unfrozen (ported code).</summary>
-    internal Shape InternalSortedCompound(in Shape shape, ShapeType type, bool explore, bool compound)
+    internal Shape InternalSortedCompound(in Shape shape, ShapeKind type, bool explore, bool compound)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return shape;
         }
-        ShapeType typ = shape.Type;
+        ShapeKind typ = shape.Type;
         Shape sh = new(), sh0;
         int nb = 0;
 
         //  Compound : on le prend, soit tel quel, soit son contenu
-        if (typ == global::Kerf.Topology.ShapeType.Compound || typ == global::Kerf.Topology.ShapeType.CompSolid)
+        if (typ == global::Kerf.Topology.ShapeKind.Compound || typ == global::Kerf.Topology.ShapeKind.CompositeSolid)
         {
             Compound c = new();
             BrepBuilder b = new();
@@ -202,13 +202,13 @@ internal sealed class ExtendExplorer
             for (var it = new Iterator(shape); it.More(); it.Next())
             {
                 sh0 = InternalSortedCompound(it.Value(), type, explore, compound);
-                if (sh0.IsNull)
+                if (sh0.IsDefault)
                 {
                     continue;
                 }
                 sh = sh0;
                 typ = sh.Type;
-                if (typ == global::Kerf.Topology.ShapeType.Compound && !compound)
+                if (typ == global::Kerf.Topology.ShapeKind.Compound && !compound)
                 {
                     for (var it2 = new Iterator(sh); it2.More(); it2.Next())
                     {
@@ -239,7 +239,7 @@ internal sealed class ExtendExplorer
         {
             return shape;
         }
-        if (typ == global::Kerf.Topology.ShapeType.Edge && type == global::Kerf.Topology.ShapeType.Wire)
+        if (typ == global::Kerf.Topology.ShapeKind.Edge && type == global::Kerf.Topology.ShapeKind.Wire)
         {
             BrepBuilder b = new();
             Wire w = new();
@@ -247,7 +247,7 @@ internal sealed class ExtendExplorer
             b.Add(w, shape);
             return w;
         }
-        if (typ == global::Kerf.Topology.ShapeType.Face && type == global::Kerf.Topology.ShapeType.Shell)
+        if (typ == global::Kerf.Topology.ShapeKind.Face && type == global::Kerf.Topology.ShapeKind.Shell)
         {
             BrepBuilder b = new();
             Shell s = new();
@@ -265,7 +265,7 @@ internal sealed class ExtendExplorer
 
         //  Ici, on doit explorer
         //  SOLID + mode COMPOUND : reconduire les SHELLs
-        if (typ == global::Kerf.Topology.ShapeType.Solid && compound)
+        if (typ == global::Kerf.Topology.ShapeKind.Solid && compound)
         {
             Compound c = new();
             BrepBuilder b = new();
@@ -273,7 +273,7 @@ internal sealed class ExtendExplorer
             for (var it = new Iterator(shape); it.More(); it.Next())
             {
                 sh0 = InternalSortedCompound(it.Value(), type, explore, compound);
-                if (sh0.IsNull)
+                if (sh0.IsDefault)
                 {
                     continue;
                 }
@@ -344,34 +344,34 @@ internal sealed class ExtendExplorer
         for (i = 1; i <= nb; i++)
         {
             Shape sh = list.Value(i);
-            if (sh.IsNull)
+            if (sh.IsDefault)
             {
                 continue;
             }
             switch (sh.Type)
             {
-                case global::Kerf.Topology.ShapeType.Vertex:
+                case global::Kerf.Topology.ShapeKind.Vertex:
                     vertices.Append(sh);
                     break;
-                case global::Kerf.Topology.ShapeType.Edge:
+                case global::Kerf.Topology.ShapeKind.Edge:
                     edges.Append(sh);
                     break;
-                case global::Kerf.Topology.ShapeType.Wire:
+                case global::Kerf.Topology.ShapeKind.Wire:
                     wires.Append(sh);
                     break;
-                case global::Kerf.Topology.ShapeType.Face:
+                case global::Kerf.Topology.ShapeKind.Face:
                     faces.Append(sh);
                     break;
-                case global::Kerf.Topology.ShapeType.Shell:
+                case global::Kerf.Topology.ShapeKind.Shell:
                     shells.Append(sh);
                     break;
-                case global::Kerf.Topology.ShapeType.Solid:
+                case global::Kerf.Topology.ShapeKind.Solid:
                     solids.Append(sh);
                     break;
-                case global::Kerf.Topology.ShapeType.CompSolid:
+                case global::Kerf.Topology.ShapeKind.CompositeSolid:
                     compsols.Append(sh);
                     break;
-                case global::Kerf.Topology.ShapeType.Compound:
+                case global::Kerf.Topology.ShapeKind.Compound:
                     compounds.Append(sh);
                     break;
                 default:

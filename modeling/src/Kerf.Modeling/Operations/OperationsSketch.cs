@@ -1,30 +1,10 @@
+using Kerf.Construction;
+
 namespace Kerf.Modeling;
 
 public static partial class Operations
 {
     // ---- text ----
-
-    /// <summary>
-    /// <see cref="Text"/>, as a result rather than an exception (build123d's <c>Compound.make_text</c> gives the shapes;
-    /// <c>Shape</c> of this): the failure has the kernel's code, <c>text.missing-glyph</c> naming the characters,
-    /// <c>text.empty</c>, <c>input.invalid</c> for a size that isn't positive, <c>font.malformed</c> or
-    /// <c>font.limit-exceeded</c> for a font file that can't be read, <c>result.invalid</c> carrying the text where a glyph's face
-    /// isn't valid, or <see cref="ModelingDiagnostics.TextFailed"/>; a font replaced by Liberation Sans is a success with the
-    /// warning <c>font.substituted</c>. The parameters are <see cref="Text"/>'s.
-    /// </summary>
-    /// <exception cref="ArgumentNullException"><paramref name="txt"/> or <paramref name="font"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="singleLineWidth"/> isn't positive, or an alignment is for the
-    /// other direction.</exception>
-    /// <exception cref="FileNotFoundException"><paramref name="fontPath"/> doesn't exist.</exception>
-    public static Result<Text> MakeText(string txt, double fontSize, string font = "Arial", string? fontPath = null,
-        Kerf.Fonts.FontStyle fontStyle = Kerf.Fonts.FontStyle.Regular, (Kerf.Fonts.TextAlign Horizontal, Kerf.Fonts.TextAlign Vertical)? textAlign = null,
-        Alignment? align = null, IShape1D? path = null, double positionOnPath = 0.0, double? singleLineWidth = null, double rotation = 0.0)
-    {
-        ArgumentNullException.ThrowIfNull(txt);
-        ArgumentNullException.ThrowIfNull(font);
-        return Failures.TryWarned(null, () => new Text(txt, fontSize, font, fontPath, fontStyle, textAlign, align, path, positionOnPath,
-                                                         singleLineWidth, rotation));
-    }
 
     // ---- full_round ----
 
@@ -129,23 +109,23 @@ public static partial class Operations
             else
                 replaced.Add(e);
         }
-        var combined = Wire.Combine(replaced);
+        var combined = OneD.EdgesToWires(replaced.Select(e => (IShape1D)e).SelectMany(w => w.Edges()), 1e-9);
         if (combined.Count != 1)
             throw Failures.Expected(ModelingDiagnostics.NoSolution, "The full round's arc and the cut-back edges don't join into one closed wire.", shapes: middle);
         var newWire = combined[0];
-        bool outer = own.IsSame(face.OuterWire());
+        bool outer = own.IsSame(face.OuterWire().ValueOrFailure());
         var holes = face.InnerWires().Where(w => !w.IsSame(own)).ToList();
 
         // A hole the round (or the hollow) takes in would be cut away with it: refused, as the round can't keep it. Rounding
         // the outer wire, every other hole must stay inside it; rounding a hole's wire, every other hole must stay outside
         // the hole it becomes
-        var bounded = Face.Make(newWire);
+        var bounded = FaceExtensions.MakeFromWires(newWire, null, null);
         foreach (var hole in holes)
             if (bounded.IsInside(hole.Edges()[0].PositionAt(0.5)) != outer)
                 throw Failures.Expected(ModelingDiagnostics.NoSolution,
                     $"The full round would cut away a hole of the face: the hole lies in the part {(invert ? "the hollow scoops out" : "the round cuts off")}.",
                     shapes: hole);
-        var pending = outer ? Face.Make(newWire, holes) : Face.Make(face.OuterWire(), [.. holes, newWire]);
+        var pending = outer ? FaceExtensions.MakeFromWires(newWire, holes, null) : FaceExtensions.MakeFromWires(face.OuterWire().ValueOrFailure(), [.. holes, newWire], null);
 
         // Flip the face to match the original
         if (!face.NormalAt().IsNear(pending.NormalAt()))
@@ -171,7 +151,7 @@ public static partial class Operations
         if (neighbour.DistanceTo(end) > Constants.Tolerance)
             return false;
         var along = neighbour.TangentAt(end);
-        double angle = arc.TangentAt(end).Crossed(along).Magnitude;
+        double angle = arc.TangentAt(end).Cross(along).Magnitude;
         if (angle > 2 * Constants.Tolerance / arc.Radius!.Value + 1e-12)
             return false;
         bool atStart = arc.PositionAt(0).DistanceTo(end) <= arc.PositionAt(1).DistanceTo(end);
@@ -189,7 +169,7 @@ public static partial class Operations
     private static string ShortPiece(FullRoundCircle.Found circle)
     {
         var shortest = circle.Kept.Where(k => k.Trimmed is not null)
-            .Select(k => (k.Trimmed!.Value.Length, Span: Math.Abs(k.Trimmed!.Value.ParamAt(1) - k.Trimmed!.Value.ParamAt(0))))
+            .Select(k => (k.Trimmed!.Value.Length, Span: Math.Abs(k.Trimmed!.Value.ParameterAt(1) - k.Trimmed!.Value.ParameterAt(0))))
             .Where(k => k.Span < 1e-7).OrderBy(k => k.Span).ToList();
         return shortest.Count == 0 ? "" : string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $": the piece of a neighbour left beyond the round, {shortest[0].Length:G3} long (spanning {shortest[0].Span:G3} of its curve's parameter), is too short for the kernel to keep in a face");
@@ -215,11 +195,11 @@ public static partial class Operations
             why = "is empty";
         else if (!BoundaryWithin(rounded, original))
             why = "reaches outside the original face";
-        else if (invert && TopoUtil.Area(ShapeAlgebra.CommonOfCompound(rounded, [Face.Make(Wire.MakeCircle(circle.Radius, new Plane(circle.Centre, null, original.NormalAt())))])) > slack)
+        else if (invert && TopoUtil.Area(ShapeAlgebra.CommonOfCompound(rounded, [FaceExtensions.MakeFromWires(ShapeBuilders.CircleWire(circle.Radius, Frame3D.At(circle.Centre, null, original.NormalAt())), null, null)])) > slack)
             why = "reaches into the circle it is hollowed by";
         else if (Math.Abs(circle.Arc.Radius!.Value - circle.Radius) > Constants.Tolerance)
             why = "has an arc of another radius than the circle's";
-        else if (circle.Kept.Any(k => !TouchesAtEnd(circle.Arc, k.Original, VertexExtensions.CommonVertex(middle, k.Original).Point, invert)))
+        else if (circle.Kept.Any(k => !TouchesAtEnd(circle.Arc, k.Original, (middle.FindCommonVertex(k.Original) ?? default).Point, invert)))
             // Every neighbour, cut back or replaced whole (the arc then at its far vertex), must leave the arc's end along
             // the arc's own direction: the arc is never bent to a vertex it doesn't touch, nor leaves it the wrong way
             why = "has the arc meeting a neighbour at a corner, not touching it";
@@ -321,13 +301,79 @@ public static partial class Operations
         }
     }
 
+    // ---- connect_edges (build123d's Wire.combine) ----
+
+    /// <summary>
+    /// The wires made by connecting curves end to end where their ends are within <paramref name="tolerance"/>: the
+    /// edges of every curve given (edges, wires, curve objects), joined into as few wires as they make, in no particular
+    /// order (decision 3040; it was <c>Wire.Combine</c>). The kernel's <c>HealingOperations.ConnectEdges</c> on their edges.
+    /// </summary>
+    /// <param name="curves">The edges, wires or curve objects; empty ones are left out.</param>
+    /// <param name="tolerance">How far apart two ends may be and still join.</param>
+    /// <returns>The wires, or the kernel's failure.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="curves"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="tolerance"/> is negative, infinite or not a number.</exception>
+    public static Result<ShapeList<Wire>> ConnectEdges(IEnumerable<IShape1D> curves, double tolerance = 1e-9)
+    {
+        ArgumentNullException.ThrowIfNull(curves);
+        if (!(tolerance >= 0 && double.IsFinite(tolerance)))
+            throw new ArgumentOutOfRangeException(nameof(tolerance), tolerance, "A tolerance must be a distance of zero or more.");
+        var edges = curves.SelectMany(c => c.Edges()).ToList();
+        return Failures.Try(() => OneD.EdgesToWires(edges, tolerance));
+    }
+
+    /// <inheritdoc cref="ConnectEdges(IEnumerable{IShape1D}, double)"/>
+    /// <param name="edges">The edges; empty ones are left out.</param>
+    /// <param name="tolerance">How far apart two ends may be and still join.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
+    public static Result<ShapeList<Wire>> ConnectEdges(IEnumerable<Edge> edges, double tolerance = 1e-9)
+    {
+        ArgumentNullException.ThrowIfNull(edges);
+        return ConnectEdges(edges.Select(e => (IShape1D)e), tolerance);
+    }
+
+    // ---- interpolate (Kerf's; was Edge.MakeMidWay) ----
+
+    /// <summary>
+    /// The straight line between two edges: from the point <paramref name="fraction"/> of the way from
+    /// <paramref name="first"/>'s start to <paramref name="second"/>'s matching end, to the point as far from
+    /// <paramref name="first"/>'s end to <paramref name="second"/>'s other end (decision 3045). It interpolates the two
+    /// edges' end points along straight lines, not the edges themselves: the result is a line whatever the edges' shape.
+    /// The ends are paired by the way each edge runs, so two edges drawn opposite ways pair start with end. A fraction of
+    /// 0.5 is midway; 0 gives the line joining <paramref name="first"/>'s ends, 1 <paramref name="second"/>'s. It was
+    /// <c>Edge.MakeMidWay</c>.
+    /// </summary>
+    /// <param name="first">The first edge.</param>
+    /// <param name="second">The second edge.</param>
+    /// <param name="fraction">How far from the first edge to the second, 0 to 1.</param>
+    /// <returns>The line, or the failure: its two points coincide.</returns>
+    /// <exception cref="ArgumentException">An edge is empty.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="fraction"/> isn't between 0 and 1.</exception>
+    public static Result<Line> Interpolate(Edge first, Edge second, double fraction = 0.5)
+    {
+        if (first.IsEmpty || second.IsEmpty)
+            throw new ArgumentException("An edge to interpolate between is empty.", first.IsEmpty ? nameof(first) : nameof(second));
+        if (!(fraction >= 0 && fraction <= 1))
+            throw new ArgumentOutOfRangeException(nameof(fraction), fraction, "A fraction must be from 0 to 1.");
+        return Failures.Try(() =>
+        {
+            // The ends are paired by the way each edge runs, which PositionAt follows
+            var firstRun = first.PositionAt(1) - first.PositionAt(0);
+            var secondRun = second.PositionAt(1) - second.PositionAt(0);
+            bool flip = firstRun.Dot(secondRun) < 0;
+            var points = new[] { 0, 1 }
+                .Select(i => ShapeBuilders.LineEdge(first.PositionAt(i), second.PositionAt(flip ? 1 - i : i)).PositionAt(fraction)).ToArray();
+            return new Line(points[0], points[1]);
+        });
+    }
+
     // ---- make_face ----
 
     /// <summary>
     /// A face (in a Sketch) from perimeter edges, wires or curves, which must join into one closed wire: one face from one
     /// closed loop. Every edge given must be part of the face's boundary; an edge the loop leaves out (a line across it, a
     /// tail, a second closed curve) is an error, where build123d's <c>make_face</c> drops it silently. An edge given twice,
-    /// or one lying along another, isn't left out. For faces from any set of curves, use <c>MakeRegions</c>.
+    /// or one lying along another, isn't left out. For faces from any set of curves, use <c>FindRegions</c>.
     /// </summary>
     /// <returns>
     /// The face, in a sketch (no edges give an empty one), or a failure: <see cref="ModelingDiagnostics.LoopNotClosed"/>
@@ -338,7 +384,9 @@ public static partial class Operations
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
     /// <exception cref="ArgumentException">An object isn't an edge, wire or curve.</exception>
-    public static Result<Sketch> MakeFace(IEnumerable<Shape> edges)
+    public static Result<Sketch> FillOutline<T>(IEnumerable<T> edges) where T : struct, IShape => FillOutlineOf(Shapes(edges));
+
+    private static Result<Sketch> FillOutlineOf(IEnumerable<Shape> edges)
     {
         ArgumentNullException.ThrowIfNull(edges);
         return Failures.Try(() => MakeFaceOrThrow(edges));
@@ -358,27 +406,27 @@ public static partial class Operations
         if (outerEdges.Count == 0)
             return new Sketch();   // a face of no edges is nothing
 
-        var wires = Wire.Combine(outerEdges);
+        var wires = OneD.EdgesToWires(outerEdges.Select(e => (IShape1D)e).SelectMany(w => w.Edges()), 1e-9);
         // One closed wire of them all is the face, as it always was; otherwise the loop among them, if there is one, so
         // that what's left out is said whatever the order (unit 16F)
         var loop = wires.Count == 1 && wires[0].IsClosed ? wires[0] : LoopAmong(outerEdges) ?? wires[0];
         if (!loop.IsClosed)
             throw Failures.Expected(ModelingDiagnostics.LoopNotClosed,
-                $"MakeFace makes one face from one closed loop, and the edges given don't close: the loop is open from "
-                + $"{Point(loop.PositionAt(0))} to {Point(loop.PositionAt(1))}. Close it, or use MakeRegions for faces from any set of curves.",
+                $"FillOutline makes one face from one closed loop, and the edges given don't close: the loop is open from "
+                + $"{Point(loop.PositionAt(0))} to {Point(loop.PositionAt(1))}. Close it, or use FindRegions for faces from any set of curves.",
                 shapes: [.. outerEdges.Select(e => (Shape)e)]);
         Face pendingFace;
         try
         {
-            pendingFace = Face.Make(loop);
+            pendingFace = FaceExtensions.MakeFromWires(loop, null, null);
         }
         catch (ModelingException e) when (TouchOf(loop) is { } touch)
         {
             // A loop that touches itself (two lobes meeting at a corner, a notch reaching the far side) makes no valid face
             // (decision 2631): said so, where the fix's "isn't valid" said only that something was wrong
             throw Failures.Expected(ModelingDiagnostics.LoopTouchesItself,
-                $"MakeFace makes one face from one closed loop, and this loop touches itself at {Point(touch)}, so it bounds no "
-                + "single face. Use MakeRegions for a face for each region it encloses.",
+                $"FillOutline makes one face from one closed loop, and this loop touches itself at {Point(touch)}, so it bounds no "
+                + "single face. Use FindRegions for a face for each region it encloses.",
                 e.Diagnostics, e, [.. loop.Edges().Select(x => (Shape)x)]);
         }
         var leftOut = EdgesLeftOut(outerEdges, pendingFace);
@@ -387,7 +435,7 @@ public static partial class Operations
         if (pendingFace.NormalAt().Z < 0)   // flip up-side-down faces
             pendingFace = (Face)(-pendingFace);
         // A step of its own, so what is made from the face and its edges can be asked about (decision 2762)
-        return (Sketch)new Sketch([pendingFace]).MadeFromCurves("MakeFace");
+        return (Sketch)new Sketch([pendingFace]).MadeFromCurves("FillOutline");
     }
 
     // The first closed wire the edges make once those given twice (or lying along an earlier one) and those with a free
@@ -417,7 +465,7 @@ public static partial class Operations
         }
         while (pruned);
 
-        var closed = ends.Count == 0 ? [] : Wire.Combine(ends.Select(e => e.Edge)).Where(w => w.IsClosed).ToList();
+        var closed = ends.Count == 0 ? [] : OneD.EdgesToWires(ends.Select(e => e.Edge).Select(e => (IShape1D)e).SelectMany(w => w.Edges()), 1e-9).Where(w => w.IsClosed).ToList();
         return closed.Count > 0 ? closed[0] : null;
 
         bool Met(int index, Point3D point) =>
@@ -464,7 +512,7 @@ public static partial class Operations
             if (own.Contains(edge))
                 continue;
             // A copy of one of the face's edges, else lying along its boundary (along part of an edge, or across several)
-            if (!boundary.Any(b => Coincident(b, edge)) && !EdgeLiesOn(edge, face.OuterWire))
+            if (!boundary.Any(b => Coincident(b, edge)) && !EdgeLiesOn(edge, face.OuterWire().ValueOrFailure()))
                 leftOut.Add(edge);
         }
         return leftOut;
@@ -488,13 +536,10 @@ public static partial class Operations
             : $"the first from {Point(first.PositionAt(0))} to {Point(first.PositionAt(1))}";
         var count = leftOut.Count == 1 ? $"1 of the {given} edges given isn't" : $"{leftOut.Count} of the {given} edges given aren't";
         return Failures.Expected(ModelingDiagnostics.CurvesLeftOut,
-            $"MakeFace makes one face from one closed loop, and {count} part of it ({where}). "
-            + "Leave out what isn't the loop, or use MakeRegions for faces from any set of curves.",
+            $"FillOutline makes one face from one closed loop, and {count} part of it ({where}). "
+            + "Leave out what isn't the loop, or use FindRegions for faces from any set of curves.",
             shapes: [.. leftOut.Select(e => (Shape)e)]);
     }
-
-    /// <inheritdoc cref="MakeFace(IEnumerable{Shape})"/>
-    public static Result<Sketch> MakeFace(Shape edges) => MakeFace([edges]);
 
     // ---- make_hull ----
 
@@ -502,7 +547,7 @@ public static partial class Operations
     /// <returns>The face, in a sketch (no edges give an empty one), or a failure, <see cref="ModelingDiagnostics.HullFailed"/>,
     /// where the hull bounds no face (the edges lie along one line), carrying them.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
-    public static Result<Sketch> MakeHull(IEnumerable<Edge> edges)
+    public static Result<Sketch> ConvexHull(IEnumerable<Edge> edges)
     {
         ArgumentNullException.ThrowIfNull(edges);
         return Failures.Try(() => MakeHullOrThrow(edges));
@@ -517,11 +562,16 @@ public static partial class Operations
             return new Sketch();   // a hull of no edges is nothing
 
         Shape[] given = [.. hullEdges.Select(e => (Shape)e)];
+        // An edge of next to no size, which the kernel makes with no curve: said first, as the kernel lets its null object out
+        // when its curve is asked for (unit MOB's list, decision 3034)
+        if (hullEdges.Any(e => !e.TryGetCurve(out _, out _)))
+            throw Failures.Expected(ModelingDiagnostics.HullFailed, "The convex hull of the edges couldn't be made: they have next to no size.",
+                                    shapes: given);
         Wire hull;
         try
         {
-            // Through Doing, so the kernel's own failure (its null object) is the layer's to catch
-            hull = Failures.Doing(() => "hull", () => Wire.MakeConvexHull(hullEdges));
+            // Through Doing, so a failure the kernel says is the hull's
+            hull = Failures.Doing(() => "hull", () => ConvexHullOfEdges.Make(hullEdges, 1e-3));
         }
         catch (ModelingException e)
         {
@@ -533,19 +583,19 @@ public static partial class Operations
         if (!hull.IsClosed || AlongOneLine(hull))
             throw Failures.Expected(ModelingDiagnostics.HullFailed, "The convex hull of the edges bounds no face: they lie along one line.",
                                     shapes: given);
-        var pendingFace = Face.Make(hull);
+        var pendingFace = FaceExtensions.MakeFromWires(hull, null, null);
         if (pendingFace.NormalAt().Z < 0)   // flip up-side-down faces
             pendingFace = (Face)(-pendingFace);
         return new Sketch([pendingFace]);
     }
 
-    /// <inheritdoc cref="MakeHull(IEnumerable{Edge})"/>
-    public static Result<Sketch> MakeHull(Edge edge) => MakeHull([edge]);
+    /// <inheritdoc cref="ConvexHull(IEnumerable{Edge})"/>
+    public static Result<Sketch> ConvexHull(Edge edge) => ConvexHull([edge]);
 
     // Whether a hull is straight lines whose corners all lie on one line, within the tolerance or a billionth of its size
     private static bool AlongOneLine(Wire hull)
     {
-        if (hull.Edges().Any(e => e.GeomType != GeomType.Line))
+        if (hull.Edges().Any(e => e.GeometryKind != GeometryKind.Line))
             return false;
         var points = hull.Vertices().Select(v => v.Point).ToList();
         var a = points[0];
@@ -565,13 +615,15 @@ public static partial class Operations
     /// can't be built, with the kernel's code.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="lines"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="lineWidth"/> isn't a positive number.</exception>
-    public static Result<Sketch> Trace(IEnumerable<Shape> lines, double lineWidth = 1)
+    public static Result<Sketch> Trace<T>(IEnumerable<T> lines, double lineWidth = 1) where T : struct, IShape => TraceOf(Shapes(lines), lineWidth);
+
+    private static Result<Sketch> TraceOf(IEnumerable<Shape> lines, double lineWidth)
     {
         ArgumentNullException.ThrowIfNull(lines);
         // A width of nothing, or less, traces nothing a caller could mean: misuse, checked before any geometry
         if (!(lineWidth > 0) || double.IsInfinity(lineWidth))
             throw new ArgumentOutOfRangeException(nameof(lineWidth), lineWidth, "A trace's line width must be a positive number.");
-        return Failures.TryWarned(null, () => TraceOrThrow(lines, lineWidth));
+        return Failures.Try(() => TraceOrThrow(lines, lineWidth));
     }
 
     private static Sketch TraceOrThrow(IEnumerable<Shape> lines, double lineWidth)
@@ -582,19 +634,16 @@ public static partial class Operations
             return new Sketch();   // tracing nothing is nothing
 
         // Group the edges into wires to allow for nice transitions
-        var traceWires = Wire.Combine(traceEdges);
+        var traceWires = OneD.EdgesToWires(traceEdges.Select(e => (IShape1D)e).SelectMany(w => w.Edges()), 1e-9);
 
         var newFaces = new List<Face>();
         foreach (var toTrace in traceWires)
         {
             var tracePen = toTrace.PerpendicularLine(lineWidth, 0);
-            newFaces.AddRange(Shell.Sweep(tracePen, toTrace, Transition.Right).Faces());
+            newFaces.AddRange(ShapeBuilders.SweptShell(tracePen, toTrace, TransitionMode.RightCorner).Faces());
         }
 
         var combinedFaces = newFaces.Count > 1 ? newFaces[0].Fuse(newFaces.Skip(1)) : newFaces[0];
         return new Sketch(combinedFaces);
     }
-
-    /// <inheritdoc cref="Trace(IEnumerable{Shape}, double)"/>
-    public static Result<Sketch> Trace(Shape lines, double lineWidth = 1) => Trace([lines], lineWidth);
 }

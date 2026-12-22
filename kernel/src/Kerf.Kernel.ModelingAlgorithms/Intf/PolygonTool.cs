@@ -42,7 +42,7 @@ internal class PolygonTool
         boxLin.SetVoid();
         if (domain.IsWhole)
         {
-            boxLin.Set(l2d.Location, l2d.Direction);
+            boxLin.Set(l2d.Origin, l2d.Direction);
             boxLin.Add(l2d.Direction.Reversed());
             _nbSeg = 1;
             _beginOnCurve[0] = -global::Kerf.Engine.Foundation.Precision.Infinite();
@@ -71,7 +71,7 @@ internal class PolygonTool
             }
             else
             {
-                parmin = (xmin - l2d.Location.XY().X()) / l2d.Direction.XY().X();
+                parmin = (xmin - l2d.Origin.XY().X()) / l2d.Direction.XY().X();
             }
             if (domain.IsOpenXmax)
             {
@@ -79,7 +79,7 @@ internal class PolygonTool
             }
             else
             {
-                parmax = (xmax - l2d.Location.XY().X()) / l2d.Direction.XY().X();
+                parmax = (xmax - l2d.Origin.XY().X()) / l2d.Direction.XY().X();
             }
             xToSet = true;
         }
@@ -91,7 +91,7 @@ internal class PolygonTool
             }
             else
             {
-                parmin = (xmax - l2d.Location.XY().X()) / l2d.Direction.XY().X();
+                parmin = (xmax - l2d.Origin.XY().X()) / l2d.Direction.XY().X();
             }
             if (domain.IsOpenXmin)
             {
@@ -99,18 +99,18 @@ internal class PolygonTool
             }
             else
             {
-                parmax = (xmin - l2d.Location.XY().X()) / l2d.Direction.XY().X();
+                parmax = (xmin - l2d.Origin.XY().X()) / l2d.Direction.XY().X();
             }
             xToSet = true;
         }
         else
         { // Parallel to axis  X
-            if (l2d.Location.XY().X() < xmin || xmax < l2d.Location.XY().X())
+            if (l2d.Origin.XY().X() < xmin || xmax < l2d.Origin.XY().X())
             {
                 return;
             }
-            Xmin = l2d.Location.XY().X();
-            Xmax = l2d.Location.XY().X();
+            Xmin = l2d.Origin.XY().X();
+            Xmax = l2d.Origin.XY().X();
             xToSet = false;
         }
 
@@ -122,7 +122,7 @@ internal class PolygonTool
             }
             else
             {
-                parcur = (ymin - l2d.Location.XY().Y()) / l2d.Direction.XY().Y();
+                parcur = (ymin - l2d.Origin.XY().Y()) / l2d.Direction.XY().Y();
             }
             parmin = Max(parmin, parcur);
             if (domain.IsOpenYmax)
@@ -131,7 +131,7 @@ internal class PolygonTool
             }
             else
             {
-                parcur = (ymax - l2d.Location.XY().Y()) / l2d.Direction.XY().Y();
+                parcur = (ymax - l2d.Origin.XY().Y()) / l2d.Direction.XY().Y();
             }
             parmax = Min(parmax, parcur);
             yToSet = true;
@@ -144,7 +144,7 @@ internal class PolygonTool
             }
             else
             {
-                parcur = (ymax - l2d.Location.XY().Y()) / l2d.Direction.XY().Y();
+                parcur = (ymax - l2d.Origin.XY().Y()) / l2d.Direction.XY().Y();
             }
             parmin = Max(parmin, parcur);
             if (domain.IsOpenYmin)
@@ -153,19 +153,19 @@ internal class PolygonTool
             }
             else
             {
-                parcur = (ymin - l2d.Location.XY().Y()) / l2d.Direction.XY().Y();
+                parcur = (ymin - l2d.Origin.XY().Y()) / l2d.Direction.XY().Y();
             }
             parmax = Min(parmax, parcur);
             yToSet = true;
         }
         else
         { // Parallel to axis  Y
-            if (l2d.Location.XY().Y() < ymin || ymax < l2d.Location.XY().Y())
+            if (l2d.Origin.XY().Y() < ymin || ymax < l2d.Origin.XY().Y())
             {
                 return;
             }
-            Ymin = l2d.Location.XY().Y();
-            Ymax = l2d.Location.XY().Y();
+            Ymin = l2d.Origin.XY().Y();
+            Ymax = l2d.Origin.XY().Y();
             yToSet = false;
         }
 
@@ -175,16 +175,16 @@ internal class PolygonTool
 
         if (xToSet)
         {
-            par1 = l2d.Location.XY().X() + parmin * l2d.Direction.XY().X();
-            par2 = l2d.Location.XY().X() + parmax * l2d.Direction.XY().X();
+            par1 = l2d.Origin.XY().X() + parmin * l2d.Direction.XY().X();
+            par2 = l2d.Origin.XY().X() + parmax * l2d.Direction.XY().X();
             Xmin = Min(par1, par2);
             Xmax = Max(par1, par2);
         }
 
         if (yToSet)
         {
-            par1 = l2d.Location.XY().Y() + parmin * l2d.Direction.XY().Y();
-            par2 = l2d.Location.XY().Y() + parmax * l2d.Direction.XY().Y();
+            par1 = l2d.Origin.XY().Y() + parmin * l2d.Direction.XY().Y();
+            par2 = l2d.Origin.XY().Y() + parmax * l2d.Direction.XY().Y();
             Ymin = Min(par1, par2);
             Ymax = Max(par1, par2);
         }
@@ -714,7 +714,7 @@ internal class PolygonTool
         boxLin.SetVoid();
         if (domain.IsWhole)
         {
-            boxLin.Set(l.Location, l.Direction);
+            boxLin.Set(l.Origin, l.Direction);
             boxLin.Add(l.Direction.Reversed());
             _nbSeg = 1;
             _beginOnCurve[0] = -global::Kerf.Engine.Foundation.Precision.Infinite();
@@ -743,7 +743,7 @@ internal class PolygonTool
             }
             else
             {
-                parmin = (xmin - l.Location.XYZ().X()) / l.Direction.XYZ().X();
+                parmin = (xmin - l.Origin.XYZ().X()) / l.Direction.XYZ().X();
             }
             if (domain.IsOpenXmax)
             {
@@ -751,7 +751,7 @@ internal class PolygonTool
             }
             else
             {
-                parmax = (xmax - l.Location.XYZ().X()) / l.Direction.XYZ().X();
+                parmax = (xmax - l.Origin.XYZ().X()) / l.Direction.XYZ().X();
             }
             xToSet = true;
         }
@@ -763,7 +763,7 @@ internal class PolygonTool
             }
             else
             {
-                parmin = (xmax - l.Location.XYZ().X()) / l.Direction.XYZ().X();
+                parmin = (xmax - l.Origin.XYZ().X()) / l.Direction.XYZ().X();
             }
             if (domain.IsOpenXmin)
             {
@@ -771,18 +771,18 @@ internal class PolygonTool
             }
             else
             {
-                parmax = (xmin - l.Location.XYZ().X()) / l.Direction.XYZ().X();
+                parmax = (xmin - l.Origin.XYZ().X()) / l.Direction.XYZ().X();
             }
             xToSet = true;
         }
         else
         { // Perpendiculaire a l axe  X
-            if (l.Location.XYZ().X() < xmin || xmax < l.Location.XYZ().X())
+            if (l.Origin.XYZ().X() < xmin || xmax < l.Origin.XYZ().X())
             {
                 return;
             }
-            Xmin = l.Location.XYZ().X();
-            Xmax = l.Location.XYZ().X();
+            Xmin = l.Origin.XYZ().X();
+            Xmax = l.Origin.XYZ().X();
             xToSet = false;
         }
 
@@ -794,7 +794,7 @@ internal class PolygonTool
             }
             else
             {
-                parcur = (ymin - l.Location.XYZ().Y()) / l.Direction.XYZ().Y();
+                parcur = (ymin - l.Origin.XYZ().Y()) / l.Direction.XYZ().Y();
             }
             parmin = Max(parmin, parcur);
             if (domain.IsOpenYmax)
@@ -803,7 +803,7 @@ internal class PolygonTool
             }
             else
             {
-                parcur = (ymax - l.Location.XYZ().Y()) / l.Direction.XYZ().Y();
+                parcur = (ymax - l.Origin.XYZ().Y()) / l.Direction.XYZ().Y();
             }
             parmax = Min(parmax, parcur);
             yToSet = true;
@@ -816,7 +816,7 @@ internal class PolygonTool
             }
             else
             {
-                parcur = (ymax - l.Location.XYZ().Y()) / l.Direction.XYZ().Y();
+                parcur = (ymax - l.Origin.XYZ().Y()) / l.Direction.XYZ().Y();
             }
             parmin = Max(parmin, parcur);
             if (domain.IsOpenYmin)
@@ -825,19 +825,19 @@ internal class PolygonTool
             }
             else
             {
-                parcur = (ymin - l.Location.XYZ().Y()) / l.Direction.XYZ().Y();
+                parcur = (ymin - l.Origin.XYZ().Y()) / l.Direction.XYZ().Y();
             }
             parmax = Min(parmax, parcur);
             yToSet = true;
         }
         else
         { // Perpendiculaire a l axe  Y
-            if (l.Location.XYZ().Y() < ymin || ymax < l.Location.XYZ().Y())
+            if (l.Origin.XYZ().Y() < ymin || ymax < l.Origin.XYZ().Y())
             {
                 return;
             }
-            Ymin = l.Location.XYZ().Y();
-            Ymax = l.Location.XYZ().Y();
+            Ymin = l.Origin.XYZ().Y();
+            Ymax = l.Origin.XYZ().Y();
             yToSet = false;
         }
 
@@ -849,7 +849,7 @@ internal class PolygonTool
             }
             else
             {
-                parcur = (zmin - l.Location.XYZ().Z()) / l.Direction.XYZ().Z();
+                parcur = (zmin - l.Origin.XYZ().Z()) / l.Direction.XYZ().Z();
             }
             parmin = Max(parmin, parcur);
             if (domain.IsOpenZmax)
@@ -858,7 +858,7 @@ internal class PolygonTool
             }
             else
             {
-                parcur = (zmax - l.Location.XYZ().Z()) / l.Direction.XYZ().Z();
+                parcur = (zmax - l.Origin.XYZ().Z()) / l.Direction.XYZ().Z();
             }
             parmax = Min(parmax, parcur);
             zToSet = true;
@@ -871,7 +871,7 @@ internal class PolygonTool
             }
             else
             {
-                parcur = (zmax - l.Location.XYZ().Z()) / l.Direction.XYZ().Z();
+                parcur = (zmax - l.Origin.XYZ().Z()) / l.Direction.XYZ().Z();
             }
             parmin = Max(parmin, parcur);
             if (domain.IsOpenZmin)
@@ -880,19 +880,19 @@ internal class PolygonTool
             }
             else
             {
-                parcur = (zmin - l.Location.XYZ().Z()) / l.Direction.XYZ().Z();
+                parcur = (zmin - l.Origin.XYZ().Z()) / l.Direction.XYZ().Z();
             }
             parmax = Min(parmax, parcur);
             zToSet = true;
         }
         else
         { // Perpendicular to axis Z
-            if (l.Location.XYZ().Z() < zmin || zmax < l.Location.XYZ().Z())
+            if (l.Origin.XYZ().Z() < zmin || zmax < l.Origin.XYZ().Z())
             {
                 return;
             }
-            Zmin = l.Location.XYZ().Z();
-            Zmax = l.Location.XYZ().Z();
+            Zmin = l.Origin.XYZ().Z();
+            Zmax = l.Origin.XYZ().Z();
             zToSet = false;
         }
 
@@ -902,24 +902,24 @@ internal class PolygonTool
 
         if (xToSet)
         {
-            par1 = l.Location.XYZ().X() + parmin * l.Direction.XYZ().X();
-            par2 = l.Location.XYZ().X() + parmax * l.Direction.XYZ().X();
+            par1 = l.Origin.XYZ().X() + parmin * l.Direction.XYZ().X();
+            par2 = l.Origin.XYZ().X() + parmax * l.Direction.XYZ().X();
             Xmin = Min(par1, par2);
             Xmax = Max(par1, par2);
         }
 
         if (yToSet)
         {
-            par1 = l.Location.XYZ().Y() + parmin * l.Direction.XYZ().Y();
-            par2 = l.Location.XYZ().Y() + parmax * l.Direction.XYZ().Y();
+            par1 = l.Origin.XYZ().Y() + parmin * l.Direction.XYZ().Y();
+            par2 = l.Origin.XYZ().Y() + parmax * l.Direction.XYZ().Y();
             Ymin = Min(par1, par2);
             Ymax = Max(par1, par2);
         }
 
         if (zToSet)
         {
-            par1 = l.Location.XYZ().Z() + parmin * l.Direction.XYZ().Z();
-            par2 = l.Location.XYZ().Z() + parmax * l.Direction.XYZ().Z();
+            par1 = l.Origin.XYZ().Z() + parmin * l.Direction.XYZ().Z();
+            par2 = l.Origin.XYZ().Z() + parmax * l.Direction.XYZ().Z();
             Zmin = Min(par1, par2);
             Zmax = Max(par1, par2);
         }

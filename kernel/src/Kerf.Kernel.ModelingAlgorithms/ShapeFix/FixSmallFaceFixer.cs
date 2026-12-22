@@ -93,16 +93,16 @@ internal class FixSmallFaceFixer : RootFixer
         // gp_Pnt spot;
         // double spotol;
         bool done = false;
-        ShapeType st = _shape.Type;
-        if (st == ShapeType.Compound || st == ShapeType.CompSolid || st == ShapeType.Solid || st == ShapeType.Shell
-            || st == ShapeType.Face)
+        ShapeKind st = _shape.Type;
+        if (st == ShapeKind.Compound || st == ShapeKind.CompositeSolid || st == ShapeKind.Solid || st == ShapeKind.Shell
+            || st == ShapeKind.Face)
         {
-            for (var itf = new Explorer(_shape, ShapeType.Face); itf.More(); itf.Next())
+            for (var itf = new Explorer(_shape, ShapeKind.Face); itf.More(); itf.Next())
             {
                 // smh#8
                 Shape tmpFace = Context()!.InternalApply(itf.Current());
                 Face f = ShapeCasts.Face(tmpFace);
-                if (f.IsNull)
+                if (f.IsDefault)
                 {
                     continue;
                 }
@@ -116,7 +116,7 @@ internal class FixSmallFaceFixer : RootFixer
             _shape = Context()!.InternalApply(_shape);
             if (done)
             {
-                if (_shape.IsNull)
+                if (_shape.IsDefault)
                 {
                     return _shape;
                 }
@@ -146,12 +146,12 @@ internal class FixSmallFaceFixer : RootFixer
         bool isWir = false;
         for (var itw = new Iterator(f, false); itw.More(); itw.Next())
         {
-            if (itw.Value().Type != ShapeType.Wire)
+            if (itw.Value().Type != ShapeKind.Wire)
             {
                 continue;
             }
             Wire w1 = ShapeCasts.Wire(itw.Value());
-            if (!w1.IsNull)
+            if (!w1.IsDefault)
             {
                 isWir = true;
                 break;
@@ -163,7 +163,7 @@ internal class FixSmallFaceFixer : RootFixer
         }
 
         // Accumulating positions and maximal vertex tolerance
-        for (var iter_vertex = new Explorer(f, ShapeType.Vertex); iter_vertex.More(); iter_vertex.Next())
+        for (var iter_vertex = new Explorer(f, ShapeKind.Vertex); iter_vertex.More(); iter_vertex.Next())
         {
             Vertex v = ShapeCasts.Vertex(iter_vertex.Current());
             thePoint = Tool.Pnt(v);
@@ -208,7 +208,7 @@ internal class FixSmallFaceFixer : RootFixer
 
         // Replacing all vertices in the face by new one
         Vertex theNewVertex;
-        for (var iter_vert = new Explorer(f, ShapeType.Vertex); iter_vert.More(); iter_vert.Next())
+        for (var iter_vert = new Explorer(f, ShapeKind.Vertex); iter_vert.More(); iter_vert.Next())
         {
             Vertex v = ShapeCasts.Vertex(iter_vert.Current());
             if (v.Orientation == Forward)
@@ -231,7 +231,7 @@ internal class FixSmallFaceFixer : RootFixer
     /// <summary>Records the removal of the spot face and its edges.</summary>
     internal bool RemoveFacesInCaseOfSpot(in Face f)
     {
-        for (var iter_vert = new Explorer(f, ShapeType.Edge); iter_vert.More(); iter_vert.Next())
+        for (var iter_vert = new Explorer(f, ShapeKind.Edge); iter_vert.More(); iter_vert.Next())
         {
             Edge ed = ShapeCasts.Edge(iter_vert.Current());
             Context()!.Remove(ed);
@@ -248,23 +248,23 @@ internal class FixSmallFaceFixer : RootFixer
     public Shape FixStripFace(bool wasdone = false)
     {
         using WorkingOverlay.Scope work = EnterWork();
-        if (_shape.IsNull)
+        if (_shape.IsDefault)
         {
             return _shape;
         }
-        ShapeType st = _shape.Type;
+        ShapeKind st = _shape.Type;
         // BRep_Builder theBuilder;
         bool done = wasdone;
-        if (st == ShapeType.Compound || st == ShapeType.CompSolid || st == ShapeType.Solid || st == ShapeType.Shell
-            || st == ShapeType.Face)
+        if (st == ShapeKind.Compound || st == ShapeKind.CompositeSolid || st == ShapeKind.Solid || st == ShapeKind.Shell
+            || st == ShapeKind.Face)
         {
-            for (var itf = new Explorer(_shape, ShapeType.Face); itf.More(); itf.Next())
+            for (var itf = new Explorer(_shape, ShapeKind.Face); itf.More(); itf.Next())
             {
                 Face f = ShapeCasts.Face(itf.Current());
                 // smh#8
                 Shape tmpFace = Context()!.InternalApply(f);
                 f = ShapeCasts.Face(tmpFace);
-                if (f.IsNull)
+                if (f.IsDefault)
                 {
                     continue;
                 }
@@ -281,12 +281,12 @@ internal class FixSmallFaceFixer : RootFixer
             }
             _shape = Context()!.InternalApply(_shape);
             // Particular case of empty shell
-            if (!_shape.IsNull)
+            if (!_shape.IsDefault)
             {
-                for (var exp_s = new Explorer(_shape, ShapeType.Shell); exp_s.More(); exp_s.Next())
+                for (var exp_s = new Explorer(_shape, ShapeKind.Shell); exp_s.More(); exp_s.Next())
                 {
                     Shell sh = ShapeCasts.Shell(exp_s.Current());
-                    var ex_sh = new Explorer(sh, ShapeType.Face);
+                    var ex_sh = new Explorer(sh, ShapeKind.Face);
                     if (!ex_sh.More())
                     {
                         Context()!.Remove(sh);
@@ -297,7 +297,7 @@ internal class FixSmallFaceFixer : RootFixer
                 // Fixing of missing pcurves on new edges, if they were inserted
                 if (done)
                 {
-                    if (_shape.IsNull)
+                    if (_shape.IsDefault)
                     {
                         return _shape;
                     }
@@ -313,7 +313,7 @@ internal class FixSmallFaceFixer : RootFixer
     /// <summary>Records the replacement of the strip face's two long edges by one and the removal of its short ones.</summary>
     internal bool ReplaceInCaseOfStrip(ref Face f, ref Edge e1, ref Edge e2, double tol)
     {
-        if (e1.IsNull || e2.IsNull)
+        if (e1.IsDefault || e2.IsDefault)
         {
             return false;
         }
@@ -322,16 +322,16 @@ internal class FixSmallFaceFixer : RootFixer
         // smh#8
         Shape tmpFace = Context()!.InternalApply(f);
         f = ShapeCasts.Face(tmpFace);
-        for (var expf = new Explorer(_shape, ShapeType.Face); expf.More(); expf.Next())
+        for (var expf = new Explorer(_shape, ShapeKind.Face); expf.More(); expf.Next())
         {
             // smh#8
             Shape tmpShape = Context()!.InternalApply(expf.Current());
             Face tempF = ShapeCasts.Face(tmpShape);
-            if (tempF.IsNull || tempF.IsSame(f))
+            if (tempF.IsDefault || tempF.IsSame(f))
             {
                 continue;
             }
-            for (var expe = new Explorer(tempF, ShapeType.Edge); expe.More(); expe.Next())
+            for (var expe = new Explorer(tempF, ShapeKind.Edge); expe.More(); expe.Next())
             {
                 Edge tempE = ShapeCasts.Edge(expe.Current());
                 if (tempE.IsSame(e1))
@@ -342,7 +342,7 @@ internal class FixSmallFaceFixer : RootFixer
                 {
                     f2 = tempF;
                 }
-                if (!f1.IsNull)
+                if (!f1.IsDefault)
                 {
                     break; // && !F2.IsNull()) break;
                 }
@@ -350,13 +350,13 @@ internal class FixSmallFaceFixer : RootFixer
         }
 
         // Compute shared edge for this face
-        if (f1.IsNull && f2.IsNull)
+        if (f1.IsDefault && f2.IsDefault)
         {
             return true;
         }
         Edge e1tmp = e1;
         Edge e2tmp = e2;
-        if (f1.IsNull)
+        if (f1.IsDefault)
         {
             e1tmp = e2;
             e2tmp = e1;
@@ -365,7 +365,7 @@ internal class FixSmallFaceFixer : RootFixer
         theSharedEdge = ComputeSharedEdgeForStripFace(f, e1tmp, e2tmp, f1, tol);
 
         // Replace two long edges by new one
-        if (theSharedEdge.IsNull)
+        if (theSharedEdge.IsDefault)
         {
             return false;
         }
@@ -395,7 +395,7 @@ internal class FixSmallFaceFixer : RootFixer
         }
 
         // Remove short edges
-        for (var exp_e = new Explorer(f, ShapeType.Edge); exp_e.More(); exp_e.Next())
+        for (var exp_e = new Explorer(f, ShapeKind.Edge); exp_e.More(); exp_e.Next())
         {
             Edge shortedge = ShapeCasts.Edge(exp_e.Current());
             if (!shortedge.IsSame(e1tmp) && !shortedge.IsSame(e2tmp))
@@ -591,7 +591,7 @@ internal class FixSmallFaceFixer : RootFixer
                 return theNewEdge;
             }
         }
-        if (theFirstVer.IsNull || theSecondVer.IsNull)
+        if (theFirstVer.IsDefault || theSecondVer.IsDefault)
         {
             return theNewEdge;
         }
@@ -602,7 +602,7 @@ internal class FixSmallFaceFixer : RootFixer
         Curve3D? the3dcurve;
         the3dcurve = Tool.Curve(e1, out f, out l);
         Curve2D? the2dcurve1, thenew1 = null;
-        if (!f1.IsNull)
+        if (!f1.IsDefault)
         {
             the2dcurve1 = Tool.CurveOnSurface(e1, f1, out fp1, out lp1);
             if (the2dcurve1 is not null && fp1 != f && lp1 != l)
@@ -628,7 +628,7 @@ internal class FixSmallFaceFixer : RootFixer
         the3dcurve = Tool.Curve(e1, out f, out l);
         theBuilder.UpdateEdge(theNewEdge, the3dcurve, maxdev);
         theBuilder.Range(theNewEdge, f, l);
-        if (!f1.IsNull && thenew1 is not null)
+        if (!f1.IsDefault && thenew1 is not null)
         {
             theBuilder.UpdateEdge(theNewEdge, thenew1, f1, maxdev);
             // IsFree = false;
@@ -645,17 +645,17 @@ internal class FixSmallFaceFixer : RootFixer
     public Shape FixSplitFace(in Shape s)
     {
         using WorkingOverlay.Scope work = EnterWork();
-        if (_shape.IsNull)
+        if (_shape.IsDefault)
         {
             return _shape;
         }
-        ShapeType st = _shape.Type;
+        ShapeKind st = _shape.Type;
         bool done = false;
         var theBuilder = new BrepBuilder();
-        if (st == ShapeType.Compound || st == ShapeType.CompSolid || st == ShapeType.Solid || st == ShapeType.Shell
-            || st == ShapeType.Face)
+        if (st == ShapeKind.Compound || st == ShapeKind.CompositeSolid || st == ShapeKind.Solid || st == ShapeKind.Shell
+            || st == ShapeKind.Face)
         {
-            for (var itf = new Explorer(_shape, ShapeType.Face); itf.More(); itf.Next())
+            for (var itf = new Explorer(_shape, ShapeKind.Face); itf.More(); itf.Next())
             {
                 Face f = ShapeCasts.Face(itf.Current());
                 var compSplittedFaces = new Compound();
@@ -694,15 +694,15 @@ internal class FixSmallFaceFixer : RootFixer
         {
             Wire tempwire = new();
             // Take information about splitting vertices
-            if (theAllVert.IsNull)
+            if (theAllVert.IsDefault)
             {
                 return false;
             }
             // int i;
             Vertex v;
-            var itc = new Explorer(theAllVert, ShapeType.Vertex);
+            var itc = new Explorer(theAllVert, ShapeKind.Vertex);
             v = ShapeCasts.Vertex(itc.Current());
-            if (v.IsNull)
+            if (v.IsDefault)
             {
                 return false;
             }
@@ -715,7 +715,7 @@ internal class FixSmallFaceFixer : RootFixer
             {
                 // If one vertex presents do splitting by two faces
                 var sac = new CurveAnalysis();
-                for (var ite = new Explorer(F, ShapeType.Edge); ite.More(); ite.Next())
+                for (var ite = new Explorer(F, ShapeKind.Edge); ite.More(); ite.Next())
                 {
                     e = ShapeCasts.Edge(ite.Current());
                     Exploration.Vertices(e, out Vertex v1, out Vertex v2);
@@ -777,7 +777,7 @@ internal class FixSmallFaceFixer : RootFixer
                         break;
                     }
                 }
-                if (theNewVertex.IsNull)
+                if (theNewVertex.IsDefault)
                 {
                     return false;
                 }
@@ -801,7 +801,7 @@ internal class FixSmallFaceFixer : RootFixer
                 // Reorder the wire
                 Wire wireonface;
                 // Inher loop is not support yet !!!
-                var itw = new Explorer(F, ShapeType.Wire);
+                var itw = new Explorer(F, ShapeKind.Wire);
                 wireonface = ShapeCasts.Wire(itw.Current());
                 itw.Next();
                 if (itw.More())
@@ -822,7 +822,7 @@ internal class FixSmallFaceFixer : RootFixer
                 // freed node to go on); the port explores the edges the wire had first, then the two it appends, which
                 // OCCT visits too (occt-issues.md).
                 var edges = new List<Edge>();
-                for (var itnew = new Explorer(wireonface, ShapeType.Edge); itnew.More(); itnew.Next())
+                for (var itnew = new Explorer(wireonface, ShapeKind.Edge); itnew.More(); itnew.Next())
                 {
                     edges.Add(ShapeCasts.Edge(itnew.Current()));
                 }
@@ -838,7 +838,7 @@ internal class FixSmallFaceFixer : RootFixer
                 sfw.Init(wireonface, F, Kerf.Engine.Foundation.Precision.Confusion());
                 sfw.FixReorder();
                 wireonface = sfw.InternalWire();
-                for (var itere = new Explorer(wireonface, ShapeType.Edge); itere.More(); itere.Next())
+                for (var itere = new Explorer(wireonface, ShapeKind.Edge); itere.More(); itere.Next())
                 {
                     Edge ce = ShapeCasts.Edge(itere.Current());
                     Vertex thecontrol;
@@ -866,7 +866,7 @@ internal class FixSmallFaceFixer : RootFixer
                         w2 = wtemp;
                     }
                 }
-                if (w1.IsNull || w2.IsNull)
+                if (w1.IsDefault || w2.IsDefault)
                 {
                     return false;
                 }
@@ -922,11 +922,11 @@ internal class FixSmallFaceFixer : RootFixer
     {
         using WorkingOverlay.Scope work = EnterWork();
         Shape fixSh = new();
-        if (_shape.IsNull)
+        if (_shape.IsDefault)
         {
             return fixSh;
         }
-        for (var expf = new Explorer(_shape, ShapeType.Face); expf.More(); expf.Next())
+        for (var expf = new Explorer(_shape, ShapeKind.Face); expf.More(); expf.Next())
         {
             Face f = ShapeCasts.Face(expf.Current());
             // smh#8

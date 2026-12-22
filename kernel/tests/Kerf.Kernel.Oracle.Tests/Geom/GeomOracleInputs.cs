@@ -137,7 +137,7 @@ internal static class GeomOracleInputs
                 using var aNAxisOwner = aNAxis;
                 double anAngle = theOracle.Angle();
                 aNative.SetRotation(aNAxis, anAngle);
-                return (aNative, Transform3D.Rotation(anAxis, anAngle));
+                return (aNative, Transform3D.Rotation(anAxis, Angle.FromRadians(anAngle)));
             }
             case 1:
             {

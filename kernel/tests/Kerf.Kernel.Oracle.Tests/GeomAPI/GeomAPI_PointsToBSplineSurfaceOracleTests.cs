@@ -5,7 +5,7 @@ using Kerf.Engine.Foundation;
 using Kerf.Engine.Geometry.Api;
 using Kerf.Geometry;
 using Xunit.Abstractions;
-using static Kerf.Geometry.ParametrizationType;
+using static Kerf.Geometry.ParametrizationKind;
 
 namespace Kerf.Kernel.Oracle.Tests;
 
@@ -52,13 +52,13 @@ public class GeomAPI_PointsToBSplineSurfaceOracleTests(ITestOutputHelper output)
         theO.Same(theNative.VDegree(), thePort.VDegree, $"{theWhat} VDegree");
         theO.Same(theNative.IsUPeriodic(), thePort.IsUPeriodic, $"{theWhat} UPeriodic");
         theO.Same(theNative.IsVPeriodic(), thePort.IsVPeriodic, $"{theWhat} VPeriodic");
-        theO.Same(theNative.NbUPoles(), thePort.UPoleCount, $"{theWhat} NbUPoles");
-        theO.Same(theNative.NbVPoles(), thePort.VPoleCount, $"{theWhat} NbVPoles");
+        theO.Same(theNative.NbUPoles(), thePort.UControlPointCount, $"{theWhat} NbUPoles");
+        theO.Same(theNative.NbVPoles(), thePort.VControlPointCount, $"{theWhat} NbVPoles");
         theO.Same(theNative.NbUKnots(), thePort.UKnotCount, $"{theWhat} NbUKnots");
         theO.Same(theNative.NbVKnots(), thePort.VKnotCount, $"{theWhat} NbVKnots");
-        for (int i = 1; i <= thePort.UPoleCount; i++)
+        for (int i = 1; i <= thePort.UControlPointCount; i++)
         {
-            for (int j = 1; j <= thePort.VPoleCount; j++)
+            for (int j = 1; j <= thePort.VControlPointCount; j++)
             {
                 using N.gp_Pnt aNP = theNative.Pole(i, j);
                 theO.Same(aNP, thePort.Pole(i, j), $"{theWhat} pole {i},{j}", theTolerance);
@@ -137,7 +137,7 @@ public class GeomAPI_PointsToBSplineSurfaceOracleTests(ITestOutputHelper output)
         return aT;
     }
 
-    private static global::Kerf.Geometry.ParametrizationType ParType(Oracle theO) => theO.Int(0, 2) switch
+    private static global::Kerf.Geometry.ParametrizationKind ParType(Oracle theO) => theO.Int(0, 2) switch
     {
         0 => ChordLength,
         1 => Centripetal,
@@ -161,7 +161,7 @@ public class GeomAPI_PointsToBSplineSurfaceOracleTests(ITestOutputHelper output)
             double aTol3D = AppDefOracleTests.Tolerance(anOracle);
             int aDegMin = anOracle.Int(1, 4);
             int aDegMax = anOracle.Int(Math.Max(aDegMin, 2), 8);
-            global::Kerf.Geometry.ParametrizationType aParType = ParType(anOracle);
+            global::Kerf.Geometry.ParametrizationKind aParType = ParType(anOracle);
             N.GeomAbs_Shape aNCont = (N.GeomAbs_Shape)(int)aCont;
             N.Approx_ParametrizationType aNParType = (N.Approx_ParametrizationType)(int)aParType;
 

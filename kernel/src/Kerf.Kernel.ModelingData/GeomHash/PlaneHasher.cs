@@ -16,13 +16,13 @@ internal readonly struct PlaneHasher(double theCompTolerance, double theHashTole
     public ulong Hash(PlaneSurface plane)
     {
         var axisHasher = new AxisPlacement(CompTolerance, HashTolerance);
-        return axisHasher.Hash(plane.Position.Frame);
+        return axisHasher.Hash(plane.CoordinateSystem.Frame);
     }
 
     // Compares two planes.
     public bool IsEqual(PlaneSurface plane1, PlaneSurface plane2)
     {
         var axisHasher = new AxisPlacement(CompTolerance, HashTolerance);
-        return axisHasher.IsEqual(plane1.Position.Frame, plane2.Position.Frame);
+        return axisHasher.IsEqual(plane1.CoordinateSystem.Frame, plane2.CoordinateSystem.Frame);
     }
 }

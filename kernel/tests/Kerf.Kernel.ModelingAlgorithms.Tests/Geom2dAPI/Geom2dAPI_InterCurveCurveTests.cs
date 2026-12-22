@@ -124,7 +124,7 @@ public class Geom2dAPI_InterCurveCurveTests
         // Verify that both curves evaluate to the same point at the intersection parameters
         Point2D aP1 = aTrim1.Value(aParOnC1);
         Point2D aP2 = aTrim2.Value(aParOnC2);
-        Assert.True(aP1.SquareDistanceTo(aP2) < 1.0e-14, "Points on both curves at intersection parameters should coincide");
+        Assert.True(aP1.DistanceSquaredTo(aP2) < 1.0e-14, "Points on both curves at intersection parameters should coincide");
     }
 
     // ---------------------------------------------------------------------------------------------

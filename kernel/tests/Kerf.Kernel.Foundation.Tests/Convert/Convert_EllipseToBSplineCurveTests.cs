@@ -60,7 +60,7 @@ public class Convert_EllipseToBSplineCurveTest
         NCollection_Array1<Point2D> aPoles = aConv.Poles();
         double aMajR = anElips.MajorRadius;
         double aMinR = anElips.MinorRadius;
-        Point2D aCenter = anElips.Location;
+        Point2D aCenter = anElips.Origin;
         Direction2D aXDir = anElips.XAxis.Direction;
         Direction2D aYDir = anElips.YAxis.Direction;
 

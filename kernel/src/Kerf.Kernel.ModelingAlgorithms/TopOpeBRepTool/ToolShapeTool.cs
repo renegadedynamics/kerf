@@ -29,20 +29,20 @@ internal static class ToolShapeTool
     /// <exception cref="ProgramErrorException">The shape is of another type.</exception>
     public static double Tolerance(in Shape s)
     {
-        if (s.IsNull)
+        if (s.IsDefault)
         {
             return 0.0;
         }
         double tol = 0;
         switch (s.Type)
         {
-            case ShapeType.Face:
+            case ShapeKind.Face:
                 tol = Tool.Tolerance(ShapeCasts.Face(s));
                 break;
-            case ShapeType.Edge:
+            case ShapeKind.Edge:
                 tol = Tool.Tolerance(ShapeCasts.Edge(s));
                 break;
-            case ShapeType.Vertex:
+            case ShapeKind.Vertex:
                 tol = Tool.Tolerance(ShapeCasts.Vertex(s));
                 break;
             default:
@@ -55,7 +55,7 @@ internal static class ToolShapeTool
     /// <exception cref="ProgramErrorException">The shape is not a vertex.</exception>
     public static Point3D Pnt(in Shape s)
     {
-        if (s.Type != ShapeType.Vertex)
+        if (s.Type != ShapeKind.Vertex)
         {
             throw new ProgramErrorException("TopOpeBRepTool_ShapeTool::Pnt");
         }
@@ -234,7 +234,7 @@ internal static class ToolShapeTool
         if (brepclosed)
         {
             int n = 0;
-            for (Explorer x = new(f, ShapeType.Edge); x.More(); x.Next())
+            for (Explorer x = new(f, ShapeKind.Edge); x.More(); x.Next())
             {
                 if (x.Current().IsSame(e))
                 {
@@ -364,20 +364,20 @@ internal static class ToolShapeTool
             }
         }
 
-        ShapeType t1 = s1.Type, t2 = s2.Type;
-        if ((t1 == ShapeType.Solid) && (t2 == ShapeType.Solid))
+        ShapeKind t1 = s1.Type, t2 = s2.Type;
+        if ((t1 == ShapeKind.Solid) && (t2 == ShapeKind.Solid))
         {
             so = true;
         }
-        else if ((t1 == ShapeType.Face) && (t2 == ShapeType.Face))
+        else if ((t1 == ShapeKind.Face) && (t2 == ShapeKind.Face))
         {
             so = FacesSameOriented(s1, s2);
         }
-        else if ((t1 == ShapeType.Edge) && (t2 == ShapeType.Edge))
+        else if ((t1 == ShapeKind.Edge) && (t2 == ShapeKind.Edge))
         {
             so = EdgesSameOriented(s1, s2);
         }
-        else if ((t1 == ShapeType.Vertex) && (t2 == ShapeType.Vertex))
+        else if ((t1 == ShapeKind.Vertex) && (t2 == ShapeKind.Vertex))
         {
             Orientation o1 = s1.Orientation;
             Orientation o2 = s2.Orientation;
@@ -413,13 +413,13 @@ internal static class ToolShapeTool
             double v1 = s1.FirstVParameter();
             s1.D1(u1, v1, out Point3D p1, out Vector3D d1u, out Vector3D d1v);
             _ = p1;
-            Vector3D n1 = d1u.Crossed(d1v);
+            Vector3D n1 = d1u.Cross(d1v);
 
             double u2 = s2.FirstUParameter();
             double v2 = s2.FirstVParameter();
             s2.D1(u2, v2, out Point3D p2, out Vector3D d2u, out Vector3D d2v);
             _ = p2;
-            Vector3D n2 = d2u.Crossed(d2v);
+            Vector3D n2 = d2u.Cross(d2v);
 
             double d = n1.Dot(n2);
             so = (d > 0.0);
@@ -431,7 +431,7 @@ internal static class ToolShapeTool
             double u1 = 0.0;
             double v1 = 0.0;
             s1.D1(u1, v1, out Point3D p1, out Vector3D d1u, out Vector3D d1v);
-            Vector3D n1 = d1u.Crossed(d1v);
+            Vector3D n1 = d1u.Cross(d1v);
 
             Surface hs2 = s2.GeomSurfaceTransformed()!;
             Point2D p22d = new();
@@ -446,7 +446,7 @@ internal static class ToolShapeTool
             double v2 = p22d.Y;
             s2.D1(u2, v2, out Point3D p2, out Vector3D d2u, out Vector3D d2v);
             _ = p2;
-            Vector3D n2 = d2u.Crossed(d2v);
+            Vector3D n2 = d2u.Cross(d2v);
 
             double d = n1.Dot(n2);
             so = (d > 0.0);

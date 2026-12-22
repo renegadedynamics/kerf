@@ -95,7 +95,7 @@ internal sealed class MakePrism : Form
         _fShape.Nullify();
         _lShape.Nullify();
         Explorer exp = new();
-        for (exp.Init(_sbase, ShapeType.Face); exp.More(); exp.Next())
+        for (exp.Init(_sbase, ShapeKind.Face); exp.More(); exp.Next())
         {
             NCollection_List<Shape> thelist = new();
             _map[exp.Current()] = thelist;
@@ -110,7 +110,7 @@ internal sealed class MakePrism : Form
     {
         using WorkingOverlay.Scope scope = EnterWork(); // Kerf: the working overlay (unit 10H5)
         Explorer exp = new();
-        for (exp.Init(_sbase, ShapeType.Face); exp.More(); exp.Next())
+        for (exp.Init(_sbase, ShapeKind.Face); exp.More(); exp.Next())
         {
             if (exp.Current().IsSame(f))
             {
@@ -122,7 +122,7 @@ internal sealed class MakePrism : Form
             throw new ConstructionErrorException();
         }
 
-        for (exp.Init(_pbase, ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(_pbase, ShapeKind.Edge); exp.More(); exp.Next())
         {
             if (exp.Current().IsSame(e))
             {
@@ -184,14 +184,14 @@ internal sealed class MakePrism : Form
         // try to detect the faces of gluing
         // in case if the top of the prism is tangent to the initial shape
 
-        if (!_skface.IsNull || _slface.Count != 0)
+        if (!_skface.IsDefault || _slface.Count != 0)
         {
-            if (_lShape.Type == ShapeType.Wire)
+            if (_lShape.Type == ShapeKind.Wire)
             {
-                Explorer ex1 = new(vraiPrism, ShapeType.Face);
+                Explorer ex1 = new(vraiPrism, ShapeKind.Face);
                 for (; ex1.More(); ex1.Next())
                 {
-                    Explorer ex2 = new(ex1.Current(), ShapeType.Wire);
+                    Explorer ex2 = new(ex1.Current(), ShapeKind.Wire);
                     for (; ex2.More(); ex2.Next())
                     {
                         if (ex2.Current().IsSame(_lShape))
@@ -208,7 +208,7 @@ internal sealed class MakePrism : Form
                 }
             }
 
-            Explorer exp = new(_sbase, ShapeType.Face);
+            Explorer exp = new(_sbase, ShapeKind.Face);
             for (; exp.More(); exp.Next())
             {
                 Face ff = ShapeCasts.Face(exp.Current());
@@ -264,11 +264,11 @@ internal sealed class MakePrism : Form
     public void Perform(in Shape until)
     {
         using WorkingOverlay.Scope scope = EnterWork(); // Kerf: the working overlay (unit 10H5)
-        if (until.IsNull)
+        if (until.IsDefault)
         {
             throw new ConstructionErrorException();
         }
-        Explorer exp = new(until, ShapeType.Face);
+        Explorer exp = new(until, ShapeKind.Face);
         if (!exp.More())
         {
             throw new ConstructionErrorException();
@@ -332,14 +332,14 @@ internal sealed class MakePrism : Form
                 BrepBuilder b = new();
                 b.MakeCompound(ref comp);
                 Solid s = global::Kerf.Engine.Features.BRepFeat.Tool(_sUntil, fUntil, or);
-                if (!s.IsNull)
+                if (!s.IsDefault)
                 {
                     b.Add(comp, s);
                 }
                 Cut trP = new(vraiPrism, comp);
                 UpdateDescendants(trP, trP.InternalShape(), false);
                 //
-                Explorer ex = new(trP.InternalShape(), ShapeType.Solid);
+                Explorer ex = new(trP.InternalShape(), ShapeKind.Solid);
                 Shape cutsh = ex.Current();
                 if (_fuse && !_justFeat)
                 {
@@ -369,12 +369,12 @@ internal sealed class MakePrism : Form
     public void Perform(in Shape From, in Shape until)
     {
         using WorkingOverlay.Scope scope = EnterWork(); // Kerf: the working overlay (unit 10H5)
-        if (From.IsNull || until.IsNull)
+        if (From.IsDefault || until.IsDefault)
         {
             throw new ConstructionErrorException();
         }
 
-        if (!_skface.IsNull)
+        if (!_skface.IsDefault)
         {
             if (From.IsSame(_skface))
             {
@@ -400,12 +400,12 @@ internal sealed class MakePrism : Form
         _perfSelection = PerfSelection.SelectionFU;
         PerfSelectionValid();
 
-        Explorer exp = new(From, ShapeType.Face);
+        Explorer exp = new(From, ShapeKind.Face);
         if (!exp.More())
         {
             throw new ConstructionErrorException();
         }
-        exp.Init(until, ShapeType.Face);
+        exp.Init(until, ShapeKind.Face);
         if (!exp.More())
         {
             throw new ConstructionErrorException();
@@ -521,7 +521,7 @@ internal sealed class MakePrism : Form
             //
             NCollection_List<Shape> lTools = new();
             Solid s = global::Kerf.Engine.Features.BRepFeat.Tool(_sUntil, fUntil, orU);
-            if (!s.IsNull)
+            if (!s.IsDefault)
             {
                 lTools.Append(s);
             }
@@ -531,7 +531,7 @@ internal sealed class MakePrism : Form
                 return;
             }
             Solid ss = global::Kerf.Engine.Features.BRepFeat.Tool(_sFrom, fFrom, orF);
-            if (!ss.IsNull)
+            if (!ss.IsDefault)
             {
                 lTools.Append(ss);
             }
@@ -617,18 +617,18 @@ internal sealed class MakePrism : Form
     public void PerformFromEnd(in Shape until)
     {
         using WorkingOverlay.Scope scope = EnterWork(); // Kerf: the working overlay (unit 10H5)
-        if (until.IsNull)
+        if (until.IsDefault)
         {
             throw new ConstructionErrorException();
         }
-        if (!_skface.IsNull && until.IsSame(_skface))
+        if (!_skface.IsDefault && until.IsSame(_skface))
         {
             _dir = _dir.Reversed();
             PerformUntilEnd();
             return;
         }
         Explorer exp = new();
-        exp.Init(until, ShapeType.Face);
+        exp.Init(until, ShapeKind.Face);
         if (!exp.More())
         {
             throw new ConstructionErrorException();
@@ -697,7 +697,7 @@ internal sealed class MakePrism : Form
 
             NCollection_List<Shape> lTools = new();
             Solid sol = global::Kerf.Engine.Features.BRepFeat.Tool(_sUntil, fUntil, orU);
-            if (!sol.IsNull)
+            if (!sol.IsDefault)
             {
                 lTools.Append(sol);
             }
@@ -708,7 +708,7 @@ internal sealed class MakePrism : Form
             }
 
             Solid sol1 = global::Kerf.Engine.Features.BRepFeat.Tool(_sFrom, fFrom, orF);
-            if (!sol1.IsNull)
+            if (!sol1.IsDefault)
             {
                 lTools.Append(sol1);
             }
@@ -804,7 +804,7 @@ internal sealed class MakePrism : Form
         using WorkingOverlay.Scope scope = EnterWork(); // Kerf: the working overlay (unit 10H5)
         // Kerf: each of the two first calls returns, as OCCT does since 3f3d32d9f3; in 8.0.1 a null Until went on
         // and threw below, and a zero length went on and built the prism again with the length 0
-        if (until.IsNull)
+        if (until.IsDefault)
         {
             Perform(length);
             return;
@@ -814,7 +814,7 @@ internal sealed class MakePrism : Form
             Perform(until);
             return;
         }
-        Explorer exp = new(until, ShapeType.Face);
+        Explorer exp = new(until, ShapeKind.Face);
         if (!exp.More())
         {
             throw new ConstructionErrorException();
@@ -872,7 +872,7 @@ internal sealed class MakePrism : Form
                 BrepBuilder b = new();
                 b.MakeCompound(ref comp);
                 Solid s = global::Kerf.Engine.Features.BRepFeat.Tool(_sUntil, fUntil, or);
-                if (!s.IsNull)
+                if (!s.IsDefault)
                 {
                     b.Add(comp, s);
                 }
@@ -921,15 +921,15 @@ internal sealed class MakePrism : Form
         Box box = new();
         Bounds.Add(sbase, ref box);
         Bounds.Add(skface, ref box);
-        if (!sFrom.IsNull)
+        if (!sFrom.IsDefault)
         {
             bool facRevolInfini = false;
             Explorer exp = new();
-            exp.Init(sFrom, ShapeType.Edge);
+            exp.Init(sFrom, ShapeKind.Edge);
             for (; exp.More(); exp.Next())
             {
                 Explorer exp1 = new();
-                exp1.Init(exp.Current(), ShapeType.Vertex);
+                exp1.Init(exp.Current(), ShapeKind.Vertex);
                 if (!exp1.More())
                 {
                     facRevolInfini = true;
@@ -941,15 +941,15 @@ internal sealed class MakePrism : Form
                 Bounds.Add(sFrom, ref box);
             }
         }
-        if (!sUntil.IsNull)
+        if (!sUntil.IsDefault)
         {
             bool facRevolInfini = false;
             Explorer exp = new();
-            exp.Init(sUntil, ShapeType.Edge);
+            exp.Init(sUntil, ShapeKind.Edge);
             for (; exp.More(); exp.Next())
             {
                 Explorer exp1 = new();
-                exp1.Init(exp.Current(), ShapeType.Vertex);
+                exp1.Init(exp.Current(), ShapeKind.Vertex);
                 if (!exp1.More())
                 {
                     facRevolInfini = true;
@@ -1008,31 +1008,31 @@ internal sealed class MakePrism : Form
                                Dictionary<Shape, NCollection_List<Shape>> map,
                                ref Shape fShape, ref Shape lShape)
     {
-        Explorer exp = new(p.InternalFirstShape(), ShapeType.Wire);
+        Explorer exp = new(p.InternalFirstShape(), ShapeKind.Wire);
         if (exp.More())
         {
             fShape = exp.Current();
             NCollection_List<Shape> thelist2 = new();
             map[fShape] = thelist2;
-            for (exp.Init(p.InternalFirstShape(), ShapeType.Face); exp.More(); exp.Next())
+            for (exp.Init(p.InternalFirstShape(), ShapeKind.Face); exp.More(); exp.Next())
             {
                 map.GetValue(fShape).Append(exp.Current());
             }
         }
 
-        exp.Init(p.InternalLastShape(), ShapeType.Wire);
+        exp.Init(p.InternalLastShape(), ShapeKind.Wire);
         if (exp.More())
         {
             lShape = exp.Current();
             NCollection_List<Shape> thelist3 = new();
             map[lShape] = thelist3;
-            for (exp.Init(p.InternalLastShape(), ShapeType.Face); exp.More(); exp.Next())
+            for (exp.Init(p.InternalLastShape(), ShapeKind.Face); exp.More(); exp.Next())
             {
                 map.GetValue(lShape).Append(exp.Current());
             }
         }
 
-        for (exp.Init(b, ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(b, ShapeKind.Edge); exp.More(); exp.Next())
         {
             if (!map.ContainsKey(exp.Current()))
             {
@@ -1059,7 +1059,7 @@ internal sealed class MakePrism : Form
 
     private static bool ToFuse(in Face f1, in Face f2)
     {
-        if (f1.IsNull || f2.IsNull)
+        if (f1.IsDefault || f2.IsDefault)
         {
             return false;
         }
@@ -1095,14 +1095,14 @@ internal sealed class MakePrism : Form
             // apply locations
             if (!loc1.IsIdentity)
             {
-                pl1 = pl1.Transformed(loc1.Transformation);
+                pl1 = pl1.Transformed(loc1.Transform);
             }
             if (!loc2.IsIdentity)
             {
-                pl2 = pl2.Transformed(loc2.Transformation);
+                pl2 = pl2.Transformed(loc2.Transform);
             }
 
-            if (pl1.Position.IsCoplanar(pl2.Position, tollin, tolang))
+            if (pl1.CoordinateSystem.IsCoplanar(pl2.CoordinateSystem, tollin, tolang))
             {
                 valRet = true;
             }

@@ -10,7 +10,7 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -49,7 +49,7 @@ public class ShapeFixTests
         aSnap.AssertUnchanged(aBox);
         Assert.True(aRes.TShape()!.IsFrozen);
         Assert.True(new Analyzer(aRes).IsValid());
-        for (var anExp = new Explorer(aRes, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aRes, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Assert.True(Tool.SameParameter(ShapeCasts.Edge(anExp.Current())));
         }
@@ -113,7 +113,7 @@ public class ShapeFixTests
         aSnap.AssertUnchanged(aC);
         Assert.True(aRes.TShape()!.IsFrozen);
         // each edge now starts on its own curve's end, with a tight vertex
-        for (var anExp = new Explorer(aRes, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aRes, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Edge anE = ShapeCasts.Edge(anExp.Current());
             Curve3D aCrv = Tool.Curve(anE, out double f, out _)!;
@@ -122,7 +122,7 @@ public class ShapeFixTests
             Assert.True(Tool.Tolerance(aV) < 1e-6);
         }
         // the context answers for the caller's edges
-        for (var anExp = new Explorer(aC, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aC, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Assert.True(aContext.IsRecorded(anExp.Current()));
         }
@@ -144,7 +144,7 @@ public class ShapeFixTests
         var aContext = new ReShapeBuilder();
         Assert.True(ShapeFixFixer.FixVertexPosition(ref aC, 0.1, aContext));
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(aC, ShapeType.Vertex, aMap);
+        Exploration.MapShapes(aC, ShapeKind.Vertex, aMap);
         Assert.Equal(4, aMap.Count);
     }
 }

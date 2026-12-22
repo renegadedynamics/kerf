@@ -36,7 +36,7 @@ public abstract class ElementarySurface : Surface
     internal void SetLocation(in Point3D loc)
     {
         CheckMutable();
-        _pos = _pos.WithLocation(loc);
+        _pos = _pos.WithOrigin(loc);
     }
 
     internal void SetPosition(in CoordinateSystem ax3)
@@ -54,18 +54,18 @@ public abstract class ElementarySurface : Surface
     }
 
     /// <summary>A copy whose local coordinate system is located at theLoc.</summary>
-    public ElementarySurface WithLocation(in Point3D location)
+    public ElementarySurface WithOrigin(in Point3D origin)
     {
         ElementarySurface copy = (ElementarySurface)Copy();
-        copy.SetLocation(location);
+        copy.SetLocation(origin);
         return copy;
     }
 
     /// <summary>A copy with the local coordinate system theAx3.</summary>
-    public ElementarySurface WithPosition(in CoordinateSystem position)
+    public ElementarySurface WithCoordinateSystem(in CoordinateSystem coordinateSystem)
     {
         ElementarySurface copy = (ElementarySurface)Copy();
-        copy.SetPosition(position);
+        copy.SetPosition(coordinateSystem);
         return copy;
     }
 
@@ -73,10 +73,10 @@ public abstract class ElementarySurface : Surface
     public Axis3D Axis => _pos.Axis;
 
     /// <summary>The origin of the local coordinate system.</summary>
-    public Point3D Location => _pos.Location;
+    public Point3D Origin => _pos.Origin;
 
     /// <summary>The local coordinate system.</summary>
-    public CoordinateSystem Position => _pos;
+    public CoordinateSystem CoordinateSystem => _pos;
 
     /// <summary>Reverses the U direction (reverses the Y direction of the local coordinate system).</summary>
     protected internal override void UReverse()

@@ -27,13 +27,13 @@ public class ShortPieceTests
     private static double SpanOf(Edge edge)
     {
         Assert.True(edge.TryGetCurve(out _, out var range));
-        return range.Max - range.Min;
+        return range.Maximum - range.Minimum;
     }
 
     private static void AssertTooShort<T>(Result<T> result, string what)
     {
         Assert.False(result.IsSuccess, $"{what}: a piece below the kernel's resolution was built");
-        Assert.Equal(ShapeFactory.PieceTooShort, result.Error!.Code);
+        Assert.Equal(ConstructionDiagnostics.PieceTooShort, result.Error!.Code);
     }
 
     [Fact]
@@ -41,11 +41,11 @@ public class ShortPieceTests
     {
         foreach (double r in Radii)
         {
-            var circle = new Circle3D(Frame3D.World, r);
+            var circle = new Circle3D(Frame3D.XY, r);
             foreach (double span in TooShort)
                 foreach (var (where, start) in Starts(span))
                 {
-                    AssertTooShort(Edge.Arc(circle, start, start + span), $"R {r}, span {span}, {where}");
+                    AssertTooShort(Edge.Arc(circle, Angle.FromRadians(start), Angle.FromRadians(start + span)), $"R {r}, span {span}, {where}");
                     AssertTooShort(Edge.FromCurve(new CircleCurve3D(circle), new Interval(start, start + span)), $"R {r}, span {span}, {where}, from the curve");
                 }
         }
@@ -56,11 +56,11 @@ public class ShortPieceTests
     {
         foreach (double r in Radii)
         {
-            var circle = new Circle3D(Frame3D.World, r);
+            var circle = new Circle3D(Frame3D.XY, r);
             foreach (double span in Resolved)
                 foreach (var (where, start) in Starts(span))
                 {
-                    var edge = Edge.Arc(circle, start, start + span);
+                    var edge = Edge.Arc(circle, Angle.FromRadians(start), Angle.FromRadians(start + span));
                     Assert.True(edge.IsSuccess, $"R {r}, span {span}, {where}: {edge.Error?.Message}");
                     Assert.Equal(span, SpanOf(edge.Value), 1e-14);
                 }
@@ -73,11 +73,11 @@ public class ShortPieceTests
     {
         foreach (double r in Radii)
         {
-            var circle = new Circle3D(Frame3D.World, r);
+            var circle = new Circle3D(Frame3D.XY, r);
             foreach (double gap in TooShort.Concat(Resolved))
                 foreach (var (where, start) in Starts(gap))
                 {
-                    var edge = Edge.Arc(circle, start, start + 2 * Math.PI - gap);
+                    var edge = Edge.Arc(circle, Angle.FromRadians(start), Angle.FromRadians(start + 2 * Math.PI - gap));
                     Assert.True(edge.IsSuccess, $"R {r}, gap {gap}, {where}: {edge.Error?.Message}");
                     Assert.Equal(2 * Math.PI - gap, SpanOf(edge.Value), 1e-14);
                 }
@@ -88,10 +88,10 @@ public class ShortPieceTests
     [Fact]
     public void An_empty_range_or_a_whole_turn_is_still_the_whole_circle()
     {
-        var circle = new Circle3D(Frame3D.World, 2);
+        var circle = new Circle3D(Frame3D.XY, 2);
         foreach (var (a, b) in new[] { (0.0, 2 * Math.PI), (1.0, 1.0), (0.3, 0.3 + 2 * Math.PI), (-1.0, -1.0 + 2 * Math.PI) })
         {
-            var edge = Edge.Arc(circle, a, b);
+            var edge = Edge.Arc(circle, Angle.FromRadians(a), Angle.FromRadians(b));
             Assert.True(edge.IsSuccess);
             Assert.Equal(2 * Math.PI, SpanOf(edge.Value), 1e-14);
             Assert.Single(edge.Value.AllVertices());
@@ -101,7 +101,7 @@ public class ShortPieceTests
     [Fact]
     public void Other_periodic_curves_refuse_a_piece_too_short()
     {
-        var ellipse = new EllipseCurve3D(Frame3D.World, 3, 1);
+        var ellipse = new EllipseCurve3D(Frame3D.XY, 3, 1);
         // A closed cubic B-spline through six poles, periodic over [0, 6]
         Point3D[] poles = [new(2, 0, 0), new(1, 2, 0), new(-1, 2, 0), new(-2, 0, 0), new(-1, -2, 0), new(1, -2, 0)];
         var spline = new BSplineCurve3D(poles, [0, 1, 2, 3, 4, 5, 6], [1, 1, 1, 1, 1, 1, 1], 3, periodic: true);
@@ -124,7 +124,7 @@ public class ShortPieceTests
     [Fact]
     public void A_piece_of_a_curve_on_a_surface_too_short_is_refused()
     {
-        var plane = new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.World)));
+        var plane = new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY)));
         var circle = new CircleCurve2D(Frame2D.World, 1e3);
         AssertTooShort(Edge.FromCurve(circle, plane, new Interval(0, 5e-10)), "a circle on a plane");
         AssertTooShort(Edge.FromCurve(circle, plane, new Interval(2 * Math.PI - 5e-10, 2 * Math.PI)), "a circle on a plane, at the seam");
@@ -144,7 +144,7 @@ public class ShortPieceTests
             var narrow = Face.FromSurface(cylinder, (new Interval(0, 2e-9), new Interval(0, 1)));
             Assert.True(narrow.IsSuccess, narrow.Error?.Message);
             // The narrow strip, r × 2e-9 by 1, not the whole cylinder
-            Assert.Equal(r * 2e-9, Kerf.Measurement.MeasureOperations.IntegrateArea(narrow.Value), r * 2e-9 * 1e-6);
+            Assert.Equal(r * 2e-9, Kerf.Measurement.MeasureOperations.IntegrateArea(narrow.Value).Value, r * 2e-9 * 1e-6);
         }
     }
     // Round 2. A whole turn a little over, by rounding, is the whole circle: the span asked for is judged before it is
@@ -155,15 +155,15 @@ public class ShortPieceTests
     {
         foreach (double r in new[] { 1e-3, 1, 1e6 })
         {
-            var circle = new Circle3D(Frame3D.World, r);
+            var circle = new Circle3D(Frame3D.XY, r);
             foreach (double a in new[] { 0, 0.3, -1, 2 * Math.PI })
                 foreach (double d in new[] { 1e-15, 4e-15, 1e-14, 1e-13, 1e-12, 1e-11, 1e-10, 9e-10 })
                 {
-                    var over = Edge.Arc(circle, a, a + 2 * Math.PI + d);
+                    var over = Edge.Arc(circle, Angle.FromRadians(a), Angle.FromRadians(a + 2 * Math.PI + d));
                     Assert.True(over.IsSuccess, $"R {r}, a {a}, a whole turn and {d}: {over.Error?.Message}");
                     double span = SpanOf(over.Value);
                     Assert.True(span >= 2 * Math.PI - 1e-14 && span <= 2 * Math.PI + 1e-9, $"R {r}, a {a}, a whole turn and {d}: spans {span}");
-                    var under = Edge.Arc(circle, a, a + 2 * Math.PI - d);
+                    var under = Edge.Arc(circle, Angle.FromRadians(a), Angle.FromRadians(a + 2 * Math.PI - d));
                     Assert.True(under.IsSuccess, $"R {r}, a {a}, a whole turn less {d}: {under.Error?.Message}");
                     // The piece asked for, within rounding (a + 2π − 1e-15 may round to a + 2π)
                     double left = SpanOf(under.Value);
@@ -175,7 +175,7 @@ public class ShortPieceTests
         {
             var face = Face.FromSurface(cylinder, (new Interval(a, b), new Interval(0, 1)));
             Assert.True(face.IsSuccess, face.Error?.Message);
-            Assert.Equal(2 * Math.PI, Kerf.Measurement.MeasureOperations.IntegrateArea(face.Value), 1e-6);
+            Assert.Equal(2 * Math.PI, Kerf.Measurement.MeasureOperations.IntegrateArea(face.Value).Value, 1e-6);
         }
     }
 
@@ -184,12 +184,12 @@ public class ShortPieceTests
     [Fact]
     public void A_trimmed_whole_turn_from_large_angles_is_the_whole_circle()
     {
-        var circle = new CircleCurve3D(new Circle3D(Frame3D.World, 2));
+        var circle = new CircleCurve3D(new Circle3D(Frame3D.XY, 2));
         foreach (double a in new[] { 0.1, 1000.1, 1e5 + 0.1, 1e6 + 0.1 })
         {
             var edge = Edge.FromCurve(new TrimmedCurve3D(circle, a, a + 2 * Math.PI));
             Assert.True(edge.IsSuccess, $"from {a}: {edge.Error?.Message}");
-            Assert.Equal(4 * Math.PI, Kerf.Measurement.MeasureOperations.IntegrateLength(edge.Value), 1e-6);
+            Assert.Equal(4 * Math.PI, Kerf.Measurement.MeasureOperations.IntegrateLength(edge.Value).Value, 1e-6);
             Assert.True(Edge.FromCurve(circle, new Interval(a, a + 2 * Math.PI)).IsSuccess, $"from {a}");
         }
     }
@@ -199,12 +199,12 @@ public class ShortPieceTests
     [Fact]
     public void A_short_piece_at_large_parameters_is_refused()
     {
-        var circle = new Circle3D(Frame3D.World, 1);
+        var circle = new Circle3D(Frame3D.XY, 1);
         foreach (var (k, s) in new[] { (1e5, 3e-10), (1e5, 5e-10), (1e6, 5e-10), (1e6, 1e-9) })
         {
             double a = k * 2 * Math.PI, b = a + s;
             Assert.True(b > a && b - a < 1e-9, $"k {k}, s {s}: {b - a}");
-            AssertTooShort(Edge.Arc(circle, a, b), $"k {k}, s {s}");
+            AssertTooShort(Edge.Arc(circle, Angle.FromRadians(a), Angle.FromRadians(b)), $"k {k}, s {s}");
             AssertTooShort(Edge.FromCurve(new TrimmedCurve3D(new CircleCurve3D(circle), a, b)), $"k {k}, s {s}, trimmed");
         }
         // Bringing a trim one unit in the last place short of 42 turns into the period took its 5.7e-14 below the
@@ -216,8 +216,8 @@ public class ShortPieceTests
         AssertTooShort(Edge.FromCurve(sliver), "one unit in the last place short of 42 turns, trimmed");
         // Longer than the limit, the piece; the same parameter twice, the whole circle, as ever
         double far = 1e6 * 2 * Math.PI;
-        Assert.InRange(SpanOf(Edge.Arc(circle, far, far + 5e-9).Value), 4e-9, 6e-9);
-        Assert.Equal(2 * Math.PI, SpanOf(Edge.Arc(circle, far, far).Value), 1e-9);
+        Assert.InRange(SpanOf(Edge.Arc(circle, Angle.FromRadians(far), Angle.FromRadians(far + 5e-9)).Value), 4e-9, 6e-9);
+        Assert.Equal(2 * Math.PI, SpanOf(Edge.Arc(circle, Angle.FromRadians(far), Angle.FromRadians(far)).Value), 1e-9);
     }
     // Round 3: with a period far from 2π the band of nothing was the period's, 2 units in its last place, wider than the
     // limit above about 4.2e6: on a periodic spline of period 1e7, spans of 5e-10 and 9e-10 at 0 were the whole curve.

@@ -73,7 +73,7 @@ public class GeomFill_BSplineCurves_Test
     public void OCC28131_FillSurfaceFromBezierAndInterpolatedCurves()
     {
         Shape aFace = createOCC28131Face();
-        Assert.False(aFace.IsNull);
+        Assert.False(aFace.IsDefault);
         Assert.True(new Analyzer(aFace).IsValid());
     }
 }

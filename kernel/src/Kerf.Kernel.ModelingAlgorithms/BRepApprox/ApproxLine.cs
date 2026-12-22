@@ -47,15 +47,15 @@ internal class ApproxLine : Transient, IWLine<ApproxLine>
     {
         if (_curveXYZ is not null)
         {
-            return (_curveXYZ.PoleCount);
+            return (_curveXYZ.ControlPointCount);
         }
         if (_curveUV1 is not null)
         {
-            return (_curveUV1.PoleCount);
+            return (_curveUV1.ControlPointCount);
         }
         if (_curveUV2 is not null)
         {
-            return (_curveUV2.PoleCount);
+            return (_curveUV2.ControlPointCount);
         }
         return (_lineOn2S!.PointCount);
     }

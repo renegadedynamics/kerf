@@ -64,7 +64,7 @@ public class BRepMesh_BaseMeshAlgoTest
 
         for (int i = 1; i <= theTri.NodeCount; ++i)
         {
-            Point3D aPoint = theTri.Node(i).Transformed(theLoc.Transformation);
+            Point3D aPoint = theTri.Node(i).Transformed(theLoc.Transform);
             if (Math.Abs(aPoint.X) > aMaxValidCoord || Math.Abs(aPoint.Y) > aMaxValidCoord
                 || Math.Abs(aPoint.Z) > aMaxValidCoord)
             {
@@ -96,8 +96,8 @@ public class BRepMesh_BaseMeshAlgoTest
 
         for (int i = 1; i <= theTri.NodeCount; ++i)
         {
-            Point3D aNode = theTri.Node(i).Transformed(theLoc.Transformation);
-            double aDist2 = thePoint.SquareDistanceTo(aNode);
+            Point3D aNode = theTri.Node(i).Transformed(theLoc.Transform);
+            double aDist2 = thePoint.DistanceSquaredTo(aNode);
             if (aDist2 < aMinDistSq)
             {
                 aMinDistSq = aDist2;
@@ -123,7 +123,7 @@ public class BRepMesh_BaseMeshAlgoTest
         for (int i = 0; i < 3; ++i)
         {
             Vertex aVertex = addInternalVertexToFace(ref aFace, aInternalPts[i]);
-            Assert.False(aVertex.IsNull, $"Failed to add internal vertex {i}");
+            Assert.False(aVertex.IsDefault, $"Failed to add internal vertex {i}");
         }
 
         // Mesh with internal vertices mode enabled
@@ -173,7 +173,7 @@ public class BRepMesh_BaseMeshAlgoTest
                 Point3D aPt = new(aX, aY, 0.0);
                 anInternalPts.Add(aPt);
                 Vertex aVertex = addInternalVertexToFace(ref aFace, aPt);
-                Assert.False(aVertex.IsNull, $"Failed to add internal vertex at ({aX}, {aY})");
+                Assert.False(aVertex.IsDefault, $"Failed to add internal vertex at ({aX}, {aY})");
             }
         }
 
@@ -212,7 +212,7 @@ public class BRepMesh_BaseMeshAlgoTest
 
         Point3D aInternalPt = new(50.0, 25.0, 0.0);
         Vertex aVertex = addInternalVertexToFace(ref aFace, aInternalPt);
-        Assert.False(aVertex.IsNull, "Failed to add internal vertex");
+        Assert.False(aVertex.IsDefault, "Failed to add internal vertex");
 
         // Mesh with internal vertices mode DISABLED
         ToolParameters aParams = new() { Deflection = 1.0, Angle = 0.5, InternalVerticesMode = false };

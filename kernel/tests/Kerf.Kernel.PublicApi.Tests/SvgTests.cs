@@ -60,7 +60,7 @@ public class SvgTests
     public void A_page_size_fits_the_drawing_inside_the_margins()
     {
         LineDrawing drawing = Fixtures.Box().ProjectLines(Camera.Top).Value; // 10 × 20
-        var options = new SvgOptions { PageWidth = 210, PageHeight = 297, Margin = 10, Unit = SvgUnit.Millimetre };
+        var options = new SvgOptions { PageWidth = 210, PageHeight = 297, Margin = 10, Unit = SvgUnit.Millimeter };
         XDocument svg = XDocument.Parse(Svg.WriteToString(drawing, options));
         Assert.Equal("210mm", (string?)svg.Root!.Attribute("width"));
         Assert.Equal("0 0 210 297", (string?)svg.Root!.Attribute("viewBox"));
@@ -92,7 +92,7 @@ public class SvgTests
             new DrawnEdge(arc, LineKind.Smooth, true, default),
             new DrawnEdge(circle, LineKind.Sharp, false, default),
             new DrawnEdge(cubic, LineKind.Outline, true, default),
-            new DrawnEdge(quadratic, LineKind.Sewn, true, default),
+            new DrawnEdge(quadratic, LineKind.Seam, true, default),
             new DrawnEdge(rational, LineKind.IsoLine, true, default),
         ]);
     }
@@ -167,7 +167,7 @@ public class SvgTests
         var stream = new MemoryStream([], writable: false);
         Result written = Svg.Write(SvgTests.HandDrawing(), stream);
         Assert.False(written.IsSuccess);
-        Assert.Equal(Svg.WriteFailed, written.Error!.Code);
+        Assert.Equal(DrawingDiagnostics.SvgWriteFailed, written.Error!.Code);
         KernelAssert.Throws<ArgumentNullException>(() => Svg.WriteToString(null!));
     }
 }

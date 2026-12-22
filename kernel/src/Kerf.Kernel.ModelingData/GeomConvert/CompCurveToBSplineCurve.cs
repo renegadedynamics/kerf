@@ -151,7 +151,7 @@ internal sealed class CompCurveToBSplineCurve
         double l1, l2;
         int ii, jj;
         double ratio = 1, ratio1, ratio2, delta1, delta2;
-        int nbP1 = firstCurve.PoleCount, nbP2 = secondCurve.PoleCount;
+        int nbP1 = firstCurve.ControlPointCount, nbP2 = secondCurve.ControlPointCount;
         int nbK1 = firstCurve.KnotCount, nbK2 = secondCurve.KnotCount;
         NCollection_Array1<double> noeuds = new(1, nbK1 + nbK2 - 1);
         NCollection_Array1<Point3D> poles = new(1, nbP1 + nbP2 - 1);

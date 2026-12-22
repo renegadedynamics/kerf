@@ -128,7 +128,7 @@ internal sealed class AnalyticLin2dTanObl
                 //   =============================
                 Xy xy = new(Math.Cos(theAngle) * cosa - Math.Sin(theAngle) * sina,
                                Math.Cos(theAngle) * sina + Math.Sin(theAngle) * cosa);
-                _pnttg1sol[1] = new Point2D(c1.Location.XY() + r1 * new Xy(xy.Y(), -xy.X()));
+                _pnttg1sol[1] = new Point2D(c1.Origin.XY() + r1 * new Xy(xy.Y(), -xy.X()));
                 _linsol[1] = new Line2D(_pnttg1sol[1], new Direction2D(xy));
                 //     ===============================================
                 _qualifier1[1] = qualified1.Qualifier();
@@ -140,7 +140,7 @@ internal sealed class AnalyticLin2dTanObl
                 //   ================================
                 Xy xy = new(Math.Cos(theAngle) * cosa - Math.Sin(theAngle) * sina,
                                Math.Cos(theAngle) * sina + Math.Sin(theAngle) * cosa);
-                _pnttg1sol[1] = new Point2D(c1.Location.XY() + r1 * new Xy(-xy.Y(), xy.X()));
+                _pnttg1sol[1] = new Point2D(c1.Origin.XY() + r1 * new Xy(-xy.Y(), xy.X()));
                 _linsol[1] = new Line2D(_pnttg1sol[1], new Direction2D(xy));
                 //     ===============================================
                 _qualifier1[1] = qualified1.Qualifier();
@@ -152,13 +152,13 @@ internal sealed class AnalyticLin2dTanObl
                 //   ====================================
                 Xy xy = new(Math.Cos(theAngle) * cosa - Math.Sin(theAngle) * sina,
                                Math.Cos(theAngle) * sina + Math.Sin(theAngle) * cosa);
-                _pnttg1sol[1] = new Point2D(c1.Location.XY() + r1 * new Xy(xy.Y(), -xy.X()));
+                _pnttg1sol[1] = new Point2D(c1.Origin.XY() + r1 * new Xy(xy.Y(), -xy.X()));
                 _linsol[1] = new Line2D(_pnttg1sol[1], new Direction2D(xy));
                 //     ===============================================
                 _qualifier1[1] = Qualifier.Enclosing;
                 _wellDone = true;
                 _nbrSol = 1;
-                _pnttg1sol[2] = new Point2D(c1.Location.XY() + r1 * new Xy(-xy.Y(), xy.X()));
+                _pnttg1sol[2] = new Point2D(c1.Origin.XY() + r1 * new Xy(-xy.Y(), xy.X()));
                 _linsol[2] = new Line2D(_pnttg1sol[2], new Direction2D(xy));
                 //     ===============================================
                 _qualifier1[2] = Qualifier.Outside;

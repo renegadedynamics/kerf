@@ -24,7 +24,7 @@ public sealed class HyperbolaCurve3D : ConicCurve3D
     {
         _majorRadius = hyperbola.MajorRadius;
         _minorRadius = hyperbola.MinorRadius;
-        _pos = hyperbola.Position;
+        _pos = hyperbola.Frame;
     }
 
     /// <summary>A hyperbola placed by A with the given radii.</summary>
@@ -71,7 +71,7 @@ public sealed class HyperbolaCurve3D : ConicCurve3D
         CheckMutable();
         _majorRadius = h.MajorRadius;
         _minorRadius = h.MinorRadius;
-        _pos = h.Position;
+        _pos = h.Frame;
     }
 
     /// <exception cref="ConstructionErrorException">MajorRadius &lt; 0.</exception>
@@ -106,7 +106,7 @@ public sealed class HyperbolaCurve3D : ConicCurve3D
     public Hyperbola3D Hyperbola => new Hyperbola3D(_pos, _majorRadius, _minorRadius);
 
     /// <summary>-U.</summary>
-    public sealed override double ReversedParameter(double u) => (-u);
+    public sealed override double ReversedParameter(double parameter) => (-parameter);
 
     /// <summary>The first asymptote (see gp_Hypr).</summary>
     /// <exception cref="ConstructionErrorException">The major radius is 0.</exception>
@@ -216,7 +216,7 @@ public sealed class HyperbolaCurve3D : ConicCurve3D
     }
 
     /// <summary>The distance between the foci.</summary>
-    public double Focal => 2.0 * Math.Sqrt(_majorRadius * _majorRadius + _minorRadius * _minorRadius);
+    public double FocalDistance => 2.0 * Math.Sqrt(_majorRadius * _majorRadius + _minorRadius * _minorRadius);
 
     /// <summary>The focus on the positive side of the major axis.</summary>
     public Point3D Focus1
@@ -225,7 +225,7 @@ public sealed class HyperbolaCurve3D : ConicCurve3D
         {
             double c = Math.Sqrt(_majorRadius * _majorRadius + _minorRadius * _minorRadius);
             double xp, yp, zp, xd, yd, zd;
-            _pos.Location.Coord(out xp, out yp, out zp);
+            _pos.Origin.Coord(out xp, out yp, out zp);
             _pos.XDirection.Coord(out xd, out yd, out zd);
             return new Point3D(xp + c * xd, yp + c * yd, zp + c * zd);
         }
@@ -238,7 +238,7 @@ public sealed class HyperbolaCurve3D : ConicCurve3D
         {
             double c = Math.Sqrt(_majorRadius * _majorRadius + _minorRadius * _minorRadius);
             double xp, yp, zp, xd, yd, zd;
-            _pos.Location.Coord(out xp, out yp, out zp);
+            _pos.Origin.Coord(out xp, out yp, out zp);
             _pos.XDirection.Coord(out xd, out yd, out zd);
             return new Point3D(xp - c * xd, yp - c * yd, zp - c * zd);
         }
@@ -253,7 +253,7 @@ public sealed class HyperbolaCurve3D : ConicCurve3D
 
     /// <summary>The parameter of the hyperbola: b² / a.</summary>
     /// <exception cref="ConstructionErrorException">The major radius is 0.</exception>
-    public double Parameter
+    public double SemiLatusRectum
     {
         get
         {

@@ -16,7 +16,7 @@ public class InexactFitWarningTests
 {
     private static (Wire Profile, Wire Spine) Bend()
     {
-        Wire profile = Wire.FromEdges([Edge.Circle(new Circle3D(Frame3D.World, 1)).Value]).Value;
+        Wire profile = Wire.FromEdges([Edge.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value;
         Curve3D cubic = new BezierCurve3D([new Point3D(0, 0, 0), new Point3D(0, 0, 15), new Point3D(15, 15, 15), new Point3D(15, 15, 0)]);
         return (profile, Wire.FromEdges([Edge.FromCurve(cubic).Value]).Value);
     }
@@ -29,9 +29,9 @@ public class InexactFitWarningTests
         // The swept surface is OCCT's approximation, kept whatever its error, which the sweep now says where it's past the
         // tolerance asked; this one comes within it, even at 1e-9 (3.7e-10)
         var (profile, spine) = Bend();
-        Result<Built<Shape>> swept = Sweeps.Sweep(profile, spine, new SweepOptions { Tolerance = tolerance });
+        Result<ShapeWithHistory<Shape>> swept = Sweeps.Sweep(profile, spine, new SweepOptions { Tolerance = tolerance });
         Assert.True(swept.IsSuccess, swept.Error?.Message);
-        Assert.DoesNotContain(swept.Diagnostics, d => d.Code == GeometryOperations.ConversionInexact);
+        Assert.DoesNotContain(swept.Diagnostics, d => d.Code == GeometryDiagnostics.ConversionInexact);
     }
 
     [Theory]
@@ -51,7 +51,7 @@ public class InexactFitWarningTests
         Result written = Step.Write(face, stream);
         Assert.True(written.IsSuccess, written.Error?.Message);
         Assert.Empty(written.Diagnostics);
-        Face read = Assert.Single(Step.Read(new MemoryStream(stream.ToArray())).Value.ToShape().AllFaces());
+        Face read = Assert.Single(Step.Read(new MemoryStream(stream.ToArray())).Value.ToShape().Value.AllFaces());
         Assert.True(read.TryGetSurface(out Surface? back));
         double worst = 0;
         for (int i = 0; i <= 10; i++)
@@ -89,10 +89,10 @@ public class InexactFitWarningTests
         // segments, lost its bump silently, at degree 3 and then, past the sampled measure's breaks, at degree 5. Its
         // approximation's deviation is now proved, and the result warns with how far it may be off
         Edge edge = ShapeFactory.FromCurve(Bumped(degree, 0.002, 10, 0.1)).Value;
-        Result<Built<Shape>> healed = Kerf.Healing.HealingOperations.ApproximateBSplines(edge,
+        Result<ShapeWithHistory<Shape>> healed = Kerf.Healing.HealingOperations.ApproximateBSplines(edge,
             new Kerf.Healing.BSplineApproximationOptions { Tolerance3D = 0.01, MaxSegments = 4, MaxDegree = 9, CheckResult = false });
         Assert.True(healed.IsSuccess, healed.Error?.Message);
-        Diagnostic warning = Assert.Single(healed.Diagnostics, d => d.Code == GeometryOperations.ConversionInexact);
+        Diagnostic warning = Assert.Single(healed.Diagnostics, d => d.Code == GeometryDiagnostics.ConversionInexact);
         Assert.True(warning.TryGetValue("largest", out double largest) && largest > 0.05);
     }
 }

@@ -59,7 +59,7 @@ internal sealed class CustomCurve
 
         bool converted = false; //: p6
 
-        if (closed && !bSpl.IsPeriodic && bSpl.PoleCount > 3)
+        if (closed && !bSpl.IsPeriodic && bSpl.ControlPointCount > 3)
         {
             bool set = true;
             // if degree+1 at ends, first change it to 1 by rearranging knots

@@ -59,7 +59,7 @@ public class BRepFill_OffsetWireTests
         return aProps.Mass();
     }
 
-    private static int Count(in Shape theShape, ShapeType theType)
+    private static int Count(in Shape theShape, ShapeKind theType)
     {
         IndexedSet<Shape> aMap = new(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -83,17 +83,17 @@ public class BRepFill_OffsetWireTests
         Assert.False(anOW.InternalShape().TShape()!.IsFrozen);
         Shape aResult = anOW.Shape();
         Assert.True(aResult.TShape()!.IsFrozen);
-        Assert.Equal(ShapeType.Wire, aResult.Type);
+        Assert.Equal(ShapeKind.Wire, aResult.Type);
         Assert.True(aResult.ClosedFlag);
         Assert.Equal(theLength, Length(aResult), 1.0e-9);
         Assert.True(anOW.Spine().TShape()!.IsFrozen);
 
         // every edge of the square generates one parallel edge of the result
-        for (Explorer anExp = new(aFace, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(aFace, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             IReadOnlyList<Shape> aGenerated = anOW.GeneratedShapes(anExp.Current());
             Assert.Single(aGenerated);
-            Assert.Equal(ShapeType.Edge, aGenerated[0].Type);
+            Assert.Equal(ShapeKind.Edge, aGenerated[0].Type);
             Assert.True(aGenerated[0].TShape()!.IsFrozen);
         }
         Assert.Equal(aText, Text(aFace));
@@ -113,13 +113,13 @@ public class BRepFill_OffsetWireTests
         Assert.True(anOffset.IsDone);
         Shape aResult = anOffset.Shape();
         Assert.True(aResult.TShape()!.IsFrozen);
-        Assert.Equal(2, Count(aResult, ShapeType.Wire));
+        Assert.Equal(2, Count(aResult, ShapeKind.Wire));
         Assert.Equal(64 + 16 + 4 * Math.PI, Length(aResult), 1.0e-9);
 
         // too far: the parallels vanish, an empty result that is done (as natively)
         anOffset.Perform(-5.0);
         Assert.True(anOffset.IsDone);
-        Assert.Equal(0, Count(anOffset.Shape(), ShapeType.Edge));
+        Assert.Equal(0, Count(anOffset.Shape(), ShapeKind.Edge));
         Assert.Equal(aText, Text(aFace));
     }
 
@@ -163,7 +163,7 @@ public class BRepFill_OffsetWireTests
         anOffset.Perform(1.0);
         Assert.True(anOffset.IsDone);
         Shape aResult = anOffset.Shape();
-        Assert.Equal(1, Count(aResult, ShapeType.Wire));
+        Assert.Equal(1, Count(aResult, ShapeKind.Wire));
         if (theIsOpenResult)
         {
             // one open parallel, on the side of the positive offset: 10 + 10 and a quarter circle (as natively)
@@ -208,15 +208,15 @@ public class BRepFill_OffsetWireTests
         anOffset.Perform(1.0);
         Shape aResult = anOffset.Shape();
         IndexedSet<Shape> aResultEdges = new(ShapeHasher.Instance);
-        Exploration.MapShapes(aResult, ShapeType.Edge, aResultEdges);
-        for (Explorer anExp = new(aFace, ShapeType.Edge); anExp.More(); anExp.Next())
+        Exploration.MapShapes(aResult, ShapeKind.Edge, aResultEdges);
+        for (Explorer anExp = new(aFace, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             IReadOnlyList<Shape> aGenerated = anOffset.Generated(anExp.Current());
             Assert.Single(aGenerated);
             Assert.True(aResultEdges.Contains(aGenerated[0]));
         }
         // the arcs come from the vertices
-        for (Explorer anExp = new(aFace, ShapeType.Vertex); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(aFace, ShapeKind.Vertex); anExp.More(); anExp.Next())
         {
             Assert.NotEmpty(anOffset.Generated(anExp.Current()));
         }
@@ -231,7 +231,7 @@ public class BRepFill_OffsetWireTests
 
         Face aConverted = MakeWireOffset.ConvertFace(aFace, 0.1);
         Assert.True(aConverted.TShape()!.IsFrozen);
-        for (Explorer anExp = new(aConverted, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(aConverted, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             CurveKind aType = new EdgeCurveAdaptor(ShapeCasts.Edge(anExp.Current())).GetType();
             Assert.True(aType is CurveKind.Line or CurveKind.Circle, $"{aType}");
@@ -271,7 +271,7 @@ public class BRepFill_OffsetWireTests
         MakeWireOffset anOffset = new(ShapeCasts.Wire(aShape));
         anOffset.Perform(-0.075 * 32.074);
         Assert.True(anOffset.IsDone);
-        Assert.Equal(0, Count(anOffset.Shape(), ShapeType.Edge));
+        Assert.Equal(0, Count(anOffset.Shape(), ShapeKind.Edge));
     }
 
     [Fact]
@@ -295,8 +295,8 @@ public class BRepFill_OffsetWireTests
         anOffset.Perform(-0.075 * Length(aShape));
         Assert.True(anOffset.IsDone);
         Shape aResult = anOffset.Shape();
-        Assert.Equal(1, Count(aResult, ShapeType.Wire));
-        Wire aWire = ShapeCasts.Wire(new Explorer(aResult, ShapeType.Wire).Current());
+        Assert.Equal(1, Count(aResult, ShapeKind.Wire));
+        Wire aWire = ShapeCasts.Wire(new Explorer(aResult, ShapeKind.Wire).Current());
         Assert.True(global::Kerf.Engine.Topology.Brep.Tool.IsClosed(aWire));
         Assert.Equal(10.6026, Length(aResult), 1.0e-4);
         Assert.True(new global::Kerf.Engine.Healing.Checks.Analyzer(new MakeFace(aWire, true).Face()).IsValid());
@@ -328,11 +328,11 @@ public class BRepFill_OffsetWireTests
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - aBefore, 0, 1_000_000_000);
         Assert.True(anOffset.IsDone);
         Shape aResult = anOffset.Shape();
-        Assert.Equal(1, Count(aResult, ShapeType.Wire));
-        Assert.Equal(18, Count(aResult, ShapeType.Edge));
-        Assert.Equal(18, Count(aResult, ShapeType.Vertex));
+        Assert.Equal(1, Count(aResult, ShapeKind.Wire));
+        Assert.Equal(18, Count(aResult, ShapeKind.Edge));
+        Assert.Equal(18, Count(aResult, ShapeKind.Vertex));
         Assert.Equal(281.771, Length(aResult), 1.0e-3);
-        Explorer aWires = new(aResult, ShapeType.Wire);
+        Explorer aWires = new(aResult, ShapeKind.Wire);
         Assert.True(new global::Kerf.Engine.Healing.Checks.Analyzer(new MakeFace(ShapeCasts.Wire(aWires.Current()), true).Face()).IsValid());
     }
 
@@ -356,10 +356,10 @@ public class BRepFill_OffsetWireTests
         anOffset.Perform(-0.075 * Length(aShape));
         Assert.True(anOffset.IsDone);
         Shape aResult = anOffset.Shape();
-        Assert.Equal(1, Count(aResult, ShapeType.Wire));
-        Assert.Equal(15, Count(aResult, ShapeType.Edge));
+        Assert.Equal(1, Count(aResult, ShapeKind.Wire));
+        Assert.Equal(15, Count(aResult, ShapeKind.Edge));
         Assert.Equal(125.03, Length(aResult), 1.0e-2);
-        Explorer aWires = new(aResult, ShapeType.Wire);
+        Explorer aWires = new(aResult, ShapeKind.Wire);
         Assert.True(new global::Kerf.Engine.Healing.Checks.Analyzer(new MakeFace(ShapeCasts.Wire(aWires.Current()), true).Face()).IsValid());
     }
 
@@ -395,10 +395,10 @@ public class BRepFill_OffsetWireTests
         anOffset.Perform(-7);
         Assert.True(anOffset.IsDone);
         Shape aResult = anOffset.Shape();
-        Assert.Equal(1, Count(aResult, ShapeType.Wire));
-        Assert.Equal(4, Count(aResult, ShapeType.Edge));
+        Assert.Equal(1, Count(aResult, ShapeKind.Wire));
+        Assert.Equal(4, Count(aResult, ShapeKind.Edge));
         Assert.Equal(264, Length(aResult), 1.0e-5);
-        Explorer aWires = new(aResult, ShapeType.Wire);
+        Explorer aWires = new(aResult, ShapeKind.Wire);
         Assert.True(new global::Kerf.Engine.Healing.Checks.Analyzer(new MakeFace(ShapeCasts.Wire(aWires.Current()), true).Face()).IsValid());
     }
 
@@ -607,7 +607,7 @@ public class BRepFill_OffsetWireTests
                                  new MakeEdge(aVertices[2], aVertices[0]).Edge());
         MakeWireOffset anOrderedOffset = new(anOrdered.Wire());
         anOrderedOffset.Perform(-1.3157);
-        Assert.True(!anOrderedOffset.IsDone || Count(anOrderedOffset.Shape(), ShapeType.Edge) == 0);
+        Assert.True(!anOrderedOffset.IsDone || Count(anOrderedOffset.Shape(), ShapeKind.Edge) == 0);
     }
 
     // tests/bugs/modalg_4/bug745_4: a rounded pocket offset inwards by 10, its parallel 511.416 long. The middle of the
@@ -640,10 +640,10 @@ public class BRepFill_OffsetWireTests
         anOffset.Perform(theDistance);
         Assert.True(anOffset.IsDone);
         Shape aResult = anOffset.Shape();
-        Assert.False(aResult.IsNull);
+        Assert.False(aResult.IsDefault);
         Assert.True(new global::Kerf.Engine.Healing.Checks.Analyzer(aResult).IsValid());
         int aNbWires = 0;
-        for (Explorer anExp = new(aResult, ShapeType.Wire); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(aResult, ShapeKind.Wire); anExp.More(); anExp.Next())
         {
             aNbWires++;
             Assert.Equal(global::Kerf.Engine.Healing.Checks.StatusCheck.NoError,

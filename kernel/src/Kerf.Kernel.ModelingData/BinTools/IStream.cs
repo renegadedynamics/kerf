@@ -57,9 +57,9 @@ internal sealed class IStream
     public ObjectType LastType() => _lastType;
 
     /// <summary>The shape type of the last type read.</summary>
-    public ShapeType ShapeType()
+    public ShapeKind ShapeType()
     {
-        return (ShapeType)(((byte)_lastType - (byte)ObjectType.ObjectType_EndShape - 1) >> 2);
+        return (ShapeKind)(((byte)_lastType - (byte)ObjectType.ObjectType_EndShape - 1) >> 2);
     }
 
     /// <summary>The shape orientation of the last type read.</summary>

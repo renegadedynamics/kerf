@@ -63,7 +63,7 @@ internal sealed class CSIntersector
 
     public void Perform(NCollection_Sequence<Line3D> slin)
     {
-        if (_shape.IsNull || slin.Length() <= 0)
+        if (_shape.IsDefault || slin.Length() <= 0)
         {
             throw new ConstructionErrorException();
         }
@@ -74,7 +74,7 @@ internal sealed class CSIntersector
 
         double binf = RealFirst();
         double bsup = RealLast();
-        Explorer exp = new(_shape, ShapeType.Face);
+        Explorer exp = new(_shape, ShapeKind.Face);
         for (; exp.More(); exp.Next())
         {
             Face theface = ShapeCasts.Face(exp.Current());
@@ -93,7 +93,7 @@ internal sealed class CSIntersector
 
     public void Perform(NCollection_Sequence<Circle3D> scir)
     {
-        if (_shape.IsNull || scir.Length() <= 0)
+        if (_shape.IsDefault || scir.Length() <= 0)
         {
             throw new ConstructionErrorException();
         }
@@ -102,7 +102,7 @@ internal sealed class CSIntersector
         _nbelem = scir.Length();
         NewPoints();
 
-        Explorer exp = new(_shape, ShapeType.Face);
+        Explorer exp = new(_shape, ShapeKind.Face);
         CurveAdaptor hc = new();
         double binf = 0.0;
         double bsup = 2.0 * Math.PI;
@@ -126,7 +126,7 @@ internal sealed class CSIntersector
 
     public void Perform(NCollection_Sequence<Curve3D?> scur)
     {
-        if (_shape.IsNull || scur.Length() <= 0)
+        if (_shape.IsDefault || scur.Length() <= 0)
         {
             throw new ConstructionErrorException();
         }
@@ -135,7 +135,7 @@ internal sealed class CSIntersector
         _nbelem = scur.Length();
         NewPoints();
 
-        Explorer exp = new(_shape, ShapeType.Face);
+        Explorer exp = new(_shape, ShapeKind.Face);
         CurveAdaptor hc = new();
         for (; exp.More(); exp.Next())
         {

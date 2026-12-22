@@ -128,10 +128,10 @@ internal sealed class EdgeConnectFixer
     /// </summary>
     public void Add(in Shape aShape)
     {
-        for (var expw = new Explorer(aShape, ShapeType.Wire); expw.More(); expw.Next())
+        for (var expw = new Explorer(aShape, ShapeKind.Wire); expw.More(); expw.Next())
         {
             Wire theWire = ShapeCasts.Wire(expw.Current());
-            var         expe    = new Explorer(theWire, ShapeType.Edge);
+            var         expe    = new Explorer(theWire, ShapeKind.Edge);
             if (expe.More())
             {
                 // Obtain the first edge and remember it

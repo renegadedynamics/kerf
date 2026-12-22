@@ -14,7 +14,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using Kerf.Engine;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.DrawLite;
 
@@ -278,7 +278,7 @@ internal static class DBRepCommands
         for (int i = 1; i < n - 1; i++)
         {
             Shape S2 = theDI.GetShape(a[i]);
-            if (!S2.IsNull)
+            if (!S2.IsDefault)
             {
                 B.Add(C, S2);
             }
@@ -297,7 +297,7 @@ internal static class DBRepCommands
         }
 
         Shape S = theDI.GetShape(a[n == 2 ? 1 : 2]);
-        if (S.IsNull)
+        if (S.IsDefault)
         {
             return 1;
         }
@@ -319,13 +319,13 @@ internal static class DBRepCommands
         }
 
         Shape S1 = theDI.GetShape(a[1]);
-        if (S1.IsNull)
+        if (S1.IsDefault)
         {
             return 1;
         }
 
         Shape S2 = theDI.GetShape(a[2]);
-        if (S2.IsNull)
+        if (S2.IsDefault)
         {
             return 1;
         }
@@ -379,7 +379,7 @@ internal static class DBRepCommands
         }
 
         Shape S = theDI.GetShape(a[1]);
-        if (S.IsNull)
+        if (S.IsDefault)
         {
             return 0;
         }
@@ -403,22 +403,22 @@ internal static class DBRepCommands
         string aType = a[2];
         char c0 = aType.Length > 0 ? aType[0] : '\0';
         char c1 = aType.Length > 1 ? aType[1] : '\0';
-        ShapeType typ;
+        ShapeKind typ;
         switch (c0)
         {
             case 'C':
             case 'c':
-                typ = c1 is 'd' or 'D' ? global::Kerf.Topology.ShapeType.Compound : ShapeType.CompSolid;
+                typ = c1 is 'd' or 'D' ? global::Kerf.Topology.ShapeKind.Compound : ShapeKind.CompositeSolid;
                 break;
             case 'S':
             case 's':
                 if (c1 is 'O' or 'o')
                 {
-                    typ = ShapeType.Solid;
+                    typ = ShapeKind.Solid;
                 }
                 else if (c1 is 'H' or 'h')
                 {
-                    typ = ShapeType.Shell;
+                    typ = ShapeKind.Shell;
                 }
                 else
                 {
@@ -428,19 +428,19 @@ internal static class DBRepCommands
                 break;
             case 'F':
             case 'f':
-                typ = ShapeType.Face;
+                typ = ShapeKind.Face;
                 break;
             case 'W':
             case 'w':
-                typ = ShapeType.Wire;
+                typ = ShapeKind.Wire;
                 break;
             case 'E':
             case 'e':
-                typ = ShapeType.Edge;
+                typ = ShapeKind.Edge;
                 break;
             case 'V':
             case 'v':
-                typ = ShapeType.Vertex;
+                typ = ShapeKind.Vertex;
                 break;
             default:
                 return 1;
@@ -472,26 +472,26 @@ internal static class DBRepCommands
         }
 
         Shape S = theDI.GetShape(a[1]);
-        if (S.IsNull)
+        if (S.IsDefault)
         {
             return 0;
         }
 
         string aPrefix = a[1] + "_";
-        ShapeType typ;
+        ShapeKind typ;
         switch (a[2].Length > 0 ? a[2][0] : '\0')
         {
             case 'F':
             case 'f':
-                typ = ShapeType.Face;
+                typ = ShapeKind.Face;
                 break;
             case 'E':
             case 'e':
-                typ = ShapeType.Edge;
+                typ = ShapeKind.Edge;
                 break;
             case 'V':
             case 'v':
-                typ = ShapeType.Vertex;
+                typ = ShapeKind.Vertex;
                 break;
             default:
                 return 1;
@@ -526,7 +526,7 @@ internal static class DBRepCommands
             OrderInd.SetValue(Index, Index);
             Shape aS = aShapes[Index];
             Point3D GPoint;
-            if (aS.Type != ShapeType.Vertex)
+            if (aS.Type != ShapeKind.Vertex)
             {
                 MassPropertiesBuilder.LinearProperties(aS, GPr);
                 GPoint = GPr.CentreOfMass();
@@ -581,7 +581,7 @@ internal static class DBRepCommands
         }
 
         Shape S = theDI.GetShape(a[1]);
-        if (S.IsNull || S.Type != ShapeType.Wire)
+        if (S.IsDefault || S.Type != ShapeKind.Wire)
         {
             return 0;
         }
@@ -605,7 +605,7 @@ internal static class DBRepCommands
         }
 
         Shape S = theDI.GetShape(a[1]);
-        if (S.IsNull)
+        if (S.IsDefault)
         {
             return 0;
         }
@@ -671,9 +671,9 @@ internal static class DBRepCommands
         for (int i = 1; i < last; i++)
         {
             Shape S = theDI.GetShape(a[i]);
-            if (!S.IsNull)
+            if (!S.IsDefault)
             {
-                S = cas == -2 ? S.Complemented() : cas == -1 ? S.Reversed() : S.Oriented(ori);
+                S = cas == -2 ? S.WithComplementedOrientation() : cas == -1 ? S.Reversed() : S.Oriented(ori);
                 theDI.SetShape(a[i], S);
             }
         }
@@ -691,7 +691,7 @@ internal static class DBRepCommands
         for (int i = 1; i < a.Count; i++)
         {
             Shape S = theDI.GetShape(a[i]);
-            if (!S.IsNull)
+            if (!S.IsDefault)
             {
                 var BS = new BrepShapeSet();
                 BS.Add(S);
@@ -720,7 +720,7 @@ internal static class DBRepCommands
         for (int i = 7; i >= 0; --i)
         {
             aM.Clear();
-            Exploration.MapShapes(aS, (ShapeType)i, aM);
+            Exploration.MapShapes(aS, (ShapeKind)i, aM);
             int aNb = aM.Count;
             aStr.Append(pNames[i + 1]).Append(aNb.ToString(CultureInfo.InvariantCulture)).Append('\n');
             aNbSh += aNb;
@@ -786,7 +786,7 @@ internal static class DBRepCommands
         }
 
         Shape aShape = theDI.GetShape(a[1]);
-        if (aShape.IsNull)
+        if (aShape.IsDefault)
         {
             di.Append(a[1]).Append("is a null shape\n");
             return 1;
@@ -821,7 +821,7 @@ internal static class DBRepCommands
         for (int i = 1; i < n; i++)
         {
             Shape S = theDI.GetShape(a[i]);
-            if (!S.IsNull)
+            if (!S.IsDefault)
             {
                 di.Append("Number of shapes in ").Append(a[i]).Append("\n");
                 if (aTotal)
@@ -849,23 +849,23 @@ internal static class DBRepCommands
             return 1;
         }
 
-        (ShapeType Type, string Label)[] aTypes =
+        (ShapeKind Type, string Label)[] aTypes =
         [
-            (ShapeType.Vertex, " VERTEX     : "), (ShapeType.Edge, " EDGE       : "), (ShapeType.Wire, " WIRE       : "),
-            (ShapeType.Face, " FACE       : "), (ShapeType.Shell, " SHELL      : "), (ShapeType.Solid, " SOLID      : "),
-            (ShapeType.CompSolid, " COMPSOLID  : "), (global::Kerf.Topology.ShapeType.Compound, " COMPOUND   : "),
+            (ShapeKind.Vertex, " VERTEX     : "), (ShapeKind.Edge, " EDGE       : "), (ShapeKind.Wire, " WIRE       : "),
+            (ShapeKind.Face, " FACE       : "), (ShapeKind.Shell, " SHELL      : "), (ShapeKind.Solid, " SOLID      : "),
+            (ShapeKind.CompositeSolid, " COMPSOLID  : "), (global::Kerf.Topology.ShapeKind.Compound, " COMPOUND   : "),
         ];
         for (int i = 1; i < a.Count; i++)
         {
             Shape Sh = theDI.GetShape(a[i]);
-            if (Sh.IsNull)
+            if (Sh.IsDefault)
             {
                 continue;
             }
 
             di.Append("Number of shapes in ").Append(a[i]).Append("\n");
             var M = new HashSet<Shape>(ShapeHasher.Instance);
-            foreach ((ShapeType aType, string aLabel) in aTypes)
+            foreach ((ShapeKind aType, string aLabel) in aTypes)
             {
                 int nbElem = 0;
                 for (var ex = new Explorer(Sh, aType); ex.More(); ex.Next())
@@ -946,14 +946,14 @@ internal static class DBRepCommands
         }
 
         Shape Sh = theDI.GetShape(a[1]);
-        if (Sh.IsNull)
+        if (Sh.IsDefault)
         {
             return 1;
         }
 
         Shape aCopy = BrepTools.CopyForWrite(Sh, out _);
         SetProp(aCopy.TShape()!, a);
-        foreach (ShapeType aType in new[] { ShapeType.Vertex, ShapeType.Edge, ShapeType.Face })
+        foreach (ShapeKind aType in new[] { ShapeKind.Vertex, ShapeKind.Edge, ShapeKind.Face })
         {
             for (var ex = new Explorer(aCopy, aType); ex.More(); ex.Next())
             {
@@ -1041,7 +1041,7 @@ internal static class DBRepCommands
             {
                 aShapeName = a[anArgIter];
                 aShape = theDI.GetShape(aShapeName);
-                if (aShape.IsNull)
+                if (aShape.IsDefault)
                 {
                     di.Append("Syntax error: ").Append(aShapeName).Append(" is not a shape");
                     return 1;

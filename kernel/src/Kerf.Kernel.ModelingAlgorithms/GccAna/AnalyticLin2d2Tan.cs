@@ -127,11 +127,11 @@ internal sealed class AnalyticLin2d2Tan
 
     /// <summary>The side of a line a circle is on, as GccEnt names it: enclosing on its left, outside on its right.</summary>
     private static Qualifier Side(in Line2D sol, in Circle2D c)
-        => (sol.Direction.XY() ^ (c.Location.XY() - sol.Location.XY())) >= 0.0 ? Qualifier.Enclosing : Qualifier.Outside;
+        => (sol.Direction.XY() ^ (c.Origin.XY() - sol.Origin.XY())) >= 0.0 ? Qualifier.Enclosing : Qualifier.Outside;
 
     /// <summary>The parameter of a point on a circle (0 at the centre of a circle of radius 0).</summary>
     private static double ParameterOn(in Circle2D c, in Point2D p)
-        => p.DistanceTo(c.Location) <= Constants.Resolution() ? 0.0 : global::Kerf.Engine.Geometry.ElCLib.Parameter(c, p);
+        => p.DistanceTo(c.Origin) <= Constants.Resolution() ? 0.0 : global::Kerf.Engine.Geometry.ElCLib.Parameter(c, p);
 
     /// <summary>
     /// The oriented lines with circle 1 on the side s1 (+1 left, -1 right) and circle 2 on the side s2 at their radii:
@@ -141,7 +141,7 @@ internal sealed class AnalyticLin2d2Tan
     private static int Tangents(in Circle2D c1, double s1, in Circle2D c2, double s2, double tol,
                                 Span<Line2D> lines, Span<Point2D> touch1, Span<Point2D> touch2)
     {
-        Xy v = c2.Location.XY() - c1.Location.XY();
+        Xy v = c2.Origin.XY() - c1.Origin.XY();
         double dist = v.Modulus();
         if (dist <= tol)
         {
@@ -159,8 +159,8 @@ internal sealed class AnalyticLin2d2Tan
         {
             double theta = i == 0 ? phi + alpha : phi - alpha;
             Xy n = new(Math.Cos(theta), Math.Sin(theta));
-            Point2D p1 = new(c1.Location.XY() - (s1 * c1.Radius) * n);
-            touch2[i] = new Point2D(c2.Location.XY() - (s2 * c2.Radius) * n);
+            Point2D p1 = new(c1.Origin.XY() - (s1 * c1.Radius) * n);
+            touch2[i] = new Point2D(c2.Origin.XY() - (s2 * c2.Radius) * n);
             touch1[i] = p1;
             lines[i] = new Line2D(p1, new Direction2D(n.Y(), -n.X()));
         }
@@ -274,7 +274,7 @@ internal sealed class AnalyticLin2d2Tan
     {
         for (int i = 1; i <= _nbrSol; i++)
         {
-            if (Math.Abs(_linsol[i].Direction.XY() ^ sol.Direction.XY()) <= tol && _linsol[i].DistanceTo(sol.Location) <= tol)
+            if (Math.Abs(_linsol[i].Direction.XY() ^ sol.Direction.XY()) <= tol && _linsol[i].DistanceTo(sol.Origin) <= tol)
             {
                 return true;
             }

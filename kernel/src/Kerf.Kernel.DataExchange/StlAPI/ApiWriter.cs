@@ -65,7 +65,7 @@ internal class ApiWriter
         int nbTriangles = 0;
 
         // calculate total number of the nodes and triangles
-        for (var expSF = new Explorer(shape, ShapeType.Face); expSF.More(); expSF.Next())
+        for (var expSF = new Explorer(shape, ShapeKind.Face); expSF.More(); expSF.Next())
         {
             Triangulation? triangulation = Tool.Triangulation(ShapeCasts.Face(expSF.Current()), out _);
             if (triangulation is not null)
@@ -90,7 +90,7 @@ internal class ApiWriter
         int triangleOffet = 0;
         Placement? firstPlacement = null;
         bool isPlacedApart = false;
-        for (var expSF = new Explorer(shape, ShapeType.Face); expSF.More(); expSF.Next())
+        for (var expSF = new Explorer(shape, ShapeKind.Face); expSF.More(); expSF.Next())
         {
             Shape face = expSF.Current();
             Triangulation? triangulation = Tool.Triangulation(ShapeCasts.Face(face), out Placement loc);
@@ -104,7 +104,7 @@ internal class ApiWriter
             isPlacedApart |= loc != firstPlacement.Value;
 
             // copy nodes
-            Transform3D trsf = loc.Transformation;
+            Transform3D trsf = loc.Transform;
             for (int nodeIter = 1; nodeIter <= triangulation.NodeCount; ++nodeIter)
             {
                 Point3D pnt = triangulation.Node(nodeIter);

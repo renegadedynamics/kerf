@@ -105,19 +105,19 @@ internal static class PlanarFaceMass
             return false;
         }
 
-        CoordinateSystem position = plane.Position;
-        origin = position.Location;
+        CoordinateSystem position = plane.CoordinateSystem;
+        origin = position.Origin;
         var x = new Vector3D(position.XDirection);
         var y = new Vector3D(position.YDirection);
         if (!placement.IsIdentity)
         {
-            Transform3D transform = placement.Transformation;
+            Transform3D transform = placement.Transform;
             origin = origin.Transformed(transform);
             x = x.Transformed(transform);
             y = y.Transformed(transform);
         }
 
-        normal = x.Crossed(y);
+        normal = x.Cross(y);
         return true;
     }
 
@@ -148,7 +148,7 @@ internal static class PlanarFaceMass
                 case LineCurve2D line:
                     if (!started)
                     {
-                        (u0, v0, started) = (line.Location.X + first * line.Direction.X, line.Location.Y + first * line.Direction.Y, true);
+                        (u0, v0, started) = (line.Origin.X + first * line.Direction.X, line.Origin.Y + first * line.Direction.Y, true);
                     }
 
                     arc = MomentsOfLine(line, first, last, u0, v0);
@@ -156,10 +156,10 @@ internal static class PlanarFaceMass
                 case CircleCurve2D circle:
                     if (!started)
                     {
-                        Frame2D frame = circle.Position;
+                        Frame2D frame = circle.Frame;
                         (double sin, double cos) = Math.SinCos(first);
-                        u0 = frame.Location.X + circle.Radius * (frame.XDirection.X * cos + frame.YDirection.X * sin);
-                        v0 = frame.Location.Y + circle.Radius * (frame.XDirection.Y * cos + frame.YDirection.Y * sin);
+                        u0 = frame.Origin.X + circle.Radius * (frame.XDirection.X * cos + frame.YDirection.X * sin);
+                        v0 = frame.Origin.Y + circle.Radius * (frame.XDirection.Y * cos + frame.YDirection.Y * sin);
                         started = true;
                     }
 
@@ -184,13 +184,13 @@ internal static class PlanarFaceMass
         }
 
         double u = u0 + momentU / area, v = v0 + momentV / area;
-        CoordinateSystem position = plane.Position;
+        CoordinateSystem position = plane.CoordinateSystem;
         Direction3D x = position.XDirection, y = position.YDirection;
-        Point3D origin = position.Location;
+        Point3D origin = position.Origin;
         centre = new Point3D(origin.X + u * x.X + v * y.X, origin.Y + u * x.Y + v * y.Y, origin.Z + u * x.Z + v * y.Z);
         if (!placement.IsIdentity)
         {
-            centre = centre.Transformed(placement.Transformation);
+            centre = centre.Transformed(placement.Transform);
         }
 
         return true;
@@ -201,7 +201,7 @@ internal static class PlanarFaceMass
     // The integrals of u dv, u^2/2 dv and uv dv along a line, with u and v measured from (u0, v0)
     private static ArcMoments MomentsOfLine(LineCurve2D line, double first, double last, double u0, double v0)
     {
-        Point2D p = line.Location;
+        Point2D p = line.Origin;
         Direction2D d = line.Direction;
         double ua = p.X + first * d.X - u0, va = p.Y + first * d.Y - v0;
         double ub = p.X + last * d.X - u0, vb = p.Y + last * d.Y - v0;
@@ -216,8 +216,8 @@ internal static class PlanarFaceMass
     // three sines and cosines, each with a closed integral
     private static ArcMoments MomentsOfCircle(CircleCurve2D circle, double first, double last, double u0, double v0)
     {
-        Frame2D frame = circle.Position;
-        double cu = frame.Location.X - u0, cv = frame.Location.Y - v0, r = circle.Radius;
+        Frame2D frame = circle.Frame;
+        double cu = frame.Origin.X - u0, cv = frame.Origin.Y - v0, r = circle.Radius;
         double a = frame.XDirection.X, b = frame.YDirection.X, e = frame.XDirection.Y, f = frame.YDirection.Y;
         (double s0, double c0) = Math.SinCos(first);
         (double s1, double c1) = Math.SinCos(last);
@@ -253,7 +253,7 @@ internal static class PlanarFaceMass
     // The integral of u dv from first to last, and how far u and v moved
     private static (double Area, double Du, double Dv) OfLine(LineCurve2D line, double first, double last)
     {
-        Point2D p = line.Location;
+        Point2D p = line.Origin;
         Direction2D d = line.Direction;
         double dt = last - first;
         return (d.Y * (p.X * dt + d.X * 0.5 * (last * last - first * first)), d.X * dt, d.Y * dt);
@@ -261,8 +261,8 @@ internal static class PlanarFaceMass
 
     private static (double Area, double Du, double Dv) OfCircle(CircleCurve2D circle, double first, double last)
     {
-        Frame2D frame = circle.Position;
-        Point2D c = frame.Location;
+        Frame2D frame = circle.Frame;
+        Point2D c = frame.Origin;
         Direction2D x = frame.XDirection, y = frame.YDirection;
         double r = circle.Radius;
         double dt = last - first;

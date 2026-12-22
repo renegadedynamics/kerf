@@ -909,7 +909,7 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
         StringBuilder aB = new();
         aB.Append("errors").Append(Alerts(theReport, Gravity.Fail)).Append("\nwarnings")
           .Append(Alerts(theReport, Gravity.Warning)).Append('\n');
-        Block(aB, "result", theResult.IsNull ? "" : BRepTextComparison.Write(theResult));
+        Block(aB, "result", theResult.IsDefault ? "" : BRepTextComparison.Write(theResult));
         Block(aB, "history", DeterminismHarness.HistoryText(theArgs, theResult, theHistory));
         Block(aB, "extra", theExtra);
         return aB.ToString();
@@ -937,7 +937,7 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
 
     private static string Twins(MakePeriodicAlgorithm theMaker, Shape theResult)
     {
-        if (theResult.IsNull)
+        if (theResult.IsDefault)
         {
             return "";
         }
@@ -956,7 +956,7 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
 
     private static string Materials(MakeConnectedAlgorithm theTool, Shape theResult, List<Shape> theArgs)
     {
-        if (theResult.IsNull)
+        if (theResult.IsDefault)
         {
             return "";
         }
@@ -1048,7 +1048,7 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
                 for (int i = 2; i < n; ++i)
                 {
                     Shape aS = Shape(a[i]);
-                    if (!aS.IsNull)
+                    if (!aS.IsDefault)
                     {
                         aT.AddArgument(aS);
                         theState.ConnectedArgs.Add(aS);

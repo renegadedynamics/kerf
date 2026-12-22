@@ -339,7 +339,7 @@ public class BRepToolsIOOracleTests(ITestOutputHelper output) : IDisposable
                 // a triangulation on every face
                 var aTwins = new TwinShapes();
                 var aNExp = new N.TopExp_Explorer(aShape.N, N.TopAbs_ShapeEnum.TopAbs_FACE);
-                var anExp = new Explorer(aShape.P, ShapeType.Face);
+                var anExp = new Explorer(aShape.P, ShapeKind.Face);
                 for (; anExp.More(); anExp.Next(), aNExp.Next())
                 {
                     aTwins.AttachTriangulation(new(N.TopoDS.Face(aNExp.Current()), ShapeCasts.Face(anExp.Current())), anOracle.Real(0.01, 1));
@@ -432,7 +432,7 @@ public class BRepToolsIOOracleTests(ITestOutputHelper output) : IDisposable
                 if (!N.BRepTools.Read(aShape, aFile, aBuilder) || aShape.IsNull())
                 {
                     // Draw's geometry files (DrawTrSurf_...) and the like: the port doesn't read a shape either
-                    Assert.False(BrepTools.Read(out Shape aNone, aFile) && !aNone.IsNull, aFile);
+                    Assert.False(BrepTools.Read(out Shape aNone, aFile) && !aNone.IsDefault, aFile);
                     anUnreadable++;
                     continue;
                 }

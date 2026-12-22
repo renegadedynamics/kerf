@@ -38,7 +38,7 @@ internal static class BOPTestTolerCommands
 
         Shape aS = theDI.GetShape(a[1]);
 
-        if (aS.IsNull)
+        if (aS.IsDefault)
         {
             di.Append(" Null shape is not allowed\n");
             return 1;
@@ -73,7 +73,7 @@ internal static class BOPTestTolerCommands
     {
         IndexedSet<Shape> aEMap = new(ShapeHasher.Instance);
         //
-        Exploration.MapShapes(aS, ShapeType.Edge, aEMap);
+        Exploration.MapShapes(aS, ShapeKind.Edge, aEMap);
         //
         int aNbE = aEMap.Count;
         for (int i = 0; i < aNbE; i++)
@@ -89,7 +89,7 @@ internal static class BOPTestTolerCommands
         double aTolEMin = 1.0e-7;
         IndexedSet<Shape> aFMap = new(ShapeHasher.Instance);
         IndexedSet<Shape> aEMap = new(ShapeHasher.Instance);
-        Exploration.MapShapes(aS, ShapeType.Face, aFMap);
+        Exploration.MapShapes(aS, ShapeKind.Face, aFMap);
         int aNbF = aFMap.Count;
         for (int i = 0; i < aNbF; i++)
         {
@@ -98,7 +98,7 @@ internal static class BOPTestTolerCommands
             BrepTFace aTF = (BrepTFace)aF.TShape()!;
             // OCCT: the edge map isn't cleared between faces, so a face's tolerance is the smallest of the edges of
             // this face and of every face before it
-            Exploration.MapShapes(aF, ShapeType.Edge, aEMap);
+            Exploration.MapShapes(aF, ShapeKind.Edge, aEMap);
             int aNbE = aEMap.Count;
             for (int j = 0; j < aNbE; ++j)
             {
@@ -119,8 +119,8 @@ internal static class BOPTestTolerCommands
         IndexedMap<Shape, NCollection_List<Shape>> aVEMap = new(ShapeHasher.Instance);
         IndexedMap<Shape, NCollection_List<Shape>> aVFMap = new(ShapeHasher.Instance);
 
-        Exploration.MapShapesAndUniqueAncestors(aS, ShapeType.Vertex, ShapeType.Edge, aVEMap);
-        Exploration.MapShapesAndUniqueAncestors(aS, ShapeType.Vertex, ShapeType.Face, aVFMap);
+        Exploration.MapShapesAndUniqueAncestors(aS, ShapeKind.Vertex, ShapeKind.Edge, aVEMap);
+        Exploration.MapShapesAndUniqueAncestors(aS, ShapeKind.Vertex, ShapeKind.Face, aVFMap);
 
         int aNbV = aVEMap.Count;
         for (int i = 0; i < aNbV; i++)
@@ -175,8 +175,8 @@ internal static class BOPTestTolerCommands
                     Point3D aPC3D = aC3D.Value(aT);
                     Point2D aPC2D = aC2D.Value(aT);
                     Point3D aP3D = aS.Value(aPC2D.X, aPC2D.Y);
-                    aP3D = aP3D.Transformed(L.Transformation);
-                    double aD2 = aPC3D.SquareDistanceTo(aP3D);
+                    aP3D = aP3D.Transformed(L.Transform);
+                    double aD2 = aPC3D.DistanceSquaredTo(aP3D);
                     if (aD2 > aTolMax2)
                     {
                         aTolMax2 = aD2;
@@ -207,7 +207,7 @@ internal static class BOPTestTolerCommands
             Edge aE = ShapeCasts.Edge(aLEi);
             BrepTEdge TE = (BrepTEdge)aE.TShape()!;
             Placement Eloc = aE.Placement;
-            Explorer aVExp = new(aE, ShapeType.Vertex);
+            Explorer aVExp = new(aE, ShapeKind.Vertex);
             for (; aVExp.More(); aVExp.Next())
             {
                 Vertex aVx = ShapeCasts.Vertex(aVExp.Current());
@@ -223,7 +223,7 @@ internal static class BOPTestTolerCommands
                 foreach (CurveRepresentation cr in TE.Curves())
                 {
                     Placement loc = cr.Location();
-                    Placement L = (Eloc * loc).Predivided(aV.Placement);
+                    Placement L = (Eloc * loc).LeftDivided(aV.Placement);
                     // 3D-Curve
                     if (cr.IsCurve3D)
                     {
@@ -235,8 +235,8 @@ internal static class BOPTestTolerCommands
                         // 3D-point treatment
                         double aParam = Tool.Parameter(aVx, aE);
                         Point3D aPC3D = aC3D.Value(aParam);
-                        aPC3D = aPC3D.Transformed(L.Transformation);
-                        double aD2 = aPV3D.SquareDistanceTo(aPC3D);
+                        aPC3D = aPC3D.Transformed(L.Transform);
+                        double aD2 = aPV3D.DistanceSquaredTo(aPC3D);
                         if (aD2 > aTolMax2)
                         {
                             aTolMax2 = aD2;
@@ -256,8 +256,8 @@ internal static class BOPTestTolerCommands
                         double aParam = Tool.Parameter(aVx, aE, aS, L);
                         Point2D aPC2D = aC2D.Value(aParam);
                         Point3D aPC3D = aS.Value(aPC2D.X, aPC2D.Y);
-                        aPC3D = aPC3D.Transformed(L.Transformation);
-                        double aD2 = aPV3D.SquareDistanceTo(aPC3D);
+                        aPC3D = aPC3D.Transformed(L.Transform);
+                        double aD2 = aPV3D.DistanceSquaredTo(aPC3D);
                         if (aD2 > aTolMax2)
                         {
                             aTolMax2 = aD2;
@@ -315,7 +315,7 @@ internal static class BOPTestTolerCommands
 
         Shape aS = theDI.GetShape(a[1]);
 
-        if (aS.IsNull)
+        if (aS.IsDefault)
         {
             di.Append(" Null shape is not allowed \n");
             return 1;
@@ -344,7 +344,7 @@ internal static class BOPTestTolerCommands
 
         Shape aS = theDI.GetShape(a[1]);
 
-        if (aS.IsNull)
+        if (aS.IsDefault)
         {
             di.Append(" Null shape is not allowed \n");
             return 1;
@@ -365,7 +365,7 @@ internal static class BOPTestTolerCommands
         IndexedMap<Shape, NCollection_List<Shape>> aEFMap = new(ShapeHasher.Instance);
         BrepBuilder aBB = new();
         //
-        Exploration.MapShapesAndAncestors(aShape, ShapeType.Edge, ShapeType.Face, aEFMap);
+        Exploration.MapShapesAndAncestors(aShape, ShapeKind.Edge, ShapeKind.Face, aEFMap);
         //
         int aNbE = aEFMap.Count;
         for (int i = 0; i < aNbE; ++i)

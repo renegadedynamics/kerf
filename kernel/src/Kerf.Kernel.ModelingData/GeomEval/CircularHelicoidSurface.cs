@@ -22,14 +22,14 @@ internal sealed class CircularHelicoidSurface : ElementarySurface
 
     /// <summary>Creates a circular helicoid.</summary>
     /// <exception cref="ConstructionErrorException">thePitch == 0.</exception>
-    public CircularHelicoidSurface(in CoordinateSystem position, double pitch)
+    public CircularHelicoidSurface(in CoordinateSystem coordinateSystem, double pitch)
     {
         _pitch = pitch;
         if (pitch == 0.0)
         {
             throw new ConstructionErrorException("GeomEval_CircularHelicoidSurface: pitch must be != 0");
         }
-        _pos = position;
+        _pos = coordinateSystem;
     }
 
     /// <summary>The pitch.</summary>
@@ -100,13 +100,13 @@ internal sealed class CircularHelicoidSurface : ElementarySurface
     public override bool IsVPeriodic => false;
 
     /// <summary>Not supported: throws <see cref="MethodNotImplementedException"/>.</summary>
-    public override Curve3D UIso(double u)
+    public override Curve3D UIsoCurve(double u)
     {
         throw new MethodNotImplementedException("GeomEval_CircularHelicoidSurface::UIso");
     }
 
     /// <summary>Not supported: throws <see cref="MethodNotImplementedException"/>.</summary>
-    public override Curve3D VIso(double v)
+    public override Curve3D VIsoCurve(double v)
     {
         throw new MethodNotImplementedException("GeomEval_CircularHelicoidSurface::VIso");
     }
@@ -116,10 +116,10 @@ internal sealed class CircularHelicoidSurface : ElementarySurface
         double cosU = Math.Cos(u);
         double sinU = Math.Sin(u);
 
-        Xyz o = _pos.Location.XYZ();
+        Xyz o = _pos.Origin.XYZ();
         Xyz xd = _pos.XDirection.XYZ();
         Xyz yd = _pos.YDirection.XYZ();
-        Xyz zd = _pos.Direction.XYZ();
+        Xyz zd = _pos.ZDirection.XYZ();
 
         double zComp = _pitch * u / (2.0 * M_PI);
 
@@ -131,10 +131,10 @@ internal sealed class CircularHelicoidSurface : ElementarySurface
         double cosU = Math.Cos(u);
         double sinU = Math.Sin(u);
 
-        Xyz o = _pos.Location.XYZ();
+        Xyz o = _pos.Origin.XYZ();
         Xyz xd = _pos.XDirection.XYZ();
         Xyz yd = _pos.YDirection.XYZ();
-        Xyz zd = _pos.Direction.XYZ();
+        Xyz zd = _pos.ZDirection.XYZ();
 
         double zComp = _pitch * u / (2.0 * M_PI);
         double zRate = _pitch / (2.0 * M_PI);
@@ -156,10 +156,10 @@ internal sealed class CircularHelicoidSurface : ElementarySurface
         double cosU = Math.Cos(u);
         double sinU = Math.Sin(u);
 
-        Xyz o = _pos.Location.XYZ();
+        Xyz o = _pos.Origin.XYZ();
         Xyz xd = _pos.XDirection.XYZ();
         Xyz yd = _pos.YDirection.XYZ();
-        Xyz zd = _pos.Direction.XYZ();
+        Xyz zd = _pos.ZDirection.XYZ();
 
         double zComp = _pitch * u / (2.0 * M_PI);
         double zRate = _pitch / (2.0 * M_PI);
@@ -186,10 +186,10 @@ internal sealed class CircularHelicoidSurface : ElementarySurface
         double cosU = Math.Cos(u);
         double sinU = Math.Sin(u);
 
-        Xyz o = _pos.Location.XYZ();
+        Xyz o = _pos.Origin.XYZ();
         Xyz xd = _pos.XDirection.XYZ();
         Xyz yd = _pos.YDirection.XYZ();
-        Xyz zd = _pos.Direction.XYZ();
+        Xyz zd = _pos.ZDirection.XYZ();
 
         double zComp = _pitch * u / (2.0 * M_PI);
         double zRate = _pitch / (2.0 * M_PI);
@@ -236,7 +236,7 @@ internal sealed class CircularHelicoidSurface : ElementarySurface
 
         Xyz xd = _pos.XDirection.XYZ();
         Xyz yd = _pos.YDirection.XYZ();
-        Xyz zd = _pos.Direction.XYZ();
+        Xyz zd = _pos.ZDirection.XYZ();
 
         // d^Nu/du^Nu[cos(u)] = cos(u + Nu*Pi/2)
         // d^Nu/du^Nu[sin(u)] = sin(u + Nu*Pi/2)

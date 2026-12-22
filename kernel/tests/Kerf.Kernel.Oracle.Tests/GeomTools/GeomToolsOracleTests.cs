@@ -179,7 +179,7 @@ public class GeomToolsOracleTests(ITestOutputHelper output) : IDisposable
                 // the file holds the number given: RandomOffsetSurface gave the port the opposite one on an indirect
                 // plane, for evaluation's sake (PortOffset, decision 1811)
                 var anOffsetSurface = (OffsetSurface)aPort;
-                string anActual = PortWrite(IsOnIndirectPlane(anOffsetSurface.BasisSurface) ? anOffsetSurface.WithOffsetValue(-anOffsetSurface.Offset) : aPort);
+                string anActual = PortWrite(IsOnIndirectPlane(anOffsetSurface.BasisSurface) ? anOffsetSurface.WithOffset(-anOffsetSurface.Offset) : aPort);
                 Assert.Equal(anExpected, anActual);
                 aCounter.Add("offset", anActual);
             }

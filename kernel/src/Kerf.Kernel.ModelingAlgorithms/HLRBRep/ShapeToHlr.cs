@@ -60,9 +60,9 @@ internal static class ShapeToHlr
         Explorer exshell = new(), exface = new();
         Shape outLined = s.InternalOutLinedShape();
 
-        for (exshell.Init(outLined, ShapeType.Shell); exshell.More(); exshell.Next())
+        for (exshell.Init(outLined, ShapeKind.Shell); exshell.More(); exshell.Next())
         { // faces in a shell
-            for (exface.Init(exshell.Current(), ShapeType.Face); exface.More(); exface.Next())
+            for (exface.Init(exshell.Current(), ShapeKind.Face); exface.More(); exface.Next())
             {
                 if (!fm.Contains(exface.Current()))
                 {
@@ -71,7 +71,7 @@ internal static class ShapeToHlr
             }
         }
 
-        for (exface.Init(outLined, ShapeType.Face, ShapeType.Shell); exface.More(); exface.Next())
+        for (exface.Init(outLined, ShapeKind.Face, ShapeKind.Shell); exface.More(); exface.Next())
         { // faces not in a shell
             if (!fm.Contains(exface.Current()))
             {
@@ -79,14 +79,14 @@ internal static class ShapeToHlr
             }
         }
 
-        Exploration.MapShapes(outLined, ShapeType.Edge, em);
+        Exploration.MapShapes(outLined, ShapeKind.Edge, em);
 
         int i;
         int nbEdge = em.Count;
 
         for (i = 1; i <= nbEdge; i++)
         { // vertices back to edges
-            Exploration.MapShapesAndAncestors(em[i - 1], ShapeType.Vertex, ShapeType.Edge, verticesToEdges);
+            Exploration.MapShapesAndAncestors(em[i - 1], ShapeKind.Vertex, ShapeKind.Edge, verticesToEdges);
         }
 
         int nbVert = verticesToEdges.Count;
@@ -110,7 +110,7 @@ internal static class ShapeToHlr
 
         for (i = 1; i <= nbFace; i++)
         { // test of Double edges
-            Exploration.MapShapesAndAncestors(fm[i - 1], ShapeType.Edge, ShapeType.Face, edgesToFaces);
+            Exploration.MapShapesAndAncestors(fm[i - 1], ShapeKind.Edge, ShapeKind.Face, edgesToFaces);
         }
 
         for (i = 1; i <= nbEdge; i++)
@@ -135,7 +135,7 @@ internal static class ShapeToHlr
                 }
             }
 
-            if (vf.IsNull)
+            if (vf.IsDefault)
             {
                 i1 = 0;
                 o1 = false;
@@ -151,7 +151,7 @@ internal static class ShapeToHlr
                 tf = (float)Tool.Tolerance(vf);
             }
 
-            if (vl.IsNull)
+            if (vl.IsDefault)
             {
                 i2 = 0;
                 o2 = false;
@@ -189,7 +189,7 @@ internal static class ShapeToHlr
 
         int nw = 0;
 
-        for (ex1.Init(theFace, ShapeType.Wire); ex1.More(); ex1.Next())
+        for (ex1.Init(theFace, ShapeKind.Wire); ex1.More(); ex1.Next())
         {
             nw++;
         }
@@ -197,12 +197,12 @@ internal static class ShapeToHlr
         fd.Set(theFace, orient, closed, nw);
         nw = 0;
 
-        for (ex1.Init(theFace, ShapeType.Wire); ex1.More(); ex1.Next())
+        for (ex1.Init(theFace, ShapeKind.Wire); ex1.More(); ex1.Next())
         {
             nw++;
             int ne = 0;
 
-            for (ex2.Init(ex1.Current(), ShapeType.Edge); ex2.More(); ex2.Next())
+            for (ex2.Init(ex1.Current(), ShapeKind.Edge); ex2.More(); ex2.Next())
             {
                 Edge edge = ShapeCasts.Edge(ex2.Current());
                 if (!Tool.Degenerated(edge))
@@ -214,7 +214,7 @@ internal static class ShapeToHlr
             fd.SetWire(nw, ne);
             ne = 0;
 
-            for (ex2.Init(ex1.Current(), ShapeType.Edge); ex2.More(); ex2.Next())
+            for (ex2.Init(ex1.Current(), ShapeKind.Edge); ex2.More(); ex2.Next())
             {
                 Edge e = ShapeCasts.Edge(ex2.Current());
                 if (Tool.Degenerated(e))
@@ -243,7 +243,7 @@ internal static class ShapeToHlr
         int i = 0;
         Shape original = s.OriginalShape();
 
-        for (exshell.Init(original, ShapeType.Shell); exshell.More(); exshell.Next())
+        for (exshell.Init(original, ShapeKind.Shell); exshell.More(); exshell.Next())
         { // faces in a shell (open or close)
 
             bool closed = exshell.Current().ClosedFlag;
@@ -259,7 +259,7 @@ internal static class ShapeToHlr
                     flag[ie] = 0;
                 }
 
-                for (exedge.Init(exshell.Current(), ShapeType.Edge); exedge.More(); exedge.Next())
+                for (exedge.Init(exshell.Current(), ShapeKind.Edge); exedge.More(); exedge.Next())
                 {
                     Edge e = ShapeCasts.Edge(exedge.Current());
                     ie = em.IndexOf(e) + 1;
@@ -284,7 +284,7 @@ internal static class ShapeToHlr
                 }
             }
 
-            for (exface.Init(exshell.Current(), ShapeType.Face); exface.More(); exface.Next())
+            for (exface.Init(exshell.Current(), ShapeKind.Face); exface.More(); exface.Next())
             {
                 if (shapeMap.Add(exface.Current()))
                 {
@@ -293,7 +293,7 @@ internal static class ShapeToHlr
             }
         }
 
-        for (exface.Init(original, ShapeType.Face, ShapeType.Shell); exface.More(); exface.Next())
+        for (exface.Init(original, ShapeKind.Face, ShapeKind.Shell); exface.More(); exface.Next())
         { // faces not in a shell
             if (shapeMap.Add(exface.Current()))
             {

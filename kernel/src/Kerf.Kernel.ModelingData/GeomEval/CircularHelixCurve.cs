@@ -75,10 +75,10 @@ internal sealed class CircularHelixCurve : Curve3D
     {
         double cosU = Math.Cos(u);
         double sinU = Math.Sin(u);
-        Xyz o = _position.Location.XYZ();
+        Xyz o = _position.Origin.XYZ();
         Xyz xd = _position.XDirection.XYZ();
         Xyz yd = _position.YDirection.XYZ();
-        Xyz zd = _position.Direction.XYZ();
+        Xyz zd = _position.ZDirection.XYZ();
         double zComp = _pitch * u / (2.0 * M_PI);
 
         return new Point3D(o + _radius * cosU * xd + _radius * sinU * yd + zComp * zd);
@@ -88,10 +88,10 @@ internal sealed class CircularHelixCurve : Curve3D
     {
         double cosU = Math.Cos(u);
         double sinU = Math.Sin(u);
-        Xyz o = _position.Location.XYZ();
+        Xyz o = _position.Origin.XYZ();
         Xyz xd = _position.XDirection.XYZ();
         Xyz yd = _position.YDirection.XYZ();
-        Xyz zd = _position.Direction.XYZ();
+        Xyz zd = _position.ZDirection.XYZ();
         double zComp = _pitch * u / (2.0 * M_PI);
         double zRate = _pitch / (2.0 * M_PI);
 
@@ -108,10 +108,10 @@ internal sealed class CircularHelixCurve : Curve3D
     {
         double cosU = Math.Cos(u);
         double sinU = Math.Sin(u);
-        Xyz o = _position.Location.XYZ();
+        Xyz o = _position.Origin.XYZ();
         Xyz xd = _position.XDirection.XYZ();
         Xyz yd = _position.YDirection.XYZ();
-        Xyz zd = _position.Direction.XYZ();
+        Xyz zd = _position.ZDirection.XYZ();
         double zComp = _pitch * u / (2.0 * M_PI);
         double zRate = _pitch / (2.0 * M_PI);
 
@@ -129,10 +129,10 @@ internal sealed class CircularHelixCurve : Curve3D
     {
         double cosU = Math.Cos(u);
         double sinU = Math.Sin(u);
-        Xyz o = _position.Location.XYZ();
+        Xyz o = _position.Origin.XYZ();
         Xyz xd = _position.XDirection.XYZ();
         Xyz yd = _position.YDirection.XYZ();
-        Xyz zd = _position.Direction.XYZ();
+        Xyz zd = _position.ZDirection.XYZ();
         double zComp = _pitch * u / (2.0 * M_PI);
         double zRate = _pitch / (2.0 * M_PI);
 
@@ -157,7 +157,7 @@ internal sealed class CircularHelixCurve : Curve3D
 
         Xyz xd = _position.XDirection.XYZ();
         Xyz yd = _position.YDirection.XYZ();
-        Xyz zd = _position.Direction.XYZ();
+        Xyz zd = _position.ZDirection.XYZ();
 
         // DN cycles with period 4 in the XY plane:
         // d^N/dt^N[cos(t)] = cos(t + N*Pi/2)

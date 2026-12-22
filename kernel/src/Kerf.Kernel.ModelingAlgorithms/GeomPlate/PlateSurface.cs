@@ -100,9 +100,9 @@ internal class PlateSurface : Surface
 
     public override double VPeriod => 0.0; // OCCT returns false
 
-    public override Curve3D UIso(double u) => null!; // OCCT returns a null handle
+    public override Curve3D UIsoCurve(double u) => null!; // OCCT returns a null handle
 
-    public override Curve3D VIso(double v) => null!; // OCCT returns a null handle
+    public override Curve3D VIsoCurve(double v) => null!; // OCCT returns a null handle
 
     public override Continuity Continuity => default; // GeomAbs_Shape(), GeomAbs_C0
 

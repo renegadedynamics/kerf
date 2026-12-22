@@ -14,12 +14,12 @@ public static partial class ShapeExtensions
     extension<TSelf>(TSelf self) where TSelf : IShape
     {
         /// <summary>
-        /// The internal structure of an assembly, or of a shape's topology down to <paramref name="limitClass"/>, as an
-        /// indented tree: each line the node's label and class, an identity, and its location (an assembly) or centre (a shape).
+        /// The internal structure of an assembly, or of a shape's topology down to <paramref name="deepestKind"/>, as an
+        /// indented tree: each line the node's label and class, an identity, and its placement (an assembly) or center (a shape).
         /// </summary>
-        /// <param name="limitClass">The kind of the leaf nodes of a shape's tree.</param>
-        /// <param name="showCenter">Show centres (true) or positions; by default locations for an assembly, centres for a shape.</param>
-        public string ShowTopology(ShapeType limitClass = ShapeType.Vertex, bool? showCenter = null)
+        /// <param name="deepestKind">The kind of the leaf nodes of a shape's tree.</param>
+        /// <param name="showCenter">Show centers (true) or positions; by default placements for an assembly, centers for a shape.</param>
+        public string ShowTopology(ShapeKind deepestKind = ShapeKind.Vertex, bool? showCenter = null)
         {
             if (!self.IsEmpty && self is Assembly { Children.Count: > 0 } assembly)
             {
@@ -27,7 +27,7 @@ public static partial class ShapeExtensions
                 return ShapeExtensions.ShowTree(ShapeExtensions.AssemblyTree(assembly, center));
             }
             bool centers = showCenter ?? true;
-            return ShapeExtensions.ShowTree(ShapeExtensions.BuildTree(self.AsShape(), (limitClass), centers, centers ? "Center" : "Position"));
+            return ShapeExtensions.ShowTree(ShapeExtensions.BuildTree(self.AsShape(), (deepestKind), centers, centers ? "Center" : "Position"));
         }
 
         /// <summary>
@@ -40,19 +40,19 @@ public static partial class ShapeExtensions
             var faceList = faces.ToList();
             var pathLength = path.Length;
             var shapeCenter = self.Center();
-            var firstMinX = faceList[0].Bounds().Min.X;
+            var firstMinX = faceList[0].BoxWithWarnings().Minimum.X;
             var projected = new List<Face>();
             foreach (var face in faceList)
             {
-                var box = face.Bounds();
-                var faceCenterX = (box.Min.X + box.Max.X) / 2;
+                var box = face.BoxWithWarnings();
+                var faceCenterX = (box.Minimum.X + box.Maximum.X) / 2;
                 var relative = start + (faceCenterX - firstMinX) / pathLength;
                 var pathPosition = path.PositionAt(relative);
                 var pathTangent = path.TangentAt(relative);
-                var projectionAxis = new Axis(pathPosition, shapeCenter - pathPosition);
+                var projectionAxis = Axis3D.Through(pathPosition, shapeCenter - pathPosition);
                 var (surfacePoint, surfaceNormal) = SurfaceIntersection.FindPoints(self.AsShape(), projectionAxis, Constants.Tolerance)[0];
-                var normalPlane = new Plane(surfacePoint, pathTangent, surfaceNormal);
-                var placed = normalPlane.FromLocalCoords(face.Moved(new Location(new Point3D(-faceCenterX, 0, 0))));
+                var normalPlane = Frame3D.At(surfacePoint, pathTangent, surfaceNormal);
+                var placed = normalPlane.FromLocalCoordinates(face.Moved(global::Kerf.Topology.Placement.At(new Point3D(-faceCenterX, 0, 0))));
                 // Onto a curved surface the projection may come back as a shell of several faces
                 projected.AddRange(placed.ProjectToShape(self.AsShape(), surfaceNormal * -1)[0].Faces());
             }
@@ -65,24 +65,31 @@ public static partial class ShapeExtensions
 
 
     // Containers first, as build123d orders the shape types
-    private static readonly ShapeType[] OrderedShapes =
+    private static readonly ShapeKind[] OrderedShapes =
     [
-        ShapeType.Compound, ShapeType.CompSolid, ShapeType.Solid,
-        ShapeType.Shell, ShapeType.Face, ShapeType.Wire,
-        ShapeType.Edge, ShapeType.Vertex,
+        ShapeKind.Compound, ShapeKind.CompositeSolid, ShapeKind.Solid,
+        ShapeKind.Shell, ShapeKind.Face, ShapeKind.Wire,
+        ShapeKind.Edge, ShapeKind.Vertex,
     ];
 
     private static DisplayNode AssemblyTree(ModelShape node, bool showCenter) => new(
         node.Label, node.GetType().Name.PadRight(9), RuntimeHelpers.GetHashCode(node),
-        showCenter ? "Center" + node.Center().Describe("G6") : $"Location({node.Location.Position.Describe("G6")}, {node.Location.Orientation.Describe("G6")})",
+        showCenter ? "Center" + node.Center().Describe("G6") : $"Placement({node.Placement.Origin.Describe("G6")}, {EulerDegrees(node.Placement).Describe("G6")})",
         node is Assembly assembly ? [.. assembly.Children.Select(ch => AssemblyTree(ch, showCenter))] : []);
 
-    private static DisplayNode BuildTree(Shape shape, ShapeType limit, bool showCenter, string caption)
+    // A placement's turn as the tree shows it: intrinsic XYZ Euler angles in degrees
+    private static Vector3D EulerDegrees(Placement placement)
+    {
+        var (a, b, c) = placement.ToEulerAngles();
+        return new Vector3D(a.Degrees, b.Degrees, c.Degrees);
+    }
+
+    private static DisplayNode BuildTree(Shape shape, ShapeKind limit, bool showCenter, string caption)
     {
         var label = (shape.Type).ToString();
         var position = caption + (showCenter
-            ? shape.Bounds().Center().Describe("G6")
-            : new Location(shape.Placement).Position.Describe("G6"));
+            ? shape.BoxWithWarnings().Center.Describe("G6")
+            : shape.Placement.Origin.Describe("G6"));
         var children = new List<DisplayNode>();
         foreach (var child in shape.Children)
         {
@@ -130,7 +137,7 @@ public static partial class Shape3DExtensions
     extension<TSelf>(TSelf self) where TSelf : IShape3D
     {
         /// <summary>The points where an axis meets the shape's surface, nearest the axis's start first, each with the normal there.</summary>
-        public IReadOnlyList<(Point3D Point, Vector3D Normal)> FindIntersectionPoints(Axis other, double tolerance = Constants.Tolerance) =>
+        public IReadOnlyList<(Point3D Point, Vector3D Normal)> FindIntersectionPoints(Axis3D other, double tolerance = Constants.Tolerance) =>
             SurfaceIntersection.FindPoints(self.AsShape(), other, tolerance);
     }
 
@@ -139,18 +146,18 @@ public static partial class Shape3DExtensions
 /// <summary>The axis-surface intersection shared by faces, shells, solids and compounds (Mixin3D borrows Mixin2D's).</summary>
 internal static class SurfaceIntersection
 {
-    internal static IReadOnlyList<(Point3D Point, Vector3D Normal)> FindPoints(Shape shape, Axis axis, double tolerance)
+    internal static IReadOnlyList<(Point3D Point, Vector3D Normal)> FindPoints(Shape shape, Axis3D axis, double tolerance)
     {
         if (shape.IsEmpty)
             return [];
-        var ax1 = axis.ToAxis3D();
+        var ax1 = axis;
         var line = new Line3D(ax1);
-        var plane = new Plane(axis);
+        var plane = Frame3D.Of(axis);
         var found = new List<(Face Face, Point3D Point, double Distance)>();
-        foreach (var hit in MeasureOperations.Intersect(shape, in line, tolerance))
+        foreach (var hit in MeasureOperations.Intersect(shape, in line, tolerance).ValueOrFailure())
         {
             var point = hit.Point;
-            found.Add((hit.Face, point, plane.ToLocalCoords(point).Z));
+            found.Add((hit.Face, point, plane.ToLocalCoordinates(point).Z));
         }
         return [.. found.OrderBy(f => f.Distance).Select(f =>
         {

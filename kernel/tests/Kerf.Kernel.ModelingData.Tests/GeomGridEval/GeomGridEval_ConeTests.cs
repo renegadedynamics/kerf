@@ -22,7 +22,7 @@ public partial class GeomGridEval_ConeTest
     }
 
     private static ConicalSurface MakeSurface() =>
-        new(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), M_PI / 4, 1.0);
+        new(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Angle.FromRadians(M_PI / 4), 1.0);
 
     //=================================================================================================
     // Grid evaluation tests

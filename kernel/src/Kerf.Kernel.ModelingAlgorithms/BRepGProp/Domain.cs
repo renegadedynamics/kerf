@@ -37,18 +37,26 @@ internal sealed class Domain
     }
 
     /// <summary>The domain of the face.</summary>
-    public Domain(in Face f) => _explorer = new Explorer(f.Oriented(Forward), ShapeType.Edge);
+    public Domain(in Face f) => _explorer = new Explorer(f.Oriented(Forward), ShapeKind.Edge);
 
     /// <summary>Initializes the domain with the face.</summary>
     public void Init(in Face f)
     {
-        _explorer.Init(f.Oriented(Forward), ShapeType.Edge);
+        _explorer.Init(f.Oriented(Forward), ShapeKind.Edge);
         _closures = _closeGaps ? GapClosures.Of(f) : null;
         _closure = 0;
     }
 
     /// <summary>True if there is another arc of curve in the list.</summary>
     public bool More() => _explorer.More() || (_closures is not null && _closure < _closures.Count);
+
+    /// <summary>A domain of its own over <paramref name="f"/>, closing gaps as this one does (decision 3091).</summary>
+    public Domain Restarted(in Face f)
+    {
+        var domain = new Domain(_closeGaps);
+        domain.Init(f);
+        return domain;
+    }
 
     /// <summary>Restarts the exploration of the face already set.</summary>
     public void Init()

@@ -48,7 +48,7 @@ internal static class InterUtils
         Line2D lin2d = lineProj.Line();
 
         // make a second line X-axe symmetric to the first one
-        Point2D p1 = lin2d.Location;
+        Point2D p1 = lin2d.Origin;
         Point2D p2 = new(p1.XY() + lin2d.Direction.XY());
         Point2D p1sym = new(p1.X, -p1.Y);
         Point2D p2sym = new(p2.X, -p2.Y);
@@ -165,7 +165,7 @@ internal static class InterUtils
             for (i = 0; i <= nbsu; i++)
             {
                 SurfaceTool.D0(surface, u, 0.0, out p);
-                l = l.WithLocation(p);
+                l = l.WithOrigin(p);
                 l = l.WithDirection(dirOfExt);
 
                 ExtElC extr = new(l, line, tolang);
@@ -355,10 +355,10 @@ internal static class InterUtils
         double tolAng = global::Kerf.Engine.Foundation.Precision.Angular();
 
         // make plane to project a basis curve
-        Point3D o = revAx.Location;
+        Point3D o = revAx.Origin;
         double u = 0.0;
         Point3D p = basisCurve.Value(u);
-        while (o.SquareDistanceTo(p) <= global::Kerf.Engine.Foundation.Precision.PConfusion() || xVec.IsParallel(new Vector3D(o, p), tolAng))
+        while (o.DistanceSquaredTo(p) <= global::Kerf.Engine.Foundation.Precision.PConfusion() || xVec.IsParallel(new Vector3D(o, p), tolAng))
         {
             u += 1.0;
             p = basisCurve.Value(u);
@@ -368,7 +368,7 @@ internal static class InterUtils
                 p = new Point3D(u, u + 1, u + 2);
             }
         }
-        Vector3D nVec = xVec ^ new Vector3D(o, p);
+        Vector3D nVec = xVec.Cross(new Vector3D(o, p));
         Plane3D pln = new(new CoordinateSystem(o, new Direction3D(nVec), new Direction3D(xVec)));
 
         // project basic curve
@@ -394,17 +394,17 @@ internal static class InterUtils
         // make plane to project Line
         if (xVec.IsParallel(new Vector3D(line.Direction), tolAng))
         {
-            p = line.Location;
-            while (o.SquareDistanceTo(p) <= global::Kerf.Engine.Foundation.Precision.PConfusion())
+            p = line.Origin;
+            while (o.DistanceSquaredTo(p) <= global::Kerf.Engine.Foundation.Precision.PConfusion())
             {
                 u += 1.0;
                 p = new Point3D(u, u + 1, u + 2); // any not on aXVec
             }
-            nVec = xVec ^ new Vector3D(o, p);
+            nVec = xVec.Cross(new Vector3D(o, p));
         }
         else
         {
-            nVec = xVec.Crossed(new Vector3D(line.Direction));
+            nVec = xVec.Cross(new Vector3D(line.Direction));
         }
 
         pln = new Plane3D(new CoordinateSystem(o, new Direction3D(nVec), new Direction3D(xVec)));
@@ -458,7 +458,7 @@ internal static class InterUtils
         {
             Plane3D pln = basSurf.Plane();
             // gp_Dir ^ gp_Dir is a gp_Dir (normalized), converted to gp_Vec
-            Vector3D t = new(pln.Position.XDirection ^ pln.Position.YDirection);
+            Vector3D t = new(pln.CoordinateSystem.XDirection.Cross(pln.CoordinateSystem.YDirection));
             t *= offVal;
             pln = pln.Translated(t);
             IntConicQuad linPlane = new(line, pln, THE_TOLERANCE_ANGULAIRE);
@@ -485,9 +485,9 @@ internal static class InterUtils
             Cylinder3D cyl = basSurf.Cylinder();
 
             double r = cyl.Radius;
-            CoordinateSystem a = cyl.Position;
+            CoordinateSystem a = cyl.CoordinateSystem;
 
-            if (a.IsDirect)
+            if (a.IsRightHanded)
             {
                 r += offVal;
             }
@@ -502,8 +502,8 @@ internal static class InterUtils
             }
             else if (r <= -THE_TOLTANGENCY)
             {
-                a = a.Rotated(new Axis3D(a.Location, a.Direction), M_PI);
-                cyl = cyl.WithPosition(a);
+                a = a.Rotated(new Axis3D(a.Origin, a.ZDirection), M_PI);
+                cyl = cyl.WithCoordinateSystem(a);
                 cyl = cyl.WithRadius(-r);
             }
             else
@@ -541,15 +541,15 @@ internal static class InterUtils
         else if (typeOfBasSurf == SurfaceKind.Cone)
         {
             Cone3D con = basSurf.Cone();
-            double ang = con.SemiAngle;
-            double r = con.RefRadius + offVal * Math.Cos(ang);
-            CoordinateSystem a = con.Position;
+            double ang = con.SemiAngle.Radians;
+            double r = con.ReferenceRadius + offVal * Math.Cos(ang);
+            CoordinateSystem a = con.CoordinateSystem;
             if (r >= 0.0)
             {
-                Vector3D z = new(a.Direction);
+                Vector3D z = new(a.ZDirection);
                 z *= -offVal * Math.Sin(ang);
                 a = a.Translated(z);
-                con = con.WithPosition(a);
+                con = con.WithCoordinateSystem(a);
                 con = con.WithRadius(r);
                 con = con.WithSemiAngle(ang);
             }
@@ -608,7 +608,7 @@ internal static class InterUtils
                 else if (basCurvType == Parabola)
                 {
                     Parabola3D prb = basSurf.BasisCurve().Parabola();
-                    double f = prb.Focal;
+                    double f = prb.FocalLength;
                     double dU = 2.0e5 * Math.Sqrt(f);
                     u1new = Max(u1, -dU);
                     u2new = Min(u2, dU);
@@ -636,7 +636,7 @@ internal static class InterUtils
             else if (basCurvType == Parabola)
             {
                 Parabola3D prb = basSurf.BasisCurve().Parabola();
-                double f = prb.Focal;
+                double f = prb.FocalLength;
                 double dV = 2.0e5 * Math.Sqrt(f);
                 v1new = Max(v1new, -dV);
                 v2new = Min(v2new, dV);
@@ -707,10 +707,10 @@ internal static class InterUtils
                 polyhedron.Parameters(pt1, out ua, out va);
                 polyhedron.Parameters(pt2, out ub, out vb);
                 polyhedron.Parameters(pt3, out uc, out vc);
-                Vector3D normale = new Vector3D(pa, pb).Crossed(new Vector3D(pa, pc));
-                cc = (new Vector3D(pa, pb).Crossed(new Vector3D(pa, p))).Dot(normale);
-                ca = (new Vector3D(pb, pc).Crossed(new Vector3D(pb, p))).Dot(normale);
-                cb = (new Vector3D(pc, pa).Crossed(new Vector3D(pc, p))).Dot(normale);
+                Vector3D normale = new Vector3D(pa, pb).Cross(new Vector3D(pa, pc));
+                cc = (new Vector3D(pa, pb).Cross(new Vector3D(pa, p))).Dot(normale);
+                ca = (new Vector3D(pb, pc).Cross(new Vector3D(pb, p))).Dot(normale);
+                cb = (new Vector3D(pc, pa).Cross(new Vector3D(pc, p))).Dot(normale);
                 cabc = ca + cb + cc;
 
                 if (Math.Abs(cabc) > global::Kerf.Engine.Foundation.Precision.Computational())
@@ -727,9 +727,9 @@ internal static class InterUtils
                     Vector3D ab = new(pa, pb);
                     Vector3D bc = new(pb, pc);
                     Vector3D aCA = new(pc, pa);
-                    double sqAB = ab.SquareMagnitude;
-                    double sqBC = bc.SquareMagnitude;
-                    double sqCA = aCA.SquareMagnitude;
+                    double sqAB = ab.MagnitudeSquared;
+                    double sqBC = bc.MagnitudeSquared;
+                    double sqCA = aCA.MagnitudeSquared;
 
                     if (sqAB >= sqBC && sqAB >= sqCA && sqAB > global::Kerf.Engine.Foundation.Precision.SquareConfusion())
                     {
@@ -806,14 +806,14 @@ internal static class InterUtils
             transOnCurve = TransitionOnCurve.Tangent;
             return;
         }
-        nSurf = d1U.Crossed(d1V);
+        nSurf = d1U.Cross(d1V);
         CurveTool.D1(curve, w, out psurf, out d1U);
         if (ScaledDirection(ref nSurf) && ScaledDirection(ref d1U))
         {
             // the scaling bounds the squared lengths, so the angle's test can't overflow
             double dot = nSurf.Dot(d1U);
             double squaredTolerance = THE_TOLERANCE_ANGULAIRE * THE_TOLERANCE_ANGULAIRE
-                                      * nSurf.SquareMagnitude * d1U.SquareMagnitude;
+                                      * nSurf.MagnitudeSquared * d1U.MagnitudeSquared;
             if (dot * dot > squaredTolerance)
             {
                 //--  --Curve--->    <----Surface----   or   --Curve--->  ----Surface-->
@@ -959,7 +959,7 @@ internal static class InterUtils
                         for (iV = 1; iV <= 50; iV++)
                         {
                             Point3D p = pntsOnSurface.Value(iU, iV);
-                            double dist = p.SquareDistanceTo(point);
+                            double dist = p.DistanceSquaredTo(point);
                             if (dist < distMin)
                             {
                                 distMin = dist;
@@ -1340,7 +1340,8 @@ internal static class InterUtils
     public static void ProcessSortedPoints<TExactInterType, TCSFunctionType, CurveType, CurveTool, SurfaceType, SurfaceTool>(
         TExactInterType exactInter, FunctionSetRoot rsnld, SortedStartPoints points, double u0,
         double u1, double v0, double v1, double winf, double wsup, in CurveType curve,
-        in SurfaceType surface, List<CurveSurfaceIntersectionPoint> result)
+        in SurfaceType surface, List<CurveSurfaceIntersectionPoint> result,
+        Func<CurveSurfaceIntersectionPoint, bool>? take = null)
         where TExactInterType : IntCS<TCSFunctionType, SurfaceType, SurfaceTool, CurveType, CurveTool>
         where TCSFunctionType : FunctionSetWithDerivatives, ICSFunction<SurfaceType, CurveType>
         where CurveTool : IIntersectionCurveTool<CurveType>
@@ -1386,7 +1387,15 @@ internal static class InterUtils
                     if (ComputeAppendPoint<CurveType, CurveTool, SurfaceType, SurfaceTool>(curve, w, surface, u,
                                                                                            v, out CurveSurfaceIntersectionPoint point))
                     {
-                        result.Add(point);
+                        // Kerf (decision 3068): a taker gets each point as it is found and may end the search
+                        if (take is null)
+                        {
+                            result.Add(point);
+                        }
+                        else if (take(point))
+                        {
+                            return;
+                        }
                     }
                 }
             }

@@ -46,7 +46,7 @@ internal sealed class BSplineCurve2dBounds : Curve2dBounds.ICurve2dEvaluator
             // clamps the range to the knots, dropping the part past them
             BSplineCurve2D g = _geom;
             if (PastTheKnots(u1, u2, tol, g.FirstParameter, g.LastParameter, (a, b) => Box(a, b, 0), g.Degree, g.KnotSequence,
-                                g.PoleCount, i => (g.Pole(i + 1), g.IsRational ? g.Weight(i + 1) : 1)) is { } past)
+                                g.ControlPointCount, i => (g.Pole(i + 1), g.IsRational ? g.Weight(i + 1) : 1)) is { } past)
             {
                 return past;
             }
@@ -101,7 +101,7 @@ internal sealed class BSplineCurve2dBounds : Curve2dBounds.ICurve2dEvaluator
         }
 
         Box2d box = new();
-        for (int idx = 1; idx <= curve.PoleCount; ++idx)
+        for (int idx = 1; idx <= curve.ControlPointCount; ++idx)
         {
             box.Add(curve.Pole(idx));
         }

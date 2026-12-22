@@ -725,7 +725,7 @@ public class GeomFill_Gordon_Test
         double aMiddleV = VMid(aSurface);
         Surface.ResD1 aFirstSeamD1 = aSurface.EvalD1(aSurface.UKnot(1), aMiddleV);
         Surface.ResD1 aLastSeamD1 = aSurface.EvalD1(aSurface.UKnot(aSurface.UKnotCount), aMiddleV);
-        Assert.True(aFirstSeamD1.D1U.AngleTo(aLastSeamD1.D1U) <= global::Kerf.Engine.Foundation.Precision.Angular());
+        Assert.True(aFirstSeamD1.D1U.AngleTo(aLastSeamD1.D1U).Radians <= global::Kerf.Engine.Foundation.Precision.Angular());
 
         const int THE_NB_SAMPLES = 16;
         for (int aSampleIdx = 0; aSampleIdx <= THE_NB_SAMPLES; ++aSampleIdx)

@@ -9,7 +9,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using System.Text.RegularExpressions;
 using Kerf.Kernel.ModelingData.Tests;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -42,7 +42,7 @@ public class BRepLibTwinsTests
         Assert.Equal(Text(aCopy), Text(aResult));
     }
 
-    private static int CountShared(in Shape theA, in Shape theB, ShapeType theType)
+    private static int CountShared(in Shape theA, in Shape theB, ShapeKind theType)
     {
         var aMapA = new IndexedSet<Shape>(ShapeHasher.Instance);
         var aMapB = new IndexedSet<Shape>(ShapeHasher.Instance);
@@ -93,8 +93,8 @@ public class BRepLibTwinsTests
 
         Shape aResult = BrepLibrary.Curves3dBuilt(aF, 1e-5, out bool isDone, out History aH);
         Assert.True(isDone);
-        Assert.Equal(3, CountShared(aF, aResult, ShapeType.Edge));
-        for (var anExp = new Explorer(aResult, ShapeType.Edge); anExp.More(); anExp.Next())
+        Assert.Equal(3, CountShared(aF, aResult, ShapeKind.Edge));
+        for (var anExp = new Explorer(aResult, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Assert.NotNull(Tool.Curve(ShapeCasts.Edge(anExp.Current()), out _, out _));
         }
@@ -108,12 +108,12 @@ public class BRepLibTwinsTests
         Solid aBox = TestShapes.Frozen(TestShapes.Box(1, 2, 3));
         Shape aResult = BrepLibrary.Curves3dBuilt(aBox, 1e-5, out bool isDone, out History aH);
         Assert.True(isDone);
-        Assert.True(aResult.IsEqual(aBox));
+        Assert.True(aResult.IsSameAndOriented(aBox));
         Assert.False(aH.HasModified);
 
         Shape anEncoded = BrepLibrary.RegularityEncoded(aBox);
         Shape aTwice = BrepLibrary.RegularityEncoded(anEncoded);
-        Assert.True(aTwice.IsEqual(anEncoded));
+        Assert.True(aTwice.IsSameAndOriented(anEncoded));
     }
 
     [Fact]
@@ -123,7 +123,7 @@ public class BRepLibTwinsTests
         AssertTwin(aBox, s => BrepLibrary.RegularityEncoded(s), s => BrepLibrary.EncodeRegularity(s));
         Shape aResult = BrepLibrary.RegularityEncoded(aBox, out History aH);
         var anEF = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(aResult, ShapeType.Edge, ShapeType.Face, anEF);
+        Exploration.MapShapesAndAncestors(aResult, ShapeKind.Edge, ShapeKind.Face, anEF);
         for (int i = 0; i < anEF.Count; i++)
         {
             Edge anE = ShapeCasts.Edge(anEF.KeyAt(i));
@@ -131,9 +131,9 @@ public class BRepLibTwinsTests
                          Tool.Continuity(anE, ShapeCasts.Face(anEF.ValueAt(i).First()), ShapeCasts.Face(anEF.ValueAt(i).Last())));
         }
         // every edge changed, the vertices didn't
-        Assert.Equal(0, CountShared(aBox, aResult, ShapeType.Edge));
-        Assert.Equal(8, CountShared(aBox, aResult, ShapeType.Vertex));
-        for (var anExp = new Explorer(aBox, ShapeType.Edge); anExp.More(); anExp.Next())
+        Assert.Equal(0, CountShared(aBox, aResult, ShapeKind.Edge));
+        Assert.Equal(8, CountShared(aBox, aResult, ShapeKind.Vertex));
+        for (var anExp = new Explorer(aBox, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Assert.Single(aH.Modified(anExp.Current()));
         }
@@ -143,10 +143,10 @@ public class BRepLibTwinsTests
     public void RegularityEncoded_of_listed_edges_codes_only_those()
     {
         Solid aBox = TestShapes.Frozen(TestShapes.Box(1, 1, 1));
-        Shape anEdge = new Explorer(aBox, ShapeType.Edge).Current();
+        Shape anEdge = new Explorer(aBox, ShapeKind.Edge).Current();
         Shape aResult = BrepLibrary.RegularityEncoded(aBox, [anEdge], out History aH);
         Assert.Single(aH.Modified(anEdge));
-        Assert.Equal(11, CountShared(aBox, aResult, ShapeType.Edge));
+        Assert.Equal(11, CountShared(aBox, aResult, ShapeKind.Edge));
     }
 
     [Fact]
@@ -169,7 +169,7 @@ public class BRepLibTwinsTests
 
         AssertTwin(aF, s => BrepLibrary.SameParametered(s, 1e-5), s => BrepLibrary.SameParameter(s, 1e-5));
         Shape aResult = BrepLibrary.SameParametered(aF, out History aH, 1e-5);
-        Edge aNewE = ShapeCasts.Edge(new Explorer(aResult, ShapeType.Edge).Current());
+        Edge aNewE = ShapeCasts.Edge(new Explorer(aResult, ShapeKind.Edge).Current());
         Assert.True(Tool.SameParameter(aNewE));
         Assert.False(Tool.SameParameter(anE));
         Assert.Single(aH.Modified(anE));
@@ -186,15 +186,15 @@ public class BRepLibTwinsTests
         Solid aBox = TestShapes.Frozen(TestShapes.Box(1, 2, 3));
         AssertTwin(aBox, s => BrepLibrary.SameParametered(s), s => BrepLibrary.SameParameter(s));
         Shape aResult = BrepLibrary.SameParametered(aBox, out History aH);
-        Assert.Equal(0, CountShared(aBox, aResult, ShapeType.Vertex));
-        for (var anExp = new Explorer(aBox, ShapeType.Edge); anExp.More(); anExp.Next())
+        Assert.Equal(0, CountShared(aBox, aResult, ShapeKind.Vertex));
+        for (var anExp = new Explorer(aBox, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Edge anE = ShapeCasts.Edge(anExp.Current());
             Edge aNewE = ShapeCasts.Edge(Assert.Single(aH.Modified(anE)));
             Assert.Same(Tool.Curve(anE, out _, out _), Tool.Curve(aNewE, out _, out _));
             Assert.Equal(Tool.Tolerance(anE), Tool.Tolerance(aNewE));
         }
-        for (var anExp = new Explorer(aResult, ShapeType.Vertex); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aResult, ShapeKind.Vertex); anExp.More(); anExp.Next())
         {
             Assert.Equal(Conf + 2 * Epsilon(Conf), Tool.Tolerance(ShapeCasts.Vertex(anExp.Current())));
         }
@@ -209,11 +209,11 @@ public class BRepLibTwinsTests
         TestShapes.Frozen(anE);
         AssertTwin(anE, s => BrepLibrary.TolerancesUpdated(s), s => BrepLibrary.UpdateTolerances(s));
         Shape aResult = BrepLibrary.TolerancesUpdated(anE, out History aH);
-        for (var anExp = new Explorer(aResult, ShapeType.Vertex); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aResult, ShapeKind.Vertex); anExp.More(); anExp.Next())
         {
             Assert.True(Tool.Tolerance(ShapeCasts.Vertex(anExp.Current())) >= 1e-3);
         }
-        for (var anExp = new Explorer(anE, ShapeType.Vertex); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(anE, ShapeKind.Vertex); anExp.More(); anExp.Next())
         {
             Assert.Equal(Conf, Tool.Tolerance(ShapeCasts.Vertex(anExp.Current())));
             Assert.Single(aH.Modified(anExp.Current()));
@@ -247,7 +247,7 @@ public class BRepLibTwinsTests
         Assert.True(isOriented);
         Assert.True(aResult.IsSame(aBox));
         Assert.Equal(aBox.Orientation, aResult.Orientation);
-        Assert.True(BrepLibrary.ClosedSolidOriented(aBox, out isOriented).IsEqual(aBox));
+        Assert.True(BrepLibrary.ClosedSolidOriented(aBox, out isOriented).IsSameAndOriented(aBox));
         Assert.True(isOriented);
     }
 
@@ -255,12 +255,12 @@ public class BRepLibTwinsTests
     public void Twins_of_a_null_shape_return_it()
     {
         Shape aNull = new();
-        Assert.True(BrepLibrary.SameParametered(aNull).IsNull);
-        Assert.True(BrepLibrary.TolerancesUpdated(aNull).IsNull);
-        Assert.True(BrepLibrary.InnerTolerancesUpdated(aNull).IsNull);
-        Assert.True(BrepLibrary.Curves3dBuilt(aNull, out _).IsNull);
-        Assert.True(BrepLibrary.RegularityEncoded(aNull).IsNull);
-        Assert.True(BrepLibrary.DeflectionUpdated(aNull).IsNull);
-        Assert.True(BrepLibrary.NormalConsistencyEnsured(aNull, out _).IsNull);
+        Assert.True(BrepLibrary.SameParametered(aNull).IsDefault);
+        Assert.True(BrepLibrary.TolerancesUpdated(aNull).IsDefault);
+        Assert.True(BrepLibrary.InnerTolerancesUpdated(aNull).IsDefault);
+        Assert.True(BrepLibrary.Curves3dBuilt(aNull, out _).IsDefault);
+        Assert.True(BrepLibrary.RegularityEncoded(aNull).IsDefault);
+        Assert.True(BrepLibrary.DeflectionUpdated(aNull).IsDefault);
+        Assert.True(BrepLibrary.NormalConsistencyEnsured(aNull, out _).IsDefault);
     }
 }

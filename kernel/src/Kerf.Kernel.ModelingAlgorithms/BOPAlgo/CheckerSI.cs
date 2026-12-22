@@ -281,7 +281,7 @@ internal partial class CheckerSI : PaveFiller
         for (i = 0; i != nb; ++i)
         {
             InterfEF ef = eFs[i];
-            if (ef.CommonPart().Type() == ShapeType.Shape)
+            if (ef.CommonPart().Type() == ShapeKind.Shape)
             {
                 continue;
             }
@@ -429,7 +429,7 @@ internal partial class CheckerSI : PaveFiller
         for (int i = 0; i < nbS; i++)
         {
             ShapeInfo si = _ds.ShapeInfo(i);
-            if (si.ShapeType() != ShapeType.Face)
+            if (si.ShapeType() != ShapeKind.Face)
             {
                 continue;
             }

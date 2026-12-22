@@ -40,12 +40,12 @@ public readonly partial struct Point3D : IEquatable<Point3D>
 
     internal readonly Point3D WithXYZ(in Xyz coord) => new(coord);
 
-    /// <summary>The barycentre of this point with weight <paramref name="alpha"/> and <paramref name="point"/> with weight <paramref name="beta"/>.</summary>
-    public readonly Point3D BaryCentered(double alpha, in Point3D point, double beta)
+    /// <summary>The barycentre of this point with weight <paramref name="weight"/> and <paramref name="point"/> with weight <paramref name="otherWeight"/>.</summary>
+    public readonly Point3D WeightedAverage(double weight, in Point3D point, double otherWeight)
     {
         Xyz coord = _coord;
-        coord.SetLinearForm(alpha, coord, beta, point._coord);
-        coord.Divide(alpha + beta);
+        coord.SetLinearForm(weight, coord, otherWeight, point._coord);
+        coord.Divide(weight + otherWeight);
         return new Point3D(coord);
     }
 
@@ -68,14 +68,22 @@ public readonly partial struct Point3D : IEquatable<Point3D>
 
     internal readonly Xyz Coord() => _coord;
 
-    /// <summary>True when <paramref name="other"/> is within <paramref name="linearTolerance"/>.</summary>
-    public readonly bool IsEqual(in Point3D other, double linearTolerance) => DistanceTo(other) <= linearTolerance;
+    /// <summary>
+    /// True when <paramref name="other"/> is at most <paramref name="tolerance"/> away: a tolerance test, not an equality
+    /// (<c>==</c> is exact), so it can't key a set. Kerf.Modeling's <c>IsNear(other)</c> gives it a default, 1e-5.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="tolerance"/> is negative or NaN.</exception>
+    public readonly bool IsNear(in Point3D other, double tolerance) => IsEqual(other, Tolerances.CheckedDistance(tolerance, nameof(tolerance)));
+
+    /// <summary>True when <paramref name="other"/> is within <paramref name="linearTolerance"/>: <see cref="IsNear"/>'s body,
+    /// unchecked, for the engine's own calls.</summary>
+    internal readonly bool IsEqual(in Point3D other, double linearTolerance) => DistanceTo(other) <= linearTolerance;
 
     /// <summary>The straight-line distance.</summary>
-    public readonly double DistanceTo(in Point3D other) => Math.Sqrt(SquareDistanceTo(other));
+    public readonly double DistanceTo(in Point3D other) => Math.Sqrt(DistanceSquaredTo(other));
 
     /// <summary>The square of the distance, without the square root: the cheaper one to compare.</summary>
-    public readonly double SquareDistanceTo(in Point3D other)
+    public readonly double DistanceSquaredTo(in Point3D other)
     {
         Xyz xyz = other._coord;
         double dx = _coord.X() - xyz.X();
@@ -113,8 +121,12 @@ public readonly partial struct Point3D : IEquatable<Point3D>
         return new Point3D(coord);
     }
 
+    /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/>, anticlockwise looking against the axis's direction.</summary>
+    public readonly Point3D Rotated(in Axis3D axis, Angle angle)
+        => Rotated(axis, angle.Radians);
+
     /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/> radians, anticlockwise looking against the axis's direction.</summary>
-    public readonly Point3D Rotated(in Axis3D axis, double angle)
+    internal readonly Point3D Rotated(in Axis3D axis, double angle)
     {
         Xyz coord = _coord;
         Transform3D t = new Transform3D().WithRotation(axis, angle);
@@ -122,11 +134,11 @@ public readonly partial struct Point3D : IEquatable<Point3D>
         return new Point3D(coord);
     }
 
-    /// <summary>Scaled about <paramref name="point"/> by <paramref name="factor"/>. A negative factor also passes through the point.</summary>
-    public readonly Point3D Scaled(in Point3D point, double factor)
+    /// <summary>Scaled about <paramref name="center"/> by <paramref name="factor"/>. A negative factor also passes through the center.</summary>
+    public readonly Point3D Scaled(double factor, in Point3D center)
     {
         Xyz coord = _coord;
-        Xyz xyz = point._coord;
+        Xyz xyz = center._coord;
         xyz.Multiply(1.0 - factor);
         coord.Multiply(factor);
         coord.Add(xyz);

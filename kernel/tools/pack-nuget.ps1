@@ -349,7 +349,7 @@ step.Position = 0;
 var fromStep = Importers.ImportStep(step).Value;
 if (Math.Abs(fromStep.Volume - part.Volume) > 1e-6 * part.Volume) throw new Exception($"STEP volume {fromStep.Volume} for {part.Volume}");
 var gltf = new MemoryStream();
-if (!Exporters3D.ExportGltf(part, gltf, new GltfExportOptions { Binary = true }).IsSuccess) throw new Exception("glTF export failed");
+if (!Exporters3D.ExportGltf(part, gltf, new Kerf.Exchange.GltfWriteOptions { Binary = true }).IsSuccess) throw new Exception("glTF export failed");
 gltf.Position = 0;
 var fromGltf = Importers.ImportGltf(gltf).Value;
 if (fromGltf.Faces().Count == 0) throw new Exception("glTF read back no faces");
@@ -358,14 +358,14 @@ if (fromGltf.Faces().Count == 0) throw new Exception("glTF read back no faces");
   # Kerf.Sketching: a rectangle and a slot drawn roughly and solved, the rectangle made a face; the solved numbers'
   # bits are printed, for the script to compare between builds (decision 2482)
   $sketchingTest = @'
-var rectangle = new Kerf.Sketching.ConstrainedSketch(Plane.XY)
+var rectangle = new Kerf.Sketching.ConstrainedSketch(Kerf.Geometry.Frame3D.XY)
     .Line("bottom", new(0, 0), new(38, 1)).Line("right", new(38, 1), new(39, 19))
     .Line("top", new(39, 19), new(1, 21)).Line("left", new(1, 21), new(0, 0))
     .Coincident("c1", "bottom.end", "right.start").Coincident("c2", "right.end", "top.start")
     .Coincident("c3", "top.end", "left.start").Coincident("c4", "left.end", "bottom.start")
     .Horizontal("h1", "bottom").Horizontal("h2", "top").Vertical("v1", "left").Vertical("v2", "right")
     .Length("width", "bottom", 40).Length("height", "left", 20).Fix("origin", "bottom.start");
-var slot = new Kerf.Sketching.ConstrainedSketch(Plane.XY)
+var slot = new Kerf.Sketching.ConstrainedSketch(Kerf.Geometry.Frame3D.XY)
     .Line("bottom", new(1, -4), new(29, -5)).Arc("right", new(31, 1), new(29, -5), new(30, 6))
     .Line("top", new(30, 6), new(0, 4)).Arc("left", new(0, 0), new(0, 4), new(1, -4))
     .Coincident("c1", "bottom.end", "right.start").Coincident("c2", "right.end", "top.start")
@@ -388,9 +388,9 @@ foreach (var (what, sketch, area) in new[] { ("rectangle", rectangle, 800.0), ("
             Kerf.Sketching.SketchArc a => [a.Center.X, a.Center.Y, a.Start.X, a.Start.Y, a.End.X, a.End.Y],
             _ => throw new Exception($"an entity of type {entity.GetType()}"),
         });
-    Sketch face = Operations.MakeFace(solution.Edges().Select(e => (Kerf.Topology.Shape)e.Edge)).Value;
+    Sketch face = Operations.FillOutline(solution.Edges().Select(e => (Kerf.Topology.IShape)e.Edge)).Value;
     if (Math.Abs(face.Area - area) > 1e-9 * area) throw new Exception($"the {what}'s face is {face.Area} mm2, not {area}");
-    Console.WriteLine($"Kerf.Sketching: the {what} solved in {solution.Iterations} steps to within {solution.MaxResidual:G3} mm; its face is {face.Area:F6} mm2");
+    Console.WriteLine($"Kerf.Sketching: the {what} solved in {solution.Iterations} steps to within {solution.MaximumResidual:G3} mm; its face is {face.Area:F6} mm2");
 }
 var corner = rectangle.Solve().Value.Position("top.start");
 if (Math.Abs(corner.X - 40) > 1e-9 || Math.Abs(corner.Y - 20) > 1e-9) throw new Exception($"the rectangle's top left corner is at ({corner.X:R}, {corner.Y:R}), not (40, 20)");

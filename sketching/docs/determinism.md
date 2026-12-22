@@ -26,7 +26,7 @@ In everything solved (the equations, their derivatives, the linear algebra, the 
    `Dictionary` whose order decides a number (a dictionary is used only to look up an id's index); the variables and
    rows in the order of their ids, not of insertion; LINQ's stable sorts only where ties are broken by an index.
 5. **The geometry made from a solution is not covered:** `Edges()` and `GlobalPoint` go through the kernel and
-   `Plane`'s transforms, which use `Math`, and may differ in their last bits between platforms. The solved numbers
+   the frame's transforms, which use `Math`, and may differ in their last bits between platforms. The solved numbers
    (`Entities`, `Position`, `Measure`, `DrivenValues`, `Residuals`) don't.
 
 ## Projected geometry: where the promise starts (19D3)
@@ -48,7 +48,7 @@ isn't arithmetic alone. The boundary is the projection's output (decision 2602):
   solved bits, may differ there in the last places.
 - **Where the input is exact, so is everything:** whole or binary-fraction coordinates of a box's vertices, line edges
   evaluated as origin + t·direction along an axis, a circle's centre and radius as made, on a plane whose origin and
-  axes are exact (`Plane.XY.Offset(10)`). `DeterminismTests.A_sketch_on_projected_geometry_is_exact_input_and_gives_the_bits_recorded`
+  axes are exact (`Frame3D.XY.Offset(10)`). `DeterminismTests.A_sketch_on_projected_geometry_is_exact_input_and_gives_the_bits_recorded`
   checks such a sketch's input is those numbers, then its hash, on every platform the suite runs on.
 - **To have the same bits everywhere whatever the model,** save the projected numbers and make them again with
   `Line(…)`, `Circle(…)` and the rest, then `Reference(id)`: that is the same sketch, entity for entity, and the same

@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using Kerf.Measurement;
 using Kerf.Meshing;
 
@@ -13,7 +12,7 @@ namespace Kerf.Modeling;
 internal static class Meshes
 {
     /// <summary>The triangles of a shape of mesh-only faces alone, or null for any other shape.</summary>
-    internal static TriangleMesh? Of(Shape shape) => shape.IsNull ? null : TriangleMesh.Of(shape);
+    internal static TriangleMesh? Of(Shape shape) => shape.IsDefault ? null : TriangleMesh.Of(shape);
 
     /// <summary>Where a shape's mesh is, at any depth, and the rest of it (the kernel's one resolver, decision 2808).</summary>
     internal static MeshParts Parts(Shape shape) => MeshParts.Of(shape);
@@ -25,16 +24,16 @@ internal static class Meshes
     /// <exception cref="ModelingException">A mesh in it bounds no solid: its <c>mesh.*</c> code says why.</exception>
     internal static Shape AsSolid(Shape shape)
     {
-        if (shape.IsNull || !Parts(shape).HasMesh)
+        if (shape.IsDefault || !Parts(shape).HasMesh)
             return shape;
         // Kept for the same shape, so the same mesh asked again isn't made a solid again
-        return Failures.GetWarnedWithCodes(MeshParts.SolidOf(shape), () => "the mesh's solid (as Operations.MeshToSolid makes it)");
+        return Failures.Get(MeshParts.SolidOf(shape), () => "the mesh's solid (as Operations.MeshToSolid makes it)");
     }
 
     /// <summary>A mesh's area, or the volume it encloses, with its centre and inertia.</summary>
     /// <exception cref="ModelingException">A volume of a mesh that bounds none (<c>mesh.open</c>, …).</exception>
     internal static MassProperties Measure(TriangleMesh mesh, Dimension dimension) =>
-        Failures.GetWarnedWithCodes(mesh.Measure(dimension), () => dimension == Dimension.Volume ? "volume" : "area");
+        Failures.Get(mesh.Measure(dimension), () => dimension == Dimension.Volume ? "volume" : "area");
 
     /// <summary>
     /// The volume a shape's meshes enclose, summed, their warnings raised; a failure where one bounds none or can't be
@@ -64,10 +63,18 @@ public static partial class Operations
     /// <c>mesh.degenerate</c>, <c>mesh.self-intersecting</c> or <c>mesh.limit-exceeded</c>.
     /// </returns>
     /// <exception cref="ArgumentException"><paramref name="mesh"/> isn't a mesh: it has a face with a surface, or edges.</exception>
-    public static Result<Part> MeshToSolid(IShape mesh, MeshSolidOptions? options = null) =>
-        MakeMeshSolids(mesh, options).Select(solids => solids.Length == 1
-            ? (mesh is ModelShape one ? new Part(solids[0].Solid, one.Label, one.Color) : new Part(solids[0].Solid))
-            : mesh is ModelShape model ? new Part(Compound.Make(solids.Select(s => s.Solid)), model.Label, model.Color) : new Part(Compound.Make(solids.Select(s => s.Solid))));
+    public static Result<Part> MeshToSolid(IShape mesh, MeshSolidOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        // One step: the mesh read and the part made inside it, so the part carries the step's warnings and the mesh's
+        // earlier ones (decision 3032)
+        return Failures.Try(() =>
+        {
+            var solids = SolidsOf(mesh, options);
+            var shape = solids.Length == 1 ? (Shape)solids[0].Solid : TopoUtil.MakeCompoundOf(solids.Select(s => s.Solid));
+            return mesh is ModelShape model ? new Part(shape, model.Label, model.Color) : new Part(shape);
+        });
+    }
 
     /// <summary>
     /// The solids a mesh's meshes bound, each with what merging its flat triangles did (the kernel's <c>MeshSolid</c>:
@@ -77,14 +84,19 @@ public static partial class Operations
     /// <returns>One for each mesh (one, of all the shape's mesh faces, its shells nested: decision 2811),
     /// with their warnings; or the failure saying why one bounds none.</returns>
     /// <exception cref="ArgumentException"><paramref name="mesh"/> isn't a mesh: it has a face with a surface, or edges.</exception>
-    public static Result<System.Collections.Immutable.ImmutableArray<MeshSolid>> MakeMeshSolids(IShape mesh, MeshSolidOptions? options = null)
+    public static Result<System.Collections.Immutable.ImmutableArray<MeshSolid>> MeshToSolids(IShape mesh, MeshSolidOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(mesh);
+        return Failures.Try(() => SolidsOf(mesh, options));
+    }
+
+    // The solids of a mesh's meshes, in the step running
+    private static System.Collections.Immutable.ImmutableArray<MeshSolid> SolidsOf(IShape mesh, MeshSolidOptions? options)
+    {
         var parts = Meshes.Parts(mesh.AsShape());
-        if (parts is not { Meshes.Length: > 0, Rest.IsNull: true, Problem: null })
+        if (parts is not { Meshes.Length: > 0, Remainder.IsDefault: true, Problem: null })
             throw new ArgumentException("The shape isn't a mesh: only faces of triangles with no surface, as ImportStl gives, make a solid this way.", nameof(mesh));
         // Each mesh its own solid, as in every other operation (the kernel's decisions 2809 and 2810)
-        return Failures.TryWarned(null, () =>
-            parts.Meshes.Select(m => Failures.GetWarnedWithCodes(m.MakeSolid(options), () => "the mesh's solid")).ToImmutableArray());
+        return [.. parts.Meshes.Select(m => Failures.Get(m.MakeSolid(options), () => "the mesh's solid"))];
     }
 }

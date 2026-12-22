@@ -41,14 +41,14 @@ internal static class ComputeDataChAsymPlnPln
     {
         // Creation of the plane which carry the chamfer
         // compute the normals to the planes Pl1 and Pl2
-        CoordinateSystem pos1 = pl1.Position;
-        Direction3D d1 = pos1.XDirection.Crossed(pos1.YDirection);
+        CoordinateSystem pos1 = pl1.CoordinateSystem;
+        Direction3D d1 = pos1.XDirection.Cross(pos1.YDirection);
         if (or1 == Reversed)
         {
             d1 = d1.Reversed();
         }
-        CoordinateSystem pos2 = pl2.Position;
-        Direction3D d2 = pos2.XDirection.Crossed(pos2.YDirection);
+        CoordinateSystem pos2 = pl2.CoordinateSystem;
+        Direction3D d2 = pos2.XDirection.Cross(pos2.YDirection);
         if (or2 == Reversed)
         {
             d2 = d2.Reversed();
@@ -67,12 +67,12 @@ internal static class ComputeDataChAsymPlnPln
             return false;
         }
         Direction3D linAx1 = spine.Direction;
-        Direction3D vecTransl1 = linAx1.Crossed(d1);
+        Direction3D vecTransl1 = linAx1.Cross(d1);
         if (vecTransl1.Dot(d2) < 0.0)
         {
             vecTransl1 = vecTransl1.Reversed();
         }
-        Direction3D vecTransl2 = linAx1.Crossed(d2);
+        Direction3D vecTransl2 = linAx1.Cross(d2);
         if (vecTransl2.Dot(d1) < 0.0)
         {
             vecTransl2 = vecTransl2.Reversed();
@@ -103,7 +103,7 @@ internal static class ComputeDataChAsymPlnPln
         // Compute the normal vector <AxisPlan> to the chamfer's plane
         Direction3D v1 = new(p2.X - p1.X, p2.Y - p1.Y, p2.Z - p1.Z);
         Direction3D v2 = new(p22.X - p1.X, p22.Y - p1.Y, p22.Z - p1.Z);
-        Direction3D axisPlan = v1.Crossed(v2);
+        Direction3D axisPlan = v1.Cross(v2);
         Direction3D xdir = linAx1; // u axis
         CoordinateSystem planAx3 = new(po, axisPlan, xdir);
         if (planAx3.YDirection.Dot(d2) >= 0.0)
@@ -114,14 +114,14 @@ internal static class ComputeDataChAsymPlnPln
         data.ChangeSurf(ChFiKPart_IndexSurfaceInDS(gpl, dStr));
         // About the orientation of the chamfer plane
         // Compute the normal to the face 1
-        Direction3D norpl = pos1.XDirection.Crossed(pos1.YDirection);
+        Direction3D norpl = pos1.XDirection.Cross(pos1.YDirection);
         Direction3D norface1 = norpl;
         if (of1 == Reversed)
         {
             norface1 = norface1.Reversed();
         }
         // Compute the orientation of the chamfer plane
-        Direction3D norplch = gpl.Plane.Position.XDirection.Crossed(gpl.Plane.Position.YDirection);
+        Direction3D norplch = gpl.Plane.CoordinateSystem.XDirection.Cross(gpl.Plane.CoordinateSystem.YDirection);
         Direction3D dirCh12 = new(new Vector3D(p1, p2));
         bool toreverse = (norplch.Dot(norface1) <= 0.0);
         if (vecTransl1.Dot(dirCh12) > 0)
@@ -148,7 +148,7 @@ internal static class ComputeDataChAsymPlnPln
         LineCurve2D gLin2dPln1 = new(lin2dPln);
         global::Kerf.Engine.Geometry.ElSLib.PlaneParameters(planAx3, p1, out u, out v);
         p2dPln = p2dPln.WithCoord(u, v);
-        lin2dPln = lin2dPln.WithLocation(p2dPln);
+        lin2dPln = lin2dPln.WithOrigin(p2dPln);
         lin2dPln = lin2dPln.WithDirection(Constants.DX2d());
         LineCurve2D gLin2dPlnCh1 = new(lin2dPln);
         Orientation trans;
@@ -168,20 +168,20 @@ internal static class ComputeDataChAsymPlnPln
         data.ChangeInterferenceOnS1().SetInterference(ChFiKPart_IndexCurveInDS(gLinPln1, dStr), trans, gLin2dPln1,
                                                       gLin2dPlnCh1);
         // case face 2
-        linPln = linPln.WithLocation(p2);
+        linPln = linPln.WithOrigin(p2);
         LineCurve3D gLinPln2 = new(linPln);
         global::Kerf.Engine.Geometry.ElSLib.PlaneParameters(pos2, p2, out u, out v);
         p2dPln = p2dPln.WithCoord(u, v);
         dir2dPln = dir2dPln.WithCoord(xdir.Dot(pos2.XDirection), xdir.Dot(pos2.YDirection));
-        lin2dPln = lin2dPln.WithLocation(p2dPln);
+        lin2dPln = lin2dPln.WithOrigin(p2dPln);
         lin2dPln = lin2dPln.WithDirection(dir2dPln);
         LineCurve2D gLin2dPln2 = new(lin2dPln);
         global::Kerf.Engine.Geometry.ElSLib.PlaneParameters(planAx3, p2, out u, out v);
         p2dPln = p2dPln.WithCoord(u, v);
-        lin2dPln = lin2dPln.WithLocation(p2dPln);
+        lin2dPln = lin2dPln.WithOrigin(p2dPln);
         lin2dPln = lin2dPln.WithDirection(Constants.DX2d());
         LineCurve2D gLin2dPlnCh2 = new(lin2dPln);
-        norpl = pos2.XDirection.Crossed(pos2.YDirection);
+        norpl = pos2.XDirection.Cross(pos2.YDirection);
         toreverse = (norplch.Dot(norpl) <= 0.0);
         if (vecTransl2.Dot(dirCh12) < 0)
         {

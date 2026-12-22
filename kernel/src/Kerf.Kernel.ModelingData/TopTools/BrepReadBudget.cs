@@ -56,15 +56,15 @@ internal sealed class BrepReadBudget
 
     /// <summary>
     /// One of the counts' limits (decision 2688): the most it may reach, and where that figure comes from, as the refusal
-    /// names it: a read's own limit (<c>ReadLimits.MaxWalkSteps</c>), or what is left of a budget shared between reads.
+    /// names it: a read's own limit (<c>ReadLimits.MaxTraversalSteps</c>), or what is left of a budget shared between reads.
     /// </summary>
     /// <param name="Limit">The most the count may reach.</param>
-    /// <param name="Name">The limit's name, as a caller sets it (<c>ReadLimits.MaxWalkSteps</c>, <c>BrepBudget.WalkSteps</c>).</param>
+    /// <param name="Name">The limit's name, as a caller sets it (<c>ReadLimits.MaxTraversalSteps</c>, <c>BrepBudget.TraversalSteps</c>).</param>
     /// <param name="Shared">Whether it is what is left of a budget shared between reads, rather than the read's own limit.</param>
     public readonly record struct Bound(long Limit, string Name, bool Shared)
     {
-        // "more than the limit of 5 (ReadLimits.MaxWalkSteps)", or "more than the 5 left of the budget the read shares
-        // with others (BrepBudget.WalkSteps)"
+        // "more than the limit of 5 (ReadLimits.MaxTraversalSteps)", or "more than the 5 left of the budget the read shares
+        // with others (BrepBudget.TraversalSteps)"
         internal string Words() => Shared
             ? FormattableString.Invariant($"more than the {Limit} left of the budget the read shares with others ({Name})")
             : FormattableString.Invariant($"more than the limit of {Limit} ({Name})");
@@ -95,7 +95,7 @@ internal sealed class BrepReadBudget
     /// <summary>The most placement items the table may make (<c>ReadLimits.MaxPlacementItems</c>).</summary>
     public long MaxPlacementItems => PlacementItemsBound.Limit;
 
-    /// <summary>The most steps the read's walks may take (<c>ReadLimits.MaxWalkSteps</c>).</summary>
+    /// <summary>The most steps the read's walks may take (<c>ReadLimits.MaxTraversalSteps</c>).</summary>
     public long MaxWalkSteps => WalkStepsBound.Limit;
 
     /// <summary>The most sub-shapes the table of shapes may list (<c>ReadLimits.MaxSubShapes</c>).</summary>
@@ -121,7 +121,7 @@ internal sealed class BrepReadBudget
 
     /// <summary>A budget for the read that runs until the scope is disposed, its limits the read's own.</summary>
     public static OperationContext.Scope Enter(long maxPlacementItems, long maxWalkSteps, long maxSubShapes = long.MaxValue)
-        => Enter(new Bound(maxPlacementItems, "ReadLimits.MaxPlacementItems", false), new Bound(maxWalkSteps, "ReadLimits.MaxWalkSteps", false),
+        => Enter(new Bound(maxPlacementItems, "ReadLimits.MaxPlacementItems", false), new Bound(maxWalkSteps, "ReadLimits.MaxTraversalSteps", false),
                  new Bound(maxSubShapes, "ReadLimits.MaxSubShapes", false));
 
     /// <summary>A budget for the read that runs until the scope is disposed, with these bounds.</summary>
@@ -182,7 +182,7 @@ internal sealed class BrepReadBudget
 
     /// <summary>
     /// What making an item to <paramref name="power"/> costs, in items of power one (decision 2699): its power's bit
-    /// length, as <c>Transform3D.Powered</c> works out its datum's transformation by squaring, a round for each bit; 1 for
+    /// length, as <c>Transform3D.Power</c> works out its datum's transformation by squaring, a round for each bit; 1 for
     /// a power of one either way, so data whose powers are all one is counted as it was; 0 for none.
     /// </summary>
     public static int Cost(long power) => power == 0 ? 0 : 64 - BitOperations.LeadingZeroCount((ulong)(power < 0 ? -power : power));
@@ -394,7 +394,7 @@ internal sealed class BrepReadBudget
     {
         FaceSums result = default;
         TShape face = top.TShape()!;
-        PostOrder(top, s => s.Type < ShapeType.Edge, (in Shape s) =>
+        PostOrder(top, s => s.Type < ShapeKind.Edge, (in Shape s) =>
         {
             long visits = 0, uses = 0, useItems = 0, composed = 0, reach = 0;
             for (var it = new Iterator(s, false, false); it.More(); it.Next())
@@ -404,14 +404,14 @@ internal sealed class BrepReadBudget
                 long items = Weight(c.Placement);
                 visits = Add(visits, 1 + items);
                 composed = Add(composed, c.Placement.IsIdentity ? 0 : 1);
-                if (c.Type == ShapeType.Edge)
+                if (c.Type == ShapeKind.Edge)
                 {
                     long weight = ((BrepTEdge)c.TShape()!).Curves().Extent() + 2;
                     uses = Add(uses, weight);
                     useItems = Add(useItems, Mul(weight, items));
                     reach = Math.Max(reach, Reach(c.Placement, 0));
                 }
-                else if (c.Type < ShapeType.Edge)
+                else if (c.Type < ShapeKind.Edge)
                 {
                     FaceSums below = _faceWalks[c.TShape()!];
                     visits = Add(visits, below.Visits);
@@ -446,9 +446,9 @@ internal sealed class BrepReadBudget
     /// each at every place it is used (the uses <c>ReadLimits.MaxExpandedShapes</c> bounds when the root's placement has a
     /// scale). Linear in the distinct sub-shapes and saturating; iterative; hears the cancellation.
     /// </summary>
-    public (long Steps, long Uses) ExplorationSteps(in Shape root, IReadOnlyList<ShapeType> types)
+    public (long Steps, long Uses) ExplorationSteps(in Shape root, IReadOnlyList<ShapeKind> types)
     {
-        if (root.IsNull)
+        if (root.IsDefault)
         {
             return (0, 0);
         }
@@ -493,7 +493,7 @@ internal sealed class BrepReadBudget
 
         bool Meets(object? datum) => datum is not null && datumUses.GetValueOrDefault(datum) > 1;
 
-        ShapeType[] kinds = [.. types];
+        ShapeKind[] kinds = [.. types];
         var memo = new Dictionary<TShape, long[]>(ReferenceEqualityComparer.Instance);
         PostOrder(root, s => true, (in Shape s) =>
         {

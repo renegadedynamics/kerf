@@ -541,9 +541,9 @@ internal partial struct B3d : IEquatable<B3d>
         Span<double> inter0 = [-RealLast(), RealLast()];
         Span<double> inter1 = [-RealLast(), RealLast()];
         Xyz dir = line.Direction.XYZ();
-        Xyz diff = new((double)_center[0] - line.Location.X,
-                           (double)_center[1] - line.Location.Y,
-                           (double)_center[2] - line.Location.Z);
+        Xyz diff = new((double)_center[0] - line.Origin.X,
+                           (double)_center[1] - line.Origin.Y,
+                           (double)_center[2] - line.Origin.Z);
         double hSize = (double)_hSize[0] + overthickness;
         if (dir.X() > res)
         {
@@ -628,8 +628,8 @@ internal partial struct B3d : IEquatable<B3d>
             return true;
         }
 
-        Xyz origin = plane.Location.XYZ();
-        Xyz dir = plane.Direction.XYZ();
+        Xyz origin = plane.Origin.XYZ();
+        Xyz dir = plane.ZDirection.XYZ();
         Xyz boxCenter = new((double)_center[0], (double)_center[1], (double)_center[2]);
         double dist0 = (boxCenter - origin) * dir;
         double dist1 = // proj of HSize on aDir

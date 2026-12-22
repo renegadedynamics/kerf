@@ -150,8 +150,8 @@ internal class ChAsymInv : FuncInv
             pts2 = _surf2.Value(pt2d.X, pt2d.Y);
         }
 
-        nsurf1 = d1u1.Crossed(d1v1);
-        tsurf1 = nsurf1.Crossed(nplan);
+        nsurf1 = d1u1.Cross(d1v1);
+        tsurf1 = nsurf1.Cross(nplan);
 
         Vector3D s1s2 = new Vector3D(pts1, pts2);
         double pScaInv = 1.0 / tsurf1.Dot(s1s2), temp;
@@ -234,10 +234,10 @@ internal class ChAsymInv : FuncInv
         }
 
         Vector3D nps1 = new Vector3D(ptgui, pts1), s1s2 = new Vector3D(pts1, pts2);
-        nsurf1 = d1u1.Crossed(d1v1);
-        tsurf1 = nsurf1.Crossed(nplan);
+        nsurf1 = d1u1.Cross(d1v1);
+        tsurf1 = nsurf1.Cross(nplan);
         pScaInv = 1.0 / s1s2.Dot(tsurf1);
-        f4 = nplan.Dot(tsurf1.Crossed(s1s2)) * pScaInv;
+        f4 = nplan.Dot(tsurf1.Cross(s1s2)) * pScaInv;
 
         if (degF == 0)
         {
@@ -246,7 +246,7 @@ internal class ChAsymInv : FuncInv
 
             _fx[1] = pts1.XYZ().Dot(nplan.XYZ()) - dist;
             _fx[2] = pts2.XYZ().Dot(nplan.XYZ()) - dist;
-            _fx[3] = _dist1 * _dist1 - nps1.SquareMagnitude;
+            _fx[3] = _dist1 * _dist1 - nps1.MagnitudeSquared;
             _fx[4] = _tgang - f4;
         }
 
@@ -262,8 +262,8 @@ internal class ChAsymInv : FuncInv
                 dw1pts1 = v2d.X * d1u1 + v2d.Y * d1v1;
                 dw1du1 = v2d.X * d2u1 + v2d.Y * d2uv1;
                 dw1dv1 = v2d.X * d2uv1 + v2d.Y * d2v1;
-                dw1csurf = (dw1du1.Crossed(d1v1) + d1u1.Crossed(dw1dv1)).Crossed(nplan);
-                dwtsurf1 = nsurf1.Crossed(dnplan);
+                dw1csurf = (dw1du1.Cross(d1v1) + d1u1.Cross(dw1dv1)).Cross(nplan);
+                dwtsurf1 = nsurf1.Cross(dnplan);
 
                 _dx[1, 1] = nplan.Dot(dw1pts1);
                 _dx[1, 2] = dnplan.Dot(nps1) - normg;
@@ -282,27 +282,27 @@ internal class ChAsymInv : FuncInv
                 _dx[3, 4] = 0.0;
 
                 temp = f4 * (dw1csurf.Dot(s1s2) - tsurf1.Dot(dw1pts1));
-                temp += nplan.Dot(tsurf1.Crossed(dw1pts1) - dw1csurf.Crossed(s1s2));
+                temp += nplan.Dot(tsurf1.Cross(dw1pts1) - dw1csurf.Cross(s1s2));
                 _dx[4, 1] = pScaInv * temp;
 
                 temp = f4 * dwtsurf1.Dot(s1s2);
                 // OCCT: disagrees with finite differences on a curved guide (decision 1040)
-                temp -= dnplan.Dot(tempVec) + nplan.Dot(dwtsurf1.Crossed(s1s2));
+                temp -= dnplan.Dot(tempVec) + nplan.Dot(dwtsurf1.Cross(s1s2));
                 _dx[4, 2] = pScaInv * temp;
 
-                temp = f4 * tsurf1.Dot(d1u2) - nplan.Dot(tsurf1.Crossed(d1u2));
+                temp = f4 * tsurf1.Dot(d1u2) - nplan.Dot(tsurf1.Cross(d1u2));
                 _dx[4, 3] = pScaInv * temp;
 
-                temp = f4 * tsurf1.Dot(d1v2) - nplan.Dot(tsurf1.Crossed(d1v2));
+                temp = f4 * tsurf1.Dot(d1v2) - nplan.Dot(tsurf1.Cross(d1v2));
                 _dx[4, 4] = pScaInv * temp;
             }
             else
             {
                 Vector3D d1utsurf1, d1vtsurf1, dw2pts2;
-                d1utsurf1 = (d2u1.Crossed(d1v1) + d1u1.Crossed(d2uv1)).Crossed(nplan);
-                d1vtsurf1 = (d2uv1.Crossed(d1v1) + d1u1.Crossed(d2v1)).Crossed(nplan);
+                d1utsurf1 = (d2u1.Cross(d1v1) + d1u1.Cross(d2uv1)).Cross(nplan);
+                d1vtsurf1 = (d2uv1.Cross(d1v1) + d1u1.Cross(d2v1)).Cross(nplan);
                 dw2pts2 = v2d.X * d1u2 + v2d.Y * d1v2;
-                dwtsurf1 = nsurf1.Crossed(dnplan);
+                dwtsurf1 = nsurf1.Cross(dnplan);
 
                 _dx[1, 1] = 0.0;
                 _dx[1, 2] = dnplan.Dot(nps1) - normg;
@@ -321,19 +321,19 @@ internal class ChAsymInv : FuncInv
                 _dx[3, 3] = d1u1.Dot(tempVec);
                 _dx[3, 4] = d1v1.Dot(tempVec);
 
-                temp = f4 * tsurf1.Dot(dw2pts2) - nplan.Dot(tsurf1.Crossed(dw2pts2));
+                temp = f4 * tsurf1.Dot(dw2pts2) - nplan.Dot(tsurf1.Cross(dw2pts2));
                 _dx[4, 1] = pScaInv * temp;
 
                 temp = f4 * dwtsurf1.Dot(s1s2);
-                temp -= dnplan.Dot(tempVec) + nplan.Dot(dwtsurf1.Crossed(s1s2));
+                temp -= dnplan.Dot(tempVec) + nplan.Dot(dwtsurf1.Cross(s1s2));
                 _dx[4, 2] = pScaInv * temp;
 
                 temp = f4 * (d1utsurf1.Dot(s1s2) - tsurf1.Dot(d1u1));
-                temp += nplan.Dot(tsurf1.Crossed(d1u1) - d1utsurf1.Crossed(s1s2));
+                temp += nplan.Dot(tsurf1.Cross(d1u1) - d1utsurf1.Cross(s1s2));
                 _dx[4, 3] = pScaInv * temp;
 
                 temp = f4 * (d1vtsurf1.Dot(s1s2) - tsurf1.Dot(d1v1));
-                temp += nplan.Dot(tsurf1.Crossed(d1v1) - d1vtsurf1.Crossed(s1s2));
+                temp += nplan.Dot(tsurf1.Cross(d1v1) - d1vtsurf1.Cross(s1s2));
                 _dx[4, 4] = pScaInv * temp;
             }
         }

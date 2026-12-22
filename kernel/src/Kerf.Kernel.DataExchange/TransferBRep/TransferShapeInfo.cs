@@ -20,27 +20,27 @@ internal static class TransferShapeInfo
     /// <summary>Returns Type Name (string). Here, the true name of the Type of a Shape.</summary>
     public static string TypeName(in Shape ent)
     {
-        if (ent.IsNull)
+        if (ent.IsDefault)
         {
             return "TopoDS_Shape";
         }
         switch (ent.Type)
         {
-            case ShapeType.Vertex:
+            case ShapeKind.Vertex:
                 return "TopoDS_Vertex";
-            case ShapeType.Edge:
+            case ShapeKind.Edge:
                 return "TopoDS_Edge";
-            case ShapeType.Wire:
+            case ShapeKind.Wire:
                 return "TopoDS_Wire";
-            case ShapeType.Face:
+            case ShapeKind.Face:
                 return "TopoDS_Face";
-            case ShapeType.Shell:
+            case ShapeKind.Shell:
                 return "TopoDS_Shell";
-            case ShapeType.Solid:
+            case ShapeKind.Solid:
                 return "TopoDS_Solid";
-            case ShapeType.CompSolid:
+            case ShapeKind.CompositeSolid:
                 return "TopoDS_CompSolid";
-            case ShapeType.Compound:
+            case ShapeKind.Compound:
                 return "TopoDS_Compound";
             default:
                 break;

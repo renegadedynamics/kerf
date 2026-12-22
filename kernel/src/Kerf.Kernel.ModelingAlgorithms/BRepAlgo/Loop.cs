@@ -296,7 +296,7 @@ internal sealed class Loop
 
         for (itl.Initialize(le); itl.More(); itl.Next())
         {
-            if (itl.Value().IsEqual(ce))
+            if (itl.Value().IsSameAndOriented(ce))
             {
                 le.Remove(itl);
                 break;
@@ -482,7 +482,7 @@ internal sealed class Loop
         }
 
         Exploration.Vertices(e, out v1, out v2);
-        if (v1.IsNull && v2.IsNull)
+        if (v1.IsDefault && v2.IsDefault)
         {
             yaCouture = false;
             return;
@@ -616,7 +616,7 @@ internal sealed class Loop
             NCollection_List<Shape> listEdges = mve.GetValue(cv);
             for (itl.Initialize(listEdges); itl.More(); itl.Next())
             {
-                if (itl.Value().IsEqual(ce))
+                if (itl.Value().IsSameAndOriented(ce))
                 {
                     listEdges.Remove(itl);
                     break;
@@ -725,7 +725,7 @@ internal sealed class Loop
 
         if (nbVer == 2)
         {
-            if (sv.Value(1).IsEqual(vf) && sv.Value(2).IsEqual(vl))
+            if (sv.Value(1).IsSameAndOriented(vf) && sv.Value(2).IsSameAndOriented(vl))
             {
                 ne.Append(e);
                 return;
@@ -738,10 +738,10 @@ internal sealed class Loop
         //----------------------------------------------------
         Vertex vcei;
 
-        if (!vf.IsNull && vf.IsSame(vl))
+        if (!vf.IsDefault && vf.IsSame(vl))
         {
             vcei = UpdateClosedEdge(we, sv);
-            if (!vcei.IsNull)
+            if (!vcei.IsDefault)
             {
                 Shape localV = vcei.Oriented(Forward);
                 vf = ShapeCasts.Vertex(localV);
@@ -756,11 +756,11 @@ internal sealed class Loop
             //-----------------------------------------
             // Eventually all extremities of the edge.
             //-----------------------------------------
-            if (!vf.IsNull && !vf.IsSame(sv.First()))
+            if (!vf.IsDefault && !vf.IsSame(sv.First()))
             {
                 sv.Prepend(vf);
             }
-            if (!vl.IsNull && !vl.IsSame(sv.Last()))
+            if (!vl.IsDefault && !vl.IsSame(sv.Last()))
             {
                 sv.Append(vl);
             }
@@ -954,11 +954,11 @@ internal sealed class Loop
             }
 
             global::Kerf.Engine.Geometry.Library.GeomLib.AxeOfInertia(points, out Frame3D axis, out _);
-            Point3D centre = axis.Location;
+            Point3D centre = axis.Origin;
             double maxDist = 0.0;
             for (jj = 1; jj <= points.Upper(); jj++)
             {
-                double sqDist = centre.SquareDistanceTo(points[jj]);
+                double sqDist = centre.DistanceSquaredTo(points[jj]);
                 maxDist = Max(maxDist, sqDist);
             }
             maxDist = Math.Sqrt(maxDist);
@@ -980,12 +980,12 @@ internal sealed class Loop
                         break;
                     }
                 }
-                if (!constVertex.IsNull)
+                if (!constVertex.IsDefault)
                 {
                     break;
                 }
             }
-            if (constVertex.IsNull)
+            if (constVertex.IsDefault)
             {
                 constVertex = ShapeCasts.Vertex(vlist.First());
             }
@@ -1024,7 +1024,7 @@ internal sealed class Loop
         vEmap.Clear();
         for (int ii = 0; ii < emap.Count; ii++)
         {
-            Exploration.MapShapesAndAncestors(emap[ii], ShapeType.Vertex, ShapeType.Edge, vEmap);
+            Exploration.MapShapesAndAncestors(emap[ii], ShapeKind.Vertex, ShapeKind.Edge, vEmap);
         }
     }
 

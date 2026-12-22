@@ -18,7 +18,7 @@ using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Engine.Construction.Filling.ThruSectionErrorStatus;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -67,7 +67,7 @@ public class BRepOffsetAPI_ThruSectionsTests
         return aProps.Mass();
     }
 
-    private static int Count(in Shape theShape, ShapeType theType)
+    private static int Count(in Shape theShape, ShapeKind theType)
     {
         IndexedSet<Shape> aMap = new(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -117,14 +117,14 @@ public class BRepOffsetAPI_ThruSectionsTests
         aLoft2.Build();
 
         // Verify that loft operations succeeded
-        Assert.False(aLoft1.Shape().IsNull);
-        Assert.False(aLoft2.Shape().IsNull);
+        Assert.False(aLoft1.Shape().IsDefault);
+        Assert.False(aLoft2.Shape().IsDefault);
 
         // Perform Boolean fusion of the two lofted shapes
         Fuse aFusion = new(aLoft1.Shape(), aLoft2.Shape());
 
         // Verify that fusion operation succeeded
-        Assert.False(aFusion.Shape().IsNull);
+        Assert.False(aFusion.Shape().IsDefault);
     }
 
     //! Helper function to create a B-spline curve from poles and knot sequence.
@@ -333,7 +333,7 @@ public class BRepOffsetAPI_ThruSectionsTests
 
         // Verify the result
         Assert.True(aThruSections.IsDone);
-        Assert.False(aThruSections.Shape().IsNull);
+        Assert.False(aThruSections.Shape().IsDefault);
     }
 
     // Test OCC895: BRepOffsetAPI_ThruSections with two circular arc wires.
@@ -345,7 +345,7 @@ public class BRepOffsetAPI_ThruSectionsTests
 
         // Wire 1: arc from a circle whose axis is rotated 5 degrees around Z
         Point3D aCenter1 = new(0, 10, 0);
-        Frame3D aAxis1 = new Frame3D(aCenter1, Constants.DY().Reversed(), Constants.DX()).Rotated(new Axis3D(aCenter1, Constants.DZ()), aAngle);
+        Frame3D aAxis1 = new Frame3D(aCenter1, Constants.DY().Reversed(), Constants.DX()).Rotated(new Axis3D(aCenter1, Constants.DZ()), Angle.FromRadians(aAngle));
 
         MakeCirc aMakeCirc1 = new(aAxis1, aRad);
         Assert.True(aMakeCirc1.IsDone);
@@ -382,7 +382,7 @@ public class BRepOffsetAPI_ThruSectionsTests
         aThruSect.Build();
 
         Assert.True(aThruSect.IsDone);
-        Assert.False(aThruSect.Shape().IsNull);
+        Assert.False(aThruSect.Shape().IsDefault);
 
         // Verify surface area is approximately 18.1614 (reference value from DRAW test)
         Assert.Equal(18.1614, Area(aThruSect.Shape()), 0.01);
@@ -409,9 +409,9 @@ public class BRepOffsetAPI_ThruSectionsTests
         Assert.True(aLoft.IsDone);
         Shape aResult = aLoft.Shape();
         Assert.True(aResult.TShape()!.IsFrozen);
-        Assert.Equal(theSolid ? ShapeType.Solid : ShapeType.Shell, aResult.Type);
+        Assert.Equal(theSolid ? ShapeKind.Solid : ShapeKind.Shell, aResult.Type);
         // CompatibleWires cuts the sections into 5 edges (the circle's seam and the squares' corners)
-        Assert.Equal(theRuled ? 10 : 5, Count(aResult, ShapeType.Face) - (theSolid ? 2 : 0));
+        Assert.Equal(theRuled ? 10 : 5, Count(aResult, ShapeKind.Face) - (theSolid ? 2 : 0));
         for (int i = 0; i < aWires.Length; i++)
         {
             Assert.Equal(aTexts[i], Text(aWires[i]));
@@ -421,21 +421,21 @@ public class BRepOffsetAPI_ThruSectionsTests
         IndexedSet<Shape> aResultMap = new(ShapeHasher.Instance);
         Exploration.MapShapes(aResult, aResultMap);
         int aNbFaces = 0;
-        for (Explorer anExp = new(aWires[0], ShapeType.Edge); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(aWires[0], ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             IReadOnlyList<Shape> aFaces = aLoft.Generated(anExp.Current());
             Assert.NotEmpty(aFaces); // one face per piece of the edge (per section and piece when ruled)
             Assert.All(aFaces, f => Assert.True(aResultMap.Contains(f)));
             Shape aFace = aLoft.GeneratedFace(anExp.Current()); // null for an edge CompatibleWires cut, as natively
-            Assert.True(aFace.IsNull || (aResultMap.Contains(aFace) && aFace.TShape()!.IsFrozen));
-            aNbFaces += aFace.IsNull ? 0 : 1;
+            Assert.True(aFace.IsDefault || (aResultMap.Contains(aFace) && aFace.TShape()!.IsFrozen));
+            aNbFaces += aFace.IsDefault ? 0 : 1;
         }
         Assert.Equal(3, aNbFaces);
-        for (Explorer anExp = new(aWires[0], ShapeType.Vertex); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(aWires[0], ShapeKind.Vertex); anExp.More(); anExp.Next())
         {
             IReadOnlyList<Shape> anEdges = aLoft.Generated(anExp.Current());
             Assert.Equal(theRuled ? 2 : 1, anEdges.Count);
-            Assert.All(anEdges, e => Assert.True(aResultMap.Contains(e) && e.Type == ShapeType.Edge));
+            Assert.All(anEdges, e => Assert.True(aResultMap.Contains(e) && e.Type == ShapeKind.Edge));
         }
         if (theSolid)
         {
@@ -465,6 +465,81 @@ public class BRepOffsetAPI_ThruSectionsTests
         }
     }
 
+    // Decision 3129: a ruled loft through sections of one closed edge each (circles, ellipses) has a seam on every face, so
+    // each of its vertices has three edges in a face where OCCT's chain expects two; OCCT's walk then took a section's
+    // edge for the lateral one and, from the fourth section on, looked for a vertex in a face that doesn't hold it
+    // (Standard_NoSuchObject, which failed the loft as engine.no-such-object, as Kerf makes the history with the loft)
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(6)]
+    public void A_ruled_loft_of_closed_edges_chains_its_lateral_edges_section_by_section(int theCount)
+    {
+        ThruSections aLoft = new(true, true);
+        for (int i = 0; i < theCount; i++)
+        {
+            aLoft.AddWire(Circle(3 * i, 2 + (i % 2)));
+        }
+        aLoft.Build();
+        Assert.True(aLoft.IsDone);
+        Shape aResult = aLoft.Shape();
+        IReadOnlyList<Shape> anEdges = aLoft.Generated(new Explorer(aLoft.Wires()[0], ShapeKind.Vertex).Current());
+        Assert.Equal(theCount - 1, anEdges.Count);
+        IndexedSet<Shape> aResultMap = new(ShapeHasher.Instance);
+        Exploration.MapShapes(aResult, aResultMap);
+        for (int i = 0; i < anEdges.Count; i++)
+        {
+            // each a lateral edge, from section i to section i + 1
+            Edge anEdge = ShapeCasts.Edge(anEdges[i]);
+            Assert.True(aResultMap.Contains(anEdge));
+            Exploration.Vertices(anEdge, out Vertex aFirst, out Vertex aLast);
+            double[] aZ = [Tool.Pnt(aFirst).Z, Tool.Pnt(aLast).Z];
+            Array.Sort(aZ);
+            Assert.Equal(3.0 * i, aZ[0], 9);
+            Assert.Equal(3.0 * (i + 1), aZ[1], 9);
+        }
+    }
+
+    // Decision 3129, on a ring: circles A, B, C, D round a circle of radius 30, and A again; each vertex's history is a
+    // lateral edge per gap, the last from D back to A
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_closed_ruled_ring_of_circles_chains_its_lateral_edges_round_the_ring(bool theSolid)
+    {
+        static Wire RingCircle(double theDegrees)
+        {
+            double aT = theDegrees * Math.PI / 180;
+            Frame3D aFrame = new(new Point3D(30 * Math.Cos(aT), 30 * Math.Sin(aT), 0), new Direction3D(-Math.Sin(aT), Math.Cos(aT), 0));
+            return new MakeWire(new MakeEdge(new Circle3D(aFrame, 5)).Edge()).Wire();
+        }
+        Wire[] aRing = [RingCircle(0), RingCircle(90), RingCircle(180), RingCircle(270)];
+        ThruSections aLoft = new(theSolid, true);
+        foreach (Wire aW in aRing)
+        {
+            aLoft.AddWire(aW);
+        }
+        aLoft.AddWire(aRing[0]);
+        aLoft.Build();
+        Assert.True(aLoft.IsDone);
+        IndexedSet<Shape> aResultMap = new(ShapeHasher.Instance);
+        Exploration.MapShapes(aLoft.Shape(), aResultMap);
+        IReadOnlyList<Shape> anEdges = aLoft.Generated(new Explorer(aRing[0], ShapeKind.Vertex).Current());
+        Assert.Equal(4, anEdges.Count);
+        for (int i = 0; i < 4; i++)
+        {
+            Edge anEdge = ShapeCasts.Edge(anEdges[i]);
+            Assert.True(aResultMap.Contains(anEdge));
+            Assert.DoesNotContain(anEdges.Take(i), e => e.IsSame(anEdge));
+            // its ends on sections i and i + 1 (the fourth back on the first): each end 5 from that section's center
+            Exploration.Vertices(anEdge, out Vertex aFirst, out Vertex aLast);
+            int[] aOn = [.. new[] { Tool.Pnt(aFirst), Tool.Pnt(aLast) }.Select(p => Enumerable.Range(0, 4).Single(
+                k => Math.Abs(p.DistanceTo(new Point3D(30 * Math.Cos(k * Math.PI / 2), 30 * Math.Sin(k * Math.PI / 2), 0)) - 5) < 1e-7))];
+            Array.Sort(aOn);
+            Assert.Equal(i == 3 ? [0, 3] : new[] { i, i + 1 }, aOn);
+        }
+    }
+
     [Fact]
     public void A_point_between_sections_is_wrong_usage()
     {
@@ -484,7 +559,7 @@ public class BRepOffsetAPI_ThruSectionsTests
         ThruSections aLoft = new();
         Assert.Equal(8, aLoft.MaxDegree());
         Assert.Equal(Continuity.C2, aLoft.Continuity());
-        Assert.Equal(global::Kerf.Geometry.ParametrizationType.ChordLength, aLoft.ParType());
+        Assert.Equal(global::Kerf.Geometry.ParametrizationKind.ChordLength, aLoft.ParType());
         Assert.False(aLoft.UseSmoothing());
         Assert.True(aLoft.IsMutableInput);
         aLoft.CriteriumWeight(out double aW1, out double aW2, out double aW3);
@@ -507,7 +582,7 @@ public class BRepOffsetAPI_ThruSectionsTests
         Assert.Equal(ThruSectionErrorStatus.ThruSectionErrorStatus_Done, aGen.GetStatus());
         Shell aShell = aGen.Shell();
         Assert.True(aShell.TShape()!.IsFrozen);
-        Assert.Equal(4, Count(aShell, ShapeType.Face));
+        Assert.Equal(4, Count(aShell, ShapeKind.Face));
         Assert.Equal(aT1, Text(aW1));
         Assert.Equal(aT2, Text(aW2));
 
@@ -553,7 +628,7 @@ public class BRepOffsetAPI_ThruSectionsTests
         EngineAssert.Throws<NullObjectException>(() => new Projection(new Shape(), aBox, new Direction3D(0, 0, 1)));
         EngineAssert.Throws<ConstructionErrorException>(() => new Projection(aV, aBox, new Direction3D(0, 0, 1)));
         Wire aSquare = Square(20, 1);
-        Explorer anExp = new(aSquare, ShapeType.Vertex);
+        Explorer anExp = new(aSquare, ShapeKind.Vertex);
         Point3D aFirst = Tool.Pnt(ShapeCasts.Vertex(anExp.Current()));
         EngineAssert.Throws<ConstructionErrorException>(() => new Projection(aSquare, aBox, aFirst));
         EngineAssert.Throws<ConstructionErrorException>(() => new Projection(aSquare, aV, new Direction3D(0, 0, 1)));

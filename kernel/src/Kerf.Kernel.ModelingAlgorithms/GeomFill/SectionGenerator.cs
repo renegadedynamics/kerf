@@ -48,7 +48,7 @@ internal class SectionGenerator : Profiler, ISectionGenerator<int>
     public void GetShape(out int nbPoles, out int nbKnots, out int degree, out int nbPoles2d)
     {
         BSplineCurve3D c = (BSplineCurve3D)_sequence[1];
-        nbPoles = c.PoleCount;
+        nbPoles = c.ControlPointCount;
         nbKnots = c.KnotCount;
         degree = c.Degree;
         nbPoles2d = 0;

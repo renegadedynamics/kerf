@@ -262,8 +262,8 @@ internal static class SweepRecordingCases
         }
         if (aBasis is BSplineSurface aBS)
         {
-            Line("BS " + Int(aBS.UDegree) + " " + Int(aBS.VDegree) + " " + Int(aBS.UPoleCount) + " "
-                 + Int(aBS.VPoleCount) + " " + Int(aBS.UKnotCount) + " " + Int(aBS.VKnotCount) + " "
+            Line("BS " + Int(aBS.UDegree) + " " + Int(aBS.VDegree) + " " + Int(aBS.UControlPointCount) + " "
+                 + Int(aBS.VControlPointCount) + " " + Int(aBS.UKnotCount) + " " + Int(aBS.VKnotCount) + " "
                  + Int(aBS.IsUPeriodic) + " " + Int(aBS.IsVPeriodic) + " " + Int(aBS.IsURational) + " "
                  + Int(aBS.IsVRational));
             string aK = "UK";
@@ -279,15 +279,15 @@ internal static class SweepRecordingCases
             }
             Line(aK);
             StringBuilder aPoles = new();
-            for (int i = 1; i <= aBS.UPoleCount; i++)
+            for (int i = 1; i <= aBS.UControlPointCount; i++)
             {
-                for (int j = 1; j <= aBS.VPoleCount; j++)
+                for (int j = 1; j <= aBS.VControlPointCount; j++)
                 {
                     aPoles.Append(Hex(aBS.Pole(i, j))).Append(',').Append(Hex(aBS.Weight(i, j))).Append(';');
                 }
             }
             Line("PR " + Fnv(aPoles.ToString()) + " " + Hex(aBS.Pole(1, 1)) + " "
-                 + Hex(aBS.Pole(aBS.UPoleCount, aBS.VPoleCount)));
+                 + Hex(aBS.Pole(aBS.UControlPointCount, aBS.VControlPointCount)));
         }
         StringBuilder aGrid = new("GRID");
         double a1 = Clamp(u1), a2 = Clamp(u2), b1 = Clamp(v1), b2 = Clamp(v2);
@@ -490,8 +490,8 @@ internal static class SweepRecordingCases
     // Frenet trihedron needs correcting (occt-issues.md).
     private static BSplineCurve3D Flatten(BSplineCurve3D thePath)
     {
-        NCollection_Array1<Point3D> aPoles = new(1, thePath.PoleCount);
-        for (int i = 1; i <= thePath.PoleCount; i++)
+        NCollection_Array1<Point3D> aPoles = new(1, thePath.ControlPointCount);
+        for (int i = 1; i <= thePath.ControlPointCount; i++)
         {
             double anA = 0.3 * (i - 1);
             aPoles[i] = new Point3D(20.0 * Math.Sin(anA), 20.0 - 20.0 * Math.Cos(anA), 0.0);
@@ -551,8 +551,8 @@ internal static class SweepRecordingCases
     {
         BSplineCurve3D aPath = MakePath(r, false, r.R(0.2, 1.5));
         // the guide: the path's poles shifted sideways and wiggled
-        NCollection_Array1<Point3D> aPoles = new(1, aPath.PoleCount);
-        for (int i = 1; i <= aPath.PoleCount; i++)
+        NCollection_Array1<Point3D> aPoles = new(1, aPath.ControlPointCount);
+        for (int i = 1; i <= aPath.ControlPointCount; i++)
         {
             double x = r.R(-0.5, 0.5);
             double y = 3.0 + r.R(-0.5, 0.5);
@@ -581,8 +581,8 @@ internal static class SweepRecordingCases
         thePath = MakePath(r, false, r.R(0.2, 2.0));
         theR = r.R(1.0, 3.0);
         double anAng = r.R(0.6, 2.6);
-        NCollection_Array1<Point3D> aP1 = new(1, thePath.PoleCount), aP2 = new(1, thePath.PoleCount);
-        for (int i = 1; i <= thePath.PoleCount; i++)
+        NCollection_Array1<Point3D> aP1 = new(1, thePath.ControlPointCount), aP2 = new(1, thePath.ControlPointCount);
+        for (int i = 1; i <= thePath.ControlPointCount; i++)
         {
             Point3D aP = thePath.Pole(i);
             double x1 = r.R(-0.1, 0.1);
@@ -1041,7 +1041,7 @@ internal static class SweepRecordingCases
                     Frame3D anAx = new(new Point3D(px, 0, 0), new Direction3D(dx, 0, 1));
                     double aR = r.R(1, 3);
                     aC1 = new CircleCurve3D(anAx, aR);
-                    Frame3D anAx2 = anAx.Translated(new Vector3D(anAx.Direction) * r.R(-5, 5));
+                    Frame3D anAx2 = anAx.Translated(new Vector3D(anAx.ZDirection) * r.R(-5, 5));
                     aC2 = new CircleCurve3D(anAx2, aCase == 1 ? aR : aR * r.R(0.3, 2.0));
                     break;
                 }

@@ -41,7 +41,7 @@ public class StepHealingInputsUnchangedTests
         Shape aResult = aContext.Result();
 
         aSnapshot.AssertUnchanged(aShape);
-        Assert.False(aResult.IsNull);
+        Assert.False(aResult.IsDefault);
         Assert.True(aResult.TShape()!.IsFrozen);
     }
 }

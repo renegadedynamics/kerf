@@ -382,13 +382,13 @@ internal sealed class GeomTool
     public static double SquareDeflectionOfSegment(in Point3D firstPoint, in Point3D lastPoint, in Point3D midPoint)
     {
         // 23.03.2010 skl for OCC21645 - change precision for comparison
-        if (firstPoint.SquareDistanceTo(lastPoint) > global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+        if (firstPoint.DistanceSquaredTo(lastPoint) > global::Kerf.Engine.Foundation.Precision.SquareConfusion())
         {
             Line3D lin = new(firstPoint, new Direction3D(new Vector3D(firstPoint, lastPoint)));
-            return lin.SquareDistanceTo(midPoint);
+            return lin.DistanceSquaredTo(midPoint);
         }
 
-        return firstPoint.SquareDistanceTo(midPoint);
+        return firstPoint.DistanceSquaredTo(midPoint);
     }
 
     /// <summary>

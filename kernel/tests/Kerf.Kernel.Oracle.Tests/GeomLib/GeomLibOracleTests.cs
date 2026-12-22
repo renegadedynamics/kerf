@@ -174,9 +174,9 @@ public class GeomLibOracleTests(ITestOutputHelper output)
             theO.Same(aNBSpline!.Degree(), aBSpline.Degree, theWhat + " degree");
             theO.Same(aNBSpline.IsRational(), aBSpline.IsRational, theWhat + " IsRational");
             theO.Same(aNBSpline.IsPeriodic(), aBSpline.IsPeriodic, theWhat + " IsPeriodic");
-            theO.Same(aNBSpline.NbPoles(), aBSpline.PoleCount, theWhat + " NbPoles");
+            theO.Same(aNBSpline.NbPoles(), aBSpline.ControlPointCount, theWhat + " NbPoles");
             theO.Same(aNBSpline.NbKnots(), aBSpline.KnotCount, theWhat + " NbKnots");
-            for (int i = 1; i <= aBSpline.PoleCount; i++)
+            for (int i = 1; i <= aBSpline.ControlPointCount; i++)
             {
                 using N.gp_Pnt aNPole = aNBSpline.Pole(i);
                 theO.Same(aNPole, aBSpline.Pole(i), theWhat + " pole");
@@ -265,7 +265,7 @@ public class GeomLibOracleTests(ITestOutputHelper output)
             {
                 // BRepLib's own plane branch: To3d of the stored pcurve (GeomLib::BuildCurve3d's plane branch would
                 // read the adaptor's curve, which is the basis of a trimmed pcurve)
-                NewCurvePtr = global::Kerf.Engine.Geometry.Library.GeomLib.To3d(P.Position.Frame, aPC.Port);
+                NewCurvePtr = global::Kerf.Engine.Geometry.Library.GeomLib.To3d(P.CoordinateSystem.Frame, aPC.Port);
             }
             else
             {

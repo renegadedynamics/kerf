@@ -40,11 +40,11 @@ internal partial class FilletBuilderBase
         _shape = s;
         _ds = new DsHDataStructure();
         _coup = Reconstruction.Create(Mkbuildtool());
-        _efMap.Fill(_shape, ShapeType.Edge, ShapeType.Face);
-        _eSoMap.Fill(_shape, ShapeType.Edge, ShapeType.Solid);
-        _eShMap.Fill(_shape, ShapeType.Edge, ShapeType.Shell);
-        _vfMap.Fill(_shape, ShapeType.Vertex, ShapeType.Face);
-        _veMap.Fill(_shape, ShapeType.Vertex, ShapeType.Edge);
+        _efMap.Fill(_shape, ShapeKind.Edge, ShapeKind.Face);
+        _eSoMap.Fill(_shape, ShapeKind.Edge, ShapeKind.Solid);
+        _eShMap.Fill(_shape, ShapeKind.Edge, ShapeKind.Shell);
+        _vfMap.Fill(_shape, ShapeKind.Vertex, ShapeKind.Face);
+        _veMap.Fill(_shape, ShapeKind.Vertex, ShapeKind.Edge);
         SetParams(ta, 1.0e-4, 1.0e-5, 1.0e-4, 1.0e-5, 1.0e-3);
         SetContinuity(C1, ta);
     }
@@ -405,7 +405,7 @@ internal partial class FilletBuilderBase
                     }
                     Face f1 = new(), f2 = new();
                     ChFi3d_conexfaces(edge, out f1, out f2, _efMap);
-                    if (!f2.IsNull && global::Kerf.Engine.Fillets.ChFi3d.IsTangentFaces(edge, f1, f2, G2)) // smooth edge
+                    if (!f2.IsDefault && global::Kerf.Engine.Fillets.ChFi3d.IsTangentFaces(edge, f1, f2, G2)) // smooth edge
                     {
                         if (!f1.IsSame(f2))
                         {
@@ -548,7 +548,7 @@ internal partial class FilletBuilderBase
         // it is checked if the edge is a cut edge
         Face ff1 = new(), ff2 = new();
         ChFi3d_conexfaces(ec, out ff1, out ff2, _efMap);
-        if (ff1.IsNull || ff2.IsNull)
+        if (ff1.IsDefault || ff2.IsDefault)
         {
             return false;
         }
@@ -562,7 +562,7 @@ internal partial class FilletBuilderBase
         //  Modified by Sergey KHROMOV - Fri Dec 21 17:46:24 2001 Begin
 
         Face FirstFace = ff1;
-        if (!firstFace.IsNull && ff2.IsSame(firstFace))
+        if (!firstFace.IsDefault && ff2.IsSame(firstFace))
         {
             FirstFace = ff2;
             ff2 = ff1;
@@ -651,7 +651,7 @@ internal partial class FilletBuilderBase
                         wf = Tool.Parameter(fvEv, ev);
                         cEv.Initialize(ev);
                         cEv.D1(wf, out p2, out v2);
-                        double av1v2 = v1.AngleTo(v2);
+                        double av1v2 = v1.AngleRadiansTo(v2);
                         bool rev = (or1 != curor);
                         bool onAjoute = false;
                         if (FaceTangency(ec, ev, fvEv))
@@ -762,7 +762,7 @@ internal partial class FilletBuilderBase
                             wf = Tool.Parameter(lvEv, ev);
                             cEv.Initialize(ev);
                             cEv.D1(wf, out p2, out v2);
-                            double av1v2 = v1.AngleTo(v2);
+                            double av1v2 = v1.AngleRadiansTo(v2);
                             bool rev = (or1 != curor);
                             bool onAjoute = false;
                             if (FaceTangency(ec, ev, lvEv))
@@ -915,7 +915,7 @@ internal partial class FilletBuilderBase
             return false;
         }
         ChFi3d_conexfaces(e, out Face f1, out Face f2, _efMap);
-        return !f1.IsNull && !f2.IsNull
+        return !f1.IsDefault && !f2.IsDefault
                && (global::Kerf.Engine.Fillets.ChFi3d.IsRegularEdge(e, f1, f2)
                    || (angle > global::Kerf.Engine.Fillets.ChFi3d.SmoothAngle && global::Kerf.Engine.Fillets.ChFi3d.IsTangentFacesWithin(e, f1, f2, angle)));
     }
@@ -1051,7 +1051,7 @@ internal static class Builder_1
         {
             IndexedMap<Shape, NCollection_List<Shape>> vertexEdgeMap =
                 new(ShapeHasher.Instance);
-            Exploration.MapShapesAndAncestors(prevFace, ShapeType.Vertex, ShapeType.Edge, vertexEdgeMap);
+            Exploration.MapShapesAndAncestors(prevFace, ShapeKind.Vertex, ShapeKind.Edge, vertexEdgeMap);
             foreach (Shape edge in vertexEdgeMap.GetValue(commonVertex))
             {
                 if (edge.IsSame(PrevEdge))
@@ -1120,7 +1120,7 @@ internal static class Builder_1
             offset = distance;
         }
         global::Kerf.Geometry.OffsetSurface? makeOffsetSurf = new global::Kerf.Geometry.OffsetSurface(trGS1, offset);
-        Surface? offsetTrGS1 = makeOffsetSurf.Surface();
+        Surface? offsetTrGS1 = makeOffsetSurf.EquivalentSurface();
         if (offsetTrGS1 is null)
         {
             offsetTrGS1 = makeOffsetSurf;
@@ -1227,7 +1227,7 @@ internal static class Builder_1
             bool isClosed = false;
             Point3D fpnt = intCurve.Value(intCurve.FirstParameter);
             Point3D lpnt = intCurve.Value(intCurve.LastParameter);
-            if (fpnt.SquareDistanceTo(lpnt) <= global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+            if (fpnt.DistanceSquaredTo(lpnt) <= global::Kerf.Engine.Foundation.Precision.SquareConfusion())
             {
                 isClosed = true;
             }
@@ -1251,7 +1251,7 @@ internal static class Builder_1
             Vector3D tangent = new(), offsetTangent = new();
             bAcurve.D1(bAcurve.FirstParameter(), out pnt, out tangent);
             intCurve.D1(Params[0], out offsetPnt, out offsetTangent);
-            if (tangent * offsetTangent < 0)
+            if (tangent.Dot(offsetTangent) < 0)
             {
                 intCurve = Reversible(intCurve);
                 intCurve.Reverse();
@@ -1344,14 +1344,14 @@ internal static class Builder_1
             return false; //  It is not known...
         }
 
-        return (n1.AngleTo(n2) < tang);
+        return (n1.AngleRadiansTo(n2) < tang);
     }
 
     internal static bool TangentOnVertex(in Vertex v, in Edge e, Map efMap, double tang)
     {
         Face ff1 = new(), ff2 = new();
         ChFi3d_conexfaces(e, out ff1, out ff2, efMap);
-        if (ff1.IsNull || ff2.IsNull)
+        if (ff1.IsDefault || ff2.IsDefault)
         {
             return false;
         }

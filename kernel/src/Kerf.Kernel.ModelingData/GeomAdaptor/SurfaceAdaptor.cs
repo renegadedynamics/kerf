@@ -97,9 +97,70 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
         /// <summary>Cached data for evaluation.</summary>
         public SurfaceCache? Cache;
 
+        /// <summary>
+        /// Kerf: where the adaptor keeps its spans' caches (<see cref="KeepsSpans"/>), the caches built so far, by their knot
+        /// spans, <see cref="Cache"/> among them once another span is asked for (decision 3069). A cache's coefficients
+        /// depend only on its spans, so going back to a span takes up the cache built for it instead of building it again:
+        /// the same bits, without the rebuild. At most <see cref="MostKept"/>; once that many are kept, none is kept any more
+        /// (<see cref="KeptFull"/>) and the current cache is rebuilt in place, as without kept spans.
+        /// </summary>
+        public Dictionary<(int U, int V), SurfaceCache>? Kept;
+
+        /// <summary>Kerf (decision 3069): the kept caches reached <see cref="MostKept"/> and were let go.</summary>
+        public bool KeptFull;
+
+        /// <summary>
+        /// Kerf (decision 3068): where the adaptor keeps its spans (<see cref="KeepsSpans"/>), the last first
+        /// derivatives evaluated at the surface's bounds, by their parameters and spans, so many to a slot. They are
+        /// computed afresh from the poles each time (<c>LocalD1</c>, no cache), and a search clamped to a bound asks for
+        /// the same ones again; a value kept is the one the same call computes, the same bits.
+        /// </summary>
+        public BoundD1[]? BoundD1s;
+
         /// <summary>Evaluation representation descriptor (shared with the surface: don't modify).</summary>
         public RepSurfaceDesc.Base? EvalRep;
     }
+
+    /// <summary>Kerf (decision 3068): a first-derivative evaluation at a bound, kept (<see cref="BSplineData.BoundD1s"/>).</summary>
+    internal struct BoundD1
+    {
+        public bool Set;
+        public double U, V;
+        public int UFirst, ULast, VFirst, VLast;
+        public global::Kerf.Geometry.Surface.ResD1 Value;
+    }
+
+    // Kerf (decision 3068): how many evaluations at the bounds an adaptor keeping its spans keeps (a power of 2)
+    private const int BoundD1Slots = 256;
+
+    // Kerf (decision 3069): the most span caches a B-spline adaptor keeps, and the most bytes they may take (review 1, F2:
+    // a cache is (max degree + 1) × (min degree + 1) coefficients of 3 or 4 doubles, a kilobyte at bicubic-by-septic,
+    // 21 kB at degree 25 both ways)
+    private const int MostKeptSpans = 2048;
+    private const int MostKeptBytes = 2 << 20;
+
+    // How many span caches of this surface are kept: 2,048, fewer where they'd take more than 2 MB
+    private static int MostKept(global::Kerf.Geometry.BSplineSurface surface)
+    {
+        int low = Math.Min(surface.UDegree, surface.VDegree), high = Math.Max(surface.UDegree, surface.VDegree);
+        long bytes = 8L * (high + 1) * (low + 1) * (surface.InternalWeights() is null ? 3 : 4);
+        return (int)Math.Clamp(MostKeptBytes / bytes, 1, MostKeptSpans);
+    }
+
+    /// <summary>
+    /// Kerf (decision 3069): whether a B-spline surface's span caches are kept, so going back to a span doesn't build its
+    /// cache again. Off by default, as an adaptor can be kept with what it serves (a kept classifier's intersectors):
+    /// only an adaptor that lives for one computation turns it on (the mass properties' integrand; the hiding's faces,
+    /// decision 3068). Copied by <see cref="ShallowCopy"/>, whose copy starts with no caches.
+    /// </summary>
+    internal bool KeepsSpans { get; set; }
+
+    /// <summary>
+    /// Kerf (decisions 3068, 3140): whether a B-spline surface's last first derivatives at the bounds are kept
+    /// (<see cref="BSplineData.BoundD1s"/>, 256 slots, about 28 kB). Only the hiding's faces turn it on: the measures
+    /// keep spans too, and the table cost them bytes for nothing. Copied by <see cref="ShallowCopy"/>.
+    /// </summary>
+    internal bool KeepsBoundD1s { get; set; }
 
     protected Surface? _surface;
     protected double _uFirst;
@@ -342,6 +403,8 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
         copy._tolU = _tolU;
         copy._tolV = _tolV;
         copy._surfaceType = _surfaceType;
+        copy.KeepsSpans = KeepsSpans;
+        copy.KeepsBoundD1s = KeepsBoundD1s;
 
         // Copy surface-specific evaluation data
         if (_surfaceData is ExtrusionData extrusionData)
@@ -558,7 +621,7 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
                 offsetData.Offset = offSurf.Offset;
                 offsetData.EvalRep = offSurf.EvalRepresentation();
                 // Check if equivalent canonical surface exists for faster evaluation
-                Surface? equivSurf = offSurf.Surface();
+                Surface? equivSurf = offSurf.EquivalentSurface();
                 if (equivSurf is not null)
                 {
                     offsetData.EquivalentAdaptor = new SurfaceAdaptor(equivSurf,
@@ -684,7 +747,7 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
             case SurfaceKind.BSplineSurface:
             {
                 global::Kerf.Geometry.BSplineSurface bSpl = ((BSplineData)_surfaceData!).Surface;
-                CurveAdaptor myBasisCurve = new(bSpl.VIso(bSpl.VKnot(bSpl.FirstVKnotIndex())), _uFirst, _uLast);
+                CurveAdaptor myBasisCurve = new(bSpl.VIsoCurve(bSpl.VKnot(bSpl.FirstVKnotIndex())), _uFirst, _uLast);
                 return myBasisCurve.NbIntervals(s);
             }
             case SurfaceOfExtrusion:
@@ -741,7 +804,7 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
             case SurfaceKind.BSplineSurface:
             {
                 global::Kerf.Geometry.BSplineSurface bSpl = ((BSplineData)_surfaceData!).Surface;
-                CurveAdaptor myBasisCurve = new(bSpl.UIso(bSpl.UKnot(bSpl.FirstUKnotIndex())), _vFirst, _vLast);
+                CurveAdaptor myBasisCurve = new(bSpl.UIsoCurve(bSpl.UKnot(bSpl.FirstUKnotIndex())), _vFirst, _vLast);
                 return myBasisCurve.NbIntervals(s);
             }
             case SurfaceOfRevolution:
@@ -798,7 +861,7 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
             case SurfaceKind.BSplineSurface:
             {
                 global::Kerf.Geometry.BSplineSurface bSpl = ((BSplineData)_surfaceData!).Surface;
-                CurveAdaptor myBasisCurve = new(bSpl.VIso(bSpl.VKnot(bSpl.FirstVKnotIndex())), _uFirst, _uLast);
+                CurveAdaptor myBasisCurve = new(bSpl.VIsoCurve(bSpl.VKnot(bSpl.FirstVKnotIndex())), _uFirst, _uLast);
                 myBasisCurve.Intervals(t, s);
                 return;
             }
@@ -861,7 +924,7 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
             case SurfaceKind.BSplineSurface:
             {
                 global::Kerf.Geometry.BSplineSurface bSpl = ((BSplineData)_surfaceData!).Surface;
-                CurveAdaptor myBasisCurve = new(bSpl.UIso(bSpl.UKnot(bSpl.FirstUKnotIndex())), _vFirst, _vLast);
+                CurveAdaptor myBasisCurve = new(bSpl.UIsoCurve(bSpl.UKnot(bSpl.FirstUKnotIndex())), _vFirst, _vLast);
                 myBasisCurve.Intervals(t, s);
                 return;
             }
@@ -1018,6 +1081,32 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
             // Create cache for B-spline
             BSplineData bSplData = (BSplineData)_surfaceData!;
             global::Kerf.Geometry.BSplineSurface bSpl = bSplData.Surface;
+            if (KeepsSpans && !bSplData.KeptFull && bSplData.Cache is { } current)
+            {
+                // Kerf: a span already built is taken up as it was built, and a new one gets a cache of its own, as the
+                // current one is kept (decision 3069)
+                var spans = current.SpansOf(u, v, bSpl.InternalUKnotSequence(), bSpl.InternalVKnotSequence());
+                Dictionary<(int U, int V), SurfaceCache> kept = bSplData.Kept ??= [];
+                kept.TryAdd(current.Spans, current);
+                if (kept.TryGetValue(spans, out SurfaceCache? built))
+                {
+                    bSplData.Cache = built;
+                    return;
+                }
+
+                if (kept.Count >= MostKept(bSpl))
+                {
+                    // Full: a walk over more spans than are kept would build every one again anyway; none is kept from
+                    // here on and the current cache is rebuilt in place below, as without kept spans (review 1, F7)
+                    bSplData.Kept = null;
+                    bSplData.KeptFull = true;
+                }
+                else
+                {
+                    bSplData.Cache = null;
+                }
+            }
+
             if (bSplData.Cache is null)
             {
                 bSplData.Cache = new SurfaceCache(bSpl.UDegree,
@@ -1217,7 +1306,25 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
                 int ideb = 0, ifin = 0, iVdeb = 0, iVfin = 0;
                 if ((uSide != 0 || vSide != 0) && IfUVBound(u, v, out ideb, out ifin, out iVdeb, out iVfin, uSide, vSide))
                 {
+                    if (!KeepsBoundD1s)
+                    {
+                        bSpl.LocalD1(u, v, ideb, ifin, iVdeb, iVfin, out result.Point, out result.D1U, out result.D1V);
+                        return result;
+                    }
+                    // Kerf (decision 3068): an evaluation kept is taken up, a new one kept in its slot
+                    BoundD1[] kept = bSplData.BoundD1s ??= new BoundD1[BoundD1Slots];
+                    ref BoundD1 slot = ref kept[HashCode.Combine(u, v, ideb, ifin, iVdeb, iVfin) & (BoundD1Slots - 1)];
+                    if (slot.Set && BitConverter.DoubleToInt64Bits(slot.U) == BitConverter.DoubleToInt64Bits(u)
+                        && BitConverter.DoubleToInt64Bits(slot.V) == BitConverter.DoubleToInt64Bits(v)
+                        && slot.UFirst == ideb && slot.ULast == ifin && slot.VFirst == iVdeb && slot.VLast == iVfin)
+                    {
+                        return slot.Value;
+                    }
                     bSpl.LocalD1(u, v, ideb, ifin, iVdeb, iVfin, out result.Point, out result.D1U, out result.D1V);
+                    slot = new BoundD1
+                    {
+                        Set = true, U = u, V = v, UFirst = ideb, ULast = ifin, VFirst = iVdeb, VLast = iVfin, Value = result,
+                    };
                 }
                 else
                 {
@@ -1824,9 +1931,9 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
                     return global::Kerf.Engine.Foundation.Precision.Parametric(r3d);
                 }
                 ConicalSurface s = (ConicalSurface)_surface!;
-                Curve3D c = s.VIso(_vLast);
+                Curve3D c = s.VIsoCurve(_vLast);
                 double rayon1 = ((CircleCurve3D)c).Radius;
-                c = s.VIso(_vFirst);
+                c = s.VIsoCurve(_vFirst);
                 double rayon2 = ((CircleCurve3D)c).Radius;
                 double r = (rayon1 > rayon2) ? rayon1 : rayon2;
                 return (r > global::Kerf.Engine.Foundation.Precision.Confusion() ? (r3d / r) : 0.0);
@@ -2003,11 +2110,11 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
         {
             if (_surfaceType == SurfaceKind.BSplineSurface)
             {
-                return ((BSplineData)_surfaceData!).Surface.UPoleCount;
+                return ((BSplineData)_surfaceData!).Surface.UControlPointCount;
             }
             if (_surfaceType == SurfaceKind.BezierSurface)
             {
-                return ((global::Kerf.Geometry.BezierSurface)_surface!).UPoleCount;
+                return ((global::Kerf.Geometry.BezierSurface)_surface!).UControlPointCount;
             }
             if (_surfaceType == SurfaceOfExtrusion)
             {
@@ -2042,11 +2149,11 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
         {
             if (_surfaceType == SurfaceKind.BSplineSurface)
             {
-                return ((BSplineData)_surfaceData!).Surface.VPoleCount;
+                return ((BSplineData)_surfaceData!).Surface.VControlPointCount;
             }
             if (_surfaceType == SurfaceKind.BezierSurface)
             {
-                return ((global::Kerf.Geometry.BezierSurface)_surface!).VPoleCount;
+                return ((global::Kerf.Geometry.BezierSurface)_surface!).VControlPointCount;
             }
             if (_surfaceType == SurfaceOfRevolution)
             {

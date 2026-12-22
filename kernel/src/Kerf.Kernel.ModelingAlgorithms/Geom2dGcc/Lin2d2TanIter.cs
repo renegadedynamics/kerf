@@ -65,41 +65,41 @@ internal sealed class Lin2d2TanIter
             if (Math.Abs(norm) < tolang)
             {
                 ConstraintCurveTool.D2(cu2, usol, out Point2D origine, out Vector2D vect1, out Vector2D vect2);
-                Vector2D vdir  = new(c1.Location.XY() - origine.XY());
+                Vector2D vdir  = new(c1.Origin.XY() - origine.XY());
                 double   sign1 = vect1.Dot(vdir);
                 if (sign1 <= 0.0)
                 {
                     vect1 = vect1.Reversed();
                 }
-                double sign2 = vect2.Crossed(vect1);
+                double sign2 = vect2.Cross(vect1);
                 if (qualified2.IsUnqualified || (qualified2.IsEnclosing && sign2 <= 0.0)
                     || (qualified2.IsOutside && sign1 <= 0.0 && sign2 >= 0.0)
                     || (qualified2.IsEnclosed && sign1 >= 0.0 && sign2 >= 0.0))
                 {
-                    if (qualified1.IsUnqualified || (qualified1.IsOutside && vect1.AngleTo(vdir) <= 0.0)
-                        || (qualified1.IsEnclosing && vect1.AngleTo(vdir) >= 0.0))
+                    if (qualified1.IsUnqualified || (qualified1.IsOutside && vect1.AngleRadiansTo(vdir) <= 0.0)
+                        || (qualified1.IsEnclosing && vect1.AngleRadiansTo(vdir) >= 0.0))
                     {
                         Direction2D direc  = new(vect1);
                         double   r1     = c1.Radius;
                         Xy    normal = new(-r1 * direc.Y, r1 * direc.X);
-                        sign1           = vect1.Crossed(vdir);
+                        sign1           = vect1.Cross(vdir);
                         if (qualified1.IsEnclosing)
                         {
-                            _pnttg1sol = new Point2D(c1.Location.XY() - normal);
+                            _pnttg1sol = new Point2D(c1.Origin.XY() - normal);
                         }
                         else if (qualified1.IsOutside)
                         {
-                            _pnttg1sol = new Point2D(c1.Location.XY() + normal);
+                            _pnttg1sol = new Point2D(c1.Origin.XY() + normal);
                         }
                         else
                         {
                             if (sign1 >= 0.0)
                             {
-                                _pnttg1sol = new Point2D(c1.Location.XY() - normal);
+                                _pnttg1sol = new Point2D(c1.Origin.XY() - normal);
                             }
                             else
                             {
-                                _pnttg1sol = new Point2D(c1.Location.XY() + normal);
+                                _pnttg1sol = new Point2D(c1.Origin.XY() + normal);
                             }
                         }
                         // 	 if (gp_Vec2d(direc.XY()).Angle(gp_Vec2d(pnttg1sol,Origine)) <= Tol) {
@@ -164,13 +164,13 @@ internal sealed class Lin2d2TanIter
                 ConstraintCurveTool.D2(cu1, ufirst[1], out Point2D point1, out Vector2D vect11, out Vector2D vect12);
                 ConstraintCurveTool.D2(cu2, ufirst[2], out Point2D point2, out Vector2D vect21, out Vector2D vect22);
                 Vector2D vec    = new(new Point2D(point1.XY()), new Point2D(point2.XY()));
-                double   angle1 = vec.AngleTo(vect12);
+                double   angle1 = vec.AngleRadiansTo(vect12);
                 double   sign1  = vect11.Dot(vec);
                 if (qualified1.IsUnqualified || (qualified1.IsEnclosing && angle1 >= 0.0)
                     || (qualified1.IsOutside && angle1 <= 0.0 && sign1 <= 0.0)
                     || (qualified1.IsEnclosed && angle1 <= 0.0 && sign1 >= 0.0))
                 {
-                    angle1 = vec.AngleTo(vect22);
+                    angle1 = vec.AngleRadiansTo(vect22);
                     sign1  = vect21.Dot(vec);
                     if (qualified2.IsUnqualified || (qualified2.IsEnclosing && angle1 >= 0.0)
                         || (qualified2.IsOutside && angle1 <= 0.0 && sign1 <= 0.0)
@@ -228,7 +228,7 @@ internal sealed class Lin2d2TanIter
                 ConstraintCurveTool.D2(cu1, usol, out Point2D origine, out Vector2D vect1, out Vector2D vect2);
                 Vector2D vdir  = new(thePoint.XY() - origine.XY());
                 double   sign1 = vect1.Dot(vdir);
-                double   sign2 = vect2.Crossed(vdir);
+                double   sign2 = vect2.Cross(vdir);
                 if (qualified1.IsUnqualified
                     || (qualified1.IsEnclosing
                         && ((sign1 >= 0.0 && sign2 <= 0.0) || (sign1 <= 0.0 && sign2 <= 0.0)))

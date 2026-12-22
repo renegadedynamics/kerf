@@ -28,7 +28,7 @@ internal static class LegacyTool
         EdgeCurveAdaptor bc = new(e);
 
         IndexedSet<Shape> m = new(ShapeHasher.Instance);
-        Exploration.MapShapes(e, ShapeType.Vertex, m);
+        Exploration.MapShapes(e, ShapeKind.Vertex, m);
         int i, extent, n = 10;
         double ln = 0.0, d, t, f, l, dt;
         extent = m.Count;
@@ -194,7 +194,7 @@ internal static class LegacyTool
                     // modified by NIZHNY-MZV  Fri Nov 26 12:38:55 1999
                     y = vf;
                     bs.D1(x, y, out p, out d1u, out d1v);
-                    Vector3D ng = d1u ^ d1v;
+                    Vector3D ng = d1u.Cross(d1v);
 
                     ngF = ng;
                     return true;
@@ -209,7 +209,7 @@ internal static class LegacyTool
                 bool apex = vpisur2 || vmoinspisur2;
                 if (apex)
                 {
-                    Point3D center = bs.Sphere().Location;
+                    Point3D center = bs.Sphere().Origin;
                     Point3D value = bs.Value(u, v);
                     Vector3D ng = new(center, value);
                     ngF = ng;
@@ -222,7 +222,7 @@ internal static class LegacyTool
 
         Direction3D udir = new(d1u);
         Direction3D vdir = new(d1v);
-        ngF = new Vector3D(udir ^ vdir);
+        ngF = new Vector3D(udir.Cross(vdir));
         return true;
     }
 

@@ -15,7 +15,7 @@ using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 using static Kerf.Topology.Containment;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BOPTools;
@@ -24,9 +24,9 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests.BOPTools;
 public class BOPTools_AlgoToolsTests
 {
     private static Solid BoxSolid(double x, double y, double z, double dx, double dy, double dz) =>
-        ShapeCasts.Solid(TopExp_ExplorerFirst(new MakeBox(new Point3D(x, y, z), dx, dy, dz).InternalShape(), ShapeType.Solid));
+        ShapeCasts.Solid(TopExp_ExplorerFirst(new MakeBox(new Point3D(x, y, z), dx, dy, dz).InternalShape(), ShapeKind.Solid));
 
-    private static Shape TopExp_ExplorerFirst(in Shape theS, ShapeType theType)
+    private static Shape TopExp_ExplorerFirst(in Shape theS, ShapeKind theType)
     {
         Explorer anExp = new(theS, theType);
         Assert.True(anExp.More());
@@ -127,7 +127,7 @@ public class BOPTools_AlgoToolsTests
     public void IsSplitToReverse_of_other_types_reports_100_and_WithWarn_adds_an_alert()
     {
         Shape aBox = BOPToolsTestShapes.Box();
-        Vertex aV = ShapeCasts.Vertex(TopExp_ExplorerFirst(aBox, ShapeType.Vertex));
+        Vertex aV = ShapeCasts.Vertex(TopExp_ExplorerFirst(aBox, ShapeKind.Vertex));
         Assert.False(AlgoTools.IsSplitToReverse((Shape)aV, (Shape)aV, new IntersectionContext(), out int anErr));
         Assert.Equal(100, anErr);
         global::Kerf.Engine.Foundation.Report aReport = new();
@@ -142,7 +142,7 @@ public class BOPTools_AlgoToolsTests
         Random aRnd = new(6440);
         foreach ((string aName, Shape aShape) in Shapes())
         {
-            Explorer aSolids = new(aShape, ShapeType.Solid);
+            Explorer aSolids = new(aShape, ShapeKind.Solid);
             if (!aSolids.More())
             {
                 continue;
@@ -177,7 +177,7 @@ public class BOPTools_AlgoToolsTests
         Solid aFar = BoxSolid(20, 0, 0, 3, 3, 3);
         IntersectionContext aCtx = new();
         IndexedSet<Shape> aBounds = new(ShapeHasher.Instance);
-        Exploration.MapShapes(anOuter, ShapeType.Edge, aBounds);
+        Exploration.MapShapes(anOuter, ShapeKind.Edge, aBounds);
         foreach (Face aF in BOPToolsTestShapes.Faces(anInner))
         {
             Assert.Equal(In, AlgoTools.ComputeState(aF, anOuter, 1.0e-7, aBounds, aCtx));
@@ -189,7 +189,7 @@ public class BOPTools_AlgoToolsTests
         }
         // the solid's own faces: all edges are bounds, so a point inside the face is classified
         IndexedSet<Shape> aOwn = new(ShapeHasher.Instance);
-        Exploration.MapShapes(anOuter, ShapeType.Edge, aOwn);
+        Exploration.MapShapes(anOuter, ShapeKind.Edge, aOwn);
         foreach (Face aF in BOPToolsTestShapes.Faces(anOuter))
         {
             Assert.Equal(On, AlgoTools.ComputeState(aF, anOuter, 1.0e-7, aOwn, aCtx));
@@ -214,9 +214,9 @@ public class BOPTools_AlgoToolsTests
                 break;
             }
         }
-        Assert.False(aZ.IsNull);
+        Assert.False(aZ.IsDefault);
         IndexedMap<Shape, NCollection_List<Shape>> aMEF = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(aBox, ShapeType.Edge, ShapeType.Face, aMEF);
+        Exploration.MapShapesAndAncestors(aBox, ShapeKind.Edge, ShapeKind.Face, aMEF);
         NCollection_List<Shape> aLF = aMEF.GetValue(aZ);
         Assert.Equal(2, aLF.Extent());
         Exploration.Vertices(aZ, out Vertex aV0, out Vertex aV1);
@@ -243,7 +243,7 @@ public class BOPTools_AlgoToolsTests
         aLF.Append(aF2);
         Assert.Equal(1, AlgoTools.IsInternalFace(aIn, aE, aLF, aCtx));
         IndexedMap<Shape, NCollection_List<Shape>> aMEF = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(aBox, ShapeType.Edge, ShapeType.Face, aMEF);
+        Exploration.MapShapesAndAncestors(aBox, ShapeKind.Edge, ShapeKind.Face, aMEF);
         Assert.True(AlgoTools.IsInternalFace(aIn, aBox, aMEF, 1.0e-7, aCtx));
 
         (_, Edge aE2, Face aG1, Face aG2, Face aOut) = FanAtZAxis(-0.5, -0.5);
@@ -300,7 +300,7 @@ public class BOPTools_AlgoToolsTests
     public void IsHole_by_the_wire_orientation()
     {
         Face aF = ShapeCasts.Face(new MakeFace(new Plane3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), 0, 2, 0, 1).InternalShape());
-        Wire aW = ShapeCasts.Wire(TopExp_ExplorerFirst(aF, ShapeType.Wire));
+        Wire aW = ShapeCasts.Wire(TopExp_ExplorerFirst(aF, ShapeKind.Wire));
         Assert.False(AlgoTools.IsHole(aW, aF));
         Assert.True(AlgoTools.IsHole(aW.Reversed(), aF));
     }
@@ -308,7 +308,7 @@ public class BOPTools_AlgoToolsTests
     [Fact]
     public void MakeContainer_makes_each_type()
     {
-        foreach (ShapeType aType in new[] { ShapeType.Compound, ShapeType.CompSolid, ShapeType.Solid, ShapeType.Shell, ShapeType.Wire })
+        foreach (ShapeKind aType in new[] { ShapeKind.Compound, ShapeKind.CompositeSolid, ShapeKind.Solid, ShapeKind.Shell, ShapeKind.Wire })
         {
             Shape aC = new();
             AlgoTools.MakeContainer(aType, ref aC);
@@ -316,8 +316,8 @@ public class BOPTools_AlgoToolsTests
             Assert.False(new Iterator(aC).More());
         }
         Shape aKeep = BOPToolsTestShapes.Box();
-        AlgoTools.MakeContainer(ShapeType.Face, ref aKeep);
-        Assert.Equal(ShapeType.Solid, aKeep.Type);
+        AlgoTools.MakeContainer(ShapeKind.Face, ref aKeep);
+        Assert.Equal(ShapeKind.Solid, aKeep.Type);
     }
 
     [Fact]
@@ -331,7 +331,7 @@ public class BOPTools_AlgoToolsTests
             FaceIntegrand aProps = new(aF);
             FaceSurfaceAdaptor aBAS = new(aF);
             Plane3D aPln = aBAS.Plane();
-            Point3D aLoc = aPln.Location;
+            Point3D aLoc = aPln.Origin;
             Direction3D aN = aPln.Axis.Direction;
             if (Math.Abs(aN.X) > 0.5 && aLoc.X == 2)
             {
@@ -343,7 +343,7 @@ public class BOPTools_AlgoToolsTests
             }
             _ = aProps;
         }
-        Assert.False(aFx.IsNull || aFz.IsNull);
+        Assert.False(aFx.IsDefault || aFz.IsDefault);
         LineCurve3D aLine = new(new Point3D(2, 0.5, 2), new Direction3D(0, 1, 0));
         Edge aE = ShapeCasts.Edge(new MakeEdge(aLine, 0, 1).InternalShape());
         IntersectionCurve aIC = new(aLine, null, null);
@@ -357,7 +357,7 @@ public class BOPTools_AlgoToolsTests
             {
                 double t = f + (l - f) * i / 10.0;
                 Point2D uv = aC2!.Value(t);
-                Point3D p = aS.Value(uv.X, uv.Y).Transformed(aL.Transformation);
+                Point3D p = aS.Value(uv.X, uv.Y).Transformed(aL.Transform);
                 Assert.True(p.DistanceTo(aLine.Value(t)) < 1.0e-9);
             }
         }
@@ -393,7 +393,7 @@ public class BOPTools_AlgoToolsTests
         NCollection_List<Shape> aLV = new();
         Vertex aVnew = new();
         AlgoTools.MakeVertex(aLV, ref aVnew);
-        Assert.True(aVnew.IsNull);
+        Assert.True(aVnew.IsDefault);
         aLV.Append(aV1);
         AlgoTools.MakeVertex(aLV, ref aVnew);
         Assert.Equal(aV1, aVnew);
@@ -414,7 +414,7 @@ public class BOPTools_AlgoToolsTests
         aBB.Add(aC, aB1);
         aBB.Add(aC, aB2);
         NCollection_List<Shape> aLCB = new();
-        AlgoTools.MakeConnexityBlocks(aC, ShapeType.Edge, ShapeType.Face, aLCB);
+        AlgoTools.MakeConnexityBlocks(aC, ShapeKind.Edge, ShapeKind.Face, aLCB);
         Assert.Equal(2, aLCB.Extent());
         foreach (Shape aBlock in aLCB)
         {
@@ -424,13 +424,13 @@ public class BOPTools_AlgoToolsTests
         // list form: regular for a box's faces, irregular when a face is given twice
         NCollection_List<Shape> aLS = new(BOPToolsTestShapes.Faces(aB1).Select(f => (Shape)f));
         NCollection_List<ConnexityBlock> aLCB2 = new();
-        AlgoTools.MakeConnexityBlocks(aLS, ShapeType.Edge, ShapeType.Face, aLCB2);
+        AlgoTools.MakeConnexityBlocks(aLS, ShapeKind.Edge, ShapeKind.Face, aLCB2);
         Assert.Equal(1, aLCB2.Extent());
         Assert.True(aLCB2.First().IsRegular);
         Assert.Equal(6, aLCB2.First().Shapes().Extent());
         aLS.Append(aLS.First());
         NCollection_List<ConnexityBlock> aLCB3 = new();
-        AlgoTools.MakeConnexityBlocks(aLS, ShapeType.Edge, ShapeType.Face, aLCB3);
+        AlgoTools.MakeConnexityBlocks(aLS, ShapeKind.Edge, ShapeKind.Face, aLCB3);
         Assert.False(aLCB3.First().IsRegular);
         Assert.Equal(7, aLCB3.First().Shapes().Extent());
 
@@ -440,7 +440,7 @@ public class BOPTools_AlgoToolsTests
         NCollection_List<Shape> aOne = new();
         AlgoTools.MakeConnexityBlock(new NCollection_List<Shape>(BOPToolsTestShapes.Faces(aB1).Select(f => (Shape)f)), aAvoid, aOne);
         Assert.Equal(6, aOne.Extent());
-        Exploration.MapShapes(aB1, ShapeType.Edge, aAvoid);
+        Exploration.MapShapes(aB1, ShapeKind.Edge, aAvoid);
         aOne.Clear();
         AlgoTools.MakeConnexityBlock(new NCollection_List<Shape>(BOPToolsTestShapes.Faces(aB1).Select(f => (Shape)f)), aAvoid, aOne);
         Assert.Equal(1, aOne.Extent());
@@ -469,7 +469,7 @@ public class BOPTools_AlgoToolsTests
         // every vertex ends one edge and starts the other (the edges are oriented head to tail; OCCT adds them in
         // traversal order, not in chain order)
         IndexedMap<Shape, NCollection_List<Shape>> aVE = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(aWS, ShapeType.Vertex, ShapeType.Edge, aVE);
+        Exploration.MapShapesAndAncestors(aWS, ShapeKind.Vertex, ShapeKind.Edge, aVE);
         for (int i = 0; i < aVE.Count; ++i)
         {
             Shape aV = aVE.KeyAt(i);
@@ -487,7 +487,7 @@ public class BOPTools_AlgoToolsTests
     [Fact]
     public void OrientFacesOnShell_makes_shared_edges_opposite()
     {
-        Shell aShell = ShapeCasts.Shell(TopExp_ExplorerFirst(BoxSolid(0, 0, 0, 1, 2, 3), ShapeType.Shell));
+        Shell aShell = ShapeCasts.Shell(TopExp_ExplorerFirst(BoxSolid(0, 0, 0, 1, 2, 3), ShapeKind.Shell));
         List<Face> aFaces = BOPToolsTestShapes.Faces(aShell);
         Shell aMixed = new();
         BrepBuilder aBB = new();
@@ -500,18 +500,18 @@ public class BOPTools_AlgoToolsTests
         AlgoTools.OrientFacesOnShell(ref aS);
         Assert.Equal(6, BOPToolsTestShapes.Faces(aS).Count);
         IndexedMap<Shape, NCollection_List<Shape>> aMEF = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(aS, ShapeType.Edge, ShapeType.Face, aMEF);
+        Exploration.MapShapesAndAncestors(aS, ShapeKind.Edge, ShapeKind.Face, aMEF);
         for (int i = 0; i < aMEF.Count; ++i)
         {
             Edge aE = ShapeCasts.Edge(aMEF.KeyAt(i));
             NCollection_List<Shape> aLF = aMEF.ValueAt(i);
             Assert.Equal(2, aLF.Extent());
             Orientation o1 = Internal, o2 = Internal;
-            for (Explorer x = new(aLF.First(), ShapeType.Edge); x.More(); x.Next())
+            for (Explorer x = new(aLF.First(), ShapeKind.Edge); x.More(); x.Next())
             {
                 if (x.Current().IsSame(aE)) { o1 = x.Current().Orientation; }
             }
-            for (Explorer x = new(aLF.Last(), ShapeType.Edge); x.More(); x.Next())
+            for (Explorer x = new(aLF.Last(), ShapeKind.Edge); x.More(); x.Next())
             {
                 if (x.Current().IsSame(aE)) { o2 = x.Current().Orientation; }
             }
@@ -536,7 +536,7 @@ public class BOPTools_AlgoToolsTests
         Assert.True(AlgoTools.IsMicroEdge(aDegen, aCtx));
 
         IndexedMap<Shape, NCollection_List<Shape>> aMEF = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(aBox, ShapeType.Edge, ShapeType.Face, aMEF);
+        Exploration.MapShapesAndAncestors(aBox, ShapeKind.Edge, ShapeKind.Face, aMEF);
         Tool.Range(aE, out double f, out double l);
         ParameterRange aR = new(f, l);
         foreach (Shape aF in aMEF.GetValue(aE))
@@ -650,7 +650,7 @@ public class BOPTools_AlgoToolsTests
     public void MakePCurve_and_MakeEdge_throw_on_frozen_input()
     {
         Shape aBox = BOPToolsTestShapes.Box(); // published: frozen
-        Vertex aV = ShapeCasts.Vertex(TopExp_ExplorerFirst(aBox, ShapeType.Vertex));
+        Vertex aV = ShapeCasts.Vertex(TopExp_ExplorerFirst(aBox, ShapeKind.Vertex));
         LineCurve3D aLine = new(Tool.Pnt(aV), new Direction3D(1, 0, 0));
         AlgoTools.MakeNewVertex(new Point3D(100, 0, 0), 1.0e-7, out Vertex aV2);
         Assert.ThrowsAny<Exception>(() =>
@@ -668,12 +668,12 @@ public class BOPTools_AlgoToolsTests
         {
             List<Face> aFaces = BOPToolsTestShapes.Faces(aShape);
             List<Edge> aEdges = BOPToolsTestShapes.Edges(aShape).Where(e => !Tool.Degenerated(e) && Tool.Curve(e, out _, out _) is not null).ToList();
-            Explorer aSolids = new(aShape, ShapeType.Solid);
+            Explorer aSolids = new(aShape, ShapeKind.Solid);
             Solid? aSolid = aSolids.More() ? ShapeCasts.Solid(aSolids.Current()) : null;
             IndexedMap<Shape, NCollection_List<Shape>> aMEF = new(ShapeHasher.Instance);
             if (aSolid is not null)
             {
-                Exploration.MapShapesAndAncestors(aSolid.Value, ShapeType.Edge, ShapeType.Face, aMEF);
+                Exploration.MapShapesAndAncestors(aSolid.Value, ShapeKind.Edge, ShapeKind.Face, aMEF);
             }
             List<Func<IntersectionContext, string>> aQueries = [];
             foreach (Face aF in aFaces.Take(40))

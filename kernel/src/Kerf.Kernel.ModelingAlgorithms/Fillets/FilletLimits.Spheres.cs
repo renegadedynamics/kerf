@@ -74,9 +74,9 @@ internal static partial class FilletLimits
     // A contour as built: its common face, the side the ball is on, its stretches and pins and their patches
     private sealed record Rolling(Support Common, double Side, List<(Stretch Stretch, Patch Patch)> Stretches, List<(Pin Pin, Patch Patch)> Pins);
 
-    private static EngineOutcome? BuildSpheres(Shape shape, FilletSpec[] specs)
+    private static EngineOutcome? BuildSpheres(Shape shape, EdgeFillet[] specs)
     {
-        if (shape.AllSolids().Length != 1 || shape.Type is not (ShapeType.Solid or ShapeType.Compound) || specs.Length == 0)
+        if (shape.AllSolids().Length != 1 || shape.Type is not (ShapeKind.Solid or ShapeKind.Compound) || specs.Length == 0)
         {
             return null;
         }
@@ -88,7 +88,7 @@ internal static partial class FilletLimits
 
         // The contours as ChFi3d makes them, along tangent edges
         var maker = new MakeFillet(shape);
-        foreach (FilletSpec spec in specs)
+        foreach (EdgeFillet spec in specs)
         {
             maker.Add(radius, spec.Edge);
         }

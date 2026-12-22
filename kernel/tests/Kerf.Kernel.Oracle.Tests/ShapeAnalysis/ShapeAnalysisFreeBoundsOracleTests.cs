@@ -9,7 +9,7 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using Xunit.Abstractions;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 using static Kerf.Engine.Exchange.Brep.FormatVersion;
 
 namespace Kerf.Kernel.Oracle.Tests;
@@ -75,11 +75,11 @@ public class ShapeAnalysisFreeBoundsOracleTests(ITestOutputHelper output) : IDis
     private void SameShape(N.TopoDS_Shape theN, in Shape theP, string theWhat)
     {
         myCompared++;
-        if (theN.IsNull() || theP.IsNull)
+        if (theN.IsNull() || theP.IsDefault)
         {
-            if (theN.IsNull() != theP.IsNull)
+            if (theN.IsNull() != theP.IsDefault)
             {
-                myDifferences.Add($"{theWhat}: null {theN.IsNull()} natively, {theP.IsNull} in the port");
+                myDifferences.Add($"{theWhat}: null {theN.IsNull()} natively, {theP.IsDefault} in the port");
             }
             else
             {
@@ -235,7 +235,7 @@ public class ShapeAnalysisFreeBoundsOracleTests(ITestOutputHelper output) : IDis
                     aNSeq.Append(anExp.Current());
                 }
                 var aPSeq = new NCollection_HSequence<Shape>();
-                for (var anExp = new Explorer(aPSas.FreeEdges(), ShapeType.Edge); anExp.More(); anExp.Next())
+                for (var anExp = new Explorer(aPSas.FreeEdges(), ShapeKind.Edge); anExp.More(); anExp.Next())
                 {
                     aPSeq.Append(anExp.Current());
                 }

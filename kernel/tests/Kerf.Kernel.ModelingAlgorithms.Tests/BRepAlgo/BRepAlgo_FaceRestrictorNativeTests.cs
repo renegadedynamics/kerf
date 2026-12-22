@@ -148,7 +148,7 @@ public class BRepAlgo_FaceRestrictorNativeTests(ITestOutputHelper output)
         StringBuilder aRec = new();
         void Result(string theTag, in Shape theShape)
         {
-            if (theShape.IsNull)
+            if (theShape.IsDefault)
             {
                 aRec.Append(theTag).Append(" null\n");
             }
@@ -205,7 +205,7 @@ public class BRepAlgo_FaceRestrictorNativeTests(ITestOutputHelper output)
                     }
                     if (withHole)
                     {
-                        for (global::Kerf.Engine.Topology.Explorer anExp = new(anIn[2], ShapeType.Edge); anExp.More(); anExp.Next())
+                        for (global::Kerf.Engine.Topology.Explorer anExp = new(anIn[2], ShapeKind.Edge); anExp.More(); anExp.Next())
                         {
                             aLoop.AddConstEdge(global::Kerf.Engine.Topology.ShapeCasts.Edge(anExp.Current()));
                         }
@@ -271,7 +271,7 @@ public class BRepAlgo_FaceRestrictorNativeTests(ITestOutputHelper output)
     private static string PortRecord(Case theCase, bool theInPlace = false)
     {
         BrepTools.Read(out Shape aRead, new StringReader(theCase.Input));
-        Assert.False(aRead.IsNull);
+        Assert.False(aRead.IsDefault);
         if (theInPlace)
         {
             aRead = TestCopies.ExactCopyForWrite(aRead, out _);

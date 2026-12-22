@@ -268,7 +268,7 @@ internal readonly struct TheHCurveTool : IIntersectionCurveTool<CurveAdaptorBase
                 t2 = pars[k];
                 Point3D p2 = bc.Value(t2);
 
-                if (p1.SquareDistanceTo(p2) <= tol)
+                if (p1.DistanceSquaredTo(p2) <= tol)
                 {
                     continue;
                 }
@@ -285,7 +285,7 @@ internal readonly struct TheHCurveTool : IIntersectionCurveTool<CurveAdaptorBase
                     }
 
                     Point3D pp = bc.Value(pars[l]);
-                    double d = lin.SquareDistanceTo(pp);
+                    double d = lin.DistanceSquaredTo(pp);
 
                     if (d <= defl2)
                     {

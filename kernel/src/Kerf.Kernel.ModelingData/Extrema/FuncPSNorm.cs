@@ -112,10 +112,10 @@ internal class FuncPSNorm : FunctionSetWithDerivatives
 
         Vector3D pPs = new(_p, _ps);
 
-        df[1, 1] = dus.SquareMagnitude + pPs.Dot(duus);
+        df[1, 1] = dus.MagnitudeSquared + pPs.Dot(duus);
         df[1, 2] = dvs.Dot(dus) + pPs.Dot(duvs);
         df[2, 1] = df[1, 2];
-        df[2, 2] = dvs.SquareMagnitude + pPs.Dot(dvvs);
+        df[2, 2] = dvs.MagnitudeSquared + pPs.Dot(dvvs);
 
         // 3. Value
         f[1] = pPs.Dot(dus);
@@ -147,7 +147,7 @@ internal class FuncPSNorm : FunctionSetWithDerivatives
         {
             return 0;
         }
-        _sqDist.Append(_ps.SquareDistanceTo(_p));
+        _sqDist.Append(_ps.DistanceSquaredTo(_p));
         _point.Append(new POnSurf(_u, _v, _ps));
         return 0;
     }

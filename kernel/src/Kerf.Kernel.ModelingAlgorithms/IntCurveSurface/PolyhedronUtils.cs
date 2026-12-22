@@ -484,11 +484,11 @@ internal static class PolyhedronUtils
             Point3D p2 = pnts[np2];
             Point3D p3 = pnts[np3];
             boite.SetVoid();
-            if (p1.SquareDistanceTo(p2) > THE_MIN_EDGE_LENGTH_SQUARED)
+            if (p1.DistanceSquaredTo(p2) > THE_MIN_EDGE_LENGTH_SQUARED)
             {
-                if (p1.SquareDistanceTo(p3) > THE_MIN_EDGE_LENGTH_SQUARED)
+                if (p1.DistanceSquaredTo(p3) > THE_MIN_EDGE_LENGTH_SQUARED)
                 {
-                    if (p2.SquareDistanceTo(p3) > THE_MIN_EDGE_LENGTH_SQUARED)
+                    if (p2.DistanceSquaredTo(p3) > THE_MIN_EDGE_LENGTH_SQUARED)
                     {
                         boite.Add(p1);
                         boite.Add(p2);
@@ -507,15 +507,15 @@ internal static class PolyhedronUtils
                                                      in Point3D center)
     {
         // Check for degenerate triangles
-        if (p1.SquareDistanceTo(p2) <= THE_MIN_EDGE_LENGTH_SQUARED)
+        if (p1.DistanceSquaredTo(p2) <= THE_MIN_EDGE_LENGTH_SQUARED)
         {
             return 0.0;
         }
-        if (p1.SquareDistanceTo(p3) <= THE_MIN_EDGE_LENGTH_SQUARED)
+        if (p1.DistanceSquaredTo(p3) <= THE_MIN_EDGE_LENGTH_SQUARED)
         {
             return 0.0;
         }
-        if (p2.SquareDistanceTo(p3) <= THE_MIN_EDGE_LENGTH_SQUARED)
+        if (p2.DistanceSquaredTo(p3) <= THE_MIN_EDGE_LENGTH_SQUARED)
         {
             return 0.0;
         }

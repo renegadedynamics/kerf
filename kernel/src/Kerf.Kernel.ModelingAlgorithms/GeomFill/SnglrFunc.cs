@@ -83,14 +83,14 @@ internal class SnglrFunc : CurveAdaptorBase
     public sealed override Point3D EvalD0(double u)
     {
         Curve3D.ResD2 res = _hCurve.EvalD2(u);
-        return new Point3D((res.D1 * _ratio).Crossed(res.D2).XYZ());
+        return new Point3D((res.D1 * _ratio).Cross(res.D2).XYZ());
     }
 
     internal sealed override Curve3D.ResD1 EvalD1(double u)
     {
         Curve3D.ResD3 res = _hCurve.EvalD3(u);
         Vector3D dc = res.D1 * _ratio;
-        return new Curve3D.ResD1 { Point = new Point3D(dc.Crossed(res.D2).XYZ()), D1 = dc.Crossed(res.D3) };
+        return new Curve3D.ResD1 { Point = new Point3D(dc.Cross(res.D2).XYZ()), D1 = dc.Cross(res.D3) };
     }
 
     internal sealed override Curve3D.ResD2 EvalD2(double u)
@@ -99,9 +99,9 @@ internal class SnglrFunc : CurveAdaptorBase
         Vector3D d4 = _hCurve.EvalDN(u, 4);
         return new Curve3D.ResD2
         {
-            Point = new Point3D((res.D1.Crossed(res.D2) * _ratio).XYZ()),
-            D1 = res.D1.Crossed(res.D3) * _ratio,
-            D2 = (res.D2.Crossed(res.D3) + res.D1.Crossed(d4)) * _ratio,
+            Point = new Point3D((res.D1.Cross(res.D2) * _ratio).XYZ()),
+            D1 = res.D1.Cross(res.D3) * _ratio,
+            D2 = (res.D2.Cross(res.D3) + res.D1.Cross(d4)) * _ratio,
         };
     }
 
@@ -112,10 +112,10 @@ internal class SnglrFunc : CurveAdaptorBase
         Vector3D d5 = _hCurve.EvalDN(u, 5);
         return new Curve3D.ResD3
         {
-            Point = new Point3D((res.D1.Crossed(res.D2) * _ratio).XYZ()),
-            D1 = res.D1.Crossed(res.D3) * _ratio,
-            D2 = (res.D2.Crossed(res.D3) + res.D1.Crossed(d4)) * _ratio,
-            D3 = (res.D1.Crossed(d5) + res.D2.Crossed(d4) * 2) * _ratio,
+            Point = new Point3D((res.D1.Cross(res.D2) * _ratio).XYZ()),
+            D1 = res.D1.Cross(res.D3) * _ratio,
+            D2 = (res.D2.Cross(res.D3) + res.D1.Cross(d4)) * _ratio,
+            D3 = (res.D1.Cross(d5) + res.D2.Cross(d4) * 2) * _ratio,
         };
     }
 

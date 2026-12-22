@@ -77,6 +77,21 @@ internal sealed class Plan
     /// <summary>Old simple names of the types planned, for noticing strings that name them.</summary>
     public ConcurrentDictionary<string, byte> TypeOldNames { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>Static members that move to another type: key to the target type.</summary>
+    public ConcurrentDictionary<string, INamedTypeSymbol> Moves { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Types merged into another: key to the target type.</summary>
+    public ConcurrentDictionary<string, INamedTypeSymbol> Merges { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Moves whose declaration stays where it is: its assembly can't see the target's (a code a lower layer raises). The
+    /// target gets a public copy, with the same string; references that can see the target go to it, the others stay.
+    /// </summary>
+    public ConcurrentDictionary<string, byte> MoveStays { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Keys of the target types of moves: where moved declarations go.</summary>
+    public ConcurrentDictionary<string, byte> MoveTargets { get; } = new(StringComparer.Ordinal);
+
     /// <summary>Things the tool saw but doesn't change: strings naming renamed types, string type names, and so on.</summary>
     public ConcurrentBag<string> Notices { get; } = [];
 
@@ -90,7 +105,15 @@ internal sealed class Plan
         Names[key] = newName;
         Categories[key] = category;
         OldNames[oldName] = 0;
+        if (category is Category.Member or Category.Property or Category.Field or Category.Static)
+        {
+            NewMemberNames[newName] = 0;
+        }
     }
+
+    /// <summary>The new names of members: a type or namespace named on its own inside a type that gains a member of its
+    /// name would be captured by it (MeasureOperations' Bounds against the engine's class Bounds).</summary>
+    public ConcurrentDictionary<string, byte> NewMemberNames { get; } = new(StringComparer.Ordinal);
 
     public void Cancel(string key, string reason)
     {
@@ -112,6 +135,10 @@ internal enum OccurrenceKind
 {
     /// <summary>A name to replace.</summary>
     Name,
+
+    /// <summary>A type or namespace that isn't renamed but that a member's new name would capture: written as
+    /// <see cref="Occurrence.Qualified"/>.</summary>
+    Captured,
 
     /// <summary>
     /// A call of a method that becomes a property: <see cref="Occurrence.Extra"/> is the argument list; a non-empty
@@ -142,6 +169,21 @@ internal enum OccurrenceKind
 
     /// <summary>A string naming a member for <c>UnsafeAccessor</c>: the span is the literal's.</summary>
     AccessorName,
+
+    /// <summary>
+    /// A member that moves, named through its old type: <see cref="Occurrence.Extra"/> is the qualifier, replaced by the
+    /// target type's name.
+    /// </summary>
+    MovedQualified,
+
+    /// <summary>A member that moves, named on its own: written as the target type's name and its new name.</summary>
+    MovedSimple,
+
+    /// <summary>A moved member's declaration: <see cref="Occurrence.Extra"/> is its full span, leading trivia included.</summary>
+    MovedDeclaration,
+
+    /// <summary>A merged type named on its own or qualified: replaced by the target's name.</summary>
+    Merged,
 }
 
 internal sealed record Occurrence(TextSpan Span, string Key, OccurrenceKind Kind)
@@ -168,6 +210,12 @@ internal sealed record Occurrence(TextSpan Span, string Key, OccurrenceKind Kind
 
     /// <summary>Why a method declared here can't become a property, if it can't.</summary>
     public string? Blocker { get; init; }
+
+    /// <summary>For moves and merges: the target type's name as it must be written here (simple, or in full).</summary>
+    public string? Target { get; init; }
+
+    /// <summary>For moves and merges: a namespace whose using directive the document needs, if any.</summary>
+    public string? NeedsUsing { get; init; }
 }
 
 /// <summary>What a scan found in one document.</summary>
@@ -191,4 +239,7 @@ internal sealed class DocumentScan(string path, SourceText text)
 
     /// <summary>Where a new using directive goes when there are none: the first token's start.</summary>
     public int FirstTokenStart { get; set; }
+
+    /// <summary>Target types of moves declared here: key, the closing brace's position, the members' indentation.</summary>
+    public List<(string Key, int CloseBrace, string Indentation)> MoveTargets { get; } = [];
 }

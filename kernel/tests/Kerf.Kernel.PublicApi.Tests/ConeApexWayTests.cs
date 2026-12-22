@@ -19,14 +19,14 @@ namespace Kerf.Kernel.PublicApi.Tests;
 /// </summary>
 public class ConeApexWayTests
 {
-    private static readonly OffsetOptions Mitred = new() { Tolerance = 1e-5, Intersection = true, Join = JoinKind.Intersection, RemoveInternalEdges = true };
+    private static readonly OffsetOptions Mitred = new() { Tolerance = 1e-5, IntersectAllFaces = true, Join = JoinKind.Intersection, RemoveInternalEdges = true };
     private static readonly OffsetOptions Round = OffsetOptions.Default;
 
     private static readonly Transform3D Mirror = Transform3D.Mirror(new Frame3D(new Point3D(3, 0, 0), new Direction3D(1, 0.3, 0.2)));
 
     private static Shape Place(Shape shape, string how)
     {
-        Transform3D turn = Transform3D.Translation(new Vector3D(-4, 5, 2)) * Transform3D.Rotation(new Axis3D(new Point3D(1, 0, 0), new Direction3D(1, 1, 1)), 0.7);
+        Transform3D turn = Transform3D.Translation(new Vector3D(-4, 5, 2)) * Transform3D.Rotation(new Axis3D(new Point3D(1, 0, 0), new Direction3D(1, 1, 1)), Angle.FromRadians(0.7));
         return how switch
         {
             "none" => shape,
@@ -46,7 +46,7 @@ public class ConeApexWayTests
     // A pointed cone's side (radius 10 at z = 0, apex at z = 20) from its surface over [u0, u0 + angle]
     private static Face ConeFace(double u0, double angle)
     {
-        var surface = new ConicalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), -Math.Atan(0.5), 10);
+        var surface = new ConicalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Angle.FromRadians(-Math.Atan(0.5)), 10);
         return Face.FromSurface(surface, (new Interval(u0, u0 + angle), new Interval(0, Math.Sqrt(500)))).Value;
     }
 
@@ -102,7 +102,7 @@ public class ConeApexWayTests
                 // A shell with more than the cone's side, thickened inwards with round joins, isn't built (a compound: OCCT's
                 // offset, as before this branch, forward and turned round alike); it is loud, and the mitred one is exact
                 Assert.False(inRound.IsSuccess, $"{row} {place} {form} in round: pin the new outcome");
-                Assert.Equal(OffsetOperations.Failed, inRound.Error!.Code);
+                Assert.Equal(OffsetDiagnostics.Failed, inRound.Error!.Code);
             }
         }
     }
@@ -110,34 +110,34 @@ public class ConeApexWayTests
     // +1 if a positive thickness of the face goes away from its cone's axis, by the face's own normal at its middle
     private static int OutwardOf(Face face)
     {
-        var surface = face.ToSurface();
+        var surface = face.ToSurface().Value;
         var (u, v) = surface.Bounds;
-        double um = (u.Min + u.Max) / 2, vm = (v.Min + v.Max) / 2;
+        double um = (u.Minimum + u.Maximum) / 2, vm = (v.Minimum + v.Maximum) / 2;
         Point3D p = surface.Evaluate(um, vm);
         Assert.True(surface.TryGetCone(out Cone3D cone));
         var axis = new Vector3D(cone.Axis.Direction);
-        var from = new Vector3D(cone.Axis.Location, p);
+        var from = new Vector3D(cone.Axis.Origin, p);
         return new Vector3D(surface.Normal(um, vm)).Dot(from - axis * from.Dot(axis)) > 0 ? 1 : -1;
     }
 
     // Exact, or not a success: a failure or a warning-free result of another size is what can't happen
-    private static void NeverWrong(double expected, Result<Built<Solid>> made, string what)
+    private static void NeverWrong(double expected, Result<ShapeWithHistory<Solid>> made, string what)
     {
-        if (made.TryGetValue(out Built<Solid>? built) && !made.Diagnostics.Any(d => d.Code == OffsetOperations.JoinChanged))
+        if (made.TryGetValue(out ShapeWithHistory<Solid>? built) && !made.Diagnostics.Any(d => d.Code == OffsetDiagnostics.JoinChanged))
         {
-            Assert.Equal(expected, built.Shape.IntegrateVolume(), 1e-7 * expected);
+            Assert.Equal(expected, built.Shape.IntegrateVolume().Value, 1e-7 * expected);
         }
         else
         {
-            Assert.True(made.Diagnostics.Any(d => d.Code == OffsetOperations.JoinChanged) || !made.IsSuccess, what);
+            Assert.True(made.Diagnostics.Any(d => d.Code == OffsetDiagnostics.JoinChanged) || !made.IsSuccess, what);
         }
     }
 
-    private static void Exactly(double expected, Result<Built<Solid>> made, string what)
+    private static void Exactly(double expected, Result<ShapeWithHistory<Solid>> made, string what)
     {
         Assert.True(made.IsSuccess, $"{what}: {made.Error?.Code} {made.Error?.Message}");
-        Assert.DoesNotContain(made.Diagnostics, d => d.Code == OffsetOperations.JoinChanged);
-        Assert.Equal(expected, made.Value.Shape.IntegrateVolume(), 1e-7 * expected);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code == OffsetDiagnostics.JoinChanged);
+        Assert.Equal(expected, made.Value.Shape.IntegrateVolume().Value, 1e-7 * expected);
     }
 
     [Fact]
@@ -151,7 +151,7 @@ public class ConeApexWayTests
         {
             var made = cone.Reversed().Offset(1, options);
             Assert.True(made.IsSuccess, made.Error?.Message);
-            Assert.Equal(-inwards, made.Value.Shape.IntegrateVolume(), 1e-7 * inwards);
+            Assert.Equal(-inwards, made.Value.Shape.IntegrateVolume().Value, 1e-7 * inwards);
         }
     }
 
@@ -178,7 +178,7 @@ public class ConeApexWayTests
         // 3480.52174, nothing said. Where the offset cone is cut at its own apex instead (the solid growing, or mitred), OCCT's
         // offset of a hole whose cone's reference radius is at its apex fails: loud (found, not fixed)
         Solid drilled = Drilled();
-        Assert.Equal(3073.727042367148, drilled.IntegrateVolume(), 1e-7 * 3073);
+        Assert.Equal(3073.727042367148, drilled.IntegrateVolume().Value, 1e-7 * 3073);
         foreach (string place in new[] { "none", "moved", "reflected" })
         {
             Shape shape = Place(drilled, place);
@@ -188,11 +188,11 @@ public class ConeApexWayTests
                 if (distance < 0 && options == Round)
                 {
                     Assert.True(made.IsSuccess, $"{place} {distance}: {made.Error?.Message}");
-                    Assert.Equal(exact, made.Value.Shape.IntegrateVolume(), 1e-7 * exact);
+                    Assert.Equal(exact, made.Value.Shape.IntegrateVolume().Value, 1e-7 * exact);
                 }
                 else
                 {
-                    NeverWrong(exact, made.Map(static b => new Built<Solid>((Solid)b.Shape.AllSolids().Single(), b.History)), $"{place} {distance}");
+                    NeverWrong(exact, made.Map(static b => new ShapeWithHistory<Solid>((Solid)b.Shape.AllSolids().Single(), b.History)), $"{place} {distance}");
                 }
             }
         }
@@ -213,7 +213,7 @@ public class ConeApexWayTests
         {
             var outwards = shape.Thicken(-sign * 0.5, Round);
             Assert.True(outwards.IsSuccess, outwards.Error?.Message);
-            Assert.Equal(367.09341896226715, outwards.Value.Shape.IntegrateVolume(), 1e-7 * 367);
+            Assert.Equal(367.09341896226715, outwards.Value.Shape.IntegrateVolume().Value, 1e-7 * 367);
             var inwards = shape.Thicken(sign * 0.5, Round);
             NeverWrong(335.7669337751218, inwards, "inwards round");
         }
@@ -222,9 +222,9 @@ public class ConeApexWayTests
     // As OutwardOf, for a surface of revolution about z
     private static int OutwardOf2(Face face)
     {
-        var surface = face.ToSurface();
+        var surface = face.ToSurface().Value;
         var (u, v) = surface.Bounds;
-        double um = (u.Min + u.Max) / 2, vm = (v.Min + v.Max) / 2;
+        double um = (u.Minimum + u.Maximum) / 2, vm = (v.Minimum + v.Maximum) / 2;
         Point3D p = surface.Evaluate(um, vm);
         return new Vector3D(surface.Normal(um, vm)).Dot(new Vector3D(p.X, p.Y, 0)) > 0 ? 1 : -1;
     }
@@ -259,7 +259,7 @@ public class ConeApexWayTests
         // A sharp cone (radius 1, height 20), 2π − 5e-7, thickened inwards by 0.97 of its wide end's limit: split through its
         // middle it fails, and a quarter turn from its start (as when it was read as whole) it builds exactly
         double r = 1, h = 20, l = Math.Sqrt(r * r + h * h), s = r / l, c = h / l;
-        var surface = new ConicalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), -Math.Atan(r / h), r);
+        var surface = new ConicalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Angle.FromRadians(-Math.Atan(r / h)), r);
         double angle = 2 * Math.PI - 5e-7;
         Face face = Face.FromSurface(surface, (new Interval(u0, u0 + angle), new Interval(0, l))).Value;
         int outward = OutwardOf(face);

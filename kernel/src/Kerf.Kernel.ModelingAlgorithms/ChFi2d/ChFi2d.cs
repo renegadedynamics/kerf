@@ -48,7 +48,7 @@ internal static class ChFi2d
                                                               ref Edge e2)
     {
         IndexedMap<Shape, NCollection_List<Shape>> vertexMap = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(f, ShapeType.Vertex, ShapeType.Edge, vertexMap);
+        Exploration.MapShapesAndAncestors(f, ShapeKind.Vertex, ShapeKind.Edge, vertexMap);
 
         if (vertexMap.ContainsKey(v))
         {

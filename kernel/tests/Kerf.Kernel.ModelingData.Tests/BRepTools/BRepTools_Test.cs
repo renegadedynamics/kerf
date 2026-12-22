@@ -21,7 +21,7 @@ public class BRepTools_Test
     private static string MakeBoxBrepString()
     {
         MakeBox aBox = new(10.0, 20.0, 30.0);
-        Assert.False(aBox.Shape().IsNull);
+        Assert.False(aBox.Shape().IsDefault);
 
         var anOss = new StringWriter();
         BrepTools.Write(aBox.Shape(), anOss);
@@ -34,7 +34,7 @@ public class BRepTools_Test
     {
         var anIss = new StringReader(theData);
         BrepTools.Read(out theShape, anIss);
-        return !theShape.IsNull;
+        return !theShape.IsDefault;
     }
 
     private static double AbsMass(in Shape theShape)
@@ -74,7 +74,7 @@ public class BRepTools_Test
         const double aEps = 1.0e-6;
         for (int i = 0; i < aNbReads; ++i)
         {
-            Assert.False(aShapes[i].IsNull, $"Shape {i} is null");
+            Assert.False(aShapes[i].IsDefault, $"Shape {i} is null");
             Assert.Equal(aRefMass, AbsMass(aShapes[i]), aEps);
         }
     }
@@ -110,7 +110,7 @@ public class BRepTools_Test
 
             for (int i = 0; i < aNbReads; ++i)
             {
-                Assert.False(aShapes[i].IsNull, $"Run {aRun}, shape {i} is null");
+                Assert.False(aShapes[i].IsDefault, $"Run {aRun}, shape {i} is null");
                 Assert.Equal(aRefMass, AbsMass(aShapes[i]), aEps);
             }
         }

@@ -65,13 +65,13 @@ internal sealed class FindEdges
         double ff, lf, ft, lt;
         Type tf, tt;
 
-        for (expf.Init(_fFrom, ShapeType.Edge); expf.More(); expf.Next())
+        for (expf.Init(_fFrom, ShapeKind.Edge); expf.More(); expf.Next())
         {
             Edge edgf = ShapeCasts.Edge(expf.Current());
             cf = Tool.Curve(edgf, out Placement loc, out ff, out lf)!;
             if (!loc.IsIdentity)
             {
-                Geometry3D gGf = cf.Transformed(loc.Transformation);
+                Geometry3D gGf = cf.Transformed(loc.Transform);
                 cf = (Curve3D)gGf;
             }
             tf = cf.GetType();
@@ -85,13 +85,13 @@ internal sealed class FindEdges
             {
                 continue;
             }
-            for (expt.Init(_fTo, ShapeType.Edge); expt.More(); expt.Next())
+            for (expt.Init(_fTo, ShapeKind.Edge); expt.More(); expt.Next())
             {
                 Edge edgt = ShapeCasts.Edge(expt.Current());
                 ct = Tool.Curve(edgt, out loc, out ft, out lt)!;
                 if (!loc.IsIdentity)
                 {
-                    Geometry3D gGt = ct.Transformed(loc.Transformation);
+                    Geometry3D gGt = ct.Transformed(loc.Transform);
                     ct = (Curve3D)gGt;
                 }
                 tt = ct.GetType();
@@ -118,10 +118,10 @@ internal sealed class FindEdges
                     {
                         tol *= tol;
                         Point3D pt = global::Kerf.Engine.Geometry.ElCLib.Value(prm1, lit);
-                        if (pt.SquareDistanceTo(p1) <= tol)
+                        if (pt.DistanceSquaredTo(p1) <= tol)
                         {
                             pt = global::Kerf.Engine.Geometry.ElCLib.Value(prm2, lit);
-                            if (pt.SquareDistanceTo(p2) <= tol)
+                            if (pt.DistanceSquaredTo(p2) <= tol)
                             {
                                 _lFrom.Append(edgf);
                                 _lTo.Append(edgt);
@@ -135,7 +135,7 @@ internal sealed class FindEdges
                     Circle3D cif = ((CircleCurve3D)cf).Circle;
                     Circle3D cit = ((CircleCurve3D)ct).Circle;
                     if (Math.Abs(cif.Radius - cit.Radius) <= tol
-                        && cif.Location.SquareDistanceTo(cit.Location) <= tol * tol)
+                        && cif.Origin.DistanceSquaredTo(cit.Origin) <= tol * tol)
                     {
                         // Point debut, calage dans periode, et detection meme sens
 
@@ -190,7 +190,7 @@ internal sealed class FindEdges
 
                     if (Math.Abs(cif.MajorRadius - cit.MajorRadius) <= tol
                         && Math.Abs(cif.MinorRadius - cit.MinorRadius) <= tol
-                        && cif.Location.SquareDistanceTo(cit.Location) <= tol * tol)
+                        && cif.Origin.DistanceSquaredTo(cit.Origin) <= tol * tol)
                     {
                         // Point debut, calage dans periode, et detection meme sens
 
@@ -240,8 +240,8 @@ internal sealed class FindEdges
 
                     bool isSame = true;
 
-                    int nbpoles = bf.PoleCount;
-                    if (nbpoles != bt.PoleCount)
+                    int nbpoles = bf.ControlPointCount;
+                    if (nbpoles != bt.ControlPointCount)
                     {
                         isSame = false;
                     }
@@ -339,8 +339,8 @@ internal sealed class FindEdges
 
                     bool isSame = true;
 
-                    int nbpoles = bf.PoleCount;
-                    if (nbpoles != bt.PoleCount)
+                    int nbpoles = bf.ControlPointCount;
+                    if (nbpoles != bt.ControlPointCount)
                     {
                         isSame = false;
                     }

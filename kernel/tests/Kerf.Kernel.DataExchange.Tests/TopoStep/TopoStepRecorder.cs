@@ -16,7 +16,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Kerf.Kernel.DataExchange.Tests.StepGen;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 using static Kerf.Engine.Exchange.Step.Export.FacetedError;
 
 namespace Kerf.Kernel.DataExchange.Tests.TopoStep;
@@ -154,7 +154,7 @@ internal static class TopoStepRecorder
                 continue;
             }
 
-            for (var anExp = new Explorer(aBuilder.Value(), ShapeType.Face); anExp.More(); anExp.Next())
+            for (var anExp = new Explorer(aBuilder.Value(), ShapeKind.Face); anExp.More(); anExp.Next())
             {
                 if (Kerf.Engine.Topology.Brep.Tool.Triangulation(ShapeCasts.Face(anExp.Current()), out _) is not { HasNormals: true } aMesh)
                 {
@@ -366,14 +366,14 @@ internal static class TopoStepRecorder
         foreach (var (aTag, F) in new[] { ("mm", Millimetres), ("in", Inches) })
         {
             int i = 0;
-            for (var anExp = new Explorer(aShape, ShapeType.Solid); anExp.More(); anExp.Next())
+            for (var anExp = new Explorer(aShape, ShapeKind.Solid); anExp.More(); anExp.Next())
             {
                 Solid aSolid = ShapeCasts.Solid(anExp.Current());
                 ++i;
                 int aNbShells = 0;
                 for (var anIt = new Iterator(aSolid); anIt.More(); anIt.Next())
                 {
-                    aNbShells += anIt.Value().Type == ShapeType.Shell ? 1 : 0;
+                    aNbShells += anIt.Value().Type == ShapeKind.Shell ? 1 : 0;
                 }
 
                 Convert(aLines, theDump, "msb-solid", i, aTag, FP =>
@@ -406,7 +406,7 @@ internal static class TopoStepRecorder
             }
 
             i = 0;
-            for (var anExp = new Explorer(aShape, ShapeType.Shell); anExp.More(); anExp.Next())
+            for (var anExp = new Explorer(aShape, ShapeKind.Shell); anExp.More(); anExp.Next())
             {
                 Shell aShell = ShapeCasts.Shell(anExp.Current());
                 ++i;
@@ -431,7 +431,7 @@ internal static class TopoStepRecorder
             }
 
             i = 0;
-            for (var anExp = new Explorer(aShape, ShapeType.Face); anExp.More() && i < 20; anExp.Next())
+            for (var anExp = new Explorer(aShape, ShapeKind.Face); anExp.More() && i < 20; anExp.Next())
             {
                 ++i;
                 Face aFace = ShapeCasts.Face(anExp.Current());

@@ -24,7 +24,7 @@ public class FairCurveTests
     private static double Curvature(BSplineCurve2D theC, double theU)
     {
         theC.D2(theU, out _, out Vector2D aV1, out Vector2D aV2);
-        return (aV1 ^ aV2) / Math.Pow(aV1.Magnitude, 3);
+        return (aV1.Cross(aV2)) / Math.Pow(aV1.Magnitude, 3);
     }
 
     [Fact]
@@ -33,7 +33,7 @@ public class FairCurveTests
         Batten b = new(new Point2D(1, 2), new Point2D(10, 2), 0.5);
         BSplineCurve2D c = b.Curve();
         Assert.Equal(9, c.Degree);
-        Assert.Equal(10, c.PoleCount);
+        Assert.Equal(10, c.ControlPointCount);
         Assert.Equal(2, c.KnotCount);
         for (int i = 1; i <= 10; i++)
         {
@@ -101,7 +101,7 @@ public class FairCurveTests
         Assert.True(b.Compute(out AnalysisCode aCode));
         Assert.Equal(AnalysisCode.OK, aCode);
         BSplineCurve2D c = b.Curve();
-        int n = c.PoleCount;
+        int n = c.ControlPointCount;
         for (int i = 1; i <= n; i++)
         {
             Assert.Equal(-c.Pole(n + 1 - i).X, c.Pole(i).X, 1e-6);

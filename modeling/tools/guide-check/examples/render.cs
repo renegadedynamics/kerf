@@ -5,11 +5,12 @@ using Kerf.Geometry;
 using Kerf.Drawing;
 using Kerf.Meshing;
 using Kerf.Modeling;
+using Kerf.Topology;
 using static Kerf.Modeling.Operations;
 
 Part box = new Box(60, 40, 10) - new Cylinder(8, 10);
-Part part = Fillet(box, box.Edges().GroupBy(Axis.Z).Last(), 2).Value;
-Part pin = new Location(new Vector3D(0, 0, 15)) * new Cylinder(7, 20);
+Part part = Fillet(box, box.Edges().GroupBy(Axis3D.ZAxis).Last(), 2).Value;
+Part pin = Placement.Translation(0, 0, 15) * new Cylinder(7, 20);
 
 var mesh = part.Shape.Mesh(Renderer.DefaultMeshOptions(part.Shape).Value).Value;
 var pinMesh = pin.Shape.Mesh(Renderer.DefaultMeshOptions(pin.Shape).Value).Value;

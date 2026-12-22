@@ -19,8 +19,8 @@ internal readonly struct AxisPlacement(double theCompTolerance, double theHashTo
         var directionHasher = new DirectionHasher(CompTolerance, HashTolerance);
         ReadOnlySpan<ulong> hashes =
         [
-            pointHasher.Hash(axisPlacement.Location),
-            directionHasher.Hash(axisPlacement.Direction),
+            pointHasher.Hash(axisPlacement.Origin),
+            directionHasher.Hash(axisPlacement.ZDirection),
             directionHasher.Hash(axisPlacement.XDirection)
         ];
         return HashUtils.HashBytes(hashes);
@@ -31,8 +31,8 @@ internal readonly struct AxisPlacement(double theCompTolerance, double theHashTo
     {
         var pointHasher = new PointHasher(CompTolerance, HashTolerance);
         var directionHasher = new DirectionHasher(CompTolerance, HashTolerance);
-        return pointHasher.IsEqual(axisPlacement1.Location, axisPlacement2.Location)
-               && directionHasher.IsEqual(axisPlacement1.Direction, axisPlacement2.Direction)
+        return pointHasher.IsEqual(axisPlacement1.Origin, axisPlacement2.Origin)
+               && directionHasher.IsEqual(axisPlacement1.ZDirection, axisPlacement2.ZDirection)
                && directionHasher.IsEqual(axisPlacement1.XDirection, axisPlacement2.XDirection);
     }
 }

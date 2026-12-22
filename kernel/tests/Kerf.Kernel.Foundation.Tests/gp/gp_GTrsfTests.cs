@@ -16,7 +16,7 @@ public class gp_GTrsfTest
     public void OCC13963_SetAffinity_Ratio1_IsIdentity()
     {
         Frame3D aPln = new(new Point3D(0.0, 0.0, 0.0), new Direction3D(1.0, -1.0, 0.0));
-        GeneralTransform3D aTrf = new GeneralTransform3D().WithAffinity(aPln, 1.0);
+        GeneralTransform3D aTrf = new GeneralTransform3D().WithScaleAlong(aPln, 1.0);
 
         Xyz aOrigin = new(1.0, 0.0, 0.0);
         Xyz aResult = aOrigin;
@@ -33,7 +33,7 @@ public class gp_GTrsfTest
     public void OCC13963_SetAffinity_Ratio2_ScalesAlongNormal()
     {
         Frame3D aPln = new(new Point3D(0.0, 0.0, 0.0), new Direction3D(1.0, -1.0, 0.0));
-        GeneralTransform3D aTrf = new GeneralTransform3D().WithAffinity(aPln, 2.0);
+        GeneralTransform3D aTrf = new GeneralTransform3D().WithScaleAlong(aPln, 2.0);
 
         Xyz aOrigin = new(1.0, 0.0, 0.0);
         Xyz aResult = aOrigin;
@@ -47,7 +47,7 @@ public class gp_GTrsfTest
     [Fact]
     public void GeneralTransform2D_Inverted_OfASingularTransform_IsARefusalAUserCanCatch()
     {
-        GeneralTransform2D aFlat = new GeneralTransform2D().WithAffinity(new Axis2D(new Point2D(0, 0), new Direction2D(1, 0)), 0.0);
+        GeneralTransform2D aFlat = new GeneralTransform2D().WithScaleAlong(new Axis2D(new Point2D(0, 0), new Direction2D(1, 0)), 0.0);
         Assert.Throws<InvalidOperationException>(() => aFlat.Inverted());
     }
 

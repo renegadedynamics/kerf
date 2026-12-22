@@ -14,7 +14,7 @@ internal class TCompound : TShape
     internal long _walkLeaves;
 
     /// <summary>An empty TCompound.</summary>
-    public TCompound() : base(global::Kerf.Topology.ShapeType.Compound)
+    public TCompound() : base(global::Kerf.Topology.ShapeKind.Compound)
     {
         Orientable(false);
     }

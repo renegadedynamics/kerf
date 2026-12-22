@@ -18,7 +18,7 @@ public class Geom_ElementarySurfacesTests
     private static ElementarySurface[] All() =>
     [
         new CylindricalSurface(Frame, 2.5),
-        new ConicalSurface(Frame, 0.4, 1.5),
+        new ConicalSurface(Frame, Angle.FromRadians(0.4), 1.5),
         new SphericalSurface(Frame, 3.0),
         new ToroidalSurface(Frame, 5.0, 1.25),
     ];
@@ -27,9 +27,9 @@ public class Geom_ElementarySurfacesTests
     public void Constructors_Check_Their_Arguments()
     {
         EngineAssert.Throws<ConstructionErrorException>(() => new CylindricalSurface(Frame, -1));
-        EngineAssert.Throws<ConstructionErrorException>(() => new ConicalSurface(Frame, 0.4, -1));
-        EngineAssert.Throws<ConstructionErrorException>(() => new ConicalSurface(Frame, 0.0, 1));
-        EngineAssert.Throws<ConstructionErrorException>(() => new ConicalSurface(Frame, M_PI / 2, 1));
+        EngineAssert.Throws<ConstructionErrorException>(() => new ConicalSurface(Frame, Angle.FromRadians(0.4), -1));
+        EngineAssert.Throws<ConstructionErrorException>(() => new ConicalSurface(Frame, Angle.FromRadians(0.0), 1));
+        EngineAssert.Throws<ConstructionErrorException>(() => new ConicalSurface(Frame, Angle.FromRadians(M_PI / 2), 1));
         EngineAssert.Throws<ConstructionErrorException>(() => new SphericalSurface(Frame, -1));
         EngineAssert.Throws<ConstructionErrorException>(() => new ToroidalSurface(Frame, -1, 1));
         EngineAssert.Throws<ConstructionErrorException>(() => new ToroidalSurface(Frame, 1, -1));
@@ -44,10 +44,10 @@ public class Geom_ElementarySurfacesTests
     {
         Cylinder3D aCyl = new(Frame, 2);
         Assert.Equal(2.0, new CylindricalSurface(aCyl).Cylinder.Radius);
-        Cone3D aCone = new(Frame, 0.3, 4);
+        Cone3D aCone = new(Frame, Angle.FromRadians(0.3), 4);
         ConicalSurface aGCone = new(aCone);
-        Assert.Equal(0.3, aGCone.Cone.SemiAngle);
-        Assert.Equal(4.0, aGCone.RefRadius);
+        Assert.Equal(0.3, aGCone.Cone.SemiAngle.Radians);
+        Assert.Equal(4.0, aGCone.ReferenceRadius);
         Assert.True(aGCone.Apex.IsEqual(aCone.Apex, 1e-12));
         Assert.Equal(7.0, new SphericalSurface(new Sphere3D(Frame, 7)).Sphere.Radius);
         ToroidalSurface aTor = new(new Torus3D(Frame, 6, 2));
@@ -64,7 +64,7 @@ public class Geom_ElementarySurfacesTests
     public void Points_Satisfy_The_Implicit_Equations()
     {
         CylindricalSurface aCyl = new(Frame, 2.5);
-        ConicalSurface aCone = new(Frame, 0.4, 1.5);
+        ConicalSurface aCone = new(Frame, Angle.FromRadians(0.4), 1.5);
         SphericalSurface aSph = new(Frame, 3.0);
         foreach ((double U, double V) in new[] { (0.3, 0.2), (2.0, -1.1), (5.5, 0.9) })
         {
@@ -75,7 +75,7 @@ public class Geom_ElementarySurfacesTests
         // A cone's points satisfy its equation wherever its origin and whatever its reference radius (OCCT's linear and
         // constant terms were right only at the global origin with radius 0: occt-issues.md,
         // Geom_ConicalSurface::Coefficients; Kerf decision 1494), as gp_Cone's
-        ConicalSurface aApexCone = new(new CoordinateSystem(new Point3D(), new Direction3D(1, 2, 2), new Direction3D(2, -1, 0)), 0.4, 0.0);
+        ConicalSurface aApexCone = new(new CoordinateSystem(new Point3D(), new Direction3D(1, 2, 2), new Direction3D(2, -1, 0)), Angle.FromRadians(0.4), 0.0);
         Assert.Equal(0.0, Quadric(aApexCone.Coefficients, aApexCone.Value(0.3, 0.2)), 1e-12);
         foreach ((double U, double V) in new[] { (0.3, 0.2), (2.0, -1.1), (5.5, 0.9) })
         {
@@ -136,9 +136,9 @@ public class Geom_ElementarySurfacesTests
     [Fact]
     public void Cone_VReverse_Flips_The_SemiAngle()
     {
-        ConicalSurface aCone = new(Frame, 0.4, 1.5);
+        ConicalSurface aCone = new(Frame, Angle.FromRadians(0.4), 1.5);
         ConicalSurface aRev = (ConicalSurface)aCone.VReversed();
-        Assert.Equal(-0.4, aRev.SemiAngle);
+        Assert.Equal(-0.4, aRev.SemiAngle.Radians);
         Assert.True(aRev.Apex.IsEqual(aCone.Apex, 1e-12));
     }
 
@@ -151,17 +151,17 @@ public class Geom_ElementarySurfacesTests
             S.D3(U, V, out Point3D P, out Vector3D D1U, out Vector3D D1V, out Vector3D D2U, out Vector3D D2V, out Vector3D D2UV,
                  out Vector3D D3U, out Vector3D D3V, out Vector3D D3UUV, out Vector3D D3UVV);
             Assert.Equal(P, S.Value(U, V));
-            Assert.True(S.DN(U, V, 1, 0).IsEqual(D1U, 1e-12, 1e-12));
-            Assert.True(S.DN(U, V, 0, 1).IsEqual(D1V, 1e-12, 1e-12));
-            Assert.True(S.DN(U, V, 2, 0).IsEqual(D2U, 1e-12, 1e-12));
-            Assert.True(S.DN(U, V, 1, 1).IsEqual(D2UV, 1e-12, 1e-12));
-            Assert.True(S.DN(U, V, 3, 0).IsEqual(D3U, 1e-12, 1e-12));
-            Assert.True(S.DN(U, V, 2, 1).IsEqual(D3UUV, 1e-12, 1e-12));
-            Assert.True(S.DN(U, V, 1, 2).IsEqual(D3UVV, 1e-12, 1e-12));
+            Assert.True(S.DN(U, V, 1, 0).IsEqual(D1U, 1e-12, Angle.FromRadians(1e-12).Radians));
+            Assert.True(S.DN(U, V, 0, 1).IsEqual(D1V, 1e-12, Angle.FromRadians(1e-12).Radians));
+            Assert.True(S.DN(U, V, 2, 0).IsEqual(D2U, 1e-12, Angle.FromRadians(1e-12).Radians));
+            Assert.True(S.DN(U, V, 1, 1).IsEqual(D2UV, 1e-12, Angle.FromRadians(1e-12).Radians));
+            Assert.True(S.DN(U, V, 3, 0).IsEqual(D3U, 1e-12, Angle.FromRadians(1e-12).Radians));
+            Assert.True(S.DN(U, V, 2, 1).IsEqual(D3UUV, 1e-12, Angle.FromRadians(1e-12).Radians));
+            Assert.True(S.DN(U, V, 1, 2).IsEqual(D3UVV, 1e-12, Angle.FromRadians(1e-12).Radians));
             if (S is not CylindricalSurface and not ConicalSurface)
             {
-                Assert.True(S.DN(U, V, 0, 2).IsEqual(D2V, 1e-12, 1e-12));
-                Assert.True(S.DN(U, V, 0, 3).IsEqual(D3V, 1e-12, 1e-12));
+                Assert.True(S.DN(U, V, 0, 2).IsEqual(D2V, 1e-12, Angle.FromRadians(1e-12).Radians));
+                Assert.True(S.DN(U, V, 0, 3).IsEqual(D3V, 1e-12, Angle.FromRadians(1e-12).Radians));
             }
             else
             {
@@ -171,7 +171,7 @@ public class Geom_ElementarySurfacesTests
             // Finite differences of the point
             double h = 1e-6;
             Vector3D aFdU = new Vector3D(S.Value(U - h, V), S.Value(U + h, V)) / (2 * h);
-            Assert.True(aFdU.IsEqual(D1U, 1e-6, 1e-6));
+            Assert.True(aFdU.IsEqual(D1U, 1e-6, Angle.FromRadians(1e-6).Radians));
             EngineAssert.Throws<UndefinedDerivative3DException>(() => S.DN(U, V, 0, 0));
         }
     }
@@ -202,7 +202,7 @@ public class Geom_ElementarySurfacesTests
     public void Frozen_Surfaces_Refuse_Mutation_But_Twins_Work()
     {
         CylindricalSurface aCyl = new(Frame, 2.5);
-        ConicalSurface aCone = new(Frame, 0.4, 1.5);
+        ConicalSurface aCone = new(Frame, Angle.FromRadians(0.4), 1.5);
         SphericalSurface aSph = new(Frame, 3.0);
         ToroidalSurface aTor = new(Frame, 5.0, 1.25);
         foreach (ElementarySurface S in new ElementarySurface[] { aCyl, aCone, aSph, aTor })
@@ -221,9 +221,9 @@ public class Geom_ElementarySurfacesTests
 
         Assert.Equal(1.0, aCyl.WithRadius(1).Radius);
         Assert.Equal(2.0, aCyl.WithCylinder(new Cylinder3D(Frame, 2)).Radius);
-        Assert.Equal(0.2, aCone.WithSemiAngle(0.2).SemiAngle);
-        Assert.Equal(0.5, aCone.WithRadius(0.5).RefRadius);
-        Assert.Equal(0.1, aCone.WithCone(new Cone3D(Frame, 0.1, 1)).SemiAngle);
+        Assert.Equal(0.2, aCone.WithSemiAngle(Angle.FromRadians(0.2)).SemiAngle.Radians);
+        Assert.Equal(0.5, aCone.WithRadius(0.5).ReferenceRadius);
+        Assert.Equal(0.1, aCone.WithCone(new Cone3D(Frame, Angle.FromRadians(0.1), 1)).SemiAngle.Radians);
         Assert.Equal(1.0, aSph.WithRadius(1).Radius);
         Assert.Equal(4.0, aSph.WithSphere(new Sphere3D(Frame, 4)).Radius);
         Assert.Equal(1.0, aTor.WithMinorRadius(1).MinorRadius);
@@ -236,18 +236,18 @@ public class Geom_ElementarySurfacesTests
     public void IsoCurves_Are_Lines_Circles_And_Half_Circles()
     {
         ElementarySurface[] aSurfaces = All();
-        Assert.IsType<LineCurve3D>(aSurfaces[0].UIso(0.5));
-        Assert.IsType<CircleCurve3D>(aSurfaces[0].VIso(0.5));
-        Assert.IsType<LineCurve3D>(aSurfaces[1].UIso(0.5));
-        Assert.IsType<CircleCurve3D>(aSurfaces[1].VIso(0.5));
-        TrimmedCurve3D aHalf = Assert.IsType<TrimmedCurve3D>(aSurfaces[2].UIso(0.5));
+        Assert.IsType<LineCurve3D>(aSurfaces[0].UIsoCurve(0.5));
+        Assert.IsType<CircleCurve3D>(aSurfaces[0].VIsoCurve(0.5));
+        Assert.IsType<LineCurve3D>(aSurfaces[1].UIsoCurve(0.5));
+        Assert.IsType<CircleCurve3D>(aSurfaces[1].VIsoCurve(0.5));
+        TrimmedCurve3D aHalf = Assert.IsType<TrimmedCurve3D>(aSurfaces[2].UIsoCurve(0.5));
         Assert.IsType<CircleCurve3D>(aHalf.BasisCurve);
         // [-PI/2, PI/2], brought into the circle's first period by Geom_TrimmedCurve
         Assert.Equal(1.5 * M_PI, aHalf.FirstParameter, 1e-15);
         Assert.Equal(2.5 * M_PI, aHalf.LastParameter, 1e-15);
-        Assert.IsType<CircleCurve3D>(aSurfaces[2].VIso(0.5));
-        Assert.IsType<CircleCurve3D>(aSurfaces[3].UIso(0.5));
-        Assert.IsType<CircleCurve3D>(aSurfaces[3].VIso(0.5));
+        Assert.IsType<CircleCurve3D>(aSurfaces[2].VIsoCurve(0.5));
+        Assert.IsType<CircleCurve3D>(aSurfaces[3].UIsoCurve(0.5));
+        Assert.IsType<CircleCurve3D>(aSurfaces[3].VIsoCurve(0.5));
 
         // Each iso-curve has the surface's parametrization in the other direction
         foreach (ElementarySurface S in aSurfaces)
@@ -256,8 +256,8 @@ public class Geom_ElementarySurfacesTests
             {
                 foreach (double T in new[] { -1.1, 0.25, 1.4 })
                 {
-                    Assert.True(S.UIso(P).Value(T).IsEqual(S.Value(P, T), 1e-12));
-                    Assert.True(S.VIso(P).Value(T).IsEqual(S.Value(T, P), 1e-12));
+                    Assert.True(S.UIsoCurve(P).Value(T).IsEqual(S.Value(P, T), 1e-12));
+                    Assert.True(S.VIsoCurve(P).Value(T).IsEqual(S.Value(T, P), 1e-12));
                 }
             }
         }

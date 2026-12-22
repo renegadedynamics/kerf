@@ -5,7 +5,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Geometry.CurveKind;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 using static Kerf.Topology.Containment;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
@@ -149,7 +149,7 @@ public class IntTools_DataTests
     public void CommonPrt_AccessorsAndCopy()
     {
         CommonPrt aCP = new();
-        Assert.Equal(ShapeType.Shape, aCP.Type());
+        Assert.Equal(ShapeKind.Shape, aCP.Type());
         Assert.False(aCP.AllNullFlag());
         Assert.Equal(0.0, aCP.VertexParameter1());
         Assert.Equal(0, aCP.Ranges2().Length());
@@ -158,7 +158,7 @@ public class IntTools_DataTests
         Edge anE2 = new MakeEdge(new Point3D(0, 1, 0), new Point3D(1, 1, 0)).Edge();
         aCP.SetEdge1(anE1);
         aCP.SetEdge2(anE2);
-        aCP.SetType(ShapeType.Edge);
+        aCP.SetType(ShapeKind.Edge);
         aCP.SetRange1(0.1, 0.9);
         aCP.AppendRange2(0.2, 0.8);
         aCP.AppendRange2(new ParameterRange(0.3, 0.4));
@@ -179,7 +179,7 @@ public class IntTools_DataTests
         // Copy: no flag, no bounding points (as OCCT)
         CommonPrt aCopied = new();
         aCP.Copy(aCopied);
-        Assert.Equal(ShapeType.Edge, aCopied.Type());
+        Assert.Equal(ShapeKind.Edge, aCopied.Type());
         Assert.Equal(2, aCopied.Ranges2().Length());
         Assert.False(aCopied.AllNullFlag());
         aCopied.BoundingPoints(out aP1, out _);
@@ -230,7 +230,7 @@ public class IntTools_DataTests
         Assert.False(aDefault.Valid());
         aDefault.Parameters(out double u, out double v);
         Assert.Equal((99.0, 99.0), (u, v));
-        Assert.True(aDefault.Face().IsNull);
+        Assert.True(aDefault.Face().IsDefault);
 
         Face aFace = ((Shape)TestShapes.Box(1, 1, 1)).Faces().First();
         PntOnFace aPnt = new();
@@ -273,7 +273,7 @@ internal static class IntToolsTestExtensions
     // The faces of a shape in exploration order.
     internal static IEnumerable<Face> Faces(this Shape theShape)
     {
-        for (Explorer anExp = new(theShape, ShapeType.Face); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(theShape, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             yield return ShapeCasts.Face(anExp.Current());
         }

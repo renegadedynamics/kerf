@@ -76,7 +76,7 @@ internal sealed class PoleBounds
             Curve3D plain = Plain(curve);
             plain = Unperiodic(plain, true);
 
-            return Patches.Of(plain) is { } c ? new PoleBounds(c, Kind.Surface, location.Transformation, default) : null;
+            return Patches.Of(plain) is { } c ? new PoleBounds(c, Kind.Surface, location.Transform, default) : null;
         }
         catch (Exception e) when (Foundation.Refusal.IsFailure(e))
         {
@@ -98,12 +98,12 @@ internal sealed class PoleBounds
             {
                 // Made non-periodic and cut to a period, which clamps its knots
                 spline.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
-                BSplineSurface flat = spline.IsUPeriodic ? spline.WithUNotPeriodic() : spline;
-                flat = flat.IsVPeriodic ? flat.WithVNotPeriodic() : flat;
+                BSplineSurface flat = spline.IsUPeriodic ? spline.WithUNonPeriodic() : spline;
+                flat = flat.IsVPeriodic ? flat.WithVNonPeriodic() : flat;
                 basis = flat.Segmented(u1, u2, v1, v2);
             }
 
-            return From(basis, location.Transformation, face, unperiodic: true);
+            return From(basis, location.Transform, face, unperiodic: true);
         }
         catch (Exception e) when (Foundation.Refusal.IsFailure(e))
         {
@@ -118,7 +118,7 @@ internal sealed class PoleBounds
         {
             Surface? surface = Tool.Surface(face, out Placement location);
             // The mesher's surface is placed: a location's scale scales every derivative
-            return From(surface is TrimmedSurface trimmed ? trimmed.BasisSurface : surface, location.Transformation, face);
+            return From(surface is TrimmedSurface trimmed ? trimmed.BasisSurface : surface, location.Transform, face);
         }
         catch (Exception e) when (Foundation.Refusal.IsFailure(e))
         {
@@ -141,7 +141,7 @@ internal sealed class PoleBounds
             }
 
             Surface basis = offset.BasisSurface is TrimmedSurface t ? t.BasisSurface : offset.BasisSurface;
-            return From(basis, location.Transformation, face, unperiodic: true) is { } bounds ? (bounds, basis, offset.Offset) : null;
+            return From(basis, location.Transform, face, unperiodic: true) is { } bounds ? (bounds, basis, offset.Offset) : null;
         }
         catch (Exception e) when (Foundation.Refusal.IsFailure(e))
         {
@@ -164,7 +164,7 @@ internal sealed class PoleBounds
                     : Patches.Of(Unperiodic(extrusion.BasisCurve, unperiodic)) is { } c ? new PoleBounds(c, Kind.Extrusion, placing, bounds) : null;
             case RevolutionSurface revolution:
                 return Plain(revolution.BasisCurve) is LineCurve3D line
-                    ? new PoleBounds(null, Kind.LineRevolution, placing, bounds, revolution.Axis, line.Position)
+                    ? new PoleBounds(null, Kind.LineRevolution, placing, bounds, revolution.Axis, line.Axis)
                     : Patches.Of(Unperiodic(revolution.BasisCurve, unperiodic)) is { } r ? new PoleBounds(r, Kind.Revolution, placing, bounds, revolution.Axis) : null;
             default:
                 return null;
@@ -174,7 +174,7 @@ internal sealed class PoleBounds
     // Made non-periodic, a period's knots aren't clamped at its ends: it is cut to the period, which clamps them
     private static Curve3D Unperiodic(Curve3D curve, bool unperiodic) =>
         unperiodic && Plain(curve) is BSplineCurve3D { IsPeriodic: true } periodic
-            ? periodic.WithNotPeriodic().Segmented(periodic.FirstParameter, periodic.LastParameter) : curve;
+            ? periodic.WithNonPeriodic().Segmented(periodic.FirstParameter, periodic.LastParameter) : curve;
 
     private static Curve3D Plain(Curve3D curve) => curve is TrimmedCurve3D trimmed ? trimmed.BasisCurve : curve;
 
@@ -238,7 +238,7 @@ internal sealed class PoleBounds
                 best = Math.Min(best, distance);
                 Sizes sizes = Over(box.U0, box.U1, box.V0, box.V1);
                 double lower = distance - (sizes.U * hu + sizes.V * hv);
-                Vector3D normal = su.Crossed(sv);
+                Vector3D normal = su.Cross(sv);
                 double size = normal.Magnitude;
                 if (size > 1e-300)
                 {
@@ -310,7 +310,7 @@ internal sealed class PoleBounds
             {
                 // Turning keeps a point's distance from the axis's point, and the line runs at the placing's scale: a point
                 // of the line further along than the distance across can't be nearer
-                Point3D centre = _axis.Location.Transformed(_placing);
+                Point3D centre = _axis.Origin.Transformed(_placing);
                 double reach = point.DistanceTo(centre) + surface.Value(0.0, mv).DistanceTo(centre) + upper;
                 return (0.0, 2 * Math.PI, mv - reach / _scale, mv + reach / _scale);
             }
@@ -417,8 +417,8 @@ internal sealed class PoleBounds
             case Kind.LineRevolution:
             {
                 // The line's points at the box's ends, the further from the axis; its speed is 1
-                double rho = Math.Max(FromAxis(_line.Location.Translated(new Vector3D(_line.Direction) * v0)),
-                                      FromAxis(_line.Location.Translated(new Vector3D(_line.Direction) * v1)));
+                double rho = Math.Max(FromAxis(_line.Origin.Translated(new Vector3D(_line.Direction) * v0)),
+                                      FromAxis(_line.Origin.Translated(new Vector3D(_line.Direction) * v1)));
                 return new Sizes(_scale * rho, _scale, _scale * rho, 0, _scale);
             }
             case Kind.Revolution:
@@ -456,7 +456,7 @@ internal sealed class PoleBounds
 
     private double FromAxis(Point3D p)
     {
-        var r = new Vector3D(_axis.Location, p);
+        var r = new Vector3D(_axis.Origin, p);
         double h = r.Dot(new Vector3D(_axis.Direction));
         return Math.Sqrt(Math.Max(0, r.Dot(r) - h * h));
     }
@@ -499,10 +499,10 @@ internal sealed class PoleBounds
         public static Patches? Of(BSplineSurface s)
         {
             bool rational = s.IsURational || s.IsVRational;
-            var net = new double[s.UPoleCount, s.VPoleCount, 4];
-            for (int i = 0; i < s.UPoleCount; i++)
+            var net = new double[s.UControlPointCount, s.VControlPointCount, 4];
+            for (int i = 0; i < s.UControlPointCount; i++)
             {
-                for (int j = 0; j < s.VPoleCount; j++)
+                for (int j = 0; j < s.VControlPointCount; j++)
                 {
                     Set(net, i, j, s.Pole(i + 1, j + 1), rational ? s.Weight(i + 1, j + 1) : 1.0);
                 }
@@ -533,8 +533,8 @@ internal sealed class PoleBounds
             {
                 case BezierCurve3D bezier:
                 {
-                    var net = new double[bezier.PoleCount, 1, 4];
-                    for (int i = 0; i < bezier.PoleCount; i++)
+                    var net = new double[bezier.ControlPointCount, 1, 4];
+                    for (int i = 0; i < bezier.ControlPointCount; i++)
                     {
                         Set(net, i, 0, bezier.Pole(i + 1), bezier.IsRational ? bezier.Weight(i + 1) : 1.0);
                     }
@@ -543,8 +543,8 @@ internal sealed class PoleBounds
                 }
                 case BSplineCurve3D spline when !spline.IsPeriodic:
                 {
-                    var net = new double[spline.PoleCount, 1, 4];
-                    for (int i = 0; i < spline.PoleCount; i++)
+                    var net = new double[spline.ControlPointCount, 1, 4];
+                    for (int i = 0; i < spline.ControlPointCount; i++)
                     {
                         Set(net, i, 0, spline.Pole(i + 1), spline.IsRational ? spline.Weight(i + 1) : 1.0);
                     }

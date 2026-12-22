@@ -34,7 +34,7 @@ public class Geom2dConvert_BSplineCurveToBezierCurveTest
         Assert.NotNull(aBSpline);
         Assert.True(aBSpline.IsPeriodic);
 
-        aBSpline = aBSpline.DegreeIncreased(8);
+        aBSpline = aBSpline.WithDegree(8);
 
         BSplineCurveToBezierCurve2D aConverter = new(aBSpline);
         int aNbArcs = aConverter.ArcCount;

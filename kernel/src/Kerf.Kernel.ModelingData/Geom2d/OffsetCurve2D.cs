@@ -96,7 +96,7 @@ public sealed class OffsetCurve2D : Curve2D
     }
 
     /// <summary>The basis curve's reversed parameter.</summary>
-    public sealed override double ReversedParameter(double u) => _basisCurve.ReversedParameter(u);
+    public sealed override double ReversedParameter(double parameter) => _basisCurve.ReversedParameter(parameter);
 
     /// <summary>Changes the basis curve (see the constructor).</summary>
     /// <exception cref="ConstructionErrorException">The basis is a C0 B-spline that is not G1.</exception>
@@ -268,7 +268,7 @@ public sealed class OffsetCurve2D : Curve2D
         Point2D value = basisD3.Point;
         Vector2D d1 = basisD3.D1, d2 = basisD3.D2, d3 = basisD3.D3;
         bool isDirectionChange = false;
-        if (d1.SquareMagnitude <= Constants.Resolution())
+        if (d1.MagnitudeSquared <= Constants.Resolution())
         {
             Vector2D dummyD4 = new Vector2D();
             if (!OffsetCurveUtils2D.AdjustDerivative(_basisCurve,
@@ -306,7 +306,7 @@ public sealed class OffsetCurve2D : Curve2D
         Vector2D d1 = basisD3.D1, d2 = basisD3.D2, d3 = basisD3.D3;
         Vector2D d4 = d4Basis;
         bool isDirectionChange = false;
-        if (d1.SquareMagnitude <= Constants.Resolution())
+        if (d1.MagnitudeSquared <= Constants.Resolution())
         {
             if (!OffsetCurveUtils2D.AdjustDerivative(_basisCurve,
                                                           4,
@@ -384,7 +384,7 @@ public sealed class OffsetCurve2D : Curve2D
             Point2D pf, pl;
             D0(FirstParameter, out pf);
             D0(LastParameter, out pl);
-            return pf.SquareDistanceTo(pl) <= global::Kerf.Engine.Foundation.Precision.Computational();
+            return pf.DistanceSquaredTo(pl) <= global::Kerf.Engine.Foundation.Precision.Computational();
         }
     }
 
@@ -434,10 +434,10 @@ public sealed class OffsetCurve2D : Curve2D
     }
 
     /// <summary>A copy with the offset D.</summary>
-    public OffsetCurve2D WithOffsetValue(double d)
+    public OffsetCurve2D WithOffset(double offset)
     {
         OffsetCurve2D copy = new OffsetCurve2D(this);
-        copy.SetOffsetValue(d);
+        copy.SetOffsetValue(offset);
         return copy;
     }
 

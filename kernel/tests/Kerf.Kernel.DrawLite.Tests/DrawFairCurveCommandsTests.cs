@@ -26,7 +26,7 @@ public class DrawFairCurveCommandsTests(ITestOutputHelper output)
     private static void SameCurve(BSplineCurve2D theExpected, BSplineCurve2D theActual)
     {
         Assert.Equal(theExpected.Degree, theActual.Degree);
-        Assert.Equal(theExpected.Poles.ToArray(), theActual.Poles.ToArray());
+        Assert.Equal(theExpected.ControlPoints.ToArray(), theActual.ControlPoints.ToArray());
         Assert.Equal(theExpected.Knots.ToArray(), theActual.Knots.ToArray());
         Assert.Equal(theExpected.Multiplicities.ToArray(), theActual.Multiplicities.ToArray());
     }

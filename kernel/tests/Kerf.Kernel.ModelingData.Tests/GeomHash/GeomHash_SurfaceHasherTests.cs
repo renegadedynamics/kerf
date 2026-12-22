@@ -73,7 +73,7 @@ public class GeomHash_SurfaceHasherTest
     public void ConicalSurface_CopiedSurfaces_SameHash()
     {
         CoordinateSystem anAxis = new(new Point3D(0.0, 0.0, 0.0), new Direction3D(0.0, 0.0, 1.0));
-        ConicalSurface aCone1 = new ConicalSurface(anAxis, M_PI / 6.0, 5.0);
+        ConicalSurface aCone1 = new ConicalSurface(anAxis, Angle.FromRadians(M_PI / 6.0), 5.0);
         ConicalSurface aCone2 = (ConicalSurface)aCone1.Copy();
 
         Assert.Equal(myHasher.GetHashCode(aCone1), myHasher.GetHashCode(aCone2));
@@ -84,8 +84,8 @@ public class GeomHash_SurfaceHasherTest
     public void ConicalSurface_DifferentAngle_DifferentHash()
     {
         CoordinateSystem anAxis = new(new Point3D(0.0, 0.0, 0.0), new Direction3D(0.0, 0.0, 1.0));
-        ConicalSurface aCone1 = new ConicalSurface(anAxis, M_PI / 6.0, 5.0);
-        ConicalSurface aCone2 = new ConicalSurface(anAxis, M_PI / 4.0, 5.0);
+        ConicalSurface aCone1 = new ConicalSurface(anAxis, Angle.FromRadians(M_PI / 6.0), 5.0);
+        ConicalSurface aCone2 = new ConicalSurface(anAxis, Angle.FromRadians(M_PI / 4.0), 5.0);
 
         Assert.NotEqual(myHasher.GetHashCode(aCone1), myHasher.GetHashCode(aCone2));
         Assert.False(myHasher.Equals(aCone1, aCone2));
@@ -671,7 +671,7 @@ public class GeomHash_SurfaceHasherTest
     {
         CoordinateSystem anAxis = new(new Point3D(0.0, 0.0, 0.0), new Direction3D(0.0, 0.0, 1.0));
         CylindricalSurface aCylinder = new CylindricalSurface(anAxis, 5.0);
-        ConicalSurface     aCone     = new ConicalSurface(anAxis, M_PI / 6.0, 5.0);
+        ConicalSurface     aCone     = new ConicalSurface(anAxis, Angle.FromRadians(M_PI / 6.0), 5.0);
 
         Assert.False(myHasher.Equals(aCylinder, aCone));
     }

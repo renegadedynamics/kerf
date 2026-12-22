@@ -28,34 +28,34 @@ public readonly partial struct Vector2D : IEquatable<Vector2D>
     // Copies
 
     /// <summary>The linear form of the arguments, as OCCT's <c>SetLinearForm</c> computes it.</summary>
-    public static Vector2D LinearForm(double a1, in Vector2D v1, double a2, in Vector2D v2, in Vector2D v3)
+    public static Vector2D LinearCombination(double weight1, in Vector2D vector1, double weight2, in Vector2D vector2, in Vector2D vector3)
     {
         Xy coord = default;
-        coord.SetLinearForm(a1, v1._coord, a2, v2._coord, v3._coord);
+        coord.SetLinearForm(weight1, vector1._coord, weight2, vector2._coord, vector3._coord);
         return new Vector2D(coord);
     }
 
     /// <summary>The linear form of the arguments, as OCCT's <c>SetLinearForm</c> computes it.</summary>
-    public static Vector2D LinearForm(double a1, in Vector2D v1, double a2, in Vector2D v2)
+    public static Vector2D LinearCombination(double weight1, in Vector2D vector1, double weight2, in Vector2D vector2)
     {
         Xy coord = default;
-        coord.SetLinearForm(a1, v1._coord, a2, v2._coord);
+        coord.SetLinearForm(weight1, vector1._coord, weight2, vector2._coord);
         return new Vector2D(coord);
     }
 
     /// <summary>The linear form of the arguments, as OCCT's <c>SetLinearForm</c> computes it.</summary>
-    public static Vector2D LinearForm(double a1, in Vector2D v1, in Vector2D v2)
+    public static Vector2D LinearCombination(double weight1, in Vector2D vector1, in Vector2D vector2)
     {
         Xy coord = default;
-        coord.SetLinearForm(a1, v1._coord, v2._coord);
+        coord.SetLinearForm(weight1, vector1._coord, vector2._coord);
         return new Vector2D(coord);
     }
 
     /// <summary>The linear form of the arguments, as OCCT's <c>SetLinearForm</c> computes it.</summary>
-    public static Vector2D LinearForm(in Vector2D v1, in Vector2D v2)
+    public static Vector2D LinearCombination(in Vector2D vector1, in Vector2D vector2)
     {
         Xy coord = default;
-        coord.SetLinearForm(v1._coord, v2._coord);
+        coord.SetLinearForm(vector1._coord, vector2._coord);
         return new Vector2D(coord);
     }
 
@@ -90,8 +90,18 @@ public readonly partial struct Vector2D : IEquatable<Vector2D>
 
     internal readonly Xy XY() => _coord;
 
-    /// <summary>True when the lengths differ by at most the linear tolerance and, if both are longer than it, the angle is at most the angular tolerance.</summary>
-    public readonly bool IsEqual(in Vector2D other, double linearTolerance, double angularTolerance)
+    /// <summary>
+    /// True when the two differ by at most <paramref name="tolerance"/>: the length of their difference, as for two
+    /// points. A tolerance test, not an equality (<c>==</c> is exact), so it can't key a set. Kerf.Modeling's
+    /// <c>IsNear(other)</c> gives it a default, 1e-5.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="tolerance"/> is negative or NaN.</exception>
+    public readonly bool IsNear(in Vector2D other, double tolerance)
+        => (this - other).Magnitude <= Tolerances.CheckedDistance(tolerance, nameof(tolerance));
+
+    // OCCT's IsEqual (the lengths within the linear tolerance, the directions within the angular one), for the engine:
+    // not public, IsNear being the one tolerant comparison (decision 3098)
+    internal readonly bool IsEqual(in Vector2D other, double linearTolerance, double angularTolerance)
     {
         double norm = Magnitude;
         double otherNorm = other.Magnitude;
@@ -101,40 +111,58 @@ public readonly partial struct Vector2D : IEquatable<Vector2D>
 
         if (norm > linearTolerance && otherNorm > linearTolerance)
         {
-            double ang = Math.Abs(AngleTo(other));
+            double ang = Math.Abs(AngleRadiansTo(other));
             return isEqualLength && (ang <= angularTolerance);
         }
 
         return isEqualLength;
     }
 
+    /// <summary>True when at right angles to <paramref name="other"/>, within <paramref name="angularTolerance"/>.</summary>
+    /// <exception cref="InvalidOperationException">Either vector is shorter than the resolution.</exception>
+    public readonly bool IsNormal(in Vector2D other, Angle angularTolerance)
+        => IsNormal(other, angularTolerance.Radians);
+
     /// <summary>True when at right angles to <paramref name="other"/>, within <paramref name="angularTolerance"/> radians.</summary>
     /// <exception cref="InvalidOperationException">Either vector is shorter than the resolution.</exception>
-    public readonly bool IsNormal(in Vector2D other, double angularTolerance)
+    internal readonly bool IsNormal(in Vector2D other, double angularTolerance)
     {
-        double ang = Math.Abs(M_PI_2 - Math.Abs(AngleTo(other)));
+        double ang = Math.Abs(M_PI_2 - Math.Abs(AngleRadiansTo(other)));
         return !(ang > angularTolerance);
     }
 
+    /// <summary>True when pointing the opposite way to <paramref name="other"/>, within <paramref name="angularTolerance"/>.</summary>
+    /// <exception cref="InvalidOperationException">Either vector is shorter than the resolution.</exception>
+    public readonly bool IsOpposite(in Vector2D other, Angle angularTolerance)
+        => IsOpposite(other, angularTolerance.Radians);
+
     /// <summary>True when pointing the opposite way to <paramref name="other"/>, within <paramref name="angularTolerance"/> radians.</summary>
     /// <exception cref="InvalidOperationException">Either vector is shorter than the resolution.</exception>
-    public readonly bool IsOpposite(in Vector2D other, double angularTolerance)
+    internal readonly bool IsOpposite(in Vector2D other, double angularTolerance)
     {
-        double ang = Math.Abs(AngleTo(other));
+        double ang = Math.Abs(AngleRadiansTo(other));
         return M_PI - ang <= angularTolerance;
     }
 
+    /// <summary>True when parallel to <paramref name="other"/>, in either sense, within <paramref name="angularTolerance"/>.</summary>
+    /// <exception cref="InvalidOperationException">Either vector is shorter than the resolution.</exception>
+    public readonly bool IsParallel(in Vector2D other, Angle angularTolerance)
+        => IsParallel(other, angularTolerance.Radians);
+
     /// <summary>True when parallel to <paramref name="other"/>, in either sense, within <paramref name="angularTolerance"/> radians.</summary>
     /// <exception cref="InvalidOperationException">Either vector is shorter than the resolution.</exception>
-    public readonly bool IsParallel(in Vector2D other, double angularTolerance)
+    internal readonly bool IsParallel(in Vector2D other, double angularTolerance)
     {
-        double ang = Math.Abs(AngleTo(other));
+        double ang = Math.Abs(AngleRadiansTo(other));
         return ang <= angularTolerance || M_PI - ang <= angularTolerance;
     }
 
-    /// <summary>The signed angle from this vector to <paramref name="other"/>, in ]-PI, PI].</summary>
+    /// <summary>The signed angle from this vector to <paramref name="other"/>, in (−180°, 180°].</summary>
     /// <exception cref="InvalidOperationException">Either vector's magnitude is at most the resolution.</exception>
-    public readonly double AngleTo(in Vector2D other)
+    public readonly Angle AngleTo(in Vector2D other) => Angle.FromRadians(AngleRadiansTo(other));
+
+    /// <summary><see cref="AngleTo"/> as a number of radians, for the engine's own calls.</summary>
+    internal readonly double AngleRadiansTo(in Vector2D other)
     {
         double norm = Magnitude;
         double otherNorm = other.Magnitude;
@@ -170,7 +198,7 @@ public readonly partial struct Vector2D : IEquatable<Vector2D>
     public readonly double Magnitude => _coord.Modulus();
 
     /// <summary>The square of the length, without the square root: the cheaper one to compare.</summary>
-    public readonly double SquareMagnitude => _coord.SquareModulus();
+    public readonly double MagnitudeSquared => _coord.SquareModulus();
 
     /// <summary>The sum.</summary>
     public readonly Vector2D Added(in Vector2D other)
@@ -181,13 +209,13 @@ public readonly partial struct Vector2D : IEquatable<Vector2D>
     }
 
     /// <summary>The scalar cross product.</summary>
-    public readonly double Crossed(in Vector2D right) => _coord.Crossed(right._coord);
+    public readonly double Cross(in Vector2D right) => _coord.Crossed(right._coord);
 
     /// <summary>The magnitude of the cross product: |this| |<paramref name="right"/>| sin(angle).</summary>
     public readonly double CrossMagnitude(in Vector2D right) => _coord.CrossMagnitude(right._coord);
 
     /// <summary>The square of <see cref="CrossMagnitude"/>, without its square root.</summary>
-    public readonly double CrossSquareMagnitude(in Vector2D right) => _coord.CrossSquareMagnitude(right._coord);
+    public readonly double CrossMagnitudeSquared(in Vector2D right) => _coord.CrossSquareMagnitude(right._coord);
 
     /// <summary>Each component divided by <paramref name="scalar"/>, which isn't checked for zero.</summary>
     public readonly Vector2D Divided(double scalar)
@@ -201,7 +229,7 @@ public readonly partial struct Vector2D : IEquatable<Vector2D>
     public readonly double Dot(in Vector2D other) => _coord.Dot(other._coord);
 
     /// <summary>The vector (Y, -X): this vector turned by -PI/2.</summary>
-    public readonly Vector2D GetNormal() => new(this.Y, (-1) * this.X);
+    public readonly Vector2D Perpendicular() => new(this.Y, (-1) * this.X);
 
     /// <summary>Each component multiplied by <paramref name="scalar"/>.</summary>
     public readonly Vector2D Multiplied(double scalar)
@@ -281,8 +309,12 @@ public readonly partial struct Vector2D : IEquatable<Vector2D>
         return new Vector2D(coord);
     }
 
+    /// <summary>Rotated by <paramref name="angle"/>, anticlockwise.</summary>
+    public readonly Vector2D Rotated(Angle angle)
+        => Rotated(angle.Radians);
+
     /// <summary>Rotated by <paramref name="angle"/> radians, anticlockwise.</summary>
-    public readonly Vector2D Rotated(double angle)
+    internal readonly Vector2D Rotated(double angle)
     {
         Xy coord = _coord;
         Transform2D t = new Transform2D().WithRotation(new Point2D(0.0, 0.0), angle);
@@ -328,12 +360,6 @@ public readonly partial struct Vector2D : IEquatable<Vector2D>
 
     /// <summary>The opposite.</summary>
     public static Vector2D operator -(in Vector2D v) => v.Reversed();
-
-    /// <summary>The dot product, as OCCT's <c>operator*</c>.</summary>
-    public static double operator *(in Vector2D left, in Vector2D right) => left.Dot(right);
-
-    /// <summary>The scalar cross product, as OCCT's <c>operator^</c>.</summary>
-    public static double operator ^(in Vector2D left, in Vector2D right) => left.Crossed(right);
 
     /// <summary>Each component multiplied by the scalar.</summary>
     public static Vector2D operator *(in Vector2D v, double scalar) => v.Multiplied(scalar);

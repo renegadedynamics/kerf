@@ -105,11 +105,11 @@ public class BRepMeshGeomToolTests
         Face aFace = new MakeFace(new Plane3D(Constants.Origin(), Constants.DZ())).Face();
         Assert.True(GeomTool.Normal(new FaceSurfaceAdaptor(aFace), 1, 2, out Point3D aP, out Direction3D aN));
         Assert.True(aP.IsEqual(new Point3D(1, 2, 0), 0.0));
-        Assert.True(aN.IsEqual(new Direction3D(0, 0, 1), 0.0));
+        Assert.True(aN.IsNear(new Direction3D(0, 0, 1), Angle.FromRadians(0.0)));
 
         Face aReversed = ShapeCasts.Face(aFace.Reversed());
         Assert.True(GeomTool.Normal(new FaceSurfaceAdaptor(aReversed), 1, 2, out _, out aN));
-        Assert.True(aN.IsEqual(new Direction3D(0, 0, -1), 0.0));
+        Assert.True(aN.IsNear(new Direction3D(0, 0, -1), Angle.FromRadians(0.0)));
     }
 
     [Fact]
@@ -256,7 +256,7 @@ public class BRepMeshGeomToolTests
         var aParams = new ToolParameters { Deflection = 0.05, Angle = 0.3, DeflectionInterior = 0.2 };
         double aSum = 0.0;
         int aNb = 0;
-        for (var anExp = new Explorer(aFace, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aFace, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             EdgeData aDEdge = new(ShapeCasts.Edge(anExp.Current()));
             Deflection.ComputeDeflection(aDEdge, 10.0, aParams);

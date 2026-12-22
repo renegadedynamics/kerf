@@ -9,7 +9,7 @@ using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -96,7 +96,7 @@ public class MeshExtractionTests
 
         // The faces come in exploration order, each with its own triangulation's nodes
         var aExplored = new List<Shape>();
-        for (var anExp = new Explorer(aBox, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aBox, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aExplored.Add(anExp.Current());
         }
@@ -104,7 +104,7 @@ public class MeshExtractionTests
         var aCenter = new Xyz(5, 10, 15);
         for (int f = 0; f < 6; f++)
         {
-            Assert.True(aExplored[f].IsEqual(aFaces[f]));
+            Assert.True(aExplored[f].IsSameAndOriented(aFaces[f]));
             Triangulation aTri = Tool.Triangulation(ShapeCasts.Face(aFaces[f]), out _)!;
             Assert.Equal(aTri.NodeCount, aBuffers.FaceNodes[f + 1] - aBuffers.FaceNodes[f]);
             Assert.Equal(3 * aTri.TriangleCount, aBuffers.FaceTriangles[f + 1] - aBuffers.FaceTriangles[f]);
@@ -184,7 +184,7 @@ public class MeshExtractionTests
         global::Kerf.Engine.Meshing.MeshBuffers aPlain = global::Kerf.Engine.Meshing.MeshExtraction.Extract(aCone, Deflection, Angle);
 
         var aRotation = new Transform3D();
-        aRotation = aRotation.WithRotation(new Axis3D(new Point3D(1, 2, 3), new Direction3D(1, 1, 0.5)), 0.8);
+        aRotation = aRotation.WithRotation(new Axis3D(new Point3D(1, 2, 3), new Direction3D(1, 1, 0.5)), Kerf.Geometry.Angle.FromRadians(0.8));
         var aMirror = new Transform3D();
         aMirror = aMirror.WithMirror(new Frame3D(new Point3D(0, 0, 2), new Direction3D(0.2, 0.1, 1)));
         foreach (Transform3D aTrsf in new[] { aRotation, aMirror })
@@ -261,8 +261,8 @@ public class MeshExtractionTests
         Compound aCompound = Builder.MakeCompound(aFaces[0], aFaces[1], aFaces[0].Reversed());
         List<Shape> aDistinct = global::Kerf.Engine.Meshing.MeshExtraction.Faces(aCompound);
         Assert.Equal(2, aDistinct.Count);
-        Assert.True(aDistinct[0].IsEqual(aFaces[0].Reversed()));
-        Assert.True(aDistinct[1].IsEqual(aFaces[1]));
+        Assert.True(aDistinct[0].IsSameAndOriented(aFaces[0].Reversed()));
+        Assert.True(aDistinct[1].IsSameAndOriented(aFaces[1]));
         // Every edge of a solid is reached twice, once each way: the second (last) one is kept
         Assert.Equal(12, global::Kerf.Engine.Meshing.MeshExtraction.Edges(aBox).Count);
         Assert.Empty(global::Kerf.Engine.Meshing.MeshExtraction.Faces(new Shape()));

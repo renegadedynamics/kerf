@@ -45,10 +45,10 @@ internal sealed class TorusGrid : GeomGridEvalGrid.ISurfaceEvaluator
     private Data ExtractData()
     {
         Torus3D torus = _geom!.Torus;
-        Point3D center = torus.Location;
-        Direction3D xDir = torus.Position.XDirection;
-        Direction3D yDir = torus.Position.YDirection;
-        Direction3D zDir = torus.Position.Direction;
+        Point3D center = torus.Origin;
+        Direction3D xDir = torus.CoordinateSystem.XDirection;
+        Direction3D yDir = torus.CoordinateSystem.YDirection;
+        Direction3D zDir = torus.CoordinateSystem.ZDirection;
         return new Data
         {
             CX = center.X,

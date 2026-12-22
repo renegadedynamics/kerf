@@ -139,7 +139,7 @@ internal static partial class ChamferMeet
             {
                 return _within - foot.DistanceTo(x);
             }
-            Vector3D n = su.Crossed(sv);
+            Vector3D n = su.Cross(sv);
             double length = n.Magnitude;
             return length == 0 ? double.NaN : _sign * new Vector3D(foot, x).Dot(n) / length;
         }

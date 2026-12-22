@@ -106,13 +106,13 @@ internal sealed partial class AnalyticCirc2dTanOnRad
             Xy n = new(-l.Direction.Y, l.Direction.X);
             foreach (double sign in (ReadOnlySpan<double>)[1.0, -1.0])
             {
-                Line2D parallel = new(new Point2D(l.Location.XY() + (sign * radius) * n), l.Direction);
+                Line2D parallel = new(new Point2D(l.Origin.XY() + (sign * radius) * n), l.Direction);
                 AnalyticIntersection intp = onLine is Line2D ol ? new(ol, parallel) : new(parallel, onCirc!.Value);
                 AddCenters(intp, a, onLine, onCirc, radius, tol);
             }
             return;
         }
-        Point2D center = circle is Circle2D c ? c.Location : point!.Value;
+        Point2D center = circle is Circle2D c ? c.Origin : point!.Value;
         ReadOnlySpan<double> offsets = circle is Circle2D cc ? [radius + cc.Radius, Math.Abs(radius - cc.Radius)] : [radius];
         foreach (double d in offsets)
         {
@@ -135,12 +135,12 @@ internal sealed partial class AnalyticCirc2dTanOnRad
         else
         {
             Circle2D on = onCirc!.Value;
-            Xy u = center.XY() - on.Location.XY();
+            Xy u = center.XY() - on.Origin.XY();
             double m = u.Modulus();
             if (m > tol)
             {
-                AddCenter(new Point2D(on.Location.XY() + (on.Radius / m) * u), a, onLine, onCirc, radius, tol);
-                AddCenter(new Point2D(on.Location.XY() - (on.Radius / m) * u), a, onLine, onCirc, radius, tol);
+                AddCenter(new Point2D(on.Origin.XY() + (on.Radius / m) * u), a, onLine, onCirc, radius, tol);
+                AddCenter(new Point2D(on.Origin.XY() - (on.Radius / m) * u), a, onLine, onCirc, radius, tol);
             }
         }
     }
@@ -159,7 +159,7 @@ internal sealed partial class AnalyticCirc2dTanOnRad
     /// <summary>Adds the circle of radius Radius centred at a point if it is on the locus, touches the argument as asked and is new.</summary>
     private void AddCenter(in Point2D center, in CircleContact a, Line2D? onLine, Circle2D? onCirc, double radius, double tol)
     {
-        double off = onLine is Line2D l ? l.DistanceTo(center) : Math.Abs(center.DistanceTo(onCirc!.Value.Location) - onCirc.Value.Radius);
+        double off = onLine is Line2D l ? l.DistanceTo(center) : Math.Abs(center.DistanceTo(onCirc!.Value.Origin) - onCirc.Value.Radius);
         Circle2D sol = new(new Axis2D(center, new Direction2D(Direction2D.D.X)), radius);
         if (off > tol || !a.Touches(sol, tol, out Qualifier q))
         {
@@ -167,7 +167,7 @@ internal sealed partial class AnalyticCirc2dTanOnRad
         }
         for (int i = 1; i <= _nbrSol; i++)
         {
-            if (_cirsol[i].Location.DistanceTo(center) <= tol)
+            if (_cirsol[i].Origin.DistanceTo(center) <= tol)
             {
                 return;
             }
@@ -182,7 +182,7 @@ internal sealed partial class AnalyticCirc2dTanOnRad
         _theSame1[k] = a.Touch(k, sol, q, tol, _pnttg1sol, _par1sol, _pararg1);
         _pntcen3[k] = center;
         _parcen3[k] = onLine is Line2D ol ? global::Kerf.Engine.Geometry.ElCLib.Parameter(ol, center)
-                      : center.DistanceTo(onCirc!.Value.Location) <= Constants.Resolution() ? 0.0
+                      : center.DistanceTo(onCirc!.Value.Origin) <= Constants.Resolution() ? 0.0
                       : global::Kerf.Engine.Geometry.ElCLib.Parameter(onCirc!.Value, center);
     }
 

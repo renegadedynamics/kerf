@@ -96,7 +96,7 @@ internal sealed class ManifoldSolidBrepMaker : ExportRoot
                                               ProgressRange progress = default)
     {
         Shell outerShell = global::Kerf.Engine.Classification.BRepClass3d.OuterShell(aSolid);
-        if (!outerShell.IsNull)
+        if (!outerShell.IsDefault)
         {
             (StepManifoldSolidBrep, TessellatedItem) result =
                 MakeManifoldSolidBrep(outerShell, fp, localFactors, progress);

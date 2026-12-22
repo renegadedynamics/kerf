@@ -406,7 +406,7 @@ internal class GenExtPS
     private void ComputeEdgeParameters(bool isUEdge, in POnSurfParams param0,
         in POnSurfParams param1, in Point3D point, double diffTol, out POnSurfParams result)
     {
-        double sqrDist01 = param0.Value().SquareDistanceTo(param1.Value());
+        double sqrDist01 = param0.Value().DistanceSquaredTo(param1.Value());
 
         if (sqrDist01 <= diffTol)
         {
@@ -456,7 +456,7 @@ internal class GenExtPS
                 param0.GetIndices(out int indexU, out int indexV);
                 result = new POnSurfParams(uPar, vPar, _s!.Value(uPar, vPar));
                 result.SetElementType(isUEdge ? UIsoEdge : VIsoEdge);
-                result.SetSqrDistance(point.SquareDistanceTo(result.Value()));
+                result.SetSqrDistance(point.DistanceSquaredTo(result.Value()));
                 result.SetIndices(indexU, indexV);
             }
         }
@@ -552,7 +552,7 @@ internal class GenExtPS
             {
                 ref POnSurfParams param = ref nodes[noU * nodeRow + noV];
 
-                param.SetSqrDistance(point.SquareDistanceTo(param.Value()));
+                param.SetSqrDistance(point.DistanceSquaredTo(param.Value()));
             }
         }
 
@@ -619,7 +619,7 @@ internal class GenExtPS
                     ref readonly POnSurfParams ve0 = ref vEdges[(noU - 1) * vEdgeRow + noV - 1];
                     ref readonly POnSurfParams ve1 = ref vEdges[noU * vEdgeRow + noV - 1];
 
-                    sqrDist01 = ue0.Value().SquareDistanceTo(ue1.Value());
+                    sqrDist01 = ue0.Value().DistanceSquaredTo(ue1.Value());
                     diffDist = Math.Abs(ue0.GetSqrDistance() - ue1.GetSqrDistance());
                     isOut = false;
 
@@ -630,7 +630,7 @@ internal class GenExtPS
                     }
                     else
                     {
-                        sqrDist01 = ve0.Value().SquareDistanceTo(ve1.Value());
+                        sqrDist01 = ve0.Value().DistanceSquaredTo(ve1.Value());
                         diffDist = Math.Abs(ve0.GetSqrDistance() - ve1.GetSqrDistance());
 
                         if (diffDist >= sqrDist01 - diffTol)
@@ -667,7 +667,7 @@ internal class GenExtPS
 
                         param = new POnSurfParams(uPar, vPar, _s!.Value(uPar, vPar));
                         param.SetElementType(Face);
-                        param.SetSqrDistance(point.SquareDistanceTo(param.Value()));
+                        param.SetSqrDistance(point.DistanceSquaredTo(param.Value()));
                         param.SetIndices(noU, noV);
                     }
                 }
@@ -1053,7 +1053,7 @@ internal class GenExtPS
                 double v = _vParams!.Value(sph.V());
                 POnSurfParams aParams = new(u, v, _s!.Value(u, v));
 
-                aParams.SetSqrDistance(p.SquareDistanceTo(aParams.Value()));
+                aParams.SetSqrDistance(p.DistanceSquaredTo(aParams.Value()));
                 aParams.SetIndices(sph.U(), sph.V());
                 FindSolution(p, aParams);
             }
@@ -1069,7 +1069,7 @@ internal class GenExtPS
                 double u = _uParams!.Value(sph.U());
                 double v = _vParams!.Value(sph.V());
                 POnSurfParams aParams = new(u, v, _s!.Value(u, v));
-                aParams.SetSqrDistance(p.SquareDistanceTo(aParams.Value()));
+                aParams.SetSqrDistance(p.DistanceSquaredTo(aParams.Value()));
                 aParams.SetIndices(sph.U(), sph.V());
 
                 FindSolution(p, aParams);

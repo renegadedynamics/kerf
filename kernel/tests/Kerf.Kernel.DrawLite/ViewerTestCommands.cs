@@ -141,7 +141,7 @@ internal static class ViewerTestCommands
     // AIS
 
     private static bool IsEmpty(in Shape theShape)
-        => theShape.IsNull || (theShape.Type == ShapeType.Compound && theShape.ChildCount == 0);
+        => theShape.IsDefault || (theShape.Type == ShapeKind.Compound && theShape.ChildCount == 0);
 
     /// <summary>AIS_Shape::Compute, for its meshing: the shaded mode tessellates the shape (StdPrs_ShadedShape::Add).</summary>
     private static void Compute(DrawInterpreter theDI, AisShape theObject, int theMode)
@@ -368,7 +368,7 @@ internal static class ViewerTestCommands
             {
                 // create the AIS_Shape from a name
                 Shape aDrawShape = theDI.GetShape(aName);
-                if (aDrawShape.IsNull)
+                if (aDrawShape.IsDefault)
                 {
                     // OCCT: "Error: object with name ... does not exist!", or another AIS object (decision 560)
                     continue;
@@ -427,7 +427,7 @@ internal static class ViewerTestCommands
             // update the Shape in the AIS_Shape
             Shape aNewShape = theDI.GetShape(aName);
             bool toReDisplayThis = toReDisplay;
-            if (!aShape.Shape.IsEqual(aNewShape))
+            if (!aShape.Shape.IsSameAndOriented(aNewShape))
             {
                 toReDisplayThis = true;
             }
@@ -773,9 +773,9 @@ internal static class ViewerTestCommands
             Direction3D aBck = aContext.ViewProj;
             // Graphic3d_Camera: the view direction, the up direction orthogonalized, and the side (right) direction
             Direction3D aCamDir = aBck.Reversed();
-            Direction3D aSide = aCamDir.Crossed(aContext.ViewUp);
+            Direction3D aSide = aCamDir.Cross(aContext.ViewUp);
             aDir = aBck;
-            aProjAx = aProjAx.WithLocation(anEye);
+            aProjAx = aProjAx.WithOrigin(anEye);
             aProjAx = aProjAx.WithDirection(aDir);
             aProjAx = aProjAx.WithXDirection(aSide);
         }
@@ -819,16 +819,16 @@ internal static class ViewerTestCommands
             {
                 aNbIsolines = theDI.Atoi(theArgVec[++anArgIter]);
             }
-            else if (aSh.IsNull)
+            else if (aSh.IsDefault)
             {
                 aSh = theDI.GetShape(theArgVec[anArgIter]);
-                if (aSh.IsNull)
+                if (aSh.IsDefault)
                 {
                     if (File.Exists(theArgVec[anArgIter]))
                     {
                         BrepTools.Read(out aSh, theArgVec[anArgIter]);
                     }
-                    if (aSh.IsNull)
+                    if (aSh.IsDefault)
                     {
                         theDI.Output.WriteLine("Syntax error: no shape with name " + theArgVec[anArgIter] + " found");
                         return 1;
@@ -848,7 +848,7 @@ internal static class ViewerTestCommands
                                   theDI.Atof(theArgVec[anArgIter + 5]));
                 Direction3D anUp = new(theDI.Atof(theArgVec[anArgIter + 6]), theDI.Atof(theArgVec[anArgIter + 7]),
                                   theDI.Atof(theArgVec[anArgIter + 8]));
-                aProjAx = aProjAx.WithLocation(anEye);
+                aProjAx = aProjAx.WithOrigin(anEye);
                 aProjAx = aProjAx.WithDirection(aDir);
                 aProjAx = aProjAx.WithYDirection(anUp);
                 anArgIter += 8;
@@ -860,7 +860,7 @@ internal static class ViewerTestCommands
             }
         }
 
-        if (aHlrName.Length == 0 || aSh.IsNull || (aContext is not { NbViews: > 0 } && !hasViewDirArg))
+        if (aHlrName.Length == 0 || aSh.IsDefault || (aContext is not { NbViews: > 0 } && !hasViewDirArg))
         {
             theDI.Output.WriteLine("Syntax error: wrong number of arguments");
             return 1;
@@ -933,8 +933,8 @@ internal static class ViewerTestCommands
             }
         }
 
-        Shape aCompVis = Builder.MakeCompound(aVisible.Where(v => !v.IsNull).ToArray());
-        Shape aCompHid = Builder.MakeCompound(aHidden.Where(h => !h.IsNull).ToArray());
+        Shape aCompVis = Builder.MakeCompound(aVisible.Where(v => !v.IsDefault).ToArray());
+        Shape aCompHid = Builder.MakeCompound(aHidden.Where(h => !h.IsDefault).ToArray());
         Shape aCompRes = Builder.MakeCompound(aCompVis, aCompHid);
         theDI.SetShape(aHlrName, aCompRes);
         return 0;

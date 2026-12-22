@@ -69,7 +69,7 @@ internal sealed class C2DF
     /// <summary>Whether the face is equal to <paramref name="f"/> (IsEqual).</summary>
     public bool IsFace(in Face f)
     {
-        bool b = f.IsEqual(_face);
+        bool b = f.IsSameAndOriented(_face);
         return b;
     }
 }

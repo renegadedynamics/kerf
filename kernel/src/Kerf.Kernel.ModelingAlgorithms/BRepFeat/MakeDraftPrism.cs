@@ -13,6 +13,7 @@ using Kerf.Engine.Measurement;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Engine.Topology.Brep;
+using Kerf.Booleans;
 using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Topology.Orientation;
@@ -39,6 +40,7 @@ internal sealed class MakeDraftPrism : Form
     private Curve3D? _bCurve;
     private NCollection_List<Shape> _topEdges = new();
     private NCollection_List<Shape> _latEdges = new();
+    private bool _reachPastShape;
     // OCCT: the class declares its own myStatusError, hiding BRepFeat_Form's; CurrentStatusError reads the form's
 
     /// <summary>
@@ -51,6 +53,52 @@ internal sealed class MakeDraftPrism : Form
     {
         Init(sbase, pbase, skface, angle, fuse, modify);
     }
+
+    /// <summary>
+    /// Kerf: through all (<see cref="PerformThruAll"/>), up to the end (<see cref="PerformUntilEnd"/>) and up to a face
+    /// (<see cref="Perform(in Shape)"/>) reach past the shape, the sketch face, the profile and the face, each way as far as the
+    /// box of them lies from the profile's plane, a tenth of the box's diagonal more, along the tapered side (decision 3138,
+    /// placeholder). OCCT's height, the shape's largest box extent, is
+    /// along the side, so a tapered prism stops short of the far side by the cosine of its taper (a skin is left under the
+    /// hole), and neither the profile nor the profile's normal is in it, so a profile off the shape's box, or a shape across
+    /// a tilted profile's normal, is cut short or not at all; each result is valid. Off by default, as OCCT, for the DRAW
+    /// commands the corpus replays; Kerf's own operation turns it on.
+    /// </summary>
+    public bool ReachPastShape
+    {
+        get => _reachPastShape;
+        set => _reachPastShape = value;
+    }
+
+    /// <summary>
+    /// Kerf: the Boolean of the shape and <see cref="Prism"/> the result is, where it is one (decision 3139, placeholder): a
+    /// pocket through all or to the end is the shape less the prism, and a pocket or boss of a height, with no face glued,
+    /// the shape less or with it; null where the result is made otherwise (up to a face, a glued face, a boss through all or to
+    /// the end, which keep parts of the prism). Set before the Boolean runs, so it stands where that failed too: Kerf's
+    /// operation checks such a result as a Boolean's, and makes the Boolean with Kerf's own where it failed or is refused.
+    /// </summary>
+    internal BooleanKind? ResultBoolean { get; private set; }
+
+    /// <summary>
+    /// Kerf: the prism the feature added or took away (OCCT's generated shape), once performed, frozen. Assembled out of the
+    /// feature's working overlay with its result (decision 3018, placeholder): the feature's Boolean writes into the prism
+    /// there, and read as it stood, its shell was open (not closed, unorientable), so Kerf's own Boolean with it and their
+    /// common part, which the feature's fallback and check run (decision 3139), took a torus and a drafted rod as apart.
+    /// </summary>
+    internal Shape Prism
+    {
+        get
+        {
+            FinishWorkingShapes();
+            return WorkingShapes.Published(_gShape);
+        }
+    }
+
+    private protected override bool HandsOutGenerated => true;
+
+    /// <summary>Kerf: how far past the box <see cref="ReachPastShape"/> runs the prism, as a part of the box's diagonal: a tenth
+    /// (decision 3138).</summary>
+    internal double ReachMargin { get; set; } = 0.1;
 
     /// <summary>An empty draft prism.</summary>
     public MakeDraftPrism()
@@ -96,7 +144,7 @@ internal sealed class MakeDraftPrism : Form
         _topEdges.Clear();
         _latEdges.Clear();
         Explorer exp = new();
-        for (exp.Init(_sbase, ShapeType.Face); exp.More(); exp.Next())
+        for (exp.Init(_sbase, ShapeKind.Face); exp.More(); exp.Next())
         {
             NCollection_List<Shape> thelist = new();
             _map[exp.Current()] = thelist;
@@ -112,7 +160,7 @@ internal sealed class MakeDraftPrism : Form
     {
         using WorkingOverlay.Scope scope = EnterWork(); // Kerf: the working overlay (unit 10H5)
         Explorer exp = new();
-        for (exp.Init(_sbase, ShapeType.Face); exp.More(); exp.Next())
+        for (exp.Init(_sbase, ShapeKind.Face); exp.More(); exp.Next())
         {
             if (exp.Current().IsSame(f))
             {
@@ -124,7 +172,7 @@ internal sealed class MakeDraftPrism : Form
             throw new ConstructionErrorException();
         }
 
-        for (exp.Init(_pbase, ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(_pbase, ShapeKind.Edge); exp.More(); exp.Next())
         {
             if (exp.Current().IsSame(e))
             {
@@ -177,7 +225,7 @@ internal sealed class MakeDraftPrism : Form
         GeneratedShapeValid();
 
         Shape Base = theDPrism.InternalFirstShape();
-        Explorer exp = new(Base, ShapeType.Face);
+        Explorer exp = new(Base, ShapeKind.Face);
         exp.Next();
         if (exp.More())
         {
@@ -202,6 +250,7 @@ internal sealed class MakeDraftPrism : Form
         {
             if (_fuse && !_justFeat)
             {
+                ResultBoolean = BooleanKind.Fuse; // Kerf (decision 3139)
                 Fuse f = new(_sbase, _gShape);
                 _shape = f.InternalShape();
                 UpdateDescendants(f, _shape, false);
@@ -209,6 +258,7 @@ internal sealed class MakeDraftPrism : Form
             }
             else if (!_fuse)
             {
+                ResultBoolean = BooleanKind.Cut; // Kerf (decision 3139)
                 Cut c = new(_sbase, _gShape);
                 _shape = c.InternalShape();
                 UpdateDescendants(c, _shape, false);
@@ -228,11 +278,11 @@ internal sealed class MakeDraftPrism : Form
     public void Perform(in Shape until)
     {
         using WorkingOverlay.Scope scope = EnterWork(); // Kerf: the working overlay (unit 10H5)
-        if (until.IsNull)
+        if (until.IsDefault)
         {
             throw new ConstructionErrorException();
         }
-        Explorer exp = new(until, ShapeType.Face);
+        Explorer exp = new(until, ShapeKind.Face);
         if (!exp.More())
         {
             throw new ConstructionErrorException();
@@ -251,6 +301,12 @@ internal sealed class MakeDraftPrism : Form
 
         BrepBuilder bB = new();
         double height = sens * HeightMax(_sbase, _skface, _sFrom, _sUntil);
+        // Kerf: past the shape, the profile and the face it stops at, if asked (decision 3138): the farther way, as the
+        // way is the line TestCurve makes's, which the prism's needn't be
+        if (_reachPastShape && ReachPast(_sbase, _skface, _pbase, _sUntil, _angle, ReachMargin) is { } reach)
+        {
+            height = sens * Max(reach.Along, reach.Against);
+        }
         DPrism theDPrism = new(_pbase, height, _angle);
         Shape vraiDPrism = theDPrism.InternalShape();
         if (!trf)
@@ -259,7 +315,7 @@ internal sealed class MakeDraftPrism : Form
             _gShape = vraiDPrism;
             GeneratedShapeValid();
             Shape Base = theDPrism.InternalFirstShape();
-            exp.Init(Base, ShapeType.Face);
+            exp.Init(Base, ShapeKind.Face);
             exp.Next();
             if (exp.More())
             {
@@ -304,14 +360,14 @@ internal sealed class MakeDraftPrism : Form
                 Compound comp = new();
                 bB.MakeCompound(ref comp);
                 Solid s = global::Kerf.Engine.Features.BRepFeat.Tool(_sUntil, fUntil, or);
-                if (!s.IsNull)
+                if (!s.IsDefault)
                 {
                     bB.Add(comp, s);
                 }
 
                 Cut trP = new(vraiDPrism, comp);
                 UpdateDescendants(trP, trP.InternalShape(), false);
-                Explorer ex = new(trP.InternalShape(), ShapeType.Solid);
+                Explorer ex = new(trP.InternalShape(), ShapeKind.Solid);
                 Shape cutsh = ex.Current();
                 if (_fuse && !_justFeat)
                 {
@@ -354,12 +410,12 @@ internal sealed class MakeDraftPrism : Form
     public void Perform(in Shape From, in Shape until)
     {
         using WorkingOverlay.Scope scope = EnterWork(); // Kerf: the working overlay (unit 10H5)
-        if (From.IsNull || until.IsNull)
+        if (From.IsDefault || until.IsDefault)
         {
             throw new ConstructionErrorException();
         }
 
-        if (!_skface.IsNull)
+        if (!_skface.IsDefault)
         {
             if (From.IsSame(_skface))
             {
@@ -385,12 +441,12 @@ internal sealed class MakeDraftPrism : Form
         _perfSelection = PerfSelection.SelectionFU;
         PerfSelectionValid();
 
-        Explorer exp = new(From, ShapeType.Face);
+        Explorer exp = new(From, ShapeKind.Face);
         if (!exp.More())
         {
             throw new ConstructionErrorException();
         }
-        exp.Init(until, ShapeType.Face);
+        exp.Init(until, ShapeKind.Face);
         if (!exp.More())
         {
             throw new ConstructionErrorException();
@@ -490,7 +546,7 @@ internal sealed class MakeDraftPrism : Form
             BrepBuilder b = new();
             b.MakeCompound(ref comp);
             Solid s = global::Kerf.Engine.Features.BRepFeat.Tool(_sUntil, fUntil, orU);
-            if (!s.IsNull)
+            if (!s.IsDefault)
             {
                 b.Add(comp, s);
             }
@@ -500,7 +556,7 @@ internal sealed class MakeDraftPrism : Form
                 return;
             }
             Solid ss = global::Kerf.Engine.Features.BRepFeat.Tool(_sFrom, fFrom, orF);
-            if (!ss.IsNull)
+            if (!ss.IsDefault)
             {
                 b.Add(comp, ss);
             }
@@ -546,6 +602,11 @@ internal sealed class MakeDraftPrism : Form
         _sFrom.Nullify();
         ShapeFromValid();
         double height = HeightMax(_sbase, _skface, _sFrom, _sUntil);
+        // Kerf: past the shape and the profile along the profile's normal, if asked (decision 3138)
+        if (_reachPastShape && ReachPast(_sbase, _skface, _pbase, new Shape(), _angle, ReachMargin) is { } reach)
+        {
+            height = reach.Along;
+        }
         DPrism theDPrism = new(_pbase, height, _angle);
         Shape vraiDPrism = theDPrism.InternalShape();
 
@@ -556,6 +617,12 @@ internal sealed class MakeDraftPrism : Form
 
         theDPrism.Curves(_curves);
         _bCurve = theDPrism.BarycCurve();
+        // Kerf: a pocket to the end keeps every part of the prism the shape holds, as it runs past the shape from the profile
+        // (SelectionSh): the shape less the prism (decision 3139)
+        if (!_fuse && _reachPastShape)
+        {
+            ResultBoolean = BooleanKind.Cut;
+        }
         GlobalPerform();
     }
 
@@ -564,17 +631,17 @@ internal sealed class MakeDraftPrism : Form
     public void PerformFromEnd(in Shape until)
     {
         using WorkingOverlay.Scope scope = EnterWork(); // Kerf: the working overlay (unit 10H5)
-        if (until.IsNull)
+        if (until.IsDefault)
         {
             throw new ConstructionErrorException();
         }
-        if (!_skface.IsNull && until.IsSame(_skface))
+        if (!_skface.IsDefault && until.IsSame(_skface))
         {
             PerformUntilEnd();
             return;
         }
         Explorer exp = new();
-        exp.Init(until, ShapeType.Face);
+        exp.Init(until, ShapeKind.Face);
         if (!exp.More())
         {
             throw new ConstructionErrorException();
@@ -591,7 +658,7 @@ internal sealed class MakeDraftPrism : Form
         double height = sens * HeightMax(_sbase, _skface, _sFrom, _sUntil);
         DPrism theDPrism = new(_pbase, height, height, _angle);
         Shape vraiDPrism = theDPrism.InternalShape();
-        if (vraiDPrism.IsNull)
+        if (vraiDPrism.IsDefault)
         {
             NotDone();
             return;
@@ -671,7 +738,7 @@ internal sealed class MakeDraftPrism : Form
             BrepBuilder b = new();
             b.MakeCompound(ref comp);
             Solid sol = global::Kerf.Engine.Features.BRepFeat.Tool(_sUntil, fUntil, orU);
-            if (!sol.IsNull)
+            if (!sol.IsDefault)
             {
                 b.Add(comp, sol);
             }
@@ -682,7 +749,7 @@ internal sealed class MakeDraftPrism : Form
             }
 
             Solid sol1 = global::Kerf.Engine.Features.BRepFeat.Tool(_sFrom, fFrom, orF);
-            if (!sol1.IsNull)
+            if (!sol1.IsDefault)
             {
                 b.Add(comp, sol1);
             }
@@ -738,7 +805,10 @@ internal sealed class MakeDraftPrism : Form
         GluedFacesValid();
 
         double height = HeightMax(_sbase, _skface, _sFrom, _sUntil);
-        DPrism theDPrism = new(_pbase, height, height, _angle);
+        // Kerf: each way past the shape and the profile, if asked (decision 3138)
+        DPrism theDPrism = _reachPastShape && ReachPast(_sbase, _skface, _pbase, new Shape(), _angle, ReachMargin) is { } reach
+            ? new(_pbase, reach.Along, reach.Against, _angle)
+            : new(_pbase, height, height, _angle);
         Shape vraiDPrism = theDPrism.InternalShape();
         MajMap(_pbase, theDPrism, _map, ref _fShape, ref _lShape);
 
@@ -747,6 +817,7 @@ internal sealed class MakeDraftPrism : Form
 
         if (!_fuse)
         {
+            ResultBoolean = BooleanKind.Cut; // Kerf (decision 3139)
             Cut c = new(_sbase, _gShape);
             if (c.IsDone)
             {
@@ -770,7 +841,7 @@ internal sealed class MakeDraftPrism : Form
         using WorkingOverlay.Scope scope = EnterWork(); // Kerf: the working overlay (unit 10H5)
         // Kerf: each of the two first calls returns, as OCCT does since 3f3d32d9f3; in 8.0.1 a null Until went on
         // and threw below, and a zero height went on and built the draft prism again with the height 0
-        if (until.IsNull)
+        if (until.IsDefault)
         {
             Perform(height);
             return;
@@ -780,7 +851,7 @@ internal sealed class MakeDraftPrism : Form
             Perform(until);
             return;
         }
-        Explorer exp = new(until, ShapeType.Face);
+        Explorer exp = new(until, ShapeKind.Face);
         if (!exp.More())
         {
             throw new ConstructionErrorException();
@@ -804,7 +875,7 @@ internal sealed class MakeDraftPrism : Form
             _gShape = vraiDPrism;
             GeneratedShapeValid();
             Shape Base = theDPrism.InternalFirstShape();
-            exp.Init(Base, ShapeType.Face);
+            exp.Init(Base, ShapeKind.Face);
             exp.Next();
             if (exp.More())
             {
@@ -850,7 +921,7 @@ internal sealed class MakeDraftPrism : Form
                 BrepBuilder b = new();
                 b.MakeCompound(ref comp);
                 Solid s = global::Kerf.Engine.Features.BRepFeat.Tool(_sUntil, fUntil, or);
-                if (!s.IsNull)
+                if (!s.IsDefault)
                 {
                     b.Add(comp, s);
                 }
@@ -913,7 +984,7 @@ internal sealed class MakeDraftPrism : Form
         for (itLS.Initialize(theLastShape); itLS.More(); itLS.Next())
         {
             Face ff = ShapeCasts.Face(itLS.Value());
-            for (expE.Init(ff, ShapeType.Edge); expE.More(); expE.Next())
+            for (expE.Init(ff, ShapeKind.Edge); expE.More(); expE.Next())
             {
                 Edge ee = ShapeCasts.Edge(expE.Current());
                 _topEdges.Append(ee);
@@ -928,7 +999,7 @@ internal sealed class MakeDraftPrism : Form
         }
         else if (signature > 0)
         {
-            if (!_shape.IsNull)
+            if (!_shape.IsDefault)
             {
                 // OCCT iterates this address-keyed map into the lateral edges: the port in the order of its additions and
                 // removals (decision 1054)
@@ -936,7 +1007,7 @@ internal sealed class MakeDraftPrism : Form
                 bool found;
 
                 Explorer expF = new();
-                for (expF.Init(_shape, ShapeType.Face); expF.More(); expF.Next())
+                for (expF.Init(_shape, ShapeKind.Face); expF.More(); expF.Next())
                 {
                     found = false;
                     Face ff = ShapeCasts.Face(expF.Current());
@@ -945,7 +1016,7 @@ internal sealed class MakeDraftPrism : Form
                         Face topFace = ShapeCasts.Face(itLS.Value());
                         if (!ff.IsSame(topFace))
                         {
-                            for (expE.Init(ff, ShapeType.Edge); expE.More() && !found; expE.Next())
+                            for (expE.Init(ff, ShapeKind.Edge); expE.More() && !found; expE.Next())
                             {
                                 Edge e1 = ShapeCasts.Edge(expE.Current());
                                 Exploration.Vertices(e1, out Vertex v1, out Vertex v2);
@@ -959,7 +1030,7 @@ internal sealed class MakeDraftPrism : Form
                                     {
                                         found = true;
                                         Explorer expE2 = new();
-                                        for (expE2.Init(ff, ShapeType.Edge); expE2.More(); expE2.Next())
+                                        for (expE2.Init(ff, ShapeKind.Edge); expE2.More(); expE2.Next())
                                         {
                                             Edge e3 = ShapeCasts.Edge(expE2.Current());
                                             if (mapE.Contains(e3))
@@ -1034,11 +1105,11 @@ internal sealed class MakeDraftPrism : Form
         Box box = new();
         Bounds.Add(sbase, ref box);
         Bounds.Add(skface, ref box);
-        if (!sFrom.IsNull)
+        if (!sFrom.IsDefault)
         {
             Bounds.Add(sFrom, ref box);
         }
-        if (!sUntil.IsNull)
+        if (!sUntil.IsDefault)
         {
             Bounds.Add(sUntil, ref box);
         }
@@ -1048,6 +1119,65 @@ internal sealed class MakeDraftPrism : Form
         box.Get(out c[0], out c[2], out c[4], out c[1], out c[3], out c[5]);
         double par = Max(Max(Math.Abs(c[1] - c[0]), Math.Abs(c[3] - c[2])), Math.Abs(c[5] - c[4]));
         return par;
+    }
+
+    // Kerf: how far along its tapered side the prism must run each way from the profile's plane, along its normal and against
+    // it, to reach past every point of the box of the shape, the sketch face, the profile and the face it stops at: the box's corners' distances
+    // from the plane, a tenth of its diagonal more, over the taper's cosine (the side's depth is its length times that, as
+    // LocOpe_DPrism lays its profile out); null where the profile isn't planar, the box is void or the taper near a right
+    // angle, and OCCT's height is used (decision 3138)
+    private static (double Along, double Against)? ReachPast(in Shape sbase, in Face skface, in Face pbase, in Shape until, double angle, double margin)
+    {
+        Surface? surface = Tool.Surface(pbase);
+        if (surface is TrimmedSurface trimmed)
+        {
+            surface = trimmed.BasisSurface;
+        }
+        double cos = Math.Cos(angle);
+        if (surface is not PlaneSurface plane || !(cos > 1e-3))
+        {
+            return null;
+        }
+        Box box = new();
+        Bounds.Add(sbase, ref box);
+        if (!skface.IsDefault)
+        {
+            Bounds.Add(skface, ref box);
+        }
+        Bounds.Add(pbase, ref box);
+        if (!until.IsDefault)
+        {
+            Bounds.Add(until, ref box);
+        }
+        if (box.IsVoid)
+        {
+            return null;
+        }
+        box.Get(out double xmin, out double ymin, out double zmin, out double xmax, out double ymax, out double zmax);
+        Plane3D pp = plane.Plane;
+        // The plane's main direction, which BRepFill_Evolved lays the prism's side out along, whatever the face's orientation
+        // and whether its frame is right- or left-handed
+        Vector3D normal = new(pp.CoordinateSystem.ZDirection);
+        Point3D origin = pp.Origin;
+        double along = 0, against = 0;
+        foreach (double x in (ReadOnlySpan<double>)[xmin, xmax])
+        {
+            foreach (double y in (ReadOnlySpan<double>)[ymin, ymax])
+            {
+                foreach (double z in (ReadOnlySpan<double>)[zmin, zmax])
+                {
+                    double d = new Vector3D(origin, new Point3D(x, y, z)).Dot(normal);
+                    along = Max(along, d);
+                    against = Max(against, -d);
+                }
+            }
+        }
+        double pad = margin * Math.Sqrt((xmax - xmin) * (xmax - xmin) + (ymax - ymin) * (ymax - ymin) + (zmax - zmin) * (zmax - zmin));
+        if (!(pad > 0) || !double.IsFinite(pad))
+        {
+            return null;
+        }
+        return ((along + pad) / cos, (against + pad) / cos);
     }
 
     private static int SensOfPrism(Curve3D? c, in Shape until)
@@ -1079,37 +1209,37 @@ internal sealed class MakeDraftPrism : Form
                                ref Shape fShape, ref Shape lShape)
     {
         Explorer exp = new();
-        if (!p.InternalFirstShape().IsNull)
+        if (!p.InternalFirstShape().IsDefault)
         {
-            exp.Init(p.InternalFirstShape(), ShapeType.Wire);
+            exp.Init(p.InternalFirstShape(), ShapeKind.Wire);
             if (exp.More())
             {
                 fShape = exp.Current();
                 NCollection_List<Shape> thelist = new();
                 map[fShape] = thelist;
-                for (exp.Init(p.InternalFirstShape(), ShapeType.Face); exp.More(); exp.Next())
+                for (exp.Init(p.InternalFirstShape(), ShapeKind.Face); exp.More(); exp.Next())
                 {
                     map.GetValue(fShape).Append(exp.Current());
                 }
             }
         }
 
-        if (!p.InternalLastShape().IsNull)
+        if (!p.InternalLastShape().IsDefault)
         {
-            exp.Init(p.InternalLastShape(), ShapeType.Wire);
+            exp.Init(p.InternalLastShape(), ShapeKind.Wire);
             if (exp.More())
             {
                 lShape = exp.Current();
                 NCollection_List<Shape> thelist1 = new();
                 map[lShape] = thelist1;
-                for (exp.Init(p.InternalLastShape(), ShapeType.Face); exp.More(); exp.Next())
+                for (exp.Init(p.InternalLastShape(), ShapeKind.Face); exp.More(); exp.Next())
                 {
                     map.GetValue(lShape).Append(exp.Current());
                 }
             }
         }
 
-        for (exp.Init(b, ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(b, ShapeKind.Edge); exp.More(); exp.Next())
         {
             if (!map.ContainsKey(exp.Current()))
             {
@@ -1140,7 +1270,7 @@ internal sealed class MakeDraftPrism : Form
             return null;
         }
         Plane3D pp = p.Plane;
-        Direction3D normale = pp.Position.XDirection ^ pp.Position.YDirection;
+        Direction3D normale = pp.CoordinateSystem.XDirection.Cross(pp.CoordinateSystem.YDirection);
         Axis3D theAx = new(bar, normale);
         LineCurve3D theLin = new(theAx);
         return theLin;

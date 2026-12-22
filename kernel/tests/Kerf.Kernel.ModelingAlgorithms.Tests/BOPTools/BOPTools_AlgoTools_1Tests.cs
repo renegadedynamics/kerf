@@ -11,7 +11,7 @@ using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.TestHarness;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BOPTools;
 
@@ -29,11 +29,11 @@ public class BOPTools_AlgoTools_1Tests
     private static Shape ShrunkCopy(string theFile)
     {
         Shape aShape = TestCopies.ExactCopyForWrite(BRepMeshModelKit.ReadDataOcc(theFile), out _);
-        for (Explorer anExp = new(aShape, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(aShape, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             ((BrepTEdge)anExp.Current().TShape()!).Tolerance(theShrunk);
         }
-        for (Explorer anExp = new(aShape, ShapeType.Vertex); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(aShape, ShapeKind.Vertex); anExp.More(); anExp.Next())
         {
             ((BrepTVertex)anExp.Current().TShape()!).Tolerance(theShrunk);
         }
@@ -52,10 +52,10 @@ public class BOPTools_AlgoTools_1Tests
         // "in terms of BRepCheck": the analyzer runs the same BRepLib_ValidateEdge (22 samples, not exact)
         Assert.True(new Analyzer(aShape).IsValid(), theFile);
         int aChecked = 0, aGrown = 0;
-        for (Explorer aFExp = new(aShape, ShapeType.Face); aFExp.More(); aFExp.Next())
+        for (Explorer aFExp = new(aShape, ShapeKind.Face); aFExp.More(); aFExp.Next())
         {
             Face aF = ShapeCasts.Face(aFExp.Current());
-            for (Explorer anEExp = new(aF, ShapeType.Edge); anEExp.More(); anEExp.Next())
+            for (Explorer anEExp = new(aF, ShapeKind.Edge); anEExp.More(); anEExp.Next())
             {
                 Edge aE = ShapeCasts.Edge(anEExp.Current());
                 if (Tool.Degenerated(aE) || !AlgoTools.ComputeTolerance(aF, aE, out double aMaxDist, out _))
@@ -83,7 +83,7 @@ public class BOPTools_AlgoTools_1Tests
     {
         Shape aShape = ShrunkCopy(theFile);
         AlgoTools.CorrectPointOnCurve(aShape, EmptyMap(), 1.0);
-        for (Explorer anEExp = new(aShape, ShapeType.Edge); anEExp.More(); anEExp.Next())
+        for (Explorer anEExp = new(aShape, ShapeKind.Edge); anEExp.More(); anEExp.Next())
         {
             Edge aE = ShapeCasts.Edge(anEExp.Current());
             Curve3D? aC = Tool.Curve(aE, out double aT1, out double aT2);
@@ -103,17 +103,17 @@ public class BOPTools_AlgoTools_1Tests
     {
         Shape aShape = ShrunkCopy(theFile);
         // one edge with a large tolerance: its vertices must follow it
-        Edge aBig = ShapeCasts.Edge(new Explorer(aShape, ShapeType.Edge).Current());
+        Edge aBig = ShapeCasts.Edge(new Explorer(aShape, ShapeKind.Edge).Current());
         ((BrepTEdge)aBig.TShape()!).Tolerance(1.0e-3);
         AlgoTools.CorrectShapeTolerances(aShape, EmptyMap(), true);
         Exploration.Vertices(aBig, out Vertex aB1, out Vertex aB2);
         Assert.True(Tool.Tolerance(aB1) >= 1.0e-3 && Tool.Tolerance(aB2) >= 1.0e-3, theFile);
         // every edge at least its faces' tolerance (the vertices are raised to the edges' tolerances before that pass)
-        for (Explorer aFExp = new(aShape, ShapeType.Face); aFExp.More(); aFExp.Next())
+        for (Explorer aFExp = new(aShape, ShapeKind.Face); aFExp.More(); aFExp.Next())
         {
             Face aF = ShapeCasts.Face(aFExp.Current());
             double aTolF = Tool.Tolerance(aF);
-            for (Explorer anEExp = new(aF, ShapeType.Edge); anEExp.More(); anEExp.Next())
+            for (Explorer anEExp = new(aF, ShapeKind.Edge); anEExp.More(); anEExp.Next())
             {
                 Assert.True(Tool.Tolerance(ShapeCasts.Edge(anEExp.Current())) >= aTolF, theFile);
             }
@@ -125,19 +125,19 @@ public class BOPTools_AlgoTools_1Tests
     {
         Shape aShape = ShrunkCopy("bottle.brep");
         IndexedSet<Shape> aMap = EmptyMap();
-        Exploration.MapShapes(aShape, ShapeType.Edge, aMap);
-        Exploration.MapShapes(aShape, ShapeType.Vertex, aMap);
+        Exploration.MapShapes(aShape, ShapeKind.Edge, aMap);
+        Exploration.MapShapes(aShape, ShapeKind.Vertex, aMap);
         AlgoTools.CorrectTolerances(aShape, aMap, 1.0);
         AlgoTools.CorrectShapeTolerances(aShape, aMap);
         foreach (Shape aS in aMap)
         {
             // BRep_Tool.Tolerance reads at least Precision::Confusion
-            Assert.Equal(global::Kerf.Engine.Foundation.Precision.Confusion(), aS.Type == ShapeType.Edge ? Tool.Tolerance(ShapeCasts.Edge(aS)) : Tool.Tolerance(ShapeCasts.Vertex(aS)));
+            Assert.Equal(global::Kerf.Engine.Foundation.Precision.Confusion(), aS.Type == ShapeKind.Edge ? Tool.Tolerance(ShapeCasts.Edge(aS)) : Tool.Tolerance(ShapeCasts.Vertex(aS)));
         }
         // a maximal tolerance below every needed one changes nothing
         Shape aShape2 = ShrunkCopy("bottle.brep");
         AlgoTools.CorrectTolerances(aShape2, EmptyMap(), 1.0e-12);
-        for (Explorer anExp = new(aShape2, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(aShape2, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Assert.Equal(global::Kerf.Engine.Foundation.Precision.Confusion(), Tool.Tolerance(ShapeCasts.Edge(anExp.Current())));
         }
@@ -180,8 +180,8 @@ public class BOPTools_AlgoTools_1Tests
     public void ComputeTolerance_matches_BRepLib_CheckCurveOnSurface()
     {
         Shape aShape = BRepMeshModelKit.ReadDataOcc("Pump_Nut.brep");
-        Face aF = ShapeCasts.Face(new Explorer(aShape, ShapeType.Face).Current());
-        Edge aE = ShapeCasts.Edge(new Explorer(aF, ShapeType.Edge).Current());
+        Face aF = ShapeCasts.Face(new Explorer(aShape, ShapeKind.Face).Current());
+        Edge aE = ShapeCasts.Edge(new Explorer(aF, ShapeKind.Edge).Current());
         Assert.True(AlgoTools.ComputeTolerance(aF, aE, out double aD, out double aT));
         LibraryCheckCurveOnSurface aCS = new(aE, aF);
         aCS.Perform();
@@ -228,9 +228,9 @@ public class BOPTools_SetTests
         Shape aBox = new MakeBox(1, 2, 3).Shape();
         Shape aReversed = aBox.Reversed();
         ToolSet aS1 = new(), aS2 = new(), aS3 = new();
-        aS1.Add(aBox, ShapeType.Face);
-        aS2.Add(aReversed, ShapeType.Face);
-        aS3.Add(aBox, ShapeType.Edge);
+        aS1.Add(aBox, ShapeKind.Face);
+        aS2.Add(aReversed, ShapeKind.Face);
+        aS3.Add(aBox, ShapeKind.Edge);
         Assert.Equal(6, aS1.ShapeCount);
         Assert.Equal(24, aS3.ShapeCount); // each edge once per face
         Assert.True(aS1.IsEqual(aS2));
@@ -238,16 +238,16 @@ public class BOPTools_SetTests
         Assert.Equal(aS1.GetHashCode(), aS2.GetHashCode());
         Assert.Equal(aS1.GetSum(), aS2.GetSum());
         Assert.False(aS1.IsEqual(aS3));
-        Assert.True(aS1.Shape().IsEqual(aBox));
+        Assert.True(aS1.Shape().IsSameAndOriented(aBox));
 
         Shape anOther = new MakeBox(1, 2, 3).Shape();
         ToolSet aS4 = new();
-        aS4.Add(anOther, ShapeType.Face);
+        aS4.Add(anOther, ShapeKind.Face);
         Assert.False(aS1.IsEqual(aS4));
 
         ToolSet aCopy = new(aS1);
         Assert.True(aCopy.IsEqual(aS1));
-        aCopy.Add(anOther, ShapeType.Face);
+        aCopy.Add(anOther, ShapeKind.Face);
         Assert.True(aS1.IsEqual(aS2)); // the copy doesn't share the list
         ToolSet anAssigned = new();
         anAssigned.Assign(aS3);
@@ -264,7 +264,7 @@ public class BOPTools_SetTests
     {
         Shape aSphere = new MakeSphere(2).Shape();
         ToolSet aS = new();
-        aS.Add(aSphere, ShapeType.Edge);
+        aS.Add(aSphere, ShapeKind.Edge);
         // the sphere's seam twice (FORWARD and REVERSED in its face), its two degenerated poles left out
         Assert.Equal(2, aS.ShapeCount);
 
@@ -274,11 +274,11 @@ public class BOPTools_SetTests
         aBB.MakeCompound(ref aC);
         aBB.Add(aC, anEdge.Oriented(Orientation.Internal));
         ToolSet aSI = new();
-        aSI.Add(aC, ShapeType.Edge);
+        aSI.Add(aC, ShapeKind.Edge);
         Assert.Equal(2, aSI.ShapeCount);
 
         ToolSet anEmpty = new();
-        anEmpty.Add(aC, ShapeType.Face);
+        anEmpty.Add(aC, ShapeKind.Face);
         Assert.Equal(0, anEmpty.ShapeCount);
         Assert.Equal(0UL, anEmpty.GetSum());
     }

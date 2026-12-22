@@ -13,7 +13,7 @@ using Kerf.Topology;
 using static Kerf.Geometry.CurveKind;
 using static Kerf.Geometry.Continuity;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingData.Tests;
 
@@ -41,8 +41,8 @@ public class BRepAdaptor_CompCurveTests
     internal static Wire BoxFaceWire(out Face theFace)
     {
         Shape aBox = TestShapes.Frozen(TestShapes.Box(1.0, 2.0, 3.0));
-        theFace = ShapeCasts.Face(new Explorer(aBox, ShapeType.Face).Current());
-        return ShapeCasts.Wire(new Explorer(theFace, ShapeType.Wire).Current());
+        theFace = ShapeCasts.Face(new Explorer(aBox, ShapeKind.Face).Current());
+        return ShapeCasts.Wire(new Explorer(theFace, ShapeKind.Wire).Current());
     }
 
     // Test OCC5696: BRepAdaptor_CompCurve::Edge() method
@@ -72,7 +72,7 @@ public class BRepAdaptor_CompCurveTests
         Assert.Null(anException);
 
         // Verify that the returned edge is valid
-        Assert.False(anEdgeFound.IsNull);
+        Assert.False(anEdgeFound.IsDefault);
 
         // Verify that the parameter is within valid range [0, edge length]
         Assert.True(aParEdge >= 0.0);
@@ -103,7 +103,7 @@ public class BRepAdaptor_CompCurveTests
 
         // Collect wire vertices
         var aVertices = new List<Point3D>();
-        for (var anExp = new Explorer(aWire, ShapeType.Vertex); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aWire, ShapeKind.Vertex); anExp.More(); anExp.Next())
         {
             aVertices.Add(Tool.Pnt(ShapeCasts.Vertex(anExp.Current())));
         }
@@ -152,11 +152,11 @@ public class BRepAdaptor_CompCurveTests
         aBACC.D1(aFirst, out Point3D aPFirst, out Vector3D aVFirst);
         aBACC.D1(aLast, out Point3D aPLast, out Vector3D aVLast);
 
-        if (aVFirst.SquareMagnitude > Constants.Resolution())
+        if (aVFirst.MagnitudeSquared > Constants.Resolution())
         {
             aVFirst = aVFirst.Normalized();
         }
-        if (aVLast.SquareMagnitude > Constants.Resolution())
+        if (aVLast.MagnitudeSquared > Constants.Resolution())
         {
             aVLast = aVLast.Normalized();
         }
@@ -167,11 +167,11 @@ public class BRepAdaptor_CompCurveTests
 
         aCircleRef.D1(t1, out Point3D aRefP1, out Vector3D aRefV1);
         aCircleRef.D1(t2, out Point3D aRefP2, out Vector3D aRefV2);
-        if (aRefV1.SquareMagnitude > Constants.Resolution())
+        if (aRefV1.MagnitudeSquared > Constants.Resolution())
         {
             aRefV1 = aRefV1.Normalized();
         }
-        if (aRefV2.SquareMagnitude > Constants.Resolution())
+        if (aRefV2.MagnitudeSquared > Constants.Resolution())
         {
             aRefV2 = aRefV2.Normalized();
         }
@@ -245,7 +245,7 @@ public class BRepAdaptor_CompCurveTests
         }
 
         aC.Edge(2.5, out Edge anE, out double aUonE);
-        Assert.False(anE.IsNull);
+        Assert.False(anE.IsDefault);
         Tool.Range(anE, out double f, out double l);
         Assert.InRange(aUonE, Math.Min(f, l), Math.Max(f, l));
     }
@@ -279,7 +279,7 @@ public class BRepAdaptor_CompCurveTests
     public void SinglePeriodicEdge_IsNotPeriodic()
     {
         Face aFace = TestShapes.Frozen(TestShapes.CylinderFace(2.0, 1.0));
-        Edge aBottom = ShapeCasts.Edge(new Explorer(aFace, ShapeType.Edge).Current());
+        Edge aBottom = ShapeCasts.Edge(new Explorer(aFace, ShapeKind.Edge).Current());
         var aC = new WireCurveAdaptor(MakeWire(aBottom));
         Assert.False(aC.IsPeriodic);
         Assert.Equal(1.0, aC.LastParameter());

@@ -34,7 +34,11 @@ internal sealed class HlrSurface
     /// <summary>Creates an undefined surface.</summary>
     public HlrSurface()
     {
+        // Kerf (decision 3068): the hiding's sight lines refine many start points on a B-spline face, back and forth
+        // across its knot spans, so the face's span caches are kept for the data structure's life (decision 3069)
         _surf = new FaceSurfaceAdaptor();
+        _surf.AdaptorSurfaceOriginal().KeepsSpans = true;
+        _surf.AdaptorSurfaceOriginal().KeepsBoundD1s = true;
         _type = OtherSurface;
         _proj = null;
     }
@@ -70,6 +74,9 @@ internal sealed class HlrSurface
             case global::Kerf.Geometry.SurfaceKind.Cone:
             case global::Kerf.Geometry.SurfaceKind.Sphere:
             case global::Kerf.Geometry.SurfaceKind.Torus:
+            // Upstream ec0167b409 (#1634; decision 3064): a B-spline keeps its type, so it is sampled by its knots and
+            // degree and can be seen edge-on (IsSide), where 8.0.1 made it OtherSurface
+            case SurfaceKind.BSplineSurface:
                 // unchanged type
                 _type = typ;
                 break;
@@ -174,7 +181,7 @@ internal sealed class HlrSurface
         {
             Plane3D pl = Plane();
             Axis3D a = pl.Axis;
-            pt = a.Location;
+            pt = a.Origin;
             d = new Vector3D(a.Direction);
             pt = pt.Transformed(Proj().Transformation());
             d = d.Transformed(Proj().Transformation());
@@ -397,7 +404,7 @@ internal sealed class HlrSurface
             case SurfaceKind.BezierSurface:
             {
                 D1(0.5, 0.5, out Point3D p, out Vector3D d1U, out Vector3D d1V);
-                return new Plane3D(p, new Direction3D(d1U.Crossed(d1V)));
+                return new Plane3D(p, new Direction3D(d1U.Cross(d1V)));
             }
 
             default:

@@ -24,7 +24,7 @@ public abstract class ConicCurve2D : Curve2D
     internal void SetAxis(in Frame2D a)
     {
         CheckMutable();
-        _pos = _pos.WithAxis(a);
+        _pos = _pos.WithFrame(a);
     }
 
     internal void SetXAxis(in Axis2D ax)
@@ -42,11 +42,11 @@ public abstract class ConicCurve2D : Curve2D
     internal void SetLocation(in Point2D p)
     {
         CheckMutable();
-        _pos = _pos.WithLocation(p);
+        _pos = _pos.WithOrigin(p);
     }
 
     /// <summary>A copy with the local coordinate system theA.</summary>
-    public ConicCurve2D WithAxis(in Frame2D frame)
+    public ConicCurve2D WithFrame(in Frame2D frame)
     {
         ConicCurve2D copy = (ConicCurve2D)Copy();
         copy.SetAxis(frame);
@@ -70,7 +70,7 @@ public abstract class ConicCurve2D : Curve2D
     }
 
     /// <summary>A copy located at theP.</summary>
-    public ConicCurve2D WithLocation(in Point2D point)
+    public ConicCurve2D WithOrigin(in Point2D point)
     {
         ConicCurve2D copy = (ConicCurve2D)Copy();
         copy.SetLocation(point);
@@ -78,19 +78,19 @@ public abstract class ConicCurve2D : Curve2D
     }
 
     /// <summary>The X axis: the origin of the parametrization.</summary>
-    public Axis2D XAxis => new Axis2D(_pos.Location, _pos.XDirection);
+    public Axis2D XAxis => new Axis2D(_pos.Origin, _pos.XDirection);
 
     /// <summary>The Y axis, perpendicular to the X axis.</summary>
-    public Axis2D YAxis => new Axis2D(_pos.Location, _pos.YDirection);
+    public Axis2D YAxis => new Axis2D(_pos.Origin, _pos.YDirection);
 
     /// <summary>The eccentricity: 0 for a circle, in [0, 1) for an ellipse, more than 1 for a hyperbola, 1 for a parabola.</summary>
     public abstract double Eccentricity { get; }
 
     /// <summary>The centre (circle, ellipse, hyperbola) or apex (parabola).</summary>
-    public Point2D Location => _pos.Location;
+    public Point2D Origin => _pos.Origin;
 
     /// <summary>The local coordinate system.</summary>
-    public Frame2D Position => _pos;
+    public Frame2D Frame => _pos;
 
     /// <summary>Reverses the parametrization by reversing the Y direction of the local coordinate system.</summary>
     protected internal override void Reverse()
@@ -98,7 +98,7 @@ public abstract class ConicCurve2D : Curve2D
         CheckMutable();
         Direction2D temp = _pos.YDirection;
         temp = temp.Reversed();
-        _pos = _pos.WithAxis(new Frame2D(_pos.Location, _pos.XDirection, temp));
+        _pos = _pos.WithFrame(new Frame2D(_pos.Origin, _pos.XDirection, temp));
     }
 
     /// <summary>CN: conics are infinitely smooth.</summary>

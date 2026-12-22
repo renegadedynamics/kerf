@@ -46,12 +46,13 @@ internal static class Measures
                 return KerfAngles.Atan2Degrees(ux * vy - uy * vx, ux * vx + uy * vy);
             }
 
-            case SketchConstraintKind.Sweep:
-                return ((SketchArc)sketch.Entity(refs[0])).SweepAngle;
+            case SketchConstraintKind.SweepAngle:
+                var arc = (SketchArc)sketch.Entity(refs[0]);
+                return SketchArc.Sweep(arc.Center, arc.Start, arc.End);
             case SketchConstraintKind.MajorRadius:
             {
                 var ellipse = (IEllipse)sketch.Entity(refs[0]);
-                return SketchEntity.Distance(ellipse.Center, ellipse.Major);
+                return SketchEntity.Distance(ellipse.Center, ellipse.MajorAxisEnd);
             }
 
             case SketchConstraintKind.MinorRadius:

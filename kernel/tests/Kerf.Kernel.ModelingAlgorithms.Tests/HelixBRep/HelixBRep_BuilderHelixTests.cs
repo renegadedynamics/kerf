@@ -8,7 +8,7 @@ using Kerf.Engine.Topology;
 using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Geometry.Continuity;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -27,7 +27,7 @@ public class HelixBRep_BuilderHelixTests
     }
 
     // Helper method to count shapes in a TopoDS_Shape
-    internal static int CountShapes(in Shape theShape, ShapeType theType)
+    internal static int CountShapes(in Shape theShape, ShapeKind theType)
     {
         int aCount = 0;
         for (var anExp = new Explorer(theShape, theType); anExp.More(); anExp.Next())
@@ -167,10 +167,10 @@ public class HelixBRep_BuilderHelixTests
         aBuilder.Perform();
         Assert.Equal(0, aBuilder.ErrorStatus());
         Shape aResult = aBuilder.Shape();
-        Assert.False(aResult.IsNull);
-        Assert.Equal(ShapeType.Wire, aResult.Type);
+        Assert.False(aResult.IsDefault);
+        Assert.Equal(ShapeKind.Wire, aResult.Type);
         // Check number of edges
-        int aNbEdges = CountShapes(aResult, ShapeType.Edge);
+        int aNbEdges = CountShapes(aResult, ShapeKind.Edge);
         Assert.True(aNbEdges > 0);
         // Compute wire length - should be approximately sqrt(circumference^2 + height^2) * turns
         double aWireLength = ComputeWireLength(aResult);
@@ -197,9 +197,9 @@ public class HelixBRep_BuilderHelixTests
         aBuilder.Perform();
         Assert.Equal(0, aBuilder.ErrorStatus());
         Shape aResult = aBuilder.Shape();
-        Assert.False(aResult.IsNull);
-        Assert.Equal(ShapeType.Wire, aResult.Type);
-        int aNbEdges = CountShapes(aResult, ShapeType.Edge);
+        Assert.False(aResult.IsDefault);
+        Assert.Equal(ShapeKind.Wire, aResult.Type);
+        int aNbEdges = CountShapes(aResult, ShapeKind.Edge);
         Assert.True(aNbEdges > 0);
     }
 
@@ -231,9 +231,9 @@ public class HelixBRep_BuilderHelixTests
         aBuilder.Perform();
         Assert.Equal(0, aBuilder.ErrorStatus());
         Shape aResult = aBuilder.Shape();
-        Assert.False(aResult.IsNull);
-        Assert.Equal(ShapeType.Wire, aResult.Type);
-        int aNbEdges = CountShapes(aResult, ShapeType.Edge);
+        Assert.False(aResult.IsDefault);
+        Assert.Equal(ShapeKind.Wire, aResult.Type);
+        int aNbEdges = CountShapes(aResult, ShapeKind.Edge);
         Assert.True(aNbEdges > 2); // Should have multiple edges for multiple parts
     }
 
@@ -252,7 +252,7 @@ public class HelixBRep_BuilderHelixTests
         aBuilder.Perform();
         Assert.Equal(0, aBuilder.ErrorStatus());
         Shape aResult = aBuilder.Shape();
-        Assert.False(aResult.IsNull);
+        Assert.False(aResult.IsDefault);
         // Wire length should correspond to 5 turns
         double aWireLength = ComputeWireLength(aResult);
         double aCircumference = M_PI * 100.0;
@@ -272,7 +272,7 @@ public class HelixBRep_BuilderHelixTests
         Assert.True(aMaxError <= myTolerance);
         // Test curve properties
         Assert.True(aBSpline.Degree > 0);
-        Assert.True(aBSpline.PoleCount > 0);
+        Assert.True(aBSpline.ControlPointCount > 0);
     }
 
     // Test Error Conditions

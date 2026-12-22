@@ -54,19 +54,19 @@ public class FilletPinchTests
         // At 30 the fillet's line on the top just reaches the notch's deepest point, (0, -20, 50): the fillet runs on past the
         // notch to the far side, and its face is two faces that meet there, as the top's edge round the notch has gone to a point
         Shape notched = Notched();
-        Built<Shape> made = notched.Fillet([FrontTop(notched)], 30).Value;
+        ShapeWithHistory<Shape> made = notched.Fillet([FrontTop(notched)], 30).Value;
         Shape shape = made.Shape;
         Assert.True(shape.Validate().IsValid);
         Assert.Empty(EdgeCrossings.All(notched, shape));
         Assert.Equal(10, shape.AllFaces().Length);
         Assert.Contains(shape.AllVertices(), v => Math.Abs(v.Point.X) < 0.01 && Math.Abs(v.Point.Y + 20) < 1e-5 && Math.Abs(v.Point.Z - 50) < 1e-5);
-        Assert.Equal(NotchedAt30(), shape.IntegrateVolume(Precise), 0.01);
+        Assert.Equal(NotchedAt30(), shape.IntegrateVolume(Precise).Value, 0.01);
 
         // OCCT's figure for the case (checkprops -s 43339.8)
-        Assert.Equal(43339.8, shape.IntegrateArea(Precise), 0.05);
+        Assert.Equal(43339.8, shape.IntegrateArea(Precise).Value, 0.05);
 
         // Its history gives the edge both faces of the fillet
-        Assert.Equal(2, made.History.Generated(FrontTop(notched)).Count(s => s.Type == ShapeType.Face));
+        Assert.Equal(2, made.History.Generated(FrontTop(notched)).Count(s => s.Type == ShapeKind.Face));
     }
 
     [Theory]
@@ -101,7 +101,7 @@ public class FilletPinchTests
         // ChFi3d splits the fillet where the faces are tangent at some radii and not at others (30 to 70 here), leaving one face
         // whose edges touch; either way the fillet has no width there, and now each is built with a vertex there
         (Shape shape, Edge rim) = ConeOnPrism(125);
-        double before = shape.IntegrateVolume(Precise);
+        double before = shape.IntegrateVolume(Precise).Value;
         var added = new List<double>();
         foreach (double radius in (double[])[20, 40, 60, 75, 80, 100])
         {
@@ -109,7 +109,7 @@ public class FilletPinchTests
             Assert.True(made.Validate().IsValid);
             Assert.Empty(EdgeCrossings.All(shape, made));
             Assert.Contains(made.AllVertices(), v => Math.Abs(v.Point.X) < 0.1 && Math.Abs(v.Point.Y + 125) < 1e-3 && Math.Abs(v.Point.Z - 250) < 1e-3);
-            added.Add((made.IntegrateVolume(Precise) - before) / (radius * radius));
+            added.Add((made.IntegrateVolume(Precise).Value - before) / (radius * radius));
         }
 
         // What it adds, over the radius squared, changes smoothly with the radius, through the radii where ChFi3d split the face
@@ -127,9 +127,9 @@ public class FilletPinchTests
         // C2's faces are tangent at two points 0.7 apart near y = -125, convex between: the fillet there would change sides, which
         // ChFi3d can't do, so its two edges cross twice; that is no narrowing to a point, and the failure stands
         (Shape shape, Edge rim) = ConeOnPrism(125.0005);
-        Result<Built<Shape>> made = shape.Fillet([rim], 75);
+        Result<ShapeWithHistory<Shape>> made = shape.Fillet([rim], 75);
         Assert.False(made.IsSuccess);
-        Assert.Equal(FilletOperations.SelfIntersecting, made.Error!.Code);
+        Assert.Equal(FilletDiagnostics.SelfIntersecting, made.Error!.Code);
         Assert.True(made.TryGetInvalid(out _));
     }
 }

@@ -25,7 +25,7 @@ public class ChFiKPartChAsymTests
         Shape aHalf = new ApiMakeCylinder(theAxes, 3.0, 5.0, Math.PI).Shape();
         Edge anEdge = default;
         Face aPlane = default;
-        for (var anE = new Explorer(aHalf, ShapeType.Edge); anE.More(); anE.Next())
+        for (var anE = new Explorer(aHalf, ShapeKind.Edge); anE.More(); anE.Next())
         {
             Edge aCandidate = ShapeCasts.Edge(anE.Current());
             if (new EdgeCurveAdaptor(aCandidate).GetType() != CurveKind.Line)
@@ -33,11 +33,11 @@ public class ChFiKPartChAsymTests
                 continue;
             }
             // a generatrix of the cylinder, not the axis
-            for (var aF = new Explorer(aHalf, ShapeType.Face); aF.More(); aF.Next())
+            for (var aF = new Explorer(aHalf, ShapeKind.Face); aF.More(); aF.Next())
             {
                 Face aFace = ShapeCasts.Face(aF.Current());
                 bool aHasEdge = false;
-                for (var aFE = new Explorer(aFace, ShapeType.Edge); aFE.More(); aFE.Next())
+                for (var aFE = new Explorer(aFace, ShapeKind.Edge); aFE.More(); aFE.Next())
                 {
                     aHasEdge |= aFE.Current().IsSame(aCandidate);
                 }
@@ -50,13 +50,13 @@ public class ChFiKPartChAsymTests
                     aPlane = aFace;
                 }
             }
-            if (!anEdge.IsNull)
+            if (!anEdge.IsDefault)
             {
                 break;
             }
             aPlane = default;
         }
-        Assert.False(anEdge.IsNull || aPlane.IsNull);
+        Assert.False(anEdge.IsDefault || aPlane.IsDefault);
 
         var aChamfer = new MakeChamfer(aHalf);
         aChamfer.AddDA(1.0, Math.PI / 6.0, anEdge, aPlane);

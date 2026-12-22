@@ -46,7 +46,7 @@ internal static class BOPTestMkConnectedCommands
         for (int i = 2; i < theArgc; ++i)
         {
             Shape aS = theDI.GetShape(theArgv[i]);
-            if (aS.IsNull)
+            if (aS.IsDefault)
             {
                 di.Append("Error: ").Append(theArgv[i]).Append(" is a null shape. Skip it.\n");
                 continue;
@@ -83,7 +83,7 @@ internal static class BOPTestMkConnectedCommands
         }
 
         MakeConnectedAlgorithm aTool = Tool(theDI);
-        if (aTool.InternalShape().IsNull || aTool.HasErrors)
+        if (aTool.InternalShape().IsDefault || aTool.HasErrors)
         {
             di.Append("Make the shapes connected first.\n");
             return 1;
@@ -221,7 +221,7 @@ internal static class BOPTestMkConnectedCommands
 
         // Get the shape to get materials
         Shape aShape = theDI.GetShape(theArgv[3]);
-        if (aShape.IsNull)
+        if (aShape.IsDefault)
         {
             di.Append("Error: ").Append(theArgv[3]).Append(" is a null shape.\n");
             return 1;
@@ -262,7 +262,7 @@ internal static class BOPTestMkConnectedCommands
 
         // Get the shape to find twins
         Shape aShape = theDI.GetShape(theArgv[2]);
-        if (aShape.IsNull)
+        if (aShape.IsDefault)
         {
             di.Append("Error: ").Append(theArgv[2]).Append(" is a null shape.\n");
             return 1;

@@ -26,14 +26,14 @@ internal class Vars : Transient
     {
     }
 
-    public virtual void Set(string name, Transient? val)
+    public virtual void Set(string name, ITransient? val)
     {
         _thevars[name] = val;
     }
 
-    public virtual Transient? Get(string name)
+    public virtual ITransient? Get(string name)
     {
-        if (!_thevars.TryGetValue(name, out Transient val))
+        if (!_thevars.TryGetValue(name, out ITransient val))
         {
             val = null;
         }
@@ -108,5 +108,5 @@ internal class Vars : Transient
         return sh;
     }
 
-    private Dictionary<string, Transient> _thevars = new Dictionary<string, Transient>();
+    private Dictionary<string, ITransient> _thevars = new Dictionary<string, ITransient>();
 }

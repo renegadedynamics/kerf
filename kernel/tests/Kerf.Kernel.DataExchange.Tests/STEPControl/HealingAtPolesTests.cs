@@ -39,7 +39,7 @@ public class HealingAtPolesTests
         Assert.Equal(ReturnStatus.RetDone, aReader.ReadFile(aPath));
         aReader.TransferRoots();
         var aOnSpheres = new List<(double Area, Point3D Centre)>();
-        for (Explorer aFaces = new(aReader.OneShape(), ShapeType.Face); aFaces.More(); aFaces.Next())
+        for (Explorer aFaces = new(aReader.OneShape(), ShapeKind.Face); aFaces.More(); aFaces.Next())
         {
             Face aFace = ShapeCasts.Face(aFaces.Current());
             // the faces on spheres of radius 6 about (15, 0, 0): the twins and, in 8.0.1, the rest of the second's sphere

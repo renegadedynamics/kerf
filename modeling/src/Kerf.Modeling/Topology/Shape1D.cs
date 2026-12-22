@@ -26,7 +26,7 @@ public readonly record struct CurvePosition
     public static implicit operator CurvePosition(Vertex vertex) => new(null, vertex.Point);
 
     /// <summary>The normalised parameter on <paramref name="curve"/>: the number itself, or that of the point.</summary>
-    internal double ToParam(IShape1D curve) => Value ?? curve.ParamAtPoint(Point!.Value);
+    internal double ToParam(IShape1D curve) => Value ?? curve.ParameterAtPoint(Point!.Value);
 }
 
 /// <summary>
@@ -34,6 +34,9 @@ public readonly record struct CurvePosition
 /// </summary>
 public static partial class Shape1DExtensions
 {
+    // The length at or under which a vector has no direction, as the kernel's Normalized refuses it (its resolution)
+    private const double NoDirection = 2.2250738585072014E-308;
+
     /// <summary>
     /// How <paramref name="parent"/> sits around an edge of it (see <c>ConvexityOf</c>), or null where no crease is there to
     /// classify: the edge lies on one face only (not its seam), or more than two faces meet at it.
@@ -69,7 +72,7 @@ public static partial class Shape1DExtensions
         }
 
         /// <summary>The length.</summary>
-        public double Length => self.IsEmpty ? 0.0 : self.AsShape().IntegrateLength();
+        public double Length => self.IsEmpty ? 0.0 : self.AsShape().IntegrateLength().ValueOrFailure();
 
         /// <summary>
         /// The radius of the circle the edge lies on; for a wire, that of its first edge; null where the curve isn't a circle
@@ -136,11 +139,11 @@ public static partial class Shape1DExtensions
                 var point = position.Point!.Value;
                 if (self.AsShape().TryAs<Wire>(out _))
                     closest = self.Edges().MinBy(e => e.DistanceTo(point))!;
-                var u = closest.ParamAtPoint(point);
+                var u = closest.ParameterAtPoint(point);
                 (curve, param, closestForward) = closest.OcctParamAt(u);
             }
             {
-                var d = curve.DerivativeN(param, order);
+                var d = curve.Derivative(param, order);
                 if (d.Magnitude == 0)
                     return new Vector3D(0, 0, 0);
                 var derivative = d;
@@ -157,25 +160,36 @@ public static partial class Shape1DExtensions
 
         /// <summary>The unit tangent at a position or point.</summary>
         /// <remarks>Beyond the shape an edge uses its extrapolated or periodic tangent, a wire its first or last.</remarks>
-        public Vector3D TangentAt(CurvePosition position, PositionMode mode = PositionMode.Parameter) =>
-            self.DerivativeAt(position, 1, mode).Normalized();
+        /// <exception cref="ModelingException">The curve's speed falls to nothing there (a Bézier whose control point sits
+        /// on its end), so it has no direction: <see cref="ModelingDiagnostics.NotMeasurable"/>.</exception>
+        public Vector3D TangentAt(CurvePosition position, PositionMode mode = PositionMode.Parameter)
+        {
+            var derivative = self.DerivativeAt(position, 1, mode);
+            // Whether the curve stops there depends on the curve, so it is a failure, not the kernel's state refusal
+            // (decision 3034)
+            if (derivative.Magnitude <= NoDirection)
+                throw Failures.Expected(ModelingDiagnostics.NotMeasurable,
+                    "The curve has no tangent there: its speed falls to nothing (as a Bézier's does where a control point sits on its end).",
+                    shapes: [self.AsShape()]);
+            return derivative.Normalized();
+        }
 
         /// <summary>The unit tangent at the middle of the curve.</summary>
         public Vector3D TangentAt() => self.TangentAt(0.5);
 
-        /// <summary>The angle in degrees (0 to 360) of the tangent at a position, measured in <paramref name="plane"/> (default XY).</summary>
-        public double TangentAngleAt(double locationParam = 0.5, PositionMode mode = PositionMode.Parameter, Plane? plane = null)
+        /// <summary>The angle of the tangent at a position, from 0° to 360°, measured in <paramref name="frame"/> (default XY); held in degrees.</summary>
+        public Angle TangentAngleAt(double parameter = 0.5, PositionMode mode = PositionMode.Parameter, Frame3D? frame = null)
         {
-            plane ??= Plane.XY;
-            var tangent = self.TangentAt(locationParam, mode);
-            return Numerics.FloorMod(plane.XDir.GetSignedAngle(tangent, plane.ZDir) + 360, 360.0);
+            Frame3D planeFrame = frame ?? Frame3D.XY;
+            var tangent = self.TangentAt(parameter, mode);
+            return Angle.FromDegrees(Numerics.FloorMod(planeFrame.XDirection.ToVector().SignedAngleTo(tangent, planeFrame.ZDirection.ToVector()).Degrees + 360, 360.0));
         }
 
         /// <summary>The start point. A circle may start and end at the same point.</summary>
         public Point3D StartPoint()
         {
             var curve = self.Curve();
-            var p = curve.Evaluate(self.IsForward ? curve.Range.Min : curve.Range.Max);
+            var p = curve.Evaluate(self.IsForward ? curve.Range.Minimum : curve.Range.Maximum);
             return p;
         }
 
@@ -183,7 +197,7 @@ public static partial class Shape1DExtensions
         public Point3D EndPoint()
         {
             var curve = self.Curve();
-            var p = curve.Evaluate(self.IsForward ? curve.Range.Max : curve.Range.Min);
+            var p = curve.Evaluate(self.IsForward ? curve.Range.Maximum : curve.Range.Minimum);
             return p;
         }
 
@@ -196,35 +210,35 @@ public static partial class Shape1DExtensions
                 case CenterOf.Geometry:
                     return self.PositionAt(0.5);
                 case CenterOf.Mass:
-                    return self.AsShape().MassProperties(Dimension.Length).CentreOfMass;
+                    return TopoUtil.MassOf(self.AsShape(), Dimension.Length).CenterOfMass;
                 default:
-                    return self.Bounds().Center();
+                    return self.BoxWithWarnings().Center;
             }
         }
 
-        // ---- Locations ----
+        // ---- Placements ----
 
         /// <summary>The local coordinate system at a position along the curve: x along the normal, z along the tangent.</summary>
         /// <param name="distance">Normalised parameter, or length.</param>
         /// <param name="mode">How <paramref name="distance"/> is measured.</param>
-        /// <param name="frameMethod">
+        /// <param name="frameMode">
         /// The moving frame: Frenet can twist or flip near flat spots; Corrected behaves like a sweep profile, smoother and
         /// more stable.
         /// </param>
-        /// <param name="xDir">An x direction to use instead, which must be perpendicular to the tangent.</param>
-        public Location LocationAt(double distance, PositionMode mode = PositionMode.Parameter,
-                                   FrameMethod frameMethod = FrameMethod.Frenet, Vector3D? xDir = null)
+        /// <param name="xDirection">An x direction to use instead, which must be perpendicular to the tangent.</param>
+        public Placement PlacementAt(double distance, PositionMode mode = PositionMode.Parameter,
+                                   CurveFrameMode frameMode = CurveFrameMode.Frenet, Vector3D? xDirection = null)
         {
             ShapeCurve curve;
             double param;
             // ParamAt and OcctParamAt measure a reversed shape from its other end
             if (self.AsShape().TryAs<Wire>(out _))
             {
-                if (frameMethod == FrameMethod.Corrected)
+                if (frameMode == CurveFrameMode.CorrectedFrenet)
                 {
                     // A comp-curve parameter
                     curve = self.Curve();
-                    param = self.ParamAt(mode == PositionMode.Parameter ? distance : distance / self.Length);
+                    param = self.ParameterAt(mode == PositionMode.Parameter ? distance : distance / self.Length);
                 }
                 else
                 {
@@ -235,29 +249,29 @@ public static partial class Shape1DExtensions
             }
             else
             {
-                param = self.ParamAt(mode == PositionMode.Parameter ? distance : distance / self.Length);
+                param = self.ParameterAt(mode == PositionMode.Parameter ? distance : distance / self.Length);
                 curve = self.Curve();
             }
-            return self.FrameLocation(curve.Frames([param], Shape1DExtensions.Law(frameMethod))[0], xDir);
+            return self.FrameLocation(curve.Frames([param], Shape1DExtensions.Law(frameMode))[0], xDirection);
         }
 
         /// <summary>The local coordinate systems at several positions along the curve.</summary>
-        public IReadOnlyList<Location> Locations(IEnumerable<double> distances, PositionMode mode = PositionMode.Parameter,
-                                                 FrameMethod frameMethod = FrameMethod.Frenet, Vector3D? xDir = null) =>
-            [.. distances.Select(d => self.LocationAt(d, mode, frameMethod, xDir))];
+        public IReadOnlyList<Placement> Placements(IEnumerable<double> distances, PositionMode mode = PositionMode.Parameter,
+                                                 CurveFrameMode frameMode = CurveFrameMode.Frenet, Vector3D? xDirection = null) =>
+            [.. distances.Select(d => self.PlacementAt(d, mode, frameMode, xDirection))];
 
         /// <summary>
         /// Local coordinate systems wherever the curve needs one for the polygon through them to stay within
         /// <paramref name="deflection"/> of it, found in one pass over the whole curve.
         /// </summary>
-        public IReadOnlyList<Location> Locations(double deflection, FrameMethod frameMethod = FrameMethod.Frenet, Vector3D? xDir = null)
+        public IReadOnlyList<Placement> Placements(double deflection, CurveFrameMode frameMode = CurveFrameMode.Frenet, Vector3D? xDirection = null)
         {
             var (curve, parameters) = self.DeflectionParameters(deflection);
-            return [.. curve.Frames([.. parameters], Shape1DExtensions.Law(frameMethod)).Select(f => self.FrameLocation(f, xDir))];
+            return [.. curve.Frames([.. parameters], Shape1DExtensions.Law(frameMode)).Select(f => self.FrameLocation(f, xDirection))];
         }
 
-        /// <summary>The Location of a frame on the curve: at its point, its Z along the tangent.</summary>
-        private Location FrameLocation(CurveFrame frame, Vector3D? xDir)
+        /// <summary>The Placement of a frame on the curve: at its point, its Z along the tangent.</summary>
+        private Placement FrameLocation(CurveFrame frame, Vector3D? xDir)
         {
             var (pnt, tangent, normal, _) = frame;
             var trsf = new Transform3D();
@@ -265,39 +279,35 @@ public static partial class Shape1DExtensions
             var target = new CoordinateSystem();
             if (xDir is { } x)
             {
-                try
-                {
-                    var xd = x.ToDirection();
-                    var ax3 = new CoordinateSystem(pnt, zDir, xd);
-                    trsf = trsf.WithTransformation(ax3, target);
-                }
-                catch (Exception e) when (Diagnostic.IsKernelFailure(e) && Diagnostic.FromException(e).Code.Value == "engine.construction-error")
-                {
-                    throw new ArgumentException(
-                        $"Unable to create location with given x_dir {x.Describe()}. x_dir must be perpendicular to shape's tangent {tangent.Describe()}.", e);
-                }
+                var xd = x.ToDirection();
+                // Whether the X direction lies along the tangent depends on the curve, so it is a failure, not an argument
+                // error (decision 3034); the kernel's coordinate system would refuse it as an argument
+                if (zDir.ToVector().Cross(xd.ToVector()).Magnitude == 0.0)
+                    throw Failures.Expected(ModelingDiagnostics.ConstructionFailed,
+                        $"Unable to create placement with given x_dir {x.Describe()}. x_dir must not lie along the shape's tangent {tangent.Describe()}.");
+                trsf = trsf.WithChangeOfCoordinates(new CoordinateSystem(pnt, zDir, xd), target);
             }
             else
             {
                 var nd = new Direction3D(normal);
                 var ax3 = new CoordinateSystem(pnt, zDir, nd);
-                trsf = trsf.WithTransformation(ax3, target);
+                trsf = trsf.WithChangeOfCoordinates(ax3, target);
             }
-            var loc = new Location(trsf);
-            return self.IsForward ? loc : -loc;
+            var loc = Placement.FromTransform(trsf);
+            return self.IsForward ? loc : Placement.FromFrame(loc.Frame.Reversed());
         }
 
-        /// <summary>Locations evenly spread along the curve, from <paramref name="start"/> to <paramref name="stop"/>.</summary>
+        /// <summary>Placements evenly spread along the curve, from <paramref name="start"/> to <paramref name="stop"/>.</summary>
         /// <param name="count">How many (two or more).</param>
         /// <param name="start">Where to start, as a parameter.</param>
         /// <param name="stop">Where to stop, as a parameter.</param>
         /// <param name="positionsOnly">Leave out the orientation.</param>
-        public IReadOnlyList<Location> DistributeLocations(int count, double start = 0.0, double stop = 1.0, bool positionsOnly = false)
+        public IReadOnlyList<Placement> DistributePlacements(int count, double start = 0.0, double stop = 1.0, bool positionsOnly = false)
         {
             if (count < 2)
                 throw new ArgumentException("count must be two or greater", nameof(count));
-            var locations = self.Locations(Enumerable.Range(0, count).Select(i => start + i * (stop - start) / (count - 1)));
-            return positionsOnly ? [.. locations.Select(l => l.WithOrientation(new Vector3D(0, 0, 0)))] : locations;
+            var placements = self.Placements(Enumerable.Range(0, count).Select(i => start + i * (stop - start) / (count - 1)));
+            return positionsOnly ? [.. placements.Select(l => l.WithEulerAngles(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(0)))] : placements;
         }
 
         // ---- Geometry ----
@@ -306,31 +316,31 @@ public static partial class Shape1DExtensions
         /// The plane containing this and the other edges or wires, or null if there is none. Coaxial lines lie in infinitely
         /// many planes, of which one is chosen.
         /// </summary>
-        public Plane? CommonPlane<T>(IEnumerable<T> lines, double tolerance = Constants.Tolerance) where T : IShape1D =>
+        public Frame3D? CommonPlane<T>(IEnumerable<T> lines, double tolerance = Constants.Tolerance) where T : IShape1D =>
             self.CommonPlane(lines.Select(l => (IShape1D?)l), tolerance);
 
         /// <summary>
         /// The plane containing this and the other edges or wires, or null if there is none. Coaxial lines lie in infinitely
         /// many planes, of which one is chosen.
         /// </summary>
-        public Plane? CommonPlane(IEnumerable<IShape1D?> lines, double tolerance = Constants.Tolerance)
+        public Frame3D? CommonPlane(IEnumerable<IShape1D?> lines, double tolerance = Constants.Tolerance)
         {
             var allLines = lines.OfType<IShape1D>().Prepend(self).ToList();
             if (allLines.Any(l => l.IsEmpty))
                 return null;   // nothing lies in no plane
-            Plane? result = null;
+            Frame3D? result = null;
 
             // All co-axial: pick one of the infinite planes
             var allEdges = allLines.SelectMany(l => l.Edges()).ToList();
-            if (allEdges.All(e => e.GeomType == GeomType.Line))
+            if (allEdges.All(e => e.GeometryKind == GeometryKind.Line))
             {
-                var asAxis = allEdges.Select(e => new Axis(e.PositionAt(0), e.TangentAt(0))).ToList();
+                var asAxis = allEdges.Select(e => Axis3D.Through(e.PositionAt(0), e.TangentAt(0))).ToList();
                 bool coaxial = true;
                 for (int i = 0; i < asAxis.Count && coaxial; i++)
                     for (int j = i + 1; j < asAxis.Count && coaxial; j++)
-                        coaxial = asAxis[i].IsCoaxial(asAxis[j]);
+                        coaxial = asAxis[i].IsCoaxial(asAxis[j], Constants.AngularTolerance, 1e-5);
                 if (coaxial)
-                    result = new Plane(asAxis[0].Position, zDir: new Plane(asAxis[0]).XDir);
+                    result = Frame3D.At(asAxis[0].Origin, zDirection: Frame3D.Of(asAxis[0]).XDirection);
             }
 
             if (result is null)
@@ -342,7 +352,7 @@ public static partial class Shape1DExtensions
                 var points = new List<Point3D>();
                 foreach (var line in allLines)
                 {
-                    int n = line.GeomType == GeomType.Line ? 2 : 8;
+                    int n = line.GeometryKind == GeometryKind.Line ? 2 : 8;
                     points.AddRange(Enumerable.Range(0, n).Select(i => line.PositionAt(i / (double)(n - 1))));
                 }
                 points = PointOrder.Distinct(points);   // the distinct points, in build123d's order
@@ -359,28 +369,23 @@ public static partial class Shape1DExtensions
                         }
                 var (e0, e1, e2) = extremes;
                 var zDir = (e2 - e0).Cross((e1 - e0).Normalized());
-                Plane? candidate;
-                try
-                {
-                    candidate = new Plane(((e0.ToVector() + e1.ToVector() + e2.ToVector()) * (1.0 / 3)).ToPoint(), zDir: zDir);
-                }
-                catch (ArgumentException e) when (!Diagnostic.IsKernelFailure(e))
-                {
-                    candidate = null;   // no valid common plane
-                }
-                result = candidate is not null && points.All(p => candidate.Contains(p, tolerance)) ? candidate : null;
+                // Points in a line have no normal, so no valid common plane
+                Frame3D? candidate = zDir.Magnitude == 0.0 || !double.IsFinite(zDir.Magnitude) ? null
+                    : Frame3D.At(((e0.ToVector() + e1.ToVector() + e2.ToVector()) * (1.0 / 3)).ToPoint(), zDirection: zDir);
+                result = candidate is { } c && points.All(p => c.Contains(p, tolerance)) ? candidate : null;
             }
             if (result is null)
                 return null;
 
             // Centre the plane on the lines
             var globalCenter = (allLines.Aggregate(Vector3D.Zero, (sum, l) => sum + l.PositionAt(0.5).ToVector()) * (1.0 / allLines.Count)).ToPoint();
-            var origin = (Point3D)result.Intersect(new Axis(globalCenter, result.ZDir))!;
-            return result.ShiftOrigin(origin);
+            Frame3D common = result.Value;
+            var origin = (Point3D)common.Intersect(Axis3D.Through(globalCenter, common.ZDirection))!;
+            return common.ShiftOrigin(origin);
         }
 
         /// <summary>As the other forms of <c>CommonPlane</c>.</summary>
-        public Plane? CommonPlane(params IShape1D?[] lines) => self.CommonPlane((IEnumerable<IShape1D?>)lines);
+        public Frame3D? CommonPlane(params IShape1D?[] lines) => self.CommonPlane((IEnumerable<IShape1D?>)lines);
 
         /// <summary>The normal of a planar curve, or null for a curve that doesn't lie in a plane (a helix).</summary>
         /// <exception cref="InvalidOperationException">The curve is empty.</exception>
@@ -388,16 +393,16 @@ public static partial class Shape1DExtensions
         {
             if (self.IsEmpty)
                 throw new InvalidOperationException("Can't find normal of empty edge/wire");
-            switch (self.GeomType)
+            switch (self.GeometryKind)
             {
-                case GeomType.Circle:
+                case GeometryKind.Circle:
                 {
                     ((Edge)self.AsShape()).AsCurve().TryGetCircle(out var circ);
                     var axis = circ.Axis;
                     var dir = axis.Direction;
                     return dir;
                 }
-                case GeomType.Ellipse:
+                case GeometryKind.Ellipse:
                 {
                     ((Edge)self.AsShape()).AsCurve().TryGetEllipse(out var ell);
                     var axis = ell.Axis;
@@ -406,7 +411,7 @@ public static partial class Shape1DExtensions
                 }
                 default:
                 {
-                    self.AsShape().TryFindSurface(-1, out var surface, onlyPlane: true);
+                    self.AsShape().TryFindSurface(-1, out var surface, planarOnly: true);
                     if (surface is not PlaneSurface plane)
                         return null;
                     var pln = plane.Plane;
@@ -417,13 +422,13 @@ public static partial class Shape1DExtensions
             }
         }
 
-        /// <summary>A line on <paramref name="plane"/> (default XY) of a given length, perpendicular to and centred on the curve at a position.</summary>
-        public Edge PerpendicularLine(double length, double uValue, Plane? plane = null)
+        /// <summary>A line on <paramref name="frame"/> (default XY) of a given length, perpendicular to and centered on the curve at a position.</summary>
+        public Edge PerpendicularLine(double length, double parameter, Frame3D? frame = null)
         {
-            plane ??= Plane.XY;
-            var start = self.PositionAt(uValue);
-            var local = new Plane(start, self.TangentAt(uValue), plane.ZDir);
-            return Edge.MakeLine(start + local.YDir * length / 2, start - local.YDir * length / 2);
+            Frame3D planeFrame = frame ?? Frame3D.XY;
+            var start = self.PositionAt(parameter);
+            var local = Frame3D.At(start, self.TangentAt(parameter), planeFrame.ZDirection);
+            return ShapeBuilders.LineEdge(start + local.YDirection * length / 2, start - local.YDirection * length / 2);
         }
 
         /// <summary>
@@ -436,9 +441,8 @@ public static partial class Shape1DExtensions
         {
             if (self.IsEmpty)
                 throw new InvalidOperationException("An empty curve has no curvature comb.");
-            var pln = self.CommonPlane();
-            if (pln is null || !TopologyUtils.IsCloseB(Math.Abs(pln.ZDir.Z), 1.0, absTol: Constants.Tolerance))
-                throw new InvalidOperationException("A curvature comb needs a curve on Plane.XY.");
+            if (self.CommonPlane() is not { } pln || !TopologyUtils.IsCloseB(Math.Abs(pln.ZDirection.Z), 1.0, absTol: Constants.Tolerance))
+                throw new InvalidOperationException("A curvature comb needs a curve on Frame3D.XY.");
             // A closed curve's first and last tooth would be the same, so the last is left out
             bool endpoint = !self.IsClosed;
             var uValues = Enumerable.Range(0, count)
@@ -455,7 +459,7 @@ public static partial class Shape1DExtensions
                 kappas.Add(cross.Z >= 0 ? kappa : -kappa);
             }
             var maxKappa = Math.Max(Constants.Tolerance, kappas.Max(Math.Abs));
-            var size = self.Bounds().Size;
+            var size = self.BoxWithWarnings().Size;
             var tooth = maxToothSize ?? Math.Max(size.X, Math.Max(size.Y, size.Z)) / 10;
             var scale = tooth / maxKappa;
             var comb = new List<Edge>();
@@ -466,7 +470,7 @@ public static partial class Shape1DExtensions
                     continue;   // avoid tiny teeth
                 var onCurve = self.PositionAt(uValues[i]);
                 var kappaDir = tangents[i].Normalized().Cross(new Vector3D(0, 0, 1));
-                comb.Add(Edge.MakeLine(onCurve, onCurve + kappaDir * length));
+                comb.Add(ShapeBuilders.LineEdge(onCurve, onCurve + kappaDir * length));
             }
             return new ShapeList<Edge>(comb);
         }
@@ -481,14 +485,14 @@ public static partial class Shape1DExtensions
                 ? ShapeProjections.Project((Edge)self.AsShape(), face, dir)
                 : ShapeProjections.Project((Wire)self.AsShape(), face, dir);
             // A projection that meets nothing is no pieces
-            var pieces = projected.TryGetValue(out var wires) ? wires.Select(w => w.AsShape()).ToList() : [];
+            var pieces = projected.TryKeep(out var wires) ? wires.Select(w => w.AsShape()).ToList() : [];
             if (!closest)
                 return new ShapeList<IShape1D>(pieces.Select(p => TopoUtil.As1D(p)));
             IShape1D? best = null;
             double minDist = double.PositiveInfinity;
             foreach (var piece in pieces)
             {
-                var d = Failures.GetWarned(MeasureOperations.Distance(self.AsShape(), piece), () => "distance").Value;
+                var d = Failures.Get(MeasureOperations.Distance(self.AsShape(), piece), () => "distance").Value;
                 if (d < minDist)
                     (minDist, best) = (d, TopoUtil.As1D(piece));
             }
@@ -501,21 +505,21 @@ public static partial class Shape1DExtensions
         {
             other = other switch
             {
-                Point3D v => Vertex.Make(v),
-                Location l => Vertex.Make(l.Position),
-                Axis a => Edge.FromAxis(a),
+                Point3D v => Vertex.VertexAt(v),
+                Placement l => Vertex.VertexAt(l.Origin),
+                Axis3D a => ShapeBuilders.AxisEdge(a),
                 _ => other,
             };
             var results = new List<Shape>();
             // Trim infinite edges before OCCT operations
             if (other is Edge { IsInfinite: true } infinite)
             {
-                var box = self.Bounds(optimal: false);
-                other = infinite.TrimInfinite(box.Diagonal + (infinite.Center() - box.Center()).Magnitude);
+                var box = self.BoxWithWarnings(optimal: false);
+                other = infinite.TrimInfinite(box.Diagonal + (infinite.Center() - box.Center).Magnitude);
             }
             switch (other)
             {
-                case Plane plane:
+                case Frame3D plane:
                 {
                     // 1D + plane: a section with the plane's face
                     var face = FaceExtensions.FromTopoFace(ShapeExtensions.MakePlaneFace(plane));
@@ -526,7 +530,7 @@ public static partial class Shape1DExtensions
                 {
                     // 1D + 1D: the common part (collinear overlap) and the section (crossings)
                     results.AddRange(ShapeExtensions.BoolOpList([self.AsShape()], [line.AsShape()], BooleanKind.Common).Expand());
-                    results.AddRange(ShapeExtensions.BoolOpList([self.AsShape()], [line.AsShape()], BooleanKind.Section).OfType<Vertex>().Where(v => !v.IsEmpty).Upcast());
+                    results.AddRange(ShapeExtensions.BoolOpList([self.AsShape()], [line.AsShape()], BooleanKind.Section).OfType<Vertex>().Where(v => !v.IsEmpty).AsShapes());
                     break;
                 }
                 case Vertex vertex:
@@ -545,7 +549,7 @@ public static partial class Shape1DExtensions
 
 
 
-    private static FrameLaw Law(FrameMethod method) => method == FrameMethod.Frenet ? FrameLaw.Frenet : FrameLaw.CorrectedFrenet;
+    private static CurveFrameMode Law(CurveFrameMode method) => method == CurveFrameMode.Frenet ? CurveFrameMode.Frenet : CurveFrameMode.CorrectedFrenet;
 }
 
 /// <summary>The kernel's curve of an edge or a wire, for the code the two share (OCCT's adaptors, once).</summary>
@@ -564,18 +568,18 @@ internal sealed class ShapeCurve
 
     public Point3D Evaluate(double u) => _edge?.Evaluate(u) ?? _wire!.Evaluate(u);
 
-    public Vector3D DerivativeN(double u, int n) => _edge?.DerivativeN(u, n) ?? _wire!.DerivativeN(u, n);
+    public Vector3D DerivativeN(double u, int n) => _edge?.Derivative(u, n) ?? _wire!.Derivative(u, n);
 
     public double Length => _edge?.Length ?? _wire!.Length;
 
     public double LengthBetween(double u1, double u2) => _edge?.LengthBetween(u1, u2) ?? _wire!.LengthBetween(u1, u2);
 
     public double ParameterAtLength(double length, double from) =>
-        _edge?.ParameterAtLength(length, from) ?? _wire!.ParameterAtLength(length, from);
+        _edge?.ParameterAtLength(length, from).ValueOrFailure() ?? _wire!.ParameterAtLength(length, from).ValueOrFailure();
 
     public System.Collections.Immutable.ImmutableArray<double> Discretize(double deflection) =>
         _edge?.Discretize(deflection) ?? _wire!.Discretize(deflection);
 
-    public System.Collections.Immutable.ImmutableArray<CurveFrame> Frames(ReadOnlySpan<double> parameters, FrameLaw law) =>
+    public System.Collections.Immutable.ImmutableArray<CurveFrame> Frames(ReadOnlySpan<double> parameters, CurveFrameMode law) =>
         _edge is not null ? _edge.Frames(parameters, law) : _wire!.Frames(parameters, law);
 }

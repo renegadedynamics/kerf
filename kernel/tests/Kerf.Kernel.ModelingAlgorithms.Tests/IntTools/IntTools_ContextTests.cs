@@ -10,7 +10,7 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 using static Kerf.Topology.Containment;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
@@ -23,7 +23,7 @@ public class IntTools_ContextTests
 {
     private static string Bits(double theValue) => BitConverter.DoubleToInt64Bits(theValue).ToString("X16");
 
-    private static List<T> Sub<T>(in Shape theShape, ShapeType theType, Func<Shape, T> theCast)
+    private static List<T> Sub<T>(in Shape theShape, ShapeKind theType, Func<Shape, T> theCast)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -42,10 +42,10 @@ public class IntTools_ContextTests
     private static List<Func<IntersectionContext, string>> Queries(in Shape theShape, int theSeed, int theNbPerKind)
     {
         var aRandom = new Random(theSeed);
-        List<Face> aFaces = Sub(theShape, ShapeType.Face, s => ShapeCasts.Face(s));
-        List<Edge> anEdges = Sub(theShape, ShapeType.Edge, s => ShapeCasts.Edge(s)).Where(e => !Tool.Degenerated(e)).ToList();
-        List<Vertex> aVertices = Sub(theShape, ShapeType.Vertex, s => ShapeCasts.Vertex(s));
-        List<Solid> aSolids = Sub(theShape, ShapeType.Solid, s => ShapeCasts.Solid(s));
+        List<Face> aFaces = Sub(theShape, ShapeKind.Face, s => ShapeCasts.Face(s));
+        List<Edge> anEdges = Sub(theShape, ShapeKind.Edge, s => ShapeCasts.Edge(s)).Where(e => !Tool.Degenerated(e)).ToList();
+        List<Vertex> aVertices = Sub(theShape, ShapeKind.Vertex, s => ShapeCasts.Vertex(s));
+        List<Solid> aSolids = Sub(theShape, ShapeKind.Solid, s => ShapeCasts.Solid(s));
         var aQueries = new List<Func<IntersectionContext, string>>();
         double Noise(double theScale) => (aRandom.NextDouble() - 0.5) * theScale;
 
@@ -190,9 +190,9 @@ public class IntTools_ContextTests
     {
         Shape aBox = new MakeBox(2, 3, 4).Shape();
         var aContext = new IntersectionContext();
-        List<Vertex> aVs = Sub(aBox, ShapeType.Vertex, s => ShapeCasts.Vertex(s));
-        List<Edge> anEs = Sub(aBox, ShapeType.Edge, s => ShapeCasts.Edge(s));
-        List<Face> aFs = Sub(aBox, ShapeType.Face, s => ShapeCasts.Face(s));
+        List<Vertex> aVs = Sub(aBox, ShapeKind.Vertex, s => ShapeCasts.Vertex(s));
+        List<Edge> anEs = Sub(aBox, ShapeKind.Edge, s => ShapeCasts.Edge(s));
+        List<Face> aFs = Sub(aBox, ShapeKind.Face, s => ShapeCasts.Face(s));
         // A vertex of an edge is on it, at an end of its range
         Exploration.Vertices(anEs[0], out Vertex aV1, out _);
         double aT = -1, aTol = -1;
@@ -201,7 +201,7 @@ public class IntTools_ContextTests
         Assert.True(aT == f || aT == l);
         // A vertex of a face projects onto its boundary: -3 (ON is not IN)
         double u = 0, v = 0, aTolF = 0;
-        Vertex aVF = ShapeCasts.Vertex(new Explorer(aFs[0], ShapeType.Vertex).Current());
+        Vertex aVF = ShapeCasts.Vertex(new Explorer(aFs[0], ShapeKind.Vertex).Current());
         Assert.Equal(-3, aContext.ComputeVF(aVF, aFs[0], ref u, ref v, ref aTolF));
         // A vertex far from an edge: -4
         Vertex aFar = aVs.First(x => Tool.Pnt(x).DistanceTo(Tool.Pnt(aV1)) > 1);

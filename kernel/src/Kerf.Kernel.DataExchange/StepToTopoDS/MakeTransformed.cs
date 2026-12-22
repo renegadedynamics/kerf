@@ -55,7 +55,7 @@ internal sealed class MakeTransformed : ImportRoot
         CoordinateSystem ax3Targ = new CoordinateSystem(theTarg.Ax2());
 
         //  ne pas se tromper de sens !
-        _trsf = _trsf.WithTransformation(ax3Targ, ax3Orig);
+        _trsf = _trsf.WithChangeOfCoordinates(ax3Targ, ax3Orig);
         return true;
     }
 

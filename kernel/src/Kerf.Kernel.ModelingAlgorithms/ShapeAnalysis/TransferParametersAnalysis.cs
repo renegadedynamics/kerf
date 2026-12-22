@@ -61,7 +61,7 @@ internal class TransferParametersAnalysis : Transient
         _first = f;
         _last = l;
         Curve2D? curve2d = null;
-        if (!F.IsNull)
+        if (!F.IsDefault)
         { // process free edges
             sae.PCurve(e, F, out curve2d, out f2d, out l2d, false);
         }

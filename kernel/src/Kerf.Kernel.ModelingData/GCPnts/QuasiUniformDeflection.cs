@@ -221,14 +221,14 @@ internal sealed class QuasiUniformDeflection
         }
 
         // square length of chord
-        double norme = new Vector3D(pdeb, pdelta).SquareMagnitude;
+        double norme = new Vector3D(pdeb, pdelta).MagnitudeSquared;
         double fleche = 0.0;
         bool isFlecheOk = false;
         if (norme > eps && norme > 16.0 * deflection2)
         {
             // Evaluation of the deflection by interpolation. See IntWalk_IWalking::TestDeflection
-            double n1 = vdeb.SquareMagnitude;
-            double n2 = vdelta.SquareMagnitude;
+            double n1 = vdeb.MagnitudeSquared;
+            double n2 = vdelta.MagnitudeSquared;
             if (n1 > eps && n2 > eps)
             {
                 // square distance between ends of two normalized vectors [0; 4]
@@ -247,7 +247,7 @@ internal sealed class QuasiUniformDeflection
 
         Point3D pmid = new((pdeb.XYZ() + pdelta.XYZ()) * 0.5);
         Point3D pverif = Value(c, udeb + udelta * 0.5);
-        double flecheMidMid = pmid.SquareDistanceTo(pverif);
+        double flecheMidMid = pmid.DistanceSquaredTo(pverif);
 
         if (isFlecheOk)
         {
@@ -348,7 +348,7 @@ internal sealed class QuasiUniformDeflection
 
         Point3D pmid = new((pdeb.XYZ() + pdelta.XYZ()) * 0.5);
         Point3D pverif = Value(c, udeb + udelta * 0.5);
-        double fleche = pmid.SquareDistanceTo(pverif);
+        double fleche = pmid.DistanceSquaredTo(pverif);
         if (fleche < deflection2)
         {
             parameters.Append(udeb + udelta);
@@ -452,12 +452,12 @@ internal sealed class QuasiUniformDeflection
             case BSplineCurve:
             {
                 BSplineCurve3D bs = c.BSpline();
-                return (bs.PoleCount == 2) ? Linear : Curved;
+                return (bs.ControlPointCount == 2) ? Linear : Curved;
             }
             case BezierCurve:
             {
                 BezierCurve3D bz = c.Bezier();
-                return (bz.PoleCount == 2) ? Linear : Curved;
+                return (bz.ControlPointCount == 2) ? Linear : Curved;
             }
             default:
                 return Curved;
@@ -663,14 +663,14 @@ internal sealed class QuasiUniformDeflection
         }
 
         // square length of chord
-        double norme = new Vector3D(pdeb, pdelta).SquareMagnitude;
+        double norme = new Vector3D(pdeb, pdelta).MagnitudeSquared;
         double fleche = 0.0;
         bool isFlecheOk = false;
         if (norme > eps && norme > 16.0 * deflection2)
         {
             // Evaluation of the deflection by interpolation. See IntWalk_IWalking::TestDeflection
-            double n1 = vdeb.SquareMagnitude;
-            double n2 = vdelta.SquareMagnitude;
+            double n1 = vdeb.MagnitudeSquared;
+            double n2 = vdelta.MagnitudeSquared;
             if (n1 > eps && n2 > eps)
             {
                 // square distance between ends of two normalized vectors [0; 4]
@@ -689,7 +689,7 @@ internal sealed class QuasiUniformDeflection
 
         Point3D pmid = new((pdeb.XYZ() + pdelta.XYZ()) * 0.5);
         Point3D pverif = Value(c, udeb + udelta * 0.5);
-        double flecheMidMid = pmid.SquareDistanceTo(pverif);
+        double flecheMidMid = pmid.DistanceSquaredTo(pverif);
 
         if (isFlecheOk)
         {
@@ -790,7 +790,7 @@ internal sealed class QuasiUniformDeflection
 
         Point3D pmid = new((pdeb.XYZ() + pdelta.XYZ()) * 0.5);
         Point3D pverif = Value(c, udeb + udelta * 0.5);
-        double fleche = pmid.SquareDistanceTo(pverif);
+        double fleche = pmid.DistanceSquaredTo(pverif);
         if (fleche < deflection2)
         {
             parameters.Append(udeb + udelta);
@@ -894,12 +894,12 @@ internal sealed class QuasiUniformDeflection
             case BSplineCurve:
             {
                 BSplineCurve2D bs = c.BSpline();
-                return (bs.PoleCount == 2) ? Linear : Curved;
+                return (bs.ControlPointCount == 2) ? Linear : Curved;
             }
             case BezierCurve:
             {
                 BezierCurve2D bz = c.Bezier();
-                return (bz.PoleCount == 2) ? Linear : Curved;
+                return (bz.ControlPointCount == 2) ? Linear : Curved;
             }
             default:
                 return Curved;

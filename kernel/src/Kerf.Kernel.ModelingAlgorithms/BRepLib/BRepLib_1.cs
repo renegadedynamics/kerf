@@ -40,7 +40,7 @@ internal static partial class BrepLibrary
         }
         Point3D p = curve.Value(startU);
         double sqTol = tol * tol;
-        if (p.SquareDistanceTo(vertPnt) > sqTol)
+        if (p.DistanceSquaredTo(vertPnt) > sqTol)
         {
             // the vertex does not cover the corresponding to this vertex end of the curve
             return false;
@@ -90,7 +90,7 @@ internal static partial class BrepLibrary
                 // step is too big and we go out of bounds,
                 // check if the opposite bound is outside
                 p = curve.Value(endU);
-                isOut = (p.SquareDistanceTo(vertPnt) > sqTol);
+                isOut = (p.DistanceSquaredTo(vertPnt) > sqTol);
                 if (!isOut)
                 {
                     // all range is inside sphere
@@ -106,8 +106,8 @@ internal static partial class BrepLibrary
                 {
                     // cycle to go out of local singularity
                     curve.D1(uOut, out p, out Vector3D d1);
-                    isOut = (p.SquareDistanceTo(vertPnt) > sqTol);
-                    if (!isOut && d1.SquareMagnitude < d1Mag)
+                    isOut = (p.DistanceSquaredTo(vertPnt) > sqTol);
+                    if (!isOut && d1.MagnitudeSquared < d1Mag)
                     {
                         stepLocal *= 2.0;
                         uOut += stepLocal;
@@ -119,7 +119,7 @@ internal static partial class BrepLibrary
                         // went out of range, so check if the end point has out state
                         uOut = endU;
                         p = curve.Value(uOut);
-                        isOut = (p.SquareDistanceTo(vertPnt) > sqTol);
+                        isOut = (p.DistanceSquaredTo(vertPnt) > sqTol);
                         if (!isOut)
                         {
                             // all range is inside sphere
@@ -135,7 +135,7 @@ internal static partial class BrepLibrary
             }
             if (!isOut)
             {
-                isOut = (p.SquareDistanceTo(vertPnt) > sqTol);
+                isOut = (p.DistanceSquaredTo(vertPnt) > sqTol);
             }
         }
 
@@ -146,7 +146,7 @@ internal static partial class BrepLibrary
         {
             double midU = (uIn + uOut) * 0.5;
             p = curve.Value(midU);
-            isOut = (p.SquareDistanceTo(vertPnt) > sqTol);
+            isOut = (p.DistanceSquaredTo(vertPnt) > sqTol);
             if (isOut)
             {
                 uOut = midU;
@@ -267,7 +267,7 @@ internal static partial class BrepLibrary
         var pntV = new Point3D[] { new(), new() };
         for (int i = 0; i < 2; i++)
         {
-            if (!v[i].IsNull)
+            if (!v[i].IsDefault)
             {
                 tolV[i] += Tool.Tolerance(v[i]);
                 pntV[i] = Tool.Pnt(v[i]);
@@ -315,7 +315,7 @@ internal static partial class BrepLibrary
         foreach (Shape s in le)
         {
             Edge e = ShapeCasts.Edge(s);
-            if (!e.IsNull)
+            if (!e.IsDefault)
             {
                 BuildPCurveForEdgeOnPlane(e, f);
             }

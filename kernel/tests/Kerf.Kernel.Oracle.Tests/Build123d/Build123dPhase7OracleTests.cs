@@ -331,7 +331,7 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
 
     private string Text(N.TopoDS_Shape? theShape) => theShape is null || theShape.IsNull() ? "" : myRun.NativeText(theShape);
 
-    private string Text(Shape? theShape) => theShape is not Shape aS || aS.IsNull ? "" : myRun.PortText(aS);
+    private string Text(Shape? theShape) => theShape is not Shape aS || aS.IsDefault ? "" : myRun.PortText(aS);
 
     // ---------------------------------------------------------------------------------------------------------------
     // One call
@@ -357,7 +357,7 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
         {
             aTally.Differences.Add($"{aWhat}: the port changed its frozen operands");
         }
-        if (aP.Result is Shape aPR && !aPR.IsNull && !aPR.TShape()!.IsFrozen)
+        if (aP.Result is Shape aPR && !aPR.IsDefault && !aPR.TShape()!.IsFrozen)
         {
             aTally.Differences.Add($"{aWhat}: the port's result isn't frozen");
         }
@@ -373,7 +373,7 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
         // in a known item the history is compared (with its snapshot) where the port gave a result: past its divergence
         // native's result is a stand-in, which mustn't decide what is pinned (decision 2994); native is still asked as recorded
         bool isNativeNull = aN.Result is null || aN.Result.IsNull();
-        if (Tape.IsPortOnly ? aP.Result is not Shape { IsNull: false } : isNativeNull)
+        if (Tape.IsPortOnly ? aP.Result is not Shape { IsDefault: false } : isNativeNull)
         {
             aTally.NullAfterSuccess++;
         }
@@ -776,7 +776,7 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
         }
     }
 
-    private static Shape PFirst(in Shape theShape, ShapeType theType) => new Explorer(theShape, theType).Current();
+    private static Shape PFirst(in Shape theShape, ShapeKind theType) => new Explorer(theShape, theType).Current();
 
     private static List<Shape> PChildren(in Shape theShape)
     {
@@ -802,7 +802,7 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
     private static Shape PForward(in Shape theShape)
     {
         Shape aSolid = theShape;
-        if (theShape.Type == ShapeType.Solid)
+        if (theShape.Type == ShapeKind.Solid)
         {
             var aFlags = new List<Orientation> { theShape.Orientation };
             aFlags.AddRange(PChildren(theShape).Select(s => s.Orientation));
@@ -837,8 +837,8 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
             {
                 case P7Post.HollowSolid:
                 {
-                    Shell aShell1 = ShapeCasts.Shell(PFirst(theOps[0], ShapeType.Shell));
-                    Shell aShell2 = ShapeCasts.Shell(PFirst(theOps[1], ShapeType.Shell));
+                    Shell aShell1 = ShapeCasts.Shell(PFirst(theOps[0], ShapeKind.Shell));
+                    Shell aShell2 = ShapeCasts.Shell(PFirst(theOps[1], ShapeKind.Shell));
                     var aMaker = theCall.Args.Value > 0 ? new MakeSolid(aShell1, aShell2) : new MakeSolid(aShell2, aShell1);
                     return (null, "", PFix(aMaker.Shape()));
                 }

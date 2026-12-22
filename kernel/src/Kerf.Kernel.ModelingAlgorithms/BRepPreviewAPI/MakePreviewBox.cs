@@ -25,7 +25,7 @@ internal class MakePreviewBox : MakeBox
     /// <summary>Creates a preview depending on point values.</summary>
     public override void Build(ProgressRange range = default)
     {
-        Point3D location = _wedge.Axes().Location;
+        Point3D location = _wedge.Axes().Origin;
 
         Point3D firstPoint = new(location.X, location.Y, location.Z);
         Point3D secondPoint = new(location.X + _wedge.GetXMax(),
@@ -75,7 +75,7 @@ internal class MakePreviewBox : MakeBox
             MakeRectangle(pnt1, pnt2, pnt3, pnt4);
         }
 
-        if (!_shape.IsNull)
+        if (!_shape.IsDefault)
         {
             Done();
             return;

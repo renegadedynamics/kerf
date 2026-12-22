@@ -24,7 +24,7 @@ public class Draft_InfoLawsTests
 
     private static IEnumerable<Face> Faces(Shape theShape)
     {
-        for (var anExp = new Explorer(theShape, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theShape, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             yield return ShapeCasts.Face(anExp.Current());
         }
@@ -47,13 +47,13 @@ public class Draft_InfoLawsTests
         Assert.False(anInfo.NewGeometry());
         Assert.False(anInfo.IsTangent(out _));
         Assert.Equal(0, anInfo.Tolerance());
-        Assert.True(anInfo.FirstFace().IsNull);
+        Assert.True(anInfo.FirstFace().IsDefault);
 
         Face[] aBox = [.. Faces(new MakeBox(10, 10, 10).Shape())];
         Face aLoose = Bare(new PlaneSurface(new Point3D(0, 0, 0), Up), 1.0e-3);
         anInfo.Add(aBox[0]);
         anInfo.Add(aBox[0]); // the same face again is not a second
-        Assert.True(anInfo.SecondFace().IsNull);
+        Assert.True(anInfo.SecondFace().IsDefault);
         anInfo.Add(aLoose);
         anInfo.Add(aBox[1]); // a third is not kept
         Assert.True(anInfo.FirstFace().IsSame(aBox[0]));
@@ -83,7 +83,7 @@ public class Draft_InfoLawsTests
         var aTrimmed = new DraftFaceInfo(new TrimmedSurface(aPlane, 0, 1, 0, 1), true);
         Assert.True(aTrimmed.NewGeometry());
         Assert.IsType<PlaneSurface>(aTrimmed.Geometry()); // the trimmed surface's copy of its basis, as OCCT keeps
-        Assert.True(((PlaneSurface)aTrimmed.Geometry()!).Plane.Axis.Direction.IsEqual(Up, 1.0e-15));
+        Assert.True(((PlaneSurface)aTrimmed.Geometry()!).Plane.Axis.Direction.IsNear(Up, Angle.FromRadians(1.0e-15)));
     }
 
     [Fact]

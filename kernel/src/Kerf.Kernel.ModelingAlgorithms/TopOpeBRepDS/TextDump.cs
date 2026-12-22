@@ -99,9 +99,9 @@ internal static class TextDump
             for (int t = 0; t < 9; t++)
             {
                 _inMaps[t] = new IndexedSet<Shape>(ShapeHasher.Instance);
-                if (t < 8 && !input.IsNull)
+                if (t < 8 && !input.IsDefault)
                 {
-                    Exploration.MapShapes(input, (ShapeType)t, _inMaps[t]);
+                    Exploration.MapShapes(input, (ShapeKind)t, _inMaps[t]);
                 }
             }
         }
@@ -110,7 +110,7 @@ internal static class TextDump
 
         private string ShapeRef(in Shape S)
         {
-            if (S.IsNull)
+            if (S.IsDefault)
             {
                 return "null";
             }
@@ -121,7 +121,7 @@ internal static class TextDump
                 return s + " in " + I(k);
             }
             s += " new";
-            if (S.Type == ShapeType.Vertex)
+            if (S.Type == ShapeKind.Vertex)
             {
                 Point3D p = Tool.Pnt(ShapeCasts.Vertex(S));
                 s += " " + R(p.X) + " " + R(p.Y) + " " + R(p.Z);
@@ -345,7 +345,7 @@ internal static class TextDump
 
             // the new surfaces of faces: the input's faces in order, then the data structure's other faces
             List<Shape> faces = [];
-            IndexedSet<Shape> inFaces = _inMaps[(int)ShapeType.Face];
+            IndexedSet<Shape> inFaces = _inMaps[(int)ShapeKind.Face];
             for (int k = 0; k < inFaces.Count; k++)
             {
                 faces.Add(inFaces[k]);
@@ -353,7 +353,7 @@ internal static class TextDump
             for (int i = 1; i <= nS; i++)
             {
                 Shape s = _ds.Shape(i, false);
-                if (s.Type == ShapeType.Face && !inFaces.Contains(s))
+                if (s.Type == ShapeKind.Face && !inFaces.Contains(s))
                 {
                     faces.Add(s);
                 }
@@ -412,9 +412,9 @@ internal static class TextDump
             for (int t = 0; t < 9; t++)
             {
                 _inMaps[t] = new IndexedSet<Shape>(ShapeHasher.Instance);
-                if (t < 8 && !input.IsNull)
+                if (t < 8 && !input.IsDefault)
                 {
-                    Exploration.MapShapes(input, (ShapeType)t, _inMaps[t]);
+                    Exploration.MapShapes(input, (ShapeKind)t, _inMaps[t]);
                 }
             }
         }
@@ -521,7 +521,7 @@ internal static class TextDump
             string cls = t[2];
             string[] st = t[3].Split('/'), sh = t[4].Split('/'), ix = t[5].Split('/');
             DsTransition T = new((Containment)Index(StateNames, st[0]), (Containment)Index(StateNames, st[1]),
-                                            (ShapeType)Index(TypeNames, sh[0]), (ShapeType)Index(TypeNames, sh[1]));
+                                            (ShapeKind)Index(TypeNames, sh[0]), (ShapeKind)Index(TypeNames, sh[1]));
             T.IndexBefore(Int(ix[0]));
             T.IndexAfter(Int(ix[1]));
             DsKind sk = (DsKind)Index(KindNames, t[6]);

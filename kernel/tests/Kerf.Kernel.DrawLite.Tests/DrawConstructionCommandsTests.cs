@@ -33,7 +33,7 @@ public class DrawConstructionCommandsTests
 
     private static string Error(DrawInterpreter theDI, string theScript) => Assert.ThrowsAny<DrawException>(() => theDI.Eval(theScript)).Reason;
 
-    private static int Count(in Shape theShape, ShapeType theType)
+    private static int Count(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -54,7 +54,7 @@ public class DrawConstructionCommandsTests
         Assert.Equal(new Point3D(3, 4, 0), Tool.Pnt(ShapeCasts.Vertex(i.GetShape("v2"))));
         Edge e = ShapeCasts.Edge(i.GetShape("e"));
         Assert.Equal(5.0, Tool.Curve(e, out double f, out double l)!.Value(l).DistanceTo(new Point3D()) - f, 12);
-        Assert.Equal(1, Count(i.GetShape("pv"), ShapeType.Edge));
+        Assert.Equal(1, Count(i.GetShape("pv"), ShapeKind.Edge));
 
         // vertex on an edge's curve, at a point
         i.Eval("vertex v3 2.5 e; point p 1 2 3; vertex v4 p");
@@ -66,17 +66,17 @@ public class DrawConstructionCommandsTests
 
         i.Eval("polyline p 0 0 0 1 0 0 1 1 0 0 1 0 0 0 0");
         Shape p = i.GetShape("p");
-        Assert.Equal(ShapeType.Wire, p.Type);
-        Assert.Equal(4, Count(p, ShapeType.Edge));
-        Assert.Equal(4, Count(p, ShapeType.Vertex));
+        Assert.Equal(ShapeKind.Wire, p.Type);
+        Assert.Equal(4, Count(p, ShapeKind.Edge));
+        Assert.Equal(4, Count(p, ShapeKind.Vertex));
         Assert.Equal("", Error(i, "polyline q 0 0 0 1 0"));
 
         // wire: sorted edges, -unsorted, the errors in the result
         i.Eval("vertex a 0 0 0; vertex b 1 0 0; vertex c 1 1 0; vertex d 5 5 5; edge e1 a b; edge e2 b c; edge e3 c d; edge far d a");
         i.Eval("wire w e1 e2 e3");
-        Assert.Equal(3, Count(i.GetShape("w"), ShapeType.Edge));
+        Assert.Equal(3, Count(i.GetShape("w"), ShapeKind.Edge));
         i.Eval("wire wu -unsorted e3 e1 e2");
-        Assert.Equal(3, Count(i.GetShape("wu"), ShapeType.Edge));
+        Assert.Equal(3, Count(i.GetShape("wu"), ShapeKind.Edge));
         i.Eval("line l 0 5 0 1 0 0; mkedge el l 0 1");
         Assert.Equal("Wire not done with an error:\nBRepBuilderAPI_DisconnectedWire\n", i.Eval("wire bad e1 el"));
         Assert.Equal("0", i.Eval("isdraw bad"));
@@ -104,7 +104,7 @@ public class DrawConstructionCommandsTests
         Tool.CurveOnSurface(ShapeCasts.Edge(i.GetShape("s2")), out Curve2D? aC, out Surface? aS, out _, out _, out _);
         Assert.NotNull(aC);
         Assert.IsType<CylindricalSurface>(aS);
-        Assert.Equal(ShapeType.Edge, i.GetShape("p2").Type);
+        Assert.Equal(ShapeKind.Edge, i.GetShape("p2").Type);
 
         Assert.Equal("nothing is not a curve or polygon 3d\n", Error(i, "mkedge x nothing"));
         Assert.Equal("", Error(i, "mkedge x l 1 2 3"));
@@ -146,16 +146,16 @@ public class DrawConstructionCommandsTests
     {
         (DrawInterpreter i, StringWriter o) = Load();
         i.Eval("plane pl; mkface f pl 0 1 0 2; mkshell sh pl 0 1 0 2; mksurface s f");
-        Assert.Equal(ShapeType.Face, i.GetShape("f").Type);
-        Assert.Equal(ShapeType.Shell, i.GetShape("sh").Type);
+        Assert.Equal(ShapeKind.Face, i.GetShape("f").Type);
+        Assert.Equal(ShapeKind.Shell, i.GetShape("sh").Type);
         BrepTools.UVBounds(ShapeCasts.Face(i.GetShape("f")), out double u1, out double u2, out double v1, out double v2);
         Assert.Equal((0.0, 1.0, 0.0, 2.0), (u1, u2, v1, v2));
         Assert.IsType<PlaneSurface>(((DrawGeometry)i.GetDrawable("s")!).Geometry);
 
         // a face bounded by a wire, an infinite face, a shell of a whole sphere
         i.Eval("polyline w 0 0 0 1 0 0 1 1 0 0 1 0 0 0 0; mkface fw pl w; mkface fi pl; sphere sp 1; mkshell ss sp");
-        Assert.Equal(1, Count(i.GetShape("fw"), ShapeType.Wire));
-        Assert.Equal(ShapeType.Shell, i.GetShape("ss").Type);
+        Assert.Equal(1, Count(i.GetShape("fw"), ShapeKind.Wire));
+        Assert.Equal(ShapeKind.Shell, i.GetShape("ss").Type);
         Assert.Equal("", Error(i, "mkface x nothing"));
         Assert.Equal("nothing is not a surface\n", o.ToString());
 
@@ -176,16 +176,16 @@ public class DrawConstructionCommandsTests
         // a 2 x 1 rectangle closed by the last segment
         i.Eval("profile r X 2 Y 1 X -2");
         Shape r = i.GetShape("r");
-        Assert.Equal(ShapeType.Face, r.Type);
-        Assert.Equal(4, Count(r, ShapeType.Edge));
+        Assert.Equal(ShapeKind.Face, r.Type);
+        Assert.Equal(4, Count(r, ShapeKind.Edge));
         var aProps = new Properties();
         MassPropertiesBuilder.SurfaceProperties(r, aProps);
         Assert.Equal(2.0, aProps.Mass(), 12);
 
         // an open wire raised to z = 1; an arc; the codes' errors
         i.Eval("profile w O 0 0 1 X 1 Y 1 WW");
-        Assert.Equal(ShapeType.Wire, i.GetShape("w").Type);
-        Assert.Equal(2, Count(i.GetShape("w"), ShapeType.Edge));
+        Assert.Equal(ShapeKind.Wire, i.GetShape("w").Type);
+        Assert.Equal(2, Count(i.GetShape("w"), ShapeKind.Edge));
         i.Eval("profile c F 1 0 C 1 180 X -2");
         aProps = new Properties();
         MassPropertiesBuilder.SurfaceProperties(i.GetShape("c"), aProps);
@@ -206,7 +206,7 @@ public class DrawConstructionCommandsTests
         i.Eval("vertex v1 0 0 0; vertex v2 3 4 0");
         Assert.Equal("\"distmini\" command returns:\nd_val d \nOutput is complete.\n", i.Eval("distmini d v1 v2"));
         Assert.Equal(5.0, Number(i, "d_val"));
-        Assert.Equal(ShapeType.Edge, i.GetShape("d").Type);
+        Assert.Equal(ShapeKind.Edge, i.GetShape("d").Type);
 
         // two parallel segments: the two ends are solutions; touching shapes give vertices
         i.Eval("line l 0 0 0 1 0 0; line l2 0 1 0 1 0 0; mkedge e1 l 0 1; mkedge e2 l2 0 1");
@@ -215,7 +215,7 @@ public class DrawConstructionCommandsTests
         i.Eval("vertex m 0.5 0 0");
         i.Eval("distmini t e1 m");
         Assert.Equal(0.0, Number(i, "t_val"));
-        Assert.Equal(ShapeType.Vertex, i.GetShape("t").Type);
+        Assert.Equal(ShapeKind.Vertex, i.GetShape("t").Type);
 
         Assert.Equal("Syntax error at '-bad'", Error(i, "distmini y e1 e2 -BAD"));
         Assert.Equal("", Error(i, "distmini y e1"));
@@ -236,7 +236,7 @@ public class DrawConstructionCommandsTests
 
         i.Eval($"restore {DataOcc}/solid.brep s");
         Assert.Equal("Compound of overlapped sub-faces: s_overlapped\n", i.Eval("selfintersect s"));
-        Assert.Equal(ShapeType.Compound, i.GetShape("s_overlapped").Type);
+        Assert.Equal(ShapeKind.Compound, i.GetShape("s_overlapped").Type);
     }
 
     [Fact]
@@ -249,7 +249,7 @@ public class DrawConstructionCommandsTests
         i.Eval("nurbsconvert n s; scalexyz sc s 1 2 3; deform df s 1 2 3");
         foreach (string aName in new[] { "n", "sc", "df" })
         {
-            Assert.Equal(Count(s, ShapeType.Face), Count(i.GetShape(aName), ShapeType.Face));
+            Assert.Equal(Count(s, ShapeKind.Face), Count(i.GetShape(aName), ShapeKind.Face));
         }
 
         Assert.Equal("", Error(i, "nurbsconvert n"));
@@ -261,7 +261,7 @@ public class DrawConstructionCommandsTests
         Assert.True(i.GetShape("s").IsSame(s));
         i.Eval("sameparameter s; updatetolerance s 1; encoderegularity s 5; solidorientation s");
         Assert.False(i.GetShape("s").IsSame(s));
-        Assert.Equal(Count(s, ShapeType.Edge), Count(i.GetShape("s"), ShapeType.Edge));
+        Assert.Equal(Count(s, ShapeKind.Edge), Count(i.GetShape("s"), ShapeKind.Edge));
         Assert.StartsWith("Use sameparameter [result] shape [toler]\n", Error(i, "sameparameter"), StringComparison.Ordinal);
 
         // compare, issubshape, wexplo, findplane
@@ -273,7 +273,7 @@ public class DrawConstructionCommandsTests
         Assert.Equal("null shapes\n", i.Eval("issubshape nothing s"));
 
         i.Eval("polyline w 0 0 0 1 0 0 1 1 0 0 1 0 0 0 0; wexplo w");
-        Assert.Equal(ShapeType.Edge, i.GetShape("WEDGE_4").Type);
+        Assert.Equal(ShapeKind.Edge, i.GetShape("WEDGE_4").Type);
         Assert.Equal(" a plane is found \n", i.Eval("findplane w pl"));
         Assert.IsType<PlaneSurface>(((DrawGeometry)i.GetDrawable("pl")!).Geometry);
     }
@@ -323,7 +323,7 @@ public class DrawConstructionCommandsTests
         (DrawInterpreter i, _) = Load();
         i.Eval("line l 0 0 0 1 0 0; point p 1 2 3; circle c 0 0 0 1; point q 1 2");
         Assert.Equal("l p ", i.Eval("translate l p 0 0 5"));
-        Assert.Equal(new Point3D(0, 0, 5), ((LineCurve3D)((DrawGeometry)i.GetDrawable("l")!).Geometry).Line.Location);
+        Assert.Equal(new Point3D(0, 0, 5), ((LineCurve3D)((DrawGeometry)i.GetDrawable("l")!).Geometry).Line.Origin);
         Assert.Equal(new Point3D(1, 2, 8), (Point3D)((DrawGeometry)i.GetDrawable("p")!).Geometry);
 
         // pmirror and pscale leave the point's coordinates in the list of names, as OCCT does

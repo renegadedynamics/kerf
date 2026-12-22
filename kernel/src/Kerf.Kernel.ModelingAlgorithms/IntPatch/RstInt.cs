@@ -275,11 +275,11 @@ internal static class RstInt
                 return (false);
             }
             otherSurf.D1(p2d.X, p2d.Y, out Point3D ptbid, out Vector3D d1u, out Vector3D d1v);
-            if (ptbid.SquareDistanceTo(ptsom) > tol2)
+            if (ptbid.DistanceSquaredTo(ptsom) > tol2)
             {
                 return false;
             }
-            tgl = Vector3D.LinearForm(d2d.X, d1u, d2d.Y, d1v);
+            tgl = Vector3D.LinearCombination(d2d.X, d1u, d2d.Y, d1v);
             return (true);
         }
 
@@ -327,7 +327,7 @@ internal static class RstInt
                 Point3D p1, p2;
                 p1 = wlin.Point(inf[@is]).Value();
                 v1 = new Vector3D(ptsom, p1);
-                norm1 = v1.SquareMagnitude;
+                norm1 = v1.MagnitudeSquared;
                 double normmin = tol2;
                 int ibest = 0;
                 if (norm1 <= normmin)
@@ -339,7 +339,7 @@ internal static class RstInt
                 {
                     p2 = wlin.Point(i).Value();
                     v2 = new Vector3D(ptsom, p2);
-                    norm2 = v2.SquareMagnitude;
+                    norm2 = v2.MagnitudeSquared;
                     if (v1.Dot(v2) < 0.0)
                     {
                         param = (double)(i - 1) + 1.0 / (1.0 + Math.Sqrt(norm2 / norm1));
@@ -549,7 +549,7 @@ internal static class RstInt
 
                     bpLin.Get(out double aXmin, out double aYmin, out double aXmax, out double aYmax);
                     Line2D lin = arc.Line();
-                    Point2D loc = lin.Location;
+                    Point2D loc = lin.Origin;
                     Direction2D dir = lin.Direction;
 
                     // Here, we consider rectangular axis-aligned domain only.
@@ -704,7 +704,7 @@ internal static class RstInt
                             // if (anOldPnt.SquareDistance(aNewPnt) < Precision::SquareConfusion())
                             double tolConf = Max(global::Kerf.Engine.Foundation.Precision.Confusion(), edgeTol);
 
-                            if (oldPnt.SquareDistanceTo(newPnt) < tolConf * tolConf)
+                            if (oldPnt.DistanceSquaredTo(newPnt) < tolConf * tolConf)
                             {
                                 u2 = u;
                                 v2 = v;
@@ -900,9 +900,9 @@ internal static class RstInt
                                 }
 
                                 surf.D1(u1, v1, out _, out Vector3D d1u, out Vector3D d1v);
-                                tgrst = Vector3D.LinearForm(d2d.X, d1u, d2d.Y, d1v);
+                                tgrst = Vector3D.LinearCombination(d2d.X, d1u, d2d.Y, d1v);
 
-                                normsurf = d1u.Crossed(d1v);
+                                normsurf = d1u.Cross(d1v);
                                 if (normsurf.Magnitude < Constants.Resolution())
                                 {
                                     transline.SetValue(true, WalkingTypeTrans.Undecided);

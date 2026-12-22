@@ -34,7 +34,7 @@ internal sealed class SweepingTool
 
     public Shape Shape(int anIndex) => _map[anIndex - 1];
 
-    public ShapeType Type(in Shape aShape) => aShape.Type;
+    public ShapeKind Type(in Shape aShape) => aShape.Type;
 
     public Orientation Orientation(in Shape aShape) => aShape.Orientation;
 

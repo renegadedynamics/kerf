@@ -109,7 +109,7 @@ internal class ExtPC2d
         else
         {
             _pf = Curve2dTool.Value(_c!, _myuinf);
-            _mydist1 = p.SquareDistanceTo(_pf);
+            _mydist1 = p.DistanceSquaredTo(_pf);
         }
 
         if (global::Kerf.Engine.Foundation.Precision.IsInfinite(_myusup))
@@ -119,7 +119,7 @@ internal class ExtPC2d
         else
         {
             _pl = Curve2dTool.Value(_c!, _myusup);
-            _mydist2 = p.SquareDistanceTo(_pl);
+            _mydist2 = p.DistanceSquaredTo(_pl);
         }
 
         Curve2DAdaptorBase curve = _c!;
@@ -155,7 +155,7 @@ internal class ExtPC2d
             {
                 _myintuinf = _myuinf;
                 _myintusup = _myusup;
-                _mysample = (Curve2dTool.Bezier(curve)).PoleCount * 2;
+                _mysample = (Curve2dTool.Bezier(curve)).ControlPointCount * 2;
                 _extPC.Initialize(curve);
                 IntervalPerform(p);
                 return;
@@ -241,7 +241,7 @@ internal class ExtPC2d
                         double val2 = v.Dot(base2);
                         if (idx == firstUsedKnot)
                         {
-                            min1 = p.SquareDistanceTo(p1);
+                            min1 = p.DistanceSquaredTo(p1);
                         }
                         else
                         {
@@ -253,7 +253,7 @@ internal class ExtPC2d
                                 pmin = p1;
                             }
                         }
-                        min2 = p.SquareDistanceTo(p2);
+                        min2 = p.DistanceSquaredTo(p2);
                         double minSqDist = Min(min1, min2);
                         double minDer = Min(Math.Abs(val1), Math.Abs(val2));
                         if (!(global::Kerf.Engine.Foundation.Precision.IsInfinite(val1) || global::Kerf.Engine.Foundation.Precision.IsInfinite(val2)))
@@ -307,12 +307,12 @@ internal class ExtPC2d
                         for (int pntIdx = 0; pntIdx < _mysample; pntIdx++)
                         {
                             double currentParam = f + step * pntIdx;
-                            val[valIdx] = Curve2dTool.Value(curve, currentParam).SquareDistanceTo(p);
+                            val[valIdx] = Curve2dTool.Value(curve, currentParam).DistanceSquaredTo(p);
                             param[valIdx] = currentParam;
                             valIdx++;
                         }
                     }
-                    val[valIdx] = Curve2dTool.Value(curve, _myusup).SquareDistanceTo(p);
+                    val[valIdx] = Curve2dTool.Value(curve, _myusup).DistanceSquaredTo(p);
                     param[valIdx] = _myusup;
 
                     _extPC.Initialize(curve);
@@ -447,10 +447,10 @@ internal class ExtPC2d
                     if (i != 1)
                     {
                         Curve2dTool.D1(curve, _myintuinf, out pp, out v1);
-                        s1 = (new Vector2D(p, pp)) * v1;
+                        s1 = (new Vector2D(p, pp)).Dot(v1);
                         if (s1 * s2 < 0.0)
                         {
-                            _sqDist.Append(pp.SquareDistanceTo(p));
+                            _sqDist.Append(pp.DistanceSquaredTo(p));
                             _myismin.Append((s1 < 0.0));
                             _mypoint.Append(new POnCurv2d(_myintuinf, pp));
                         }
@@ -458,7 +458,7 @@ internal class ExtPC2d
                     if (i != n)
                     {
                         Curve2dTool.D1(curve, _myintusup, out pp, out v1);
-                        s2 = (new Vector2D(p, pp)) * v1;
+                        s2 = (new Vector2D(p, pp)).Dot(v1);
                     }
 
                     IntervalPerform(p);

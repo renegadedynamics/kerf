@@ -523,9 +523,9 @@ internal class IntPolyPolyGen<TheCurve, TheCurveTool, TheProjPCur> : Intersectio
 
             TheCurveTool.D0(c1, polyUInf, out p1);
             TheCurveTool.D0(c1, polyVInf, out p2);
-            double distmemesens = p1.SquareDistanceTo(p2);
+            double distmemesens = p1.DistanceSquaredTo(p2);
             TheCurveTool.D0(c1, polyVSup, out p2);
-            double distdiffsens = p1.SquareDistanceTo(p2);
+            double distdiffsens = p1.DistanceSquaredTo(p2);
             if (distmemesens > distdiffsens)
             {
                 double qwerty = polyVInf;
@@ -1160,9 +1160,9 @@ internal class IntPolyPolyGen<TheCurve, TheCurveTool, TheProjPCur> : Intersectio
 
             TheCurveTool.D0(c1, polyUInf, out p1);
             TheCurveTool.D0(c2, polyVInf, out p2);
-            double distmemesens = p1.SquareDistanceTo(p2);
+            double distmemesens = p1.DistanceSquaredTo(p2);
             TheCurveTool.D0(c2, polyVSup, out p2);
-            double distdiffsens = p1.SquareDistanceTo(p2);
+            double distdiffsens = p1.DistanceSquaredTo(p2);
             if (distmemesens > distdiffsens)
             {
                 double qwerty = polyVInf;
@@ -1374,8 +1374,8 @@ internal class IntPolyPolyGen<TheCurve, TheCurveTool, TheProjPCur> : Intersectio
             return;
         }
         //
-        bool isSmall1 = (t1l - t1f) <= pTol1 || p1f.SquareDistanceTo(p1l) / 4.0 <= tol2;
-        bool isSmall2 = (t2l - t2f) <= pTol2 || p2f.SquareDistanceTo(p2l) / 4.0 <= tol2;
+        bool isSmall1 = (t1l - t1f) <= pTol1 || p1f.DistanceSquaredTo(p1l) / 4.0 <= tol2;
+        bool isSmall2 = (t2l - t2f) <= pTol2 || p2f.DistanceSquaredTo(p2l) / 4.0 <= tol2;
 
         if ((isSmall1 && isSmall2) || (count > maxCount))
         {

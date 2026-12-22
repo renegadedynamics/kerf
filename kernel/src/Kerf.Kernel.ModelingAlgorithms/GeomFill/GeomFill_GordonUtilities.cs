@@ -344,8 +344,8 @@ internal static class GordonUtilities
     internal static bool AppendLinearSegmentContact(BSplineCurve3D profile, BSplineCurve3D guide,
                                                     double tolerance, ContactSet contacts)
     {
-        if (profile.Degree != 1 || guide.Degree != 1 || profile.PoleCount != 2
-            || guide.PoleCount != 2)
+        if (profile.Degree != 1 || guide.Degree != 1 || profile.ControlPointCount != 2
+            || guide.ControlPointCount != 2)
         {
             return false;
         }
@@ -1124,7 +1124,7 @@ internal static class GordonUtilities
         NCollection_Array1<double> newKnots = ToOneBasedArrayView(newKnotValues);
         NCollection_Array1<int> newMults = ToOneBasedArrayView(newKnotMults);
         int nbNewPoles = global::Kerf.Engine.Geometry.Splines.BSplCLib.NbPoles(degree, false, newMults);
-        NCollection_Array1<double> sourceFlatKnots = new(1, curve.PoleCount + degree + 1);
+        NCollection_Array1<double> sourceFlatKnots = new(1, curve.ControlPointCount + degree + 1);
         NCollection_Array1<double> targetFlatKnots = new(1, nbNewPoles + degree + 1);
         global::Kerf.Engine.Geometry.Splines.BSplCLib.KnotSequence(curveKnots, curveMults, sourceFlatKnots);
         global::Kerf.Engine.Geometry.Splines.BSplCLib.KnotSequence(newKnots, newMults, targetFlatKnots);
@@ -1145,7 +1145,7 @@ internal static class GordonUtilities
 
         NCollection_Array1<Point3D> curvePoles = curve.InternalPoles();
         NCollection_Array1<double> curveWeights = curve.InternalWeightsArray();
-        NCollection_Array1<double> homogeneousPoles = new(1, 4 * curve.PoleCount);
+        NCollection_Array1<double> homogeneousPoles = new(1, 4 * curve.ControlPointCount);
         for (int poleIdx = 0; poleIdx < curvePoles.Size(); ++poleIdx)
         {
             Point3D pole = curvePoles.At(poleIdx);
@@ -1278,7 +1278,7 @@ internal static class GordonUtilities
         }
 
         CurveAdaptor curveAdaptor = new(aCurve);
-        NCollection_LinearVector<double> samples = SamplingParameters(targetParams, aCurve.PoleCount);
+        NCollection_LinearVector<double> samples = SamplingParameters(targetParams, aCurve.ControlPointCount);
         NCollection_LinearVector<Point3D> points = new();
         NCollection_LinearVector<double> parameters = new();
         for (int sampleIdx = 0; sampleIdx < samples.Size(); ++sampleIdx)

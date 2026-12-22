@@ -138,7 +138,7 @@ internal sealed class FreeBounds
         Shell tmpShell = new();
         BrepBuilder b = new();
         b.MakeShell(ref tmpShell);
-        for (var expFace = new Explorer(shape, ShapeType.Face); expFace.More(); expFace.Next())
+        for (var expFace = new Explorer(shape, ShapeKind.Face); expFace.More(); expFace.Next())
         {
             b.Add(tmpShell, expFace.Current());
         }
@@ -645,11 +645,11 @@ internal sealed class FreeBounds
     internal static void InternalDispatchWires(NCollection_HSequence<Shape>? wires, ref Compound closed, ref Compound open)
     {
         BrepBuilder b = new();
-        if (closed.IsNull)
+        if (closed.IsDefault)
         {
             b.MakeCompound(ref closed);
         }
-        if (open.IsNull)
+        if (open.IsDefault)
         {
             b.MakeCompound(ref open);
         }
@@ -675,7 +675,7 @@ internal sealed class FreeBounds
     // its items.
     private static Compound Writable(in Compound compound)
     {
-        if (compound.IsNull || !compound.TShape()!.IsFrozen)
+        if (compound.IsDefault || !compound.TShape()!.IsFrozen)
         {
             return compound;
         }

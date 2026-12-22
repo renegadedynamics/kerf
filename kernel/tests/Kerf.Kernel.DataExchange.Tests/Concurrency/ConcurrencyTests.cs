@@ -43,7 +43,7 @@ public class ConcurrencyTests
 
     private static Shape Cylinder() => new ApiMakeCylinder(4.0, 40.0).Shape();
 
-    private static List<Shape> SubShapes(in Shape shape, ShapeType type)
+    private static List<Shape> SubShapes(in Shape shape, ShapeKind type)
     {
         var shapes = new List<Shape>();
         for (Explorer explorer = new(shape, type); explorer.More(); explorer.Next())
@@ -77,7 +77,7 @@ public class ConcurrencyTests
         {
             Shape box = Box();
             var fillet = new MakeFillet(box);
-            foreach (Shape edge in SubShapes(box, ShapeType.Edge).Take(4))
+            foreach (Shape edge in SubShapes(box, ShapeKind.Edge).Take(4))
             {
                 fillet.Add(2.0, ShapeCasts.Edge(edge));
             }
@@ -87,7 +87,7 @@ public class ConcurrencyTests
         {
             Shape box = Box();
             var closing = new NCollection_List<Shape>();
-            closing.Append(SubShapes(box, ShapeType.Face)[5]);
+            closing.Append(SubShapes(box, ShapeKind.Face)[5]);
             var thick = new MakeThickSolid();
             thick.MakeThickSolidByJoin(box, closing, -1.0, 1.0e-3, global::Kerf.Engine.Offsets.OffsetMode.Skin, false, false, JoinKind.Arc);
             return BRepText(thick.Shape());

@@ -273,7 +273,7 @@ internal class SurfaceFilling
         {
             return edge;
         }
-        for (Explorer exp = new(support, ShapeType.Edge); exp.More(); exp.Next())
+        for (Explorer exp = new(support, ShapeKind.Edge); exp.More(); exp.Next())
         {
             Edge anEdge = ShapeCasts.Edge(exp.Current());
             Curve3D? c = Tool.Curve(anEdge, out Placement l, out double f, out double la);
@@ -308,7 +308,7 @@ internal class SurfaceFilling
             curFace = seqOfConstraints.Value(i)._face;
             curOrder = seqOfConstraints.Value(i)._order;
 
-            if (curFace.IsNull)
+            if (curFace.IsDefault)
             {
                 if (curOrder == C0)
                 {
@@ -330,7 +330,7 @@ internal class SurfaceFilling
                         throw new FailureException("Add");
                     }
                     surface = (Surface)surface.Copy();
-                    surface.Transform(loc.Transformation);
+                    surface.Transform(loc.Transform);
                     SurfaceAdaptor surf = new SurfaceAdaptor(surface);
                     CurveAdaptor2D curve2d = new CurveAdaptor2D(c2d!);
 
@@ -554,7 +554,7 @@ internal class SurfaceFilling
                 Wire curWire = ShapeCasts.Wire(wireSeq.Value(i));
                 Exploration.Vertices(curWire, out vfirst, out vlast);
 
-                double angle = finVec.AngleTo(new Vector3D(Tool.Pnt(theVertex), Tool.Pnt(vfirst)));
+                double angle = finVec.AngleRadiansTo(new Vector3D(Tool.Pnt(theVertex), Tool.Pnt(vfirst)));
                 if (angle < minAngle)
                 {
                     minAngle = angle;
@@ -562,7 +562,7 @@ internal class SurfaceFilling
                     minInd = i;
                     isLast = true;
                 }
-                angle = finVec.AngleTo(new Vector3D(Tool.Pnt(theVertex), Tool.Pnt(vlast)));
+                angle = finVec.AngleRadiansTo(new Vector3D(Tool.Pnt(theVertex), Tool.Pnt(vlast)));
                 if (angle < minAngle)
                 {
                     minAngle = angle;

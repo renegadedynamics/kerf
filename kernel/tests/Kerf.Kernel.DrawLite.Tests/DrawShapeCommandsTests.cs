@@ -411,39 +411,39 @@ public class DrawShapeCommandsTests
 
         // a rigid move only locates the shape
         i.Eval("ttranslate s 1 2 3");
-        Assert.True(i.GetShape("s").IsPartner(anOriginal));
+        Assert.True(i.GetShape("s").SharesGeometryWith(anOriginal));
         Assert.Contains("X =         119.674\nY =         29.3483\nZ =              13\n", i.Eval("vprops s"));
         i.Eval("trotate s 0 0 0 0 0 1 90");
-        Assert.True(i.GetShape("s").IsPartner(anOriginal));
+        Assert.True(i.GetShape("s").SharesGeometryWith(anOriginal));
         i.Eval("reset s");
         // as in OCCT, an elementary location of the identity (TopLoc_Location(gp_Trsf()))
-        Assert.Equal(TransformForm.Identity, i.GetShape("s").Placement.Transformation.Form);
+        Assert.Equal(TransformForm.Identity, i.GetShape("s").Placement.Transform.Form);
 
         // tmove sets the location of another shape
         i.Eval($"restore {DataOcc}/solid.brep m; ttranslate m 5 0 0; tmove s m");
-        Assert.Equal(i.GetShape("m").Placement.Transformation.TranslationXyz(), i.GetShape("s").Placement.Transformation.TranslationXyz());
+        Assert.Equal(i.GetShape("m").Placement.Transform.TranslationXyz(), i.GetShape("s").Placement.Transform.TranslationXyz());
 
         // a scaling or a mirror rebuilds the geometry
         i.Eval("reset s; tscale s 0 0 0 2");
-        Assert.False(i.GetShape("s").IsPartner(anOriginal));
+        Assert.False(i.GetShape("s").SharesGeometryWith(anOriginal));
         Assert.Contains("Mass :     2.07986e+06\n", i.Eval("vprops s"));
         i.Eval("tmirror s 0 0 0 1 0 0");
         Assert.Contains("X =        -237.348\n", i.Eval("vprops s"));
 
         // -copy rebuilds a rigid move too
         i.Eval($"restore {DataOcc}/solid.brep c; ttranslate c 1 0 0 -copy");
-        Assert.False(i.GetShape("c").IsPartner(anOriginal));
+        Assert.False(i.GetShape("c").SharesGeometryWith(anOriginal));
 
         // b and f forms move by locations, f without checking the scale
         i.Eval($"restore {DataOcc}/solid.brep b");
         Shape aB = i.GetShape("b");
         i.Eval("bscale b 0 0 0 1");
-        Assert.True(i.GetShape("b").IsPartner(aB));
+        Assert.True(i.GetShape("b").SharesGeometryWith(aB));
         aLog.GetStringBuilder().Clear();
         Assert.Equal("", i.Eval("bscale b 0 0 0 2"));
         Assert.Equal("Operation is not done: scale is not a valid transformation - scale = 2\n", aLog.ToString());
         Assert.Equal("", i.Eval("fscale b 0 0 0 2"));
-        Assert.Equal(2.0, i.GetShape("b").Placement.Transformation.ScaleFactor);
+        Assert.Equal(2.0, i.GetShape("b").Placement.Transform.ScaleFactor);
 
         aLog.GetStringBuilder().Clear();
         Assert.Equal("", Error(i, "ttranslate nothing 1 2 3"));
@@ -458,7 +458,7 @@ public class DrawShapeCommandsTests
         (DrawInterpreter i, StringWriter aLog) = Load();
         i.Eval($"restore {DataOcc}/face.brep f; restore {DataOcc}/solid.brep s");
         Assert.Equal("f2 ", i.Eval("tcopy f f2"));
-        Assert.False(i.GetShape("f2").IsPartner(i.GetShape("f")));
+        Assert.False(i.GetShape("f2").SharesGeometryWith(i.GetShape("f")));
         Assert.Equal(i.Eval("sprops f -full"), i.Eval("sprops f2 -full"));
 
         // OCCT steps through the pairs one word at a time (occt-issues.md): f is copied to f3, then f3 to s

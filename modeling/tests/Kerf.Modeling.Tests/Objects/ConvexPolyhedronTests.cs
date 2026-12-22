@@ -29,7 +29,7 @@ public class ConvexPolyhedronTests
         }
         foreach (var face in solid.Faces())
         {
-            Assert.Equal(GeomType.Plane, face.GeomType);
+            Assert.Equal(GeometryKind.Plane, face.GeometryKind);
             var corners = face.Vertices().Select(v => v.Center()).ToList();
             var origin = face.Center();
             var normal = face.NormalAt(origin);
@@ -254,7 +254,7 @@ public class ConvexPolyhedronTests
                     _ => OnSphere(random, 50, jitter),
                 });
             }
-            var result = Operations.MakeConvexPolyhedron(pts);
+            var result = ConvexPolyhedron.Make(pts);
             if (result.TryGetValue(out var part))
             {
                 Assert.True(part.IsValid, $"set {k}");
@@ -282,19 +282,19 @@ public class ConvexPolyhedronTests
     [Fact]
     public void MakeConvexPolyhedron_IsAResult()
     {
-        var made = Operations.MakeConvexPolyhedron(Cube);
+        var made = ConvexPolyhedron.Make(Cube);
         Assert.True(made.IsSuccess);
         Assert.Equal(1, made.Value.Volume, 12);
         // Aligned and rotated as the constructor does it
-        var placed = Operations.MakeConvexPolyhedron(Cube, new Rotation(0, 0, 45), Align.Center).Value;
-        Assert.Equal(new ConvexPolyhedron(Cube, new Rotation(0, 0, 45), Align.Center).Bounds().Max.X, placed.Bounds().Max.X, 12);
+        var placed = ConvexPolyhedron.Make(Cube, Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(45)), Align.Center).Value;
+        Assert.Equal(new ConvexPolyhedron(Cube, Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(45)), Align.Center).Bounds().Value.Maximum.X, placed.Bounds().Value.Maximum.X, 12);
 
-        var flat = Operations.MakeConvexPolyhedron([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(0, 1, 0), new Point3D(1, 1, 0)]);
+        var flat = ConvexPolyhedron.Make([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(0, 1, 0), new Point3D(1, 1, 0)]);
         Assert.False(flat.IsSuccess);
         var error = flat.Diagnostics.First(d => d.IsError);
         Assert.Equal(ModelingDiagnostics.HullFailed, error.Code);
         Assert.Contains("in one plane", error.Message);
-        Assert.Throws<ArgumentNullException>(() => Operations.MakeConvexPolyhedron(null!));
+        Assert.Throws<ArgumentNullException>(() => ConvexPolyhedron.Make(null!));
     }
 
     // ---- No volume ----

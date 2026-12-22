@@ -8,7 +8,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Engine.Healing.Checks.StatusCheck;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -42,7 +42,7 @@ public class BRepCheckTests
     private static List<Shape> Faces(in Shape theShape)
     {
         var aFaces = new List<Shape>();
-        for (var anExp = new Explorer(theShape, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theShape, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aFaces.Add(anExp.Current());
         }
@@ -138,7 +138,7 @@ public class BRepCheckTests
     public void PrecSurface_ConeUsesItsLargestNumber()
     {
         Assert.Equal(RealEpsilon(), BRepCheckCheck.PrecSurface(new SurfaceAdaptor(new PlaneSurface(new Point3D(900, 0, 0), new Direction3D(0, 0, 1)))));
-        var aCone = new ConicalSurface(new CoordinateSystem(new Point3D(0, 0, -200), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 0.3, 3);
+        var aCone = new ConicalSurface(new CoordinateSystem(new Point3D(0, 0, -200), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), Angle.FromRadians(0.3), 3);
         Assert.Equal(Epsilon(200.0), BRepCheckCheck.PrecSurface(new SurfaceAdaptor(aCone)));
     }
 
@@ -275,7 +275,7 @@ public class BRepCheckTests
         Assert.Equal(2, aCheck.NbConnectedSet(aSets));
         foreach (Shape aSet in aSets)
         {
-            Assert.Equal(ShapeType.Shell, aSet.Type);
+            Assert.Equal(ShapeKind.Shell, aSet.Type);
             Assert.Equal(6, Faces(aSet).Count);
             Assert.True(aSet.TShape()!.IsFrozen);
             Assert.True(aSet.ClosedFlag);

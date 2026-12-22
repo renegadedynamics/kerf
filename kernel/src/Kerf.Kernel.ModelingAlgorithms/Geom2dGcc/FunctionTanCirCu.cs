@@ -69,14 +69,14 @@ internal sealed class FunctionTanCirCu : FunctionWithDerivative
             loc += (ConstraintCurveTool.Value(_curve, x)).XY();
             x += step;
         }
-        _weight = Max((loc - _theCirc.Location.XY()).SquareModulus(), _theCirc.Radius);
+        _weight = Max((loc - _theCirc.Origin.XY()).SquareModulus(), _theCirc.Radius);
     }
 
     public override bool Value(double x, out double fval)
     {
         ConstraintCurveTool.D1(_curve, x, out Point2D point, out Vector2D vect1);
         double   normeD1      = vect1.Magnitude;
-        Vector2D theDirection = new(_theCirc.Location, point);
+        Vector2D theDirection = new(_theCirc.Origin, point);
         double   squaredir    = theDirection.Dot(theDirection);
         double   r            = _theCirc.Radius;
         fval =
@@ -88,8 +88,8 @@ internal sealed class FunctionTanCirCu : FunctionWithDerivative
     public override bool Derivative(double x, out double deriv)
     {
         ConstraintCurveTool.D2(_curve, x, out Point2D point, out Vector2D vect1, out Vector2D vect2);
-        double   normeD1      = vect1.SquareMagnitude;
-        Vector2D theDirection = new(_theCirc.Location, point);
+        double   normeD1      = vect1.MagnitudeSquared;
+        Vector2D theDirection = new(_theCirc.Origin, point);
         double   cp1dott      = theDirection.Dot(vect1);
         deriv =
           -2.0 * (cp1dott / normeD1) * ((theDirection.Dot(vect2)) - cp1dott * vect1.Dot(vect2) / normeD1);
@@ -100,9 +100,9 @@ internal sealed class FunctionTanCirCu : FunctionWithDerivative
     public override bool Values(double x, out double fval, out double deriv)
     {
         ConstraintCurveTool.D2(_curve, x, out Point2D point, out Vector2D vect1, out Vector2D vect2);
-        double   normeD1      = vect1.SquareMagnitude;
-        Vector2D theDirection = new(_theCirc.Location, point);
-        double   squaredir    = theDirection.SquareMagnitude;
+        double   normeD1      = vect1.MagnitudeSquared;
+        Vector2D theDirection = new(_theCirc.Origin, point);
+        double   squaredir    = theDirection.MagnitudeSquared;
         double   cp1dott      = theDirection.Dot(vect1);
         double   r            = _theCirc.Radius;
 

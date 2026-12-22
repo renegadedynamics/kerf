@@ -6,7 +6,7 @@ using Kerf.Engine.Measurement;
 using Kerf.Engine.Topology;
 using Kerf.Geometry;
 using Kerf.Topology;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 using static Kerf.Kernel.ModelingAlgorithms.Tests.BRepAlgoAPI.BOPTest_Utilities;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepAlgoAPI;
@@ -18,7 +18,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepAlgoAPI;
 /// </summary>
 public static class BRepAlgoAPI_CutTests
 {
-    private static int countSubShapes(in Shape theShape, ShapeType theType)
+    private static int countSubShapes(in Shape theShape, ShapeKind theType)
     {
         int aCount = 0;
         for (Explorer anExp = new(theShape, theType); anExp.More(); anExp.Next())
@@ -103,7 +103,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
 
@@ -117,7 +117,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
 
@@ -131,7 +131,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aLargerBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.5, 1.0);
 
@@ -145,7 +145,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aLargerBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.5, 1.0);
 
@@ -160,7 +160,7 @@ public static class BRepAlgoAPI_CutTests
             // Create first box and convert to NURBS
             Shape aBox1 = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aBox1 = ConvertToNurbs(aBox1);
-            Assert.False(aBox1.IsNull, "Failed to convert to NURBS");
+            Assert.False(aBox1.IsDefault, "Failed to convert to NURBS");
 
             // Create second box
             Shape aBox2 = CreateBox(new Point3D(0, 1, 0), 1.0, 0.5, 1.0);
@@ -176,7 +176,7 @@ public static class BRepAlgoAPI_CutTests
             // Create first box and convert to NURBS
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             // Create second box
             Shape aBox = CreateBox(new Point3D(0, 1, 0), 1.0, 0.5, 1.0);
@@ -191,7 +191,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aAdjacentBox = CreateBox(new Point3D(1, 1, 0), 1.0, 1.0, 1.0);
 
@@ -205,7 +205,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aAdjacentBox = CreateBox(new Point3D(1, 1, 0), 1.0, 1.0, 1.0);
 
@@ -219,7 +219,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aSmallerBox = CreateBox(new Point3D(0, 0, 0), 0.5, 1.0, 0.5);
 
@@ -233,7 +233,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aSmallerBox = CreateBox(new Point3D(0, 0, 0), 0.5, 1.0, 0.5);
 
@@ -247,7 +247,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aPartialBox = CreateBox(new Point3D(0, -0.5, 0), 0.5, 0.5, 1.0);
 
@@ -261,7 +261,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aPartialBox = CreateBox(new Point3D(0, -0.5, 0), 0.5, 0.5, 1.0);
 
@@ -275,7 +275,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aExtendedBox = CreateBox(new Point3D(0, -0.5, 0), 0.5, 1.5, 1.0);
 
@@ -289,7 +289,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aExtendedBox = CreateBox(new Point3D(0, -0.5, 0), 0.5, 1.5, 1.0);
 
@@ -303,7 +303,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aShiftedBox = CreateBox(new Point3D(0, 0.5, 0), 1.0, 1.0, 1.0);
 
@@ -317,7 +317,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aShiftedBox = CreateBox(new Point3D(0, 0.5, 0), 1.0, 1.0, 1.0);
 
@@ -331,7 +331,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aNarrowBox = CreateBox(new Point3D(0, 0.25, 0), 1.0, 0.5, 1.0);
 
@@ -345,7 +345,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aNarrowBox = CreateBox(new Point3D(0, 0.25, 0), 1.0, 0.5, 1.0);
 
@@ -359,7 +359,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aCornerCube = CreateBox(new Point3D(0, 0, 0), 0.5, 0.5, 0.5);
 
@@ -373,7 +373,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aCornerCube = CreateBox(new Point3D(0, 0, 0), 0.5, 0.5, 0.5);
 
@@ -387,7 +387,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aOffsetCube = CreateBox(new Point3D(0, -0.5, 0), 0.5, 0.5, 0.5);
 
@@ -401,7 +401,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aOffsetCube = CreateBox(new Point3D(0, -0.5, 0), 0.5, 0.5, 0.5);
 
@@ -415,7 +415,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aOffsetCornerCube = CreateBox(new Point3D(0, -0.5, -0.5), 0.5, 0.5, 0.5);
 
@@ -429,7 +429,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aOffsetCornerCube = CreateBox(new Point3D(0, -0.5, -0.5), 0.5, 0.5, 0.5);
 
@@ -443,7 +443,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aShiftedCornerCube = CreateBox(new Point3D(-0.5, -0.5, -0.5), 0.5, 0.5, 0.5);
 
@@ -457,7 +457,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aShiftedCornerCube = CreateBox(new Point3D(-0.5, -0.5, -0.5), 0.5, 0.5, 0.5);
 
@@ -471,7 +471,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aExtendedXBox = CreateBox(new Point3D(0, 0, 0), 1.5, 0.5, 0.5);
 
@@ -485,7 +485,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aExtendedXBox = CreateBox(new Point3D(0, 0, 0), 1.5, 0.5, 0.5);
 
@@ -499,7 +499,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aOffsetExtendedXBox = CreateBox(new Point3D(0, -0.5, 0), 1.5, 0.5, 0.5);
 
@@ -513,7 +513,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aOffsetExtendedXBox = CreateBox(new Point3D(0, -0.5, 0), 1.5, 0.5, 0.5);
 
@@ -527,7 +527,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aShiftedNarrowBox = CreateBox(new Point3D(0.25, 0, 0), 0.5, 0.5, 1.0);
 
@@ -541,7 +541,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aShiftedNarrowBox = CreateBox(new Point3D(0.25, 0, 0), 0.5, 0.5, 1.0);
 
@@ -555,7 +555,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aOffsetShiftedNarrowBox = CreateBox(new Point3D(0.25, -0.5, 0), 0.5, 0.5, 1.0);
 
@@ -569,7 +569,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aOffsetShiftedNarrowBox = CreateBox(new Point3D(0.25, -0.5, 0), 0.5, 0.5, 1.0);
 
@@ -583,7 +583,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aExtendedYShiftedNarrowBox = CreateBox(new Point3D(0.25, 0, 0), 0.5, 1.5, 1.0);
 
@@ -597,7 +597,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aExtendedYShiftedNarrowBox = CreateBox(new Point3D(0.25, 0, 0), 0.5, 1.5, 1.0);
 
@@ -611,7 +611,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aRightHalfBox = CreateBox(new Point3D(0.5, 0, 0), 1.0, 1.0, 0.5);
 
@@ -625,7 +625,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aRightHalfBox = CreateBox(new Point3D(0.5, 0, 0), 1.0, 1.0, 0.5);
 
@@ -639,7 +639,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aOffsetRightHalfBox = CreateBox(new Point3D(0.5, 0, -0.5), 1.0, 1.0, 0.5);
 
@@ -653,7 +653,7 @@ public static class BRepAlgoAPI_CutTests
         {
             Shape aNurbsBox = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aNurbsBox = ConvertToNurbs(aNurbsBox);
-            Assert.False(aNurbsBox.IsNull, "Failed to convert to NURBS");
+            Assert.False(aNurbsBox.IsDefault, "Failed to convert to NURBS");
 
             Shape aOffsetRightHalfBox = CreateBox(new Point3D(0.5, 0, -0.5), 1.0, 1.0, 0.5);
 
@@ -1773,28 +1773,28 @@ public static class BRepAlgoAPI_CutTests
             Cut aCut1 = new(aSph1, aHsp);
             Assert.True(aCut1.IsDone, "BRepAlgoAPI_Cut failed for first sphere");
             Shape aResult1 = aCut1.Shape();
-            Assert.False(aResult1.IsNull);
+            Assert.False(aResult1.IsDefault);
 
             Cut aCut2 = new(aSph2, aHsp);
             Assert.True(aCut2.IsDone, "BRepAlgoAPI_Cut failed for second sphere");
             Shape aResult2 = aCut2.Shape();
-            Assert.False(aResult2.IsNull);
+            Assert.False(aResult2.IsDefault);
 
             Properties aProps1 = new();
             MassPropertiesBuilder.SurfaceProperties(aResult1, aProps1);
             Assert.Equal(5890.42, aProps1.Mass(), 5.89042);
-            Assert.Equal(2, countSubShapes(aResult1, ShapeType.Face));
-            Assert.Equal(1, countSubShapes(aResult1, ShapeType.Shell));
-            Assert.Equal(1, countSubShapes(aResult1, ShapeType.Solid));
-            Assert.Equal(ShapeType.Compound, aResult1.Type);
+            Assert.Equal(2, countSubShapes(aResult1, ShapeKind.Face));
+            Assert.Equal(1, countSubShapes(aResult1, ShapeKind.Shell));
+            Assert.Equal(1, countSubShapes(aResult1, ShapeKind.Solid));
+            Assert.Equal(ShapeKind.Compound, aResult1.Type);
 
             Properties aProps2 = new();
             MassPropertiesBuilder.SurfaceProperties(aResult2, aProps2);
             Assert.Equal(5890.42, aProps2.Mass(), 5.89042);
-            Assert.Equal(2, countSubShapes(aResult2, ShapeType.Face));
-            Assert.Equal(1, countSubShapes(aResult2, ShapeType.Shell));
-            Assert.Equal(1, countSubShapes(aResult2, ShapeType.Solid));
-            Assert.Equal(ShapeType.Compound, aResult2.Type);
+            Assert.Equal(2, countSubShapes(aResult2, ShapeKind.Face));
+            Assert.Equal(1, countSubShapes(aResult2, ShapeKind.Shell));
+            Assert.Equal(1, countSubShapes(aResult2, ShapeKind.Solid));
+            Assert.Equal(ShapeKind.Compound, aResult2.Type);
         }
     }
 }

@@ -73,8 +73,8 @@ internal static class BRepTestSurfaceCommands
             }
 
             bool orient = n == 4;
-            Shape W = theDI.GetShape(a[3], ShapeType.Wire);
-            if (W.IsNull)
+            Shape W = theDI.GetShape(a[3], ShapeKind.Wire);
+            if (W.IsDefault)
             {
                 return 1;
             }
@@ -99,15 +99,15 @@ internal static class BRepTestSurfaceCommands
             return 1;
         }
 
-        Shape S = theDI.GetShape(a[2], ShapeType.Face);
-        if (S.IsNull)
+        Shape S = theDI.GetShape(a[2], ShapeKind.Face);
+        if (S.IsDefault)
         {
             return 1;
         }
 
         // OCCT dereferences the surface without a test
         Surface C = Tool.Surface(ShapeCasts.Face(S), out Placement L) ?? throw new global::Kerf.Engine.Foundation.NullObjectException();
-        DrawTrSurf.Set(theDI, a[1], C.Transformed(L.Transformation));
+        DrawTrSurf.Set(theDI, a[1], C.Transformed(L.Transform));
         return 0;
     }
 
@@ -119,8 +119,8 @@ internal static class BRepTestSurfaceCommands
             return 1;
         }
 
-        Shape S = theDI.GetShape(a[2], ShapeType.Wire);
-        if (S.IsNull)
+        Shape S = theDI.GetShape(a[2], ShapeKind.Wire);
+        if (S.IsDefault)
         {
             return 1;
         }
@@ -178,14 +178,14 @@ internal static class BRepTestSurfaceCommands
         if (n == 2)
         {
             // pcurves of a face
-            Shape S = theDI.GetShape(a[1], ShapeType.Face);
-            if (S.IsNull)
+            Shape S = theDI.GetShape(a[1], ShapeKind.Face);
+            if (S.IsDefault)
             {
                 return 1;
             }
 
             S = S.Oriented(Orientation.Forward);
-            var ex = new Explorer(S, ShapeType.Edge);
+            var ex = new Explorer(S, ShapeKind.Edge);
             for (int i = 1; ex.More(); ex.Next(), i++)
             {
                 Curve2D? c = Tool.CurveOnSurface(ShapeCasts.Edge(ex.Current()), ShapeCasts.Face(S), out double f, out double l);
@@ -200,14 +200,14 @@ internal static class BRepTestSurfaceCommands
         }
         else if (n >= 4)
         {
-            Shape SE = theDI.GetShape(a[2], ShapeType.Edge);
-            if (SE.IsNull)
+            Shape SE = theDI.GetShape(a[2], ShapeKind.Edge);
+            if (SE.IsDefault)
             {
                 return 1;
             }
 
-            Shape SF = theDI.GetShape(a[3], ShapeType.Face);
-            if (SF.IsNull)
+            Shape SF = theDI.GetShape(a[3], ShapeKind.Face);
+            if (SF.IsDefault)
             {
                 return 1;
             }
@@ -235,7 +235,7 @@ internal static class BRepTestSurfaceCommands
         }
 
         Shape sh = theDI.GetShape(a[1]);
-        if (sh.IsNull)
+        if (sh.IsDefault)
         {
             return 1;
         }
@@ -266,10 +266,10 @@ internal static class BRepTestSurfaceCommands
             return 1;
         }
 
-        Shape anEdge = theDI.GetShape(argv[1], ShapeType.Edge);
-        Shape aFace1 = theDI.GetShape(argv[2], ShapeType.Face);
-        Shape aFace2 = argc > 3 ? theDI.GetShape(argv[3], ShapeType.Face) : aFace1;
-        if (anEdge.IsNull || aFace1.IsNull || aFace2.IsNull)
+        Shape anEdge = theDI.GetShape(argv[1], ShapeKind.Edge);
+        Shape aFace1 = theDI.GetShape(argv[2], ShapeKind.Face);
+        Shape aFace2 = argc > 3 ? theDI.GetShape(argv[3], ShapeKind.Face) : aFace1;
+        if (anEdge.IsDefault || aFace1.IsDefault || aFace2.IsDefault)
         {
             theDI.Output.WriteLine("Invalid number of arguments. Should be: getedgeregularity edge face1 [face2]");
             return 1;
@@ -301,13 +301,13 @@ internal static class BRepTestSurfaceCommands
         }
 
         Shape aS = theDI.GetShape(a[1]);
-        if (aS.IsNull)
+        if (aS.IsDefault)
         {
             di.Append("the face is a null shape\n");
             return 0;
         }
 
-        if (aS.Type != ShapeType.Face)
+        if (aS.Type != ShapeKind.Face)
         {
             di.Append("not a face\n");
             return 0;
@@ -342,7 +342,7 @@ internal static class BRepTestSurfaceCommands
         }
 
         Surface aSurf = Tool.Surface(aFace, out Placement aLoc)!;
-        aP = aP.Transformed(aLoc.Transformation.Inverted());
+        aP = aP.Transformed(aLoc.Transform.Inverted());
         aSurf.ParameterBounds(out double aUMin, out double aUMax, out double aVMin, out double aVMax);
 
         var aProjPS = new ProjectPointOnSurface();
@@ -354,7 +354,7 @@ internal static class BRepTestSurfaceCommands
         {
             double aDist = aProjPS.LowerDistance();
             aProjPS.LowerDistanceParameters(out double U, out double V);
-            Point3D aPProj = aProjPS.NearestPoint().Transformed(aLoc.Transformation);
+            Point3D aPProj = aProjPS.NearestPoint().Transformed(aLoc.Transform);
             di.Append("proj dist = ").Append(aDist).Append("\n");
             di.Append("uvproj = ").Append(U).Append(" ").Append(V).Append("\n");
             di.Append("pproj = ").Append(aPProj.X).Append(" ").Append(aPProj.Y).Append(" ").Append(aPProj.Z).Append("\n");

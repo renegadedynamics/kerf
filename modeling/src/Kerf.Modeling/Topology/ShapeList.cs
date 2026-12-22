@@ -16,7 +16,7 @@ public static class ShapeList
 /// </summary>
 /// <remarks>
 /// The selections suited to CAD (by axis, geometry type or measure) are <see cref="ShapeSelection"/>'s extension
-/// methods on any sequence of shapes, beside LINQ's own: <c>part.Edges().Where(e =&gt; e.IsClosed).OrderBy(Axis.Z).Last()</c>.
+/// methods on any sequence of shapes, beside LINQ's own: <c>part.Edges().Where(e =&gt; e.IsClosed).OrderBy(Axis3D.ZAxis).Last()</c>.
 /// </remarks>
 [CollectionBuilder(typeof(ShapeList), nameof(ShapeList.Create))]
 public sealed class ShapeList<T> : IReadOnlyList<T>, IEquatable<ShapeList<T>> where T : IShape
@@ -82,12 +82,9 @@ public sealed class ShapeList<T> : IReadOnlyList<T>, IEquatable<ShapeList<T>> wh
     /// <summary>This list with shapes added at the end.</summary>
     public ShapeList<T> AddRange(IEnumerable<T> shapes) => new(_items.AddRange(shapes), Origin);
 
-    /// <summary>The list as a list of <see cref="Shape"/>.</summary>
-    public ShapeList<Shape> Upcast() => new(_items.Select(s => s.AsShape()), Origin);
-
     /// <summary>The shapes of another type in the list.</summary>
     public ShapeList<TOther> OfType<TOther>() where TOther : struct, IShape<TOther> =>
-        new(_items.Select(s => s.AsShape()).Where(s => !s.IsNull && s.Type == TOther.Type).Select(s => s.As<TOther>()), Origin);
+        new(_items.Select(s => s.AsShape()).Where(s => !s.IsDefault && s.Type == TOther.Type).Select(s => s.As<TOther>()), Origin);
 
     /// <summary>The list with each shape's sub-shape of the shape's own type picked out: what <paramref name="select"/> gives, in order.</summary>
     internal ShapeList<TOut> Map<TOut>(Func<T, TOut> select) where TOut : IShape => new(_items.Select(select), Origin);
@@ -143,13 +140,13 @@ public sealed class ShapeList<T> : IReadOnlyList<T>, IEquatable<ShapeList<T>> wh
                 continue;
             switch (shape.Type)
             {
-                case ShapeType.Compound:
+                case ShapeKind.Compound:
                     expanded.AddRange(new ShapeList<Shape>(shape.ChildShapes()).Expand());
                     break;
-                case ShapeType.Shell:
+                case ShapeKind.Shell:
                     expanded.AddRange(shape.Faces().Select(f => (Shape)f));
                     break;
-                case ShapeType.Wire:
+                case ShapeKind.Wire:
                     expanded.AddRange(shape.Edges().Select(e => (Shape)e));
                     break;
                 default:

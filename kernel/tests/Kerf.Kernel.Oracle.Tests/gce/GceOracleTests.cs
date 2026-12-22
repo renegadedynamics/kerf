@@ -16,7 +16,7 @@ public class GceOracleTests(ITestOutputHelper output)
         using var aNP = theNative.Location();
         using var aND = theNative.Direction();
         using var aNDXYZ = aND.XYZ();
-        theOracle.Same(Oracle.FromNative(aNP).XYZ(), thePort.Location.XYZ(), $"{theWhat} location");
+        theOracle.Same(Oracle.FromNative(aNP).XYZ(), thePort.Origin.XYZ(), $"{theWhat} location");
         theOracle.Same(Oracle.FromNative(aNDXYZ), thePort.Direction.XYZ(), $"{theWhat} direction");
     }
 
@@ -111,7 +111,7 @@ public class GceOracleTests(ITestOutputHelper output)
             using var aNZXYZ = aNZ.XYZ();
             using var aNXXYZ = aNX.XYZ();
             // The center is the middle of two nearly intersecting bisectors: a few ulps of the coordinates
-            anOracle.Same(Oracle.FromNative(aNLoc).XYZ(), aCirc.Location.XYZ(), "center", 1e-9);
+            anOracle.Same(Oracle.FromNative(aNLoc).XYZ(), aCirc.Origin.XYZ(), "center", 1e-9);
             anOracle.Same(Oracle.FromNative(aNZXYZ), aCirc.Axis.Direction.XYZ(), "normal", 1e-9);
             anOracle.Same(Oracle.FromNative(aNXXYZ), aCirc.XAxis.Direction.XYZ(), "X direction", 1e-9);
         }

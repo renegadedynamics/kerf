@@ -181,7 +181,7 @@ internal sealed class MakeShellBasedSurfaceModel : ExportRoot
         int nbshapes = 0;
         for (it.Initialize(aSolid); it.More(); it.Next())
         {
-            if (it.Value().Type == ShapeType.Shell)
+            if (it.Value().Type == ShapeKind.Shell)
             {
                 nbshapes++;
             }
@@ -190,7 +190,7 @@ internal sealed class MakeShellBasedSurfaceModel : ExportRoot
         using var ps = new ProgressScope(progress, null, nbshapes);
         for (it.Initialize(aSolid); it.More() && ps.More(); it.Next())
         {
-            if (it.Value().Type == ShapeType.Shell)
+            if (it.Value().Type == ShapeKind.Shell)
             {
                 shell = ShapeCasts.Shell(it.Value());
                 var tool = new ExportTool(map, false, stepModel.InternalParameters.WriteSurfaceCurMode ? 1 : 0);

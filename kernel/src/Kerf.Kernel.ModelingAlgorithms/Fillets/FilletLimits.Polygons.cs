@@ -105,7 +105,7 @@ internal static partial class FilletLimits
             return null;
         }
         x *= 1 / x.Magnitude;
-        Vector3D y = new Vector3D(normal).Crossed(x);
+        Vector3D y = new Vector3D(normal).Cross(x);
         (double X, double Y) Flat(in Point3D p) => (new Vector3D(origin, p).Dot(x), new Vector3D(origin, p).Dot(y));
         (double X, double Y)[] flat = [.. vertices.Select(v => Flat(Tool.Pnt(v)))];
         double cx = flat.Average(static p => p.X), cy = flat.Average(static p => p.Y);

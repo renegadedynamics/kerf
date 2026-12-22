@@ -69,18 +69,18 @@ internal class PlaneProjector : Projector
 
     private static Point2D EvalPnt2d(in Point3D p, in Plane3D pl)
     {
-        Vector3D op = new(pl.Location, p);
-        return new Point2D(op.Dot(new Vector3D(pl.Position.XDirection)),
-                            op.Dot(new Vector3D(pl.Position.YDirection)));
+        Vector3D op = new(pl.Origin, p);
+        return new Point2D(op.Dot(new Vector3D(pl.CoordinateSystem.XDirection)),
+                            op.Dot(new Vector3D(pl.CoordinateSystem.YDirection)));
     }
 
     private static Direction2D EvalDir2d(in Direction3D d, in Plane3D pl)
     {
-        return new Direction2D(d.Dot(pl.Position.XDirection), d.Dot(pl.Position.YDirection));
+        return new Direction2D(d.Dot(pl.CoordinateSystem.XDirection), d.Dot(pl.CoordinateSystem.YDirection));
     }
 
     /// <summary>What <see cref="Project(in Line3D)"/> finds, without a projector (unit 11B).</summary>
-    internal static Line2D ProjectLine(in Plane3D pl, in Line3D l) => new(EvalPnt2d(l.Location, pl), EvalDir2d(l.Direction, pl));
+    internal static Line2D ProjectLine(in Plane3D pl, in Line3D l) => new(EvalPnt2d(l.Origin, pl), EvalDir2d(l.Direction, pl));
 
     public override void Project(in Line3D l)
     {
@@ -93,9 +93,9 @@ internal class PlaneProjector : Projector
     {
         _type = global::Kerf.Geometry.CurveKind.Circle;
 
-        Point2D p2d = EvalPnt2d(c.Location, _plane);
-        Direction2D x2d = EvalDir2d(c.Position.XDirection, _plane);
-        Direction2D y2d = EvalDir2d(c.Position.YDirection, _plane);
+        Point2D p2d = EvalPnt2d(c.Origin, _plane);
+        Direction2D x2d = EvalDir2d(c.Frame.XDirection, _plane);
+        Direction2D y2d = EvalDir2d(c.Frame.YDirection, _plane);
         Frame2D ax = new(p2d, x2d, y2d);
 
         _circ = new Circle2D(ax, c.Radius);
@@ -107,9 +107,9 @@ internal class PlaneProjector : Projector
     {
         _type = global::Kerf.Geometry.CurveKind.Ellipse;
 
-        Point2D p2d = EvalPnt2d(e.Location, _plane);
-        Direction2D x2d = EvalDir2d(e.Position.XDirection, _plane);
-        Direction2D y2d = EvalDir2d(e.Position.YDirection, _plane);
+        Point2D p2d = EvalPnt2d(e.Origin, _plane);
+        Direction2D x2d = EvalDir2d(e.Frame.XDirection, _plane);
+        Direction2D y2d = EvalDir2d(e.Frame.YDirection, _plane);
         Frame2D ax = new(p2d, x2d, y2d);
 
         _elips = new Ellipse2D(ax, e.MajorRadius, e.MinorRadius);
@@ -121,12 +121,12 @@ internal class PlaneProjector : Projector
     {
         _type = global::Kerf.Geometry.CurveKind.Parabola;
 
-        Point2D p2d = EvalPnt2d(p.Location, _plane);
-        Direction2D x2d = EvalDir2d(p.Position.XDirection, _plane);
-        Direction2D y2d = EvalDir2d(p.Position.YDirection, _plane);
+        Point2D p2d = EvalPnt2d(p.Origin, _plane);
+        Direction2D x2d = EvalDir2d(p.Frame.XDirection, _plane);
+        Direction2D y2d = EvalDir2d(p.Frame.YDirection, _plane);
         Frame2D ax = new(p2d, x2d, y2d);
 
-        _parab = new Parabola2D(ax, p.Focal);
+        _parab = new Parabola2D(ax, p.FocalLength);
         _isDone = true;
     }
 
@@ -134,9 +134,9 @@ internal class PlaneProjector : Projector
     {
         _type = global::Kerf.Geometry.CurveKind.Hyperbola;
 
-        Point2D p2d = EvalPnt2d(h.Location, _plane);
-        Direction2D x2d = EvalDir2d(h.Position.XDirection, _plane);
-        Direction2D y2d = EvalDir2d(h.Position.YDirection, _plane);
+        Point2D p2d = EvalPnt2d(h.Origin, _plane);
+        Direction2D x2d = EvalDir2d(h.Frame.XDirection, _plane);
+        Direction2D y2d = EvalDir2d(h.Frame.YDirection, _plane);
         Frame2D ax = new(p2d, x2d, y2d);
 
         _hypr = new Hyperbola2D(ax, h.MajorRadius, h.MinorRadius);

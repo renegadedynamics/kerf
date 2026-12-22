@@ -28,7 +28,7 @@ internal partial struct ItemLocation : IEquatable<ItemLocation>
     {
         _datum = d;
         _power = p;
-        _trsf = d.Transformation().Powered(p);
+        _trsf = d.Transformation().Power(p);
     }
 
     // Value semantics: the datum is compared by identity, as OCCT compares handles.

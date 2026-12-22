@@ -26,7 +26,7 @@ public class ShapeFix_ShapeTest
         var aFixer = new ShapeFixer(aBox);
         aFixer.Perform();
         Shape aResult = aFixer.Shape();
-        Assert.False(aResult.IsNull);
+        Assert.False(aResult.IsDefault);
 
         var anAnalyzer = new Analyzer(aResult);
         Assert.True(anAnalyzer.IsValid());
@@ -84,7 +84,7 @@ public class ShapeFix_ShapeTest
         var aFixer = new ShapeFixer(aCompound);
         aFixer.Perform();
         Shape aResult = aFixer.Shape();
-        Assert.False(aResult.IsNull);
+        Assert.False(aResult.IsDefault);
 
         var anAnalyzer = new Analyzer(aResult);
         Assert.True(anAnalyzer.IsValid());
@@ -112,7 +112,7 @@ public class ShapeFix_ShapeTest
 
         var aFixer = new ShapeFixer(aMakePrism.Shape());
         aFixer.Perform();
-        Assert.False(aFixer.Shape().IsNull);
+        Assert.False(aFixer.Shape().IsDefault);
 
         var anAnalyzer = new Analyzer(aFixer.Shape());
         Assert.True(anAnalyzer.IsValid());

@@ -48,7 +48,7 @@ internal static class Customize
             result = new Shape();
         }
 
-        if (!result.IsNull && !shape.IsSame(result))
+        if (!result.IsDefault && !shape.IsSame(result))
         {
             reShape.Replace(shape, result);
             return true;
@@ -119,7 +119,7 @@ internal static class Customize
         Shape sf = s.Oriented(Forward);
 
         // Process COMPOUNDs separately in order to handle sharing in assemblies
-        if (sf.Type == ShapeType.Compound)
+        if (sf.Type == ShapeKind.Compound)
         {
             bool locModified = false;
             Compound c = new();

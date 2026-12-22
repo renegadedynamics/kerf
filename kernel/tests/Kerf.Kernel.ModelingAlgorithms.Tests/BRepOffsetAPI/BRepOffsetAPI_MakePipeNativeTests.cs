@@ -451,15 +451,15 @@ public class BRepOffsetAPI_MakePipeNativeTests(ITestOutputHelper output)
                     var aGen2 = new StringBuilder("GEN2 ");
                     IndexedSet<Shape> aSpineEdges = new(ShapeHasher.Instance);
                     IndexedSet<Shape> aProfShapes = new(ShapeHasher.Instance);
-                    Exploration.MapShapes(aSpine, ShapeType.Edge, aSpineEdges);
-                    Exploration.MapShapes(aProfile, ShapeType.Edge, aProfShapes);
-                    Exploration.MapShapes(aProfile, ShapeType.Vertex, aProfShapes);
+                    Exploration.MapShapes(aSpine, ShapeKind.Edge, aSpineEdges);
+                    Exploration.MapShapes(aProfile, ShapeKind.Edge, aProfShapes);
+                    Exploration.MapShapes(aProfile, ShapeKind.Vertex, aProfShapes);
                     for (int i = 0; i < aSpineEdges.Count; i++)
                     {
                         for (int j = 0; j < aProfShapes.Count; j++)
                         {
                             Shape aG = aPipe.Generated(aSpineEdges[i], aProfShapes[j]);
-                            aGen2.Append(aG.IsNull ? -1 : (aResMap.IndexOf(aG) + 1)).Append(';');
+                            aGen2.Append(aG.IsDefault ? -1 : (aResMap.IndexOf(aG) + 1)).Append(';');
                         }
                     }
                     aOut.Append(aGen2).Append('\n');

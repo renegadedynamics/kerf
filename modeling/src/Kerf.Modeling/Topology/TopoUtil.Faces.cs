@@ -10,9 +10,9 @@ internal static partial class TopoUtil
     /// <summary>The point of a face at normalised (u, v), each from 0 to 1 across the face's own parameter range.</summary>
     internal static Point3D FacePosition(Face face, double u, double v)
     {
-        var (us, vs) = face.UVBounds;
+        var (us, vs) = face.UVBounds().ValueOrFailure();
         face.TryGetSurface(out var surface);
-        var p = surface!.Evaluate(us.Min + u * (us.Max - us.Min), vs.Min + v * (vs.Max - vs.Min));
+        var p = surface!.Evaluate(us.Minimum + u * (us.Maximum - us.Minimum), vs.Minimum + v * (vs.Maximum - vs.Minimum));
         return p;
     }
 
@@ -22,12 +22,12 @@ internal static partial class TopoUtil
     /// </summary>
     internal static Vector3D FaceNormal(Face face, double u = 0.5, double v = 0.5)
     {
-        var (us, vs) = face.UVBounds;
-        return FaceNormalVector(face, us.Min + u * (us.Max - us.Min), vs.Min + v * (vs.Max - vs.Min)).Normalized();
+        var (us, vs) = face.UVBounds().ValueOrFailure();
+        return FaceNormalVector(face, us.Minimum + u * (us.Maximum - us.Minimum), vs.Minimum + v * (vs.Maximum - vs.Minimum)).Normalized();
     }
 
     /// <summary>The centre of mass of a face's area.</summary>
-    internal static Point3D FaceCenter(Face face) => Measuring("centre", () => face.CentreOfArea(MeasuredMoments));
+    internal static Point3D FaceCenter(Face face) => Measuring("centre", () => face.CenterOfArea(MeasuredMoments).ValueOrFailure());
 
     // How much further apart than the clean's own 1e-7 and 1e-12 two neighbours must be for this to be sure of them
     private const double SurelyAtAnAngle = 1e-6, SurelyApart = 1e-5;
@@ -43,10 +43,10 @@ internal static partial class TopoUtil
     {
         if (!profile.TryGetSurface(out var surface) || surface is not PlaneSurface plane)
             return false;
-        if (Math.Abs(new Vector3D(plane.Position.Direction).Dot(direction.Normalized())) < 1 - 1e-12)
+        if (Math.Abs(new Vector3D(plane.CoordinateSystem.ZDirection).Dot(direction.Normalized())) < 1 - 1e-12)
             return false;
 
-        var edges = Explore(profile, ShapeType.Edge);
+        var edges = Explore(profile, ShapeKind.Edge);
         var seen = new HashSet<Shape>(ShapeComparer.Same);
         var curves = new Curve3D[edges.Count];
         var joints = new Dictionary<Shape, (int First, int Second, int Ends)>(ShapeComparer.Same);
@@ -59,7 +59,7 @@ internal static partial class TopoUtil
                 return false;
             curves[i] = curve;
             Shape first = edge.FirstVertex, last = edge.LastVertex;
-            if (first.IsNull || last.IsNull)
+            if (first.IsDefault || last.IsDefault)
                 return false;
             foreach (var vertex in new[] { first, last })
             {
@@ -79,21 +79,21 @@ internal static partial class TopoUtil
 
     private static bool MightBeOne(Curve3D a, Curve3D b) => (a, b) switch
     {
-        (LineCurve3D p, LineCurve3D q) => new Vector3D(p.Position.Direction).Crossed(new Vector3D(q.Position.Direction)).Magnitude < SurelyAtAnAngle,
+        (LineCurve3D p, LineCurve3D q) => new Vector3D(p.Axis.Direction).Cross(new Vector3D(q.Axis.Direction)).Magnitude < SurelyAtAnAngle,
         (CircleCurve3D p, CircleCurve3D q) => Math.Abs(p.Radius - q.Radius) < SurelyApart
-            && (p.Position.Location - q.Position.Location).Magnitude < SurelyApart,
+            && (p.Frame.Origin - q.Frame.Origin).Magnitude < SurelyApart,
         _ => false,
     };
 
     /// <summary>
     /// Whether a point lies on a face, its boundary included, within a tolerance; where the kernel couldn't decide (decision
-    /// 2942), the modelling layer's failure <see cref="ModelingDiagnostics.ClassificationUnknown"/>, as <c>IsInside</c> gives it.
+    /// 2942), the modelling layer's failure <see cref="MeasurementDiagnostics.ClassificationUnknown"/>, as <c>IsInside</c> gives it.
     /// </summary>
     internal static bool PointOnFace(Face face, Point3D point, double tolerance = Constants.Tolerance)
     {
         var onFace = face.IsOnFace(point, tolerance);
-        return onFace.TryGetValue(out bool on) ? on
-            : throw Failures.Expected(ModelingDiagnostics.ClassificationUnknown, onFace.Error!.Message);
+        return onFace.TryKeep(out bool on) ? on
+            : throw Failures.Expected(MeasurementDiagnostics.ClassificationUnknown, onFace.Error!.Message);
     }
 
     /// <summary>BRepCheck_Analyzer's own defaults, serial: for the checks of single faces the modelling layer makes.</summary>
@@ -120,21 +120,21 @@ internal static partial class TopoUtil
     internal static Vector3D MaterialSide(Face face, Edge edge)
     {
         Edge? occurrence = null;
-        foreach (var current in face.Explore<Edge>())
+        foreach (var current in face.SubShapes<Edge>())
         {
             if (current.IsSame(edge))
             {
                 occurrence = current;
                 break;
             }
-            if (occurrence is null && current.IsPartner(edge))
+            if (occurrence is null && current.SharesGeometryWith(edge))
                 occurrence = current;
         }
         if (occurrence is not { } found)
             throw new ArgumentException("the edge is not an edge of the face");
         var curve = found.ToCurve();
-        var d = curve.Derivatives((curve.Range.Min + curve.Range.Max) / 2, 1);
-        var tangent = d.D1;
+        var d = curve.Derivatives((curve.Range.Minimum + curve.Range.Maximum) / 2, 1);
+        var tangent = d.FirstDerivative;
         if (found.Orientation == Orientation.Reversed)
             tangent = tangent.Reversed();
         return FaceNormalAt(face, d.Point).Cross(tangent.Normalized());
@@ -151,8 +151,8 @@ internal static partial class TopoUtil
         var vec = direction;
         var built = Failures.Get(obj.Extrude(vec), () => "extrude");
         var extrusion = Downcast(built.Shape);
-        if (extrusion.Type == ShapeType.CompSolid)
-            extrusion = MakeCompound(Explore(extrusion, ShapeType.Solid));
+        if (extrusion.Type == ShapeKind.CompositeSolid)
+            extrusion = MakeCompound(Explore(extrusion, ShapeKind.Solid));
         // The prism's own record: its sides generated from the profile's edges, its far end from the profile, and a part of
         // the profile the kernel had to copy (to write into it) modified into its copy
         return extrusion.MadeFrom(built.History, [obj]);
@@ -162,13 +162,17 @@ internal static partial class TopoUtil
     /// A loft through wires, optionally starting or ending with a vertex (but with no vertex between wires), checked: a loft
     /// that folds back on itself fails (<c>construction.loft-folds</c>), a solid whose end section isn't planar, so its cap
     /// couldn't be made, fails with <see cref="ModelingDiagnostics.NotPlanar"/>, and another that isn't valid fails, carrying
-    /// it, unless <paramref name="recoverable"/>: then it's returned, for the caller to recover and check.
+    /// it, unless <paramref name="recoverable"/>: then it's returned, for the caller to recover and check. The kernel's
+    /// warnings on the loft it made (kernel decision 3082: <c>construction.loft-knots-merged</c>) are raised for the result of
+    /// the operation round it with <paramref name="forResult"/> (<see cref="WarningLog.Raise(Diagnostic)"/>), else noted, as a
+    /// shorthand's are (<see cref="WarningLog.Raise(Diagnostic)"/>).
     /// </summary>
-    internal static Shape MakeLoft(IEnumerable<Shape> objs, bool filled, bool ruled = false, bool recoverable = false) =>
-        MakeLoft(objs, filled, ruled, recoverable, out _);
+    internal static Shape MakeLoft(IEnumerable<Shape> objs, bool filled, bool ruled = false, bool recoverable = false, bool forResult = false) =>
+        MakeLoft(objs, filled, ruled, recoverable, out _, forResult);
 
     // As the other, saying too the kernel loft's record of what each section's edges and vertices made (decision 2762)
-    internal static Shape MakeLoft(IEnumerable<Shape> objs, bool filled, bool ruled, bool recoverable, out ShapeHistory? history)
+    internal static Shape MakeLoft(IEnumerable<Shape> objs, bool filled, bool ruled, bool recoverable, out ShapeHistory? history,
+                                   bool forResult = false)
     {
         history = null;
         var list = objs.ToList();
@@ -191,6 +195,14 @@ internal static partial class TopoUtil
         // Checked by the kernel: a fold, then validity, then a solid's volume. A loft's surface can fold back on itself and pass
         // the validity check (a closed loft of three squares, 4,294.75 for about 13,258), and one that doesn't cap was returned
         // invalid without a word
+        // A solid's ends are capped by planar faces (the owner's ruling, decision 3045): a first or last section that doesn't
+        // lie in a plane (within the loft's 1e-6 or its largest edge tolerance, as the loft's own cap search) is refused before
+        // lofting, since its cap can't be made; a vertex end, a closed loft and a shell need no cap. A warp within the
+        // tolerance is found after, if the loft comes out invalid (NonPlanarEnd)
+        if (filled && WarpedEnd(sections) is { } warped)
+            throw Failures.Expected(ModelingDiagnostics.NotPlanar,
+                $"The loft's {(warped.First ? "first" : "last")} section (section {(warped.First ? 1 : list.Count)} of {list.Count}) doesn't lie in one plane, so the solid's end there can't be capped. A loft that makes a shell needs no caps.",
+                shapes: warped.Wire);
         var made = Sweeps.Loft(sections, new LoftOptions { MakeSolid = filled, Ruled = ruled });
         if (!made.TryGetValue(out var built) && made.Error!.Code == DiagnosticCode.InvalidResult && made.TryGetInvalid(out var invalid))
         {
@@ -198,17 +210,47 @@ internal static partial class TopoUtil
             // Kerf's that needs a planar face refuses one that isn't
             if (filled && NonPlanarEnd(list) is { } end)
                 throw Failures.Expected(ModelingDiagnostics.NotPlanar,
-                    $"The loft's {(end.First ? "first" : "last")} section doesn't lie in one plane, so the solid's end there can't be capped and the solid isn't valid. A shell (Shell.MakeLoft) needs no caps.",
+                    $"The loft's {(end.First ? "first" : "last")} section doesn't lie in one plane, so the solid's end there can't be capped and the solid isn't valid. A loft that makes a shell needs no caps.",
                     made.Diagnostics, shapes: end.Wire);
             if (recoverable)
                 built = invalid;
         }
         // Sections in one plane make a "valid" solid of nothing (decision 1927), which the kernel's check finds
-        if (built is null && made.Error!.Code == Sweeps.NoVolume && made.TryGetInvalid(out var flat))
-            throw Failures.Expected(Sweeps.NoVolume, "The loft encloses no volume: its sections lie in one plane.", shapes: flat.Shape);
+        if (built is null && made.Error!.Code == ConstructionDiagnostics.NoVolume && made.TryGetInvalid(out var flat))
+            throw Failures.Expected(ConstructionDiagnostics.NoVolume, "The loft encloses no volume: its sections lie in one plane.", shapes: flat.Shape);
         var result = built ?? Failures.Get(made, () => "loft");
+        // The kernel's warnings on a loft it built, kept or to be recovered (kernel decision 3082: construction.loft-knots-merged)
+        foreach (var diagnostic in made.Diagnostics)
+            if (!diagnostic.IsError)
+                if (forResult)
+                    WarningLog.Raise(diagnostic);
+                else
+                    WarningLog.Raise(diagnostic);
         history = result.History;
         return result.Shape;
+    }
+
+    // The loft's first or last section, if it's a wire that no plane holds within the tolerance the loft's own plane search
+    // allows its caps (its pres3d, 1e-6) or its largest edge tolerance if that's larger, so an end the loft would cap flat
+    // isn't refused; a closed loft has no ends, and a vertex needs no cap
+    private const double LoftCapTolerance = 1e-6;
+
+    private static (Wire Wire, bool First)? WarpedEnd(List<Shape> sections)
+    {
+        if (sections.Count > 2 && sections[0].IsWire() && sections[^1].IsWire() && sections[0].IsSame(sections[^1]))
+            return null;
+        foreach (var (section, first) in new[] { (sections[0], true), (sections[^1], false) })
+        {
+            if (!section.IsWire())
+                continue;
+            var wire = (Wire)section;
+            var tolerance = LoftCapTolerance;
+            foreach (var edge in wire.AllEdges())
+                tolerance = Math.Max(tolerance, edge.Tolerance);
+            if (!wire.TryFindSurface(tolerance, out _, planarOnly: true))
+                return (wire, first);
+        }
+        return null;
     }
 
     // The loft's first or last section, if it's a wire that doesn't lie in one plane; a closed loft has no ends. Asked only of
@@ -259,7 +301,7 @@ internal static partial class TopoUtil
         if (inner.Count > 0 && !outerWire.IsClosed)
             throw new ArgumentException("Cannot build face(s): outer wire is not closed");
         var verification = MakeCompound([outerWire, .. inner]);
-        if (!verification.TryFindSurface(-1, out _, onlyPlane: true))
+        if (!verification.TryFindSurface(-1, out _, planarOnly: true))
             throw Failures.Expected(ModelingDiagnostics.NotPlanar, "The wires don't lie in one plane, so they bound no planar face.",
                                     shapes: [outerWire, .. inner.Select(w => (Shape)w)]);
 
@@ -272,8 +314,8 @@ internal static partial class TopoUtil
             holes.Add((Wire)Fix(innerWire));
         }
         // The fix below checks the face
-        var made = Face.FromWires(topoWire, holes, onlyPlane: true, checkResult: false);
-        if (!made.TryGetValue(out var face))
+        var made = Face.FromWires(topoWire, holes, planarOnly: true, checkResult: false);
+        if (!made.TryKeep(out var face))
             throw Failures.Expected(ModelingDiagnostics.FaceFailed, "The face couldn't be made from its wires.", made);
         // The fix can split a face too narrow for its tolerance into pieces (a superellipse 1.5e-7 wide, decision 2029)
         var fixedFace = Failures.Get(face.FixFace(checkResult), () => "fix face").Shape;
@@ -289,10 +331,10 @@ internal static partial class TopoUtil
     {
         surfaceFace.TryGetSurface(out var surface);
         var made = Face.FromSurface(surface!, boundary: outerWire, holes: innerWires ?? [], checkResult: false);
-        if (!made.TryGetValue(out var built))
+        if (!made.TryKeep(out var built))
             throw Failures.Expected(ModelingDiagnostics.FaceFailed, "The face couldn't be made on the surface from its wires.", made);
         var fixedShape = Fix(built);
-        if (fixedShape.Type != ShapeType.Face)
+        if (fixedShape.Type != ShapeKind.Face)
             throw Failures.Expected(ModelingDiagnostics.FaceFailed, "The wires bound no single face on the surface.", shapes: fixedShape);
         var result = (Face)fixedShape;
         if (!result.Validate(SerialCheck).IsValid)
@@ -301,7 +343,7 @@ internal static partial class TopoUtil
     }
 
     /// <summary>The kernel type of a shape, looking into a compound whose children are all of one type.</summary>
-    internal static ShapeType UnwrappedShapeType(Shape obj)
+    internal static ShapeKind UnwrappedShapeType(Shape obj)
     {
         if (obj.IsCompound() && obj.TryAs(out Compound compound))
         {
@@ -338,7 +380,7 @@ internal static partial class TopologyUtils
     public static double FindMaxDimension(IEnumerable<Shape> shapes)
     {
         var composite = TopoUtil.MakeCompound(shapes.Select(s => s));
-        return composite.Bounds().Diagonal;
+        return composite.BoxWithWarnings().Diagonal;
     }
 
     /// <summary>The edges of <paramref name="combined"/> that none of <paramref name="objects"/> had.</summary>
@@ -353,7 +395,7 @@ internal static partial class TopologyUtils
             ? TopoUtil.MakeCompound(combinedEdges.Select(e => (Shape)e))
             : Failures.Get(TopoUtil.Boolean(BooleanKind.Cut, [.. combinedEdges.Select(e => (Shape)e)], [.. originalEdges.Select(e => (Shape)e)]), () => "cut").Shape;
         var edges = new List<Edge>();
-        foreach (var edge in TopoUtil.Explore(result, ShapeType.Edge))
+        foreach (var edge in TopoUtil.Explore(result, ShapeKind.Edge))
             edges.Add((Edge)(edge));
         return new ShapeList<Edge>(edges);
     }
@@ -391,22 +433,22 @@ internal static partial class TopologyUtils
         var peerType = sources[0].Type;
         if (sources.Any(s => s.Type != peerType))
             throw new ArgumentException("Topological distance requires shapes of the same type");
-        ShapeType? connector = peerType switch
+        ShapeKind? connector = peerType switch
         {
-            ShapeType.Vertex => null,
-            ShapeType.Edge or ShapeType.Wire => ShapeType.Vertex,
-            ShapeType.Face => ShapeType.Edge,
-            ShapeType.Shell or ShapeType.Solid => ShapeType.Face,
+            ShapeKind.Vertex => null,
+            ShapeKind.Edge or ShapeKind.Wire => ShapeKind.Vertex,
+            ShapeKind.Face => ShapeKind.Edge,
+            ShapeKind.Shell or ShapeKind.Solid => ShapeKind.Face,
             _ => throw new ArgumentException($"Topological distance is not supported for {peerType}"),
         };
         IEnumerable<Shape> peers = peerType switch
         {
-            ShapeType.Vertex => parent.Vertices().Upcast(),
-            ShapeType.Edge => parent.Edges().Upcast(),
-            ShapeType.Wire => parent.Wires().Upcast(),
-            ShapeType.Face => parent.Faces().Upcast(),
-            ShapeType.Shell => parent.Shells().Upcast(),
-            _ => parent.Solids().Upcast(),
+            ShapeKind.Vertex => parent.Vertices().AsShapes(),
+            ShapeKind.Edge => parent.Edges().AsShapes(),
+            ShapeKind.Wire => parent.Wires().AsShapes(),
+            ShapeKind.Face => parent.Faces().AsShapes(),
+            ShapeKind.Shell => parent.Shells().AsShapes(),
+            _ => parent.Solids().AsShapes(),
         };
         var peerList = peers.Where(p => !p.IsEmpty).ToList();
         // Shapes are equal (and hash) by IsSame, as build123d's hasher lookup is
@@ -428,15 +470,15 @@ internal static partial class TopologyUtils
 
         var neighbours = peerList.Distinct(ShapeComparer.Same).ToDictionary(p => p, _ => new HashSet<Shape>(ShapeComparer.Same), ShapeComparer.Same);
         {
-            var graph = ShapeGraph.Build(parent);
+            var graph = ShapeGraph.Of(parent);
             if (connector is null)
             {
                 // Vertices are neighbours across an edge
-                foreach (var key in graph.All(ShapeType.Vertex))
+                foreach (var key in graph.OfType(ShapeKind.Vertex))
                 {
                     if (!lookup.TryGetValue((key), out var vertexPeer))
                         continue;
-                    foreach (var e in graph.Ancestors(key, ShapeType.Edge))
+                    foreach (var e in graph.Ancestors(key, ShapeKind.Edge))
                     {
                         var edge = (Edge)e;
                         foreach (var end in new[] { edge.FirstVertex, edge.LastVertex })
@@ -448,7 +490,7 @@ internal static partial class TopologyUtils
             else
             {
                 // Peers are neighbours across a shared connector
-                foreach (var key in graph.All(connector.Value))
+                foreach (var key in graph.OfType(connector.Value))
                 {
                     var list = graph.Ancestors(key, (peerType));
                     var connected = list.Select(s => lookup.GetValueOrDefault((s))).OfType<Shape>().ToList();

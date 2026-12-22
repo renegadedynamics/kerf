@@ -27,19 +27,19 @@ public class OffsetPointWayTests
     {
         var curve = new BezierCurve3D([.. poles.Select(p => new Point3D(p.R, 0, p.Z))], weights.Length == 0 ? default : weights);
         Wire wire = ShapeFactory.FromEdges([ShapeFactory.FromCurve(curve).Value, Line(10, 0, 0, 0), Line(0, 0, 0, 10)]).Value;
-        Shape solid = ShapeFactory.FromWire(wire, onlyPlane: true).Value.Revolve(Z).Value.Shape.AllSolids().Single();
-        return solid.IntegrateVolume() < 0 ? solid.Reversed() : solid;
+        Shape solid = ShapeFactory.FromWire(wire, planarOnly: true).Value.Revolve(Z).Value.Shape.AllSolids().Single();
+        return solid.IntegrateVolume().Value < 0 ? solid.Reversed() : solid;
     }
 
-    private static Face Pointed(Shape shape) => shape.AllFaces().First(f => f.AllEdges().Any(e => e.IsDegenerated));
+    private static Face Pointed(Shape shape) => shape.AllFaces().First(f => f.AllEdges().Any(e => e.IsDegenerate));
 
     private static Shape Ring(double r, double z, double x = 0) =>
         ShapeFactory.FromEdges([ShapeFactory.Circle(new Circle3D(new Frame3D(new Point3D(x, 0, z), new Direction3D(0, 0, 1)), r)).Value]).Value;
 
     private static Shape Lofted(params Shape[] rings)
     {
-        Shape solid = Sweeps.Loft([ShapeFactory.At(new Point3D(0, 0, 10)), .. rings], LoftOptions.Default with { MakeSolid = true }).Value.Shape.AllSolids().Single();
-        return solid.IntegrateVolume() < 0 ? solid.Reversed() : solid;
+        Shape solid = Sweeps.Loft([ShapeFactory.VertexAt(new Point3D(0, 0, 10)), .. rings], LoftOptions.Default with { MakeSolid = true }).Value.Shape.AllSolids().Single();
+        return solid.IntegrateVolume().Value < 0 ? solid.Reversed() : solid;
     }
 
     [Theory]
@@ -90,7 +90,7 @@ public class OffsetPointWayTests
         Assert.Equal(turned, Offset.WayAtItsPoint((Face)face.Reversed(), offset));
         // Moved and turned, the same
         Shape moved = solid.Moved(new Placement(Transform3D.Translation(new Vector3D(-4, 5, 2))
-                                                * Transform3D.Rotation(new Axis3D(new Point3D(1, 0, 0), new Direction3D(1, 1, 1)), 0.7)));
+                                                * Transform3D.Rotation(new Axis3D(new Point3D(1, 0, 0), new Direction3D(1, 1, 1)), Angle.FromRadians(0.7))));
         Assert.Equal(expected, Offset.WayAtItsPoint(Pointed(moved), offset));
     }
 
@@ -130,9 +130,9 @@ public class OffsetPointWayTests
         // OCCT's round cap or cut can make: not round, whichever way
         Shape Ruled(Point3D apex, Curve3D section)
         {
-            Shape solid = Sweeps.Loft([ShapeFactory.At(apex), ShapeFactory.FromEdges([ShapeFactory.FromCurve(section).Value]).Value],
+            Shape solid = Sweeps.Loft([ShapeFactory.VertexAt(apex), ShapeFactory.FromEdges([ShapeFactory.FromCurve(section).Value]).Value],
                                       LoftOptions.Default with { MakeSolid = true, Ruled = true }).Value.Shape.AllSolids().Single();
-            return solid.IntegrateVolume() < 0 ? solid.Reversed() : solid;
+            return solid.IntegrateVolume().Value < 0 ? solid.Reversed() : solid;
         }
         Face elliptic = Pointed(Ruled(new Point3D(0, 0, 20), new EllipseCurve3D(new Frame3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), 10, 6)));
         Face oblique = Pointed(Ruled(new Point3D(3, 0, 20), new CircleCurve3D(new Frame3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), 10)));
@@ -214,7 +214,7 @@ public class OffsetPointWayTests
         int[] mults = [4, .. Enumerable.Repeat(1, knots.Length - 2), 4];
         var curve = new BSplineCurve3D(poles, knots, mults, 3);
         Wire wire = ShapeFactory.FromEdges([ShapeFactory.FromCurve(curve).Value, Line(10, 0, 0, 0), Line(0, 0, 0, 10)]).Value;
-        Shape solid = ShapeFactory.FromWire(wire, onlyPlane: true).Value.Revolve(Z).Value.Shape.AllSolids().Single();
+        Shape solid = ShapeFactory.FromWire(wire, planarOnly: true).Value.Revolve(Z).Value.Shape.AllSolids().Single();
 
         Assert.Equal(PointWay.NotRound, Offset.WayAtItsPoint(Pointed(solid), 0.3));
         Assert.Equal(PointWay.NotRound, Offset.WayAtItsPoint(Pointed(solid), 1));

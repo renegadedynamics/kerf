@@ -45,7 +45,7 @@ internal static class EdgeCrossings
     /// <param name="code">The error's code.</param>
     public static Diagnostic? Problem(Shape input, Shape result, string what, DiagnosticCode code)
     {
-        if (result.IsNull || input.IsNull)
+        if (result.IsDefault || input.IsDefault)
         {
             return null;
         }
@@ -188,7 +188,7 @@ internal static class EdgeCrossings
 
         // The faces the operation left alone are the input's own TShapes; every other face it made or trimmed
         var inputFaces = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
-        for (var faces = new Explorer(input, ShapeType.Face); faces.More(); faces.Next())
+        for (var faces = new Explorer(input, ShapeKind.Face); faces.More(); faces.Next())
         {
             if (faces.Current().TShape() is { } tShape)
             {
@@ -199,11 +199,11 @@ internal static class EdgeCrossings
         var edges = new List<Checked>();
         var seen = new Dictionary<TShape, int>(ReferenceEqualityComparer.Instance);
         int newCount = 0;
-        for (var faces = new Explorer(result, ShapeType.Face); faces.More(); faces.Next())
+        for (var faces = new Explorer(result, ShapeKind.Face); faces.More(); faces.Next())
         {
             Shape face = faces.Current();
             bool isNew = face.TShape() is not { } tShape || !inputFaces.Contains(tShape);
-            for (var exp = new Explorer(face, ShapeType.Edge); exp.More(); exp.Next())
+            for (var exp = new Explorer(face, ShapeKind.Edge); exp.More(); exp.Next())
             {
                 Edge edge = ShapeCasts.Edge(exp.Current());
                 if (edge.TShape() is not { } tEdge)
@@ -330,7 +330,7 @@ internal static class EdgeCrossings
         c.HasShrunk = true;
         Tool.Range(c.Edge, out double t1, out double t2);
         Exploration.Vertices(c.Edge, out Vertex v1, out Vertex v2);
-        if (v1.IsNull || v2.IsNull || t2 - t1 < Precision.PConfusion())
+        if (v1.IsDefault || v2.IsDefault || t2 - t1 < Precision.PConfusion())
         {
             c.Skipped = true;
             return false;
@@ -466,7 +466,7 @@ internal static class EdgeCrossings
             {
                 return false;
             }
-            frame ??= new CoordinateSystem(Tool.Pnt(v), x.Crossed(y), x);
+            frame ??= new CoordinateSystem(Tool.Pnt(v), x.Cross(y), x);
             return true;
         }
     }
@@ -488,7 +488,7 @@ internal static class EdgeCrossings
         {
             c.HasGeometry = true;
             c.Geometry = Tool.Curve(c.Edge, out Placement placement, out double first, out double last);
-            c.Placement = placement.Transformation;
+            c.Placement = placement.Transform;
             c.GeometryFirst = first;
             c.GeometryLast = last;
         }
@@ -616,7 +616,7 @@ internal static class EdgeCrossings
     {
         Vector3D v = new(d);
         Vector3D other = Math.Abs(d.X) < 0.5 ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0);
-        return new Direction3D(v.Crossed(other));
+        return new Direction3D(v.Cross(other));
     }
 
     /// <summary>
@@ -666,7 +666,7 @@ internal static class EdgeCrossings
         {
             return null;
         }
-        Transform3D into = Transform3D.Transformation(frame).Multiplied(c.Placement);
+        Transform3D into = Transform3D.ChangeOfCoordinates(frame).Multiplied(c.Placement);
         if (c.Curve!.GetType() == CurveKind.Line)
         {
             // A line's box is its ends'
@@ -710,7 +710,7 @@ internal static class EdgeCrossings
             CommonPrt part = parts[i];
             switch (part.Type())
             {
-                case ShapeType.Vertex:
+                case ShapeKind.Vertex:
                 {
                     // The filler's paves: the bands between each edge's range and its shrunk range, and the tolerance beyond
                     ParameterRange r1 = part.Range1(), r2 = part.Ranges2().Value(1);
@@ -722,7 +722,7 @@ internal static class EdgeCrossings
                     AlgoTools.MakeNewVertex(e1, t1, e2, t2, out Vertex made);
                     return new Crossing(e1, e2, Tool.Pnt(made), false, t1, t2);
                 }
-                case ShapeType.Edge:
+                case ShapeKind.Edge:
                 {
                     // The filler takes a common length only of edges between the same vertices, found alone
                     if (count == 1 && sameVertices)

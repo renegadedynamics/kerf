@@ -12,7 +12,7 @@ using System.Text;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Engine.Healing.Checks.StatusCheck;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -240,7 +240,7 @@ public class BRepCheckAnalyzerTests
         Assert.True(anA.IsValid());
         Assert.IsType<SolidCheck>(anA.Result(aBox));
         Assert.IsType<ShellCheck>(anA.Result(FirstShell(aBox)));
-        for (var anExp = new Explorer(aBox, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aBox, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Assert.True(anA.IsValid(anExp.Current()));
             Assert.Equal([StatusCheck.NoError], StatusOf(anA, anExp.Current()));
@@ -460,7 +460,7 @@ public class BRepCheckAnalyzerTests
         Solid aBox = TestShapes.Frozen(TestShapes.Box(1, 1, 1));
         List<Shape> aFaces = Faces(aBox);
         Solid anOpen = TestShapes.Frozen(SolidOf(ShellOf(aFaces.Skip(1), false)));
-        var anExp = new Explorer(aFaces[0], ShapeType.Edge);
+        var anExp = new Explorer(aFaces[0], ShapeKind.Edge);
         Edge aFree = ShapeCasts.Edge(anExp.Current());
         var aCheck = new EdgeCheck(aFree);
         aCheck.InContext(aBox);

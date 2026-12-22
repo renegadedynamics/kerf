@@ -122,7 +122,7 @@ internal class RstRstConstRad : RstRstFunction
     // choix 3 and 4.
     private Vector3D Side(in Point3D ptRst1, in Point3D ptRst2, in Vector3D np)
     {
-        Vector3D side = new Vector3D(ptRst1, ptRst2).Crossed(np);
+        Vector3D side = new Vector3D(ptRst1, ptRst2).Cross(np);
         return _choix > 2 ? side.Reversed() : side;
     }
 
@@ -196,12 +196,12 @@ internal class RstRstConstRad : RstRstFunction
     {
         // The centre is m + w, m the points' midpoint and w square to the chord, |w| = h, w . t1 = -chord . t1 / 2.
         Vector3D chord = new(p1, p2);
-        double dd = chord.SquareMagnitude;
+        double dd = chord.MagnitudeSquared;
         double h2 = ray * ray - 0.25 * dd;
         bool isBall = h2 >= -1.0e-7; // OCCT's CenterCircleRst1Rst2's bound
         double h = Math.Sqrt(Math.Max(h2, 0.0));
         Xyz m = 0.5 * (p1.XYZ() + p2.XYZ());
-        Vector3D e = dd > Eps * Eps ? chord / Math.Sqrt(dd) : t1.Crossed(side);
+        Vector3D e = dd > Eps * Eps ? chord / Math.Sqrt(dd) : t1.Cross(side);
         Vector3D tp = t1 - t1.Dot(e) * e;
         double q = tp.Magnitude;
         if (q < Eps || e.Magnitude < Eps)
@@ -211,7 +211,7 @@ internal class RstRstConstRad : RstRstFunction
             centre = new Point3D(m + (s.Magnitude > Eps ? h * s.Normalized().XYZ() : new Xyz()));
             return false;
         }
-        Vector3D a = tp / q, b = e.Crossed(a);
+        Vector3D a = tp / q, b = e.Cross(a);
         double hq = h * q, alpha = -0.5 * chord.Dot(t1);
         double cs;
         if (hq > Eps)
@@ -245,7 +245,7 @@ internal class RstRstConstRad : RstRstFunction
                                           double g2, double g3)
     {
         Vector3D r2 = new(p1, c), r3 = new(p2, c);
-        Vector3D c23 = r2.Crossed(r3), c31 = r3.Crossed(t1), c12 = t1.Crossed(r2);
+        Vector3D c23 = r2.Cross(r3), c31 = r3.Cross(t1), c12 = t1.Cross(r2);
         double det = t1.Dot(c23);
         if (Math.Abs(det) < Eps)
         {
@@ -324,7 +324,7 @@ internal class RstRstConstRad : RstRstFunction
             _prmrst2 = sol[2];
             _pt2drst2 = _rst2.Value(_prmrst2);
 
-            dnplan = Vector3D.LinearForm(1.0 / _normtg, _d2gui, -1.0 / _normtg * (_nplan.Dot(_d2gui)), _nplan);
+            dnplan = Vector3D.LinearCombination(1.0 / _normtg, _d2gui, -1.0 / _normtg * (_nplan.Dot(_d2gui)), _nplan);
             GuideSecondMember(secmember, dnplan);
 
             Gauss resol = new(gradsol);
@@ -371,7 +371,7 @@ internal class RstRstConstRad : RstRstFunction
             n2 = n2.Normalized();
 
             cosa = n1.Dot(n2);
-            sina = _nplan.Dot(n1.Crossed(n2));
+            sina = _nplan.Dot(n1.Cross(n2));
 
             if (_choix % 2 != 0)
             {
@@ -477,11 +477,11 @@ internal class RstRstConstRad : RstRstFunction
         _rstref1!.Value(sol[1]).Coord(out u, out v);
         _surfref1!.D1(u, v, out ptTmp1, out d1u, out d1v);
         // Normal to the reference surface 1
-        nRst1 = d1u.Crossed(d1v);
+        nRst1 = d1u.Cross(d1v);
         _rstref2!.Value(sol[2]).Coord(out u, out v);
         _surfref2!.D1(u, v, out ptTmp2, out d1u, out d1v);
         // Normal to the reference surface 2
-        nRst2 = d1u.Crossed(d1v);
+        nRst2 = d1u.Cross(d1v);
 
         // The ball's (decision 2162): its centre, the section in the plane through it and both points, the reference
         // surfaces' normals projected into it.
@@ -500,7 +500,7 @@ internal class RstRstConstRad : RstRstFunction
             nRst1InPlane = nRst1InPlane.Reversed();
         }
 
-        tgRst1 = np.Crossed(centptrst);
+        tgRst1 = np.Cross(centptrst);
 
         nRst2InPlane = nRst2 - np.Dot(nRst2) * np;
         norm = nRst2InPlane.Magnitude;
@@ -512,7 +512,7 @@ internal class RstRstConstRad : RstRstFunction
             nRst2InPlane = nRst2InPlane.Reversed();
         }
 
-        tgRst2 = np.Crossed(centptrst);
+        tgRst2 = np.Cross(centptrst);
 
         if (_choix % 2 != 0)
         {
@@ -572,8 +572,8 @@ internal class RstRstConstRad : RstRstFunction
         double dist; // distance between the middle of PtRst1,PtRst2 and Center
 
         // Calculate the center of the circle
-        vdMed = rst1rst2.Crossed(np);
-        norm2 = rst1rst2.SquareMagnitude;
+        vdMed = rst1rst2.Cross(np);
+        norm2 = rst1rst2.MagnitudeSquared;
         dist = _ray * _ray - 0.25 * norm2;
 
         if (_choix > 2)
@@ -625,7 +625,7 @@ internal class RstRstConstRad : RstRstFunction
             np = np.Reversed();
         }
 
-        c = c.WithPosition(new Frame3D(center, new Direction3D(np), new Direction3D(ns)));
+        c = c.WithFrame(new Frame3D(center, new Direction3D(np), new Direction3D(ns)));
         pdeb = 0; // ElCLib::Parameter(C, pts);
         pfin = global::Kerf.Engine.Geometry.ElCLib.Parameter(c, _ptrst2);
 
@@ -633,7 +633,7 @@ internal class RstRstConstRad : RstRstFunction
         if (pfin > 1.5 * M_PI)
         {
             np = np.Reversed();
-            c = c.WithPosition(new Frame3D(center, new Direction3D(np), new Direction3D(ns)));
+            c = c.WithFrame(new Frame3D(center, new Direction3D(np), new Direction3D(ns)));
             pfin = global::Kerf.Engine.Geometry.ElCLib.Parameter(c, _ptrst2);
         }
         if (pfin < global::Kerf.Engine.Foundation.Precision.PConfusion())
@@ -771,7 +771,7 @@ internal class RstRstConstRad : RstRstFunction
         _tguide.D2(prm, out _ptgui, out _d1gui, out _d2gui);
         _normtg = _d1gui.Magnitude;
         _nplan = _d1gui.Normalized();
-        dnplan = Vector3D.LinearForm(1.0 / _normtg, _d2gui, -1.0 / _normtg * (_nplan.Dot(_d2gui)), _nplan);
+        dnplan = Vector3D.LinearCombination(1.0 / _normtg, _d2gui, -1.0 / _normtg * (_nplan.Dot(_d2gui)), _nplan);
 
         sol[1] = _prmrst1 = p.ParameterOnC1();
         sol[2] = _prmrst2 = p.ParameterOnC2();
@@ -825,7 +825,7 @@ internal class RstRstConstRad : RstRstFunction
 
             // The centre's derivative along the walk, then the unit chords'.
             CentreD1(out Vector3D dcu, out Vector3D dcv);
-            tgct = Vector3D.LinearForm(secmember[1], dcu, secmember[2], dcv);
+            tgct = Vector3D.LinearCombination(secmember[1], dcu, secmember[2], dcv);
             d1n1 = (_tgrst1 - tgct) / norm1;
             d1n1 = d1n1 - n1.Dot(d1n1) * n1;
             d1n2 = (_tgrst2 - tgct) / norm2;

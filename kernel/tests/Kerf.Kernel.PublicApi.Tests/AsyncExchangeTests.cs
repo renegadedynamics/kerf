@@ -64,8 +64,8 @@ public class AsyncExchangeTests
         try
         {
             File.WriteAllBytes(path, bytes);
-            Result<ModelNode> fromFile = await Step.ReadAsync(path, new StepReadOptions { ExternalReferences = true });
-            Assert.Equal(Describe(Step.Read(path, new StepReadOptions { ExternalReferences = true }).Value), Describe(fromFile.Value));
+            Result<ModelNode> fromFile = await Step.ReadAsync(path, new StepReadOptions { ReadExternalReferences = true });
+            Assert.Equal(Describe(Step.Read(path, new StepReadOptions { ReadExternalReferences = true }).Value), Describe(fromFile.Value));
         }
         finally
         {
@@ -87,7 +87,7 @@ public class AsyncExchangeTests
             Assert.True((await Stl.WriteAsync(mesh, sink, options)).IsSuccess);
             Assert.Equal(sync, sink.Written);
 
-            var readOptions = new StlReadOptions { Unit = LengthUnit.Centimetre };
+            var readOptions = new StlReadOptions { Unit = LengthUnit.Centimeter };
             TriangleMesh read = Stl.Read(new MemoryStream(sync), readOptions).Value;
             TriangleMesh readAsync = (await Stl.ReadAsync(new AsyncOnlyStream(sync), readOptions)).Value;
             AssertSameMesh(read, readAsync);
@@ -184,7 +184,7 @@ public class AsyncExchangeTests
         Result<Font> large = Font.Read(new MemoryStream(bytes), limits: limits);
         Result<Font> largeAsync = await Font.ReadAsync(new AsyncOnlyStream(bytes), limits: limits);
         Assert.Equal(large.Error!.Message, largeAsync.Error!.Message);
-        Assert.Equal(Font.LimitExceeded, (await Font.ReadCollectionAsync(new AsyncOnlyStream(bytes), limits)).Error!.Code);
+        Assert.Equal(FontDiagnostics.LimitExceeded, (await Font.ReadCollectionAsync(new AsyncOnlyStream(bytes), limits)).Error!.Code);
     }
 
     // --------------------------------------------------------------------------------------- limits and failures
@@ -284,7 +284,7 @@ public class AsyncExchangeTests
 
         if (node.Mesh is { } mesh)
         {
-            text.AppendJoin(',', mesh.Positions.ToArray()).Append('\n').AppendJoin(',', mesh.Corners.ToArray()).Append('\n');
+            text.AppendJoin(',', mesh.PointPositions.ToArray()).Append('\n').AppendJoin(',', mesh.Triangles.ToArray()).Append('\n');
         }
 
         foreach (ModelNode child in node.Children)
@@ -295,8 +295,8 @@ public class AsyncExchangeTests
 
     private static void AssertSameMesh(TriangleMesh a, TriangleMesh b)
     {
-        Assert.Equal(a.Positions.ToArray(), b.Positions.ToArray());
-        Assert.Equal(a.Corners.ToArray(), b.Corners.ToArray());
+        Assert.Equal(a.PointPositions.ToArray(), b.PointPositions.ToArray());
+        Assert.Equal(a.Triangles.ToArray(), b.Triangles.ToArray());
     }
 
     private static byte[] LiberationSans()

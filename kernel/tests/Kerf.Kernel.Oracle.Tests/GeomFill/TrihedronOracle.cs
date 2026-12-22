@@ -200,7 +200,7 @@ internal static class TrihedronOracle
                 if (theMode == Mode.Tangent && aPR)
                 {
                     Assert.True(Math.Abs(pN.Magnitude - 1) < 1e-9 && Math.Abs(pN.Dot(pT)) < 1e-9
-                                && (pT.Crossed(pN) - pB).Magnitude < 1e-9, aWhat + " D0: not an orthonormal frame");
+                                && (pT.Cross(pN) - pB).Magnitude < 1e-9, aWhat + " D0: not an orthonormal frame");
                 }
             }
         }

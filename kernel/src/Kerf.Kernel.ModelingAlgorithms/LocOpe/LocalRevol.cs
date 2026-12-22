@@ -100,9 +100,9 @@ internal sealed class LocalRevol
         _lastShape = theRevol.LastShape();
 
         Explorer exp = new();
-        if (theBase.Type == ShapeType.Face)
+        if (theBase.Type == ShapeKind.Face)
         {
-            for (exp.Init(theBase, ShapeType.Edge); exp.More(); exp.Next())
+            for (exp.Init(theBase, ShapeKind.Edge); exp.More(); exp.Next())
             {
                 Edge edg = ShapeCasts.Edge(exp.Current());
                 if (!_map.ContainsKey(edg))
@@ -110,7 +110,7 @@ internal sealed class LocalRevol
                     NCollection_List<Shape> thelist = new();
                     _map[edg] = thelist;
                     Shape desc = theRevol.Shape(edg);
-                    if (!desc.IsNull)
+                    if (!desc.IsDefault)
                     {
                         _map.GetValue(edg).Append(desc);
                     }
@@ -123,7 +123,7 @@ internal sealed class LocalRevol
         {
             // Cas base != FACE
             IndexedMap<Shape, NCollection_List<Shape>> theEFMap = new(ShapeHasher.Instance);
-            Exploration.MapShapesAndAncestors(theBase, ShapeType.Edge, ShapeType.Face, theEFMap);
+            Exploration.MapShapesAndAncestors(theBase, ShapeKind.Edge, ShapeKind.Face, theEFMap);
             NCollection_List<Shape> lfaces = new();
             bool toremove = false;
             for (int i = 0; i < theEFMap.Count; i++)
@@ -132,7 +132,7 @@ internal sealed class LocalRevol
                 NCollection_List<Shape> thelist1 = new();
                 _map[edg] = thelist1;
                 Shape desc = theRevol.Shape(edg);
-                if (!desc.IsNull)
+                if (!desc.IsDefault)
                 {
                     if (theEFMap.ValueAt(i).Extent() >= 2)
                     {
@@ -148,11 +148,11 @@ internal sealed class LocalRevol
             if (toremove)
             {
                 // Rajouter les faces de FirstShape et LastShape
-                for (exp.Init(_firstShape, ShapeType.Face); exp.More(); exp.Next())
+                for (exp.Init(_firstShape, ShapeKind.Face); exp.More(); exp.Next())
                 {
                     lfaces.Append(exp.Current());
                 }
-                for (exp.Init(_lastShape, ShapeType.Face); exp.More(); exp.Next())
+                for (exp.Init(_lastShape, ShapeKind.Face); exp.More(); exp.Next())
                 {
                     lfaces.Append(exp.Current());
                 }
@@ -162,7 +162,7 @@ internal sealed class LocalRevol
             }
             else
             {
-                for (exp.Init(theBase, ShapeType.Edge); exp.More(); exp.Next())
+                for (exp.Init(theBase, ShapeKind.Edge); exp.More(); exp.Next())
                 {
                     Edge edg = ShapeCasts.Edge(exp.Current());
                     if (!_map.ContainsKey(edg))
@@ -170,7 +170,7 @@ internal sealed class LocalRevol
                         NCollection_List<Shape> thelist2 = new();
                         _map[edg] = thelist2;
                         Shape desc = theRevol.Shape(edg);
-                        if (!desc.IsNull)
+                        if (!desc.IsDefault)
                         {
                             _map.GetValue(edg).Append(desc);
                         }
@@ -184,7 +184,7 @@ internal sealed class LocalRevol
         {
             // m-a-j des descendants
             Explorer anExp = new();
-            for (anExp.Init(_base, ShapeType.Edge); anExp.More(); anExp.Next())
+            for (anExp.Init(_base, ShapeKind.Edge); anExp.More(); anExp.Next())
             {
                 Edge edg = ShapeCasts.Edge(anExp.Current());
                 Edge edgbis = ShapeCasts.Edge(modif.InternalModifiedShape(edg));
@@ -259,7 +259,7 @@ internal sealed class LocalRevol
             Circle3D cax = new();
             if (FindCircle(_axis, pvt, ref cax))
             {
-                Frame3D a2 = cax.Position;
+                Frame3D a2 = cax.Frame;
                 double r = cax.Radius;
                 CircleCurve3D ci = new(a2, r);
                 scurves.Append(ci);
@@ -284,7 +284,7 @@ internal sealed class LocalRevol
         CircleCurve3D? theCi = null;
         if (FindCircle(_axis, bar, ref cax))
         {
-            Frame3D a2 = cax.Position;
+            Frame3D a2 = cax.Frame;
             double r = cax.Radius;
             theCi = new CircleCurve3D(a2, r);
         }
@@ -295,11 +295,11 @@ internal sealed class LocalRevol
     internal static bool FindCircle(in Axis3D ax, in Point3D pt, ref Circle3D ci)
     {
         Direction3D dax = ax.Direction;
-        Vector3D op = new(ax.Location, pt);
+        Vector3D op = new(ax.Origin, pt);
 
         double prm = op.Dot(new Vector3D(dax));
 
-        Point3D prj = new(ax.Location.XYZ().Added(prm * dax.XYZ()));
+        Point3D prj = new(ax.Origin.XYZ().Added(prm * dax.XYZ()));
         Vector3D axx = new(prj, pt);
         double radius = axx.Magnitude;
         if (radius < global::Kerf.Engine.Foundation.Precision.Confusion())
@@ -307,7 +307,7 @@ internal sealed class LocalRevol
             return false;
         }
         ci = ci.WithRadius(radius);
-        ci = ci.WithPosition(new Frame3D(prj, dax, new Direction3D(axx)));
+        ci = ci.WithFrame(new Frame3D(prj, dax, new Direction3D(axx)));
         return true;
     }
 }

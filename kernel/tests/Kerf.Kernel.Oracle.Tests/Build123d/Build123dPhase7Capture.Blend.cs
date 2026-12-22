@@ -28,8 +28,8 @@ internal static partial class Build123dPhase7Capture
     private static bool IsTracked(N.TopAbs_ShapeEnum theType) =>
         theType is N.TopAbs_ShapeEnum.TopAbs_VERTEX or N.TopAbs_ShapeEnum.TopAbs_EDGE or N.TopAbs_ShapeEnum.TopAbs_FACE or N.TopAbs_ShapeEnum.TopAbs_SOLID;
 
-    private static bool IsTracked(ShapeType theType) =>
-        theType is ShapeType.Vertex or ShapeType.Edge or ShapeType.Face or ShapeType.Solid;
+    private static bool IsTracked(ShapeKind theType) =>
+        theType is ShapeKind.Vertex or ShapeKind.Edge or ShapeKind.Face or ShapeKind.Solid;
 
     // Make3DResult's unwrapping of a compound of one shape
     private static N.TopoDS_Shape NUnwrap(N.TopoDS_Shape theShape)
@@ -46,7 +46,7 @@ internal static partial class Build123dPhase7Capture
 
     private static Shape PUnwrap(Shape theShape)
     {
-        while (theShape.Type == ShapeType.Compound && theShape.ChildCount == 1)
+        while (theShape.Type == ShapeKind.Compound && theShape.ChildCount == 1)
         {
             theShape = new Iterator(theShape).Value();
         }
@@ -232,7 +232,7 @@ internal static partial class Build123dPhase7Capture
                                                                                                     double theRadius, bool theHistory)
     {
         var anEdges = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(theShape, ShapeType.Edge, anEdges);
+        Exploration.MapShapes(theShape, ShapeKind.Edge, anEdges);
         var aB = new MakeFillet(theShape);
         foreach (int k in theEdges)
         {
@@ -384,11 +384,11 @@ internal static partial class Build123dPhase7Capture
                 case P7Op.Chamfer:
                 {
                     var anEdges = new IndexedSet<Shape>(ShapeHasher.Instance);
-                    Exploration.MapShapes(aShape, ShapeType.Edge, anEdges);
+                    Exploration.MapShapes(aShape, ShapeKind.Edge, anEdges);
                     var aFaces = new IndexedSet<Shape>(ShapeHasher.Instance);
-                    Exploration.MapShapes(aShape, ShapeType.Face, aFaces);
+                    Exploration.MapShapes(aShape, ShapeKind.Face, aFaces);
                     var anEF = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-                    Exploration.MapShapesAndAncestors(aShape, ShapeType.Edge, ShapeType.Face, anEF);
+                    Exploration.MapShapesAndAncestors(aShape, ShapeKind.Edge, ShapeKind.Face, anEF);
                     var aB = new MakeChamfer(aShape);
                     var aChosen = new List<int>();
                     for (int i = 0; i < a.Edges!.Length; i++)

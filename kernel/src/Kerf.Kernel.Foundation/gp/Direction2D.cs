@@ -113,10 +113,19 @@ public readonly partial struct Direction2D : IEquatable<Direction2D>
 
     internal readonly Xy XY() => _coord;
 
+    /// <summary>
+    /// True when the angle to <paramref name="other"/> is at most <paramref name="tolerance"/> (opposite directions
+    /// aren't near): a tolerance test, not an equality (<c>==</c> is exact), so it can't key a set. Kerf.Modeling's
+    /// <c>IsNear(other)</c> gives it a default, 1e-5 radians.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="tolerance"/> is negative.</exception>
+    public readonly bool IsNear(in Direction2D other, Angle tolerance)
+        => IsEqual(other, Tolerances.CheckedAngle(tolerance, nameof(tolerance)).Radians);
+
     /// <summary>True when the angle to <paramref name="other"/> is at most <paramref name="angularTolerance"/> radians.</summary>
-    public readonly bool IsEqual(in Direction2D other, double angularTolerance)
+    internal readonly bool IsEqual(in Direction2D other, double angularTolerance)
     {
-        double ang = AngleTo(other);
+        double ang = AngleRadiansTo(other);
         if (ang < 0)
         {
             ang = -ang;
@@ -125,10 +134,14 @@ public readonly partial struct Direction2D : IEquatable<Direction2D>
         return ang <= angularTolerance;
     }
 
+    /// <summary>True when at right angles to <paramref name="other"/>, within <paramref name="angularTolerance"/>.</summary>
+    public readonly bool IsNormal(in Direction2D other, Angle angularTolerance)
+        => IsNormal(other, angularTolerance.Radians);
+
     /// <summary>True when at right angles to <paramref name="other"/>, within <paramref name="angularTolerance"/> radians.</summary>
-    public readonly bool IsNormal(in Direction2D other, double angularTolerance)
+    internal readonly bool IsNormal(in Direction2D other, double angularTolerance)
     {
-        double ang = AngleTo(other);
+        double ang = AngleRadiansTo(other);
         if (ang < 0)
         {
             ang = -ang;
@@ -143,10 +156,14 @@ public readonly partial struct Direction2D : IEquatable<Direction2D>
         return ang <= angularTolerance;
     }
 
+    /// <summary>True when pointing the opposite way to <paramref name="other"/>, within <paramref name="angularTolerance"/>.</summary>
+    public readonly bool IsOpposite(in Direction2D other, Angle angularTolerance)
+        => IsOpposite(other, angularTolerance.Radians);
+
     /// <summary>True when pointing the opposite way to <paramref name="other"/>, within <paramref name="angularTolerance"/> radians.</summary>
-    public readonly bool IsOpposite(in Direction2D other, double angularTolerance)
+    internal readonly bool IsOpposite(in Direction2D other, double angularTolerance)
     {
-        double ang = AngleTo(other);
+        double ang = AngleRadiansTo(other);
         if (ang < 0)
         {
             ang = -ang;
@@ -155,10 +172,14 @@ public readonly partial struct Direction2D : IEquatable<Direction2D>
         return M_PI - ang <= angularTolerance;
     }
 
+    /// <summary>True when parallel to <paramref name="other"/>, in either sense, within <paramref name="angularTolerance"/>.</summary>
+    public readonly bool IsParallel(in Direction2D other, Angle angularTolerance)
+        => IsParallel(other, angularTolerance.Radians);
+
     /// <summary>True when parallel to <paramref name="other"/>, in either sense, within <paramref name="angularTolerance"/> radians.</summary>
-    public readonly bool IsParallel(in Direction2D other, double angularTolerance)
+    internal readonly bool IsParallel(in Direction2D other, double angularTolerance)
     {
-        double ang = AngleTo(other);
+        double ang = AngleRadiansTo(other);
         if (ang < 0)
         {
             ang = -ang;
@@ -167,8 +188,11 @@ public readonly partial struct Direction2D : IEquatable<Direction2D>
         return ang <= angularTolerance || M_PI - ang <= angularTolerance;
     }
 
-    /// <summary>The signed angle from this direction to <paramref name="other"/>, in ]-PI, PI].</summary>
-    public readonly double AngleTo(in Direction2D other)
+    /// <summary>The signed angle from this direction to <paramref name="other"/>, in (−180°, 180°].</summary>
+    public readonly Angle AngleTo(in Direction2D other) => Angle.FromRadians(AngleRadiansTo(other));
+
+    /// <summary><see cref="AngleTo"/> as a number of radians, for the engine's own calls.</summary>
+    internal readonly double AngleRadiansTo(in Direction2D other)
     {
         double cosinus = _coord.Dot(other._coord);
         double sinus = _coord.Crossed(other._coord);
@@ -204,7 +228,7 @@ public readonly partial struct Direction2D : IEquatable<Direction2D>
     }
 
     /// <summary>The scalar cross product.</summary>
-    public readonly double Crossed(in Direction2D right) => _coord.Crossed(right._coord);
+    public readonly double Cross(in Direction2D right) => _coord.Crossed(right._coord);
 
     /// <summary>The dot product.</summary>
     public readonly double Dot(in Direction2D other) => _coord.Dot(other._coord);
@@ -249,8 +273,12 @@ public readonly partial struct Direction2D : IEquatable<Direction2D>
         return new Direction2D(coord, isUnit: true);
     }
 
+    /// <summary>Rotated by <paramref name="angle"/>, anticlockwise.</summary>
+    public readonly Direction2D Rotated(Angle angle)
+        => Rotated(angle.Radians);
+
     /// <summary>Rotated by <paramref name="angle"/> radians, anticlockwise.</summary>
-    public readonly Direction2D Rotated(double angle)
+    internal readonly Direction2D Rotated(double angle)
     {
         Xy coord = _coord;
         Transform2D t = new Transform2D().WithRotation(new Point2D(0.0, 0.0), angle);
@@ -291,12 +319,6 @@ public readonly partial struct Direction2D : IEquatable<Direction2D>
 
     /// <summary>The opposite direction.</summary>
     public static Direction2D operator -(in Direction2D v) => v.Reversed();
-
-    /// <summary>The dot product, as OCCT's <c>operator*</c>.</summary>
-    public static double operator *(in Direction2D left, in Direction2D right) => left.Dot(right);
-
-    /// <summary>The scalar cross product, as OCCT's <c>operator^</c>.</summary>
-    public static double operator ^(in Direction2D left, in Direction2D right) => left.Crossed(right);
 
     /// <summary>True when every component is exactly equal: no tolerance is applied.</summary>
     public readonly bool Equals(Direction2D other) => _coord.Equals(other._coord);

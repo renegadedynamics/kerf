@@ -23,7 +23,7 @@ public class GccAna_Circ2d2TanRadTests
     // The qualifier a circle argument has for a solution, from the geometry
     private static global::Kerf.Engine.Construction.Constraints.Qualifier CircQualifier(in Circle2D theArg, in Circle2D theSol)
     {
-        double d = theArg.Location.DistanceTo(theSol.Location);
+        double d = theArg.Origin.DistanceTo(theSol.Origin);
         if (Math.Abs(d + theSol.Radius - theArg.Radius) < 1.0e-7)
         {
             return global::Kerf.Engine.Construction.Constraints.Qualifier.Enclosed;
@@ -39,13 +39,13 @@ public class GccAna_Circ2d2TanRadTests
     // Enclosed: the centre on the left of the line; outside: on the right
     private static global::Kerf.Engine.Construction.Constraints.Qualifier LinQualifier(in Line2D theArg, in Circle2D theSol)
     {
-        Vector2D aV = new(theArg.Location, theSol.Location);
-        return new Vector2D(theArg.Direction).Crossed(aV) > 0.0 ? global::Kerf.Engine.Construction.Constraints.Qualifier.Enclosed : global::Kerf.Engine.Construction.Constraints.Qualifier.Outside;
+        Vector2D aV = new(theArg.Origin, theSol.Origin);
+        return new Vector2D(theArg.Direction).Cross(aV) > 0.0 ? global::Kerf.Engine.Construction.Constraints.Qualifier.Enclosed : global::Kerf.Engine.Construction.Constraints.Qualifier.Outside;
     }
 
     private static void AssertTangentCirc(in Circle2D theArg, in Circle2D theSol)
     {
-        double d = theArg.Location.DistanceTo(theSol.Location);
+        double d = theArg.Origin.DistanceTo(theSol.Origin);
         double aGap = Math.Min(Math.Abs(d - (theArg.Radius + theSol.Radius)), Math.Abs(d - Math.Abs(theArg.Radius - theSol.Radius)));
         Assert.True(aGap < 1.0e-7, $"not tangent: {aGap}");
     }
@@ -81,7 +81,7 @@ public class GccAna_Circ2d2TanRadTests
     private static void CheckTangencyLin(AnalyticCirc2d2TanRad theAlgo, int theIndex, in Line2D theArg, bool theFirst)
     {
         Circle2D aSol = theAlgo.ThisSolution(theIndex);
-        Assert.Equal(aSol.Radius, theArg.DistanceTo(aSol.Location), 1.0e-7);
+        Assert.Equal(aSol.Radius, theArg.DistanceTo(aSol.Origin), 1.0e-7);
         double aParSol, aParArg;
         Point2D aPnt;
         if (theFirst)
@@ -99,7 +99,7 @@ public class GccAna_Circ2d2TanRadTests
     private static void CheckThrough(AnalyticCirc2d2TanRad theAlgo, int theIndex, in Point2D thePnt, bool theFirst)
     {
         Circle2D aSol = theAlgo.ThisSolution(theIndex);
-        Assert.Equal(aSol.Radius, aSol.Location.DistanceTo(thePnt), 1.0e-7);
+        Assert.Equal(aSol.Radius, aSol.Origin.DistanceTo(thePnt), 1.0e-7);
         double aParSol, aParArg;
         Point2D aPnt;
         if (theFirst)
@@ -149,7 +149,7 @@ public class GccAna_Circ2d2TanRadTests
             Assert.Equal(1.0, aSol.Radius);
             CheckTangencyLin(anAlgo, i, aL1, true);
             CheckTangencyLin(anAlgo, i, aL2, false);
-            aCentres.Add((Math.Round(aSol.Location.X, 9), Math.Round(aSol.Location.Y, 9)));
+            aCentres.Add((Math.Round(aSol.Origin.X, 9), Math.Round(aSol.Origin.Y, 9)));
         }
         Assert.Equal([(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)], aCentres);
     }
@@ -168,7 +168,7 @@ public class GccAna_Circ2d2TanRadTests
         AnalyticCirc2d2TanRad anAlgo = new(new global::Kerf.Engine.Construction.Constraints.QualifiedLin(aL1, theQ1), new global::Kerf.Engine.Construction.Constraints.QualifiedLin(aL2, theQ2), 1.0, Tol);
         Assert.True(anAlgo.IsDone);
         Assert.Equal(1, anAlgo.SolutionCount);
-        AssertNear(anAlgo.ThisSolution(1).Location, new Point2D(theX, theY));
+        AssertNear(anAlgo.ThisSolution(1).Origin, new Point2D(theX, theY));
         CheckTangencyLin(anAlgo, 1, aL1, true);
         CheckTangencyLin(anAlgo, 1, aL2, false);
         anAlgo.WhichQualifier(1, out global::Kerf.Engine.Construction.Constraints.Qualifier aQ1, out global::Kerf.Engine.Construction.Constraints.Qualifier aQ2);
@@ -431,7 +431,7 @@ public class GccAna_Circ2d2TanRadTests
         Assert.True(anAlgo.IsDone);
         Assert.True(anAlgo.SolutionCount >= 1);
         Assert.True(anAlgo.IsTheSame1(1));
-        Assert.Equal(aC1.Location.X, anAlgo.ThisSolution(1).Location.X);
+        Assert.Equal(aC1.Origin.X, anAlgo.ThisSolution(1).Origin.X);
         EngineAssert.Throws<NotDoneException>(() => anAlgo.Tangency1(1, out _, out _, out _));
         for (int i = 2; i <= anAlgo.SolutionCount; i++)
         {

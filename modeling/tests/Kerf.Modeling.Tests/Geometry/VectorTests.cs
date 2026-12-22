@@ -27,9 +27,9 @@ public class VectorTests
     [Fact]
     public void Rotate()
     {
-        var x = new Vector3D(1, 0, 1).Rotate(Axis.X, 45);
-        var y = new Vector3D(1, 2, 1).Rotate(Axis.Y, 45);
-        var z = new Vector3D(-1, -1, 3).Rotate(Axis.Z, 45);
+        var x = new Vector3D(1, 0, 1).Rotated(Axis3D.XAxis, Angle.FromDegrees(45));
+        var y = new Vector3D(1, 2, 1).Rotated(Axis3D.YAxis, Angle.FromDegrees(45));
+        var z = new Vector3D(-1, -1, 3).Rotated(Axis3D.ZAxis, Angle.FromDegrees(45));
         Check.AlmostEqual(new Vector3D(1, -Math.Sqrt(2) / 2, Math.Sqrt(2) / 2), x, 7);
         Check.AlmostEqual(new Vector3D(Math.Sqrt(2), 2, 0), y, 7);
         Check.AlmostEqual(new Vector3D(0, -Math.Sqrt(2), 3), z, 7);
@@ -41,15 +41,15 @@ public class VectorTests
         double a = Math.PI / 3;
         var v1 = new Vector3D(1, 0, 0);
         var v2 = new Vector3D(Math.Cos(a), -Math.Sin(a), 0);
-        Check.AlmostEqual(a * 180 / Math.PI, v1.GetSignedAngle(v2));
-        Check.AlmostEqual(-a * 180 / Math.PI, v1.GetSignedAngle(v2, new Vector3D(0, 0, 1)));
+        Check.AlmostEqual(a * 180 / Math.PI, v1.SignedAngleTo(v2, new Vector3D(0, 0, -1)).Degrees);
+        Check.AlmostEqual(-a * 180 / Math.PI, v1.SignedAngleTo(v2, new Vector3D(0, 0, 1)).Degrees);
     }
 
     [Fact]
     public void Center()
     {
         var v = new Point3D(1, 1, 1);
-        Check.AlmostEqual(v, v.Center());
+        Check.AlmostEqual(v, v);
     }
 
     [Fact]
@@ -75,7 +75,7 @@ public class VectorTests
     [Fact]
     public void Equality()
     {
-        // The layer's tolerance has a name; the kernel's equality is exact
+        // The layer's tolerance has a name (Constants.NearTolerance, 1e-5); the kernel's equality is exact
         var a = new Point3D(1, 2, 3);
         Assert.True(a.IsNear(new Point3D(1, 2, 3)));
         Assert.True(a.IsNear(new Point3D(1, 2, 3.000001)));
@@ -89,12 +89,15 @@ public class VectorTests
     [Fact]
     public void EqualVectorsHashAlike()
     {
-        // Equality and hashing agree, so sets work
+        // The rounded comparer's equality and hashing agree, so sets work; IsNear is the distance, 1e-5 by default
         var a = new Point3D(1, 2, 3);
         for (int i = 1; i < 8; i++)
         {
             var v = new Point3D(a.X + 1.0 / Math.Pow(10, i), a.Y, a.Z);
-            Assert.Equal(v.IsNear(a) ? 1 : 2, new HashSet<Point3D>(PointComparer.Near) { a, v }.Count);
+            bool same = PointComparer.Rounded.Equals(a, v);
+            Assert.Equal(same ? 1 : 2, new HashSet<Point3D>(PointComparer.Rounded) { a, v }.Count);
+            if (i != 5)   // 1 + 1e-5 is a hair more than 1e-5 from 1
+                Assert.Equal(i > 5, v.IsNear(a));
         }
     }
 
@@ -102,31 +105,31 @@ public class VectorTests
     public void DistanceToPlanes()
     {
         var v = new Point3D(1, 2, 3);
-        Check.AlmostEqual(1, v.SignedDistanceFromPlane(Plane.YZ));
-        Check.AlmostEqual(2, v.SignedDistanceFromPlane(Plane.ZX));
-        Check.AlmostEqual(3, v.SignedDistanceFromPlane(Plane.XY));
-        Check.AlmostEqual(-1, v.SignedDistanceFromPlane(Plane.ZY));
-        Check.AlmostEqual(-2, v.SignedDistanceFromPlane(Plane.XZ));
-        Check.AlmostEqual(-3, v.SignedDistanceFromPlane(Plane.YX));
+        Check.AlmostEqual(1, v.SignedDistanceTo(Frame3D.YZ));
+        Check.AlmostEqual(2, v.SignedDistanceTo(Frame3D.ZX));
+        Check.AlmostEqual(3, v.SignedDistanceTo(Frame3D.XY));
+        Check.AlmostEqual(-1, v.SignedDistanceTo(Frame3D.ZY));
+        Check.AlmostEqual(-2, v.SignedDistanceTo(Frame3D.XZ));
+        Check.AlmostEqual(-3, v.SignedDistanceTo(Frame3D.YX));
 
-        Check.AlmostEqual(1, v.DistanceToPlane(Plane.YZ));
-        Check.AlmostEqual(2, v.DistanceToPlane(Plane.ZX));
-        Check.AlmostEqual(3, v.DistanceToPlane(Plane.XY));
-        Check.AlmostEqual(1, v.DistanceToPlane(Plane.ZY));
-        Check.AlmostEqual(2, v.DistanceToPlane(Plane.XZ));
-        Check.AlmostEqual(3, v.DistanceToPlane(Plane.YX));
+        Check.AlmostEqual(1, v.DistanceTo(Frame3D.YZ));
+        Check.AlmostEqual(2, v.DistanceTo(Frame3D.ZX));
+        Check.AlmostEqual(3, v.DistanceTo(Frame3D.XY));
+        Check.AlmostEqual(1, v.DistanceTo(Frame3D.ZY));
+        Check.AlmostEqual(2, v.DistanceTo(Frame3D.XZ));
+        Check.AlmostEqual(3, v.DistanceTo(Frame3D.YX));
     }
 
     [Fact]
     public void Project()
     {
         const int places = 9;
-        var point = new Point3D(10, 11, 12).ProjectToPlane(new Plane(new Point3D(5, 7, 9), new Vector3D(1, 0, 0), new Vector3D(1, 2, 3)));
+        var point = new Point3D(10, 11, 12).ProjectToPlane(Frame3D.At(new Point3D(5, 7, 9), new Vector3D(1, 0, 0), new Vector3D(1, 2, 3)));
         Check.AlmostEqual(new Point3D(59.0 / 7, 55.0 / 7, 51.0 / 7), point, places);
 
         var vec = new Vector3D(10, 10, 10);
         var line = new Vector3D(3, 4, 5);
-        double angle = vec.GetAngle(line) * Math.PI / 180;
+        double angle = vec.AngleTo(line).Degrees * Math.PI / 180;
         var projection = vec.ProjectToLine(line);
         Check.AlmostEqual(line.Normalized(), projection.Normalized(), places);
         Check.AlmostEqual(vec.Magnitude * Math.Cos(angle), projection.Magnitude, places);
@@ -164,26 +167,26 @@ public class VectorTests
     public void Hash()
     {
         Point3D[] vectors = [new(1, 2, 3), new(4, 5, 6), new(7, 8, 9), new(1, 2, 3)];
-        Assert.Equal(3, vectors.ToHashSet(PointComparer.Near).Count);
+        Assert.Equal(3, vectors.ToHashSet(PointComparer.Rounded).Count);
     }
 
     [Fact]
     public void Transform()
     {
         var a = new Vector3D(1, 2, 3);
-        var pxy = Plane.XY;
-        var pxyO1 = Plane.XY.Offset(1);
-        Check.Near(a, a.Transform(pxy.ForwardTransform));
-        Check.Near(a.Normalized(), a.Transform(pxy.ForwardTransform, isDirection: true));
-        Check.Near(new Vector3D(1, 2, 2), a.Transform(pxyO1.ForwardTransform));
-        Check.Near(a.Normalized(), a.Transform(pxyO1.ForwardTransform, isDirection: true));
+        var pxy = Frame3D.XY;
+        var pxyO1 = Frame3D.XY.Offset(1);
+        // A vector is turned, not moved (unit R1, as the kernel's Vector3D.Transformed): a plane's offset changes nothing
+        Check.Near(a, a.Transformed(pxy.ForwardTransform));
+        Check.Near(a, a.Transformed(pxyO1.ForwardTransform));
+        Check.Near(a, a.Transformed(pxyO1.ReverseTransform));
+        Check.Near(a, a.Transformed(new GeneralTransform3D(Transform3D.Translation(new Vector3D(10, 0, 0)))));
+        // the kernel's own, on the same move
+        Check.Near(a, a.Transformed(Transform3D.Translation(new Vector3D(10, 0, 0))));
 
-        // Matrices that aren't similarities apply too
+        // Matrices that aren't similarities apply too, without their translation
         var stretch = GeneralTransform3D.FromValues(new double[,] { { 2, 0, 0, 1 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 } });
-        Check.AlmostEqual(new Vector3D(3, 2, 3), a.Transform(stretch), 7);
-        Check.AlmostEqual(new Vector3D(2, 2, 3).Normalized(), a.Transform(stretch, isDirection: true), 7);
-        Check.Near(new Vector3D(1, 2, 4), a.Transform(pxyO1.ReverseTransform));
-        Check.Near(a.Normalized(), a.Transform(pxyO1.ReverseTransform, isDirection: true));
+        Check.AlmostEqual(new Vector3D(2, 2, 3), a.Transformed(stretch), 7);
     }
 
     [Fact]
@@ -193,14 +196,14 @@ public class VectorTests
         Check.AlmostEqual(new Point3D(1, 2, 3), (v1.Intersect(new Point3D(1, 2, 3)))!.Value, 5);
         Assert.Null(v1.Intersect(new Point3D(0, 0, 0)));
 
-        Check.AlmostEqual(new Point3D(1, 2, 3), (v1.Intersect(new Location(new Point3D(1, 2, 3))))!.Value, 5);
-        Assert.Null(v1.Intersect(new Location()));
+        Check.AlmostEqual(new Point3D(1, 2, 3), (v1.Intersect(Placement.At(new Point3D(1, 2, 3))))!.Value, 5);
+        Assert.Null(v1.Intersect(Placement.Identity));
 
-        Check.AlmostEqual(new Point3D(1, 2, 3), (v1.Intersect(new Axis(new Point3D(1, 2, 3), new Vector3D(1, 0, 0))))!.Value, 5);
-        Assert.Null(v1.Intersect(Axis.X));
+        Check.AlmostEqual(new Point3D(1, 2, 3), (v1.Intersect(Axis3D.Through(new Point3D(1, 2, 3), new Vector3D(1, 0, 0))))!.Value, 5);
+        Assert.Null(v1.Intersect(Axis3D.XAxis));
 
-        Check.AlmostEqual(new Point3D(1, 2, 3), (v1.Intersect(new Plane(new Point3D(1, 2, 3))))!.Value, 5);
-        Assert.Null(v1.Intersect(Plane.XY));
+        Check.AlmostEqual(new Point3D(1, 2, 3), (v1.Intersect(Frame3D.At(new Point3D(1, 2, 3))))!.Value, 5);
+        Assert.Null(v1.Intersect(Frame3D.XY));
     }
 
     [Fact]

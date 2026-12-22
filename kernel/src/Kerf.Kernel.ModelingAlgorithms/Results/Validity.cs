@@ -17,7 +17,7 @@ internal static class Validity
     /// <summary>The error for <paramref name="shape"/> if it isn't valid (what it's called in <paramref name="what"/>), or null.</summary>
     public static Diagnostic? Problem(Shape shape, string what)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return null;
         }
@@ -51,12 +51,12 @@ internal static class Validity
     public static double LargestTolerance(Shape shape)
     {
         double largest = 0.0;
-        for (var edges = new Explorer(shape, ShapeType.Edge); edges.More(); edges.Next())
+        for (var edges = new Explorer(shape, ShapeKind.Edge); edges.More(); edges.Next())
         {
             largest = Math.Max(largest, Tool.Tolerance(ShapeCasts.Edge(edges.Current())));
         }
 
-        for (var vertices = new Explorer(shape, ShapeType.Vertex); vertices.More(); vertices.Next())
+        for (var vertices = new Explorer(shape, ShapeKind.Vertex); vertices.More(); vertices.Next())
         {
             largest = Math.Max(largest, Tool.Tolerance(ShapeCasts.Vertex(vertices.Current())));
         }
@@ -67,7 +67,7 @@ internal static class Validity
     /// <summary>The error if a tolerance of <paramref name="shape"/> is past <paramref name="limit"/>, or null.</summary>
     public static Diagnostic? ToleranceProblem(Shape shape, double limit, string what)
     {
-        double largest = shape.IsNull ? 0.0 : LargestTolerance(shape);
+        double largest = shape.IsDefault ? 0.0 : LargestTolerance(shape);
         return largest > limit
             ? Diagnostic.Error(DiagnosticCode.InvalidResult,
                                FormattableString.Invariant($"{what} isn't reliable: it has a tolerance of {largest:G4}, past the {limit:G4} that the operation could need."))

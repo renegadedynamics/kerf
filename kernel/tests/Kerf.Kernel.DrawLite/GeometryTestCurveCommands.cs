@@ -271,7 +271,7 @@ internal static class GeometryTestCurveCommands
         }
         else
         {
-            D = Pl.Plane.Position.Direction;
+            D = Pl.Plane.CoordinateSystem.ZDirection;
         }
 
         Curve3D? Res = global::Kerf.Engine.Geometry.Projection.GeomProjLib.ProjectOnPlane(C, Pl, D, Param);
@@ -290,8 +290,8 @@ internal static class GeometryTestCurveCommands
         }
 
         // try getting a wire
-        Wire aWire = ShapeCasts.Wire(theDI.GetShape(theName, ShapeType.Wire));
-        if (aWire.IsNull)
+        Wire aWire = ShapeCasts.Wire(theDI.GetShape(theName, ShapeKind.Wire));
+        if (aWire.IsDefault)
         {
             // Message::SendFail (decision 405)
             theDI.Output.WriteLine($"cannot evaluate the argument {theName} as a curve");

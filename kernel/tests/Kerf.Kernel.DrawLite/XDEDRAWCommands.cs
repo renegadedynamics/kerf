@@ -179,7 +179,7 @@ internal static class XDEDRAWCommands
     private static void dumpAssembly(ExchangeDocument theDoc, StringBuilder theLog, in Label theLabel, int level, bool deep)
     {
         Shape aShape = theDoc.GetShape(theLabel);
-        if (aShape.IsNull)
+        if (aShape.IsDefault)
         {
             return;
         }
@@ -513,7 +513,7 @@ internal static class XDEDRAWCommands
             return 1;
         }
         Shape aShape = theDI.GetShape(argv[2]);
-        if (aShape.IsNull)
+        if (aShape.IsDefault)
         {
             di.Append("Syntax error: shape '").Append(argv[2]).Append("' is undefined\n");
             return 1;
@@ -896,7 +896,7 @@ internal static class XDEDRAWCommands
             return 1;
         }
         Shape aShape = GetOneShape(aDoc);
-        if (aShape.IsNull)
+        if (aShape.IsDefault)
         {
             theDI2.Append("Error: Document ").Append(theArgVec[2]).Append(" contain no shapes\n");
             return 1;
@@ -936,7 +936,7 @@ internal static class XDEDRAWCommands
             di.Append("Label ").Append(argv[2]).Append(" doesn't contain XCAFDoc_Location attribute\n");
             return 1;
         }
-        Transform3D aTrsf = aDoc.GetLocation(aLabel).Transformation;
+        Transform3D aTrsf = aDoc.GetLocation(aLabel).Transform;
         di.Append("Transformation (3 rows * 4 columns matrix):");
         for (int i = 1; i <= 3; i++)
         {

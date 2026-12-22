@@ -8,7 +8,7 @@ using Kerf.Engine.Topology;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.TestHarness;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -18,7 +18,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// </summary>
 public class BOPAlgo_MakePeriodicTests
 {
-    internal static int Count(in Shape theShape, ShapeType theType)
+    internal static int Count(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -57,7 +57,7 @@ public class BOPAlgo_MakePeriodicTests
 
     private static Shape FaceAt(in Shape theShape, double theX)
     {
-        for (Explorer anExp = new(theShape, ShapeType.Face); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(theShape, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             var aProps = new Properties();
             MassPropertiesBuilder.SurfaceProperties(anExp.Current(), aProps);
@@ -78,27 +78,27 @@ public class BOPAlgo_MakePeriodicTests
         MakePeriodicAlgorithm aMaker = TrimmedBox(Box());
         Assert.False(aMaker.HasErrors);
         Shape aP = aMaker.Shape();
-        Assert.Equal(1, Count(aP, ShapeType.Solid));
-        Assert.Equal(6, Count(aP, ShapeType.Face));
+        Assert.Equal(1, Count(aP, ShapeKind.Solid));
+        Assert.Equal(6, Count(aP, ShapeKind.Face));
         Assert.Equal(340.0, Area(aP), 1e-9);
         Assert.Equal(400.0, Volume(aP), 1e-9);
 
         aMaker.RepeatShape(0, 5);
-        Assert.Equal(6, Count(aMaker.RepeatedShape(), ShapeType.Solid));
+        Assert.Equal(6, Count(aMaker.RepeatedShape(), ShapeKind.Solid));
         aMaker.RepeatShape(1, 5);
         aMaker.RepeatShape(2, 5);
         Assert.False(aMaker.HasWarnings);
         Shape aR = aMaker.RepeatedShape();
-        Assert.Equal(216, Count(aR, ShapeType.Solid));
-        Assert.Equal(936, Count(aR, ShapeType.Face));
-        Assert.Equal(588, Count(aR, ShapeType.Vertex));
+        Assert.Equal(216, Count(aR, ShapeKind.Solid));
+        Assert.Equal(936, Count(aR, ShapeKind.Face));
+        Assert.Equal(588, Count(aR, ShapeKind.Vertex));
         Assert.Equal(73440.0, Area(aR), 1e-6);
         Assert.Equal(86400.0, Volume(aR), 1e-6);
 
         // the repetitions are cleared, the periodic shape stays: a copy of the one handed out, which the gluing of the
         // repetitions wrote into (natively the same shape, changed in place)
         aMaker.ClearRepetitions();
-        Assert.True(aMaker.RepeatedShape().IsNull);
+        Assert.True(aMaker.RepeatedShape().IsDefault);
         Assert.False(aMaker.Shape().IsSame(aP));
         Assert.Equal(400.0, Volume(aMaker.Shape()), 1e-9);
         Assert.True(aP.TShape()!.IsFrozen);
@@ -110,7 +110,7 @@ public class BOPAlgo_MakePeriodicTests
         // The box is 10 high and the Z period 12: its Z faces don't touch their copies and have no twins
         MakePeriodicAlgorithm aMaker = TrimmedBox(Box());
         Shape aP = aMaker.Shape();
-        for (Explorer anExp = new(aP, ShapeType.Face); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(aP, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             var aProps = new Properties();
             MassPropertiesBuilder.SurfaceProperties(anExp.Current(), aProps);
@@ -129,7 +129,7 @@ public class BOPAlgo_MakePeriodicTests
         aMaker.InternalRepeatShape(1, -2);
         aMaker.InternalRepeatShape(2, 1);
         Assert.False(aMaker.HasWarnings);
-        Assert.Equal(18, Count(aMaker.RepeatedShape(), ShapeType.Solid));
+        Assert.Equal(18, Count(aMaker.RepeatedShape(), ShapeKind.Solid));
 
         // the periodic shape published first: its frozen sub-shapes are shared by the shape to repeat
         MakePeriodicAlgorithm aMaker2 = TrimmedBox(Box());
@@ -139,9 +139,9 @@ public class BOPAlgo_MakePeriodicTests
         aMaker2.InternalRepeatShape(2, 1);
         Assert.False(aMaker2.HasWarnings);
         // the gluing of frozen sub-shapes is non-destructive: the same solids, built differently
-        Assert.Equal(18, Count(aMaker2.RepeatedShape(), ShapeType.Solid));
+        Assert.Equal(18, Count(aMaker2.RepeatedShape(), ShapeKind.Solid));
         Assert.Equal(Volume(aMaker.RepeatedShape()), Volume(aMaker2.RepeatedShape()), 1e-9);
-        Assert.Equal(Count(aMaker.RepeatedShape(), ShapeType.Face), Count(aMaker2.RepeatedShape(), ShapeType.Face));
+        Assert.Equal(Count(aMaker.RepeatedShape(), ShapeKind.Face), Count(aMaker2.RepeatedShape(), ShapeKind.Face));
     }
 
     [Fact]
@@ -165,7 +165,7 @@ public class BOPAlgo_MakePeriodicTests
         aMaker.RepeatShape(0, 2);
         Shape aR = aMaker.RepeatedShape();
         aXMin = FaceAt(aMaker.Shape(), 0.0);
-        Assert.Equal(3, Count(aR, ShapeType.Solid));
+        Assert.Equal(3, Count(aR, ShapeKind.Solid));
         IReadOnlyList<Shape> aTwins = [.. aMaker.GetTwins(aXMin)];
         Assert.Equal(3, aTwins.Count);
         Assert.All(aTwins, s => Assert.True(s.TShape()!.IsFrozen));
@@ -181,8 +181,8 @@ public class BOPAlgo_MakePeriodicTests
         Assert.Equal(aText, BRepTextComparison.Write(aBox));
         // the box is trimmed in all directions: its solid is modified, and the result is frozen
         Assert.True(aHistory.HasModified);
-        Shape aSolid = new Explorer(aBox, ShapeType.Solid).Current();
-        Assert.True(aHistory.Modified(aSolid).Single().IsSame(new Explorer(aMaker.Shape(), ShapeType.Solid).Current()));
+        Shape aSolid = new Explorer(aBox, ShapeKind.Solid).Current();
+        Assert.True(aHistory.Modified(aSolid).Single().IsSame(new Explorer(aMaker.Shape(), ShapeKind.Solid).Current()));
         Assert.True(aMaker.Shape().TShape()!.IsFrozen);
 
         // repetitions add the generated copies

@@ -13,13 +13,13 @@ public enum DerivationKind
     /// offset), a sweep's or taper's far edge from its profile edge, an extrusion's far cap from its profile face. Not a
     /// copy: a move's, a mirror's or a pattern's copy is what it copies placed again, never derived from it.
     /// </summary>
-    OfItsKind,
+    FromSameKind,
 
     /// <summary>
     /// From a sub-shape of another kind: a fillet's or chamfer's face from the edge it rounded, an extrusion's, revolution's
     /// or sweep's side face from its profile edge, an edge along the extrusion from a profile's vertex.
     /// </summary>
-    OfAnotherKind,
+    FromOtherKind,
 
     /// <summary>
     /// Where sub-shapes of two inputs meet: an edge a Boolean made where a face of each operand meets, from those two faces,
@@ -32,7 +32,7 @@ public enum DerivationKind
     /// nowhere, bounding exactly those two (a fillet's spring edge, between the round and the face beside it), from both.
     /// Read from which faces the edge bounds, not the geometry (decision 2760).
     /// </summary>
-    Between,
+    BetweenShapes,
 }
 
 /// <summary>

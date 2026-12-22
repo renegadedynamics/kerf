@@ -99,23 +99,23 @@ internal sealed class Quilt
         }
 
         BrepBuilder b = new();
-        for (var wex = new Explorer(s, ShapeType.Wire, ShapeType.Face); wex.More(); wex.Next())
+        for (var wex = new Explorer(s, ShapeKind.Wire, ShapeKind.Face); wex.More(); wex.Next())
         {
             _bounds.Add(wex.Current(), wex.Current());
         }
 
-        for (var eex = new Explorer(s, ShapeType.Edge, ShapeType.Wire); eex.More(); eex.Next())
+        for (var eex = new Explorer(s, ShapeKind.Edge, ShapeKind.Wire); eex.More(); eex.Next())
         {
             _bounds.Add(eex.Current(), eex.Current());
         }
 
-        for (var vex = new Explorer(s, ShapeType.Vertex, ShapeType.Edge); vex.More(); vex.Next())
+        for (var vex = new Explorer(s, ShapeKind.Vertex, ShapeKind.Edge); vex.More(); vex.Next())
         {
             _bounds.Add(vex.Current(), vex.Current());
         }
 
         // explore the faces
-        for (var fex = new Explorer(s, ShapeType.Face); fex.More(); fex.Next())
+        for (var fex = new Explorer(s, ShapeKind.Face); fex.More(); fex.Next())
         {
             // explore the edges of the face and try to copy them
             // if one edge is bound the face must be copied
@@ -126,7 +126,7 @@ internal sealed class Quilt
             if (_hasCopy)
             { // if their is no binding, do not test for copy
 
-                for (var fed = new Explorer(f, ShapeType.Edge); fed.More(); fed.Next())
+                for (var fed = new Explorer(f, ShapeKind.Edge); fed.More(); fed.Next())
                 {
                     if (_bounds.ContainsKey(fed.Current()))
                     {
@@ -366,9 +366,9 @@ internal sealed class Quilt
         for (int ii = 0; ii < _bounds.Count; ii++)
         {
             Shape shape = _bounds.ValueAt(ii); // it.Value();
-            if (shape.Type == ShapeType.Face)
+            if (shape.Type == ShapeKind.Face)
             {
-                for (var expEdg = new Explorer(shape, ShapeType.Edge); expEdg.More(); expEdg.Next())
+                for (var expEdg = new Explorer(shape, ShapeKind.Edge); expEdg.More(); expEdg.Next())
                 { // gka
                     edgesFaces.Add(expEdg.Current());
                 }
@@ -376,7 +376,7 @@ internal sealed class Quilt
                 Shell SH = new();
                 Orientation newO;
 
-                var itf1 = new Explorer(shape, ShapeType.Edge);
+                var itf1 = new Explorer(shape, ShapeKind.Edge);
                 for (; itf1.More(); itf1.Next())
                 {
                     Shape e = itf1.Current();
@@ -397,7 +397,7 @@ internal sealed class Quilt
                     }
                 }
 
-                if (SH.IsNull)
+                if (SH.IsDefault)
                 {
                     // Create a new shell, closed. Add it to the result.
                     b.MakeShell(ref SH);
@@ -411,7 +411,7 @@ internal sealed class Quilt
                 Shape arefShape = SH.Oriented(Forward);
                 b.Add(arefShape, shape.Oriented(mf.GetValue(shape).Orientation));
 
-                var itf = new Explorer(shape.Oriented(Forward), ShapeType.Edge);
+                var itf = new Explorer(shape.Oriented(Forward), ShapeKind.Edge);
 
                 for (; itf.More(); itf.Next())
                 {
@@ -454,7 +454,7 @@ internal sealed class Quilt
                             }
                             // Rebind the free edges of the old shell to the new shell
                             // gka BUG 6491
-                            var aexp = new Explorer(SH, ShapeType.Edge);
+                            var aexp = new Explorer(SH, ShapeKind.Edge);
                             for (; aexp.More(); aexp.Next())
                             {
                                 if (!m.ContainsKey(aexp.Current()))
@@ -505,7 +505,7 @@ internal sealed class Quilt
                         {
                             newO = global::Kerf.Engine.Topology.TopAbs.Reverse(newO);
                         }
-                        if (!e.IsNull)
+                        if (!e.IsDefault)
                         {
                             m[e] = SH.Oriented(newO);
                         }

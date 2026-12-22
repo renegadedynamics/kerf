@@ -241,7 +241,7 @@ public sealed class BRepLibStaticsOracleTests(ITestOutputHelper output) : IDispo
                         {
                             // the iso v: a circle on the cylinder's exact axes
                             Frame3D anAx2 = theS.Ax.Frame;
-                            anAx2 = anAx2.WithLocation(new Point3D(theS.Ax.Location.XYZ() + theS.Ax.Direction.XYZ() * anE.A.Y));
+                            anAx2 = anAx2.WithOrigin(new Point3D(theS.Ax.Origin.XYZ() + theS.Ax.ZDirection.XYZ() * anE.A.Y));
                             aC = new CircleCurve3D(anAx2, theS.Radius);
                             using var aNAx2 = Oracle.ToNative(anAx2);
                             aNC = new N.Geom_Circle(aNAx2, theS.Radius);
@@ -249,8 +249,8 @@ public sealed class BRepLibStaticsOracleTests(ITestOutputHelper output) : IDispo
                         }
                     default:
                         {
-                            var anIso = (BSplineCurve3D)((BSplineSurface)aSurf).UIso(anE.A.X);
-                            var aPoles = new NCollection_Array1<Point3D>(1, anIso.PoleCount);
+                            var anIso = (BSplineCurve3D)((BSplineSurface)aSurf).UIsoCurve(anE.A.X);
+                            var aPoles = new NCollection_Array1<Point3D>(1, anIso.ControlPointCount);
                             anIso.CopyPolesTo(aPoles);
                             var aKnots = new NCollection_Array1<double>(1, anIso.KnotCount);
                             anIso.CopyKnotsTo(aKnots);
@@ -491,8 +491,8 @@ public sealed class BRepLibStaticsOracleTests(ITestOutputHelper output) : IDispo
                             N.TopoDS_Edge aNRes = N.BRepLib.SameParameter(aNE, aTol, ref aNNewTol, false);
                             Edge aRes = BrepLibrary.SameParameter(aPE, aTol, ref aNewTol, false);
                             CompareValue(aWhat, aNNewTol, aNewTol);
-                            CompareValue(aWhat, aNRes.IsNull(), aRes.IsNull);
-                            if (!aRes.IsNull)
+                            CompareValue(aWhat, aNRes.IsNull(), aRes.IsDefault);
+                            if (!aRes.IsDefault)
                             {
                                 CompareText(aWhat + " (new edge)", aNRes, aRes);
                             }
@@ -601,10 +601,10 @@ public sealed class BRepLibStaticsOracleTests(ITestOutputHelper output) : IDispo
 
                 Assert.Equal(aBefore, PortText(aT.PFace));
                 Assert.True(aResult.TShape()!.IsFrozen);
-                for (var anExp = new Explorer(aT.PFace, ShapeType.Edge); anExp.More(); anExp.Next())
+                for (var anExp = new Explorer(aT.PFace, ShapeKind.Edge); anExp.More(); anExp.Next())
                 {
                     anEdges++;
-                    for (var anExp2 = new Explorer(aResult, ShapeType.Edge); anExp2.More(); anExp2.Next())
+                    for (var anExp2 = new Explorer(aResult, ShapeKind.Edge); anExp2.More(); anExp2.Next())
                     {
                         if (anExp2.Current().IsSame(anExp.Current()))
                         {

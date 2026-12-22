@@ -138,13 +138,13 @@ internal static partial class FilletLimits
 
     /// <summary>The chamfer with tight corners collapsed, or a refusal saying what isn't built; null where no corner is tight, for
     /// ChFi3d to build as it always has.</summary>
-    public static EngineOutcome? CollapseTightCorners(Shape shape, ChamferSpec[] specs, Face[] referenceFaces, ChamferOptions options) =>
+    public static EngineOutcome? CollapseTightCorners(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options) =>
         CollapseTightCorners(shape, specs, referenceFaces, options, assemble: true);
 
     /// <summary>As above; <paramref name="assemble"/> false always builds by the Boolean, for the tests to compare the two.</summary>
-    internal static EngineOutcome? CollapseTightCorners(Shape shape, ChamferSpec[] specs, Face[] referenceFaces, ChamferOptions options, bool assemble)
+    internal static EngineOutcome? CollapseTightCorners(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options, bool assemble)
     {
-        if (options.TightCorners != TightCorners.Collapse || options.Mode != ChamferMode.Classic || shape.AllSolids().Length != 1)
+        if (options.TightCorners != TightCorners.Collapse || options.Mode != ChamferMode.ByDistances || shape.AllSolids().Length != 1)
         {
             return null;
         }
@@ -170,7 +170,7 @@ internal static partial class FilletLimits
         {
             if (ReadLoops(neighbours, first.Face, specs, referenceFaces, out string? why) is not { } loops)
             {
-                return Refused(FilletOperations.TooLarge, $"{asked}, and collapsing that corner isn't built here: {why}.", edges);
+                return Refused(FilletDiagnostics.TooLarge, $"{asked}, and collapsing that corner isn't built here: {why}.", edges);
             }
             if (BuildCollapsed(shape, neighbours, first.Face, loops, assemble) is { } built)
             {
@@ -180,7 +180,7 @@ internal static partial class FilletLimits
         catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {
         }
-        return Refused(FilletOperations.Failed, $"{asked}, and the chamfer with that corner collapsed couldn't be built.", edges);
+        return Refused(FilletDiagnostics.Failed, $"{asked}, and the chamfer with that corner collapsed couldn't be built.", edges);
     }
 
     private static EngineOutcome Refused(DiagnosticCode code, string message, Edge[] edges)
@@ -190,17 +190,45 @@ internal static partial class FilletLimits
     }
 
     // The distances of a spec on the face given and on the other: two lengths, or a length and the angle from the reference face,
-    // its other length the reference's times the tangent with the faces square
-    private static (double OnFace, double OnOther) Lengths(in ChamferSpec spec, Face face, Face reference)
+    // its other length the reference's times the tangent with the faces square, and otherwise by the law of sines with the
+    // opening the faces make (OPS-A review, N2: it was the tangent whatever the faces' angle)
+    private static (double OnFace, double OnOther) Lengths(Neighbours neighbours, in EdgeChamfer spec, Face face, Face reference)
     {
         bool isReference = face.IsSame(reference);
         double onReference = spec.Distance;
-        double onOther = spec.Angle is { } angle ? spec.Distance * Math.Tan(angle) : spec.Distance2 ?? spec.Distance;
+        double onOther = spec.Angle?.Radians is { } angle ? OtherSide(neighbours, spec, angle) : spec.SecondDistance ?? spec.Distance;
         return isReference ? (onReference, onOther) : (onOther, onReference);
     }
 
+    // The other side of a chamfer by a length d and an angle θ from the reference face: the triangle it cuts has the faces'
+    // opening α at the edge and θ at the reference face, so the other side is d·sin θ / sin(α + θ), d·tan θ with the faces
+    // square, and none (NaN) where α + θ reaches π and the chamfer's face never meets the other. Where the opening varies along
+    // the edge, the longest; where it isn't read (not two faces), the tangent, as before
+    private static double OtherSide(Neighbours neighbours, in EdgeChamfer spec, double angle)
+    {
+        double[] cosines = [.. Openings(neighbours, spec.Edge)];
+        if (cosines.Length == 0 || cosines.All(static c => Math.Abs(c) < SquareCosine))
+        {
+            return spec.Distance * Math.Tan(angle);
+        }
+        double longest = 0;
+        foreach (double c in cosines)
+        {
+            double opening = Math.Acos(-c);
+            if (opening + angle >= Math.PI - 1e-9)
+            {
+                return double.NaN;
+            }
+            longest = Math.Max(longest, spec.Distance * Math.Sin(angle) / Math.Sin(opening + angle));
+        }
+        return longest;
+    }
+
+    // The faces' outward normals' cosine within which they are square, as the tangent took them before
+    private const double SquareCosine = 1e-9;
+
     // A convex arc of a planar face, chamfered on it by its radius or more
-    private static (Edge Edge, Face Face, double Radius, double Length)? FirstTight(Neighbours neighbours, ChamferSpec[] specs, Face[] referenceFaces)
+    private static (Edge Edge, Face Face, double Radius, double Length)? FirstTight(Neighbours neighbours, EdgeChamfer[] specs, Face[] referenceFaces)
     {
         for (int i = 0; i < specs.Length; i++)
         {
@@ -213,7 +241,7 @@ internal static partial class FilletLimits
                 foreach (Face face in neighbours.Faces(edge))
                 {
                     if (neighbours.Normal(face) is not null && TightestConvex(neighbours, face, edge) is { } radius
-                        && Lengths(specs[i], face, referenceFaces[i]).OnFace is var onFace && onFace >= radius - TightTolerance(edge, face))
+                        && Lengths(neighbours, specs[i], face, referenceFaces[i]).OnFace is var onFace && onFace >= radius - TightTolerance(edge, face))
                     {
                         return (edge, face, radius, onFace);
                     }
@@ -231,8 +259,9 @@ internal static partial class FilletLimits
                 {
                     continue;
                 }
-                double length = Lengths(specs[i], face, referenceFaces[i]).OnFace;
-                if (length < circle.Radius - TightTolerance(edge, face))
+                double length = Lengths(neighbours, specs[i], face, referenceFaces[i]).OnFace;
+                // Not tight, or an angle that can't close (NaN), which ChFi3d is left to refuse
+                if (!(length >= circle.Radius - TightTolerance(edge, face)))
                 {
                     continue;
                 }
@@ -245,8 +274,8 @@ internal static partial class FilletLimits
                 {
                     tangent *= -1;
                 }
-                Vector3D inward = new Vector3D(up).Crossed(tangent);
-                if (inward.Dot(new Vector3D(at, circle.Location)) > 0)
+                Vector3D inward = new Vector3D(up).Cross(tangent);
+                if (inward.Dot(new Vector3D(at, circle.Origin)) > 0)
                 {
                     return (edge, face, circle.Radius, length);
                 }
@@ -258,7 +287,7 @@ internal static partial class FilletLimits
     private static double TightTolerance(in Edge edge, in Face face) => Math.Max(Tolerance, Math.Max(Tool.Tolerance(edge), Tool.Tolerance(face)));
 
     // The loops, each a whole wire of the face, every edge of them selected and nothing else; null, saying why, for what isn't built
-    private static List<TightLoop>? ReadLoops(Neighbours neighbours, Face face, ChamferSpec[] specs, Face[] referenceFaces, out string? why)
+    private static List<TightLoop>? ReadLoops(Neighbours neighbours, Face face, EdgeChamfer[] specs, Face[] referenceFaces, out string? why)
     {
         why = null;
         var selected = new Dictionary<Shape, int>(ShapeHasher.Instance);
@@ -273,8 +302,8 @@ internal static partial class FilletLimits
         }
         Direction3D up = neighbours.Normal(face)!.Value;
         Plane3D plane = new FaceSurfaceAdaptor(face).Plane();
-        Direction3D x = plane.Position.XDirection;
-        var frame = new FacePlane(plane.Location, x, up.Crossed(x), up);
+        Direction3D x = plane.CoordinateSystem.XDirection;
+        var frame = new FacePlane(plane.Origin, x, up.Cross(x), up);
 
         var loops = new List<TightLoop>();
         int covered = 0;
@@ -294,11 +323,16 @@ internal static partial class FilletLimits
             covered += chosen;
 
             // One pair of lengths all round
-            (double a, double b) = Lengths(specs[selected[own[0]]], face, referenceFaces[selected[own[0]]]);
+            (double a, double b) = Lengths(neighbours, specs[selected[own[0]]], face, referenceFaces[selected[own[0]]]);
+            if (!double.IsFinite(a) || !double.IsFinite(b))
+            {
+                why = "a chamfer at that angle never meets the other face";
+                return null;
+            }
             foreach (Edge edge in own)
             {
-                (double ai, double bi) = Lengths(specs[selected[edge]], face, referenceFaces[selected[edge]]);
-                if (Math.Abs(ai - a) > Tolerance || Math.Abs(bi - b) > Tolerance)
+                (double ai, double bi) = Lengths(neighbours, specs[selected[edge]], face, referenceFaces[selected[edge]]);
+                if (!(Math.Abs(ai - a) <= Tolerance && Math.Abs(bi - b) <= Tolerance))
                 {
                     why = "the lengths differ round the loop";
                     return null;
@@ -801,9 +835,9 @@ internal static partial class FilletLimits
                     // A cone about the arc's axis, its radius r at F: how fast that changes going down is the draft's tangent
                     Cone3D cone = sideSurface.Cone();
                     Point3D apex = cone.Apex;
-                    double apexDepth = frame.Depth(apex), spread = Math.Abs(Math.Tan(cone.SemiAngle));
+                    double apexDepth = frame.Depth(apex), spread = Math.Abs(Math.Tan(cone.SemiAngle.Radians));
                     bool onAxis = Math.Abs(Math.Abs(cone.Axis.Direction.Dot(frame.Up)) - 1) <= square
-                                  && (frame.Flatten(apex) - frame.Flatten(circle.Location)).Length <= TightTolerance(edge, face);
+                                  && (frame.Flatten(apex) - frame.Flatten(circle.Origin)).Length <= TightTolerance(edge, face);
                     if (!onAxis || Math.Abs(Math.Abs(apexDepth) * spread - circle.Radius) > TightTolerance(edge, face))
                     {
                         why = "a face beside an arc isn't a cylinder or cone about the arc's axis";
@@ -821,7 +855,7 @@ internal static partial class FilletLimits
                 {
                     tangent *= -1;
                 }
-                Flat centre = frame.Flatten(circle.Location), from = frame.Flatten(start) - centre;
+                Flat centre = frame.Flatten(circle.Origin), from = frame.Flatten(start) - centre;
                 Flat along = new(tangent.Dot(new Vector3D(frame.X)), tangent.Dot(new Vector3D(frame.Y)));
                 int turn = from.Cross(along) > 0 ? 1 : -1;
                 double sweep = turn * (last - first);
@@ -902,7 +936,7 @@ internal static partial class FilletLimits
                 // A trapezium: half the cross of its diagonals
                 Vector3D d1 = new(piece.TopEnd.X - piece.Start.X, piece.TopEnd.Y - piece.Start.Y, b);
                 Vector3D d2 = new(piece.TopStart.X - piece.End.X, piece.TopStart.Y - piece.End.Y, b);
-                change += d1.Crossed(d2).Magnitude / 2;
+                change += d1.Cross(d2).Magnitude / 2;
             }
             else if (!piece.Tight)
             {
@@ -941,8 +975,8 @@ internal static partial class FilletLimits
     {
         Plane3D plane = new FaceSurfaceAdaptor(face).Plane();
         Direction3D up = neighbours.Normal(face)!.Value;
-        Direction3D x = plane.Position.XDirection;
-        var frame = new FacePlane(plane.Location, x, up.Crossed(x), up);
+        Direction3D x = plane.CoordinateSystem.XDirection;
+        var frame = new FacePlane(plane.Origin, x, up.Cross(x), up);
         double size = shape.AllVertices().Select(v => Tool.Pnt(v)).Max(p => Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z))));
         double sewing = Math.Max(1e-6, 1e-9 * size);
 

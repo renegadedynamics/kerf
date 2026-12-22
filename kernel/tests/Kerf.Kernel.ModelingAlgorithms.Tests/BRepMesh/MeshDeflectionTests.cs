@@ -20,13 +20,13 @@ public class MeshDeflectionTests
     public void Every_curved_face_keeps_to_the_deflection_asked(string file, double deflection, double angle)
     {
         Shape shape = BRepMeshModelKit.ReadDataOcc(file);
-        ShapeMesh mesh = Mesher.Mesh(shape, new MeshOptions { LinearDeflection = deflection, AngularDeflection = angle }).Value;
+        ShapeMesh mesh = Mesher.Mesh(shape, new MeshOptions { LinearDeflection = deflection, AngularDeflection = Angle.FromRadians(angle) }).Value;
 
         // Each triangle's centre and edges' middles, measured from the surface
         foreach (FaceMesh face in mesh.Faces.Where(static f => f.Kind is SurfaceKind.Torus or SurfaceKind.Sphere or SurfaceKind.Cylinder or SurfaceKind.Cone))
         {
-            Point3D[] nodes = face.GetNodes();
-            foreach (Triangle t in face.GetTriangles())
+            Point3D[] nodes = face.ToNodeArray();
+            foreach (MeshTriangle t in face.ToTriangleArray())
             {
                 Point3D a = nodes[t.A], b = nodes[t.B], c = nodes[t.C];
                 foreach (Point3D sample in new[] { new Point3D((a.X + b.X + c.X) / 3, (a.Y + b.Y + c.Y) / 3, (a.Z + b.Z + c.Z) / 3),

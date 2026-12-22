@@ -36,7 +36,7 @@ internal static class PresentationToolTriangulatedShape
     /// <summary>True if every face of the shape has a triangulation.</summary>
     public static bool IsTriangulated(in Shape shape)
     {
-        for (var faceIter = new Explorer(shape, ShapeType.Face); faceIter.More(); faceIter.Next())
+        for (var faceIter = new Explorer(shape, ShapeKind.Face); faceIter.More(); faceIter.Next())
         {
             Face face = ShapeCasts.Face(faceIter.Current());
             if (Tool.Triangulation(face, out _) is null)

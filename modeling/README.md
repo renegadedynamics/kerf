@@ -9,7 +9,7 @@ Kerf's kernel. **To use it, start with [docs/guide.md](docs/guide.md)**, the use
 using Kerf.Modeling;
 
 Part plate = new Box(80, 60, 10);
-plate -= new GridLocations(60, 40, 2, 2) * new Cylinder(5, 10);
+plate -= new GridPlacements(60, 40, 2, 2) * new Cylinder(5, 10);
 Exporters3D.ExportStep(plate, "plate.step");
 ```
 

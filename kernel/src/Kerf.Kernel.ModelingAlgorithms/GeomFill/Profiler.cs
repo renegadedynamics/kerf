@@ -55,7 +55,7 @@ internal class Profiler
             BSplineCurve3D ci = (BSplineCurve3D)curves[i];
             if (ci.IsRational)
             {
-                int np = ci.PoleCount;
+                int np = ci.ControlPointCount;
                 double sigma = 0.0;
                 int j, largest = 1, smallest = 1;
                 for (j = 1; j <= np; j++)
@@ -244,12 +244,12 @@ internal class Profiler
         }
 
         int theNbKnots = ((BSplineCurve3D)theCurves[1]).KnotCount;
-        int theNbPoles = ((BSplineCurve3D)theCurves[1]).PoleCount;
+        int theNbPoles = ((BSplineCurve3D)theCurves[1]).ControlPointCount;
         for (i = 2; i <= theCurves.Length() && unified; i++)
         {
             // the pole counts too, which differ with the knots' multiplicities (decision 1439)
             if (((BSplineCurve3D)theCurves[i]).KnotCount != theNbKnots
-                || (_isPeriodic && ((BSplineCurve3D)theCurves[i]).PoleCount != theNbPoles))
+                || (_isPeriodic && ((BSplineCurve3D)theCurves[i]).ControlPointCount != theNbPoles))
             {
                 unified = false;
             }
@@ -299,7 +299,7 @@ internal class Profiler
         }
 
         BSplineCurve3D c = (BSplineCurve3D)_sequence[1];
-        return c.PoleCount;
+        return c.ControlPointCount;
     }
 
     /// <summary>

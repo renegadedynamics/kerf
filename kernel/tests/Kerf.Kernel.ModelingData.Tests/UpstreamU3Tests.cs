@@ -31,7 +31,7 @@ public class UpstreamU3Tests
         {
             Point3D start = samples.Value(i - 1);
             Vector3D segment = new(start, samples.Value(i));
-            double squareLength = segment.SquareMagnitude;
+            double squareLength = segment.MagnitudeSquared;
             double t = squareLength == 0.0 ? 0.0 : Math.Clamp(new Vector3D(start, point).Dot(segment) / squareLength, 0.0, 1.0);
             distance = Math.Min(distance, point.DistanceTo(start.Translated(segment * t)));
         }

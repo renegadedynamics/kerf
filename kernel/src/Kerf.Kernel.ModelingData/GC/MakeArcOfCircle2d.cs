@@ -72,7 +72,7 @@ internal sealed class MakeArcOfCircle2d : Root
             double alpha2 = global::Kerf.Engine.Geometry.ElCLib.Parameter(cir, p2);
             CircleCurve2D circ = new CircleCurve2D(cir);
             Vector2D vv = new Vector2D(dir);
-            double cross = v ^ vv;
+            double cross = v.Cross(vv);
             sense = cross > 0.0;
             _theArc = new TrimmedCurve2D(circ, alpha1, alpha2, sense);
         }

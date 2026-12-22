@@ -19,7 +19,7 @@ internal readonly struct CylindricalSurfaceHasher(double theCompTolerance, doubl
         var axisHasher = new AxisPlacement(CompTolerance, HashTolerance);
         ReadOnlySpan<ulong> hashes =
         [
-            axisHasher.Hash(cylinder.Position.Frame),
+            axisHasher.Hash(cylinder.CoordinateSystem.Frame),
             HashUtils.Hash((long)HashUtils.Round(cylinder.Radius * factor))
         ];
         return HashUtils.HashBytes(hashes);
@@ -29,7 +29,7 @@ internal readonly struct CylindricalSurfaceHasher(double theCompTolerance, doubl
     public bool IsEqual(CylindricalSurface cylinder1, CylindricalSurface cylinder2)
     {
         var axisHasher = new AxisPlacement(CompTolerance, HashTolerance);
-        return axisHasher.IsEqual(cylinder1.Position.Frame, cylinder2.Position.Frame)
+        return axisHasher.IsEqual(cylinder1.CoordinateSystem.Frame, cylinder2.CoordinateSystem.Frame)
                && Math.Abs(cylinder1.Radius - cylinder2.Radius) <= CompTolerance;
     }
 }

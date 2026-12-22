@@ -22,8 +22,8 @@ internal partial struct DsTransition : IEquatable<DsTransition>
 {
     private Containment _stateBefore;
     private Containment _stateAfter;
-    private ShapeType _shapeBefore;
-    private ShapeType _shapeAfter;
+    private ShapeKind _shapeBefore;
+    private ShapeKind _shapeAfter;
     private int _indexBefore;
     private int _indexAfter;
 
@@ -32,8 +32,8 @@ internal partial struct DsTransition : IEquatable<DsTransition>
     {
         _stateBefore = Unknown;
         _stateAfter = Unknown;
-        _shapeBefore = ShapeType.Face;
-        _shapeAfter = ShapeType.Face;
+        _shapeBefore = ShapeKind.Face;
+        _shapeAfter = ShapeKind.Face;
         _indexBefore = 0;
         _indexAfter = 0;
     }
@@ -41,8 +41,8 @@ internal partial struct DsTransition : IEquatable<DsTransition>
     /// <summary>The transition from <paramref name="sb"/> to <paramref name="sa"/>, on shapes of the given kinds.</summary>
     public DsTransition(Containment sb,
                                    Containment sa,
-                                   ShapeType onb = ShapeType.Face,
-                                   ShapeType ona = ShapeType.Face)
+                                   ShapeKind onb = ShapeKind.Face,
+                                   ShapeKind ona = ShapeKind.Face)
     {
         _stateBefore = sb;
         _stateAfter = sa;
@@ -56,8 +56,8 @@ internal partial struct DsTransition : IEquatable<DsTransition>
     public DsTransition(Orientation o)
     {
         // OCCT leaves the states unset for an orientation outside the four; the port's are IN (C#'s zero)
-        _shapeBefore = ShapeType.Face;
-        _shapeAfter = ShapeType.Face;
+        _shapeBefore = ShapeKind.Face;
+        _shapeAfter = ShapeKind.Face;
         _indexBefore = 0;
         _indexAfter = 0;
         Set(o);
@@ -66,8 +66,8 @@ internal partial struct DsTransition : IEquatable<DsTransition>
     /// <summary>Sets the states and the kinds of shape before and after.</summary>
     internal void Set(Containment sb,
                       Containment sa,
-                      ShapeType onb = ShapeType.Face,
-                      ShapeType ona = ShapeType.Face)
+                      ShapeKind onb = ShapeKind.Face,
+                      ShapeKind ona = ShapeKind.Face)
     {
         _stateBefore = sb;
         _stateAfter = sa;
@@ -85,23 +85,23 @@ internal partial struct DsTransition : IEquatable<DsTransition>
         _stateAfter = s;
     }
 
-    internal void ShapeBefore(ShapeType se)
+    internal void ShapeBefore(ShapeKind se)
     {
         _shapeBefore = se;
     }
 
-    internal void ShapeAfter(ShapeType se)
+    internal void ShapeAfter(ShapeKind se)
     {
         _shapeAfter = se;
     }
 
-    internal void Before(Containment s, ShapeType onb = ShapeType.Face)
+    internal void Before(Containment s, ShapeKind onb = ShapeKind.Face)
     {
         _stateBefore = s;
         _shapeBefore = onb;
     }
 
-    internal void After(Containment s, ShapeType ona = ShapeType.Face)
+    internal void After(Containment s, ShapeKind ona = ShapeKind.Face)
     {
         _stateAfter = s;
         _shapeAfter = ona;
@@ -127,19 +127,19 @@ internal partial struct DsTransition : IEquatable<DsTransition>
     public readonly Containment Before() => _stateBefore;
 
     /// <summary>The kind of shape before.</summary>
-    public readonly ShapeType ONBefore() => _shapeBefore;
+    public readonly ShapeKind ONBefore() => _shapeBefore;
 
     /// <summary>The state after.</summary>
     public readonly Containment After() => _stateAfter;
 
     /// <summary>The kind of shape after.</summary>
-    public readonly ShapeType ONAfter() => _shapeAfter;
+    public readonly ShapeKind ONAfter() => _shapeAfter;
 
     /// <summary>The kind of shape before.</summary>
-    public readonly ShapeType ShapeBefore() => _shapeBefore;
+    public readonly ShapeKind ShapeBefore() => _shapeBefore;
 
     /// <summary>The kind of shape after.</summary>
-    public readonly ShapeType ShapeAfter() => _shapeAfter;
+    public readonly ShapeKind ShapeAfter() => _shapeAfter;
 
     /// <summary>The index of the shape before and after.</summary>
     /// <exception cref="FailureException">The indices before and after differ.</exception>
@@ -189,7 +189,7 @@ internal partial struct DsTransition : IEquatable<DsTransition>
     /// The orientation corresponding to the state <paramref name="s"/>: REVERSED when leaving it, FORWARD when
     /// entering it, INTERNAL when staying in it, EXTERNAL when staying outside it (with ON states, see OCCT).
     /// </summary>
-    public readonly Orientation Orientation(Containment s, ShapeType t = ShapeType.Face)
+    public readonly Orientation Orientation(Containment s, ShapeKind t = ShapeKind.Face)
     {
         if (_stateBefore == On || _stateAfter == On)
         {
@@ -223,7 +223,7 @@ internal partial struct DsTransition : IEquatable<DsTransition>
     }
 
     // the orientation corresponding to state S, when at least one of the states is ON
-    private readonly Orientation OrientationON(Containment s, ShapeType t)
+    private readonly Orientation OrientationON(Containment s, ShapeKind t)
     {
         _ = t;
         Orientation result = Forward;
@@ -326,8 +326,8 @@ internal partial struct DsTransition : IEquatable<DsTransition>
     /// <summary>A copy with the states and kinds of shape set.</summary>
     public readonly DsTransition WithSet(Containment sb,
                                                     Containment sa,
-                                                    ShapeType onb = ShapeType.Face,
-                                                    ShapeType ona = ShapeType.Face)
+                                                    ShapeKind onb = ShapeKind.Face,
+                                                    ShapeKind ona = ShapeKind.Face)
     {
         DsTransition copy = this;
         copy.Set(sb, sa, onb, ona);

@@ -6,7 +6,7 @@ using Kerf.Modeling;
 
 /// <summary>
 /// Where the kernel can't confirm an area, volume or centre to its precision (decision 2460), the layer says so as it says any
-/// failure: a property throws a <see cref="ModelingException"/> with <c>measurement.unconfirmed</c>, naming the face and why,
+/// failure: a property throws a <see cref="ModelingException"/> with <c>measurement.accuracy-unconfirmed</c>, naming the face and why,
 /// and an operation whose check needs the measure fails with it. Every confirmation is made to fail on the test's thread.
 /// </summary>
 public class UnconfirmedMeasureTests
@@ -27,14 +27,19 @@ public class UnconfirmedMeasureTests
     [Fact]
     public void A_property_that_cant_be_confirmed_throws_with_the_code()
     {
+        // Measured on another box: a volume confirmed is kept with its shape (kernel decisions 3020 and 3097), so this one's,
+        // centred and so moved, would be read back confirmed rather than integrated again under the switch, which fails only
+        // integrations. A shape whose volume can't be confirmed has none kept, so it throws each time, moved or not
+        Assert.Equal(1000, new Box(10, 10, 10).Volume, 1e-9);
         var box = new Box(10, 10, 10);
-        Assert.Equal(1000, box.Volume, 1e-9);
-        foreach (Action read in new Action[] { () => _ = box.Volume, () => _ = box.Area, () => _ = box.Center(CenterOf.Mass), () => _ = box.StaticMoments,
+        Part moved = Placement.Translation(40, -7, 3) * box;
+        foreach (Action read in new Action[] { () => _ = box.Volume, () => _ = moved.Volume, () => _ = box.Volume, () => _ = box.Area,
+                                               () => _ = box.Center(CenterOf.Mass), () => _ = box.StaticMoments,
                                                () => _ = box.MatrixOfInertia, () => _ = box.PrincipalProperties })
         {
             ModelingException e = null!;
             Unconfirmable(() => e = Assert.Throws<ModelingException>(read));
-            Assert.Equal(MeasureOperations.Unconfirmed, e.Error.Code);
+            Assert.Equal(MeasurementDiagnostics.AccuracyUnconfirmed, e.Error.Code);
             Assert.Contains("couldn't be confirmed to", e.Message, StringComparison.Ordinal);
         }
     }
@@ -52,7 +57,7 @@ public class UnconfirmedMeasureTests
         Result<MassProperties> failed = default;
         Unconfirmable(() => failed = box.Measure());
         Assert.True(failed.IsFailure);
-        Assert.Equal(MeasureOperations.Unconfirmed, failed.Error!.Code);
+        Assert.Equal(MeasurementDiagnostics.AccuracyUnconfirmed, failed.Error!.Code);
         // Nothing to measure is misuse
         Assert.Throws<InvalidOperationException>(() => new Part().Measure());
     }
@@ -64,6 +69,6 @@ public class UnconfirmedMeasureTests
         var cylinder = new Cylinder(3, 20);
         ModelingException e = null!;
         Unconfirmable(() => e = Assert.Throws<ModelingException>(() => box - cylinder));
-        Assert.Equal(MeasureOperations.Unconfirmed, e.Error.Code);
+        Assert.Equal(MeasurementDiagnostics.AccuracyUnconfirmed, e.Error.Code);
     }
 }
