@@ -692,9 +692,9 @@ public class SweepWireTests
     // Each circle starts on the path's normal, which points from each leg at the other, so the loft's seam runs along the
     // line where its legs touch. The heights of one cell's surface above another's were taken within boxes of parameters
     // that stopped at the seam: no foot settled there, and legs overlapping by 4e-5 of the size (at x1) to 1.5e-4 (at x1e3)
-    // built. `clear` is the legs' nominal gap as a share of the size; the loft bulges 5e-5 past its circles at the seam,
+    // built. `clear` is the legs' nominal gap as a share of the size; the loft bulges 5e-5 past its circles where the legs meet,
     // so 1e-5 overlaps by 2.9e-5 to 4.2e-5 (measured along rays across the legs) and 1e-4 is clear by 4.9e-5 to 6.1e-5
-    private static Result<ShapeWithHistory<global::Kerf.Topology.Shape>> HairpinLoft(double clear, double scale, Point3D origin, double turn = 0, bool ruled = false)
+    private static Result<ShapeWithHistory<global::Kerf.Topology.Shape>> HairpinLoft(double clear, double scale, Point3D origin, double turn = 0)
     {
         Point3D P(double x, double y) => new(scale * x + origin.X, scale * y + origin.Y, origin.Z);
         var path = new Spline([P(-10, -1), P(-5, -1), P(0, -1), P(6, -5), P(10, 0), P(6, 5), P(0, 1), P(-5, 1), P(-10, 1)]);
@@ -716,7 +716,7 @@ public class SweepWireTests
         {
             Frame3D frame = path.PlacementAt(i / 48.0) * Placement.Rotation(z: Angle.FromDegrees(turn)) * Frame3D.XY;
             return global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(frame, radius)).Value]).Value;
-        })], new global::Kerf.Construction.LoftOptions { Ruled = ruled });
+        })]);
     }
 
     [Theory]
@@ -732,6 +732,22 @@ public class SweepWireTests
         Assert.Equal("construction.loft-folds", HairpinLoft(1e-5, scale, origin).Error?.Code.Value);
         Assert.Equal("construction.loft-folds", HairpinLoft(-1e-4, scale, origin).Error?.Code.Value);
         var clear = HairpinLoft(1e-4, scale, origin);
+        Assert.True(clear.IsSuccess, clear.Error?.Message);
+        Assert.True(((Solid)clear.Value.Shape).IsValid);
+    }
+
+    // ...and with the circles turned about the path, so the seam is off the line where the legs touch: 1e-5 overlaps by
+    // 4.0e-5 to 4.5e-5 of the size and 1e-4 is clear by 4.5e-5 to 5.0e-5 (measured), as with the seam on it
+    [Theory]
+    [InlineData(1.0, 15.0)]
+    [InlineData(1.0, 90.0)]
+    [InlineData(1e3, 15.0)]
+    [InlineData(1e3, 90.0)]
+    public void A_hairpin_loft_whose_legs_overlap_off_its_seam_is_refused(double scale, double turn)
+    {
+        var origin = new Point3D(0, 0, 0);
+        Assert.Equal("construction.loft-folds", HairpinLoft(1e-5, scale, origin, turn).Error?.Code.Value);
+        var clear = HairpinLoft(1e-4, scale, origin, turn);
         Assert.True(clear.IsSuccess, clear.Error?.Message);
         Assert.True(((Solid)clear.Value.Shape).IsValid);
     }
