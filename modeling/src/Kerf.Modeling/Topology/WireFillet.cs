@@ -382,10 +382,6 @@ internal static class WireFillet
         return [.. split.SubShapes<Edge>()];
     }
 
-    /// <summary>The vertex an edge starts at in its own sense, whatever its orientation (TopExp::FirstVertex without CumOri).</summary>
-    private static Vertex NaturalFirstVertex(Edge edge) =>
-        edge.Oriented(Orientation.Forward).FirstVertex;
-
     /// <summary>Whether the two edges at the corner are tangent-continuous there.</summary>
     internal static bool IsTangentContinuous(Corner corner)
     {
@@ -402,8 +398,9 @@ internal static class WireFillet
         var reflected = new List<Point3D>();
         foreach (var edge in corner.ConnectedEdges)
         {
-            var first = NaturalFirstVertex(edge);
-            var samplePoint = first.IsSame(corner.Vertex)
+            // PositionAt measures the way the edge runs, a reversed edge's too, so its start is the vertex it starts at as it
+            // runs (kernel decision 82804): taken by its curve's own start, a reversed edge was sampled at its far end
+            var samplePoint = edge.FirstVertex.IsSame(corner.Vertex)
                 ? edge.PositionAt(sampleLength, PositionMode.Length)
                 : edge.PositionAt(edge.Length - sampleLength, PositionMode.Length);
             reflected.Add((corner.Vertex.Point.ToVector() * 2 - samplePoint.ToVector()).ToPoint());

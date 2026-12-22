@@ -416,12 +416,12 @@ public static partial class Operations
         // Nothing has no section: the planes would be faces of no size, which aren't valid (decision 2029)
         if (bbox.IsEmpty)
             return new Sketch();
-        var maxSize = new[] { bbox.Minimum.X, bbox.Minimum.Y, bbox.Minimum.Z, bbox.Maximum.X, bbox.Maximum.Y, bbox.Maximum.Z }.Max(Math.Abs) + bbox.Diagonal;
-        // A point at the origin would make planes of no size too
-        maxSize = Math.Max(maxSize, 1.0);
+        // Each plane's square lies about the object, not about the plane's origin (decision 82801). A point would make planes
+        // of no size too
+        var reach = Math.Max(bbox.Diagonal, 1.0);
 
         var planes = sectionBy.Select(plane =>
-            ShapeBuilders.RectangleFace(2 * maxSize, 2 * maxSize, Frame3D.At(plane.Origin + plane.ZDirection * height, zDirection: plane.ZDirection)));
+            ShapeBuilders.PlaneFaceAbout(Frame3D.At(plane.Origin + plane.ZDirection * height, zDirection: plane.ZDirection), bbox.Center, reach));
 
         var newObjects = new List<Shape>();
         foreach (var plane in planes)

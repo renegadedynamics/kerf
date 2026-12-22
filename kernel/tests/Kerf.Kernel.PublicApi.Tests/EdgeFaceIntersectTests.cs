@@ -1744,4 +1744,110 @@ public class EdgeFaceIntersectTests
         // three times. One run: a second would double a long test's cost for little
         Assert.True(clock.Elapsed.TotalSeconds < 60, $"{clock.Elapsed.TotalSeconds:F1} s");
     }
+
+    // ---- Across a closed edge's seam (decision 82803) ----
+
+    // A circle of radius 8 about z whose seam is at the given angle, and a wall in the XZ plane between two values of x
+    private static Edge Ring(double seam) =>
+        EdgeOf(new CircleCurve3D(new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitZ, new Direction3D(Math.Cos(seam), Math.Sin(seam), 0)), 8));
+
+    private static Face Wall(double from, double to, double y = 0, double top = 50) =>
+        ShapeFactory.FromSurface(new PlaneSurface(new CoordinateSystem(new Frame3D(new Point3D(0, y, 0), new Direction3D(0, 1, 0), new Direction3D(1, 0, 0)))),
+            (new Interval(from, to), new Interval(-50, top)), checkResult: true).Value;
+
+    // GitHub issue 105: the crossing at the seam was given half-way round, at (-8, 0, 0)
+    [Theory]
+    [InlineData(4, 12, 1)]
+    [InlineData(-12, 12, 2)]
+    [InlineData(8, 12, 1)]
+    [InlineData(-12, -4, 1)]
+    public void A_crossing_at_a_closed_edges_own_start_is_there(double from, double to, int count)
+    {
+        foreach (Edge ring in new[] { Ring(0), (Edge)Ring(0).Reversed() })
+        {
+            var meetings = Meet(ring, Wall(from, to));
+            Assert.Equal(count, meetings.Length);
+            foreach (EdgeFaceMeeting m in meetings)
+            {
+                Assert.Equal(MeetingKind.Crossing, m.Kind);
+                Assert.Equal(8, Math.Abs(m.Point.Point.X), 9);
+                Assert.InRange(m.Point.Point.X, from - 1e-9, to + 1e-9);
+                Assert.InRange(m.Point.Distance, 0, 1e-12);
+            }
+
+            // The same as where the seam is elsewhere
+            var elsewhere = Meet(Ring(1), Wall(from, to));
+            Assert.Equal(elsewhere.Select(m => (Math.Round(m.Point.Point.X, 9), m.Side)).Order(), meetings.Select(m => (Math.Round(m.Point.Point.X, 9), m.Side)).Order());
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1e-9)]
+    [InlineData(-1e-9)]
+    [InlineData(3e-7)]
+    [InlineData(-3e-7)]
+    [InlineData(1.03e-6)]
+    [InlineData(-1.03e-6)]
+    [InlineData(1e-3)]
+    [InlineData(-1e-3)]
+    public void A_crossing_near_a_closed_edges_seam_is_where_it_is(double seam)
+    {
+        EdgeFaceMeeting m = Assert.Single(Meet(Ring(seam / 8), Wall(4, 12)));
+        Assert.Equal(MeetingKind.Crossing, m.Kind);
+        Assert.True(m.Point.Point.DistanceTo(new Point3D(8, 0, 0)) < 1e-9, $"{m.Point.Point}");
+    }
+
+    [Fact]
+    public void Two_crossings_either_side_of_a_seam_part_there_not_half_way_round()
+    {
+        // A wall 2e-7 inside the tangent at the seam: the ring crosses it twice within one run across the seam
+        double depth = 2e-7, half = Math.Sqrt(2 * 8 * depth);
+        Face wall = ShapeFactory.FromSurface(new PlaneSurface(new Point3D(8 - depth, 0, 0), new Direction3D(1, 0, 0)),
+            (new Interval(-3, 3), new Interval(-3, 3)), checkResult: true).Value;
+        var options = new MeetingOptions { Tolerance = T, StretchLength = 1 };
+        foreach (double seam in new[] { 0, 1e-5, -1e-5, 1.0 })
+        {
+            var meetings = Meet(Ring(seam), wall, options);
+            Assert.Equal(2, meetings.Length);
+            Assert.All(meetings, m =>
+            {
+                Assert.Equal(MeetingKind.Crossing, m.Kind);
+                Assert.Equal(half, Math.Abs(m.Point.Point.Y), 6);
+                Assert.True(m.Start.Point.DistanceTo(m.Point.Point) < 0.01 && m.End.Point.DistanceTo(m.Point.Point) < 0.01, $"seam {seam}: {m}");
+            });
+            Assert.Equal(2, meetings.Select(m => m.Side).Distinct().Count());
+        }
+    }
+
+    [Fact]
+    public void Other_closed_curves_and_faces_cross_at_the_seam()
+    {
+        var ellipse = EdgeOf(new EllipseCurve3D(new Ellipse3D(Frame3D.XY, 8, 5)));
+        var smooth = EdgeOf(BSplineCurve3D.Interpolate([new Point3D(8, 0, 0), new Point3D(0, 6, 0), new Point3D(-7, 0, 0), new Point3D(0, -5, 0)],
+            new InterpolationOptions { Periodic = true, Tolerance = 1e-7 }).Value);
+        var cornered = EdgeOf(new BezierCurve3D([new Point3D(8, 0, 0), new Point3D(4, 14, 0), new Point3D(-20, 0, 0), new Point3D(4, -14, 0), new Point3D(8, 0, 0)]));
+        Face cylinder = (Face)CylinderSide(5, 30).Moved(Placement.Translation(8, -5, -15));
+        Face beside = ShapeFactory.FromSurface(new PlaneSurface(new Point3D(8, 0, 0), new Direction3D(1, 0, 0)),
+            (new Interval(-3, 3), new Interval(-3, 3)), checkResult: true).Value;
+        foreach (var (name, edge) in new[] { ("circle", Ring(0)), ("ellipse", ellipse), ("smooth spline", smooth), ("cornered curve", cornered) })
+        {
+            foreach (Face face in new[] { Wall(4, 12), Wall(8, 12), Wall(4, 12, top: 0), cylinder })
+            {
+                EdgeFaceMeeting at = Meet(edge, face).MinBy(m => m.Point.Point.DistanceTo(new Point3D(8, 0, 0)))!;
+                Assert.Equal(MeetingKind.Crossing, at.Kind);
+                Assert.True(at.Point.Point.DistanceTo(new Point3D(8, 0, 0)) < 1e-9, $"{name}: {at.Point.Point}");
+            }
+
+            // A touch at the seam stays one; the other two curves go through the plane there
+            if (name is not ("circle" or "ellipse"))
+            {
+                continue;
+            }
+
+            EdgeFaceMeeting touch = Meet(edge, beside, new MeetingOptions { Tolerance = T, StretchLength = 1 }).MinBy(m => m.Point.Point.DistanceTo(new Point3D(8, 0, 0)))!;
+            Assert.Equal(MeetingKind.Touch, touch.Kind);
+            Assert.True(touch.Point.Point.DistanceTo(new Point3D(8, 0, 0)) < 1e-5, $"{name}: {touch.Point.Point}");
+        }
+    }
 }

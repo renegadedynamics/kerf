@@ -439,7 +439,9 @@ public class LoftGuidesTests
         Assert.Contains("at different speeds", refused.Message);
         // (and names RailsByHeight, the simplest remedy, which builds it just below; review 4)
         Assert.Contains("RailsByHeight", refused.Message);
-        Assert.InRange(Value(refused, "speeds"), 1.25, 1.26);
+        // The largest over the least of the four rails' natural tangent lengths, worked out apart from their points (1.21321)
+        // (1.250 to 1.260 while those lengths were OCCT's, which change with the turn: decision 82802)
+        Assert.InRange(Value(refused, "speeds"), 1.213, 1.214);
         // By height, the rails leave at one speed for one step up the loft, each along its own tangent (review 3: the fit
         // kept their crossings and their end tangents), so it builds and holds the condition
         var byHeight = Followed([Circle(10, 0), Circle(10, 40, 6)], new ModelLoftOptions { Rails = [.. Four.Select(t => new LoftRail(Bulging(t)))], Start = new SectionCondition.Along(lean), RailsByHeight = true });

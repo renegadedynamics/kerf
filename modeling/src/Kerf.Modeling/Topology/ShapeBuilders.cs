@@ -239,6 +239,17 @@ internal static class ShapeBuilders
         return Failures.Get(Face.FromSurface(new PlaneSurface(pln), bounds), () => "rectangle");
     }
 
+    /// <summary>
+    /// A square of the plane that reaches at least <paramref name="reach"/> each way from the point of the plane nearest
+    /// <paramref name="middle"/>: a stand-in for the plane beside something round <paramref name="middle"/>. A plane has no
+    /// edges, so where its origin lies in it mustn't matter (decision 82801).
+    /// </summary>
+    internal static Face PlaneFaceAbout(Frame3D plane, Point3D middle, double reach)
+    {
+        var nearest = middle - plane.ZDirection * (middle - plane.Origin).Dot(plane.ZDirection);
+        return RectangleFace(2 * reach, 2 * reach, plane.WithOrigin(nearest));
+    }
+
     // Before D3, the public Shell.Sweep
     /// <summary>A 1D profile swept along a 1D path.</summary>
     internal static Shell SweptShell(Shape profile, Wire path, SweepOptions options)

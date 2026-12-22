@@ -962,7 +962,8 @@ foreach (CurveJoin join in joined.Joins().Value)
   curve made, to 1e-9 rad; conditions that disagree fail with `modeling.spline-tangents-conflict` (its `point` and
   `angle`), a plane the curve would cross square with `modeling.spline-tangent-undefined`, and points in a row closer
   than 1e-6 with `modeling.spline-points-coincident`. `Weight` is the tangent's length, the curve's speed there: smaller
-  turns tighter, larger carries the direction further; left out, the kernel's length, as before. A weight here (and
+  turns tighter, larger carries the direction further; left out, a length of about 1 taken from the points near it,
+  the same however the points and tangent are turned together. A weight here (and
   a `BridgeEnd`'s `Weight`) is a tangent's length scale, not a NURBS (rational) weight as `BSpline`'s and `Bezier`'s are.
 - **Joined** (`Curve.Join(elements, smoothAt)`), each element starts where the one before it ends, within the larger
   of the two ends' vertex tolerances (1e-7 for curves Kerf makes), as `Wire.FromEdges` joins edges; a wider gap fails
@@ -977,7 +978,8 @@ foreach (CurveJoin join in joined.Joins().Value)
 Before 0.12.0, `Spline` took `tangents` (two, or one per point) and `tangentScalars`. Now each point carries its own:
 `new Spline(points, tangents: [t0, t1])` is
 `new Spline([new SplinePoint(p0) { Tangents = [new SplineTangent.Along(t0)] }, …, new SplinePoint(pn) { Tangents = [new SplineTangent.Along(t1)] }])`,
-and a scalar s is that point's `Weight = s`. The curves are the same.
+and a scalar s is that point's `Weight = s`. The curves are the same, except (from 0.13.0) where a tangent without a weight
+lies along no axis: its length no longer depends on how the model is turned.
 
 ### Bridge curves: a smooth curve between two curves
 
