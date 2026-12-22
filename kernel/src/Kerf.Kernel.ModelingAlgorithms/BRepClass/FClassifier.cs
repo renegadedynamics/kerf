@@ -22,7 +22,7 @@ internal class FClassifier
     protected Position2D _position;
     protected bool _rejected;
     protected bool _nowires;
-    private bool _undecided; // Kerf: see FaceExplorer.IsUndecided
+    private bool _untold, _undecided; // Kerf: see FaceExplorer.IsUndecided; and the point isn't at a corner
 
     /// <summary>An undefined classifier.</summary>
     public FClassifier()
@@ -55,14 +55,15 @@ internal class FClassifier
                                         f,
                                         at,
                                         tol);
-        _undecided = f.IsUndecided(_nowires);
+        _untold = f.IsUndecided(_nowires);
+        _undecided = _untold && !f.IsAtCorner(at, tol);
     }
 
     /// <summary>
     /// The result of the classification. Kerf (decision 89555): ON where corners are avoided and no half-line told the side,
     /// never a side nothing showed.
     /// </summary>
-    public Containment State() => _undecided ? Containment.On : TopologicalFaceClassifier.State(_rejected, _nowires, _classifier);
+    public Containment State() => _untold ? Containment.On : TopologicalFaceClassifier.State(_rejected, _nowires, _classifier);
 
     /// <summary>Kerf (decision 89555): the state is ON because no half-line told the side, not because the point is on an edge.</summary>
     internal bool IsUndecided => _undecided;

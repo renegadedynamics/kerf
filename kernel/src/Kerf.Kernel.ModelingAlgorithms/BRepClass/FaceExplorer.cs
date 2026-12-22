@@ -157,10 +157,38 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
     /// </summary>
     internal bool IsUndecided(bool noWires) => AvoidCorners && _raysUsedUp && (_raysLeft || !noWires);
 
+    /// <summary>
+    /// Kerf (decision 89555): the point is at a corner, within the tolerance and four times the corner's margin (never over
+    /// a hundredth of the face, whose side is then said not to be told). The few half-lines from so near can all pass the
+    /// corner, and the point's side of the boundary, no further off than that, isn't told. It counts as on the boundary, and
+    /// what its own distance is under the boundary's goes into the uncertainty, as for any point there.
+    /// </summary>
+    internal bool IsAtCorner(in Point2D point, double tolerance)
+    {
+        foreach (ref readonly Corner corner in System.Runtime.InteropServices.CollectionsMarshal.AsSpan((_boundary ??= Bound()).Corners))
+        {
+            double u = Math.Min(4 * corner.MarginU, _boundary.NearU) + tolerance, v = Math.Min(4 * corner.MarginV, _boundary.NearV) + tolerance;
+            if (Math.Abs(corner.At.X - point.X) <= u && Math.Abs(corner.At.Y - point.Y) <= v)
+            {
+                return true;
+            }
+
+            foreach (Point2D other in corner.More ?? [])
+            {
+                if (Math.Abs(other.X - point.X) <= u && Math.Abs(other.Y - point.Y) <= v)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Kerf: takes the corners another explorer of the same face found, so they are found once for all of its points.</summary>
     internal void ShareCorners(FaceExplorer other) => _boundary ??= other._boundary;
 
-    // Kerf (decision 89555): the end tolerance of the intersector where corners are avoided, a tenth of a thousandth of
+    // Kerf (decision 89555): the end tolerance of the intersector where corners are avoided, a thousandth of
     // OCCT's 1e-5: no crossing near an edge's end is asked for, so it is only to be above the intersector's own 1e-9, and the
     // less it is the narrower the faces that can be told
     private const double EndTolerance = 1e-8;
@@ -176,10 +204,14 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
         public List<Corner> Corners = [];
         public Dictionary<Shape, (Rescaled? Forward, Rescaled? Reversed)>? Curves;
         public double ScaleU = 1, ScaleV = 1, Tolerance;
+        public double NearU, NearV; // a hundredth of the corners' extent
 
         public Rescaled? Of(in Edge edge) =>
             Curves!.TryGetValue(edge, out var both) ? edge.Orientation == Forward ? both.Forward : both.Reversed : null;
     }
+
+    // An edge the rays are aimed at and meet, with its pcurve and range
+    private readonly record struct Used(Edge Edge, Curve2D Curve, double First, double Last);
 
     private sealed record Rescaled(Curve2D Curve, double First, double Last);
 
@@ -221,9 +253,10 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
     private Boundary Bound()
     {
         var bound = new Boundary();
+        var used = new List<Used>();
         double u0 = double.PositiveInfinity, u1 = double.NegativeInfinity, v0 = u0, v1 = u1;
         bool splines = true;
-        for (var edges = new Explorer(_face, ShapeKind.Edge); edges.More() && splines; edges.Next())
+        for (var edges = new Explorer(_face, ShapeKind.Edge); edges.More(); edges.Next())
         {
             Edge edge = ShapeCasts.Edge(edges.Current());
             if (edge.Orientation is not (Forward or Reversed) || Tool.CurveOnSurface(edge, _face, out double first, out double last) is not { } curve)
@@ -231,12 +264,13 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
                 continue;
             }
 
-            Curve2D basis = Basis(curve);
-            splines = basis is LineCurve2D or BSplineCurve2D or BezierCurve2D
-                      && !global::Kerf.Engine.Foundation.Precision.IsInfinite(first) && !global::Kerf.Engine.Foundation.Precision.IsInfinite(last);
-            for (int i = 0; i <= 4 && splines; i++)
+            curve = Basis(curve);
+            used.Add(new Used(edge, curve, first, last));
+            splines &= curve is LineCurve2D or BSplineCurve2D or BezierCurve2D
+                       && !global::Kerf.Engine.Foundation.Precision.IsInfinite(first) && !global::Kerf.Engine.Foundation.Precision.IsInfinite(last);
+            for (int i = 0, n = curve is LineCurve2D ? 1 : 4; i <= n && splines; i++)
             {
-                Point2D at = curve.Evaluate(i == 4 ? last : first + 0.25 * i * (last - first));
+                Point2D at = curve.Evaluate(i == n ? last : first + 0.25 * i * (last - first));
                 (u0, u1) = (Math.Min(u0, at.X), Math.Max(u1, at.X));
                 (v0, v1) = (Math.Min(v0, at.Y), Math.Max(v1, at.Y));
             }
@@ -248,15 +282,12 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
             double to = Math.Clamp(most, 1, 1e4);
             (bound.ScaleU, bound.ScaleV) = (to / wide, to / high);
             bound.Curves = new(ShapeHasher.Instance);
-            for (var edges = new Explorer(_face, ShapeKind.Edge); edges.More(); edges.Next())
+            foreach (ref Used one in System.Runtime.InteropServices.CollectionsMarshal.AsSpan(used))
             {
-                Edge edge = ShapeCasts.Edge(edges.Current());
-                if (edge.Orientation is Forward or Reversed && Tool.CurveOnSurface(edge, _face, out double first, out double last) is { } curve)
-                {
-                    bound.Curves.TryGetValue(edge, out var both);
-                    Rescaled made = InUnits(Basis(curve), first, last, bound.ScaleU, bound.ScaleV);
-                    bound.Curves[edge] = edge.Orientation == Forward ? (made, both.Reversed) : (both.Forward, made);
-                }
+                bound.Curves.TryGetValue(one.Edge, out var both);
+                Rescaled made = InUnits(one.Curve, one.First, one.Last, bound.ScaleU, bound.ScaleV);
+                bound.Curves[one.Edge] = one.Edge.Orientation == Forward ? (made, both.Reversed) : (both.Forward, made);
+                one = new Used(one.Edge, made.Curve, made.First, made.Last);
             }
 
             var surface = new FaceSurfaceAdaptor(_face, false);
@@ -264,8 +295,7 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
             bound.Tolerance = Math.Max(Math.Min(onU * bound.ScaleU, onV * bound.ScaleV), 1e-12 * to);
         }
 
-        _boundary = bound;
-        bound.Corners = Corners();
+        Corners(used, bound);
         return bound;
     }
 
@@ -371,21 +401,13 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
     // parameter and up to 600 steps added one by one, whose rounding can leave the last short of the curve's end. On a
     // cylinder of radius 17 km cut aslant the 8 roundings it was short by were 2e-6 of length, and a ray that crossed the
     // cut's edge there went on to the next edge as if the point were inside
-    private List<Corner> Corners()
+    private static void Corners(List<Used> used, Boundary bound)
     {
-        var ends = new List<End>();
-        var corners = new List<Corner>();
+        var ends = new List<End>(2 * used.Count);
+        List<Corner> corners = bound.Corners;
         double u0 = double.PositiveInfinity, u1 = double.NegativeInfinity, v0 = u0, v1 = u1;
-        for (var edges = new Explorer(_face, ShapeKind.Edge); edges.More(); edges.Next())
+        foreach (var (edge, basis, first, last) in used)
         {
-            Edge edge = ShapeCasts.Edge(edges.Current());
-            if (edge.Orientation is not (Forward or Reversed) || Pcurve(edge, out double first, out double last) is not { } curve)
-            {
-                continue;
-            }
-
-            Curve2D basis = Basis(curve);
-
             bool lengths = basis is LineCurve2D or BSplineCurve2D or BezierCurve2D;
             // An edge with no end is met by its line, not by samples up to its end
             double roundings = 300 * RealEpsilon() * Math.Max(global::Kerf.Engine.Foundation.Precision.IsInfinite(first) ? 0 : Math.Abs(first),
@@ -411,7 +433,7 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
 
             End At(in Vertex vertex, double at, int inward)
             {
-                curve.D1(at, out Point2D point, out Vector2D speed);
+                basis.D1(at, out Point2D point, out Vector2D speed);
                 double end = 2 * EndTolerance * (lengths ? 1 : Math.Max(1, speed.Magnitude));
                 return new End(vertex, point, speed * inward, end + 50 * RealEpsilon() * Math.Abs(point.X) + roundings * Math.Abs(speed.X),
                                end + 50 * RealEpsilon() * Math.Abs(point.Y) + roundings * Math.Abs(speed.Y));
@@ -431,19 +453,32 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
             }
         }
 
-        // The ends at each vertex: compared one with another on the few edges most faces have, by their hashes on more
-        Dictionary<Shape, List<int>>? byVertex = null;
-        if (ends.Count > 32)
-        {
-            byVertex = new(ShapeHasher.Instance);
-            for (int i = 0; i < ends.Count; i++)
-            {
-                if (!byVertex.TryGetValue(ends[i].At, out List<int>? there))
-                {
-                    byVertex.Add(ends[i].At, there = []);
-                }
+        (bound.NearU, bound.NearV) = (Math.Max(0, 0.01 * (u1 - u0)), Math.Max(0, 0.01 * (v1 - v0)));
 
-                there.Add(i);
+        // The ends at each vertex, each naming the next and the last the first: compared one with another on the few edges most
+        // faces have, by their hashes on more
+        var next = new int[ends.Count];
+        var latest = ends.Count > 32 ? new Dictionary<Shape, int>(ends.Count, ShapeHasher.Instance) : null;
+        for (int i = 0; i < ends.Count; i++)
+        {
+            int before = -1;
+            if (latest is not null)
+            {
+                before = latest.TryGetValue(ends[i].At, out int found) ? found : -1;
+                latest[ends[i].At] = i;
+            }
+            else
+            {
+                for (int j = i - 1; j >= 0 && before < 0; j--)
+                {
+                    before = ends[j].At.IsSame(ends[i].At) ? j : -1;
+                }
+            }
+
+            next[i] = before < 0 ? i : next[before];
+            if (before >= 0)
+            {
+                next[before] = i;
             }
         }
 
@@ -461,24 +496,18 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
             taken[i] = true;
             cluster.Clear();
             cluster.Add(i);
-            List<int>? there = byVertex?[ends[i].At];
             for (int c = 0; c < cluster.Count; c++)
             {
                 Point2D from = ends[cluster[c]].Point;
                 double nearest = double.PositiveInfinity;
-                for (int k = 0; k < (there?.Count ?? ends.Count); k++)
+                for (int j = next[cluster[c]]; j != cluster[c]; j = next[j])
                 {
-                    int j = there?[k] ?? k;
-                    if (j != cluster[c] && (there is not null || ends[j].At.IsSame(ends[i].At)))
-                    {
-                        nearest = Math.Min(nearest, ends[j].Point.DistanceTo(from));
-                    }
+                    nearest = Math.Min(nearest, ends[j].Point.DistanceTo(from));
                 }
 
-                for (int k = 0; k < (there?.Count ?? ends.Count) && nearest < double.PositiveInfinity; k++)
+                for (int j = next[cluster[c]]; j != cluster[c]; j = next[j])
                 {
-                    int j = there?[k] ?? k;
-                    if (!taken[j] && (there is not null || ends[j].At.IsSame(ends[i].At))
+                    if (!taken[j]
                         && (ends[j].Point.DistanceTo(from) <= 100 * nearest
                             || (Math.Abs(ends[j].Point.X - from.X) <= 0.01 * (u1 - u0) && Math.Abs(ends[j].Point.Y - from.Y) <= 0.01 * (v1 - v0))))
                     {
@@ -490,8 +519,6 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
 
             corners.Add(Joined(ends, cluster));
         }
-
-        return corners;
     }
 
     // The ends of a cluster as one corner, with the points where two of them cross before their ends

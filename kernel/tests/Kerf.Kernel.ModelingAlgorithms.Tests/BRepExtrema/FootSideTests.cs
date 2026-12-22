@@ -688,4 +688,46 @@ public class FootSideTests
         Face face = Polygon(new OffsetSurface(basis, 9), [(0, 0), (1, 0), (1, 1), (0, 1)], 1e-7);
         Assert.InRange(FootSide.Tolerance(face), 0.5e-8, 1.0001e-8);
     }
+
+    // A foot at the corner of a whole sphere's or torus's parameters, its pole or its seams' crossing, or a little off it: no ray
+    // from there keeps off the corner, but it is on the boundary to within what is stated, so the pair stays proved
+    [Theory]
+    [InlineData(30)]
+    [InlineData(1e3)]
+    [InlineData(1e6)]
+    public void AFootAtAPoleOrASeamsEndIsProved(double size)
+    {
+        double small = 0.3 * size, gap = 1e-3 * size;
+        foreach (double by in new[] { 0, 1e-14, 1e-12, 1e-10, 1e-9, 3e-9, 1e-8, 2e-8, 3e-8, 1e-7, 1e-6 })
+        {
+            foreach (double angle in new[] { 0, 0.7, Math.PI, 4.5 })
+            {
+                double x = by * size * Math.Cos(angle), y = by * size * Math.Sin(angle);
+                var over = new Point3D(x, y, size + gap + small);
+                Check(Primitives.Sphere(size).Value.Shape, over, over.DistanceTo(Point3D.Origin) - size - small);
+                var beside = new Point3D(1.25 * size + gap + small, y, x);
+                double across = Math.Sqrt(beside.X * beside.X + beside.Y * beside.Y) - size;
+                Check(Primitives.Torus(size, 0.25 * size).Value.Shape, beside, Math.Sqrt(across * across + beside.Z * beside.Z) - 0.25 * size - small);
+            }
+        }
+
+        void Check(Solid solid, Point3D centre, double truth)
+        {
+            Shape ball = Primitives.Sphere(small).Value.Shape.Transformed(Transform3D.Translation(new Vector3D(centre.X, centre.Y, centre.Z)), copyGeometry: true).Value.Shape;
+            Result<DistanceResult> d = solid.Distance(ball);
+            Assert.Empty(d.Diagnostics);
+            Assert.InRange(Math.Abs(d.Value.Value - truth), 0, d.Value.Uncertainty + 1e-12 * size);
+        }
+    }
+
+    // An infinite plane is cut to a square 8e-7 across where an edge crosses it, narrower than the 1e-5 the intersection took at
+    // an edge's end: the crossing was out of the plane, and the edge's end 0.43 away was the distance
+    [Fact]
+    public void AnEdgeThroughAnInfinitePlaneIsAtNoDistance()
+    {
+        var at = new Point3D(3, 5.734312106498663, 0.43133585919848094);
+        Face plane = new Kerf.Engine.Construction.Api.MakeFace(new Plane3D(at, new Direction3D(0, 0, 1))).Face();
+        Edge edge = new Kerf.Engine.Construction.Api.MakeEdge(new Point3D(0, at.Y, 0), new Point3D(0, at.Y, 4)).Edge();
+        Assert.Equal(0, edge.Distance(plane).Value.Value);
+    }
 }
