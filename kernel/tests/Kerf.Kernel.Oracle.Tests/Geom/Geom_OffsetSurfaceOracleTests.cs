@@ -72,7 +72,7 @@ public class Geom_OffsetSurfaceOracleTests(ITestOutputHelper output)
         SameSurfaceEval(theO, aNB, aB, U, V, 2, theWhat + " BasisSurface()");
     }
 
-    /// <summary>Evaluation at random parameters, at the bounds and corners, and theExtra ones.</summary>
+    /// <summary>Evaluation at random parameters, at the bounds and corners, and theExtra ones: singular points, on a surface that has them.</summary>
     private static void SameEvaluation(Oracle theO, N.Geom_Surface theN, Surface theP, string theWhat, int theCount = 5,
                                        IEnumerable<(double U, double V)>? theExtra = null)
     {
@@ -95,7 +95,7 @@ public class Geom_OffsetSurfaceOracleTests(ITestOutputHelper output)
         }
         foreach ((double U, double V) in aParams)
         {
-            SameSurfaceEval(theO, theN, theP, U, V, 3, theWhat);
+            SameSurfaceEval(theO, theN, theP, U, V, 3, theWhat, theIsSingular: theExtra is not null);
         }
     }
 
@@ -397,7 +397,7 @@ public class Geom_OffsetSurfaceOracleTests(ITestOutputHelper output)
                         var aPA = new SurfaceAdaptor(aP!);
                         foreach ((double U, double V) in aSingular)
                         {
-                            SameSurfaceEval(anOracle, aNA, aPA, U, V, 3, aWhat + " GeomAdaptor_Surface");
+                            SameSurfaceEval(anOracle, aNA, aPA, U, V, 3, aWhat + " GeomAdaptor_Surface", theIsSingular: true);
                         }
 
                         // reversed: the osculating surfaces are those of the reversed basis, opposite where k is odd
