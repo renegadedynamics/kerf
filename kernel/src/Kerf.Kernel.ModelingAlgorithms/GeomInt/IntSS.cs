@@ -275,10 +275,9 @@ internal partial class IntSS
 
                 _lConstruct.Load(aDom1, aDom2, hs1 as SurfaceAdaptor, hs2 as SurfaceAdaptor);
 
-                double uvMaxStep = PatchIntersection.DefineUVMaxStep(hs1, aDom1, hs2, aDom2, out double beforeCylinderCap);
+                double uvMaxStep = PatchIntersection.DefineUVMaxStep(hs1, aDom1, hs2, aDom2);
 
                 _intersector.SetTolerances(tolArc, tolTang, uvMaxStep, deflection);
-                _intersector.SetStepBeforeCylinderCap(beforeCylinderCap); // Kerf (decision 89401)
 
                 if (hs1 == hs2)
                 {

@@ -11,10 +11,11 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
 /// <summary>
-/// The check by volume knows which way a round or a chamfer can move the volume (lane RH1; decision 89404): one on a concave
-/// edge only adds material, one on a convex edge only takes it. SolidCore's rig found a boss lost in silence where the
-/// round of a pocket's floor and the round of the boss's foot touch (its repro S1): every edge rounded was concave, the
-/// volume fell by 242, and the check let it by, as its bound was 2,900 either way.
+/// The check by volume knows which way a round can move the volume (lane RH1; decision 89404): one on a concave edge only
+/// adds material, one on a convex edge only takes it. SolidCore's rig found a boss lost in silence where the round of a
+/// pocket's floor and the round of the boss's foot touch (its repro S1): every edge rounded was concave, the volume fell
+/// by 242, and the check let it by, as its bound was 2,900 either way. A chamfer's edge has a way only between two
+/// planes: between curved faces its flat cut can take material on a concave edge (the lane's review).
 /// </summary>
 public class FilletVolumeDirectionTests
 {
@@ -48,7 +49,7 @@ public class FilletVolumeDirectionTests
 
     private static Diagnostic? ChamferCheck(Shape solid, Shape made, Edge[] edges, double distance) =>
         FilletLimits.VolumeChangeProblem(solid, made, FilletLimits.ChamferReaches(solid, [.. edges.Select(e => EdgeChamfer.Symmetric(e, distance))], ChamferOptions.Default),
-                                         "The chamfer's result", "a chamfer of these lengths");
+                                         "The chamfer's result", "a chamfer of these lengths", flatFacesOnly: true);
 
     [Fact]
     public void An_edge_turns_one_way_the_other_or_neither()
@@ -94,10 +95,68 @@ public class FilletVolumeDirectionTests
         Assert.Contains("a loss of ", problem.Message, StringComparison.Ordinal);
         Assert.EndsWith("a fillet of these radii on these edges can only add to it.", problem.Message, StringComparison.Ordinal);
 
-        // A chamfer of the same edges, the same
-        Diagnostic? cut = ChamferCheck(part, lost, edges, 1);
+        // A chamfer of the floor's loop, whose edges lie between planes, the same
+        Diagnostic? cut = ChamferCheck(part, lost, Floor(part), 1);
         Assert.NotNull(cut);
         Assert.EndsWith("a chamfer of these lengths on these edges can only add to it.", cut!.Message, StringComparison.Ordinal);
+        // With the boss's foot among them, an edge between the floor and the boss's cylinder, the foot's tube bounds a
+        // loss as it did before the decision, and the boss's 235 is within it: a known limit of the check for chamfers
+        // (what lost the boss, decision 89403's cause, is fixed where it was)
+        Assert.Null(ChamferCheck(part, lost, edges, 1));
+    }
+
+    // Two cylinders of radius 10 and height 20, their axes 2 apart, fused: the crease between them
+    private static (Shape Part, Edge Crease) TwoCylinders()
+    {
+        Shape Cylinder(double x) => Primitives.Cylinder(10, 20, new Frame3D(new Point3D(x, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0))).Value.Shape;
+        Shape part = BooleanOperations.Fuse([Cylinder(-1)], [Cylinder(1)]).Value.Shape;
+        return (part, At(part, 0, Math.Sqrt(99), 10));
+    }
+
+    // The review's case. The crease is concave, and a chamfer of 2 on it takes 2.67471 (the closed form: the area
+    // between the chord and the two arcs, by the height): the cylinders curve away under the flat cut. That is a right
+    // result, and the first form of the check refused it ("can only add to it"). A chamfer's edge between curved faces
+    // bounds both ways by its tube
+    [Fact]
+    public void A_chamfer_between_curved_faces_may_take_material_on_a_concave_edge()
+    {
+        (Shape part, Edge crease) = TwoCylinders();
+        Assert.Equal(1, FilletLimits.Turn(new FilletLimits.Neighbours(part), crease));
+
+        Result<ShapeWithHistory<Shape>> made = part.Chamfer([crease], 2);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(-2.67471, Volume(made.Value.Shape) - Volume(part), 1e-4);
+        Assert.Null(ChamferCheck(part, made.Value.Shape, [crease], 2));
+
+        // A round of the crease adds, and the same loss under a round is still refused
+        Shape rounded = part.Fillet([crease], 2).Value.Shape;
+        Assert.True(Volume(rounded) > Volume(part));
+        Assert.Null(FilletCheck(part, rounded, [crease], 2));
+        Diagnostic? problem = FilletCheck(part, made.Value.Shape, [crease], 2);
+        Assert.NotNull(problem);
+        Assert.EndsWith("a fillet of these radii on these edges can only add to it.", problem!.Message, StringComparison.Ordinal);
+    }
+
+    // Between two planes a chamfer's cut is a prism on the edge: it adds on a concave edge and takes on a convex one,
+    // whatever its two lengths. An L's inner edge and an outer one
+    [Fact]
+    public void A_chamfer_between_planes_moves_the_volume_the_way_of_its_edge()
+    {
+        Shape block = Primitives.Box(new Point3D(0, 0, 0), new Point3D(10, 10, 10)).Value.Shape
+                                .Cut(Primitives.Box(new Point3D(5, -1, 5), new Point3D(11, 11, 11)).Value.Shape).Value.Shape;
+        Edge inner = At(block, 5, 5, 5), outer = At(block, 0, 5, 10);
+        Shape filled = block.Chamfer([inner], 1).Value.Shape, cut = block.Chamfer([outer], 1).Value.Shape;
+        Assert.Equal(5, Volume(filled) - Volume(block), 1e-9);
+        Assert.Equal(-5, Volume(cut) - Volume(block), 1e-9);
+        Assert.Null(ChamferCheck(block, filled, [inner], 1));
+        Assert.Null(ChamferCheck(block, cut, [outer], 1));
+        // Each given as the other's result: the wrong way, and past the margin of 0.075
+        Diagnostic? lost = ChamferCheck(block, cut, [inner], 1);
+        Assert.NotNull(lost);
+        Assert.EndsWith("a chamfer of these lengths on these edges can only add to it.", lost!.Message, StringComparison.Ordinal);
+        Diagnostic? gained = ChamferCheck(block, filled, [outer], 1);
+        Assert.NotNull(gained);
+        Assert.EndsWith("a chamfer of these lengths on these edges can only take from it.", gained!.Message, StringComparison.Ordinal);
     }
 
     // The right results pass: the rounds apart, each alone, and chamfers; and a loss within the margin (1e-4 of the volume, 6

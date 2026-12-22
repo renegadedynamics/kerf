@@ -52,13 +52,6 @@ internal partial class ImpPrmIntersection
         Perform(surf1, d1, surf2, d2, tolArc, tolTang, fleche, pas);
     }
 
-    /// <summary>
-    /// Kerf (decision 89401): where the step given to <see cref="Perform"/> is one shortened for a long face against a
-    /// cylinder (decision 2653), the step before that; 0 otherwise. The walking then takes the shortened step only along
-    /// the parameter the face is long in.
-    /// </summary>
-    public double StepBeforeCylinderCap { get; set; }
-
     /// <summary>Searches the solution from the given point of the parametric surface.</summary>
     public void SetStartPoint(double u, double v)
     {
@@ -356,15 +349,6 @@ internal partial class ImpPrmIntersection
         if (nbPointDep != 0 || nbPointIns != 0)
         {
             PatchTheIWalking iwalk = new(tolTang, fleche, localPas);
-            // Kerf (decision 89401): a step shortened for a long face against a cylinder, and not replaced above, holds
-            // only along the parameter that is long
-            if (StepBeforeCylinderCap > pas && localPas == pas && quad.TypeQuadric() == SurfaceKind.Cylinder)
-            {
-                SurfaceAdaptorBase walked = reversed ? surf1 : surf2;
-                double before = GetLocalStep(walked, StepBeforeCylinderCap);
-                (double stepU, double stepV) = PatchIntersection.StepsOnCylinder(walked, (reversed ? surf2 : surf1).Cylinder().Radius, before);
-                iwalk.SetDirectionalSteps(stepU, stepV);
-            }
             iwalk.Perform(seqpdep, seqpins, func, reversed ? surf1 : surf2, reversed);
 
             if (!iwalk.IsDone)

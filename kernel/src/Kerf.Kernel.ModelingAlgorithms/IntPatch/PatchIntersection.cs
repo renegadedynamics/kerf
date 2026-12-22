@@ -41,9 +41,6 @@ internal partial class PatchIntersection
     private double _tolArc;
     private double _tolTang;
     private double _uvMaxStep;
-
-    // Kerf (decision 89401): the step before StepOnCylinder shortened it, where it did; 0 where nothing was shortened
-    private double _stepBeforeCylinderCap;
     private double _fleche;
     private bool _isStartPnt;
     private double _u1Start;
@@ -113,7 +110,6 @@ internal partial class PatchIntersection
         _tolArc = tolArc;
         _tolTang = tolTang;
         _uvMaxStep = uvMaxStep;
-        _stepBeforeCylinderCap = 0.0;
         _fleche = fleche;
         if (_tolArc < 1e-8)
         {
@@ -145,13 +141,6 @@ internal partial class PatchIntersection
             _uvMaxStep = 0.5;
         }
     }
-
-    /// <summary>
-    /// Kerf (decision 89401): says that the step given to <see cref="SetTolerances"/> is one <see cref="DefineUVMaxStep(SurfaceAdaptorBase, TopolTool, SurfaceAdaptorBase, TopolTool, out double)"/>
-    /// shortened for a long face against a cylinder, and what it was before; the walking on the face then takes the
-    /// shortened step only along the parameter that is long. Called after <see cref="SetTolerances"/>, which forgets it.
-    /// </summary>
-    public void SetStepBeforeCylinderCap(double step) => _stepBeforeCylinderCap = step;
 
     /// <summary>The self-intersection of S1 (parametric surfaces only; quadrics and extrusions of curves without
     /// self-intersection give an empty result).</summary>
@@ -933,7 +922,6 @@ internal partial class PatchIntersection
                                  SurfaceKind typs2)
     {
         ImpPrmIntersection interip = new();
-        interip.StepBeforeCylinderCap = _stepBeforeCylinderCap;
         if (_isStartPnt)
         {
             if (isNotAnalitical /*ts1 == 0*/)
@@ -1276,19 +1264,7 @@ internal partial class PatchIntersection
     /// (<see cref="StepOnCylinder"/>).</summary>
     public static double DefineUVMaxStep(SurfaceAdaptorBase s1, TopolTool d1, SurfaceAdaptorBase s2,
                                          TopolTool d2)
-        => DefineUVMaxStep(s1, d1, s2, d2, out _);
-
-    /// <summary>As <see cref="DefineUVMaxStep(SurfaceAdaptorBase, TopolTool, SurfaceAdaptorBase, TopolTool)"/>, with the
-    /// step before <see cref="StepOnCylinder"/> shortened it in <paramref name="beforeCylinderCap"/>, or 0 where it
-    /// didn't (for <see cref="SetStepBeforeCylinderCap"/>).</summary>
-    public static double DefineUVMaxStep(SurfaceAdaptorBase s1, TopolTool d1, SurfaceAdaptorBase s2,
-                                         TopolTool d2, out double beforeCylinderCap)
-    {
-        double occt = DefineUVMaxStepOcct(s1, d1, s2, d2);
-        double step = StepOnCylinder(s1, s2, occt);
-        beforeCylinderCap = step < occt ? occt : 0.0;
-        return step;
-    }
+        => StepOnCylinder(s1, s2, DefineUVMaxStepOcct(s1, d1, s2, d2));
 
     // Kerf (OCCT #1671; decision 2653): the walking's step is a share of the parametric surface's range, so its chord in
     // space grows with the face. A thread's flank swept along 18 turns and walked against the rod's cylinder of radius 3 put
@@ -1311,19 +1287,6 @@ internal partial class PatchIntersection
         return step * length > StepPerRadius * radius ? StepPerRadius * radius / length : step;
     }
 
-    // Kerf (decision 89401): StepOnCylinder's step is one share of both parameters' ranges, set by the longest isoline
-    // either way. On a face long one way and short the other (a round of 0.05 along a rim 3,145 long, walked against a
-    // cylinder of radius 0.05) the share that keeps a step along it to a twentieth of the radius, 8e-7, makes a step
-    // across it of 6e-8 in space, under Confusion: a section across the round took 1.2 million points for a length of
-    // 0.11. Each parameter's step is held by the isolines along that parameter alone, so the long way keeps 2653's
-    // bound and the short way keeps the step it had before it.
-    internal static (double U, double V) StepsOnCylinder(SurfaceAdaptorBase other, double radius, double step)
-    {
-        LongestIsolines(other, out double alongU, out double alongV);
-        return (step * alongU > StepPerRadius * radius ? StepPerRadius * radius / alongU : step,
-                step * alongV > StepPerRadius * radius ? StepPerRadius * radius / alongV : step);
-    }
-
     private static bool IsElementary(global::Kerf.Geometry.SurfaceKind kind)
         => kind is global::Kerf.Geometry.SurfaceKind.Plane or global::Kerf.Geometry.SurfaceKind.Cylinder
             or global::Kerf.Geometry.SurfaceKind.Cone or global::Kerf.Geometry.SurfaceKind.Sphere
@@ -1334,28 +1297,22 @@ internal partial class PatchIntersection
     // 0 where its range isn't finite
     private static double LongestIsoline(SurfaceAdaptorBase s)
     {
-        LongestIsolines(s, out double alongU, out double alongV);
-        return Max(alongU, alongV);
-    }
-
-    // The longest isoline along U (V held) and along V (U held), as LongestIsoline measures them
-    private static void LongestIsolines(SurfaceAdaptorBase s, out double longestAlongU, out double longestAlongV)
-    {
-        longestAlongU = longestAlongV = 0.0;
         double u0 = s.FirstUParameter(), u1 = s.LastUParameter(), v0 = s.FirstVParameter(), v1 = s.LastVParameter();
         if (global::Kerf.Engine.Foundation.Precision.IsInfinite(u0) || global::Kerf.Engine.Foundation.Precision.IsInfinite(u1)
             || global::Kerf.Engine.Foundation.Precision.IsInfinite(v0) || global::Kerf.Engine.Foundation.Precision.IsInfinite(v1))
         {
-            return;
+            return 0.0;
         }
         bool isBSpline = s.GetType() == global::Kerf.Geometry.SurfaceKind.BSplineSurface;
         int alongU = isBSpline ? Chords(s.UDegree(), s.UKnotCount) : 64, alongV = isBSpline ? Chords(s.VDegree(), s.VKnotCount) : 64;
+        double longest = 0.0;
         for (int k = 0; k <= 2; k++)
         {
             double u = u0 + (u1 - u0) * k / 2.0, v = v0 + (v1 - v0) * k / 2.0;
-            longestAlongU = Max(longestAlongU, Isoline(alongU, i => s.Value(u0 + (u1 - u0) * i / alongU, v)));
-            longestAlongV = Max(longestAlongV, Isoline(alongV, i => s.Value(u, v0 + (v1 - v0) * i / alongV)));
+            longest = Max(longest, Max(Isoline(alongU, i => s.Value(u0 + (u1 - u0) * i / alongU, v)),
+                                       Isoline(alongV, i => s.Value(u, v0 + (v1 - v0) * i / alongV))));
         }
+        return longest;
 
         static int Chords(int degree, int knots) => Math.Clamp(4 * degree * (knots - 1), 64, 4096);
     }
