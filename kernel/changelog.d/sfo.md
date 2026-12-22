@@ -15,6 +15,7 @@
   9.9e-3; the same in proportion at a thousandth and a thousand times the size. With its seam on that line it is refused
   from the least overlap tried, 6e-6. A smooth loft can miss too where the parts touch along a corner of its section or
   at its end ring: sections with a corner at their seam pointing at the other leg built overlapping by up to 2.9e-2.
+  So can one that closes on itself in a sharp crease (120° or more) and crosses itself right beside it.
   Leave parts of such lofts that run beside each other more room than that.
 - **Faster: the crossing check on a thin section's sweep** (decision 99902): the finer triangles that confirm a
   crossing are made once a cell and tested only where their boxes touch, and the pair loop tests boxes first. The same
