@@ -51,7 +51,10 @@ public class VariableFilletTests
         using (AssuranceOptions.Use(new AssuranceOptions { Require = AssuranceClass.Measured }))
         {
             Assert.True(Fillet(block, [Front(block)], RadiusLaw.Smooth(2, 5)).IsSuccess);
-            Assert.True(Fillet(block, [new EdgeFillet(Front(block), 2)]).IsSuccess);
+            // One radius given edge by edge is the plain fillet, and is held back as it is (decision 81114)
+            Assert.False(Fillet(block, [new EdgeFillet(Front(block), 2)]).IsSuccess);
+            Assert.False(Fillet(block, [Front(block)], 2).IsSuccess);
+            Assert.True(Fillet(block, [new EdgeFillet(Front(block), 2, 5)]).IsSuccess);
         }
     }
 
@@ -100,5 +103,33 @@ public class VariableFilletTests
         Assert.ThrowsAny<ArgumentException>(() => Fillet(new Rectangle(3, 3), [edge], RadiusLaw.Linear(1, 2)));
         var foreign = Fillet(block, [Front(new Box(40, 30, 20))], RadiusLaw.Linear(1, 2));
         Assert.Equal(ModelingDiagnostics.ForeignSelection, foreign.Error!.Code);
+        // A law takes no radius beside it (review 2: an end radius set by `with` took the law's place, a radius was ignored)
+        var along = EdgeFillet.Along(edge, RadiusLaw.Linear(2, 3));
+        Assert.ThrowsAny<ArgumentException>(() => Fillet(block, [along with { EndRadius = 5 }]));
+        Assert.ThrowsAny<ArgumentException>(() => Fillet(block, [along with { Radius = 7 }]));
+        Assert.ThrowsAny<ArgumentException>(() => block.Fillet([along with { Radius = 7 }]));
+        Assert.Equal(Fillet(block, [along]).Value.Volume, Fillet(block, [along with { Edge = edge }]).Value.Volume, 1e-12);
+    }
+
+    // The same part is stated the same way whichever overload made it (review 2: edges each given the one constant radius were
+    // Measured, and the same edges with that radius Unverified). What is measured goes with what is asked: a law, an end radius,
+    // or radii that differ
+    [Fact]
+    public void One_radius_for_every_edge_is_the_plain_fillet()
+    {
+        var block = Block();
+        var front = Front(block);
+        var back = block.Edges().Single(e => e.Center().IsNear(new Point3D(0, 15, 10), 1e-6));
+        var plain = Fillet(block, [front, back], 2).Value;
+        var each = Fillet(block, [new EdgeFillet(front, 2), new EdgeFillet(back, 2)]).Value;
+        Assert.Equal(plain.Volume, each.Volume, 1e-12);
+        Assert.Equal(plain.Assurance.Class, each.Assurance.Class);
+        Assert.Equal(plain.Assurance.Faces.Length, each.Assurance.Faces.Length);
+        Assert.Equal(plain.Assurance.Class, block.Fillet([new EdgeFillet(front, 2)]).Assurance.Class);
+        Assert.Equal(AssuranceClass.Measured, Fillet(block, [new EdgeFillet(front, 2), new EdgeFillet(back, 3)]).Value.Assurance.Class);
+        Assert.Equal(AssuranceClass.Measured, Fillet(block, [new EdgeFillet(front, 2, 3)]).Value.Assurance.Class);
+        Assert.Equal(AssuranceClass.Measured, Fillet(block, [front], RadiusLaw.Linear(2, 3)).Value.Assurance.Class);
+        // Every law is measured, one that comes to a single radius too
+        Assert.Equal(AssuranceClass.Measured, Fillet(block, [front], RadiusLaw.TaperToFit(2)).Value.Assurance.Class);
     }
 }

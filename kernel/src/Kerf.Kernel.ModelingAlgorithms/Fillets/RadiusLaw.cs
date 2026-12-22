@@ -140,8 +140,13 @@ public sealed class RadiusLaw : IEquatable<RadiusLaw>
     /// <summary>
     /// One radius, made smaller only where the round wouldn't fit on the faces beside its edges. Where
     /// <paramref name="radius"/> fits all along, the fillet is that of the radius alone; where it doesn't, the radius
-    /// follows the room down, the result's warning <c>fillet.tapered-to-fit</c> saying where and to what.
+    /// is made smaller, the result's warning <c>fillet.tapered-to-fit</c> saying where and to what.
     /// </summary>
+    /// <remarks>The tapered radius is nowhere more than the room and nowhere less than nine tenths of the least room; it is
+    /// not nine tenths of the room at each place. It is a cubic of eight even spans (more where eight don't keep it within
+    /// the room) whose control radii are the lesser of <paramref name="radius"/> and nine tenths of the room at their
+    /// places: smaller over more of the chain than where the radius doesn't fit, as far as a quarter of the chain either
+    /// side, or further beside a feature narrower than a span.</remarks>
     /// <exception cref="ArgumentOutOfRangeException">A radius that isn't positive and finite.</exception>
     public static RadiusLaw TaperToFit(double radius)
     {

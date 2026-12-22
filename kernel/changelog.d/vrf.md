@@ -10,7 +10,15 @@
   chain) and `fillet.law-not-closed` (a closed chain whose law ends at another radius than it starts at).
 - **Every round of varying radius is measured** against the surface its ball sweeps, the balls solved apart from its
   construction, and the figure stated as the information `fillet.round-measured`; one further off than its tolerance allows fails
-  (`fillet.off-round`). `FilletOptions.MeasureRounds` asks the same of constant radii (decision 81106).
+  (`fillet.off-round`). `FilletOptions.MeasureRounds` asks the same of constant radii (decision 81106). The figure is read at
+  three points for each coefficient of the round's surfaces and along their boundaries: a look ten times as close finds
+  between 0.98 and 1.00 of it (decision 81108).
+- **A law that doesn't fit part way along a chain** says the greatest radius the law scaled to fit really reaches (`limit`)
+  and the scale (`scale`); the law scaled as said builds. There the round has to clear the end of the face beside it by the
+  tolerance; at an open chain's end it may come just to it (decision 81113).
+- **`EdgeFillet.Along(edge, law) with { EndRadius = … }` or `with { Radius = … }` throws**: a law is the whole of the radius.
+- `TaperToFit` is nowhere more than the room and nowhere less than nine tenths of the least room, and is smaller over more of
+  the chain than where the radius doesn't fit (its law is a cubic of eight spans).
 
 ### Changed: a fillet's radius to `EndRadius` is linear (lane VRF)
 
@@ -22,3 +30,11 @@
   at the nearer end's radius, and starts at the start of the edge as given (a reversed edge's own start), where it started at the curve's
   (decision 81101, the owner's ruling).
 - `EndRadius`, or `Radius` with one, may be 0.
+- **Two radii that built before and are now refused**, each because the radius runs along the whole chain of tangent edges:
+  round a **closed chain** (a rim, a loop of lines and arcs) `new EdgeFillet(edge, r1, r2)` with different radii fails with
+  `fillet.law-not-closed` (give a `RadiusLaw.Spline` that ends at
+  the radius it starts at); and on a chain **given a varying radius on one edge and a constant radius on another** it fails
+  with `fillet.conflicting-radii`, where the varying radius ran along its own edge only (give the chain one law). Edges of one
+  chain each given a constant radius build as before.
+- A boss or a rib standing on a face wholly inside a two-radius round was deleted without a word; it is now refused
+  (`fillet.too-large`, saying where the round meets its foot; decision 81107).

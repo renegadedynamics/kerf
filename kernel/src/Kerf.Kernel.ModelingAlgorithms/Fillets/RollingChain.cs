@@ -113,6 +113,19 @@ internal sealed class RollingChain
         return links.Count == 0 ? null : new RollingChain(links, spine.IsPeriodic);
     }
 
+    /// <summary>Whether an edge between two faces is shown to be convex at a parameter of it: the part fills less than half the
+    /// space about it, as at the rim of a hole or a dimple, and not as at the foot of a boss. False where it can't be read.</summary>
+    public static bool IsConvex(FilletLimits.Neighbours neighbours, Edge edge, Face one, Face two, double t)
+    {
+        if (one.IsSame(two) || ReadSide(neighbours, edge, one) is not { } first || ReadSide(neighbours, edge, two) is not { } second)
+        {
+            return false;
+        }
+        new EdgeCurveAdaptor(edge).D1(t, out _, out Vector3D tangent);
+        Vector3D into = Inward(first, t, tangent), normal = Normal(second, second.Curve.Value(t));
+        return into.Magnitude > 1e-12 && normal.Magnitude > 1e-12 && into.Dot(normal) < -1e-9;
+    }
+
     private static Side? ReadSide(FilletLimits.Neighbours neighbours, Edge edge, Face face)
     {
         Curve2D? curve = Tool.CurveOnSurface(edge, face, out _, out _);

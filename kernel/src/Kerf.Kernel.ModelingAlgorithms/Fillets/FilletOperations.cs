@@ -16,8 +16,17 @@ namespace Kerf.Fillets;
 
 /// <summary>A fillet's radius on one edge: constant, varying linearly to <paramref name="EndRadius"/>, or by a
 /// <see cref="RadiusLaw"/> (<see cref="Along"/>).</summary>
-/// <remarks>A radius that varies runs along the whole tangent chain the edge belongs to, by length, in the direction of the
-/// edge as given (its orientation), and on a closed chain from where the edge starts. A constant one is the edge's own.</remarks>
+/// <remarks>
+/// <para>A radius that varies runs along the whole tangent chain the edge belongs to, by length, in the direction of the
+/// edge as given (its orientation). A constant one is the edge's own.</para>
+/// <para><b>One law a chain.</b> The same law given on several edges of a chain is one law, in the direction of the first of
+/// them. Two different laws on one chain, or a law (or a radius to an <paramref name="EndRadius"/>) on one of its edges and a
+/// constant radius on another, fail with <c>fillet.conflicting-radii</c>.</para>
+/// <para><b>Round a closed chain</b> the law starts where the edge given starts and must end at the radius it starts at: one
+/// that doesn't, as a radius to another <paramref name="EndRadius"/>, fails with <c>fillet.law-not-closed</c>.</para>
+/// <para>A fillet made by <see cref="Along"/> has its radius from its law alone: one whose <see cref="Radius"/> or
+/// <paramref name="EndRadius"/> was then set by <c>with</c> is refused with an argument exception.</para>
+/// </remarks>
 /// <param name="Edge">The edge, of the shape filleted.</param>
 /// <param name="Radius">The radius (at the chain's start, if it varies to <paramref name="EndRadius"/>; a law's
 /// <see cref="RadiusLaw.Size"/>).</param>
@@ -27,6 +36,8 @@ namespace Kerf.Fillets;
 public readonly record struct EdgeFillet(Edge Edge, double Radius, double? EndRadius = null)
 {
     /// <summary>The radius by <paramref name="law"/>, along the whole tangent chain <paramref name="edge"/> belongs to.</summary>
+    /// <remarks><see cref="Radius"/> is then the law's <see cref="RadiusLaw.Size"/> and <see cref="EndRadius"/> null, and neither
+    /// can be set on it; <c>with { Edge = other }</c> gives the same law on another edge.</remarks>
     public static EdgeFillet Along(Edge edge, RadiusLaw law)
     {
         KernelArgumentNullException.ThrowIfNull(law);
@@ -40,6 +51,19 @@ public readonly record struct EdgeFillet(Edge Edge, double Radius, double? EndRa
     /// (<see cref="RadiusLaw.Linear"/>).</summary>
     internal EdgeFillet Checked(string argument)
     {
+        if (Law is { } law)
+        {
+            // A law given is the whole of the radius, and `with` can set Radius and EndRadius on what Along made: before the
+            // lane's second review an end radius set so replaced the law by the straight run from its size, and a radius set so
+            // was ignored, each without a word
+            if (EndRadius is not null || Radius != law.Size)
+            {
+                throw new KernelArgumentException(
+                    $"A fillet made by EdgeFillet.Along has its radius from its law, {law}: Radius and EndRadius can't be set on it. Make another by Along, or one with a radius and an end radius.",
+                    argument);
+            }
+            return this;
+        }
         if (EndRadius is not { } end)
         {
             MakerOutcome.Positive(Radius, argument);
@@ -440,7 +464,10 @@ public static class FilletOperations
                     static error => Kerf.Construction.LocalFrame.AccuracyFailure(error, FilletDiagnostics.Failed, FilletDiagnostics.InterruptedByFault,
                         FilletDiagnostics.WalkingFailed, FilletDiagnostics.NoStartingSolution, FilletDiagnostics.ConnectionError,
                         FilletDiagnostics.TangencyError, FilletDiagnostics.TwistedSurface, FilletDiagnostics.NoFace),
-                    options.CheckResult));
+                    options.CheckResult,
+                    // A radius that varies is built on the envelope of its balls, whose derivatives want the digits a shape
+                    // under a placement doesn't have, copied as before (review 2): its copy's geometry is near the origin itself
+                    unlocated: given.Any(static s => s.Varies)));
             }
             return Here(solid, given);
 

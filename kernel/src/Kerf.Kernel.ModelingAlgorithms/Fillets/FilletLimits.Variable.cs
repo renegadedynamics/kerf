@@ -102,8 +102,14 @@ internal static partial class FilletLimits
             }
             if (law.Kind == RadiusLawKind.Spline && fillet.ClosedAndTangent(group.Key) && Math.Abs(law.Ends.Start - law.Ends.End) > Tolerance)
             {
+                // The two radii in as many figures as tell them apart
+                (string from, string back) = (RadiusLaw.Text(law.Ends.Start), RadiusLaw.Text(law.Ends.End));
+                if (from == back)
+                {
+                    (from, back) = (law.Ends.Start.ToString("R", System.Globalization.CultureInfo.InvariantCulture), law.Ends.End.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
+                }
                 return Refusal(Diagnostic.Error(FilletDiagnostics.LawNotClosed,
-                    $"The fillet on {Edges([specs[first].Edge])} runs round a closed chain of tangent edges, where the radius law {law} starts at {RadiusLaw.Text(law.Ends.Start)} and comes back to the same point at {RadiusLaw.Text(law.Ends.End)}. Give a law that ends at the radius it starts at.")
+                    $"The fillet on {Edges([specs[first].Edge])} runs round a closed chain of tangent edges, where its radius starts at {from} and comes back to the same point at {back} (the law {law}). Give a law that ends at the radius it starts at.")
                     .WithShapes(own.Select(i => (Shape)specs[i].Edge)));
             }
             var spine = fillet.InternalBuilder().Value(group.Key)!;
@@ -254,7 +260,19 @@ internal static partial class FilletLimits
             double[] breaks = chain.Law.Breaks();
             double fine = chain.Chain!.Length * breaks.Zip(breaks.Skip(1), static (a, b) => b - a).Min();
             RollingRoom.Tightest tightest = Tightest(Room(chain, chain.Law.Size, fine), law.Value);
-            return tightest.Radius - tightest.Room > Tolerance ? TooLargeAlong(chain, tightest, tightest.Share) : null;
+            double length = chain.Chain.Length;
+            if (!chain.Chain.IsClosed && (tightest.Station <= 1e-6 * length || tightest.Station >= (1 - 1e-6) * length))
+            {
+                // At an open chain's end the round is cut off, and may use the room up
+                return tightest.Radius - tightest.Room > Tolerance ? TooLargeAlong(chain, tightest, tightest.Share) : null;
+            }
+            // In the middle of a chain a round that comes just to the room touches the face's end at a point, the face left in
+            // two parts that meet there: not a solid's face, and what ChFi3d made of it wasn't valid (review 2: at the limit said,
+            // and a hair either side, the answer was that the result wasn't valid). The law has to clear the room by the
+            // tolerance, and the share said to fit clears it by twice that, so that the law scaled as said is built
+            return tightest.Radius > tightest.Room - Tolerance
+                ? TooLargeAlong(chain, tightest, Math.Max((tightest.Room - 2 * Tolerance) / tightest.Radius, 0), tightest.Radius <= tightest.Room + Tolerance)
+                : null;
         }
     }
 
@@ -266,24 +284,69 @@ internal static partial class FilletLimits
         return link.First + link.Length * (link.Forward ? share : 1 - share);
     }
 
+    // The greatest radius a law reaches: read 32 times on each of its spans, and closed in on about the greatest read
+    private static double Greatest(RadiusLaw law)
+    {
+        double[] breaks = law.Breaks();
+        double best = 0, at = 0, step = 0;
+        for (int i = 0; i + 1 < breaks.Length; i++)
+        {
+            for (int k = 0; k <= 32; k++)
+            {
+                double t = breaks[i] + (breaks[i + 1] - breaks[i]) * k / 32;
+                if (law.Value(t) is var r && r > best)
+                {
+                    (best, at, step) = (r, t, (breaks[i + 1] - breaks[i]) / 32);
+                }
+            }
+        }
+        double lo = Math.Max(at - step, 0), hi = Math.Min(at + step, 1), g = (Math.Sqrt(5) - 1) / 2;
+        for (int k = 0; k < 60 && hi - lo > 1e-15; k++)
+        {
+            double c = hi - g * (hi - lo), d = lo + g * (hi - lo);
+            if (law.Value(c) > law.Value(d))
+            {
+                hi = d;
+            }
+            else
+            {
+                lo = c;
+            }
+        }
+        return Math.Max(best, law.Value((lo + hi) / 2));
+    }
+
     // The refusal of a law that doesn't fit: where it doesn't, and the share of it that does
-    private static Diagnostic TooLargeAlong(LawChain chain, RollingRoom.Tightest tightest, double share)
+    private static Diagnostic TooLargeAlong(LawChain chain, RollingRoom.Tightest tightest, double share, bool touches = false)
     {
         static string T(double v) => v.ToString("G6", CultureInfo.CurrentCulture);
         RollingChain.Frame(chain.Chain!.At(tightest.Station), chain.Chain.Wrapped(tightest.Station), out Point3D at, out _, out _);
         double position = chain.Position(tightest.Station);
         // Rounded down, so that what is said to fit does
         double size = Math.Floor(share * chain.Asked.Size * 1e9) / 1e9;
+        // The law's greatest radius is its size only where it reaches its largest control radius: a quadratic 2, 30, 2 goes to 16
+        double greatest = chain.Asked.Kind == RadiusLawKind.Spline ? Math.Floor(share * Greatest(chain.Asked) * 1e9) / 1e9 : size;
         string what = chain.Asked.Kind == RadiusLawKind.ChordWidth ? $"The fillet {RadiusLaw.Text(chain.Asked.Size)} wide" : $"The fillet with the radius law {chain.Asked}";
         string fits = share > 0
             ? chain.Asked.Kind == RadiusLawKind.ChordWidth ? $" Scaled as a whole, a width of {size.ToString("G12", CultureInfo.CurrentCulture)} fits."
-              : $" The law scaled by {share.ToString("G6", CultureInfo.CurrentCulture)} fits, its greatest radius then {size.ToString("G12", CultureInfo.CurrentCulture)}."
+              : Scaled()
             : chain.Asked.Kind == RadiusLawKind.TaperToFit ? " No tapering makes room there." : "";
+        string Scaled()
+        {
+            string scaled = $" The law scaled by {share.ToString("G6", CultureInfo.CurrentCulture)} fits, its greatest radius then {greatest.ToString("G12", CultureInfo.CurrentCulture)}";
+            return greatest < size - 1e-9 ? scaled + $" (and its size, the largest of its control radii, {size.ToString("G12", CultureInfo.CurrentCulture)})." : scaled + ".";
+        }
+        if (touches)
+        {
+            fits = " A round that comes just to the end of a face part way along its chain would leave the face in two parts meeting at a point: it has to clear it." + fits;
+        }
         Diagnostic refused = Diagnostic.Error(FilletDiagnostics.TooLarge,
                 $"{what} is too large for {Edges([chain.Given])}: at position {T(position)} along its chain, ({T(at.X)}, {T(at.Y)}, {T(at.Z)}), its radius is {T(tightest.Radius)}, and the most that fits there is {T(tightest.Room)}, where its contact comes to the end of a face beside the edge at ({T(tightest.At.X)}, {T(tightest.At.Y)}, {T(tightest.At.Z)}).{fits}")
             .WithShapes([(Shape)chain.Given])
             .WithValue("position", position).WithValue("radius", tightest.Radius).WithValue("room", tightest.Room);
-        return share > 0 ? refused.WithValue(DiagnosticValue.Limit, size) : refused;
+        // The limit is the greatest radius the law scaled to fit really reaches (before review 2 the largest of its control
+        // radii, which a law of degree 2 or more needn't come near), and the scale is carried beside it
+        return share > 0 ? refused.WithValue(DiagnosticValue.Limit, greatest).WithValue("scale", share) : refused;
     }
 
     // The radius asked, tapered where it doesn't fit (SolidCore's law): a clamped cubic on even spans, each control radius the one
@@ -555,7 +618,12 @@ internal static partial class FilletLimits
                 return null;
             }
             double next = r * width / wide;
-            if (Math.Abs(next - r) <= 1e-14 * r || (i > 40 && Math.Abs(next - r) <= 1e-12 * r))
+            // As near as the coordinates there say: the width is the distance of two points, each rounded to its size. (Before
+            // review 2 only 1e-14 of the radius would do, or 1e-12 after 40 steps: a box built 3e4 away, whose points are rounded
+            // to 4e-12, never came to it, and the width was refused as one that couldn't be sized.)
+            Point3D c = ball.Center;
+            double rounding = 64 * 2.220446049250313e-16 * Math.Max(Math.Abs(c.X), Math.Max(Math.Abs(c.Y), Math.Abs(c.Z))) * r / wide;
+            if (Math.Abs(next - r) <= Math.Max(1e-14 * r, rounding) || (i > 40 && Math.Abs(next - r) <= 1e-12 * r))
             {
                 return next;
             }
@@ -655,12 +723,22 @@ internal static partial class FilletLimits
         double fit = options.Tolerances.Approximation3D;
         foreach (Rolled chain in ToMeasure(solid, settled, options))
         {
+            // Each of the round's faces, with the chain's edges it was made on
             var faces = new List<Face>();
-            foreach (Shape face in chain.Edges.SelectMany(e => made.History.Generated(e)).Where(static s => s.Type == ShapeKind.Face))
+            var madeOn = new List<HashSet<int>>();
+            foreach (Edge edge in chain.Edges)
             {
-                if (!faces.Any(f => ((Shape)f).IsSame(face)))
+                int[] places = [.. Enumerable.Range(0, chain.Chain.Links.Count).Where(i => chain.Chain.Links[i].Edge.IsSame(edge))];
+                foreach (Shape face in made.History.Generated(edge).Where(static s => s.Type == ShapeKind.Face))
                 {
-                    faces.Add((Face)face);
+                    int known = faces.FindIndex(f => ((Shape)f).IsSame(face));
+                    if (known < 0)
+                    {
+                        faces.Add((Face)face);
+                        madeOn.Add([]);
+                        known = faces.Count - 1;
+                    }
+                    madeOn[known].UnionWith(places);
                 }
             }
             var figure = new RollingFigure(chain.Chain, chain.Radius, chain.Cuts, 64);
@@ -671,7 +749,7 @@ internal static partial class FilletLimits
             // Ten times the fit's tolerance, within a hundredth of the radius; never under twice the tolerance, which a corner of
             // the ball's path met within it needs, nor what a fit between curved faces comes to however fine it is asked
             double limit = Math.Max(Math.Max(2 * fit, 1e-5 * chain.Size), Math.Min(10 * fit, 1e-2 * chain.Size));
-            (double largest, double scale, Point3D at) = figure.Measure(faces);
+            (double largest, double scale, Point3D at) = figure.Measure(faces.Select((f, i) => (f, (IReadOnlyCollection<int>)madeOn[i])));
             if (!(largest <= limit) && options.CheckResult)
             {
                 return ([], Diagnostic.Error(FilletDiagnostics.OffRound, string.Create(CultureInfo.InvariantCulture,
@@ -680,7 +758,7 @@ internal static partial class FilletLimits
             }
             Figure deviation = Figure.Measured(largest, scale);
             Diagnostic said = Diagnostic.Info(FilletDiagnostics.RoundMeasured, string.Create(CultureInfo.InvariantCulture,
-                    $"The round on {Edges([chain.Named])}, its {chain.What}, is within {deviation.Value:G3} of the surface its ball sweeps (measured on every knot span, each peak refined)")
+                    $"The round on {Edges([chain.Named])}, its {chain.What}, is within {deviation.Value:G3} of the surface its ball sweeps (measured on every knot span of its faces and along their boundaries, each peak followed up)")
                     + (chain.WidthOff is { } wide ? string.Create(CultureInfo.InvariantCulture, $", and its width within {wide:G3} of the {chain.Width:G6} asked.") : "."))
                 .WithShapes(faces.Select(static f => (Shape)f)).WithValue("deviation", deviation.Value);
             stated.Add(chain.WidthOff is { } off ? said.WithValue("width-deviation", off) : said);

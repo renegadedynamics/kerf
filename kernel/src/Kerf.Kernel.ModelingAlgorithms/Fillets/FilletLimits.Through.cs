@@ -180,7 +180,118 @@ internal static partial class FilletLimits
         }
         // No cut known (a loop, a circle, a concave edge, a variable radius, a throat chamfer): each deleted face is asked against the
         // result instead (review 7's B1). One the result took away lies outside it; a pocket it filled in has its walls in it
-        return cuts is null ? lost.Any(face => !OutsideResult(face, result)) : lost.Any(face => !WhollyRemoved(face, cuts));
+        // Nor is one that stands out of a face beside the edges what a round or a chamfer takes away, though it lies outside the result
+        // too: a boss or a rib whose foot the contacts pass all round (lane VRF, review 2's blocker)
+        return cuts is null ? lost.Any(face => !OutsideResult(face, result)) || StandsProud(shape, own, lost) : lost.Any(face => !WhollyRemoved(face, cuts));
+    }
+
+    // Whether any of the faces deleted stands out of a face beside the edges that it, or a deleted face it is joined to through others,
+    // shares an edge with: a point of it, at its vertices or on a 5 x 5 grid inside it, lies on the outer side of that face's surface by
+    // more than the two faces' tolerances. What a round takes away of a face beside its edge lies behind that face, as a dimple does
+    private static bool StandsProud(Shape shape, Edge[] own, List<Face> lost)
+    {
+        var neighbours = new Neighbours(shape);
+        var beside = new HashSet<Shape>(ShapeHasher.Instance);
+        foreach (Edge edge in own)
+        {
+            beside.UnionWith(neighbours.Faces(edge).Select(static f => (Shape)f));
+        }
+        var left = new HashSet<Shape>(lost.Select(static f => (Shape)f), ShapeHasher.Instance);
+        while (left.Count > 0)
+        {
+            // One group of deleted faces joined to one another, and the faces beside the edges it stands on or goes into
+            var group = new List<Face>();
+            var bases = new List<Face>();
+            var open = new Queue<Face>();
+            Face start = lost.First(f => left.Contains(f));
+            left.Remove(start);
+            open.Enqueue(start);
+            while (open.Count > 0)
+            {
+                Face face = open.Dequeue();
+                group.Add(face);
+                foreach (Edge edge in face.AllEdges())
+                {
+                    foreach (Face next in neighbours.Faces(edge))
+                    {
+                        if (left.Remove(next))
+                        {
+                            open.Enqueue(next);
+                        }
+                        else if (beside.Contains(next) && !bases.Any(b => b.IsSame(next)))
+                        {
+                            bases.Add(next);
+                        }
+                    }
+                }
+            }
+            foreach (Face on in bases)
+            {
+                var adaptor = new FaceSurfaceAdaptor(on);
+                bool flat = adaptor.GetType() == SurfaceKind.Plane;
+                Surface? surface = flat ? null : Tool.Surface(on);
+                Point3D origin = flat ? adaptor.Plane().Origin : default;
+                Vector3D up = flat ? new Vector3D(OutwardNormal(on, adaptor.Plane())) : default;
+                foreach (Face face in group)
+                {
+                    double tolerance = Math.Max(Tolerance, 2 * (Tool.Tolerance(face) + Tool.Tolerance(on)));
+                    foreach (Point3D p in Points(face))
+                    {
+                        double above;
+                        if (flat)
+                        {
+                            above = new Vector3D(origin, p).Dot(up);
+                        }
+                        else
+                        {
+                            if (surface is null)
+                            {
+                                break;
+                            }
+                            var projection = new ProjectPointOnSurface(p, surface);
+                            if (projection.NbPoints() == 0)
+                            {
+                                continue;
+                            }
+                            projection.LowerDistanceParameters(out double u, out double v);
+                            adaptor.D1(u, v, out Point3D foot, out Vector3D du, out Vector3D dv);
+                            Vector3D normal = du.Cross(dv);
+                            if (!(normal.Magnitude > 0))
+                            {
+                                continue;
+                            }
+                            above = new Vector3D(foot, p).Dot(normal) / normal.Magnitude * (on.Orientation == Orientation.Reversed ? -1 : 1);
+                        }
+                        if (above > tolerance)
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        return false;
+
+        static IEnumerable<Point3D> Points(Face face)
+        {
+            foreach (Vertex vertex in face.AllVertices())
+            {
+                yield return Tool.Pnt(vertex);
+            }
+            BrepTools.UVBounds(face, out double u1, out double u2, out double v1, out double v2);
+            var surface = new FaceSurfaceAdaptor(face);
+            for (int i = 0; i <= 4; i++)
+            {
+                for (int j = 0; j <= 4; j++)
+                {
+                    Point2D uv = new(u1 + (u2 - u1) * i / 4, v1 + (v2 - v1) * j / 4);
+                    if (PointInFace(face, uv))
+                    {
+                        yield return surface.Value(uv.X, uv.Y);
+                    }
+                }
+            }
+        }
     }
 
     // Whether no part of the face asked lies in the solid or on its boundary (review 8's B1): the solid in common with the face, as a

@@ -393,7 +393,6 @@ internal partial class FilBuilder
 
         double[] back = new double[Count + 1];
         bool[] found = new bool[Count + 1];
-        int reliable = 0;
         for (int i = 1; i < Count; i++)
         {
             double share = i / (double)Count, across = side1 + share * (side2 - side1);
@@ -453,15 +452,12 @@ internal partial class FilBuilder
 
             back[i] = 0.5 * (lo + hi);
             found[i] = true;
-            reliable++;
         }
 
-        if (reliable < Count / 2)
-        {
-            return Unbuilt("the two surfaces cross too flatly to say where");
-        }
-
-        // The lines whose crossing is too flat to find take theirs between their neighbours', the contacts being ends
+        // The lines whose crossing is too flat to find take theirs between their neighbours', the contacts being ends: all of
+        // them where none is found, and the crease is then the earlier surface's own end, which is within a millionth of the
+        // later surface all along. (Before the lane's second review, fewer than half found refused the corner, and with it most
+        // chains of several bends, whose corners are that flat: the curve is held to the tolerance below, found or not.)
         found[0] = found[Count] = true;
         for (int i = 1; i < Count; i++)
         {

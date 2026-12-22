@@ -1541,12 +1541,20 @@ Part wide = Fillet(box, [front], RadiusLaw.ChordWidth(2)).Value;               /
 ```
 
 The law starts at the start of the first edge given on the chain (`edge.PositionAt(0)`) and ends at the chain's far end; round a
-closed chain it must end at the radius it starts at. All the edges of a chain take one law, or each its constant radius, not
-both (`fillet.conflicting-radii`). A law that doesn't fit is refused (`fillet.too-large`), its message saying where along the chain,
-the most that fits there, and the scale at which the whole law does (its `limit`, the greatest radius then); `TaperToFit` makes the radius smaller there instead, with
-the warning `fillet.tapered-to-fit`. A law with a corner in it (a `Spline` of degree 1, say) gives a round with a crease or a small
+closed chain it must end at the radius it starts at (`fillet.law-not-closed`: so `new EdgeFillet(edge, 2, 5)` is refused round
+a closed chain). All the edges of a chain take one law, or each its constant radius, not both (`fillet.conflicting-radii`). A law
+that doesn't fit is refused (`fillet.too-large`), its message saying where along the chain, the most that fits there, and the
+scale at which the whole law does (its value `scale`; its `limit` is the greatest radius the law then reaches, which for a
+`Spline` of degree 2 or more is less than its largest control radius). Part way along a chain the round has to clear the end of
+the face beside it, by the tolerance; at an open chain's end it may come just to it. `TaperToFit` makes the radius smaller where
+it doesn't fit instead, with the warning `fillet.tapered-to-fit`: nowhere more than the room and nowhere less than nine tenths of
+the least room, and smaller over more of the chain than where the radius doesn't fit (its law is a smooth cubic of eight spans,
+so as far as a quarter of the chain either side). A fillet made by `EdgeFillet.Along` has its radius from its law alone: setting
+`Radius` or `EndRadius` on it by `with` throws. A law with a corner in it (a `Spline` of degree 1, say) gives a round with a crease or a small
 spherical face there, as the ball sweeps it. These results state how far each round is from the ball's surface: their
-`Assurance` reads `Measured` (section 6).
+`Assurance` reads `Measured` (section 6). That goes with what is asked: a law, an end radius, or radii that differ between the
+edges are measured; edges all given the one constant radius are the fillet `Fillet(part, edges, radius)` makes, stated as that
+is, whichever way they were given.
 
 **A fillet or chamfer wider than a face beside its edge** runs past that face's end: on a straight edge between flat
 faces, where the face ends at an edge that turns away, it's the edge's round as if the face went on, cut where the part
@@ -2148,7 +2156,7 @@ Reading it costs nothing.
 |---|---|---|
 | `Exact` | exact by representation, up to rounding | primitives of lines, planes, conics and quadrics; an untapered, unfused extrusion along a line (a tapered one, one up to a shape, or two halves fused, state nothing: Unverified); a revolution; rigid moves and a uniform scale (its figures scaled) |
 | `Proved` | every figure exact or proved, rounding counted | `Verify()` of a Boolean or an import whose edges it proves |
-| `Measured` | its figures are the largest a dense measure found (every knot span, every peak refined): **checked, not guaranteed** | Booleans (their new edges' tolerances as measured), patches, Gordon networks, fillets by a radius law or a radius for each edge (their rounds against the surface the ball sweeps), lofts without rails (their figures measured on every span, decision 98702) |
+| `Measured` | its figures are the largest a dense measure found (every knot span, every peak refined): **checked, not guaranteed** | Booleans (their new edges' tolerances as measured), patches, Gordon networks, fillets by a radius law, a radius to an end radius, or radii that differ between the edges (their rounds against the surface the ball sweeps), lofts without rails (their figures measured on every span, decision 98702) |
 | `Unverified` | a figure coarser than that, or none stated | lofts with rails (a rail's `Strain` is an estimate), imports until verified, and every operation that states no figures yet (fillets of one radius, chamfers, offsets, sweeps, sewing) |
 
 The class is the weakest of the step's own (`StepClass`, with its `Reason`) and its inputs' (`Inputs`): a Boolean of an

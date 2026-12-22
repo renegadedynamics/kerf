@@ -1329,6 +1329,8 @@ internal partial class FilBuilder : FilletBuilderBase
     {
         const int Points = 4;
         LawsFunction law = spine.LawAlong();
+        math_Vector low = new(1, 4), high = new(1, 4);
+        func.GetBounds(low, high);
         foreach (bool atStart in (ReadOnlySpan<bool>)[true, false])
         {
             double by = atStart ? data.FirstExtensionValue() : data.LastExtensionValue();
@@ -1345,17 +1347,45 @@ internal partial class FilBuilder : FilletBuilderBase
                 continue;
             }
 
+            // No further than the two surfaces are taken to go on (ChFi3d bounds a face's surface some way past the face): a
+            // section past that can't be solved again when the surface is fitted, and the fit failed (review 2: an open chain
+            // whose two ends meet at a shallow corner, where the guide is carried on by more than its first edge is long). What
+            // is left of the way past the surfaces' bounds is ChFi3d's to carry on, along the tangents, as it was
+            double whole = by;
             List<BlendPoint> more = [];
             BlendPoint near = end;
-            for (int i = 1; i <= Points; i++)
+            for (int attempt = 0; attempt < 4; attempt++)
             {
-                if (!func.PointAt(near, end.Parameter() + (atStart ? -by : by) * i / Points, out BlendPoint next))
+                more.Clear();
+                near = end;
+                for (int i = 1; i <= Points; i++)
+                {
+                    if (!func.PointAt(near, end.Parameter() + (atStart ? -by : by) * i / Points, out BlendPoint next))
+                    {
+                        break;
+                    }
+
+                    more.Add(next);
+                    near = next;
+                }
+
+                if (more.Count < Points)
                 {
                     break;
                 }
 
-                more.Add(next);
-                near = next;
+                double within = Within(end, near, low, high);
+                if (within >= 1.0)
+                {
+                    break;
+                }
+
+                by *= 0.95 * within;
+                more.Clear();
+                if (by <= _tolesp)
+                {
+                    break;
+                }
             }
 
             if (more.Count < Points)
@@ -1378,14 +1408,38 @@ internal partial class FilBuilder : FilletBuilderBase
             if (atStart)
             {
                 lin.SetStartPoints(CutEnd(near, true), CutEnd(near, false));
-                data.FirstExtensionValue(0);
+                data.FirstExtensionValue(whole - by);
             }
             else
             {
                 lin.SetEndPoints(CutEnd(near, true), CutEnd(near, false));
-                data.LastExtensionValue(0);
+                data.LastExtensionValue(whole - by);
             }
         }
+    }
+
+    // The share of the way from one point of a line to another that keeps within the surfaces' bounds: 1 where the other is inside
+    private static double Within(in BlendPoint from, in BlendPoint to, math_Vector low, math_Vector high)
+    {
+        Span<double> a = stackalloc double[4], b = stackalloc double[4];
+        from.ParametersOnS1(out a[0], out a[1]);
+        from.ParametersOnS2(out a[2], out a[3]);
+        to.ParametersOnS1(out b[0], out b[1]);
+        to.ParametersOnS2(out b[2], out b[3]);
+        double share = 1.0;
+        for (int k = 0; k < 4; k++)
+        {
+            if (b[k] < low[k + 1])
+            {
+                share = Math.Min(share, Math.Max((low[k + 1] - a[k]) / (b[k] - a[k]), 0.0));
+            }
+            else if (b[k] > high[k + 1])
+            {
+                share = Math.Min(share, Math.Max((high[k + 1] - a[k]) / (b[k] - a[k]), 0.0));
+            }
+        }
+
+        return share;
     }
 
     // A line's end at a point of it inside the faces

@@ -546,6 +546,9 @@ public static partial class Operations
             bool varies = spec.EndRadius is { } end && double.IsFinite(end) && end >= 0 && spec.Radius >= 0 && spec.Radius + end > 0;
             if (!double.IsFinite(spec.Radius) || (spec.EndRadius is null ? !(spec.Radius > 0) : !varies))
                 throw new LayerArgumentOutOfRangeException(nameof(edges), spec, "A fillet's radius must be finite and more than zero (or zero at one end of the two where it varies).");
+            // A law is the whole of the radius: `with` can set Radius and EndRadius on what Along made, and neither means anything there
+            if (spec.Law is { } law && (spec.EndRadius is not null || spec.Radius != law.Size))
+                throw new LayerArgumentException($"A fillet made by EdgeFillet.Along has its radius from its law, {law}: Radius and EndRadius can't be set on it. Make another by Along, or one with a radius and an end radius.", nameof(edges));
         }
         var shape = Given(target);
         using var log = HistoryLog.Open();
@@ -553,7 +556,10 @@ public static partial class Operations
         if (shape.Dim != 3 || shape.IsShell())
             throw new LayerArgumentException("A fillet by edges takes a 3D object.", nameof(target));
         double smallest = specs.Min(static s => Math.Max(s.Radius, s.EndRadius ?? 0));
-        var newPart = TopoUtil.As3D(shape).FilletedByOrThrow(specs, (options ?? ModelFilletOptions.Default).KernelFor(shape, smallest) with { MeasureRounds = true });
+        // Measured where a radius varies or the edges' radii differ; edges all given one constant radius are the plain overload's
+        // fillet, and stated as that is: the same solid isn't measured by one overload and unverified by the other
+        bool measured = specs.Any(static s => s.Law is not null || s.EndRadius is not null) || specs.Any(s => s.Radius != specs[0].Radius);
+        var newPart = TopoUtil.As3D(shape).FilletedByOrThrow(specs, (options ?? ModelFilletOptions.Default).KernelFor(shape, smallest) with { MeasureRounds = measured });
         return (Part)new Part([newPart]).MadeBy(ModelHistory.Of([newPart]), CreditRule.Carry, "Fillet");
     }
 
@@ -873,7 +879,9 @@ public static partial class Operations
     /// The law runs along the whole chain of tangent edges each edge belongs to, by length, in the direction of the first edge given on
     /// the chain (from its <c>PositionAt(0)</c> to its <c>PositionAt(1)</c>); on a closed chain it starts where that edge does and must end at the
     /// radius it starts at. A radius of zero at an end closes the round to the corner there. How far each round is from the surface
-    /// its ball sweeps is measured, and stated in the part's <see cref="ModelShape.Assurance"/>.
+    /// its ball sweeps is measured, and stated in the part's <see cref="ModelShape.Assurance"/>: of every law, one that comes to a
+    /// single radius all along too (<see cref="Kerf.Fillets.RadiusLaw.TaperToFit"/> where the radius fits), which the fillet by that
+    /// radius builds the same and doesn't measure.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="target"/>, <paramref name="edges"/> or <paramref name="law"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">No edges are given.</exception>
@@ -892,8 +900,12 @@ public static partial class Operations
     /// </summary>
     /// <remarks>
     /// A constant radius is its edge's own; edges tangent to it that are given none take it too. A radius that varies runs along the
-    /// whole chain of tangent edges, as <see cref="Fillet(IShape, IEnumerable{Edge}, Kerf.Fillets.RadiusLaw, ModelFilletOptions?)"/>'s does. How
-    /// far each round is from the surface its ball sweeps is measured, and stated in the part's <see cref="ModelShape.Assurance"/>.
+    /// whole chain of tangent edges, as <see cref="Fillet(IShape, IEnumerable{Edge}, Kerf.Fillets.RadiusLaw, ModelFilletOptions?)"/>'s does;
+    /// all the edges of one chain take one law, or each its own constant radius, not both, and round a closed chain a radius can't
+    /// vary from one value to another (<c>new EdgeFillet(edge, 2, 5)</c> is refused there). Where a radius varies or the edges'
+    /// radii differ, how far each round is from the surface its ball sweeps is measured, and stated in the part's
+    /// <see cref="ModelShape.Assurance"/>. Edges all given the one constant radius are the fillet
+    /// <see cref="Fillet(IShape, IEnumerable{Edge}, double, ModelFilletOptions?)"/> makes of them, the same part stated the same way.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="edges"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">No edges are given, or a radius isn't finite and more than zero (zero at one end

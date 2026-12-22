@@ -16,7 +16,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
 /// <summary>Fillets whose radius follows a <see cref="RadiusLaw"/> (lane VRF), against volumes and areas worked out apart in
 /// <see cref="VariableRound"/>, with SolidCore's recorded values (its oracle's cases 77 to 81) as a second check.</summary>
-public class VariableFilletTests(ITestOutputHelper output)
+public partial class VariableFilletTests(ITestOutputHelper output)
 {
     private static readonly double[] Case81Knots = [0, 0, 0, 0, 0.25, 0.6, 1, 1, 1, 1], Case81Radii = [2, 5, 1.5, 4, 1, 3];
 

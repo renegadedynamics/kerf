@@ -163,6 +163,10 @@ internal sealed class RollingRoom
         /// <summary>How many edges that boundary has.</summary>
         public int Edges { get; init; }
 
+        /// <summary>Whether what the inner boundary is the foot of stands out of the face there, as a boss or a rib does, where a
+        /// dimple or a hole goes into it: the edge isn't shown to be convex.</summary>
+        public bool Proud { get; init; }
+
         private double OtherReach(double t) => Reach(edge, t);
     }
 
@@ -229,7 +233,11 @@ internal sealed class RollingRoom
                         continue;
                     }
                     Other? round = others.Where(o => o.Edge.IsSame(edge)).Select(static o => (Other?)o).FirstOrDefault();
-                    Role role = atStart ? Role.Start : atEnd ? Role.End : Role.Wall;
+                    // Another edge of the chain itself is no end of it, though it has the chain's end vertex: the round goes on along
+                    // it. (Before review 2 a chain of two edges had each for the other's end, and the contacts cut off there passed
+                    // each other at the vertex between them with no room at all: every law on it was refused.)
+                    bool own = chain.Links.Any(l => l.Edge.IsSame(edge));
+                    Role role = own ? Role.Wall : atStart ? Role.Start : atEnd ? Role.End : Role.Wall;
                     Wire? inner = inners.Where(w => w.AllEdges().Any(e => e.IsSame(edge))).Select(static w => (Wire?)w).FirstOrDefault();
                     _walls.Add(new Wall(link, first, edge, curve, from, to, role, round is { } r && role == Role.Wall ? r.Radius : null,
                                         round is { Radius: null } && role == Role.Wall)
@@ -237,6 +245,7 @@ internal sealed class RollingRoom
                         Reach = (g, t) => Half(g, beside[0], beside[1], t),
                         Inner = inner is { } loop ? (Shape)loop : null,
                         Edges = inner?.AllEdges().Count(static e => !Tool.Degenerated(e)) ?? 0,
+                        Proud = inner is not null && !RollingChain.IsConvex(neighbours, edge, beside[0], beside[1], (from + to) / 2),
                     });
                 }
             }
@@ -571,7 +580,10 @@ internal sealed class RollingRoom
     }
 
     // The walls of the inner boundaries that lie wholly on the edge's side of a law's contacts: each of their points read is at a
-    // station of the chain where the law is above the ball that reaches it, by more than that ball changes to the next point read
+    // station of the chain where the law is above the ball that reaches it, by more than that ball changes to the next point read.
+    // Only those of what goes into the face, a dimple or a hole, which the round can take away whole (whether it did is asked of
+    // its result). The foot of what stands out of the face, a boss or a rib, is never passed: no round takes that away, so it
+    // leaves the law the room up to it as any other boundary does (review 2's blocker: such a boss was deleted without a word)
     private HashSet<Wall> Passed(Func<double, double> radius)
     {
         var passed = new HashSet<Wall>(ReferenceEqualityComparer.Instance);
@@ -579,7 +591,7 @@ internal sealed class RollingRoom
         {
             // One boundary is read once for each edge of the chain its face is beside: a point counts by any of them
             IGrouping<Shape, Wall>[] edges = [.. inner.GroupBy(static w => (Shape)w.Edge, ShapeHasher.Instance)];
-            bool all = edges.Length == inner.First().Edges;
+            bool all = edges.Length == inner.First().Edges && !inner.Any(static w => w.Proud);
             foreach (IGrouping<Shape, Wall> edge in edges)
             {
                 bool[]? over = null;
