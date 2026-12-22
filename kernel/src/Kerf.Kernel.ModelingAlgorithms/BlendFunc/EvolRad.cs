@@ -37,7 +37,7 @@ internal class EvolRad : BlendFunction, IEnvelopeSections
     private readonly SurfaceAdaptorBase _surf2;
     private readonly CurveAdaptorBase _curv;
     private CurveAdaptorBase _tcurv;
-    private readonly LawsFunction _fevol;
+    private LawsFunction _fevol;
     private LawsFunction _tevol;
     private Point3D _pts1;
     private Point3D _pts2;
@@ -575,6 +575,16 @@ internal class EvolRad : BlendFunction, IEnvelopeSections
         _first = first;
         _last = last;
         // Kerf (unit 15AK): the positioning kept is the other interval's, whose derivatives at a shared end differ.
+        _tval = -9.876e100;
+        _tOrder = -1;
+    }
+
+    /// <summary>The radius by another law from here on, what the walk has found of its sections kept (Kerf, lane VRF).</summary>
+    internal void SetLaw(LawsFunction law)
+    {
+        _fevol = law;
+        _tevol = law;
+        _tcurv = _curv;
         _tval = -9.876e100;
         _tOrder = -1;
     }
