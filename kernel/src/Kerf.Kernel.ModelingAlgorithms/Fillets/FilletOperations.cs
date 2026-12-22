@@ -454,10 +454,14 @@ public static class FilletOperations
                 {
                     return made;
                 }
-                using Cancellation.Scope cancellation = Cancellation.Enter(Cancellation.Effective(cancellationToken));
-                (ImmutableArray<Diagnostic> stated, Diagnostic? problem) = FilletLimits.MeasureRounds(solid, laws, value, options);
-                return problem is not null ? Result<ShapeWithHistory<Shape>>.Failure(problem)
-                    : Result<ShapeWithHistory<Shape>>.Success(value, [.. made.Diagnostics, .. said, .. stated]);
+                // Watched (decision 3010), as the round's own building is: a fit that fails while it is measured is the fillet's failure
+                return InexactFits.Watched(() =>
+                {
+                    using Cancellation.Scope cancellation = Cancellation.Enter(Cancellation.Effective(cancellationToken));
+                    (ImmutableArray<Diagnostic> stated, Diagnostic? problem) = FilletLimits.MeasureRounds(solid, laws, value, options);
+                    return problem is not null ? Result<ShapeWithHistory<Shape>>.Failure(problem)
+                        : Result<ShapeWithHistory<Shape>>.Success(value, [.. made.Diagnostics, .. said, .. stated]);
+                });
             }
 
             Result<ShapeWithHistory<Shape>> Rounded(Shape solid, EdgeFillet[] given, FilletLimits.Settled laws)

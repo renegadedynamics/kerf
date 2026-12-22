@@ -23,7 +23,7 @@ internal sealed class GuideLaw : LawsFunction
     private readonly double _first;
     private readonly double _last;
     private double _at = double.NaN;
-    private (double S, double S1, double S2) _known;
+    private (double S, double S1, double? S2) _known;
 
     // The stations of the piece, within which its balls are looked for on one edge
     private readonly RollingChain.Link _link;
@@ -162,7 +162,8 @@ internal sealed class GuideLaw : LawsFunction
     private (double Station, double Slope)? Follow(double w)
     {
         _guide.D2(w, out Point3D g, out Vector3D g1, out Vector3D g2);
-        double s = w - _shift, last = double.PositiveInfinity;
+        // From the last one worked out where it is near, or else as the piece's own shift says
+        double s = Math.Abs(w - _at) <= 0.05 * _link.Length ? _known.S + _known.S1 * (w - _at) : w - _shift, last = double.PositiveInfinity;
         for (int i = 0; i < 40; i++)
         {
             if (Middle(s) is not { } middle)
@@ -186,44 +187,61 @@ internal sealed class GuideLaw : LawsFunction
         return null;
     }
 
-    private (double S, double S1, double S2) Station(double w)
+    private (double S, double S1) Station(double w)
     {
         if (w == _at)
         {
-            return _known;
+            return (_known.S, _known.S1);
         }
         if (Follow(w) is not { } here)
         {
             // Followed where the piece was made, so only far outside it: the station moves on as the parameter does
-            return (w - _shift, 1, 0);
+            return (w - _shift, 1);
+        }
+        _known = (here.Station, here.Slope, null);
+        _at = w;
+        return here;
+    }
+
+    // The station's second derivative
+    private double Second(double w)
+    {
+        (double S, double Slope) here = Station(w);
+        if (w != _at)
+        {
+            return 0;
+        }
+        if (_known.S2 is { } known)
+        {
+            return known;
         }
         // Differentiated twice: F(w, s) = (M(s) − G(w)) . G'(w) = 0. M'' is by differences over the stations, along one edge's own
         // surfaces, where it is smooth; the guide, which bends sharply where it is smoothed between two edges, by its own derivatives
         _guide.D3(w, out Point3D g, out Vector3D g1, out Vector3D g2, out Vector3D g3);
         double h = 1e-4 * _link.Length, second = 0;
-        if (Middle(here.Station) is { } at && Middle(here.Station - h) is { } before && Middle(here.Station + h) is { } after)
+        if (Middle(here.S) is { } at && Middle(here.S - h) is { } before && Middle(here.S + h) is { } after)
         {
             Vector3D to = new(g, at.Middle), bend = (after.Speed - before.Speed) / (2 * h);
             double s1 = here.Slope;
             second = (3 * g1.Dot(g2) - to.Dot(g3) - 2 * s1 * at.Speed.Dot(g2) - s1 * s1 * bend.Dot(g1)) / at.Speed.Dot(g1);
         }
-        _known = (here.Station, here.Slope, second);
-        _at = w;
-        return _known;
+        _known = (here.S, here.Slope, second);
+        return second;
     }
 
     public override double Value(double x) => _law.Value(Station(x).S);
 
     public override void D1(double x, out double f, out double d)
     {
-        (double s, double s1, _) = Station(x);
+        (double s, double s1) = Station(x);
         _law.D1(s, out f, out d);
         d *= s1;
     }
 
     public override void D2(double x, out double f, out double d, out double d2)
     {
-        (double s, double s1, double s2) = Station(x);
+        (double s, double s1) = Station(x);
+        double s2 = Second(x);
         _law.D2(s, out f, out d, out d2);
         d2 = d2 * s1 * s1 + d * s2;
         d *= s1;

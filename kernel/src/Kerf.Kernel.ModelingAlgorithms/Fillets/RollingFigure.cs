@@ -102,40 +102,54 @@ internal sealed class RollingFigure
                     off[i, j] = Off(p);
                 }
             }
-            // Only the face counts: its surface goes on past its boundary, and leaves the balls there past a crease. The greatest on it
-            // first, then the rest not far below that
-            var within = new bool[us.Length, vs.Length];
-            double most = 0;
+            // Only the face counts: its surface goes on past its boundary, and leaves the balls there past a crease. A point is a peak
+            // where none of its neighbours on the face is further off; whether one is on the face is asked only where that decides it
+            var within = new bool?[us.Length, vs.Length];
+            bool On(int i, int j) => within[i, j] ??= Within(face, new Point2D(us[i], vs[j]));
+            bool Peak(int i, int j)
+            {
+                Span<(double Off, int I, int J)> higher = stackalloc (double, int, int)[8];
+                int count = 0;
+                for (int a = Math.Max(i - 1, 0); a <= Math.Min(i + 1, us.Length - 1); a++)
+                {
+                    for (int b = Math.Max(j - 1, 0); b <= Math.Min(j + 1, vs.Length - 1); b++)
+                    {
+                        if (off[a, b] > off[i, j])
+                        {
+                            higher[count++] = (off[a, b], a, b);
+                        }
+                    }
+                }
+                higher = higher[..count];
+                higher.Sort(static (x, y) => y.Off.CompareTo(x.Off));
+                foreach ((_, int a, int b) in higher)
+                {
+                    if (On(a, b))
+                    {
+                        return false;
+                    }
+                }
+                return On(i, j);
+            }
+            // What rounding alone puts there has no peak to refine
+            double rounding = 1e-13 * Math.Max(scale, _chain.Length), most = 0;
+            var peaks = new List<(double Off, double U, double V)>();
             foreach ((int i, int j) in Enumerable.Range(0, us.Length).SelectMany(i => Enumerable.Range(0, vs.Length).Select(j => (i, j))).OrderByDescending(at => off[at.i, at.j]))
             {
-                if (off[i, j] < Share * most)
+                double here = off[i, j];
+                if (here < Share * most)
                 {
                     break;
                 }
-                within[i, j] = Within(face, new Point2D(us[i], vs[j]));
-                if (within[i, j])
+                if (here <= rounding)
                 {
-                    most = Math.Max(most, off[i, j]);
+                    peaks.Add((here, us[i], vs[j]));
+                    break;
                 }
-            }
-            var peaks = new List<(double Off, double U, double V)>();
-            for (int i = 0; i < us.Length; i++)
-            {
-                for (int j = 0; j < vs.Length; j++)
+                if (Peak(i, j))
                 {
-                    double here = off[i, j];
-                    bool peak = within[i, j] && here >= Share * most && here > 0;
-                    for (int a = Math.Max(i - 1, 0); a <= Math.Min(i + 1, us.Length - 1) && peak; a++)
-                    {
-                        for (int b = Math.Max(j - 1, 0); b <= Math.Min(j + 1, vs.Length - 1) && peak; b++)
-                        {
-                            peak = !within[a, b] || off[a, b] <= here;
-                        }
-                    }
-                    if (peak)
-                    {
-                        peaks.Add(Refined(face, surface, us, vs, i, j, here));
-                    }
+                    most = Math.Max(most, here);
+                    peaks.Add(Refined(face, surface, us, vs, i, j, here));
                 }
             }
             foreach ((double d, double u, double v) in peaks)
@@ -153,11 +167,12 @@ internal sealed class RollingFigure
     private static bool Within(Face face, in Point2D uv) =>
         new Kerf.Engine.Classification.FaceClassifier(face, uv, 1e-9).State() is Containment.In or Containment.On;
 
-    // A peak followed up: steps halved about it, on the face
+    // A peak followed up: steps halved about it, on the face, to a 64th of the way between two points, which leaves a smooth peak
+    // about a 4000th of its rise short
     private (double Off, double U, double V) Refined(Face face, FaceSurfaceAdaptor surface, double[] us, double[] vs, int i, int j, double here)
     {
         double u = us[i], v = vs[j], du = Step(us, i), dv = Step(vs, j);
-        for (int k = 0; k < 24; k++)
+        for (int k = 0, halved = 0; k < 24 && halved < 6; k++)
         {
             bool moved = false;
             foreach ((double a, double b) in (ReadOnlySpan<(double, double)>)[(-1, 0), (1, 0), (0, -1), (0, 1)])
@@ -172,6 +187,7 @@ internal sealed class RollingFigure
             if (!moved)
             {
                 (du, dv) = (du / 2, dv / 2);
+                halved++;
             }
         }
         return (here, u, v);
@@ -274,7 +290,7 @@ internal sealed class RollingFigure
             double rate = secant > 0 ? secant : h > 1e-12 * ball.Speed.MagnitudeSquared ? h : double.NaN;
             double step = double.IsNaN(rate) ? -Math.Sign(g) * 0.1 * _chain.Length / _table.Count : -g / rate;
             // A change of the gap too small to say: about g step / (2 r)
-            if (g == 0 || Math.Abs(g * step) <= 1e-13 * r * r || Math.Abs(step) <= 1e-13 * _chain.Length || high - low <= 1e-13 * _chain.Length)
+            if (g == 0 || Math.Abs(g * step) <= 1e-12 * r * r || Math.Abs(step) <= 1e-13 * _chain.Length || high - low <= 1e-13 * _chain.Length)
             {
                 break;
             }

@@ -2370,13 +2370,17 @@ public readonly record struct Kerf.Fillets.EdgeChamfer : IEquatable<EdgeChamfer>
 public readonly record struct Kerf.Fillets.EdgeFillet : IEquatable<EdgeFillet>
   public EdgeFillet(Edge Edge, double Radius, double? EndRadius = default)
   public Edge Edge { get; init; }
+  public RadiusLaw? Law { get; }
   public double Radius { get; init; }
   public double? EndRadius { get; init; }
+  public static EdgeFillet Along(Edge edge, RadiusLaw law)
 public static class Kerf.Fillets.FilletDiagnostics
+  public static DiagnosticCode ConflictingRadii { get; }
   public static DiagnosticCode ConnectionError { get; }
   public static DiagnosticCode Creased { get; }
   public static DiagnosticCode Failed { get; }
   public static DiagnosticCode InterruptedByFault { get; }
+  public static DiagnosticCode LawNotClosed { get; }
   public static DiagnosticCode LeavesSliver { get; }
   public static DiagnosticCode NoFace { get; }
   public static DiagnosticCode NoStartingSolution { get; }
@@ -2386,10 +2390,12 @@ public static class Kerf.Fillets.FilletDiagnostics
   public static DiagnosticCode OffRound { get; }
   public static DiagnosticCode PastFaceEnd { get; }
   public static DiagnosticCode RadiusChangesAtACorner { get; }
+  public static DiagnosticCode RoundMeasured { get; }
   public static DiagnosticCode SelfIntersecting { get; }
   public static DiagnosticCode SizeNotComputed { get; }
   public static DiagnosticCode TangencyError { get; }
   public static DiagnosticCode TangentEnd { get; }
+  public static DiagnosticCode TaperedToFit { get; }
   public static DiagnosticCode ThroughWall { get; }
   public static DiagnosticCode TooLarge { get; }
   public static DiagnosticCode TooSmall { get; }
@@ -2415,6 +2421,7 @@ public sealed record Kerf.Fillets.FilletOptions : IEquatable<FilletOptions>
   public FilletSurfaceForm SurfaceForm { get; init; }
   public FilletTolerances Tolerances { get; init; }
   public bool CheckResult { get; init; }
+  public bool MeasureRounds { get; init; }
   public static FilletOptions Default { get; }
 public enum Kerf.Fillets.FilletSurfaceForm
   Rational = 0
@@ -2429,6 +2436,29 @@ public sealed record Kerf.Fillets.FilletTolerances : IEquatable<FilletTolerances
   public double EdgeChain { get; init; }
   public double Parametric { get; init; }
   public static FilletTolerances Default { get; }
+public sealed class Kerf.Fillets.RadiusLaw : IEquatable<RadiusLaw>
+  public const int MaximumDegree = 9
+  public const int MaximumRadii = 1000
+  public ImmutableArray<double> Knots { get; }
+  public ImmutableArray<double> Radii { get; }
+  public RadiusLawKind Kind { get; }
+  public double Size { get; }
+  public int Degree { get; }
+  public RadiusLaw Reversed()
+  public bool Equals(RadiusLaw? other)
+  public double? RadiusAt(double position)
+  public override bool Equals(object? obj)
+  public override int GetHashCode()
+  public override string ToString()
+  public static RadiusLaw ChordWidth(double width)
+  public static RadiusLaw Linear(double start, double end)
+  public static RadiusLaw Smooth(double start, double end)
+  public static RadiusLaw Spline(int degree, IEnumerable<double> knots, IEnumerable<double> radii)
+  public static RadiusLaw TaperToFit(double radius)
+public enum Kerf.Fillets.RadiusLawKind
+  Spline = 0
+  TaperToFit = 1
+  ChordWidth = 2
 public readonly record struct Kerf.Fillets.SizeBound : IEquatable<SizeBound>
   public SizeBound(double Value, double Tolerance)
   public double SafeMaximum { get; }
