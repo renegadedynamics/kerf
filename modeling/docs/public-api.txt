@@ -1190,6 +1190,8 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode SplitSideUnknown { get; }
   public static DiagnosticCode SweepCorner { get; }
   public static DiagnosticCode SweepCornerTooTight { get; }
+  public static DiagnosticCode SweepHolesAmbiguous { get; }
+  public static DiagnosticCode SweepHolesDiffer { get; }
   public static DiagnosticCode SweepTilted { get; }
   public static DiagnosticCode SweepTooTight { get; }
   public static DiagnosticCode SweepUpAlongPath { get; }
