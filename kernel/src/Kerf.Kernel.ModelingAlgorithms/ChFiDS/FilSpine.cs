@@ -275,10 +275,19 @@ internal sealed class FilSpine : Spine
 
     /// <summary>Which of <paramref name="count"/> + 1 even points from <paramref name="wf"/> to <paramref name="wl"/> the walk is
     /// best started from: 0, the first, unless a law was given that is nothing at the spine's start, and then where the radius
-    /// is greatest.</summary>
+    /// is greatest, or that has corners round a closed spine, and then as far from them as there is.</summary>
     internal int WidestStart(double wf, double wl, int count)
     {
-        if (IsPeriodic || Given(FirstParameter(1), LastParameter(EdgeCount)) is not { } law || law.Value(FirstParameter(1)) > 0)
+        if (_given is not null && IsPeriodic)
+        {
+            // Round a closed spine the walk's two ends meet where it starts, and a corner of the law can't be built there: as far from
+            // one as there is
+            double period = Period();
+            IReadOnlyList<double> corners = Given(-0.5 * period, 1.5 * period)!.Corners();
+            return corners.Count == 0 ? 0
+                : Enumerable.Range(0, count + 1).MaxBy(i => corners.Min(c => Math.Abs(wf + (wl - wf) * i / count - c)));
+        }
+        if (Given(FirstParameter(1), LastParameter(EdgeCount)) is not { } law || law.Value(FirstParameter(1)) > 0)
         {
             return 0;
         }
@@ -618,6 +627,26 @@ internal sealed class FilSpine : Spine
                 res.Append(loi);
             }
         }
+    }
+
+    /// <summary>
+    /// The law given, over the part of the guide a walked surface covers (Kerf, lane VRF): its pieces there, the first and the last
+    /// read on past the part's ends, so that a corner of the ball's path within <paramref name="hair"/> of an end is the next
+    /// surface's, not this one's.
+    /// </summary>
+    internal Composite LawOn(ElSpine els, double from, double to, double hair)
+    {
+        hair = Math.Min(hair, 1e-2 * (to - from));
+        double a = from + hair, b = to - hair, past = to - from;
+        List<LawsFunction> pieces = _guidesMade && _rolling is not null && !(EdgeCount == 1 && GetType() == CurveKind.Line)
+            && GuideLaw.Pieces(Given(a, b)!, els, _rolling, a, b) is { } read ? [.. read] : [.. Given(a, b)!.Pieces()];
+        Composite whole = new();
+        for (int i = 0; i < pieces.Count; i++)
+        {
+            pieces[i].Bounds(out double low, out double high);
+            whole.ChangeLaws().Append(pieces[i].Trim(i == 0 ? from - past : low, i == pieces.Count - 1 ? to + past : high, 0));
+        }
+        return whole;
     }
 
     /// <summary>

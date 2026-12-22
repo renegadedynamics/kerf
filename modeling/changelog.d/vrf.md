@@ -10,4 +10,5 @@
 ### Changed: a kernel `EdgeFillet` with two radii is linear between them (lane VRF)
 
 - It followed an S-shaped curve though it was documented as linear. Kerf.Modeling had no two-radius fillet; a caller of the kernel's
-  (Swarf's scripts, say) sees such fillets change between their ends: `RadiusLaw.Smooth(r1, r2)` keeps the old shape.
+  (Swarf's scripts, say) sees such fillets change between their ends. `RadiusLaw.Smooth(r1, r2)` is an S-curve, level at both ends; the exact old
+  law is the cubic `RadiusLaw.Spline` in the kernel's changelog.

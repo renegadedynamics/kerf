@@ -973,18 +973,22 @@ Kerf.Fillets.EdgeChamfer.SecondDistance			member	was Kerf.Fillets.ChamferSpec.Di
 Kerf.Fillets.EdgeChamfer.Symmetric			member	OPS-A: new, a factory in place of the constructor (decision 3103)
 Kerf.Fillets.EdgeChamfer.ToString			member	to fill
 Kerf.Fillets.EdgeFillet			type	was Kerf.Fillets.FilletSpec (rename spec)
+Kerf.Fillets.EdgeFillet.Along			member	new in 0.14.0 (lane VRF, decision 81101)
 Kerf.Fillets.EdgeFillet.Deconstruct			member	to fill
 Kerf.Fillets.EdgeFillet.Edge			member	was Kerf.Fillets.FilletSpec.Edge
 Kerf.Fillets.EdgeFillet.EndRadius			member	was Kerf.Fillets.FilletSpec.EndRadius
 Kerf.Fillets.EdgeFillet.Equals			member	to fill
 Kerf.Fillets.EdgeFillet.GetHashCode			member	to fill
+Kerf.Fillets.EdgeFillet.Law			member	new in 0.14.0 (lane VRF, decision 81101)
 Kerf.Fillets.EdgeFillet.Radius			member	was Kerf.Fillets.FilletSpec.Radius
 Kerf.Fillets.EdgeFillet.ToString			member	to fill
 Kerf.Fillets.FilletDiagnostics			type	
+Kerf.Fillets.FilletDiagnostics.ConflictingRadii			diagnostic	code fillet.conflicting-radii; new in 0.14.0 (lane VRF, decision 81102)
 Kerf.Fillets.FilletDiagnostics.ConnectionError			diagnostic	code fillet.connection-error; R1: new property for the inline code fillet.connexion-error
 Kerf.Fillets.FilletDiagnostics.Creased			diagnostic	R1: new property for the inline code fillet.creased
 Kerf.Fillets.FilletDiagnostics.Failed			diagnostic	code fillet.failed; was Kerf.Fillets.FilletOperations.Failed
 Kerf.Fillets.FilletDiagnostics.InterruptedByFault			diagnostic	code fillet.interrupted-by-fault; was Kerf.Fillets.FilletOperations.FaultInterrupted
+Kerf.Fillets.FilletDiagnostics.LawNotClosed			diagnostic	code fillet.law-not-closed; new in 0.14.0 (lane VRF, decision 81102)
 Kerf.Fillets.FilletDiagnostics.LeavesSliver			diagnostic	code fillet.leaves-sliver; was Kerf.Fillets.FilletOperations.LeavesSliver
 Kerf.Fillets.FilletDiagnostics.NoFace	ChFi2d_NoFace		diagnostic	code fillet.no-face; R1: new property for the 2D status's code, built from its name before
 Kerf.Fillets.FilletDiagnostics.NoStartingSolution			diagnostic	R1: new property for the inline code fillet.no-starting-solution
@@ -994,10 +998,12 @@ Kerf.Fillets.FilletDiagnostics.OffDistance			diagnostic	code fillet.off-distance
 Kerf.Fillets.FilletDiagnostics.OffRound			diagnostic	code fillet.off-round; new in 0.12.0 (lane FF, decision 3180)
 Kerf.Fillets.FilletDiagnostics.PastFaceEnd			diagnostic	code fillet.past-face-end; new in 0.12.0 (lane FF round 2, decision 3187)
 Kerf.Fillets.FilletDiagnostics.RadiusChangesAtACorner			diagnostic	R1: new property for the inline code fillet.radius-changes-at-a-corner
+Kerf.Fillets.FilletDiagnostics.RoundMeasured			diagnostic	code fillet.round-measured; new in 0.14.0 (lane VRF, decision 81106)
 Kerf.Fillets.FilletDiagnostics.SelfIntersecting			diagnostic	code fillet.self-intersecting; was Kerf.Fillets.FilletOperations.SelfIntersecting
 Kerf.Fillets.FilletDiagnostics.SizeNotComputed			diagnostic	code fillet.size-not-computed; to fill
 Kerf.Fillets.FilletDiagnostics.TangencyError	ChFi2d_TangencyError		diagnostic	code fillet.tangency-error; R1: new property for the 2D status's code, built from its name before
 Kerf.Fillets.FilletDiagnostics.TangentEnd			diagnostic	code fillet.tangent-end; was Kerf.Fillets.FilletOperations.TangentEnd
+Kerf.Fillets.FilletDiagnostics.TaperedToFit			diagnostic	code fillet.tapered-to-fit; new in 0.14.0 (lane VRF, decision 81104)
 Kerf.Fillets.FilletDiagnostics.ThroughWall			diagnostic	code fillet.through-wall; new in 0.12.0 (lane FF, decision 3180)
 Kerf.Fillets.FilletDiagnostics.TooLarge			diagnostic	code fillet.too-large; was Kerf.Fillets.FilletOperations.TooLarge
 Kerf.Fillets.FilletDiagnostics.TooSmall			diagnostic	code fillet.too-small; was Kerf.Fillets.FilletOperations.TooSmall
@@ -1019,6 +1025,7 @@ Kerf.Fillets.FilletOptions.Default			member
 Kerf.Fillets.FilletOptions.Equals			member	to fill
 Kerf.Fillets.FilletOptions.GetHashCode			member	to fill
 Kerf.Fillets.FilletOptions.InternalContinuity			member	
+Kerf.Fillets.FilletOptions.MeasureRounds			member	new in 0.14.0 (lane VRF, decision 81106)
 Kerf.Fillets.FilletOptions.SurfaceForm			member	was Kerf.Fillets.FilletOptions.Shape
 Kerf.Fillets.FilletOptions.ToString			member	to fill
 Kerf.Fillets.FilletOptions.Tolerances			member	
@@ -1037,6 +1044,28 @@ Kerf.Fillets.FilletTolerances.Equals			member	to fill
 Kerf.Fillets.FilletTolerances.GetHashCode			member	to fill
 Kerf.Fillets.FilletTolerances.Parametric			member	
 Kerf.Fillets.FilletTolerances.ToString			member	to fill
+Kerf.Fillets.RadiusLaw			type	new in 0.14.0 (lane VRF, decision 81101): a radius along a chain of edges
+Kerf.Fillets.RadiusLaw.ChordWidth			member	new in 0.14.0 (lane VRF, decision 81101)
+Kerf.Fillets.RadiusLaw.Degree			member	new in 0.14.0 (lane VRF, decision 81101)
+Kerf.Fillets.RadiusLaw.Equals			member	new in 0.14.0 (lane VRF, decision 81101)
+Kerf.Fillets.RadiusLaw.GetHashCode			member	new in 0.14.0 (lane VRF, decision 81101)
+Kerf.Fillets.RadiusLaw.Kind			member	new in 0.14.0 (lane VRF, decision 81101)
+Kerf.Fillets.RadiusLaw.Knots			member	new in 0.14.0 (lane VRF, decision 81101)
+Kerf.Fillets.RadiusLaw.Linear			member	new in 0.14.0 (lane VRF, decision 81101)
+Kerf.Fillets.RadiusLaw.MaximumDegree			member	new in 0.14.0 (lane VRF, decision 81101)
+Kerf.Fillets.RadiusLaw.MaximumRadii			member	new in 0.14.0 (lane VRF, decision 81101)
+Kerf.Fillets.RadiusLaw.Radii			member	new in 0.14.0 (lane VRF, decision 81101)
+Kerf.Fillets.RadiusLaw.RadiusAt			member	new in 0.14.0 (lane VRF, decision 81101)
+Kerf.Fillets.RadiusLaw.Reversed			member	new in 0.14.0 (lane VRF, decision 81101)
+Kerf.Fillets.RadiusLaw.Size			member	new in 0.14.0 (lane VRF, decision 81101)
+Kerf.Fillets.RadiusLaw.Smooth			member	new in 0.14.0 (lane VRF, decision 81101)
+Kerf.Fillets.RadiusLaw.Spline			member	new in 0.14.0 (lane VRF, decision 81101)
+Kerf.Fillets.RadiusLaw.TaperToFit			member	new in 0.14.0 (lane VRF, decision 81101)
+Kerf.Fillets.RadiusLaw.ToString			member	new in 0.14.0 (lane VRF, decision 81101)
+Kerf.Fillets.RadiusLawKind			enum	new in 0.14.0 (lane VRF, decision 81101)
+Kerf.Fillets.RadiusLawKind.ChordWidth			enum-member	new in 0.14.0 (lane VRF, decision 81101)
+Kerf.Fillets.RadiusLawKind.Spline			enum-member	new in 0.14.0 (lane VRF, decision 81101)
+Kerf.Fillets.RadiusLawKind.TaperToFit			enum-member	new in 0.14.0 (lane VRF, decision 81101)
 Kerf.Fillets.SizeBound			type	was Kerf.Fillets.SizeLimit (rename spec)
 Kerf.Fillets.SizeBound.Deconstruct			member	to fill
 Kerf.Fillets.SizeBound.Equals			member	to fill
@@ -3795,6 +3824,7 @@ Kerf.Modeling.FacePick.ToString			member	to fill
 Kerf.Modeling.FigureReference			enum	new in 0.13.0 (decision 98601)
 Kerf.Modeling.FigureReference.Boundary			enum-member	new in 0.13.0 (decision 98601)
 Kerf.Modeling.FigureReference.Curves			enum-member	new in 0.13.0 (decision 98601)
+Kerf.Modeling.FigureReference.RollingBall			enum-member	new in 0.14.0 (lane VRF, decision 81106)
 Kerf.Modeling.FilletPolyline			type	
 Kerf.Modeling.FilletPolyline.Make		FilletPolyline	member	decision 3037: the object's own Make; was Operations.MakeFilletPolyline
 Kerf.Modeling.FilletShorthands			type	OPS-A: the objects' fillet and chamfer shorthands (decision 3105)

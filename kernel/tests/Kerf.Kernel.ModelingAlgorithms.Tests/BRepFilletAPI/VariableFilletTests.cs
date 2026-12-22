@@ -299,6 +299,32 @@ public class VariableFilletTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Probe()
+    {
+        Shape rounded = RoundedBox();
+        Edge near = EdgeAt(rounded, new Point3D(7.5, 15, 10)), far = EdgeAt(rounded, new Point3D(20, 5, 10), new Vector3D(0, 1, 0));
+        Edge arc = EdgeAt(rounded, new Point3D(15 + 5 * Math.Sqrt(0.5), 10 + 5 * Math.Sqrt(0.5), 10), new Vector3D(1, -1, 0));
+        foreach ((double a, double b) in new[] { (1.0, 1.2), (1, 2), (1, 4), (4, 1), (3, 0), (0, 3) })
+        {
+            foreach ((string name, EdgeFillet spec) in new[] { ("near", new EdgeFillet(near, a, b)), ("far", new EdgeFillet(far, b, a)), ("arc", new EdgeFillet(arc, a, b)) })
+            {
+                var seen = new HashSet<string>();
+                void Hear(object? sender, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs e)
+                {
+                    if (seen.Count < 4 && seen.Add(e.Exception.Message))
+                    {
+                        output.WriteLine($"PROBE   ! {e.Exception.GetType().Name} {e.Exception.Message} {string.Join(" < ", new System.Diagnostics.StackTrace(1, false).ToString().Split('\n').Where(l => l.Contains("Kerf")).Take(3).Select(l => l.Trim()[..Math.Min(90, l.Trim().Length)]))}");
+                    }
+                }
+                AppDomain.CurrentDomain.FirstChanceException += Hear;
+                Result<ShapeWithHistory<Shape>> r = rounded.Fillet([spec]);
+                AppDomain.CurrentDomain.FirstChanceException -= Hear;
+                output.WriteLine($"PROBE {name} {a} {b}: {r.IsSuccess} {string.Join(";", r.Diagnostics.Select(d => d.Code + " " + d.Message[..Math.Min(d.Message.Length, 260)]))}");
+            }
+        }
+    }
+
+    [Fact]
     public void One_chain_takes_one_law()
     {
         Shape rounded = RoundedBox();
@@ -395,8 +421,9 @@ public class VariableFilletTests(ITestOutputHelper output)
     public void One_width_where_the_faces_angle_varies()
     {
         // A cylinder cut on a slant: its rim's faces meet at angles from 45 to 135 degrees round it
-        Shape cut = Solid.Cylinder(10, 40).Value.Shape.Cut(Solid.Box(100, 100, 100, new Frame3D(new Point3D(0, 0, 20), new Direction3D(1, 0, 1), new Direction3D(0, 1, 0))).Value.Shape
-                                                               .Transformed(Transform3D.Translation(new Vector3D(-50 / Math.Sqrt(2), -50, 50 / Math.Sqrt(2)))).Value.Shape).Value.Shape;
+        double half = 50 / Math.Sqrt(2);
+        var slant = new Frame3D(new Point3D(half, -50, 20 - half), new Direction3D(1, 0, 1), new Direction3D(0, 1, 0));
+        Shape cut = Solid.Cylinder(10, 40).Value.Shape.Cut(Solid.Box(100, 100, 100, slant).Value.Shape).Value.Shape;
         Edge rim = cut.AllEdges().Single(static e => new EdgeCurveAdaptor(e).GetType() == CurveKind.Ellipse);
         const double Width = 2;
         (Shape made, Result<ShapeWithHistory<Shape>> result) = Built(cut, EdgeFillet.Along(rim, RadiusLaw.ChordWidth(Width)));
@@ -434,9 +461,10 @@ public class VariableFilletTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void The_smooth_law_is_the_one_two_radii_had()
+    public void The_S_curves()
     {
-        // OCCT's own between two radii, start + (end − start)(3t² − 2t³), as the engine still builds it
+        // Level at both ends, start + (end − start)(3t² − 2t³); and the law two radii had, as the engine still builds it: a C2 cubic
+        // through them and the same two half the edge past its ends, level there, so 3/7 of the linear slope at each end
         Shape box = Box(40, 30, 20);
         Edge edge = EdgeAt(box, new Point3D(20, 0, 20));
         RadiusLaw smooth = RadiusLaw.Smooth(2, 5);
@@ -448,8 +476,10 @@ public class VariableFilletTests(ITestOutputHelper output)
         var engine = new Kerf.Engine.Fillets.Api.MakeFillet(box);
         engine.Add(2, 5, EdgeAt(box, new Point3D(20, 0, 20)));
         engine.Build();
-        Shape made = Check(box, 24000 - Off(smooth, 40), 1e-3, 1e-5, EdgeFillet.Along(edge, smooth));
-        Assert.Equal(Volume(engine.Shape()), Volume(made), 1e-2);
+        Check(box, 24000 - Off(smooth, 40), 1e-3, 1e-5, EdgeFillet.Along(edge, smooth));
+        RadiusLaw had = RadiusLaw.Spline(3, [0, 0, 0, 0, 1, 1, 1, 1], [2, 2 + 3 / 7.0, 5 - 3 / 7.0, 5]);
+        Shape made = Check(box, 24000 - Off(had, 40), 1e-3, 1e-5, EdgeFillet.Along(edge, had));
+        Assert.Equal(Volume(engine.Shape()), Volume(made), 1e-3);
     }
 
     [Fact]

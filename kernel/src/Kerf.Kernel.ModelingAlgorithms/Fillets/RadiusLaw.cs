@@ -71,8 +71,7 @@ public sealed class RadiusLaw : IEquatable<RadiusLaw>
     public static RadiusLaw Linear(double start, double end) => Spline(1, [0, 0, 1, 1], [start, end]);
 
     /// <summary>The radius running from <paramref name="start"/> at position 0 to <paramref name="end"/> at 1 in an S-shaped
-    /// curve, level at both ends and steepest in the middle (the cubic start + (end − start)·(3t² − 2t³), OCCT's own law
-    /// between two radii). Either may be zero; not both.</summary>
+    /// curve, level at both ends and steepest in the middle (the cubic start + (end − start)·(3t² − 2t³)). Either may be zero; not both.</summary>
     /// <exception cref="ArgumentOutOfRangeException">A radius that is negative or not finite, or both zero.</exception>
     public static RadiusLaw Smooth(double start, double end) => Spline(3, [0, 0, 0, 0, 1, 1, 1, 1], [start, start, end, end]);
 

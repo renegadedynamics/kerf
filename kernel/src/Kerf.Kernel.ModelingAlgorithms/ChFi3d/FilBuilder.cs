@@ -1230,6 +1230,11 @@ internal partial class FilBuilder : FilletBuilderBase
 
             if (fsp.HasLaw)
             {
+                // The law on this surface's own side of its ends, where the next surface's side of the ball's path has another slope
+                double from = lin.Point(1).Parameter() - data.FirstExtensionValue(), to = lin.Point(lin.NbPoints()).Parameter() + data.LastExtensionValue();
+                func = new EvolRad(s1, s2, hGuide, fsp.LawOn(hGuide, from, to, 3 * _tolesp));
+                func.Set(choix);
+                func.Set(_shape);
                 CarryOn(data, func, lin, fsp);
             }
 

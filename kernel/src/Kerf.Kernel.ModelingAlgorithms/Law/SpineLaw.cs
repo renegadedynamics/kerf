@@ -80,6 +80,9 @@ internal sealed class SpineLaw : LawsFunction
     /// <summary>The abscissae inside its range where the law isn't of class C3, in order.</summary>
     public IReadOnlyList<double> Cuts() => Breaks(global::Kerf.Geometry.Continuity.C3);
 
+    /// <summary>The abscissae inside its range where its slope jumps, in order.</summary>
+    public IReadOnlyList<double> Corners() => Breaks(global::Kerf.Geometry.Continuity.C1);
+
     /// <summary>The law read over part of its range, on that part's side of its ends.</summary>
     public SpineLaw Piece(double first, double last) => new(this, first, last);
 

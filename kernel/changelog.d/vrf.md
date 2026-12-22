@@ -15,9 +15,10 @@
 ### Changed: a fillet's radius to `EndRadius` is linear (lane VRF)
 
 - **`new EdgeFillet(edge, r1, r2)` now runs straight from `r1` to `r2`,** as its documentation said. It built OCCT's S-shaped law,
-  level at both ends and steepest in the middle, so a fillet with two radii changes between its ends (its radii at the ends are the
-  same): for a box edge 40 long rounded 2 to 5, by up to 0.29 in radius. `EdgeFillet.Along(edge, RadiusLaw.Smooth(r1, r2))`
-  is the law it had. It also runs along the whole chain of tangent edges, where it ran along the edge given with its neighbours
+  slower at both ends and steepest in the middle, so a fillet with two radii changes between its ends (its radii at the ends are the
+  same): for an edge rounded 2 to 5, by up to 0.16 in radius. The law it had is a cubic with control radii r1, r1 + d/7,
+  r2 - d/7 and r2 (d = r2 - r1): `RadiusLaw.Spline(3, [0, 0, 0, 0, 1, 1, 1, 1], [2, 17.0 / 7, 32.0 / 7, 5])` for 2 to 5.
+  `RadiusLaw.Smooth(r1, r2)` is the S-curve level at both ends. It also runs along the whole chain of tangent edges, where it ran along the edge given with its neighbours
   at the nearer end's radius, and starts at the start of the edge as given (a reversed edge's own start), where it started at the curve's
   (decision 81101, the owner's ruling).
 - `EndRadius`, or `Radius` with one, may be 0.

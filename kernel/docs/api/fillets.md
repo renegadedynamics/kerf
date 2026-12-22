@@ -32,7 +32,7 @@ public readonly record struct EdgeFillet(Edge Edge, double Radius, double? EndRa
 public sealed class RadiusLaw   // Kind, Degree, Knots, Radii, Size
 {
     public static RadiusLaw Linear(double start, double end);     // either may be 0
-    public static RadiusLaw Smooth(double start, double end);     // level at both ends: OCCT's law between two radii
+    public static RadiusLaw Smooth(double start, double end);     // an S-curve, level at both ends
     public static RadiusLaw Spline(int degree, IEnumerable<double> knots, IEnumerable<double> radii);
     public static RadiusLaw TaperToFit(double radius);
     public static RadiusLaw ChordWidth(double width);
