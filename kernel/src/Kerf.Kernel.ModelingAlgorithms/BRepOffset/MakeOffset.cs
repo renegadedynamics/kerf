@@ -2895,7 +2895,8 @@ internal sealed partial class MakeOffset
                 return;
             }
             Face f = ShapeCasts.Face(modif[i - 1]);
-            Inter2d.Compute(_asDes, f, newEdges, _tol, _edgeIntEdges, dmvv, ps.Next());
+            // Kerf (decision 99601): the round joins' pipes are where two sections are one curve fitted twice
+            Inter2d.Compute(_asDes, f, newEdges, _tol, _edgeIntEdges, dmvv, ps.Next(), sharedStretches: true);
         }
         //
         Inter2d.FuseVertices(dmvv, _asDes, _imageVV);

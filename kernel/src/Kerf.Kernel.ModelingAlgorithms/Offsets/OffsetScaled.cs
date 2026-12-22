@@ -90,6 +90,8 @@ public static partial class OffsetOperations
         /// Whether a first run that failed with <paramref name="error"/> may succeed scaled: a failure of the engine's accuracy
         /// (it couldn't build, or what it built isn't valid or lost a face), not a refusal of principle (a wall too thick for
         /// the faces, a join not built, a point whose offset can't be read, a distance within the tolerance, a cancellation).
+        /// Told by the code alone: a refusal of principle the engine reports as <c>offset.failed</c> (a sphere of radius 50
+        /// moved in by 60, a cylinder of radius 8 moved in by 9) can't be told from a failure of accuracy and is retried once.
         /// </summary>
         internal static bool Retryable(Diagnostic? error)
         {

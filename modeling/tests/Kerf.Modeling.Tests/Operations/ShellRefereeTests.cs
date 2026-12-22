@@ -94,20 +94,23 @@ public class ShellRefereeTests
         var up = h.NormalAt().Normalized();
         var origin = h.OuterWire().Value.Edges()[0].PositionAt(0);
         var top = part.Faces().Where(f => f.GeometryKind == GeometryKind.Plane && Math.Abs((f.Center() - origin).Dot(up) - 1) < 1e-6).ToList();
-        // Held to 1e-4, the default before, and by the offset rule's default (decision 97805). Refused either way, and
-        // since kernel decision 99601 one step later: a point on a stretch two section edges share no longer cuts an
-        // edge short, so the walls are no longer left in an open shell (offset.shell-open, as decision 2969 said it);
-        // the solid they close isn't valid, the validity check says so, and the copy scaled by 2^6 (decision 99602)
-        // fails the same way
-        foreach (var options in new[] { new ModelOffsetOptions { Openings = [.. top], Join = JoinKind.Arc, Tolerance = 1e-4 },
-                                        new ModelOffsetOptions { Openings = [.. top], Join = JoinKind.Arc } })
-        {
-            var shelled = Offset(part, -0.1, options);
-            Assert.False(shelled.IsSuccess);
-            Assert.Equal(DiagnosticCode.InvalidResult, shelled.Error!.Code);
-            Assert.Contains("isn't valid", shelled.Error.Message);
-            Assert.Contains(shelled.Diagnostics, d => d.Code == OffsetDiagnostics.Scaled && d.Severity == Severity.Info);
-        }
+        // Held to 1e-4, the default before, and by the offset rule's default (decision 97805): refused either way, by
+        // the kernel, and on the copy scaled by 2^6 too (decision 99602). At 1e-4 two of its section edges cross and
+        // then run together for half their length; the crossing makes its vertex (kernel decision 99601: the rule's
+        // first form dropped it with the rest, and the walls closed a solid that wasn't valid), and the offset isn't
+        // built, as before the rule (the kernel's SharedStretchHollowTests says what stops it). At the rule's 1e-6 the
+        // walls close a solid that isn't valid, and the validity check says so
+        var held = Offset(part, -0.1, new ModelOffsetOptions { Openings = [.. top], Join = JoinKind.Arc, Tolerance = 1e-4 });
+        Assert.False(held.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.OffsetFailed, held.Error!.Code);
+        Assert.Contains(held.Diagnostics, d => d.Code == OffsetDiagnostics.Failed && d.Severity == Severity.Error);
+        Assert.Contains(held.Diagnostics, d => d.Code == OffsetDiagnostics.Scaled && d.Severity == Severity.Info);
+
+        var byRule = Offset(part, -0.1, new ModelOffsetOptions { Openings = [.. top], Join = JoinKind.Arc });
+        Assert.False(byRule.IsSuccess);
+        Assert.Equal(DiagnosticCode.InvalidResult, byRule.Error!.Code);
+        Assert.Contains("isn't valid", byRule.Error.Message);
+        Assert.Contains(byRule.Diagnostics, d => d.Code == OffsetDiagnostics.Scaled && d.Severity == Severity.Info);
     }
 
     [Fact]

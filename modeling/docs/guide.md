@@ -1752,8 +1752,11 @@ for a reason of accuracy, or comes out not valid, it is made again on a copy sca
 that brings it (its box's diagonal) to between 400 and 800, the thickness and the tolerance scaled with it, and the
 result scaled back: exactly, as a power of two changes only the exponents. It is checked at the
 part's own size as any shell is, its history refers to the part's own faces, and the info `offset.scaled` among the
-step's warnings says so, with the power (`exponent`) and `factor`. A failure of principle (faces that meet) isn't
-retried, and where the copy fails too the first failure stands, the info after it saying the retry failed too:
+step's warnings says so, with the power (`exponent`) and `factor`. A refusal the kernel knows for one of principle
+isn't retried (faces that meet, a join it doesn't build, a mitre that isn't straight, a distance within the tolerance).
+A failure it can't tell from one of accuracy is: a sphere of radius 50 moved in by 60 fails with `offset.failed`, as a
+lost face does, and is tried once more on its copy before it is refused. Where the copy fails too the first failure
+stands, the info after it saying the retry failed too:
 
 ```csharp
 // A box 1e-3 across, its top open, hollowed by 1e-4: failed at its own size, built on a copy scaled by 2^18

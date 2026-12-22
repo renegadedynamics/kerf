@@ -805,7 +805,8 @@ public static partial class OffsetOperations
         }
         return Diagnostic.Error(OffsetDiagnostics.ShellOpen, FormattableString.Invariant(
             $"{what} couldn't be built: the shell its offset walls and kept faces were glued into is open along {open.Count} edge{(open.Count == 1 ? "" : "s")} met by one face{near}, so it doesn't enclose a solid.{WithoutLoops(offset)}"))
-            .WithValue("edges", open.Count);
+            .WithValue("edges", open.Count)
+            .WithValue("faces-without-loops", offset.SourcesWithoutLoops.Count);
     }
 
     // Decision 2898: a mitred offset whose face couldn't be carried on straight exactly (GeomLib's StraightNotExactException,
