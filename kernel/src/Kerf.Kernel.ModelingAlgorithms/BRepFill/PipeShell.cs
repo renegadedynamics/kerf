@@ -80,6 +80,9 @@ internal sealed class PipeShell : Transient
     // purpose  : Construct an intermediary section
     //=======================================================================
 
+    // The share of an edge within which the sections' pairing takes a point for the edge's end, as in OCCT
+    private const double PairingPercent = 0.1;
+
     private static bool ComputeSection(in Wire w1, in Wire w2, double p1, double p2, out Wire wres)
     {
         NCollection_Sequence<double> sr = new();
@@ -90,8 +93,8 @@ internal sealed class PipeShell : Transient
         sSh.Clear();
         sSh.Append(w1);
         sSh.Append(w2);
-        CompatibleWires cw = new(sSh);
-        cw.SetPercent(0.1);
+        CompatibleWires cw = new(CompatibleWires.WithCirclesTurned(sSh, PairingPercent));
+        cw.SetPercent(PairingPercent);
         cw.Perform();
         if (!cw.IsDone)
         {
@@ -1549,9 +1552,31 @@ internal sealed class PipeShell : Transient
             //  Calculate work sections
             NCollection_Sequence<Shape> workingSections = new();
             workingSections.Clear();
-            CompatibleWires georges = new(_wSeq);
-            georges.SetPercent(0.1);
-            georges.Perform(false);
+            // Kerf (decision 83201): of two circles in a row whose seams lie near each other but not together, one was paired
+            // with the other's as though they did, and the sweep between them came out thinner; it is turned about its axis
+            // to meet it. Where the pairing can't be made so, they are paired as given
+            NCollection_Sequence<Shape> seated = CompatibleWires.WithCirclesTurned(_wSeq, PairingPercent);
+            CompatibleWires georges = Paired(seated);
+            if (!ReferenceEquals(seated, _wSeq))
+            {
+                if (georges.IsDone)
+                {
+                    _wSeq.Assign(seated);
+                }
+                else
+                {
+                    georges = Paired(_wSeq);
+                }
+            }
+
+            static CompatibleWires Paired(NCollection_Sequence<Shape> sections)
+            {
+                CompatibleWires made = new(sections);
+                made.SetPercent(PairingPercent);
+                made.Perform(false);
+                return made;
+            }
+
             if (georges.IsDone)
             {
                 workingSections.Assign(georges.InternalShape());

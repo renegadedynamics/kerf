@@ -1,0 +1,7 @@
+### Fixed: sweeps through several circles thinner between them; what a sweep does between and past its sections measured (lane SWI3)
+
+- **Fixed (results change): a sweep through several circles whose seams the frame, or their own placement, turned apart by
+  up to 36° came out thinner between them** (decision 83201; issue 118): two discs of radius 5 under a rail turning 30°
+  made 2251.0 for a cylinder of 2356.2. The circles' seams are now lined up before the sections are paired. Sections that
+  aren't full circles, a circle beside one, and two circles whose seams already meet or lie further off sweep as before. Three or more circles in a row are lined
+  up however far apart their seams are: some of those were wrong too, or refused, and they may have fewer faces.
