@@ -11,7 +11,9 @@
   336 files read with and without their healing, 163 of 149,522 edge tolerances move: 156 by under a part in a
   thousand (mostly the measure's last digits), 5 up by 0.16% to 0.56% (bug32239, trj3_s1-ct) and bug33261's edge
   (two of them) by 5%; the healing and the read's own check use the same measure, and so do the Booleans' fitted edges (BRepLib's
-  SameParameter) and the shape assurance's edge figures.
+  SameParameter) and the shape assurance's edge figures. The corpus gate's inputs ledger loses
+  bug33261's two rows, all its edges now proved. The extra samples cost the measure about 8% on corpus files, and
+  about 40% on an edge crossing hundreds of kinked knot lines of a surface.
 
 ### Added (lane HMV)
 

@@ -23,7 +23,7 @@ public class AssuranceGateTests(ITestOutputHelper output)
     internal const int PinnedRows = 114;
 
     /// <summary>The inputs ledger's rows (<see cref="AssuranceGate.InputsName"/>) when it was last lowered: likewise.</summary>
-    internal const int PinnedInputRows = 1011;
+    internal const int PinnedInputRows = 1009;
 
     [Fact]
     public void The_ledgers_read_hold_only_understatements_by_origin_and_only_shrink()
