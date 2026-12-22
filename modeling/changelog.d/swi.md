@@ -17,3 +17,5 @@
 - **Fixed: `ReferencePoints.Intersections` and `Intersection` could give a crossing half-way round a closed edge**, off
   the face, where the edge crosses the face at its own start (GitHub issue 105, kernel decision 82803). A closed curve
   projected onto faces could also pass as lying on a face it leaves away from its start.
+- **Fixed: `Fillet` on a sketch could fill in a hole with no warning, or fail**, where a smooth joint's edges both run
+  backwards (GitHub issue 106, kernel decision 82804). A smooth joint is now left alone whichever way its edges run.
