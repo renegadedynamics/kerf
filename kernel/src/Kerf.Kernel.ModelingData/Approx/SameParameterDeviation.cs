@@ -234,6 +234,10 @@ internal static class SameParameterDeviation
         // piece is sampled a thousandth of a sample step inside it: a top beside a kink, the distance falling into the
         // kink, is then a peak of the samples
         int perPiece = Math.Min(MaxSamplesPerSpan, 2 * degree + 2);
+        long baseDistances = run.Distances, baseLocations = run.Locations;
+        Polynomial? exact = null;
+        Bounded? bounded = null;
+        List<(double From, double To)>? proved = null;
         var kinks = new HashSet<double>();
         AddKinks(kinks, curve, first, last);
         AddKinks(kinks, onSurface, first, last);
@@ -265,7 +269,7 @@ internal static class SameParameterDeviation
                 return global::Kerf.Engine.Foundation.Precision.Infinite();
             }
             KnotLines uKinks = default, vKinks = default;
-            bool kinkLines = false, kinkLinesKnown = false;
+            bool kinkLines = false, kinkLinesKnown = false, exactKnown = false;
             List<double> added = extra = [];
             double lastExtra = first;
             var found = new List<(double Low, double High, bool Sampled)>();
@@ -357,9 +361,96 @@ internal static class SameParameterDeviation
                     kinkLines = uKinks.Count + vKinks.Count > 0;
                     kinkLinesKnown = true;
                 }
+                if (!exactKnown)
+                {
+                    exact = Polynomial.For(curve, onSurface, surface, first, last, breaks, uLines, vLines);
+                    bounded = Bounded.For(curve, onSurface, surface, first, last);
+                    exactKnown = true;
+                }
                 double start = a;
                 // The first of the span's grid samples past the piece's start
                 int inside = 1;
+                // Whether the piece before the one at hand was proved (its largest distance found on its polynomial), and
+                // the crossing between the two, whose own samples are held back until the piece after it is known
+                bool provedBefore = false;
+                int pending = -1;
+                // The proved pieces in a row (decision 99803), each with the crossing at its end, and how far into the row
+                // from an end the bracket of a peak outside it may reach: two of the refinement's hairs, the widest of
+                // this span's and its neighbors'
+                run.Row.Clear();
+                double reach = 2.1 * KinkSide * Math.Max(b - a, Math.Max(span > 0 ? a - breaks[span - 1] : 0.0, span + 1 < spans ? breaks[span + 2] - b : 0.0)) / perSpan;
+                double Sample((double Start, double Width, int After, bool Sampled) piece, int k)
+                    => k == 0 ? piece.Start + KinkSide * piece.Width : k == perPiece ? piece.Start + (1.0 - KinkSide) * piece.Width : piece.Start + piece.Width * k / perPiece;
+                void Pair(int crossing)
+                {
+                    if (crossing >= 0 && found[crossing].Sampled)
+                    {
+                        Extra(found[crossing].Low);
+                        Extra(found[crossing].High);
+                    }
+                }
+                // A row of proved pieces isn't sampled but at its two ends: there every sample the pieces had, up to the
+                // first further than the reach from the end, so that every bracket a peak outside the row had is the
+                // same, sample for sample
+                void EndRow()
+                {
+                    List<(double Start, double Width, int After, bool Sampled)> row = run.Row;
+                    if (row.Count == 0)
+                    {
+                        return;
+                    }
+                    double rowFrom = row[0].Start, rowTo = row[^1].Start + row[^1].Width;
+                    bool whole = true;
+                    for (int i = 0; i < row.Count && whole; i++)
+                    {
+                        for (int k = 0; k <= perPiece && row[i].Sampled; k++)
+                        {
+                            run.Tick();
+                            double t = Sample(row[i], k);
+                            Extra(t);
+                            if (t - rowFrom > reach)
+                            {
+                                whole = false;
+                                break;
+                            }
+                        }
+                        if (whole && i + 1 < row.Count)
+                        {
+                            Pair(row[i].After);
+                        }
+                    }
+                    if (!whole)
+                    {
+                        int i = row.Count - 1, k = perPiece;
+                        bool far = false;
+                        for (; i >= 0 && !far; i--)
+                        {
+                            for (k = perPiece; k >= 0 && row[i].Sampled; k--)
+                            {
+                                run.Tick();
+                                if (rowTo - Sample(row[i], k) > reach)
+                                {
+                                    far = true;
+                                    break;
+                                }
+                            }
+                        }
+                        i = far ? i + 1 : 0;
+                        k = far ? k : 0;
+                        for (; i < row.Count; i++, k = 0)
+                        {
+                            for (; k <= perPiece && row[i].Sampled; k++)
+                            {
+                                Extra(Sample(row[i], k));
+                            }
+                            if (i + 1 < row.Count)
+                            {
+                                Pair(row[i].After);
+                            }
+                        }
+                    }
+                    row.Clear();
+                }
                 for (int c = 0; c <= found.Count; c++)
                 {
                     run.Tick();
@@ -368,17 +459,113 @@ internal static class SameParameterDeviation
                         ? kinkLines && run.CellAt(uKinks, vKinks, found[c].Low) != run.CellAt(uKinks, vKinks, found[c].High)
                         : kinkAtLast;
                     double width = end - start;
-                    if (width > TwinGap * Math.Max(Math.Abs(end), 1.0))
+                    bool wide = width > TwinGap * Math.Max(Math.Abs(end), 1.0);
+                    int past = inside;
+                    if (wide)
                     {
                         while (inside < perSpan && !(a + (b - a) * inside / perSpan > start))
                         {
                             inside++;
                         }
-                        int past = inside;
+                        past = inside;
                         while (past < perSpan && a + (b - a) * past / perSpan < end)
                         {
                             past++;
                         }
+                    }
+                    // Kerf (decision 99803): a narrow piece isn't sampled by its width where its largest distance is proved
+                    // another way: bounded from three or five of its points within what is found already, or, the
+                    // distance being a polynomial of known degree on it, found on that polynomial from the degree's count
+                    // of points. No sample of the piece passes either
+                    // (A piece no wider than a crossing's own pair has no samples of its own: in a row of proved pieces it
+                    // is one of them, its points within the pair's rounding of theirs)
+                    run.Pieces++;
+                    bool provedHere = !wide && provedBefore;
+                    if (provedHere)
+                    {
+                        proved![^1] = (proved[^1].From, Math.Max(end, proved[^1].To));
+                    }
+                    if (wide && past - inside + 1 < perPiece && (bounded is not null || exact is not null))
+                    {
+                        if (bounded is not null)
+                        {
+                            run.Work += 5;
+                            if (run.Work > MaxWork)
+                            {
+                                at = first;
+                                pastBound = true;
+                                return global::Kerf.Engine.Foundation.Precision.Infinite();
+                            }
+                            Bounded.Outcome outcome = bounded.Settles(run, start, end, best, out double largest, out double where);
+                            if (outcome == Bounded.Outcome.NotFinite)
+                            {
+                                at = where;
+                                return global::Kerf.Engine.Foundation.Precision.Infinite();
+                            }
+                            if (largest > best)
+                            {
+                                best = largest;
+                                at = where;
+                            }
+                            provedHere = outcome == Bounded.Outcome.Proved;
+                        }
+                        if (!provedHere && exact is not null)
+                        {
+                            run.Work += exact.Points + 1;
+                            if (run.Work > MaxWork)
+                            {
+                                at = first;
+                                pastBound = true;
+                                return global::Kerf.Engine.Foundation.Precision.Infinite();
+                            }
+                            Polynomial.Outcome outcome = exact.Largest(run, start, end, best, bounded is not null && bounded.Ready(start, end) ? bounded : null,
+                                                                       out double largest, out double where);
+                            if (outcome == Polynomial.Outcome.NotFinite)
+                            {
+                                at = where;
+                                return global::Kerf.Engine.Foundation.Precision.Infinite();
+                            }
+                            if (outcome == Polynomial.Outcome.Proved)
+                            {
+                                provedHere = true;
+                                if (largest > best)
+                                {
+                                    best = largest;
+                                    at = where;
+                                }
+                            }
+                        }
+                        if (provedHere)
+                        {
+                            run.Proved++;
+                            proved ??= [];
+                            if (proved.Count > 0 && start - proved[^1].To <= TwinGap * Math.Max(Math.Abs(start), 1.0))
+                            {
+                                proved[^1] = (proved[^1].From, end);
+                            }
+                            else
+                            {
+                                proved.Add((start, end));
+                            }
+                        }
+                    }
+                    // The crossing's own pair is sampled between two pieces not both proved
+                    if (provedHere)
+                    {
+                        if (!provedBefore)
+                        {
+                            Pair(pending);
+                        }
+                        run.Row.Add((start, width, c < found.Count ? c : -1, wide));
+                    }
+                    else
+                    {
+                        EndRow();
+                        Pair(pending);
+                    }
+                    pending = -1;
+                    if (wide && !provedHere)
+                    {
                         if (past - inside + 1 < perPiece)
                         {
                             Extra(start + KinkSide * width);
@@ -399,19 +586,20 @@ internal static class SameParameterDeviation
                                 Extra(end - hair);
                             }
                         }
-                        inside = past;
                     }
+                    inside = past;
+                    provedBefore = provedHere;
                     if (c < found.Count)
                     {
                         if (found[c].Sampled)
                         {
-                            Extra(found[c].Low);
-                            Extra(found[c].High);
+                            pending = c;
                         }
                         start = found[c].High;
                         kinkAtStart = kinkAtEnd;
                     }
                 }
+                EndRow();
             }
         }
 
@@ -420,9 +608,13 @@ internal static class SameParameterDeviation
         int[]? origin = null;
         if (extra is { Count: > 0 })
         {
-            mt = new List<double>(ts.Count + extra.Count);
-            md = new List<double>(ts.Count + extra.Count);
-            origin = new int[ts.Count + extra.Count];
+            // (The merged lists are kept from one measure to the next on a thread, up to KeptSamples: made anew for
+            // every edge they are the large objects of the measure)
+            int merged = ts.Count + extra.Count;
+            mt = Kept(ref t_times, merged);
+            md = Kept(ref t_values, merged);
+            origin = t_origin is { } kept && kept.Length >= merged ? kept : new int[merged];
+            t_origin = null;
             int i = 0, j = 0;
             while (i < ts.Count || j < extra.Count)
             {
@@ -468,7 +660,7 @@ internal static class SameParameterDeviation
         // chance, to the first sample that says more. Not refined again: a bracket that is the very one the base pass
         // refined, or one inside the base pass's in which that refinement itself ended (a kink's own peak between the two
         // samples a hair either side of it: the golden section that came down to the kink has searched there already)
-        int spanAt = 0, endedAt = 0;
+        int spanAt = 0, endedAt = 0, provedAt = 0;
         for (int i = 0; i < md.Count; i++)
         {
             if (md[i] <= NegligiblePeak || (i > 0 && md[i - 1] > md[i]) || (i + 1 < md.Count && md[i + 1] > md[i]))
@@ -502,6 +694,18 @@ internal static class SameParameterDeviation
                     continue;
                 }
             }
+            // Nor a bracket that lies in pieces proved: nothing in them passes the largest already found on them
+            if (proved is not null)
+            {
+                while (provedAt < proved.Count && proved[provedAt].To < mt[before])
+                {
+                    provedAt++;
+                }
+                if (provedAt < proved.Count && proved[provedAt].From <= mt[before] && proved[provedAt].To >= mt[after])
+                {
+                    continue;
+                }
+            }
             run.Work += RefineSteps + 2;
             if (run.Work > MaxWork)
             {
@@ -521,8 +725,46 @@ internal static class SameParameterDeviation
                 at = found;
             }
         }
+        if (origin is not null && origin.Length <= KeptSamples)
+        {
+            (t_times, t_values, t_origin) = (mt, md, origin);
+        }
+        t_last = new WorkDone(baseDistances, baseLocations, run.Distances - baseDistances, run.Locations - baseLocations, run.Locals, run.Arithmetic,
+                              run.Pieces, run.Proved);
         return best;
     }
+
+    /// <summary>The work of a measure: the distances its base pass evaluated and the points of the curve on the surface it
+    /// placed besides, the same of its supplement, and the supplement's steps of arithmetic on pieces' polynomials.</summary>
+    internal readonly record struct WorkDone(long BaseDistances, long BaseLocations, long Distances, long Locations, long Locals, long Arithmetic,
+                                             long Pieces, long Proved);
+
+    [ThreadStatic]
+    private static WorkDone t_last;
+
+    // The merged samples' lists of the last measure on this thread, where no longer than this
+    private const int KeptSamples = 1 << 17;
+
+    [ThreadStatic]
+    private static List<double>? t_times, t_values;
+
+    [ThreadStatic]
+    private static int[]? t_origin;
+
+    private static List<double> Kept(ref List<double>? kept, int capacity)
+    {
+        List<double> list = kept ?? new List<double>(capacity);
+        kept = null;
+        list.Clear();
+        if (list.Capacity < capacity)
+        {
+            list.Capacity = capacity;
+        }
+        return list;
+    }
+
+    /// <summary>The work of the last measure made on this thread that came to a figure (for the tests that hold its cost).</summary>
+    internal static WorkDone LastWork => t_last;
 
     // The samples the supplement may add to one measure in the pieces between crossings (a piece takes up to
     // 2 x degree + 5, at most 67), and the evaluations it may spend in all (every sample of its own, those beside kinks
@@ -534,6 +776,1213 @@ internal static class SameParameterDeviation
     // machine
     private const int MaxSamples = 1 << 20;
     private const long MaxWork = 1L << 24;
+
+    // Kerf (decision 99803): the distance on a piece as a polynomial. Where the 3D curve and the curve on the surface are
+    // polynomial splines (a line, a Bézier or B-spline curve, not rational) and the surface a polynomial one (a plane, a
+    // Bézier or B-spline surface, not rational), every knot of the three among the breaks and lines the pieces are cut at,
+    // the difference C(t) - S(c(t)) on a piece is a vector polynomial in t of degree at most
+    // max(the 3D curve's, the curve on the surface's x (the surface's in u + in v)). That many points and one determine
+    // it; they are taken at the Chebyshev points of the piece (its ends among them), where the interpolant's rounding is
+    // within a small multiple (the Lebesgue constant, under 4) of the points' own. The largest distance on the piece is
+    // then found on the polynomial, with bounds that hold: the sum of its Chebyshev coefficients' lengths bounds it
+    // everywhere, and on an interval the larger end plus its second derivative's bound times the width squared over 8. A
+    // piece whose bound is within what is found already is left; else it is halved where its bound passes that, until
+    // the bound comes within 1e-12 of the largest value met. So the figure of a piece is its true largest distance less
+    // at most that and the rounding of its points, which no sample of the piece and no refinement in it can pass by more.
+    // One more point, off the Chebyshev ones, is evaluated and held against the polynomial: a piece that isn't the
+    // polynomial it should be (an adaptor that says less than it does) is sampled as before
+    // Kerf (decision 99803): a piece's largest distance bounded from three of its points, or five. Where each curve is one
+    // polynomial on the piece (a line, or one span of a Bezier or B-spline curve that isn't rational) and the curve on the
+    // surface stays in one span each way of a polynomial surface there (a plane, or a Bezier or B-spline surface that
+    // isn't rational), the vector from the surface's point to the curve's is three times differentiable on the piece, and
+    // lies no further from the parabola through its values at the piece's two ends and middle than the largest size of its
+    // third derivative times |(t - start)(t - middle)(t - end)| / 6, which is at most half-width cubed times 2 / (3 sqrt 3)
+    // / 6. The parabola itself is no longer than the longer of its two ends and half the size of its second difference.
+    // The third derivative's size is bounded by the chain rule, each term at its largest: a derivative of a spline on a
+    // span is a mean of that derivative's control points for the span, so none is larger than the largest of them. What
+    // is read from the control points is checked against the curves themselves at the piece's middle, and where they
+    // differ, or the piece isn't proved to stay in one span, nothing is claimed
+    private sealed class Bounded
+    {
+        public enum Outcome { Proved, Unsettled, NotFinite }
+
+        private const int MaxDegree = 25;
+        private const int MaxCells = 1 << 14;
+
+        // max |(x + 1) x (x - 1)| on [-1, 1], over 3!
+        private const double Remainder = 0.38490017945975050 / 6.0;
+
+        private sealed class Cell
+        {
+            public double ULow, UHigh, VLow, VHigh, Size;
+            public double U, V, UU, UV, VV, UUU, UUV, UVV, VVV;
+            public double[] Poles = [], KnotsU = [], KnotsV = [];
+        }
+
+        private readonly CurveAdaptorBase _curve;
+        private readonly Curve2DAdaptorBase _on;
+        private readonly SurfaceAdaptorBase _surface;
+        private readonly double _low, _high;
+
+        // The curve: its poles and knots (each repeated as often as it counts), or none of either for a line
+        private readonly NCollection_Array1<Point3D>? _poles3;
+        private readonly double[]? _flat3;
+        private readonly int _degree3;
+        private double _from3 = double.NaN, _to3 = double.NaN, _third3, _size3;
+        private readonly double[] _local3, _knots3, _work3;
+
+        // The curve on the surface, likewise; a line's two speeds
+        private readonly NCollection_Array1<Point2D>? _poles2;
+        private readonly double[]? _flat2;
+        private readonly int _degree2;
+        private double _from2 = double.NaN, _to2 = double.NaN, _size2;
+        private readonly double[] _local2, _knots2, _work2;
+        private double _u1, _u2, _u3, _v1, _v2, _v3;
+        private bool _uOneWay, _vOneWay;
+
+        // The surface: its poles and knots, or none for a plane
+        private readonly NCollection_Array2<Point3D>? _net;
+        private readonly double[]? _flatU, _flatV;
+        private readonly int _degreeU, _degreeV;
+        private readonly bool _periodicU, _periodicV;
+        private readonly Dictionary<(int U, int V), Cell>? _cells;
+        private readonly double[] _workA, _workB;
+        private readonly double _planeU, _planeV;
+
+        private Bounded(CurveAdaptorBase curve, Curve2DAdaptorBase on, SurfaceAdaptorBase surface,
+                        NCollection_Array1<Point3D>? poles3, double[]? flat3, int degree3,
+                        NCollection_Array1<Point2D>? poles2, double[]? flat2, int degree2, double lineU, double lineV,
+                        NCollection_Array2<Point3D>? net, double[]? flatU, double[]? flatV, int degreeU, int degreeV, bool periodicU, bool periodicV,
+                        double planeU, double planeV)
+        {
+            _curve = curve;
+            _on = on;
+            _surface = surface;
+            _low = Math.Min(on.FirstParameter(), on.LastParameter());
+            _high = Math.Max(on.FirstParameter(), on.LastParameter());
+            _poles3 = poles3;
+            _flat3 = flat3;
+            _degree3 = degree3;
+            _local3 = new double[(degree3 + 1) * 3];
+            _work3 = new double[(degree3 + 1) * 3];
+            _knots3 = new double[Math.Max(2 * degree3, 1)];
+            _poles2 = poles2;
+            _flat2 = flat2;
+            _degree2 = degree2;
+            _local2 = new double[(degree2 + 1) * 2];
+            _work2 = new double[(degree2 + 1) * 2];
+            _knots2 = new double[Math.Max(2 * degree2, 1)];
+            if (poles2 is null)
+            {
+                _u1 = Math.Abs(lineU);
+                _v1 = Math.Abs(lineV);
+                _uOneWay = _vOneWay = true;
+            }
+            _net = net;
+            _flatU = flatU;
+            _flatV = flatV;
+            _degreeU = degreeU;
+            _degreeV = degreeV;
+            _periodicU = periodicU;
+            _periodicV = periodicV;
+            _planeU = planeU;
+            _planeV = planeV;
+            _workA = new double[(degreeU + 1) * (degreeV + 1) * 3];
+            _workB = new double[(degreeU + 1) * (degreeV + 1) * 3];
+            _cells = net is null ? null : [];
+        }
+
+        // The bounds of this measure, or null where the curves or the surface aren't of the kinds bounded
+        public static Bounded? For(CurveAdaptorBase curve, Curve2DAdaptorBase onSurface, SurfaceAdaptorBase surface, double first, double last)
+        {
+            try
+            {
+                // Only the adaptors that read their geometry at the parameter given: one that offsets or moves it has
+                // other control points than its curve's
+                if (((object)curve).GetType() != typeof(CurveAdaptor) || ((object)onSurface).GetType() != typeof(CurveAdaptor2D)
+                    || ((object)surface).GetType() != typeof(SurfaceAdaptor))
+                {
+                    return null;
+                }
+                // The curve on the surface is read at t itself only inside its own range
+                if (!(Math.Min(onSurface.FirstParameter(), onSurface.LastParameter()) <= first && Math.Max(onSurface.FirstParameter(), onSurface.LastParameter()) >= last))
+                {
+                    return null;
+                }
+                NCollection_Array1<Point3D>? poles3 = null;
+                double[]? flat3 = null;
+                int degree3 = 0;
+                switch (curve.GetType())
+                {
+                    case CurveKind.Line:
+                        break;
+                    case CurveKind.BezierCurve when !curve.IsRational:
+                        BezierCurve3D bezier3 = curve.Bezier();
+                        poles3 = bezier3.InternalPoles();
+                        degree3 = poles3.Length() - 1;
+                        flat3 = Ends(degree3);
+                        break;
+                    case CurveKind.BSplineCurve when !curve.IsRational && !curve.IsPeriodic:
+                        BSplineCurve3D spline3 = curve.BSpline();
+                        if (!Continuous(spline3.InternalMultiplicities(), spline3.Degree, false))
+                        {
+                            return null;
+                        }
+                        poles3 = spline3.InternalPoles();
+                        degree3 = spline3.Degree;
+                        flat3 = Copy(spline3.InternalKnotSequence());
+                        break;
+                    default:
+                        return null;
+                }
+                NCollection_Array1<Point2D>? poles2 = null;
+                double[]? flat2 = null;
+                int degree2 = 0;
+                double lineU = 0.0, lineV = 0.0;
+                switch (onSurface.GetType())
+                {
+                    case CurveKind.Line:
+                        onSurface.D1(first, out _, out Vector2D along);
+                        lineU = along.X;
+                        lineV = along.Y;
+                        break;
+                    case CurveKind.BezierCurve when !onSurface.IsRational:
+                        BezierCurve2D bezier2 = onSurface.Bezier();
+                        poles2 = bezier2.InternalPoles();
+                        degree2 = poles2.Length() - 1;
+                        flat2 = Ends(degree2);
+                        break;
+                    case CurveKind.BSplineCurve when !onSurface.IsRational && !onSurface.IsPeriodic:
+                        BSplineCurve2D spline2 = onSurface.BSpline();
+                        if (!Continuous(spline2.InternalMultiplicities(), spline2.Degree, false))
+                        {
+                            return null;
+                        }
+                        poles2 = spline2.InternalPoles();
+                        degree2 = spline2.Degree;
+                        flat2 = Copy(spline2.InternalKnotSequence());
+                        break;
+                    default:
+                        return null;
+                }
+                NCollection_Array2<Point3D>? net = null;
+                double[]? flatU = null, flatV = null;
+                int degreeU = 0, degreeV = 0;
+                bool periodicU = false, periodicV = false;
+                double planeU = 0.0, planeV = 0.0;
+                switch (surface.GetType())
+                {
+                    case SurfaceKind.Plane:
+                        surface.D1(0.0, 0.0, out _, out Vector3D alongU, out Vector3D alongV);
+                        planeU = alongU.Magnitude;
+                        planeV = alongV.Magnitude;
+                        break;
+                    case SurfaceKind.BezierSurface when !surface.IsURational && !surface.IsVRational:
+                        net = surface.Bezier().InternalPoles();
+                        degreeU = net.ColLength() - 1;
+                        degreeV = net.RowLength() - 1;
+                        flatU = Ends(degreeU);
+                        flatV = Ends(degreeV);
+                        break;
+                    case SurfaceKind.BSplineSurface when !surface.IsURational && !surface.IsVRational:
+                        BSplineSurface spline = surface.BSpline();
+                        periodicU = spline.IsUPeriodic;
+                        periodicV = spline.IsVPeriodic;
+                        if (!Continuous(spline.InternalUMultiplicities(), spline.UDegree, periodicU)
+                            || !Continuous(spline.InternalVMultiplicities(), spline.VDegree, periodicV))
+                        {
+                            return null;
+                        }
+                        net = spline.InternalPoles();
+                        degreeU = spline.UDegree;
+                        degreeV = spline.VDegree;
+                        flatU = Copy(spline.InternalUKnotSequence());
+                        flatV = Copy(spline.InternalVKnotSequence());
+                        break;
+                    default:
+                        return null;
+                }
+                if (degree3 > MaxDegree || degree2 > MaxDegree || degreeU > MaxDegree || degreeV > MaxDegree
+                    || (poles3 is not null && degree3 < 1) || (poles2 is not null && degree2 < 1) || (net is not null && (degreeU < 1 || degreeV < 1)))
+                {
+                    return null;
+                }
+                return new Bounded(curve, onSurface, surface, poles3, flat3, degree3, poles2, flat2, degree2, lineU, lineV,
+                                   net, flatU, flatV, degreeU, degreeV, periodicU, periodicV, planeU, planeV);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                return null;
+            }
+        }
+
+        // A Bezier's knots: 0 and 1, each one more time than the degree
+        private static double[] Ends(int degree)
+        {
+            double[] flat = new double[2 * degree + 2];
+            Array.Fill(flat, 1.0, degree + 1, degree + 1);
+            return flat;
+        }
+
+        private static double[] Copy(NCollection_Array1<double> knots)
+        {
+            double[] flat = new double[knots.Length()];
+            for (int i = 0; i < flat.Length; i++)
+            {
+                flat[i] = knots.Value(knots.Lower() + i);
+            }
+            return flat;
+        }
+
+        // Whether the spline is in one piece: no knot inside it (and none at all of a periodic one) counts more times
+        // than the degree
+        private static bool Continuous(NCollection_Array1<int> multiplicities, int degree, bool periodic)
+        {
+            for (int i = multiplicities.Lower() + (periodic ? 0 : 1); i <= multiplicities.Upper() - (periodic ? 0 : 1); i++)
+            {
+                if (multiplicities.Value(i) > degree)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        // The span of the knots a parameter lies in (the last one whose start isn't past it, and that has a width), or -1
+        private static int SpanOf(double[] flat, int degree, double t)
+        {
+            int low = degree, high = flat.Length - degree - 1;
+            if (!(high > low && t >= flat[low] && t <= flat[high]))
+            {
+                return -1;
+            }
+            int a = low, b = high - 1;
+            while (a < b)
+            {
+                int m = (a + b + 1) >> 1;
+                if (flat[m] <= t)
+                {
+                    a = m;
+                }
+                else
+                {
+                    b = m - 1;
+                }
+            }
+            while (a > low && !(flat[a + 1] > flat[a]))
+            {
+                a--;
+            }
+            return flat[a + 1] > flat[a] ? a : -1;
+        }
+
+        // The control points of the next derivative along a curve's span, in place: level (from 1) the derivative made,
+        // the points count from that level up
+        private static void Derive(double[] points, int dim, int degree, double[] knots, int level)
+        {
+            for (int j = degree; j >= level; j--)
+            {
+                double factor = (degree - level + 1) / (knots[j + degree - level] - knots[j - 1]);
+                for (int c = 0; c < dim; c++)
+                {
+                    points[j * dim + c] = (points[j * dim + c] - points[(j - 1) * dim + c]) * factor;
+                }
+            }
+        }
+
+        // The B-spline functions of a span that aren't zero there, at a parameter of it: one a local pole, from the span's
+        // local knots (Cox and de Boor's recurrence)
+        private static void Basis(double[] knots, int degree, double t, Span<double> basis)
+        {
+            Span<double> left = stackalloc double[degree + 1], right = stackalloc double[degree + 1];
+            basis[0] = 1.0;
+            for (int j = 1; j <= degree; j++)
+            {
+                left[j] = t - knots[degree - j];
+                right[j] = knots[degree - 1 + j] - t;
+                double saved = 0.0;
+                for (int r = 0; r < j; r++)
+                {
+                    double share = basis[r] / (right[r + 1] + left[j - r]);
+                    basis[r] = saved + right[r + 1] * share;
+                    saved = left[j - r] * share;
+                }
+                basis[j] = saved;
+            }
+        }
+
+        // A point of the curve's span at hand from its local poles
+        private void CurveAt(double t, out double x, out double y, out double z)
+        {
+            int p = _degree3;
+            Span<double> basis = stackalloc double[p + 1];
+            Basis(_knots3, p, t, basis);
+            x = y = z = 0.0;
+            for (int j = 0; j <= p; j++)
+            {
+                x += basis[j] * _local3[3 * j];
+                y += basis[j] * _local3[3 * j + 1];
+                z += basis[j] * _local3[3 * j + 2];
+            }
+        }
+
+        // A point of the span at hand of the curve on the surface from its local poles
+        private void OnAt(double t, out double u, out double v)
+        {
+            int p = _degree2;
+            Span<double> basis = stackalloc double[p + 1];
+            Basis(_knots2, p, t, basis);
+            u = v = 0.0;
+            for (int j = 0; j <= p; j++)
+            {
+                u += basis[j] * _local2[2 * j];
+                v += basis[j] * _local2[2 * j + 1];
+            }
+        }
+
+        // The curve's span the piece lies in, and the largest size of its third derivative there; false where the piece
+        // isn't in one span, or the span read from the poles isn't the curve's at the middle
+        private bool Curve(double start, double middle, double end, in Point3D atMiddle)
+        {
+            if (_poles3 is null)
+            {
+                return true;
+            }
+            int p = _degree3;
+            if (!(start >= _from3 && end <= _to3))
+            {
+                _from3 = _to3 = double.NaN;
+                int a = SpanOf(_flat3!, p, middle);
+                if (a < 0 || !(start >= _flat3![a] && end <= _flat3[a + 1]))
+                {
+                    return false;
+                }
+                Array.Copy(_flat3, a - p + 1, _knots3, 0, 2 * p);
+                double size = 0.0;
+                for (int j = 0; j <= p; j++)
+                {
+                    Point3D pole = _poles3.Value(_poles3.Lower() + a - p + j);
+                    _local3[3 * j] = pole.X;
+                    _local3[3 * j + 1] = pole.Y;
+                    _local3[3 * j + 2] = pole.Z;
+                    size = Math.Max(size, Math.Abs(pole.X) + Math.Abs(pole.Y) + Math.Abs(pole.Z));
+                }
+                double third = 0.0;
+                if (p >= 3)
+                {
+                    Array.Copy(_local3, _work3, (p + 1) * 3);
+                    Derive(_work3, 3, p, _knots3, 1);
+                    Derive(_work3, 3, p, _knots3, 2);
+                    Derive(_work3, 3, p, _knots3, 3);
+                    for (int j = 3; j <= p; j++)
+                    {
+                        third = Math.Max(third, _work3[3 * j] * _work3[3 * j] + _work3[3 * j + 1] * _work3[3 * j + 1] + _work3[3 * j + 2] * _work3[3 * j + 2]);
+                    }
+                    third = Math.Sqrt(third);
+                }
+                if (!double.IsFinite(third))
+                {
+                    return false;
+                }
+                _third3 = third;
+                _size3 = size;
+                _from3 = _flat3[a];
+                _to3 = _flat3[a + 1];
+            }
+            CurveAt(middle, out double x, out double y, out double z);
+            return Math.Abs(x - atMiddle.X) + Math.Abs(y - atMiddle.Y) + Math.Abs(z - atMiddle.Z) <= Check * _size3;
+        }
+
+        // How far a point read from the control points may lie from the curve's own, relative to the poles' size: rounding
+        private const double Check = 65536 * 2.220446049250313e-16;
+
+        // The same of the curve on the surface: the largest sizes of its first three derivatives each way, and whether
+        // it runs one way in each
+        private bool On(double start, double middle, double end, in Point2D atMiddle)
+        {
+            if (_poles2 is null)
+            {
+                return true;
+            }
+            int p = _degree2;
+            if (!(start >= _from2 && end <= _to2))
+            {
+                _from2 = _to2 = double.NaN;
+                int a = SpanOf(_flat2!, p, middle);
+                if (a < 0 || !(start >= _flat2![a] && end <= _flat2[a + 1]))
+                {
+                    return false;
+                }
+                Array.Copy(_flat2, a - p + 1, _knots2, 0, 2 * p);
+                double size = 0.0;
+                for (int j = 0; j <= p; j++)
+                {
+                    Point2D pole = _poles2.Value(_poles2.Lower() + a - p + j);
+                    _local2[2 * j] = pole.X;
+                    _local2[2 * j + 1] = pole.Y;
+                    size = Math.Max(size, Math.Abs(pole.X) + Math.Abs(pole.Y));
+                }
+                Array.Copy(_local2, _work2, (p + 1) * 2);
+                Span<double> u = stackalloc double[4], v = stackalloc double[4];
+                u.Clear();
+                v.Clear();
+                bool uUp = true, uDown = true, vUp = true, vDown = true;
+                for (int level = 1; level <= Math.Min(3, p); level++)
+                {
+                    Derive(_work2, 2, p, _knots2, level);
+                    for (int j = level; j <= p; j++)
+                    {
+                        double x = _work2[2 * j], y = _work2[2 * j + 1];
+                        u[level] = Math.Max(u[level], Math.Abs(x));
+                        v[level] = Math.Max(v[level], Math.Abs(y));
+                        if (level == 1)
+                        {
+                            uUp &= x >= 0.0;
+                            uDown &= x <= 0.0;
+                            vUp &= y >= 0.0;
+                            vDown &= y <= 0.0;
+                        }
+                    }
+                }
+                if (!(double.IsFinite(u[1] + u[2] + u[3] + v[1] + v[2] + v[3])))
+                {
+                    return false;
+                }
+                (_u1, _u2, _u3, _v1, _v2, _v3) = (u[1], u[2], u[3], v[1], v[2], v[3]);
+                _uOneWay = uUp || uDown;
+                _vOneWay = vUp || vDown;
+                _size2 = size;
+                _from2 = _flat2[a];
+                _to2 = _flat2[a + 1];
+            }
+            OnAt(middle, out double atU, out double atV);
+            return Math.Abs(atU - atMiddle.X) + Math.Abs(atV - atMiddle.Y) <= Check * _size2;
+        }
+
+        // The span of the surface one way that a parameter lies in, and how far the parameter is from the knots' own
+        // range (whole periods of a periodic surface); -1 where it lies in none
+        private static int SpanOf(double[] flat, int degree, bool periodic, double value, out double shift)
+        {
+            shift = 0.0;
+            double low = flat[degree], high = flat[flat.Length - degree - 1];
+            if (periodic && (value < low || value >= high))
+            {
+                double period = high - low;
+                shift = Math.Floor((value - low) / period) * period;
+                if (!double.IsFinite(shift))
+                {
+                    return -1;
+                }
+                if (value - shift >= high)
+                {
+                    shift += period;
+                }
+                else if (value - shift < low)
+                {
+                    shift -= period;
+                }
+            }
+            return SpanOf(flat, degree, value - shift);
+        }
+
+        // The next derivative's control points along one way of a net (first: along u), in place
+        private static void Derive(double[] net, int countV, bool alongU, int degree, double[] knots, int level, int fromU, int toU, int fromV, int toV)
+        {
+            if (alongU)
+            {
+                for (int i = degree; i >= level; i--)
+                {
+                    double factor = (degree - level + 1) / (knots[i + degree - level] - knots[i - 1]);
+                    for (int j = fromV; j <= toV; j++)
+                    {
+                        int at = (i * countV + j) * 3, before = ((i - 1) * countV + j) * 3;
+                        net[at] = (net[at] - net[before]) * factor;
+                        net[at + 1] = (net[at + 1] - net[before + 1]) * factor;
+                        net[at + 2] = (net[at + 2] - net[before + 2]) * factor;
+                    }
+                }
+                return;
+            }
+            for (int j = degree; j >= level; j--)
+            {
+                double factor = (degree - level + 1) / (knots[j + degree - level] - knots[j - 1]);
+                for (int i = fromU; i <= toU; i++)
+                {
+                    int at = (i * countV + j) * 3, before = at - 3;
+                    net[at] = (net[at] - net[before]) * factor;
+                    net[at + 1] = (net[at + 1] - net[before + 1]) * factor;
+                    net[at + 2] = (net[at + 2] - net[before + 2]) * factor;
+                }
+            }
+        }
+
+        private static double Largest(double[] net, int countV, int fromU, int toU, int fromV, int toV)
+        {
+            double largest = 0.0;
+            for (int i = fromU; i <= toU; i++)
+            {
+                for (int j = fromV; j <= toV; j++)
+                {
+                    int at = (i * countV + j) * 3;
+                    largest = Math.Max(largest, net[at] * net[at] + net[at + 1] * net[at + 1] + net[at + 2] * net[at + 2]);
+                }
+            }
+            return Math.Sqrt(largest);
+        }
+
+        // The surface's span (each way) at a point of it, with the largest sizes of its partial derivatives to the third
+        // there; null where the point lies in none
+        private Cell? CellAt(double u, double v, out double shiftU, out double shiftV)
+        {
+            shiftV = 0.0;
+            int a = SpanOf(_flatU!, _degreeU, _periodicU, u, out shiftU);
+            if (a < 0)
+            {
+                return null;
+            }
+            int b = SpanOf(_flatV!, _degreeV, _periodicV, v, out shiftV);
+            if (b < 0)
+            {
+                return null;
+            }
+            if (_cells!.TryGetValue((a, b), out Cell? cell))
+            {
+                return cell;
+            }
+            if (_cells.Count >= MaxCells)
+            {
+                _cells.Clear();
+            }
+            int p = _degreeU, q = _degreeV, countV = q + 1;
+            cell = new Cell
+            {
+                ULow = _flatU![a], UHigh = _flatU[a + 1], VLow = _flatV![b], VHigh = _flatV[b + 1],
+                Poles = new double[(p + 1) * countV * 3], KnotsU = new double[2 * p], KnotsV = new double[2 * q],
+            };
+            Array.Copy(_flatU, a - p + 1, cell.KnotsU, 0, 2 * p);
+            Array.Copy(_flatV, b - q + 1, cell.KnotsV, 0, 2 * q);
+            int rows = _net!.ColLength(), columns = _net.RowLength();
+            double size = 0.0;
+            for (int i = 0; i <= p; i++)
+            {
+                int row = a - p + i;
+                row = _periodicU ? (row % rows + rows) % rows : row;
+                for (int j = 0; j <= q; j++)
+                {
+                    int column = b - q + j;
+                    column = _periodicV ? (column % columns + columns) % columns : column;
+                    if (row < 0 || row >= rows || column < 0 || column >= columns)
+                    {
+                        return null;
+                    }
+                    Point3D pole = _net.Value(_net.LowerRow() + row, _net.LowerCol() + column);
+                    int at = (i * countV + j) * 3;
+                    cell.Poles[at] = pole.X;
+                    cell.Poles[at + 1] = pole.Y;
+                    cell.Poles[at + 2] = pole.Z;
+                    size = Math.Max(size, Math.Abs(pole.X) + Math.Abs(pole.Y) + Math.Abs(pole.Z));
+                }
+            }
+            cell.Size = size;
+            double[] one = _workA, other = _workB;
+            int count = (p + 1) * countV * 3;
+            // Along v alone
+            Array.Copy(cell.Poles, other, count);
+            Derive(other, countV, false, q, cell.KnotsV, 1, 0, p, 0, q);
+            cell.V = Largest(other, countV, 0, p, 1, q);
+            if (q >= 2)
+            {
+                Derive(other, countV, false, q, cell.KnotsV, 2, 0, p, 0, q);
+                cell.VV = Largest(other, countV, 0, p, 2, q);
+            }
+            if (q >= 3)
+            {
+                Derive(other, countV, false, q, cell.KnotsV, 3, 0, p, 0, q);
+                cell.VVV = Largest(other, countV, 0, p, 3, q);
+            }
+            // Once along u, then along v
+            Array.Copy(cell.Poles, one, count);
+            Derive(one, countV, true, p, cell.KnotsU, 1, 0, p, 0, q);
+            cell.U = Largest(one, countV, 1, p, 0, q);
+            Array.Copy(one, other, count);
+            Derive(other, countV, false, q, cell.KnotsV, 1, 1, p, 0, q);
+            cell.UV = Largest(other, countV, 1, p, 1, q);
+            if (q >= 2)
+            {
+                Derive(other, countV, false, q, cell.KnotsV, 2, 1, p, 0, q);
+                cell.UVV = Largest(other, countV, 1, p, 2, q);
+            }
+            if (p >= 2)
+            {
+                // Twice along u, then along v
+                Derive(one, countV, true, p, cell.KnotsU, 2, 0, p, 0, q);
+                cell.UU = Largest(one, countV, 2, p, 0, q);
+                Array.Copy(one, other, count);
+                Derive(other, countV, false, q, cell.KnotsV, 1, 2, p, 0, q);
+                cell.UUV = Largest(other, countV, 2, p, 1, q);
+            }
+            if (p >= 3)
+            {
+                Derive(one, countV, true, p, cell.KnotsU, 3, 0, p, 0, q);
+                cell.UUU = Largest(one, countV, 3, p, 0, q);
+            }
+            if (!double.IsFinite(cell.U + cell.V + cell.UU + cell.UV + cell.VV + cell.UUU + cell.UUV + cell.UVV + cell.VVV))
+            {
+                return null;
+            }
+            _cells[(a, b)] = cell;
+            return cell;
+        }
+
+        // The surface's point in a span from the span's poles
+        private void SurfaceAt(Cell cell, double u, double v, out double x, out double y, out double z)
+        {
+            int p = _degreeU, q = _degreeV, countV = q + 1;
+            Span<double> basisU = stackalloc double[p + 1], basisV = stackalloc double[q + 1];
+            Basis(cell.KnotsU, p, u, basisU);
+            Basis(cell.KnotsV, q, v, basisV);
+            x = y = z = 0.0;
+            double[] poles = cell.Poles;
+            for (int i = 0; i <= p; i++)
+            {
+                double rowX = 0.0, rowY = 0.0, rowZ = 0.0;
+                int at = i * countV * 3;
+                for (int j = 0; j <= q; j++, at += 3)
+                {
+                    rowX += basisV[j] * poles[at];
+                    rowY += basisV[j] * poles[at + 1];
+                    rowZ += basisV[j] * poles[at + 2];
+                }
+                x += basisU[i] * rowX;
+                y += basisU[i] * rowY;
+                z += basisU[i] * rowZ;
+            }
+        }
+
+        // Whether the curve on the surface stays between two knots one way over the piece: it runs one way there and is
+        // between them at both ends, or can't reach either from its middle at its largest speed
+        private static bool Stays(double low, double high, double start, double middle, double end, bool oneWay, double speed, double half)
+            => (oneWay && start >= low && start <= high && end >= low && end <= high && middle >= low && middle <= high)
+               || (middle - speed * half >= low && middle + speed * half <= high);
+
+        // The piece at hand, once its spans are known (and the curve on the surface proved to stay in the surface's): the
+        // points of it can then be read from the spans' poles
+        private bool _ready;
+        private double _readyStart, _readyEnd, _shiftU, _shiftV, _size;
+        private Cell? _cell;
+
+        /// <summary>Whether the points of the piece can be read from its spans' poles (<see cref="Local"/>).</summary>
+        public bool Ready(double start, double end) => _ready && start == _readyStart && end == _readyEnd;
+
+        /// <summary>The size of the poles the piece at hand is read from (for the rounding of its points).</summary>
+        public double Size => _size;
+
+        /// <summary>
+        /// The vector from the surface's point to the curve's at a parameter of the piece at hand, read from the poles of
+        /// its spans (but for rounding the curves' own, as the piece's middle was checked to be); false where it isn't
+        /// finite.
+        /// </summary>
+        public bool Local(Run run, double t, out double x, out double y, out double z, out double u, out double v)
+        {
+            run.Locals++;
+            double px, py, pz, qx, qy, qz;
+            if (_poles3 is null)
+            {
+                Point3D p = _curve.Value(t);
+                (px, py, pz) = (p.X, p.Y, p.Z);
+            }
+            else
+            {
+                CurveAt(t, out px, out py, out pz);
+            }
+            if (_poles2 is null)
+            {
+                Point2D c = _on.Value(Math.Clamp(t, _low, _high));
+                (u, v) = (c.X, c.Y);
+            }
+            else
+            {
+                OnAt(t, out u, out v);
+            }
+            if (_cell is null)
+            {
+                Point3D q = _surface.Value(u, v);
+                (qx, qy, qz) = (q.X, q.Y, q.Z);
+            }
+            else
+            {
+                SurfaceAt(_cell, u - _shiftU, v - _shiftV, out qx, out qy, out qz);
+            }
+            x = px - qx;
+            y = py - qy;
+            z = pz - qz;
+            return double.IsFinite(x) && double.IsFinite(y) && double.IsFinite(z) && double.IsFinite(u) && double.IsFinite(v);
+        }
+
+        /// <summary>
+        /// Whether no point of the piece [start, end] lies further than the larger of best and largest (the distance at the
+        /// piece's middle, the curves' own), but for the rounding of the points.
+        /// </summary>
+        public Outcome Settles(Run run, double start, double end, double best, out double largest, out double where)
+        {
+            _ready = false;
+            largest = 0.0;
+            double middle = 0.5 * (start + end), half = 0.5 * (end - start);
+            where = middle;
+            if (!(half > 0.0 && middle > start && middle < end))
+            {
+                return Outcome.Unsettled;
+            }
+            Span<double> d = stackalloc double[15], length = stackalloc double[5], us = stackalloc double[3], vs = stackalloc double[3];
+            // The middle from the curves themselves
+            run.Distances++;
+            Point3D curveMiddle = _curve.Value(middle);
+            Point2D onMiddle = _on.Value(Math.Clamp(middle, _low, _high));
+            Point3D surfaceMiddle = _surface.Value(onMiddle.X, onMiddle.Y);
+            d[3] = curveMiddle.X - surfaceMiddle.X;
+            d[4] = curveMiddle.Y - surfaceMiddle.Y;
+            d[5] = curveMiddle.Z - surfaceMiddle.Z;
+            length[1] = Math.Sqrt(d[3] * d[3] + d[4] * d[4] + d[5] * d[5]);
+            if (!double.IsFinite(length[1]) || global::Kerf.Engine.Foundation.Precision.IsInfinite(surfaceMiddle.X)
+                || global::Kerf.Engine.Foundation.Precision.IsInfinite(surfaceMiddle.Y) || global::Kerf.Engine.Foundation.Precision.IsInfinite(surfaceMiddle.Z))
+            {
+                return Outcome.NotFinite;
+            }
+            largest = length[1];
+            (us[1], vs[1]) = (onMiddle.X, onMiddle.Y);
+            if (!Curve(start, middle, end, curveMiddle) || !On(start, middle, end, onMiddle))
+            {
+                return Outcome.Unsettled;
+            }
+            double size = Math.Abs(curveMiddle.X) + Math.Abs(curveMiddle.Y) + Math.Abs(curveMiddle.Z);
+            size = Math.Max(size, _poles3 is null ? 0.0 : _size3);
+            double third = _poles3 is null ? 0.0 : _third3;
+            Cell? cell = null;
+            double shiftU = 0.0, shiftV = 0.0;
+            if (_net is null)
+            {
+                third += _planeU * _u3 + _planeV * _v3;
+            }
+            else
+            {
+                cell = CellAt(us[1], vs[1], out shiftU, out shiftV);
+                if (cell is null)
+                {
+                    return Outcome.Unsettled;
+                }
+                SurfaceAt(cell, us[1] - shiftU, vs[1] - shiftV, out double x, out double y, out double z);
+                if (!(Math.Abs(x - surfaceMiddle.X) + Math.Abs(y - surfaceMiddle.Y) + Math.Abs(z - surfaceMiddle.Z) <= Check * cell.Size))
+                {
+                    return Outcome.Unsettled;
+                }
+                size = Math.Max(size, cell.Size);
+                third += cell.UUU * _u1 * _u1 * _u1 + 3.0 * cell.UUV * _u1 * _u1 * _v1 + 3.0 * cell.UVV * _u1 * _v1 * _v1 + cell.VVV * _v1 * _v1 * _v1
+                         + 3.0 * (cell.UU * _u1 * _u2 + cell.UV * (_u1 * _v2 + _u2 * _v1) + cell.VV * _v1 * _v2) + cell.U * _u3 + cell.V * _v3;
+            }
+            (_cell, _shiftU, _shiftV, _size) = (cell, shiftU, shiftV, size);
+            // The two ends from the poles
+            for (int j = 0; j < 3; j += 2)
+            {
+                if (!Local(run, j == 0 ? start : end, out d[3 * j], out d[3 * j + 1], out d[3 * j + 2], out us[j], out vs[j]))
+                {
+                    return Outcome.Unsettled;
+                }
+                length[j] = Math.Sqrt(d[3 * j] * d[3 * j] + d[3 * j + 1] * d[3 * j + 1] + d[3 * j + 2] * d[3 * j + 2]);
+            }
+            if (cell is not null
+                && (!Stays(cell.ULow, cell.UHigh, us[0] - shiftU, us[1] - shiftU, us[2] - shiftU, _uOneWay, _u1, half)
+                    || !Stays(cell.VLow, cell.VHigh, vs[0] - shiftV, vs[1] - shiftV, vs[2] - shiftV, _vOneWay, _v1, half)))
+            {
+                return Outcome.Unsettled;
+            }
+            (_ready, _readyStart, _readyEnd) = (true, start, end);
+            run.Arithmetic += 64;
+            // Rounding: the points' own (the ends', read from poles of that size), and the bound's arithmetic
+            third *= 1.0 + 1.0e-9;
+            double noise = 16.0 * RoundingSteps * (size + Math.Max(largest, Math.Max(length[0], length[2])));
+            double rest = third * half * half * half * Remainder;
+            if (!double.IsFinite(rest))
+            {
+                return Outcome.Unsettled;
+            }
+            double reach = Math.Max(best, largest);
+            double whole = Parabola(d, 0, 1, 2);
+            if (whole + rest + noise <= reach)
+            {
+                return Outcome.Proved;
+            }
+            // Its two halves, each from its own middle, where that looks to be enough
+            if (!(Math.Max(largest, Math.Max(length[0], length[2])) + 0.25 * (whole - Math.Max(length[0], length[2])) + 0.125 * rest + noise <= reach))
+            {
+                return Outcome.Unsettled;
+            }
+            for (int j = 3; j < 5; j++)
+            {
+                if (!Local(run, j == 3 ? 0.5 * (start + middle) : 0.5 * (middle + end), out d[3 * j], out d[3 * j + 1], out d[3 * j + 2], out _, out _))
+                {
+                    return Outcome.Unsettled;
+                }
+            }
+            return Parabola(d, 0, 3, 1) + 0.125 * rest + noise <= reach && Parabola(d, 1, 4, 2) + 0.125 * rest + noise <= reach
+                ? Outcome.Proved : Outcome.Unsettled;
+        }
+
+        // No point of the parabola through three vectors (at -1, 0 and 1: the vectors numbered low, middle and high of d)
+        // is longer than this. Its squared length is a polynomial of degree 4, which is no larger on [0, 1] or on [-1, 0]
+        // than the largest of its five Bernstein coefficients there
+        private static double Parabola(ReadOnlySpan<double> d, int low, int middle, int high)
+        {
+            double c0 = 0.0, c1 = 0.0, c2 = 0.0, c3 = 0.0, c4 = 0.0;
+            for (int c = 0; c < 3; c++)
+            {
+                double m = d[3 * middle + c], b = 0.5 * (d[3 * high + c] - d[3 * low + c]), a = 0.5 * (d[3 * high + c] + d[3 * low + c]) - m;
+                c0 += m * m;
+                c1 += 2.0 * m * b;
+                c2 += b * b + 2.0 * m * a;
+                c3 += 2.0 * b * a;
+                c4 += a * a;
+            }
+            double largest = c0;
+            for (int side = 0; side < 2; side++)
+            {
+                largest = Math.Max(largest, Math.Max(Math.Max(c0 + 0.25 * c1, c0 + 0.5 * c1 + c2 / 6.0),
+                                                     Math.Max(c0 + 0.75 * c1 + 0.5 * c2 + 0.25 * c3, c0 + c1 + c2 + c3 + c4)));
+                c1 = -c1;
+                c3 = -c3;
+            }
+            // The coefficients' own rounding: a few steps of the largest
+            return Math.Sqrt(largest) * (1.0 + 1.0e-12);
+        }
+
+    }
+
+    private sealed class Polynomial
+    {
+        public enum Outcome { Proved, NotPolynomial, NotFinite }
+
+        // The largest degree taken: past it a piece is sampled as before
+        private const int MaxDegree = 128;
+
+        private readonly int _n;
+        private double[] _node = [], _cos = [], _x = [], _y = [], _z = [], _ax = [], _ay = [], _az = [], _weight = [];
+        private readonly double _lebesgue;
+        private readonly List<(double Low, double LowValue, double High, double HighValue)> _stack = [];
+
+        private Polynomial(int degree)
+        {
+            _n = degree;
+            // The Lebesgue constant of the Chebyshev extrema: under (2 / pi) ln(n) + 1
+            _lebesgue = 2.0 / Math.PI * Math.Log(degree) + 1.0;
+        }
+
+        // The points and cosines of the degree, made when the first piece needs them
+        private void Tables()
+        {
+            int degree = _n;
+            _node = new double[degree + 1];
+            _cos = new double[(degree + 1) * (degree + 1)];
+            _weight = new double[degree + 1];
+            for (int j = 0; j <= degree; j++)
+            {
+                _node[j] = Math.Cos(Math.PI * j / degree);
+                _weight[j] = ((j & 1) == 0 ? 1.0 : -1.0) * (j == 0 || j == degree ? 0.5 : 1.0);
+                for (int k = 0; k <= degree; k++)
+                {
+                    _cos[j * (degree + 1) + k] = Math.Cos(Math.PI * ((long)j * k % (2 * degree)) / degree);
+                }
+            }
+            _node[0] = 1.0;
+            _node[degree] = -1.0;
+            _x = new double[degree + 1];
+            _y = new double[degree + 1];
+            _z = new double[degree + 1];
+            _ax = new double[degree + 1];
+            _ay = new double[degree + 1];
+            _az = new double[degree + 1];
+        }
+
+        /// <summary>The points a piece takes: its degree and one.</summary>
+        public int Points => _n + 1;
+
+        // The polynomial pieces of this measure, or null where the distance isn't polynomial between the breaks and lines
+        public static Polynomial? For(CurveAdaptorBase curve, Curve2DAdaptorBase onSurface, SurfaceAdaptorBase surface, double first, double last,
+                                      List<double> breaks, in KnotLines uLines, in KnotLines vLines)
+        {
+            try
+            {
+                int curveDegree;
+                switch (curve.GetType())
+                {
+                    case CurveKind.Line:
+                        curveDegree = 1;
+                        break;
+                    case CurveKind.BezierCurve when !curve.IsRational:
+                        curveDegree = curve.Degree();
+                        break;
+                    case CurveKind.BSplineCurve when !curve.IsRational && !curve.IsPeriodic && Among(curve.BSpline().Knots, first, last, breaks):
+                        curveDegree = curve.Degree();
+                        break;
+                    default:
+                        return null;
+                }
+                // The curve on the surface is read at t itself only inside its own range
+                if (!(Math.Min(onSurface.FirstParameter(), onSurface.LastParameter()) <= first && Math.Max(onSurface.FirstParameter(), onSurface.LastParameter()) >= last))
+                {
+                    return null;
+                }
+                int onDegree;
+                switch (onSurface.GetType())
+                {
+                    case CurveKind.Line:
+                        onDegree = 1;
+                        break;
+                    case CurveKind.BezierCurve when !onSurface.IsRational:
+                        onDegree = onSurface.Degree();
+                        break;
+                    case CurveKind.BSplineCurve when !onSurface.IsRational && !onSurface.IsPeriodic && Among(onSurface.BSpline().Knots, first, last, breaks):
+                        onDegree = onSurface.Degree();
+                        break;
+                    default:
+                        return null;
+                }
+                int surfaceDegree;
+                switch (surface.GetType())
+                {
+                    case SurfaceKind.Plane:
+                        surfaceDegree = 1;
+                        break;
+                    case SurfaceKind.BezierSurface when !surface.IsURational && !surface.IsVRational:
+                        surfaceDegree = surface.UDegree() + surface.VDegree();
+                        break;
+                    case SurfaceKind.BSplineSurface when !surface.IsURational && !surface.IsVRational:
+                        BSplineSurface spline = surface.BSpline();
+                        if (!Lines(spline.UKnots, surface.IsUPeriodic, surface.FirstUParameter(), surface.LastUParameter(), uLines)
+                            || !Lines(spline.VKnots, surface.IsVPeriodic, surface.FirstVParameter(), surface.LastVParameter(), vLines))
+                        {
+                            return null;
+                        }
+                        surfaceDegree = surface.UDegree() + surface.VDegree();
+                        break;
+                    default:
+                        return null;
+                }
+                long degree = Math.Max(curveDegree, (long)onDegree * surfaceDegree);
+                return degree >= 1 && degree <= MaxDegree ? new Polynomial((int)degree) : null;
+            }
+            catch (Exception caught) when (Refusal.IsFailure(caught))
+            {
+                return null;
+            }
+        }
+
+        // Whether every knot strictly inside the range is among the breaks
+        private static bool Among(IReadOnlyList<double> knots, double first, double last, List<double> breaks)
+        {
+            foreach (double knot in knots)
+            {
+                if (knot > first && knot < last && breaks.BinarySearch(knot) < 0)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        // Whether every knot of the surface strictly inside its range in one direction is among the lines, and the lines
+        // recur where the surface does
+        private static bool Lines(IReadOnlyList<double> knots, bool periodic, double first, double last, in KnotLines lines)
+        {
+            if (periodic && !(lines.Period > 0))
+            {
+                return false;
+            }
+            double[] inside = lines.Inside ?? [];
+            foreach (double knot in knots)
+            {
+                if (knot > first && knot < last && Array.BinarySearch(inside, knot) < 0)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        // The largest distance on the piece [start, end], where, and whether it is proved: no point of the piece lies
+        // further than the larger of it and best, but for 1e-12 of it and the rounding of the points
+        public Outcome Largest(Run run, double start, double end, double best, Bounded? local, out double largest, out double where)
+        {
+            int n = _n;
+            if (_node.Length == 0)
+            {
+                Tables();
+            }
+            double middle = 0.5 * (start + end), half = 0.5 * (end - start);
+            largest = 0.0;
+            where = start;
+            double size = 0.0;
+            for (int j = 0; j <= n; j++)
+            {
+                run.Tick();
+                double t = j == 0 ? end : j == n ? start : middle + half * _node[j];
+                // From the poles of the piece's spans where they are known (the check below is the curves' own)
+                if (local is not null && local.Local(run, t, out _x[j], out _y[j], out _z[j], out _, out _))
+                {
+                    size = Math.Max(size, local.Size);
+                }
+                else
+                {
+                    if (!run.Difference(t, out _x[j], out _y[j], out _z[j], out double pointSize))
+                    {
+                        where = t;
+                        return Outcome.NotFinite;
+                    }
+                    size = Math.Max(size, pointSize);
+                }
+                double d = Math.Sqrt(_x[j] * _x[j] + _y[j] * _y[j] + _z[j] * _z[j]);
+                if (d > largest)
+                {
+                    largest = d;
+                    where = t;
+                }
+            }
+            // The rounding of the polynomial: the points' own (a difference of points of that size), carried by the
+            // interpolation
+            double noise = _lebesgue * RoundingSteps * (size + largest);
+
+            // The check: a point off the Chebyshev ones, by the barycentric formula
+            {
+                const double at = 0.3141592653589793;
+                double sum = 0.0, sx = 0.0, sy = 0.0, sz = 0.0;
+                for (int j = 0; j <= n; j++)
+                {
+                    double w = _weight[j] / (at - _node[j]);
+                    sum += w;
+                    sx += w * _x[j];
+                    sy += w * _y[j];
+                    sz += w * _z[j];
+                }
+                run.Arithmetic += n + 1;
+                double t = middle + half * at;
+                if (!run.Difference(t, out double cx, out double cy, out double cz, out _))
+                {
+                    where = t;
+                    return Outcome.NotFinite;
+                }
+                double ex = sx / sum - cx, ey = sy / sum - cy, ez = sz / sum - cz;
+                double off = Math.Sqrt(ex * ex + ey * ey + ez * ez), d = Math.Sqrt(cx * cx + cy * cy + cz * cz);
+                if (!(off <= 8.0 * noise + 1.0e-11 * largest))
+                {
+                    return Outcome.NotPolynomial;
+                }
+                if (d > largest)
+                {
+                    largest = d;
+                    where = t;
+                }
+            }
+
+            // Within the Lebesgue constant of the points' largest: nothing of the piece passes what is found already
+            if (_lebesgue * largest + noise <= best)
+            {
+                return Outcome.Proved;
+            }
+
+            // The Chebyshev coefficients (the first and last halved), and the bounds they give
+            double all = 0.0, second = 0.0;
+            for (int k = 0; k <= n; k++)
+            {
+                double x = 0.5 * (_x[0] + ((k & 1) == 0 ? _x[n] : -_x[n])), y = 0.5 * (_y[0] + ((k & 1) == 0 ? _y[n] : -_y[n])),
+                       z = 0.5 * (_z[0] + ((k & 1) == 0 ? _z[n] : -_z[n]));
+                int row = k * (n + 1);
+                for (int j = 1; j < n; j++)
+                {
+                    double c = _cos[row + j];
+                    x += c * _x[j];
+                    y += c * _y[j];
+                    z += c * _z[j];
+                }
+                double scale = (k == 0 || k == n ? 1.0 : 2.0) / n;
+                _ax[k] = x * scale;
+                _ay[k] = y * scale;
+                _az[k] = z * scale;
+                double length = Math.Sqrt(_ax[k] * _ax[k] + _ay[k] * _ay[k] + _az[k] * _az[k]);
+                all += length;
+                // |T_k''| is at most k^2 (k^2 - 1) / 3 on [-1, 1]
+                second += length * ((double)k * k * ((double)k * k - 1.0) / 3.0);
+            }
+            run.Arithmetic += (long)(n + 1) * (n + 1);
+            if (all + noise <= best)
+            {
+                return Outcome.Proved;
+            }
+
+            // Halving: an interval is settled where its bound (the larger end and the second derivative's share) is within
+            // the largest met; the polynomial's own values stand for the points'
+            _stack.Clear();
+            double previous = 1.0, previousValue = Math.Sqrt(_x[0] * _x[0] + _y[0] * _y[0] + _z[0] * _z[0]);
+            for (int j = 1; j <= n; j++)
+            {
+                double value = Math.Sqrt(_x[j] * _x[j] + _y[j] * _y[j] + _z[j] * _z[j]);
+                _stack.Add((_node[j], value, previous, previousValue));
+                previous = _node[j];
+                previousValue = value;
+            }
+            int steps = 0;
+            // The largest bound an interval was settled by: no point of the polynomial passes it
+            double ceiling = 0.0;
+            while (_stack.Count > 0)
+            {
+                (double low, double lowValue, double high, double highValue) = _stack[^1];
+                _stack.RemoveAt(_stack.Count - 1);
+                double width = high - low;
+                double reach = Math.Max(Math.Max(largest, best), 0.0);
+                double bound = Math.Max(lowValue, highValue) + second * width * width / 8.0;
+                if (bound <= reach * (1.0 + 1.0e-12) + noise)
+                {
+                    ceiling = Math.Max(ceiling, bound);
+                    continue;
+                }
+                double at = 0.5 * (low + high);
+                if (!(at > low && at < high) || ++steps > 100_000)
+                {
+                    // Not settled within the steps given (a polynomial no bound of this kind closes on): not proved
+                    return Outcome.NotPolynomial;
+                }
+                run.Tick();
+                // Clenshaw's sum
+                double bx1 = 0.0, bx2 = 0.0, by1 = 0.0, by2 = 0.0, bz1 = 0.0, bz2 = 0.0, twice = 2.0 * at;
+                for (int k = n; k >= 1; k--)
+                {
+                    double bx = _ax[k] + twice * bx1 - bx2, by = _ay[k] + twice * by1 - by2, bz = _az[k] + twice * bz1 - bz2;
+                    bx2 = bx1;
+                    bx1 = bx;
+                    by2 = by1;
+                    by1 = by;
+                    bz2 = bz1;
+                    bz1 = bz;
+                }
+                double vx = _ax[0] + at * bx1 - bx2, vy = _ay[0] + at * by1 - by2, vz = _az[0] + at * bz1 - bz2;
+                run.Arithmetic += n;
+                double here = Math.Sqrt(vx * vx + vy * vy + vz * vz);
+                if (here > largest)
+                {
+                    largest = here;
+                    where = middle + half * at;
+                }
+                _stack.Add((low, lowValue, at, here));
+                _stack.Add((at, here, high, highValue));
+            }
+            // What is stated of the piece, where it passes what is found already, is its bound: what the halving settled
+            // it by (within 1e-12 of the largest met, and the rounding) and the rounding of the polynomial against the
+            // curves' own points. So no point of the piece, evaluated however, reads over the measure
+            double stated = Math.Max(ceiling, largest) + 2.0 * noise;
+            if (stated > best)
+            {
+                largest = stated;
+            }
+            return Outcome.Proved;
+        }
+    }
 
     // A crossing the base pass found: the grid step it lies in, and the pair of parameters either side of the line
     private readonly record struct Crossing(int Step, double Low, double High);
@@ -611,6 +2060,9 @@ internal static class SameParameterDeviation
 
         public long Work;
 
+        // The proved pieces in a row (decision 99803)
+        public readonly List<(double Start, double Width, int After, bool Sampled)> Row = [];
+
         public void Tick()
         {
             if ((++_ticks & 255) == 0)
@@ -619,11 +2071,43 @@ internal static class SameParameterDeviation
             }
         }
 
-        public Point2D On(double t) => onSurface.Value(Math.Clamp(t, _low, _high));
+        // The work done (decision 99801): distances evaluated (a point of each curve and of the surface), points of the
+        // curve on the surface alone (the searches for crossings), and steps of arithmetic on a piece's polynomial
+        public long Distances, Locations, Arithmetic, Locals, Pieces, Proved;
 
-        public double DistanceAt(double t, Point2D uv) => SameParameterDeviation.DistanceAt(curve, surface, t, uv);
+        public Point2D On(double t)
+        {
+            Locations++;
+            return onSurface.Value(Math.Clamp(t, _low, _high));
+        }
 
-        public double Distance(double t) => SameParameterDeviation.DistanceAt(curve, surface, t, On(t));
+        public double DistanceAt(double t, Point2D uv)
+        {
+            Distances++;
+            return SameParameterDeviation.DistanceAt(curve, surface, t, uv);
+        }
+
+        public double Distance(double t)
+        {
+            Distances++;
+            return SameParameterDeviation.DistanceAt(curve, surface, t, onSurface.Value(Math.Clamp(t, _low, _high)));
+        }
+
+        // C(t) - S(c(t)) as a vector, and the size of the point (for the rounding of the difference); false where it
+        // isn't finite
+        public bool Difference(double t, out double x, out double y, out double z, out double size)
+        {
+            Distances++;
+            Point3D p = curve.Value(t);
+            Point2D uv = onSurface.Value(Math.Clamp(t, _low, _high));
+            Point3D q = surface.Value(uv.X, uv.Y);
+            x = p.X - q.X;
+            y = p.Y - q.Y;
+            z = p.Z - q.Z;
+            size = Math.Abs(p.X) + Math.Abs(p.Y) + Math.Abs(p.Z);
+            return double.IsFinite(x) && double.IsFinite(y) && double.IsFinite(z) && !global::Kerf.Engine.Foundation.Precision.IsInfinite(q.X)
+                   && !global::Kerf.Engine.Foundation.Precision.IsInfinite(q.Y) && !global::Kerf.Engine.Foundation.Precision.IsInfinite(q.Z);
+        }
 
         public (long U, long V) CellAt(in KnotLines u, in KnotLines v, double t)
         {
@@ -746,7 +2230,14 @@ internal static class SameParameterDeviation
             while (fromCell != toCell && passes-- > 0)
             {
                 Tick();
+                // Kerf (decision 99803): where the curve on the surface is a straight line, the parameter at which it
+                // leaves its cell is known but for rounding, and so is which way each middle of the bisection falls that
+                // lies further from it than the rounding: those middles aren't evaluated. The bisection is the same,
+                // middle for middle, and ends at the same pair, which is evaluated to make sure
+                bool straight = Leaves(uLines, vLines, from, fromCell, to, out double leaves, out double band);
                 double low = from, high = to;
+                bool lowTold = true, highTold = true;
+                (long U, long V) highCell = toCell;
                 for (int i = 0; i < 60 && high - low > 1.0e-15 * Math.Max(Math.Abs(high), 1.0); i++)
                 {
                     double middle = 0.5 * (low + high);
@@ -754,19 +2245,181 @@ internal static class SameParameterDeviation
                     {
                         break;
                     }
-                    if (CellAt(uLines, vLines, middle) == fromCell)
+                    if (straight && middle < leaves - band)
                     {
                         low = middle;
+                        lowTold = false;
+                    }
+                    else if (straight && middle > leaves + band)
+                    {
+                        high = middle;
+                        highTold = false;
                     }
                     else
                     {
-                        high = middle;
+                        (long U, long V) cell = CellAt(uLines, vLines, middle);
+                        if (cell == fromCell)
+                        {
+                            low = middle;
+                            lowTold = true;
+                        }
+                        else
+                        {
+                            high = middle;
+                            highTold = true;
+                            highCell = cell;
+                        }
                     }
+                }
+                if (!highTold)
+                {
+                    highCell = CellAt(uLines, vLines, high);
+                }
+                if ((!highTold && highCell == fromCell) || (!lowTold && CellAt(uLines, vLines, low) != fromCell))
+                {
+                    // Not as foretold: the bisection as it is with every middle evaluated, and no more foretelling
+                    _straight = -1;
+                    low = from;
+                    high = to;
+                    for (int i = 0; i < 60 && high - low > 1.0e-15 * Math.Max(Math.Abs(high), 1.0); i++)
+                    {
+                        double middle = 0.5 * (low + high);
+                        if (middle <= low || middle >= high)
+                        {
+                            break;
+                        }
+                        if (CellAt(uLines, vLines, middle) == fromCell)
+                        {
+                            low = middle;
+                        }
+                        else
+                        {
+                            high = middle;
+                        }
+                    }
+                    highCell = CellAt(uLines, vLines, high);
                 }
                 found.Add((low, high, true));
                 from = high;
-                fromCell = CellAt(uLines, vLines, high);
+                fromCell = highCell;
             }
+        }
+
+        // Whether the curve on the surface is straight between its knots and read at the parameter itself (0 not yet
+        // known, 1 a line, 2 a B-spline of degree 1 that isn't rational, -1 neither); the knots of the second; and, of the
+        // span at hand, its ends, a point and the speeds
+        private int _straight;
+        private NCollection_Array1<double>? _straightKnots;
+        private double _lineFrom = double.NaN, _lineTo = double.NaN, _lineAt, _lineU, _lineV, _speedU, _speedV;
+
+        // Where a straight curve on the surface leaves the cell it is in at from, going to to, and how far from there the
+        // rounding of its points and of the lines may move it; false where it isn't straight from the one to the other or
+        // doesn't leave the cell between the two
+        private bool Leaves(in KnotLines uLines, in KnotLines vLines, double from, (long U, long V) fromCell, double to, out double leaves, out double band)
+        {
+            leaves = band = 0.0;
+            if (_straight < 0)
+            {
+                return false;
+            }
+            if (!(from >= _lineFrom && to <= _lineTo))
+            {
+                try
+                {
+                    if (_straight == 0)
+                    {
+                        _straight = -1;
+                        if (((object)onSurface).GetType() != typeof(CurveAdaptor2D))
+                        {
+                            return false;
+                        }
+                        CurveKind kind = onSurface.GetType();
+                        if (kind == CurveKind.BSplineCurve && !onSurface.IsRational && !onSurface.IsPeriodic && onSurface.Degree() == 1)
+                        {
+                            _straightKnots = onSurface.BSpline().InternalKnots();
+                            _straight = 2;
+                        }
+                        else if (kind == CurveKind.Line)
+                        {
+                            _straight = 1;
+                        }
+                        else
+                        {
+                            return false;
+                        }
+                    }
+                    double spanFrom = double.NegativeInfinity, spanTo = double.PositiveInfinity;
+                    if (_straight == 2)
+                    {
+                        // The span of the knots that holds both
+                        NCollection_Array1<double> knots = _straightKnots!;
+                        int low = knots.Lower(), high = knots.Upper();
+                        if (!(high > low && from >= knots.Value(low) && to <= knots.Value(high)))
+                        {
+                            return false;
+                        }
+                        while (high - low > 1)
+                        {
+                            int middle = (low + high) >> 1;
+                            if (knots.Value(middle) <= from)
+                            {
+                                low = middle;
+                            }
+                            else
+                            {
+                                high = middle;
+                            }
+                        }
+                        (spanFrom, spanTo) = (knots.Value(low), knots.Value(high));
+                        if (!(to <= spanTo && spanTo > spanFrom))
+                        {
+                            return false;
+                        }
+                    }
+                    double at = 0.5 * (from + to);
+                    if (!double.IsFinite(at))
+                    {
+                        return false;
+                    }
+                    Locations++;
+                    onSurface.D1(at, out Point2D point, out Vector2D speed);
+                    if (!double.IsFinite(point.X + point.Y + speed.X + speed.Y))
+                    {
+                        return false;
+                    }
+                    (_lineFrom, _lineTo, _lineAt, _lineU, _lineV, _speedU, _speedV) = (spanFrom, spanTo, at, point.X, point.Y, speed.X, speed.Y);
+                }
+                catch (Exception caught) when (Refusal.IsFailure(caught))
+                {
+                    _straight = -1;
+                    return false;
+                }
+            }
+            if (!(from >= _low && to <= _high) || !uLines.Bounds(fromCell.U, out double lowU, out double highU)
+                || !vLines.Bounds(fromCell.V, out double lowV, out double highV))
+            {
+                return false;
+            }
+            const double rounding = 16 * 2.220446049250313e-16;
+            double span = Math.Max(Math.Max(Math.Abs(from), Math.Abs(to)), Math.Abs(_lineAt));
+            leaves = double.PositiveInfinity;
+            for (int way = 0; way < 2; way++)
+            {
+                double speed = way == 0 ? _speedU : _speedV, here = way == 0 ? _lineU : _lineV;
+                double bound = speed > 0.0 ? (way == 0 ? highU : highV) : (way == 0 ? lowU : lowV);
+                if (speed == 0.0 || double.IsInfinity(bound))
+                {
+                    continue;
+                }
+                double there = _lineAt + (bound - here) / speed;
+                if (!double.IsFinite(there))
+                {
+                    return false;
+                }
+                band = Math.Max(band, rounding * (span + Math.Abs(there) + (Math.Abs(bound) + Math.Abs(here) + Math.Abs(_lineAt * speed)) / Math.Abs(speed)));
+                leaves = Math.Min(leaves, there);
+            }
+            return leaves >= from - band && leaves <= to + band;
         }
     }
 
@@ -854,6 +2507,48 @@ internal static class SameParameterDeviation
         public bool Holds(long cell) => !(period > 0) || (cell >= 2 && cell <= 2L * lines.Length);
 
         public double[]? Inside => inside;
+
+        // The values a cell lies between (the two the same for a line's own cell; infinite where no line bounds it);
+        // false for the cell of no number
+        public bool Bounds(long cell, out double low, out double high)
+        {
+            low = double.NegativeInfinity;
+            high = double.PositiveInfinity;
+            if (lines is null || lines.Length == 0)
+            {
+                return true;
+            }
+            if (cell == Nowhere)
+            {
+                return false;
+            }
+            long count = 2L * lines.Length, turns = period > 0 ? (cell - 1 >= 0 ? (cell - 1) / count : -((count - cell) / count)) : 0;
+            long local = cell - count * turns;
+            if (local < 0 || local > count)
+            {
+                return false;
+            }
+            double shift = turns * period;
+            if ((local & 1) == 1)
+            {
+                low = high = lines[(local - 1) / 2] + shift;
+                return true;
+            }
+            long j = local / 2;
+            if (j >= 1)
+            {
+                low = lines[j - 1] + shift;
+            }
+            if (j < lines.Length)
+            {
+                high = lines[j] + shift;
+            }
+            else if (period > 0)
+            {
+                high = lines[0] + period + shift;
+            }
+            return true;
+        }
 
         // Which span of the lines a value lies in (0 below the first, a line itself a span of its own), counted on
         // through the periods in 64 bits (2 x lines x turns overflowed an int from a million turns of a thousand lines)

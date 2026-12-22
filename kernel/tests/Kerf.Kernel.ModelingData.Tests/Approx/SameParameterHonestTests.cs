@@ -585,6 +585,45 @@ public class SameParameterHonestTests(ITestOutputHelper output)
         Assert.True(over > 50, $"only {over} over the measure before the decision: the cases no longer reach the supplement");
     }
 
+    // Decision 99803: a piece that is proved isn't sampled, and nothing else of the measure changes, so it reads at least
+    // what the measure that sampled every piece read (kept as SameParameterSampledMeasure), bit for bit, on anything: here
+    // on the same 5,400 random cases, and on curves running round a periodic surface
+    [Fact]
+    public void The_measure_is_never_under_the_measure_that_sampled_every_piece()
+    {
+        int under = 0;
+        string worst = "";
+        void Compare(string what, (CurveAdaptor Curve, CurveAdaptor2D OnSurface, SurfaceAdaptor Surface) of)
+        {
+            double sampled = SameParameterSampledMeasure.Of(of.Curve, of.OnSurface, of.Surface, 0, 1);
+            double measured = SameParameterDeviation.Of(of.Curve, of.OnSurface, of.Surface, 0, 1);
+            if (!(measured >= sampled))
+            {
+                under++;
+                worst = $"{what}: {measured:R} under {sampled:R}";
+            }
+        }
+        foreach (int kind in new[] { 0, 1, 2 })
+        {
+            foreach (int degree in new[] { 2, 3, 5, 7, 9 })
+            {
+                foreach (bool c0 in new[] { true, false })
+                {
+                    for (int seed = 17000; seed < 17180; seed++)
+                    {
+                        var of = Random(kind, degree, c0, seed);
+                        Compare($"kind {kind} degree {degree} C0 {c0} seed {seed}", (of.Curve, of.OnSurface, of.Surface));
+                    }
+                }
+            }
+        }
+        foreach ((int lines, double turns) in new[] { (10, 1.0), (10, 100.0), (10, 3000.0), (1000, 1.0), (1000, 30.0), (7, -41.5), (333, 2.71) })
+        {
+            Compare($"{lines} lines, {turns} turns", Turns(lines, turns));
+        }
+        Assert.True(under == 0, $"{under} under the sampled measure, e.g. {worst}");
+    }
+
     // A ruled surface periodic in u with a knot line every 1/lines, heights up to 0.01, and a curve on it running the
     // turns given round it at v = 0.5, against a short 3D line: the distance is the height (but for 1e-6 along x)
     private static (CurveAdaptor Curve, CurveAdaptor2D OnSurface, SurfaceAdaptor Surface) Turns(int lines, double turns)
