@@ -158,7 +158,8 @@ internal static partial class FilletLimits
 
     /// <summary>
     /// A failure if <paramref name="made"/>'s volume differs from <paramref name="solid"/>'s by more than the points within each
-    /// edge's reach of it can hold (a tube of that radius along it, and a ball's worth at its ends); null if not, or if there's no
+    /// edge's reach of it can hold (a tube of that radius along it, and a ball's worth at its ends), or the wrong way: a loss
+    /// is held to the tubes of the edges that aren't concave, a gain to those that aren't convex; null if not, or if there's no
     /// volume to compare: an open shell, or a volume that couldn't be confirmed. One edge whose reach is unbounded (its faces
     /// folded shut) skips the whole check: what changes near it can't be bounded, and leaving it out of the sum would refuse right
     /// results, not let wrong ones through.
@@ -169,17 +170,80 @@ internal static partial class FilletLimits
         {
             return null;
         }
-        double most = 0;
+        // Which way the volume may go (decision 89404): rounding or cutting a convex edge only takes material, a concave
+        // edge's only adds it, so each edge's tube bounds the loss or the gain, not both. An edge whose bend isn't one
+        // way at every point asked bounds both, as before
+        double mostLost = 0, mostGained = 0;
+        Neighbours? neighbours = null;
         foreach ((Edge edge, double reach) in reaches)
         {
             if (!double.IsFinite(reach))
             {
                 return null;
             }
-            most += Math.PI * reach * reach * MeasureOperations.IntegrateLengthOrThrow(edge) + 4.0 / 3.0 * Math.PI * reach * reach * reach;
+            double tube = Math.PI * reach * reach * MeasureOperations.IntegrateLengthOrThrow(edge) + 4.0 / 3.0 * Math.PI * reach * reach * reach;
+            int bend = Turn(neighbours ??= new Neighbours(solid), edge);
+            if (bend <= 0)
+            {
+                mostLost += tube;
+            }
+            if (bend >= 0)
+            {
+                mostGained += tube;
+            }
         }
         // The comparison every local operation's check shares (decision 3139)
-        return ResultVolumes.ChangeProblem(solid, made, most, what, $"{size} on these edges");
+        return ResultVolumes.ChangeProblem(solid, made, mostLost, mostGained, what, $"{size} on these edges");
+    }
+
+    // An edge's faces closer to flat than this (the sine of the angle the surface turns by across the edge) have no bend
+    // to speak of
+    private const double NoBend = 1e-3;
+
+    /// <summary>Which way an edge between two faces bends, at the five points <see cref="Openings"/> asks: 1 concave at
+    /// every one (a round or a chamfer on it adds material), −1 convex at every one (it takes material), 0 otherwise: the
+    /// bend changes along it, is under <see cref="NoBend"/> somewhere, or the edge isn't between two faces.</summary>
+    internal static int Turn(Neighbours neighbours, Edge edge)
+    {
+        IReadOnlyList<Face> faces = neighbours.Faces(edge);
+        if (faces.Count != 2 || faces[0].IsSame(faces[1]) || Tool.Degenerated(edge))
+        {
+            return 0;
+        }
+        Tool.Range(edge, out double first, out double last);
+        Curve2D? c1 = Tool.CurveOnSurface(edge, faces[0], out _, out _);
+        Curve2D? c2 = Tool.CurveOnSurface(edge, faces[1], out _, out _);
+        if (c1 is null || c2 is null)
+        {
+            return 0;
+        }
+        var s1 = new FaceSurfaceAdaptor(faces[0]);
+        var s2 = new FaceSurfaceAdaptor(faces[1]);
+        var curve = new EdgeCurveAdaptor(edge);
+
+        // Into the first face, square to the edge: the edge as the face holds it runs with the face on its left (IsConcave)
+        bool reversed = neighbours.Oriented(faces[0], edge).Orientation == Orientation.Reversed;
+        int bend = 0;
+        for (int i = 0; i <= 4; i++)
+        {
+            double t = first + (last - first) * (0.05 + 0.9 * i / 4);
+            curve.D1(t, out _, out Vector3D tangent);
+            Vector3D n1 = OutwardAt(faces[0], c1, s1, t), n2 = OutwardAt(faces[1], c2, s2, t);
+            Vector3D inward = n1.Cross(reversed ? tangent.Reversed() : tangent);
+            double size = inward.Magnitude * n2.Magnitude;
+            if (!(size > 0))
+            {
+                return 0;
+            }
+            double sine = inward.Dot(n2) / size;
+            int here = sine > NoBend ? 1 : sine < -NoBend ? -1 : 0;
+            if (here == 0 || (i > 0 && here != bend))
+            {
+                return 0;
+            }
+            bend = here;
+        }
+        return bend;
     }
 
     // The cosines of the angle between an edge's faces' outward normals at five points along it (−1 folded shut, 1 flat); none

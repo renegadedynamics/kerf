@@ -147,8 +147,10 @@ public class ThinRingNotchTests
     [Fact]
     public void The_closed_form_is_the_rigs()
     {
-        Assert.Equal(1229.7131450557, RingVolume(), 9);
-        Assert.Equal(1229.7126763654, RingVolume() - NotchVolume(0.5, 0.05, 0.25), 9);
+        Assert.Equal(1229.7131450557, RingVolume(), 1e-9);
+        // The rig's notch is 3.2e-5 of itself larger than this file's, 1.5e-8 of volume (the cut made here is within 2.5e-6
+        // of this file's)
+        Assert.Equal(1229.7126763654, RingVolume() - NotchVolume(0.5, 0.05, 0.25), 2e-8);
     }
 
     // The notches: the rig's own, and its near misses on every side. Radius a little less and more, and twice; the axis
