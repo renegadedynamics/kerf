@@ -75,6 +75,7 @@ public class UnderstatedMadeResultsTests(ITestOutputHelper output)
         }
 
         int anAudited = 0;
+        (double Ratio, double Stated, double Measured) aTightest = default;
         foreach ((Shape aKey, List<Face> aFaces) in aByEdge)
         {
             Edge anEdge = aFaces[0].SubShapes<Edge>().First(e => e.IsSame(aKey));
@@ -89,10 +90,16 @@ public class UnderstatedMadeResultsTests(ITestOutputHelper output)
                         string.Create(CultureInfo.InvariantCulture, $"{id} {variable}: an edge stated {aStated:G6} measured {aMeasured:G6}"));
             EdgeFigure aFigure = EdgeFigures.Of(anEdge, aFaces).Value;
             Assert.NotEqual(FigureBasis.AtLeast, aFigure.Distance.Basis);
+            if (aMeasured / aStated > aTightest.Ratio)
+            {
+                aTightest = (aMeasured / aStated, aStated, aMeasured);
+            }
+
             anAudited++;
         }
 
-        output.WriteLine($"{anAudited} edges within their tolerances");
+        output.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"{anAudited} edges within their tolerances, the tightest stated {aTightest.Stated:G6} for {aTightest.Measured:G6}"));
         Assert.True(anAudited > 0);
     }
 }

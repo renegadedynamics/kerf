@@ -428,10 +428,6 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
 
     private void Run(Case theCase, bool theRerun = false)
     {
-        // Native's statement: the sweep's sampled edge tolerances as OCCT states them (lane KMU's Covering left out, decision
-        // 99502). Without the scope 2 of the 281 results compared differ, in stated tolerances only (case 15's round corner: an
-        // edge 1.17e-4 to 1.76e-4; sections case 2: 9.9e-5 to 1.48e-4), every other token the same
-        using IDisposable aNativeStatement = global::Kerf.Engine.Approximation.SameParameterDeviation.NativeScope();
         myCases++;
         // Native's GeomFill_GuideTrihedronAC::D2 is wrong (OCCT #1681, decision 1776), so a sweep along a guide can differ
         // from what's recorded. Its results are read in the same order to keep the replay in step, and not compared where

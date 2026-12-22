@@ -3,9 +3,11 @@
 - **Edges made by Booleans, sweeps and faces on found planes no longer state less than their distance from their faces**
   (decisions 99501, 99502): the Booleans' section-edge tolerance (an optimizer's figure), the sweep's and the pipe's
   (even samples) and `BRepLib_MakeFace` on the plane fitted through a wire (the edges' old tolerances) are covered by the
-  every-span measure, which is stated, with a margin of a part in a thousand, where it finds more. Tolerances move by up
-  to 0.8% in the Booleans of OCCT's corpus (cells_test, bug31850), from 1e-7 to 3.9e-7 on offset/H3's face, whose check
-  reports two faults where OCCT's script expects ten.
+  every-span measure, which is stated, with a margin of a part in a thousand, where it finds more. A sweep goes on
+  stating twice what its samples find, as OCCT does, and the measure only where that falls short of it. Tolerances move
+  by up to 0.8% in the Booleans of OCCT's corpus (cells_test, bug31850); by more in sweeps and pipes, whose samples can
+  miss a peak (bug32444's edge 8.01e-6 to 9.79e-6; edges of pipe3 OCCT states 1e-7, up to 1.7e-4); and from 1e-7 to 3.9e-7
+  on offset/H3's face, whose check reports two faults where OCCT's script expects ten.
 - **The curve on a plane of an edge placed with a scale runs at the edge's parameter** (decision 99501): it ran at the
   placement's scale times it (OCCT's `BRep_Tool::CurveOnPlane`), 1.26e-3 off a 1.26e-3 edge of bug26330's loft; the
   every-span measures read such edges point by point, as the proof does.
@@ -21,3 +23,7 @@
   paired the new curve of an edge that had two curves on a surface with the line along U at V = 0 until the edge's second
   use replaced it, and a piece of a seam used once (a Boolean cut its other side away) kept it: draft/angle/J9's
   drafted edge carried a curve 31.6 from it at a tolerance of 1e-7. The first curve is stored alone; seams end as before.
+  Drafts of a flat face lying along a seam, refused until now for that curve, build (a cylinder cut in half at its seam).
+- **Sweeps whose fitted faces end in very narrow knot spans no longer throw an ArgumentException** (decision 99507): the
+  crossing check's grid doubled back on itself there. They are refused as before where the faces cross, and build where
+  only the doubled grid did.

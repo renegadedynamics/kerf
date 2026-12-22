@@ -261,16 +261,19 @@ internal sealed class Sweep
             tolreached = Max(tolreached, d2);
         }
         tolreached = Math.Sqrt(tolreached);
-        // Kerf (lane KMU): 45 even points miss a peak between them; the every-span measure is the figure where it finds
-        // more (decision 97001, with 98103's margin)
-        tolreached = SameParameterDeviation.Covering(tolreached, SameParameterDeviation.Of(c3d, new CurveAdaptor2D(pcurv, c3d.FirstParameter(), c3d.LastParameter()), s,
-                                                                         c3d.FirstParameter(), c3d.LastParameter()));
-        if (tolreached > tol3d)
+        // Kerf (lane KMU): 45 even points miss a peak between them; the every-span measure (decision 97001, with 98103's
+        // margin) is what is held to the tolerance, and is stated where twice the points' figure, OCCT's allowance for
+        // such a miss, doesn't reach it
+        double measured = SameParameterDeviation.Of(c3d, new CurveAdaptor2D(pcurv, c3d.FirstParameter(), c3d.LastParameter()), s,
+                                                    c3d.FirstParameter(), c3d.LastParameter());
+        double covered = SameParameterDeviation.Covering(tolreached, measured);
+        if (covered > tol3d)
         {
-            tolreached *= 2.0;
+            // What the reparameterized curve must better (SameParameter): doubled, clear of the measures' rounding
+            tolreached = 2.0 * covered;
             return false;
         }
-        tolreached *= 2.0;
+        tolreached = SameParameterDeviation.Covering(2.0 * tolreached, measured);
         tolreached = Max(tolreached, global::Kerf.Engine.Foundation.Precision.Confusion());
         return true;
     }
