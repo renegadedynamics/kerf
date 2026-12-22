@@ -244,11 +244,9 @@ public partial class VariableFilletTests
         double want = Volume(Built(box, Four(box)).Shape.Cut(tool).Value.Shape);
         Result<ShapeWithHistory<Shape>> made = part.Fillet([Four(part)]);
         output.WriteLine(made.IsSuccess ? $"built, volume {Volume(made.Value.Shape):R}; right {want:R}" : $"{made.Error!.Code}: {made.Error.Message}");
-        if (made.IsSuccess)
-        {
-            Assert.True(made.Value.Shape.Validate().IsValid);
-            Assert.Equal(want, Volume(made.Value.Shape), 2e-6);
-        }
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        Assert.Equal(want, Volume(made.Value.Shape), 2e-6);
     }
 
     private static Shape Crossed(double post, double bar, bool foot, bool half)
@@ -394,5 +392,173 @@ public partial class VariableFilletTests
         // The feature is as it was: a boss whole, a hole not filled
         Assert.Equal(Volume(Built(box, EdgeFillet.Along(EdgeAt(box, new Point3D(15, 0, 20), new Vector3D(1, 0, 0)), RadiusLaw.Linear(from * scale, to * scale))).Shape)
                      + (boss ? 1 : -1) * Volume(boss ? tool.Cut(box).Value.Shape : tool.Intersect(box).Value.Shape), Volume(made), 1e-5);
+    }
+
+    // The balls along a chain of lines and arcs round the top of a prism about the z axis, from the chain's edges in order and
+    // nothing of the kernel's rounds: the ball at a length along it touches the top and the wall below the point there. Past an
+    // open chain's ends the path runs straight on at the end's radius (for laws level there)
+    private static (Func<double, (Point3D Centre, double Radius)> Ball, (Edge Edge, double From, double To)[] Links, Func<Point3D, double[]> About)
+        AlongTheTop(Shape shape, Edge first, RadiusLaw law, bool closed)
+    {
+        static (EdgeCurveAdaptor Curve, double From, double To) Run(Edge e)
+        {
+            var c = new EdgeCurveAdaptor(e);
+            return e.Orientation == Orientation.Forward ? (c, c.FirstParameter(), c.LastParameter()) : (c, c.LastParameter(), c.FirstParameter());
+        }
+        List<Edge> top = [.. shape.AllEdges().Where(static e => Run(e) is var r && r.Curve.Value(r.From).Z > 9.999 && r.Curve.Value(r.To).Z > 9.999)];
+        var runs = new List<(Edge Edge, EdgeCurveAdaptor Curve, double From, double To, double Start, double Length)>();
+        Edge next = first;
+        double total = 0;
+        while (true)
+        {
+            (EdgeCurveAdaptor curve, double from, double to) = Run(next);
+            curve.D1(from, out _, out Vector3D speed);
+            double length = speed.Magnitude * Math.Abs(to - from);
+            runs.Add((next, curve, from, to, total, length));
+            total += length;
+            top.RemoveAll(e => e.IsSame(next));
+            Point3D end = curve.Value(to);
+            int after = top.FindIndex(e => Run(e) is var r && (r.Curve.Value(r.From).DistanceTo(end) < 1e-7 || r.Curve.Value(r.To).DistanceTo(end) < 1e-7));
+            if (after < 0)
+            {
+                break;
+            }
+            Edge found = top[after];
+            next = Run(found) is var f && f.Curve.Value(f.From).DistanceTo(end) < 1e-7 ? found : (Edge)((Shape)found).Reversed();
+        }
+        (Point3D At, Vector3D Way) Path(double w)
+        {
+            if (closed)
+            {
+                w -= Math.Floor(w / total) * total;
+            }
+            var run = runs[0];
+            foreach (var r in runs)
+            {
+                if (w >= r.Start)
+                {
+                    run = r;
+                }
+            }
+            double along = Math.Clamp(w - run.Start, 0, run.Length);
+            run.Curve.D1(run.From + (run.To - run.From) * along / run.Length, out Point3D at, out Vector3D way);
+            way = way * (Math.Sign(run.To - run.From) / way.Magnitude);
+            return (at.Translated(way * (w - run.Start - along)), way);
+        }
+        (Point3D, double) Ball(double w)
+        {
+            (Point3D at, Vector3D way) = Path(w);
+            double r = closed ? law.RadiusAt(w / total - Math.Floor(w / total))!.Value : law.RadiusAt(Math.Clamp(w / total, 0, 1))!.Value;
+            var into = new Vector3D(-way.Y, way.X, 0);
+            if (into.X * at.X + into.Y * at.Y > 0)
+            {
+                into = into * -1;
+            }
+            return (at.Translated(into * r).Translated(new Vector3D(0, 0, -r)), r);
+        }
+        // The lengths along the chain nearest a point: the nearest on each of the two edges nearest it (a round's faces aren't
+        // told apart by edge, and where an open chain's ends meet a point is near both)
+        double[] About(Point3D p)
+        {
+            var nearest = new List<(double Distance, double At)>();
+            foreach (var run in runs)
+            {
+                double best = double.PositiveInfinity, at = run.Start;
+                for (int i = 0; i <= 64; i++)
+                {
+                    double w = run.Start + run.Length * i / 64, d = Path(w).At.DistanceTo(p);
+                    if (d < best)
+                    {
+                        (best, at) = (d, w);
+                    }
+                }
+                nearest.Add((best, at));
+            }
+            return [.. nearest.OrderBy(static n => n.Distance).Take(2).Select(static n => n.At)];
+        }
+        return (Ball, [.. runs.Select(static r => (r.Edge, r.Start, r.Start + r.Length))], About);
+    }
+
+    // The figure stated along a chain of many bends is a bound too. (Review 3: on the open chain of 31 edges the reviewer's own
+    // balls, a table of 3000 along the chain, found 3.74e-6 where 3.28e-6 was stated, 1.14 times.) Each face of the round read on
+    // a grid of 40 by 40 against balls worked out here from the chain's lines and arcs
+    [Theory]
+    [InlineData(16, true)]
+    [InlineData(6, true)]
+    [InlineData(12, false)]
+    public void The_figure_stated_along_a_chain_is_what_a_closer_look_finds(int sides, bool open)
+    {
+        (Shape shape, Edge first, double length) = Polygon(sides, open);
+        RadiusLaw law = open ? RadiusLaw.Smooth(0.5, 2.5) : RadiusLaw.Spline(3, [0, 0, 0, 0, 0.5, 1, 1, 1, 1], [1, 1, 2, 1, 1]);
+        (Shape _, Result<ShapeWithHistory<Shape>> result) = Built(shape, EdgeFillet.Along(first, law));
+        double stated = Value(Assert.Single(result.Diagnostics, static d => d.Code == FilletDiagnostics.RoundMeasured), "deviation");
+        var (ball, links, about) = AlongTheTop(shape, first, law, !open);
+        Assert.Equal(open ? 2 * sides - 1 : 2 * sides, links.Length);
+        Assert.Equal(length, links[^1].To, 1e-3);
+        double found = 0;
+        Point3D where = default;
+        var faces = new HashSet<Shape>(ShapeComparer.Same);
+        foreach (Shape made in links.SelectMany(l => result.Value.History.Generated(l.Edge)).Where(static s => s.Type == ShapeKind.Face))
+        {
+            if (!faces.Add(made))
+            {
+                continue;
+            }
+            Face face = (Face)made;
+            var surface = new FaceSurfaceAdaptor(face);
+            Kerf.Engine.Topology.Tools.BrepTools.UVBounds(face, out double u1, out double u2, out double v1, out double v2);
+            for (int i = 0; i <= 40; i++)
+            {
+                for (int j = 0; j <= 40; j++)
+                {
+                    var uv = new Point2D(u1 + (u2 - u1) * i / 40, v1 + (v2 - v1) * j / 40);
+                    if (new Kerf.Engine.Classification.FaceClassifier(face, uv, 1e-9).State() is Containment.In or Containment.On)
+                    {
+                        Point3D p = surface.Value(uv.X, uv.Y);
+                        double off = about(p).Min(w => Apart(ball, w, p));
+                        if (off > found)
+                        {
+                            (found, where) = (off, p);
+                        }
+                    }
+                }
+            }
+        }
+        Assert.NotEmpty(faces);
+        output.WriteLine($"{(open ? "open" : "closed")} chain of {links.Length} edges: stated {stated:G4}, a closer look finds {found:G4} ({found / stated:F3} of it) at ({where.X:G5}, {where.Y:G5}, {where.Z:G5})");
+        Assert.True(found <= 1.005 * stated, $"stated {stated:G4}, but {found:G4} is there");
+    }
+
+    // One of two instances of a part in a compound, far away. (Review 3: a law on it was refused as off its round, 0.02 to 1.2,
+    // from 1e6 away, though the part alone was built: the instances are compounds in a compound, which the copy made near the
+    // origin without placements (decision 81110) didn't pair, so that the copy was made as before, under its placement.) Built as
+    // the part alone is, with the same figure
+    [Theory]
+    [InlineData(1e6)]
+    [InlineData(1e7)]
+    public void One_of_two_instances_far_away_is_rounded_as_the_part_alone(double far)
+    {
+        Shape box = Box(40, 30, 20).Fuse(Cylinder(3, 4, 30, 20, 20)).Value.Shape;
+        RadiusLaw law = RadiusLaw.Smooth(2, 5);
+        var on = new Point3D(20, 0, 20);
+        (Shape here, Result<ShapeWithHistory<Shape>> said) = Built(box, EdgeFillet.Along(EdgeAt(box, on), law));
+        double figure = Value(Assert.Single(said.Diagnostics, static d => d.Code == FilletDiagnostics.RoundMeasured), "deviation");
+        Transform3D turn = Transform3D.Rotation(new Axis3D(new Point3D(1, 2, 3), new Direction3D(1, 2, 3)), 0.7), move = Transform3D.Translation(new Vector3D(far, -2 * far, 3 * far));
+        Shape there = box.Moved(turn).Moved(move);
+        Shape two = Compound.Create([there, there.Moved(Transform3D.Translation(new Vector3D(100, 0, 0)))]);
+        Point3D at = on.Transformed(turn).Transformed(move);
+        Vector3D way = new(at, on.Translated(new Vector3D(1, 0, 0)).Transformed(turn).Transformed(move));
+        Edge edge = two.AllEdges().First(e => new EdgeCurveAdaptor(e) is var c && c.GetType() == CurveKind.Line
+            && c.Value((c.FirstParameter() + c.LastParameter()) / 2).DistanceTo(at) < 1e-6 * far);
+        var curve = new EdgeCurveAdaptor(edge);
+        if (new Vector3D(curve.Value(curve.FirstParameter()), curve.Value(curve.LastParameter())).Dot(way) * (edge.Orientation == Orientation.Forward ? 1 : -1) < 0)
+        {
+            edge = (Edge)((Shape)edge).Reversed();
+        }
+        (Shape rounded, Result<ShapeWithHistory<Shape>> result) = Built(two, EdgeFillet.Along(edge, law));
+        double stated = Value(Assert.Single(result.Diagnostics, static d => d.Code == FilletDiagnostics.RoundMeasured), "deviation");
+        output.WriteLine($"{far:G}: volume {Volume(rounded):R} against {Volume(here) + Volume(box):R}; stated {stated:G3} against {figure:G3}");
+        Assert.Equal(Volume(here) + Volume(box), Volume(rounded), 1e-4);
+        Assert.InRange(stated, 0, Math.Max(2 * figure, 1e-9));
     }
 }

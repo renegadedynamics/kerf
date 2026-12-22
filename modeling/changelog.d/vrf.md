@@ -17,3 +17,10 @@
   law is the cubic `RadiusLaw.Spline` in the kernel's changelog.
 - Two radii round a closed chain of tangent edges, or a varying radius on one edge of a chain with a constant radius on
   another, are refused (`fillet.law-not-closed`, `fillet.conflicting-radii`): the radius runs along the whole chain.
+
+### Fixed: a fillet no longer deletes a boss on the face at a chain's end (lane VRF)
+
+- `Fillet` along a chain of tangent edges (one radius, a radius for each edge, or a law) deleted a boss, a rib or a lug standing on the
+  face where the chain ends, or beside an edge further along the chain, without a word. It now fails with `modeling.fillet-failed`
+  (the kernel's `fillet.off-round`), saying that the round reaches something that stands on the part. Dimples and holes the round
+  takes whole are built as before.

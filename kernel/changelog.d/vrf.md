@@ -14,7 +14,7 @@
   three points for each coefficient of the round's surfaces and along their boundaries: a look ten times as close finds
   between 0.98 and 1.00 of it (decision 81108).
 - **A law that doesn't fit part way along a chain** says the greatest radius the law scaled to fit really reaches (`limit`)
-  and the scale (`scale`); the law scaled as said builds. There the round has to clear the end of the face beside it by the
+  and the scale (`scale`); the law scaled as said builds: it is built before it is said, beside a round wall a few fit tolerances under the room (decision 81118). There the round has to clear the end of the face beside it by the
   tolerance; at an open chain's end it may come just to it (decision 81113).
 - **`EdgeFillet.Along(edge, law) with { EndRadius = … }` or `with { Radius = … }` throws**: a law is the whole of the radius.
 - `TaperToFit` is nowhere more than the room and nowhere less than nine tenths of the least room, and is smaller over more of
@@ -38,3 +38,16 @@
   chain each given a constant radius build as before.
 - A boss or a rib standing on a face wholly inside a two-radius round was deleted without a word; it is now refused
   (`fillet.too-large`, saying where the round meets its foot; decision 81107).
+
+### Fixed: a fillet or chamfer takes away only what lies in its way (lane VRF)
+
+- **A boss, a rib or a lug standing on the face at the end of a chain of tangent edges was deleted without a word** by a fillet
+  along the chain, of one radius or two, and so was one on a face reached further along the chain than the edge picked. Now
+  refused (`fillet.off-round`, the message saying that the round reaches something that stands on the part). One rule for every
+  fillet and chamfer whose cut isn't known in closed form: a face may vanish only if all of it lies in the round's region, the
+  space between each edge's two faces and the ball's sweep, ended by the faces at an open chain's ends (decision 81116).
+  Dimples, holes and voids the round takes whole are built as before.
+- **A dimple or a hole at the end of a straight edge, part in the round and part beyond it, was filled in** by a constant
+  radius (what vanishes was read at too few points). It is now built with the part of it the round leaves.
+- `fillet.radius-changes-at-a-corner` says that it is also the answer for a law of many steep spans or a long chain with no
+  corner of its own.

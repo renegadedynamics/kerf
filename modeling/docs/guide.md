@@ -1544,7 +1544,7 @@ The law starts at the start of the first edge given on the chain (`edge.Position
 closed chain it must end at the radius it starts at (`fillet.law-not-closed`: so `new EdgeFillet(edge, 2, 5)` is refused round
 a closed chain). All the edges of a chain take one law, or each its constant radius, not both (`fillet.conflicting-radii`). A law
 that doesn't fit is refused (`fillet.too-large`), its message saying where along the chain, the most that fits there, and the
-scale at which the whole law does (its value `scale`; its `limit` is the greatest radius the law then reaches, which for a
+scale at which the whole law does (its value `scale`, a scale Kerf has built; its `limit` is the greatest radius the law then reaches, which for a
 `Spline` of degree 2 or more is less than its largest control radius). Part way along a chain the round has to clear the end of
 the face beside it, by the tolerance; at an open chain's end it may come just to it. `TaperToFit` makes the radius smaller where
 it doesn't fit instead, with the warning `fillet.tapered-to-fit`: nowhere more than the room and nowhere less than nine tenths of

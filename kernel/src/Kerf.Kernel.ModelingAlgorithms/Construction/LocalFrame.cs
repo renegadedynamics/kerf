@@ -342,9 +342,46 @@ internal static class LocalFrame
                 copyOf[given[i]] = copies[i];
             }
         }
+        // Compounds are none of the kinds above, and an explorer doesn't look for one inside another: they are paired from
+        // the given shape down, child by child, each child a compound paired the same way or a shape proved above. Two
+        // instances of a part in a compound are a compound in a compound, which had no copy, so that the whole had none
+        // and was copied as before: a law on one of two instances 1e6 away was refused as off its round (review 3)
+        bool Nested(Shape given, Shape copy)
+        {
+            if (given.Type != ShapeKind.Compound)
+            {
+                return Proved(given, copy);
+            }
+            if (copy.Type != ShapeKind.Compound || given.Orientation != copy.Orientation)
+            {
+                return false;
+            }
+            var x = new Iterator(given);
+            var y = new Iterator(copy);
+            for (; x.More() && y.More(); x.Next(), y.Next())
+            {
+                if (copyOf.TryGetValue(x.Value(), out Shape mapped))
+                {
+                    if (!mapped.IsSame(y.Value()) || x.Value().Orientation != y.Value().Orientation)
+                    {
+                        return false;
+                    }
+                }
+                else if (x.Value().Type != ShapeKind.Compound || !Nested(x.Value(), y.Value()))
+                {
+                    return false;
+                }
+            }
+            if (x.More() || y.More())
+            {
+                return false;
+            }
+            copyOf[given] = copy;
+            return true;
+        }
         if (!copyOf.ContainsKey(input))
         {
-            if (!Proved(input, there))
+            if (!Nested(input, there))
             {
                 return null;
             }
