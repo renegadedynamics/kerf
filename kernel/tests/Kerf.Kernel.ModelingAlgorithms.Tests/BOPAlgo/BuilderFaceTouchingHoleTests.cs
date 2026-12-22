@@ -17,7 +17,8 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// tangent to the face's outer wire at exactly that point was left out, and the face was built without it, over the
 /// hole's own disc (two squares side by side, a circle of radius 2 in one tangent to the side they share: areas of 212.57
 /// for 200). These go straight through the face builder, so they fail without the decision whatever guards the
-/// operations above it have. The total area of the faces built is the test: a hole left out counts its disc twice.
+/// operations above it have. A hole left out counts its disc twice in the total area of the faces built; a hole inside
+/// another given to the wrong face leaves the total right, so there each face's own area is the test.
 /// </summary>
 public class BuilderFaceTouchingHoleTests
 {
@@ -188,12 +189,14 @@ public class BuilderFaceTouchingHoleTests
 
     // Loops in loops, and loops that touch each other: a circle of radius 2 inside one of radius 6 and tangent to it;
     // two circles side by side that touch; with the middle of the inner one, of both, of neither or of the outer one at
-    // the contact. Right before the decision too; held here so that asking other points changes none of them
+    // the contact. Before the decision the inner of two nested circles with its middle at the contact was made a hole of the
+    // square and not of the outer circle's disc: faces of 113.097, 12.566 and 274.336, the total still 400. The two side by
+    // side were right before, and are held here so that asking other points doesn't change them
     [Theory]
     [InlineData(0.0)]
     [InlineData(90.0)]
     [InlineData(37.0)]
-    public void Nested_and_touching_loops_are_built_as_they_were(double at)
+    public void Nested_and_touching_loops_are_holes_of_the_right_faces(double at)
     {
         double th = at * Math.PI / 180;
         foreach (string middles in new[] { "inner", "both", "neither", "outer" })
@@ -245,7 +248,7 @@ public class BuilderFaceTouchingHoleTests
 
     // Closed faces: a hole of a cylinder's side tangent to its bottom or top circle, to its seam from either side, to
     // seam and bottom at once; a hole of a sphere tangent to its seam; of a torus tangent to either seam or both. The
-    // seam bounds the face in its parameters as any edge does. Thirteen of these fifty lost the hole before
+    // seam bounds the face in its parameters as any edge does. Ten of these forty-five lost the hole before
     [Theory]
     [InlineData(0.0)]
     [InlineData(90.0)]
@@ -269,13 +272,6 @@ public class BuilderFaceTouchingHoleTests
         Hole("torus's seam round the axis", torus, ring, Loop(torus, 2, 0.5, 1.5, 12, 3, start));
         Hole("torus's two seams", torus, ring, Loop(torus, 0.1, 0.4, 1.2, 13, 3, start));
 
-        // One in another on the cylinder, tangent to each other
-        NCollection_List<Shape> edges = EdgesOf(cylinder);
-        AddTwice(edges, Loop(cylinder, 3, 5, 2, 5, 1, start));
-        AddTwice(edges, Loop(cylinder, 3.2, 5, 1, 5, 1, start));
-        (double total, string faces) = Build(cylinder, edges);
-        Assert.True(Math.Abs(total - side) < 1e-4 * side, $"nested: {total:F5} for {side:F5} ({faces})");
-
         void Hole(string name, Face face, double area, Edge loop)
         {
             NCollection_List<Shape> all = EdgesOf(face);
@@ -284,5 +280,25 @@ public class BuilderFaceTouchingHoleTests
             Assert.True(Math.Abs(sum - area) < 1e-4 * area, $"{name}: {sum:F5} for {area:F5} ({built})");
             Assert.Contains("/2", built, StringComparison.Ordinal);
         }
+    }
+
+    // One hole in another on a cylinder's side, tangent to each other: the inner disc, the ring between the two, and the
+    // side less the outer. Before the decision, with the inner one's middle at the contact (180), the inner was a hole of
+    // the side and not of the outer disc: 12.566, 298.451 and 3.142, the total right, so each face is held
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(90.0)]
+    [InlineData(180.0)]
+    [InlineData(270.0)]
+    [InlineData(37.0)]
+    public void Nested_holes_of_a_cylinder_are_holes_of_the_right_faces(double start)
+    {
+        Face cylinder = FaceOn<CylindricalSurface>(Primitives.Cylinder(5, 10).Value.Shape);
+        NCollection_List<Shape> edges = EdgesOf(cylinder);
+        AddTwice(edges, Loop(cylinder, 3, 5, 2, 5, 1, start));
+        AddTwice(edges, Loop(cylinder, 3.2, 5, 1, 5, 1, start));
+        (double total, string faces) = Build(cylinder, edges);
+        Assert.Equal(100 * Math.PI, total, 1e-3);
+        Assert.Equal("3.142/1 301.593/2 9.425/2", faces);
     }
 }

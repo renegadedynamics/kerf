@@ -219,11 +219,13 @@ internal static partial class FilletLimits
 
     /// <summary>Which way an edge between two faces bends: 1 concave at every point asked (a round on it adds material),
     /// −1 convex at every one (it takes material), 0 otherwise: the bend changes along it, is under <see cref="NoBend"/>
-    /// somewhere, or the edge isn't between two faces. It is asked on every span of the edge's curve, at four points or
-    /// more a span, sixteen or more in all, and four for every span of its two faces' surfaces, so that a bend that
-    /// changes and changes back between the five points of <see cref="Openings"/> isn't passed over. Sampling, not a
-    /// proof: but a misreading can only narrow a bound (a right result refused, aloud), and 0 is always the safe answer
-    /// (the edge then bounds both ways, as before decision 89404).</summary>
+    /// somewhere, or the edge isn't between two faces. It is asked at four points or more on every CN interval of the
+    /// edge's curve, sixteen or more in all, and four for every such interval of its two faces' surfaces, so that a bend
+    /// that changes and changes back between the five points of <see cref="Openings"/> is less likely to be passed over.
+    /// The CN intervals are the adaptor's: a spline's spans, but one interval for the whole of a spline with four
+    /// continuous derivatives or more at its knots (degree 5 and up with simple knots), however many spans it has.
+    /// Sampling, not a proof: but a misreading can only narrow a bound (a right result refused, aloud), and 0 is always
+    /// the safe answer (the edge then bounds both ways, as before decision 89404).</summary>
     internal static int Turn(Neighbours neighbours, Edge edge)
     {
         IReadOnlyList<Face> faces = neighbours.Faces(edge);

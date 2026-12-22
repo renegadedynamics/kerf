@@ -428,17 +428,81 @@ public class IntPatch_IntersectionTests
         Assert.True(aChord <= 0.05 * r * 1.5, $"chord {aChord:G4} against a twentieth of the radius {0.05 * r:G4}");
     }
 
-    // Never hang Swarf (decision 89402): the walking reads the cancellation in force as it steps, so a line of any length
-    // stops when asked. A token cancelled before the walk stops it within its first 64 steps.
-    [Fact]
-    public void The_walking_against_a_quadric_hears_a_cancellation()
+    // A cylinder of radius 0.2 standing in the middle of a flat spline square of side 1: a closed line, with no point on
+    // the square's sides
+    private static void InsideTheSquare()
     {
-        using var aCancelled = new CancellationTokenSource();
-        aCancelled.Cancel();
-        using (Cancellation.Use(aCancelled.Token))
+        SurfaceAdaptor aSquare = Strip(1, 1, new Vector3D(0, 0, 0));
+        var aCyl = new SurfaceAdaptor(new CylindricalSurface(new CoordinateSystem(new Point3D(0.5, 0.5, 0), new Direction3D(0, 0, 1)), 0.2),
+                                      0, 2 * M_PI, -1, 1);
+        var anInt = new PatchIntersection();
+        anInt.SetTolerances(Tol, Tol, 1e-3, 0.1);
+        anInt.Perform(aCyl, new TopolTool(aCyl), aSquare, new TopolTool(aSquare), Tol, Tol);
+        Assert.True(anInt.IsDone);
+        Assert.True(CheckWalkingLines(anInt, aCyl, aSquare, 1.0e-5) >= 1);
+    }
+
+    // The steps of the walking until it ends or stops, the token in force cancelled at the step theStopAt (0: never), and
+    // what it stopped with. Counted by the walking's own trace, on this thread; nothing is timed
+    private static (int Steps, OperationCanceledException? Stopped) WalkedTo(Action theWalk, int theStopAt)
+    {
+        using var aSource = new CancellationTokenSource();
+        int aSteps = 0;
+        PatchTheIWalking.s_threadStepTrace = (_, _) =>
         {
-            Assert.Throws<OperationCanceledException>(() => AcrossTheStrip(3000, new Vector3D(0, 0, 0)));
+            if (++aSteps == theStopAt)
+            {
+                aSource.Cancel();
+            }
+        };
+        try
+        {
+            using (Cancellation.Use(aSource.Token))
+            {
+                theWalk();
+            }
+            return (aSteps, null);
         }
+        catch (OperationCanceledException e)
+        {
+            return (aSteps, e);
+        }
+        finally
+        {
+            PatchTheIWalking.s_threadStepTrace = null;
+        }
+    }
+
+    // Never hang Swarf (decision 89402): the walking against a quadric stops when asked, an open line and a closed one.
+    // Two things read the token in its loops: the root search of every step (math_FunctionSetRoot, decision 1855), and the
+    // walking's own check every 64 steps. Cancelled after any of its first 130 steps, the walk takes no other step; and
+    // over those, some are stopped by the walking's own check, before the root search is reached, which the stack shows
+    // (the method the exception was thrown from, whether or not the check is compiled into its loop)
+    [Theory]
+    [InlineData(false, "ComputeOpenLine")]
+    [InlineData(true, "ComputeCloseLine")]
+    public void The_walking_against_a_quadric_hears_a_cancellation_as_it_steps(bool theClosed, string theLoop)
+    {
+        Action aWalk = theClosed ? InsideTheSquare : () => AcrossTheStrip(100, new Vector3D(0, 0, 0));
+        (int aWhole, OperationCanceledException? aNone) = WalkedTo(aWalk, 0);
+        Assert.Null(aNone);
+        Assert.True(aWhole > 500, $"{aWhole} steps in all");
+
+        int aByItself = 0;
+        for (int aStop = 1; aStop <= 130; aStop++)
+        {
+            (int aSteps, OperationCanceledException? aStopped) = WalkedTo(aWalk, aStop);
+            Assert.NotNull(aStopped);
+            Assert.Equal(aStop, aSteps);
+            System.Reflection.MethodBase[] aMethods = [.. new System.Diagnostics.StackTrace(aStopped).GetFrames().Select(f => f.GetMethod()).OfType<System.Reflection.MethodBase>()];
+            Assert.Contains(aMethods, m => m.Name == theLoop);
+            Type? aFrom = aMethods.First(m => m.DeclaringType != typeof(Cancellation)).DeclaringType;
+            if (aFrom is { IsGenericType: true } && aFrom.GetGenericTypeDefinition() == typeof(IWalking<,>))
+            {
+                aByItself++;
+            }
+        }
+        Assert.True(aByItself > 0, "the walking's own check never stopped it");
     }
 
     [Fact]
