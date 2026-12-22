@@ -1244,6 +1244,15 @@ public static class MeasureOperations
         {
             allowance = Math.Max(allowance, 2 * Math.Max(Tolerances.Linear, calc.ClassifierMargin));
         }
+
+        // Kerf (decision 89503): a foot nearer than the value that the classifier could tell only as on a face's boundary may be
+        // inside the face, within 1e-9 of its parameters (3e-6 on a radius of 3000): the allowance covers it
+        double beside = calc.InnerSolution() ? 0 : calc.Value() - calc.OnBoundary;
+        if (beside > allowance)
+        {
+            allowance = beside + tolerance;
+        }
+
         var result = new DistanceResult
         {
             Value = calc.Value(), Solutions = ordered, IsInside = calc.InnerSolution(), Uncertainty = allowance,

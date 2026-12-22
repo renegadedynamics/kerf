@@ -27,6 +27,11 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
     private const double Probing_End = 0.7;
     private const double Probing_Step = 0.2111;
 
+    // Kerf (decision 89502): a ray that meets its edge at no more than this only touches it to the intersector, whose limit is
+    // 1e-8 (IntImpParGen's TOLERANCE_ANGULAIRE), and tells nothing of the point's side; where parameters are an angle and a
+    // length of 1e8, every ray to an edge up the surface does
+    private const double TouchingAngle = 1e-7;
+
     private Face _face;
     private Explorer _wExplorer = new();
     private Explorer _eExplorer = new();
@@ -34,6 +39,9 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
     private double _curEdgePar;
     private double _maxTolerance;
     private bool _useBndBox;
+    private bool _cornersToo; // Kerf: see AvoidCorners
+    private bool _cornersLeft;
+    private List<(Point2D A, Point2D B, double Rounding)>? _corners;
 
     private readonly IndexedMap<Shape, NCollection_List<Shape>> _mapVE =
         new(ShapeHasher.Instance);
@@ -120,12 +128,126 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
     {
         _curEdgeInd = 1;
         _curEdgePar = Probing_Start;
+        _cornersToo = !AvoidCorners;
+        _cornersLeft = false;
 
         return OtherSegment(p, out l, out par);
     }
 
+    /// <summary>
+    /// Kerf (decision 89502): takes a half-line that passes a corner of the boundary between the ends of the pcurves that share
+    /// the vertex (or by one within its rounding), or that only touches the edge it aims at, where there is no other alone. Two pcurves need meet only within their vertex's
+    /// tolerance: a ray between their ends misses both, and a point is then IN however far outside the face it is. OCCT aims
+    /// there whenever the point lies just off an edge's line, past the edge's end, and its own check for such a gap
+    /// (Intersector.CheckSkip) runs only for a ray that misses the edge altogether. Off by default, as the ray decides which
+    /// edge a classification names.
+    /// </summary>
+    internal bool AvoidCorners { get; init; }
+
+    // Whether the half-line up to par passes a corner between its two pcurves' ends, or by one within the ends' rounding
+    private bool PassesCorner(in Line2D l, double par)
+    {
+        var along = new Vector2D(l.Direction);
+        foreach (var (a, b, rounding) in _corners ??= Corners())
+        {
+            Vector2D toA = new(l.Origin, a), toB = new(l.Origin, b);
+            double sideA = along.Cross(toA), sideB = along.Cross(toB);
+            if ((sideA > rounding && sideB > rounding) || (sideA < -rounding && sideB < -rounding))
+            {
+                continue;
+            }
+
+            double atA = along.Dot(toA), atB = along.Dot(toB);
+            if (Math.Max(atA, atB) >= -rounding && Math.Min(atA, atB) <= par + rounding)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Each end of each edge's pcurve with the nearest other end at its vertex (itself where there is none), and how near the end
+    // the intersector can miss a crossing: 50 roundings of the largest coordinate (the size rule's, decision 97801), and 300 of
+    // the parameter at the curve's speed there. The second is what math_FunctionRoots leaves unsearched: its samples are the
+    // first parameter and up to 600 steps added one by one, whose rounding can leave the last short of the curve's end. On a
+    // cylinder of radius 17 km cut aslant the 8 roundings it was short by were 2e-6 of length, and a ray that crossed the
+    // cut's edge there went on to the next edge as if the point were inside
+    private List<(Point2D A, Point2D B, double Rounding)> Corners()
+    {
+        var ends = new Dictionary<Shape, List<(Point2D At, double Rounding)>>(ShapeHasher.Instance);
+        for (var edges = new Explorer(_face, ShapeKind.Edge); edges.More(); edges.Next())
+        {
+            Edge edge = ShapeCasts.Edge(edges.Current());
+            if (edge.Orientation is not (Forward or Reversed) || Tool.CurveOnSurface(edge, _face, out double first, out double last) is not { } curve)
+            {
+                continue;
+            }
+
+            Exploration.Vertices(edge, out Vertex head, out Vertex tail);
+            Add(head, first);
+            Add(tail, last);
+
+            void Add(in Vertex vertex, double at)
+            {
+                if (vertex.IsDefault || global::Kerf.Engine.Foundation.Precision.IsInfinite(at))
+                {
+                    return;
+                }
+
+                if (!ends.TryGetValue(vertex, out List<(Point2D At, double Rounding)>? there))
+                {
+                    ends.Add(vertex, there = []);
+                }
+
+                curve.D1(at, out Point2D end, out Vector2D speed);
+                there.Add((end, RealEpsilon() * (50 * Math.Max(Math.Abs(end.X), Math.Abs(end.Y))
+                                                 + 300 * Math.Max(Math.Abs(first), Math.Abs(last)) * speed.Magnitude)));
+            }
+        }
+
+        var corners = new List<(Point2D, Point2D, double)>();
+        foreach (List<(Point2D At, double Rounding)> there in ends.Values)
+        {
+            for (int i = 0; i < there.Count; i++)
+            {
+                int nearest = i;
+                for (int j = 0; j < there.Count; j++)
+                {
+                    if (j != i && (nearest == i || there[i].At.DistanceSquaredTo(there[j].At) < there[i].At.DistanceSquaredTo(there[nearest].At)))
+                    {
+                        nearest = j;
+                    }
+                }
+
+                corners.Add((there[i].At, there[nearest].At, Math.Max(there[i].Rounding, there[nearest].Rounding)));
+            }
+        }
+
+        return corners;
+    }
+
     /// <summary>Another half-line from <paramref name="p"/> (see <see cref="Segment"/>): each call gives another one.</summary>
     public bool OtherSegment(in Point2D p, out Line2D l, out double par)
+    {
+        if (NextSegment(p, out l, out par))
+        {
+            return true;
+        }
+
+        if (_cornersToo || !_cornersLeft)
+        {
+            return false;
+        }
+
+        // Kerf: every other ray is used up, so those set aside are left
+        _cornersToo = true;
+        _curEdgeInd = 1;
+        _curEdgePar = Probing_Start;
+        return NextSegment(p, out l, out par);
+    }
+
+    private bool NextSegment(in Point2D p, out Line2D l, out double par)
     {
         var expF = new Explorer(_face, ShapeKind.Edge);
         int i;
@@ -260,6 +382,12 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
                                                 l = new Line2D(p, linDir);
                                             }
                                         }
+                                    }
+
+                                    if (!_cornersToo && (Math.Abs(sinA) <= TouchingAngle || PassesCorner(l, Math.Sqrt(par))))
+                                    {
+                                        _cornersLeft = true;
+                                        continue;
                                     }
 
                                     _curEdgePar += Probing_Step;

@@ -416,7 +416,7 @@ internal static partial class PairNearest
         {
             (IsFace, Face, _surface, _own, _poles, _closed, Shift, Analytic) = (true, face, surface, own, poles, closed, shift, analytic);
             BrepTools.UVBounds(face, out U0, out U1, out V0, out V1);
-            _faceTolerance = Tool.Tolerance(face);
+            _faceTolerance = FaceSide.Tolerance(face, own);
         }
 
         private Element(CurveAdaptorBase curve, PoleBounds? poles, Func<double, double, double, double, PoleBounds.Sizes>? closed)
@@ -742,7 +742,7 @@ internal static partial class PairNearest
             }
             else
             {
-                _explorer ??= new FaceExplorer(Face);
+                _explorer ??= FaceSide.Explorer(Face);
                 _classifier.Perform(_explorer, new Point2D(u, v), _faceTolerance);
                 state = _classifier.State();
             }

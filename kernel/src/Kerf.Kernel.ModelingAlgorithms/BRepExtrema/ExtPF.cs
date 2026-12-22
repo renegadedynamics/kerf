@@ -34,11 +34,23 @@ internal sealed class ExtPF
     public ExtPF(in Vertex theVertex,
                              in Face theFace,
                              ExtFlag theFlag = ExtFlag_MINMAX,
-                             ExtAlgo theAlgo = ExtAlgo_Grad)
+                             ExtAlgo theAlgo = ExtAlgo_Grad,
+                             bool forDistance = false)
     {
+        ForDistance = forDistance;
         Initialize(theFace, theFlag, theAlgo);
         Perform(theVertex, theFace);
     }
+
+    /// <summary>
+    /// Kerf (decisions 89502 and 89503): whether the feet are a distance's, told in or out of the face as <see cref="FaceSide"/>
+    /// does. Off by default: the fillets, features and hidden lines that also project on faces take a foot as OCCT does, on
+    /// the face within the face's tolerance.
+    /// </summary>
+    internal bool ForDistance { get; init; }
+
+    /// <summary>Kerf: the tolerance in the face's parameters the feet were told on the boundary by.</summary>
+    internal double BoundaryTolerance { get; private set; }
 
     public void Initialize(in Face theFace,
                            ExtFlag theFlag = ExtFlag_MINMAX,
@@ -59,6 +71,7 @@ internal sealed class ExtPF
         double tolU, tolV;
         tolU = Max(_surf.UResolution(tol), global::Kerf.Engine.Foundation.Precision.PConfusion());
         tolV = Max(_surf.VResolution(tol), global::Kerf.Engine.Foundation.Precision.PConfusion());
+        BoundaryTolerance = ForDistance ? FaceSide.Tolerance(theFace, _surf) : Tool.Tolerance(theFace);
         double u1, u2, v1, v2;
         BrepTools.UVBounds(theFace, out u1, out u2, out v1, out v2);
         _extPS.SetFlag(theFlag);
@@ -86,9 +99,9 @@ internal sealed class ExtPF
         // Exploration of points and classification
         if (_extPS.IsDone)
         {
-            var classifier = new FaceClassifier();
+            FaceClassifier classifier = ForDistance ? FaceSide.Classifier() : new FaceClassifier();
             double u1, u2;
-            double tol = Tool.Tolerance(theFace);
+            double tol = BoundaryTolerance;
             for (int i = 1; i <= _extPS.ExtCount; i++)
             {
                 _extPS.Point(i).Parameter(out u1, out u2);

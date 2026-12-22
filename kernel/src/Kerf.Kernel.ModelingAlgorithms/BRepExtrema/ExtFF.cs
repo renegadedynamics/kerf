@@ -92,8 +92,8 @@ internal sealed class ExtFF
         else
         {
             // Exploration of points and classification
-            var classifier = new FaceClassifier();
-            double tol2 = Tool.Tolerance(f2);
+            FaceClassifier classifier = FaceSide.Classifier();
+            double side1 = FaceSide.Tolerance(f1, surf1), side2 = FaceSide.Tolerance(f2);
 
             int i;
             for (i = 1; i <= _extSS.ExtCount; i++)
@@ -101,13 +101,13 @@ internal sealed class ExtFF
                 _extSS.Points(i, out POnSurf p1, out POnSurf p2);
                 p1.Parameter(out u1, out u2);
                 var puv1 = new Point2D(u1, u2);
-                classifier.Perform(f1, puv1, tol1);
+                classifier.Perform(f1, puv1, side1);
                 Containment state1 = classifier.State();
                 if (state1 == On || state1 == In)
                 {
                     p2.Parameter(out u1, out u2);
                     var puv2 = new Point2D(u1, u2);
-                    classifier.Perform(f2, puv2, tol2);
+                    classifier.Perform(f2, puv2, side2);
                     Containment state2 = classifier.State();
                     if (state2 == On || state2 == In)
                     {

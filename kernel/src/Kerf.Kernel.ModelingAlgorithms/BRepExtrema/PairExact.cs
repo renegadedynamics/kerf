@@ -779,7 +779,7 @@ internal static partial class PairNearest
         bool done;
         if (other.IsFace)
         {
-            var ext = new ExtPF(centre, ShapeCasts.Face(otherShape));
+            var ext = new ExtPF(centre, ShapeCasts.Face(otherShape), forDistance: true);
             done = ext.IsDone;
             for (int i = 1; ext.IsDone && i <= ext.ExtCount; i++)
             {

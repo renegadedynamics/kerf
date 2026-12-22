@@ -154,7 +154,7 @@ internal static class FaceNearest
             _axis = _searched.GetType() == SurfaceKind.SurfaceOfRevolution ? _searched.AxeOfRevolution() : null;
             _point = point;
             _tolerance = tolerance;
-            _faceTolerance = Tool.Tolerance(face);
+            _faceTolerance = FaceSide.Tolerance(face, _surface);
             _poles = poles;
             Best = limit;
             BrepTools.UVBounds(face, out U0, out U1, out V0, out V1);
@@ -614,7 +614,7 @@ internal static class FaceNearest
             }
 
             // One explorer for the search: it keeps the face's bounds, and each classification starts it again
-            _explorer ??= new FaceExplorer(_face);
+            _explorer ??= FaceSide.Explorer(_face);
             _classifier.Perform(_explorer, new Point2D(u, v), _faceTolerance);
             return _classifier.State();
         }
