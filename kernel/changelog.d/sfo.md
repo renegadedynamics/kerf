@@ -9,14 +9,11 @@
   The smooth hairpin loft of round sections is refused at every overlap tried that is more than the tolerance, at 1e-3
   to 1e3 times the size and up to 1e6 from the origin, with its seam on the line of contact or turned off it; its clear
   neighbours build.
-- **Known miss, not new: a ruled loft's overlapping legs can still build valid, without a word** (decision 99901):
-  the ruled loft through circles along the same hairpin (20 long, its legs 2 apart), the circles turned 37° so that its seam
-  is off the line where the legs touch, builds with its legs overlapping by up to a measured 2.9e-3, and is refused at
-  9.9e-3; the same in proportion at a thousandth and a thousand times the size. With its seam on that line it is refused
-  from the least overlap tried, 6e-6. A smooth loft can miss too where the parts touch along a corner of its section or
-  at its end ring: sections with a corner at their seam pointing at the other leg built overlapping by up to 2.9e-2.
-  So can one that closes on itself in a sharp crease (120° or more) and crosses itself right beside it.
-  Leave parts of such lofts that run beside each other more room than that.
+- **The misses this left are fixed by lane LEC** (decision 99901; kernel decision 82401, placeholder): a ruled loft whose legs
+  overlap at the circles between its faces, a smooth loft whose parts touch along a corner of its section or at its
+  end ring, and one that closes in a sharp crease and crosses itself beside it, which all built valid after this fix,
+  are now refused. What still builds is listed there: a flat end pressed onto a flat side, and the tip of a loft to a
+  point pushed into its own side.
 - **Faster: the crossing check on a thin section's sweep** (decision 99902): the finer triangles that confirm a
   crossing are made once a cell and tested only where their boxes touch, and the pair loop tests boxes first. The same
   pairs are tried in the same order, and every verdict is unchanged. On sweeps of thin sections along a closed

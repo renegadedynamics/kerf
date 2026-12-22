@@ -50,7 +50,7 @@ namespace Kerf.Construction;
 /// A side passing through a planar cap inside its outline is <see cref="CapProblem"/>'s (decision 93802). Folds across a sample
 /// with no normal are <see cref="PinchProblem"/>'s (decision 93801), asked after the other checks.
 /// </remarks>
-internal static class SurfaceFolds
+internal static partial class SurfaceFolds
 {
     // Samples across each direction of a face of a kind other than a B-spline or a Bézier
     private const int Grid = 25;
@@ -79,12 +79,14 @@ internal static class SurfaceFolds
     private const int Finer = 6;
 
     /// <summary>What was found: on which face (from 1), where, and what it does, for the words.</summary>
-    internal readonly record struct Finding(int Face, Point3D At, string What, string? Advice = null);
+    // Whole: the finding's advice is all of it, and the caller's general advice is left off
+    internal readonly record struct Finding(int Face, Point3D At, string What, string? Advice = null, bool Whole = false);
 
     /// <summary>The first fold or crossing found on <paramref name="shape"/>'s faces, or null.</summary>
-    public static Finding? Find(in Shape shape)
+    public static Finding? Find(in Shape shape, bool atEdges = false)
     {
         var sampled = new List<Sampled>();
+        var faceList = new List<Face>();
         var flat = new List<(int Face, Point3D A, Point3D B, Point3D C)>();
         var edgesOf = new List<List<Edge>>();
         int index = 0;
@@ -92,6 +94,7 @@ internal static class SurfaceFolds
         {
             index++;
             Face face = ShapeCasts.Face(faces.Current());
+            faceList.Add(face);
             var own = new List<Edge>();
             for (Explorer edges = new(face, ShapeKind.Edge); edges.More(); edges.Next())
             {
@@ -133,6 +136,10 @@ internal static class SurfaceFolds
             {
                 Tolerance = Tool.Tolerance(face),
                 Outward = face.Orientation == Orientation.Reversed ? -1 : 1,
+                U0 = u0,
+                U1 = u1,
+                V0 = v0,
+                V1 = v1,
                 ClosedU = closedU,
                 ClosedV = closedV,
                 FirstU = u0,
@@ -151,6 +158,10 @@ internal static class SurfaceFolds
                 {
                     Tolerance = grid.Tolerance,
                     Outward = grid.Outward,
+                    U0 = u0,
+                    U1 = u1,
+                    V0 = v0,
+                    V1 = v1,
                     ClosedU = closedU,
                     ClosedV = closedV,
                     FirstU = u0,
@@ -185,7 +196,21 @@ internal static class SurfaceFolds
             }
         }
 
-        return Crossing(sampled, flat, adjacent, Policy(shape));
+        double policy = Policy(shape);
+        var cells = new CellSet();
+        if (Crossing(sampled, flat, adjacent, policy, cells) is { } crossing)
+        {
+            return crossing;
+        }
+
+        if (!atEdges)
+        {
+            return null;
+        }
+
+        // Kerf (decision 82401, placeholder): where parts of the result meet at an edge or a crease
+        Join(sampled, faceList, edgesOf);
+        return EdgeContact(sampled, cells, policy);
     }
 
     /// <summary>For tests: whether the face closes on itself along u and v, and the crossing grid's samples each way.</summary>
@@ -310,8 +335,8 @@ internal static class SurfaceFolds
     /// (a ruled loft, whose planes and ruled patches mesh cheaply and exactly), a coarse mesh of it is tested for crossing
     /// triangles too, its points shared along edges so faces that meet don't count.
     /// </summary>
-    public static Diagnostic? Problem(in Shape shape, DiagnosticCode code, string what, string advice, bool meshed = false)
-        => shape.IsDefault || (Find(shape) ?? (meshed ? MeshCrossing(shape) : null)) is not { } found ? null : Folds(found, code, what, advice);
+    public static Diagnostic? Problem(in Shape shape, DiagnosticCode code, string what, string advice, bool meshed = false, bool edges = false)
+        => shape.IsDefault || (Find(shape, edges) ?? (meshed ? MeshCrossing(shape) : null)) is not { } found ? null : Folds(found, code, what, advice);
 
     /// <summary>
     /// The error for a loft or a sweep whose surface pinches or folds across a sample with no normal, with
@@ -557,7 +582,7 @@ internal static class SurfaceFolds
         string which = found.Face > 0 ? $"face {found.Face} {found.What}" : found.What;
         return Diagnostic.Error(code,
             $"The {what}'s surface folds back on itself or crosses itself: {which} near {where}, so the {what} crosses itself and "
-            + $"its volume is wrong. {found.Advice}{advice}");
+            + $"its volume is wrong. {found.Advice}{(found.Whole ? "" : advice)}");
     }
 
     // Points along each edge of a section, in the wire's order, from each edge's start as the wire runs
@@ -1054,6 +1079,14 @@ internal static class SurfaceFolds
         // 1 where the surface's normal points out of the solid (the face is forward), -1 where it points in
         public double Outward { get; init; } = 1;
 
+        // Kerf (decision 82401, placeholder): the face's own bounds, which the grid's first and last samples are inset
+        // from, and what lies across each of its four sides (SideU0 to SideV1): the edges along it and the faces past them
+        public double U0 { get; init; }
+        public double U1 { get; init; }
+        public double V0 { get; init; }
+        public double V1 { get; init; }
+        public List<Beyond>[] Joins { get; } = [[], [], [], []];
+
         public Surface Surface { get; }
         public Placement Placement { get; }
         public double[] U { get; }
@@ -1252,12 +1285,17 @@ internal static class SurfaceFolds
 
     // The first crossing of the grids' inner cells, confirmed finer, or null
     private static Finding? Crossing(List<Sampled> grids, List<(int Face, Point3D A, Point3D B, Point3D C)> flat,
-                                     Dictionary<(int, int), List<Edge>> adjacent, double policy)
+                                     Dictionary<(int, int), List<Edge>> adjacent, double policy, CellSet? kept = null)
     {
         var cells = new List<Cell>();
         double longest = 0;
         foreach (Sampled g in grids)
         {
+            if (kept is not null)
+            {
+                kept.First[g] = cells.Count;
+            }
+
             for (int i = 0; i + 1 < g.U.Length; i += Stride)
             {
                 for (int j = 0; j + 1 < g.V.Length; j += Stride)
@@ -1320,6 +1358,11 @@ internal static class SurfaceFolds
                     }
                 }
             }
+        }
+
+        if (kept is not null)
+        {
+            (kept.All, kept.Boxes, kept.Hash, kept.Longest) = (all, boxes, hash, longest);
         }
 
         var tried = new HashSet<long>();

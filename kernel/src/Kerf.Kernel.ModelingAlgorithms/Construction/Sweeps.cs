@@ -909,7 +909,7 @@ public static class Sweeps
             // Checked below, a fold first: a folded loft is often invalid too, and the fold is what went wrong
             return options.CheckResult ? outcome with { Valid = true } : outcome;
         }, Failure, progress, cancellationToken, options.CheckResult ? "The loft's result" : null,
-           made => SurfaceFolds.Problem(made, ConstructionDiagnostics.LoftFolds, "loft", LoftAdvice, meshed: options.Ruled)
+           made => SurfaceFolds.Problem(made, ConstructionDiagnostics.LoftFolds, "loft", LoftAdvice, meshed: options.Ruled, edges: true)
                    ?? Validity.Problem(made, "The loft's result")
                    ?? (options.MakeSolid ? EnclosesNothing(made, "The loft", ConstructionDiagnostics.LoftFolds, exactFirst: true) : null)
                    // last, so that a loft refused above keeps the reason given there (decision 2989)
