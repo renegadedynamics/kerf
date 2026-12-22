@@ -49,6 +49,7 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
     private bool _raysLeft; // Kerf: see AvoidCorners
     private bool _raysUsedUp;
     private int _pass, _refused;
+    private double _tolerance; // the classification's, in the explorer's units
     private Boundary? _boundary;
 
     private readonly IndexedMap<Shape, NCollection_List<Shape>> _mapVE =
@@ -231,6 +232,7 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
     /// </summary>
     internal void Rescale(ref Point2D point, ref double tolerance)
     {
+        _tolerance = tolerance;
         if (!AvoidCorners || (_boundary ??= Bound()).Curves is null)
         {
             return;
@@ -242,7 +244,7 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
         }
 
         point = new Point2D(point.X * _boundary.ScaleU, point.Y * _boundary.ScaleV);
-        tolerance = _boundary.Tolerance;
+        tolerance = _tolerance = _boundary.Tolerance;
     }
 
     private Curve2D? Pcurve(in Edge edge, out double first, out double last)
@@ -621,7 +623,8 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
     {
         while (!NextSegment(p, out l, out par))
         {
-            if (!AvoidCorners || !_raysLeft || _pass == MorePasses || _refused >= MostMore)
+            // A point at a corner is on the boundary (IsAtCorner): a ray that happened to miss the corner would tell a side
+            if (!AvoidCorners || !_raysLeft || _pass == MorePasses || _refused >= MostMore || (_pass == 0 && IsAtCorner(p, _tolerance)))
             {
                 _raysUsedUp = true;
                 return false;
@@ -635,10 +638,9 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
         return true;
     }
 
-    // On to the edge's next point, the last having given no half-line, for whatever reason
-    private void Refuse()
+    // On to the edge's next point, the last having given no half-line
+    private void Skip()
     {
-        _raysLeft = true;
         _refused += _pass == 0 ? 0 : 1;
         _curEdgePar = StepLimit.Moved(_curEdgePar, _curEdgePar + Probing_Step);
     }
@@ -693,7 +695,7 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
                         lPar = fPar + 1.0;
                     }
 
-                    for (; _curEdgePar < Probing_End && _refused < MostMore; Refuse())
+                    for (; _curEdgePar < Probing_End && _refused < MostMore; Skip())
                     {
                         double part = _pass == 0 ? _curEdgePar : (_curEdgePar + _pass * Golden) % 1;
                         paramIn = part * fPar + (1.0 - part) * lPar;
@@ -709,6 +711,7 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
                             double tanMod = tanVec.MagnitudeSquared;
                             if (tanMod < tolParConf2)
                             {
+                                _raysLeft = true; // Kerf: a pcurve run over a great range isn't a missing edge
                                 continue;
                             }
 
@@ -783,6 +786,7 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
 
                                     if (AvoidCorners && (Math.Abs(sinA) <= TouchingAngle || PassesCorner(l, Math.Sqrt(par))))
                                     {
+                                        _raysLeft = true;
                                         continue;
                                     }
 

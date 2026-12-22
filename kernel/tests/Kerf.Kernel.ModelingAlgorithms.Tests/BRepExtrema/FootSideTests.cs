@@ -920,4 +920,18 @@ public class FootSideTests
         Result<DistanceResult> d = face.Distance(Vertex.VertexAt(new Point3D(130, 50, 0.1)));
         Assert.True(!d.Diagnostics.IsEmpty || Math.Abs(d.Value.Value - Math.Sqrt(900.01)) <= d.Value.Uncertainty);
     }
+
+    // A point at the end of a round cap's one edge, or a rounding off it, is never told out by a ray that misses the corner, and
+    // the cap is still named beside the vertex, as before these decisions
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-3.67394039744206e-15)]
+    [InlineData(1e-9)]
+    public void AnEdgesEndIsNotOutside(double y)
+    {
+        Face cap = OneEdge(new CircleCurve2D(new Axis2D(new Point2D(0, 0), new Direction2D(1, 0)), 15), 0, 2 * Math.PI);
+        Assert.NotEqual(Containment.Out, Side(cap, 15, y));
+        Solid cylinder = Primitives.Cylinder(15, 40).Value.Shape;
+        Assert.Equal(2, cylinder.Distance(Vertex.VertexAt(new Point3D(15, y, 40))).Value.Solutions.Length);
+    }
 }
