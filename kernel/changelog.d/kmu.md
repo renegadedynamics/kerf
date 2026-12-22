@@ -4,8 +4,8 @@
   (decisions 99501, 99502): the Booleans' section-edge tolerance (an optimizer's figure), the sweep's and the pipe's
   (even samples) and `BRepLib_MakeFace` on the plane fitted through a wire (the edges' old tolerances) are covered by the
   every-span measure, which is stated, with a margin of a part in a thousand, where it finds more. Tolerances move by up
-  to 0.8% in the Booleans of OCCT's corpus (cells_test, bug31850), from 0.079 to 0.232 on bug23706_3's pipe, from 1e-7 to
-  3.9e-7 on offset/H3's face, whose check reports two faults where OCCT's script expects ten.
+  to 0.8% in the Booleans of OCCT's corpus (cells_test, bug31850), from 1e-7 to 3.9e-7 on offset/H3's face, whose check
+  reports two faults where OCCT's script expects ten.
 - **The curve on a plane of an edge placed with a scale runs at the edge's parameter** (decision 99501): it ran at the
   placement's scale times it (OCCT's `BRep_Tool::CurveOnPlane`), 1.26e-3 off a 1.26e-3 edge of bug26330's loft; the
   every-span measures read such edges point by point, as the proof does.
@@ -13,3 +13,11 @@
   states what its fit reached** (decisions 99502, 99504): Draw-lite's `buildsweep`, which keeps OCCT's face tolerances,
   left bug32444's edge between two fitted faces at 8.01e-6, 9.78e-6 from the second; a 3D curve fitted to a curve on a
   surface was stated at the tolerance asked however far the fit ended.
+- **A sweep along a path that comes to rest at its end keeps its frame there** (decision 99505): the Frenet law's side
+  probe at a singular end stepped past the curve's end on the short pieces the sweep's approximation cuts, and the
+  tangent came out reversed. bug23706_3's pipe had faces folding within 1e-5 of the end (area 57.69, an edge 0.23 off a
+  section 0.22 wide, stated 0.079); its faces are now within 4.7e-4 and their area is 1.678, OCCT's script's.
+- **A modified edge on a closed surface no longer keeps a placeholder curve** (decision 99506): `BRepTools_Modifier`
+  paired the new curve of an edge that had two curves on a surface with the line along U at V = 0 until the edge's second
+  use replaced it, and a piece of a seam used once (a Boolean cut its other side away) kept it: draft/angle/J9's
+  drafted edge carried a curve 31.6 from it at a tolerance of 1e-7. The first curve is stored alone; seams end as before.
