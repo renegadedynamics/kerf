@@ -271,8 +271,13 @@ public class VariableFilletTests(ITestOutputHelper output)
         // Between the rounds of the least radius and the greatest, by Pappus (the rig's own bounds)
         Assert.InRange(Volume(made), 7 * Math.PI - 0.04600476, 7 * Math.PI - 0.01167637);
         Assert.Contains(result.Diagnostics, static d => d.Code == FilletDiagnostics.RoundMeasured);
+        output.WriteLine($"{made.AllFaces().Length} faces, volume {Volume(made):R}; {string.Join("; ", result.Diagnostics.Select(static d => d.Message))}");
         // The same body whichever way round the law is run
         Assert.Equal(Volume(made), Volume(Built(frustum, EdgeFillet.Along(EdgeAt(frustum, new Point3D(1, 0, 3), new Vector3D(0, -1, 0)), law)).Shape), 1e-6);
+        // Falling from the start instead, the crease is there and the piece of the ball at the far side: the first body turned half round
+        Shape turned = Built(frustum, EdgeFillet.Along(EdgeAt(frustum, new Point3D(1, 0, 3), new Vector3D(0, 1, 0)), RadiusLaw.Spline(1, [0, 0, 0.5, 1, 1], [0.28, 0.14, 0.28]))).Shape;
+        Assert.Equal(Volume(made), Volume(turned), 1e-6);
+        Assert.Equal(made.AllFaces().Length, turned.AllFaces().Length);
     }
 
     // A box 20 by 15 by 10 with one upright edge rounded at 5: its top's chain there runs along y = 15, round the arc, and back along x = 20

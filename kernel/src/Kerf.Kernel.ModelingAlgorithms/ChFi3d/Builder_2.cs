@@ -3044,6 +3044,12 @@ internal static class Builder_2
                     cv2, sdf.InterferenceOnS2().PCurveOnSurf().Value(sdf.InterferenceOnS2().FirstParameter()),
                     dStr.Surface(sdf.Surf()).Surface(), ref c3d, ref stripe.ChangeFirstPCurve(), ref pardeb, ref parfin, tol3d,
                     tol2d, out tolreached, 0);
+                if (sdf.CreaseAtFirst is { } crease)
+                {
+                    // Kerf (lane VRF): the last surface and the first cross here, in a curve that is neither's line
+                    (c3d, stripe.ChangeFirstPCurve(), pardeb, parfin, tolreached) = (crease.Curve, crease.OnAfter, crease.First, crease.Last, crease.Tolerance);
+                }
+
                 DsCurve crv = new(c3d, tolreached);
                 stripe.ChangeFirstCurve(dStr.AddCurve(crv));
                 stripe.ChangeFirstParameters(pardeb, parfin);
@@ -3060,6 +3066,11 @@ internal static class Builder_2
                 ChFi3d_ComputePCurv(c3d, sdl.InterferenceOnS1().PCurveOnSurf().Value(sdl.InterferenceOnS1().LastParameter()),
                     sdl.InterferenceOnS2().PCurveOnSurf().Value(sdl.InterferenceOnS2().LastParameter()),
                     out stripe.ChangeLastPCurve(), dStr.Surface(sdl.Surf()).Surface(), pardeb, parfin, tol3d, out tolreached);
+                if (sdl.CreaseAtLast is { } creaseBefore)
+                {
+                    (stripe.ChangeLastPCurve(), tolreached) = (creaseBefore.OnBefore, creaseBefore.Tolerance);
+                }
+
                 double oldtol = dStr.ChangeCurve(iCurv).Tolerance();
                 dStr.ChangeCurve(iCurv).Tolerance(Max(oldtol, tolreached));
                 if (cv1.IsOnArc)

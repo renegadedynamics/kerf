@@ -296,7 +296,7 @@ internal static partial class Builder_0
                 {
                     et1 = global::Kerf.Engine.Topology.TopAbs.Compose(et1, corDat.FirstPCurveOrientation());
                     icurv = corDat.FirstCurve();
-                    if (closed && !Singulier_en_Bout)
+                    if (closed && !Singulier_en_Bout && fd.CreaseAtFirst is null) // Kerf (lane VRF): not tangent across a crease
                     {
                         regcout.SetCurve(icurv);
                         regcout.SetS1(isurf, false);
@@ -602,7 +602,7 @@ internal static partial class Builder_0
                 if (!isInDS2)
                 {
                     icurv = corDat.LastCurve();
-                    if (closed && !Singulier_en_Bout && (ipoin1 != ipoin2))
+                    if (closed && !Singulier_en_Bout && (ipoin1 != ipoin2) && fd.CreaseAtLast is null)
                     {
                         regcout.SetS2(isurf, false);
                         reglist.Append(regcout);

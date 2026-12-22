@@ -110,9 +110,14 @@ internal partial class FilBuilder
         }
 
         DsDataStructure dStr = _ds.ChangeDS();
-        for (int j = 1; j < seq.Length(); j++)
+        for (int j = 1; j <= seq.Length(); j++)
         {
-            SurfData before = seq.Value(j), after = seq.Value(j + 1);
+            if (j == seq.Length() && !spine.IsPeriodic)
+            {
+                break;
+            }
+
+            SurfData before = seq.Value(j), after = seq.Value(j == seq.Length() ? 1 : j + 1);
             if (before.CreaseAtLast is not null || before.Surf() == 0 || after.Surf() == 0)
             {
                 continue;
@@ -205,13 +210,8 @@ internal partial class FilBuilder
 
     private bool MakeEnvelopeLune(NCollection_HSequence<SurfData> seq, int at, in EnvelopeEnd from, in EnvelopeEnd to)
     {
-        if (at == seq.Length())
-        {
-            return Unbuilt("the stripe's own ends meet there");
-        }
-
         DsDataStructure dStr = _ds.ChangeDS();
-        SurfData before = seq.Value(at), after = seq.Value(at + 1);
+        SurfData before = seq.Value(at), after = seq.Value(at == seq.Length() ? 1 : at + 1); // a closed stripe's last is followed by its first
         FaceInterference f1 = before.InterferenceOnS1(), f2 = before.InterferenceOnS2();
         FaceInterference g1 = after.InterferenceOnS1(), g2 = after.InterferenceOnS2();
         if (f1.PCurveOnSurf() is null || f2.PCurveOnSurf() is null || g1.PCurveOnSurf() is null || g2.PCurveOnSurf() is null)
@@ -367,13 +367,8 @@ internal partial class FilBuilder
     private bool MakeEnvelopeCrease(NCollection_HSequence<SurfData> seq, int at, in EnvelopeEnd from, in EnvelopeEnd to)
     {
         const int Count = 32;
-        if (at == seq.Length())
-        {
-            return Unbuilt("the stripe's own ends meet there");
-        }
-
         DsDataStructure dStr = _ds.ChangeDS();
-        SurfData before = seq.Value(at), after = seq.Value(at + 1);
+        SurfData before = seq.Value(at), after = seq.Value(at == seq.Length() ? 1 : at + 1); // a closed stripe's last is followed by its first
         FaceInterference f1 = before.InterferenceOnS1(), f2 = before.InterferenceOnS2();
         FaceInterference g1 = after.InterferenceOnS1(), g2 = after.InterferenceOnS2();
         if (f1.PCurveOnSurf() is null || f2.PCurveOnSurf() is null || g1.PCurveOnSurf() is null || g2.PCurveOnSurf() is null
