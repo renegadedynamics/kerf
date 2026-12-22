@@ -74,6 +74,10 @@ internal class PolyLine : Polygo
         }
         for (i = 1; i <= n; i++)
         {
+            if ((i & 0xFFF) == 0)
+            {
+                Cancellation.ThrowIfRequested(); // Kerf: a long line stops when asked (decision 89402)
+            }
             Point2D p3 = Point(i);
             if (i >= 3)
             {

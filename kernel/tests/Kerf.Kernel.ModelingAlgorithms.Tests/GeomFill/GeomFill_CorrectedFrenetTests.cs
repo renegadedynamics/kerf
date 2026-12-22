@@ -48,6 +48,41 @@ public class GeomFill_CorrectedFrenetTests
         Assert.True(Law(new LineCurve3D(Constants.OX())).IsConstant);
     }
 
+    // Decision 99505: a curve that comes to rest at its end (its last two poles one point) has a singular point there, and
+    // the side probe that orients the frame stepped past the end on a short interval, where the curve's extension runs
+    // back: the tangent came out reversed. Both sides: reversed as OCCT steps, kept on the curve; and where the interval
+    // is the whole curve both agree.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_singular_end_keeps_its_tangent_on_a_short_interval(bool isNative)
+    {
+        var aCurve = new BezierCurve3D([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(1, 1, 0.3), new Point3D(1, 1, 0.3)]);
+        Vector3D aTravel = new Vector3D(0, 1, 0.3).Normalized();
+        using IDisposable? aScope = isNative ? Frenet.NativeEndProbeScope() : null;
+        var aLaw = new Frenet();
+        aLaw.SetCurve(new CurveAdaptor(aCurve));
+        // The whole curve: the probe steps back from the end either way
+        Assert.True(D0(aLaw, 1 - 3.0e-6).T.Dot(aTravel) > 0.999);
+        Assert.True(D0(aLaw, 1).T.Dot(aTravel) > 0.999);
+        // A piece at the end, as the sweep's approximation cuts them: its first half's probe is past the end
+        aLaw.SetInterval(1 - 4.0e-6, 1);
+        double aFirstHalf = D0(aLaw, 1 - 3.0e-6).T.Dot(aTravel), aSecondHalf = D0(aLaw, 1 - 1.0e-6).T.Dot(aTravel);
+        Assert.True(aSecondHalf > 0.999);
+        if (isNative)
+        {
+            Assert.True(aFirstHalf < -0.999);
+        }
+        else
+        {
+            Assert.True(aFirstHalf > 0.999);
+        }
+        // An ordinary point of the same piece's curve is not touched
+        aLaw.SetInterval(0.2, 0.6);
+        AssertOrthonormal(D0(aLaw, 0.3), 1.0e-9);
+        Assert.True(D0(aLaw, 0.3).T.Dot(aCurve.DN(0.3, 1).Normalized()) > 1 - 1.0e-12);
+    }
+
     [Fact]
     public void Helix_OrthonormalAndDerivatives()
     {
