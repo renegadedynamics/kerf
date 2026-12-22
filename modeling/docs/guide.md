@@ -1509,7 +1509,7 @@ because those have the same vertices, edges and faces. Anything else is refused,
   (`modeling.tag-lost`).
 - `modeling.tag-not-carried`: the object was made by an operation that changed the shape (a Boolean, a fillet, an
   extrusion, `Mirrored`, a scale) from a tagged one. Tag what it made, from what you know of it. (A mirror *placement*,
-  `Moved` by a mirroring placement, keeps them: the same faces, placed.)
+  `Moved` by a mirroring placement, keeps them: the same faces, mirrored.)
 - `modeling.tag-ambiguous`: `TaggedVertex`, `TaggedEdge` or `TaggedFace` of a tag on more than one of that kind; its
   value `matches` says how many. Use `Tagged`.
 

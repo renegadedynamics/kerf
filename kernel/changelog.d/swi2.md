@@ -10,3 +10,9 @@
   without its ends or a box without two opposite faces measured a figure with nothing said, as the openings cancelled in the
   test of decision 3409. `IntegrateVolume` and `Measure(Dimension.Volume)` now fail `measurement.accuracy-unconfirmed`. Faces
   that meet without sharing their edges still close.
+- **`Moved` and `Located` with a placement that mirrors make a sound solid** (issue 110, decision 82904): a mirrored box
+  measured -6000 where its mesh measured 6000. The mirror now goes into the geometry of a shape with faces, as OCCT's
+  `BRepBuilderAPI_Transform` puts it, so **such a copy no longer shares geometry with the original** (`SharesGeometryWith`,
+  `IsSame`). Edges, wires and vertices, and placements that don't mirror, are as before; so is `throwOnInvalid`.
+- **BREP, STEP and model trees that place a part by a mirror read as sound solids**; a face mirrored inside a shell, which
+  can't be parted from its neighbours, is read as it is with the new warning `exchange.mirror-inside`.

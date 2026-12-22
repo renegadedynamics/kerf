@@ -189,7 +189,7 @@ public class MeshExtractionTests
         aMirror = aMirror.WithMirror(new Frame3D(new Point3D(0, 0, 2), new Direction3D(0.2, 0.1, 1)));
         foreach (Transform3D aTrsf in new[] { aRotation, aMirror })
         {
-            global::Kerf.Engine.Meshing.MeshBuffers aMoved = global::Kerf.Engine.Meshing.MeshExtraction.Extract(aCone.Moved(new Placement(aTrsf)), Deflection, Angle);
+            global::Kerf.Engine.Meshing.MeshBuffers aMoved = global::Kerf.Engine.Meshing.MeshExtraction.Extract(aCone.MovedAsPlacement(new Placement(aTrsf)), Deflection, Angle);
             AssertConsistentOffsets(aMoved);
             AssertWoundOutward(aMoved);
             Assert.Equal(aPlain.FaceNodes, aMoved.FaceNodes);

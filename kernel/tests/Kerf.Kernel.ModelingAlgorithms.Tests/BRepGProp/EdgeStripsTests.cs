@@ -184,7 +184,7 @@ public class EdgeStripsTests
         Assert.False(EdgeStrips.MayNeedClosing(under.Moved(Placement.Translation(1e3, -2e3, 5)), 0.21));
         Shape tiny = Primitives.Box(0.1, 0.2, 0.3).Value.Shape;
         Assert.True(EdgeStrips.MayNeedClosing(tiny, 0.006));
-        Assert.True(EdgeStrips.MayNeedClosing(tiny.Moved(Placement.FromTransform(Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitX)))), -0.006));
+        Assert.True(EdgeStrips.MayNeedClosing(tiny.MovedAsPlacement(Placement.FromTransform(Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitX)))), -0.006));
         // Turned, its box is read over √3: 1.05 across is no longer surely 1, so it is screened
         Assert.True(EdgeStrips.MayNeedClosing(under.Moved(Placement.FromFrame(new Frame3D(new Point3D(0, 0, 0), new Direction3D(1, 1, 1)))), 0.21));
 
@@ -227,16 +227,16 @@ public class EdgeStripsTests
     {
         if (name != "mirror in a mirror")
         {
-            return s.Moved(Placement.FromTransform(MirrorCase(name)));
+            return s.MovedAsPlacement(Placement.FromTransform(MirrorCase(name)));
         }
 
         Compound inner = new(), outer = new();
         BrepBuilder builder = new();
         builder.MakeCompound(ref inner);
-        builder.Add(inner, s.Moved(Placement.FromTransform(Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitX)))));
+        builder.Add(inner, s.MovedAsPlacement(Placement.FromTransform(Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitX)))));
         builder.MakeCompound(ref outer);
         builder.Add(outer, inner);
-        return ((Shape)outer).Moved(Placement.FromTransform(Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitZ))));
+        return ((Shape)outer).MovedAsPlacement(Placement.FromTransform(Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitZ))));
     }
 
     [Theory]

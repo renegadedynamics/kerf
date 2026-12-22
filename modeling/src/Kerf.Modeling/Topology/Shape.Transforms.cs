@@ -289,9 +289,18 @@ public static partial class ModelShapeOperations
         }
 
         // Placed at a placement in the absolute sense: moved by the difference from where it is
-        private T LocatedAs(Placement placement) =>
-            shape.IsEmpty ? shape.MovedAs(TopoUtil.EmptyCompound(), new Transform3D())
-                          : shape.MovedAs(shape.Shape.Located(placement), placement.Transform.Multiplied(shape.Shape.Placement.Transform.Inverted()));
+        private T LocatedAs(Placement placement)
+        {
+            if (shape.IsEmpty)
+                return shape.MovedAs(TopoUtil.EmptyCompound(), new Transform3D());
+            var delta = placement.Transform.Multiplied(shape.Shape.Placement.Transform.Inverted());
+            return shape.IsMirroredBy(delta) ? (T)ModelShapeTransforms.Applied(shape, delta, placed: true) : shape.MovedAs(shape.Shape.Located(placement), delta);
+        }
+
+        // A placement that mirrors is made part of the geometry of an object with faces, as Mirrored does, with its record of
+        // which sub-shape became which: left in the placement, the solid would be inside out (kernel decision 82904). An edge
+        // or a wire has no side, and keeps it as its placement
+        private bool IsMirroredBy(in Transform3D delta) => delta.IsNegative && !shape.IsEmpty && !shape.Shape.AllFaces().IsEmpty;
 
         /// <summary>A copy placed at <paramref name="placement"/> in the absolute sense, sharing this object's geometry.</summary>
         public T Located(Placement placement) =>
@@ -299,8 +308,11 @@ public static partial class ModelShapeOperations
             shape.LocatedAs(placement);
 
         /// <summary>A copy moved by <paramref name="placement"/> relative to where it is now, sharing this object's geometry.</summary>
+        /// <remarks>A placement that mirrors is made part of an object's geometry where it has faces, as <c>Mirrored</c> does, so the
+        /// copy is a sound solid sharing nothing with this one (kernel decision 82904).</remarks>
         public T Moved(Placement placement) =>
-            shape.MovedAs(shape.IsEmpty ? TopoUtil.EmptyCompound() : shape.Shape.Moved(placement), placement.Transform);
+            shape.IsMirroredBy(placement.Transform) ? (T)ModelShapeTransforms.Applied(shape, placement.Transform, placed: true)
+            : shape.MovedAs(shape.IsEmpty ? TopoUtil.EmptyCompound() : shape.Shape.Moved(placement), placement.Transform);
 
         /// <summary>A copy moved onto <paramref name="frame"/>, relative to where it is now.</summary>
         public T Moved(Frame3D frame) => shape.Moved(Placement.FromFrame(frame));
@@ -571,7 +583,10 @@ public static partial class ModelShapeOperations
 internal static class ModelShapeTransforms
 {
     /// <summary>A rigid transformation of the geometry itself (a mirror, a turn or a move with the geometry): the same class.</summary>
-    internal static ModelShape Applied(ModelShape shape, Transform3D transformation)
+    /// <param name="shape">The object.</param>
+    /// <param name="transformation">The transformation.</param>
+    /// <param name="placed">It is a placement that mirrors: the copy keeps the object's tags, as any placed copy does.</param>
+    internal static ModelShape Applied(ModelShape shape, Transform3D transformation, bool placed = false)
     {
         if (shape.IsEmpty)
             return shape;
@@ -579,7 +594,7 @@ internal static class ModelShapeTransforms
         return Failures.Step(() =>
         {
             Assured.Keeps();
-            return AppliedCore(shape, transformation, toBase: false);
+            return AppliedCore(shape, transformation, toBase: false, placed);
         });
     }
 
@@ -610,17 +625,19 @@ internal static class ModelShapeTransforms
         // The record and lineage name sub-shapes this copy doesn't have, so kept they would answer wrongly
         Failures.Step(() => SplinesCore(shape, degree, tolerance, nurbs));
 
-    private static ModelShape AppliedCore(ModelShape shape, Transform3D transformation, bool toBase)
+    private static ModelShape AppliedCore(ModelShape shape, Transform3D transformation, bool toBase, bool placed = false)
     {
         if (shape is Assembly { Children.Count: > 0 } assembly)
         {
             var local = Local(assembly, transformation);
-            var rebuilt = Rebuilt(assembly, c => c.IsEmpty ? (toBase ? c.AsBaseKind() : c) : AppliedCore(c, local, toBase));
+            var rebuilt = Rebuilt(assembly, c => c.IsEmpty ? (toBase ? c.AsBaseKind() : c) : AppliedCore(c, local, toBase, placed));
             // The assembly's own assurance scaled as its children's are (round 4)
             if (Math.Abs(Math.Abs(transformation.ScaleFactor) - 1) > 1e-12)
                 rebuilt = (Assembly)rebuilt.WithAssurance(assembly.AssuranceHeld?.Scaled(Math.Abs(transformation.ScaleFactor), transformation));
             // Only a rigid transformation is composed: the field is where the geometry has gone rigidly (decision 3120);
             // AsBaseKind clears it after one that isn't
+            if (placed)
+                rebuilt = (Assembly)rebuilt.WithTagsMirroredFrom(assembly, transformation);
             return toBase ? rebuilt.AsBaseKind() : rebuilt.MovedSinceBuilt(transformation);
         }
         var built = ShapeTransforms.Apply(shape.Shape, transformation);
@@ -637,6 +654,8 @@ internal static class ModelShapeTransforms
         // A scale carries the object's figures and tolerances scaled, never as they were (rounds 3 and 4)
         if (Math.Abs(Math.Abs(transformation.ScaleFactor) - 1) > 1e-12)
             result = result.WithAssurance(shape.AssuranceHeld?.Scaled(Math.Abs(transformation.ScaleFactor), transformation));
+        if (placed)
+            result = result.WithTagsMirroredFrom(shape, transformation);
         return toBase ? result.AsBaseKind() : result.MovedSinceBuilt(transformation);
     }
 

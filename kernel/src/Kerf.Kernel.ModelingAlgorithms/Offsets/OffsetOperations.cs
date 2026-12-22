@@ -849,8 +849,8 @@ public static partial class OffsetOperations
             ? options with { Join = JoinKind.Intersection }
             : null;
 
-    // The operation run on s or, where a face of s is placed by a reflection (a placement that mirrors, which Moved and Located
-    // allow unless told to throw), on s mirrored as Mirrored mirrors it: OCCT's offset read such a face's normals against its
+    // The operation run on s or, where a face of s is placed by a reflection (a placement that mirrors, which only data
+    // holds since decision 82904), on s mirrored as Mirrored mirrors it: OCCT's offset read such a face's normals against its
     // material the wrong way round and gave valid solids inside out or of the wrong size, and Kerf measures such a solid's volume
     // as negative (decision 2817). The shape's own placement, and that of each part of a compound, is applied to its geometry
     // (Transformed with copyGeometry, which mirrors faces' normals with them); a reflection deeper in (a face's own, in a shell

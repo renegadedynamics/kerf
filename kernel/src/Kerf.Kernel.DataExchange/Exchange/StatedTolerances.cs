@@ -241,7 +241,7 @@ internal sealed class StatedTolerances
 
     private static Shape Placed(in Shape bare, in Shape like)
     {
-        return bare.Located(like.Placement).Oriented(like.Orientation);
+        return bare.LocatedAsPlacement(like.Placement).Oriented(like.Orientation);
     }
 
     // Whether the edge has a curve on the face: stored, or the projection on a plane (which needs none stored)
