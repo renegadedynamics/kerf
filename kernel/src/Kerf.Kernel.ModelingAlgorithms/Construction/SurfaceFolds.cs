@@ -135,6 +135,10 @@ internal static class SurfaceFolds
                 Outward = face.Orientation == Orientation.Reversed ? -1 : 1,
                 ClosedU = closedU,
                 ClosedV = closedV,
+                FirstU = u0,
+                FirstV = v0,
+                AroundU = closedU ? u1 - u0 : 0,
+                AroundV = closedV ? v1 - v0 : 0,
             };
             if (basis is not ElementarySurface && grid.Fold() is { } fold)
             {
@@ -149,9 +153,14 @@ internal static class SurfaceFolds
                     Outward = grid.Outward,
                     ClosedU = closedU,
                     ClosedV = closedV,
+                    FirstU = u0,
+                    FirstV = v0,
+                    AroundU = closedU ? u1 - u0 : 0,
+                    AroundV = closedV ? v1 - v0 : 0,
                 };
             }
 
+            grid.FindCreases(basis);
             sampled.Add(grid);
         }
 
@@ -1052,6 +1061,128 @@ internal static class SurfaceFolds
         public bool ClosedU { get; init; }
         public bool ClosedV { get; init; }
 
+        // Kerf (decision 99901, placeholder): where the face closes on itself across u (v), its first u (v) and how far
+        // on it comes round to the same point; 0 where it doesn't close. The heights of one cell's surface above another's
+        // are taken across the seam by these: a cell's neighbourhood beside a seam goes on past it, and the parameters
+        // there are brought back within the face before the surface is asked
+        public double FirstU { get; init; }
+        public double FirstV { get; init; }
+        public double AroundU { get; init; }
+        public double AroundV { get; init; }
+
+        // Kerf (decision 99901, placeholder; review 1, F1): for each cell along the seam the face closes across u (v) at,
+        // whether the surface runs on across it there, its normals on the two sides within 60 degrees (Turning). Heights
+        // go on across a seam only there: a loft whose last section is its first can close in a crease, and past a crease
+        // turning by more than a right angle a point's foot falls back on the other side's own sheet, beside the edge
+        // where the two sheets only meet, and tells the solid's thickness there as an overlap
+        private bool[] _runsOnU = [], _runsOnV = [];
+
+        // Whether the face runs on across u (v) all along its seam
+        public bool RunsOnU { get; private set; }
+        public bool RunsOnV { get; private set; }
+
+        // Whether the face runs on across u (v) beside the cell: along the cell and the next one each way
+        public bool RunsOnUAt(in Cell c) => RunsOn(_runsOnU, c.J, ClosedV);
+        public bool RunsOnVAt(in Cell c) => RunsOn(_runsOnV, c.I, ClosedU);
+
+        private static bool RunsOn(bool[] cells, int k, bool closed)
+        {
+            int n = cells.Length;
+            return n > 0 && cells[k]
+                   && (k > 0 ? cells[k - 1] : !closed || cells[n - 1])
+                   && (k < n - 1 ? cells[k + 1] : !closed || cells[0]);
+        }
+
+        // Compares the normals either side of the seams, along each cell: at every knot, at three points between each two and
+        // at the grid's samples. A point where a side has no normal (a loft's end in a point) says nothing; a cell with no
+        // normals to compare isn't run across
+        public void FindCreases(Surface basis)
+        {
+            var spline = basis as BSplineSurface;
+            if (AroundU > 0)
+            {
+                _runsOnU = Along(V, CellsV, spline?.VKnotCount ?? 0, i => spline!.VKnot(i), v => (FirstU, v), v => (FirstU + AroundU, v));
+                RunsOnU = Array.TrueForAll(_runsOnU, runs => runs);
+            }
+
+            if (AroundV > 0)
+            {
+                _runsOnV = Along(U, CellsU, spline?.UKnotCount ?? 0, i => spline!.UKnot(i), u => (u, FirstV), u => (u, FirstV + AroundV));
+                RunsOnV = Array.TrueForAll(_runsOnV, runs => runs);
+            }
+        }
+
+        private bool[] Along(double[] samples, int cells, int knots, Func<int, double> knot, Func<double, (double U, double V)> first, Func<double, (double U, double V)> last)
+        {
+            var at = new List<double>(samples);
+            double lo = samples[0], hi = samples[^1];
+            for (int i = 1; i < knots; i++)
+            {
+                double from = knot(i), span = knot(i + 1) - from;
+                for (int k = 0; k < 4; k++)
+                {
+                    at.Add(from + span * k / 4);
+                }
+            }
+
+            at.Sort();
+            var compared = new bool[cells];
+            var creased = new bool[cells];
+            int cell = 0;
+            foreach (double t in at)
+            {
+                if (t < lo || t > hi)
+                {
+                    continue;
+                }
+
+                while (cell < cells - 1 && t > samples[(cell + 1) * Stride])
+                {
+                    cell++;
+                }
+
+                var (ua, va) = first(t);
+                var (ub, vb) = last(t);
+                if (Normal(Surface, ua, va, out _, out Vector3D na) && Normal(Surface, ub, vb, out _, out Vector3D nb))
+                {
+                    compared[cell] = true;
+                    creased[cell] |= na.Dot(nb) < Turning;
+                }
+            }
+
+            return [.. compared.Select((had, k) => had && !creased[k])];
+        }
+
+
+        // The parameters brought back within the face, round the seam it closes across; untouched within it
+        public (double U, double V) Within(double u, double v)
+        {
+            if (AroundU > 0 && (u < FirstU || u > FirstU + AroundU))
+            {
+                u -= AroundU * Math.Floor((u - FirstU) / AroundU);
+            }
+
+            if (AroundV > 0 && (v < FirstV || v > FirstV + AroundV))
+            {
+                v -= AroundV * Math.Floor((v - FirstV) / AroundV);
+            }
+
+            return (u, v);
+        }
+
+        // The surface's point, and its derivatives, at parameters that may lie past a seam
+        public Point3D Value(double u, double v)
+        {
+            (u, v) = Within(u, v);
+            return Surface.Value(u, v);
+        }
+
+        public void D1(double u, double v, out Point3D point, out Vector3D du, out Vector3D dv)
+        {
+            (u, v) = Within(u, v);
+            Surface.D1(u, v, out point, out du, out dv);
+        }
+
         public Point3D Placed(Point3D p) => Placement.IsIdentity ? p : p.Transformed(Placement.Transform);
 
         // The first fold between neighbouring samples that both have a normal, or null; with pastVanished, only between a sample
@@ -1150,14 +1281,22 @@ internal static class SurfaceFolds
             return null;
         }
 
+        // Kerf (decision 99902, placeholder): each triangle's box taken once, not at every pair that asks for it
+        Cell[] all = [.. cells];
+        var boxes = new Box[all.Length];
+        for (int t = 0; t < all.Length; t++)
+        {
+            boxes[t] = Box.Of(all[t].A, all[t].B, all[t].C);
+        }
+
         var hash = new Dictionary<(long, long, long), List<int>>();
         (long, long, long) Key(double x, double y, double z) => ((long)Math.Floor(x / longest), (long)Math.Floor(y / longest), (long)Math.Floor(z / longest));
-        for (int t = 0; t < cells.Count; t++)
+        for (int t = 0; t < all.Length; t++)
         {
-            Cell c = cells[t];
-            double grow = c.Sag + policy;
-            var lo = Key(Math.Min(c.A.X, Math.Min(c.B.X, c.C.X)) - grow, Math.Min(c.A.Y, Math.Min(c.B.Y, c.C.Y)) - grow, Math.Min(c.A.Z, Math.Min(c.B.Z, c.C.Z)) - grow);
-            var hi = Key(Math.Max(c.A.X, Math.Max(c.B.X, c.C.X)) + grow, Math.Max(c.A.Y, Math.Max(c.B.Y, c.C.Y)) + grow, Math.Max(c.A.Z, Math.Max(c.B.Z, c.C.Z)) + grow);
+            double grow = all[t].Sag + policy;
+            Box box = boxes[t];
+            var lo = Key(box.X0 - grow, box.Y0 - grow, box.Z0 - grow);
+            var hi = Key(box.X1 + grow, box.Y1 + grow, box.Z1 + grow);
             for (long x = lo.Item1; x <= hi.Item1; x++)
             {
                 for (long y = lo.Item2; y <= hi.Item2; y++)
@@ -1177,6 +1316,25 @@ internal static class SurfaceFolds
 
         var tried = new HashSet<long>();
         var near = new List<(int S, int T, double Apart, Point3D P, Point3D Q)>();
+
+        // Kerf (decision 99902, placeholder): a cell's finer triangles made once (FineOf), for every pair it is confirmed
+        // in; a cell's two triangles have the same, and a thin section's cell crosses many others' triangles
+        var finer = new Dictionary<int, Facets>();
+        Facets FineOf(int index)
+        {
+            // The grids' triangles come first, two a cell; a plane's has its own
+            int key = all[index].Grid is null ? -1 - index : index >> 1;
+            if (!finer.TryGetValue(key, out Facets? facets))
+            {
+                finer[key] = facets = Fine(all[index]);
+            }
+
+            return facets;
+        }
+
+        // The edges the last two faces asked share: the pairs of a bucket come in runs of the same two faces
+        (int, int) lastFaces = (-1, -1);
+        List<Edge>? lastShared = null;
         foreach (List<int> list in hash.Values)
         {
             for (int a = 0; a < list.Count; a++)
@@ -1184,13 +1342,31 @@ internal static class SurfaceFolds
                 // Kerf (decision 98401, placeholder): a thin section's many faces along a long path make many cells, and
                 // the pairs took minutes; stopped when asked
                 Cancellation.ThrowIfRequested();
+                int ia = list[a];
                 for (int b = a + 1; b < list.Count; b++)
                 {
-                    Cell s = cells[list[a]], t = cells[list[b]];
+                    int ib = list[b];
+                    ref readonly Cell s = ref all[ia];
+                    ref readonly Cell t = ref all[ib];
+                    // Kerf (decision 99902, placeholder): the boxes first, which most pairs of a bucket fail and which
+                    // cost least; then the tests below, as before (each only leaves a pair out, so their order is free)
+                    double reach = s.Sag + t.Sag + policy;
+                    if (!Box.Within(boxes[ia], boxes[ib], reach))
+                    {
+                        continue;
+                    }
+
                     // Not a cell and its neighbours, nor along a boundary within a face (a closed face's seam) or between faces
                     // that meet there; not two planes' faces
                     bool sameFace = s.Face == t.Face;
-                    adjacent.TryGetValue(s.Face < t.Face ? (s.Face, t.Face) : (t.Face, s.Face), out List<Edge>? shared);
+                    var faces = s.Face < t.Face ? (s.Face, t.Face) : (t.Face, s.Face);
+                    if (faces != lastFaces)
+                    {
+                        adjacent.TryGetValue(faces, out lastShared);
+                        lastFaces = faces;
+                    }
+
+                    List<Edge>? shared = lastShared;
                     bool meet = sameFace || shared is not null;
                     if (s.Grid is null && t.Grid is null
                         || sameFace && Neighbours(s, t)
@@ -1199,13 +1375,8 @@ internal static class SurfaceFolds
                         continue;
                     }
 
-                    double reach = s.Sag + t.Sag + policy;
-                    if (!Overlap(s, t, reach))
-                    {
-                        continue;
-                    }
 
-                    long pair = list[a] < list[b] ? ((long)list[a] << 32) | (uint)list[b] : ((long)list[b] << 32) | (uint)list[a];
+                    long pair = ia < ib ? ((long)ia << 32) | (uint)ib : ((long)ib << 32) | (uint)ia;
                     if (!tried.Add(pair))
                     {
                         continue;
@@ -1215,8 +1386,8 @@ internal static class SurfaceFolds
                     // neighbour's cells in triangles where the surfaces don't meet. Kerf (decision 98401, placeholder): every
                     // pair, not only faces that meet elsewhere; the long cells of a coarse fit along a bent path stray from
                     // their surface by more than a thin section is thick, and opposite sides 0.1 apart were found crossing
-                    var cx = Overlap(s, t, 0) ? Cross(s.A, s.B, s.C, t.A, t.B, t.C) : null;
-                    if (cx is not null && ConfirmedCrossing(s, t) is { } found && Confirms(s, t, ref found, shared, policy))
+                    var cx = Box.Within(boxes[ia], boxes[ib], 0) ? Cross(s.A, s.B, s.C, t.A, t.B, t.C) : null;
+                    if (cx is not null && ConfirmedCrossing(FineOf(ia), FineOf(ib)) is { } found && Confirms(s, t, ref found, shared, policy))
                     {
                         return new Finding(s.Face, found, s.Face == t.Face ? "crosses itself" : $"crosses face {t.Face}");
                     }
@@ -1224,7 +1395,7 @@ internal static class SurfaceFolds
                     if (cx is null && s.Grid is not null && t.Grid is not null
                         && Closest(s, t, out Point3D ps, out Point3D pt) is var apart && apart <= reach && Facing(s, t, ps, pt))
                     {
-                        near.Add((list[a], list[b], apart, ps, pt));
+                        near.Add((ia, ib, apart, ps, pt));
                     }
                 }
             }
@@ -1234,7 +1405,7 @@ internal static class SurfaceFolds
         foreach (var (si, ti, apart, ps, pt) in near.OrderBy(n => n.Apart))
         {
             Cancellation.ThrowIfRequested();
-            Cell s = cells[si], t = cells[ti];
+            Cell s = all[si], t = all[ti];
             if (!asked.Add((s.Face, s.I, s.J, t.Face, t.I, t.J)))
             {
                 continue;
@@ -1329,8 +1500,9 @@ internal static class SurfaceFolds
 
         var (us, vs) = OnCell(s, ps);
         var (ut, vt) = OnCell(t, pt);
-        foreach (bool swap in new[] { false, true })
+        for (int side = 0; side < 2; side++)
         {
+            bool swap = side == 1;
             Sampled g = swap ? b : a, other = swap ? a : b;
             Cell c = swap ? t : s, near = swap ? s : t;
             double u = swap ? ut : us, v = swap ? vt : vs, fu = swap ? us : ut, fv = swap ? vs : vt;
@@ -1344,7 +1516,7 @@ internal static class SurfaceFolds
                 && (Straddles(g, c, u, v, other, near, fu, fv, Math.Max(-height, tolerance), tolerance)
                     || Straddles(other, near, fu, fv, g, c, u, v, Math.Max(-height, tolerance), tolerance)))
             {
-                at = g.Placed(g.Surface.Value(u, v));
+                at = g.Placed(g.Value(u, v));
                 return true;
             }
 
@@ -1370,11 +1542,11 @@ internal static class SurfaceFolds
         // The height at (pu, pv) and its gradient, the foot followed from (qu, qv)
         bool Height(double pu, double pv, ref double qu, ref double qv, out double h, out double hu, out double hv)
         {
-            g.Surface.D1(pu, pv, out Point3D p, out Vector3D su, out Vector3D sv);
+            g.D1(pu, pv, out Point3D p, out Vector3D su, out Vector3D sv);
             Point3D q = g.Placed(p);
             Point3D local = other.Placement.IsIdentity ? q : q.Transformed(other.Placement.Transform.Inverted());
             h = hu = hv = 0;
-            if (!Foot(other.Surface, local, otherBox, ref qu, ref qv, out Point3D foot, out Vector3D normal))
+            if (!Foot(other, local, otherBox, ref qu, ref qv, out Point3D foot, out Vector3D normal))
             {
                 return false;
             }
@@ -1534,7 +1706,7 @@ internal static class SurfaceFolds
         double best = double.PositiveInfinity;
         ps = s.A;
         pt = t.A;
-        Point3D[] x = [s.A, s.B, s.C], y = [t.A, t.B, t.C];
+        ReadOnlySpan<Point3D> x = [s.A, s.B, s.C], y = [t.A, t.B, t.C];
         for (int k = 0; k < 3; k++)
         {
             Point3D q = OnTriangle(x[k], t.A, t.B, t.C);
@@ -1742,7 +1914,7 @@ internal static class SurfaceFolds
     {
         var (u0, u1, v0, v1) = Neighbourhood(g, c);
         var box = Neighbourhood(other, near);
-        g.Surface.D1(u, v, out _, out Vector3D su, out Vector3D sv);
+        g.D1(u, v, out _, out Vector3D su, out Vector3D sv);
         double lu = su.Magnitude, lv = sv.Magnitude;
         if (!(lu > 0) || !(lv > 0))
         {
@@ -1762,9 +1934,9 @@ internal static class SurfaceFolds
                 pu = Math.Clamp(pu, u0, u1);
                 pv = Math.Clamp(pv, v0, v1);
                 // The point, placed, then in the other surface's own frame
-                Point3D q = g.Placed(g.Surface.Value(pu, pv));
+                Point3D q = g.Placed(g.Value(pu, pv));
                 Point3D local = other.Placement.IsIdentity ? q : q.Transformed(other.Placement.Transform.Inverted());
-                if (Foot(other.Surface, local, box, ref fu, ref fv, out Point3D foot, out Vector3D normal))
+                if (Foot(other, local, box, ref fu, ref fv, out Point3D foot, out Vector3D normal))
                 {
                     double height = new Vector3D(foot, local).Dot(normal);
                     above |= height > tolerance;
@@ -1788,15 +1960,19 @@ internal static class SurfaceFolds
     // The foot of q on the surface inside the box: where q − S(u, v) is square to both derivatives, by Newton's method from
     // (u, v), which it returns; with the surface's point there and its unit normal. False where the steps leave the box,
     // the surface curves too much for them (q past its centre of curvature) or they don't settle in 30, and (u, v) is kept
-    private static bool Foot(Surface surface, Point3D q, (double U0, double U1, double V0, double V1) box, ref double u, ref double v,
+    private static bool Foot(Sampled on, Point3D q, (double U0, double U1, double V0, double V1) box, ref double u, ref double v,
                              out Point3D point, out Vector3D normal)
     {
+        // Kerf (decision 99901, placeholder): the box may go on past a seam the face closes across (Neighbourhood); the
+        // surface is asked at the parameters brought back within the face
+        Surface surface = on.Surface;
         double su = 1e-12 * (box.U1 - box.U0), sv = 1e-12 * (box.V1 - box.V0);
         double noise = 64 * 2.220446049250313e-16 * Math.Max(Math.Abs(q.X), Math.Max(Math.Abs(q.Y), Math.Abs(q.Z)));
         double wu = u, wv = v;
         for (int k = 0; k < 30; k++)
         {
-            var d = surface.EvalD2(wu, wv);
+            var (eu, ev) = on.Within(wu, wv);
+            var d = surface.EvalD2(eu, ev);
             Vector3D r = new(q, d.Point);
             double gu = r.Dot(d.D1U), gv = r.Dot(d.D1V);
             double a = d.D1U.Dot(d.D1U) + r.Dot(d.D2U), b = d.D1U.Dot(d.D1V) + r.Dot(d.D2UV), c = d.D1V.Dot(d.D1V) + r.Dot(d.D2V);
@@ -1819,7 +1995,8 @@ internal static class SurfaceFolds
             // said nothing
             if (Math.Abs(du) <= su && Math.Abs(dv) <= sv || (d.D1U * du + d.D1V * dv).Magnitude <= noise)
             {
-                if (Normal(surface, wu, wv, out point, out normal))
+                (eu, ev) = on.Within(wu, wv);
+                if (Normal(surface, eu, ev, out point, out normal))
                 {
                     (u, v) = (wu, wv);
                     return true;
@@ -1858,8 +2035,16 @@ internal static class SurfaceFolds
                                   out Point3D crossing)
     {
         crossing = default;
-        var faceBox = (g.U[0], g.U[^1], g.V[0], g.V[^1]);
-        var otherBox = (other.U[0], other.U[^1], other.V[0], other.V[^1]);
+        // Kerf (decision 99901, placeholder): a turn on past a seam the face closes across, either way (Sampled.Within
+        // brings the parameters back), where it runs on across it all along: the band was followed to the seam only
+        static (double, double, double, double) Whole(Sampled s)
+        {
+            double du = s.RunsOnU ? s.AroundU : 0, dv = s.RunsOnV ? s.AroundV : 0;
+            return (s.U[0] - du, s.U[^1] + du, s.V[0] - dv, s.V[^1] + dv);
+        }
+
+        var faceBox = Whole(g);
+        var otherBox = Whole(other);
 
         // The height of the first surface's point at (pu, pv) above the second, its foot followed from (qu, qv)
         double? Height(double pu, double pv, ref double qu, ref double qv)
@@ -1869,9 +2054,9 @@ internal static class SurfaceFolds
                 return null;
             }
 
-            Point3D q = g.Placed(g.Surface.Value(pu, pv));
+            Point3D q = g.Placed(g.Value(pu, pv));
             Point3D local = other.Placement.IsIdentity ? q : q.Transformed(other.Placement.Transform.Inverted());
-            return Foot(other.Surface, local, otherBox, ref qu, ref qv, out Point3D foot, out Vector3D normal)
+            return Foot(other, local, otherBox, ref qu, ref qv, out Point3D foot, out Vector3D normal)
                 ? new Vector3D(foot, local).Dot(normal)
                 : null;
         }
@@ -1895,7 +2080,7 @@ internal static class SurfaceFolds
 
                 // The height and its derivatives here, per unit length along u and v on the surface, by differences over
                 // a 3 × 3 stencil a 16th of a step across
-                g.Surface.D1(cu, cv, out _, out Vector3D su, out Vector3D sv);
+                g.D1(cu, cv, out _, out Vector3D su, out Vector3D sv);
                 double lu = su.Magnitude, lv = sv.Magnitude, e = step / 16;
                 if (!(lu > 0) || !(lv > 0) || Stencil(cu, cv, e / lu, e / lv, qu, qv) is not { } h)
                 {
@@ -1939,7 +2124,7 @@ internal static class SurfaceFolds
 
                 if (sign * height < -tolerance)
                 {
-                    crossing = g.Placed(g.Surface.Value(cu, cv));
+                    crossing = g.Placed(g.Value(cu, cv));
                     return true;
                 }
 
@@ -1974,12 +2159,29 @@ internal static class SurfaceFolds
         }
     }
 
-    // The parameter box of a cell and its neighbours
-    private static (double U0, double U1, double V0, double V1) Neighbourhood(Sampled g, Cell c)
+    // The parameter box of a cell and its neighbours. Kerf (decision 99901, placeholder): with round, across a seam the
+    // face closes over too, where the cell is beside it: the box then goes on past the face's first or last parameter by
+    // the cell on the seam's other side, a turn on (Sampled.Within brings such parameters back). The boxes stopped at
+    // the seam: a loft through circles along a hairpin has its seam along the line where its two legs touch, no foot
+    // settled within boxes ending there, and legs overlapping by 1.5e-4 of the size built
+    private static (double U0, double U1, double V0, double V1) Neighbourhood(Sampled g, Cell c, bool round = true)
     {
         int i0 = Math.Max(0, (c.I - 1) * Stride), j0 = Math.Max(0, (c.J - 1) * Stride);
         int i1 = Math.Min(g.U.Length - 1, (c.I + 2) * Stride), j1 = Math.Min(g.V.Length - 1, (c.J + 2) * Stride);
-        return (g.U[i0], g.U[i1], g.V[j0], g.V[j1]);
+        double u0 = g.U[i0], u1 = g.U[i1], v0 = g.V[j0], v1 = g.V[j1];
+        if (round && g.CellsU > 3 && (c.I == 0 || c.I == g.CellsU - 1) && g.RunsOnUAt(c))
+        {
+            u0 = c.I == 0 ? g.U[(g.CellsU - 1) * Stride] - g.AroundU : u0;
+            u1 = c.I == g.CellsU - 1 ? g.U[Math.Min(Stride, g.U.Length - 1)] + g.AroundU : u1;
+        }
+
+        if (round && g.CellsV > 3 && (c.J == 0 || c.J == g.CellsV - 1) && g.RunsOnVAt(c))
+        {
+            v0 = c.J == 0 ? g.V[(g.CellsV - 1) * Stride] - g.AroundV : v0;
+            v1 = c.J == g.CellsV - 1 ? g.V[Math.Min(Stride, g.V.Length - 1)] + g.AroundV : v1;
+        }
+
+        return (u0, u1, v0, v1);
     }
 
     // Kerf (decision 98401, placeholder): whether the point is within an edge's tolerance of one of the edges, where the
@@ -2022,7 +2224,8 @@ internal static class SurfaceFolds
     // (off its parameter bounds)
     private static (Point3D Point, bool Inside, double U, double V)? Nearest(Sampled g, Cell c, Point3D x)
     {
-        var (u0, u1, v0, v1) = Neighbourhood(g, c);
+        // Within the face: the projection is on the surface trimmed to the box
+        var (u0, u1, v0, v1) = Neighbourhood(g, c, round: false);
         Point3D local = g.Placement.IsIdentity ? x : x.Transformed(g.Placement.Transform.Inverted());
         var projection = new Kerf.Engine.Geometry.Api.ProjectPointOnSurface(local, new TrimmedSurface(g.Surface, u0, u1, v0, v1));
         if (projection.NbPoints() == 0)
@@ -2036,21 +2239,55 @@ internal static class SurfaceFolds
         return (g.Placed(g.Surface.Value(u, v)), inside, u, v);
     }
 
-    // Whether two triangles' boxes overlap: most pairs in a bucket don't, and this is cheaper than the test
-    private static bool Overlap(in Cell s, in Cell t, double reach) =>
-        Math.Max(s.A.X, Math.Max(s.B.X, s.C.X)) + reach >= Math.Min(t.A.X, Math.Min(t.B.X, t.C.X)) && Math.Max(t.A.X, Math.Max(t.B.X, t.C.X)) + reach >= Math.Min(s.A.X, Math.Min(s.B.X, s.C.X))
-        && Math.Max(s.A.Y, Math.Max(s.B.Y, s.C.Y)) + reach >= Math.Min(t.A.Y, Math.Min(t.B.Y, t.C.Y)) && Math.Max(t.A.Y, Math.Max(t.B.Y, t.C.Y)) + reach >= Math.Min(s.A.Y, Math.Min(s.B.Y, s.C.Y))
-        && Math.Max(s.A.Z, Math.Max(s.B.Z, s.C.Z)) + reach >= Math.Min(t.A.Z, Math.Min(t.B.Z, t.C.Z)) && Math.Max(t.A.Z, Math.Max(t.B.Z, t.C.Z)) + reach >= Math.Min(s.A.Z, Math.Min(s.B.Z, s.C.Z));
-
-    // The two cells sampled Finer times finer each way, their triangles tested against each other's: the crossing, or null
-    private static Point3D? ConfirmedCrossing(Cell s, Cell t)
+    // A triangle's box
+    private readonly record struct Box(double X0, double Y0, double Z0, double X1, double Y1, double Z1)
     {
-        List<(Point3D A, Point3D B, Point3D C)> first = Fine(s), second = Fine(t);
-        foreach (var x in first)
+        public static Box Of(Point3D a, Point3D b, Point3D c) =>
+            new(Math.Min(a.X, Math.Min(b.X, c.X)), Math.Min(a.Y, Math.Min(b.Y, c.Y)), Math.Min(a.Z, Math.Min(b.Z, c.Z)),
+                Math.Max(a.X, Math.Max(b.X, c.X)), Math.Max(a.Y, Math.Max(b.Y, c.Y)), Math.Max(a.Z, Math.Max(b.Z, c.Z)));
+
+        // Whether two boxes come within reach of each other: most pairs in a bucket don't, and this is cheaper than the test
+        public static bool Within(in Box s, in Box t, double reach) =>
+            s.X1 + reach >= t.X0 && t.X1 + reach >= s.X0
+            && s.Y1 + reach >= t.Y0 && t.Y1 + reach >= s.Y0
+            && s.Z1 + reach >= t.Z0 && t.Z1 + reach >= s.Z0;
+
+        public Box With(in Box o) =>
+            new(Math.Min(X0, o.X0), Math.Min(Y0, o.Y0), Math.Min(Z0, o.Z0), Math.Max(X1, o.X1), Math.Max(Y1, o.Y1), Math.Max(Z1, o.Z1));
+    }
+
+    // A cell's surface as finer triangles (Fine), each with its box, and the box of them all
+    private sealed class Facets((Point3D A, Point3D B, Point3D C)[] triangles)
+    {
+        public (Point3D A, Point3D B, Point3D C)[] Triangles { get; } = triangles;
+        public Box[] Boxes { get; } = [.. triangles.Select(t => Box.Of(t.A, t.B, t.C))];
+        public Box All { get; } = triangles.Select(t => Box.Of(t.A, t.B, t.C)).Aggregate((x, y) => x.With(y));
+    }
+
+    // The two cells sampled Finer times finer each way, their triangles tested against each other's: the crossing, or null.
+    // Kerf (decision 99902, placeholder): only the pairs of triangles whose boxes touch are tested, in the same order: an
+    // edge of one passes through the other inside both their boxes, so the others have no crossing to find. The test of
+    // all 72 by 72 at every crossing pair of cells was near half the check's time on a thin section's sweep
+    private static Point3D? ConfirmedCrossing(Facets first, Facets second)
+    {
+        if (!Box.Within(first.All, second.All, 0))
         {
-            foreach (var y in second)
+            return null;
+        }
+
+        for (int i = 0; i < first.Triangles.Length; i++)
+        {
+            Box box = first.Boxes[i];
+            if (!Box.Within(box, second.All, 0))
             {
-                if (Cross(x.A, x.B, x.C, y.A, y.B, y.C) is { } at)
+                continue;
+            }
+
+            var x = first.Triangles[i];
+            for (int j = 0; j < second.Triangles.Length; j++)
+            {
+                if (Box.Within(box, second.Boxes[j], 0)
+                    && Cross(x.A, x.B, x.C, second.Triangles[j].A, second.Triangles[j].B, second.Triangles[j].C) is { } at)
                 {
                     return at;
                 }
@@ -2061,12 +2298,12 @@ internal static class SurfaceFolds
     }
 
     // The cell's surface as triangles of a grid Finer times finer each way, placed
-    private static List<(Point3D A, Point3D B, Point3D C)> Fine(Cell c)
+    private static Facets Fine(Cell c)
     {
         if (c.Grid is not { } g)
         {
             // A plane's triangle is exact
-            return [(c.A, c.B, c.C)];
+            return new Facets([(c.A, c.B, c.C)]);
         }
 
         int i0 = c.I * Stride, j0 = c.J * Stride;
@@ -2080,17 +2317,18 @@ internal static class SurfaceFolds
             }
         }
 
-        var triangles = new List<(Point3D, Point3D, Point3D)>(2 * Finer * Finer);
+        var triangles = new (Point3D, Point3D, Point3D)[2 * Finer * Finer];
+        int at = 0;
         for (int i = 0; i < Finer; i++)
         {
             for (int j = 0; j < Finer; j++)
             {
-                triangles.Add((points[i, j], points[i + 1, j], points[i + 1, j + 1]));
-                triangles.Add((points[i, j], points[i + 1, j + 1], points[i, j + 1]));
+                triangles[at++] = (points[i, j], points[i + 1, j], points[i + 1, j + 1]);
+                triangles[at++] = (points[i, j], points[i + 1, j + 1], points[i, j + 1]);
             }
         }
 
-        return triangles;
+        return new Facets(triangles);
     }
 
     // Where an edge of either triangle passes through the other, strictly inside both, or null
