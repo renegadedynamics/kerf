@@ -7,10 +7,12 @@
   workplane's origin was far from what was projected (kernel decision 82801).
 - **Fixed: a `Spline` with a tangent changed shape when it was turned** (GitHub issue 104, kernel decision 82802). A
   tangent with no `Weight` now has the same length however the points and it are turned together. **This changes existing
-  splines** whose tangent has no weight and lies along no axis, and some splines in space with one along an axis; flat
+  splines** whose tangent has no weight and lies along no axis, and most splines in space with one along an axis; flat
   splines with tangents along the axes, splines without tangents, and those whose tangents all have weights are the same.
-  A changed spline can bend tighter than before, so a shell or fillet that only just fitted may now be refused; set the
-  tangents' `Weight`s to choose the shape.
+  The tangent becomes one to two times as long, never shorter; the length of the curves tried changed by 1.6% in the
+  middle case and 33% at most. A changed spline can bend tighter than before, so a shell or fillet that only just fitted
+  may now be refused. To keep the old shape, set the tangent's `Weight` to the old curve's speed at that point, which
+  0.12.1 gives as `Derivative(t, 1).Magnitude` on the edge's curve, `t` being the point's parameter.
 - **Fixed: a `Spline` through two points with a `TangentTo` or `TangentToFace` condition** took its direction there from
   rounding, or failed with `modeling.spline-tangent-undefined`; it now starts from the line between the points (kernel
   decision 82802).

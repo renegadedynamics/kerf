@@ -73,6 +73,19 @@ public class PlaneOriginTests
         }
     }
 
+    // The square lies about the face, so their centres meet where the face is in the plane: nothing to normalize
+    [Fact]
+    public void A_boxs_top_projects_onto_its_own_plane_wherever_its_origin_lies()
+    {
+        var top = new Box(10, 6, 4).Faces().Single(f => f.Center().Z > 1.9);
+        foreach (double x in new[] { 0.0, 3, 40, -1000 })
+        {
+            var projected = Project([(Shape)top], Frame3D.At(new Point3D(x, -x, 2), zDirection: new Vector3D(0, 0, 1)));
+            Assert.True(projected.IsSuccess, $"origin {x}: {projected.Error}");
+            Assert.Equal(60, projected.Value.Faces().Sum(f => f.Area), 6);
+        }
+    }
+
     // The way to project is told from the side of the plane the face is on, whatever the plane's height or lean
     [Theory]
     [InlineData(0, 0, 1)]
@@ -83,7 +96,7 @@ public class PlaneOriginTests
     public void A_face_projects_from_either_side_of_any_plane(double nx, double ny, double nz)
     {
         foreach (double height in new[] { 0.0, 10, -10, 1000 })
-            foreach (double side in new[] { 5.0, -5 })
+            foreach (double side in new[] { 5.0, -5, 0 })
             {
                 var plane = Frame3D.At(new Point3D(0, 0, 0) + new Vector3D(nx, ny, nz).Normalized() * height, zDirection: new Vector3D(nx, ny, nz));
                 Shape face = plane.Offset(side) * new Rectangle(10, 6);
