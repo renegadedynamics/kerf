@@ -754,6 +754,48 @@ public class LoftEndsProofTests
         Assert.InRange(start.SectionMoved!.Value.Value, 1e-3 * lift * hold, 1.01 * lift * hold);
     }
 
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(1e3)]
+    [InlineData(1e4)]
+    public void A_seam_moved_to_a_knot_is_reported_where_the_solid_has_it(double scale)
+    {
+        // Decision 99701 puts the breakpoint a hair from the spline's knot at the knot, and the report still said where the
+        // pairing had chosen it: 4.4e-5 mm from the solid's vertex at 10 mm, 0.044 mm at 1e4 mm (review 1 of the lane)
+        double[] radii = [1.03, 0.95, 0.99, 1.06, 0.97, 1.02, 0.94, 1.05];
+        var poles = radii.Select((r, i) => P(10 * scale * r * Math.Cos(Math.PI / 4 * i), 10 * scale * r * Math.Sin(Math.PI / 4 * i), 20 * scale)).ToArray();
+        var spline = new BSplineCurve3D(poles, [.. Enumerable.Range(0, 9).Select(k => (double)k)], [.. Enumerable.Repeat(1, 9)], 3, true);
+        var section = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(spline).Value]).Value;
+        LoftedPart Made(double turn)
+        {
+            var made = Loft([ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.At(P(0, 0, 0), new Vector3D(Math.Cos(turn), Math.Sin(turn), 0), Up), 8 * scale)).Value]).Value, section], new ModelLoftOptions());
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            return made.Value;
+        }
+        // The turn of the circle that puts the seam chosen on the spline a hair from the knot at 3: found from turns that put it
+        // 1e-3 and 2e-3 of a span either side (nearer, but not within the hair, the loft is refused), by the cubic through them
+        double Seam(double turn) => DenseMeasure.ParameterNear(spline, new Interval(0, 8), Made(turn).Report.Seams[1]) - 3;
+        var knot = spline.Evaluate(3);
+        double x0 = Math.Atan2(knot.Y, knot.X) + 0.02, x1 = x0 + 0.01, y0 = Seam(x0), y1 = Seam(x1);
+        double Next(double want) => x1 - (y1 - want) * (x1 - x0) / (y1 - y0);
+        for (int i = 0; i < 20 && Math.Abs(y1 - 2e-3) > 1e-6; i++)
+        {
+            double x2 = Next(2e-3);
+            (x0, y0, x1, y1) = (x1, y1, x2, Seam(x2));
+        }
+        Assert.InRange(y1, 1.9e-3, 2.1e-3);
+        (double Turn, double At)[] known = [.. new[] { 1e-3, -1e-3, -2e-3 }.Select(want => Next(want)).Select(x => (x, Seam(x))), (x1, y1)];
+        double Turn(double want) => known.Sum(a => known.Where(b => b != a).Aggregate(a.Turn, (product, b) => product * (want - b.At) / (a.At - b.At)));
+        foreach (double hair in new[] { 5e-6, 1e-6, -5e-6 })     // of a span: 6e-7 and 1e-7 of the way round, about
+        {
+            var made = Made(Turn(hair));
+            var ends = made.Part.Vertices().Select(v => v.Point).ToList();
+            Assert.True(made.Report.Seams[1].DistanceTo(knot) <= 1e-9 * scale, $"{hair}: the seam {made.Report.Seams[1].DistanceTo(knot):G3} mm from the knot");
+            foreach (var at in made.Report.Seams.Concat(made.Report.Connectors.SelectMany(c => new[] { c.From, c.To })))
+                Assert.True(ends.Min(q => q.DistanceTo(at)) <= 1e-9 * scale, $"{hair}: {ends.Min(q => q.DistanceTo(at)):G3} mm from a vertex");
+        }
+    }
+
     // A periodic cubic B-spline tube round the z axis from z = −10 to 0, its 8 poles round at radii 10 ± 5%, narrowing down
     private static (Face Face, BSplineSurface Surface) PeriodicTube()
     {

@@ -463,9 +463,9 @@ internal static partial class DenseMeasure
                 double lo = sites[Math.Max(0, k - 1)], hi = sites[Math.Min(n, k + 1)];
                 double slope = 0;
                 if (k > 0)
-                    slope = Math.Max(slope, Slope(sites[k], values[k], sites[k - 1], values[k - 1]));
+                    slope = Math.Max(slope, Slope(sites[k], values[k], sites[k - 1], values[k - 1], hi - lo));
                 if (k < n)
-                    slope = Math.Max(slope, Slope(sites[k], values[k], sites[k + 1], values[k + 1]));
+                    slope = Math.Max(slope, Slope(sites[k], values[k], sites[k + 1], values[k + 1], hi - lo));
                 if (plateau.Contains(k))
                 {
                     var flat = RefinePeak(F, lo, hi, sites[k], values[k], slope, 0, CoarseSteps);
@@ -499,8 +499,8 @@ internal static partial class DenseMeasure
     /// least step (1e-10 of x and 1e-12) at least, as the bracket it is multiplied by is a few least steps. Two breaks may
     /// be one knot found two ways, 1e-16 to 1e-13 apart, and the values' rounding over that gap is no slope (decision 99704).
     /// </summary>
-    internal static double Slope(double x, double fx, double at, double value) =>
-        at == x ? 0 : Math.Abs(fx - value) / Math.Max(Math.Abs(at - x), LeastStep(x));
+    internal static double Slope(double x, double fx, double at, double value, double bracket) =>
+        at == x ? 0 : Math.Abs(fx - value) / Math.Max(Math.Abs(at - x), Math.Min(LeastStep(x), 0.5 * bracket));
 
     // Brent's minimization of -f on [a, b] from x (golden sections and parabolic steps), returning the largest f seen
     internal static double BrentLargest(Func<double, double> f, double a, double b, double x, double fx) => BrentLargestAt(f, a, b, x, fx).Value;
@@ -530,7 +530,7 @@ internal static partial class DenseMeasure
     internal static (double Value, double At, double Width, double Slope) BrentBracket(Func<double, double> f, double a, double b, double x, double fx, double absolute, int steps)
     {
         const double golden = 0.3819660112501051;
-        double w = x, v = x, fw = -fx, fv = -fx, fxm = -fx, d = 0, e = 0, largest = fx, at = x;
+        double given = b - a, w = x, v = x, fw = -fx, fv = -fx, fxm = -fx, d = 0, e = 0, largest = fx, at = x;
         for (int iteration = 0; iteration < steps; iteration++)
         {
             double m = 0.5 * (a + b), tol1 = Math.Max(LeastStep(x), 0.5 * absolute), tol2 = 2 * tol1;
@@ -587,7 +587,7 @@ internal static partial class DenseMeasure
         double slope = 0;
         foreach (var (p, fp) in new[] { (w, fw), (v, fv) })
             if (p != x && double.IsFinite(fp))
-                slope = Math.Max(slope, Slope(x, fxm, p, fp));
+                slope = Math.Max(slope, Slope(x, fxm, p, fp, given));
         return (largest, at, b - a, slope);
     }
 

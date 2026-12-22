@@ -1197,10 +1197,12 @@ internal static partial class ControlledLoft
     /// vertex's, a hair from its own, and the face either side must still end exactly at the vertex. A breakpoint that lands
     /// as near a knot of the section's own B-spline edge is put at the knot (<see cref="OntoKnot"/>).
     /// </summary>
-    private static double[] BreakCoordinates(Section section, Correspondence c, int s, List<double> breaks, LoftPairing pairing)
+    private static double[] BreakCoordinates(Section section, Correspondence c, int s, List<double> breaks, LoftPairing pairing, out Point3D[] paired)
     {
         var total = section.Length(pairing);
         var coordinates = breaks.Select(b => Wrap(section.CoordinateOf(c.ToSection(s, b), pairing) / total) * total).ToArray();
+        // Where the pairing put them, for the report (Loop.Placed)
+        paired = [.. coordinates.Select(x => section.Locate(x, pairing) is var (i, t) ? section.Pieces[i].At(t) : default)];
         var placed = new bool[coordinates.Length];
         foreach (var vertex in section.VertexCoordinates(pairing))
         {
@@ -1234,7 +1236,8 @@ internal static partial class ControlledLoft
     /// span as thin as the hair, and its side is pinned to the breakpoint's own point and derivatives, which differ from the
     /// surface's at the knot by a rounding or a fit's error: across so thin a span that turned the surface over, or didn't,
     /// by the last bits of the sines, so the same loft was refused as folding on one machine and built on another. Where
-    /// another section's vertex lands on this one is only the pairing's choice, so moving it so little costs nothing.
+    /// another section's vertex lands on this one is only the pairing's choice, so it moves by up to a millionth of
+    /// the section's length along it (0.6 mm on a circle 1e5 mm in radius), and the report states where it went (<see cref="Loop.Placed(int, Point3D)"/>).
     /// </summary>
     private static double OntoKnot(Section section, double coordinate, LoftPairing pairing)
     {

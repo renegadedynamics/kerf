@@ -253,8 +253,13 @@ public partial class WarningsCarriedTests
         // miss (Thread), so its cut is made several ways, each saying its own. One more of a warning it already gives is no
         // fault there; one fewer is still lost, and a warning of another code still isn't intended
         if (!OperatingSystem.IsWindows())
-            added.RemoveAll(line => line.Split((char)9) is [var scenario, var code, ..] && scenario.StartsWith("cut the thread", StringComparison.Ordinal)
-                && code == "boolean.made-again-closed" && expected.Any(e => e.Value > 0 && e.Key.StartsWith(scenario + (char)9 + code + (char)9, StringComparison.Ordinal)));
+            foreach (var scenario in new[] { "cut the thread (parts)", "cut the thread (operator)" })
+            {
+                string again = scenario + (char)9 + "boolean.made-again-closed" + (char)9;
+                if (expected.Any(e => e.Value > 0 && e.Key.StartsWith(again, StringComparison.Ordinal))
+                    && added.FindIndex(line => line.StartsWith(again, StringComparison.Ordinal)) is >= 0 and var once)
+                    added.RemoveAt(once);
+            }
         Assert.True(lost.Count == 0, "Lost:" + (char)10 + string.Join((char)10, lost));
         Assert.True(added.Count == 0, "Not intended:" + (char)10 + string.Join((char)10, added));
         Assert.True(apart.Count == 0, string.Join((char)10, apart));
