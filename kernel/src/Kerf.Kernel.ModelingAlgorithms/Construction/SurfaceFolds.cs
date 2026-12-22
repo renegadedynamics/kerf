@@ -897,10 +897,20 @@ internal static class SurfaceFolds
         }
 
         parameters.Add(hi);
-        double inset = Inset * (hi - lo);
-        parameters[0] = lo + inset;
-        parameters[^1] = hi - inset;
+        InsetEnds(parameters, lo, hi);
         return [.. parameters];
+    }
+
+    // Moves the first and last samples, at lo and hi, in by the inset, by no more than half way to their neighbours. Kerf
+    // (decision 99507, placeholder): a fit can end in knot spans far narrower than the inset (1.5e-9 of a sweep's range where
+    // its frame turns hard at the path's end), and the whole inset then put the first sample past the ones after it: the box
+    // of the cells there came out inverted, which Straddles threw on
+    private static void InsetEnds(List<double> parameters, double lo, double hi)
+    {
+        double inset = Inset * (hi - lo);
+        double first = lo + Math.Min(inset, 0.5 * (parameters[1] - lo)), last = hi - Math.Min(inset, 0.5 * (hi - parameters[^2]));
+        parameters[0] = first;
+        parameters[^1] = last;
     }
 
     // The pilot's intervals along a direction, and the isolines across it it is measured on
@@ -949,9 +959,7 @@ internal static class SurfaceFolds
         }
 
         pilot.Add(hi);
-        double inset = Inset * (hi - lo);
-        pilot[0] = lo + inset;
-        pilot[^1] = hi - inset;
+        InsetEnds(pilot, lo, hi);
 
         // Per pilot interval, the most the normal turns and the longest chord over the isolines; the most total turning
         int n = pilot.Count - 1;

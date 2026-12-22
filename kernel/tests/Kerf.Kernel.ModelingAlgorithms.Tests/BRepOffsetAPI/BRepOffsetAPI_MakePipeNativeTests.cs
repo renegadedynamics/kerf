@@ -469,6 +469,8 @@ public class BRepOffsetAPI_MakePipeNativeTests(ITestOutputHelper output)
     /// <summary>Runs one recorded case on the port and writes what piperec writes after the input block.</summary>
     private static string Run(Case theCase, out string theInputBefore, out string theInputAfter)
     {
+        // Native's statement: the sweep's sampled edge tolerances as OCCT states them (lane KMU's Covering left out)
+        using IDisposable aNative = global::Kerf.Engine.Approximation.SameParameterDeviation.NativeScope();
         BrepTools.Read(out Shape anIn, new StringReader(theCase.Input));
         anIn.TShape()!.FreezeGraph();
         theInputBefore = Text(anIn);
