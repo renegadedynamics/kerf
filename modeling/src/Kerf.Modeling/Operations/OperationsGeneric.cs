@@ -1102,11 +1102,12 @@ public static partial class Operations
         return wires;
     }
 
-    // Faces of a sketch are offset each by itself, so they can grow into each other: kept as they are, and warned of, as where they
-    // overlap counts twice in the area (decision 83308). Only faces whose boxes share an inside are intersected
-    private static void WarnOfOverlaps(List<Shape> faces, List<int> facesOf)
+    // Faces of a sketch are offset each by itself, so they can grow into each other, and an outline that closes round a gap (an e's
+    // mouth) leaves the gap a face over the other: kept as they are, and warned of, as where they overlap counts twice in the area
+    // (decision 83308). Only faces whose boxes share an inside are intersected
+    private static void WarnOfOverlaps(List<Shape> faces)
     {
-        if (facesOf.Count == 0 || facesOf[^1] == 0)
+        if (faces.Count < 2)
             return;
         var boxes = faces.Select(f => f.Bounds(false)).ToList();
         int pairs = 0;
@@ -1115,7 +1116,7 @@ public static partial class Operations
         for (int i = 0; i < faces.Count; i++)
             for (int j = i + 1; j < faces.Count; j++)
             {
-                if (facesOf[i] == facesOf[j] || !boxes[i].TryGetValue(out var one) || !boxes[j].TryGetValue(out var other)
+                if (!boxes[i].TryGetValue(out var one) || !boxes[j].TryGetValue(out var other)
                     || one.Disjoint(other)
                     || !Kerf.Booleans.BooleanOperations.Intersect([faces[i]], [faces[j]]).TryGetValue(out var shared))
                     continue;
@@ -1128,7 +1129,7 @@ public static partial class Operations
             }
         if (pairs > 0)
             WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.OffsetFacesOverlap,
-                    $"{pairs} pair(s) of the faces overlap once offset, by {Formatting.Number(area)} mm² in all, which counts twice in the area: each face is offset by itself. Fuse them for one outline.")
+                    $"{pairs} pair(s) of the faces overlap once offset, by {Formatting.Number(area)} mm² in all, which counts twice in the area: each outline is offset by itself, and has grown into another or closed round a gap.")
                 .WithShapes([.. overlapping.Distinct(ShapeComparer<Shape>.Same)]).WithValue("count", pairs).WithValue("area", area));
     }
 
@@ -1183,7 +1184,6 @@ public static partial class Operations
         }
 
         var newFaces = new List<Shape>();
-        var facesOf = new List<int>();
         int closedUp = 0;
         foreach (var face in faces)
         {
@@ -1211,10 +1211,9 @@ public static partial class Operations
             }
             if (newFaces.Count == before)
                 closedUp++;
-            facesOf.AddRange(Enumerable.Repeat(facesOf.Count == 0 ? 0 : facesOf[^1] + 1, newFaces.Count - before));
         }
         if (amount > 0)
-            WarnOfOverlaps(newFaces, facesOf);
+            WarnOfOverlaps(newFaces);
         if (closedUp > 0)
         {
             // Nothing left is a failure, as for a curve; a face of several that closes up is left out, with a warning

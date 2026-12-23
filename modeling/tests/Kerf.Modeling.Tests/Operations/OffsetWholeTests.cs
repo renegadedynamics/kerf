@@ -191,11 +191,12 @@ public class OffsetWholeTests
 
     [Theory]
     [InlineData("i", JoinKind.Arc, 0.0895)]
+    [InlineData("e", JoinKind.Arc, 0.9534)]
     [InlineData("j", JoinKind.Intersection, 0.1600)]
     [InlineData("?", JoinKind.Intersection, 0.7020)]
     public void Faces_that_grow_into_each_other_are_warned_of(string text, JoinKind join, double shared)
     {
-        // The dot and the stem overlap, and count twice in the area
+        // The dot and the stem overlap, and count twice in the area; an e's mouth closes round a gap, which is a face and not a hole
         var letter = new Text(text, 10);
         var made = Offset(letter, 0.6, new ModelOffsetOptions { Join = join });
         var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.OffsetFacesOverlap);
