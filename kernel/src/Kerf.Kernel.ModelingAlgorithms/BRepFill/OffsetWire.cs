@@ -1294,7 +1294,7 @@ internal sealed class OffsetWire
     }
 
     // The corners a mitre is made at, the parallel being on the left of the sides, and the sides carried on meeting (or those where
-    // they don't, areUnmet); none with arcs round the corners
+    // an arc's circle doesn't meet the other side, areUnmet, and not a smooth place); none with arcs round the corners
     private List<Mitre> Mitres(List<Edge> sides, double distance, bool areUnmet = false)
     {
         List<Mitre> mitres = [];
@@ -1333,7 +1333,9 @@ internal sealed class OffsetWire
             foreach (CornerSide into in comes)
             {
                 mitres.AddRange(goes.Where(on => into.Way.Cross(on.Way) < 0).Select(on => new Mitre(at, into, on))
-                    .Where(mitre => mitre.Meet(distance) is null == areUnmet));
+                    .Where(mitre => areUnmet
+                        ? (into.Radius != 0 || mitre.Out.Radius != 0) && into.Way.Cross(mitre.Out.Way) < -1e-6 && mitre.Meet(distance) is null
+                        : mitre.Meet(distance) is not null));
             }
         }
         return mitres;
