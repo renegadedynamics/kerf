@@ -754,7 +754,7 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
             {
                 ExtrusionSurface myExtSurf = (ExtrusionSurface)_surface!;
                 CurveAdaptor myBasisCurve = new(myExtSurf.BasisCurve, _uFirst, _uLast);
-                if (myBasisCurve.GetType() == BSplineCurve)
+                if (myBasisCurve.GetType() == BSplineCurve || s == KnotSpans.EveryKnot)
                 {
                     return myBasisCurve.NbIntervals(s);
                 }
@@ -779,6 +779,9 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
                         break;
                     case C3:
                     case CN:
+                        break;
+                    case KnotSpans.EveryKnot:
+                        baseS = KnotSpans.EveryKnot;
                         break;
                 }
                 return ((OffsetData)_surfaceData!).BasisAdaptor.NbUIntervals(baseS);
@@ -811,7 +814,7 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
             {
                 RevolutionSurface myRevSurf = (RevolutionSurface)_surface!;
                 CurveAdaptor myBasisCurve = new(myRevSurf.BasisCurve, _vFirst, _vLast);
-                if (myBasisCurve.GetType() == BSplineCurve)
+                if (myBasisCurve.GetType() == BSplineCurve || s == KnotSpans.EveryKnot)
                 {
                     return myBasisCurve.NbIntervals(s);
                 }
@@ -836,6 +839,9 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
                         break;
                     case C3:
                     case CN:
+                        break;
+                    case KnotSpans.EveryKnot:
+                        baseS = KnotSpans.EveryKnot;
                         break;
                 }
                 return ((OffsetData)_surfaceData!).BasisAdaptor.NbVIntervals(baseS);
@@ -870,7 +876,7 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
                 CurveAdaptor myBasisCurve = new(((ExtrusionSurface)_surface!).BasisCurve,
                                                      _uFirst,
                                                      _uLast);
-                if (myBasisCurve.GetType() == BSplineCurve)
+                if (myBasisCurve.GetType() == BSplineCurve || s == KnotSpans.EveryKnot)
                 {
                     myBasisCurve.Intervals(t, s);
                     return;
@@ -896,6 +902,9 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
                         break;
                     case C3:
                     case CN:
+                        break;
+                    case KnotSpans.EveryKnot:
+                        baseS = KnotSpans.EveryKnot;
                         break;
                 }
                 ((OffsetData)_surfaceData!).BasisAdaptor.UIntervals(t, baseS);
@@ -932,7 +941,7 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
             {
                 RevolutionSurface myRevSurf = (RevolutionSurface)_surface!;
                 CurveAdaptor myBasisCurve = new(myRevSurf.BasisCurve, _vFirst, _vLast);
-                if (myBasisCurve.GetType() == BSplineCurve)
+                if (myBasisCurve.GetType() == BSplineCurve || s == KnotSpans.EveryKnot)
                 {
                     myBasisCurve.Intervals(t, s);
                     return;
@@ -958,6 +967,9 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
                         break;
                     case C3:
                     case CN:
+                        break;
+                    case KnotSpans.EveryKnot:
+                        baseS = KnotSpans.EveryKnot;
                         break;
                 }
                 ((OffsetData)_surfaceData!).BasisAdaptor.VIntervals(t, baseS);
@@ -2359,6 +2371,10 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
         int ideb, ifin;
         int ufkIndx = bSpl.FirstUKnotIndex(), ulkIndx = bSpl.LastUKnotIndex(),
             vfkIndx = bSpl.FirstVKnotIndex(), vlkIndx = bSpl.LastVKnotIndex();
+        // Kerf (decision 83103): in the period as the evaluation brings it there, as in CurveAdaptor2D: OCCT's Locate can stop at
+        // the last knot where that goes to the first, and the last span was evaluated there
+        u = bSpl.IsUPeriodic ? global::Kerf.Engine.Geometry.Splines.CacheParams.Within(u, bSpl.UKnot(ufkIndx), bSpl.UKnot(ulkIndx)) : u;
+        v = bSpl.IsVPeriodic ? global::Kerf.Engine.Geometry.Splines.CacheParams.Within(v, bSpl.VKnot(vfkIndx), bSpl.VKnot(vlkIndx)) : v;
         bSpl.LocateU(u, PosTol, out ideb, out ifin, false);
         bool local = (ideb == ifin);
         Span(uSide, ideb, ifin, out ideb, out ifin, ufkIndx, ulkIndx);
