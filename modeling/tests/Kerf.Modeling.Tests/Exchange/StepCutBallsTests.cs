@@ -6,6 +6,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using Kerf.Exchange;
+using Kerf.Healing;
 using Kerf.Measurement;
 using Xunit.Abstractions;
 using static Kerf.Modeling.Operations;
@@ -254,6 +255,96 @@ public class StepCutBallsTests(ITestOutputHelper output)
         Shape back = Step.Read(new MemoryStream(Encoding.Latin1.GetBytes(text))).Value.ToShape().Value;
         Assert.Equal(part.Volume, back.IntegrateVolume().Value, 1e-5 * part.Volume);
         Assert.True(back.IsValid);
+    }
+
+    // Vertex loops where Kerf writes none, as other systems may: at a pole the face doesn't reach, at one its boundary
+    // already passes through, at a point inside it. None of them makes the face the whole surface (decision 83704)
+    [Theory]
+    [InlineData("ellipsoid patch", "S", false, false)] // 35.3, once read as 860.4
+    [InlineData("ellipsoid patch", "S", true, false)] // backwards, which the faces beside it tell
+    [InlineData("egg patch", "N", true, false)]
+    [InlineData("ball seam", "N", true, false)]
+    [InlineData("egg half", "N", true, false)] // its one neighbor can't tell which of the two is wrong
+    [InlineData("egg seam", "NS", true, false)]
+    [InlineData("ellipsoid tip", "S", false, false)]
+    [InlineData("ellipsoid tip", "N", false, false)]
+    [InlineData("egg patch", "N", false, false)]
+    [InlineData("egg patch", "N", true, true)] // wound backwards, but called the outer bound: 21.8, once read as 611.3
+    [InlineData("egg patch", "I", true, false)]
+    [InlineData("egg patch", "I", true, true)]
+    [InlineData("ellipsoid patch", "S", true, true)]
+    [InlineData("ball seam", "N", false, false)] // a hole over the seam: 874.4, once read as 30.4
+    [InlineData("ball seam", "NS", false, false)]
+    [InlineData("ball tip", "S", true, false)]
+    [InlineData("egg seam", "NS", false, false)]
+    [InlineData("egg wedge", "NS", false, false)]
+    public void A_vertex_loop_beside_the_outer_bound_changes_nothing(string name, string loops, bool backwards, bool outer)
+    {
+        double turned = Math.Sqrt(1 / (Math.Pow(Math.Cos(Math.PI * 100 / 180) / 6, 2) + Math.Pow(Math.Sin(Math.PI * 100 / 180) / 6.6, 2)));
+        Placement side = Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(100));
+        bool egg = name.StartsWith("egg", StringComparison.Ordinal);
+        Part whole = egg ? Egg() : name.StartsWith("ball", StringComparison.Ordinal) ? new Part(new Sphere(R).Shape) : Ellipsoid();
+        Part part = name[(name.IndexOf(' ') + 1)..] switch
+        {
+            "patch" => whole & side * T(egg ? 5 : 6, 0, 0) * new Box(5, 3, 3),
+            "seam" => whole - T(egg ? 5 : 6, 0, 0) * new Box(5, 3, 3),
+            "half" => whole & T(-10.3, 0, 0) * new Box(20, 40, 40),
+            "tip" => whole - T(0, 0, 13) * new Box(40, 40, 20),
+            _ => whole - Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(30)) * T(10, 10, 0) * new Box(20, 20, 40),
+        };
+        double pole = name.StartsWith("ellipsoid", StringComparison.Ordinal) ? 5.4 : 6;
+        Point3D inside = side.Transform * (egg ? new Point3D(5, 0, 2) : new Point3D(turned, 0, 0));
+        Point3D[] points = [.. loops.Select(c => c switch { 'N' => new Point3D(0, 0, pole), 'S' => new Point3D(0, 0, -pole), _ => inside })];
+
+        var stream = new MemoryStream();
+        Assert.True(Step.Write(ModelNode.Part(part.Shape), stream).IsSuccess);
+        string text = Regex.Replace(Encoding.Latin1.GetString(stream.ToArray()), @"\r?\n(?!#|ENDSEC|DATA|HEADER|END-|FILE)\s*", "");
+        Match face = Regex.Matches(text, @"ADVANCED_FACE\s*\('[^']*',\s*\(((?:#\d+,?)+)\),\s*(#\d+)").Single(m =>
+            Regex.IsMatch(text, $@"\n{m.Groups[2].Value} ?= ?(?:SPHERICAL_SURFACE|SURFACE_OF_REVOLUTION|\((?:[^;'(]|'[^']*'|\()*?B_SPLINE_SURFACE|B_SPLINE_SURFACE)"));
+        foreach (string bound in face.Groups[1].Value.Split(','))
+        {
+            text = Regex.Replace(text, $@"(\n{bound} ?= ?)FACE_(?:OUTER_)?BOUND( ?\('[^']*',#\d+,)\.([TF])\.", m =>
+                $"{m.Groups[1].Value}FACE_{(outer ? "OUTER_" : "")}BOUND{m.Groups[2].Value}.{(m.Groups[3].Value == "T" != backwards ? 'T' : 'F')}.");
+        }
+        var added = new StringBuilder();
+        string bounds = "";
+        for (int i = 0; i < points.Length; i++)
+        {
+            int id = 9000000 + 10 * i;
+            bounds += $"#{id},";
+            added.Append(FormattableString.Invariant($"#{id}=FACE_BOUND('',#{id + 1},.T.);\n#{id + 1}=VERTEX_LOOP('',#{id + 2});\n#{id + 2}=VERTEX_POINT('',#{id + 3});\n"))
+                .Append(FormattableString.Invariant($"#{id + 3}=CARTESIAN_POINT('',({points[i].X:F15},{points[i].Y:F15},{points[i].Z:F15}));\n"));
+        }
+        text = text.Replace(face.Value, face.Value.Replace($"({face.Groups[1].Value})", $"({bounds}{face.Groups[1].Value})", StringComparison.Ordinal), StringComparison.Ordinal);
+        text = text.Insert(text.LastIndexOf("ENDSEC;", StringComparison.Ordinal), added.ToString());
+
+        Shape back = Step.Read(new MemoryStream(Encoding.Latin1.GetBytes(text))).Value.ToShape().Value;
+        Assert.Equal(part.Volume, back.IntegrateVolume().Value, 1e-5 * part.Volume);
+        Assert.True(back.IsValid);
+    }
+
+    // A dent's face read without healing has no edges at the poles yet; mended on its own it is the dent, not the rest of
+    // its sphere (decision 83704)
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(false, 2)]
+    [InlineData(true, 1)]
+    [InlineData(true, 2)]
+    public void A_dent_read_without_healing_is_mended_by_FixFace(bool egg, int holes)
+    {
+        Part part = egg ? Egg() : Ellipsoid();
+        for (int i = 0; i < holes; i++)
+        {
+            part -= Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(100 + 73 * i)) * T(egg ? 5 : 6, 0, 0.4) * new Sphere(1);
+        }
+        var stream = new MemoryStream();
+        Assert.True(Step.Write(ModelNode.Part(part.Shape), stream).IsSuccess);
+        Shape raw = Step.Read(new MemoryStream(stream.ToArray()), new StepReadOptions { Heal = false }).Value.ToShape().Value;
+        double[] Dents(Shape shape, Func<Face, double> area) => [.. shape.Faces().Where(f => f.GeometryKind == GeometryKind.Sphere).Select(area).Order()];
+        double[] right = Dents(part.Shape, f => f.Area);
+        double[] mended = Dents(raw, f => f.FixFace().Value.Shape.Area);
+        Assert.Equal(holes, right.Length);
+        Assert.All(right.Zip(mended), pair => Assert.Equal(pair.First, pair.Second, 1e-4 * pair.First));
     }
 
     private static (Transform3D Turn, double Scale) Turned(Random random, int i)

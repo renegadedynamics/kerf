@@ -498,6 +498,8 @@ internal sealed class TranslateFace : ImportRoot
         // The seam is between the two vertex
         // Kerf (lane U2, decision 2961; decision 3135): why one of the face's bounds couldn't be made, if one couldn't
         string? boundLost = null;
+        bool hasPoles = geomSurface is SphericalSurface or BSplineSurface or RevolutionSurface
+            && !global::Kerf.Engine.Healing.Analysis.NativeHealingAtPoles.IsNative; // Kerf (decision 83704)
         for (int boundIndex = 1; boundIndex <= faceSurface.NbBounds(); ++boundIndex)
         {
             // Kerf (decision 3135): a bound or a loop that is null is one the data refers to and that couldn't be read
@@ -559,6 +561,14 @@ internal sealed class TranslateFace : ImportRoot
                     continue;
                 }
 
+                // Kerf (decision 83704): a loop that has the surface's seam in it, there and back, passes through its poles
+                // and is the face's whole boundary, as Kerf and OCCT write one; the vertex loop only names a pole again.
+                // Made into an edge at the pole, it would be a second one there
+                if (hasPoles && HasLoopWithSeam(faceSurface))
+                {
+                    continue;
+                }
+
                 StepVertexLoop vertexLoop = faceLoop as StepVertexLoop;
                 if (geomSurface is PlaneSurface)
                 {
@@ -572,7 +582,19 @@ internal sealed class TranslateFace : ImportRoot
                 vertexLoopTranslator.Init(vertexLoop, topoDSTool, topoDSToolNM, localFactors);
                 if (vertexLoopTranslator.IsDone)
                 {
-                    faceBuilder.Add(resultFace, vertexLoopTranslator.InternalValue());
+                    Shape vertexWire = vertexLoopTranslator.InternalValue();
+                    if (hasPoles && (HasOuterEdgeLoop(faceSurface) || HasDoubtfulLoop(faceSurface)))
+                    {
+                        // Kerf (decision 83704): the file says which loop is the outer one, so the vertex loop isn't, or
+                        // how a loop is wound isn't to be relied on, and the healing isn't to take the face for the whole surface (FaceFixer.IsVertexLoop)
+                        vertexWire = vertexWire.EmptyCopied();
+                        for (var it = new Iterator(vertexLoopTranslator.InternalValue()); it.More(); it.Next())
+                        {
+                            faceBuilder.Add(vertexWire, it.Value());
+                        }
+                        vertexWire.Closed(false);
+                    }
+                    faceBuilder.Add(resultFace, vertexWire);
                 }
                 else
                 {
@@ -625,7 +647,7 @@ internal sealed class TranslateFace : ImportRoot
                     // orientation are not implicitly reversed
                     // this is the case in CAS.CADE => If the face_surface is reversed,
                     // the wire orientation has to be explicitly reversed
-                    if (faceBound.Orientation())
+                    if (faceBound.Orientation() != (hasPoles && IsWoundBackwards(faceBound, out _)))
                     {
                         edgeLoopWire.Orient(sameSense ? Forward : Reversed);
                     }
@@ -693,6 +715,164 @@ internal sealed class TranslateFace : ImportRoot
         _result = resultFace;
         _error = TranslateFaceError.TranslateFaceDone;
         _done = true;
+    }
+
+    // Kerf (decision 83704): whether one of the face's loops goes along an edge and back
+    private static bool HasLoopWithSeam(StepFaceSurface face)
+    {
+        for (int i = 1; i <= face.NbBounds(); i++)
+        {
+            if (face.BoundsValue(i)?.Bound() is not StepEdgeLoop loop)
+            {
+                continue;
+            }
+            var edges = new HashSet<StepEdge>(ReferenceEqualityComparer.Instance);
+            for (int k = 1; k <= loop.NbEdgeList(); k++)
+            {
+                if (loop.EdgeListValue(k)?.EdgeElement() is { } edge && !edges.Add(edge))
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Kerf (decision 83704): the shell whose faces are being translated, by which a loop wound backwards is told.
+    /// </summary>
+    internal StepConnectedFaceSet Shell
+    {
+        set
+        {
+            _shell = value;
+            _uses = null;
+        }
+    }
+
+    private StepConnectedFaceSet _shell;
+    private Dictionary<StepEdge, List<(StepFaceBound Bound, bool Sense)>> _uses;
+
+    // Kerf (decision 83704): whether the bound of a face on a surface with poles is wound the wrong way in the file.
+    // Beside a vertex loop the winding says whether the face lies inside the loop or is the whole surface less it, and at
+    // a pole it says on which side of the seam the face lies, so it has to be right. Two faces of a shell go along their
+    // common edge in opposite senses: the bound is wrong if it goes along every edge it shares as the neighbor does, and
+    // each neighbor's loop is known to be right by agreeing with a third face. If it does and one isn't, the two disagree
+    // and nothing tells which is wrong: in doubt
+    private bool IsWoundBackwards(StepFaceBound bound, out bool inDoubt)
+    {
+        inDoubt = false;
+        if (_shell is null)
+        {
+            return false;
+        }
+        _uses ??= UsesOfEdges(_shell);
+        bool shares = false, known = true;
+        foreach ((StepEdge edge, bool sense) in UsesOf(bound))
+        {
+            List<(StepFaceBound Bound, bool Sense)> uses = _uses[edge];
+            if (uses.Count != 2)
+            {
+                return false;
+            }
+            (StepFaceBound neighbor, bool other) = ReferenceEquals(uses[0].Bound, bound) ? uses[1] : uses[0];
+            if (ReferenceEquals(neighbor, bound))
+            {
+                continue; // the seam
+            }
+            if (other != sense)
+            {
+                return false;
+            }
+            known &= AgreesElsewhere(neighbor, bound);
+            shares = true;
+        }
+        inDoubt = shares && !known;
+        return shares && known;
+    }
+
+    private bool HasDoubtfulLoop(StepFaceSurface face)
+    {
+        for (int i = 1; i <= face.NbBounds(); i++)
+        {
+            if (face.BoundsValue(i) is { } bound)
+            {
+                IsWoundBackwards(bound, out bool inDoubt);
+                if (inDoubt)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // Kerf (decision 83704): whether the bound goes along an edge the other way from a face that isn't the one of "but"
+    private bool AgreesElsewhere(StepFaceBound bound, StepFaceBound but)
+    {
+        foreach ((StepEdge edge, bool sense) in UsesOf(bound))
+        {
+            foreach ((StepFaceBound neighbor, bool other) in _uses[edge])
+            {
+                if (!ReferenceEquals(neighbor, bound) && !ReferenceEquals(neighbor, but) && other != sense)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static Dictionary<StepEdge, List<(StepFaceBound Bound, bool Sense)>> UsesOfEdges(StepConnectedFaceSet shell)
+    {
+        var all = new Dictionary<StepEdge, List<(StepFaceBound Bound, bool Sense)>>(ReferenceEqualityComparer.Instance);
+        for (int f = 1; f <= shell.NbCfsFaces(); f++)
+        {
+            for (int i = 1; shell.CfsFacesValue(f) is StepFaceSurface face && i <= face.NbBounds(); i++)
+            {
+                if (face.BoundsValue(i) is not { } bound)
+                {
+                    continue;
+                }
+                foreach ((StepEdge edge, bool sense) in UsesOf(bound))
+                {
+                    if (!all.TryGetValue(edge, out List<(StepFaceBound Bound, bool Sense)> uses))
+                    {
+                        all.Add(edge, uses = []);
+                    }
+                    uses.Add((bound, sense));
+                }
+            }
+        }
+        return all;
+    }
+
+    private static IEnumerable<(StepEdge Edge, bool Sense)> UsesOf(StepFaceBound bound)
+    {
+        if (bound.Bound() is not StepEdgeLoop loop)
+        {
+            yield break;
+        }
+        for (int k = 1; k <= loop.NbEdgeList(); k++)
+        {
+            if (loop.EdgeListValue(k) is { } use && use.EdgeElement() is { } edge)
+            {
+                yield return (edge, use.Orientation() == bound.Orientation());
+            }
+        }
+    }
+
+    // Kerf (decision 83704): whether the file calls one of the face's loops of edges its outer bound
+    private static bool HasOuterEdgeLoop(StepFaceSurface face)
+    {
+        for (int i = 1; i <= face.NbBounds(); i++)
+        {
+            if (face.BoundsValue(i) is StepFaceOuterBound outer && outer.Bound() is StepEdgeLoop)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     // Kerf (decision 3135): whether the face holds an edge: a wire of none (a loop whose only, closed, edge was passed

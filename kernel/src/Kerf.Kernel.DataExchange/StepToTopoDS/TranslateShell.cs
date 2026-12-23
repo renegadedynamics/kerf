@@ -54,6 +54,7 @@ internal sealed class TranslateShell : ImportRoot
             var myTranFace = new TranslateFace();
             myTranFace.SetPrecision(Precision()); // gka
             myTranFace.SetMaxTol(MaxTol());
+            myTranFace.Shell = cfs;
 
             using var ps = new ProgressScope(progress, "Face", nbFc);
             for (int i = 1; i <= nbFc && ps.More(); i++, ps.Next())
