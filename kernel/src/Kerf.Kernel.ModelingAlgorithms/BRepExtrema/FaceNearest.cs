@@ -89,7 +89,7 @@ internal static class FaceNearest
                 (poles, offset) = (basisPoles, new Offset(new TransformedSurface(basis, location.Transform), distance));
             }
 
-            search = new State(face, point, limit, tolerance, poles, offset, inFace);
+            search = new State(face, point, limit, tolerance, poles, offset, inFace, poles.Creases);
             var (dULo, dUHi, dVLo, dVHi) = poles.Domain;
             double slack = 1e-9 * (1 + Math.Max(Math.Abs(search.U1), Math.Abs(search.V1)));
             if (search.U0 < dULo - slack || search.U1 > dUHi + slack || search.V0 < dVLo - slack || search.V1 > dVHi + slack)
@@ -98,16 +98,18 @@ internal static class FaceNearest
                 return new Outcome(null, false, Math.Max(0.0, boxDistance));
             }
 
-            if (search.Meridians() is { } branches)
+            search.Run();
+            if (poles.Creases is not null && search.Unsettled < search.Best - tolerance)
             {
-                foreach (var (u, target) in branches)
+                // Not settled: a search that takes no heed of creases can come on a nearer point, which is real, though
+                // nothing it proves is
+                var careless = new State(face, point, limit, tolerance, poles, offset, inFace, null);
+                careless.Run();
+                search.OnBoundary = Math.Min(search.OnBoundary, careless.OnBoundary);
+                if (careless.Found is not null && careless.Best < search.Best)
                 {
-                    search.AlongMeridian(u, target);
+                    (search.Best, search.Found) = (careless.Best, careless.Found);
                 }
-            }
-            else
-            {
-                search.OverFace();
             }
 
             return new Outcome(search.Found, search.Unsettled >= search.Best - tolerance, Math.Max(0.0, Math.Min(search.Unsettled, search.Best)), search.OnBoundary);
@@ -170,7 +172,7 @@ internal static class FaceNearest
         public Foot? Found;
 
         public State(in Face face, in Point3D point, double limit, double tolerance, PoleBounds poles, Offset? offset,
-            Func<double, double, Containment>? inFace)
+            Func<double, double, Containment>? inFace, Creases? creases)
         {
             _inFace = inFace;
             _offset = offset;
@@ -182,7 +184,7 @@ internal static class FaceNearest
             _tolerance = tolerance;
             _faceTolerance = FootSide.Tolerance(face, _surface);
             _poles = poles;
-            _creases = poles.Creases;
+            _creases = creases;
             Best = limit;
             BrepTools.UVBounds(face, out U0, out U1, out V0, out V1);
         }
@@ -330,6 +332,21 @@ internal static class FaceNearest
             double dx = Math.Max(0, Math.Max(min.X - p.X, p.X - max.X)), dy = Math.Max(0, Math.Max(min.Y - p.Y, p.Y - max.Y));
             double dz = Math.Max(0, Math.Max(min.Z - p.Z, p.Z - max.Z));
             return Math.Sqrt(dx * dx + dy * dy + dz * dz);
+        }
+
+        /// <summary>The search: along the curve of a revolution where that will do, else over the face.</summary>
+        public void Run()
+        {
+            if (Meridians() is not { } branches)
+            {
+                OverFace();
+                return;
+            }
+
+            foreach (var (u, target) in branches)
+            {
+                AlongMeridian(u, target);
+            }
         }
 
         /// <summary>The search along the curve of a revolution, at the parameter u of one of the point's parallels.</summary>

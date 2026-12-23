@@ -393,6 +393,11 @@ internal static partial class PairNearest
         {
             search = new State(pa, pb, limit, tolerance, realise, planar: true, apart: apart);
             search.Run();
+            if (search.IsUnsettledAcrossCreases)
+            {
+                search.TakeNearerOf(new State(pa.WithoutCreases(), pb.WithoutCreases(), limit, tolerance, realise, planar: true, apart: apart));
+            }
+
             if (!IsSideUndecided(ea, eb))
             {
                 return new Outcome(search.FoundA, search.FoundB, search.Best, search.Unsettled >= search.Best - search.Proof,
@@ -403,6 +408,13 @@ internal static partial class PairNearest
         search = new State(ea, eb, limit, tolerance);
 
         search.Run();
+        if (search.IsUnsettledAcrossCreases)
+        {
+            Element pa1 = ea.WithoutCreases(), pb1 = eb.WithoutCreases();
+            search.TakeNearerOf(new State(pa1, pb1, limit, tolerance));
+            (ea.IsSideUndecided, eb.IsSideUndecided) = (ea.IsSideUndecided || pa1.IsSideUndecided, eb.IsSideUndecided || pb1.IsSideUndecided);
+        }
+
         return new Outcome(search.FoundA, search.FoundB, search.Best, search.Unsettled >= search.Best - search.Proof,
                            Math.Max(0.0, Math.Min(search.Unsettled, search.Best)), Floor: Bound.Of(search.Floor), OnBoundary: search.OnBoundary);
     }
@@ -468,7 +480,15 @@ internal static partial class PairNearest
         public PoleBounds? Poles => _poles;
 
         /// <summary>Where the searched shape is only continuous (decision 83601); null where nowhere, as every closed form is.</summary>
-        public Creases? Creases { get; private init; }
+        public Creases? Creases { get; private set; }
+
+        /// <summary>The same shape searched as if it had no crease: what is found is real, what is proved is not.</summary>
+        public Element WithoutCreases()
+        {
+            var same = (Element)MemberwiseClone();
+            same.Creases = null;
+            return same;
+        }
 
         public static Element? Of(in Shape shape)
         {
@@ -1097,6 +1117,23 @@ internal static partial class PairNearest
             }
 
             _parked = null;
+        }
+
+        /// <summary>Whether the budget ran out before the nearest found was proved, on a shape with a crease.</summary>
+        public bool IsUnsettledAcrossCreases => (a.Creases ?? b.Creases) is not null && Unsettled < Best - Proof;
+
+        /// <summary>
+        /// Runs a search that takes no heed of creases, for a pair nearer than this one's, and nothing else of it. Its boxes
+        /// thin out faster, so where neither settles it can come on a nearer pair (decision 83601).
+        /// </summary>
+        public void TakeNearerOf(State careless)
+        {
+            careless.Run();
+            OnBoundary = Math.Min(OnBoundary, careless.OnBoundary);
+            if (careless.Best < Best && careless.FoundA is not null)
+            {
+                (Best, FoundA, FoundB) = (careless.Best, careless.FoundA, careless.FoundB);
+            }
         }
 
         // The boxes set aside by their bounds but within the tolerance of the nearest found, kept for the tightening
