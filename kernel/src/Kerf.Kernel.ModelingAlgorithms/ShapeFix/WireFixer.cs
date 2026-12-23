@@ -1706,10 +1706,13 @@ internal partial class WireFixer : RootFixer
     /// can't tell where the edges past the pole lie: a turn off, they bound another region of the surface. The seam
     /// tells it: the face lies between the seam's two sides, one turn apart. A run that holds a use of the seam goes
     /// where that use is on its own side; a run that holds none goes between the sides. A wire with no seam is left
-    /// alone. Returns true if an edge was moved.
+    /// alone. On a surface closed in V, whose poles are at ends of U (<paramref name="inV"/>), U and V change places
+    /// and one of them its sense. Returns true if an edge was moved.
     /// </summary>
-    private bool PlaceRunsBySeam(ExtendWireData wire, bool[] startsAtPole, double turn)
+    private bool PlaceRunsBySeam(ExtendWireData wire, bool[] startsAtPole, bool inV, double turn)
     {
+        double Across(in Point2D p) => inV ? p.Y : p.X;
+        double Along(in Point2D p) => inV ? -p.X : p.Y;
         int nb = wire.EdgeCount;
         Face face = Face();
         var sae = new EdgeAnalysis();
@@ -1722,12 +1725,12 @@ internal partial class WireFixer : RootFixer
         {
             if (!wire.IsSeam(n)
                 || !sae.PCurve(wire.Edge(n), face, out Curve2D? c, out double f, out double l, true)
-                || Math.Abs(c!.Value(l).X - c.Value(f).X) > 0.1 * turn)
+                || Math.Abs(Across(c!.Value(l)) - Across(c.Value(f))) > 0.1 * turn)
             {
                 continue;
             }
 
-            double rise = c.Value(l).Y - c.Value(f).Y;
+            double rise = Along(c.Value(l)) - Along(c.Value(f));
             if (Math.Abs(rise) <= Kerf.Engine.Foundation.Precision.PConfusion())
             {
                 continue;
@@ -1735,7 +1738,7 @@ internal partial class WireFixer : RootFixer
 
             if (double.IsNaN(low))
             {
-                low = c.Value(0.5 * (f + l)).X - (rise > 0 ? turn : 0.0);
+                low = Across(c.Value(0.5 * (f + l))) - (rise > 0 ? turn : 0.0);
             }
 
             side[n] = rise > 0 ? low + turn : low;
@@ -1756,7 +1759,7 @@ internal partial class WireFixer : RootFixer
             }
 
             double? by = null;
-            double uMin = double.PositiveInfinity, uMax = double.NegativeInfinity;
+            double least = double.PositiveInfinity, most = double.NegativeInfinity;
             for (int k = from; k < from + count; k++)
             {
                 if (!sae.PCurve(wire.Edge(At(k)), face, out Curve2D? c, out double f, out double l, true))
@@ -1764,23 +1767,23 @@ internal partial class WireFixer : RootFixer
                     continue;
                 }
 
-                double mid = c!.Value(0.5 * (f + l)).X;
+                double mid = Across(c!.Value(0.5 * (f + l)));
                 if (side[At(k)] is { } u)
                 {
                     by ??= Math.Round((u - mid) / turn) * turn;
                 }
 
-                uMin = Math.Min(uMin, Math.Min(mid, Math.Min(c.Value(f).X, c.Value(l).X)));
-                uMax = Math.Max(uMax, Math.Max(mid, Math.Max(c.Value(f).X, c.Value(l).X)));
+                least = Math.Min(least, Math.Min(mid, Math.Min(Across(c.Value(f)), Across(c.Value(l)))));
+                most = Math.Max(most, Math.Max(mid, Math.Max(Across(c.Value(f)), Across(c.Value(l)))));
             }
 
-            by ??= uMin <= uMax ? -Math.Floor((0.5 * (uMin + uMax) - low) / turn) * turn : 0.0;
+            by ??= least <= most ? -Math.Floor((0.5 * (least + most) - low) / turn) * turn : 0.0;
             if (by == 0.0)
             {
                 continue;
             }
 
-            Transform2D shift = new Transform2D().WithTranslation(new Vector2D(by.Value, 0.0));
+            Transform2D shift = new Transform2D().WithTranslation(inV ? new Vector2D(0.0, by.Value) : new Vector2D(by.Value, 0.0));
             for (int k = from; k < from + count; k++)
             {
                 Edge edge = wire.Edge(At(k));
@@ -1902,6 +1905,7 @@ internal partial class WireFixer : RootFixer
         // pdn 17.12.98 r0901_ec 38237 to shift wire at 0
 
         bool[]? startsAtPole = null; // Kerf (decision 83703): the edges that start at a pole, or at a circle taken for one
+        bool polesInU = false; // and whether the poles are at ends of U (the surface closed in V)
         var box = new Box2d();
         for (int n2 = 1, n1 = nb; !end; n1 = n2++)
         {
@@ -1989,9 +1993,10 @@ internal partial class WireFixer : RootFixer
 
             if (isDeg != 0)
             {
-                if (isDeg == 1)
+                if (isDeg == 1 ? uclosed : vclosed)
                 {
                     (startsAtPole ??= new bool[nb + 1])[n2] = true;
+                    polesInU |= isDeg == 2;
                 }
 
                 if (!degstop)
@@ -2153,7 +2158,8 @@ internal partial class WireFixer : RootFixer
             sbe.ReplacePCurve(e2, c2d2new, Face());
             UpdateEdgeUVPoints(e2, Face());
         }
-        if (startsAtPole is not null && uclosed && !global::Kerf.Engine.Healing.Analysis.NativeHealingAtPoles.IsNative && PlaceRunsBySeam(sbwd, startsAtPole, uRange))
+        if (startsAtPole is not null && !global::Kerf.Engine.Healing.Analysis.NativeHealingAtPoles.IsNative
+            && PlaceRunsBySeam(sbwd, startsAtPole, polesInU, polesInU ? vRange : uRange))
         {
             _lastFixStatus |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE1);
         }
