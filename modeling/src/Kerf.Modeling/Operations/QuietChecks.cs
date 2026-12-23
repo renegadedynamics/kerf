@@ -7,7 +7,7 @@ namespace Kerf.Modeling;
 internal static partial class QuietChecks
 {
     // The tilt, in radians, past which a direction is off one it should follow: 1°, as a sweep's own tilt is said
-    private static readonly double Leaning = SweepChecks.TiltSaid.Radians;
+    internal static readonly double Leaning = SweepChecks.TiltSaid.Radians;
 
-    private static string Text(FormattableString text) => FormattableString.Invariant(text);
+    internal static string Text(FormattableString text) => FormattableString.Invariant(text);
 }
