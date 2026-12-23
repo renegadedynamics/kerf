@@ -341,6 +341,69 @@ public class SweepIssuesTests
     public void A_hole_that_comes_through_the_side_just_beside_a_section_is_refused(double a, double b, double c) =>
         Refused(Spaced(null, Ring(5, a), Ring(5, b), Ring(5, c)));
 
+    // Review 3: a section that stands in no plane of the frame leaves only the cut, and 1e-6 of the plate's volume hid a hole
+    // right across a slot
+    [Theory]
+    [InlineData(1, 0.5)]
+    [InlineData(0.1, 0.5)]
+    [InlineData(0.1, 0.005)]
+    public void A_small_hole_through_a_large_plates_slot_is_refused_by_its_own_volume(double radius, double slot)
+    {
+        Sketch Plate(double x, double tilt, double z) => (Sketch)(Placement.Translation(0, 0, z) * Placement.Rotation(Angle.FromDegrees(tilt), Angle.FromDegrees(0), Angle.FromDegrees(0))
+            * (Slotted(400, 10, slot, 2.4, 8) - Disc(radius, x)));
+        Refused(Through([Plate(-198.5, 0, 0), Plate(198.5, 5, 30)]), "A hole of the sections");
+        var clear = Through([Plate(-198.5, 0, 0), Plate(-198, 5, 30)]);
+        Assert.True(clear.IsSuccess, clear.Error?.Message);
+    }
+
+    // Review 3: the hole lies whole in the slot where the closed path closes, which was taken for how it lies in the outline
+    [Fact]
+    public void How_deep_a_hole_runs_in_is_said_where_a_closed_path_closes()
+    {
+        var swept = Through([On(Round, 0.25, Slotted(20, 10, 0.3, 0, 8) - Disc(0.2, -8.5)), On(Round, 0.75, Slotted(20, 10, 0.3, 0, 8) - Disc(0.2, 8.5))], path: Round);
+        Refused(swept);
+        Assert.InRange(Value(swept.Error!, "wall"), -0.2, -0.1);
+    }
+
+    // Review 3: the walls must be proved to keep apart by more than the error the fit reached, not the one asked
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Walls_nearer_than_the_fits_error_are_not_taken_as_apart(bool closed)
+    {
+        var path = ShapeFactory.FromEdges([(closed ? (IShape1D)Round : Straight).Edges()[0]]).Value;
+        IShape1D along = closed ? Round : Straight;
+        List<(ShapeWithHistory<Shape>, Wire?)> swept = [.. new[] { 5.0, 3 }.Select(r =>
+        {
+            Wire[] rings = [.. new[] { 0, 0.5 }.Select(t => (On(along, t, Disc(r)).Faces()[0]).OuterWire().Value)];
+            return (SolidExtensions.SweepMultiCore(rings.Select(w => (Shape)w), path, new SweepOptions(), null), (Wire?)rings[0]);
+        })];
+        double reached = swept.SelectMany(s => s.Item1.Shape.Faces()).Max(f => f.Tolerance), whole = swept[0].Item1.Shape.Volume - swept[1].Item1.Shape.Volume;
+        Assert.Equal(whole, SolidExtensions.WithHoles(swept, path, 4.01 * reached, 1e-12).Volume, 1e-6);
+        if (closed)
+            Assert.Contains("the fit is off by up to", Assert.Throws<ModelingException>(() => SolidExtensions.WithHoles(swept, path, 3.99 * reached, 1e-12)).Message, StringComparison.Ordinal);
+        else
+            Assert.Equal(whole, SolidExtensions.WithHoles(swept, path, 3.99 * reached, 1e-12).Volume, 1e-6);
+    }
+
+    // Review 3: where a section's own wall is nothing, the thinnest came back as the next thinnest, or infinite
+    [Theory]
+    [InlineData(0.0, 0.0, 4.0)]
+    [InlineData(-1.0, 0.0, 5.0)]
+    [InlineData(-1.0, 5.0, 0.0)]
+    [InlineData(-1.0, 0.0, 5.0, 0.0)]
+    [InlineData(-1.0, 4.0, 0.0, 5.0)]
+    [InlineData(-1.0, 5.0, 5.0)]
+    public void The_thinnest_wall_counts_the_sections_own(double least, params double[] across)
+    {
+        Wire path = ShapeFactory.FromEdges([Straight.Edges()[0]]).Value;
+        SweepThrough Of(Func<double, Sketch> made) => Sweeps.Measure([.. across.Select((x, i) =>
+            (Shape)((Face)Up(30.0 * i / (across.Length - 1), made(x)).Faces()[0]).OuterWire().Value)], path, new SweepOptions()).Value.Through!;
+        var walls = Of(_ => (Sketch)new Rectangle(10, 10)).WallsTo(Of(x => Disc(1, x))).Value;
+        Assert.InRange(walls.Least, least - 1e-3, least + 1e-3);
+        Assert.True(walls.Proved <= 0);
+    }
+
     // Review 2, M1: bumps of a spline through a flat side by a thousandth, between two of the points they were read at
     [Theory]
     [InlineData(1.0006)]
@@ -572,6 +635,19 @@ public class SweepIssuesTests
     private static Result<Swept<Part>> Along(IShape1D rail, Sketch? section = null, IShape1D? path = null) =>
         Sweep(section ?? new Rectangle(10, 6), path ?? Straight, new ModelSweepOptions { Frame = ModelSweepFrame.Rail(rail), Corners = SweepCorners.Mitered });
 
+    // A section drawn facing a rail that starts ahead leans at the start alone, which is said by itself (decision 83502)
+    [Theory]
+    [InlineData(3, 30, 16.6992, 1)]
+    [InlineData(0, 15, 10, 2)]
+    [InlineData(0, 15, 0, 1)]
+    public void One_lean_is_said_once(double start, double end, double drawn, int times)
+    {
+        var leaning = (Sketch)(Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(-drawn), Angle.FromDegrees(0)) * new Rectangle(4, 4));
+        var swept = Along(new Line(P(10, 0, start), P(10, 0, end)), leaning);
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        Assert.Equal(times, swept.Diagnostics.Count(d => d.Code == ModelingDiagnostics.SweepTilted));
+    }
+
     [Fact]
     public void A_rail_that_leans_the_section_says_by_how_much()
     {
@@ -635,19 +711,6 @@ public class SweepIssuesTests
     [Fact]
     public void A_rail_that_turns_the_section_steadily_is_quiet()
     {
-    // A section drawn facing a rail that starts ahead leans at the start alone, which is said by itself (decision 83502)
-    [Theory]
-    [InlineData(3, 30, 16.6992, 1)]
-    [InlineData(0, 15, 10, 2)]
-    [InlineData(0, 15, 0, 1)]
-    public void One_lean_is_said_once(double start, double end, double drawn, int times)
-    {
-        var leaning = (Sketch)(Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(-drawn), Angle.FromDegrees(0)) * new Rectangle(4, 4));
-        var swept = Along(new Line(P(10, 0, start), P(10, 0, end)), leaning);
-        Assert.True(swept.IsSuccess, swept.Error?.Message);
-        Assert.Equal(times, swept.Diagnostics.Count(d => d.Code == ModelingDiagnostics.SweepTilted));
-    }
-
         // Further past than the section reaches, steadily round, near the path all along, and from the path's own start
         Assert.Empty(Along(new Line(P(10, 2, 0), P(-10, 2, 30))).Diagnostics);
         Assert.Empty(Along(new Helix(30, 30, 10)).Diagnostics);

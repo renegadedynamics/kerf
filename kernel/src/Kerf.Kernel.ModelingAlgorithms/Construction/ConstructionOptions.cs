@@ -266,11 +266,13 @@ public sealed record SweepThrough(double Before, double After, ImmutableArray<Sw
 
 /// <summary>
 /// The wall between two sweeps along one spine, from <see cref="SweepThrough.WallsTo"/>: the thinnest found, which the wall
-/// comes down to, and the thickness proved, which it keeps everywhere.
+/// comes down to, and the thickness proved, which it keeps everywhere. Both are measured in the frame's plane at each place
+/// along the spine, on the surfaces the sweeps carry: not square to the walls where they slope along the spine, and without
+/// the error of the swept surfaces' fit, which can bring two walls nearer by as much as it reaches on each.
 /// </summary>
 /// <param name="Least">The thinnest it is anywhere along the spine, past the first and last sections too; less than 0, by how
-/// far one goes through the other, where they cross, and 0 where they only touch. Within half a per cent, or 4% where it
-/// is as thin at a section.</param>
+/// far one goes through the other, where they cross, and 0 where they only touch, to 1e-7 of their reach. Within half a per cent, or 4% where it
+/// is as thin at a section; only the thinnest seen where the search gave up, which <paramref name="Proved"/> far under it says.</param>
 /// <param name="Proved">What the wall is proved to be at least, everywhere: 0 or less, down to minus infinity, where it isn't
 /// proved to keep the two apart.</param>
 /// <param name="Abscissa">Where <paramref name="Least"/> is, along the spine.</param>

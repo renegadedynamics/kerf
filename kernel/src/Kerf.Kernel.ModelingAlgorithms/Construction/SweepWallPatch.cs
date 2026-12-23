@@ -65,6 +65,8 @@ internal sealed class SweepWallPatch
 
     public int Columns => _columns;
 
+    public int Poles => _x.Length;
+
     public double From { get; }
 
     public double To { get; }

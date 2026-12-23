@@ -1810,13 +1810,13 @@ public static partial class Operations
             return SolidExtensions.SweepMultiCore(outlines, path, kernel, up).Shape;
         }
         // Refused here where the holes run into each other or out through the side, before anything is built
-        bool apart = SweepThroughChecks.KeepApart(measure, holes, path.IsClosed, kernel.Tolerance);
+        double apart = SweepThroughChecks.KeepApart(measure, holes, path.IsClosed, kernel.Tolerance);
         // The section the sweep starts at, whose edges its start is bounded by; -1 for one made where a closed path closes
         int first = measure.Through is { Spans: [var span, ..] } ? span.First : -1;
         building = true;
         return SolidExtensions.WithHoles([.. chains.Prepend([.. outlines.OfType<Shape>().Where(o => o.IsWire()).Select(o => (Wire)o)])
                                              .Select(c => (SolidExtensions.SweepMultiCore(c.Select(w => (Shape)w), path, kernel, up), first < 0 ? null : (Wire?)c[first]))],
-                                         path, apart);
+                                         path, apart, kernel.Tolerance);
     }
 
     // The first corner the report has where either edge meeting it is curved, or null

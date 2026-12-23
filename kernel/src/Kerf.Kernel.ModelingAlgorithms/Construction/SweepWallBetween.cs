@@ -76,14 +76,15 @@ internal static class SweepWallBetween
     private const double Told = 0.995;
 
     // Two outlines nearer than this share of their reach meet
-    private const double Meeting = 1e-9;
+    private const double Meeting = 1e-7;
 
     // The furthest off one plane two outlines may lie, by their reach; and how many times over what they do is taken off
     private const double Plane = 1e-7;
     private const double PlaneMargin = 10;
 
-    // The pairs of pieces tried before giving up a proof: about 0.1 s
-    private const int Most = 400_000;
+    // The poles of the pairs of pieces tried before giving up a proof, as that is what a pair costs: 400,000 pairs of a line
+    // and an arc, a second or two
+    private const int Most = 8_000_000;
 
     /// <summary>The walls between two, or a failure where they can't be compared or the spine can't be measured.</summary>
     public static Result<SweepWalls> Between(SweepCarried? a, SweepCarried? b)
@@ -124,11 +125,21 @@ internal static class SweepWallBetween
         IReadOnlyList<double> places = carried.Places;
         double[] knots = [.. a.Knots.Concat(b.Knots).Concat(places).Distinct().Order()];
         // Sections alike are carried at a lower degree than others
-        int left = Most, columns = Math.Max(a.Columns, b.Columns);
+        int left = Most, tried = 0, columns = Math.Max(a.Columns, b.Columns);
         SweepWallPatch[] One(double from, double to) => a.Over(from, to, columns);
         SweepWallPatch[] Other(double from, double to) => b.Over(from, to, columns);
         double least = double.PositiveInfinity, leastAt = places[0], proved = double.PositiveInfinity;
         double[] at = [.. places.Select(v => Search([(One(v, v), Other(v, v))], double.PositiveInfinity).Found)];
+        // The sections' own walls first: between two that meet at one nothing thicker is followed
+        for (int k = 0; k < at.Length; k++)
+        {
+            if (at[k] < least)
+            {
+                (least, leastAt) = (at[k], places[k]);
+            }
+        }
+
+        var met = new List<(double From, double To)>();
         var spans = ImmutableArray.CreateBuilder<SweepWall>(places.Count - 1);
         for (int k = 0; k + 1 < places.Count; k++)
         {
@@ -180,6 +191,11 @@ internal static class SweepWallBetween
             }
 
             var (found, where) = Search(stretches, thinner);
+            if (Math.Min(found, thinner) <= 0)
+            {
+                met.Add((from, to));
+            }
+
             if (found < least)
             {
                 (least, leastAt) = (found, where);
@@ -258,12 +274,12 @@ internal static class SweepWallBetween
                     break;
                 }
 
-                if (left % 256 < 2)
+                if (tried % 256 < 2)
                 {
                     Cancellation.ThrowIfRequested();
                 }
 
-                while ((left & 1) == 0 && near.TryDequeue(out Pair? nearest, out _))
+                while ((tried & 1) == 0 && near.TryDequeue(out Pair? nearest, out _))
                 {
                     if (!nearest.Halved)
                     {
@@ -297,7 +313,8 @@ internal static class SweepWallBetween
 
             void Try(SweepWallPatch p, SweepWallPatch q)
             {
-                left--;
+                tried++;
+                left -= p.Poles + q.Poles;
                 var (sure, come, place, halve) = p.Apart(q, Enough());
                 if (come < found)
                 {
@@ -326,28 +343,35 @@ internal static class SweepWallBetween
             }
         }
 
-        // How far the one goes through the other near where they were found to meet, below 0; 0 where they only touch
+        // How far the one goes through the other in the stretches they were found to meet in, below 0; 0 where they only touch
         (double, double) Deepest()
         {
             const int along = 32;
-            double from = Math.Max(0, places.LastOrDefault(p => p <= leastAt, 0)), to = Math.Min(length, places.FirstOrDefault(p => p > leastAt, length));
-            from = from < to ? from : Math.Max(0, places.LastOrDefault(p => p < to, 0));
             const int coarse = 300, fine = 1600;
             int points = coarse;
-            double level = Relation(places[0]), step = (to - from) / along;
-            var (depth, deepest) = (Depth(leastAt), leastAt);
-            for (int i = 0; i <= along; i++)
+            // Which holds which, where they stand furthest apart: one may lie across the other where a closed spine closes
+            double level = Relation(places[Array.IndexOf(at, at.Max())]);
+            var (depth, deepest, low, high) = (Depth(leastAt), leastAt, leastAt, leastAt);
+            foreach (var (from, to) in met)
             {
-                double v = i == along ? to : from + i * step;
-                double here = Depth(v);
-                if (here > depth)
+                double step = (to - from) / along;
+                for (int i = 0; i <= along; i++)
                 {
-                    (depth, deepest) = (here, v);
+                    double v = i == along ? to : from + i * step;
+                    double here = Depth(v);
+                    if (here > depth)
+                    {
+                        (depth, deepest, low, high) = (here, v, Math.Max(from, v - step), Math.Min(to, v + step));
+                    }
                 }
             }
 
-            var (peak, where) = SweepBetween.Golden(Depth, Math.Max(from, deepest - step), Math.Min(to, deepest + step), 16);
-            deepest = peak > depth ? where : deepest;
+            if (low < high)
+            {
+                var (peak, where) = SweepBetween.Golden(Depth, low, high, 16);
+                deepest = peak > depth ? where : deepest;
+            }
+
             points = fine;
             depth = Depth(deepest);
             return depth > 0 ? (-depth, deepest) : (0, leastAt);

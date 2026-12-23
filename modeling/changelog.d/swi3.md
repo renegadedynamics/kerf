@@ -10,7 +10,7 @@
   that can't be told apart, or that wind round a closed path into each other's places (`modeling.sweep-holes-ambiguous`).
   **Some sections with holes that swept before, as solid bars, are now refused** with `construction.sweep-failed`: where a
   hole runs into another or out through the side between the sections, and, round a closed path, where the holes come too
-  near each other or the side to be shown apart.
+  near each other or the side to be shown apart, by four times the error the swept surfaces' fit reached.
 - **New warning `modeling.sweep-runs-on`** (kernel decision 83202; issue 116): a sweep through several sections runs on past
   its first and last to the path's ends, and now says how far at each. The shape is as it was.
 - **New warnings along a rail** (kernel decision 83204; issue 117): `modeling.sweep-tilted`, with the angle, where a `Rail`
