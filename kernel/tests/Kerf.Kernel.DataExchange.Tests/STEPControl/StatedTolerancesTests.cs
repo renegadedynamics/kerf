@@ -186,6 +186,102 @@ public class StatedTolerancesTests(ITestOutputHelper output)
         Assert.Equal(1e-7, Tool.Tolerance(OnlyEdge(result)));
     }
 
+    // A face on a ring periodic in u with the count of knot lines given, bounded (loosely) by an edge 1e-6 long whose
+    // curve on the ring runs the turns given round it, at the tolerance and flag given, frozen
+    private static (Shape Face, Edge Edge) Turning(int lines, double turns, double tol, bool sameParameter)
+    {
+        var random = new Random(5);
+        double[] knots = [.. Enumerable.Range(0, lines + 1).Select(i => (double)i / lines)];
+        var poles = new NCollection_Array2<Point3D>(1, lines, 1, 2);
+        for (int i = 1; i <= lines; i++)
+        {
+            for (int j = 1; j <= 2; j++)
+            {
+                poles[i, j] = new Point3D(0, j - 1.0, 0.01 * random.NextDouble());
+            }
+        }
+        var ring = new BSplineSurface(poles, A(knots), A(0.0, 1.0), A([.. knots.Select(_ => 1)]), A(2, 2), 1, 1, true, false);
+        var line = new BSplineCurve3D(A(new Point3D(0, 0.5, 0), new Point3D(1e-6, 0.5, 0)), A(0.0, 1.0), A(2, 2), 1);
+        var onRing = new BSplineCurve2D(A(new Point2D(0.1, 0.5), new Point2D(0.1 + turns, 0.5)), A(0.0, 1.0), A(2, 2), 1);
+        var builder = new BrepBuilder();
+        Face face = new();
+        builder.MakeFace(ref face, ring, 1e-7);
+        Edge edge = new();
+        builder.MakeEdge(ref edge, line, tol);
+        Vertex v1 = new(), v2 = new();
+        builder.MakeVertex(ref v1, new Point3D(0, 0.5, 0), tol);
+        builder.MakeVertex(ref v2, new Point3D(1e-6, 0.5, 0), tol);
+        builder.Add(edge, v1.Oriented(Orientation.Forward));
+        builder.Add(edge, v2.Oriented(Orientation.Reversed));
+        builder.UpdateEdge(edge, onRing, face, tol);
+        builder.Range(edge, 0, 1);
+        builder.SameParameter(edge, sameParameter);
+        builder.SameRange(edge, true);
+        Wire wire = new();
+        builder.MakeWire(ref wire);
+        builder.Add(wire, edge);
+        builder.Add(face, wire);
+        face.TShape()!.FreezeGraph();
+        return (face, edge);
+    }
+
+    // Review of HMV round 3 (decision 99801): an edge whose curve on a face crosses more knot lines than are measured
+    // (1,000 lines, 20,000 turns) is said to be so, not to have a point that couldn't be evaluated; and where the healing
+    // ran, the warning for edges left not SameParameter doesn't say such an edge strayed ten times its size
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_edge_past_the_measures_bound_is_said_to_be_so(bool flagged)
+    {
+        (Shape face, _) = Turning(1000, 20_000, 0.02, flagged);
+        var audit = new StatedTolerances(1.0);
+        Shape result = audit.Checked(face, "part");
+        Assert.Same(face.TShape(), result.TShape());
+        Assert.Empty(audit.Raised);
+        Assert.Equal(0.02, Tool.Tolerance(OnlyEdge(result)));
+        const string reason = "couldn't be measured: a curve of it on a face crosses more knot lines of the surface, or has more kinks, than are measured";
+        if (flagged)
+        {
+            var listed = Assert.Single(audit.Understated);
+            Assert.True(listed.PastBound && double.IsPositiveInfinity(listed.Measured));
+            Diagnostic warning = Step.ToleranceWarning(audit.Understated, raised: false, 1.0)!;
+            Assert.Contains(reason, warning.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("couldn't be evaluated", warning.Message, StringComparison.Ordinal);
+            return;
+        }
+        var off = Assert.Single(audit.OffEdge);
+        Assert.True(off.PastBound && double.IsPositiveInfinity(off.Measured));
+        foreach (bool heal in new[] { true, false })
+        {
+            Diagnostic warning = Step.CurveOffEdgeWarning(audit.OffEdge, audit.OffEdgeFaces, heal)!;
+            Assert.Contains(reason, warning.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("couldn't be evaluated", warning.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("ten times", warning.Message, StringComparison.Ordinal);
+            Assert.False(warning.TryGetValue("largest", out _));
+        }
+    }
+
+    // The other side: within the bound (100 turns) the same edge is measured and nothing is said of it; and an edge the
+    // healing left for straying is still said to have strayed
+    [Fact]
+    public void An_edge_within_the_measures_bound_is_measured_and_a_stray_one_is_still_said_to_stray()
+    {
+        (Shape face, _) = Turning(1000, 100, 0.02, true);
+        var audit = new StatedTolerances(1.0);
+        audit.Checked(face, "part");
+        Assert.Empty(audit.Raised);
+        Assert.Empty(audit.Understated);
+        Assert.Empty(audit.OffEdge);
+        (Shape toothed, _) = Toothed(50.0, 1e-7, sameParameter: false);
+        var stray = new StatedTolerances(1e9);
+        stray.Checked(toothed, "part");
+        Assert.False(Assert.Single(stray.OffEdge).PastBound);
+        Diagnostic warning = Step.CurveOffEdgeWarning(stray.OffEdge, stray.OffEdgeFaces, heal: true)!;
+        Assert.Contains("ten times its edge's size", warning.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("can't measure", warning.Message, StringComparison.Ordinal);
+        Assert.True(warning.TryGetValue("largest", out double largest) && largest > 49);
+    }
+
     // Review of SFX (finding 4, decision 98104): an edge with no curve on a face that isn't a plane is listed (a read with
     // Heal off of a file giving only 3D curves); the same edge on a plane, which needs no stored curve, isn't
     [Theory]
@@ -359,6 +455,58 @@ public class StatedTolerancesTests(ITestOutputHelper output)
         Assert.Equal(0, Understated(read.Value.ToShape().Value));
     }
 
+    // Lane HMV (decision 99801): bug33261 read with its healing stated one edge (on a surface of extrusion, its 3D curve a
+    // cubic with knots at 0.25005 and 0.50009) at ShapeAnalysis's 23-point figure, 4.69383e-6, at least the every-span
+    // measure then (4.69377e-6) but under the dense one, 4.69398e-6: the measure's refinement stopped at a knot line's
+    // pair of samples. It states at least the dense figure now, and so does every edge on that edge's faces
+    [Fact]
+    public void Bug33261s_healed_edge_states_at_least_its_dense_distance()
+    {
+        string path = Path.Combine(RWStlNativeTests.OcctTestDataDir, "step", "bug33261.stp");
+        if (!File.Exists(path))
+        {
+            return;
+        }
+        Result<ModelNode> read = Step.Read(path);
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        Shape shape = read.Value.ToShape().Value;
+        int found = 0;
+        var faces = new List<Face>();
+        for (var fx = new Explorer(shape, ShapeKind.Face); fx.More(); fx.Next())
+        {
+            Face face = ShapeCasts.Face(fx.Current());
+            for (var ex = new Explorer(face, ShapeKind.Edge); ex.More(); ex.Next())
+            {
+                Edge edge = ShapeCasts.Edge(ex.Current());
+                if (Tool.Degenerated(edge) || !Tool.SameParameter(edge) || Tool.Surface(face) is not ExtrusionSurface
+                    || Tool.Curve(edge, out _, out _) is not BSplineCurve3D curve || !curve.Knots.Any(k => Math.Abs(k - 0.500094104387) < 1e-9))
+                {
+                    continue;
+                }
+                var c = new EdgeCurveAdaptor(edge);
+                var p = new EdgeCurve2DAdaptor(edge, face);
+                var s = new FaceSurfaceAdaptor(face, false);
+                double dense = Dense(c, p, s, c.FirstParameter(), c.LastParameter());
+                output.WriteLine($"edge on an extrusion: tolerance {Tool.Tolerance(edge):R}, dense {dense:R}");
+                if (dense > 4.69e-6 && dense < 4.70e-6)
+                {
+                    found++;
+                    Assert.True(Tool.Tolerance(edge) >= dense, $"stated {Tool.Tolerance(edge):R}, dense {dense:R}");
+                    faces.Add(face);
+                }
+            }
+        }
+        Assert.True(found > 0, "bug33261's edge wasn't found");
+        var onThose = new Compound();
+        var builder = new BrepBuilder();
+        builder.MakeCompound(ref onThose);
+        foreach (Face face in faces)
+        {
+            builder.Add(onThose, face);
+        }
+        Assert.Equal(0, Understated(onThose));
+    }
+
     // The edges flagged SameParameter (each once) whose tolerance an independent dense measure finds under the distance of
     // their curves: 4,000 even points and 64 a span of both curves' intervals, the five highest rescanned at 400 points
     private static int Understated(Shape shape)
@@ -450,5 +598,96 @@ public class StatedTolerancesTests(ITestOutputHelper output)
         var a = new NCollection_Array1<double>(1, count + 1);
         get(a);
         return [.. Enumerable.Range(1, count + 1).Select(i => a[i])];
+    }
+
+    // A face on a tilted flat patch of cubic splines, 10 lines each way, far from the origin, bounded by four straight
+    // edges across its knot lines, each with its line on the patch, the edges the height given off the patch
+    private static Shape FarFace(double far, double height)
+    {
+        const int lines = 10;
+        double[] knots = [.. Enumerable.Range(0, lines + 1).Select(i => (double)i / lines)];
+        int[] multiplicities = [.. knots.Select((_, i) => i == 0 || i == lines ? 4 : 1)];
+        // (poles at the knots' averages: the patch is the plane itself, straight in u and v)
+        double At(int i) => Enumerable.Range(1, 3).Sum(j => Math.Clamp(i + j - 3, 0, lines)) / (3.0 * lines);
+        var poles = new NCollection_Array2<Point3D>(1, lines + 3, 1, lines + 3);
+        for (int i = 0; i < lines + 3; i++)
+        {
+            for (int j = 0; j < lines + 3; j++)
+            {
+                poles[i + 1, j + 1] = new Point3D(far + 100 * At(i), far + 100 * At(j), far + 30 * At(i) + 17 * At(j));
+            }
+        }
+        var patch = new BSplineSurface(poles, A(knots), A(knots), A(multiplicities), A(multiplicities), 3, 3, false, false);
+        Point2D[] corners = [new(0.03, 0.05), new(0.93, 0.12), new(0.88, 0.87), new(0.07, 0.8)];
+        var builder = new BrepBuilder();
+        Face face = new();
+        builder.MakeFace(ref face, patch, 1e-7);
+        var vertices = new Vertex[4];
+        var points = new Point3D[4];
+        for (int i = 0; i < 4; i++)
+        {
+            Point3D on = patch.Value(corners[i].X, corners[i].Y);
+            points[i] = new Point3D(on.X, on.Y, on.Z + height);
+            builder.MakeVertex(ref vertices[i], points[i], 1e-7);
+        }
+        Wire wire = new();
+        builder.MakeWire(ref wire);
+        for (int i = 0; i < 4; i++)
+        {
+            int next = (i + 1) % 4;
+            Edge edge = new();
+            builder.MakeEdge(ref edge, new BSplineCurve3D(A(points[i], points[next]), A(0.0, 1.0), A(2, 2), 1), 1e-7);
+            builder.Add(edge, vertices[i].Oriented(Orientation.Forward));
+            builder.Add(edge, vertices[next].Oriented(Orientation.Reversed));
+            builder.UpdateEdge(edge, new BSplineCurve2D(A(corners[i], corners[next]), A(0.0, 1.0), A(2, 2), 1), face, 1e-7);
+            builder.Range(edge, 0, 1);
+            builder.SameRange(edge, true);
+            builder.SameParameter(edge, true);
+            builder.Add(wire, edge);
+        }
+        builder.Add(face, wire);
+        return face;
+    }
+
+    // Review 4 of lane HMV (decision 99803): far from the origin the bound a piece is proved by stands over the distance
+    // there by the rounding of the points, 5e-14 of the coordinates, and the measure stated it on an edge with more than
+    // four such pieces: 4.9e-7 over at 1e7, 4.8e-8 at 1e6, 4.9e-9 at 1e5. Written to STEP and read back, healing and
+    // check on, each edge states its distance from its face as an independent dense measure finds it (the read's own
+    // rounding puts the edges up to 2.7e-6 off at 1e7 and 2.7e-7 at 1e6), 5% over as the healing states it, or the
+    // 1e-7 it had, and no more; and none is listed as raised
+    [Theory]
+    [InlineData(1e7, 0.0)]
+    [InlineData(1e6, 8e-8)]
+    [InlineData(1e5, 9.7e-8)]
+    public void Far_from_the_origin_an_edge_read_from_STEP_states_its_distance_and_no_more(double far, double height)
+    {
+        using var stream = new MemoryStream();
+        Result written = Step.Write(FarFace(far, height), stream);
+        Assert.True(written.IsSuccess, written.Error?.Message);
+        stream.Position = 0;
+        Result<ModelNode> read = Step.Read(stream);
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        Shape shape = read.Value.ToShape().Value;
+        Assert.DoesNotContain(read.Diagnostics, d => d.Code == ExchangeDiagnostics.ToleranceRaised || d.Code == ExchangeDiagnostics.ToleranceUnderstated);
+        int edges = 0;
+        for (var fx = new Explorer(shape, ShapeKind.Face); fx.More(); fx.Next())
+        {
+            Face face = ShapeCasts.Face(fx.Current());
+            for (var ex = new Explorer(face, ShapeKind.Edge); ex.More(); ex.Next())
+            {
+                Edge edge = ShapeCasts.Edge(ex.Current());
+                var c = new EdgeCurveAdaptor(edge);
+                double dense = Dense(c, new EdgeCurve2DAdaptor(edge, face), new FaceSurfaceAdaptor(face, false), c.FirstParameter(), c.LastParameter());
+                double stated = Tool.Tolerance(edge);
+                output.WriteLine($"at {far}, {height} off: an edge states {stated:G6}, lies {dense:G6} off");
+                Assert.True(Tool.SameParameter(edge));
+                // (a point that far from the origin is itself only known to a rounding step of its coordinates, 1.9e-9
+                // at 1e7, and the dense measure is the largest of thousands of them)
+                Assert.True(stated >= dense - 4e-16 * far, $"states {stated:R}, lies {dense:R} off");
+                Assert.True(stated <= Math.Max(1e-7, 1.06 * dense), $"states {stated:R}, lies {dense:R} off");
+                edges++;
+            }
+        }
+        Assert.Equal(4, edges);
     }
 }

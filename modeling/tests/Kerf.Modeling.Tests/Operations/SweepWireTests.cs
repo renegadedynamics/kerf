@@ -883,7 +883,7 @@ public class SweepWireTests
                 Sweep(loop.PlacementAt(0) * (Placement.Translation(0.6, 0) * new RegularPolygon(0.05, 64)), loop));
         }
 
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"took {watch.Elapsed.TotalSeconds:F1} s");
+        Assert.True(watch.Elapsed < LoadFactor.Stretched(TimeSpan.FromSeconds(10)), $"took {watch.Elapsed.TotalSeconds:F1} s");
     }
 
     // The tolerance policy's default (lane TOL2; the review of TOL, F4) landed on a false refusal of the crossing check, which
