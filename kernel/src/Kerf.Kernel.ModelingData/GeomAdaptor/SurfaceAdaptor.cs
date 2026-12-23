@@ -754,7 +754,7 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
             {
                 ExtrusionSurface myExtSurf = (ExtrusionSurface)_surface!;
                 CurveAdaptor myBasisCurve = new(myExtSurf.BasisCurve, _uFirst, _uLast);
-                if (myBasisCurve.GetType() == BSplineCurve)
+                if (myBasisCurve.GetType() == BSplineCurve || s == KnotSpans.EveryKnot)
                 {
                     return myBasisCurve.NbIntervals(s);
                 }
@@ -779,6 +779,9 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
                         break;
                     case C3:
                     case CN:
+                        break;
+                    case KnotSpans.EveryKnot:
+                        baseS = KnotSpans.EveryKnot;
                         break;
                 }
                 return ((OffsetData)_surfaceData!).BasisAdaptor.NbUIntervals(baseS);
@@ -811,7 +814,7 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
             {
                 RevolutionSurface myRevSurf = (RevolutionSurface)_surface!;
                 CurveAdaptor myBasisCurve = new(myRevSurf.BasisCurve, _vFirst, _vLast);
-                if (myBasisCurve.GetType() == BSplineCurve)
+                if (myBasisCurve.GetType() == BSplineCurve || s == KnotSpans.EveryKnot)
                 {
                     return myBasisCurve.NbIntervals(s);
                 }
@@ -836,6 +839,9 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
                         break;
                     case C3:
                     case CN:
+                        break;
+                    case KnotSpans.EveryKnot:
+                        baseS = KnotSpans.EveryKnot;
                         break;
                 }
                 return ((OffsetData)_surfaceData!).BasisAdaptor.NbVIntervals(baseS);
@@ -870,7 +876,7 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
                 CurveAdaptor myBasisCurve = new(((ExtrusionSurface)_surface!).BasisCurve,
                                                      _uFirst,
                                                      _uLast);
-                if (myBasisCurve.GetType() == BSplineCurve)
+                if (myBasisCurve.GetType() == BSplineCurve || s == KnotSpans.EveryKnot)
                 {
                     myBasisCurve.Intervals(t, s);
                     return;
@@ -896,6 +902,9 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
                         break;
                     case C3:
                     case CN:
+                        break;
+                    case KnotSpans.EveryKnot:
+                        baseS = KnotSpans.EveryKnot;
                         break;
                 }
                 ((OffsetData)_surfaceData!).BasisAdaptor.UIntervals(t, baseS);
@@ -932,7 +941,7 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
             {
                 RevolutionSurface myRevSurf = (RevolutionSurface)_surface!;
                 CurveAdaptor myBasisCurve = new(myRevSurf.BasisCurve, _vFirst, _vLast);
-                if (myBasisCurve.GetType() == BSplineCurve)
+                if (myBasisCurve.GetType() == BSplineCurve || s == KnotSpans.EveryKnot)
                 {
                     myBasisCurve.Intervals(t, s);
                     return;
@@ -958,6 +967,9 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
                         break;
                     case C3:
                     case CN:
+                        break;
+                    case KnotSpans.EveryKnot:
+                        baseS = KnotSpans.EveryKnot;
                         break;
                 }
                 ((OffsetData)_surfaceData!).BasisAdaptor.VIntervals(t, baseS);

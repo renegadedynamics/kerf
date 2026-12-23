@@ -57,7 +57,7 @@
   points of the pcurve each, where the bisection took forty.
 - **Known limit, the measure before the same**: the measure samples the intervals a curve reports, which for a smooth
   B-spline of degree 5 or more is one for the whole curve, not one a knot span; a bump one span wide on such a curve of
-  200 spans can be missed whole (decision 99801). To be dealt with on its own.
+  200 spans can be missed whole (decision 99801). Since fixed: see lane KNT's entry (decision 83401).
 
 ### Added (lane HMV)
 

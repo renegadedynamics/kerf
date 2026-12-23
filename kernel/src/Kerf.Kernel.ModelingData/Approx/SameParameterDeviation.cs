@@ -145,8 +145,8 @@ internal static class SameParameterDeviation
         int spans = breaks.Count - 1;
         int degree = Degree(curve) + Degree(onSurface) * Math.Max(Degree(surface, true), Degree(surface, false));
         int perSpan = Math.Max(Math.Min(MaxSamplesPerSpan, 2 * degree + 2), Math.Max(MinSamplesPerSpan, (SamplesOverall + spans - 1) / spans));
-        KnotLines uLines = SurfaceBreaks(surface, true, Continuity.CN);
-        KnotLines vLines = SurfaceBreaks(surface, false, Continuity.CN);
+        KnotLines uLines = SurfaceBreaks(surface, true, KnotSpans.EveryKnot);
+        KnotLines vLines = SurfaceBreaks(surface, false, KnotSpans.EveryKnot);
         var run = new Run(curve, onSurface, surface);
 
         // Kerf (decision 99801): the measure is in two parts, and its figure the largest value either meets. The base
@@ -3035,14 +3035,15 @@ internal static class SameParameterDeviation
         }
     }
 
-    // The 3D curve's knots inside (first, last): every knot of a B-spline (the intervals of continuity CN), or the breaks
-    // of a curve built on one
+    // The 3D curve's knots inside (first, last): every knot of a B-spline, however smooth the curve is there (decision
+    // 83401: its intervals of continuity CN are one interval at degree 5 and up with simple knots), or the breaks of a
+    // curve built on one
     private static void AddBreaks(List<double> breaks, CurveAdaptorBase curve, double first, double last)
     {
         int count;
         try
         {
-            count = curve.NbIntervals(Continuity.CN);
+            count = curve.NbIntervals(KnotSpans.EveryKnot);
         }
         catch (Exception caught) when (Refusal.IsFailure(caught))
         {
@@ -3053,7 +3054,7 @@ internal static class SameParameterDeviation
             return;
         }
         var intervals = new NCollection_Array1<double>(1, count + 1);
-        curve.Intervals(intervals, Continuity.CN);
+        curve.Intervals(intervals, KnotSpans.EveryKnot);
         for (int i = 1; i <= count + 1; i++)
         {
             double t = intervals[i];
@@ -3069,7 +3070,7 @@ internal static class SameParameterDeviation
         int count;
         try
         {
-            count = curve.NbIntervals(Continuity.CN);
+            count = curve.NbIntervals(KnotSpans.EveryKnot);
         }
         catch (Exception caught) when (Refusal.IsFailure(caught))
         {
@@ -3080,7 +3081,7 @@ internal static class SameParameterDeviation
             return;
         }
         var intervals = new NCollection_Array1<double>(1, count + 1);
-        curve.Intervals(intervals, Continuity.CN);
+        curve.Intervals(intervals, KnotSpans.EveryKnot);
         for (int i = 1; i <= count + 1; i++)
         {
             double t = intervals[i];
@@ -3091,7 +3092,7 @@ internal static class SameParameterDeviation
         }
     }
 
-    // The surface's interior knot lines in one direction (where it is less smooth than the continuity given), and the seam
+    // The surface's interior knot lines in one direction (where it is less smooth than the continuity given, or every one), and the seam
     // of a periodic one, taken as such a line whatever its smoothness (the intervals say nothing of it); none where it
     // has none, or can't say. The lines inside are read as the measure read them before decision 99801, on their own
     private static KnotLines SurfaceBreaks(SurfaceAdaptorBase surface, bool alongU, Continuity continuity)

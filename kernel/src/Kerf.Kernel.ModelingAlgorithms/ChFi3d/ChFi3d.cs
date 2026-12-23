@@ -469,16 +469,18 @@ internal static class ChFi3d
         return curve1 is null || curve2 is null ? null : (curve1, curve2, first1, last1, first2, last2);
     }
 
-    // The internal continuity breaks of a pcurve and its supporting surface, inside the range
+    // The internal continuity breaks of a pcurve and its supporting surface, inside the range. Kerf (decision 83402): every
+    // knot of the one and crossing of the other's knot lines, not the breaks of CN alone: a spline smooth enough at its
+    // knots is called CN whole, and a bend between two of its samples passed for tangent
     private static void AppendContinuityIntervals(Curve2D pcurve, Surface surface, double first, double last, List<double> parameters)
     {
-        if (pcurve.Continuity == CN && surface.Continuity == CN)
+        var along = new CurveAdaptor2D(pcurve, first, last);
+        var under = new SurfaceAdaptor(surface);
+        if (along.NbIntervals(KnotSpans.EveryKnot) == 1 && under.NbUIntervals(KnotSpans.EveryKnot) == 1 && under.NbVIntervals(KnotSpans.EveryKnot) == 1)
         {
             return;
         }
-        var curve = new CurveOnSurface(new CurveAdaptor2D(pcurve, first, last), new SurfaceAdaptor(surface));
-        var intervals = new NCollection_Array1<double>(1, curve.NbIntervals(CN) + 1);
-        curve.Intervals(intervals, CN);
+        NCollection_Array1<double> intervals = KnotSpans.Of(new CurveOnSurface(along, under));
         for (int i = intervals.Lower(); i <= intervals.Upper(); i++)
         {
             double parameter = intervals[i];

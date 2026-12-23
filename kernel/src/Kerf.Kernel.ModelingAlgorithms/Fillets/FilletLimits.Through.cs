@@ -2,6 +2,7 @@
 
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Geometry;
+using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Geometry.Api;
 using Kerf.Engine.Geometry.Bounds;
 using Kerf.Engine.Measurement;
@@ -1249,9 +1250,9 @@ internal static partial class FilletLimits
                     // many points, its sign changes are isolated between the roots of its derivatives, and each halved on the slope itself
                     // (review 8's S1). A span the fit doesn't reproduce at its quarter points is sampled as other curves are
                     double Slope(double t) => curve.DN(t, 1).Dot(a);
-                    int spans = Math.Max(1, curve.NbIntervals(Continuity.CN));
+                    int spans = Math.Max(1, curve.NbIntervals(KnotSpans.EveryKnot));
                     var knots = new Kerf.Engine.NCollection_Array1<double>(1, spans + 1);
-                    curve.Intervals(knots, Continuity.CN);
+                    curve.Intervals(knots, KnotSpans.EveryKnot);
                     int degree = Math.Max(0, curve.Degree() - 1);
                     // Every interior knot too: a turning exactly on one is at both its spans' ends, where neither may see it change
                     // (review 9's B1); a place that isn't a turning is only a harmless extra split

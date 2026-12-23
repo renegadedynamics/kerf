@@ -1771,6 +1771,9 @@ internal class CompProjectedCurve : Curve2DAdaptorBase
             case CN:
                 sforS = CN;
                 break;
+            case KnotSpans.EveryKnot:
+                sforS = KnotSpans.EveryKnot;
+                break;
             default:
                 throw new OutOfRangeException();
         }

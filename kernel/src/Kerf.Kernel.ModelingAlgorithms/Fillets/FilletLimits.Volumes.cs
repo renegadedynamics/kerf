@@ -3,6 +3,7 @@
 using Kerf.Engine.Fillets.Api;
 using Kerf.Engine.Fillets.Data;
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Meshing.Tools;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
@@ -219,11 +220,10 @@ internal static partial class FilletLimits
 
     /// <summary>Which way an edge between two faces bends: 1 concave at every point asked (a round on it adds material),
     /// −1 convex at every one (it takes material), 0 otherwise: the bend changes along it, is under <see cref="NoBend"/>
-    /// somewhere, or the edge isn't between two faces. It is asked at four points or more on every CN interval of the
-    /// edge's curve, sixteen or more in all, and four for every such interval of its two faces' surfaces, so that a bend
+    /// somewhere, or the edge isn't between two faces. It is asked at four points or more on every knot span of the
+    /// edge's curve, sixteen or more in all, and four for every such span of its two faces' surfaces, so that a bend
     /// that changes and changes back between the five points of <see cref="Openings"/> is less likely to be passed over.
-    /// The CN intervals are the adaptor's: a spline's spans, but one interval for the whole of a spline with four
-    /// continuous derivatives or more at its knots (degree 5 and up with simple knots), however many spans it has.
+    /// The spans are the splines' own, however smooth they are at their knots (decision 83402).
     /// Sampling, not a proof: but a misreading can only narrow a bound (a right result refused, aloud), and 0 is always
     /// the safe answer (the edge then bounds both ways, as before decision 89404).</summary>
     internal static int Turn(Neighbours neighbours, Edge edge)
@@ -243,9 +243,10 @@ internal static partial class FilletLimits
         var s1 = new FaceSurfaceAdaptor(faces[0]);
         var s2 = new FaceSurfaceAdaptor(faces[1]);
         var curve = new EdgeCurveAdaptor(edge);
-        int spans = curve.GetType() == CurveKind.BSplineCurve ? Math.Max(1, curve.NbIntervals(Continuity.CN)) : 1;
+        int spans = curve.GetType() == CurveKind.BSplineCurve ? Math.Max(1, curve.NbIntervals(KnotSpans.EveryKnot)) : 1;
         // The spans of the faces' surfaces the edge may cross, beyond one each way
-        int across = s1.NbUIntervals(Continuity.CN) + s1.NbVIntervals(Continuity.CN) + s2.NbUIntervals(Continuity.CN) + s2.NbVIntervals(Continuity.CN) - 4;
+        int across = s1.NbUIntervals(KnotSpans.EveryKnot) + s1.NbVIntervals(KnotSpans.EveryKnot)
+            + s2.NbUIntervals(KnotSpans.EveryKnot) + s2.NbVIntervals(KnotSpans.EveryKnot) - 4;
         int points = Math.Max(16, 4 * (1 + Math.Max(0, across)));
         if (points > MostPointsRead || 4 * spans > MostPointsRead)
         {
@@ -254,7 +255,7 @@ internal static partial class FilletLimits
         var bounds = new global::Kerf.Engine.NCollection_Array1<double>(1, spans + 1);
         if (spans > 1)
         {
-            curve.Intervals(bounds, Continuity.CN);
+            curve.Intervals(bounds, KnotSpans.EveryKnot);
         }
         else
         {

@@ -53,7 +53,7 @@ internal class SnglrFunc : CurveAdaptorBase
         }
         else if (s >= C2)
         {
-            hcs = CN;
+            hcs = s == KnotSpans.EveryKnot ? s : CN;
         }
         return _hCurve.NbIntervals(hcs);
     }
@@ -71,7 +71,7 @@ internal class SnglrFunc : CurveAdaptorBase
         }
         else if (s >= C2)
         {
-            hcs = CN;
+            hcs = s == KnotSpans.EveryKnot ? s : CN;
         }
         _hCurve.Intervals(t, hcs);
     }

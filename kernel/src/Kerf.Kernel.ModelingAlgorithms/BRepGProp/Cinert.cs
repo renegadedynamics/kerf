@@ -4,10 +4,10 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Geometry;
+using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Numerics;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Geometry;
-using static Kerf.Geometry.Continuity;
 
 namespace Kerf.Engine.Measurement;
 
@@ -78,11 +78,13 @@ internal class Cinert : Properties
         }
         else
         {
-            nbIntervals = EdgeTool.NbIntervals(c, CN);
+            // Kerf (decision 83403): every knot, not the intervals of CN, one for a whole spline smooth at its knots: a wire
+            // whole and the same wire cut had their centres apart, and a loft matched its sections from them
+            nbIntervals = EdgeTool.NbIntervals(c, KnotSpans.EveryKnot);
             ti = new NCollection_Array1<double>(1, nbIntervals + 1);
             if (nbIntervals > 1)
             {
-                EdgeTool.Intervals(c, ti, CN);
+                EdgeTool.Intervals(c, ti, KnotSpans.EveryKnot);
             }
             else
             {
