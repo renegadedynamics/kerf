@@ -303,13 +303,17 @@ public static partial class ModelShapeOperations
         private bool IsMirroredBy(in Transform3D delta) => delta.IsNegative && !shape.IsEmpty && !shape.Shape.AllFaces().IsEmpty;
 
         /// <summary>A copy placed at <paramref name="placement"/> in the absolute sense, sharing this object's geometry.</summary>
+        /// <remarks>A placement that mirrors is made part of an object's geometry where it has faces, as <c>Moved</c>
+        /// says. The copy's own placement then doesn't hold the mirror, so <c>Located(Placement.Identity)</c> doesn't undo it.</remarks>
         public T Located(Placement placement) =>
             // Nothing is nothing wherever it is put
             shape.LocatedAs(placement);
 
         /// <summary>A copy moved by <paramref name="placement"/> relative to where it is now, sharing this object's geometry.</summary>
         /// <remarks>A placement that mirrors is made part of an object's geometry where it has faces, as <c>Mirrored</c> does, so the
-        /// copy is a sound solid sharing nothing with this one (kernel decision 82904).</remarks>
+        /// copy is a sound solid sharing nothing with this one, and its placement doesn't hold the mirror (kernel decision 82904).
+        /// To place a mirrored part many times, mirror it once and move the copy. Mirroring an assembly does that for the parts
+        /// it holds more than once. <c>Reversed</c> isn't needed: it turns the copy inside out.</remarks>
         public T Moved(Placement placement) =>
             shape.IsMirroredBy(placement.Transform) ? (T)ModelShapeTransforms.Applied(shape, placement.Transform, placed: true)
             : shape.MovedAs(shape.IsEmpty ? TopoUtil.EmptyCompound() : shape.Shape.Moved(placement), placement.Transform);
@@ -594,7 +598,7 @@ internal static class ModelShapeTransforms
         return Failures.Step(() =>
         {
             Assured.Keeps();
-            return AppliedCore(shape, transformation, toBase: false, placed);
+            return AppliedCore(shape, transformation, toBase: false, placed ? new MirroredParts(shape) : null);
         });
     }
 
@@ -625,38 +629,93 @@ internal static class ModelShapeTransforms
         // The record and lineage name sub-shapes this copy doesn't have, so kept they would answer wrongly
         Failures.Step(() => SplinesCore(shape, degree, tolerance, nurbs));
 
-    private static ModelShape AppliedCore(ModelShape shape, Transform3D transformation, bool toBase, bool placed = false)
+    private static ModelShape AppliedCore(ModelShape shape, Transform3D transformation, bool toBase, MirroredParts? mirrored = null)
     {
         if (shape is Assembly { Children.Count: > 0 } assembly)
         {
             var local = Local(assembly, transformation);
-            var rebuilt = Rebuilt(assembly, c => c.IsEmpty ? (toBase ? c.AsBaseKind() : c) : AppliedCore(c, local, toBase, placed));
+            var rebuilt = Rebuilt(assembly, c => c.IsEmpty ? (toBase ? c.AsBaseKind() : c) : AppliedCore(c, local, toBase, mirrored));
             // The assembly's own assurance scaled as its children's are (round 4)
             if (Math.Abs(Math.Abs(transformation.ScaleFactor) - 1) > 1e-12)
                 rebuilt = (Assembly)rebuilt.WithAssurance(assembly.AssuranceHeld?.Scaled(Math.Abs(transformation.ScaleFactor), transformation));
             // Only a rigid transformation is composed: the field is where the geometry has gone rigidly (decision 3120);
             // AsBaseKind clears it after one that isn't
-            if (placed)
+            if (mirrored is not null)
                 rebuilt = (Assembly)rebuilt.WithTagsMirroredFrom(assembly, transformation);
             return toBase ? rebuilt.AsBaseKind() : rebuilt.MovedSinceBuilt(transformation);
         }
-        var built = ShapeTransforms.Apply(shape.Shape, transformation);
+        var (made, images) = mirrored?.Of(shape, transformation) ?? Transformed(shape.Shape, transformation);
         ModelShape result;
         if (shape.History is null && shape.Lineage is null)
-            result = shape.Rewrapped(built.Shape, rigid: true);
+            result = shape.Rewrapped(made, rigid: true);
         else
         {
             // The same step, moved: its record and who made what, carried through what the transformation did
-            var moved = ModelHistory.FromAlgorithm(s => built.History.Modified(s), s => built.History.Generated(s), [shape.Shape], built.Shape);
+            var moved = ModelHistory.FromAlgorithm(images, _ => [], [shape.Shape], made);
             var record = shape.History is { } before ? ShapeTransforms.ThroughTransform(before, moved) : null;
-            result = shape.ThroughStep(TopoUtil.Downcast(built.Shape), record, moved, copies: true);
+            result = shape.ThroughStep(TopoUtil.Downcast(made), record, moved, copies: true);
         }
         // A scale carries the object's figures and tolerances scaled, never as they were (rounds 3 and 4)
         if (Math.Abs(Math.Abs(transformation.ScaleFactor) - 1) > 1e-12)
             result = result.WithAssurance(shape.AssuranceHeld?.Scaled(Math.Abs(transformation.ScaleFactor), transformation));
-        if (placed)
+        if (mirrored is not null)
             result = result.WithTagsMirroredFrom(shape, transformation);
         return toBase ? result.AsBaseKind() : result.MovedSinceBuilt(transformation);
+    }
+
+    // The shape with its geometry transformed, and what each of its sub-shapes became
+    private static (Shape Made, Func<Shape, IReadOnlyList<Shape>> Images) Transformed(Shape shape, in Transform3D transformation)
+    {
+        var built = ShapeTransforms.Apply(shape, transformation);
+        return (built.Shape, s => built.History.Modified(s));
+    }
+
+    // The parts an assembly holds more than once, for a placement that mirrors it: each is mirrored once, where it was made,
+    // and that copy placed at each of its places, so they share their geometry as the originals do. A part held once is
+    // mirrored where it is, as a part on its own is, and keeps its placement
+    private sealed class MirroredParts
+    {
+        private static readonly Transform3D Flip = Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitZ));
+        private readonly Dictionary<(Shape, Orientation), int> _held = new(HomeComparer.Instance);
+        private readonly Dictionary<(Shape, Orientation), Shape> _made = new(HomeComparer.Instance);
+
+        public MirroredParts(ModelShape shape) => Count(shape);
+
+        private void Count(ModelShape shape)
+        {
+            if (shape is Assembly { Children.Count: > 0 } assembly)
+                foreach (var child in assembly.Children)
+                    Count(child);
+            else if (!shape.IsEmpty)
+                _held[Home(shape.Shape)] = _held.GetValueOrDefault(Home(shape.Shape)) + 1;
+        }
+
+        private static (Shape, Orientation) Home(Shape shape) => (shape.Located(Placement.Identity), shape.Orientation);
+
+        /// <summary>The mirrored part, sharing its geometry with the others; null for a part held once.</summary>
+        public (Shape Made, Func<Shape, IReadOnlyList<Shape>> Images)? Of(ModelShape shape, in Transform3D mirror)
+        {
+            var at = shape.Shape.Placement.Transform;
+            if (at.IsNegative)
+                return null;
+            var home = Home(shape.Shape);
+            if (_held.GetValueOrDefault(home) < 2)
+                return null;
+            if (!_made.TryGetValue(home, out var flipped))
+                _made[home] = flipped = ShapeTransforms.Apply(home.Item1, Flip).Shape;
+            var made = flipped.Moved(Placement.FromTransform(mirror.Multiplied(at).Multiplied(Flip)));
+            return ModelShape.ImagesOf(shape.Shape, made) is { } images ? (made, s => images.TryGetValue(s, out var image) ? [image] : []) : null;
+        }
+
+        private sealed class HomeComparer : IEqualityComparer<(Shape Shape, Orientation Orientation)>
+        {
+            public static readonly HomeComparer Instance = new();
+
+            public bool Equals((Shape Shape, Orientation Orientation) a, (Shape Shape, Orientation Orientation) b) =>
+                a.Orientation == b.Orientation && ShapeComparer.Same.Equals(a.Shape, b.Shape);
+
+            public int GetHashCode((Shape Shape, Orientation Orientation) a) => ShapeComparer.Same.GetHashCode(a.Shape);
+        }
     }
 
     private static ModelShape MatrixCore(ModelShape shape, GeneralTransform3D matrix, bool keepTypes)

@@ -15,5 +15,20 @@
   measured -6000 where its mesh measured 6000. The mirror now goes into the geometry of a shape with faces, as OCCT's
   `BRepBuilderAPI_Transform` puts it, so **such a copy no longer shares geometry with the original** (`SharesGeometryWith`,
   `IsSame`). Edges, wires and vertices, and placements that don't mirror, are as before; so is `throwOnInvalid`.
+  **Upgrade notes.** These change without an error or a warning in code that mirrors with `Moved`, `Located` or `placement * shape`:
+  - **`mirroredByPlacement.Reversed()` now turns the solid inside out.** It was the way round the fault. The volume is negative,
+    `IsValid` is still true, and a later Boolean gives a wrong result with nothing said. Remove the `Reversed()`, and any
+    `Math.Abs` on the volume.
+  - **`Located(Placement.Identity)` no longer undoes a mirror.** The mirror is in the geometry. Keep the original, or mirror again.
+  - **`shape.Placement` no longer holds the mirror**, so `other.Moved(shape.Placement)`, or a placement relative to it, doesn't
+    mirror. Keep the mirroring placement in a variable of its own and use that.
+  - **`Located(p)` after a mirror moves from another place.** After `Moved(mirror)` the placement is the one from before the
+    mirror, and after `Located(mirror)` it is the identity. A part made at the origin, moved to (30, 0, 0), mirrored to (-30, 0, 0)
+    and then `Located` at the identity was at (0, 0, 0) and is at (-60, 0, 0). Give the place first and mirror last, or use `Moved`.
+  - **Two `Moved` by one mirror aren't equal** (`IsSame`, or as a key), and a face or edge of the original, moved, isn't found in the
+    mirrored solid. Mirror once and reuse the result, and take faces from the mirrored solid itself.
+  - **Each mirrored copy costs a copy.** 200 mirrored `Moved` of a 406-face plate took 0.1 ms and take 2.9 s and 202 MB; a STEP
+    file of 50 of them went from 1.6 MB to 110 MB. Mirror the part once, then move that copy to each place: those share.
+  - A lone `Face` faces the way it did, but a mirrored solid's faces now face out, and a face in a compound turns with it.
 - **BREP, STEP and model trees that place a part by a mirror read as sound solids**; a face mirrored inside a shell, which
   can't be parted from its neighbours, is read as it is with the new warning `exchange.mirror-inside`.

@@ -153,6 +153,57 @@ public class SwarfIssues2Issue110Tests
         }
     }
 
+    [Fact]
+    public void An_assembly_of_wires_under_a_mirror_given_solids_keeps_its_parts_where_its_shape_is()
+    {
+        var curve = ModelShape.For(Primitives.Box(1, 1, 1).Value.Shape.Wires()[0]);
+        Part part = Placement.Translation(30, 0, 0) * (Part)new Box(10, 20, 30);
+        var flip = Placement.FromTransform(Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitX)));
+        var assembly = new Assembly([curve]).Moved(flip).WithChildren([part, curve]);
+        Sound(assembly.Solids()[0], 6000, 2200);
+        Assert.Equal(-30, assembly.Solids()[0].Center().X, 9);
+        Assert.Equal(-30, (assembly.Placement * (Part)assembly.Children[0]).Center().X, 9);
+        Assert.True(assembly.Children[0].Shape.IsSame(assembly.Shape.ChildShapes()[0]));
+        // Wires alone keep the mirror as their placement
+        Assert.True(new Assembly([curve]).Moved(flip).WithChildren([curve]).Placement.Transform.IsNegative);
+    }
+
+    [Fact]
+    public void A_mirrored_assembly_shares_the_parts_it_holds_more_than_once()
+    {
+        Part made = new Box(10, 20, 30) - Placement.Translation(3, 4, 10) * new Cylinder(2, 15);
+        made = made.WithTag("top", made.Faces().MaxBy(f => f.Center().Z));
+        Part once = new Box(3, 4, 5);
+        var turn = Placement.Translation(5, 6, 70) * Placement.Rotation(Angle.FromDegrees(20), Angle.FromDegrees(30), Angle.FromDegrees(40));
+        var inner = new Assembly([made.Moved(Placement.Translation(0, 60, 0)), once.Moved(Placement.Translation(50, 0, 0))]).Moved(turn);
+        var assembly = new Assembly([made, made.Moved(turn), inner]).Moved(Placement.Translation(1, 2, 3));
+        var mirrored = assembly.Moved(Mirror);
+        Solid[] before = [.. assembly.Solids()], after = [.. mirrored.Solids()];
+        Assert.Equal(4, after.Length);
+        for (int i = 0; i < 4; i++)
+        {
+            Sound(after[i], before[i].Volume, before[i].Area);
+            Assert.True(after[i].Center().DistanceTo(before[i].Center().Transformed(Mirror.Transform)) < 1e-9);
+            // Every face where its original's mirror image is, facing the same way
+            foreach (var (f, g) in before[i].Faces().Zip(after[i].Faces()))
+            {
+                Assert.True(f.Center().Transformed(Mirror.Transform).DistanceTo(g.Center()) < 1e-9);
+                Assert.True((f.NormalAt().Transformed(Mirror.Transform) - g.NormalAt()).Magnitude < 1e-9);
+            }
+        }
+        // The three of one part share it; the originals don't
+        Assert.True(after[0].SharesGeometryWith(after[1]) && after[0].SharesGeometryWith(after[2]) && !after[0].SharesGeometryWith(before[0]));
+        // Each keeps its tag and what made its faces
+        foreach (var (child, given) in new[] { (mirrored.Children[0], assembly.Children[0]), (mirrored.Children[1], assembly.Children[1]) })
+        {
+            Point3D top = given.TaggedFace("top").Value.Center().Transformed((Placement.Translation(-1, -2, -3) * Mirror * Placement.Translation(1, 2, 3)).Transform);
+            Assert.True(child.TaggedFace("top").Value.Center().DistanceTo(top) < 1e-9);
+            Assert.Contains(child.Faces(), f => f.IsSame(child.TaggedFace("top").Value));
+            Assert.Equal(given.FacesMadeBy(made).Value.Count, child.FacesMadeBy(made).Value.Count);
+            Assert.True(given.FacesMadeBy(made).Value.Count > 0);
+        }
+    }
+
     private static double MeshVolume(Shape shape)
     {
         var mesh = Mesher.Mesh(shape, new MeshOptions { LinearDeflection = 0.01 }).Value;

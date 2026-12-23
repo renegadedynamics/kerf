@@ -83,12 +83,19 @@ public abstract partial class ModelShape
     {
         if (from.TagsHere is not { } tags)
             return this;
-        var images = new Dictionary<Shape, Shape>(ShapeComparer.Same);
-        if (!Pair(from._shape, _shape))
+        if (ImagesOf(from._shape, _shape) is not { } images)
             return this;
         var copy = (ModelShape)MemberwiseClone();
         copy._tags = tags.Copied(from._shape, images, _shape, moved);
         return copy;
+    }
+
+    /// <summary>Each sub-shape of a shape, itself included, to the one in its place in a mirrored copy; null where the two
+    /// aren't built alike.</summary>
+    internal static Dictionary<Shape, Shape>? ImagesOf(Shape from, Shape copy)
+    {
+        var images = new Dictionary<Shape, Shape>(ShapeComparer.Same);
+        return Pair(from, copy) ? images : null;
 
         bool Pair(Shape given, Shape made)
         {
