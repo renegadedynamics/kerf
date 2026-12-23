@@ -19,6 +19,16 @@ internal static class StoppedTangent
         return speed;
     }
 
+    /// <summary>Whether the edge's curve comes to a stop at either end, its speed falling to nothing there.</summary>
+    internal static bool StopsAtAnEnd(Edge edge)
+    {
+        if (edge.IsDegenerate)
+            return false;
+        var curve = edge.OcctParamAt(0).Curve;
+        double slow = Slow * Speed(curve);
+        return !(curve.Derivative(curve.Range.Minimum, 1).Magnitude > slow && curve.Derivative(curve.Range.Maximum, 1).Magnitude > slow);
+    }
+
     /// <summary>The way the curve runs, along its own parameter, where it is slow, or null where it has no one direction.</summary>
     internal static Vector3D? At(EdgeCurve curve, double param, Vector3D derivative, double way)
     {
