@@ -1,9 +1,11 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Engine.Extrema;
 using Kerf.Engine.Fillets;
 using Kerf.Engine.Fillets.Data;
 using Kerf.Engine.Fillets.Api;
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Geometry;
 using Kerf.Engine.Geometry.Api;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
@@ -87,6 +89,8 @@ internal static partial class ChamferMeet
                 continue;
             }
             double width = 2 * Math.Max(spec.Distance, second ?? spec.Distance);
+            var feet = new EdgeFeet(edges);
+            var beside = new List<(Shape Face, bool HasOwn)>();
             Point3D[] ends = spine.FirstVertex().IsSame(spine.LastVertex()) ? [] : [Tool.Pnt(spine.FirstVertex()), Tool.Pnt(spine.LastVertex())];
             for (int k = 1; k <= set.Length(); k++)
             {
@@ -95,7 +99,7 @@ internal static partial class ChamferMeet
                 {
                     bool isReference = equal || thisSide == side;
                     if (builder._ds.Shape(index) is not { IsDefault: false, Type: ShapeKind.Face } shape
-                        || !own.Any(e => OnFace(e, shape))
+                        || !HasOwn(shape)
                         || (!isReference && spec.Angle?.Radians is not null)
                         || Contact(builder, data, on) is not { } contact)
                     {
@@ -104,7 +108,7 @@ internal static partial class ChamferMeet
                     double distance = isReference ? spec.Distance : second ?? spec.Distance;
                     double allowed = ContactAllowance * distance;
                     double a = Math.Min(on.FirstParameter(), on.LastParameter()), b = Math.Max(on.FirstParameter(), on.LastParameter());
-                    if (!(b > a) || ContactError(contact.At, contact.Knots, a, b, edges, distance, allowed, ends, width) is not { } error)
+                    if (!(b > a) || ContactError(contact.At, contact.Knots, a, b, edges, feet, distance, allowed, ends, width) is not { } error)
                     {
                         continue;
                     }
@@ -112,6 +116,21 @@ internal static partial class ChamferMeet
                     double over = error.Off - (allowed + error.EdgeTolerance);
                     excess = excess is { } e ? Math.Max(e, over) : over;
                 }
+            }
+
+            // Whether a face has one of the stripe's edges; asked once a face, which a chain's surfaces share
+            bool HasOwn(Shape face)
+            {
+                foreach ((Shape known, bool has) in beside)
+                {
+                    if (known.IsSame(face))
+                    {
+                        return has;
+                    }
+                }
+                bool found = own.Any(e => OnFace(e, face));
+                beside.Add((face, found));
+                return found;
             }
         }
         return excess;
@@ -149,7 +168,7 @@ internal static partial class ChamferMeet
     }
 
     // An edge's curve and range, and whether it closes on itself (no end to run past)
-    private sealed record EdgeCurve(Curve3D Curve, double First, double Last, bool Closed, double Tolerance, double[] Knots)
+    internal sealed record EdgeCurve(Curve3D Curve, double First, double Last, bool Closed, double Tolerance, double[] Knots, Curve3D Basis)
     {
         public static EdgeCurve? Of(Edge edge)
         {
@@ -159,9 +178,11 @@ internal static partial class ChamferMeet
             }
             Exploration.Vertices(edge, out Vertex v1, out Vertex v2);
             bool closed = !v1.IsDefault && v1.IsSame(v2);
-            return new EdgeCurve(curve, first, last, closed, Tool.Tolerance(edge), [.. KnotsOf(curve).Where(t => t > first && t < last)]);
+            return new EdgeCurve(curve, first, last, closed, Tool.Tolerance(edge), [.. KnotsOf(curve).Where(t => t > first && t < last)], BasisOf(curve));
         }
     }
+
+    private static Curve3D BasisOf(Curve3D curve) => curve is TrimmedCurve3D trimmed ? BasisOf(trimmed.BasisCurve) : curve;
 
     private static IReadOnlyList<double> KnotsOf(Curve3D curve) => curve switch
     {
@@ -170,89 +191,271 @@ internal static partial class ChamferMeet
         _ => [],
     };
 
-    // The distance from p to the nearest of the edges, its foot inside one; null where every foot is past an end. Each edge's
-    // foot is followed from the last one by Newton's method (the contact's points are taken in order along it); the edges'
-    // full projection is asked where a foot isn't found so, or where the distance is more than near off the one asked, so that
-    // a point is never judged off on a foot that isn't its nearest
-    private static (double Distance, double Tolerance, int Edge, double Foot)? ToEdges(Point3D p, EdgeCurve[] edges, double[] hints, double distance, double near)
+    // The feet of a contact's points on the edges, the points taken in order along it: each edge's last foot, the hint for the
+    // next (NaN where there was none), and what is worked out once for a stripe's edges, not at every point (decision 82501)
+    internal sealed class EdgeFeet
     {
-        (double Distance, double Tolerance, int Edge, double Foot)? best = null;
-        bool followed = true;
-        for (int i = 0; i < edges.Length; i++)
+        private readonly EdgeCurve[] _edges;
+        private readonly Point3D[] _starts, _finishes;
+        private readonly EdgeExtent?[] _extents;
+        private readonly double[] _hints;
+
+        // The edges passed over at the last point projected as plainly further than another, and that point; and those of them
+        // that may have a foot inside there, which is asked for only if the next point would follow every edge's
+        private readonly bool[] _leftOut, _unasked;
+        private Point3D _last;
+
+        // No point of the edge is nearer than this to _last: worked out at some point before, less the way from there
+        private readonly double[] _atLeast;
+
+        // The closed form that the full projection on a line or an arc is (CurvePointExtrema asks this same routine), kept from
+        // point to point: every call sets all it answers with
+        private readonly ExtPElC _elementary = new();
+        private int _nearestLast;
+
+        public EdgeFeet(EdgeCurve[] edges)
         {
-            if (double.IsNaN(hints[i]) || FootAlong(edges[i], p, hints[i]) is not { } t)
-            {
-                followed = false;
-                continue;
-            }
-            hints[i] = t;
-            double d = p.DistanceTo(edges[i].Curve.EvalD0(t));
-            if (best is not { } known || d < known.Distance)
-            {
-                best = (d, edges[i].Tolerance, i, t);
-            }
+            _edges = edges;
+            _starts = [.. edges.Select(static e => e.Curve.EvalD0(e.First))];
+            _finishes = [.. edges.Select(static e => e.Curve.EvalD0(e.Last))];
+            _extents = [.. edges.Select((e, i) => EdgeExtent.Of(e, _starts[i], _finishes[i]))];
+            _hints = [.. edges.Select(static _ => double.NaN)];
+            _leftOut = new bool[edges.Length];
+            _unasked = new bool[edges.Length];
+            _atLeast = new double[edges.Length];
         }
-        if (followed && best is { } found && Math.Abs(found.Distance - distance) <= near)
+
+        // Before another contact's points
+        public void Restart()
         {
+            Array.Fill(_hints, double.NaN);
+            Array.Clear(_unasked);
+            Array.Fill(_atLeast, double.NegativeInfinity);
+        }
+
+        // The distance from p to the nearest of the edges, its foot inside one; null where every foot is past an end. Each edge's
+        // foot is followed from the last one by Newton's method; the edges' full projection is asked where a foot isn't found
+        // so, or where the distance is more than near off the one asked, so that a point is never judged off on a foot that
+        // isn't its nearest
+        public (double Distance, double Tolerance, int Edge, double Foot)? Nearest(Point3D p, double distance, double near)
+        {
+            if (Followed(p) is { } found && Math.Abs(found.Distance - distance) <= near)
+            {
+                return found;
+            }
+
+            // The nearest of the edges, the lowest numbered of two as near. The last point's nearest is asked first, and a line or
+            // a circle that is all further than the nearest known isn't asked: its foot couldn't be the nearest
+            (double Distance, double Tolerance, int Edge, double Foot)? best = null;
+            double way = p.DistanceTo(_last);
+            _last = p;
+            for (int k = 0; k < _edges.Length; k++)
+            {
+                int i = k == 0 ? _nearestLast : k <= _nearestLast ? k - 1 : k;
+                _atLeast[i] -= way;
+                _leftOut[i] = false;
+                if (best is { } sofar)
+                {
+                    if (!(_atLeast[i] > sofar.Distance))
+                    {
+                        _atLeast[i] = AtLeast(i, p);
+                    }
+                    _leftOut[i] = _atLeast[i] > sofar.Distance;
+                }
+                _unasked[i] = _leftOut[i] && !_extents[i]!.HasNoFoot(p);
+                _hints[i] = double.NaN;
+                if (!_leftOut[i])
+                {
+                    best = Nearer(best, Project(i, p), i);
+                }
+            }
+            if (best is { } nearest)
+            {
+                _nearestLast = nearest.Edge;
+            }
+
+            // Nearer an end of an edge that isn't closed than any foot inside: past the edges' ends, at a corner, not looked at
+            // (another edge's foot further off isn't this point's). An edge left out is all further, its ends too
+            for (int i = 0; i < _edges.Length; i++)
+            {
+                if (!_leftOut[i] && !_edges[i].Closed
+                    && (best is not { } known || p.DistanceTo(_starts[i]) < known.Distance - Precision.Confusion()
+                        || p.DistanceTo(_finishes[i]) < known.Distance - Precision.Confusion()))
+                {
+                    return null;
+                }
+            }
             return best;
         }
-        best = null;
-        for (int i = 0; i < edges.Length; i++)
+
+        // The nearest foot where every edge's is followed from its last one; null where any isn't
+        private (double Distance, double Tolerance, int Edge, double Foot)? Followed(Point3D p)
         {
-            EdgeCurve edge = edges[i];
-            hints[i] = double.NaN;
-            double nearest = double.MaxValue;
-            var projection = new ProjectPointOnCurve(p, edge.Curve, edge.First, edge.Last);
-            double margin = 1e-3 * (edge.Last - edge.First);
-            for (int k = 1; k <= projection.NbPoints(); k++)
+            for (int i = 0; i < _edges.Length; i++)
             {
-                double t = projection.Parameter(k);
+                if (!_unasked[i] && double.IsNaN(_hints[i]))
+                {
+                    return null;
+                }
+            }
+            (double Distance, double Tolerance, int Edge, double Foot)? best = null;
+            foreach (bool unasked in (ReadOnlySpan<bool>)[false, true])
+            {
+                for (int i = 0; i < _edges.Length; i++)
+                {
+                    if (_unasked[i] != unasked)
+                    {
+                        continue;
+                    }
+                    if (unasked)
+                    {
+                        Project(i, _last);
+                    }
+                    if (double.IsNaN(_hints[i]) || FootAlong(_edges[i], p, _hints[i]) is not { } t)
+                    {
+                        return null;
+                    }
+                    _hints[i] = t;
+                    best = Nearer(best, p.DistanceTo(_edges[i].Curve.EvalD0(t)), i);
+                }
+            }
+            Array.Clear(_unasked);
+            return best;
+        }
+
+        private (double Distance, double Tolerance, int Edge, double Foot)? Nearer((double Distance, double Tolerance, int Edge, double Foot)? best, double d, int i) =>
+            d < double.MaxValue && (best is not { } known || d < known.Distance || (d == known.Distance && i < known.Edge)) ? (d, _edges[i].Tolerance, i, _hints[i]) : best;
+
+        // The distance from p to its nearest foot inside the edge, by the full projection, and that foot kept as the edge's hint;
+        // the largest number and no hint where it has none inside
+        private double Project(int i, Point3D p)
+        {
+            EdgeCurve edge = _edges[i];
+            _hints[i] = double.NaN;
+            double nearest = double.MaxValue;
+            ProjectPointOnCurve? projection = null;
+            switch (edge.Basis)
+            {
+                case LineCurve3D line:
+                    _elementary.Perform(p, line.Line, Precision.Confusion(), edge.First, edge.Last);
+                    break;
+                case CircleCurve3D round when !edge.Closed:
+                    _elementary.Perform(p, round.Circle, Precision.Confusion(), edge.First, edge.Last);
+                    break;
+                default:
+                    projection = new ProjectPointOnCurve(p, edge.Curve, edge.First, edge.Last);
+                    break;
+            }
+            int count = projection is not null ? projection.NbPoints() : _elementary.IsDone ? _elementary.ExtCount : 0;
+            double margin = 1e-3 * (edge.Last - edge.First);
+            for (int k = 1; k <= count; k++)
+            {
+                double t = projection is not null ? projection.Parameter(k) : _elementary.Point(k).Parameter();
+                if (projection is null && edge.Basis is CircleCurve3D)
+                {
+                    t = ElCLib.InPeriod(t, edge.First, edge.First + (2 * Math.PI)); // as CurvePointExtrema gives it
+                }
                 if (!edge.Closed && (t - edge.First <= margin || edge.Last - t <= margin))
                 {
                     continue; // past the edge's end, at a corner
                 }
-                double d = projection.Distance(k);
+                double d = projection is not null ? projection.Distance(k) : Math.Sqrt(_elementary.SquareDistance(k));
                 if (d < nearest)
                 {
-                    (nearest, hints[i]) = (d, t);
+                    (nearest, _hints[i]) = (d, t);
                 }
             }
             if (edge.Closed)
             {
                 // A closed edge's seam: its ends are points of it like any other
-                foreach (double t in new[] { edge.First, edge.Last })
+                double toStart = p.DistanceTo(_starts[i]), toFinish = p.DistanceTo(_finishes[i]);
+                if (toStart < nearest)
                 {
-                    double d = p.DistanceTo(edge.Curve.EvalD0(t));
-                    if (d < nearest)
-                    {
-                        (nearest, hints[i]) = (d, t);
-                    }
+                    (nearest, _hints[i]) = (toStart, edge.First);
+                }
+                if (toFinish < nearest)
+                {
+                    (nearest, _hints[i]) = (toFinish, edge.Last);
                 }
             }
-            if (nearest < double.MaxValue && (best is not { } known || nearest < known.Distance))
+            return nearest;
+        }
+
+        // A distance no point of the edge can be nearer than, less a million times the rounding of it; 0, so the edge is never left
+        // out, for a curve that is neither a line nor a circle
+        private double AtLeast(int i, Point3D p)
+        {
+            if (_extents[i] is not { } extent)
             {
-                best = (nearest, edge.Tolerance, i, hints[i]);
+                return 0;
+            }
+            double d = extent.Distance(p, _starts[i], _finishes[i]);
+            return d - (1e-9 * (d + extent.Size + Math.Abs(p.X) + Math.Abs(p.Y) + Math.Abs(p.Z)));
+        }
+    }
+
+    // A line's segment or a circle's arc, for the distance to the nearest point of it: Along the segment's way, or the middle of
+    // the arc from Center; Reach the segment's length squared, or the cosine of half the arc with a margin (below -1 for a whole
+    // round); Size the largest number its points are worked out from
+    private sealed record EdgeExtent(bool Round, Point3D Center, Vector3D Axis, double Radius, Vector3D Along, double Reach, double Size)
+    {
+        public static EdgeExtent? Of(EdgeCurve edge, Point3D start, Point3D finish)
+        {
+            double size = Math.Abs(start.X) + Math.Abs(start.Y) + Math.Abs(start.Z) + Math.Abs(finish.X) + Math.Abs(finish.Y) + Math.Abs(finish.Z);
+            switch (edge.Basis)
+            {
+                case LineCurve3D when !edge.Closed:
+                    var along = new Vector3D(start, finish);
+                    return new EdgeExtent(false, start, default, 0, along, along.Dot(along), size + Math.Abs(edge.First) + Math.Abs(edge.Last));
+                case CircleCurve3D round:
+                    Circle3D circle = round.Circle;
+                    double half = ((edge.Last - edge.First) / 2) + 1e-6;
+                    var middle = new Vector3D(circle.Origin, edge.Curve.EvalD0((edge.First + edge.Last) / 2));
+                    return new EdgeExtent(true, circle.Origin, new Vector3D(circle.Axis.Direction), circle.Radius, middle,
+                                          edge.Closed || half >= Math.PI ? -2 : Math.Cos(half), size + circle.Radius);
+                default:
+                    return null;
             }
         }
 
-        // Nearer an end of an edge that isn't closed than any foot inside: past the edges' ends, at a corner, not looked at
-        // (another edge's foot further off isn't this point's)
-        foreach (EdgeCurve edge in edges.Where(static e => !e.Closed))
+        // True only where p's feet on the whole line or round are all plainly outside the segment or the arc, so that projecting
+        // p finds none inside (one within a thousandth of the edge from an end isn't inside either)
+        public bool HasNoFoot(Point3D p)
         {
-            foreach (double t in new[] { edge.First, edge.Last })
+            var to = new Vector3D(Center, p);
+            double along = to.Dot(Along);
+            if (!Round)
             {
-                if (best is not { } known || p.DistanceTo(edge.Curve.EvalD0(t)) < known.Distance - Precision.Confusion())
-                {
-                    return null;
-                }
+                return Reach > 1e-18 * Size * Size && (along < 0 || along > Reach);
             }
+            double height = to.Dot(Axis);
+            double outwards = Math.Sqrt(Math.Max(to.Dot(to) - (height * height), 0));
+            return outwards > 1e-6 * (Size + Math.Abs(height)) && Radius > 1e-6 * Size && Math.Abs(along) < outwards * Radius * Reach;
         }
-        return best;
+
+        public double Distance(Point3D p, Point3D start, Point3D finish)
+        {
+            var to = new Vector3D(Center, p);
+            if (!Round)
+            {
+                double share = Reach > 0 ? Math.Clamp(to.Dot(Along) / Reach, 0, 1) : 0;
+                return p.DistanceTo(Center.Translated(share * Along));
+            }
+            double height = to.Dot(Axis);
+            double outwards = Math.Sqrt(Math.Max(to.Dot(to) - (height * height), 0));
+
+            // Where the point is outside the arc's sector, the nearest point of the arc is an end of it
+            if (to.Dot(Along) < outwards * Radius * Reach)
+            {
+                return Math.Min(p.DistanceTo(start), p.DistanceTo(finish));
+            }
+            return Math.Sqrt(((outwards - Radius) * (outwards - Radius)) + (height * height));
+        }
     }
 
     // The foot of p on the edge's curve by Newton's method from t; null where it doesn't converge inside the edge (a closed
     // edge's parameter is carried round its seam)
-    private static double? FootAlong(EdgeCurve edge, Point3D p, double t)
+    internal static double? FootAlong(EdgeCurve edge, Point3D p, double t)
     {
         double range = edge.Last - edge.First;
         for (int iteration = 0; iteration < 12; iteration++)
@@ -283,16 +486,38 @@ internal static partial class ChamferMeet
         return null;
     }
 
+    // The values in order, each once
+    private static double[] SortedOnce(List<double> values)
+    {
+        values.Sort();
+        int count = 0;
+        for (int i = 0; i < values.Count; i++)
+        {
+            if (count == 0 || values[i] != values[count - 1])
+            {
+                values[count++] = values[i];
+            }
+        }
+        return [.. values.Take(count)];
+    }
+
     // The most a contact's curve over [a, b] is off the distance from the edges, and the tolerance of the edge it was nearest there
-    private static (double Off, double EdgeTolerance, double At)? ContactError(Func<double, Point3D> contact, double[] contactKnots, double a, double b, EdgeCurve[] edges, double distance, double near,
+    private static (double Off, double EdgeTolerance, double At)? ContactError(Func<double, Point3D> contact, double[] contactKnots, double a, double b, EdgeCurve[] edges, EdgeFeet feetAlong, double distance, double near,
                                                                                     Point3D[] ends, double endWidth)
     {
-        double[] hints = [.. edges.Select(static _ => double.NaN)];
+        feetAlong.Restart();
         double? Error(double t, out double tolerance, out int edge, out double foot)
         {
             (tolerance, edge, foot) = (0, -1, double.NaN);
             Point3D p = contact(t);
-            if (ends.Any(e => e.DistanceTo(p) < endWidth) || ToEdges(p, edges, hints, distance, near) is not { } found)
+            foreach (Point3D end in ends)
+            {
+                if (end.DistanceTo(p) < endWidth)
+                {
+                    return null;
+                }
+            }
+            if (feetAlong.Nearest(p, distance, near) is not { } found)
             {
                 return null;
             }
@@ -302,7 +527,7 @@ internal static partial class ChamferMeet
         double? ErrorAt(double t, out double tolerance) => Error(t, out tolerance, out _, out _);
 
         // The parameters looked at: every knot span of the contact
-        var at = new SortedSet<double> { a, b };
+        var at = new List<double> { a, b };
         double[] knots = [a, .. contactKnots.Where(t => t > a && t < b).Order().Distinct(), b];
         if (knots.Length == 2)
         {
@@ -321,14 +546,15 @@ internal static partial class ChamferMeet
 
         // And the edges' knots: where two points in a row have their feet on one edge either side of a knot of it, the
         // point between them at that knot's share of the way (the peaks between are refined after)
-        double[] first = [.. at];
+        double[] first = SortedOnce(at);
         var feet = new (int Edge, double Foot)[first.Length];
-        var known = new Dictionary<double, (double? Error, double Tolerance)>();
+        var known = new (double? Error, double Tolerance)[first.Length];
+        at.Clear();
         for (int i = 0; i < first.Length; i++)
         {
             double? e = Error(first[i], out double tolerance, out int edge, out double foot);
             feet[i] = (edge, foot);
-            known[first[i]] = (e, tolerance);
+            known[i] = (e, tolerance);
         }
         for (int i = 0; i + 1 < first.Length; i++)
         {
@@ -351,16 +577,16 @@ internal static partial class ChamferMeet
             }
         }
 
-        double[] ts = [.. at];
+        double[] ts = at.Count == 0 ? first : SortedOnce([.. first, .. at]);
         var errors = new double?[ts.Length];
         var tolerances = new double[ts.Length];
         double off = 0, edgeTolerance = 0, offAt = double.NaN;
         bool any = false;
-        for (int i = 0; i < ts.Length; i++)
+        for (int i = 0, k = 0; i < ts.Length; i++)
         {
-            if (known.TryGetValue(ts[i], out var value))
+            if (k < first.Length && first[k] == ts[i])
             {
-                (errors[i], tolerances[i]) = value;
+                (errors[i], tolerances[i]) = known[k++];
             }
             else
             {
