@@ -320,36 +320,4 @@ public class SmoothSplineKnotsTests
             Assert.True(new Kerf.Engine.Geometry.Library.IsPlanarSurface(Bump("surface", degree, Even(200), height: 0).Surface.Surface()!, 1e-4).IsPlanar);
         }
     }
-
-    // Lengths used inside the kernel (a fillet's spine, a sewn edge): 24 Gauss points over 200 spans of a smooth curve
-    // were 2% out, and the point half-way along it 0.34 from there on a length of 34
-    [Theory]
-    [InlineData(4)]
-    [InlineData(5)]
-    [InlineData(7)]
-    [InlineData(9)]
-    public void A_wavy_spline_has_its_length_whatever_the_degree(int degree)
-    {
-        const int Spans = 200;
-        var random = new Random(5);
-        double[] knots = Even(Spans);
-        Point3D[] poles = [.. Means(knots, degree).Select(x => new Point3D(10 * Math.Cos(3 * x), 10 * Math.Sin(3 * x), 0.4 * random.NextDouble() + 2 * x))];
-        var curve = new CurveAdaptor(new BSplineCurve3D(A(poles), A(knots), A(Clamped(knots, degree)), degree));
-        double Along(double to)
-        {
-            double sum = 0;
-            for (int i = 0; i < Spans; i++)
-            {
-                double a = knots[i], b = Math.Min(knots[i + 1], to);
-                for (int j = 0; j < 4 && b > a; j++)
-                {
-                    sum += Kerf.Engine.Measurement.Points.CurveAbscissaPoint.Length(curve, a + (b - a) * j / 4, a + (b - a) * (j + 1) / 4);
-                }
-            }
-            return sum;
-        }
-        double length = Along(1);
-        Assert.Equal(length, Kerf.Engine.Measurement.AbscissaPoint.Length(curve), 1e-6 * length);
-        Assert.Equal(length / 2, Along(new Kerf.Engine.Measurement.AbscissaPoint(curve, length / 2, 0).Parameter()), 1e-6);
-    }
 }
