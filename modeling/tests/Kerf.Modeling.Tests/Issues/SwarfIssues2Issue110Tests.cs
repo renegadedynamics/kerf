@@ -204,6 +204,101 @@ public class SwarfIssues2Issue110Tests
         }
     }
 
+    // Moved and Located return a shape, with nothing to carry a warning: a mirror that could only be approximated is refused,
+    // where an operation with a result warns
+    [Fact]
+    public void A_mirror_that_would_be_an_inexact_fit_is_refused_or_warned_of_never_silent()
+    {
+        // A cylinder's side whose rim is, on its surface, an offset of a wavy curve, run from 1 where the edge runs from 0:
+        // moving it to the edge's range takes a B-spline, and an offset curve has none that is exact
+        Shape side = new Kerf.Engine.Construction.Api.Copy(Primitives.Cylinder(4, 10).Value.Shape.Faces().MaxBy(f => f.Area)).InternalShape();
+        Face face = side.Faces()[0];
+        Edge rim = face.Edges().First(e => e.IsClosed);
+        var poles = Enumerable.Range(0, 399).Select(i => new Point2D(i * 8.0 / 398, i % 2 == 0 ? 0.0 : 0.05)).ToArray();
+        double[] knots = [.. Enumerable.Range(0, 398).Select(i => i * 8.0 / 397)];
+        int[] mults = [3, .. Enumerable.Repeat(1, 396), 3];
+        var wavy = new OffsetCurve2D(new BSplineCurve2D([.. poles], [.. knots], [.. mults], 2), 0.02);
+        var builder = new Kerf.Engine.Topology.Brep.BrepBuilder();
+        builder.UpdateEdge(rim, wavy, face, 1e-7);
+        builder.Range(rim, face, 1, 1 + 2 * Math.PI);
+
+        Shell shell = Shell.Create([face]);
+        Solid solid = Solid.Create([shell]);
+        foreach (Func<object> mirror in new Func<object>[]
+        {
+            () => face.Moved(Mirror), () => face.Located(Mirror), () => shell.Moved(Mirror), () => shell.Located(Mirror),
+            () => solid.Moved(Mirror), () => solid.Located(Mirror), () => ((Shape)solid).Moved(Mirror), () => ((Shape)solid).Located(Mirror),
+            () => Compound.Create([solid]).Moved(Mirror), () => Compound.Create([solid]).Located(Mirror),
+            () => CompositeSolid.Create([solid]).Moved(Mirror), () => CompositeSolid.Create([solid]).Located(Mirror),
+        })
+            Assert.Contains("use Transformed", Assert.ThrowsAny<ArgumentException>(mirror).Message);
+        const string Inexact = "geometry.conversion-inexact";
+        var warned = Kerf.Construction.ShapeTransforms.Transformed((Shape)solid, Mirror.Transform);
+        Assert.True(warned.IsSuccess);
+        Assert.Contains(warned.Diagnostics, d => d.Code.ToString() == Inexact);
+        // A part made so, and data that places it so
+        Assert.Contains(new Part((Shape)solid).Moved(Mirror).Warnings, d => d.Code.ToString() == Inexact);
+        var data = new MemoryStream();
+        Assert.True(Kerf.Exchange.Brep.Write(((Shape)solid).MovedAsPlacement(Mirror), data).IsSuccess);
+        var read = Kerf.Exchange.Brep.Read(new MemoryStream(data.ToArray()));
+        Assert.True(read.IsSuccess, string.Join("; ", read.Diagnostics));
+        Assert.Contains(read.Diagnostics, d => d.Code.ToString() == Inexact);
+    }
+
+    // What the changelogs tell code that mirrors by a placement to write, run
+    [Fact]
+    public void The_upgrade_notes_do_what_they_say()
+    {
+        var mirror = Placement.FromTransform(Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitX)));
+        var p = Placement.Translation(100, 0, 0);
+        // An L, so that its mirror image is told from itself: its centre is off its origin by +c or -c
+        Part ell = new Box(10, 4, 4) + Placement.Translation(4, 5, 0) * (Part)new Box(2, 8, 4);
+        double c = ell.Center().X;
+        Assert.True(c > 0.5);
+        Part part = ell.Located(Placement.Translation(30, 0, 0));
+        Shape shape = part.Shape;
+        static double At(Shape s) => s.Measure(Dimension.Volume).Value.CenterOfMass.X;
+
+        Assert.True(part.Moved(mirror).Volume > 0 && MeasureOperations.IntegrateVolume(shape.Moved(mirror).Reversed(), null).Value < 0);
+        Assert.Equal(-60 - c, part.Moved(mirror).Located(Placement.Identity).Center().X, 1e-9);
+        Assert.Equal(-60 - c, At(shape.Moved(mirror).Located(Placement.Identity)), 1e-9);
+        // Mirrored again, it is the original
+        Assert.Equal(30 + c, part.Moved(mirror).Moved(mirror).Center().X, 1e-9);
+        // The placement after each: a kernel shape's is the identity after Located, a part's is the one from before
+        Assert.Equal((30.0, 30.0), (part.Moved(mirror).Placement.Origin.X, shape.Moved(mirror).Placement.Origin.X));
+        Assert.Equal((30.0, 0.0), (part.Located(mirror).Placement.Origin.X, shape.Located(mirror).Placement.Origin.X));
+        // A mirrored copy at p, and what isn't one
+        Assert.Equal(100 - c, part.Located(Placement.Identity).Moved(mirror).Located(p).Center().X, 1e-9);
+        Assert.Equal(100 - c, At(shape.Located(Placement.Identity).Moved(mirror).Located(p)), 1e-9);
+        Assert.Equal(100 + c, part.Located(p).Center().X, 1e-9);
+        Assert.Equal(-100 - c, part.Located(p).Moved(mirror).Center().X, 1e-9);
+        // The mirror kept in a variable; mirrored once and moved
+        Assert.Equal(-30 - c, part.Moved(mirror).Center().X, 1e-9);
+        Part once = part.Moved(mirror);
+        Assert.True(once.Moved(p).Shape.SharesGeometryWith(once.Moved(Placement.Translation(5, 0, 0)).Shape));
+        Assert.False(shape.Moved(mirror).IsSame(shape.Moved(mirror)));
+
+        // Sketches: which side 5 goes to, by the normal and by a direction given
+        var own = Placement.FromTransform(Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitZ)));
+        var slanted = Placement.FromTransform(Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), new Direction3D(1, 0, 0.3))));
+        Sketch rectangle = new Rectangle(6, 4), ofFace = new Sketch(new Rectangle(6, 4).Faces()[0]);
+        double Side(Sketch s, ModelExtrudeOptions? options = null) => Math.Sign(Kerf.Modeling.Operations.Extrude(s, 5, options).Value.Center().Z);
+        Assert.Equal((1.0, -1.0), (Side(rectangle.Moved(mirror)), Side(rectangle.Moved(own))));
+        Assert.Equal((1.0, -1.0), (Side((rectangle - new Circle(1)).Moved(mirror)), Side((rectangle - new Circle(1)).Moved(own))));
+        Assert.Equal((-1.0, 1.0), (Side(ofFace.Moved(mirror)), Side(ofFace.Moved(own))));
+        foreach (var sketch in new[] { rectangle, ofFace })
+            foreach (var by in new[] { mirror, own, slanted })
+                Assert.Equal(1, Side(sketch.Moved(by), new ModelExtrudeOptions { Direction = new Vector3D(0, 0, 1) }));
+
+        // Held once, and twice
+        var assembly = new Assembly([part, new Box(1, 1, 1).Located(Placement.Translation(30, 0, 0)), part.Moved(Placement.Translation(0, 50, 0))]).Moved(mirror);
+        Assert.Equal((-30.0, 30.0), (assembly.Children[0].Placement.Origin.X, assembly.Children[1].Placement.Origin.X));
+        Assert.Equal(-60, ((Part)assembly.Children[1]).Located(Placement.Identity).Center().X, 1e-9);
+        // Mirrored once across its own XY plane and turned into place, so back at the origin it leans the way it did
+        Assert.Equal(c, ((Part)assembly.Children[0]).Located(Placement.Identity).Center().X, 1e-9);
+        Assert.Equal(-30 - c, ((Part)assembly.Children[0]).Center().X, 1e-9);
+    }
+
     private static double MeshVolume(Shape shape)
     {
         var mesh = Mesher.Mesh(shape, new MeshOptions { LinearDeflection = 0.01 }).Value;

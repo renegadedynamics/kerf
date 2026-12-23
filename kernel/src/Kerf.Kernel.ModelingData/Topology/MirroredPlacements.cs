@@ -125,7 +125,18 @@ internal static class MirroredPlacements
         var modification = new TrsfModification(mirror);
         // The meshes go with the faces, as they do under any placement: a mesh is all an STL's face has
         modification.IsCopyMesh() = true;
-        var modifier = new Modifier(shape, modification);
+        Modifier modifier;
+        try
+        {
+            modifier = new Modifier(shape, modification);
+        }
+        catch (UnwatchedFitException e)
+        {
+            // A curve on a face that has no exact form where its range is moved to its edge's (an offset curve): inside an
+            // operation the fit is its result's warning; Moved and Located have nothing to warn by, so they refuse
+            throw Refusal.Argument(new DomainErrorException("A placement that mirrors is made part of the shape's geometry, and this shape's would need an approximation past its tolerance, which Moved and Located can't warn of: use Transformed, whose result carries the warning. " + e.Diagnostic.Message));
+        }
+
         return modifier.IsDone
             ? modifier.ModifiedShape(shape)
             : throw Refusal.Argument(new DomainErrorException("A placement that mirrors couldn't be made part of the shape's geometry: mirror the shape with a transform"));

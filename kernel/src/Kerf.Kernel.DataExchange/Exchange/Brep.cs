@@ -205,6 +205,8 @@ public static class Brep
                 return Result<Shape>.Failure(double.IsFinite(below) ? refused.WithValue("scale", below) : refused);
             }
 
+            // A mirror or a scale made part of the geometry may approximate a curve that has no exact form: said, below and here
+            using InexactFits.Scope fits = InexactFits.Watch();
             ImmutableArray<Diagnostic> warnings = [];
             if (mirrored)
             {
@@ -218,7 +220,7 @@ public static class Brep
 
             if (shape.Placement.IsIdentity)
             {
-                return Result<Shape>.Success(mirrored ? inner.Oriented(shape.Orientation) : shape, warnings);
+                return Result<Shape>.Success(mirrored ? inner.Oriented(shape.Orientation) : shape, [.. warnings, .. Inexact(fits)]);
             }
 
             if (scaled)
@@ -228,7 +230,7 @@ public static class Brep
                     // Said, not silent (decision 2691): the shape read is the data's scaled, which a caller placing it
                     // where it took the data to be rigid may not want
                     Shape placed = global::Kerf.Engine.Construction.Api.Transform.Placed(inner, shape.Placement);
-                    return Result<Shape>.Success(placed, [.. warnings, Diagnostic.Warning(ExchangeDiagnostics.RootScaled, FormattableString.Invariant(
+                    return Result<Shape>.Success(placed, [.. warnings, .. Inexact(fits), Diagnostic.Warning(ExchangeDiagnostics.RootScaled, FormattableString.Invariant(
                             $"The BREP data places its shape with a scale of {scale:G}, which Kerf has made part of the geometry: the shape read is the data's shape scaled by it, as OCCT places it, at its root placement's turn and move without the scale. Kerf's operations don't take a scaled placement (a scale below the root is refused)."))
                         .WithValue("scale", scale)]);
                 }
@@ -241,7 +243,10 @@ public static class Brep
                 }
             }
 
-            return Result<Shape>.Success(global::Kerf.Engine.Construction.Api.Transform.Placed(inner, shape.Placement), warnings);
+            Shape whole = global::Kerf.Engine.Construction.Api.Transform.Placed(inner, shape.Placement);
+            return Result<Shape>.Success(whole, [.. warnings, .. Inexact(fits)]);
+
+            static ImmutableArray<Diagnostic> Inexact(InexactFits.Scope fits) => fits.Recorded.Warning() is { } inexact ? [inexact] : [];
         }
         catch (ReadLimitExceededException e)
         {

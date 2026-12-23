@@ -72,7 +72,8 @@ public partial struct Shell : IEquatable<Shell>
     /// place (its own placement is the identity). Two mirrors composed in one placement are a turn, placed as any other.</remarks>
     /// <param name="placement">The new local coordinate system.</param>
     /// <param name="throwOnInvalid">Throw if the transformation is negative; one with a scale is always refused.</param>
-    /// <exception cref="ArgumentException">The placement has a scale (decision 2452).</exception>
+    /// <exception cref="ArgumentException">The placement has a scale (decision 2452); or it mirrors, and a curve of the shape
+    /// could be mirrored only by an approximation past its tolerance, which <c>Transformed</c> makes with a warning.</exception>
     public readonly Shell Located(in Placement placement, bool throwOnInvalid = false)
     {
         RefuseScale(placement.Transform);
@@ -183,7 +184,8 @@ public partial struct Shell : IEquatable<Shell>
     /// place (its own placement stays as it was). Two mirrors composed in one placement are a turn, placed as any other.</remarks>
     /// <param name="placement">The transformation to apply.</param>
     /// <param name="throwOnInvalid">Throw if the transformation is negative; one with a scale is always refused.</param>
-    /// <exception cref="ArgumentException">The placement has a scale (decision 2452).</exception>
+    /// <exception cref="ArgumentException">The placement has a scale (decision 2452); or it mirrors, and a curve of the shape
+    /// could be mirrored only by an approximation past its tolerance, which <c>Transformed</c> makes with a warning.</exception>
     public readonly Shell Moved(in Placement placement, bool throwOnInvalid = false)
     {
         RefuseScale(placement.Transform);

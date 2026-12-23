@@ -22,13 +22,18 @@
   - **`Located(Placement.Identity)` no longer undoes a mirror.** The mirror is in the geometry. Keep the original, or mirror again.
   - **`shape.Placement` no longer holds the mirror**, so `other.Moved(shape.Placement)`, or a placement relative to it, doesn't
     mirror. Keep the mirroring placement in a variable of its own and use that.
-  - **`Located(p)` after a mirror moves from another place.** After `Moved(mirror)` the placement is the one from before the
-    mirror, and after `Located(mirror)` it is the identity. A part made at the origin, moved to (30, 0, 0), mirrored to (-30, 0, 0)
-    and then `Located` at the identity was at (0, 0, 0) and is at (-60, 0, 0). Give the place first and mirror last, or use `Moved`.
+  - **`Located(p)` after a mirror puts the part somewhere else.** It moves the part by the difference from the placement it has, and
+    that no longer holds the mirror: after `Moved(mirror)` it is the one from before the mirror, and after `Located(mirror)` the
+    identity (Kerf.Modeling's objects keep the one from before in both).
+    A part at (30, 0, 0), mirrored across x = 0 by `Moved` and then `Located` at the identity, was at (0, 0, 0) and is at (-60, 0, 0). The
+    old `part.Moved(mirror).Located(p)` gave the part at `p` *not* mirrored: write `part.Located(p)` for that. For a mirrored copy at `p`
+    write `part.Located(Placement.Identity).Moved(mirror).Located(p)`. `part.Located(p).Moved(mirror)` mirrors `p` too.
   - **Two `Moved` by one mirror aren't equal** (`IsSame`, or as a key), and a face or edge of the original, moved, isn't found in the
     mirrored solid. Mirror once and reuse the result, and take faces from the mirrored solid itself.
   - **Each mirrored copy costs a copy.** 200 mirrored `Moved` of a 406-face plate took 0.1 ms and take 2.9 s and 202 MB; a STEP
     file of 50 of them went from 1.6 MB to 110 MB. Mirror the part once, then move that copy to each place: those share.
+  - **`Moved` and `Located` refuse a mirror they can't make exactly** with an `ArgumentException`: a face with an offset curve
+    whose range isn't its edge's, which only an approximation past its tolerance could carry. Use `Transformed`, which warns.
   - A lone `Face` faces the way it did, but a mirrored solid's faces now face out, and a face in a compound turns with it.
 - **BREP, STEP and model trees that place a part by a mirror read as sound solids**; a face mirrored inside a shell, which
   can't be parted from its neighbours, is read as it is with the new warning `exchange.mirror-inside`.
