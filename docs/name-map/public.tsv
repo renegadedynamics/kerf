@@ -298,6 +298,13 @@ Kerf.Construction.SweepBend.Radius			member	new in 0.12.0 (decisions 3381 to 339
 Kerf.Construction.SweepBend.Ratio			member	new in 0.12.0 (decisions 3381 to 3394)
 Kerf.Construction.SweepBend.ToString			member	new in 0.12.0 (decisions 3381 to 3394)
 Kerf.Construction.SweepBend.Touches			member	new in 0.13.0 (decision 92701): the sections reach the bend's centre to within the tolerance, either side, not past it; the sweep pinches there (a horn torus), and builds
+Kerf.Construction.SweepCrease			type	new in 0.13.0 (decision 83206)
+Kerf.Construction.SweepCrease.Bend			member	new in 0.13.0 (decision 83206)
+Kerf.Construction.SweepCrease.Deconstruct			member	new in 0.13.0 (decision 83206)
+Kerf.Construction.SweepCrease.Equals			member	new in 0.13.0 (decision 83206)
+Kerf.Construction.SweepCrease.GetHashCode			member	new in 0.13.0 (decision 83206)
+Kerf.Construction.SweepCrease.Point			member	new in 0.13.0 (decision 83206)
+Kerf.Construction.SweepCrease.ToString			member	new in 0.13.0 (decision 83206)
 Kerf.Construction.SweepFrame			enum	
 Kerf.Construction.SweepFrame.Auxiliary			enum-member	
 Kerf.Construction.SweepFrame.Binormal			enum-member	
@@ -396,6 +403,7 @@ Kerf.Construction.SweepStray.ToString			member	new in 0.13.0 (decision 83203)
 Kerf.Construction.SweepThrough			type	new in 0.13.0 (decision 83202)
 Kerf.Construction.SweepThrough.After			member	new in 0.13.0 (decision 83202)
 Kerf.Construction.SweepThrough.Before			member	new in 0.13.0 (decision 83202)
+Kerf.Construction.SweepThrough.Crease			member	new in 0.13.0 (decision 83206)
 Kerf.Construction.SweepThrough.Deconstruct			member	new in 0.13.0 (decision 83202)
 Kerf.Construction.SweepThrough.Equals			member	new in 0.13.0 (decision 83202)
 Kerf.Construction.SweepThrough.GetHashCode			member	new in 0.13.0 (decision 83202)
@@ -4503,6 +4511,7 @@ Kerf.Modeling.ModelingDiagnostics.SplitNoSide			diagnostic	code modeling.split-n
 Kerf.Modeling.ModelingDiagnostics.SplitSideUnknown			diagnostic	code modeling.split-side-unknown; decision 3358 (Split: a piece whose side couldn't be read)
 Kerf.Modeling.ModelingDiagnostics.SweepCorner			diagnostic	code modeling.sweep-corner; new in 0.12.0 (decisions 3381 to 3394)
 Kerf.Modeling.ModelingDiagnostics.SweepCornerTooTight			diagnostic	code modeling.sweep-corner-too-tight; new in 0.12.0 (decisions 3381 to 3394)
+Kerf.Modeling.ModelingDiagnostics.SweepCreases			diagnostic	code modeling.sweep-creases; new in 0.13.0 (decision 83206)
 Kerf.Modeling.ModelingDiagnostics.SweepHolesAmbiguous			diagnostic	code modeling.sweep-holes-ambiguous; new in 0.13.0 (decision 83205)
 Kerf.Modeling.ModelingDiagnostics.SweepHolesDiffer			diagnostic	code modeling.sweep-holes-differ; new in 0.13.0 (decision 83205)
 Kerf.Modeling.ModelingDiagnostics.SweepOvershoot			diagnostic	code modeling.sweep-overshoot; new in 0.13.0 (decision 83203)

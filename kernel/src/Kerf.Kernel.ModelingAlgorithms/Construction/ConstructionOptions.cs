@@ -230,7 +230,20 @@ public sealed record SweepMeasure(double Reach, SweepBend Tightest, ImmutableArr
 /// <param name="LargestLean">The furthest the outline between two sections leans off square to the spine, past the more
 /// tilted of the two as they were given: 0 in the minimal-twist frame.</param>
 /// <param name="LeanPoint">Where <paramref name="LargestLean"/> is, on the spine.</param>
-public sealed record SweepThrough(double Before, double After, ImmutableArray<SweepSpan> Spans, Angle LargestLean, Point3D LeanPoint);
+public sealed record SweepThrough(double Before, double After, ImmutableArray<SweepSpan> Spans, Angle LargestLean, Point3D LeanPoint)
+{
+    /// <summary>
+    /// Kerf (decision 83206): round a closed spine, the crease the sweep makes where the spine closes: the surface through the
+    /// sections is smooth from the spine's start round to its end, not across the two. Null on an open spine.
+    /// </summary>
+    public SweepCrease? Crease { get; init; }
+}
+
+/// <summary>The crease of a sweep where its closed spine starts and ends.</summary>
+/// <param name="Bend">The largest angle between the sweep's two directions along the spine, over the outline there, sampled
+/// as its widths are; the spine's own corner there, if it has one, not counted.</param>
+/// <param name="Point">Where it is, on the sweep.</param>
+public sealed record SweepCrease(Angle Bend, Point3D Point);
 
 /// <summary>A sweep between two neighboring sections. Sampled between every two knots, each peak refined: measured, not
 /// proved.</summary>

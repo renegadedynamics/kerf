@@ -24,6 +24,10 @@ internal static class SweepThroughChecks
     // A hole's partner must lie nearer its place than this share of the next nearest, both ways, as a loft's (decision 3249)
     private const double HoleRatio = 0.5;
 
+    /// <summary>The crease where a closed path closes past which a sweep says so, in degrees: past a fit's own error, and far
+    /// under what is seen.</summary>
+    internal const double Creases = 0.1;
+
     /// <summary>
     /// Says where the sweep strays between its sections, how far it runs on past them and how far its rail leans it between
     /// them. <paramref name="what"/> names what is swept: null for the sections' outlines, "hole 2" for a hole.
@@ -44,6 +48,11 @@ internal static class SweepThroughChecks
                 $"The sweep runs on {ends}, to the {(before && after ? "ends" : before ? "start" : "end")} of the path, carrying on as its sections were changing, so it ends at a size no section gave. To end it at its sections, end the path there (Trim), or put sections at the path's ends.")
                 .WithValue("before", through.Before).WithValue("after", through.After));
         }
+
+        if (through.Crease is { } crease && crease.Bend.Degrees > Creases)
+            WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.SweepCreases,
+                $"{named} creases by {Number(crease.Bend.Degrees, "G3")}° where the closed path starts and ends, at ({Number(crease.Point.X)}, {Number(crease.Point.Y)}, {Number(crease.Point.Z)}), and its shape depends on where the path starts: it runs smoothly through the sections from there round to there again, but not across it. Put more sections round the path, evenly on both sides of its start, to make both less.")
+                .WithValue("degrees", crease.Bend.Degrees).WithValue("x", crease.Point.X).WithValue("y", crease.Point.Y).WithValue("z", crease.Point.Z));
 
         // The frame turns by itself along a rail or about an up direction; in the minimal-twist frame only the sections do
         bool turning = options.Frame is not ModelSweepFrame.MinimalTwistFrame;

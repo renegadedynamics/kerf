@@ -597,6 +597,10 @@ said, with the size and where (`modeling.sweep-overshoot`), and past 1% where a 
 alike. Put more sections there, or loft them along the path with `ModelLoftOptions.Centerline` and
 `LoftInterpolation.NoOvershoot`.
 
+Round a closed path the sweep runs smoothly from the path's start to its end, but not across them, so sections that differ
+leave a crease there, and the shape depends on where the path starts. Past 0.1° that is said, with the angle
+(`modeling.sweep-creases`). More sections, on both sides of the start, make it less.
+
 Along a `Rail`, each point of the path faces the rail's point at the same fraction of its length. A rail shorter or longer
 than the path, or bending elsewhere, leans the section off square (`modeling.sweep-tilted`, with the angle), and one that
 passes close by the path turns the section over there (`modeling.sweep-turns-over`). Both are warnings: the shape is made

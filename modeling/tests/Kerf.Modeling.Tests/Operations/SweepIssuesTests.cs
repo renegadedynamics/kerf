@@ -260,6 +260,36 @@ public class SweepIssuesTests
         Quiet(Through([Up(0, new Rectangle(8, 8)), Up(30, new Rectangle(8, 8), 30)], Turning(30)));
     }
 
+    // ---- 121: round a closed path ----
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(36)]
+    [InlineData(108)]
+    [InlineData(180)]
+    public void Round_a_closed_path_the_crease_is_said(double small)
+    {
+        var ring = new CenterArc(P(0, 0, 0), 20, Angle.FromDegrees(0), Angle.FromDegrees(360));
+        Sketch On(double radius, double degrees) => (Sketch)(ring.PlacementAt(degrees % 360 / 360) * new Circle(radius));
+        var swept = Through([On(2, small), On(4, small + 180)], path: ring);
+        var said = Only(swept, "modeling.sweep-creases");
+        // The edge that runs right round, by its own ends; the crease said is the largest round the outline
+        var side = swept.Value.Shape.Edges().MaxBy(e => e.Length)!;
+        double crease = ((Vector3D)side.TangentAt(0)).AngleTo((Vector3D)side.TangentAt(1)).Degrees;
+        Assert.InRange(crease, 1, 10);
+        Assert.InRange(Value(said, "degrees"), crease * 0.99, crease * 1.6);
+    }
+
+    [Fact]
+    public void Sections_alike_round_a_closed_path_have_no_crease()
+    {
+        var ring = new CenterArc(P(0, 0, 0), 20, Angle.FromDegrees(0), Angle.FromDegrees(360));
+        Quiet(Through([.. new[] { 0.1, 0.5, 0.8 }.Select(t => (IShape)(Sketch)(ring.PlacementAt(t) * new Rectangle(4, 3)))], path: ring));
+        // A square ring, whose own corner at the start is no crease of the sweep's
+        var square = new Polyline(P(0, 0), P(40, 0), P(40, 40), P(0, 40), P(0, 0));
+        Quiet(Through([.. new[] { 0.125, 0.625 }.Select(t => (IShape)(Sketch)(square.PlacementAt(t) * new Rectangle(4, 3)))], path: square));
+    }
+
     // ---- 117: along a rail ----
 
     private static Result<Swept<Part>> Along(IShape1D rail, Sketch? section = null, IShape1D? path = null) =>

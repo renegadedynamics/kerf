@@ -2003,6 +2003,10 @@ public sealed record Kerf.Construction.SweepBend : IEquatable<SweepBend>
   public double Radius { get; init; }
   public double Ratio { get; init; }
   public int Edge { get; init; }
+public sealed record Kerf.Construction.SweepCrease : IEquatable<SweepCrease>
+  public SweepCrease(Angle Bend, Point3D Point)
+  public Angle Bend { get; init; }
+  public Point3D Point { get; init; }
 public enum Kerf.Construction.SweepFrame
   CorrectedFrenet = 0
   Frenet = 1
@@ -2083,6 +2087,7 @@ public sealed record Kerf.Construction.SweepThrough : IEquatable<SweepThrough>
   public Angle LargestLean { get; init; }
   public ImmutableArray<SweepSpan> Spans { get; init; }
   public Point3D LeanPoint { get; init; }
+  public SweepCrease? Crease { get; init; }
   public double After { get; init; }
   public double Before { get; init; }
 public static class Kerf.Construction.Sweeps

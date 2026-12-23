@@ -98,6 +98,13 @@ public static class ModelingDiagnostics
     public static DiagnosticCode SweepRunsOn { get; } = new("modeling.sweep-runs-on");
 
     /// <summary>
+    /// A warning: a sweep through several sections (<see cref="ModelSweepOptions.Multisection"/>) round a closed path creases
+    /// by more than 0.1° where the path starts and ends, and its shape depends on where that is:
+    /// <c>modeling.sweep-creases</c>, its values <c>degrees</c> and the point (kernel decision 83206).
+    /// </summary>
+    public static DiagnosticCode SweepCreases { get; } = new("modeling.sweep-creases");
+
+    /// <summary>
     /// The sections of a sweep through several (<see cref="ModelSweepOptions.Multisection"/>) have different numbers of
     /// holes, or one with holes ends at a point: <c>modeling.sweep-holes-differ</c>, its values <c>section</c> (from 0),
     /// <c>holes</c> and <c>first-holes</c>, the two sections its shapes (kernel decision 83205).

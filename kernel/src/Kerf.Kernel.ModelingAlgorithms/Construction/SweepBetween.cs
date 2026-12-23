@@ -122,7 +122,46 @@ internal static class SweepBetween
             }
         }
 
-        return new SweepThrough(before, after, spans.MoveToImmutable(), Angle.FromRadians(lean), Origin(location, leanAt));
+        return new SweepThrough(before, after, spans.MoveToImmutable(), Angle.FromRadians(lean), Origin(location, leanAt))
+        {
+            Crease = closed ? Crease(location, surface, across, places[0], places[^1], length) : null,
+        };
+    }
+
+    // How far the outline's points turn, along the path, from the sweep's end to its start. A point p of the frame goes
+    // along by the frame's own motion, the same on both sides, and by the outline's changing, which isn't
+    private static SweepCrease Crease(LocationLaw location, BSplineSurface surface, double[] across, double first, double last, double length)
+    {
+        double step = 1e-4 * length;
+        Transform3D frame = At(0), next = At(step), after = At(2 * step);
+        double largest = 0;
+        Point3D where = Point3D.Origin;
+        foreach (double u in across)
+        {
+            // A hair inside each end: the surface is marked periodic, so at its end it answers for its start
+            var starting = surface.EvalD1(u, first + 1e-9 * length);
+            Vector3D ending = surface.EvalD1(u, last - 1e-9 * length).D1V;
+            Point3D p = starting.Point;
+            Point3D here = p.Transformed(frame);
+            Vector3D carried = (new Vector3D(here, p.Transformed(next)) * 4 - new Vector3D(here, p.Transformed(after))) / (2 * step);
+            Vector3D leaving = carried + Turned(starting.D1V), arriving = carried + Turned(ending);
+            double angle = Math.Atan2(arriving.Cross(leaving).Magnitude, arriving.Dot(leaving));
+            if (angle > largest)
+            {
+                (largest, where) = (angle, here);
+            }
+        }
+
+        return new SweepCrease(Angle.FromRadians(largest), where);
+
+        Transform3D At(double s)
+        {
+            double u = 0;
+            location.Parameter(s, out int index, ref u);
+            return location.Frame(index, u);
+        }
+
+        Vector3D Turned(Vector3D v) => Column(frame, 1) * v.X + Column(frame, 2) * v.Y + Column(frame, 3) * v.Z;
     }
 
     private static (double Value, double At) Golden(Func<double, double> f, double a, double b)

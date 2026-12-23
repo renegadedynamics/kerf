@@ -16,3 +16,6 @@
 - **New warning `modeling.sweep-overshoot`** (kernel decision 83203; issue 115): a sweep through several sections swells past
   the larger of two neighbors, or narrows below the smaller, by more than 5%, or by more than 1% where a rail's or an up
   direction's frame turns between two alike, with the size and where. The shape is as it was.
+- **New warning `modeling.sweep-creases`** (kernel decision 83206; issue 121): a sweep through several sections round a
+  closed path creases where the path starts and ends, and its shape depends on where that is; past 0.1° it now says so,
+  with the angle. The shape is as it was.

@@ -95,7 +95,8 @@ public sealed record ModelSweepOptions
     /// the sweep is refused (<see cref="ModelingDiagnostics.SweepHolesDiffer"/>,
     /// <see cref="ModelingDiagnostics.SweepHolesAmbiguous"/>). The sweep covers the whole path, so sections placed short of
     /// its ends are run on past, with <see cref="ModelingDiagnostics.SweepRunsOn"/>; and it runs smoothly through the
-    /// sections, so it may swell or narrow between them, with <see cref="ModelingDiagnostics.SweepOvershoot"/> past 5%.
+    /// sections, so it may swell or narrow between them, with <see cref="ModelingDiagnostics.SweepOvershoot"/> past 5%. Round a closed
+    /// path it isn't smooth across the path's start (<see cref="ModelingDiagnostics.SweepCreases"/>).
     /// </summary>
     public bool Multisection { get; init; }
 
