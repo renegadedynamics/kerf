@@ -179,7 +179,8 @@ public sealed record DistanceResult
     /// <summary>Each pair of closest points (more than one where the minimum is reached in several places).</summary>
     public required ImmutableArray<DistanceSolution> Solutions { get; init; }
 
-    /// <summary>True if one shape is a solid and the other is wholly or partly inside it: the distance is then zero.</summary>
+    /// <summary>True if a point of one shape is inside a solid of the other, itself a solid or holding one at any depth (a compound,
+    /// as every part of Kerf.Modeling is): the distance is then zero.</summary>
     public bool IsInside { get; init; }
 
     /// <summary>

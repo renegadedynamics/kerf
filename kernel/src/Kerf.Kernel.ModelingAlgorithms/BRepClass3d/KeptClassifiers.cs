@@ -2,7 +2,11 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Runtime.CompilerServices;
+using Kerf.Engine.Geometry.Bounds;
+using Kerf.Engine.Measurement;
+using Kerf.Engine.Measurement.Distance;
 using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
@@ -67,6 +71,156 @@ internal static class KeptClassifiers
         Containment state = Classified(shape, point, tolerance, decided: true, out SolidClassifier classifier, out Slots? slots, out bool inexact);
         Keep(slots, shape, classifier, inexact);
         return state;
+    }
+
+    // What a solid held by a compound is, found once for each frozen one
+    private static readonly ConditionalWeakTable<TShape, HeldSolid> Held = new();
+
+    /// <summary>
+    /// What <paramref name="solid"/> is at no placement and FORWARD (decision 82451): its box, whether its shells are closed and
+    /// which side of them is the region at infinity. Kept with a frozen solid's <c>TShape</c>, whatever its placement (a mirror's
+    /// or a scale's too) and orientation, as it depends on neither.
+    /// </summary>
+    internal static HeldSolid HeldAs(in Shape solid)
+    {
+        TShape? kept = solid.TShape() is { IsFrozen: true } tShape && WorkingOverlay.Current is null ? tShape : null;
+        if (kept is not null && Held.TryGetValue(kept, out HeldSolid? known))
+        {
+            return known;
+        }
+
+        Shape own = solid.Located(new Placement()).Oriented(Orientation.Forward);
+        if (!IsClosed(own))
+        {
+            var open = new HeldSolid(new Box(), IsClosed: false, Containment.Unknown);
+            if (kept is not null)
+            {
+                Held.AddOrUpdate(kept, open);
+            }
+
+            return open;
+        }
+
+        HeldSolid found;
+        bool inexact = false;
+        if (InexactFits.IsWatched)
+        {
+            using InexactFits.Scope fits = InexactFits.Watch();
+            found = Closed(own);
+            inexact = fits.Recorded.Count > 0;
+        }
+        else
+        {
+            found = Closed(own);
+        }
+
+        if (kept is not null && !inexact)
+        {
+            Held.AddOrUpdate(kept, found);
+        }
+
+        return found;
+    }
+
+    private static HeldSolid Closed(in Shape own)
+    {
+        // Not from its mesh, whose stated deflection may be less than its own. A box that fell back to the whole space only has
+        // more points classified: nothing to warn of
+        var box = new Box();
+        using (BoxFallbacks.WatchAlone())
+        {
+            Bounds.Add(own, ref box, false);
+        }
+
+        if (!box.IsVoid && !box.IsOpen)
+        {
+            // As the distance's boxes of faces are, whose pcurves can stand out of their edges' curves (decision 2949)
+            box.Enlarge(box.GetGap() + Helicoids.MostApart);
+            if (PastInfinity(box.CornerMin()) || PastInfinity(box.CornerMax()))
+            {
+                return new HeldSolid(box, IsClosed: true, Containment.Unknown); // decision 97402
+            }
+
+            if (FacesOutward(own, box))
+            {
+                return new HeldSolid(box, IsClosed: true, Containment.Out);
+            }
+        }
+
+        Containment infinity = SolidClassifier.InfinitePointState(own, Kerf.Engine.Foundation.Precision.Confusion());
+        if (infinity == Containment.In && !box.IsVoid && !box.IsOpen)
+        {
+            // It is asked by one line, which can meet a face it shouldn't or miss one, and a good solid would lose its inside:
+            // the sign of its volume, which every face has its part in, must bear it out
+            Point3D low = box.CornerMin();
+            var volume = new Properties(low + 0.5 * (box.CornerMax() - low));
+            MassPropertiesBuilder.VolumeProperties(own, volume);
+            infinity = volume.Mass() > 0 ? Containment.Out : volume.Mass() < 0 ? Containment.In : Containment.Unknown;
+        }
+
+        return new HeldSolid(box, IsClosed: true, infinity);
+
+        static bool PastInfinity(in Point3D p)
+        {
+            double at = Kerf.Engine.Foundation.Precision.Infinite();
+            return !(Math.Abs(p.X) < at && Math.Abs(p.Y) < at && Math.Abs(p.Z) < at);
+        }
+    }
+
+    // Whether the solid has a shell, and every one that bounds it is closed (one INTERNAL or EXTERNAL holds faces that don't)
+    private static bool IsClosed(in Shape solid)
+    {
+        bool any = false;
+        for (var shells = new Explorer(solid, ShapeKind.Shell); shells.More(); shells.Next())
+        {
+            if (shells.Current().Orientation is not (Orientation.Forward or Orientation.Reversed))
+            {
+                continue;
+            }
+
+            any = true;
+            if (!Tool.IsClosed(shells.Current()))
+            {
+                return false;
+            }
+        }
+
+        return any;
+    }
+
+    // Whether the solid's outside is shown to be the region at infinity by the first flat face all of the solid is on one side
+    // of: past that face is nothing but that region, and the face's normal points to the outside. False where there is no such
+    // face, and where it points inward, which doesn't show the solid is inside out: that face alone may be turned over (one is
+    // in a part of OCCT's trj3_s1-ct-214 that passes the checks). For solids of closed shells; the classifier's own question
+    // costs more than the rest of a distance to a box far off
+    private static bool FacesOutward(in Shape solid, in Box box)
+    {
+        Point3D low = box.CornerMin(), high = box.CornerMax();
+        double slack = 4 * box.GetGap();
+        for (var faces = new Explorer(solid, ShapeKind.Face); faces.More(); faces.Next())
+        {
+            Face face = ShapeCasts.Face(faces.Current());
+            Direction3D normal = new();
+            if (face.Orientation is not (Orientation.Forward or Orientation.Reversed) || Tool.Surface(face) is not PlaneSurface plane
+                || !SClassifier.FaceNormal(face, 0, 0, ref normal))
+            {
+                continue;
+            }
+
+            // The box's furthest corners along the normal and against it
+            Point3D at = plane.Value(0, 0);
+            double most = Math.Max((low.X - at.X) * normal.X, (high.X - at.X) * normal.X) + Math.Max((low.Y - at.Y) * normal.Y, (high.Y - at.Y) * normal.Y)
+                          + Math.Max((low.Z - at.Z) * normal.Z, (high.Z - at.Z) * normal.Z);
+            double least = Math.Min((low.X - at.X) * normal.X, (high.X - at.X) * normal.X) + Math.Min((low.Y - at.Y) * normal.Y, (high.Y - at.Y) * normal.Y)
+                           + Math.Min((low.Z - at.Z) * normal.Z, (high.Z - at.Z) * normal.Z);
+            // Neither side, or both: a solid as thin as the slack, which says nothing
+            if (most <= slack != least >= -slack)
+            {
+                return most <= slack;
+            }
+        }
+
+        return false;
     }
 
     // The point classified by a classifier rented for it, and whether a fit was kept past its tolerance on the way, the
@@ -165,4 +319,20 @@ internal static class KeptClassifiers
             }
         }
     }
+}
+
+/// <summary>
+/// A solid as <see cref="KeptClassifiers.HeldAs"/> finds it, at no placement and FORWARD (decision 82451).
+/// </summary>
+/// <param name="Box">Its box, not from its mesh; open or void where it has none.</param>
+/// <param name="IsClosed">Whether every shell that bounds it is closed.</param>
+/// <param name="AtInfinity">The state of the point at infinity: OUT for a solid that bounds a finite region, IN for one inside
+/// out; anything else where it couldn't be told.</param>
+internal sealed record HeldSolid(Box Box, bool IsClosed, Containment AtInfinity)
+{
+    /// <summary>Whether it bounds a finite region held with the orientation: null where that couldn't be told.</summary>
+    internal bool? BoundsFiniteRegion(Orientation orientation) =>
+        !IsClosed || orientation is not (Orientation.Forward or Orientation.Reversed) ? false
+        : AtInfinity is Containment.In or Containment.Out ? AtInfinity == Containment.Out == (orientation == Orientation.Forward)
+        : null;
 }

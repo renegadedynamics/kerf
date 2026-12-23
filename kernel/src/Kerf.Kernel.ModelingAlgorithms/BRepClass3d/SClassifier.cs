@@ -938,7 +938,7 @@ internal class SClassifier
     }
 
     // modified by NIZHNY-MKK  Mon Jun 21 15:13:40 2004
-    private static bool FaceNormal(in Face aF, double u, double v, ref Direction3D aDN)
+    internal static bool FaceNormal(in Face aF, double u, double v, ref Direction3D aDN)
     {
         Surface s = Tool.Surface(aF)!;
         s.D1(u, v, out Point3D _, out Vector3D d1U, out Vector3D d1V);

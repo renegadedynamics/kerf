@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Diagnostics;
+using Kerf.Construction;
 using Kerf.Engine.Classification;
 using Kerf.Engine.Topology;
 using Kerf.Exchange;
@@ -118,5 +119,26 @@ public class ClassifierEveryLineStepTests
         {
             SClassifier.s_tryEveryLine = false;
         }
+    }
+
+    // Decision 82451: a solid held that the classifier can't decide a point in leaves the distance to the skin, unproved, and
+    // doesn't fail the whole (OCCT's bug31430, an invalid solid)
+    [Fact]
+    public void A_solid_held_that_cant_be_classified_leaves_the_distance_unproved()
+    {
+        string path = Path.Combine(RWStlNativeTests.OcctTestDataDir, "brep", "bug31430.brep");
+        if (!File.Exists(path))
+        {
+            // The corpus (tools/get-occt-testdata.ps1) isn't here
+            return;
+        }
+
+        using FileStream data = File.OpenRead(path);
+        Shape held = Compound.Create([Brep.Read(data).Value]);
+        Result<DistanceResult> result = held.Distance(ShapeFactory.VertexAt(new Point3D(379.81149473715703, 704.8022497888873, 803.9257769851272)));
+        Assert.Equal(17.9751518, result.Value.Value, 6);
+        Diagnostic warning = Assert.Single(result.Diagnostics);
+        Assert.Equal(MeasurementDiagnostics.DistanceUnproven, warning.Code);
+        Assert.True(warning.TryGetValue("lower", out double lower) && lower == 0);
     }
 }
