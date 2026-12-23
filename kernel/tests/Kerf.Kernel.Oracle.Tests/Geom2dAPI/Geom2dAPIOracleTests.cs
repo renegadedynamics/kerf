@@ -392,6 +392,8 @@ public class Geom2dAPIOracleTests(ITestOutputHelper output)
     [Fact]
     public void Geom2dAPI_ProjectPointOnCurve_Port()
     {
+        // A periodic spline's range that leaves its first period is searched as OCCT does here (decision 83101)
+        using IDisposable aNativeRanges = global::Kerf.Engine.Extrema.KnotsOfRange.NativeScope();
         var anOracle = new Oracle(output, 20261102);
         int aProjections = 0;
         var aPort = new ProjectPointOnCurve2D();
