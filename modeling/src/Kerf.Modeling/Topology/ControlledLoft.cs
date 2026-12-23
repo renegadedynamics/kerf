@@ -703,6 +703,32 @@ internal static partial class ControlledLoft
         public Column[] Columns { get; set; } = [];
         public Point3D[,] Points { get; set; } = new Point3D[0, 0];
         public bool[] Sliver { get; set; } = [];
+        // Each section's breakpoints where the pairing put them, before one was moved to a vertex or a knot a hair away
+        // (BreakCoordinates): beside Points, where they are
+        public Point3D[][] Paired { get; set; } = [];
+
+        /// <summary>
+        /// Where the loft runs through section s for a seam or connector the pairing put at a point: the breakpoint made
+        /// of it, which may have been moved up to a millionth of the way round to a knot (<see cref="OntoKnot"/>) or a
+        /// hundred thousandth to a vertex. The report states this one, an end of the solid's edge (decision 99701).
+        /// </summary>
+        public Point3D Placed(int s, Point3D at)
+        {
+            if (s >= Paired.Length || Paired[s].Length == 0)
+                return at;
+            int nearest = 0;
+            for (int j = 1; j < Paired[s].Length; j++)
+                if (Paired[s][j].DistanceTo(at) < Paired[s][nearest].DistanceTo(at))
+                    nearest = j;
+            // (breakpoints within a millionth are merged into one, so a point may be that far from its own)
+            var length = Sections[s].Length(LoftPairing.ArcLength);
+            var placed = Points[s, nearest];
+            return Paired[s][nearest].DistanceTo(at) <= 2e-6 * length && placed.DistanceTo(at) > 1e-12 * length ? placed : at;
+        }
+
+        /// <summary>The loop's seams and connectors, each where the loft runs through it.</summary>
+        public LoftReport.Connector Placed(LoftReport.Connector x) =>
+            x with { From = Placed(x.Section, x.From), To = Placed((x.Section + 1) % Sections.Count, x.To) };
     }
 
     /// <summary>
@@ -719,7 +745,9 @@ internal static partial class ControlledLoft
         // An open loop's last column ends at its sections' ends, a breakpoint of its own (decision 3251)
         var open = sections[0].Open;
         int Next(int j) => open ? j + 1 : (j + 1) % columnCount;
-        var coordinates = Enumerable.Range(0, k).Select(s => BreakCoordinates(sections[s], c, s, breaks, pairing)).ToArray();
+        var paired = new Point3D[k][];
+        var coordinates = Enumerable.Range(0, k).Select(s => BreakCoordinates(sections[s], c, s, breaks, pairing, out paired[s])).ToArray();
+        loop.Paired = paired;
         if (open)
             for (int s = 0; s < k; s++)
                 coordinates[s] = [.. coordinates[s], sections[s].Length(pairing)];
@@ -1759,8 +1787,8 @@ internal static partial class ControlledLoft
         {
             Pairing = options.Pairing,
             Interpolation = rule,
-            Seams = [.. Enumerable.Range(0, count).Select(s => IsTip(s) ? centers[s] : sections[s - first].AtFraction(0, pairing))],
-            Connectors = [.. c.Connectors.Select(x => first == 0 ? x : x with { Section = x.Section + first })],
+            Seams = [.. Enumerable.Range(0, count).Select(s => IsTip(s) ? centers[s] : loops[0].Placed(s - first, sections[s - first].AtFraction(0, pairing)))],
+            Connectors = [.. c.Connectors.Select(loops[0].Placed).Select(x => first == 0 ? x : x with { Section = x.Section + first })],
             Twists = [.. twists],
             // Measured (decision 98702): on every span of the sections' curves across each face and at 64 even places,
             // every peak refined; raised by its rounding (decision 98701)

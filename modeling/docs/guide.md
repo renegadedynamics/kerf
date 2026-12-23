@@ -962,7 +962,8 @@ foreach (CurveJoin join in joined.Joins().Value)
   curve made, to 1e-9 rad; conditions that disagree fail with `modeling.spline-tangents-conflict` (its `point` and
   `angle`), a plane the curve would cross square with `modeling.spline-tangent-undefined`, and points in a row closer
   than 1e-6 with `modeling.spline-points-coincident`. `Weight` is the tangent's length, the curve's speed there: smaller
-  turns tighter, larger carries the direction further; left out, the kernel's length, as before. A weight here (and
+  turns tighter, larger carries the direction further; left out, a length of about 1 taken from the points near it,
+  the same however the points and tangent are turned together. A weight here (and
   a `BridgeEnd`'s `Weight`) is a tangent's length scale, not a NURBS (rational) weight as `BSpline`'s and `Bezier`'s are.
 - **Joined** (`Curve.Join(elements, smoothAt)`), each element starts where the one before it ends, within the larger
   of the two ends' vertex tolerances (1e-7 for curves Kerf makes), as `Wire.FromEdges` joins edges; a wider gap fails
@@ -977,7 +978,8 @@ foreach (CurveJoin join in joined.Joins().Value)
 Before 0.12.0, `Spline` took `tangents` (two, or one per point) and `tangentScalars`. Now each point carries its own:
 `new Spline(points, tangents: [t0, t1])` is
 `new Spline([new SplinePoint(p0) { Tangents = [new SplineTangent.Along(t0)] }, …, new SplinePoint(pn) { Tangents = [new SplineTangent.Along(t1)] }])`,
-and a scalar s is that point's `Weight = s`. The curves are the same.
+and a scalar s is that point's `Weight = s`. The curves are the same, except (from 0.13.0) where a tangent without a weight
+lies along no axis: its length no longer depends on how the model is turned.
 
 ### Bridge curves: a smooth curve between two curves
 
@@ -2166,7 +2168,10 @@ it settles (a Boolean or an import with every edge proved: `Proved`; a figure st
 densely: `Measured`) and is loud about what it refutes: a figure found understated, or an edge proved further from a face
 than its tolerance, is the warning `modeling.assurance-understated` and makes the class `Unverified`. An operation that
 states no figures stays `Unverified`: its edges being right doesn't show its faces are. It costs about the operations
-that made the shape again, hears `Cancellation.Use`, and is cached on the object; `Assurance` itself never changes.
+that made the shape again, hears `Cancellation.Use`, and is cached on the object; `Assurance` itself never changes. Its
+edges are proved side by side on the machine's threads (each edge's figure in its own place, so the result is the same on
+any number of threads); on a large import most of the time is a few edges whose tolerance is their own largest distance,
+each proved down to rounding before it is read `Measured`.
 
 **Requiring a class.** In an `AssuranceOptions.Use` scope, an operation whose result is weaker than `Require` is refused
 with `modeling.assurance-below-required` (values `class` and `required`) instead of returned; only the outermost

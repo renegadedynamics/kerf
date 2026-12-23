@@ -60,7 +60,7 @@ internal sealed class DistanceWork
             bag.Add(kept);
         }
 
-        var made = new ExtPF();
+        var made = new ExtPF { ForDistance = true };
         made.Initialize(face, flag, algo);
         return made;
     }

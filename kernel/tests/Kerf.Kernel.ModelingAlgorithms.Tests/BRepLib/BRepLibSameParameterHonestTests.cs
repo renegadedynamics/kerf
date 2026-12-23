@@ -91,4 +91,101 @@ public class BRepLibSameParameterHonestTests
         Exploration.Vertices(edge, out Vertex v1, out Vertex v2);
         Assert.True(!Tool.SameParameter(edge) || Tool.Tolerance(v1) >= Tool.Tolerance(edge) && Tool.Tolerance(v2) >= Tool.Tolerance(edge));
     }
+
+    // An edge 1e-6 long on a ring periodic in u with the count of knot lines given, its curve on the ring running the
+    // turns given round it, at the tolerance and flag given
+    private static (Edge Edge, Face Face) Turning(int lines, double turns, double tol, bool sameParameter)
+    {
+        var random = new Random(5);
+        double[] knots = [.. Enumerable.Range(0, lines + 1).Select(i => (double)i / lines)];
+        var poles = new NCollection_Array2<Point3D>(1, lines, 1, 2);
+        for (int i = 1; i <= lines; i++)
+        {
+            for (int j = 1; j <= 2; j++)
+            {
+                poles[i, j] = new Point3D(0, j - 1.0, 0.01 * random.NextDouble());
+            }
+        }
+        var ring = new BSplineSurface(poles, A(knots), A(0.0, 1.0), A([.. knots.Select(_ => 1)]), A(2, 2), 1, 1, true, false);
+        var line = new BSplineCurve3D(A(new Point3D(0, 0.5, 0), new Point3D(1e-6, 0.5, 0)), A(0.0, 1.0), A(2, 2), 1);
+        var onRing = new BSplineCurve2D(A(new Point2D(0.1, 0.5), new Point2D(0.1 + turns, 0.5)), A(0.0, 1.0), A(2, 2), 1);
+        var builder = new BrepBuilder();
+        Face face = new();
+        builder.MakeFace(ref face, ring, 1e-7);
+        Edge edge = new();
+        builder.MakeEdge(ref edge, line, tol);
+        builder.UpdateEdge(edge, onRing, face, tol);
+        builder.Range(edge, 0, 1);
+        Vertex v1 = new(), v2 = new();
+        builder.MakeVertex(ref v1, new Point3D(0, 0.5, 0), tol);
+        builder.MakeVertex(ref v2, new Point3D(1e-6, 0.5, 0), tol);
+        builder.Add(edge, v1.Oriented(Orientation.Forward));
+        builder.Add(edge, v2.Oriented(Orientation.Reversed));
+        builder.SameRange(edge, true);
+        builder.SameParameter(edge, sameParameter);
+        return (edge, face);
+    }
+
+    // Review of HMV round 3 (decision 99801): a curve on a face that crosses more knot lines than are measured (1,000
+    // lines, 20,000 turns) has no measured distance (the infinite one). At an edge tolerance of 0.02, Approx's
+    // SameParameter is done all the same, and BRepLib stored the infinite distance as the tolerance of the edge and of
+    // its vertices, flagged SameParameter. Such an edge is left not SameParameter with its tolerances as they were
+    [Theory]
+    [InlineData(20_000.0)]
+    [InlineData(20_000.37)]
+    public void An_edge_whose_distance_isnt_measured_is_left_not_SameParameter_at_its_own_tolerances(double turns)
+    {
+        (Edge edge, Face face) = Turning(1000, turns, 0.02, sameParameter: false);
+        BrepLibrary.SameParameter(edge, 0.02);
+        Assert.False(Tool.SameParameter(edge));
+        Assert.Equal(0.02, Tool.Tolerance(edge));
+        Exploration.Vertices(edge, out Vertex first, out Vertex last);
+        Assert.Equal(0.02, Tool.Tolerance(first));
+        Assert.Equal(0.02, Tool.Tolerance(last));
+        // and its figure says why it has none
+        (Edge flagged, Face on) = Turning(1000, turns, 0.02, sameParameter: true);
+        Kerf.Measurement.EdgeFigure figure = Kerf.Measurement.EdgeFigures.Of(flagged, [on]).Value;
+        Assert.False(figure.Distance.IsStated);
+        Assert.Equal("a curve on a face crosses more knot lines of the surface, or has more kinks, than are measured", figure.Reason);
+        _ = face;
+    }
+
+    // The other side: within the bound (100 turns) the same edge is measured, flagged and stated by its measure
+    [Fact]
+    public void An_edge_within_the_measures_bound_is_stated_by_its_measure()
+    {
+        (Edge edge, Face face) = Turning(1000, 100, 0.02, sameParameter: false);
+        BrepLibrary.SameParameter(edge, 0.02);
+        Assert.True(Tool.SameParameter(edge));
+        double dense = Dense(edge, face);
+        Assert.InRange(Tool.Tolerance(edge), dense, 0.02);
+    }
+
+    // The fillets' use of the same statement (ChFi3d_SameParameter): an unmeasured distance isn't given as the tolerance
+    // reached; the curve is left as given with the 45-point figure, as where the approximation fails
+    [Theory]
+    [InlineData(20_000.0, false)]
+    [InlineData(100.0, true)]
+    public void The_fillets_take_no_unmeasured_distance_for_a_tolerance(double turns, bool measured)
+    {
+        (Edge edge, Face face) = Turning(1000, turns, 0.02, sameParameter: false);
+        var curve = new Kerf.Engine.Geometry.Adaptors.CurveAdaptor(Tool.Curve(edge, out double first, out double last)!, first, last);
+        Curve2D onFace = Tool.CurveOnSurface(edge, face, out _, out _)!;
+        var surface = new Kerf.Engine.Geometry.Adaptors.SurfaceAdaptor(Tool.Surface(face)!);
+        // A tolerance just under the 45-point figure, so that the fillets' own check fails and the approximation is asked
+        Kerf.Engine.Fillets.Builder_0.ChFi3d_CheckSameParameter(curve, onFace, surface, 1.0, out double twice);
+        double tol = 0.999 * twice / 2;
+        var stated = new Kerf.Engine.Approximation.SameParameter(curve, onFace, surface, tol);
+        Assert.True(stated.IsDone || stated.IsSameParameter);
+        Assert.Equal(measured, stated.TolReached() < 1.0);
+        Curve2D given = onFace;
+        bool done = Kerf.Engine.Fillets.Builder_0.ChFi3d_SameParameter(curve, ref onFace, surface, tol, out double reached);
+        Assert.Equal(measured, done);
+        Assert.InRange(reached, 0.005, 0.05);
+        Assert.True(double.IsFinite(reached));
+        if (!measured)
+        {
+            Assert.Same(given, onFace);
+        }
+    }
 }
