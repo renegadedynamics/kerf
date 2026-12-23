@@ -706,9 +706,12 @@ internal class CurveAdaptor : CurveAdaptorBase
         if (_curveData is BSplineData bSplData && (u == _first || u == _last))
         {
             BSplineCurve3D bSpl = bSplData.Curve;
+            // Kerf (decision 83103): as in CurveAdaptor2D. OCCT's LocateU can bring a start a rounding below a whole number of
+            // periods up to the last knot, where the evaluation brings it to the first
+            double at = bSpl.IsPeriodic ? global::Kerf.Engine.Geometry.Splines.CacheParams.Within(u, bSpl.FirstParameter, bSpl.LastParameter) : u;
             if (u == _first)
             {
-                bSpl.LocateU(_first, PosTol, out spanStart, out spanFinish);
+                bSpl.LocateU(at, PosTol, out spanStart, out spanFinish);
                 if (spanStart < 1)
                 {
                     spanStart = 1;
@@ -720,7 +723,7 @@ internal class CurveAdaptor : CurveAdaptorBase
             }
             else if (u == _last)
             {
-                bSpl.LocateU(_last, PosTol, out spanStart, out spanFinish);
+                bSpl.LocateU(at, PosTol, out spanStart, out spanFinish);
                 if (spanFinish > bSpl.KnotCount)
                 {
                     spanFinish = bSpl.KnotCount;
