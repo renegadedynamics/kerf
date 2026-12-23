@@ -136,43 +136,130 @@ public class InsideCompoundDistanceTests
         Apart(10, Together(Solid.Create([]), Box(10, 0, 0, 0)), Point(20, 5, 5));
     }
 
-    public static TheoryData<string> Kinds => ["forward", "reversed", "shell reversed", "half-space", "ball inside out", "cylinder turned", "mirrored", "scaled"];
+    private static Shape Faces(Shape shape) => Together([.. shape.AllFaces()]);
 
-    /// <summary>
-    /// A compound answers as its solid does, for points about it near and far: for one inside out or a half-space, whose inside
-    /// reaches past its faces' box, too.
-    /// </summary>
+    // The box with its shell turned over, so that its inside is what is round it
+    private static Shape InsideOut(Shape box) => Solid.Create([(Shell)box.AllShells()[0].AsShape().Reversed()]);
+
+    private static readonly Transform3D Mirror = Transform3D.Mirror(new Frame3D(new Point3D(3, 0, 0), new Direction3D(1, 0.3, 0.2)));
+
+    // Points about a box of 10 at the origin, near and far
+    private static IEnumerable<Shape> Points()
+    {
+        var random = new Random(146);
+        for (int i = 0; i < 60; i++)
+        {
+            double reach = i % 3 == 0 ? 200 : 15;
+            yield return Point((random.NextDouble() - 0.4) * reach, (random.NextDouble() - 0.4) * reach, (random.NextDouble() - 0.4) * reach);
+        }
+    }
+
+    private static void Same(DistanceResult expected, DistanceResult found)
+    {
+        Assert.Equal(expected.IsInside, found.IsInside);
+        Assert.Equal(expected.Value, found.Value, 12);
+        Assert.Equal(expected.Uncertainty, found.Uncertainty, 12);
+    }
+
     [Theory]
-    [MemberData(nameof(Kinds))]
+    [InlineData("forward")]
+    [InlineData("cylinder turned")]
+    [InlineData("mirrored")]
+    [InlineData("moved by a mirror")]
+    [InlineData("scaled")]
     public void A_compound_answers_as_its_solid(string kind)
     {
         Shape box = Box(10, 0, 0, 0);
         Shape solid = kind switch
         {
             "forward" => box,
-            "reversed" => box.Reversed(),
-            "shell reversed" => Solid.Create([(Shell)box.AllShells()[0].AsShape().Reversed()]),
-            "half-space" => Solid.HalfSpace(box.AllFaces()[0], new Point3D(50, 5, 5)).Value.Shape,
-            "ball inside out" => Solid.Create([(Shell)Primitives.Sphere(6).Value.Shape.AllShells()[0].AsShape().Reversed()]),
             "cylinder turned" => Cylinder(4, 12, 0, 0, 0).Transformed(Transform3D.Rotation(new Axis3D(Point3D.Origin, new Direction3D(1, 2, 0.5)), Angle.FromRadians(0.7))).Value.Shape,
-            "mirrored" => Cylinder(4, 12, 1, 2, 3).Transformed(Transform3D.Mirror(new Frame3D(new Point3D(3, 0, 0), new Direction3D(1, 0.3, 0.2)))).Value.Shape,
+            "mirrored" => Cylinder(4, 12, 1, 2, 3).Transformed(Mirror).Value.Shape,
+            "moved by a mirror" => Cylinder(4, 12, 1, 2, 3).Moved(new Placement(Mirror)),
             _ => box.Transformed(Transform3D.Scale(Point3D.Origin, 1.5)).Value.Shape,
         };
-        Shape compound = Together(solid);
-        var random = new Random(146);
         int inside = 0;
-        for (int i = 0; i < 60; i++)
+        foreach (Shape point in Points())
         {
-            double reach = i % 3 == 0 ? 200 : 15;
-            Shape point = Point((random.NextDouble() - 0.4) * reach, (random.NextDouble() - 0.4) * reach, (random.NextDouble() - 0.4) * reach);
-            DistanceResult bare = solid.Distance(point).Value, held = compound.Distance(point).Value;
-            Assert.Equal(bare.IsInside, held.IsInside);
-            Assert.Equal(bare.Value, held.Value, 12);
-            Assert.Equal(bare.Uncertainty, held.Uncertainty, 12);
+            DistanceResult held = Together(solid).Distance(point).Value;
+            Same(solid.Distance(point).Value, held);
             inside += held.IsInside ? 1 : 0;
         }
 
         Assert.InRange(inside, 1, 59);
+    }
+
+    /// <summary>
+    /// A solid that bounds no finite region is only its faces where a compound holds it, so one faulty solid doesn't put
+    /// everything round it inside; the solid by itself still holds what is outside it.
+    /// </summary>
+    [Theory]
+    [InlineData("reversed")]
+    [InlineData("shell reversed")]
+    [InlineData("half-space")]
+    [InlineData("ball inside out")]
+    [InlineData("mirrored inside out")]
+    public void A_solid_with_no_finite_inside_is_only_its_faces_in_a_compound(string kind)
+    {
+        Shape box = Box(10, 0, 0, 0);
+        Shape solid = kind switch
+        {
+            "reversed" => box.Reversed(),
+            "shell reversed" => InsideOut(box),
+            "half-space" => Solid.HalfSpace(box.AllFaces()[0], new Point3D(50, 5, 5)).Value.Shape,
+            "ball inside out" => InsideOut(Primitives.Sphere(6).Value.Shape),
+            _ => InsideOut(box).Moved(new Placement(Mirror)),
+        };
+        int inside = 0;
+        foreach (Shape point in Points())
+        {
+            Same(Faces(solid).Distance(point).Value, Together(solid).Distance(point).Value);
+            inside += solid.Distance(point).Value.IsInside ? 1 : 0;
+        }
+
+        Assert.InRange(inside, 1, 60);
+    }
+
+    [Fact]
+    public void A_solid_inside_out_beside_a_good_one_changes_nothing()
+    {
+        Shape both = Together(Box(10, 0, 0, 0), InsideOut(Box(10, 50, 0, 0)));
+        Inside(both, Point(5, 5, 5));
+        Apart(Math.Sqrt(20 * 20 + 35 * 35), both, Point(30, 5, 45));
+    }
+
+    [Fact]
+    public void A_compound_reversed_whole_turns_its_solids_over()
+    {
+        // The sense is the solid's as it is held: a good one is then inside out, and one inside out good
+        Shape good = Together(Box(10, 0, 0, 0)).Reversed(), turned = Together(InsideOut(Box(10, 0, 0, 0))).Reversed();
+        Apart(5, good, Point(5, 5, 5));
+        Apart(90, good, Point(100, 5, 5));
+        Inside(turned, Point(5, 5, 5));
+        Apart(90, turned, Point(100, 5, 5));
+    }
+
+    [Fact]
+    public void An_open_box_held_as_a_solid_has_no_inside()
+    {
+        var faces = Box(10, 0, 0, 0).AllFaces();
+        for (int missing = 0; missing < 6; missing++)
+        {
+            Shape open = Solid.Create([Shell.Create([.. faces.Where((_, i) => i != missing)])]);
+            foreach (Shape point in Points())
+            {
+                Same(Faces(open).Distance(point).Value, Together(open).Distance(point).Value);
+            }
+        }
+    }
+
+    [Fact]
+    public void A_face_inside_a_solid_leaves_it_its_inside()
+    {
+        // A shell held INTERNAL bounds nothing, so its free edges don't open the solid
+        Shape box = Box(10, 0, 0, 0);
+        Shape wall = Shell.Create([Box(2, 4, 4, 4).AllFaces()[0]]).AsShape().Oriented(Orientation.Internal);
+        Inside(Together(Solid.Create([(Shell)box.AllShells()[0], (Shell)wall])), Point(1, 5, 5));
     }
 
     [Fact]

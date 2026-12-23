@@ -3,6 +3,8 @@
 
 using System.Runtime.CompilerServices;
 using Kerf.Engine.Geometry.Bounds;
+using Kerf.Engine.Measurement;
+using Kerf.Engine.Measurement.Distance;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
@@ -71,56 +73,81 @@ internal static class KeptClassifiers
         return state;
     }
 
-    // Whether each frozen solid's shells are closed with its outside the region at infinity, found once
-    private static readonly ConditionalWeakTable<TShape, object> Finite = new();
+    // What a solid held by a compound is, found once for each frozen one
+    private static readonly ConditionalWeakTable<TShape, HeldSolid> Held = new();
 
     /// <summary>
-    /// Whether <paramref name="solid"/>, none of whose faces is placed with a scale, bounds a finite region, so that no point
-    /// outside its box is inside it (decision 82451, as <see cref="SolidExplorer.BoundsFiniteRegion"/> judges it, decision 3425):
-    /// false for one reversed or inside out, whose shells aren't closed, or whose box, <paramref name="box"/>, is open or past the
-    /// kernel's infinity. Read off a flat face on a side of the box where there is one, else asked of the classifier; kept with a
-    /// frozen solid's <c>TShape</c>, as no placement without a scale changes it.
+    /// What <paramref name="solid"/> is at no placement and FORWARD (decision 82451): its box, whether its shells are closed and
+    /// which side of them is the region at infinity. Kept with a frozen solid's <c>TShape</c>, whatever its placement (a mirror's
+    /// or a scale's too) and orientation, as it depends on neither.
     /// </summary>
-    internal static bool BoundsFiniteRegion(in Shape solid, in Box box)
+    internal static HeldSolid HeldAs(in Shape solid)
     {
-        if (solid.Orientation != Orientation.Forward || box.IsOpen || PastInfinity(box.CornerMin()) || PastInfinity(box.CornerMax()))
-        {
-            return false;
-        }
-
         TShape? kept = solid.TShape() is { IsFrozen: true } tShape && WorkingOverlay.Current is null ? tShape : null;
-        if (kept is not null && Finite.TryGetValue(kept, out object? known))
+        if (kept is not null && Held.TryGetValue(kept, out HeldSolid? known))
         {
-            return (bool)known;
+            return known;
         }
 
-        bool finite, inexact = false;
-        if (!IsClosed(solid))
+        Shape own = solid.Located(new Placement()).Oriented(Orientation.Forward);
+        if (!IsClosed(own))
         {
-            finite = false;
+            var open = new HeldSolid(new Box(), IsClosed: false, Containment.Unknown);
+            if (kept is not null)
+            {
+                Held.AddOrUpdate(kept, open);
+            }
+
+            return open;
         }
-        else if (FacesOutward(solid, box) is { } outward)
-        {
-            finite = outward;
-        }
-        else if (InexactFits.IsWatched)
+
+        HeldSolid found;
+        bool inexact = false;
+        if (InexactFits.IsWatched)
         {
             using InexactFits.Scope fits = InexactFits.Watch();
-            finite = SolidClassifier.InfinitePointState(solid, Kerf.Engine.Foundation.Precision.Confusion()) == Containment.Out;
+            found = Closed(own);
             inexact = fits.Recorded.Count > 0;
         }
         else
         {
-            finite = SolidClassifier.InfinitePointState(solid, Kerf.Engine.Foundation.Precision.Confusion()) == Containment.Out;
+            found = Closed(own);
         }
 
-        // Kept only from a solid placed with no scale, whose faces then have none of their own (IsKnownFinite)
-        if (kept is not null && !inexact && solid.Placement.Transform.ScaleFactor == 1.0)
+        if (kept is not null && !inexact)
         {
-            Finite.AddOrUpdate(kept, finite);
+            Held.AddOrUpdate(kept, found);
         }
 
-        return finite;
+        return found;
+    }
+
+    private static HeldSolid Closed(in Shape own)
+    {
+        // Not from its mesh, whose stated deflection may be less than its own. A box that fell back to the whole space only has
+        // more points classified: nothing to warn of
+        var box = new Box();
+        using (BoxFallbacks.WatchAlone())
+        {
+            Bounds.Add(own, ref box, false);
+        }
+
+        if (!box.IsVoid && !box.IsOpen)
+        {
+            // As the distance's boxes of faces are, whose pcurves can stand out of their edges' curves (decision 2949)
+            box.Enlarge(box.GetGap() + Helicoids.MostApart);
+            if (PastInfinity(box.CornerMin()) || PastInfinity(box.CornerMax()))
+            {
+                return new HeldSolid(box, IsClosed: true, Containment.Unknown); // decision 97402
+            }
+
+            if (FacesOutward(own, box) is { } outward)
+            {
+                return new HeldSolid(box, IsClosed: true, outward ? Containment.Out : Containment.In);
+            }
+        }
+
+        return new HeldSolid(box, IsClosed: true, SolidClassifier.InfinitePointState(own, Kerf.Engine.Foundation.Precision.Confusion()));
 
         static bool PastInfinity(in Point3D p)
         {
@@ -129,20 +156,17 @@ internal static class KeptClassifiers
         }
     }
 
-    /// <summary>
-    /// Whether <see cref="BoundsFiniteRegion"/> has found the solid to bound a finite region, as placed and oriented, with no look
-    /// at its faces: false where it hasn't been asked, or can't be kept.
-    /// </summary>
-    internal static bool IsKnownFinite(in Shape solid) =>
-        solid.Orientation == Orientation.Forward && solid.TShape() is { IsFrozen: true } tShape && WorkingOverlay.Current is null
-        && Finite.TryGetValue(tShape, out object? known) && (bool)known && solid.Placement.Transform.ScaleFactor == 1.0;
-
-    // Whether the solid has a shell, and every one is closed
+    // Whether the solid has a shell, and every one that bounds it is closed (one INTERNAL or EXTERNAL holds faces that don't)
     private static bool IsClosed(in Shape solid)
     {
         bool any = false;
         for (var shells = new Explorer(solid, ShapeKind.Shell); shells.More(); shells.Next())
         {
+            if (shells.Current().Orientation is not (Orientation.Forward or Orientation.Reversed))
+            {
+                continue;
+            }
+
             any = true;
             if (!Tool.IsClosed(shells.Current()))
             {
@@ -176,14 +200,10 @@ internal static class KeptClassifiers
                           + Math.Max((low.Z - at.Z) * normal.Z, (high.Z - at.Z) * normal.Z);
             double least = Math.Min((low.X - at.X) * normal.X, (high.X - at.X) * normal.X) + Math.Min((low.Y - at.Y) * normal.Y, (high.Y - at.Y) * normal.Y)
                            + Math.Min((low.Z - at.Z) * normal.Z, (high.Z - at.Z) * normal.Z);
-            if (most <= slack)
+            // Neither side, or both: a solid as thin as the slack, which says nothing
+            if (most <= slack != least >= -slack)
             {
-                return true;
-            }
-
-            if (least >= -slack)
-            {
-                return false;
+                return most <= slack;
             }
         }
 
@@ -286,4 +306,20 @@ internal static class KeptClassifiers
             }
         }
     }
+}
+
+/// <summary>
+/// A solid as <see cref="KeptClassifiers.HeldAs"/> finds it, at no placement and FORWARD (decision 82451).
+/// </summary>
+/// <param name="Box">Its box, not from its mesh; open or void where it has none.</param>
+/// <param name="IsClosed">Whether every shell that bounds it is closed.</param>
+/// <param name="AtInfinity">The state of the point at infinity: OUT for a solid that bounds a finite region, IN for one inside
+/// out; anything else where it couldn't be told.</param>
+internal sealed record HeldSolid(Box Box, bool IsClosed, Containment AtInfinity)
+{
+    /// <summary>Whether it bounds a finite region held with the orientation: null where that couldn't be told.</summary>
+    internal bool? BoundsFiniteRegion(Orientation orientation) =>
+        !IsClosed || orientation is not (Orientation.Forward or Orientation.Reversed) ? false
+        : AtInfinity is Containment.In or Containment.Out ? AtInfinity == Containment.Out == (orientation == Orientation.Forward)
+        : null;
 }

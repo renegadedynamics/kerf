@@ -106,7 +106,10 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
   other shape itself or any one it holds, at any depth of a compound or in a composite solid, each looked in by itself, so
   against a part of Kerf.Modeling (a compound) the answer is its solid's (decision 82451). OCCT looks inside only a shape
   that is itself a solid, and in a composite solid finds only some of its solids' insides. A cavity is outside its solid;
-  faces and shells that no solid holds have no inside; a solid turned inside out holds what is outside it. Only vertices
+  faces and shells that no solid holds have no inside. Nor has a solid held that bounds no finite region (turned inside out,
+  its shell not closed, a half-space): it is only its faces, so one faulty solid doesn't put all that is round it inside,
+  though given by itself it holds what is outside it. A solid held whose faces lie edge to edge but share no edges isn't
+  closed: sew it. Only vertices
   are looked for: an edge or a face that runs into a solid with no vertex inside is 0 by the crossing, `IsInside` false. OCCT
   classifies the vertices with a tolerance of 0.001, so one up to that far inside was given its distance to the
   boundary, up to 0.00099; a vertex within 0.001 of the boundary is now classified again at the model's tolerance

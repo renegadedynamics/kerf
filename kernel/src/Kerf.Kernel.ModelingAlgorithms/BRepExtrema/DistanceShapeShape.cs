@@ -683,8 +683,8 @@ internal sealed class DistanceShapeShape
 
     /// <summary>
     /// Kerf (decision 2792): a vertex of one shape within 0.001 of a solid's boundary couldn't be classified in that
-    /// solid at the model's tolerance, so it may be inside and the distance 0. Read only where <see cref="InnerSolution"/>
-    /// is false: an inner point found elsewhere decides it.
+    /// solid at the model's tolerance, or one in the box of a solid held couldn't be at all (decision 82451), so it may be
+    /// inside and the distance 0. Read only where <see cref="InnerSolution"/> is false: an inner point found elsewhere decides it.
     /// </summary>
     public bool InsideUndecided => _insideUndecided;
 
@@ -725,8 +725,9 @@ internal sealed class DistanceShapeShape
 
     /// <summary>
     /// Kerf (decision 82451): whether a vertex inside any solid a compound or a composite solid holds, at any depth, is inside
-    /// the shape, as one inside a bare solid is. Off, the default, is OCCT's rule, which the engine's callers keep: only a
-    /// shape that is itself a solid (or a composite solid, classified as a whole) has an inside.
+    /// the shape, as one inside a bare solid is: any that bounds a finite region, not one inside out or open. Off, the default,
+    /// is OCCT's rule, which the engine's callers keep: only a shape that is itself a solid (or a composite solid, classified
+    /// as a whole) has an inside.
     /// </summary>
     public void SetSolidsWithin(bool solidsWithin) => _solidsWithin = solidsWithin;
 
@@ -866,7 +867,13 @@ internal sealed class DistanceShapeShape
                 Containment state;
                 if (classifier is null)
                 {
-                    state = KeptClassifiers.Decided(Shape, pnt, tolerance);
+                    // One solid of many that can't be classified mustn't fail the whole: it says it isn't proved
+                    state = KeptClassifiers.State(Shape, pnt, tolerance);
+                    if (state == Unknown)
+                    {
+                        Undecided = true;
+                        continue;
+                    }
                 }
                 else
                 {
@@ -1012,7 +1019,7 @@ internal sealed class DistanceShapeShape
         }
 
         // Treatment of solids. Kerf (decision 82451): with SetSolidsWithin, of those a compound holds too, each by itself
-        List<Shape>? within1 = SolidsWithin(_shape1), within2 = SolidsWithin(_shape2);
+        List<(Shape Solid, HeldSolid Held)>? within1 = SolidsWithin(_shape1), within2 = SolidsWithin(_shape2);
         bool isSolid1 = within1 is { Count: > 0 } || (_shape1.Type == ShapeKind.Solid) || (_shape1.Type == ShapeKind.CompositeSolid);
         bool isSolid2 = within2 is { Count: > 0 } || (_shape2.Type == ShapeKind.Solid) || (_shape2.Type == ShapeKind.CompositeSolid);
         HasSolid = isSolid1 || isSolid2;
@@ -1172,38 +1179,40 @@ internal sealed class DistanceShapeShape
         }
     }
 
-    // Kerf (decision 82451): the solids a compound or composite solid holds, as placed and oriented in it; null for any other
-    // shape, and where only OCCT's rule is asked for
-    private List<Shape>? SolidsWithin(in Shape shape)
+    // Kerf (decision 82451): the solids a compound or composite solid holds that have an inside, as placed and oriented in it:
+    // those that bound a finite region, or for which that couldn't be told. One inside out or open would have what is outside it
+    // inside, for a fault of the solid no one asked about, so it is only its faces. Null for any other shape, and where only
+    // OCCT's rule is asked for
+    private List<(Shape Solid, HeldSolid Held)>? SolidsWithin(in Shape shape)
     {
         if (!_solidsWithin || shape.Type is not (ShapeKind.Compound or ShapeKind.CompositeSolid))
         {
             return null;
         }
 
-        var solids = new List<Shape>();
+        var solids = new List<(Shape, HeldSolid)>();
         for (var explorer = new Explorer(shape, ShapeKind.Solid); explorer.More(); explorer.Next())
         {
-            solids.Add(explorer.Current());
+            Cancellation.ThrowIfRequested();
+            HeldSolid held = KeptClassifiers.HeldAs(explorer.Current());
+            if (held.BoundsFiniteRegion(explorer.Current().Orientation) != false)
+            {
+                solids.Add((explorer.Current(), held));
+            }
         }
 
         return solids;
     }
 
-    // Kerf (decision 82451): SolidTreatment of each solid held, of the other shape's vertices that may be inside it: those in
-    // its faces' boxes, where it bounds a finite region, so shapes apart classify nothing. A solid with a region past its box
-    // (a half-space, one turned inside out) is asked them all, as a bare one is
-    private bool TreatSolidsWithin(List<Shape> solids, bool first, ProgressRange range)
+    // Kerf (decision 82451): SolidTreatment of each solid held, of the other shape's vertices in its box: so shapes apart
+    // classify nothing
+    private bool TreatSolidsWithin(List<(Shape Solid, HeldSolid Held)> solids, bool first, ProgressRange range)
     {
         EnsureBoxes();
-        IndexedSet<Shape> vertices = first ? _mapV2 : _mapV1, faces = first ? _mapF1 : _mapF2;
-        NCollection_Array1<Box> vertexBoxes = first ? _bv2 : _bv1, faceBoxes = first ? _bf1 : _bf2;
-        double confusion = global::Kerf.Engine.Foundation.Precision.Confusion();
-        Box all = Union(vertexBoxes, vertices.Count);
-        // Where no vertex is near any face's box, a solid known to be finite needs no box of its own
-        bool apart = Union(faceBoxes, faces.Count).Distance(all) > confusion;
+        IndexedSet<Shape> vertices = first ? _mapV2 : _mapV1;
+        Box all = Union(first ? _bv2 : _bv1, vertices.Count);
         using var scope = new ProgressScope(range, "Solids within", solids.Count);
-        foreach (Shape solid in solids)
+        foreach ((Shape solid, HeldSolid held) in solids)
         {
             if (!scope.More())
             {
@@ -1211,43 +1220,35 @@ internal sealed class DistanceShapeShape
             }
 
             ProgressRange step = scope.Next();
-            if (apart && KeptClassifiers.IsKnownFinite(solid))
-            {
-                continue;
-            }
-
-            var box = new Box();
-            bool empty = true, boxed = true;
-            for (var explorer = new Explorer(solid, ShapeKind.Face); explorer.More(); explorer.Next())
-            {
-                Shape face = explorer.Current();
-                Box faceBox = faceBoxes[faces.IndexOf(face) + 1];
-                empty = false;
-                boxed &= !faceBox.IsVoid && face.Placement.Transform.ScaleFactor == 1.0;
-                box.Add(faceBox);
-            }
-
-            // A solid without faces holds nothing here, though the classifier has every point in it
-            if (empty)
-            {
-                continue;
-            }
-
             IndexedSet<Shape> near = vertices;
-            if (boxed && !IsFlat(box) && KeptClassifiers.BoundsFiniteRegion(solid, box))
+            if (!held.Box.IsVoid && !held.Box.IsOpen)
             {
-                near = new IndexedSet<Shape>(ShapeHasher.Instance);
-                for (int i = 1; !(box.Distance(all) > confusion) && i <= vertices.Count; i++)
+                Transform3D placed = solid.Placement.Transform;
+                if (held.Box.Transformed(placed).Distance(all) > 0)
                 {
-                    if (!(box.Distance(vertexBoxes[i]) > confusion))
+                    continue;
+                }
+
+                // Each vertex taken to the solid's own frame, where its box is tightest
+                Transform3D home = placed.Inverted();
+                near = new IndexedSet<Shape>(ShapeHasher.Instance);
+                for (int i = 0; i < vertices.Count; i++)
+                {
+                    if (held.Box.Contains(home * Tool.Pnt(ShapeCasts.Vertex(vertices[i]))))
                     {
-                        near.Add(vertices[i - 1]);
+                        near.Add(vertices[i]);
                     }
                 }
             }
 
             if (near.Count == 0)
             {
+                continue;
+            }
+
+            if (held.BoundsFiniteRegion(solid.Orientation) is null)
+            {
+                _insideUndecided = true;
                 continue;
             }
 
@@ -1263,15 +1264,6 @@ internal sealed class DistanceShapeShape
         }
 
         return true;
-    }
-
-    // Whether the box is too thin for a solid's to be trusted, as SolidExplorer.IsOutsideFiniteBounds judges it; the faces'
-    // boxes' own enlargement is taken off
-    private static bool IsFlat(in Box box)
-    {
-        box.Get(out double xmin, out double ymin, out double zmin, out double xmax, out double ymax, out double zmax);
-        return Math.Min(xmax - xmin, Math.Min(ymax - ymin, zmax - zmin)) - 2 * box.GetGap()
-               <= SolidExplorer.FlatBelow(global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
     // Kerf (decision 2949): a face is the part of its surface its pcurves bound, but its boundary is measured as its edges'

@@ -1280,7 +1280,7 @@ public static class MeasureOperations
         if (!result.IsInside && calc.InsideUndecided && result.Value > Tolerances.Linear)
         {
             var warning = Diagnostic.Warning(MeasurementDiagnostics.DistanceUnproven, string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                    $"The distance {result.Value:G6} isn't proved: a vertex of one shape lies within 0.001 of a solid's boundary and whether it is inside couldn't be decided, so the shapes may overlap and the distance may be 0."))
+                    $"The distance {result.Value:G6} isn't proved: whether a vertex of one shape is inside a solid of the other couldn't be decided, so the shapes may overlap and the distance may be 0."))
                 .WithValue("found", result.Value).WithValue("lower", 0.0);
             return Result<DistanceResult>.Success(result, [warning]);
         }
