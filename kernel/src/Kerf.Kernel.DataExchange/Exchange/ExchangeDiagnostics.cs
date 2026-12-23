@@ -54,6 +54,14 @@ public static class ExchangeDiagnostics
     /// </summary>
     public static DiagnosticCode SolidNotClosed { get; } = new("exchange.solid-not-closed");
 
+    /// <summary>
+    /// A warning of the STL and 3MF writers: a part has faces that enclose nothing (a sheet, a skin with a side missing),
+    /// which are written as they are but have no inside to print: <c>exchange.surface-not-closed</c> (decision 83305),
+    /// naming the part, its <c>count</c> value how many, its shapes the faces. glTF, for looking at, is written with no
+    /// warning: such faces are given a material drawn from both sides.
+    /// </summary>
+    public static DiagnosticCode SurfaceNotClosed { get; } = new("exchange.surface-not-closed");
+
     /// <summary>Data past a reader's limits: <c>exchange.limit-exceeded</c>.</summary>
     public static DiagnosticCode LimitExceeded { get; } = new("exchange.limit-exceeded");
 

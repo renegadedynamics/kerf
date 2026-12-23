@@ -533,6 +533,14 @@ public static partial class Operations
                     ? Failures.Doing(() => "thicken", () => SolidExtensions.ThickenCore(face, amount, faceNormal * sign, tolerance))
                     : throw new LayerArgumentOutOfRangeException(nameof(amount), amount, "A thickness must be a non-zero number."));
         }
+        // Each face is thickened by itself, so where two meet at a corner it is left as the slabs leave it: said (decision 83304)
+        if (faces.Count > 1)
+            ThickenCorners.Warn(faces, [.. faces.Select(face =>
+            {
+                // The way Solid.ThickenCore turns the thickness, by the normal at the face's middle
+                var way = face.NormalAt(face.Center()).Dot(normalOverride ?? face.NormalAt()) < 0 ? -amount : amount;
+                return both ? new[] { way, -way } : [way];
+            })], tolerance);
         if (newSolids.Count > 1)
             newSolids = [newSolids[0].Fuse(newSolids.Skip(1)).AfterSteps(newSolids)];
         if (clean)

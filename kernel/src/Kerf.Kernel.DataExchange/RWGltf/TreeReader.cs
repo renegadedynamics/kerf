@@ -750,7 +750,7 @@ internal sealed class TreeReader
             return product;
         }
 
-        private ColorWithAlpha MaterialColor(int material)
+        private ColorWithAlpha? MaterialColor(int material)
         {
             JsonElement aMaterial = Element(global::Kerf.Engine.Exchange.Gltf.TreeReader.Context.Array(_root, "materials"), material, "Material");
             double[] factor = [1, 1, 1, 1];
@@ -763,6 +763,12 @@ internal sealed class TreeReader
                      && specGloss.ValueKind == JsonValueKind.Object)
             {
                 factor = Numbers(specGloss, "diffuseFactor", 4) ?? factor;
+            }
+            else if (aMaterial.TryGetProperty("doubleSided", out JsonElement sided) && sided.ValueKind == JsonValueKind.True && exts.ValueKind == JsonValueKind.Undefined)
+            {
+                // Kerf's writer's material of a part without colour whose faces enclose nothing says only that they are drawn
+                // from both sides (decision 83305): no colour, as the part had
+                return null;
             }
             float Clamp(double v) => (float)Math.Clamp(v, 0.0, 1.0);
             return new ColorWithAlpha(Clamp(factor[0]), Clamp(factor[1]), Clamp(factor[2]), Clamp(factor[3]));

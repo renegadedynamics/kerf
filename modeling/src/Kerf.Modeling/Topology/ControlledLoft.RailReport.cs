@@ -32,23 +32,30 @@ internal static partial class ControlledLoft
                 }
             beside.AddRange(loop.Columns.Where(c => c.Rails.Contains(r)));
         }
+        // No edge runs along it: the loft isn't led by it, so its deviation isn't 0 but unknown, and the loft is refused
+        // (decision 83302; before, the report said 0). Where its crossing lies within a millionth of the way round of the
+        // seam or another joined point, the faces are cut there and not at it
+        if (edge is null)
+        {
+            var nearest = loops.Min(loop => Enumerable.Range(0, loop.Points.GetLength(1)).Min(j => loop.Points[0, j].DistanceTo(rail.Crossings[first])));
+            throw Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
+                $"The loft doesn't follow rail {r + 1}: none of its edges starts where the rail crosses section {first + 1}, the nearest starting {nearest:G3} mm away. Start the rail exactly at that point (a seam, a connector's or a tag's point, or another rail), or move it further off."),
+                [("rail", r), ("section", first), ("distance", nearest), ("tolerance", tol)]);
+        }
         // How far its edge strays from the rail (decision 98702): on every span of the edge's basis and of the rail's own
         // (its knots and cuts along the loft), at the degree plus two points a span (eight at least), every local largest
         // above rounding's level refined by Brent's method between its neighbors; and at each crossing
         double deviation = 0;
         var scale = RailScale(rail, loops);
-        if (edge is not null)
-        {
-            var basis = beside.Count > 0 ? beside[0].VBasis : loops[0].Columns[0].VBasis;
-            var (values, _) = basis.Distinct();
-            var sites = DenseMeasure.Sites(0, 1, values.Concat(rail.Knots.Select(x => x.V)).Concat(rail.Cuts).Concat(v.Take(count)),
-                                           Math.Max(8, Math.Max(basis.Degree, rail.Degree) + 2));
-            // Against the rail as drawn: where it was fitted, each place's nearest point on the drawn rail (review 1, S3)
-            double Off(double x) => rail.Drawn is { } drawn ? Nearest(drawn, edge(x)).Distance : edge(x).DistanceTo(rail.AtV(x).Point);
-            deviation = DenseMeasure.LargestAt(Off, sites, Figure.RoundingAllowance(0, scale)).Value;
-            for (int s = 0; s < count; s++)
-                deviation = Math.Max(deviation, edge(v[s]).DistanceTo(rail.Crossings[s]));
-        }
+        var basis = beside.Count > 0 ? beside[0].VBasis : loops[0].Columns[0].VBasis;
+        var (values, _) = basis.Distinct();
+        var along = DenseMeasure.Sites(0, 1, values.Concat(rail.Knots.Select(x => x.V)).Concat(rail.Cuts).Concat(v.Take(count)),
+                                       Math.Max(8, Math.Max(basis.Degree, rail.Degree) + 2));
+        // Against the rail as drawn: where it was fitted, each place's nearest point on the drawn rail (review 1, S3)
+        double Off(double x) => rail.Drawn is { } drawn ? Nearest(drawn, edge(x)).Distance : edge(x).DistanceTo(rail.AtV(x).Point);
+        deviation = DenseMeasure.LargestAt(Off, along, Figure.RoundingAllowance(0, scale)).Value;
+        for (int s = 0; s < count; s++)
+            deviation = Math.Max(deviation, edge(v[s]).DistanceTo(rail.Crossings[s]));
         // Raised by its rounding (decision 98701), and judged against the edges' tolerance as stated
         var figure = Figure.Measured(deviation, scale);
         deviation = figure.Value;

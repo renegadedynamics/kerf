@@ -401,6 +401,15 @@ public sealed class DrawCorpus(string theTestsDirectory)
             // refused for that (decision 2422)
             ["offset/wire_unclosed_outside_0_025/B3"] = ("refused: the offset crosses itself (decisions 2422, 2423)",
                                                          " offset.crosses-itself: The offset in the plane crosses itself, at (-30.8236, 17.7821, 100)."),
+            // The offset of 60 B-spline edges by 10 doubled back on itself by 0.35 and then left a gap of 0.19, 9.965 from the
+            // wire at the nearest: 9027.49 long for the 9026.61 of the wire and a turn, and within the script's figure (9026.65)
+            // by its tolerance. Refused now, for the gap (decision 83307)
+            ["bugs/modalg_1/buc60782_1"] = ("refused: the offset doubled back on itself and had a gap of 0.19",
+                                            " offset.incomplete: The offset in the plane has a gap of 0.19 between two of its sides"),
+            // A neck 2 wide offset inwards by 1 closes on its middle line, and OCCT's wire runs up it 5 and down it 2.5, the rest
+            // a gap its corner's tolerance covers; the script holds that length and those counts. Refused now (decision 83307)
+            ["bugs/modalg_5/bug25298_09"] = ("refused: the neck closes on itself, and OCCT's wire has a gap of 2.5 there",
+                                             " offset.incomplete: The offset in the plane has a gap of 2.5 between two of its sides"),
             // The offset crossed itself, OCCT's known problem (TODO OCC23068, a face on the result faulty), and was a success;
             // it is refused now, the log saying where it crosses (decision 2422). The three of wire_closed_outside's C6
             // that did too are right, cut at the inflections of decision 2423

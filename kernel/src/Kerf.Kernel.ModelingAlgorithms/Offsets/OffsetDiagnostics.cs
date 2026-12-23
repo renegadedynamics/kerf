@@ -177,6 +177,10 @@ public static class OffsetDiagnostics
     /// <summary>An error: the offset in the plane isn't at its distance from the wire: <c>offset.not-at-distance</c>.</summary>
     public static DiagnosticCode NotAtDistance { get; } = new("offset.not-at-distance");
 
+    /// <summary>An error: the offset in the plane isn't whole: two of its sides have a gap between them, or a side of the wire has
+    /// nothing along it, and the message says where: <c>offset.incomplete</c>.</summary>
+    public static DiagnosticCode Incomplete { get; } = new("offset.incomplete");
+
     /// <summary>An error: the offset in the plane crosses itself: <c>offset.crosses-itself</c>.</summary>
     public static DiagnosticCode CrossesItself { get; } = new("offset.crosses-itself");
 

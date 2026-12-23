@@ -198,8 +198,28 @@ public static class ModelingDiagnostics
     /// <summary>An offset couldn't be built: <c>modeling.offset-failed</c>.</summary>
     public static DiagnosticCode OffsetFailed { get; } = new("modeling.offset-failed");
 
+    /// <summary>
+    /// A warning: faces of a sketch, each offset outwards by itself, have grown into each other (a letter's dot into its stem),
+    /// or one's outline has closed round a gap (an e's mouth), which is a face over it, not a hole; the area counts them more
+    /// than once: <c>modeling.offset-faces-overlap</c>. Its shapes are the faces that overlap. Its values are <c>count</c>, how
+    /// many pairs have grown into each other, and <c>area</c> (mm²), what they share added up pair by pair, which where three
+    /// or more meet isn't how far the area is over; <c>gaps</c> and <c>gap-area</c> (mm²), those closed round, the area being
+    /// over by twice them; and <c>cut-short</c>, 1 where a sketch has so many pairs that only some were looked at, and the
+    /// others are the least there is.
+    /// </summary>
+    public static DiagnosticCode OffsetFacesOverlap { get; } = new("modeling.offset-faces-overlap");
+
     /// <summary>A surface couldn't be thickened into a solid: <c>modeling.thicken-failed</c>.</summary>
     public static DiagnosticCode ThickenFailed { get; } = new("modeling.thicken-failed");
+
+    /// <summary>
+    /// A warning: faces that share an edge were thickened each by itself, and their corner left as that leaves it: outside
+    /// it a gap between the slabs' ends, or, inside a corner sharper than 90°, the ends sticking out through each other's
+    /// face: <c>modeling.thicken-corner-not-joined</c>. Its shapes are the edges, and its values <c>count</c> (how many),
+    /// <c>gap</c> (the widest, mm, where there is one), <c>through</c> (the furthest an end sticks out, mm, where one does)
+    /// and <c>x</c>, <c>y</c>, <c>z</c>, a point of the worst corner.
+    /// </summary>
+    public static DiagnosticCode ThickenCornerNotJoined { get; } = new("modeling.thicken-corner-not-joined");
 
     /// <summary>A loft was invalid and couldn't be recovered: <c>modeling.loft-failed</c>.</summary>
     public static DiagnosticCode LoftFailed { get; } = new("modeling.loft-failed");
@@ -235,6 +255,15 @@ public static class ModelingDiagnostics
     /// as a fraction of the first section's length).
     /// </summary>
     public static DiagnosticCode LoftRingTwisted { get; } = new("modeling.loft-ring-twisted");
+
+    /// <summary>
+    /// A warning: a closed loft's last gap twists back, more than 10° further than its two sections lofted alone would,
+    /// because a ring brings each corner back to the one it started from while its sections turn, over the ring, by one of
+    /// their symmetries: <c>modeling.loft-ring-twists-back</c>, its values <c>section</c> (the gap's first, from 0),
+    /// <c>twist</c> and <c>alone</c> (degrees), its shapes the two sections. Straight sides that twist by θ hold
+    /// (2 + cos θ)/3 of what they would untwisted.
+    /// </summary>
+    public static DiagnosticCode LoftRingTwistsBack { get; } = new("modeling.loft-ring-twists-back");
 
     /// <summary>
     /// A loft's section lies edge on to the loft's way there, so which way round it runs can't be told:

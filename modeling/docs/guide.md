@@ -132,7 +132,11 @@ mirrored or drawn (but for exact mirror-image ties, a square to a square turned 
 the L's notch to land within a hexagon edge), and where the sections' corners differ in number, none moved more than
 0.15 of a turn in place. `CornerPairing = CornerPairing.DrawingOrder` joins them
 as drawn instead, each section from its first vertex and, between sections with as many vertices, vertex to vertex in
-order (smooth joins too, as build123d's loft does: two slots stay slots between). Between the
+order (smooth joins too, as build123d's loft does: two slots stay slots between). A closed loft (`Closed`) pairs each gap
+so in turn, and its last must bring every corner back to the one it started from: where the sections turn on the way round
+by a symmetry of theirs (four squares, each 22.5° further round), the last gap turns back all the others did, and it warns,
+`modeling.loft-ring-twists-back`, with that twist and what the two sections alone would have. Turn the sections so that they
+come round to the first, or loft two open halves and join them. Between the
 joined points the sections are paired by arc length (`LoftPairing.ArcLength`) or by each edge's parameter. `Start` and
 `End` are `SectionCondition.Free`, `SectionCondition.Perpendicular(weight, taper)` (square to the section, or leaning
 off square all round by a take-off or draft angle, `taper`, with an extrusion's sign: positive narrows the loft away
@@ -311,7 +315,8 @@ complex multiplier per rail in the plane square to the loft's axis, which carrie
 or squircle to the scaled shape, and blends two rails' multipliers between them, a rail's alone where the two agree. A
 lone rail on a section without corners reaches half way round it; a corner, or an open section's end, stops a rail's
 reach too. So four rails alike round a circle make every section between them a circle, exactly, at the loft's own
-poles across, and its rails' own poles along (a spline through 17 points: 19); where rails differ, the faces beside the
+poles across, and its rails' own poles along (a spline through 17 points: 19). A loft to a point (a tip) follows rails
+wherever they leave its section, at a corner or between two; where rails differ, the faces beside the
 odd one are three degrees higher across. `Straight` with rails is ruled except where a rail leads. Rails on a ring, or
 crossing a section that isn't planar, aren't taken in this release.
 
@@ -1701,6 +1706,9 @@ double most = hex.FindMaximumChamferDistance(hex.Edges().GroupBy(Axis3D.ZAxis).L
 Where two cylinders meet and turn tangent, as in a tee of equal cylinders, the fillet narrows to nothing at
 those points; Kerf builds it where OCCT's fails, and checks it by rolling the ball over it. A shell is `Offset` with `Openings`, negative to go inwards. 2D offsets of sketches and curves are `Offset`
 too, with `Join` (`JoinKind.Arc`, `JoinKind.Intersection`) and `Side` in `ModelOffsetOptions`.
+With `JoinKind.Intersection` a side runs on to the corner as itself if it is a line or an arc, and along its tangent, by a
+straight edge, if it is any other curve. An outline is offset whole or not at all: one that would have a gap between two of its
+sides, or lack a side it should have, is refused, `offset.incomplete`, saying where.
 
 **Some faces moved.** `OffsetFaces(part, faces, distance)`, or `part.OffsetFaces(faces, distance)`, moves only the faces
 given along their normals, out of the material when positive (other CAD systems' Offset Face, a push or pull). The faces
@@ -1732,6 +1740,18 @@ thickness past that is refused, saying where; a sharper bend between those point
 and `Openings`, or an `Offset` of a solid, can rightly lose a face that closes up, as a box's rounded edges go when it's
 offset inwards by more than their radius (its corners come out sharp); one that keeps such a face, as a cylinder hollowed
 inwards by more than its radius did, fails with `offset.too-large`, carrying what was made.
+
+**Faces thickened together aren't joined at a corner.** `Thicken` makes a slab of each face, square to it at its edges, and
+fuses them. Outside a corner that leaves a gap between two slabs, and inside one sharper than 90° their ends stick out
+through each other's face; either is warned of, `modeling.thicken-corner-not-joined`, with the edges, a point and how far.
+Faces that run on smoothly (a rounded edge and its flats) come out whole, as does the inside of a corner of 90° or more.
+For a wall that turns the corner, `Offset` or `Hollow` the solid the faces bound.
+
+```csharp
+var box = new Box(20, 20, 20);
+var corner = Thicken(box.Faces().Where(f => f.Center().Z > 9 || f.Center().X > 9), 2);   // two slabs, a gap 2.83 wide between their ends
+bool said = corner.Diagnostics.Any(d => d.Code == ModelingDiagnostics.ThickenCornerNotJoined);   // true
+```
 
 **A pointed cone's side thickened outwards.** Thickening the side of a cone that comes to a point outwards gives a thick
 cone whose outer side runs on to its own tip, the thickness divided by the sine of its half-angle beyond the first
@@ -2315,6 +2335,10 @@ ModelShape stl = Importers.ImportStl("bracket.stl").Value;
 double volume = stl.Volume;                                       // throws ModelingException (mesh.open) if it has a hole
 Result<Part> holed = Operations.MeshToSolid(stl).Value.Subtract(new Cylinder(2, 100));
 ```
+
+An open surface has no inside to print: `ExportStl` and `ExportThreeMf` write it as it is and warn,
+`exchange.surface-not-closed`, naming the part and how many of its faces enclose nothing. `ExportGltf` gives such faces a
+material drawn from both sides (`doubleSided`), as a viewer otherwise shows them from in front only.
 
 A closed part's mesh is written closed, wherever it is placed: in 3MF the faces share their edges' vertices, so a
 slicer reads it as one watertight mesh; in glTF and STL a vertex shared by faces has the same coordinates in each (since
