@@ -518,30 +518,38 @@ internal sealed class OffsetWire
                 // (decision 1980). The first try works on a copy of the spine's map, which it rewrites
                 Face oldWorkSpine = _workSpine;
                 Dictionary<Shape, Shape> mapSpine = _mapSpine;
-                _mapSpine = new Dictionary<Shape, Shape>(mapSpine, ShapeHasher.Instance);
-                bool done;
-                try
+                bool done = false;
+                // With mitres the polylines run along their curves' tangents to the corners; where that fails, each as it was before
+                // (decision 83306), which its corners' deviation then judges
+                bool hasMitres = _joinType == global::Kerf.Geometry.JoinKind.Intersection && Mitres(EdgesOf(_workSpine), Math.Abs(offset)).Count > 0;
+                (double Deflection, bool IsStraight)[] tries = hasMitres ? [(.001, true), (.001, false), (.01, false), (.01, true)] : [(.001, false), (.01, false)];
+                for (int i = 0; i < tries.Length - 1 && !done; i++)
                 {
-                    done = PerformOnPolylines(badEdges, offset, alt, .001)
-                           && (_isOpenResult || AllWiresClosed(_shape))
-                           && KeepsItsDistance(_spine, _shape, offset, alt, _joinType, _isOpenResult)
-                           && CornerDeviation(_shape, offset, alt).Deviation <= .001 * Math.Abs(offset)
-                           && Missing(_shape, offset, alt, .001) is null
-                           && Crossing(_spine, _shape) is null;
-                }
-                catch (Exception exception) when ((Refusal.IsFailure(exception) || exception is NullReferenceException)
-                                                    && exception is not ImmutableObjectException)
-                {
-                    done = false;
+                    standIn = tries[i].Deflection;
+                    _mapSpine = new Dictionary<Shape, Shape>(mapSpine, ShapeHasher.Instance);
+                    _workSpine = oldWorkSpine;
+                    try
+                    {
+                        done = PerformOnPolylines(badEdges, offset, alt, standIn, tries[i].IsStraight)
+                               && (_isOpenResult || AllWiresClosed(_shape))
+                               && KeepsItsDistance(_spine, _shape, offset, alt, _joinType, _isOpenResult)
+                               && CornerDeviation(_shape, offset, alt).Deviation <= standIn * Math.Abs(offset)
+                               && Missing(_shape, offset, alt, standIn) is null
+                               && Crossing(_spine, _shape) is null;
+                    }
+                    catch (Exception exception) when ((Refusal.IsFailure(exception) || exception is NullReferenceException)
+                                                        && exception is not ImmutableObjectException)
+                    {
+                        done = false;
+                    }
                 }
                 keptItsDistance = done;
-                standIn = .001;
                 if (!done)
                 {
                     _mapSpine = mapSpine;
                     _workSpine = oldWorkSpine;
-                    PerformOnPolylines(badEdges, offset, alt, .01);
-                    standIn = .01;
+                    (standIn, bool isStraight) = tries[^1];
+                    PerformOnPolylines(badEdges, offset, alt, standIn, isStraight);
                 }
             }
             else
@@ -1478,7 +1486,7 @@ internal sealed class OffsetWire
 
     // The parallel of the spine with the bad edges replaced by polylines of a deflection of `deflection` times the offset;
     // whether it was done
-    private bool PerformOnPolylines(NCollection_List<Shape> badEdges, double offset, double alt, double deflection)
+    private bool PerformOnPolylines(NCollection_List<Shape> badEdges, double offset, double alt, double deflection, bool isStraight)
     {
         // Modification of myWorkSpine;
         Substitution subst = new();
@@ -1489,7 +1497,7 @@ internal sealed class OffsetWire
         NCollection_Sequence<Point3D> points = new();
         // Kerf: the corners a mitre goes round, where the polyline starts or ends along its curve's tangent, as the mitre does
         // (decision 83306)
-        Point3D[] mitred = Tool.Surface(_workSpine) is PlaneSurface inPlane
+        Point3D[] mitred = isStraight && Tool.Surface(_workSpine) is PlaneSurface inPlane
             ? [.. Mitres(EdgesOf(_workSpine), Math.Abs(offset)).Select(m => inPlane.Value(m.Corner.X, m.Corner.Y))] : [];
 
         for (; it.More(); it.Next())
@@ -1609,7 +1617,7 @@ internal sealed class OffsetWire
     }
 
     // Kerf (decision 83306): a short piece along the curve's tangent at each end of its polyline that is one of the corners, so
-    // that the mitre there runs along the tangent, and not along the polyline's chord. Its other end is within a thousandth of its
+    // that the mitre there runs along the tangent, and not along the polyline's chord. Its other end is within a fiftieth of its
     // length of the curve, or about that; where the curve bends too tightly for that, the polyline is left, and its corner judged as made
     private static void RunStraightToCorners(NCollection_Sequence<Point3D> points, CurveAdaptor curve, double f, double l, double distance, Point3D[] corners)
     {
@@ -1624,10 +1632,10 @@ internal sealed class OffsetWire
             }
             Vector3D along = (k == 0 ? 1 : -1) / speed * tangent;
             Point3D next = k == 0 ? points[2] : points[points.Length() - 1];
-            for (double length = Math.Min(1e-3 * distance, 0.25 * end.DistanceTo(next)); length > 1e2 * global::Kerf.Engine.Foundation.Precision.Confusion(); length /= 4)
+            for (double length = Math.Min(1e-3 * distance, 0.25 * end.DistanceTo(next)); length > 1e1 * global::Kerf.Engine.Foundation.Precision.Confusion(); length /= 4)
             {
                 Point3D stop = end + length * along;
-                if ((curve.Value(u + (k == 0 ? 1 : -1) * length / speed) - end).Cross(along).Magnitude > 1e-3 * length)
+                if ((curve.Value(u + (k == 0 ? 1 : -1) * length / speed) - end).Cross(along).Magnitude > 2e-2 * length)
                 {
                     continue;
                 }
