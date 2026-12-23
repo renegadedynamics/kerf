@@ -459,7 +459,7 @@ internal partial class EdgeFixer : Transient
                     //      Doublement fermee (ex tore) : on lance la charge
                     c2d2 = TranslatePCurve(sas.Surface()!, c2d2, prec);
                 }
-                if (CurveAnalysis.ForwardOfSeam(c2d, c2d2) == 2)
+                if (!global::Kerf.Engine.Healing.Analysis.NativeHealingAtPoles.IsNative && CurveAnalysis.ForwardOfSeam(c2d, c2d2) == 2)
                 {
                     (c2d, c2d2) = (c2d2, c2d);
                 }

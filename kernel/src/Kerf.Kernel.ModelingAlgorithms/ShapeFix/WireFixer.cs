@@ -2153,7 +2153,7 @@ internal partial class WireFixer : RootFixer
             sbe.ReplacePCurve(e2, c2d2new, Face());
             UpdateEdgeUVPoints(e2, Face());
         }
-        if (startsAtPole is not null && uclosed && PlaceRunsBySeam(sbwd, startsAtPole, uRange))
+        if (startsAtPole is not null && uclosed && !global::Kerf.Engine.Healing.Analysis.NativeHealingAtPoles.IsNative && PlaceRunsBySeam(sbwd, startsAtPole, uRange))
         {
             _lastFixStatus |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE1);
         }

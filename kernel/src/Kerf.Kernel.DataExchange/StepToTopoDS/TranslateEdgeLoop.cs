@@ -657,7 +657,8 @@ internal sealed class TranslateEdgeLoop : ImportRoot
 
                         bool forwardEdge = (cumulO == Forward);
 
-                        int forwardPC = CurveAnalysis.ForwardOfSeam(c2d1, c2d2);
+                        bool isNative = global::Kerf.Engine.Healing.Analysis.NativeHealingAtPoles.IsNative;
+                        int forwardPC = isNative ? 0 : CurveAnalysis.ForwardOfSeam(c2d1, c2d2);
                         if (forwardPC == 0)
                         {
                             forwardPC = new CurveAnalysis().SelectForwardSeam(c2d1, c2d2);
@@ -673,7 +674,7 @@ internal sealed class TranslateEdgeLoop : ImportRoot
                         // Kerf (decision 83701): a seam's two pcurves are the edge's, the Forward use's first, whichever
                         // use the loop is at. OCCT turned them round at the Reversed one, so the later of the two uses
                         // decided, and a seam that its loop came to Forward first was left with its sides changed over
-                        else if (!isSeam && !forwardEdge)
+                        else if ((!isSeam || isNative) && !forwardEdge)
                         {
                             forwardPC = 3 - forwardPC; // inverser 1-2
                         }

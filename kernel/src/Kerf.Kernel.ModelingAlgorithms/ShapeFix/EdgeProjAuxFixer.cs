@@ -398,7 +398,7 @@ internal class EdgeProjAuxFixer : Transient
             theSurface.ParameterBounds(out double uf, out double ul, out double vf, out double vl);
             // Kerf (decision 83702): a meridian of a sphere is a full circle in V, of which the sphere's range is half; OCCT
             // moved the ends by that half, onto the meridian opposite, and the curve on the face was then dropped
-            double period = parU ? ul - uf : theSurface is SphericalSurface ? 2 * Math.PI : vl - vf;
+            double period = parU ? ul - uf : theSurface is SphericalSurface && !global::Kerf.Engine.Healing.Analysis.NativeHealingAtPoles.IsNative ? 2 * Math.PI : vl - vf;
             w1 += ShapeAnalysisAnalysis.AdjustToPeriod(w1, 0, period);
             _firstParam = w1;
             w2 += ShapeAnalysisAnalysis.AdjustToPeriod(w2, 0, period);
