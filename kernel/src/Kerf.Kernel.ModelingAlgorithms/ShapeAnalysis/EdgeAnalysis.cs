@@ -739,7 +739,14 @@ internal sealed class EdgeAnalysis
     /// a point can't be evaluated or the edge has no 3D curve. Read at the same parameter whatever the edge's flag says.
     /// </summary>
     internal static double MeasuredSameParameterDeviation(in Edge edge, in Face face)
+        => MeasuredSameParameterDeviation(edge, face, out _);
+
+    /// <summary>As <see cref="MeasuredSameParameterDeviation(in Edge, in Face)"/>, with why a distance is infinite:
+    /// <paramref name="pastBound"/> where a curve on a surface crosses more knot lines than are measured (decision
+    /// 99801), false where a point can't be evaluated or the edge has no 3D curve.</summary>
+    internal static double MeasuredSameParameterDeviation(in Edge edge, in Face face, out bool pastBound)
     {
+        pastBound = false;
         if (Tool.Degenerated(edge))
         {
             return 0.0;
@@ -781,14 +788,14 @@ internal sealed class EdgeAnalysis
                 // Both in the same place: measured where they are defined, the distance scaled as the placement scales it
                 gac ??= new CurveAdaptor(c3D, first, last);
                 double scale = curveLoc.IsIdentity ? 1.0 : Math.Abs(curveLoc.Transform.ScaleFactor);
-                d = scale * Kerf.Engine.Approximation.SameParameterDeviation.Of(gac, new CurveAdaptor2D(pc, f, l), new SurfaceAdaptor(s!), first, last);
+                d = scale * Kerf.Engine.Approximation.SameParameterDeviation.Of(gac, new CurveAdaptor2D(pc, f, l), new SurfaceAdaptor(s!), first, last, out _, out pastBound);
             }
             else
             {
                 // Each placed point by point, as BRepAdaptor reads them, at the edge's own parameter: a placed copy of a line,
                 // a parabola or a plane runs at another parameter under a placement that scales (lane KMU)
                 gacMoved ??= Placed(c3D, first, last, curveLoc);
-                d = Kerf.Engine.Approximation.SameParameterDeviation.Of(gacMoved, new CurveAdaptor2D(pc, f, l), Placed(s!, loc), first, last);
+                d = Kerf.Engine.Approximation.SameParameterDeviation.Of(gacMoved, new CurveAdaptor2D(pc, f, l), Placed(s!, loc), first, last, out _, out pastBound);
             }
             if (!(d < global::Kerf.Engine.Foundation.Precision.Infinite()))
             {
@@ -802,7 +809,7 @@ internal sealed class EdgeAnalysis
             // The curve on the plane is read at the edge's own parameter (Tool.CurveOnPlane), each placed point by point
             gacMoved ??= Placed(c3D, first, last, curveLoc);
             double d = Kerf.Engine.Approximation.SameParameterDeviation.Of(gacMoved, new CurveAdaptor2D(onPlane, first, last),
-                                                                           Placed(faceSurf, faceLoc), first, last);
+                                                                           Placed(faceSurf, faceLoc), first, last, out _, out pastBound);
             if (!(d < global::Kerf.Engine.Foundation.Precision.Infinite()))
             {
                 return global::Kerf.Engine.Foundation.Precision.Infinite();

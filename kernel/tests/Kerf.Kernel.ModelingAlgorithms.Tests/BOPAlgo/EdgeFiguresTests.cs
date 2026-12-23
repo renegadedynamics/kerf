@@ -235,4 +235,150 @@ public class EdgeFiguresTests(ITestOutputHelper output)
         output.WriteLine($"{thrown} calls cancelled, {returned} finished");
         Assert.True(thrown > 0, "no cancel fell while a figure was made");
     }
+
+    // Lane HMV (decision 99802): many edges at once, side by side, give each edge's figure exactly as one at a time does, in
+    // the edges' order, on one thread or many; a cancel stops it loud; the lists are checked
+    [Fact]
+    public void Many_edges_side_by_side_give_the_same_figures_on_any_number_of_threads()
+    {
+        var all = EdgesAndFaces(Crossed());
+        // twice over, so the loop runs side by side (from eight edges) and an edge met twice gives the same figure twice
+        var pairs = all.Concat(all).ToList();
+        Edge[] edges = [.. pairs.Select(p => p.Edge)];
+        IReadOnlyList<Face>[] faces = [.. pairs.Select(p => (IReadOnlyList<Face>)p.Faces)];
+        EdgeFigure[] one = [.. pairs.Select(p => EdgeFigures.Of(p.Edge, p.Faces).Value)];
+        System.Collections.Immutable.ImmutableArray<Result<EdgeFigure>> serial, parallel, two;
+        using (Kerf.Engine.Foundation.OsdParallel.ForceSerialScope())
+        {
+            serial = EdgeFigures.Of(edges, faces);
+        }
+        using (Kerf.Engine.Foundation.OsdParallel.MaxDegreeOfParallelismScope(2))
+        {
+            two = EdgeFigures.Of(edges, faces);
+        }
+        parallel = EdgeFigures.Of(edges, faces);
+        Assert.Equal(edges.Length, parallel.Length);
+        for (int i = 0; i < edges.Length; i++)
+        {
+            foreach (var made in new[] { serial[i], two[i], parallel[i] })
+            {
+                EdgeFigure figure = made.Value;
+                Assert.True(figure.Edge.IsSame(edges[i]));
+                Assert.Equal(one[i].Distance.Basis, figure.Distance.Basis);
+                Assert.Equal(one[i].Distance.Value, figure.Distance.Value);
+                Assert.Equal(one[i].Tolerance, figure.Tolerance);
+                Assert.Equal(one[i].Reason, figure.Reason);
+            }
+        }
+        output.WriteLine($"{edges.Length} figures, {one.Count(f => f.Distance.Basis == FigureBasis.Proved)} proved");
+
+        using (var cancel = new CancellationTokenSource())
+        {
+            cancel.Cancel();
+            using (Cancellation.Use(cancel.Token))
+            {
+                Assert.ThrowsAny<OperationCanceledException>(() => EdgeFigures.Of(edges, faces));
+            }
+        }
+        Assert.ThrowsAny<ArgumentException>(() => EdgeFigures.Of(edges, faces[1..]));
+        Assert.ThrowsAny<ArgumentNullException>(() => EdgeFigures.Of(edges, [.. faces[..^1], null!]));
+        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => EdgeFigures.Of(edges, faces, 0));
+        Assert.Empty(EdgeFigures.Of([], []));
+    }
+
+    // Many callers at once, from inside a caller's own Parallel.For (so the pool is busy with the callers themselves): each
+    // gets the figures one edge at a time gives, a cancelled caller stops, and its cancel stops no other
+    [Fact]
+    public void Many_edges_side_by_side_inside_a_parallel_loop_keep_their_figures_and_each_callers_own_cancel()
+    {
+        var pairs = EdgesAndFaces(Crossed());
+        pairs = [.. pairs, .. pairs];
+        Edge[] edges = [.. pairs.Select(p => p.Edge)];
+        IReadOnlyList<Face>[] faces = [.. pairs.Select(p => (IReadOnlyList<Face>)p.Faces)];
+        EdgeFigure[] one = [.. pairs.Select(p => EdgeFigures.Of(p.Edge, p.Faces).Value)];
+        int callers = 4 * Environment.ProcessorCount;
+        var made = new System.Collections.Immutable.ImmutableArray<Result<EdgeFigure>>[callers];
+        var stopped = new bool[callers];
+        System.Threading.Tasks.Parallel.For(0, callers, c =>
+        {
+            using var cancel = new CancellationTokenSource();
+            if (c % 3 == 1)
+            {
+                cancel.Cancel();
+            }
+            using (Cancellation.Use(cancel.Token))
+            {
+                try
+                {
+                    made[c] = EdgeFigures.Of(edges, faces);
+                }
+                catch (OperationCanceledException)
+                {
+                    stopped[c] = true;
+                }
+            }
+        });
+        for (int c = 0; c < callers; c++)
+        {
+            Assert.Equal(c % 3 == 1, stopped[c]);
+            if (stopped[c])
+            {
+                Assert.True(made[c].IsDefault);
+                continue;
+            }
+            for (int i = 0; i < edges.Length; i++)
+            {
+                EdgeFigure figure = made[c][i].Value;
+                Assert.Equal(one[i].Distance.Basis, figure.Distance.Basis);
+                Assert.Equal(one[i].Distance.Value, figure.Distance.Value);
+                Assert.Equal(one[i].Reason, figure.Reason);
+            }
+        }
+    }
+
+    // Cancelled part way (by the reading of one edge's faces, so on whichever thread took it), the loop stops: the cancel
+    // comes out as itself, not wrapped, and the edges not yet taken are left. A time limit comes out as its own exception
+    [Fact]
+    public void A_cancel_part_way_through_many_edges_comes_out_as_itself()
+    {
+        var some = EdgesAndFaces(Crossed());
+        var pairs = Enumerable.Repeat(some, 1 + 2000 / some.Count).SelectMany(p => p).ToList();
+        Edge[] edges = [.. pairs.Select(p => p.Edge)];
+        using var cancel = new CancellationTokenSource();
+        int read = 0;
+        IReadOnlyList<Face>[] faces = [.. pairs.Select((p, i) => new HeardFaces(p.Faces, () =>
+        {
+            Interlocked.Increment(ref read);
+            if (i == 5)
+            {
+                cancel.Cancel();
+            }
+        }))];
+        using (Cancellation.Use(cancel.Token))
+        {
+            Assert.ThrowsAny<OperationCanceledException>(() => EdgeFigures.Of(edges, faces));
+        }
+        output.WriteLine($"{read} of {edges.Length} edges begun");
+        Assert.InRange(read, 1, edges.Length - 1);
+        using (Cancellation.Within(TimeSpan.FromTicks(1)))
+        {
+            Assert.Throws<TimeLimitExceededException>(() => EdgeFigures.Of(edges, faces));
+        }
+    }
+
+    // A list of faces that says when it is read
+    private sealed class HeardFaces(IReadOnlyList<Face> faces, Action heard) : IReadOnlyList<Face>
+    {
+        public int Count => faces.Count;
+
+        public Face this[int index] => faces[index];
+
+        public IEnumerator<Face> GetEnumerator()
+        {
+            heard();
+            return faces.GetEnumerator();
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
 }

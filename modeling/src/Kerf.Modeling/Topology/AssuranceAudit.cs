@@ -230,17 +230,20 @@ internal static class AssuranceAudit
         var lying = new List<EdgeFigure>();
         var weakest = AssuranceClass.Proved;
         int spent = 0;
-        foreach (var edge in order)
+        // Every edge's figure worked out side by side (lane HMV: each edge's proof is independent of the others', and a large
+        // import's audit is mostly its proofs), each in its place, then read in the edges' order as before: the same
+        // figures, warnings and class on any number of threads
+        var audited = order.Where(e => !e.IsDegenerate).ToList();
+        var made = EdgeFigures.Of(audited, [.. audited.Select(e => (IReadOnlyList<Face>)byEdge[e])]);
+        for (int i = 0; i < audited.Count; i++)
         {
             Cancellation.ThrowIfRequested();
-            if (edge.IsDegenerate)
-                continue;
             // An expected failure on one edge (a fit met on the way that couldn't be kept) doesn't fail the whole audit: the
             // edge isn't audited, counted as skipped with the failure's words, so nothing it settles reads better (round 4)
-            var made = EdgeFigures.Of(edge, byEdge[edge]);
-            if (!made.TryGetValue(out var figure))
+            var result = made[i];
+            if (!result.TryGetValue(out var figure))
             {
-                skipped.Add("its figure failed: " + (made.Error?.Message ?? "unknown"));
+                skipped.Add("its figure failed: " + (result.Error?.Message ?? "unknown"));
                 continue;
             }
             if (!figure.Distance.IsStated)
