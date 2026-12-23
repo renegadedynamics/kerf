@@ -135,6 +135,27 @@ internal sealed class TagTable
     }
 
     /// <summary>
+    /// The same tags on a copy of <paramref name="here"/> with its geometry moved by <paramref name="moved"/>, rooted at
+    /// <paramref name="copy"/>, which has the same vertices, edges and faces one for one (<paramref name="images"/>): a mirror
+    /// placed (decision 82904). A sub-shape without an image keeps its tag as lost.
+    /// </summary>
+    internal TagTable Copied(Shape here, IReadOnlyDictionary<Shape, Shape> images, Shape copy, in Transform3D moved)
+    {
+        var table = new TagTable(copy, Empty.Placed, Lost, UntaggedWhy);
+        foreach (var (tag, keys) in Placed)
+            foreach (var key in keys)
+                table = images.TryGetValue(HereOf(here, key), out var image) ? table.With(copy, tag, [image]) : table.WithLost(tag, "the mirrored copy doesn't hold what it was on");
+        foreach (var (tag, marks) in Marks)
+            foreach (var key in marks)
+            {
+                var mark = HereOf(here, key);
+                table = images.TryGetValue(mark.Edge, out var image) ? table.WithMark(copy, tag, image, mark.Fraction, mark.Point.Transformed(moved))
+                    : table.WithLost(tag, "the mirrored copy doesn't hold what it was on");
+            }
+        return table;
+    }
+
+    /// <summary>
     /// The tags of the objects an operation was given, carried to what it made by its own record of what became of their
     /// sub-shapes (<paramref name="images"/>: each given vertex or edge to the vertices or edges of the result it became, none
     /// where it is in none), rooted at <paramref name="result"/>. A tag all of whose sub-shapes went is lost, for

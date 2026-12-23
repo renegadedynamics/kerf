@@ -223,8 +223,8 @@ public static class Mesher
         if (last is not null)
         {
             // The faces the caller knows: the input's, placed
-            exceeded = [.. exceeded.Select(f => f with { Face = f.Face.Moved(own) })];
-            unmeshed = [.. unmeshed.Select(f => f with { Face = f.Face.Moved(own) })];
+            exceeded = [.. exceeded.Select(f => f with { Face = f.Face.MovedAsPlacement(own) })];
+            unmeshed = [.. unmeshed.Select(f => f with { Face = f.Face.MovedAsPlacement(own) })];
         }
 
         ImmutableArray<Diagnostic> warnings = exceeded.IsEmpty ? [] : [DeflectionWarning(exceeded, options.IsRelative, null)];
