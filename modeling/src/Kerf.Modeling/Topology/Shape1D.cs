@@ -34,9 +34,6 @@ public readonly record struct CurvePosition
 /// </summary>
 public static partial class Shape1DExtensions
 {
-    // The length at or under which a vector has no direction, as the kernel's Normalized refuses it (its resolution)
-    private const double NoDirection = 2.2250738585072014E-308;
-
     /// <summary>
     /// How <paramref name="parent"/> sits around an edge of it (see <c>ConvexityOf</c>), or null where no crease is there to
     /// classify: the edge lies on one face only (not its seam), or more than two faces meet at it.
@@ -140,47 +137,44 @@ public static partial class Shape1DExtensions
         /// <summary>The derivative of the curve of the given <paramref name="order"/> at a position or point.</summary>
         public Vector3D DerivativeAt(CurvePosition position, int order = 2, PositionMode mode = PositionMode.Parameter)
         {
-            EdgeCurve curve;
-            double param;
-            bool closestForward;
-            IShape1D closest = self;
+            var (curve, param, forward) = self.CurveAt(position, mode);
+            var derivative = curve.Derivative(param, order);
+            if (derivative.Magnitude == 0)
+                return new Vector3D(0, 0, 0);
+            // An odd derivative runs the way the shape does: the way the edge it falls on runs, as the wire is walked
+            // in the edge's own orientation there (decision 3418)
+            return order % 2 == 1 && !forward ? -derivative : derivative;
+        }
+
+        // The curve of the edge a position or point falls on, its parameter there, and whether the edge runs with it
+        private (EdgeCurve Curve, double Param, bool Forward) CurveAt(CurvePosition position, PositionMode mode)
+        {
             if (position.Value is { } value)
-                (curve, param, closestForward) = self.OcctParamAt(value, mode);
-            else
-            {
-                var point = position.Point!.Value;
-                if (self.AsShape().TryAs<Wire>(out _))
-                    closest = self.Edges().MinBy(e => e.DistanceTo(point))!;
-                var u = closest.ParameterAtPoint(point);
-                (curve, param, closestForward) = closest.OcctParamAt(u);
-            }
-            {
-                var d = curve.Derivative(param, order);
-                if (d.Magnitude == 0)
-                    return new Vector3D(0, 0, 0);
-                var derivative = d;
-                // An odd derivative runs the way the shape does: the way the edge it falls on runs, as the wire is walked
-                // in the edge's own orientation there (decision 3418)
-                if (order % 2 == 1 && !closestForward)
-                    derivative = -derivative;
-                return derivative;
-            }
+                return self.OcctParamAt(value, mode);
+            var point = position.Point!.Value;
+            IShape1D closest = self;
+            if (self.AsShape().TryAs<Wire>(out _))
+                closest = self.Edges().MinBy(e => e.DistanceTo(point))!;
+            return closest.OcctParamAt(closest.ParameterAtPoint(point));
         }
 
         /// <summary>The unit tangent at a position or point.</summary>
         /// <remarks>Beyond the shape an edge uses its extrapolated or periodic tangent, a wire its first or last.</remarks>
-        /// <exception cref="ModelingException">The curve's speed falls to nothing there (a Bézier whose control point sits
-        /// on its end), so it has no direction: <see cref="ModelingDiagnostics.NotMeasurable"/>.</exception>
+        /// <remarks>Where the curve comes to a stop at an end (a spline through two points with a tangent at one alone, a Bézier
+        /// whose control point sits on its end), it is the direction the curve comes to there.</remarks>
+        /// <exception cref="ModelingException">The curve has no one direction there, as it stops and turns back at a cusp, or is a
+        /// point: <see cref="ModelingDiagnostics.NotMeasurable"/>.</exception>
         public Vector3D TangentAt(CurvePosition position, PositionMode mode = PositionMode.Parameter)
         {
-            var derivative = self.DerivativeAt(position, 1, mode);
-            // Whether the curve stops there depends on the curve, so it is a failure, not the kernel's state refusal
-            // (decision 3034)
-            if (derivative.Magnitude <= NoDirection)
-                throw Failures.Expected(ModelingDiagnostics.NotMeasurable,
-                    "The curve has no tangent there: its speed falls to nothing (as a Bézier's does where a control point sits on its end).",
-                    shapes: [self.AsShape()]);
-            return derivative.Normalized();
+            var (curve, param, forward) = self.CurveAt(position, mode);
+            var derivative = curve.Derivative(param, 1);
+            double way = StoppedTangent.Speed(curve);
+            if (!(derivative.Magnitude > StoppedTangent.Slow * way))
+                // Whether the curve stops there depends on the curve, so it is a failure, not the kernel's state refusal
+                // (decision 3034)
+                derivative = StoppedTangent.At(curve, param, derivative, way) ?? throw Failures.Expected(ModelingDiagnostics.NotMeasurable,
+                    "The curve has no tangent there: it stops, and turns back or goes nowhere.", shapes: [self.AsShape()]);
+            return (forward ? derivative : -derivative).Normalized();
         }
 
         /// <summary>The unit tangent at the middle of the curve.</summary>

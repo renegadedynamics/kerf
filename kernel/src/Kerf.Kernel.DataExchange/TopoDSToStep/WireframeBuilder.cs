@@ -53,6 +53,11 @@ internal sealed class WireframeBuilder : ExportRoot
 
     public void Init(in Shape aShape, ExportTool t) => Init(aShape, t, new Factors());
 
+    /// <summary>The edges of a wire that gave no curve, which the set leaves out (Kerf, decision 83501).</summary>
+    public IReadOnlyList<Shape> Unmapped => _unmapped;
+
+    private readonly List<Shape> _unmapped = [];
+
     public ExportBuilderError Error() => _error;
 
     /// <summary>The curves made.</summary>
@@ -310,6 +315,10 @@ internal sealed class WireframeBuilder : ExportRoot
                     if (GetTrimmedCurveFromEdge(curEdge, nulFace, aMap, ref aCurveList, localFactors))
                     {
                         result = true;
+                    }
+                    else if (!Tool.Degenerated(curEdge))
+                    {
+                        _unmapped.Add(curShape);
                     }
                 }
 

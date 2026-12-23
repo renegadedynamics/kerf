@@ -27,6 +27,7 @@ internal sealed class MakeGeometricCurveSet : ExportRoot
         StepModel stepModel = fp.Model() as StepModel;
         var tool = new ExportTool(map, false, stepModel.InternalParameters.WriteSurfaceCurMode ? 1 : 0);
         var wirefB = new WireframeBuilder(aShape, tool, localFactors);
+        Unmapped = wirefB.Unmapped;
         global::Kerf.Engine.Exchange.Step.Export.TopoDSToStep.AddResult(fp, tool);
         var gcSet = new StepGeometricCurveSet();
         var empty = new TCollection_HAsciiString("");
@@ -57,6 +58,9 @@ internal sealed class MakeGeometricCurveSet : ExportRoot
         : this(aShape, fp, new Factors())
     {
     }
+
+    /// <summary>The edges left out of the set, having no curve that can be written (Kerf, decision 83501).</summary>
+    public IReadOnlyList<Shape> Unmapped { get; }
 
     /// <exception cref="NotDoneException">The mapping wasn't done.</exception>
     public StepGeometricCurveSet Value()

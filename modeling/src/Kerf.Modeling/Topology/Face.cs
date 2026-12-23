@@ -1,3 +1,4 @@
+using System.Globalization;
 using Kerf.Construction;
 using Kerf.Fillets;
 using Kerf.Measurement;
@@ -585,16 +586,9 @@ public static partial class FaceExtensions
                 var list = vertices.Where(v => !v.IsEmpty).ToList();
                 if (list.Count == 0)
                     return self;
-                var graph = ShapeGraph.Of(self);
-                var corners = new List<(Vertex, Edge, Edge)>();
-                foreach (var v in list)
-                {
-                    var edges = graph.Ancestors(v, ShapeKind.Edge);
-                    var (edge1, edge2) = ShapeBuilders.ChamferEdgesInOrder(edge, ((Edge)edges.First(),
-                                                                       (Edge)edges.Last()));
-                    if (!edge1.IsEmpty && !edge2.IsEmpty)
-                        corners.Add((v, edge1, edge2));
-                }
+                var corners = Chamfers2D.Found(self, list, edge);
+                if (corners.Count == 0)
+                    return (Face)self.MadeBy(new ModelHistory([self]));
                 var built = Chamfers2D.Corners(self, corners, distance, secondDistance, angle);
                 var face = Failures.Valid(built.Shape.Fix(), "The 2D chamfer's result", "Try a smaller length.");
                 if (!self.NormalAt().IsNear(face.NormalAt()))
@@ -733,6 +727,66 @@ internal static class Chamfers2D
             current = built.Shape;
         }
         return (current, s => Through(histories, s));
+    }
+
+    /// <summary>
+    /// The corners of a face or a wire at <paramref name="vertices"/>, each with its two edges, <paramref name="edge"/> first where
+    /// it is one of them. The smooth seam of a closed edge (a circle's one vertex) is no corner and is left out, as a fillet
+    /// leaves it; a vertex with one edge otherwise can't be chamfered. A smooth joint of two edges is chamfered as asked, which
+    /// cuts a flat there, and said (decision 83510).
+    /// </summary>
+    internal static List<(Vertex, Edge, Edge)> Found(Shape shape, IEnumerable<Vertex> vertices, Edge? edge)
+    {
+        var graph = ShapeGraph.Of(shape);
+        var corners = new List<(Vertex, Edge, Edge)>();
+        var smooth = new List<Shape>();
+        foreach (var v in vertices)
+        {
+            if (v.IsEmpty)
+                continue;
+            var edges = graph.Ancestors(v, ShapeKind.Edge).DistinctBy(e => e, ShapeComparer.Same).Select(e => (Edge)e).ToList();
+            if (edges.Count < 2)
+            {
+                bool closed = edges.Count == 1 && edges[0].FirstVertex.IsSame(edges[0].LastVertex);
+                if (closed && WireFillet.SeamIsSmooth(edges[0]))
+                    continue;
+                throw Failures.Expected(ModelingDiagnostics.ChamferFailed, $"The vertex at {Formatting.Point(v.Point)} can't be chamfered: "
+                    + (closed ? "both sides of its corner are one closed edge. Split that edge first."
+                              : edges.Count == 1 ? "only one edge ends there, so it is no corner." : "no edge of the shape ends there."),
+                    shapes: [v]);
+            }
+            var (edge1, edge2) = ShapeBuilders.ChamferEdgesInOrder(edge, (edges[0], edges[^1]));
+            if (edge1.IsEmpty || edge2.IsEmpty)
+                continue;
+            corners.Add((v, edge1, edge2));
+            if (IsSmoothJoint(edge1, edge2, v.Point))
+                smooth.Add(v);
+        }
+        if (smooth.Count > 0)
+            WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.ChamferSmoothJoint,
+                    $"{(smooth.Count == 1 ? "A vertex to chamfer is a smooth joint" : $"{smooth.Count.ToString(CultureInfo.InvariantCulture)} of the vertices to chamfer are smooth joints")}, "
+                    + $"at {Formatting.Point(((Vertex)smooth[0]).Point)}, with no corner there, so the chamfer cuts a flat across the curve. Give only the corners.")
+                .WithValue("count", smooth.Count).WithShapes([.. smooth]));
+        return corners;
+    }
+
+    // Whether two edges run on into each other at a point, to a fillet's own tolerance; two in one line lose nothing to a chamfer,
+    // so they aren't said
+    private static bool IsSmoothJoint(Edge first, Edge second, Point3D at)
+    {
+        if (first.GeometryKind == GeometryKind.Line && second.GeometryKind == GeometryKind.Line)
+            return false;
+        return Out(first) is { } a && Out(second) is { } b && a.CrossMagnitude(b) <= Constants.Tolerance && a.Dot(b) < 0;
+
+        // The unit way out of the point along an edge, or null where its curve stands still there
+        Vector3D? Out(Edge edge)
+        {
+            if (!edge.TryGetCurve(out var curve, out var range))
+                return null;
+            bool start = curve.Evaluate(range.Minimum).DistanceTo(at) <= curve.Evaluate(range.Maximum).DistanceTo(at);
+            var d = curve.Derivatives(start ? range.Minimum : range.Maximum, 1).FirstDerivative;
+            return d.Magnitude <= Constants.Tolerance ? null : (start ? d : -d) / d.Magnitude;
+        }
     }
 
     // A shape's descendants through each group's chamfer in turn: none where no group modified it

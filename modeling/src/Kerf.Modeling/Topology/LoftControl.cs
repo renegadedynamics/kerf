@@ -819,7 +819,8 @@ public sealed record LoftReport
         public required ImmutableArray<Point3D> Crossings { get; init; }
 
         /// <summary>
-        /// The largest angle between a section of the loft and the plane square to the centerline it should lie in, on the
+        /// How far the loft strays from the squareness it keeps, not how far its sections as drawn are tilted (those are
+        /// <see cref="Tilts"/>, and never counted here): the largest angle between a section of the loft and the plane square to the centerline it should lie in, on the
         /// spans between two square sections (decision 3241: beside a tilted one, <see cref="LargestBlendTilt"/>),
         /// measured at the square sections and at eight places along each span of the surface, at eight points of each span across,
         /// half the spread of their distances from the plane over the furthest reach from the centerline: rounding where the

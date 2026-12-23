@@ -6,6 +6,15 @@ namespace Kerf.Exchange;
 public static class ExchangeDiagnostics
 {
     /// <summary>
+    /// The warning of glTF data holding things the read passes over that change the shapes: copies placed by
+    /// <c>EXT_mesh_gpu_instancing</c>, a skin, morph targets in use, a node hidden by <c>KHR_node_visibility</c> (which is read
+    /// as if shown), or an extension of a node, mesh or primitive that Kerf doesn't know: <c>exchange.content-skipped</c>
+    /// (decision 83507), one for each kind, its <c>count</c> how many nodes, meshes or primitives have it. What changes only the
+    /// looks, lights or data about the model isn't said.
+    /// </summary>
+    public static DiagnosticCode ContentSkipped { get; } = new("exchange.content-skipped");
+
+    /// <summary>
     /// The warning of a STEP read some of whose edges bounding faces are left not SameParameter: their curves on faces
     /// aren't held to their 3D curves at the same parameter, so their tolerances say nothing of how far apart those lie
     /// (a read with <c>Heal</c> off, or a curve the healing couldn't bring within ten times its edge's size and 1, Kerf's
@@ -74,8 +83,9 @@ public static class ExchangeDiagnostics
     public static DiagnosticCode OutOfRange { get; } = new("exchange.out-of-range");
 
     /// <summary>
-    /// A warning that a mesh writer wrote nothing of a part, as it has no faces to mesh (a wire, an edge, a line):
-    /// <c>exchange.part-not-written</c> (decision 2743), naming the part.
+    /// A warning that a writer left out some of the model, <c>exchange.part-not-written</c>: a mesh writer a part with no
+    /// faces to mesh (a wire, an edge, a line; decision 2743), naming the part; <see cref="Step"/> a piece with no STEP form
+    /// (an edge without a curve; decision 83501), the pieces its shapes and how many its <c>count</c>.
     /// </summary>
     public static DiagnosticCode PartNotWritten { get; } = new("exchange.part-not-written");
 
