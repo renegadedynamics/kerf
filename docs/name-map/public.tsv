@@ -4395,6 +4395,7 @@ Kerf.Modeling.ModelingDiagnostics.LoftRingTwisted		loft_ring_twisted	diagnostic	
 Kerf.Modeling.ModelingDiagnostics.LoftSeamIgnored			diagnostic	code modeling.loft-seam-ignored; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftSectionEdgeOn		loft_section_side_on	diagnostic	code modeling.loft-section-edge-on; b123d derived (verify); was Kerf.Modeling.ModelingDiagnostics.LoftSectionSideOn
 Kerf.Modeling.ModelingDiagnostics.LoftSectionNotSquare			diagnostic	code modeling.loft-section-not-square; to fill
+Kerf.Modeling.ModelingDiagnostics.LoftSurfaceClosed			diagnostic	code modeling.loft-surface-closed; new in 0.13.0 (decision 83505)
 Kerf.Modeling.ModelingDiagnostics.LoftTagLoopsDiffer			diagnostic	code modeling.loft-tag-loops-differ; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftTagsCollapse			diagnostic	code modeling.loft-tags-collapse; to fill
 Kerf.Modeling.ModelingDiagnostics.LoopNotClosed		loop_not_closed	diagnostic	code modeling.loop-not-closed; b123d derived (verify)
@@ -4475,6 +4476,7 @@ Kerf.Modeling.ModelingDiagnostics.TaperInexact		taper_inexact	diagnostic	code mo
 Kerf.Modeling.ModelingDiagnostics.TaperNotOffset		taper_not_offset	diagnostic	code modeling.taper-not-offset; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.TextFailed		text_failed	diagnostic	code modeling.text-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.ThickenFailed		thicken_failed	diagnostic	code modeling.thicken-failed; b123d derived (verify)
+Kerf.Modeling.ModelingDiagnostics.ThickenSideUnclear			diagnostic	code modeling.thicken-side-unclear; new in 0.13.0 (decision 83505)
 Kerf.Modeling.ModelingDiagnostics.ToleranceApplied			diagnostic	code modeling.tolerance-applied; new in 0.13.0 (decision 97803)
 Kerf.Modeling.ModelingDiagnostics.ToleranceLarge			diagnostic	code modeling.tolerance-large; new in 0.13.0 (decision 97803)
 Kerf.Modeling.ModelingDiagnostics.TraceNotFlat			diagnostic	code modeling.trace-not-flat; new in 0.13.0 (decision 83503)

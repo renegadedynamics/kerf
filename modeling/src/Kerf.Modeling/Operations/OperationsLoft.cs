@@ -445,7 +445,12 @@ public static partial class Operations
         {
             using var log = HistoryLog.Open();
             log.Bring(given);
-            return Kerf.Modeling.ControlledLoft.BuildSurface(list, options, [.. given.Select(x => (IShape)x)]);
+            var made = Kerf.Modeling.ControlledLoft.BuildSurface(list, options, [.. given.Select(x => (IShape)x)]);
+            // A point at each end closes the surface round, with nothing inside it: said, not refused (decision 83505)
+            if (!options.Closed && list[0].Type == ShapeKind.Vertex && list[^1].Type == ShapeKind.Vertex && made.Surface.Shells().All(s => s.IsClosed))
+                WarningLog.Raise(Diagnostic.Info(ModelingDiagnostics.LoftSurfaceClosed,
+                    "The surface closes on itself, from the point at one end to the point at the other: it is a closed shell, not a solid. Use Loft for the solid."));
+            return made;
         });
     }
 

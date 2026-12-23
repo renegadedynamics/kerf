@@ -15,5 +15,9 @@
   - `ConnectEdges` given a branch or an edge twice (`modeling.edges-branch`, `modeling.edges-repeated`), `Trace` of a line
     that leaves its plane (`modeling.trace-not-flat`), and a `Polyline` that doubles back or crosses itself
     (`modeling.polyline-crosses-itself`; kernel decision 83503);
+  - `Thicken` with a `NormalOverride` that doesn't say which side is up (`modeling.thicken-side-unclear`, kernel decision
+    83505);
 - **New note, which needs no attention**: a `Spline` through two points with a tangent at one stands still at the other
   (`modeling.spline-end-stops`, kernel decision 83503).
+- **New note, which needs no attention**: a `SurfaceLoft` between two points is a closed shell
+  (`modeling.loft-surface-closed`, kernel decision 83505).

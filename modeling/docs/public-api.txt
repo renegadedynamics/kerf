@@ -1128,6 +1128,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode LoftSeamIgnored { get; }
   public static DiagnosticCode LoftSectionEdgeOn { get; }
   public static DiagnosticCode LoftSectionNotSquare { get; }
+  public static DiagnosticCode LoftSurfaceClosed { get; }
   public static DiagnosticCode LoftTagLoopsDiffer { get; }
   public static DiagnosticCode LoftTagsCollapse { get; }
   public static DiagnosticCode LoopNotClosed { get; }
@@ -1208,6 +1209,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode TaperNotOffset { get; }
   public static DiagnosticCode TextFailed { get; }
   public static DiagnosticCode ThickenFailed { get; }
+  public static DiagnosticCode ThickenSideUnclear { get; }
   public static DiagnosticCode ToleranceApplied { get; }
   public static DiagnosticCode ToleranceLarge { get; }
   public static DiagnosticCode TraceNotFlat { get; }

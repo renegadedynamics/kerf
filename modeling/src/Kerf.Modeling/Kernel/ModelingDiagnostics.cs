@@ -88,6 +88,18 @@ public static class ModelingDiagnostics
     public static DiagnosticCode SplineEndStops { get; } = new("modeling.spline-end-stops");
 
     /// <summary>
+    /// A warning: <see cref="ModelThickenOptions.NormalOverride"/> doesn't say which side of a face is up, as a flat face lies along
+    /// it or a curved one looks both ways along it, and the face's middle decided: <c>modeling.thicken-side-unclear</c>, carrying
+    /// the face (kernel decision 83505).
+    /// </summary>
+    public static DiagnosticCode ThickenSideUnclear { get; } = new("modeling.thicken-side-unclear");
+
+    /// <summary>
+    /// A note: a surface loft from a point to a point is a closed shell: <c>modeling.loft-surface-closed</c> (kernel decision 83505).
+    /// </summary>
+    public static DiagnosticCode LoftSurfaceClosed { get; } = new("modeling.loft-surface-closed");
+
+    /// <summary>
     /// A sweep's <see cref="ModelSweepFrame.Up(Vector3D)"/> direction runs along its path somewhere, where it can't say how
     /// the section turns: <c>modeling.sweep-up-along-path</c>, with the point.
     /// </summary>

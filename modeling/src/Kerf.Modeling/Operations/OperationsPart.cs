@@ -525,6 +525,8 @@ public static partial class Operations
         foreach (var face in faces)
         {
             var faceNormal = normalOverride ?? face.NormalAt();
+            if (normalOverride is { } up)
+                QuietChecks.ThickenSide(face, up);
             foreach (var sign in both ? new[] { 1, -1 } : [1])
                 newSolids.Add(double.IsFinite(amount) && amount != 0
                     ? Failures.Doing(() => "thicken", () => SolidExtensions.ThickenCore(face, amount, faceNormal * sign, tolerance))
