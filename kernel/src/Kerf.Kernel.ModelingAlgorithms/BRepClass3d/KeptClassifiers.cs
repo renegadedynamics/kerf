@@ -141,13 +141,24 @@ internal static class KeptClassifiers
                 return new HeldSolid(box, IsClosed: true, Containment.Unknown); // decision 97402
             }
 
-            if (FacesOutward(own, box) is { } outward)
+            if (FacesOutward(own, box))
             {
-                return new HeldSolid(box, IsClosed: true, outward ? Containment.Out : Containment.In);
+                return new HeldSolid(box, IsClosed: true, Containment.Out);
             }
         }
 
-        return new HeldSolid(box, IsClosed: true, SolidClassifier.InfinitePointState(own, Kerf.Engine.Foundation.Precision.Confusion()));
+        Containment infinity = SolidClassifier.InfinitePointState(own, Kerf.Engine.Foundation.Precision.Confusion());
+        if (infinity == Containment.In && !box.IsVoid && !box.IsOpen)
+        {
+            // It is asked by one line, which can meet a face it shouldn't or miss one, and a good solid would lose its inside:
+            // the sign of its volume, which every face has its part in, must bear it out
+            Point3D low = box.CornerMin();
+            var volume = new Properties(low + 0.5 * (box.CornerMax() - low));
+            MassPropertiesBuilder.VolumeProperties(own, volume);
+            infinity = volume.Mass() > 0 ? Containment.Out : volume.Mass() < 0 ? Containment.In : Containment.Unknown;
+        }
+
+        return new HeldSolid(box, IsClosed: true, infinity);
 
         static bool PastInfinity(in Point3D p)
         {
@@ -177,10 +188,12 @@ internal static class KeptClassifiers
         return any;
     }
 
-    // Whether the solid's outside is the region at infinity, read off a flat face all of the solid is on one side of: past that
-    // face is nothing but that region, and the face's normal points to the outside. Null where no such face is found. For
-    // solids of closed shells; the classifier's own question costs more than the rest of a distance to a box far off
-    private static bool? FacesOutward(in Shape solid, in Box box)
+    // Whether the solid's outside is shown to be the region at infinity by the first flat face all of the solid is on one side
+    // of: past that face is nothing but that region, and the face's normal points to the outside. False where there is no such
+    // face, and where it points inward, which doesn't show the solid is inside out: that face alone may be turned over (one is
+    // in a part of OCCT's trj3_s1-ct-214 that passes the checks). For solids of closed shells; the classifier's own question
+    // costs more than the rest of a distance to a box far off
+    private static bool FacesOutward(in Shape solid, in Box box)
     {
         Point3D low = box.CornerMin(), high = box.CornerMax();
         double slack = 4 * box.GetGap();
@@ -207,7 +220,7 @@ internal static class KeptClassifiers
             }
         }
 
-        return null;
+        return false;
     }
 
     // The point classified by a classifier rented for it, and whether a fit was kept past its tolerance on the way, the

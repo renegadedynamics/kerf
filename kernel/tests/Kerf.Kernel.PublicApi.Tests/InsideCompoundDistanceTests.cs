@@ -253,6 +253,34 @@ public class InsideCompoundDistanceTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // the point at infinity is asked from the cavity, and meets the face turned over first
+    public void One_face_turned_over_doesnt_make_a_solid_inside_out(bool cavity)
+    {
+        // As a part of OCCT's trj3_s1-ct-214 has, which passes the checks. The classifier is wrong of some points in the box
+        // then, but no more of them for a compound than for the solid
+        var random = new Random(82451);
+        int inside = 0;
+        var faces = Box(10, 0, 0, 0).AllFaces();
+        var hollow = Box(1, 4, 4, 4).AllFaces();
+        Shape inner = Shell.Create([.. hollow.Select((_, i) => hollow[i ^ 1])]);
+        for (int turned = 0; turned < 6; turned++)
+        {
+            Shell outer = Shell.Create([.. faces.Select((face, i) => i == turned ? (Face)face.AsShape().Reversed() : face)]);
+            Shape solid = Solid.Create(cavity ? [(Shell)inner.Reversed(), outer] : [outer]);
+            for (int i = 0; i < 20; i++)
+            {
+                Shape point = Point(10 * random.NextDouble(), 10 * random.NextDouble(), 10 * random.NextDouble());
+                DistanceResult held = Together(solid).Distance(point).Value;
+                Assert.Equal(solid.Distance(point).Value.IsInside, held.IsInside);
+                inside += held.IsInside ? 1 : 0;
+            }
+        }
+
+        Assert.InRange(inside, 60, 120);
+    }
+
     [Fact]
     public void A_face_inside_a_solid_leaves_it_its_inside()
     {
