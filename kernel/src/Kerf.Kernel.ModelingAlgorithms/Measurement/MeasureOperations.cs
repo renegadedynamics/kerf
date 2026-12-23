@@ -276,7 +276,8 @@ public static class MeasureOperations
 
         /// <summary>
         /// The minimum distance between this shape and <paramref name="other"/>, with the closest points (OCCT's
-        /// <c>BRepExtrema_DistShapeShape</c>). A point of one inside the other (a solid) gives zero.
+        /// <c>BRepExtrema_DistShapeShape</c>). A vertex of one inside the other, a solid or a compound
+        /// holding one, gives zero.
         /// </summary>
         /// <returns>The distance, or a failure (<see cref="MeasurementDiagnostics.DistanceFailed"/>, or the engine's error) when there is no
         /// solution.</returns>
@@ -1202,6 +1203,7 @@ public static class MeasureOperations
         var calc = new DistanceShapeShape();
         calc.SetDeflection(options.Deflection);
         calc.SetMultiThread(options.Parallel);
+        calc.SetSolidsWithin(true); // Kerf (decision 82451): inside a solid of a compound (any Part's) is inside
         calc.LoadS1(a);
         calc.LoadS2(b);
         try
@@ -1255,7 +1257,7 @@ public static class MeasureOperations
         // boundary, up to about that margin, where 0 is right: the allowance covers it, twice over, wherever a solid was
         // classified against and no point was found inside. Twice the model's tolerance always; an edge's or vertex's own
         // only where it could have done it (decisions 2751 and 2949: near such a vertex, and at least half the value)
-        if (!calc.InnerSolution() && (IsSolid(a) || IsSolid(b)))
+        if (!calc.InnerSolution() && calc.HasSolid)
         {
             allowance = Math.Max(allowance, 2 * Math.Max(Tolerances.Linear, calc.ClassifierMargin));
         }
@@ -1278,7 +1280,7 @@ public static class MeasureOperations
         if (!result.IsInside && calc.InsideUndecided && result.Value > Tolerances.Linear)
         {
             var warning = Diagnostic.Warning(MeasurementDiagnostics.DistanceUnproven, string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                    $"The distance {result.Value:G6} isn't proved: a vertex of one shape lies within 0.001 of a solid's boundary and whether it is inside couldn't be decided, so the shapes may overlap and the distance may be 0."))
+                    $"The distance {result.Value:G6} isn't proved: whether a vertex of one shape is inside a solid of the other couldn't be decided, so the shapes may overlap and the distance may be 0."))
                 .WithValue("found", result.Value).WithValue("lower", 0.0);
             return Result<DistanceResult>.Success(result, [warning]);
         }
@@ -1295,8 +1297,6 @@ public static class MeasureOperations
 
         return result;
     }
-
-    private static bool IsSolid(in Shape s) => s.Type is ShapeKind.Solid or ShapeKind.CompositeSolid;
 
     private static ClosestFeatureKind Kind(SupportType type) => type switch
     {

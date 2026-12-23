@@ -168,10 +168,10 @@ public static partial class ShapeExtensions
 
         // ---- Distances ----
 
-        /// <summary>The minimal distance between this shape and another shape.</summary>
+        /// <summary>The minimal distance between this shape and another shape: 0 where one is inside a solid of the other.</summary>
         public double DistanceTo(Shape other) => self.DistanceToWithClosestPoints(other).Distance;
 
-        /// <summary>The minimal distance between this shape and a point.</summary>
+        /// <summary>The minimal distance between this shape and a point: 0 where the point is inside a solid of the shape.</summary>
         public double DistanceTo(Point3D point) => self.DistanceToWithClosestPoints(point).Distance;
 
         /// <summary>The points on this shape and another where they are closest.</summary>
