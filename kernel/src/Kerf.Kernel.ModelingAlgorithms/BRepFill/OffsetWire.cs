@@ -1031,6 +1031,10 @@ internal sealed class OffsetWire
     private const double GapOfTheOffset = 1e-3;
     private const double MeetWithin = 1e-5;
 
+    // The widest gap that is run on over or cut (CloseGaps), over the bisectors' own accuracy, up to 7e-5 as measured: a wider one
+    // is a sign of something else gone wrong, which closing it would hide
+    private const double MostClosed = 1e-4;
+
     // How far past the offset the points a side is looked for at are, as a part of it
     private const double PastTheOffset = 0.01;
 
@@ -1228,7 +1232,7 @@ internal sealed class OffsetWire
     {
         double distance = Math.Abs(offset), most = 0;
         Point3D at = default;
-        if (_joinType != global::Kerf.Geometry.JoinKind.Intersection || _isOpenResult || made.IsDefault
+        if (_joinType != global::Kerf.Geometry.JoinKind.Intersection || made.IsDefault
             || !(distance > global::Kerf.Engine.Foundation.Precision.Confusion()) || Tool.Surface(_workSpine) is not PlaneSurface plane)
         {
             return (most, at);
@@ -2220,7 +2224,7 @@ internal sealed class OffsetWire
     }
 
     // Kerf (decision 83306): where two of the parallel's edges end so far apart at their vertex that Missing would refuse it, but no
-    // more than a hundredth of the offset, their curves are run on or cut to where they meet, if they do meet that near
+    // more than MostClosed, their curves are run on or cut to where they meet, if they do meet that near
     private void CloseGaps()
     {
         double distance = Math.Abs(_offset), limit = Math.Max(MeetWithin, GapOfTheOffset * distance);
@@ -2257,7 +2261,7 @@ internal sealed class OffsetWire
             }
             double gap = curves[0].Value(at[0]).DistanceTo(curves[1].Value(at[1]));
             double[] asMade = [at[0], at[1]];
-            if (!(gap > limit) || gap > 1e-2 * distance || !(Meet(curves, at, gap) || Touch(curves, at, asMade))
+            if (!(gap > limit) || gap > MostClosed || !(Meet(curves, at, gap) || Touch(curves, at, asMade))
                 || (here[0].AtFirst ? at[0] >= to[0] : at[0] <= from[0]) || (here[1].AtFirst ? at[1] >= to[1] : at[1] <= from[1]))
             {
                 continue;
