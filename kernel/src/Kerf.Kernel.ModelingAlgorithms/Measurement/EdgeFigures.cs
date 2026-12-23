@@ -1,6 +1,8 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using System.Collections.Immutable;
 using Kerf.Engine.Approximation;
+using Kerf.Engine.Foundation;
 using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
@@ -85,6 +87,60 @@ public static class EdgeFigures
             return Result<EdgeFigure>.Success(figure);
         });
     }
+
+    /// <summary>
+    /// The figures of many edges, the edge <paramref name="edges"/>[i] against the faces
+    /// <paramref name="faces"/>[i], each exactly as <see cref="Of(Edge, IEnumerable{Face}, int)"/> gives it: worked out side
+    /// by side on the machine's threads (on one in a runtime without threads), each into its own place, so the figures,
+    /// in the edges' order, are the same on any number of threads. An audit of a large import spends most of its time
+    /// proving its edges (an edge whose tolerance is its own largest distance takes up to a second, its proof down to
+    /// rounding), and each edge's proof is independent of the others'. Hears the cancellation in force at every edge, face
+    /// and piece; cancelled, it throws and gives no figures.
+    /// </summary>
+    /// <param name="edges">The edges.</param>
+    /// <param name="faces">For each edge, the faces it bounds.</param>
+    /// <param name="budget">The most pieces the proof cuts one curve on a face into (<see cref="DefaultBudget"/>).</param>
+    /// <returns>Each edge's figure, or its failure (an expected failure: a fit met on the way that couldn't be kept), in the
+    /// edges' order.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="edges"/>, <paramref name="faces"/> or one of its lists is
+    /// null.</exception>
+    /// <exception cref="ArgumentException">The two lists' counts differ.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="budget"/> is under 1.</exception>
+    /// <exception cref="OperationCanceledException">The operation was cancelled, before it began or part way.</exception>
+    public static ImmutableArray<Result<EdgeFigure>> Of(IReadOnlyList<Edge> edges, IReadOnlyList<IReadOnlyList<Face>> faces,
+                                                        int budget = DefaultBudget)
+    {
+        KernelArgumentNullException.ThrowIfNull(edges);
+        KernelArgumentNullException.ThrowIfNull(faces);
+        if (edges.Count != faces.Count)
+        {
+            throw new KernelArgumentException("There is one list of faces for each edge.", nameof(faces));
+        }
+
+        if (budget < 1)
+        {
+            throw new KernelArgumentOutOfRangeException(nameof(budget), budget, "The budget is at least one piece.");
+        }
+
+        for (int i = 0; i < faces.Count; i++)
+        {
+            if (faces[i] is null)
+            {
+                throw new KernelArgumentNullException(nameof(faces), "Each edge has a list of faces (an empty one for none).");
+            }
+        }
+
+        var figures = new Result<EdgeFigure>[edges.Count];
+        OsdParallel.For(0, edges.Count, i =>
+        {
+            Cancellation.ThrowIfRequested();
+            figures[i] = Of(edges[i], faces[i], budget);
+        }, edges.Count < EdgesInParallel);
+        return ImmutableArray.Create(figures);
+    }
+
+    // Fewer edges than this are worked out on the calling thread: a loop's start costs more than a few small edges' proofs
+    private const int EdgesInParallel = 8;
 
     private static EdgeFigure Watched(Edge edge, List<Face> list, int budget)
     {
@@ -198,10 +254,12 @@ public static class EdgeFigures
                     continue;
                 }
 
-                double measured = SameParameterDeviation.Of(onCurve, new CurveAdaptor2D(pcurve, f2, l2), onSurface, first, last);
+                double measured = SameParameterDeviation.Of(onCurve, new CurveAdaptor2D(pcurve, f2, l2), onSurface, first, last, out _, out bool pastBound);
                 if (!(measured < InfiniteRange))
                 {
-                    missing = "a point of a curve on a face couldn't be evaluated";
+                    // Kerf (decision 99801): the bound of the measure's work has its own reason
+                    missing = pastBound ? "a curve on a face crosses more knot lines of the surface, or has more kinks, than are measured"
+                                        : "a point of a curve on a face couldn't be evaluated";
                     continue;
                 }
 

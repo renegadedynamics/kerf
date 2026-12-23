@@ -15,7 +15,8 @@ namespace Kerf.Exchange;
 /// Kerf (decision 98102): the tolerances a file states for its edges, checked after the read and its healing. Each edge
 /// flagged SameParameter (each once, however often the model places it) is measured: the distance between its 3D curve
 /// and each of its curves on a face at the same parameter, on every knot span of both curves and at the surface's knot
-/// lines, every local peak refined (<see cref="EdgeAnalysis.MeasuredSameParameterDeviation"/>). An edge the measure finds
+/// lines, every local peak refined (<see cref="EdgeAnalysis.MeasuredSameParameterDeviation(in Edge, in Face)"/>). An edge
+/// the measure finds
 /// further off than its tolerance states has its tolerance raised to 5% over the measure, and its vertices' to at
 /// least that, where that stays within the read's largest tolerance; past it (or where the measure fails) it is left as
 /// it is and counted as understated. The reads warn of both. The edges are measured side by side on several threads
@@ -28,7 +29,7 @@ internal sealed class StatedTolerances
 {
     // Each edge measured, by its TShape: the measure, the tolerance it stated, and whether it is SameParameter (NaN where
     // it wasn't measured: degenerated, no 3D curve, or not SameParameter on no face)
-    private readonly Dictionary<TShape, (double Measured, double Stated, bool IsSameParameter)> _edges = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<TShape, (double Measured, double Stated, bool IsSameParameter, bool PastBound)> _edges = new(ReferenceEqualityComparer.Instance);
     // The shapes already done, by their TShape (each placed again from its bare form)
     private readonly Dictionary<TShape, Shape> _done = new(ReferenceEqualityComparer.Instance);
     // The edges already listed in Raised or Understated (an edge shared by two parts is listed once)
@@ -103,6 +104,10 @@ internal sealed class StatedTolerances
     {
         /// <summary>How many times its stated tolerance the measure is.</summary>
         public double Ratio => Measured / Stated;
+
+        /// <summary>Where it couldn't be measured, whether because a curve of it on a face crosses more knot lines of
+        /// the surface than are measured (decision 99801), rather than a point that couldn't be evaluated.</summary>
+        public bool PastBound { get; init; }
     }
 
     /// <summary>
@@ -137,7 +142,7 @@ internal sealed class StatedTolerances
                 fresh.Add(i);
             }
         }
-        var measures = new (double Measured, double Stated, bool IsSameParameter)[fresh.Count];
+        var measures = new (double Measured, double Stated, bool IsSameParameter, bool PastBound)[fresh.Count];
         OsdParallel.For(0, fresh.Count, k =>
         {
             Cancellation.ThrowIfRequested();
@@ -189,7 +194,7 @@ internal sealed class StatedTolerances
                     }
                     if (_listedOff.Add(tEdge))
                     {
-                        OffEdge.Add(new Raise(part, i + 1, known.Stated, known.Measured, known.Stated));
+                        OffEdge.Add(new Raise(part, i + 1, known.Stated, known.Measured, known.Stated) { PastBound = known.PastBound });
                     }
                 }
                 continue;
@@ -209,7 +214,7 @@ internal sealed class StatedTolerances
             }
             else if (_listed.Add(tEdge))
             {
-                Understated.Add(new Raise(part, i + 1, known.Stated, known.Measured, known.Stated));
+                Understated.Add(new Raise(part, i + 1, known.Stated, known.Measured, known.Stated) { PastBound = known.PastBound });
             }
         }
         Shape result = bare;
@@ -241,7 +246,7 @@ internal sealed class StatedTolerances
 
     private static Shape Placed(in Shape bare, in Shape like)
     {
-        return bare.Located(like.Placement).Oriented(like.Orientation);
+        return bare.LocatedAsPlacement(like.Placement).Oriented(like.Orientation);
     }
 
     // Whether the edge has a curve on the face: stored, or the projection on a plane (which needs none stored)
@@ -258,15 +263,15 @@ internal sealed class StatedTolerances
     // The edge's measure against its tolerance: its curves on surfaces, and its projections on the planes among its faces
     // that hold no curve of it, at the same parameter whatever its flag; NaN where there is nothing to measure
     // (degenerated, no 3D curve) or it is neither SameParameter nor on a face
-    private static (double Measured, double Stated, bool IsSameParameter) Measure(in Edge edge, NCollection_List<Shape>? faces)
+    private static (double Measured, double Stated, bool IsSameParameter, bool PastBound) Measure(in Edge edge, NCollection_List<Shape>? faces)
     {
         double stated = Tool.Tolerance(edge);
         bool isSameParameter = Tool.SameParameter(edge);
         if (Tool.Degenerated(edge) || Tool.Curve(edge, out _, out _) is null || (!isSameParameter && (faces is null || faces.Extent() == 0)))
         {
-            return (double.NaN, stated, true);
+            return (double.NaN, stated, true, false);
         }
-        double measured = EdgeAnalysis.MeasuredSameParameterDeviation(edge, new Face());
+        double measured = EdgeAnalysis.MeasuredSameParameterDeviation(edge, new Face(), out bool pastBound);
         if (faces is not null)
         {
             for (var it = new NCollection_List<Shape>.Iterator(faces); it.More() && measured < Precision.Infinite(); it.Next())
@@ -274,10 +279,11 @@ internal sealed class StatedTolerances
                 Face face = ShapeCasts.Face(it.Value());
                 if (Tool.Surface(face, out Placement _) is Kerf.Geometry.PlaneSurface && (Tool.CurveOnSurface(edge, face, out _, out _, out bool isStored) is null || !isStored))
                 {
-                    measured = Math.Max(measured, EdgeAnalysis.MeasuredSameParameterDeviation(edge, face));
+                    measured = Math.Max(measured, EdgeAnalysis.MeasuredSameParameterDeviation(edge, face, out pastBound));
                 }
             }
         }
-        return (measured < Precision.Infinite() ? measured : double.PositiveInfinity, stated, isSameParameter);
+        bool isMeasured = measured < Precision.Infinite();
+        return (isMeasured ? measured : double.PositiveInfinity, stated, isSameParameter, !isMeasured && pastBound);
     }
 }

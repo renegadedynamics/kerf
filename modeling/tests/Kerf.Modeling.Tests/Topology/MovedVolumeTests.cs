@@ -14,7 +14,7 @@ public class MovedVolumeTests
     // Integrated now, as placed, never read from the kernel's table
     private static double AsPlaced(Shape shape) => MeasureOperations.IntegratedVolume(shape, MassOptions.Default);
 
-    private static Shape Placed(Shape shape, Transform3D transform) => shape.Moved(new Placement(transform));
+    private static Shape Placed(Shape shape, Transform3D transform) => shape.MovedAsPlacement(new Placement(transform));
 
     // A torus, a sphere less a box (a Boolean's result, which its check measured) and a loft from a rectangle to a circle
     public static TheoryData<string> Solids => ["torus", "sphere less box", "loft"];

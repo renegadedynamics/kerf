@@ -859,7 +859,7 @@ public static class Step
 
     // Kerf (decision 98104): the warning for edges bounding faces left not SameParameter, with the furthest measured at
     // the same parameter; null where there are none
-    private static Diagnostic? CurveOffEdgeWarning(List<StatedTolerances.Raise> edges, int faces, bool heal)
+    internal static Diagnostic? CurveOffEdgeWarning(List<StatedTolerances.Raise> edges, int faces, bool heal)
     {
         if (edges.Count == 0)
         {
@@ -872,15 +872,23 @@ public static class Step
         string on = faces == 1 ? "1 face" : FormattableString.Invariant($"{faces} faces");
         string furthest = isMeasured
             ? FormattableString.Invariant($"the furthest, edge {worst.Index} of {worst.Part}, stating {worst.Stated:G3} mm, has a curve on a face {worst.Measured:G4} mm from its 3D curve at the same parameter")
-            : FormattableString.Invariant($"edge {worst.Index} of {worst.Part} couldn't be measured: a point of its curves couldn't be evaluated");
-        string why = heal
-            ? "the healing left them so: it fits such curves where it can, and leaves one straying further than ten times its edge's size and 1 mm rather than state a tolerance that large"
-            : "the read's healing is off (Heal), which fits them";
+            : FormattableString.Invariant($"edge {worst.Index} of {worst.Part} couldn't be measured: {Unmeasured(worst)}");
+        // Kerf (decision 99801): an edge that couldn't be measured wasn't left for straying, and isn't said to have been
+        bool anyUnmeasured = edges.Exists(e => !double.IsFinite(e.Measured)), allUnmeasured = edges.TrueForAll(e => !double.IsFinite(e.Measured));
+        string why = !heal ? "the read's healing is off (Heal), which fits them"
+            : allUnmeasured ? "the healing left them so: it states no tolerance for a curve it can't measure"
+            : "the healing left them so: it fits such curves where it can, and leaves one straying further than ten times its edge's size and 1 mm rather than state a tolerance that large"
+              + (anyUnmeasured ? ", and one it can't measure rather than state a tolerance for it" : "");
         Diagnostic warning = Diagnostic.Warning(ExchangeDiagnostics.CurveOffEdge, FormattableString.Invariant(
                 $"{which} of the STEP data, bounding {on}, are not SameParameter: their curves on faces aren't held to their 3D curves at the same parameter, so their tolerances say nothing of how far those lie ({NamedEdges(edges)}); {furthest}. {char.ToUpperInvariant(why[0])}{why[1..]}. A check of the shape finds them invalid; measures, Booleans and fillets near them may be wrong."))
             .WithValue("count", count).WithValue("faces", faces);
         return isMeasured ? warning.WithValue("largest", worst.Measured) : warning;
     }
+
+    // Why an edge couldn't be measured (decision 99801): the bound of the measure's work, or a point of its curves
+    private static string Unmeasured(StatedTolerances.Raise edge)
+        => edge.PastBound ? "a curve of it on a face crosses more knot lines of the surface, or has more kinks, than are measured"
+                          : "a point of its curves couldn't be evaluated";
 
     // Kerf (decision 98104): the warning for edges with no curve on a face they bound that isn't a plane; null where there
     // are none
@@ -906,7 +914,7 @@ public static class Step
 
     // The warning for the edges raised, or for those understated and left, naming the parts and the edges in each (their
     // indices in the part's map of edges, from 1), the first eight of each; null where there are none
-    private static Diagnostic? ToleranceWarning(List<StatedTolerances.Raise> edges, bool raised, double limit)
+    internal static Diagnostic? ToleranceWarning(List<StatedTolerances.Raise> edges, bool raised, double limit)
     {
         if (edges.Count == 0)
         {
@@ -919,7 +927,7 @@ public static class Step
         string which = count == 1 ? "1 edge" : FormattableString.Invariant($"{count} edges");
         string furthest = double.IsFinite(worst.Measured)
             ? FormattableString.Invariant($"the furthest, edge {worst.Index} of {worst.Part}, states {worst.Stated:G3} mm and lies {worst.Measured:G4} mm off, {worst.Ratio:G3} times")
-            : FormattableString.Invariant($"edge {worst.Index} of {worst.Part}, stating {worst.Stated:G3} mm, couldn't be measured: a point of its curves couldn't be evaluated");
+            : FormattableString.Invariant($"edge {worst.Index} of {worst.Part}, stating {worst.Stated:G3} mm, couldn't be measured: {Unmeasured(worst)}");
         if (raised)
         {
             return Diagnostic.Warning(ExchangeDiagnostics.ToleranceRaised, FormattableString.Invariant(

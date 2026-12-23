@@ -585,7 +585,7 @@ internal sealed class SameParameter
             return (Cell(uLines, uv.X), Cell(vLines, uv.Y));
         }
         var spans = new List<double> { first, last };
-        spans.AddRange(InteriorBreaks(onSurface.NbIntervals(CN), a => onSurface.Intervals(a, CN), first, last));
+        spans.AddRange(InteriorBreaks(onSurface.NbIntervals(KnotSpans.EveryKnot), a => onSurface.Intervals(a, KnotSpans.EveryKnot), first, last));
         spans.Sort();
         const int perSpan = 8;
         double previous = first;
