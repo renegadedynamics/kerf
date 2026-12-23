@@ -96,6 +96,9 @@ internal static class SweepMeasures
             LargestTilt = Angle.FromRadians(tilt),
             TiltPoint = tiltPoint,
             UpClearance = clearance,
+            Through = SweepBetween.Through(pipe, location, square: turnsKnown, mitered: options.Transition == TransitionMode.RightCorner),
+            RailPass = options is { Frame: SweepFrame.Auxiliary, MatchAuxiliaryPathByLength: true, AuxiliaryPath: { } rail }
+                ? SweepBetween.RailPass(location, reach, AbscissaPoint.Length(new Kerf.Engine.Topology.Adaptors.WireCurveAdaptor(rail), Precision.Confusion())) : null,
         };
     }
 

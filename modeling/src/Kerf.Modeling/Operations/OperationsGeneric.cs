@@ -1695,7 +1695,8 @@ public static partial class Operations
     /// <summary>
     /// Sections swept along a path. Faces (and the faces of sketches and solids) sweep into solids, returned as a Part;
     /// edges and wires sweep into faces, returned in a Sketch that holds each section's faces as a shell. With
-    /// <see cref="ModelSweepOptions.Multisection"/> the faces' outer wires are the sections of one solid along the path.
+    /// <see cref="ModelSweepOptions.Multisection"/> the faces are the sections of one solid along the whole path, their holes swept with
+    /// them.
     /// What the sweep will meet is measured before it is built (kernel decisions 3383 to 3387), and returned with it:
     /// a sweep that would be wrong is refused, not built.
     /// </summary>
@@ -1709,7 +1710,9 @@ public static partial class Operations
     /// with corners refused (the default) or one that turns it back on itself;
     /// <see cref="ModelingDiagnostics.SweepCornerTooTight"/> where two corners' trims overlap along an edge;
     /// <see cref="ModelingDiagnostics.SweepTooTight"/> where the section reaches past a bend's centre, or that it doesn't
-    /// couldn't be proved; <see cref="ModelingDiagnostics.SweepUpAlongPath"/> where an up direction runs along the path; the
+    /// couldn't be proved; <see cref="ModelingDiagnostics.SweepUpAlongPath"/> where an up direction runs along the path;
+    /// <see cref="ModelingDiagnostics.SweepHolesDiffer"/> and <see cref="ModelingDiagnostics.SweepHolesAmbiguous"/> where the
+    /// holes of several sections don't match; the
     /// kernel's <c>construction.sweep-folds</c> where the path comes back through the sweep.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
@@ -1741,6 +1744,79 @@ public static partial class Operations
         if (edges.Count == 0 || edges.All(e => e.IsEmpty))
             throw new LayerArgumentException("Can't sweep along an empty path: no edges were given.", nameof(path));
         return SweepCore(sections, WireExtensions.MakeWireOrEmpty(edges), options ?? ModelSweepOptions.Default, given);
+    }
+
+    /// <summary>
+    /// One solid through the sections <paramref name="sections"/>, faces and a point at either end, their holes swept as the
+    /// outlines are, each through its partners, and taken away (kernel decision 83205); what it does between its sections and
+    /// past them is said first. <paramref name="measure"/> is the outlines' own measure, where it was made of all of them.
+    /// </summary>
+    /// <remarks>Circles are turned to pair without a twist (kernel decision 83201). Where that sweep can't be built, they are
+    /// swept as given, measured so too: what is said, and what keeps apart, is what was built.</remarks>
+    private static Shape SweepThrough(IReadOnlyList<Shape> sections, Wire path, SweepOptions kernel, Vector3D? up, ModelSweepOptions options, SweepMeasure? measure)
+    {
+        ModelingException failed;
+        using (var turned = WarningLog.Trying())
+        {
+            bool building = false;
+            try
+            {
+                var made = SweepThrough(sections, path, kernel with { TurnCircles = true }, up, options, measure, out building);
+                turned.Stands();
+                return made;
+            }
+            catch (ModelingException e) when (building && sections.Any(Round))
+            {
+                failed = e;
+            }
+            catch
+            {
+                turned.Stands();
+                throw;
+            }
+        }
+
+        try
+        {
+            return SweepThrough(sections, path, kernel with { TurnCircles = false }, up, options, null, out _);
+        }
+        catch (ModelingException)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failed);
+            throw;
+        }
+
+        static bool Round(Shape section) => !section.IsVertex() && section.Faces().SelectMany(f => f.Wires()).Any(w => w.Edges().All(e => e.GeometryKind == GeometryKind.Circle));
+    }
+
+    // Building is whether it got as far as building what it had measured
+    private static Shape SweepThrough(IReadOnlyList<Shape> sections, Wire path, SweepOptions kernel, Vector3D? up, ModelSweepOptions options, SweepMeasure? measure,
+                                      out bool building)
+    {
+        building = false;
+        SweepMeasure Of(IReadOnlyList<Shape> wires) => Failures.Get(Sweeps.Measure(wires, path, kernel), () => "sweep");
+        List<Shape> outlines = [.. sections.Select(s => s.IsVertex() ? s : ((Face)s).OuterWire().ValueOrFailure())];
+        var chains = SweepThroughChecks.HoleChains(sections, path, kernel);
+        measure ??= Of(outlines);
+        // Circles as given stray by their seams' turn, two or more of them
+        bool AsGiven(IEnumerable<Shape> wires) => kernel.TurnCircles == false && wires.Count(w => !w.IsVertex() && w.Edges().All(e => e.GeometryKind == GeometryKind.Circle)) > 1;
+        SweepThroughChecks.Say(measure, options, asGiven: AsGiven(outlines));
+        var holes = chains.Select(c => Of([.. c.Select(w => (Shape)w)])).ToList();
+        for (int h = 0; h < holes.Count; h++)
+            SweepThroughChecks.Say(holes[h], options, $"hole {h + 1}", AsGiven(chains[h].Select(w => (Shape)w)));
+        if (chains.Count == 0)
+        {
+            building = true;
+            return SolidExtensions.SweepMultiCore(outlines, path, kernel, up).Shape;
+        }
+        // Refused here where the holes run into each other or out through the side, before anything is built
+        double apart = SweepThroughChecks.KeepApart(measure, holes, path.IsClosed, kernel.Tolerance);
+        // The section the sweep starts at, whose edges its start is bounded by; -1 for one made where a closed path closes
+        int first = measure.Through is { Spans: [var span, ..] } ? span.First : -1;
+        building = true;
+        return SolidExtensions.WithHoles([.. chains.Prepend([.. outlines.OfType<Shape>().Where(o => o.IsWire()).Select(o => (Wire)o)])
+                                             .Select(c => (SolidExtensions.SweepMultiCore(c.Select(w => (Shape)w), path, kernel, up), first < 0 ? null : (Wire?)c[first]))],
+                                         path, apart, kernel.Tolerance);
     }
 
     // The first corner the report has where either edge meeting it is curved, or null
@@ -1796,15 +1872,15 @@ public static partial class Operations
         Vector3D? up = options.Frame is ModelSweepFrame.UpFrame u ? u.Direction : null;
         List<Shape> measured = [.. faceList.Select(f => (Shape)f.OuterWire().ValueOrFailure()), .. edgeList.Select(e => (Shape)WireExtensions.MakeWire([e]))];
         double reach = 0;
-        var report = Failures.Doing(() => "sweep", () => SweepChecks.Measured(measured, pathWire, options, SweepChecks.KernelOptions(options, true), out reach));
+        SweepMeasure? measure = null;
+        var report = Failures.Doing(() => "sweep", () => SweepChecks.Measured(measured, pathWire, options, SweepChecks.KernelOptions(options, true), out reach, out measure));
         // Fitted as closely for their size as sections of size 1 are (review 1, M1), or saying not
         var (part, extent) = ToleranceSizes.Of([.. measured, pathWire]);
         var (kernel, applied) = SweepChecks.Fitted(SweepChecks.KernelOptions(options, true), reach, part, extent,
             SweepChecks.Exact(pathWire, [.. faceList.SelectMany(f => f.Edges()), .. edgeList], options), options.Tolerance);
         report = report with { AppliedTolerance = applied };
         // A section drawn off square to the path's start sweeps less than itself, which nothing said (decision 83502)
-        if (!multisection)
-            QuietChecks.StartSquare(faceList, pathWire, options);
+        SweepChecks.Tilts(report, options, measured.Count, multisection ? default : QuietChecks.StartSquare(faceList, pathWire, options));
 
         // Sweep to create solids
         var newSolids = new List<Shape>();
@@ -1812,11 +1888,10 @@ public static partial class Operations
         {
             try
             {
-                if (multisection)
-                    newSolids.Add(Failures.Doing(() => "multi-section sweep",
-                        () => (Solid)SolidExtensions.SweepMultiCore(tips
-                            ? sectionList.SelectMany(s => s.IsVertex() ? [s] : s.Faces().Select(f => (Shape)f.OuterWire().ValueOrFailure()))
-                            : faceList.Select(f => (Shape)f.OuterWire().ValueOrFailure()), pathWire, kernel, up)));
+                if (multisection && (faceList.Count > 1 || tips))
+                    newSolids.Add(Failures.Doing(() => "multi-section sweep", () => SweepThrough(
+                        tips ? [.. sectionList.SelectMany(s => s.IsVertex() ? [s] : s.Faces().Select(f => (Shape)f))] : [.. faceList],
+                        pathWire, kernel, up, options, tips || edgeList.Count > 0 ? null : measure)));
                 else
                     newSolids.AddRange(faceList.Select(face => SolidExtensions.SweepCore(face.OuterWire().ValueOrFailure(), face.InnerWires(), pathWire, kernel, up, face)));
             }
