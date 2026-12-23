@@ -41,6 +41,10 @@ internal static class KnownCauses
     public const string NearerPair =
         "lane GCS's nearer pairs (fix/extcs-far-feet): the curve/surface extrema add the nearest pair of the curve and the surface where native's search ends further";
 
+    /// <summary>Lane CFD's nearest points on a crease (branch fix/corner-face-distance).</summary>
+    public const string Creases =
+        "lane CFD's nearest points on a crease (fix/corner-face-distance): the searches look for the nearest point on a corner line inside a face, where native's search ends further";
+
     /// <summary>Lane DVF's feet in narrow faces (branch fix/far-vertex-face-distance).</summary>
     public const string NarrowFace =
         "lane DVF's feet in narrow faces (fix/far-vertex-face-distance): an infinite plane is cut to a square 8e-7 across round the edge that crosses it, under the 1e-5 by which native's classifier takes a crossing for one at an edge's end, so native puts the crossing out of the plane and gives a distance where the two meet";

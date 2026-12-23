@@ -145,6 +145,7 @@ From decision 1809, which fixed the sweep's: a `Solid.Extrude` in the profile's 
 | #1461 | A nearly horn torus written as a torus or a revolution by noise | 1821 |
 | `53706f78a8` | A closed polygon's self-intersections lost | 1822 |
 | GitHub issue 107 (Kerf's) | `Geom_OffsetSurfaceUtils.pxx`: an offset surface's `EvalDN` with nu > nv left out part or all of the offset, giving its basis's derivative on a cylinder | 82805 |
+| GitHub issue 129 (Kerf's) | `STEPControl_ActorWrite.cxx`: a point in a compound within a compound, with a face or a curve beside it there, is written nowhere, with no message | 83501 |
 
 ## The corpus's 502 BAD cases, by group
 

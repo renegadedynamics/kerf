@@ -1102,11 +1102,20 @@ public static partial class Operations
         return wires;
     }
 
+    // A join the offset can't build is its refusal, said as the kernel's offsets say it, not an exception out of a result (decision 83508)
+    private static void ThrowIfTangentJoin(JoinKind join)
+    {
+        if (join == JoinKind.Tangent)
+            throw Failures.Expected(Kerf.Offsets.OffsetDiagnostics.JoinRefused,
+                                    "JoinKind.Tangent isn't built by an offset: use JoinKind.Arc to round its corners, or JoinKind.Intersection to keep them sharp.");
+    }
+
     internal static ModelShape OffsetOrThrow(IEnumerable<Shape> objects, double amount, ModelOffsetOptions? options, IReadOnlyList<ModelShape> given)
     {
         using var log = HistoryLog.Open();
         log.Bring(given);
         options ??= ModelOffsetOptions.Default;
+        ThrowIfTangentJoin(options.Join);
         var (openings, kind, side, closed, minEdgeLength) = ((IEnumerable<Face>)options.Openings, options.Join, options.Side, options.Closed, options.MinEdgeLength);
         // Phase 5: in builder mode the objects default to the builder's object, and the result replaces it by default
         if (objects is null)
@@ -1288,6 +1297,7 @@ public static partial class Operations
     {
         using var log = HistoryLog.Open();
         log.Bring(target);
+        ThrowIfTangentJoin(options.Join);
         var made = target.Hollow(options.Openings, thickness, options.Tolerance, options.Join);
         var openingList = options.Openings.ToList();
         var record = Recorded([target.Shape], [made]);
@@ -1867,6 +1877,9 @@ public static partial class Operations
         var (kernel, applied) = SweepChecks.Fitted(SweepChecks.KernelOptions(options, true), reach, part, extent,
             SweepChecks.Exact(pathWire, [.. faceList.SelectMany(f => f.Edges()), .. edgeList], options), options.Tolerance);
         report = report with { AppliedTolerance = applied };
+        // A section drawn off square to the path's start sweeps less than itself, which nothing said (decision 83502)
+        if (!multisection)
+            QuietChecks.StartSquare(faceList, pathWire, options);
 
         // Sweep to create solids
         var newSolids = new List<Shape>();
