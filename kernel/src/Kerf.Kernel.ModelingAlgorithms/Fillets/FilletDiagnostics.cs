@@ -45,7 +45,7 @@ public static class FilletDiagnostics
     /// <summary>
     /// An error: the algorithm's fillet or chamfer isn't the edge's round (or chamfer) beside something it ran into, and the round
     /// couldn't be cut and checked in its place: <c>fillet.off-round</c>. Either its surface leaves the round, as its ball came to
-    /// rest on the edge of something beside the edge, such as a hole's rim in a face (lane FF; decision 3177), or it
+    /// rest on the edge of something beside the edge, such as a hole's rim in a face (decision 3177), or it
     /// removed a feature beside the edge that the round doesn't wholly take, such as a hole or a bore (decision 3189). The message says which, and names the edge.
     /// </summary>
     public static DiagnosticCode OffRound { get; } = new("fillet.off-round");
@@ -54,20 +54,20 @@ public static class FilletDiagnostics
     /// An error: a chamfer's faces came out off the lengths asked from their edges by more than its tolerance (a share of the
     /// length, and the edge's tolerance), and built again along guides kept to the edges they were off too, or that build
     /// failed: <c>fillet.off-distance</c>. ChFi3d keeps a chamfer's length from a guide it makes smooth by moving it off the
-    /// edge, by more where the edge's curve is a rational one unevenly parametrized (lane CHP, decision 96902).
+    /// edge, by more where the edge's curve is a rational one unevenly parametrized (decision 96902).
     /// </summary>
     public static DiagnosticCode OffDistance { get; } = new("fillet.off-distance");
 
     /// <summary>
     /// A warning: the fillet or chamfer is wider than a wall of the part beside its edge, and cuts through it into the space
-    /// behind (lane FF; decision 3179): <c>fillet.through-wall</c>. The result is the edge's round (or chamfer)
+    /// behind (decision 3179): <c>fillet.through-wall</c>. The result is the edge's round (or chamfer)
     /// cut as if that space came after it; a smaller size keeps the wall closed. The message names the edges.
     /// </summary>
     public static DiagnosticCode ThroughWall { get; } = new("fillet.through-wall");
 
     /// <summary>
     /// A warning: the fillet or chamfer is wider than a face beside its edge, and runs past the face's end, where the face meets
-    /// the next one at a convex edge (lane FF round 2; decision 3183): <c>fillet.past-face-end</c>. The result is the
+    /// the next one at a convex edge (decision 3183): <c>fillet.past-face-end</c>. The result is the
     /// edge's round (or chamfer) as if the face went on, cut where the part is: it meets the faces past that end at an edge, not
     /// tangent, and the face it runs past is gone where it ran past. Past both faces' ends at the same place along the edge, the
     /// same, as if both went on, and the message says it runs past both (decision 93504, placeholder). The message names the

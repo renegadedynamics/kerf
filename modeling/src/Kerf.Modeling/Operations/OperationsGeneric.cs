@@ -1378,7 +1378,7 @@ public static partial class Operations
 
     /// <summary>
     /// The part with <paramref name="faces"/> (its own) moved by <paramref name="distance"/> along their normals, out of the
-    /// material when positive, into it when negative (SolidCore's and other CAD systems' Offset Face, a push or pull): the
+    /// material when positive, into it when negative (other CAD systems' Offset Face, a push or pull): the
     /// faces beside them are extended or trimmed along their own surfaces to meet them, and the rest stay where they were. A
     /// round beside a moved face keeps its radius: a boss's wall moved out 1 takes the round at its foot with it, still of the
     /// same radius. Where <c>Offset</c> moves every face of a part, this moves only those given. <c>part.OffsetFaces(faces,

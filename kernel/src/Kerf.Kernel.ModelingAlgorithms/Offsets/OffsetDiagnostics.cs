@@ -21,7 +21,7 @@ public static class OffsetDiagnostics
     /// names the conical face whose axis the result ran along, says where its apex is, and always carries what was made. With
     /// mitered joins OCCT's offset can't close a whole turn of a cone at its own tip (it left the offset cone open past it,
     /// reaching the whole space), but builds each half, so the thickening is built in halves and their history carried back;
-    /// this is the failure where that too comes out wrong (decision 2709; Swarf's request 68). It is also the failure of a
+    /// this is the failure where that too comes out wrong (decision 2709). It is also the failure of a
     /// cone's side that comes to its apex thickened towards its axis, built only in halves, where they failed or came out
     /// wrong (decision 2818): that one names the face and carries nothing, as nothing right was made. And, from <c>Offset</c>,
     /// <c>ThickSolid</c> and <c>Hollow</c> too, a face that comes to a point other than a cone's apex (a surface of revolution's
@@ -31,7 +31,7 @@ public static class OffsetDiagnostics
     /// read but the point isn't round enough for an offset across it: its offset there isn't proved a circle about an axis
     /// through the point (the face isn't a cone, a surface of revolution about such an axis, or a B-spline or Bezier surface
     /// whose normals round the point all make one angle with it), or, the offset going away from that axis, the face bends
-    /// somewhere across it more tightly than the offset (decision 2819, review 4).
+    /// somewhere across it more tightly than the offset (decision 2819).
     /// </summary>
     public static DiagnosticCode ConeApex { get; } = new("offset.cone-apex");
 
@@ -99,7 +99,7 @@ public static class OffsetDiagnostics
     /// <summary>
     /// A mitered offset, wall or thickening whose straight miter can't be built exactly: <c>offset.miter-not-straight</c>. A
     /// mitered join carries each face on along its tangent past its edge until it meets its neighbor's offset, as flat faces
-    /// are mitered (decision 2895; the owner's decision 9 of 5 December 2026), not along its own curve as OCCT does. The offset
+    /// are mitered (decision 2895), not along its own curve as OCCT does. The offset
     /// does that past the bounds of a face's parameters; where a face curved across an edge it must be carried on past
     /// doesn't run to such a bound there along a square iso (a sphere cut by an oblique plane, a freeform face cut by a
     /// Boolean), it is refused before anything is made, naming the face and the edge. Round joins build such shapes.

@@ -2160,7 +2160,7 @@ using (ModelingTolerances.Use(metres))
 }
 ```
 
-A scope is an input the call doesn't show: an application that caches results by their arguments (as Swarf does) should
+A scope is an input the call doesn't show: an application that caches results by their arguments should
 pass explicit tolerances rather than rely on one.
 
 **What was applied.** A report says it: `PatchReport.AppliedTolerance`, `SweepReport.AppliedTolerance`,
@@ -2243,7 +2243,7 @@ using (AssuranceOptions.Use(new AssuranceOptions { Require = AssuranceClass.Meas
 }
 ```
 
-**For an application (Swarf).** Show the class beside each result (none for `Exact`, a check for `Proved`, "≈" for
+**For an application.** Show the class beside each result (none for `Exact`, a check for `Proved`, "≈" for
 `Measured`, an amber "?" for `Unverified`), and the figures with their basis in words: "≤ 1.2e-6 mm, proved", "1.2e-6 mm,
 largest measured", "≥ 3e-4 mm, at least", "about 2e-5 mm, estimate". Never word `Measured` as guaranteed. A verified
 assurance is the application's to keep: Kerf doesn't persist it (BRep and STEP carry no assurance), so an imported shape
@@ -2319,7 +2319,7 @@ Result<ModelShape> brep = Importers.ImportBrep("part.brep");     // a Part, Sket
 Result<ModelShape> mesh = Importers.ImportStl("part.stl", LengthUnit.Millimeter, new ImportOptions { Limits = new ReadLimits { MaxTriangles = 1_000_000 } });
 ```
 
-An STL is measured, cut and joined as a solid is (Swarf's request 38). Its `Volume` is the volume its triangles enclose,
+An STL is measured, cut and joined as a solid is. Its `Volume` is the volume its triangles enclose,
 exactly for them, and `Area`, `Bounds()` and `Center()` read them too; in a Boolean it takes part as the solid of flat
 faces its triangles bound, its flat triangles merged into one face each, and `Operations.MeshToSolid` gives that solid
 as a `Part` to keep (an STL's sketch refuses the sketch algebra, whose result would be a sketch holding a solid: take
@@ -2637,7 +2637,7 @@ and the operation's `WorkLimitScale` raises it for one call (`ModelLoftOptions.W
   the work. `Cancellation.ThrowIfRequested()` does the same in a script's own long loops.
 
 A cancelled or time-limited operation changes nothing and has no result: **never cache it** as a failure, since the same
-call may finish given longer or on a quieter machine. A host such as Swarf should run long work off its UI thread, cancel
+call may finish given longer or on a quieter machine. An application should run long work off its UI thread, cancel
 it on each edit, and show a soft "still working… Stop?" prompt after a few seconds rather than cutting work off by time.
 
 ```csharp

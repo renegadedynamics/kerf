@@ -1,6 +1,6 @@
 # Using build123d.NET from Bento: notes and requirements
 
-Bento is a .NET spreadsheet (repository `C:\Users\jpdca\source\bento`) built on the same immutable collections library as
+Bento is a .NET spreadsheet (a repository of its own) built on the same immutable collections library as
 this port. A Bento extension, **3D models** (`Extensions/Bento.Cad` there), will expose build123d.NET as cell functions.
 A design is then built up one stage per cell, and the Viewer shows the model in any cell with three-cad-viewer, the
 viewer behind the OCP CAD Viewer. This document is what Bento needs from the library. Fold it into your plan where it

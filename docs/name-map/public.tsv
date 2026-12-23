@@ -11,17 +11,17 @@ Kerf.Booleans.BooleanChecks.Use			member
 Kerf.Booleans.BooleanDiagnostics			type	
 Kerf.Booleans.BooleanDiagnostics.EmptyResult			diagnostic	code boolean.empty-result; was Kerf.Booleans.BooleanOperations.EmptyResult
 Kerf.Booleans.BooleanDiagnostics.Failed			diagnostic	code boolean.failed; was Kerf.Booleans.BooleanOperations.Failed
-Kerf.Booleans.BooleanDiagnostics.LooseInput			diagnostic	code boolean.loose-input; new in 0.12.0 (lane BOOLFLOOR)
-Kerf.Booleans.BooleanDiagnostics.MadeAgainClosed			diagnostic	code boolean.made-again-closed; decision 3022, the owner's perf decision 5 (lane BOOLPERF)
+Kerf.Booleans.BooleanDiagnostics.LooseInput			diagnostic	code boolean.loose-input; new in 0.12.0
+Kerf.Booleans.BooleanDiagnostics.MadeAgainClosed			diagnostic	code boolean.made-again-closed; decision 3022
 Kerf.Booleans.BooleanDiagnostics.NotSimplified			diagnostic	code boolean.not-simplified; was Kerf.Booleans.BooleanOperations.NotSimplified
 Kerf.Booleans.BooleanDiagnostics.Passed			diagnostic	R1: new property for the inline code boolean.passed
 Kerf.Booleans.BooleanDiagnostics.RetriedWithFuzzyTolerance			diagnostic	code boolean.retried-with-fuzzy-tolerance; was Kerf.Booleans.BooleanOperations.BuiltWithFuzzyValue
 Kerf.Booleans.BooleanDiagnostics.RetriedWithInputsSwapped			diagnostic	code boolean.retried-with-inputs-swapped; was Kerf.Booleans.BooleanOperations.BuiltOtherWayRound
 Kerf.Booleans.BooleanDiagnostics.RetriedWithSeparateCrossingVertices			diagnostic	code boolean.retried-with-separate-crossing-vertices; was Kerf.Booleans.BooleanOperations.BuiltWithCrossingsApart
 Kerf.Booleans.BooleanDiagnostics.RetriedWithSpheresTurned			diagnostic	code boolean.retried-with-spheres-turned; was Kerf.Booleans.BooleanOperations.BuiltWithSpheresTurned
-Kerf.Booleans.BooleanDiagnostics.SectionContactMissed			diagnostic	code boolean.section-contact-missed; new in 0.12.0 (lane SSIL)
+Kerf.Booleans.BooleanDiagnostics.SectionContactMissed			diagnostic	code boolean.section-contact-missed; new in 0.12.0
 Kerf.Booleans.BooleanDiagnostics.SectionCurveOff			diagnostic	code boolean.section-curve-off; new in 0.13.0 (decision 93303): a section curve of two elementary faces off their true intersection
-Kerf.Booleans.BooleanDiagnostics.SectionEdgeLost			diagnostic	code boolean.section-edge-lost; decision 3342 (lane RIMSEAM)
+Kerf.Booleans.BooleanDiagnostics.SectionEdgeLost			diagnostic	code boolean.section-edge-lost; decision 3342
 Kerf.Booleans.BooleanDiagnostics.ToleranceGrown			diagnostic	code boolean.tolerance-grown; was Kerf.Booleans.BooleanOperations.ToleranceGrown
 Kerf.Booleans.BooleanKind			enum	was Kerf.Booleans.BooleanVolumeRule (rename spec)
 Kerf.Booleans.BooleanKind.Cut			enum-member	was Kerf.Booleans.BooleanVolumeRule.Cut
@@ -112,12 +112,12 @@ Kerf.Construction.ConstructionDiagnostics.EmptyShell			diagnostic	R1: new proper
 Kerf.Construction.ConstructionDiagnostics.EmptyWire			diagnostic	R1: new property for the inline code construction.empty-wire
 Kerf.Construction.ConstructionDiagnostics.Failed			diagnostic	code construction.failed; was Kerf.Construction.Primitives.Failed
 Kerf.Construction.ConstructionDiagnostics.FillFailed			diagnostic	code construction.fill-failed; was Kerf.Construction.Surfaces.FillFailed
-Kerf.Construction.ConstructionDiagnostics.FillIllConditioned			diagnostic	code construction.fill-ill-conditioned; lane PLATEBULGE: a fill whose regularised plate misses its constraints past the tolerance
+Kerf.Construction.ConstructionDiagnostics.FillIllConditioned			diagnostic	code construction.fill-ill-conditioned: a fill whose regularised plate misses its constraints past the tolerance
 Kerf.Construction.ConstructionDiagnostics.FillInexact			diagnostic	code construction.fill-inexact; to fill
 Kerf.Construction.ConstructionDiagnostics.FillNotTangent			diagnostic	code construction.fill-not-tangent; to fill
-Kerf.Construction.ConstructionDiagnostics.FillSlopeKink			diagnostic	code construction.fill-slope-kink; lane PLATEBULGE: a degree-3 fill refused at a straight joint where the slope jumps
-Kerf.Construction.ConstructionDiagnostics.FillUndetermined			diagnostic	code construction.fill-undetermined; lane PLATEBULGE: a filling that leans on a plate polynomial its boundary leaves free
-Kerf.Construction.ConstructionDiagnostics.FillUnmeasured			diagnostic	code construction.fill-unmeasured; lane PLATEBULGE: a fill whose plate couldn't be measured for determinacy (warning)
+Kerf.Construction.ConstructionDiagnostics.FillSlopeKink			diagnostic	code construction.fill-slope-kink: a degree-3 fill refused at a straight joint where the slope jumps
+Kerf.Construction.ConstructionDiagnostics.FillUndetermined			diagnostic	code construction.fill-undetermined: a filling that leans on a plate polynomial its boundary leaves free
+Kerf.Construction.ConstructionDiagnostics.FillUnmeasured			diagnostic	code construction.fill-unmeasured: a fill whose plate couldn't be measured for determinacy (warning)
 Kerf.Construction.ConstructionDiagnostics.GordonFailed			diagnostic	code construction.gordon-failed; new in 0.13.0 (decision 92901)
 Kerf.Construction.ConstructionDiagnostics.HelixFailed			diagnostic	code construction.helix-failed; was Kerf.Construction.Sweeps.HelixFailed
 Kerf.Construction.ConstructionDiagnostics.HelixToleranceExceeded			diagnostic	code construction.helix-tolerance-exceeded; was Kerf.Construction.Sweeps.HelixTolerance
@@ -125,7 +125,7 @@ Kerf.Construction.ConstructionDiagnostics.ImpossibleContact			diagnostic	R1: new
 Kerf.Construction.ConstructionDiagnostics.LineThroughIdenticalPoints			diagnostic	R1: new property for the inline code construction.line-through-identical-points
 Kerf.Construction.ConstructionDiagnostics.LoftFailed			diagnostic	R1: new property for the inline code construction.loft-failed
 Kerf.Construction.ConstructionDiagnostics.LoftFolds			diagnostic	code construction.loft-folds; was Kerf.Construction.Sweeps.LoftFolds
-Kerf.Construction.ConstructionDiagnostics.LoftKnotsMerged			diagnostic	code construction.loft-knots-merged; decision 3082, the owner's perf decision 1 (lane LOFT)
+Kerf.Construction.ConstructionDiagnostics.LoftKnotsMerged			diagnostic	code construction.loft-knots-merged; decision 3082
 Kerf.Construction.ConstructionDiagnostics.LoftNotDone			diagnostic	R1: new property for the inline code construction.loft-not-done
 Kerf.Construction.ConstructionDiagnostics.LoftNullCurve			diagnostic	R1: new property for the inline code construction.loft-null-curve
 Kerf.Construction.ConstructionDiagnostics.LoftSectionsDiffer			diagnostic	code construction.loft-sections-differ; was Kerf.Construction.Sweeps.LoftSectionsDiffer
@@ -471,7 +471,7 @@ Kerf.Diagnostic.Equals			member	to fill
 Kerf.Diagnostic.Error			member	
 Kerf.Diagnostic.GetHashCode			member	to fill
 Kerf.Diagnostic.Ids			member	
-Kerf.Diagnostic.Info			member	new (Swarf's request 76)
+Kerf.Diagnostic.Info			member	new
 Kerf.Diagnostic.IsError			member	
 Kerf.Diagnostic.Message			member	
 Kerf.Diagnostic.Severity			member	
@@ -798,8 +798,8 @@ Kerf.Exchange.BrepWriteOptions.WithNormals			member
 Kerf.Exchange.BrepWriteOptions.WithTriangles			member	
 Kerf.Exchange.ExchangeDiagnostics			type	
 Kerf.Exchange.ExchangeDiagnostics.ContentSkipped			diagnostic	code exchange.content-skipped; new in 0.13.0 (decision 83507)
-Kerf.Exchange.ExchangeDiagnostics.CurveOffEdge			diagnostic	code exchange.curve-off-edge; new in 0.13.0 (lane SFX)
-Kerf.Exchange.ExchangeDiagnostics.CurveOnFaceMissing			diagnostic	code exchange.curve-on-face-missing; new in 0.13.0 (lane SFX)
+Kerf.Exchange.ExchangeDiagnostics.CurveOffEdge			diagnostic	code exchange.curve-off-edge; new in 0.13.0
+Kerf.Exchange.ExchangeDiagnostics.CurveOnFaceMissing			diagnostic	code exchange.curve-on-face-missing; new in 0.13.0
 Kerf.Exchange.ExchangeDiagnostics.EntitySkipped			diagnostic	code exchange.entity-skipped; was Kerf.Exchange.Step.EntitySkipped
 Kerf.Exchange.ExchangeDiagnostics.ExtensionIgnored			diagnostic	code exchange.extension-ignored; was Kerf.Exchange.Gltf.ExtensionIgnored
 Kerf.Exchange.ExchangeDiagnostics.ExternalReferencesNotRead			diagnostic	code exchange.external-references-not-read; to fill
@@ -815,12 +815,12 @@ Kerf.Exchange.ExchangeDiagnostics.OutOfRange			diagnostic	code exchange.out-of-r
 Kerf.Exchange.ExchangeDiagnostics.PartNotWritten			diagnostic	code exchange.part-not-written; to fill
 Kerf.Exchange.ExchangeDiagnostics.PrimitiveSkipped			diagnostic	code exchange.primitive-skipped; was Kerf.Exchange.Gltf.PrimitiveSkipped
 Kerf.Exchange.ExchangeDiagnostics.RootScaled			diagnostic	code exchange.root-scaled; was Kerf.Exchange.Brep.RootScaled
-Kerf.Exchange.ExchangeDiagnostics.SolidNotClosed			diagnostic	code exchange.solid-not-closed; new in 0.13.0 (lane STP)
+Kerf.Exchange.ExchangeDiagnostics.SolidNotClosed			diagnostic	code exchange.solid-not-closed; new in 0.13.0
 Kerf.Exchange.ExchangeDiagnostics.Stopped			diagnostic	R1: new property for the inline code exchange.stopped
-Kerf.Exchange.ExchangeDiagnostics.SurfaceNotClosed			diagnostic	code exchange.surface-not-closed; new in 0.13.0 (lane SWI4)
-Kerf.Exchange.ExchangeDiagnostics.ToleranceGrown			diagnostic	code exchange.tolerance-grown; new in 0.12.0 (lane SW4)
-Kerf.Exchange.ExchangeDiagnostics.ToleranceRaised			diagnostic	code exchange.tolerance-raised; new in 0.13.0 (lane SFX)
-Kerf.Exchange.ExchangeDiagnostics.ToleranceUnderstated			diagnostic	code exchange.tolerance-understated; new in 0.13.0 (lane SFX)
+Kerf.Exchange.ExchangeDiagnostics.SurfaceNotClosed			diagnostic	code exchange.surface-not-closed; new in 0.13.0
+Kerf.Exchange.ExchangeDiagnostics.ToleranceGrown			diagnostic	code exchange.tolerance-grown; new in 0.12.0
+Kerf.Exchange.ExchangeDiagnostics.ToleranceRaised			diagnostic	code exchange.tolerance-raised; new in 0.13.0
+Kerf.Exchange.ExchangeDiagnostics.ToleranceUnderstated			diagnostic	code exchange.tolerance-understated; new in 0.13.0
 Kerf.Exchange.ExchangeDiagnostics.TrailingData			diagnostic	code exchange.trailing-data; was Kerf.Exchange.Stl.TrailingData
 Kerf.Exchange.ExchangeDiagnostics.TrianglesDropped			diagnostic	code exchange.triangles-dropped; was Kerf.Exchange.Stl.TrianglesDropped
 Kerf.Exchange.ExchangeDiagnostics.UnitMissing			diagnostic	code exchange.unit-missing; was Kerf.Exchange.Step.UnitMissing
@@ -1073,15 +1073,15 @@ Kerf.Fillets.FilletDiagnostics.NoFace	ChFi2d_NoFace		diagnostic	code fillet.no-f
 Kerf.Fillets.FilletDiagnostics.NoStartingSolution			diagnostic	R1: new property for the inline code fillet.no-starting-solution
 Kerf.Fillets.FilletDiagnostics.NotPlanar	ChFi2d_NotPlanar		diagnostic	code fillet.not-planar; R1: new property for the 2D status's code, built from its name before
 Kerf.Fillets.FilletDiagnostics.NotRounded			diagnostic	code fillet.not-rounded; was Kerf.Fillets.FilletOperations.NotRounded
-Kerf.Fillets.FilletDiagnostics.OffDistance			diagnostic	code fillet.off-distance; new in 0.13.0 (lane CHP, decision 96902)
-Kerf.Fillets.FilletDiagnostics.OffRound			diagnostic	code fillet.off-round; new in 0.12.0 (lane FF, decision 3180)
+Kerf.Fillets.FilletDiagnostics.OffDistance			diagnostic	code fillet.off-distance; new in 0.13.0 (decision 96902)
+Kerf.Fillets.FilletDiagnostics.OffRound			diagnostic	code fillet.off-round; new in 0.12.0 (decision 3180)
 Kerf.Fillets.FilletDiagnostics.PastFaceEnd			diagnostic	code fillet.past-face-end; new in 0.12.0 (lane FF round 2, decision 3187)
 Kerf.Fillets.FilletDiagnostics.RadiusChangesAtACorner			diagnostic	R1: new property for the inline code fillet.radius-changes-at-a-corner
 Kerf.Fillets.FilletDiagnostics.SelfIntersecting			diagnostic	code fillet.self-intersecting; was Kerf.Fillets.FilletOperations.SelfIntersecting
 Kerf.Fillets.FilletDiagnostics.SizeNotComputed			diagnostic	code fillet.size-not-computed; to fill
 Kerf.Fillets.FilletDiagnostics.TangencyError	ChFi2d_TangencyError		diagnostic	code fillet.tangency-error; R1: new property for the 2D status's code, built from its name before
 Kerf.Fillets.FilletDiagnostics.TangentEnd			diagnostic	code fillet.tangent-end; was Kerf.Fillets.FilletOperations.TangentEnd
-Kerf.Fillets.FilletDiagnostics.ThroughWall			diagnostic	code fillet.through-wall; new in 0.12.0 (lane FF, decision 3180)
+Kerf.Fillets.FilletDiagnostics.ThroughWall			diagnostic	code fillet.through-wall; new in 0.12.0 (decision 3180)
 Kerf.Fillets.FilletDiagnostics.TooLarge			diagnostic	code fillet.too-large; was Kerf.Fillets.FilletOperations.TooLarge
 Kerf.Fillets.FilletDiagnostics.TooSmall			diagnostic	code fillet.too-small; was Kerf.Fillets.FilletOperations.TooSmall
 Kerf.Fillets.FilletDiagnostics.TwistedSurface			diagnostic	R1: new property for the inline code fillet.twisted-surface
@@ -4475,7 +4475,7 @@ Kerf.Modeling.ModelingDiagnostics.LoftRailStrained			diagnostic	code modeling.lo
 Kerf.Modeling.ModelingDiagnostics.LoftRailUnsettled			diagnostic	code modeling.loft-rail-unsettled; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftRailsCross			diagnostic	code modeling.loft-rails-cross; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftRingTwisted		loft_ring_twisted	diagnostic	code modeling.loft-ring-twisted; b123d derived (verify)
-Kerf.Modeling.ModelingDiagnostics.LoftRingTwistsBack			diagnostic	code modeling.loft-ring-twists-back; new in 0.13.0 (lane SWI4)
+Kerf.Modeling.ModelingDiagnostics.LoftRingTwistsBack			diagnostic	code modeling.loft-ring-twists-back; new in 0.13.0
 Kerf.Modeling.ModelingDiagnostics.LoftSeamIgnored			diagnostic	code modeling.loft-seam-ignored; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftSectionEdgeOn		loft_section_side_on	diagnostic	code modeling.loft-section-edge-on; b123d derived (verify); was Kerf.Modeling.ModelingDiagnostics.LoftSectionSideOn
 Kerf.Modeling.ModelingDiagnostics.LoftSectionNotSquare			diagnostic	code modeling.loft-section-not-square; to fill
@@ -4509,7 +4509,7 @@ Kerf.Modeling.ModelingDiagnostics.NotPlanar		not_planar	diagnostic	code modeling
 Kerf.Modeling.ModelingDiagnostics.NotSplit		not_split	diagnostic	code modeling.not-split; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.NothingExported			diagnostic	code modeling.nothing-exported; to fill
 Kerf.Modeling.ModelingDiagnostics.NothingProjected		nothing_projected	diagnostic	code modeling.nothing-projected; b123d derived (verify)
-Kerf.Modeling.ModelingDiagnostics.OffsetFacesOverlap			diagnostic	code modeling.offset-faces-overlap; new in 0.13.0 (lane SWI4, decision 83308)
+Kerf.Modeling.ModelingDiagnostics.OffsetFacesOverlap			diagnostic	code modeling.offset-faces-overlap; new in 0.13.0 (decision 83308)
 Kerf.Modeling.ModelingDiagnostics.OffsetFailed		offset_failed	diagnostic	code modeling.offset-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.PatchCornerOverconstrained			diagnostic	code modeling.patch-corner-overconstrained; to fill
 Kerf.Modeling.ModelingDiagnostics.PatchDegenerate			diagnostic	code modeling.patch-degenerate; to fill
@@ -4566,7 +4566,7 @@ Kerf.Modeling.ModelingDiagnostics.TaperCornerGap		taper_corner_unmet	diagnostic	
 Kerf.Modeling.ModelingDiagnostics.TaperInexact		taper_inexact	diagnostic	code modeling.taper-inexact; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.TaperNotOffset		taper_not_offset	diagnostic	code modeling.taper-not-offset; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.TextFailed		text_failed	diagnostic	code modeling.text-failed; b123d derived (verify)
-Kerf.Modeling.ModelingDiagnostics.ThickenCornerNotJoined			diagnostic	code modeling.thicken-corner-not-joined; new in 0.13.0 (lane SWI4)
+Kerf.Modeling.ModelingDiagnostics.ThickenCornerNotJoined			diagnostic	code modeling.thicken-corner-not-joined; new in 0.13.0
 Kerf.Modeling.ModelingDiagnostics.ThickenFailed		thicken_failed	diagnostic	code modeling.thicken-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.ThickenSideUnclear			diagnostic	code modeling.thicken-side-unclear; new in 0.13.0 (decision 83505)
 Kerf.Modeling.ModelingDiagnostics.ToleranceApplied			diagnostic	code modeling.tolerance-applied; new in 0.13.0 (decision 97803)
@@ -5569,7 +5569,7 @@ Kerf.Offsets.OffsetDiagnostics.CrossesItself			diagnostic	code offset.crosses-it
 Kerf.Offsets.OffsetDiagnostics.FaceLeftOut			diagnostic	code offset.face-left-out; was Kerf.Offsets.OffsetOperations.FaceLeftOut
 Kerf.Offsets.OffsetDiagnostics.FacesMeet			diagnostic	code offset.faces-meet; was Kerf.Offsets.OffsetOperations.FacesMeet
 Kerf.Offsets.OffsetDiagnostics.Failed			diagnostic	code offset.failed; was Kerf.Offsets.OffsetOperations.Failed
-Kerf.Offsets.OffsetDiagnostics.Incomplete			diagnostic	code offset.incomplete; new in 0.13.0 (lane SWI4)
+Kerf.Offsets.OffsetDiagnostics.Incomplete			diagnostic	code offset.incomplete; new in 0.13.0
 Kerf.Offsets.OffsetDiagnostics.InvalidShellCount			diagnostic	R1: new property for the inline code offset.invalid-shell-count
 Kerf.Offsets.OffsetDiagnostics.JoinChanged			diagnostic	code offset.join-changed; was Kerf.Offsets.OffsetOperations.JoinChanged
 Kerf.Offsets.OffsetDiagnostics.JoinRefused			diagnostic	code offset.join-refused; was Kerf.Offsets.OffsetOperations.JoinRefused
@@ -5583,7 +5583,7 @@ Kerf.Offsets.OffsetDiagnostics.NullInput			diagnostic	R1: new property for the i
 Kerf.Offsets.OffsetDiagnostics.NullOffset			diagnostic	R1: new property for the inline code offset.null-offset
 Kerf.Offsets.OffsetDiagnostics.Scaled			diagnostic	code offset.scaled; new in 0.13.0 (decision 99201: a small part's offset retried on a copy scaled by 2^k)
 Kerf.Offsets.OffsetDiagnostics.ShellOpen			diagnostic	code offset.shell-open; was Kerf.Offsets.OffsetOperations.ShellOpen
-Kerf.Offsets.OffsetDiagnostics.ToleranceGrown			diagnostic	code offset.tolerance-grown; new in 0.12.0 (lane BOOLFLOOR)
+Kerf.Offsets.OffsetDiagnostics.ToleranceGrown			diagnostic	code offset.tolerance-grown; new in 0.12.0
 Kerf.Offsets.OffsetDiagnostics.TooLarge			diagnostic	code offset.too-large; was Kerf.Offsets.OffsetOperations.TooLarge
 Kerf.Offsets.OffsetDiagnostics.Unverified			diagnostic	code offset.unverified; was Kerf.Offsets.OffsetOperations.Unverified
 Kerf.Offsets.OffsetDiagnostics.UserBreak			diagnostic	R1: new property for the inline code offset.user-break
@@ -5637,7 +5637,7 @@ Kerf.ResultFailureException.Diagnostics			member	ERR: new (decision 3035)
 Kerf.ResultFailureException.Error			member	ERR: new (decision 3035)
 Kerf.Severity			enum	
 Kerf.Severity.Error			enum-member	
-Kerf.Severity.Info			enum-member	new (Swarf's request 76)
+Kerf.Severity.Info			enum-member	new
 Kerf.Severity.Warning			enum-member	
 Kerf.ShapeWithHistory			type	to fill
 Kerf.ShapeWithHistory.Deconstruct			member	to fill

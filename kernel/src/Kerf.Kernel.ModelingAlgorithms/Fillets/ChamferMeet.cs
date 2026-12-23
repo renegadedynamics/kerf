@@ -481,7 +481,7 @@ internal static partial class ChamferMeet
     /// True if a contact of one of <paramref name="chamfer"/>'s stripes is off its spec's distance by more than twice the
     /// approximation's tolerance and its edge's (<see cref="ContactsOff"/>): what it built there, if it built, isn't the chamfer
     /// asked. Every stripe is looked at, whether ChFi3d smoothed its guide (unit 15U4) or made it C2 by moving it off its edge
-    /// as it does a rational circle's (lane CHP, decision 96902, placeholder).
+    /// as it does a rational circle's (decision 96902).
     /// </summary>
     internal static bool OffItsEdges(Shape shape, MakeChamfer chamfer, EdgeChamfer[] specs, Face[] referenceFaces)
     {

@@ -73,7 +73,7 @@ public readonly record struct AppliedTolerance(double Value, ToleranceTerm Term)
 }
 
 /// <summary>
-/// The rule for one type of operation's default tolerance (the owner's size rule, decision 97801):
+/// The rule for one type of operation's default tolerance (decision 97801):
 /// <c>max(Floor, NumericFactor × extent, min(PartFactor × part size, FeatureFactor × feature size))</c>, where the feature
 /// is what the operation makes (a fillet's radius, a sweep's reach, a patch's loop) and the part what it is made on (the
 /// solid filleted: its box's diagonal), and the extent the largest coordinate of the inputs. No ceiling: a large part gets a
@@ -146,7 +146,7 @@ public sealed record ToleranceRule
 /// loops started from it, until disposed; other callers never see it. Immutable, and safe to share between threads.
 /// </para>
 /// <para>
-/// The scope is an input the call doesn't show. A host that caches results by an operation's arguments (Swarf's evaluator)
+/// The scope is an input the call doesn't show. A host that caches results by an operation's arguments
 /// can't see it: pass explicit tolerances there instead.
 /// </para>
 /// </remarks>

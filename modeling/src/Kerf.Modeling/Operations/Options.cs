@@ -48,8 +48,8 @@ public sealed record ModelExtrudeOptions
     } = DefaultMaxTaperDeviation;
 
     /// <summary>
-    /// The deviation limit a taper is built within unless a caller gives one: 0.05 mm (decision 2934, for the owner's
-    /// ruling). Under K3c's lofts it let through Liberation Sans's D at size 10 and 50 (2e-3 and 1.05e-2 off) and a Bézier
+    /// The deviation limit a taper is built within unless a caller gives one: 0.05 mm (decision 2934). Under K3c's
+    /// lofts it let through Liberation Sans's D at size 10 and 50 (2e-3 and 1.05e-2 off) and a Bézier
     /// arch at 20° (0.02), and refused lofts about half a millimeter off (the letters t, f and P); ruled, each of those is
     /// within 1e-7, so the limit now judges the loft a wire falls back on.
     /// </summary>

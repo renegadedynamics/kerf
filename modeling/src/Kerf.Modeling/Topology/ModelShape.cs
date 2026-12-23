@@ -590,8 +590,8 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
 
     /// <summary>
     /// This object, already moved into place as one of a pattern's copies (<see cref="AsMovedCopy"/>), as a copy made by
-    /// <paramref name="step"/>: its sub-shapes keyed and derived as the move keyed them, so it answers as a moved copy does
-    /// (the owner's image rule, 28 November 2026), and made by the pattern, remembering what it copies.
+    /// <paramref name="step"/>: its sub-shapes keyed and derived as the move keyed them, so it answers as a moved
+    /// copy does, and made by the pattern, remembering what it copies.
     /// </summary>
     internal ModelShape CopiedBy(HistoryStep step)
     {
@@ -816,11 +816,11 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
 
     /// <summary>
     /// The faces of this object that <paramref name="step"/>'s operation made: <paramref name="step"/> being the object it
-    /// made, this object being it or one made from it through any number of later steps (Swarf's request 27).
+    /// made, this object being it or one made from it through any number of later steps.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// A face is credited to the step that made it, not to a Boolean that combined it (the owner, 24 November 2026). A step
+    /// A face is credited to the step that made it, not to a Boolean that combined it. A step
     /// makes what it creates from nothing and what it generates from sub-shapes of another kind (a fillet's faces, from
     /// edges); what a later step keeps or rebuilds stays its maker's, trimmed. A join or an intersection makes only what it
     /// truly creates, whichever operand is which; a cut makes what its tool leaves (a pocket's walls and floor), and the
@@ -875,7 +875,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
 
     /// <summary>
     /// The sub-shapes of <paramref name="maker"/> that <paramref name="subShape"/>, a sub-shape of this object, came from,
-    /// where <paramref name="maker"/>'s step made it (Swarf's request 22): an edge's own edge in the object that made it,
+    /// where <paramref name="maker"/>'s step made it: an edge's own edge in the object that made it,
     /// through every step since, and so which of its ends is which (trace each of its vertices).
     /// </summary>
     /// <param name="subShape">A vertex, edge or face of this object.</param>
@@ -935,8 +935,8 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// carrying it, wherever it might have been derived from the parents. A copy (a move, <c>part.Mirror(plane)</c>, a
     /// pattern's copy, <c>Ops.Mirror</c>'s) is what it copies placed again, never derived from it, and its sub-shapes are
     /// its own: asked of an object holding the copy, they are the copy's; asked of one made before the copy, they are its
-    /// sub-shapes placed again, images of them, so what was made on the copy is found (the owner's image rule, 28 November
-    /// 2026). A piece of a split sub-shape is part of the whole. A face is derived
+    /// sub-shapes placed again, images of them, so what was made on the copy is found. A piece of a split sub-shape
+    /// is part of the whole. A face is derived
     /// from a parent only where that is proved: where a parent asked about might be the one it was made from but isn't
     /// proved to be (it was split after, and the face was made from the whole; or the same object was given twice), the
     /// answer is <see cref="ModelingDiagnostics.DerivationAmbiguous"/>, never one chosen (decision 2759).

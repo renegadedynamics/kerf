@@ -37,7 +37,7 @@ public sealed record SketchSolveOptions
     public bool Diagnose { get; init; } = true;
 
     /// <summary>
-    /// A distance, in millimetres, within which another answer of the sketch is warned of (Swarf's request 24): where the
+    /// A distance, in millimetres, within which another answer of the sketch is warned of: where the
     /// solve can't prove that no second solution of the sketch's equations lies within it (the distance between the two
     /// answers' coordinates), a success carries <c>sketching.other-answer-near</c>, with how far another answer is where
     /// that can be estimated, or says it can't be judged (a point on a spline, an ellipse, a length the distance could bring

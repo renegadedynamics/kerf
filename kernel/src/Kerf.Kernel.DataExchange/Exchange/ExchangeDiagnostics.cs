@@ -141,8 +141,8 @@ public static class ExchangeDiagnostics
     /// <summary>
     /// The warning of a STEP read some of whose edges or vertices came out with tolerances above the read's largest,
     /// <c>read.maxprecision.val</c> (1 mm; Kerf's decision 3380): <c>exchange.tolerance-grown</c>. Where the data's edges
-    /// don't lie on its surfaces (a surface cut short of its face, as Kerf's own writer did before decision 3379, Swarf's
-    /// request 67, or an outside writer does), the read grows the tolerances until they reach, and the shape checks as
+    /// don't lie on its surfaces (a surface cut short of its face, as Kerf's own writer did before decision 3379, or
+    /// an outside writer does), the read grows the tolerances until they reach, and the shape checks as
     /// valid while its edges are that far off it: its volume and boxes may be wrong by as much. It carries
     /// <c>count</c>, the edges and vertices past it, <c>largest</c>, the largest tolerance, and <c>limit</c>, the read's
     /// largest, in millimeters.

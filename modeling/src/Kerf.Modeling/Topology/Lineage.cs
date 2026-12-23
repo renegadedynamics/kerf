@@ -437,8 +437,7 @@ internal enum CreditRule
 
     /// <summary>
     /// Everything is its own, a copy of what it was given (a mirror made as a new object): made by it, remembering what it
-    /// copies. Each copied sub-shape is still what it copies placed again, keyed as a move keys it and derived as it was
-    /// (the owner's image rule, 28 November 2026).
+    /// copies. Each copied sub-shape is still what it copies placed again, keyed as a move keys it and derived as it was.
     /// </summary>
     CopyAll,
 }

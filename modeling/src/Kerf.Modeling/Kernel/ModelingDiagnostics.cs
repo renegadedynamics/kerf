@@ -116,7 +116,7 @@ public static class ModelingDiagnostics
     /// A warning: under <see cref="ModelSweepFrame.Up(Vector3D)"/> the section, placed square to the path where it starts,
     /// tilts off square by more than 1° where the path's slope against the direction changes, so the sweep holds less than
     /// the section's area times the path's length (108.39 against 119.25 on a climbing spline whose end tilts 8.5°):
-    /// <c>modeling.sweep-tilted</c>, with <c>degrees</c> and the point (review 1, S4). And along a
+    /// <c>modeling.sweep-tilted</c>, with <c>degrees</c> and the point. And along a
     /// <see cref="ModelSweepFrame.Rail(IShape1D)"/>, where the rail's point the section faces lies ahead or behind; through
     /// several sections, past the more tilted of the two it lies between (kernel decision 83204).
     /// Also where a flat section starts more than 1° off square to the path under any frame (kernel decision 83502), except a
@@ -924,7 +924,7 @@ public static class ModelingDiagnostics
     /// <summary>
     /// A warning: a tapered extrusion was built, but its sides stray from the taper's by more than Kerf.Modeling's
     /// tolerance, within <see cref="ModelExtrudeOptions.MaxTaperDeviation"/>: <c>modeling.taper-approximate</c>
-    /// (decision 2934, for the owner to confirm). Kerf lofts a profile with free-form sides (and lines and arcs whose draft
+    /// (decision 2934). Kerf lofts a profile with free-form sides (and lines and arcs whose draft
     /// failed) to its outline offset at the far end, and measures the loft's sides against the taper's; how far a maker
     /// accepts within the limit is theirs to decide, so the solid is built and this says how far. Its values:
     /// <c>largest</c>, the largest distance found, in millimetres; <c>mean</c>, that loft's mean; <c>tolerance</c>, the
@@ -1065,7 +1065,7 @@ public static class ModelingDiagnostics
     /// there (a filleted box's corner asked curvature continuous to its fillets: each bends across the other's way);
     /// <c>reason</c> 4, an edge asked curvature continuous meets one that isn't, and that edge's curve bends out of the
     /// face's plane differently from the face along its way, or is asked tangent to another face that twists along its way
-    /// differently from the face (decision 93103, review 1 of lane G2P). Values <c>angle</c> (degrees, between the
+    /// differently from the face (decision 93103). Values <c>angle</c> (degrees, between the
     /// faces' normals, or the edge's way out of the plane; reasons 1 and 2), <c>error</c> (relative, the curvatures'
     /// difference by <c>ContinuityRule</c>; reasons 3 and 4), <c>corner</c> (from 1) and <c>reason</c>; the two edges are its shapes:
     /// <c>modeling.patch-corner-overconstrained</c>.

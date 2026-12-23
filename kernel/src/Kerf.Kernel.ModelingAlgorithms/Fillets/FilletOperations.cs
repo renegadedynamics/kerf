@@ -186,7 +186,7 @@ public enum ChamferMode
     /// face through its two contact lines), checked against the volume of the segments between the arcs and their chords,
     /// integrated, and the area; where the fillet's faces aren't each bounded by two contact lines and two flat end sections (a
     /// chain of edges, a corner, an end that isn't square to the run), it fails, saying which. One distance on each edge: a
-    /// second distance or an angle is refused (lane SC2, decision 90703, placeholder).
+    /// second distance or an angle is refused (decision 90703).
     /// </summary>
     RollingBall,
 }

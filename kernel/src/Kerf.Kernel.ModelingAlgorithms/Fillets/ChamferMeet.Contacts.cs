@@ -40,7 +40,7 @@ internal static partial class ChamferMeet
     /// whole curve); points past the edges' ends (an end nearer than any foot), within twice the chamfer of an open spine's
     /// ends (ChFi3d sets its end sections from the corner's faces) and contacts on a face that isn't one of the edges' own
     /// (carried on onto a tangent face) aren't looked at. ChFi3d keeps the distance from its guide, not the edge
-    /// (<c>BlendFunc_Corde</c>), so a guide off its edge moves the contact by as much (lane CHP, decision 96902, placeholder).
+    /// (<c>BlendFunc_Corde</c>), so a guide off its edge moves the contact by as much (decision 96902).
     /// Returns the error less what's allowed (<see cref="ContactAllowance"/> of the distance and the edge's tolerance), so
     /// positive where off, and null where nothing could be looked at.
     /// </summary>
