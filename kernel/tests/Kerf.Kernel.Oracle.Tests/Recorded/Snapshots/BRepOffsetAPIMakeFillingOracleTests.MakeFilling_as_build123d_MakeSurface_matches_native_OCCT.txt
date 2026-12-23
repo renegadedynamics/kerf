@@ -9,7 +9,7 @@ item	MakeSurface 0
 	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Add index: port 6
 	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Add index: port 7
 	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: outcome: port done
-	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: result: port 182 lines, SHA-256 83D6211C53187591; native 
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: result: port 182 lines, SHA-256 BF089CBDDF589244; native 
 	tape: diverges at step 91, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check A2085960
 	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: G0Error: port 3F1987F0E7EFC958 (9.739311097670589E-05)
 	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: G1Error: port 0000000000000000 (0)
@@ -47,7 +47,7 @@ item	MakeSurface 0
 	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Generated of input 3 sub-shape 0: port 72 lines, SHA-256 B5AD1B0BFD3E8C8C
 	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Generated of input 3 sub-shape 1: port 20 lines, SHA-256 81B6F1A29A5212EA
 	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Generated of input 3 sub-shape 2: port 20 lines, SHA-256 04C78DC9D85C771D
-	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Generated of input 4 sub-shape 0: port 72 lines, SHA-256 E70B4AA5698A5A11
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Generated of input 4 sub-shape 0: port 72 lines, SHA-256 BA584100D0FBA6B2
 	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Generated of input 4 sub-shape 1: port 20 lines, SHA-256 04C78DC9D85C771D
 	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Generated of input 4 sub-shape 2: port 20 lines, SHA-256 082990B94FE9C753
 	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Generated of input 5 sub-shape 0: port 72 lines, SHA-256 376A727F454BFD64
@@ -64,7 +64,7 @@ item	MakeSurface 1
 	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Add index: port 4
 	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Add index: port 5
 	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: outcome: port done
-	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: result: port 146 lines, SHA-256 A92DE30248E62E60; native 
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: result: port 146 lines, SHA-256 476C85A65E9267C8; native 
 	tape: diverges at step 420, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 41196307
 	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: G0Error: port 3EF3CF3619D93AEC (1.8891734376242955E-05)
 	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: G1Error: port 0000000000000000 (0)
@@ -84,24 +84,24 @@ item	MakeSurface 1
 	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: G0Error(5): port 3EE12E599A6B5859 (8.192565315406365E-06)
 	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: G1Error(5): port 0000000000000000 (0)
 	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: G2Error(5): port 0000000000000000 (0)
-	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 0 sub-shape 0: port 72 lines, SHA-256 B34BAD497D6E1A29
-	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 0 sub-shape 1: port 20 lines, SHA-256 AA69A027B1483456
-	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 0 sub-shape 2: port 20 lines, SHA-256 09611D1013958767
-	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 1 sub-shape 0: port 72 lines, SHA-256 F0ABDF9AEABB79DB
-	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 1 sub-shape 1: port 20 lines, SHA-256 09611D1013958767
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 0 sub-shape 0: port 72 lines, SHA-256 86D59C41548CCCF1
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 0 sub-shape 1: port 20 lines, SHA-256 AF7250A33DCE6BE9
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 0 sub-shape 2: port 20 lines, SHA-256 C89DA058EE252C79
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 1 sub-shape 0: port 72 lines, SHA-256 C57F061345B4DC69
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 1 sub-shape 1: port 20 lines, SHA-256 C89DA058EE252C79
 	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 1 sub-shape 2: port 20 lines, SHA-256 3412770D8C2E091A
-	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 2 sub-shape 0: port 72 lines, SHA-256 F624D7CB77D540F2
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 2 sub-shape 0: port 72 lines, SHA-256 BAB9E4FBE766557C
 	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 2 sub-shape 1: port 20 lines, SHA-256 3412770D8C2E091A
-	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 2 sub-shape 2: port 20 lines, SHA-256 E31CC088772E74D4
-	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 3 sub-shape 0: port 72 lines, SHA-256 B70B2703FA1CC6D6
-	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 3 sub-shape 1: port 20 lines, SHA-256 E31CC088772E74D4
-	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 3 sub-shape 2: port 20 lines, SHA-256 E0968CEF2F6668F6
-	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 4 sub-shape 0: port 72 lines, SHA-256 3E20F5C156F8B5AA
-	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 4 sub-shape 1: port 20 lines, SHA-256 E0968CEF2F6668F6
-	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 4 sub-shape 2: port 20 lines, SHA-256 AA69A027B1483456
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 2 sub-shape 2: port 20 lines, SHA-256 6CAF1941BC7E9893
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 3 sub-shape 0: port 72 lines, SHA-256 8E90AA13B9215B25
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 3 sub-shape 1: port 20 lines, SHA-256 6CAF1941BC7E9893
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 3 sub-shape 2: port 20 lines, SHA-256 D0771FA08047BA27
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 4 sub-shape 0: port 72 lines, SHA-256 F3DD4C2B3E7F5BBA
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 4 sub-shape 1: port 20 lines, SHA-256 D0771FA08047BA27
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 4 sub-shape 2: port 20 lines, SHA-256 AF7250A33DCE6BE9
 	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Add index: port 6
 	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: outcome: port done
-	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: result: port 195 lines, SHA-256 FCAC9EFA9834ECD1
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: result: port 195 lines, SHA-256 4586C46D8FB8552D
 	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: G0Error: port 3EF3C4F71CE55075 (1.885356487581242E-05)
 	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: G1Error: port 0000000000000000 (0)
 	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: G2Error: port 0000000000000000 (0)
@@ -120,19 +120,19 @@ item	MakeSurface 1
 	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: G0Error(5): port 3EDA71508F65F5B1 (6.304415583688868E-06)
 	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: G1Error(5): port 0000000000000000 (0)
 	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: G2Error(5): port 0000000000000000 (0)
-	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 0 sub-shape 0: port 109 lines, SHA-256 C712D7C719B47E98
-	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 0 sub-shape 1: port 20 lines, SHA-256 AA69A027B1483456
-	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 0 sub-shape 2: port 20 lines, SHA-256 09611D1013958767
-	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 1 sub-shape 0: port 109 lines, SHA-256 E2799FDD228D6A82
-	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 1 sub-shape 1: port 20 lines, SHA-256 09611D1013958767
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 0 sub-shape 0: port 109 lines, SHA-256 E5DE13683823EDE2
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 0 sub-shape 1: port 20 lines, SHA-256 AF7250A33DCE6BE9
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 0 sub-shape 2: port 20 lines, SHA-256 C89DA058EE252C79
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 1 sub-shape 0: port 109 lines, SHA-256 EE191875DC0C99DF
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 1 sub-shape 1: port 20 lines, SHA-256 C89DA058EE252C79
 	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 1 sub-shape 2: port 20 lines, SHA-256 3412770D8C2E091A
-	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 2 sub-shape 0: port 109 lines, SHA-256 32A2EC0EBAE56F15
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 2 sub-shape 0: port 109 lines, SHA-256 0583387696C6CAFE
 	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 2 sub-shape 1: port 20 lines, SHA-256 3412770D8C2E091A
-	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 2 sub-shape 2: port 20 lines, SHA-256 E31CC088772E74D4
-	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 3 sub-shape 0: port 109 lines, SHA-256 B0F21DCBED900BC3
-	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 3 sub-shape 1: port 20 lines, SHA-256 E31CC088772E74D4
-	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 3 sub-shape 2: port 20 lines, SHA-256 E0968CEF2F6668F6
-	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 4 sub-shape 0: port 109 lines, SHA-256 10C8881812DF51EF
-	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 4 sub-shape 1: port 20 lines, SHA-256 E0968CEF2F6668F6
-	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 4 sub-shape 2: port 20 lines, SHA-256 AA69A027B1483456
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 2 sub-shape 2: port 20 lines, SHA-256 6CAF1941BC7E9893
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 3 sub-shape 0: port 109 lines, SHA-256 6A8D97B03FB821AA
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 3 sub-shape 1: port 20 lines, SHA-256 6CAF1941BC7E9893
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 3 sub-shape 2: port 20 lines, SHA-256 D0771FA08047BA27
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 4 sub-shape 0: port 109 lines, SHA-256 B06F69284AF2F21B
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 4 sub-shape 1: port 20 lines, SHA-256 D0771FA08047BA27
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 4 sub-shape 2: port 20 lines, SHA-256 AF7250A33DCE6BE9
 	tape: its body ends after 11 calls past its divergence; the arguments' running check DD4BD924

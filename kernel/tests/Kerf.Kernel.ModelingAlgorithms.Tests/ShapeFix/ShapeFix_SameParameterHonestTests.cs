@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Engine.Construction.Library;
 using Kerf.Engine.Healing.Analysis;
 using Kerf.Engine.Healing.Fixes;
 using Kerf.Engine.Topology;
@@ -264,5 +265,68 @@ public class ShapeFix_SameParameterHonestTests(ITestOutputHelper output)
         output.WriteLine($"scale {scale} shift {shift}: measured {measured:G9} dense {dense:G9} 23 points {sampled:G6}");
         Assert.InRange(measured, dense * (1 - 1e-6), dense * (1 + 1e-6));
         Assert.True(sampled < dense / 10, "the 23 points step over the tooth (the case's premise)");
+    }
+
+    // Review 4 of lane HMV (decision 99803, finding 3): an edge on a tilted flat patch of cubic splines (10 lines each
+    // way, the plane itself) far from the origin, the height given off it, flagged or not. The measure stated such an
+    // edge by a bound that stands over its distance by the rounding of the points, 5e-14 of the coordinates: at 1e7 an
+    // edge lying on its face went from 1e-7 to 5.2e-7 through BRepLib.SameParameter and FixSameParameter, and from 1e5
+    // an edge within 1e-7 of its face was raised past it. Each keeps its 1e-7
+    [Theory]
+    [InlineData(1e7, 0.0, false)]
+    [InlineData(1e7, 0.0, true)]
+    [InlineData(1e5, 9.7e-8, true)]
+    [InlineData(1e6, 8e-8, true)]
+    [InlineData(1e6, 9e-8, true)]
+    public void Far_from_the_origin_an_edge_within_its_tolerance_keeps_it(double far, double height, bool flagged)
+    {
+        const int lines = 10;
+        double[] knots = [.. Enumerable.Range(0, lines + 1).Select(i => (double)i / lines)];
+        int[] multiplicities = [.. knots.Select((_, i) => i == 0 || i == lines ? 4 : 1)];
+        double At(int i) => Enumerable.Range(1, 3).Sum(j => Math.Clamp(i + j - 3, 0, lines)) / (3.0 * lines);
+        var poles = new NCollection_Array2<Point3D>(1, lines + 3, 1, lines + 3);
+        for (int i = 0; i < lines + 3; i++)
+        {
+            for (int j = 0; j < lines + 3; j++)
+            {
+                poles[i + 1, j + 1] = new Point3D(far + 100 * At(i), far + 100 * At(j), far + 30 * At(i) + 17 * At(j));
+            }
+        }
+        var patch = new BSplineSurface(poles, A(knots), A(knots), A(multiplicities), A(multiplicities), 3, 3, false, false);
+        Point2D a = new(0.03, 0.05), b = new(0.93, 0.87);
+        Point3D Up(Point3D p) => new(p.X, p.Y, p.Z + height);
+        var line = new BSplineCurve3D(A(Up(patch.Value(a.X, a.Y)), Up(patch.Value(b.X, b.Y))), A(0.0, 1.0), A(2, 2), 1);
+        var onPatch = new BSplineCurve2D(A(a, b), A(0.0, 1.0), A(2, 2), 1);
+        Edge Make()
+        {
+            var builder = new BrepBuilder();
+            Face face = new();
+            builder.MakeFace(ref face, patch, 1e-7);
+            Edge edge = new();
+            builder.MakeEdge(ref edge, line, 1e-7);
+            builder.UpdateEdge(edge, onPatch, face, 1e-7);
+            builder.Range(edge, 0, 1);
+            Vertex v1 = new(), v2 = new();
+            builder.MakeVertex(ref v1, line.Value(0), 1e-7);
+            builder.MakeVertex(ref v2, line.Value(1), 1e-7);
+            builder.Add(edge, v1.Oriented(Orientation.Forward));
+            builder.Add(edge, v2.Oriented(Orientation.Reversed));
+            builder.SameRange(edge, true);
+            builder.SameParameter(edge, flagged);
+            return edge;
+        }
+        double dense = Dense(line, onPatch, patch, 0, 1);
+        output.WriteLine($"at {far}, {height} off: dense {dense:R}");
+        Assert.True(dense <= 1e-7);
+
+        Edge fixedEdge = Make();
+        new EdgeFixer().FixSameParameter(fixedEdge, 1e-7);
+        Assert.True(Tool.SameParameter(fixedEdge));
+        Assert.Equal(1e-7, Tool.Tolerance(fixedEdge));
+
+        Edge libraryEdge = Make();
+        BrepLibrary.SameParameter(libraryEdge, 1e-7);
+        Assert.True(Tool.SameParameter(libraryEdge));
+        Assert.Equal(1e-7, Tool.Tolerance(libraryEdge));
     }
 }
