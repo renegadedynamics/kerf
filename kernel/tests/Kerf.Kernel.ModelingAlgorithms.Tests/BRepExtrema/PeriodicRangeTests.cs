@@ -308,4 +308,56 @@ public class PeriodicRangeTests
 
         static double Beside(double t, int side) => side < 0 ? Math.BitDecrement(t) : side > 0 ? Math.BitIncrement(t) : t;
     }
+
+    // The Geom2dGcc oracle's Circ2dTanCen(curve, centre) #40, where OCCT finds no extremum over the moved range and throws. The
+    // range's one extremum is a corner at the seam, the farthest point: a circle through it isn't tangent to the curve, so
+    // there is none, as on the same curve with its knots starting one later, where the range is in the first period
+    [Fact]
+    public void ACornerAtTheSeamOfAMovedRangeIsNoTangency()
+    {
+        Point2D a = new(-1.2426339887281106, 4.9897531582926185), b = new(-7.676841652801652, -5.538876380556671);
+        const double first = 3.977956356936115, second = 5.929148495629966, third = 6.211071164445521, from = 6.102479762743055, to = 7.668484631695566;
+        foreach (double weight in new[] { 1, 0.3 })
+        {
+            var moved = new BSplineCurve2D([a, b], [first, second, third], [1, 1, 1], 1, true, [1, weight]);
+            var unmoved = new BSplineCurve2D([b, a], [second, third, second + (third - first)], [1, 1, 1], 1, true, [weight, 1]);
+            var centre = new Point2D(0.8042485531439301, -7.610770843741843);
+            double[] distances = [.. Enumerable.Range(0, 200001).Select(i => moved.Evaluate(from + (to - from) * i / 200000).DistanceTo(centre))];
+            Assert.Equal(1, Enumerable.Range(1, 199999).Count(i => (distances[i] - distances[i - 1]) * (distances[i + 1] - distances[i]) < 0));
+            Assert.Equal(a.DistanceTo(centre), distances.Max(), 1e-3);
+            // Neither slope of the distance there is nothing
+            Assert.True(moved.Evaluate(third).DistanceTo(centre) - moved.Evaluate(third - 1e-6).DistanceTo(centre) > 1e-6);
+            Assert.True(moved.Evaluate(third).DistanceTo(centre) - moved.Evaluate(third + 1e-6).DistanceTo(centre) > 1e-7);
+            foreach (var curve in new[] { moved, unmoved })
+            {
+                var adaptor = new CurveAdaptor2D(new TrimmedCurve2D(curve, from, to));
+                var extrema = new ExtPC2d(centre, adaptor, from, to, 1e-7);
+                Assert.Equal(1, extrema.ExtCount);
+                Assert.Equal(third, extrema.Point(1).Parameter(), 1e-9);
+                Assert.False(Solve(adaptor, centre).IsDone);
+            }
+        }
+    }
+
+    // And a tangency that is one is found, at the seam too, on a smooth closed curve moved by a third of a period
+    [Fact]
+    public void ACircleTangentAtOrPastTheSeamIsFound()
+    {
+        var curve = Flat(Curve(new Random(83101), 3, false, true));
+        double period = curve.LastParameter - curve.FirstParameter;
+        foreach (double at in new[] { 1.0, 1.1 })
+        {
+            // The centre a little off the curve, along its normal at the touching point
+            double t = curve.FirstParameter + at * period;
+            curve.D1(t, out Point2D on, out Vector2D slope);
+            var centre = on.Translated(new Vector2D(-slope.Y, slope.X) * (0.5 / slope.Magnitude));
+            var solver = Solve(new CurveAdaptor2D(new TrimmedCurve2D(curve, curve.FirstParameter + 0.37 * period, curve.FirstParameter + 1.37 * period)), centre);
+            Assert.True(solver.IsDone);
+            Assert.Equal(0.5, solver.ThisSolution(1).Radius, 1e-9);
+        }
+    }
+
+    private static Kerf.Engine.Construction.Constraints.Circ2dTanCen Solve(CurveAdaptor2D curve, Point2D centre) =>
+        new(new Kerf.Engine.Construction.Constraints.QualifiedCurve(curve, Kerf.Engine.Construction.Constraints.Qualifier.Unqualified),
+            new Kerf.Engine.Geometry.Objects.CartesianPoint2(centre.X, centre.Y), 1e-7);
 }
