@@ -1160,6 +1160,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode NotSplit { get; }
   public static DiagnosticCode NothingExported { get; }
   public static DiagnosticCode NothingProjected { get; }
+  public static DiagnosticCode OffsetFacesOverlap { get; }
   public static DiagnosticCode OffsetFailed { get; }
   public static DiagnosticCode PatchCornerOverconstrained { get; }
   public static DiagnosticCode PatchDegenerate { get; }

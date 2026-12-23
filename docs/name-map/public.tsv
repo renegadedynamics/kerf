@@ -4509,6 +4509,7 @@ Kerf.Modeling.ModelingDiagnostics.NotPlanar		not_planar	diagnostic	code modeling
 Kerf.Modeling.ModelingDiagnostics.NotSplit		not_split	diagnostic	code modeling.not-split; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.NothingExported			diagnostic	code modeling.nothing-exported; to fill
 Kerf.Modeling.ModelingDiagnostics.NothingProjected		nothing_projected	diagnostic	code modeling.nothing-projected; b123d derived (verify)
+Kerf.Modeling.ModelingDiagnostics.OffsetFacesOverlap			diagnostic	code modeling.offset-faces-overlap; to fill
 Kerf.Modeling.ModelingDiagnostics.OffsetFailed		offset_failed	diagnostic	code modeling.offset-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.PatchCornerOverconstrained			diagnostic	code modeling.patch-corner-overconstrained; to fill
 Kerf.Modeling.ModelingDiagnostics.PatchDegenerate			diagnostic	code modeling.patch-degenerate; to fill
