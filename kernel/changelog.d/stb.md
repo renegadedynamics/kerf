@@ -8,6 +8,7 @@
 - **A hole that doesn't touch the seam, in a part turned from a spline or in a stretched sphere, came back from STEP as
   the solid inside the hole**: 2.1 for 631.0, valid and with no diagnostic (decision 83704). Kerf's own files gave it.
 - **Known limits.** Files from other systems in which a closed surface has no seam edge can still be read wrong,
-  mostly on turned and closed spline surfaces, some with no diagnostic. A part with a hole that touches the seam at a
-  single point, or whose file has 2D curves for only some of its edges, can come back with the right volume but
-  `IsValid` false.
+  mostly on turned and closed spline surfaces, some with no diagnostic. So can a few cuts in a ball's wedge or a part
+  turned through less than a full turn, where a file holds 3D curves only or 2D ones for some of its edges (6 of 701
+  random cuts, each wrong before too). A part with a hole that touches the seam at a single point, or whose file has
+  2D curves for only some of its edges, can come back with the right volume but `IsValid` false.

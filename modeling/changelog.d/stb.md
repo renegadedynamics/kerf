@@ -6,5 +6,6 @@
   axis, did so in every orientation, and so did holes in such parts away from the seam. Files from other systems that
   hold only 3D curves could be read wrong in the same way. The files Kerf wrote were right: read them again. **Still
   open:** files from other systems in which a closed surface has no seam edge can be read wrong, mostly stretched
-  spheres and turned parts, and a hole that touches the seam at a single point can read as not valid, its volume
+  spheres and turned parts; so can a few cuts in wedges of a ball and parts turned through less than a full turn,
+  where the file lacks 2D curves; and a hole that touches the seam at a single point can read as not valid, its volume
   right.
