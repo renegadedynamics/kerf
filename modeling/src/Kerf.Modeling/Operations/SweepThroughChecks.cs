@@ -30,9 +30,11 @@ internal static class SweepThroughChecks
 
     /// <summary>
     /// Says where the sweep strays between its sections, how far it runs on past them and how far its rail leans it between
-    /// them. <paramref name="what"/> names what is swept: null for the sections' outlines, "hole 2" for a hole.
+    /// them. <paramref name="what"/> names what is swept: null for the sections' outlines, "hole 2" for a hole. Circles swept
+    /// as given (<paramref name="asGiven"/>), as the sweep of them turned seam to seam failed, swell or thin by their seams'
+    /// turn (kernel decision 83201): by how much is said past 1%, and the larger of the two whatever it is.
     /// </summary>
-    public static void Say(SweepMeasure measure, ModelSweepOptions options, string? what = null)
+    public static void Say(SweepMeasure measure, ModelSweepOptions options, string? what = null, bool asGiven = false)
     {
         string named = what is null ? "The sweep" : $"The sweep's {what}";
         if (measure.Through is not { } through)
@@ -62,9 +64,11 @@ internal static class SweepThroughChecks
         string turned = turning
             ? " The sections are all of one size, but turned to each other in the frame, which turns between them, and it is that turn the sweep strays in. More sections help only if each is turned as the frame turns. Sweep one of them alone, which the frame carries whole, or use ModelSweepFrame.MinimalTwist."
             : " The sections are all of one size, but turned to each other as they were given, and it is that turn the sweep strays in: put more sections between them, each turned part of the way.";
-        Say(named, through, s => s.Swell, s => turning && Alike(s.Swell) ? FrameStrays : Strays, "swells", "larger",
-            _ => oneSize ? turned : turning && through.Spans.Length == 1 ? blends : "");
-        Say(named, through, s => s.Pinch, Limit, "narrows", "smaller", s => oneSize ? turned : Turned(s)
+        string kept = " Its circles were swept with their seams as given, turned to each other, since the sweep of them turned seam to seam failed, and blended so it may swell or thin between them: give the circles with their seams in line, or loft them along the path with ModelLoftOptions.Centerline.";
+        double swell = through.Spans.Select(s => s.Swell.Share).DefaultIfEmpty().Max(), pinch = through.Spans.Select(s => s.Pinch.Share).DefaultIfEmpty().Max();
+        Say(named, through, s => s.Swell, s => asGiven ? swell >= pinch ? -1 : FrameStrays : turning && Alike(s.Swell) ? FrameStrays : Strays, "swells", "larger",
+            _ => asGiven ? kept : oneSize ? turned : turning && through.Spans.Length == 1 ? blends : "");
+        Say(named, through, s => s.Pinch, s => asGiven ? swell < pinch ? -1 : FrameStrays : Limit(s), "narrows", "smaller", s => asGiven ? kept : oneSize ? turned : Turned(s)
             ? $" The two are turned {Number(s.Turn.Degrees)}° to each other {(turning ? "in the frame, which turns between them" : "as they were given")}, and the sweep blends straight from one to the other, which cuts inside the turn: put more sections between them, each turned part of the way{(turning ? ", or use ModelSweepFrame.MinimalTwist" : "")}."
             : turning && through.Spans.Length == 1 ? blends : "");
         if (options.Frame is ModelSweepFrame.RailFrame && what is null && through.LargestLean.Radians > SweepChecks.TiltSaid.Radians)
@@ -97,7 +101,7 @@ internal static class SweepThroughChecks
             $"{named} {does} between {Sections(worst.First, worst.Second)} to {Size(s.Size)} {size} at ({Number(s.Point.X)}, {Number(s.Point.Y)}, {Number(s.Point.Z)}), where they are {Size(s.FirstSize)} and {Size(s.SecondSize)}: {(s.Share * 100).ToString("G3", CultureInfo.InvariantCulture)}% {than} than either{(s.Measure == SweepSize.Area ? " (as the side of a square of its area)" : "")}.{cause}")
             .WithValue("largest", s.Share).WithValue("size", s.Size).WithValue("first-size", s.FirstSize).WithValue("second-size", s.SecondSize)
             .WithValue("span", worst.First).WithValue("next", worst.Second).WithValue("at", s.Abscissa)
-            .WithValue("x", s.Point.X).WithValue("y", s.Point.Y).WithValue("z", s.Point.Z).WithValue("threshold", limit(worst)));
+            .WithValue("x", s.Point.X).WithValue("y", s.Point.Y).WithValue("z", s.Point.Z).WithValue("threshold", Math.Max(0, limit(worst))));
     }
 
     private const string Sharp = " It runs smoothly through every section, so where their sizes change sharply it strays between their neighbors. Put sections between them, or loft them along the path with ModelLoftOptions.Centerline and LoftInterpolation.NoOvershoot.";

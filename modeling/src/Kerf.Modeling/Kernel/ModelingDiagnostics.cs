@@ -142,7 +142,8 @@ public static class ModelingDiagnostics
     /// distance along the path), the point and <c>threshold</c>. Measured on the surface the sweep carries, sampled between
     /// every two of its knots with each peak refined, not proved (kernel decision 83203). Said too of the wall between the outline and a hole, or two
     /// holes, thinner by more than 5% between two sections than at either, <c>size</c> and the rest then the wall's (kernel
-    /// decision 83205).
+    /// decision 83205). Circles swept with their seams as given, since the sweep of them turned seam to seam failed, are held
+    /// to 1%, and always say the larger of the two (kernel decision 83201).
     /// </summary>
     public static DiagnosticCode SweepOvershoot { get; } = new("modeling.sweep-overshoot");
 

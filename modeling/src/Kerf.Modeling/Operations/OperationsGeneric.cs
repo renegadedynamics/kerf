@@ -1798,10 +1798,12 @@ public static partial class Operations
         List<Shape> outlines = [.. sections.Select(s => s.IsVertex() ? s : ((Face)s).OuterWire().ValueOrFailure())];
         var chains = SweepThroughChecks.HoleChains(sections, path, kernel);
         measure ??= Of(outlines);
-        SweepThroughChecks.Say(measure, options);
+        // Circles as given stray by their seams' turn, two or more of them
+        bool AsGiven(IEnumerable<Shape> wires) => kernel.TurnCircles == false && wires.Count(w => !w.IsVertex() && w.Edges().All(e => e.GeometryKind == GeometryKind.Circle)) > 1;
+        SweepThroughChecks.Say(measure, options, asGiven: AsGiven(outlines));
         var holes = chains.Select(c => Of([.. c.Select(w => (Shape)w)])).ToList();
         for (int h = 0; h < holes.Count; h++)
-            SweepThroughChecks.Say(holes[h], options, $"hole {h + 1}");
+            SweepThroughChecks.Say(holes[h], options, $"hole {h + 1}", AsGiven(chains[h].Select(w => (Shape)w)));
         if (chains.Count == 0)
         {
             building = true;

@@ -168,7 +168,9 @@ public sealed record SweepOptions
     /// <summary>
     /// Kerf (decision 83201): whether whole circles among several sections are turned about their own axes, so that each
     /// pairs with the next without a twist that would thin the sweep between them. True turns them, false pairs them as they
-    /// are given, and null, the default, turns them and falls back to them as given where the sweep then fails.
+    /// are given, and null, the default, turns them and falls back to them as given where the sweep then fails. Paired as
+    /// given, circles whose seams stand turned to each other swell or thin between them, by several per cent at worst, and
+    /// nothing says so here: <see cref="SweepThrough.Spans"/>, measured with false, says by how much.
     /// </summary>
     public bool? TurnCircles { get; init; }
 }

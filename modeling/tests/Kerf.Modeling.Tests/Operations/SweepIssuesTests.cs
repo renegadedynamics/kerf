@@ -109,6 +109,22 @@ public class SweepIssuesTests
         Assert.Equal(1.44 * Math.PI * 60 * Math.PI, swept.Value.Shape.Volume, 0.2);
     }
 
+    // Review 3: swept as given they swell and thin by their seams, which was said past 5% only: 855.15 for 852.69
+    [Theory]
+    [InlineData(0.0179, 0.0477, 0.0197, 16.5, 66.84, 68.3, 148.64, 173.69, 232.05, 265.0, 301.07)]
+    [InlineData(0.0817, 0.0088, 0.0122, -10.04, 45.44, 95.12, 137.22, 189.11, 215.37, 271.3, 311.35)]
+    public void Circles_swept_as_given_after_all_say_how_far_they_stray(double from, double swell, double pinch, params double[] seams)
+    {
+        var swept = Through(seams.Select((seam, i) => (IShape)On(Round, (from + i / 8.0) % 1,
+            (Sketch)(Placement.Translation(3 * Math.Cos(Math.PI * i / 4), 3 * Math.Sin(Math.PI * i / 4))
+                * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(seam)) * new Circle(1.2)))), path: Round);
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        var said = swept.Diagnostics.Where(d => d.Code == ModelingDiagnostics.SweepOvershoot).ToList();
+        Assert.All(said, d => Assert.Contains("seams as given", d.Message, StringComparison.Ordinal));
+        Assert.Equal(new[] { swell, pinch }.Count(s => s > 0.01), said.Count);
+        Assert.Equal(Math.Max(swell, pinch), said.Max(d => Value(d, "largest")), 1e-3);
+    }
+
     // A turned circle is the caller's still: its edge made the side
     [Fact]
     public void The_history_of_a_turned_circle_is_kept()
