@@ -47,8 +47,11 @@ internal sealed class OffsetWire
     private bool _isDone;
     private global::Kerf.Geometry.JoinKind _joinType;
     private readonly IndexedMap<Shape, NCollection_List<Shape>> _map = new(EqualityComparer<Shape>.Default);
-    private readonly BisectingLocus _bilo = new();
-    private readonly LinkTopoBilo _link = new();
+    private BisectingLocus _bilo = new();
+    private LinkTopoBilo _link = new();
+    // Kerf: the face given to Init, for a second try with OCCT's half-lines, and whether the medial axis is that try's (decision 83306)
+    private Face _given = new();
+    private bool _hasOcctHalfLines;
     // Not readonly: Perform's finer polylines rewrite a copy, kept only if they work (decision 1980)
     private Dictionary<Shape, Shape> _mapSpine = new(ShapeHasher.Instance);
     // OCCT leaves myCallGen uninitialised until Perform; PerformWithBiLo alone reads it in GeneratedShapes, where an
@@ -268,6 +271,8 @@ internal sealed class OffsetWire
     public void Init(in Face spine, global::Kerf.Geometry.JoinKind Join = Arc, bool isOpenResult = false)
     {
         _isDone = false;
+        _given = spine;
+        _hasOcctHalfLines = false;
         Shape localShape = spine.Oriented(Forward);
         _spine = ShapeCasts.Face(localShape);
         _joinType = Join;
@@ -299,6 +304,8 @@ internal sealed class OffsetWire
         //-----------------------------------------------------
 
         exp.Perform(_workSpine);
+        _bilo = new BisectingLocus();
+        _link = new LinkTopoBilo();
         _bilo.Compute(exp, 1, MedialSide.Left, _joinType, _isOpenResult);
         _link.Perform(exp, _bilo);
     }
@@ -414,6 +421,72 @@ internal sealed class OffsetWire
     /// <exception cref="ConstructionErrorException">A closed result is expected and a parallel wire isn't closed.</exception>
     public void Perform(double offset, double alt = 0.0)
     {
+        if (_hasOcctHalfLines)
+        {
+            Init(_given, _joinType, _isOpenResult);
+        }
+        Exception? refusal = null;
+        try
+        {
+            PerformOnce(offset, alt);
+        }
+        catch (ConstructionErrorException exception)
+        {
+            refusal = exception;
+        }
+        if (refusal is null && _isDone)
+        {
+            return;
+        }
+
+        // Kerf: with mitred joins and curves the medial axis may stand on a half-line turned to the side asked for, which it can fail
+        // on where OCCT's own way it didn't: tried that way too, before the offset is refused for the first try's reason
+        // (decision 83306)
+        if (_joinType == global::Kerf.Geometry.JoinKind.Intersection && !_given.IsDefault && HasCurves(_given))
+        {
+            (string, string)? because = RefusedBecause;
+            try
+            {
+                using (NativeBisectors.HalfLines())
+                {
+                    Init(_given, _joinType, _isOpenResult);
+                    _hasOcctHalfLines = true;
+                    PerformOnce(offset, alt);
+                }
+                if (_isDone && !_shape.IsDefault)
+                {
+                    return;
+                }
+            }
+            catch (Exception exception) when ((Refusal.IsFailure(exception) || exception is NullReferenceException)
+                                                && exception is not ImmutableObjectException)
+            {
+                // Neither way
+            }
+            _shape.Nullify();
+            _isDone = false;
+            RefusedBecause = because;
+        }
+        if (refusal is not null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(refusal);
+        }
+    }
+
+    private static bool HasCurves(in Shape spine)
+    {
+        for (Explorer exp = new(spine, ShapeKind.Edge); exp.More(); exp.Next())
+        {
+            if (Tool.IsGeometric(ShapeCasts.Edge(exp.Current())) && RunsOnAsItsTangent(exp.Current()))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void PerformOnce(double offset, double alt)
+    {
         // Kerf: whether the parallel has been put to KeepsItsDistance and Crossing already (the finer polyline's, when it
         // stands)
         bool keptItsDistance = false;
@@ -452,6 +525,7 @@ internal sealed class OffsetWire
                     done = PerformOnPolylines(badEdges, offset, alt, .001)
                            && (_isOpenResult || AllWiresClosed(_shape))
                            && KeepsItsDistance(_spine, _shape, offset, alt, _joinType, _isOpenResult)
+                           && CornerDeviation(_shape, offset, alt).Deviation <= .001 * Math.Abs(offset)
                            && Missing(_shape, offset, alt, .001) is null
                            && Crossing(_spine, _shape) is null;
                 }
@@ -513,6 +587,18 @@ internal sealed class OffsetWire
             throw new ConstructionErrorException("Offset wire is not at the offset from the spine.");
         }
 
+        // Kerf: nor is a mitred corner of a polyline that stood in for a curve one where the polyline's chord, not the curve's
+        // tangent, meets the other side (decision 83306)
+        if (!keptItsDistance && standIn > 0 && !_shape.IsDefault && CornerDeviation(_shape, offset, alt) is var corner
+            && corner.Deviation > standIn * Math.Abs(offset))
+        {
+            _shape.Nullify();
+            _isDone = false;
+            RefusedBecause = (NotAtDistanceCode, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"The offset in the plane is {corner.Deviation:G3} from the corner where its sides meet, at {Where(corner.At)}."));
+            throw new ConstructionErrorException("Offset wire is not at its corner.");
+        }
+
         // Kerf: nor is a parallel one with a gap in it, which a corner's tolerance hid, or with a side of the spine left
         // out: every point it has may be at its distance all the same (decision 83307)
         if (!keptItsDistance && !_shape.IsDefault && Missing(_shape, offset, alt, standIn) is { } missing)
@@ -537,7 +623,8 @@ internal sealed class OffsetWire
         // measured, for the warning a caller gets until the exact offset replaces it (decision 1980 and this branch's)
         if (standIn > 0 && !_shape.IsDefault)
         {
-            StoodIn = (StandInDeviation(_spine, _shape, alt, offset), standIn * Math.Abs(offset));
+            StoodIn = (Math.Max(StandInDeviation(_spine, _shape, alt, offset), CornerDeviation(_shape, offset, alt).Deviation),
+                standIn * Math.Abs(offset));
         }
     }
 
@@ -1014,18 +1101,9 @@ internal sealed class OffsetWire
             return null;
         }
         // The edges offset: the spine's as cut, or with their polylines, which are the map's
-        List<Edge> sides = [];
-        if (standIn > 0)
-        {
-            sides.AddRange(_map.Keys.Where(static key => key.Type == ShapeKind.Edge).Select(static key => ShapeCasts.Edge(key)));
-        }
-        else
-        {
-            for (Explorer exp = new(_workSpine.Oriented(Forward), ShapeKind.Edge); exp.More(); exp.Next())
-            {
-                sides.Add(ShapeCasts.Edge(exp.Current()));
-            }
-        }
+        List<Edge> sides = standIn > 0
+            ? [.. _map.Keys.Where(static key => key.Type == ShapeKind.Edge).Select(static key => ShapeCasts.Edge(key))]
+            : EdgesOf(_workSpine);
         EdgeDistances? spine = null, parallel = null;
         Vector3D up = alt * new Vector3D(plane.Axis.Direction);
         double past = (1 + PastTheOffset) * distance;
@@ -1059,7 +1137,7 @@ internal sealed class OffsetWire
                 parallel ??= new EdgeDistances(made);
                 double within = (PastTheOffset + 0.005 + 2 * standIn) * distance;
                 if (parallel.Nearest(at + up, out _) > within * within && ClearTo(spine, plane.Value(foot.X, foot.Y), at)
-                    && !(mitres ??= Mitres(sides)).Any(m => m.Holds(new Point2D(foot.X - left * along.Y, foot.Y + left * along.X), (1 + 2 * PastTheOffset) * distance)))
+                    && !(mitres ??= Mitres(sides, distance)).Any(m => m.Holds(new Point2D(foot.X - left * along.Y, foot.Y + left * along.X), (1 + 2 * PastTheOffset) * distance)))
                 {
                     return plane.Value(foot.X, foot.Y);
                 }
@@ -1087,10 +1165,107 @@ internal sealed class OffsetWire
             Vector2D from = point - Corner;
             return from.Dot(In.Way) >= 0 && from.Dot(Out.Way) <= 0 && In.LeftOf(from) <= distance && Out.LeftOf(from) <= distance;
         }
+
+        // Where the two sides' parallels at the distance meet, carried on past the corner: the nearest place to it; null if they don't
+        public Point2D? Meet(double distance)
+        {
+            (Vector2D way, Vector2D on) = (In.Way, Out.Way);
+            Vector2D left = new(-way.Y, way.X), leftOn = new(-on.Y, on.X);
+            List<Vector2D> meets = [];
+            if (In.Radius == 0 && Out.Radius == 0)
+            {
+                meets.Add(distance / (1 + way.Dot(on)) * (left + leftOn));
+            }
+            else if (In.Radius == 0 || Out.Radius == 0)
+            {
+                (Vector2D along, Vector2D start, double radius, Vector2D center) = In.Radius == 0
+                    ? (way, distance * left, Out.Radius, Out.Radius * leftOn) : (on, distance * leftOn, In.Radius, In.Radius * left);
+                double round = Math.Abs(radius) - Math.Sign(radius) * distance;
+                double foot = (center - start).Dot(along), square = round * round - (center - start).Cross(along) * (center - start).Cross(along);
+                if (round > 0 && square >= 0)
+                {
+                    meets.Add(start + (foot - Math.Sqrt(square)) * along);
+                    meets.Add(start + (foot + Math.Sqrt(square)) * along);
+                }
+            }
+            else
+            {
+                Vector2D center = In.Radius * left, between = Out.Radius * leftOn - center;
+                double r = Math.Abs(In.Radius) - Math.Sign(In.Radius) * distance, s = Math.Abs(Out.Radius) - Math.Sign(Out.Radius) * distance;
+                double apart = between.Magnitude, foot = (apart * apart + r * r - s * s) / (2 * apart), square = r * r - foot * foot;
+                if (r > 0 && s > 0 && square >= 0)
+                {
+                    Vector2D to = between.Normalized(), aside = new(-to.Y, to.X);
+                    meets.Add(center + foot * to + Math.Sqrt(square) * aside);
+                    meets.Add(center + foot * to - Math.Sqrt(square) * aside);
+                }
+            }
+            double within = 1e-9 * distance;
+            Point2D? nearest = null;
+            double least = double.MaxValue;
+            foreach (Vector2D meet in meets)
+            {
+                if (meet.Dot(way) >= -within && meet.Dot(on) <= within && meet.Magnitude < least)
+                {
+                    (nearest, least) = (new Point2D(Corner.X + meet.X, Corner.Y + meet.Y), meet.Magnitude);
+                }
+            }
+            return nearest;
+        }
     }
 
-    // The corners a mitre is made at, the parallel being on the left of the sides; none with arcs round the corners
-    private List<Mitre> Mitres(List<Edge> sides)
+    // The furthest the parallel is from a mitred corner it has by right, and where: a corner no nearer any of the spine than the
+    // distance, in sight of the spine's corner, and in no other mitre
+    private (double Deviation, Point3D At) CornerDeviation(in Shape made, double offset, double alt)
+    {
+        double distance = Math.Abs(offset), most = 0;
+        Point3D at = default;
+        if (_joinType != global::Kerf.Geometry.JoinKind.Intersection || _isOpenResult || made.IsDefault
+            || !(distance > global::Kerf.Engine.Foundation.Precision.Confusion()) || Tool.Surface(_workSpine) is not PlaneSurface plane)
+        {
+            return (most, at);
+        }
+        List<Mitre> mitres = Mitres(EdgesOf(_workSpine), distance);
+        EdgeDistances? spine = null, parallel = null;
+        Vector3D up = alt * new Vector3D(plane.Axis.Direction);
+        for (int i = 0; i < mitres.Count; i++)
+        {
+            if (mitres[i].Meet(distance) is not { } corner)
+            {
+                continue;
+            }
+            Point3D point = plane.Value(corner.X, corner.Y);
+            spine ??= new EdgeDistances(_spine);
+            if (spine.Nearest(point, out _) < (1 - 1e-6) * distance * distance
+                || mitres.Where((_, k) => k != i).Any(other => other.Holds(corner, (1 - 1e-6) * distance))
+                || !ClearTo(spine, plane.Value(mitres[i].Corner.X, mitres[i].Corner.Y), point))
+            {
+                continue;
+            }
+            parallel ??= new EdgeDistances(made);
+            double away = Math.Sqrt(parallel.Nearest(point + up, out _));
+            if (away > most)
+            {
+                (most, at) = (away, point + up);
+            }
+        }
+        return (most, at);
+    }
+
+    // The edges of the face, as they run in its wires
+    private static List<Edge> EdgesOf(in Face face)
+    {
+        List<Edge> edges = [];
+        for (Explorer exp = new(face.Oriented(Forward), ShapeKind.Edge); exp.More(); exp.Next())
+        {
+            edges.Add(ShapeCasts.Edge(exp.Current()));
+        }
+        return edges;
+    }
+
+    // The corners a mitre is made at, the parallel being on the left of the sides, and the sides carried on meeting; none with arcs
+    // round the corners
+    private List<Mitre> Mitres(List<Edge> sides, double distance)
     {
         List<Mitre> mitres = [];
         if (_joinType != global::Kerf.Geometry.JoinKind.Intersection)
@@ -1127,7 +1302,8 @@ internal sealed class OffsetWire
         {
             foreach (CornerSide into in comes)
             {
-                mitres.AddRange(goes.Where(on => into.Way.Cross(on.Way) < 0).Select(on => new Mitre(at, into, on)));
+                mitres.AddRange(goes.Where(on => into.Way.Cross(on.Way) < 0).Select(on => new Mitre(at, into, on))
+                    .Where(mitre => mitre.Meet(distance) is not null));
             }
         }
         return mitres;
@@ -1311,6 +1487,10 @@ internal sealed class OffsetWire
         double defl = deflection * Math.Abs(offset);
         NCollection_Sequence<double> parameters = new();
         NCollection_Sequence<Point3D> points = new();
+        // Kerf: the corners a mitre goes round, where the polyline starts or ends along its curve's tangent, as the mitre does
+        // (decision 83306)
+        Point3D[] mitred = Tool.Surface(_workSpine) is PlaneSurface inPlane
+            ? [.. Mitres(EdgesOf(_workSpine), Math.Abs(offset)).Select(m => inPlane.Value(m.Corner.X, m.Corner.Y))] : [];
 
         for (; it.More(); it.Next())
         {
@@ -1325,6 +1505,8 @@ internal sealed class OffsetWire
             CurveAdaptor ac = new(g3d!, f, l);
 
             PerformCurve(parameters, points, ac, defl, f, l, global::Kerf.Engine.Foundation.Precision.Confusion(), 2);
+
+            RunStraightToCorners(points, ac, f, l, Math.Abs(offset), mitred);
 
             int nPnts = points.Length();
             if (nPnts > 2)
@@ -1424,6 +1606,42 @@ internal sealed class OffsetWire
             PerformWithBiLo(_workSpine, offset, _bilo, _link, _joinType, alt);
         }
         return _isDone;
+    }
+
+    // Kerf (decision 83306): a short piece along the curve's tangent at each end of its polyline that is one of the corners, so
+    // that the mitre there runs along the tangent, and not along the polyline's chord. Its other end is within a thousandth of its
+    // length of the curve, or about that; where the curve bends too tightly for that, the polyline is left, and its corner judged as made
+    private static void RunStraightToCorners(NCollection_Sequence<Point3D> points, CurveAdaptor curve, double f, double l, double distance, Point3D[] corners)
+    {
+        for (int k = 0; k < 2; k++)
+        {
+            double u = k == 0 ? f : l;
+            curve.D1(u, out Point3D end, out Vector3D tangent);
+            double speed = tangent.Magnitude;
+            if (!corners.Any(c => c.DistanceTo(end) <= global::Kerf.Engine.Foundation.Precision.Confusion()) || !(speed > global::Kerf.Engine.Foundation.Precision.Confusion()))
+            {
+                continue;
+            }
+            Vector3D along = (k == 0 ? 1 : -1) / speed * tangent;
+            Point3D next = k == 0 ? points[2] : points[points.Length() - 1];
+            for (double length = Math.Min(1e-3 * distance, 0.25 * end.DistanceTo(next)); length > 1e2 * global::Kerf.Engine.Foundation.Precision.Confusion(); length /= 4)
+            {
+                Point3D stop = end + length * along;
+                if ((curve.Value(u + (k == 0 ? 1 : -1) * length / speed) - end).Cross(along).Magnitude > 1e-3 * length)
+                {
+                    continue;
+                }
+                if (k == 0)
+                {
+                    points.InsertAfter(1, stop);
+                }
+                else
+                {
+                    points.InsertBefore(points.Length(), stop);
+                }
+                break;
+            }
+        }
     }
 
     // Whether every wire of the parallel is closed, by its flag (OCCT's check) and by its vertices: the finer polyline
@@ -1983,12 +2201,128 @@ internal sealed class OffsetWire
             }
         }
 
+        CloseGaps();
+
         if (!_isOpenResult)
         {
             FixHoles();
         }
 
         _isDone = true;
+    }
+
+    // Kerf (decision 83306): where two of the parallel's edges end so far apart at their vertex that Missing would refuse it, but no
+    // more than a hundredth of the offset, their curves are run on or cut to where they meet, if they do meet that near
+    private void CloseGaps()
+    {
+        double distance = Math.Abs(_offset), limit = Math.Max(MeetWithin, GapOfTheOffset * distance);
+        Dictionary<Shape, List<(Edge Edge, bool AtFirst)>> ends = new(ShapeHasher.Instance);
+        for (Explorer exp = new(_shape, ShapeKind.Edge); exp.More(); exp.Next())
+        {
+            Edge edge = ShapeCasts.Edge(exp.Current());
+            Exploration.Vertices(edge, out Vertex first, out Vertex last);
+            foreach ((Vertex vertex, bool atFirst) in ((Vertex, bool)[])[(first, true), (last, false)])
+            {
+                if (!vertex.IsDefault && Tool.IsGeometric(edge))
+                {
+                    if (!ends.TryGetValue(vertex, out var here))
+                    {
+                        ends.Add(vertex, here = []);
+                    }
+                    here.Add((edge, atFirst));
+                }
+            }
+        }
+        foreach ((Shape vertex, List<(Edge Edge, bool AtFirst)> here) in ends)
+        {
+            if (here.Count != 2 || here[0].Edge.IsSame(here[1].Edge))
+            {
+                continue;
+            }
+            Curve3D[] curves = new Curve3D[2];
+            double[] at = new double[2], from = new double[2], to = new double[2];
+            for (int k = 0; k < 2; k++)
+            {
+                Curve3D curve = Tool.Curve(here[k].Edge, out Placement place, out from[k], out to[k])!;
+                curves[k] = place.IsIdentity ? curve : (Curve3D)curve.Transformed(place.Transform);
+                at[k] = here[k].AtFirst ? from[k] : to[k];
+            }
+            double gap = curves[0].Value(at[0]).DistanceTo(curves[1].Value(at[1]));
+            double[] asMade = [at[0], at[1]];
+            if (!(gap > limit) || gap > 1e-2 * distance || !(Meet(curves, at, gap) || Touch(curves, at, asMade))
+                || (here[0].AtFirst ? at[0] >= to[0] : at[0] <= from[0]) || (here[1].AtFirst ? at[1] >= to[1] : at[1] <= from[1]))
+            {
+                continue;
+            }
+            BrepBuilder builder = new();
+            for (int k = 0; k < 2; k++)
+            {
+                builder.Range(here[k].Edge, here[k].AtFirst ? at[k] : from[k], here[k].AtFirst ? to[k] : at[k]);
+            }
+            var met = (BrepTVertex)vertex.TShape()!;
+            met.Pnt(curves[0].Value(at[0]).Transformed(vertex.Placement.Transform.Inverted()));
+            met.Tolerance(global::Kerf.Engine.Foundation.Precision.Confusion());
+        }
+
+        // Whether one of the curves' ends is on the other curve, where they run on into one another and Newton's steps have no
+        // crossing to go to: the other is then cut there
+        static bool Touch(Curve3D[] curves, double[] at, double[] asMade)
+        {
+            for (int k = 0; k < 2; k++)
+            {
+                Point3D end = curves[k].Value(asMade[k]);
+                Curve3D other = curves[1 - k];
+                double u = asMade[1 - k];
+                for (int step = 0; step < 10; step++)
+                {
+                    other.D1(u, out Point3D p, out Vector3D d);
+                    u += (end - p).Dot(d) / d.Dot(d);
+                    if (!other.IsPeriodic && !(u >= other.FirstParameter && u <= other.LastParameter))
+                    {
+                        break;
+                    }
+                }
+                if ((other.IsPeriodic || (u >= other.FirstParameter && u <= other.LastParameter))
+                    && other.Value(u).DistanceTo(end) <= global::Kerf.Engine.Foundation.Precision.Confusion())
+                {
+                    (at[k], at[1 - k]) = (asMade[k], u);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // Newton's steps to where two curves of the plane meet, from ends no further apart than the gap: found within their ranges
+        // and not far from there, or not at all
+        static bool Meet(Curve3D[] curves, double[] at, double gap)
+        {
+            Point3D start = curves[0].Value(at[0]);
+            for (int step = 0; step < 20; step++)
+            {
+                curves[0].D1(at[0], out Point3D p, out Vector3D d);
+                curves[1].D1(at[1], out Point3D q, out Vector3D e);
+                Vector3D apart = q - p;
+                if (apart.Magnitude <= 0.1 * global::Kerf.Engine.Foundation.Precision.Confusion())
+                {
+                    return p.DistanceTo(start) <= 100 * gap;
+                }
+                double dd = d.Dot(d), de = d.Dot(e), ee = e.Dot(e), square = dd * ee - de * de;
+                if (!(square > 1e-8 * dd * ee))
+                {
+                    return false;
+                }
+                at[0] += (ee * apart.Dot(d) - de * apart.Dot(e)) / square;
+                at[1] += (de * apart.Dot(d) - dd * apart.Dot(e)) / square;
+                for (int k = 0; k < 2; k++)
+                {
+                    if (!(at[k] >= curves[k].FirstParameter && at[k] <= curves[k].LastParameter) && !curves[k].IsPeriodic)
+                    {
+                        return false;
+                    }
+                }
+            }
+            return false;
+        }
     }
 
     // Kerf (decision 83306): whether an edge's parallel ends where the edge's own does, square to it, so that a mitre past that

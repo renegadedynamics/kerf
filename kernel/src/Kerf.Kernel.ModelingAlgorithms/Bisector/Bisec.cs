@@ -193,7 +193,7 @@ internal sealed class Bisec
                         // Kerf: at a corner the half-line goes to the side asked for, as the half-line of two curves that run
                         // on does above; for one direction OCCT's went to the other, so with mitred joins the medial axis took
                         // the curve for gone, and the offset lost it and a side (decision 83306)
-                        else if (oncurve && !NativeBisectors.IsNative && ny * afirstvector.X - nx * afirstvector.Y < 0)
+                        else if (oncurve && !NativeBisectors.KeepsHalfLines && ny * afirstvector.X - nx * afirstvector.Y < 0)
                         {
                             nx = -nx;
                             ny = -ny;
