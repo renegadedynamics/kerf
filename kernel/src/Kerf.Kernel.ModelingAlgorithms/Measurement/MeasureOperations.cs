@@ -902,11 +902,13 @@ public static class MeasureOperations
         // (faces that meet and don't share their edge do close), the holes themselves are measured (decision 82903)
         if (closure.FreeEdges > 0 && HoldsClosedPart(shape))
         {
-            double holes = closure.HoleSpread(Math.Max(tolerance * total, noise), total);
+            // A caller who asks for less than the default is held to that: there is no figure below it to protect
+            double asked = Math.Max(tolerance, options.Tolerance);
+            double holes = closure.HoleSpread(Math.Max(asked * total, noise), total);
             if (holes > 0)
             {
                 throw new UnconfirmedMeasureException(Diagnostic.Error(MeasurementDiagnostics.AccuracyUnconfirmed, string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                    $"The volume couldn't be confirmed to {tolerance:G3}: the faces don't close ({closure.FreeEdges} edge{(closure.FreeEdges == 1 ? " is" : "s are")} used by one face and not by another, with no other face's edge along them), so they bound no volume; the figure, {props.Mass():G9}, leaves out what closes the holes, up to {holes:G3}.")));
+                    $"The volume couldn't be confirmed to {asked:G3}: the faces don't close ({closure.FreeEdges} edge{(closure.FreeEdges == 1 ? " is" : "s are")} used by one face and not by another, with no other face's edge close enough along them), so they bound no volume; the figure, {props.Mass():G9}, leaves out what closes the holes, up to {holes:G3}.")));
             }
         }
 

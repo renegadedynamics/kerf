@@ -100,4 +100,54 @@ public class SwarfIssues2Issue109Tests
         Assert.Equal(0, MeasureOperations.IntegrateVolume((Shape)Solid.Create([Shell.Create([lids[0], (Face)((Shape)beside).Reversed()])]), null).Value, 1e-9);
         Assert.Equal("measurement.accuracy-unconfirmed", Volume(Solid.Create([Shell.Create([lids[0], beside])])));
     }
+
+    private static Face Copied(Face face, Vector3D by) => (Face)ShapeTransforms.Apply(face, Transform3D.Translation(by)).Shape;
+
+    private static Shape Unsewn(Shape solid, Func<int, Vector3D> by) =>
+        Solid.Create([Shell.Create(solid.Faces().Select((f, i) => Copied(f, by(i))).ToArray())]);
+
+    // Faces a little further apart than their edges' tolerances leave a slit between them, not a hole
+    [Fact]
+    public void A_slit_is_judged_by_its_width()
+    {
+        Part block = new Box(10, 20, 30);
+        foreach (Part part in new[] { block, block.Fillet(block.Edges().Take(1), 2), (Part)new Cone(5, 2, 12) })
+        {
+            double exact = part.Volume;
+            for (int moved = 0; moved < part.Faces().Count; moved++)
+                foreach (double gap in new[] { 1e-6, 5e-6 })
+                {
+                    var figure = MeasureOperations.IntegrateVolume(Unsewn(part.Shape, i => i == moved ? new Vector3D(gap, -gap, gap) * 0.6 : default), null);
+                    Assert.True(figure.IsSuccess, $"face {moved} off by {gap}: {figure.Error?.Message}");
+                    Assert.Equal(1, figure.Value / exact, 1e-6 * 3);
+                }
+        }
+        // Too wide for the figure to be right to 1e-6: refused, by its own size, and a caller who asks for less has the figure
+        Shape box = block.Shape;
+        Shape open = Unsewn(box, i => i == 0 ? box.Faces()[0].NormalAt() * 1e-3 : default);
+        var refused = MeasureOperations.IntegrateVolume(open, null);
+        Assert.False(refused.IsSuccess);
+        double said = double.Parse(refused.Error!.Message.Split("up to ")[1].TrimEnd('.'), System.Globalization.CultureInfo.InvariantCulture);
+        double error = Math.Abs(MeasureOperations.IntegrateVolume(open, new MassOptions { Tolerance = 1e-3 }).Value - 6000);
+        Assert.InRange(said, error, 10 * error);
+        // Not where a face is missing
+        Shape lids = Open(Primitives.Cylinder(4, 10).Value.Shape, f => f.Area < 100);
+        Assert.False(MeasureOperations.IntegrateVolume(lids, new MassOptions { Tolerance = 1e-2 }).IsSuccess);
+        // A long narrow slot without its walls is a hole, though its sides are as near each other as a slit's
+        Part slotted = new Box(100, 100, 10) - (Part)new Box(50, 0.04, 20);
+        Assert.Equal("measurement.accuracy-unconfirmed", Volume(Open(slotted.Shape, f => f.Area > 900)));
+    }
+
+    // The curved edges of faces never sewn: each with its twin, or cut elsewhere on the other face
+    [Fact]
+    public void Curved_faces_never_sewn_keep_their_volume()
+    {
+        Part plate = new Box(50, 50, 10);
+        for (int i = 0; i < 9; i++)
+            plate -= Placement.Translation(-15 + 15 * (i % 3), -15 + 15 * (i / 3), 0) * (Part)new Cylinder(2 + 0.3 * i, 20);
+        Assert.Equal(1, MeasureOperations.IntegrateVolume(Unsewn(plate.Shape, _ => default), null).Value / plate.Volume, 1e-9);
+        // One hole without its wall
+        Face wall = plate.Faces().Where(f => f.Area < 400).MinBy(f => f.Area);
+        Assert.Equal("measurement.accuracy-unconfirmed", Volume(Open(Unsewn(plate.Shape, _ => default), f => Math.Abs(f.Area - wall.Area) > 1e-6)));
+    }
 }

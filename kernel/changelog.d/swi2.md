@@ -9,7 +9,8 @@
 - **A solid whose openings face each other has no volume** (issue 109, decision 82903): a cylinder without its side, a pipe
   without its ends or a box without two opposite faces measured a figure with nothing said, as the openings cancelled in the
   test of decision 3409. `IntegrateVolume` and `Measure(Dimension.Volume)` now fail `measurement.accuracy-unconfirmed`. Faces
-  that meet without sharing their edges still close.
+  that meet without sharing their edges still close, and so do faces a slit apart that is too narrow to matter to the
+  `MassOptions.Tolerance` asked for.
 - **`Moved` and `Located` with a placement that mirrors make a sound solid** (issue 110, decision 82904): a mirrored box
   measured -6000 where its mesh measured 6000. The mirror now goes into the geometry of a shape with faces, as OCCT's
   `BRepBuilderAPI_Transform` puts it, so **such a copy no longer shares geometry with the original** (`SharesGeometryWith`,
