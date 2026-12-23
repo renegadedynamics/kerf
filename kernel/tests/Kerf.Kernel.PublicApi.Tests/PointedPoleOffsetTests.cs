@@ -105,7 +105,7 @@ public class PointedPoleOffsetTests
         // Inside out, offset +0.3 with round joins: a sphere about the crater's apex. Exact on the base, and a failure in review 3
         // (read towards at a quarter); now read away at the apex, exact again
         Shape volcano = Place(Volcano(), place);
-        Assert.Equal(VolcanoVolume, volcano.IntegrateVolume().Value * (place == "reflected" ? -1 : 1), 1e-9 * VolcanoVolume);
+        Assert.Equal(VolcanoVolume, volcano.IntegrateVolume().Value, 1e-9 * VolcanoVolume);
         foreach (var (shape, distance, sign) in new[] { (volcano.Reversed(), 0.3, -1.0), (volcano, -0.3, 1.0) })
         {
             var made = shape.Offset(distance, Round);
