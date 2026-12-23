@@ -551,9 +551,13 @@ internal static partial class ControlledLoft
     /// The halfway stops of a lone rail on a loop without corners (decision 3282, as ruled): the point half way round each
     /// section by arc length from the rail's crossing, joined section to section, where the rail's reach ends.
     /// </summary>
+    /// <remarks>
+    /// To a point from one section (decision 83301) there is no pair to join: the stop is given by <paramref name="alone"/>.
+    /// </remarks>
     private static List<(LoftConnector Connector, Point3D First)> HalfwayStops(List<RailPath> rails, int count, bool closed, Func<int, bool> isTip, int first,
-        List<Section> sections, LoftPairing pairing)
+        List<Section> sections, LoftPairing pairing, out Point3D? alone)
     {
+        alone = null;
         if (rails.Count != 1 || sections.Any(s => s.Open) || sections.Any(s => s.Corners().Any(c => c)))
             return [];
         var rail = rails[0];
@@ -567,6 +571,8 @@ internal static partial class ControlledLoft
             var (piece, t) = section.Locate(c, LoftPairing.ArcLength);
             half[s] = section.Pieces[piece].At(t);
         }
+        if (sections.Count == 1)
+            alone = half[first];
         var stops = new List<(LoftConnector, Point3D)>();
         for (int s = 0; s < (closed ? count : count - 1); s++)
         {

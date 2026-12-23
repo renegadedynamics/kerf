@@ -1102,6 +1102,63 @@ public static partial class Operations
         return wires;
     }
 
+    // Faces of a sketch are offset each by itself, so they can grow into each other, and an outline that closes round a gap (an e's
+    // mouth) leaves the gap a face over the other, both from the same face: kept as they are, and warned of, as the area counts
+    // them more than once (decision 83308). Only faces whose boxes share an inside are intersected, at about a millisecond a
+    // pair, so once an overlap is known only so many more are looked at as the faces are many: the warning is never lost, but
+    // its figures are then the least there is
+    private static void WarnOfOverlaps(List<Shape> faces, List<int> sources)
+    {
+        int most = Math.Max(16, faces.Count / 8);
+        var boxed = faces.Select((f, i) => (Face: f, Source: sources[i], Box: f.Bounds(false)))
+            .Where(f => f.Box is { IsSuccess: true, Value.IsEmpty: false }).Select(f => (f.Face, f.Source, Box: f.Box.Value)).OrderBy(f => f.Box.Minimum.X).ToList();
+        int pairs = 0, gaps = 0, tried = 0;
+        double area = 0, gapArea = 0;
+        bool cutShort = false;
+        var overlapping = new List<Shape>();
+        for (int i = 0; i < boxed.Count && !cutShort; i++)
+            for (int j = i + 1; j < boxed.Count && boxed[j].Box.Minimum.X < boxed[i].Box.Maximum.X; j++)
+            {
+                var (one, other) = (boxed[i], boxed[j]);
+                if (one.Box.Disjoint(other.Box))
+                    continue;
+                if (tried >= most && pairs + gaps > 0)
+                {
+                    cutShort = true;
+                    break;
+                }
+                tried++;
+                if (!Kerf.Booleans.BooleanOperations.Intersect([one.Face], [other.Face]).TryGetValue(out var shared))
+                    continue;
+                double both = shared.Shape.Faces().Sum(f => f.Area);
+                if (!(both > Constants.Tolerance * Constants.Tolerance))
+                    continue;
+                if (one.Source == other.Source)
+                {
+                    gaps++;
+                    gapArea += both;
+                }
+                else
+                {
+                    pairs++;
+                    area += both;
+                }
+                overlapping.AddRange([one.Face, other.Face]);
+            }
+        if (pairs + gaps == 0)
+            return;
+        string least = cutShort ? "at least " : "";
+        var said = new List<string>();
+        if (pairs > 0)
+            said.Add($"{least}{pairs} pair(s) of the faces have grown into each other, sharing {least}{Formatting.Number(area)} mm² added up pair by pair, which the area counts more than once");
+        if (gaps > 0)
+            said.Add($"{least}{gaps} gap(s) that an outline closed round, of {least}{Formatting.Number(gapArea)} mm², are left as faces and not holes, so the area is over by twice that");
+        WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.OffsetFacesOverlap,
+                $"Faces overlap once offset, as each outline is offset by itself: {string.Join("; ", said)}.{(cutShort ? $" Only {tried} pairs were looked at." : "")}")
+            .WithShapes([.. overlapping.Distinct(ShapeComparer<Shape>.Same)])
+            .WithValue("count", pairs).WithValue("area", area).WithValue("gaps", gaps).WithValue("gap-area", gapArea).WithValue("cut-short", cutShort ? 1 : 0));
+    }
+
     // A join the offset can't build is its refusal, said as the kernel's offsets say it, not an exception out of a result (decision 83508)
     private static void ThrowIfTangentJoin(JoinKind join)
     {
@@ -1153,9 +1210,12 @@ public static partial class Operations
         }
 
         var newFaces = new List<Shape>();
+        // For each of them, which of the faces it is from
+        var madeFrom = new List<int>();
         int closedUp = 0;
-        foreach (var face in faces)
+        for (int source = 0; source < faces.Count; source++)
         {
+            var face = faces[source];
             // An outer wire offset inwards may close up (the face goes) or split at a waist (a face for each piece); a hole
             // may close up (it goes) or split (each piece is cut away). Any other failure is the offset's (unit 12S: it was
             // taken for a hole closing up, and the hole silently left out)
@@ -1178,9 +1238,12 @@ public static partial class Operations
                 else
                     newFaces.Add(newFace);
             }
+            madeFrom.AddRange(Enumerable.Repeat(source, newFaces.Count - before));
             if (newFaces.Count == before)
                 closedUp++;
         }
+        if (amount > 0)
+            WarnOfOverlaps(newFaces, madeFrom);
         if (closedUp > 0)
         {
             // Nothing left is a failure, as for a curve; a face of several that closes up is left out, with a warning

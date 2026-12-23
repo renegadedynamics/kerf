@@ -817,6 +817,7 @@ Kerf.Exchange.ExchangeDiagnostics.PrimitiveSkipped			diagnostic	code exchange.pr
 Kerf.Exchange.ExchangeDiagnostics.RootScaled			diagnostic	code exchange.root-scaled; was Kerf.Exchange.Brep.RootScaled
 Kerf.Exchange.ExchangeDiagnostics.SolidNotClosed			diagnostic	code exchange.solid-not-closed; new in 0.13.0 (lane STP)
 Kerf.Exchange.ExchangeDiagnostics.Stopped			diagnostic	R1: new property for the inline code exchange.stopped
+Kerf.Exchange.ExchangeDiagnostics.SurfaceNotClosed			diagnostic	code exchange.surface-not-closed; new in 0.13.0 (lane SWI4)
 Kerf.Exchange.ExchangeDiagnostics.ToleranceGrown			diagnostic	code exchange.tolerance-grown; new in 0.12.0 (lane SW4)
 Kerf.Exchange.ExchangeDiagnostics.ToleranceRaised			diagnostic	code exchange.tolerance-raised; new in 0.13.0 (lane SFX)
 Kerf.Exchange.ExchangeDiagnostics.ToleranceUnderstated			diagnostic	code exchange.tolerance-understated; new in 0.13.0 (lane SFX)
@@ -4474,6 +4475,7 @@ Kerf.Modeling.ModelingDiagnostics.LoftRailStrained			diagnostic	code modeling.lo
 Kerf.Modeling.ModelingDiagnostics.LoftRailUnsettled			diagnostic	code modeling.loft-rail-unsettled; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftRailsCross			diagnostic	code modeling.loft-rails-cross; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftRingTwisted		loft_ring_twisted	diagnostic	code modeling.loft-ring-twisted; b123d derived (verify)
+Kerf.Modeling.ModelingDiagnostics.LoftRingTwistsBack			diagnostic	code modeling.loft-ring-twists-back; new in 0.13.0 (lane SWI4)
 Kerf.Modeling.ModelingDiagnostics.LoftSeamIgnored			diagnostic	code modeling.loft-seam-ignored; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftSectionEdgeOn		loft_section_side_on	diagnostic	code modeling.loft-section-edge-on; b123d derived (verify); was Kerf.Modeling.ModelingDiagnostics.LoftSectionSideOn
 Kerf.Modeling.ModelingDiagnostics.LoftSectionNotSquare			diagnostic	code modeling.loft-section-not-square; to fill
@@ -4507,6 +4509,7 @@ Kerf.Modeling.ModelingDiagnostics.NotPlanar		not_planar	diagnostic	code modeling
 Kerf.Modeling.ModelingDiagnostics.NotSplit		not_split	diagnostic	code modeling.not-split; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.NothingExported			diagnostic	code modeling.nothing-exported; to fill
 Kerf.Modeling.ModelingDiagnostics.NothingProjected		nothing_projected	diagnostic	code modeling.nothing-projected; b123d derived (verify)
+Kerf.Modeling.ModelingDiagnostics.OffsetFacesOverlap			diagnostic	code modeling.offset-faces-overlap; new in 0.13.0 (lane SWI4, decision 83308)
 Kerf.Modeling.ModelingDiagnostics.OffsetFailed		offset_failed	diagnostic	code modeling.offset-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.PatchCornerOverconstrained			diagnostic	code modeling.patch-corner-overconstrained; to fill
 Kerf.Modeling.ModelingDiagnostics.PatchDegenerate			diagnostic	code modeling.patch-degenerate; to fill
@@ -4563,6 +4566,7 @@ Kerf.Modeling.ModelingDiagnostics.TaperCornerGap		taper_corner_unmet	diagnostic	
 Kerf.Modeling.ModelingDiagnostics.TaperInexact		taper_inexact	diagnostic	code modeling.taper-inexact; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.TaperNotOffset		taper_not_offset	diagnostic	code modeling.taper-not-offset; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.TextFailed		text_failed	diagnostic	code modeling.text-failed; b123d derived (verify)
+Kerf.Modeling.ModelingDiagnostics.ThickenCornerNotJoined			diagnostic	code modeling.thicken-corner-not-joined; new in 0.13.0 (lane SWI4)
 Kerf.Modeling.ModelingDiagnostics.ThickenFailed		thicken_failed	diagnostic	code modeling.thicken-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.ThickenSideUnclear			diagnostic	code modeling.thicken-side-unclear; new in 0.13.0 (decision 83505)
 Kerf.Modeling.ModelingDiagnostics.ToleranceApplied			diagnostic	code modeling.tolerance-applied; new in 0.13.0 (decision 97803)
@@ -5565,6 +5569,7 @@ Kerf.Offsets.OffsetDiagnostics.CrossesItself			diagnostic	code offset.crosses-it
 Kerf.Offsets.OffsetDiagnostics.FaceLeftOut			diagnostic	code offset.face-left-out; was Kerf.Offsets.OffsetOperations.FaceLeftOut
 Kerf.Offsets.OffsetDiagnostics.FacesMeet			diagnostic	code offset.faces-meet; was Kerf.Offsets.OffsetOperations.FacesMeet
 Kerf.Offsets.OffsetDiagnostics.Failed			diagnostic	code offset.failed; was Kerf.Offsets.OffsetOperations.Failed
+Kerf.Offsets.OffsetDiagnostics.Incomplete			diagnostic	code offset.incomplete; new in 0.13.0 (lane SWI4)
 Kerf.Offsets.OffsetDiagnostics.InvalidShellCount			diagnostic	R1: new property for the inline code offset.invalid-shell-count
 Kerf.Offsets.OffsetDiagnostics.JoinChanged			diagnostic	code offset.join-changed; was Kerf.Offsets.OffsetOperations.JoinChanged
 Kerf.Offsets.OffsetDiagnostics.JoinRefused			diagnostic	code offset.join-refused; was Kerf.Offsets.OffsetOperations.JoinRefused

@@ -1126,6 +1126,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode LoftRailUnsettled { get; }
   public static DiagnosticCode LoftRailsCross { get; }
   public static DiagnosticCode LoftRingTwisted { get; }
+  public static DiagnosticCode LoftRingTwistsBack { get; }
   public static DiagnosticCode LoftSeamIgnored { get; }
   public static DiagnosticCode LoftSectionEdgeOn { get; }
   public static DiagnosticCode LoftSectionNotSquare { get; }
@@ -1159,6 +1160,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode NotSplit { get; }
   public static DiagnosticCode NothingExported { get; }
   public static DiagnosticCode NothingProjected { get; }
+  public static DiagnosticCode OffsetFacesOverlap { get; }
   public static DiagnosticCode OffsetFailed { get; }
   public static DiagnosticCode PatchCornerOverconstrained { get; }
   public static DiagnosticCode PatchDegenerate { get; }
@@ -1215,6 +1217,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode TaperInexact { get; }
   public static DiagnosticCode TaperNotOffset { get; }
   public static DiagnosticCode TextFailed { get; }
+  public static DiagnosticCode ThickenCornerNotJoined { get; }
   public static DiagnosticCode ThickenFailed { get; }
   public static DiagnosticCode ThickenSideUnclear { get; }
   public static DiagnosticCode ToleranceApplied { get; }

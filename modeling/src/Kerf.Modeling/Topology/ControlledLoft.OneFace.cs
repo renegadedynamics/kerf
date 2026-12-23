@@ -68,7 +68,7 @@ internal static partial class ControlledLoft
             return null;
         var columns = loop.Columns;
         var count = columns.Length;
-        if (count < 1 || loop.C.Connectors.Any(x => !x.IsSeam))
+        if (count < 1 || loop.C.Connectors.Any(x => !x.IsSeam) || loop.C.Marks.Count > 0)
             return null;
         foreach (var section in loop.Sections)
             if (section.Open || section.Corners().Any(x => x) || section.SmoothJoins().Any(x => x))

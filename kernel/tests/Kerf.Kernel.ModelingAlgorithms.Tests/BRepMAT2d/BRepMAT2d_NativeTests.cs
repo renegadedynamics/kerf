@@ -34,6 +34,7 @@ public class BRepMAT2d_NativeTests(ITestOutputHelper theOutput)
         // With 8.0.1's inflections and roots on a sample (decision 2423); without them, the maps below
         using IDisposable aNativeRoots = global::Kerf.Engine.Numerics.NativeSampledRoots.Scope();
         using IDisposable aNativeInflections = global::Kerf.Engine.Geometry.Properties.NativeInflections.Scope();
+        using IDisposable aNativeBisectors = global::Kerf.Engine.Offsets.Bisectors.NativeBisectors.Scope();
         int aNbDiff = 0, aNbIntended = 0;
         foreach (MatRecordings.Case aCase in MatRecordings.Cases)
         {
@@ -70,6 +71,7 @@ public class BRepMAT2d_NativeTests(ITestOutputHelper theOutput)
     [Fact]
     public void The_inflections_move_45_maps_in_their_last_bits()
     {
+        using IDisposable aNativeBisectors = global::Kerf.Engine.Offsets.Bisectors.NativeBisectors.Scope();
         int aNbDiff = 0, aNbOtherGraph = 0;
         foreach (MatRecordings.Case aCase in MatRecordings.Cases)
         {
@@ -90,6 +92,34 @@ public class BRepMAT2d_NativeTests(ITestOutputHelper theOutput)
 
         Assert.Equal(45, aNbDiff);
         Assert.Equal(0, aNbOtherGraph);
+    }
+
+    // Decision 83306: the maps with a half-line standing in for a bisector at a corner of a curve, now to the side asked for.
+    // Turned the other way it met nothing, and an edge could be taken for gone: no map has fewer arcs than native's, and five
+    // have one or more that native's lack
+    [Fact]
+    public void Half_lines_to_the_side_asked_for_keep_arcs_that_maps_lost()
+    {
+        using IDisposable aNativeRoots = global::Kerf.Engine.Numerics.NativeSampledRoots.Scope();
+        using IDisposable aNativeInflections = global::Kerf.Engine.Geometry.Properties.NativeInflections.Scope();
+        int aNbDiff = 0, aNbMore = 0;
+        foreach (MatRecordings.Case aCase in MatRecordings.Cases)
+        {
+            List<string> aPort = MatRecordings.Run(aCase.Input);
+            if (IsOneClosedEdge(aCase, aPort) || aPort.SequenceEqual(aCase.Native))
+            {
+                continue;
+            }
+            aNbDiff++;
+            int aNow = Arcs(aPort), aThen = Arcs(aCase.Native);
+            Assert.True(aNow >= aThen, aCase.Input);
+            aNbMore += aNow > aThen ? 1 : 0;
+        }
+        Assert.Equal(11, aNbDiff);
+        Assert.Equal(5, aNbMore);
+
+        static int Arcs(IEnumerable<string> theMap) =>
+            int.Parse(theMap.First(t => t.StartsWith("g:", StringComparison.Ordinal))[2..].Split(',')[0], System.Globalization.CultureInfo.InvariantCulture);
     }
 
     // Plan 3.2's third level (occt-issues.md, unit 5M's MAT2d_Mat2d::CreateMat row; Kerf unit 10K1, decision 1438): a

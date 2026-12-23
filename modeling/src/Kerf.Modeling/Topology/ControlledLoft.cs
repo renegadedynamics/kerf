@@ -1225,12 +1225,21 @@ internal static partial class ControlledLoft
             foreach (var (connector, rail, tag) in RailConnectors(rails, count, closed, IsTip))
                 if (!sources!.TryAdd(connector, (tag, rail)))
                     sources[connector] = (sources[connector].Tag ?? tag, rail);
-            foreach (var (connector, point) in HalfwayStops(rails, count, closed, IsTip, first, sections, pairing))
+            var stops = HalfwayStops(rails, count, closed, IsTip, first, sections, pairing, out var alone);
+            foreach (var (connector, point) in stops)
             {
                 sources!.TryAdd(connector, (null, null));
                 halfway.Add(point);
             }
+            if (alone is { } stop)
+                halfway.Add(stop);
         }
+        // One section and a point (or a point either side) has no pair of sections, so none of those connectors: the tags'
+        // points, the rails' crossings and the halfway stop cut its faces as marks (decision 83301). Before, a rail that met
+        // the section between its corners was dropped, and reported 0 from the loft
+        List<Point3D>? marks = null;
+        if (k == 1 && sources is not null)
+            marks = [.. options.Tags.Select(tag => TagPointOn(objects, first, tag, sections[0], pairing)), .. rails.Select(rail => rail.Crossings[first]), .. halfway];
         if (sources is { Count: > 0 })
             options = options with { Connectors = [.. options.Connectors, .. sources.Keys] };
         // Counted among the sections with edges, as the pairing counts them
@@ -1245,7 +1254,7 @@ internal static partial class ControlledLoft
             (var onOuter, holeJoins) = RouteConnectors(sections, holes, options, pairing);
             outerOptions = options with { Connectors = [.. onOuter] };
         }
-        var c = Correspond(sections, outerOptions, sourcesHere, first);
+        var c = Correspond(sections, outerOptions, sourcesHere, first, marks);
         var loops = new List<Loop> { new() { Sections = sections, C = c } };
         if (holed)
             foreach (var chain in HoleChains(sections, holes, c, holeJoins, pairing, closed))
@@ -1651,7 +1660,9 @@ internal static partial class ControlledLoft
                         var off = Evaluate(column.Grid, column.Basis, column.VBasis, u, v[s]).S.DistanceTo(curve.PointAt(u));
                         if (!(off <= EdgeTolerance))
                             throw Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
-                                $"The loft's surface strays {off:G3} mm from section {s + 1}, beyond {EdgeTolerance:G1} mm: its sections may lie too close along it."),
+                                $"The loft's surface strays {off:G3} mm from section {s + 1}, beyond {EdgeTolerance:G1} mm: {(rails.Count > 0
+                                    ? $"{(rails.Count == 1 ? "its rail" : "one of its rails")}, {string.Join(" or ", (column.Rails.Count > 0 ? column.Rails.Order() : Enumerable.Range(0, rails.Count)).Select(r => $"rail {r + 1}"))}, can't be followed without leaving the section. Move it, or start it at a corner of the section."
+                                    : "its sections may lie too close along it.")}"),
                                 [("largest", off), ("tolerance", EdgeTolerance)], given[s]);
                     }
             }
@@ -1708,6 +1719,8 @@ internal static partial class ControlledLoft
         // How far the loft strays past its sections between them, proved or measured, and warned of past its rule's share
         // A pair with a tip doesn't twist
         var twists = Twists(sections, c, pairing);
+        if (closed)
+            WarnRingTwist(loops, twists, options, pairing);
         if (tipped)
             twists = [.. Enumerable.Repeat(Kerf.Geometry.Angle.FromDegrees(0), first), .. twists, .. Enumerable.Repeat(Kerf.Geometry.Angle.FromDegrees(0), endTip is null ? 0 : 1)];
         // A hole's columns measured as the outer's, about the outer sections' centers and bends; a tip's row its point
@@ -3442,7 +3455,7 @@ internal static partial class ControlledLoft
             // Off a centerline only: along one, neighbors may face opposite ways (a U-bend), with no mean normal
             var framed = a.CenterlineFrame is not null && b.CenterlineFrame is not null;
             var axis = framed ? default : (a.Normal + b.Normal).Normalized();
-            double sum = 0;
+            var turns = new double[64];
             for (int i = 0; i < 64; i++)
             {
                 var f = c.ToSection(s, (i + 0.5) / 64);
@@ -3453,14 +3466,22 @@ internal static partial class ControlledLoft
                 {
                     var (xa, ya) = (x.Dot(fa.E1), x.Dot(fa.E2));
                     var (xb, yb) = (y.Dot(fb.E1), y.Dot(fb.E2));
-                    sum += Math.Atan2(xa * yb - ya * xb, xa * xb + ya * yb);
+                    turns[i] = Math.Atan2(xa * yb - ya * xb, xa * xb + ya * yb);
                     continue;
                 }
                 x -= axis * x.Dot(axis);
                 y -= axis * y.Dot(axis);
-                sum += Math.Atan2(x.Cross(y).Dot(axis), x.Dot(y));
+                turns[i] = Math.Atan2(x.Cross(y).Dot(axis), x.Dot(y));
             }
-            twists.Add(Kerf.Geometry.Angle.FromDegrees(sum / 64 * 180 / Math.PI));
+            // Partners turned about half a turn have angles either side of ±180°, whose plain mean is near 0: each is
+            // taken the way round nearest their direction's mean (decision 83303). Elsewhere the same sum
+            var about = Math.Atan2(turns.Sum(Math.Sin), turns.Sum(Math.Cos));
+            double sum = 0;
+            foreach (var turn in turns)
+                sum += turn - about > Math.PI ? turn - 2 * Math.PI : turn - about < -Math.PI ? turn + 2 * Math.PI : turn;
+            var mean = sum / 64;
+            mean = mean > Math.PI ? mean - 2 * Math.PI : mean < -Math.PI ? mean + 2 * Math.PI : mean;
+            twists.Add(Kerf.Geometry.Angle.FromDegrees(mean * 180 / Math.PI));
         }
         return twists;
     }
