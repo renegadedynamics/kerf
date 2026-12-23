@@ -4389,6 +4389,7 @@ Kerf.Modeling.ModelingDiagnostics.LoftRailStrained			diagnostic	code modeling.lo
 Kerf.Modeling.ModelingDiagnostics.LoftRailUnsettled			diagnostic	code modeling.loft-rail-unsettled; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftRailsCross			diagnostic	code modeling.loft-rails-cross; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftRingTwisted		loft_ring_twisted	diagnostic	code modeling.loft-ring-twisted; b123d derived (verify)
+Kerf.Modeling.ModelingDiagnostics.LoftRingTwistsBack			diagnostic	code modeling.loft-ring-twists-back; new in 0.13.0 (lane SWI4)
 Kerf.Modeling.ModelingDiagnostics.LoftSeamIgnored			diagnostic	code modeling.loft-seam-ignored; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftSectionEdgeOn		loft_section_side_on	diagnostic	code modeling.loft-section-edge-on; b123d derived (verify); was Kerf.Modeling.ModelingDiagnostics.LoftSectionSideOn
 Kerf.Modeling.ModelingDiagnostics.LoftSectionNotSquare			diagnostic	code modeling.loft-section-not-square; to fill

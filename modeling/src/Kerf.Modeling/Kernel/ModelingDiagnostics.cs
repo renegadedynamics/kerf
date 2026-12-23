@@ -128,6 +128,15 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftRingTwisted { get; } = new("modeling.loft-ring-twisted");
 
     /// <summary>
+    /// A warning: a closed loft's last gap twists back, more than 10° further than its two sections lofted alone would,
+    /// because a ring brings each corner back to the one it started from while its sections turn, over the ring, by one of
+    /// their symmetries: <c>modeling.loft-ring-twists-back</c>, its values <c>section</c> (the gap's first, from 0),
+    /// <c>twist</c> and <c>alone</c> (degrees), its shapes the two sections. Straight sides that twist by θ hold
+    /// (2 + cos θ)/3 of what they would untwisted.
+    /// </summary>
+    public static DiagnosticCode LoftRingTwistsBack { get; } = new("modeling.loft-ring-twists-back");
+
+    /// <summary>
     /// A loft's section lies edge on to the loft's way there, so which way round it runs can't be told:
     /// <c>modeling.loft-section-edge-on</c>, its value <c>section</c> (its place among the sections given, a point among
     /// them counted, from 0; the message counts from 1, as every loft message does), the section its shape.

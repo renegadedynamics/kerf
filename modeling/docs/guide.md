@@ -132,7 +132,11 @@ mirrored or drawn (but for exact mirror-image ties, a square to a square turned 
 the L's notch to land within a hexagon edge), and where the sections' corners differ in number, none moved more than
 0.15 of a turn in place. `CornerPairing = CornerPairing.DrawingOrder` joins them
 as drawn instead, each section from its first vertex and, between sections with as many vertices, vertex to vertex in
-order (smooth joins too, as build123d's loft does: two slots stay slots between). Between the
+order (smooth joins too, as build123d's loft does: two slots stay slots between). A closed loft (`Closed`) pairs each gap
+so in turn, and its last must bring every corner back to the one it started from: where the sections turn on the way round
+by a symmetry of theirs (four squares, each 22.5° further round), the last gap turns back all the others did, and it warns,
+`modeling.loft-ring-twists-back`, with that twist and what the two sections alone would have. Turn the sections so that they
+come round to the first, or loft two open halves and join them. Between the
 joined points the sections are paired by arc length (`LoftPairing.ArcLength`) or by each edge's parameter. `Start` and
 `End` are `SectionCondition.Free`, `SectionCondition.Perpendicular(weight, taper)` (square to the section, or leaning
 off square all round by a take-off or draft angle, `taper`, with an extrusion's sign: positive narrows the loft away

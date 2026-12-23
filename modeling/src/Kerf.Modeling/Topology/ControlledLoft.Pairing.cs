@@ -112,6 +112,12 @@ internal static partial class ControlledLoft
         /// </summary>
         public List<double> Marks { get; init; } = [];
 
+        /// <summary>
+        /// A ring's gap that the seams chosen round it left no choice (decision 83303): the pair back to the section they
+        /// started from; null where the loft is open, or that pair, or the seams, were given or are as drawn.
+        /// </summary>
+        public int? LeftOver { get; init; }
+
         /// <summary>The sections where two points close to one (decision 3286).</summary>
         public HashSet<int> Collapses { get; init; } = [];
 
@@ -183,6 +189,7 @@ internal static partial class ControlledLoft
         var known = new bool[k];
         var seamsGiven = !options.Seams.IsDefaultOrEmpty;
         var drawn = options.CornerPairing == CornerPairing.DrawingOrder;
+        int? leftOver = null;
         // An open section's seam is its start, its direction chosen or given before (decision 3251)
         if (sections[0].Open)
             Array.Fill(known, true);
@@ -217,6 +224,8 @@ internal static partial class ControlledLoft
                 seams[anchor] = at < 0 ? 0 : sections[anchor].VertexCoordinates(pairing)[at];
             }
             known[anchor] = true;
+            if (closed && !drawn && given[(anchor + k - 1) % k].Count == 0)
+                leftOver = (anchor + k - 1) % k;
             // Outwards from the anchor: forwards round a ring, else forwards and then backwards
             var order = new List<(int Target, int From, int Pair, bool Forward)>();
             if (closed)
@@ -358,7 +367,7 @@ internal static partial class ControlledLoft
             anchors[s - 1] = [.. Opened(anchors[s - 1], groups, onA: false)];
             anchors[s] = [.. Opened(anchors[s], groups, onA: true)];
         }
-        var correspondence = new Correspondence { Anchors = anchors, Connectors = reported, Closed = closed, Count = k, Master = collapses.Contains(0) ? k - 1 : 0, Collapses = collapses, Opened = opened,
+        var correspondence = new Correspondence { Anchors = anchors, Connectors = reported, Closed = closed, Count = k, Master = collapses.Contains(0) ? k - 1 : 0, Collapses = collapses, Opened = opened, LeftOver = leftOver,
             Marks = marks is null ? [] : [.. marks.Select(p => sections[0].FractionOf(Resolve(sections[0], new SectionPoint.Near(p), pairing), pairing))] };
 
         // Round a ring, the joins must bring every point of section 0 back to itself, or the faces can't close

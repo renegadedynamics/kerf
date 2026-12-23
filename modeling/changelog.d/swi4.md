@@ -1,3 +1,9 @@
+### New
+
+- **A closed loft that must twist back says so** (kernel decision 83303): `modeling.loft-ring-twists-back`, a warning, where the
+  last gap of a `Closed` loft turns over 10° further than its two sections would alone, with both twists: four squares each
+  22.5° further round twisted back 67.5° in the last gap, which lost a fifth of its volume, and nothing said so. The loft is as it was.
+
 ### Fixed
 
 - **A loft to a point follows a rail wherever it leaves the section** (kernel decision 83301). One that met it between two corners was
