@@ -594,7 +594,8 @@ its ends.
 Between the sections it runs smoothly through them all, so where their sizes change sharply it can swell past the larger
 of two neighbors or narrow below the smaller: discs of 5, 5, 5, 1, 5 and 5 reach 8.4 between the last two. Past 5% that is
 said, with the size and where (`modeling.sweep-overshoot`), and past 1% where a rail's frame turns between two sections
-alike. Put more sections there, or loft them along the path with `ModelLoftOptions.Centerline` and
+alike: sections all of one size that a rail's or an up direction's frame turns between are best swept as one section alone.
+Otherwise put more sections there, or loft them along the path with `ModelLoftOptions.Centerline` and
 `LoftInterpolation.NoOvershoot`.
 
 Round a closed path the sweep runs smoothly from the path's start to its end, but not across them, so sections that differ

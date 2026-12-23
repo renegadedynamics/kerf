@@ -57,9 +57,14 @@ internal static class SweepThroughChecks
         // The frame turns by itself along a rail or about an up direction; in the minimal-twist frame only the sections do
         bool turning = options.Frame is not ModelSweepFrame.MinimalTwistFrame;
         string blends = " The frame turns between the two, and the sweep blends one outline straight into the other as the frame sees it, turned: put more sections between them, or use ModelSweepFrame.MinimalTwist.";
+        // Sections all of one size don't stray by their sizes: only their turn against the frame can make them
+        bool oneSize = through.Spans.All(s => Alike(s.Swell) && Alike(s.Pinch));
+        string turned = turning
+            ? " The sections are all of one size, but turned to each other in the frame, which turns between them, and it is that turn the sweep strays in. More sections help only if each is turned as the frame turns. Sweep one of them alone, which the frame carries whole, or use ModelSweepFrame.MinimalTwist."
+            : " The sections are all of one size, but turned to each other as they were given, and it is that turn the sweep strays in: put more sections between them, each turned part of the way.";
         Say(named, through, s => s.Swell, s => turning && Alike(s.Swell) ? FrameStrays : Strays, "swells", "larger",
-            _ => turning && through.Spans.Length == 1 ? blends : "");
-        Say(named, through, s => s.Pinch, Limit, "narrows", "smaller", s => Turned(s)
+            _ => oneSize ? turned : turning && through.Spans.Length == 1 ? blends : "");
+        Say(named, through, s => s.Pinch, Limit, "narrows", "smaller", s => oneSize ? turned : Turned(s)
             ? $" The two are turned {Number(s.Turn.Degrees)}° to each other {(turning ? "in the frame, which turns between them" : "as they were given")}, and the sweep blends straight from one to the other, which cuts inside the turn: put more sections between them, each turned part of the way{(turning ? ", or use ModelSweepFrame.MinimalTwist" : "")}."
             : turning && through.Spans.Length == 1 ? blends : "");
         if (options.Frame is ModelSweepFrame.RailFrame && what is null && through.LargestLean.Radians > SweepChecks.TiltSaid.Radians)
@@ -89,7 +94,7 @@ internal static class SweepThroughChecks
         if (cause.Length == 0)
             cause = " It runs smoothly through every section, so where their sizes change sharply it strays between their neighbors. Put sections between them, or loft them along the path with ModelLoftOptions.Centerline and LoftInterpolation.NoOvershoot.";
         WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.SweepOvershoot,
-            $"{named} {does} between {Sections(worst)} to {Number(s.Size, "G4")} {size} at ({Number(s.Point.X)}, {Number(s.Point.Y)}, {Number(s.Point.Z)}), where they are {Number(s.FirstSize, "G4")} and {Number(s.SecondSize, "G4")}: {(s.Share * 100).ToString("G3", CultureInfo.InvariantCulture)}% {than} than either{(s.Measure == SweepSize.Area ? " (as the side of a square of its area)" : "")}.{cause}")
+            $"{named} {does} between {Sections(worst)} to {Size(s.Size)} {size} at ({Number(s.Point.X)}, {Number(s.Point.Y)}, {Number(s.Point.Z)}), where they are {Size(s.FirstSize)} and {Size(s.SecondSize)}: {(s.Share * 100).ToString("G3", CultureInfo.InvariantCulture)}% {than} than either{(s.Measure == SweepSize.Area ? " (as the side of a square of its area)" : "")}.{cause}")
             .WithValue("largest", s.Share).WithValue("size", s.Size).WithValue("first-size", s.FirstSize).WithValue("second-size", s.SecondSize)
             .WithValue("span", worst.First).WithValue("next", worst.Second).WithValue("at", s.Abscissa)
             .WithValue("x", s.Point.X).WithValue("y", s.Point.Y).WithValue("z", s.Point.Z).WithValue("threshold", limit(worst)));
@@ -185,6 +190,9 @@ internal static class SweepThroughChecks
     private static Point3D Middle(Wire wire) => Failures.Get(ShapeFactory.FromWire(wire), () => "a section's outline").Center();
 
     private static string Number(double value, string format = "G6") => value.ToString(format, CultureInfo.InvariantCulture);
+
+    // To three figures: a circle's width is read 0.03% short
+    private static string Size(double value) => double.Parse(value.ToString("G3", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture).ToString("G6", CultureInfo.InvariantCulture);
 
     private static ModelingException Refusal(DiagnosticCode code, string message, (string Name, double Value)[] values, params Shape[] shapes)
     {

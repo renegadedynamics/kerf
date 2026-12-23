@@ -260,6 +260,20 @@ public class SweepIssuesTests
         Quiet(Through([Up(0, new Rectangle(8, 8)), Up(30, new Rectangle(8, 8), 30)], Turning(30)));
     }
 
+    // Review 1, M4: a frame that turns against sections all of one size: more of them made it worse
+    [Fact]
+    public void Sections_of_one_size_that_the_frame_turns_say_that_the_turn_strays()
+    {
+        var spring = new Helix(12, 60, 15);
+        var up = ModelSweepFrame.Up(new Vector3D(0, 0, 1));
+        var swept = Through([.. new[] { 0, 0.5, 1 }.Select(t => (IShape)On(spring, t, new Rectangle(2, 3)))], up, spring);
+        var said = Only(swept, "modeling.sweep-overshoot");
+        Assert.Contains("all of one size", said.Message, StringComparison.Ordinal);
+        Assert.Contains("Sweep one of them alone", said.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("sizes change sharply", said.Message, StringComparison.Ordinal);
+        Assert.Equal(6 * spring.Length, Through([On(spring, 0, new Rectangle(2, 3))], up, spring).Value.Shape.Volume, 1e-2);
+    }
+
     // ---- 121: round a closed path ----
 
     [Theory]
