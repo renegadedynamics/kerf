@@ -71,26 +71,21 @@ internal static class KeptClassifiers
         return state;
     }
 
-    // Whether each frozen solid bounds a finite region, asked of it once
+    // Whether each frozen solid's shells are closed with its outside the region at infinity, found once
     private static readonly ConditionalWeakTable<TShape, object> Finite = new();
 
     /// <summary>
     /// Whether <paramref name="solid"/>, none of whose faces is placed with a scale, bounds a finite region, so that no point
-    /// outside its box is inside it (<see cref="SolidExplorer.BoundsFiniteRegion"/>, decision 3425; decision 82451): false for one
-    /// reversed or inside out, or whose shells aren't closed. Read off a flat face on a side of <paramref name="box"/>, the solid's,
-    /// where there is one; else asked of the classifier, of the solid at no placement, which can't change it, and kept with a
-    /// frozen one's <c>TShape</c> as its classifiers are.
+    /// outside its box is inside it (decision 82451, as <see cref="SolidExplorer.BoundsFiniteRegion"/> judges it, decision 3425):
+    /// false for one reversed or inside out, whose shells aren't closed, or whose box, <paramref name="box"/>, is open or past the
+    /// kernel's infinity. Read off a flat face on a side of the box where there is one, else asked of the classifier; kept with a
+    /// frozen solid's <c>TShape</c>, as no placement without a scale changes it.
     /// </summary>
     internal static bool BoundsFiniteRegion(in Shape solid, in Box box)
     {
-        if (solid.Orientation != Orientation.Forward)
+        if (solid.Orientation != Orientation.Forward || box.IsOpen || PastInfinity(box.CornerMin()) || PastInfinity(box.CornerMax()))
         {
             return false;
-        }
-
-        if (FacesOutward(solid, box) is { } outward)
-        {
-            return outward;
         }
 
         TShape? kept = solid.TShape() is { IsFrozen: true } tShape && WorkingOverlay.Current is null ? tShape : null;
@@ -100,44 +95,69 @@ internal static class KeptClassifiers
         }
 
         bool finite, inexact = false;
-        var explorer = new SolidExplorer(solid.Located(new Placement()), fillTree: false);
-        if (InexactFits.IsWatched)
+        if (!IsClosed(solid))
+        {
+            finite = false;
+        }
+        else if (FacesOutward(solid, box) is { } outward)
+        {
+            finite = outward;
+        }
+        else if (InexactFits.IsWatched)
         {
             using InexactFits.Scope fits = InexactFits.Watch();
-            finite = explorer.BoundsFiniteRegion(Kerf.Engine.Foundation.Precision.Confusion());
+            finite = SolidClassifier.InfinitePointState(solid, Kerf.Engine.Foundation.Precision.Confusion()) == Containment.Out;
             inexact = fits.Recorded.Count > 0;
         }
         else
         {
-            finite = explorer.BoundsFiniteRegion(Kerf.Engine.Foundation.Precision.Confusion());
+            finite = SolidClassifier.InfinitePointState(solid, Kerf.Engine.Foundation.Precision.Confusion()) == Containment.Out;
         }
 
-        if (kept is not null && !inexact)
+        // Kept only from a solid placed with no scale, whose faces then have none of their own (IsKnownFinite)
+        if (kept is not null && !inexact && solid.Placement.Transform.ScaleFactor == 1.0)
         {
             Finite.AddOrUpdate(kept, finite);
         }
 
         return finite;
+
+        static bool PastInfinity(in Point3D p)
+        {
+            double at = Kerf.Engine.Foundation.Precision.Infinite();
+            return !(Math.Abs(p.X) < at && Math.Abs(p.Y) < at && Math.Abs(p.Z) < at);
+        }
     }
 
-    // Whether the solid's outside is the region at infinity, read off a flat face all of the solid is on one side of: past that
-    // face is nothing but that region, and the face's normal points to the outside. Null where no such face is found, or a
-    // shell isn't closed. The classifier's own question costs as much as the distance between two boxes apart
-    private static bool? FacesOutward(in Shape solid, in Box box)
-    {
-        if (box.IsOpen)
-        {
-            return null;
-        }
+    /// <summary>
+    /// Whether <see cref="BoundsFiniteRegion"/> has found the solid to bound a finite region, as placed and oriented, with no look
+    /// at its faces: false where it hasn't been asked, or can't be kept.
+    /// </summary>
+    internal static bool IsKnownFinite(in Shape solid) =>
+        solid.Orientation == Orientation.Forward && solid.TShape() is { IsFrozen: true } tShape && WorkingOverlay.Current is null
+        && Finite.TryGetValue(tShape, out object? known) && (bool)known && solid.Placement.Transform.ScaleFactor == 1.0;
 
+    // Whether the solid has a shell, and every one is closed
+    private static bool IsClosed(in Shape solid)
+    {
+        bool any = false;
         for (var shells = new Explorer(solid, ShapeKind.Shell); shells.More(); shells.Next())
         {
+            any = true;
             if (!Tool.IsClosed(shells.Current()))
             {
-                return null;
+                return false;
             }
         }
 
+        return any;
+    }
+
+    // Whether the solid's outside is the region at infinity, read off a flat face all of the solid is on one side of: past that
+    // face is nothing but that region, and the face's normal points to the outside. Null where no such face is found. For
+    // solids of closed shells; the classifier's own question costs more than the rest of a distance to a box far off
+    private static bool? FacesOutward(in Shape solid, in Box box)
+    {
         Point3D low = box.CornerMin(), high = box.CornerMax();
         double slack = 4 * box.GetGap();
         for (var faces = new Explorer(solid, ShapeKind.Face); faces.More(); faces.Next())

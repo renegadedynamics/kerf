@@ -1200,6 +1200,8 @@ internal sealed class DistanceShapeShape
         NCollection_Array1<Box> vertexBoxes = first ? _bv2 : _bv1, faceBoxes = first ? _bf1 : _bf2;
         double confusion = global::Kerf.Engine.Foundation.Precision.Confusion();
         Box all = Union(vertexBoxes, vertices.Count);
+        // Where no vertex is near any face's box, a solid known to be finite needs no box of its own
+        bool apart = Union(faceBoxes, faces.Count).Distance(all) > confusion;
         using var scope = new ProgressScope(range, "Solids within", solids.Count);
         foreach (Shape solid in solids)
         {
@@ -1209,6 +1211,11 @@ internal sealed class DistanceShapeShape
             }
 
             ProgressRange step = scope.Next();
+            if (apart && KeptClassifiers.IsKnownFinite(solid))
+            {
+                continue;
+            }
+
             var box = new Box();
             bool empty = true, boxed = true;
             for (var explorer = new Explorer(solid, ShapeKind.Face); explorer.More(); explorer.Next())
