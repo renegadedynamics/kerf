@@ -13,8 +13,7 @@
 - **Known limits.** Files from other systems in which a closed surface has no seam edge can still be read wrong,
   mostly on turned and closed spline surfaces, some with no diagnostic. So can a few cuts in a ball's wedge or a part
   turned through less than a full turn, where a file holds 3D curves only or 2D ones for some of its edges (6 of 701
-  random cuts, each wrong before too). A part with a hole that touches the seam at a single point, or whose file has
-  2D curves for only some of its edges, can come back with the right volume but `IsValid` false. A very small part cut
+  random cuts, each wrong before too). A part with a hole that touches the seam at a single point can come back with the right volume but `IsValid` false. A very small part cut
   along its seam (0.03 of the size of the others) can come back with a wrong volume (0.0140 for 0.0169) and `IsValid`
   false, with no diagnostic. A spline surface whose ends miss each other at the seam or a pole by 1E-7 to 1E-3 isn't
   taken as closed, and with a hole in it can be read as the inside of the hole with no diagnostic, as before. So can a
