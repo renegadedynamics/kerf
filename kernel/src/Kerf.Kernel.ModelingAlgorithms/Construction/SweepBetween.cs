@@ -27,7 +27,7 @@ internal static class SweepBetween
     private const double Worth = 2e-3;
 
     /// <summary>What the sweep does through its sections; null for one section, or where its sections' law isn't made.</summary>
-    public static SweepThrough? Through(MakePipeShell pipe, LocationLaw location, bool square)
+    public static SweepThrough? Through(MakePipeShell pipe, LocationLaw location, bool square, bool mitered)
     {
         if (pipe.ThroughSections is not var (law, given))
         {
@@ -125,7 +125,7 @@ internal static class SweepBetween
         return new SweepThrough(before, after, spans.MoveToImmutable(), Angle.FromRadians(lean), Origin(location, leanAt))
         {
             Crease = closed ? Crease(location, surface, across, places[0], places[^1], length) : null,
-            Carried = new SweepCarried(surface, [.. places], given, location, square, length),
+            Carried = new SweepCarried(surface, [.. places], given, location, mitered, length),
         };
     }
 

@@ -1,9 +1,10 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using Kerf.Engine.Foundation;
-using Kerf.Engine.Meshing.Tools;
 using Kerf.Engine.Construction.Filling;
+using Kerf.Engine.Meshing.Tools;
 using Kerf.Geometry;
 
 namespace Kerf.Construction;
@@ -13,39 +14,86 @@ namespace Kerf.Construction;
 /// <param name="Places">Where the sections stand along the spine.</param>
 /// <param name="Given">Each one's place among the sections given, or -1.</param>
 /// <param name="Location">The frames.</param>
-/// <param name="Square">Whether the frames keep square to the spine.</param>
+/// <param name="Mitered">Whether the sweep is carried straight on past the spine's corners, to be cut where its legs meet.</param>
 /// <param name="Length">The spine's length.</param>
-internal sealed record SweepCarried(BSplineSurface Surface, IReadOnlyList<double> Places, int[] Given, LocationLaw Location, bool Square, double Length)
+internal sealed record SweepCarried(BSplineSurface Surface, IReadOnlyList<double> Places, int[] Given, LocationLaw Location, bool Mitered, double Length)
 {
-    /// <summary>The parameters its outlines are read at.</summary>
-    internal double[]? Across { get; set; }
+    private readonly Lazy<SweepWallTrack?> _track = new(() => SweepWallPatch.Pieces(Surface));
 
-    /// <summary>Its outlines read so far, by the place along the spine.</summary>
-    internal Dictionary<double, SweepWallBetween.Outline> Outlines { get; } = [];
+    /// <summary>The surface in Bezier pieces; null where its first section lies in no plane.</summary>
+    internal SweepWallTrack? Track => _track.Value;
+}
+
+/// <summary>A carried surface in Bezier pieces, over each of its spans along the spine, in the plane its outlines lie in.</summary>
+/// <param name="Pieces">The pieces across the outline, for each span.</param>
+/// <param name="Knots">Where the spans start and end.</param>
+/// <param name="Normal">The plane's normal, and <paramref name="X"/> and <paramref name="Y"/> its axes.</param>
+/// <param name="X">The first axis.</param>
+/// <param name="Y">The second.</param>
+/// <param name="Level">How far along the normal the plane lies.</param>
+/// <param name="Off">The furthest a pole lies off it.</param>
+/// <param name="Extent">The furthest a pole lies from the spine.</param>
+internal sealed record SweepWallTrack(SweepWallPatch[][] Pieces, double[] Knots, Vector3D Normal, Vector3D X, Vector3D Y, double Level, double Off, double Extent)
+{
+    private readonly ConcurrentDictionary<(double, double, int), SweepWallPatch[]> _stretches = new();
+
+    /// <summary>The fastest a pole moves along the spine.</summary>
+    internal double Speed { get; } = Pieces.Max(static span => span.Max(static p => p.Speed));
+
+    /// <summary>The poles along the spine of each piece.</summary>
+    internal int Columns => Pieces[0][0].Columns;
+
+    /// <summary>The pieces over a stretch within one span, or past the ends, where the end spans run on; with as many poles
+    /// along it as another's, <paramref name="columns"/>, where that has more.</summary>
+    internal SweepWallPatch[] Over(double from, double to, int columns = 0) => _stretches.GetOrAdd((from, to, columns), at =>
+    {
+        double middle = (at.Item1 + at.Item2) / 2;
+        int span = 0;
+        while (span + 1 < Pieces.Length && Knots[span + 1] <= middle)
+        {
+            span++;
+        }
+
+        return [.. Pieces[span].Select(p => p.Restricted(at.Item1, at.Item2).Raised(at.Item3))];
+    });
+
+    /// <summary>The furthest a point of the outline lies from the spine at one place.</summary>
+    internal double Reach(double v) => Over(v, v).Max(static p => Math.Max(Math.Max(Math.Abs(p.Left), Math.Abs(p.Right)), Math.Max(Math.Abs(p.Low), Math.Abs(p.High)))) * Math.Sqrt(2);
 }
 
 /// <summary>
 /// Kerf (decision 83205): the wall between what two sweeps along one spine in one frame carry, an outline and a hole in it, or
 /// two holes. At one place along the spine both outlines lie in one plane of the frame, and a sweep proved not to fold holds
-/// each of that plane's points once, so sweeps whose outlines keep apart in every such plane keep apart in space.
+/// each of that plane's points once, so sweeps whose outlines keep apart in every such plane keep apart in space. That they do
+/// is proved, not sampled: each two of their Bezier pieces are parted by a line all along the stretch they share, or halved,
+/// across the outline or along the spine, until they are.
 /// </summary>
 internal static class SweepWallBetween
 {
-    private const int Along = 8;
-    private const int GoldenSteps = 20;
+    // A wall isn't followed further where it is proved to keep this share of the thinner end's, less than any caller says,
+    // or this share of the thinnest found
+    private const double Kept = 0.96;
+    private const double Told = 0.995;
 
-    // A wall thinner than both its sections' by less than this share isn't refined
-    private const double Worth = 2e-3;
+    // Two outlines nearer than this share of their reach meet
+    private const double Meeting = 1e-9;
+
+    // The furthest off one plane two outlines may lie, by their reach; and how many times over what they do is taken off
+    private const double Plane = 1e-7;
+    private const double PlaneMargin = 10;
+
+    // The pairs of pieces tried before giving up a proof: about 0.1 s
+    private const int Most = 400_000;
 
     /// <summary>The walls between two, or a failure where they can't be compared or the spine can't be measured.</summary>
     public static Result<SweepWalls> Between(SweepCarried? a, SweepCarried? b)
     {
         try
         {
-            return a is not null && b is not null && Walls(a, b) is { } walls
-                ? Result<SweepWalls>.Success(walls)
-                : Result<SweepWalls>.Failure(Diagnostic.Error(ConstructionDiagnostics.SweepFailed,
-                    "The two sweeps can't be compared: their sections are open, or stand at different places along the spine."));
+            string? why = a is null || b is null ? "one of them has open sections" : Differ(a, b);
+            return why is null
+                ? Result<SweepWalls>.Success(Walls(a!, a!.Track!, b!.Track!))
+                : Result<SweepWalls>.Failure(Diagnostic.Error(ConstructionDiagnostics.SweepFailed, $"The two sweeps can't be compared along the path: {why}."));
         }
         catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {
@@ -53,379 +101,389 @@ internal static class SweepWallBetween
         }
     }
 
-    private static SweepWalls? Walls(SweepCarried a, SweepCarried b)
+    private static string? Differ(SweepCarried a, SweepCarried b)
     {
         if (a.Places.Count != b.Places.Count || Math.Abs(a.Length - b.Length) > 1e-6 * a.Length
             || a.Places.Zip(b.Places).Any(p => Math.Abs(p.First - p.Second) > 1e-6 * a.Length))
         {
-            return null;
+            return "their sections stand at different places along it";
         }
 
-        double length = a.Length;
-        // The laws keep what they last evaluated, and the outlines at the places every wall is sampled at are kept for the next
-        lock (a.Location)
-        {
-            double[] acrossA = a.Across ??= SweepBetween.Samples(a.Surface), acrossB = b.Across ??= SweepBetween.Samples(b.Surface);
-            double offPlane = 0;
-            Relation? relation = null;
-            double Gap(double v, bool keep)
-            {
-                Vector3D along = a.Square ? new Vector3D(0, 0, 1) : SweepBetween.LocalTangent(a.Location, v);
-                var (first, second) = (At(a, acrossA), At(b, acrossB));
-                offPlane = Math.Max(offPlane, first.OffPlane(second));
-                relation ??= first.Holds(second) ? Relation.Holds : second.Holds(first) ? Relation.Held : Relation.Apart;
-                return first.Gap(second, relation.Value);
-
-                Outline At(SweepCarried swept, double[] across)
-                {
-                    lock (swept.Outlines)
-                    {
-                        if (swept.Outlines.TryGetValue(v, out Outline? made))
-                        {
-                            return made;
-                        }
-
-                        made = new Outline(swept.Surface, across, v, along);
-                        if (keep)
-                        {
-                            swept.Outlines[v] = made;
-                        }
-
-                        return made;
-                    }
-                }
-            }
-
-            double least = double.PositiveInfinity, leastAt = 0;
-            double[] knots = [.. a.Surface.VKnots.Concat(b.Surface.VKnots).Order()];
-            // The least gap from one place to another, and where, with the gaps at the two
-            (double Least, double At, double First, double Last) Between(double from, double to)
-            {
-                var at = new List<double>();
-                double start = from;
-                foreach (double k in knots.Where(k => k > from && k < to).Append(to))
-                {
-                    if (k - start > 1e-9 * length)
-                    {
-                        for (int i = 0; i < Along; i++)
-                        {
-                            at.Add(start + (k - start) * i / Along);
-                        }
-
-                        start = k;
-                    }
-                }
-
-                at.Add(to);
-                double[] gaps = [.. at.Select(v => Gap(v, true))];
-                double ends = Math.Min(gaps[0], gaps[^1]);
-                var (found, where) = gaps[0] <= gaps[^1] ? (gaps[0], from) : (gaps[^1], to);
-                for (int i = 1; i + 1 < gaps.Length; i++)
-                {
-                    if (gaps[i] < found)
-                    {
-                        (found, where) = (gaps[i], at[i]);
-                    }
-
-                    if (gaps[i] <= gaps[i - 1] && gaps[i] <= gaps[i + 1] && gaps[i] < ends * (1 - Worth))
-                    {
-                        var (value, place) = SweepBetween.Golden(v => -Gap(v, false), at[i - 1], at[i + 1], GoldenSteps);
-                        if (-value < found)
-                        {
-                            (found, where) = (-value, place);
-                        }
-                    }
-                }
-
-                if (found < least)
-                {
-                    (least, leastAt) = (found, where);
-                }
-
-                return (found, where, gaps[0], gaps[^1]);
-            }
-
-            var spans = ImmutableArray.CreateBuilder<SweepWall>(a.Places.Count - 1);
-            for (int k = 0; k + 1 < a.Places.Count; k++)
-            {
-                var (found, at, first, last) = Between(a.Places[k], a.Places[k + 1]);
-                double thinner = Math.Min(first, last);
-                double share = thinner > 0 ? Math.Max(0, 1 - found / thinner) : 0;
-                spans.Add(new SweepWall(a.Given[k], a.Given[k + 1], share, found, first, last, at, SweepBetween.Origin(a.Location, at)));
-            }
-
-            // Where the sweep runs on past its sections
-            if (a.Places[0] > 1e-9 * length)
-            {
-                Between(0, a.Places[0]);
-            }
-
-            if (length - a.Places[^1] > 1e-9 * length)
-            {
-                Between(a.Places[^1], length);
-            }
-
-            return new SweepWalls(least, leastAt, SweepBetween.Origin(a.Location, leastAt), offPlane, spans.MoveToImmutable());
-        }
+        return a.Track is not { } one || b.Track is not { } other || Off(one, other) > Plane * Math.Max(one.Extent, other.Extent)
+            ? "their sections don't lie in one plane of the frame that carries them" : null;
     }
 
-    internal enum Relation
-    {
-        Holds,
-        Held,
-        Apart,
-    }
+    // How far off one plane the two lie, or their planes' axes apart
+    private static double Off(SweepWallTrack a, SweepWallTrack b) =>
+        a.Off + b.Off + Math.Abs(a.Level - b.Level) + ((a.X - b.X).Magnitude + (a.Y - b.Y).Magnitude + (a.Normal - b.Normal).Magnitude) * Math.Max(a.Extent, b.Extent);
 
-    // One sweep's outline at a place along the spine
-    internal sealed class Outline
+    private static SweepWalls Walls(SweepCarried carried, SweepWallTrack a, SweepWallTrack b)
     {
-        private const int Block = 8;
-        private readonly BSplineCurve3D _curve;
-        private readonly double[] _across;
-        private readonly double _end;
-        private readonly Point3D[] _points;
-        private readonly (double X, double Y)[] _flat;
-        private readonly (double Left, double Right, double Low, double High)[] _boxes;
-        private readonly Vector3D _x, _y, _normal;
-
-        public Outline(BSplineSurface surface, double[] across, double v, Vector3D along)
+        Cancellation.ThrowIfRequested();
+        double length = carried.Length, meeting = Meeting * Math.Max(a.Extent, b.Extent);
+        IReadOnlyList<double> places = carried.Places;
+        double[] knots = [.. a.Knots.Concat(b.Knots).Concat(places).Distinct().Order()];
+        // Sections alike are carried at a lower degree than others
+        int left = Most, columns = Math.Max(a.Columns, b.Columns);
+        SweepWallPatch[] One(double from, double to) => a.Over(from, to, columns);
+        SweepWallPatch[] Other(double from, double to) => b.Over(from, to, columns);
+        double least = double.PositiveInfinity, leastAt = places[0], proved = double.PositiveInfinity;
+        double[] at = [.. places.Select(v => Search([(One(v, v), Other(v, v))], double.PositiveInfinity).Found)];
+        var spans = ImmutableArray.CreateBuilder<SweepWall>(places.Count - 1);
+        for (int k = 0; k + 1 < places.Count; k++)
         {
-            _x = Math.Abs(along.X) < 0.9 ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0);
-            _x = (_x - along * _x.Dot(along)).Normalized();
-            _y = along.Cross(_x);
-            _curve = (BSplineCurve3D)surface.VIsoCurve(v);
-            _across = across;
-            _points = [.. across.Select(u => _curve.Value(u))];
-            _flat = [.. _points.Select(Flat)];
-            _boxes = Boxes();
-            for (int i = 1; i + 1 < _points.Length; i++)
+            double thinner = Math.Min(at[k], at[k + 1]);
+            var (found, where) = Between(places[k], places[k + 1], thinner);
+            if (found >= thinner)
             {
-                _normal += new Vector3D(_points[0], _points[i]).Cross(new Vector3D(_points[0], _points[i + 1]));
+                (found, where) = (thinner, at[k] <= at[k + 1] ? places[k] : places[k + 1]);
             }
 
-            // How far the curve bulges past the chords: across each sample inside one span, an eighth of the second difference
-            // over the double step, taken twice over
-            double[] knots = [.. _curve.Knots];
-            _end = knots[^1];
-            for (int i = 1; i + 1 < across.Length; i++)
-            {
-                if (Array.BinarySearch(knots, across[i]) < 0)
-                {
-                    Vector3D bend = new Vector3D(_points[i], _points[i - 1]) + new Vector3D(_points[i], _points[i + 1]);
-                    Bulge = Math.Max(Bulge, bend.Magnitude / 4);
-                }
-            }
+            spans.Add(new SweepWall(carried.Given[k], carried.Given[k + 1], thinner > 0 ? Math.Clamp(1 - found / thinner, 0, 1) : 0, found, at[k], at[k + 1],
+                                    where, Origin(where)));
         }
 
-        public double Bulge { get; }
-
-        // The furthest either outline's points lie off one plane, this one's
-        public double OffPlane(Outline other)
+        // Where the sweep runs on past its sections
+        if (places[0] > 0)
         {
-            if (!(_normal.Magnitude > 0))
-            {
-                return double.PositiveInfinity;
-            }
-
-            Vector3D n = _normal.Normalized();
-            return _points.Concat(other._points).Max(p => Math.Abs(new Vector3D(_points[0], p).Dot(n)));
+            Between(0, places[0], at[0]);
         }
 
-        public bool Holds(Outline other) => Away(other.Furthest(this)).Inside;
-
-        /// <summary>The gap between the two, as they stood where they were first met: less than 0, by how far one goes past
-        /// the other, where they cross.</summary>
-        public double Gap(Outline other, Relation relation)
+        if (length > places[^1])
         {
-            double least = double.PositiveInfinity;
-            double u = 0, w = 0;
-            One(this, other, relation == Relation.Held, false);
-            One(other, this, relation == Relation.Holds, true);
-            double chords = Bulge + other.Bulge;
-            if (least < -chords)
+            Between(places[^1], length, at[^1]);
+        }
+
+        foreach (var (v, end, tangent, steady) in carried.Mitered ? Legs(carried.Location) : [])
+        {
+            Carried(v, end, tangent, steady);
+        }
+
+        // Of outlines not quite in one plane the one moves on while the other comes to its height
+        proved -= PlaneMargin * Off(a, b) * (1 + a.Speed + b.Speed);
+        if (least <= 0)
+        {
+            (least, leastAt) = Deepest();
+            proved = least;
+        }
+
+        return new SweepWalls(least, proved, leastAt, Origin(leastAt), spans.MoveToImmutable());
+
+        (double Found, double At) Between(double from, double to, double thinner)
+        {
+            var stretches = new List<(SweepWallPatch[], SweepWallPatch[])>();
+            double start = from;
+            foreach (double k in knots.Where(k => k > from && k < to).Append(to))
             {
-                return least;
+                stretches.Add((One(start, k), Other(start, k)));
+                start = k;
             }
 
-            if (chords < 1e-3 * least)
+            var (found, where) = Search(stretches, thinner);
+            if (found < least)
             {
-                return least;
+                (least, leastAt) = (found, where);
             }
 
-            // The nearest two points themselves; a gap within the chords' own error takes its side from the curves there
-            double gap = Nearest(other, ref u, ref w, out bool right);
-            return least > chords || right ? gap : -gap;
+            return (found, where);
+        }
 
-            void One(Outline from, Outline to, bool inside, bool swap)
+        // Past a corner the sweep's leg is carried straight on, to where the inside of the miter ends
+        void Carried(double v, bool end, double tangent, bool steady)
+        {
+            double beside = end ? knots.LastOrDefault(k => k < v, 0) : knots.FirstOrDefault(k => k > v, length);
+            SweepWallPatch[] one = end ? One(beside, v) : One(v, beside), other = end ? Other(beside, v) : Other(v, beside);
+            double speed = Math.Max(one.Max(static p => p.Speed), other.Max(static p => p.Speed));
+            if (speed <= 1e-9)
             {
-                for (int i = 0; i < from._points.Length; i++)
+                // What doesn't change is carried on as it is
+                return;
+            }
+
+            double growing = 1 - tangent * speed * Math.Sqrt(2), on = tangent * Math.Max(a.Reach(v), b.Reach(v)) / growing;
+            if (!steady || !(growing > 0.1))
+            {
+                proved = double.NegativeInfinity;
+                return;
+            }
+
+            SweepWallPatch?[] first = [.. one.Select(p => p.CarriedOn(end, on))], second = [.. other.Select(p => p.CarriedOn(end, on))];
+            if (first.Contains(null) || second.Contains(null))
+            {
+                proved = double.NegativeInfinity;
+                return;
+            }
+
+            // Only apart is told: where they cross may be on the inside of the corner, which the miter cuts away
+            Search([([.. first.OfType<SweepWallPatch>()], [.. second.OfType<SweepWallPatch>()])], double.PositiveInfinity);
+        }
+
+        // The nearest the pieces come, to within the share told, unless they keep nearly what the ends have
+        (double Found, double At) Search(List<(SweepWallPatch[] First, SweepWallPatch[] Second)> stretches, double thinner)
+        {
+            double found = double.PositiveInfinity, where = stretches[0].First[0].From;
+            // By the bound, to prove; and by how near they were found, to come down on a crossing that runs all along two
+            // outlines, a tube's, whose pieces are all alike to the bound
+            var queue = new PriorityQueue<Pair, double>();
+            var near = new PriorityQueue<Pair, double>();
+            foreach (var (first, second) in stretches)
+            {
+                foreach (SweepWallPatch p in first)
                 {
-                    var (away, at, within) = to.Away(from._flat[i]);
-                    double signed = within == inside ? away : -away;
-                    if (signed < least)
+                    foreach (SweepWallPatch q in second)
                     {
-                        least = signed;
-                        (u, w) = swap ? (at, from._across[i]) : (from._across[i], at);
+                        double clear = p.Clear(q);
+                        if (clear >= Enough())
+                        {
+                            proved = Math.Min(proved, clear);
+                            continue;
+                        }
+
+                        Try(p, q);
                     }
                 }
             }
 
-            bool Right(Point3D p, Point3D q, double at)
+            while (queue.TryPeek(out Pair? pair, out double bound))
             {
-                // Which side of the other's direction there: its inside lies left where it runs counter-clockwise
-                Vector3D along = other._curve.EvalD1(at).D1;
-                var (dx, dy) = other.Flatten(along);
-                var ((px, py), (qx, qy)) = (other.Flat(p), other.Flat(q));
-                bool inside = (dx * (py - qy) - dy * (px - qx)) * other.Turning > 0;
-                return inside == (relation == Relation.Held);
-            }
-
-            double Nearest(Outline to, ref double s, ref double t, out bool side)
-            {
-                const int rounds = 12;
-                Point3D p = _curve.Value(s), q = to._curve.Value(t);
-                for (int i = 0; i < rounds; i++)
+                if (pair.Halved)
                 {
-                    t = to.Foot(p, t);
-                    q = to._curve.Value(t);
-                    double before = s;
-                    s = Foot(q, s);
-                    p = _curve.Value(s);
-                    if (Math.Abs(s - before) <= 1e-12 * (_across[^1] - _across[0]))
+                    queue.Dequeue();
+                    continue;
+                }
+
+                if (bound >= Enough() || found <= meeting || left <= 0)
+                {
+                    proved = Math.Min(proved, bound);
+                    break;
+                }
+
+                if (left % 256 < 2)
+                {
+                    Cancellation.ThrowIfRequested();
+                }
+
+                while ((left & 1) == 0 && near.TryDequeue(out Pair? nearest, out _))
+                {
+                    if (!nearest.Halved)
                     {
+                        pair = nearest;
                         break;
                     }
                 }
 
-                side = Right(p, q, t);
-                return p.DistanceTo(q);
-            }
-        }
-
-        // Twice the area, signed by which way the outline runs
-        private double Turning
-        {
-            get
-            {
-                double sum = 0;
-                for (int i = 0; i < _flat.Length; i++)
+                pair.Halved = true;
+                var (p, q, halve) = (pair.First, pair.Second, pair.Next);
+                if (halve == SweepWallPatch.Halve.Stretch)
                 {
-                    var (a, b) = (_flat[i], _flat[(i + 1) % _flat.Length]);
-                    sum += a.X * b.Y - a.Y * b.X;
+                    Try(p.Along.First, q.Along.First);
+                    Try(p.Along.Second, q.Along.Second);
                 }
-
-                return sum;
-            }
-        }
-
-        private (double X, double Y) Flat(Point3D p) => Flatten(new Vector3D(Point3D.Origin, p));
-
-        private (double X, double Y) Flatten(Vector3D p) => (p.Dot(_x), p.Dot(_y));
-
-        // The point of this outline furthest from the other's chords
-        private (double X, double Y) Furthest(Outline other) => _flat.MaxBy(p => other.Away(p).Distance);
-
-        // The curve's nearest point near a parameter, by Newton's steps kept within a sample either side and never further
-        private double Foot(Point3D p, double u)
-        {
-            double step = Math.Max(1e-12, (_across[^1] - _across[0]) / _across.Length);
-            double first = _across[0], period = _end - first, best = u, distance = p.DistanceTo(_curve.Value(u));
-            for (int i = 0; i < 8; i++)
-            {
-                var here = _curve.EvalD2(best);
-                var (at, d1, d2) = (here.Point, here.D1, here.D2);
-                Vector3D off = new(p, at);
-                double slope = off.Dot(d1), bend = d1.Dot(d1) + off.Dot(d2);
-                double move = Math.Clamp(-slope / (bend > 0 ? bend : d1.Dot(d1)), -step, step);
-                bool nearer = false;
-                for (int half = 0; half < 6 && !nearer; half++, move /= 2)
+                else if (halve == SweepWallPatch.Halve.This)
                 {
-                    double next = first + (best + move - first) % period;
-                    next = next < first ? next + period : next;
-                    double there = p.DistanceTo(_curve.Value(next));
-                    if (there < distance)
-                    {
-                        nearer = distance - there > 1e-14 * distance;
-                        (best, distance) = (next, there);
-                    }
+                    Try(p.Across.First, q);
+                    Try(p.Across.Second, q);
                 }
-
-                if (!nearer)
+                else
                 {
-                    break;
+                    Try(p, q.Across.First);
+                    Try(p, q.Across.Second);
                 }
             }
 
-            return best;
-        }
+            return (found <= meeting ? 0 : found, where);
 
-        // The distance to the nearest chord, the parameter there, and whether the point is inside. The chords go in blocks,
-        // each in its box: one further off than the nearest found is passed over, and one to the side of the point is
-        // crossed by the ray from it as the line between its ends is
-        private (double Distance, double At, bool Inside) Away((double X, double Y) p)
-        {
-            double least = double.PositiveInfinity, at = 0;
-            bool inside = false;
-            int n = _flat.Length;
-            for (int k = 0; k < _boxes.Length; k++)
+            double Enough() => Math.Min(Kept * thinner, Told * found);
+
+            void Try(SweepWallPatch p, SweepWallPatch q)
             {
-                var (left, right, low, high) = _boxes[k];
-                int first = k * Block, last = Math.Min(n, first + Block);
-                double dx = Math.Max(0, Math.Max(left - p.X, p.X - right)), dy = Math.Max(0, Math.Max(low - p.Y, p.Y - high));
-                bool near = dx * dx + dy * dy < least, beside = p.Y >= low && p.Y <= high && p.X <= right;
-                if (beside && p.X < left)
+                left--;
+                var (sure, come, place, halve) = p.Apart(q, Enough());
+                if (come < found)
                 {
-                    inside ^= _flat[first].Y > p.Y != _flat[last == n ? 0 : last].Y > p.Y;
-                    beside = false;
+                    (found, where) = (come, place);
                 }
 
-                if (!near && !beside)
+                if (sure >= Enough())
+                {
+                    proved = Math.Min(proved, sure);
+                }
+                else
+                {
+                    var pair = new Pair(p, q, halve);
+                    queue.Enqueue(pair, sure);
+                    near.Enqueue(pair, come);
+                }
+            }
+        }
+
+        Point3D Origin(double v)
+        {
+            // The laws keep what they last evaluated
+            lock (carried.Location)
+            {
+                return SweepBetween.Origin(carried.Location, v);
+            }
+        }
+
+        // How far the one goes through the other near where they were found to meet, below 0; 0 where they only touch
+        (double, double) Deepest()
+        {
+            const int along = 32;
+            double from = Math.Max(0, places.LastOrDefault(p => p <= leastAt, 0)), to = Math.Min(length, places.FirstOrDefault(p => p > leastAt, length));
+            from = from < to ? from : Math.Max(0, places.LastOrDefault(p => p < to, 0));
+            const int coarse = 300, fine = 1600;
+            int points = coarse;
+            double level = Relation(places[0]), step = (to - from) / along;
+            var (depth, deepest) = (Depth(leastAt), leastAt);
+            for (int i = 0; i <= along; i++)
+            {
+                double v = i == along ? to : from + i * step;
+                double here = Depth(v);
+                if (here > depth)
+                {
+                    (depth, deepest) = (here, v);
+                }
+            }
+
+            var (peak, where) = SweepBetween.Golden(Depth, Math.Max(from, deepest - step), Math.Min(to, deepest + step), 16);
+            deepest = peak > depth ? where : deepest;
+            points = fine;
+            depth = Depth(deepest);
+            return depth > 0 ? (-depth, deepest) : (0, leastAt);
+
+            double Relation(double v)
+            {
+                var (one, other) = Outlines(v);
+                return one.Holds(other) ? 1 : other.Holds(one) ? -1 : 0;
+            }
+
+            double Depth(double v)
+            {
+                var (one, other) = Outlines(v);
+                return Math.Max(one.Past(other, level == 1), other.Past(one, level == -1));
+            }
+
+            (SweepWallOutline, SweepWallOutline) Outlines(double v) => (new SweepWallOutline(One(v, v), points), new SweepWallOutline(Other(v, v), points));
+        }
+    }
+
+    private sealed class Pair(SweepWallPatch first, SweepWallPatch second, SweepWallPatch.Halve next)
+    {
+        public SweepWallPatch First { get; } = first;
+
+        public SweepWallPatch Second { get; } = second;
+
+        public SweepWallPatch.Halve Next { get; } = next;
+
+        public bool Halved { get; set; }
+    }
+
+    // The corners a mitered sweep is carried on past: each leg's end or start, the tangent of half the turn, and whether the
+    // leg is straight and its frame doesn't turn, so that the outline is carried on as it changes in the frame
+    private static List<(double At, bool End, double Tangent, bool Steady)> Legs(LocationLaw location)
+    {
+        var legs = new List<(double, bool, double, bool)>();
+        lock (location)
+        {
+            int count = location.LawCount;
+            for (int i = 1; i <= (location.IsClosed() ? count : count - 1); i++)
+            {
+                int next = i == count ? 1 : i + 1;
+                location.Law(i).GetDomain(out _, out double last);
+                location.Law(next).GetDomain(out double first, out _);
+                double turn = Along(i, last).AngleRadiansTo(Along(next, first));
+                if (!(turn > 1e-7))
                 {
                     continue;
                 }
 
-                for (int i = first; i < last; i++)
-                {
-                    var a = _flat[i];
-                    var b = _flat[i + 1 == n ? 0 : i + 1];
-                    double x = b.X - a.X, y = b.Y - a.Y, px = p.X - a.X, py = p.Y - a.Y;
-                    if (beside && a.Y > p.Y != b.Y > p.Y && px < x * py / y)
-                    {
-                        inside = !inside;
-                    }
-
-                    if (near)
-                    {
-                        double square = x * x + y * y, t = square > 0 ? Math.Clamp((px * x + py * y) / square, 0, 1) : 0;
-                        double ox = px - t * x, oy = py - t * y, d = ox * ox + oy * oy;
-                        if (d < least)
-                        {
-                            (least, at) = (d, _across[i] + t * ((i + 1 == n ? _end : _across[i + 1]) - _across[i]));
-                        }
-                    }
-                }
+                location.CurvilinearBounds(i, out _, out double end);
+                location.CurvilinearBounds(next, out double start, out _);
+                double tangent = turn < 3 ? Math.Tan(turn / 2) : double.PositiveInfinity;
+                legs.Add((end, true, tangent, Steady(i)));
+                legs.Add((next == 1 ? 0 : start, false, tangent, Steady(next)));
             }
-
-            return (Math.Sqrt(least), at, inside);
         }
 
-        private (double Left, double Right, double Low, double High)[] Boxes()
+        return legs;
+
+        Vector3D Along(int law, double u) => Column(location.Frame(law, u), 3);
+
+        bool Steady(int law)
         {
-            int n = _flat.Length;
-            var boxes = new (double Left, double Right, double Low, double High)[(n + Block - 1) / Block];
-            for (int k = 0; k < boxes.Length; k++)
+            if (location.Law(law).GetCurve()?.GetType() != CurveKind.Line)
             {
-                var (left, right, low, high) = (double.PositiveInfinity, double.NegativeInfinity, double.PositiveInfinity, double.NegativeInfinity);
-                for (int i = k * Block; i <= Math.Min(n, (k + 1) * Block); i++)
-                {
-                    var (x, y) = _flat[i == n ? 0 : i];
-                    (left, right, low, high) = (Math.Min(left, x), Math.Max(right, x), Math.Min(low, y), Math.Max(high, y));
-                }
-
-                boxes[k] = (left, right, low, high);
+                return false;
             }
 
-            return boxes;
+            location.Law(law).GetDomain(out double first, out double last);
+            Transform3D start = location.Frame(law, first);
+            return new[] { 0.37, 1.0 }.All(t => location.Frame(law, first + t * (last - first)) is var there
+                                               && Enumerable.Range(1, 3).All(c => (Column(start, c) - Column(there, c)).Magnitude < 1e-9));
         }
+
+        static Vector3D Column(in Transform3D frame, int column) => new(frame.Value(1, column), frame.Value(2, column), frame.Value(3, column));
+    }
+}
+
+/// <summary>An outline at one place along the spine as points close along it, to say how far another goes through it: only for
+/// what a refusal says, never for whether they cross.</summary>
+internal sealed class SweepWallOutline
+{
+    private readonly List<(double X, double Y)> _points = [];
+
+    public SweepWallOutline(SweepWallPatch[] pieces, int points)
+    {
+        int halvings = Math.Clamp((int)Math.Ceiling(Math.Log2((double)points / pieces.Length)), 0, 10);
+        foreach (SweepWallPatch piece in pieces)
+        {
+            Add(piece, piece.Bulge(false) > 0 ? halvings : 0);
+        }
+
+        void Add(SweepWallPatch piece, int more)
+        {
+            if (more == 0)
+            {
+                _points.Add(piece.Corner(false));
+                return;
+            }
+
+            Add(piece.Across.First, more - 1);
+            Add(piece.Across.Second, more - 1);
+        }
+    }
+
+    public bool Holds(SweepWallOutline other) => other._points.Count(p => Away(p).Inside) * 2 > other._points.Count;
+
+    /// <summary>The furthest a point of the other lies on the wrong side of this one: outside where it is held.</summary>
+    public double Past(SweepWallOutline other, bool held)
+    {
+        double most = 0;
+        foreach (var p in other._points)
+        {
+            var (distance, inside) = Away(p);
+            most = inside != held ? Math.Max(most, distance) : most;
+        }
+
+        return most;
+    }
+
+    private (double Distance, bool Inside) Away((double X, double Y) p)
+    {
+        double least = double.PositiveInfinity;
+        bool inside = false;
+        for (int i = 0; i < _points.Count; i++)
+        {
+            var (a, b) = (_points[i], _points[i + 1 == _points.Count ? 0 : i + 1]);
+            if (a.Y > p.Y != b.Y > p.Y && p.X - a.X < (b.X - a.X) * (p.Y - a.Y) / (b.Y - a.Y))
+            {
+                inside = !inside;
+            }
+
+            least = Math.Min(least, SweepWallPatch.ToSegment(p.X, p.Y, a.X, a.Y, b.X, b.Y).Distance);
+        }
+
+        return (least, inside);
     }
 }

@@ -249,10 +249,10 @@ public sealed record SweepThrough(double Before, double After, ImmutableArray<Sw
     internal SweepCarried? Carried { get; init; }
 
     /// <summary>
-    /// Kerf (decision 83205): the wall between this sweep and <paramref name="other"/>, measured along the same spine in the
-    /// same frame through as many sections: an outline and a hole in it, or two holes. A failure,
-    /// <see cref="ConstructionDiagnostics.SweepFailed"/>, where the two can't be compared: open sections, or sections that
-    /// stand at other places.
+    /// Kerf (decision 83205): the wall between this sweep and <paramref name="other"/>, along the same spine in the same
+    /// frame through as many sections: an outline and a hole in it, or two holes. A failure,
+    /// <see cref="ConstructionDiagnostics.SweepFailed"/>, where the two can't be compared: open sections, sections that stand
+    /// at other places, or that don't lie in one plane of the frame.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="other"/> is null.</exception>
     public Result<SweepWalls> WallsTo(SweepThrough other)
@@ -263,17 +263,18 @@ public sealed record SweepThrough(double Before, double After, ImmutableArray<Sw
 }
 
 /// <summary>
-/// The wall between two sweeps along one spine, from <see cref="SweepThrough.WallsTo"/>. Sampled between every two knots,
-/// each thinnest place refined: measured, not proved.
+/// The wall between two sweeps along one spine, from <see cref="SweepThrough.WallsTo"/>: the thinnest found, which the wall
+/// comes down to, and the thickness proved, which it keeps everywhere.
 /// </summary>
 /// <param name="Least">The thinnest it is anywhere along the spine, past the first and last sections too; less than 0, by how
-/// far one goes through the other, where they cross.</param>
-/// <param name="Abscissa">Where that is, along the spine.</param>
+/// far one goes through the other, where they cross, and 0 where they only touch. Within half a per cent, or 4% where it
+/// is as thin at a section.</param>
+/// <param name="Proved">What the wall is proved to be at least, everywhere: 0 or less, down to minus infinity, where it isn't
+/// proved to keep the two apart.</param>
+/// <param name="Abscissa">Where <paramref name="Least"/> is, along the spine.</param>
 /// <param name="Point">The spine's point there.</param>
-/// <param name="OffPlane">The furthest the two outlines at one place along the spine lie off one plane: where that isn't
-/// small beside <paramref name="Least"/>, the wall in the plane doesn't say that the two keep apart in space.</param>
 /// <param name="Spans">The wall between each two neighboring sections, in order along the spine.</param>
-public sealed record SweepWalls(double Least, double Abscissa, Point3D Point, double OffPlane, ImmutableArray<SweepWall> Spans);
+public sealed record SweepWalls(double Least, double Proved, double Abscissa, Point3D Point, ImmutableArray<SweepWall> Spans);
 
 /// <summary>The wall between two sweeps between two neighboring sections.</summary>
 /// <param name="First">The section the span starts at, from 0, as given; -1 for one made where a closed spine closes.</param>

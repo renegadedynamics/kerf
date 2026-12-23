@@ -1025,7 +1025,7 @@ public static partial class SolidExtensions
     /// <summary>
     /// A solid swept through several sections with the solids their holes sweep taken away (kernel
     /// decision 83205). <paramref name="swept"/> is the outline's sweep, then each hole's, each with the wire it starts at.
-    /// Where they were measured to keep <paramref name="apart"/> all along, the holes' walls bound it as they are: cavities
+    /// Where they were proved to keep <paramref name="apart"/> all along, the holes' walls bound it as they are: cavities
     /// round a closed path, and between caps with holes along an open one; otherwise they are cut, and the result kept only
     /// if one solid holding the outer's volume less the holes'.
     /// </summary>

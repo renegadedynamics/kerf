@@ -110,10 +110,10 @@ internal static class SweepThroughChecks
     };
 
     /// <summary>
-    /// Whether the outline's sweep and each hole's, <paramref name="holes"/>, were measured to keep apart all along the path,
-    /// by more than the swept surfaces' fit <paramref name="tolerance"/> could close; and says where a wall between two of
-    /// them is thinner between two sections than at either. Refused where one goes through another, and round a closed path
-    /// where they can't be shown apart: nothing after would find that they cross.
+    /// Whether the outline's sweep and each hole's, <paramref name="holes"/>, are proved to keep apart all along the path, by
+    /// more than the swept surfaces' fit <paramref name="tolerance"/> could close; and says where a wall between two of them
+    /// is thinner between two sections than at either. Refused where one meets another, and round a closed path where they
+    /// can't be proved apart: nothing after would find that they cross.
     /// </summary>
     public static bool KeepApart(SweepMeasure outline, IReadOnlyList<SweepMeasure> holes, bool closed, double tolerance)
     {
@@ -123,17 +123,17 @@ internal static class SweepThroughChecks
         for (int a = 0; a < all.Count; a++)
             for (int b = a + 1; b < all.Count; b++)
             {
-                var walls = all[a] is { } one && all[b] is { } other ? one.WallsTo(other).TryGetValue(out var found) ? found : null : null;
-                double least = walls is null ? 0 : 4 * tolerance + 10 * walls.OffPlane;
-                if (walls is null || !(walls.Least > least))
+                var compared = all[a] is { } one && all[b] is { } other ? one.WallsTo(other) : (Result<SweepWalls>?)null;
+                var walls = compared is { IsSuccess: true } made ? made.Value : null;
+                if (walls is null || !(walls.Proved > 4 * tolerance))
                 {
                     apart = false;
-                    if (walls is not null && (closed || walls.Least < -least))
-                        throw Refused(walls.Least < -least
-                            ? $"{Between(a, b)} run into each other, by {Size(-walls.Least)} at"
-                            : $"{Between(a, b)} come within {Size(Math.Max(0, walls.Least))} of each other, too near to be shown apart, at", walls);
+                    if (walls is null && closed)
+                        throw Refused($"{Between(a, b)} can't be shown to keep apart round the closed path. {compared?.Error?.Message}", null);
+                    if (walls is { Least: <= 0 })
+                        throw Refused(walls.Least < 0 ? $"{Between(a, b)} run into each other, by about {Size(-walls.Least)} at" : $"{Between(a, b)} meet at", walls);
                     if (closed)
-                        throw Refused($"{Between(a, b)} can't be compared along the path, as their sections don't stand at the same places, so they can't be shown to keep apart.", null);
+                        throw Refused($"{Between(a, b)} come within {Size(walls!.Least)} of each other, and can't be shown to keep apart, at", walls);
                 }
                 foreach (var wall in walls?.Spans ?? [])
                     if (wall.Share > Strays && (thinnest is null || wall.Share > thinnest.Value.Wall.Share))

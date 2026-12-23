@@ -271,6 +271,149 @@ public class SweepIssuesTests
         Assert.Equal(30 / 3.0 * (400 + 440 + 484) - 4 * Cone(2, 1.5, 30), swept.Value.Shape.Volume, 1e-5);
     }
 
+    // Review 2, H1: a hole that crossed a slot between two places the wall was read at, and at both sections stood clear of it,
+    // was called apart and came back valid, with nothing said
+    private static Sketch Slotted(double width, double height, double slot, double at, double depth) =>
+        (Sketch)new Rectangle(width, height) - (Sketch)(Placement.Translation(at, height / 2 - depth / 2 + 0.05 * height) * new Rectangle(slot, depth));
+
+    private static void Refused(Result<Swept<ModelShape>> swept, string between = "The outline and hole 1")
+    {
+        Assert.Equal("construction.sweep-failed", swept.Error?.Code.Value);
+        string said = swept.Error!.Message.Split("failed: ")[^1];
+        Assert.StartsWith(between, said, StringComparison.Ordinal);
+        // No depth is given as less than nothing
+        Assert.DoesNotContain("about -", said, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(40, 1, 0.5, 2.4, 18.5)]
+    [InlineData(60, 2, 1, 3.5, 27.5)]
+    [InlineData(100, 3, 2, 5.8, 46.5)]
+    [InlineData(20, 0.4, 0.2, 1.1, 9.3)]
+    [InlineData(20, 0.05, 0.001, 1.1234, 9.3)]
+    [InlineData(20, 0.001, 0.05, 1.1234, 9.3)]
+    public void A_hole_that_crosses_a_slot_between_sections_is_refused(double width, double radius, double slot, double at, double off)
+    {
+        foreach (double scale in new[] { 1, 1e-2, 1e3 })
+        {
+            Sketch Plate(double x) => Slotted(width * scale, 10 * scale, slot * scale, at * scale, 8 * scale) - Disc(radius * scale, x * scale);
+            var line = new Line(P(0, 0, 0), P(0, 0, 30 * scale));
+            Refused(Through([Up(0, Plate(-off)), Up(30 * scale, Plate(off))], path: line));
+        }
+
+        Refused(Through(new[] { -off, -off, off, off }.Select((x, i) => (IShape)On(Round, i / 4.0, Slotted(width / 4, 2.5, slot / 4, at / 4, 2) - Disc(radius / 4, x / 4))), path: Round));
+    }
+
+    [Fact]
+    public void A_hole_that_crosses_a_slot_on_a_tight_bend_or_under_a_fast_twist_is_refused()
+    {
+        Sketch Plate(double x) => Slotted(20, 10, 0.2, 1.1, 8) - Disc(0.4, x);
+        var bend = new CenterArc(P(0, 0, 0), 11, Angle.FromDegrees(0), Angle.FromDegrees(90));
+        Refused(Through([On(bend, 0, Plate(-9.3)), On(bend, 1, Plate(9.3))], path: bend));
+        // Three turns in 30, the sections alike in the frame that turns
+        Refused(Spaced(Turning(1080), Plate(-9.3), Plate(9.3)));
+        Assert.True(Spaced(Turning(1080), Plate(-9.3), Plate(-8.8)).IsSuccess);
+        // Turned by themselves: the slot comes round to the hole and passes it
+        Refused(Through([Up(0, Plate(-9.3)), Up(10, Plate(-9.3), 30), Up(20, Plate(9.3), 60), Up(30, Plate(9.3), 90)]));
+    }
+
+    // Review 2: the thinnest just beside a section
+    [Theory]
+    [InlineData(3, 4.998, 2.6)]
+    [InlineData(3, 4.995, 2.5)]
+    [InlineData(2, 4.99, 1.2)]
+    public void A_hole_that_comes_through_the_side_just_beside_a_section_is_refused(double a, double b, double c) =>
+        Refused(Spaced(null, Ring(5, a), Ring(5, b), Ring(5, c)));
+
+    // Review 2, M1: bumps of a spline through a flat side by a thousandth, between two of the points they were read at
+    [Theory]
+    [InlineData(1.0006)]
+    [InlineData(0.9994)]
+    public void A_bumpy_hole_through_a_flat_side_is_told_from_one_that_keeps_inside(double reach)
+    {
+        const int points = 24;
+        Sketch Bumpy(double grow) => (Sketch)FillOutline((IShape)new Spline([.. Enumerable.Range(0, points).Select(i =>
+        {
+            double turn = 2 * Math.PI * (i + 0.37) / points;
+            return P(7.84 * Math.Cos(turn), grow * Math.Sin(turn) * (i % 2 == 0 ? 4 : 3.6));
+        })], periodic: true)).Value;
+        double[] grows = [0.95, 1, 1, 0.95];
+        var alone = Through(grows.Select((g, i) => (IShape)Up(10 * i, Bumpy(g)))).Value.Shape;
+        // The highest is half-way along, as the sections are alike from both ends
+        double top = alone.Faces().SelectMany(f => Enumerable.Range(0, 20001).SelectMany(i => new[] { f.PositionAt(0.5, i / 20000.0), f.PositionAt(i / 20000.0, 0.5) }))
+            .Where(p => Math.Abs(p.Z - 15) < 1e-6).Max(p => p.Y);
+        var swept = Through(grows.Select((g, i) => (IShape)Up(10 * i, (Sketch)new Rectangle(20, 10) - Bumpy(g * 5 * reach / top))));
+        if (reach > 1)
+        {
+            Refused(swept);
+            Assert.InRange(Value(swept.Error!, "wall"), -0.0035, -0.0025);
+            return;
+        }
+
+        var said = Only(swept, "modeling.sweep-overshoot");
+        Assert.InRange(Value(said, "size"), 0.0025, 0.0035);
+        Assert.InRange(Value(said, "largest"), 0.05, 1);
+    }
+
+    // The walls are the holes' own sweeps' faces, each made by its hole's edge
+    [Fact]
+    public void The_history_of_the_holes_faces_is_kept()
+    {
+        var path = ShapeFactory.FromEdges([Straight.Edges()[0]]).Value;
+        Sketch Plate(double r) => (Sketch)new Rectangle(20, 20) - Disc(r, 5, 5) - Disc(r, -5, -5);
+        Face[] sections = [(Face)Up(0, Plate(2)).Faces()[0], (Face)Up(30, Plate(3)).Faces()[0]];
+        var swept = sections[0].InnerWires().Zip(sections[1].InnerWires()).Select(h => SolidExtensions.SweepMultiCore([h.First, h.Second], path, new SweepOptions(), null)).ToList();
+        foreach (var (made, hole) in swept.Zip(sections[0].InnerWires()))
+        {
+            var side = Assert.Single(made.History.Generated(hole.Edges().Single()), s => s.Type == ShapeKind.Face);
+            Assert.Equal(1, made.Shape.Faces().Count(f => f.IsSame(side)));
+        }
+
+        // What the sweep makes is all its own, with holes as without
+        var (with, without) = (Spaced(null, Plate(2), Plate(3)).Value.Shape, Spaced(null, new Rectangle(20, 20), new Rectangle(20, 20)).Value.Shape);
+        Assert.Equal(without.Faces(Select.New).IsSuccess, with.Faces(Select.New).IsSuccess);
+        Assert.Equal(without.Faces().Count + 2, with.Faces().Count);
+    }
+
+    [Fact]
+    public void Measuring_the_walls_obeys_a_cancelled_token()
+    {
+        Sketch[] sections = [Up(0, Ring(5, 4)), Up(15, Ring(5, 4.9)), Up(30, Ring(5, 4))];
+        using var stop = new CancellationTokenSource();
+        stop.Cancel();
+        using (Cancellation.Use(stop.Token))
+            Assert.ThrowsAny<OperationCanceledException>(() => Through(sections));
+        Wire path = ShapeFactory.FromEdges([Straight.Edges()[0]]).Value;
+        SweepThrough Of(Func<Face, Wire> wire) => Sweeps.Measure([.. sections.Select(s => (Shape)wire((Face)s.Faces()[0]))], path, new SweepOptions()).Value.Through!;
+        var (outline, hole) = (Of(f => f.OuterWire().Value), Of(f => f.InnerWires()[0]));
+        using (Cancellation.Use(stop.Token))
+            Assert.ThrowsAny<OperationCanceledException>(() => outline.WallsTo(hole));
+        Assert.True(outline.WallsTo(hole).IsSuccess);
+    }
+
+    // A mitered leg is carried straight on past the corner, and a hole still on its way to the side with it
+    [Theory]
+    [InlineData(0.45)]
+    [InlineData(0.5)]
+    [InlineData(0.53)]
+    public void A_hole_that_comes_through_the_side_by_a_miter_is_refused(double at)
+    {
+        var elbow = new Polyline(P(0, 0, 0), P(0, 0, 60), P(60, 0, 60));
+        double[] places = [0, at - 0.02, at, 1];
+        double[] across = [0, 3.2, 3.5, 0];
+        Refused(Through(places.Zip(across, (t, x) => (IShape)On(elbow, t, (Sketch)new Rectangle(10, 10) - Disc(1, x))), path: elbow));
+    }
+
+    [Fact]
+    public void A_mitered_frame_keeps_its_hole()
+    {
+        var frame = new Polyline(P(0, 0), P(100, 0), P(100, 60), P(0, 60), P(0, 0));
+        Sketch tube = (Sketch)new Rectangle(10, 6) - (Sketch)(Placement.Translation(1, 0) * new Rectangle(2, 2));
+        var swept = Through(new[] { 0.1, 0.6 }.Select(t => (IShape)On(frame, t, tube)), path: frame);
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        Assert.Equal(320 * (60 - 4), swept.Value.Shape.Volume, 1e-6);
+    }
+
     // ---- 116: past the first and last sections ----
 
     [Fact]

@@ -2104,12 +2104,12 @@ public sealed record Kerf.Construction.SweepWall : IEquatable<SweepWall>
   public int First { get; init; }
   public int Second { get; init; }
 public sealed record Kerf.Construction.SweepWalls : IEquatable<SweepWalls>
-  public SweepWalls(double Least, double Abscissa, Point3D Point, double OffPlane, ImmutableArray<SweepWall> Spans)
+  public SweepWalls(double Least, double Proved, double Abscissa, Point3D Point, ImmutableArray<SweepWall> Spans)
   public ImmutableArray<SweepWall> Spans { get; init; }
   public Point3D Point { get; init; }
   public double Abscissa { get; init; }
   public double Least { get; init; }
-  public double OffPlane { get; init; }
+  public double Proved { get; init; }
 public static class Kerf.Construction.Sweeps
   public static Result<ShapeWithHistory<Face>> Ruled(Edge first, Edge second)
   public static Result<ShapeWithHistory<Shape>> Extrude<TShape>(this TShape profile, Vector3D direction, ExtrudeOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape>

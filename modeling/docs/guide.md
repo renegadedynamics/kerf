@@ -581,7 +581,7 @@ in its place in the next section, and sections whose holes differ in number or c
 (`modeling.sweep-holes-differ`, `modeling.sweep-holes-ambiguous`), as are holes that wind round a closed path into each
 other's places. The outline and each hole are carried by themselves, so between the sections a wall can thin, which is said
 past 5% (`modeling.sweep-overshoot`), or a hole can run into another or out through the side, which is refused with the
-place (`construction.sweep-failed`). Round a closed path holes that come too near to be shown apart are refused too.
+place (`construction.sweep-failed`). Round a closed path holes that can't be proved to keep apart are refused too.
 
 ```csharp
 var pipe = new Line(new Point3D(0, 0, 0), new Point3D(0, 0, 30));
