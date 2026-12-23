@@ -100,6 +100,13 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftSurfaceClosed { get; } = new("modeling.loft-surface-closed");
 
     /// <summary>
+    /// A warning: a vertex given to a 2D chamfer is a smooth joint, with no corner to chamfer, so the chamfer cut a flat there:
+    /// <c>modeling.chamfer-smooth-joint</c>, with how many (<c>count</c>) and the vertices (kernel decision 83510). A fillet leaves such
+    /// a joint as it is.
+    /// </summary>
+    public static DiagnosticCode ChamferSmoothJoint { get; } = new("modeling.chamfer-smooth-joint");
+
+    /// <summary>
     /// A sweep's <see cref="ModelSweepFrame.Up(Vector3D)"/> direction runs along its path somewhere, where it can't say how
     /// the section turns: <c>modeling.sweep-up-along-path</c>, with the point.
     /// </summary>

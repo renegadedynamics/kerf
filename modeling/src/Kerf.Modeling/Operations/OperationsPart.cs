@@ -71,7 +71,8 @@ public static partial class Operations
     /// <returns>
     /// The part, or a failure: <see cref="ModelingDiagnostics.NoFaces"/> when <paramref name="profile"/> has no faces but
     /// isn't empty (a sketch of points, a curve), carrying what it has; <see cref="ModelingDiagnostics.NotPlanar"/> when a
-    /// face isn't planar and no direction is given, carrying those faces (decision 3374). An empty one gives an empty part. A taper fails
+    /// face isn't planar and no direction is given, carrying those faces (decision 3374); the kernel's
+    /// <c>construction.no-volume</c> when the direction given lies in a face's own plane. An empty one gives an empty part. A taper fails
     /// rather than be wrong: <see cref="ModelingDiagnostics.TaperChangesShape"/> past the length at which a face's outline,
     /// moved by the taper, changes shape (that length its <see cref="DiagnosticValue.Bound"/>);
     /// <see cref="ModelingDiagnostics.TaperNotOffset"/> where the kernel can't offset the outline;
@@ -197,8 +198,8 @@ public static partial class Operations
                 normals.Add(FrameExtensions.NormalOf(face));
 
         if (dir is { } direction)
-            // Override in the provided direction
-            normals = [.. faces.Select(f => Frame3D.At(f.Center(), Axis3D.Through(f.CenterPlacement.Frame.Origin, f.CenterPlacement.Frame.XDirection).Direction, direction).ZDirection)];
+            // Override in the provided direction, whichever way it lies to the face (decision 83509: one along the face's X threw)
+            normals = [.. faces.Select(_ => Frame3D.At(default, null, direction).ZDirection)];
         if (normals.Count != faces.Count)
             // The geometry decides it, so a refusal, and a result op's failure (decision 3374)
             throw Failures.Expected(ModelingDiagnostics.NotPlanar, "A direction is needed to extrude a non-planar face: give one in the options.",

@@ -540,6 +540,7 @@ them following:
 
 | Code | Where |
 |---|---|
+| `modeling.chamfer-smooth-joint` | `Chamfer`: a warning: a vertex given to a 2D chamfer is a smooth joint, with no corner, so the chamfer cut a flat there: `count` and the vertices (decision 83510). A fillet leaves such a joint as it is. |
 | `modeling.edges-branch` | `ConnectEdges`: a warning: more than two of the edges given end at a point, where which two a wire joins depends on the order given: how many such points (`count`), the first, and its edges (decision 83503). |
 | `modeling.edges-repeated` | `ConnectEdges`: a warning: an edge given lies along another given, so a wire may run there and back or hold it twice; those edges are its shapes, `count` how many (decision 83503). |
 | `modeling.fillet-failed` | A 3D fillet that fails or is invalid (the message names the edges and why); a 2D fillet's corner that the radius doesn't fit, or is too small for (the message gives a radius shown to build there), or a vertex that isn't a corner between two edges (an open wire's end, or a closed edge's seam that turns a corner; a smooth seam, as a circle's, is left as it is), named by its point, never by the vertex's own text (decision 2881). A 3D fillet that failed names the edges at fault the kernel named: the faulty contours' its errors after it name. Where they name none ("there are no suitable edges"), it names none: not known which (Swarf's request 14) |
@@ -706,7 +707,7 @@ them following:
 | `modeling.construction-failed` | An object couldn't be built from the values it was given, for a reason found while building it (two points of a polyline the same, a slot too short to have a side, a box of a shape with no extent along an axis; decision 3374). A failure of the kernel's keeps the kernel's code |
 | `modeling.extent-not-reached` | An arc or line meant to end at a limit or at another curve never meets it; or an extrusion up to a target doesn't reach it, or the surface it reaches doesn't cut it |
 | `modeling.hull-failed` | `ConvexPolyhedron` and `ConvexHull`: the points' hull has no volume (fewer than four distinct points, or all on a line or in a plane), a coordinate isn't finite, or the solid wasn't valid; or the edges lie along one line, so their hull bounds no face |
-| `modeling.text-failed` | `Text` in a single-stroke font couldn't be outlined: its strokes' width makes faces that aren't valid. The kernel's own failures keep their codes (`font.missing-glyph`, `font.malformed`) |
+| `modeling.text-failed` | `Text` in a single-stroke font couldn't be outlined: its strokes' width makes faces that aren't valid; or there is no file at `FontPath` (decision 83511). The kernel's own failures keep their codes (`font.missing-glyph`, `font.malformed`) |
 | `modeling.dxf-not-planar` | `ExportDxf`, a warning: edges off the XY plane were projected onto it |
 | `modeling.dxf-text-as-outlines` | `ExportDxf`, a warning: notes to be written as text were written as outlines, as an R12 file's text is ASCII and theirs isn't |
 | `modeling.nothing-exported` | `ExportStep`, `ExportBrep`, `ExportStl`, `ExportGltf`, `ExportThreeMf` and their async forms, given an empty shape: there is nothing to write |

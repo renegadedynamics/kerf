@@ -1054,6 +1054,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode BridgeLoops { get; }
   public static DiagnosticCode BridgeNotContinuous { get; }
   public static DiagnosticCode ChamferFailed { get; }
+  public static DiagnosticCode ChamferSmoothJoint { get; }
   public static DiagnosticCode ConstructionFailed { get; }
   public static DiagnosticCode CurveApproximate { get; }
   public static DiagnosticCode CurveInexact { get; }

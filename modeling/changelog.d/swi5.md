@@ -17,7 +17,15 @@
     (`modeling.polyline-crosses-itself`; kernel decision 83503);
   - `Thicken` with a `NormalOverride` that doesn't say which side is up (`modeling.thicken-side-unclear`, kernel decision
     83505);
+  - a 2D `Chamfer` of a smooth joint, where it cuts a flat (`modeling.chamfer-smooth-joint`, kernel decision 83510).
 - **New note, which needs no attention**: a `Spline` through two points with a tangent at one stands still at the other
   (`modeling.spline-end-stops`, kernel decision 83503).
 - **New note, which needs no attention**: a `SurfaceLoft` between two points is a closed shell
   (`modeling.loft-surface-closed`, kernel decision 83505).
+- **Failures that were exceptions** (GitHub issue 128): `Offset` and `Hollow` with `JoinKind.Tangent`
+  (`offset.join-refused`), `Extrude` along the profile's own X direction (`construction.no-volume`, as for any other
+  direction in its plane), and `Text` with no file at
+  its `FontPath` (`modeling.text-failed`, where `new Text` threw `FileNotFoundException` and now throws
+  `ModelingException`; kernel decisions 83508 to 83511).
+- **A 2D `Chamfer` given a circle's one vertex leaves it alone**, as `Fillet` does, so a sketch with round holes can be
+  chamfered at all its vertices (GitHub issue 128, kernel decision 83510).

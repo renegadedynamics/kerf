@@ -4321,6 +4321,7 @@ Kerf.Modeling.ModelingDiagnostics.BridgeFlipAtEnd			diagnostic	code modeling.bri
 Kerf.Modeling.ModelingDiagnostics.BridgeLoops			diagnostic	code modeling.bridge-loops; new in 0.13.0 (decision 92406)
 Kerf.Modeling.ModelingDiagnostics.BridgeNotContinuous			diagnostic	code modeling.bridge-not-continuous; new in 0.13.0 (decision 92404)
 Kerf.Modeling.ModelingDiagnostics.ChamferFailed		chamfer_failed	diagnostic	code modeling.chamfer-failed; b123d derived (verify)
+Kerf.Modeling.ModelingDiagnostics.ChamferSmoothJoint			diagnostic	code modeling.chamfer-smooth-joint; new in 0.13.0 (decision 83510)
 Kerf.Modeling.ModelingDiagnostics.ConstructionFailed		object_failed	diagnostic	code modeling.construction-failed; b123d derived (verify); was Kerf.Modeling.ModelingDiagnostics.ObjectFailed
 Kerf.Modeling.ModelingDiagnostics.CurveApproximate			diagnostic	code modeling.curve-approximate; new in 0.13.0 (decision 94703)
 Kerf.Modeling.ModelingDiagnostics.CurveInexact			diagnostic	code modeling.curve-inexact; new in 0.13.0 (decision 94703)
