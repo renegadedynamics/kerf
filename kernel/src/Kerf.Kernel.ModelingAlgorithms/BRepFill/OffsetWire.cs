@@ -455,8 +455,8 @@ internal sealed class OffsetWire
 
         // Kerf: with mitred joins and curves the medial axis may stand on a half-line turned to the side asked for, which it can fail
         // on where OCCT's own way it didn't: tried that way too, before the offset is refused for the first try's reason
-        // (decision 83306). Not where an arc's circle doesn't meet the side it should make a corner with: no way makes that corner,
-        // and the other one can hide it; nor where polylines stood in: it would then make a few that are right (4 of 600 sketches fused
+        // (decision 83306). Not where an arc's circle doesn't meet the side it should make a corner with: no way makes that corner
+        // (a caution only: the checks since refuse what it was for, and it is known to stop four right offsets and no wrong one); nor where polylines stood in: it would then make a few that are right (4 of 600 sketches fused
         // and cut, seven offsets each), but wrong ones too, silently
         if (_joinType == global::Kerf.Geometry.JoinKind.Intersection && !_hasTightBends && !_given.IsDefault && HasCurves(_given)
             && Mitres(EdgesOf(_workSpine), Math.Abs(offset), areUnmet: true).Count == 0)

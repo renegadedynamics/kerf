@@ -263,9 +263,9 @@ public class OffsetWholeTests
     [Theory]
     [InlineData(-8.0187)]
     [InlineData(-8.6424)]
-    public void A_second_try_doesnt_hide_a_corner_no_arcs_make(double distance)
+    public void A_gap_at_a_corner_no_arcs_make_is_refused(double distance)
     {
-        // Mixed ring 772, turned and moved as it was found
+        // Mixed ring 772, turned and moved as it was found: gaps wider than 1e-4 aren't closed, so its 0.04 is found and refused
         var r = new Random(772 * 7919 + 13);
         double U(double a, double b) => a + (b - a) * r.NextDouble();
         int start = r.Next(20), corners = r.Next(4, 9);
