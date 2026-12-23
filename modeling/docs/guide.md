@@ -2291,6 +2291,10 @@ double volume = stl.Volume;                                       // throws Mode
 Result<Part> holed = Operations.MeshToSolid(stl).Value.Subtract(new Cylinder(2, 100));
 ```
 
+An open surface has no inside to print: `ExportStl` and `ExportThreeMf` write it as it is and warn,
+`exchange.surface-not-closed`, naming the part and how many of its faces enclose nothing. `ExportGltf` gives such faces a
+material drawn from both sides (`doubleSided`), as a viewer otherwise shows them from in front only.
+
 A closed part's mesh is written closed, wherever it is placed: in 3MF the faces share their edges' vertices, so a
 slicer reads it as one watertight mesh; in glTF and STL a vertex shared by faces has the same coordinates in each (since
 0.5.1, and for parts placed after a Boolean of moved parts since 0.10). `ExportStep` and `ExportThreeMf` in inches write

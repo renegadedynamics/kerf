@@ -25,7 +25,9 @@ namespace Kerf.Engine.Exchange.Gltf;
 /// is meshed once: its faces' triangulations (<see cref="GltfWriterOptions.MeshParameters"/> to mesh first) in a
 /// primitive per sub-shape colour, the accessors shared by every instance, a mesh per part and instance colour.
 /// Materials are PBR, base colour the style's surface colour (linear RGB with alpha, as glTF wants), else its curve
-/// colour; parts without colour have no material (glTF's default).
+/// colour; parts without colour have no material (glTF's default). Faces that enclose nothing
+/// (<see cref="GltfWriterOptions.OpenFaces"/>) are in primitives of their own, whose material is <c>doubleSided</c>, as
+/// glTF's default is drawn from in front only.
 /// </para>
 /// <para>Streams first; the file path forms write next to each other. The tree isn't changed. Output is deterministic.</para>
 /// </remarks>
@@ -168,7 +170,7 @@ internal sealed class GltfTreeWriter
         public readonly MemoryStream Bin = new();
         public readonly List<BufferView> BufferViews = [];
         public readonly List<Accessor> Accessors = [];
-        public readonly List<ColorWithAlpha> Materials = [];
+        public readonly List<(ColorWithAlpha? Color, bool DoubleSided)> Materials = [];
         public readonly List<Mesh> Meshes = [];
         public readonly List<Node> Nodes = [];
         public readonly List<int> SceneNodes = [];
@@ -290,23 +292,31 @@ internal sealed class GltfTreeWriter
                     w.WriteStartArray("materials");
                     for (int i = 0; i < Materials.Count; i++)
                     {
-                        ColorWithAlpha color = Materials[i];
-                        LinearColor rgb = color.GetRGB();
+                        (ColorWithAlpha? given, bool doubleSided) = Materials[i];
                         w.WriteStartObject();
                         w.WriteString("name", "mat_" + i.ToString(System.Globalization.CultureInfo.InvariantCulture));
-                        w.WriteStartObject("pbrMetallicRoughness");
-                        w.WriteStartArray("baseColorFactor");
-                        w.WriteNumberValue((float)rgb.Red());
-                        w.WriteNumberValue((float)rgb.Green());
-                        w.WriteNumberValue((float)rgb.Blue());
-                        w.WriteNumberValue(color.Alpha());
-                        w.WriteEndArray();
-                        w.WriteNumber("metallicFactor", 0);
-                        w.WriteNumber("roughnessFactor", 1);
-                        w.WriteEndObject();
-                        if (color.Alpha() < 1.0f)
+                        // No colour: the default material's looks, which are a material's without a word of them
+                        if (given is ColorWithAlpha color)
                         {
-                            w.WriteString("alphaMode", "BLEND");
+                            LinearColor rgb = color.GetRGB();
+                            w.WriteStartObject("pbrMetallicRoughness");
+                            w.WriteStartArray("baseColorFactor");
+                            w.WriteNumberValue((float)rgb.Red());
+                            w.WriteNumberValue((float)rgb.Green());
+                            w.WriteNumberValue((float)rgb.Blue());
+                            w.WriteNumberValue(color.Alpha());
+                            w.WriteEndArray();
+                            w.WriteNumber("metallicFactor", 0);
+                            w.WriteNumber("roughnessFactor", 1);
+                            w.WriteEndObject();
+                            if (color.Alpha() < 1.0f)
+                            {
+                                w.WriteString("alphaMode", "BLEND");
+                            }
+                        }
+                        if (doubleSided)
+                        {
+                            w.WriteBoolean("doubleSided", true);
                         }
                         w.WriteEndObject();
                     }
@@ -392,22 +402,22 @@ internal sealed class GltfTreeWriter
         var model = new Model { BinUri = binUri, Generator = Options.Generator };
         var parts = new Dictionary<DocumentProduct, PartAccessors>(ReferenceEqualityComparer.Instance);
         var meshes = new Dictionary<(DocumentProduct, ColorWithAlpha?), int>();
-        var materials = new Dictionary<ColorWithAlpha, int>();
+        var materials = new Dictionary<(ColorWithAlpha?, bool), int>();
         int nbParts = aTree.Products().Count(p => !p.IsAssembly);
         using var partsPS = new ProgressScope(ps.Next(), "Meshes", Math.Max(1, nbParts));
         bool isCancelled = false;
 
-        int MaterialOf(ColorWithAlpha? color)
+        int MaterialOf(ColorWithAlpha? color, bool doubleSided)
         {
-            if (color is not ColorWithAlpha aColor)
+            if (color is null && !doubleSided)
             {
                 return -1;
             }
-            if (!materials.TryGetValue(aColor, out int index))
+            if (!materials.TryGetValue((color, doubleSided), out int index))
             {
                 index = model.Materials.Count;
-                model.Materials.Add(aColor);
-                materials.Add(aColor, index);
+                model.Materials.Add((color, doubleSided));
+                materials.Add((color, doubleSided), index);
             }
             return index;
         }
@@ -424,7 +434,7 @@ internal sealed class GltfTreeWriter
                 return null;
             }
             partsPS.Next();
-            ProductMesh mesh = ProductMesh.Make(part, Options.WriteNormals, Options.MergeFaces, toShareNodes: true);
+            ProductMesh mesh = ProductMesh.Make(part, Options.WriteNormals, Options.MergeFaces, toShareNodes: true, Options.OpenFaces);
             var groups = new List<(int, int, int)>();
             foreach (ProductMesh.Group aGroup in mesh.Groups)
             {
@@ -453,7 +463,7 @@ internal sealed class GltfTreeWriter
             {
                 (int pos, int normal, int indices) = accessors.Groups[i];
                 ColorWithAlpha? aColor = accessors.Mesh.Groups[i].Color ?? nodeColor;
-                primitives.Add(new Primitive(pos, normal, indices, MaterialOf(aColor)));
+                primitives.Add(new Primitive(pos, normal, indices, MaterialOf(aColor, accessors.Mesh.Groups[i].Open)));
             }
             model.Meshes.Add(new Mesh(part.Name, primitives));
             int index = model.Meshes.Count - 1;

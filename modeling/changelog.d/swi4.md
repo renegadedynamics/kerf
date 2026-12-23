@@ -15,3 +15,5 @@
   circle) reaches half way round it there too, as between two sections; where it met the circle's seam it reached all round.
 - **A rail the loft doesn't run along is refused, never reported as followed** (kernel decision 83302): `modeling.loft-inexact`, with
   how far off the nearest edge starts.
+- **`ExportStl` and `ExportThreeMf` warn of an open surface, and `ExportGltf` draws one from both sides** (kernel decision 83305):
+  `exchange.surface-not-closed`. Closed solids are written as before.

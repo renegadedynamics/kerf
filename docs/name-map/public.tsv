@@ -735,6 +735,7 @@ Kerf.Exchange.ExchangeDiagnostics.PrimitiveSkipped			diagnostic	code exchange.pr
 Kerf.Exchange.ExchangeDiagnostics.RootScaled			diagnostic	code exchange.root-scaled; was Kerf.Exchange.Brep.RootScaled
 Kerf.Exchange.ExchangeDiagnostics.SolidNotClosed			diagnostic	code exchange.solid-not-closed; new in 0.13.0 (lane STP)
 Kerf.Exchange.ExchangeDiagnostics.Stopped			diagnostic	R1: new property for the inline code exchange.stopped
+Kerf.Exchange.ExchangeDiagnostics.SurfaceNotClosed			diagnostic	code exchange.surface-not-closed; new in 0.13.0 (lane SWI4)
 Kerf.Exchange.ExchangeDiagnostics.ToleranceGrown			diagnostic	code exchange.tolerance-grown; new in 0.12.0 (lane SW4)
 Kerf.Exchange.ExchangeDiagnostics.ToleranceRaised			diagnostic	code exchange.tolerance-raised; new in 0.13.0 (lane SFX)
 Kerf.Exchange.ExchangeDiagnostics.ToleranceUnderstated			diagnostic	code exchange.tolerance-understated; new in 0.13.0 (lane SFX)

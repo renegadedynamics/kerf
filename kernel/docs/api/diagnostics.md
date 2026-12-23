@@ -361,6 +361,13 @@ read back as a shell, volume 0, until decision 96801). Its message gives how man
 the entities they were read from, the first eight; it carries `count`. One pass over each solid's edges. Property of
 `Step`: `ExchangeDiagnostics.SolidNotClosed`.
 
+`exchange.surface-not-closed` is a warning of the STL and 3MF writers (decision 83305): a part has faces that enclose
+nothing, a sheet or a skin with a side missing. They are written as they are, but have no inside to print. Told by the
+topology (an edge that one face only has, in a piece no closed shell holds), then by the mesh, as six faces laid edge to
+edge and never sewn make a closed file. One for each part, naming it; value `count`, the faces, its shapes. A part given as
+a mesh isn't asked, nor is a wire. glTF, for looking at, isn't warned of: there such faces have a material that is
+`doubleSided`, and OBJ, which has no such word, is written as before. `ExchangeDiagnostics.SurfaceNotClosed`.
+
 `exchange.not-finite` is the failure of an STL read (`ExchangeDiagnostics.NotFinite`, decision 2708): a triangle's corner holds a
 number that isn't finite (NaN, an infinity, or text past a double such as `1e999`).
 
