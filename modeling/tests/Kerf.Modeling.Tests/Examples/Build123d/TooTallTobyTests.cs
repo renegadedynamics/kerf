@@ -398,9 +398,13 @@ public class TooTallTobyTests(ITestOutputHelper output)
         Sketch outline = BearingJigOutline();
         // The fillet's vertices are the 135-degree corners, as the drawing's R12 needs (see BearingJigCorners)
         Assert.All(BearingJigCorners(outline), v => Assert.Equal(59 - 10 / Math.Sqrt(2) - (22 + 10 / Math.Sqrt(2) - 15), v.Y, 9));
-        // and the vertices where the straight sides run smoothly into the R10 arcs can't be filleted: Kerf says so
-        var smooth = Fillet(outline, outline.Vertices().Where(v => Math.Abs(v.Y - (59 - 10 / Math.Sqrt(2))) < 1e-6), 12);
-        Assert.Equal(ModelingDiagnostics.FilletFailed, smooth.Error?.Code);
+        // and the vertices where the straight sides run smoothly into the R10 arcs are left as they are, as smooth joints are
+        // whichever way their edges run (kernel decision 82804: it was refused here, both edges running backwards)
+        var joints = outline.Vertices().Where(v => Math.Abs(v.Y - (59 - 10 / Math.Sqrt(2))) < 1e-6).ToList();
+        Assert.Equal(2, joints.Count);
+        var smooth = (Sketch)Fillet(outline, joints, 12).Value;
+        Assert.Equal(outline.Area, smooth.Area, 9);
+        Assert.Equal(outline.Edges().Count, smooth.Edges().Count);
         Check("ppp0106", BearingJig(), Independent.BearingJig(r12: true), Steel, 328.02, 32, 89, (-32, -15, -25), (32, 54, 11));
         output.WriteLine($"ppp0106: build123d's script, without the R12, would be {Independent.BearingJig(r12: false) * Steel:F3} g");
     }
