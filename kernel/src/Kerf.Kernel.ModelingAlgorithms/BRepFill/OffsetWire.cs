@@ -52,6 +52,8 @@ internal sealed class OffsetWire
     // Kerf: the face given to Init, for a second try with OCCT's half-lines, and whether the medial axis is that try's (decision 83306)
     private Face _given = new();
     private bool _hasOcctHalfLines;
+    // Kerf: whether the last try had edges bending tighter than the offset, for polylines to stand in for
+    private bool _hasTightBends;
     // Kerf: the arcs of the face given that the medial axis's face has as splines (IsArcAsSpline)
     private readonly HashSet<Shape> _arcsAsSplines = new(ShapeHasher.Instance);
     // Not readonly: Perform's finer polylines rewrite a copy, kept only if they work (decision 1980)
@@ -454,8 +456,8 @@ internal sealed class OffsetWire
         // Kerf: with mitred joins and curves the medial axis may stand on a half-line turned to the side asked for, which it can fail
         // on where OCCT's own way it didn't: tried that way too, before the offset is refused for the first try's reason
         // (decision 83306). Not where an arc's circle doesn't meet the side it should make a corner with: no way makes that corner,
-        // and the other one hid it
-        if (_joinType == global::Kerf.Geometry.JoinKind.Intersection && !_given.IsDefault && HasCurves(_given)
+        // and the other one hid it; nor where polylines stood in, up to four of them tried already, which it has never been seen to help
+        if (_joinType == global::Kerf.Geometry.JoinKind.Intersection && !_hasTightBends && !_given.IsDefault && HasCurves(_given)
             && Mitres(EdgesOf(_workSpine), Math.Abs(offset), areUnmet: true).Count == 0)
         {
             (string, string)? because = RefusedBecause;
@@ -504,6 +506,7 @@ internal sealed class OffsetWire
         // Kerf: whether the parallel has been put to KeepsItsDistance and Crossing already (the finer polyline's, when it
         // stands)
         bool keptItsDistance = false;
+        _hasTightBends = false;
         RefusedBecause = null;
         StoodIn = null;
         // Kerf: the polyline's deflection as a share of the offset, where one stood in for edges bending tighter than it
@@ -523,8 +526,9 @@ internal sealed class OffsetWire
 
             NCollection_List<Shape> badEdges = new();
             CheckBadEdges(_workSpine, offset, _bilo, _link, badEdges);
+            _hasTightBends = !badEdges.IsEmpty();
 
-            if (!badEdges.IsEmpty())
+            if (_hasTightBends)
             {
                 // Kerf: OCCT's polyline has a deflection of 0.01 of the offset, and its chords lie inside the curve,
                 // putting the offset up to 1% of the distance too far in. A tenth of that keeps it within 0.1%, for about
