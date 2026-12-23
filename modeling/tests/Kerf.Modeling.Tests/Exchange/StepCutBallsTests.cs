@@ -347,35 +347,6 @@ public class StepCutBallsTests(ITestOutputHelper output)
         Assert.All(right.Zip(mended), pair => Assert.Equal(pair.First, pair.Second, 1e-4 * pair.First));
     }
 
-    // A file that holds the 2D curves of some edges only: those it holds are kept, each with its own range (decision 83701)
-    [Theory]
-    [InlineData("corner")]
-    [InlineData("box")]
-    [InlineData("ball")]
-    [InlineData("hollow")]
-    [InlineData("ellipsoid box")]
-    public void A_cut_ball_with_some_2d_curves_comes_back_as_it_was(string name)
-    {
-        Part part = Make(name).Part;
-        var random = new Random(8372);
-        List<string> wrong = [];
-        for (int i = 0; i < 60; i++)
-        {
-            (Transform3D turn, double scale) = Turned(random, i);
-            double right = part.Volume * scale * scale * scale;
-            var stream = new MemoryStream();
-            Assert.True(Step.Write(ModelNode.Part(ShapeTransforms.Apply(part.Shape, turn).Shape), stream).IsSuccess);
-            string text = Without2D(Encoding.Latin1.GetString(stream.ToArray()), random);
-            Shape back = Step.Read(new MemoryStream(Encoding.Latin1.GetBytes(text))).Value.ToShape().Value;
-            double volume = back.IntegrateVolume().Value;
-            if (Math.Abs(volume / right - 1) >= 1e-5 || !back.IsValid)
-            {
-                wrong.Add($"turn {i}: {volume:G9} for {right:G9}, valid {back.IsValid}");
-            }
-        }
-        Assert.Empty(wrong);
-    }
-
     // A face whose outer boundary is a vertex loop, read without healing: mended on its own it is the face or refused, not
     // the inside of a hole (decision 83704). The ellipsoid's was once 6.4 for 445.4
     [Theory]
@@ -483,12 +454,12 @@ public class StepCutBallsTests(ITestOutputHelper output)
             bounds.Contains(m.Groups[1].Value) ? $"\n{m.Groups[1].Value}{m.Groups[2].Value}.{Other(m.Groups[3].Value)}." : m.Value);
     }
 
-    // The file with each edge's surface curve or seam curve, or about half of them, replaced by the 3D curve it holds
-    private static string Without2D(string text, Random? half = null)
+    // The file with each edge's surface curve or seam curve replaced by the 3D curve it holds
+    private static string Without2D(string text)
     {
         text = Unfolded(text);
         var curves = Regex.Matches(text, @"(#\d+) ?= ?(?:SEAM|SURFACE)_CURVE\('[^']*',(#\d+),").ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value);
-        return Regex.Replace(text, @"(EDGE_CURVE\('[^']*',#\d+,#\d+,)(#\d+)", m => m.Groups[1].Value + (half?.Next(2) == 0 ? m.Groups[2].Value : curves.GetValueOrDefault(m.Groups[2].Value, m.Groups[2].Value)));
+        return Regex.Replace(text, @"(EDGE_CURVE\('[^']*',#\d+,#\d+,)(#\d+)", m => m.Groups[1].Value + curves.GetValueOrDefault(m.Groups[2].Value, m.Groups[2].Value));
     }
 
     // The file with U and V changed over in its B-spline surfaces, written as complex entities, and their faces' sense

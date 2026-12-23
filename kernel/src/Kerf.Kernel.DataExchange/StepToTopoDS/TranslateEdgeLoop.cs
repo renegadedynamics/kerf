@@ -791,17 +791,11 @@ internal sealed class TranslateEdgeLoop : ImportRoot
         // Computes the 2D parameter of Vertices on Edges
         // ----------------------------------------------
         // pdn compute parameter of Vertices using projecting
-        // Kerf (decision 83701): for each edge that has its curve. OCCT passed over the whole loop where one edge had none,
-        // and a seam kept by its own curves, given a turn on from its 3D curve's range, was left with a range off them
-        if (!aTool.ComputePCurve() || (!isPlane && !global::Kerf.Engine.Healing.Analysis.NativeHealingAtPoles.IsNative))
+        if (!aTool.ComputePCurve())
         {
             for (var edgeIt = new Iterator(w); edgeIt.More(); edgeIt.Next())
             {
                 Edge edge = ShapeCasts.Edge(edgeIt.Value());
-                if (aTool.ComputePCurve() && Tool.CurveOnSurface(edge, face, out _, out _) is null)
-                {
-                    continue;
-                }
                 EdgeProjAuxFixer myEdgePro = global::Kerf.Engine.Healing.ShapeAlgo.AlgoContainer().ToolContainer().EdgeProjAux();
                 myEdgePro.Init(face, edge);
                 myEdgePro.Compute(preci);
