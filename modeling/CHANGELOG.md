@@ -123,8 +123,8 @@ Each of these gave a wrong result with nothing said, unless it says otherwise.
 
 ### Known faults
 
-Silent: the result is wrong, `IsValid` is true and nothing is said. All but the last part of the STEP entry were so in
-0.12.1 too.
+Silent: the result is wrong, `IsValid` is true and nothing is said. All but the last part of the STEP entry, and
+an assembly's false clashes, were so in 0.12.1 too.
 
 - **`Thicken`, `Hollow` and `Offset` can make walls that pass through each other** where two walls grow into a gap too
   narrow for both. One report's lofted wall, thickened by 3, passed through itself in 17 places. Most such parts come
@@ -155,6 +155,12 @@ Silent: the result is wrong, `IsValid` is true and nothing is said. All but the 
 - **A cut by a very thin cylinder**, of radius about 2e-5 to 3e-4 mm, through a torus or a spline face can be wrong or
   missing.
 - **A mesh can stray past the deflection asked for beside a corner of a curved face:** 0.32 for 0.2 in one case.
+- **The mesh of part of a cone has triangles of no width** along each straight edge that ends at its tip (issue 131). The mesh
+  is closed and its volume right, but another program may take them for faults. A whole cone has none.
+- **A point inside a solid whose faces touch but aren't joined** is given its distance to the faces, not 0, where a compound
+  holds the solid. Sew the faces first.
+- **A point outside a few valid imported solids can read as inside**, and an assembly that holds one can show a false clash.
+  The clash is new in 0.13.0: 0.12.1 never looked inside an assembly's solids.
 
 Wrong, with something to see:
 

@@ -87,7 +87,7 @@ Each of these was wrong with nothing said, unless it says otherwise.
 
 ### Known faults
 
-Silent. All but the rod tips were so in 0.12.1 too.
+Silent. All but the rod tips and an assembly's false clashes were so in 0.12.1 too.
 
 - **`Sweeps.Loft` between two circles whose seams are turned** is thinner between them: two discs of radius 5, 30
   apart, with seams 30° apart, give 2250.97 for a cylinder of 2356.19. Turn the seams together, or use Kerf.Modeling's
@@ -105,6 +105,12 @@ Silent. All but the rod tips were so in 0.12.1 too.
 - **A cut by a very thin cylinder**, of radius about 2e-5 to 3e-4, through a torus or a B-spline face can be wrong or
   missing.
 - **A mesh can stray past the deflection asked for beside a corner of a curved face:** 0.32 for 0.2 in one case.
+- **The mesh of part of a cone has triangles of no width** along each straight edge that ends at its tip (issue 131). The mesh
+  is closed and its volume right, but another program may take them for faults. A whole cone has none.
+- **A point inside a solid whose faces touch but aren't joined** is given its distance to the faces, not 0, where a compound
+  holds the solid. Sew the faces first.
+- **A point outside a few valid imported solids can read as inside**, and an assembly that holds one can show a false clash.
+  The clash is new in 0.13.0: 0.12.1 never looked inside an assembly's solids.
 
 Wrong, with something to see:
 
