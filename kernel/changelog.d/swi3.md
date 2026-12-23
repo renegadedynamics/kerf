@@ -5,6 +5,8 @@
   made 2251.0 for a cylinder of 2356.2. The circles' seams are now lined up before the sections are paired. Sections that
   aren't full circles, a circle beside one, and two circles whose seams already meet or lie further off sweep as before. Three or more circles in a row are lined
   up however far apart their seams are: some of those were wrong too, or refused, and they may have fewer faces.
+- **New: `SweepOptions.TurnCircles`**: whether circles are so turned; by default they are, and swept as given where that
+  fails (decision 83201).
 - **New: `SweepMeasure.Through`** (`SweepThrough`): how far a sweep through several sections runs on past the first and the
   last (decision 83202; issue 116).
 - **New: `SweepMeasure.RailPass`** (`SweepRailPass`): where an auxiliary spine passes so near the spine that the sections

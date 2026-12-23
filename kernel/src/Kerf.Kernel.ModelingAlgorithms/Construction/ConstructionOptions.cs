@@ -164,6 +164,13 @@ public sealed record SweepOptions
     /// tilting the section, whatever the transition.
     /// </summary>
     public Angle? CornerAngle { get; init; }
+
+    /// <summary>
+    /// Kerf (decision 83201): whether whole circles among several sections are turned about their own axes, so that each
+    /// pairs with the next without a twist that would thin the sweep between them. True turns them, false pairs them as they
+    /// are given, and null, the default, turns them and falls back to them as given where the sweep then fails.
+    /// </summary>
+    public bool? TurnCircles { get; init; }
 }
 
 /// <summary>

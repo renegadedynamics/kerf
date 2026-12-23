@@ -356,6 +356,7 @@ Kerf.Construction.SweepOptions.ToString			member	to fill
 Kerf.Construction.SweepOptions.Tolerance			member	
 Kerf.Construction.SweepOptions.Transition			member	
 Kerf.Construction.SweepOptions.TryOtherFrames			member	
+Kerf.Construction.SweepOptions.TurnCircles			member	new in 0.13.0 (decision 83201)
 Kerf.Construction.SweepOptions.TurnProfileNormalToPath			member	was Kerf.Construction.SweepOptions.WithCorrection
 Kerf.Construction.SweepPathFrames			type	new in 0.12.0 (decisions 3381 to 3394)
 Kerf.Construction.SweepPathFrames.ClosingTwist			member	new in 0.12.0 (decisions 3381 to 3394)

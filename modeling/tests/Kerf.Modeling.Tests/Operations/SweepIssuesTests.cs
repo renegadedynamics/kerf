@@ -95,6 +95,20 @@ public class SweepIssuesTests
         Assert.Equal(750 * Math.PI, swept.Value.Shape.Volume, 1e-4);
     }
 
+    // Review 2, H2: turned circles whose sweep then fails are swept as they were given, as before 83201
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(0.02)]
+    [InlineData(0.07)]
+    [InlineData(0.1)]
+    public void Discs_off_a_ring_turned_right_round_are_swept(double from)
+    {
+        var swept = Through(Enumerable.Range(0, 8).Select(i => (IShape)On(Round, (from + i / 8.0) % 1, Disc(1.2, 3), 45 * i)), path: Round);
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        Assert.True(swept.Value.Shape.IsValid);
+        Assert.Equal(1.44 * Math.PI * 60 * Math.PI, swept.Value.Shape.Volume, 0.2);
+    }
+
     // A turned circle is the caller's still: its edge made the side
     [Fact]
     public void The_history_of_a_turned_circle_is_kept()

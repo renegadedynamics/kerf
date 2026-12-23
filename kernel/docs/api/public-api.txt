@@ -2050,6 +2050,7 @@ public sealed record Kerf.Construction.SweepOptions : IEquatable<SweepOptions>
   public bool MoveProfileToPath { get; init; }
   public bool TryOtherFrames { get; init; }
   public bool TurnProfileNormalToPath { get; init; }
+  public bool? TurnCircles { get; init; }
   public double Tolerance { get; init; }
   public static SweepOptions Default { get; }
 public sealed record Kerf.Construction.SweepPathFrames : IEquatable<SweepPathFrames>

@@ -1741,8 +1741,49 @@ public static partial class Operations
     /// outlines are, each through its partners, and taken away (kernel decision 83205); what it does between its sections and
     /// past them is said first. <paramref name="measure"/> is the outlines' own measure, where it was made of all of them.
     /// </summary>
+    /// <remarks>Circles are turned to pair without a twist (kernel decision 83201). Where that sweep can't be built, they are
+    /// swept as given, measured so too: what is said, and what keeps apart, is what was built.</remarks>
     private static Shape SweepThrough(IReadOnlyList<Shape> sections, Wire path, SweepOptions kernel, Vector3D? up, ModelSweepOptions options, SweepMeasure? measure)
     {
+        ModelingException failed;
+        using (var turned = WarningLog.Trying())
+        {
+            bool building = false;
+            try
+            {
+                var made = SweepThrough(sections, path, kernel with { TurnCircles = true }, up, options, measure, out building);
+                turned.Stands();
+                return made;
+            }
+            catch (ModelingException e) when (building && sections.Any(Round))
+            {
+                failed = e;
+            }
+            catch
+            {
+                turned.Stands();
+                throw;
+            }
+        }
+
+        try
+        {
+            return SweepThrough(sections, path, kernel with { TurnCircles = false }, up, options, null, out _);
+        }
+        catch (ModelingException)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failed);
+            throw;
+        }
+
+        static bool Round(Shape section) => !section.IsVertex() && section.Faces().SelectMany(f => f.Wires()).Any(w => w.Edges().All(e => e.GeometryKind == GeometryKind.Circle));
+    }
+
+    // Building is whether it got as far as building what it had measured
+    private static Shape SweepThrough(IReadOnlyList<Shape> sections, Wire path, SweepOptions kernel, Vector3D? up, ModelSweepOptions options, SweepMeasure? measure,
+                                      out bool building)
+    {
+        building = false;
         SweepMeasure Of(IReadOnlyList<Shape> wires) => Failures.Get(Sweeps.Measure(wires, path, kernel), () => "sweep");
         List<Shape> outlines = [.. sections.Select(s => s.IsVertex() ? s : ((Face)s).OuterWire().ValueOrFailure())];
         var chains = SweepThroughChecks.HoleChains(sections, path, kernel);
@@ -1752,11 +1793,15 @@ public static partial class Operations
         for (int h = 0; h < holes.Count; h++)
             SweepThroughChecks.Say(holes[h], options, $"hole {h + 1}");
         if (chains.Count == 0)
+        {
+            building = true;
             return SolidExtensions.SweepMultiCore(outlines, path, kernel, up).Shape;
+        }
         // Refused here where the holes run into each other or out through the side, before anything is built
         bool apart = SweepThroughChecks.KeepApart(measure, holes, path.IsClosed, kernel.Tolerance);
         // The section the sweep starts at, whose edges its start is bounded by; -1 for one made where a closed path closes
         int first = measure.Through is { Spans: [var span, ..] } ? span.First : -1;
+        building = true;
         return SolidExtensions.WithHoles([.. chains.Prepend([.. outlines.OfType<Shape>().Where(o => o.IsWire()).Select(o => (Wire)o)])
                                              .Select(c => (SolidExtensions.SweepMultiCore(c.Select(w => (Shape)w), path, kernel, up), first < 0 ? null : (Wire?)c[first]))],
                                          path, apart);
