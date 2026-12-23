@@ -1908,7 +1908,8 @@ internal partial class FaceFixer : RootFixer
     /// <summary>
     /// Kerf (decision 83704): whether a wire that has the seam in it has a gap in 2d of half a period or more, as one
     /// through a pole does until <see cref="Perform"/> puts the edge there and moves its pieces together: it has no sense
-    /// of turning yet for <see cref="FixOrientation()"/> to go by.
+    /// of turning yet for <see cref="FixOrientation()"/> to go by. Or whether the face has a vertex loop: its holes, taken
+    /// without the rest of the boundary, would be turned into its outer bound.
     /// </summary>
     internal bool HasSeamOpenAtPole()
     {
@@ -1920,6 +1921,10 @@ internal partial class FaceFixer : RootFixer
         var sae = new EdgeAnalysis();
         for (var it = new Iterator(_face, false); it.More(); it.Next())
         {
+            if (IsVertexLoop(it.Value()))
+            {
+                return true;
+            }
             if (it.Value().Type != ShapeKind.Wire)
             {
                 continue;

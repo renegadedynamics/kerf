@@ -376,6 +376,38 @@ public class StepCutBallsTests(ITestOutputHelper output)
         Assert.Empty(wrong);
     }
 
+    // A face whose outer boundary is a vertex loop, read without healing: mended on its own it is the face or refused, not
+    // the inside of a hole (decision 83704). The ellipsoid's was once 6.4 for 445.4
+    [Theory]
+    [InlineData("ellipsoid drilled")]
+    [InlineData("ellipsoid side box")]
+    [InlineData("egg side box")]
+    [InlineData("egg two holes")]
+    public void A_holed_face_read_without_healing_is_not_mended_into_its_hole(string name)
+    {
+        static Placement About(double x, double z) => Placement.Rotation(Angle.FromDegrees(x), Angle.FromDegrees(0), Angle.FromDegrees(z));
+        Part part = name switch
+        {
+            "ellipsoid drilled" => Ellipsoid() - About(90, 30) * new Cylinder(1, 20),
+            "ellipsoid side box" => Ellipsoid() - About(0, 100) * T(6, 0, 0) * new Box(5, 3, 3),
+            "egg side box" => Egg() - About(0, 100) * T(5, 0, 0) * new Box(5, 3, 3),
+            _ => Make(name).Part,
+        };
+        var stream = new MemoryStream();
+        Assert.True(Step.Write(ModelNode.Part(part.Shape), stream).IsSuccess);
+        Shape raw = Step.Read(new MemoryStream(stream.ToArray()), new StepReadOptions { Heal = false }).Value.ToShape().Value;
+        Face[] faces = [.. raw.Faces()], right = [.. Step.Read(new MemoryStream(stream.ToArray())).Value.ToShape().Value.Faces()];
+        Assert.Equal(right.Length, faces.Length);
+        for (int i = 0; i < faces.Length; i++)
+        {
+            var mended = faces[i].FixFace();
+            if (mended.IsSuccess)
+            {
+                Assert.Equal(right[i].Area, mended.Value.Shape.Area, 1e-4 * right[i].Area);
+            }
+        }
+    }
+
     // Some systems turn a face whole, its own sense and its bounds' flags both: the same region of the same surface, going
     // along its edges as its neighbors do. It isn't a loop wound backwards (decision 83704): a ball less a corner, 791.7,
     // was once read as 1,017.9
