@@ -276,7 +276,8 @@ public static class MeasureOperations
 
         /// <summary>
         /// The minimum distance between this shape and <paramref name="other"/>, with the closest points (OCCT's
-        /// <c>BRepExtrema_DistShapeShape</c>). A point of one inside the other (a solid) gives zero.
+        /// <c>BRepExtrema_DistShapeShape</c>). A vertex of one inside the other, a solid or a compound
+        /// holding one, gives zero.
         /// </summary>
         /// <returns>The distance, or a failure (<see cref="MeasurementDiagnostics.DistanceFailed"/>, or the engine's error) when there is no
         /// solution.</returns>

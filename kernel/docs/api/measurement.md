@@ -102,7 +102,12 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
   axes). A Ø5.6 pin in a Ø6 hole: 0.2, allowance 2e-7. An M8 bolt in its tapped hole, built as Swarf builds them with
   allowances of 0.2 on each diameter: 0.0998717, allowance 2e-7; with a lead-in and a chamfered tip the allowance is the
   distance the section edges keep from the flanks they lie on, proved (up to about 5e-6).
-- A vertex of one shape inside a solid makes the distance 0, `IsInside` true, and the vertex the solution. OCCT
+- A vertex of one shape inside a solid makes the distance 0, `IsInside` true, and the vertex the solution. The solid is the
+  other shape itself or any one it holds, at any depth of a compound or in a composite solid, each looked in by itself, so
+  against a part of Kerf.Modeling (a compound) the answer is its solid's (decision 82451). OCCT looks inside only a shape
+  that is itself a solid, and in a composite solid finds only some of its solids' insides. A cavity is outside its solid;
+  faces and shells that no solid holds have no inside; a solid turned inside out holds what is outside it. Only vertices
+  are looked for: an edge or a face that runs into a solid with no vertex inside is 0 by the crossing, `IsInside` false. OCCT
   classifies the vertices with a tolerance of 0.001, so one up to that far inside was given its distance to the
   boundary, up to 0.00099; a vertex within 0.001 of the boundary is now classified again at the model's tolerance
   (1e-7, or an edge's or vertex's own where the point is within it), and inside by more is inside (decision 2792).
