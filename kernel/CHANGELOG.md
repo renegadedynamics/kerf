@@ -83,7 +83,8 @@ Each of these was wrong with nothing said, unless it says otherwise.
 - Faster: edges against rational B-spline faces (640 ms to 15 ms for a box and a loft through ellipses), fillets with
   three-edge corners, and Booleans on parts of many faces.
 - Slower: thin sweeps along a closed spline (a median 1.28 times); measuring splines of degree 5 and up, now taken on
-  every span; the distance to a moved closed spline (up to 3.7 times, 0.1 ms); the volume of a solid never sewn.
+  every span; the distance to a moved closed spline (up to 3.7 times, 0.1 ms); the volume of a solid never sewn;
+  healing a STEP file's shapes (2.6 times over 289 files, for edge tolerances that are true; reading with it, 1.3 times).
 
 ### Known faults
 

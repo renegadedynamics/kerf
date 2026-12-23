@@ -119,7 +119,7 @@ Each of these gave a wrong result with nothing said, unless it says otherwise.
 - Slower: thin sweeps along a closed spline (a median 1.28 times, for the check that they don't cross themselves);
   four-sided patches asked tangent (about 1 s, from under 0.5 s); splines of degree 5 and up, whose lengths and
   distances are now taken on every span (whole operations 2 to 4 times, the worst single measures far more); mirrored
-  copies, each of which now copies its geometry.
+  copies, each of which now copies its geometry; and STEP imports that heal what they read (about 1.3 times).
 
 ### Known faults
 
