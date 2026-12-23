@@ -355,7 +355,7 @@ internal static class WireFillet
 
     /// <summary>Whether a closed edge leaves its seam the way it arrives, by its curve's tangents at the two ends, to the
     /// same tolerance as two edges' tangents at a smooth joint.</summary>
-    private static bool SeamIsSmooth(Edge edge)
+    internal static bool SeamIsSmooth(Edge edge)
     {
         if (!edge.TryGetCurve(out var curve, out var range))
             return false;

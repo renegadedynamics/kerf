@@ -224,19 +224,12 @@ public static partial class WireExtensions
             {
                 if (self.IsEmpty)
                     throw new InvalidOperationException("Can't chamfer empty wire");
+                var given = vertices.Where(v => !v.IsEmpty).ToList();
+                var corners = Chamfers2D.Found(self, given, edge);
+                // Smooth seams alone
+                if (corners.Count == 0 && given.Count > 0)
+                    return (Wire)self.MadeBy(new ModelHistory([self]));
                 var unchamfered = TopoUtil.MakeFaceFromWires(self, checkResult: false);
-                var graph = ShapeGraph.Of(unchamfered);
-                var corners = new List<(Vertex, Edge, Edge)>();
-                foreach (var v in vertices)
-                {
-                    if (v.IsEmpty)
-                        continue;
-                    var list = graph.Ancestors(v, ShapeKind.Edge);
-                    var pair = ((Edge)list.First(), (Edge)list.Last());
-                    var (edge1, edge2) = ShapeBuilders.ChamferEdgesInOrder(edge, pair);
-                    if (!edge1.IsEmpty && !edge2.IsEmpty)
-                        corners.Add((v, edge1, edge2));
-                }
                 var built = Chamfers2D.Corners(unchamfered, corners, distance, secondDistance, angle);
                 var chamfered = built.Shape;
                 // The chamfered face shares the wire's other edges, which ShapeFix leaves untouched (it edits in a working
@@ -307,7 +300,10 @@ public static partial class WireExtensions
             return made;
         }
 
-        /// <summary>A new wire of the section between two positions (normalised parameters or points on the wire).</summary>
+        /// <summary>
+        /// A new wire of the section between two positions: shares of the wire's length from its start, 0 to 1 (as
+        /// <c>PositionAt</c> takes, not its curves' own parameters), or points on the wire.
+        /// </summary>
         public Wire Trim(CurvePosition start, CurvePosition end)
         {
             var startU = start.ToParam(self);

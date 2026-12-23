@@ -35,7 +35,7 @@ internal sealed record GltfReadLimits
     /// <summary>The deepest node hierarchy. 256 by default.</summary>
     public int MaxDepth { get; init; } = 256;
 
-    /// <summary>The largest number of triangles, of all meshes together (each mesh once). 100 million by default.</summary>
+    /// <summary>The largest number of triangles, of all meshes together (each at every place it stands, decision 83507). 100 million by default.</summary>
     public long MaxTriangles { get; init; } = 100_000_000;
 
     /// <summary>The deepest JSON nesting. 64 by default.</summary>
