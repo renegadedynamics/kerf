@@ -1,7 +1,9 @@
-### Faster (lane HMV)
+### Faster
 
-- **`ModelShape.Verify()` proves its edges side by side** (decision 99802): each edge's figure is worked out on the
-  machine's threads into its own place and read in the edges' order as before, so the figures, warnings and class are
-  the same on any number of threads (one in a runtime without threads). On a loaded machine in Release,
-  as1_motor.step's audit (864 edges) went from 13.1 s to 6.5 s and tr9_r1001-ec.stp's (2,660 edges) from 22.5 s to
-  5.1 s, every figure the same.
+- **Cutting, fusing or intersecting a part whose faces are rational B-splines** (a loft or sweep through circles or
+  ellipses, an imported NURBS part) spends far less time testing edges against faces (kernel decision 95301): that part of
+  a 6 mm box's cut into a one-face loft through ellipses is 40 times faster. The results are the same.
+- **Booleans on many-faced parts** (decisions 94102 to 94104): the 81 cuts of a perforated plate take about 7% less time,
+  with the same results bit for bit.
+- **`ModelShape.Verify()` proves its edges side by side** (decision 99802), with the same figures on any number of
+  threads.

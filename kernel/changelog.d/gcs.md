@@ -1,4 +1,4 @@
-### Fixed: a curve's least distance to a B-spline, Bézier or other sampled surface could be too great (lane GCS)
+### Fixed: a curve's least distance to a B-spline, Bézier or other sampled surface could be too great
 
 - **The curve/surface extrema now add the nearest pair where every extremum OCCT's search found is further than a pair
   already in hand** (decision 96201). OCCT refines its particle swarm's least sampled pair by looking for a zero of the

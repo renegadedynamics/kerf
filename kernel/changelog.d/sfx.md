@@ -23,8 +23,8 @@
   (its curves on faces, and its projection on a plane holding none) on every knot span, raises the tolerance of each it
   finds understated to 5% over its measure within the read's largest tolerance, and says so, naming the parts and edges,
   the count and the largest ratio; past the read's largest it leaves the edge and says that instead. With the healing on
-  the corpus has nothing left to raise; with `Heal` off, 297 edges in 24 of 319 files are raised. The edges are measured side by side on several threads (the
-  same figures on any number).
+  the corpus has nothing left to raise; with `Heal` off, 297 edges in 24 of 319 files are raised. The edges are measured
+  side by side on several threads (the same figures on any number).
 - **`exchange.curve-off-edge` and `exchange.curve-on-face-missing`** (`ExchangeDiagnostics.CurveOffEdge`,
   `ExchangeDiagnostics.CurveOnFaceMissing`, decision 98104): `Step.Read` says which edges bounding faces it leaves not
   SameParameter (their tolerance no figure for their curves on faces: a read with `Heal` off, or a curve the healing

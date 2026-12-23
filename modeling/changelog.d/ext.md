@@ -1,4 +1,4 @@
-### Fixed: nearest points on B-spline faces (lane EXT)
+### Fixed: nearest points on B-spline faces
 
 - **`Face.NormalAt(point)`, `Face.PlacementAt(point)` and the kernel's `Surface.Project` find the surface's nearest point
   where the kernel's projection gave a far one** (kernel decision 94801): a point on or near a B-spline, Bézier or offset

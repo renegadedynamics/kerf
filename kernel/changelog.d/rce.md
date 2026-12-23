@@ -1,4 +1,4 @@
-### Fixed (lane RCE)
+### Fixed
 
 - **Fixed: a Boolean run in parallel could, rarely, leave a vertex's tolerance below the serial result** (decision
   95201). The parallel solvers that build pcurves share vertices, and one of them raised a vertex's tolerance without a

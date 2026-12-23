@@ -1,4 +1,4 @@
-### Fixed: classifying a point of a solid damaged to 1e300 threw out of the classifier (lane THR)
+### Fixed: classifying a point of a solid damaged to 1e300 threw out of the classifier
 
 - **The classifier says UNKNOWN where the solid's box reaches past the kernel's infinity, 2e100, on a side where it
   isn't open** (decision 97402): a face damaged out of proportion (a pole at 1e300) can't have a line's crossings with

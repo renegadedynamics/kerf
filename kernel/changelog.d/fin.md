@@ -1,4 +1,4 @@
-### Fixed: a fillet that threw instead of returning a result (lane FIN)
+### Fixed: a fillet that threw instead of returning a result
 
 - **A fillet whose corner filling couldn't be bounded no longer throws** (decision 97301). On a capped tube on rational
   circles with extreme weights, a fillet of a cap edge threw "the value 'largest' must be a finite number" from its

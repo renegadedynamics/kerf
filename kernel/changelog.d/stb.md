@@ -1,4 +1,4 @@
-### Fixed: a cut ball read back wrong from STEP (lane STB)
+### Fixed: a cut ball read back wrong from STEP
 
 - **A ball with a corner, a box, a hole or another ball cut out of it could come back from STEP as the rest of the
   sphere**, valid and with no diagnostic: 1,696.5 for 791.7, in about half of all orientations (decisions 83701 to 83704).

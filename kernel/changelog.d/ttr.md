@@ -1,4 +1,4 @@
-### Fixed: touch points and curves near a sphere's pole (lane TTR)
+### Fixed: touch points and curves near a sphere's pole
 
 - **A sphere resting on a cylinder now touches it at a point.** `Section` and `SectionCurves` gave nothing for a sphere
   touching a cylinder from outside: the point was dropped, silently (decision 93301).

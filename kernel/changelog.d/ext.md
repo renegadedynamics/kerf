@@ -1,4 +1,4 @@
-### Fixed: a point's nearest point on a B-spline, Bézier or offset surface could be a far one (lane EXT)
+### Fixed: a point's nearest point on a B-spline, Bézier or offset surface could be a far one
 
 - **The point/surface extrema now add the nearest point where every extremum OCCT's search found is further than a
   point of the surface already sampled** (decision 94801). OCCT refines each sampled minimum by looking for a zero of the
@@ -23,5 +23,3 @@
 - **ShapeAnalysis's `ValueOfUV` keeps native's answer unless the nearer foot's is nearer** (decision 94803): it refines
   from OCCT's nearest extremum as well as from the added one, so it is never further than before (at 3 corpus points it
   is nearer, by up to 2.7e-6; elsewhere native's).
-- Not changed: the curve/surface extrema (`GenExtCS`) share the defect (15 of 150 random curve/patch pairs gave a least
-  distance up to 2.17 too far); a follow-up.

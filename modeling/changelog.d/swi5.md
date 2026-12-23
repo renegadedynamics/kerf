@@ -11,8 +11,8 @@
   tangent at the other alone, or of a `Bezier` whose last two control points are one. It is now the direction the curve
   comes to there, so a piece trimmed from such an end and a sketch filleted there are right (GitHub issues 124 and 128,
   kernel decision 83503).
-- **Fixed: `Trace` of a path that starts along Z** threw out of the operation. Its faces now lie in the path's own plane, or
-  the XZ plane for a straight line.
+- **Fixed: `Trace` of a path that starts along Z** threw out of the operation. Its faces now lie in the path's own
+  plane, or the XZ plane for a straight line.
 - **`ImportGltf` says what it passes over** (instances, skins, morph targets, hidden nodes, unknown extensions), and
   `ReadLimits.MaxTriangles` counts a shared mesh at every place it stands, so **a file whose copies pass the limit is now
   refused**; raise `MaxTriangles` in the read's limits to read it (GitHub issue 126, kernel decision 83507).

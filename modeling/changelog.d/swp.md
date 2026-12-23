@@ -1,14 +1,14 @@
-### Fixed: sweeps reaching a bend's centre (lane SWP)
+### Fixed: sweeps reaching a bend's center
 
 - **A sweep whose section reaches the centre of a bend, and not past it, builds** (kernel decision 92701), where it was
   refused as `modeling.sweep-too-tight`: a disc round a bend of its own radius is a horn torus there, valid, its volume
-  and area Pappus's (SolidCraft's oracle case 50, which native OCCT builds). Within 1e-7 of the centre, either side, is
+  and area Pappus's. Within 1e-7 of the centre, either side, is
   at it, and `SweepReport.TightestRatio` is 1; past it by more is still refused. A section a millionth inside the centre,
   which was refused too, builds.
 
   | Section and bend | Before | Now |
   |---|---|---|
-  | Disc of radius 5 round SC4-50's bend of radius 5 | `sweep-too-tight` | builds, 3758.44 = π r² L |
+  | Disc of radius 5 round a bend of radius 5 | `sweep-too-tight` | builds, 3758.44 = π r² L |
   | Disc, off-centre disc, diamond reaching the centre of a bend of radius 10, 45° to 360° | `sweep-too-tight` | builds, Pappus |
   | Diamond's corner 1e-8 to 1e-6 inside the axis, or 1e-7 past it | `engine.null-object` (past: `sweep-too-tight`) | builds, Pappus |
   | Disc 1e-6 inside the centre | `sweep-too-tight` | builds |

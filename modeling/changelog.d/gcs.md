@@ -1,4 +1,4 @@
-### Fixed: an edge's distance to a curved face could be too great (lane GCS)
+### Fixed: an edge's distance to a curved face could be too great
 
 - **Distances between an edge and a B-spline, Bézier or other curved face are now the least ones** where the kernel's
   curve/surface search used to stop at a further pair (kernel decision 96201): on random cubic curves against bicubic

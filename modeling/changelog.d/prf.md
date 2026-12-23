@@ -1,4 +1,4 @@
-### Faster: small operations (lane PRF)
+### Faster: small operations
 
 - **`FillOutline` is about twice as fast** (decision 92201): its check that no edge given was left out of the face no
   longer measures distances for an edge the face holds on the same curve (four lines: 1.15 ms, now 0.63 ms). The faces,
@@ -6,7 +6,7 @@
 - **Every operation's record of what it made reads its result's and inputs' sub-shapes with less work** (decision
   92202). The records, tags and `Select` answers are the same.
 
-### Results change (lane PRF, round 2)
+### Results change: `FillOutline`, and symmetric extrusions
 
 - **Fixed: `FillOutline` with a closed curve given twice made a disc of twice the area**, valid, with no diagnostic
   (decision 92204). The two circles were chained at their seams into one wire of two edges. The duplicate is now
@@ -26,18 +26,17 @@
   line and again as a spline with a spike 0.1 wide dropped the line. Whether an edge lies on another is now decided
   exactly, not by sampling: the same line, the same circle or ellipse, or the same spline definition (poles, weights and
   knots, either way round), with its range covered. Both are now said to be left out (`modeling.curves-left-out`).
-  - **Results change:** a duplicate that is the same curve but defined differently (a spline fitted again, a circle given
-    as a spline, a line given as a spline of more than two poles) is no longer dropped: it is said to be left out, and the
-    message says it runs between the same ends as the loop's edge but can't be shown to be the same curve, so give one of them. Duplicates made the same way
-    (the same circle, arc, ellipse or spline twice, either way round, or turned about the circle's center) still make the
-    face.
-- **Changed: a symmetric extrude is now built as one prism**, owner-approved (decision 92205). This applies to one face
+  - **Results change:** a duplicate that is the same curve but defined differently (a spline fitted again, a circle
+    given as a spline, a line given as a spline of more than two poles) is no longer dropped: it is said to be left out,
+    and the message says it runs between the same ends as the loop's edge but can't be shown to be the same curve, so
+    give one of them. Duplicates made the same way (the same circle, arc, ellipse or spline twice, either way round, or
+    turned about the circle's center) still make the face.
+- **Changed: a symmetric extrude is now built as one prism** (decision 92205). This applies to one face
   extruded both ways by an amount, untapered, cleaned, and needing no clean: lines and circles square to the extrusion,
   no two edges in line. It used to be two prisms fused and cleaned.
-  - About 12× faster: `Extrude(rectangle, 15, both ways)` 9.7 ms → 0.8 ms; SolidCraft's case 06 with its outline
-    11 ms → 1.8 ms.
+  - About 12× faster: `Extrude(rectangle, 15, both ways)` 9.7 ms → 0.8 ms.
   - The same solid: volume, area, counts, validity and `Select.New`/`Select.Last` are unchanged.
   - **Results change: the order of its faces, edges and vertices (and some faces' orientation flags) changes.** Every
-    geometric selector resolves to the same face or edge as before. A pick by number (Swarf's `.Numbered`) on a saved
+    geometric selector resolves to the same face or edge as before. A pick by number on a saved
     symmetric extrude may now name another face: regenerate kept files before 1.0, as with the loft face-count change.
   - Tapered, unclean, several-face and to-a-face extrusions, and profiles the clean would merge, are built as before.

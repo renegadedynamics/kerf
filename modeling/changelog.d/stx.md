@@ -1,7 +1,8 @@
-### Fixed
+### Fixed: STEP
 
-- **A joined loft exported to STEP and imported again was another solid, silently** (kernel decisions 95701, 95702): a
-  loft joined round its loop has a rational side face whose weights end in another ratio than they start, and the
-  kernel's STEP reader rebuilt its last span as though they agreed (6583.89 for 6470.58, +1.75%). It now reads it as
-  written. The kernel's simplify, merging such a face across its seam, no longer rebuilds it that way and reports the
-  result as not valid rather than giving another solid.
+- **A solid with a closed rational B-spline face whose end weights differ** (a loft joined round its loop, a
+  reparametrised sphere) exported to STEP and imported again was another solid, or an open shell, silently (kernel
+  decisions 95701, 95702, 96801): 6583.89 for 6470.58. It is now read as written, and Booleans and `Clean` across such a
+  face's seam give the right face (96501).
+- **A STEP solid that reads back open** (its shell isn't closed in the file) comes with the kernel's warning
+  `exchange.solid-not-closed` (decision 96802), where the import said nothing.

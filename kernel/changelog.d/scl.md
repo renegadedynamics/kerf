@@ -1,8 +1,9 @@
 - **Fixed: intersections with planes, cylinders, cones and spheres far from the origin lost their accuracy** (decision
   97901): the quadric's equation is now made in a local system from its surface, not rewritten from its global
-  coefficients. 1e6 from the origin a line met a sphere of radius 10 about 1e-4 off it, and 1e8 away no digits were left.
-  This fixes hollows refused `offset.face-left-out` 3e6 and 1e8 from the origin (the result was right; the wall check's
-  rays missed the sphere), and the section and projection results below. Near the origin (within 1024 in every coordinate) OCCT's computation is kept as it was.
+  coefficients. 1e6 from the origin a line met a sphere of radius 10 about 1e-4 off it, and 1e8 away no digits were
+  left. This fixes hollows refused `offset.face-left-out` 3e6 and 1e8 from the origin (the result was right; the wall
+  check's rays missed the sphere), and the section and projection results below. Near the origin (within 1024 in every
+  coordinate) OCCT's computation is kept as it was.
 - **Fixed: fillets and sweeps far from the origin** (decision 97903) are worked out on a copy moved near the origin, then
   moved back, when the part's furthest coordinate is more than 1024 times its size. A fillet of radius 0.5 1e8 from the
   origin failed on every edge at every tolerance; it now builds, the origin's result moved. The history and the
