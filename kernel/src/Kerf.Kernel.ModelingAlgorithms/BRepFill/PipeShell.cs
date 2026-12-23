@@ -80,7 +80,16 @@ internal sealed class PipeShell : Transient
     // purpose  : Construct an intermediary section
     //=======================================================================
 
-    private static bool ComputeSection(in Wire w1, in Wire w2, double p1, double p2, out Wire wres)
+    // The share of an edge within which the sections' pairing takes a point for the edge's end, as in OCCT
+    private const double PairingPercent = 0.1;
+
+    /// <summary>Kerf (decision 83201): whether circles are turned about their own axes to pair without a twist.</summary>
+    internal bool TurnCircles { get; set; } = true;
+
+    /// <summary>Kerf (decision 83201): whether any was turned, once the sections are paired.</summary>
+    internal bool CirclesTurned { get; private set; }
+
+    private bool ComputeSection(in Wire w1, in Wire w2, double p1, double p2, out Wire wres)
     {
         NCollection_Sequence<double> sr = new();
         NCollection_Sequence<Shape> sSh = new();
@@ -90,8 +99,8 @@ internal sealed class PipeShell : Transient
         sSh.Clear();
         sSh.Append(w1);
         sSh.Append(w2);
-        CompatibleWires cw = new(sSh);
-        cw.SetPercent(0.1);
+        CompatibleWires cw = new(TurnCircles ? CompatibleWires.WithCirclesTurned(sSh, PairingPercent) : sSh);
+        cw.SetPercent(PairingPercent);
         cw.Perform();
         if (!cw.IsDone)
         {
@@ -1549,9 +1558,32 @@ internal sealed class PipeShell : Transient
             //  Calculate work sections
             NCollection_Sequence<Shape> workingSections = new();
             workingSections.Clear();
-            CompatibleWires georges = new(_wSeq);
-            georges.SetPercent(0.1);
-            georges.Perform(false);
+            // Kerf (decision 83201): of two circles in a row whose seams lie near each other but not together, one was paired
+            // with the other's as though they did, and the sweep between them came out thinner; it is turned about its axis
+            // to meet it. Where the pairing can't be made so, they are paired as given
+            NCollection_Sequence<Shape> seated = TurnCircles ? CompatibleWires.WithCirclesTurned(_wSeq, PairingPercent) : _wSeq;
+            CompatibleWires georges = Paired(seated);
+            if (!ReferenceEquals(seated, _wSeq))
+            {
+                if (georges.IsDone)
+                {
+                    _wSeq.Assign(seated);
+                    CirclesTurned = true;
+                }
+                else
+                {
+                    georges = Paired(_wSeq);
+                }
+            }
+
+            static CompatibleWires Paired(NCollection_Sequence<Shape> sections)
+            {
+                CompatibleWires made = new(sections);
+                made.SetPercent(PairingPercent);
+                made.Perform(false);
+                return made;
+            }
+
             if (georges.IsDone)
             {
                 workingSections.Assign(georges.InternalShape());
@@ -1628,6 +1660,38 @@ internal sealed class PipeShell : Transient
     /// </summary>
     /// <summary>Kerf (decision 3384): the location law, once prepared (null before).</summary>
     internal LocationLaw? Location => _location;
+
+    /// <summary>
+    /// Kerf (decision 83202): once prepared, the law through several sections, and for each place in it, in order along
+    /// the path, the section standing there (from 0, as added; -1 for one made to close the path); null for one section.
+    /// </summary>
+    internal (NSections Law, int[] Given)? ThroughSections
+    {
+        get
+        {
+            if (_section is not NSections { IsDone: true } law)
+            {
+                return null;
+            }
+
+            int[] given = [.. Enumerable.Repeat(-1, law.Places.Count)];
+            for (int i = 1; i <= _seq.Length(); i++)
+            {
+                if (_indOfSec[i] <= given.Length)
+                {
+                    given[_indOfSec[i] - 1] = i - 1;
+                }
+            }
+
+            // The first section stands again where a closed path closes
+            if (given[^1] < 0 && _wSeq[given.Length].IsSame(_wSeq[1]))
+            {
+                given[^1] = given[0];
+            }
+
+            return (law, given);
+        }
+    }
 
     /// <summary>
     /// Kerf (decision 3384): each section in the coordinates of the location law's frame it is carried in (x along the

@@ -1007,7 +1007,7 @@ public static partial class SolidExtensions
             shapes: swept.AsShape());
     }
 
-    internal static Shape SweepMultiCore(IEnumerable<Shape> profiles, Wire pathWire, SweepOptions options, Vector3D? up)
+    internal static ShapeWithHistory<Shape> SweepMultiCore(IEnumerable<Shape> profiles, Wire pathWire, SweepOptions options, Vector3D? up)
     {
         // Checked, a shell too (decision 2866)
         var made = Sweeps.Sweep([.. profiles.Select(p => p)], pathWire, options);
@@ -1016,9 +1016,49 @@ public static partial class SolidExtensions
         if (made.TryGetInvalid(out _))
             throw Failures.Expected(ConstructionDiagnostics.SweepFailed, "The profiles may be too large for the curvature of the path "
                                     + "or cross each other along it.", made);
-        var swept = Failures.GetSwept(made, () => "sweep").Shape;
-        return options.MakeSolid ? SolidExtensions.EnclosingSomething((Solid)swept, up) : swept;
+        var swept = Failures.GetSwept(made, () => "sweep");
+        if (options.MakeSolid)
+            SolidExtensions.EnclosingSomething((Solid)swept.Shape, up);
+        return swept;
     }
+
+    /// <summary>
+    /// A solid swept through several sections with the solids their holes sweep taken away (kernel
+    /// decision 83205). <paramref name="swept"/> is the outline's sweep, then each hole's, each with the wire it starts at.
+    /// Where they were proved to keep <paramref name="apart"/> all along by more than the fit could close, by the error it
+    /// reached where that is past the <paramref name="tolerance"/> asked, the holes' walls bound it as they are: cavities
+    /// round a closed path, and between caps with holes along an open one; otherwise they are cut, and the result kept only
+    /// if one solid holding the outer's volume less the holes', and refused round a closed path.
+    /// </summary>
+    internal static Shape WithHoles(List<(ShapeWithHistory<Shape> Made, Wire? Start)> swept, Wire path, double apart, double tolerance)
+    {
+        List<Shape> all = [.. swept.Select(s => s.Made.Shape)];
+        var (outer, holes) = (all[0], all[1..]);
+        // A swept face holds the error its fit reached as its tolerance (kernel decision 93202)
+        double reached = all.SelectMany(s => s.Faces()).Max(f => f.Tolerance);
+        bool clear = apart > SweepThroughChecks.Closes * Math.Max(tolerance, reached);
+        if (!clear && path.IsClosed)
+            throw Failures.Expected(ConstructionDiagnostics.SweepFailed, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                                    $"Round the closed path the sweep's walls are proved to keep only {apart:G3} apart before the swept surfaces are fitted, and the fit is off by up to {reached:G3}, so they can't be shown not to cross. Make the walls thicker, or the path smoother."));
+        if (clear && (path.IsClosed ? Nested(all) : swept.All(s => s.Start is not null) ? Capped([.. swept.Select(s => s.Made)], [.. swept.Select(s => s.Start!.Value)], all) : null) is { } whole)
+            return whole.Solids()[0];
+        var made = outer.Cut(holes);
+        double expected = outer.Volume - holes.Sum(h => h.Volume);
+        // A hole that comes through leaves edges of its own where the walls cross, and takes less than its volume, however
+        // little that is of the outline's
+        bool crossed = made.Edges().Count != all.Sum(s => s.Edges().Count);
+        double agree = Math.Max(HolesAgree * holes.Min(h => Math.Abs(h.Volume)), crossed ? 0 : VolumesAgree * outer.Volume);
+        if (made.Solids().Count != 1 || !(expected > 0) || Math.Abs(made.Volume - expected) > agree)
+            throw Failures.Expected(ConstructionDiagnostics.SweepFailed, "A hole of the sections comes through the sweep's side, or "
+                                    + "meets another hole, between the sections: the sweep blends the outlines and the holes each by "
+                                    + "themselves. Put sections nearer each other, or keep the holes further from the outline and from one another.",
+                                    shapes: made);
+        return made.Solids()[0];
+    }
+
+    private const double HolesAgree = 1e-6;
+
+    private const double VolumesAgree = 1e-8;
 
     // The kernel's failed thickening as the layer's: a thickness past a centre the face curves about says the most that fits
     // (decision 2582); one built wrong across a cone's apex says where the apex is and why (decision 2709), so no advice is

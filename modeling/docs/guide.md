@@ -581,6 +581,41 @@ centre of a bend (`modeling.sweep-too-tight`), a corner with no rule chosen (`mo
 comes back through the sweep (`construction.sweep-folds`). The default frame, `ModelSweepFrame.MinimalTwist`, turns the
 section no more than the path's bending makes it; `Up(axis)` suits threads and springs, `Rail(curve)` follows a curve.
 
+With `Multisection` one solid runs through all the sections, holes and all: each hole goes through the hole that stands
+in its place in the next section, and sections whose holes differ in number or can't be told apart are refused
+(`modeling.sweep-holes-differ`, `modeling.sweep-holes-ambiguous`), as are holes that wind round a closed path into each
+other's places. The outline and each hole are carried by themselves, so between the sections a wall can thin, which is said
+past 5% (`modeling.sweep-overshoot`), or a hole can run into another or out through the side, which is refused with the
+place (`construction.sweep-failed`). Round a closed path holes that can't be proved to keep apart are refused too.
+
+```csharp
+var pipe = new Line(new Point3D(0, 0, 0), new Point3D(0, 0, 30));
+Sketch tube = new Circle(4) - new Circle(2);
+Sketch wider = Placement.Translation(new Vector3D(0, 0, 30)) * (new Circle(6) - new Circle(3));
+Sweep([tube, wider], pipe, new ModelSweepOptions { Multisection = true });
+```
+
+The sweep covers the whole path. Sections placed short of the path's ends don't end it: it runs on past them, still
+changing as it was, and says how far (`modeling.sweep-runs-on`); end the path where the sections do, or put sections at
+its ends.
+
+Between the sections it runs smoothly through them all, so where their sizes change sharply it can swell past the larger
+of two neighbors or narrow below the smaller: discs of 5, 5, 5, 1, 5 and 5 reach 8.4 between the last two. Past 5% that is
+said, with the size and where (`modeling.sweep-overshoot`), and past 1% where a rail's frame turns between two sections
+alike: sections all of one size that a rail's or an up direction's frame turns between are best swept as one section alone.
+Otherwise put more sections there, or loft them along the path with `ModelLoftOptions.Centerline` and
+`LoftInterpolation.NoOvershoot`.
+
+Round a closed path the sweep runs smoothly from the path's start to its end, but not across them, so sections that differ
+leave a crease there, and the shape depends on where the path starts. Past 0.1° that is said, with the angle
+(`modeling.sweep-creases`). More sections, on both sides of the start, make it less.
+
+Along a `Rail`, each point of the path faces the rail's point at the same fraction of its length. A rail shorter or longer
+than the path, or bending elsewhere, leans the section off square (`modeling.sweep-tilted`, with the angle), and one that
+passes close by the path turns the section over there, said where it turns by 90° or more within a length of path as long
+as the section reaches (`modeling.sweep-turns-over`). Both are warnings: the shape is made
+as asked.
+
 A tapered extrusion's section is the face's outline moved in (or out) with sharp corners: each edge offset along its own
 normal, and where a corner opens so that its sides must be carried on past their ends to meet, each is carried on along
 its end's osculating circle: a line along itself, an arc round its circle, a free-form curve round its circle of

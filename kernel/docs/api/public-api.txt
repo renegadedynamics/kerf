@@ -2006,6 +2006,10 @@ public sealed record Kerf.Construction.SweepBend : IEquatable<SweepBend>
   public double Radius { get; init; }
   public double Ratio { get; init; }
   public int Edge { get; init; }
+public sealed record Kerf.Construction.SweepCrease : IEquatable<SweepCrease>
+  public SweepCrease(Angle Bend, Point3D Point)
+  public Angle Bend { get; init; }
+  public Point3D Point { get; init; }
 public enum Kerf.Construction.SweepFrame
   CorrectedFrenet = 0
   Frenet = 1
@@ -2031,6 +2035,8 @@ public sealed record Kerf.Construction.SweepMeasure : IEquatable<SweepMeasure>
   public ImmutableArray<double> EdgeLengths { get; init; }
   public Point3D TiltPoint { get; init; }
   public SweepBend Tightest { get; init; }
+  public SweepRailPass? RailPass { get; init; }
+  public SweepThrough? Through { get; init; }
   public double Reach { get; init; }
 public sealed record Kerf.Construction.SweepOptions : IEquatable<SweepOptions>
   public SweepOptions()
@@ -2046,6 +2052,7 @@ public sealed record Kerf.Construction.SweepOptions : IEquatable<SweepOptions>
   public bool MoveProfileToPath { get; init; }
   public bool TryOtherFrames { get; init; }
   public bool TurnProfileNormalToPath { get; init; }
+  public bool? TurnCircles { get; init; }
   public double Tolerance { get; init; }
   public static SweepOptions Default { get; }
 public sealed record Kerf.Construction.SweepPathFrames : IEquatable<SweepPathFrames>
@@ -2053,6 +2060,58 @@ public sealed record Kerf.Construction.SweepPathFrames : IEquatable<SweepPathFra
   public Angle? ClosingTwist { get; init; }
   public ImmutableArray<ImmutableArray<CurveFrame>> Edges { get; init; }
   public double Length { get; init; }
+public sealed record Kerf.Construction.SweepRailPass : IEquatable<SweepRailPass>
+  public SweepRailPass(Angle Turn, double Within, double Distance, double Abscissa, Point3D Point)
+  public Angle Turn { get; init; }
+  public Point3D Point { get; init; }
+  public double Abscissa { get; init; }
+  public double Distance { get; init; }
+  public double Within { get; init; }
+public enum Kerf.Construction.SweepSize
+  Area = 0
+  Width = 1
+public sealed record Kerf.Construction.SweepSpan : IEquatable<SweepSpan>
+  public SweepSpan(int First, int Second, SweepStray Swell, SweepStray Pinch, Angle Turn)
+  public Angle Turn { get; init; }
+  public SweepStray Pinch { get; init; }
+  public SweepStray Swell { get; init; }
+  public int First { get; init; }
+  public int Second { get; init; }
+public sealed record Kerf.Construction.SweepStray : IEquatable<SweepStray>
+  public SweepStray(double Share, SweepSize Measure, double Size, double FirstSize, double SecondSize, double Abscissa, Point3D Point)
+  public Point3D Point { get; init; }
+  public SweepSize Measure { get; init; }
+  public double Abscissa { get; init; }
+  public double FirstSize { get; init; }
+  public double SecondSize { get; init; }
+  public double Share { get; init; }
+  public double Size { get; init; }
+public sealed record Kerf.Construction.SweepThrough : IEquatable<SweepThrough>
+  public SweepThrough(double Before, double After, ImmutableArray<SweepSpan> Spans, Angle LargestLean, Point3D LeanPoint)
+  public Angle LargestLean { get; init; }
+  public ImmutableArray<SweepSpan> Spans { get; init; }
+  public Point3D LeanPoint { get; init; }
+  public SweepCrease? Crease { get; init; }
+  public double After { get; init; }
+  public double Before { get; init; }
+  public Result<SweepWalls> WallsTo(SweepThrough other)
+public sealed record Kerf.Construction.SweepWall : IEquatable<SweepWall>
+  public SweepWall(int First, int Second, double Share, double Size, double FirstSize, double SecondSize, double Abscissa, Point3D Point)
+  public Point3D Point { get; init; }
+  public double Abscissa { get; init; }
+  public double FirstSize { get; init; }
+  public double SecondSize { get; init; }
+  public double Share { get; init; }
+  public double Size { get; init; }
+  public int First { get; init; }
+  public int Second { get; init; }
+public sealed record Kerf.Construction.SweepWalls : IEquatable<SweepWalls>
+  public SweepWalls(double Least, double Proved, double Abscissa, Point3D Point, ImmutableArray<SweepWall> Spans)
+  public ImmutableArray<SweepWall> Spans { get; init; }
+  public Point3D Point { get; init; }
+  public double Abscissa { get; init; }
+  public double Least { get; init; }
+  public double Proved { get; init; }
 public static class Kerf.Construction.Sweeps
   public static Result<ShapeWithHistory<Face>> Ruled(Edge first, Edge second)
   public static Result<ShapeWithHistory<Shape>> Extrude<TShape>(this TShape profile, Vector3D direction, ExtrudeOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape>
