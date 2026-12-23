@@ -1197,12 +1197,21 @@ internal static partial class ControlledLoft
             foreach (var (connector, rail, tag) in RailConnectors(rails, count, closed, IsTip))
                 if (!sources!.TryAdd(connector, (tag, rail)))
                     sources[connector] = (sources[connector].Tag ?? tag, rail);
-            foreach (var (connector, point) in HalfwayStops(rails, count, closed, IsTip, first, sections, pairing))
+            var stops = HalfwayStops(rails, count, closed, IsTip, first, sections, pairing, out var alone);
+            foreach (var (connector, point) in stops)
             {
                 sources!.TryAdd(connector, (null, null));
                 halfway.Add(point);
             }
+            if (alone is { } stop)
+                halfway.Add(stop);
         }
+        // One section and a point (or a point either side) has no pair of sections, so none of those connectors: the tags'
+        // points, the rails' crossings and the halfway stop cut its faces as marks (decision 83301). Before, a rail that met
+        // the section between its corners was dropped, and reported 0 from the loft
+        List<Point3D>? marks = null;
+        if (k == 1 && sources is not null)
+            marks = [.. options.Tags.Select(tag => TagPointOn(objects, first, tag, sections[0], pairing)), .. rails.Select(rail => rail.Crossings[first]), .. halfway];
         if (sources is { Count: > 0 })
             options = options with { Connectors = [.. options.Connectors, .. sources.Keys] };
         // Counted among the sections with edges, as the pairing counts them
@@ -1217,7 +1226,7 @@ internal static partial class ControlledLoft
             (var onOuter, holeJoins) = RouteConnectors(sections, holes, options, pairing);
             outerOptions = options with { Connectors = [.. onOuter] };
         }
-        var c = Correspond(sections, outerOptions, sourcesHere, first);
+        var c = Correspond(sections, outerOptions, sourcesHere, first, marks);
         var loops = new List<Loop> { new() { Sections = sections, C = c } };
         if (holed)
             foreach (var chain in HoleChains(sections, holes, c, holeJoins, pairing, closed))

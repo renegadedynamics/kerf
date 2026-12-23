@@ -105,6 +105,13 @@ internal static partial class ControlledLoft
             return f;
         }
 
+        /// <summary>
+        /// Places round the master section where the faces are cut besides the anchors (decision 83301): a rail's crossing,
+        /// a tag's point or a lone rail's halfway stop on the one section of a loft to a point, which has no pair of
+        /// sections for a connector to say it.
+        /// </summary>
+        public List<double> Marks { get; init; } = [];
+
         /// <summary>The sections where two points close to one (decision 3286).</summary>
         public HashSet<int> Collapses { get; init; } = [];
 
@@ -148,7 +155,8 @@ internal static partial class ControlledLoft
     /// The sections' seams and anchors: as given; or, where no seams are given, carried along each pair's connectors, and
     /// chosen where a pair has none (decision 2713).
     /// </summary>
-    private static Correspondence Correspond(List<Section> sections, ModelLoftOptions options, IReadOnlyDictionary<LoftConnector, (string? Tag, int? Rail)>? sources = null, int tipsBefore = 0)
+    private static Correspondence Correspond(List<Section> sections, ModelLoftOptions options, IReadOnlyDictionary<LoftConnector, (string? Tag, int? Rail)>? sources = null, int tipsBefore = 0,
+        IReadOnlyList<Point3D>? marks = null)
     {
         var k = sections.Count;
         var pairing = Between(options.Pairing);
@@ -350,7 +358,8 @@ internal static partial class ControlledLoft
             anchors[s - 1] = [.. Opened(anchors[s - 1], groups, onA: false)];
             anchors[s] = [.. Opened(anchors[s], groups, onA: true)];
         }
-        var correspondence = new Correspondence { Anchors = anchors, Connectors = reported, Closed = closed, Count = k, Master = collapses.Contains(0) ? k - 1 : 0, Collapses = collapses, Opened = opened };
+        var correspondence = new Correspondence { Anchors = anchors, Connectors = reported, Closed = closed, Count = k, Master = collapses.Contains(0) ? k - 1 : 0, Collapses = collapses, Opened = opened,
+            Marks = marks is null ? [] : [.. marks.Select(p => sections[0].FractionOf(Resolve(sections[0], new SectionPoint.Near(p), pairing), pairing))] };
 
         // Round a ring, the joins must bring every point of section 0 back to itself, or the faces can't close
         if (closed)
@@ -1123,6 +1132,8 @@ internal static partial class ControlledLoft
                 if (p == 0 && c.Collapses.Contains(0) && b < 1)
                     candidates.Add((c.ToMasterExtended(1, b), 2));
             }
+        foreach (var mark in c.Marks)
+            candidates.Add((mark, 2));
         candidates = [.. candidates.Select(x => x.At >= 1 - 1e-6 ? (At: 1.0, x.Rank) : x).OrderBy(x => x.At)];
         var kept = new List<(double At, int Rank)>();
         foreach (var candidate in candidates)

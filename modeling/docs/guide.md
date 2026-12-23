@@ -311,7 +311,8 @@ complex multiplier per rail in the plane square to the loft's axis, which carrie
 or squircle to the scaled shape, and blends two rails' multipliers between them, a rail's alone where the two agree. A
 lone rail on a section without corners reaches half way round it; a corner, or an open section's end, stops a rail's
 reach too. So four rails alike round a circle make every section between them a circle, exactly, at the loft's own
-poles across, and its rails' own poles along (a spline through 17 points: 19); where rails differ, the faces beside the
+poles across, and its rails' own poles along (a spline through 17 points: 19). A loft to a point (a tip) follows rails
+wherever they leave its section, at a corner or between two; where rails differ, the faces beside the
 odd one are three degrees higher across. `Straight` with rails is ruled except where a rail leads. Rails on a ring, or
 crossing a section that isn't planar, aren't taken in this release.
 
