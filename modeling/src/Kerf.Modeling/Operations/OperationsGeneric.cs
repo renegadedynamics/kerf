@@ -1383,9 +1383,9 @@ public static partial class Operations
             return NothingOf(objectList[0].Dim);
 
         // The size of the object determines the size of the target projection screen, as the screen is normal to the
-        // direction of parallel projection
-        var objectSize = TopoUtil.MakeCompoundOf(objectList).BoxWithWarnings(optimal: false).Diagonal;
-        var target = ShapeBuilders.RectangleFace(3 * objectSize, 3 * objectSize, workplane);
+        // direction of parallel projection. It lies about the objects, not about the workplane's origin (decision 82801)
+        var bounds = TopoUtil.MakeCompoundOf(objectList).BoxWithWarnings(optimal: false);
+        var target = ShapeBuilders.PlaneFaceAbout(workplane, bounds.Center, 1.5 * bounds.Diagonal);
         if (target.IsEmpty)
             throw new LayerArgumentException("A target object could not be determined");
 
@@ -1394,8 +1394,9 @@ public static partial class Operations
         var pieces = objectList.Where(o => !TopoUtil.IsNothing(o)).SelectMany(o => o.IsCompound() ? TopoUtil.TopLevelShapes(o) : [o]).ToList();
         foreach (var obj in pieces.Where(o => o.IsFace()).Concat(pieces.Where(o => o.IsEdge() || o.IsWire())))
         {
-            var objToScreen = (target.Center() - obj.Center()).Normalized();
-            var direction = workplane.FromLocalCoordinates(objToScreen.ToPoint()).Z < 0 ? -workplane.ZDirection : workplane.ZDirection;
+            // Not normalized: only its side is read, and it is nothing where the object's centre is in the workplane
+            var objToScreen = target.Center() - obj.Center();
+            var direction = objToScreen.Dot(workplane.ZDirection) < 0 ? -workplane.ZDirection : workplane.ZDirection;
             ShapeList<Face> projection = TopoUtil.Typed(obj) switch
             {
                 Face face => face.ProjectToShape(target, direction).Faces(),
