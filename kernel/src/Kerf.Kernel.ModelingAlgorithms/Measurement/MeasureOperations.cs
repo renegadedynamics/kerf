@@ -1202,6 +1202,7 @@ public static class MeasureOperations
         var calc = new DistanceShapeShape();
         calc.SetDeflection(options.Deflection);
         calc.SetMultiThread(options.Parallel);
+        calc.SetSolidsWithin(true); // Kerf (decision 82451): inside a solid of a compound (any Part's) is inside
         calc.LoadS1(a);
         calc.LoadS2(b);
         try
@@ -1255,7 +1256,7 @@ public static class MeasureOperations
         // boundary, up to about that margin, where 0 is right: the allowance covers it, twice over, wherever a solid was
         // classified against and no point was found inside. Twice the model's tolerance always; an edge's or vertex's own
         // only where it could have done it (decisions 2751 and 2949: near such a vertex, and at least half the value)
-        if (!calc.InnerSolution() && (IsSolid(a) || IsSolid(b)))
+        if (!calc.InnerSolution() && calc.HasSolid)
         {
             allowance = Math.Max(allowance, 2 * Math.Max(Tolerances.Linear, calc.ClassifierMargin));
         }
@@ -1295,8 +1296,6 @@ public static class MeasureOperations
 
         return result;
     }
-
-    private static bool IsSolid(in Shape s) => s.Type is ShapeKind.Solid or ShapeKind.CompositeSolid;
 
     private static ClosestFeatureKind Kind(SupportType type) => type switch
     {

@@ -2,7 +2,9 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Runtime.CompilerServices;
+using Kerf.Engine.Geometry.Bounds;
 using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
@@ -67,6 +69,105 @@ internal static class KeptClassifiers
         Containment state = Classified(shape, point, tolerance, decided: true, out SolidClassifier classifier, out Slots? slots, out bool inexact);
         Keep(slots, shape, classifier, inexact);
         return state;
+    }
+
+    // Whether each frozen solid bounds a finite region, asked of it once
+    private static readonly ConditionalWeakTable<TShape, object> Finite = new();
+
+    /// <summary>
+    /// Whether <paramref name="solid"/>, none of whose faces is placed with a scale, bounds a finite region, so that no point
+    /// outside its box is inside it (<see cref="SolidExplorer.BoundsFiniteRegion"/>, decision 3425; decision 82451): false for one
+    /// reversed or inside out, or whose shells aren't closed. Read off a flat face on a side of <paramref name="box"/>, the solid's,
+    /// where there is one; else asked of the classifier, of the solid at no placement, which can't change it, and kept with a
+    /// frozen one's <c>TShape</c> as its classifiers are.
+    /// </summary>
+    internal static bool BoundsFiniteRegion(in Shape solid, in Box box)
+    {
+        if (solid.Orientation != Orientation.Forward)
+        {
+            return false;
+        }
+
+        if (FacesOutward(solid, box) is { } outward)
+        {
+            return outward;
+        }
+
+        TShape? kept = solid.TShape() is { IsFrozen: true } tShape && WorkingOverlay.Current is null ? tShape : null;
+        if (kept is not null && Finite.TryGetValue(kept, out object? known))
+        {
+            return (bool)known;
+        }
+
+        bool finite, inexact = false;
+        var explorer = new SolidExplorer(solid.Located(new Placement()), fillTree: false);
+        if (InexactFits.IsWatched)
+        {
+            using InexactFits.Scope fits = InexactFits.Watch();
+            finite = explorer.BoundsFiniteRegion(Kerf.Engine.Foundation.Precision.Confusion());
+            inexact = fits.Recorded.Count > 0;
+        }
+        else
+        {
+            finite = explorer.BoundsFiniteRegion(Kerf.Engine.Foundation.Precision.Confusion());
+        }
+
+        if (kept is not null && !inexact)
+        {
+            Finite.AddOrUpdate(kept, finite);
+        }
+
+        return finite;
+    }
+
+    // Whether the solid's outside is the region at infinity, read off a flat face all of the solid is on one side of: past that
+    // face is nothing but that region, and the face's normal points to the outside. Null where no such face is found, or a
+    // shell isn't closed. The classifier's own question costs as much as the distance between two boxes apart
+    private static bool? FacesOutward(in Shape solid, in Box box)
+    {
+        if (box.IsOpen)
+        {
+            return null;
+        }
+
+        for (var shells = new Explorer(solid, ShapeKind.Shell); shells.More(); shells.Next())
+        {
+            if (!Tool.IsClosed(shells.Current()))
+            {
+                return null;
+            }
+        }
+
+        Point3D low = box.CornerMin(), high = box.CornerMax();
+        double slack = 4 * box.GetGap();
+        for (var faces = new Explorer(solid, ShapeKind.Face); faces.More(); faces.Next())
+        {
+            Face face = ShapeCasts.Face(faces.Current());
+            Direction3D normal = new();
+            if (face.Orientation is not (Orientation.Forward or Orientation.Reversed) || Tool.Surface(face) is not PlaneSurface plane
+                || !SClassifier.FaceNormal(face, 0, 0, ref normal))
+            {
+                continue;
+            }
+
+            // The box's furthest corners along the normal and against it
+            Point3D at = plane.Value(0, 0);
+            double most = Math.Max((low.X - at.X) * normal.X, (high.X - at.X) * normal.X) + Math.Max((low.Y - at.Y) * normal.Y, (high.Y - at.Y) * normal.Y)
+                          + Math.Max((low.Z - at.Z) * normal.Z, (high.Z - at.Z) * normal.Z);
+            double least = Math.Min((low.X - at.X) * normal.X, (high.X - at.X) * normal.X) + Math.Min((low.Y - at.Y) * normal.Y, (high.Y - at.Y) * normal.Y)
+                           + Math.Min((low.Z - at.Z) * normal.Z, (high.Z - at.Z) * normal.Z);
+            if (most <= slack)
+            {
+                return true;
+            }
+
+            if (least >= -slack)
+            {
+                return false;
+            }
+        }
+
+        return null;
     }
 
     // The point classified by a classifier rented for it, and whether a fit was kept past its tolerance on the way, the
