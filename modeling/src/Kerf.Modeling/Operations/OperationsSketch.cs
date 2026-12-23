@@ -313,7 +313,8 @@ public static partial class Operations
     /// <param name="tolerance">How far apart two ends may be and still join; null, the default, for the query rule's for the
     /// curves together (<see cref="ModelingTolerances.Query"/>, decision 97807): 1e-6 under 1 m, 1e-9 of their size beyond
     /// (1e-9 absolute before 0.13).</param>
-    /// <returns>The wires, or the kernel's failure.</returns>
+    /// <returns>The wires, or the kernel's failure. With warnings: <see cref="ModelingDiagnostics.EdgesRepeated"/> where an edge
+    /// lies along another given, and <see cref="ModelingDiagnostics.EdgesBranch"/> where more than two end at a point.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="curves"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="tolerance"/> is negative, infinite or not a number.</exception>
     public static Result<ShapeList<Wire>> ConnectEdges(IEnumerable<IShape1D> curves, double? tolerance = null)
@@ -322,7 +323,12 @@ public static partial class Operations
         if (tolerance is { } given && !(given >= 0 && double.IsFinite(given)))
             throw new LayerArgumentOutOfRangeException(nameof(tolerance), tolerance, "A tolerance must be a distance of zero or more.");
         var edges = curves.SelectMany(c => c.Edges()).ToList();
-        return Failures.Try(() => OneD.EdgesToWires(edges, tolerance ?? ToleranceSizes.Query([.. edges.Select(e => (Shape)e)])));
+        return Failures.Try(() =>
+        {
+            double within = tolerance ?? ToleranceSizes.Query([.. edges.Select(e => (Shape)e)]);
+            QuietChecks.Connected(edges, within);
+            return OneD.EdgesToWires(edges, within);
+        });
     }
 
     /// <inheritdoc cref="ConnectEdges(IEnumerable{IShape1D}, double?)"/>
@@ -1045,7 +1051,8 @@ public static partial class Operations
     /// fused into a Sketch. Connected edges are traced together, for neat transitions.
     /// </summary>
     /// <returns>The faces, in a sketch (nothing to trace gives an empty one), or a failure where the sweep or the fuse
-    /// can't be built, with the kernel's code.</returns>
+    /// can't be built, with the kernel's code. With the warning <see cref="ModelingDiagnostics.TraceNotFlat"/> where the faces
+    /// don't lie in one plane.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="lines"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="lineWidth"/> isn't a positive number.</exception>
     public static Result<Sketch> Trace<T>(IEnumerable<T> lines, double lineWidth = 1) where T : struct, IShape => TraceOf(Shapes(lines), lineWidth);
@@ -1073,6 +1080,7 @@ public static partial class Operations
         foreach (var toTrace in traceWires)
         {
             var tracePen = toTrace.PerpendicularLine(lineWidth, 0);
+            QuietChecks.TraceFlat(toTrace, tracePen);
             newFaces.AddRange(ShapeBuilders.SweptShell(tracePen, toTrace, new SweepOptions { Transition = TransitionMode.RightCorner }).Faces());
         }
 

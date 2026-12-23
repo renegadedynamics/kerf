@@ -176,11 +176,27 @@ public static partial class Shape1DExtensions
             var derivative = self.DerivativeAt(position, 1, mode);
             // Whether the curve stops there depends on the curve, so it is a failure, not the kernel's state refusal
             // (decision 3034)
-            if (derivative.Magnitude <= NoDirection)
+            if (derivative.Magnitude <= NoDirection || IsRounding(derivative.Magnitude))
                 throw Failures.Expected(ModelingDiagnostics.NotMeasurable,
                     "The curve has no tangent there: its speed falls to nothing (as a Bézier's does where a control point sits on its end).",
                     shapes: [self.AsShape()]);
             return derivative.Normalized();
+
+            // A speed left by rounding where the curve stops points anywhere (a spline through two points with one tangent gave
+            // the way back along itself at its free end; decision 83503): judged against its speed along the way. At an end the
+            // position found by length can lie a hair past it, where the speed is more than rounding and runs backwards
+            bool IsRounding(double speed)
+            {
+                if (speed > 1e-6)
+                    return false;
+                double way = new[] { 0.25, 0.5, 0.75 }.Max(t => self.DerivativeAt(t, 1).Magnitude);
+                if (speed <= 1e-12 * way)
+                    return true;
+                if (speed > 1e-7 * way)
+                    return false;
+                var at = position.Point ?? self.PositionAt(position.Value!.Value, mode);
+                return at.DistanceTo(self.PositionAt(0)) <= 1e-9 || at.DistanceTo(self.PositionAt(1)) <= 1e-9;
+            }
         }
 
         /// <summary>The unit tangent at the middle of the curve.</summary>

@@ -208,6 +208,10 @@ public static partial class EdgeExtensions
             if (!reconstruct)
                 return self.Reversed();
             self.TryGetCurve(out var curve, out var range);
+            // A reversed edge runs against its curve already, so its opposite is the curve as it is (decision 83504); it was the
+            // curve turned round, which runs as the edge itself does
+            if (!self.IsForward)
+                return (Edge)Failures.Get(Edge.FromCurve(curve!, range), () => "reverse");
             var rFirst = curve!.ReversedParameter(range.Minimum);
             var rLast = curve.ReversedParameter(range.Maximum);
             var reversedCurve = curve.Reversed();

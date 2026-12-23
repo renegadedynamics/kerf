@@ -55,6 +55,39 @@ public static class ModelingDiagnostics
     public static DiagnosticCode SweepTooTight { get; } = new("modeling.sweep-too-tight");
 
     /// <summary>
+    /// A warning: an edge given to <see cref="Operations.ConnectEdges(IEnumerable{IShape1D}, double?)"/> lies along another given, so a
+    /// wire may run there and back or hold it twice: <c>modeling.edges-repeated</c>, carrying those edges, their number its
+    /// <c>count</c> (kernel decision 83503).
+    /// </summary>
+    public static DiagnosticCode EdgesRepeated { get; } = new("modeling.edges-repeated");
+
+    /// <summary>
+    /// A warning: more than two of the edges given to <see cref="Operations.ConnectEdges(IEnumerable{IShape1D}, double?)"/> end at
+    /// a point, where which two a wire joins depends on the order given: <c>modeling.edges-branch</c>, with how many such points
+    /// (<c>count</c>), the first, and its edges (kernel decision 83503).
+    /// </summary>
+    public static DiagnosticCode EdgesBranch { get; } = new("modeling.edges-branch");
+
+    /// <summary>
+    /// A warning: a line given to <see cref="Operations.Trace(IShape, double)"/> leaves the plane its width starts in, so the faces
+    /// don't lie in one plane: <c>modeling.trace-not-flat</c>, with how far (<c>distance</c>) and the line (kernel decision 83503).
+    /// </summary>
+    public static DiagnosticCode TraceNotFlat { get; } = new("modeling.trace-not-flat");
+
+    /// <summary>
+    /// A warning: a <see cref="Polyline"/> doubles back along itself, or crosses or touches itself:
+    /// <c>modeling.polyline-crosses-itself</c>, with the first two such segments (<c>first</c> and <c>second</c>, from 0) and
+    /// the point (kernel decision 83503). A polyline of very many segments may be left partly unchecked.
+    /// </summary>
+    public static DiagnosticCode PolylineCrossesItself { get; } = new("modeling.polyline-crosses-itself");
+
+    /// <summary>
+    /// A note: a <see cref="Spline"/> through two points with a tangent at one alone comes to a stop at the other, its derivative
+    /// zero there, so it has no tangent to measure: <c>modeling.spline-end-stops</c>, the <c>point</c> its index (kernel decision 83503).
+    /// </summary>
+    public static DiagnosticCode SplineEndStops { get; } = new("modeling.spline-end-stops");
+
+    /// <summary>
     /// A sweep's <see cref="ModelSweepFrame.Up(Vector3D)"/> direction runs along its path somewhere, where it can't say how
     /// the section turns: <c>modeling.sweep-up-along-path</c>, with the point.
     /// </summary>

@@ -113,7 +113,9 @@ public class Spline : BaseEdgeObject
     /// <summary>
     /// A spline through the points in order, with the tangent conditions they carry; closed and smooth through the first
     /// point if <paramref name="periodic"/> (give the first point once). Each point is on the curve within 1e-9 of the
-    /// points' extent, and each condition holds within 1e-9 rad, both measured; a miss is a failure, never a curve.
+    /// points' extent, and each condition holds within 1e-9 rad, both measured; a miss is a failure, never a curve. Through two
+    /// points with a tangent at one alone, the curve comes to a stop at the other, its derivative zero there, said with the note
+    /// <see cref="ModelingDiagnostics.SplineEndStops"/> (decision 83503).
     /// </summary>
     /// <exception cref="ArgumentException">As for <see cref="Make(IEnumerable{SplinePoint}, bool)"/>.</exception>
     /// <exception cref="ModelingException">As the failures of <see cref="Make(IEnumerable{SplinePoint}, bool)"/>.</exception>
@@ -123,7 +125,12 @@ public class Spline : BaseEdgeObject
     }
 
     private Spline(ImmutableArray<SplinePoint> points, bool periodic)
-        : base(() => Failures.Building(() => "spline", () => SplineBuilder.Build(points, periodic)))
+        : base(() => Failures.Building(() => "spline", () =>
+        {
+            var edge = SplineBuilder.Build(points, periodic);
+            QuietChecks.SplineEnds(points, periodic);
+            return edge;
+        }))
     {
         Points = points;
         IsPeriodic = periodic;

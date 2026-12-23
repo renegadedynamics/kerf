@@ -540,11 +540,15 @@ them following:
 
 | Code | Where |
 |---|---|
+| `modeling.edges-branch` | `ConnectEdges`: a warning: more than two of the edges given end at a point, where which two a wire joins depends on the order given: how many such points (`count`), the first, and its edges (decision 83503). |
+| `modeling.edges-repeated` | `ConnectEdges`: a warning: an edge given lies along another given, so a wire may run there and back or hold it twice; those edges are its shapes, `count` how many (decision 83503). |
 | `modeling.fillet-failed` | A 3D fillet that fails or is invalid (the message names the edges and why); a 2D fillet's corner that the radius doesn't fit, or is too small for (the message gives a radius shown to build there), or a vertex that isn't a corner between two edges (an open wire's end, or a closed edge's seam that turns a corner; a smooth seam, as a circle's, is left as it is), named by its point, never by the vertex's own text (decision 2881). A 3D fillet that failed names the edges at fault the kernel named: the faulty contours' its errors after it name. Where they name none ("there are no suitable edges"), it names none: not known which (Swarf's request 14) |
 | `modeling.fillet-interrupted` | In a 2D fillet's failure, the notice that a kernel step after the radius asked (a larger radius tried) met a fault, a bug in the port; the fault's own `kerf.engine-fault` entries follow it (decision 2884, round 10) |
 | `modeling.chamfer-failed` | A chamfer that fails or is invalid |
 | `modeling.offset-failed` | A 2D offset, or a face's, shell's or solid's offset (a solid's since unit 10M3) |
 | `modeling.loft-failed` | A loft that is invalid and can't be recovered (unit 10M3: it was an `InvalidOperationException`) |
+| `modeling.polyline-crosses-itself` | `Polyline`: a warning: it doubles back along itself, or crosses or touches itself: the first two such segments (`first` and `second`, from 0) and the point (decision 83503). A polyline of very many segments may be left partly unchecked. |
+| `modeling.spline-end-stops` | `Spline`: a note: through two points with a tangent at one alone, the curve comes to a stop at the other (`point`, its index), its derivative zero there, so it has no tangent to measure (decision 83503). |
 | `modeling.thicken-failed` | A face or shell that can't be thickened (unit 10M3: it was an `InvalidOperationException`) |
 | `modeling.draft-failed` | A draft a face can't take (the face is the diagnostic's shape), a face of a kind a draft doesn't take (not a plane, cylinder or cone; those faces are its shapes, where it threw `ArgumentException`), or a drafted solid that fails |
 | `modeling.spline-failed` | A B-spline that can't be interpolated or approximated through the points |
@@ -704,6 +708,7 @@ them following:
 | `modeling.dxf-not-planar` | `ExportDxf`, a warning: edges off the XY plane were projected onto it |
 | `modeling.dxf-text-as-outlines` | `ExportDxf`, a warning: notes to be written as text were written as outlines, as an R12 file's text is ASCII and theirs isn't |
 | `modeling.nothing-exported` | `ExportStep`, `ExportBrep`, `ExportStl`, `ExportGltf`, `ExportThreeMf` and their async forms, given an empty shape: there is nothing to write |
+| `modeling.trace-not-flat` | `Trace`: a warning: the line traced leaves the plane its width starts in, by `distance`, so the faces don't lie in one plane (decision 83503). |
 | `kerf.invalid-argument` | Not given by the modeling layer since unit ERR: an argument the kernel refuses is the caller's argument exception, thrown as it is (unit 10M1 made it this failure) |
 
 An argument the kernel refuses is the caller's broken precondition, an `ArgumentException` (or
