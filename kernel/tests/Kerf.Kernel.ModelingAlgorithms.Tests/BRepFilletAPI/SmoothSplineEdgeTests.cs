@@ -16,21 +16,20 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 /// </summary>
 public class SmoothSplineEdgeTests
 {
-    // A strip of the plane z = 0 and, across the edge y = 0, a ruled spline face of the degree given with 200 spans along
+    // A strip of the plane z = 0 and, across the edge y = 0, a ruled spline face of the degree given with as many spans along
     // the edge, which rises to height, but for three poles of it that rise to odd
-    private static (Shape Shell, Edge Edge, Face One, Face Other) Shell(int degree, double height, double odd)
+    private static (Shape Shell, Edge Edge, Face One, Face Other) Shell(int degree, double height, double odd, int spans = 200)
     {
-        const int Spans = 200;
-        int count = Spans + degree, at = (int)(count * 0.317);
+        int count = spans + degree, at = (int)(count * 0.317);
         var poles = new NCollection_Array2<Point3D>(1, count, 1, 2);
         for (int i = 1; i <= count; i++)
         {
-            double x = 20 * Enumerable.Range(0, degree).Sum(j => Math.Clamp(i + j - degree, 0, Spans)) / (double)(degree * Spans);
+            double x = 20 * Enumerable.Range(0, degree).Sum(j => Math.Clamp(i + j - degree, 0, spans)) / (double)(degree * spans);
             poles[i, 1] = new Point3D(x, 0, 0);
             poles[i, 2] = new Point3D(x, 1, i >= at && i < at + 3 ? odd : height);
         }
-        double[] knots = [.. Enumerable.Range(0, Spans + 1).Select(i => 20.0 * i / Spans)];
-        int[] multiplicities = [.. knots.Select((_, i) => i == 0 || i == Spans ? degree + 1 : 1)];
+        double[] knots = [.. Enumerable.Range(0, spans + 1).Select(i => 20.0 * i / spans)];
+        int[] multiplicities = [.. knots.Select((_, i) => i == 0 || i == spans ? degree + 1 : 1)];
         var ruled = new BSplineSurface(poles, NCollection_Array1<double>.From(knots), NCollection_Array1<double>.From([0.0, 1.0]),
                                        NCollection_Array1<int>.From(multiplicities), NCollection_Array1<int>.From([2, 2]), degree, 1);
         var sewing = new Sewing(1.0e-6);
@@ -65,10 +64,10 @@ public class SmoothSplineEdgeTests
     [InlineData(7)]
     public void Faces_that_part_over_a_few_spans_are_not_tangent(int degree)
     {
-        var flat = Shell(degree, 0, 0);
+        var flat = Shell(degree, 0, 0, 1000);
         Assert.True(ChFi3d.IsTangentFaces(flat.Edge, flat.One, flat.Other));
         Assert.True(ChFi3d.IsTangentFacesWithin(flat.Edge, flat.One, flat.Other, 1e-3));
-        var bent = Shell(degree, 0, 0.5);
+        var bent = Shell(degree, 0, 0.5, 1000);
         Assert.False(ChFi3d.IsTangentFacesWithin(bent.Edge, bent.One, bent.Other, 1e-3));
     }
 }

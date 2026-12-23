@@ -320,4 +320,60 @@ public class SmoothSplineKnotsTests
             Assert.True(new Kerf.Engine.Geometry.Library.IsPlanarSurface(Bump("surface", degree, Even(200), height: 0).Surface.Surface()!, 1e-4).IsPlanar);
         }
     }
+
+    // Poles at and beside the ends, weights over six orders of magnitude, coordinates a million away, spans down to a
+    // millionth of the range, small bumps and large, on each of the three alone; and all three wavy at once
+    [Theory]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(9)]
+    [InlineData(17)]
+    [InlineData(25)]
+    public void Nothing_is_passed_over_at_the_ends_far_off_or_under_extreme_weights(int degree)
+    {
+        void Near(Case c, string name, double slack)
+        {
+            double truth = Truth(c), measured = SameParameterDeviation.Of(c.Curve, c.OnSurface, c.Surface, c.First, c.Last);
+            Assert.True(Math.Abs(measured - truth) <= slack + 1e-6 * truth, $"{name}: measured {measured:R}, there is {truth:R}");
+        }
+        double[] tiny = [0, .2, .4, .5, .5 + 1e-6, .5 + 2e-6, .5 + 3e-6, .7, .7001, .9, .999999, 1];
+        foreach (string what in new[] { "curve", "pcurve", "surface" })
+        {
+            foreach (double place in new[] { 0, 0.006, 0.02, 0.98, 0.994, 0.9999 })
+            {
+                foreach (double height in new[] { 1e-6, 1e-4, 1.0 })
+                {
+                    Near(Bump(what, degree, Even(200), place: place, height: height), $"{what} at {place}, {height} high", 1e-12);
+                }
+            }
+            for (int hit = 0; hit < 10; hit++)
+            {
+                Near(Bump(what, degree, tiny, place: hit / 10.0), $"{what}, tiny spans, {hit}", 1e-11);
+            }
+        }
+        for (int seed = 0; seed < 12; seed++)
+        {
+            var random = new Random(100 * degree + seed);
+            double[] knots = seed % 3 == 0 ? Uneven(80, seed) : Even(80), x = Means(knots, degree);
+            int[] m = Clamped(knots, degree);
+            double at = seed % 4 == 1 ? 1e6 : 0, height = Math.Pow(10, -4 * random.NextDouble());
+            double[] w = [.. x.Select(_ => seed % 2 == 0 ? 1.0 : Math.Pow(10, 6 * random.NextDouble() - 3))];
+            var poles = new NCollection_Array2<Point3D>(1, x.Length, 1, 2);
+            var weights = new NCollection_Array2<double>(1, x.Length, 1, 2);
+            for (int i = 1; i <= x.Length; i++)
+            {
+                for (int j = 1; j <= 2; j++)
+                {
+                    poles[i, j] = new Point3D(at + x[i - 1], j - 1, height * random.NextDouble());
+                    weights[i, j] = w[i - 1];
+                }
+            }
+            var surface = new BSplineSurface(poles, weights, A(knots), A(0.0, 1.0), A(m), A(2, 2), degree, 1);
+            var curve = new BSplineCurve3D(A([.. x.Select(v => new Point3D(at + v, 0.5, height * random.NextDouble()))]), A(w), A(knots), A(m), degree);
+            // x of the curve on the surface is the parameter itself, so that it crosses the surface's lines at the knots
+            var on = new BSplineCurve2D(A([.. x.Select(v => new Point2D(v, 0.5 + 0.4 * random.NextDouble()))]), A(knots), A(m), degree);
+            Near(new Case(new CurveAdaptor(curve, 0, 1), new CurveAdaptor2D(on, 0, 1), new SurfaceAdaptor(surface), 0, 1, knots), $"wavy {seed}", at > 0 ? 1e-8 : 1e-10);
+        }
+    }
 }
