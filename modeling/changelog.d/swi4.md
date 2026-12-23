@@ -22,6 +22,9 @@
 - **`Offset` of a sketch keeps every side and closes every corner, whatever order its edges are given in** (kernel decisions 83306
   and 83307). A profile with a Bézier or B-spline side could lose it, or come out with a gap as wide as the distance, and be
   called valid. Such results change; what can't be made whole is refused, `offset.incomplete`. With
-  `JoinKind.Intersection` such profiles now offset outwards too, where they mostly failed.
+  `JoinKind.Intersection` such profiles now offset outwards too, where they mostly failed. A few inward offsets that were right are refused
+  too. **Still wrong with nothing said, as before:** a sketch offset inwards until a hole closes round part of it loses that part (a
+  plate with a C cut out of it, by more than half the C's mouth, loses what is inside the C); and with `JoinKind.Intersection`,
+  a corner of arcs whose circles don't meet past it, which has no sharp corner to make, can be off by a good part of the distance.
 - **`ExportStl` and `ExportThreeMf` warn of an open surface, and `ExportGltf` draws one from both sides** (kernel decision 83305):
   `exchange.surface-not-closed`. Closed solids are written as before.
