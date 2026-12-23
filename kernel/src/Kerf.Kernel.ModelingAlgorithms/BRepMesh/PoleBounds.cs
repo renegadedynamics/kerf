@@ -109,19 +109,19 @@ internal sealed class PoleBounds
     /// <summary>
     /// Kerf (decision 2719): bounds for an edge's curve over its parameters, placed as the edge is: U and UU its speed's
     /// and its acceleration's, the others nothing; null where the curve isn't a B-spline or a Bézier. A periodic B-spline
-    /// is bounded as its copy made non-periodic, which is the same curve over a period.
+    /// is bounded as its copy made non-periodic, which is the same curve over a period: the edge's own (decision 83102).
     /// </summary>
     public static PoleBounds? OfCurve(in Edge edge)
     {
         try
         {
-            Curve3D? curve = Tool.Curve(edge, out Placement location, out _, out _);
+            Curve3D? curve = Tool.Curve(edge, out Placement location, out double first, out double last);
             if (curve is null)
             {
                 return null;
             }
 
-            return Kept(edge, Asked.Curve, () => Patches.Of(Unperiodic(Plain(curve), true)) is { } c ? new Made(c, Kind.Surface) : null)
+            return Kept(edge, Asked.Curve, () => Patches.Of(Unperiodic(Over(Plain(curve), first, last), true)) is { } c ? new Made(c, Kind.Surface) : null)
                 is { } made ? new PoleBounds(made, location.Transform, default) : null;
         }
         catch (Exception e) when (Foundation.Refusal.IsFailure(e))
@@ -220,6 +220,16 @@ internal sealed class PoleBounds
             default:
                 return null;
         }
+    }
+
+    // Kerf (decision 83102): a periodic B-spline whose range [first, last] leaves its own period, as its copy that starts at
+    // first: its poles then bound the whole range. Outside them there was no bound (or the end patches carried on)
+    private static Curve3D Over(Curve3D curve, double first, double last)
+    {
+        const double tol = 1e-9;
+        return curve is BSplineCurve3D { IsPeriodic: true } spline && double.IsFinite(first) && !Foundation.Precision.IsInfinite(first)
+            && (first < spline.FirstParameter - tol || last > spline.LastParameter + tol)
+            ? spline.WithOrigin(first, tol) : curve;
     }
 
     // Made non-periodic, a period's knots aren't clamped at its ends: it is cut to the period, which clamps them
