@@ -379,5 +379,8 @@ public sealed class STEPCAFControlNativeTests(ITestOutputHelper output)
         // above the tolerance asked again in pieces cut at its kinks, and keeps it because it lies closer; written with 10
         // entities more (7,093 against 7,083); without the fit by pieces the write is byte-identical to native's
         "step_testdata_step_trj4_k1_geo-ac-214.stp AP214IS",
+        // GitHub issue 129: its 3,333 loose points, nested beside curves, which native leaves out of the file, are written
+        // (one entity each and their set's), and all read back
+        "part_src_data_occ_asahi.brep AP203", "part_src_data_occ_asahi.brep AP214IS", "part_src_data_occ_asahi.brep AP242DIS",
     };
 }

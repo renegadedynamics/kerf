@@ -74,8 +74,9 @@ public static class ExchangeDiagnostics
     public static DiagnosticCode OutOfRange { get; } = new("exchange.out-of-range");
 
     /// <summary>
-    /// A warning that a mesh writer wrote nothing of a part, as it has no faces to mesh (a wire, an edge, a line):
-    /// <c>exchange.part-not-written</c> (decision 2743), naming the part.
+    /// A warning that a writer left out some of the model, <c>exchange.part-not-written</c>: a mesh writer a part with no
+    /// faces to mesh (a wire, an edge, a line; decision 2743), naming the part; <see cref="Step"/> a piece with no STEP form
+    /// (an edge without a curve; decision 83501), the pieces its shapes and how many its <c>count</c>.
     /// </summary>
     public static DiagnosticCode PartNotWritten { get; } = new("exchange.part-not-written");
 

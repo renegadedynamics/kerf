@@ -2,6 +2,7 @@
 
 using Kerf.Construction;
 using System.Collections.Immutable;
+using System.Globalization;
 using Kerf.Engine.Exchange.Documents;
 using Kerf.Engine.Exchange.Framework.Selection;
 using Kerf.Engine.Exchange.Step;
@@ -145,7 +146,8 @@ public static class Step
     /// Writes a model as STEP (AP214): a product per part and assembly, the parts of one shape, name and colour written
     /// once and placed by each of their instances. The shapes are written as they are, without OCCT's shape processing.
     /// </summary>
-    /// <returns>Success, or a failure (<c>exchange.write-failed</c>) if the model couldn't be translated.</returns>
+    /// <returns>Success, with the warning <see cref="ExchangeDiagnostics.PartNotWritten"/> where a piece of the model has no
+    /// STEP form and was left out; or a failure (<c>exchange.write-failed</c>) if the model couldn't be translated.</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
     public static Result Write(ModelNode model, Stream stream, StepWriteOptions? options = null, IProgress<double>? progress = null,
@@ -280,7 +282,26 @@ public static class Step
             return Result.Failure(Diagnostic.Error(ExchangeDiagnostics.WriteFailed, "The model couldn't be written as STEP."));
         }
 
-        return global::Kerf.Engine.Foundation.EngineOperation.Inexact(fits.Recorded) is { } inexact ? Result.Success([inexact]) : Result.Success();
+        Diagnostic?[] said =
+        [
+            global::Kerf.Engine.Foundation.EngineOperation.Inexact(fits.Recorded),
+            Unwritten((writer.Writer().WS().NormAdaptor()?.ActorWrite() as ActorWrite)?.Unwritten ?? []),
+        ];
+        return said.Any(d => d is not null) ? Result.Success([.. said.OfType<Diagnostic>()]) : Result.Success();
+    }
+
+    // The warning for the pieces of the shapes the translation wrote nothing for (decision 83501), or null for none
+    private static Diagnostic? Unwritten(List<Shape> pieces)
+    {
+        if (pieces.Count == 0)
+        {
+            return null;
+        }
+
+        string kinds = string.Join(", ", pieces.GroupBy(p => p.Type).Select(g => string.Create(CultureInfo.InvariantCulture, $"{g.Count()} {g.Key.ToString().ToLowerInvariant()}{(g.Count() == 1 ? "" : "s")}")));
+        return Diagnostic.Warning(ExchangeDiagnostics.PartNotWritten,
+                                  $"STEP has no form for some of the model, so it was left out of the file: {kinds}, without a curve or surface that can be written.")
+                         .WithValue("count", pieces.Count).WithShapes([.. pieces]);
     }
 
     /// <summary>Writes a shape as STEP: one part (see the model form).</summary>
