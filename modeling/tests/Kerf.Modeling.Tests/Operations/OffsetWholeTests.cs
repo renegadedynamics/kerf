@@ -303,4 +303,52 @@ public class OffsetWholeTests
         Assert.Contains(made.Diagnostics, d => d.Code == OffsetDiagnostics.Incomplete);
         Assert.Equal(9.0916, Offset(region, -2.8037).Value.Area, 0.01);
     }
+
+    // One of the review's sketches fused and cut at random, by its number
+    private static Sketch Fused(int number)
+    {
+        var r = new Random(number * 15485863 + 3);
+        double U(double a, double b) => a + (b - a) * r.NextDouble();
+        Sketch One(double size, int kind)
+        {
+            var turned = Placement.Rotation(Axis3D.ZAxis, Angle.FromDegrees(U(0, 180)));
+            switch (kind)
+            {
+                case 0:
+                    return new Rectangle(U(1, 2) * size, U(1, 2) * size).Moved(turned);
+                case 1:
+                    return new Circle(U(.5, 1) * size);
+                case 2:
+                    return new Ellipse(U(.8, 1.2) * size, U(.4, .7) * size).Moved(turned);
+                case 3:
+                    double w = U(1.2, 2) * size, h = U(1.2, 2) * size;
+                    return new RectangleRounded(w, h, U(.1, .45) * Math.Min(w, h)).Moved(turned);
+                default:
+                    int points = r.Next(4, 8);
+                    Point3D[] round = [.. Enumerable.Range(0, points).Select(i => { double radius = U(.6, 1.1) * size; double a = i * 2 * Math.PI / points; return P(radius * Math.Cos(a), radius * Math.Sin(a)); })];
+                    return new Sketch([(Shape)ShapeFactory.FromWire(ShapeFactory.FromEdgesInAnyOrder([new Spline(round, true).Edges()[0]]).Value, true, true).Value]);
+            }
+        }
+        Placement Aside(double most) => Placement.Translation(U(-most, most), U(-most, most), 0);
+        var made = One(r.Next(2) == 0 ? 8 : 12, r.Next(5));
+        if (number % 3 != 1)
+            for (int i = r.Next(1, 4); i > 0; i--)
+                made = made + One(U(3, 8), r.Next(5)).Moved(Aside(9));
+        if (number % 3 != 0)
+            for (int i = r.Next(1, 4); i > 0; i--)
+                made = made - One(U(1.5, 5), r.Next(5)).Moved(Aside(10));
+        return made;
+    }
+
+    [Theory]
+    [InlineData(700391, -5.198505020141602, 0.593047)]
+    [InlineData(700391, -3.3538742065429688, 41.145126)]
+    public void A_second_try_is_made_past_a_smooth_joint_no_corner_is_made_at(int number, double distance, double area)
+    {
+        // Where an arc runs on smoothly into its neighbour there is no corner to meet at, so none that can't be made: taken for one,
+        // it stopped the second try, and the offset was refused. The areas are Clipper2's, of the outline as short lines
+        var made = Offset(Fused(number), distance, new ModelOffsetOptions { Join = JoinKind.Intersection });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(area, made.Value.Area, 1e-5);
+    }
 }
