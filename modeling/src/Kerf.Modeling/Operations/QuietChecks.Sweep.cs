@@ -5,14 +5,14 @@ internal static partial class QuietChecks
     /// <summary>
     /// Warns where a flat section starts the sweep more than 1° off square to the path (decision 83502). Two ways to draw one
     /// off square on purpose are left alone: a thread's or a coil's, drawn in a plane through its axis, which leans by the
-    /// lead angle all the way along; and one that stands along the direction the sweep keeps
+    /// lead angle all the way along, on a cone or a flat spiral too; and one that stands along the direction the sweep keeps
     /// (<see cref="ModelSweepFrame.Up(Vector3D)"/>), as a rail's plumb section does on a slope.
     /// </summary>
     internal static void StartSquare(IEnumerable<Face> sections, Wire path, ModelSweepOptions options)
     {
         if (path.Edges() is not { Count: > 0 } edges)
             return;
-        if (!TryTangentAt(path, edges, out var start, out var tangent, out double lead, out var normal))
+        if (!TryTangentAt(path, edges, out var start, out var tangent, out var axis, out var normal, out double drift))
             return;
         foreach (var section in sections)
         {
@@ -22,7 +22,11 @@ internal static partial class QuietChecks
             double tilt = Math.Atan2(square.CrossMagnitude(tangent), Math.Abs(square.Dot(tangent)));
             if (tilt <= Leaning)
                 continue;
-            if (lead > Leaning && Math.Abs(tilt - lead) <= Leaning && Math.Abs(square.Dot(normal)) <= Math.Sin(Leaning))
+            // In a plane through the axis the path winds round: along that axis, and off the way the path bends only as far as
+            // its radius changes along it, on a cone or a flat spiral. The path's own figures are near a cone's to second order
+            double slack = Leaning + 0.2 * tilt;
+            if (axis != default && Math.Abs(square.Dot(axis)) <= Math.Sin(slack)
+                && Math.Abs(Math.Asin(Math.Min(1, Math.Abs(square.Dot(normal)))) - drift) <= slack)
                 continue;
             if (options.Frame is ModelSweepFrame.UpFrame up && Math.Abs(square.Dot(up.Direction.Normalized())) <= 1e-6)
                 continue;
@@ -52,11 +56,12 @@ internal static partial class QuietChecks
         return Math.Atan2(square.CrossMagnitude(along), Math.Abs(square.Dot(along))) <= Leaning;
     }
 
-    // The path's start, the way it leaves it, the angle it climbs at there round its own axis (atan of torsion over
-    // curvature, 0 for a flat path), and the way it bends
-    private static bool TryTangentAt(Wire path, ShapeList<Edge> edges, out Point3D start, out Vector3D tangent, out double lead, out Vector3D normal)
+    // The path's start, the way it leaves it, the axis it winds round there (its Darboux vector's direction, a helix's own axis),
+    // the way it bends, and the angle at which its radius of curvature changes along it (0 on a circle or a helix, the angle
+    // between the path and the circle round the axis on a cone or a spiral). No axis where it is straight
+    private static bool TryTangentAt(Wire path, ShapeList<Edge> edges, out Point3D start, out Vector3D tangent, out Vector3D axis, out Vector3D normal, out double drift)
     {
-        (start, tangent, lead, normal) = (path.PositionAt(0), default, 0, default);
+        (start, tangent, axis, normal, drift) = (path.PositionAt(0), default, default, default, 0);
         // The curve of the edge the path starts on, at that end of it
         foreach (var edge in edges)
         {
@@ -76,8 +81,11 @@ internal static partial class QuietChecks
                 if (bend > 1e-9 * speed * speed * speed)
                 {
                     double curvature = bend / (speed * speed * speed), torsion = binormal.Dot(d.ThirdDerivative) / (bend * bend);
-                    lead = Math.Atan2(Math.Abs(torsion), curvature);
+                    axis = (tangent * torsion + binormal * (curvature / bend)).Normalized();
                     normal = (binormal / bend).Cross(tangent);
+                    double changing = binormal.Dot(d.FirstDerivative.Cross(d.ThirdDerivative)) / (bend * speed * speed * speed)
+                                      - 3 * bend * d.FirstDerivative.Dot(d.SecondDerivative) / Math.Pow(speed, 5);
+                    drift = Math.Atan(Math.Abs(changing) / (speed * curvature * curvature));
                 }
                 return true;
             }

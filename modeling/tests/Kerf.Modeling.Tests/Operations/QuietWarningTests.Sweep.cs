@@ -40,6 +40,25 @@ public partial class QuietWarningTests
         Says(ModelingDiagnostics.SweepTilted, Sweep((Sketch)(Placement.FromFrame(Frame3D.At(start, new Vector3D(1, 0, 0), new Vector3D(0, 1, 1))) * disc), helix));
     }
 
+    [Theory]
+    [InlineData(5, 20, 10, 0)]
+    [InlineData(5, 20, 10, 15)]
+    [InlineData(5, 20, 10, 45)]
+    [InlineData(5, 20, 10, -15)]
+    [InlineData(3, 15, 20, 45)]
+    [InlineData(2, 10, 5, 30)]
+    [InlineData(10, 20, 8, 30)]
+    [InlineData(5, 5, 10, 80)]
+    public void A_spring_on_a_cone_drawn_through_its_axis_says_nothing(double pitch, double height, double radius, double cone)
+    {
+        var spring = new Helix(pitch, height, radius, coneAngle: Angle.FromDegrees(cone));
+        var start = spring.PositionAt(0);
+        var disc = new Sketch([new Circle(0.5)]);
+        Quiet(Sweep((Sketch)(Placement.FromFrame(Frame3D.At(start, new Vector3D(1, 0, 0), new Vector3D(0, 1, 0))) * disc), spring));
+        // The same section leaning 30° is off square
+        Says(ModelingDiagnostics.SweepTilted, Sweep((Sketch)(Placement.FromFrame(Frame3D.At(start, new Vector3D(1, 0, 0), new Vector3D(0, 1, 0.8))) * disc), spring));
+    }
+
     [Fact]
     public void A_plumb_section_kept_by_Up_says_nothing_of_its_start()
     {
