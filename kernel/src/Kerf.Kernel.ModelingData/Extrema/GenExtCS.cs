@@ -353,7 +353,7 @@ internal class GenExtCS
                 GlobMinCQuadric(c, nbParticles, tuVinf, tuVsup, tuv);
             }
 
-            // Kerf (decision 96201): the swarm's minimum, which the root search below may leave for a further point
+            // Kerf (decision 3495): the swarm's minimum, which the root search below may leave for a further point
             starts.Add((tuv[1], tuv[2], tuv[3]));
 
             // Find min approximation
@@ -444,7 +444,7 @@ internal class GenExtCS
             curvPnts.SetValue(cui, c.Value(cu1));
         }
 
-        // Kerf (decision 96201): each curve sample's nearest surface sample, for RecoverNearest's starts
+        // Kerf (decision 3495): each curve sample's nearest surface sample, for RecoverNearest's starts
         Span<(double D, double U, double V)> nearestOfSample = newCsample < 256
             ? stackalloc (double, double, double)[newCsample + 1]
             : new (double, double, double)[newCsample + 1];
@@ -486,7 +486,7 @@ internal class GenExtCS
             }
         }
 
-        // Kerf (decision 96201): the curve samples nearer the surface's samples than their neighbours along the curve: each
+        // Kerf (decision 3495): the curve samples nearer the surface's samples than their neighbours along the curve: each
         // a start of RecoverNearest's descent (the swarm follows one basin; a crossing the swarm leaves is in another)
         for (int cui = 0; cui <= newCsample; cui++)
         {
@@ -793,13 +793,13 @@ internal class GenExtCS
         tuv[3] = uv[2];
     }
 
-    // Kerf (decision 96201): OCCT refines the particle swarm's minimum with math_FunctionSetRoot, which looks for a zero of
+    // Kerf (decision 3495): OCCT refines the particle swarm's minimum with math_FunctionSetRoot, which looks for a zero of
     // the distance's gradient. From a start near a minimum on the parameters' boundary (an end of the curve, an edge of the
     // surface, where the gradient need not be zero) it can climb to a saddle or another critical point, or stop at a bound
     // short of the minimum; Extrema_FuncExtCS::GetStateNumber records wherever it ended, and that is the only extremum (or
     // with a closed curve, the nearer of two). A caller taking the nearest extremum as the least distance then has a
     // distance too great: on random cubic Bézier curves against bicubic patches, 21 of 150 by more than 1e-6, up to 2.37.
-    // As decision 94801 does for the point/surface extrema: a descent that never climbs from the nearest extremum (and off
+    // As decision 3479 does for the point/surface extrema: a descent that never climbs from the nearest extremum (and off
     // it where it is a saddle), and from the swarm's minimum where that is nearer; the result, polished by OCCT's own root
     // search where that ends nearer still, is added as one more extremum where it is nearer than every extremum by more
     // than Precision.Confusion. OCCT's extrema are kept, in their order; where they were right nothing is added
@@ -896,15 +896,15 @@ internal class GenExtCS
         RecoveredFeet++;
     }
 
-    // For the tests: while set on this thread, the extrema are OCCT's alone, as before decision 96201
+    // For the tests: while set on this thread, the extrema are OCCT's alone, as before decision 3495
     [ThreadStatic]
     internal static bool t_asOcct;
 
 
-    /// <summary>The extrema the last Perform added after OCCT's, last in the list (decision 96201).</summary>
+    /// <summary>The extrema the last Perform added after OCCT's, last in the list (decision 3495).</summary>
     internal int AddedCount { get; private set; }
 
-    // For the tests: on this algorithm, the extrema added by RecoverNearest over all its Performs (decision 96201)
+    // For the tests: on this algorithm, the extrema added by RecoverNearest over all its Performs (decision 3495)
     internal int RecoveredFeet { get; private set; }
 
     // The parameters' box of a recovery, with the tolerances its descent stops within
@@ -918,7 +918,7 @@ internal class GenExtCS
     private static double SquareDistanceAt(CurveAdaptorBase c, SurfaceAdaptorBase s, double t, double u, double v) =>
         c.Value(t).DistanceSquaredTo(s.Value(u, v));
 
-    // Kerf (decision 96201): a local minimum of |C(t) - S(u, v)|^2 over the box, from (t, u, v), by projected Newton
+    // Kerf (decision 3495): a local minimum of |C(t) - S(u, v)|^2 over the box, from (t, u, v), by projected Newton
     // steps: a parameter at a bound that the gradient pushes out of the box is held there, and the step is solved for the
     // others with the distance's Hessian where that is positive definite on them (closing on a minimum quadratically), else
     // with the (slightly damped) Gauss-Newton normal equations; the step is halved until it lowers the distance. Each step
@@ -1167,7 +1167,7 @@ internal class GenExtCS
         }
     }
 
-    // Kerf (decision 96201): where the Hessian of |C(t) - S(u, v)|^2 / 2 at (t, u, v) has a negative eigenvalue (a saddle,
+    // Kerf (decision 3495): where the Hessian of |C(t) - S(u, v)|^2 / 2 at (t, u, v) has a negative eigenvalue (a saddle,
     // where a descent can't start as the gradient is zero), a point along its eigenvector, either way, within the box,
     // where the distance is lower; null where the Hessian has none or no such point is found (the step halved from a tenth
     // of the box's largest side, at most 60 times)

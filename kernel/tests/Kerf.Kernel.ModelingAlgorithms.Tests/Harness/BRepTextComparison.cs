@@ -107,7 +107,7 @@ internal static class BRepTextComparison
     }
 
     /// <summary>
-    /// Kernel decision 93202 (placeholder): true if the texts are the same, the Free flags masked, but for the stated
+    /// Kernel decision 3428: true if the texts are the same, the Free flags masked, but for the stated
     /// tolerances of some vertices, edges and faces, each of which the port states no lower than native and no higher than
     /// <paramref name="theBound"/> (the sweep's <c>ErrorOnSurface</c>, the most its faces' fits are off): a swept face, its
     /// edges and vertices state the error its fit reached, where OCCT left the face and its edges at 1e-7. Every other

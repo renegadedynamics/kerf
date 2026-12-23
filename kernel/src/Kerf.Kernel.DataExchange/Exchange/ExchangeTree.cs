@@ -239,7 +239,7 @@ internal static class ExchangeTree
 
     /// <summary><see cref="ToTree(ModelNode, MeshOptions?, List{Diagnostic}?, OpenFaces.Asked?)"/> of several roots, the parts of one
     /// shape shared between them. With <paramref name="open"/>, the faces of the parts' shapes that enclose nothing (decision
-    /// 83305) are added to it, as their products hold them, each part once, with its warning where it asks for them; a part given as a mesh is written as it is, and isn't asked.</summary>
+    /// 3670) are added to it, as their products hold them, each part once, with its warning where it asks for them; a part given as a mesh is written as it is, and isn't asked.</summary>
     public static Tree ToTree(IReadOnlyList<ModelNode> roots, MeshOptions? mesh, List<Diagnostic>? warnings = null, OpenFaces.Asked? open = null)
     {
         var products = new Products { Open = open };

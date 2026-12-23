@@ -14,7 +14,7 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepOffset;
 
 /// <summary>
-/// Some of a solid's faces moved along their normals (<c>OffsetFaces</c>; lane SC2, decision 90704): SolidCore's fixture 3468 and
+/// Some of a solid's faces moved along their normals (<c>OffsetFaces</c>; lane SC2, decision 3599): SolidCore's fixture 3468 and
 /// its companions, each against a closed form worked out here, a round beside a moved face keeping its radius.
 /// </summary>
 public class OffsetFacesTests(ITestOutputHelper output)

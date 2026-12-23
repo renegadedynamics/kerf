@@ -1,6 +1,6 @@
 # The edges of results Kerf made ("made") or kept from a file read ("inherited": the same case, middle and stated tolerance
 # as a row of assurance-inputs.tsv) whose tolerances understate their distances from their faces, found by the corpus audit
-# gate (decisions 99301 and 99304). It only shrinks: a run finding one not here, or worse than its row, fails; a row whose
+# gate (decisions 3491 and 3494). It only shrinks: a run finding one not here, or worse than its row, fails; a row whose
 # edge is audited and found within its tolerance must go. Rows are matched to findings one to one by the edge's middle
 # (case, command, variable, middle; the index is a hint). "found" is a proved lower bound where the basis is AtLeast (a
 # point proved that far: the largest may be larger), so the ratio found/stated is a lower bound too, not the largest.

@@ -1,4 +1,4 @@
-// Review 1 of WFC: its repros, each now right or refused loudly (decisions 94702, 94703, 94704, 94706)
+// Review 1 of WFC: its repros, each now right or refused loudly (decisions 3720, 3721, 3722, 3724)
 using System.Diagnostics;
 using Kerf.Construction;
 using Kerf.Geometry;
@@ -232,7 +232,7 @@ public class WireframeCurveReviewTests(ITestOutputHelper output)
     [Fact]
     public void R7_any_time_limit_ends_in_success_or_the_limit_reached()
     {
-        // Under Cancellation.Within (decision 97501; the curves have no time option of their own, 97502): every call either
+        // Under Cancellation.Within (decision 3694; the curves have no time option of their own, 3695): every call either
         // makes its curve or throws TimeLimitExceededException, never a refusal for the time
         var sections = new[] { 0.0, 5, 10 }.Select(y => (IShape)new Line(P(0, y, 0), P(10, y, y)));
         var rails = new[] { 0.0, 5, 10 }.Select(x => (IShape)new Line(P(x, 0, 0), P(x, 10, x)));
@@ -349,7 +349,7 @@ public class WireframeCurveReviewTests(ITestOutputHelper output)
         // Plan distance from the hyperbola (x − 1)(y − 1) = k, to first order: |g| / |grad g|
         double worst = Along(made.Value.Edge, 4000).Max(q => Math.Abs((q.X - 1) * (q.Y - 1) - k) / Math.Sqrt((q.X - 1) * (q.X - 1) + (q.Y - 1) * (q.Y - 1)));
         output.WriteLine($"deviation {made.Value.Report.Deviation.Value:G3}, plan distance to the true curve {worst:G3}");
-        // Asked tighter than the section reaches but within the default it is given, said (decision 97804), and its report
+        // Asked tighter than the section reaches but within the default it is given, said (decision 3703), and its report
         // states at least what it reached: never a curve said within 1e-6 that is 2.6e-5 off
         if (made.Diagnostics.FirstOrDefault(d => d.Code == ModelingDiagnostics.CurveToleranceUnmet) is { } unmet)
         {

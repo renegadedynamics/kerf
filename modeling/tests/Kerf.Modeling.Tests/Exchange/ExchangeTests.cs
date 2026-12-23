@@ -295,7 +295,7 @@ public partial class ExchangeTests
         Assert.Equal(2, read.Diagnostics.Count());
         var skipped = Assert.Single(read.Diagnostics, d => d.Code == ExchangeDiagnostics.EntitySkipped);
         // the five faces left bound no volume: the solid is said to read back open, by its entity (the kernel's
-        // decision 96802)
+        // decision 3644)
         Match solidEntity = Regex.Match(step, @"(#\d+) ?= ?MANIFOLD_SOLID_BREP\(");
         Assert.True(solidEntity.Success);
         var open = Assert.Single(read.Diagnostics, d => d.Code == ExchangeDiagnostics.SolidNotClosed);

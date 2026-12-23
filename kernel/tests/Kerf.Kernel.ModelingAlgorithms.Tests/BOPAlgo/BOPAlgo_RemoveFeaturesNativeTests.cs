@@ -373,7 +373,7 @@ public class BOPAlgo_RemoveFeaturesNativeTests(ITestOutputHelper output)
                 }
                 else if (RestatedAsNative(aCase))
                 {
-                    // Decisions 98101, 98103: the healing inside the defeaturing (UnifySameDomain's FixSameParameter)
+                    // Decisions 3627, 3629: the healing inside the defeaturing (UnifySameDomain's FixSameParameter)
                     // states a tolerance only just covering its measure at 1.001 times it; with the SameParameter stated as
                     // OCCT states it the case is native's. Recorded, so any other case moving shows
                     aRestated.Add(aCase.Name);
@@ -430,10 +430,10 @@ public class BOPAlgo_RemoveFeaturesNativeTests(ITestOutputHelper output)
         Assert.Equal(RestatedCases.Order(StringComparer.Ordinal), aRestated.Order(StringComparer.Ordinal));
     }
 
-    // Decisions 98101, 98103: the cases whose result moves only through the healing's SameParameter statement: native's
+    // Decisions 3627, 3629: the cases whose result moves only through the healing's SameParameter statement: native's
     // with OCCT's (byte for byte, or but for decision 1816's rounding as the other cases). Pump_Nut-18: an edge 8.5115e-7
     // for native's 8.5031e-7 (the measure's 0.1% margin); cyl-boss-pocket-slot-oneface: a point's last digits after such
-    // a tolerance (decision 98103)
+    // a tolerance (decision 3629)
     private static readonly HashSet<string> RestatedCases = new(StringComparer.Ordinal)
     {
         "occ/Pump_Nut.brep-18", "random/cyl-boss-pocket-slot-oneface",

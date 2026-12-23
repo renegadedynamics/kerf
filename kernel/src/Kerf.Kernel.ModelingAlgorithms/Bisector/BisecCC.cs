@@ -117,7 +117,7 @@ internal sealed class BisecCC : BisectorCurve
             // Kerf: the distance here is a square, so this is asked up to 3e-4 from the curves, where the first point is the
             // origin and which is nearer them by rounding is chance: a line through the origin then stood in for the bisector
             // (Bisec.Perform's false one), twice as far from one curve as from the other, and an offset had a gap of over its
-            // distance at that corner. The origin itself, off the curves, is no sign of an empty bisector (decision 83306)
+            // distance at that corner. The origin itself, off the curves, is no sign of an empty bisector (decision 3671)
             bool isOrigin = !NativeBisectors.IsNative && dist > global::Kerf.Engine.Foundation.Precision.SquareConfusion()
                             && p.IsEqual(origin, global::Kerf.Engine.Foundation.Precision.Confusion());
             if (dp < dorig && !isOrigin)

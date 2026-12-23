@@ -1,4 +1,4 @@
-// New in Kerf (decision 83305), not a port: the faces of a part that enclose nothing, for the mesh writers.
+// New in Kerf (decision 3670), not a port: the faces of a part that enclose nothing, for the mesh writers.
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Meshing;
@@ -12,7 +12,7 @@ using Kerf.Topology;
 namespace Kerf.Engine.Exchange.Mesh;
 
 /// <summary>
-/// The faces of a part that enclose nothing (decision 83305): a sheet, or a skin with a side missing. Told by the topology,
+/// The faces of a part that enclose nothing (decision 3670): a sheet, or a skin with a side missing. Told by the topology,
 /// a closed solid's or shell's faces passed over at the cost of a look at its edges; what is left, pieces joined by shared
 /// edges with an edge only one face has, is then put to its mesh, as six faces laid edge to edge but never sewn hold a file's
 /// triangles closed.

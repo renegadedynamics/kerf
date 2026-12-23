@@ -107,7 +107,7 @@ public class CancellationTests
         Shape filleted = plate.Fillet(edges, 0.1).Value.Shape;
         double whole = filleted.IntegrateVolume().Value;
         TimeSpan delay = clock.Elapsed / 4;
-        // audited after the fillet is timed (decision 99301)
+        // audited after the fillet is timed (decision 3491)
         Gate.Audited(filleted, "plate-12-filleted", "Fillet", clock.Elapsed);
 
         bool stopped = false;

@@ -369,12 +369,12 @@ public static partial class Surfaces
     /// profile and every guide, each profile crossing each guide. The engine converts the curves to B-splines, finds where
     /// each profile meets each guide (within <paramref name="tolerance"/>), orders and orients the network, reparametrizes
     /// the curves to shared parameters and interpolates them exactly; a closed family gives a surface closed that way.
-    /// Polynomial curves give a polynomial surface at their degree (decision 95901: native OCCT gives a rational one of
+    /// Polynomial curves give a polynomial surface at their degree (decision 3526: native OCCT gives a rational one of
     /// three times the degree, the same surface with about nine times the poles); a rational curve in either family gives a
     /// rational surface of up to three times the curves' degree.
     /// </summary>
     /// <remarks>
-    /// Nothing here checks what a caller would want checked (decision 92901): where a profile meets a guide twice the
+    /// Nothing here checks what a caller would want checked (decision 3529): where a profile meets a guide twice the
     /// engine takes one of the two, quietly; curves that miss each other by up to <paramref name="tolerance"/> are taken
     /// to meet; and the surface may ripple or fold between the curves. Kerf.Modeling's <c>NetworkSurface</c> checks all of
     /// that. What is checked here is the surface against its curves: each curve is measured against the surface's iso
@@ -382,9 +382,9 @@ public static partial class Surfaces
     /// (<see cref="GordonSurface.Deviation"/>, sampled, so the largest found: a narrow feature between samples could
     /// be missed). An exact surface farther from its curves than <paramref name="tolerance"/> is refused
     /// (<see cref="ConstructionDiagnostics.GordonFailed"/>, <c>approximate</c> 1), or with
-    /// <paramref name="allowApproximate"/> returned as approximate (decision 96102). Curves of mixed weights (polynomial
+    /// <paramref name="allowApproximate"/> returned as approximate (decision 3521). Curves of mixed weights (polynomial
     /// profiles with rational guides, or arcs of different spans) are built exactly: one family is lifted to weights that
-    /// agree with the other's (decision 96101), which raises the surface's degree. The surface is frozen.
+    /// agree with the other's (decision 3520), which raises the surface's degree. The surface is frozen.
     /// </remarks>
     /// <param name="profiles">The profiles, at least two: each lies on the surface along u, at a v of its own.</param>
     /// <param name="guides">The guides, at least two: each lies on the surface along v, at a u of its own.</param>
@@ -452,8 +452,8 @@ public static partial class Surfaces
             // The surface from its prepared curves, plus the prepared curves from those given where they were rebuilt
             double deviation = Math.Max(Math.Max(report.MaxProfileDeviation, report.MaxGuideDeviation), report.MaxApproximationDeviation)
                                + report.MaxReparametrizationDeviation;
-            // Measured (decision 97601): every knot span of the curve and of the surface along it, every peak refined; raised
-            // by its rounding, of the surface's poles' magnitude (decision 98701)
+            // Measured (decision 3483): every knot span of the curve and of the surface along it, every peak refined; raised
+            // by its rounding, of the surface's poles' magnitude (decision 3515)
             var poles = surface.ControlPoints;
             double scale = 0;
             for (int i = 0; i < poles.RowCount; i++)
@@ -496,14 +496,14 @@ public static partial class Surfaces
 /// <param name="Surface">The surface, frozen: profiles along u, guides along v.</param>
 /// <param name="IsApproximate">Whether it was fitted rather than built exactly (the approximate fallback, or an approximate
 /// reparametrization of a rational curve), or built exactly but measured farther from its curves than the tolerance
-/// (decision 96102), so it passes through the curves only within <see cref="Deviation"/>.</param>
+/// (decision 3521), so it passes through the curves only within <see cref="Deviation"/>.</param>
 /// <param name="ContactGap">The largest gap at which a profile and a guide were taken to meet.</param>
 /// <param name="ProfileParameters">The v of each profile on the surface, in the network's order (sorted, not the order given).</param>
 /// <param name="GuideParameters">The u of each guide on the surface, in the network's order.</param>
 /// <param name="Deviation">The largest distance found between a curve and the surface's iso line where it lies, at the same
-/// parameter (decision 96102): the curves as the engine prepared them (reparametrized to the shared parameters), each
+/// parameter (decision 3521): the curves as the engine prepared them (reparametrized to the shared parameters), each
 /// sampled on every knot span of its own and of the surface's, several points a span, every peak refined. Sampled, so
-/// the largest found, not a proved bound: <see cref="FigureBasis.Measured"/> (decision 97601).</param>
+/// the largest found, not a proved bound: <see cref="FigureBasis.Measured"/> (decision 3483).</param>
 public sealed record GordonSurface(BSplineSurface Surface, bool IsApproximate, double ContactGap,
                                    ImmutableArray<double> ProfileParameters, ImmutableArray<double> GuideParameters,
                                    Figure Deviation);

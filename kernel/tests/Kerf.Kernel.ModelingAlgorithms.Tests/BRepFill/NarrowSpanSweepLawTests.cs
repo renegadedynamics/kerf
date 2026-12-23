@@ -11,7 +11,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// A sweep's laws by length on a path or guide with knot spans a few ulps wide (decision 92101, fix-up 2, review 2): the
+/// A sweep's laws by length on a path or guide with knot spans a few ulps wide (decision 3685, fix-up 2, review 2): the
 /// rail's <see cref="CurvlinFunc"/> over a wire, and the path's <see cref="LocationLaw"/> (curvilinear bounds, parameter by
 /// abscissa, abscissa, the swept abscissa through <c>PathLength</c>). The reference is closed form: a line as a degree-5
 /// spline, poles (i, 0, 0), five spans 50 ulps wide at the top of [0, 1], is 13 long and its point at length s is at x = s.

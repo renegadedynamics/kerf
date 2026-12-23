@@ -20,7 +20,7 @@ public sealed record InterpolationOptions
 
     /// <summary>Whether the tangents are scaled to the curve's parametrisation (true, OCCT's default) or kept as given. OCCT's
     /// scaling measures them by |x| + |y| + |z|, so the curve's shape changes as its points and tangents are turned together;
-    /// give tangents of the length wanted, and false, for one that doesn't (decision 82802).</summary>
+    /// give tangents of the length wanted, and false, for one that doesn't (decision 3652).</summary>
     public bool ScaleTangents { get; init; } = true;
 
     /// <summary>The parameters of the points, increasing (empty: chord length); for a periodic curve, one more, for the

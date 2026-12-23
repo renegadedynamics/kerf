@@ -264,7 +264,7 @@ public static class Stl
             if (value.ToTriangleMesh() is { } triangles)
             {
                 bodies.Add(triangles);
-                // Faces that enclose nothing, by the topology and then by the mesh as written (decision 83305)
+                // Faces that enclose nothing, by the topology and then by the mesh as written (decision 3670)
                 if (OpenFaces.Candidates(placed) is { Count: > 0 } open && OpenFaces.MeshOpen(triangles) && OpenFaces.Warning(open, node.Name) is { } warning)
                 {
                     warnings.Add(warning);

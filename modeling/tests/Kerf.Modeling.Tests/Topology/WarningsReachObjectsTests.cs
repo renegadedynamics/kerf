@@ -234,7 +234,7 @@ public class WarningsReachObjectsTests(ITestOutputHelper output)
     }
 
     // One member called with the object given in one place, by the stand-ins above: the object it made (null where it made
-    // none: not called, with why, or failed); the sweep AssuranceCoverageTests shares (decision 99302)
+    // none: not called, with why, or failed); the sweep AssuranceCoverageTests shares (decision 3492)
     internal static (ModelShape? Made, Outcome Outcome, string Why) Make(MethodInfo member, ModelShape given, int place)
     {
         if (Concrete(member, given) is not { } method)

@@ -1,4 +1,4 @@
-// Shells of solids whose side is one closed B-spline face with a seam (decision 95501). The lofts are lane LOC's: the
+// Shells of solids whose side is one closed B-spline face with a seam (decision 3689). The lofts are lane LOC's: the
 // joined faces (its joined loops, made with ControlledLoft.BSplineJoinsOn, which this branch doesn't have) and the same lofts
 // split as decision 2712 cuts them, written as BREP so the kernel's shell is tested on exactly those faces. A joined face's
 // surface is a rational B-spline whose end rows' poles meet but whose weights are in another ratio, so the surface doesn't
@@ -38,7 +38,7 @@ public class ClosedSplineShellTests
     // volume here (seven ellipses, the most spans, the most), and where the joined face shelled before this fix too they
     // differed alike (seven ellipses closed all round 4.2e-7, an ellipse, a circle and an ellipse with free ends open at the
     // top 1.3e-8). The split loft's volume is pinned as lane LOC's review measured it, where it gave one; the ellipse with
-    // square ends opened at the top since kernel decision 97002 at 564.8195729 (LOC's 564.8195736, 1.15e-9 of it apart):
+    // square ends opened at the top since kernel decision 3634 at 564.8195729 (LOC's 564.8195736, 1.15e-9 of it apart):
     // a curve on a face of the offset, fitted above the tolerance asked, is now fitted by pieces cut at its kinks and kept
     // because it lies closer, well inside the 1e-6 the two shells agree to
     [Theory]

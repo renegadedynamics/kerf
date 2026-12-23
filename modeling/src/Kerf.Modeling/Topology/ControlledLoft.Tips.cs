@@ -256,7 +256,7 @@ internal static partial class ControlledLoft
             foreach (var h in Poles)
                 rational |= h.W != Poles[0, 0].W;
             (Vector3D Axis, double Spread)? v;
-            // Kerf (decision 98202): each control vector widened by its rigorous bound's angle, the test bounded
+            // Kerf (decision 3588): each control vector widened by its rigorous bound's angle, the test bounded
             var boundV = VectorBound(false, rational);
             if (rational)
             {
@@ -275,8 +275,8 @@ internal static partial class ControlledLoft
         public void FactoredFor(Span<Vector3D> hh) => Factored(hh);
 
         /// <summary>
-        /// Decision 99001: the patch's directions from a point T, X − W·T of each of its homogeneous poles, with a bound,
-        /// each coordinate, on each one's distance from the exact pole's: the poles' own (E_X + E_W·|T|, decision 98205's
+        /// Decision 3592: the patch's directions from a point T, X − W·T of each of its homogeneous poles, with a bound,
+        /// each coordinate, on each one's distance from the exact pole's: the poles' own (E_X + E_W·|T|, decision 3591's
         /// ρ and S) and the vector's two roundings (γ_2 of |X| + W·|T|). Where the patch reaches T (<paramref name="reaches"/>)
         /// its row there is left out: those vanish, and the rest are Hh's control vectors (decision 3252) over their
         /// positive factors q/(q − j), so span the same cone. Null where the patch can't be read.
@@ -389,7 +389,7 @@ internal static partial class ControlledLoft
     /// the tip, else w·(P − T) of its poles), so where the two cones are disjoint (their axes further apart than their
     /// spreads, or a plane through T square to the axes' difference between them) no point but T is common, and T is the
     /// tip every patch there meets at. Otherwise, the patch whose directions spread more and the side that spreads them
-    /// most, to be halved. Decision 99001: each test bounds its rounding, every vector taken within its bound of the
+    /// most, to be halved. Decision 3592: each test bounds its rounding, every vector taken within its bound of the
     /// exact (the cones' spreads widened by each vector's slack, the axes' angle bounded below, each plane's side bounded
     /// by <see cref="DotLow"/> and <see cref="DotHigh"/>); 0.12.1's tests are kept as floors.
     /// </summary>
@@ -427,7 +427,7 @@ internal static partial class ControlledLoft
         return (false, wider, Math.Max(Spread(u0), Spread(u1)) <= Math.Max(Spread(v0), Spread(v1)));
     }
 
-    // Decision 99001: whether n parts the two sets' exact vectors strictly, every one of a's on its positive side and every
+    // Decision 3592: whether n parts the two sets' exact vectors strictly, every one of a's on its positive side and every
     // one of b's on its negative, each within its bound of the computed: the exact cones then meet only at the origin
     private static bool Parts(Vector3D n, TipDirections a, TipDirections b)
     {
@@ -443,7 +443,7 @@ internal static partial class ControlledLoft
     // Whether the cones the two sets span meet only at the origin: some plane through it has one set on one side and the
     // other on the other. Two polyhedral cones so parted are parted by a plane spanned by two of their vectors, on which
     // only those lie; so each such plane is tried, the vectors on it allowed where they leave the cones apart there (all
-    // from one set, or one direction from each, not the same). Decision 99001: a plane found so is then tilted, by a few
+    // from one set, or one direction from each, not the same). Decision 3592: a plane found so is then tilted, by a few
     // small multiples of the difference of the two sets' units on it, until it parts the exact vectors strictly (Parts):
     // the plane itself, holding vectors to rounding, parts nothing for sure. Two pointed polyhedral cones that meet only at
     // the origin are always parted strictly so (A − B is then a pointed cone), so the tilt loses nothing but slivers
@@ -506,15 +506,15 @@ internal static partial class ControlledLoft
         return false;
     }
 
-    /// <summary>A patch's directions from a tip, each with its bound (decision 99001), and the cone they span.</summary>
+    /// <summary>A patch's directions from a tip, each with its bound (decision 3592), and the cone they span.</summary>
     private readonly record struct TipDirections((Vector3D Axis, double Spread)? Cone, Vector3D[]? Vectors, double[]? Errors);
 
     // A patch's directions from a tip and the cone they span (no right-angle limit but a half turn's); null where one vanishes.
-    // Decision 99001: each vector within its bound of the exact (DirectionsFrom), the spread widened by each one's slack and
+    // Decision 3592: each vector within its bound of the exact (DirectionsFrom), the spread widened by each one's slack and
     // bounded upward (0.12.1's own spread a floor), no cone where a vector's bound reaches a quarter of its length (its
     // direction unknown). Beside a column closed to a point, a pole within 1e-12 of the largest direction of the point is
     // the point, identified so as the topology has it (the faces meet there), and adds no direction: a stated step of the
-    // model (as decision 98201's pole rows), not a rounding.
+    // model (as decision 3587's pole rows), not a rounding.
     private static TipDirections DirectionCone(Patch p, Point3D tip)
     {
         if (p.StartTip is not null && p.EndTip is not null)

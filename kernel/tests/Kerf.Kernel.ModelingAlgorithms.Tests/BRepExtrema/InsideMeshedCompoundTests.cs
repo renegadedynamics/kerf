@@ -14,7 +14,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
 /// Whether a point may be inside a solid a compound holds is read from the solid's own box, never its mesh's, whose stated
-/// deflection may be less than its own (decision 82451): two files of OCCT's corpus, with theirs put to 0, missed a point.
+/// deflection may be less than its own (decision 3471): two files of OCCT's corpus, with theirs put to 0, missed a point.
 /// </summary>
 public class InsideMeshedCompoundTests
 {

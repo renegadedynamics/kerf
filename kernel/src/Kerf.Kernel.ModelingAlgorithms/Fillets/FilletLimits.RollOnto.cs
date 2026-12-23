@@ -10,12 +10,12 @@ using Kerf.Topology;
 namespace Kerf.Fillets;
 
 // A chamfer whose contact runs past a flat face's end onto a convex round tangent to it, on a straight edge between two planes
-// (lane SCP; decisions 93501 and 93502, placeholders). Both are found in closed form in the section square to the edge and built
+// (lane SCP; decisions 3604 and 3605). Both are found in closed form in the section square to the edge and built
 // as the chamfer by two distances, which ChFi3d measures as chords (decision 3199), so it puts the contacts exactly where they
 // were found:
 // - a chamfer by a distance and an angle: the contact at the chord distance on the round, the chamfer's face through it at the
 //   angle from the reference face's own plane (the owner's ruling; it was refused, decision 3200);
-// - a rolling-ball chamfer (decision 90703): the ball rolled on from the flat onto the round, its contacts its feet there, as
+// - a rolling-ball chamfer (decision 3598): the ball rolled on from the flat onto the round, its contacts its feet there, as
 //   Parasolid-family modellers and SolidCore measure it (the owner's ruling of 15 December 2026); it was the chord chamfer of the
 //   ball's distances on the flat, silent.
 // Each is checked after it's built: the chord between the contacts must be the result's face, at three sections along the edge.
@@ -187,7 +187,7 @@ internal static partial class FilletLimits
     /// A chamfer by a distance and an angle from a planar reference face whose contact at the distance runs past the face's end onto
     /// a convex round tangent to it, on a straight edge between two planes: the chamfer by two distances whose contacts are the chord
     /// contact on the round and the point the face through it, at the angle from the reference face's plane, meets the other face
-    /// (decision 93501, placeholder). Null where the edge isn't that, or the face through the contact doesn't meet the other face.
+    /// (decision 3604). Null where the edge isn't that, or the face through the contact doesn't meet the other face.
     /// </summary>
     public static (EdgeChamfer Spec, RolledChord Chord)? AngleOntoRound(Shape shape, EdgeChamfer spec, Face reference)
     {
@@ -248,8 +248,7 @@ internal static partial class FilletLimits
     /// <summary>
     /// A rolling-ball chamfer of radius <paramref name="r"/> on a straight edge between two planes whose contact on one, at
     /// <paramref name="on"/> from the edge, runs past its end onto a convex round tangent to it: the ball rolled on, its centre r from
-    /// the other plane and r inside the round, its feet the contacts, as the chamfer by those chord distances (decision 93502,
-    /// placeholder). Null where neither contact runs onto a round read so; <paramref name="off"/> says why where one does, or runs off
+    /// the other plane and r inside the round, its feet the contacts, as the chamfer by those chord distances (decision 3605). Null where neither contact runs onto a round read so; <paramref name="off"/> says why where one does, or runs off
     /// onto a tangent face some other way, and no ball is built (the ball larger than the round, both sides rolling, a foot off its
     /// face), with the most that fits where it's known.
     /// </summary>

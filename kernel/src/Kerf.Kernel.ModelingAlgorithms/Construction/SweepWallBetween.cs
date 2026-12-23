@@ -62,7 +62,7 @@ internal sealed record SweepWallTrack(SweepWallPatch[][] Pieces, double[] Knots,
 }
 
 /// <summary>
-/// Kerf (decision 83205): the wall between what two sweeps along one spine in one frame carry, an outline and a hole in it, or
+/// Kerf (decision 3664): the wall between what two sweeps along one spine in one frame carry, an outline and a hole in it, or
 /// two holes. At one place along the spine both outlines lie in one plane of the frame, and a sweep proved not to fold holds
 /// each of that plane's points once, so sweeps whose outlines keep apart in every such plane keep apart in space. That they do
 /// is proved, not sampled: each two of their Bezier pieces are parted by a line all along the stretch they share, or halved,

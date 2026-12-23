@@ -8,7 +8,7 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.DrawLite.Tests;
 
 /// <summary>
-/// Decision 99304: what <see cref="EdgeFigures"/> can't measure states nothing, with why, and is the same on every run.
+/// Decision 3494: what <see cref="EdgeFigures"/> can't measure states nothing, with why, and is the same on every run.
 /// bugs/moddata_3/bug25971's restored face has edges with no curve on it, which read Measured +∞ (and so understated);
 /// an infinite prism's edges read Measured 2e100, the curves evaluated at the kernel's infinity.
 /// </summary>

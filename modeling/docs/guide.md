@@ -236,8 +236,8 @@ meet lie apart (a Straight loft's faces either side of a section meeting only al
 `largest-end-weight` are the largest that build, each end's with the other as asked; one it can't show free of them
 (a twist within a degree of half a turn) fails with `modeling.loft-not-proved`. The proof's work grows with the number
 of the surfaces' Bézier patches (sections of many points, many sections), and its budget with it, to a ceiling of a few
-seconds (decision 95601); it stops when the cancellation in force is cancelled, and when the loft's work budget for its
-proofs is spent (decision 97503; `ModelLoftOptions.WorkLimitScale` raises it). Where an ellipse's or a B-spline's
+seconds (decision 3580); it stops when the cancellation in force is cancelled, and when the loft's work budget for its
+proofs is spent (decision 3696; `ModelLoftOptions.WorkLimitScale` raises it). Where an ellipse's or a B-spline's
 exact curve pairs more than a thousandth of a face away from equal arc length, the result warns with
 `modeling.loft-pairing-approximate`, and the report's `PairingDeviation` says how far. Asked for,
 `LoftPairing.ArcLengthThroughout` pairs by arc length within each face too, to 1e-5 of a face: such curves are
@@ -353,8 +353,8 @@ and `EndReport.Proved` and `CurvatureFromRequestedBound` say so (decisions 3207,
 cylinders, cones, tori and B-spline and Bézier faces are proved; on a face Kerf can't read the end keeps the search and
 reports `Proved` false. A loft whose end can't be bounded within the tolerance (in 4,096 pieces) is refused with
 `modeling.loft-not-proved`, naming the place (decision 3209); so is one whose proofs spend the loft's work budget
-(decision 97503, in place of 3217's 20 s time limit): one budget for all the loft's proofs, its Curvature ends and its
-folds and crossings, every build and weight trial they run (decision 95602), counted, not timed, so the same loft builds
+(decision 3696, in place of 3217's 20 s time limit): one budget for all the loft's proofs, its Curvature ends and its
+folds and crossings, every build and weight trial they run (decision 3581), counted, not timed, so the same loft builds
 or is refused alike on every machine; the values `work` and `work-limit` say how much. `ModelLoftOptions.WorkLimitScale`
 (1 by default) multiplies every one of the loft's proof budgets: the work of all its proofs, the 4,096 pieces a
 Curvature end may take, and the fold proof's halvings and pieces. A section lying off a B-spline or Bézier face it carries
@@ -866,9 +866,9 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
   a loop that halves its sphere with nothing to say which half. Anything else that keeps the surface from being used (a
   rim that bounds no region of it, such as a cylinder's end, where the cylinder goes on; a cap that can't be made, or
   measures off the loop) leaves the loop to the Coons patch or the plate.
-- **Time.** A patch has no time limit (decision 97502); its work is bounded by its own budgets (the fill's finest grid,
+- **Time.** A patch has no time limit (decision 3695); its work is bounded by its own budgets (the fill's finest grid,
   the plate's degree and segments). The variational fill runs to its end and the plate is tried only where the fill
-  refuses, never chosen by the clock (decision 97505), so the same loop gives the same surface on every machine. Bound
+  refuses, never chosen by the clock (decision 3698), so the same loop gives the same surface on every machine. Bound
   the time with a token or `Cancellation.Within` (see *Long operations*): past it the patch throws
   `TimeLimitExceededException`.
 - **`Enclose`** sews faces of any surface within its default tolerance (or `EncloseOptions.Tolerance`) into one solid, turned outward,
@@ -1133,7 +1133,7 @@ Result<SectionCurve> path = SectionCurve.FromViews(plan, new Vector3D(0, 0, 1), 
   swept along `directionB`, so it is measured, chosen among and refused as a projection is. The directions must differ,
   and no edge of `curveB` may be seen end on. `Report.Start` and `Report.End` say where along `curveA` the curve runs
   (less than all of it where the views overlap over only part of it).
-- **Time.** No time limit (decision 97502): the work is capped, and a token or `Cancellation.Within` bounds the time
+- **Time.** No time limit (decision 3695): the work is capped, and a token or `Cancellation.Within` bounds the time
   (a limit reached throws `TimeLimitExceededException`).
   A circle onto a plane or a cylinder takes about 13 ms (most of it the certified check on the face), a plane through
   a sphere about 3 ms, a plan circle with an elevation line about 14 ms (a curved elevation, swept as a general
@@ -1172,7 +1172,7 @@ What you get, and what is refused:
   the two indexes (from 0), the gap and a point. Smaller gaps are closed; `Report.CornerGap` says the largest.
 - Curves of mixed weights (polynomial sections with rational rails, or circular arcs of different spans: great circles
   on a sphere) are built exactly through both families: the kernel lifts one family to weights that agree with the
-  other's (kernel decision 96101), so the surface is of higher degree than an all-polynomial network's. Where that
+  other's (kernel decision 3520), so the surface is of higher degree than an all-polynomial network's. Where that
   can't be done (it would pass the highest degree), or the surface is still off its curves past the tolerance, it is
   refused (`modeling.network-inexact`), saying how far off an approximation would be. With `Fit = NetworkFit.ExactElseApproximate`
   the rational curves are then fitted by polynomial ones within a twentieth of the tolerance and the surface built
@@ -1193,7 +1193,7 @@ What you get, and what is refused:
   refused too (the same code). Where the rails are all closed (circles round a tube), repeat the first section as the
   last at the rails' seam (where they start): the two are the same curve and close the surface round, the only form the
   exact construction builds closed rails in; any other two that touch are still refused. The surface is then proved
-  free of folds and self-crossings by the kernel's `Surfaces.Folds` (kernel decision 93001), however small or near a
+  free of folds and self-crossings by the kernel's `Surfaces.Folds` (kernel decision 3624), however small or near a
   boundary curve the fold or crossing would be: one found is `modeling.network-folds` at the point; a surface the proof
   can't settle either way (a crease sharper than it can follow, two parts too near to tell apart, its work limit) is
   refused `modeling.network-not-proved` with the proof's reason, never built unproved. A cell bulging from the Coons patch of its own four curves by more than a quarter of its
@@ -1219,7 +1219,7 @@ if (made.TryGetValue(out var surface))
     Console.WriteLine($"{surface.Report.Deviation.Value:G3} mm, {surface.Report.TangentAngle}, {surface.Report.CurvatureError?.Value:G3}");
 ```
 
-- The surface is then the variational fill of the four boundary curves (`Patch`'s, decision 93401) through the inner
+- The surface is then the variational fill of the four boundary curves (`Patch`'s, decision 3522) through the inner
   curves: **approximate**, so `Report.Exact` is false. Every curve is held within the tolerance and measured both ways,
   as for the exact surface (`Report.Deviation`, and each curve's).
 - The angle to each face (`AngularTolerance`, 0.01°) and the curvature error (`CurvatureTolerance`, relative, 1e-3) are
@@ -1265,7 +1265,7 @@ degree; splines each with knots of their own make a larger one (six 11-point spl
 3, about 0.15 s with its checks, 0.04 s of it the fold proof), and curves sharing their knots stay small. A rational
 curve (an arc, a circle) makes the surface rational. Where the arcs are of one kind, so their weights agree where they
 cross (a cylinder of arcs and lines, torus or sphere patches of arcs), it keeps the curves' degree too, or the skins' (up to 3) where that is higher (a
-torus patch of quarter arcs is 4 x 4 poles of degree 3; kernel decision 98001). Curves of mixed weights (above) raise
+torus patch of quarter arcs is 4 x 4 poles of degree 3; kernel decision 3549). Curves of mixed weights (above) raise
 the lifted family's degree by up to 3; and in the rare network whose sum can't be taken that way, the surface is three
 times the curves' degree, with about nine times the poles.
 
@@ -1596,7 +1596,7 @@ round beyond a flat, it meets that face where it is that far from the edge (OCCT
 edge's (0, 10), 1.5 away, and the side 1.5 down (Kerf decision 3199). **An angle is measured from the reference face**:
 where the distance runs off the reference face onto a round tangent to it, the chamfer's face goes through the contact
 on the round at the angle from the reference face's own plane. On that fin, 1.5 at 45° from the top meets the round at
-(1.4943, 9.8693) and the side 1.625 down (Kerf decision 93501). This is built on a straight edge between planes whose
+(1.4943, 9.8693) and the side 1.625 down (Kerf decision 3604). This is built on a straight edge between planes whose
 reference face ends at a straight edge along it, onto a convex round. Elsewhere such a chamfer is refused
 (`modeling.chamfer-failed`, with how far from the edge the face meets the tangent one as what fits; Kerf decision
 3200): a whole circle's rim, a far edge at a slant, a concave round. It isn't tried again by two distances, which would
@@ -1785,7 +1785,7 @@ why nothing is left: the L by −11 names its block's faces 20 apart, carrying 1
 is returned: it must be one solid where its input was, and points inside each face it made must lie at the thickness
 from the input's surface (exactly, with the arc join; with the intersection join, where the nearest point is by an edge
 or a vertex, no nearer, as the faces' offsets carried on to meet at a corner lie further), measured by Kerf's proved
-distances, within the tolerance asked or, by default, the offset rule's (decision 97811: the rolling faces of the arc join
+distances, within the tolerance asked or, by default, the offset rule's (decision 3710: the rolling faces of the arc join
 are fitted to it too). A small face the offset left out isn't seen by it: the kernel's
 `offset.face-left-out` covers that.
 One that isn't fails with `modeling.offset-failed`, its values `largest` and `thickness`. The check samples sixteen
@@ -1861,7 +1861,7 @@ flat faces that distance from what they offset (each sweeps a prism of that volu
 thick as asked fails with `kerf.invalid-result` ("… it holds 78.9012, less than its distance, 1, times the area of its
 planar faces that distance from its input, 140, holds …"). A wall's face counts only where its prism stays behind every
 opening's plane (a side meeting the opening at an acute angle runs past it). That bound is of the whole, not of each
-face, and isn't tried with mitred joins, an opening that isn't flat, or no such flat face (kernel decision 96401).
+face, and isn't tried with mitred joins, an opening that isn't flat, or no such flat face (kernel decision 3693).
 
 **Chamfers past tight corners** (a Kerf addition: build123d and OCCT have nothing like it). A chamfer longer than the
 radius of a convex arc on its face can't step that arc in, and is refused. With
@@ -1896,10 +1896,10 @@ is built, its face in two meeting at that point.
 **A chamfer OCCT can't build** at a corner of B-spline faces, as on a loft from a square to a circle, where its side
 faces turn tangent at the top, is built Kerf's own way and checked by its volume, in seconds rather than OCCT's fraction of
 one (that loft with every edge chamfered: about 5 s at 0.05, 11 to 14 s at lengths near 0.01). Its work has a budget
-(decision 97504), counted in steps, not timed, so a chamfer builds or fails alike on every machine: past it the chamfer
+(decision 3697), counted in steps, not timed, so a chamfer builds or fails alike on every machine: past it the chamfer
 fails with `modeling.chamfer-failed`, saying it couldn't be built within its work budget of so many steps, and the
 kernel's `fillet.work-limit-reached` among the diagnostics (values `steps` and `work-limit`), followed by OCCT's own
-failure. `ChamferOptions.WorkLimitScale` (1 by default) multiplies the budget. There is no time limit (decision 97502): a
+failure. `ChamferOptions.WorkLimitScale` (1 by default) multiplies the budget. There is no time limit (decision 3695): a
 token, `Cancellation.Use` or `Cancellation.Within` stops it, as a cancellation.
 
 ```csharp
@@ -2074,7 +2074,7 @@ patch's `PointDeviations`), stays a `double`: there is nothing to sample, and it
 smallest figure (a sweep's `TightestRadius`) stays a `double` too, as `Proved` and `AtLeast` read the other way round
 for it.
 
-**A measured figure covers its own rounding** (decision 98701). Every `Measured` figure is the largest the measure found
+**A measured figure covers its own rounding** (decision 3515). Every `Measured` figure is the largest the measure found
 plus an allowance for the rounding of the points it was taken between: 32 ε of the largest coordinate of what was
 measured (its poles, or its box) plus 8 ε of the figure itself, ε = 2⁻⁵². Near the origin that is invisible (a 100 mm part:
 about 7e-13 mm); 1e6 mm from the origin it is about 7e-9 mm, the size of the rounding there. So an exact result far from
@@ -2091,7 +2091,7 @@ var far = Figure.Measured(0, 1e6);              // 7.1e-09 (Measured): rounding 
 double near = Figure.RoundingAllowance(0, 100); // 7.1e-13 mm for a part within 100 mm of the origin
 ```
 
-Since 0.13.0 every figure that was `AtLeast` because its sampling was coarse is `Measured` (decision 98702): projected and
+Since 0.13.0 every figure that was `AtLeast` because its sampling was coarse is `Measured` (decision 3516): projected and
 section curves, the loft's pairing, rail, centerline, overshoot and moved-section figures, a bridge's largest curvature
 and a network surface's deviations and ripple. Two stay `AtLeast`, and say so: an opening's gap where sewing's sampling of
 an edge was capped (its message says "at least: its sampling was capped"), and an edge's distance from its faces where a
@@ -2099,7 +2099,7 @@ point was proved beyond its tolerance (the distance proved reached, a lower boun
 
 ### Tolerances: the size rule, scopes and overrides
 
-Every default tolerance in Kerf.Modeling comes from one rule per type of operation (decision 97801):
+Every default tolerance in Kerf.Modeling comes from one rule per type of operation (decision 3700):
 
 ```text
 tolerance = max(Floor, 50 ε × largest coordinate, min(PartFactor × part size, FeatureFactor × feature size))
@@ -2111,10 +2111,10 @@ the feature's, an ordinary 100 mm part is fitted to 1e-5 mm by the part term, an
 part tightens that. The **floor** keeps small parts above what the kernel resolves; the **numeric floor** (50 ε, about
 1.1e-14 of the largest coordinate) keeps parts far from the origin above what doubles resolve. There is **no ceiling**: a
 10 m part's default is large, and a default over 1e-3 mm comes with the warning `modeling.tolerance-large`
-(`ModelingTolerances.WarningThreshold`), unless the result shows it didn't need it (decision 99101). A patch states a
+(`ModelingTolerances.WarningThreshold`), unless the result shows it didn't need it (decision 3725). A patch states a
 `Measured` deviation, so a large patch is warned of only where its deviation is past 1e-3 mm too: a 200 mm plane patch,
 given 2.8e-3 mm, reaches 2.8e-14 and says nothing. A network, projected or section curve states a `Measured` figure too
-(since decision 98702), so it is judged the same way. Every operation that states no deviation (fillet, chamfer, sweep,
+(since decision 3516), so it is judged the same way. Every operation that states no deviation (fillet, chamfer, sweep,
 loft, offset, sewing) is warned of past the threshold as before, and so is any failure. A tolerance given is
 never warned of. The warning names the deviation reached, and carries it as the value `deviation`.
 
@@ -2169,7 +2169,7 @@ pass explicit tolerances rather than rely on one.
 (fillet, chamfer, offset, hollow, thicken, sewing) states a default it applied in the info `modeling.tolerance-applied`.
 What it states is the tolerance asked of the operation's fits, not a bound on the result: an offset's or hollow's section
 edges, which the kernel's intersections make, may reach more (about 4.5e-5 on B-spline faces), and state that as their
-own tolerances (decision 97811). A result's own figures (a report's `Deviation`, an edge's `Tolerance`) are what it reached:
+own tolerances (decision 3710). A result's own figures (a report's `Deviation`, an edge's `Tolerance`) are what it reached:
 
 ```csharp
 var made = Operations.Fillet(box, edges, 1);
@@ -2180,14 +2180,14 @@ if (made.Diagnostics.FirstOrDefault(d => d.Code == ModelingDiagnostics.Tolerance
 ### How sure is a result: assurance and Verify
 
 Every object carries how sure it is, `shape.Assurance` (a `ShapeAssurance`), the way it carries its warnings: the
-class of the step that made it, from what that step already worked out, and its inputs' (decisions 98601 to 98603).
+class of the step that made it, from what that step already worked out, and its inputs' (decisions 3430 to 3432).
 Reading it costs nothing.
 
 | Class | Means | Made by |
 |---|---|---|
 | `Exact` | exact by representation, up to rounding | primitives of lines, planes, conics and quadrics; an untapered, unfused extrusion along a line (a tapered one, one up to a shape, or two halves fused, state nothing: Unverified); a revolution; rigid moves and a uniform scale (its figures scaled) |
 | `Proved` | every figure exact or proved, rounding counted | `Verify()` of a Boolean or an import whose edges it proves |
-| `Measured` | its figures are the largest a dense measure found (every knot span, every peak refined): **checked, not guaranteed** | Booleans (their new edges' tolerances as measured), patches, Gordon networks, lofts without rails (their figures measured on every span, decision 98702) |
+| `Measured` | its figures are the largest a dense measure found (every knot span, every peak refined): **checked, not guaranteed** | Booleans (their new edges' tolerances as measured), patches, Gordon networks, lofts without rails (their figures measured on every span, decision 3516) |
 | `Unverified` | a figure coarser than that, or none stated | lofts with rails (a rail's `Strain` is an estimate), imports until verified, and every operation that states no figures yet (fillets, chamfers, offsets, sweeps, sewing) |
 
 The class is the weakest of the step's own (`StepClass`, with its `Reason`) and its inputs' (`Inputs`): a Boolean of an
@@ -2209,7 +2209,7 @@ foreach (var edge in audit.Value.Edges)
     Console.WriteLine(edge.Distance);                // "1.0E-07 (Proved)" ...
 ```
 
-**`Verify()`** proves every edge's distance from its faces (Taylor models, decision 98301) where it models the curves
+**`Verify()`** proves every edge's distance from its faces (Taylor models, decision 3434) where it models the curves
 and surfaces (the kinds listed under "How sure a stated figure is" above), measures the rest on every knot span (and says so: `modeling.assurance-downgraded` gives how many edges
 weren't proved and why, a near-tangent section, a surface the proof doesn't model, a spent budget), and measures every face figure again by other code. It covers every edge of the shape that bounds a face with a surface and has a 3D curve; an edge on no face (a wire),
 one with no 3D curve or whose faces have no surface (an STL mesh's), or one with nothing that can be measured (a range at
@@ -2623,7 +2623,7 @@ operations run at once:
   There, keep the workstation collector (the default), or try `GCNoAffinitize`.
 - `GCConserveMemory` and a heap mask over part of the processors didn't help.
 
-**Long operations: cancellation, time limits and budgets** (decisions 97501 to 97506). Kerf has no time limits of its
+**Long operations: cancellation, time limits and budgets** (decisions 3694 to 3699). Kerf has no time limits of its
 own: a result depends only on its inputs, never on how busy the machine is. Long work is bounded by **work budgets**,
 counted (pieces, halvings, steps), the same on every machine; one spent is a loud refusal that names the budget and how
 much it was (a loft's `modeling.loft-not-proved` with `work` and `work-limit`, a chamfer's `fillet.work-limit-reached`),

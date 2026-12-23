@@ -1580,7 +1580,7 @@ public class EdgeFaceIntersectTests
     // Review 8's M2, a stated limit of decision 3230 until 0.13.0: a ramp wound round its axis within a few T of the curve
     // (its turns 1.5T apart, its radius 0.05T to 6T). The cells near a vertical segment a few T off the axis hold a whole
     // turn and are joined, so a piece holding both a crossing and the jump between turns was read by its alike ends: a
-    // segment crossing one turn came back a touch, one crossing two turns one crossing, unflagged. Decision 92801 requires
+    // segment crossing one turn came back a touch, one crossing two turns one crossing, unflagged. Decision 3583 requires
     // the near surface one sheet over a plane too: the turns lie over each other, so a piece near both is halved on, and
     // refused at the limits. Of the 144 calls (16 segments at 9 places) the base gave 51 wrong, 38 right and 55 refused; now
     // 52 right and 92 refused, none wrong, and none the base answered rightly refused. A segment through the upper turn
@@ -1745,7 +1745,7 @@ public class EdgeFaceIntersectTests
         Assert.True(clock.Elapsed.TotalSeconds < 60, $"{clock.Elapsed.TotalSeconds:F1} s");
     }
 
-    // ---- Across a closed edge's seam (decision 82803) ----
+    // ---- Across a closed edge's seam (decision 3653) ----
 
     // A circle of radius 8 about z whose seam is at the given angle, and a wall in the XZ plane between two values of x
     private static Edge Ring(double seam) =>

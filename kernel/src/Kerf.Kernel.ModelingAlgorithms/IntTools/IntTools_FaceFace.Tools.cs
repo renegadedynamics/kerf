@@ -397,11 +397,11 @@ internal partial class FaceFace
     }
 
     // How near a sphere's polar axis, in the smaller of the two radii, the cylinder's curve takes the 3D-only
-    // approximation (decision 93302)
+    // approximation (decision 3716)
     private const double PoleReach = 0.03;
 
     // The least distance from the sphere's polar axis of the walking line's chords: the radius over which the sphere's
-    // u turns about the pole as the curve passes it (decision 93302)
+    // u turns about the pole as the curve passes it (decision 3716)
     private static double LeastDistanceFromPolarAxis(WLine wl, in Sphere3D sph) => LeastDistanceFromPolarAxis(wl, sph, out _);
 
     // The same, with the line's point nearest the axis (an end of the nearest chord)
@@ -440,7 +440,7 @@ internal partial class FaceFace
         return least;
     }
 
-    // Whether the line passes within PoleReach of the smaller radius of the sphere's polar axis (decision 93302: sphere/cone
+    // Whether the line passes within PoleReach of the smaller radius of the sphere's polar axis (decision 3716: sphere/cone
     // and sphere/torus, which OCCT approximates with p-curves wherever they pass), as for a cylinder: the other radius is a
     // torus's minor radius, or a cone's radius where the line comes nearest the axis
     private static bool NearPole(WLine wl, in Sphere3D sph, Func<Point3D, double> otherRadius)
@@ -482,7 +482,7 @@ internal partial class FaceFace
                 return !bRes;
             }
         }
-        // Kerf (decision 93302): OCCT asks d2 within 1e-7 of rc2, a curve through the pole itself. A curve that passes
+        // Kerf (decision 3716): OCCT asks d2 within 1e-7 of rc2, a curve through the pole itself. A curve that passes
         // near a pole turns the sphere's u by about pi over a 3D length of its distance from the polar axis, which the
         // approximation with p-curves doesn't follow: 1e-4 to 5e-4 off it, sphere r 1 and cylinder r 0.5, every curve
         // was lost (its tolerance grown to 19, its pieces inside its vertices), and 2e-4 to 3e-3 off it the curves came

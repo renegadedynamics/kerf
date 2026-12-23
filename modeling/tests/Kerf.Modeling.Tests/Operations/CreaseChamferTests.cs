@@ -2,7 +2,7 @@
 // radius 10 and height 20 with their axes 2c apart, fused: the upright creases between them are concave, and shallow. A
 // chamfer of d on a crease is a flat cut between the two lines d from it, one on each cylinder; where the cylinders
 // curve away under that cut faster than the crease opens, the cut takes material, on a concave edge (c = 1, d = 2:
-// 2.67471 less). The check by volume of kernel decision 89404 first took every concave edge to add and every convex
+// 2.67471 less). The check by volume of kernel decision 3579 first took every concave edge to add and every convex
 // edge to take, and refused 20 of these 48 right results. It now reads a chamfer's edge that way only between two
 // planes. The grooves are the same creases from the other side: a block less the two cylinders, the cusps convex.
 //

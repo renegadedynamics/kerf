@@ -113,7 +113,7 @@ public class SweepThroughSectionsTests
     public void A_single_section_sweep_is_as_it_was()
     {
         // Figures from before decision 2917, which changes only sweeps through several sections, as fitted to 1e-5 (kernel
-        // decision 93201, placeholder), and each within 5e-8 of itself of its closed form (Pappus: the section's area times
+        // decision 3427), and each within 5e-8 of itself of its closed form (Pappus: the section's area times
         // the path's length, its centre on the path), where fitted to 1e-4 they were 9e-8 and 3.6e-7 short
         var line = HandleLine();
         double circle = Sweep(line.PlacementAt(0) * new Circle(1), line).Value.Shape.Volume;
@@ -128,9 +128,9 @@ public class SweepThroughSectionsTests
 
     // The figures every precision gives since the integration breaks where a boundary crosses the surface's knots
     // (decision 2978): 81.45778651125124 and 35.55690672777819 before, the default's alone, 5.9e-6 and 6.6e-9 short of them.
-    // Fitted to 1e-5 (decision 93201, placeholder): 81.45779243261475 and 35.556868422250147 at 1e-4; pi times the
+    // Fitted to 1e-5 (decision 3427): 81.45779243261475 and 35.556868422250147 at 1e-4; pi times the
     // length is 81.4577997746, so 2.3e-6 over, where it was 7.3e-6 short. Fitted by the sweep rule's default (decision
-    // 97805: the part term, 1e-7 of the path's and section's box, tighter than 1e-5 on this part): 81.4578000401251,
+    // 3704: the part term, 1e-7 of the path's and section's box, tighter than 1e-5 on this part): 81.4578000401251,
     // 2.7e-7 over, nearer still (81.4578021144988 at 1e-5)
     private const double SingleCircleVolume = 81.4578000401251;
     // Along the 3D spline the minimal-twist frame turns the rounded rectangle less than the corrected Frenet law did (kernel
@@ -139,8 +139,8 @@ public class SweepThroughSectionsTests
     // 35.556833014946314, moved by 2.6e-6 across the sweep's box with the point it was taken about, and the strips from the
     // faces' boundaries to the edges' curves add 3.54e-5 about any point. Closed, below: 1.26e-5 under the tube's own
     // volume, the section's area times the path's length (Pappus, its centre on the path: 1.9027433388 x 18.6871662079 =
-    // 35.5568810235), where the faces' figure was 4.8e-5 under. Fitted to 1e-5 (decision 93201, placeholder): 5.2e-7 over
-    // Fitted by the sweep rule's default (decision 97805, tighter on this part): 35.5568811424432, 1.2e-7 over, nearer still
+    // 35.5568810235), where the faces' figure was 4.8e-5 under. Fitted to 1e-5 (decision 3427): 5.2e-7 over
+    // Fitted by the sweep rule's default (decision 3704, tighter on this part): 35.5568811424432, 1.2e-7 over, nearer still
     private const double SingleRoundedVolume = 35.5568811424432;
 
     // Placed in the path's Frenet frames instead, the four sections along the 3D spline are 11.7°, 152.1° and 161.1° off the
@@ -155,7 +155,7 @@ public class SweepThroughSectionsTests
         var result = Sweep(sections, path, new ModelSweepOptions { Multisection = true });
         Assert.Equal("construction.sweep-folds", result.Error!.Code.Value);
         var twisted = Enumerable.Range(0, 4).Select(i => (Shape)(path.PlacementAt(i / 3.0) * shapes[i]).Faces()[0]).ToList();
-        // Fitted to 1e-5 (kernel decision 93201, placeholder; 46.788942 at 1e-4): 6.3e-6 above what 1e-6 and 1e-8 give,
+        // Fitted to 1e-5 (kernel decision 3427; 46.788942 at 1e-4): 6.3e-6 above what 1e-6 and 1e-8 give,
         // 46.7889649 and 46.7889644, where 1e-4's was 2.2e-5 under
         Assert.Equal(46.788971, Sweep(twisted, path, new ModelSweepOptions { Multisection = true }).Value.Shape.Volume, 5);
     }

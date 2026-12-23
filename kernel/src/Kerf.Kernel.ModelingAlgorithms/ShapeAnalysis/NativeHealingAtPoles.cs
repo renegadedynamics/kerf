@@ -3,7 +3,7 @@
 namespace Kerf.Engine.Healing.Analysis;
 
 /// <summary>
-/// For tests (decisions 2424, 2425, 83701 to 83704): while a scope is open, the execution flow's healing works at a
+/// For tests (decisions 2424, 2425, 3639 to 3642): while a scope is open, the execution flow's healing works at a
 /// surface's poles as OCCT 8.0.1 does: <see cref="SurfaceAnalysis"/> begins its Newton iterations even from a hint
 /// already at the point, and <c>ShapeConstruct_ProjectCurveOnSurface</c>'s line check carries on past a zero normal,
 /// and the sides of a seam, a meridian's range on a sphere, the runs of a boundary between poles and a vertex loop

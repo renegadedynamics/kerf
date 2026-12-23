@@ -546,7 +546,7 @@ public class ShapeProcessNativeTests(ITestOutputHelper output)
             aSnap.AssertUnchanged(aShape);
             if (!aRecords.SequenceEqual(aSections[i].Lines, StringComparer.Ordinal))
             {
-                // Decision 98101: the healing states the curves it keeps by their measure on every knot span, which moves
+                // Decision 3627: the healing states the curves it keeps by their measure on every knot span, which moves
                 // tolerances (and what later steps make of them) from native's; an input whose records differ is run again
                 // with the SameParameter stated as OCCT states it, and those records are the ones compared
                 using IDisposable aNativeStatement = global::Kerf.Engine.Healing.Fixes.NativeSameParameterStatement.Scope();

@@ -11,7 +11,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
 /// <summary>
-/// The check by volume knows which way a round can move the volume (lane RH1; decision 89404): one on a concave edge only
+/// The check by volume knows which way a round can move the volume (lane RH1; decision 3579): one on a concave edge only
 /// adds material, one on a convex edge only takes it. SolidCore's rig found a boss lost in silence where the round of a
 /// pocket's floor and the round of the boss's foot touch (its repro S1): every edge rounded was concave, the volume fell
 /// by 242, and the check let it by, as its bound was 2,900 either way. A chamfer's edge has a way only between two
@@ -101,7 +101,7 @@ public class FilletVolumeDirectionTests
         Assert.EndsWith("a chamfer of these lengths on these edges can only add to it.", cut!.Message, StringComparison.Ordinal);
         // With the boss's foot among them, an edge between the floor and the boss's cylinder, the foot's tube bounds a
         // loss as it did before the decision, and the boss's 235 is within it: a known limit of the check for chamfers
-        // (what lost the boss, decision 89403's cause, is fixed where it was)
+        // (what lost the boss, decision 3578's cause, is fixed where it was)
         Assert.Null(ChamferCheck(part, lost, edges, 1));
     }
 

@@ -313,7 +313,7 @@ public class SweepWireTests
     // Turns from 2e-5 to 1e-3 rad along an open path, through where the joins stop counting as continuous, at sections
     // reaching 0.11, 1.1 and 11 from the path: no refusal band there (OCCT refused some of these), each valid, its volume
     // the section's area times the path's length, its miter edges honest. Smaller sections and closed paths: known limits
-    // (Small_sections_just_past_the_join_tolerance_are_right_or_refused, decision 93201).
+    // (Small_sections_just_past_the_join_tolerance_are_right_or_refused, decision 3427).
     [Theory]
     [InlineData(0.11)]
     [InlineData(1.1)]
@@ -426,7 +426,7 @@ public class SweepWireTests
         Assert.True(swept.IsSuccess, swept.Error?.Message);
         if (scale >= 1e-2)
         {
-            // At ×1000 (45 m) the default is 4.5e-3, over the threshold, and said (decision 97801); nothing else
+            // At ×1000 (45 m) the default is 4.5e-3, over the threshold, and said (decision 3700); nothing else
             Assert.Equal(scale >= 1e3, swept.Value.Shape.Warnings.Any(w => w.Code == ModelingDiagnostics.ToleranceLarge));
             Assert.Empty(swept.Value.Shape.Warnings.Where(w => w.Code != ModelingDiagnostics.ToleranceLarge));
         }
@@ -447,7 +447,7 @@ public class SweepWireTests
         Assert.True(swept.IsSuccess, swept.Error?.Message);
         var warning = Assert.Single(swept.Value.Shape.Warnings, w => w.Code.Value == "geometry.conversion-inexact");
         Assert.Equal(1e-6, warning.Values.Single(v => v.Name == "largest").Value, 12);
-        // The fit wanted: 1e-5 of the reach of 1e-4 (kernel decision 93201, placeholder; 1e-4 of it, 1e-8, before), against
+        // The fit wanted: 1e-5 of the reach of 1e-4 (kernel decision 3427; 1e-4 of it, 1e-8, before), against
         // the least a sweep is fitted to, 1e-6
         Assert.Equal(1e-9, warning.Values.Single(v => v.Name == "tolerance").Value, 1e-11);
     }
@@ -499,7 +499,7 @@ public class SweepWireTests
         Assert.Equal(volume, swept.Value.Shape.Volume, 1e-3);
     }
 
-    // Lane SWX (kernel decision 98401, placeholder): at the tolerances whose knots made long cells, the square at 0.6 was
+    // Lane SWX (kernel decision 3688): at the tolerances whose knots made long cells, the square at 0.6 was
     // refused as its sides crossing, which nowhere happens: it builds, the same solid at every tolerance
     [Theory]
     [InlineData(1e-5)]
@@ -571,7 +571,7 @@ public class SweepWireTests
         }
     }
 
-    // Lane SWX, review 2 (kernel decision 98401, placeholder): a tube reaching just into its next coil, 2·(r − 2.48772)
+    // Lane SWX, review 2 (kernel decision 3688): a tube reaching just into its next coil, 2·(r − 2.48772)
     // deep (6e-5 at 2.48775), is found crossing on its own surface, not only by the path's clearance (SweepCrossing): the
     // projections between the coils stall halfway across the overlap, and the surface is followed to where it passes to
     // the other side
@@ -624,7 +624,7 @@ public class SweepWireTests
         Assert.Equal(tube, solid.Volume, 5e-4 * tube);
     }
 
-    // Lane SCX (kernel decision 99401, placeholder): the loft through 33 circles along the helix is checked alike at every
+    // Lane SCX (kernel decision 3610): the loft through 33 circles along the helix is checked alike at every
     // size and place. Its grid followed its knots, and the same loft came out with one, two or three spans around by its
     // place and size; 1e6 from the origin no foot on a surface settled within the coordinates' rounding; there its seam ran
     // along the top of the coils. 2.4885 overlaps the next coil by 1.9e-3 (measured, x1 and 1e6) and is refused
@@ -688,7 +688,7 @@ public class SweepWireTests
         Assert.True(clear.IsSuccess, clear.Error?.Message);
     }
 
-    // Lane SFO (kernel decision 99901, placeholder): a loft through 49 circles along a hairpin whose legs run side by side.
+    // Lane SFO (kernel decision 3622): a loft through 49 circles along a hairpin whose legs run side by side.
     // Each circle starts on the path's normal, which points from each leg at the other, so the loft's seam runs along the
     // line where its legs touch. The heights of one cell's surface above another's were taken within boxes of parameters
     // that stopped at the seam: no foot settled there, and legs overlapping by 4e-5 of the size (at x1) to 1.5e-4 (at x1e3)
@@ -767,7 +767,7 @@ public class SweepWireTests
         }
     }
 
-    // Lane SFO, review 1, F1 (kernel decision 99901, placeholder): lofts whose last section is their first close in a
+    // Lane SFO, review 1, F1 (kernel decision 3622): lofts whose last section is their first close in a
     // crease where the path comes round to its start at another angle. The faces meet there in position only, and heights
     // carried on round the crease, as if the surface ran on, told these valid lofts' thickness beside it as an overlap
     private static Result<ShapeWithHistory<global::Kerf.Topology.Shape>> ClosedLoft(IShape1D path, Point3D start, Frame3D first, int sections, double radius, double turn)
@@ -887,7 +887,7 @@ public class SweepWireTests
     }
 
     // The tolerance policy's default (lane TOL2; the review of TOL, F4) landed on a false refusal of the crossing check, which
-    // lane SWX fixed (kernel decision 98401, placeholder): the 0.6 square builds at the default, 4.636855
+    // lane SWX fixed (kernel decision 3688): the 0.6 square builds at the default, 4.636855
     [Fact]
     public void The_offset_square_along_the_loop_spline_builds_at_the_default()
     {

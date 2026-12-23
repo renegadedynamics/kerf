@@ -73,7 +73,7 @@ public static class OffsetDiagnostics
     /// <summary>
     /// An info, or a warning: a small part's offset, thick or hollow solid that failed or came out not valid at its own size
     /// was made again on a copy scaled up by an exact power of two, 2^k, its distance and tolerance with it, and scaled back
-    /// (decision 99201): <c>offset.scaled</c>. As an info first among a success's diagnostics, the result is that copy's,
+    /// (decision 3631): <c>offset.scaled</c>. As an info first among a success's diagnostics, the result is that copy's,
     /// checked at the part's own size as any result is; as an info after a failure's, the scaled run failed too and the
     /// first failure stands; as a warning, unchecked (<c>CheckResult = false</c>), the result given isn't valid and the scaled
     /// run failed too. Its values: <c>exponent</c>, k, and <c>factor</c>, 2^k; never a length. Only parts whose box

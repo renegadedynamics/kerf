@@ -137,7 +137,7 @@ internal sealed class TagTable
     /// <summary>
     /// The same tags on a copy of <paramref name="here"/> with its geometry moved by <paramref name="moved"/>, rooted at
     /// <paramref name="copy"/>, which has the same vertices, edges and faces one for one (<paramref name="images"/>): a mirror
-    /// placed (decision 82904). A sub-shape without an image keeps its tag as lost.
+    /// placed (decision 3659). A sub-shape without an image keeps its tag as lost.
     /// </summary>
     internal TagTable Copied(Shape here, IReadOnlyDictionary<Shape, Shape> images, Shape copy, in Transform3D moved)
     {

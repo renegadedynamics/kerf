@@ -15,7 +15,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// A part's hollow doesn't depend on where the part is or how large (decisions 99601 and 99602). OCCT's CHE900 part, its
+/// A part's hollow doesn't depend on where the part is or how large (decisions 3553 and 3554). OCCT's CHE900 part, its
 /// first face open, hollowed by 5 at its own size, was built or refused by the part's place: moved by 0.1 a 6 m copy of it was
 /// refused, and from a hundredth to ten thousand times its size 12 of 21 places built (lane OFX's report). The cause was a
 /// point of the 2D intersection on a stretch two section edges share, taken for a crossing by the fits' noise; with such

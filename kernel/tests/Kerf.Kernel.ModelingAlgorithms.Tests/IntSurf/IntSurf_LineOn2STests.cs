@@ -305,7 +305,7 @@ public class IntSurfTests
         Assert.Equal(new Vector3D(0, 0, 2), global::Kerf.Engine.Intersection.Walking.InteriorPointTool.Direction3d(aP));
     }
 
-    // Lane RH1 (decision 89402): the confused points go in one pass, and they are the points that removing them one at a
+    // Lane RH1 (decision 3577): the confused points go in one pass, and they are the points that removing them one at a
     // time, as OCCT does, removes: the same line left, the same index at each removal, on lines of runs of confused points
     // at their starts, middles and ends, and down to the two points that are always kept.
     [Fact]

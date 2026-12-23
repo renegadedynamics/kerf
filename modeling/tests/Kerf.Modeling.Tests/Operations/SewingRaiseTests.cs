@@ -1,4 +1,4 @@
-// Lane TRA of 0.13.0 (decisions 96001, 96002): a sewn edge lying further from its own faces than the tolerance the sewing gave
+// Lane TRA of 0.13.0 (decisions 3712, 3713): a sewn edge lying further from its own faces than the tolerance the sewing gave
 // it is given a tolerance that states how far it lies, instead of being refused. Each figure is checked against the truth
 // measured here by dense sampling against a closed form (the edge's points' distance from each face's plane).
 using Kerf.Construction;
@@ -86,7 +86,7 @@ public class SewingRaiseTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData(0.05, 0.25, 0.1)]     // the bump repro of decision 94509: refused before
+    [InlineData(0.05, 0.25, 0.1)]     // the bump repro of decision 3619: refused before
     [InlineData(0.05, 0.025, 0.1)]    // 800 spans
     [InlineData(0.01, 0.25, 0.05)]
     [InlineData(0.05, 0.25, 0.066)]   // the tolerance asked just past 1.1 times the deviation (0.0597): raised
@@ -209,7 +209,7 @@ public class SewingRaiseTests(ITestOutputHelper output)
             }
     }
 
-    // Decision 97101: a network tube (rational since MXN) capped by disks at the default tolerance. The sewing keeps each
+    // Decision 3632: a network tube (rational since MXN) capped by disks at the default tolerance. The sewing keeps each
     // disk's circle and makes the rim's curve on the tube anew, on the cylinder but running round it at another pace: 7.1e-6
     // apart at the same parameter. The rim is raised to state it, counted `along`, not refused; the solid is the cylinder
     [Fact]

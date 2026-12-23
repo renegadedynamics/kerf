@@ -1,4 +1,4 @@
-// Kernel decision 93804: a multi-section sweep of a face and a point dropped the point without a word and swept the face
+// Kernel decision 3650: a multi-section sweep of a face and a point dropped the point without a word and swept the face
 // alone, a cylinder of 785.4 where the cone of 261.8 was asked. The point is now the sweep's tip; anywhere else it is
 // refused
 using Kerf.Construction;

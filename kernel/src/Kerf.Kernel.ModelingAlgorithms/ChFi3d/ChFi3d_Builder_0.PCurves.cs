@@ -389,7 +389,7 @@ internal static partial class Builder_0
         {
             return false;
         }
-        // Kerf (decision 99801): a distance that couldn't be measured (a point that can't be evaluated, or a curve
+        // Kerf (decision 3496): a distance that couldn't be measured (a point that can't be evaluated, or a curve
         // crossing more knot lines of the surface than are measured) is no tolerance reached: as where the
         // approximation fails, the curve is left as given with the figure of the 45 points above
         double reached = sp.TolReached();

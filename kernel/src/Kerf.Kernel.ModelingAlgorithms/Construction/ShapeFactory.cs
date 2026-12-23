@@ -559,7 +559,7 @@ public static class ShapeFactory
             limits.U.Maximum - limits.U.Minimum < 1e-5 || limits.V.Maximum - limits.V.Minimum < 1e-5;
 
         // More than once round a periodic surface: the maker took the width less a period (0 to 7 about a cylinder gave the
-        // face from 0 to 0.717), a valid face that isn't the one asked for (decision 82902)
+        // face from 0 to 0.717), a valid face that isn't the one asked for (decision 3657)
         private static bool IsMoreThanRound(Surface surface, (Interval U, Interval V) limits) =>
             (surface.IsUPeriodic && limits.U.Maximum - limits.U.Minimum > surface.UPeriod + 1e-9)
             || (surface.IsVPeriodic && limits.V.Maximum - limits.V.Minimum > surface.VPeriod + 1e-9);

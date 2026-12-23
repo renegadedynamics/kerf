@@ -123,7 +123,7 @@ public sealed record FilletTolerances
 
     /// <summary>
     /// The 3D approximation tolerance (<c>TApp3d</c>): how far the fitted round may be from the rolling ball's true surface;
-    /// 1e-5 by default (Kerf, decision 93201 (placeholder): OCCT's is 1e-4, which left a cylinder-to-cylinder round 1e-5 off,
+    /// 1e-5 by default (Kerf, decision 3427: OCCT's is 1e-4, which left a cylinder-to-cylinder round 1e-5 off,
     /// where 1e-5 gives 1.5e-6 at no measured cost). Each fillet face's tolerance is at least the error its fit reached.
     /// </summary>
     public double Approximation3D { get; init; } = 1e-5;
@@ -186,7 +186,7 @@ public enum ChamferMode
     /// face through its two contact lines), checked against the volume of the segments between the arcs and their chords,
     /// integrated, and the area; where the fillet's faces aren't each bounded by two contact lines and two flat end sections (a
     /// chain of edges, a corner, an end that isn't square to the run), it fails, saying which. One distance on each edge: a
-    /// second distance or an angle is refused (decision 90703).
+    /// second distance or an angle is refused (decision 3598).
     /// </summary>
     RollingBall,
 }
@@ -210,8 +210,8 @@ public sealed record ChamferOptions
     /// <summary>
     /// How much more work than its budget Kerf's own construction may do, where ChFi3d fails or makes something invalid and
     /// the chamfer's faces are carried on until they meet instead (decisions 2179, 2185), or where a
-    /// <see cref="ChamferMode.RollingBall"/> chamfer is built from the fillet of its radius (decision 90703): 1 by default,
-    /// the budget as it is (100,000 steps, decision 97504); 4 lets it take four times as many. Counted, not timed, so a
+    /// <see cref="ChamferMode.RollingBall"/> chamfer is built from the fillet of its radius (decision 3598): 1 by default,
+    /// the budget as it is (100,000 steps, decision 3697); 4 lets it take four times as many. Counted, not timed, so a
     /// chamfer builds or is refused alike on every machine; past it the chamfer fails with <c>fillet.work-limit-reached</c>,
     /// naming the budget. There is no time limit: a caller bounds the time with its token, or with
     /// <see cref="Cancellation.Within"/>. Positive and finite; a scale under 1 is for tests.
@@ -225,8 +225,8 @@ public sealed record ChamferOptions
     } = 1;
 
     /// <summary>
-    /// How near its edges a chamfer's guide is kept where the chamfer is built again along its edges (Kerf, decisions 96901
-    /// to 96905 and 97810): ChFi3d keeps a chamfer's contacts at their distance from a guide it smooths to C2, and may move
+    /// How near its edges a chamfer's guide is kept where the chamfer is built again along its edges (Kerf, decisions 3455
+    /// to 3459 and 3709): ChFi3d keeps a chamfer's contacts at their distance from a guide it smooths to C2, and may move
     /// that guide off its edge by as much as a tenth of the edge; where the contacts then come out off their distance, or
     /// ChFi3d fails along its own guide, the chamfer is built again along guides kept this near their edges. Null, the
     /// default, for 1e-7, a thousandth of the approximation's tolerance (Kerf.Modeling gives the rule's for the part,
@@ -349,7 +349,7 @@ public static class FilletOperations
         return Math.Clamp(Math.Sqrt(8 * Tolerances.Linear / largest), global::Kerf.Engine.Fillets.ChFi3d.SmoothAngle, 0.1);
     }
 
-    // Kerf's own construction spent its work budget (decision 97504): which budget, how much it was, and how to raise it
+    // Kerf's own construction spent its work budget (decision 3697): which budget, how much it was, and how to raise it
     internal static Diagnostic SpentFailure(ChamferMeet.Budget budget, ChamferOptions options, string what) =>
         Diagnostic.Error(FilletDiagnostics.WorkLimitReached, string.Create(CultureInfo.InvariantCulture,
                 $"The chamfer couldn't be built: {what} spent the whole of its work budget, {budget.Limit} steps ({ChamferMeet.MostSteps:N0} times ChamferOptions.WorkLimitScale, {options.WorkLimitScale:G6}), before it finished. Raise WorkLimitScale to let it go on, or try another length."))
@@ -384,7 +384,7 @@ public static class FilletOperations
                 }
             }
 
-            // Far from the origin, worked on near it (decision 97903): 1e8 away a fillet of radius 0.5 failed that built at the origin
+            // Far from the origin, worked on near it (decision 3602): 1e8 away a fillet of radius 0.5 failed that built at the origin
             if (Kerf.Construction.LocalFrame.Shift(solid) is { } shift)
             {
                 // Watched (decision 2797): the copy's fits, said where its result is taken, are this public member's to warn of
@@ -504,7 +504,7 @@ public static class FilletOperations
                         if (options.CheckResult && FilletLimits.LostBeside(solid, specs, options, f => fillet.IsDeleted(f), outcome.Shape(), out bool filletPastBoth))
                         {
                             // Past both faces' ends at the same place: ChFi3d's own result, where it's proved the round as if both faces
-                            // went on, with the warning; else refused (decision 93504, placeholder; the owner's ruling)
+                            // went on, with the warning; else refused (decision 3607; the owner's ruling)
                             if (filletPastBoth)
                             {
                                 if (FilletLimits.PastBothAccepted(solid, specs, options, outcome, FilletFaces(fillet), out bool filletEnd) is { } accepted)
@@ -856,7 +856,7 @@ public static class FilletOperations
             };
 
             // By a ball's radius: the chamfer by its contacts' distances where every edge's section is the same along it, and
-            // otherwise the fillet of that radius with its sections' chords put back (lane SC2, decision 90703, placeholder)
+            // otherwise the fillet of that radius with its sections' chords put back (lane SC2, decision 3598)
             if (options.Mode == ChamferMode.RollingBall)
             {
                 // A second distance equal to the first is the one radius (as Kerf.Modeling passes a single length)
@@ -884,7 +884,7 @@ public static class FilletOperations
                 {
                     // Unless the contact runs past the reference face's end onto a convex round tangent to it, on a straight edge
                     // between planes: there the angle is measured from the reference face, as the chamfer by the two distances that
-                    // gives, held to its contacts on the result (the owner's ruling; decision 93501, placeholder). Only where it was
+                    // gives, held to its contacts on the result (the owner's ruling; decision 3604). Only where it was
                     // refused, so nothing else pays. specs is given here, so given changes with it
                     if (options.Mode == ChamferMode.ByDistances)
                     {
@@ -968,7 +968,7 @@ public static class FilletOperations
 
                 // At a bend's limit (the length the radius of a convex arc beside the edges) and past none, where ChFi3d fails, the arc's
                 // inset is a point whatever TightCorners says, so the corner collapsed is the one answer: built so, by its own proved
-                // construction, in place of the failure (lane SC2, decision 90701, placeholder). Only after ChFi3d has failed
+                // construction, in place of the failure (lane SC2, decision 3596). Only after ChFi3d has failed
                 if (!outcome.IsDone && options.CheckResult && options.TightCorners == TightCorners.Refuse
                     && bends.Any(static b => b.AtLimit) && !bends.Any(static b => b.Above)
                     && FilletLimits.CollapseTightCorners(solid, specs, faces, options with { TightCorners = TightCorners.Collapse }) is { IsDone: true } atPoint)
@@ -977,7 +977,7 @@ public static class FilletOperations
                 }
 
                 // A straight edge between a plane and a cylinder along it, or two, ChFi3d has failed on (a knife edge, where a round wall
-                // runs out tangent into a flat): the section's prism cut, held to its closed form (lane SC2, decision 90702, placeholder)
+                // runs out tangent into a flat): the section's prism cut, held to its closed form (lane SC2, decision 3597)
                 if (!outcome.IsDone && options.CheckResult)
                 {
                     sectionAsked = true;
@@ -989,7 +989,7 @@ public static class FilletOperations
 
                 // Where ChFi3d failed, its guides may have been moved off their edges (a rational circle's made C2: a tube's cap
                 // whose weights are scaled, where what it built was invalid): ChFi3d again along guides kept to their edges, taken
-                // where it builds on its distance; otherwise the failure goes on as before (lane CHP, decision 96903, placeholder)
+                // where it builds on its distance; otherwise the failure goes on as before (lane CHP, decision 3457)
                 if (!outcome.IsDone && options.CheckResult && options.Mode == ChamferMode.ByDistances)
                 {
                     MakeChamfer kept = ChamferMeet.AlongItsEdges(solid, chamfer, specs, faces, options.Tolerance);
@@ -1015,7 +1015,7 @@ public static class FilletOperations
 
                     // Found off, and not built along its edges either (failed, off, or invalid): refused at once, not carried on to
                     // Kerf's own construction or the checks after, which on a large part ran a minute and more, and seven, before
-                    // failing (lane CHP's review; decision 96905, placeholder)
+                    // failing (lane CHP's review; decision 3459)
                     if (!nearer.IsDone || ChamferMeet.OffItsEdges(solid, nearer, specs, faces)
                         || !new global::Kerf.Engine.Healing.Checks.Analyzer(nearer.Shape()).IsValid())
                     {
@@ -1047,7 +1047,7 @@ public static class FilletOperations
                 // reaches: the cut in its place, or a failure saying so, as a fillet's (review 1's S1; decision 3189)
                 if (outcome.IsDone && options.CheckResult && FilletLimits.LostBeside(solid, specs, faces, options, f => chamfer.IsDeleted(f), outcome.Shape(), out bool chamferPastBoth))
                 {
-                    // As a fillet's (decision 93504, placeholder)
+                    // As a fillet's (decision 3607)
                     if (chamferPastBoth)
                     {
                         if (FilletLimits.PastBothAccepted(solid, specs, faces, options, outcome, specs.SelectMany(s => chamfer.Generated(s.Edge)), out bool chamferEnd) is { } accepted)
@@ -1068,11 +1068,11 @@ public static class FilletOperations
                 {
                     // Past the end of a face beside the edge, where ChFi3d built it (a face narrowed only at the edge's ends, as by a
                     // notch at each): 3183's warning, as a fillet's there, which Judge refuses to ChFi3d and the cut builds (SCP review
-                    // 2's F4; decision 93506, placeholder). It was built without a word (on base too). Only where Judge found the length
+                    // 2's F4; decision 3609). It was built without a word (on base too). Only where Judge found the length
                     // above a face's width, so nothing else pays
                     if (options.CheckResult && judged is { Above: true, Inset: false } over)
                     {
-                        // Not where it took the part's section beside the corner at an end of the edge (SCP review 3's R3-2; 93506)
+                        // Not where it took the part's section beside the corner at an end of the edge (SCP review 3's R3-2; 3609)
                         if (FilletLimits.ChamferRemovesEnd(solid, specs, faces, outcome.Shape()) is { } removes)
                         {
                             return new EngineOutcome(false, static () => default, Failure: removes, MoreFailures: [removes]);
@@ -1167,7 +1167,7 @@ public static class FilletOperations
             // ChFi3d said it was done but what it made is broken, or failed a check, on a straight edge between a plane and a cylinder
             // along it (with the wall as the edge's first face, the knife edge's chamfer was "Bad orientation of subshape" where with
             // the flat first ChFi3d fails and the section's cut is asked): the section's cut, held to its closed form, as where ChFi3d
-            // fails, so the answer doesn't hang on which face is first (lane SC2, review 1's B1; decision 90702, placeholder). Not
+            // fails, so the answer doesn't hang on which face is first (lane SC2, review 1's B1; decision 3597). Not
             // after a refusal before ChFi3d, nor where the work budget ran out or an edge was left out
             if (options.CheckResult && !done.IsSuccess && built is not null && !sectionAsked
                 && !done.Diagnostics.Any(static d => d.Code == FilletDiagnostics.WorkLimitReached || d.Code == FilletDiagnostics.NotRounded)
@@ -1293,7 +1293,7 @@ public static class FilletOperations
 
     // The warnings for the fillet's creases past the angular tolerance, each with its edge in the result
     // Kerf (decision 2797): the warning for a corner's filling kept further from its edges than their tolerance
-    // A figure that isn't finite is no measure: said as unmeasured, never a diagnostic value (lane FIN, decision 97301)
+    // A figure that isn't finite is no measure: said as unmeasured, never a diagnostic value (lane FIN, decision 3485)
     private static Diagnostic CornerWarning((double Largest, double Tolerance, bool Measured) strays) => strays.Measured && double.IsFinite(strays.Largest)
         ? Diagnostic.Warning(GeometryDiagnostics.ConversionInexact, string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"A corner's filling is up to {strays.Largest:G3} from the edges it meets, past their tolerance of {strays.Tolerance:G3}: OCCT's filling, kept, there being no exact form."))
@@ -2171,7 +2171,7 @@ public static class FilletOperations
             : $"The chamfer couldn't be built at {length}: try a smaller one.";
     }
 
-    // The rolling-ball chamfer (decision 90703, placeholder): closed form where each edge's section is constant, else from the fillet;
+    // The rolling-ball chamfer (decision 3598): closed form where each edge's section is constant, else from the fillet;
     // fromFillet always from the fillet, for the tests to hold the two to each other. The fillet path is Kerf's own construction, so
     // it runs under the options' work budget as ChamferMeet's does
     internal static Result<ShapeWithHistory<Shape>> RollingBallChamfer(Shape solid, EdgeChamfer[] given, ChamferOptions options, IProgress<double>? progress,
@@ -2190,8 +2190,7 @@ public static class FilletOperations
             {
                 Result<ShapeWithHistory<Shape>> chamfered = solid.Chamfer(converted, byDistances, progress, cancellationToken);
 
-                // Where the ball rolled on past a flat onto a round, the result must hold the contacts found for it (decision 93502,
-                // placeholder)
+                // Where the ball rolled on past a flat onto a round, the result must hold the contacts found for it (decision 3605)
                 if (chamfered.IsSuccess && options.CheckResult
                     && FilletLimits.RolledChordsProblem(chamfered.Value.Shape, rolled, "The rolling-ball chamfer's result") is { } notThere)
                 {

@@ -729,7 +729,7 @@ internal sealed class EdgeAnalysis
     }
 
     /// <summary>
-    /// Kerf (decision 98101): the largest distance between the edge's 3D curve and each of its curves on a surface at the
+    /// Kerf (decision 3627): the largest distance between the edge's 3D curve and each of its curves on a surface at the
     /// same parameter (only those on <paramref name="face"/>'s surface where it isn't null, or, on a plane holding none,
     /// the 3D curve's projection on it, as <see cref="CheckSameParameter(in Edge, in Face, ref double, int)"/> reads it),
     /// measured on every knot span
@@ -743,7 +743,7 @@ internal sealed class EdgeAnalysis
 
     /// <summary>As <see cref="MeasuredSameParameterDeviation(in Edge, in Face)"/>, with why a distance is infinite:
     /// <paramref name="pastBound"/> where a curve on a surface crosses more knot lines than are measured (decision
-    /// 99801), false where a point can't be evaluated or the edge has no 3D curve.</summary>
+    /// 3496), false where a point can't be evaluated or the edge has no 3D curve.</summary>
     internal static double MeasuredSameParameterDeviation(in Edge edge, in Face face, out bool pastBound)
     {
         pastBound = false;

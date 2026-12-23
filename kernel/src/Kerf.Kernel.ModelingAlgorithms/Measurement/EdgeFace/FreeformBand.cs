@@ -976,7 +976,7 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
     /// Whether the cells the last <see cref="Judge"/> compared within its reach (every foot of the piece's points lies on
     /// one) are at most a few dozen, one piece in track parameters (<see cref="Joined"/>; review 7's M1) and one sheet over
     /// a plane (<see cref="OneSheetNear"/>; review 8's M2): the signed distance is then continuous along the piece (decisions
-    /// 3230 and 92801). Where they aren't (a ramp's two turns, both near), the nearest point may jump from one to the other
+    /// 3230 and 3583). Where they aren't (a ramp's two turns, both near), the nearest point may jump from one to the other
     /// without the signed distance passing nought.
     /// </summary>
     internal bool JudgedJoined() => _judgedNear is { } near && near.Count <= RegionCells && Joined(near) && OneSheetNear(near);
@@ -1132,20 +1132,20 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
         return c;
     }
 
-    // ---- The near surface one sheet (decision 92801)
+    // ---- The near surface one sheet (decision 3583)
 
     // The most patch parts the one-sheet check encloses: the near cells' box may span far more patches than the cells
     private const int SheetParts = 256;
 
     /// <summary>
-    /// Whether the surface over the near cells is one sheet: one to one over a plane (decision 92801; review 8's M2). B is the
+    /// Whether the surface over the near cells is one sheet: one to one over a plane (decision 3583; review 8's M2). B is the
     /// cells' box in track parameters (the shorter way round a periodic or closed seam), d the mean of their normals' axes,
     /// F(u, v) S′'s projection on the plane square to d. Where B touches no pole it is shown by <see cref="Injective"/> (the
     /// Gale–Nikaido form of the mean value theorem over the convex B), else by <see cref="Star"/> (F a local homeomorphism
     /// whose boundary's image is star-shaped, by degree); where it touches one, by <see cref="Star"/> over the pole's fan
     /// (<see cref="PoleFan"/>); an offset only by the first. A ramp's turns lie over each other, so every proof fails on a box
     /// that holds two: the walk halves on, and at its limits the call is refused, never read across the jump. Not shown where
-    /// a cell reaches a natural edge (<see cref="ReachesNaturalEdge"/>; decision 93701).
+    /// a cell reaches a natural edge (<see cref="ReachesNaturalEdge"/>; decision 3528).
     /// </summary>
     private bool OneSheetNear(List<Cell> cells)
     {
@@ -1176,7 +1176,7 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
 
     // Whether a proof shows the track box one sheet (Shown) and, where the box reaches a natural edge, its image square to
     // the proof's d (Star's the mean of its box's parts' normals, PoleFan's of its fan's) convex towards the sheet
-    // (decision 93701)
+    // (decision 3528)
     private bool Sheeted(double u0, double u1, double v0, double v1, Vec? d)
     {
         Sheet shown = Shown(u0, u1, v0, v1, d);
@@ -1204,8 +1204,8 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
     /// Whether the track box (the near cells') reaches a natural edge of the surface: an edge of its parameters' range that is
     /// neither a seam (periodic or closed: the surface goes on across it) nor a pole (one point: no notch). One sheet over a plane gives a
     /// continuous signed distance only where the chord between two equally near feet projects over the sheet (decision
-    /// 92801); a natural edge may bend back on itself (a notch, a re-entrant corner at a C0 knot) within the tolerance, so the
-    /// chord can pass over no surface at all and the side jump without passing nought (decision 93701).
+    /// 3583); a natural edge may bend back on itself (a notch, a re-entrant corner at a C0 knot) within the tolerance, so the
+    /// chord can pass over no surface at all and the side jump without passing nought (decision 3528).
     /// </summary>
     private bool ReachesNaturalEdge(double u0, double u1, double v0, double v1)
     {
@@ -1242,7 +1242,7 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
 
     /// <summary>
     /// Whether the box's image F(B) lies, square to d, on the inner side of every tangent line of every side of the track
-    /// box [u0, u1] × [v0, v1] that lies along a natural edge (decision 93701), so that no chord between two points of F(B)
+    /// box [u0, u1] × [v0, v1] that lies along a natural edge (decision 3528), so that no chord between two points of F(B)
     /// leaves it across a natural side. F(B) lies in the convex hull of its parts' poles (positive weights), so it is enough
     /// that each pole P of each part does: along each part of a natural side, run with the box's boundary (the proofs show
     /// d·(S_u × S_v) > 0, so the boundary runs anticlockwise about d), d·(C′ × (P − C)) ≥ 0, by the Bernstein coefficients
@@ -1426,7 +1426,7 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
         {
             // Near a pole the cells are slivers of its fan, far too thin for their normals and boundary to be bounded: the
             // fan itself, round the whole pole, out to a share of its patches' width that holds them. An offset's boundary
-            // is no Bézier curve, nor its orientation a cone's: Star isn't made for it (decision 92801)
+            // is no Bézier curve, nor its orientation a cone's: Star isn't made for it (decision 3583)
             return !_s.IsOffset && PoleFan(u0, u1, v0, v1, poleL, poleR, poleB, poleT) ? Sheet.PoleFan : Sheet.Unshown;
         }
 
@@ -1545,7 +1545,7 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
     }
 
     /// <summary>
-    /// Whether F is one to one on the box (decision 92801): M the inverse of F's Jacobian at the box's middle, the symmetric
+    /// Whether F is one to one on the box (decision 3583): M the inverse of F's Jacobian at the box's middle, the symmetric
     /// part of M·J certainly positive definite over the box (J enclosed by the tangent nets of every patch part in it, a
     /// rational part's times w², a positive factor common to J's two columns; an offset's widened by |d|·|N′|), so for x ≠ y
     /// in the convex box (x − y)ᵀM(F(x) − F(y)) = ∫(x − y)ᵀM·J(y + t(x − y))(x − y) dt > 0. F need only be continuous and
@@ -1644,7 +1644,7 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
     }
 
     /// <summary>
-    /// Whether F is one to one on the box R by degree (decision 92801): F a local homeomorphism that keeps orientation on R
+    /// Whether F is one to one on the box R by degree (decision 3583): F a local homeomorphism that keeps orientation on R
     /// but its pole edges (every part's normal cone within a right angle of d, less the margin), and the image of R's
     /// boundary, a closed curve (its pole edges single points; across a whole period's seam its two sides one curve run both
     /// ways, so left out), star-shaped about O, F of R's middle or of a place a quarter of the way in from a side: about O its angle strictly increasing along each side's

@@ -4,7 +4,7 @@ internal static partial class QuietChecks
 {
     /// <summary>
     /// Notes that a spline through two points with a tangent at one alone stands still at the other: its derivative is zero there,
-    /// so a derivative asked for there is no use (decision 83503). A note, as the curve is sound, and TangentAt right there.
+    /// so a derivative asked for there is no use (decision 3676). A note, as the curve is sound, and TangentAt right there.
     /// </summary>
     internal static void SplineEnds(IReadOnlyList<SplinePoint> points, bool periodic)
     {
@@ -24,7 +24,7 @@ internal static partial class QuietChecks
 
     /// <summary>
     /// Warns of curves given to <c>ConnectEdges</c> that make no one chain: one given twice, or three ends or more at a point,
-    /// where which two are joined depends on the order given (decision 83503).
+    /// where which two are joined depends on the order given (decision 3676).
     /// </summary>
     internal static void Connected(IReadOnlyList<Edge> edges, double tolerance)
     {
@@ -100,7 +100,7 @@ internal static partial class QuietChecks
     // ---- a trace ----
 
     /// <summary>
-    /// Warns where a trace's faces don't lie in one plane (decision 83503): the line that is swept lies in the workplane's
+    /// Warns where a trace's faces don't lie in one plane (decision 3676): the line that is swept lies in the workplane's
     /// plane, so along a path that leaves the plane it starts in with that line, the faces turn out of it. A straight line
     /// is flat whichever way it runs.
     /// </summary>
@@ -129,7 +129,7 @@ internal static partial class QuietChecks
     // The most pairs of segments compared: past it a polyline is long enough that the rest is left unsaid
     private const long MostPairs = 20_000_000;
 
-    /// <summary>Warns where a polyline doubles back along itself, or crosses or touches itself (decision 83503).</summary>
+    /// <summary>Warns where a polyline doubles back along itself, or crosses or touches itself (decision 3676).</summary>
     internal static void PolylineClear(IReadOnlyList<Point3D> points, bool closed)
     {
         double tolerance = Constants.Tolerance;

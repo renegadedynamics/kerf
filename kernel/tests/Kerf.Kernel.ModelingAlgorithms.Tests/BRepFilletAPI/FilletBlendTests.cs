@@ -78,7 +78,7 @@ public class FilletBlendTests
             Assert.True(made.History.IsRemoved(edge));
         }
 
-        // Fitted to Kerf's 1e-5 (decision 93201, placeholder) ChFi3d's walk builds it itself, and right
+        // Fitted to Kerf's 1e-5 (decision 3427) ChFi3d's walk builds it itself, and right
         Shape walked = tee.Fillet(edges, radius).Value.Shape;
         Assert.True(walked.Validate().IsValid);
         Assert.Empty(EdgeCrossings.All(tee, walked));

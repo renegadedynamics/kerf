@@ -4005,7 +4005,7 @@ internal static class OffsetTool
         }
     }
 
-    // The surface under any trims and offsets: what EnlargeGeometry carries on, and whose closedness it reads (decision 95501)
+    // The surface under any trims and offsets: what EnlargeGeometry carries on, and whose closedness it reads (decision 3689)
     private static Surface DeepestBasis(Surface s)
     {
         while (true)
@@ -4049,7 +4049,7 @@ internal static class OffsetTool
         // Kerf (decision 2893): a face that closes on itself across a seam is never carried on across it. OCCT's
         // continuation of a whole turn (a surface approximated as a B-spline, closed only within its approximation)
         // runs on round the same turn; a straight one would leave it, and the face would no longer close.
-        // Kerf (decision 95501): nor, carried on as OCCT carries it, where the seam is the face's but its surface doesn't
+        // Kerf (decision 3689): nor, carried on as OCCT carries it, where the seam is the face's but its surface doesn't
         // read closed (IsUClosed: a B-spline's end rows equal to 1e-7 and their weights to the last place, so a rational
         // one closed with its end rows' weights in another ratio, as a loft joined round its loop, or one closed only to
         // its edges' tolerance, as files bring). OCCT carries such a face on past its seam at both ends, and the enlarged

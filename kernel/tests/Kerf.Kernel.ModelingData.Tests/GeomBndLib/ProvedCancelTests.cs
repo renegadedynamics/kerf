@@ -11,7 +11,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
-/// Decision 89402: the proved bounds of curves hear a cancellation, in each of the three places a long one is spent: laying
+/// Decision 3577: the proved bounds of curves hear a cancellation, in each of the three places a long one is spent: laying
 /// out a curve's pieces (<c>ProvedBounds.CurveOf</c>), searching a side (<c>ProvedSearch.Side</c>), and between the pcurves
 /// of a face (<c>BrepTools.PcurveReach</c>). Each test's work reads the token in the one place it is about, so it fails
 /// where that check is gone; none is timed.

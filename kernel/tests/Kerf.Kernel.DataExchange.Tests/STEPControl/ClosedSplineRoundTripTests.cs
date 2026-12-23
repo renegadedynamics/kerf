@@ -86,8 +86,8 @@ public class ClosedSplineRoundTripTests
     {
         // the fuse unifies the two halves of the side face, on one surface, across the seam; making that surface
         // periodic dropped its last row of poles, weighted 3.06 where the first is 1, and the fuse was another valid
-        // solid (6583.89 for 6470.58). The surface is no longer made periodic (decision 95702) and the face unified
-        // keeps its seam (decision 96501): the simplified fuse is the loft, as the fuse unsimplified is.
+        // solid (6583.89 for 6470.58). The surface is no longer made periodic (decision 3646) and the face unified
+        // keeps its seam (decision 3718): the simplified fuse is the loft, as the fuse unsimplified is.
         Shape loft = Fixture(name + "-joined");
         double volume = Volume(loft);
         Shape box = Solid.Box(100, 100, 100, new Frame3D(new Point3D(-100, -50, -10), Direction3D.D.Z)).Value.Shape;
@@ -295,7 +295,7 @@ public class ClosedSplineRoundTripTests
     public void A_large_closed_surface_is_still_made_periodic(int n)
     {
         // n by n poles, degree 3, clamped, closed in U with its end rows equal (weights too): periodic in U, the same
-        // surface; only the patches next to the seam (and the middle) are compared, so this costs little (decision 95701)
+        // surface; only the patches next to the seam (and the middle) are compared, so this costs little (decision 3645)
         var poles = new NCollection_Array2<Point3D>(1, n, 1, n);
         var weights = new NCollection_Array2<double>(1, n, 1, n);
         for (int i = 1; i <= n; i++)
@@ -338,7 +338,7 @@ public class ClosedSplineRoundTripTests
         return most;
     }
 
-    // ---- the exact test for clamped ends against the sampled one (decision 95701)
+    // ---- the exact test for clamped ends against the sampled one (decision 3645)
 
     [Fact]
     public void The_exact_test_of_clamped_ends_agrees_with_the_sampled_test_on_random_curves_and_surfaces()

@@ -5,7 +5,7 @@ namespace Kerf.Modeling;
 /// <summary>
 /// One surface through a network of curves in two directions (a Gordon surface): every section crosses every rail once,
 /// and the surface passes through all of them, measured against each, both ways, within the applied tolerance
-/// (decisions 92902 to 92909). The curves may be given in any order and either way round: <see cref="Report"/> says where
+/// (decisions 3530 to 3537). The curves may be given in any order and either way round: <see cref="Report"/> says where
 /// each one lies on the surface. Closed sections (or rails) give a surface closed that way, a tube.
 /// </summary>
 /// <remarks>
@@ -13,7 +13,7 @@ namespace Kerf.Modeling;
 /// along its boundary curves (<see cref="NetworkSurfaceOptions.TangentTo"/>, <see cref="NetworkSurfaceOptions.CurvatureTo"/>),
 /// it is the variational fill of its four boundary curves through its inner curves instead, approximate, every curve held
 /// within the tolerance and measured both ways, the angle and curvature measured densely along the boundary, or refused
-/// (<see cref="ModelingDiagnostics.NetworkNotContinuous"/>; decision 93401). Closed curves of one family must start in the
+/// (<see cref="ModelingDiagnostics.NetworkNotContinuous"/>; decision 3522). Closed curves of one family must start in the
 /// same place across the other (<see cref="ModelingDiagnostics.NetworkSeamsMisaligned"/>).</para>
 /// <para>Refused before anything is built: a section and a rail that meet twice or more
 /// (<see cref="ModelingDiagnostics.NetworkNotGrid"/>), or that miss each other by more than a tenth of the applied
@@ -33,7 +33,7 @@ namespace Kerf.Modeling;
 /// <see cref="Kerf.Construction.Surfaces.Folds(Kerf.Geometry.Surface, System.Nullable{System.ValueTuple{Kerf.Geometry.Interval, Kerf.Geometry.Interval}}, System.Threading.CancellationToken)"/>
 /// shows the whole surface has a normal everywhere and passes through no point twice, however small or near its
 /// boundary a fold or crossing would be. Where it finds one, the network is refused <c>network-folds</c> at the point;
-/// where it can show neither, <c>network-not-proved</c> with its reason: never built unproved (decision 93001).</para>
+/// where it can show neither, <c>network-not-proved</c> with its reason: never built unproved (decision 3624).</para>
 /// <para>A cell bulging from the Coons patch of its own four curves by more
 /// than a quarter of its diagonal is warned of (<see cref="ModelingDiagnostics.NetworkRipples"/>): a deliberately wavy
 /// network is legitimate. Every failure carries the indexes of the curves in the lists given (from 0), a point and a
@@ -77,7 +77,7 @@ public sealed class NetworkSurface : BaseSketchObject
         {
             var (face, report) = NetworkBuilder.Build(request);
             Report = report;
-            // Its curves' figure, tolerance and checks are the surface's assurance (decision 98601)
+            // Its curves' figure, tolerance and checks are the surface's assurance (decision 3430)
             Assured.Network(face, report, request);
             return face;
         }
@@ -100,14 +100,14 @@ public sealed record NetworkSurfaceOptions
     /// <summary>
     /// The largest distance accepted between the surface and any of its curves, in mm, used as given. Null, the default,
     /// for the rule in force (<see cref="ModelingTolerances.Network"/>): 1e-5 times the network's size (its box's
-    /// diagonal), at least 1e-6 mm, with no ceiling, as <see cref="PatchOptions.Tolerance"/> (decision 97804). A section and a rail are
+    /// diagonal), at least 1e-6 mm, with no ceiling, as <see cref="PatchOptions.Tolerance"/> (decision 3703). A section and a rail are
     /// taken to meet where they come within a tenth of it, and two sections, or two rails, to touch where they come within
     /// it. <see cref="NetworkSurfaceReport.AppliedTolerance"/> says what was applied, and which term set it.
     /// </summary>
     public double? Tolerance { get; init; }
 
     /// <summary>
-    /// How the surface is made through its curves (decision 95405): <see cref="NetworkFit.Exact"/>, the default, exactly
+    /// How the surface is made through its curves (decision 3547): <see cref="NetworkFit.Exact"/>, the default, exactly
     /// or refused; <see cref="NetworkFit.ExactElseApproximate"/>, exactly where that can be done and approximately where
     /// it can't; or <see cref="NetworkFit.WithinTolerance"/>, a far smaller and quicker surface within the tolerance of
     /// them, for previews and for curves whose knots don't line up. A surface that isn't exact is measured, warned of
@@ -120,7 +120,7 @@ public sealed record NetworkSurfaceOptions
     /// Faces the surface is to be tangent to (G1), each along the network's boundary curves that lie on it: the face's own
     /// edges, or edges along them, matched as for <see cref="PatchOptions.TangentTo"/>. Empty, the default, for none: the
     /// exact Gordon surface, G0 at the boundary. With any face here or in <see cref="CurvatureTo"/>, the surface is the
-    /// variational fill of the boundary curves through the inner ones instead (decision 93401): approximate, so
+    /// variational fill of the boundary curves through the inner ones instead (decision 3522): approximate, so
     /// <see cref="NetworkSurfaceReport.Exact"/> is false, held within the tolerance of every curve, measured both ways, its
     /// angle to each face held to <see cref="AngularTolerance"/> and measured densely along its edges.
     /// </summary>
@@ -138,7 +138,7 @@ public sealed record NetworkSurfaceOptions
     public Angle AngularTolerance { get; init; } = Angle.FromDegrees(0.01);
 
     /// <summary>The largest curvature difference accepted between the surface and a face it is asked curvature continuous
-    /// to, relative, as <see cref="PatchOptions.CurvatureTolerance"/> (Kerf's continuity rule's formula, decision 93101).</summary>
+    /// to, relative, as <see cref="PatchOptions.CurvatureTolerance"/> (Kerf's continuity rule's formula, decision 3486).</summary>
     public double CurvatureTolerance { get; init; } = 1e-3;
 }
 
@@ -161,7 +161,7 @@ public enum NetworkFit
     ExactElseApproximate,
 
     /// <summary>
-    /// Within the tolerance of the curves (decision 95402). Each curve is refitted as a cubic B-spline on one knot vector
+    /// Within the tolerance of the curves (decision 3544). Each curve is refitted as a cubic B-spline on one knot vector
     /// its family shares, crossing the other family at shared parameters and through the points where the curves given
     /// meet, within a quarter of the tolerance of the curve given; the surface is the Gordon surface of the refitted
     /// curves on those knots, so it has only their poles (six 11-point splines each way: 27 x 15 of degree 3, in about
@@ -189,7 +189,7 @@ public enum NetworkFit
 /// within the tolerance (<see cref="NetworkFit.WithinTolerance"/>), no less than each refitted curve's distance from the
 /// curve given at matched parameters, measured densely. Both ways on every knot span of the curve and of the surface
 /// along it, every local largest above rounding's level refined: <see cref="FigureBasis.Measured"/>, raised by its
-/// rounding (decisions 98701, 98702). Asked tangent or curvature continuous (the variational fill), each boundary curve's
+/// rounding (decisions 3515, 3516). Asked tangent or curvature continuous (the variational fill), each boundary curve's
 /// figure is the patch's and each inner curve's the fill's dense measure: <see cref="FigureBasis.Measured"/>.</param>
 /// <param name="CornerGap">The largest gap at which a section and a rail were taken to meet, mm.</param>
 /// <param name="SectionsClosed">Whether the sections are closed, so the surface is closed across them (a tube).</param>
@@ -198,7 +198,7 @@ public enum NetworkFit
 /// <param name="Ripple">The largest bulge of a cell of the network from the Coons patch of its own four curves, over the
 /// cell's diagonal: 0 for a cell that is its Coons patch; past 0.25 is warned of. Taken on every knot span of the surface
 /// inside each cell, at its degree plus two points a span each way, every local largest refined:
-/// <see cref="FigureBasis.Measured"/>, raised by its rounding (decisions 98701, 98702). Null for the variational fill.</param>
+/// <see cref="FigureBasis.Measured"/>, raised by its rounding (decisions 3515, 3516). Null for the variational fill.</param>
 /// <param name="Sections">Each section, in the order given.</param>
 /// <param name="Rails">Each rail, in the order given.</param>
 /// <param name="TangentAngle">The largest angle between the surface and a face it was asked tangent or curvature continuous
@@ -206,7 +206,7 @@ public enum NetworkFit
 /// if none was.</param>
 /// <param name="CurvatureError">The largest curvature error along a boundary curve asked curvature continuous, relative
 /// (<see cref="FigureBasis.Measured"/>, as <see cref="PatchEdgeReport.CurvatureError"/>), or null if none was.</param>
-/// <remarks>Asked tangent or curvature continuous, the surface is the variational fill (decision 93401): <c>Exact</c> is
+/// <remarks>Asked tangent or curvature continuous, the surface is the variational fill (decision 3522): <c>Exact</c> is
 /// false, <c>Deviation</c> is measured as for the exact surface (every curve both ways), and <c>Ripple</c> is null, as the
 /// fill has no cells of Gordon's isos to compare with Coons patches.</remarks>
 public sealed record NetworkSurfaceReport(bool Exact, AppliedTolerance AppliedTolerance, Figure Deviation, double CornerGap,

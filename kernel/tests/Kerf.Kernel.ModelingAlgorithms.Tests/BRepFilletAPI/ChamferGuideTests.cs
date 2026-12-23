@@ -19,7 +19,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 /// <summary>
 /// A chamfer's contacts are kept at their distance from ChFi3d's guide (<c>BlendFunc_Corde</c>), and ChFi3d makes a guide C2 by
 /// moving it off its edge as far as a tenth of the edge's length; how far depends on how the edge's curve is parametrized (lane
-/// CHP, decisions 96901-96904, placeholders). The shapes: an elliptic tube built on rational circles whose weights are scaled by
+/// CHP, decisions 3455-3458). The shapes: an elliptic tube built on rational circles whose weights are scaled by
 /// c^i (each quarter reparametrized, the tube the same whatever c, as lane USD's), its cap edges chamfered. The volume a chamfer
 /// of 0.3 takes off a cap is worked out apart from Kerf, in the planes normal to the cap's ellipse: each section's triangle with
 /// its side on the tube a polygon of 1,600 points, integrated round the ellipse by the periodic trapezoidal rule on 400 and 200
@@ -311,7 +311,7 @@ public class ChamferGuideTests
     {
         // Kept to 1e-7 whatever the size (the default, null), the guides of the tube a hundred and a thousand times the size
         // come out off their distance and the chamfer is refused (fillet.off-distance). Kept to 1e-9 of the edges' size, as
-        // Kerf.Modeling's chamfer rule gives (decision 97810; their box is about 22 k across), it is built, valid, within
+        // Kerf.Modeling's chamfer rule gives (decision 3709; their box is about 22 k across), it is built, valid, within
         // 1e-8 k³ of the figure worked out apart (measured: 1.7e-9 k³ and 2.0e-9 k³ at c = 1, 1.4e-9 k³ at 1.15)
         Shape tube = CappedTube(c, k);
         Result<ShapeWithHistory<Shape>> absolute = tube.Chamfer(TubeEdges(tube), 0.3 * k);

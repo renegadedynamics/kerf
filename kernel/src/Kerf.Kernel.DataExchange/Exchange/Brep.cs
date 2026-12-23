@@ -180,7 +180,7 @@ public static class Brep
                     .WithValue("count", uses).WithValue(DiagnosticValue.Limit, limits.MaxExpandedShapes).WithValue("scale", scale));
             }
 
-            // A mirror is made part of the geometry likewise, by a copy (decision 82904): counted as a scale's is
+            // A mirror is made part of the geometry likewise, by a copy (decision 3659): counted as a scale's is
             bool mirrored = shape.Placement.Transform.IsNegative || MirrorBelow(inner);
             if (mirrored && !scaled && uses > limits.MaxExpandedShapes)
             {

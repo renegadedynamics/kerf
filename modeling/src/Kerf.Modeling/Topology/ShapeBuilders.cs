@@ -242,7 +242,7 @@ internal static class ShapeBuilders
     /// <summary>
     /// A square of the plane that reaches at least <paramref name="reach"/> each way from the point of the plane nearest
     /// <paramref name="middle"/>: a stand-in for the plane beside something round <paramref name="middle"/>. A plane has no
-    /// edges, so where its origin lies in it mustn't matter (decision 82801).
+    /// edges, so where its origin lies in it mustn't matter (decision 3651).
     /// </summary>
     internal static Face PlaneFaceAbout(Frame3D plane, Point3D middle, double reach)
     {

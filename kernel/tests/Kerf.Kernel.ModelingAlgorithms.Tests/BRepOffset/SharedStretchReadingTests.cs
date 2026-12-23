@@ -12,7 +12,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// How densely decision 99601's rule reads a stretch (the second review of lane OFX): against a reading of its own at
+/// How densely decision 3553's rule reads a stretch (the second review of lane OFX): against a reading of its own at
 /// 10,000 places, of splines y = f(x) on the line y = 0. The rule's walk first doubled its step and read 15 places between
 /// two points, so it stepped over a lens however deep and lost the crossings beside it; it reads every span of both edges
 /// now. And points are on one stretch only on one pass of the second edge.

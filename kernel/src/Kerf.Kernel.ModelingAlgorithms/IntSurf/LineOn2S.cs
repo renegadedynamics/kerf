@@ -166,7 +166,7 @@ internal class LineOn2S : Transient
     }
 
     /// <summary>
-    /// Kerf (decision 89402): removes every point nearer the point kept before it than the square root of
+    /// Kerf (decision 3577): removes every point nearer the point kept before it than the square root of
     /// <paramref name="squareDistance"/>, from the second on, while more than two are left: what removing them one at a
     /// time does, in one pass over the line (one at a time, each removal moves every point after it, and a line of a
     /// million points with a tenth of them confused never ended). Returns the index each removed point had when it was

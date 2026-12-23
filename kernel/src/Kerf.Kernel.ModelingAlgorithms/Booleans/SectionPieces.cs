@@ -45,7 +45,7 @@ internal sealed class SectionPieces
     // Elementary faces are cut into pieces of at most this angle (a quarter turn's half), each way that turns
     private const double MostTurn = Math.PI / 4;
 
-    // Kerf (decision 97701): Error bounds every coordinate of Points' distance from the exact hull's points (a patch's poles'
+    // Kerf (decision 3584): Error bounds every coordinate of Points' distance from the exact hull's points (a patch's poles'
     // rounding, ProofRounding), 0 for a box's corners
     // √3, rounded up
     private const double Root3 = 1.7320508075688774;
@@ -228,13 +228,13 @@ internal sealed class SectionPieces
         }
         splitAlongU = nu >= nv;
         Box box = BoxOf(points);
-        // Kerf (decision 97701): a patch whose weights aren't known positive past their rounding bounds nothing
+        // Kerf (decision 3584): a patch whose weights aren't known positive past their rounding bounds nothing
         if (!double.IsFinite(pointError))
         {
             return new Piece(patch.U0, patch.U1, patch.V0, patch.V1, [], new Box(), default, Math.PI);
         }
-        // Kerf (decision 96302): a carried-on patch's poles are good to the guard's 1e-12 of their size times their growth;
-        // Kerf (decision 97701): and the box holds the exact poles, widened by their rigorous bound
+        // Kerf (decision 3465): a carried-on patch's poles are good to the guard's 1e-12 of their size times their growth;
+        // Kerf (decision 3584): and the box holds the exact poles, widened by their rigorous bound
         // (review 2: the box's own enlarging rounds to nearest, so by a few ulps of its size more, outward)
         double widen = Math.Max(patch.Growth > 1 ? 1e-12 * (1 + pointSize) * patch.Growth : 0, pointError);
         box.Enlarge(ProofRounding.AddUp(widen, ProofRounding.MulUp(8 * ProofRounding.U, pointSize)));
@@ -251,7 +251,7 @@ internal sealed class SectionPieces
             largest = Math.Max(largest, Math.Max(Math.Abs(h[4 * k]), Math.Max(Math.Abs(h[(4 * k) + 1]), Math.Abs(h[(4 * k) + 2]))));
             heaviest = Math.Max(heaviest, h[(4 * k) + 3]);
         }
-        // Kerf (decision 96302): times how much a carried-on patch's poles' rounding may have grown. Kerf (decision 97701):
+        // Kerf (decision 3465): times how much a carried-on patch's poles' rounding may have grown. Kerf (decision 3584):
         // at least the rigorous bound (ControlError)
         double rounding = Math.Max((rational ? 1e-14 * heaviest * largest : 1e-15 * largest / heaviest) * patch.Growth,
                                    ControlError(rational, patch, largest, heaviest, pointError, pointSize));
@@ -265,7 +265,7 @@ internal sealed class SectionPieces
             return new Piece(patch.U0, patch.U1, patch.V0, patch.V1, points, box, default, Math.PI, pointError);
         }
         Vector3D axb = a.Cross(b);
-        // Kerf (decision 97701): a and b are unit to rounding, and a × b's length and direction are computed: r and s are
+        // Kerf (decision 3584): a and b are unit to rounding, and a × b's length and direction are computed: r and s are
         // bounded outward (the sines' rounding, a few ulps of 2; |a × b| less its rounding), and the axis's direction, the
         // computed a × b / s, is within the turn of a × b's rounding of the exact a × b's, which is added to the angle
         double s = axb.Magnitude, r = (2 * Math.Sin(0.5 * alpha)) + (2 * Math.Sin(0.5 * beta));
@@ -286,7 +286,7 @@ internal sealed class SectionPieces
         return new Piece(patch.U0, patch.U1, patch.V0, patch.V1, points, box, axb / s, angle, pointError);
     }
 
-    // Kerf (decision 97701): the bound on a control vector's distance from the exact patch's, each coordinate. Not rational,
+    // Kerf (decision 3584): the bound on a control vector's distance from the exact patch's, each coordinate. Not rational,
     // the poles' differences: twice the points' bound and the difference's rounding. Rational, a coefficient of
     // W dPw − dW Pw (Derivative): the sum of c·(w_k·dx − dw·x_k) over the terms with one result, whose binomial factors c
     // sum to 1 (to γ_5, their own rounding): each term's inputs within the homogeneous poles' bound E of the exact
@@ -413,7 +413,7 @@ internal sealed class SectionPieces
         {
             double m = v.Magnitude;
             // Below rounding of the poles' differences: no direction can be read from it, so it can't be set aside. Kerf
-            // (decision 97701, review 2): rounding bounds each coordinate, so the vector moves by √3 times it
+            // (decision 3584, review 2): rounding bounds each coordinate, so the vector moves by √3 times it
             if (m <= 1e-14 * largest || m <= 2 * Root3 * rounding)
             {
                 if (m > 0)
@@ -431,7 +431,7 @@ internal sealed class SectionPieces
             return false;
         }
         axis = sum / length;
-        // Kerf (decision 97701): the angle from the axis bounded above rigorously, by atan2 of the cross product's length and
+        // Kerf (decision 3584): the angle from the axis bounded above rigorously, by atan2 of the cross product's length and
         // the dot product, with their rounding (acos of the cosine lost up to 3e-8 of a radian near 0), one atan for all
         double off = 0, axisLength = axis.Magnitude, steepest = -1;
         foreach (Vector3D v in vectors)
@@ -479,7 +479,7 @@ internal sealed class SectionPieces
         }
         if (p.HasCone && q.HasCone)
         {
-            // Kerf (decision 97701): the angle between the axes (or one and the other's opposite) bounded below rigorously;
+            // Kerf (decision 3584): the angle between the axes (or one and the other's opposite) bounded below rigorously;
             // acos of the cosine is within 3e-8 of it, so where that is short of the threshold by more, so is the bound
             double threshold = p.Angle + q.Angle + Math.Asin(SectionContacts.LeastSine) + 1e-9;
             double cosine = Math.Clamp(Math.Abs(p.Axis.Dot(q.Axis)), 0, 1);
@@ -507,7 +507,7 @@ internal sealed class SectionPieces
     }
 
     // Whether the points' extents along a direction are more than the touching distance apart (rounding of the extents
-    // allowed for). Kerf (decision 97701): at least rigorously, the points' own bound (pointError, both pieces') along the
+    // allowed for). Kerf (decision 3584): at least rigorously, the points' own bound (pointError, both pieces') along the
     // direction, the dot products' rounding (γ_3 of the 1-norm sizes), and the direction's length off 1 against touching
     private static bool Apart(Point3D[] a, Point3D[] b, Vector3D along, double touching, double pointError)
     {

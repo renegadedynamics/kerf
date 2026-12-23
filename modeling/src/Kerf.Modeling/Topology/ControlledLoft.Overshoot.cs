@@ -53,7 +53,7 @@ internal static partial class ControlledLoft
         var bends = Bends(sections, closed, loftFrame, size);
 
         var proved = true;
-        // Decision 99004: the most any proved cell may stray past its sections, its rounding bounded (CellBound)
+        // Decision 3595: the most any proved cell may stray past its sections, its rounding bounded (CellBound)
         double provedBound = 0;
         // Every unproved cell's samples and crossings; the largest of all are refined after
         var candidates = new List<(double Excess, double U, double V, int Span, double U0, double U1, CellMeasure Measure)>();
@@ -76,7 +76,7 @@ internal static partial class ControlledLoft
             var (nu, nv) = (grid.GetLength(0), grid.GetLength(1));
             // Each u-pole's way along the loft, cut at the sections, and its first pole at each section
             var ways = new H4[nu][];
-            // Decision 99004: each way's poles' rounding bound carried through the insertions (decision 98205), the grid's
+            // Decision 3595: each way's poles' rounding bound carried through the insertions (decision 3591), the grid's
             // poles as the face stores them within 4u, and S bounding the grid's points (every way's poles in their hull)
             var wayBounds = new double[nu][];
             var poleScale = PatchScale(grid, []);
@@ -127,7 +127,7 @@ internal static partial class ControlledLoft
                         candidates.Add((excess, u, at, s, u0, u1, measure));
             }
         }
-        // Every peak refined in u by golden section between its neighbors (decision 98702): each candidate past the floor that
+        // Every peak refined in u by golden section between its neighbors (decision 3516): each candidate past the floor that
         // is no less than the samples either side of it in its cell (in u), and every crossing, where the largest gathers
         (double Excess, double U, double V, int Span, CellMeasure? Measure) best = (0, 0, 0, 0, null);
         for (int i = 0; i < candidates.Count; i++)
@@ -153,10 +153,10 @@ internal static partial class ControlledLoft
         foreach (var candidate in candidates)
             if (candidate.Excess > candidate.Measure.Floor)
                 each[candidate.Span] = Math.Max(each[candidate.Span], candidate.Excess / scale);
-        // What the share rounds with (decision 98701): the loft's poles' magnitude over the largest section's size
+        // What the share rounds with (decision 3515): the loft's poles' magnitude over the largest section's size
         double rounding = ColumnsScale(columns) / scale;
-        // Decision 99004: every cell proved, its rounding bounded: the loft strays no further than the bound, Proved. Never
-        // below what the dense measure would state there (decision 98701: nothing measured, every cell proved, so its
+        // Decision 3595: every cell proved, its rounding bounded: the loft strays no further than the bound, Proved. Never
+        // below what the dense measure would state there (decision 3515: nothing measured, every cell proved, so its
         // allowance alone): where the proof's bound is under the measure's rounding allowance it is raised to it, so a
         // Proved figure never reads below the Measured one the same loft would state unproved. Proof: CellBound
         if (proved && double.IsFinite(provedBound))
@@ -166,10 +166,10 @@ internal static partial class ControlledLoft
         }
         if (best.Measure is not { } worst)
             // Nothing found past the floor (rounding's, 1e-12 of the size) on every span with every peak refined, or every cell
-            // proved but its bound not read: measured (decision 98702)
+            // proved but its bound not read: measured (decision 3516)
             return new LoftReport.OvershootReport { Largest = Figure.Measured(0, rounding), Span = 0, At = points[0, 0], Proved = proved, Spans = [.. each], Lengths = [.. lengths] };
         each[best.Span] = best.Excess / scale;
-        // Every span sampled, every peak refined (decision 98702): measured, raised by its rounding (decision 98701)
+        // Every span sampled, every peak refined (decision 3516): measured, raised by its rounding (decision 3515)
         return new LoftReport.OvershootReport { Largest = Figure.Measured(best.Excess / scale, rounding), Span = best.Span, At = worst.PointAt(best.U, best.V), Proved = proved, Spans = [.. each], Lengths = [.. lengths] };
     }
 
@@ -235,7 +235,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// Decision 99004: the most a cell <see cref="CellProved"/> proves may stray past its sections, in the frames' own
+    /// Decision 3595: the most a cell <see cref="CellProved"/> proves may stray past its sections, in the frames' own
     /// coordinates (each frame's axes as stored), with the proof's tolerance and every rounding it rests on. A span of
     /// degree 1 is the segment between its sections' points, exactly: 0. Otherwise each way's pole is within δ of the
     /// exact one in every frame coordinate (its point within Reach, from the carried ρ and S, then <see cref="Offset"/>),
@@ -446,7 +446,7 @@ internal static partial class ControlledLoft
             BendEnds? bent = bends?[s] is { } bend
                 ? BendEnds.Of(bend, pa, pb)
                 : null;
-            // Every span of the loft's basis between the two sections (decision 98702): twelve places over the span where it is
+            // Every span of the loft's basis between the two sections (decision 3516): twelve places over the span where it is
             // one, else the degree plus two a knot span (at least twelve in all); the ends are the sections, 0 there
             var sites = Along(v0, v1);
             var n = sites.Length - 1;
@@ -612,7 +612,7 @@ internal static partial class ControlledLoft
 
     // A function's largest value on [lo, hi] by golden section, from a known value at `start`; its figure the largest seen
     // plus what it could still rise in the last bracket at the steepest slope seen from the start (a peak at a kink rises
-    // linearly to its top: decision 98702)
+    // linearly to its top: decision 3516)
     private static (double X, double F) GoldenMax(Func<double, double> f, double lo, double hi, double start, double value)
     {
         const double r = 0.6180339887498949;

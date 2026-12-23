@@ -11,7 +11,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.Reliability.Tests;
 
 /// <summary>
-/// Time limits are the caller's (decisions 97501 and 97502): <see cref="Cancellation.Within"/> cancels after a time and says
+/// Time limits are the caller's (decisions 3694 and 3695): <see cref="Cancellation.Within"/> cancels after a time and says
 /// so with <see cref="TimeLimitExceededException"/>, told apart from a user's cancel; Kerf has none of its own.
 /// </summary>
 public class TimeLimitTests

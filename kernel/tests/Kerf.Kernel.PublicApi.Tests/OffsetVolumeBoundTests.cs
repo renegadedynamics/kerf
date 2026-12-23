@@ -8,7 +8,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// The offset's check of what it adds or takes away against the faces bounding that (decision 95801): no more than the
+/// The offset's check of what it adds or takes away against the faces bounding that (decision 3557): no more than the
 /// distance times their area; and, from a solid, no face beside the result's solids. Before, a result many times too thick
 /// passed where its box stayed within the input's grown by a quarter of its diagonal.
 /// </summary>

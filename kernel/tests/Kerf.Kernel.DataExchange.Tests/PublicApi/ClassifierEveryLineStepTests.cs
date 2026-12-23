@@ -13,7 +13,7 @@ using Xunit;
 namespace Kerf.Kernel.DataExchange.Tests.PublicApi;
 
 /// <summary>
-/// Decision 97201 (Swarf's "never hang"): <c>trj7_b1-ec-214.stp</c> (OCCT's corpus) has a B-spline face whose last u span
+/// Decision 3467 (Swarf's "never hang"): <c>trj7_b1-ec-214.stp</c> (OCCT's corpus) has a B-spline face whose last u span
 /// is 3.7e-7 wide (knots 0, 1, 1.000000368584, degree 5), its pcurves bulging to u = 1.00089, 2,400 widths past it, where
 /// that span's polynomial lands a million millimetres off: the face can't be cut into patches there, and its box is the
 /// whole space. Every line from every point may reach it, so none can be proved, and the point is UNKNOWN; the classifier
@@ -102,7 +102,7 @@ public class ClassifierEveryLineStepTests
             return;
         }
 
-        // Every line tried, as before decision 97201: hundreds of lines, each honouring the cancellation
+        // Every line tried, as before decision 3467: hundreds of lines, each honouring the cancellation
         SClassifier.s_tryEveryLine = true;
         try
         {
@@ -121,7 +121,7 @@ public class ClassifierEveryLineStepTests
         }
     }
 
-    // Decision 82451: a solid held that the classifier can't decide a point in leaves the distance to the skin, unproved, and
+    // Decision 3471: a solid held that the classifier can't decide a point in leaves the distance to the skin, unproved, and
     // doesn't fail the whole (OCCT's bug31430, an invalid solid)
     [Fact]
     public void A_solid_held_that_cant_be_classified_leaves_the_distance_unproved()

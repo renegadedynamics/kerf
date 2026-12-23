@@ -13,7 +13,7 @@ namespace Kerf.Offsets;
 public static partial class OffsetOperations
 {
     /// <summary>
-    /// Kerf (decision 99201): an offset of a small part that failed, or came out not valid, made again on a copy of the part
+    /// Kerf (decision 3631): an offset of a small part that failed, or came out not valid, made again on a copy of the part
     /// scaled up by an exact power of two, its result scaled back by the inverse power and checked at the caller's size. The
     /// engine's tolerances are absolute (OCCT's confusion, 1e-7, above all), so a part 0.1 mm across is worked on at a
     /// thousandth of its size's resolution of one 100 mm across: OCCT's CHE900 part scaled by 1e-3, hollowed 5e-3, came out
@@ -51,11 +51,11 @@ public static partial class OffsetOperations
 
         /// <summary>
         /// The power of two, k, the part is scaled by (2^k) for its retry: the least that brings its box's diagonal (the box
-        /// that isn't optimal, as the tolerance rules measure, decision 97802) to <see cref="To"/> or more; null where the
+        /// that isn't optimal, as the tolerance rules measure, decision 3701) to <see cref="To"/> or more; null where the
         /// diagonal is <see cref="Below"/> or more (or the part has no box), as a part of that size isn't retried.
         /// </summary>
         /// <remarks>
-        /// With <paramref name="anySize"/> (decision 99602, the checked operations after a failure): at every size, the
+        /// With <paramref name="anySize"/> (decision 3554, the checked operations after a failure): at every size, the
         /// power, of either sign, that brings the diagonal to between <see cref="To"/> and twice it; null only where the
         /// part is already there (the copy would be the part).
         /// </remarks>
@@ -308,7 +308,7 @@ public static partial class OffsetOperations
     }
 
     /// <summary>
-    /// A scaled retry's result (decision 99201), scaled back: the shape and its history, its diagnostics in the caller's
+    /// A scaled retry's result (decision 3631), scaled back: the shape and its history, its diagnostics in the caller's
     /// units (the info <c>offset.scaled</c> first), and the report of its fits, made when it is taken.
     /// </summary>
     internal sealed record Attempted<T>(ShapeWithHistory<T> Made, ImmutableArray<Diagnostic> Diagnostics, Action? ReportFits)

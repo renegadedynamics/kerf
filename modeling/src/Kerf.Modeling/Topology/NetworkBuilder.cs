@@ -6,7 +6,7 @@ using Kerf.Healing;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// The work of a <see cref="NetworkSurface"/> (decisions 92902 to 92909): the network checked (each section crosses each
+/// The work of a <see cref="NetworkSurface"/> (decisions 3530 to 3537): the network checked (each section crosses each
 /// rail once, within a tenth of the tolerance), the kernel's Gordon surface built through it, and the surface measured
 /// against every curve both ways, its cells against their Coons patches, and its normals for folds.
 /// </summary>
@@ -27,7 +27,7 @@ internal static partial class NetworkBuilder
     internal sealed record Request(ImmutableArray<Edge> Sections, ImmutableArray<Edge> Rails, NetworkSurfaceOptions Options)
     {
         /// <summary>The curves given, as given: objects whose classes the surface takes in, kernel shapes that carry none
-        /// (decision 98601).</summary>
+        /// (decision 3430).</summary>
         public ImmutableArray<IShape> Given { get; init; } = [];
     }
 
@@ -44,7 +44,7 @@ internal static partial class NetworkBuilder
             throw new LayerArgumentException($"A network surface's tolerance must be positive and finite, not {options.Tolerance}.", nameof(options));
         if (!Enum.IsDefined(options.Fit))
             throw new LayerArgumentException($"A network surface's Fit must be NetworkFit.Exact or NetworkFit.WithinTolerance, not {(int)options.Fit}.", nameof(options));
-        // As a patch's (decision 93401)
+        // As a patch's (decision 3522)
         if (options.TangentTo.IsDefault || options.CurvatureTo.IsDefault)
             throw new LayerArgumentException("A network surface's TangentTo and CurvatureTo must be arrays, empty for none.", nameof(options));
         if (options.TangentTo.Any(f => f.IsDefault) || options.CurvatureTo.Any(f => f.IsDefault))
@@ -80,7 +80,7 @@ internal static partial class NetworkBuilder
     }
 
     /// <summary>
-    /// The surface: its face and its report. Failures are thrown as the layer's. There is no time limit (decision 97502):
+    /// The surface: its face and its report. Failures are thrown as the layer's. There is no time limit (decision 3695):
     /// the caller's cancellation, or <c>Cancellation.Within</c>, is the bound, and stops it as a cancellation.
     /// </summary>
     internal static (Face Face, NetworkSurfaceReport Report) Build(Request request) => Built(request);
@@ -97,7 +97,7 @@ internal static partial class NetworkBuilder
         public required Point3D[] P { get; init; }       // sample points
         public required double[] Sag { get; init; }      // each piece's midpoint distance from its chord
         public required int Poles { get; init; }
-        // Where it is measured from (decision 95404): the samples above and points of every knot span of a B-spline given
+        // Where it is measured from (decision 3546): the samples above and points of every knot span of a B-spline given
         // (the knots among them), however many, so a feature of a few short spans isn't stepped over
         public required double[] MT { get; init; }
         public required Point3D[] MP { get; init; }
@@ -141,7 +141,7 @@ internal static partial class NetworkBuilder
     }
 
     /// <summary>
-    /// Where a curve given is to be measured (decision 95404): the parameters inside its range that part it into stretches
+    /// Where a curve given is to be measured (decision 3546): the parameters inside its range that part it into stretches
     /// each smooth and of one piece, and the points to take on each. A B-spline's are its knots, at its degree plus one
     /// points a span (four at least); a trimmed curve's and an offset curve's are their basis curve's, which they share
     /// their parameter with (an offset's spans each in three, since it bends more sharply than its basis); a Bézier curve,
@@ -194,8 +194,8 @@ internal static partial class NetworkBuilder
         double size = Diagonal(all.SelectMany(c => c.P));
         double extent = all.SelectMany(c => c.P).Select(p => Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z)))).DefaultIfEmpty(0).Max();
         // The tolerance asked, as given; by default the network rule's: 1e-5 of the network's size, at least 1e-6 and the
-        // numeric floor, no ceiling (decision 97804); a default said by the deviation the surface reached, or with its
-        // failure (decision 99101)
+        // numeric floor, no ceiling (decision 3703); a default said by the deviation the surface reached, or with its
+        // failure (decision 3725)
         var applied = ToleranceSizes.Applied(request.Options.Tolerance, ModelingTolerances.Current.Network, "network surface", size, double.PositiveInfinity, extent, state: false, judged: true);
         return ToleranceSizes.Judging(applied, "network surface", size, double.PositiveInfinity, () => Built(request, sections, rails, all, size, applied), made => made.Report.Deviation);
     }
@@ -208,8 +208,8 @@ internal static partial class NetworkBuilder
         var shapes = all.Select(c => (Shape)c.Edge).ToArray();
 
         // A lower bound on the poles before anything is built, from the merged knot vectors at the curves' own degree
-        // (decision 93403): refused at once only well past the limit; the poles built are counted after, the real gate
-        // Not for a fit asked within the tolerance, whose surface merges no knots (decision 95402), unless it falls back
+        // (decision 3524): refused at once only well past the limit; the poles built are counted after, the real gate
+        // Not for a fit asked within the tolerance, whose surface merges no knots (decision 3544), unless it falls back
         void RefuseTooManyKnots()
         {
             var (across, along, degree) = Estimate(sections, rails);
@@ -260,12 +260,12 @@ internal static partial class NetworkBuilder
                 crossings.Add(contact.At);
                 crossed[(s.Index, r.Index)] = contact;
             }
-        // No two sections, and no two rails, meet but at their ends (decision 92910): two rails that cross make the
+        // No two sections, and no two rails, meet but at their ends (decision 3538): two rails that cross make the
         // surface between them fold over (a bow-tie) or pass through itself, whatever the normals do
         var tips = new List<Tip>();
         MeetOnlyAtEnds(sections, rails, tolerance, size, errors, tips, token);
         MeetOnlyAtEnds(rails, sections, tolerance, size, errors, tips, token);
-        // Closed curves of one family with their seams in one place (decision 93402)
+        // Closed curves of one family with their seams in one place (decision 3523)
         if (errors.Count == 0)
         {
             SeamsAligned(sections, rails, crossed, tolerance, errors);
@@ -274,9 +274,9 @@ internal static partial class NetworkBuilder
         if (errors.Count > 0)
             throw Failures.Failed([.. errors]);
 
-        // Asked tangent or curvature continuous at the boundary: the variational fill through the curves (decision 93401)
+        // Asked tangent or curvature continuous at the boundary: the variational fill through the curves (decision 3522)
         bool continuous = !request.Options.TangentTo.IsEmpty || !request.Options.CurvatureTo.IsEmpty;
-        // Asked fitted within the tolerance (decision 95402): the curves refitted on knots each family shares and the
+        // Asked fitted within the tolerance (decision 3544): the curves refitted on knots each family shares and the
         // Gordon surface summed on those, measured against the curves given. A network it doesn't take (a closed curve) is
         // built exactly, as by default; one it can't hold within the tolerance is refused
         (GordonSurface Surface, Measured Measure)? compact = null;
@@ -287,7 +287,7 @@ internal static partial class NetworkBuilder
                 RefuseTooManyKnots();
         }
 
-        // Asked tangent or curvature continuous at the boundary: the variational fill through the curves (decision 93401),
+        // Asked tangent or curvature continuous at the boundary: the variational fill through the curves (decision 3522),
         // placed by the fitted surface where one was asked and made
         if (continuous)
             return Continuous(request, sections, rails, applied, cornerGap, shapes, token, compact);
@@ -347,7 +347,7 @@ internal static partial class NetworkBuilder
                 {
                     // The exact construction failed (or came out off its curves) where curves of one family meet at a tip,
                     // and the fit folds at it: the tip is the cause, not a fold in the network (review 2, finding 3;
-                    // decision 92914)
+                    // decision 3542)
                     var folded = e.Diagnostics.First(d => d.Code == ModelingDiagnostics.NetworkFolds);
                     var failed = Located(Diagnostic.Error(ModelingDiagnostics.NetworkFailed, string.Create(CultureInfo.InvariantCulture,
                             $"{inexact} {Named(tip.Curves, true)} meet at a tip at {Formatting.Point(tip.At)}, which the exact construction can't build through; fitted approximately, the surface folds back on itself at the tip (near {Formatting.Point(FoldAt(folded))}), so it is refused, with NetworkFit.ExactElseApproximate or without. End the {tip.Curves[0].Name}s short of the tip on a {(tip.Curves[0].IsSection ? "rail" : "section")} across them, and close the end another way (a Patch, say).")), tip.At)
@@ -391,7 +391,7 @@ internal static partial class NetworkBuilder
                     $"The network surface was fitted {(compact is null ? "approximately" : "within its tolerance, as asked (NetworkSurfaceOptions.Fit)")}, not built exactly through its curves: it is {final.Stated:G3} mm from them at its farthest (the largest found), within its tolerance of {tolerance:G3} mm."))
                 .WithValue("deviation", final.Stated).WithValue("tolerance", tolerance).WithValue("fit", compact is null ? 0 : 1));
 
-        // The guarantee: the kernel's proof that the surface neither folds nor passes through itself (decision 93001). A
+        // The guarantee: the kernel's proof that the surface neither folds nor passes through itself (decision 3624). A
         // sheet can pass through another with no normal turning over and no two curves meeting, beside a boundary curve
         // too; the 8 x 8 check above is only an early, located refusal
         Cancellation.ThrowIfRequested(token);
@@ -403,7 +403,7 @@ internal static partial class NetworkBuilder
         if (!validation.IsValid)
             throw Failures.Invalid(face, validation, "The network surface");
 
-        // Measured (decisions 98701, 98702): every curve against the surface both ways, on every span of the curve and the
+        // Measured (decisions 3515, 3516): every curve against the surface both ways, on every span of the curve and the
         // surface, every peak refined, raised by its rounding; the ripple on every span of every cell, every peak refined
         var report = new NetworkSurfaceReport(!gordon.IsApproximate, applied, final.Figure, cornerGap,
             sections.All(c => c.ClosedWithin(tolerance)), rails.All(c => c.ClosedWithin(tolerance)), poleCount, ripple.Figure,
@@ -416,7 +416,7 @@ internal static partial class NetworkBuilder
     internal const double FitFraction = 0.25;
 
     /// <summary>
-    /// The surface fitted within the tolerance (<see cref="NetworkFit.WithinTolerance"/>, decision 95402): the curves
+    /// The surface fitted within the tolerance (<see cref="NetworkFit.WithinTolerance"/>, decision 3544): the curves
     /// refitted on knots each family shares and the Gordon surface summed on them (<see cref="NetworkFitting"/>), measured
     /// against the curves given both ways like any other, each curve's figure no less than its fitted curve's distance
     /// from it at matched parameters. Null where the network isn't one the fit takes (a closed curve), which is then built
@@ -458,7 +458,7 @@ internal static partial class NetworkBuilder
         foreach (var (strand, report) in measured.Curves)
         {
             double fitted = (strand.IsSection ? fit.SectionDeviation : fit.RailDeviation)[strand.Index];
-            // Both measured on every span, every peak refined (decision 98702), each raised by its rounding (decision 98701)
+            // Both measured on every span, every peak refined (decision 3516), each raised by its rounding (decision 3515)
             curves[strand] = report with { Deviation = report.Deviation.Max(Figure.Measured(fitted, measured.Scale)) };
             largest = Math.Max(largest, fitted);
         }
@@ -523,15 +523,15 @@ internal static partial class NetworkBuilder
 
     // ---- Before building: the poles, and closed curves' seams ----
 
-    // The lower bound refuses at once only past this many times the limit (decision 93403)
+    // The lower bound refuses at once only past this many times the limit (decision 3524)
     internal const int EstimateMargin = 2;
 
     /// <summary>
     /// A lower bound on the poles the kernel's Gordon surface would take, across and along, from the merged knot vectors
-    /// (decision 93403), and the degree assumed. Gordon puts each family's curves on one knot vector: every curve's interior
+    /// (decision 3524), and the degree assumed. Gordon puts each family's curves on one knot vector: every curve's interior
     /// knots, as fractions of its range (curves made alike share theirs, merged within 1e-9; independent ones stay apart),
     /// and the other family's crossings at the degree. The degree is the curves' own: the kernel keeps it for polynomial
-    /// curves (kernel decision 95901) and raises it to three times for a network with a rational curve, which this doesn't
+    /// curves (kernel decision 3526) and raises it to three times for a network with a rational curve, which this doesn't
     /// assume; the count after building catches what this misses (NBT review).
     /// </summary>
     private static (long Across, long Along, int Degree) Estimate(List<Strand> sections, List<Strand> rails)
@@ -562,7 +562,7 @@ internal static partial class NetworkBuilder
 
     /// <summary>
     /// The closed curves of a family, each against the first, refused where its seam (where it starts and ends) isn't in the
-    /// same place across the other family: on the same curve of it, or between the same two (decision 93402). A surface
+    /// same place across the other family: on the same curve of it, or between the same two (decision 3523). A surface
     /// closed round them has its seam along one line across; a closed curve starting elsewhere would twist the surface
     /// round onto itself, which the kernel either can't order or builds pinched.
     /// </summary>
@@ -613,7 +613,7 @@ internal static partial class NetworkBuilder
 
     /// <summary>
     /// Every pair of one family (two sections, or two rails) that meets anywhere but at an end of both, an error each
-    /// (decision 92910). Curves of one family lie side by side across the surface, so where two of them touch, the
+    /// (decision 3538). Curves of one family lie side by side across the surface, so where two of them touch, the
     /// surface between them pinches to a point there and, past it, comes back the other way: a bow-tie, or a sheet passing
     /// through another. Where they meet at their ends (a tip, a pole every rail runs into), the surface's side collapses
     /// there, which a surface may do.
@@ -622,7 +622,7 @@ internal static partial class NetworkBuilder
                                        List<Tip> tips, CancellationToken token)
     {
         // Where every curve across is closed, one pair of this family may be the same curve at their seam: the first
-        // and the last, closing the surface round (decision 92913)
+        // and the last, closing the surface round (decision 3541)
         bool closedAcross = across.All(c => c.ClosedWithin(tolerance));
         bool seamTaken = false;
         for (int a = 0; a < family.Count; a++)
@@ -849,16 +849,16 @@ internal static partial class NetworkBuilder
     private sealed record Measured(double Deviation, (Strand Strand, Point3D At) Worst, Dictionary<Strand, NetworkCurveReport> Curves,
                                    double[] U, double[] V, int[] RailAtU, int[] SectionAtV, double Scale)
     {
-        /// <summary>The deviation as stated: what was found raised by its rounding (decision 98701), which every judgment
+        /// <summary>The deviation as stated: what was found raised by its rounding (decision 3515), which every judgment
         /// against the tolerance uses, so a result is never said within a tolerance its figure exceeds.</summary>
         public double Stated => Figure.Measured(Deviation, Scale).Value;
 
-        /// <summary>The deviation's figure: measured on every span of the curves and the surface, every peak refined (decision 98702).</summary>
+        /// <summary>The deviation's figure: measured on every span of the curves and the surface, every peak refined (decision 3516).</summary>
         public Figure Figure => Figure.Measured(Deviation, Scale);
     }
 
     /// <summary>The largest coordinate magnitude of a surface's poles and its curves' points: what a measure of it rounds
-    /// with (decision 98701).</summary>
+    /// with (decision 3515).</summary>
     private static double ScaleOf(BSplineSurface surface, IEnumerable<Strand> strands)
     {
         double most = 0;
@@ -888,7 +888,7 @@ internal static partial class NetworkBuilder
         var us = gordon.GuideParameters;
         var sectionAtV = Enumerable.Repeat(-1, vs.Length).ToArray();
         var railAtU = Enumerable.Repeat(-1, us.Length).ToArray();
-        // What the measure rounds with, and the level below which a sampled peak is rounding's and isn't refined (decision 98701)
+        // What the measure rounds with, and the level below which a sampled peak is rounding's and isn't refined (decision 3515)
         double scale = ScaleOf(surface, sections.Concat(rails));
         double floor = Figure.RoundingAllowance(0, scale);
         double[] uKnots = [.. surface.UKnots.Distinct().Order()], vKnots = [.. surface.VKnots.Distinct().Order()];
@@ -898,7 +898,7 @@ internal static partial class NetworkBuilder
             Cancellation.ThrowIfRequested(token);
             // The curve's points from the surface, marching: on every span of the curve (its measure's points, MT), and
             // where the path of its feet crosses a knot line of the surface (placed linearly between them), every
-            // local largest above the rounding allowance refined by Brent's method (decision 98702)
+            // local largest above the rounding allowance refined by Brent's method (decision 3516)
             double off = 0;
             Point3D offAt = strand.MP[0];
             var (u, v) = Seed(seeds, strand.MP[0]);
@@ -983,7 +983,7 @@ internal static partial class NetworkBuilder
                 railAtU[order] = strand.Index;
             // The surface's iso there from the curve: on every span of the surface along it, and where the curve's knots
             // fall on it (its feet's parameters), each part at the surface's points a span and the curve's, every local
-            // largest refined (decision 98702)
+            // largest refined (decision 3516)
             double isoValue = iso[order];
             var along = strand.IsSection ? ub : vb;
             var isoBreaks = new List<double>(strand.IsSection ? uKnots : vKnots);
@@ -999,7 +999,7 @@ internal static partial class NetworkBuilder
                                                                   isoSites, floor, 1e-6, 0.25);
             if (fromCurve > off)
                 (off, offAt) = (fromCurve, strand.IsSection ? surface.Evaluate(fromCurveAt, isoValue) : surface.Evaluate(isoValue, fromCurveAt));
-            // Measured (decisions 98701, 98702), raised by its rounding
+            // Measured (decisions 3515, 3516), raised by its rounding
             curves[strand] = new NetworkCurveReport(strand.Index, order, reversed, Figure.Measured(off, scale));
             if (off > largest)
                 (largest, worst) = (off, (strand, offAt));
@@ -1123,17 +1123,17 @@ internal static partial class NetworkBuilder
 
     private readonly record struct Ripple(double Ratio, double Bulge, Point3D At, int Section, int Rail, double Scale)
     {
-        /// <summary>The ratio's figure (decisions 98701, 98702): measured on every span of every cell, every peak refined,
+        /// <summary>The ratio's figure (decisions 3515, 3516): measured on every span of every cell, every peak refined,
         /// raised by its rounding.</summary>
         public Figure Figure => Figure.Measured(Ratio, Scale);
     }
 
     /// <summary>
     /// Each cell's largest distance from the Coons patch of its own four sides (the surface's isos along its curves), over
-    /// the cell's diagonal (decision 98702): sampled on every knot span of the surface inside the cell, at its degree plus
+    /// the cell's diagonal (decision 3516): sampled on every knot span of the surface inside the cell, at its degree plus
     /// two points a span each way (six at least), and every local largest refined by Brent's method in each parameter in
     /// turn. A bulge is a combination of nine of the surface's points, so it rounds by about four of a point's distances:
-    /// its rounding scale is four times the poles' magnitude, over the diagonal (decision 98701).
+    /// its rounding scale is four times the poles' magnitude, over the diagonal (decision 3515).
     /// </summary>
     private static Ripple Ripples(BSplineSurface surface, Measured measure, CancellationToken token)
     {
@@ -1188,7 +1188,7 @@ internal static partial class NetworkBuilder
     /// <summary>
     /// The surface's normal on a grid of 8 x 8 a cell: refused where it vanishes inside the surface (a pinch; only on the
     /// surface's own boundary may it vanish, at a pole, where a whole side collapses to a point), or turns more than 90°
-    /// between neighbors, a sample whose normal vanished passed over to the next (decision 92906).
+    /// between neighbors, a sample whose normal vanished passed over to the next (decision 3534).
     /// </summary>
     private static void CheckFolds(BSplineSurface surface, Measured measure) =>
         CheckFolds(surface, measure.U, measure.RailAtU, measure.V, measure.SectionAtV);
@@ -1284,9 +1284,9 @@ internal static partial class NetworkBuilder
     }
 
     /// <summary>
-    /// The kernel's proof over the whole surface (decisions 93001, 92911): refused <c>network-folds</c> where it folds or
+    /// The kernel's proof over the whole surface (decisions 3624, 3539): refused <c>network-folds</c> where it folds or
     /// crosses itself (at the point the proof confirmed), <c>network-not-proved</c> where it couldn't be proved either way;
-    /// a proof stopped by a cancel (or a time limit, decision 97501) throws as a cancellation.
+    /// a proof stopped by a cancel (or a time limit, decision 3694) throws as a cancellation.
     /// </summary>
     internal static void ProveUnfolded(BSplineSurface surface, Shape[] shapes, CancellationToken token)
     {
@@ -1297,7 +1297,7 @@ internal static partial class NetworkBuilder
     /// <summary>The proof given, as <see cref="ProveUnfolded(BSplineSurface, Shape[], CancellationToken)"/>.</summary>
     internal static void ProveUnfolded(Result<SurfaceFoldProof> proved, Shape[] shapes, CancellationToken token)
     {
-        // Stopped by the caller's cancel or time limit: a cancellation, never a refusal (decision 97501)
+        // Stopped by the caller's cancel or time limit: a cancellation, never a refusal (decision 3694)
         Cancellation.ThrowIfRequested(token);
         if (!proved.TryGetValue(out var proof))
             throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.NetworkNotProved, "The network surface couldn't be proved free of folds and crossings: the proof failed.").WithShapes(shapes), .. proved.Diagnostics]);

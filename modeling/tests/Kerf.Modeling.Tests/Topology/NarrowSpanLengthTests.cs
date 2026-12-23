@@ -8,7 +8,7 @@ using Kerf.Modeling;
 
 /// <summary>
 /// Lengths, and positions by length, on B-splines with spans only a few units in the last place of their knots wide
-/// (decision 92101): the reference is <see cref="ExactSpans"/>, the spline's spans extracted as Bézier arcs in exact rationals.
+/// (decision 3685): the reference is <see cref="ExactSpans"/>, the spline's spans extracted as Bézier arcs in exact rationals.
 /// </summary>
 public class NarrowSpanLengthTests(Xunit.Abstractions.ITestOutputHelper output)
 {

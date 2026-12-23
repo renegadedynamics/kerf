@@ -7,7 +7,7 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.PublicApi.Tests;
 
-/// <summary>A STEP write keeps every loose point, however deep (GitHub issue 129, decision 83501).</summary>
+/// <summary>A STEP write keeps every loose point, however deep (GitHub issue 129, decision 3674).</summary>
 public class StepNestedPointTests
 {
     private static Shape Point(double x) => ShapeFactory.VertexAt(new Point3D(x, 3, 0));

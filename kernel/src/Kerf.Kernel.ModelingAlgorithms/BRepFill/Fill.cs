@@ -1029,7 +1029,7 @@ internal static class Fill
             if (!Tool.Degenerated(Ecur))
             {
                 EdgeCurveAdaptor ecur = new(Ecur);
-                // Kerf (decision 83403): a spline smooth at its knots is one interval of CN to AbscissaPoint, whose length of
+                // Kerf (decision 3510): a spline smooth at its knots is one interval of CN to AbscissaPoint, whose length of
                 // it whole and of its two halves then differ, and a loft cuts its sections by these lengths
                 acr[nbEdges] += ecur.NbIntervals(KnotSpans.EveryKnot) > ecur.NbIntervals(Continuity.CN)
                     ? global::Kerf.Topology.CurveMeasures.Measure(ecur) : AbscissaPoint.Length(ecur);

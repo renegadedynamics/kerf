@@ -22,7 +22,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 /// </summary>
 public class ChamferMeetTests
 {
-    // The tests of what the path builds run under the default options: there is no wall-clock limit (decision 97502), and
+    // The tests of what the path builds run under the default options: there is no wall-clock limit (decision 3695), and
     // the work budget is counted, so a loaded machine (the gate's suites side by side) can't refuse a build
     private static readonly ChamferOptions NoLimit = ChamferOptions.Default;
 
@@ -479,7 +479,7 @@ public class ChamferMeetTests
     // carried on across by a length, their parameter across running 0 to 10 over a width of 0.02: the fuse's curves on them were
     // up to 0.5 off their surfaces. With that parameter by the band's width they're within 1e-5, and the loft builds as at
     // 0.05; at 0.01, where ChFi3d can't walk one stripe, that stripe takes a band of Kerf's own. Asked of the construction
-    // itself under its default work budget (decision 97504), counted, so that a loaded machine can't fail it
+    // itself under its default work budget (decision 3697), counted, so that a loaded machine can't fail it
     [Theory]
     [InlineData(0.01, 17, 740.964618)]
     [InlineData(0.0122, 18, 740.962334)]
@@ -557,7 +557,7 @@ public class ChamferMeetTests
 
     // A chamfer whose construction spends its work budget stops there: the operation fails with fillet.work-limit-reached,
     // whose message names the budget and how to raise it, its values the steps taken and the budget, and ChFi3d's own
-    // failure after it (decision 97504, in place of the time limit of decisions 2180, 2185 and 3116). 2e-5 of the
+    // failure after it (decision 3697, in place of the time limit of decisions 2180, 2185 and 3116). 2e-5 of the
     // budget is two steps: counted, not timed, so it stops at the same step on any machine, however busy
     [Fact]
     public void A_chamfer_past_its_work_budget_stops_there_and_says_so()
@@ -597,7 +597,7 @@ public class ChamferMeetTests
         Assert.True(loft.Chamfer(loft.AllEdges(), 0.2, new ChamferOptions { WorkLimitScale = scale }).IsSuccess);
     }
 
-    // There is no time limit (decision 97502); the budget is 100,000 steps by default, scaled by WorkLimitScale
+    // There is no time limit (decision 3695); the budget is 100,000 steps by default, scaled by WorkLimitScale
     [Fact]
     public void There_is_no_time_limit_and_the_budget_scales()
     {
@@ -641,7 +641,7 @@ public class ChamferMeetTests
         Assert.Equal(1, looked);
     }
 
-    // A time limit set with Cancellation.Within stops a chamfer too, as the limit reached (decision 97501), never as a
+    // A time limit set with Cancellation.Within stops a chamfer too, as the limit reached (decision 3694), never as a
     // refusal: a limit of a tick has passed before it starts
     [Fact]
     public void A_time_limit_reached_in_a_chamfer_throws_it()

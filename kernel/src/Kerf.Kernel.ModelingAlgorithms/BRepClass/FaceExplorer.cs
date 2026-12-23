@@ -29,12 +29,12 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
     private const double Probing_End = 0.7;
     private const double Probing_Step = 0.2111;
 
-    // Kerf (decision 89552): a ray that meets its edge at no more than this only touches it to the intersector, whose limit is
+    // Kerf (decision 3472): a ray that meets its edge at no more than this only touches it to the intersector, whose limit is
     // 1e-8 (IntImpParGen's TOLERANCE_ANGULAIRE), and tells nothing of the point's side; where parameters are an angle and a
     // length of 1e8, every ray to an edge up the surface does
     private const double TouchingAngle = 1e-7;
 
-    // Kerf (decision 89555): where OCCT's three points of each edge leave no half-line, three more of each are aimed at, up to four
+    // Kerf (decision 3474): where OCCT's three points of each edge leave no half-line, three more of each are aimed at, up to four
     // times, each time the golden section on; and no more than so many refused, so a face of thousands of edges isn't slow
     private const double Golden = 0.6180339887498949;
     private const int MorePasses = 4, MostMore = 300;
@@ -148,7 +148,7 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
     }
 
     /// <summary>
-    /// Kerf (decisions 89552 and 89555): takes no half-line that passes a corner of the boundary, or that only touches the edge
+    /// Kerf (decisions 3472 and 3474): takes no half-line that passes a corner of the boundary, or that only touches the edge
     /// it aims at. Two pcurves need meet only within their vertex's tolerance, so a ray between their ends can miss both, or
     /// cross both where they overlap, and the point is then on the wrong side however far from the boundary it is; and by a
     /// clean corner the intersector gives an edge's end up to <see cref="ClassifierEdge.EndTolerance"/> past it. OCCT aims
@@ -160,13 +160,13 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
     internal bool AvoidCorners { get; init; }
 
     /// <summary>
-    /// Kerf (decision 89555): the half-lines were used up and none told the point's side. Only with <see cref="AvoidCorners"/>;
+    /// Kerf (decision 3474): the half-lines were used up and none told the point's side. Only with <see cref="AvoidCorners"/>;
     /// false for a face without edges to aim at, which is all inside.
     /// </summary>
     internal bool IsUndecided(bool noWires) => AvoidCorners && _raysUsedUp && (_raysLeft || !noWires);
 
     /// <summary>
-    /// Kerf (decision 89555): the point is at a corner, within the tolerance and four times the corner's margin (never over
+    /// Kerf (decision 3474): the point is at a corner, within the tolerance and four times the corner's margin (never over
     /// a hundredth of the face, whose side is then said not to be told). The few half-lines from so near can all pass the
     /// corner, and the point's side of the boundary, no further off than that, isn't told. It counts as on the boundary, and
     /// what its own distance is under the boundary's goes into the uncertainty, as for any point there.
@@ -196,7 +196,7 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
     /// <summary>Kerf: takes the corners another explorer of the same face found, so they are found once for all of its points.</summary>
     internal void ShareCorners(FaceExplorer other) => _boundary ??= other._boundary;
 
-    // Kerf (decision 89555): the end tolerance of the intersector where corners are avoided, a thousandth of
+    // Kerf (decision 3474): the end tolerance of the intersector where corners are avoided, a thousandth of
     // OCCT's 1e-5: no crossing near an edge's end is asked for, so it is only to be above the intersector's own 1e-9, and the
     // less it is the narrower the faces that can be told
     private const double EndTolerance = 1e-8;
@@ -224,7 +224,7 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
     private sealed record Rescaled(Curve2D Curve, double First, double Last);
 
     /// <summary>
-    /// Kerf (decision 89556): takes a point and tolerance of the face's parameters into the units the explorer classifies in.
+    /// Kerf (decision 3475): takes a point and tolerance of the face's parameters into the units the explorer classifies in.
     /// The intersector's tolerances are absolute, and a crossing at an angle under 1e-8 is a touch to it: on a face 1e-6 of a
     /// parameter wide or whose parameters run to a million times one another, nearly every ray meets an edge so. Where a
     /// face's parameters differ by over a hundred times, or run under 1 or over 10000, both are taken to one extent between.
@@ -405,7 +405,7 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
 
     // The face's corners. The margin is what the intersector may miss a crossing by, or give an end by past it, in each
     // parameter: twice its end tolerance, a distance in the parameters for lines and splines but a conic's own parameter,
-    // so times its speed; 50 roundings of the largest coordinate (the size rule's, decision 97801); and 300 roundings of the
+    // so times its speed; 50 roundings of the largest coordinate (the size rule's, decision 3700); and 300 roundings of the
     // curve's parameter at its speed there. The last is what math_FunctionRoots leaves unsearched: its samples are the first
     // parameter and up to 600 steps added one by one, whose rounding can leave the last short of the curve's end. On a
     // cylinder of radius 17 km cut aslant the 8 roundings it was short by were 2e-6 of length, and a ray that crossed the

@@ -228,7 +228,7 @@ public static partial class ShapeExtensions
         /// <summary>
         /// The faces of this shape an axis passes through, nearest the axis's position first, within
         /// <paramref name="tolerance"/>; null, the default, for 1e-4 or the query rule's for the shape and the axis's
-        /// position if that is more (decision 97807: 1e-9 of their size, more than 1e-4 past 100 m).
+        /// position if that is more (decision 3706: 1e-9 of their size, more than 1e-4 past 100 m).
         /// </summary>
         public ShapeList<Face> FacesIntersectedByAxis(Axis3D axis, double? tolerance = null)
         {

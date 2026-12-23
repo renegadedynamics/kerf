@@ -47,7 +47,7 @@ public class InexactFitWarningTests
         var torus = new ToroidalSurface(new CoordinateSystem(Point3D.Origin, Direction3D.UnitZ, Direction3D.UnitX), 2, 3);
         Surface surface = offset ? new OffsetSurface(torus, 0.5) : torus;
         // The offset's piece stops short of the axis: across it, its STEP isn't read back (exchange.nothing-done), as a face's
-        // wasn't. The shell here passed it with its two ends made one edge (decision 82901)
+        // wasn't. The shell here passed it with its two ends made one edge (decision 3656)
         double end = offset ? 1.5 : 2.5;
         var face = ShapeFactory.FromSurface(surface, (new Interval(0, Math.PI), new Interval(0.5, end))).Value;
         var stream = new MemoryStream();

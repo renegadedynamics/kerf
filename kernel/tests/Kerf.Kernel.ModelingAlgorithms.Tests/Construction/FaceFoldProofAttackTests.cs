@@ -1,4 +1,4 @@
-// The RND4 review's attack (decision 99002): strict CrossesItself must never say Proved of a crossing, on the new
+// The RND4 review's attack (decision 3593): strict CrossesItself must never say Proved of a crossing, on the new
 // carried path (non-periodic) or the old one (periodic).
 
 using Kerf.Construction;

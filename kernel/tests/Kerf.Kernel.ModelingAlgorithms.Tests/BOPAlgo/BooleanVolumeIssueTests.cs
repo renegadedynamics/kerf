@@ -34,7 +34,7 @@ public class BooleanVolumeIssueTests
 
     // The two depths and threads where the exact cut gives a solid inside out, which a fuzzy value puts right (decision 2103),
     // with the groove's swept faces stating OCCT's 1e-7 at up to 1.6e-5 from the true sweep, as a file may carry them. Stating
-    // their fit's error (decision 93202, placeholder) the exact cut is right (Issue_1629_the_thread_stating_its_fit_error_...)
+    // their fit's error (decision 3428) the exact cut is right (Issue_1629_the_thread_stating_its_fit_error_...)
     [Theory]
     [InlineData(8.0, 0.7, 1.65, 2.0, 20.0, 15.0, 7859.1186)]
     [InlineData(3.0, 1.25, 3.4, 4.0, 30.0, 19.0, 26295.8035)]
@@ -58,7 +58,7 @@ public class BooleanVolumeIssueTests
         Assert.Equal(part.IntegrateVolume(precise).Value, expected + common, 3);
     }
 
-    // The same threads with the groove's swept faces stating their fit's error (decision 93202, placeholder), 1.2e-5 to
+    // The same threads with the groove's swept faces stating their fit's error (decision 3428), 1.2e-5 to
     // 1.6e-5: the exact cut, unchecked, is right at once, with the volume the fuzzy retry gave, and the common is the rest
     [Theory]
     [InlineData(8.0, 0.7, 1.65, 2.0, 20.0, 15.0, 7859.1186)]
@@ -221,11 +221,11 @@ public class BooleanVolumeIssueTests
     [Fact]
     public void Issue_25983_a_fuse_a_third_short_fails_loudly()
     {
-        // The exact fuse was 32.84 for a union of 54.042 (measured along lines, decision 94003; OCCT's script has 54.0383),
+        // The exact fuse was 32.84 for a union of 54.042 (measured along lines, decision 3478; OCCT's script has 54.0383),
         // valid, inside every rule of volume, and a success: its solid builder dropped the faces of a piece whose shell didn't
-        // close, and the engine now says so (decision 94001). Made again with a fuzzy value of 6.9e-4 it was kept as 54.0294,
+        // close, and the engine now says so (decision 3476). Made again with a fuzzy value of 6.9e-4 it was kept as 54.0294,
         // 0.0126 short, a face of 2 dropped outside it (the engine's warning now), and the common made the same way, which
-        // would vouch for it, loses 12 section edges (decision 94002): so it fails, where it passed wrong
+        // would vouch for it, loses 12 section edges (decision 3477): so it fails, where it passed wrong
         (Shape a, Shape b) = Issue25983();
         Assert.Equal(new DiagnosticCode("boolean.solid-builder-failed"), a.Fuse(b, Unchecked).Error?.Code);
         Assert.False(a.Fuse(b).IsSuccess);
@@ -238,7 +238,7 @@ public class BooleanVolumeIssueTests
         // several threads, then judges them in order; what it says, and the point it names, must be what it says serially
         (Shape a, Shape b) = Issue344();
         (Shape c, Shape d) = Issue25983();
-        // #25983's fuse as made now fails in the engine, its solid builder having lost faces (decision 94001): nothing to judge
+        // #25983's fuse as made now fails in the engine, its solid builder having lost faces (decision 3476): nothing to judge
         Assert.Equal(new DiagnosticCode("boolean.solid-builder-failed"), c.Fuse(d, Unchecked).Error?.Code);
         var cases = new (BooleanKind Rule, Shape Argument, Shape Tool, Shape Result)[]
         {

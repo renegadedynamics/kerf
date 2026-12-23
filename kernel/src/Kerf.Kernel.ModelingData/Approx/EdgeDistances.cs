@@ -9,14 +9,14 @@ namespace Kerf.Engine.Approximation;
 
 /// <summary>
 /// How far an edge's 3D curve lies from its faces at the same parameter, the distance its tolerance claims (decision
-/// 98302): the figure the assurance layer reads for the edge.
+/// 3435): the figure the assurance layer reads for the edge.
 /// </summary>
 /// <param name="Edge">The edge.</param>
 /// <param name="Distance">The largest |C(t) − S(c(t))| over the edge's curves on its faces: <see cref="FigureBasis.Proved"/>
-/// at the proved bound where every curve on a face was proved within the edge's tolerance (decision 98301);
+/// at the proved bound where every curve on a face was proved within the edge's tolerance (decision 3434);
 /// <see cref="FigureBasis.AtLeast"/> at the distance proved reached where a point was proved beyond the tolerance (the
 /// tolerance understates); otherwise the tolerance itself, <see cref="FigureBasis.Measured"/>, as the operation that made
-/// the edge measured it, raised by its rounding (<see cref="Figure.Measured"/>, decision 98701).</param>
+/// the edge measured it, raised by its rounding (<see cref="Figure.Measured"/>, decision 3515).</param>
 /// <param name="Tolerance">The edge's stated tolerance.</param>
 /// <param name="Verdict">The weakest of the curves on faces' verdicts: Refuted over Unsupported over Unproved over Proved.</param>
 /// <param name="CurvesOnFaces">How many curves on faces were checked (a seam counts twice).</param>
@@ -27,7 +27,7 @@ namespace Kerf.Engine.Approximation;
 internal sealed record EdgeDistance(Edge Edge, Figure Distance, double Tolerance, CurveOnSurfaceVerdict Verdict,
                                     int CurvesOnFaces, int Pieces, string? Reason, double Witness);
 
-/// <summary>Proves edges' distances from their faces (decision 98302), computed only when asked.</summary>
+/// <summary>Proves edges' distances from their faces (decision 3435), computed only when asked.</summary>
 internal static class EdgeDistances
 {
     // The largest coordinate magnitude of the placed curve's points at its ends and middle; 0 where it can't be evaluated
@@ -72,7 +72,7 @@ internal static class EdgeDistances
         }
 
         double tolerance = Tool.Tolerance(edge);
-        // The tolerance as the operation that made the edge measured it, raised by its rounding (decision 98701): the
+        // The tolerance as the operation that made the edge measured it, raised by its rounding (decision 3515): the
         // edge's points' magnitude, at its ends and middle
         var measured = Figure.Measured(tolerance, Magnitude(curve, curvePlacement, first, last));
         if (!Tool.SameParameter(edge))
@@ -127,7 +127,7 @@ internal static class EdgeDistances
         }
 
         // Proof: CurveOnSurfaceProof.Of (Taylor models of |C(t) − S(c(t))| on every curve on a face, their rounding bounded:
-        // decisions 98301 and 3207)
+        // decisions 3434 and 3207)
         Figure distance = verdict switch
         {
             CurveOnSurfaceVerdict.Proved when count > 0 => new Figure(bound, FigureBasis.Proved),

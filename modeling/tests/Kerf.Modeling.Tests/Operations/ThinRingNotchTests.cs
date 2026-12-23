@@ -1,7 +1,7 @@
 // Lane RH1 (0.13.0): the hang SolidCore's rig found (its case 23062, repro B2). The upper half of a torus R500 r0.5, its
 // two edges rounded 0.05, less a notch of radius 0.05 cut 0.25 deep at its rim: the cut was still running at 330 s and
 // didn't hear a cancellation. The cause was the walking's step on the rim's round, a face 3,145 long and 0.08 across,
-// against the notch's cylinder (the kernel's decisions 89401 and 89402): a section 0.11 long took 1.2 million points,
+// against the notch's cylinder (the kernel's decisions 3576 and 3577): a section 0.11 long took 1.2 million points,
 // and removing its confused points one at a time took time as the square of that.
 //
 // Every volume here is held against the ring's own closed form, integrated in this file with no kernel code: the ring
@@ -212,7 +212,7 @@ public class ThinRingNotchTests
         Cut(s, new Vector3D(x, y, z), 0.5, 0.05, 0.25, 5e-3);
 
     // Never hang Swarf: the cut stops when asked. A limit of a tick has passed as its scope opens (the kernel's decision
-    // 97501), so the first check the cut reaches ends it; the checks in the loops it sat in are the kernel's tests'
+    // 3694), so the first check the cut reaches ends it; the checks in the loops it sat in are the kernel's tests'
     [Fact]
     public void The_cut_hears_a_time_limit()
     {

@@ -7,7 +7,7 @@ using Kerf.Geometry;
 using Kerf.Modeling;
 
 /// <summary>
-/// Review 1 of decision 92101's lane: periodic splines and offsets of splines with spans a few ulps wide, measured (refusing
+/// Review 1 of decision 3685's lane: periodic splines and offsets of splines with spans a few ulps wide, measured (refusing
 /// them was a false refusal), points by length on a periodic one (OCCT's search had them 2.1e-3 off), and points by length on
 /// narrow spans at large knots (Solve's absolute gate left them 0.283 off). References: <see cref="ExactSpans"/> on the
 /// spline or its non-periodic twin, and closed forms (a line spline's length and points; a convex curve's offset, L + 2π d).

@@ -77,7 +77,7 @@ internal static class KeptClassifiers
     private static readonly ConditionalWeakTable<TShape, HeldSolid> Held = new();
 
     /// <summary>
-    /// What <paramref name="solid"/> is at no placement and FORWARD (decision 82451): its box, whether its shells are closed and
+    /// What <paramref name="solid"/> is at no placement and FORWARD (decision 3471): its box, whether its shells are closed and
     /// which side of them is the region at infinity. Kept with a frozen solid's <c>TShape</c>, whatever its placement (a mirror's
     /// or a scale's too) and orientation, as it depends on neither.
     /// </summary>
@@ -138,7 +138,7 @@ internal static class KeptClassifiers
             box.Enlarge(box.GetGap() + Helicoids.MostApart);
             if (PastInfinity(box.CornerMin()) || PastInfinity(box.CornerMax()))
             {
-                return new HeldSolid(box, IsClosed: true, Containment.Unknown); // decision 97402
+                return new HeldSolid(box, IsClosed: true, Containment.Unknown); // decision 3691
             }
 
             if (FacesOutward(own, box))
@@ -322,7 +322,7 @@ internal static class KeptClassifiers
 }
 
 /// <summary>
-/// A solid as <see cref="KeptClassifiers.HeldAs"/> finds it, at no placement and FORWARD (decision 82451).
+/// A solid as <see cref="KeptClassifiers.HeldAs"/> finds it, at no placement and FORWARD (decision 3471).
 /// </summary>
 /// <param name="Box">Its box, not from its mesh; open or void where it has none.</param>
 /// <param name="IsClosed">Whether every shell that bounds it is closed.</param>

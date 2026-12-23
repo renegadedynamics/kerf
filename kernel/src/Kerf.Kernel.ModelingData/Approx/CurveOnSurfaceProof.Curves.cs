@@ -6,7 +6,7 @@ using Kerf.Geometry;
 
 namespace Kerf.Engine.Approximation;
 
-// Decision 98301: the curves' Taylor models
+// Decision 3434: the curves' Taylor models
 internal static partial class CurveOnSurfaceProof
 {
     /// <summary>A curve (3D or 2D) modelled about a parameter, over a piece or at a model of its parameter.</summary>
@@ -410,7 +410,7 @@ internal static partial class CurveOnSurfaceProof
     /// A B-spline (a Bézier with its knots), rational or not, periodic or not, by de Boor's scheme on models. A periodic
     /// one in its unperiodized form: its own flat knots (the period's, extended either side by the period as the curve
     /// stores them) and its poles read cyclically, t a whole number m of periods away by the knots moved by m·(last −
-    /// first), a real number, as intervals (decision 98301).
+    /// first), a real number, as intervals (decision 3434).
     /// </summary>
     internal sealed class SplineModel : CurveModel
     {
@@ -692,7 +692,7 @@ internal static partial class CurveOnSurfaceProof
 
     /// <summary>
     /// A B-spline's flat knots in one direction, and which of its polynomial spans a parameter can be in; a periodic
-    /// one's every whole number m of periods away, its knots moved by m·(last − first) as intervals (decision 98301).
+    /// one's every whole number m of periods away, its knots moved by m·(last − first) as intervals (decision 3434).
     /// </summary>
     internal sealed class KnotVector
     {

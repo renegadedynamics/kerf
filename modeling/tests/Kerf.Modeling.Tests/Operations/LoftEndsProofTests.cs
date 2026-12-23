@@ -272,7 +272,7 @@ public class LoftEndsProofTests
         Assert.True(start.Proved, "not proved");
         var bound = start.CurvatureFromRequestedBound!.Value.Value;
         Assert.InRange(bound, 0, 1e-6);
-        // Proved (decision 98203: the Taylor models' rounding audited); the search Measured (decision 97601)
+        // Proved (decision 3589: the Taylor models' rounding audited); the search Measured (decision 3483)
         Assert.Equal(FigureBasis.Proved, start.CurvatureFromRequestedBound!.Value.Basis);
         // Where the search was spared and the proved bound is larger, the figure is that bound, Proved (decision 3217)
         var read = start.CurvatureFromRequested!.Value;
@@ -607,7 +607,7 @@ public class LoftEndsProofTests
         // 6e-5 along it at 1e-3, 1e4 out; degree 25 by the power 21), where g = Jᵀ(Φ − S) has a near-singular Jacobian
         // within the foot's first box, so neither Narrower nor Krawczyk's test on that box places the foot. It is now
         // placed by Krawczyk's operator from a small box about the path, the rest of the first box shown to hold no zero
-        // of g (decision 3218). Built under the default work budget (decision 97503), which no machine's load changes
+        // of g (decision 3218). Built under the default work budget (decision 3696), which no machine's load changes
         Point3D Q(double x, double y, double z) => new(offset + scale * x, scale * y, scale * z);
         var face = Bunched(power, 0.37, 0, degree: degree, scale: scale, offset: offset);
         var z = lift * 1e-6 * Math.Max(1, 5 * scale);
@@ -644,7 +644,7 @@ public class LoftEndsProofTests
         var start = Proved(made.Value.Surface, made.Value.Report, [face], section, 5 * scale, exact: ClosedForm.Parabolic(Q(0, 0, 0), scale));
         // The straight section is moved to its foot: straight down by the lift
         Assert.InRange(start.SectionMoved!.Value.Value, 0.99 * z, 1.01 * z);
-        // Measured on every span, every peak refined (decision 98702): not below a dense measure, the loft's edge along the
+        // Measured on every span, every peak refined (decision 3516): not below a dense measure, the loft's edge along the
         // section at 4001 places, each place's distance from the section given (no more than its move at the same place)
         Assert.Equal(FigureBasis.Measured, start.SectionMoved!.Value.Basis);
         var given = (Shape)section;
@@ -667,7 +667,7 @@ public class LoftEndsProofTests
         var on = Made(0);
         Assert.True(on.IsSuccess, on.Error?.Message);
         Assert.Equal(0, on.Value.Report.Start!.SectionMoved?.Value);
-        // Nothing moved: an exact 0 (decision 97601)
+        // Nothing moved: an exact 0 (decision 3483)
         Assert.Equal(new Figure(0, FigureBasis.Exact), on.Value.Report.Start!.SectionMoved);
         Assert.Null(on.Value.Report.Start!.SectionMovedAt);
         var off = Made(1.5 * 5e-6);
@@ -742,7 +742,7 @@ public class LoftEndsProofTests
         // The circle's vertex lands on the rim a hair (3e-8 of a face) from a knot of it. The face that starts there started
         // with a span as thin as the hair, which turned over in it or not by the last bits of the platform's sines: at 0.4 the
         // loft was refused as folding on Linux and built on Windows, and at the other four it was refused on Windows. The
-        // breakpoint is now put at the knot (decision 99701)
+        // breakpoint is now put at the knot (decision 3460)
         var (face, tube) = PeriodicTube();
         var rim = tube.VIsoCurve(1);
         var given = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(rim).Value]).Value;
@@ -760,7 +760,7 @@ public class LoftEndsProofTests
     [InlineData(1e4)]
     public void A_seam_moved_to_a_knot_is_reported_where_the_solid_has_it(double scale)
     {
-        // Decision 99701 puts the breakpoint a hair from the spline's knot at the knot, and the report still said where the
+        // Decision 3460 puts the breakpoint a hair from the spline's knot at the knot, and the report still said where the
         // pairing had chosen it: 4.4e-5 mm from the solid's vertex at 10 mm, 0.044 mm at 1e4 mm (review 1 of the lane)
         double[] radii = [1.03, 0.95, 0.99, 1.06, 0.97, 1.02, 0.94, 1.05];
         var poles = radii.Select((r, i) => P(10 * scale * r * Math.Cos(Math.PI / 4 * i), 10 * scale * r * Math.Sin(Math.PI / 4 * i), 20 * scale)).ToArray();
@@ -830,7 +830,7 @@ public class LoftEndsProofTests
     [Fact]
     public void A_proof_past_its_work_budget_is_refused_naming_it_and_proved_within_the_default()
     {
-        // Decision 97503 (the owner, in place of 3217's time limit): the proofs' work is budgeted, counted not timed, so a
+        // Decision 3696 (the owner, in place of 3217's time limit): the proofs' work is budgeted, counted not timed, so a
         // loft whose proof would run on is refused loft-not-proved, the message naming the budget and how to raise it, the
         // same on every machine. The degree-20 face bunched by the power 13 takes its proof a few hundred milliseconds; a
         // millionth of the budget refuses it, and the default proves it

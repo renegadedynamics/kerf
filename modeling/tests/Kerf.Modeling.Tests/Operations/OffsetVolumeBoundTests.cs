@@ -1,4 +1,4 @@
-// The check a repaired offset must pass (decision 95801). Lane THK found it: seven ellipses lofted to square ends with the
+// The check a repaired offset must pass (decision 3557). Lane THK found it: seven ellipses lofted to square ends with the
 // side one joined B-spline face (the fixture, written as BREP), hollowed outwards by 0.3 with its top open. The kernel's shell
 // wasn't valid ("Unorientable shape") though its volume, 849.594, was the wall's; ShapeFix made of it a solid of the
 // wall's outer side, its rounded floor edge and its floor (7891.04: the loft's 7820 and more) and left the rest, the loft's

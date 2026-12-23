@@ -40,13 +40,13 @@ internal struct TaylorModel
     public double R;
 
     /// <summary>
-    /// γ_n = n·u / (1 − n·u): the relative error bound of n floating point operations in sequence. Kerf (decision 98203):
+    /// γ_n = n·u / (1 − n·u): the relative error bound of n floating point operations in sequence. Kerf (decision 3589):
     /// computed upward (ProofRounding.Gamma, an ulp outward each step), not to nearest.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static double Gamma(int n) => ProofRounding.Gamma(n);
 
-    // Kerf (decision 98203): the raise past the sum's own roundings (at most 127u of it for the sums here, each of under
+    // Kerf (decision 3589): the raise past the sum's own roundings (at most 127u of it for the sums here, each of under
     // a hundred nonnegative terms of a few products), its own product then stepped an ulp upward, so the bound never
     // rests on round to nearest
     private static double Up(double x) => ProofRounding.Up(x * Inflate);
@@ -252,7 +252,7 @@ internal struct TaylorModel
         var inverse = 1 / c0;
         y = inverse * y;
         y.R = Up(y.R + a.R * Unit * Math.Abs(inverse) + 2 * Unit * y.Magnitude());
-        // Kerf (decision 98203): q upward, 1 − q downward below
+        // Kerf (decision 3589): q upward, 1 − q downward below
         var q = ProofRounding.AddUp(y.Magnitude(), y.R);
         if (!(q < 0.9))
             return false;
@@ -275,7 +275,7 @@ internal struct TaylorModel
         series.R = Up(series.R + Gamma(2 * Order + 4) * coefficients + Up(Up(lagrange)));
         var scale = alpha == -1 ? 1 / c0 : alpha == -0.5 ? 1 / Math.Sqrt(c0) : alpha == 0.5 ? Math.Sqrt(c0) : Math.Pow(c0, alpha);
         result = scale * series;
-        // The scale's own rounding. Kerf (decision 98204): Math.Pow is taken within 4 ulps of the exact (decision 98203; measured
+        // The scale's own rounding. Kerf (decision 3590): Math.Pow is taken within 4 ulps of the exact (decision 3589; measured
         // within 0.503 ulps on .NET 10's Windows runtime, a platform outside 4 voids it), and an ulp is at most 2u of the
         // value, so 8u; 1/c0, 1/√c0 and √c0 are within 2u
         result.R = Up(result.R + 8 * Unit * Math.Abs(scale) * (series.Magnitude() + series.R));
@@ -334,7 +334,7 @@ internal struct TaylorModel
             var b0 = 0.0 + C[0];
             var slack0 = Up(R + Gamma(4 * Order + 8) * Math.Abs(b0));
             var crude0 = Up(0.0 + R + Unit * (Math.Abs(C[0]) + 0.0));
-            // Kerf (decision 98203): the ends stepped outward past their own rounding
+            // Kerf (decision 3589): the ends stepped outward past their own rounding
             return (Math.Max(ProofRounding.Down(b0 - slack0), ProofRounding.Down(C[0] - crude0)),
                     Math.Min(ProofRounding.Up(b0 + slack0), ProofRounding.Up(C[0] + crude0)));
         }
@@ -357,7 +357,7 @@ internal struct TaylorModel
         for (int j = 1; j <= Order; j++)
             spread += Math.Abs(C[j]);
         var crude = Up(spread + R + Unit * (Math.Abs(C[0]) + spread));
-        // Kerf (decision 98203): the ends stepped outward past their own rounding
+        // Kerf (decision 3589): the ends stepped outward past their own rounding
         return (Math.Max(ProofRounding.Down(lo - slack), ProofRounding.Down(C[0] - crude)),
                 Math.Min(ProofRounding.Up(hi + slack), ProofRounding.Up(C[0] + crude)));
     }

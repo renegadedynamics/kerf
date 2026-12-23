@@ -671,7 +671,7 @@ internal sealed class TranslateEdgeLoop : ImportRoot
                             _error = TranslateEdgeLoopError.TranslateEdgeLoopOther;
                             continue;
                         }
-                        // Kerf (decision 83701): a seam's two pcurves are the edge's, the Forward use's first, whichever
+                        // Kerf (decision 3639): a seam's two pcurves are the edge's, the Forward use's first, whichever
                         // use the loop is at. OCCT turned them round at the Reversed one, so the later of the two uses
                         // decided, and a seam that its loop came to Forward first was left with its sides changed over
                         else if ((!isSeam || isNative) && !forwardEdge)

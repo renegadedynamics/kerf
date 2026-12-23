@@ -18,7 +18,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// <summary>
 /// A solid whose side is one closed rational B-spline face with a seam, its surface's end rows' poles the same but their
 /// weights in another ratio (a loft joined round its loop, Kerf.Modeling's lane LOC), so the surface doesn't read closed
-/// though the face closes across its seam (decision 95501), against the same loft split into two faces.
+/// though the face closes across its seam (decision 3689), against the same loft split into two faces.
 /// </summary>
 public class ClosedSplineOffsetTests
 {

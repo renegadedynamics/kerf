@@ -31,7 +31,7 @@ namespace Kerf.Modeling;
 internal static partial class ControlledLoft
 {
     // The edges' tolerance, which every section's curve and every curve on a surface is checked to: the loft's own while one
-    // is built (ModelLoftOptions.Tolerance, or the loft rule's, decision 97806), else the rule's floor, 1e-7
+    // is built (ModelLoftOptions.Tolerance, or the loft rule's, decision 3705), else the rule's floor, 1e-7
     private static double EdgeTolerance => EdgeToleranceInForce.Value ?? LeastEdgeTolerance;
     private const double LeastEdgeTolerance = 1e-7;
     private static readonly AsyncLocal<double?> EdgeToleranceInForce = new();
@@ -710,7 +710,7 @@ internal static partial class ControlledLoft
         /// <summary>
         /// Where the loft runs through section s for a seam or connector the pairing put at a point: the breakpoint made
         /// of it, which may have been moved up to a millionth of the way round to a knot (<see cref="OntoKnot"/>) or a
-        /// hundred thousandth to a vertex. The report states this one, an end of the solid's edge (decision 99701).
+        /// hundred thousandth to a vertex. The report states this one, an end of the solid's edge (decision 3460).
         /// </summary>
         public Point3D Placed(int s, Point3D at)
         {
@@ -836,12 +836,12 @@ internal static partial class ControlledLoft
     internal static LoftedPart Build(IReadOnlyList<Shape> given, ModelLoftOptions options, IReadOnlyList<IShape>? objects = null)
     {
         var (made, report) = Toleranced(given, options, () => Netted(() => Run(given, options, false, objects)));
-        // Its report's figures are the loft's assurance (decision 98601)
+        // Its report's figures are the loft's assurance (decision 3430)
         Assured.Loft(report, options, objects);
         return new LoftedPart((Part)made, report);
     }
 
-    // The loft built with its inner fits held to its tolerance (decision 97806): the one given, or the loft rule's for the
+    // The loft built with its inner fits held to its tolerance (decision 3705): the one given, or the loft rule's for the
     // sections' size, in force on this flow while it is built, and stated in its report
     private static (ModelShape Made, LoftReport Report) Toleranced(IReadOnlyList<Shape> given, ModelLoftOptions options, Func<(ModelShape, LoftReport)> build)
     {
@@ -967,12 +967,12 @@ internal static partial class ControlledLoft
 
     // Whether a refusal of the loft is built again paired as before: a pair was matched by its smooth joins, and the loft
     // was refused as folding or unproved (decision 3376)
-    // (never one for the loft's work budget, decision 97503: it is spent, and the refusal says so as it is)
+    // (never one for the loft's work budget, decision 3696: it is spent, and the refusal says so as it is)
     private static bool FallsBack(Exception e) =>
         e is ModelingException m && SmoothJoinsMatched.Value && !BudgetSpent(e)
         && (m.Error.Code == ModelingDiagnostics.LoftNotProved || m.Error.Code == ConstructionDiagnostics.LoftFolds);
 
-    // A refusal for the loft's work budget, its proofs' budget spent (decision 97503)
+    // A refusal for the loft's work budget, its proofs' budget spent (decision 3696)
     private static bool BudgetSpent(Exception e) =>
         e is ModelingException m && m.Error.Code == ModelingDiagnostics.LoftNotProved && m.Error.TryGetValue("work-limit", out _);
 
@@ -986,7 +986,7 @@ internal static partial class ControlledLoft
         Conflicts(options);
         CenterlineConflicts(options);
         var evened = false;
-        // One budget for every proof the loft's builds run, its weight hint's trials' too (decision 97503)
+        // One budget for every proof the loft's builds run, its weight hint's trials' too (decision 3696)
         // By arc length or parameter, each face's sections' curves as made, paired by their parameters (decision 3050)
         if (options.Pairing != LoftPairing.ArcLengthThroughout)
             return Build(given, options, surface, false, ref evened, objects, budget);
@@ -1235,7 +1235,7 @@ internal static partial class ControlledLoft
                 halfway.Add(stop);
         }
         // One section and a point (or a point either side) has no pair of sections, so none of those connectors: the tags'
-        // points, the rails' crossings and the halfway stop cut its faces as marks (decision 83301). Before, a rail that met
+        // points, the rails' crossings and the halfway stop cut its faces as marks (decision 3666). Before, a rail that met
         // the section between its corners was dropped, and reported 0 from the loft
         List<Point3D>? marks = null;
         if (k == 1 && sources is not null)
@@ -1330,9 +1330,9 @@ internal static partial class ControlledLoft
                 (departure, ofHole, parts) = (d, $" round hole {loops[h].Sections[0].Hole + 1} of the first section", loops[h].Columns.Length);
         }
         // Where it is: the part of the side between two neighboring joined points, a face of its own where the loop is
-        // split, a part of one face round where it is joined (decision 94601); `face` counts those parts, from the seam
+        // split, a part of one face round where it is joined (decision 3511); `face` counts those parts, from the seam
         var between = string.Create(CultureInfo.InvariantCulture, $"Between joined points {departure.Face + 1} and {(sections[0].Open ? departure.Face + 1 : (departure.Face + 1) % parts) + 1}{ofHole}");
-        // The figure as the report states it, raised by its rounding (decision 98701), in the warnings too
+        // The figure as the report states it, raised by its rounding (decision 3515), in the warnings too
         var stated = Figure.Measured(departure.Largest, departure.Scale).Value;
         if (!throughout && departure.Largest > PairingWarning)
             WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.LoftPairingApproximate, string.Create(CultureInfo.InvariantCulture,
@@ -1696,7 +1696,7 @@ internal static partial class ControlledLoft
                 var endSize = sections[s == 0 ? 0 : k - 1].Size;
                 var far = reach.Magnitude > 10 * endSize;
                 var holds = far ? NearLimit * CurvatureTolerance : CurvatureTolerance;
-                // Judged on what the search found: the figure stated adds its rounding allowance (decision 98701), which this
+                // Judged on what the search found: the figure stated adds its rounding allowance (decision 3515), which this
                 // judgment already carries in holding a far loft to half the tolerance (decision 3271)
                 var found = bent - Figure.RoundingAllowance(0, EndCurvatureScale(sections[s == 0 ? 0 : k - 1], allColumns, at));
                 if (found <= holds)
@@ -1780,7 +1780,7 @@ internal static partial class ControlledLoft
                 // Within the loft's own tolerance along the centerline, max(5e-8 mm, 1e-9 of its size), as the rail's fit
                 // (half) and the bend's (the rest) are held (review 1, S1: an absolute 1e-7 refused fitted rails past
                 // 100 mm that met their fits' own tolerances)
-                // Measured on every span, every peak refined (decision 98702), raised by its rounding (decision 98701) and judged so
+                // Measured on every span, every peak refined (decision 3516), raised by its rounding (decision 3515) and judged so
                 var figure = Figure.Measured(RailDeviation(centerline, railsAlong[i], loops, first, count, v, size), RailScale(railsAlong[i].Rail, loops));
                 var deviation = figure.Value;
                 if (!(deviation <= centerline.Tolerance))
@@ -1803,8 +1803,8 @@ internal static partial class ControlledLoft
             Seams = [.. Enumerable.Range(0, count).Select(s => IsTip(s) ? centers[s] : loops[0].Placed(s - first, sections[s - first].AtFraction(0, pairing)))],
             Connectors = [.. c.Connectors.Select(loops[0].Placed).Select(x => first == 0 ? x : x with { Section = x.Section + first })],
             Twists = [.. twists],
-            // Measured (decision 98702): on every span of the sections' curves across each face and at 64 even places,
-            // every peak refined; raised by its rounding (decision 98701)
+            // Measured (decision 3516): on every span of the sections' curves across each face and at 64 even places,
+            // every peak refined; raised by its rounding (decision 3515)
             PairingDeviation = Figure.Measured(departure.Largest, departure.Scale),
             Start = startReport,
             End = endReport,
@@ -1831,9 +1831,9 @@ internal static partial class ControlledLoft
         var (poles, du, dv) = (0, 0, 0);
         foreach (var (loop, l) in loops.Select((x, i) => (x, i)))
         {
-            // A joined loop's columns share their breakpoints' poles (decision 94601), and each shared breakpoint's knot is
+            // A joined loop's columns share their breakpoints' poles (decision 3511), and each shared breakpoint's knot is
             // taken out once: two rows of poles fewer for each breakpoint but the seam, at the one degree across; a revolved loop's surfaces are its meridians' (decision
-            // 94602), counted here as the joined surface's, an upper bound
+            // 3512), counted here as the joined surface's, an upper bound
             if (sides[l] != LoftLateralFaces.Split)
             {
                 var degree = loop.Columns.Max(x => x.Basis.Degree);
@@ -2093,7 +2093,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// What a pairing departure, a fraction of a face's width, rounds with (decision 98701): its sections' points' magnitude
+    /// What a pairing departure, a fraction of a face's width, rounds with (decision 3515): its sections' points' magnitude
     /// (their poles' along the column) over the face's width there, as a point found to rounding on a curve is off by that
     /// share of the width.
     /// </summary>
@@ -2120,7 +2120,7 @@ internal static partial class ControlledLoft
             if (even[s] && even[next])
                 continue;
             double Apart(double u) => Math.Abs(Fraction(sections, column, s, u, pairing) - Fraction(sections, column, next, u, pairing));
-            // Measured (decision 98702): at 64 even places, and on every span of the two sections' curves across the face
+            // Measured (decision 3516): at 64 even places, and on every span of the two sections' curves across the face
             // (their knots in u), each part at eight places or the degree plus two; every local largest above rounding's
             // level refined by Brent's method between its neighbors (the review found five a span understated the blob's
             // 5.08% as 4.89%)
@@ -3355,7 +3355,7 @@ internal static partial class ControlledLoft
         /// <summary>The search stopped at its work limit, so no weights are known.</summary>
         public bool Spent { get; init; }
 
-        /// <summary>The search stopped as the loft's work budget was spent (decision 97503), so no weights are known.</summary>
+        /// <summary>The search stopped as the loft's work budget was spent (decision 3696), so no weights are known.</summary>
         public bool BudgetSpent { get; init; }
     }
 
@@ -3373,7 +3373,7 @@ internal static partial class ControlledLoft
         {
             return new WeightLimits(null, null, false) { Spent = true };
         }
-        // Out of the loft's work budget in a trial build (decision 97503): the search stops, and the loft is refused for
+        // Out of the loft's work budget in a trial build (decision 3696): the search stops, and the loft is refused for
         // what was found before it, its place and kind kept, rather than for the budget
         catch (ModelingException e) when (BudgetSpent(e))
         {
@@ -3435,7 +3435,7 @@ internal static partial class ControlledLoft
         else
             advice = " Its sections may be turned too far from one another, or too far apart for its ends' conditions: connectors, more sections or a smaller twist may build it.";
         var consequence = finding.Unproved ? "so it isn't built, as its solid may be wrong" : "so its solid would be wrong";
-        // A budget spent says which and how to raise it (decision 97503)
+        // A budget spent says which and how to raise it (decision 3696)
         if (finding.Budget is { } spentBudget)
             advice = $" {char.ToUpperInvariant(spentBudget[0])}{spentBudget[1..]} before it could tell; raise ModelLoftOptions.WorkLimitScale to let it go on.{advice}";
         return Refusal(finding.Unproved ? ModelingDiagnostics.LoftNotProved : ConstructionDiagnostics.LoftFolds, $"The loft {what}, {consequence}.{advice}", [.. values],
@@ -3474,7 +3474,7 @@ internal static partial class ControlledLoft
                 turns[i] = Math.Atan2(x.Cross(y).Dot(axis), x.Dot(y));
             }
             // Partners turned about half a turn have angles either side of ±180°, whose plain mean is near 0: each is
-            // taken the way round nearest their direction's mean (decision 83303). Elsewhere the same sum
+            // taken the way round nearest their direction's mean (decision 3668). Elsewhere the same sum
             var about = Math.Atan2(turns.Sum(Math.Sin), turns.Sum(Math.Cos));
             double sum = 0;
             foreach (var turn in turns)
@@ -3627,17 +3627,17 @@ internal static partial class ControlledLoft
         if (asked is SectionCondition.Curvature)
         {
             var (largest, at, alongEdge, alongAt, proved, bound) = CurvatureFromRequested(section, faces, columns, v, band, cache, loopSection);
-            // Measured (decision 97601): searched on every span of every face, every local largest refined (decision 3271).
-            // The proved bound is Proved: the Taylor models' rounding is audited (decisions 3207 and 98203). Proof: ColumnsProved
+            // Measured (decision 3483): searched on every span of every face, every local largest refined (decision 3271).
+            // The proved bound is Proved: the Taylor models' rounding is audited (decisions 3207 and 3589). Proof: ColumnsProved
             report = report with
             {
-                // Raised by their rounding (decision 98701): a relative curvature's (EndCurvatureScale)
+                // Raised by their rounding (decision 3515): a relative curvature's (EndCurvatureScale)
                 CurvatureFromRequested = Figure.Measured(largest, EndCurvatureScale(section, columns, at)), CurvatureFromRequestedAt = at,
                 CurvatureAlongSection = Figure.Measured(alongEdge, EndCurvatureScale(section, columns, alongAt)), CurvatureAlongSectionAt = alongAt, Proved = proved,
                 CurvatureFromRequestedBound = proved ? new Figure(bound, FigureBasis.Proved) : null,
             };
             // How far the section was brought onto its faces (decision 3221): measured on every span of the fit and of the
-            // piece given, every peak refined (decision 98702), raised by its rounding (decision 98701); nothing moved is an
+            // piece given, every peak refined (decision 3516), raised by its rounding (decision 3515); nothing moved is an
             // exact 0
             report = cache.Moved.TryGetValue(section.Index, out var moved)
                 ? report with { SectionMoved = Figure.Measured(moved.Largest, moved.Scale), SectionMovedAt = moved.At }
@@ -3647,7 +3647,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// What a curvature end's relative figure found at <paramref name="at"/> rounds with (decision 98701): the loft's poles'
+    /// What a curvature end's relative figure found at <paramref name="at"/> rounds with (decision 3515): the loft's poles'
     /// magnitude, the section's size, and the shortest span about that place (of the section's pieces and of the loft's
     /// curves across it, a span counting where the place lies within its chord of either end: rounding of a second
     /// derivative is a span's own), with the largest degree.

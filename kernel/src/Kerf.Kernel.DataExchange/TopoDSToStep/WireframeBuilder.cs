@@ -53,7 +53,7 @@ internal sealed class WireframeBuilder : ExportRoot
 
     public void Init(in Shape aShape, ExportTool t) => Init(aShape, t, new Factors());
 
-    /// <summary>The edges of a wire that gave no curve, which the set leaves out (Kerf, decision 83501).</summary>
+    /// <summary>The edges of a wire that gave no curve, which the set leaves out (Kerf, decision 3674).</summary>
     public IReadOnlyList<Shape> Unmapped => _unmapped;
 
     private readonly List<Shape> _unmapped = [];

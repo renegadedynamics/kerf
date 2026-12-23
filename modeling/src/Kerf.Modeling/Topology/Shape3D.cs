@@ -87,7 +87,7 @@ public static partial class Shape3DExtensions
                             shapes: [edgeItems[i], references[i]]);
                 }
                 // The guide kept to the edges where the chamfer is built again along them: the tolerance given, or the
-                // chamfer rule's for these edges on this shape (decision 97810), stated
+                // chamfer rule's for these edges on this shape (decision 3709), stated
                 var kernelOptions = options ?? Kerf.Fillets.ChamferOptions.Default;
                 if (kernelOptions.Tolerance is null)
                 {
@@ -184,7 +184,7 @@ public static partial class Shape3DExtensions
             return (shape);
         }
 
-        // Some of the shape's faces moved along their normals (the kernel's OffsetFaces, decision 90704), the solid they're on
+        // Some of the shape's faces moved along their normals (the kernel's OffsetFaces, decision 3599), the solid they're on
         // moved and any other kept: its failure thrown as it is, the kernel saying why
         internal Shape FacesOffsetOrThrow(IEnumerable<Face> faces, double distance) =>
             Failures.Uncarried(() =>
@@ -362,9 +362,9 @@ public static partial class Shape3DExtensions
                     var hollowed = solids.Select(solid => (Shape)solid.Hollow(faceList.Where(f => solid.Faces().Any(o => o.IsSame(f))), thickness, tolerance, kind)).ToList();
                     return TopoUtil.MakeCompoundOf(hollowed);
                 }
-                // The coincidence tolerance (decision 97805): the one given, or the offset rule's for this thickness on this solid
+                // The coincidence tolerance (decision 3704): the one given, or the offset rule's for this thickness on this solid
                 tolerance ??= ToleranceSizes.OffsetTolerance(null, [target], thickness, "hollow");
-                // ...which the shell is checked to (decision 97811: its pipes are fitted to it, so the 1e-4 kept before isn't needed)
+                // ...which the shell is checked to (decision 3710: its pipes are fitted to it, so the 1e-4 kept before isn't needed)
                 double check = tolerance.Value;
                 var options = new OffsetOptions { Tolerance = tolerance.Value, IntersectAllFaces = true, Join = join };
                 if (target.Type != ShapeKind.Solid && solids.Count == 1)
@@ -402,7 +402,7 @@ public static partial class Shape3DExtensions
 
         /// <summary>
         /// Whether a point is inside the solid (or on its surface) within <paramref name="tolerance"/>; null, the default, for
-        /// the query rule's for the solid and the point (<see cref="ModelingTolerances.Query"/>, decision 97807): 1e-6 under
+        /// the query rule's for the solid and the point (<see cref="ModelingTolerances.Query"/>, decision 3706): 1e-6 under
         /// 1 m, 1e-9 of the size beyond.
         /// </summary>
         /// <exception cref="ModelingException">It couldn't be decided (<see cref="MeasurementDiagnostics.ClassificationUnknown"/>):
@@ -428,7 +428,7 @@ public static partial class Shape3DExtensions
             // BRepOffsetAPI_MakeThickSolid by join (the skin, the only mode it builds), with intersections, internal edges removed
             var options = new OffsetOptions
             {
-                // The coincidence tolerance (decision 97805): the one given, or the offset rule's for this thickness on this part
+                // The coincidence tolerance (decision 3704): the one given, or the offset rule's for this thickness on this part
                 Tolerance = tolerance ?? ToleranceSizes.OffsetTolerance(null, [self.AsShape()], thickness, "offset"),
                 IntersectAllFaces = true,
                 Join = join,
@@ -632,7 +632,7 @@ public static partial class Shape3DExtensions
                                            DiagnosticCode failed, string what)
     {
         double? limit = proved?.Value;
-        // The precision given, or the search rule's for the size reached (decision 97808): 1e-3 of it, at least 1e-6; with
+        // The precision given, or the search rule's for the size reached (decision 3707): 1e-3 of it, at least 1e-6; with
         // none given, as many halvings as that takes, up to 40
         var rule = ModelingTolerances.Current.Search;
         double Precision(double size) => tolerance ?? rule.Apply(size).Value;

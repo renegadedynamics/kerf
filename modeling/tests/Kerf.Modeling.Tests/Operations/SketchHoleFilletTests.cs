@@ -5,7 +5,7 @@ using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests.Operations;
 
-/// <summary>A sketch's corners round the same whichever way its loops' edges run (kernel decision 82804).</summary>
+/// <summary>A sketch's corners round the same whichever way its loops' edges run (kernel decision 3654).</summary>
 public class SketchHoleFilletTests
 {
     private const double Box = 40 * 50;

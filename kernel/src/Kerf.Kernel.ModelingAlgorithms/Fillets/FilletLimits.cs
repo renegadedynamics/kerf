@@ -818,12 +818,12 @@ internal static partial class FilletLimits
         /// <summary>Whether <see cref="PastWidth"/> is the face's own width, what fits, not the least found at the points asked.</summary>
         public bool PastExact { get; init; }
 
-        /// <summary>Whether both contacts run past their faces' ends at the same place along the edge (decision 93504, placeholder):
+        /// <summary>Whether both contacts run past their faces' ends at the same place along the edge (decision 3607):
         /// <see cref="PastWidth"/> is then the narrower face's least width there.</summary>
         public bool PastBoth { get; init; }
 
         /// <summary>Whether a contact runs past its face's end somewhere along the edge (3183's cut, whichever finds it), for the
-        /// check that the part's section beside the corner survives at the edge's ends (decision 93506, placeholder).</summary>
+        /// check that the part's section beside the corner survives at the edge's ends (decision 3609).</summary>
         public bool Past { get; init; }
 
         /// <summary>What the cut does to the volume: takes away where the corner is convex, adds where it's concave.</summary>

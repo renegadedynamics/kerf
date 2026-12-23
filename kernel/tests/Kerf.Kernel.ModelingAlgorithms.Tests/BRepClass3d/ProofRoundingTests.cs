@@ -11,7 +11,7 @@ using Xunit;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepClass3d;
 
 /// <summary>
-/// Decision 97701: the proofs' rounding bounds (<see cref="ProofRounding"/>, <see cref="Enclosure"/>, the patches'
+/// Decision 3584: the proofs' rounding bounds (<see cref="ProofRounding"/>, <see cref="Enclosure"/>, the patches'
 /// <c>Error</c>) checked against exact rational arithmetic, on the inputs a reasoned allowance misses: rational weights
 /// 1e-3 to 1e3, far from the origin, high degree, cuts outside [0, 1].
 /// </summary>
@@ -192,7 +192,7 @@ public class ProofRoundingTests(Xunit.Abstractions.ITestOutputHelper output)
 
     // A B-spline face's Bézier patches, cut by OCCT's converter, are within their bound of the exact patches, found by
     // exact knot insertion (Boehm) in homogeneous rationals: knots that aren't dyadic, weights 1e-3 to 1e3, 1e4 out
-    // Decision 97701's finding: two knots 1e-9 apart with weights 1e-3 to 1e3 (inserting one at the other's side, x near 1,
+    // Decision 3584's finding: two knots 1e-9 apart with weights 1e-3 to 1e3 (inserting one at the other's side, x near 1,
     // where 1 − x is computed from x and loses its digits) put a pole further from the exact than the reasoned allowance
     // of 1e-12 of the size reads; the rigorous bound, which counts the weights' spread, holds it
     [Theory]

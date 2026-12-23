@@ -8,7 +8,7 @@ using ShapeFactory = Kerf.Construction.ShapeFactory;
 
 namespace Kerf.Modeling.Tests.Issues;
 
-/// <summary>GitHub issue 109: solids whose openings face each other (decision 82903).</summary>
+/// <summary>GitHub issue 109: solids whose openings face each other (decision 3658).</summary>
 public class SwarfIssues2Issue109Tests
 {
     [Fact]

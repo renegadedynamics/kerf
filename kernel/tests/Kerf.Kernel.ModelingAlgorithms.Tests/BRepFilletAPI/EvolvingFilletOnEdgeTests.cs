@@ -188,7 +188,7 @@ public class EvolvingFilletOnEdgeTests
         }
 
         Assert.InRange(Rim(false).Shape().AllEdges().Max(e => Tool.Tolerance(e)), 0.01, 0.02);
-        // Its faces state their fit's error and the 1e-4 their sections were solved to (decision 93202, placeholder), so its
+        // Its faces state their fit's error and the 1e-4 their sections were solved to (decision 3428), so its
         // edges hold a little more than the approximation: still a hundredth of the gap the ends left apart cover
         Assert.True(Rim(true).Shape().AllEdges().Max(e => Tool.Tolerance(e)) < 2 * Approximation);
     }

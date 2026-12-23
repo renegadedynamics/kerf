@@ -218,7 +218,7 @@ internal static partial class ChamferMeet
     /// The chamfer built with its faces carried on until they meet, where ChFi3d's <paramref name="chamfer"/> has computed its
     /// stripes and failed at a corner, and proved; null where this doesn't apply, what it builds isn't proved, or it spent its
     /// work budget (<paramref name="spent"/>: <see cref="MostSteps"/> steps times the options'
-    /// <see cref="ChamferOptions.WorkLimitScale"/>, decision 97504) before it finished.
+    /// <see cref="ChamferOptions.WorkLimitScale"/>, decision 3697) before it finished.
     /// A solid is proved by its volume too (unit 15V); where nothing was built and a solid was refused because its volume
     /// would prove too little, <paramref name="unproved"/> says by how much (unit 15AP): more than <paramref name="share"/> (a
     /// twentieth; another only in tests) of what its chamfers take off.
@@ -266,7 +266,7 @@ internal static partial class ChamferMeet
     }
 
     /// <summary>
-    /// How many steps Kerf's own constructions of a chamfer may take (decision 97504): each look between their steps (a
+    /// How many steps Kerf's own constructions of a chamfer may take (decision 3697): each look between their steps (a
     /// stripe, a corner, a face of the fuse, a line of the volume's integral) and each of the fuse's progress reports is
     /// one. Counted, not timed, so a chamfer builds or is refused alike on every machine, however busy. The suites' 120
     /// constructions take at most 6,027 (about 10 s), so this is some sixteen times that. It bounds the construction's own
@@ -284,7 +284,7 @@ internal static partial class ChamferMeet
     internal static Action<Budget>? s_budgetTrace;
 
     /// <summary>
-    /// Runs another of Kerf's own constructions (the rolling-ball chamfer's, decision 90703) under the options' budget as
+    /// Runs another of Kerf's own constructions (the rolling-ball chamfer's, decision 3598) under the options' budget as
     /// <see cref="Build"/> runs its own: a budget joined to the token in force, counted at each of its looks
     /// (<see cref="LookAtLimit"/>). <paramref name="spent"/> where the budget stopped it, the result then default; the
     /// caller's own cancellation still throws.
@@ -336,7 +336,7 @@ internal static partial class ChamferMeet
     internal static readonly AsyncLocal<Action<Budget>?> LookForTests = new();
 
     /// <summary>
-    /// A construction's work budget (decision 97504): the steps it has taken, against its limit. Past the limit it cancels
+    /// A construction's work budget (decision 3697): the steps it has taken, against its limit. Past the limit it cancels
     /// its token, which the construction's looks and the engine's checks deep inside a step read, so it stops there.
     /// The fuse's steps are on the caller's thread, one at a time, so the count is the same on every run.
     /// </summary>
@@ -428,10 +428,10 @@ internal static partial class ChamferMeet
     private const double GuideOnEdge = 1e-3;
 
     // ChFi3d's chamfer of the same specs, its guides kept to their edges; its stripes are what's wanted, built or not. Kept to
-    // the tolerance given (ChamferOptions.Tolerance; Kerf.Modeling gives its rule's, decision 97810) or else 1e-7, as a
+    // the tolerance given (ChamferOptions.Tolerance; Kerf.Modeling gives its rule's, decision 3709) or else 1e-7, as a
     // length, first; where that fails or isn't valid (BRepCheck), kept to 1e-7 per unit of the spine's length past 1, which
     // a long spine needs (the tube a thousand times the size) and which left the tube ten times the size invalid, where the
-    // length builds it right (lane CHP's review round 2; decision 96905)
+    // length builds it right (lane CHP's review round 2; decision 3459)
     internal static MakeChamfer AlongItsEdges(Shape shape, MakeChamfer chamfer, EdgeChamfer[] specs, Face[] referenceFaces, double? guide = null)
     {
         double asked = guide ?? GuideOnEdge * chamfer.InternalBuilder()._tolapp3d;
@@ -481,7 +481,7 @@ internal static partial class ChamferMeet
     /// True if a contact of one of <paramref name="chamfer"/>'s stripes is off its spec's distance by more than twice the
     /// approximation's tolerance and its edge's (<see cref="ContactsOff"/>): what it built there, if it built, isn't the chamfer
     /// asked. Every stripe is looked at, whether ChFi3d smoothed its guide (unit 15U4) or made it C2 by moving it off its edge
-    /// as it does a rational circle's (decision 96902).
+    /// as it does a rational circle's (decision 3456).
     /// </summary>
     internal static bool OffItsEdges(Shape shape, MakeChamfer chamfer, EdgeChamfer[] specs, Face[] referenceFaces)
     {

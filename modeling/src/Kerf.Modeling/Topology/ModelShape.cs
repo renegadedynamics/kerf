@@ -37,7 +37,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     // The warnings of the step that made this object and of its inputs' steps, null where none warned (decision 3032)
     private WarningHistory? _warnings;
 
-    // How sure this object is, as the step that made it stated (decision 98601), null where no step stated anything
+    // How sure this object is, as the step that made it stated (decision 3430), null where no step stated anything
     // (ShapeAssurance.Unstated); and Verify's result, once asked, null until then (a Result<ShapeAssurance>, set once)
     private ShapeAssurance? _assurance;
     private object? _verified;
@@ -97,7 +97,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
                 own.Add(warning);
             _warnings = WarningHistory.Of(own.Raised, [.. _warnings?.Inputs ?? [], .. log.Inputs], [.. own.Met, .. log.Met]);
         }
-        // What the rest stated is the step's too (decision 98601)
+        // What the rest stated is the step's too (decision 3430)
         if (log.Stated is not null || log.AssuranceInputs.Count > 0)
             _assurance = ShapeAssurance.Constructed(_assurance, log);
         TagsAfter(log.Tagged);
@@ -133,7 +133,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     {
         if (_warnings is { } warnings)
             WarningLog.Read(warnings);
-        // What the step makes is no surer than this object (decision 98601)
+        // What the step makes is no surer than this object (decision 3430)
         WarningLog.ReadAssurance(_assurance ?? ShapeAssurance.Unstated);
         // A tagged object, or one made from tagged ones: what the step makes knows it (decision 3402)
         if (_tags is { IsBare: false } || !_tagSources.IsDefault)
@@ -166,7 +166,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     internal WarningHistory? WarningsHeld => _warnings;
 
     /// <summary>
-    /// How sure this object is, and why (decision 98601; the guide, "How sure is a result"): its class
+    /// How sure this object is, and why (decision 3430; the guide, "How sure is a result"): its class
     /// (<see cref="ShapeAssurance.Class"/>, the least sure of the step that made it and of the objects that step took in), the
     /// figures, tolerances and checks that step stated, and its inputs' assurances. What the step already computed: reading
     /// it costs nothing. <see cref="ShapeAssurance.Unstated"/> (Unverified) where no step stated anything, as for an object
@@ -194,9 +194,9 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     }
 
     /// <summary>
-    /// The independent audit of this object's assurance (decision 98601; the guide, "How sure is a result"): every figure
+    /// The independent audit of this object's assurance (decision 3430; the guide, "How sure is a result"): every figure
     /// stated about it measured again, densely and by other means (every knot span, every peak refined), and every edge's
-    /// distance from its faces proved where the proof models its curves and surfaces (decision 98301), else measured. It
+    /// distance from its faces proved where the proof models its curves and surfaces (decision 3434), else measured. It
     /// upgrades what the audit settles (an imported shape, a Boolean's section edges proved: Proved; a figure stated
     /// "at least" measured densely: Measured) and downgrades what it refutes, loudly: a figure found understated, or an
     /// edge proved further from a face than its tolerance, is the warning <see cref="ModelingDiagnostics.AssuranceUnderstated"/>
@@ -408,7 +408,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
 
     /// <summary>
     /// A copy of this object around new geometry: the same class and attributes, without a history. Its assurance is kept
-    /// only where <paramref name="rigid"/> says the geometry is this object's moved rigidly or scaled (decision 98601);
+    /// only where <paramref name="rigid"/> says the geometry is this object's moved rigidly or scaled (decision 3430);
     /// otherwise the step making it says what it is.
     /// </summary>
     internal ModelShape Rewrapped(Shape shape, bool rigid = false)
@@ -429,7 +429,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// <summary>Notes, as an object made from nothing (a primitive) is constructed, that everything in it is new.</summary>
     private protected void MadeFromNothing()
     {
-        // A primitive of lines, planes, conics and quadrics, or of the poles given, is exact by representation (decision 98601)
+        // A primitive of lines, planes, conics and quadrics, or of the poles given, is exact by representation (decision 3430)
         if (ShapeAssurance.IsExactPrimitive(GetType()))
             _assurance = ShapeAssurance.ExactPrimitive();
         History = new ModelHistory();
@@ -527,7 +527,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         // A record that doesn't say what became of every part of what the step was given would credit the rest, rebuilt
         // unnamed, to the step: unknown instead, said by FacesMadeBy (the operations that keep what they were given guard
         // their records more closely: KeepsAllOf)
-        // Each shape's tracked sub-shapes, explored once for the questions below (decision 94102)
+        // Each shape's tracked sub-shapes, explored once for the questions below (decision 3566)
         var tracked = new ModelHistory.TrackedMemo();
         if (rule != CreditRule.ConsumeAll && record.Unaccounted(inputs.Select(i => i._shape), made._shape, tracked).Count > 0)
             return Lineage.AllUnknown(step, ancestors, gaps, made._shape);
@@ -1663,7 +1663,7 @@ public class Assembly : ModelShape
 
     /// <summary>A copy of this assembly with other children, rebuilt from them at this assembly's placement.</summary>
     /// <remarks>An assembly of wires alone can have a placement that mirrors. Given a child with faces, which can't be placed
-    /// so (kernel decision 82904), its copy has the children mirrored, each at its place, and no placement of its own.</remarks>
+    /// so (kernel decision 3659), its copy has the children mirrored, each at its place, and no placement of its own.</remarks>
     public Assembly WithChildren(IEnumerable<ModelShape> children)
     {
         var list = children.ToList();
@@ -1713,7 +1713,7 @@ public class Assembly : ModelShape
     /// <summary>
     /// Whether any parts of this assembly overlap: each pair, at their global placements, is checked for a common volume
     /// greater than <paramref name="tolerance"/> (mm³; null, the default, for 1e-5 or the query rule's for the pair's
-    /// smaller volume if that is more, decision 97807: 1e-9 of it, more than 1e-5 past 1e4 mm³). Returns the first such
+    /// smaller volume if that is more, decision 3706: 1e-9 of it, more than 1e-5 past 1e4 mm³). Returns the first such
     /// pair and the volume they share.
     /// </summary>
     public (bool Intersect, (ModelShape? A, ModelShape? B) Shapes, double Volume) FindIntersectingChildren(bool includeParent = false, double? tolerance = null)

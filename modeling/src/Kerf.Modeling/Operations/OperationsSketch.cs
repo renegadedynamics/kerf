@@ -311,7 +311,7 @@ public static partial class Operations
     /// </summary>
     /// <param name="curves">The edges, wires or curve objects; empty ones are left out.</param>
     /// <param name="tolerance">How far apart two ends may be and still join; null, the default, for the query rule's for the
-    /// curves together (<see cref="ModelingTolerances.Query"/>, decision 97807): 1e-6 under 1 m, 1e-9 of their size beyond
+    /// curves together (<see cref="ModelingTolerances.Query"/>, decision 3706): 1e-6 under 1 m, 1e-9 of their size beyond
     /// (1e-9 absolute before 0.13).</param>
     /// <returns>The wires, or the kernel's failure. With warnings: <see cref="ModelingDiagnostics.EdgesRepeated"/> where an edge
     /// lies along another given, and <see cref="ModelingDiagnostics.EdgesBranch"/> where more than two end at a point.</returns>
@@ -424,7 +424,7 @@ public static partial class Operations
         // One closed wire of them all is the face, as it always was; otherwise the loop among them, if there is one, so
         // that what's left out is said whatever the order (unit 16F)
         // A closed edge chained with others (the same circle given twice, or two circles meeting at their seams) isn't one
-        // loop: the wire passes its seam twice. Such a wire goes to LoopAmong, which drops the duplicate (decision 92204)
+        // loop: the wire passes its seam twice. Such a wire goes to LoopAmong, which drops the duplicate (decision 3562)
         var loop = wires.Count == 1 && wires[0].IsClosed && !HoldsClosedEdgeAmongOthers(wires[0]) ? wires[0] : LoopAmong(outerEdges) ?? wires[0];
         if (!loop.IsClosed)
             throw Failures.Expected(ModelingDiagnostics.LoopNotClosed,
@@ -516,7 +516,7 @@ public static partial class Operations
         if (closed.Count == 0)
             return CycleAmong(ends.Select(e => (e.Edge, e.Start, e.End)).ToList());
         // A closed edge is a loop by itself: chained with another (two circles meeting at their seams) the wire passes the
-        // seam twice, so the loop is the closed edge alone, and the other is said to be left out (decision 92204)
+        // seam twice, so the loop is the closed edge alone, and the other is said to be left out (decision 3562)
         if (HoldsClosedEdgeAmongOthers(closed[0]))
             return OneD.EdgesToWires([ends.First(e => ClosesOnItself(e.Edge)).Edge], 1e-9)[0];
         return closed[0];
@@ -528,7 +528,7 @@ public static partial class Operations
     // A closed wire of edges that form a cycle when chaining them end to end didn't close (an arc, its diameter and the
     // other half of its circle: the chain runs arc, diameter, other half and stays open, though arc and diameter close),
     // or null if they form none. The edges' ends are grouped into points, and a walk finds a cycle among them (decision
-    // 92204): so the loop is found, and the edge it leaves out is said to be left out rather than the loop not closed
+    // 3562): so the loop is found, and the edge it leaves out is said to be left out rather than the loop not closed
     private static Wire? CycleAmong(List<(Edge Edge, Point3D Start, Point3D End)> edges)
     {
         if (edges.Count < 2)
@@ -617,7 +617,7 @@ public static partial class Operations
         $"({Formatting.Component(p.X, null)}, {Formatting.Component(p.Y, null)}, {Formatting.Component(p.Z, null)})";
 
     // Whether two edges run between the same ends (either way) along the same carrier: each lies on the other (decision
-    // 92206). Both ways, as an edge can lie on part of a longer one between the same ends (a full circle and an arc that
+    // 3564). Both ways, as an edge can lie on part of a longer one between the same ends (a full circle and an arc that
     // starts and ends at its seam); each way is a few comparisons
     private static bool Coincident(Edge a, Edge b)
     {
@@ -643,10 +643,10 @@ public static partial class Operations
         return leftOut;
     }
 
-    // Whether an edge lies on another: on its carrier, within its range (decision 92206)
+    // Whether an edge lies on another: on its carrier, within its range (decision 3564)
     private static bool EdgeLiesOn(Edge edge, Edge on) => OnSameCurve(edge, on) || LiesAlong(edge, [on]);
 
-    // Whether an edge lies along some edges: they are on its carrier, and their ranges on it cover its own (decision 92206).
+    // Whether an edge lies along some edges: they are on its carrier, and their ranges on it cover its own (decision 3564).
     // Lying along lets an edge be dropped without a word, so it is decided exactly, never by sampling: the same line, the
     // same circle or ellipse, or the same spline definition (or the very same curve object); anything else isn't lying
     // along, however close, and is said to be left out
@@ -666,7 +666,7 @@ public static partial class Operations
         return spans.Count > 0 && carrier.CoveredBy(spans);
     }
 
-    // The curve an edge runs along, compared exactly with another edge's (decision 92206): a line (a line, or a spline of
+    // The curve an edge runs along, compared exactly with another edge's (decision 3564): a line (a line, or a spline of
     // degree 1 with two poles), a circle, an ellipse, a spline (B-spline or Bezier) by its definition, or any other curve by
     // its object alone. Each kind is compared only with its own kind, within the tolerance; another edge on the same carrier
     // gives its span in this edge's parameter on it (for a line, the distance along it), and the edge lies along those
@@ -962,7 +962,7 @@ public static partial class Operations
             : $"the first from {Point(first.PositionAt(0))} to {Point(first.PositionAt(1))}";
         var count = leftOut.Count == 1 ? $"1 of the {given} edges given isn't" : $"{leftOut.Count} of the {given} edges given aren't";
         // An edge between the same ends as one of the loop's: a copy defined another way (a refit, a spline for a line) or a
-        // near miss, which isn't shown to lie on it (decision 92206). Asked only on failure, and only of the ends
+        // near miss, which isn't shown to lie on it (decision 3564). Asked only on failure, and only of the ends
         var twin = face.Edges().Where(b => SameEnds(first, b)).Cast<Edge?>().FirstOrDefault();
         var alike = twin is not { } like ? "" : $" It runs between the same ends as the loop's edge from {Point(like.PositionAt(0))} to "
             + $"{Point(like.PositionAt(1))}, but isn't the same line, circle, ellipse or spline definition, so it can't be shown "

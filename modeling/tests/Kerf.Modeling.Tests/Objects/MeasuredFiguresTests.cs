@@ -1,4 +1,4 @@
-// Figures raised from AtLeast to Measured (decision 98702), each against an independent dense measure written here, knowing
+// Figures raised from AtLeast to Measured (decision 3516), each against an independent dense measure written here, knowing
 // nothing of how the producer samples: evenly at tens of thousands of places, every local largest then refined by golden
 // section between its neighbors. The figure must not be below it. The cases are the attack ledger's: a narrow tooth of
 // short spans between even samples, far from the origin (1e6), tiny (1e-3) and huge (1e5) parts, and tolerances at the edge
@@ -500,7 +500,7 @@ public class MeasuredFiguresTests(ITestOutputHelper output)
     [InlineData(1e6)]
     public void Rounding_between_two_breaks_that_are_one_knot_is_not_stated_as_rise(double reach)
     {
-        // Decision 99704: a smooth measure of 2.45e-8 mm at most whose values round as distances between points `reach` out do,
+        // Decision 3463: a smooth measure of 2.45e-8 mm at most whose values round as distances between points `reach` out do,
         // with a break found twice, 1e-16 to 1e-13 apart. The rounding over that gap is no slope the peak could rise by
         double allowance = Figure.RoundingAllowance(0, reach), most = double.NegativeInfinity, least = double.PositiveInfinity;
         foreach (double gap in new[] { 1.2e-16, 1e-15, 1e-14, 1e-13 })
@@ -528,7 +528,7 @@ public class MeasuredFiguresTests(ITestOutputHelper output)
     [InlineData(0.0, 1e-3)]
     public void A_peak_on_spans_narrower_than_the_least_step_is_stated_no_lower_than_its_top(double from, double span)
     {
-        // Review 1 of decision 99704: on spans no wider than a few of Brent's least steps he takes none or few, and the
+        // Review 1 of decision 3463: on spans no wider than a few of Brent's least steps he takes none or few, and the
         // figure is the samples' largest plus their slope over the bracket. A slope over the least step at least, whatever
         // the bracket, fell up to 4 % short of the top
         double start = from + 0.4321, smooth = 0, kink = 0;
@@ -595,7 +595,7 @@ public class MeasuredFiguresTests(ITestOutputHelper output)
     private static readonly (string File, string Contains, string Why)[] Allowed =
     [
         ("KeptVolumes.cs", "new Figure(volume, EdgeStrips.MayNeedClosing", "KeptVolumes' own private record named Figure (a volume and a flag), not Kerf.Figure"),
-        ("CurveTracer.cs", "figure = figure with { Value = settled };", "a section's figure raised to the floor Newton's method settles to, never lowered (decision 98704)"),
+        ("CurveTracer.cs", "figure = figure with { Value = settled };", "a section's figure raised to the floor Newton's method settles to, never lowered (decision 3518)"),
         ("Assurance.cs", "t with { Value = t.Value * factor }", "an applied tolerance (not a figure) scaled with its shape"),
         ("Assurance.cs", "f.Deviation with { Value = f.Deviation.Value * factor }", "a face figure scaled with its shape by a uniform scale: its allowance scales with its coordinates"),
     ];

@@ -592,11 +592,11 @@ internal class ExtCS
         p2 = _pOnS.Value(n);
     }
 
-    // Kerf (decision 96201): the indices of the extrema the sampled search added after OCCT's (GenExtCS.RecoverNearest)
+    // Kerf (decision 3495): the indices of the extrema the sampled search added after OCCT's (GenExtCS.RecoverNearest)
     private readonly List<int> _added = [];
 
     /// <summary>
-    /// Kerf (decision 96201): whether the Nth extremum is one the sampled search added after OCCT's, nearer than all of
+    /// Kerf (decision 3495): whether the Nth extremum is one the sampled search added after OCCT's, nearer than all of
     /// them; for a caller that reads the extrema only to pick a point of a contact it already has (EdgeFace.CheckTouch).
     /// </summary>
     internal bool IsAdded(int n) => _added.Contains(n);

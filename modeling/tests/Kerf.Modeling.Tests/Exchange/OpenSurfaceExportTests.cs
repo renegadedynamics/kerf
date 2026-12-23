@@ -1,6 +1,6 @@
 // An open surface written to STL, 3MF and glTF (issue 120): nothing said that it has no inside to print, and glTF's viewers
 // draw it from one side only. STL and 3MF warn, naming the part, and glTF gives such faces a material drawn from both sides
-// (decision 83305); closed solids are written and said as before.
+// (decision 3670); closed solids are written and said as before.
 using System.Text.Json;
 using Kerf.Construction;
 using Kerf.Exchange;

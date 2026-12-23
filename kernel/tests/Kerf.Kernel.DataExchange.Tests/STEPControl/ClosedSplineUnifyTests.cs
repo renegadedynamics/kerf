@@ -21,7 +21,7 @@ namespace Kerf.Kernel.DataExchange.Tests.STEPControl;
 /// <summary>
 /// Faces on a closed B-spline surface that can't be made periodic (its end rows' weights in another ratio: a loft joined
 /// round its loop, a circle reparametrised) are merged by UnifySameDomain into one face with its seam kept (lane USD,
-/// decision 96501). Lane STX had made such a merge loud (decision 95702); the simplified fuse of a joined loft's two
+/// decision 3718). Lane STX had made such a merge loud (decision 3646); the simplified fuse of a joined loft's two
 /// halves is now the loft. Shapes are the THK lofts and exact tori, spheres and tubes built on rational circles whose
 /// weights are scaled by c^i: a rational Bézier span reparametrised (each quarter of the circle stays the same quarter),
 /// so the shape is exactly the torus, sphere or tube whatever c, and its volume has a closed form, while its end weights
@@ -350,7 +350,7 @@ public class ClosedSplineUnifyTests
             Shape fused = CutAndFused(tube, box);
             // to 1e-8: at c = 0.7 the cap circles glued from their halves (ConcatC1, as on the base) are curves up to
             // 0.092 off, their tolerance raised to cover (decision 2654), so the volume can't be confirmed to 1e-10
-            // across them; the faces are exact and the volume is the closed form within 1.4e-9 (decision 96501)
+            // across them; the faces are exact and the volume is the closed form within 1.4e-9 (decision 3718)
             Assert.Equal(TubeVolume, Volume(fused, 1e-8), 1e-8 * TubeVolume);
             Assert.Equal(3, Faces(fused).Count);
         }
@@ -397,7 +397,7 @@ public class ClosedSplineUnifyTests
         }
     }
 
-    // ---- fillets on the tube's cap edges (lane FIN, decision 97301): a corner filling OCCT made, kept with no finite bound on
+    // ---- fillets on the tube's cap edges (lane FIN, decision 3485): a corner filling OCCT made, kept with no finite bound on
     // its distance from its edges, gave the warning an infinite figure, and the fillet threw where it must return a result
 
     private static List<Edge> CapEdges(Shape solid, bool both) =>

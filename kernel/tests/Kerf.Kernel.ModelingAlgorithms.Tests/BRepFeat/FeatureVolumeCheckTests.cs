@@ -477,7 +477,7 @@ public class FeatureVolumeCheckTests
                 rings.Add(ShapeFactory.FromEdges([ShapeFactory.Circle(new Circle3D(new Frame3D(new Point3D(Math.Sin(i * 1.3) * 2, Math.Cos(i * 0.7), i * 20.0 / (sections - 1)),
                     Direction3D.UnitZ), i == 0 ? 10 : 7 + 3 * Math.Abs(Math.Sin(i * 0.9)))).Value]).Value);
             }
-            // Unchecked through 12 rings (decision 93802): that loft overshoots below its first ring and back through its
+            // Unchecked through 12 rings (decision 3648): that loft overshoots below its first ring and back through its
             // cap, which the loft now refuses; the splits here are what is tested
             Shape loft = Sweeps.Loft(rings, new LoftOptions { CheckResult = sections < 12 }).Value.Shape;
             Face cap = loft.AllFaces().First(f => f.Bounds().Value.Size.Z < 1e-6 && f.Bounds().Value.Maximum.Z < 1e-6);
@@ -501,7 +501,7 @@ public class FeatureVolumeCheckTests
                 rings.Add(ShapeFactory.FromEdges([ShapeFactory.Circle(new Circle3D(new Frame3D(new Point3D(Math.Sin(i * 1.3) * 2, Math.Cos(i * 0.7), i * 20.0 / 11),
                     Direction3D.UnitZ), i == 0 ? 10 : 7 + 3 * Math.Abs(Math.Sin(i * 0.9)))).Value]).Value);
             }
-            // Unchecked (decision 93802), as above
+            // Unchecked (decision 3648), as above
             Shape loft = Sweeps.Loft(rings, new LoftOptions { CheckResult = false }).Value.Shape;
             Face cap = loft.AllFaces().First(f => f.Bounds().Value.Size.Z < 1e-6 && f.Bounds().Value.Maximum.Z < 1e-6);
             Shape halves = loft.SplitFaces([(cap, (Shape)ShapeFactory.Line(new Point3D(-10, 0, 0), new Point3D(10, 0, 0)).Value)]).Value.Shape;

@@ -338,7 +338,7 @@ public class GeomFill_GordonTests
     [Fact]
     public void Interpolating_unit_weights_gives_one_only_within_rounding()
     {
-        // The cause of decision 95901: native skins polynomial curves with their unit weights, and interpolating 1s at six
+        // The cause of decision 3526: native skins polynomial curves with their unit weights, and interpolating 1s at six
         // uniform parameters gives weights up to some 4e-16 from 1, which Geom_BSplineSurface's one-ulp test calls rational
         double[] aParams = [0.0, 0.2, 0.4, 0.6, 0.8, 1.0];
         NCollection_Array1<double> aFlat = InterpolationFlatKnots(aParams, out int aDegree);
@@ -366,7 +366,7 @@ public class GeomFill_GordonTests
     [InlineData(7, 3)]
     public void A_network_of_polynomial_curves_is_polynomial_at_their_degree(int theNbProfiles, int theNbGuides)
     {
-        // Decision 95901: lines of the saddle z = x y, profiles at y = v_i and guides at x = u_j, unevenly spaced. Native
+        // Decision 3526: lines of the saddle z = x y, profiles at y = v_i and guides at x = u_j, unevenly spaced. Native
         // built the 6 x 6 network rational of degree 9 (24 x 24 poles); the port keeps degree 3 (6 x 6 poles), polynomial,
         // and the surface is the saddle itself, measured here against z = x y
         double[] aV = [.. Enumerable.Range(0, theNbProfiles).Select(i => Math.Pow((double)i / (theNbProfiles - 1), 1.3))];

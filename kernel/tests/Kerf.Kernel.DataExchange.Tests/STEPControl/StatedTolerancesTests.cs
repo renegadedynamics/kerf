@@ -13,7 +13,7 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.DataExchange.Tests.STEPControl;
 
 /// <summary>
-/// Decision 98102: a read checks the tolerances its edges state against the every-span measure of their curves' distance,
+/// Decision 3628: a read checks the tolerances its edges state against the every-span measure of their curves' distance,
 /// raises those it understates within the read's largest tolerance, and says so (<c>exchange.tolerance-raised</c>), or
 /// says it can't (<c>exchange.tolerance-understated</c>).
 /// </summary>
@@ -158,7 +158,7 @@ public class StatedTolerancesTests(ITestOutputHelper output)
         }
     }
 
-    // Review of SFX (finding 3, decision 98104): an edge of a face left not SameParameter (the healing's stray bound, or a
+    // Review of SFX (finding 3, decision 3630): an edge of a face left not SameParameter (the healing's stray bound, or a
     // read with Heal off) states a tolerance that is no figure for its curves: listed with its measure at the same
     // parameter and its face, never raised; flagged SameParameter at a tolerance covering it, the same curve isn't listed
     [Theory]
@@ -225,7 +225,7 @@ public class StatedTolerancesTests(ITestOutputHelper output)
         return (face, edge);
     }
 
-    // Review of HMV round 3 (decision 99801): an edge whose curve on a face crosses more knot lines than are measured
+    // Review of HMV round 3 (decision 3496): an edge whose curve on a face crosses more knot lines than are measured
     // (1,000 lines, 20,000 turns) is said to be so, not to have a point that couldn't be evaluated; and where the healing
     // ran, the warning for edges left not SameParameter doesn't say such an edge strayed ten times its size
     [Theory]
@@ -282,7 +282,7 @@ public class StatedTolerancesTests(ITestOutputHelper output)
         Assert.True(warning.TryGetValue("largest", out double largest) && largest > 49);
     }
 
-    // Review of SFX (finding 4, decision 98104): an edge with no curve on a face that isn't a plane is listed (a read with
+    // Review of SFX (finding 4, decision 3630): an edge with no curve on a face that isn't a plane is listed (a read with
     // Heal off of a file giving only 3D curves); the same edge on a plane, which needs no stored curve, isn't
     [Theory]
     [InlineData(true)]
@@ -439,7 +439,7 @@ public class StatedTolerancesTests(ITestOutputHelper output)
         static List<double> Tolerances(Shape s) => [.. s.AllEdges().Select(e => Tool.Tolerance(e))];
     }
 
-    // With the healing on (decision 98101), the file whose edges the base read stated furthest under (trj4_s1-ug-214: ten
+    // With the healing on (decision 3627), the file whose edges the base read stated furthest under (trj4_s1-ug-214: ten
     // edges at 1e-7 lying 0.315 off) reads with every edge's tolerance covering its measure, and nothing to raise
     [Fact]
     public void A_healed_corpus_file_states_its_tolerances_honestly()
@@ -455,7 +455,7 @@ public class StatedTolerancesTests(ITestOutputHelper output)
         Assert.Equal(0, Understated(read.Value.ToShape().Value));
     }
 
-    // Lane HMV (decision 99801): bug33261 read with its healing stated one edge (on a surface of extrusion, its 3D curve a
+    // Lane HMV (decision 3496): bug33261 read with its healing stated one edge (on a surface of extrusion, its 3D curve a
     // cubic with knots at 0.25005 and 0.50009) at ShapeAnalysis's 23-point figure, 4.69383e-6, at least the every-span
     // measure then (4.69377e-6) but under the dense one, 4.69398e-6: the measure's refinement stopped at a knot line's
     // pair of samples. It states at least the dense figure now, and so does every edge on that edge's faces
@@ -649,7 +649,7 @@ public class StatedTolerancesTests(ITestOutputHelper output)
         return face;
     }
 
-    // Review 4 of lane HMV (decision 99803): far from the origin the bound a piece is proved by stands over the distance
+    // Review 4 of lane HMV (decision 3498): far from the origin the bound a piece is proved by stands over the distance
     // there by the rounding of the points, 5e-14 of the coordinates, and the measure stated it on an edge with more than
     // four such pieces: 4.9e-7 over at 1e7, 4.8e-8 at 1e6, 4.9e-9 at 1e5. Written to STEP and read back, healing and
     // check on, each edge states its distance from its face as an independent dense measure finds it (the read's own

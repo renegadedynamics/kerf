@@ -1305,7 +1305,7 @@ internal class BeanFaceIntersector
     // up takes 0.1 to 0.3 s and finds the same (occt-issues.md, unit 15Y). Since unit 15Y2 such an edge lists no pairs
     // where the samples can be told apart along their own directions (decision 2282), and the corpus's Booleans reach 729,
     // at the apex of a patch; the limit is for what that bound doesn't speak for, an offset or a periodic surface or a
-    // rational curve (a rational B-spline surface is bounded by its poles since decision 95301).
+    // rational curve (a rational B-spline surface is bounded by its poles since decision 3433).
     private const int MostLocalizedPairs = 2000;
 
     private bool LocalizeSolutions(in CurveRangeSample curveRange,

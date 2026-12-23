@@ -144,7 +144,7 @@ public class DrawStepCafCorpusTests(ITestOutputHelper output) : ICorpusTest
     // FAILED 8, attributed; with unit 8W's commands (exec, ReadFile, WriteFile, xnorm) and Tcl's encodings 1003
     // gained: OK 264, BAD 76, SKIPPED 660, FAILED 3, attributed; with the healing at poles of decisions 2424 and 2425
     // de/step_2/T9 reads upstream's newer reference (OK by an intended difference, as U8 is): OK 265, BAD 75; with the
-    // healing's honest statement of SameParameter (decision 98101) 84 cases differ from their references only in the
+    // healing's honest statement of SameParameter (decision 3627) 84 cases differ from their references only in the
     // tolerances read (OK, or BAD where their scripts' TODOs still find OCCT's problem), V1, V2, V4 and W7 among them no
     // longer meet their TODO (their translation's warnings now the reference's), and T9 and U8 are BAD (known
     // differences: faces with the healing's straying curves faulty), as E6 (10 solids for 8): OK 267, BAD 73

@@ -1,4 +1,4 @@
-// The fold proof's crossing search (decision 95601): its budget of halvings scales with the loft's patches, and it stops
+// The fold proof's crossing search (decision 3580): its budget of halvings scales with the loft's patches, and it stops
 // when the cancellation in force is cancelled. The road loft of many spans that the budget refused is in LoftSliverSpanTests.
 namespace Kerf.Modeling.Tests;
 
@@ -51,7 +51,7 @@ public class LoftProofBudgetTests
             Assert.Throws<OperationCanceledException>(() => ControlledLoft.FoldsOf(grid, u, v, null));
     }
 
-    // The review's hairpin (decision 95601): legs of `legPoles` poles 5 mm apart, the way back `gap` above, ruled along y
+    // The review's hairpin (decision 3580): legs of `legPoles` poles 5 mm apart, the way back `gap` above, ruled along y
     // in `vSpans` spans. Two legs 0.002 mm apart can't be parted by the boxes, and every pair the search halves 8 times
     // tries the joined proof over the whole rectangle between them, which fails (S_u turns back) after cutting every patch
     // there
@@ -95,7 +95,7 @@ public class LoftProofBudgetTests
     public void The_crossing_search_stops_at_its_budget_scaled()
     {
         // The review's hairpin of 31,240 patches, refused as not proved at the halvings' ceiling: under a thousandth of the
-        // loft's budgets (ModelLoftOptions.WorkLimitScale, decision 97503) its ceiling is a thousandth too, so it stops
+        // loft's budgets (ModelLoftOptions.WorkLimitScale, decision 3696) its ceiling is a thousandth too, so it stops
         // there, at once, and alike every time (counted, not timed, so no machine's load changes where it stops)
         var (grid, u, v) = Hairpin(1563, 0.002, 10);
         var found = ControlledLoft.FoldsOf(grid, u, v, null, 1e-3);
@@ -124,7 +124,7 @@ public class LoftProofBudgetTests
     [Fact]
     public void A_loft_past_its_work_budget_in_the_fold_proof_is_refused_naming_it()
     {
-        // Every proof of the loft spends its one budget (decisions 95602, 97503). The slot's loft builds with the default;
+        // Every proof of the loft spends its one budget (decisions 3581, 3696). The slot's loft builds with the default;
         // with a millionth of it its fold proof stops at it, and the loft is refused saying so, as a Result
         Sketch[] sections = [.. Enumerable.Range(0, 3).Select(k => Slot(10.0 * k, 60, 0.15, 0.2 * k))];
         var built = Kerf.Modeling.Operations.Loft(sections, new ModelLoftOptions { Interpolation = LoftInterpolation.Smooth });
@@ -147,11 +147,11 @@ public class LoftProofBudgetTests
     [Fact]
     public void A_refusal_found_before_the_budget_runs_out_in_the_weight_search_keeps_its_diagnosis()
     {
-        // The review's duct (decision 95602): a circle to a square with Perpendicular ends of weight 5 and 1 folds, and the
+        // The review's duct (decision 3581): a circle to a square with Perpendicular ends of weight 5 and 1 folds, and the
         // search for end weights that build runs the proof again and again. Where the loft's work budget runs out in that
         // search, the refusal is still the fold found, at its place, saying no weights are offered for the budget; where it
         // runs out before the fold is found, the refusal is for the budget. Never the fold's place lost to the budget
-        // (decision 97503: counted, so which scale does which is the same on every run)
+        // (decision 3696: counted, so which scale does which is the same on every run)
         Shape[] sections = [Ring(10, 0), Square(16, 20)];
         ModelLoftOptions Options(double scale) => new() { Start = new SectionCondition.Perpendicular(5), End = new SectionCondition.Perpendicular(1), WorkLimitScale = scale };
         var free = Kerf.Modeling.Operations.Loft(sections, Options(1));

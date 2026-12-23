@@ -10,7 +10,7 @@ namespace Kerf.Engine.Measurement;
 
 /// <summary>
 /// A B-spline's knot span too few units in the last place (ulps) wide to integrate over at the curve's own parameter, and the
-/// curve on it evaluated from the span's start knot (decision 92101).
+/// curve on it evaluated from the span's start knot (decision 3685).
 /// </summary>
 /// <remarks>
 /// <para>A span 1e-14 wide about 1 holds about a hundred representable parameters, so the Gauss points of a length integral
@@ -47,7 +47,7 @@ internal sealed class NarrowSpan
     private readonly double _scale;     // the curve's parameter per the caller's
     private readonly Transform3D _trsf;
     private readonly bool _transformed;
-    private readonly OffsetCurve3D? _offset;  // the curve is this offset of the spline (decision 92101, fix-up 1)
+    private readonly OffsetCurve3D? _offset;  // the curve is this offset of the spline (decision 3685, fix-up 1)
     private readonly BSplineCurve3D _spline;
     private readonly int _span;
 

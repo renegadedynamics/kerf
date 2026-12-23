@@ -30,7 +30,7 @@ public class BRepOffsetAPI_MakePipeNativeTests(ITestOutputHelper output)
     // decision 2994), with its cause
     private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
     {
-        // Decision 93202 (placeholder): the swept faces, their edges and vertices state their fit's error, more than native's
+        // Decision 3428: the swept faces, their edges and vertices state their fit's error, more than native's
         // tolerances, in the 34 differences below whose causes say so
 
         // pipe3 1: line 159: native [ 1e-07 1 1 0] port [ 8.11785355162011e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
@@ -631,7 +631,7 @@ public class BRepOffsetAPI_MakePipeNativeTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Lane DET (decision 93601, placeholder): pipe3 9 makes one result whatever ran before it in the process. The accuracy
+    /// Lane DET (decision 3468): pipe3 9 makes one result whatever ran before it in the process. The accuracy
     /// lane read its lines (where native has B-splines of them) as state left by earlier cases; run first, after each case
     /// before it in the file and after every kind's cases in the theory's order, it is the same text, byte for byte, and
     /// it is the result the known difference above records (decision 2793: native's fits missed their tolerance, so the
@@ -658,7 +658,7 @@ public class BRepOffsetAPI_MakePipeNativeTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Lane DET (decision 93601, placeholder): a guard on state kept between operations. Every recorded case (MakePipe on
+    /// Lane DET (decision 3468): a guard on state kept between operations. Every recorded case (MakePipe on
     /// the three trihedra and MiddlePath, 270 runs) run in the file's order, then in reverse, then all at once on eight
     /// threads, gives the same text each time, byte for byte: no case's result hangs on what ran before it or beside it.
     /// </summary>

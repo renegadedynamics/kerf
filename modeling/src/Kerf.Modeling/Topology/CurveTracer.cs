@@ -7,7 +7,7 @@ using Kerf.Measurement;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// The work of <see cref="ProjectedCurve"/> and <see cref="SectionCurve"/> (decisions 94701 to 94705): a curve's points
+/// The work of <see cref="ProjectedCurve"/> and <see cref="SectionCurve"/> (decisions 3719 to 3723): a curve's points
 /// projected one by one and the projection traced along it into branches, one chosen, fitted piece by piece and measured
 /// against the true projection found afresh; and two faces' section from the kernel, its pieces joined into branches, one
 /// chosen and measured against both surfaces.
@@ -33,17 +33,17 @@ internal static class CurveTracer
     // the kernel's answer is taken only where they are within the closed-form one
     private const double TangentSine = 1e-3, ClosedFormSine = 1e-9;
     // Each part of a fit's measure (between two of its points, or a knot of the curve or face) is sampled at this many
-    // points at least, every local largest then refined (decision 98702)
+    // points at least, every local largest then refined (decision 3516)
     private const int MeasureSteps = 8;
-    // A measured peak's place is found to this share of its bracket (decision 98702), what it could still rise there added
+    // A measured peak's place is found to this share of its bracket (decision 3516), what it could still rise there added
     // to its figure, where each point measured is a projection or a Newton point on two surfaces
     private const double PeakPrecision = 1e-6;
     // Peaks sampled under this share of the largest are refined coarsely first, fully only where they climb past it
-    // (decision 98702: every peak refined; the share only orders the cost)
+    // (decision 3516: every peak refined; the share only orders the cost)
     private const double PeakShare = 0.25;
     // Two surfaces this share of the size (or of 1 mm) apart are one: rounding
     private const double OneSurfaceShare = 1e-11;
-    // Points measured evenly along each piece of a section, besides every knot span's (decision 98702)
+    // Points measured evenly along each piece of a section, besides every knot span's (decision 3516)
     private const int SectionChecks = 128;
     // A projection line's point within this of a face's boundary is on it: finer than the kernel's 1e-7, since a point taken
     // on a face's surface extended past its edge by that much is off the true projection by as much times the slope
@@ -205,7 +205,7 @@ internal static class CurveTracer
     }
 
     // The tolerance asked, as given; by default the curve rule's: 1e-5 of the size, at least 1e-6 and the numeric floor, no
-    // ceiling (decision 97804), the size and extent from the box of what is given
+    // ceiling (decision 3703), the size and extent from the box of what is given
     // The curve rule's default for what lies in the box, not stated
     private static double RuleDefault(BoundingBox box)
     {
@@ -216,7 +216,7 @@ internal static class CurveTracer
     private static AppliedTolerance Applied(double? asked, BoundingBox box)
     {
         var (size, extent) = ToleranceSizes.Of(box);
-        // Said once the curve states its deviation (decision 99101)
+        // Said once the curve states its deviation (decision 3725)
         return ToleranceSizes.Applied(asked, ModelingTolerances.Current.Curve, "curve", size, double.PositiveInfinity, extent, state: false, judged: true);
     }
 
@@ -254,7 +254,7 @@ internal static class CurveTracer
 
         public Source(Edge[] edges)
         {
-            // Each edge's knots, and the points a span of it takes (decision 98702)
+            // Each edge's knots, and the points a span of it takes (decision 3516)
             _stretches = [.. edges.Select(e => e.TryGetCurve(out var c, out var r) && c is not null ? DenseMeasure.Stretches(c, r) : ([], 8))];
             _curves = [.. edges.Select(e => e.AsCurve())];
             _forward = [.. edges.Select(e => e.Orientation != Orientation.Reversed)];
@@ -373,7 +373,7 @@ internal static class CurveTracer
         private readonly DenseMeasure.SurfaceSpans?[] _spans;
 
         /// <summary>The largest coordinate magnitude of the curve's and faces' boxes: what a measured figure's rounding
-        /// scales with (decision 98701).</summary>
+        /// scales with (decision 3515).</summary>
         public double Scale { get; init; }
 
         // A measure's points (counted: false) aren't the tracing's: the tracing's limit is on finding the projection, and the
@@ -707,12 +707,12 @@ internal static class CurveTracer
     {
         double tolerance = applied.Value;
         var (curve, found, worst, pieces) = (fitted.Curve!, fitted.Deviation, fitted.Worst, fitted.Pieces);
-        // Measured (decisions 98701, 98702): every span of the fit, the curve and the faces, every peak refined; raised by its
+        // Measured (decisions 3515, 3516): every span of the fit, the curve and the faces, every peak refined; raised by its
         // rounding, and judged against the tolerance as stated
         var figure = Figure.Measured(found, scale);
         double deviation = figure.Value;
         // Refused where what was found is past the tolerance, or the figure past both the tolerance and the default the rule
-        // would give (as a section is: decision 97804); where only the rounding allowance carries the figure past a tolerance
+        // would give (as a section is: decision 3703); where only the rounding allowance carries the figure past a tolerance
         // given tighter than that, within the default, stated and said
         if (found <= tolerance && deviation > tolerance && deviation <= Math.Max(tolerance, policy))
             WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.CurveToleranceUnmet, string.Create(CultureInfo.InvariantCulture,
@@ -921,7 +921,7 @@ internal static class CurveTracer
         double t0 = curve.FirstParameter, t1 = curve.LastParameter, slack = 1e-9 * (t1 - t0);
         double reached = t0;
         // A closed curve's stretch across its seam starts after it ends: it covers the curve's two ends, not what lies between
-        // (decision 82803)
+        // (decision 3653)
         var covered = meetings.SelectMany(m => m.Start.Parameter <= m.End.Parameter
             ? new[] { (A: m.Start.Parameter, B: m.End.Parameter) }
             : [(A: t0, B: m.End.Parameter), (A: m.Start.Parameter, B: t1)]);
@@ -949,7 +949,7 @@ internal static class CurveTracer
             nodes[^1] = (given[^1].T, given[^1].P);
         if (nodes.Count < 2)
             nodes = [(given[0].T, given[0].P), (given[^1].T, given[^1].P)];
-        // Held within the tolerance less the figure's rounding allowance (decision 98701), so the figure stated, which adds it,
+        // Held within the tolerance less the figure's rounding allowance (decision 3515), so the figure stated, which adds it,
         // stays within; where the allowance is most of the tolerance (far from the origin), half the tolerance as before
         double allowance = Figure.RoundingAllowance(tolerance, projector.Scale);
         double held = tolerance - allowance > 0.5 * tolerance ? tolerance - allowance : tolerance;
@@ -975,7 +975,7 @@ internal static class CurveTracer
             }
             if (add.Count == 0 || nodes.Count + add.Count > MostFitPoints)
             {
-                // Measured afresh (decision 98702): parted at every two of the fit's points (its knots), at the given
+                // Measured afresh (decision 3516): parted at every two of the fit's points (its knots), at the given
                 // curve's knots and edges' joins and where the projection crosses a knot line of its face's surface, each
                 // part at eight points, and every local largest above rounding's level refined to its peak
                 var measured = Measure(curve, nodes, projector, source, face);
@@ -989,7 +989,7 @@ internal static class CurveTracer
     }
 
     /// <summary>
-    /// A fitted piece measured against the true projection (decision 98702): sampled on every stretch between the fit's
+    /// A fitted piece measured against the true projection (decision 3516): sampled on every stretch between the fit's
     /// points (its knot spans), every span of the given curve (its edges' knots, carried into t) and every span of its
     /// face's surface the projection crosses (placed between the samples by its parameters taken linearly there),
     /// each part at eight points or as many as its curve's spans take; every local largest above the rounding allowance
@@ -1125,7 +1125,7 @@ internal static class CurveTracer
     {
         Face a = request.A, b = request.B;
         double tolerance = applied.Value;
-        // What the measure's rounding scales with (decision 98701): the largest coordinate of the faces' boxes
+        // What the measure's rounding scales with (decision 3515): the largest coordinate of the faces' boxes
         double scale = ToleranceSizes.Of(boxA.Union(boxB)).Extent;
         var pieces = found.Curves;
         if (pieces.Length == 0)
@@ -1159,7 +1159,7 @@ internal static class CurveTracer
         // point of the true curve, and its distance is the deviation there (the distance to each surface alone understates
         // it by up to one over the sine of their angle)
         Surface sa = a.AsSurface(), sb = b.AsSurface();
-        // Nor finer than the coordinates' rounding allows (decision 97902): 1e6 from the origin a point is known only to about
+        // Nor finer than the coordinates' rounding allows (decision 3601): 1e6 from the origin a point is known only to about
         // 2e-10, and Newton's method held to 1e-12 of the size never settled there, which was called a tangency
         double floor = RoundingFloor(boxA.Union(boxB));
         double settled = Math.Max(1e-12 * Math.Max(1, size), floor);
@@ -1199,7 +1199,7 @@ internal static class CurveTracer
             known[t] = found;
             return found;
         }
-        // Measured (decision 98702): parted at every knot of the section's curve and wherever the true curve crosses a knot
+        // Measured (decision 3516): parted at every knot of the section's curve and wherever the true curve crosses a knot
         // line of either surface (placed linearly between the samples), each part at eight points or its degree plus
         // two, and evenly at 128 a piece besides; every local largest above the rounding allowance refined to its peak
         var (breaks, each) = Checked(curve);
@@ -1268,7 +1268,7 @@ internal static class CurveTracer
         // Nothing is measured finer than the point Newton's method settles to: the deviation is at least that
         double foundRaw = deviation;
         deviation = Math.Max(deviation, settled);
-        // Raised by its rounding (decision 98701), and judged against the tolerance as stated; never below what Newton's method
+        // Raised by its rounding (decision 3515), and judged against the tolerance as stated; never below what Newton's method
         // settles to (the numeric floor, which already holds the coordinates' rounding); exact where what was found is
         // rounding (the allowance, which grows with the distance from the origin, doesn't decide it)
         double found0 = deviation;
@@ -1277,13 +1277,13 @@ internal static class CurveTracer
             figure = figure with { Value = settled };
         deviation = figure.Value;
         // What can't be told from the closed form: its rounding at the part's size, or the coordinates' where they are larger
-        // (the review of 97902: held to the size's alone, a plane tangent to a cylinder along a line 1e6 away, its deviation
+        // (the review of 3601: held to the size's alone, a plane tangent to a cylinder along a line 1e6 away, its deviation
         // the floor, was refused as tangent, and an exact ellipse warned as approximate)
         RefuseTangent(found0);
         // Asked tighter than the section reaches (its fit is the intersector's, fixed), but within the rule's default: stated,
-        // not refused (MEA Q6, decision 97804); past the default too, refused
+        // not refused (MEA Q6, decision 3703); past the default too, refused
         // The default the rule would give, computed without stating it: a tolerance was given, so nothing is said of a
-        // default (decision 97803; the review's F1: tolerance-large was raised for a tolerance given)
+        // default (decision 3702; the review's F1: tolerance-large was raised for a tolerance given)
         double policy = applied.Term == ToleranceTerm.Given ? RuleDefault(boxA.Union(boxB)) : tolerance;
         if (deviation > Math.Max(tolerance, policy))
             throw Refusal(ModelingDiagnostics.CurveInexact, string.Create(CultureInfo.InvariantCulture,
@@ -1299,7 +1299,7 @@ internal static class CurveTracer
         return (edge, new SectionCurveReport(figure, applied, exact, chains.Count, chain.Count, null, null));
     }
 
-    // Where a section's measure parts (decision 98702): every knot of its B-spline (the kernel's approximation, whose error
+    // Where a section's measure parts (decision 3516): every knot of its B-spline (the kernel's approximation, whose error
     // peaks once or twice a span), and the points each part takes: eight, or the degree plus two
     private static (List<double> Breaks, int Each) Checked(Curve3D curve)
     {
@@ -1407,7 +1407,7 @@ internal static class CurveTracer
         return l > 0 ? n * (1 / l) : null;
     }
 
-    // A point of the curve where the faces lie on each other beside it (decision 94704; run in both orders, so the answer
+    // A point of the curve where the faces lie on each other beside it (decision 3722; run in both orders, so the answer
     // never depends on which face is first). From 7 points of the curve, steps square to it within the first surface,
     // either way, at distances growing fourfold from the tolerance to a hundredth of the size, each projected onto both
     // surfaces:

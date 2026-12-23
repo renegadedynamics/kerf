@@ -63,7 +63,7 @@ internal class BrepTEdge : TEdge
         }
 
         CheckMutable();
-        // Kerf (decision 95201): an atomic maximum, as a vertex's, for parallel algorithms that share an edge
+        // Kerf (decision 3574): an atomic maximum, as a vertex's, for parallel algorithms that share an edge
         AtomicTolerance.Raise(ref _tolerance, t);
     }
 

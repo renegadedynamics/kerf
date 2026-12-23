@@ -127,7 +127,7 @@ internal static partial class ControlledLoft
         public double BlendTilt { get; set; }
         // What building along it found
         public double Deviation { get; set; }
-        // The largest coordinate magnitude of the loft's points along it: what its deviation rounds with (decision 98701)
+        // The largest coordinate magnitude of the loft's points along it: what its deviation rounds with (decision 3515)
         public double Scale { get; set; }
         public double SurfaceTilt { get; set; }
         public bool Fitted { get; set; }
@@ -1654,7 +1654,7 @@ internal static partial class ControlledLoft
                     return least > 0 ? (miss + reach * missW) / least : double.PositiveInfinity;
                 }
                 var bounds = new double[samples.Count];
-                // What the measure rounds with (decision 98701): the loft's points' magnitude, its targets' here
+                // What the measure rounds with (decision 3515): the loft's points' magnitude, its targets' here
                 foreach (var row in sampleTargets)
                     foreach (var target in row)
                         if (target.W != 0)
@@ -1668,7 +1668,7 @@ internal static partial class ControlledLoft
                     largest = Math.Max(largest, bound);
                 }
                 // Within at the samples: every local largest above rounding's level refined by Brent's method between its
-                // neighbors (decision 98702), so the figure is measured, not only sampled; a peak refined past the tolerance
+                // neighbors (decision 3516), so the figure is measured, not only sampled; a peak refined past the tolerance
                 // fails its span as a sample would
                 if (largest <= tolerance)
                     for (int n = 0; n < samples.Count; n++)
@@ -1944,7 +1944,7 @@ internal static partial class ControlledLoft
         LargestTilt = Kerf.Geometry.Angle.FromRadians(Math.Max(path.SectionTilt, path.SurfaceTilt)),
         Tilts = [.. path.Tilts.Select(Kerf.Geometry.Angle.FromRadians)],
         LargestBlendTilt = Kerf.Geometry.Angle.FromRadians(path.BlendTilt),
-        // Measured (decision 98702): degree + 3 points a span, every local largest refined; raised by its rounding (decision 98701)
+        // Measured (decision 3516): degree + 3 points a span, every local largest refined; raised by its rounding (decision 3515)
         Deviation = Figure.Measured(path.Deviation, path.Scale),
         Fitted = path.Fitted,
         TightestRatio = path.TightestRatio,

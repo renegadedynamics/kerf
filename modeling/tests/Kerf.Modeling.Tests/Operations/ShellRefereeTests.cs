@@ -94,16 +94,16 @@ public class ShellRefereeTests
         var up = h.NormalAt().Normalized();
         var origin = h.OuterWire().Value.Edges()[0].PositionAt(0);
         var top = part.Faces().Where(f => f.GeometryKind == GeometryKind.Plane && Math.Abs((f.Center() - origin).Dot(up) - 1) < 1e-6).ToList();
-        // Held to 1e-4, the default before, and by the offset rule's default (decision 97805): refused either way, by
-        // the kernel, and on the copy scaled by 2^6 too (decision 99602). At 1e-4 two of its section edges cross and
-        // then run together for half their length; the crossing makes its vertex (kernel decision 99601: the rule's
+        // Held to 1e-4, the default before, and by the offset rule's default (decision 3704): refused either way, by
+        // the kernel, and on the copy scaled by 2^6 too (decision 3554). At 1e-4 two of its section edges cross and
+        // then run together for half their length; the crossing makes its vertex (kernel decision 3553: the rule's
         // first form dropped it with the rest, and the walls closed a solid that wasn't valid), and the offset isn't
         // built, as before the rule (the kernel's SharedStretchHollowTests says what stops it). At the rule's 1e-6 the
         // walls close a solid that isn't valid, and the validity check says so
         var held = Offset(part, -0.1, new ModelOffsetOptions { Openings = [.. top], Join = JoinKind.Arc, Tolerance = 1e-4 });
         Assert.False(held.IsSuccess);
         Assert.Equal(ModelingDiagnostics.OffsetFailed, held.Error!.Code);
-        // and says why (kernel decision 99603): one of the offset's faces was left without a boundary
+        // and says why (kernel decision 3555): one of the offset's faces was left without a boundary
         var why = Assert.Single(held.Diagnostics, d => d.Code == OffsetDiagnostics.Failed && d.Severity == Severity.Error);
         Assert.Contains("1 of the offset's faces came out with no boundary", why.Message);
         Assert.True(why.TryGetValue("faces-without-loops", out double left));

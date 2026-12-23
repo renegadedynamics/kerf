@@ -118,7 +118,7 @@ public class ChamferTangentRoundTests
         Assert.Equal(9.8693, z2, 1e-4);
     }
 
-    // The angle measured from the reference face (the owner's ruling; decision 93501): the top's contact at the chord d on the round,
+    // The angle measured from the reference face (the owner's ruling; decision 3604): the top's contact at the chord d on the round,
     // the chamfer's face through it at the angle below the top's plane, down to the wall at the contact's depth less y tan(angle).
     // It was refused (decision 3200): ChFi3d measured the angle from the round's tangent there, 45° at 1.5 giving a setback of 0.542
     [Theory]
@@ -185,7 +185,7 @@ public class ChamferTangentRoundTests
         return Math.Abs(a) / 2;
     }
 
-    // ---- the rolling-ball chamfer past the flat (the owner's ruling of 15 December; decision 93502) ----
+    // ---- the rolling-ball chamfer past the flat (the owner's ruling of 15 December; decision 3605) ----
 
     private static readonly ChamferOptions Ball = new() { Mode = ChamferMode.RollingBall };
 

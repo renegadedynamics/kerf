@@ -15,7 +15,7 @@ internal static class ExportTolerances
     public const double Tolerance = 0.01;
 
     /// <summary>
-    /// The distance a facet may stand off the true surface where none is given (decision 97808): the export rule's
+    /// The distance a facet may stand off the true surface where none is given (decision 3707): the export rule's
     /// (<see cref="ModelingTolerances.ExportDeflection"/>), the larger of 0.01 mm and 1e-5 of the shape's box diagonal, so a
     /// model over 1 m across is meshed relative to its size and a 10 m model to 0.1 mm, not to a huge mesh at 0.01.
     /// </summary>

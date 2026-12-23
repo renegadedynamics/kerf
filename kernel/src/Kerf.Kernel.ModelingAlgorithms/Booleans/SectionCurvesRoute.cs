@@ -21,7 +21,7 @@ namespace Kerf.Booleans;
 /// <summary>
 /// <see cref="BooleanOperations.SectionCurves"/>: two faces intersected directly by the section's own face/face intersector
 /// (IntTools_FaceFace), with the section's checks, or by the section where the direct way can't stand behind its answer
-/// (decision 92501).
+/// (decision 3636).
 /// </summary>
 internal static partial class SectionCurvesRoute
 {
@@ -89,7 +89,7 @@ internal static partial class SectionCurvesRoute
                 warnings = [.. warnings, Diagnostic.Warning(BooleanDiagnostics.EmptyResult, "The result is empty.")];
             }
             var made = new SectionCurves([.. direct.Curves], [.. direct.Touches]);
-            // Decision 93303: checked against the surfaces' own equations
+            // Decision 3717: checked against the surfaces' own equations
             return Checked(first, second, made, closedForm: true,
                            wrong => Result<SectionCurves>.Invalid(made, wrong, warnings),
                            () => Result<SectionCurves>.Success(made, warnings));
@@ -129,7 +129,7 @@ internal static partial class SectionCurvesRoute
         {
             return Result<SectionCurves>.Invalid(curves, section.Diagnostics);
         }
-        // Decision 93303: a pair of elementary faces checked against the surfaces' own equations
+        // Decision 3717: a pair of elementary faces checked against the surfaces' own equations
         return Checked(first, second, curves, closedForm: false,
                        wrong => Result<SectionCurves>.Invalid(curves, wrong, section.Diagnostics),
                        () => Result<SectionCurves>.Success(curves, section.Diagnostics));

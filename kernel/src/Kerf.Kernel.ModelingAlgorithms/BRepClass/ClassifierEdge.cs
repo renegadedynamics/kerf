@@ -103,7 +103,7 @@ internal partial struct ClassifierEdge
     internal void SetMaxTolerance(double value) => _maxTolerance = value;
 
     /// <summary>
-    /// Kerf (decision 89555): how near an end of the edge the intersector takes a crossing for one at the end, a distance in
+    /// Kerf (decision 3474): how near an end of the edge the intersector takes a crossing for one at the end, a distance in
     /// the face's parameters (a conic's own parameter): OCCT's 1e-5 unless set.
     /// </summary>
     internal double EndTolerance { readonly get => _endTolerance > 0 ? _endTolerance : 1.0e-5; set => _endTolerance = value; }
@@ -111,7 +111,7 @@ internal partial struct ClassifierEdge
     private double _endTolerance;
 
     /// <summary>
-    /// Kerf (decision 89556): the edge's pcurve in other units than the face's parameters (see <see cref="FaceExplorer"/>),
+    /// Kerf (decision 3475): the edge's pcurve in other units than the face's parameters (see <see cref="FaceExplorer"/>),
     /// classified by in its place; null for the face's own.
     /// </summary>
     internal Curve2D? Rescaled { readonly get; set; }

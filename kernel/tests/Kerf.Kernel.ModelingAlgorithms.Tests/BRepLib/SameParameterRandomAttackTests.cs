@@ -14,7 +14,7 @@ using Xunit.Abstractions;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// <summary>
-/// Decision 97001, from the review of lane SPM: random curves on planes, kinked and rational B-spline surfaces and
+/// Decision 3633, from the review of lane SPM: random curves on planes, kinked and rational B-spline surfaces and
 /// cylinders, whose change of parameter kinks at random cuts, at scales 1e-3..1e3, 1e5 from the origin, tolerances
 /// 1e-7..1e-3, rational weights; every figure Approx_SameParameter states is checked against an independent dense measure
 /// (200,000 even points, 2,000 a span of both curves' knots, the five highest peaks zoomed).

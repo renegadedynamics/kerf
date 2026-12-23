@@ -94,7 +94,7 @@ public class BRepMAT2d_NativeTests(ITestOutputHelper theOutput)
         Assert.Equal(0, aNbOtherGraph);
     }
 
-    // Decision 83306: the maps with a half-line standing in for a bisector at a corner of a curve, now to the side asked for.
+    // Decision 3671: the maps with a half-line standing in for a bisector at a corner of a curve, now to the side asked for.
     // Turned the other way it met nothing, and an edge could be taken for gone: no map has fewer arcs than native's, and five
     // have one or more that native's lack
     [Fact]

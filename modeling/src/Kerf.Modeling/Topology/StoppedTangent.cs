@@ -1,7 +1,7 @@
 namespace Kerf.Modeling;
 
 /// <summary>
-/// The direction of a curve where its speed falls to nothing (decision 83503): there the first derivative is nought, or what
+/// The direction of a curve where its speed falls to nothing (decision 3676): there the first derivative is nought, or what
 /// rounding leaves of it, which points anywhere, and the direction is that of the first derivative that isn't.
 /// </summary>
 internal static class StoppedTangent

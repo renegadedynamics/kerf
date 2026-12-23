@@ -372,12 +372,12 @@ internal static class Inter2d
 
     //=================================================================================================
 
-    // Kerf (decision 99601): the fit the section curves are made to by the intersectors the offset runs (the pave filler's
+    // Kerf (decision 3553): the fit the section curves are made to by the intersectors the offset runs (the pave filler's
     // approximation and IntSS, both the confusion): two fitted copies of one curve differ by up to this each
     private static double SectionFit => global::Kerf.Engine.Foundation.Precision.Confusion();
 
     /// <summary>
-    /// Kerf (decision 99601): reads the stretch on which two edges run together, from the points the 2D intersection found
+    /// Kerf (decision 3553): reads the stretch on which two edges run together, from the points the 2D intersection found
     /// on it. "Together" is by what the two can be told apart by: the two edges' tolerances and the two sections' fits,
     /// and never less than doubles resolve there. The tolerance asked plays no part in it; it only says, as in the test at
     /// the ends below, which of the edges' ends meet. A reader keeps a projector of its own: one reader for one call, on
@@ -404,7 +404,7 @@ internal static class Inter2d
 
         private enum Reading { Together, Apart, Past }
 
-        // twice the numeric floor of the size rule (decision 97801), which is 50 ulps of the largest coordinate
+        // twice the numeric floor of the size rule (decision 3700), which is 50 ulps of the largest coordinate
         private const double FloorUlps = 2 * 50 * 2.220446049250313e-16;
 
         // the fewest places read on a span of either edge (a stretch between two knots, where the curve is one polynomial)
@@ -917,7 +917,7 @@ internal static class Inter2d
     };
 
     /// <summary>
-    /// Kerf (decision 99601): which of the points the 2D intersection found on two edges make a vertex. OCCT makes one of
+    /// Kerf (decision 3553): which of the points the 2D intersection found on two edges make a vertex. OCCT makes one of
     /// every point <c>Geom2dInt</c> returns, at a fixed 2D tolerance of 1e-7. Two section edges that lie along each other
     /// (a pipe's section with its neighbouring pipe, carried on past that pipe's side edge along the next face, and that
     /// face's own section with the first pipe: the same curve fitted twice, measured 2e-9 to 5e-8 apart on OCCT's CHE900
@@ -938,7 +938,7 @@ internal static class Inter2d
     /// edge: where it passes twice through a place, each pass has its own.</para>
     /// <para>The reading is a sampling, dense by the edges' spans (see <see cref="StretchReader.Follow"/>), not a proof: a
     /// separation that rises above what the edges can be told apart by and falls again between two places read, with
-    /// neither near it, is not seen (decision 99601 says where that can be).</para>
+    /// neither near it, is not seen (decision 3553 says where that can be).</para>
     /// </summary>
     /// <param name="e1">The first edge.</param>
     /// <param name="e2">The second edge.</param>
@@ -1082,7 +1082,7 @@ internal static class Inter2d
         return dropped;
     }
 
-    /// <summary>Kerf (decision 99601): whether one point the 2D intersection found, at <paramref name="t1"/> on
+    /// <summary>Kerf (decision 3553): whether one point the 2D intersection found, at <paramref name="t1"/> on
     /// <paramref name="e1"/> and <paramref name="t2"/> on <paramref name="e2"/>, makes no vertex (see
     /// <see cref="OnSharedStretches"/>): the rule for a point on its own, for edges with or without a face.</summary>
     internal static bool OnASharedStretch(in Edge e1, in Edge e2, EdgeCurveAdaptor ce1, EdgeCurveAdaptor ce2, double t1, double t2, double tol) =>
@@ -1156,7 +1156,7 @@ internal static class Inter2d
             CurveAdaptor2D gac1 = new(pcurve1!, f[1], l[1]);
             CurveAdaptor2D gac2 = new(pcurve2!, f[2], l[2]);
             GInter inter2d = new(gac1, gac2, tolDub, tolDub);
-            // Kerf (decision 99601): of the points on a stretch the two edges run together on, only those that mark
+            // Kerf (decision 3553): of the points on a stretch the two edges run together on, only those that mark
             // something make a vertex (a crossing, a parting, an edge's end), and none where the edges are one curve
             // joined at an end
             bool[]? dropped = null;
@@ -1241,7 +1241,7 @@ internal static class Inter2d
                         v2or = v2or.Reversed();
                     }
                     double crossProd = v2or.Cross(V1);
-                    // Kerf (decision 99601): a point standing for a stretch the edges cross over takes the turn read from
+                    // Kerf (decision 3553): a point standing for a stretch the edges cross over takes the turn read from
                     // the stretch's two sides; the tangents at the point show only the fits' noise
                     int turn = resCrossings[i];
                     if (turn != 0)
@@ -2447,7 +2447,7 @@ internal static class Inter2d
     /// Computes the intersections between the edges stored in <paramref name="asDes"/> as descendants of
     /// <paramref name="f"/>: two edges are intersected if one of them is in <paramref name="newEdges"/>. When all faces
     /// of the shape are treated, the intersection vertices have to be fused with <see cref="FuseVertices"/>;
-    /// <paramref name="dmvv"/> collects the vertices to fuse. Kerf (decision 99601): with
+    /// <paramref name="dmvv"/> collects the vertices to fuse. Kerf (decision 3553): with
     /// <paramref name="sharedStretches"/>, a stretch two edges run together on makes one vertex at most
     /// (<see cref="OnSharedStretches"/>); without it, every point found makes one, as in OCCT.
     /// </summary>

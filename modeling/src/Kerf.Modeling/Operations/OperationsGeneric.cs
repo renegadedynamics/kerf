@@ -198,7 +198,7 @@ public static partial class Operations
     }
 
     // One object scaled uniformly keeps its class, its figures and tolerances scaled with it, as Scaled(k) does (decision
-    // 98601, round 4); several, or kernel shapes, state nothing
+    // 3430, round 4); several, or kernel shapes, state nothing
     private static ModelShape ScaledKeeping(IReadOnlyList<IShape> given, double by, Point3D? center, ModelShape made)
     {
         if (given is not [ModelShape model])
@@ -565,7 +565,7 @@ public static partial class Operations
     }
 
     /// <summary>
-    /// Faces sewn into one closed solid (decisions 3317 and 94501): patches (<see cref="Patch"/>), network surfaces, and the
+    /// Faces sewn into one closed solid (decisions 3317 and 3611): patches (<see cref="Patch"/>), network surfaces, and the
     /// faces of sketches, parts and shells, meeting edge to edge within <see cref="EncloseOptions.Tolerance"/> (by default
     /// the larger of 1e-6 mm and 1e-9 of the faces' size), any surface. The solid is turned outward, its volume positive. <see cref="Sew"/> makes an open sheet of
     /// faces; <see cref="Openings"/> finds what keeps faces from closing.
@@ -682,7 +682,7 @@ public static partial class Operations
                 var section = Kerf.Booleans.BooleanOperations.Section([faces[i]], [faces[j]]);
                 // Faces tangent along the edge they share (a fillet's cylinder into its corner sphere) can fail the exact
                 // section: tried again with a fuzzy tolerance of 1e-6, or the pair's largest edge tolerance if more, which
-                // is under the distance from a shared edge where a crossing counts (decision 94506)
+                // is under the distance from a shared edge where a crossing counts (decision 3616)
                 if (!section.IsSuccess)
                 {
                     double fuzzy = Math.Max(1e-6, faces[i].SubShapes<Edge>().Concat(faces[j].SubShapes<Edge>()).Max(e => e.Tolerance));
@@ -1104,7 +1104,7 @@ public static partial class Operations
 
     // Faces of a sketch are offset each by itself, so they can grow into each other, and an outline that closes round a gap (an e's
     // mouth) leaves the gap a face over the other, both from the same face: kept as they are, and warned of, as the area counts
-    // them more than once (decision 83308). Only faces whose boxes share an inside are intersected, at about a millisecond a
+    // them more than once (decision 3673). Only faces whose boxes share an inside are intersected, at about a millisecond a
     // pair, so once an overlap is known only so many more are looked at as the faces are many: the warning is never lost, but
     // its figures are then the least there is
     private static void WarnOfOverlaps(List<Shape> faces, List<int> sources)
@@ -1159,7 +1159,7 @@ public static partial class Operations
             .WithValue("count", pairs).WithValue("area", area).WithValue("gaps", gaps).WithValue("gap-area", gapArea).WithValue("cut-short", cutShort ? 1 : 0));
     }
 
-    // A join the offset can't build is its refusal, said as the kernel's offsets say it, not an exception out of a result (decision 83508)
+    // A join the offset can't build is its refusal, said as the kernel's offsets say it, not an exception out of a result (decision 3680)
     private static void ThrowIfTangentJoin(JoinKind join)
     {
         if (join == JoinKind.Tangent)
@@ -1383,7 +1383,7 @@ public static partial class Operations
     /// round beside a moved face keeps its radius: a boss's wall moved out 1 takes the round at its foot with it, still of the
     /// same radius. Where <c>Offset</c> moves every face of a part, this moves only those given. <c>part.OffsetFaces(faces,
     /// distance)</c> is its shorthand, which throws the failure as a <see cref="ModelingException"/>. The kernel's
-    /// <c>OffsetFaces</c> (decision 90704).
+    /// <c>OffsetFaces</c> (decision 3599).
     /// </summary>
     /// <returns>
     /// The part (its other solids, where it has several, as they were), or a failure: the kernel's <c>offset.failed</c>, saying
@@ -1456,7 +1456,7 @@ public static partial class Operations
             return NothingOf(objectList[0].Dim);
 
         // The size of the object determines the size of the target projection screen, as the screen is normal to the
-        // direction of parallel projection. It lies about the objects, not about the workplane's origin (decision 82801)
+        // direction of parallel projection. It lies about the objects, not about the workplane's origin (decision 3651)
         var bounds = TopoUtil.MakeCompoundOf(objectList).BoxWithWarnings(optimal: false);
         var target = ShapeBuilders.PlaneFaceAbout(workplane, bounds.Center, 1.5 * bounds.Diagonal);
         if (target.IsEmpty)
@@ -1811,10 +1811,10 @@ public static partial class Operations
 
     /// <summary>
     /// One solid through the sections <paramref name="sections"/>, faces and a point at either end, their holes swept as the
-    /// outlines are, each through its partners, and taken away (kernel decision 83205); what it does between its sections and
+    /// outlines are, each through its partners, and taken away (kernel decision 3664); what it does between its sections and
     /// past them is said first. <paramref name="measure"/> is the outlines' own measure, where it was made of all of them.
     /// </summary>
-    /// <remarks>Circles are turned to pair without a twist (kernel decision 83201). Where that sweep can't be built, they are
+    /// <remarks>Circles are turned to pair without a twist (kernel decision 3660). Where that sweep can't be built, they are
     /// swept as given, measured so too: what is said, and what keeps apart, is what was built.</remarks>
     private static Shape SweepThrough(IReadOnlyList<Shape> sections, Wire path, SweepOptions kernel, Vector3D? up, ModelSweepOptions options, SweepMeasure? measure)
     {
@@ -1923,7 +1923,7 @@ public static partial class Operations
         // Sections that are something but have no faces or edges (points) would sweep to nothing
         if (faceList.Count == 0 && edgeList.Count == 0)
             throw Failures.NoFaces("sweep", sectionList, "no faces or curves were given");
-        // A point section is the tip of a multi-section sweep of faces, at its start or end (kernel decision 93804); it was
+        // A point section is the tip of a multi-section sweep of faces, at its start or end (kernel decision 3650); it was
         // dropped without a word, so a face and a point swept a cylinder where the cone was asked (785.4 for 261.8)
         bool tips = sectionList.Any(s => s.IsVertex());
         if (tips && (!multisection || edgeList.Count > 0 || sectionList.Skip(1).SkipLast(1).Any(s => s.IsVertex())))
@@ -1942,7 +1942,7 @@ public static partial class Operations
         var (kernel, applied) = SweepChecks.Fitted(SweepChecks.KernelOptions(options, true), reach, part, extent,
             SweepChecks.Exact(pathWire, [.. faceList.SelectMany(f => f.Edges()), .. edgeList], options), options.Tolerance);
         report = report with { AppliedTolerance = applied };
-        // A section drawn off square to the path's start sweeps less than itself, which nothing said (decision 83502)
+        // A section drawn off square to the path's start sweeps less than itself, which nothing said (decision 3675)
         SweepChecks.Tilts(report, options, measured.Count, multisection ? default : QuietChecks.StartSquare(faceList, pathWire, options));
 
         // Sweep to create solids

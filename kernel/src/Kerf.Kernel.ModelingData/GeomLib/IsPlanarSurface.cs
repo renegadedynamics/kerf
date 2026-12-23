@@ -131,7 +131,7 @@ internal sealed class IsPlanarSurface
 
             default:
             {
-                // Kerf (decision 83402): by the knot spans; a spline smooth at its knots is one interval of CN
+                // Kerf (decision 3508): by the knot spans; a spline smooth at its knots is one interval of CN
                 int spansU = AS.NbUIntervals(KnotSpans.EveryKnot), spansV = AS.NbVIntervals(KnotSpans.EveryKnot);
                 int smoothU = AS.NbUIntervals(Continuity.CN), smoothV = AS.NbVIntervals(Continuity.CN);
                 if ((spansU > smoothU || spansV > smoothV) && type == SurfaceKind.BSplineSurface
@@ -178,7 +178,7 @@ internal sealed class IsPlanarSurface
         return pnts;
     }
 
-    // Kerf (decision 83404): what a few samples of a smooth spline surface (OCCT's grid for it) and its poles prove, so that
+    // Kerf (decision 3509): what a few samples of a smooth spline surface (OCCT's grid for it) and its poles prove, so that
     // the grid of every span, a million points at 330 spans each way, is only for what they leave open (null). The gap the
     // grid's test reads is a mean (the root of the mean square distance to the points' best plane), so it is never over
     // the largest distance to any plane. Hence: poles (of positive weights: the surface is in their hull) all within the

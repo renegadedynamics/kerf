@@ -391,7 +391,7 @@ public class LoftCenterlineTests
         var centerline = path.AsShape();
         var offRadius = 0.0;
         var checkedFaces = 0;
-        // Its side: a B-spline face, or along a straight centerline a cylinder (decision 94602), over its face's bounds
+        // Its side: a B-spline face, or along a straight centerline a cylinder (decision 3512), over its face's bounds
         foreach (var face in part.Faces())
             if (face.TryGetSurface(out var surface) && surface is not PlaneSurface)
             {
@@ -603,7 +603,7 @@ public class LoftCenterlineTests
         Assert.True(part.IsValid);
         Assert.True(report.Centerline.Fitted);
         Assert.True(report.Centerline.Deviation.Value <= 4e-7, $"deviation {report.Centerline.Deviation.Value}");
-        // A bound at degree + 3 points a span, every peak refined: measured (decision 98702)
+        // A bound at degree + 3 points a span, every peak refined: measured (decision 3516)
         Assert.Equal(FigureBasis.Measured, report.Centerline.Deviation.Basis);
         // Not below a dense measure: the loft as defined is the unit tube about the centerline, so a point of the loft as
         // made lies off it by no more than its distance from the point as defined; on a 200 x 16 grid of the lateral face

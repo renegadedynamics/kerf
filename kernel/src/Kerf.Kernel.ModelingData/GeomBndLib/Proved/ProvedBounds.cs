@@ -454,7 +454,7 @@ internal static class ProvedBounds
                 {
                     continue;
                 }
-                // A curve of thousands of spans stops when asked (decision 89402)
+                // A curve of thousands of spans stops when asked (decision 3577)
                 if ((items.Count & 63) == 63)
                 {
                     Cancellation.ThrowIfRequested();

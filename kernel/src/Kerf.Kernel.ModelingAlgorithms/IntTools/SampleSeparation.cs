@@ -33,7 +33,7 @@ namespace Kerf.Engine.Intersection.Tools;
 /// the knots' own: an adaptor's intervals of continuity leave out the knots a spline of a high degree is smooth at.
 /// </para>
 /// <para>
-/// A rational B-spline surface (not periodic, all its weights positive) is bounded by its poles instead (decision 95301):
+/// A rational B-spline surface (not periodic, all its weights positive) is bounded by its poles instead (decision 3433):
 /// the piece of each cell asked about is a rational Bezier patch whose poles are the cell's cut down to it, and the patch
 /// lies in their convex hull, so along a direction the piece lies between its poles' least and greatest. Without that,
 /// the localisation on a rational face (a loft through circles and ellipses, a sweep, an imported part) kept every pair
@@ -92,7 +92,7 @@ internal sealed class SampleSeparation
     private double _v0;
     private double _v1;
     private double[]? _own;
-    // A rational surface (decision 95301): each cell's poles as a Bezier patch, x w, y w, z w and w, in the adaptor's
+    // A rational surface (decision 3433): each cell's poles as a Bezier patch, x w, y w, z w and w, in the adaptor's
     // placement, made when first asked for; the poles of the piece asked about; room to cut a row of poles down
     private readonly bool _hull;
     private readonly double[]?[] _hullCells = [];
@@ -149,7 +149,7 @@ internal sealed class SampleSeparation
         }
 
         bool surfaceOk = false;
-        // Kerf (decision 95301): a rational surface is bounded by the convex hull of its pieces' poles instead, for the
+        // Kerf (decision 3433): a rational surface is bounded by the convex hull of its pieces' poles instead, for the
         // localisation only (not carried out to the ends: weights there needn't stay positive)
         bool rational = surface.IsURational || surface.IsVRational;
         if (curveOk && (!rational || !toEnds))
@@ -557,7 +557,7 @@ internal sealed class SampleSeparation
         return most;
     }
 
-    // Kerf (decision 95301): Apart for a rational surface. A rational patch with positive weights lies in the convex hull
+    // Kerf (decision 3433): Apart for a rational surface. A rational patch with positive weights lies in the convex hull
     // of its poles, and the piece of a cell asked about is a patch whose poles are the cell's cut down to the piece (de
     // Casteljau's algorithm on the poles times their weights, which keeps the weights positive). Along a direction, the
     // piece of the surface lies between its poles' least and greatest; the curve's piece is bounded as for a polynomial

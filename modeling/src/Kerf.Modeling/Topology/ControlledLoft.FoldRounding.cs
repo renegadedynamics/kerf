@@ -2,8 +2,8 @@ using Kerf.Engine.Numerics;
 
 namespace Kerf.Modeling;
 
-// Kerf (decision 98202): the loft fold proof's own rounding bounded rigorously, with the kernel's machinery (decision
-// 97701; ProofRounding and Enclosure compiled in from the kernel's source), as the face fold proof's is (decision 98201).
+// Kerf (decision 3588): the loft fold proof's own rounding bounded rigorously, with the kernel's machinery (decision
+// 3584; ProofRounding and Enclosure compiled in from the kernel's source), as the face fold proof's is (decision 3587).
 // Each patch carries ρ (Error), relative to its poles' weights, and S (Scale), bounding the exact poles' points'
 // coordinates: every homogeneous coordinate is within ρ·S·W of the exact patch's, every weight within ρ·W. The normals'
 // cones widen each control vector by the angle its derived bound can turn it through (0.12.1 widened none, and dropped
@@ -41,7 +41,7 @@ internal static partial class ControlledLoft
         return ratio <= 0.25 ? ProofRounding.Up(Math.Asin(ratio) * (1 + (8 * ProofRounding.U))) : double.NaN;
     }
 
-    // Decision 99001: n·x bounded below and above for every exact vector within `each` of x in every coordinate, n taken
+    // Decision 3592: n·x bounded below and above for every exact vector within `each` of x in every coordinate, n taken
     // as stored (a direction tested needn't be exact, only its products with the exact vectors bounded): the dot's three
     // products and two sums within γ_3 of Σ|n_i·x_i|, itself computed within γ_3 (so γ_4 of the computed sum), and the
     // exact vector's offset within ‖n‖₁·each, ‖n‖₁ computed within γ_2
@@ -57,7 +57,7 @@ internal static partial class ControlledLoft
 
     private static double DotHigh(Vector3D n, Vector3D x, double each) => ProofRounding.AddUp(n.Dot(x), DotError(n, x, each));
 
-    // Decision 99001: (p − o)·n bounded below and above for every exact point within `reach` of p in every coordinate: the
+    // Decision 3592: (p − o)·n bounded below and above for every exact point within `reach` of p in every coordinate: the
     // difference's roundings (u of each coordinate) and the dot's, as DotError's
     private static (double Low, double High) Offset(Point3D p, Point3D o, Vector3D n, double reach)
     {
@@ -72,7 +72,7 @@ internal static partial class ControlledLoft
 
     // The bound, each coordinate, on a Bézier product's control vectors Σ c·w·d − Σ c′·g·h against the exact ones (each
     // sum's binomial factors summing to 1, computed within γ_5): the data's error and each term's and the sum's rounding
-    // (as the face fold proof's, decision 98201)
+    // (as the face fold proof's, decision 3587)
     private static double NumeratorError(double wMax, double wErr, double dMax, double dErr, double gMax, double gErr, double hMax, double hErr, int terms)
     {
         double data = ProofRounding.AddUp(
@@ -83,11 +83,11 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// S for a column's Bézier patches (decision 98205): the grid's points' and the tips' largest coordinate, a few ulps
+    /// S for a column's Bézier patches (decision 3591): the grid's points' and the tips' largest coordinate, a few ulps
     /// over (the points read back as x·w / w are within u of the grid's). Every pole the insertions make lies in the hull
     /// of the grid's, so S bounds them all. Infinite where a weight isn't positive and finite. Each patch's ρ is its
-    /// poles', carried through the insertions that reached them (<c>HCurve.InsertKnots</c> with bounds; decision 98205
-    /// replaced decision 98202's count of a level for every knot inserted, which refused sliver spans).
+    /// poles', carried through the insertions that reached them (<c>HCurve.InsertKnots</c> with bounds; decision 3591
+    /// replaced decision 3588's count of a level for every knot inserted, which refused sliver spans).
     /// </summary>
     private static double PatchScale(H4[,] grid, IEnumerable<Point3D> tips)
     {
@@ -105,7 +105,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// For tests (decision 98202): the control vectors of S_u's (or S_v's) numerator over a Bézier patch of these
+    /// For tests (decision 3588): the control vectors of S_u's (or S_v's) numerator over a Bézier patch of these
     /// homogeneous poles, as the normals' cones read them (rational: the product A_d·w − A·w_d; else the poles'
     /// differences), with the rigorous bound on each (Fixed + PerLength × its length), the poles within
     /// <paramref name="error"/> of the exact relative to their weights, <paramref name="scale"/> bounding the exact points.
@@ -131,7 +131,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// For tests (decision 99001): a Bézier patch's directions from a tip, X − W·T of its poles (the row v = 1 left out
+    /// For tests (decision 3592): a Bézier patch's directions from a tip, X − W·T of its poles (the row v = 1 left out
     /// where it reaches the tip there), with each one's bound, the poles within <paramref name="error"/> of the exact
     /// relative to their weights, <paramref name="scale"/> bounding the exact points.
     /// </summary>
@@ -145,7 +145,7 @@ internal static partial class ControlledLoft
         return patch.DirectionsFrom(tip, reaches)!.Value;
     }
 
-    /// <summary>For tests (decision 99001): the bounds on a point's distance from a chord a cap's outline reads.</summary>
+    /// <summary>For tests (decision 3592): the bounds on a point's distance from a chord a cap's outline reads.</summary>
     internal static (double Low, double High) ChordDistanceOf((double X, double Y) p, double ax, double ay, double bx, double by) =>
         CapOutline.ChordDistance(p, ax, ay, bx, by);
 
@@ -156,7 +156,7 @@ internal static partial class ControlledLoft
         public void NumeratorFor(ReadOnlySpan<Vector3D> ad, ReadOnlySpan<double> wd, int dp, int dq, Span<Vector3D> result) => Numerator(ad, wd, dp, dq, result);
 
         /// <summary>
-        /// Kerf (decision 98202): ρ, the poles' bound relative to their weights against the exact patch's, and S, bounding
+        /// Kerf (decision 3588): ρ, the poles' bound relative to their weights against the exact patch's, and S, bounding
         /// the exact poles' points' coordinates; a cut's pieces carry <see cref="ProofRounding.CutRelative"/> of it.
         /// </summary>
         public double Error { get; init; }
@@ -192,7 +192,7 @@ internal static partial class ControlledLoft
         }
 
         /// <summary>
-        /// The rigorous bound on each of S_u's (or S_v's) numerator's control vectors against the exact (decision 98202):
+        /// The rigorous bound on each of S_u's (or S_v's) numerator's control vectors against the exact (decision 3588):
         /// <c>Fixed</c> + <c>PerLength</c> × its length. Rational, the product A_d·w − A·w_d (<see cref="NumeratorError"/>);
         /// not, the poles' differences, the numerator over w being Σ b·(a_i − w_d,i·p) with the exact w_d,i within
         /// 2·degree·E_W of the computed (nothing) and the points within S. Infinite where the patch can't be read.
@@ -226,7 +226,7 @@ internal static partial class ControlledLoft
 
         /// <summary>
         /// The bound on Hh's control vectors (the tip's factor taken out, decision 3252) against the exact Hh = f·(X − W·T),
-        /// each coordinate (√3 for a vector), and on the tip numerator Hh_u·w − Hh·w_u's (decision 98202).
+        /// each coordinate (√3 for a vector), and on the tip numerator Hh_u·w − Hh·w_u's (decision 3588).
         /// </summary>
         internal (double Factored, double Numerator) TipBounds(ReadOnlySpan<Vector3D> hh)
         {
@@ -252,7 +252,7 @@ internal static partial class ControlledLoft
 
     // The cone the control vectors (m by n) span, each widened by the angle its bound (fixed + perLength × its length) can
     // turn it through, as an axis and the largest angle from it, upward; null where it reaches a right angle, a corner's
-    // vector (the derivative itself there) is too short to point anywhere for sure, or any vector is (decision 98202:
+    // vector (the derivative itself there) is too short to point anywhere for sure, or any vector is (decision 3588:
     // 0.12.1 dropped vectors under 1e-12 of the largest, whose directions the rounding leaves unknown, and widened none)
     private static (Vector3D Axis, double Spread)? Cone(ReadOnlySpan<Vector3D> vectors, int m, int n, double fixedError, double perLength)
     {

@@ -390,7 +390,7 @@ public class HarnessTests
         Assert.Contains(aDifferences, d => d.Contains("Modified", StringComparison.Ordinal));
     }
 
-    // ---- Stated tolerances (kernel decision 93202, placeholder)
+    // ---- Stated tolerances (kernel decision 3428)
 
     // A square swept along a helix, its faces stating OCCT's 1e-7 (asOcct) or the error their fit reached
     private static (string Text, double Error) HelixSweep(bool asOcct)

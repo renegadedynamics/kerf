@@ -339,7 +339,7 @@ public class GeomFill_GordonRecordingsTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Kerf's intended difference from native (decision 98001): a network with a rational family whose weights are
+    /// Kerf's intended difference from native (decision 3549): a network with a rational family whose weights are
     /// consistent at the contacts (no lift needed) is summed in homogeneous coordinates, at its skins' degree, where
     /// native summed it in 3D at three times that. It passes where the port's surface is rational at lower degrees in
     /// both directions no higher and one lower than native's, and is the same surface (<see cref="IsSameSurface"/>).
@@ -544,8 +544,8 @@ public class GeomFill_GordonRecordingsTests(ITestOutputHelper output)
     // decision 2994), with its cause
     private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
     {
-        // Decision 96101: Gordon networks of rational profiles and polynomial guides are built exactly through
-        // both families, with a family's weights lifted to agree; decision 96102: the Gordon's measure is dense.
+        // Decision 3520: Gordon networks of rational profiles and polynomial guides are built exactly through
+        // both families, with a family's weights lifted to agree; decision 3521: the Gordon's measure is dense.
         // rational-0-2x3: Gordon profiles r, guides p; port st:1 fs:0 ap:0, native st:1 fs:0 ap:0; 71 tokens, native 71; differing g gd nu nv p pd ph ud uk vd vk w
         ["32B027E74F8BD647"] = "mixed network built exactly; native's exact surface missed its guides by 0.111 (its own measure) and said exact: rational-0-2x3",
         // rational-1-5x4: Gordon profiles r, guides p; port st:1 fs:0 ap:0, native st:1 fs:0 ap:1; 73 tokens, native 58; differing ad ap g gd nu p pd ph ud uk ur vd vk vr

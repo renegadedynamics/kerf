@@ -208,7 +208,7 @@ public static partial class EdgeExtensions
             if (!reconstruct)
                 return self.Reversed();
             self.TryGetCurve(out var curve, out var range);
-            // A reversed edge runs against its curve already, so its opposite is the curve as it is (decision 83504); it was the
+            // A reversed edge runs against its curve already, so its opposite is the curve as it is (decision 3677); it was the
             // curve turned round, which runs as the edge itself does
             if (!self.IsForward)
                 return (Edge)Failures.Get(Edge.FromCurve(curve!, range), () => "reverse");
@@ -232,7 +232,7 @@ public static partial class EdgeExtensions
             Edge trimmed;
             {
                 self.TryGetCurve(out var curve, out _);
-                // An end where the curve comes to a stop can be found by length a hair past the curve's own (decision 83503)
+                // An end where the curve comes to a stop can be found by length a hair past the curve's own (decision 3676)
                 double hair = 1e-6 * (curve!.Range.Maximum - curve.Range.Minimum);
                 double Within(double at) => curve.IsPeriodic || !double.IsFinite(hair) || at < curve.Range.Minimum - hair || at > curve.Range.Maximum + hair
                     ? at : Math.Clamp(at, curve.Range.Minimum, curve.Range.Maximum);
@@ -309,7 +309,7 @@ public static partial class EdgeExtensions
         // ---- Queries ----
 
         /// <summary>The points where this planar edge crosses itself, within <paramref name="tolerance"/>; null, the default, for
-        /// the query rule's for the edge (<see cref="ModelingTolerances.Query"/>, decision 97807: 1e-6 under 1 m).</summary>
+        /// the query rule's for the edge (<see cref="ModelingTolerances.Query"/>, decision 3706: 1e-6 under 1 m).</summary>
         public ShapeList<Vertex> FindIntersectionPoints(double? tolerance = null) =>
             new(self.FindIntersections(tolerance).Select(p => Vertex.VertexAt(p)));
 
@@ -321,15 +321,15 @@ public static partial class EdgeExtensions
         public ShapeList<Vertex> FindIntersectionPoints(Axis3D other, double? tolerance = null) =>
             new(self.FindIntersections(other, tolerance).Select(p => Vertex.VertexAt(p)));
 
-        /// <summary>The points where this planar edge crosses itself; a null tolerance for the query rule's for the edge (decision 97807).</summary>
+        /// <summary>The points where this planar edge crosses itself; a null tolerance for the query rule's for the edge (decision 3706).</summary>
         public IReadOnlyList<Point3D> FindIntersections(double? tolerance = null) =>
             EdgeExtensions.CrossingsOf(self, null, tolerance ?? ToleranceSizes.Query((Shape)self));
 
-        /// <summary>The points where this planar edge crosses another in its plane; a null tolerance for the query rule's for both (decision 97807).</summary>
+        /// <summary>The points where this planar edge crosses another in its plane; a null tolerance for the query rule's for both (decision 3706).</summary>
         public IReadOnlyList<Point3D> FindIntersections(Edge other, double? tolerance = null) =>
             EdgeExtensions.CrossingsOf(self, other, tolerance ?? ToleranceSizes.Query((Shape)self, (Shape)other));
 
-        /// <summary>The points where this planar edge crosses an axis in its plane; a null tolerance for the query rule's for the edge (decision 97807).</summary>
+        /// <summary>The points where this planar edge crosses an axis in its plane; a null tolerance for the query rule's for the edge (decision 3706).</summary>
         public IReadOnlyList<Point3D> FindIntersections(Axis3D other, double? tolerance = null)
         {
             if (self.IsEmpty)
@@ -378,14 +378,14 @@ public static partial class EdgeExtensions
 
         /// <summary>
         /// Whether two edges have the same geometry within <paramref name="tolerance"/> (null, the default, for the query rule's
-        /// for both edges, <see cref="ModelingTolerances.Query"/>, decision 97807: 1e-6 under 1 m), whatever their topology: two edges
+        /// for both edges, <see cref="ModelingTolerances.Query"/>, decision 3706: 1e-6 under 1 m), whatever their topology: two edges
         /// made independently along the same curve are equal. Points (ends, centers, control points) are compared within
         /// the tolerance, directions within <see cref="Constants.NearAngularTolerance"/> (<c>IsNear</c>; to five decimal
         /// places before 0.11, decision 3098).
         /// </summary>
         public bool IsGeometricallyEqual(Edge other, double? tolerance = null, int interpolationPointCount = 5)
         {
-            // The query rule's for both edges where none is given (decision 97807): 1e-6 under 1 m, as before
+            // The query rule's for both edges where none is given (decision 3706): 1e-6 under 1 m, as before
             double reach = tolerance ?? ToleranceSizes.Query((Shape)self, (Shape)other);
             if (self.GeometryKind != other.GeometryKind)
                 return false;

@@ -1,4 +1,4 @@
-// Kerf: tests of which side of a face's boundary a distance's foot lies (decisions 89552, 89553, 89555 and 89556).
+// Kerf: tests of which side of a face's boundary a distance's foot lies (decisions 3472, 3473, 3474 and 3475).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Construction;

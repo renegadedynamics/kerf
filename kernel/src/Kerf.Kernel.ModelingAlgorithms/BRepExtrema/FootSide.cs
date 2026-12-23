@@ -1,4 +1,4 @@
-// Kerf: which side of a face's boundary a foot of a distance lies (not a port of an OCCT file; decisions 89552 and 89553).
+// Kerf: which side of a face's boundary a foot of a distance lies (not a port of an OCCT file; decisions 3472 and 3473).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Classification;
@@ -18,14 +18,14 @@ namespace Kerf.Engine.Measurement.Distance;
 /// </summary>
 internal static class FootSide
 {
-    /// <summary>A classifier for a distance's feet: its rays keep off the boundary's corners (decision 89552).</summary>
+    /// <summary>A classifier for a distance's feet: its rays keep off the boundary's corners (decision 3472).</summary>
     public static FaceClassifier Classifier() => new() { AvoidCorners = true };
 
     /// <summary>An explorer for <see cref="FaceClassifier"/>'s base, as <see cref="Classifier"/>'s.</summary>
     public static FaceExplorer Explorer(in Face face) => new(face) { AvoidCorners = true };
 
     /// <summary>
-    /// How near the boundary, in the face's parameters, a foot is on it (decision 89553): what 1e-7 of length comes to there,
+    /// How near the boundary, in the face's parameters, a foot is on it (decision 3473): what 1e-7 of length comes to there,
     /// in the direction it comes to least, and never more than the face's tolerance. OCCT compares the face's tolerance, a
     /// length, with a distance in parameters: on a sphere of radius 30, a face tolerance of 0.01 put every foot within
     /// 0.3 of the boundary on it, and a point on the face read as 0.27 from it.

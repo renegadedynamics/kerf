@@ -3,7 +3,7 @@ using static Kerf.Modeling.DenseMeasure;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// Where the patch's measures are taken (decision 96601): on every knot span of every curve and surface a measure runs
+/// Where the patch's measures are taken (decision 3573): on every knot span of every curve and surface a measure runs
 /// along, not evenly. A measure along a curve is parted at its curve's knots, at the knots of the curves it is measured
 /// against (carried onto it by their nearest points), and where its path on a face's surface crosses that surface's knot
 /// lines; each part is sampled at eight points or its degree plus two, and never more thinly than 128 over the whole, and

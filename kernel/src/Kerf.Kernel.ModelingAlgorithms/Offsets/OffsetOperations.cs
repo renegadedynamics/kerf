@@ -339,7 +339,7 @@ public static partial class OffsetOperations
         Diagnostic? meetCache = null;
         if (!options.CheckResult)
         {
-            // Decision 99201: unchecked, a part small enough to be retried scaled is still checked valid, so an engine's
+            // Decision 3631: unchecked, a part small enough to be retried scaled is still checked valid, so an engine's
             // invalid solid there is made again on a scaled copy; at any other size the result is OCCT's, as asked
             return Scaled.Exponent(input) is not { } exponent ? made
                 : made.TryGetValue(out ShapeWithHistory<T>? raw) && Validity.Problem(raw.Shape.AsShape(), what) is null ? made
@@ -361,18 +361,18 @@ public static partial class OffsetOperations
         {
             return Result<ShapeWithHistory<T>>.Success(other, [.. retried.Diagnostics, JoinWarning(wrong ?? made.Error!), .. Warned(otherUnverified)]);
         }
-        // Decision 99201: a small part that failed for a reason of accuracy is made again on a copy scaled up by a power of two,
+        // Decision 3631: a small part that failed for a reason of accuracy is made again on a copy scaled up by a power of two,
         // its result scaled back and checked here, at the caller's size, as the first was; where that fails too, the first
         // failure stands, with a note that the retry was made. Not where faces facing each other meet: that is the failure's
         // reason at any scale
-        // Decision 99602: at every size, a large part scaled down as a small one is scaled up
+        // Decision 3554: at every size, a large part scaled down as a small one is scaled up
         if (Scaled.Exponent(input, anySize: true) is { } k && Scaled.Retryable(wrong ?? made.Error) && Meet() is null)
         {
             return ScaledRetry(k, FirstFailure);
         }
         return FirstFailure();
 
-        // Decision 99201: the retry on a copy scaled by 2^k, its result taken only where it passes every check a first run's
+        // Decision 3631: the retry on a copy scaled by 2^k, its result taken only where it passes every check a first run's
         // does, here, at the caller's size (the validity check, then Wrong: the volumes, a face left out, the reach, faces
         // that cross), checked or not, as it stands in for what the engine made; otherwise the first failure, the note that
         // the retry failed too and, where the retry made something Wrong refused, why
@@ -390,7 +390,7 @@ public static partial class OffsetOperations
             return Scaled.Noted(standing, Scaled.FailedToo(exponent, what, invalidKept: standing.IsSuccess), refusedScaled);
         }
 
-        // Unchecked (decision 99201): the retry hears the operation's Cancel in its checks too; faces that meet aren't retried
+        // Unchecked (decision 3631): the retry hears the operation's Cancel in its checks too; faces that meet aren't retried
         Result<ShapeWithHistory<T>> UncheckedRetry(int exponent)
         {
             cancellationToken = Cancellation.Effective(cancellationToken);
@@ -466,7 +466,7 @@ public static partial class OffsetOperations
 
     private static ImmutableArray<Diagnostic> Warned(Diagnostic? warning) => warning is null ? [] : [warning];
 
-    // An offset's build on a shape (the caller's, or a copy of it scaled, decision 99201): its openings among that shape's faces,
+    // An offset's build on a shape (the caller's, or a copy of it scaled, decision 3631): its openings among that shape's faces,
     // the distance, the options and the progress to report
     internal delegate Result<ShapeWithHistory<T>> Rebuild<T>(Shape on, Face[] openings, double distance, OffsetOptions options, IProgress<double>? progress)
         where T : struct, IShape<T>;
@@ -594,7 +594,7 @@ public static partial class OffsetOperations
                 ? ConeApexFailure(built, apex.Face, apex.Point, thickness, made.Diagnostics)
                 : Result<ShapeWithHistory<Solid>>.Invalid(built, tooFar, made.Diagnostics);
         }
-        // Nor hold more than the thickness times its faces' area (decision 95801)
+        // Nor hold more than the thickness times its faces' area (decision 3557)
         if (OffsetVolumes.ThickeningHolds(s, thickness, built.Shape, what) is { } tooMuch)
         {
             return Result<ShapeWithHistory<Solid>>.Invalid(built, tooMuch, made.Diagnostics);
@@ -739,14 +739,14 @@ public static partial class OffsetOperations
             return Made(thick, s, () => OpenShell(thick.MakeOffset(), what) ?? GaveItsInput(thick.MakeOffset(), what) ?? Unbuilt(thick.MakeOffset()));
         }, Failure, progress, cancellationToken, options.CheckResult ? what : null);
 
-    // Decision 99603: a thick solid the engine couldn't build for no reason it names (offset.failed) says which of the offset's
+    // Decision 3555: a thick solid the engine couldn't build for no reason it names (offset.failed) says which of the offset's
     // faces were left without a boundary, as the other two failures of a thick solid do; any other status is as it was
     private static Diagnostic? Unbuilt(MakeOffset offset) =>
         StatusDiagnostics.ToDiagnostic(offset.Error()) is { } status && status.Code == OffsetDiagnostics.Failed
             ? (status with { Message = status.Message + WithoutLoops(offset) }).WithValue("faces-without-loops", offset.SourcesWithoutLoops.Count)
             : StatusDiagnostics.ToDiagnostic(offset.Error());
 
-    // Decision 98501: a thick solid refused for having come out as its input, said so, where OCCT's status says only an unknown
+    // Decision 3551: a thick solid refused for having come out as its input, said so, where OCCT's status says only an unknown
     // error (offset.failed, as any build that made nothing usable)
     private static Diagnostic? GaveItsInput(MakeOffset offset, string what) =>
         offset.GaveItsInput
@@ -755,7 +755,7 @@ public static partial class OffsetOperations
                 .WithValue("faces-without-loops", offset.SourcesWithoutLoops.Count)
             : null;
 
-    // Decision 99603: the offset faces that came out of loop building with no boundary, named in a failure's message by what
+    // Decision 3555: the offset faces that came out of loop building with no boundary, named in a failure's message by what
     // they are the offsets of, with a place to look; nothing where there were none
     internal static string WithoutLoops(MakeOffset offset)
     {
@@ -850,7 +850,7 @@ public static partial class OffsetOperations
             : null;
 
     // The operation run on s or, where a face of s is placed by a reflection (a placement that mirrors, which only data
-    // holds since decision 82904), on s mirrored as Mirrored mirrors it: OCCT's offset read such a face's normals against its
+    // holds since decision 3659), on s mirrored as Mirrored mirrors it: OCCT's offset read such a face's normals against its
     // material the wrong way round and gave valid solids inside out or of the wrong size, and Kerf measures such a solid's volume
     // as negative (decision 2817). The shape's own placement, and that of each part of a compound, is applied to its geometry
     // (Transformed with copyGeometry, which mirrors faces' normals with them); a reflection deeper in (a face's own, in a shell

@@ -9,7 +9,7 @@ namespace Kerf.Modeling.Tests.Topology;
 /// A fillet whose edges cross fails, carrying the result (kernel decision 2123; OCCT #1570): the kernel's error passes
 /// through, with its code <c>fillet.self-intersecting</c> and the edges, as a chamfer's does; OCCT #1570's fillet, on the
 /// ball since kernel decision 2160, fails for an edge's tolerance instead, when fitted to OCCT's 1e-4 (at Kerf's 1e-5,
-/// decision 93201, it is clean).
+/// decision 3427, it is clean).
 /// </summary>
 public class FilletCrossingTests
 {
@@ -43,7 +43,7 @@ public class FilletCrossingTests
         // Below it the fillet is clean
         Assert.True(Fillet(part, [edges[0], edges[7]], 5, occt).IsSuccess);
 
-        // Fitted to the default 1e-5 (kernel decision 93201, placeholder) the walk finds no sliver: clean at 5.5, as the
+        // Fitted to the default 1e-5 (kernel decision 3427) the walk finds no sliver: clean at 5.5, as the
         // kernel's FilletIssueTests check
         Part clean = Fillet(part, [edges[0], edges[7]], 5.5).Value;
         Assert.True(clean.IsValid);
@@ -65,7 +65,7 @@ public class FilletCrossingTests
         Assert.Empty(EdgeCrossings.All(((IShape)part).AsShape(), ((IShape)made).AsShape()));
         Assert.Equal(Fillet(part, [edges[0], edges[7]], 5).Value.Faces().Count, made.Faces().Count);
         // No edge grew past half as much again as the fit's tolerance: the rule's for this radius on this part (decision
-        // 97805; it was 1e-5 whatever the part), stated by the info
+        // 3704; it was 1e-5 whatever the part), stated by the info
         double fit = AppliedTolerance.From(Assert.Single(filleted.Diagnostics, d => d.Code == ModelingDiagnostics.ToleranceApplied))!.Value.Value;
         Assert.All(made.Edges(), e => Assert.True(e.Tolerance < 1.5 * fit, $"{e.Tolerance} {fit}"));
         // A round takes away its section times its length: the volume falls as the radius squared, so at the largest it is

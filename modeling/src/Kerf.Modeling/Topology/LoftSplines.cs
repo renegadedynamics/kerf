@@ -558,7 +558,7 @@ internal sealed class HCurve
 
     /// <summary>
     /// As <see cref="InsertKnots(IReadOnlyList{double})"/>, the same arithmetic to the bit, carrying each pole's rounding
-    /// bound through it (decision 98205): <paramref name="bounds"/>[i] is ρ_i, pole i within ρ_i·S·W_i (each
+    /// bound through it (decision 3591): <paramref name="bounds"/>[i] is ρ_i, pole i within ρ_i·S·W_i (each
     /// coordinate) and ρ_i·W_i (its weight) of the exact pole, W_i the exact weight and S bounding the exact poles' points'
     /// coordinates (every pole inserted lies in the hull of the curve's, so one S holds throughout). Each blend's ρ is
     /// <see cref="BlendBound"/> of its two poles'; a pole only moved keeps its own, so a pole is charged only for the
@@ -612,7 +612,7 @@ internal sealed class HCurve
     /// <summary>
     /// The bound ρ on a Boehm blend α̃·a + fl(1 − α̃)·c of two computed poles, each within its ρ (in the sense of
     /// <see cref="InsertKnots(IReadOnlyList{double}, ref double[])"/>) of the exact a and c, against the exact blend
-    /// α·a + (1 − α)·c (decision 98205). α = (t − k_i)/(k_{i+p} − k_i) is in [0, 1], the knots stored doubles: α̃ is
+    /// α·a + (1 − α)·c (decision 3591). α = (t − k_i)/(k_{i+p} − k_i) is in [0, 1], the knots stored doubles: α̃ is
     /// within γ_3·α of it and fl(1 − α̃) within γ_3·α + u·(1 + γ_3) ≤ 4.001u of 1 − α. The computed blend's error, a
     /// coordinate, is at most |α̃ − α|·|ã| + |β̃ − β|·|c̃| + α·|ã − a| + β·|c̃ − c| + γ_2·(α̃·|ã| + β̃·|c̃|) ≤
     /// ρ_max·S·(α·W_a + β·W_c) + 6.002u·(1 + ρ_max)·S·(W_a + W_c), the exact blend's weight W = α·W_a + β·W_c, and

@@ -279,7 +279,7 @@ public class Draft7GNativeTests(ITestOutputHelper output)
                 continue;
             }
 
-            // Attributed (decision 92701): native's GeomFill_Sweep makes a line section that starts on the sweep's axis (the
+            // Attributed (decision 3684): native's GeomFill_Sweep makes a line section that starts on the sweep's axis (the
             // vee's apex on the circle spine's axis) a cone whose reference direction is a vector of length zero, and throws
             // (gp_Ax3); the port puts the cone's apex there, and the evolved goes on to fail later, not done, as loud
             if (w[0] == "EVOL" && aHead.Contains("circle-spine vee-profile", StringComparison.Ordinal)

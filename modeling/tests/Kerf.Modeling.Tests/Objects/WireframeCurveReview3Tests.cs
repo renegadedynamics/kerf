@@ -1,4 +1,4 @@
-// Review 3 of WFC: a region of contact narrower than the overlap test's step is refused (decision 94704)
+// Review 3 of WFC: a region of contact narrower than the overlap test's step is refused (decision 3722)
 using System.Diagnostics;
 using Kerf.Construction;
 using Kerf.Geometry;

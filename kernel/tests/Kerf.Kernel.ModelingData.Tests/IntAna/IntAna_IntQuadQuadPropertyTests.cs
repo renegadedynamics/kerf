@@ -299,7 +299,7 @@ public class IntAna_IntQuadQuadPropertyTests
         Assert.True(aMinSouth < 1e-6, $"{aMinSouth}");
     }
 
-    // Decision 93301's touch points, and where there are none: a sphere centred (to rounding) on a cylinder's axis, of its
+    // Decision 3715's touch points, and where there are none: a sphere centred (to rounding) on a cylinder's axis, of its
     // radius, is tangent to it along a whole circle, and DIS is flat to rounding there. Its rounding's "maxima" were taken
     // for touches: a fillet's corner ball at the limit (a plate 50000 x 50000 x 10000 rounded by 5000, the axis 1.8e-12 off
     // the ball's centre, as the fillet makes them) got 2 to 12 points on its equator, and the fillet failed. At every scale,
@@ -319,7 +319,7 @@ public class IntAna_IntQuadQuadPropertyTests
 
         // A ball r / 2 resting on the cylinder's outside, its centre 1.5 r from the axis: the touch at (r, 0) from the axis,
         // as a point; or, at a large size, where the root finder splits DIS's double root by rounding into a loop wider
-        // than the tolerance (1.5e-8 of the size: about the square root of rounding), as that loop (decision 93301 keeps
+        // than the tolerance (1.5e-8 of the size: about the square root of rounding), as that loop (decision 3715 keeps
         // such a curve), within 3e-8 of the size
         Sphere3D aRest = new(new CoordinateSystem(new Point3D(1.5 * r - off, off, -1.2 * theSize), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), r / 2);
         anInt = new IntQuadQuad(aCyl, new Quadric(aRest), 1.0e-7);

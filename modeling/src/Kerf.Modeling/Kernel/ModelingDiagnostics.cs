@@ -57,51 +57,51 @@ public static class ModelingDiagnostics
     /// <summary>
     /// A warning: an edge given to <see cref="Operations.ConnectEdges(IEnumerable{IShape1D}, double?)"/> lies along another given, so a
     /// wire may run there and back or hold it twice: <c>modeling.edges-repeated</c>, carrying those edges, their number its
-    /// <c>count</c> (kernel decision 83503).
+    /// <c>count</c> (kernel decision 3676).
     /// </summary>
     public static DiagnosticCode EdgesRepeated { get; } = new("modeling.edges-repeated");
 
     /// <summary>
     /// A warning: more than two of the edges given to <see cref="Operations.ConnectEdges(IEnumerable{IShape1D}, double?)"/> end at
     /// a point, where which two a wire joins depends on the order given: <c>modeling.edges-branch</c>, with how many such points
-    /// (<c>count</c>), the first, and its edges (kernel decision 83503).
+    /// (<c>count</c>), the first, and its edges (kernel decision 3676).
     /// </summary>
     public static DiagnosticCode EdgesBranch { get; } = new("modeling.edges-branch");
 
     /// <summary>
     /// A warning: a line given to <see cref="Operations.Trace(IShape, double)"/> leaves the plane its width starts in, so the faces
-    /// don't lie in one plane: <c>modeling.trace-not-flat</c>, with how far (<c>distance</c>) and the line (kernel decision 83503).
+    /// don't lie in one plane: <c>modeling.trace-not-flat</c>, with how far (<c>distance</c>) and the line (kernel decision 3676).
     /// </summary>
     public static DiagnosticCode TraceNotFlat { get; } = new("modeling.trace-not-flat");
 
     /// <summary>
     /// A warning: a <see cref="Polyline"/> doubles back along itself, or crosses or touches itself:
     /// <c>modeling.polyline-crosses-itself</c>, with the first two such segments (<c>first</c> and <c>second</c>, from 0) and
-    /// the point (kernel decision 83503). A polyline of very many segments may be left partly unchecked.
+    /// the point (kernel decision 3676). A polyline of very many segments may be left partly unchecked.
     /// </summary>
     public static DiagnosticCode PolylineCrossesItself { get; } = new("modeling.polyline-crosses-itself");
 
     /// <summary>
     /// A note: a <see cref="Spline"/> through two points with a tangent at one alone comes to a stop at the other, its derivative
-    /// zero there, though <c>TangentAt</c> gives the way it runs to it: <c>modeling.spline-end-stops</c>, the <c>point</c> its index (kernel decision 83503).
+    /// zero there, though <c>TangentAt</c> gives the way it runs to it: <c>modeling.spline-end-stops</c>, the <c>point</c> its index (kernel decision 3676).
     /// </summary>
     public static DiagnosticCode SplineEndStops { get; } = new("modeling.spline-end-stops");
 
     /// <summary>
     /// A warning: <see cref="ModelThickenOptions.NormalOverride"/> doesn't say which side of a face is up, as a flat face lies along
     /// it or a curved one looks both ways along it, and the face's middle decided: <c>modeling.thicken-side-unclear</c>, carrying
-    /// the face (kernel decision 83505).
+    /// the face (kernel decision 3678).
     /// </summary>
     public static DiagnosticCode ThickenSideUnclear { get; } = new("modeling.thicken-side-unclear");
 
     /// <summary>
-    /// A note: a surface loft from a point to a point is a closed shell: <c>modeling.loft-surface-closed</c> (kernel decision 83505).
+    /// A note: a surface loft from a point to a point is a closed shell: <c>modeling.loft-surface-closed</c> (kernel decision 3678).
     /// </summary>
     public static DiagnosticCode LoftSurfaceClosed { get; } = new("modeling.loft-surface-closed");
 
     /// <summary>
     /// A warning: a vertex given to a 2D chamfer is a smooth joint, with no corner to chamfer, so the chamfer cut a flat there:
-    /// <c>modeling.chamfer-smooth-joint</c>, with how many (<c>count</c>) and the vertices (kernel decision 83510). A fillet leaves such
+    /// <c>modeling.chamfer-smooth-joint</c>, with how many (<c>count</c>) and the vertices (kernel decision 3682). A fillet leaves such
     /// a joint as it is.
     /// </summary>
     public static DiagnosticCode ChamferSmoothJoint { get; } = new("modeling.chamfer-smooth-joint");
@@ -118,8 +118,8 @@ public static class ModelingDiagnostics
     /// the section's area times the path's length (108.39 against 119.25 on a climbing spline whose end tilts 8.5°):
     /// <c>modeling.sweep-tilted</c>, with <c>degrees</c> and the point. And along a
     /// <see cref="ModelSweepFrame.Rail(IShape1D)"/>, where the rail's point the section faces lies ahead or behind; through
-    /// several sections, past the more tilted of the two it lies between (kernel decision 83204).
-    /// Also where a flat section starts more than 1° off square to the path under any frame (kernel decision 83502), except a
+    /// several sections, past the more tilted of the two it lies between (kernel decision 3663).
+    /// Also where a flat section starts more than 1° off square to the path under any frame (kernel decision 3675), except a
     /// thread's or coil's drawn in a plane through its axis, and one standing along the <c>Up</c> direction.
     /// </summary>
     public static DiagnosticCode SweepTilted { get; } = new("modeling.sweep-tilted");
@@ -129,7 +129,7 @@ public static class ModelingDiagnostics
     /// its own reach from the path, where the rail passes near the path from one side to the other:
     /// <c>modeling.sweep-turns-over</c>, its values <c>degrees</c> (the turn), <c>within</c> (the length of path it is made
     /// in), <c>distance</c> (the rail's from the path there), <c>at</c> (the distance along the path) and the point (kernel
-    /// decision 83204).
+    /// decision 3663).
     /// </summary>
     public static DiagnosticCode SweepTurnsOver { get; } = new("modeling.sweep-turns-over");
 
@@ -140,31 +140,31 @@ public static class ModelingDiagnostics
     /// <c>size</c>, <c>first-size</c> and <c>second-size</c> (the width, or the area, there and at the two sections),
     /// <c>span</c> and <c>next</c> (the two sections, from 0; -1 for one made where a closed path closes), <c>at</c> (the
     /// distance along the path), the point and <c>threshold</c>. Measured on the surface the sweep carries, sampled between
-    /// every two of its knots with each peak refined, not proved (kernel decision 83203). Said too of the wall between the outline and a hole, or two
+    /// every two of its knots with each peak refined, not proved (kernel decision 3662). Said too of the wall between the outline and a hole, or two
     /// holes, thinner by more than 5% between two sections than at either, <c>size</c> and the rest then the wall's (kernel
-    /// decision 83205). Circles swept with their seams as given, since the sweep of them turned seam to seam failed, are held
-    /// to 1%, and always say the larger of the two (kernel decision 83201).
+    /// decision 3664). Circles swept with their seams as given, since the sweep of them turned seam to seam failed, are held
+    /// to 1%, and always say the larger of the two (kernel decision 3660).
     /// </summary>
     public static DiagnosticCode SweepOvershoot { get; } = new("modeling.sweep-overshoot");
 
     /// <summary>
     /// A warning: a sweep through several sections (<see cref="ModelSweepOptions.Multisection"/>) runs on past its first or
     /// last section to the path's ends, by more than 1e-4 of the path's length, carrying on as the sections were changing:
-    /// <c>modeling.sweep-runs-on</c>, its values <c>before</c> and <c>after</c>, the lengths of path (kernel decision 83202).
+    /// <c>modeling.sweep-runs-on</c>, its values <c>before</c> and <c>after</c>, the lengths of path (kernel decision 3661).
     /// </summary>
     public static DiagnosticCode SweepRunsOn { get; } = new("modeling.sweep-runs-on");
 
     /// <summary>
     /// A warning: a sweep through several sections (<see cref="ModelSweepOptions.Multisection"/>) round a closed path creases
     /// by more than 0.1° where the path starts and ends, and its shape depends on where that is:
-    /// <c>modeling.sweep-creases</c>, its values <c>degrees</c> and the point (kernel decision 83206).
+    /// <c>modeling.sweep-creases</c>, its values <c>degrees</c> and the point (kernel decision 3665).
     /// </summary>
     public static DiagnosticCode SweepCreases { get; } = new("modeling.sweep-creases");
 
     /// <summary>
     /// The sections of a sweep through several (<see cref="ModelSweepOptions.Multisection"/>) have different numbers of
     /// holes, or one with holes ends at a point: <c>modeling.sweep-holes-differ</c>, its values <c>section</c> (from 0),
-    /// <c>holes</c> and <c>first-holes</c>, the two sections its shapes (kernel decision 83205).
+    /// <c>holes</c> and <c>first-holes</c>, the two sections its shapes (kernel decision 3664).
     /// </summary>
     public static DiagnosticCode SweepHolesDiffer { get; } = new("modeling.sweep-holes-differ");
 
@@ -173,7 +173,7 @@ public static class ModelingDiagnostics
     /// must lie at most half as far from its partner as from the next nearest, both ways:
     /// <c>modeling.sweep-holes-ambiguous</c>, its values <c>section</c> (the first of the two, from 0), <c>hole</c> (from 0)
     /// and <c>ratio</c>, the two sections its shapes. Or, round a closed path, a hole followed through every section comes
-    /// back in another's place, with <c>section</c>, <c>hole</c> and <c>place</c> (kernel decision 83205).
+    /// back in another's place, with <c>section</c>, <c>hole</c> and <c>place</c> (kernel decision 3664).
     /// </summary>
     public static DiagnosticCode SweepHolesAmbiguous { get; } = new("modeling.sweep-holes-ambiguous");
 
@@ -359,7 +359,7 @@ public static class ModelingDiagnostics
     /// <see cref="LoftPairing.ArcLengthThroughout"/>, more than 1e-5, where the curves couldn't be reparametrized):
     /// <c>modeling.loft-pairing-approximate</c>, its values <c>largest</c> (the share of the face), <c>face</c> (the part of
     /// the side between two neighboring joined points, from the seam: a face of its own where the loop is split, a part
-    /// of its one face round where it is joined, decision 94601) and
+    /// of its one face round where it is joined, decision 3511) and
     /// <c>section</c> (the pair's first, from 0), and by arc length throughout <c>fell-back</c>, 1 where the loft with its
     /// curves made to run evenly was refused and the loft as made built in its place. The joined points (vertices,
     /// connectors, seams) are exact. Also, with <c>fell-back</c> 1 alone, where <see cref="CornerPairing.Matched"/> joined
@@ -370,9 +370,9 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// An info: a loft's loop without corners, smooth joins or connectors (one that would be one face round, decision
-    /// 94601) is left a face between each two joined points, and why: its faces would meet at a slight angle between
+    /// 3511) is left a face between each two joined points, and why: its faces would meet at a slight angle between
     /// sections, they are rational of several spans, or joined they would stray or not make a valid result (decision
-    /// 94603). <c>modeling.loft-faces-split</c>, its values <c>loop</c> (0 the outer, a hole's place after it, -1 every
+    /// 3513). <c>modeling.loft-faces-split</c>, its values <c>loop</c> (0 the outer, a hole's place after it, -1 every
     /// loop where the joined result failed) and <c>faces</c> (the faces it is left in). The shape is the same either way.
     /// </summary>
     public static DiagnosticCode LoftFacesSplit { get; } = new("modeling.loft-faces-split");
@@ -381,7 +381,7 @@ public static class ModelingDiagnostics
     /// A loft whose surfaces couldn't be shown free of folds or crossings near a point, though none was found
     /// there: it is refused, as it may be wrong, with <c>modeling.loft-not-proved</c>, its values <c>x</c>, <c>y</c> and
     /// <c>z</c>. A surface that bends very sharply (a twist close to half a turn) reaches it. Also where a loft's proofs
-    /// spent its work budget before they finished (decision 97503): its values then <c>work</c> and <c>work-limit</c>
+    /// spent its work budget before they finished (decision 3696): its values then <c>work</c> and <c>work-limit</c>
     /// (units of the proofs' work), the message naming the budget and <see cref="ModelLoftOptions.WorkLimitScale"/>, which
     /// raises it.
     /// </summary>
@@ -745,7 +745,7 @@ public static class ModelingDiagnostics
     public static DiagnosticCode FaceFailed { get; } = new("modeling.face-failed");
 
     /// <summary>
-    /// Faces couldn't be sewn into a sheet (decisions 3045 and 94504): faces that don't sew into one connected shell, or a
+    /// Faces couldn't be sewn into a sheet (decisions 3045 and 3614): faces that don't sew into one connected shell, or a
     /// shell that isn't valid or has an edge shared by more than two faces; and, for a sheet's 2D fillet or chamfer and
     /// <c>CutSheet</c>, a face that is neither planar nor cylindrical (or a cylinder of no radius) (<see cref="Operations.Sew"/>
     /// takes faces of any surface): <c>modeling.sheet-failed</c>, carrying the faces or the shell.
@@ -1048,7 +1048,7 @@ public static class ModelingDiagnostics
     /// <summary>
     /// A <see cref="Patch"/> asked curvature continuous to a face along an edge (<see cref="PatchOptions.CurvatureTo"/>)
     /// doesn't bend as the face does there within its relative <see cref="PatchOptions.CurvatureTolerance"/>, measured densely
-    /// along the edge (decision 93101); or no construction that can hold curvature takes the loop (the variational fill
+    /// along the edge (decision 3486); or no construction that can hold curvature takes the loop (the variational fill
     /// declined or refused it, the reason following, and the plate is never used for curvature). Values <c>error</c> and
     /// <c>tolerance</c> (relative), <c>edge</c> (from 1), <c>x</c>, <c>y</c>, <c>z</c> (the worst point, mm),
     /// <c>patch</c> and <c>face</c> (the two surfaces' normal curvatures across the edge there, 1/mm) where measured. Its
@@ -1065,7 +1065,7 @@ public static class ModelingDiagnostics
     /// there (a filleted box's corner asked curvature continuous to its fillets: each bends across the other's way);
     /// <c>reason</c> 4, an edge asked curvature continuous meets one that isn't, and that edge's curve bends out of the
     /// face's plane differently from the face along its way, or is asked tangent to another face that twists along its way
-    /// differently from the face (decision 93103). Values <c>angle</c> (degrees, between the
+    /// differently from the face (decision 3488). Values <c>angle</c> (degrees, between the
     /// faces' normals, or the edge's way out of the plane; reasons 1 and 2), <c>error</c> (relative, the curvatures'
     /// difference by <c>ContinuityRule</c>; reasons 3 and 4), <c>corner</c> (from 1) and <c>reason</c>; the two edges are its shapes:
     /// <c>modeling.patch-corner-overconstrained</c>.
@@ -1143,7 +1143,7 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// One opening of the faces given to <see cref="Operations.Enclose(IEnumerable{IShape}, EncloseOptions?)"/>, after its
-    /// <see cref="EncloseOpen"/> failure, one for each (decision 94503): its loop of free edges its shape (a wire
+    /// <see cref="EncloseOpen"/> failure, one for each (decision 3613): its loop of free edges its shape (a wire
     /// <see cref="Patch"/> can span; its edges where they don't close into one loop). Values <c>opening</c> (from 1),
     /// <c>edges</c>, and, where there is another opening, <c>gap</c> (mm, its largest distance from another opening's edges)
     /// and <c>x</c>, <c>y</c>, <c>z</c> (where): <c>modeling.enclose-opening</c>. An info.
@@ -1153,14 +1153,14 @@ public static class ModelingDiagnostics
     /// <summary>
     /// The sewing of <see cref="Operations.Enclose(IEnumerable{IShape}, EncloseOptions?)"/>, <see cref="Operations.Sew"/>,
     /// <see cref="Operations.Openings"/>, or a sheet's 2D fillet, chamfer or <c>CutSheet</c> closed a gap between edges further apart than their own tolerances allow (the sum
-    /// of the two largest), within the sewing tolerance (decision 94502). The sewn edges carry tolerances that cover it.
+    /// of the two largest), within the sewing tolerance (decision 3612). The sewn edges carry tolerances that cover it.
     /// Values <c>gap</c> (mm, the largest), <c>tolerance</c> (what the edges there allow), <c>count</c> (edges) and
-    /// <c>x</c>, <c>y</c>, <c>z</c> (where); the sewn edges are its shapes: <c>modeling.sew-tolerance-raised</c> (decision 94507 measures it).
+    /// <c>x</c>, <c>y</c>, <c>z</c> (where); the sewn edges are its shapes: <c>modeling.sew-tolerance-raised</c> (decision 3617 measures it).
     /// A sewn edge lying further from its own faces than the tolerance the sewing gave it (its same-parameter deviation) has
     /// its tolerance raised to 1.1 times that, said even where no gap passed the edges' tolerances (<c>count</c> 0;
-    /// decision 96002): values <c>raised</c> (how many), <c>along</c> (how many of those lie along their 3D curves within the
+    /// decision 3713): values <c>raised</c> (how many), <c>along</c> (how many of those lie along their 3D curves within the
     /// sewing tolerance asked, their curves on a face tracing the same curves at another pace, raised past it rather than
-    /// refused: decision 97101), <c>past-asked</c> (the largest raised tolerance over the one asked), <c>distance</c> (the largest deviation) and
+    /// refused: decision 3632), <c>past-asked</c> (the largest raised tolerance over the one asked), <c>distance</c> (the largest deviation) and
     /// <c>raised-tolerance</c> (the largest raised to). A raised tolerance widens the fuzz of later Booleans near the edge:
     /// features smaller than about ten times it there may be lost.
     /// </summary>
@@ -1170,8 +1170,8 @@ public static class ModelingDiagnostics
     /// The sewing of <see cref="Operations.Enclose(IEnumerable{IShape}, EncloseOptions?)"/>, <see cref="Operations.Sew"/>,
     /// <see cref="Operations.Openings"/> or a sheet's 2D fillet, chamfer or <c>CutSheet</c> made an edge further from its
     /// own faces than the tolerance it states, 1.1 times that deviation past the sewing tolerance asked (or too long to measure in full,
-    /// <c>capped</c> 1), so no tolerance within what was asked states it, and the result is refused (decisions 94509,
-    /// 96002); or the sewn shape, its tolerances raised, isn't valid. Values <c>distance</c> (the edge from its faces),
+    /// <c>capped</c> 1), so no tolerance within what was asked states it, and the result is refused (decisions 3619,
+    /// 3713); or the sewn shape, its tolerances raised, isn't valid. Values <c>distance</c> (the edge from its faces),
     /// <c>tolerance</c> (what it states), <c>gap</c> (what it closed), <c>x</c>, <c>y</c>, <c>z</c>; the edge and its faces are its shapes:
     /// <c>modeling.sew-inconsistent</c>.
     /// </summary>
@@ -1203,14 +1203,14 @@ public static class ModelingDiagnostics
     /// <c>modeling.intersection-count</c>, with the values <c>crossings</c>, <c>touches</c> and <c>stretches</c> (decision
     /// 3229). <see cref="ReferencePoints.Intersections"/> gives them all. Also a <see cref="ProjectedCurve"/> or
     /// <see cref="SectionCurve"/> with no curve or several and no <c>Near</c> point to choose one, or two equally near it:
-    /// the value <c>branches</c>, each branch among its shapes, after the inputs (decision 94702).
+    /// the value <c>branches</c>, each branch among its shapes, after the inputs (decision 3720).
     /// </summary>
     public static DiagnosticCode IntersectionCount { get; } = new("modeling.intersection-count");
 
     /// <summary>
     /// A warning: a <see cref="ProjectedCurve"/> or <see cref="SectionCurve"/> isn't the true curve but a fit to it, measured
     /// within its tolerance: <c>modeling.curve-approximate</c>, with the values <c>deviation</c> (the largest distance
-    /// measured from the true projection or section, in mm) and <c>tolerance</c> (decision 94703).
+    /// measured from the true projection or section, in mm) and <c>tolerance</c> (decision 3721).
     /// </summary>
     public static DiagnosticCode CurveApproximate { get; } = new("modeling.curve-approximate");
 
@@ -1218,7 +1218,7 @@ public static class ModelingDiagnostics
     /// A warning: a <see cref="SectionCurve"/> of two faces was asked within a tolerance tighter than the section reaches (its
     /// accuracy is the kernel intersector's, about 6e-8 mm at 30 mm, and can't be raised), but is within the default the rule
     /// would apply (<see cref="ModelingTolerances.Curve"/>): given, as close as it reaches, not refused. Values
-    /// <c>deviation</c>, <c>tolerance</c> (asked) and <c>default</c>, mm (decision 97804): <c>modeling.curve-tolerance-unmet</c>.
+    /// <c>deviation</c>, <c>tolerance</c> (asked) and <c>default</c>, mm (decision 3703): <c>modeling.curve-tolerance-unmet</c>.
     /// </summary>
     public static DiagnosticCode CurveToleranceUnmet { get; } = new("modeling.curve-tolerance-unmet");
 
@@ -1226,14 +1226,14 @@ public static class ModelingDiagnostics
     /// A <see cref="ProjectedCurve"/> or <see cref="SectionCurve"/> couldn't be made within its tolerance: the fit, at its
     /// most points, or the section the kernel found, is measured further than the tolerance from the true curve:
     /// <c>modeling.curve-inexact</c>, with the values <c>deviation</c>, <c>tolerance</c>, <c>x</c>, <c>y</c>, <c>z</c>
-    /// (where it is furthest) (decision 94703).
+    /// (where it is furthest) (decision 3721).
     /// </summary>
     public static DiagnosticCode CurveInexact { get; } = new("modeling.curve-inexact");
 
     /// <summary>
     /// A <see cref="ProjectedCurve"/> (or the two-view <see cref="SectionCurve.FromViews"/>) whose curve, projected, meets
     /// none of the faces anywhere along it, or only at points: <c>modeling.projection-misses</c>, with the value
-    /// <c>touches</c>, the number of single points where it meets them (decision 94702).
+    /// <c>touches</c>, the number of single points where it meets them (decision 3720).
     /// </summary>
     public static DiagnosticCode ProjectionMisses { get; } = new("modeling.projection-misses");
 
@@ -1243,7 +1243,7 @@ public static class ModelingDiagnostics
     /// kernel's section doesn't give in closed form (the values <c>angle</c>, the largest angle between the faces along it,
     /// radians, and <c>x</c>, <c>y</c>, <c>z</c>), that lie on each other over an area (the values <c>overlap</c> 1 and
     /// <c>x</c>, <c>y</c>, <c>z</c>), or that meet so nearly tangent that where the curve lies can't be measured (the values
-    /// <c>x</c>, <c>y</c>, <c>z</c>): <c>modeling.intersection-tangent</c> (decision 94704).
+    /// <c>x</c>, <c>y</c>, <c>z</c>): <c>modeling.intersection-tangent</c> (decision 3722).
     /// </summary>
     public static DiagnosticCode IntersectionTangent { get; } = new("modeling.intersection-tangent");
 
@@ -1276,7 +1276,7 @@ public static class ModelingDiagnostics
     /// </summary>
     public static DiagnosticCode JoinNotSmooth { get; } = new("modeling.join-not-smooth");
 
-    // ---- Bridge curves (decisions 92401 to 92406) ----
+    // ---- Bridge curves (decisions 3442 to 3447) ----
 
     /// <summary>
     /// A <see cref="BridgeCurve"/>'s end has no direction or curvature to continue: the curve's speed falls to nothing
@@ -1405,7 +1405,7 @@ public static class ModelingDiagnostics
     /// ends), or the fill didn't meet what was asked. The message names the boundary curve, the point and the figure where
     /// there are some; values <c>section</c> or <c>rail</c> (from 0), <c>x</c>, <c>y</c>, <c>z</c>, and the fill's
     /// <c>angle</c>, <c>error</c>, <c>deviation</c> and <c>tolerance</c> as it gives them; the patch's own diagnostic is
-    /// kept beside it (decision 93401): <c>modeling.network-not-continuous</c>.
+    /// kept beside it (decision 3522): <c>modeling.network-not-continuous</c>.
     /// </summary>
     public static DiagnosticCode NetworkNotContinuous { get; } = new("modeling.network-not-continuous");
 
@@ -1413,7 +1413,7 @@ public static class ModelingDiagnostics
     /// A <see cref="NetworkSurface"/>'s closed curves of one family don't have their seams (where each starts and ends) in
     /// one place across the other family: one starts between, or on, other curves than the rest, so no surface parameter
     /// runs round them all alike. Values <c>section</c> or <c>rail</c> (the first closed curve out of line, from 0) and
-    /// <c>other</c> (the first closed curve, from 0), and its start point (decision 93402):
+    /// <c>other</c> (the first closed curve, from 0), and its start point (decision 3523):
     /// <c>modeling.network-seams-misaligned</c>.
     /// </summary>
     public static DiagnosticCode NetworkSeamsMisaligned { get; } = new("modeling.network-seams-misaligned");
@@ -1421,7 +1421,7 @@ public static class ModelingDiagnostics
     /// An info: an operation with no report to state it in was given no tolerance and applied its rule's default
     /// (<see cref="ModelingTolerances"/>), with values <c>tolerance</c> (mm) and <c>term</c> (the <see cref="ToleranceTerm"/>
     /// that set it, as its number; read both with <see cref="AppliedTolerance.From"/>), the message naming the sizes
-    /// (decision 97803): <c>modeling.tolerance-applied</c>.
+    /// (decision 3702): <c>modeling.tolerance-applied</c>.
     /// </summary>
     public static DiagnosticCode ToleranceApplied { get; } = new("modeling.tolerance-applied");
 
@@ -1430,8 +1430,8 @@ public static class ModelingDiagnostics
     /// (1e-3 mm): the rules have no ceiling, so a large part's tolerance is large; details under it may be lost. Where the
     /// operation states the deviation its result reached (a patch, network, projected or section curve), only if that figure
     /// can't show the result held within the threshold: <see cref="FigureBasis.Measured"/> or surer and past it, or
-    /// <see cref="FigureBasis.AtLeast"/> or less sure (decision 99101). Values <c>tolerance</c>, <c>term</c> (as
-    /// <see cref="ToleranceApplied"/>), <c>threshold</c>, and <c>deviation</c> where a figure is stated (decision 97803):
+    /// <see cref="FigureBasis.AtLeast"/> or less sure (decision 3725). Values <c>tolerance</c>, <c>term</c> (as
+    /// <see cref="ToleranceApplied"/>), <c>threshold</c>, and <c>deviation</c> where a figure is stated (decision 3702):
     /// <c>modeling.tolerance-large</c>.
     /// </summary>
     public static DiagnosticCode ToleranceLarge { get; } = new("modeling.tolerance-large");
@@ -1439,7 +1439,7 @@ public static class ModelingDiagnostics
     /// <summary>
     /// An error: the result's assurance (<see cref="ShapeAssurance.Class"/>) is weaker than the options in force require
     /// (<see cref="AssuranceOptions.Require"/>), so it is refused rather than returned; values <c>class</c> and
-    /// <c>required</c>, the <see cref="AssuranceClass"/> numbers (decision 98601): <c>modeling.assurance-below-required</c>.
+    /// <c>required</c>, the <see cref="AssuranceClass"/> numbers (decision 3430): <c>modeling.assurance-below-required</c>.
     /// </summary>
     public static DiagnosticCode AssuranceBelowRequired { get; } = new("modeling.assurance-below-required");
 
@@ -1448,7 +1448,7 @@ public static class ModelingDiagnostics
     /// face further from its reference than stated, an edge proved or measured further from a face than its tolerance), so
     /// the class is Unverified; values <c>stated</c>, <c>found</c> (mm) and <c>proved</c> (1 where the excess is proved,
     /// 0 measured), the shapes the face, or for edges one warning naming every edge understated with the worst's values and
-    /// <c>count</c> (decision 98603): <c>modeling.assurance-understated</c>.
+    /// <c>count</c> (decision 3432): <c>modeling.assurance-understated</c>.
     /// </summary>
     public static DiagnosticCode AssuranceUnderstated { get; } = new("modeling.assurance-understated");
 
@@ -1456,14 +1456,14 @@ public static class ModelingDiagnostics
     /// A warning of <see cref="ModelShape.Verify"/>: edges whose distance from their faces couldn't be proved within their
     /// tolerances (a near-tangent section, a surface the proof doesn't model, the proof's work budget spent) were measured
     /// instead, so they read Measured, not Proved, and so does the shape where they decide it; the message gives the reasons;
-    /// values <c>edges</c> (how many) and <c>budget</c> (how many spent the budget) (decision 98603):
+    /// values <c>edges</c> (how many) and <c>budget</c> (how many spent the budget) (decision 3432):
     /// <c>modeling.assurance-downgraded</c>.
     /// </summary>
     public static DiagnosticCode AssuranceDowngraded { get; } = new("modeling.assurance-downgraded");
 
     /// <summary>
     /// A warning of <see cref="ModelShape.Verify"/>: the shape isn't valid by the kernel's check (<c>IsValid</c>), so its
-    /// assurance is Unverified whatever its figures say (decision 98603): <c>modeling.assurance-invalid</c>.
+    /// assurance is Unverified whatever its figures say (decision 3432): <c>modeling.assurance-invalid</c>.
     /// </summary>
     public static DiagnosticCode AssuranceInvalid { get; } = new("modeling.assurance-invalid");
 }

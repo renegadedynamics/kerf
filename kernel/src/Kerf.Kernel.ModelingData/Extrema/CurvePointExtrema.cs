@@ -192,7 +192,7 @@ internal class CurvePointExtrema
                     }
                     periodJump = CurveTool.Period(curve) * periodShift;
 
-                    // Kerf (decision 83101): OCCT looks at one period's knots only, and samples all that the range has past them
+                    // Kerf (decision 3569): OCCT looks at one period's knots only, and samples all that the range has past them
                     // as one span
                     double jump = periodJump;
                     moved = KnotsOfRange.Leaves(jump, KnotsOfRange.Unroll(ref knots, ref firstIdx, ref lastIdx, ref periodJump, CurveTool.Period(curve), _myuinf,
@@ -645,7 +645,7 @@ internal class CurvePointExtrema
         }
     }
 
-    // Kerf (decision 83101): a range that leaves the first period gets the nearest dip that the samples passed over, if it is nearer
+    // Kerf (decision 3569): a range that leaves the first period gets the nearest dip that the samples passed over, if it is nearer
     // than all that was found, so no distance is longer than one period's samples used to give by luck
     private void AddMissed(in Point3D p, NCollection_Array1<double> knots, double jump, int firstUsed, int lastUsed)
     {

@@ -346,7 +346,7 @@ public static partial class WireExtensions
         /// <summary>
         /// Whether two wires have the same geometry, comparing their edges in order: two wires made independently along the
         /// same curves are equal. A null <paramref name="tolerance"/>, the default, is the query rule's for both wires
-        /// (<see cref="ModelingTolerances.Query"/>, decision 97807: 1e-6 under 1 m).
+        /// (<see cref="ModelingTolerances.Query"/>, decision 3706: 1e-6 under 1 m).
         /// </summary>
         public bool IsGeometricallyEqual(Wire other, double? tolerance = null, int interpolationPointCount = 5)
         {

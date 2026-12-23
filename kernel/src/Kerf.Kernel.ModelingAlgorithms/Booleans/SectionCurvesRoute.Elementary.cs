@@ -9,7 +9,7 @@ using Tool = Kerf.Engine.Topology.Brep.Tool;
 namespace Kerf.Booleans;
 
 /// <summary>
-/// The elementary completeness check (decision 93303): a section of two elementary faces (planes, cylinders, cones, spheres,
+/// The elementary completeness check (decision 3717): a section of two elementary faces (planes, cylinders, cones, spheres,
 /// tori) checked against the surfaces' own equations, which the intersector's answer doesn't use once it has approximated a
 /// curve. It proves, never suspects: (1) a point of the section where the surfaces cross, not touch, inside both faces, has a
 /// curve through it that the section lacks; (2) a point where one face, sampled on a grid, crosses the other surface, found
@@ -229,7 +229,7 @@ internal static partial class SectionCurvesRoute
             ? wrong(error)
             : right());
 
-    /// <summary>The error if the section of two elementary faces is proved incomplete or off (decision 93303); null if not, or
+    /// <summary>The error if the section of two elementary faces is proved incomplete or off (decision 3717); null if not, or
     /// if the faces aren't both elementary and rectangular. <paramref name="closedForm"/>: the direct route's answer, all lines
     /// and conics, which skips the grid (2).</summary>
     internal static Diagnostic? CheckElementary(Face first, Face second, IReadOnlyList<SectionPiece> curves, IReadOnlyList<SectionTouch> touches,

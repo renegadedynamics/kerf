@@ -499,7 +499,7 @@ internal static class RstInt
         domain.Init();
         while (domain.More())
         {
-            Cancellation.ThrowIfRequested(); // Kerf: each arc is searched against the whole line (decision 89402)
+            Cancellation.ThrowIfRequested(); // Kerf: each arc is searched against the whole line (decision 3577)
             numeroEdge++;
             arc = domain.Value();
 

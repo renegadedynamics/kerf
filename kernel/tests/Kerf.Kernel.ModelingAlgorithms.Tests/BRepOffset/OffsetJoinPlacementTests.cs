@@ -13,7 +13,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
 /// Hollows with mitred joins, and with round ones on the same parts, at the thirty sizes and places of
-/// <see cref="OffsetPlacementTests"/>: the rule that tells a shared stretch from a crossing (decision 99601) isn't applied
+/// <see cref="OffsetPlacementTests"/>: the rule that tells a shared stretch from a crossing (decision 3553) isn't applied
 /// on the mitred path, so that path's sensitivity to a part's size and place is measured here on parts with closed forms.
 /// An L prism (a concave edge between planes) and a box with a round boss (a concave circle between a plane and a
 /// cylinder) come out the same at every size and place, mitred to their closed forms; two cones meeting at a waist come

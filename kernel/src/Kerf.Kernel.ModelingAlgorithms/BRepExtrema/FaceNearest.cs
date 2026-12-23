@@ -38,7 +38,7 @@ namespace Kerf.Engine.Measurement.Distance;
 /// outside: its centre tells which, and a box outside is set aside.
 /// </para>
 /// <para>
-/// A surface with a crease inside it (<see cref="Creases"/>, decision 83601): no bound with a second derivative holds in a box
+/// A surface with a crease inside it (<see cref="Creases"/>, decision 3454): no bound with a second derivative holds in a box
 /// across one, which is divided at the crease; and a least point can be on a crease with the distance sloping towards it on
 /// both sides, so a box that slopes to one gives way to the crease itself, searched as a box of no width.
 /// </para>
@@ -53,7 +53,7 @@ internal static class FaceNearest
     /// none nearer than <see cref="Nearest"/> (or the limit) by more than the tolerance is left; where not,
     /// <see cref="Lower"/> is a bound below the distance from the point to every point of the face left unsearched.
     /// <see cref="OnBoundary"/>: the nearest point not taken because it is on the face's boundary, whose distance is its
-    /// edges' (decision 89553), or infinity.
+    /// edges' (decision 3473), or infinity.
     /// </summary>
     internal readonly record struct Outcome(Foot? Nearest, bool Proven, double Lower, double OnBoundary = double.PositiveInfinity);
 
@@ -153,11 +153,11 @@ internal static class FaceNearest
         public double Best;
         public double Unsettled = double.PositiveInfinity;
 
-        /// <summary>The nearest point on the face's boundary (decision 89553), so not kept; infinity where none was met.</summary>
+        /// <summary>The nearest point on the face's boundary (decision 3473), so not kept; infinity where none was met.</summary>
         public double OnBoundary = double.PositiveInfinity;
 
         // A point nearer than any kept, on the boundary: the edges' distance stands for it, and where it's there only as its
-        // side couldn't be told (decision 89555) it is left, not proved further
+        // side couldn't be told (decision 3474) it is left, not proved further
         private void NoteBoundary(Containment side, double distance)
         {
             if (side == Containment.On)
@@ -779,7 +779,7 @@ internal static class FaceNearest
         private bool? _natural;
         private bool _secondDerivatives = true;
         private FaceExplorer? _explorer;
-        private bool _sideUndecided; // a point's side of the boundary couldn't be told (decision 89555)
+        private bool _sideUndecided; // a point's side of the boundary couldn't be told (decision 3474)
 
         // Whether the face is the whole of its parameters' box: every edge's curve on it runs along a side of the box (a
         // seam, a pole's degenerate edge or the box's own edge), so a point of the box is inside the face, and the

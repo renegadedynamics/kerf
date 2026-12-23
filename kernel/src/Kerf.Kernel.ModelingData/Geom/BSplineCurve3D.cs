@@ -2265,7 +2265,7 @@ public sealed partial class BSplineCurve3D : BoundedCurve3D
     }
 
     /// <summary>
-    /// Kerf (decision 95701): the periodic copy <see cref="SetPeriodic"/> makes where it is this same curve, else null.
+    /// Kerf (decision 3645): the periodic copy <see cref="SetPeriodic"/> makes where it is this same curve, else null.
     /// SetPeriodic drops the poles past the periodic count and lets the first stand in for them: a clamped closed
     /// curve whose last weight differs from its first (a loft joined round its loop) becomes another curve. The copy
     /// is kept where it agrees with this curve within <paramref name="tolerance"/> (<see cref="AgreesWith"/>).
@@ -2282,7 +2282,7 @@ public sealed partial class BSplineCurve3D : BoundedCurve3D
     }
 
     /// <summary>
-    /// Kerf (decision 95701): whether <paramref name="other"/>, this curve made periodic, is this curve on its range: on
+    /// Kerf (decision 3645): whether <paramref name="other"/>, this curve made periodic, is this curve on its range: on
     /// the spans the conversion can change, at 2·Degree + 1 Chebyshev points each, the two lie within
     /// <paramref name="tolerance"/> (plus the rounding of the poles' size); see <see cref="PeriodicAgreement"/> for the
     /// spans and the bound between the points.
@@ -2292,7 +2292,7 @@ public sealed partial class BSplineCurve3D : BoundedCurve3D
         || AgreesWithSampled(other, tolerance);
 
     /// <summary>
-    /// Kerf (decision 95701): the exact test for a curve clamped at both ends (multiplicity Degree + 1): made periodic
+    /// Kerf (decision 3645): the exact test for a curve clamped at both ends (multiplicity Degree + 1): made periodic
     /// it is the same curve, to within <paramref name="tolerance"/>, where its last weight is its first, exactly, and its
     /// last pole lies within <paramref name="tolerance"/> of its first. SetPeriodic keeps the knots and poles and lowers
     /// the end multiplicities to Degree, so on the range the only change is that the first pole and weight stand in for

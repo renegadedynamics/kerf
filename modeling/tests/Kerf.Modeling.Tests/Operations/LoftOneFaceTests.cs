@@ -1,5 +1,5 @@
-// A loft's closed loop without corners as one face round, with a seam (decision 94601), and through coaxial circles the
-// exact cylinder, cone or surface of revolution (decision 94602). Each loft is compared with itself made as decision 2712
+// A loft's closed loop without corners as one face round, with a seam (decision 3511), and through coaxial circles the
+// exact cylinder, cone or surface of revolution (decision 3512). Each loft is compared with itself made as decision 2712
 // cut it (LoftSplit: the joins turned off): the same volume, valid, and every point of the split faces on the joined one;
 // the exact surfaces against closed forms.
 using Kerf.Construction;
@@ -62,7 +62,7 @@ public class LoftOneFaceTests
     private static Wire Square(double s, double z) =>
         ShapeFactory.Polygon([P(s / 2, s / 2, z), P(-s / 2, s / 2, z), P(-s / 2, -s / 2, z), P(s / 2, -s / 2, z)], closed: true).Value;
 
-    // With joined B-spline faces on (decision 94603 holds them back by default until the kernel's shell opens every one)
+    // With joined B-spline faces on (decision 3513 holds them back by default until the kernel's shell opens every one)
     private static T On<T>(Func<T> make)
     {
         var (was, revolution) = (ControlledLoft.BSplineJoinsOn.Value, ControlledLoft.RevolutionOn.Value);
@@ -397,7 +397,7 @@ public class LoftOneFaceTests
         Assert.Equal(ControlledLoftTests.PolesHash(SolidOf(split)), ControlledLoftTests.PolesHash(SolidOf(made)));
         // The faces either side of a breakpoint meet at a crease, measured: a joined face would hold it inside
         Assert.InRange(Crease(SolidOf(made)), 1e-6, 0.1);
-        // Said, with the faces it is left in (decision 94603)
+        // Said, with the faces it is left in (decision 3513)
         var said = Assert.Single(On(() => Loft(sections(), options)).Diagnostics, d => d.Code == ModelingDiagnostics.LoftFacesSplit && d.Values.Single(x => x.Name == "loop").Value == 0);
         Assert.Equal(Severity.Info, said.Severity);
         Assert.Equal(made.Report.LateralFaceCount, said.Values.Single(x => x.Name == "faces").Value);
@@ -412,7 +412,7 @@ public class LoftOneFaceTests
     }
 
     // Review (F1): Hollow with an opening failed ("Intersecting wires") on some lofts joined into one B-spline face, where the
-    // faces cut shell; so those stay split by default (decision 94603), and Hollow opens them as before. The exact faces
+    // faces cut shell; so those stay split by default (decision 3513), and Hollow opens them as before. The exact faces
     // (Revolved) shell as the cut ones do
     [Theory]
     [InlineData("seven ellipses")]
@@ -426,7 +426,7 @@ public class LoftOneFaceTests
             : Case(name);
         var made = Loft(sections(), options);
         Assert.True(made.IsSuccess, made.Error?.Message);
-        // (by default only cylinders and cones are exact, decision 94604: the three smooth circles' surface of revolution is
+        // (by default only cylinders and cones are exact, decision 3514: the three smooth circles' surface of revolution is
         // held back, and the loop split)
         Assert.Equal(name == "circle to a smaller" ? LoftLateralFaces.Revolved : LoftLateralFaces.Split, made.Value.Report.LateralFaces);
         var split = LoftSplit.Made(() => Loft(sections(), options)).Value.Part;
@@ -439,7 +439,7 @@ public class LoftOneFaceTests
         Assert.Equal(Opened(split), Opened(made.Value.Part), 1e-6 * split.Volume);
     }
 
-    // Decision 94604: by default a curved meridian's surface of revolution is held back (a Boolean on it cost up to three
+    // Decision 3514: by default a curved meridian's surface of revolution is held back (a Boolean on it cost up to three
     // times the split loft's), so such a loop is split; straight bands are cylinders and cones
     [Theory]
     [InlineData("circles, smooth", 3)]

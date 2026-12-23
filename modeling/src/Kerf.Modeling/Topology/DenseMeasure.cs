@@ -1,11 +1,11 @@
 namespace Kerf.Modeling;
 
 /// <summary>
-/// The dense measure every measured figure is taken by (decisions 96601 and 98702, the owner's rule of 18 December): a
+/// The dense measure every measured figure is taken by (decisions 3573 and 3516, the owner's rule of 18 December): a
 /// measure along a curve is parted at every knot of every curve and surface it runs along, each part sampled at several
 /// points (its degree plus two at least), and every local largest refined between its neighbors, so a feature of a few
 /// short spans, a tooth between even samples, is seen. The figures stay sampled: the largest found, not a bound; each is
-/// stated through <see cref="Figure.Measured"/>, which adds its rounding (decision 98701). First written for the patch's
+/// stated through <see cref="Figure.Measured"/>, which adds its rounding (decision 3515). First written for the patch's
 /// measures (<see cref="PatchBuilder"/>), shared since.
 /// </summary>
 internal static partial class DenseMeasure
@@ -13,7 +13,7 @@ internal static partial class DenseMeasure
     // Samples along a whole measure at least, each local largest then refined (decision 3318)
     internal const int MeasureSamples = 128;
 
-    // Brent's steps a peak under a measure's share is first refined by (decision 98702)
+    // Brent's steps a peak under a measure's share is first refined by (decision 3516)
     internal const int CoarseSteps = 10;
 
     // Points a span at least, a measure's part between two breaks
@@ -152,7 +152,7 @@ internal static partial class DenseMeasure
         }
     }
 
-    /// <summary>A 3D curve's breaks inside its range (decision 95404's stretches: a B-spline's knots, a trimmed or offset
+    /// <summary>A 3D curve's breaks inside its range (decision 3546's stretches: a B-spline's knots, a trimmed or offset
     /// curve's basis's), and the points a span takes, its degree plus two at least.</summary>
     internal static (double[] Knots, int Each) Stretches(Curve3D curve, Interval range)
     {
@@ -388,7 +388,7 @@ internal static partial class DenseMeasure
     }
 
 
-    // The largest value of f over [0, 1]: sampled at the sites given (every span of what it runs along, decision 96601;
+    // The largest value of f over [0, 1]: sampled at the sites given (every span of what it runs along, decision 3573;
     // 0 and 1 among them, in order), each local largest then refined by Brent's method between its neighbors (decision
     // 3318). Infinite if f is NaN anywhere it is taken (Max skips NaN, which would hide a point that can't be measured), so
     // the measure refuses it. The largest found, not a bound
@@ -397,7 +397,7 @@ internal static partial class DenseMeasure
     /// <summary>
     /// The largest value of <paramref name="given"/> over the sites' range and where it was found: sampled at every site
     /// (in order), and every local largest of the samples at or above <paramref name="floor"/> refined by Brent's method
-    /// between its neighbors (decision 98702: every peak, not the largest few; the floor, where a producer states one, is
+    /// between its neighbors (decision 3516: every peak, not the largest few; the floor, where a producer states one, is
     /// the level below which a peak can't matter, such as rounding's). Infinite where the function is NaN anywhere taken.
     /// The caller's cancellation is honored between points. A <paramref name="precision"/> above 0 finds each peak's place to
     /// that share of its bracket (two sites' width), its value to about the square of it: a measure whose points are costly
@@ -435,7 +435,7 @@ internal static partial class DenseMeasure
         // Every local largest at or above the floor: each refined by Brent's method between its neighbors, its figure the
         // largest seen plus what it could still rise in its last bracket at the steepest slope the samples beside it show (a peak at a kink rises linearly, not quadratically, to its top). A peak sampled under the
         // share of the largest sampled is refined coarsely (CoarseSteps of Brent's), and fully only where it, with its possible
-        // rise, climbs past the share of the largest so far (decision 98704: every peak, no share floor)
+        // rise, climbs past the share of the largest so far (decision 3518: every peak, no share floor)
         var peaks = new List<int>();
         // A site inside a run of equal samples (a plateau) is looked at too: a bump between equal samples is a peak the
         // samples can't show (the review of round 2); refined coarsely, fully only where it rises above them
@@ -497,7 +497,7 @@ internal static partial class DenseMeasure
     /// <summary>
     /// How steeply a measure falls from its value at x to that at another place, for what a peak could still rise: over the
     /// least step (1e-10 of x and 1e-12) at least, as the bracket it is multiplied by is a few least steps. Two breaks may
-    /// be one knot found two ways, 1e-16 to 1e-13 apart, and the values' rounding over that gap is no slope (decision 99704).
+    /// be one knot found two ways, 1e-16 to 1e-13 apart, and the values' rounding over that gap is no slope (decision 3463).
     /// </summary>
     internal static double Slope(double x, double fx, double at, double value, double bracket) =>
         at == x ? 0 : Math.Abs(fx - value) / Math.Max(Math.Abs(at - x), Math.Min(LeastStep(x), 0.5 * bracket));
@@ -514,7 +514,7 @@ internal static partial class DenseMeasure
     }
 
     // Brent's steps on a peak (at most `steps`), then its figure: the largest seen plus the slope given times the bracket left,
-    // what the function could still rise there were the peak a kink (decision 98702: a located peak may otherwise sit below
+    // what the function could still rise there were the peak a kink (decision 3516: a located peak may otherwise sit below
     // the truth by its slope times the bracket); never less than the value sampled
     internal static (double Value, double At) RefinePeak(Func<double, double> f, double a, double b, double x, double fx, double slope, double absolute, int steps)
     {
@@ -614,7 +614,7 @@ internal static partial class DenseMeasure
 
     /// <summary>
     /// Where a measure over [<paramref name="a"/>, <paramref name="b"/>] is sampled: both ends, every break strictly
-    /// inside, and each part between two at <paramref name="each"/> points evenly (decision 98702: every knot span of what
+    /// inside, and each part between two at <paramref name="each"/> points evenly (decision 3516: every knot span of what
     /// it runs along, several points a span). Breaks outside the range, repeated or not a number are left out.
     /// </summary>
     internal static double[] Sites(double a, double b, IEnumerable<double> breaks, int each)
@@ -638,7 +638,7 @@ internal static partial class DenseMeasure
     /// every pair of the sites given across (<paramref name="us"/>) and along (<paramref name="vs"/>), each in order and
     /// placed on every knot span as <see cref="Sites"/> places them, and every local largest of the grid (no less than
     /// its eight neighbors) at or above <paramref name="floor"/> refined by Brent's method in each parameter in turn
-    /// between its neighbors, until a round gains nothing (decision 98702). Infinite where f is NaN anywhere taken. The
+    /// between its neighbors, until a round gains nothing (decision 3516). Infinite where f is NaN anywhere taken. The
     /// caller's cancellation is honored between rows and peaks.
     /// </summary>
     internal static (double Value, double U, double V) LargestAt(Func<double, double, double> f, double[] us, double[] vs, double floor = double.NegativeInfinity)
@@ -711,7 +711,7 @@ internal static partial class DenseMeasure
 
     /// <summary>
     /// The largest coordinate magnitude of a curve's poles (a B-spline's or Bézier's, a trimmed or offset curve's basis's)
-    /// or, for a curve with none, of the points given on it: what a measure along it rounds with (decision 98701).
+    /// or, for a curve with none, of the points given on it: what a measure along it rounds with (decision 3515).
     /// </summary>
     internal static double ScaleOf(Curve3D curve, IEnumerable<Point3D> points)
     {
@@ -739,7 +739,7 @@ internal static partial class DenseMeasure
     }
 
     /// <summary>The shortest chord of a curve's knot spans within its range (its whole chord where it has none): the span
-    /// length a curvature's rounding grows with (decision 98701).</summary>
+    /// length a curvature's rounding grows with (decision 3515).</summary>
     internal static double ShortestSpan(Curve3D curve, Interval range)
     {
         var (knots, _) = Stretches(curve, range);

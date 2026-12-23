@@ -8,7 +8,7 @@ using Primitives = Kerf.Construction.Primitives;
 
 namespace Kerf.Modeling.Tests.Issues;
 
-/// <summary>GitHub issue 110: placements that mirror (decision 82904).</summary>
+/// <summary>GitHub issue 110: placements that mirror (decision 3659).</summary>
 public class SwarfIssues2Issue110Tests
 {
     [Fact]

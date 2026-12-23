@@ -3,7 +3,7 @@ namespace Kerf.Modeling;
 internal static partial class QuietChecks
 {
     /// <summary>
-    /// Warns where a flat section starts the sweep more than 1° off square to the path (decision 83502). Two ways to draw one
+    /// Warns where a flat section starts the sweep more than 1° off square to the path (decision 3675). Two ways to draw one
     /// off square on purpose are left alone: a thread's or a coil's, drawn in a plane through its axis, which leans by the
     /// lead angle all the way along, on a cone or a flat spiral too; and one that stands along the direction the sweep keeps
     /// (<see cref="ModelSweepFrame.Up(Vector3D)"/>), as a rail's plumb section does on a slope. The angle said, or 0.

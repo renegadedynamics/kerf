@@ -75,7 +75,7 @@ internal static class Failures
     /// <summary>
     /// A length the kernel's curves measure (<c>Length</c>, <c>LengthBetween</c>), its refusal the layer's failure: the
     /// kernel's members that return a double throw a refusal as a <see cref="ResultFailureException"/> carrying its diagnostic
-    /// (kernel decision 92101), and the layer's members fail with a <see cref="ModelingException"/> as everywhere else.
+    /// (kernel decision 3685), and the layer's members fail with a <see cref="ModelingException"/> as everywhere else.
     /// </summary>
     internal static double Measured(Func<double> length)
     {
@@ -214,7 +214,7 @@ internal static class Failures
     internal static Containment Classified(in Shape shape, Point3D point, double tolerance)
     {
         Result<Containment> classified = shape.ClassifyPoint(point, tolerance);
-        // Where the kernel's classifier failed (kernel decision 97403), its warning naming the fault isn't raised alone (a
+        // Where the kernel's classifier failed (kernel decision 3692), its warning naming the fault isn't raised alone (a
         // member whose value can't carry a warning would throw it as its own error): it follows this error, which says so
         bool failed = classified.Diagnostics.Any(d => d.Code == MeasurementDiagnostics.ClassificationFailed);
         Containment state = failed ? Containment.Unknown
@@ -439,7 +439,7 @@ internal static class Failures
             return result.TryGetInvalid(out var invalid) ? Result<T>.Invalid(invalid, diagnostics) : Result<T>.Failure(diagnostics);
         }
         value = Carried(value, log);
-        // A result weaker than the assurance required is refused (decision 98601)
+        // A result weaker than the assurance required is refused (decision 3430)
         if (WarningLog.RequiredRefusal(value) is { } refused)
             return Refused(value, raised, refused);
         return raised.Count == 0 ? (ReferenceEquals(value, result.Value) ? result : Result<T>.Success(value)) : Result<T>.Success(value, [.. raised]);
@@ -498,7 +498,7 @@ internal static class Failures
             return value;
         // What the object already carries came from the step too (a copy of an input, an object made inside it)
         var history = WarningHistory.Of(log.Raised, [.. log.Inputs, made.WarningsHeld], log.Met);
-        // How sure it is: what the step stated, above what it took in (decision 98601)
+        // How sure it is: what the step stated, above what it took in (decision 3430)
         var assurance = ShapeAssurance.AfterStep(log, made.AssuranceHeld);
         // Its tags as the step leaves them: carried only where it is what it was given, placed or not (decision 3402)
         return (T)(object)made.WithWarnings(history).WithAssurance(assurance).TagsAfterStep(log.Tagged);
@@ -549,7 +549,7 @@ internal static class Failures
         if (made is not ModelShape && !outer && WarningLog.NeedAttention(log.Raised))
             throw WarningLog.NotCarried(log.Raised);
         var carried = Carried(made, log);
-        // A shorthand's result weaker than the assurance required is refused, thrown (decision 98601)
+        // A shorthand's result weaker than the assurance required is refused, thrown (decision 3430)
         if (WarningLog.RequiredRefusal(carried) is { } refused)
             throw Failed(WithWarnings(log.Raised, [refused]));
         return carried;

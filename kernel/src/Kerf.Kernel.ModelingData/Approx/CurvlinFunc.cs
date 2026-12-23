@@ -223,7 +223,7 @@ internal sealed class CurvlinFunc : Transient
         ui.SetValue(0, firstU);
         si.SetValue(0, 0);
 
-        // Kerf (decision 92101, fix-up 2): on a curve with a knot span a few ulps wide, each interval's last sample is its end
+        // Kerf (decision 3685, fix-up 2): on a curve with a knot span a few ulps wide, each interval's last sample is its end
         // exactly; summed steps stop an ulp or so short of it, and an ulp there holds a pole's width of curve (0.07 along a
         // guide 13 long). Other curves keep OCCT's samples
         bool narrow = NarrowSpan.AnyIn(c);
@@ -449,7 +449,7 @@ internal sealed class CurvlinFunc : Transient
     {
         double length;
 
-        // Kerf (decision 92101, fix-up 1): a B-spline with a knot span a few ulps wide is measured span by span, each narrow
+        // Kerf (decision 3685, fix-up 1): a B-spline with a knot span a few ulps wide is measured span by span, each narrow
         // span from its start (a rail sweep's guide matched by length); every other curve as OCCT measures it
         length = NarrowSpan.AnyIn(c) ? global::Kerf.Topology.CurveMeasures.Measure(c, firstU, lastU) : AbscissaPoint.Length(c, firstU, lastU, _tolLen);
         return length;

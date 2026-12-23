@@ -1,4 +1,4 @@
-// Shape assurance (decision 98601): the class each family reads as made, weakest wins, the tolerances and checks stated,
+// Shape assurance (decision 3430): the class each family reads as made, weakest wins, the tolerances and checks stated,
 // the assurance a call requires (refused below it, both sides), and Verify (upgrades it settles, a planted understatement
 // found loudly, cached, cancellable).
 using Kerf.Construction;
@@ -104,7 +104,7 @@ public class ShapeAssuranceTests(ITestOutputHelper output)
     [Fact]
     public void A_Gordon_network_measured_on_every_span_reads_measured()
     {
-        // Its figure measured on every span of the curves and the surface, every peak refined (decision 98702): Measured
+        // Its figure measured on every span of the curves and the surface, every peak refined (decision 3516): Measured
         // as made, not Unverified as when it was stated at least
         var network = Network();
         var a = network.Assurance;
@@ -375,7 +375,7 @@ public class ShapeAssuranceTests(ITestOutputHelper output)
     {
         // Round 2 found the fuse stating two section edges at 1.07305e-6 where the proof shows 1.07616e-6 reached (a dense
         // check finds 1.0948e-6): OCCT's statement of the healing's SameParameter, by 23 even points. Since kernel decision
-        // 98101 the healing states them by their measure on every knot span, 1.14956e-6, which covers both the dense check
+        // 3627 the healing states them by their measure on every knot span, 1.14956e-6, which covers both the dense check
         // and the proof's bound (1.1374e-6): every edge proved within its tolerance, nothing understated
         var verified = NearTangent().Verify();
         output.WriteLine($"{verified.Value}; {string.Join("; ", verified.Diagnostics)}");
@@ -455,7 +455,7 @@ public class ShapeAssuranceTests(ITestOutputHelper output)
     public void A_revolved_import_reads_proved()
     {
         // A Bézier bow closed by a line, revolved: surfaces of revolution, which the proof models since lane BPE2 (kernel
-        // decision 98901): every edge proved, nothing downgraded
+        // decision 3436): every edge proved, nothing downgraded
         var outline = FillOutline([new Bezier(P(5, 0, 0), P(8, 0, 2), P(5, 0, 4)), new Line(P(5, 0, 4), P(5, 0, 0))]).Value;
         var revolved = Imported(Revolve(outline, Axis3D.ZAxis).Value);
         var verified = revolved.Verify();
@@ -469,7 +469,7 @@ public class ShapeAssuranceTests(ITestOutputHelper output)
     public void Edges_the_proof_doesnt_model_are_measured_and_said_so_the_import_reads_measured_not_proved()
     {
         // An offset of an extrusion of an offset curve, which the proof doesn't model (it would need the curve's second
-        // derivative: kernel decision 98903), as an imported face
+        // derivative: kernel decision 3438), as an imported face
         var profile = new Kerf.Geometry.OffsetCurve3D(new Kerf.Geometry.BezierCurve3D([P(0, 0, 0), P(2, 1, 0), P(4, -1, 0), P(6, 0, 0)]), 0.3, Direction3D.UnitZ);
         var surface = new Kerf.Geometry.OffsetSurface(new Kerf.Geometry.ExtrusionSurface(profile, Direction3D.UnitZ), 0.2);
         Kerf.Topology.Face face = Kerf.Topology.Face.FromSurface(surface, (new Kerf.Geometry.Interval(0.1, 0.9), new Kerf.Geometry.Interval(0, 3))).Value;

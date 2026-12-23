@@ -136,7 +136,7 @@ public class DamagedFileTests
         await task.WaitAsync(TimeSpan.FromSeconds(60));
     }
 
-    // Decisions 97401 and 97402: the lofts damaged to 1e300 threw out of the classifier: a corpus scan's points in their
+    // Decisions 3690 and 3691: the lofts damaged to 1e300 threw out of the classifier: a corpus scan's points in their
     // box (to 1e300) NCollection_Sequence::Value from the extrema's recovered nearest point, and with that mended, points
     // anywhere a zero-norm direction, from a line's intersection with the damaged face, the fallback lines, or the point
     // at infinity's classification. A line through the solid can't be followed across a box past the kernel's infinity,
@@ -166,7 +166,7 @@ public class DamagedFileTests
         }
         // A vertex of the loft is still ON: the vertex and edge test comes before the box's
         Assert.Equal(Containment.On, read.Value.ClassifyPoint(Point3D.Origin).Value);
-        // Past the kernel's infinity the point itself is refused, as for any shape (decision 92102)
+        // Past the kernel's infinity the point itself is refused, as for any shape (decision 3686)
         Assert.ThrowsAny<ArgumentException>(() => read.Value.ClassifyPoint(new Point3D(5, 1e300, 6)));
     }
 }

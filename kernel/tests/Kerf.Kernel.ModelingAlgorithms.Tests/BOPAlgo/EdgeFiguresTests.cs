@@ -13,7 +13,7 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Decision 98601: the public figure of an edge's distance from its faces. Both sides: a Boolean's fitted section edges are
+/// Decision 3430: the public figure of an edge's distance from its faces. Both sides: a Boolean's fitted section edges are
 /// proved within their tolerances (never under an independent dense measure); an edge whose tolerance is lowered under its
 /// distance is refuted (at least, the tolerance understated); a surface of revolution's edges are proved (lane BPE2); an
 /// edge the proof doesn't model is measured densely; a
@@ -47,7 +47,7 @@ public class EdgeFiguresTests(ITestOutputHelper output)
         return all;
     }
 
-    // The independent dense measure of the largest |C(t) − S(c(t))|, every knot span, peaks refined (decision 97001)
+    // The independent dense measure of the largest |C(t) − S(c(t))|, every knot span, peaks refined (decision 3633)
     private static double Dense(Edge edge, Face face)
     {
         Curve3D curve = Tool.Curve(edge, out double first, out double last)!;
@@ -124,7 +124,7 @@ public class EdgeFiguresTests(ITestOutputHelper output)
     [Fact]
     public void A_surface_of_revolutions_edges_are_proved()
     {
-        // A surface of revolution (a revolved Bézier), Unsupported before lane BPE2 (decision 98901), now modelled: every
+        // A surface of revolution (a revolved Bézier), Unsupported before lane BPE2 (decision 3436), now modelled: every
         // edge with a stated figure is Proved within its tolerance, or Unproved at rounding (Measured, its reason saying so)
         Edge bow = ShapeFactory.FromCurve(new BezierCurve3D([new Point3D(5, 0, 0), new Point3D(7, 0, 2), new Point3D(5, 0, 4)])).Value;
         Shape revolved = bow.Revolve(new Axis3D(Point3D.Origin, Direction3D.UnitZ)).Value.Shape;
@@ -159,7 +159,7 @@ public class EdgeFiguresTests(ITestOutputHelper output)
     public void An_edge_the_proof_doesnt_model_is_measured_densely_and_no_face_gives_none()
     {
         // An offset of an extrusion of an offset curve would need the curve's second derivative: not modelled (decision
-        // 98903), so its edges are measured densely, with the reason
+        // 3438), so its edges are measured densely, with the reason
         var profile = new OffsetCurve3D(new BezierCurve3D([new Point3D(0, 0, 0), new Point3D(2, 1, 0), new Point3D(4, -1, 0), new Point3D(6, 0, 0)]),
                                         0.3, Direction3D.UnitZ);
         var surface = new OffsetSurface(new ExtrusionSurface(profile, Direction3D.UnitZ), 0.2);
@@ -191,7 +191,7 @@ public class EdgeFiguresTests(ITestOutputHelper output)
         Assert.ThrowsAny<ArgumentOutOfRangeException>(() => EdgeFigures.Of(line, [], 0));
     }
 
-    // Decision 99304: a cancel that falls while a figure is made is heard, never a figure returned: every call either throws
+    // Decision 3494: a cancel that falls while a figure is made is heard, never a figure returned: every call either throws
     // or gives the figure an uncancelled call gives
     [Fact]
     public void A_cancel_while_a_figure_is_made_throws_and_never_leaves_another_figure()
@@ -236,7 +236,7 @@ public class EdgeFiguresTests(ITestOutputHelper output)
         Assert.True(thrown > 0, "no cancel fell while a figure was made");
     }
 
-    // Lane HMV (decision 99802): many edges at once, side by side, give each edge's figure exactly as one at a time does, in
+    // Lane HMV (decision 3497): many edges at once, side by side, give each edge's figure exactly as one at a time does, in
     // the edges' order, on one thread or many; a cancel stops it loud; the lists are checked
     [Fact]
     public void Many_edges_side_by_side_give_the_same_figures_on_any_number_of_threads()

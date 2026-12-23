@@ -48,7 +48,7 @@ public class GeomFill_CorrectedFrenetTests
         Assert.True(Law(new LineCurve3D(Constants.OX())).IsConstant);
     }
 
-    // Decision 99505: a curve that comes to rest at its end (its last two poles one point) has a singular point there, and
+    // Decision 3503: a curve that comes to rest at its end (its last two poles one point) has a singular point there, and
     // the side probe that orients the frame stepped past the end on a short interval, where the curve's extension runs
     // back: the tangent came out reversed. Both sides: reversed as OCCT steps, kept on the curve; and where the interval
     // is the whole curve both agree.

@@ -8,7 +8,7 @@ using Kerf.Geometry;
 namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
-/// Decisions 83401 and 83402: a spline whose degree passes its knots' multiplicities by four or more is one interval of
+/// Decisions 3507 and 3508: a spline whose degree passes its knots' multiplicities by four or more is one interval of
 /// continuity CN, so a measure that sampled those intervals passed over what lay between two samples of the whole curve.
 /// The truth here is this file's own: every knot span sampled 64 times and the best samples refined.
 /// </summary>
@@ -377,7 +377,7 @@ public class SmoothSplineKnotsTests
         }
     }
 
-    // Decision 83404: the short ways to an answer agree with the surface's own largest height, on nets of many spans both
+    // Decision 3509: the short ways to an answer agree with the surface's own largest height, on nets of many spans both
     // ways, tilted and far off, rational or not; and what neither way settles is still answered by the grid of every span
     [Theory]
     [InlineData(5)]
@@ -421,7 +421,7 @@ public class SmoothSplineKnotsTests
         Assert.True(plane.DistanceTo(Point3D.Origin.Transformed(place)) < 1e-9 && plane.DistanceTo(new Point3D(20, 30, 0).Transformed(place)) < 1e-9);
     }
 
-    // With decision 83101's work: a smooth periodic spline over any range of its parameter gives every knot there, as one of
+    // With decision 3569's work: a smooth periodic spline over any range of its parameter gives every knot there, as one of
     // degree 4 does, and a bump there is found
     [Theory]
     [InlineData(4)]

@@ -15,7 +15,7 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Lane EFU's review attacks on the engine's guard against a solid builder that drops faces (decision 94001): fuses that
+/// Lane EFU's review attacks on the engine's guard against a solid builder that drops faces (decision 3476): fuses that
 /// keep internal or touching faces, voids, slivers, fuzzy values, many tools and compsolids, all right and none refused or
 /// warned of, made unchecked and checked; and commons and cuts inside, disjoint and through a void.
 /// </summary>

@@ -213,7 +213,7 @@ public class ControlledLoftTests
         foreach (var (section, _) in c.Conditions)
             Assert.InRange(figures.EndAngle[section], 0, 1e-9);
         // The referee's twist is a mean over its iso-lines spaced evenly in each face's u: on a face joined round its loop
-        // (decision 94601) they are spaced by the joined u (reparametrized per column), which weighs the bent handle's
+        // (decision 3511) they are spaced by the joined u (reparametrized per column), which weighs the bent handle's
         // twist, zero on average, unevenly (0.33°); so it is read on the loft made split, its faces as the spike's
         var twistFigures = made.Report.LateralFaces == LoftLateralFaces.Split ? figures
             : LoftMeasure.Measure(LoftSplit.Made(() => Built(c)).Part.Solids().Single(), c.Sections, c.Options.Closed, c.Conditions, c.Connectors);
@@ -467,9 +467,9 @@ public class ControlledLoftTests
         // Paired within the tolerance, by the loft's measure and by the surfaces' own arc length alike, where the curves as
         // made were paired 'before' apart (the same sections by parameter, whose curves are as made)
         Assert.InRange(made.Report.PairingDeviation.Value, 0, 1e-5);
-        // On every span of the sections' curves across each face, every peak refined: measured (decision 98702)
+        // On every span of the sections' curves across each face, every peak refined: measured (decision 3516)
         Assert.Equal(FigureBasis.Measured, made.Report.PairingDeviation.Basis);
-        // (measured face by face on the loft made split, LoftSplit: a loop joined into one face round, decision 94601, is
+        // (measured face by face on the loft made split, LoftSplit: a loop joined into one face round, decision 3511, is
         // the same surfaces, its pairing between joined points as theirs)
         Assert.InRange(SurfacePairing(LoftSplit.Made(() => Loft(sections.Select(w => (Shape)w), Throughout)).Value.Part.Solids().Single()), 0, 1e-5);
         Assert.Equal(before, SurfacePairing(LoftSplit.Made(() => Built(Make(sections, new ModelLoftOptions { Pairing = LoftPairing.Parameter }))).Part.Solids().Single()), 1e-3);
@@ -499,7 +499,7 @@ public class ControlledLoftTests
             // The part between two joined points it is in, from the seam: a face where the loop is split; counted against
             // the faces made split
             Assert.InRange(warning.Values.Single(x => x.Name == "face").Value, 0, LoftSplit.Made(() => Loft(sections.Select(w => (Shape)w))).Value.Report.LateralFaceCount - 1);
-            // Measured on every span, every peak refined (decision 98702): not below the faces' own arc length's departure,
+            // Measured on every span, every peak refined (decision 3516): not below the faces' own arc length's departure,
             // taken densely on the loft made split (400 cells a face by Gauss), within that measure's integration (1e-9)
             var surface = SurfacePairing(LoftSplit.Made(() => Loft(sections.Select(w => (Shape)w))).Value.Part.Solids().Single());
             Console.WriteLine($"pairing: stated {result.Value.Report.PairingDeviation}, the surfaces' {surface:G9}");
@@ -610,10 +610,10 @@ public class ControlledLoftTests
         var byLength = Loft(sections.Select(w => (Shape)w));
         var result = Loft(sections.Select(w => (Shape)w), Throughout);
         Assert.True(result.IsSuccess, result.Error?.Message);
-        // The pinned volume is the faces' made split (decision 2712); joined into one face round (decision 94601), the same
+        // The pinned volume is the faces' made split (decision 2712); joined into one face round (decision 3511), the same
         // shape, its volume integrated over the one face reads 1.2e-11 of it away. Off Windows both differ by up to a few
         // parts in 1e10, the last bits of the platform's tangents magnified by OCCT's conversion of short arcs of a conic
-        // (Linux gives 6051.9529774577195; decision 99702)
+        // (Linux gives 6051.9529774577195; decision 3461)
         var windows = OperatingSystem.IsWindows();
         Assert.Equal(volume, LoftSplit.Made(() => Loft(sections.Select(w => (Shape)w))).Value.Part.Solids().Single().Volume, volume * (windows ? 1e-12 : 1e-8));
         Assert.Equal(volume, byLength.Value.Part.Solids().Single().Volume, volume * (windows ? 1e-10 : 1e-8));
@@ -675,7 +675,7 @@ public class ControlledLoftTests
     public void By_arc_length_the_turned_ellipses_are_as_they_were_to_the_bit(bool normalEnds, string hash, double volume)
     {
         var options = normalEnds ? new ModelLoftOptions { Start = new SectionCondition.Perpendicular(), End = new SectionCondition.Perpendicular() } : new ModelLoftOptions();
-        // Made split (LoftSplit): the hash pins the columns' poles, as before the joins of decision 94601
+        // Made split (LoftSplit): the hash pins the columns' poles, as before the joins of decision 3511
         var result = LoftSplit.Made(() => Loft([E(0, 0), E(20, 90)], options));
         Assert.True(result.IsSuccess, result.Error?.Message);
         var solid = result.Value.Part.Solids().Single();
@@ -683,8 +683,8 @@ public class ControlledLoftTests
         LoftValues.AssertValues(normalEnds ? "ellipses turned|square" : "ellipses turned|free", solid.Faces());
         // To the bit on Windows; off it, within what its last bits can do (LoftValues)
         Assert.Equal(volume, solid.Volume, OperatingSystem.IsWindows() ? 0 : volume * 1e-8);
-        // The figure as before, raised by its rounding allowance (decision 98701) and what its peak could still rise in its
-        // last bracket (decision 98704)
+        // The figure as before, raised by its rounding allowance (decision 3515) and what its peak could still rise in its
+        // last bracket (decision 3518)
         var bits = OperatingSystem.IsWindows() ? 0 : 1e-7;
         Assert.InRange(result.Value.Report.PairingDeviation.Value, 0.2869258027382369 - bits, 0.2869258027382369 + 1e-10 + bits);
         var warning = Assert.Single(result.Diagnostics, d => d.Code == ModelingDiagnostics.LoftPairingApproximate);

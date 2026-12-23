@@ -179,7 +179,7 @@ public class LoftCenterlineRailsTests
     }
 
     // Fitted rails at small and large scales, and far from the origin: at 100,001 mm Windows refused the loft, at 100,000 and
-    // 110,000 Linux, for a rail 2.5e-8 mm off read as up to 5.9e-6 by the measure's own rounding (decision 99704)
+    // 110,000 Linux, for a rail 2.5e-8 mm off read as up to 5.9e-6 by the measure's own rounding (decision 3463)
     [Theory]
     [InlineData(1e-3, 0.0)]
     [InlineData(1e4, 0.0)]
@@ -370,7 +370,7 @@ public class LoftCenterlineRailsTests
         foreach (var (name, poles) in new[] { ("arc", 70), ("helix", 1176) })
         {
             var path = PathOf(name);
-            // Made split (LoftSplit): round 1's poles were counted face by face, as before the joins of decision 94601
+            // Made split (LoftSplit): round 1's poles were counted face by face, as before the joins of decision 3511
             var made = LoftSplit.Made(() => Loft(path, new[] { 0.0, 0.5, 1.0 }.Select(f => (Shape)Section(path, f, new Circle(2))), new ModelLoftOptions()));
             Assert.True(made.IsSuccess, made.Error?.Message);
             Assert.Equal(poles, made.Value.Report.PoleCount);

@@ -1,4 +1,4 @@
-// NetworkSurface (decisions 92901 to 92909): networks whose exact surface is known, checked against it by the test itself;
+// NetworkSurface (decisions 3529 to 3537): networks whose exact surface is known, checked against it by the test itself;
 // grids of 2 x 2 to 6 x 6; the refusals by code with their values; adversarial near-misses; a capped tube sewn into a
 // solid; and the speed of a 6 x 6 network.
 using System.Diagnostics;
@@ -88,7 +88,7 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         Assert.Equal(n, network.Report.Sections.Length);
         Assert.Equal(m, network.Report.Rails.Length);
         Assert.False(network.Report.SectionsClosed);
-        // One pole a crossing: polynomial at the interpolation's degree (kernel decision 95901). Before, the 6 x 6 grid was
+        // One pole a crossing: polynomial at the interpolation's degree (kernel decision 3526). Before, the 6 x 6 grid was
         // rational of degree 9 (576 poles), 4 x 3 70 and 2 x 5 68, its unit weights interpolated to 1 within rounding
         Assert.Equal(n * m, network.Report.PoleCount);
     }
@@ -152,8 +152,8 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
     public void Great_circle_arcs_build_exactly_through_both_families()
     {
         // Arcs of different spans are rational with weights that disagree where they cross: the kernel's exact
-        // construction missed the sections by 0.0114 and the network was refused (decision 92901). Now the kernel lifts
-        // one family's weights to agree with the other's (kernel decision 96101), and the surface holds both
+        // construction missed the sections by 0.0114 and the network was refused (decision 3529). Now the kernel lifts
+        // one family's weights to agree with the other's (kernel decision 3520), and the surface holds both
         const double r = 10;
         var (sections, rails) = GreatCircles(r);
         var made = NetworkSurface.Make(Shapes(sections), Shapes(rails));
@@ -189,7 +189,7 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         Assert.True(sphere < 0.01 * r);
         Assert.True(network.Report.Ripple?.Value < NetworkBuilder.RippleLimit);
         // Both ways on every span of the curves and the surface, every peak refined; the ripple on every span of every
-        // cell: measured (decision 98702)
+        // cell: measured (decision 3516)
         Assert.Equal(FigureBasis.Measured, network.Report.Deviation.Basis);
         Assert.All(network.Report.Sections.Concat(network.Report.Rails), c => Assert.Equal(FigureBasis.Measured, c.Deviation.Basis));
         Assert.Equal(FigureBasis.Measured, network.Report.Ripple!.Value.Basis);
@@ -260,7 +260,7 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
     [Fact]
     public void Closed_rails_with_the_first_section_repeated_build_the_cylinder()
     {
-        // The circles start at angle 0, where sections 1 and 5 lie: the same line twice, the surface's seam (decision 92913).
+        // The circles start at angle 0, where sections 1 and 5 lie: the same line twice, the surface's seam (decision 3541).
         // Without the repeat the kernel's exact construction fails, so this is the only exact form for closed rails
         var rails = RingRails();
         var sections = Enumerable.Range(0, 5).Select(j => Math.PI / 2 * j)
@@ -363,7 +363,7 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
     {
         var (sections, rails) = Saddle(3, 3);
         rails[1] = Line(P(5, 0, lift), P(5, 10, 5 + lift));
-        // 1e-4 given: the default is 1e-5 of the size now (decision 97804), and the meeting is a tenth of the tolerance
+        // 1e-4 given: the default is 1e-5 of the size now (decision 3703), and the meeting is a tenth of the tolerance
         var made = NetworkSurface.Make(Shapes(sections), Shapes(rails), new NetworkSurfaceOptions { Tolerance = 1e-4 });
         if (builds)
         {
@@ -506,7 +506,7 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
     public void A_sheet_crossing_itself_beside_a_boundary_section_is_refused(double f)
     {
         // Review 2, finding 2: the spirals' second turn crosses the first only a little way in from section 1 (a fraction
-        // f of the way across), which the sampled fold checks missed; the proof finds the crossing (decision 93001)
+        // f of the way across), which the sampled fold checks missed; the proof finds the crossing (decision 3624)
         double end = 2 * Math.PI + 1, ka = 2 * f, kb = 2 * (1 - f);
         Point3D A(double t) => P((10 + ka * t) * Math.Cos(t), (10 + ka * t) * Math.Sin(t), 0);
         Point3D B(double t) => P((30 - kb * t) * Math.Cos(t), (30 - kb * t) * Math.Sin(t), 10);
@@ -545,7 +545,7 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
     public void Curves_meeting_at_a_tip_are_refused_as_the_kernel_failing_there_not_as_a_fold(string which, bool allow)
     {
         // The kernel's exact construction fails, and the fit folds at the tip: said as a failure at the tip, naming the
-        // curves that meet there (review 2, finding 3; decision 92914)
+        // curves that meet there (review 2, finding 3; decision 3542)
         var (sections, rails) = which == "nose" ? Nose() : Leaf();
         if (which == "leaf swapped")
             (sections, rails) = (rails, sections);
@@ -606,7 +606,7 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
     public void A_surface_the_proof_can_not_settle_is_refused_not_built()
     {
         // A crease where a derivative stalls (degree 2 through (0, 0), (5, 0), (5, 0), (5, 5), extruded 10 in z): the
-        // proof says NotProved ("a crease"), and the network is refused for it, never built unproved (decision 92911)
+        // proof says NotProved ("a crease"), and the network is refused for it, never built unproved (decision 3539)
         var poles = new Grid<Point3D>(new Point3D[] {P(0, 0, 0), P(0, 0, 10), P(5, 0, 0), P(5, 0, 10), P(5, 0, 0), P(5, 0, 10), P(5, 5, 0), P(5, 5, 10) }, 4, 2);
         var crease = new BSplineSurface(poles, [0, 0.5, 1], [0, 1], [3, 1, 3], [2, 2], 2, 1);
         Assert.Equal(SurfaceFoldOutcome.NotProved, Surfaces.Folds(crease, null).Value.Outcome);
@@ -639,7 +639,7 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
     {
         // The exact 6 x 6 spline network takes about 0.15 s; a limit of a tick set with Cancellation.Within has passed before
         // it starts (a timer's thread may come late under load; this can't), and its first check sees the cancellation:
-        // the limit reached is thrown (decision 97501)
+        // the limit reached is thrown (decision 3694)
         static Point3D H(double x, double y) => P(x, y, 2 * Math.Sin(x / 3) * Math.Cos(y / 4));
         double[] at = [0, 2, 4, 6, 8, 10];
         var sections = at.Select(y => Spline([.. Enumerable.Range(0, 11).Select(k => H(k, y))])).ToList();
@@ -690,7 +690,7 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         output.WriteLine(FormattableString.Invariant($"of which the kernel's fold and crossing proof: {watch.Elapsed.TotalMilliseconds / runs:F1} ms"));
         foreach (var p in Grid(first))
             Assert.True(Math.Abs(p.Z - 2 * Math.Sin(p.X / 3) * Math.Cos(p.Y / 4)) < 0.05, $"{p}");
-        // Polynomial at the splines' degree (kernel decision 95901): 48 x 48 poles of degree 3. Before, rational of degree 9,
+        // Polynomial at the splines' degree (kernel decision 3526): 48 x 48 poles of degree 3. Before, rational of degree 9,
         // 270 x 270 (72,900), 1.12 to 1.29 s a network and 0.32 s of it the fold proof, against 0.14 to 0.16 s and 0.03 to
         // 0.045 s now (Release, least of three, measured one after the other on the same machine)
         Assert.Equal(2304, first.Report.PoleCount);

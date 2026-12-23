@@ -727,7 +727,7 @@ internal class WLine : PointLine, IWLine<WLine>
         //----------------------------------------------------
         //-- On detecte les points confondus dans la LineOn2S
         double dmini = global::Kerf.Engine.Foundation.Precision.SquareConfusion();
-        // Kerf (decision 89402): OCCT removes each confused point as it meets it, from the second on while more than two
+        // Kerf (decision 3577): OCCT removes each confused point as it meets it, from the second on while more than two
         // are left, and moves down by one the parameter of every vertex at or past it. Each removal moves every point after
         // it, so a long line with many confused points took time as the square of its length (a cut that never ended). The
         // same points are removed here in one pass, and each vertex follows the removals in their order, as it did

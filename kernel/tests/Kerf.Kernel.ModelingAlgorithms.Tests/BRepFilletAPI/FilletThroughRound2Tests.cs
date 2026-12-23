@@ -429,7 +429,7 @@ public class FilletThroughRound2Tests
     // Review 3's S1: a blind hole r 3 about (-3, 0) from the bottom of the cube, breaking out through x = -5, h deep. Shallower than
     // the corner's region, the part under the notch lies within the corner's depth, and ChFi3d's patch on the notch's rim isn't the
     // round (+0.1868 at 2.5, silent, in round 3; then off-round, decision 3197). The round is the plain cube's less the notch: nothing
-    // stands proud of the faces, so the cut is that (decision 93505, placeholder), exact and without a warning, as a hole's
+    // stands proud of the faces, so the cut is that (decision 3608), exact and without a warning, as a hole's
 
     // The section's depth of the round (or the chamfer) at u from the front face, along the bottom
     private static double CornerDepth(double u, double r, bool chamfer) =>
@@ -513,7 +513,7 @@ public class FilletThroughRound2Tests
         Assert.True(chamfer || !made.Diagnostics.Any(d => d.Severity == Severity.Warning));
     }
 
-    // Adversarial (decision 93505): material standing proud of a face beside the edge, over the corner, leaves no round of the plain
+    // Adversarial (decision 3608): material standing proud of a face beside the edge, over the corner, leaves no round of the plain
     // wedge to stand on. A boss under the bottom, in the corner's reach, beside the shelved notch or under it: never built silently,
     // and not ChFi3d's patch (3186's way, where there's no shelf)
     [Theory]

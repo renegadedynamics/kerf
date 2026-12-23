@@ -1,4 +1,4 @@
-// Lane HMV (decision 99802): Verify works out its edges' figures side by side; the audit is the same on any number of threads.
+// Lane HMV (decision 3497): Verify works out its edges' figures side by side; the audit is the same on any number of threads.
 using Kerf.Measurement;
 
 namespace Kerf.Modeling.Tests.Topology;

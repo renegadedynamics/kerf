@@ -142,7 +142,7 @@ internal class InterferencePolygon2d : PolygonInterference
         {
             if ((iObje1 & 0xFFF) == 0)
             {
-                Cancellation.ThrowIfRequested(); // Kerf: a long line stops when asked (decision 89402)
+                Cancellation.ThrowIfRequested(); // Kerf: a long line stops when asked (decision 3577)
             }
             bSO.SetVoid();
             obje1.Segment(iObje1, out p1b, out p1e);
@@ -205,7 +205,7 @@ internal class InterferencePolygon2d : PolygonInterference
             // Each segment is held against all those after it
             if ((iObje1 & 0x3F) == 0)
             {
-                Cancellation.ThrowIfRequested(); // Kerf: a long line stops when asked (decision 89402)
+                Cancellation.ThrowIfRequested(); // Kerf: a long line stops when asked (decision 3577)
             }
             bSO.SetVoid();
             obje.Segment(iObje1, out p1b, out p1e);

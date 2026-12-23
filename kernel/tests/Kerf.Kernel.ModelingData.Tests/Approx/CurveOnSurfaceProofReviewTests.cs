@@ -1,4 +1,4 @@
-// Decisions 98901-98906: the BPE2 review's independent checks (round 1), kept as regression tests. Measure: Kerf's own evaluators (the objects), 2e5
+// Decisions 3436-3441: the BPE2 review's independent checks (round 1), kept as regression tests. Measure: Kerf's own evaluators (the objects), 2e5
 // even samples plus every knot, the 60 largest local peaks refined by golden section.
 
 using Kerf.Engine.Approximation;

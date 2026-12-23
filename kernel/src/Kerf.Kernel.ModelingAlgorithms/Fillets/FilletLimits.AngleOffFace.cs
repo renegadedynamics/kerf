@@ -95,8 +95,7 @@ internal static partial class FilletLimits
         // On a straight edge, a straight boundary whose two ends lie on one side of the edge's line, in the face's plane, further from
         // it than the distance (and the tolerance), lies wholly outside the region the chamfer takes (its distance from the line is
         // linear along it), so whether its face across is tangent needn't be asked: ChFi3d's tangency test samples the edge, and a
-        // flat's far edge onto a round, beside a chamfer that stays on the flat, is the common case (lane SCP's cost; decision 93503,
-        // placeholder). Exact: it skips only edges the region can't reach, so the answer is unchanged
+        // flat's far edge onto a round, beside a chamfer that stays on the flat, is the common case (lane SCP's cost; decision 3606). Exact: it skips only edges the region can't reach, so the answer is unchanged
         var straight = new EdgeCurveAdaptor(edge);
         Line3D? line = straight.GetType() == CurveKind.Line ? straight.Line() : null;
         Vector3D sideways = line is { } onLine ? new Vector3D(surface.Plane().Axis.Direction.Cross(onLine.Direction)) : default;

@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace Kerf.Modeling;
 
-// A ring's last gap (decision 83303). The corners are paired gap by gap round the ring, each gap the way its two sections
+// A ring's last gap (decision 3668). The corners are paired gap by gap round the ring, each gap the way its two sections
 // lie nearest; the last gap has no such choice, as it must bring each corner back to the one it started from. Where the
 // sections turn on the way round by one of their symmetries (four squares each a quarter of 90° further round), the last
 // gap turns back all the others' twist, and said nothing of it.
@@ -10,7 +10,7 @@ internal static partial class ControlledLoft
 {
     /// <summary>
     /// How much further the ring's last gap must twist than its two sections would lofted alone for the loft to warn, in
-    /// degrees (decision 83303). Straight sides between a section and itself turned θ pass cos(θ/2) as far from the middle
+    /// degrees (decision 3668). Straight sides between a section and itself turned θ pass cos(θ/2) as far from the middle
     /// half way, so the gap holds (2 + cos θ)/3 of what it would untwisted: 0.5% less at 10°, 2.5% at 22.5°, 21% at 67.5°.
     /// Below it the last gap is within what rounding, a many-sided section's corners (1.4° apart round a 256-gon) and a
     /// smooth section's chosen seam move it.

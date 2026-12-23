@@ -49,7 +49,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// A tag's point on the one section of a loft to a point (decision 83301): an edge of the solid runs from it to the
+    /// A tag's point on the one section of a loft to a point (decision 3666): an edge of the solid runs from it to the
     /// point. There is no next section to join it to, so no connector says it.
     /// </summary>
     private static Point3D TagPointOn(IReadOnlyList<IShape>? objects, int s, string tag, Section section, LoftPairing pairing)

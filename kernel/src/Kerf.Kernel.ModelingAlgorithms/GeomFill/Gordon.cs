@@ -50,7 +50,7 @@ internal class Gordon
         PeriodicityFailed,
         ApproximationFailed,
         ConstructionFailed,
-        // Kerf: the exact construction, measured, is farther from its curves than the tolerance (decision 96102)
+        // Kerf: the exact construction, measured, is farther from its curves than the tolerance (decision 3521)
         ExactDeviationExceeded
     }
 
@@ -375,7 +375,7 @@ internal class Gordon
 
     // Measures the maximum deviation of a curve from its corresponding surface isoparameter.
     // Kerf: sampled on every knot span of the curve and of the surface along it, several points a span, and every
-    // local peak refined (decision 96102); OCCT sampled the curve's spans only, unrefined. fixedParameter is the
+    // local peak refined (decision 3521); OCCT sampled the curve's spans only, unrefined. fixedParameter is the
     // surface's own parameter (mapped once, by the caller).
     private static double MaxCurveDeviation(BSplineSurface surface, BSplineCurve3D curve,
                                             double fixedParameter, bool isProfile)
@@ -560,7 +560,7 @@ internal class Gordon
         _report.MaxProfileDeviation = MaxProfileDeviation(_surface, _profiles, profileParamValues);
         _report.MaxGuideDeviation = MaxGuideDeviation(_surface, _guides, guideParamValues);
         // Kerf: an exact construction measured farther from its curves than the tolerance isn't exact: refused, or
-        // where an approximation is allowed, kept and said to be approximate (decision 96102). The curves it was built
+        // where an approximation is allowed, kept and said to be approximate (decision 3521). The curves it was built
         // through are the prepared ones; where one was rebuilt to take the shared parameters, its own distance from
         // the curve given adds (the two figures' sum estimates the distance to the curve given at each parameter)
         double measuredDeviation = Max(_report.MaxProfileDeviation, _report.MaxGuideDeviation)

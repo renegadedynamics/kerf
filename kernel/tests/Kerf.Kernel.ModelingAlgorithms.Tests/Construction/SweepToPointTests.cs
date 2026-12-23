@@ -9,7 +9,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.Construction;
 
 /// <summary>
-/// Decision 93804: a sweep through a closed section and a point (a vertex section at its start or end) came back an open
+/// Decision 3650: a sweep through a closed section and a point (a vertex section at its start or end) came back an open
 /// shell, a success with MakeSolid asked: half the cone's volume by the divergence theorem, and no cap. The point closes
 /// the sweep by itself, so it is now the solid.
 /// </summary>

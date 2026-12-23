@@ -1,4 +1,4 @@
-// Kerf: tests of distances to a periodic B-spline over a range that leaves its first period (decisions 83101 to 83103).
+// Kerf: tests of distances to a periodic B-spline over a range that leaves its first period (decisions 3569 to 3571).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Construction;
@@ -105,7 +105,7 @@ public class PeriodicRangeTests
     private static Point3D Near(Random random, Curve3D c, double t) =>
         c.Evaluate(t).Translated(new Vector3D(random.NextDouble() - 0.5, random.NextDouble() - 0.5, random.NextDouble() - 0.5));
 
-    // Decision 83101: up to 60 of 240 points a row were too long at degree 1, by up to 165, and up to 9 at the others
+    // Decision 3569: up to 60 of 240 points a row were too long at degree 1, by up to 165, and up to 9 at the others
     [Theory]
     [MemberData(nameof(Ranges))]
     public void ThePointToCurveSearchLooksAtEverySpan(int degree, bool sharp, double from, double to)
@@ -142,7 +142,7 @@ public class PeriodicRangeTests
         static bool Allowed(int degree, bool sharp, double from) => (sharp || degree == 1) && (from is 0 or 0.11);
     }
 
-    // Decision 83102: a distance to an edge is right and proved wherever its range lies
+    // Decision 3570: a distance to an edge is right and proved wherever its range lies
     [Theory]
     [MemberData(nameof(Ranges))]
     public void ADistanceToAnEdgeIsRightAndProved(int degree, bool sharp, double from, double to)
@@ -187,7 +187,7 @@ public class PeriodicRangeTests
         }
     }
 
-    // Decision 83103: the ends of the range, on the curve's adaptors, are the curve's own points there
+    // Decision 3571: the ends of the range, on the curve's adaptors, are the curve's own points there
     [Theory]
     [MemberData(nameof(Ranges))]
     public void TheRangesEndsAreOnTheCurve(int degree, bool sharp, double from, double to)
@@ -206,7 +206,7 @@ public class PeriodicRangeTests
         }
     }
 
-    // Decision 83104: the parameter came round to 4.4e-16 below the first knot, and the last span's polynomial gave
+    // Decision 3572: the parameter came round to 4.4e-16 below the first knot, and the last span's polynomial gave
     // (-2110, 920, 0) there. The distance was then measured to it, and said to be proved
     [Fact]
     public void TheSeamOfACurveManyPeriodsUpIsOnTheCurve()
@@ -236,7 +236,7 @@ public class PeriodicRangeTests
         return data;
     }
 
-    // Decision 83104: at the seam of any period, and one rounding to either side, the parameter could come round to just
+    // Decision 3572: at the seam of any period, and one rounding to either side, the parameter could come round to just
     // outside the first period: below the first knot from above, or above the last from below
     [Theory]
     [MemberData(nameof(Degrees))]
@@ -289,7 +289,7 @@ public class PeriodicRangeTests
                     sheet.D1(at, beside, out Point3D p, out _, out _);
                     Assert.True(p.DistanceTo(surface.Evaluate(first, over[0])) < tolerance, where + " with derivatives");
 
-                    // Where the other parameter is at the face's end, its span's side is looked for first (decision 83103)
+                    // Where the other parameter is at the face's end, its span's side is looked for first (decision 3571)
                     sheet.D1(at, over[0], out p, out _, out _);
                     Assert.True(p.DistanceTo(surface.Evaluate(first, over[0])) < tolerance, where + " in u, at v's end");
                     sheet.D1(first, beside, out p, out _, out _);
@@ -297,7 +297,7 @@ public class PeriodicRangeTests
                     new SurfaceAdaptor(surface, at, at + (0.4 * period), over[0], over[^1]).D1(at, middle, out p, out _, out _);
                     Assert.True(p.DistanceTo(surface.Evaluate(first, middle)) < tolerance, where + " start of a face's range");
 
-                    // And as the start and the end of a range (decision 83103)
+                    // And as the start and the end of a range (decision 3571)
                     Assert.True(new CurveAdaptor(curve, at, at + (0.4 * period)).Value(at).DistanceTo(curve.Evaluate(first)) < tolerance, where + " start");
                     Assert.True(new CurveAdaptor(curve, at - (0.4 * period), at).Value(at).DistanceTo(curve.Evaluate(first)) < tolerance, where + " end");
                     Assert.True(new CurveAdaptor2D(flat, at, at + (0.4 * period)).Value(at).DistanceTo(flat.Evaluate(first)) < tolerance, where + " start, flat");

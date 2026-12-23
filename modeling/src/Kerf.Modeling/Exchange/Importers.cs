@@ -45,7 +45,7 @@ public static class Importers
 
     // The model of what the kernel read, as a step (decision 3032): the reader's warnings, and those raised making the model,
     // are the result's and the model's alike
-    // An import reads Unverified until Verify audits it (the owner's ruling; decision 98601)
+    // An import reads Unverified until Verify audits it (the owner's ruling; decision 3430)
     private static Result<ModelShape> Modeled<T>(Result<T> read, Func<T, ModelShape> make) => Failures.Carrying(() =>
     {
         Assured.Imported("a file");
@@ -158,7 +158,7 @@ public static class Importers
     private static Result<ModelShape> FromStep(Result<ModelNode> read, string name, CancellationToken cancellationToken) =>
         Failures.Carrying(() =>
         {
-            // An import reads Unverified until Verify audits it (the owner's ruling; decision 98601)
+            // An import reads Unverified until Verify audits it (the owner's ruling; decision 3430)
             Assured.Imported("STEP");
             return FromStepCore(read, name, cancellationToken);
         });

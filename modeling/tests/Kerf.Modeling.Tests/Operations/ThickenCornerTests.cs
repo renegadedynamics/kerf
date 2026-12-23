@@ -1,5 +1,5 @@
 // Faces thickened together that meet at a corner (issue 113): each is thickened by itself, so outside a corner a gap is left and
-// inside a sharp one the slabs' ends stick out through the other's face. It warns, naming the corner (decision 83304).
+// inside a sharp one the slabs' ends stick out through the other's face. It warns, naming the corner (decision 3669).
 using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests.Operations;

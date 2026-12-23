@@ -13,11 +13,11 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepClass3d;
 
 /// <summary>
-/// Decisions 96301 to 96303: Kerf.Modeling's `BooleanVolumeTests` lofted jacket less its core, cleaned, has two faces on
+/// Decisions 3464 to 3466: Kerf.Modeling's `BooleanVolumeTests` lofted jacket less its core, cleaned, has two faces on
 /// trimmed surfaces across its periodic loft's seam (0.82 to 1.18 and 0.62 to 1.38 of the period 1). A line from a point 1.87
 /// inside leaves one of them 7.5716 along and enters it again 8.3499 along; the face's intersector found only the entry, and
 /// the proof that exists to catch that (decision 2941) had no patches for a face past its surface's range, so the point read
-/// OUT, unsaid. Lane EXT's ray (decision 94804) went another way.
+/// OUT, unsaid. Lane EXT's ray (decision 3482) went another way.
 /// </summary>
 public class ClassifierSeamTests
 {
@@ -125,7 +125,7 @@ public class ClassifierSeamTests
         Assert.Equal(Containment.In, classifier.State());
     }
 
-    // Decision 96303: the winding number's distance from the boundary read 0 where a face's search didn't settle, so the
+    // Decision 3466: the winding number's distance from the boundary read 0 where a face's search didn't settle, so the
     // point 1.87 inside read ON from it; now that distance is unproved, and the point is undecided or IN, never ON
     [Fact]
     public void The_winding_number_never_reads_a_point_inside_on_the_boundary_for_want_of_a_proof()
@@ -134,7 +134,7 @@ public class ClassifierSeamTests
         Assert.True(state is 3 or 5, $"{state}: {why}");
     }
 
-    // Decision 96301: a B-spline face the proof can't cut into patches leaves a line that may cross it unproved, not proved
+    // Decision 3464: a B-spline face the proof can't cut into patches leaves a line that may cross it unproved, not proved
     // (before, the line that read the jacket's point OUT was taken as proved). With no face given patches (a test switch),
     // that line is unproved, and the point, every line from it crossing the jacket's B-spline faces, is UNKNOWN, said so
     [Fact]
@@ -170,7 +170,7 @@ public class ClassifierSeamTests
         }
     }
 
-    // Decision 96302: faces whose box passes a non-periodic surface's range (by their pcurves, 2.9e-7 to 9.2e-6 of a range
+    // Decision 3465: faces whose box passes a non-periodic surface's range (by their pcurves, 2.9e-7 to 9.2e-6 of a range
     // of 1 on these) have their end patches carried on to reach it; before, they had none
     [Theory]
     [InlineData("kernel/tests/Kerf.Kernel.ModelingAlgorithms.Tests/BOPAlgo/Issues/344-a.brep", 2)]

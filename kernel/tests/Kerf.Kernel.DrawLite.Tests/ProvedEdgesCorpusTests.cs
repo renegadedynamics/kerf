@@ -15,7 +15,7 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.DrawLite.Tests;
 
 /// <summary>
-/// Decision 98301 (lane BPE2), opt-in (<c>KERF_PROVED_EDGES_CORPUS=1</c>; <c>KERF_PROVED_EDGES_FILTER</c> narrows the
+/// Decision 3434 (lane BPE2), opt-in (<c>KERF_PROVED_EDGES_CORPUS=1</c>; <c>KERF_PROVED_EDGES_FILTER</c> narrows the
 /// cases by id): OCCT's corpus cases using the Boolean commands, each Boolean's new edges proved against their faces
 /// (<see cref="SectionEdgeDistances"/>), and those that touch a curve or surface the proof didn't model before BPE2
 /// (surfaces of extrusion and revolution, offset surfaces, periodic B-splines, parabolas, offset curves) counted by

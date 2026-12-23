@@ -412,9 +412,9 @@ public class IntPatch_IntersectionTests
 
     // Lane RH1, where the rig's hang came from: a face long one way and short the other, walked against a small cylinder
     // across its short way, takes its points by the share its long way sets (decision 2653): thousands on a strip of 100,
-    // over a million on the rig's rim of 3,145. A step for each parameter was tried for it and withdrawn (decision 89401:
+    // over a million on the rig's rim of 3,145. A step for each parameter was tried for it and withdrawn (decision 3576:
     // on ordinary parts the sparser lines were fitted worse); the walking is as it was, to the bit, and what ended the
-    // hang is decision 89402. This holds the curve the one step gives: the arc of the circle inside the strip (the
+    // hang is decision 3577. This holds the curve the one step gives: the arc of the circle inside the strip (the
     // circle's centre is 0.3 r inside the side y = width, so the arc outside subtends 2 acos(0.3))
     [Theory]
     [InlineData(0, 0, 0)]
@@ -473,7 +473,7 @@ public class IntPatch_IntersectionTests
         }
     }
 
-    // Never hang Swarf (decision 89402): the walking against a quadric stops when asked, an open line and a closed one.
+    // Never hang Swarf (decision 3577): the walking against a quadric stops when asked, an open line and a closed one.
     // Two things read the token in its loops: the root search of every step (math_FunctionSetRoot, decision 1855), and the
     // walking's own check every 64 steps. Cancelled after any of its first 130 steps, the walk takes no other step; and
     // over those, some are stopped by the walking's own check, before the root search is reached, which the stack shows

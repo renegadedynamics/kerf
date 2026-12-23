@@ -117,7 +117,7 @@ public class OffsetInputsUnchangedTests
         snapshot.AssertUnchanged(shape);
         Assert.Equal(surfaces, faces.Select(f => Tool.Surface(ShapeCasts.Face(f))).ToList());
         // Native's result, seven faces of 1185.03 (OCCT's script checks it), was the part itself: its own seven faces, area
-        // and volume. That is refused now (decision 98501); no pipes were built, so it isn't tried again
+        // and volume. That is refused now (decision 3551); no pipes were built, so it isn't tried again
         Assert.Equal(7, faces.Count);
         Assert.Equal(1185.03, LocOpeTests.Area(shape), 1);
         Assert.False(thick.IsDone);

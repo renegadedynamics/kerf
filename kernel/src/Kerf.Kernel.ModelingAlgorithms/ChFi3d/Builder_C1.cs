@@ -2027,7 +2027,7 @@ internal partial class FilletBuilderBase
                                 asurf.Load(sfacemoins1);
                                 ExtPS ext = new(cv1.Point(), asurf, tol, tol, ExtFlag_MIN);
                                 double uc1 = 0.0, vc1 = 0.0;
-                                // Kerf (decision 94802): the nearest extremum, where OCCT read the first; and loud where the search found
+                                // Kerf (decision 3480): the nearest extremum, where OCCT read the first; and loud where the search found
                                 // none, where OCCT kept the parameters it had (or threw out of range)
                                 int nearest1 = ext.NearestIndex();
                                 if (nearest1 == 0)
@@ -2267,7 +2267,7 @@ internal partial class FilletBuilderBase
                         asurf.Load(sfacemoins1);
                         ExtPS ext = new(cv2.Point(), asurf, tol, tol, ExtFlag_MIN);
                         double uc2 = 0.0, vc2 = 0.0;
-                        // Kerf (decision 94802): the nearest extremum, where OCCT read the first; and loud where the search found
+                        // Kerf (decision 3480): the nearest extremum, where OCCT read the first; and loud where the search found
                         // none, where OCCT kept the parameters it had (or threw out of range)
                         int nearest2 = ext.NearestIndex();
                         if (nearest2 == 0)

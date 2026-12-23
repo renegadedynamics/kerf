@@ -409,7 +409,7 @@ public class EdgeStripsTests
         return copy;
     }
 
-    // Decision 82903: free edges are paired with a twin first, for the cost; that must say what the points themselves do
+    // Decision 3658: free edges are paired with a twin first, for the cost; that must say what the points themselves do
     [Fact]
     public void Free_edges_pair_only_with_one_that_runs_the_other_way_within_both_tolerances()
     {
@@ -436,7 +436,7 @@ public class EdgeStripsTests
         Assert.Equal(0, EdgeStrips.Of(Shell.Create([Grown(side, 1e-3), Apart(low), Apart(off)]), new Point3D(1, 2, 3), 1, false, false, false).HoleSpread(tight, volume));
     }
 
-    // Decision 82903: an edge known only by its curve on its face is open too
+    // Decision 3658: an edge known only by its curve on its face is open too
     [Fact]
     public void Free_edges_without_a_curve_in_space_are_followed_on_their_face()
     {

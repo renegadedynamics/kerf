@@ -9,9 +9,9 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepClass3d;
 
 /// <summary>
-/// Decision 97201: a B-spline face whose pcurves reach past its surface's range further than its patches can be carried on
-/// (decision 96302: their rounding would grow past 2^16) has no patches, so every line that may reach its box is unproved
-/// (decision 96301). Where its box holds the point (or is the whole space), every line from the point may reach it: the
+/// Decision 3467: a B-spline face whose pcurves reach past its surface's range further than its patches can be carried on
+/// (decision 3465: their rounding would grow past 2^16) has no patches, so every line that may reach its box is unproved
+/// (decision 3464). Where its box holds the point (or is the whole space), every line from the point may reach it: the
 /// classifier says UNKNOWN after the first such line, not after hundreds (trj7_b1-ec-214's solid: 415 lines, half a second
 /// to 15 seconds a point). Both sides of <see cref="SolidExplorer.UnprovedEveryLine"/>: a sheet x = 10u, y = 10v (exact,
 /// by its poles at the knots' Greville points) whose last u span is 1e-6 wide, its face reaching past it.
@@ -60,7 +60,7 @@ public class ClassifierEveryLineTests
     {
         BSplineSurface sheet = Sheet();
         // Inside its range the sheet is x = 10u, y = 10v; 5,000 widths of its last span past it, the span's cubic carried on is
-        // that only to its rounding grown by (1 + 2r)^3 = 1e12 (8.5e-5 off here): what decision 96302's limit refuses
+        // that only to its rounding grown by (1 + 2r)^3 = 1e12 (8.5e-5 off here): what decision 3465's limit refuses
         Assert.Equal(new Point3D(5, 5, 0.75), sheet.Value(0.5, 0.5), new PointComparer(1e-12));
         Point3D past = sheet.Value(1.005, 0.5);
         Assert.True(new Vector3D(new Point3D(10.05, 5, 0.75), past).Magnitude < Math.Pow(1 + (2 * 5000), 3) * 1e-15 * 10, $"{past}");

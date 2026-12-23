@@ -10,7 +10,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Decision 97001: an edge BRepLib.SameParameter flags SameParameter has a tolerance at least the distance between its
+/// Decision 3633: an edge BRepLib.SameParameter flags SameParameter has a tolerance at least the distance between its
 /// 3D curve and each of its curves on faces at the same parameter, measured here independently (every knot of both
 /// curves with 4,000 points a span between them, and 200,000 even points).
 /// </summary>
@@ -126,7 +126,7 @@ public class BRepLibSameParameterHonestTests
         return (edge, face);
     }
 
-    // Review of HMV round 3 (decision 99801): a curve on a face that crosses more knot lines than are measured (1,000
+    // Review of HMV round 3 (decision 3496): a curve on a face that crosses more knot lines than are measured (1,000
     // lines, 20,000 turns) has no measured distance (the infinite one). At an edge tolerance of 0.02, Approx's
     // SameParameter is done all the same, and BRepLib stored the infinite distance as the tolerance of the edge and of
     // its vertices, flagged SameParameter. Such an edge is left not SameParameter with its tolerances as they were

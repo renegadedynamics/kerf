@@ -885,7 +885,7 @@ internal sealed class Lineage
     /// <param name="bornAs">The step a sub-shape whose identity starts here is keyed by, if not <paramref name="step"/>.</param>
     /// <param name="madeFromGone">Input sub-shapes whose images of their own kind are the step's though the sub-shapes are gone
     /// from the result (an outward shell's openings: the owner's exception to rule B, decision 2758).</param>
-    /// <param name="tracked">Where the step's shapes' tracked sub-shapes are kept for its questions, if anywhere (decision 94102).</param>
+    /// <param name="tracked">Where the step's shapes' tracked sub-shapes are kept for its questions, if anywhere (decision 3566).</param>
     public static Lineage Of(HistoryStep step, ImmutableArray<HistoryStep> ancestors, ModelHistory record, Shape result,
                              Func<Shape, Credit?> creditOf, CreditRule rule, ImmutableArray<HistoryStep> gaps, bool given = true,
                              HistoryStep? bornAs = null, IEnumerable<Shape>? madeFromGone = null,

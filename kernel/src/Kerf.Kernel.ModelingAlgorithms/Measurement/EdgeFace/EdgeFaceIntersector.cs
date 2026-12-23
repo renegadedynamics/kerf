@@ -898,7 +898,7 @@ internal static class EdgeFaceIntersector
         // turns without passing nought, and a judgement of the piece as monotone hid the jump: a line crossing one turn came
         // back a touch): within a run the cut lemma's check passed, or the cells the judgement compared one piece in the face's
         // parameters (FreeformBand.Joined; decision 3230) and their surface one sheet over a plane (FreeformBand.OneSheetNear;
-        // decision 92801, review 8's M2: a ramp's whole turn near the piece is one piece in parameters, yet two sheets); where
+        // decision 3583, review 8's M2: a ramp's whole turn near the piece is one piece in parameters, yet two sheets); where
         // not, the walk halves on
         private bool Continuous(FreeformBand free, double g0, double g1) => Proven.Covers(g0, g1) || free.JudgedJoined();
 
@@ -1000,7 +1000,7 @@ internal static class EdgeFaceIntersector
                     continue;
                 }
 
-                // Across a closed edge's seam the walk goes on past the curve's end (decision 82803): the places it notes in
+                // Across a closed edge's seam the walk goes on past the curve's end (decision 3653): the places it notes in
                 // the second segment are a lap on, so a middle taken between two of them lies between them, not half-way round
                 var walk = new SignWalk();
                 foreach (var (x0, x1) in segments)
@@ -1060,7 +1060,7 @@ internal static class EdgeFaceIntersector
             return Result<ImmutableArray<EdgeFaceMeeting>>.Success(meetings.ToImmutable(), warnings.ToImmutable());
         }
 
-        // A place the sign walk noted, back on the curve: past its end is a lap on, across a closed edge's seam (decision 82803)
+        // A place the sign walk noted, back on the curve: past its end is a lap on, across a closed edge's seam (decision 3653)
         private double Unlapped(double g) => g > pieces.Count ? g - pieces.Count : g;
 
         // A bracket the sign walk noted, in one part or, across the seam, in two
@@ -1207,7 +1207,7 @@ internal static class EdgeFaceIntersector
             private (double A, double B)? _zero;
 
             /// <summary>Added to every place noted: the number of pieces once the walk has gone past a closed edge's seam, so
-            /// the places only grow (decision 82803); 0 before.</summary>
+            /// the places only grow (decision 3653); 0 before.</summary>
             internal double Lap { get; set; }
 
             /// <summary>The crossings: where, the sign after, and the bracket holding the change of sign (NaN where none is

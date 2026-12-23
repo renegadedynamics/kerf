@@ -365,7 +365,7 @@ internal class WireCurveAdaptor : CurveAdaptorBase
     }
 
     /// <summary>
-    /// Kerf (decision 92101): the piece [<paramref name="a"/>, <paramref name="b"/>] of the wire evaluated from the start of
+    /// Kerf (decision 3685): the piece [<paramref name="a"/>, <paramref name="b"/>] of the wire evaluated from the start of
     /// the narrow knot span of its edge's B-spline it lies in (<see cref="NarrowSpan"/>), mapped to the edge's parameter as
     /// <c>D1</c> maps it, so that consecutive pieces meet; null where the piece's span isn't narrow.
     /// </summary>
@@ -388,7 +388,7 @@ internal class WireCurveAdaptor : CurveAdaptorBase
         return NarrowSpan.Of(c.Curve(), Math.Min(ta, tb), Math.Max(ta, tb), delta, c.Trsf());
     }
 
-    /// <summary>Kerf (decision 92101, fix-up 2): whether <paramref name="test"/> holds for the adaptor of any edge.</summary>
+    /// <summary>Kerf (decision 3685, fix-up 2): whether <paramref name="test"/> holds for the adaptor of any edge.</summary>
     internal bool AnyEdge(Func<EdgeCurveAdaptor, bool> test)
     {
         for (int i = 1; i <= _curves!.Length(); i++)
@@ -402,7 +402,7 @@ internal class WireCurveAdaptor : CurveAdaptorBase
         return false;
     }
 
-    /// <summary>Kerf (decision 92101, fix-up 1): <paramref name="action"/> on the adaptor of each edge with no 3D curve.</summary>
+    /// <summary>Kerf (decision 3685, fix-up 1): <paramref name="action"/> on the adaptor of each edge with no 3D curve.</summary>
     internal void ForEachOnSurfaceAlone(Action<EdgeCurveAdaptor> action)
     {
         for (int i = 1; i <= _curves!.Length(); i++)

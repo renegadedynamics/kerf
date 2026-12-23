@@ -9,7 +9,7 @@ namespace Kerf.Construction;
 
 /// <summary>
 /// Kerf: a proof that one B-spline surface, over a rectangle of its parameters, neither folds nor crosses itself (decision
-/// 93001), or a loud refusal to say so. It replaces sampling: a fold or a crossing anywhere, however small and however near
+/// 3624), or a loud refusal to say so. It replaces sampling: a fold or a crossing anywhere, however small and however near
 /// the boundary, keeps the surface from being proved.
 /// <para>
 /// <b>The proof.</b> The surface is cut into its rational Bézier patches, each halved until its cones hold: the control
@@ -62,7 +62,7 @@ internal sealed partial class FaceFoldProof
     private readonly bool _closedU, _closedV, _poleLow, _poleHigh;
     private readonly double _periodU, _periodV;
     private readonly double _margin, _scale;
-    // Kerf (decision 98201): the most a piece's range as labelled (its halvings' and cuts' rounded parameters) may lie from
+    // Kerf (decision 3587): the most a piece's range as labelled (its halvings' and cuts' rounded parameters) may lie from
     // its exact range, each way: 64 levels of a rounding of the largest parameter, doubled
     private readonly double _slackU, _slackV;
     private readonly CancellationToken _cancellation;
@@ -113,7 +113,7 @@ internal sealed partial class FaceFoldProof
 
     /// <summary>
     /// Proves <paramref name="surface"/> over [u0, u1] × [v0, v1] free of folds and self-crossings, or says where it
-    /// couldn't. An engine failure is not proved; a cancellation is thrown, never read as not proved (decision 97501), so a
+    /// couldn't. An engine failure is not proved; a cancellation is thrown, never read as not proved (decision 3694), so a
     /// host never keeps a proof a cancel or a time limit cut short.
     /// </summary>
     public static Finding Prove(BSplineSurface surface, double u0, double u1, double v0, double v1, CancellationToken cancellation = default)
@@ -211,7 +211,7 @@ internal sealed partial class FaceFoldProof
             grid[nu - 1, k] = ratioU == 1 ? grid[0, k] : ratioU * grid[0, k];
         for (int k = 0; k < nu && closedV; k++)
             grid[k, nv - 1] = ratioV == 1 ? grid[k, 0] : ratioV * grid[k, 0];
-        // Kerf (decision 98201): the pole's and seam's rows are identified as the face's topology has them (a pole's row
+        // Kerf (decision 3587): the pole's and seam's rows are identified as the face's topology has them (a pole's row
         // one point, a seam's last row its first), a change of the surface of at most 1e-13 of its size, stated, not a
         // rounding; their rows as computed (w̃·T, a ratio times the first row) are within the poles' bound and 4u more of
         // the identified surface's, whose poles' points the tips' coordinates may pass S by their own bound
@@ -225,15 +225,15 @@ internal sealed partial class FaceFoldProof
     }
 
     /// <summary>
-    /// The surface's Bézier patches over the rectangle (Kerf, decision 98201): their homogeneous poles' grid, degrees and
+    /// The surface's Bézier patches over the rectangle (Kerf, decision 3587): their homogeneous poles' grid, degrees and
     /// knots (each span one patch, the ends those of the patches cut down to the rectangle, at or outside it exactly), and
     /// the poles' relative bound and scale against the exact patches'. Null, with why, where they can't be made or bounded.
     /// </summary>
     internal static Bezier? Patches(BSplineSurface given, double u0, double u1, double v0, double v1, CancellationToken cancellation, out string? refused)
     {
         refused = null;
-        // Kerf (decision 98201): the bound on the conversion's rounding, relative to the poles' weights (as the classifier's
-        // patches', decision 97701), and the size of the surface's poles' points, whose hull holds every patch's poles
+        // Kerf (decision 3587): the bound on the conversion's rounding, relative to the poles' weights (as the classifier's
+        // patches', decision 3584), and the size of the surface's poles' points, whose hull holds every patch's poles
         var conversion = SplinePatches.ConversionError(given);
         double poleScale = 0;
         var givenPoles = given.ControlPoints;
@@ -249,10 +249,10 @@ internal sealed partial class FaceFoldProof
             return null;
         }
         // The Bézier patches over the rectangle: a copy made non-periodic, cut to it, every inner knot raised to the degree.
-        // Segment makes a periodic direction non-periodic, a range across its seam included. Kerf (decision 98201): cut at
+        // Segment makes a periodic direction non-periodic, a range across its seam included. Kerf (decision 3587): cut at
         // the knots at or outside the rectangle, their own values (Segment, at a bound within its tolerance of a knot, moved
         // the bound onto the knot, inward, leaving a strip unproved, and could step at the bound while recording the knot,
-        // decision 97702), and the end spans then cut down to the rectangle by de Casteljau, outward (CutSpan). A periodic
+        // decision 3585), and the end spans then cut down to the rectangle by de Casteljau, outward (CutSpan). A periodic
         // direction whose knots around the range span more than a period is cut at a whole period from the lower: the same
         // points of the surface (all of it, round that direction), proved whole
         var (ka, kb, wholeU) = KnotsAround(given.UKnots, given.IsUPeriodic, u0, u1);
@@ -261,8 +261,8 @@ internal sealed partial class FaceFoldProof
         double[] ku, kv;
         Func<int, int, (Point3D Point, double W)> at;
         double read;
-        // Decision 99002: a non-periodic surface is cut by Kerf's own insertion, each pole's bound carried beside it (as
-        // the loft's, decision 98205), instead of OCCT's Segment and InsertUKnot bounded by a level for every knot
+        // Decision 3593: a non-periodic surface is cut by Kerf's own insertion, each pole's bound carried beside it (as
+        // the loft's, decision 3591), instead of OCCT's Segment and InsertUKnot bounded by a level for every knot
         if (!wholeU && !wholeV && CarriedPatches(given, ka, kb, kc, kd, cancellation) is { } carried)
         {
             (p, q) = (given.UDegree, given.VDegree);
@@ -282,7 +282,7 @@ internal sealed partial class FaceFoldProof
             }
             (p, q) = (s.UDegree, s.VDegree);
             // Each insertion copies every pole, so a surface of many knots takes seconds here: the caller's cancellation is
-            // heard at each (decision 95902)
+            // heard at each (decision 3527)
             Cancellation.ThrowIfRequested(cancellation);
             for (int i = 1; i + 1 < s.UKnots.Count; i++)
                 if (s.UMultiplicities[i] < p)
@@ -332,7 +332,7 @@ internal sealed partial class FaceFoldProof
                 grid[i, j] = H.Of(new V(pt.X, pt.Y, pt.Z), w);
                 largestPoint = Math.Max(largestPoint, Math.Max(Math.Abs(pt.X), Math.Max(Math.Abs(pt.Y), Math.Abs(pt.Z))));
             }
-        // Kerf (decision 98201): the poles' relative bound as read (ReadRelative); then the end spans cut down to the
+        // Kerf (decision 3587): the poles' relative bound as read (ReadRelative); then the end spans cut down to the
         // rectangle, each cut's t stepped outward until the exact cut is at or past the bound, its pieces' bound the cut's
         var error = ReadRelative(read, poleScale, largestPoint);
         if (!wholeU && Narrowed(true, p, ku, u0, u1) is { } refusedU)
@@ -378,7 +378,7 @@ internal sealed partial class FaceFoldProof
     internal sealed record Bezier(H[,] Grid, int P, int Q, double[] Ku, double[] Kv, double Error, double Scale);
 
     /// <summary>
-    /// The rectangle to prove, checked against the surface's own (decision 93001): null where it fits, else why not. A span
+    /// The rectangle to prove, checked against the surface's own (decision 3624): null where it fits, else why not. A span
     /// wider than a period covers the surface more than once, and a range outside a non-periodic surface isn't of it, so
     /// both are refused rather than quietly cut back to what could be proved. Only a face's parameter box's rounding (a
     /// billionth of the period or range) is let through, and brought back to the period or the surface.
@@ -475,7 +475,7 @@ internal sealed partial class FaceFoldProof
         foreach (var leaf in leaves)
             _leavesOf[RootIndex(_ku, (leaf.U0 + leaf.U1) / 2), RootIndex(_kv, (leaf.V0 + leaf.V1) / 2)].Add(leaf);
 
-        // Pairs: every two leaves whose boxes meet shown to share no point. Kerf (decision 98201): the sweep stops past the
+        // Pairs: every two leaves whose boxes meet shown to share no point. Kerf (decision 3587): the sweep stops past the
         // widest margin any pair of leaves can have (twice the most any leaf's poles' points lie from the exact)
         var sorted = leaves.OrderBy(l => l.Box().Min.X).ToList();
         var widest = _margin;
@@ -551,7 +551,7 @@ internal sealed partial class FaceFoldProof
         return lo;
     }
 
-    // Whether two pieces' pole boxes meet, within the margin. Kerf (decision 98201): the margin at least the most the two
+    // Whether two pieces' pole boxes meet, within the margin. Kerf (decision 3587): the margin at least the most the two
     // pieces' poles' points lie from the exact (Reach), and the sums rounded upward, so boxes that don't meet hold exact
     // poles' hulls apart
     private bool Overlap(Piece a, Piece b)
@@ -755,7 +755,7 @@ internal sealed partial class FaceFoldProof
         return ProofRounding.AddUp(highest, Separation(a, b)) < lowest;
     }
 
-    // Kerf (decision 98201): the margin by which two pieces' poles' projections on a computed unit direction d must lie
+    // Kerf (decision 3587): the margin by which two pieces' poles' projections on a computed unit direction d must lie
     // apart: each projection (p − o)·d is within |x − p|·‖d‖₁ of the exact pole's (the points' bound, Reach) and its own
     // rounding, γ_4·Σ|p_i − o_i|·|d_i| (o a pole of either, so |p − o| within the two boxes' hull R): (Reach + γ_4·R)·‖d‖₁
     // for each piece, ‖d‖₁ ≤ √3·(1 + 16u). The old margin kept as a floor
@@ -833,7 +833,7 @@ internal sealed partial class FaceFoldProof
         var (dx, dy) = (new List<(V Unit, double Slack)>(), new List<(V Unit, double Slack)>());
         if (!x.FromTip(dx) || !y.FromTip(dy) || Spanned(dx) is not { } cx || Spanned(dy) is not { } cy)
             return false;
-        // Kerf (decision 98201): the axes' angle bounded below, the sums upward
+        // Kerf (decision 3587): the axes' angle bounded below, the sums upward
         if (AngleDown(cx.Axis, cy.Axis) > ProofRounding.AddUp(ProofRounding.AddUp(cx.Spread, cy.Spread), 1e-9))
             return true;
         var n = cx.Axis - cy.Axis;
@@ -878,7 +878,7 @@ internal sealed partial class FaceFoldProof
             foreach (var (vLo, vHi, _) in vParts)
             {
                 cells += (RootIndex(_ku, uHi) - RootIndex(_ku, uLo) + 1) * (RootIndex(_kv, vHi) - RootIndex(_kv, vLo) + 1);
-                // Kerf (decision 98201): a refused piece within the labels' slack of the part meets it
+                // Kerf (decision 3587): a refused piece within the labels' slack of the part meets it
                 foreach (var refused in _refused)
                     if (refused.U0 < uHi + _slackU && refused.U1 > uLo - _slackU && refused.V0 < vHi + _slackV && refused.V1 > vLo - _slackV)
                         return false;
@@ -887,7 +887,7 @@ internal sealed partial class FaceFoldProof
             return false;
         foreach (var (uLo, uHi, _) in uParts)
             foreach (var (vLo, vHi, _) in vParts)
-                // Kerf (decision 98201): every leaf whose exact range may meet the part, its labels within the slack of it
+                // Kerf (decision 3587): every leaf whose exact range may meet the part, its labels within the slack of it
                 for (int a = RootIndex(_ku, uLo - _slackU); a + 1 < _ku.Length && _ku[a] < uHi + _slackU; a++)
                     for (int b = RootIndex(_kv, vLo - _slackV); b + 1 < _kv.Length && _kv[b] < vHi + _slackV; b++)
                         foreach (var leaf in _leavesOf[a, b])

@@ -159,7 +159,7 @@ public class CrowdedKnotPositionTests
         }
 
         // Spans fewer than 1e7 ulps of their knots wide (crowded toward 1 or about 0.5) are measured from their start
-        // (decision 92101): the length is held to the same answer (before, 1.2% out at k⁸ degree 9 toward 1). This bar for a
+        // (decision 3685): the length is held to the same answer (before, 1.2% out at k⁸ degree 9 toward 1). This bar for a
         // point, read at the knots, is tighter than the curve's resolution inside such spans; NarrowSpanLengthTests holds
         // those points to the nearest parameter instead
         var edge = ShapeFactory.FromCurve(spline).Value;

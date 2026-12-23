@@ -109,7 +109,7 @@ public sealed class ResultBoundaryCellsTests : IDisposable
     }
 
     /// <summary>
-    /// Lane PRF3 (decision 94103): the planes found for a normal are found once and given again to every face with the
+    /// Lane PRF3 (decision 3567): the planes found for a normal are found once and given again to every face with the
     /// same normal, bit for bit. Faces with that normal, asked again and in any order, get what the scan keeps for each;
     /// a normal a bit apart is found afresh, and gets what the scan keeps for it.
     /// </summary>

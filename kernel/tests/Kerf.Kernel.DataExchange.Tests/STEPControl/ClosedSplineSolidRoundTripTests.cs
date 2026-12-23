@@ -286,7 +286,7 @@ public class ClosedSplineSolidRoundTripTests(ITestOutputHelper output)
     public void A_sphere_written_as_a_vertex_loop_reads_back_with_its_seam(double c)
     {
         // The writer writes the whole of a closed surface as one vertex loop (CAX-IF TRJ4); the reader makes the face on
-        // the whole surface. Its end weights 1 and c^8, the surface isn't made periodic (decision 95701) nor IsUClosed:
+        // the whole surface. Its end weights 1 and c^8, the surface isn't made periodic (decision 3645) nor IsUClosed:
         // the face had two edges on the one meridian, an open shell, and the read dropped the solid
         Shape sphere = SolidOn(Sphere(c), "poles");
         (_, Shape shape) = ThroughStep(sphere);
@@ -406,7 +406,7 @@ public class ClosedSplineSolidRoundTripTests(ITestOutputHelper output)
     [Fact]
     public void The_end_isolines_bound_holds_far_from_the_origin_and_with_weights_far_apart()
     {
-        // Decision 99003: the bound computed upward from the end rows; 1e6 out, where a bound to nearest can lose its last
+        // Decision 3594: the bound computed upward from the end rows; 1e6 out, where a bound to nearest can lose its last
         // place, and with the end weights 6561 apart (c = 3), it still holds the dense measure, and a torus whose ends are
         // one curve still closes (under Precision::Confusion())
         var random = new Random(17);
@@ -445,7 +445,7 @@ public class ClosedSplineSolidRoundTripTests(ITestOutputHelper output)
         Assert.Equal(2, Edges(plain).Count(e => !Tool.Degenerated(e)));
     }
 
-    // ---- a solid that reads back open is said (decision 96802)
+    // ---- a solid that reads back open is said (decision 3644)
 
     private static string BoxStepWithoutAFace()
     {

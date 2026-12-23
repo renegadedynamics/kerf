@@ -390,7 +390,7 @@ public class BRepCheckComparisonTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Lane PRF3 (decision 94104): the seam search is skipped on a plane with no triangulation. A plate with square holes
+    /// Lane PRF3 (decision 3568): the seam search is skipped on a plane with no triangulation. A plate with square holes
     /// (planar faces of many wires) and round ones (cylinders, with seams), bare and meshed (its planes triangulated, which
     /// takes the search as before), is checked as the full check, as it was before the shortcut, checks it.
     /// </summary>

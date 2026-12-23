@@ -57,7 +57,7 @@ internal sealed class CacheParams
 
     /// <summary>Brings the parameter into the period of a periodic B-spline.</summary>
     /// <remarks>
-    /// Kerf (decision 83104): never past either end of the period. OCCT's sum can round to just below the first knot or just
+    /// Kerf (decision 3572): never past either end of the period. OCCT's sum can round to just below the first knot or just
     /// above the last, where the span is looked for with the parameter brought round once more: the span at the other end of
     /// the period was then evaluated there, far off the curve.
     /// </remarks>
@@ -81,7 +81,7 @@ internal sealed class CacheParams
     }
 
     /// <summary>
-    /// Kerf (decision 83103): the parameter as <see cref="ElCLib.InPeriod"/> brings it into [first, last], which is how a
+    /// Kerf (decision 3571): the parameter as <see cref="ElCLib.InPeriod"/> brings it into [first, last], which is how a
     /// B-spline is evaluated on a span given to it; never past the last knot, as rounding can leave it, since the span a
     /// Locate then finds is the first's. A parameter already within isn't touched.
     /// </summary>

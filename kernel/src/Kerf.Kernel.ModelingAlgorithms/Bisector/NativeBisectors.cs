@@ -3,7 +3,7 @@
 namespace Kerf.Engine.Offsets.Bisectors;
 
 /// <summary>
-/// Decision 83306: while a scope is open, the execution flow's bisectors of two curves are OCCT 8.0.1's where it
+/// Decision 3671: while a scope is open, the execution flow's bisectors of two curves are OCCT 8.0.1's where it
 /// takes one for empty by rounding, or sends the half-line that stands in for it to the other side of a corner, so that the
 /// native recordings that meet these can be compared bit for bit. The setting flows as <c>NativeSampledRoots</c>'s does (an
 /// <see cref="AsyncLocal{T}"/>), so flows running in parallel don't affect each other. <see cref="Scope"/> is for tests alone;

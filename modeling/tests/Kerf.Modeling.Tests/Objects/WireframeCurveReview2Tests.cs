@@ -1,4 +1,4 @@
-// Review 2 of WFC: its repros, each right or refused for the right reason (decisions 94702, 94704)
+// Review 2 of WFC: its repros, each right or refused for the right reason (decisions 3720, 3722)
 using System.Diagnostics;
 using Kerf.Construction;
 using Kerf.Geometry;
@@ -90,7 +90,7 @@ public class WireframeCurveReview2Tests(ITestOutputHelper output)
     [Fact]
     public void H1b_a_hole_of_three_times_tolerance_at_the_default_tolerance()
     {
-        // The default is 1e-5 of the size now, about 1e-3 here (decision 97804): a hole of three times that
+        // The default is 1e-5 of the size now, about 1e-3 here (decision 3703): a hole of three times that
         var top = HoledTop((1.01, 3e-3));
         var made = ProjectedCurve.Make(Segment(P(-50, 0, 5), P(50, 0, 5)), [top], new ProjectionOptions { Direction = V(0, 0, -1) });
         Say("hole r 3e-4 at default tolerance", made);

@@ -969,7 +969,7 @@ internal static partial class ControlledLoft
                 var column = loop.Columns[Math.Min(j, n - 1)];
                 var side = j == n ? 1.0 : 0.0;
                 var (knots, _) = column.VBasis.Distinct();
-                // Measured (decision 98702): every span of the faces' basis along the loft and of the rail's own, and the
+                // Measured (decision 3516): every span of the faces' basis along the loft and of the rail's own, and the
                 // sections, at eight places a span or the degree plus two, every local largest above rounding's level
                 // refined by Brent's method between its neighbors
                 var sites = DenseMeasure.Sites(0, 1, knots.Concat(along.Knots.Select(k => k.V)).Concat(v.Take(count)),

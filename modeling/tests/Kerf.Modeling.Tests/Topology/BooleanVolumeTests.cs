@@ -16,7 +16,7 @@ public class BooleanVolumeTests
     private const double ThreadCut = 7859.1186, ThreadCommon = 12.5866;
 
     // With its groove's faces stating OCCT's 1e-7 at up to 1.6e-5 from the true sweep, as a file may carry them: the exact
-    // cut is wrong. Stating their fit's error (kernel decision 93202, placeholder) it's right at once (below)
+    // cut is wrong. Stating their fit's error (kernel decision 3428) it's right at once (below)
     private static (Shape Part, Shape Tool) Thread() => BooleanIssueShapes.Thread(8.0, 0.7, 1.65, 2.0, 20.0, 15.0, asOcctStatesIt: true);
 
     // The code, if a warning with it was raised (a DiagnosticCode is a struct: FirstOrDefault gave its default, never null,
@@ -135,7 +135,7 @@ public class BooleanVolumeTests
     [Fact]
     public void The_thread_stating_its_fit_error_is_cut_right_at_once()
     {
-        // The groove's swept faces state their fit's error, 1.2e-5 to 1.6e-5 (kernel decision 93202, placeholder): the
+        // The groove's swept faces state their fit's error, 1.2e-5 to 1.6e-5 (kernel decision 3428): the
         // first attempt is right, the volumes those the retry gave with the faces stating 1e-7
         (Shape part, Shape tool) = BooleanIssueShapes.Thread(8.0, 0.7, 1.65, 2.0, 20.0, 15.0);
         var block = new Part(part);

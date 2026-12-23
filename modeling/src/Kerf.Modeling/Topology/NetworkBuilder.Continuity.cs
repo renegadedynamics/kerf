@@ -4,7 +4,7 @@ using Kerf.Construction;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// A network asked tangent or curvature continuous to faces at its boundary (decision 93401): the variational fill of its
+/// A network asked tangent or curvature continuous to faces at its boundary (decision 3522): the variational fill of its
 /// four boundary curves, through its inner curves, placed on the fill's domain by the network's own Gordon surface, measured
 /// against every curve both ways, its angle and curvature to the faces along their edges, and proved free of folds.
 /// </summary>
@@ -135,7 +135,7 @@ internal static partial class NetworkBuilder
             throw Unmet(e, boundary, inner, Edges(), shapes);
         }
 
-        // The guarantee: the kernel's proof over the face's parameters (decision 93001)
+        // The guarantee: the kernel's proof over the face's parameters (decision 3624)
         ProveUnfolded(Surfaces.Folds(face, token), shapes, token);
 
         // The report: the boundary curves as the patch measured them, the inner ones as the fill did, both ways

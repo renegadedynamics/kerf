@@ -913,7 +913,7 @@ internal static class AlgoTools2D
         return iRet;
     }
 
-    // True if the edge is closed on the face and found twice in it. Kerf (decision 95202): the count stops at the end of the
+    // True if the edge is closed on the face and found twice in it. Kerf (decision 3575): the count stops at the end of the
     // exploration. OCCT's loop condition (More() || iCnt == 2) doesn't stop once both occurrences are counted at the end:
     // Next() on an exhausted explorer restarts it (TopExp_Explorer::Next with an empty stack pushes the shape's iterator
     // again), so the count reached 4 and a true seam gave false (occt-issues.md). No Boolean result changes: the pave

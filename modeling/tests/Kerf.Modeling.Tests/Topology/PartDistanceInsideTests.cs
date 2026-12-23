@@ -1,4 +1,4 @@
-// Kernel decision 82451: what a Part holds inside it is no distance from it. A Part's shape is a compound, and the distance
+// Kernel decision 3471: what a Part holds inside it is no distance from it. A Part's shape is a compound, and the distance
 // looked for an inside only in a shape that is itself a solid, so a cylinder of 4 x 10 inside one of 30 x 80 was 26 away.
 namespace Kerf.Modeling.Tests.Topology;
 

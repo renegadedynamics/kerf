@@ -47,13 +47,13 @@ internal static partial class PatchBuilder
     // T/2 by 64 cells). Not larger: by 1e-7 the energy starts to pull the boundary (0.49 T at the grid accepted), and by
     // 1e-6 it is the boundary's largest error, at the corners
     private const double FillEnergyWeight = 1e-8;
-    // The curvature's variation's weight at 8 cells, for a loop asked curvature continuous (decision 93101). Measured on the
+    // The curvature's variation's weight at 8 cells, for a loop asked curvature continuous (decision 3486). Measured on the
     // tests' holes in quadratics: 1e-10 bends within 6e-7 to 3.1e-4 of the faces in 0.4 to 2.7 s; 1e-11 within 4e-7 to
     // 6e-5 in 0.5 to 6.4 s; 1e-12 within 2e-7 to 4e-5 in 0.6 to 6.8 s, its curvature's rounds slower to settle
     private const double FillThirdEnergyWeight = 1e-10;
     // The tangency's weight against the boundary's, times the cell size squared
     private const double FillTangentWeight = 1;
-    // The curvature's weight against the boundary's, times the cell size to the fourth (decision 93101)
+    // The curvature's weight against the boundary's, times the cell size to the fourth (decision 3486)
     private const double FillCurvatureWeight = 1;
     // The curvature's targets are settled when a round moves none by more than this of the largest, or after this many rounds
     private const double FillCurvatureSettled = 1e-7;
@@ -75,7 +75,7 @@ internal static partial class PatchBuilder
     internal static Action<string>? s_fillTrace;
 
     /// <summary>Whether the variational fill is tried first for a loop of this many sides, before the plate: three and five to
-    /// eight sides, and four where a face is asked tangent or curvature continuous (decision 93102), unless <see cref="PatchOptions.VariationalFirst"/> (a test hook) pins the plate.</summary>
+    /// eight sides, and four where a face is asked tangent or curvature continuous (decision 3487), unless <see cref="PatchOptions.VariationalFirst"/> (a test hook) pins the plate.</summary>
     private static bool VariationalFor(int sides, PatchOptions options, bool tangent) =>
         options.VariationalFirst && sides >= 3 && (sides != 4 || tangent) && sides <= FillMostSides && options.Points.IsEmpty;
 
@@ -141,7 +141,7 @@ internal static partial class PatchBuilder
     // the domain's way across the side there
     private readonly record struct FillSample(int Run, double U, double V, Point3D Target, Vector3D? Normal, double AcrossU, double AcrossV, double Weight)
     {
-        // For an edge asked curvature continuous, the face's bending there, against Normal (decision 93101)
+        // For an edge asked curvature continuous, the face's bending there, against Normal (decision 3486)
         public Bend? Bend { get; init; }
     }
 
@@ -296,7 +296,7 @@ internal static partial class PatchBuilder
                 refused = FillDeclined(declined);
             return null;
         }
-        // Curves inside the loop to pass through, placed on the domain (decision 93401)
+        // Curves inside the loop to pass through, placed on the domain (decision 3522)
         List<Point2D[]>? paths = null;
         if (loop.Through is { } through)
         {
@@ -393,7 +393,7 @@ internal static partial class PatchBuilder
                     var made = FaceOf(grid, domain, loop);
                     s_fillTrace?.Invoke(string.Create(CultureInfo.InvariantCulture, $"face in {System.Diagnostics.Stopwatch.GetElapsedTime(finishing).TotalMilliseconds:F0} ms"));
                     var measure = made is { } built ? Measured(PatchConstruction.Variational, built, loop) : null;
-                    // Each curve inside, measured on the face both ways (decision 93401): off its tolerance, the next grid
+                    // Each curve inside, measured on the face both ways (decision 3522): off its tolerance, the next grid
                     bool throughWithin = true;
                     if (made is { } shaped && loop.Through is { } held && measure is not null && Within(measure.Report, loop))
                     {
@@ -954,7 +954,7 @@ internal static partial class PatchBuilder
 
     // The poles of the fill on a grid of `cells` along the box's longer side, and its deviation and angle at the points held.
     // Along an edge asked curvature continuous the surface's second derivative across, n . S_DD, is held to the face's
-    // bending of its first, II_f(S_D, S_D) (decision 93101): the target is taken from the last solution (the grid before's,
+    // bending of its first, II_f(S_D, S_D) (decision 3486): the target is taken from the last solution (the grid before's,
     // else none) and the system solved again for the new targets, its factor kept, until they settle
     private static FillGrid? Solved(FillDomain domain, int cells, bool tangent, int runCount, double size, FillGrid? before, CancellationToken cancel)
     {
@@ -969,7 +969,7 @@ internal static partial class PatchBuilder
         var rhs = new double[3][];
         for (int c = 0; c < 3; c++)
             rhs[c] = new double[poles];
-        // Asked curvature continuous, the energy is of third order (decision 93101): the thin plate admits two conditions along
+        // Asked curvature continuous, the energy is of third order (decision 3486): the thin plate admits two conditions along
         // its boundary, place and slope, and a third held against it leaves a layer a cell wide whose inside moves as the
         // grid does (the curvature's square hole: 3.9 T down to 0.5 T from 12 to 64 cells, never settling); the curvature's
         // variation admits all three. Its weight falls as the fifth power of the cell size, keeping its balance with the

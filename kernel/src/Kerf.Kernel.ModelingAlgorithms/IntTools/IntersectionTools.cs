@@ -704,9 +704,9 @@ internal static partial class IntersectionTools
         const double eps = (1.0 + 1.0e-5);
         maxDist = eps * cs.MaxDistance();
         maxPar = cs.MaxParameter();
-        // Kerf (lane KMU): the optimizer's largest is a local search; where the every-span measure (decision 97001) finds the
+        // Kerf (lane KMU): the optimizer's largest is a local search; where the every-span measure (decision 3633) finds the
         // curves further apart, the search missed the peak and the figure is the measure's, with the house margin of a
-        // part in a thousand (decision 98103: a measure isn't a bound)
+        // part in a thousand (decision 3629: a measure isn't a bound)
         double measured = global::Kerf.Engine.Approximation.SameParameterDeviation.Of(geomAdaptorCurve, geom2dAdaptorCurve, geomAdaptorSurface, first, last, out double at);
         if (global::Kerf.Engine.Approximation.SameParameterDeviation.IsMeasured(measured) && measured > maxDist)
         {

@@ -5,8 +5,8 @@ namespace Kerf.Modeling;
 
 /// <summary>
 /// What a sweep through several sections says of itself: that it strays between its sections or runs on past them (kernel
-/// decisions 83202, 83203), and that its rail leans the section or turns it over (83204); and which hole of each section
-/// is which (83205).
+/// decisions 3661, 3662), and that its rail leans the section or turns it over (3663); and which hole of each section
+/// is which (3664).
 /// </summary>
 internal static class SweepThroughChecks
 {
@@ -35,7 +35,7 @@ internal static class SweepThroughChecks
     /// Says where the sweep strays between its sections, how far it runs on past them and how far its rail leans it between
     /// them. <paramref name="what"/> names what is swept: null for the sections' outlines, "hole 2" for a hole. Circles swept
     /// as given (<paramref name="asGiven"/>), as the sweep of them turned seam to seam failed, swell or thin by their seams'
-    /// turn (kernel decision 83201): by how much is said past 1%, and the larger of the two whatever it is.
+    /// turn (kernel decision 3660): by how much is said past 1%, and the larger of the two whatever it is.
     /// </summary>
     public static void Say(SweepMeasure measure, ModelSweepOptions options, string? what = null, bool asGiven = false)
     {

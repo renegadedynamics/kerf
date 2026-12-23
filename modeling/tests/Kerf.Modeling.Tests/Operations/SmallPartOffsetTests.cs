@@ -1,5 +1,5 @@
 // Lane SHO (0.13.0): a small part's shell that failed at its own size is made on a copy scaled up by a power of two and
-// scaled back (kernel decision 99201), under Kerf.Modeling's default tolerance (the offset rule's floor, 1e-6, at this size).
+// scaled back (kernel decision 3631), under Kerf.Modeling's default tolerance (the offset rule's floor, 1e-6, at this size).
 using Kerf.Construction;
 using Kerf.Geometry;
 using Kerf.Offsets;

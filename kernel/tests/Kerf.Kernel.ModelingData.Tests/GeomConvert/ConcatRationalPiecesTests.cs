@@ -8,7 +8,7 @@ using Kerf.Geometry;
 namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
-/// GeomConvert's concatenations of rational pieces whose weights don't meet at the joint are the pieces (decision 96701's
+/// GeomConvert's concatenations of rational pieces whose weights don't meet at the joint are the pieces (decision 3449's
 /// search, lane CCR): an ellipse whose weights are scaled by c^i (each quarter reparametrised, the curve the same, end
 /// weights 1 and c^8) split at a parameter, made C1 as UnifySameDomain makes each piece (C0BSplineToC1BSplineCurve,
 /// Hermit's multipliers where the end weights aren't 1), and joined by ConcatC1, ConcatG1 and CompCurveToBSplineCurve.Add

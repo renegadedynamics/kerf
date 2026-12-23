@@ -1,8 +1,8 @@
 // FillOutline with a closed curve given twice made a disc of twice the area, valid, with no diagnostic: the wire builder
-// chained the two circles at their seams into one "closed" wire of two edges (decision 92204). A closed edge chained with
+// chained the two circles at their seams into one "closed" wire of two edges (decision 3562). A closed edge chained with
 // others is now no loop by itself: the duplicate is dropped as a line given twice is (with no diagnostic), and two
 // different closed curves meeting at their seams leave one out, as two concentric circles do. Also the loop among an arc,
-// its diameter and a third edge between the same ends, which said "not closed" (decision 92204)
+// its diameter and a third edge between the same ends, which said "not closed" (decision 3562)
 using Kerf.Construction;
 using static Kerf.Modeling.Operations;
 
@@ -96,7 +96,7 @@ public class OutlineClosedTwiceTests
     }
 
     // A closed spline through eight points of the circle of radius 10, evenly spaced: on the circle at its nodes, 0.113 off
-    // it between them (decision 92206: nine samples at eighths landed on the nodes, and the circle was dropped as lying on it)
+    // it between them (decision 3564: nine samples at eighths landed on the nodes, and the circle was dropped as lying on it)
     private static Spline RingSpline() =>
         new([.. Enumerable.Range(0, 8).Select(i => new Point3D(10 * Math.Cos(i * Math.PI / 4), 10 * Math.Sin(i * Math.PI / 4), 0))], true);
 
@@ -111,7 +111,7 @@ public class OutlineClosedTwiceTests
     [Fact]
     public void ASplineThroughACirclesPointsDoesntSwallowTheCircleSeamedElsewhere()
     {
-        // Before 92204's round the circle with its seam away from the spline's start was dropped silently too
+        // Before 3562's round the circle with its seam away from the spline's start was dropped silently too
         var made = FillOutline([RingSpline(), SeamAt90()]);
         Assert.True(made.IsFailure);
         Assert.Equal(ModelingDiagnostics.CurvesLeftOut, made.Error!.Code);
@@ -159,7 +159,7 @@ public class OutlineClosedTwiceTests
     [Fact]
     public void AnArcItsDiameterAndTheDiameterInTwoHalvesIsTheHalfDisc()
     {
-        // Refused as not closed before 92204: chained, the edges stayed open. The loop CycleAmong finds is the arc and the
+        // Refused as not closed before 3562: chained, the edges stayed open. The loop CycleAmong finds is the arc and the
         // diameter, and the two halves lie along the diameter, so they aren't left out (as a line along a loop's edge isn't)
         var (arc, diameter, _, _) = HalfDisc();
         var made = FillOutline([arc, diameter, (Edge)ShapeFactory.Line(P(-10, 0), P(0, 0)).Value, (Edge)ShapeFactory.Line(P(0, 0), P(10, 0)).Value]);

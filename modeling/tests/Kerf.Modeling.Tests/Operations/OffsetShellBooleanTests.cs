@@ -428,7 +428,7 @@ public class OffsetShellBooleanTests(ITestOutputHelper output)
 
     // Review 1's finding 2, placement 5 of its sweep (new Random(11)): the shell about Z less a box 100 × 100 × 62 turned
     // 54.1° about Z and moved by (2.81, 21.06, 22.53). The subtract is made again and keeps a way that leaves 2 gaps, each
-    // within a tenth of its vertex's tolerance. Until kernel decision 97001 the kept result failed the exact check, because
+    // within a tenth of its vertex's tolerance. Until kernel decision 3633 the kept result failed the exact check, because
     // the offset shell did: its top rim (a B-spline edge through (-40.56, 0, 60)) stated 1e-6 while its curve on a face ran
     // up to 1.16e-5 from it, a SameParameter fit stated from even samples. Now SameParameter states 1.22e-5 for it, the shell
     // and the kept result pass the exact check, and the subtract is vouched for, an info like the intersect (decisions 3365,

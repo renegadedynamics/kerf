@@ -8,7 +8,7 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
-/// Decision 96201: the sampled curve/surface extrema (GenExtCS, so ExtCS on a B-spline, Bézier or other sampled pair) add
+/// Decision 3495: the sampled curve/surface extrema (GenExtCS, so ExtCS on a B-spline, Bézier or other sampled pair) add
 /// the nearest pair after OCCT's where every extremum OCCT found is further than a pair already in hand. OCCT refines its
 /// particle swarm's minimum with a root search of the distance's gradient, which can end at a saddle or at a bound short of
 /// the minimum. Checked against a search of both shapes apart from the extrema (<see cref="Searched"/>).
@@ -155,7 +155,7 @@ public class NearestCurveSurfaceTests(ITestOutputHelper output)
         return (pair.C, pair.S);
     }
 
-    // ExtCS with OCCT's extrema alone (decision 96201 switched off on this thread)
+    // ExtCS with OCCT's extrema alone (decision 3495 switched off on this thread)
     private static ExtCS AsOcct(CurveAdaptorBase c, SurfaceAdaptorBase s, double tol = 1e-9)
     {
         GenExtCS.t_asOcct = true;
@@ -351,7 +351,7 @@ public class NearestCurveSurfaceTests(ITestOutputHelper output)
         }
     }
 
-    // The cost of decision 96201 (KERF_GCS_PROBE=1 to run): ExtCS on each family's pairs, OCCT's extrema alone and now,
+    // The cost of decision 3495 (KERF_GCS_PROBE=1 to run): ExtCS on each family's pairs, OCCT's extrema alone and now,
     // interleaved, median of 7 rounds
     [Theory]
     [InlineData("bezier", 150)]
@@ -624,7 +624,7 @@ public class NearestCurveSurfaceTests(ITestOutputHelper output)
             $"slowest call now {slowest:F1} ms; least distances summed OCCT {sumOcct:R} now {sumNow:R}");
     }
 
-    // The measurement behind decision 96201 (KERF_GCS_PROBE=1 to run): random curve/surface pairs of each family, ExtCS's
+    // The measurement behind decision 3495 (KERF_GCS_PROBE=1 to run): random curve/surface pairs of each family, ExtCS's
     // least distance with OCCT's extrema alone and now, against Searched
     [Theory]
     [InlineData("bezier", 150)]

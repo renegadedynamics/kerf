@@ -167,7 +167,7 @@ public class LoftRulesTests(Xunit.Abstractions.ITestOutputHelper output)
         foreach (var rule in new[] { LoftInterpolation.Straight, LoftInterpolation.NoOvershoot })
             Assert.Equal(ControlledLoftTests.PolesHash(smooth.Part.Solids().Single()), ControlledLoftTests.PolesHash(Built([Circle(10, 0), Rectangle(16, 16, Level(20))], Rule(rule)).Part.Solids().Single()));
         Assert.True(smooth.Report.Overshoot.Proved);
-        // Proved none: 0, raised by its rounding allowance (decision 98701)
+        // Proved none: 0, raised by its rounding allowance (decision 3515)
         Assert.InRange(smooth.Report.Overshoot.Largest.Value, 0, 1e-12);
     }
 
@@ -486,7 +486,7 @@ public class LoftRulesTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     [Theory]
-    // Decision 99004: a Proved overshoot bounds the dense grid of the faces themselves, every time; where the grid finds
+    // Decision 3595: a Proved overshoot bounds the dense grid of the faces themselves, every time; where the grid finds
     // the loft past its sections by more than the figure (a thousandth more, or any), the figure isn't Proved. Where it is
     // Proved, the grid finds nothing past a millionth of the figure's own size above it (the measure's rounding)
     [InlineData("vase", LoftInterpolation.NoOvershoot, 0)]
@@ -550,7 +550,7 @@ public class LoftRulesTests(Xunit.Abstractions.ITestOutputHelper output)
         var measured = made.Report.Overshoot.Largest.Value;
         Assert.True(dense > 1e-6, $"{dense}");
         Assert.InRange(measured, 0.95 * dense, 1.05 * dense);
-        // Measured on every span with every peak refined (decision 98702): never below the dense grid, which is the same
+        // Measured on every span with every peak refined (decision 3516): never below the dense grid, which is the same
         // figure taken knowing nothing of the loft's cells
         Assert.Equal(FigureBasis.Measured, made.Report.Overshoot.Largest.Basis);
         Assert.True(measured >= dense * (1 - 1e-9), $"measured {measured:G17} below the dense grid's {dense:G17}");

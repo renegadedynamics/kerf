@@ -91,7 +91,7 @@ internal static class OffsetReach
     /// The error naming the faces of <paramref name="input"/> whose offset <paramref name="result"/> left out (or past which
     /// it lacks material it must keep); <c>offset.unverified</c>, a warning, where nothing could be tried; or null.
     /// </summary>
-    /// <remarks>With <paramref name="boundWall"/>, a wall is held to decision 96401's lower bound of volume too, as where
+    /// <remarks>With <paramref name="boundWall"/>, a wall is held to decision 3693's lower bound of volume too, as where
     /// <see cref="OffsetVolumes.Check(Shape, double, JoinKind, Shape, string, bool, IReadOnlyCollection{Face})"/> wasn't
     /// given its openings.</remarks>
     internal static Diagnostic? Check(Shape input, double distance, JoinKind join, Shape result, IReadOnlyCollection<Face> openings, Kind kind,
@@ -115,7 +115,7 @@ internal static class OffsetReach
         if (missed.Count == 0)
         {
             // A wall holds at least the distance times the area of its planar faces the distance from the input (decision
-            // 96401), where the volume's check didn't have its openings to try that
+            // 3693), where the volume's check didn't have its openings to try that
             if (boundWall && kind == Kind.Wall && OffsetVolumes.TooLittleForItsFaces(input, distance, join, result, openings, kind == Kind.Wall, what) is { } tooLittle)
             {
                 return tooLittle;
@@ -188,7 +188,7 @@ internal static class OffsetReach
         // Outwards a wall stops at its openings, where the offset faces are cut by each opening's surface, extended (OCCT
         // intersects them with the faces removed, kept in place): a segment that crosses that surface proves nothing. A planar
         // opening's surface is its whole plane, so a segment clear of the plane is tried however near the opening; any other
-        // opening is kept clear of by its box grown by the distance (decision 96401)
+        // opening is kept clear of by its box grown by the distance (decision 3693)
         var cuts = new List<Cut>();
         var open = new HashSet<Shape>(ShapeComparer.Same);
         foreach (Face opening in openings)
@@ -263,7 +263,7 @@ internal static class OffsetReach
             return (missed, "no point of its input's faces could be tried", []);
         }
         // A face none of whose points could be tried for being within reach of an opening: its wall's thickness isn't
-        // checked there, and that is said, naming it (decision 96401)
+        // checked there, and that is said, naming it (decision 3693)
         return untried.Count == 0
             ? (missed, null, untried)
             : (missed, untried.Count == 1

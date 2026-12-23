@@ -289,7 +289,7 @@ public class ReferencePointsTests
     public void A_closed_curve_off_its_face_away_from_its_seam_is_found_to_be()
     {
         // A circle on a square but for a slot across the far side from its seam: the stretch across the seam was read as
-        // covering the slot, the part it leaves out (decision 82803)
+        // covering the slot, the part it leaves out (decision 3653)
         Face Square(bool slot)
         {
             Sketch square = new Rectangle(40, 40);

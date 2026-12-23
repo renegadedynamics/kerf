@@ -9,7 +9,7 @@ using Kerf.Topology;
 namespace Kerf.Booleans;
 
 /// <summary>
-/// Kerf (decision 98302): the proved distances of a Boolean's new edges from their faces, computed only when asked, for
+/// Kerf (decision 3435): the proved distances of a Boolean's new edges from their faces, computed only when asked, for
 /// the assurance layer to read. A new edge is one of the result whose edge (its TShape) is in none of the inputs: the
 /// section edges, built from the faces' intersection curves and their fits, and the pieces of the inputs' edges the
 /// sections split.

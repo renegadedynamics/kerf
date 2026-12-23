@@ -31,7 +31,7 @@
 # Decision 3051 (FOLDPROOF, merged): by arc length throughout, the first try's warnings are the loft's only where it is kept,
 # so each loft warns once, the fallbacks with why (and fell-back 1); scenarios new with the merge, so not in the base; the
 # loft's part carries them (it carried none of them before the merge: Failures.Carried now carries a LoftedPart's part)
-# Decision 94601 (LOC): the pairing warning names the part between two joined points, as a loop may be one face round
+# Decision 3511 (LOC): the pairing warning names the part between two joined points, as a loop may be one face round
 # Decision 3422: the D among ellipses is now proved paired evenly and kept, so it warns as a kept loft does (no fell-back)
 + loft Ds among ellipses evenly (kept)	modeling.loft-pairing-approximate	Between joined points 4 and 5, sections 3 and 4 are paired up to 21.744 % of the width between them from equal arc length, past 1E-05: their exact curves couldn't be made to run evenly together there. Connectors place points exactly where they matter.	0
 + loft a D to an ellipse evenly (kept)	modeling.loft-pairing-approximate	Between joined points 1 and 2, sections 1 and 2 are paired up to 10.704 % of the width between them from equal arc length, past 1E-05: their exact curves couldn't be made to run evenly together there. Connectors place points exactly where they matter.	0

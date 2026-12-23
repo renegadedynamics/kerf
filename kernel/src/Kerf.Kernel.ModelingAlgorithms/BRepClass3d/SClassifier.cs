@@ -42,10 +42,10 @@ internal class SClassifier
     // be proved (RayProof)
     private bool _unproved;
 
-    // Kerf (decision 97201): a line was unproved by a face that leaves every line from the point unproved
+    // Kerf (decision 3467): a line was unproved by a face that leaves every line from the point unproved
     private bool _everyLineUnproved;
 
-    /// <summary>For the tests' measures of decision 97201: on this thread, every line is tried still, as before it.</summary>
+    /// <summary>For the tests' measures of decision 3467: on this thread, every line is tried still, as before it.</summary>
     [ThreadStatic]
     internal static bool s_tryEveryLine;
 
@@ -81,7 +81,7 @@ internal class SClassifier
     internal static List<string>? s_route;
 
     /// <summary>
-    /// Kerf (decision 96301): for the tests that measure how often one line decides wrongly, where set on this thread, the
+    /// Kerf (decision 3464): for the tests that measure how often one line decides wrongly, where set on this thread, the
     /// classification walks this line alone (to the parameter given, as a line from the explorer goes), proof and all, and
     /// where it is faulty or unproved ends at once, UNKNOWN, with <see cref="s_testLineFaulty"/> set.
     /// </summary>
@@ -288,7 +288,7 @@ internal class SClassifier
         }
     }
 
-    // For the tests (decision 97403): while set on this thread, classifying a point throws, as a fault inside the
+    // For the tests (decision 3692): while set on this thread, classifying a point throws, as a fault inside the
     // classifier would
     [ThreadStatic]
     internal static bool t_failForTest;
@@ -335,7 +335,7 @@ internal class SClassifier
             return;
         }
 
-        // Kerf (decision 97402): a solid whose box reaches past the kernel's infinity, 2e100, though no direction of it is
+        // Kerf (decision 3691): a solid whose box reaches past the kernel's infinity, 2e100, though no direction of it is
         // open (a face damaged out of proportion, a pole at 1e300): a line's crossings with that face square its
         // coordinates past a double's range, and its intersector threw a zero-norm direction from inside the classifier.
         // No line through the point can be followed across it, so undecided
@@ -563,7 +563,7 @@ internal class SClassifier
                     case RayProof.Outcome.Unproved:
                         isFaultyLine = true;
                         _unproved = true;
-                        // Kerf (decision 97201): every other line would be unproved by the same face, after the same walk
+                        // Kerf (decision 3467): every other line would be unproved by the same face, after the same walk
                         // and search (over 400 lines, half a second or more, on trj7_b1-ec-214's solid): UNKNOWN now, as it
                         // would be after them, said why. The walk that ended here found no crossing at the point, so it
                         // isn't ON by this line's faces either
@@ -787,7 +787,7 @@ internal class SClassifier
                                        ref List<RayProof.Crossing>? found, ref RayProof.Crossing? nearest, ref Face nearestFace)
     {
         Cancellation.ThrowIfRequested();
-        // Kerf (decision 96302): a face whose box passes its surface's range reaches outside its surface's poles' hull, so
+        // Kerf (decision 3465): a face whose box passes its surface's range reaches outside its surface's poles' hull, so
         // there the patches' poles, carried on, are asked; where it has none, only a line that may reach the face's box is
         // unproved below
         if (!RayProof.MayCross(f, l, from, reach)
@@ -797,13 +797,13 @@ internal class SClassifier
             return RayProof.Outcome.Proved;
         }
 
-        // Kerf (decision 96301): a B-spline or Bézier face the line may cross whose surface couldn't be cut into patches (a
+        // Kerf (decision 3464): a B-spline or Bézier face the line may cross whose surface couldn't be cut into patches (a
         // weight of 0, an edge with no pcurve, a box carried past a surface that isn't periodic further than its rounding allows) leaves the line unproved, as a
         // tangent line does, where it was taken as proved: its intersector's crossings could miss one, unsaid
         if (solidExplorer.Patches(f) is not { } patches)
         {
             RayProof.s_unproved++;
-            // Kerf (decision 97201): where every line from the point may reach such a face (its box holds the point, or is
+            // Kerf (decision 3467): where every line from the point may reach such a face (its box holds the point, or is
             // the whole space), every line is unproved by it, and trying the others proves nothing more
             _everyLineUnproved |= solidExplorer.UnprovedEveryLine(f, _point);
             return RayProof.Outcome.Unproved;
@@ -1386,7 +1386,7 @@ internal class SClassifier
             }
             // Kerf (decision 2949): less what the face's own boundary may be nearer than its edges' curves
             double found = distance.Value() - distance.BoundaryGap, bound = Math.Min(distance.ProvedFloor, distance.UnprovenBelow) - distance.BoundaryGap;
-            // Kerf (decision 96303): a bound of 0 or less where the point found is further says the face's search didn't
+            // Kerf (decision 3466): a bound of 0 or less where the point found is further says the face's search didn't
             // settle, not that the point touches it: unproved, not ON (the jacket's point 1.87 inside read ON)
             if (found > 0 && !(bound > 0))
             {

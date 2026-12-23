@@ -1,4 +1,4 @@
-// NetworkSurface fitted within its tolerance (NetworkFit.WithinTolerance, decisions 95401 to 95404): the surface small
+// NetworkSurface fitted within its tolerance (NetworkFit.WithinTolerance, decisions 3543 to 3546): the surface small
 // and quick, every figure the report gives checked here by the test's own measure, the refusals past the tolerance, and
 // the checks of the exact surface (folds, order, the time limit) still applied.
 using System.Diagnostics;
@@ -124,7 +124,7 @@ public class NetworkFitTests(ITestOutputHelper output)
         var (sections, rails) = Hull();
         var network = Fitted("6x6 splines, fitted", sections, rails);
         // Near the fitted curves' own poles: the exact surface is 48 x 48 of degree 3 (270 x 270 of degree 9 before kernel
-        // decision 95901)
+        // decision 3526)
         var surface = SurfaceOf(network);
         Assert.Equal((3, 3), (surface.UDegree, surface.VDegree));
         Assert.True(surface.ControlPoints.RowCount <= 35 && surface.ControlPoints.ColumnCount <= 35, $"{surface.ControlPoints.RowCount} x {surface.ControlPoints.ColumnCount}");

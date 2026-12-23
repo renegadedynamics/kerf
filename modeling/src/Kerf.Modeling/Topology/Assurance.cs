@@ -5,7 +5,7 @@ using Kerf.Measurement;
 
 namespace Kerf.Modeling;
 
-/// <summary>How a check a result passed was decided (<see cref="AssuranceCheck"/>, decision 98601).</summary>
+/// <summary>How a check a result passed was decided (<see cref="AssuranceCheck"/>, decision 3430).</summary>
 /// <remarks>Not 0: <c>default</c> is no basis.</remarks>
 public enum CheckBasis
 {
@@ -25,7 +25,7 @@ public enum CheckBasis
     Refutation = 4,
 }
 
-/// <summary>What a face's figure was measured against (<see cref="FaceFigure"/>, decision 98601).</summary>
+/// <summary>What a face's figure was measured against (<see cref="FaceFigure"/>, decision 3430).</summary>
 /// <remarks>Not 0: <c>default</c> is none.</remarks>
 public enum FigureReference
 {
@@ -37,7 +37,7 @@ public enum FigureReference
 }
 
 /// <summary>
-/// How far a face's surface lies from what it was built to stand for, and how that figure was obtained (decision 98601): a
+/// How far a face's surface lies from what it was built to stand for, and how that figure was obtained (decision 3430): a
 /// patch's boundary against the loop given, a network surface against its curves.
 /// </summary>
 /// <param name="Face">The face, as the step that stated the figure made it; after a move of the object its own face is the
@@ -58,13 +58,13 @@ public sealed record FaceFigure(Face Face, Figure Deviation, FigureReference Aga
     public override string ToString() => string.Create(CultureInfo.InvariantCulture, $"Face: {Deviation} against its {Against}");
 }
 
-/// <summary>A check a result passed, named by the diagnostic code it refuses with, and how it was decided (decision 98601).</summary>
+/// <summary>A check a result passed, named by the diagnostic code it refuses with, and how it was decided (decision 3430).</summary>
 /// <param name="Code">The check, as the code of the failure it gives when it fails (<c>modeling.patch-inexact</c>).</param>
 /// <param name="Basis">Proved, measured, sampled, or a refutation.</param>
 public sealed record AssuranceCheck(string Code, CheckBasis Basis);
 
 /// <summary>
-/// How sure a shape is, and why (decision 98601; the guide, "How sure is a result"): its class, the step that made it's
+/// How sure a shape is, and why (decision 3430; the guide, "How sure is a result"): its class, the step that made it's
 /// figures, the tolerances it applied, the checks it passed, and the assurances of the objects it was made from, carried on
 /// every object as its warnings are (<see cref="ModelShape.Assurance"/>).
 /// </summary>
@@ -172,7 +172,7 @@ public sealed class ShapeAssurance
 
     /// <summary>
     /// The assurance of what a step made (<paramref name="made"/>, the object's own where it holds one), from what the step
-    /// stated (<paramref name="log"/>) and the objects it took in (decision 98601):
+    /// stated (<paramref name="log"/>) and the objects it took in (decision 3430):
     /// (1) a step that stated nothing, whose object was made by a step inside it, gives that object's assurance (a wrapper:
     /// <c>Patch.Make</c> round the constructor); otherwise it reads Unverified, "states no figures", above its inputs;
     /// (2) a step that stated only that it keeps its input (a rigid move) gives the object's assurance as it is;
@@ -189,7 +189,7 @@ public sealed class ShapeAssurance
         if (stated is null && inner)
         {
             // Unless the wrapper took in something less sure than that object says it is: then no surer than that
-            // (decision 98601, round 2)
+            // (decision 3430, round 2)
             if (!inputs.Any(i => i.Class > made!.Class))
                 return made!;
             return Node(new AssuranceStatements(), inputs, made, log.Token, keepsInner: true);
@@ -329,7 +329,7 @@ public sealed class ShapeAssurance
 }
 
 /// <summary>
-/// What a step stated about the shape it makes (decision 98601), collected as it runs (<see cref="WarningLog.Collector"/>):
+/// What a step stated about the shape it makes (decision 3430), collected as it runs (<see cref="WarningLog.Collector"/>):
 /// figures, an explicit class, checks, tolerances. Only the innermost step running hears a statement; a step inside
 /// another keeps its own, on the object it makes.
 /// </summary>
@@ -421,7 +421,7 @@ internal sealed class AssuranceStatements
 }
 
 /// <summary>
-/// What producers state about the shape the step running makes (decision 98601): each call goes to the innermost step open
+/// What producers state about the shape the step running makes (decision 3430): each call goes to the innermost step open
 /// on this flow (<see cref="WarningLog"/>), and is lost where none is (a kernel shape's operation has nowhere to carry it).
 /// </summary>
 internal static class Assured
@@ -431,7 +431,7 @@ internal static class Assured
 
     /// <summary>
     /// The step took in a kernel shape, which carries no class (a face selected from a part, an imported face): what it makes
-    /// is no surer than Unverified (decision 98601, round 2). Counted as an input of <see cref="ShapeAssurance.Unstated"/>.
+    /// is no surer than Unverified (decision 3430, round 2). Counted as an input of <see cref="ShapeAssurance.Unstated"/>.
     /// </summary>
     internal static void Unclassed() => WarningLog.ReadAssurance(ShapeAssurance.Unstated);
 
@@ -469,7 +469,7 @@ internal static class Assured
     internal static void Tolerance(AppliedTolerance tolerance) => WarningLog.State(s => s.Tolerances.Add(tolerance));
 
     /// <summary>
-    /// A Boolean: Measured, its section edges' distances from their faces as the Boolean measured them (decision 97001),
+    /// A Boolean: Measured, its section edges' distances from their faces as the Boolean measured them (decision 3633),
     /// settled by <see cref="ModelShape.Verify"/>'s proof of every edge; its volume check a refutation.
     /// </summary>
     internal static void Boolean() => WarningLog.State(s =>
@@ -484,12 +484,12 @@ internal static class Assured
 
     /// <summary>
     /// A patch: its face's boundary against the loop given (<see cref="PatchReport.Deviation"/>, measured densely, decision
-    /// 96601), the tolerance applied, and the checks it passed (off its boundary; curvature where asked).
+    /// 3573), the tolerance applied, and the checks it passed (off its boundary; curvature where asked).
     /// </summary>
     internal static void Patch(Face face, PatchReport report, PatchBuilder.Request request)
     {
         // Its loop's objects' classes, and kernel shapes' none; faces it was asked tangent or curved to are kernel faces,
-        // with no class either (decision 98601, round 2)
+        // with no class either (decision 3430, round 2)
         Inputs(request.Given);
         if (!request.Options.TangentTo.IsDefaultOrEmpty || !request.Options.CurvatureTo.IsDefaultOrEmpty)
             Unclassed();
@@ -505,7 +505,7 @@ internal static class Assured
 
     /// <summary>
     /// A network surface: its face against the curves given (<see cref="NetworkSurfaceReport.Deviation"/>, measured densely
-    /// or at least, decision 97602), the tolerance applied, and the checks it passed (off a curve; folds, whose proof's
+    /// or at least, decision 3484), the tolerance applied, and the checks it passed (off a curve; folds, whose proof's
     /// rounding isn't audited yet, so Measured).
     /// </summary>
     internal static void Network(Face face, NetworkSurfaceReport report, NetworkBuilder.Request request)
@@ -522,12 +522,12 @@ internal static class Assured
 
     /// <summary>
     /// A loft: no face figures (its report's are the loft's as a whole), its class the weakest basis of the report's
-    /// figures (decision 97602), the tolerance applied, and its fold check (the proof's rounding not yet audited: Measured).
+    /// figures (decision 3484), the tolerance applied, and its fold check (the proof's rounding not yet audited: Measured).
     /// </summary>
     internal static void Loft(LoftReport report, ModelLoftOptions options, IReadOnlyList<IShape>? sections)
     {
         // Its sections' classes (kernel sections carry none), its rails' and centerline's, and faces its ends were asked
-        // tangent or curved to, kernel faces with no class (decision 98601, round 2)
+        // tangent or curved to, kernel faces with no class (decision 3430, round 2)
         Inputs(sections);
         foreach (var rail in options.Rails.IsDefault ? [] : options.Rails)
             rail.Path.TakeIn();
@@ -578,7 +578,7 @@ internal static class Assured
 }
 
 /// <summary>
-/// The assurance a result must reach, in force on a flow until disposed (decision 98601): a result of an operation whose
+/// The assurance a result must reach, in force on a flow until disposed (decision 3430): a result of an operation whose
 /// class (<see cref="ShapeAssurance.Class"/>) is weaker than <see cref="Require"/> is refused
 /// (<see cref="ModelingDiagnostics.AssuranceBelowRequired"/>) rather than returned.
 /// </summary>

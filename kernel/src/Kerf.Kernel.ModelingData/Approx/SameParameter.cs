@@ -20,7 +20,7 @@ namespace Kerf.Engine.Approximation;
 /// parametric range.
 /// </summary>
 /// <remarks>
-/// Kerf (decisions 97001, 97002): the tolerance stated (<see cref="TolReached"/>) is never under the distance between the
+/// Kerf (decisions 3633, 3634): the tolerance stated (<see cref="TolReached"/>) is never under the distance between the
 /// two at the same parameter as <see cref="SameParameterDeviation"/> measures it (every knot span of both curves, the
 /// surface's knot lines, peaks refined); OCCT's figure (45 even points, plus 5%) is kept where it covers that. A fit
 /// whose stated distance is under 250 times the tolerance asked is accepted, as in OCCT: honest, only loose. Where the
@@ -190,7 +190,7 @@ internal sealed class SameParameter
     public double TolReached() => _tolReached;
 
     /// <summary>
-    /// Kerf (decision 97001): OCCT's figure for the result, its distance at 45 even points plus 5% (what OCCT's
+    /// Kerf (decision 3633): OCCT's figure for the result, its distance at 45 even points plus 5% (what OCCT's
     /// <c>TolReached</c> gives), for callers that choose between curves as OCCT does; never a tolerance to state, which
     /// <see cref="TolReached"/> is. Read on the curve the result keeps (<see cref="Curve2d"/>, or the one given).
     /// </summary>
@@ -304,7 +304,7 @@ internal sealed class SameParameter
         return deviation;
     }
 
-    // Kerf (decision 97001): the tolerance stated for the curve on surface cons, which is never under its true distance
+    // Kerf (decision 3633): the tolerance stated for the curve on surface cons, which is never under its true distance
     // from the 3D curve as far as it is found. OCCT's figure (45 even points, plus 5%) is kept where it covers the
     // distance measured on every knot span of both curves and at the surface's knot lines, peaks refined
     // (SameParameterDeviation), so a result OCCT stated right is stated as OCCT states it; where it falls short (a kink
@@ -429,11 +429,11 @@ internal sealed class SameParameter
         }
     }
 
-    // Kerf (decision 97001): the most pieces a fit by pieces makes. Past it, the fit as made stays, stated by its
+    // Kerf (decision 3633): the most pieces a fit by pieces makes. Past it, the fit as made stays, stated by its
     // measured distance (honest, only looser).
     private const int MaxPieces = 64;
 
-    // Kerf (decision 97001): a fit that follows the kinks of the change of parameter. One fit over the whole range is
+    // Kerf (decision 3633): a fit that follows the kinks of the change of parameter. One fit over the whole range is
     // C1 at best (a cubic through samples, refitted C1), and the change of parameter between the 3D curve and the curve on
     // the surface kinks wherever either curve's parameter, or the surface's, is only C0 (a speed jump: a 3D curve's or a
     // curve on the surface's C0 knot, or a C0 knot line of the surface it crosses, as a rational surface whose weights

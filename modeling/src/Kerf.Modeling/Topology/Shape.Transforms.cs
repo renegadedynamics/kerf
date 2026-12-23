@@ -96,7 +96,7 @@ internal static class ShapeTransforms
     {
         if (TopoUtil.IsNothing(shape))
             throw new InvalidOperationException("Cannot approximate an empty shape");
-        // The tolerance given, or the fit rule's for the shape (decision 97807, the review of TOL's F7: ModelingTolerances.Curve,
+        // The tolerance given, or the fit rule's for the shape (decision 3706, the review of TOL's F7: ModelingTolerances.Curve,
         // 1e-5 of the shape's size, at least 1e-6; 1e-3 whatever the size before)
         double fit = tolerance ?? FitDefault(shape);
         var options = new BSplineApproximationOptions
@@ -113,7 +113,7 @@ internal static class ShapeTransforms
         return Failures.Get(shape.ApproximateBSplines(options), () => "approximate as splines").Shape;
     }
 
-    // The fit rule's tolerance for a shape approximated as splines, stated as a default is (decision 97803)
+    // The fit rule's tolerance for a shape approximated as splines, stated as a default is (decision 3702)
     private static double FitDefault(Shape shape)
     {
         var (size, extent) = ToleranceSizes.Of(shape);
@@ -237,7 +237,7 @@ public static class ShapeOperations
         /// <summary>A copy transformed (translation and rotation, chiefly) keeping every geometry type.</summary>
         public T TransformShape(GeneralTransform3D matrix) => shape.IsEmpty ? shape : shape.Narrowed(Failures.Uncarried(() => ShapeTransforms.TransformShape(shape.AsShape(), matrix)));
 
-        /// <summary>A copy with its free-form geometry made B-splines of at most <paramref name="degree"/>; planes and elementary surfaces stay as they are, by ShapeCustom's defaults. A null <paramref name="tolerance"/>, the default, is the fit rule's for the shape (<see cref="ModelingTolerances.Curve"/>, decision 97807: 1e-5 of its size, at least 1e-6; 1e-3 before 0.13).</summary>
+        /// <summary>A copy with its free-form geometry made B-splines of at most <paramref name="degree"/>; planes and elementary surfaces stay as they are, by ShapeCustom's defaults. A null <paramref name="tolerance"/>, the default, is the fit rule's for the shape (<see cref="ModelingTolerances.Curve"/>, decision 3706: 1e-5 of its size, at least 1e-6; 1e-3 before 0.13).</summary>
         public T ToSplines(int degree = 3, double? tolerance = null, bool nurbs = false) => shape.Narrowed(Failures.Uncarried(() => ShapeTransforms.ToSplines(shape.AsShape(), degree, tolerance, nurbs)));
 
         /// <summary>A copy with its placement's origin replaced, its turn kept (build123d's <c>position</c> setter).</summary>
@@ -281,7 +281,7 @@ public static partial class ModelShapeOperations
     {
         // Placed somewhere else: a copy that may be used beside the original, so its sub-shapes are told apart from the
         // original's (decision 2759, round 4), and the positions it keeps moved with it (decision 3120)
-        // A placement that scales leaves no figure true: the copy states nothing, Unverified (decision 98601, round 3)
+        // A placement that scales leaves no figure true: the copy states nothing, Unverified (decision 3430, round 3)
         private T MovedAs(Shape result, in Transform3D delta)
         {
             var moved = shape.Placed(result).AsMovedCopy().MovedSinceBuilt(delta);
@@ -298,7 +298,7 @@ public static partial class ModelShapeOperations
         }
 
         // A placement that mirrors is made part of the geometry of an object with faces, as Mirrored does, with its record of
-        // which sub-shape became which: left in the placement, the solid would be inside out (kernel decision 82904). An edge
+        // which sub-shape became which: left in the placement, the solid would be inside out (kernel decision 3659). An edge
         // or a wire has no side, and keeps it as its placement
         private bool IsMirroredBy(in Transform3D delta) => delta.IsNegative && !shape.IsEmpty && !shape.Shape.AllFaces().IsEmpty;
 
@@ -311,7 +311,7 @@ public static partial class ModelShapeOperations
 
         /// <summary>A copy moved by <paramref name="placement"/> relative to where it is now, sharing this object's geometry.</summary>
         /// <remarks>A placement that mirrors is made part of an object's geometry where it has faces, as <c>Mirrored</c> does, so the
-        /// copy is a sound solid sharing nothing with this one, and its placement doesn't hold the mirror (kernel decision 82904).
+        /// copy is a sound solid sharing nothing with this one, and its placement doesn't hold the mirror (kernel decision 3659).
         /// To place a mirrored part many times, mirror it once and move the copy. Mirroring an assembly does that for the parts
         /// it holds more than once. <c>Reversed</c> isn't needed: it turns the copy inside out.</remarks>
         public T Moved(Placement placement) =>
@@ -594,7 +594,7 @@ internal static class ModelShapeTransforms
     {
         if (shape.IsEmpty)
             return shape;
-        // A step (decision 3032): what the transformation warns of is the copy's; it keeps the object's assurance (98601)
+        // A step (decision 3032): what the transformation warns of is the copy's; it keeps the object's assurance (3430)
         return Failures.Step(() =>
         {
             Assured.Keeps();
@@ -607,7 +607,7 @@ internal static class ModelShapeTransforms
         if (shape.IsEmpty)
             return shape.AsBaseKind();
         var scale = ShapeTransforms.ScaleAbout(center ?? shape.Placement.Origin, factor);
-        // A uniform scale keeps the geometry's kind and exactness: the object's assurance stands (decision 98601)
+        // A uniform scale keeps the geometry's kind and exactness: the object's assurance stands (decision 3430)
         return Failures.Step(() =>
         {
             Assured.Keeps();

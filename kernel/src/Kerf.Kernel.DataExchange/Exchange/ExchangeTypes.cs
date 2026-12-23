@@ -285,7 +285,7 @@ public sealed record ReadLimits
     /// <summary>The deepest nesting: STEP's parameter lists, glTF's node hierarchy.</summary>
     public int MaxDepth { get; init; } = 1_000;
 
-    /// <summary>The most triangles (STL, glTF): a glTF mesh's counted at each place it stands (decision 83507).</summary>
+    /// <summary>The most triangles (STL, glTF): a glTF mesh's counted at each place it stands (decision 3679).</summary>
     public long MaxTriangles { get; init; } = 50_000_000;
 
     /// <summary>

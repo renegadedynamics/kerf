@@ -1024,7 +1024,7 @@ public static partial class SolidExtensions
 
     /// <summary>
     /// A solid swept through several sections with the solids their holes sweep taken away (kernel
-    /// decision 83205). <paramref name="swept"/> is the outline's sweep, then each hole's, each with the wire it starts at.
+    /// decision 3664). <paramref name="swept"/> is the outline's sweep, then each hole's, each with the wire it starts at.
     /// Where they were proved to keep <paramref name="apart"/> all along by more than the fit could close, by the error it
     /// reached where that is past the <paramref name="tolerance"/> asked, the holes' walls bound it as they are: cavities
     /// round a closed path, and between caps with holes along an open one; otherwise they are cut, and the result kept only
@@ -1034,7 +1034,7 @@ public static partial class SolidExtensions
     {
         List<Shape> all = [.. swept.Select(s => s.Made.Shape)];
         var (outer, holes) = (all[0], all[1..]);
-        // A swept face holds the error its fit reached as its tolerance (kernel decision 93202)
+        // A swept face holds the error its fit reached as its tolerance (kernel decision 3428)
         double reached = all.SelectMany(s => s.Faces()).Max(f => f.Tolerance);
         bool clear = apart > SweepThroughChecks.Closes * Math.Max(tolerance, reached);
         if (!clear && path.IsClosed)

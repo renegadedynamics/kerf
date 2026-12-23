@@ -1,4 +1,4 @@
-// ProjectedCurve and SectionCurve (decisions 94701 to 94705). Every expected figure is worked out here from closed forms
+// ProjectedCurve and SectionCurve (decisions 3719 to 3723). Every expected figure is worked out here from closed forms
 // (a circle, a cylinder, a sphere, a plane), and every result is checked by evaluating the edge made at points of its own,
 // never through the code's report alone.
 using System.Diagnostics;
@@ -46,9 +46,9 @@ public class WireframeCurveTests(ITestOutputHelper output)
         output.WriteLine($"deviation {curve.Report.Deviation.Value:G3} (measured here {worst:G3}), tolerance {curve.Report.AppliedTolerance.Value:G3}, pieces {curve.Report.Pieces}");
         Assert.True(worst <= curve.Report.AppliedTolerance.Value, $"{worst}");
         Assert.True(curve.Report.Deviation.Value <= curve.Report.AppliedTolerance.Value);
-        // Every span of the fit, the curve and the face, every peak refined: measured (decision 98702)
+        // Every span of the fit, the curve and the face, every peak refined: measured (decision 3516)
         Assert.Equal(FigureBasis.Measured, curve.Report.Deviation.Basis);
-        // The default: 1e-5 of the size (about 28), no longer capped at 1e-4 (decision 97804)
+        // The default: 1e-5 of the size (about 28), no longer capped at 1e-4 (decision 3703)
         Assert.Equal(ToleranceTerm.Feature, curve.Report.AppliedTolerance.Term);
         Assert.InRange(curve.Report.AppliedTolerance.Value, 2e-4, 4e-4);
         Assert.True(curve.Edge.IsClosed);

@@ -92,13 +92,13 @@ public sealed class EdgeCurve
 
     /// <summary>The length of the edge's curve over its range (OCCT's <c>GCPnts_AbscissaPoint::Length</c>).</summary>
     /// <exception cref="InvalidOperationException">The curve is an offset of a B-spline whose direction is undefined in a knot
-    /// span too few units in the last place wide to measure (decision 92101), saying which span; a
+    /// span too few units in the last place wide to measure (decision 3685), saying which span; a
     /// <see cref="ResultFailureException"/> carrying the refusal's diagnostic.</exception>
     public double Length => CurveMeasures.Length(_curve);
 
     /// <summary>The length of the curve between two parameters: never negative, whichever of <paramref name="start"/> and
     /// <paramref name="end"/> comes first.</summary>
-    /// <exception cref="InvalidOperationException">As for <c>Length</c> (decision 92101).</exception>
+    /// <exception cref="InvalidOperationException">As for <c>Length</c> (decision 3685).</exception>
     public double LengthBetween(double start, double end) => CurveMeasures.Length(_curve, start, end);
 
     /// <summary>
@@ -292,13 +292,13 @@ public sealed class WireCurve
 
     /// <summary>The length of the wire's curve (OCCT's <c>GCPnts_AbscissaPoint::Length</c>).</summary>
     /// <exception cref="InvalidOperationException">The curve is an offset of a B-spline whose direction is undefined in a knot
-    /// span too few units in the last place wide to measure (decision 92101), saying which span; a
+    /// span too few units in the last place wide to measure (decision 3685), saying which span; a
     /// <see cref="ResultFailureException"/> carrying the refusal's diagnostic.</exception>
     public double Length => CurveMeasures.Length(_curve);
 
     /// <summary>The length of the curve between two parameters: never negative, whichever of <paramref name="start"/> and
     /// <paramref name="end"/> comes first.</summary>
-    /// <exception cref="InvalidOperationException">As for <c>Length</c> (decision 92101).</exception>
+    /// <exception cref="InvalidOperationException">As for <c>Length</c> (decision 3685).</exception>
     public double LengthBetween(double start, double end) => CurveMeasures.Length(_curve, start, end);
 
     /// <summary>
@@ -355,7 +355,7 @@ internal static class CurveMeasures
     // in 1e9 where that is looser, decision 3172)
     private const double Settled = 1e-9;
 
-    // Kerf (decision 92101): the lengths every public double member reads (the evaluators' Length and LengthBetween,
+    // Kerf (decision 3685): the lengths every public double member reads (the evaluators' Length and LengthBetween,
     // Curve3D.LengthBetween, LengthAlong) can't return a failure, and no expected failure leaves the kernel (decision 3010),
     // so a length refused on a narrow span it can't measure is thrown as an operation the curve can't support, carrying the
     // diagnostic (an InvalidOperationException that Kerf.Modeling turns into its own failure; fix-up 1)
@@ -392,7 +392,7 @@ internal static class CurveMeasures
     internal static double Measure(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double u1, double u2)
     {
         double lo = Math.Min(u1, u2), hi = Math.Max(u1, u2), first = curve.FirstParameter(), last = curve.LastParameter();
-        // Kerf (decision 92103): a periodic curve read over a whole period, measured over a range that leaves it, is measured
+        // Kerf (decision 3687): a periodic curve read over a whole period, measured over a range that leaves it, is measured
         // turn by turn within it; OCCT's integration over such a range gave 0 for a whole turn of a periodic spline
         if (curve.IsPeriodic && (lo < first || hi > last) && curve.Period() is var period && period > 0
             && Math.Abs(last - first - period) <= 1e-12 * period)
@@ -432,7 +432,7 @@ internal static class CurveMeasures
     {
         double first = curve.FirstParameter(), last = curve.LastParameter();
         double slack = Engine.Foundation.Precision.PConfusion() * Math.Max(1, last - first);
-        // Kerf (decision 92101, fix-up 1): a periodic spline with a knot span too few ulps wide is walked span by span, round
+        // Kerf (decision 3685, fix-up 1): a periodic spline with a knot span too few ulps wide is walked span by span, round
         // its period as often as the length asks, each narrow span measured on its non-periodic twin; OCCT's search integrated
         // it at the parameter (a point 2.1e-3 from the length asked for)
         if (curve.IsPeriodic && Engine.Measurement.NarrowSpan.AnyIn(curve) && Breaks(curve) is { } periodic)
@@ -573,7 +573,7 @@ internal static class CurveMeasures
             ? breaks : null;
     }
 
-    // Kerf (decision 92101): whether two breaks are fewer than NarrowSpan.NarrowUlps ulps apart, so that the curve is measured
+    // Kerf (decision 3685): whether two breaks are fewer than NarrowSpan.NarrowUlps ulps apart, so that the curve is measured
     // span by span and each narrow span from its start (Piece)
     private static bool AnyNarrow(double[] breaks)
     {
@@ -683,7 +683,7 @@ internal static class CurveMeasures
 
     // A stiff curve's panels settle to one part in 1e9 (decision 3172); the spans of other curves to 1e-9, as before
     // A piece in a knot span too few ulps wide to integrate over at the curve's parameter is measured from the span's start
-    // (decision 92101)
+    // (decision 3685)
     private static double Piece(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double a, double b, bool stiff = false) =>
         b > a ? Engine.Measurement.NarrowSpan.Of(curve, a, b) is { } narrow ? narrow.Length()
                 : Engine.Measurement.Points.CurveAbscissaPoint.Length(curve, a, b, Settled, stiff)
@@ -816,7 +816,7 @@ internal static class CurveMeasures
         return lo;
     }
 
-    // A bracket fewer than this many ulps wide is closed to two ulps and its nearest parameter picked (decision 92101, fix-up 1):
+    // A bracket fewer than this many ulps wide is closed to two ulps and its nearest parameter picked (decision 3685, fix-up 1):
     // where 1e-15 of the parameter (4.5 ulps) moves the point by more than the length's 1e-9. The bracket is [from, the next
     // break], so on an ordinary curve it is that narrow only where the walk starts within 1e9 ulps (2.2e-7 about 1) of a
     // break; there it costs a few more halvings and a pick among a few parameters, and the point is the nearest one as before
@@ -827,7 +827,7 @@ internal static class CurveMeasures
     {
         double lo = Math.Min(u, stop), hi = Math.Max(u, stop), t = u + (stop - u) * 0.5;
         // The bracket closes to 1e-15 of the parameter, or on a span narrower than 1e-9 to two units in the last place
-        // (decision 3149: a span of 1e-20 was given its middle, a pole's width from the point). Kerf (decision 92101, fix-up 1):
+        // (decision 3149: a span of 1e-20 was given its middle, a pole's width from the point). Kerf (decision 3685, fix-up 1):
         // so does a span fewer than SolveUlps ulps wide, wherever its knots are: 50 ulps at knots near 1e6 are 5.8e-9 wide, and
         // closed to 1e-15 of the parameter (9 ulps) the point was 0.283 from the end; spans just over 1e7 ulps near 1 were 1.5e-6
         bool narrow = hi - lo < 1e-9 || hi - lo < SolveUlps * (Math.BitIncrement(Math.Max(Math.Abs(lo), Math.Abs(hi))) - Math.Max(Math.Abs(lo), Math.Abs(hi)));
@@ -855,7 +855,7 @@ internal static class CurveMeasures
             t = next > lo && next < hi ? next : 0.5 * (lo + hi);
         }
 
-        // Kerf (decision 92101): on a narrow span the bracket closes to a few parameters, an ulp of which can move the point
+        // Kerf (decision 3685): on a narrow span the bracket closes to a few parameters, an ulp of which can move the point
         // by a pole's width (1 + k⁷ on [1, 2]: the point at length 0 was 0.019 from the start); of the parameters left, the
         // one whose length is nearest the target
         if (narrow)

@@ -3,7 +3,7 @@
 namespace Kerf.Geometry;
 
 /// <summary>
-/// Kerf (decision 95701): where a B-spline and its periodic form (SetPeriodic, SetUPeriodic, SetVPeriodic) are compared,
+/// Kerf (decision 3645): where a B-spline and its periodic form (SetPeriodic, SetUPeriodic, SetVPeriodic) are compared,
 /// and at which parameters. The periodic form keeps the knots inside the range and the poles up to the periodic count,
 /// so it can differ only on the spans whose basis reaches the dropped poles or the wrapped knots: the last p + 1 and the
 /// first p + 1 spans of the range. The middle span is checked too, so that a periodic form whose poles were numbered

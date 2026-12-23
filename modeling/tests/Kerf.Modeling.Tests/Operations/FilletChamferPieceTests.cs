@@ -71,7 +71,7 @@ public class FilletChamferPieceTests
     }
 
     // A fin tapered in plan (3 to 1 wide) and in height (its side 3 to 1 high): at 2.5 past both faces' ends for x > 10. Refused
-    // with that reason in 0.12.0; the round is now built as if both faces went on, warned so (Kerf decision 93504; the kernel's
+    // with that reason in 0.12.0; the round is now built as if both faces went on, warned so (Kerf decision 3607; the kernel's
     // FilletPastBothTests hold it to the section, 123.193)
     [Fact]
     public void Past_both_faces_ends_is_built_with_the_warning()
@@ -85,7 +85,7 @@ public class FilletChamferPieceTests
         Assert.True(made.Value.IsValid);
         Assert.Contains("past the ends of BOTH faces", Assert.Single(made.Diagnostics, d => d.Code == Kerf.Fillets.FilletDiagnostics.PastFaceEnd).Message);
 
-        // The chamfer of 2.5 would take the whole section for x ≥ 35, removing the part's end: refused (Kerf decision 93506)
+        // The chamfer of 2.5 would take the whole section for x ≥ 35, removing the part's end: refused (Kerf decision 3609)
         var chamfered = Chamfer(fin, AlongX(fin, 0, 10), 2.5);
         Assert.False(chamfered.IsSuccess);
         Assert.Contains("removing the part's end", chamfered.Error!.Message);

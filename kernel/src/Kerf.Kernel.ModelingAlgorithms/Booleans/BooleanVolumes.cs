@@ -461,7 +461,7 @@ public static class BooleanVolumes
         return reach;
     }
 
-    // Kerf (decision 92101, fix-up 1): a length refused (an offset of a B-spline whose direction is undefined in a knot span a few
+    // Kerf (decision 3685, fix-up 1): a length refused (an offset of a B-spline whose direction is undefined in a knot span a few
     // ulps wide) is taken at the curve's parameter, as OCCT measures it: within a few percent on such spans, and a reach is a
     // magnitude, so that is close enough. Infinite only where even that can't be had: an infinite reach let every rule pass,
     // so a result past them all was kept as the tolerance's, quietly
@@ -2118,7 +2118,7 @@ public static class BooleanVolumes
             return new Here(faces, planes ?? []);
         }
 
-        // Kerf (lane PRF3, decision 94103): the planes Parallel finds for a normal, found once for each normal and given
+        // Kerf (lane PRF3, decision 3567): the planes Parallel finds for a normal, found once for each normal and given
         // again to every face with the same one, bit for bit: what Parallel finds depends on the normal and the planes
         // alone, and the planes are fixed once made. A perforated plate's 330 faces have a handful of normals between them,
         // and each face found its many parallel planes afresh, on every cut. The list is shared, so Here only reads it

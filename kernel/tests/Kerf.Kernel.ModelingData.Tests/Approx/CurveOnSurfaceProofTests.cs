@@ -10,7 +10,7 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
-/// Decision 98301: the proved bound on |C(t) − S(c(t))| checked against an independent measure evaluated in fixed point
+/// Decision 3434: the proved bound on |C(t) − S(c(t))| checked against an independent measure evaluated in fixed point
 /// at 2⁻²⁵⁶ (de Boor's scheme and the surfaces' formulas in big integers, cosine and sine by their series), so exact far
 /// beyond doubles: the largest distance found (every knot span of both curves, 64 points a span, every local peak
 /// refined) is never above a proved bound (soundness), a target a thousandth below it is never proved, and a target a

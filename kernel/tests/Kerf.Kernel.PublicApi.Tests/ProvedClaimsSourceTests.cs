@@ -7,7 +7,7 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// The review rule of decision 99303 (the certificates design's C8.5): a figure the code calls <c>FigureBasis.Proved</c>
+/// The review rule of decision 3493 (the certificates design's C8.5): a figure the code calls <c>FigureBasis.Proved</c>
 /// names the routine that proves it, in a comment <c>Proof: Routine</c> (or <c>Type.Routine</c>) on the claim's line or in
 /// the 15 lines above it, and the routine is there in the source. A claim is <c>FigureBasis.Proved</c> given as a value
 /// (constructing a figure, returned, assigned); a comparison (<c>is</c>, <c>==</c>, <c>!=</c>, <c>or</c>) or a switch arm's
@@ -130,7 +130,7 @@ public partial class ProvedClaimsSourceTests(ITestOutputHelper output)
         }
 
         output.WriteLine($"{claims} claims of FigureBasis.Proved");
-        Assert.True(wrong.Count == 0, "FigureBasis.Proved claimed without its proof routine named (decision 99303):\n" + string.Join("\n", wrong));
+        Assert.True(wrong.Count == 0, "FigureBasis.Proved claimed without its proof routine named (decision 3493):\n" + string.Join("\n", wrong));
         // Not vacuous: the edge proof's and the loft's curvature bound's claims are there
         Assert.True(claims >= 2, $"only {claims} claims found");
     }

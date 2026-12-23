@@ -58,7 +58,7 @@ public class Bisector_NativeTests(ITestOutputHelper theOutput)
         Assert.Equal(0, aNbDiff);
     }
 
-    // Decision 83306: the cases that move off native's, each a half-line that stands in for a bisector there is none of, at a
+    // Decision 3671: the cases that move off native's, each a half-line that stands in for a bisector there is none of, at a
     // corner: the same line, from the same point, now to the side asked for
     [Fact]
     public void Only_half_lines_that_stand_in_for_a_bisector_turn_round()

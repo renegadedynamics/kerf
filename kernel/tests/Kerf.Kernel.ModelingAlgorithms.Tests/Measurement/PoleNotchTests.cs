@@ -11,7 +11,7 @@ using Sheet = Kerf.Engine.Intersection.EdgeFace.FreeformBand.Sheet;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.Measurement;
 
 /// <summary>
-/// Decision 93701, the review's F1: a notch whose re-entrant corner is a pole. A fan face wraps round its pole more than a
+/// Decision 3528, the review's F1: a notch whose re-entrant corner is a pole. A fan face wraps round its pole more than a
 /// half turn between two straight natural lips; each lip is convex on its own, yet a chord between the flanks passes over
 /// the mouth, where there is no surface. The tangent-line rule (every pole of the box's parts on the inner side of every
 /// tangent of a natural side) refuses the proof there, so the crossing is answered right or refused.

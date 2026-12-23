@@ -288,7 +288,7 @@ public class BRepOffset_MakeOffsetTests
     // bugs/modalg_2/bug5805_3 and _4: OCC5805.brep's thick solid with a closing face and offset -1. The offset faces are
     // extended to the closing face: OCCT enlarges their offset surfaces in place (decision 1101). Native's result is one
     // shell of seven faces of 1185.03 (OCCT's script checks it): the part's own seven faces, area and volume, the input given
-    // back, which is refused now (decision 98501)
+    // back, which is refused now (decision 3551)
     [Fact]
     public void ThickSolid_OfOCC5805_NativeGaveTheInputBack_IsRefused()
     {

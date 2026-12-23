@@ -30,7 +30,7 @@ internal class LocationGuide : SurfaceLocationLaw
 
     private readonly TrihedronWithGuide _law;
 
-    /// <summary>Kerf (decision 83204): the guide's point the frame last asked for faces.</summary>
+    /// <summary>Kerf (decision 3663): the guide's point the frame last asked for faces.</summary>
     internal Point3D FacedPoint => _law.CurrentPointOnGuide();
     private SurfaceSectionLaw? _sec;
     private CurveAdaptorBase? _curve;

@@ -174,7 +174,7 @@ public class STEPControlOracleTests(ITestOutputHelper theOutput) : IDisposable
             string aKind = aVerdict.Split(':')[0];
             if (aKind is not ("identical" or "free" or "canonical"))
             {
-                // Decision 98101: the healing states the curves it keeps by their measure on every knot span; the read again
+                // Decision 3627: the healing states the curves it keeps by their measure on every knot span; the read again
                 // with the SameParameter stated as OCCT states it must be native's, and is counted (any other change shows)
                 using IDisposable aNativeStatement = global::Kerf.Engine.Healing.Fixes.NativeSameParameterStatement.Scope();
                 string aRestatedVerdict = CompareReads(aNative, PortRead(aPath));

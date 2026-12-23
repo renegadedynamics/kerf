@@ -7,7 +7,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
-/// A real number in fixed point at 2⁻²⁵⁶ (decision 98301's independent measure): sums exact, products and quotients
+/// A real number in fixed point at 2⁻²⁵⁶ (decision 3434's independent measure): sums exact, products and quotients
 /// truncated at 2⁻²⁵⁶, so exact far beyond doubles at the sizes the tests use.
 /// </summary>
 internal readonly record struct Fx(BigInteger N)

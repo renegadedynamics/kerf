@@ -44,7 +44,7 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
 {
     private readonly ShapeFixOracleRun myRun = new(output, "b3dc");
 
-    // Kernel decision 93202 (placeholder): a sweep's port side sets this to its ErrorOnSurface, the most a swept face's
+    // Kernel decision 3428: a sweep's port side sets this to its ErrorOnSurface, the most a swept face's
     // stated tolerance may be raised above native's; NaN for every other case (no tolerance may then differ)
     private double myStatedBound = double.NaN;
 
@@ -154,7 +154,7 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
         {
             aTally.Failures.Add($"{theName}: the port changed its frozen operands");
         }
-        // decision 93202: a swept face, its edges and vertices state the error its fit reached (at most the sweep's
+        // decision 3428: a swept face, its edges and vertices state the error its fit reached (at most the sweep's
         // ErrorOnSurface), where native states 1e-7; every other token of the text must be identical
         double aStatedBound = myStatedBound;
         myStatedBound = double.NaN;
@@ -299,7 +299,7 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
         int aCases = 0, aFailures = 0;
         foreach ((string anAlgo, Tally t) in myTallies)
         {
-            output.WriteLine($"{anAlgo}: {t.Cases} cases: {t.Identical} byte-identical, {t.FreeMasked} Free-masked, {t.Stated} but for tolerances stated to the fit's error (decision 93202), {t.SameError} the same error, "
+            output.WriteLine($"{anAlgo}: {t.Cases} cases: {t.Identical} byte-identical, {t.FreeMasked} Free-masked, {t.Stated} but for tolerances stated to the fit's error (decision 3428), {t.SameError} the same error, "
                              + $"{t.Canonical} canonical (native varies), {t.Attributed} attributed, {t.Intended} intended differences (laws), "
                              + $"{t.Snapshot} a known item's snapshot, {t.Failures.Count} failing");
             foreach ((string aWhy, int aCount) in t.Attributions)

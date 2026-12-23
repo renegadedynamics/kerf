@@ -110,7 +110,7 @@ public sealed record ModelSweepOptions
     /// <summary>
     /// The largest distance, in mm, the swept surfaces' fit may be from the true sweep (the approximation tolerance), as
     /// given, for every size of section; null (the default) for the rule in force (<see cref="ModelingTolerances.Sweep"/>,
-    /// decision 97805): 1e-5 of the sections' reach from the path or 1e-7 of the part's size (the path's and sections' box
+    /// decision 3704): 1e-5 of the sections' reach from the path or 1e-7 of the part's size (the path's and sections' box
     /// diagonal), whichever is smaller, never below 1e-6 and the numeric floor, no ceiling (a default over 1e-3 mm warned
     /// of); <see cref="SweepReport.AppliedTolerance"/> states it. Surfaces a sweep makes exactly (planes,
     /// cylinders, cones and tori, from lines and arcs along lines and arcs) aren't fitted. Each swept face's tolerance is
@@ -146,7 +146,7 @@ public sealed record ModelFilletOptions
     /// <summary>
     /// The largest distance, in mm, a round's fit may be from the rolling ball's true surface (the approximation
     /// tolerance, the kernel's <c>FilletTolerances.Approximation3D</c>), as given; null (the default) for the rule in force
-    /// (<see cref="ModelingTolerances.Fillet"/>, decision 97805): 1e-5 of the radius or 1e-7 of the part's size (its box's
+    /// (<see cref="ModelingTolerances.Fillet"/>, decision 3704): 1e-5 of the radius or 1e-7 of the part's size (its box's
     /// diagonal), whichever is smaller, at least 1e-7 mm and the numeric floor, so a 100 mm part is fitted to 1e-5 mm as
     /// before and a 10 mm one to 1e-6; with no ceiling, a default over 1e-3 mm warned of. The default applied is stated in
     /// the info <see cref="ModelingDiagnostics.ToleranceApplied"/>. Rounds that are planes, cylinders, cones, spheres or tori are exact and aren't fitted.
@@ -164,7 +164,7 @@ public sealed record ModelFilletOptions
             : throw new LayerArgumentOutOfRangeException(nameof(value), value, "A fillet's tolerance must be finite and more than zero.");
     }
 
-    // The kernel's options for these, the tolerance the one given or the rule's for this radius on this part (decision 97805),
+    // The kernel's options for these, the tolerance the one given or the rule's for this radius on this part (decision 3704),
     // a default stated
     internal Kerf.Fillets.FilletOptions KernelFor(Shape part, double radius)
     {
@@ -210,9 +210,9 @@ public sealed record ModelOffsetOptions
     /// <summary>
     /// For solids offset or hollowed, the coincidence tolerance, mm, used as given: what the offset counts as the same
     /// where its faces meet, the tolerance its edges are made to, the fit of the arc join's rolling faces where tighter than
-    /// 1e-4, and how far a shell's faces may stand off the thickness before its check refuses it (decision 97811). Null, the
+    /// 1e-4, and how far a shell's faces may stand off the thickness before its check refuses it (decision 3710). Null, the
     /// default, for the rule in force
-    /// (<see cref="ModelingTolerances.Offset"/>, decision 97805): 1e-5 of the thickness or 1e-7 of the part's size (its box's
+    /// (<see cref="ModelingTolerances.Offset"/>, decision 3704): 1e-5 of the thickness or 1e-7 of the part's size (its box's
     /// diagonal), whichever is smaller, at least 1e-6 mm and the numeric floor (OCCT's 1e-4 before 0.13); a default over
     /// 1e-3 mm is warned of, and the default applied stated in the info <see cref="ModelingDiagnostics.ToleranceApplied"/>.
     /// </summary>
@@ -247,7 +247,7 @@ public sealed record ModelThickenOptions
     /// <summary>
     /// The coincidence tolerance, mm, used as given: what the thickening counts as the same where its faces meet, and the
     /// tolerance its edges are made to. Null, the default, for the rule in force (<see cref="ModelingTolerances.Offset"/>,
-    /// decision 97805): 1e-5 of the thickness or 1e-7 of the faces' size, whichever is smaller, at least 1e-6 mm and the
+    /// decision 3704): 1e-5 of the thickness or 1e-7 of the faces' size, whichever is smaller, at least 1e-6 mm and the
     /// numeric floor (1e-5 before 0.13); the default applied is stated in the info
     /// <see cref="ModelingDiagnostics.ToleranceApplied"/>, and warned of over 1e-3 mm.
     /// </summary>

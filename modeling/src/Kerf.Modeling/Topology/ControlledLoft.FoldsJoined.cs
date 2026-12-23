@@ -28,16 +28,16 @@ internal static partial class ControlledLoft
     /// larger piece's cone holds the smaller's). Each control vector's direction is widened by the angle its rounding can
     /// turn it through (a bound a thousand times the rounding of the poles, their differences and products), and one too
     /// short to point anywhere for sure fails the proof. A failed proof proves nothing either way: the pair stays not proved.
-    /// Each piece is charged to <paramref name="budget"/>, and the proof fails once it is spent (decision 95601).
+    /// Each piece is charged to <paramref name="budget"/>, and the proof fails once it is spent (decision 3580).
     /// </para>
     /// </summary>
     private static bool Joined(Patch a, Patch b, PatchColumn column, Halvings budget)
     {
         var (u0, u1) = (Math.Min(a.U0, b.U0), Math.Max(a.U1, b.U1));
         var (v0, v1) = (Math.Min(a.V0, b.V0), Math.Max(a.V1, b.V1));
-        // Kerf (decision 98202): the rectangle widened by the most a piece's labelled range (its halvings' and cuts' rounded
+        // Kerf (decision 3588): the rectangle widened by the most a piece's labelled range (its halvings' and cuts' rounded
         // parameters, 64 levels at most) may lie from its exact range, so the pieces cut hold the whole of it. Decision
-        // 98205: never past the boundary of the column's patch a side lies in (a leaf's exact range lies within its patch:
+        // 3591: never past the boundary of the column's patch a side lies in (a leaf's exact range lies within its patch:
         // a halving copies its parent's ends and puts its middle inside), so a side on a patch's boundary isn't widened
         // into the next patch, whose sliver of a cut points nowhere for sure (the joined proof failed for want of it)
         var (su, sv) = (128 * ProofRounding.U * (Math.Abs(u0) + Math.Abs(u1) + 1), 128 * ProofRounding.U * (Math.Abs(v0) + Math.Abs(v1) + 1));
@@ -49,12 +49,12 @@ internal static partial class ControlledLoft
             var (cv0, cv1) = (Math.Max(v0, patch.V0), Math.Min(v1, patch.V1));
             if (!(cu1 > cu0 && cv1 > cv0))
                 continue;
-            // Each piece cut is charged to the joined proof's budget (decision 95601): past it, the proof fails
+            // Each piece cut is charged to the joined proof's budget (decision 3580): past it, the proof fails
             if (!budget.Piece())
                 return false;
             pieces.Add(patch.Cut(cu0, cu1, cv0, cv1));
         }
-        // S_u's cone first, and S_v's only where it holds (decision 95603, from the review of decision 3422: a face that
+        // S_u's cone first, and S_v's only where it holds (decision 3582, from the review of decision 3422: a face that
         // turns back along u, a hairpin, fails there): the proof fails where either fails, so the order changes nothing
         // it decides
         var (along, across) = (new List<(Vector3D Unit, double Slack)>(), new List<(Vector3D Unit, double Slack)>());
@@ -68,7 +68,7 @@ internal static partial class ControlledLoft
                 return false;
         if (across.Count == 0 || Spanned(across) is not { } cv)
             return false;
-        // Kerf (decision 98202): the cones' test bounded (atan2 and its rounding, sums upward)
+        // Kerf (decision 3588): the cones' test bounded (atan2 and its rounding, sums upward)
         return Transverse(cu, cv);
     }
 
@@ -98,7 +98,7 @@ internal static partial class ControlledLoft
         private readonly double[] _vEnds;
 
         /// <summary>
-        /// Kerf (decision 98205): [u0, u1] × [v0, v1] widened by su and sv, each side stopped at the boundary of the patches
+        /// Kerf (decision 3591): [u0, u1] × [v0, v1] widened by su and sv, each side stopped at the boundary of the patches
         /// it lies on or inside (the runs' ends along u; along v, a boundary every run has), where one is within the widening.
         /// </summary>
         public (double U0, double U1, double V0, double V1) Widened(double u0, double u1, double v0, double v1, double su, double sv)
@@ -170,7 +170,7 @@ internal static partial class ControlledLoft
             return null;
         var axis = sum / sum.Magnitude;
         double spread = 0;
-        // Kerf (decision 98202): each angle bounded above, the slack added upward
+        // Kerf (decision 3588): each angle bounded above, the slack added upward
         foreach (var (unit, slack) in directions)
             spread = Math.Max(spread, ProofRounding.AddUp(AngleUp(axis, unit), slack));
         return spread < Math.PI / 2 - 1e-9 ? (axis, spread) : null;
@@ -233,7 +233,7 @@ internal static partial class ControlledLoft
                 }
             }
             var (um, vm) = (U0 + t * (U1 - U0), V0 + t * (V1 - V0));
-            // Kerf (decision 98202): the pieces' bound, de Casteljau's levels
+            // Kerf (decision 3588): the pieces' bound, de Casteljau's levels
             var error = CutError(degree);
             return inU
                 ? (new Patch { P = P, Q = Q, Poles = low, U0 = U0, U1 = um, V0 = V0, V1 = V1, Loop = Loop, Error = error, Scale = Scale },
@@ -279,7 +279,7 @@ internal static partial class ControlledLoft
                 vectors = spatial;
                 error = 1e-13 * reach * (inU ? P : Q) * size;
             }
-            // Kerf (decision 98202): the rigorous bound (VectorBound), the reasoned one above kept as a floor
+            // Kerf (decision 3588): the rigorous bound (VectorBound), the reasoned one above kept as a floor
             var (fixedError, perLength) = VectorBound(inU, rational);
             if (!double.IsFinite(fixedError))
                 return false;

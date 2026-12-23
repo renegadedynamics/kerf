@@ -399,7 +399,7 @@ internal static class WireFillet
         foreach (var edge in corner.ConnectedEdges)
         {
             // PositionAt measures the way the edge runs, a reversed edge's too, so its start is the vertex it starts at as it
-            // runs (kernel decision 82804): taken by its curve's own start, a reversed edge was sampled at its far end
+            // runs (kernel decision 3654): taken by its curve's own start, a reversed edge was sampled at its far end
             var samplePoint = edge.FirstVertex.IsSame(corner.Vertex)
                 ? edge.PositionAt(sampleLength, PositionMode.Length)
                 : edge.PositionAt(edge.Length - sampleLength, PositionMode.Length);

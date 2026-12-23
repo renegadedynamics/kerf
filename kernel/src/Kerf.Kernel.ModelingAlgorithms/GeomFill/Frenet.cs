@@ -868,7 +868,7 @@ internal class Frenet : TrihedronLaw
     // native comparisons; an AsyncLocal, so parallel tests don't affect each other
     private static readonly AsyncLocal<bool> NativeEndProbe = new();
 
-    /// <summary>For tests only: a scope in which a singular point's side probe steps as OCCT 8.0.1's does (decision 99505);
+    /// <summary>For tests only: a scope in which a singular point's side probe steps as OCCT 8.0.1's does (decision 3503);
     /// dispose it to restore the previous setting.</summary>
     internal static IDisposable NativeEndProbeScope()
     {
@@ -926,7 +926,7 @@ internal class Frenet : TrihedronLaw
         {
             h = -h;
         }
-        // Kerf (lane KMU, decision 99505): the side probe stays on the curve. OCCT steps towards the middle of the interval
+        // Kerf (lane KMU, decision 3503): the side probe stays on the curve. OCCT steps towards the middle of the interval
         // being evaluated, which for a point in the first half of a short interval at the curve's end is past the end: there
         // the curve is its extension, and a curve that comes to rest at its end (its last two poles one point) runs back
         // along itself, so the probe's tangent is the reverse and the trihedron was turned about. The frame then depended

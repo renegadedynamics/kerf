@@ -4,7 +4,7 @@ using static Kerf.Modeling.DenseMeasure;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// Curvature continuity (G2) for <see cref="Patch"/> (decisions 93101 to 93104): a surface's bending at a point as a
+/// Curvature continuity (G2) for <see cref="Patch"/> (decisions 3486 to 3489): a surface's bending at a point as a
 /// tensor on space, the faces' read along their edges, the corners checked for curvature no surface can have, and the
 /// patch measured against its faces by <see cref="ContinuityRule"/>.
 /// </summary>
@@ -104,7 +104,7 @@ internal static partial class PatchBuilder
         return (d2 - d1 * (d2.Dot(d1) / speed2)) * (1 / speed2);
     }
 
-    // Corners no surface can be curvature continuous at as asked (decision 93103): reason 3, two edges asked curvature
+    // Corners no surface can be curvature continuous at as asked (decision 3488): reason 3, two edges asked curvature
     // continuous to two faces meet and the faces bend differently there (the patch's bending there is each face's);
     // reason 4, an edge asked curvature continuous meets one that isn't (or is tangent only, or to another face's G1), and
     // that edge's curve bends out of the face's plane differently from the face along its way (the patch holds the curve,

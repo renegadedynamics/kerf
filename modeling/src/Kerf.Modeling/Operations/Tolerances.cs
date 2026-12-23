@@ -73,7 +73,7 @@ public readonly record struct AppliedTolerance(double Value, ToleranceTerm Term)
 }
 
 /// <summary>
-/// The rule for one type of operation's default tolerance (decision 97801):
+/// The rule for one type of operation's default tolerance (decision 3700):
 /// <c>max(Floor, NumericFactor × extent, min(PartFactor × part size, FeatureFactor × feature size))</c>, where the feature
 /// is what the operation makes (a fillet's radius, a sweep's reach, a patch's loop) and the part what it is made on (the
 /// solid filleted: its box's diagonal), and the extent the largest coordinate of the inputs. No ceiling: a large part gets a
@@ -83,7 +83,7 @@ public readonly record struct AppliedTolerance(double Value, ToleranceTerm Term)
 /// </summary>
 public sealed record ToleranceRule
 {
-    /// <summary>50 ε (1.1e-14): the numeric floor's share of the largest coordinate (decision 97801).</summary>
+    /// <summary>50 ε (1.1e-14): the numeric floor's share of the largest coordinate (decision 3700).</summary>
     public const double NumericFactor = 50 * 2.220446049250313e-16;
 
     /// <summary>A rule of these factors and floor.</summary>
@@ -135,7 +135,7 @@ public sealed record ToleranceRule
 }
 
 /// <summary>
-/// Kerf.Modeling's default tolerances, a <see cref="ToleranceRule"/> for each type of operation (decisions 97801 to 97806):
+/// Kerf.Modeling's default tolerances, a <see cref="ToleranceRule"/> for each type of operation (decisions 3700 to 3705):
 /// in force everywhere as <see cref="Default"/>, or, within <see cref="Use"/>, as given there. A tolerance given to a call
 /// (an option's <c>Tolerance</c>) wins over the rule in force; the rule in force over <see cref="Default"/>. Booleans have
 /// none: they are exact.
@@ -189,7 +189,7 @@ public sealed record ModelingTolerances
 
     /// <summary>
     /// Acceptance: what sewing counts as the same edge (<c>Enclose</c>, <c>Sew</c>, <c>Openings</c>). Feature: the faces'
-    /// box diagonal; no part. 1e-9, floor 1e-6 (decision 96003): faces up to 1 m across sew within 1e-6 mm.
+    /// box diagonal; no part. 1e-9, floor 1e-6 (decision 3714): faces up to 1 m across sew within 1e-6 mm.
     /// </summary>
     public ToleranceRule Sewing { get; init => field = NotNull(value); } = new(1e-9, 1e-9, 1e-6);
 
@@ -201,7 +201,7 @@ public sealed record ModelingTolerances
 
     /// <summary>
     /// How near its edges a chamfer's guide is kept where the chamfer is built again along them
-    /// (<see cref="Kerf.Fillets.ChamferOptions.Tolerance"/>; decision 97810): ChFi3d smooths a guide off its edge, and a
+    /// (<see cref="Kerf.Fillets.ChamferOptions.Tolerance"/>; decision 3709): ChFi3d smooths a guide off its edge, and a
     /// chamfer whose contacts come out off their distance is built again along guides kept this near. Feature: the edges'
     /// box diagonal; part: the shape's. 1e-9, 1e-9, floor 1e-7 (the kernel's confusion, the 1e-7 it was kept to whatever
     /// the size): a chamfer on edges up to 100 mm across keeps it, a larger one's guide is held to 1e-9 of its size.
@@ -264,7 +264,7 @@ public sealed record ModelingTolerances
     /// <summary>
     /// A default tolerance larger than this, mm, is applied with the warning <see cref="ModelingDiagnostics.ToleranceLarge"/>
     /// (1e-3): no rule has a ceiling, so a large part's is large, and said so, unless the deviation the result states shows
-    /// it held within this (decision 99101). A tolerance given is the caller's, and not warned of. Mesh deflections and search precisions aren't tolerances of the model, and aren't warned of.
+    /// it held within this (decision 3725). A tolerance given is the caller's, and not warned of. Mesh deflections and search precisions aren't tolerances of the model, and aren't warned of.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">Not positive.</exception>
     public double WarningThreshold
@@ -300,7 +300,7 @@ public sealed record ModelingTolerances
     }
 }
 
-/// <summary>The sizes a default tolerance is made from, and its stating: one box rule for every operation (decision 97802).</summary>
+/// <summary>The sizes a default tolerance is made from, and its stating: one box rule for every operation (decision 3701).</summary>
 internal static class ToleranceSizes
 {
     /// <summary>
@@ -337,7 +337,7 @@ internal static class ToleranceSizes
     /// </summary>
     /// <remarks>
     /// Where <paramref name="judged"/>, nothing is said here: the operation states the deviation its result reached, and
-    /// says the default with it once it has, by <see cref="Judging"/> (the owner's ruling of 21 Dec, decision 99101).
+    /// says the default with it once it has, by <see cref="Judging"/> (the owner's ruling of 21 Dec, decision 3725).
     /// </remarks>
     internal static AppliedTolerance Applied(double? given, ToleranceRule rule, string what, double featureSize, double partSize, double extent, bool state,
                                              string? note = null, bool judged = false)
@@ -354,7 +354,7 @@ internal static class ToleranceSizes
     /// <paramref name="build"/>'s result, the default <paramref name="applied"/> (from <see cref="Applied"/>, judged) said by
     /// the deviation it reached (<paramref name="reached"/>): the warning <see cref="ModelingDiagnostics.ToleranceLarge"/>
     /// only where the default is past the threshold and the figure can't show the result held within it (<see cref="Large"/>;
-    /// decision 99101). Where <paramref name="build"/> fails there is no figure, and a default past the threshold is
+    /// decision 3725). Where <paramref name="build"/> fails there is no figure, and a default past the threshold is
     /// warned of with the failure, as before.
     /// </summary>
     internal static T Judging<T>(AppliedTolerance applied, string what, double featureSize, double partSize, Func<T> build, Func<T, Figure> reached)
@@ -376,7 +376,7 @@ internal static class ToleranceSizes
     /// <summary>
     /// Whether a default <paramref name="applied"/> is warned of, given the deviation the result <paramref name="reached"/>
     /// (null: none stated): never a tolerance given, nor one within the threshold; past it, only where the figure can't show
-    /// the result held within the threshold (decision 99101). An exact, proved or densely measured figure
+    /// the result held within the threshold (decision 3725). An exact, proved or densely measured figure
     /// (<see cref="FigureBasis.Measured"/> or surer) shows it, so it is warned of only past the threshold itself. An
     /// <see cref="FigureBasis.AtLeast"/> or <see cref="FigureBasis.Estimate"/> figure, or none, or an unmeasured one
     /// (infinite), can't: the truth may be larger, up to the tolerance accepted, so the default is warned of as before.
@@ -388,24 +388,24 @@ internal static class ToleranceSizes
         return reached is not { IsStated: true, Basis: <= FigureBasis.Measured } figure || !double.IsFinite(figure.Value) || figure.Value > threshold;
     }
 
-    /// <summary>A query's default reach for something of <paramref name="size"/> reaching <paramref name="extent"/> from the origin: the query rule's (decision 97807).</summary>
+    /// <summary>A query's default reach for something of <paramref name="size"/> reaching <paramref name="extent"/> from the origin: the query rule's (decision 3706).</summary>
     internal static double Query(double size, double extent = 0) => ModelingTolerances.Current.Query.Apply(size, double.PositiveInfinity, extent).Value;
 
-    /// <summary>A query's default reach for <paramref name="shape"/> and a point asked of it: the query rule's for both together (decision 97807).</summary>
+    /// <summary>A query's default reach for <paramref name="shape"/> and a point asked of it: the query rule's for both together (decision 3706).</summary>
     internal static double Query(Shape shape, Point3D point)
     {
         var box = Kerf.Measurement.MeasureOperations.Bounds(shape, false).TryGetValue(out var b) ? b : BoundingBox.Empty;
         return Query(box.Including(point));
     }
 
-    /// <summary>A query's default reach for what lies in <paramref name="box"/>: the query rule's for its diagonal and extent (decision 97807).</summary>
+    /// <summary>A query's default reach for what lies in <paramref name="box"/>: the query rule's for its diagonal and extent (decision 3706).</summary>
     internal static double Query(BoundingBox box)
     {
         var (size, extent) = Of(box);
         return Query(size, extent);
     }
 
-    /// <summary>A query's default reach for <paramref name="shapes"/>: the query rule's for their box together (decision 97807).</summary>
+    /// <summary>A query's default reach for <paramref name="shapes"/>: the query rule's for their box together (decision 3706).</summary>
     internal static double Query(params Shape[] shapes)
     {
         var (size, extent) = Of(shapes);
@@ -414,7 +414,7 @@ internal static class ToleranceSizes
 
     /// <summary>
     /// The coincidence tolerance of an offset, hollow or thickening of <paramref name="thickness"/> on
-    /// <paramref name="shapes"/>: <paramref name="given"/>, or the offset rule's (decision 97805), stated.
+    /// <paramref name="shapes"/>: <paramref name="given"/>, or the offset rule's (decision 3704), stated.
     /// </summary>
     internal static double OffsetTolerance(double? given, IEnumerable<Shape> shapes, double thickness, string what)
     {
@@ -424,7 +424,7 @@ internal static class ToleranceSizes
         return Applied(null, ModelingTolerances.Current.Offset, what, Math.Abs(thickness), size, extent, state: true, OffsetNote).Value;
     }
 
-    // What an offset's tolerance is (decision 97811; the review of TOL, F3): asked of its fits and coincidence, not a bound
+    // What an offset's tolerance is (decision 3710; the review of TOL, F3): asked of its fits and coincidence, not a bound
     // on what it reaches
     internal const string OffsetNote = " It is the tolerance asked of the offset's fits and coincidence, not a bound on the result: the section edges the offset makes may reach more (up to about 4.5e-5 on B-spline faces), stated as their own tolerances.";
 
@@ -460,7 +460,7 @@ internal static class ToleranceSizes
         diagnostic.WithValue("tolerance", applied.Value).WithValue("term", (int)applied.Term);
 
     // What the warning says of the deviation reached: none stated, a figure past the threshold, or one that can't show the
-    // result held closer (decision 99101)
+    // result held closer (decision 3725)
     private static string Reached(Figure? reached)
     {
         if (reached is not { IsStated: true } figure)

@@ -1,6 +1,6 @@
 // A corner filling's proof that it lies within its boundaries (kernel decision 2797) finds its feet near the feet already
 // found along the boundary, with the global projection where that search fails, and keeps only a proof that the boundary is
-// within; anything else is proved again as before (lane PRF, decision 92203). These pin that the proofs agree with the global
+// within; anything else is proved again as before (lane PRF, decision 3561). These pin that the proofs agree with the global
 // feet's, that the global projection is now the exception, and that the part is the one it was
 using Kerf.Construction;
 using Kerf.Engine.Construction.Surfaces;
@@ -74,7 +74,7 @@ public class FilletCornerSeededFeetTests
     [Fact]
     public void ThePyramidsBaseCornersAreTheBallFittedToTheDefault()
     {
-        // Fitted to 1e-5 (kernel decision 93201, placeholder) the three fillets at each base corner meet where ChFi3d sees
+        // Fitted to 1e-5 (kernel decision 3427) the three fillets at each base corner meet where ChFi3d sees
         // their spines end together, so each base corner is the exact ball, a sphere, where fitted to 1e-4 it was a filling
         // 1.1 mm³ inside it (15461.376, above). The rounded pyramid with every corner a ball is the inner pyramid grown by
         // the ball (Steiner): 15465.575; this is 0.14 above it, the apex's four-fillet corner being a filling, not the ball
@@ -85,7 +85,7 @@ public class FilletCornerSeededFeetTests
         Assert.Equal(4, made.Value.Faces().Count(f => f.GeometryKind == GeometryKind.Sphere));
         Assert.Equal(15465.718435555562, made.Value.Volume, 9);
         Assert.Equal(SteinerVolume(), made.Value.Volume, 0.2);
-        // Only the info stating the fit's tolerance (decision 97803)
+        // Only the info stating the fit's tolerance (decision 3702)
         Assert.Empty(made.Diagnostics.Where(d => d.Code != ModelingDiagnostics.ToleranceApplied));
     }
 

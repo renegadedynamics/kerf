@@ -4,7 +4,7 @@ using Kerf.Measurement;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// Gaps between edges measured for sewing (decisions 94507, 94510): the largest distance from an edge's points to other
+/// Gaps between edges measured for sewing (decisions 3617, 3620): the largest distance from an edge's points to other
 /// edges, found by sampling the edge where its shape can change (17 even points, every knot of a B-spline and several
 /// points inside every span, none left out) and refining the local largest values by a one-dimensional search. Every
 /// distance is one between actual points (in closed form to a straight edge, by projection onto a B-spline's spans,
@@ -45,7 +45,7 @@ internal static class SewingGaps
             set.Add(b);
         }
         // An offset curve's spans are its basis's, which aren't read here: its even points don't meet the every-span rule,
-        // so its figure is a least value too (FIG review, decision 97602)
+        // so its figure is a least value too (FIG review, decision 3484)
         capped |= Basis(curve) is OffsetCurve3D;
         list.AddRange(set);
         return list;
@@ -60,7 +60,7 @@ internal static class SewingGaps
 
     /// <summary>
     /// The largest of <paramref name="distance"/> over the points of <paramref name="edge"/>, where, and whether the
-    /// sampling was capped (then the figure is a least value: decision 94510): sampled as <see cref="Parameters"/> says,
+    /// sampling was capped (then the figure is a least value: decision 3620): sampled as <see cref="Parameters"/> says,
     /// the largest local values refined by golden section between their neighbors (the <see cref="Refined"/> largest,
     /// and every other within half the largest, up to <see cref="MostRefined"/>).
     /// </summary>
@@ -69,7 +69,7 @@ internal static class SewingGaps
 
     /// <summary>
     /// As <see cref="Largest(Edge, Func{Point3D, double})"/>, of a function of the edge's parameter and its point there,
-    /// sampled at <paramref name="extra"/> parameters too (another curve's knots, as a pcurve's, decision 96002).
+    /// sampled at <paramref name="extra"/> parameters too (another curve's knots, as a pcurve's, decision 3713).
     /// </summary>
     internal static (double Value, Point3D At, bool Capped) Largest(Edge edge, Func<double, Point3D, double> deviation, IReadOnlyCollection<double>? extra)
     {
@@ -101,7 +101,7 @@ internal static class SewingGaps
         // MostRefined); on other curves the largest few
         bool spline = Basis(curve) is BSplineCurve3D;
         var near = spline ? local.Skip(Refined).Where(i => values[i] >= 0.5 * largest).ToList() : [];
-        // More peaks within half the largest than the budget refines: the figure is a least value (FIG review, decision 97602)
+        // More peaks within half the largest than the budget refines: the figure is a least value (FIG review, decision 3484)
         capped |= near.Count > MostRefined - Refined;
         var peaks = local.Take(Refined).Concat(near.Take(MostRefined - Refined));
         foreach (int i in peaks)
@@ -135,7 +135,7 @@ internal static class SewingGaps
     }
 
     /// <summary>
-    /// How far a point is from an edge, fast where the edge's curve allows (decision 94510): a straight edge in closed
+    /// How far a point is from an edge, fast where the edge's curve allows (decision 3620): a straight edge in closed
     /// form; a B-spline (not periodic, any positive weights) by its spans, each bounded by the ball round its poles (the
     /// span lies in their hull), the spans that could hold the nearest point projected onto by Newton's method from
     /// several starts; anything else, the kernel's measured distance. Each figure is a distance to an actual point of the
@@ -252,7 +252,7 @@ internal static class SewingGaps
     }
 
     /// <summary>
-    /// Edges held in a grid of their boxes, for the nearest of them to a point (decision 94508): the cells about the point
+    /// Edges held in a grid of their boxes, for the nearest of them to a point (decision 3618): the cells about the point
     /// in rings, until no edge not yet measured can be nearer than the nearest found.
     /// </summary>
     internal sealed class EdgeIndex

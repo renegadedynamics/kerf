@@ -126,7 +126,7 @@ public sealed class WarningHistory
 }
 
 /// <summary>
-/// A step, as the assurances it makes remember it (decision 98601): whether an object a step returns was made by a step
+/// A step, as the assurances it makes remember it (decision 3430): whether an object a step returns was made by a step
 /// inside it (<see cref="IsWithin"/>) or taken in.
 /// </summary>
 internal sealed class StepToken(StepToken? parent)
@@ -222,7 +222,7 @@ internal static class WarningLog
 
     /// <summary>
     /// Notes that the step running took in an object whose assurance is <paramref name="assurance"/>, so what the step makes
-    /// counts it among its inputs' (decision 98601): called as an object's shape is read.
+    /// counts it among its inputs' (decision 3430): called as an object's shape is read.
     /// </summary>
     internal static void ReadAssurance(ShapeAssurance assurance)
     {
@@ -231,7 +231,7 @@ internal static class WarningLog
     }
 
     /// <summary>
-    /// States something about the shape the innermost step running makes (<see cref="Assured"/>, decision 98601); lost where
+    /// States something about the shape the innermost step running makes (<see cref="Assured"/>, decision 3430); lost where
     /// no step runs.
     /// </summary>
     internal static void State(Action<AssuranceStatements> statement)
@@ -242,7 +242,7 @@ internal static class WarningLog
 
     /// <summary>
     /// The refusal of <paramref name="made"/> where the assurance options in force require more than its class, or null:
-    /// asked as a step ends, of the outermost step only (decision 98601).
+    /// asked as a step ends, of the outermost step only (decision 3430).
     /// </summary>
     internal static Diagnostic? RequiredRefusal(object? made) =>
         Collector.Live(Current.Value) is null ? AssuranceOptions.Refusal(made) : null;
@@ -295,7 +295,7 @@ internal static class WarningLog
         private readonly List<WarningHistory> _inputs = [];
         // The tagged objects taken in, each once (by reference)
         private List<ModelShape>? _tagged;
-        // What the step stated about what it makes, and the assurances of the objects it took in, each once (decision 98601)
+        // What the step stated about what it makes, and the assurances of the objects it took in, each once (decision 3430)
         private AssuranceStatements? _stated;
         private List<ShapeAssurance>? _assuranceInputs;
         private HashSet<ShapeAssurance>? _assuranceSeen;
@@ -314,7 +314,7 @@ internal static class WarningLog
 
         internal Collector? Parent { get; }
 
-        /// <summary>This step among the steps round it, kept by the assurances it makes (decision 98601), small and holding nothing else.</summary>
+        /// <summary>This step among the steps round it, kept by the assurances it makes (decision 3430), small and holding nothing else.</summary>
         internal StepToken Token { get; }
 
         /// <summary>The innermost collector from <paramref name="collector"/> out that hasn't ended.</summary>

@@ -1,4 +1,4 @@
-// Review 5 of WFC: strips and bands at several tolerances, both orders, across a periodic seam: all loud (decision 94704)
+// Review 5 of WFC: strips and bands at several tolerances, both orders, across a periodic seam: all loud (decision 3722)
 using System.Diagnostics;
 using Kerf.Construction;
 using Kerf.Geometry;

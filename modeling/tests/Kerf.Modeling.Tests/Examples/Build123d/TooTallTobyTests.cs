@@ -399,7 +399,7 @@ public class TooTallTobyTests(ITestOutputHelper output)
         // The fillet's vertices are the 135-degree corners, as the drawing's R12 needs (see BearingJigCorners)
         Assert.All(BearingJigCorners(outline), v => Assert.Equal(59 - 10 / Math.Sqrt(2) - (22 + 10 / Math.Sqrt(2) - 15), v.Y, 9));
         // and the vertices where the straight sides run smoothly into the R10 arcs are left as they are, as smooth joints are
-        // whichever way their edges run (kernel decision 82804: it was refused here, both edges running backwards)
+        // whichever way their edges run (kernel decision 3654: it was refused here, both edges running backwards)
         var joints = outline.Vertices().Where(v => Math.Abs(v.Y - (59 - 10 / Math.Sqrt(2))) < 1e-6).ToList();
         Assert.Equal(2, joints.Count);
         var smooth = (Sketch)Fillet(outline, joints, 12).Value;

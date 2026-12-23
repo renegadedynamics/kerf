@@ -1196,7 +1196,7 @@ internal class ConstrainedFilling
             }
 
             double allowed = Max(bound.Tol3d(), global::Kerf.Engine.Foundation.Precision.Confusion());
-            // Kerf (lane PRF, decision 92203): first with feet found near the feet already found along this boundary, which
+            // Kerf (lane PRF, decision 3561): first with feet found near the feet already found along this boundary, which
             // proves the same thing, as any point of the surface bounds the distance; only a proof that the boundary is
             // within is kept from that, and any other verdict is proved again with the global feet, as before
             var proof = bound.Curve is { } curve
@@ -1216,7 +1216,7 @@ internal class ConstrainedFilling
 
             // Past with no finite bound (a boundary whose derivatives aren't bounded, so only sampled): the distance found
             // is to a foot, which overstates where the foot isn't the nearest, so nothing is proved either way, and the
-            // boundary is unmeasured, never a figure of infinity (lane FIN, decision 97301)
+            // boundary is unmeasured, never a figure of infinity (lane FIN, decision 3485)
             if (proof.Verdict == global::Kerf.Engine.Geometry.Conversion.FitVerdict.Past && double.IsFinite(proof.Upper))
             {
                 if (proof.Upper / allowed > ratio)
@@ -1263,7 +1263,7 @@ internal class ConstrainedFilling
         return proof;
     }
 
-    // Kerf (lane PRF, decision 92203): a foot found by the local search from the foot of the nearest point already asked
+    // Kerf (lane PRF, decision 3561): a foot found by the local search from the foot of the nearest point already asked
     // about, kept where the search converged inside the surface's range to a point within the boundary's tolerance;
     // otherwise the global projection's. The proof is sound with any point of the surface as a foot (FitDeviation.OfBoundary):
     // a foot that isn't the nearest only overstates a distance

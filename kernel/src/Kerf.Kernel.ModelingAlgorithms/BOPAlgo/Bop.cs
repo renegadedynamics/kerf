@@ -1199,7 +1199,7 @@ internal class Bop : ToolsProvider
 
             // new solids
             NCollection_List<Shape> lsr = bs.Areas();
-            // Kerf (decision 94001): each face used by one solid of the operation's result bounds it, so one the builder
+            // Kerf (decision 3476): each face used by one solid of the operation's result bounds it, so one the builder
             // kept in no solid was lost, which OCCT drops without an alert where its shell didn't close (avoiding internal
             // shapes): the knurl of bug25983_1 fused with its mirror lost one whole piece of a knurl (32.8 for 54.04), and with
             // its faces stating its fit's error everything
@@ -1236,7 +1236,7 @@ internal class Bop : ToolsProvider
             bb.Add(rc, sx);
         }
         //
-        // Kerf (decision 94001): a fuse of solids holds them, so one that builds no solid has failed, though OCCT returns it
+        // Kerf (decision 3476): a fuse of solids holds them, so one that builds no solid has failed, though OCCT returns it
         // as a result: the knurl of OCCT's bug25983_1, its faces stating its fit's error, fused with its mirror, gave an empty
         // compound with no alert (its split faces met in no closed shell)
         if (_operation == global::Kerf.Engine.Booleans.Operation.Fuse && msa.Count != 0 && !new Iterator(rc).More())
@@ -1754,7 +1754,7 @@ internal class Bop : ToolsProvider
 
     // Stores the faces of the given solid into outgoing maps:
     // <theMFS> - not internal faces with reference to solid.
-    // A face of the list in none of the solids and outside them all, at a point inside it, or null (decision 94001): a
+    // A face of the list in none of the solids and outside them all, at a point inside it, or null (decision 3476): a
     // face the builder dropped inside a solid it built bounds nothing (bug25983_1's fuse at a fuzzy value drops two faces of a
     // second copy of the knurls' crossing, inside the union), one outside bounds what was lost
     private Shape? LostFace(NCollection_List<Shape> faces, NCollection_List<Shape> solids)

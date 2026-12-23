@@ -7,7 +7,7 @@ using Kerf.Geometry;
 
 namespace Kerf.Engine.Approximation;
 
-// Decision 98301: the surfaces' Taylor models
+// Decision 3434: the surfaces' Taylor models
 internal static partial class CurveOnSurfaceProof
 {
     /// <summary>

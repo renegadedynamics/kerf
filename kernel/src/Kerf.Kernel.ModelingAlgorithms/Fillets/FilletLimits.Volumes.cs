@@ -174,7 +174,7 @@ internal static partial class FilletLimits
         {
             return null;
         }
-        // Which way the volume may go (decision 89404): rounding a convex edge only takes material, a concave edge's only
+        // Which way the volume may go (decision 3579): rounding a convex edge only takes material, a concave edge's only
         // adds it, so each edge's tube bounds the loss or the gain, not both. An edge whose bend isn't one way at every
         // point asked bounds both, as before; and so does a chamfer's edge unless both its faces are planes: the ball of a
         // round lies wholly on one side of both faces however they curve, but a chamfer's straight cut doesn't (two
@@ -223,9 +223,9 @@ internal static partial class FilletLimits
     /// somewhere, or the edge isn't between two faces. It is asked at four points or more on every knot span of the
     /// edge's curve, sixteen or more in all, and four for every such span of its two faces' surfaces, so that a bend
     /// that changes and changes back between the five points of <see cref="Openings"/> is less likely to be passed over.
-    /// The spans are the splines' own, however smooth they are at their knots (decision 83402).
+    /// The spans are the splines' own, however smooth they are at their knots (decision 3508).
     /// Sampling, not a proof: but a misreading can only narrow a bound (a right result refused, aloud), and 0 is always
-    /// the safe answer (the edge then bounds both ways, as before decision 89404).</summary>
+    /// the safe answer (the edge then bounds both ways, as before decision 3579).</summary>
     internal static int Turn(Neighbours neighbours, Edge edge)
     {
         IReadOnlyList<Face> faces = neighbours.Faces(edge);

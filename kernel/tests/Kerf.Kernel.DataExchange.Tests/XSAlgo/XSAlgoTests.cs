@@ -181,7 +181,7 @@ public class XSAlgoTests
         EngineAssert.ThrowsAny<FailureException>(() => aContainer.CheckPCurve(anEdge2, aFace2, 1e-3, false, aStatics));
     }
 
-    // Review of SFX (finding 2, decision 98103): CheckPCurve's choice between the curve as given and the projection. An
+    // Review of SFX (finding 2, decision 3629): CheckPCurve's choice between the curve as given and the projection. An
     // edge FixSameParameter left not SameParameter (its curve straying past the bound) keeps MakeEdge's tolerance, about
     // 1e-7, no figure for its curve: a projection left so never replaces an original that is merely loose (0.05 here),
     // however small its tolerance reads; an original left so is replaced by a projection SameParameter at any

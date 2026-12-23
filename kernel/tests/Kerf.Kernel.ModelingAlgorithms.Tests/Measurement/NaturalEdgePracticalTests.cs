@@ -9,7 +9,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.Measurement;
 
 /// <summary>
-/// Decision 93701 (NEN's review 2): crossings within a few T of the curved natural edges of ordinary freeform faces (a
+/// Decision 3528 (NEN's review 2): crossings within a few T of the curved natural edges of ordinary freeform faces (a
 /// NURBS cylinder, a half revolution, a loft, a fillet, an imported patch) were answered on the base and stay answered:
 /// the tangent-line rule refuses the one-sheet proof beside a curved natural edge, but the walk's pieces come away from it.
 /// A fast subset of the review's 2,160-call harness.

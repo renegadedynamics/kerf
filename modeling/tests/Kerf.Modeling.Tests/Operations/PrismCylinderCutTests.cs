@@ -1,5 +1,5 @@
 // Lane RH1 (0.13.0), from its review: ordinary cuts that a step for each parameter of the walking made wrong, loose or
-// refused (kernel decision 89401, withdrawn for them). A prism s wide and L s long whose top is a parabola or a spline,
+// refused (kernel decision 3576, withdrawn for them). A prism s wide and L s long whose top is a parabola or a spline,
 // less a level cylinder of radius r s crossing it at an angle: the section of the cylinder with the top is a walking
 // line against a quadric, and the top is the kind of face decision 2653 shortens the step on. With the step each way the
 // review found, at s = 100 and L = 5 (a part 100 by 500), the worst edge tolerance at 4.7 for 9.1e-5; at L = 200 and at

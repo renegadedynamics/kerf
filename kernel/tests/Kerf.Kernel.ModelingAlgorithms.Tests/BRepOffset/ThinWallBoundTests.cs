@@ -14,7 +14,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepOffset;
 
 /// <summary>
 /// A wall, or what an offset adds or takes away, holds at least its distance times the area of its planar faces that
-/// distance from the input (decision 96401), and a wall made outwards is tried near a planar opening. Before, a thin plate
+/// distance from the input (decision 3693), and a wall made outwards is tried near a planar opening. Before, a thin plate
 /// (10 by 10 by 1) hollowed outwards by 1 with its top open, every face within 1 of the opening, passed with a wall of half
 /// that (78.90 where the wall is 176.65): its segments were all skipped as near the opening, and nothing bounded its volume
 /// from below (OVC's reviewer's lead).

@@ -8,10 +8,10 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Gordon networks whose two families' weights disagree at the contacts (decision 96101): polynomial profiles with
+/// Gordon networks whose two families' weights disagree at the contacts (decision 3520): polynomial profiles with
 /// rational guides and the reverse, of one degree and of mixed degrees, and two rational families of mismatched weights.
 /// Each is measured against both families densely: every knot span of the curve and of the surface, several points a
-/// span, every local peak refined. And the facade's measure (decision 96102): its figure against an independent one,
+/// span, every local peak refined. And the facade's measure (decision 3521): its figure against an independent one,
 /// refusals and the near misses it must accept.
 /// </summary>
 public class GordonMixedNetworkTests(ITestOutputHelper output)
@@ -296,7 +296,7 @@ public class GordonMixedNetworkTests(ITestOutputHelper output)
         Say(name, $"facade approximate {g.IsApproximate}, deviation {g.Deviation.Value:E2}, independently {independent:E2}");
         Assert.False(g.IsApproximate);
         Assert.True(g.Deviation.Value <= 1e-12 * Size, $"{g.Deviation.Value}");
-        // Densely measured, not proved (decision 97601)
+        // Densely measured, not proved (decision 3483)
         Assert.Equal(FigureBasis.Measured, g.Deviation.Basis);
         Assert.True(independent <= 1e-11 * Size, $"{independent}");
     }
@@ -364,7 +364,7 @@ public class GordonMixedNetworkTests(ITestOutputHelper output)
     [Fact]
     public void Curves_that_miss_well_within_the_tolerance_are_built_exact_and_measured()
     {
-        // The near miss decision 96102's check must accept: a gap of 0.3 of the tolerance, the surface within it
+        // The near miss decision 3521's check must accept: a gap of 0.3 of the tolerance, the surface within it
         const double tolerance = 1e-3;
         var (n, shifted) = Missing(0.3, tolerance);
         var g = Public(n, tolerance).Value;
@@ -489,7 +489,7 @@ public class GordonMixedNetworkTests(ITestOutputHelper output)
         Assert.True(independent <= allowed, $"{independent}");
     }
 
-    // ---- Consistently weighted rational networks (decision 98001) ----
+    // ---- Consistently weighted rational networks (decision 3549) ----
 
     // A circular arc as a rational quadratic of nSpans equal spans on [0, 1]: centre c, in-plane axes e1, e2, radius r,
     // angles a0 to a1
@@ -651,7 +651,7 @@ public class GordonMixedNetworkTests(ITestOutputHelper output)
     public void A_consistent_network_whose_homogeneous_sum_fails_is_built_as_before()
     {
         // Matched rational quadratics with weights 1/3 to 3: consistent, but the scaled skins' or the sum's weights leave
-        // the allowed range, so the network is summed in 3D as before (decision 98001's fallback): degree 6, exact
+        // the allowed range, so the network is summed in 3D as before (decision 3549's fallback): degree 6, exact
         double a = 2 + 104 % 5, b = 104 * 0.37;
         var n = Make(104, 3, 3, _ => 2, _ => 2, 7, Kind.BothMatched, (x, _) => Math.Pow(3, Math.Sin(a * x + b)));
         var g = Public(n).Value;

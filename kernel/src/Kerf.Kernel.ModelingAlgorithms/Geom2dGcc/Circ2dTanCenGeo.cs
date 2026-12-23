@@ -101,7 +101,7 @@ internal sealed class Circ2dTanCenGeo
         }
         for (i = 1; i <= nbsol; i++)
         {
-            // Kerf (decision 83101): at the seam of a periodic B-spline inside a range that leaves the first period, the slope
+            // Kerf (decision 3569): at the seam of a periodic B-spline inside a range that leaves the first period, the slope
             // after it, as at any other knot; the seam's own parameter gives the one before, and a corner there then passed for
             // a tangency
             ConstraintCurveTool.D1(curve, AfterSeam(curve, theParam[i]), out Point2D point1, out Vector2D tan1);

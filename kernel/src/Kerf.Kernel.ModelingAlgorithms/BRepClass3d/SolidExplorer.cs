@@ -60,7 +60,7 @@ internal class SolidExplorer
     private Dictionary<Shape, bool>? _reachesPast;
     private Dictionary<Shape, Box>? _faceBoxes;
 
-    /// <summary>For tests (decision 96301): on this thread no face has patches, as where none could be cut.</summary>
+    /// <summary>For tests (decision 3464): on this thread no face has patches, as where none could be cut.</summary>
     [ThreadStatic]
     internal static bool s_noPatches;
     // Kerf (decision 2702): the faces a line can reach, made when a line first asks, and how many faces the walk meets
@@ -564,7 +564,7 @@ internal class SolidExplorer
             {
                 //  Modified by skv - Thu Sep  4 14:31:12 2003 OCC578 End
                 nbFacesInSolid++;
-                // Kerf (decision 97201): each face's extrema may be made here, for every point: the caller's cancellation is
+                // Kerf (decision 3467): each face's extrema may be made here, for every point: the caller's cancellation is
                 // honoured face by face
                 Cancellation.ThrowIfRequested();
                 if (_firstFace > nbFacesInSolid)
@@ -631,10 +631,10 @@ internal class SolidExplorer
                     //
                     iNear = 1;
                     dist2Min = ext.SquareDistance(1);
-                    // Kerf (decision 94804): OCCT's extrema alone, without the nearer foot the sampled search adds after them
-                    // (decision 94801). The foot only aims the ray, which any point of the face would do; aimed at the added
+                    // Kerf (decision 3482): OCCT's extrema alone, without the nearer foot the sampled search adds after them
+                    // (decision 3479). The foot only aims the ray, which any point of the face would do; aimed at the added
                     // foot, a point 1.87 inside the jacket of BooleanVolumeTests' cut, cleaned, read OUT (a crossing with a face
-                    // across its periodic surface's seam missed and not proved, mended by decision 96301), so the ray is OCCT's,
+                    // across its periodic surface's seam missed and not proved, mended by decision 3464), so the ray is OCCT's,
                     // as before
                     iEnd = ext.ExtCount - ext.AddedCount;
                     for (i = 2; i <= iEnd; i++)
@@ -1205,7 +1205,7 @@ internal class SolidExplorer
     /// <see cref="RayProof"/>; null for any other face, or one whose surface can't be cut into patches. Made when first
     /// asked, and kept: a function of the face alone, so a kept classifier gives each point what a new one would.
     /// </summary>
-    /// <summary>Kerf (decision 96302): whether the face's patches are carried on past its surface's range, kept per face.</summary>
+    /// <summary>Kerf (decision 3465): whether the face's patches are carried on past its surface's range, kept per face.</summary>
     internal bool ReachesPast(in Face f)
     {
         _reachesPast ??= new Dictionary<Shape, bool>(ShapeHasher.Instance);
@@ -1219,7 +1219,7 @@ internal class SolidExplorer
     }
 
     /// <summary>
-    /// Kerf (decision 96302): false where the line keeps clear of the face's box (its surface over the face's parameters, kept
+    /// Kerf (decision 3465): false where the line keeps clear of the face's box (its surface over the face's parameters, kept
     /// per face): for a face past its surface's range that has no patches, where only a line that may reach it is unproved.
     /// </summary>
     internal bool MayReach(in Face f, in Line3D l)
@@ -1229,7 +1229,7 @@ internal class SolidExplorer
     }
 
     /// <summary>
-    /// Kerf (decision 97201): true where every line from <paramref name="p"/> is unproved by the face
+    /// Kerf (decision 3467): true where every line from <paramref name="p"/> is unproved by the face
     /// <paramref name="f"/> alone: a face past its surface's range that has no patches, whose box (the one
     /// <see cref="MayReach"/> reads) holds the point or is the whole space, so every line through the point may reach it.
     /// </summary>
@@ -1244,7 +1244,7 @@ internal class SolidExplorer
         return box.IsVoid || box.IsWhole || !box.IsOut(p);
     }
 
-    // The box of the face's surface over its parameters, kept per face (decision 96302)
+    // The box of the face's surface over its parameters, kept per face (decision 3465)
     private Box FaceBox(in Face f)
     {
         _faceBoxes ??= new Dictionary<Shape, Box>(ShapeHasher.Instance);
@@ -1449,7 +1449,7 @@ internal class SolidExplorer
     }
 
     /// <summary>
-    /// Kerf (decision 97402): true where the shape's box, open in no direction, reaches past the kernel's infinity
+    /// Kerf (decision 3691): true where the shape's box, open in no direction, reaches past the kernel's infinity
     /// (<see cref="global::Kerf.Engine.Foundation.Precision.Infinite"/>, 2e100) on some side: a face damaged out of
     /// proportion. An open box (an infinite face's) gives 1e100 on its open sides and is never past it.
     /// </summary>
@@ -1523,7 +1523,7 @@ internal class SolidExplorer
     /// (asked with <paramref name="tol"/> the first time, and kept).</summary>
     internal bool BoundsFiniteRegion(double tol)
     {
-        // Kerf (decision 97402): a box past the kernel's infinity (a face damaged out of proportion) isn't known to bound a
+        // Kerf (decision 3691): a box past the kernel's infinity (a face damaged out of proportion) isn't known to bound a
         // finite region: its point at infinity can't be classified (a face's normal there overflows and threw a zero-norm
         // direction), so a point outside its box is left to the ray, which says UNKNOWN for it
         if (_reject || BoxPastInfinity())

@@ -12,8 +12,8 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
 /// Hollows whose section edges cross a short way before their ends, through the public API: the crossings the first form
-/// of decision 99601's rule dropped (the review of lane OFX), and what a failure says of the faces left without a boundary
-/// (decision 99603).
+/// of decision 3553's rule dropped (the review of lane OFX), and what a failure says of the faces left without a boundary
+/// (decision 3555).
 /// </summary>
 public class SharedStretchHollowTests
 {
@@ -56,7 +56,7 @@ public class SharedStretchHollowTests
     }
 
     // A failure names the offset faces left without a boundary, in its message and as the value faces-without-loops
-    // (decision 99603): the input given back (a D shaft with an ordinary flat, which the offset can't hollow yet: its
+    // (decision 3555): the input given back (a D shaft with an ordinary flat, which the offset can't hollow yet: its
     // flat's and its cylinder's offsets are left untrimmed), and an open shell (a box's wall half the box, where the
     // faces meet: none left without a boundary)
     [Fact]

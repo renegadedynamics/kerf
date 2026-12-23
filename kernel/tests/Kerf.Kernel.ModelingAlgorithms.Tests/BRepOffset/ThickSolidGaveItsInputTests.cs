@@ -15,8 +15,8 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// A thick solid that came out as its input is refused, never a success (decision 98501). Its cause on the CHE900 part is
-/// cured (decision 99601), and decision 98502's retries with closer pipes are gone. OCCT's CHE900 part (offset/shape/A1, <c>offsetshape result s -5 s_1</c>) came
+/// A thick solid that came out as its input is refused, never a success (decision 3551). Its cause on the CHE900 part is
+/// cured (decision 3553), and decision 3552's retries with closer pipes are gone. OCCT's CHE900 part (offset/shape/A1, <c>offsetshape result s -5 s_1</c>) came
 /// out of the 3D offset as the restored solid itself, 9 faces and 2.80312e7, "performed successfully" (OCCT's own script holds
 /// that volume): with the pipes at OCCT's 1e-4 the offset's twelve faces made four shells with free edges, the 3D unwinding
 /// kept only the opening's face, and glued to the kept faces it closed the input again; OCCT took the count of faces equal to
@@ -49,8 +49,8 @@ public class ThickSolidGaveItsInputTests(Xunit.Abstractions.ITestOutputHelper ou
         return properties.Mass();
     }
 
-    // At OCCT's (and the public API's default) 1e-4 the pipes' fit is 1e-4 (decision 97811), which gave the part back until
-    // a point on a stretch two section edges share was told from a crossing (decision 99601)
+    // At OCCT's (and the public API's default) 1e-4 the pipes' fit is 1e-4 (decision 3710), which gave the part back until
+    // a point on a stretch two section edges share was told from a crossing (decision 3553)
     private static MakeOffset ThickSolid(Shape part, Face opening, double tolerance = 1.0e-4, double distance = -5)
     {
         var maker = new MakeOffset();
@@ -84,8 +84,8 @@ public class ThickSolidGaveItsInputTests(Xunit.Abstractions.ITestOutputHelper ou
     }
 
     // The engine alone, at every tolerance and so every fit of the pipes (the tolerance, at most 1e-4, at least the part's own
-    // 1.73e-6): the wall. Before decision 99601 the fits 1e-4, 1e-6, 3e-7 and 1e-7 gave the part back and the others built
-    // it, by the noise of the section curves' fits; decision 98502's retries with closer pipes, which stepped round that,
+    // 1.73e-6): the wall. Before decision 3553 the fits 1e-4, 1e-6, 3e-7 and 1e-7 gave the part back and the others built
+    // it, by the noise of the section curves' fits; decision 3552's retries with closer pipes, which stepped round that,
     // are gone
     [Theory]
     [InlineData(1e-4)]
@@ -122,7 +122,7 @@ public class ThickSolidGaveItsInputTests(Xunit.Abstractions.ITestOutputHelper ou
     }
 
     // Scaled a thousand times down or up, with the absolute 1e-4 or the offset rule's 1e-5 of the thickness (Kerf.Modeling's,
-    // decision 97805), the part is cured or refused, never given back as a success
+    // decision 3704), the part is cured or refused, never given back as a success
     [Theory]
     [InlineData(1e-3, 1e-4)]
     [InlineData(1e-3, 5e-8)]
@@ -142,12 +142,12 @@ public class ThickSolidGaveItsInputTests(Xunit.Abstractions.ITestOutputHelper ou
         if (scale < 1)
         {
             // Scaled down, the engine makes one solid of two shells, not valid (0.0107 where the wall is 0.00213), not the part
-            // given back (a known limit, decision 98502); the public Hollow, checked or not, makes it again on a copy scaled by
-            // 2^8 (decision 99201), which at 1e-4 (2.56e-2 there) gives the wall, and at 5e-8 (1.28e-5 there) isn't valid
+            // given back (a known limit, decision 3552); the public Hollow, checked or not, makes it again on a copy scaled by
+            // 2^8 (decision 3631), which at 1e-4 (2.56e-2 there) gives the wall, and at 5e-8 (1.28e-5 there) isn't valid
             // either: unchecked, the first invalid solid is given as before, now with the warning that it isn't valid
             Result<ShapeWithHistory<Solid>> unchecked_ = ((Solid)scaled.AllSolids()[0]).Hollow([scaledOpening], -5 * scale,
                                                                                                new OffsetOptions { Tolerance = tolerance, CheckResult = false });
-            // (with decision 99602's copy, 400 to 800 across, both tolerances give the wall)
+            // (with decision 3554's copy, 400 to 800 across, both tolerances give the wall)
             Assert.True(unchecked_.IsSuccess);
             Assert.Contains(unchecked_.Diagnostics, d => d.Code == OffsetDiagnostics.Scaled && d.Severity == Severity.Info);
             AssertTheWall(scaled, scaledOpening, unchecked_.Value.Shape, scale);

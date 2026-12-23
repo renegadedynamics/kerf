@@ -19,7 +19,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests.ShapeUpgrade;
 
 /// <summary>
 /// UnifySameDomain glues a chain of spline edges exactly where OCCT's C1 glue leaves the chain's curves on its faces out
-/// of step with the glued curve (decision 96701). The shape: an elliptic tube built on a rational ellipse whose weights
+/// of step with the glued curve (decision 3449). The shape: an elliptic tube built on a rational ellipse whose weights
 /// are scaled by c^i (each quarter, a rational Bézier span, reparametrised; the curve the same whatever c, its end weights
 /// 1 and c^8, G1 but not C1 in parameter at its quarters), capped, cut by a box and fused again, so the cap's loop is glued
 /// from the pieces the box split. On the base, at c = 0.7 the glued loop was exact in space but its curve on the tube's
@@ -230,7 +230,7 @@ public class UnifyExactGlueTests
                 double z = curve.Value(first).Z;
                 Curve3D exact = unscaled.VIsoCurve(z < 5 ? 0 : 1);
                 Assert.True(Tool.Tolerance(loop) <= Tol, $"c {c}: tolerance {Tool.Tolerance(loop)}");
-                // its vertex as the input's, not raised by the glue tried first (decision 96705)
+                // its vertex as the input's, not raised by the glue tried first (decision 3453)
                 foreach (Shape vertex in All(loop, ShapeKind.Vertex))
                 {
                     Assert.True(Tool.Tolerance(ShapeCasts.Vertex(vertex)) <= Tol * (1 + 1e-12), $"c {c}: vertex tolerance {Tool.Tolerance(ShapeCasts.Vertex(vertex))}");
@@ -254,7 +254,7 @@ public class UnifyExactGlueTests
     [Fact]
     public void A_cap_whose_curves_run_with_OCCTs_glue_keeps_it()
     {
-        // c = 1: the ellipse as it is, C1 at its quarters; OCCT's glue (a quintic made C1, decision 96701's near miss)
+        // c = 1: the ellipse as it is, C1 at its quarters; OCCT's glue (a quintic made C1, decision 3449's near miss)
         Shape fused = CutAndFused(CappedTube(Tube(1.0)), Box(-100, -50, -10, 100, 100, 100));
         foreach (Face cap in Faces(fused).Where(f => Tool.Surface(f) is PlaneSurface))
         {
@@ -290,7 +290,7 @@ public class UnifyExactGlueTests
         Shape clean = unify.Shape();
         Assert.True(new Analyzer(clean).IsValid());
         double after = Edges(clean).Max(e => Tool.Tolerance(e));
-        // At most the healing's margin over a measure the cut's tolerance only just covered (decision 98103: a part in a
+        // At most the healing's margin over a measure the cut's tolerance only just covered (decision 3629: a part in a
         // thousand, where the measure's peaks may fall a few parts in 1e5 short), never a raise like 2654's
         Assert.True(after <= 1.001 * before, $"the clean's largest edge tolerance {after}, the cut's {before}");
         double verticesBefore = All(cut, ShapeKind.Vertex).Max(v => Tool.Tolerance(ShapeCasts.Vertex(v)));
@@ -307,7 +307,7 @@ public class UnifyExactGlueTests
     }
 
     // A piece's curve on a face whose range is its edge's within 1e-9 but not within PConfusion of it: converted on its own
-    // range, and a range outside it declined, never thrown out of the clean (decision 96705)
+    // range, and a range outside it declined, never thrown out of the clean (decision 3453)
     [Fact]
     public void A_curve_on_a_face_is_converted_on_its_own_range_and_a_range_outside_it_declined()
     {

@@ -138,7 +138,7 @@ internal partial class UnifySameDomain
         return any ? edge : glued;
     }
 
-    // Kerf (decision 96701): OCCT's glue makes the chain C1 (GeomConvert's ConcatC1): each piece is scaled in parameter by
+    // Kerf (decision 3449): OCCT's glue makes the chain C1 (GeomConvert's ConcatC1): each piece is scaled in parameter by
     // the ratio of the speeds at its joint, and where a piece isn't parametrically C1 at its own knots (a rational circle
     // whose weights are scaled by c^i, G1 at its quarters with speeds c^2 apart) it is cut there and each part scaled
     // again. The curve in space stays exact, but its parameter is then piecewise linear in the faces' with kinks, and the
@@ -242,7 +242,7 @@ internal partial class UnifySameDomain
         {
             builder.UpdateEdge(result, reach * 1.00001);
         }
-        // Kerf (decision 96705): OCCT's glue and SameParameter, run before, raised the chain's end vertices to cover their
+        // Kerf (decision 3453): OCCT's glue and SameParameter, run before, raised the chain's end vertices to cover their
         // own edge (Q1's to 2.1e-3 for an edge of 5e-4); the exact edge ends where the chain did, so each vertex goes back
         // to its tolerance before them, or to its distance from the edge's ends in space and on its faces if that's more
         RestoreTolerance(firstVertex, firstTolerance, result, faces, joined.FirstParameter);
@@ -1485,7 +1485,7 @@ internal partial class UnifySameDomain
             }
             if (needUnion)
             {
-                // Kerf (decision 96705): the chain's end vertices' tolerances before OCCT's glue and SameParameter raise
+                // Kerf (decision 3453): the chain's end vertices' tolerances before OCCT's glue and SameParameter raise
                 // them, given back if the chain is glued exactly
                 double vfTolerance = Tool.Tolerance(vf), vlTolerance = Tool.Tolerance(vl);
                 outEdge = GlueEdgesWith3DCurves(chain, vf, vl);

@@ -156,7 +156,7 @@ public class IntPatch_WLineTests
                      Enumerable.Range(1, aW.VertexCount).Select(i => aW.Vertex(i).ParameterOnLine()));
     }
 
-    // Lane RH1 (decision 89402): runs of confused points before, between and after the vertices, removed in one pass: the
+    // Lane RH1 (decision 3577): runs of confused points before, between and after the vertices, removed in one pass: the
     // vertices' parameters follow as they did when each removal moved them, checked against the points they sit on.
     [Fact]
     public void ComputeVertexParameters_renumbers_the_vertices_past_runs_of_coincident_points()

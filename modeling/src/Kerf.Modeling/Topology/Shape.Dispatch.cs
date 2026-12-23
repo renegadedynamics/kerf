@@ -32,7 +32,7 @@ public static partial class ShapeExtensions
         /// <summary>
         /// Where this shape touches <paramref name="other"/> at its boundary, within <paramref name="tolerance"/>: for faces,
         /// solids and compounds. Null, the default, for the query rule's for the two together (<see cref="ModelingTolerances.Query"/>,
-        /// decision 97807): 1e-6 under 1 m, 1e-9 of their size beyond.
+        /// decision 3706): 1e-6 under 1 m, 1e-9 of their size beyond.
         /// </summary>
         public ShapeList<Shape> Touch(Shape other, double? tolerance = null) =>
             TouchOf(self.AsShape(), other, tolerance ?? ToleranceSizes.Query(self.AsShape(), other));

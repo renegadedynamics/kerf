@@ -1,6 +1,6 @@
 // A closed loft whose sections turn on the way round (issue 112): each gap pairs its corners the nearest way, and the last must
 // bring them back, so it turned back 67.5° what the others turned, a quarter of its volume lost, and said nothing. It warns
-// (decision 83303), and the way round it, two open halves joined, gives the ring its symmetry allows.
+// (decision 3668), and the way round it, two open halves joined, gives the ring its symmetry allows.
 using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests.Operations;

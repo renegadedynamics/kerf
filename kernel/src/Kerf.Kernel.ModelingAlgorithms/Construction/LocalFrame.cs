@@ -11,7 +11,7 @@ using Kerf.Topology;
 namespace Kerf.Construction;
 
 /// <summary>
-/// Kerf (decision 97903): an operation run on a copy of its input moved near the origin, its result moved back. The
+/// Kerf (decision 3602): an operation run on a copy of its input moved near the origin, its result moved back. The
 /// algorithms' tolerances are absolute (OCCT's 1e-7 above all), and the coordinates far from the origin are rounded to
 /// about 2.2e-16 of their size: 1e8 away that is 2.2e-8, a fifth of 1e-7, and a fillet of radius 0.5 failed there that
 /// built at the origin. Near the origin the input is used as it is; further than <see cref="FarFactor"/> times its size
@@ -91,7 +91,7 @@ internal static class LocalFrame
         {
             givenOf[copy] = given;
         }
-        // Every shape handed to the operation must have its copy: one left where it is (a wire, before 97903 was reviewed,
+        // Every shape handed to the operation must have its copy: one left where it is (a wire, before 3602 was reviewed,
         // as the copy's history names no wires) would be worked on far away, and the result moved back as far again
         Shape ToCopy(Shape given) =>
             copyOf.TryGetValue(given, out Shape copy) ? copy.Oriented(given.Orientation) : throw new UnmappedException();
@@ -262,7 +262,7 @@ internal static class LocalFrame
 
     /// <summary>
     /// Whether <paramref name="error"/> is a failure of accuracy, where the operation run where the shape is may do better
-    /// than the copy's (decision 97903, as reviewed): the result not valid, not converged, an engine fault, a fit past its
+    /// than the copy's (decision 3602, as reviewed): the result not valid, not converged, an engine fault, a fit past its
     /// tolerance, or one of the operation's own <paramref name="own"/>. Refusals of principle (a radius too large, a work
     /// limit, a cancellation) are not.
     /// </summary>

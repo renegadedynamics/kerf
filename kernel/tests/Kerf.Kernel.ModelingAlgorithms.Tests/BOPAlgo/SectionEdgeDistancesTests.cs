@@ -14,9 +14,9 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Decision 98302: Booleans whose section edges are fitted curves (curved faces meeting) have those edges' distances
+/// Decision 3435: Booleans whose section edges are fitted curves (curved faces meeting) have those edges' distances
 /// from their faces proved within their tolerances, checked independently by SameParameter's dense measure (decision
-/// 97001), which must never exceed a proved figure; no edge's tolerance is refuted.
+/// 3633), which must never exceed a proved figure; no edge's tolerance is refuted.
 /// </summary>
 public class SectionEdgeDistancesTests(ITestOutputHelper output)
 {
@@ -83,7 +83,7 @@ public class SectionEdgeDistancesTests(ITestOutputHelper output)
         Assert.True(fitted > 0, "no fitted section edge: the case doesn't test what it says");
         Assert.Equal(fitted, fittedProved);
     }
-    // A plane parallel to a cone's axis cuts it in a hyperbola (decision 98301: modelled by cosh and sinh)
+    // A plane parallel to a cone's axis cuts it in a hyperbola (decision 3434: modelled by cosh and sinh)
     [Fact]
     public void A_hyperbola_section_is_proved()
     {
@@ -107,7 +107,7 @@ public class SectionEdgeDistancesTests(ITestOutputHelper output)
     }
 
     // OCCT's bcut_complex/Q1 and bcommon_complex/C7 (buc60290): section edges on surfaces of revolution, Unsupported
-    // before BPE2 (decision 98901), now proved within their tolerances; checked by SameParameter's dense measure
+    // before BPE2 (decision 3436), now proved within their tolerances; checked by SameParameter's dense measure
     [Theory]
     [InlineData("cut")]
     [InlineData("common")]
@@ -145,7 +145,7 @@ public class SectionEdgeDistancesTests(ITestOutputHelper output)
             if (distance.Distance.Basis != FigureBasis.Proved)
             {
                 // Unproved only at rounding: the tolerance's margin over the proved witness under the models' rounding at
-                // a point for geometry of this size (decision 98901: about 2e-14 of the size; 1e-12 of it allowed)
+                // a point for geometry of this size (decision 3436: about 2e-14 of the size; 1e-12 of it allowed)
                 double size = Math.Max(1, Math.Max(Math.Abs(mid.X), Math.Max(Math.Abs(mid.Y), Math.Abs(mid.Z))));
                 Assert.Equal(CurveOnSurfaceVerdict.Unproved, distance.Verdict);
                 Assert.True(distance.Tolerance - distance.Witness < 1e-12 * size, $"unproved with a margin of {distance.Tolerance - distance.Witness:G3}");
@@ -244,7 +244,7 @@ public class SectionEdgeDistancesTests(ITestOutputHelper output)
         Assert.True(refuted > 0, "no tolerance refuted: the case doesn't test what it says");
 
         // The same through BooleanOperations: wherever SameParameter's dense measure passes an edge's tolerance, the
-        // proof must say so (Refuted), never Proved nor Unproved (decision 98906: a piece stuck at rounding no longer
+        // proof must say so (Refuted), never Proved nor Unproved (decision 3441: a piece stuck at rounding no longer
         // ends the search)
         Shape viaApi = (operation == "cut" ? BooleanOperations.Cut([s], [t]) : BooleanOperations.Intersect([s], [t])).Value.Shape;
         foreach (EdgeDistance distance in SectionEdgeDistances.Of(viaApi, [s, t]))

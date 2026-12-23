@@ -261,7 +261,7 @@ public sealed class BRepOffsetAPIMakeOffsetOracleTests(ITestOutputHelper output)
                          && (HasNothingOutside(aPIn, aNP, anOffset)
                              || global::Kerf.Engine.Construction.Filling.OffsetWire.Crossing(PlaneOf(theSpine, aPIn, aPPlane), aPIn) is not null))
                 {
-                    // Kerf decision 83307: native's parallel outside a wire is nothing at all, or the spine crosses itself, and
+                    // Kerf decision 3672: native's parallel outside a wire is nothing at all, or the spine crosses itself, and
                     // the port, finding nothing along one of its sides, refuses it
                     myRefused++;
                     myIncomplete++;

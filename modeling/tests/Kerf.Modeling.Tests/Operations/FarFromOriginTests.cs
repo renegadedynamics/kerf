@@ -2,8 +2,8 @@
 // measurements, offline/mea-report.md). Each case is built near the origin and moved (the geometry itself, not a
 // placement) by (o, o/2, o/3) for o of 1e3, 1e6 and 1e8, and its result must agree with the origin's moved, within the
 // operation's tolerance, or refuse loudly naming the numeric floor (50 times the double precision of the largest
-// coordinate: 1.1e-6 at 1e8). Decisions 97901 (quadrics in a local system), 97902 (the section's measure floored at the
-// coordinates' rounding), 97903 (fillets and sweeps worked near the origin) and 97904 (a sweep's grown tolerance said).
+// coordinate: 1.1e-6 at 1e8). Decisions 3600 (quadrics in a local system), 3601 (the section's measure floored at the
+// coordinates' rounding), 3602 (fillets and sweeps worked near the origin) and 3603 (a sweep's grown tolerance said).
 using Kerf.Construction;
 using Kerf.Geometry;
 using Kerf.Offsets;
@@ -130,7 +130,7 @@ public class FarFromOriginTests
         if (Floor(o) > 1e-6)
         {
             // 1e8 away no point is placed finer than 1.1e-6: asked finer, it is given as close as it reaches, within the rule's
-            // default, with a warning naming the floor (MEA Q6: state, don't refuse; decision 97804)
+            // default, with a warning naming the floor (MEA Q6: state, don't refuse; decision 3703)
             Assert.True(made.IsSuccess, made.Error?.Message);
             var unmet = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.CurveToleranceUnmet);
             Assert.Contains("coordinates' rounding", unmet.Message);
@@ -157,7 +157,7 @@ public class FarFromOriginTests
         var made = ProjectedCurve.Make(curve, [hemisphere], new ProjectionOptions { Direction = new Vector3D(0, 0, -1), Tolerance = 1e-6 });
         Assert.True(made.IsSuccess, made.Error?.Message);
         // Within the tolerance, or past it by no more than its rounding allowance where that is as large (1e8 from the origin:
-        // 7e-7), said (decision 98704)
+        // 7e-7), said (decision 3518)
         Assert.True(made.Value.Report.Deviation.Value <= 1e-6 + Figure.RoundingAllowance(1e-6, Math.Abs(o) + 30), $"{made.Value.Report.Deviation}");
         // Independently: points of the result lie on the sphere
         var edge = made.Value.Edges()[0];
@@ -199,7 +199,7 @@ public class FarFromOriginTests
         Assert.Equal(atOrigin.Value.Shape.Volume, made.Value.Shape.Volume, 1e-6 * atOrigin.Value.Shape.Volume);
     }
 
-    // A helix (pitch 5, height 20, radius 5) and a circle r 0.5 across its start, both moved: the review of 97903 found the
+    // A helix (pitch 5, height 20, radius 5) and a circle r 0.5 across its start, both moved: the review of 3602 found the
     // wires left out of the copy (its history names no wires), the sweep run where they were and moved back as far again,
     // 2e6 from the path at 1e6 with an empty history
     private static (Wire Profile, Wire Path) Tube(double o)
@@ -268,7 +268,7 @@ public class FarFromOriginTests
     public void FilletTooLargeFarAwayIsRefusedAsAtTheOrigin(double o)
     {
         // A refusal of principle (the radius past what the faces hold) is the copy's answer far away too, never replaced by a
-        // try where the part is (the review of 97903)
+        // try where the part is (the review of 3602)
         Shape box = Primitives.Box(10, 10, 10).Value.Shape;
         Shape far = o == 0 ? box : box.Transformed(Move(o), copyGeometry: true).Value.Shape;
         // Every edge of a 10 box rounded 6, past the 5 that fits (FilletLimitsTests): fillet.too-large at the origin
@@ -289,7 +289,7 @@ public class FarFromOriginTests
     public void SectionTangentOrExactFarAwayIsNeitherRefusedNorWarned(double o)
     {
         // Held to the part's size's rounding alone, a plane tangent to a cylinder along a line was refused as tangent 1e6 and
-        // 1e7 away, and an exact ellipse warned approximate, their deviation the floor (the review of 97902)
+        // 1e7 away, and an exact ellipse warned approximate, their deviation the floor (the review of 3601)
         Face cylinder = Face.FromSurface(new CylindricalSurface(new CoordinateSystem(M(o, 0, 0, 0), Z, X), 4),
                                          (new Interval(0, 2 * Math.PI), new Interval(0, 20))).Value;
         Face tangent = Face.FromSurface(new PlaneSurface(new CoordinateSystem(M(o, 4, 0, 0), X, new Direction3D(0, 1, 0))),
@@ -305,7 +305,7 @@ public class FarFromOriginTests
             Assert.True(made.Value.Report.Deviation.Value <= Math.Max(1e-9, Floor(o)));
         }
         // Asked finer than the floor: given as close as it reaches (within the rule's default), with a warning naming the
-        // floor (MEA Q6: state, don't refuse; decision 97804)
+        // floor (MEA Q6: state, don't refuse; decision 3703)
         if (Floor(o) > 1e-8)
         {
             var fine = SectionCurve.Make(cylinder, oblique, new SectionCurveOptions { Tolerance = 0.5 * Floor(o) });

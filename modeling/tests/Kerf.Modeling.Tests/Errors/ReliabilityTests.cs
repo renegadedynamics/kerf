@@ -47,7 +47,7 @@ public class ReliabilityTests
     // 2179); a 2D intersection there lost its crossings after one failed solve (upstream 3270746444), most likely a solve
     // that failed on Windows' arithmetic alone. Since kernel decision 2964 ChFi3d builds it itself on all three, valid, its contacts at the length:
     // 740.85236, the figure Linux and macOS gave. (Its limit was raised once as the construction might run on a loaded
-    // machine, kernel decision 2185; there is no time limit now, decision 97502.) That figure was the faces' alone: ChFi3d's edges at the top corners grew to 3.9e-4 (40 of 57
+    // machine, kernel decision 2185; there is no time limit now, decision 3695.) That figure was the faces' alone: ChFi3d's edges at the top corners grew to 3.9e-4 (40 of 57
     // past 1e-7), and the faces' figure moved by 7.3e-4 with the point it was taken about. Closed on the edges' curves
     // (kernel decision 3407) it is 740.85258 about every point, as Kerf's own construction made it (740.8526)
     [Fact]
@@ -62,7 +62,7 @@ public class ReliabilityTests
     }
 
     // The loft's chamfer at 0.0105, where ChFi3d fails on all three platforms and Kerf's own construction runs, with a
-    // 2e-5 of its work budget (two steps; decision 97504): the layer's failure names the budget and how to raise it,
+    // 2e-5 of its work budget (two steps; decision 3697): the layer's failure names the budget and how to raise it,
     // and carries the kernel's fillet.work-limit-reached with its values. Counted, not timed, so the same on any machine
     // (on the real clock a busy runner's thread pool once let the construction run on past a time limit, and the chamfer
     // was built)

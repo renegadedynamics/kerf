@@ -413,13 +413,13 @@ internal class ExtPS
     }
 
     /// <summary>
-    /// Kerf (decision 94803): how many of the extrema, last in the list, the sampled search added after OCCT's (decision
-    /// 94801); 0 for the closed forms.
+    /// Kerf (decision 3481): how many of the extrema, last in the list, the sampled search added after OCCT's (decision
+    /// 3479); 0 for the closed forms.
     /// </summary>
     internal int AddedCount { get; private set; }
 
     /// <summary>
-    /// Kerf (decision 94802): the index of the nearest extremum (the first of equally near ones), or 0 where the search
+    /// Kerf (decision 3480): the index of the nearest extremum (the first of equally near ones), or 0 where the search
     /// isn't done or found none.
     /// </summary>
     internal int NearestIndex()

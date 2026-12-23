@@ -9,7 +9,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.Tests;
 
 /// <summary>
-/// The corpus audit gate at the kernel's level (decision 99301, the certificates design's C8.3): every edge of a result
+/// The corpus audit gate at the kernel's level (decision 3491, the certificates design's C8.3): every edge of a result
 /// that bounds a face gets its figure (<see cref="EdgeFigures.Of"/>, the edge audit of Kerf.Modeling's <c>Verify</c>), and
 /// an edge whose tolerance understates its distance from its faces past the rounding margin <c>Verify</c> allows is an
 /// <see cref="Understatement"/>. The existing ones are listed in <c>assurance-understated.tsv</c> (<see cref="Ledger"/>),
@@ -32,7 +32,7 @@ internal static class AssuranceGate
     public static bool IsOn => Environment.GetEnvironmentVariable("KERF_ASSURANCE_GATE") != "0";
 
     /// <summary>
-    /// The most edges one case's audit proves or measures; past it the rest are counted, not audited (decision 99301: the
+    /// The most edges one case's audit proves or measures; past it the rest are counted, not audited (decision 3491: the
     /// cost bound, deterministic so the ledger is the same on any machine). <c>KERF_ASSURANCE_EDGES</c> sets another.
     /// </summary>
     public static int EdgeLimit { get; } =
@@ -49,7 +49,7 @@ internal static class AssuranceGate
     public const double SlowMilliseconds = 500;
 
     /// <summary>
-    /// The share of a corpus case's own time its audit may take beyond <see cref="AllowanceFloor"/> (decision 99301: the
+    /// The share of a corpus case's own time its audit may take beyond <see cref="AllowanceFloor"/> (decision 3491: the
     /// gate's cost on a full run within the owner's 5 to 15 %).
     /// </summary>
     public const double AllowanceShare = 0.10;
@@ -69,7 +69,7 @@ internal static class AssuranceGate
     /// <summary>The default <see cref="EdgeLimit"/>.</summary>
     public const int DefaultEdgeLimit = 20000;
 
-    // The rounding margin of Kerf.Modeling's Verify (decision 98603, round 4): a millionth of the tolerance and 50 ε of the
+    // The rounding margin of Kerf.Modeling's Verify (decision 3432, round 4): a millionth of the tolerance and 50 ε of the
     // largest coordinate the shape reaches (ToleranceRule.NumericFactor)
     private const double Relative = 1e-6;
     private const double NumericFactor = 50 * 2.220446049250313e-16;
@@ -139,7 +139,7 @@ internal static class AssuranceGate
     /// <summary>The ledger of the edges file reads gave (origin "input"), apart: what Kerf makes is <see cref="LedgerName"/>'s.</summary>
     public const string InputsName = "assurance-inputs.tsv";
 
-    /// <summary>The pinned counts of edges each case's audit skips, by the reason (decision 99301, the review's F4).</summary>
+    /// <summary>The pinned counts of edges each case's audit skips, by the reason (decision 3491, the review's F4).</summary>
     public const string SkippedName = "assurance-skipped.tsv";
 
     private static IReadOnlyList<Understatement> ReadFile(string theName)
@@ -197,7 +197,7 @@ internal static class AssuranceGate
     /// </summary>
     /// <param name="theCase">The case.</param>
     /// <param name="theRunClock">The time since the case began, audit and all, where the audit's time is to be bounded by the
-    /// case's own (<see cref="AllowanceShare"/> of it and <see cref="AllowanceFloor"/>, decision 99301); null (or
+    /// case's own (<see cref="AllowanceShare"/> of it and <see cref="AllowanceFloor"/>, decision 3491); null (or
     /// <see cref="IsFull"/>) for no bound. Past the allowance, an edge the screen didn't flag isn't audited and is counted
     /// (<see cref="OverBudget"/>); a flagged edge is always audited.</param>
     /// <param name="theKnown">The ledger's rows of the case: on a default run an edge one of them is of isn't audited again, and is
@@ -493,7 +493,7 @@ internal static class AssuranceGate
                     continue;
                 }
 
-                // Measured at +∞: nothing was measured (EdgeFigures states nothing there since decision 99304; kept against a
+                // Measured at +∞: nothing was measured (EdgeFigures states nothing there since decision 3494; kept against a
                 // figure of another source): nothing is understated; counted, never passed over
                 if (double.IsPositiveInfinity(aFigure.Distance.Value))
                 {
@@ -552,7 +552,7 @@ internal static class AssuranceGate
     public const int ScreenSamples = 64;
 
     /// <summary>
-    /// The screen (decision 99301): the largest of |C(t) − S(c(t))| at <see cref="ScreenSamples"/> even parameters on each curve
+    /// The screen (decision 3491): the largest of |C(t) − S(c(t))| at <see cref="ScreenSamples"/> even parameters on each curve
     /// on a face (a seam's two), over the edge's tolerance with the rounding margin: past 1, a sample lies past the tolerance
     /// (the edge is flagged); near 1, it nearly does. Cheap (no proof, no refinement), so every edge gets it whatever the time
     /// allowance: an edge it flags (up to <see cref="AlwaysLimit"/> a case) is audited in full, so an understatement a

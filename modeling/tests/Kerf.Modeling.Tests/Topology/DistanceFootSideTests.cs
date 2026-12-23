@@ -1,4 +1,4 @@
-// Kernel decisions 89552 to 89556: a distance to a face, where its foot lies by a corner's line or the face is very large.
+// Kernel decisions 3472 to 3475: a distance to a face, where its foot lies by a corner's line or the face is very large.
 namespace Kerf.Modeling.Tests.Topology;
 
 using Kerf.Geometry;

@@ -315,7 +315,7 @@ public static partial class Shape1DExtensions
         /// <summary>
         /// The plane containing this and the other edges or wires, or null if there is none. Coaxial lines lie in infinitely
         /// many planes, of which one is chosen. A null <paramref name="tolerance"/>, the default, is the query rule's for the
-        /// lines together (<see cref="ModelingTolerances.Query"/>, decision 97807: 1e-6 under 1 m).
+        /// lines together (<see cref="ModelingTolerances.Query"/>, decision 3706: 1e-6 under 1 m).
         /// </summary>
         public Frame3D? CommonPlane(IEnumerable<IShape1D?> lines, double? tolerance = null)
         {
@@ -593,7 +593,7 @@ internal sealed class ShapeCurve
 
     public Vector3D DerivativeN(double u, int n) => _edge?.Derivative(u, n) ?? _wire!.Derivative(u, n);
 
-    // A length the kernel refuses is the layer's failure (kernel decision 92101)
+    // A length the kernel refuses is the layer's failure (kernel decision 3685)
     public double Length => Failures.Measured(() => _edge?.Length ?? _wire!.Length);
 
     public double LengthBetween(double u1, double u2) => Failures.Measured(() => _edge?.LengthBetween(u1, u2) ?? _wire!.LengthBetween(u1, u2));

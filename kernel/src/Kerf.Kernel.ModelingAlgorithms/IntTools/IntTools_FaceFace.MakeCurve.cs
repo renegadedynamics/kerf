@@ -547,7 +547,7 @@ internal partial class FaceFace
                     else if ((typs1 == SurfaceKind.Sphere && typs2 is SurfaceKind.Cone or SurfaceKind.Torus)
                              || (typs2 == SurfaceKind.Sphere && typs1 is SurfaceKind.Cone or SurfaceKind.Torus))
                     {
-                        // Kerf (decision 93302): a cone's or torus's curve near the sphere's pole, as a cylinder's
+                        // Kerf (decision 3716): a cone's or torus's curve near the sphere's pole, as a cylinder's
                         SurfaceAdaptor other = typs1 == SurfaceKind.Sphere ? _hs2 : _hs1;
                         Func<Point3D, double> radius = other.GetType() == SurfaceKind.Torus
                             ? _ => other.Torus().MinorRadius
@@ -557,7 +557,7 @@ internal partial class FaceFace
                     //
                     if (!withPC)
                     {
-                        // OCCT overwrites the member; Kerf restores it after each line (FaceFace.Perform, decision 93302)
+                        // OCCT overwrites the member; Kerf restores it after each line (FaceFace.Perform, decision 3716)
                         _tolApprox = tolApproxImp; // 1.e-5;
                         _raisedForPole = true;
                         approx1 = false;

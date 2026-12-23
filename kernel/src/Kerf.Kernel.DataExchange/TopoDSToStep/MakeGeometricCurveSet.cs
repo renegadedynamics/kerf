@@ -59,7 +59,7 @@ internal sealed class MakeGeometricCurveSet : ExportRoot
     {
     }
 
-    /// <summary>The edges left out of the set, having no curve that can be written (Kerf, decision 83501).</summary>
+    /// <summary>The edges left out of the set, having no curve that can be written (Kerf, decision 3674).</summary>
     public IReadOnlyList<Shape> Unmapped { get; }
 
     /// <exception cref="NotDoneException">The mapping wasn't done.</exception>

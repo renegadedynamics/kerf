@@ -1,8 +1,8 @@
 // Lane RH1 (0.13.0): the boss lost in silence that SolidCore's rig found (its repro S1). A plate with a pocket, a boss on
 // the pocket's floor, and the floor's loop and the boss's foot rounded together: where the two rounds touch at one point
 // the result came back valid with the boss gone, 242 less than it should hold, and no word. The cause is the kernel's
-// decision 89403 (a hole whose edge's middle is on the face's boundary was "not inside", so it was dropped and the boss
-// went with it); decision 89404 is the guard for the class (the check by volume now knows these rounds only add). Where
+// decision 3578 (a hole whose edge's middle is on the face's boundary was "not inside", so it was dropped and the boss
+// went with it); decision 3579 is the guard for the class (the check by volume now knows these rounds only add). Where
 // the rounds touch the fillet is now refused: what ChFi3d builds there has the two contact lines touching with no vertex,
 // which isn't valid. Building it right is open, in the lane's hand-over.
 //

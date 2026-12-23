@@ -9,7 +9,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// A shape inside a solid that a compound holds is no distance from the compound, as from the solid itself (decision 82451):
+/// A shape inside a solid that a compound holds is no distance from the compound, as from the solid itself (decision 3471):
 /// OCCT looks for a solid's inside only where the shape given is itself a solid, so the distance was to the outer's skin.
 /// </summary>
 public class InsideCompoundDistanceTests

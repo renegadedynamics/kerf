@@ -12,7 +12,7 @@ using Gordon = Kerf.Engine.Construction.Surfaces.Gordon;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.Construction;
 
 /// <summary>
-/// The proof that one face neither folds nor crosses itself (decision 93001, <see cref="Surfaces.Folds(Surface, ValueTuple{Interval, Interval}?, CancellationToken)"/>):
+/// The proof that one face neither folds nor crosses itself (decision 3624, <see cref="Surfaces.Folds(Surface, ValueTuple{Interval, Interval}?, CancellationToken)"/>):
 /// the faces the sampled check let through (NetworkSurface's reviews: a pinch on a sample row, a sheet crossing itself
 /// beside a boundary section, a flat bow-tie) are caught, faces that are right are proved, and each finding is checked
 /// here by other means.
@@ -345,8 +345,8 @@ public class FaceFoldProofTests(ITestOutputHelper output)
         // Checked by the formula: N(0.2) = (2, 0.054), w = 0.2, at either t
         Assert.True(s.Value(0.2, 0.5).DistanceTo(P(10, 0.27, 2.5)) < 1e-12 && s.Value(0.8, 0.5).DistanceTo(P(10, 0.27, 2.5)) < 1e-12);
         var found = Prove(s);
-        // Kerf (decision 99002): strict again, knots 1e-10 apart either side of the crossing too: the patches' bound is
-        // carried pole by pole (decision 98201's count, a level for every knot, left the slivers' leaves unproved past the
+        // Kerf (decision 3593): strict again, knots 1e-10 apart either side of the crossing too: the patches' bound is
+        // carried pole by pole (decision 3587's count, a level for every knot, left the slivers' leaves unproved past the
         // work limit before the crossing was found)
         Assert.Equal(SurfaceFoldOutcome.CrossesItself, found.Outcome);
         var at = found.At!.Value;
@@ -358,7 +358,7 @@ public class FaceFoldProofTests(ITestOutputHelper output)
     [InlineData(new double[] { 0.1, 0.2, 0.2 + 1e-10, 0.5, 0.8, 0.8 + 1e-10, 0.9 }, 1e-3)]
     public void The_same_face_with_its_two_passes_apart_is_proved_one_to_one(double[] knots, double gap)
     {
-        // Decision 99002: the near miss: the strip through the first pass ends the gap below the second's, measured here
+        // Decision 3593: the near miss: the strip through the first pass ends the gap below the second's, measured here
         // (1e-4 of the sheet's size, far past the rounding's bound; with three knots 1e-10 apart at the pass the crossing
         // search can't part the slivers from the other pass, "too near to tell apart": its depth, not the rounding, an open item)
         var s = RationalLoop(knots, gap);
@@ -415,7 +415,7 @@ public class FaceFoldProofTests(ITestOutputHelper output)
         Assert.Equal(SurfaceFoldOutcome.NotProved, Prove(BowTie(), (new Interval(2, 3), new Interval(0, 1))).Outcome);
         Assert.Equal(SurfaceFoldOutcome.NotProved, Prove(BowTie(), (new Interval(0.5, 0.5), new Interval(0, 1))).Outcome);
         Assert.Equal(SurfaceFoldOutcome.NotProved, Prove(BowTie(), (new Interval(0, double.PositiveInfinity), new Interval(0, 1))).Outcome);
-        // Cancelled before it starts: a cancellation, never "not proved", which a host would keep (decision 97501); a time
+        // Cancelled before it starts: a cancellation, never "not proved", which a host would keep (decision 3694); a time
         // limit reached is its own exception
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();

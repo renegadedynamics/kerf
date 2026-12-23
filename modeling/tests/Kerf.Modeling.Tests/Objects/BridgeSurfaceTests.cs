@@ -1,4 +1,4 @@
-// The bridge surface recipe (nsf-design.md, decision 94706): a SurfaceLoft of two faces' edges with a Tangent or Curvature
+// The bridge surface recipe (nsf-design.md, decision 3724): a SurfaceLoft of two faces' edges with a Tangent or Curvature
 // end on each face. Its promises are checked here independently of the loft's own report: the surface's normal along each
 // edge against the face's, and the curvature of its iso-curve across the gap at each edge against the face's closed form.
 using Kerf.Construction;

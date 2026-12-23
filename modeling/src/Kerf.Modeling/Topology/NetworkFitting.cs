@@ -1,7 +1,7 @@
 namespace Kerf.Modeling;
 
 /// <summary>
-/// A network surface fitted within a tolerance (<see cref="NetworkFit.WithinTolerance"/>, decisions 95401 to 95404): each
+/// A network surface fitted within a tolerance (<see cref="NetworkFit.WithinTolerance"/>, decisions 3543 to 3546): each
 /// family's curves refitted as cubic B-splines on one knot vector the family shares, every curve crossing the other family
 /// at the same parameters and through the same points, and the Gordon surface (the sections' skin plus the rails' skin
 /// less the surface through the crossings) summed directly on those knots, so it has exactly the fitted curves' poles
@@ -10,7 +10,7 @@ namespace Kerf.Modeling;
 /// <remarks>
 /// The kernel's Gordon isn't used: it finds the crossings again by its own search, to about 1e-8 of a parameter, takes
 /// curves more than 1e-9 off the shared parameters as needing reparametrization, and gives each one knots of its own,
-/// which the skins then merge (decision 95401). Here the crossing parameters are shared by construction. The blending
+/// which the skins then merge (decision 3543). Here the crossing parameters are shared by construction. The blending
 /// functions across each family are the cubic spline through the crossing parameters, whose knots (the averages of three
 /// parameters running) are knots of the fit, so the skins lie in the fitted curves' own spline space, and the surface's
 /// line along each fitted curve is that curve to rounding. How far each fitted curve is from the curve given is measured
@@ -189,7 +189,7 @@ internal static class NetworkFitting
             return c.Shape.Evaluate(c.Range.Minimum + (c.Range.Maximum - c.Range.Minimum) * (turned[i] ? 1 - f : f));
         }
         // Each curve's own knots, as shared parameters (its map inverted by halving: the map rises): the fitted curve is
-        // checked on every span of the curve given, so a feature of a few short spans isn't stepped over (decision 95404)
+        // checked on every span of the curve given, so a feature of a few short spans isn't stepped over (decision 3546)
         var own = new double[count][];
         for (int i = 0; i < count; i++)
         {
@@ -309,9 +309,9 @@ internal static class NetworkFitting
                     }
                 fitted[i] = [.. Enumerable.Range(0, poles).Select(a => new Point3D(px[a], py[a], pz[a]))];
 
-                // Measured against the curve given at other points (decision 98702): nine to each stretch between the fit's
+                // Measured against the curve given at other points (decision 3516): nine to each stretch between the fit's
                 // knots and the given curve's own, the ends among them, and every local largest above rounding's level
-                // (decision 98701, of the fit's poles) refined by Brent's method between its neighbors
+                // (decision 3515, of the fit's poles) refined by Brent's method between its neighbors
                 double Off(double w) => At(w).DistanceTo(Given(i, w));
                 var breaks = new SortedSet<double>(knots);
                 breaks.UnionWith(own[i]);
