@@ -1007,7 +1007,7 @@ public static partial class SolidExtensions
             shapes: swept.AsShape());
     }
 
-    internal static Shape SweepMultiCore(IEnumerable<Shape> profiles, Wire pathWire, SweepOptions options, Vector3D? up)
+    internal static ShapeWithHistory<Shape> SweepMultiCore(IEnumerable<Shape> profiles, Wire pathWire, SweepOptions options, Vector3D? up)
     {
         // Checked, a shell too (decision 2866)
         var made = Sweeps.Sweep([.. profiles.Select(p => p)], pathWire, options);
@@ -1016,19 +1016,26 @@ public static partial class SolidExtensions
         if (made.TryGetInvalid(out _))
             throw Failures.Expected(ConstructionDiagnostics.SweepFailed, "The profiles may be too large for the curvature of the path "
                                     + "or cross each other along it.", made);
-        var swept = Failures.GetSwept(made, () => "sweep").Shape;
-        return options.MakeSolid ? SolidExtensions.EnclosingSomething((Solid)swept, up) : swept;
+        var swept = Failures.GetSwept(made, () => "sweep");
+        if (options.MakeSolid)
+            SolidExtensions.EnclosingSomething((Solid)swept.Shape, up);
+        return swept;
     }
 
     /// <summary>
-    /// A solid swept through several sections with the solids their holes sweep, <paramref name="holes"/>, taken away (kernel
-    /// decision 83205): as cavities round a closed path, cut otherwise. Kept only one solid holding the outer's volume less
-    /// the holes': between sections a hole's sweep may pass through the outer's side, or another hole's, and is refused then.
+    /// A solid swept through several sections with the solids their holes sweep taken away (kernel
+    /// decision 83205). <paramref name="swept"/> is the outline's sweep, then each hole's, each with the wire it starts at.
+    /// Where they were measured to keep <paramref name="apart"/> all along, the holes' walls bound it as they are: cavities
+    /// round a closed path, and between caps with holes along an open one; otherwise they are cut, and the result kept only
+    /// if one solid holding the outer's volume less the holes'.
     /// </summary>
-    internal static Shape WithHoles(Shape outer, List<Shape> holes, Wire path)
+    internal static Shape WithHoles(List<(ShapeWithHistory<Shape> Made, Wire? Start)> swept, Wire path, bool apart)
     {
-        List<Shape> all = [outer, .. holes];
-        var made = (path.IsClosed ? Nested(all) : null) ?? outer.Cut(holes);
+        List<Shape> all = [.. swept.Select(s => s.Made.Shape)];
+        var (outer, holes) = (all[0], all[1..]);
+        if (apart && (path.IsClosed ? Nested(all) : swept.All(s => s.Start is not null) ? Capped([.. swept.Select(s => s.Made)], [.. swept.Select(s => s.Start!.Value)], all) : null) is { } whole)
+            return whole.Solids()[0];
+        var made = outer.Cut(holes);
         double expected = outer.Volume - holes.Sum(h => h.Volume);
         // The volumes are measured to about 1e-9 of themselves; a hole through a side takes far more, or leaves more, than this
         if (made.Solids().Count != 1 || !(expected > 0) || Math.Abs(made.Volume - expected) > HolesAgree * outer.Volume)

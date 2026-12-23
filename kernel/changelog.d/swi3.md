@@ -11,5 +11,7 @@
   turn over (decision 83204; issue 117).
 - **New: `SweepThrough.Spans`** (`SweepSpan`, `SweepStray`, `SweepSize`): how far it swells, narrows and turns between each
   two sections, and `SweepThrough.LargestLean`, how far it leans between them (decision 83203; issue 115).
+- **New: `SweepThrough.WallsTo`** (`SweepWalls`, `SweepWall`): the wall between two sweeps along one spine, an outline and a
+  hole or two holes: its thinnest, and where one runs through the other (decision 83205; issue 114).
 - **New: `SweepThrough.Crease`** (`SweepCrease`): the crease a sweep through several sections makes where its closed spine
   starts and ends (decision 83206; issue 121).

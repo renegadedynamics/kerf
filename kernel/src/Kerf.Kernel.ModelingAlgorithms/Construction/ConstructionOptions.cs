@@ -237,7 +237,47 @@ public sealed record SweepThrough(double Before, double After, ImmutableArray<Sw
     /// sections is smooth from the spine's start round to its end, not across the two. Null on an open spine.
     /// </summary>
     public SweepCrease? Crease { get; init; }
+
+    /// <summary>What the sweep carries along its spine; null for open sections.</summary>
+    internal SweepCarried? Carried { get; init; }
+
+    /// <summary>
+    /// Kerf (decision 83205): the wall between this sweep and <paramref name="other"/>, measured along the same spine in the
+    /// same frame through as many sections: an outline and a hole in it, or two holes. A failure,
+    /// <see cref="ConstructionDiagnostics.SweepFailed"/>, where the two can't be compared: open sections, or sections that
+    /// stand at other places.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="other"/> is null.</exception>
+    public Result<SweepWalls> WallsTo(SweepThrough other)
+    {
+        KernelArgumentNullException.ThrowIfNull(other);
+        return SweepWallBetween.Between(Carried, other.Carried);
+    }
 }
+
+/// <summary>
+/// The wall between two sweeps along one spine, from <see cref="SweepThrough.WallsTo"/>. Sampled between every two knots,
+/// each thinnest place refined: measured, not proved.
+/// </summary>
+/// <param name="Least">The thinnest it is anywhere along the spine, past the first and last sections too; less than 0, by how
+/// far one goes through the other, where they cross.</param>
+/// <param name="Abscissa">Where that is, along the spine.</param>
+/// <param name="Point">The spine's point there.</param>
+/// <param name="OffPlane">The furthest the two outlines at one place along the spine lie off one plane: where that isn't
+/// small beside <paramref name="Least"/>, the wall in the plane doesn't say that the two keep apart in space.</param>
+/// <param name="Spans">The wall between each two neighboring sections, in order along the spine.</param>
+public sealed record SweepWalls(double Least, double Abscissa, Point3D Point, double OffPlane, ImmutableArray<SweepWall> Spans);
+
+/// <summary>The wall between two sweeps between two neighboring sections.</summary>
+/// <param name="First">The section the span starts at, from 0, as given; -1 for one made where a closed spine closes.</param>
+/// <param name="Second">The section it ends at.</param>
+/// <param name="Share">The share by which the wall is thinner between them than at the thinner of the two.</param>
+/// <param name="Size">The wall at its thinnest, as <see cref="SweepWalls.Least"/>.</param>
+/// <param name="FirstSize">The wall at the first section.</param>
+/// <param name="SecondSize">The wall at the second.</param>
+/// <param name="Abscissa">Where it is thinnest, along the spine.</param>
+/// <param name="Point">The spine's point there.</param>
+public sealed record SweepWall(int First, int Second, double Share, double Size, double FirstSize, double SecondSize, double Abscissa, Point3D Point);
 
 /// <summary>The crease of a sweep where its closed spine starts and ends.</summary>
 /// <param name="Bend">The largest angle between the sweep's two directions along the spine, over the outline there, sampled

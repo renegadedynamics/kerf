@@ -92,19 +92,72 @@ internal static class SweepThroughChecks
         string size = s.Measure == SweepSize.Area ? "in area" : "across";
         string cause = why(worst);
         if (cause.Length == 0)
-            cause = " It runs smoothly through every section, so where their sizes change sharply it strays between their neighbors. Put sections between them, or loft them along the path with ModelLoftOptions.Centerline and LoftInterpolation.NoOvershoot.";
+            cause = Sharp;
         WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.SweepOvershoot,
-            $"{named} {does} between {Sections(worst)} to {Size(s.Size)} {size} at ({Number(s.Point.X)}, {Number(s.Point.Y)}, {Number(s.Point.Z)}), where they are {Size(s.FirstSize)} and {Size(s.SecondSize)}: {(s.Share * 100).ToString("G3", CultureInfo.InvariantCulture)}% {than} than either{(s.Measure == SweepSize.Area ? " (as the side of a square of its area)" : "")}.{cause}")
+            $"{named} {does} between {Sections(worst.First, worst.Second)} to {Size(s.Size)} {size} at ({Number(s.Point.X)}, {Number(s.Point.Y)}, {Number(s.Point.Z)}), where they are {Size(s.FirstSize)} and {Size(s.SecondSize)}: {(s.Share * 100).ToString("G3", CultureInfo.InvariantCulture)}% {than} than either{(s.Measure == SweepSize.Area ? " (as the side of a square of its area)" : "")}.{cause}")
             .WithValue("largest", s.Share).WithValue("size", s.Size).WithValue("first-size", s.FirstSize).WithValue("second-size", s.SecondSize)
             .WithValue("span", worst.First).WithValue("next", worst.Second).WithValue("at", s.Abscissa)
             .WithValue("x", s.Point.X).WithValue("y", s.Point.Y).WithValue("z", s.Point.Z).WithValue("threshold", limit(worst)));
+    }
 
-        static string Sections(SweepSpan span) => (span.First, span.Second) switch
+    private const string Sharp = " It runs smoothly through every section, so where their sizes change sharply it strays between their neighbors. Put sections between them, or loft them along the path with ModelLoftOptions.Centerline and LoftInterpolation.NoOvershoot.";
+
+    private static string Sections(int first, int second) => (first, second) switch
+    {
+        ( >= 0, >= 0) => $"sections {first + 1} and {second + 1}",
+        ( >= 0, _) => $"section {first + 1} and the path's closing point",
+        _ => $"the path's closing point and section {second + 1}",
+    };
+
+    /// <summary>
+    /// Whether the outline's sweep and each hole's, <paramref name="holes"/>, were measured to keep apart all along the path,
+    /// by more than the swept surfaces' fit <paramref name="tolerance"/> could close; and says where a wall between two of
+    /// them is thinner between two sections than at either. Refused where one goes through another, and round a closed path
+    /// where they can't be shown apart: nothing after would find that they cross.
+    /// </summary>
+    public static bool KeepApart(SweepMeasure outline, IReadOnlyList<SweepMeasure> holes, bool closed, double tolerance)
+    {
+        List<SweepThrough?> all = [outline.Through, .. holes.Select(h => h.Through)];
+        bool apart = true;
+        (SweepWall Wall, int A, int B)? thinnest = null;
+        for (int a = 0; a < all.Count; a++)
+            for (int b = a + 1; b < all.Count; b++)
+            {
+                var walls = all[a] is { } one && all[b] is { } other ? one.WallsTo(other).TryGetValue(out var found) ? found : null : null;
+                double least = walls is null ? 0 : 4 * tolerance + 10 * walls.OffPlane;
+                if (walls is null || !(walls.Least > least))
+                {
+                    apart = false;
+                    if (walls is not null && (closed || walls.Least < -least))
+                        throw Refused(walls.Least < -least
+                            ? $"{Between(a, b)} run into each other, by {Size(-walls.Least)} at"
+                            : $"{Between(a, b)} come within {Size(Math.Max(0, walls.Least))} of each other, too near to be shown apart, at", walls);
+                    if (closed)
+                        throw Refused($"{Between(a, b)} can't be compared along the path, as their sections don't stand at the same places, so they can't be shown to keep apart.", null);
+                }
+                foreach (var wall in walls?.Spans ?? [])
+                    if (wall.Share > Strays && (thinnest is null || wall.Share > thinnest.Value.Wall.Share))
+                        thinnest = (wall, a, b);
+            }
+
+        if (thinnest is var (thin, i, j))
+            WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.SweepOvershoot,
+                $"The sweep's wall between {Name(i)} and {Name(j)} thins between {Sections(thin.First, thin.Second)} to {Size(thin.Size)} at ({Number(thin.Point.X)}, {Number(thin.Point.Y)}, {Number(thin.Point.Z)}), where it is {Size(thin.FirstSize)} and {Size(thin.SecondSize)}: {(thin.Share * 100).ToString("G3", CultureInfo.InvariantCulture)}% thinner than either. Outline and holes are each carried by themselves, smoothly through every section, so a wall between two that change is not kept. Put sections between them.")
+                .WithValue("largest", thin.Share).WithValue("size", thin.Size).WithValue("first-size", thin.FirstSize).WithValue("second-size", thin.SecondSize)
+                .WithValue("span", thin.First).WithValue("next", thin.Second).WithValue("at", thin.Abscissa)
+                .WithValue("x", thin.Point.X).WithValue("y", thin.Point.Y).WithValue("z", thin.Point.Z).WithValue("threshold", Strays));
+        return apart;
+
+        static string Name(int k) => k == 0 ? "the outline" : $"hole {k}";
+        static string Between(int a, int b) => a == 0 ? $"The outline and hole {b}" : $"Holes {a} and {b}";
+
+        static ModelingException Refused(string what, SweepWalls? walls)
         {
-            ( >= 0, >= 0) => $"sections {span.First + 1} and {span.Second + 1}",
-            ( >= 0, _) => $"section {span.First + 1} and the path's closing point",
-            _ => $"the path's closing point and section {span.Second + 1}",
-        };
+            string where = walls is null ? "" : $" ({Number(walls.Point.X)}, {Number(walls.Point.Y)}, {Number(walls.Point.Z)}).";
+            var error = Diagnostic.Error(ConstructionDiagnostics.SweepFailed, $"{what}{where} The sweep blends the outline and the holes each by themselves. Put sections nearer each other, or keep the holes further from the outline and from one another.");
+            return Failures.Failed([walls is null ? error : error.WithValue("wall", walls.Least).WithValue("at", walls.Abscissa)
+                .WithValue("x", walls.Point.X).WithValue("y", walls.Point.Y).WithValue("z", walls.Point.Z)]);
+        }
     }
 
     /// <summary>Says a rail's frame leans the section off square to the path, and by how much.</summary>
@@ -137,22 +190,34 @@ internal static class SweepThroughChecks
                 throw Refusal(ModelingDiagnostics.SweepHolesDiffer,
                     $"The sweep's sections have different numbers of holes: section 1 has {holes[0].Count} and section {s + 1} {(sections[s].IsVertex() ? "is a point, with none" : $"has {holes[s].Count}")}. A sweep through several sections carries each hole through every one of them. Give each as many holes, or sweep the outlines and take the holes away after.",
                     [("section", s), ("holes", holes[s].Count), ("first-holes", holes[0].Count)], sections[0], sections[s]);
-        var places = n == 1 ? null : Places(sections, holes, path, kernel);
-        var chains = Enumerable.Range(0, n).Select(h => new List<Wire> { holes[0][h] }).ToList();
-        int[] at = [.. Enumerable.Range(0, n)];
-        for (int s = 0; s + 1 < sections.Count; s++)
+        if (n == 1)
+            return [[.. holes.Select(h => h[0])]];
+        var places = Places(sections, holes, path, kernel, out var order);
+        // Followed along the path, in which the sections needn't be given
+        var chains = Enumerable.Range(0, n).Select(_ => new Wire[sections.Count]).ToList();
+        int[] start = [.. Enumerable.Range(0, n)], at = start;
+        for (int k = 0; k < order.Count; k++)
         {
-            int[] match = places is null ? [0] : Matched(places[s], places[s + 1], s, sections);
+            int s = order[k];
             for (int h = 0; h < n; h++)
-            {
-                at[h] = match[at[h]];
-                chains[h].Add(holes[s + 1][at[h]]);
-            }
+                chains[h][s] = holes[s][at[h]];
+            if (k + 1 == order.Count && !path.IsClosed)
+                break;
+            // Round a closed path the sweep goes on from the last section to the first
+            int[] match = Matched(places[s], places[order[(k + 1) % order.Count]], s, order[(k + 1) % order.Count], sections);
+            at = [.. at.Select(h => match[h])];
         }
-        return chains;
+        if (path.IsClosed && Array.FindIndex(start, h => at[h] != h) is >= 0 and var moved)
+            throw Refusal(ModelingDiagnostics.SweepHolesAmbiguous,
+                $"Round the closed path, hole {moved + 1} of section {order[0] + 1} comes back in the place of hole {at[moved] + 1}, not its own: followed from section to section, the holes wind round one another, and a sweep through several sections can only join each hole to itself. Turn the sections so that each hole comes back to its own place.",
+                [("section", order[0]), ("hole", moved), ("place", at[moved])], sections[order[0]], sections[order[^1]]);
+        // In the first section's order, as they were given
+        if (order[0] != 0)
+            chains = [.. holes[0].Select(w => chains.First(c => c[0].IsSame(w)))];
+        return [.. chains.Select(c => c.ToList())];
     }
 
-    private static int[] Matched((double X, double Y)[] from, (double X, double Y)[] to, int s, IReadOnlyList<Shape> sections)
+    private static int[] Matched((double X, double Y)[] from, (double X, double Y)[] to, int s, int t, IReadOnlyList<Shape> sections)
     {
         int n = from.Length;
         double Between(int a, int b) => Math.Sqrt((from[a].X - to[b].X) * (from[a].X - to[b].X) + (from[a].Y - to[b].Y) * (from[a].Y - to[b].Y));
@@ -164,26 +229,32 @@ internal static class SweepThroughChecks
             double near = Between(h, best), next = Math.Min(Between(h, ahead[1]), Enumerable.Range(0, n).Where(i => i != h).Min(i => Between(i, best)));
             if (!(near <= HoleRatio * next))
                 throw Refusal(ModelingDiagnostics.SweepHolesAmbiguous,
-                    $"Hole {h + 1} of section {s + 1} can't be told from the others in section {s + 2}: carried along the path, it comes no nearer than {Number(next > 0 ? near / next : 1, "G3")} of the way to the next nearest, past {Number(HoleRatio)}. Turn the sections alike in the frame, put sections between them, or sweep the holes by themselves and take them away.",
-                    [("section", s), ("hole", h), ("ratio", next > 0 ? near / next : 1)], sections[s], sections[s + 1]);
+                    $"Hole {h + 1} of section {s + 1} can't be told from the others in section {t + 1}: carried along the path, {(near <= next ? $"it lies {Number(near / next, "G3")} times as far from the nearest there as from the next, past {Number(HoleRatio)}" : "it lies nearer another hole's place")}. Holes are placed from their outline's middle and in its size, so an outline that grows to one side moves them. Turn the sections alike in the frame, put sections between them, or sweep the holes by themselves and take them away.",
+                    [("section", s), ("hole", h), ("ratio", next > 0 ? near / next : 1)], sections[s], sections[t]);
             match[h] = best;
         }
         return match;
     }
 
-    // Each hole's middle in the frame carrying its section, from the outline's middle, in sizes of the outline
-    private static List<(double X, double Y)[]> Places(IReadOnlyList<Shape> sections, List<IReadOnlyList<Wire>> holes, Wire path, SweepOptions kernel)
+    // Each hole's middle in the frame carrying its section, from the outline's middle, in sizes of the outline; and the
+    // sections in order along the path
+    private static List<(double X, double Y)[]> Places(IReadOnlyList<Shape> sections, List<IReadOnlyList<Wire>> holes, Wire path, SweepOptions kernel,
+                                                       out List<int> order)
     {
+        var along = new List<int>();
         var frames = Failures.Get(Sweeps.PathFrames(path, kernel), () => "the path's frames").Edges.SelectMany(e => e).ToList();
         var places = new List<(double X, double Y)[]>();
         for (int s = 0; s < sections.Count; s++)
         {
             var outer = ((Face)sections[s]).OuterWire().ValueOrFailure();
             var middle = Middle(outer);
-            var frame = frames.MinBy(f => f.Point.DistanceTo(middle));
+            int nearest = Enumerable.Range(0, frames.Count).MinBy(i => frames[i].Point.DistanceTo(middle));
+            along.Add(nearest);
+            var frame = frames[nearest];
             double size = Math.Sqrt(Failures.Get(ShapeFactory.FromWire(outer), () => "a section's outline").Area);
             places.Add([.. holes[s].Select(h => Middle(h) - middle).Select(d => (d.Dot(frame.Normal) / size, d.Dot(frame.Binormal) / size))]);
         }
+        order = [.. Enumerable.Range(0, sections.Count).OrderBy(s => along[s])];
         return places;
     }
 

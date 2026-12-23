@@ -125,6 +125,7 @@ internal static class SweepBetween
         return new SweepThrough(before, after, spans.MoveToImmutable(), Angle.FromRadians(lean), Origin(location, leanAt))
         {
             Crease = closed ? Crease(location, surface, across, places[0], places[^1], length) : null,
+            Carried = new SweepCarried(surface, [.. places], given, location, square, length),
         };
     }
 
@@ -164,11 +165,11 @@ internal static class SweepBetween
         Vector3D Turned(Vector3D v) => Column(frame, 1) * v.X + Column(frame, 2) * v.Y + Column(frame, 3) * v.Z;
     }
 
-    private static (double Value, double At) Golden(Func<double, double> f, double a, double b)
+    internal static (double Value, double At) Golden(Func<double, double> f, double a, double b, int steps = GoldenSteps)
     {
         double ratio = (Math.Sqrt(5) - 1) / 2;
         double c = b - ratio * (b - a), d = a + ratio * (b - a), fc = f(c), fd = f(d);
-        for (int i = 0; i < GoldenSteps; i++)
+        for (int i = 0; i < steps; i++)
         {
             if (fc > fd)
             {
@@ -188,7 +189,7 @@ internal static class SweepBetween
     }
 
     // The parameters across the sections: every knot, and points between, so that no span is passed over
-    private static double[] Samples(BSplineSurface surface)
+    internal static double[] Samples(BSplineSurface surface)
     {
         double[] knots = [.. surface.UKnots];
         int each = surface.UDegree < 2 ? 1 : Math.Max(Across, (LeastAcross + knots.Length - 2) / (knots.Length - 1));
@@ -204,7 +205,7 @@ internal static class SweepBetween
         return [.. samples];
     }
 
-    private static Vector3D LocalTangent(LocationLaw location, double abscissa)
+    internal static Vector3D LocalTangent(LocationLaw location, double abscissa)
     {
         double u = 0;
         location.Parameter(abscissa, out int index, ref u);
@@ -218,7 +219,7 @@ internal static class SweepBetween
         return new Vector3D(tangent.Dot(Column(frame, 1)), tangent.Dot(Column(frame, 2)), tangent.Dot(Column(frame, 3)));
     }
 
-    private static Point3D Origin(LocationLaw location, double abscissa)
+    internal static Point3D Origin(LocationLaw location, double abscissa)
     {
         double u = 0;
         location.Parameter(abscissa, out int index, ref u);

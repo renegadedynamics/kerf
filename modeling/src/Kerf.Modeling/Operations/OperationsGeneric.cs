@@ -1746,12 +1746,20 @@ public static partial class Operations
         SweepMeasure Of(IReadOnlyList<Shape> wires) => Failures.Get(Sweeps.Measure(wires, path, kernel), () => "sweep");
         List<Shape> outlines = [.. sections.Select(s => s.IsVertex() ? s : ((Face)s).OuterWire().ValueOrFailure())];
         var chains = SweepThroughChecks.HoleChains(sections, path, kernel);
-        SweepThroughChecks.Say(measure ?? Of(outlines), options);
-        for (int h = 0; h < chains.Count; h++)
-            SweepThroughChecks.Say(Of([.. chains[h].Select(w => (Shape)w)]), options, $"hole {h + 1}");
-        var outer = SolidExtensions.SweepMultiCore(outlines, path, kernel, up);
-        return chains.Count == 0 ? outer
-            : SolidExtensions.WithHoles(outer, [.. chains.Select(c => SolidExtensions.SweepMultiCore(c.Select(w => (Shape)w), path, kernel, up))], path);
+        measure ??= Of(outlines);
+        SweepThroughChecks.Say(measure, options);
+        var holes = chains.Select(c => Of([.. c.Select(w => (Shape)w)])).ToList();
+        for (int h = 0; h < holes.Count; h++)
+            SweepThroughChecks.Say(holes[h], options, $"hole {h + 1}");
+        if (chains.Count == 0)
+            return SolidExtensions.SweepMultiCore(outlines, path, kernel, up).Shape;
+        // Refused here where the holes run into each other or out through the side, before anything is built
+        bool apart = SweepThroughChecks.KeepApart(measure, holes, path.IsClosed, kernel.Tolerance);
+        // The section the sweep starts at, whose edges its start is bounded by; -1 for one made where a closed path closes
+        int first = measure.Through is { Spans: [var span, ..] } ? span.First : -1;
+        return SolidExtensions.WithHoles([.. chains.Prepend([.. outlines.OfType<Shape>().Where(o => o.IsWire()).Select(o => (Wire)o)])
+                                             .Select(c => (SolidExtensions.SweepMultiCore(c.Select(w => (Shape)w), path, kernel, up), first < 0 ? null : (Wire?)c[first]))],
+                                         path, apart);
     }
 
     // The first corner the report has where either edge meeting it is curved, or null

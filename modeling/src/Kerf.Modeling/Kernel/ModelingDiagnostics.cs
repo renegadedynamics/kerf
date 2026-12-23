@@ -86,7 +86,9 @@ public static class ModelingDiagnostics
     /// <c>size</c>, <c>first-size</c> and <c>second-size</c> (the width, or the area, there and at the two sections),
     /// <c>span</c> and <c>next</c> (the two sections, from 0; -1 for one made where a closed path closes), <c>at</c> (the
     /// distance along the path), the point and <c>threshold</c>. Measured on the surface the sweep carries, sampled between
-    /// every two of its knots with each peak refined, not proved (kernel decision 83203).
+    /// every two of its knots with each peak refined, not proved (kernel decision 83203). Said too of the wall between the outline and a hole, or two
+    /// holes, thinner by more than 5% between two sections than at either, <c>size</c> and the rest then the wall's (kernel
+    /// decision 83205).
     /// </summary>
     public static DiagnosticCode SweepOvershoot { get; } = new("modeling.sweep-overshoot");
 
@@ -115,7 +117,8 @@ public static class ModelingDiagnostics
     /// The holes of a sweep's sections can't be told apart from one section to the next: carried by the sweep's frame, a hole
     /// must lie at most half as far from its partner as from the next nearest, both ways:
     /// <c>modeling.sweep-holes-ambiguous</c>, its values <c>section</c> (the first of the two, from 0), <c>hole</c> (from 0)
-    /// and <c>ratio</c>, the two sections its shapes (kernel decision 83205).
+    /// and <c>ratio</c>, the two sections its shapes. Or, round a closed path, a hole followed through every section comes
+    /// back in another's place, with <c>section</c>, <c>hole</c> and <c>place</c> (kernel decision 83205).
     /// </summary>
     public static DiagnosticCode SweepHolesAmbiguous { get; } = new("modeling.sweep-holes-ambiguous");
 

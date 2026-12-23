@@ -167,6 +167,96 @@ public class SweepIssuesTests
         Assert.Equal("modeling.sweep-holes-ambiguous", Through([Up(0, four), Up(30, four, 45)]).Error?.Code.Value);
     }
 
+    private static readonly CenterArc Round = new(P(0, 0, 0), 30, Angle.FromDegrees(0), Angle.FromDegrees(360));
+
+    private static Sketch On(IShape1D path, double t, Sketch sketch, double turn = 0) =>
+        (Sketch)(path.PlacementAt(t) * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(turn)) * sketch);
+
+    // Review 1, H1: the shells crossed, and their volumes added up all the same
+    [Theory]
+    [InlineData(1.5)]
+    [InlineData(1.25)]
+    public void Holes_that_run_into_each_other_between_sections_are_refused(double near)
+    {
+        double[] places = [3.35, 3.35, near, near, 3.35, 3.35];
+        Sketch Two(double x) => Disc(8) - Disc(1.2, x) - Disc(1.2, -x);
+        foreach (var swept in new[] { Through(places.Select((x, i) => (IShape)On(Round, i / 6.0, Two(x))), path: Round),
+                                      Through(places.Select((x, i) => (IShape)Up(6 * i, Two(x)))) })
+        {
+            Assert.Equal("construction.sweep-failed", swept.Error?.Code.Value);
+            Assert.Contains("Holes 1 and 2 run into each other", swept.Error!.Message, StringComparison.Ordinal);
+            Assert.True(Value(swept.Error, "wall") < -0.03);
+        }
+    }
+
+    [Fact]
+    public void Holes_that_come_near_round_a_closed_path_and_keep_apart_are_kept()
+    {
+        double[] places = [3.35, 3.35, 2, 2, 3.35, 3.35];
+        var swept = Through(places.Select((x, i) => (IShape)On(Round, i / 6.0, Disc(8) - Disc(1.2, x) - Disc(1.2, -x))), path: Round);
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        Assert.Equal(2 * Math.PI * 30 * Math.PI * (64 - 2 * 1.44), swept.Value.Shape.Volume, 0.1);
+        Assert.Contains(swept.Diagnostics, d => d.Code.Value == "modeling.sweep-overshoot" && d.Message.Contains("wall between hole 1 and hole 2", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_hole_out_through_the_side_round_a_closed_path_is_refused()
+    {
+        double[] radii = [1, 1, 4.35, 4.35, 1, 1];
+        var swept = Through(radii.Select((r, i) => (IShape)On(Round, i / 6.0, Ring(5, r))), path: Round);
+        Assert.Equal("construction.sweep-failed", swept.Error?.Code.Value);
+        Assert.Contains("The outline and hole 1", swept.Error!.Message, StringComparison.Ordinal);
+        // 5.0076 from the middle, by the reviewer's reading of the solid
+        Assert.Equal(-0.0076, Value(swept.Error, "wall"), 2e-3);
+    }
+
+    // Review 1, H2: turned by 180° in all, each hole comes to the other's place, and was swept back through the middle
+    [Theory]
+    [InlineData(4)]
+    [InlineData(6)]
+    public void Holes_that_wind_round_a_closed_path_are_refused(int count)
+    {
+        var two = Disc(8) - Disc(1.2, 3) - Disc(1.2, -3);
+        var half = Through(Enumerable.Range(0, count).Select(i => (IShape)On(Round, i / (double)count, two, 180.0 * i / count)), path: Round);
+        Assert.Equal("modeling.sweep-holes-ambiguous", half.Error?.Code.Value);
+        Assert.Contains("comes back in the place of hole 2", half.Error!.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Holes_are_followed_along_the_path_not_in_the_order_given()
+    {
+        // Once right round, so each comes back to its own place; given out of order
+        var two = Disc(8) - Disc(1.2, 3) - Disc(1.2, -3);
+        int[] order = [3, 0, 7, 5, 1, 6, 2, 4];
+        var whole = Through(order.Select(i => (IShape)On(Round, i / 8.0, two, 45.0 * i)), path: Round);
+        Assert.True(whole.IsSuccess, whole.Error?.Message);
+        Assert.Equal(2 * Math.PI * 30 * Math.PI * (64 - 2 * 1.44), whole.Value.Shape.Volume, 0.001 * whole.Value.Shape.Volume);
+    }
+
+    [Fact]
+    public void A_tube_whose_wall_thins_between_sections_says_so()
+    {
+        double[] holes = [4.7, 4.7, 4.9, 4.9, 4.7];
+        var swept = Spaced(null, [.. holes.Select(h => Ring(5, h))]);
+        var said = Only(swept, "modeling.sweep-overshoot");
+        Assert.Equal(5 - Math.Sqrt(25 - AreaAt(swept, Value(said, "at")) / Math.PI), Value(said, "size"), 1e-5);
+        Assert.Equal(0.0656, Value(said, "size"), 1e-4);
+        Assert.Equal(0.1, Value(said, "first-size"), 1e-6);
+        Assert.Contains("hole 1", said.Message, StringComparison.Ordinal);
+    }
+
+    // The walls bound the solid as the sweeps made them, with the holes' ends in its caps
+    [Fact]
+    public void Holes_that_keep_apart_need_no_cut()
+    {
+        Sketch Plate(double size, double r) => (Sketch)new Rectangle(size, size) - Disc(r, 5, 5) - Disc(r, -5, 5) - Disc(r, -5, -5) - Disc(r, 5, -5);
+        var swept = Spaced(null, Plate(20, 2), Plate(22, 1.5));
+        Quiet(swept);
+        Assert.Equal(10, swept.Value.Shape.Faces().Count);
+        Assert.True(swept.Value.Shape.IsValid);
+        Assert.Equal(30 / 3.0 * (400 + 440 + 484) - 4 * Cone(2, 1.5, 30), swept.Value.Shape.Volume, 1e-5);
+    }
+
     // ---- 116: past the first and last sections ----
 
     [Fact]
