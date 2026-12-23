@@ -22,7 +22,7 @@
 - **A thick solid's failure says which offset faces were left without a boundary** (decision 99603): how many, whether
   faces' offsets or round joins, and where the first is; value `faces-without-loops`.
 - **The arc join's pipes are fitted to the offset's tolerance where it is tighter than OCCT's 1e-4** (decision 97811).
-- **Known fault, not new, and silent: walls that don't fit a gap can pass through each other, or through themselves.** An
-  example: a pocket 1.5 below the top of a box, hollowed by 1 on both sides of that gap.
+- **Known fault, not new, and silent: walls that don't fit a gap can pass through each other, or through themselves.**
+  Two walls that grow into a gap too narrow for both can do so.
 - **Known fault, not new, and silent:** offsetting a sweep whose path comes to rest in its middle can leave edges further
   from their faces than their tolerance says (0.1 off at a distance of 0.05).

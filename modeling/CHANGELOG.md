@@ -3,6 +3,176 @@
 All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET packages). Versions follow [SemVer](https://semver.org); before
 1.0 a minor version may break the API.
 
+## 0.13.0
+
+0.13.0 is about knowing how far to trust a result. Tolerances follow one rule you can read and set, reports say whether
+a figure is exact, proved or only measured, and every shape carries how sure it is. There are four new ways to make
+surfaces and curves between parts: `NetworkSurface`, curvature-continuous `Patch`, `BridgeCurve`, and curves projected
+onto faces or found where faces meet. Many results that came back as a success while wrong are now right, or fail, or
+warn: sweeps through several sections, mirrored parts, sketch offsets, shells and STEP files among them. Kerf no longer
+stops anything because of the time it has taken.
+
+To upgrade, rebuild, and fix what no longer compiles. Then read "Results that change": the shape of a `Spline` with a
+tangent, parts mirrored by a placement and sweeps with `Multisection` change with no error. Last, read "Known faults":
+several are silent. The kernel's changes reach this package too: see the kernel's CHANGELOG. Each entry under "In
+detail" names its decision.
+
+### Breaking changes
+
+These don't compile:
+
+- **`BlendCurve` is `BridgeCurve`**, made between two `BridgeEnd`s, each with its own continuity.
+- **Report figures are `Figure`s, not `double`s:** read `.Value`, and `.Basis` for how sure it is. They are the
+  deviations in `PatchReport`, `PatchEdgeReport` and the loft's report (pairing, rails, centerline, ends,
+  `Overshoot.Largest`). `PatchReport.AppliedTolerance` is an `AppliedTolerance`: read `.Value`.
+- **Time limits are gone:** `ModelLoftOptions.TimeLimit`, `PatchOptions.Timeout` and the code
+  `modeling.patch-timed-out`. Wrap the call in `using (Cancellation.Within(TimeSpan.FromSeconds(20)))`; past it,
+  `TimeLimitExceededException` is thrown. A loft that spends its counted budget says `work` and `work-limit` where it
+  said `time-limit`.
+- **`Sew(faces, mergeCoplanar: true)`** is `Sew(faces, new SheetOptions { MergeCoplanar = true })`.
+
+These compile, or need only a rebuild, and behave differently:
+
+- **Tolerances left out are null, not a number:** `PatchOptions.Tolerance` and the `tolerance` of the queries,
+  `Hollow`, `ToSplines` and `FindMaximumFilletRadius` are `double?`. Reading one back gives null.
+- **A tolerance you give is used as given.** `Patch` capped it at 1e-5 of the loop's size before.
+- **A loft of two circles on one axis has one side face**, not two, and so has a `Straight` loft through more. A
+  symmetric `Extrude` numbers its faces in another order. Models that keep a face's or an edge's number need making
+  again.
+
+### Results that change
+
+- **A `Spline` with a tangent that has no `Weight`** has another shape, usually by a percent or two in length, and by
+  up to a third. It used to change shape when it was turned. To keep the old one, give the tangent the `Weight`
+  `Derivative(t, 1).Magnitude` read from the old curve at that point.
+- **A part mirrored by `Moved`, `Located` or `placement * shape`** has a positive volume. Remove any `Reversed()` or
+  `Math.Abs` that worked round the negative one: a `Reversed()` left in now turns the part inside out, with nothing
+  said. Most mirrored sketches extrude the other way, and `Placement` no longer holds the mirror. "In detail" lists
+  each case.
+- **A `Sweep` with `Multisection`** keeps its sections' holes, which it filled in: two tubes gave a solid bar. Some
+  sections with holes are now refused. Through several discs along a turning rail it is no longer thinner between them
+  (2251 for a cylinder of 2356).
+- **`Volume`, `Center` and the moments of a solid whose openings face each other**, a pipe without its ends, fail,
+  where they gave a figure that meant nothing.
+- **A loft to a point runs through its rail** wherever the rail leaves the section; it could miss by 2.9 mm, and report
+  0.
+- **`Offset` of a sketch** keeps every side and closes every corner whatever order its edges come in, or is refused.
+- **`Edge.Reversed(true)`** of an edge already reversed now runs the other way from the edge it was given.
+- **`TangentAt` where a curve comes to a stop** gives the direction it comes to there, not one made of rounding.
+- **`FillOutline` with a closed curve given twice** makes one disc, not a disc of twice the area.
+- **Default tolerances are smaller for most fillets, sweeps and shells, and larger for patches over 10 mm**, so volumes
+  move in their last places and some results have more poles. The table is in the guide's tolerance section.
+- **Edges state larger tolerances** where the old ones were too small, mostly on imported STEP models.
+- **`new Text` with a missing font file** throws `ModelingException`, not `FileNotFoundException`; `Offset` with
+  `JoinKind.Tangent` and `Extrude` along the profile's own X direction fail as results, where they threw.
+- **`ImportGltf` counts a shared mesh each time it is placed** against `ReadLimits.MaxTriangles`, so a file may now
+  pass it.
+- **`ExportStep` keeps points nested in a compound:** the file reads back as an `Assembly`, where it was a `Sketch` or
+  a `Curve` without them.
+- **A 2D `Chamfer` leaves a circle's one vertex alone**, as `Fillet` does.
+
+### New
+
+- **`NetworkSurface`**: one face through a grid of crossing curves, exact by default, checked for folds, and tangent or
+  curvature continuous to its neighbors where asked.
+- **`PatchOptions.CurvatureTo`**: a patch that bends as the faces round it do.
+- **`BridgeCurve`**: a curve joining two others, tangent or curvature continuous at each end, on their faces if asked.
+- **`ProjectedCurve` and `SectionCurve`**: a curve projected onto faces, where two faces meet, and
+  `SectionCurve.FromViews`, the 3D curve seen as one curve from above and another from the side.
+- **Tolerances:** `ModelingTolerances` and `ToleranceRule`, one rule per kind of operation, set for a block with
+  `ModelingTolerances.Use`; a `Tolerance` on fillets, sweeps, lofts, offsets and thicken; `AppliedTolerance`, what was
+  used and why; the warning `modeling.tolerance-large`.
+- **How sure a result is:** `shape.Assurance` on everything, `shape.Verify()` to measure or prove its edges, and
+  `AssuranceOptions.Require` to refuse less than you ask for.
+- **Sewing:** `Operations.Openings`, the holes left in a set of faces, each ready to `Patch`;
+  `Operations.TangentChain`, the smooth run of edges through a picked one; `Sew` for faces of any surface; tolerances
+  for `Enclose` and `Sew`.
+- **`OffsetFaces`**: some of a solid's faces moved along their normals.
+- **`ChamferMode.RollingBall`**: a chamfer given by a ball's radius.
+- **Warnings where nothing was said:** sweeps that tilt, turn over, swell, crease or run past their sections
+  (`modeling.sweep-…`), a ring loft that twists back, corners `Thicken` doesn't join, offset text that grows into
+  itself, `ConnectEdges` given a branch, a `Polyline` that crosses itself, and open surfaces written to STL or 3MF.
+
+### Fixed
+
+Each of these gave a wrong result with nothing said, unless it says otherwise.
+
+- **`Section` and `Project`** could lose part of the shape where the plane's origin was far from it.
+- **A sketch `Fillet`** could fill in a hole; a 3D one could remove a boss whose foot's round touched a pocket's.
+- **Lofts and sweeps that cross themselves**, or pass through their own end caps, could build, depending on their size
+  and place. Those we know of are refused, but for the known faults below. Thin sweeps wrongly refused as crossing
+  build.
+- **Shells** that came back as the part itself, inside out or many times too thick are right or refused, and many
+  refused because of a part's size or place now build.
+- **STEP:** a cut ball could come back as the rest of the ball, and a closed rational loft as another solid.
+- **Distances** to curved faces, and to faces with a corner inside, could be too long; `IsInside` could be wrong near a
+  cleaned loft's faces, or take seconds.
+- **Lengths and positions** on splines whose knots crowd together, or past a periodic spline's end.
+- **A patch asked tangent** could state it was within 5.5e-7 of an edge with a narrow tooth it missed by 1.3e-3.
+- **`Subtract` could run without end, deaf to cancellation**, on a small hole through a thin ring's rounded rim.
+
+### Performance
+
+- Faster: a symmetric `Extrude` (about 12 times), `FillOutline` (2 times), a box cut from a loft of two circles (5
+  times), and Booleans on lofts and sweeps through circles or ellipses.
+- Slower: thin sweeps along a closed spline (a median 1.28 times, for the check that they don't cross themselves);
+  four-sided patches asked tangent (about 1 s, from under 0.5 s); splines of degree 5 and up, whose lengths and
+  distances are now taken on every span (whole operations 2 to 4 times, the worst single measures far more); mirrored
+  copies, each of which now copies its geometry.
+
+### Known faults
+
+Silent: the result is wrong, `IsValid` is true and nothing is said. All but the last part of the STEP entry were so in
+0.12.1 too.
+
+- **`Thicken`, `Hollow` and `Offset` can make walls that pass through each other** where two walls grow into a gap too
+  narrow for both. One report's lofted wall, thickened by 3, passed through itself in 17 places. Most such parts come
+  out right or are refused, so keep every gap wider than the two walls that grow into it.
+- **A fillet or chamfer can remove a small boss or pin** that stands where the round goes. A box 20 x 15 x 10 with an
+  upright edge rounded by 5, and then its top's edges by 3, loses a pin of radius 0.2 standing 1 in from the top's
+  edge, with no warning. Add the pin after the fillet.
+- **Offsetting a swept part** can leave edges further from their faces than they say (0.1 off for an offset of 0.05),
+  where the path comes to rest in its middle, as a spline with a doubled control point does.
+- **A sweep round a hairpin can pass through itself** where its section has corners and is turned a hair (1e-5 rad) out
+  of square to the path. So can a sweep whose side folds through itself without reaching an end.
+- **A loft whose parts run beside each other can overlap a little:** by up to 2.9e-3 for a `Straight` one along a
+  hairpin 20 long with legs 2 apart, and by up to 2.9e-2 for a smooth one that touches along a corner of its section.
+- **`Patch` can fold, or pass through itself**, across a loop that turns back on itself. One report also has a patch's
+  area jump from 296 to 524 mm² as its loop turns past 210°; we haven't reproduced that one. Compare the patch's area
+  with what you expect.
+- **`Offset` of a sketch, inwards, can lose a piece.** A plate with a C cut out of it, offset by more than half the
+  width of the C's mouth, loses what is inside the C.
+- **`Offset` of a sketch with `JoinKind.Intersection`** can be wrong at a corner of two arcs whose circles, carried on,
+  don't meet: there is no sharp corner to make. It can be off by a good part of the distance, or lose most of a small
+  region. Use `JoinKind.Arc`.
+- **`Project` of a face that crosses the workplane** gives only the part on one side: a 10 by 6 rectangle leaning 45°
+  through it gives 21.2 mm² of 42.4. Move the workplane clear of the face.
+- **STEP files from other systems in which a closed surface has no seam edge** are often read wrong, mostly stretched
+  spheres and turned parts. `ImportStep` drops the color of a part made of several solids. New in 0.13.0: a turned
+  rod's tip whose boundary the file writes backwards is read wrong (633.5 for 632.4), where 0.12.1 read it right.
+- **`Fix`** gives some valid cut tori the wrong volume.
+- **A cut by a very thin cylinder**, of radius about 2e-5 to 3e-4 mm, through a torus or a spline face can be wrong or
+  missing.
+- **A mesh can stray past the deflection asked for beside a corner of a curved face:** 0.32 for 0.2 in one case.
+
+Wrong, with something to see:
+
+- **A Boolean of an ellipsoid and a ball** can leave the cut out. `Ellipsoid(6, 6.6, 5.4)` less a ball of 1.3 at its
+  side gives 886.53 for 891.38 when the ball is at 190°, and is right at 150°. The only sign is the warning
+  `boolean.not-splittable-edge`.
+- **A solid built from faces that holds one face twice** counts it twice: a cylinder of 502.65 with its side given
+  twice has a `Volume` of 837.76. Its `IsValid` is false. `Enclose` names a face given twice.
+- **Offset text whose letters grow into each other** has an area up to 6% too large: `modeling.offset-faces-overlap`.
+
+Refused or slow, though the result exists:
+
+- **A `Multisection` sweep of sections with holes along a very irregular path**, such as a spline through random
+  points, takes 15 s to 3 minutes, or is refused.
+- **Some `Multisection` sweeps are refused as too tight** for their largest section, though it stands clear of the
+  tight bend.
+- **Rounds that just touch**, as those of a pocket's floor and of a boss's foot, are refused.
+- **A cylinder with a flat along it, a D-shaped shaft, can't be hollowed** by 1 at a radius of 11.
+
 ## 0.12.1
 
 0.12.1 is 0.12.0 with fixes to two false refusals a user hit, each a failure where the result was right: a cut by tools

@@ -13,6 +13,6 @@
 - **`Hollow`, and `Offset` with openings, of a solid whose side is one closed B-spline face with a seam** (from files,
   mostly) failed "The thick solid isn't valid: Intersecting wires", and now shells as the same shape cut in two does
   (kernel decision 95501).
-- **Known fault, not new, and silent: walls that don't fit a gap can pass through each other, or through themselves.** An
-  example: a pocket 1.5 below the top of a box, hollowed or thickened by 1 on both sides of that gap. Check that every gap
-  and inside radius is wider than the walls that grow into it.
+- **Known fault, not new, and silent: walls that don't fit a gap can pass through each other, or through themselves.**
+  Two walls that grow into a gap too narrow for both can do so. Check that every gap and inside radius is wider than the
+  walls that grow into it.

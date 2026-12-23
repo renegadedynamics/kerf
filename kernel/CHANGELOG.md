@@ -3,6 +3,115 @@
 All notable changes to the Kerf.Kernel packages (until 0.2.0 the OCCT.NET packages). Versions follow [SemVer](https://semver.org); before 1.0 a minor
 version may break the API.
 
+## 0.13.0
+
+0.13.0 makes the kernel say what it knows. Edges state the distance they really lie from their faces, figures say
+whether they are proved or only measured, and an edge's distance and a surface's folds can be proved. Many results that
+were wrong and said nothing are now right or fail: lofts and sweeps that cross themselves, shells, Booleans of a ball
+and a cylinder, distances, mirrored solids and STEP files among them. Nothing is stopped by the clock any more.
+
+To upgrade, rebuild; the only removals are `ChamferOptions.Timeout` and `FilletDiagnostics.TimedOut`. Expect volumes to
+move in their last places where a part has fitted rounds or sweeps. Then read "Known faults": several are silent. Each
+entry under "In detail" names its decision.
+
+### Breaking changes
+
+- **`ChamferOptions.Timeout` is gone**, and `fillet.timed-out` is `fillet.work-limit-reached`
+  (`FilletDiagnostics.WorkLimitReached`): the work is counted, not timed, and `ChamferOptions.WorkLimitScale` raises
+  the limit. To bound the time, use `Cancellation.Within`, which throws `TimeLimitExceededException`.
+- **`ChamferMode` has a fourth value, `RollingBall`:** a `switch` over it needs the case.
+- **Classifying a point** that is NaN, infinite or past 2e100, or with a NaN tolerance, throws an argument exception
+  for every kind of shape.
+
+### Results that change
+
+- **Fillets, sweeps and helices are fitted to 1e-5 by default**, from 1e-4, and swept faces state the tolerance their
+  fit reached, not 1e-7.
+- **Edges made by Booleans, sweeps, healing and STEP reading state larger tolerances** where the old ones were less
+  than the distance measured. STEP reads say so with `exchange.tolerance-raised`.
+- **`Moved` and `Located` with a placement that mirrors** give a sound solid of positive volume, its faces mirrored and
+  its geometry its own. Remove any `Reversed()` that worked round the old one. BREP and STEP files that place parts by
+  a mirror read so too.
+- **A solid whose openings face each other**, a pipe without its ends, has no volume, center or moments: measuring it
+  fails.
+- **A Boolean made again another way** is kept only where a second Boolean agrees with it, so some that passed while
+  wrong now fail (`boolean.solid-builder-failed`), and those made again take about 1.5 times as long.
+- **`Shell.FromSurface` with bounds on a periodic surface** is the piece asked for; bounds wider than a period are
+  refused.
+- **`ReadLimits.MaxTriangles`** counts a glTF mesh at every place it stands.
+- **`Step.Write`** keeps a point nested in a compound with a face or a curve.
+
+### New
+
+- **Figures with their basis:** `Figure` and `FigureBasis` (exact, proved, measured, at least, estimate).
+- **`EdgeFigures.Of`:** an edge's distance from its faces, proved where it can be and measured where not.
+- **`Surfaces.Folds`:** a proof that a face neither folds nor crosses itself, or where it does.
+- **`Surfaces.Gordon`:** the surface through a network of curves. Kerf.Modeling's `NetworkSurface` checks more.
+- **`BooleanOperations.SectionCurves`:** where two faces meet, as curves and points, without building a shape.
+- **`OffsetFaces`:** some of a solid's faces moved along their normals, the rounds beside them kept.
+- **`ChamferMode.RollingBall`:** a chamfer by the radius of a ball rolled along the edge. More chamfers and fillets
+  past a face's end, or over a notch, are built where they were refused.
+- **`Cancellation.Within(TimeSpan)`**, and cancellation heard inside classification, proofs and the solid builder.
+- **Sweeps:** `SweepOptions.TurnCircles`; `SweepMeasure.Through` and `RailPass`, what a sweep does between and past its
+  sections.
+- **`HealingOperations.RaiseTolerances`**, and `ChamferOptions.Tolerance`.
+- **Warnings:** `exchange.solid-not-closed`, `exchange.surface-not-closed`, `exchange.curve-off-edge`,
+  `exchange.curve-on-face-missing`, `exchange.tolerance-understated`; the note `offset.scaled`.
+
+### Fixed
+
+Each of these was wrong with nothing said, unless it says otherwise.
+
+- **Lofts and sweeps** that cross themselves or pass through their own caps, depending on size and place, are refused,
+  but for the known faults below; sweeps wrongly refused as crossing build. A sweep whose section just reaches a bend's
+  center builds.
+- **Booleans:** a ball and a cylinder or cone passing near the ball's pole, a ball resting on a cylinder, faces the
+  solid builder dropped, and a vertex's tolerance that a parallel run could leave too small.
+- **Shells and offsets** that came back as the input, inside out or many times too thick are right or refused; one that
+  fails is tried again scaled, so many small and large parts now build. Planar offsets keep every side.
+- **Distances** from points and curves to B-spline and offset faces, and to trimmed faces, could be too long.
+- **Classifying a point** near a cleaned loft's faces could give the wrong side, or take seconds.
+- **Lengths** on B-splines with crowded knots, of high degree, or over a range outside the period.
+- **STEP:** cut balls, closed rational surfaces and a point in a compound came back as another shape.
+- **Far from the origin**, intersections with planes, cylinders, cones and spheres lost accuracy, and fillets failed.
+- **`FindMeetings`** gave a crossing at a closed edge's start half-way round, and could take two crossings for one.
+- **A fillet** could lose a boss where two rounds touch; it is refused.
+- **A cut that never ended and couldn't be cancelled**, and two exceptions from deep in fillets and sweeps.
+
+### Performance
+
+- Faster: edges against rational B-spline faces (640 ms to 15 ms for a box and a loft through ellipses), fillets with
+  three-edge corners, and Booleans on parts of many faces.
+- Slower: thin sweeps along a closed spline (a median 1.28 times); measuring splines of degree 5 and up, now taken on
+  every span; the distance to a moved closed spline (up to 3.7 times, 0.1 ms); the volume of a solid never sewn.
+
+### Known faults
+
+Silent. All but the rod tips were so in 0.12.1 too.
+
+- **`Sweeps.Loft` between two circles whose seams are turned** is thinner between them: two discs of radius 5, 30
+  apart, with seams 30° apart, give 2250.97 for a cylinder of 2356.19. Turn the seams together, or use Kerf.Modeling's
+  `Loft`, which is right.
+- **Shells and thick solids can have walls that pass through each other** where two walls grow into a gap too narrow
+  for both, as a pocket's sharp ridge 1.5 below the top of a rounded box, hollowed by 1.
+- **A fillet or chamfer can remove a small boss or pin** that stands where the round goes.
+- **Offsetting a swept part** can leave edges further from their faces than their tolerance says.
+- **Lofts and sweeps along a hairpin** can pass through themselves by a little ("In detail" gives the figures).
+- **A planar offset inwards can lose a piece** that a hole closes round, and one with mitered corners can be wrong
+  where two arcs' circles don't meet.
+- **STEP files in which a closed surface has no seam edge** are often read wrong, mostly ellipsoids and turned parts,
+  and so are rod tips whose boundary loop runs backwards (633.5 for 632.4 in one case, read right by 0.12.1).
+- **`Fix`** gives some valid cut tori the wrong volume.
+- **A cut by a very thin cylinder**, of radius about 2e-5 to 3e-4, through a torus or a B-spline face can be wrong or
+  missing.
+- **A mesh can stray past the deflection asked for beside a corner of a curved face:** 0.32 for 0.2 in one case.
+
+Wrong, with something to see:
+
+- **A Boolean of an ellipsoid and a ball** can leave the cut out (886.53 for 891.38 in one case), with only the warning
+  `boolean.not-splittable-edge`.
+- **A solid never sewn that holds one face twice** counts it twice in its volume (837.76 for 502.65); it isn't valid.
+
 ## 0.12.1
 
 0.12.1 is 0.12.0 with fixes to two false refusals a user hit, each a failure where the result was right. A cut by tools
