@@ -727,6 +727,7 @@ Kerf.Exchange.ExchangeDiagnostics.InvalidData			diagnostic	R1: new property for 
 Kerf.Exchange.ExchangeDiagnostics.InvalidFace			diagnostic	code exchange.invalid-face; was Kerf.Exchange.Step.InvalidFace
 Kerf.Exchange.ExchangeDiagnostics.LimitExceeded			diagnostic	code exchange.limit-exceeded; to fill
 Kerf.Exchange.ExchangeDiagnostics.Malformed			diagnostic	code exchange.malformed; to fill
+Kerf.Exchange.ExchangeDiagnostics.MirrorInside			diagnostic	code exchange.mirror-inside
 Kerf.Exchange.ExchangeDiagnostics.NotFinite			diagnostic	code exchange.not-finite; was Kerf.Exchange.Stl.NotFinite
 Kerf.Exchange.ExchangeDiagnostics.NothingDone			diagnostic	code exchange.nothing-done; was Kerf.Exchange.Step.NothingDone
 Kerf.Exchange.ExchangeDiagnostics.OutOfRange			diagnostic	code exchange.out-of-range; was Kerf.Exchange.Stl.OutOfRange

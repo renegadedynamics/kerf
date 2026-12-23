@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using System.Collections.Immutable;
 using System.Text;
 using Kerf.Engine.Exchange.Brep;
 using Kerf.Engine.Exchange.Brep.Binary;
@@ -179,6 +180,15 @@ public static class Brep
                     .WithValue("count", uses).WithValue(DiagnosticValue.Limit, limits.MaxExpandedShapes).WithValue("scale", scale));
             }
 
+            // A mirror is made part of the geometry likewise, by a copy (decision 82904): counted as a scale's is
+            bool mirrored = shape.Placement.Transform.IsNegative || MirrorBelow(inner);
+            if (mirrored && !scaled && uses > limits.MaxExpandedShapes)
+            {
+                return Result<Shape>.Failure(Diagnostic.Error(ExchangeDiagnostics.LimitExceeded, FormattableString.Invariant(
+                        $"The BREP data places a shape by a mirror, which Kerf makes part of the geometry by a copy holding up to {uses} sub-shapes, each at every place the shape uses it, more than the limit of {limits.MaxExpandedShapes} (ReadLimits.MaxExpandedShapes). Data this small that needs so large a copy may be made to fill memory; a real shape this large can be read with a higher limit."))
+                    .WithValue("count", uses).WithValue(DiagnosticValue.Limit, limits.MaxExpandedShapes));
+            }
+
             if (ScaleBelow(inner) is { } below)
             {
                 // A scale this near one may be a turn written short, and the words say so (decision 2698, review 2's N1): its
@@ -195,9 +205,22 @@ public static class Brep
                 return Result<Shape>.Failure(double.IsFinite(below) ? refused.WithValue("scale", below) : refused);
             }
 
+            // A mirror or a scale made part of the geometry may approximate a curve that has no exact form: said, below and here
+            using InexactFits.Scope fits = InexactFits.Watch();
+            ImmutableArray<Diagnostic> warnings = [];
+            if (mirrored)
+            {
+                inner = MirroredPlacements.Settled(inner, out bool left);
+                if (left)
+                {
+                    warnings = [Diagnostic.Warning(ExchangeDiagnostics.MirrorInside,
+                        "The BREP data places a face inside a shell or solid by a mirror. Kerf makes a mirror part of the geometry of a whole shape or part, not of one face among its neighbours, so that solid is read as the data holds it, and its volume and its mesh may not agree on which way it faces: mirror the part that was placed so where it was made.")];
+                }
+            }
+
             if (shape.Placement.IsIdentity)
             {
-                return shape;
+                return Result<Shape>.Success(mirrored ? inner.Oriented(shape.Orientation) : shape, [.. warnings, .. Inexact(fits)]);
             }
 
             if (scaled)
@@ -207,7 +230,7 @@ public static class Brep
                     // Said, not silent (decision 2691): the shape read is the data's scaled, which a caller placing it
                     // where it took the data to be rigid may not want
                     Shape placed = global::Kerf.Engine.Construction.Api.Transform.Placed(inner, shape.Placement);
-                    return Result<Shape>.Success(placed, [Diagnostic.Warning(ExchangeDiagnostics.RootScaled, FormattableString.Invariant(
+                    return Result<Shape>.Success(placed, [.. warnings, .. Inexact(fits), Diagnostic.Warning(ExchangeDiagnostics.RootScaled, FormattableString.Invariant(
                             $"The BREP data places its shape with a scale of {scale:G}, which Kerf has made part of the geometry: the shape read is the data's shape scaled by it, as OCCT places it, at its root placement's turn and move without the scale. Kerf's operations don't take a scaled placement (a scale below the root is refused)."))
                         .WithValue("scale", scale)]);
                 }
@@ -220,7 +243,10 @@ public static class Brep
                 }
             }
 
-            return global::Kerf.Engine.Construction.Api.Transform.Placed(inner, shape.Placement);
+            Shape whole = global::Kerf.Engine.Construction.Api.Transform.Placed(inner, shape.Placement);
+            return Result<Shape>.Success(whole, [.. warnings, .. Inexact(fits)]);
+
+            static ImmutableArray<Diagnostic> Inexact(InexactFits.Scope fits) => fits.Recorded.Warning() is { } inexact ? [inexact] : [];
         }
         catch (ReadLimitExceededException e)
         {
@@ -291,7 +317,12 @@ public static class Brep
 
     // The scale of the first shape in the shape placed with one, or null. Its explorers hear the cancellation, as does
     // the loop over what they find, every 256 steps: a step may compose a placement of a thousand items (decision 2696)
-    private static double? ScaleBelow(in Shape shape)
+    private static double? ScaleBelow(in Shape shape) => PlacedBelow(shape, static scale => Math.Abs(Math.Abs(scale) - 1.0) > 1e-14);
+
+    // Whether a shape in the shape is placed by a mirror
+    private static bool MirrorBelow(in Shape shape) => PlacedBelow(shape, static scale => scale < 0) is not null;
+
+    private static double? PlacedBelow(in Shape shape, Func<double, bool> asked)
     {
         int found = 0;
         foreach (ShapeKind type in ScaleTypes)
@@ -304,7 +335,7 @@ public static class Brep
                 }
 
                 double scale = exp.Current().Placement.Transform.ScaleFactor;
-                if (Math.Abs(Math.Abs(scale) - 1.0) > 1e-14)
+                if (asked(scale))
                 {
                     return scale;
                 }

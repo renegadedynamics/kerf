@@ -78,6 +78,9 @@ public partial struct Wire : IEquatable<Wire>
         return shape;
     }
 
+    /// <summary><see cref="Located"/>: a mirror of a wire, which has no side, stays its placement (decision 82904).</summary>
+    internal readonly Wire LocatedAsPlacement(in Placement placement, bool throwOnInvalid = false) => Located(placement, throwOnInvalid);
+
     /// <summary>The shape's orientation.</summary>
     public readonly Orientation Orientation => _orient;
 
@@ -172,6 +175,9 @@ public partial struct Wire : IEquatable<Wire>
         shape.Move(placement, throwOnInvalid);
         return shape;
     }
+
+    /// <summary><see cref="Moved"/>: a mirror of a wire, which has no side, stays its placement (decision 82904).</summary>
+    internal readonly Wire MovedAsPlacement(in Placement placement, bool throwOnInvalid = false) => Moved(placement, throwOnInvalid);
 
     /// <summary>Reverses the orientation (TopAbs::Reverse).</summary>
     internal void Reverse() => _orient = global::Kerf.Engine.Topology.TopAbs.Reverse(_orient);

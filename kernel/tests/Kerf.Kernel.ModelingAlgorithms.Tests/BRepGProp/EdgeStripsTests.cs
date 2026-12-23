@@ -184,7 +184,7 @@ public class EdgeStripsTests
         Assert.False(EdgeStrips.MayNeedClosing(under.Moved(Placement.Translation(1e3, -2e3, 5)), 0.21));
         Shape tiny = Primitives.Box(0.1, 0.2, 0.3).Value.Shape;
         Assert.True(EdgeStrips.MayNeedClosing(tiny, 0.006));
-        Assert.True(EdgeStrips.MayNeedClosing(tiny.Moved(Placement.FromTransform(Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitX)))), -0.006));
+        Assert.True(EdgeStrips.MayNeedClosing(tiny.MovedAsPlacement(Placement.FromTransform(Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitX)))), -0.006));
         // Turned, its box is read over √3: 1.05 across is no longer surely 1, so it is screened
         Assert.True(EdgeStrips.MayNeedClosing(under.Moved(Placement.FromFrame(new Frame3D(new Point3D(0, 0, 0), new Direction3D(1, 1, 1)))), 0.21));
 
@@ -227,16 +227,16 @@ public class EdgeStripsTests
     {
         if (name != "mirror in a mirror")
         {
-            return s.Moved(Placement.FromTransform(MirrorCase(name)));
+            return s.MovedAsPlacement(Placement.FromTransform(MirrorCase(name)));
         }
 
         Compound inner = new(), outer = new();
         BrepBuilder builder = new();
         builder.MakeCompound(ref inner);
-        builder.Add(inner, s.Moved(Placement.FromTransform(Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitX)))));
+        builder.Add(inner, s.MovedAsPlacement(Placement.FromTransform(Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitX)))));
         builder.MakeCompound(ref outer);
         builder.Add(outer, inner);
-        return ((Shape)outer).Moved(Placement.FromTransform(Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitZ))));
+        return ((Shape)outer).MovedAsPlacement(Placement.FromTransform(Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitZ))));
     }
 
     [Theory]
@@ -389,5 +389,75 @@ public class EdgeStripsTests
         Assert.Equal(1, CylinderCommon(Scale).IntegrateVolume().Value / truth, 1e-7);
         double off = (both.IntegrateVolume().Value - sum) / truth;
         Assert.True(Math.Abs(off - -8.11e-5) < 0.05e-5, $"the compound is off by {off:G4} of the common");
+    }
+
+    // Faces, none sharing an edge with another, in one shell
+    private static EdgeStrips Unshared(IEnumerable<Face> faces) =>
+        EdgeStrips.Of(Shell.Create(faces.Select(Apart).ToArray()), new Point3D(1, 2, 3), 1, skipShared: false, useTriangulation: false, moments: false);
+
+    // A copy of a face's own, whose edges can still be changed
+    private static Face Apart(Face face) => new Copy(face).InternalShape().SubShapes<Face>().Single();
+
+    private static Face Grown(Face face, double tolerance)
+    {
+        Face copy = Apart(face);
+        foreach (Edge edge in copy.SubShapes<Edge>())
+        {
+            new BrepBuilder().UpdateEdge(edge, tolerance);
+        }
+
+        return copy;
+    }
+
+    // Decision 82903: free edges are paired with a twin first, for the cost; that must say what the points themselves do
+    [Fact]
+    public void Free_edges_pair_only_with_one_that_runs_the_other_way_within_both_tolerances()
+    {
+        Shape cylinder = Primitives.Cylinder(4, 10).Value.Shape;
+        Face side = cylinder.AllFaces().MaxBy(f => f.IntegrateArea().Value);
+        Face[] lids = [.. cylinder.AllFaces().Where(f => !f.IsSame(side))];
+        double volume = 160 * Math.PI, allowed = 1e-6 * volume;
+        double Holes(params Face[] faces) => Unshared(faces).HoleSpread(allowed, volume);
+
+        Assert.Equal(0, Holes([side, .. lids]));
+        // Every free edge has another on the same points, run the same way: nothing closes
+        Assert.True(Holes(side, side) > 0.1 * volume);
+        Assert.True(Holes([.. lids, .. lids]) > 0.1 * volume);
+        // Two solids in one place, and two that touch
+        Assert.Equal(0, Holes([side, side, .. lids, .. lids]));
+        Face[] above = [.. cylinder.AllFaces().Select(f => f.Moved(Placement.Translation(0, 0, 10)))];
+        Assert.Equal(0, Holes([side, .. lids, .. above]));
+
+        // A lid off by more than its own tolerance, within its neighbour's
+        Face low = lids[0], off = lids[1].Moved(Placement.Translation(0, 0, 5e-4));
+        double tight = 1e-9 * volume;
+        Assert.True(Unshared([side, low, off]).HoleSpread(tight, volume) > 0);
+        Assert.True(EdgeStrips.Of(Shell.Create([Apart(side), Apart(low), Grown(off, 1e-4)]), new Point3D(1, 2, 3), 1, false, false, false).HoleSpread(tight, volume) > 0);
+        Assert.Equal(0, EdgeStrips.Of(Shell.Create([Grown(side, 1e-3), Apart(low), Apart(off)]), new Point3D(1, 2, 3), 1, false, false, false).HoleSpread(tight, volume));
+    }
+
+    // Decision 82903: an edge known only by its curve on its face is open too
+    [Fact]
+    public void Free_edges_without_a_curve_in_space_are_followed_on_their_face()
+    {
+        Shape cylinder = Primitives.Cylinder(4, 10).Value.Shape;
+        double volume = 160 * Math.PI;
+        Face Bare(Face face)
+        {
+            Face copy = Apart(face);
+            foreach (Edge edge in copy.SubShapes<Edge>())
+            {
+                new BrepBuilder().UpdateEdge(edge, null, 1e-7);
+            }
+
+            return copy;
+        }
+
+        Face[] bare = [.. cylinder.AllFaces().Select(Bare)];
+        Assert.All(bare.SelectMany(f => f.AllEdges()), e => Assert.Null(Tool.Curve(e, out _, out _, out _)));
+        Face side = bare.MaxBy(f => f.IntegrateArea().Value);
+        double Holes(params Face[] faces) => EdgeStrips.Of(Shell.Create(faces), new Point3D(1, 2, 3), 1, false, false, false).HoleSpread(1e-6 * volume, volume);
+        Assert.Equal(0, Holes(bare));
+        Assert.True(Holes([.. bare.Where(f => !f.IsSame(side))]) > 0.1 * volume);
     }
 }

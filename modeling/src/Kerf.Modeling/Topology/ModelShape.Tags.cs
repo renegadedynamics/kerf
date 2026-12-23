@@ -76,6 +76,38 @@ public abstract partial class ModelShape
     /// <summary>The tags of this object that answer for it: none where its shape is new geometry since they were put on.</summary>
     internal TagTable? TagsHere => _tags is { } tags && tags.AnswersFor(_shape) ? tags : null;
 
+    /// <summary>This object, <paramref name="from"/> with a mirroring placement made part of its geometry, with its tags: a
+    /// placed copy keeps them, and this one's vertices, edges and faces are that one's, one for one in the same places of the
+    /// same structure (decision 82904).</summary>
+    internal ModelShape WithTagsMirroredFrom(ModelShape from, in Transform3D moved)
+    {
+        if (from.TagsHere is not { } tags)
+            return this;
+        if (ImagesOf(from._shape, _shape) is not { } images)
+            return this;
+        var copy = (ModelShape)MemberwiseClone();
+        copy._tags = tags.Copied(from._shape, images, _shape, moved);
+        return copy;
+    }
+
+    /// <summary>Each sub-shape of a shape, itself included, to the one in its place in a mirrored copy; null where the two
+    /// aren't built alike.</summary>
+    internal static Dictionary<Shape, Shape>? ImagesOf(Shape from, Shape copy)
+    {
+        var images = new Dictionary<Shape, Shape>(ShapeComparer.Same);
+        return Pair(from, copy) ? images : null;
+
+        bool Pair(Shape given, Shape made)
+        {
+            if (given.Type != made.Type)
+                return false;
+            if (!images.TryAdd(given, made))
+                return true;
+            var (g, m) = (given.ChildShapes(), made.ChildShapes());
+            return g.Count == m.Count && g.Zip(m).All(p => Pair(p.First, p.Second));
+        }
+    }
+
     /// <summary>
     /// The sub-shapes carrying <paramref name="tag"/> (of <paramref name="kind"/> only, if given), in this object's order;
     /// or, where there are none, the error saying why (decision 3403: the whole object of that kind is asked, whatever a

@@ -48,6 +48,7 @@ public static class Brep
     public static Result<Shape> Read(Stream stream, ReadLimits? limits, BrepBudget? budget, CancellationToken cancellationToken = default);   // decision 2688
     public static Result Write(Shape shape, Stream stream, BrepWriteOptions? options = null);   // text or binary, with or without triangles
     public static DiagnosticCode RootScaled { get; }           // exchange.root-scaled: a root's scale made part of the geometry (warning, decision 2691)
+    public static DiagnosticCode MirrorInside { get; }         // exchange.mirror-inside: a face mirrored inside a solid left as the BREP data holds it (warning, decision 82904)
 }
 
 public sealed class BrepBudget                                  // what several BREP reads may make and walk together (decision 2688)

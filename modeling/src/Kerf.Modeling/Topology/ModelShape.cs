@@ -1662,10 +1662,18 @@ public class Assembly : ModelShape
     internal override ModelShape MakeZero() => new Assembly(TopoUtil.EmptyCompound());
 
     /// <summary>A copy of this assembly with other children, rebuilt from them at this assembly's placement.</summary>
+    /// <remarks>An assembly of wires alone can have a placement that mirrors. Given a child with faces, which can't be placed
+    /// so (kernel decision 82904), its copy has the children mirrored, each at its place, and no placement of its own.</remarks>
     public Assembly WithChildren(IEnumerable<ModelShape> children)
     {
         var list = children.ToList();
-        var rebuilt = TopoUtil.MakeCompound(list.Select(c => c.Shape)).Located(Shape.Placement);
+        var at = Shape.Placement;
+        if (at.Transform.IsNegative && list.Any(c => !c.IsEmpty && !c.Shape.AllFaces().IsEmpty))
+        {
+            list = [.. list.Select(c => c.IsEmpty ? c : c.Moved(at))];
+            at = Placement.Identity;
+        }
+        var rebuilt = TopoUtil.MakeCompound(list.Select(c => c.Shape)).Located(at);
         var copy = (Assembly)Rewrapped(rebuilt);
         copy.Children = list;
         copy.TagsAfter(list);

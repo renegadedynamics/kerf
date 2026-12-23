@@ -40,6 +40,7 @@ public static class Kerf.Exchange.ExchangeDiagnostics
   public static DiagnosticCode InvalidFace { get; }
   public static DiagnosticCode LimitExceeded { get; }
   public static DiagnosticCode Malformed { get; }
+  public static DiagnosticCode MirrorInside { get; }
   public static DiagnosticCode NotFinite { get; }
   public static DiagnosticCode NothingDone { get; }
   public static DiagnosticCode OutOfRange { get; }
