@@ -27,7 +27,7 @@ public class LoftPointRailTests
         Assert.True(loft.IsSuccess, loft.Error?.Message);
         Shape solid = loft.Value.Part.Shape;
         Assert.True(solid.IsValid);
-        Assert.Equal(rails.Length, loft.Value.Report.Rails.Count);
+        Assert.Equal(rails.Length, loft.Value.Report.Rails.Count());
         for (int i = 0; i < rails.Length; i++)
         {
             Assert.InRange(Furthest(solid, rails[i]), 0, 1e-6);
@@ -39,7 +39,7 @@ public class LoftPointRailTests
     [InlineData(10, 0)]     // the middle of a side
     [InlineData(10, 10)]    // a corner, as before
     [InlineData(10, 3.7)]
-    [InlineData(-10, -9.99)]
+    [InlineData(-10, -7)]
     [InlineData(2, 10)]
     public void A_rail_to_the_point_is_followed_wherever_it_starts(double x, double y)
     {
@@ -49,6 +49,12 @@ public class LoftPointRailTests
             Followed(Loft([Square, Point], new ModelLoftOptions { Rails = [new LoftRail(rail)], Interpolation = interpolation }), rail);
         }
     }
+
+    [Theory]
+    [InlineData(9.99)]      // the sliver between the rail and the corner may fold
+    [InlineData(9.99999)]   // too near the corner for an edge of its own
+    public void A_rail_that_cannot_be_followed_is_refused_and_not_left_out(double y) =>
+        Assert.False(Loft([Square, Point], new ModelLoftOptions { Rails = [new LoftRail(Bowed(10, y))] }).IsSuccess);
 
     [Fact]
     public void Rails_at_corners_and_between_them_are_all_followed()

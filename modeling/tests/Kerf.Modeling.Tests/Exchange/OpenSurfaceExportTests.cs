@@ -1,7 +1,6 @@
 // An open surface written to STL, 3MF and glTF (issue 120): nothing said that it has no inside to print, and glTF's viewers
 // draw it from one side only. STL and 3MF warn, naming the part, and glTF gives such faces a material drawn from both sides
 // (decision 83305); closed solids are written and said as before.
-using System.Text;
 using System.Text.Json;
 using Kerf.Construction;
 using Kerf.Exchange;
@@ -28,10 +27,9 @@ public class OpenSurfaceExportTests
 
     private static JsonElement[] Materials(Shape shape)
     {
-        var glb = new MemoryStream();
-        Assert.Empty(Said(Exporters3D.ExportGltf(shape, glb)));
-        var data = glb.ToArray();
-        var json = JsonDocument.Parse(Encoding.UTF8.GetString(data, 20, BitConverter.ToInt32(data, 12))).RootElement;
+        var gltf = new MemoryStream();
+        Assert.Empty(Said(Exporters3D.ExportGltf(shape, gltf)));
+        var json = JsonDocument.Parse(gltf.ToArray()).RootElement;
         return json.TryGetProperty("materials", out var materials) ? [.. materials.EnumerateArray()] : [];
     }
 
@@ -81,7 +79,7 @@ public class OpenSurfaceExportTests
             "holed" => (Shape)(new Box(20, 20, 10) - new Cylinder(3, 10)),
             "faces of a box, not sewn" => Compound([.. Box.Faces().Select(f => (Shape)f)]),
             "two boxes" => Compound(Box, Box.Located(Placement.Translation(new Vector3D(50, 0, 0)))),
-            "mirrored" => (Shape)Operations.Mirror(Box, Frame3D.YZ).Value,
+            "mirrored" => (Shape)Operations.Mirror(Box, Frame3D.YZ),
             _ => throw new ArgumentException(name),
         };
         Assert.Empty(Stl(shape));

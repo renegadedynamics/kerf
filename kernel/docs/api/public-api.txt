@@ -49,6 +49,7 @@ public static class Kerf.Exchange.ExchangeDiagnostics
   public static DiagnosticCode RootScaled { get; }
   public static DiagnosticCode SolidNotClosed { get; }
   public static DiagnosticCode Stopped { get; }
+  public static DiagnosticCode SurfaceNotClosed { get; }
   public static DiagnosticCode ToleranceGrown { get; }
   public static DiagnosticCode ToleranceRaised { get; }
   public static DiagnosticCode ToleranceUnderstated { get; }
@@ -3045,6 +3046,7 @@ public static class Kerf.Offsets.OffsetDiagnostics
   public static DiagnosticCode FaceLeftOut { get; }
   public static DiagnosticCode FacesMeet { get; }
   public static DiagnosticCode Failed { get; }
+  public static DiagnosticCode Incomplete { get; }
   public static DiagnosticCode InvalidShellCount { get; }
   public static DiagnosticCode JoinChanged { get; }
   public static DiagnosticCode JoinRefused { get; }

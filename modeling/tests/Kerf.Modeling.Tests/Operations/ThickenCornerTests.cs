@@ -78,7 +78,7 @@ public class ThickenCornerTests
         // A rounded box edge and the flats either side
         Part box = Box;
         var edge = box.Edges().Single(e => (e.Center() - new Point3D(10, 0, 10)).Magnitude < 1e-9);
-        var rounded = box.Fillet([edge], 3).Value;
+        var rounded = box.Fillet([edge], 3);
         var faces = rounded.Faces().Where(f => f.GeometryKind == GeometryKind.Cylinder || (f.NormalAt() - X).Magnitude < 1e-9 || (f.NormalAt() - Z).Magnitude < 1e-9).ToList();
         Assert.Equal(3, faces.Count);
         Assert.Empty(Warned(faces, 2));
