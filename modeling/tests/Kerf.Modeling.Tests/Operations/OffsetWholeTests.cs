@@ -341,6 +341,16 @@ public class OffsetWholeTests
     }
 
     [Theory]
+    [InlineData(700017, -5.018383026123047)]
+    [InlineData(700581, -4.953068447113037)]
+    public void No_second_try_is_made_where_polylines_stood_in(int number, double distance)
+    {
+        // The second try made both, 0.704 and 0.821 from where they should be, and said 0.0136 and 0.373
+        var made = Offset(Fused(number), distance, new ModelOffsetOptions { Join = JoinKind.Intersection });
+        Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.OffsetFailed && d.IsError);
+    }
+
+    [Theory]
     [InlineData(700391, -5.198505020141602, 0.593047)]
     [InlineData(700391, -3.3538742065429688, 41.145126)]
     public void A_second_try_is_made_past_a_smooth_joint_no_corner_is_made_at(int number, double distance, double area)
