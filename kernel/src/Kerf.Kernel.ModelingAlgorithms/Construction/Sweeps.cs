@@ -499,6 +499,7 @@ public static class Sweeps
         // corner to fill and below which a turn is smoothed by tilting; the approximation's angular tolerance is left as
         // it was, as it governs the swept surfaces' fit too
         pipe.SetTolerance(options.Tolerance);
+        pipe.TurnCircles = options.TurnCircles ?? true;
         if (options.CornerAngle is { } corner)
         {
             pipe.SetTransitionMode(options.Transition, corner.Radians);
@@ -578,6 +579,21 @@ public static class Sweeps
     private static Result<ShapeWithHistory<Shape>> SweepInFrame(IReadOnlyList<Shape> profiles, Wire spine, SweepOptions options,
                                                      IProgress<double>? progress, CancellationToken cancellationToken)
     {
+        Result<ShapeWithHistory<Shape>> made = SweepPaired(profiles, spine, options, progress, cancellationToken, out bool turned);
+        if (made.IsSuccess || !turned || options.TurnCircles is not null)
+        {
+            return made;
+        }
+
+        // Kerf (decision 83201): turned circles can fail where the same circles as given sweep
+        Result<ShapeWithHistory<Shape>> given = SweepPaired(profiles, spine, options with { TurnCircles = false }, null, cancellationToken, out _);
+        return given.IsSuccess ? given : made;
+    }
+
+    private static Result<ShapeWithHistory<Shape>> SweepPaired(IReadOnlyList<Shape> profiles, Wire spine, SweepOptions options,
+                                                     IProgress<double>? progress, CancellationToken cancellationToken, out bool turned)
+    {
+        turned = false;
         KernelArgumentNullException.ThrowIfNull(profiles);
         MakerOutcome.NotNull(spine, nameof(spine));
         Shape[] sections = Sections(profiles, nameof(profiles));
@@ -594,7 +610,7 @@ public static class Sweeps
         MakePipeShell? built = null;
         // Whether the sweep turned its section round a corner (decision 3385), which pinches its inner side there by design
         bool cornersTransformed = false;
-        return EngineOperation.Run<Shape>(range =>
+        Result<ShapeWithHistory<Shape>> result = EngineOperation.Run<Shape>(range =>
         {
             var pipe = new MakePipeShell(spine) { OrientsByCaps = true };
             built = pipe;
@@ -672,6 +688,8 @@ public static class Sweeps
                    // pinches at the corner by design and is warned of (SweepTransformedCorner, decision 3385)
                    ?? (cornersTransformed ? null : SurfaceFolds.PinchProblem(made, ConstructionDiagnostics.SweepFolds, "sweep", SweepAdvice))
                    ?? (cornersTransformed ? null : SurfaceFolds.CapProblem(made, ConstructionDiagnostics.SweepFolds, "sweep", SweepAdvice)));
+        turned = built is { CirclesTurned: true };
+        return result;
     }
 
     /// <summary>

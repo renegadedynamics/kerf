@@ -116,11 +116,66 @@ public static class ModelingDiagnostics
     /// A warning: under <see cref="ModelSweepFrame.Up(Vector3D)"/> the section, placed square to the path where it starts,
     /// tilts off square by more than 1° where the path's slope against the direction changes, so the sweep holds less than
     /// the section's area times the path's length (108.39 against 119.25 on a climbing spline whose end tilts 8.5°):
-    /// <c>modeling.sweep-tilted</c>, with <c>degrees</c> and the point (review 1, S4).
+    /// <c>modeling.sweep-tilted</c>, with <c>degrees</c> and the point (review 1, S4). And along a
+    /// <see cref="ModelSweepFrame.Rail(IShape1D)"/>, where the rail's point the section faces lies ahead or behind; through
+    /// several sections, past the more tilted of the two it lies between (kernel decision 83204).
     /// Also where a flat section starts more than 1° off square to the path under any frame (kernel decision 83502), except a
     /// thread's or coil's drawn in a plane through its axis, and one standing along the <c>Up</c> direction.
     /// </summary>
     public static DiagnosticCode SweepTilted { get; } = new("modeling.sweep-tilted");
+
+    /// <summary>
+    /// A warning: along a <see cref="ModelSweepFrame.Rail(IShape1D)"/> the section turns over, by 90° or more within
+    /// its own reach from the path, where the rail passes near the path from one side to the other:
+    /// <c>modeling.sweep-turns-over</c>, its values <c>degrees</c> (the turn), <c>within</c> (the length of path it is made
+    /// in), <c>distance</c> (the rail's from the path there), <c>at</c> (the distance along the path) and the point (kernel
+    /// decision 83204).
+    /// </summary>
+    public static DiagnosticCode SweepTurnsOver { get; } = new("modeling.sweep-turns-over");
+
+    /// <summary>
+    /// A warning: a sweep through several sections (<see cref="ModelSweepOptions.Multisection"/>) swells past the larger of
+    /// two neighboring sections, or narrows below the smaller, by more than 5%, or by 1% where the frame of a rail or an up
+    /// direction turning between them narrows it: <c>modeling.sweep-overshoot</c>, its values <c>largest</c> (the share),
+    /// <c>size</c>, <c>first-size</c> and <c>second-size</c> (the width, or the area, there and at the two sections),
+    /// <c>span</c> and <c>next</c> (the two sections, from 0; -1 for one made where a closed path closes), <c>at</c> (the
+    /// distance along the path), the point and <c>threshold</c>. Measured on the surface the sweep carries, sampled between
+    /// every two of its knots with each peak refined, not proved (kernel decision 83203). Said too of the wall between the outline and a hole, or two
+    /// holes, thinner by more than 5% between two sections than at either, <c>size</c> and the rest then the wall's (kernel
+    /// decision 83205). Circles swept with their seams as given, since the sweep of them turned seam to seam failed, are held
+    /// to 1%, and always say the larger of the two (kernel decision 83201).
+    /// </summary>
+    public static DiagnosticCode SweepOvershoot { get; } = new("modeling.sweep-overshoot");
+
+    /// <summary>
+    /// A warning: a sweep through several sections (<see cref="ModelSweepOptions.Multisection"/>) runs on past its first or
+    /// last section to the path's ends, by more than 1e-4 of the path's length, carrying on as the sections were changing:
+    /// <c>modeling.sweep-runs-on</c>, its values <c>before</c> and <c>after</c>, the lengths of path (kernel decision 83202).
+    /// </summary>
+    public static DiagnosticCode SweepRunsOn { get; } = new("modeling.sweep-runs-on");
+
+    /// <summary>
+    /// A warning: a sweep through several sections (<see cref="ModelSweepOptions.Multisection"/>) round a closed path creases
+    /// by more than 0.1° where the path starts and ends, and its shape depends on where that is:
+    /// <c>modeling.sweep-creases</c>, its values <c>degrees</c> and the point (kernel decision 83206).
+    /// </summary>
+    public static DiagnosticCode SweepCreases { get; } = new("modeling.sweep-creases");
+
+    /// <summary>
+    /// The sections of a sweep through several (<see cref="ModelSweepOptions.Multisection"/>) have different numbers of
+    /// holes, or one with holes ends at a point: <c>modeling.sweep-holes-differ</c>, its values <c>section</c> (from 0),
+    /// <c>holes</c> and <c>first-holes</c>, the two sections its shapes (kernel decision 83205).
+    /// </summary>
+    public static DiagnosticCode SweepHolesDiffer { get; } = new("modeling.sweep-holes-differ");
+
+    /// <summary>
+    /// The holes of a sweep's sections can't be told apart from one section to the next: carried by the sweep's frame, a hole
+    /// must lie at most half as far from its partner as from the next nearest, both ways:
+    /// <c>modeling.sweep-holes-ambiguous</c>, its values <c>section</c> (the first of the two, from 0), <c>hole</c> (from 0)
+    /// and <c>ratio</c>, the two sections its shapes. Or, round a closed path, a hole followed through every section comes
+    /// back in another's place, with <c>section</c>, <c>hole</c> and <c>place</c> (kernel decision 83205).
+    /// </summary>
+    public static DiagnosticCode SweepHolesAmbiguous { get; } = new("modeling.sweep-holes-ambiguous");
 
     /// <summary>
     /// A shape's box isn't finite, so no box can be built of it (<c>Operations.BoundingBox</c>): its geometry is unbounded (a

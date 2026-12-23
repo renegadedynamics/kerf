@@ -6,14 +6,14 @@ internal static partial class QuietChecks
     /// Warns where a flat section starts the sweep more than 1° off square to the path (decision 83502). Two ways to draw one
     /// off square on purpose are left alone: a thread's or a coil's, drawn in a plane through its axis, which leans by the
     /// lead angle all the way along, on a cone or a flat spiral too; and one that stands along the direction the sweep keeps
-    /// (<see cref="ModelSweepFrame.Up(Vector3D)"/>), as a rail's plumb section does on a slope.
+    /// (<see cref="ModelSweepFrame.Up(Vector3D)"/>), as a rail's plumb section does on a slope. The angle said, or 0.
     /// </summary>
-    internal static void StartSquare(IEnumerable<Face> sections, Wire path, ModelSweepOptions options)
+    internal static Angle StartSquare(IEnumerable<Face> sections, Wire path, ModelSweepOptions options)
     {
         if (path.Edges() is not { Count: > 0 } edges)
-            return;
+            return default;
         if (!TryTangentAt(path, edges, out var start, out var tangent, out var axis, out var normal, out double drift))
-            return;
+            return default;
         foreach (var section in sections)
         {
             if (!section.TryGetPlane(out var plane))
@@ -36,8 +36,9 @@ internal static partial class QuietChecks
             WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.SweepTilted,
                     Text($"The section starts {degrees:G4}° off square to the path, at ({start.X:G6}, {start.Y:G6}, {start.Z:G6}), so what is swept is narrower across the path than the section. Draw the section square to the path where it starts, on path.PlacementAt(0) for one."))
                 .WithValue("degrees", degrees).WithValue("x", start.X).WithValue("y", start.Y).WithValue("z", start.Z).WithShapes(section));
-            return;
+            return Angle.FromRadians(tilt);
         }
+        return default;
     }
 
     // A section drawn away from the path's start is swept from where the path passes it, so it is judged there: whether the path's

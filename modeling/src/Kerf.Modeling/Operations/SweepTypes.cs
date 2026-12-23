@@ -34,8 +34,12 @@ public abstract record ModelSweepFrame
             ? new UpFrame(direction)
             : throw new LayerArgumentException("An up direction needs a finite, non-zero length.", nameof(direction));
 
-    /// <summary>The section turns to face a rail: each point of the path paired with the rail's point at the same fraction
-    /// of its length, the section's normal towards it.</summary>
+    /// <summary>
+    /// The section turns to face a rail: each point of the path paired with the rail's point at the same fraction
+    /// of its length, the section's normal towards it. Where the rail's point lies ahead or behind, the section leans off
+    /// square to the path (<see cref="ModelingDiagnostics.SweepTilted"/>), and where the rail passes near the path it turns over
+    /// (<see cref="ModelingDiagnostics.SweepTurnsOver"/>); both are warnings.
+    /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="rail"/> is null.</exception>
     public static ModelSweepFrame Rail(IShape1D rail) =>
         new RailFrame(rail ?? throw new LayerArgumentNullException(nameof(rail)));
@@ -105,7 +109,8 @@ public sealed record SweepCornerReport(int Join, Point3D Point, Angle Angle, Swe
 /// <param name="LargestTilt">The largest angle between the section's normal and the path's tangent, the section placed
 /// square to the path where it starts: 0 for <see cref="ModelSweepFrame.MinimalTwist"/>; under
 /// <see cref="ModelSweepFrame.Up(Vector3D)"/> the tilt the section keeps where the path's slope against the direction
-/// changes (8.5° at the end of a climbing spline), past 1° said as
+/// changes (8.5° at the end of a climbing spline), and along a <see cref="ModelSweepFrame.Rail(IShape1D)"/> the lean where the
+/// rail's paired point lies ahead or behind, past 1° said as
 /// <see cref="ModelingDiagnostics.SweepTilted"/>. Sampled, 64 to an edge.</param>
 /// <param name="TiltPoint">Where <paramref name="LargestTilt"/> is, on the path.</param>
 public sealed record SweepReport(ModelSweepFrame Frame, Angle LargestTwist, Angle? ClosingTwist, double TightestRatio, double TightestRadius,

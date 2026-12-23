@@ -90,7 +90,14 @@ public sealed record ModelSweepOptions
     /// <summary>The defaults: each section swept on its own, the minimal-twist frame, corners refused, cleaned.</summary>
     public static ModelSweepOptions Default { get; } = new();
 
-    /// <summary>Sweep one solid through all the sections (their outer wires).</summary>
+    /// <summary>
+    /// Sweep one solid through all the sections, each hole through its partners in every section: the holes must match, or
+    /// the sweep is refused (<see cref="ModelingDiagnostics.SweepHolesDiffer"/>,
+    /// <see cref="ModelingDiagnostics.SweepHolesAmbiguous"/>). The sweep covers the whole path, so sections placed short of
+    /// its ends are run on past, with <see cref="ModelingDiagnostics.SweepRunsOn"/>; and it runs smoothly through the
+    /// sections, so it may swell or narrow between them, with <see cref="ModelingDiagnostics.SweepOvershoot"/> past 5%. Round a closed
+    /// path it isn't smooth across the path's start (<see cref="ModelingDiagnostics.SweepCreases"/>).
+    /// </summary>
     public bool Multisection { get; init; }
 
     /// <summary>How the sections turn along the path: <see cref="ModelSweepFrame.MinimalTwist"/> by default.</summary>

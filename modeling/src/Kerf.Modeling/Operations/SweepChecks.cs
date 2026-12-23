@@ -86,17 +86,18 @@ internal static class SweepChecks
     /// would be wrong.
     /// </summary>
     public static SweepReport Measured(IReadOnlyList<Shape> profiles, Wire path, ModelSweepOptions options, SweepOptions kernel) =>
-        Measured(profiles, path, options, kernel, out _);
+        Measured(profiles, path, options, kernel, out _, out _);
 
     /// <summary>As <see cref="Measured(IReadOnlyList{Shape}, Wire, ModelSweepOptions, SweepOptions)"/>, with the sections'
-    /// reach from the path, <paramref name="reach"/>.</summary>
-    public static SweepReport Measured(IReadOnlyList<Shape> profiles, Wire path, ModelSweepOptions options, SweepOptions kernel, out double reach)
+    /// reach from the path, <paramref name="reach"/>, and the kernel's measure.</summary>
+    public static SweepReport Measured(IReadOnlyList<Shape> profiles, Wire path, ModelSweepOptions options, SweepOptions kernel,
+                                       out double reach, out SweepMeasure measure)
     {
         if (options.Frame is ModelSweepFrame.UpFrame up)
             UpAcrossPath(path, up.Direction);
         Reversals(path);
         // The measure lays the sweep's own laws, so where it fails the sweep would: said as the sweep's failure
-        var measure = Failures.Get(Sweeps.Measure(profiles, path, kernel), () => "sweep");
+        measure = Failures.Get(Sweeps.Measure(profiles, path, kernel), () => "sweep");
         reach = measure.Reach;
         var corners = Corners(measure, options.Corners);
         var bend = measure.Tightest;
@@ -112,13 +113,32 @@ internal static class SweepChecks
                 ? (FormattableString)$"The section reaches {bend.Extent:G6} towards the centre of a bend of the path of radius {bend.Radius:G6}, {bend.Abscissa:G6} along it, at ({bend.Point.X:G6}, {bend.Point.Y:G6}, {bend.Point.Z:G6}): past the centre, so the sweep would fold back through itself. Make the section smaller there, or the bend gentler."
                 : $"That the section stays inside the bends of the path couldn't be proved: near ({bend.Point.X:G6}, {bend.Point.Y:G6}, {bend.Point.Z:G6}), {bend.Abscissa:G6} along it, where its radius is {bend.Radius:G6}, the section may reach {bend.Extent:G6} towards the centre. Make the section smaller there, or the bend gentler."),
                 [("radius", bend.Radius), ("extent", bend.Extent), ("at", bend.Abscissa), ("x", bend.Point.X), ("y", bend.Point.Y), ("z", bend.Point.Z)]);
-        var tilt = measure.LargestTilt;
-        if (options.Frame is ModelSweepFrame.UpFrame && tilt.Radians > TiltSaid.Radians)
-            WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.SweepTilted, Text($"The section tilts {tilt.Degrees:G4}° off square to the path at ({measure.TiltPoint.X:G6}, {measure.TiltPoint.Y:G6}, {measure.TiltPoint.Z:G6}): the up direction keeps the attitude it starts with where the path's slope against it changes, so the sweep holds less than the section's area times the path's length. Use ModelSweepFrame.MinimalTwist to keep it square."))
-                .WithValue("degrees", tilt.Degrees).WithValue("x", measure.TiltPoint.X).WithValue("y", measure.TiltPoint.Y).WithValue("z", measure.TiltPoint.Z));
+        if (measure.RailPass is { } pass)
+            SweepThroughChecks.RailPasses(pass);
         return new SweepReport(options.Frame, measure.LargestTwist,
                                measure.ClosingTwist, bend.Ratio, bend.Radius, bend.Extent, bend.Abscissa,
-                               bend.Point, corners, tilt, measure.TiltPoint);
+                               bend.Point, corners, measure.LargestTilt, measure.TiltPoint);
+    }
+
+    /// <summary>
+    /// Says where the frame leans the section off square to the path: under an up direction, where the path's slope against it
+    /// changes, and along a rail, where the rail's paired point lies ahead or behind (kernel decision 83204). Not where the
+    /// section was drawn as far off square at the path's start, <paramref name="drawn"/>, which is said by itself (decision
+    /// 83502): the one lean would be said twice.
+    /// </summary>
+    public static void Tilts(SweepReport report, ModelSweepOptions options, int sections, Angle drawn)
+    {
+        var (tilt, at) = (report.LargestTilt, report.TiltPoint);
+        if (tilt.Radians <= drawn.Radians + TiltSaid.Radians)
+            return;
+        // The tilt is measured from square at the start
+        string from = drawn.Radians > 0 ? ", had it started square to it" : "";
+        if (options.Frame is ModelSweepFrame.UpFrame)
+            WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.SweepTilted, Text($"The section tilts {tilt.Degrees:G4}° off square to the path at ({at.X:G6}, {at.Y:G6}, {at.Z:G6}){from}: the up direction keeps the attitude it starts with where the path's slope against it changes, so the sweep holds less than the section's area times the path's length. Use ModelSweepFrame.MinimalTwist to keep it square."))
+                .WithValue("degrees", tilt.Degrees).WithValue("x", at.X).WithValue("y", at.Y).WithValue("z", at.Z));
+        // Through several sections, each given with its own attitude, it is measured against theirs (SweepThroughChecks)
+        else if (options is { Frame: ModelSweepFrame.RailFrame } && !(options.Multisection && sections > 1))
+            SweepThroughChecks.RailLeans(tilt, at, from.Length > 0 ? from : ", placed square to it where it starts");
     }
 
     // The corners: refused unless a rule was asked, a turn back on itself always, and two whose trims overlap along an edge
