@@ -319,6 +319,12 @@ public class LowDegreeEvaluationBitsTests
                 {
                     double u = knots[0] + (knots[^1] - knots[0]) * (i / 6.0) + (i % 3 == 0 ? knots[^1] - knots[0] : 0), v = Next();
                     Mix(bss.EvalD1(u, v)); Mix(bss.EvalD2(u, v)); Mix(bss.EvalD3(u, v)); Mix(bss.EvalDN(u, v, 2, 1));
+                    if (i % 6 == 0)
+                    {
+                        // The seam, one period on and two: OCCT's cache can be far off the surface there (decision 83104)
+                        Assert.True(bsa.EvalD0(u, v).DistanceTo(bss.EvalD0(u, v)) < 1e-9);
+                        continue;
+                    }
                     Mix(bsa.EvalD0(u, v)); Mix(bsa.EvalD1(u, v)); Mix(bsa.EvalD2(u, v)); Mix(bsa.EvalD3(u, v));
                 }
             }
@@ -326,8 +332,8 @@ public class LowDegreeEvaluationBitsTests
         return _hash;
     }
 
-    /// <summary>The hash of every value of <see cref="RunEdges"/> on integration aa9183011, before the stable path.</summary>
-    private const ulong ExpectedEdges = 0x19F0B79D20C22D01UL;
+    /// <summary>The hash of every value of <see cref="RunEdges"/> before decision 83104, which leaves the seams out (62beaca62; with them it was aa9183011's, before the stable path).</summary>
+    private const ulong ExpectedEdges = 0x9C02BA383B9F1492UL;
 
     /// <summary>
     /// Decision 3167 (review 1): degrees 2 to 14, the paths the first hash leaves out are OCCT's to the bit too:
