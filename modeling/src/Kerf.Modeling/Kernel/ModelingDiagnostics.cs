@@ -83,7 +83,7 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// A note: a <see cref="Spline"/> through two points with a tangent at one alone comes to a stop at the other, its derivative
-    /// zero there, so it has no tangent to measure: <c>modeling.spline-end-stops</c>, the <c>point</c> its index (kernel decision 83503).
+    /// zero there, though <c>TangentAt</c> gives the way it runs to it: <c>modeling.spline-end-stops</c>, the <c>point</c> its index (kernel decision 83503).
     /// </summary>
     public static DiagnosticCode SplineEndStops { get; } = new("modeling.spline-end-stops");
 

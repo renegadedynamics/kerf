@@ -232,7 +232,11 @@ public static partial class EdgeExtensions
             Edge trimmed;
             {
                 self.TryGetCurve(out var curve, out _);
-                var range = new Interval(Math.Min(paramStart, paramEnd), Math.Max(paramStart, paramEnd));
+                // An end where the curve comes to a stop can be found by length a hair past the curve's own (decision 83503)
+                double hair = 1e-6 * (curve!.Range.Maximum - curve.Range.Minimum);
+                double Within(double at) => curve.IsPeriodic || !double.IsFinite(hair) || at < curve.Range.Minimum - hair || at > curve.Range.Maximum + hair
+                    ? at : Math.Clamp(at, curve.Range.Minimum, curve.Range.Maximum);
+                var range = new Interval(Math.Min(Within(paramStart), Within(paramEnd)), Math.Max(Within(paramStart), Within(paramEnd)));
                 // A piece of a periodic curve spanning less of its parameter than the kernel resolves, the same
                 // position twice included, would be the whole curve: refused, saying how short (decision 2859). The
                 // kernel refuses the short ones too, but takes an empty range for the whole curve, as OCCT does

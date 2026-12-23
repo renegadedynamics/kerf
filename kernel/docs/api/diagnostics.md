@@ -550,7 +550,7 @@ them following:
 | `modeling.offset-failed` | A 2D offset, or a face's, shell's or solid's offset (a solid's since unit 10M3) |
 | `modeling.loft-failed` | A loft that is invalid and can't be recovered (unit 10M3: it was an `InvalidOperationException`) |
 | `modeling.polyline-crosses-itself` | `Polyline`: a warning: it doubles back along itself, or crosses or touches itself: the first two such segments (`first` and `second`, from 0) and the point (decision 83503). A polyline of very many segments may be left partly unchecked. |
-| `modeling.spline-end-stops` | `Spline`: a note: through two points with a tangent at one alone, the curve comes to a stop at the other (`point`, its index), its derivative zero there, so it has no tangent to measure (decision 83503). |
+| `modeling.spline-end-stops` | `Spline`: a note: through two points with a tangent at one alone, the curve comes to a stop at the other (`point`, its index), its derivative zero there, though `TangentAt` gives the way it runs to it (decision 83503). |
 | `modeling.thicken-failed` | A face or shell that can't be thickened (unit 10M3: it was an `InvalidOperationException`) |
 | `modeling.draft-failed` | A draft a face can't take (the face is the diagnostic's shape), a face of a kind a draft doesn't take (not a plane, cylinder or cone; those faces are its shapes, where it threw `ArgumentException`), or a drafted solid that fails |
 | `modeling.spline-failed` | A B-spline that can't be interpolated or approximated through the points |
