@@ -85,6 +85,43 @@ PublishAot=false` avoids an unneeded package and its NuGet warning. Needs the .N
    `measurement.accuracy-unconfirmed`, naming the face (rare). Treat it like a failed `Result`, not as a bug to work
    round.
 
+## Surfaces and curves between parts
+
+New in 0.13.0; read the guide's section 3 before using one. Each has a `Make` returning a `Result`, and a `Report` with
+how close it came.
+
+```csharp
+var sections = new[] { 0.0, 5, 10 }.Select(y => (IShape)new Line(new Point3D(0, y, 0), new Point3D(10, y, y)));
+var rails = new[] { 0.0, 5, 10 }.Select(x => (IShape)new Line(new Point3D(x, 0, 0), new Point3D(x, 10, x)));
+Result<NetworkSurface> net = NetworkSurface.Make(sections, rails);   // one face; every section crosses every rail once
+
+var arc = new CenterArc(new Point3D(0, 0, 0), 2, Angle.FromDegrees(0), Angle.FromDegrees(90));
+var line = new Line(new Point3D(-3, 3, 0), new Point3D(-4, 5, 0));
+Result<BridgeCurve> bridge = BridgeCurve.Make(new BridgeEnd(arc, 1.0), new BridgeEnd(line, 0.0));   // curvature continuous
+
+Part block = new Box(40, 40, 10);
+Result<Part> taller = OffsetFaces(block, block.Faces().GroupBy(Axis3D.ZAxis).Last(), 2);   // only the faces given move
+```
+
+- `Patch.Make(edges, new PatchOptions { CurvatureTo = [face, …] })` closes a loop, bending as its neighbours do;
+  `TangentTo` asks only for tangency.
+- `ProjectedCurve.Make(curve, [faces])`, `SectionCurve.Make(faceA, faceB)` and `SectionCurve.FromViews(…)` make curves on
+  faces, where faces meet, and from two views.
+- `Openings(faces)` finds the holes left in a set of faces, `Enclose` sews faces into a solid, and `TangentChain(part,
+  edge)` follows the smooth run of edges through one.
+
+## How sure a result is
+
+```csharp
+var drilled = new Box(20, 20, 10).Subtract(new Cylinder(4, 30)).Value;
+Console.WriteLine(drilled.Assurance.Class);        // Exact, Proved, Measured or Unverified
+Console.WriteLine(drilled.Verify().Value.Class);   // an independent audit of every edge; costs about what the part did
+```
+
+`Unverified` means the result isn't shown to be right, not that it is wrong. Fillets and imports read so; `Verify()` can
+raise an import, but an operation that states no figures stays `Unverified`. It doesn't replace checking `Volume` and
+`IsValid`.
+
 ## Constrained sketches
 
 For a sketch drawn roughly and solved from constraints and dimensions (horizontal, tangent, a length of 40, ...), add
@@ -188,6 +225,16 @@ value is its opacity: `new Color(0.2, 0.5, 0.9, 0.35)` draws a see-through part,
 - Read the error's message first: Kerf's failures name the cause (for a fillet, the largest radius that fits).
 - Kerf doesn't report success for a result it knows is wrong; a failure is often the honest answer. Change the input
   (a smaller radius, fewer edges at once, a different order of operations) rather than retrying the same call.
+- **Known to be wrong with no warning in 0.13.0.** Check these by volume, by a section or by looking:
+  - `Thicken`, `Hollow` and `Offset` where two walls grow into a gap too narrow for both: they can pass through each other.
+  - A fillet or chamfer beside a small boss or pin can remove it: add the pin after the fillet.
+  - A sweep round a hairpin bend, and a `Patch` across a loop that turns back on itself, can pass through themselves.
+  - An `Offset` of a sketch inwards can lose a piece inside a C-shaped cut; with `JoinKind.Intersection` it can be wrong
+    where two arcs meet: use `JoinKind.Arc`.
+  - `Project` of a face that crosses the workplane keeps only the part on one side.
+  - STEP files from other systems can be read wrong where a closed surface (a stretched sphere, a turned part) has no
+    seam edge. In an assembly, `Distance` can report a clash that isn't there for a few imported solids.
+  - A mesh can stray past its deflection beside a sharp crease in a curved face.
 - Hulls of points: `new ConvexPolyhedron(points)` throws when the points have no volume (all coplanar, say);
   `ConvexPolyhedron.Make(points)` returns a `Result` instead.
 - Check imported shapes with `IsValid`. `Importers.ImportStep(path)` returns a `Result<ModelShape>`.
