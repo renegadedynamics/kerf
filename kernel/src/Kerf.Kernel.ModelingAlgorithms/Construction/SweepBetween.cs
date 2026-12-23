@@ -436,16 +436,27 @@ internal static class SweepBetween
 
     // ---- a rail passing near the path ----
 
-    // A section turned over: by a quarter turn or more, within a quarter of its reach along the path. Where a quarter turn
-    // takes a quarter of the reach, the section's furthest point moves 2π times as fast round the path as along it
+    // A section turned over: by a quarter turn or more, within its own reach along the path. Where a quarter turn takes the
+    // reach, the section's furthest point moves π/2 times as fast round the path as along it
     private const double TurnedOver = Math.PI / 2;
-    private const double WithinReach = 0.25;
+    private const double WithinReach = 1;
+
+    // The turn between two edges of the path past which their join is a corner, a sweep's own where it's given none
+    private const double Corner = 1e-2;
+
+    // An edge of the path with its rail
+    private sealed record RailEdge(int Index, LocationGuide Law, PathLength Path, double First, double Last, double From, double To)
+    {
+        public double Parameter(double s) =>
+            s <= From ? First : s >= To ? Last : ParameterAt(Path, First, Last, (s - From) / (To - From));
+    }
 
     /// <summary>
-    /// Where the rail passes so near the path that the section turns over: by 90° or more within a quarter of its reach,
-    /// the rail there nearer the path than half its furthest; null for nowhere. The rail's point moves at most as fast, for
-    /// each length of the path, as the rail is long to it, and the path's by one, so between two samples the distance has a
-    /// least, and a stretch is halved until that least is too much to turn the section so, or it is a sixteenth of the reach.
+    /// Where the rail passes so near the path that the section turns over: by 90° or more within its reach, the rail there
+    /// nearer the path than half its furthest; null for nowhere. Edges that meet without a corner are followed as one, round a
+    /// closed path too. The rail's point moves at most as fast, for each length of the path, as the rail is long to it, and
+    /// the path's by one, so between two samples the distance has a least, and a stretch is halved until that least is too
+    /// much to turn the section so, or it is a quarter of the reach.
     /// </summary>
     public static SweepRailPass? RailPass(LocationLaw location, double reach, double railLength)
     {
@@ -455,156 +466,212 @@ internal static class SweepBetween
             return null;
         }
 
-        double speed = 1 + railLength / length, window = WithinReach * reach;
-        // Turning at most as fast as the rail's point goes round at its distance, a quarter turn within the window needs this
-        double near = speed * window / TurnedOver;
-        SweepRailPass? sharpest = null;
-        for (int i = 1; i <= location.LawCount; i++)
+        int count = location.LawCount;
+        var edges = new RailEdge[count];
+        for (int i = 1; i <= count; i++)
         {
             if (location.Law(i) is not LocationGuide law || law.GetCurve() is not { } curve)
             {
                 return null;
             }
 
-            const int samples = 64;
             location.CurvilinearBounds(i, out double from, out double to);
             law.GetDomain(out double first, out double last);
-            var path = new PathLength(curve, first, last);
-            double Parameter(double s) => s <= from ? first : s >= to ? last : ParameterAt(path, first, last, (s - from) / (to - from));
-            double Off(double u)
+            edges[i - 1] = new RailEdge(i, law, new PathLength(curve, first, last), first, last, from, to);
+        }
+
+        // Runs of edges with no corner between them; round a closed path without a corner where it starts, the run ending
+        // there goes on through the run starting there
+        bool Smooth(RailEdge a, RailEdge b) =>
+            location.Tangent(a.Index, a.Last) is { Magnitude: > 0 } arriving && location.Tangent(b.Index, b.First) is { Magnitude: > 0 } leaving
+            && Math.Atan2(arriving.Cross(leaving).Magnitude, arriving.Dot(leaving)) < Corner;
+        var runs = new List<List<(RailEdge Edge, double Shift)>> { new() { (edges[0], 0) } };
+        for (int i = 1; i < count; i++)
+        {
+            if (Smooth(edges[i - 1], edges[i]))
             {
-                Transform3D frame = location.Frame(i, u);
-                return law.FacedPoint.DistanceTo(new Point3D(frame.Value(1, 4), frame.Value(2, 4), frame.Value(3, 4)));
+                runs[^1].Add((edges[i], 0));
+            }
+            else
+            {
+                runs.Add([(edges[i], 0)]);
+            }
+        }
+
+        if (location.IsClosed() && Smooth(edges[^1], edges[0]))
+        {
+            var starting = runs[0].Select(e => (e.Edge, length)).ToList();
+            runs[^1].AddRange(starting);
+            if (runs.Count > 1)
+            {
+                runs.RemoveAt(0);
+            }
+        }
+
+        // Turning at most as fast as the rail's point goes round at its distance, a quarter turn within the window needs this
+        double speed = 1 + railLength / length, window = WithinReach * reach, near = speed * window / TurnedOver;
+        SweepRailPass? sharpest = null;
+        foreach (var run in runs)
+        {
+            sharpest = Passing(location, run, speed, window, near, length, sharpest);
+        }
+
+        return sharpest;
+    }
+
+    private static SweepRailPass? Passing(LocationLaw location, List<(RailEdge Edge, double Shift)> run, double speed, double window, double near,
+                                          double length, SweepRailPass? sharpest)
+    {
+        double start = run[0].Edge.From + run[0].Shift, end = run[^1].Edge.To + run[^1].Shift;
+        (RailEdge Edge, double U) At(double s)
+        {
+            var (edge, shift) = run.First(e => s <= e.Edge.To + e.Shift || ReferenceEquals(e.Edge, run[^1].Edge) && e.Shift == run[^1].Shift);
+            return (edge, edge.Parameter(s - shift));
+        }
+
+        static Point3D On(in Transform3D frame) => new(frame.Value(1, 4), frame.Value(2, 4), frame.Value(3, 4));
+        double OffAt(RailEdge edge, double u)
+        {
+            Transform3D frame = location.Frame(edge.Index, u);
+            return edge.Law.FacedPoint.DistanceTo(On(frame));
+        }
+
+        double Off(double s)
+        {
+            var (edge, u) = At(s);
+            return OffAt(edge, u);
+        }
+
+        const int samples = 64;
+        var at = new List<(double S, double Off)>(run.Count * samples + 1);
+        foreach (var (edge, shift) in run)
+        {
+            for (int j = at.Count == 0 ? 0 : 1; j <= samples; j++)
+            {
+                double u = edge.First + (edge.Last - edge.First) * j / samples;
+                at.Add((shift + (j == samples ? edge.To : edge.From + edge.Path.At(u) / edge.Path.Total * (edge.To - edge.From)), OffAt(edge, u)));
+            }
+        }
+
+        double half = at.Max(static a => a.Off) / 2, limit = Math.Min(near, half);
+        var places = new List<(double S, double Off)>();
+        var stack = new Stack<((double S, double Off) A, (double S, double Off) B)>();
+        for (int j = at.Count - 1; j > 0; j--)
+        {
+            stack.Push((at[j - 1], at[j]));
+        }
+
+        while (stack.Count > 0)
+        {
+            var (a, b) = stack.Pop();
+            double least = (a.Off + b.Off - speed * (b.S - a.S)) / 2;
+            if (least >= limit)
+            {
+                continue;
             }
 
-            var at = new List<(double S, double Off)>(samples + 1);
-            for (int j = 0; j <= samples; j++)
+            if (b.S - a.S > window / 4)
             {
-                double u = first + (last - first) * j / samples;
-                at.Add((j == samples ? to : from + path.At(u) / path.Total * (to - from), Off(u)));
+                double s = (a.S + b.S) / 2;
+                var middle = (s, Off(s));
+                stack.Push((middle, b));
+                stack.Push((a, middle));
+                continue;
             }
 
-            double half = at.Max(static a => a.Off) / 2, limit = Math.Min(near, half);
-            var places = new List<(double S, double Off)>();
-            var stack = new Stack<((double S, double Off) A, (double S, double Off) B)>();
-            for (int j = samples; j > 0; j--)
+            if (places.Count == 0 || places[^1].S < a.S)
             {
-                stack.Push((at[j - 1], at[j]));
+                places.Add(a);
             }
 
-            while (stack.Count > 0)
+            places.Add(b);
+        }
+
+        for (int j = 0; j < places.Count; j++)
+        {
+            double low = j > 0 ? places[j - 1].S : places[j].S, high = j + 1 < places.Count ? places[j + 1].S : places[j].S;
+            if ((j > 0 && places[j - 1].Off < places[j].Off) || (j + 1 < places.Count && places[j + 1].Off < places[j].Off)
+                || high - low > window)
             {
-                var (a, b) = stack.Pop();
-                double least = (a.Off + b.Off - speed * (b.S - a.S)) / 2;
-                if (least >= limit)
-                {
-                    continue;
-                }
-
-                if (b.S - a.S > window / 4)
-                {
-                    double s = (a.S + b.S) / 2;
-                    var middle = (s, Off(Parameter(s)));
-                    stack.Push((middle, b));
-                    stack.Push((a, middle));
-                    continue;
-                }
-
-                if (places.Count == 0 || places[^1].S < a.S)
-                {
-                    places.Add(a);
-                }
-
-                places.Add(b);
+                continue;
             }
 
-            for (int j = 0; j < places.Count; j++)
+            var (closest, s) = high > low ? Golden(x => -Off(x), low, high) : (-places[j].Off, places[j].S);
+            if (-closest > places[j].Off)
             {
-                double low = j > 0 ? places[j - 1].S : places[j].S, high = j + 1 < places.Count ? places[j + 1].S : places[j].S;
-                if ((j > 0 && places[j - 1].Off < places[j].Off) || (j + 1 < places.Count && places[j + 1].Off < places[j].Off)
-                    || high - low > window)
-                {
-                    continue;
-                }
-
-                var (closest, s) = high > low ? Golden(x => -Off(Parameter(x)), low, high) : (-places[j].Off, places[j].S);
-                if (-closest > places[j].Off)
-                {
-                    (closest, s) = (-places[j].Off, places[j].S);
-                }
-
-                // The places are only those the bound didn't rule out: a rail going round at one distance passes nowhere
-                if (-closest < half && Turned(s) is { } turned && (sharpest is null || turned.Within < sharpest.Within))
-                {
-                    double u = Parameter(s);
-                    Transform3D frame = location.Frame(i, u);
-                    sharpest = new SweepRailPass(Angle.FromRadians(turned.Turn), turned.Within, -closest, s,
-                                                 new Point3D(frame.Value(1, 4), frame.Value(2, 4), frame.Value(3, 4)));
-                }
+                (closest, s) = (-places[j].Off, places[j].S);
             }
 
-            // The turn about the closest point against the least the path's bending makes: places nearer and nearer it, so
-            // that a turn however sudden is followed round; and the least stretch about it that holds a quarter turn
-            (double Turn, double Within)? Turned(double center)
+            // The places are only those the bound didn't rule out: a rail going round at one distance passes nowhere
+            if (-closest < half && Turned(s) is { } turned && (sharpest is null || turned.Within < sharpest.Within * (1 - 1e-9)))
             {
-                const int halvings = 24;
-                var steps = new List<double>();
-                for (int k = 0; k <= halvings; k++)
-                {
-                    steps.Add(-window / 2 * Math.Pow(2, -k));
-                }
-
-                for (int k = halvings; k >= 0; k--)
-                {
-                    steps.Add(window / 2 * Math.Pow(2, -k));
-                }
-
-                var turns = new double[steps.Count];
-                double total = 0;
-                Vector3D normal = default, tangent = default;
-                Point3D point = default;
-                bool started = false;
-                for (int k = 0; k < steps.Count; k++)
-                {
-                    double u = Parameter(center + steps[k]);
-                    Transform3D frame = location.Frame(i, u);
-                    Point3D here = new(frame.Value(1, 4), frame.Value(2, 4), frame.Value(3, 4));
-                    Vector3D along = (location.Tangent(i, u) ?? Column(frame, 3)).Normalized();
-                    Vector3D facing = Column(frame, 1);
-                    facing -= along * along.Dot(facing);
-                    // The rail on the path there: it faces nowhere
-                    if (!(facing.Magnitude > 1e-9))
-                    {
-                        turns[k] = total;
-                        continue;
-                    }
-
-                    if (started)
-                    {
-                        total += MinimalTwist.Angle(along, MinimalTwist.Reflected(point, tangent, normal, here, along), facing.Normalized());
-                    }
-
-                    (normal, tangent, point, started) = (facing.Normalized(), along, here, true);
-                    turns[k] = total;
-                }
-
-                (double, double)? least = null;
-                for (int k = 0; k <= halvings; k++)
-                {
-                    double turn = Math.Abs(turns[^(k + 1)] - turns[k]);
-                    if (turn < TurnedOver)
-                    {
-                        break;
-                    }
-
-                    least = (turn, Math.Min(center + steps[^(k + 1)], to) - Math.Max(center + steps[k], from));
-                }
-
-                return least;
+                var (edge, u) = At(s);
+                sharpest = new SweepRailPass(Angle.FromRadians(turned.Turn), turned.Within, -closest, s > length ? s - length : s,
+                                             On(location.Frame(edge.Index, u)));
             }
         }
 
         return sharpest;
+
+        // The turn about the closest point against the least the path's bending makes: places nearer and nearer it, so
+        // that a turn however sudden is followed round; and the least stretch about it that holds a quarter turn
+        (double Turn, double Within)? Turned(double center)
+        {
+            const int halvings = 24;
+            var steps = new List<double>();
+            for (int k = 0; k <= halvings; k++)
+            {
+                steps.Add(-window / 2 * Math.Pow(2, -k));
+            }
+
+            for (int k = halvings; k >= 0; k--)
+            {
+                steps.Add(window / 2 * Math.Pow(2, -k));
+            }
+
+            var turns = new double[steps.Count];
+            double total = 0;
+            Vector3D normal = default, tangent = default;
+            Point3D point = default;
+            bool started = false;
+            for (int k = 0; k < steps.Count; k++)
+            {
+                var (edge, u) = At(Math.Clamp(center + steps[k], start, end));
+                Transform3D frame = location.Frame(edge.Index, u);
+                Point3D here = On(frame);
+                Vector3D along = (location.Tangent(edge.Index, u) ?? Column(frame, 3)).Normalized();
+                Vector3D facing = Column(frame, 1);
+                facing -= along * along.Dot(facing);
+                // The rail on the path there: it faces nowhere
+                if (!(facing.Magnitude > 1e-9))
+                {
+                    turns[k] = total;
+                    continue;
+                }
+
+                if (started)
+                {
+                    total += MinimalTwist.Angle(along, MinimalTwist.Reflected(point, tangent, normal, here, along), facing.Normalized());
+                }
+
+                (normal, tangent, point, started) = (facing.Normalized(), along, here, true);
+                turns[k] = total;
+            }
+
+            (double, double)? least = null;
+            for (int k = 0; k <= halvings; k++)
+            {
+                double turn = Math.Abs(turns[^(k + 1)] - turns[k]);
+                if (turn < TurnedOver)
+                {
+                    break;
+                }
+
+                least = (turn, Math.Min(center + steps[^(k + 1)], end) - Math.Max(center + steps[k], start));
+            }
+
+            return least;
+        }
     }
 
     private static double ParameterAt(PathLength path, double first, double last, double share)

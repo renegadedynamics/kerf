@@ -71,8 +71,8 @@ public static class ModelingDiagnostics
     public static DiagnosticCode SweepTilted { get; } = new("modeling.sweep-tilted");
 
     /// <summary>
-    /// A warning: along a <see cref="ModelSweepFrame.Rail(IShape1D)"/> the section turns over, by 90° or more within a
-    /// quarter of its reach from the path, where the rail passes near the path from one side to the other:
+    /// A warning: along a <see cref="ModelSweepFrame.Rail(IShape1D)"/> the section turns over, by 90° or more within
+    /// its own reach from the path, where the rail passes near the path from one side to the other:
     /// <c>modeling.sweep-turns-over</c>, its values <c>degrees</c> (the turn), <c>within</c> (the length of path it is made
     /// in), <c>distance</c> (the rail's from the path there), <c>at</c> (the distance along the path) and the point (kernel
     /// decision 83204).

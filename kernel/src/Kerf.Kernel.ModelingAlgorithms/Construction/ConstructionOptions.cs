@@ -212,7 +212,7 @@ public sealed record SweepMeasure(double Reach, SweepBend Tightest, ImmutableArr
 
     /// <summary>
     /// Kerf (decision 83204): for <see cref="SweepFrame.Auxiliary"/> matched by length, the sharpest place where the
-    /// auxiliary spine passes so near the spine that the sections turn over: by 90° or more within a quarter of
+    /// auxiliary spine passes so near the spine that the sections turn over: by 90° or more within
     /// <see cref="Reach"/>, the auxiliary spine there nearer than half its furthest; null for none.
     /// </summary>
     public SweepRailPass? RailPass { get; init; }

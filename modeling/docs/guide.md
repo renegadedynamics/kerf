@@ -603,7 +603,8 @@ leave a crease there, and the shape depends on where the path starts. Past 0.1°
 
 Along a `Rail`, each point of the path faces the rail's point at the same fraction of its length. A rail shorter or longer
 than the path, or bending elsewhere, leans the section off square (`modeling.sweep-tilted`, with the angle), and one that
-passes close by the path turns the section over there (`modeling.sweep-turns-over`). Both are warnings: the shape is made
+passes close by the path turns the section over there, said where it turns by 90° or more within a length of path as long
+as the section reaches (`modeling.sweep-turns-over`). Both are warnings: the shape is made
 as asked.
 
 A tapered extrusion's section is the face's outline moved in (or out) with sharp corners: each edge offset along its own

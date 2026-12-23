@@ -319,6 +319,8 @@ public class SweepIssuesTests
     [InlineData(1e-6)]
     [InlineData(0.005)]
     [InlineData(0.3)]
+    [InlineData(0.5)]
+    [InlineData(1.9)]
     public void A_rail_passing_near_the_path_says_the_section_turns_over(double distance)
     {
         var swept = Along(new Line(P(10, distance, 0), P(-10, distance, 30)));
@@ -329,13 +331,34 @@ public class SweepIssuesTests
         Assert.Equal(15, Value(said, "z"), 1e-3);
         Assert.InRange(Value(said, "degrees"), 90, 180);
         // By hand, a quarter turn takes 3 times the distance; the stretch said is within twice the least
-        Assert.InRange(Value(said, "within"), 3 * distance * 0.99, 1.5);
+        Assert.InRange(Value(said, "within"), 3 * distance * 0.99, 5.84);
+    }
+
+    // Review 1, M2: a join that is no corner, where each edge alone turns the section by half
+    [Theory]
+    [InlineData(0.005, 15)]
+    [InlineData(0.1, 15)]
+    [InlineData(0.3, 15)]
+    [InlineData(0.3, 14.99)]
+    [InlineData(0.3, 15.2)]
+    [InlineData(1.0, 14)]
+    public void A_rail_passing_where_two_lines_join_says_so(double distance, double join)
+    {
+        var path = new Polyline(P(0, 0, 0), P(0, 0, join), P(0, 0, 30));
+        var swept = Along(new Line(P(10, distance, 0), P(-10, distance, 30)), path: path);
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        var said = Assert.Single(swept.Diagnostics);
+        Assert.Equal("modeling.sweep-turns-over", said.Code.Value);
+        Assert.Equal(distance, Value(said, "distance"), 1e-6);
+        Assert.Equal(15, Value(said, "at"), 1e-3);
+        var whole = Assert.Single(Along(new Line(P(10, distance, 0), P(-10, distance, 30))).Diagnostics);
+        Assert.Equal(Value(whole, "within"), Value(said, "within"), 1e-3);
     }
 
     [Fact]
     public void A_rail_that_turns_the_section_steadily_is_quiet()
     {
-        // Far enough past, steadily round, near the path all along, and from the path's own start
+        // Further past than the section reaches, steadily round, near the path all along, and from the path's own start
         Assert.Empty(Along(new Line(P(10, 2, 0), P(-10, 2, 30))).Diagnostics);
         Assert.Empty(Along(new Helix(30, 30, 10)).Diagnostics);
         Assert.Empty(Along(new Helix(10, 30, 0.5)).Diagnostics);
