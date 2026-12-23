@@ -6,6 +6,8 @@
 - **`Thicken` says where faces meet at a corner it doesn't join** (kernel decision 83304):
   `modeling.thicken-corner-not-joined`, a warning with the edges, a point, and the gap outside the corner or how far the
   slabs' ends stick out inside a sharp one. The result is as it was.
+- **`Offset` says where a sketch's faces grow into each other** (kernel decision 83308): `modeling.offset-faces-overlap`, a warning
+  with the faces, and the area they share, which counts twice. The dot and stem of an i did so. The result is as it was.
 
 ### Fixed
 

@@ -557,6 +557,7 @@ them following:
 | `modeling.chamfer-failed` | A chamfer that fails or is invalid |
 | `modeling.loft-surface-closed` | `SurfaceLoft`: a note: a surface loft from a point to a point is a closed shell, not a solid (decision 83505). |
 | `modeling.offset-failed` | A 2D offset, or a face's, shell's or solid's offset (a solid's since unit 10M3) |
+| `modeling.offset-faces-overlap` | `Offset` of a sketch: a warning: faces of it, each offset outwards by itself, grew into each other, and are kept as they are (decision 83308): its shapes are the faces, `count` the pairs and `area` (mm²) what they share, which counts twice in the result's area. |
 | `modeling.loft-failed` | A loft that is invalid and can't be recovered (unit 10M3: it was an `InvalidOperationException`) |
 | `modeling.polyline-crosses-itself` | `Polyline`: a warning: it doubles back along itself, or crosses or touches itself: the first two such segments (`first` and `second`, from 0) and the point (decision 83503). A polyline of very many segments may be left partly unchecked. |
 | `modeling.spline-end-stops` | `Spline`: a note: through two points with a tangent at one alone, the curve comes to a stop at the other (`point`, its index), its derivative zero there, though `TangentAt` gives the way it runs to it (decision 83503). |

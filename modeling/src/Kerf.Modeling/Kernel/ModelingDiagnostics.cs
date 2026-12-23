@@ -198,6 +198,13 @@ public static class ModelingDiagnostics
     /// <summary>An offset couldn't be built: <c>modeling.offset-failed</c>.</summary>
     public static DiagnosticCode OffsetFailed { get; } = new("modeling.offset-failed");
 
+    /// <summary>
+    /// A warning: faces of a sketch, each offset outwards by itself, have grown into each other (a letter's dot into its stem),
+    /// and where they overlap counts twice in the area: <c>modeling.offset-faces-overlap</c>. Its shapes are the faces, and its
+    /// values <c>count</c> (how many pairs) and <c>area</c> (mm², what the pairs share).
+    /// </summary>
+    public static DiagnosticCode OffsetFacesOverlap { get; } = new("modeling.offset-faces-overlap");
+
     /// <summary>A surface couldn't be thickened into a solid: <c>modeling.thicken-failed</c>.</summary>
     public static DiagnosticCode ThickenFailed { get; } = new("modeling.thicken-failed");
 

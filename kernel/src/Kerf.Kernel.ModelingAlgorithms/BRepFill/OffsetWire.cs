@@ -52,6 +52,8 @@ internal sealed class OffsetWire
     // Kerf: the face given to Init, for a second try with OCCT's half-lines, and whether the medial axis is that try's (decision 83306)
     private Face _given = new();
     private bool _hasOcctHalfLines;
+    // Kerf: the arcs of the face given that the medial axis's face has as splines (IsArcAsSpline)
+    private readonly HashSet<Shape> _arcsAsSplines = new(ShapeHasher.Instance);
     // Not readonly: Perform's finer polylines rewrite a copy, kept only if they work (decision 1980)
     private Dictionary<Shape, Shape> _mapSpine = new(ShapeHasher.Instance);
     // OCCT leaves myCallGen uninitialised until Perform; PerformWithBiLo alone reads it in GeneratedShapes, where an
@@ -286,7 +288,17 @@ internal sealed class OffsetWire
         //------------------------------------------------------------------
         MedialAxisExplorer exp = new();
         exp.Perform(_spine);
+        Face given = _spine;
         _spine = ShapeCasts.Face(exp.ModifiedShape(_spine));
+        _arcsAsSplines.Clear();
+        foreach (Edge edge in EdgesOf(given))
+        {
+            Shape modified = exp.ModifiedShape(edge);
+            if (!modified.IsSame(edge) && !RunsOnAsItsTangent(edge) && RunsOnAsItsTangent(modified))
+            {
+                _arcsAsSplines.Add(modified);
+            }
+        }
         PrepareSpine();
 
         Shape shape = new();
@@ -441,8 +453,10 @@ internal sealed class OffsetWire
 
         // Kerf: with mitred joins and curves the medial axis may stand on a half-line turned to the side asked for, which it can fail
         // on where OCCT's own way it didn't: tried that way too, before the offset is refused for the first try's reason
-        // (decision 83306)
-        if (_joinType == global::Kerf.Geometry.JoinKind.Intersection && !_given.IsDefault && HasCurves(_given))
+        // (decision 83306). Not where an arc's circle doesn't meet the side it should make a corner with: no way makes that corner,
+        // and the other one hid it
+        if (_joinType == global::Kerf.Geometry.JoinKind.Intersection && !_given.IsDefault && HasCurves(_given)
+            && Mitres(EdgesOf(_workSpine), Math.Abs(offset), areUnmet: true).Count == 0)
         {
             (string, string)? because = RefusedBecause;
             try
@@ -1275,9 +1289,9 @@ internal sealed class OffsetWire
         return edges;
     }
 
-    // The corners a mitre is made at, the parallel being on the left of the sides, and the sides carried on meeting; none with arcs
-    // round the corners
-    private List<Mitre> Mitres(List<Edge> sides, double distance)
+    // The corners a mitre is made at, the parallel being on the left of the sides, and the sides carried on meeting (or those where
+    // they don't, areUnmet); none with arcs round the corners
+    private List<Mitre> Mitres(List<Edge> sides, double distance, bool areUnmet = false)
     {
         List<Mitre> mitres = [];
         if (_joinType != global::Kerf.Geometry.JoinKind.Intersection)
@@ -1315,7 +1329,7 @@ internal sealed class OffsetWire
             foreach (CornerSide into in comes)
             {
                 mitres.AddRange(goes.Where(on => into.Way.Cross(on.Way) < 0).Select(on => new Mitre(at, into, on))
-                    .Where(mitre => mitre.Meet(distance) is not null));
+                    .Where(mitre => mitre.Meet(distance) is null == areUnmet));
             }
         }
         return mitres;
@@ -2342,6 +2356,11 @@ internal sealed class OffsetWire
     private static bool RunsOnAsItsTangent(in Shape side) =>
         side.Type == ShapeKind.Edge && new EdgeCurveAdaptor(ShapeCasts.Edge(side)).GetType() is not (Line or Circle);
 
+    // Kerf (decision 83306): whether the side is an arc of the wire given that the medial axis made a spline to close a gap at its
+    // end: its mitre is on its circle, not its tangent, so none is made of it
+    private bool IsArcAsSpline(Shape side) =>
+        _arcsAsSplines.Contains(side) || (_mapSpine.TryGetValue(side, out Shape whole) && _arcsAsSplines.Contains(whole));
+
     private static Curve2D? OwnCurve(in Edge edge, out double first, out double last)
     {
         Tool.CurveOnSurface(edge, out Curve2D? curve, out Surface? _, out Placement _, out first, out last);
@@ -2356,7 +2375,7 @@ internal sealed class OffsetWire
     // curve's own end). Null where it isn't such a corner, or a circle takes part, whose own mitre isn't on the half-line
     private Point3D? MitredCorner(Bisec bisector, Shape[] sides, Edge[] parallels, Geometry2D first, Geometry2D second, double distance)
     {
-        if (!(RunsOnAsItsTangent(sides[0]) || RunsOnAsItsTangent(sides[1])) || first is not Curve2D c0 || second is not Curve2D c1)
+        if (!(RunsOnAsItsTangent(sides[0]) || RunsOnAsItsTangent(sides[1])) || sides.Any(IsArcAsSpline) || first is not Curve2D c0 || second is not Curve2D c1)
         {
             return null;
         }

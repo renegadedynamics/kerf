@@ -189,6 +189,74 @@ public class OffsetWholeTests
         }
     }
 
+    [Theory]
+    [InlineData("i", JoinKind.Arc, 0.0895)]
+    [InlineData("j", JoinKind.Intersection, 0.1600)]
+    [InlineData("?", JoinKind.Intersection, 0.7020)]
+    public void Faces_that_grow_into_each_other_are_warned_of(string text, JoinKind join, double shared)
+    {
+        // The dot and the stem overlap, and count twice in the area
+        var letter = new Text(text, 10);
+        var made = Offset(letter, 0.6, new ModelOffsetOptions { Join = join });
+        var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.OffsetFacesOverlap);
+        Assert.Equal(shared, warning.Values.Single(v => v.Name == "area").Value, 1e-3);
+        Assert.DoesNotContain(Offset(letter, 0.1).Diagnostics, d => d.Code == ModelingDiagnostics.OffsetFacesOverlap);
+        // A disc inside a ring: their boxes meet, they don't
+        Sketch target = new Circle(10) - new Circle(8) + new Circle(5);
+        Assert.Empty(Offset(target, 1).Diagnostics);
+        Assert.Contains(Offset(target, 1.6).Diagnostics, d => d.Code == ModelingDiagnostics.OffsetFacesOverlap);
+    }
+
+    [Theory]
+    [InlineData(33, 0.3)]
+    [InlineData(33, 1)]
+    [InlineData(51, 0.3)]
+    public void An_arc_the_medial_axis_made_a_spline_isnt_mitred_along_its_tangent(int seed, double distance)
+    {
+        // A box less a sphere and a torus, cut across: the sphere's arc and the torus's spline end 1e-7 apart, so a spline stood in for
+        // the arc, and its corner was up to 1.78 from where its circle meets the next side, with nothing said
+        var r = new Random(seed * 17 + 3);
+        double U(double a, double b) => a + (b - a) * r.NextDouble();
+        double z = U(2, 8);
+        var part = (Part)(new Box(20, 20, 30) - new Sphere(U(4, 9)).Moved(Placement.Translation(10, U(-6, 6), z + 1))
+            - new Torus(9, U(1, 3)).Moved(Placement.Translation(0, 0, z) * Placement.Rotation(Axis3D.XAxis, Angle.FromDegrees(U(5, 60)))));
+        var section = Section(part.Shape, Frame3D.XY.Offset(z)).Value;
+        var made = Offset(section, distance, new ModelOffsetOptions { Join = JoinKind.Intersection });
+        Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.OffsetFailed && d.IsError);
+    }
+
+    [Theory]
+    [InlineData(-8.0187)]
+    [InlineData(-8.6424)]
+    public void A_second_try_doesnt_hide_a_corner_no_arcs_make(double distance)
+    {
+        // Mixed ring 772, turned and moved as it was found
+        var r = new Random(772 * 7919 + 13);
+        double U(double a, double b) => a + (b - a) * r.NextDouble();
+        int start = r.Next(20), corners = r.Next(4, 9);
+        Point3D[] c = [.. Enumerable.Range(0, corners).Select(i => { double radius = U(8, 14); double a = i * 2 * Math.PI / corners; return P(radius * Math.Cos(a), radius * Math.Sin(a)); })];
+        Edge[] sides = [.. c.Select((a, i) =>
+        {
+            var b = c[(i + 1) % corners];
+            var d = b - a;
+            var bulge = new Vector3D(-d.Y, d.X, 0) * U(-.18, .18);
+            return (i % 3) switch
+            {
+                0 => ShapeFactory.Line(b, a).Value,
+                1 => new ThreePointArc(b, a + d * .5 + bulge, a).Edges()[0],
+                _ => ShapeFactory.FromCurve(new BezierCurve3D([b, a + d * .4 + bulge, a])).Value,
+            };
+        })];
+        sides = [.. sides.Reverse()];
+        start %= corners;
+        sides = [.. sides.Skip(start), .. sides.Take(start)];
+        var ring = new Sketch([(Shape)ShapeFactory.FromWire(ShapeFactory.FromEdgesInAnyOrder(sides).Value, true, true).Value])
+            .Moved(Placement.Translation(new Vector3D(120, -75, 40)) * Placement.Rotation(Axis3D.XAxis, Angle.FromDegrees(37)));
+        Assert.True(ring.IsValid);
+        var made = Offset(ring, distance, new ModelOffsetOptions { Join = JoinKind.Intersection });
+        Assert.Contains(made.Diagnostics, d => d.Code == OffsetDiagnostics.Incomplete);
+    }
+
     [Fact]
     public void Arcs_whose_circles_dont_meet_past_a_corner_are_refused()
     {

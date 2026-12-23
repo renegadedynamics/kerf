@@ -1102,6 +1102,36 @@ public static partial class Operations
         return wires;
     }
 
+    // Faces of a sketch are offset each by itself, so they can grow into each other: kept as they are, and warned of, as where they
+    // overlap counts twice in the area (decision 83308). Only faces whose boxes share an inside are intersected
+    private static void WarnOfOverlaps(List<Shape> faces, List<int> facesOf)
+    {
+        if (facesOf.Count == 0 || facesOf[^1] == 0)
+            return;
+        var boxes = faces.Select(f => f.Bounds(false)).ToList();
+        int pairs = 0;
+        double area = 0;
+        var overlapping = new List<Shape>();
+        for (int i = 0; i < faces.Count; i++)
+            for (int j = i + 1; j < faces.Count; j++)
+            {
+                if (facesOf[i] == facesOf[j] || !boxes[i].TryGetValue(out var one) || !boxes[j].TryGetValue(out var other)
+                    || one.Disjoint(other)
+                    || !Kerf.Booleans.BooleanOperations.Intersect([faces[i]], [faces[j]]).TryGetValue(out var shared))
+                    continue;
+                double both = shared.Shape.Faces().Sum(f => f.Area);
+                if (!(both > Constants.Tolerance * Constants.Tolerance))
+                    continue;
+                pairs++;
+                area += both;
+                overlapping.AddRange([faces[i], faces[j]]);
+            }
+        if (pairs > 0)
+            WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.OffsetFacesOverlap,
+                    $"{pairs} pair(s) of the faces overlap once offset, by {Formatting.Number(area)} mm² in all, which counts twice in the area: each face is offset by itself. Fuse them for one outline.")
+                .WithShapes([.. overlapping.Distinct(ShapeComparer<Shape>.Same)]).WithValue("count", pairs).WithValue("area", area));
+    }
+
     // A join the offset can't build is its refusal, said as the kernel's offsets say it, not an exception out of a result (decision 83508)
     private static void ThrowIfTangentJoin(JoinKind join)
     {
@@ -1153,6 +1183,7 @@ public static partial class Operations
         }
 
         var newFaces = new List<Shape>();
+        var facesOf = new List<int>();
         int closedUp = 0;
         foreach (var face in faces)
         {
@@ -1180,7 +1211,10 @@ public static partial class Operations
             }
             if (newFaces.Count == before)
                 closedUp++;
+            facesOf.AddRange(Enumerable.Repeat(facesOf.Count == 0 ? 0 : facesOf[^1] + 1, newFaces.Count - before));
         }
+        if (amount > 0)
+            WarnOfOverlaps(newFaces, facesOf);
         if (closedUp > 0)
         {
             // Nothing left is a failure, as for a curve; a face of several that closes up is left out, with a warning
