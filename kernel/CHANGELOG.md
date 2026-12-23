@@ -121,6 +121,9 @@ Wrong, with something to see:
 
 ### In detail
 
+- **The check that a chamfer is on its distance costs far less round a rim with rounded corners; no result changes**
+  (decision 3727). Chamfering the 20 edges round a housing's end took 5.2 ms and 6.4 MB in 0.12.1, 16.8 ms and 52 MB with
+  the check, and takes 6.5 ms and 6.9 MB now.
 - **Results change: fillets, sweeps and helices are fitted to 1e-5 by default, from 1e-4** (decision 3427):
   `FilletTolerances.Approximation3D`, `SweepOptions.Tolerance` and `HelixOptions.Tolerance`. A cylinder-to-cylinder
   round comes 1.5e-6 from its true surface instead of 1.0e-5, a tube along a helix 9e-7 instead of 2.2e-5, at no

@@ -12,12 +12,12 @@ using EdgeCurve = Kerf.Fillets.ChamferMeet.EdgeCurve;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
 /// <summary>
-/// The feet of a chamfer's contacts on its edges, found without asking edges that are plainly further (decision 82501), are
-/// to the bit those found by asking every edge at every point, as decision 96902's check did (<see cref="EveryEdge"/>, kept here).
+/// The feet of a chamfer's contacts on its edges, found without asking edges that are plainly further (decision 3727), are
+/// to the bit those found by asking every edge at every point, as decision 3456's check did (<see cref="EveryEdge"/>, kept here).
 /// </summary>
 public class ChamferContactFeetTests
 {
-    // As it was before decision 82501
+    // As it was before decision 3727
     private static (double Distance, double Tolerance, int Edge, double Foot)? EveryEdge(Point3D p, EdgeCurve[] edges, double[] hints, double distance, double near)
     {
         (double Distance, double Tolerance, int Edge, double Foot)? best = null;

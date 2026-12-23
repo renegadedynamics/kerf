@@ -192,7 +192,7 @@ internal static partial class ChamferMeet
     };
 
     // The feet of a contact's points on the edges, the points taken in order along it: each edge's last foot, the hint for the
-    // next (NaN where there was none), and what is worked out once for a stripe's edges, not at every point (decision 82501)
+    // next (NaN where there was none), and what is worked out once for a stripe's edges, not at every point (decision 3727)
     internal sealed class EdgeFeet
     {
         private readonly EdgeCurve[] _edges;
