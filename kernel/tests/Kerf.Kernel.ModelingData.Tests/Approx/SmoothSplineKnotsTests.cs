@@ -376,4 +376,78 @@ public class SmoothSplineKnotsTests
             Near(new Case(new CurveAdaptor(curve, 0, 1), new CurveAdaptor2D(on, 0, 1), new SurfaceAdaptor(surface), 0, 1, knots), $"wavy {seed}", at > 0 ? 1e-8 : 1e-10);
         }
     }
+
+    // Decision 83404: the short ways to an answer agree with the surface's own largest height, on nets of many spans both
+    // ways, tilted and far off, rational or not; and what neither way settles is still answered by the grid of every span
+    [Theory]
+    [InlineData(5)]
+    [InlineData(8)]
+    public void A_net_is_planar_where_its_bump_is_within_the_tolerance_and_not_where_it_is_over(int degree)
+    {
+        const double Tolerance = 1e-4;
+        double[] knots = Even(60), x = Means(knots, degree);
+        int[] m = Clamped(knots, degree);
+        var place = Transform3D.Translation(new Vector3D(300, -200, 100)) * Transform3D.Rotation(new Axis3D(Point3D.Origin, new Direction3D(1, 2, 0.5)), 0.7);
+        BSplineSurface Net(int hitU, int hitV, double height, bool rational)
+        {
+            var random = new Random(3);
+            var poles = new NCollection_Array2<Point3D>(1, x.Length, 1, x.Length);
+            var weights = new NCollection_Array2<double>(1, x.Length, 1, x.Length);
+            for (int i = 1; i <= x.Length; i++)
+            {
+                for (int j = 1; j <= x.Length; j++)
+                {
+                    poles[i, j] = new Point3D(20 * x[i - 1], 30 * x[j - 1], i == hitU && j == hitV ? height : 0).Transformed(place);
+                    weights[i, j] = rational ? Math.Pow(10, 2 * random.NextDouble() - 1) : 1;
+                }
+            }
+            return new BSplineSurface(poles, weights, A(knots), A(knots), A(m), A(m), degree, degree);
+        }
+        bool Planar(Surface s) => new Kerf.Engine.Geometry.Library.IsPlanarSurface(s, Tolerance).IsPlanar;
+        foreach (bool rational in new[] { false, true })
+        {
+            Assert.True(Planar(Net(1, 1, 0, rational)));
+            foreach ((int u, int v) in new[] { (1, 1), (2, 40), (33, 34), (x.Length, 7), (x.Length - 1, x.Length - 1) })
+            {
+                Assert.True(Planar(Net(u, v, 0.9 * Tolerance, rational)), $"{u} {v}: within");
+                Assert.False(Planar(Net(u, v, 1, rational)), $"{u} {v}: a bump of 1");
+            }
+        }
+        // The bump is outside the part asked about: its poles say nothing, and the samples find it flat
+        Assert.True(Planar(new TrimmedSurface(Net(33, 34, 1, false), 0, 0.3, 0, 1)));
+        Assert.False(Planar(new TrimmedSurface(Net(33, 34, 1, false), 0.3, 1, 0, 1)));
+        // The plane given is the plane there is
+        Plane3D plane = new Kerf.Engine.Geometry.Library.IsPlanarSurface(Net(1, 1, 0, false), Tolerance).Plan();
+        Assert.True(plane.DistanceTo(Point3D.Origin.Transformed(place)) < 1e-9 && plane.DistanceTo(new Point3D(20, 30, 0).Transformed(place)) < 1e-9);
+    }
+
+    // With decision 83101's work: a smooth periodic spline over any range of its parameter gives every knot there, as one of
+    // degree 4 does, and a bump there is found
+    [Theory]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(8)]
+    public void A_periodic_spline_gives_its_knots_over_any_range(int degree)
+    {
+        const int Spans = 40;
+        double[] knots = Even(Spans);
+        int[] ones = [.. knots.Select(_ => 1)];
+        Point2D Pole(int i) => new(10 * Math.Cos(2 * Math.PI * i / Spans), 10 * Math.Sin(2 * Math.PI * i / Spans));
+        var curve = new BSplineCurve3D(A([.. Enumerable.Range(0, Spans).Select(i => new Point3D(Pole(i).X, Pole(i).Y, i == 27 ? 0.01 : 0))]), A(knots), A(ones), degree, true);
+        var on = new BSplineCurve2D(A([.. Enumerable.Range(0, Spans).Select(Pole)]), A(knots), A(ones), degree, true);
+        var plane = new SurfaceAdaptor(new PlaneSurface(Point3D.Origin, new Direction3D(0, 0, 1)));
+        foreach ((double first, double last) in new[] { (0.0, 1.0), (0.37, 1.37), (0.9, 1.2), (-2.31, -1.31), (5.0, 6.0), (-3.0, -2.5), (1.5, 2.501) })
+        {
+            double[] there = [first, .. Enumerable.Range(-4 * Spans, 12 * Spans).Select(i => (double)i / Spans).Where(k => k > first + 1e-9 && k < last - 1e-9), last];
+            var a = new CurveAdaptor(curve, first, last);
+            var b = new CurveAdaptor2D(on, first, last);
+            foreach (double[] found in new[] { KnotSpans.Of(a).AsSpan().ToArray(), KnotSpans.Of(b).AsSpan().ToArray() })
+            {
+                Assert.True(found.Length == there.Length && found.Zip(there).All(k => Math.Abs(k.First - k.Second) < 1e-9), $"[{first}, {last}]: {string.Join(' ', found)}");
+            }
+            var c = new Case(a, b, plane, first, last, there);
+            double truth = Truth(c), measured = SameParameterDeviation.Of(a, b, plane, first, last);
+            Assert.True(Math.Abs(measured - truth) < 1e-9, $"[{first}, {last}]: measured {measured:R}, there is {truth:R}");
+        }
+    }
 }
