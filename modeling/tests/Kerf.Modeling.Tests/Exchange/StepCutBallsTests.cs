@@ -1,8 +1,10 @@
-// A ball with a corner, a box, a hole or another ball cut out of it, written to STEP and read back (decisions 83701 and
-// 83702). The reader gave the sphere's seam its two curves the wrong way round, and in half of all orientations the part
-// came back with the sphere's other region: 791.7 as 1,696.5, valid, with no diagnostic. Each cut is tried in 200 random
-// turns, one in four of them mirrored and one in four scaled; the volume is checked against the part's own, and the
+// A ball with a corner, a box, a hole or another ball cut out of it, written to STEP and read back (decisions 83701 to
+// 83703). The reader gave the sphere's seam its two curves the wrong way round, and in half of all orientations the part
+// came back with the sphere's other region: 791.7 as 1,696.5, valid, with no diagnostic. Each cut is tried in 40 to 200
+// random turns, one in four of them mirrored and one in four scaled; the volume is checked against the part's own, and the
 // part's against its closed form where it has one.
+using System.Text;
+using System.Text.RegularExpressions;
 using Kerf.Exchange;
 using Kerf.Measurement;
 using Xunit.Abstractions;
@@ -63,35 +65,35 @@ public class StepCutBallsTests(ITestOutputHelper output)
             "turned drilled" => (Egg() - T(2, 0, 0) * new Cylinder(1, 30), null),
             "ellipsoid box" => (new Part(Scale(ball, new Vector3D(1, 1.2, 0.8)).Shape) - T(4, 0, 0) * new Box(6, 7, 20), null),
             "cone cap" => (new Cone(6, 0, 12) - T(12, 0, 0) * new Box(20, 30, 30), null),
+            // the corpus's trj6_k1-ec-214.stp in small: a pin's round end, whose rim is short enough to be taken for a pole
+            "round pin" => (new Cylinder(0.15, 1) + T(0, 0, 0.5) * new Sphere(0.15), Math.PI * 0.0225 * (1 + 0.1)),
             "dimple" => (new Box(20, 20, 6) - T(2, 2, 5) * new Sphere(3), 2400 - Cap(3, 1)),
             _ => throw new ArgumentOutOfRangeException(nameof(name)),
         };
     }
 
+    public static TheoryData<string, bool> Cuts()
+    {
+        var cuts = new TheoryData<string, bool>();
+        foreach (string name in new[]
+        {
+            "corner", "cap", "box", "drilled aside", "drilled aslant", "ball",
+            "drilled through", "round a pole", "through a pole", "corner at a pole", "over a pole", "both poles",
+            "quarter", "two boxes", "octant", "hollow", "dimple", "turned box",
+            "turned cap", "turned drilled", "ellipsoid box", "cone cap", "round pin",
+        })
+        {
+            cuts.Add(name, true);
+            cuts.Add(name, false);
+        }
+        return cuts;
+    }
+
+    // with the faces' 2D curves in the file, as Kerf and OCCT write it, and with the 3D ones only, as some systems do
+    // (decision 83703)
     [Theory]
-    [InlineData("corner")]
-    [InlineData("cap")]
-    [InlineData("box")]
-    [InlineData("drilled aside")]
-    [InlineData("drilled aslant")]
-    [InlineData("ball")]
-    [InlineData("drilled through")]
-    [InlineData("round a pole")]
-    [InlineData("through a pole")]
-    [InlineData("corner at a pole")]
-    [InlineData("over a pole")]
-    [InlineData("both poles")]
-    [InlineData("quarter")]
-    [InlineData("two boxes")]
-    [InlineData("octant")]
-    [InlineData("hollow")]
-    [InlineData("dimple")]
-    [InlineData("turned box")]
-    [InlineData("turned cap")]
-    [InlineData("turned drilled")]
-    [InlineData("ellipsoid box")]
-    [InlineData("cone cap")]
-    public void A_cut_ball_comes_back_from_step_as_it_was(string name)
+    [MemberData(nameof(Cuts))]
+    public void A_cut_ball_comes_back_from_step_as_it_was(string name, bool curves2D)
     {
         (Part part, double? closed) = Make(name);
         double volume = part.Volume;
@@ -102,17 +104,20 @@ public class StepCutBallsTests(ITestOutputHelper output)
 
         var random = new Random(837);
         double worst = 0;
-        for (int i = 0; i < 200; i++)
+        // a turn changes only the file's rounding, which decided whether the part came back right: 200 for each kind of
+        // tool, and 40 for the rest (200 of each were run when this was written)
+        int turns = curves2D && name is ("corner" or "box" or "drilled aside" or "ball") ? 200 : 40;
+        for (int i = 0; i < turns; i++)
         {
             (Transform3D turn, double scale) = Turned(random, i);
             double right = volume * scale * scale * scale;
-            Shape back = RoundTrip(ShapeTransforms.Apply(part.Shape, turn).Shape);
+            Shape back = RoundTrip(ShapeTransforms.Apply(part.Shape, turn).Shape, curves2D);
             double off = Math.Abs(back.IntegrateVolume().Value / right - 1);
             Assert.True(off < 1e-5, $"{name}, turn {i}: {back.IntegrateVolume().Value:G9} for {right:G9}");
             Assert.True(back.IsValid, $"{name}, turn {i}: not valid");
             worst = Math.Max(worst, off);
         }
-        output.WriteLine($"{name}: {volume:G9}, worst {worst:E1} of it");
+        output.WriteLine($"{name}, 2D curves {curves2D}: {volume:G9}, worst {worst:E1} of it");
     }
 
     // Cuts at whole numbers about the ball's centre, where loops run along the seam, through the poles and touch both
@@ -146,7 +151,7 @@ public class StepCutBallsTests(ITestOutputHelper output)
 
             tried++;
             double right = cut.Value.Volume * scale * scale * scale;
-            Shape back = RoundTrip(ShapeTransforms.Apply(cut.Value.Shape, turn).Shape);
+            Shape back = RoundTrip(ShapeTransforms.Apply(cut.Value.Shape, turn).Shape, i % 2 == 0);
             Assert.True(Math.Abs(back.IntegrateVolume().Value / right - 1) < 1e-5, $"cut {i}: {back.IntegrateVolume().Value:G9} for {right:G9}");
             Assert.True(back.IsValid, $"cut {i}: not valid");
         }
@@ -162,10 +167,19 @@ public class StepCutBallsTests(ITestOutputHelper output)
             : (Transform3D.Scale(new Point3D(0, 0, 0), scale) * turn, scale);
     }
 
-    private static Shape RoundTrip(Shape shape)
+    private static Shape RoundTrip(Shape shape, bool curves2D)
     {
         var stream = new MemoryStream();
         Assert.True(Step.Write(ModelNode.Part(shape), stream).IsSuccess);
-        return Step.Read(new MemoryStream(stream.ToArray())).Value.ToShape().Value;
+        string text = Encoding.Latin1.GetString(stream.ToArray());
+        return Step.Read(new MemoryStream(Encoding.Latin1.GetBytes(curves2D ? text : Without2D(text)))).Value.ToShape().Value;
+    }
+
+    // The file with each edge's surface curve or seam curve replaced by the 3D curve it holds
+    private static string Without2D(string text)
+    {
+        text = Regex.Replace(text, @"\r?\n(?!#|ENDSEC|DATA|HEADER|END-|FILE)\s*", "");
+        var curves = Regex.Matches(text, @"(#\d+) ?= ?(?:SEAM|SURFACE)_CURVE\('[^']*',(#\d+),").ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value);
+        return Regex.Replace(text, @"(EDGE_CURVE\('[^']*',#\d+,#\d+,)(#\d+)", m => m.Groups[1].Value + curves.GetValueOrDefault(m.Groups[2].Value, m.Groups[2].Value));
     }
 }
