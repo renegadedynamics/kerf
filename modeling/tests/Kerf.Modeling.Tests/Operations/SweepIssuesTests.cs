@@ -635,6 +635,19 @@ public class SweepIssuesTests
     [Fact]
     public void A_rail_that_turns_the_section_steadily_is_quiet()
     {
+    // A section drawn facing a rail that starts ahead leans at the start alone, which is said by itself (decision 83502)
+    [Theory]
+    [InlineData(3, 30, 16.6992, 1)]
+    [InlineData(0, 15, 10, 2)]
+    [InlineData(0, 15, 0, 1)]
+    public void One_lean_is_said_once(double start, double end, double drawn, int times)
+    {
+        var leaning = (Sketch)(Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(-drawn), Angle.FromDegrees(0)) * new Rectangle(4, 4));
+        var swept = Along(new Line(P(10, 0, start), P(10, 0, end)), leaning);
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        Assert.Equal(times, swept.Diagnostics.Count(d => d.Code == ModelingDiagnostics.SweepTilted));
+    }
+
         // Further past than the section reaches, steadily round, near the path all along, and from the path's own start
         Assert.Empty(Along(new Line(P(10, 2, 0), P(-10, 2, 30))).Diagnostics);
         Assert.Empty(Along(new Helix(30, 30, 10)).Diagnostics);
