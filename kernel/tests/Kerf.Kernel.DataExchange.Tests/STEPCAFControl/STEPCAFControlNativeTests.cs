@@ -345,7 +345,7 @@ public sealed class STEPCAFControlNativeTests(ITestOutputHelper output)
     }
 
     // The writes that are native's only with OCCT's statement of SameParameter (decision 98101)
-    private const int RestatedWrites = 98;
+    private const int RestatedWrites = 97;
 
     // Writes that differ from native's, each attributed: the AP203 assemblies, where native leaves out the AP203
     // management entities of the last assembly occurrences (as STEPControl's, decision 1272 of unit 8F); files whose
@@ -382,5 +382,7 @@ public sealed class STEPCAFControlNativeTests(ITestOutputHelper output)
         // GitHub issue 129: its 3,333 loose points, nested beside curves, which native leaves out of the file, are written
         // (one entity each and their set's), and all read back
         "part_src_data_occ_asahi.brep AP203", "part_src_data_occ_asahi.brep AP214IS", "part_src_data_occ_asahi.brep AP242DIS",
+        // the same: two of its four loose points, which native loses (else as native's with OCCT's statement of SameParameter)
+        "step_testdata_step_bug33261.stp AP214IS",
     };
 }
