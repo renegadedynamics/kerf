@@ -1079,7 +1079,13 @@ public static partial class Operations
         var newFaces = new List<Face>();
         foreach (var toTrace in traceWires)
         {
-            var tracePen = toTrace.PerpendicularLine(lineWidth, 0);
+            // A path that starts along Z has no direction across it in the XY plane, so its own plane is taken, or for a
+            // straight line the XZ plane
+            var along = toTrace.TangentAt(0);
+            var up = new Vector3D(0, 0, 1);
+            Frame3D? own = along.CrossMagnitude(up) > 1e-9 ? null
+                : Frame3D.At(default, null, toTrace.CommonPlane() is { } plane && Math.Abs(plane.ZDirection.Z) < 1e-6 ? plane.ZDirection : new Vector3D(0, 1, 0));
+            var tracePen = toTrace.PerpendicularLine(lineWidth, 0, own);
             QuietChecks.TraceFlat(toTrace, tracePen);
             newFaces.AddRange(ShapeBuilders.SweptShell(tracePen, toTrace, new SweepOptions { Transition = TransitionMode.RightCorner }).Faces());
         }

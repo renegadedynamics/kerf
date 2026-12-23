@@ -4,7 +4,7 @@ internal static partial class QuietChecks
 {
     /// <summary>
     /// Notes that a spline through two points with a tangent at one alone stands still at the other: its derivative is zero there,
-    /// so it has no tangent to ask for (decision 83503). A note, as the curve itself is sound.
+    /// so a derivative asked for there is no use (decision 83503). A note, as the curve is sound, and TangentAt right there.
     /// </summary>
     internal static void SplineEnds(IReadOnlyList<SplinePoint> points, bool periodic)
     {
@@ -16,7 +16,7 @@ internal static partial class QuietChecks
         int free = first ? 1 : 0;
         var at = points[free].Point;
         WarningLog.Raise(Diagnostic.Info(ModelingDiagnostics.SplineEndStops,
-                Text($"The spline has a tangent at one of its two points alone, so it comes to a stop at the other, at {Formatting.Point(at)}: its derivative is zero there, and TangentAt can't be measured. Give a tangent there too where one is needed, or a third point."))
+                Text($"The spline has a tangent at one of its two points alone, so it comes to a stop at the other, at {Formatting.Point(at)}: its derivative is zero there, though TangentAt gives the way it runs to that end. Give a tangent there too for a curve that arrives at speed, or a third point."))
             .WithValue("point", free));
     }
 
@@ -65,6 +65,9 @@ internal static partial class QuietChecks
                 continue;
             }
             same.Add((edge, curve, range));
+            // One shorter than the tolerance has both its ends at the one place, and is no branch of the two it joins
+            if (a == b && edge.Length <= 2 * within)
+                continue;
             foreach (int end in new[] { a, b })
             {
                 if (!ends.TryGetValue(end, out var list))
@@ -138,7 +141,7 @@ internal static partial class QuietChecks
         Point3D At(int i) => points[i % points.Count];
         void Say(int a, int b, Point3D at, string how) =>
             WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.PolylineCrossesItself,
-                    Text($"The polyline {how}: its segments {a} and {b}, from 0, meet at {Formatting.Point(at)}. A face made from it, or a sweep along it, would be wrong there."))
+                    Text($"The polyline {how}: its segments {a} and {b}, from 0, meet at {Formatting.Point(at)}. A face made from it, or a sweep along it, would be wrong there; Trace, which fuses its strokes, is right."))
                 .WithValue("first", a).WithValue("second", b).WithValue("x", at.X).WithValue("y", at.Y).WithValue("z", at.Z));
 
         for (int i = 0; i < n; i++)
@@ -158,19 +161,28 @@ internal static partial class QuietChecks
             }
         }
 
-        // The others by a sweep along the longest way: only those whose ranges along it overlap are compared
-        double Spread(Func<Point3D, double> f) => points.Max(f) - points.Min(f);
-        Func<Point3D, double>[] axes = [p => p.X, p => p.Y, p => p.Z];
-        var axis = axes.MaxBy(Spread)!;
-        var order = Enumerable.Range(0, n).Select(i => (Low: Math.Min(axis(At(i)), axis(At(i + 1))), High: Math.Max(axis(At(i)), axis(At(i + 1))), Index: i))
-                              .OrderBy(s => s.Low).ToList();
+        // The others by a sweep along a way that few of them share, their boxes compared first
+        var (low, high) = Boxes(points, n);
+        var order = new int[n];
+        for (int i = 0; i < n; i++)
+            order[i] = i;
+        Array.Sort([.. low[0]], order);
+        // In the order swept, the segments' boxes next to each other in memory
+        var box = new double[6 * n];
+        for (int i = 0; i < n; i++)
+            for (int k = 0; k < 3; k++)
+                (box[6 * i + 2 * k], box[6 * i + 2 * k + 1]) = (low[k][order[i]] - tolerance, high[k][order[i]]);
         long pairs = 0;
         for (int i = 0; i < n; i++)
-            for (int j = i + 1; j < n && order[j].Low <= order[i].High + tolerance; j++)
+        {
+            double end = box[6 * i + 1], low1 = box[6 * i + 2], high1 = box[6 * i + 3], low2 = box[6 * i + 4], high2 = box[6 * i + 5];
+            for (int j = i + 1; j < n && box[6 * j] <= end; j++)
             {
                 if (++pairs > MostPairs)
                     return;
-                int a = Math.Min(order[i].Index, order[j].Index), b = Math.Max(order[i].Index, order[j].Index);
+                if (box[6 * j + 2] > high1 || box[6 * j + 3] < low1 || box[6 * j + 4] > high2 || box[6 * j + 5] < low2)
+                    continue;
+                int a = Math.Min(order[i], order[j]), b = Math.Max(order[i], order[j]);
                 if (b - a == 1 || (meets && a == 0 && b == n - 1))
                     continue;
                 if (Meeting(At(a), At(a + 1), At(b), At(b + 1), tolerance) is { } at)
@@ -179,6 +191,72 @@ internal static partial class QuietChecks
                     return;
                 }
             }
+        }
+    }
+
+    // The segments' extents along three square directions, the first the one along which the fewest overlap: of the axes, or
+    // square to the longest segment, as the lines of a hatch lie side by side whichever way they run
+    private static (double[][] Low, double[][] High) Boxes(IReadOnlyList<Point3D> points, int n)
+    {
+        (double[][] Low, double[][] High) Along(Vector3D first, Vector3D second, Vector3D third)
+        {
+            Vector3D[] ways = [first, second, third];
+            double[][] low = [new double[n], new double[n], new double[n]], high = [new double[n], new double[n], new double[n]];
+            var origin = points[0];
+            for (int k = 0; k < 3; k++)
+            {
+                double from = 0;
+                for (int i = 0; i < n; i++)
+                {
+                    double to = (points[(i + 1) % points.Count] - origin).Dot(ways[k]);
+                    (low[k][i], high[k][i]) = from < to ? (from, to) : (to, from);
+                    from = to;
+                }
+            }
+            return (low, high);
+        }
+
+        // How many pairs overlap: for each, those that start before it ends, less those that start before it
+        static long Overlapping(double[] low, double[] high)
+        {
+            double[] starts = [.. low], ends = [.. high];
+            Array.Sort(starts);
+            Array.Sort(ends);
+            long count = 0;
+            for (int i = 0, k = 0; i < ends.Length; i++)
+            {
+                while (k < starts.Length && starts[k] <= ends[i])
+                    k++;
+                count += k - i - 1;
+            }
+            return count;
+        }
+
+        var best = Along(new(1, 0, 0), new(0, 1, 0), new(0, 0, 1));
+        long fewest = Overlapping(best.Low[0], best.High[0]);
+        for (int k = 1; k < 3; k++)
+            if (Overlapping(best.Low[k], best.High[k]) is var count && count < fewest)
+            {
+                fewest = count;
+                (best.Low[0], best.Low[k], best.High[0], best.High[k]) = (best.Low[k], best.Low[0], best.High[k], best.High[0]);
+            }
+        if (fewest <= 16L * n)
+            return best;
+
+        Vector3D longest = default;
+        for (int i = 0; i < n; i++)
+            if (points[(i + 1) % points.Count] - points[i] is var segment && segment.Magnitude > longest.Magnitude)
+                longest = segment;
+        longest = longest.Normalized();
+        Vector3D across = default;
+        foreach (var p in points)
+            if (p - points[0] is var off && off - longest * off.Dot(longest) is var aside && aside.Magnitude > across.Magnitude)
+                across = aside;
+        if (!(across.Magnitude > 0))
+            return best;
+        across = (across - longest * across.Dot(longest)).Normalized();
+        var turned = Along(across, longest, longest.Cross(across));
+        return Overlapping(turned.Low[0], turned.High[0]) < fewest ? turned : best;
     }
 
     // The point where two segments come within the tolerance of each other, or null
