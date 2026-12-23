@@ -23,7 +23,7 @@ public class BooleanVolumeKeptTests
     private static Shape Moved(Shape shape, double x, double y, double z) =>
         shape.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(x, y, z))));
 
-    private static Shape Placed(Shape shape, Transform3D transform) => shape.Moved(new Placement(transform));
+    private static Shape Placed(Shape shape, Transform3D transform) => shape.MovedAsPlacement(new Placement(transform));
 
     private static long Bits(double value) => BitConverter.DoubleToInt64Bits(value);
 

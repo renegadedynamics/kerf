@@ -68,6 +68,9 @@ From decision 1809, which fixed the sweep's: a `Solid.Extrude` in the profile's 
 |---|---|---|
 | #1703 | A point outside a helical thread read IN, as the ray passed between the facets of a flank sampled as nearly flat | 2453 |
 | Found by 15E17 | A solid placed with a scale classified, and measured, otherwise than its geometry | 2452 |
+| Kerf's issue 108 | A shell on part of a torus, sphere, cylinder, cone or surface of revolution (`BRepLib_MakeShell`) with its two ends made one edge, invalid, and a success: 44.0 for 104.9 | 82901 |
+| Kerf's issue 108 | A face over more than a period of its surface (`BRepLib_MakeFace`) reduced to the width less a period, valid and a success: now refused by the public layer | 82902 |
+| Kerf's issue 110 | A solid moved by a mirroring placement (`TopoDS_Shape::Moved`) inside out to its volume and the right way round to its mesh | 82904 |
 | #1652 | A STEP patch on a sphere or a torus whose outer boundary curve runs clockwise read as the rest of the surface, 4928.3 for 98.3, valid and a success | 2446 |
 | #1700 | A distance of 0 between disjoint solids, an inner solution and a success, as a point outside a solid's box read IN | 2447 |
 | #1561 | An exact hidden-line drawing of a loft through many-point splines with one silhouette of two, or none, a success | 2448 |
@@ -141,6 +144,7 @@ From decision 1809, which fixed the sweep's: a `Solid.Extrude` in the profile's 
 | #1618 | NaN and infinite directions accepted | 1820 |
 | #1461 | A nearly horn torus written as a torus or a revolution by noise | 1821 |
 | `53706f78a8` | A closed polygon's self-intersections lost | 1822 |
+| GitHub issue 107 (Kerf's) | `Geom_OffsetSurfaceUtils.pxx`: an offset surface's `EvalDN` with nu > nv left out part or all of the offset, giving its basis's derivative on a cylinder | 82805 |
 
 ## The corpus's 502 BAD cases, by group
 

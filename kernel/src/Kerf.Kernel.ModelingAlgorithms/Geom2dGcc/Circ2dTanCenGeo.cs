@@ -101,7 +101,10 @@ internal sealed class Circ2dTanCenGeo
         }
         for (i = 1; i <= nbsol; i++)
         {
-            ConstraintCurveTool.D1(curve, theParam[i], out Point2D point1, out Vector2D tan1);
+            // Kerf (decision 83101): at the seam of a periodic B-spline inside a range that leaves the first period, the slope
+            // after it, as at any other knot; the seam's own parameter gives the one before, and a corner there then passed for
+            // a tangency
+            ConstraintCurveTool.D1(curve, AfterSeam(curve, theParam[i]), out Point2D point1, out Vector2D tan1);
             double   normetan1 = tan1.Magnitude;
             Vector2D vec1      = new(point1, pcenter);
             double   normevec1 = vec1.Magnitude;
@@ -134,6 +137,19 @@ internal sealed class Circ2dTanCenGeo
     }
 
     //=========================================================================
+
+    // The first knot where the parameter is the last one's, whole periods apart, inside the range; else the parameter itself
+    private static double AfterSeam(CurveAdaptor2D curve, double parameter)
+    {
+        if (curve.GetType() != CurveKind.BSplineCurve || !curve.IsPeriodic || parameter >= curve.LastParameter())
+        {
+            return parameter;
+        }
+
+        BSplineCurve2D spline = curve.BSpline();
+        double first = spline.Knot(1), last = spline.Knot(spline.KnotCount), periods = Math.Round((parameter - last) / (last - first));
+        return Math.Abs(parameter - last - (periods * (last - first))) <= 1e-12 * (Math.Abs(parameter) + last - first) ? first : parameter;
+    }
 
     /// <summary>True if the construction succeeded.</summary>
     public bool IsDone

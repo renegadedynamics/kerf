@@ -100,6 +100,13 @@ public static class ExchangeDiagnostics
     public static DiagnosticCode RootScaled { get; } = new("exchange.root-scaled");
 
     /// <summary>
+    /// <c>exchange.mirror-inside</c>, a warning: BREP data places a face inside a shell or solid by a mirror, which the read
+    /// leaves as it is; a mirror that places a whole shape or a part of a compound is made part of its geometry, unsaid
+    /// (decision 82904).
+    /// </summary>
+    public static DiagnosticCode MirrorInside { get; } = new("exchange.mirror-inside");
+
+    /// <summary>
     /// The warning of binary STL data with bytes after the triangles its header counts that aren't another binary file:
     /// <c>exchange.trailing-data</c> (decision 2813), its <c>bytes</c> value how many, which aren't read. A count one short
     /// leaves a triangle's worth, 50 bytes, its last triangle not read.

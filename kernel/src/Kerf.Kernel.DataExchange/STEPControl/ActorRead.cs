@@ -260,13 +260,13 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
         shape = ShapeCasts.Compound(global::Kerf.Engine.Construction.Api.Transform.Placed(shape, placement));
     }
 
-    // Kerf (Swarf's request 70, decision 2887): a copy made to give a shape a scale, one a placement, is charged to the
+    // Kerf (Swarf's request 70, decision 2887): a copy made to give a shape a scale or a mirror (decision 82904), not a placement, is charged to the
     // read's budget before it is made, as copies of copies multiply (a mapped item of a mapped item, each scaled). The
     // condition is Transform.Placed's own for a copy
     private static void ChargeCopy(in Shape shape, in Placement placement)
     {
         if (ReadBudget.Current is { } budget
-            && Math.Abs(Math.Abs(placement.Transform.ScaleFactor) - 1.0) > Placement.ScalePrec())
+            && (placement.Transform.IsNegative || Math.Abs(Math.Abs(placement.Transform.ScaleFactor) - 1.0) > Placement.ScalePrec()))
         {
             budget.ChargeCopy(shape);
         }

@@ -152,12 +152,12 @@ internal sealed class PurgeLocations
                 else
                 {
                     isDone = false;
-                    res = res.Moved(loc);
+                    res = res.MovedAsPlacement(loc);
                 }
             }
             else
             {
-                res = res.Moved(loc);
+                res = res.MovedAsPlacement(loc);
             }
 
             refLoc = refLoc.NextLocation();

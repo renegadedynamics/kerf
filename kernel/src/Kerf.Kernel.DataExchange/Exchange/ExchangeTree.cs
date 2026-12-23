@@ -276,11 +276,11 @@ internal static class ExchangeTree
             using MeshVolumes.CoarseMeasure? coarse = warnings is not null && mesh.Parallel ? MeshVolumes.StartCoarse(shape, Cancellation.Current) : null;
             Shape meshed = IncrementalMesh.Meshed(rigid ? shape.Located(new Placement()) : shape, parameters, out _, out ImmutableArray<ExceededFace> exceeded,
                                                   out int status, out ImmutableArray<UnmeshedFace> unmeshed);
-            part = rigid ? meshed.Located(own) : meshed;
+            part = rigid ? meshed.LocatedAsPlacement(own) : meshed;
             if (rigid)
             {
-                exceeded = [.. exceeded.Select(f => f with { Face = f.Face.Moved(own) })];
-                unmeshed = [.. unmeshed.Select(f => f with { Face = f.Face.Moved(own) })];
+                exceeded = [.. exceeded.Select(f => f with { Face = f.Face.MovedAsPlacement(own) })];
+                unmeshed = [.. unmeshed.Select(f => f with { Face = f.Face.MovedAsPlacement(own) })];
             }
 
             if (parameters.Budget is { RefusedFaces: > 0 and int refused })

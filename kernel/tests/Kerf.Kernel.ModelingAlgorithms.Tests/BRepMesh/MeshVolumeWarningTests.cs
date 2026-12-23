@@ -162,7 +162,7 @@ public class MeshVolumeWarningTests
         Assert.False(KeptVolumes.TryKept(ringSolid, out _));
 
         // A mirrored instance reads its home figure (review 1's F7)
-        Shape mirrored = loft.Moved(new Placement(Transform3D.Mirror(new Point3D(0, 0, 0))));
+        Shape mirrored = loft.MovedAsPlacement(new Placement(Transform3D.Mirror(new Point3D(0, 0, 0))));
         measured = KeptVolumes.s_measured;
         Assert.NotNull(VolumeShort(Mesher.Mesh(mirrored, Review(loft))));
         Assert.Equal(measured, KeptVolumes.s_measured);
