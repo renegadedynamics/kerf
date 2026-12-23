@@ -25,7 +25,8 @@
 
 - **`Operations.Sew(faces, mergeCoplanar)` is `Sew(surfaces, SheetOptions?)`** (decision 94504): it takes any shapes
   holding faces, and faces of any surface (it took only planar and cylindrical faces). `Sew(faces, mergeCoplanar: true)`
-  is `Sew(faces, new SheetOptions { MergeCoplanar = true })`. Planar and cylindrical faces sew as before.
+  is `Sew([.. faces], new SheetOptions { MergeCoplanar = true })`: a list of faces is spread, as a list of `Face` isn't
+  one of `IShape`. Planar and cylindrical faces sew as before.
 
 ### Results change: sewing
 

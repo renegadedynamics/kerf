@@ -29,7 +29,8 @@ These don't compile:
   `modeling.patch-timed-out`. Wrap the call in `using (Cancellation.Within(TimeSpan.FromSeconds(20)))`; past it,
   `TimeLimitExceededException` is thrown. A loft that spends its counted budget says `work` and `work-limit` where it
   said `time-limit`.
-- **`Sew(faces, mergeCoplanar: true)`** is `Sew(faces, new SheetOptions { MergeCoplanar = true })`.
+- **`Sew(faces, mergeCoplanar: true)`** is `Sew([.. faces], new SheetOptions { MergeCoplanar = true })`, the faces
+  spread into the call.
 
 These compile, or need only a rebuild, and behave differently:
 
@@ -157,8 +158,8 @@ Silent: the result is wrong, `IsValid` is true and nothing is said. All but the 
 
 Wrong, with something to see:
 
-- **A Boolean of an ellipsoid and a ball** can leave the cut out. `Ellipsoid(6, 6.6, 5.4)` less a ball of 1.3 at its
-  side gives 886.53 for 891.38 when the ball is at 190°, and is right at 150°. The only sign is the warning
+- **A Boolean of an ellipsoid and a ball** can leave the cut out. A ball scaled to 6 x 6.6 x 5.4, less a ball of radius
+  1.3 at its side, gives 886.53 for 891.38 when the ball is at 190°, and is right at 150°. The only sign is the warning
   `boolean.not-splittable-edge`.
 - **A solid built from faces that holds one face twice** counts it twice: a cylinder of 502.65 with its side given
   twice has a `Volume` of 837.76. Its `IsValid` is false. `Enclose` names a face given twice.

@@ -24,7 +24,8 @@ dotnet add package Kerf.Modeling
 ```csharp
 using Kerf.Modeling;
 
-Part rounded = Operations.Fillet(new Box(10, 10, 10).Edges(), 1).Value;
+Part box = new Box(10, 10, 10);
+Part rounded = Operations.Fillet(box, box.Edges(), 1).Value;
 Part part = rounded - new Cylinder(2, 20);
 Exporters3D.ExportStep(part, "part.step");
 ```
