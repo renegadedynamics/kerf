@@ -298,7 +298,7 @@ public class StepCutBallsTests(ITestOutputHelper output)
 
         var stream = new MemoryStream();
         Assert.True(Step.Write(ModelNode.Part(part.Shape), stream).IsSuccess);
-        string text = Regex.Replace(Encoding.Latin1.GetString(stream.ToArray()), @"\r?\n(?!#|ENDSEC|DATA|HEADER|END-|FILE)\s*", "");
+        string text = Unfolded(Encoding.Latin1.GetString(stream.ToArray()));
         Match face = Regex.Matches(text, @"ADVANCED_FACE\s*\('[^']*',\s*\(((?:#\d+,?)+)\),\s*(#\d+)").Single(m =>
             Regex.IsMatch(text, $@"\n{m.Groups[2].Value} ?= ?(?:SPHERICAL_SURFACE|SURFACE_OF_REVOLUTION|\((?:[^;'(]|'[^']*'|\()*?B_SPLINE_SURFACE|B_SPLINE_SURFACE)"));
         foreach (string bound in face.Groups[1].Value.Split(','))
@@ -347,6 +347,40 @@ public class StepCutBallsTests(ITestOutputHelper output)
         Assert.All(right.Zip(mended), pair => Assert.Equal(pair.First, pair.Second, 1e-4 * pair.First));
     }
 
+    // Some systems turn a face whole, its own sense and its bounds' flags both: the same region of the same surface, going
+    // along its edges as its neighbors do. It isn't a loop wound backwards (decision 83704): a ball less a corner, 791.7,
+    // was once read as 1,017.9
+    [Theory]
+    [InlineData("corner", true)]
+    [InlineData("corner", false)] // the flat faces turned instead
+    [InlineData("box", true)]
+    [InlineData("box", false)]
+    [InlineData("octant", true)]
+    [InlineData("octant", false)]
+    [InlineData("hollow", true)]
+    [InlineData("hollow", false)]
+    [InlineData("ellipsoid box", true)]
+    [InlineData("ellipsoid box", false)]
+    [InlineData("turned box", true)]
+    [InlineData("turned box", false)]
+    public void A_face_turned_whole_is_the_same_face(string name, bool curved)
+    {
+        Part part = Make(name).Part;
+        var random = new Random(8371);
+        for (int i = 0; i < 12; i++)
+        {
+            (Transform3D turn, double scale) = Turned(random, i);
+            double right = part.Volume * scale * scale * scale;
+            var stream = new MemoryStream();
+            Assert.True(Step.Write(ModelNode.Part(ShapeTransforms.Apply(part.Shape, turn).Shape), stream).IsSuccess);
+            string text = Encoding.Latin1.GetString(stream.ToArray());
+            text = TurnedWhole(i % 2 == 0 ? Unfolded(text) : Without2D(text), curved);
+            Shape back = Step.Read(new MemoryStream(Encoding.Latin1.GetBytes(text))).Value.ToShape().Value;
+            Assert.True(Math.Abs(back.IntegrateVolume().Value / right - 1) < 1e-5, $"{name}, turn {i}: {back.IntegrateVolume().Value:G9} for {right:G9}");
+            Assert.True(back.IsValid, $"{name}, turn {i}: not valid");
+        }
+    }
+
     private static (Transform3D Turn, double Scale) Turned(Random random, int i)
     {
         double In(double low, double high) => low + (high - low) * random.NextDouble();
@@ -365,10 +399,33 @@ public class StepCutBallsTests(ITestOutputHelper output)
         return Step.Read(new MemoryStream(Encoding.Latin1.GetBytes(curves2D ? text : Without2D(text)))).Value.ToShape().Value;
     }
 
+    // The file with each entity on a line of its own
+    private static string Unfolded(string text) => Regex.Replace(text, @"\r?\n(?!#|ENDSEC|DATA|HEADER|END-|FILE)\s*", "");
+
+    // The file with the faces on planes, or the others, turned: their own sense, and each of their bounds'
+    private static string TurnedWhole(string text, bool curved)
+    {
+        static string Other(string flag) => flag == "T" ? "F" : "T";
+        var planes = Regex.Matches(text, @"\n(#\d+) ?= ?PLANE\b").Select(m => m.Groups[1].Value).ToHashSet();
+        var bounds = new HashSet<string>();
+        text = Regex.Replace(text, @"(ADVANCED_FACE\s*\('[^']*',\s*\(([^)]*)\),\s*(#\d+),\s*)\.([TF])\.", m =>
+        {
+            if (planes.Contains(m.Groups[3].Value) == curved)
+            {
+                return m.Value;
+            }
+            bounds.UnionWith(m.Groups[2].Value.Split(',').Select(b => b.Trim()));
+            return $"{m.Groups[1].Value}.{Other(m.Groups[4].Value)}.";
+        });
+        Assert.NotEmpty(bounds);
+        return Regex.Replace(text, @"\n(#\d+)( ?= ?FACE_(?:OUTER_)?BOUND ?\('[^']*',#\d+,)\.([TF])\.", m =>
+            bounds.Contains(m.Groups[1].Value) ? $"\n{m.Groups[1].Value}{m.Groups[2].Value}.{Other(m.Groups[3].Value)}." : m.Value);
+    }
+
     // The file with each edge's surface curve or seam curve replaced by the 3D curve it holds
     private static string Without2D(string text)
     {
-        text = Regex.Replace(text, @"\r?\n(?!#|ENDSEC|DATA|HEADER|END-|FILE)\s*", "");
+        text = Unfolded(text);
         var curves = Regex.Matches(text, @"(#\d+) ?= ?(?:SEAM|SURFACE)_CURVE\('[^']*',(#\d+),").ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value);
         return Regex.Replace(text, @"(EDGE_CURVE\('[^']*',#\d+,#\d+,)(#\d+)", m => m.Groups[1].Value + curves.GetValueOrDefault(m.Groups[2].Value, m.Groups[2].Value));
     }

@@ -647,7 +647,7 @@ internal sealed class TranslateFace : ImportRoot
                     // orientation are not implicitly reversed
                     // this is the case in CAS.CADE => If the face_surface is reversed,
                     // the wire orientation has to be explicitly reversed
-                    if (faceBound.Orientation() != (hasPoles && IsWoundBackwards(faceBound, out _)))
+                    if (faceBound.Orientation() != (hasPoles && HasVertexLoop(faceSurface) && IsWoundBackwards(faceBound, out _)))
                     {
                         edgeLoopWire.Orient(sameSense ? Forward : Reversed);
                     }
@@ -753,9 +753,10 @@ internal sealed class TranslateFace : ImportRoot
     private StepConnectedFaceSet _shell;
     private Dictionary<StepEdge, List<(StepFaceBound Bound, bool Sense)>> _uses;
 
-    // Kerf (decision 83704): whether the bound of a face on a surface with poles is wound the wrong way in the file.
-    // Beside a vertex loop the winding says whether the face lies inside the loop or is the whole surface less it, and at
-    // a pole it says on which side of the seam the face lies, so it has to be right. Two faces of a shell go along their
+    // Kerf (decision 83704): whether the bound of a face with a vertex loop is wound the wrong way in the file. Beside a
+    // vertex loop the winding says whether the face lies inside the loop or is the whole surface less it, so it has to be
+    // right. Not asked of other faces: one turned whole, its same_sense and its bounds' flags both, goes along its edges as
+    // its neighbors do too, and is read right by its region, whichever way it is wound. Two faces of a shell go along their
     // common edge in opposite senses: the bound is wrong if it goes along every edge it shares as the neighbor does, and
     // each neighbor's loop is known to be right by agreeing with a third face. If it does and one isn't, the two disagree
     // and nothing tells which is wrong: in doubt
@@ -789,6 +790,18 @@ internal sealed class TranslateFace : ImportRoot
         }
         inDoubt = shares && !known;
         return shares && known;
+    }
+
+    private static bool HasVertexLoop(StepFaceSurface face)
+    {
+        for (int i = 1; i <= face.NbBounds(); i++)
+        {
+            if (face.BoundsValue(i)?.Bound() is StepVertexLoop)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private bool HasDoubtfulLoop(StepFaceSurface face)
