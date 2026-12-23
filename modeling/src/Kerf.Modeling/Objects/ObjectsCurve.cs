@@ -1625,7 +1625,10 @@ public class PolarLine : BaseEdgeObject
     }
 }
 
-/// <summary>Straight lines through successive points, optionally closed with an extra line.</summary>
+/// <summary>
+/// Straight lines through successive points, optionally closed with an extra line. One that doubles back along itself, or
+/// crosses or touches itself, is made with the warning <see cref="ModelingDiagnostics.PolylineCrossesItself"/> (decision 83503).
+/// </summary>
 public class Polyline : BaseWireObject
 {
     /// <summary>
@@ -1667,6 +1670,7 @@ public class Polyline : BaseWireObject
         var edges = Enumerable.Range(0, points.Count - 1).Select(i => ShapeBuilders.LineEdge(points[i], points[i + 1])).ToList();
         if (close && (edges[0].PositionAt(0) - edges[^1].PositionAt(1)).Magnitude > 1e-5)
             edges.Add(ShapeBuilders.LineEdge(edges[^1].PositionAt(1), edges[0].PositionAt(0)));
+        QuietChecks.PolylineClear(points, close);
         // The segments run end to end, so they make one wire; were that ever not so, the rest would be lost (unit 16F)
         var wires = OneD.EdgesToWires(edges.Select(e => (IShape1D)e).SelectMany(w => w.Edges()), 1e-9);
         return wires.Count == 1 ? wires[0]

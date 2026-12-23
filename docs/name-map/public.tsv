@@ -717,6 +717,7 @@ Kerf.Exchange.BrepWriteOptions.ToString			member	to fill
 Kerf.Exchange.BrepWriteOptions.WithNormals			member	
 Kerf.Exchange.BrepWriteOptions.WithTriangles			member	
 Kerf.Exchange.ExchangeDiagnostics			type	
+Kerf.Exchange.ExchangeDiagnostics.ContentSkipped			diagnostic	code exchange.content-skipped; new in 0.13.0 (decision 83507)
 Kerf.Exchange.ExchangeDiagnostics.CurveOffEdge			diagnostic	code exchange.curve-off-edge; new in 0.13.0 (lane SFX)
 Kerf.Exchange.ExchangeDiagnostics.CurveOnFaceMissing			diagnostic	code exchange.curve-on-face-missing; new in 0.13.0 (lane SFX)
 Kerf.Exchange.ExchangeDiagnostics.EntitySkipped			diagnostic	code exchange.entity-skipped; was Kerf.Exchange.Step.EntitySkipped
@@ -4321,6 +4322,7 @@ Kerf.Modeling.ModelingDiagnostics.BridgeFlipAtEnd			diagnostic	code modeling.bri
 Kerf.Modeling.ModelingDiagnostics.BridgeLoops			diagnostic	code modeling.bridge-loops; new in 0.13.0 (decision 92406)
 Kerf.Modeling.ModelingDiagnostics.BridgeNotContinuous			diagnostic	code modeling.bridge-not-continuous; new in 0.13.0 (decision 92404)
 Kerf.Modeling.ModelingDiagnostics.ChamferFailed		chamfer_failed	diagnostic	code modeling.chamfer-failed; b123d derived (verify)
+Kerf.Modeling.ModelingDiagnostics.ChamferSmoothJoint			diagnostic	code modeling.chamfer-smooth-joint; new in 0.13.0 (decision 83510)
 Kerf.Modeling.ModelingDiagnostics.ConstructionFailed		object_failed	diagnostic	code modeling.construction-failed; b123d derived (verify); was Kerf.Modeling.ModelingDiagnostics.ObjectFailed
 Kerf.Modeling.ModelingDiagnostics.CurveApproximate			diagnostic	code modeling.curve-approximate; new in 0.13.0 (decision 94703)
 Kerf.Modeling.ModelingDiagnostics.CurveInexact			diagnostic	code modeling.curve-inexact; new in 0.13.0 (decision 94703)
@@ -4332,6 +4334,8 @@ Kerf.Modeling.ModelingDiagnostics.DerivationUnrecorded		derivation_unrecorded	di
 Kerf.Modeling.ModelingDiagnostics.DraftFailed		draft_failed	diagnostic	code modeling.draft-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.DxfNotPlanar		dxf_not_planar	diagnostic	code modeling.dxf-not-planar; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.DxfTextAsOutlines		dxf_text_as_outlines	diagnostic	code modeling.dxf-text-as-outlines; b123d derived (verify)
+Kerf.Modeling.ModelingDiagnostics.EdgesBranch			diagnostic	code modeling.edges-branch; new in 0.13.0 (decision 83503)
+Kerf.Modeling.ModelingDiagnostics.EdgesRepeated			diagnostic	code modeling.edges-repeated; new in 0.13.0 (decision 83503)
 Kerf.Modeling.ModelingDiagnostics.EncloseInvalid			diagnostic	code modeling.enclose-invalid; to fill
 Kerf.Modeling.ModelingDiagnostics.EncloseNoVolume			diagnostic	code modeling.enclose-no-volume; to fill
 Kerf.Modeling.ModelingDiagnostics.EncloseNotManifold			diagnostic	code modeling.enclose-not-manifold; to fill
@@ -4393,6 +4397,7 @@ Kerf.Modeling.ModelingDiagnostics.LoftRingTwisted		loft_ring_twisted	diagnostic	
 Kerf.Modeling.ModelingDiagnostics.LoftSeamIgnored			diagnostic	code modeling.loft-seam-ignored; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftSectionEdgeOn		loft_section_side_on	diagnostic	code modeling.loft-section-edge-on; b123d derived (verify); was Kerf.Modeling.ModelingDiagnostics.LoftSectionSideOn
 Kerf.Modeling.ModelingDiagnostics.LoftSectionNotSquare			diagnostic	code modeling.loft-section-not-square; to fill
+Kerf.Modeling.ModelingDiagnostics.LoftSurfaceClosed			diagnostic	code modeling.loft-surface-closed; new in 0.13.0 (decision 83505)
 Kerf.Modeling.ModelingDiagnostics.LoftTagLoopsDiffer			diagnostic	code modeling.loft-tag-loops-differ; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftTagsCollapse			diagnostic	code modeling.loft-tags-collapse; to fill
 Kerf.Modeling.ModelingDiagnostics.LoopNotClosed		loop_not_closed	diagnostic	code modeling.loop-not-closed; b123d derived (verify)
@@ -4443,12 +4448,14 @@ Kerf.Modeling.ModelingDiagnostics.PathNotJoined		path_not_joined	diagnostic	code
 Kerf.Modeling.ModelingDiagnostics.PointNotOnCurve			diagnostic	code modeling.point-not-on-curve; new in 0.12.0 (decision 3411)
 Kerf.Modeling.ModelingDiagnostics.PointNotOnFace			diagnostic	code modeling.point-not-on-face; new in 0.12.0 (decision 3413)
 Kerf.Modeling.ModelingDiagnostics.PointOutsideFace			diagnostic	code modeling.point-outside-face; new in 0.12.0 (decision 3411)
+Kerf.Modeling.ModelingDiagnostics.PolylineCrossesItself			diagnostic	code modeling.polyline-crosses-itself; new in 0.13.0 (decision 83503)
 Kerf.Modeling.ModelingDiagnostics.ProjectionMisses			diagnostic	code modeling.projection-misses; new in 0.13.0 (decision 94702)
 Kerf.Modeling.ModelingDiagnostics.RegionsNotPlanar		regions_not_planar	diagnostic	code modeling.regions-not-planar; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.SelectorNotApplicable		selector_not_applicable	diagnostic	code modeling.selector-not-applicable; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.SewInconsistent			diagnostic	code modeling.sew-inconsistent; new in 0.13.0 (decision 94509)
 Kerf.Modeling.ModelingDiagnostics.SewToleranceRaised			diagnostic	code modeling.sew-tolerance-raised; new in 0.13.0 (decision 94502)
 Kerf.Modeling.ModelingDiagnostics.SheetFailed			diagnostic	code modeling.sheet-failed; decision 3045 (Operations.Sew, was Shell.MakeSheet's ArgumentException)
+Kerf.Modeling.ModelingDiagnostics.SplineEndStops			diagnostic	code modeling.spline-end-stops; new in 0.13.0 (decision 83503)
 Kerf.Modeling.ModelingDiagnostics.SplineFailed		spline_failed	diagnostic	code modeling.spline-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.SplinePointsCoincident			diagnostic	code modeling.spline-points-coincident; new in 0.12.0 (decision 3413)
 Kerf.Modeling.ModelingDiagnostics.SplineTangentUndefined			diagnostic	code modeling.spline-tangent-undefined; new in 0.12.0 (decision 3413)
@@ -4471,8 +4478,10 @@ Kerf.Modeling.ModelingDiagnostics.TaperInexact		taper_inexact	diagnostic	code mo
 Kerf.Modeling.ModelingDiagnostics.TaperNotOffset		taper_not_offset	diagnostic	code modeling.taper-not-offset; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.TextFailed		text_failed	diagnostic	code modeling.text-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.ThickenFailed		thicken_failed	diagnostic	code modeling.thicken-failed; b123d derived (verify)
+Kerf.Modeling.ModelingDiagnostics.ThickenSideUnclear			diagnostic	code modeling.thicken-side-unclear; new in 0.13.0 (decision 83505)
 Kerf.Modeling.ModelingDiagnostics.ToleranceApplied			diagnostic	code modeling.tolerance-applied; new in 0.13.0 (decision 97803)
 Kerf.Modeling.ModelingDiagnostics.ToleranceLarge			diagnostic	code modeling.tolerance-large; new in 0.13.0 (decision 97803)
+Kerf.Modeling.ModelingDiagnostics.TraceNotFlat			diagnostic	code modeling.trace-not-flat; new in 0.13.0 (decision 83503)
 Kerf.Modeling.ModelingException			type	
 Kerf.Modeling.ModelingException.TryGetInvalid		try_get_invalid	member	b123d derived (verify)
 Kerf.Modeling.ModelingTolerances			type	new in 0.13.0 (decisions 97801, 97809)
