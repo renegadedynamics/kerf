@@ -1054,6 +1054,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode BridgeLoops { get; }
   public static DiagnosticCode BridgeNotContinuous { get; }
   public static DiagnosticCode ChamferFailed { get; }
+  public static DiagnosticCode ChamferSmoothJoint { get; }
   public static DiagnosticCode ConstructionFailed { get; }
   public static DiagnosticCode CurveApproximate { get; }
   public static DiagnosticCode CurveInexact { get; }
@@ -1065,6 +1066,8 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode DraftFailed { get; }
   public static DiagnosticCode DxfNotPlanar { get; }
   public static DiagnosticCode DxfTextAsOutlines { get; }
+  public static DiagnosticCode EdgesBranch { get; }
+  public static DiagnosticCode EdgesRepeated { get; }
   public static DiagnosticCode EncloseInvalid { get; }
   public static DiagnosticCode EncloseNoVolume { get; }
   public static DiagnosticCode EncloseNotManifold { get; }
@@ -1127,6 +1130,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode LoftSeamIgnored { get; }
   public static DiagnosticCode LoftSectionEdgeOn { get; }
   public static DiagnosticCode LoftSectionNotSquare { get; }
+  public static DiagnosticCode LoftSurfaceClosed { get; }
   public static DiagnosticCode LoftTagLoopsDiffer { get; }
   public static DiagnosticCode LoftTagsCollapse { get; }
   public static DiagnosticCode LoopNotClosed { get; }
@@ -1177,12 +1181,14 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode PointNotOnCurve { get; }
   public static DiagnosticCode PointNotOnFace { get; }
   public static DiagnosticCode PointOutsideFace { get; }
+  public static DiagnosticCode PolylineCrossesItself { get; }
   public static DiagnosticCode ProjectionMisses { get; }
   public static DiagnosticCode RegionsNotPlanar { get; }
   public static DiagnosticCode SelectorNotApplicable { get; }
   public static DiagnosticCode SewInconsistent { get; }
   public static DiagnosticCode SewToleranceRaised { get; }
   public static DiagnosticCode SheetFailed { get; }
+  public static DiagnosticCode SplineEndStops { get; }
   public static DiagnosticCode SplineFailed { get; }
   public static DiagnosticCode SplinePointsCoincident { get; }
   public static DiagnosticCode SplineTangentUndefined { get; }
@@ -1206,8 +1212,10 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode TextFailed { get; }
   public static DiagnosticCode ThickenCornerNotJoined { get; }
   public static DiagnosticCode ThickenFailed { get; }
+  public static DiagnosticCode ThickenSideUnclear { get; }
   public static DiagnosticCode ToleranceApplied { get; }
   public static DiagnosticCode ToleranceLarge { get; }
+  public static DiagnosticCode TraceNotFlat { get; }
 public sealed class Kerf.Modeling.ModelingException : ResultFailureException, ISerializable
   public bool TryGetInvalid(out Shape invalid)
 public sealed record Kerf.Modeling.ModelingTolerances : IEquatable<ModelingTolerances>

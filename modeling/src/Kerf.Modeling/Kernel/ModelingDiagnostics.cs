@@ -55,6 +55,58 @@ public static class ModelingDiagnostics
     public static DiagnosticCode SweepTooTight { get; } = new("modeling.sweep-too-tight");
 
     /// <summary>
+    /// A warning: an edge given to <see cref="Operations.ConnectEdges(IEnumerable{IShape1D}, double?)"/> lies along another given, so a
+    /// wire may run there and back or hold it twice: <c>modeling.edges-repeated</c>, carrying those edges, their number its
+    /// <c>count</c> (kernel decision 83503).
+    /// </summary>
+    public static DiagnosticCode EdgesRepeated { get; } = new("modeling.edges-repeated");
+
+    /// <summary>
+    /// A warning: more than two of the edges given to <see cref="Operations.ConnectEdges(IEnumerable{IShape1D}, double?)"/> end at
+    /// a point, where which two a wire joins depends on the order given: <c>modeling.edges-branch</c>, with how many such points
+    /// (<c>count</c>), the first, and its edges (kernel decision 83503).
+    /// </summary>
+    public static DiagnosticCode EdgesBranch { get; } = new("modeling.edges-branch");
+
+    /// <summary>
+    /// A warning: a line given to <see cref="Operations.Trace(IShape, double)"/> leaves the plane its width starts in, so the faces
+    /// don't lie in one plane: <c>modeling.trace-not-flat</c>, with how far (<c>distance</c>) and the line (kernel decision 83503).
+    /// </summary>
+    public static DiagnosticCode TraceNotFlat { get; } = new("modeling.trace-not-flat");
+
+    /// <summary>
+    /// A warning: a <see cref="Polyline"/> doubles back along itself, or crosses or touches itself:
+    /// <c>modeling.polyline-crosses-itself</c>, with the first two such segments (<c>first</c> and <c>second</c>, from 0) and
+    /// the point (kernel decision 83503). A polyline of very many segments may be left partly unchecked.
+    /// </summary>
+    public static DiagnosticCode PolylineCrossesItself { get; } = new("modeling.polyline-crosses-itself");
+
+    /// <summary>
+    /// A note: a <see cref="Spline"/> through two points with a tangent at one alone comes to a stop at the other, its derivative
+    /// zero there, though <c>TangentAt</c> gives the way it runs to it: <c>modeling.spline-end-stops</c>, the <c>point</c> its index (kernel decision 83503).
+    /// </summary>
+    public static DiagnosticCode SplineEndStops { get; } = new("modeling.spline-end-stops");
+
+    /// <summary>
+    /// A warning: <see cref="ModelThickenOptions.NormalOverride"/> doesn't say which side of a face is up, as a flat face lies along
+    /// it or a curved one looks both ways along it, and the face's middle decided: <c>modeling.thicken-side-unclear</c>, carrying
+    /// the face (kernel decision 83505).
+    /// </summary>
+    public static DiagnosticCode ThickenSideUnclear { get; } = new("modeling.thicken-side-unclear");
+
+    /// <summary>
+    /// A note: a surface loft from a point to a point is a closed shell: <c>modeling.loft-surface-closed</c> (kernel decision 83505).
+    /// </summary>
+    public static DiagnosticCode LoftSurfaceClosed { get; } = new("modeling.loft-surface-closed");
+
+    /// <summary>
+    /// A warning: a vertex given to a 2D chamfer is a smooth joint, with no corner to chamfer, so the chamfer cut a flat there:
+    /// <c>modeling.chamfer-smooth-joint</c>, with how many (<c>count</c>) and the vertices (kernel decision 83510). A fillet leaves such
+    /// a joint as it is.
+    /// </summary>
+    public static DiagnosticCode ChamferSmoothJoint { get; } = new("modeling.chamfer-smooth-joint");
+
+    /// <summary>
     /// A sweep's <see cref="ModelSweepFrame.Up(Vector3D)"/> direction runs along its path somewhere, where it can't say how
     /// the section turns: <c>modeling.sweep-up-along-path</c>, with the point.
     /// </summary>
@@ -65,6 +117,8 @@ public static class ModelingDiagnostics
     /// tilts off square by more than 1° where the path's slope against the direction changes, so the sweep holds less than
     /// the section's area times the path's length (108.39 against 119.25 on a climbing spline whose end tilts 8.5°):
     /// <c>modeling.sweep-tilted</c>, with <c>degrees</c> and the point (review 1, S4).
+    /// Also where a flat section starts more than 1° off square to the path under any frame (kernel decision 83502), except a
+    /// thread's or coil's drawn in a plane through its axis, and one standing along the <c>Up</c> direction.
     /// </summary>
     public static DiagnosticCode SweepTilted { get; } = new("modeling.sweep-tilted");
 
@@ -283,9 +337,10 @@ public static class ModelingDiagnostics
     /// <summary>
     /// A loft's options ask for what can't be built together: a ring with an end condition or with
     /// <see cref="LoftInterpolation.NoOvershoot"/>, a <see cref="LoftInterpolation.Straight"/> loft with an end
-    /// condition, a <see cref="SectionCondition.Curvature"/> end on a loft that isn't
-    /// <see cref="LoftInterpolation.Smooth"/>, has rails or ends at a point, or a tapered
-    /// <see cref="SectionCondition.Perpendicular"/> on an open section or a point: <c>modeling.loft-options-conflict</c>, its
+    /// condition, a <see cref="SectionCondition.Curvature"/> or <see cref="SectionCondition.Tangent"/> end at a point (a
+    /// curvature end works with <see cref="LoftInterpolation.Smooth"/> and <see cref="LoftInterpolation.NoOvershoot"/>, with
+    /// rails or without, but not along a centerline), or a tapered <see cref="SectionCondition.Perpendicular"/> on an open section or a point, among
+    /// others: <c>modeling.loft-options-conflict</c>, its
     /// message naming the two. Checked before anything is built.
     /// </summary>
     public static DiagnosticCode LoftOptionsConflict { get; } = new("modeling.loft-options-conflict");

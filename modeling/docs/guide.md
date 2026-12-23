@@ -3222,6 +3222,12 @@ Shape whole = Kerf.Booleans.BooleanOperations.Fuse([plate], [Extrude([ring, tab]
   Part rounded = Fillet(box, box.Edges(), 1).Value;           // near the origin
   Part placed = Placement.Translation(1e8, 0, 0) * rounded;   // then moved
   ```
+- **Input that builds, but likely not what was meant,** is a warning with the result, new in 0.13.0: a `Sweep`'s section
+  that starts off square to its path (`modeling.sweep-tilted`; draw it on `path.PlacementAt(0)`), a `Polyline` that
+  crosses itself or doubles back (`modeling.polyline-crosses-itself`), `ConnectEdges` given a branch or an edge twice
+  (`modeling.edges-branch`, `modeling.edges-repeated`), a `Trace` that leaves its plane (`modeling.trace-not-flat`),
+  `Thicken` with a `NormalOverride` the face looks both ways along (`modeling.thicken-side-unclear`) and a 2D `Chamfer`
+  at a smooth joint, where it cuts a flat (`modeling.chamfer-smooth-joint`; give it only the corners).
 - **Not ported yet:** builder mode, `import_svg`. SVG drawings come from `Kerf.Drawing`, DXF from `ExportDxf`
   (section 8). [name-map.md](name-map.md) lists the rest.
 

@@ -208,13 +208,20 @@ public static partial class EdgeExtensions
             if (!reconstruct)
                 return self.Reversed();
             self.TryGetCurve(out var curve, out var range);
+            // A reversed edge runs against its curve already, so its opposite is the curve as it is (decision 83504); it was the
+            // curve turned round, which runs as the edge itself does
+            if (!self.IsForward)
+                return (Edge)Failures.Get(Edge.FromCurve(curve!, range), () => "reverse");
             var rFirst = curve!.ReversedParameter(range.Minimum);
             var rLast = curve.ReversedParameter(range.Maximum);
             var reversedCurve = curve.Reversed();
             return (Edge)(Failures.Get(Edge.FromCurve(reversedCurve, new Interval(rLast, rFirst)), () => "reverse"));
         }
 
-        /// <summary>A new edge of the section between two positions (normalised parameters or points on the edge).</summary>
+        /// <summary>
+        /// A new edge of the section between two positions: shares of the edge's length from its start, 0 to 1 (as
+        /// <c>PositionAt</c> takes, not the curve's own parameters), or points on the edge.
+        /// </summary>
         public Edge Trim(CurvePosition start, CurvePosition end)
         {
             var startU = start.ToParam(self);
@@ -225,7 +232,11 @@ public static partial class EdgeExtensions
             Edge trimmed;
             {
                 self.TryGetCurve(out var curve, out _);
-                var range = new Interval(Math.Min(paramStart, paramEnd), Math.Max(paramStart, paramEnd));
+                // An end where the curve comes to a stop can be found by length a hair past the curve's own (decision 83503)
+                double hair = 1e-6 * (curve!.Range.Maximum - curve.Range.Minimum);
+                double Within(double at) => curve.IsPeriodic || !double.IsFinite(hair) || at < curve.Range.Minimum - hair || at > curve.Range.Maximum + hair
+                    ? at : Math.Clamp(at, curve.Range.Minimum, curve.Range.Maximum);
+                var range = new Interval(Math.Min(Within(paramStart), Within(paramEnd)), Math.Max(Within(paramStart), Within(paramEnd)));
                 // A piece of a periodic curve spanning less of its parameter than the kernel resolves, the same
                 // position twice included, would be the whole curve: refused, saying how short (decision 2859). The
                 // kernel refuses the short ones too, but takes an empty range for the whole curve, as OCCT does

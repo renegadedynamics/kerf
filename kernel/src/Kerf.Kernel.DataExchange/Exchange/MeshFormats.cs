@@ -451,7 +451,8 @@ public static class Gltf
     /// or a node hierarchy an assembly. A mesh with no triangles (points or lines) is an assembly of nothing.
     /// </summary>
     /// <returns>The model, with warnings: <see cref="ExchangeDiagnostics.PrimitiveSkipped"/> for a primitive of points or lines, or without
-    /// positions, which isn't read; <see cref="ExchangeDiagnostics.ExtensionIgnored"/> for a required extension of the looks only;
+    /// positions, which isn't read; <see cref="ExchangeDiagnostics.ContentSkipped"/> for copies, skins, morph targets, hiding and unknown
+    /// extensions, which aren't read; <see cref="ExchangeDiagnostics.ExtensionIgnored"/> for a required extension of the looks only;
     /// <see cref="ExchangeDiagnostics.TrianglesDropped"/> where a mesh has triangles with two corners at one point, which are left out. Or
     /// a failure (<c>exchange.malformed</c>).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
@@ -505,6 +506,8 @@ public static class Gltf
                 Diagnostic warning = Diagnostic.Warning(new DiagnosticCode(code), message);
                 warnings.Add(mesh < 0 ? warning : warning.WithValue("mesh", mesh).WithValue("primitive", primitive));
             }
+
+            warnings.AddRange(reader.Skips.Select(s => Diagnostic.Warning(ExchangeDiagnostics.ContentSkipped, s.Message).WithValue("count", s.Count)));
 
             return ExchangeTree.FromTree(tree, productNames: false, meshes: true, warnings) is { } model
                 ? Result<ModelNode>.Success(model, [.. warnings])
