@@ -51,7 +51,7 @@ var report = cap.Value.Report;
 Console.WriteLine($"1 cap {report.Construction}, {report.Sides} sides, curvature error under 1e-3 {report.CurvatureError < 1e-3}, every edge's said {report.Edges.All(e => e.CurvatureError is not null && e.CurvatureErrorAt is not null)}, tangent within 0.01° {report.TangentAngle!.Value.Degrees <= 0.01}, valid {cap.Value.IsValid} (guide: Variational, e.g. 3.5e-5)");
 
 Result<Patch> tight = Patch.Make(holeEdges, new PatchOptions { CurvatureTo = [.. faces], CurvatureTolerance = 1e-9 });
-Console.WriteLine($"2 {tight.Error!.Code}, error over the tolerance {tight.Diagnostics.Any(d => d.TryGetValue("error", out var e) && e > 1e-9)} (guide: modeling.patch-not-curvature-continuous)");
+Console.WriteLine($"2 {tight.Error!.Code}, error over the tolerance {tight.Diagnostics.Any(d => d.TryGetValue("error", out double e) && e > 1e-9)} (guide: modeling.patch-not-curvature-continuous)");
 
 Part box = new Box(20, 20, 20);
 var rounded = Fillet(box, box.Edges(), 2).Value.Faces().ToList();
