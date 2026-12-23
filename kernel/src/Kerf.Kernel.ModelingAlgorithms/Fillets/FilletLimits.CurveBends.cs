@@ -364,7 +364,7 @@ internal static partial class FilletLimits
             Orientation held = neighbours.Oriented(wall, edge).Orientation;
             _left = held == Orientation.Forward ? _outward : held == Orientation.Reversed ? -_outward : 0;
             (_first, _last) = (first, last);
-            int spans = Math.Max(1, curve.GetType() == CurveKind.BSplineCurve ? curve.NbIntervals(Continuity.CN) : 1);
+            int spans = Math.Max(1, curve.GetType() == CurveKind.BSplineCurve ? curve.NbIntervals(KnotSpans.EveryKnot) : 1);
             int count = 4 * Math.Min(spans, 32);
             // The edge's ends pulled in by a millionth of its range: at an end, the wall's section can run along the wall's own
             // boundary (a sphere's window, its side cut along a meridian), where whether it is on the face isn't settled
