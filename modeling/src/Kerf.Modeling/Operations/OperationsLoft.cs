@@ -338,7 +338,7 @@ public static partial class Operations
     /// surface by <see cref="SurfaceLoft(IEnumerable{Shape}, ModelLoftOptions?)"/>: here an open wire fails with
     /// <see cref="ModelingDiagnostics.LoopNotClosed"/>.
     /// </para>
-    /// <para>Not yet: conditions on middle sections, a rule for each span, and G2 ends.</para>
+    /// <para>Not yet: conditions on middle sections, and a rule for each span.</para>
     /// </remarks>
     /// <param name="sections">The sections, in order: closed wires, or faces (with holes or without), and a point first or last.</param>
     /// <param name="options">How to join them; null for <see cref="ModelLoftOptions.Default"/>.</param>

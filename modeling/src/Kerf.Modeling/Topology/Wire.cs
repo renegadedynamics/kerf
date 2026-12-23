@@ -300,7 +300,10 @@ public static partial class WireExtensions
             return made;
         }
 
-        /// <summary>A new wire of the section between two positions (normalised parameters or points on the wire).</summary>
+        /// <summary>
+        /// A new wire of the section between two positions: shares of the wire's length from its start, 0 to 1 (as
+        /// <c>PositionAt</c> takes, not its curves' own parameters), or points on the wire.
+        /// </summary>
         public Wire Trim(CurvePosition start, CurvePosition end)
         {
             var startU = start.ToParam(self);

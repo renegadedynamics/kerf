@@ -319,9 +319,10 @@ public static class ModelingDiagnostics
     /// <summary>
     /// A loft's options ask for what can't be built together: a ring with an end condition or with
     /// <see cref="LoftInterpolation.NoOvershoot"/>, a <see cref="LoftInterpolation.Straight"/> loft with an end
-    /// condition, a <see cref="SectionCondition.Curvature"/> end on a loft that isn't
-    /// <see cref="LoftInterpolation.Smooth"/>, has rails or ends at a point, or a tapered
-    /// <see cref="SectionCondition.Perpendicular"/> on an open section or a point: <c>modeling.loft-options-conflict</c>, its
+    /// condition, a <see cref="SectionCondition.Curvature"/> or <see cref="SectionCondition.Tangent"/> end at a point (a
+    /// curvature end works with <see cref="LoftInterpolation.Smooth"/> and <see cref="LoftInterpolation.NoOvershoot"/>, with
+    /// rails or without, but not along a centerline), or a tapered <see cref="SectionCondition.Perpendicular"/> on an open section or a point, among
+    /// others: <c>modeling.loft-options-conflict</c>, its
     /// message naming the two. Checked before anything is built.
     /// </summary>
     public static DiagnosticCode LoftOptionsConflict { get; } = new("modeling.loft-options-conflict");

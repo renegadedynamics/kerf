@@ -218,7 +218,10 @@ public static partial class EdgeExtensions
             return (Edge)(Failures.Get(Edge.FromCurve(reversedCurve, new Interval(rLast, rFirst)), () => "reverse"));
         }
 
-        /// <summary>A new edge of the section between two positions (normalised parameters or points on the edge).</summary>
+        /// <summary>
+        /// A new edge of the section between two positions: shares of the edge's length from its start, 0 to 1 (as
+        /// <c>PositionAt</c> takes, not the curve's own parameters), or points on the edge.
+        /// </summary>
         public Edge Trim(CurvePosition start, CurvePosition end)
         {
             var startU = start.ToParam(self);
