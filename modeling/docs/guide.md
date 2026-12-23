@@ -1699,6 +1699,18 @@ and `Openings`, or an `Offset` of a solid, can rightly lose a face that closes u
 offset inwards by more than their radius (its corners come out sharp); one that keeps such a face, as a cylinder hollowed
 inwards by more than its radius did, fails with `offset.too-large`, carrying what was made.
 
+**Faces thickened together aren't joined at a corner.** `Thicken` makes a slab of each face, square to it at its edges, and
+fuses them. Outside a corner that leaves a gap between two slabs, and inside one sharper than 90° their ends stick out
+through each other's face; either is warned of, `modeling.thicken-corner-not-joined`, with the edges, a point and how far.
+Faces that run on smoothly (a rounded edge and its flats) come out whole, as does the inside of a corner of 90° or more.
+For a wall that turns the corner, `Offset` or `Hollow` the solid the faces bound.
+
+```csharp
+var box = new Box(20, 20, 20);
+var corner = Thicken(box.Faces().Where(f => f.Center().Z > 9 || f.Center().X > 9), 2);   // two slabs, a gap 2.83 wide between their ends
+bool said = corner.Diagnostics.Any(d => d.Code == ModelingDiagnostics.ThickenCornerNotJoined);   // true
+```
+
 **A pointed cone's side thickened outwards.** Thickening the side of a cone that comes to a point outwards gives a thick
 cone whose outer side runs on to its own tip, the thickness divided by the sine of its half-angle beyond the first
 (1671.28 for `new Cone(10, 0, 20)`'s side thickened by 2). The kernel's offset can't close a whole turn of a cone

@@ -4470,6 +4470,7 @@ Kerf.Modeling.ModelingDiagnostics.TaperCornerGap		taper_corner_unmet	diagnostic	
 Kerf.Modeling.ModelingDiagnostics.TaperInexact		taper_inexact	diagnostic	code modeling.taper-inexact; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.TaperNotOffset		taper_not_offset	diagnostic	code modeling.taper-not-offset; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.TextFailed		text_failed	diagnostic	code modeling.text-failed; b123d derived (verify)
+Kerf.Modeling.ModelingDiagnostics.ThickenCornerNotJoined			diagnostic	code modeling.thicken-corner-not-joined; new in 0.13.0 (lane SWI4)
 Kerf.Modeling.ModelingDiagnostics.ThickenFailed		thicken_failed	diagnostic	code modeling.thicken-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.ToleranceApplied			diagnostic	code modeling.tolerance-applied; new in 0.13.0 (decision 97803)
 Kerf.Modeling.ModelingDiagnostics.ToleranceLarge			diagnostic	code modeling.tolerance-large; new in 0.13.0 (decision 97803)

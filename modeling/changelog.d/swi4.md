@@ -3,6 +3,9 @@
 - **A closed loft that must twist back says so** (kernel decision 83303): `modeling.loft-ring-twists-back`, a warning, where the
   last gap of a `Closed` loft turns over 10° further than its two sections would alone, with both twists: four squares each
   22.5° further round twisted back 67.5° in the last gap, which lost a fifth of its volume, and nothing said so. The loft is as it was.
+- **`Thicken` says where faces meet at a corner it doesn't join** (kernel decision 83304):
+  `modeling.thicken-corner-not-joined`, a warning with the edges, a point, and the gap outside the corner or how far the
+  slabs' ends stick out inside a sharp one. The result is as it was.
 
 ### Fixed
 

@@ -92,6 +92,15 @@ public static class ModelingDiagnostics
     /// <summary>A surface couldn't be thickened into a solid: <c>modeling.thicken-failed</c>.</summary>
     public static DiagnosticCode ThickenFailed { get; } = new("modeling.thicken-failed");
 
+    /// <summary>
+    /// A warning: faces that share an edge were thickened each by itself, and their corner left as that leaves it: outside
+    /// it a gap between the slabs' ends, or, inside a corner sharper than 90°, the ends sticking out through each other's
+    /// face: <c>modeling.thicken-corner-not-joined</c>. Its shapes are the edges, and its values <c>count</c> (how many),
+    /// <c>gap</c> (the widest, mm, where there is one), <c>through</c> (the furthest an end sticks out, mm, where one does)
+    /// and <c>x</c>, <c>y</c>, <c>z</c>, a point of the worst corner.
+    /// </summary>
+    public static DiagnosticCode ThickenCornerNotJoined { get; } = new("modeling.thicken-corner-not-joined");
+
     /// <summary>A loft was invalid and couldn't be recovered: <c>modeling.loft-failed</c>.</summary>
     public static DiagnosticCode LoftFailed { get; } = new("modeling.loft-failed");
 
