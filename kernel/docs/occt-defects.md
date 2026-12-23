@@ -148,6 +148,7 @@ From decision 1809, which fixed the sweep's: a `Solid.Extrude` in the profile's 
 | Found by lane STB | `StepToTopoDS_TranslateEdgeLoop`: a seam's two pcurves are put on the edge again at each of its two uses, and turned round at the Reversed one, so the use read last decides which side is which. `ShapeFix_Wire::FixShifted` hides it except where the loop passes through a pole: a ball with a corner, a box, a hole or another ball cut out read back as the sphere's other region, valid and a success, 1,696.5 for 791.7 (`ShapeFix_Edge::FixAddPCurve` takes a side by chance too) | 83701 |
 | Found by lane STB | `ShapeFix_EdgeProjAux::Init2d`: the ends of a meridian's pcurve on a sphere are moved by the sphere's range in V, half a turn, onto the meridian opposite, so that the curve of every piece of seam below the equator is dropped on reading | 83702 |
 | Found by lane STB | `ShapeFix_Wire::FixShifted`: the edges past a pole can be left a turn off those before it, as the walk stops there; a cut ball from a file with 3D curves only reads as the sphere's other region, valid and a success | 83703 |
+| Found by lane STB's review | `StepToTopoDS_TranslateFace` and `ShapeFix_Face::FixAddNaturalBound`: a VERTEX_LOOP beside other bounds adds the natural bounds only on a sphere and on surfaces periodic both ways, so a hole away from the seam in a surface turned from a spline is read as the face's outer boundary, valid and a success: 2.1 for 631.0, from a file the writer makes itself | 83704 |
 
 ## The corpus's 502 BAD cases, by group
 
