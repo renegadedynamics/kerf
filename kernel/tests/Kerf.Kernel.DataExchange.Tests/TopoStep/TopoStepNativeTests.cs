@@ -99,7 +99,8 @@ public sealed class TopoStepNativeTests(ITestOutputHelper output)
     [Fact]
     public void StepToTopoDS_translates_the_corpus_as_native()
     {
-        // The healing at poles as OCCT 8.0.1 has it, so that the native recordings replay (Kerf decisions 2424, 2425)
+        // The healing at poles and seams as OCCT 8.0.1 has it, so that the native recordings replay (Kerf decisions 2424, 2425,
+        // 83701 to 83704). So this doesn't test what a read does with a seam or a vertex loop: Modeling's StepCutBallsTests do
         using IDisposable aNativeHealing = global::Kerf.Engine.Healing.Analysis.NativeHealingAtPoles.Scope();
         StepProtocol aProtocol = TopoStepRecorder.Protocol();
         global::Kerf.Engine.Healing.ShapeAlgo.Init(); // as STEPControl_Controller does natively

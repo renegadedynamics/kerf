@@ -73,7 +73,8 @@ public sealed class STEPCAFControlNativeTests(ITestOutputHelper output)
     [Fact]
     public void ReadsTheCorpusAsNative()
     {
-        // The healing at poles as OCCT 8.0.1 has it, so that the native recordings replay (Kerf decisions 2424, 2425)
+        // The healing at poles and seams as OCCT 8.0.1 has it, so that the native recordings replay (Kerf decisions 2424, 2425,
+        // 83701 to 83704). So this doesn't test what a read does with a seam or a vertex loop: Modeling's StepCutBallsTests do
         using IDisposable aNativeHealing = global::Kerf.Engine.Healing.Analysis.NativeHealingAtPoles.Scope();
         List<string> aFiles = StepRoundTripTests.CorpusFiles();
         if (aFiles.Count == 0)
@@ -218,7 +219,8 @@ public sealed class STEPCAFControlNativeTests(ITestOutputHelper output)
     [Fact]
     public void WritesDocumentsAsNative()
     {
-        // The healing at poles as OCCT 8.0.1 has it, so that the native recordings replay (Kerf decisions 2424, 2425)
+        // The healing at poles and seams as OCCT 8.0.1 has it, so that the native recordings replay (Kerf decisions 2424, 2425,
+        // 83701 to 83704). So this doesn't test what a read does with a seam or a vertex loop: Modeling's StepCutBallsTests do
         using IDisposable aNativeHealing = global::Kerf.Engine.Healing.Analysis.NativeHealingAtPoles.Scope();
         string aDir = Path.Combine(StepRoundTripTests.Metadata("OcctSourceDir"), "data", "occ");
         if (!Directory.Exists(aDir))

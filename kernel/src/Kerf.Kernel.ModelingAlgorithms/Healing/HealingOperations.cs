@@ -416,7 +416,10 @@ public static class HealingOperations
             return EngineOperation.Run<Shape>(range =>
             {
                 var fixer = new FaceFixer(input);
-                fixer.FixOrientation();
+                if (!fixer.HasSeamOpenAtPole())
+                {
+                    fixer.FixOrientation();
+                }
                 fixer.Perform(range);
                 return new EngineOutcome(true, () => fixer.Result(), fixer.Context()?.History());
             }, Diagnostic.Error(HealingDiagnostics.FixFailed, "The face couldn't be fixed."), checkedAs: checkResult ? "The fixed face" : null);
