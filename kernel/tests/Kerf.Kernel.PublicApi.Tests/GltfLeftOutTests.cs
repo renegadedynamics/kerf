@@ -60,6 +60,7 @@ public class GltfLeftOutTests
             Gltf(",\"weights\":[0]", ",\"weights\":[1]", Targets),
             Gltf(",\"extensions\":{\"KHR_node_visibility\":{\"visible\":true}}"),
             Gltf(",\"extensions\":{\"KHR_lights_punctual\":{\"light\":0},\"MSFT_lod\":{\"ids\":[]}}"),
+            Gltf("", ",\"extensions\":{\"EXT_mesh_manifold\":{}}"),
             Gltf("", "", ",\"extensions\":{\"KHR_materials_variants\":{\"mappings\":[]}}"),
         ];
         foreach (Result<ModelNode> read in reads)

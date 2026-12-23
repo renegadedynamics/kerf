@@ -490,6 +490,7 @@ internal sealed class TreeReader
         [
             "KHR_draco_mesh_compression", "EXT_meshopt_compression", "KHR_meshopt_compression", "KHR_mesh_quantization", "MSFT_lod",
             "EXT_mesh_features", "EXT_instance_features", "EXT_structural_metadata", "EXT_feature_metadata", "CESIUM_primitive_outline",
+            "EXT_mesh_manifold", "EXT_mesh_primitive_edge_visibility", "KHR_animation_pointer",
         ], StringComparer.Ordinal);
 
         private static bool IsHarmless(string extension) =>
