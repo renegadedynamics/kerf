@@ -433,8 +433,8 @@ internal partial class EdgeFixer : Transient
                 {
                     throw new NullObjectException("ShapeFix_Edge::FixAddPCurve: no pcurve");
                 }
-                // On ne sait pas laquelle est Forward. Au PIF. La geometrie Forward
-                // sera mise a jour dans ComputeWire
+                // Kerf (decision 83701): which of the two is the Forward use's is found below, from the two curves; OCCT
+                // took the one it had, by chance ("Au PIF")
                 var c2d2 = (Curve2D)c2d.Copy();
                 //  ATTENTION : TranslatePCurve reconstruit une Line // bords, en
                 //  intuitant U ou V ...
@@ -458,6 +458,10 @@ internal partial class EdgeFixer : Transient
                 { //: q8 abv 23 Mar 99: bm4_al_eye.stp #53710: avoid shifting pcurves for pseudo-seam
                     //      Doublement fermee (ex tore) : on lance la charge
                     c2d2 = TranslatePCurve(sas.Surface()!, c2d2, prec);
+                }
+                if (CurveAnalysis.ForwardOfSeam(c2d, c2d2) == 2)
+                {
+                    (c2d, c2d2) = (c2d2, c2d);
                 }
                 b.UpdateEdge(edge, c2d, c2d2, surf, location, 0.0); // #82 rln 16.03.99: preci
                 b.Range(edge, surf, location, a1, b1);

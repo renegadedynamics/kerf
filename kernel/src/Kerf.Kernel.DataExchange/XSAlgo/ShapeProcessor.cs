@@ -466,7 +466,9 @@ internal class ShapeProcessor
                 sameRangeFlag = Tool.SameRange(edgePr);
                 sameParameterFlag = Tool.SameParameter(edgePr);
                 tolerance = tolerancePr;
-                tmpEdge = edgePr;
+                // Kerf (decision 83701): from here the curve read off tmpEdge is the edge's own use's, as on the edge
+                // made above; the projection holds the Forward use's first
+                tmpEdge = isSeam && edge.Orientation == Reversed ? ShapeCasts.Edge(edgePr.Reversed()) : edgePr;
             }
         }
 
