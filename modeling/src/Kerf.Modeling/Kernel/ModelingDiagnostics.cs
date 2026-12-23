@@ -65,6 +65,8 @@ public static class ModelingDiagnostics
     /// tilts off square by more than 1° where the path's slope against the direction changes, so the sweep holds less than
     /// the section's area times the path's length (108.39 against 119.25 on a climbing spline whose end tilts 8.5°):
     /// <c>modeling.sweep-tilted</c>, with <c>degrees</c> and the point (review 1, S4).
+    /// Also where a flat section starts more than 1° off square to the path under any frame (kernel decision 83502), except a
+    /// thread's or coil's drawn in a plane through its axis, and one standing along the <c>Up</c> direction.
     /// </summary>
     public static DiagnosticCode SweepTilted { get; } = new("modeling.sweep-tilted");
 

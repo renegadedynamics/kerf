@@ -1792,6 +1792,9 @@ public static partial class Operations
         var (kernel, applied) = SweepChecks.Fitted(SweepChecks.KernelOptions(options, true), reach, part, extent,
             SweepChecks.Exact(pathWire, [.. faceList.SelectMany(f => f.Edges()), .. edgeList], options), options.Tolerance);
         report = report with { AppliedTolerance = applied };
+        // A section drawn off square to the path's start sweeps less than itself, which nothing said (decision 83502)
+        if (!multisection)
+            QuietChecks.StartSquare(faceList, pathWire, options);
 
         // Sweep to create solids
         var newSolids = new List<Shape>();
