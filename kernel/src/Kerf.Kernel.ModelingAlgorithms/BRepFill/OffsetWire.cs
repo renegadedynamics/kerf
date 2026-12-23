@@ -1068,16 +1068,24 @@ internal sealed class OffsetWire
         return null;
     }
 
-    // A corner of the spine that a mitred parallel goes round the outside of: where it is, the way of the side that comes to
-    // it and of the one that goes from it
-    private readonly record struct Mitre(Point2D Corner, Vector2D In, Vector2D Out)
+    // A side's end at a corner of the spine: the way the wire runs there, and the circle the side is carried on along past it (its
+    // center's distance to the left of the way, its radius signed so); a line's, and any other curve's (its tangent), has none
+    private readonly record struct CornerSide(Vector2D Way, double Radius)
     {
-        // Whether the point is in what the mitre takes: past the end of both sides, and within the distance of both their
-        // tangents. It is further than that from the corner itself, so another side's parallel ends at it by right
+        // How far to the left of the side carried on the point is, given from the corner
+        public double LeftOf(Vector2D from) => Radius == 0 ? Way.Cross(from)
+            : Math.Sign(Radius) * (Math.Abs(Radius) - (from - Radius * new Vector2D(-Way.Y, Way.X)).Magnitude);
+    }
+
+    // A corner of the spine that a mitred parallel goes round the outside of, and the sides that come to it and go from it
+    private readonly record struct Mitre(Point2D Corner, CornerSide In, CornerSide Out)
+    {
+        // Whether the point is in what the mitre takes: past the end of both sides, and within the distance of both carried on.
+        // It is further than that from the corner itself, so another side's parallel ends at it by right
         public bool Holds(Point2D point, double distance)
         {
             Vector2D from = point - Corner;
-            return from.Dot(In) >= 0 && from.Dot(Out) <= 0 && In.Cross(from) <= distance && Out.Cross(from) <= distance;
+            return from.Dot(In.Way) >= 0 && from.Dot(Out.Way) <= 0 && In.LeftOf(from) <= distance && Out.LeftOf(from) <= distance;
         }
     }
 
@@ -1089,13 +1097,14 @@ internal sealed class OffsetWire
         {
             return mitres;
         }
-        Dictionary<Shape, (Point2D At, List<Vector2D> In, List<Vector2D> Out)> corners = new(ShapeHasher.Instance);
+        Dictionary<Shape, (Point2D At, List<CornerSide> In, List<CornerSide> Out)> corners = new(ShapeHasher.Instance);
         foreach (Edge side in sides)
         {
             if (Tool.CurveOnSurface(side, _workSpine, out double f, out double l) is not { } curve || side.Orientation is not (Forward or Reversed))
             {
                 continue;
             }
+            CurveAdaptor2D shape = new(curve, f, l);
             Exploration.Vertices(side, out Vertex vf, out Vertex vl);
             foreach ((Vertex vertex, double u, bool isFirst) in ((Vertex, double, bool)[])[(vf, f, true), (vl, l, false)])
             {
@@ -1106,18 +1115,19 @@ internal sealed class OffsetWire
                 }
                 bool isReversed = side.Orientation == Reversed;
                 Vector2D way = isReversed ? along.Normalized().Reversed() : along.Normalized();
+                double radius = shape.GetType() == Circle ? way.Cross(shape.Circle().Origin - at) : 0;
                 if (!corners.TryGetValue(vertex, out var here))
                 {
                     corners.Add(vertex, here = (at, [], []));
                 }
-                (isFirst != isReversed ? here.Out : here.In).Add(way);
+                (isFirst != isReversed ? here.Out : here.In).Add(new CornerSide(way, radius));
             }
         }
-        foreach ((Point2D at, List<Vector2D> comes, List<Vector2D> goes) in corners.Values)
+        foreach ((Point2D at, List<CornerSide> comes, List<CornerSide> goes) in corners.Values)
         {
-            foreach (Vector2D into in comes)
+            foreach (CornerSide into in comes)
             {
-                mitres.AddRange(goes.Where(way => into.Cross(way) < 0).Select(way => new Mitre(at, into, way)));
+                mitres.AddRange(goes.Where(on => into.Way.Cross(on.Way) < 0).Select(on => new Mitre(at, into, on)));
             }
         }
         return mitres;

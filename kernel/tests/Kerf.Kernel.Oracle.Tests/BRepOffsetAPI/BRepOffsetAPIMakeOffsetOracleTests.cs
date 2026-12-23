@@ -41,7 +41,7 @@ public sealed class BRepOffsetAPIMakeOffsetOracleTests(ITestOutputHelper output)
     private readonly string myDirectory = Directory.CreateTempSubdirectory("occtnet-mkoffset-").FullName;
     private int myFileNumber;
     private readonly List<string> myDifferences = [];
-    private int myCases, myPerforms, myIdentical, myFreeMasked, myCanonical, myNotDone, myEmpty, myHistory, myHistoryOrder, myRefused, myCrossing, myLeftOpen;
+    private int myCases, myPerforms, myIdentical, myFreeMasked, myCanonical, myNotDone, myEmpty, myHistory, myHistoryOrder, myRefused, myCrossing, myLeftOpen, myIncomplete;
 
     public void Dispose()
     {
@@ -257,6 +257,15 @@ public sealed class BRepOffsetAPIMakeOffsetOracleTests(ITestOutputHelper output)
                     myRefused++;
                     myLeftOpen++;
                 }
+                else if (aP.RefusedBecause?.Code == global::Kerf.Engine.Construction.Filling.OffsetWire.IncompleteCode
+                         && (HasNothingOutside(aPIn, aNP, anOffset)
+                             || global::Kerf.Engine.Construction.Filling.OffsetWire.Crossing(PlaneOf(theSpine, aPIn, aPPlane), aPIn) is not null))
+                {
+                    // Kerf decision 83307: native's parallel outside a wire is nothing at all, or the spine crosses itself, and
+                    // the port, finding nothing along one of its sides, refuses it
+                    myRefused++;
+                    myIncomplete++;
+                }
                 else if (!Tape.PortOnly(aWhat + " done", false, true))
                 {
                     myDifferences.Add($"{aWhat}: the port refuses a parallel of native's that keeps its distance and doesn't cross itself ({aP.RefusedBecause?.Message})");
@@ -356,6 +365,10 @@ public sealed class BRepOffsetAPIMakeOffsetOracleTests(ITestOutputHelper output)
         : !thePlaneFace.IsDefault ? ShapeCasts.Face(thePlaneFace)
         : new MakeFace(ShapeCasts.Wire(theSpineShape), true).Face();
 
+    // An offset outwards of a wire that came to nothing, which none does
+    private static bool HasNothingOutside(in Shape theSpine, in Shape theParallel, double theOffset) =>
+        theSpine.Type == ShapeKind.Wire && theOffset > 0 && !new Explorer(theParallel, ShapeKind.Edge).More();
+
     // A wire of the shape marked closed whose ends aren't joined (decision 2442)
     private static bool LeftOpen(in Shape theShape)
     {
@@ -375,7 +388,7 @@ public sealed class BRepOffsetAPIMakeOffsetOracleTests(ITestOutputHelper output)
                          + $"results: {myIdentical} identical BRep text ({myFreeMasked} with the Free column masked), "
                          + $"{myCanonical} canonically identical, {myEmpty} empty; Generated identical: {myHistory} "
                          + $"({myHistoryOrder} in another order); refused by the port, native's not being at the offset "
-                         + $"from the spine, crossing itself or left open: {myRefused} ({myCrossing} crossing, {myLeftOpen} left open); differences: {myDifferences.Count}");
+                         + $"from the spine, crossing itself, left open or lacking a side: {myRefused} ({myCrossing} crossing, {myLeftOpen} left open, {myIncomplete} lacking a side); differences: {myDifferences.Count}");
         foreach (string aDiff in myDifferences.Take(30))
         {
             output.WriteLine("  " + aDiff);

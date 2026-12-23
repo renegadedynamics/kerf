@@ -58,9 +58,13 @@ public class OffsetWholeTests
 
     private static double AsLines(Point3D[][] sides, double distance, JoinKind join)
     {
+        // With mitres the first and last pieces are short, along the curve's tangents, as a mitre runs on along them (with round
+        // corners pieces so short beside the others are refused, and aren't needed)
         const int Pieces = 200;
+        double[] ends = join == JoinKind.Intersection ? [1e-4, 1 - 1e-4] : [];
+        double[] at = [.. Enumerable.Range(0, Pieces + 1).Select(i => i / (double)Pieces).Concat(ends).Order()];
         var lines = sides.SelectMany(s => s.Length == 2 ? [Side(s, false)]
-            : Enumerable.Range(0, Pieces).Select(i => Side([At(s, i / (double)Pieces), At(s, (i + 1) / (double)Pieces)], false)));
+            : at.Zip(at.Skip(1), (a, b) => Side([At(s, a), At(s, b)], false)));
         return Offset(Region(lines), distance, new ModelOffsetOptions { Join = join }).Value.Area;
     }
 
@@ -77,8 +81,8 @@ public class OffsetWholeTests
     [InlineData("hump", JoinKind.Arc, 2)]
     [InlineData("band", JoinKind.Arc, 2)]
     [InlineData("band", JoinKind.Intersection, 2)]
-    [InlineData("notch", JoinKind.Intersection, 2)]
-    [InlineData("notch", JoinKind.Arc, 2)]
+    [InlineData("notch", JoinKind.Intersection, 4)]
+    [InlineData("notch", JoinKind.Arc, 4)]
     public void A_profile_of_curves_is_offset_whole_whatever_the_order_of_its_sides(string name, JoinKind join, int curves)
     {
         var sides = name switch { "hump" => Hump, "band" => Band, _ => Notch };
@@ -92,6 +96,7 @@ public class OffsetWholeTests
                 Assert.True(offset.Value.IsValid);
                 Assert.Equal(lines, offset.Value.Area, 1e-3);
                 Assert.InRange(Gap(offset.Value), 0, 1e-6);
+                // The notch's two curves are each cut at their inflection
                 Assert.Equal(name == "hump" ? 1 : curves, offset.Value.Edges().Count(e => e.GeometryKind == GeometryKind.BSpline));
             }
         }
@@ -108,9 +113,9 @@ public class OffsetWholeTests
         Assert.Equal(14 * 14, Offset(new RectangleRounded(20, 20, 2), -3).Value.Area, 1e-6);
         var dumbbell = Offset(new Rectangle(20, 4) + new Circle(6).Moved(Placement.Translation(-10, 0, 0)) + new Circle(6).Moved(Placement.Translation(10, 0, 0)), -2.5);
         Assert.Equal(2, dumbbell.Value.Faces().Count);
-        Assert.Equal(2 * Math.PI * 3.5 * 3.5, dumbbell.Value.Area, 0.05);
+        Assert.Equal(77.927, dumbbell.Value.Area, 0.002);      // by a grid of 0.002: past the disks of 3.5, out to 2.5 from the waist's corners
         // A waist exactly twice the distance wide
         var waist = Offset(new Rectangle(20, 4) + new Circle(6).Moved(Placement.Translation(-10, 0, 0)) + new Circle(6).Moved(Placement.Translation(10, 0, 0)), -2);
-        Assert.True(waist.IsSuccess ? Math.Abs(waist.Value.Area - 2 * Math.PI * 16) < 0.05 : waist.Error!.Code != OffsetDiagnostics.Incomplete, "a waist closing up isn't a side left out");
+        Assert.True(waist.IsSuccess ? Math.Abs(waist.Value.Area - 102.436) < 0.002 : waist.Error!.Code != OffsetDiagnostics.Incomplete, "a waist closing up isn't a side left out");
     }
 }

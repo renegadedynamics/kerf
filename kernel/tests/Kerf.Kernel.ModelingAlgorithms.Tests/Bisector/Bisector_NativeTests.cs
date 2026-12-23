@@ -58,10 +58,10 @@ public class Bisector_NativeTests(ITestOutputHelper theOutput)
         Assert.Equal(0, aNbDiff);
     }
 
-    // Decision 83306: the cases that move off native's, each a bisector that was a half-line standing in for one taken for
-    // empty: now the bisector itself, or the half-line turned to the side asked for
+    // Decision 83306: the cases that move off native's, each a half-line that stands in for a bisector there is none of, at a
+    // corner: the same line, from the same point, now to the side asked for
     [Fact]
-    public void Only_half_lines_that_stood_in_for_a_bisector_move()
+    public void Only_half_lines_that_stand_in_for_a_bisector_turn_round()
     {
         int aNbDiff = 0;
         foreach (BisectorRecordings.Case aCase in BisectorRecordings.Cases)
@@ -72,11 +72,30 @@ public class Bisector_NativeTests(ITestOutputHelper theOutput)
                 continue;
             }
             aNbDiff++;
-            theOutput.WriteLine(aCase.Input);
-            theOutput.WriteLine("  native: " + string.Join(' ', aCase.Native.Take(14)));
-            theOutput.WriteLine("  port:   " + string.Join(' ', aPort.Take(14)));
+            // One bisector, or a chain's two (a, b) and where they meet, which moves with them
+            int aNbTurned = 0;
+            foreach ((string aNative, string aNow) in aCase.Native.Zip(aPort))
+            {
+                if (System.Text.RegularExpressions.Regex.IsMatch(aNative, "^[ab]?D[0-9]:"))
+                {
+                    double[] aThen = Numbers(aNative);
+                    if (!aThen.SequenceEqual(Numbers(aNow)))
+                    {
+                        Assert.Equal(aThen.Select(d => -d), Numbers(aNow));
+                        aNbTurned++;
+                    }
+                }
+                else if (System.Text.RegularExpressions.Regex.IsMatch(aNative, "^[ab]?(T|G|F|L|BF|BL|X|N|P0):"))
+                {
+                    Assert.Equal(aNative, aNow);
+                }
+            }
+            Assert.NotEqual(0, aNbTurned);
         }
-        Assert.Equal(-1, aNbDiff);
+        Assert.Equal(76, aNbDiff);
+
+        static double[] Numbers(string theToken) =>
+            [.. theToken[(theToken.IndexOf(':') + 1)..].Split(',').Select(h => BitConverter.UInt64BitsToDouble(ulong.Parse(h, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture)))];
     }
 
     [Fact]

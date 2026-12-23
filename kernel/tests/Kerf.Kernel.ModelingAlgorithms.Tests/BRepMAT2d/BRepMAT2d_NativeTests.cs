@@ -94,12 +94,15 @@ public class BRepMAT2d_NativeTests(ITestOutputHelper theOutput)
         Assert.Equal(0, aNbOtherGraph);
     }
 
+    // Decision 83306: the maps with a half-line standing in for a bisector at a corner of a curve, now to the side asked for.
+    // Turned the other way it met nothing, and an edge could be taken for gone: no map has fewer arcs than native's, and five
+    // have one or more that native's lack
     [Fact]
-    public void Bisectors_taken_for_empty_move_maps()
+    public void Half_lines_to_the_side_asked_for_keep_arcs_that_maps_lost()
     {
         using IDisposable aNativeRoots = global::Kerf.Engine.Numerics.NativeSampledRoots.Scope();
         using IDisposable aNativeInflections = global::Kerf.Engine.Geometry.Properties.NativeInflections.Scope();
-        int aNbDiff = 0;
+        int aNbDiff = 0, aNbMore = 0;
         foreach (MatRecordings.Case aCase in MatRecordings.Cases)
         {
             List<string> aPort = MatRecordings.Run(aCase.Input);
@@ -108,10 +111,15 @@ public class BRepMAT2d_NativeTests(ITestOutputHelper theOutput)
                 continue;
             }
             aNbDiff++;
-            int i = aPort.Zip(aCase.Native).TakeWhile(p => p.First == p.Second).Count();
-            theOutput.WriteLine($"{aCase.Input[..Math.Min(300, aCase.Input.Length)]}\n  counts {aCase.Native.Length} {aPort.Count} at {i}\n  native: {string.Join(' ', aCase.Native.Skip(i).Take(10))}\n  port:   {string.Join(' ', aPort.Skip(i).Take(10))}");
+            int aNow = Arcs(aPort), aThen = Arcs(aCase.Native);
+            Assert.True(aNow >= aThen, aCase.Input);
+            aNbMore += aNow > aThen ? 1 : 0;
         }
-        Assert.Equal(-1, aNbDiff);
+        Assert.Equal(11, aNbDiff);
+        Assert.Equal(5, aNbMore);
+
+        static int Arcs(IEnumerable<string> theMap) =>
+            int.Parse(theMap.First(t => t.StartsWith("g:", StringComparison.Ordinal))[2..].Split(',')[0], System.Globalization.CultureInfo.InvariantCulture);
     }
 
     // Plan 3.2's third level (occt-issues.md, unit 5M's MAT2d_Mat2d::CreateMat row; Kerf unit 10K1, decision 1438): a
