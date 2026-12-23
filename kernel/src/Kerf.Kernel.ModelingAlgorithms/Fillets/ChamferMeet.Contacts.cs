@@ -429,7 +429,7 @@ internal static partial class ChamferMeet
                 return Reach > 1e-18 * Size * Size && (along < 0 || along > Reach);
             }
             double height = to.Dot(Axis);
-            double outwards = Math.Sqrt(Math.Max(to.Dot(to) - (height * height), 0));
+            double outwards = to.Cross(Axis).Magnitude; // not a difference of squares, which cancels near the axis
             return outwards > 1e-6 * (Size + Math.Abs(height)) && Radius > 1e-6 * Size && Math.Abs(along) < outwards * Radius * Reach;
         }
 
@@ -442,7 +442,7 @@ internal static partial class ChamferMeet
                 return p.DistanceTo(Center.Translated(share * Along));
             }
             double height = to.Dot(Axis);
-            double outwards = Math.Sqrt(Math.Max(to.Dot(to) - (height * height), 0));
+            double outwards = to.Cross(Axis).Magnitude; // not a difference of squares, which cancels near the axis
 
             // Where the point is outside the arc's sector, the nearest point of the arc is an end of it
             if (to.Dot(Along) < outwards * Radius * Reach)

@@ -206,6 +206,48 @@ public class ChamferContactFeetTests
         Assert.True(found > asked / 3 && followed > 5000, $"{found} feet of {asked} points, {followed} where every edge could be followed");
     }
 
+    // A point nearly on an arc's axis, out of its plane, with a line further than the arc by less than two parts in a billion:
+    // taken as a difference of squares, its distance from the axis put the arc past the line
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(50.0)]
+    [InlineData(1000.0)]
+    public void The_feet_beside_an_arcs_axis_are_those_of_asking_every_edge(double radius)
+    {
+        var origin = new Point3D(0, 0, 0);
+        int found = 0;
+        for (int seed = 0; seed < 5000; seed++)
+        {
+            var random = new Random(seed);
+            double U() => (2 * random.NextDouble()) - 1;
+            var axis = new Direction3D(U(), U(), U() + 1.2);
+            var frame = new Frame3D(origin, axis);
+            Vector3D x = new(frame.XDirection), y = new(frame.YDirection), z = new(axis);
+            double height = radius * (0.3 + (3 * random.NextDouble()));
+            double off = 1.1e-7 + (height * 1.6e-8 * random.NextDouble() * (random.Next(3) + 1)), angle = 1 + (4 * random.NextDouble());
+            Point3D p = origin.Translated((off * Math.Cos(angle) * x) + (off * Math.Sin(angle) * y) + (height * z));
+            double nearest = Math.Sqrt(((radius - off) * (radius - off)) + (height * height));
+            Point3D q = p.Translated(nearest * (1 + (2e-9 * random.NextDouble())) * z);
+            EdgeCurve[] edges = Finished([Line(q.Translated(-radius * x), q.Translated(radius * x)), Arc(frame, radius, angle - 1, angle + 1)], false);
+            var feet = new ChamferMeet.EdgeFeet(edges);
+            feet.Restart();
+            double[] hints = [double.NaN, double.NaN];
+            for (int i = 0; i < 2; i++)
+            {
+                var expected = EveryEdge(p, edges, hints, nearest, 1e-3 * radius);
+                var actual = feet.Nearest(p, nearest, 1e-3 * radius);
+                Assert.Equal(expected is null, actual is null);
+                if (expected is { } e && actual is { } a)
+                {
+                    found++;
+                    Assert.True(Same(e.Distance, a.Distance) && Same(e.Foot, a.Foot) && Same(e.Tolerance, a.Tolerance) && e.Edge == a.Edge,
+                                $"seed {seed}, point {i}: {e} by every edge, {a}");
+                }
+            }
+        }
+        Assert.True(found > 9000, $"{found} feet of 10000 points");
+    }
+
     [Fact]
     public void Measuring_the_contacts_round_a_rim_asks_little_memory()
     {
