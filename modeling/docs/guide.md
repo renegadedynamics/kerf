@@ -1667,6 +1667,9 @@ double most = hex.FindMaximumChamferDistance(hex.Edges().GroupBy(Axis3D.ZAxis).L
 Where two cylinders meet and turn tangent, as in a tee of equal cylinders, the fillet narrows to nothing at
 those points; Kerf builds it where OCCT's fails, and checks it by rolling the ball over it. A shell is `Offset` with `Openings`, negative to go inwards. 2D offsets of sketches and curves are `Offset`
 too, with `Join` (`JoinKind.Arc`, `JoinKind.Intersection`) and `Side` in `ModelOffsetOptions`.
+With `JoinKind.Intersection` a side runs on to the corner as itself if it is a line or an arc, and along its tangent, by a
+straight edge, if it is any other curve. An outline is offset whole or not at all: one that would have a gap between two of its
+sides, or lack a side it should have, is refused, `offset.incomplete`, saying where.
 
 **Some faces moved.** `OffsetFaces(part, faces, distance)`, or `part.OffsetFaces(faces, distance)`, moves only the faces
 given along their normals, out of the material when positive (other CAD systems' Offset Face, a push or pull). The faces

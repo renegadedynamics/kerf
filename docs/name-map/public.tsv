@@ -5472,6 +5472,7 @@ Kerf.Offsets.OffsetDiagnostics.CrossesItself			diagnostic	code offset.crosses-it
 Kerf.Offsets.OffsetDiagnostics.FaceLeftOut			diagnostic	code offset.face-left-out; was Kerf.Offsets.OffsetOperations.FaceLeftOut
 Kerf.Offsets.OffsetDiagnostics.FacesMeet			diagnostic	code offset.faces-meet; was Kerf.Offsets.OffsetOperations.FacesMeet
 Kerf.Offsets.OffsetDiagnostics.Failed			diagnostic	code offset.failed; was Kerf.Offsets.OffsetOperations.Failed
+Kerf.Offsets.OffsetDiagnostics.Incomplete			diagnostic	code offset.incomplete; new in 0.13.0 (lane SWI4)
 Kerf.Offsets.OffsetDiagnostics.InvalidShellCount			diagnostic	R1: new property for the inline code offset.invalid-shell-count
 Kerf.Offsets.OffsetDiagnostics.JoinChanged			diagnostic	code offset.join-changed; was Kerf.Offsets.OffsetOperations.JoinChanged
 Kerf.Offsets.OffsetDiagnostics.JoinRefused			diagnostic	code offset.join-refused; was Kerf.Offsets.OffsetOperations.JoinRefused

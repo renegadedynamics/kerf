@@ -34,6 +34,7 @@ public class BRepMAT2d_NativeTests(ITestOutputHelper theOutput)
         // With 8.0.1's inflections and roots on a sample (decision 2423); without them, the maps below
         using IDisposable aNativeRoots = global::Kerf.Engine.Numerics.NativeSampledRoots.Scope();
         using IDisposable aNativeInflections = global::Kerf.Engine.Geometry.Properties.NativeInflections.Scope();
+        using IDisposable aNativeBisectors = global::Kerf.Engine.Offsets.Bisectors.NativeBisectors.Scope();
         int aNbDiff = 0, aNbIntended = 0;
         foreach (MatRecordings.Case aCase in MatRecordings.Cases)
         {
@@ -70,6 +71,7 @@ public class BRepMAT2d_NativeTests(ITestOutputHelper theOutput)
     [Fact]
     public void The_inflections_move_45_maps_in_their_last_bits()
     {
+        using IDisposable aNativeBisectors = global::Kerf.Engine.Offsets.Bisectors.NativeBisectors.Scope();
         int aNbDiff = 0, aNbOtherGraph = 0;
         foreach (MatRecordings.Case aCase in MatRecordings.Cases)
         {
@@ -90,6 +92,26 @@ public class BRepMAT2d_NativeTests(ITestOutputHelper theOutput)
 
         Assert.Equal(45, aNbDiff);
         Assert.Equal(0, aNbOtherGraph);
+    }
+
+    [Fact]
+    public void Bisectors_taken_for_empty_move_maps()
+    {
+        using IDisposable aNativeRoots = global::Kerf.Engine.Numerics.NativeSampledRoots.Scope();
+        using IDisposable aNativeInflections = global::Kerf.Engine.Geometry.Properties.NativeInflections.Scope();
+        int aNbDiff = 0;
+        foreach (MatRecordings.Case aCase in MatRecordings.Cases)
+        {
+            List<string> aPort = MatRecordings.Run(aCase.Input);
+            if (IsOneClosedEdge(aCase, aPort) || aPort.SequenceEqual(aCase.Native))
+            {
+                continue;
+            }
+            aNbDiff++;
+            int i = aPort.Zip(aCase.Native).TakeWhile(p => p.First == p.Second).Count();
+            theOutput.WriteLine($"{aCase.Input[..Math.Min(300, aCase.Input.Length)]}\n  counts {aCase.Native.Length} {aPort.Count} at {i}\n  native: {string.Join(' ', aCase.Native.Skip(i).Take(10))}\n  port:   {string.Join(' ', aPort.Skip(i).Take(10))}");
+        }
+        Assert.Equal(-1, aNbDiff);
     }
 
     // Plan 3.2's third level (occt-issues.md, unit 5M's MAT2d_Mat2d::CreateMat row; Kerf unit 10K1, decision 1438): a

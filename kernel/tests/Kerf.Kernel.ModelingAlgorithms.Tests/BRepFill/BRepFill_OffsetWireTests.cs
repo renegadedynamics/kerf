@@ -680,4 +680,46 @@ public class BRepFill_OffsetWireTests
         Assert.False(anOffset.IsDone);
         Assert.False(global::Kerf.Offsets.OffsetOperations.Offset2D(aShape, aDistance).IsSuccess);
     }
+
+    [Theory]
+    [InlineData(global::Kerf.Geometry.JoinKind.Arc)]
+    [InlineData(global::Kerf.Geometry.JoinKind.Intersection)]
+    public void A_parallel_with_a_side_left_out_or_a_gap_its_corners_tolerance_hides_is_not_whole(global::Kerf.Geometry.JoinKind theJoin)
+    {
+        // Decision 83307. A whole parallel inside a dome, a line and a curve, lacks nothing
+        Face aFace = new MakeFace(LineThenBezier(new Point3D(10, 8, 0), new Point3D(0, 8, 0), new Point3D(0, 0, 0)), true).Face();
+        OffsetWire anOW = new(aFace, theJoin);
+        anOW.Perform(0.5);
+        Assert.True(anOW.IsDone, anOW.RefusedBecause?.Message);
+        Assert.Null(anOW.Missing(anOW.Shape(), 0.5, 0, 0));
+
+        // Without either side it lacks one, said at the spine's edge
+        List<Edge> aSides = [];
+        for (Explorer anExp = new(anOW.Shape(), ShapeKind.Edge); anExp.More(); anExp.Next())
+        {
+            aSides.Add(ShapeCasts.Edge(anExp.Current()));
+        }
+        Assert.Contains(aSides, e => new EdgeCurveAdaptor(e).GetType() == CurveKind.Line);
+        foreach (Edge aSide in aSides.Where(e => Length(e) > 2))
+        {
+            string? aLack = anOW.Missing(Compound([.. aSides.Where(e => !e.IsSame(aSide)).Select(e => (Shape)e)]), 0.5, 0, 0);
+            Assert.Contains("leaves out a side", aLack);
+        }
+
+        // Two edges that share a vertex 0.02 from the end of one, its tolerance grown over it: valid, and a gap
+        global::Kerf.Engine.Topology.Brep.BrepBuilder aBuilder = new();
+        Vertex aCorner = new();
+        aBuilder.MakeVertex(ref aCorner);
+        aBuilder.UpdateVertex(aCorner, new Point3D(5, 0, 0), 0.03);
+        Edge Between(Edge theEdge, Vertex theFrom, Vertex theTo)
+        {
+            Edge aCopy = ShapeCasts.Edge(theEdge.EmptyCopied());
+            aBuilder.Add(aCopy, theFrom.Oriented(Orientation.Forward));
+            aBuilder.Add(aCopy, theTo.Oriented(Orientation.Reversed));
+            return aCopy;
+        }
+        Edge aFirst = Between(new MakeEdge(new Point3D(0, 0, 0), new Point3D(5, 0, 0)).Edge(), new MakeVertex(new Point3D(0, 0, 0)).Vertex(), aCorner);
+        Edge aSecond = Between(new MakeEdge(new Point3D(5, 0.02, 0), new Point3D(5, 5, 0)).Edge(), aCorner, new MakeVertex(new Point3D(5, 5, 0)).Vertex());
+        Assert.Contains("a gap of 0.02", anOW.Missing(Compound(aFirst, aSecond), 0.5, 0, 0));
+    }
 }

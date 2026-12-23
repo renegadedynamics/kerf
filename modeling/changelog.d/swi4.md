@@ -15,5 +15,9 @@
   circle) reaches half way round it there too, as between two sections; where it met the circle's seam it reached all round.
 - **A rail the loft doesn't run along is refused, never reported as followed** (kernel decision 83302): `modeling.loft-inexact`, with
   how far off the nearest edge starts.
+- **`Offset` of a sketch keeps every side and closes every corner, whatever order its edges are given in** (kernel decisions 83306
+  and 83307). A profile with a Bézier or B-spline side could lose it, or come out with a gap as wide as the distance, and be
+  called valid. Such results change; what can't be made whole is refused, `offset.incomplete`. With
+  `JoinKind.Intersection` such profiles now offset outwards too, where they mostly failed.
 - **`ExportStl` and `ExportThreeMf` warn of an open surface, and `ExportGltf` draws one from both sides** (kernel decision 83305):
   `exchange.surface-not-closed`. Closed solids are written as before.

@@ -190,6 +190,14 @@ internal sealed class Bisec
                             nx = -afirstvector.Y;
                             ny = afirstvector.X;
                         }
+                        // Kerf: at a corner the half-line goes to the side asked for, as the half-line of two curves that run
+                        // on does above; for one direction OCCT's went to the other, so with mitred joins the medial axis took
+                        // the curve for gone, and the offset lost it and a side (decision 83306)
+                        else if (oncurve && !NativeBisectors.IsNative && ny * afirstvector.X - nx * afirstvector.Y < 0)
+                        {
+                            nx = -nx;
+                            ny = -ny;
+                        }
                     }
                     Direction2D n = new(adirection * nx, adirection * ny);
                     //  modified by NIZHNY-EAP Mon Feb 21 12:00:19 2000 ___END___
