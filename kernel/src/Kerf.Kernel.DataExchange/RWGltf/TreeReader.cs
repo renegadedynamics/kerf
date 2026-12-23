@@ -12,6 +12,7 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
 using System.Buffers.Binary;
+using System.Collections.Frozen;
 using System.Text.Json;
 
 namespace Kerf.Engine.Exchange.Gltf;
@@ -47,6 +48,7 @@ internal sealed class TreeReader
     private const int HARD_MAX_DEPTH = 4096; // the node recursion's own bound, whatever the limits say
 
     private readonly List<(string Code, string Message, int Mesh, int Primitive)> _warnings = [];
+    private readonly List<(string Message, int Count)> _skips = [];
 
     /// <summary>A reader with the options (the defaults if null).</summary>
     public TreeReader(ReadOptions? options = null) => Options = options ?? ReadOptions.Default;
@@ -64,6 +66,12 @@ internal sealed class TreeReader
     public IReadOnlyList<(string Code, string Message, int Mesh, int Primitive)> Warnings => _warnings;
 
     /// <summary>
+    /// What else the last reading passed over: copies, skins, morph targets, hiding and unknown extensions, a message for each kind
+    /// and how many nodes, meshes or primitives have it (Kerf, decision 83507).
+    /// </summary>
+    public IReadOnlyList<(string Message, int Count)> Skips => _skips;
+
+    /// <summary>
     /// Reads glTF or binary glTF (recognised from the data) from the stream; external buffers are opened by
     /// <paramref name="resolver"/> from their URIs (unescaped), and refused if it is null or gives null. Null on
     /// an error (see <see cref="Error"/>) or if cancelled.
@@ -73,6 +81,7 @@ internal sealed class TreeReader
         KernelArgumentNullException.ThrowIfNull(stream);
         Error = null;
         _warnings.Clear();
+        _skips.Clear();
         try
         {
             byte[] data = ReadAll(stream, Options.Limits.MaxBytes, "the file");
@@ -151,6 +160,11 @@ internal sealed class TreeReader
         private long _bufferTotal;
         private long _triangles;
         private readonly Dictionary<int, DocumentProduct?> _meshProducts = [];
+        private readonly Dictionary<int, long> _meshTriangles = [];
+        private JsonElement[]? _meshes;
+
+        // What isn't read, by kind: the things of it met, each once (a mesh copied for a scaled node is met again)
+        private readonly SortedDictionary<string, HashSet<(int, int)>> _skipped = new(StringComparer.Ordinal);
         private ProgressScope? _ps;
 
         public Tree? Read(byte[] data, ProgressRange progress)
@@ -193,6 +207,7 @@ internal sealed class TreeReader
                     roots.Add(instance);
                 }
             }
+            SaySkipped();
             var unit = new DocumentLengthUnit(theReader.Options.OutputLengthUnit == 0.001 ? "MM" : "", theReader.Options.OutputLengthUnit);
             return new Tree(roots, null, unit);
         }
@@ -406,6 +421,7 @@ internal sealed class TreeReader
                 return null;
             }
             JsonElement aNode = nodes[node];
+            SkippedOfNode(aNode, node);
             double[] matrix = _toModel.MapMatrix(LocalMatrix(aNode));
             if (pending is not null)
             {
@@ -454,6 +470,125 @@ internal sealed class TreeReader
             }
             components.AddRange(children);
             return new Instance(DocumentProduct.Assembly(components, Attributes.Empty.WithName(name)), location);
+        }
+
+        private void Count(long triangles)
+        {
+            _triangles += triangles;
+            if (_triangles > _limits.MaxTriangles)
+            {
+                throw new FormatError($"More triangles than the limit ({_limits.MaxTriangles}), a mesh counted at each place it stands");
+            }
+        }
+
+        // ------------------------------------------------------------------------------------------ what isn't read
+
+        // The extensions that lose nothing of the shapes where they aren't known: looks, lights, data about the model, other
+        // forms of a mesh read as it is, and other levels of detail of one read in full. Draco's and meshopt's without
+        // the plain data beside them are refused where the data is read
+        private static readonly FrozenSet<string> HarmlessExtensions = FrozenSet.ToFrozenSet(
+        [
+            "KHR_draco_mesh_compression", "EXT_meshopt_compression", "KHR_meshopt_compression", "KHR_mesh_quantization", "MSFT_lod",
+            "EXT_mesh_features", "EXT_instance_features", "EXT_structural_metadata", "EXT_feature_metadata", "CESIUM_primitive_outline",
+        ], StringComparer.Ordinal);
+
+        private static bool IsHarmless(string extension) =>
+            HarmlessExtensions.Contains(extension)
+            || extension.StartsWith("KHR_materials_", StringComparison.Ordinal) || extension.StartsWith("KHR_texture_", StringComparison.Ordinal)
+            || extension.StartsWith("KHR_lights_", StringComparison.Ordinal) || extension.StartsWith("EXT_lights_", StringComparison.Ordinal)
+            || extension.StartsWith("KHR_xmp", StringComparison.Ordinal) || extension.StartsWith("KHR_audio", StringComparison.Ordinal)
+            || extension.StartsWith("KHR_physics_", StringComparison.Ordinal) || extension is "KHR_node_selectability" or "KHR_node_hoverability";
+
+        private void Skip(string kind, int a, int b = 0)
+        {
+            if (!_skipped.TryGetValue(kind, out HashSet<(int, int)>? met))
+            {
+                _skipped[kind] = met = [];
+            }
+
+            met.Add((a, b));
+        }
+
+        private void SkippedOfNode(JsonElement aNode, int node)
+        {
+            bool hasMesh = aNode.TryGetProperty("mesh", out _);
+            if (hasMesh && aNode.TryGetProperty("skin", out _))
+            {
+                Skip("skin", node);
+            }
+
+            if (hasMesh && Morphed(aNode))
+            {
+                Skip("morph", node);
+            }
+
+            SkippedOf(aNode, "node", node, 0);
+        }
+
+        // Whether the node's mesh is drawn changed by its morph targets: a weight of its own, or else of the mesh, isn't zero
+        private bool Morphed(JsonElement aNode)
+        {
+            _meshes ??= global::Kerf.Engine.Exchange.Gltf.TreeReader.Context.Array(_root, "meshes");
+            JsonElement aMesh = Element(_meshes, global::Kerf.Engine.Exchange.Gltf.TreeReader.Context.Index(aNode, "mesh"), "Mesh");
+            return (aNode.TryGetProperty("weights", out JsonElement weights) || aMesh.TryGetProperty("weights", out weights))
+                   && weights.ValueKind == JsonValueKind.Array
+                   && weights.EnumerateArray().Any(w => w.ValueKind == JsonValueKind.Number && w.GetDouble() != 0.0)
+                   && global::Kerf.Engine.Exchange.Gltf.TreeReader.Context.Array(aMesh, "primitives")
+                      .Any(p => p.ValueKind == JsonValueKind.Object && p.TryGetProperty("targets", out JsonElement targets)
+                                && targets.ValueKind == JsonValueKind.Array && targets.GetArrayLength() > 0);
+        }
+
+        private void SkippedOf(JsonElement theObject, string what, int a, int b)
+        {
+            if (!theObject.TryGetProperty("extensions", out JsonElement extensions) || extensions.ValueKind != JsonValueKind.Object)
+            {
+                return;
+            }
+
+            foreach (JsonProperty extension in extensions.EnumerateObject())
+            {
+                switch (extension.Name)
+                {
+                    case "EXT_mesh_gpu_instancing":
+                        Skip("instances", a);
+                        break;
+                    case "KHR_node_visibility":
+                        if (extension.Value.ValueKind == JsonValueKind.Object && extension.Value.TryGetProperty("visible", out JsonElement visible)
+                            && visible.ValueKind == JsonValueKind.False)
+                        {
+                            Skip("hidden", a);
+                        }
+
+                        break;
+                    case string name when !IsHarmless(name):
+                        Skip("extension " + what + " " + name, a, b);
+                        break;
+                }
+            }
+        }
+
+        private void SaySkipped()
+        {
+            foreach ((string kind, HashSet<(int, int)> met) in _skipped)
+            {
+                int n = met.Count;
+                string nodes = n == 1 ? "a node" : FormattableString.Invariant($"{n} nodes");
+                string message = kind switch
+                {
+                    "instances" => $"The glTF data places copies of {nodes} by the extension EXT_mesh_gpu_instancing, which isn't read: the model holds each mesh once, where its node stands.",
+                    "skin" => $"The glTF data bends the mesh of {nodes} by a skin, which isn't read: the mesh is as it is without it.",
+                    "morph" => $"The glTF data changes the mesh of {nodes} by morph targets, which aren't read: the mesh is as it is without them.",
+                    "hidden" => $"The glTF data hides {nodes} by the extension KHR_node_visibility, which isn't read: the model holds what it hides.",
+                    _ => UnknownExtension(kind, n),
+                };
+                theReader._skips.Add((message, n));
+            }
+
+            static string UnknownExtension(string kind, int n)
+            {
+                string[] parts = kind.Split(' ', 3);
+                return $"The glTF data gives {(n == 1 ? "a " + parts[1] : FormattableString.Invariant($"{n} {(parts[1] == "mesh" ? "meshes" : parts[1] + "s")}"))} the extension {parts[2]}, which Kerf doesn't know, so what it adds isn't read.";
+            }
         }
 
         // The node's matrix (column-major), from "matrix" or from translation, rotation and scale
@@ -553,6 +688,8 @@ internal sealed class TreeReader
         {
             if (bake is null && _meshProducts.TryGetValue(mesh, out DocumentProduct? known))
             {
+                // Each place a mesh stands counts, as the model holds it there (decision 83507)
+                Count(_meshTriangles[mesh]);
                 return known;
             }
             JsonElement aMesh = Element(global::Kerf.Engine.Exchange.Gltf.TreeReader.Context.Array(_root, "meshes"), mesh, "Mesh");
@@ -560,6 +697,8 @@ internal sealed class TreeReader
             {
                 _ps?.Next();
             }
+            SkippedOf(aMesh, "mesh", mesh, 0);
+            long before = _triangles;
             string? name = Text(aMesh, "name");
             var faces = new List<(Face Face, ColorWithAlpha? Color)>();
             int primIndex = 0;
@@ -569,6 +708,7 @@ internal sealed class TreeReader
                 {
                     throw new FormatError($"Mesh {mesh}: a primitive isn't an object");
                 }
+                SkippedOf(prim, "primitive", mesh, primIndex);
                 Triangulation? tri = this.Triangulation(mesh, primIndex++, prim, bake);
                 if (tri is null)
                 {
@@ -604,6 +744,7 @@ internal sealed class TreeReader
             if (bake is null)
             {
                 _meshProducts[mesh] = product;
+                _meshTriangles[mesh] = _triangles - before;
             }
             return product;
         }
@@ -686,11 +827,7 @@ internal sealed class TreeReader
             {
                 return null;
             }
-            _triangles += triangles.Count;
-            if (_triangles > _limits.MaxTriangles)
-            {
-                throw new FormatError($"More triangles than the limit ({_limits.MaxTriangles})");
-            }
+            Count(triangles.Count);
 
             bool isMirrored = false;
             if (bake is not null)

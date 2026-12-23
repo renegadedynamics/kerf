@@ -6,6 +6,15 @@ namespace Kerf.Exchange;
 public static class ExchangeDiagnostics
 {
     /// <summary>
+    /// The warning of glTF data holding things the read passes over that change the shapes: copies placed by
+    /// <c>EXT_mesh_gpu_instancing</c>, a skin, morph targets in use, a node hidden by <c>KHR_node_visibility</c> (which is read
+    /// as if shown), or an extension of a node, mesh or primitive that Kerf doesn't know: <c>exchange.content-skipped</c>
+    /// (decision 83507), one for each kind, its <c>count</c> how many nodes, meshes or primitives have it. What changes only the
+    /// looks, lights or data about the model isn't said.
+    /// </summary>
+    public static DiagnosticCode ContentSkipped { get; } = new("exchange.content-skipped");
+
+    /// <summary>
     /// The warning of a STEP read some of whose edges bounding faces are left not SameParameter: their curves on faces
     /// aren't held to their 3D curves at the same parameter, so their tolerances say nothing of how far apart those lie
     /// (a read with <c>Heal</c> off, or a curve the healing couldn't bring within ten times its edge's size and 1, Kerf's
