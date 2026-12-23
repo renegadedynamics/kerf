@@ -441,6 +441,10 @@ public sealed class BRepOffsetAPIMakeOffsetOracleTests(ITestOutputHelper output)
                     $"{(isArcs ? "arcs" : "polygon")} #{i} {(isFace ? isHole ? "face with a hole" : "face" : "wire")} {aJoin} alt {anAlt}");
         }
         Report();
+        if (myCases > 119)
+        {
+            Assert.Equal(2, myIncomplete); // #49 and #119: another is a fault, not a known refusal
+        }
         Assert.Empty(myDifferences);
     }
 

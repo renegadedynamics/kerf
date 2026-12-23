@@ -57,6 +57,19 @@ public class LoftPointRailTests
         Assert.False(Loft([Square, Point], new ModelLoftOptions { Rails = [new LoftRail(Bowed(10, y))] }).IsSuccess);
 
     [Fact]
+    public void A_refusal_over_a_rail_names_it()
+    {
+        // From the middle of an L's end to a point over its corner
+        Point3D[] corners = [new(0, 0, 0), new(20, 0, 0), new(20, 6, 0), new(6, 6, 0), new(6, 20, 0), new(0, 20, 0)];
+        var section = ShapeFactory.FromWire(ShapeFactory.FromEdgesInAnyOrder([.. corners.Select((p, i) => ShapeFactory.Line(p, corners[(i + 1) % 6]).Value)]).Value, true, true).Value;
+        var tip = new Point3D(5, 5, 30);
+        var rail = new Spline(new Point3D(20, 3, 0), new Point3D(17, 3.4, 15), tip);
+        var loft = Loft([(Shape)section, ShapeFactory.VertexAt(tip)], new ModelLoftOptions { Rails = [new LoftRail(rail)] });
+        Assert.Equal(ModelingDiagnostics.LoftInexact, loft.Error!.Code);
+        Assert.Contains("rail 1", loft.Error.Message);
+    }
+
+    [Fact]
     public void Rails_at_corners_and_between_them_are_all_followed()
     {
         Spline[] rails = [Bowed(10, 0), Bowed(10, 10), Bowed(-10, 0), Bowed(3, -10)];

@@ -1660,7 +1660,9 @@ internal static partial class ControlledLoft
                         var off = Evaluate(column.Grid, column.Basis, column.VBasis, u, v[s]).S.DistanceTo(curve.PointAt(u));
                         if (!(off <= EdgeTolerance))
                             throw Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
-                                $"The loft's surface strays {off:G3} mm from section {s + 1}, beyond {EdgeTolerance:G1} mm: its sections may lie too close along it."),
+                                $"The loft's surface strays {off:G3} mm from section {s + 1}, beyond {EdgeTolerance:G1} mm: {(rails.Count > 0
+                                    ? $"{(rails.Count == 1 ? "its rail" : "one of its rails")}, {string.Join(" or ", (column.Rails.Count > 0 ? column.Rails.Order() : Enumerable.Range(0, rails.Count)).Select(r => $"rail {r + 1}"))}, can't be followed without leaving the section. Move it, or start it at a corner of the section."
+                                    : "its sections may lie too close along it.")}"),
                                 [("largest", off), ("tolerance", EdgeTolerance)], given[s]);
                     }
             }

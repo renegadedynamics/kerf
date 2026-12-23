@@ -118,4 +118,86 @@ public class OffsetWholeTests
         var waist = Offset(new Rectangle(20, 4) + new Circle(6).Moved(Placement.Translation(-10, 0, 0)) + new Circle(6).Moved(Placement.Translation(10, 0, 0)), -2);
         Assert.True(waist.IsSuccess ? Math.Abs(waist.Value.Area - 102.436) < 0.002 : waist.Error!.Code != OffsetDiagnostics.Incomplete, "a waist closing up isn't a side left out");
     }
+
+    private static double WidestGap(Sketch offset) => offset.Faces().SelectMany(f => f.SubShapes<Wire>()).Max(w =>
+    {
+        var sides = w.OrderEdges();
+        Point3D[] Ends(Edge e) => [e.StartPoint(), e.EndPoint()];
+        return Enumerable.Range(0, sides.Count).Max(i => Ends(sides[i]).Min(p => Ends(sides[(i + 1) % sides.Count]).Min(q => p.DistanceTo(q))));
+    });
+
+    // The areas of these tests are Clipper2's, of the profiles as dense polygons
+    [Theory]
+    [InlineData("a", 3, -0.015, 0.994693)]
+    [InlineData("a", 10, -0.02, 12.07434)]
+    [InlineData("4", 3, -0.006, 1.028176)]
+    public void Small_offsets_of_text_meet_at_their_corners(string text, double size, double distance, double area)
+    {
+        // Each had a gap of 1e-5 to 7e-5 mm where a curve met its neighbor
+        var made = Offset(new Text(text, size), distance);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(area, made.Value.Area, 3e-5);
+        Assert.InRange(WidestGap(made.Value), 0, 1e-6);
+    }
+
+    [Theory]
+    [InlineData("4", 25, -0.125, 65.296407)]
+    [InlineData("4", 10, -0.05, 10.447425)]
+    [InlineData("p", 25, -0.5, 44.041118)]
+    public void A_mitre_past_a_tight_bend_runs_along_the_curves_tangent(string text, double size, double distance, double area)
+    {
+        // A polyline stands in for the bend, and the mitre ran along its last chord: 0.0855 off for the first, said to be 0.000109
+        var made = Offset(new Text(text, size), distance, new ModelOffsetOptions { Join = JoinKind.Intersection });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Contains(made.Diagnostics, d => d.Code == OffsetDiagnostics.Approximated);
+        Assert.Equal(area, made.Value.Area, 1e-3);
+        if (text == "4" && size == 25)
+        {
+            Assert.InRange(made.Value.Vertices().Min(v => v.Point.DistanceTo(P(1.8523, 7.2339))), 0, 2e-4);
+        }
+    }
+
+    // Three rings of Bezier curves, each lofted to a circle and cut across
+    private static readonly (Point3D[][] Sides, double Radius, double Height, double Area)[] Rings =
+    [
+        ([[P(9.5680, 0), P(6.4894, 4.8996), P(4.8935, 6.8134), P(0, 10.6235)], [P(0, 10.6235), P(-4.1533, 6.5511), P(-8.8422, 4.5816), P(-10.3652, 0)],
+          [P(-10.3652, 0), P(-6.0658, -4.8418), P(-5.1245, -8.8248), P(0, -11.5565)], [P(0, -11.5565), P(3.6066, -7.0675), P(5.7535, -3.2190), P(9.5680, 0)]],
+         4.219943295335371, 6.567127876247804, 70.9454),
+        ([[P(13.1672, 0), P(7.2850, 3.0785), P(2.1605, 3.5308), P(-4.4492, 7.7063)], [P(-4.4492, 7.7063), P(-5.8987, 2.5625), P(-3.8890, -5.0080), P(-5.8709, -10.1686)],
+          [P(-5.8709, -10.1686), P(0.0094, -5.7584), P(8.3866, -3.2103), P(13.1672, 0)]],
+         8.863438266265875, 2.2914201599971484, 127.0136),
+        ([[P(9.5601, 0), P(4.5019, 3.8956), P(-1.2374, 6.6509), P(-5.6867, 9.8497)], [P(-5.6867, 9.8497), P(-4.8764, 1.2766), P(-5.7128, -2.0909), P(-6.0652, -10.5052)],
+          [P(-6.0652, -10.5052), P(-2.6149, -8.4025), P(4.6768, -2.6776), P(9.5601, 0)]],
+         5.654893004640421, 5.810050713741244, 85.5382),
+    ];
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Sections_of_lofts_from_curved_rings_are_offset_inwards_with_mitres(int ring)
+    {
+        // Refused where the half-line at a corner went to the side asked for, and right where it went OCCT's way
+        var (sides, radius, height, area) = Rings[ring];
+        foreach (var region in EveryOrder(sides))
+        {
+            var solid = Loft([region.Shape, new Circle(radius).Moved(Placement.Translation(0, 0, 10)).Shape]).Value.Part;
+            var section = Section(solid.Shape, Frame3D.XY.Offset(height)).Value;
+            var made = Offset(section, -1, new ModelOffsetOptions { Join = JoinKind.Intersection });
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            Assert.Equal(area, made.Value.Area, 2e-3);
+        }
+    }
+
+    [Fact]
+    public void Arcs_whose_circles_dont_meet_past_a_corner_are_refused()
+    {
+        // Two circles and two rectangles as one: inwards by 2.8037 an area of 0.141 was made, for 8.52 in two parts
+        var region = new Rectangle(14.8786, 5.5341) + new Circle(2.2057).Moved(Placement.Translation(-6.6016, 4.1067, 0))
+            + new Rectangle(3.7001, 5.8848).Moved(Placement.Translation(3.1227, -1.1743, 0) * Placement.Rotation(Axis3D.ZAxis, Angle.FromDegrees(65.7256)))
+            + new Circle(4.0063).Moved(Placement.Translation(-4.5355, 2.6953, 0));
+        var made = Offset(region, -2.8037, new ModelOffsetOptions { Join = JoinKind.Intersection });
+        Assert.Contains(made.Diagnostics, d => d.Code == OffsetDiagnostics.Incomplete);
+        Assert.Equal(9.0916, Offset(region, -2.8037).Value.Area, 0.01);
+    }
 }
