@@ -190,22 +190,56 @@ public class OffsetWholeTests
     }
 
     [Theory]
-    [InlineData("i", JoinKind.Arc, 0.0895)]
-    [InlineData("e", JoinKind.Arc, 0.9534)]
-    [InlineData("j", JoinKind.Intersection, 0.1600)]
-    [InlineData("?", JoinKind.Intersection, 0.7020)]
-    public void Faces_that_grow_into_each_other_are_warned_of(string text, JoinKind join, double shared)
+    [InlineData("i", JoinKind.Arc, 0.0895, 0)]
+    [InlineData("e", JoinKind.Arc, 0, 0.9534)]
+    [InlineData("j", JoinKind.Intersection, 0.1600, 0)]
+    [InlineData("?", JoinKind.Intersection, 0.7020, 0)]
+    public void Faces_that_grow_into_each_other_are_warned_of(string text, JoinKind join, double shared, double gap)
     {
         // The dot and the stem overlap, and count twice in the area; an e's mouth closes round a gap, which is a face and not a hole
         var letter = new Text(text, 10);
         var made = Offset(letter, 0.6, new ModelOffsetOptions { Join = join });
         var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.OffsetFacesOverlap);
         Assert.Equal(shared, warning.Values.Single(v => v.Name == "area").Value, 1e-3);
+        Assert.Equal(gap, warning.Values.Single(v => v.Name == "gap-area").Value, 1e-3);
+        Assert.DoesNotContain("at least", warning.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(Offset(letter, 0.1).Diagnostics, d => d.Code == ModelingDiagnostics.OffsetFacesOverlap);
         // A disc inside a ring: their boxes meet, they don't
         Sketch target = new Circle(10) - new Circle(8) + new Circle(5);
         Assert.Empty(Offset(target, 1).Diagnostics);
         Assert.Contains(Offset(target, 1.6).Diagnostics, d => d.Code == ModelingDiagnostics.OffsetFacesOverlap);
+    }
+
+    [Fact]
+    public void What_three_faces_share_is_said_pair_by_pair()
+    {
+        // Three squares of 4 grown to 7: the pairs share 9, 9 and 14, and the area is over by 28, as 4 is in all three
+        var three = new Sketch([.. new[] { 0.0, 5, 0 }.Select((x, i) => new Rectangle(4, 4).Moved(Placement.Translation(x, i * 2.5, 0)).Faces()[0])]);
+        var made = Offset(three, 1.5, new ModelOffsetOptions { Join = JoinKind.Intersection });
+        var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.OffsetFacesOverlap);
+        Assert.Equal(3, warning.Values.Single(v => v.Name == "count").Value);
+        Assert.Equal(32, warning.Values.Single(v => v.Name == "area").Value, 1e-6);
+        Assert.Contains("pair by pair", warning.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Many_overlapping_faces_are_warned_of_with_the_least_there_is()
+    {
+        // 144 discs by 4 make thousands of pairs, at about a millisecond each: 18 are looked at
+        var discs = new Sketch([.. Enumerable.Range(0, 144).Select(i => new Circle(1).Moved(Placement.Translation(i % 12 * 3, i / 12 * 3, 0)).Faces()[0])]);
+        var made = Offset(discs, 4);
+        var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.OffsetFacesOverlap);
+        Assert.Contains("at least", warning.Message, StringComparison.Ordinal);
+        Assert.InRange(warning.Values.Single(v => v.Name == "count").Value, 10, 18);
+        Assert.Equal(1, warning.Values.Single(v => v.Name == "cut-short").Value);
+
+        // Boxes that overlap where the discs don't, 40 pairs of them, then two discs that do: found, however many come before
+        var apart = Enumerable.Range(0, 40).SelectMany(i => new[] { P(i * 10, 0), P(i * 10 + 1.7, 1.7) }).Append(P(500, 0)).Append(P(502.1, 0));
+        var last = Offset(new Sketch([.. apart.Select(at => new Circle(1).Moved(Placement.Translation(at.X, at.Y, 0)).Faces()[0])]), 0.1);
+        warning = Assert.Single(last.Diagnostics, d => d.Code == ModelingDiagnostics.OffsetFacesOverlap);
+        Assert.Equal(1, warning.Values.Single(v => v.Name == "count").Value);
+        Assert.Equal(0, warning.Values.Single(v => v.Name == "cut-short").Value);
+        Assert.Equal(2, warning.Shapes.Count());
     }
 
     [Theory]

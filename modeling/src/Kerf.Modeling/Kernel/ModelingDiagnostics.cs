@@ -200,8 +200,12 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// A warning: faces of a sketch, each offset outwards by itself, have grown into each other (a letter's dot into its stem),
-    /// or one's outline has closed round a gap (an e's mouth), which is a face over it, not a hole; where they overlap counts
-    /// twice in the area: <c>modeling.offset-faces-overlap</c>. Its shapes are the faces, and its values <c>count</c> (how many pairs) and <c>area</c> (mm², what the pairs share).
+    /// or one's outline has closed round a gap (an e's mouth), which is a face over it, not a hole; the area counts them more
+    /// than once: <c>modeling.offset-faces-overlap</c>. Its shapes are the faces that overlap. Its values are <c>count</c>, how
+    /// many pairs have grown into each other, and <c>area</c> (mm²), what they share added up pair by pair, which where three
+    /// or more meet isn't how far the area is over; <c>gaps</c> and <c>gap-area</c> (mm²), those closed round, the area being
+    /// over by twice them; and <c>cut-short</c>, 1 where a sketch has so many pairs that only some were looked at, and the
+    /// others are the least there is.
     /// </summary>
     public static DiagnosticCode OffsetFacesOverlap { get; } = new("modeling.offset-faces-overlap");
 
