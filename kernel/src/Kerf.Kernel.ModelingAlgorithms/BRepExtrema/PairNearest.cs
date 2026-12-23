@@ -963,8 +963,40 @@ internal static partial class PairNearest
                 return null;
             }
 
-            Box box = u != 0 ? this with { U0 = toU, U1 = toU, Area = double.NaN, Along = (true, Along.V) } : this;
-            return v != 0 ? box with { V0 = toV, V1 = toV, Area = double.NaN, Along = (box.Along.U, true) } : box;
+            Box box = u != 0 ? OnU(toU) : this;
+            return v != 0 ? box.OnV(toV) : box;
+        }
+
+        private Box OnU(double at) => this with { U0 = at, U1 = at, Area = double.NaN, Along = (true, Along.V) };
+
+        private Box OnV(double at) => this with { V0 = at, V1 = at, Area = double.NaN, Along = (Along.U, true) };
+
+        /// <summary>The box's sides that are creases inside the shape's parameters, each as the crease's own box.</summary>
+        public Box[] CreaseSides(Element e)
+        {
+            if (e.Creases is not { } c)
+            {
+                return [];
+            }
+
+            var sides = new List<Box>(4);
+            foreach (double at in new[] { U0, U1 })
+            {
+                if (!Along.U && at > e.U0 && at < e.U1 && c.AtU(at))
+                {
+                    sides.Add(OnU(at));
+                }
+            }
+
+            foreach (double at in new[] { V0, V1 })
+            {
+                if (e.IsFace && !Along.V && at > e.V0 && at < e.V1 && c.AtV(at))
+                {
+                    sides.Add(OnV(at));
+                }
+            }
+
+            return [.. sides];
         }
     }
 
@@ -1080,6 +1112,9 @@ internal static partial class PairNearest
             Span<double> spread = stackalloc double[4];
             double Within() => tightening ? tolerance : Proof;
             int count = 0;
+            // With a crease (decision 83601) a nearer pair is taken when the tightening meets one: Newton's method stops
+            // short at a crease, so the settling, done within its share, leaves more of them than on smooth shapes
+            bool creased = (a.Creases ?? b.Creases) is not null;
             while (boxes.TryDequeue(out var pair, out double below))
             {
                 if (below >= Best + _shift - Within())
@@ -1166,6 +1201,8 @@ internal static partial class PairNearest
                 double linear = 0, quadratic = 0;
                 bool sloping = false;
                 int slopes = 0; // the parameters it slopes in, a bit each
+                // The rounding of a slope: a box as small as that about a least slopes one way or the other by chance
+                double noise = creased ? 2e-14 * (d + new Vector3D(pa.XYZ()).Magnitude + new Vector3D(pb.XYZ()).Magnitude) : 0;
                 for (int i = 0; i < 4; i++)
                 {
                     double row = 0;
@@ -1176,7 +1213,7 @@ internal static partial class PairNearest
 
                     linear += g[i] * h[i];
                     quadratic += row * h[i];
-                    if (h[i] > 0 && g[i] > row && !(i < 2 ? sharpA : sharpB))
+                    if (h[i] > 0 && g[i] > row + size[i] * noise && !(i < 2 ? sharpA : sharpB))
                     {
                         (sloping, slopes) = (true, slopes | 1 << i);
                     }
@@ -1209,7 +1246,7 @@ internal static partial class PairNearest
                 }
 
                 double own = _shift == 0 ? d : a.Own(ba.CU, ba.CV).DistanceTo(b.Own(bb.CU, bb.CV));
-                if (!tightening && own < Best - tolerance)
+                if ((!tightening || creased) && own < Best - tolerance)
                 {
                     Candidate(ba, bb, own, _shift == 0 && far < Best);
                 }
@@ -1256,6 +1293,17 @@ internal static partial class PairNearest
                 // (On a crease a nearest pair is square to the crease only)
                 if ((lower - _shift > 0 || (a.IsFace && b.IsFace)) && !sharpA && !sharpB && !ba.IsCrease && !bb.IsCrease && Apart(a, b, au, av, bu, bv, sa, sb, hau, hav, hbu, hbv, planar))
                 {
+                    // But one with a point on a crease at the box's side needs no such normal: the crease is kept
+                    foreach (Box side in ba.CreaseSides(a))
+                    {
+                        boxes.Enqueue((side, bb), lower);
+                    }
+
+                    foreach (Box side in bb.CreaseSides(b))
+                    {
+                        boxes.Enqueue((ba, side), lower);
+                    }
+
                     continue;
                 }
 
