@@ -54,6 +54,9 @@
     <Compile Include="..\..\..\kernel\tests\Shared\AngleGuard.cs" Link="Shared\AngleGuard.cs" />
     <Compile Include="..\..\..\kernel\tests\Shared\DiagnosticCodeRules.cs" Link="Shared\DiagnosticCodeRules.cs" />
     <Compile Include="..\..\..\kernel\tests\Shared\NameMapRules.cs" Link="Shared\NameMapRules.cs" />
+    <!-- The areas of Kerf.Modeling and their order (decision 72001): AreaMapTests -->
+    <Compile Include="..\..\..\kernel\tests\Shared\AssemblyLinks.cs" Link="Shared\AssemblyLinks.cs" />
+    <Compile Include="..\..\..\kernel\tests\Shared\AreaMap.cs" Link="Shared\AreaMap.cs" />
   </ItemGroup>
 
   <ItemGroup>
