@@ -96,10 +96,12 @@ Chamfers2D -> WarningLog
 EdgeExtensions -> ToleranceSizes
 FaceExtensions -> ToleranceSizes
 ModelShape -> AssuranceAudit
+ModelShape -> AssuranceStatements
 ModelShape -> Assured
 ModelShape -> ShapeAssurance
 ModelShape -> WarningHistory
 ModelShape -> WarningLog
+ModelShapeOperations -> ShapeAssurance
 ModelShapeTransforms -> Assured
 ModelShapeTransforms -> ShapeAssurance
 Shape1DExtensions -> ToleranceSizes
@@ -116,6 +118,7 @@ ShapeExtensions -> WarningLog
 ShapeSelection -> ToleranceSizes
 ShapeTransforms -> AppliedTolerance
 ShapeTransforms -> ModelingTolerances
+ShapeTransforms -> ToleranceRule
 ShapeTransforms -> ToleranceSizes
 ShapeTransforms -> WarningLog
 SolidExtensions -> ToleranceSizes
@@ -131,6 +134,7 @@ ShellExtensions -> Sewing
 
 # Shapes -> Tapers
 Shape3DExtensions -> TaperHollow
+Shape3DExtensions -> TaperOutline
 SolidExtensions -> MitredOutline
 SolidExtensions -> TaperHollow
 SolidExtensions -> TaperOutline

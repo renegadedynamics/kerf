@@ -13,7 +13,7 @@ namespace Kerf.Tests.Shared;
 /// The links between the types of one compiled assembly, and the source files each type is written in, read from the
 /// .dll and its .pdb (decision 72001). A link is any use of one type by another: in a method's body (calls, fields,
 /// casts, <c>typeof</c>, locals, <c>catch</c>), a signature, a field's type, a base type or interface, a constraint, an
-/// attribute or its arguments, and any generic argument in these.
+/// attribute or its arguments, the signature of any member it calls or reads, and any generic argument in these.
 /// </summary>
 /// <remarks>
 /// <para>Types are counted by their outermost type, so a lambda, an iterator or any other nested class belongs to the type it
@@ -33,6 +33,8 @@ internal sealed class AssemblyLinks
     private readonly PEReader _image;
     private readonly MetadataReader _reader;
     private readonly Names _names;
+    private readonly HashSet<CustomAttributeHandle> _attributes = [];
+    private string _where = ""; // what is being read, for the links and for a failure
 
     private AssemblyLinks(PEReader image, MetadataReader symbols)
     {
@@ -41,9 +43,17 @@ internal sealed class AssemblyLinks
         _names = new Names(_reader);
         foreach (TypeDefinitionHandle handle in _reader.TypeDefinitions)
         {
-            ReadType(handle);
+            try
+            {
+                ReadType(handle);
+            }
+            catch (Exception e)
+            {
+                throw new BadImageFormatException($"The type {_names.Written(handle)} can't be read, {_where}: {e.Message}", e);
+            }
         }
 
+        CheckAttributesRead();
         ReadFiles(symbols);
     }
 
@@ -120,6 +130,19 @@ internal sealed class AssemblyLinks
         }
     }
 
+    // An attribute on something this reader doesn't look at would be a link missed in silence. The assembly's own belong to no type
+    private void CheckAttributesRead()
+    {
+        foreach (CustomAttributeHandle handle in _reader.CustomAttributes.Where(a => !_attributes.Contains(a)))
+        {
+            HandleKind owner = _reader.GetCustomAttribute(handle).Parent.Kind;
+            if (owner is not (HandleKind.AssemblyDefinition or HandleKind.ModuleDefinition))
+            {
+                throw new BadImageFormatException($"An attribute on a {owner} isn't read by this reader");
+            }
+        }
+    }
+
     private void ReadType(TypeDefinitionHandle handle)
     {
         TypeDefinition type = _reader.GetTypeDefinition(handle);
@@ -128,11 +151,13 @@ internal sealed class AssemblyLinks
         user.Token(type.BaseType, "as its base type");
         foreach (InterfaceImplementationHandle i in type.GetInterfaceImplementations())
         {
-            user.Token(_reader.GetInterfaceImplementation(i).Interface, "as an interface it implements");
+            InterfaceImplementation implementation = _reader.GetInterfaceImplementation(i);
+            user.Token(implementation.Interface, "as an interface it implements");
+            user.Attributes(implementation.GetCustomAttributes(), "in an attribute on an interface it implements");
         }
 
         user.Attributes(type.GetCustomAttributes(), "in an attribute on the type");
-        user.Constraints(type.GetGenericParameters(), "in a constraint of the type");
+        user.TypeParameters(type.GetGenericParameters(), "the type");
 
         foreach (FieldDefinitionHandle f in type.GetFields())
         {
@@ -160,10 +185,10 @@ internal sealed class AssemblyLinks
             string name = _reader.GetString(method.Name);
             method.DecodeSignature(user.In($"in the signature of {name}"), null);
             user.Attributes(method.GetCustomAttributes(), $"in an attribute on {name}");
-            user.Constraints(method.GetGenericParameters(), $"in a constraint of {name}");
+            user.TypeParameters(method.GetGenericParameters(), name);
             foreach (ParameterHandle p in method.GetParameters())
             {
-                user.Attributes(_reader.GetParameter(p).GetCustomAttributes(), $"in an attribute on a parameter of {name}");
+                user.Attributes(_reader.GetParameter(p).GetCustomAttributes(), $"in an attribute on a parameter or the return value of {name}");
             }
 
             if (method.RelativeVirtualAddress != 0)
@@ -237,6 +262,37 @@ internal sealed class AssemblyLinks
             return name;
         }
 
+        /// <summary>The type's name as reflection writes it, with the assembly's: <c>A.B+C, X</c>.</summary>
+        public string Written(TypeDefinitionHandle handle)
+        {
+            TypeDefinition type = reader.GetTypeDefinition(handle);
+            string name = reader.GetString(type.Name);
+            for (; !type.GetDeclaringType().IsNil; name = $"{reader.GetString(type.Name)}+{name}")
+            {
+                type = reader.GetTypeDefinition(type.GetDeclaringType());
+            }
+
+            return Written(type.Namespace, name, reader.GetString(reader.GetAssemblyDefinition().Name));
+        }
+
+        /// <summary>The same for a type of another assembly.</summary>
+        public string Written(TypeReferenceHandle handle)
+        {
+            TypeReference type = reader.GetTypeReference(handle);
+            string name = reader.GetString(type.Name);
+            for (; type.ResolutionScope.Kind == HandleKind.TypeReference; name = $"{reader.GetString(type.Name)}+{name}")
+            {
+                type = reader.GetTypeReference((TypeReferenceHandle)type.ResolutionScope);
+            }
+
+            return Written(type.Namespace, name, type.ResolutionScope.Kind == HandleKind.AssemblyReference
+                ? reader.GetString(reader.GetAssemblyReference((AssemblyReferenceHandle)type.ResolutionScope).Name)
+                : reader.GetString(reader.GetAssemblyDefinition().Name));
+        }
+
+        private string Written(StringHandle space, string name, string assembly) =>
+            space.IsNil ? $"{name}, {assembly}" : $"{reader.GetString(space)}.{name}, {assembly}";
+
         /// <summary>The assembly's types in the name of a type given to an attribute: <c>A.B`1[[C.D, X]]+E, X</c>.</summary>
         public IEnumerable<string> In(string written)
         {
@@ -259,15 +315,13 @@ internal sealed class AssemblyLinks
     /// </summary>
     private sealed class User(AssemblyLinks links, string name) : ISignatureTypeProvider<string, object?>, ICustomAttributeTypeProvider<string>
     {
-        private const string SystemType = "System.Type";
         private readonly MetadataReader _reader = links._reader;
-        private string _where = "";
 
         public string Name => name;
 
         public User In(string where)
         {
-            _where = where;
+            links._where = where;
             return this;
         }
 
@@ -275,16 +329,17 @@ internal sealed class AssemblyLinks
         {
             if (type != name)
             {
-                links._links.Add(new Link(name, type, _where));
+                links._links.Add(new Link(name, type, links._where));
             }
         }
 
         public void Token(EntityHandle handle, string where)
         {
-            _where = where;
+            links._where = where;
             Token(handle);
         }
 
+        // A member's own signature counts too: s.Assurance uses the type it returns, though nothing here names it
         private void Token(EntityHandle handle)
         {
             if (handle.IsNil)
@@ -301,13 +356,27 @@ internal sealed class AssemblyLinks
                     _reader.GetTypeSpecification((TypeSpecificationHandle)handle).DecodeSignature(this, null);
                     break;
                 case HandleKind.MethodDefinition:
-                    Token(_reader.GetMethodDefinition((MethodDefinitionHandle)handle).GetDeclaringType());
+                    MethodDefinition called = _reader.GetMethodDefinition((MethodDefinitionHandle)handle);
+                    Token(called.GetDeclaringType());
+                    called.DecodeSignature(this, null);
                     break;
                 case HandleKind.FieldDefinition:
-                    Token(_reader.GetFieldDefinition((FieldDefinitionHandle)handle).GetDeclaringType());
+                    FieldDefinition field = _reader.GetFieldDefinition((FieldDefinitionHandle)handle);
+                    Token(field.GetDeclaringType());
+                    field.DecodeSignature(this, null);
                     break;
                 case HandleKind.MemberReference:
-                    Token(_reader.GetMemberReference((MemberReferenceHandle)handle).Parent);
+                    MemberReference member = _reader.GetMemberReference((MemberReferenceHandle)handle);
+                    Token(member.Parent);
+                    if (member.GetKind() == MemberReferenceKind.Field)
+                    {
+                        member.DecodeFieldSignature(this, null);
+                    }
+                    else
+                    {
+                        member.DecodeMethodSignature(this, null);
+                    }
+
                     break;
                 case HandleKind.MethodSpecification:
                     MethodSpecification method = _reader.GetMethodSpecification((MethodSpecificationHandle)handle);
@@ -320,44 +389,44 @@ internal sealed class AssemblyLinks
                 case HandleKind.TypeReference or HandleKind.ModuleReference:
                     break;
                 default:
-                    throw new BadImageFormatException($"{name}: a {handle.Kind} token {_where} isn't known to this reader");
+                    throw new BadImageFormatException($"{name}: a {handle.Kind} token isn't known to this reader");
             }
         }
 
         public void Attributes(CustomAttributeHandleCollection attributes, string where)
         {
-            _where = where;
+            links._where = where;
             foreach (CustomAttributeHandle handle in attributes)
             {
                 CustomAttribute attribute = _reader.GetCustomAttribute(handle);
                 Token(attribute.Constructor);
                 attribute.DecodeValue(this);
+                links._attributes.Add(handle);
             }
         }
 
-        public void Constraints(GenericParameterHandleCollection parameters, string where)
+        public void TypeParameters(GenericParameterHandleCollection parameters, string of)
         {
             foreach (GenericParameterHandle p in parameters)
             {
-                foreach (GenericParameterConstraintHandle c in _reader.GetGenericParameter(p).GetConstraints())
+                GenericParameter parameter = _reader.GetGenericParameter(p);
+                Attributes(parameter.GetCustomAttributes(), $"in an attribute on a type parameter of {of}");
+                foreach (GenericParameterConstraintHandle c in parameter.GetConstraints())
                 {
-                    Token(_reader.GetGenericParameterConstraint(c).Type, where);
+                    GenericParameterConstraint constraint = _reader.GetGenericParameterConstraint(c);
+                    Token(constraint.Type, $"in a constraint of {of}");
+                    Attributes(constraint.GetCustomAttributes(), $"in an attribute on a constraint of {of}");
                 }
             }
         }
 
         public string GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind)
         {
-            string type = links._names.Of(handle);
-            Uses(type);
-            return type;
+            Uses(links._names.Of(handle));
+            return links._names.Written(handle);
         }
 
-        public string GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind)
-        {
-            TypeReference type = reader.GetTypeReference(handle);
-            return $"{reader.GetString(type.Namespace)}.{reader.GetString(type.Name)}";
-        }
+        public string GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind) => links._names.Written(handle);
 
         public string GetTypeFromSpecification(MetadataReader reader, object? genericContext, TypeSpecificationHandle handle, byte rawTypeKind) =>
             reader.GetTypeSpecification(handle).DecodeSignature(this, genericContext);
@@ -373,12 +442,18 @@ internal sealed class AssemblyLinks
             return typeName;
         }
 
-        public string GetSystemType() => SystemType;
+        public string GetSystemType() => "System.Type, System.Runtime";
 
-        public bool IsSystemType(string type) => type == SystemType;
+        public bool IsSystemType(string type) => type.StartsWith("System.Type,", StringComparison.Ordinal);
 
-        // An enum of an attribute's argument. None in Kerf's code is anything but an int; one that is misreads here and throws
-        public PrimitiveTypeCode GetUnderlyingEnumType(string type) => PrimitiveTypeCode.Int32;
+        // How many bytes an enum given to an attribute takes. A name without an assembly is this one's, or the runtime's
+        public PrimitiveTypeCode GetUnderlyingEnumType(string type)
+        {
+            Type? found = Type.GetType(type) ?? Type.GetType($"{type}, {_reader.GetString(_reader.GetAssemblyDefinition().Name)}");
+            return found is { IsEnum: true }
+                ? Enum.Parse<PrimitiveTypeCode>(Enum.GetUnderlyingType(found).Name)
+                : throw new BadImageFormatException($"the enum '{type}' given to an attribute wasn't found");
+        }
 
         public string GetSZArrayType(string elementType) => elementType;
 

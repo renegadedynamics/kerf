@@ -4,7 +4,9 @@
 compiler lets any type in them use any other. To keep them from becoming one knot, each is divided into **areas** with an
 order, and a test, `AreaMapTests`, checks the compiled code against it (decision 72001).
 
-**The rule: an area may use itself and the areas below it, never one above.**
+**The rule: an area may use itself and the areas that come before it in the order, never a later one.** The tables here and
+the map files list the lowest area first, so what an area may use is what is listed above it. A map can narrow that
+further: Drawing may use only three areas.
 
 ## The areas
 
@@ -29,8 +31,8 @@ area and the test doesn't look inside it.
 
 `Kerf.Modeling`, lowest first: Errors, Geometry, Numerics, History, Selection, Shapes, Objects, Assurance, Sewing, Lofts,
 Surfaces, Sweeps, Tapers, Exchange, Operations, Fillets and shells, Build. These are the folders its source will move into.
-The order is the one with the fewest links against it (136), but for Numerics, put low because everything may use
-arithmetic (138).
+The order is the one with the fewest links against it (140), but for Numerics, put low because everything may use
+arithmetic (142).
 
 ## The files
 
@@ -38,7 +40,7 @@ arithmetic (138).
 |---|---|---|
 | Folder | `kernel/tests/Kerf.Kernel.PublicApi.Tests/Areas/` | `modeling/tests/Kerf.Modeling.Tests/Areas/` |
 | The map: areas in order (**lowest at the top**), and what is in each | `ModelingAlgorithms.areas.txt` | `Modeling.areas.txt` |
-| Today's links against the order | `ModelingAlgorithms.wrong-links.txt` (20) | `Modeling.wrong-links.txt` (138) |
+| Today's links against the order | `ModelingAlgorithms.wrong-links.txt` (21) | `Modeling.wrong-links.txt` (142) |
 
 Under each `area` in a map:
 
@@ -58,6 +60,7 @@ The message says what to do. In short:
 |---|---|
 | *A* uses *B*, and … may not use … | Change the code: move the method down, pass in a value, a delegate or an interface, or move the caller up. Don't add to the list |
 | No area claims *file* | Add its folder or its name to the area it belongs to |
+| … is written by a source generator | Name the type on the `types:` line of the area it was generated for |
 | … is written in files of different areas | Name the type on one area's `types:` line |
 | … is no longer a wrong link | Good. Delete that line of the list |
 | No type is in … any more, or … is no longer in the assembly | Delete the name, or put the new one if it was renamed |
@@ -73,14 +76,25 @@ dotnet test modeling/tests/Kerf.Modeling.Tests -c Release --filter FullyQualifie
 
 - **Moving a type to another area** is right when it really belongs there, not to quieten the test. Say why in the pull
   request.
-- **Moving files in Kerf.Modeling** needs no change, since its map goes by file names. Once an area has a folder of its own,
-  `folders: Lofts` can replace the names.
+- **Moving files in Kerf.Modeling** needs no change, since its map goes by file names. **Once its files have moved, the map
+  should switch to folders** (`folders: Lofts` in place of the names): by name, a file can sit in one area's folder and
+  count in another, and every new file has to be added.
 - **A new area** is a new `area` line at its place in the order.
 
-## What the test doesn't see
+## What the test sees, and what it doesn't
 
-- Uses of only a constant or `nameof`: the compiler leaves no trace of them.
-- A new use between two types already on the list, which holds pairs of types.
-- Links inside one area, and links between assemblies, which the project references govern.
-- A lambda, iterator or nested type counts as the type it is written in, and a type written in several files counts whole,
-  in one area.
+It sees every type that compiled code names: in method bodies, signatures, fields, base types, interfaces, constraints,
+attributes and generic arguments. It also sees the types in the signature of whatever a method calls or reads: `s.Assurance`
+uses the type that property returns, though the code never names it. A lambda, iterator or nested type counts as the type it
+is written in. A type written in several files counts whole, in one area.
+
+It doesn't see:
+
+- a use the compiler leaves no trace of: a constant, `nameof`, a comment, or code it removes as doing nothing;
+- a new use between two types already on the list, which holds pairs of types;
+- links inside one area;
+- attributes on the assembly itself, which belong to no type;
+- links between assemblies, which the project references govern.
+
+Code from a source generator counts with the type it is generated for. A type only the generator wrote has no area, and has
+to be given one only if it uses a type that has.

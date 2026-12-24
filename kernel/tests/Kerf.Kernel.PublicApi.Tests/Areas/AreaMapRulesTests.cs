@@ -68,6 +68,19 @@ public class AreaMapRulesTests
     }
 
     [Fact]
+    public void Source_generated_code_goes_with_the_type_it_is_for()
+    {
+        // Added to a type of the project; and a type of the generator's own, which has to be placed only if it uses an area
+        Assert.Empty(Problems("Peak>Bottom", change: f => f["N.Peak"] = ["Top/Peak.cs", "obj/Release/Gen/Peak.g.cs"]));
+        void Made(Dictionary<string, string[]> f) => f["N.Made"] = ["obj/Release/Gen/Made.g.cs"];
+        Assert.Empty(Problems("Peak>Made", change: Made));
+        string says = Assert.Single(Problems("Made>Peak", change: Made));
+        Assert.StartsWith("The type Made is written by a source generator", says, StringComparison.Ordinal);
+        Assert.Contains("Add its name to the 'types:' line", says);
+        Assert.Empty(Problems("Made>Peak", map: Map.Replace("folders: Top", "folders: Top\n  types: Made"), change: Made));
+    }
+
+    [Fact]
     public void A_type_in_two_areas_has_to_be_given_one()
     {
         Assert.Contains("written in files of different areas", Assert.Single(Problems(change: f => f["N.Both"] = ["Base/Both.cs", "Top/Both.More.cs"])));

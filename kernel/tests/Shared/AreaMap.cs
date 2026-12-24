@@ -44,6 +44,7 @@ internal sealed class AreaMap
     private readonly List<string> _problems = [];
     private string _advice = "";
     private readonly Dictionary<string, Area> _of = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _generated = new(StringComparer.Ordinal); // types only a source generator wrote
 
     private AreaMap(string path, string text)
     {
@@ -160,8 +161,16 @@ internal sealed class AreaMap
         }
 
         var unclaimed = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
-        foreach ((string type, SortedSet<string> paths) in files)
+        foreach ((string type, SortedSet<string> all) in files)
         {
+            // What a source generator adds to a type goes where the type's own files are
+            string[] paths = [.. all.Where(p => !IsGenerated(project, p))];
+            if (paths.Length == 0 && !claimed.ContainsKey(type))
+            {
+                _generated.Add(type);
+                continue;
+            }
+
             var found = new Dictionary<string, Claim>(StringComparer.Ordinal);
             foreach (string path in paths)
             {
@@ -204,6 +213,10 @@ internal sealed class AreaMap
             _problems.Add($"{_path}, line {claim.Line}: no type is in the {claim.Kind[..^1]} '{claim.Written}' any more. Delete the name from the line, or put the new one if it was renamed.");
         }
     }
+
+    // A source generator's files are under obj, or have no full path at all
+    private static bool IsGenerated(string project, string path) =>
+        path.Contains($"/{project}/obj/", StringComparison.Ordinal) || !(path.StartsWith('/') || path.Contains(":/", StringComparison.Ordinal));
 
     // The line that claims a file: by its name if one does, otherwise by its folder. Every line that matches is marked used
     private Claim? Claimant(string project, string path)
@@ -270,6 +283,12 @@ internal sealed class AreaMap
             {
                 _problems.Add($"{listPath}, line {number}: '{line}' is no longer a wrong link. Good: delete this line, so that it can't come back unseen.");
             }
+        }
+
+        foreach (var made in links.Where(l => _generated.Contains(l.From) && _of.ContainsKey(l.To)).GroupBy(l => l.From).OrderBy(g => g.Key, StringComparer.Ordinal))
+        {
+            _problems.Add($"The type {names.Short(made.Key)} is written by a source generator, so no file of yours says which area it is in, and it uses {names.Short(made.First().To)} ({_of[made.First().To].Name}).\n"
+                + $"  Add its name to the 'types:' line of the area whose code it was generated for, in {_path}.");
         }
 
         foreach (((string from, string to), string[] uses) in wrong.Where(w => !listed.Contains(w.Key)).OrderBy(w => w.Key.From, StringComparer.Ordinal).ThenBy(w => w.Key.To, StringComparer.Ordinal))

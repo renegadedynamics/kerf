@@ -29,6 +29,7 @@ StatusDiagnostics -> ThruSectionErrorStatus
 
 # Core. To cut: pass the check in as a delegate, or move the method up
 Validity -> HealingOperations
+Validity -> ValidationOptions
 Validity -> ValidationReport
 
 # Healing. To cut: move IsTurned down

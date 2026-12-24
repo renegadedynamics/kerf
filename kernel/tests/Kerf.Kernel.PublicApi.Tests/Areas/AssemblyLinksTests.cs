@@ -1,5 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using System.Text;
+using System.Text.RegularExpressions;
 using Kerf.Tests.Shared;
 
 #pragma warning disable CS0169, CS0649, CS0414, CA1823 // The samples below are read as compiled code, never run
@@ -24,6 +26,13 @@ public class AssemblyLinksTests
     [InlineData(nameof(BodyCatch), "in the body of Use")]
     [InlineData(nameof(BodyGenericCall), "in the body of Use")]
     [InlineData(nameof(BodyAfterSwitch), "in the body of Use")]
+    [InlineData(nameof(HeldResult), "in the body of Use")]
+    [InlineData(nameof(HeldLocal), "in the body of Use")]
+    [InlineData(nameof(HeldField), "in the body of Use")]
+    [InlineData(nameof(HeldParameter), "in the body of Use")]
+    [InlineData(nameof(HeldByGenericType), "in the body of Use")]
+    [InlineData(nameof(HeldFieldOfGenericType), "in the body of Use")]
+    [InlineData(nameof(HeldByGenericMethod), "in the body of Use")]
     [InlineData(nameof(ReturnType), "in the signature of Use")]
     [InlineData(nameof(ParameterType), "in the signature of Use")]
     [InlineData(nameof(ParameterGeneric), "in the signature of Use")]
@@ -40,6 +49,13 @@ public class AssemblyLinksTests
     [InlineData(nameof(AttributeTypeOf), "in an attribute on the type")]
     [InlineData(nameof(AttributeGeneric), "in an attribute on Use")]
     [InlineData(nameof(AttributeNamed), "in an attribute on field _use")]
+    [InlineData(nameof(AttributeAfterEnums), "in an attribute on the type")]
+    [InlineData(nameof(AttributeOnParameter), "in an attribute on a parameter or the return value of Use")]
+    [InlineData(nameof(AttributeOnReturn), "in an attribute on a parameter or the return value of Use")]
+    [InlineData(nameof(AttributeOnProperty), "in an attribute on property Use")]
+    [InlineData(nameof(AttributeOnEvent), "in an attribute on event Use")]
+    [InlineData(nameof(AttributeOnTypeParameter<>), "in an attribute on a type parameter of the type")]
+    [InlineData(nameof(AttributeOnMethodTypeParameter), "in an attribute on a type parameter of Use")]
     [InlineData(nameof(InLambda), "in the body of <Use>")]
     [InlineData(nameof(InIterator), "in the body of MoveNext")]
     [InlineData(nameof(InAsync), "in the body of MoveNext")]
@@ -52,6 +68,43 @@ public class AssemblyLinksTests
     [Fact]
     public void The_attribute_itself_is_a_link() =>
         Assert.Contains(Read.Links, l => l.From == Space + nameof(AttributeTypeOf) && l.To == Space + nameof(MarkAttribute));
+
+    [Fact]
+    public void What_cannot_be_read_names_the_type()
+    {
+        // This assembly again, with the name of an enum in an attribute's argument spoilt
+        string from = typeof(AssemblyLinksTests).Assembly.Location, folder = Directory.CreateTempSubdirectory("kerf-links-").FullName;
+        try
+        {
+            string to = Path.Combine(folder, Path.GetFileName(from));
+            byte[] image = File.ReadAllBytes(from);
+            int at = image.AsSpan().IndexOf(Encoding.UTF8.GetBytes(Space + nameof(BoxedKind)));
+            Assert.True(at > 0);
+            image[at + Space.Length] = (byte)'X';
+            File.WriteAllBytes(to, image);
+            File.Copy(Path.ChangeExtension(from, ".pdb"), Path.ChangeExtension(to, ".pdb"));
+
+            string message = Assert.Throws<BadImageFormatException>(() => AssemblyLinks.Read(to)).Message;
+            Assert.Contains(Space + nameof(AttributeBoxedEnum), message);
+            Assert.Contains("XoxedKind", message);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Source_generated_code_needs_no_place_in_a_map()
+    {
+        // The generator's part of the type, and the types it makes for itself, are under obj
+        Assert.Contains(Read.Files[Space + nameof(WithGeneratedCode)], f => f.Contains("/obj/", StringComparison.Ordinal));
+        var files = Read.Files.Where(f => f.Key == Space + nameof(WithGeneratedCode) || f.Key.Contains(".Generated.", StringComparison.Ordinal)).ToDictionary(f => f.Key, f => f.Value);
+        Assert.True(files.Count > 1);
+        AreaMap.Result found = AreaMap.Check("Kerf.Kernel.PublicApi.Tests", files, Read.Links, "map.txt", "area Any\n  folders: Areas", "list.txt", "");
+        Assert.True(found.Problems.Count == 0, found.Report);
+        Assert.Equal(("Any", 1), Assert.Single(found.Types));
+    }
 
     [Fact]
     public void A_type_that_uses_nothing_has_no_link() =>
@@ -92,6 +145,88 @@ internal class MarkAttribute : Attribute
     public Type? Type { get; set; }
 
     public TargetKind Kind { get; set; }
+
+    public SmallKind Small { get; set; }
+
+    public LargeKind Large { get; set; }
+
+    public object? Boxed { get; set; }
+}
+
+internal enum SmallKind : byte
+{
+    One = 1,
+}
+
+internal enum LargeKind : long
+{
+    One = 1,
+}
+
+internal enum BoxedKind : short
+{
+    One = 1,
+}
+
+internal class Holder
+{
+    public Target? Field;
+
+    public Target? Held => null;
+
+    public static object? Make<T>(Func<Target>? make) => null;
+
+    public void Take(Target? t)
+    {
+    }
+}
+
+internal class Holder<T>
+{
+    public Target? Field;
+
+    public Target? Held => null;
+}
+
+// Nothing in these names Target: it is in the signature of what they call or read
+internal class HeldResult
+{
+    public static object? Use(Holder h) => h.Held;
+}
+
+// In Debug the local is of type Target; in Release there is none
+internal class HeldLocal
+{
+    public static bool Use(Holder h)
+    {
+        var a = h.Held;
+        return a is null;
+    }
+}
+
+internal class HeldField
+{
+    public static object? Use(Holder h) => h.Field;
+}
+
+internal class HeldParameter
+{
+    public static void Use(Holder h) => h.Take(null);
+}
+
+internal class HeldByGenericType
+{
+    public static object? Use(Holder<int> h) => h.Held;
+}
+
+internal class HeldFieldOfGenericType
+{
+    public static object? Use(Holder<int> h) => h.Field;
+}
+
+internal class HeldByGenericMethod
+{
+    public static object? Use() => Holder.Make<int>(null);
 }
 
 internal sealed class MarkAttribute<T> : Attribute;
@@ -229,6 +364,57 @@ internal class AttributeNamed
 {
     [Mark(Type = typeof(Target), Kind = TargetKind.One)]
     private readonly int _use;
+}
+
+// Each enum's size has to be known to find what is after it
+[Mark(Small = SmallKind.One, Large = LargeKind.One, Type = typeof(Target))]
+internal class AttributeAfterEnums;
+
+[Mark(Boxed = BoxedKind.One)]
+internal class AttributeBoxedEnum;
+
+internal class AttributeOnParameter
+{
+    public static void Use([Mark(typeof(Target))] int i)
+    {
+    }
+}
+
+internal class AttributeOnReturn
+{
+    [return: Mark(typeof(Target))]
+    public static int Use() => 1;
+}
+
+internal class AttributeOnProperty
+{
+    [Mark(typeof(Target))]
+    public static int Use => 1;
+}
+
+internal class AttributeOnEvent
+{
+    [Mark(typeof(Target))]
+    public static event Action Use
+    {
+        add { }
+        remove { }
+    }
+}
+
+internal class AttributeOnTypeParameter<[Mark(typeof(Target))] T>;
+
+internal class AttributeOnMethodTypeParameter
+{
+    public static void Use<[Mark(typeof(Target))] T>()
+    {
+    }
+}
+
+internal partial class WithGeneratedCode
+{
+    [GeneratedRegex("a+b")]
+    public static partial Regex Use();
 }
 
 internal class InLambda
