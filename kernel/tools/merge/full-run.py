@@ -236,15 +236,15 @@ def read_notes():
 
 def against_accepted(now, whole_suites, everything):
     """Every difference between a run and the accepted one but a new test, unless a note states exactly that difference: the
-    problems, and the notes used. Only suites whose results are whole are compared, and those the solution has lost."""
+    problems, the notes used and the new tests. Only suites whose results are whole are compared, and those the solution has lost."""
     if not os.path.exists(ACCEPTED):
-        return [f"NO ACCEPTED LIST: {ACCEPTED}"], []
+        return [f"NO ACCEPTED LIST: {ACCEPTED}"], [], []
     solution = suites()
     compared = lambda key: suite_of(key) in whole_suites or (everything and suite_of(key) not in solution)
     before = {k: r for k, r in read_accepted(ACCEPTED).items() if compared(k)}
     new = {k for k in now if k not in before}
     notes, bad = read_notes()
-    used, reached = [], set()
+    used, reached, unnoted = [], set(), []
     for key in sorted(before.keys() | {k for k in new if k.endswith("/")}):
         old, is_now = before.get(key, "none"), now.get(key, "gone")
         if old == is_now:
@@ -259,11 +259,22 @@ def against_accepted(now, whole_suites, everything):
             reached.add(said[1].removeprefix("moved:"))
             used.append(f"accepted: {key} {old} {said[1]} {said[2].strip()}")
             continue
-        same = [k for k in there if k.rpartition(".")[2] == key.rpartition(".")[2]]
-        bad.append(f"CHANGED: {key} {old} {'moved:' + same[0] if len(same) == 1 else is_now}" + (f"   (its note says {said[0]} {said[1]})" if said else ""))
+        unnoted.append((key, old, is_now, f"   (its note says {said[0]} {said[1]})" if said else ""))
+    # Where a test gone may have moved to: the one new test with its record, class and method, then with its record and method
+    # (a class's namespace changes with its project). A place offered to one test isn't offered to another
+    offered = {}
+    for parts in (2, 1):
+        free = collections.defaultdict(list)
+        for k in new - reached - set(offered.values()):
+            free[now[k], *k.split(".")[-parts:]].append(k)
+        for key, old, is_now, _ in unnoted:
+            there = free[old, *key.split(".")[-parts:]] if is_now == "gone" and key not in offered else []
+            if len(there) == 1:
+                offered[key] = there.pop()
+    bad += [f"CHANGED: {key} {old} {'moved:' + offered[key] if key in offered else is_now}{said}" for key, old, is_now, said in unnoted]
     bad += [f"NOTE: {key} {old} {is_now}: nothing changed so" for key, (old, is_now, _) in notes.items() if compared(key)]
     bad += [f"NOTE: {key}: no such suite" for key in notes if everything and not compared(key) and suite_of(key) not in solution]
-    return bad, used
+    return bad, used, sorted(k for k in new - reached if not k.endswith("/"))
 
 
 # ---- what a build was made from ----------------------------------------------------------------------------------------
@@ -415,13 +426,19 @@ def check(a):
             clean.add(suite)
             now.update(records(suite, all_rows))
 
-    changes, noted = against_accepted(now, clean, not a.only)
+    changes, noted, new = against_accepted(now, clean, not a.only)
     changed = [c for c in changes if c.startswith("CHANGED:")]
     bad += [c for c in changes if c not in changed]
     for line in sorted(skips):
         print(f"skipped: {line}")
     for line in noted:
         print(line)
+    classes = collections.defaultdict(list)
+    for key in new:
+        classes[key.rpartition(".")[0]].append(key.rpartition(".")[2])
+    print(f"new since the accepted run: {len(new)} tests")
+    for cls, methods in classes.items():
+        print(f"  new: {cls}: {', '.join(methods)}")
     for line in bad[:60]:
         print(line)
     if len(bad) > 60:

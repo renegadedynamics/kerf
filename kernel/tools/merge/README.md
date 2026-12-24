@@ -178,8 +178,10 @@ so that an earlier run's results are never taken for this one's.
   Look at each line, then copy it into the note without `CHANGED: ` and add the reason:
   `<suite>/<class>.<method> <old record> <new record> <reason>`. The new record of a test no longer there is `gone`, or
   `moved:<suite>/<class>.<method>`, a new test with the same record. There are no wildcards, and a note that doesn't hold is
-  itself a problem. A suite new to the solution, or gone from it, is a line too (`<suite>/ none suite`).
-- **To renew the list**, whoever accepts a full run of the integration branch runs
+  itself a problem. Two lanes that change the same theory each note their own new record, and neither is the merged one:
+  after merging, make the two notes into one, from the line the judge then prints. The verdict also counts and names the
+  tests new since the accepted run, so that one lost in a merge can be missed there before the next accept. A suite new to the solution, or gone from it, is a line too (`<suite>/ none suite`).
+- **To renew the list**, after every full run of the integration branch, whoever accepts the run runs
   `python kernel/tools/merge/full-run.py accept <out folder>`, and commits the new list and the notes' removal. It takes only
   a clean run of everything that built the commit now checked out, with nothing uncommitted then or now. Never edit the
   list by hand; if a merge conflicts in it, keep the integration branch's.

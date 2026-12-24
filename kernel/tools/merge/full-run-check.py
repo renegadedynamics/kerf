@@ -155,6 +155,12 @@ def move_class(folder):
         write(folder, name, read(folder, name).replace("Class2", "Class9"))
 
 
+def split(folder):
+    """Two classes of a suite go to another namespace, as when a project is split, each with a method of the same name."""
+    for name in (f"{MODELING}.list.txt", f"{SHARE}.trx", f"{FIRST}.trx"):
+        write(folder, name, re.sub(rf"{re.escape(MODELING)}\.Class([12])\b", rf"{MODELING}.Split.Class\1", read(folder, name)))
+
+
 def note(*lines):
     os.makedirs(os.path.dirname(NOTE), exist_ok=True)
     write(os.path.dirname(NOTE), os.path.basename(NOTE), "".join(f"{line}\n" for line in lines))
@@ -253,8 +259,11 @@ SPOILT = [
 CHANGED = [
     ("each change with its note", lambda f: (lose(f, GONE), outcome(f, f"{ROWS}(x: 1)", "NotExecuted"), noted(f)), "accepted: "),
     ("a class moved, as the judge puts it", lambda f: (move_class(f), noted(f)), f"moved:{MODELING}/{MODELING}.Class9.Rows"),
+    ("a project split, as the judge puts it", lambda f: (split(f), noted(f)), f"accepted: {KEY}.Fact 1+0 moved:{MODELING}/{MODELING}.Split.Class2.Fact"),
     ("a test moved under another name", lambda f: (rename(f, "Class2.Rows", "Class2.Moved"), note(f"{KEY}.Rows {record('Rows')} moved:{KEY}.Moved moved")), f"moved:{KEY}.Moved"),
-    ("a new test", lambda f: (rename(f, "Class2.Fact", "Class2.New"), note(f"{KEY}.Fact 1+0 gone no longer true")), "CLEAN: "),
+    ("a new test, named", lambda f: (rename(f, "Class2.Fact", "Class2.New"), note(f"{KEY}.Fact 1+0 gone no longer true")), f"  new: {KEY}: New"),
+    ("a new test, counted", lambda f: (rename(f, "Class2.Fact", "Class2.New"), note(f"{KEY}.Fact 1+0 gone no longer true")), "new since the accepted run: 1 tests"),
+    ("a moved test, not a new one", lambda f: (move_class(f), noted(f)), "new since the accepted run: 0 tests"),
     ("a run not built, of these sources", lambda f: edit(f, "summary.txt", "build exit 0", "build exit 0 (not built: --no-build)\nhelper unbuilt exit 0"), "NOT BUILT (--no-build), CLEAN"),
 ]
 
