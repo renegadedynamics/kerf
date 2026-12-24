@@ -41,10 +41,9 @@ internal sealed class MeshRefinement
     private readonly HashSet<(int, int)> _fixed;
     private readonly Dictionary<(int, int), double> _edgeDeviations = [];
 
-    private MeshRefinement(FaceSurfaceAdaptor surface, Triangulation mesh, HashSet<(int, int)> edgeLinks, double limit, double minSize, long most)
+    private MeshRefinement(FaceSurfaceAdaptor surface, MeshDeviation.Checker checker, Triangulation mesh, HashSet<(int, int)> edgeLinks, double limit, double minSize, long most)
     {
-        (_surface, _fixed, _limit, _minSize, _most) = (surface, edgeLinks, limit, minSize, most);
-        _checker = new MeshDeviation.Checker(surface);
+        (_surface, _checker, _fixed, _limit, _minSize, _most) = (surface, checker, edgeLinks, limit, minSize, most);
         for (int i = 1; i <= mesh.NodeCount; i++)
         {
             _points.Add(mesh.Node(i));
@@ -75,9 +74,9 @@ internal sealed class MeshRefinement
     /// not be within the limit. <paramref name="edgeLinks"/> are the links of the face's edges, each by its
     /// nodes counted from 0, the lesser first.
     /// </summary>
-    public static Triangulation? Refined(FaceSurfaceAdaptor surface, Triangulation mesh, HashSet<(int, int)> edgeLinks, List<int> suspects, double limit, double minSize, long most)
+    public static Triangulation? Refined(FaceSurfaceAdaptor surface, MeshDeviation.Checker checker, Triangulation mesh, HashSet<(int, int)> edgeLinks, List<int> suspects, double limit, double minSize, long most)
     {
-        var refinement = new MeshRefinement(surface, mesh, edgeLinks, limit, minSize, most);
+        var refinement = new MeshRefinement(surface, checker, mesh, edgeLinks, limit, minSize, most);
         return refinement.Split(suspects) ? refinement.Made() : null;
     }
 
@@ -87,9 +86,9 @@ internal sealed class MeshRefinement
     /// triangle beside is divided where the thin one's middle corner lay on its side (decision 84404). The triangles cover the
     /// same ground, on the same nodes. Null where there is none.
     /// </summary>
-    public static Triangulation? Widened(FaceSurfaceAdaptor surface, Triangulation mesh, HashSet<(int, int)> edgeLinks)
+    public static Triangulation? Widened(FaceSurfaceAdaptor surface, MeshDeviation.Checker checker, Triangulation mesh, HashSet<(int, int)> edgeLinks)
     {
-        var refinement = new MeshRefinement(surface, mesh, edgeLinks, 0.0, 0.0, 0);
+        var refinement = new MeshRefinement(surface, checker, mesh, edgeLinks, 0.0, 0.0, 0);
         return refinement.Widen() ? refinement.Made() : null;
     }
 
@@ -215,7 +214,8 @@ internal sealed class MeshRefinement
     {
         var waiting = new Queue<int>(suspects.Select(t => t - 1));
         bool split = false;
-        for (int count = 0; waiting.TryDequeue(out int t); count++)
+        _heldBack = [];
+        for (int count = 0; Next(waiting, out int t); count++)
         {
             if ((count & 63) == 0)
             {
@@ -236,6 +236,23 @@ internal sealed class MeshRefinement
         }
 
         return split;
+    }
+
+    // The next triangle waiting; when none is, those a split would have turned over, once the triangles about them are as small
+    // as they get: split now all the same, as splitting on brings such a one round, but where an edge's node off the surface
+    // is the cause
+    private bool Next(Queue<int> waiting, out int t)
+    {
+        if (waiting.Count == 0 && _heldBack is { } held)
+        {
+            _heldBack = null;
+            foreach (int back in held)
+            {
+                waiting.Enqueue(back);
+            }
+        }
+
+        return waiting.TryDequeue(out t);
     }
 
     private bool Within(int t)
@@ -326,12 +343,16 @@ internal sealed class MeshRefinement
         Point2D at = Middle(sides[chosen].P, sides[chosen].Q);
         if (TurnsOver(sides[chosen], at))
         {
-            if (longest == chosen || TurnsOver(sides[longest], at = Middle(sides[longest].P, sides[longest].Q)))
+            Point2D other = Middle(sides[longest].P, sides[longest].Q);
+            if (longest != chosen && !TurnsOver(sides[longest], other))
             {
+                (chosen, at) = (longest, other);
+            }
+            else
+            {
+                _heldBack?.Add(t);
                 return false;
             }
-
-            chosen = longest;
         }
 
         (int from, int to) = sides[chosen];
@@ -342,6 +363,9 @@ internal sealed class MeshRefinement
         Halve(second, from, to, middle, waiting);
         return true;
     }
+
+    // The triangles not split as yet, as a half would be turned over; null once they're to be split all the same
+    private List<int>? _heldBack;
 
     private Point2D Middle(int a, int b) =>
         new(0.5 * (_parameters[a].X + _parameters[b].X), 0.5 * (_parameters[a].Y + _parameters[b].Y));
@@ -358,6 +382,11 @@ internal sealed class MeshRefinement
             while (Key(a, b) != Key(link.A, link.B))
             {
                 (a, b, c) = (b, c, a);
+            }
+
+            if (_heldBack is null && Math.Max(_gaps[a], Math.Max(_gaps[b], _gaps[c])) <= 0.01 * _limit)
+            {
+                continue;
             }
 
             Point3D p = _points[a], q = _points[b], r = _points[c];

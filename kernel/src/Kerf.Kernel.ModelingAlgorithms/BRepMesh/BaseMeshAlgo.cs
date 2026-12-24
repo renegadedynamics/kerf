@@ -66,6 +66,7 @@ internal abstract class BaseMeshAlgo : MeshAlgo
         try
         {
             _dFace = dFace;
+            _checker = ToAsked ? _checker : null;
             _parameters = parameters;
             _limit = Deflection.AskedLimit(dFace, parameters);
             _raised = dFace.GetDeflection() > _limit * (1 + 1e-9);
@@ -354,8 +355,15 @@ internal abstract class BaseMeshAlgo : MeshAlgo
 
         CollectNodes(triangulation);
 
+        // Kerf: holes the triangulation left beside the face's internal edges are filled (decision 84405)
+        (HashSet<(int, int)> inside, HashSet<(int, int)> outline) = InternalLinks();
+        if (inside.Count > 0 && MeshGaps.Filled(triangulation, inside, outline) is { } filled)
+        {
+            triangulation = filled;
+        }
+
         // Kerf: triangles of no width at a cone's tip are taken out (decision 84404)
-        if (HasTip() && MeshRefinement.Widened(_dFace!.GetSurface(), triangulation, EdgeLinks()) is { } wide)
+        if (HasTip() && MeshRefinement.Widened(_dFace!.GetSurface(), Checker(), triangulation, EdgeLinks()) is { } wide)
         {
             triangulation = wide;
         }
@@ -378,7 +386,7 @@ internal abstract class BaseMeshAlgo : MeshAlgo
                 most = most * 3 / 4;
             }
 
-            if (MeshRefinement.Refined(_dFace!.GetSurface(), triangulation, EdgeLinks(), suspects, _limit, _parameters.MinSize, most) is { } refined)
+            if (MeshRefinement.Refined(_dFace!.GetSurface(), Checker(), triangulation, EdgeLinks(), suspects, _limit, _parameters.MinSize, most) is { } refined)
             {
                 MeshMeasure after = Measured(refined, out _);
                 if (IsNearer(after, measure))
@@ -427,28 +435,50 @@ internal abstract class BaseMeshAlgo : MeshAlgo
     private static bool IsNearer(in MeshMeasure after, in MeshMeasure before) =>
         !after.Strays || Math.Max(after.Footed, after.Unfooted) <= 0.8 * Math.Max(before.Footed, before.Unfooted);
 
+    // Kerf: what the face's meshes are measured with, its surface's bounds, made once a face
+    private MeshDeviation.Checker Checker() => _checker ??= new MeshDeviation.Checker(_dFace!.GetSurface());
+
+    private MeshDeviation.Checker? _checker;
+
     // Kerf: the mesh measured, with how far the nodes of the face's edges are from its surface where it's further than its
     // deflection
     private MeshMeasure Measured(Triangulation triangulation, out List<int> suspects)
     {
         FaceSurfaceAdaptor surface = _dFace!.GetSurface();
-        MeshMeasure measure = MeshDeviation.Of(surface, triangulation, _limit, out suspects);
-        if (!(measure.Bound > _limit))
+        MeshMeasure measure = MeshDeviation.Of(surface, triangulation, _limit, Checker(), out suspects);
+        if (!measure.Strays)
         {
             return measure;
         }
 
-        var checker = new MeshDeviation.Checker(surface);
         double furthest = 0.0;
         foreach ((int a, int b) in EdgeLinks())
         {
             foreach (int node in (ReadOnlySpan<int>)[a + 1, b + 1])
             {
-                furthest = Math.Max(furthest, checker.Distance(triangulation.Node(node), triangulation.UVNode(node)));
+                furthest = Math.Max(furthest, Checker().Distance(triangulation.Node(node), triangulation.UVNode(node)));
             }
         }
 
         return measure with { Edges = furthest };
+    }
+
+    // Kerf: the links of the face's internal edges, as EdgeLinks' are, and those of its outlines from node to node, the face to
+    // their left in its parameters
+    private (HashSet<(int, int)> Inside, HashSet<(int, int)> Outline) InternalLinks()
+    {
+        HashSet<(int, int)> inside = [], outline = [];
+        for (int index = 1; index <= _structure!.LinkCount; index++)
+        {
+            MeshEdge link = _structure.GetLink(index);
+            if (link.Movability() is DegreeOfFreedom.Fixed or DegreeOfFreedom.Frontier
+                && _usedNodes!.TryGetValue(link.FirstNode(), out int a) && _usedNodes.TryGetValue(link.LastNode(), out int b))
+            {
+                _ = link.Movability() == DegreeOfFreedom.Frontier ? outline.Add((a - 1, b - 1)) : inside.Add(a < b ? (a - 1, b - 1) : (b - 1, a - 1));
+            }
+        }
+
+        return (inside, outline);
     }
 
     // Kerf: the links of the face's edges, by their nodes' places in the triangulation counted from 0, the lesser first

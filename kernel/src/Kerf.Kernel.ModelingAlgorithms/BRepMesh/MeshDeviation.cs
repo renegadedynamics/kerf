@@ -61,13 +61,14 @@ internal static class MeshDeviation
     /// The mesh's measure against the surface: the furthest its triangles can be from it, as above, and the furthest of
     /// their points footed on it, in the surface's coordinates (the nodes' before they're stored in the face).
     /// </summary>
-    public static MeshMeasure Of(FaceSurfaceAdaptor surface, Triangulation triangulation, double limit) => Of(surface, triangulation, limit, out _);
+    public static MeshMeasure Of(FaceSurfaceAdaptor surface, Triangulation triangulation, double limit) => Of(surface, triangulation, limit, new Checker(surface), out _);
 
     /// <summary>
     /// <see cref="Of(FaceSurfaceAdaptor, Triangulation, double)"/>, with the triangles, by their numbers from 1, whose first,
-    /// cheap bound was past the limit: every other is within it, and of these some may be.
+    /// cheap bound was past the limit: every other is within it, and of these some may be. The surface's bounds are
+    /// <paramref name="checker"/>'s, made once for a face however often it's measured.
     /// </summary>
-    public static MeshMeasure Of(FaceSurfaceAdaptor surface, Triangulation triangulation, double limit, out List<int> suspects)
+    public static MeshMeasure Of(FaceSurfaceAdaptor surface, Triangulation triangulation, double limit, Checker checker, out List<int> suspects)
     {
         suspects = [];
         var figures = new Figures { Proven = true, Candidates = [], Budget = PointsEach * (long)triangulation.TriangleCount };
@@ -76,7 +77,7 @@ internal static class MeshDeviation
             return new MeshMeasure(0.0, limit, 0.0, 0.0, true, FootKind.Exact);
         }
 
-        (Bound bound, Curvatures? torus, Torus3D? feet, PoleBounds? poles) = Means(surface);
+        (Bound bound, Curvatures? torus, Torus3D? feet, PoleBounds? poles) = checker.Means;
         Curvatures[]? nodeCurvature = null;
         List<(int T, double First, Curvatures Curvature, bool Tight)>? pending = null;
 
@@ -207,7 +208,7 @@ internal static class MeshDeviation
     // What a surface's triangles are measured with: its closed form, or its second derivatives' bounds on a torus, in closed
     // form (|S_uu| ≤ R + r, |S_vv| = r, |S_uv| ≤ r); on a B-spline, a Bézier, or an extrusion or revolution of one, from the
     // poles (decision 2869); elsewhere sampled, each node's once
-    private static (Bound Bound, Curvatures? Torus, Torus3D? Feet, PoleBounds? Poles) Means(FaceSurfaceAdaptor surface)
+    private static (Bound Bound, Curvatures? Torus, Torus3D? Feet, PoleBounds? Poles) MeansOf(FaceSurfaceAdaptor surface)
     {
         SurfaceKind kind = surface.GetType();
         Bound bound = kind switch
@@ -243,8 +244,11 @@ internal static class MeshDeviation
         public Checker(FaceSurfaceAdaptor surface)
         {
             _surface = surface;
-            (_bound, _torus, _feet, _poles) = Means(surface);
+            (_bound, _torus, _feet, _poles) = MeansOf(surface);
         }
+
+        /// <summary>What the surface's triangles are measured with.</summary>
+        public (Bound Bound, Curvatures? Torus, Torus3D? Feet, PoleBounds? Poles) Means => (_bound, _torus, _feet, _poles);
 
         /// <summary>
         /// Whether a point of the triangle, divided at most 8 by 8, is further than the limit from the surface, or is near
@@ -404,7 +408,7 @@ internal static class MeshDeviation
     }
 
     // The sizes of the surface's second derivatives, |S_uu|, |S_vv| and |S_uv|, bounds of them over a triangle
-    private readonly record struct Curvatures(double UU, double VV, double UV)
+    internal readonly record struct Curvatures(double UU, double VV, double UV)
     {
         // The box of parameters the bound holds over, where it's the poles' (infinite otherwise): a small triangle whose
         // points' feet fall outside it is bounded from its points' own parameters only
@@ -870,7 +874,7 @@ internal static class MeshDeviation
     // How square to the surface a point's offset from its foot must be: the cosine of the angle from square
     private const double Square = 1e-6;
 
-    private enum BoundKind
+    internal enum BoundKind
     {
         None,
         Plane,
@@ -880,7 +884,7 @@ internal static class MeshDeviation
     }
 
     // A surface whose distance from a triangle is found or bounded in closed form
-    private readonly record struct Bound(BoundKind Kind, Point3D Origin, Direction3D Axis, double Radius, double Sin, double Cos)
+    internal readonly record struct Bound(BoundKind Kind, Point3D Origin, Direction3D Axis, double Radius, double Sin, double Cos)
     {
         public static Bound Plane(in Plane3D plane) => new(BoundKind.Plane, plane.Origin, plane.Axis.Direction, 0, 0, 1);
 

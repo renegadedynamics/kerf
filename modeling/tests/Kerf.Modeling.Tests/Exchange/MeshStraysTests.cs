@@ -25,8 +25,23 @@ public class MeshStraysTests
     {
         private readonly (double R, double Z)[] _points;
 
-        public Profile(Edge edge, int count = 2000) =>
-            _points = [.. Enumerable.Range(0, count + 1).Select(i => edge.PositionAt(i / (double)count)).Select(p => (Math.Sqrt(p.X * p.X + p.Y * p.Y), p.Z)).OrderBy(p => p.Z)];
+        // past: how far it is carried straight on past its ends
+        public Profile(Edge edge, int count = 1000, double past = 0)
+        {
+            List<(double R, double Z)> points = [.. Enumerable.Range(0, count + 1).Select(i => edge.PositionAt(i / (double)count)).Select(p => (Math.Sqrt(p.X * p.X + p.Y * p.Y), p.Z)).OrderBy(p => p.Z)];
+            if (past > 0)
+            {
+                points.Insert(0, Past(points[1], points[0], past));
+                points.Add(Past(points[^2], points[^1], past));
+            }
+            _points = [.. points];
+        }
+
+        private static (double R, double Z) Past((double R, double Z) from, (double R, double Z) end, double past)
+        {
+            double length = Math.Sqrt((end.R - from.R) * (end.R - from.R) + (end.Z - from.Z) * (end.Z - from.Z));
+            return (end.R + past * (end.R - from.R) / length, end.Z + past * (end.Z - from.Z) / length);
+        }
 
         public double Distance(double x, double y, double z)
         {
@@ -39,16 +54,16 @@ public class MeshStraysTests
             }
 
             // Out from the place at the same height, until the height alone is further
-            for (int i = low; i >= 0 && _points[i].Z >= z - nearest - 0.1; i--)
+            for (int i = low; i >= 0 && _points[i + 1].Z >= z - nearest; i--)
                 nearest = Math.Min(nearest, Segment(i, r, z));
-            for (int i = low + 1; i < _points.Length - 1 && _points[i].Z <= z + nearest + 0.1; i++)
+            for (int i = low + 1; i < _points.Length - 1 && _points[i].Z <= z + nearest; i++)
                 nearest = Math.Min(nearest, Segment(i, r, z));
             return nearest;
         }
 
         private double Segment(int i, double r, double z)
         {
-            var (a, b) = (_points[i], _points[Math.Min(i + 1, _points.Length - 1)]);
+            var (a, b) = (_points[i], _points[i + 1]);
             double u = b.R - a.R, w = b.Z - a.Z, length = u * u + w * w;
             double t = length == 0 ? 0 : Math.Clamp(((r - a.R) * u + (z - a.Z) * w) / length, 0, 1);
             double dr = r - a.R - t * u, dz = z - a.Z - t * w;
@@ -103,10 +118,10 @@ public class MeshStraysTests
         return (loft, Offset(loft, -2, new ModelOffsetOptions { Openings = [loft.Faces().OrderBy(Axis3D.ZAxis).First()] }).Value);
     }
 
-    // The inner wall's faces, 2 in from the loft's side, and the furthest any of their triangles is from there
+    // The inner wall's faces, 2 in from the loft's side (carried straight on past its foot, as the hollow's wall is), and the furthest any of their triangles is from there
     private static double InnerWall(Part loft, ShapeMesh mesh, out int walls)
     {
-        var side = new Profile(loft.Edges().First(e => Math.Abs(e.PositionAt(0).Z - e.PositionAt(1).Z) > 1));
+        var side = new Profile(loft.Edges().First(e => Math.Abs(e.PositionAt(0).Z - e.PositionAt(1).Z) > 1), 400, past: 3);
         double worst = 0;
         walls = 0;
         foreach (var face in mesh.Faces.Where(f => f.Kind == SurfaceKind.OffsetSurface))
@@ -261,10 +276,11 @@ public class MeshStraysTests
     [InlineData(true)]
     public void Internal_edges_on_a_sphere_or_a_torus_take_nothing_from_its_mesh(bool torus)
     {
-        // The three edges' outline was taken as a hole: a third to a half of the volume went, with only the deflection's warning
+        // The three edges' outline was taken as a hole: a third to a half of the volume went, with only the deflection's warning.
+        // Nor may a hole be left beside them, as the triangulator left one in 12 of these 60 tori
         Shape solid = torus ? new Torus(8, 3).Shape : new Sphere(5).Shape;
         double volume = torus ? 2 * Math.PI * Math.PI * 8 * 9 : 4.0 / 3 * Math.PI * 125;
-        for (int seed = 0; seed < 20; seed++)
+        for (int seed = 0; seed < 60; seed++)
         {
             var meshed = Meshed(WithInternalEdges(solid, seed), 0.05, 17);
             Assert.True(meshed.IsSuccess);
