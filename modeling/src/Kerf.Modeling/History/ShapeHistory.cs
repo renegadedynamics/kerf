@@ -8,9 +8,12 @@ namespace Kerf.Modeling;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Each tracked sub-shape of an input ends up in one of four states in the result: untouched (still there,
+/// What became of each tracked sub-shape of an input is one or more of these: untouched (still there,
 /// unchanged), modified (rebuilt into one or more sub-shapes of the same kind), generating (a sub-shape of
-/// another kind was made from it, as a face is made from an edge by an extrusion) or removed. Booleans and
+/// another kind was made from it, as a face is made from an edge by an extrusion) or removed. One can be both generating
+/// and removed: a filleted edge, or a face offset to a new place. Where an operation can't tell what became of a
+/// sub-shape, its state is unknown: it isn't in the result, <see cref="IsRemoved"/> is false, and
+/// <see cref="Modified"/> and <see cref="Generated"/> give nothing. That isn't a removal. Booleans and
 /// <c>ShapeUpgrade_UnifySameDomain</c> hand over a complete record (the kernel's operations return it with their result);
 /// other algorithms answer per sub-shape and the modelling layer collects those answers.
 /// </para>
@@ -74,13 +77,15 @@ public sealed class ModelHistory
     /// Collects the per-sub-shape answers of an algorithm.
     /// </summary>
     /// <remarks>
-    /// <c>IsDeleted</c> is not consulted: several algorithms answer it for the sub-shape kinds they track and
-    /// guess for the rest, so a sub-shape is removed when it is neither still in <paramref name="result"/> nor
-    /// modified into something that is. An algorithm that throws when asked about a kind it doesn't track
-    /// (<c>BRepFilletAPI_MakeFillet2d</c> only answers for edges) is taken to have no answer for it.
+    /// A sub-shape is removed only where the algorithm says so (<paramref name="removed"/>) and it is neither still in
+    /// <paramref name="result"/> nor modified. One the algorithm says nothing of, that isn't in the result, is left out of
+    /// the record, so <see cref="Unaccounted"/> finds it: its fate isn't known. It was called removed before (kernel
+    /// decision 74004), which hid what an algorithm failed to say. An algorithm that throws when asked about a kind it doesn't
+    /// track is taken to have no answer for it.
     /// </remarks>
     internal static ModelHistory FromAlgorithm(Func<Shape, IEnumerable<Shape>> modified,
                                                Func<Shape, IEnumerable<Shape>> generated,
+                                               Func<Shape, bool> removed,
                                                IEnumerable<Shape> inputs, Shape result)
     {
         var inputList = inputs.ToList();
@@ -96,10 +101,31 @@ public sealed class ModelHistory
             var gens = Answers(generated, sub).Where(IsSupportedType).ToArray();
             if (gens.Length > 0)
                 entries.Add(new(sub, ShapeHistoryKind.Generated, [.. gens]));
-            if (mods.Length == 0 && !present.Contains(sub))
+            if (mods.Length == 0 && !present.Contains(sub) && removed(sub))
                 entries.Add(new(sub, ShapeHistoryKind.Removed, []));
         }
         return new ModelHistory(ShapeHistory.Create(entries), inputList, []);
+    }
+
+    /// <summary>As the form above, of the history a kernel operation returned with <paramref name="result"/>.</summary>
+    internal static ModelHistory FromAlgorithm(ShapeHistory history, IEnumerable<Shape> inputs, Shape result) =>
+        FromAlgorithm(history.Modified, history.Generated, history.IsRemoved, inputs, result);
+
+    /// <summary>
+    /// As the form above, of an operation that replaces sub-shapes: a drafted face, or one moved by <c>OffsetFaces</c>, comes back
+    /// on a new surface, and the kernel says it generated the new one, without calling it removed. It is gone all the same,
+    /// so the record says both, and a chain of records doesn't go on naming it.
+    /// </summary>
+    internal static ModelHistory FromReplacing(ShapeHistory history, IEnumerable<Shape> inputs, Shape result)
+    {
+        var present = new HashSet<Shape>(TrackedSubshapes([result]), ShapeComparer.Same);
+        return FromAlgorithm(s => Here(history.Modified(s)), s => Here(history.Generated(s)),
+                             s => history.IsRemoved(s) || history.Generated(s).Any(g => g.Type == s.Type && present.Contains(g)), inputs, result);
+
+        // A repair's own history leaves out the faces it rebuilt for a changed edge: what became of them is unknown, not a face
+        // that isn't in the result. A solid turned forward is a new solid of the same faces, and stays named
+        IEnumerable<Shape> Here(IEnumerable<Shape> images) =>
+            images.Where(i => i.Type is not (ShapeKind.Face or ShapeKind.Edge or ShapeKind.Vertex) || present.Contains(i));
     }
 
     /// <summary>
@@ -520,7 +546,10 @@ public sealed class ModelHistory
         return [.. _wrapped.Generated(shape)];
     }
 
-    /// <summary>Was an input sub-shape removed by the operation?</summary>
+    /// <summary>
+    /// Was an input sub-shape removed by the operation? False too for one whose fate isn't known: that one isn't in the result
+    /// either, and <see cref="Modified"/> and <see cref="Generated"/> give nothing for it.
+    /// </summary>
     public bool IsRemoved(Shape shape) => IsSupportedType(shape) && _wrapped.IsRemoved(shape);
 
     /// <summary>The kinds of sub-shape a history records (OCCT's <c>BRepTools_History::IsSupportedType</c>).</summary>

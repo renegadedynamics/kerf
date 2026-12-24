@@ -962,6 +962,25 @@ internal static partial class ChamferMeet
                     history.AddGenerated(edge, kept[piece]);
                 }
             }
+            foreach (Edge edge in band.Edges)
+            {
+                history.Remove(edge);
+            }
+        }
+        // Each other edge and vertex to its pieces on the faces kept, where the fuse knows them; what it doesn't is left unsaid
+        // (decision 74001)
+        var present = new HashSet<Shape>(ShapeHasher.Instance);
+        Exploration.MapShapes(shell, present);
+        foreach (Shape s in shape.AllEdges().Select(static e => (Shape)e).Concat(shape.AllVertices().Select(static v => (Shape)v)))
+        {
+            if (present.Contains(s) || history.IsRemoved(s))
+            {
+                continue;
+            }
+            foreach (Shape piece in Images(made, Fused(s)).Where(p => !p.IsSame(s) && present.Contains(p)))
+            {
+                history.AddModified(s, piece);
+            }
         }
         history.Merge(unified);
         return new EngineOutcome(true, () => built, history);

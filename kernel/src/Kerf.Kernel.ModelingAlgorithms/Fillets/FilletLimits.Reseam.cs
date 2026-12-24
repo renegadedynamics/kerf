@@ -252,6 +252,7 @@ internal static partial class FilletLimits
         {
             history.ReplaceModified(old, copy);
         }
+        DropAbsent(history, shape, remade);
         return (remade, reshape, history);
     }
 
