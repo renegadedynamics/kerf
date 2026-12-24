@@ -1735,11 +1735,8 @@ public class Assembly : ModelShape
     /// <exception cref="ModelingException">A pair's common couldn't be found.</exception>
     public IntersectingChildren FindIntersectingChildren(bool includeParent = false, double? tolerance = null)
     {
-        IntersectingChildren found;
-        WarningLog.Collector log;
-        using (log = WarningLog.Open())
-            found = Failures.WarningsOnFailure(log, () => FirstIntersecting(includeParent, tolerance));
-        return log.Raised.Count == 0 ? found : found with { Warnings = [.. log.Raised] };
+        var (found, warnings) = Failures.Answered(() => FirstIntersecting(includeParent, tolerance));
+        return found with { Warnings = warnings };
     }
 
     private IntersectingChildren FirstIntersecting(bool includeParent, double? tolerance)
