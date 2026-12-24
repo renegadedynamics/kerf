@@ -179,7 +179,8 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// (<see cref="ShapeAssurance.Class"/>, the least sure of the step that made it and of the objects that step took in), the
     /// figures, tolerances and checks that step stated, and its inputs' assurances. What the step already computed: reading
     /// it costs nothing. <see cref="ShapeAssurance.Unstated"/> (Unverified) where no step stated anything, as for an object
-    /// made around a kernel shape.
+    /// made around a kernel shape. One made around a selection from objects (<c>new Part(part.Solids())</c>), or an assembly, is
+    /// as sure as the least sure of them (decision 84502).
     /// </summary>
     /// <remarks>
     /// A kernel shape given to an operation where an object goes (a face selected from a part) carries no assurance: the

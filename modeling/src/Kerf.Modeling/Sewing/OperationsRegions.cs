@@ -39,6 +39,11 @@ public static partial class Operations
     /// (a spline, a Bézier curve, an offset) is first cut where it turns through a right angle, so one that crosses itself is
     /// split where it does, which the general fuse alone doesn't do.
     /// </para>
+    /// <para>
+    /// <b>How sure</b> (<see cref="ModelShape.Assurance"/>, decision 84501): Exact for flat faces of lines and arcs that lie on the
+    /// curves given and meet to rounding. Otherwise Unverified, the reason saying why; <see cref="ModelShape.Verify"/> then
+    /// proves the edges where they are still pieces of the curves given.
+    /// </para>
     /// </remarks>
     /// <param name="curves">Edges, wires or curves (a compound of them too).</param>
     /// <param name="frame">The plane the curves lie in; null finds it from them. Its normal is the faces'.</param>

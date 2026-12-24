@@ -384,6 +384,11 @@ public static partial class Operations
     /// tail, a second closed curve) is an error, where build123d's <c>make_face</c> drops it silently. An edge given twice,
     /// or one lying along another, isn't left out. For faces from any set of curves, use <c>FindRegions</c>.
     /// </summary>
+    /// <remarks>
+    /// <b>How sure</b> (<see cref="ModelShape.Assurance"/>, decision 84501): Exact for a flat face of lines and arcs that lie on the
+    /// curves given and meet to rounding. Otherwise Unverified, the reason saying why; <see cref="ModelShape.Verify"/> then
+    /// proves the edges where they are still pieces of the curves given.
+    /// </remarks>
     /// <returns>
     /// The face, in a sketch (no edges give an empty one), or a failure: <see cref="ModelingDiagnostics.LoopNotClosed"/>
     /// where the edges don't close into a loop, carrying them; <see cref="ModelingDiagnostics.CurvesLeftOut"/> where edges
