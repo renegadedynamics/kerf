@@ -29,9 +29,30 @@ further: Drawing may use only three areas.
 Core's parts (topology tools, meshing, measurement, common operations) call each other for good reasons, so they are one
 area and the test doesn't look inside it.
 
-`Kerf.Modeling`, lowest first: Errors, Geometry, Numerics, History, Selection, Shapes, Objects, Assurance, Sewing, Lofts,
-Surfaces, Sweeps, Tapers, Exchange, Operations, Fillets and shells, Build. Each is a folder of `modeling/src/Kerf.Modeling`
-(`FilletsAndShells` for Fillets and shells), and a new file goes in the folder of its area; the namespace stays `Kerf.Modeling`.
+`Kerf.Modeling`, lowest first:
+
+| Area | What it is for |
+|---|---|
+| Errors | Failures, exceptions and the layer's diagnostics |
+| Geometry | Placements, points, axes, frames, boxes, colors, enums |
+| Numerics | Ball arithmetic, Taylor models, Cholesky, convex hulls |
+| History | What each shape was made from; tags |
+| Selection | Selectors, the order of points, kinds of shape |
+| Shapes | The shape types, their algebra and members, lists of shapes |
+| Objects | Ready-made parts, sketches, curves and text |
+| Assurance | Stated figures, the audit, warnings, tolerances |
+| Sewing | Sewing, gaps, split sides, regions |
+| Lofts | Lofts and their control, splines and proofs |
+| Surfaces | Patches, curve networks, bridge, projected and section curves |
+| Sweeps | Sweep types and checks |
+| Tapers | Tapered extrusions and their outlines |
+| Exchange | Importers, exporters, DXF, meshes |
+| Operations | Generic, part, sketch and hole operations, and their options |
+| Fillets and shells | Fillet and offset shorthands, wire fillets, shell checks, thickening |
+| Build | Lists of placements |
+
+Each is a folder of `modeling/src/Kerf.Modeling` (`FilletsAndShells` for Fillets and shells), and a new file goes in the
+folder of its area; the namespace stays `Kerf.Modeling`.
 The order is the one with the fewest links against it (140), but for Numerics, put low because everything may use
 arithmetic (142).
 
@@ -60,7 +81,7 @@ The message says what to do. In short:
 | It says | Do this |
 |---|---|
 | *A* uses *B*, and … may not use … | Change the code: move the method down, pass in a value, a delegate or an interface, or move the caller up. Don't add to the list |
-| No area claims *file* | In Kerf.Modeling, move the file into its area's folder. Otherwise add its folder or its name to the area it belongs to |
+| No area claims *file* | Move the file into a folder of the area it belongs to, or add its folder to that area's `folders:` line |
 | … is written by a source generator | Name the type on the `types:` line of the area it was generated for |
 | … is written in files of different areas | Name the type on one area's `types:` line |
 | … is no longer a wrong link | Good. Delete that line of the list |

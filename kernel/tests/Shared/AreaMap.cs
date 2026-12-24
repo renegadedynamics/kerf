@@ -204,8 +204,8 @@ internal sealed class AreaMap
         foreach ((string path, List<string> types) in unclaimed)
         {
             _problems.Add($"No area claims {FromRoot(path)} (it holds {string.Join(", ", types)}).\n"
-                + $"  Choose the area it belongs to ({Page} says what each is for), and add its folder to that area's 'folders:' line\n"
-                + $"  or its name to the 'files:' line, whichever the map uses there, in {_path}.");
+                + $"  Choose the area it belongs to ({Page} says what each is for), and move the file into a folder of that area,\n"
+                + $"  or add its folder to the area's 'folders:' line in {_path}.");
         }
 
         foreach (Claim claim in _claims.Where(c => c.Kind != "types" && !c.Used))

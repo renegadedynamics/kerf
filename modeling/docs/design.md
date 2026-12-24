@@ -218,7 +218,7 @@ with no native code, and calls its types directly (unit 10B).
   packages (0.1.0-preview.3) don't make public, so it no longer builds against them.
 - **OCCT.NET's types as they are.** Shapes and `gp` values are structs: `TopoDS_Edge` converts to `TopoDS_Shape`
   rather than deriving from it, so a shape's kind is asked of it (`IsCompound()`, `TopoDS.Compound(shape)`;
-  `Kernel/ShapeExtensions.cs`), and an absent shape is a nullable one or a null shape (`IsNull()`). Values are
+  today `Selection/ShapeKinds.cs`), and an absent shape is a nullable one or a null shape (`IsNull()`). Values are
   changed through their functional twins (`gp_Trsf.WithRotation`, `Bnd_Box.Added`); outputs are `out` and `ref`
   parameters. Nothing is disposed.
 - **Building shapes.** OCCT.NET freezes every shape it hands out. Its builders (`TopoDS_Builder`, `BRep_Builder`'s face
