@@ -312,12 +312,14 @@ public class WireOrientationTests
     [Fact]
     public void ADegenerateEdgeAtAnEndIsPassedOver()
     {
-        // A cone face's outer wire starts with the apex's degenerate edge: 0 and 1 gave NaN, and a placement there threw
-        var face = new Cone(5, 0, 10).Faces().Single(f => f.OuterWire().Value.Edges().Any(e => e.Length == 0));
+        // A cone face's outer wire starts with the apex's degenerate edge: 0 and 1 gave NaN, and a placement there threw. (Its
+        // length is 0 on Windows and Linux; on macOS the apex's radius is a last digit off 0)
+        const double none = 1e-12;
+        var face = new Cone(5, 0, 10).Faces().Single(f => f.OuterWire().Value.Edges().Any(e => e.Length <= none));
         var made = face.OuterWire().Value;
         foreach (var wire in new[] { made, (Wire)made.Reversed() })
         {
-            var edges = wire.Edges().Where(e => e.Length > 0).ToList();
+            var edges = wire.Edges().Where(e => e.Length > none).ToList();
             Check.AlmostEqual(wire.StartPoint(), wire.PositionAt(0), 9);
             Check.AlmostEqual(wire.EndPoint(), wire.PositionAt(1), 9);
             Check.AlmostEqual(edges[0].TangentAt(0), wire.TangentAt(0), 9);

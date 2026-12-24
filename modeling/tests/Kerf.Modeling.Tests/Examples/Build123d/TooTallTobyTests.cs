@@ -429,10 +429,11 @@ public class TooTallTobyTests(ITestOutputHelper output)
     // The independent figure is exact to about 1e-15; Kerf's is 1.2e-9 of it (2.5e-4 mm³) small. The difference is in
     // the R8 round where the domes' flat inside top meets their R32 sphere: Kerf makes that round a B-spline (two faces
     // of 445 mm²), not the torus a ball rolling between a plane and a coaxial sphere sweeps, and the B-spline lies a
-    // little inside it. Within the modelling tolerance, so the check allows 1e-8
+    // little inside it. Within the modelling tolerance, so the check allows 1e-8. On macOS two of its edges come out joined to
+    // their neighbours, the volume the same to 5e-12
     [Fact]
     public void PartyPack0110LightCap() =>
-        Check("ppp0110", LightCap(), Independent.LightCap(), Abs, 211.30, 21, 44, (-42, -142, 0), (42, 42, 46), relative: 1e-8);
+        Check("ppp0110", LightCap(), Independent.LightCap(), Abs, 211.30, 21, OperatingSystem.IsMacOS() ? 42 : 44, (-42, -142, 0), (42, 42, 46), relative: 1e-8);
 
     [Fact]
     public void CurvedSupport23T24() =>

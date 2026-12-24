@@ -117,6 +117,13 @@ compares exactly on Windows and by value, within a stated tolerance, everywhere 
   `boolean.made-again-closed` once more than on Windows. The cut is the same, to 3e-6 mm³ of 7,859 mm³: one of its first
   tries left other gaps.
 
+- **Outcomes that hang on the last digits** (decision 3728's run) are allowed off Windows where each is right: a pyramid's
+  corner fitted to 1e-4 as the ball or as a filling (`FilletCornerSeededFeetTests`), two edges joined or not in one of
+  the examples (`TooTallTobyTests`, macOS), and which of two checks refuses a loft far from the origin
+  (`LoftEndsTests`). On Windows each is held to its recorded outcome.
+- **OCCT's STEP files** aren't fetched for Kerf.Modeling's jobs: a test that reads one is marked `OcctStepFact` and is
+  skipped, saying so, where the file isn't there.
+
 To record a new value, or see how far a change moves one, run on Windows with `KERF_LOFTVALUES_RECORD` naming a file.
 
 ## Tests that failed now and then, and why they no longer can
