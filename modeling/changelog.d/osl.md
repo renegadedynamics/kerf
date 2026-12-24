@@ -14,4 +14,7 @@
   in silence: a box, a slab or a pot with its top edges rounded, hollowed with the flat top open and the wall thinner than
   the round. The opening isn't made yet. A way round, `top` being the flat face:
   `part - Offset(part, -wall).Value - Extrude(top, -wall).Value`.
+- **A cylinder cut by slanted planes and opened at one of them is an error** where it came out valid, shut, without one of its
+  walls and with the wrong volume (GitHub issue 215), mostly with `JoinKind.Intersection`. Many such solids are still refused
+  with either `JoinKind`, and whether one is can turn on how it was built.
 - **Known:** `Fillet` along the edges of such an opening's rim often fails, with an error.
