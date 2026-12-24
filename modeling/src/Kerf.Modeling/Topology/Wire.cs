@@ -172,7 +172,8 @@ public static partial class WireExtensions
             double distance = mode == PositionMode.Parameter ? position * self.Length : position;
 
             var edges = self.Edges();
-            var lengths = edges.Select(e => e.Length).ToList();
+            // A degenerate edge's length is 0, though it may measure a last digit off it (decision 3729)
+            var lengths = edges.Select(e => e.IsDegenerate ? 0.0 : e.Length).ToList();
             var cumulative = new List<double>();
             double total = 0.0;
             foreach (var l in lengths)
@@ -199,7 +200,7 @@ public static partial class WireExtensions
                 local = distance - (index > 0 ? cumulative[index - 1] : 0.0);
             }
             var target = edges[index];
-            var fraction = target.Length == 0 ? 0.0 : local / target.Length;
+            var fraction = lengths[index] == 0 ? 0.0 : local / lengths[index];
             // The fraction is measured the way the edge is traversed, which ParamAt honours for a reversed edge
             var param = target.ParameterAt(fraction);
             return (target.AsCurve(), param, target.IsForward);

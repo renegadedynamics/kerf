@@ -458,6 +458,11 @@ Refused or slow, though the result exists:
 - **Networks too large to build** (more than 250,000 poles) are refused, `modeling.network-too-complex`: at once where a
   lower bound shows it (3524), otherwise after building. A cancel or a time limit stops the build (3525).
 
+#### Fixed: the direction of a cone's outline at its tip
+
+- **`TangentAt` and `PlacementAt` at an end of the outer wire of a cone's side** were across the side, not along it, with
+  nothing said, for about one pointed cone in six, `Cone(1, 0, 1)` among them (kernel decision 3729; since 0.12.0).
+
 #### Fixed: shells, offsets and hollows
 
 - **`Hollow` with an opening could refuse a right shell** (`modeling.offset-failed`, "couldn't be confirmed either way") where a
