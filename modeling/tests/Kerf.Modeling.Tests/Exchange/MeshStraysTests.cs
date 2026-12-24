@@ -1,0 +1,276 @@
+// A mesh is closed, wound one way, and within the deflection asked, or says that it isn't, with the true figure (kernel,
+// decisions 84401 to 84405; issues 149, 178 and 131, and internal edges on a sphere or a torus). Each figure is measured here
+// apart from the mesher's own check: from the turned part's profile, and by volume.
+using Kerf.Engine.Construction.Library;
+using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Brep;
+using Kerf.Engine.Topology.Tools;
+using Kerf.Meshing;
+using static Kerf.Modeling.Operations;
+
+namespace Kerf.Modeling.Tests.Exchange;
+
+using Kerf.Modeling;
+using Wire = Kerf.Topology.Wire;
+
+public class MeshStraysTests
+{
+    private const string Code = "mesh.deflection-exceeded";
+
+    private static Result<ShapeMesh> Meshed(Shape shape, double deflection, double degrees = 15) =>
+        shape.Mesh(new MeshOptions { LinearDeflection = deflection, AngularDeflection = Angle.FromDegrees(degrees) });
+
+    // A turned part's side: the distance of (r, z) from the polyline of an edge's points in the half plane, taken finely
+    private sealed class Profile
+    {
+        private readonly (double R, double Z)[] _points;
+
+        public Profile(Edge edge, int count = 2000) =>
+            _points = [.. Enumerable.Range(0, count + 1).Select(i => edge.PositionAt(i / (double)count)).Select(p => (Math.Sqrt(p.X * p.X + p.Y * p.Y), p.Z)).OrderBy(p => p.Z)];
+
+        public double Distance(double x, double y, double z)
+        {
+            double r = Math.Sqrt(x * x + y * y), nearest = double.MaxValue;
+            int low = 0, high = _points.Length - 1;
+            while (high - low > 1)
+            {
+                int middle = (low + high) / 2;
+                (low, high) = _points[middle].Z <= z ? (middle, high) : (low, middle);
+            }
+
+            // Out from the place at the same height, until the height alone is further
+            for (int i = low; i >= 0 && _points[i].Z >= z - nearest - 0.1; i--)
+                nearest = Math.Min(nearest, Segment(i, r, z));
+            for (int i = low + 1; i < _points.Length - 1 && _points[i].Z <= z + nearest + 0.1; i++)
+                nearest = Math.Min(nearest, Segment(i, r, z));
+            return nearest;
+        }
+
+        private double Segment(int i, double r, double z)
+        {
+            var (a, b) = (_points[i], _points[Math.Min(i + 1, _points.Length - 1)]);
+            double u = b.R - a.R, w = b.Z - a.Z, length = u * u + w * w;
+            double t = length == 0 ? 0 : Math.Clamp(((r - a.R) * u + (z - a.Z) * w) / length, 0, 1);
+            double dr = r - a.R - t * u, dz = z - a.Z - t * w;
+            return Math.Sqrt(dr * dr + dz * dz);
+        }
+    }
+
+    // The furthest a face's triangles are from where they should be, over a grid of points on each
+    private static double Furthest(FaceMesh face, Func<Point3D, double> distance)
+    {
+        var nodes = face.ToNodeArray();
+        double worst = 0;
+        foreach (var t in face.ToTriangleArray())
+        {
+            var (a, b, c) = (nodes[t.A], nodes[t.B], nodes[t.C]);
+            for (int i = 0; i <= 4; i++)
+                for (int j = 0; i + j <= 4; j++)
+                {
+                    double u = i / 4.0, v = j / 4.0, w = 1 - u - v;
+                    worst = Math.Max(worst, distance(new Point3D(u * a.X + v * b.X + w * c.X, u * a.Y + v * b.Y + w * c.Y, u * a.Z + v * b.Z + w * c.Z)));
+                }
+        }
+        return worst;
+    }
+
+    private static double Volume(ShapeMesh mesh)
+    {
+        var p = mesh.ToPointArray();
+        return mesh.ToPointTriangleArray().Sum(t => new Vector3D(p[t.A].X, p[t.A].Y, p[t.A].Z)
+            .Dot(new Vector3D(p[t.B].X, p[t.B].Y, p[t.B].Z).Cross(new Vector3D(p[t.C].X, p[t.C].Y, p[t.C].Z))) / 6);
+    }
+
+    // Every side of a triangle run once each way: closed, and wound one way
+    private static void AssertClosed(ShapeMesh mesh)
+    {
+        var sides = new HashSet<(int, int)>();
+        foreach (var t in mesh.ToPointTriangleArray())
+        {
+            Assert.True(sides.Add((t.A, t.B)) && sides.Add((t.B, t.C)) && sides.Add((t.C, t.A)));
+        }
+        Assert.All(sides, s => Assert.Contains((s.Item2, s.Item1), sides));
+    }
+
+    private static double Value(Diagnostic warning, string name) => warning.Values.Single(v => v.Name == name).Value;
+
+    private static Sketch CircleAt(double radius, double z) => Placement.Translation(0, 0, z) * new Circle(radius);
+
+    // Issue 149's part, made here: a loft through circles of radius 30, 33 and 20 hollowed by 2, open at the bottom
+    private static (Part Loft, Part Hollow) HollowedLoft()
+    {
+        Part loft = Loft([CircleAt(30, 0), CircleAt(33, 12), CircleAt(20, 30)]).Value.Part;
+        return (loft, Offset(loft, -2, new ModelOffsetOptions { Openings = [loft.Faces().OrderBy(Axis3D.ZAxis).First()] }).Value);
+    }
+
+    // The inner wall's faces, 2 in from the loft's side, and the furthest any of their triangles is from there
+    private static double InnerWall(Part loft, ShapeMesh mesh, out int walls)
+    {
+        var side = new Profile(loft.Edges().First(e => Math.Abs(e.PositionAt(0).Z - e.PositionAt(1).Z) > 1));
+        double worst = 0;
+        walls = 0;
+        foreach (var face in mesh.Faces.Where(f => f.Kind == SurfaceKind.OffsetSurface))
+        {
+            walls++;
+            worst = Math.Max(worst, Furthest(face, p => Math.Abs(side.Distance(p.X, p.Y, p.Z) - 2)));
+        }
+        return worst;
+    }
+
+    [Theory]
+    [InlineData(0.05)]
+    [InlineData(0.01)]
+    public void A_hollowed_lofts_inner_wall_is_within_the_deflection_asked(double deflection)
+    {
+        // It was 0.11 off at any deflection, as its edges' tolerances raised its own to twice 0.0579, and the check on the mesh
+        // was made against that raised figure, so nothing was said
+        var (loft, hollow) = HollowedLoft();
+        var meshed = Meshed(hollow.Shape, deflection);
+
+        Assert.Empty(meshed.Diagnostics);
+        Assert.InRange(InnerWall(loft, meshed.Value, out int walls), 0, deflection * 1.05);
+        Assert.Equal(2, walls);
+        AssertClosed(meshed.Value);
+    }
+
+    [Fact]
+    public void Where_a_hollows_edges_are_off_its_surface_the_warning_gives_how_far()
+    {
+        // Its edges are 0.004 from the inner wall: no mesh that meets the faces beside is nearer, and the warning says so
+        var (loft, hollow) = HollowedLoft();
+        var meshed = Meshed(hollow.Shape, 0.002);
+
+        var warning = Assert.Single(meshed.Diagnostics);
+        Assert.Equal(Code, warning.Code.Value);
+        Assert.Contains("Its edges are up to", warning.Message);
+        double worst = InnerWall(loft, meshed.Value, out _);
+        Assert.InRange(worst, 0, 0.005);
+        Assert.InRange(Value(warning, "measured"), worst * 0.95, 0.005);
+        AssertClosed(meshed.Value);
+    }
+
+    private static Part Turned(double[] radii, out Profile side)
+    {
+        Point3D[] points = [.. radii.Select((r, i) => new Point3D(r, 0, 8 * i))];
+        var spline = new Spline(points);
+        side = new Profile(spline.Edges()[0]);
+        double top = 8 * (radii.Length - 1);
+        return Revolve(FillOutline([spline, new Polyline(points[^1], new Point3D(0, 0, top), new Point3D(0, 0, 0), points[0])]).Value, Axis3D.ZAxis).Value;
+    }
+
+    [Theory]
+    [InlineData(new[] { 12, 12.6, 12.8, 12.6, 12 }, 0.1)] // bulging: 0.42 off
+    [InlineData(new[] { 12, 12.6, 12.8, 12.6, 12 }, 0.01)]
+    [InlineData(new[] { 12, 12.15, 12, 11.85, 12 }, 0.1)] // S-shaped: 0.40 off
+    [InlineData(new[] { 12, 12.15, 12, 11.85, 12 }, 0.01)] // 0.22 off
+    [InlineData(new[] { 12.0, 13, 12, 11, 12 }, 0.01)]
+    [InlineData(new[] { 12.0, 13, 12, 11, 12 }, 0.002)]
+    public void A_turned_spline_is_within_the_deflection_asked(double[] radii, double deflection)
+    {
+        var part = Turned(radii, out var side);
+        var meshed = Meshed(part.Shape, deflection);
+
+        Assert.Empty(meshed.Diagnostics);
+        double worst = meshed.Value.Faces.Where(f => f.Kind != SurfaceKind.Plane).Max(f => Furthest(f, p => side.Distance(p.X, p.Y, p.Z)));
+        Assert.InRange(worst, 0, deflection * 1.02);
+        AssertClosed(meshed.Value);
+        Assert.InRange(Volume(meshed.Value) / part.Volume, 0.985, 1.0001);
+    }
+
+    [Theory]
+    [InlineData(0.01)]
+    [InlineData(0.002)]
+    public void A_straight_turned_spline_a_cylinder_is_not_warned_of(double deflection)
+    {
+        // Its mesh, 0.005 off at 0.01, was said to be up to 0.034 off: the bound took the profile's speed along the axis for
+        // speed across it
+        var part = Turned([12, 12, 12, 12, 12], out _);
+        var meshed = Meshed(part.Shape, deflection);
+
+        Assert.Empty(meshed.Diagnostics);
+        Assert.InRange(meshed.Value.Faces.Where(f => f.Kind != SurfaceKind.Plane).Max(f => Furthest(f, p => Math.Abs(Math.Sqrt(p.X * p.X + p.Y * p.Y) - 12))), 0, deflection);
+    }
+
+    public static TheoryData<double, double, double> PartCones => new()
+    {
+        { 10, 0, 270 }, { 10, 0, 180 }, { 10, 0, 90 }, { 10, 0, 30 }, { 0, 10, 90 },
+    };
+
+    [Theory]
+    [MemberData(nameof(PartCones))]
+    public void A_part_cone_has_no_triangle_of_no_width_at_its_tip(double bottom, double top, double degrees)
+    {
+        // It had eight, their three corners on one straight side
+        var cone = new Cone(bottom, top, 20, Angle.FromDegrees(degrees));
+        var meshed = cone.Shape.Mesh(new MeshOptions { LinearDeflection = 0.01 });
+
+        Assert.Empty(meshed.Diagnostics);
+        var p = meshed.Value.ToPointArray();
+        Assert.All(meshed.Value.ToPointTriangleArray(), t =>
+        {
+            var (a, b, c) = (p[t.A], p[t.B], p[t.C]);
+            double longest = Math.Max(a.DistanceTo(b), Math.Max(b.DistanceTo(c), c.DistanceTo(a)));
+            Assert.True(new Vector3D(a, b).Cross(new Vector3D(a, c)).Magnitude / longest > 1e-6);
+        });
+        AssertClosed(meshed.Value);
+        Assert.InRange(Volume(meshed.Value) / cone.Volume, 0.99, 1.0);
+    }
+
+    // The solid with three edges drawn on its one face, internal to it, from one place, in one wire, at random
+    private static Shape WithInternalEdges(Shape solid, int seed)
+    {
+        var random = new Random(seed);
+        Face face = solid.Faces()[0];
+        var surface = Tool.Surface(face)!;
+        var builder = new BrepBuilder();
+        BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+        Point2D Inside() => new(u0 + (u1 - u0) * (0.1 + 0.8 * random.NextDouble()), v0 + (v1 - v0) * (0.1 + 0.8 * random.NextDouble()));
+        Vertex At(Point2D p)
+        {
+            Vertex vertex = new();
+            builder.MakeVertex(ref vertex, surface.Value(p.X, p.Y), 1e-7);
+            return vertex;
+        }
+
+        Point2D hub = Inside();
+        Vertex middle = At(hub);
+        Shape made = ((Shape)face).Oriented(Orientation.Forward).EmptyCopied();
+        Wire inner = new();
+        builder.MakeWire(ref inner);
+        foreach (Shape wire in ((Shape)face).TShape()!._shapes)
+            builder.Add(made, wire.MovedAsPlacement(((Shape)face).Placement));
+        for (int i = 0; i < 3; i++)
+        {
+            Point2D end = Inside();
+            Edge edge = new();
+            builder.MakeEdge(ref edge);
+            builder.UpdateEdge(edge, new LineCurve2D(hub, new Direction2D(end.X - hub.X, end.Y - hub.Y)), face, 1e-7);
+            builder.Add(edge, ((Shape)middle).Oriented(Orientation.Forward));
+            builder.Add(edge, ((Shape)At(end)).Oriented(Orientation.Reversed));
+            builder.Range(edge, 0, hub.DistanceTo(end));
+            BrepLibrary.BuildCurves3d((Shape)edge);
+            builder.Add(inner, ((Shape)edge).Oriented(Orientation.Internal));
+        }
+
+        builder.Add(made, inner);
+        return Solid.Create([Shell.Create([(Face)made.Oriented(((Shape)face).Orientation)])]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Internal_edges_on_a_sphere_or_a_torus_take_nothing_from_its_mesh(bool torus)
+    {
+        // The three edges' outline was taken as a hole: a third to a half of the volume went, with only the deflection's warning
+        Shape solid = torus ? new Torus(8, 3).Shape : new Sphere(5).Shape;
+        double volume = torus ? 2 * Math.PI * Math.PI * 8 * 9 : 4.0 / 3 * Math.PI * 125;
+        for (int seed = 0; seed < 20; seed++)
+        {
+            var meshed = Meshed(WithInternalEdges(solid, seed), 0.05, 17);
+            Assert.True(meshed.IsSuccess);
+            Assert.InRange(Volume(meshed.Value) / volume, 0.97, 1.0);
+            Assert.Empty(meshed.Diagnostics);
+            AssertClosed(meshed.Value);
+        }
+    }
+}

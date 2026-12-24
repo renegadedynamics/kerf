@@ -70,6 +70,7 @@ internal static class Deflection
                 ? parameters.Deflection
                 : ComputeAbsoluteDeflection(dEdge.GetEdge(), parameters.Deflection, maxShapeSize);
 
+        dEdge.AskedDeflection = linDeflection;
         Edge edge = dEdge.GetEdge();
 
         Exploration.Vertices(edge, out Vertex firstVertex, out Vertex lastVertex);
@@ -95,19 +96,26 @@ internal static class Deflection
     public static void ComputeDeflection(WireModel dWire, in ToolParameters parameters)
     {
         double wireDeflection = 0.0;
+        double asked = 0.0;
         if (dWire.EdgesNb() > 0)
         {
             for (int edgeIt = 0; edgeIt < dWire.EdgesNb(); ++edgeIt)
             {
-                wireDeflection += dWire.GetEdge(edgeIt).GetDeflection();
+                EdgeModel dEdge = dWire.GetEdge(edgeIt);
+                wireDeflection += dEdge.GetDeflection();
+                asked += dEdge.AskedDeflection > 0 ? Math.Min(dEdge.AskedDeflection, dEdge.GetDeflection()) : dEdge.GetDeflection();
             }
 
             wireDeflection /= dWire.EdgesNb();
+            asked /= dWire.EdgesNb();
         }
         else
         {
             wireDeflection = parameters.Deflection;
+            asked = wireDeflection;
         }
+
+        dWire.AskedDeflection = asked;
 
         dWire.SetDeflection(wireDeflection);
     }
@@ -126,16 +134,20 @@ internal static class Deflection
         }
 
         double faceDeflection = 0.0;
+        double asked = 0.0;
         if (!parameters.ForceFaceDeflection)
         {
             if (dFace.WiresNb() > 0)
             {
                 for (int wireIt = 0; wireIt < dFace.WiresNb(); ++wireIt)
                 {
-                    faceDeflection += dFace.GetWire(wireIt).GetDeflection();
+                    WireModel dWire = dFace.GetWire(wireIt);
+                    faceDeflection += dWire.GetDeflection();
+                    asked += dWire.AskedDeflection > 0 ? dWire.AskedDeflection : dWire.GetDeflection();
                 }
 
                 faceDeflection /= dFace.WiresNb();
+                asked /= dFace.WiresNb();
             }
 
             faceDeflection = Max(2.0 * ShapeTool.MaxFaceTolerance(dFace.GetFace()), faceDeflection);
@@ -143,6 +155,17 @@ internal static class Deflection
         faceDeflection = Max(deflection, faceDeflection);
 
         dFace.SetDeflection(faceDeflection);
+        dFace.AskedDeflection = Max(deflection, asked);
+    }
+
+    /// <summary>
+    /// Kerf: the largest distance the options allow the mesh of the face from its surface, whatever tolerances its edges
+    /// have (decision 84401): what the mesh is measured against, as <see cref="SurfaceLimit"/> but not raised by them.
+    /// </summary>
+    public static double AskedLimit(FaceModel dFace, in ToolParameters parameters)
+    {
+        double asked = dFace.AskedDeflection > 0 ? Math.Min(dFace.AskedDeflection, dFace.GetDeflection()) : dFace.GetDeflection();
+        return parameters.Relative ? asked : Max(parameters.Deflection, asked);
     }
 
     /// <summary>

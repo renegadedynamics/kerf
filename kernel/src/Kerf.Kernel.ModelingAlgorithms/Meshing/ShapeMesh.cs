@@ -284,8 +284,8 @@ public sealed class ShapeMesh
     internal int UnprovenFaces { get; set; }
 
     /// <summary>
-    /// Kerf (decision 2798): the largest deflection a face's mesh was kept to, by the mesher's measure (the deflection asked,
-    /// or a face's own where its edges' tolerances raise it); infinite where a face's mesh wasn't measured.
+    /// Kerf (decision 2798): the deflection every face's mesh is within, by the mesher's measure: the one asked, or the bound
+    /// on the face furthest past it (decision 84401); infinite where a face's mesh wasn't measured.
     /// </summary>
     internal double KeptDeflection { get; set; }
 

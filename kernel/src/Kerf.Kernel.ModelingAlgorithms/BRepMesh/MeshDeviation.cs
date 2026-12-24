@@ -61,32 +61,22 @@ internal static class MeshDeviation
     /// The mesh's measure against the surface: the furthest its triangles can be from it, as above, and the furthest of
     /// their points footed on it, in the surface's coordinates (the nodes' before they're stored in the face).
     /// </summary>
-    public static MeshMeasure Of(FaceSurfaceAdaptor surface, Triangulation triangulation, double limit)
+    public static MeshMeasure Of(FaceSurfaceAdaptor surface, Triangulation triangulation, double limit) => Of(surface, triangulation, limit, out _);
+
+    /// <summary>
+    /// <see cref="Of(FaceSurfaceAdaptor, Triangulation, double)"/>, with the triangles, by their numbers from 1, whose first,
+    /// cheap bound was past the limit: every other is within it, and of these some may be.
+    /// </summary>
+    public static MeshMeasure Of(FaceSurfaceAdaptor surface, Triangulation triangulation, double limit, out List<int> suspects)
     {
+        suspects = [];
         var figures = new Figures { Proven = true, Candidates = [], Budget = PointsEach * (long)triangulation.TriangleCount };
         if (triangulation.TriangleCount == 0 || !triangulation.HasUVNodes)
         {
             return new MeshMeasure(0.0, limit, 0.0, 0.0, true, FootKind.Exact);
         }
 
-        SurfaceKind kind = surface.GetType();
-        Bound bound = kind switch
-        {
-            SurfaceKind.Plane => Bound.Plane(surface.Plane()),
-            SurfaceKind.Cylinder => Bound.Cylinder(surface.Cylinder()),
-            SurfaceKind.Sphere => Bound.Sphere(surface.Sphere()),
-            SurfaceKind.Cone => Bound.Cone(surface.Cone()),
-            _ => default,
-        };
-        // The second derivatives' bounds on a torus, in closed form (|S_uu| ≤ R + r, |S_vv| = r, |S_uv| ≤ r); on a B-spline,
-        // a Bézier, or an extrusion or revolution of one, from the poles (decision 2869); elsewhere sampled, each node's once
-        Curvatures? torus = kind == SurfaceKind.Torus
-            ? new Curvatures(surface.Torus().MajorRadius + surface.Torus().MinorRadius, surface.Torus().MinorRadius, surface.Torus().MinorRadius)
-            : null;
-        Torus3D? feet = kind == SurfaceKind.Torus ? surface.Torus() : null;
-        PoleBounds? poles = kind is SurfaceKind.BSplineSurface or SurfaceKind.BezierSurface or SurfaceKind.SurfaceOfExtrusion or SurfaceKind.SurfaceOfRevolution
-            ? PoleBounds.Of(surface.Face())
-            : null;
+        (Bound bound, Curvatures? torus, Torus3D? feet, PoleBounds? poles) = Means(surface);
         Curvatures[]? nodeCurvature = null;
         List<(int T, double First, Curvatures Curvature, bool Tight)>? pending = null;
 
@@ -114,6 +104,11 @@ internal static class MeshDeviation
             {
                 figures.Bound = Math.Max(figures.Bound, exact);
                 figures.Footed = Math.Max(figures.Footed, distance);
+                if (exact > limit)
+                {
+                    suspects.Add(t);
+                }
+
                 continue;
             }
 
@@ -157,6 +152,7 @@ internal static class MeshDeviation
             else
             {
                 (pending ??= []).Add((t, first, curvature, tight));
+                suspects.Add(t);
             }
         }
 
@@ -206,6 +202,133 @@ internal static class MeshDeviation
         }
 
         return new MeshMeasure(figures.Bound, limit, figures.Footed, figures.Unfooted, figures.Proven, feetKind);
+    }
+
+    // What a surface's triangles are measured with: its closed form, or its second derivatives' bounds on a torus, in closed
+    // form (|S_uu| ≤ R + r, |S_vv| = r, |S_uv| ≤ r); on a B-spline, a Bézier, or an extrusion or revolution of one, from the
+    // poles (decision 2869); elsewhere sampled, each node's once
+    private static (Bound Bound, Curvatures? Torus, Torus3D? Feet, PoleBounds? Poles) Means(FaceSurfaceAdaptor surface)
+    {
+        SurfaceKind kind = surface.GetType();
+        Bound bound = kind switch
+        {
+            SurfaceKind.Plane => Bound.Plane(surface.Plane()),
+            SurfaceKind.Cylinder => Bound.Cylinder(surface.Cylinder()),
+            SurfaceKind.Sphere => Bound.Sphere(surface.Sphere()),
+            SurfaceKind.Cone => Bound.Cone(surface.Cone()),
+            _ => default,
+        };
+        Curvatures? torus = kind == SurfaceKind.Torus
+            ? new Curvatures(surface.Torus().MajorRadius + surface.Torus().MinorRadius, surface.Torus().MinorRadius, surface.Torus().MinorRadius)
+            : null;
+        Torus3D? feet = kind == SurfaceKind.Torus ? surface.Torus() : null;
+        PoleBounds? poles = kind is SurfaceKind.BSplineSurface or SurfaceKind.BezierSurface or SurfaceKind.SurfaceOfExtrusion or SurfaceKind.SurfaceOfRevolution
+            ? PoleBounds.Of(surface.Face())
+            : null;
+        return (bound, torus, feet, poles);
+    }
+
+    /// <summary>
+    /// Kerf (decision 84402): one triangle at a time measured as <see cref="Of(FaceSurfaceAdaptor, Triangulation, double)"/> measures a mesh's, for
+    /// <see cref="MeshRefinement"/>, which splits those that aren't within a limit.
+    /// </summary>
+    internal sealed class Checker
+    {
+        private readonly FaceSurfaceAdaptor _surface;
+        private readonly Bound _bound;
+        private readonly Curvatures? _torus;
+        private readonly Torus3D? _feet;
+        private readonly PoleBounds? _poles;
+
+        public Checker(FaceSurfaceAdaptor surface)
+        {
+            _surface = surface;
+            (_bound, _torus, _feet, _poles) = Means(surface);
+        }
+
+        /// <summary>
+        /// Whether a point of the triangle, divided at most 8 by 8, is further than the limit from the surface, or is near
+        /// enough to it (a tenth) that its bound past the limit may be so. A triangle only the bound can't confirm, its points
+        /// well within, isn't said to stray: on a surface whose derivatives run high on a short span no split would settle it.
+        /// </summary>
+        public bool Strays(ReadOnlySpan<Point3D> corners, ReadOnlySpan<Point2D> parameters, double limit)
+        {
+            if (corners[0].DistanceSquaredTo(corners[1]) <= Coincident * Coincident || corners[1].DistanceSquaredTo(corners[2]) <= Coincident * Coincident
+                || corners[2].DistanceSquaredTo(corners[0]) <= Coincident * Coincident)
+            {
+                return false;
+            }
+
+            if (_bound.Kind != BoundKind.None && _bound.Of(corners, out double distance) is double exact)
+            {
+                return exact > limit && distance > Near * limit;
+            }
+
+            Curvatures curvature;
+            if (_torus is { } closedForm)
+            {
+                curvature = closedForm;
+            }
+            else if (_poles is not null && FromPoles(_poles, parameters, whole: true) is { } proved)
+            {
+                curvature = proved;
+            }
+            else
+            {
+                var middle = new Point2D((parameters[0].X + parameters[1].X + parameters[2].X) / 3, (parameters[0].Y + parameters[1].Y + parameters[2].Y) / 3);
+                curvature = Curvature(_surface, middle);
+                for (int k = 0; k < 3; k++)
+                {
+                    curvature = curvature.Max(Curvature(_surface, parameters[k]));
+                }
+
+                curvature = curvature.Doubled();
+            }
+
+            double furthest = 0.0;
+            bool tight = _poles is null;
+            for (int division = 0; division < Divisions.Length - 1; division++)
+            {
+                var figures = new Figures { Proven = true, Budget = long.MaxValue };
+                if (Subdivided(_surface, _feet, _poles, corners, parameters, limit, ref curvature, ref tight, division, division, ref figures) <= limit)
+                {
+                    return false;
+                }
+
+                // A point of it is further than the limit: no finer division brings its bound within
+                furthest = Math.Max(furthest, figures.Footed);
+                if (furthest > limit)
+                {
+                    return true;
+                }
+            }
+
+            return furthest > Near * limit;
+        }
+
+        private const double Near = 0.9;
+
+        /// <summary>The furthest of a link's three inner quarter points from the surface near it.</summary>
+        public double LinkDeviation(in Point3D p, in Point2D at, in Point3D q, in Point2D to)
+        {
+            double furthest = 0.0;
+            for (int k = 1; k <= 3; k++)
+            {
+                double w = k / 4.0;
+                var point = new Point3D(p.X + w * (q.X - p.X), p.Y + w * (q.Y - p.Y), p.Z + w * (q.Z - p.Z));
+                furthest = Math.Max(furthest, Distance(point, new Point2D(at.X + w * (to.X - at.X), at.Y + w * (to.Y - at.Y))));
+            }
+
+            return furthest;
+        }
+
+        /// <summary>The point's distance from its foot on the surface near the parameters, or at most from the point there.</summary>
+        public double Distance(in Point3D point, in Point2D near)
+        {
+            double u = near.X, v = near.Y;
+            return _feet is { } torus ? TorusFoot(torus, point, ref u, ref v, out _)
+                : Projected(_surface, point, ref u, ref v, point.DistanceTo(_surface.Value(u, v)), 16, out _);
+        }
     }
 
     // The face's figures so far
@@ -971,7 +1094,14 @@ internal static class MeshDeviation
 /// <param name="Unfooted">The furthest point of the mesh whose foot wasn't found, from the point of the surface it reached: at most its distance.</param>
 /// <param name="Proven">Whether the bound is proven: false where the surface's second derivatives were sampled, as on an offset surface.</param>
 /// <param name="Kind">What <paramref name="Footed"/> is: the surface's distance itself, at least it, or a foot's only.</param>
-internal readonly record struct MeshMeasure(double Bound, double Limit, double Footed, double Unfooted, bool Proven, FootKind Kind);
+internal readonly record struct MeshMeasure(double Bound, double Limit, double Footed, double Unfooted, bool Proven, FootKind Kind)
+{
+    /// <summary>The furthest a node of the face's edges is from the surface: the mesh shares it with the face beside (decision 84401).</summary>
+    public double Edges { get; init; }
+
+    /// <summary>Whether a point of the mesh was measured further than the limit, not only its bound.</summary>
+    public bool Strays => Footed > Limit || Unfooted > Limit;
+}
 
 /// <summary>Kerf: what a mesh's furthest point measured is (<see cref="MeshMeasure"/>).</summary>
 internal enum FootKind

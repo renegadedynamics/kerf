@@ -1,0 +1,485 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using Kerf.Engine.Topology.Adaptors;
+using Kerf.Geometry;
+
+namespace Kerf.Engine.Meshing;
+
+/// <summary>
+/// Kerf: a face's mesh that strays from its surface further than the deflection asked, brought within it by splitting the
+/// triangles that stray (decision 84402).
+/// </summary>
+/// <remarks>
+/// <para>
+/// OCCT's control puts nodes in the triangles that stray and has Delaunay's algorithm join them again, in the face's
+/// parameters scaled, for eleven passes. Joined that way a node put in one long triangle makes another beside it: on a
+/// turned spline, straight or nearly so one way and round the other, the passes put 16 or 200 nodes each and the furthest
+/// triangle stayed as far off at the eleventh as at the first. Here nothing is joined again. A link inside the face is split
+/// at its middle in the parameters, and the triangles on its two sides with it, so each piece covers half of what its
+/// triangle did in the parameters, and its distance from a smooth surface falls with the square of that.
+/// </para>
+/// <para>
+/// Links of the face's edges are never split, and their nodes never moved, so the mesh stays closed with the faces beside
+/// it, and each triangle keeps its winding in the parameters. A triangle on such a link comes down to the link's own
+/// distance from the surface. Nodes the mesh had keep their numbers, as the edges' polygons name them.
+/// </para>
+/// </remarks>
+internal sealed class MeshRefinement
+{
+    private readonly FaceSurfaceAdaptor _surface;
+    private readonly MeshDeviation.Checker _checker;
+    private readonly double _limit;
+    private readonly double _minSize;
+    private readonly long _most;
+    private readonly List<Point3D> _points = [];
+    private readonly List<Point2D> _parameters = [];
+    // How far each node is from the surface at its parameters: an edge's node, by the edge's tolerance; one made here, 0
+    private readonly List<double> _gaps = [];
+    private readonly List<(int A, int B, int C)> _triangles = [];
+    // The triangles each link has beside it: -1 for none
+    private readonly Dictionary<(int, int), (int First, int Second)> _links = [];
+    private readonly HashSet<(int, int)> _fixed;
+    private readonly Dictionary<(int, int), double> _edgeDeviations = [];
+
+    private MeshRefinement(FaceSurfaceAdaptor surface, Triangulation mesh, HashSet<(int, int)> edgeLinks, double limit, double minSize, long most)
+    {
+        (_surface, _fixed, _limit, _minSize, _most) = (surface, edgeLinks, limit, minSize, most);
+        _checker = new MeshDeviation.Checker(surface);
+        for (int i = 1; i <= mesh.NodeCount; i++)
+        {
+            _points.Add(mesh.Node(i));
+            _parameters.Add(mesh.UVNode(i));
+            _gaps.Add(0.0);
+        }
+
+        foreach ((int a, int b) in edgeLinks)
+        {
+            _gaps[a] = Gap(a);
+            _gaps[b] = Gap(b);
+        }
+
+        for (int t = 1; t <= mesh.TriangleCount; t++)
+        {
+            mesh.Triangle(t).Get(out int a, out int b, out int c);
+            _triangles.Add((a - 1, b - 1, c - 1));
+            Join(a - 1, b - 1, t - 1);
+            Join(b - 1, c - 1, t - 1);
+            Join(c - 1, a - 1, t - 1);
+        }
+    }
+
+    /// <summary>
+    /// The mesh with its straying triangles split until each is within <paramref name="limit"/>, or can't be
+    /// split further: a link shorter than twice <paramref name="minSize"/> isn't, nor the mesh past <paramref name="most"/>
+    /// triangles. Null where nothing was split. <paramref name="suspects"/> are the triangles, by their numbers from 1, that may
+    /// not be within the limit. <paramref name="edgeLinks"/> are the links of the face's edges, each by its
+    /// nodes counted from 0, the lesser first.
+    /// </summary>
+    public static Triangulation? Refined(FaceSurfaceAdaptor surface, Triangulation mesh, HashSet<(int, int)> edgeLinks, List<int> suspects, double limit, double minSize, long most)
+    {
+        var refinement = new MeshRefinement(surface, mesh, edgeLinks, limit, minSize, most);
+        return refinement.Split(suspects) ? refinement.Made() : null;
+    }
+
+    /// <summary>
+    /// The mesh of a face with a tip (an edge of no length, as a cone's) with each triangle that has the tip for a corner and
+    /// no width, its three corners in line, taken out: the link along it and the one beside it are changed over, so the
+    /// triangle beside is divided where the thin one's middle corner lay on its side (decision 84404). The triangles cover the
+    /// same ground, on the same nodes. Null where there is none.
+    /// </summary>
+    public static Triangulation? Widened(FaceSurfaceAdaptor surface, Triangulation mesh, HashSet<(int, int)> edgeLinks)
+    {
+        var refinement = new MeshRefinement(surface, mesh, edgeLinks, 0.0, 0.0, 0);
+        return refinement.Widen() ? refinement.Made() : null;
+    }
+
+    private bool Widen()
+    {
+        var tips = new HashSet<int>();
+        foreach ((int a, int b) in _fixed)
+        {
+            if (_points[a].DistanceTo(_points[b]) <= Flat)
+            {
+                tips.Add(a);
+                tips.Add(b);
+            }
+        }
+
+        var thin = new List<int>();
+        for (int t = 0; t < _triangles.Count; t++)
+        {
+            (int a, int b, int c) = _triangles[t];
+            if ((tips.Contains(a) || tips.Contains(b) || tips.Contains(c)) && IsThin(a, b, c))
+            {
+                thin.Add(t);
+            }
+        }
+
+        // One beside another thin one waits until that one is wide: each round takes at least one, or is the last
+        bool any = false;
+        for (bool changed = true; changed && thin.Count > 0;)
+        {
+            changed = thin.RemoveAll(ChangeOver) > 0;
+            any |= changed;
+        }
+
+        return any;
+    }
+
+    // How near a line, or each other, corners are taken as in line, or as one point
+    private const double Flat = 1e-9;
+
+    private bool IsThin(int a, int b, int c)
+    {
+        Point3D p = _points[a], q = _points[b], r = _points[c];
+        double pq = p.DistanceTo(q), qr = q.DistanceTo(r), rp = r.DistanceTo(p);
+        return Math.Min(pq, Math.Min(qr, rp)) > Flat
+               && new Vector3D(p, q).Cross(new Vector3D(p, r)).Magnitude <= Flat * Math.Max(pq, Math.Max(qr, rp));
+    }
+
+    // Changes a thin triangle's longest side for the link from its middle corner to the far corner of the triangle beside
+    private bool ChangeOver(int t)
+    {
+        (int a, int b, int c) = _triangles[t];
+        double ab = _points[a].DistanceTo(_points[b]), bc = _points[b].DistanceTo(_points[c]), ca = _points[c].DistanceTo(_points[a]);
+        // Turned so that the longest side is from a to b
+        (a, b, c) = bc > ab && bc >= ca ? (b, c, a) : ca > ab && ca > bc ? (c, a, b) : (a, b, c);
+        (int, int) key = Key(a, b);
+        (int first, int second) = _links[key];
+        if (_fixed.Contains(key) || second < 0)
+        {
+            return false;
+        }
+
+        int beside = first == t ? second : first;
+        (int p, int q, int r) = _triangles[beside];
+        int far = p != a && p != b ? p : q != a && q != b ? q : r;
+        // The two made, (a, far, c) and (far, b, c), wind in the parameters as the two they replace
+        double side = Turn(a, b, c);
+        if (_links.ContainsKey(Key(c, far)) || IsThin(a, far, c) || IsThin(far, b, c) || !(Turn(a, far, c) * side > 0) || !(Turn(far, b, c) * side > 0))
+        {
+            return false;
+        }
+
+        _triangles[t] = (a, far, c);
+        _triangles[beside] = (far, b, c);
+        _links.Remove(key);
+        Replace(b, c, t, beside);
+        Replace(a, far, beside, t);
+        Join(c, far, t);
+        Join(c, far, beside);
+        return true;
+    }
+
+    private double Turn(int a, int b, int c)
+    {
+        Point2D p = _parameters[a], q = _parameters[b], r = _parameters[c];
+        return (q.X - p.X) * (r.Y - p.Y) - (q.Y - p.Y) * (r.X - p.X);
+    }
+
+    private double Gap(int node)
+    {
+        Point2D at = _parameters[node];
+        return _points[node].DistanceTo(_surface.Value(at.X, at.Y));
+    }
+
+    private static (int, int) Key(int a, int b) => a < b ? (a, b) : (b, a);
+
+    private void Join(int a, int b, int triangle)
+    {
+        (int, int) key = Key(a, b);
+        if (!_links.TryGetValue(key, out (int First, int Second) beside))
+        {
+            _links[key] = (triangle, -1);
+        }
+        else if (beside.Second < 0)
+        {
+            _links[key] = (beside.First, triangle);
+        }
+        else
+        {
+            // A link of three triangles is no link of a surface's mesh: left as it is
+            _fixed.Add(key);
+        }
+    }
+
+    private void Replace(int a, int b, int from, int to)
+    {
+        (int, int) key = Key(a, b);
+        (int first, int second) = _links[key];
+        _links[key] = first == from ? (to, second) : second == from ? (first, to) : (first, second);
+    }
+
+    // The triangles in turn, those made put after the rest, so the mesh is split evenly and the same way each time
+    private bool Split(List<int> suspects)
+    {
+        var waiting = new Queue<int>(suspects.Select(t => t - 1));
+        bool split = false;
+        for (int count = 0; waiting.TryDequeue(out int t); count++)
+        {
+            if ((count & 63) == 0)
+            {
+                Cancellation.ThrowIfRequested();
+            }
+
+            if (Within(t))
+            {
+                continue;
+            }
+
+            if (_triangles.Count + 2 > _most)
+            {
+                break;
+            }
+
+            split |= SplitLink(t, waiting) || SplitInside(t, waiting);
+        }
+
+        return split;
+    }
+
+    private bool Within(int t)
+    {
+        (int a, int b, int c) = _triangles[t];
+        Span<Point3D> corners = [_points[a], _points[b], _points[c]];
+        Span<Point2D> parameters = [_parameters[a], _parameters[b], _parameters[c]];
+        if (!_checker.Strays(corners, parameters, _limit))
+        {
+            return true;
+        }
+
+        // So does a side of it that is the face's edge's, from which it comes no nearer than that side is
+        double edge = Math.Max(EdgeDeviation(a, b), Math.Max(EdgeDeviation(b, c), EdgeDeviation(c, a)));
+        if (edge > 0.9 * _limit && !_checker.Strays(corners, parameters, Math.Max(_limit, 1.05 * edge)))
+        {
+            return true;
+        }
+
+        // An edge's node off the surface holds the triangle off it whatever its size. The triangle is as near as it can be
+        // where, with its corners on the surface, it is within what the limit leaves beside that, or half the limit
+        double gap = Math.Max(_gaps[a], Math.Max(_gaps[b], _gaps[c]));
+        if (!(gap > 0.01 * _limit))
+        {
+            return false;
+        }
+
+        for (int k = 0; k < 3; k++)
+        {
+            corners[k] = _surface.Value(parameters[k].X, parameters[k].Y);
+        }
+
+        return !_checker.Strays(corners, parameters, Math.Max(_limit - gap, 0.5 * _limit));
+    }
+
+    // How far a link is from the surface where it is the face's edges', which aren't split; 0 for another
+    private double EdgeDeviation(int a, int b)
+    {
+        (int, int) key = Key(a, b);
+        if (!_fixed.Contains(key))
+        {
+            return 0.0;
+        }
+
+        if (!_edgeDeviations.TryGetValue(key, out double far))
+        {
+            _edgeDeviations[key] = far = Math.Max(_checker.LinkDeviation(_points[a], _parameters[a], _points[b], _parameters[b]), Math.Max(_gaps[a], _gaps[b]));
+        }
+
+        return far;
+    }
+
+    // Splits the triangle's link that strays the furthest, or its longest where what strays is inside it
+    private bool SplitLink(int t, Queue<int> waiting)
+    {
+        (int a, int b, int c) = _triangles[t];
+        Span<(int P, int Q)> sides = [(a, b), (b, c), (c, a)];
+        int furthest = -1, longest = -1, split = 0;
+        double most = 0.25 * _limit, length = 0.0;
+        for (int k = 0; k < 3; k++)
+        {
+            (int p, int q) = sides[k];
+            if (!CanSplit(p, q))
+            {
+                continue;
+            }
+
+            split++;
+            double far = _checker.LinkDeviation(_points[p], _parameters[p], _points[q], _parameters[q]);
+            if (far > most)
+            {
+                (furthest, most) = (k, far);
+            }
+
+            double size = _points[p].DistanceTo(_points[q]);
+            if (size > length)
+            {
+                (longest, length) = (k, size);
+            }
+        }
+
+        if (split == 0)
+        {
+            return false;
+        }
+
+        int chosen = furthest >= 0 ? furthest : longest;
+        Point2D at = Middle(sides[chosen].P, sides[chosen].Q);
+        if (TurnsOver(sides[chosen], at))
+        {
+            if (longest == chosen || TurnsOver(sides[longest], at = Middle(sides[longest].P, sides[longest].Q)))
+            {
+                return false;
+            }
+
+            chosen = longest;
+        }
+
+        (int from, int to) = sides[chosen];
+        (int first, int second) = _links[Key(from, to)];
+        int middle = Add(at);
+        _links.Remove(Key(from, to));
+        Halve(first, from, to, middle, waiting);
+        Halve(second, from, to, middle, waiting);
+        return true;
+    }
+
+    private Point2D Middle(int a, int b) =>
+        new(0.5 * (_parameters[a].X + _parameters[b].X), 0.5 * (_parameters[a].Y + _parameters[b].Y));
+
+    // Whether halving the two triangles at a link would turn one of the halves over against the surface, neither being so yet:
+    // beside an edge whose nodes are off the surface, a node on it may lie past the edge
+    private bool TurnsOver((int A, int B) link, in Point2D at)
+    {
+        (int first, int second) = _links[Key(link.A, link.B)];
+        Point3D point = _surface.Value(at.X, at.Y);
+        foreach (int t in (ReadOnlySpan<int>)[first, second])
+        {
+            (int a, int b, int c) = _triangles[t];
+            while (Key(a, b) != Key(link.A, link.B))
+            {
+                (a, b, c) = (b, c, a);
+            }
+
+            Point3D p = _points[a], q = _points[b], r = _points[c];
+            Point2D pAt = _parameters[a], qAt = _parameters[b], rAt = _parameters[c];
+            if ((IsOver(p, point, r, pAt, at, rAt) || IsOver(point, q, r, at, qAt, rAt)) && !IsOver(p, q, r, pAt, qAt, rAt))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Whether a triangle faces against the surface's normal at its middle, as it winds in the parameters
+    private bool IsOver(in Point3D p, in Point3D q, in Point3D r, in Point2D pAt, in Point2D qAt, in Point2D rAt)
+    {
+        _surface.D1((pAt.X + qAt.X + rAt.X) / 3, (pAt.Y + qAt.Y + rAt.Y) / 3, out _, out Vector3D alongU, out Vector3D alongV);
+        double turn = (qAt.X - pAt.X) * (rAt.Y - pAt.Y) - (qAt.Y - pAt.Y) * (rAt.X - pAt.X);
+        return new Vector3D(p, q).Cross(new Vector3D(p, r)).Dot(alongU.Cross(alongV)) * turn < 0;
+    }
+
+    // Whether the link is inside the face, and its halves no shorter than the least size, nor than an edge's node at its end
+    // is off the surface, beside which a shorter triangle could turn over
+    private bool CanSplit(int a, int b)
+    {
+        (int, int) key = Key(a, b);
+        if (_fixed.Contains(key) || _links[key].Second < 0)
+        {
+            return false;
+        }
+
+        Point2D at = Middle(a, b);
+        Point3D point = _surface.Value(at.X, at.Y);
+        return point.DistanceTo(_points[a]) >= Math.Max(_minSize, 2 * _gaps[a]) && point.DistanceTo(_points[b]) >= Math.Max(_minSize, 2 * _gaps[b]);
+    }
+
+    private int Add(Point2D at)
+    {
+        _parameters.Add(at);
+        _points.Add(_surface.Value(at.X, at.Y));
+        _gaps.Add(0.0);
+        return _points.Count - 1;
+    }
+
+    // The triangle halved from the middle of its link between p and q to its other corner
+    private void Halve(int t, int p, int q, int middle, Queue<int> waiting)
+    {
+        (int a, int b, int c) = _triangles[t];
+        // Turned so that the link is its first side, in its own direction
+        while (!((a == p && b == q) || (a == q && b == p)))
+        {
+            (a, b, c) = (b, c, a);
+        }
+
+        int made = _triangles.Count;
+        _triangles[t] = (a, middle, c);
+        _triangles.Add((middle, b, c));
+        Replace(b, c, t, made);
+        Join(a, middle, t);
+        Join(middle, b, made);
+        Join(middle, c, t);
+        Join(middle, c, made);
+        waiting.Enqueue(t);
+        waiting.Enqueue(made);
+    }
+
+    // A triangle with no link to split, as one whose three sides are the face's edges, divided about its middle
+    private bool SplitInside(int t, Queue<int> waiting)
+    {
+        (int a, int b, int c) = _triangles[t];
+        var at = new Point2D((_parameters[a].X + _parameters[b].X + _parameters[c].X) / 3, (_parameters[a].Y + _parameters[b].Y + _parameters[c].Y) / 3);
+        Point3D point = _surface.Value(at.X, at.Y);
+        foreach (int corner in (ReadOnlySpan<int>)[a, b, c])
+        {
+            if (point.DistanceTo(_points[corner]) < Math.Max(_minSize, 2 * _gaps[corner]))
+            {
+                return false;
+            }
+        }
+
+        if (!_fixed.Contains(Key(a, b)) || !_fixed.Contains(Key(b, c)) || !_fixed.Contains(Key(c, a)))
+        {
+            // A link inside the face too short to split: so is the triangle
+            return false;
+        }
+
+        int middle = Add(at), second = _triangles.Count, third = second + 1;
+        _triangles[t] = (a, b, middle);
+        _triangles.Add((b, c, middle));
+        _triangles.Add((c, a, middle));
+        Replace(b, c, t, second);
+        Replace(c, a, t, third);
+        Join(a, middle, t);
+        Join(a, middle, third);
+        Join(b, middle, t);
+        Join(b, middle, second);
+        Join(c, middle, second);
+        Join(c, middle, third);
+        waiting.Enqueue(t);
+        waiting.Enqueue(second);
+        waiting.Enqueue(third);
+        return true;
+    }
+
+    private Triangulation Made()
+    {
+        Triangulation mesh = new();
+        mesh.ResizeTriangles(_triangles.Count, false);
+        for (int t = 0; t < _triangles.Count; t++)
+        {
+            (int a, int b, int c) = _triangles[t];
+            mesh.SetTriangle(t + 1, new Triangle1(a + 1, b + 1, c + 1));
+        }
+
+        mesh.ResizeNodes(_points.Count, false);
+        mesh.AddUVNodes();
+        for (int i = 0; i < _points.Count; i++)
+        {
+            mesh.SetNode(i + 1, _points[i]);
+            mesh.SetUVNode(i + 1, _parameters[i]);
+        }
+
+        return mesh;
+    }
+}
