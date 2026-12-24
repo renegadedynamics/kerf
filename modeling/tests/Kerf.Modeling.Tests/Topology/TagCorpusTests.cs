@@ -50,8 +50,10 @@ public class TagCorpusTests(ITestOutputHelper output)
     [InlineData(2002)]
     [InlineData(2031)]
     [InlineData(2075)]
+    [InlineData(2080)]
     [InlineData(2111)]
     [InlineData(2145)]
+    [InlineData(3150)]
     public void Seeds_that_once_misled_a_tag_no_longer_do(int seed) =>
         Assert.Empty(Steps(new Random(seed)).SelectMany(step => TagReferee.Faults(step.Given, step.Made, step.Moves).Select(f => $"{step.Name}: {f}")));
 

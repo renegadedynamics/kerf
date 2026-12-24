@@ -499,7 +499,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         copy.FileUnits = [];
         // A transformed copy's tags go by its structure (WithTagsCopiedFrom), so they stay as they are until then
         if (!copies && _tags is { } tags)
-            copy._tags = TagTable.Carried([new(before._shape, tags, true)], copy._shape, record, "Clean", TagTrust.Sure);
+            copy._tags = Carried([new(before._shape, tags, true)], copy._shape, record, "Clean", TagTrust.Sure, null);
         return copy;
     }
 

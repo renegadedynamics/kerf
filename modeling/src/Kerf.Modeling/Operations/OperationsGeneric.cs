@@ -1269,10 +1269,12 @@ public static partial class Operations
         if (Failures.Foreign(objectList.SelectMany(o => o.Faces()).Select(f => (Shape)f), openingList, "face", "to leave open") is { } foreign)
             throw foreign;
         var newSolids = new List<Shape>();
+        bool allOpened = openingList.Count > 0;
         foreach (var solid in solids)
         {
             var solidFaces = solid.Faces();
             var openingsInThisSolid = openingList.Where(f => solidFaces.Contains(f, ShapeComparer<Face>.Same)).ToList();
+            allOpened &= openingsInThisSolid.Count > 0;
             newSolids.Add(solid.Offset3D(openingsInThisSolid, amount, options.Tolerance, kind));
         }
 
@@ -1296,8 +1298,9 @@ public static partial class Operations
         // geometry (decision 2758)
         var (shellRecord, madeFromGone) = Outwards(record, openingList, amount);
         return OfInputDimension(objectList, made).MadeBy(shellRecord, CreditRule.Carry, openingList.Count > 0 ? "Shell" : "Offset", madeFromGone,
-            // A solid's offset ties some faces, edges and vertices to one that isn't theirs, so nothing is told of it (decision 77002)
-            openingList.Count > 0 ? TagTrust.Moves | TagTrust.FacesOnly : TagTrust.Nothing, partial);
+            // A solid's offset ties some faces, edges and vertices to one that isn't theirs, so nothing is told of one, nor
+            // of a shell where another solid was offset closed (decision 77002)
+            allOpened ? TagTrust.Moves | TagTrust.FacesOnly : TagTrust.Nothing, partial);
     }
 
     // A shell's record as the owner ruled (decision 2758): grown outwards, each opening's rim, or band round a side opening,

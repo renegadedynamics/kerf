@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling;
 
@@ -33,8 +34,7 @@ internal enum TagTrust
 
     /// <summary>
     /// A solid's fillet or chamfer: its record may give every face along a run of edges to the first of them, so where one
-    /// edge made several faces and one beside it that is gone made none, or the two run on into each other and it made one,
-    /// neither's are told. And it may leave out a piece of an
+    /// edge made faces and one beside it that is gone made none, neither's are told. And it may leave out a piece of an
     /// edge it cut, so the pieces are looked for as a partial record's are (until lane HIS's 74001).
     /// </summary>
     Runs = 16,
@@ -270,7 +270,19 @@ internal sealed partial class TagTable
         // The mark on the piece of its edge that holds its point, its fraction measured again there; on a copy, at its fraction
         Mark? Holding(Mark mark, List<Shape> images)
         {
-            var edges = images.Where(i => i.Type == ShapeKind.Edge).ToList();
+            try
+            {
+                return Held(mark, [.. images.Where(i => i.Type == ShapeKind.Edge)]);
+            }
+            catch (ResultFailureException)
+            {
+                // Couldn't be measured: not found
+                return null;
+            }
+        }
+
+        Mark? Held(Mark mark, List<Shape> edges)
+        {
             if (moved is { } to)
                 return edges.Select(e => MarkOn(e, mark.Fraction, mark.Point.Transformed(to))).FirstOrDefault(m => m is not null);
             Shape? on = null;
@@ -293,14 +305,13 @@ internal sealed partial class TagTable
     }
 
     /// <summary>
-    /// The edges of an input whose rounds the record may have mixed up: each that is gone and made several faces, with those
-    /// joined to it, through one another, that are gone and made none. One that made a single face is mixed up only with those it
-    /// runs on into, which that face may be the round of too. Told by the edges given, not by where the faces lie.
+    /// The edges of an input whose rounds the record may have mixed up: each that is gone and made faces, with those joined to
+    /// it, through one another, that are gone and made none. Told by what touches what, not by where the faces lie.
     /// </summary>
     private static HashSet<Shape> Mixed(IEnumerable<Shape> inputs, ModelHistory record, Remains there)
     {
         var mixed = new HashSet<Shape>(ShapeComparer.Same);
-        var rounded = new List<(Shape Edge, bool Several)>();
+        var rounded = new List<Shape>();
         var none = new Dictionary<Shape, List<Shape>>(ShapeComparer.Same);
         foreach (var edge in inputs.SelectMany(i => TopoUtil.Unique(i, ShapeKind.Edge)))
         {
@@ -308,7 +319,7 @@ internal sealed partial class TagTable
                 continue;
             int faces = record.Generated(edge).Count(g => g.Type == ShapeKind.Face && there.Holds(g));
             if (faces > 0)
-                rounded.Add((edge, faces > 1));
+                rounded.Add(edge);
             else
                 foreach (var end in TopoUtil.Unique(edge, ShapeKind.Vertex))
                     (none.TryGetValue(end, out var at) ? at : none[end] = []).Add(edge);
@@ -316,34 +327,19 @@ internal sealed partial class TagTable
         if (rounded.Count == 0 || none.Count == 0)
             return mixed;
         var reach = new Stack<Shape>();
-        foreach (var (edge, several) in rounded)
+        foreach (var edge in rounded)
         {
             reach.Push(edge);
             while (reach.TryPop(out var from))
                 foreach (var end in TopoUtil.Unique(from, ShapeKind.Vertex))
                     foreach (var beside in none.TryGetValue(end, out var at) ? at : [])
-                        if ((several || RunOn(from, beside, end)) && mixed.Add(beside))
+                        if (mixed.Add(beside))
                         {
                             mixed.Add(edge);
                             reach.Push(beside);
                         }
         }
         return mixed;
-    }
-
-    // Whether two edges run on into each other at a vertex, within 6 degrees
-    private static bool RunOn(Shape one, Shape other, Shape end)
-    {
-        var (a, b) = (Leaving(one, end), Leaving(other, end));
-        return a.Dot(b) <= -Math.Cos(Math.PI / 30) * a.Magnitude * b.Magnitude;
-    }
-
-    // The direction from a vertex to a point a little way along an edge that ends there
-    private static Vector3D Leaving(Shape edge, Shape end)
-    {
-        var at = ((Vertex)end).Point;
-        var (from, to) = (ReferencePoints.Walk.PointOf((Edge)edge, 0.002), ReferencePoints.Walk.PointOf((Edge)edge, 0.998));
-        return (from.DistanceTo(at) < to.DistanceTo(at) ? from : to) - at;
     }
 
     private static int Rank(Shape shape) => shape.Type switch { ShapeKind.Vertex => 0, ShapeKind.Edge => 1, ShapeKind.Face => 2, _ => 3 };
@@ -452,11 +448,19 @@ internal sealed partial class TagTable
         {
             if (!_boxes.TryGetValue(gone.Type, out var all))
                 _boxes[gone.Type] = all = [.. Of(gone.Type).Select(s => (s, BoxOf(s)))];
-            var box = BoxOf(gone).Enlarged(Tolerance);
-            foreach (var (piece, at) in all)
-                if ((box.IsEmpty || at.IsEmpty || !box.Disjoint(at)) && !images.Any(i => i.IsSame(piece)) && LieTogether(piece, gone))
-                    return true;
-            return false;
+            var box = BoxOf(gone) is { IsEmpty: false } known ? known.Enlarged(Tolerance) : default;
+            try
+            {
+                foreach (var (piece, at) in all)
+                    if ((box.IsEmpty || at.IsEmpty || !box.Disjoint(at)) && !images.Any(i => i.IsSame(piece)) && LieTogether(piece, gone))
+                        return true;
+                return false;
+            }
+            catch (ResultFailureException)
+            {
+                // It couldn't be looked at: doubted, and the operation stands
+                return true;
+            }
         }
 
         internal static double Within(Shape edge) => Math.Max(Constants.Tolerance, ((Edge)edge).Tolerance);
@@ -482,10 +486,10 @@ internal sealed partial class TagTable
         internal static double? Away(Shape shape, Point3D point) =>
             Kerf.Measurement.MeasureOperations.Distance(shape, Kerf.Construction.ShapeFactory.VertexAt(point)).TryGetValue(out var d) ? d.Value : null;
 
-        // A vertex's is its point, enlarged by its tolerance
+        // A vertex's is its point, enlarged by its tolerance; empty where the box can't be had, which is taken for anywhere
         private static BoundingBox BoxOf(Shape shape) => shape.Type == ShapeKind.Vertex
             ? new BoundingBox(((Vertex)shape).Point, ((Vertex)shape).Point).Enlarged(((Vertex)shape).Tolerance)
-            : Kerf.Measurement.MeasureOperations.Bounds(shape, optimal: false).ValueOrFailure();
+            : Kerf.Measurement.MeasureOperations.Bounds(shape, optimal: false).TryGetValue(out var box) ? box : default;
 
         private static bool Lies(Shape piece, Shape on)
         {
@@ -510,7 +514,7 @@ internal sealed partial class TagTable
             return hit.Any(p => (p - a).Cross(along).Magnitude > 1e-3 * along.Magnitude);
         }
 
-        // Up to fourteen points inside a face, spread over it
+        // Up to fourteen points inside a face, spread over it; one that can't be told from outside is left out
         private static List<Point3D> Inside(Face face)
         {
             var points = new List<Point3D>();
@@ -520,7 +524,7 @@ internal sealed partial class TagTable
                 {
                     int cell = q * 19 % (n * n);
                     var p = TopoUtil.FacePosition(face, (cell / n + 0.47) / n, (cell % n + 0.53) / n);
-                    if (TopoUtil.PointOnFace(face, p))
+                    if (face.IsOnFace(p, Constants.Tolerance).TryGetValue(out bool on) && on)
                         points.Add(p);
                 }
                 if (points.Count >= 4)

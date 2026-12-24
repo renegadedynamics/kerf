@@ -381,7 +381,14 @@ public abstract partial class ModelShape
             if (input._tags is { IsBare: false } tags)
                 (tagged ??= []).Add(new(input._shape, tags, !log.IsTool(input)));
         if (tagged is not null)
-            _tags = TagTable.Carried(tagged, _shape, record, step, trust, moved);
+            _tags = Carried(tagged, _shape, record, step, trust, moved);
+    }
+
+    // TagTable.Carried, quietly: what looking at the result says of its own measuring is no warning of the operation's
+    private static TagTable Carried(List<TagTable.Source> tagged, Shape result, ModelHistory? record, string step, TagTrust trust, Transform3D? moved)
+    {
+        using var quiet = WarningLog.Trying();
+        return TagTable.Carried(tagged, result, record, step, trust, moved);
     }
 
     /// <summary>Nothing, as what the step <paramref name="step"/> made of the objects its log was given: their tags are lost.</summary>

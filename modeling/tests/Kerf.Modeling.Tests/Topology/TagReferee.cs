@@ -2,6 +2,7 @@
 // operation recorded, and says where the tags disagree. It judges one step at a time: after several, another body's face may
 // lie where a tagged one was cut away, which is no fault.
 using Kerf.Geometry;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling.Tests.Topology;
 
@@ -143,7 +144,10 @@ internal static class TagReferee
 
     private static IEnumerable<Point3D> Spread(Face face, int n) =>
         from i in Enumerable.Range(0, n) from j in Enumerable.Range(0, n)
-        let p = TopoUtil.FacePosition(face, (i + 0.47) / n, (j + 0.53) / n) where TopoUtil.PointOnFace(face, p) select p;
+        let p = TopoUtil.FacePosition(face, (i + 0.47) / n, (j + 0.53) / n) where Inside(face, p) select p;
+
+    // One that can't be told from outside isn't used
+    private static bool Inside(Face face, Point3D p) => face.IsOnFace(p, 1e-6).TryGetValue(out bool on) && on;
 
     // Asked of the kernel, so that a distance not proved the least is no warning; a fault of the measure is far from everything
     private static double Away(Shape shape, Point3D p) =>
@@ -174,7 +178,7 @@ internal static class TagReferee
             {
                 int cell = q * 19 % (n * n);
                 var p = TopoUtil.FacePosition((Face)shape, (cell / n + 0.47) / n, (cell % n + 0.53) / n);
-                if (TopoUtil.PointOnFace((Face)shape, p))
+                if (Inside((Face)shape, p))
                     points.Add(p);
             }
             if (points.Count >= 4)
