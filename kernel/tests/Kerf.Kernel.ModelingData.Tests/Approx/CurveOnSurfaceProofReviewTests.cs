@@ -488,7 +488,8 @@ public class CurveOnSurfaceProofReviewTests(ITestOutputHelper output)
         Check($"extrusion periodic m={periods} mirrored={mirrored}", c3, c2, s, 0, 1, tr, tk);
     }
 
-    [Fact]
+    [TimingFact]
+    [Trait("Category", "Timing")]
     public void Timing_probe()
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();

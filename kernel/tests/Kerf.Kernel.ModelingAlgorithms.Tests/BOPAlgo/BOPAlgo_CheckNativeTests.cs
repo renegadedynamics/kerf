@@ -9,6 +9,7 @@ using Kerf.Engine.Foundation;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Topology;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
@@ -263,7 +264,9 @@ public class BOPAlgo_CheckNativeTests(ITestOutputHelper output)
         List<Case> aCases = Cases.Value;
         int anIdentical = 0;
         List<string> aDiffs = [];
-        foreach (Case aCase in aCases)
+        // The runs side by side, four at once, the longest texts (data/occ's shapes) first; compared in the cases' order (decision 71002)
+        var aPorts = new Dictionary<Case, string>(ReferenceEqualityComparer.Instance);
+        Parallel.ForEach(Partitioner.Create(aCases.OrderByDescending(c => c.ShapesText.Length), EnumerablePartitionerOptions.NoBuffering), new ParallelOptions { MaxDegreeOfParallelism = 4 }, aCase =>
         {
             string aPort;
             try
@@ -274,6 +277,14 @@ public class BOPAlgo_CheckNativeTests(ITestOutputHelper output)
             {
                 aPort = "port throws " + global::Kerf.Engine.Foundation.OcctTypeNames.Of(Refusal.Unwrapped(anError).GetType()) + ": " + Refusal.Unwrapped(anError).Message + "\n";
             }
+            lock (aPorts)
+            {
+                aPorts.Add(aCase, aPort);
+            }
+        });
+        foreach (Case aCase in aCases)
+        {
+            string aPort = aPorts[aCase];
             if (aPort == aCase.Native)
             {
                 ++anIdentical;

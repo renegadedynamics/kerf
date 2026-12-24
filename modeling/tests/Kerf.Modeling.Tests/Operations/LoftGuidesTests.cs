@@ -262,9 +262,12 @@ public class LoftGuidesTests
         const int n = 4000;
         var y = Enumerable.Range(0, n + 1).Select(i => Off((double)i / n)).ToArray();
         double best = y.Max();
-        for (int i = 1; i < n; i++)
+        // The largest first, so that a lower one is passed over sooner
+        foreach (int i in Enumerable.Range(1, n - 1).Where(i => y[i] >= y[i - 1] && y[i] >= y[i + 1]).OrderByDescending(i => y[i]))
         {
-            if (y[i] < y[i - 1] || y[i] < y[i + 1])
+            // Between its neighbors a peak rises above its sample by an eighth of the drop to them, were it a parabola; one
+            // that couldn't reach the largest found with a rise of twice the whole drop isn't searched
+            if (y[i] + 2 * (y[i] - Math.Min(y[i - 1], y[i + 1])) < best)
                 continue;
             double lo = (i - 1.0) / n, hi = (i + 1.0) / n;
             for (int k = 0; k < 60; k++)

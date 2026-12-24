@@ -62,7 +62,7 @@ run() { # job suite project share
     dotnet test "$project" -c Release --no-build --list-tests > "$out/$suite.list.txt" 2>&1; say "$suite list exit $?"
   fi
   dotnet test "$project" -c Release --no-build --blame-hang-timeout 600s --blame-hang-dump-type none \
-    --settings "$out/$job.runsettings" --logger "trx;LogFileName=$out/$job.trx" > "$out/$job.log" 2>&1
+    --results-directory "$out/$job.files" --settings "$out/$job.runsettings" --logger "trx;LogFileName=$out/$job.trx" > "$out/$job.log" 2>&1
   code=$?
   say "$job exit $code from ${from}s to ${SECONDS}s $(grep -aE '^(Passed|Failed)!' "$out/$job.log" | tail -1 | tr -d '\r')"
 }

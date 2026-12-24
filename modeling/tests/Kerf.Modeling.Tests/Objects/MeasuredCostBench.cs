@@ -1,5 +1,5 @@
 // The cost of the operations whose figures lane MSR measures on every span (decision 3516): each timed best of five after
-// a warm-up, on ordinary cases, to compare branch and base. Not an assertion: run by name ("MeasuredCostBench") only.
+// a warm-up, on ordinary cases, to compare branch and base. Not an assertion: kernel/tools/timing-tests.sh runs it.
 using System.Diagnostics;
 using Kerf.Construction;
 using Kerf.Geometry;
@@ -9,7 +9,7 @@ namespace Kerf.Modeling.Tests.Objects;
 
 using Kerf.Modeling;
 
-[Trait("Category", "Bench")]
+[Trait("Category", "Timing")]
 public class MeasuredCostBench(ITestOutputHelper output)
 {
     private static Point3D P(double x, double y, double z) => new(x, y, z);
@@ -31,7 +31,7 @@ public class MeasuredCostBench(ITestOutputHelper output)
 
     private static Wire Ellipse(double z, Vector3D x) => ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Frame3D.At(P(0, 0, z), x, new Vector3D(0, 0, 1)), 12, 4))).Value]).Value;
 
-    [Fact]
+    [TimingFact]
     public void Costs()
     {
         // Projection: a curve of nine spans onto a network surface z = x y / 10, along -z
