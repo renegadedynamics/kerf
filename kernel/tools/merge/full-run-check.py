@@ -62,6 +62,7 @@ def clean(folder):
             names += [t for _, t, _ in tests[:4]] + [f"{cls}.Unnamed"]
             write(folder, f"{job}.trx", trx(tests))
             write(folder, f"{job}.log", "Passed!\n")
+            write(folder, f"{job}.host", "started\nended 0\n")
             jobs.append(f"{job}\t{suite}\tproject\t{k}/{n}\t1")
             summary.append(f"{job} exit 0 from 1s to 2s Passed!")
         summary.append(f"{suite} list exit 0")
@@ -70,8 +71,11 @@ def clean(folder):
     write(folder, "summary.txt", "\n".join(summary + ["DONE at 3s"]) + "\n")
 
 
-def judged(folder):
-    r = subprocess.run([sys.executable, os.path.join(HERE, "full-run.py"), "check", folder], capture_output=True, text=True, encoding="utf-8")
+def judged(folder, act="check"):
+    """The judge on a run, held to an accepted list and change notes of its own beside the runs."""
+    top = os.path.dirname(folder)
+    r = subprocess.run([sys.executable, os.path.join(HERE, "full-run.py"), act, "--accepted", os.path.join(top, "accepted.txt"),
+                        "--changes", os.path.join(top, "changes"), folder], capture_output=True, text=True, encoding="utf-8")
     return r.returncode, r.stdout + r.stderr
 
 
@@ -82,7 +86,8 @@ WHOLE = "Kerf.Sketching.Tests"
 
 def without(folder, *names):
     for name in names:
-        os.remove(os.path.join(folder, name))
+        if os.path.exists(os.path.join(folder, name)):
+            os.remove(os.path.join(folder, name))
 
 
 def drop_job(folder):
@@ -95,7 +100,32 @@ def drop_suite(folder):
     write(folder, "jobs.tsv", "".join(line + "\n" for line in read(folder, "jobs.tsv").splitlines() if not line.startswith(WHOLE)))
 
 
+def lose(folder, test):
+    """A test gone from the source: neither listed nor run."""
+    listed = read(folder, f"{MODELING}.list.txt")
+    write(folder, f"{MODELING}.list.txt", listed.replace(f"    {test}\n", ""))
+    text = read(folder, f"{SHARE}.trx")
+    row = next(r for r in text.split("<UnitTestResult")[1:] if f'testName="{escaped(test)}"' in r).split("/>")[0]
+    write(folder, f"{SHARE}.trx", text.replace(f"<UnitTestResult{row}/>", "").replace('total="6"', 'total="5"'))
+
+
+def note(folder, text):
+    write(os.path.join(os.path.dirname(folder), "changes"), "lane.txt", text)
+
+
+GONE = f"{MODELING}.Class2.Fact"
 SPOILT = [
+    ("a test gone from the source", lambda f: lose(f, GONE), "GONE:"),
+    ("a row gone from a theory", lambda f: lose(f, f"{MODELING}.Class2.Rows(x: 1)"), "ROWS:"),
+    ("a row gone that the list can't name", lambda f: lose(f, f"{MODELING}.Class2.Unnamed(a)") , "ROWS:"),
+    ("a test newly skipped", lambda f: edit(f, f"{SHARE}.trx", f'testName="{GONE}" outcome="Passed"', f'testName="{GONE}" outcome="NotExecuted"'), "SKIPPED:"),
+    ("a reason for another change", lambda f: (lose(f, GONE), note(f, f"skipped {GONE} it is slow\n")), "GONE:"),
+    ("a change named with no reason", lambda f: (lose(f, GONE), note(f, f"gone {GONE}\n")), "CHANGE NOTE:"),
+    ("a reason for nothing", lambda f: note(f, f"gone {GONE} moved\n"), "CHANGE NOTE:"),
+    ("a process that died as it ended", lambda f: write(f, f"{SHARE}.host", "started\n"), "CRASH:"),
+    ("a process that ended with a code", lambda f: write(f, f"{SHARE}.host", "started\nended 3\n"), "CRASH:"),
+    ("a process that left no mark", lambda f: without(f, f"{SHARE}.host"), "CRASH:"),
+    ("stale binaries", lambda f: edit(f, "summary.txt", "build exit 0", "build exit 0 (not built: --no-build)\nSTALE: old"), "STALE:"),
     ("the build failed", lambda f: edit(f, "summary.txt", "build exit 0", "build exit 1"), "BUILD:"),
     ("the run was cut off", lambda f: edit(f, "summary.txt", "DONE", "still going"), "NOT FINISHED:"),
     ("a job had no slot", lambda f: edit(f, "summary.txt", f"{SHARE} exit 0 from 1s to 2s Passed!", f"{SHARE} slot timeout"), "SLOT:"),
@@ -126,6 +156,18 @@ def main():
         good = os.path.join(top, "clean")
         os.mkdir(good)
         clean(good)
+        notes = os.path.join(top, "changes")
+        os.mkdir(notes)
+        code, said = judged(good)
+        if "NO ACCEPTED LIST:" not in said or code != 1:
+            print(f"no accepted list: exit {code}\n{said}")
+            wrong += 1
+        # the first list, which a run can't be accepted without, as if of a run of nothing
+        write(top, "accepted.txt", "")
+        code, said = judged(good, "accept")
+        if code != 0:
+            print(f"accepting the clean run: exit {code}\n{said}")
+            wrong += 1
         code, said = judged(good)
         if code != 0 or "CLEAN: " not in said or "NOT CLEAN" in said:
             print(f"the clean run: exit {code}\n{said}")
@@ -139,7 +181,20 @@ def main():
                 print(f"{what}: exit {code}, wanted 1 and \"{reason}\"\n{said}")
                 wrong += 1
             shutil.rmtree(bad)
-    print(f"the clean run and {len(SPOILT)} spoilt ones: {'all judged as they should be' if not wrong else f'{wrong} judged wrongly'}")
+            without(notes, "lane.txt")
+        # a change with its reason is clean; a run that isn't built says so
+        for what, change, says in (("a change with its reason", lambda f: (lose(f, GONE), note(f, f"gone {MODELING}.Class2.* moved\n")), "accepted: gone"),
+                                   ("a run not built", lambda f: edit(f, "summary.txt", "build exit 0", "build exit 0 (not built: --no-build)"), "NOT BUILT (--no-build), CLEAN")):
+            bad = os.path.join(top, "bad")
+            shutil.copytree(good, bad)
+            change(bad)
+            code, said = judged(bad)
+            if code != 0 or says not in said:
+                print(f"{what}: exit {code}, wanted 0 and \"{says}\"\n{said}")
+                wrong += 1
+            shutil.rmtree(bad)
+            without(notes, "lane.txt")
+    print(f"the clean run, {len(SPOILT)} spoilt ones and 2 changed ones: {'all judged as they should be' if not wrong else f'{wrong} judged wrongly'}")
     return 1 if wrong else 0
 
 

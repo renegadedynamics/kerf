@@ -1,0 +1,11 @@
+# Lane STR1 of 0.14.0 (decisions 71002, 71003)
+gone Kerf.Modeling.Tests.Topology.ThreadCutTests.A_sleeve_whose_corner_is_near_the_blanks_top_is_cut_right_or_fails_with_a_code moved, its 7 rows unchanged, to ThreadNearTouchTests
+gone Kerf.Modeling.Tests.Topology.ThreadCutTests.Request_44s_box_with_its_tools_moved_a_hair_is_cut_right_or_fails_with_a_code moved, its 15 rows unchanged, to ThreadNearTouchTests
+gone Kerf.Modeling.Tests.Topology.FilletLimitSweepTests.Every_case_changes_outcome_once_on_a_fine_sweep moved, its 4 rows unchanged, to FilletLimitFineSweepTests
+gone Kerf.Kernel.DataExchange.Tests.PublicApi.AsrReviewSpotCheckTests.As1_motor_and_tr9_understated_edges_confirmed renamed As1_motor_and_tr9_have_no_understated_edge, which asserts it (it checked nothing)
+skipped Kerf.Kernel.ModelingData.Tests.CurveOnSurfaceProofReviewTests.Timing_probe only times things: timing-tests.sh runs it
+skipped Kerf.Modeling.Tests.Objects.MeasuredCostBench.Costs only times things: timing-tests.sh runs it; Every_case_succeeds asserts its cases in every run
+skipped Kerf.Modeling.Tests.Objects.WireframeCurveReview2Tests.Z_timings only times things: timing-tests.sh runs it
+skipped Kerf.Modeling.Tests.Objects.WireframeCurveReview3Tests.Z_timings only times things: timing-tests.sh runs it
+skipped Kerf.Modeling.Tests.Operations.SewingReview2Tests.Rev2_openings_cost only times things: timing-tests.sh runs it; SewingReviewTests.Rev_openings_cost asserts the same grid's openings
+skipped Kerf.Modeling.Tests.Topology.AsrRev2Tests.R5_isvalid_cost_on_motor only times things: timing-tests.sh runs it

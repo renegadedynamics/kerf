@@ -1,15 +1,21 @@
 """The shares and the judge of a full test run (README.md; full-run.sh calls it).
 
   full-run.py plan [--shares SUITE=N].. [--only SUITE].. [--threads N] OUT   write OUT/jobs.tsv and the .runsettings
-  full-run.py check [--only SUITE].. OUT       exit 0 only if every test the build holds ran once and none failed
+  full-run.py check [--only SUITE].. OUT       exit 0 only if every test the build holds ran once or was skipped, none failed
+                                               and none left since the last accepted run without a reason given
+  full-run.py accept OUT                       make a clean full run the accepted one (accepted-tests.txt)
+  full-run.py sources | built OUT | unbuilt    what a build was made from, for --no-build (full-run.sh calls these)
   full-run.py compare [--only SUITE].. A B     the tests and outcomes of two runs' trx files; exit 1 if they differ
   full-run.py times OUT                        write test-times.tsv, which balances the shares, from a run's trx files
 """
 import argparse
 import collections
 import glob
+import hashlib
+import json
 import os
 import re
+import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
@@ -17,6 +23,8 @@ from xml.sax.saxutils import escape
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOP = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
 TIMES = os.path.join(HERE, "test-times.tsv")
+ACCEPTED = os.path.join(HERE, "accepted-tests.txt")
+CHANGES = os.path.join(HERE, "changed-tests.d")
 SHARES = {"Kerf.Modeling.Tests": 4, "Kerf.Kernel.ModelingAlgorithms.Tests": 2}
 STARTUP = 12  # seconds a test process takes before its first test and after its last
 NS = "{http://microsoft.com/schemas/VisualStudio/TeamTest/2010}"
@@ -151,9 +159,164 @@ def listed(path):
     return names or None
 
 
+# ---- the last accepted run ---------------------------------------------------------------------------------------------
+
+def held(rows):
+    """What the accepted list keeps of a suite's results, by test method: results, skipped, and a mark of the rows' names."""
+    names, skipped = collections.defaultdict(list), collections.Counter()
+    for _, name, outcome, _ in rows:
+        method = name.split("(", 1)[0]
+        names[method].append(name)
+        skipped[method] += outcome == "NotExecuted"
+    return {m: (len(n), skipped[m], "-" if n == [m] else hashlib.sha256("\n".join(sorted(n)).encode()).hexdigest()[:8])
+            for m, n in names.items()}
+
+
+def read_accepted(path):
+    kept, suite, cls = collections.defaultdict(dict), None, None
+    for line in open(path, encoding="utf-8"):
+        line = line.rstrip("\n")
+        if line.startswith("== "):
+            suite = line[3:]
+        elif line.startswith("= "):
+            cls = line[2:]
+        elif line and not line.startswith("#"):
+            method, count, skipped, mark = line.split(" ")
+            kept[suite][f"{cls}.{method}"] = (int(count), int(skipped), mark)
+    return kept
+
+
+def write_accepted(path, by_suite, of):
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(f"# The tests of the last accepted full run ({of}): each method, its results, how many were skipped, and a mark\n"
+                "# of its rows' names. Written by `full-run.py accept <run>`; don't edit it (README.md).\n")
+        for suite in sorted(by_suite):
+            f.write(f"== {suite}\n")
+            last = None
+            for name in sorted(by_suite[suite], key=lambda n: n.rpartition(".")[::2]):
+                cls, _, method = name.rpartition(".")
+                if cls != last:
+                    f.write(f"= {cls}\n")
+                    last = cls
+                f.write(" ".join([method, *map(str, by_suite[suite][name])]) + "\n")
+
+
+def read_changes(folder):
+    """The reasons given: (gone, skipped or rows, a method or Class.*) to (reason, file); and the lines that aren't one."""
+    given, wrong = {}, []
+    for path in sorted(glob.glob(os.path.join(folder, "*.txt"))):
+        for line in open(path, encoding="utf-8"):
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            what, _, rest = line.partition(" ")
+            name, _, reason = rest.strip().partition(" ")
+            if what not in ("gone", "skipped", "rows") or not reason.strip():
+                wrong.append(f"CHANGE NOTE: {os.path.basename(path)}: \"{line}\" isn't gone|skipped|rows, a test or Class.*, and a reason")
+            else:
+                given[what, name] = (reason.strip(), os.path.basename(path))
+    return given, wrong
+
+
+def left(before, now):
+    """Each test whose results aren't the accepted ones: gone, newly skipped, or of other rows. A new test isn't one."""
+    for name, (count, skipped, mark) in sorted(before.items()):
+        if name not in now:
+            yield "gone", name, f"had {count} results"
+        elif now[name][1] > skipped:
+            yield "skipped", name, f"{now[name][1]} skipped, was {skipped}"
+        elif now[name][0] != count or now[name][2] != mark:
+            yield "rows", name, f"{now[name][0]} results, had {count}" if now[name][0] != count else f"{count} results, but not the same rows"
+
+
+def against_accepted(a, ran):
+    """The problems, and the changes a reason was given for."""
+    if not os.path.exists(a.accepted):
+        return [f"NO ACCEPTED LIST: {a.accepted}"], []
+    before = read_accepted(a.accepted)
+    given, bad = read_changes(a.changes)
+    used, noted = set(), []
+    for suite in before:
+        if suite not in ran:  # one whose results aren't whole has said so in check
+            if suite not in suites():
+                bad.append(f"GONE: the suite {suite}, with {len(before[suite])} tests")
+            continue
+        for what, name, how in left(before[suite], ran[suite]):
+            key = next((k for k in ((what, name), (what, name.rpartition(".")[0] + ".*")) if k in given), None)
+            if key:
+                used.add(key)
+                noted.append(f"accepted: {what} {name} ({how}): {given[key][0]}")
+            else:
+                bad.append(f"{what.upper()}: {name} ({how}) and changed-tests.d gives no reason")
+    if len(ran) == len(suites()):
+        bad += [f"CHANGE NOTE: {where}: {what} {name}, and it isn't" for (what, name), (_, where) in given.items() if (what, name) not in used]
+    return bad, noted
+
+
+# ---- what a build was made from ----------------------------------------------------------------------------------------
+
+def git(*args):
+    return subprocess.run(["git", "-C", TOP, *args], capture_output=True, check=True).stdout
+
+
+def sources():
+    """The commit, and a digest of it with every uncommitted change and untracked file."""
+    head = git("rev-parse", "HEAD").decode().strip()
+    digest = hashlib.sha256(head.encode() + git("diff", "HEAD", "--binary"))
+    for name in sorted(git("ls-files", "-o", "-z", "--exclude-standard").split(b"\0")):
+        path = os.path.join(TOP, os.fsdecode(name))
+        if name and os.path.isfile(path):
+            digest.update(name + b"\0" + open(path, "rb").read())
+    return [head, digest.hexdigest()]
+
+
+def binaries():
+    found = [p for project in suites().values() for p in glob.glob(os.path.join(TOP, project, "bin", "Release", "**", "Kerf*.dll"), recursive=True)]
+    return {os.path.relpath(p, TOP).replace(os.sep, "/"): [os.path.getsize(p), os.stat(p).st_mtime_ns] for p in found}
+
+
+def stamp():
+    return os.path.join(TOP, os.fsdecode(git("rev-parse", "--git-path", "kerf-full-run-build.json")).strip())
+
+
+def print_sources(a):
+    print(json.dumps(sources()))
+    return 0
+
+
+def built(a):
+    """After a build: the sources it began with (OUT/sources.json) and the binaries it left."""
+    with open(os.path.join(a.out, "sources.json"), encoding="utf-8") as f:
+        made_of = json.load(f)
+    with open(stamp(), "w", encoding="utf-8") as f:
+        json.dump({"sources": made_of, "binaries": binaries()}, f)
+    return 0
+
+
+def unbuilt(a):
+    """For --no-build: whether the binaries there are those a full-run.sh made of these very sources."""
+    if not os.path.exists(stamp()):
+        print("STALE: full-run.sh hasn't built this checkout, so nothing says what the binaries were made from")
+        return 1
+    with open(stamp(), encoding="utf-8") as f:
+        was = json.load(f)
+    head, digest = sources()
+    if was["sources"][0] != head:
+        print(f"STALE: the binaries were built at {was['sources'][0]}, not at {head}")
+    elif was["sources"][1] != digest:
+        print("STALE: the sources have changed since the binaries were built")
+    elif was["binaries"] != binaries():
+        print("STALE: the binaries aren't the ones full-run.sh built")
+    else:
+        return 0
+    return 1
+
+
 def check(a):
     bad = []
     done = []
+    skips = []
+    ran_of = {}
     def path(name):
         return os.path.join(a.out, name)
     def text(name):
@@ -164,6 +327,7 @@ def check(a):
         bad.append("BUILD: failed or not run (build.log)")
     if not re.search(r"^DONE\b", summary, re.M):
         bad.append("NOT FINISHED: no DONE in summary.txt")
+    bad += re.findall(r"^STALE: .*", summary, re.M)
     bad += [f"SLOT: {line}" for line in summary.splitlines() if "slot timeout" in line]
 
     jobs = collections.defaultdict(list)
@@ -178,6 +342,7 @@ def check(a):
         n = int(jobs[suite][0][1].split("/")[1])
         if sorted(s for _, s in jobs[suite]) != sorted(f"{k}/{n}" for k in range(1, n + 1)):
             bad.append(f"MISSING SHARE: {suite} has jobs {', '.join(s for _, s in jobs[suite])}")
+        all_rows = []
         ran, owner, names = collections.Counter(), {}, collections.defaultdict(set)
         for job, _ in jobs[suite]:
             exits = re.findall(rf"^{re.escape(job)} exit (-?\d+)\b", summary, re.M)
@@ -185,6 +350,9 @@ def check(a):
                 bad.append(f"EXIT: {job} {'has no exit line' if not exits else 'exited ' + ', '.join(exits)}")
             if crash := CRASHED.search(text(f"{job}.log")):
                 bad.append(f"CRASH: {job}.log says \"{crash[0]}\"")
+            ends = text(f"{job}.host").split()
+            if ends != ["started", "ended", "0"]:
+                bad.append(f"CRASH: {job}'s test process didn't come to its end ({' '.join(ends) or 'no mark of its start'})")
             try:
                 rows, outcome, total = read_trx(path(f"{job}.trx"))
             except (OSError, ET.ParseError) as e:
@@ -192,6 +360,7 @@ def check(a):
                 continue
             if outcome != "Completed" or total != len(rows) or not rows:
                 bad.append(f"INCOMPLETE: {job}.trx ended \"{outcome}\", {len(rows)} results of {total}")
+            all_rows += rows
             for cls, name, result, _ in rows:
                 ran[name] += 1
                 if owner.setdefault(cls, job) != job:
@@ -200,6 +369,7 @@ def check(a):
                     passed += 1
                 elif result == "NotExecuted":
                     skipped += 1
+                    skips.append(name)
                 else:
                     bad.append(f"FAILED: {name} ({result})")
         bad += [f"TWICE: {cls} ran in {owner[cls]} and {', '.join(sorted(j))}" for cls, j in names.items()]
@@ -223,15 +393,40 @@ def check(a):
             bad.append(f"{'MISSING' if ran[name] < k else 'TWICE'}: {name} ran {ran[name]} times, not {k}")
         bad += [f"NOT LISTED: {name} ran ({k} results) and the build doesn't list it" for name, k in cases.items()]
         done.append(suite)
+        ran_of[suite] = held(all_rows)
 
+    problems, noted = against_accepted(a, ran_of)
+    bad += problems
+    for line in sorted(skips):
+        print(f"skipped: {line}")
+    for line in noted:
+        print(line)
     for line in bad[:60]:
         print(line)
     if len(bad) > 60:
         print(f"and {len(bad) - 60} more")
     counts = f"{passed} passed, {skipped} skipped, {len(done)} suites, {sum(len(jobs[s]) for s in done)} jobs"
-    partial = "PARTIAL RUN, " if a.only else ""
+    partial = ("PARTIAL RUN, " if a.only else "") + ("NOT BUILT (--no-build), " if re.search(r"^build exit 0 \(not built", summary, re.M) else "")
+    if at := re.search(r"^at (\w+), (\d+) changed", summary, re.M):
+        print(f"commit {at[1]}" + (f" and {at[2]} uncommitted files" if at[2] != "0" else ", nothing uncommitted"))
     print(f"{partial}{'NOT CLEAN: ' + str(len(bad)) + ' problems; ' if bad else 'CLEAN: '}{counts}")
     return 1 if bad else 0
+
+
+def accept(a):
+    """The accepted list from a clean run of everything, and the reasons it was given done with."""
+    a.only = []
+    if check(a) != 0:
+        sys.exit("not accepted: the run isn't clean")
+    summary = open(os.path.join(a.out, "summary.txt"), encoding="utf-8").read()
+    if re.search(r"^build exit 0 \(not built", summary, re.M):
+        sys.exit("not accepted: a run with --no-build")
+    at = re.search(r"^at (\w+)", summary, re.M)
+    write_accepted(a.accepted, {s: held(results(a.out, s)) for s in suites()}, at[1] if at else "?")
+    for path in glob.glob(os.path.join(a.changes, "*.txt")):
+        os.remove(path)
+    print(f"accepted: commit {os.path.relpath(a.accepted, TOP)} and the notes removed from {os.path.relpath(a.changes, TOP)}")
+    return 0
 
 
 def compare(a):
@@ -271,10 +466,14 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(required=True)
-    for name, act, args in (("plan", plan, ["out"]), ("check", check, ["out"]), ("compare", compare, ["a", "b"]), ("times", write_times, ["out"])):
+    for name, act, args in (("plan", plan, ["out"]), ("check", check, ["out"]), ("compare", compare, ["a", "b"]), ("times", write_times, ["out"]),
+                            ("accept", accept, ["out"]), ("sources", print_sources, []), ("built", built, ["out"]), ("unbuilt", unbuilt, [])):
         q = sub.add_parser(name)
         q.set_defaults(act=act)
-        if name != "times":
+        if name in ("check", "accept"):
+            q.add_argument("--accepted", default=ACCEPTED)
+            q.add_argument("--changes", default=CHANGES)
+        if name in ("plan", "check", "compare"):
             q.add_argument("--only", action="append", default=[])
         if name == "plan":
             q.add_argument("--shares", action="append", default=[])

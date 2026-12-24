@@ -63,6 +63,10 @@
       <_Parameter2>$(MSBuildProjectName)</_Parameter2>
     </AssemblyAttribute>
   </ItemGroup>
+  <!-- The mark of a test process's end, which a full run asks for (decision 71001) -->
+  <ItemGroup Condition="'$(IsTestProject)' != 'false' And $(MSBuildProjectName.EndsWith('.Tests'))">
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/HostEnd.cs" Link="Shared/HostEnd.cs" />
+  </ItemGroup>
   <!-- [TimingFact] (decision 71003), for the projects that have one -->
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'Kerf.Kernel.ModelingData.Tests'">
     <Compile Include="$(MSBuildThisFileDirectory)Shared/TimingFact.cs" Link="Shared/TimingFact.cs" />

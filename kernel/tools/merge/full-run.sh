@@ -4,7 +4,7 @@
 # then judges the run with `full-run.py check`. Exits 0 only when the judge finds it clean.
 #   --shares <suite>=<n>  run a suite as n shares (repeatable; Kerf. and .Tests may be left off; default: full-run.py's)
 #   --only <suite>        run and judge this suite alone (repeatable): a partial run, and its verdict says so
-#   --no-build            use the Release build that is there
+#   --no-build            use the Release build that is there; not clean unless full-run.sh made it of these very sources
 #   --jobs <n>            test processes at once (4), each with --threads <n> xUnit threads (4)
 # KERF_SLOT=<file>: a script defining a function `slot`, called before every build and test process to wait until the
 # machine has room. Results: <out>/<job>.trx and .log, <out>/<suite>.list.txt (the tests the build holds), jobs.tsv,
@@ -34,6 +34,8 @@ slot() { :; }
 if [ -n "${KERF_SLOT:-}" ]; then source "$KERF_SLOT" || exit 2; fi
 cd "$top" || exit 1
 export KERF_TEST_TIMES="$(if command -v cygpath > /dev/null; then cygpath -m "$S"; else echo "$S"; fi)/test-times.tsv"
+# time for a test process to end by itself, and mark that it did, before dotnet test kills it (0.1 s by default)
+export VSTEST_TESTHOST_SHUTDOWN_TIMEOUT=60000
 export MSBUILDDISABLENODEREUSE=1 KERF_GALLERY_SLOW=1 DOTNET_GCHeapHardLimit="${DOTNET_GCHeapHardLimit:-0x180000000}"
 py() { python "$S/full-run.py" "$@"; }
 say() { echo "$*" >> "$out/summary.txt"; }
@@ -44,10 +46,12 @@ SECONDS=0
 py plan "${plan[@]}" "${only[@]}" --threads "$threads" "$out" || { say "plan failed"; verdict; }
 if [ $build = 1 ]; then
   slot || { say "build slot timeout"; verdict; }
+  py sources > "$out/sources.json"
   dotnet build Kerf.slnx -c Release -warnaserror -nodeReuse:false -p:NuGetAudit=false -v q -nologo > "$out/build.log" 2>&1
   code=$?; say "build exit $code"
   [ $code = 0 ] || verdict
-else say "build exit 0 (not built: --no-build)"; fi
+  py built "$out" || { say "STALE: what was built couldn't be written down"; }
+else say "build exit 0 (not built: --no-build)"; py unbuilt >> "$out/summary.txt"; fi
 say "built at ${SECONDS}s"
 
 # One process started at a time, so that two waiting jobs don't both take the slot they see free
@@ -61,7 +65,7 @@ run() { # job suite project share
   if [ "${4%%/*}" = 1 ]; then
     dotnet test "$project" -c Release --no-build --list-tests > "$out/$suite.list.txt" 2>&1; say "$suite list exit $?"
   fi
-  dotnet test "$project" -c Release --no-build --blame-hang-timeout 600s --blame-hang-dump-type none \
+  KERF_HOST_END="$out/$job.host" dotnet test "$project" -c Release --no-build --blame-hang-timeout 600s --blame-hang-dump-type none \
     --results-directory "$out/$job.files" --settings "$out/$job.runsettings" --logger "trx;LogFileName=$out/$job.trx" > "$out/$job.log" 2>&1
   code=$?
   say "$job exit $code from ${from}s to ${SECONDS}s $(grep -aE '^(Passed|Failed)!' "$out/$job.log" | tail -1 | tr -d '\r')"

@@ -1,5 +1,6 @@
 // The cost of the operations whose figures lane MSR measures on every span (decision 3516): each timed best of five after
-// a warm-up, on ordinary cases, to compare branch and base. Not an assertion: kernel/tools/timing-tests.sh runs it.
+// a warm-up, on ordinary cases, to compare branch and base: kernel/tools/timing-tests.sh runs that. That each succeeds is
+// asserted in every run.
 using System.Diagnostics;
 using Kerf.Construction;
 using Kerf.Geometry;
@@ -9,12 +10,28 @@ namespace Kerf.Modeling.Tests.Objects;
 
 using Kerf.Modeling;
 
-[Trait("Category", "Timing")]
 public class MeasuredCostBench(ITestOutputHelper output)
 {
     private static Point3D P(double x, double y, double z) => new(x, y, z);
 
-    private void Time(string name, Func<object?> run)
+    // Every case made once: its operation succeeds (Value throws where it doesn't)
+    [Fact]
+    public void Every_case_succeeds()
+    {
+        int cases = 0;
+        Each((name, run) =>
+        {
+            Assert.True(run() is not null, name);
+            cases++;
+        });
+        Assert.Equal(12, cases);
+    }
+
+    [TimingFact]
+    [Trait("Category", "Timing")]
+    public void Costs() => Each(Measure);
+
+    private void Measure(string name, Func<object?> run)
     {
         run();
         var best = double.MaxValue;
@@ -31,8 +48,7 @@ public class MeasuredCostBench(ITestOutputHelper output)
 
     private static Wire Ellipse(double z, Vector3D x) => ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Frame3D.At(P(0, 0, z), x, new Vector3D(0, 0, 1)), 12, 4))).Value]).Value;
 
-    [TimingFact]
-    public void Costs()
+    private static void Each(Action<string, Func<object?>> Time)
     {
         // Projection: a curve of nine spans onto a network surface z = x y / 10, along -z
         var sections = new[] { 0.0, 5, 10 }.Select(y => (IShape)new Line(P(0, y, 0), P(10, y, y)));

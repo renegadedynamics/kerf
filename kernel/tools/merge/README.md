@@ -156,7 +156,8 @@ Kerf.Kernel.PublicApi.Tests checks it, and the script stops (exit 5, the gate ex
 
 Every test of `Kerf.slnx`, for a release or an integration branch: builds in Release with warnings as errors, runs the
 test projects four at once on 4 threads each, and judges the run. **Exit 0, and `CLEAN` in `verdict.txt`, mean that every
-test the build holds ran once and none failed**; anything else is a run to look at. The out folder must be new or empty,
+test the build holds ran once or was skipped, that none failed, and that no test was lost or newly skipped since the last
+accepted run without a reason written down**; the verdict names each skipped test and the commit. Anything else is a run to look at. The out folder must be new or empty,
 so that an earlier run's results are never taken for this one's.
 
 - **Shares.** A long suite runs as several processes (Kerf.Modeling.Tests 4, ModelingAlgorithms 2; `--shares` changes
@@ -167,9 +168,20 @@ so that an earlier run's results are never taken for this one's.
   (`kernel/tests/Shared/LongestFirst.cs`, through `KERF_TEST_TIMES`).
 - **The judge**, `full-run.py check`, holds the results to the tests the build lists (`dotnet test --list-tests`) and the
   suites to `Kerf.slnx`. It fails a build that failed or didn't end, a run cut off, a suite or share that is missing, was
-  never run, exited with an error or has no whole results file, a crashed test host, a test missing, run twice, in two
+  never run, exited with an error or has no whole results file, a crashed test host (also one that dies as it ends, after
+  its results are written: `kernel/tests/Shared/HostEnd.cs` marks each process's end), a test missing, run twice, in two
   shares or not listed, and any failure. `python kernel/tools/merge/full-run-check.py` tests it: a clean run made up for the
-  purpose, and the same run spoilt in each of these ways. Run it after changing the judge.
+  purpose, and the same run spoilt in 32 ways. Run it after changing the judge.
+- **The accepted tests.** `accepted-tests.txt` lists the tests of the last accepted full run: each method, its results, how
+  many were skipped, and a mark of its rows' names. A test that is gone, newly skipped, or has another number of rows or
+  other rows makes the run not clean, unless a note in `changed-tests.d/<lane>.txt` gives the reason, a line each:
+  `gone|skipped|rows <test, or Class.*> <reason>`. The verdict prints each reason used. In a full run a note for something
+  that didn't change is itself a problem. New tests need no note. A lane writes its notes in its own branch, for its
+  reviewer to read. **To renew the list**, whoever accepts a full run of the integration branch (built, clean, everything)
+  runs `python kernel/tools/merge/full-run.py accept <out folder>`, which rewrites the list and removes the notes, and
+  commits both. Never edit the list by hand; if a merge conflicts in it, keep the integration branch's.
+- **`--no-build`** runs the binaries there, and the verdict says `NOT BUILT`. It is not clean unless `full-run.sh` itself
+  built them, from this commit with these uncommitted changes, and nothing has touched them since.
 - **`--only <suite>`** (repeatable) runs and judges some suites; the verdict then says `PARTIAL RUN`.
 - **`KERF_SLOT=<file>`**: a script with a function `slot`, called before each build and test process, to wait for room on a
   shared machine.
