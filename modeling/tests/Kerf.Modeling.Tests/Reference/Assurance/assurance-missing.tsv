@@ -100,7 +100,7 @@ ModelShape.op_Implicit(Shell)	unjudged
 ModelShape.op_Implicit(Solid)	unjudged
 ModelShape.op_Implicit(Vertex)	unjudged
 ModelShape.op_Implicit(Wire)	unjudged
-ModelShapeOperations.Clean(T)	states-no-figures
+ModelShapeOperations.Clean(T, Boolean)	states-no-figures
 ModelShapeOperations.Scaled(Assembly, Double, Nullable`1)	unjudged
 ModelShapeOperations.Scaled(Assembly, Vector3D, Nullable`1)	unjudged
 ModelShapeOperations.Scaled(Curve, Vector3D, Nullable`1)	states-no-figures

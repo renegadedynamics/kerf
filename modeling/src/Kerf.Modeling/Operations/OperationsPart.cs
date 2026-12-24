@@ -556,6 +556,6 @@ public static partial class Operations
         // The walls, which the kernel's record names nowhere, named from what it does name (decision 2759)
         record = record?.NamingWalls(faces, TopoUtil.MakeCompound(newSolids));
         // Everything thickened is the thickening's own, whatever its record says: the faces are consumed
-        return (Part)new Part(newSolids).MadeBy(record, CreditRule.ConsumeAll, "Thicken", partial: partial);
+        return (Part)new Part(newSolids).MadeBy(record, CreditRule.ConsumeAll, "Thicken", trust: partial is null ? TagTrust.Sure : TagTrust.NotVertices, partial: partial);
     }
 }

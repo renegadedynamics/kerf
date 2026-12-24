@@ -195,7 +195,7 @@ internal sealed class HistoryLog : IDisposable
 
     /// <summary>
     /// Notes an object the operation was given, so that the lineage of what it makes reads who made each of its sub-shapes
-    /// (<see cref="ModelShape.MadeBy(ModelHistory?, CreditRule, string, IEnumerable{Shape}?, TagTrust, ModelHistory?)"/>). A shape given as a kernel shape brings none:
+    /// (<see cref="ModelShape.MadeBy(ModelHistory?, CreditRule, string, IEnumerable{Shape}?, TagTrust, ModelHistory?, Transform3D?)"/>). A shape given as a kernel shape brings none:
     /// what came from it is unknown from this operation on.
     /// </summary>
     internal void Bring(IShape? input)

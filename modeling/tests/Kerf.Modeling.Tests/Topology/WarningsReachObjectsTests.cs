@@ -38,7 +38,14 @@ public class WarningsReachObjectsTests(ITestOutputHelper output)
 
     // The object given to a member that can't take the plain one, warned alike: what the member needs to make anything (a
     // profile off the workplane to project, closed curves to find regions in, a mesh to make a solid of)
-    private static ModelShape For(MethodInfo member, ModelShape given) => (member.Name, given) switch
+    internal static ModelShape For(MethodInfo member, ModelShape given)
+    {
+        var own = OwnOf(member, given);
+        // Tagged as the one given is (TagCoverageTests)
+        return given.Tags.IsEmpty || !own.Tags.IsEmpty ? own : TagCorpusTests.Named("own", own);
+    }
+
+    private static ModelShape OwnOf(MethodInfo member, ModelShape given) => (member.Name, given) switch
     {
         ("Project", Sketch or Curve) => Warned(Placement.Translation(0, 0, 5) * given),
         ("FindRegions", Curve) => Warned<Curve>(new Polyline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 6, 0), new Point3D(0, 6, 0)], close: true)),

@@ -175,8 +175,8 @@ internal sealed partial class TagTable
             foreach (var key in marks)
             {
                 var mark = HereOf(here, key);
-                table = images.TryGetValue(mark.Edge, out var image)
-                    ? table.Changed(marks: table.Marks.SetItem(tag, (table.Marks.TryGetValue(tag, out var had) ? had : []).Add(new Mark(image, mark.Fraction, mark.Point.Transformed(moved)))))
+                table = images.TryGetValue(mark.Edge, out var image) && MarkOn(image, mark.Fraction, mark.Point.Transformed(moved)) is { } at
+                    ? table.Changed(marks: table.Marks.SetItem(tag, (table.Marks.TryGetValue(tag, out var had) ? had : []).Add(at)))
                     : table.WithUnknown(tag, why);
             }
         return table;

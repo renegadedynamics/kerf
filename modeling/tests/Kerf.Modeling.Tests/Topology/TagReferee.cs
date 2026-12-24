@@ -63,7 +63,7 @@ internal static class TagReferee
         var back = moves.Map?.Inverted();
         var pieces = moves.Kinds.SelectMany(k => Of(made, k)).Select(p => (Piece: p, Tags: made.TagsOf(p).ToHashSet(), At: Samples(p) is var s && back is { } t ? [.. s.Select(q => q.Transformed(t))] : s))
             .Where(p => p.At.Count > 0).ToList();
-        var boxes = pieces.Select(p => Round(p.At)).ToList();
+        var boxes = pieces.Select(p => back is null ? Bounds(p.Piece) : Round(p.At)).ToList();
         var due = new HashSet<(int Piece, string Tag)>();
         foreach (var (input, main) in given.Select((g, i) => (g, i == 0)))
         {
@@ -132,10 +132,18 @@ internal static class TagReferee
         }
         for (int i = 0; i < pieces.Count; i++)
             foreach (var tag in pieces[i].Tags)
-                if (!due.Contains((i, tag)))
+                if (!due.Contains((i, tag)) && !Overlaps(pieces[i].Piece, tag))
                     faults.Add($"{Name(pieces[i].Piece)} has the tag {tag} and lies on nothing that had it");
         return faults;
+
+        // Looked at closely before it is faulted: two faces may share less than the points spread over them find
+        bool Overlaps(Shape piece, string tag) => piece.Type == ShapeKind.Face && back is null && moves.Offsets is null
+            && given.SelectMany(g => Of(g, ShapeKind.Face).Where(f => g.TagsOf(f).Contains(tag))).Any(f => Spread((Face)piece, 60).Any(p => Away(f, p) <= Near));
     }
+
+    private static IEnumerable<Point3D> Spread(Face face, int n) =>
+        from i in Enumerable.Range(0, n) from j in Enumerable.Range(0, n)
+        let p = TopoUtil.FacePosition(face, (i + 0.47) / n, (j + 0.53) / n) where TopoUtil.PointOnFace(face, p) select p;
 
     // Asked of the kernel, so that a distance not proved the least is no warning; a fault of the measure is far from everything
     private static double Away(Shape shape, Point3D p) =>

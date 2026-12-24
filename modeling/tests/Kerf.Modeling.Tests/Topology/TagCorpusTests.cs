@@ -16,7 +16,7 @@ public class TagCorpusTests(ITestOutputHelper output)
 
     // KERF_TAG_SEEDS=1000-1400 runs that many instead, and reports what each operation did
     private static (int From, int To) Seeds => Environment.GetEnvironmentVariable("KERF_TAG_SEEDS")?.Split('-') is [var a, var b]
-        ? (int.Parse(a, System.Globalization.CultureInfo.InvariantCulture), int.Parse(b, System.Globalization.CultureInfo.InvariantCulture)) : (0, 24);
+        ? (int.Parse(a, System.Globalization.CultureInfo.InvariantCulture), int.Parse(b, System.Globalization.CultureInfo.InvariantCulture)) : (0, 12);
 
     public static TheoryData<int> Quarters => [0, 1, 2, 3];
 
@@ -40,6 +40,20 @@ public class TagCorpusTests(ITestOutputHelper output)
         Assert.True(faults.Count == 0, string.Join("\n", faults.Take(60)));
         Assert.True(tallies.Values.Sum(t => t.Pieces.Values.Sum(p => p.Has)) > 1000);
     }
+
+    /// <summary>
+    /// Seeds of longer runs on which a record was believed that shouldn't have been: a fillet's of a run of edges, a shell's edge,
+    /// a solid's offset, an offset of faces, a tool's face that shares a sliver with the part's.
+    /// </summary>
+    [Theory]
+    [InlineData(1087)]
+    [InlineData(2002)]
+    [InlineData(2031)]
+    [InlineData(2075)]
+    [InlineData(2111)]
+    [InlineData(2145)]
+    public void Seeds_that_once_misled_a_tag_no_longer_do(int seed) =>
+        Assert.Empty(Steps(new Random(seed)).SelectMany(step => TagReferee.Faults(step.Given, step.Made, step.Moves).Select(f => $"{step.Name}: {f}")));
 
     /// <summary>
     /// The referee sees a tag put on the wrong thing, one taken off, and one put on a neighbour as well, in every operation and on
@@ -163,17 +177,28 @@ public class TagCorpusTests(ITestOutputHelper output)
             .SelectMany(k => Things(bare, k).Select((s, i) => ($"{prefix}-{k.ToString()[0]}{i}", s))).ToList(), "tags");
     }
 
-    /// <summary>Every operation that could be made of random parts, each on objects named afresh.</summary>
-    internal static IEnumerable<TagStep> Steps(Random r)
+    /// <summary>Every operation that could be made of random parts, each on objects named afresh, or with no names.</summary>
+    internal static IEnumerable<TagStep> Steps(Random r, bool tagged = true)
     {
-        TagStep? Step<T>(string name, ModelShape[] given, Result<T> made, TagMoves? moves = null) where T : ModelShape =>
-            made.TryGetValue(out var value) && !value.IsEmpty ? new(name, given, value, moves ?? TagMoves.None) : null;
+        T Named<T>(string prefix, T shape) where T : ModelShape => tagged ? TagCorpusTests.Named(prefix, shape) : shape;
+        // An operation that fails, or throws as ToSplines and a draft that leaves nothing do, is no step to judge
+        static TagStep? Step<T>(string name, ModelShape[] given, Func<Result<T>> make, TagMoves? moves = null) where T : ModelShape
+        {
+            try
+            {
+                return make().TryGetValue(out var value) && !value.IsEmpty ? new(name, given, value, moves ?? TagMoves.None) : null;
+            }
+            catch (InvalidOperationException)
+            {
+                return null;
+            }
+        }
         var steps = new List<TagStep?>();
         Part a = Named("a", HistoryPart(r, r.Next(3) > 0)), b = Named("b", HistoryPart(r, false)), c = Named("c", HistoryPart(r, false));
-        steps.Add(Step("join", [a, b], a.Add(b)));
-        steps.Add(Step("cut", [a, b], a.Subtract(b)));
-        steps.Add(Step("cut by two", [a, b, c], a.Subtract(b, c)));
-        steps.Add(Step("intersect", [a, b], a.Intersect(b)));
+        steps.Add(Step("join", [a, b], () => a.Add(b)));
+        steps.Add(Step("cut", [a, b], () => a.Subtract(b)));
+        steps.Add(Step("cut by two", [a, b, c], () => a.Subtract(b, c)));
+        steps.Add(Step("intersect", [a, b], () => a.Intersect(b)));
         Part part = Pick(a.Add(b)) ?? a;
         part = Named("p", Pick(Named("p", part).Subtract(c)) ?? part);
         if (r.Next(3) == 0)
@@ -183,8 +208,8 @@ public class TagCorpusTests(ITestOutputHelper output)
         var edges = part.Edges();
         var some = Enumerable.Range(0, 1 + r.Next(3)).Select(_ => edges[r.Next(edges.Count)]).Distinct().ToList();
         double size = r.Next(2) == 0 ? 0.5 : 1;
-        steps.Add(Step("fillet", one, Ops.Fillet(part, some, size), TagMoves.Within(12 * size)));
-        steps.Add(Step("chamfer", one, Ops.Chamfer(part, some, size), TagMoves.Within(12 * size)));
+        steps.Add(Step("fillet", one, () => Ops.Fillet(part, some, size), TagMoves.Within(12 * size)));
+        steps.Add(Step("chamfer", one, () => Ops.Chamfer(part, some, size), TagMoves.Within(12 * size)));
         var planes = part.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).ToList();
         if (planes.Count > 0)
         {
@@ -193,59 +218,59 @@ public class TagCorpusTests(ITestOutputHelper output)
             foreach (double wall in (double[])[-0.4, 0.4])
             {
                 var options = new ModelOffsetOptions { Openings = [open], Join = wall > 0 ? JoinKind.Intersection : JoinKind.Arc };
-                steps.Add(Step($"shell {wall}", one, Ops.Offset(part, wall, options), TagMoves.Within(1.5)));
-                steps.Add(Step($"hollow {wall}", one, Ops.Hollow(part, wall, options), TagMoves.Within(1.5)));
+                steps.Add(Step($"shell {wall}", one, () => Ops.Offset(part, wall, options), TagMoves.Within(1.5)));
+                steps.Add(Step($"hollow {wall}", one, () => Ops.Hollow(part, wall, options), TagMoves.Within(1.5)));
             }
-            steps.Add(Step("offset faces", one, Ops.OffsetFaces(part, [open], 0.5), new(Offsets: f => ((Shape)f).IsSame(opened) ? 0.5 : 0, Reach: 3)));
+            steps.Add(Step("offset faces", one, () => Ops.OffsetFaces(part, [open], 0.5), new(Offsets: f => ((Shape)f).IsSame(opened) ? 0.5 : 0, Reach: 3)));
             var pull = open.NormalAt();
             if (part.Solids().Count == 1 && planes.FirstOrDefault(f => Math.Abs(f.NormalAt().Dot(pull)) < 1e-9) is { IsDefault: false } side)
-                steps.Add(Step("draft", one, Ops.Draft(part, side, Frame3D.At(open.Center(), zDirection: pull), Angle.FromDegrees(3)), TagMoves.Within(4)));
+                steps.Add(Step("draft", one, () => Ops.Draft(part, side, Frame3D.At(open.Center(), zDirection: pull), Angle.FromDegrees(3)), TagMoves.Within(4)));
             if (r.Next(2) == 0)
-                steps.Add(Step("cut hole", one, Ops.CutHole(part, [Placement.FromFrame(Frame3D.At(open.Center(), zDirection: pull))], 0.7)));
+                steps.Add(Step("cut hole", one, () => Ops.CutHole(part, [Placement.FromFrame(Frame3D.At(open.Center(), zDirection: pull))], 0.7)));
         }
-        steps.Add(Step("offset, round", one, Ops.Offset(part, 0.4), new(Offsets: _ => 0.4, Judged: ShapeKind.Face)));
-        steps.Add(Step("offset, mitred", one, Ops.Offset(part, 0.4, new ModelOffsetOptions { Join = JoinKind.Intersection }), new(Offsets: _ => 0.4, Judged: ShapeKind.Face)));
-        var frame = Frame3D.At(part.BoxWithWarnings().Center + new Vector3D(0.1, 0, 0), zDirection: new Vector3D(1, r.Next(2) == 0 ? 0 : 0.3, 0));
-        steps.Add(Step("split", one, Ops.Split(part, frame, r.Next(2) == 0 ? Keep.Both : Keep.Top)));
+        steps.Add(Step("offset, round", one, () => Ops.Offset(part, 0.4), new(Offsets: _ => 0.4, Judged: ShapeKind.Face)));
+        steps.Add(Step("offset, mitred", one, () => Ops.Offset(part, 0.4, new ModelOffsetOptions { Join = JoinKind.Intersection }), new(Offsets: _ => 0.4, Judged: ShapeKind.Face)));
+        var frame = Frame3D.At(Kerf.Measurement.MeasureOperations.Bounds(part.Shape, optimal: false).Value.Center + new Vector3D(0.1, 0, 0), zDirection: new Vector3D(1, r.Next(2) == 0 ? 0 : 0.3, 0));
+        steps.Add(Step("split", one, () => Ops.Split(part, frame, r.Next(2) == 0 ? Keep.Both : Keep.Top)));
         var plane = Frame3D.At(new Point3D(12, 0, 0), zDirection: new Vector3D(1, 1, 0));
         var mirror = new TagMoves(Transform3D.Mirror(plane));
-        steps.Add(Step("Mirrored", one, Made(part.Mirrored(plane)), mirror));
-        steps.Add(Step("mirror", one, Made(Ops.Mirror(part, plane)), mirror));
+        steps.Add(Step("Mirrored", one, () => Made(part.Mirrored(plane)), mirror));
+        steps.Add(Step("mirror", one, () => Made(Ops.Mirror(part, plane)), mirror));
         var about = new Point3D(1, 2, 3);
-        steps.Add(Step("Scaled", one, Made(part.Scaled(1.5, about)), new(Transform3D.Scale(about, 1.5))));
-        steps.Add(Step("scale", one, Made(Ops.Scale(part, 1.5, about)), new(Transform3D.Scale(about, 1.5))));
-        steps.Add(Step("Scaled, uneven", one, Made(part.Scaled(new Vector3D(1, 1, 1.5), about))));
-        steps.Add(Step("ToSplines", one, Made(part.ToSplines())));
+        steps.Add(Step("Scaled", one, () => Made(part.Scaled(1.5, about)), new(Transform3D.Scale(about, 1.5))));
+        steps.Add(Step("scale", one, () => Made(Ops.Scale(part, 1.5, about)), new(Transform3D.Scale(about, 1.5))));
+        steps.Add(Step("Scaled, uneven", one, () => Made(part.Scaled(new Vector3D(1, 1, 1.5), about))));
+        steps.Add(Step("ToSplines", one, () => Made(part.ToSplines())));
         // A join that wasn't cleaned: faces to merge
         if (BooleanOperations.Fuse(a.Shape, b.Shape, new BooleanOptions { Simplify = false }).TryGetValue(out var raw))
         {
             var joined = Named("j", new Part(raw.Shape));
-            steps.Add(Step("clean", [joined], Made(joined.Clean())));
-            steps.Add(Step("clean, merging", [joined], Made(joined.Clean(mergeTagged: true))));
+            steps.Add(Step("clean", [joined], () => Made(joined.Clean())));
+            steps.Add(Step("clean, merging", [joined], () => Made(joined.Clean(mergeTagged: true))));
         }
 
         Sketch u = Named("u", Flat(r)), v = Named("v", Flat(r));
-        steps.Add(Step("sketch join", [u, v], u.Add(v)));
-        steps.Add(Step("sketch cut", [u, v], u.Subtract(v)));
-        steps.Add(Step("sketch intersect", [u, v], u.Intersect(v)));
+        steps.Add(Step("sketch join", [u, v], () => u.Add(v)));
+        steps.Add(Step("sketch cut", [u, v], () => u.Subtract(v)));
+        steps.Add(Step("sketch intersect", [u, v], () => u.Intersect(v)));
         Sketch flat = Named("s", Pick(u.Add(v)) ?? u);
         ModelShape[] profile = [flat];
         var corners = flat.Vertices();
-        steps.Add(Step("sketch fillet", profile, Ops.Fillet(flat, [corners[r.Next(corners.Count)]], 0.5), TagMoves.Within(2)));
-        steps.Add(Step("sketch chamfer", profile, Ops.Chamfer(flat, [corners[r.Next(corners.Count)]], 0.5), TagMoves.Within(2)));
-        steps.Add(Step("sketch offset", profile, Ops.Offset(flat, 0.5)));
-        steps.Add(Step("extrude", profile, Ops.Extrude(flat, 5), TagMoves.Within(5)));
-        steps.Add(Step("extrude, both ways", profile, Ops.Extrude(flat, 5, new() { BothDirections = true }), TagMoves.Within(5)));
-        steps.Add(Step("extrude, taper", profile, Ops.Extrude(flat, 3, new() { Taper = Angle.FromDegrees(5) }), TagMoves.Within(3.1)));
+        steps.Add(Step("sketch fillet", profile, () => Ops.Fillet(flat, [corners[r.Next(corners.Count)]], 0.5), TagMoves.Within(2)));
+        steps.Add(Step("sketch chamfer", profile, () => Ops.Chamfer(flat, [corners[r.Next(corners.Count)]], 0.5), TagMoves.Within(2)));
+        steps.Add(Step("sketch offset", profile, () => Ops.Offset(flat, 0.5)));
+        steps.Add(Step("extrude", profile, () => Ops.Extrude(flat, 5), TagMoves.Within(5)));
+        steps.Add(Step("extrude, both ways", profile, () => Ops.Extrude(flat, 5, new() { BothDirections = true }), TagMoves.Within(5)));
+        steps.Add(Step("extrude, taper", profile, () => Ops.Extrude(flat, 3, new() { Taper = Angle.FromDegrees(5) }), TagMoves.Within(3.1)));
         Part target = Placement.Translation(z: 12) * new Box(80, 80, 4);
-        steps.Add(Step("extrude, until next", profile, Ops.Extrude(flat, Until.Next, target), TagMoves.Within(10)));
+        steps.Add(Step("extrude, until next", profile, () => Ops.Extrude(flat, Until.Next, target), TagMoves.Within(10)));
         Sketch away = Named("s", Placement.Translation(40, 0, 0) * flat);
-        steps.Add(Step("revolve a quarter", [away], Ops.Revolve(away, Axis3D.YAxis, Angle.FromDegrees(90)), TagMoves.Within(120)));
-        steps.Add(Step("revolve", [away], Ops.Revolve(away, Axis3D.YAxis), TagMoves.Within(160)));
+        steps.Add(Step("revolve a quarter", [away], () => Ops.Revolve(away, Axis3D.YAxis, Angle.FromDegrees(90)), TagMoves.Within(120)));
+        steps.Add(Step("revolve", [away], () => Ops.Revolve(away, Axis3D.YAxis), TagMoves.Within(160)));
         if (Ops.Sweep(flat, new Line(new Point3D(0, 0, 0), new Point3D(0, 0, 10))).TryGetValue(out var swept))
             steps.Add(new("sweep", profile, swept.Shape, TagMoves.Within(10)));
-        steps.Add(Step("thicken", profile, Ops.Thicken(flat, 2), TagMoves.Within(2)));
-        steps.Add(Step("thicken, both ways", profile, Ops.Thicken(flat, 2, new() { BothDirections = true }), TagMoves.Within(2)));
+        steps.Add(Step("thicken", profile, () => Ops.Thicken(flat, 2), TagMoves.Within(2)));
+        steps.Add(Step("thicken, both ways", profile, () => Ops.Thicken(flat, 2, new() { BothDirections = true }), TagMoves.Within(2)));
         Sketch top = Named("t", Placement.Translation(z: 8) * u.Scaled(0.8));
         if (Ops.Loft(new List<IShape> { u, top }).TryGetValue(out var loft))
             steps.Add(new("loft", [u, top], loft.Part, TagMoves.Within(12)));

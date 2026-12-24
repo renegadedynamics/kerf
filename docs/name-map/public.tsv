@@ -4558,8 +4558,8 @@ Kerf.Modeling.ModelingDiagnostics.SweepTurnsOver			diagnostic	code modeling.swee
 Kerf.Modeling.ModelingDiagnostics.SweepUpAlongPath			diagnostic	code modeling.sweep-up-along-path; new in 0.12.0 (decisions 3381 to 3394)
 Kerf.Modeling.ModelingDiagnostics.TagAmbiguous			diagnostic	code modeling.tag-ambiguous; new in 0.12.0 (decision 3400)
 Kerf.Modeling.ModelingDiagnostics.TagLost			diagnostic	code modeling.tag-lost; new in 0.12.0 (decision 3404)
-Kerf.Modeling.ModelingDiagnostics.TagNotCarried			diagnostic	code modeling.tag-not-carried; new in 0.12.0 (decision 3402)
 Kerf.Modeling.ModelingDiagnostics.TagNotFound			diagnostic	code modeling.tag-not-found; new in 0.12.0 (decision 3400)
+Kerf.Modeling.ModelingDiagnostics.TagUnknown			diagnostic	code modeling.tag-unknown; was TagNotCarried (decision 77002)
 Kerf.Modeling.ModelingDiagnostics.TaperApproximate		taper_approximate	diagnostic	code modeling.taper-approximate; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.TaperChangesShape		taper_changes_shape	diagnostic	code modeling.taper-changes-shape; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.TaperCornerGap		taper_corner_unmet	diagnostic	code modeling.taper-corner-gap; b123d derived (verify); was Kerf.Modeling.ModelingDiagnostics.TaperCornerUnmet

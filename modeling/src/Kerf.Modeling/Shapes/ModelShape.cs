@@ -462,13 +462,14 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// <param name="trust">How far the record is believed about what had a tag (decision 77002).</param>
     /// <param name="partial">A record the operation keeps from the object, as it leaves some sub-shapes out: tags read it, where
     /// <paramref name="history"/> is null, one by one.</param>
+    /// <param name="moved">Where the operation puts a point, where the result is a transformed copy.</param>
     internal ModelShape MadeBy(ModelHistory? history, CreditRule rule, string name, IEnumerable<Shape>? madeFromGone = null,
-                               TagTrust trust = TagTrust.Sure, ModelHistory? partial = null)
+                               TagTrust trust = TagTrust.Sure, ModelHistory? partial = null, Transform3D? moved = null)
     {
         var copy = WithRecord(history);
         copy._lineage = LineageOf(copy, history, rule, new HistoryStep(name), madeFromGone);
         copy._path = null;
-        copy.CarryTags(history ?? partial, name, history is null && partial is not null ? trust | TagTrust.Partial : trust, rule == CreditRule.CopyAll);
+        copy.CarryTags(history ?? partial, name, history is null && partial is not null ? trust | TagTrust.Partial : trust, moved);
         return copy;
     }
 
@@ -498,7 +499,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         copy.FileUnits = [];
         // A transformed copy's tags go by its structure (WithTagsCopiedFrom), so they stay as they are until then
         if (!copies && _tags is { } tags)
-            copy._tags = TagTable.Carried([new(before._shape, tags, true)], copy._shape, record, "Clean", TagTrust.Sure, copies: false);
+            copy._tags = TagTable.Carried([new(before._shape, tags, true)], copy._shape, record, "Clean", TagTrust.Sure);
         return copy;
     }
 

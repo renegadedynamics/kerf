@@ -775,7 +775,7 @@ public static partial class Operations
                 if (!objectList.All(o => o.IsEdge()))
                     throw new LayerArgumentException("3D chamfer operation takes only Edges");
                 var newPart = TopoUtil.As3D(target).ChamferedOrThrow(length, distance2, byAngle, objectList.Select(o => (Edge)o), referenceFace, options);
-                return new Part([newPart]).MadeBy(ModelHistory.Of([newPart]), CreditRule.Carry, "Chamfer");
+                return new Part([newPart]).MadeBy(ModelHistory.Of([newPart]), CreditRule.Carry, "Chamfer", trust: TagTrust.Runs);
             }
             case 2:
             {
@@ -895,7 +895,7 @@ public static partial class Operations
                 if (!objectList.All(o => o.IsEdge()))
                     throw new LayerArgumentException("3D fillet operation takes only Edges");
                 var newPart = TopoUtil.As3D(target).FilletedOrThrow(radius, objectList.Select(o => (Edge)o), (options ?? ModelFilletOptions.Default).KernelFor(target, radius));
-                return new Part([newPart]).MadeBy(ModelHistory.Of([newPart]), CreditRule.Carry, "Fillet");
+                return new Part([newPart]).MadeBy(ModelHistory.Of([newPart]), CreditRule.Carry, "Fillet", trust: TagTrust.Runs);
             }
             case 2:
             {
@@ -1031,7 +1031,7 @@ public static partial class Operations
         log.Bring(given);
         var objectList = objects.ToList();
         var mirrored = objectList.Select(o => o.Mirrored(about)).ToList();
-        return OfInputDimension(objectList, mirrored).MadeBy(Recorded(objectList, mirrored), CreditRule.CopyAll, "Mirror");
+        return OfInputDimension(objectList, mirrored).MadeBy(Recorded(objectList, mirrored), CreditRule.CopyAll, "Mirror", moved: Transform3D.Mirror(about));
     }
 
     /// <summary>
@@ -1296,8 +1296,8 @@ public static partial class Operations
         // geometry (decision 2758)
         var (shellRecord, madeFromGone) = Outwards(record, openingList, amount);
         return OfInputDimension(objectList, made).MadeBy(shellRecord, CreditRule.Carry, openingList.Count > 0 ? "Shell" : "Offset", madeFromGone,
-            // Of a solid's offset only the faces are told: its record ties some vertices to one far away (decision 77002)
-            openingList.Count > 0 ? TagTrust.Moves : TagTrust.Moves | TagTrust.FacesOnly, partial);
+            // A solid's offset ties some faces, edges and vertices to one that isn't theirs, so nothing is told of it (decision 77002)
+            openingList.Count > 0 ? TagTrust.Moves | TagTrust.FacesOnly : TagTrust.Nothing, partial);
     }
 
     // A shell's record as the owner ruled (decision 2758): grown outwards, each opening's rim, or band round a side opening,
@@ -1413,7 +1413,7 @@ public static partial class Operations
         using var log = HistoryLog.Open();
         log.Bring(target);
         var made = TopoUtil.As3D(target.Shape).FacesOffsetOrThrow(list.Select(f => (Face)f), distance);
-        return (Part)new Part([made]).MadeBy(ModelHistory.Of([made]), CreditRule.Carry, "OffsetFaces", trust: TagTrust.Moves);
+        return (Part)new Part([made]).MadeBy(ModelHistory.Of([made]), CreditRule.Carry, "OffsetFaces", trust: TagTrust.Moves | TagTrust.FacesOnly);
     }
 
     /// <summary>A 2D offset as a wire: a single-edge offset comes back as its edge.</summary>

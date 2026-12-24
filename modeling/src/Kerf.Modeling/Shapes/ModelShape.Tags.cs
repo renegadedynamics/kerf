@@ -169,7 +169,7 @@ public abstract partial class ModelShape
             TagsHere is { Placed.Count: > 0 } has
                 ? $"No {(kind is { } k ? Kind(k) : "vertex, edge or face")} of this {GetType().Name} carries the tag \"{tag}\"; its tags are {string.Join(", ", has.Placed.Keys.Select(t => $"\"{t}\""))}."
                 : $"No {(kind is { } k2 ? Kind(k2) : "vertex, edge or face")} of this {GetType().Name} carries the tag \"{tag}\": it has no tags."
-                  + (TagsHere?.UntaggedWhy is { } untagged ? " " + untagged : "")).WithIds(tag);
+                  + (TagsHere is { UntaggedWhy: { } untagged, Placed.IsEmpty: true, Marks.IsEmpty: true } ? " " + untagged : "")).WithIds(tag);
         return false;
     }
 
@@ -372,7 +372,7 @@ public abstract partial class ModelShape
     /// The tags of the objects an operation was given, on this, what it made, by its record (<see cref="TagTable.Carried"/>).
     /// Changes this object: called as it is made. Objects without tags cost a look at each input.
     /// </summary>
-    private void CarryTags(ModelHistory? record, string step, TagTrust trust, bool copies)
+    private void CarryTags(ModelHistory? record, string step, TagTrust trust, Transform3D? moved)
     {
         if (HistoryLog.Current is not { } log)
             return;
@@ -381,20 +381,20 @@ public abstract partial class ModelShape
             if (input._tags is { IsBare: false } tags)
                 (tagged ??= []).Add(new(input._shape, tags, !log.IsTool(input)));
         if (tagged is not null)
-            _tags = TagTable.Carried(tagged, _shape, record, step, trust, copies);
+            _tags = TagTable.Carried(tagged, _shape, record, step, trust, moved);
     }
 
     /// <summary>Nothing, as what the step <paramref name="step"/> made of the objects its log was given: their tags are lost.</summary>
     internal ModelShape NothingLeftBy(string step)
     {
         var copy = (ModelShape)MemberwiseClone();
-        copy.CarryTags(null, step, TagTrust.Sure, copies: false);
+        copy.CarryTags(null, step, TagTrust.Sure, null);
         return copy;
     }
 
     /// <summary>
     /// The tags of this object after the step that made it, which took in the tagged objects <paramref name="taken"/>
-    /// (decision 77001): its own, where the step carried them (<see cref="MadeBy(ModelHistory?, CreditRule, string, IEnumerable{Shape}?, TagTrust, ModelHistory?)"/>)
+    /// (decision 77001): its own, where the step carried them (<see cref="MadeBy(ModelHistory?, CreditRule, string, IEnumerable{Shape}?, TagTrust, ModelHistory?, Transform3D?)"/>)
     /// or its shape is still the one they were put on; else those of the one object taken in whose shape it is (an operation
     /// that gave back what it was given). Whatever has a tag among the rest is unknown on this one: the step recorded nothing
     /// of it. Changes this object: called as it is made.
@@ -412,7 +412,7 @@ public abstract partial class ModelShape
         // extrude up to) is unknown without a warning
         bool main = _lineage is null;
         foreach (var other in taken.Select(t => t._tags).Prepend(_tags))
-            if (other is { IsBare: false } && own?.Heard(other) != true)
+            if (other is { IsBare: false } && own?.Heard(other) != true && own?.HeardAllOf(other) != true)
                 own = (own ?? TagTable.On(_shape)).WithUntold(other, "", main);
         _tags = own;
     }
