@@ -169,8 +169,6 @@ public class StepTurnedArcsTests
         }
 
         var (part, volume) = Capped(curve, rim, end);
-        // without 2D curves in the file, a point near the axis isn't found on a surface turned from a conic without ends
-        // (the read says so): the same before 79101, and not to do with the pole
         Same(part.Shape, volume, name, noSeam: false);
         Same(Capped(curve, rim, end, 200).Part.Shape, volume * 200 / 360, name + " through 200", noSeam: false);
     }
@@ -239,6 +237,142 @@ public class StepTurnedArcsTests
         }
     }
 
+    // A hole whose edge touches the pole, in a file without seams: its loop, closed at the pole, looks like a hole that
+    // touches the face's boundary, and the face goes round the pole outside it. At several angles, as the reading turned on
+    // where the hole lies from the surface's own beginning
+    [Theory]
+    [InlineData(-4.5)]
+    [InlineData(-3)]
+    [InlineData(-1.5)]
+    [InlineData(1.5)]
+    [InlineData(3)]
+    public void A_lemon_or_an_apple_drilled_up_to_the_axis_comes_back_without_seams(double centre)
+    {
+        const double radius = 6;
+        double half = Math.Acos(-centre / radius), high = Math.Sqrt(radius * radius - centre * centre), hole = Math.Min(1, (radius + centre) / 4);
+        var circle = new CircleCurve3D(In(centre, 0, 0), radius);
+        var profile = new Curve(Edge.FromCurve(circle, new Interval(2 * Math.PI - half, 2 * Math.PI + half)).Value)
+            + new Curve(new Line(new Point3D(0, 0, high), new Point3D(0, 0, -high)).Edge);
+        Part whole = Revolve(FillOutline(profile).Value, Axis3D.ZAxis).Value;
+        // the hole takes twice the integral, over its disc, of the height of the arc above it
+        const int n = 2000;
+        double taken = 0;
+        for (int i = 0; i < n; i++)
+        {
+            // r = 2 h sin(t): the disc spans 2 acos(r / 2h) = pi - 2t at the radius r
+            double t = Math.PI / 2 * (i + 0.5) / n, r = 2 * hole * Math.Sin(t);
+            taken += 2 * Math.Sqrt(radius * radius - (r - centre) * (r - centre)) * r * (Math.PI - 2 * t) * 2 * hole * Math.Cos(t) * (Math.PI / 2 / n);
+        }
+
+        foreach (double angle in new[] { 0.0, 40, 135, 180, 250 })
+        {
+            Part part = whole - Around(hole, angle) * new Cylinder(hole, 60);
+            Assert.Equal(whole.Volume - taken, part.Volume, 1e-4 * whole.Volume);
+            Seamless(part.Shape, part.Volume, $"hole at {angle}");
+        }
+    }
+
+    [Theory]
+    [InlineData("arc", 0.5)]
+    [InlineData("arc", 2)]
+    [InlineData("arc", -5)]
+    [InlineData("parabola", 0)]
+    [InlineData("hyperbola", 0)]
+    public void A_dome_drilled_up_to_the_axis_comes_back_without_seams(string name, double centre)
+    {
+        Curve3D conic = name == "parabola" ? new ParabolaCurve3D(In(1, 9, -90), 2) : new HyperbolaCurve3D(In(1, 15, -90), 3, 4);
+        double from = name == "parabola" ? 5 : 1.1;
+        (Curve3D curve, double rim, double end) = name == "arc" ? Arc(centre, 100) : (conic, from, Where(conic, from, -3, 0));
+        Part whole = Capped(curve, rim, end).Part;
+        foreach (double hole in new[] { 0.5, 1, 1.5 })
+        {
+            foreach (double angle in new[] { 0.0, 45, 90, 180, 250 })
+            {
+                Part part = whole - Around(hole, angle) * new Cylinder(hole, 60);
+                Seamless(part.Shape, part.Volume, $"hole of {hole} at {angle}");
+            }
+        }
+    }
+
+    // Written, read, and what was read written again: a face read is on the whole curve turned, not on an arc of it
+    [Theory]
+    [InlineData("lemon")]
+    [InlineData("apple")]
+    [InlineData("flat ellipsoid")]
+    [InlineData("tall ellipsoid")]
+    [InlineData("ellipse off the axis")]
+    [InlineData("parabola")]
+    [InlineData("spline")]
+    [InlineData("dome")]
+    [InlineData("hyperbola")]
+    [InlineData("ball")]
+    [InlineData("ring")]
+    public void A_part_written_again_after_reading_is_the_same(string name)
+    {
+        // turned from the curve between two of its points on the axis, and the axis
+        static Part Whole(Curve3D curve, double middle, double reach)
+        {
+            double first = Where(curve, middle, middle - reach, 0), last = Where(curve, middle, middle + reach, 0);
+            var profile = new Curve(Edge.FromCurve(curve, new Interval(first, last)).Value) + new Curve(new Line(curve.Value(last), curve.Value(first)).Edge);
+            return Revolve(FillOutline(profile).Value, Axis3D.ZAxis).Value;
+        }
+
+        double middle = 2 * Math.PI;
+        var (circle, rim, end) = Arc(2, 0);
+        var parabola = new ParabolaCurve3D(In(1, 9, -90), 2);
+        var hyperbola = new HyperbolaCurve3D(In(1, 15, -90), 3, 4);
+        Part part = name switch
+        {
+            "lemon" => Whole(new CircleCurve3D(In(-3, 0, 0), 6), middle, 2),
+            "apple" => Whole(new CircleCurve3D(In(3, 0, 0), 6), middle, 3),
+            "flat ellipsoid" => Whole(new EllipseCurve3D(In(0, 0, 0), 8, 5), middle, 3),
+            "tall ellipsoid" => Whole(new EllipseCurve3D(In(0, 0, 90), 8, 5), 1.5 * Math.PI, 3),
+            "ellipse off the axis" => Whole(new EllipseCurve3D(In(-1, 0, 30), 8, 5), middle, 2.5),
+            // its branches meet the axis on both sides of its tip
+            "parabola" => Whole(new ParabolaCurve3D(In(5, 0, 180), 1), 0, 10),
+            "spline" => Whole(new BezierCurve3D([new(0, 0, 0), new(6, 0, -2), new(6, 0, 8), new(0, 0, 6)]), 0.5, 0.5),
+            "dome" => Capped(circle, rim, end).Part,
+            "hyperbola" => Capped(hyperbola, 1.1, Where(hyperbola, 1.1, -3, 0)).Part,
+            "ball" => new Sphere(5),
+            _ => new Torus(6, 2),
+        };
+        double? closed = name switch
+        {
+            "flat ellipsoid" => 4.0 / 3 * Math.PI * 8 * 8 * 5,
+            "tall ellipsoid" => 4.0 / 3 * Math.PI * 8 * 5 * 5,
+            // x = 5 - z^2 / 4 between z = -h and h, h^2 = 20
+            "parabola" => 16.0 / 15 * Math.PI * 25 * Math.Sqrt(20),
+            _ => null,
+        };
+        double volume = closed ?? part.Volume;
+        Shape shape = part.Shape;
+        for (int trip = 0; trip <= 3; trip++)
+        {
+            double got = shape.IntegrateVolume().Value;
+            Assert.True(Math.Abs(got / volume - 1) < 1e-5, $"{name}, trip {trip}: {got:G9} for {volume:G9}");
+            Assert.True(shape.IsValid, $"{name}, trip {trip}: not valid");
+            var stream = new MemoryStream();
+            Assert.True(Step.Write(ModelNode.Part(shape), stream).IsSuccess);
+            stream.Position = 0;
+            shape = Step.Read(stream).Value.ToShape().Value;
+        }
+    }
+
+    // A place at the distance from the axis, at the angle
+    private static Placement Around(double distance, double degrees)
+        => Placement.Translation(distance * Math.Cos(degrees * Math.PI / 180), distance * Math.Sin(degrees * Math.PI / 180), 0);
+
+    private static void Seamless(Shape shape, double volume, string name)
+    {
+        var stream = new MemoryStream();
+        Assert.True(Step.Write(ModelNode.Part(shape), stream).IsSuccess);
+        string text = WithoutSeam(Without2D(Encoding.Latin1.GetString(stream.ToArray())));
+        Shape back = Step.Read(new MemoryStream(Encoding.Latin1.GetBytes(text))).Value.ToShape().Value;
+        double got = back.IntegrateVolume().Value;
+        Assert.True(Math.Abs(got / volume - 1) < 1e-5, $"{name}: {got:G9} for {volume:G9}");
+        Assert.True(back.IsValid, $"{name}: not valid");
+    }
+
     // The part as it is, about X and Y, away from the origin, askew, mirrored, and from a hundredth to a thousand times its
     // size; through STEP with the faces' 2D curves and without, without its seam where the dome is a rim's, and through BREP
     private static void Same(Shape shape, double volume, string name, bool noSeam, bool no2D = true)
@@ -304,37 +438,53 @@ public class StepTurnedArcsTests
         return Regex.Replace(text, @"(EDGE_CURVE\('[^']*',#\d+,#\d+,)(#\d+)", m => m.Groups[1].Value + curves.GetValueOrDefault(m.Groups[2].Value, m.Groups[2].Value));
     }
 
-    // The file with the seams taken out of the loops, as other systems write a turned face: each circle left is a bound of
-    // its own
+    // The file with the seams taken out of the loops, as other systems write a turned face: the edges left are joined end to
+    // end, and each closed loop of them is a bound of its own, going the way it went
     private static string WithoutSeam(string text)
     {
-        var edge = Regex.Matches(text, @"\n(#\d+) ?= ?ORIENTED_EDGE\('[^']*',\*,\*,(#\d+)").ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value);
+        var uses = Regex.Matches(text, @"\n(#\d+) ?= ?ORIENTED_EDGE\('[^']*',\*,\*,(#\d+),\.([TF])\.").ToDictionary(m => m.Groups[1].Value, m => (Edge: m.Groups[2].Value, Forward: m.Groups[3].Value == "T"));
+        var ends = Regex.Matches(text, @"\n(#\d+) ?= ?EDGE_CURVE\('[^']*',(#\d+),(#\d+),").ToDictionary(m => m.Groups[1].Value, m => (First: m.Groups[2].Value, Last: m.Groups[3].Value));
+        string From(string use) => uses[use].Forward ? ends[uses[use].Edge].First : ends[uses[use].Edge].Last;
+        string To(string use) => uses[use].Forward ? ends[uses[use].Edge].Last : ends[uses[use].Edge].First;
         var added = new StringBuilder();
-        var more = new Dictionary<string, string>();
         int id = 8000000, taken = 0;
-        text = Regex.Replace(text, @"\n(#\d+)( ?= ?EDGE_LOOP\('[^']*',\()([^)]*)\)", m =>
+        foreach (Match loop in Regex.Matches(text, @"\n(#\d+)( ?= ?EDGE_LOOP\('[^']*',\()([^)]*)\)"))
         {
-            string[] uses = [.. m.Groups[3].Value.Split(',').Select(u => u.Trim())];
-            string[] left = [.. uses.Where(u => uses.Count(v => edge[v] == edge[u]) == 1)];
-            if (left.Length == uses.Length)
+            string[] all = [.. loop.Groups[3].Value.Split(',').Select(u => u.Trim())];
+            List<string> left = [.. all.Where(u => all.Count(v => uses[v].Edge == uses[u].Edge) == 1)];
+            if (left.Count == all.Length || left.Count == 0)
             {
-                return m.Value;
+                continue;
             }
+
             taken++;
-            foreach (string circle in left[1..])
+            var loops = new List<string>();
+            while (left.Count > 0)
             {
-                added.Append(FormattableString.Invariant($"#{id}=EDGE_LOOP('',({circle}));\n#{id + 1}=FACE_BOUND('',#{id},.T.);\n"));
-                more[m.Groups[1].Value] = more.GetValueOrDefault(m.Groups[1].Value) + FormattableString.Invariant($",#{id + 1}");
+                List<string> joined = [left[0]];
+                left.RemoveAt(0);
+                while (To(joined[^1]) != From(joined[0]))
+                {
+                    string next = left.Find(u => From(u) == To(joined[^1])) ?? throw new InvalidOperationException("a loop without its seam is open");
+                    left.Remove(next);
+                    joined.Add(next);
+                }
+                loops.Add(string.Join(",", joined));
+            }
+
+            string number = loop.Groups[1].Value;
+            Match bound = Regex.Match(text, $@"\n(#\d+) ?= ?FACE_(?:OUTER_)?BOUND\('[^']*',{number},\.([TF])\.");
+            string more = "";
+            foreach (string other in loops[1..])
+            {
+                added.Append(FormattableString.Invariant($"#{id}=EDGE_LOOP('',({other}));\n#{id + 1}=FACE_BOUND('',#{id},.{bound.Groups[2].Value}.);\n"));
+                more += FormattableString.Invariant($",#{id + 1}");
                 id += 2;
             }
-            return $"\n{m.Groups[1].Value}{m.Groups[2].Value}{left[0]})";
-        });
-        Assert.True(taken > 0);
-        foreach (var (loop, bounds) in more)
-        {
-            string bound = Regex.Match(text, $@"\n(#\d+) ?= ?FACE_(?:OUTER_)?BOUND\('[^']*',{loop},").Groups[1].Value;
-            text = Regex.Replace(text, $@"(ADVANCED_FACE\('[^']*',\([^)]*{bound})(?!\d)", "$1" + bounds);
+            text = text.Replace(loop.Value, $"\n{number}{loop.Groups[2].Value}{loops[0]})", StringComparison.Ordinal);
+            text = Regex.Replace(text, $@"(ADVANCED_FACE\('[^']*',\([^)]*{bound.Groups[1].Value})(?!\d)", "$1" + more);
         }
+        Assert.True(taken > 0);
         return text.Insert(text.LastIndexOf("ENDSEC;", StringComparison.Ordinal), added.ToString());
     }
 }

@@ -361,6 +361,44 @@ internal class SurfaceAnalysis : Transient
         }
     }
 
+    // Kerf (decision 79101): past a pole the meridian goes on at the other side of the axis, and a point near the pole has a
+    // foot on each side, half a turn apart, of which the search may find the farther. Searches again from the found foot's
+    // mirror image across each pole, and takes what is nearer. Not where the foot found is the point (_gap)
+    private void AcrossPoles(in Point3D point, double preci, ref double u, ref double v)
+    {
+        if (_gap <= preci || _surf is not RevolutionSurface || NativeHealingAtPoles.IsNative)
+        {
+            return;
+        }
+
+        if (_nbDeg < 0)
+        {
+            ComputeSingularities();
+        }
+
+        Bounds(out double first, out double last, out _, out _);
+        if (last - first < 2.0 * Math.PI - global::Kerf.Engine.Foundation.Precision.PConfusion())
+        {
+            return;
+        }
+
+        double foundU = u, foundV = v;
+        for (int i = 0; i < _nbDeg && _preci[i] <= preci; i++)
+        {
+            if (_uIsoDeg[i])
+            {
+                continue;
+            }
+
+            var mirror = new Point2D(foundU + (foundU - first > Math.PI ? -Math.PI : Math.PI), 2.0 * _firstP2d[i].Y - foundV);
+            var foot = new Point2D();
+            if (SurfaceNewton(mirror, point, preci, ref foot) != 0 && point.DistanceTo(Value(foot)) is var gap && gap < _gap)
+            {
+                (u, v, _gap) = (foot.X, foot.Y, gap);
+            }
+        }
+    }
+
     // Kerf (decision 79101): a surface of revolution has a pole wherever its meridian meets the axis, and OCCT asks only
     // the ends of the meridian's range. A meridian written to a file loses its range: an arc that ended on the axis is
     // read as the whole circle, which goes on through it. OCCT does look inside the range of a torus that crosses
@@ -1365,10 +1403,12 @@ internal class SurfaceAnalysis : Transient
                     { //: q1: check with maxpreci
                         double u = sol.X, v = sol.Y;
                         _gap = UVFromIso(p3D, preci, ref u, ref v);
-                        if (gap >= _gap)
+                        if (gap < _gap)
                         {
-                            return new Point2D(u, v);
+                            (u, v, _gap) = (sol.X, sol.Y, gap);
                         }
+                        AcrossPoles(p3D, preci, ref u, ref v);
+                        return new Point2D(u, v);
                     }
 
                     _gap = gap;
@@ -1655,6 +1695,7 @@ internal class SurfaceAnalysis : Transient
                 else
                 {
                     _gap = found;
+                    AcrossPoles(p3D, preci, ref s, ref t);
                 }
             }
         }
