@@ -120,7 +120,8 @@ compares exactly on Windows and by value, within a stated tolerance, everywhere 
 - **Outcomes that hang on the last digits** (decision 3728's run) are allowed off Windows where each is right: a pyramid's
   corner fitted to 1e-4 as the ball or as a filling (`FilletCornerSeededFeetTests`), two edges joined or not in one of
   the examples (`TooTallTobyTests`, macOS), and which of two checks refuses a loft far from the origin
-  (`LoftEndsTests`). On Windows each is held to its recorded outcome.
+  (`LoftEndsTests`). A loft's crater offset by 0.3 with round joins is refused on macOS, saying so, and exact on Windows
+  (`PointedPoleOffsetTests`). On Windows each is held to its recorded outcome.
 - **OCCT's STEP files** aren't fetched for Kerf.Modeling's jobs: a test that reads one is marked `OcctStepFact` and is
   skipped, saying so, where the file isn't there.
 
