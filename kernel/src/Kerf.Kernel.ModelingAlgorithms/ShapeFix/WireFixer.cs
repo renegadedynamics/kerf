@@ -1799,6 +1799,102 @@ internal partial class WireFixer : RootFixer
         return moved;
     }
 
+    /// <summary>
+    /// Kerf (decision 78001): places the two runs of a wire that passes both poles and has no seam. Each run goes from one
+    /// pole to the other, so they bound two regions, and which one is the face depends on how far apart in U they lie, to
+    /// a turn. The face is on the left of its wire, so the area the wire encloses, taken with its sign, is between nothing
+    /// and the whole surface's: that holds for one number of turns only. OCCT's own rule for this
+    /// (<see cref="FixShifted"/>, at the second pole) reads the ends of a run whose edges the walk hasn't joined up yet, so
+    /// a run of several edges by the surface's origin could be left a turn off, and the face was the rest of the sphere.
+    /// Here the walk is over. A wire that is already right isn't touched. Returns true if an edge was moved.
+    /// </summary>
+    private bool PlaceRunsByArea(ExtendWireData wire, bool[] startsAtPole, bool inV, double turn)
+    {
+        int nb = wire.EdgeCount, first = Array.IndexOf(startsAtPole, true), second = Array.LastIndexOf(startsAtPole, true);
+        if (first == second || startsAtPole.Count(starts => starts) != 2)
+        {
+            return false;
+        }
+
+        double Across(in Point2D p) => inV ? p.Y : p.X;
+        double Along(in Point2D p) => inV ? -p.X : p.Y;
+        Face face = Face();
+        var sae = new EdgeAnalysis();
+
+        // each run's rise from pole to pole and the area between it and the axis, by a polygon: only the turn is read from it
+        const int steps = 32;
+        (double Rise, double Area)? Run(int from, int to)
+        {
+            double rise = 0.0, area = 0.0;
+            for (int k = from; k != to; k = k % nb + 1)
+            {
+                if (!sae.PCurve(wire.Edge(k), face, out Curve2D? c, out double f, out double l, true))
+                {
+                    return null;
+                }
+
+                Point2D last = c!.Value(f);
+                for (int i = 1; i <= steps; i++)
+                {
+                    Point2D next = c.Value(f + ((l - f) * i / steps));
+                    double step = Along(next) - Along(last);
+                    rise += step;
+                    area += 0.5 * (Across(last) + Across(next)) * step;
+                    last = next;
+                }
+            }
+
+            return (rise, area);
+        }
+
+        if (Run(first, second) is not { } one || Run(second, first) is not { } other)
+        {
+            return false;
+        }
+
+        // from one pole to the other and back
+        double height = Math.Abs(one.Rise);
+        if (!(height > Kerf.Engine.Foundation.Precision.PConfusion()) || !(Math.Abs(one.Rise + other.Rise) < 0.01 * height))
+        {
+            return false;
+        }
+
+        // the share of the whole surface's parameters inside the wire: a sliver, or all but one, doesn't tell the turn
+        double share = (one.Area + other.Area) / (turn * height), turns = Math.Floor(share);
+        if (!double.IsFinite(share) || turns == 0.0 || share - turns is < 1e-3 or > 1.0 - 1e-3)
+        {
+            return false;
+        }
+
+        (int from, int to) = one.Rise < 0.0 ? (first, second) : (second, first);
+        double by = turns * turn;
+        Transform2D shift = new Transform2D().WithTranslation(inV ? new Vector2D(0.0, by) : new Vector2D(by, 0.0));
+        for (int k = from; k != to; k = k % nb + 1)
+        {
+            Edge edge = wire.Edge(k);
+            if (sae.PCurve(edge, face, out Curve2D? c, out _, out _, true))
+            {
+                new BuildEdgeBuilder().ReplacePCurve(edge, c!.Transformed(shift) as Curve2D, face);
+                UpdateEdgeUVPoints(edge, face);
+            }
+        }
+
+        return true;
+    }
+
+    private static bool HasSeam(ExtendWireData wire)
+    {
+        for (int n = 1; n <= wire.EdgeCount; n++)
+        {
+            if (wire.IsSeam(n))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static void UpdateEdgeUVPoints(in Edge e, in Face f)
     {
         Tool.Range(e, f, out double first, out double last);
@@ -1905,6 +2001,7 @@ internal partial class WireFixer : RootFixer
         // pdn 17.12.98 r0901_ec 38237 to shift wire at 0
 
         bool[]? startsAtPole = null; // Kerf (decision 3641): the edges that start at a pole, or at a circle taken for one
+        bool rimForAPole = false; // Kerf (decision 78001): one of them is a circle taken for a pole, whose edges do meet at one U
         bool polesInU = false; // and whether the poles are at ends of U (the surface closed in V)
         var box = new Box2d();
         for (int n2 = 1, n1 = nb; !end; n1 = n2++)
@@ -1955,6 +2052,8 @@ internal partial class WireFixer : RootFixer
                 isDeg = (Math.Abs(degP1.X - degP2.X) > Math.Abs(degP1.Y - degP2.Y) ? 1 : 2);
             }
 
+            bool pole = isDeg != 0;
+
             // abv 23 Feb 00: UKI60107-6 210: additional check for near-degenerated case
             // smh#15 PRO19800. Check if the surface is surface of revolution.
             if (surf.Surface() is RevolutionSurface)
@@ -1996,6 +2095,7 @@ internal partial class WireFixer : RootFixer
                 if (isDeg == 1 ? uclosed : vclosed)
                 {
                     (startsAtPole ??= new bool[nb + 1])[n2] = true;
+                    rimForAPole |= !pole;
                     polesInU |= isDeg == 2;
                 }
 
@@ -2159,7 +2259,8 @@ internal partial class WireFixer : RootFixer
             UpdateEdgeUVPoints(e2, Face());
         }
         if (startsAtPole is not null && !global::Kerf.Engine.Healing.Analysis.NativeHealingAtPoles.IsNative
-            && PlaceRunsBySeam(sbwd, startsAtPole, polesInU, polesInU ? vRange : uRange))
+            && (PlaceRunsBySeam(sbwd, startsAtPole, polesInU, polesInU ? vRange : uRange)
+                || (!rimForAPole && !HasSeam(sbwd) && PlaceRunsByArea(sbwd, startsAtPole, polesInU, polesInU ? vRange : uRange))))
         {
             _lastFixStatus |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE1);
         }
