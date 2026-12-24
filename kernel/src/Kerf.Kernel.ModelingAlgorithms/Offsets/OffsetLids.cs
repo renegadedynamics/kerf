@@ -50,6 +50,7 @@ internal static class OffsetLids
         var straightening = new History();
         var done = new HashSet<Shape>(ShapeComparer.Same);
         var covered = new List<(Face Opening, Shape[] By)>();
+        var suspect = new List<Face>();
         foreach (Face opening in openings)
         {
             // Openings on one surface are taken together, or each would take the other's face for a trace of the offset
@@ -74,7 +75,7 @@ internal static class OffsetLids
                 {
                     continue;
                 }
-                if (OffItsSurface(face, distance))
+                if (OffItsSurface(face, distance, edges))
                 {
                     // A face too tight for the wall is the better reason, where there is one
                     return OffsetLimits.Remains(input, distance, solid, OffsetOperations.Images(ShapeHistory.FromEngine(history)), what) is { } tight
@@ -116,6 +117,10 @@ internal static class OffsetLids
                 }
             }
             again.RemoveAll(a => !traces.Any(t => Overlap(a.Face, t.Face)));
+            if (again.Count > 0)
+            {
+                suspect.AddRange(together);
+            }
             foreach (IGrouping<Shape, (Face From, Face Face)> of in again.Concat(traces).GroupBy(static x => (Shape)x.From, ShapeComparer.Same))
             {
                 faces.RemoveAll(f => f.IsSame(of.Key));
@@ -132,8 +137,9 @@ internal static class OffsetLids
         {
             return made;
         }
-        // An opening all within the walls' reach is rightly covered, however it was made, so nothing is wrong with the solid as it is
-        EngineOutcome Unopened() => openings.Any(o => StillOpen(input, openings, o, distance, join)) ? Shut(what, openings) : made;
+        // An opening all within the walls' reach is rightly covered, however it was made, so nothing is wrong with the solid as it is.
+        // One with a rim and no lid says nothing against it, though it is out of their reach, as an open one is
+        EngineOutcome Unopened() => suspect.Exists(o => StillOpen(input, openings, o, distance, join)) ? Shut(what, openings) : made;
 
         // Only a lid is a reason to touch the other faces, so the solid made is given back as it is where there turns out to be none
         for (int i = 0; i < faces.Count; i++)
@@ -261,14 +267,19 @@ internal static class OffsetLids
     // at the wall's depth and never meet its surface. The engine then closes the offset by a face given the opening's surface and
     // bounded by edges that lie the wall's thickness away from it, their tolerances grown to hide it: a void shut in, behind an
     // opening shut too. The solid's integrated volume is that of the open shell, as the face is integrated on its surface; its
-    // mesh's isn't
-    private static bool OffItsSurface(Face face, double distance)
+    // mesh's isn't.
+    // A part read from a file can have the opening's edges off its surface honestly, by as much as their tolerance, and the
+    // offset's edges beside them too. So the opening's own edges, on the same curve and not only within the tolerances, which are
+    // grown there, are passed over, and what the others may be off grows with the opening's looseness, but never to more than half
+    // the wall, as the edges that shut a void in are off by all of it
+    private static bool OffItsSurface(Face face, double distance, Edge[] given)
     {
-        FaceSurfaceAdaptor own = new(face, false);
+        double wall = Math.Abs(distance), most = Math.Max(wall / 10, Math.Min(wall / 2, 2 * given.Max(static e => Tool.Tolerance(e))));
+        FaceSurfaceAdaptor surface = new(face, false);
         foreach (Edge edge in face.AllEdges())
         {
             if (Middle(edge, face) is { } at && Tool.Curve(edge, out double first, out double last) is { } curve
-                && curve.Value((first + last) / 2).DistanceTo(own.Value(at.X, at.Y)) > Math.Abs(distance) / 10)
+                && curve.Value((first + last) / 2).DistanceTo(surface.Value(at.X, at.Y)) > most && !Array.Exists(given, g => Same(g, edge, Tolerances.Linear)))
             {
                 return true;
             }
@@ -601,7 +612,9 @@ internal static class OffsetLids
     }
 
     // Whether two edges are one: the same, or with the same ends and middle, as the solid's can be a copy of the opening's
-    private static bool Same(Edge a, Edge b)
+    private static bool Same(Edge a, Edge b) => Same(a, b, Math.Max(Tolerances.Linear, Tool.Tolerance(a) + Tool.Tolerance(b)));
+
+    private static bool Same(Edge a, Edge b, double tolerance)
     {
         if (a.IsSame(b))
         {
@@ -611,7 +624,6 @@ internal static class OffsetLids
         {
             return false;
         }
-        double tolerance = Math.Max(Tolerances.Linear, Tool.Tolerance(a) + Tool.Tolerance(b));
         Point3D from = y.Value(b0), to = y.Value(b1);
         bool Near(double t, Point3D p) => x.Value(t).DistanceTo(p) <= tolerance;
         return Near((a0 + a1) / 2, y.Value((b0 + b1) / 2)) && (Near(a0, from) && Near(a1, to) || Near(a0, to) && Near(a1, from));

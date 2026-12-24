@@ -12,6 +12,6 @@
   a sharp edge.
 - **Opening a flat face whose edges are rounded is an error** (GitHub issue 179; kernel decision 75002) where it came out shut
   in silence: a box, a slab or a pot with its top edges rounded, hollowed with the flat top open and the wall thinner than
-  the round. The opening isn't made yet. A way round: `part - Offset(part, -wall) - Extrude(top, -wall)`, the last a little
-  longer so that it runs into the hollow.
+  the round. The opening isn't made yet. A way round, `top` being the flat face:
+  `part - Offset(part, -wall).Value - Extrude(top, -wall).Value`.
 - **Known:** `Fillet` along the edges of such an opening's rim often fails, with an error.

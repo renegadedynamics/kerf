@@ -232,6 +232,68 @@ public class OpenedLidTests
         Checked(part, [At(part, 14.5, 13.5, 1)], -1, Arc);
     }
 
+    // A pocket's floor exactly the wall's thickness above the plate's bottom, half under a pad, opened together with the plate's
+    // side: the floor is filled by the bottom's wall, and the side, far from any wall, is open and says nothing against it
+    [Fact]
+    public void A_floor_just_reached_is_kept_beside_an_open_side()
+    {
+        const double t = 0.4, q = Math.PI * t * t / 4;
+        Solid part = One(Box(0, 0, 0, 24, 18, 8).Cut(Box(6, 4, t, 18, 13, 9)).Value.Shape.Fuse(Box(4, 10, 8, 20, 16, 12)).Value.Shape);
+        Shape wall = Checked(part, [At(part, 12, 18, 4), At(part, 12, 8.5, t)], -t, Arc);
+        AssertOpen(wall, new(12, 18, 4), new(1, 18, 1), new(23, 18, 7));
+        Assert.Contains(wall.AllFaces(), f => f.IsOnFace(new Point3D(12, 8.5, t)).Value);
+        // The hollow of the plate, out to the open side, less the pocket grown by the wall
+        double plate = (23.2 * 17.6 - (12 * 9 + 2 * 21 * t + 4 * q)) * 7.2;
+        // Between it and the plate's top, under the pad's foot drawn in by √(t² - h²), h below the top, less the pocket grown
+        double foot = 16 * 6 * t - 2 * 22 * q + 4 * (2 * t * t * t / 3) - (12.8 * (3 * t - q) + (12 * t + 2 * q) * t);
+        // In the pad, less what lies within the wall of the pocket's ceiling
+        double pad = 15.2 * 5.2 * 3.6 - (12 * 2.6 * t + (2 * 2.6 + 12) * q + 2 * Math.PI * t * t * t / 6);
+        Assert.Equal(24 * 18 * 8 - 12 * 9 * 7.6 + 16 * 6 * 4 - plate - foot - pad, wall.IntegrateVolumeOrThrow(), 1e-3);
+    }
+
+    // A box from a file, 10 x 20, its top's plane at 29.955 and the edges round it at 30, their tolerance 0.054: they lie off the
+    // top's surface by more than a tenth of the wall, honestly, and say nothing of the offset
+    [Theory]
+    [InlineData(-0.37)]
+    [InlineData(0.37)]
+    public void A_top_with_loose_edges_is_opened(double t)
+    {
+        using var reader = new StreamReader(typeof(OpenedLidTests).Assembly.GetManifestResourceStream("BRepOffset.Issues.box-loose-top.brep")!);
+        Kerf.Engine.Topology.Tools.BrepTools.Read(out Shape part, reader);
+        Face top = part.AllFaces().MaxBy(f => f.BoundsOrThrow(optimal: true).Minimum.Z);
+        Shape wall = part.ThickSolid([top], t, Arc).Value.Shape;
+        AssertOpen(wall, new(5, 10, 29.955), new(1, 1, 29.955), new(9, 19, 29.955));
+        double w = Math.Abs(t), h = 29.955;
+        double expected = t < 0 ? 10 * 20 * h - (10 - 2 * w) * (20 - 2 * w) * (h - w)
+            : w * (60 * h + 200) + Quarter(w) * (4 * h + 60) + 4 * Math.PI * w * w * w / 6;
+        // The sides run on to the edges, up to 0.045 above the top
+        Assert.Equal(expected, wall.IntegrateVolumeOrThrow(), 0.045 * 60 * w * 1.1);
+    }
+
+    // The same looseness is no excuse for a shut one: a rounded top's edges, their tolerance grown past the wall, reach the
+    // edges of the face that shuts the void in, but aren't those
+    [Theory]
+    [InlineData(0.054)]
+    [InlineData(1.1)]
+    public void A_rounded_top_with_loose_edges_is_still_refused(double loose)
+    {
+        Shape box = Box(-20, -15, 0, 20, 15, 20);
+        Shape part = new Copy(box.Fillet(box.AllEdges().Where(static e => e.BoundsOrThrow(optimal: true).Minimum.Z > 19.9), 2).Value.Shape.AllSolids().Single()).InternalShape();
+        Face top = At(part, 0, 0, 20);
+        var builder = new Kerf.Engine.Topology.Brep.BrepBuilder();
+        foreach (Edge edge in top.AllEdges())
+        {
+            builder.UpdateEdge(edge, loose);
+            foreach (Vertex end in edge.AllVertices())
+            {
+                builder.UpdateVertex(end, loose);
+            }
+        }
+        Result<ShapeWithHistory<Shape>> made = part.ThickSolid([top], -1, Arc);
+        Assert.False(made.IsSuccess);
+        Assert.Contains("never reaches an opening", made.Error!.Message, StringComparison.Ordinal);
+    }
+
     // Three bars crossing, opened outwards at two sides in one plane: each opening's lid is taken off, neither side being a trace
     [Fact]
     public void Two_openings_in_one_plane_are_opened()
