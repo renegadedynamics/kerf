@@ -144,7 +144,8 @@ public class AsrRev2Tests(ITestOutputHelper output)
     }
 
     // R5: what IsValid costs inside Verify on a big import, and whether a cancel during it is heard
-    [OcctStepFact("as1_motor.step")]
+    [TimingFact]
+    [Trait("Category", "Timing")]
     public void R5_isvalid_cost_on_motor()
     {
         string path = OcctStep.File("as1_motor.step");

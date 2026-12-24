@@ -25,7 +25,33 @@ public class WireframeCurveReviewTests(ITestOutputHelper output)
 
     private static Edge Circle(Point3D center, Direction3D normal, double r) => ShapeFactory.Circle(new Circle3D(new Frame3D(center, normal), r)).Value;
     private static Edge Segment(Point3D a, Point3D b) => ShapeFactory.Line(a, b).Value;
-    private static List<Point3D> Along(Edge edge, int n = 2000) => [.. Enumerable.Range(0, n + 1).Select(i => edge.PositionAt((double)i / n))];
+
+    // Points of the edge from its start to its end, no farther apart than n even lengths of it are: even places of its curve's
+    // parameter (a place by length costs a search), those of a longer step filled in between
+    internal static List<Point3D> Along(Edge edge, int n = 2000)
+    {
+        Assert.True(edge.TryGetCurve(out var curve, out var range));
+        double step = edge.Length / n;
+        var points = new List<Point3D> { curve.Evaluate(range.Minimum) };
+        void To(double from, double to, Point3D end)
+        {
+            double middle = 0.5 * (from + to);
+            if (points[^1].DistanceTo(end) > step && middle > from && middle < to)
+            {
+                To(from, middle, curve.Evaluate(middle));
+                To(middle, to, end);
+                return;
+            }
+            points.Add(end);
+        }
+        double At(int i) => i == n ? range.Maximum : range.Minimum + range.Length * i / n;
+        for (int i = 0; i < n; i++)
+            To(At(i), At(i + 1), curve.Evaluate(At(i + 1)));
+        if (points[0].DistanceTo(edge.StartPoint()) > points[^1].DistanceTo(edge.StartPoint()))
+            points.Reverse();
+        return points;
+    }
+
     private static string Codes<T>(Result<T> r) => string.Join(", ", r.Diagnostics.Select(d => d.Code.ToString()));
 
     private void Say<T>(string what, Result<T> r)

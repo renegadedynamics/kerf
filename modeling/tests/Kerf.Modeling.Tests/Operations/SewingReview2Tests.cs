@@ -174,7 +174,8 @@ public class SewingReview2Tests(ITestOutputHelper output)
         }
     }
 
-    [Theory]
+    [TimingTheory]
+    [Trait("Category", "Timing")]
     [InlineData(30)]
     public void Rev2_openings_cost(int n)
     {
