@@ -224,6 +224,23 @@ internal static partial class PairNearest
             return u >= x.U0 - 1e-12 * (1 + Math.Abs(u)) && u <= x.U1 + 1e-12 * (1 + Math.Abs(u));
         }
 
+        (u, v) = InPeriods(x, u, v);
+        Containment state = x.Classify(u, v);
+        return state is Containment.In or Containment.On;
+    }
+
+    // Decision 84201: a foot whose side makes no difference here, left unclassified; the element remembers it (Defer)
+    private static void PutBy(Element x, double u, double v)
+    {
+        if (!x.RemembersAll)
+        {
+            (u, v) = InPeriods(x, u, v);
+            x.Defer(u, v);
+        }
+    }
+
+    private static (double U, double V) InPeriods(Element x, double u, double v)
+    {
         SurfaceKind kind = x.Analytic?.GetType() ?? SurfaceKind.OtherSurface;
         if (kind is SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus)
         {
@@ -235,8 +252,7 @@ internal static partial class PairNearest
             v = Period(v, x.V0);
         }
 
-        Containment state = x.Classify(u, v);
-        return state is Containment.In or Containment.On;
+        return (u, v);
     }
 
     private static double Period(double a, double from)
@@ -627,7 +643,13 @@ internal static partial class PairNearest
                 return null;
             }
 
-            if (!tightening && d < best - tolerance && inside && Inside(tube, cu, cv))
+            bool nearer = !tightening && d < best - tolerance;
+            if (!nearer && inside is null)
+            {
+                PutBy(other, fu, fv);
+            }
+
+            if (nearer && (inside ?? Inside(other, fu, fv)) && Inside(tube, cu, cv))
             {
                 (best, onTube, onOther) = (d, new Foot(cu, cv, q), new Foot(fu, fv, fp));
             }
@@ -962,13 +984,14 @@ internal static partial class PairNearest
         public double? Concave(Element other, in Point3D k, double dLow, double dHigh, double speed) =>
             Tangent is not null && Bending(other, k, dLow, dHigh) is { } bending ? bending * speed * speed + Bend : null;
 
-        // The tube's point nearest a point of the other, at t: the core's point moved r towards it, inside the tube's face
-        public (Foot Foot, bool Inside)? Surface(double t, in Point3D towards)
+        // The tube's point nearest a point of the other, at t: the core's point moved r towards it. Whether it is inside the
+        // tube's face is for the caller to ask (a core without a tube is all inside)
+        public Foot? Surface(double t, in Point3D towards)
         {
             Point3D k = Point(t);
             if (Radius == 0)
             {
-                return (new Foot(t, 0, k), true);
+                return new Foot(t, 0, k);
             }
 
             var w = new Vector3D(k, towards);
@@ -990,13 +1013,14 @@ internal static partial class PairNearest
                 global::Kerf.Engine.Geometry.ElSLib.Parameters(s.Torus(), at, out u, out v);
             }
 
-            return (new Foot(Period(u, Owner.U0), s.GetType() == SurfaceKind.Torus ? Period(v, Owner.V0) : v, at), Inside(Owner, u, v));
+            return new Foot(Period(u, Owner.U0), s.GetType() == SurfaceKind.Torus ? Period(v, Owner.V0) : v, at);
         }
     }
 
     // The distance from a point to an element: in closed form for an analytic one; for a plane face, the face's own (its
-    // foot if inside it, else its nearest boundary point), which an edge against it needs to be settled
-    private static (double Distance, Point3D? Foot, double U, double V, bool Inside)? To(Element x, in Point3D p, PlaneFace? plane,
+    // foot if inside it, else its nearest boundary point), which an edge against it needs to be settled. Inside is null where
+    // it hasn't been asked: the caller asks only for a foot that would be taken, else puts it by (decision 84201)
+    private static (double Distance, Point3D? Foot, double U, double V, bool? Inside)? To(Element x, in Point3D p, PlaneFace? plane,
                                                                                         bool whole = false)
     {
         if (plane is not null)
@@ -1014,7 +1038,7 @@ internal static partial class PairNearest
             return null;
         }
 
-        return (near.Distance, near.Foot, near.U, near.V, Inside(x, near.U, near.V));
+        return (near.Distance, near.Foot, near.U, near.V, null);
     }
 
     // A cylinder's natural face (a hole's, a peg's, a slot's round end): its own distance. Where the point turns inside
@@ -1201,10 +1225,28 @@ internal static partial class PairNearest
             footAt = fp;
             // The tube's point r towards the foot is on the tube only where the foot is square to the core (as at a least
             // inside the core's run, not at its end): elsewhere f bounds the pair below but isn't one
-            if (!tightening && f < best - tolerance && inside && core.Surface(t, fp) is var (onTube, tubeInside) && tubeInside && f >= -tolerance
-                && (core.Radius == 0 || Closest(core.Owner, onTube.Point) is { } back && back.Distance <= tolerance))
+            bool nearer = !tightening && f < best - tolerance;
+            Foot? onTube = nearer ? core.Surface(t, fp) : null;
+            bool pair = onTube is { } at && f >= -tolerance
+                        && (core.Radius == 0 || Closest(core.Owner, at.Point) is { } back && back.Distance <= tolerance);
+            // The sides last, as they cost the most (decision 84201). The tube's point is put by only where the other's is
+            // inside, as it was classified only there: until the tube's face remembers all it is to, that is asked
+            bool asked = pair || (onTube is not null && core.Radius != 0 && !core.Owner.RemembersAll);
+            if (!asked && inside is null)
             {
-                (best, onCore, onOther) = (Math.Max(0, f), onTube, new Foot(u, v, fp));
+                PutBy(other, u, v);
+            }
+
+            if (asked && (inside ?? Inside(other, u, v)) && onTube is { } tube)
+            {
+                if (!pair)
+                {
+                    PutBy(core.Owner, tube.U, tube.V);
+                }
+                else if (core.Radius == 0 || Inside(core.Owner, tube.U, tube.V))
+                {
+                    (best, onCore, onOther) = (Math.Max(0, f), tube, new Foot(u, v, fp));
+                }
             }
 
             return true;

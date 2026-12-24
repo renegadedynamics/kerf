@@ -423,6 +423,10 @@ internal static partial class PairNearest
     // parameters made of it isn't kept: the search over both leaves such a pair unsettled, at its distance
     private static bool IsSideUndecided(Element a, Element b) => a.IsSideUndecided || b.IsSideUndecided;
 
+    /// <summary>The points whose side of a trimmed face's boundary was worked out on this thread, for the tests (decision 84201).</summary>
+    [ThreadStatic]
+    internal static int s_sidesClassified;
+
     // One of the pair: an edge's curve or a face's surface over its parameters, the bounds on its derivatives, and for an
     // offset face the surface it is offset from, searched in its place (each offset point is within |d| of its basis point)
     private sealed class Element
@@ -442,7 +446,9 @@ internal static partial class PairNearest
         private FaceExplorer? _explorer;
         private bool? _natural;
         private bool _secondDerivatives = true;
-        private readonly List<(double U, double V, Containment State)> _classified = [];
+        // The points classified, or put by (Defer), their states then not worked out: the first Remembered of them
+        private readonly List<(double U, double V, Containment? State)> _classified = [];
+        private const int Remembered = 64;
 
         /// <summary>Whether a point's side of the face's boundary couldn't be told (decision 3474).</summary>
         public bool IsSideUndecided;
@@ -782,14 +788,61 @@ internal static partial class PairNearest
                 return Containment.In;
             }
 
-            foreach (var (ku, kv, known) in _classified)
+            for (int i = 0; i < _classified.Count; i++)
             {
-                if (ku == u && kv == v)
+                if (_classified[i].U == u && _classified[i].V == v)
                 {
-                    return known;
+                    return StateAt(i);
                 }
             }
 
+            Containment state = Classified(u, v);
+            if (_classified.Count < Remembered)
+            {
+                _classified.Add((u, v, state));
+            }
+
+            return state;
+        }
+
+        // Decision 84201: puts a point by for KnownOut and Side, which read the points classified before, without working
+        // out its state, which they do only where the point is in the box they are asked about
+        public void Defer(double u, double v)
+        {
+            if (RemembersAll)
+            {
+                return;
+            }
+
+            foreach (var (ku, kv, _) in _classified)
+            {
+                if (ku == u && kv == v)
+                {
+                    return;
+                }
+            }
+
+            _classified.Add((u, v, null));
+        }
+
+        // Whether no point classified from here on is kept for KnownOut and Side
+        public bool RemembersAll => !IsFace || _classified.Count >= Remembered;
+
+        private Containment StateAt(int i)
+        {
+            var (u, v, known) = _classified[i];
+            if (known is { } state)
+            {
+                return state;
+            }
+
+            state = Classified(u, v);
+            _classified[i] = (u, v, state);
+            return state;
+        }
+
+        private Containment Classified(double u, double v)
+        {
             Containment state;
             _natural ??= Natural();
             if (_natural.Value)
@@ -802,14 +855,10 @@ internal static partial class PairNearest
             else
             {
                 _explorer ??= FootSide.Explorer(Face);
+                s_sidesClassified++;
                 _classifier.Perform(_explorer, new Point2D(u, v), _faceTolerance);
                 state = _classifier.State();
                 IsSideUndecided |= _classifier.IsUndecided;
-            }
-
-            if (_classified.Count < 64)
-            {
-                _classified.Add((u, v, state));
             }
 
             return state;
@@ -824,9 +873,10 @@ internal static partial class PairNearest
                 return Containment.In;
             }
 
-            foreach (var (u, v, state) in _classified)
+            for (int i = 0; i < _classified.Count; i++)
             {
-                if (u >= u0 && u <= u1 && v >= v0 && v <= v1 && state is Containment.In or Containment.Out)
+                var (u, v, _) = _classified[i];
+                if (u >= u0 && u <= u1 && v >= v0 && v <= v1 && StateAt(i) is var state and (Containment.In or Containment.Out))
                 {
                     return state;
                 }
@@ -904,9 +954,10 @@ internal static partial class PairNearest
 
         public bool KnownOut(double u0, double u1, double v0, double v1)
         {
-            foreach (var (u, v, state) in _classified)
+            for (int i = 0; i < _classified.Count; i++)
             {
-                if (state == Containment.Out && u >= u0 && u <= u1 && v >= v0 && v <= v1)
+                var (u, v, _) = _classified[i];
+                if (u >= u0 && u <= u1 && v >= v0 && v <= v1 && StateAt(i) == Containment.Out)
                 {
                     return true;
                 }
