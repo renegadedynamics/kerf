@@ -33,7 +33,7 @@ internal static partial class ControlledLoft
             beside.AddRange(loop.Columns.Where(c => c.Rails.Contains(r)));
         }
         // No edge runs along it: the loft isn't led by it, so its deviation isn't 0 but unknown, and the loft is refused
-        // (decision 83302; before, the report said 0). Where its crossing lies within a millionth of the way round of the
+        // (decision 3667; before, the report said 0). Where its crossing lies within a millionth of the way round of the
         // seam or another joined point, the faces are cut there and not at it
         if (edge is null)
         {
@@ -42,7 +42,7 @@ internal static partial class ControlledLoft
                 $"The loft doesn't follow rail {r + 1}: none of its edges starts where the rail crosses section {first + 1}, the nearest starting {nearest:G3} mm away. Start the rail exactly at that point (a seam, a connector's or a tag's point, or another rail), or move it further off."),
                 [("rail", r), ("section", first), ("distance", nearest), ("tolerance", tol)]);
         }
-        // How far its edge strays from the rail (decision 98702): on every span of the edge's basis and of the rail's own
+        // How far its edge strays from the rail (decision 3516): on every span of the edge's basis and of the rail's own
         // (its knots and cuts along the loft), at the degree plus two points a span (eight at least), every local largest
         // above rounding's level refined by Brent's method between its neighbors; and at each crossing
         double deviation = 0;
@@ -56,7 +56,7 @@ internal static partial class ControlledLoft
         deviation = DenseMeasure.LargestAt(Off, along, Figure.RoundingAllowance(0, scale)).Value;
         for (int s = 0; s < count; s++)
             deviation = Math.Max(deviation, edge(v[s]).DistanceTo(rail.Crossings[s]));
-        // Raised by its rounding (decision 98701), and judged against the edges' tolerance as stated
+        // Raised by its rounding (decision 3515), and judged against the edges' tolerance as stated
         var figure = Figure.Measured(deviation, scale);
         deviation = figure.Value;
         if (!(deviation <= EdgeTolerance))
@@ -104,7 +104,7 @@ internal static partial class ControlledLoft
                 var f = (x - v[s]) / (v[s + 1] - v[s]);
                 return Math.Abs(Diff(x) - (atSections[s] + f * (atSections[s + 1] - atSections[s])));
             }
-            // Measured (decision 98702): at 201 even places and on every span of both rails along the loft (their knots,
+            // Measured (decision 3516): at 201 even places and on every span of both rails along the loft (their knots,
             // cuts and the sections), every local largest above rounding's level refined
             double[] sites = [.. DenseMeasure.Sites(0, 1, rail.Knots.Select(x => x.V).Concat(other.Knots.Select(x => x.V)).Concat(rail.Cuts).Concat(other.Cuts).Concat(v.Take(count)),
                                                     Math.Max(8, Math.Max(rail.Degree, other.Degree) + 2))
@@ -116,7 +116,7 @@ internal static partial class ControlledLoft
         // The jump in curvature across a middle section, where its map is slope-continuous only (a Möbius span's end)
         double jump = 0;
         var firstBreak = -1;
-        // What the jump, a relative curvature, rounds with (decision 98701): the shortest span of the faces beside the rail
+        // What the jump, a relative curvature, rounds with (decision 3515): the shortest span of the faces beside the rail
         // across and along, their largest degree
         double jumpSpan = 0;
         int jumpDegree = 2;
@@ -137,7 +137,7 @@ internal static partial class ControlledLoft
             }
         }
         double jumpScale = PatchBuilder.CurvatureScale(scale, size, jumpSpan, jumpDegree);
-        // Measured across each face (decision 98702): on every span of its basis across (its knots in u), at the degree plus
+        // Measured across each face (decision 3516): on every span of its basis across (its knots in u), at the degree plus
         // two places a span (five at least), every local largest refined
         foreach (var cut in rail.Cuts.Where(x => v.Take(count).Any(vs => Math.Abs(vs - x) < 1e-12)))
             foreach (var column in beside)
@@ -162,8 +162,8 @@ internal static partial class ControlledLoft
         return new LoftReport.RailReport
         {
             Crossings = [.. rail.Crossings],
-            // Measured on every span, every peak refined (decision 98702); the strain a ratio of two figures on a fixed grid, an
-            // estimate (decision 97601)
+            // Measured on every span, every peak refined (decision 3516); the strain a ratio of two figures on a fixed grid, an
+            // estimate (decision 3483)
             Deviation = figure,
             TrimmedStart = rail.TrimmedStart,
             TrimmedEnd = rail.TrimmedEnd,
@@ -174,7 +174,7 @@ internal static partial class ControlledLoft
         };
     }
 
-    /// <summary>What a rail's figures round with (decision 98701): the largest coordinate magnitude of its pieces' poles, its
+    /// <summary>What a rail's figures round with (decision 3515): the largest coordinate magnitude of its pieces' poles, its
     /// crossings and the loft's columns' poles.</summary>
     private static double RailScale(RailPath rail, List<Loop> loops)
     {

@@ -1445,7 +1445,7 @@ internal class SurfaceAnalysis : Transient
 
                             Point3D point = p3D;
                             (s, t, _gap) = RefinedFoot(indMin);
-                            // Kerf (decision 94803): where the extrema added a nearer foot than OCCT's (decision 94801), the
+                            // Kerf (decision 3481): where the extrema added a nearer foot than OCCT's (decision 3479), the
                             // refinement below (Newton, then the iso-lines) runs from OCCT's nearest too, and OCCT's result is
                             // kept unless the added foot's is nearer by more than Precision.Confusion: from OCCT's far foot
                             // the refinement can reach a basin nearer than the added foot's, and where both reach the same

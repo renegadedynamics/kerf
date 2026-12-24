@@ -1,4 +1,4 @@
-// Review 4 of WFC: thin one-sided shared strips refused in either order (decision 94704)
+// Review 4 of WFC: thin one-sided shared strips refused in either order (decision 3722)
 using System.Diagnostics;
 using Kerf.Construction;
 using Kerf.Geometry;

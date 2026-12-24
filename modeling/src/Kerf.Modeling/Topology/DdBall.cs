@@ -121,7 +121,7 @@ internal readonly record struct DdBall(Dd V, double R)
     public static DdBall? Quotient(DdBall a, DdBall b)
     {
         // |x/y − a/b| ≤ (r_a + |a/b|·r_b)/(|b| − r_b) for |x − a| ≤ r_a, |y − b| ≤ r_b < |b|
-        // Kerf (decision 98203): downward
+        // Kerf (decision 3589): downward
         var below = ProofRounding.Down(b.Size * (1 - 4 * U) - b.R);
         if (!(below > 0))
             return null;

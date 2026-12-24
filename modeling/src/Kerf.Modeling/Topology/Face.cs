@@ -733,7 +733,7 @@ internal static class Chamfers2D
     /// The corners of a face or a wire at <paramref name="vertices"/>, each with its two edges, <paramref name="edge"/> first where
     /// it is one of them. The smooth seam of a closed edge (a circle's one vertex) is no corner and is left out, as a fillet
     /// leaves it; a vertex with one edge otherwise can't be chamfered. A smooth joint of two edges is chamfered as asked, which
-    /// cuts a flat there, and said (decision 83510).
+    /// cuts a flat there, and said (decision 3682).
     /// </summary>
     internal static List<(Vertex, Edge, Edge)> Found(Shape shape, IEnumerable<Vertex> vertices, Edge? edge)
     {

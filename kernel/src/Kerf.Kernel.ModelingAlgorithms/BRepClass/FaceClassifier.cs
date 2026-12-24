@@ -57,7 +57,7 @@ internal class FaceClassifier : FClassifier
         Perform(f, p, tol, useBndBox, gapCheckTol);
     }
 
-    /// <summary>Kerf (decision 89552): as <see cref="FaceExplorer.AvoidCorners"/>, for the faces given to Perform.</summary>
+    /// <summary>Kerf (decision 3472): as <see cref="FaceExplorer.AvoidCorners"/>, for the faces given to Perform.</summary>
     internal bool AvoidCorners { get; init; }
 
     private Face _last; // Kerf: the face last classified in and its explorer, whose corners the next point in it uses

@@ -22,9 +22,9 @@ internal sealed class SplinePatches
 {
     /// <summary>
     /// A patch: its poles (x·w, y·w, z·w, w for each, the U index running slowest), its degrees and its range on the surface;
-    /// and how many times its poles' rounding may have grown past a patch cut from the surface's own range (decision 96302:
+    /// and how many times its poles' rounding may have grown past a patch cut from the surface's own range (decision 3465:
     /// a patch carried on past it), by which every rounding guard that reads its poles is widened. 1 for any other patch.
-    /// Kerf (decision 97701): <c>Error</c>, a rigorous bound ρ relative to each pole's weight on its homogeneous
+    /// Kerf (decision 3584): <c>Error</c>, a rigorous bound ρ relative to each pole's weight on its homogeneous
     /// coordinates' distance from the exact patch's (within ρ·Scale·w of the exact x·w, y·w, z·w, and ρ·w of w;
     /// <see cref="ProofRounding.CutRelative"/>), Scale bounding the exact poles' points' coordinates: the conversion's, the
     /// placement's and every cut's rounding.
@@ -54,7 +54,7 @@ internal sealed class SplinePatches
     public Patch[] Patches { get; }
 
     /// <summary>
-    /// Kerf (decision 96302): true where some patch was carried on past the surface's range: those lie outside the hull of
+    /// Kerf (decision 3465): true where some patch was carried on past the surface's range: those lie outside the hull of
     /// the surface's own poles, which <see cref="RayProof.MayCross(in Face, in Line3D, double, double)"/> reads, so a line's
     /// reach must be asked of the patches' (<see cref="RayProof.MayCross(SplinePatches, in Line3D, double, double)"/>).
     /// </summary>
@@ -79,7 +79,7 @@ internal sealed class SplinePatches
         // The range the face's pcurves reach, past their own knots by rounding too: the proof needs every crossing covered
         BrepTools.ReachedUVBounds(face, out double u0, out double u1, out double v0, out double v1);
         basis.ParameterBounds(out double su0, out double su1, out double sv0, out double sv1);
-        // A face's box may pass its surface's range by its pcurves' rounding. Kerf (decision 96301): on a periodic surface it
+        // A face's box may pass its surface's range by its pcurves' rounding. Kerf (decision 3464): on a periodic surface it
         // may pass by more, a turn other than the first (a face across the seam: a cleaned loft's merged faces, on trimmed
         // surfaces from 0.62 to 1.38 of a period 1); the box is then cut at the turns, each piece made into patches on the
         // surface's own range and placed back on the face's by the period, which the surface evaluates at as well
@@ -93,7 +93,7 @@ internal sealed class SplinePatches
 
         Transform3D trsf = location.Transform;
         var patches = new List<Patch>();
-        // Kerf (decision 97701): the bound on the conversion's rounding, relative, in the surface's own frame, and the size
+        // Kerf (decision 3584): the bound on the conversion's rounding, relative, in the surface's own frame, and the size
         // of its poles' points there
         double conversion = basis is BSplineSurface spline ? ConversionError(spline) : 0;
         double localScale = LocalScale(basis);
@@ -111,7 +111,7 @@ internal sealed class SplinePatches
                     int first = patches.Count;
                     if (basis is BSplineSurface bspline)
                     {
-                        // Kerf (decision 97701, reviews 2 and 3): the surface is cut into its Bézier patches over the knots
+                        // Kerf (decision 3584, reviews 2 and 3): the surface is cut into its Bézier patches over the knots
                         // that hold the face's box (the knots' own values, so the converter has no bound to move onto a
                         // knot and Segment none to step at short of one), and each patch the box meets is cut down to it
                         // by de Casteljau (bounded as every cut is). Cut by the converter at the box's bounds, a bound
@@ -194,7 +194,7 @@ internal sealed class SplinePatches
     }
 
     /// <summary>
-    /// Kerf (decision 96302): true where the face is a B-spline or Bézier face whose box passes its surface's range past the
+    /// Kerf (decision 3465): true where the face is a B-spline or Bézier face whose box passes its surface's range past the
     /// rounding slack along a parameter that isn't periodic: its patches would be carried on there. Read from the pcurves'
     /// reach, without cutting the surface into patches.
     /// </summary>
@@ -216,7 +216,7 @@ internal sealed class SplinePatches
     // Most turns of a periodic surface a face's box is cut into; a box wider is no face's, and has no proof
     private const int MaxTurns = 4;
 
-    // Kerf (decision 96301): the face's range [lo, hi] on the surface's [s0, s1] as pieces inside [s0, s1], each with the
+    // Kerf (decision 3464): the face's range [lo, hi] on the surface's [s0, s1] as pieces inside [s0, s1], each with the
     // shift that places it back: one piece, unshifted, where the range is inside the surface's (past it by the slack only,
     // which is clamped); on a periodic surface, a piece for each turn the range reaches, slivers of the slack or less
     // dropped (a seam's rounding); null where the range passes a surface that isn't periodic, or reaches more turns than
@@ -234,7 +234,7 @@ internal sealed class SplinePatches
             return null;
         }
 
-        // Kerf (decision 96302): past a surface that isn't periodic, the face's box reaches where the surface is evaluated
+        // Kerf (decision 3465): past a surface that isn't periodic, the face's box reaches where the surface is evaluated
         // by its end spans' polynomials carried on (as its intersector and the classifier's 2D tests evaluate it there);
         // the end patches are carried on as far, by the caller (Extended), and the proof asks their poles' reach where the
         // face reaches past (MayCross of the patches). Within the face's range only
@@ -268,7 +268,7 @@ internal sealed class SplinePatches
     // times theirs; past 2^16 (about 1e-11 of the poles' size) no patches
     private const double MostGrowth = 65536;
 
-    // Kerf (decision 96302): a patch at an end of [a, b] x [c, d] carried on past it, by its own polynomial (de Casteljau's
+    // Kerf (decision 3465): a patch at an end of [a, b] x [c, d] carried on past it, by its own polynomial (de Casteljau's
     // split outside [0, 1]), as far as the face's box reaches, its Growth the bound (1 + 2r)^degree on how much its poles'
     // rounding grew, each way it was carried; null where that passes MostGrowth, or a weight comes to 0 or less
     private static Patch? Extended(Patch patch, double a, double b, double c, double d, double uBefore, double uAfter, double vBefore, double vAfter)
@@ -326,7 +326,7 @@ internal sealed class SplinePatches
         return patch with { Growth = patch.Growth * growth };
     }
 
-    // Kerf (decision 97701): the patch placed and in homogeneous form, with its relative bound against the exact patch's
+    // Kerf (decision 3584): the patch placed and in homogeneous form, with its relative bound against the exact patch's
     // (ProofRounding.CutRelative) and the size of the exact poles' points, placed: S = ‖sR‖·S_local + ‖t‖. A pole read back
     // as a point from the converter's homogeneous poles is within d = 2ρc·S_local / (1 − ρc) + u·|p| of the exact point
     // (ProofRounding.PointError), placed within ‖sR‖·d and the placement's own rounding (dP); its product by the weight w̃
@@ -409,7 +409,7 @@ internal sealed class SplinePatches
         return (ProofRounding.MulUp(norm, 1 + (4 * ProofRounding.U)), shift);
     }
 
-    // Kerf (decision 97701): the relative bound on the poles of the Bézier patches OCCT's converter cuts the surface into
+    // Kerf (decision 3584): the relative bound on the poles of the Bézier patches OCCT's converter cuts the surface into
     // at its own knots, against the exact patches, in the surface's own frame (ProofRounding.ConversionRelative): each
     // pole reached by at most a degree's de Boor steps for each knot raised (the surface's own, its ends, a periodic
     // surface's knots counted again across its seam), plus the products by the weights before and the division after.
@@ -458,7 +458,7 @@ internal sealed class SplinePatches
         return ProofRounding.ConversionRelative(levels + 2, ProofRounding.DivUp(heaviest, lightest), periodic ? largestKnot : 0, periodic ? leastSpan : 1);
     }
 
-    // The part of a patch over [a, b] x [c, d], inside its own range. Kerf (decision 97701, review 2): each cut's t is
+    // The part of a patch over [a, b] x [c, d], inside its own range. Kerf (decision 3584, review 2): each cut's t is
     // stepped outward until the cut, as Split computes it, is at or past the bound, so the part holds the whole box
     // (review 3: null where a cut can't be brought to its bound, rather than a part short of it)
     private static Patch? Restricted(Patch patch, double a, double b, double c, double d)
@@ -588,7 +588,7 @@ internal static class RayProof
     }
 
     /// <summary>A crossing: the line's parameter there, the surface's, and whether the line leaves the material.</summary>
-    /// <remarks>Kerf (decision 97701, review 2): with the box of parameters Newton's method accepted it in (its patch's,
+    /// <remarks>Kerf (decision 3584, review 2): with the box of parameters Newton's method accepted it in (its patch's,
     /// a hair and its rounding past each side), by which a crossing found again on a neighbouring patch is told from
     /// another crossing.</remarks>
     internal readonly record struct Crossing(double W, double U, double V, bool Leaving, double U0 = double.NegativeInfinity,
@@ -681,7 +681,7 @@ internal static class RayProof
             }
         }
 
-        // The rounding of the coordinates, absolute, as the patches' boxes are widened. Kerf (decision 97701): at least the
+        // The rounding of the coordinates, absolute, as the patches' boxes are widened. Kerf (decision 3584): at least the
         // rigorous bound, the placement's rounding of the stored poles (whose hull holds the surface exactly) and the frame's
         (double norm, double shift) = moved ? SplinePatches.Norms(trsf) : (1, 0);
         double placed = moved ? ProofRounding.PlacementError(norm, shift, local) : 0;
@@ -691,7 +691,7 @@ internal static class RayProof
     }
 
     /// <summary>
-    /// Kerf (decision 96302): false if the box of all the patches' poles, seen along the line, keeps clear of it over
+    /// Kerf (decision 3465): false if the box of all the patches' poles, seen along the line, keeps clear of it over
     /// [<paramref name="from"/>, <paramref name="to"/>]: for a face whose patches were carried on past its surface's range,
     /// which lie outside the hull of the surface's own poles.
     /// </summary>
@@ -727,7 +727,7 @@ internal static class RayProof
             }
         }
 
-        // Kerf (decision 97701): at least the rigorous bound
+        // Kerf (decision 3584): at least the rigorous bound
         if (!double.IsFinite(pointError))
         {
             return true;
@@ -782,7 +782,7 @@ internal static class RayProof
         return Outcome.Proved;
     }
 
-    // The line's frame: its point, its direction and two across it, and the range along it. Kerf (decision 97701): E1, E2
+    // The line's frame: its point, its direction and two across it, and the range along it. Kerf (decision 3584): E1, E2
     // and D are taken as the exact vectors their doubles hold, which are square to each other and of length 1 only to
     // rounding: Kappa bounds |D·E1| / (D·D) and |D·E2| / (D·D), by which a point's coordinates across the line differ
     // from those of its projection along D exactly (where the line itself is (0, 0)); Stretch bounds |D·D − 1|, by
@@ -813,7 +813,7 @@ internal static class RayProof
 
         private static double Norm1(in Vector3D v) => ProofRounding.AddUp(ProofRounding.AddUp(Math.Abs(v.X), Math.Abs(v.Y)), Math.Abs(v.Z));
 
-        // Kerf (decision 97701): how far the exact hull's coordinates across the line (as projected along D exactly) and along
+        // Kerf (decision 3584): how far the exact hull's coordinates across the line (as projected along D exactly) and along
         // it (as the line's parameter) may be from those computed, for points each within pointError of the computed ones,
         // of at most size, whose coordinates along the line are at most along in size: the points' own error and the
         // projection's rounding (a difference and a dot product, γ_4), and the frame's tilt (Kappa) times the coordinate
@@ -837,7 +837,7 @@ internal static class RayProof
             return false;
         }
 
-        // Kerf (decision 97201): a point's search may look at up to 200,000 patches; the caller's cancellation is honoured
+        // Kerf (decision 3467): a point's search may look at up to 200,000 patches; the caller's cancellation is honoured
         // every 256 of them
         if ((visited & 255) == 0)
         {
@@ -890,7 +890,7 @@ internal static class RayProof
         }
 
         // The rounding of the poles' sums over the halvings, and of their coordinates seen along the line, absolute: the box
-        // is widened by it, and by its growth where the patch was carried on (decision 96302). Kerf (decision 97701): by at
+        // is widened by it, and by its growth where the patch was carried on (decision 3465). Kerf (decision 3584): by at
         // least the rigorous bound, the patch's poles' own and the frame's (Frame.Reach); the old allowance kept as a floor
         (double across, double along) = frame.Reach(pointError, size, alongMost);
         double reach = Math.Max(1e-12 * (1 + size) * patch.Growth, across), reachAlong = Math.Max(1e-12 * (1 + size) * patch.Growth, along);
@@ -921,13 +921,13 @@ internal static class RayProof
                && Search(surface, high, frame, depth + 1, ref visited, ref budget, found, firstFound);
     }
 
-    // A crossing found twice (on two patches' common side) is added once. Kerf (decision 97701, review 2): only where each
+    // A crossing found twice (on two patches' common side) is added once. Kerf (decision 3584, review 2): only where each
     // lies in the box the other's patch accepted it in, so on their common side: by W alone (within 1e-9 of 1 + |W|), two
     // crossings of a V-shaped face 5e-7 apart, 1000 along the line, were one, and the point read the wrong side. Review 3:
     // the boxes reach a hair (1e-9 of the patch) past the side, so two crossings either side of a crease within it still
     // met; where the two would be merged but one enters and the other leaves, they can't be one crossing found twice, and
     // the search is unproved (false), never decided from the farther one. Of two of one way, the one with the smaller |W|
-    // is kept, whichever was found first (decision 98204: the first found was kept, which could be the farther), so a wrong merge
+    // is kept, whichever was found first (decision 3590: the first found was kept, which could be the farther), so a wrong merge
     // leaves the nearest crossing and its way, which is what the classifier reads (a parity count could be off by one)
     private static bool Add(List<Crossing> found, int first, in Crossing crossing)
     {
@@ -940,7 +940,7 @@ internal static class RayProof
                     return false;
                 }
 
-                // Of two the same way, the nearer is kept, whichever was found first (decision 98204)
+                // Of two the same way, the nearer is kept, whichever was found first (decision 3590)
                 if (Math.Abs(crossing.W) < Math.Abs(found[i].W))
                 {
                     found[i] = crossing;
@@ -983,7 +983,7 @@ internal static class RayProof
     // (A / W, B / W), A and B the homogeneous poles' coordinates across the line; a row's derivative is (A' W - A W') / W²,
     // and W² > 0 scales a row without changing whether the matrix is singular. Each derivative's control points are the
     // differences of neighbouring poles (times the degree, which scales both terms of the determinant alike, so is left out).
-    // Kerf (decision 97701): the coordinates across the line are those of the projection along D exactly, so a line's
+    // Kerf (decision 3584): the coordinates across the line are those of the projection along D exactly, so a line's
     // points are all (0, 0) and a map one to one meets it once at most; each control point's interval is widened by the
     // rigorous bound on its distance from the exact patch's (the poles' error, the projection's rounding and the frame's
     // tilt, `across`, times the weight, and the weights' error times the coordinate), and every product and difference is
@@ -1042,7 +1042,7 @@ internal static class RayProof
     }
 
     // The box of the control points of a polynomial's derivative along U (or V): the differences of neighbouring
-    // coefficients, widened by their rounding (decision 97701)
+    // coefficients, widened by their rounding (decision 3584)
     private static Enclosure Differences(ReadOnlySpan<double> f, int nu, int nv, bool alongU)
     {
         double low = double.MaxValue, high = double.MinValue;
@@ -1161,15 +1161,15 @@ internal static class RayProof
         }
 
         double cut = alongU ? patch.U0 + (t * (patch.U1 - patch.U0)) : patch.V0 + (t * (patch.V1 - patch.V0));
-        // Kerf (decision 97701): both pieces' poles' bound, against the exact pieces at t
+        // Kerf (decision 3584): both pieces' poles' bound, against the exact pieces at t
         (double error, double scale) = CutBound(patch, h, low, high, count - 1, t);
         return alongU
             ? (patch with { Poles = low, U1 = cut, Error = error, Scale = scale }, patch with { Poles = high, U0 = cut, Error = error, Scale = scale })
             : (patch with { Poles = low, V1 = cut, Error = error, Scale = scale }, patch with { Poles = high, V0 = cut, Error = error, Scale = scale });
     }
 
-    // Kerf (decision 97701): the relative bound and the scale of a cut's pieces. Inside [0, 1] the steps are positive
-    // combinations (ProofRounding.CutRelative), the scale kept. Past it (a patch carried on, decision 96302) a step
+    // Kerf (decision 3584): the relative bound and the scale of a cut's pieces. Inside [0, 1] the steps are positive
+    // combinations (ProofRounding.CutRelative), the scale kept. Past it (a patch carried on, decision 3465) a step
     // weighs its inputs by A = |1 − t| + |t| with one coefficient negative, so the errors and the points' sizes grow with
     // the combination of the weights in absolute value, at most Aⁿ times the heaviest exact weight in, against the least
     // exact weight out: their ratio R multiplies both (the bound computed as for a positive cut, against the absolute

@@ -1,5 +1,5 @@
-// A ball with a corner, a box, a hole or another ball cut out of it, written to STEP and read back (decisions 83701 to
-// 83704). The reader gave the sphere's seam its two curves the wrong way round, and in half of all orientations the part
+// A ball with a corner, a box, a hole or another ball cut out of it, written to STEP and read back (decisions 3639 to
+// 3642). The reader gave the sphere's seam its two curves the wrong way round, and in half of all orientations the part
 // came back with the sphere's other region: 791.7 as 1,696.5, valid, with no diagnostic. Each cut is tried in 40 to 200
 // random turns, one in four of them mirrored and one in four scaled; the volume is checked against the part's own, and the
 // part's against its closed form where it has one.
@@ -81,7 +81,7 @@ public class StepCutBallsTests(ITestOutputHelper output)
             // the corpus's trj6_k1-ec-214.stp in small: a pin's round end, whose rim is short enough to be taken for a pole
             "round pin" => (new Cylinder(0.15, 1) + T(0, 0, 0.5) * new Sphere(0.15), Math.PI * 0.0225 * (1 + 0.1)),
             "dimple" => (new Box(20, 20, 6) - T(2, 2, 5) * new Sphere(3), 2400 - Cap(3, 1)),
-            // holes away from the seam: the rest of the boundary is the seam alone, a vertex loop in the file (83704)
+            // holes away from the seam: the rest of the boundary is the seam alone, a vertex loop in the file (3642)
             "egg back box" => (Egg() - T(-4, 0.5, 0) * new Box(6, 7, 20), null),
             "egg one hole" => (Holed(Egg(), 100), null),
             "egg two holes" => (Holed(Egg(), 100, 200), null),
@@ -117,7 +117,7 @@ public class StepCutBallsTests(ITestOutputHelper output)
     }
 
     // with the faces' 2D curves in the file, as Kerf and OCCT write it, and with the 3D ones only, as some systems do
-    // (decision 83703)
+    // (decision 3641)
     [Theory]
     [MemberData(nameof(Cuts))]
     public void A_cut_ball_comes_back_from_step_as_it_was(string name, bool curves2D)
@@ -185,7 +185,7 @@ public class StepCutBallsTests(ITestOutputHelper output)
     }
 
     // Another system may close a surface in V, with its poles at the ends of U: the stretched ball's surface with U and V
-    // changed over, and so its normal and the face's sense, in a file with 3D curves only (decision 83703)
+    // changed over, and so its normal and the face's sense, in a file with 3D curves only (decision 3641)
     [Theory]
     [InlineData("corner")]
     [InlineData("box")]
@@ -216,7 +216,7 @@ public class StepCutBallsTests(ITestOutputHelper output)
     }
 
     // A loop round a turned part's tip with a vertex loop at the tip, as some systems write it: the rim is the outer bound
-    // still, and the face isn't taken for the whole surface (decision 83704)
+    // still, and the face isn't taken for the whole surface (decision 3642)
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -258,7 +258,7 @@ public class StepCutBallsTests(ITestOutputHelper output)
     }
 
     // Vertex loops where Kerf writes none, as other systems may: at a pole the face doesn't reach, at one its boundary
-    // already passes through, at a point inside it. None of them makes the face the whole surface (decision 83704)
+    // already passes through, at a point inside it. None of them makes the face the whole surface (decision 3642)
     [Theory]
     [InlineData("ellipsoid patch", "S", false, false)] // 35.3, once read as 860.4
     [InlineData("ellipsoid patch", "S", true, false)] // backwards, which the faces beside it tell
@@ -324,7 +324,7 @@ public class StepCutBallsTests(ITestOutputHelper output)
     }
 
     // A dent's face read without healing has no edges at the poles yet; mended on its own it is the dent, not the rest of
-    // its sphere (decision 83704)
+    // its sphere (decision 3642)
     [Theory]
     [InlineData(false, 1)]
     [InlineData(false, 2)]
@@ -348,7 +348,7 @@ public class StepCutBallsTests(ITestOutputHelper output)
     }
 
     // A face whose outer boundary is a vertex loop, read without healing: mended on its own it is the face or refused, not
-    // the inside of a hole (decision 83704). The ellipsoid's was once 6.4 for 445.4
+    // the inside of a hole (decision 3642). The ellipsoid's was once 6.4 for 445.4
     [Theory]
     [InlineData("ellipsoid drilled")]
     [InlineData("ellipsoid side box")]
@@ -380,7 +380,7 @@ public class StepCutBallsTests(ITestOutputHelper output)
     }
 
     // Some systems turn a face whole, its own sense and its bounds' flags both: the same region of the same surface, going
-    // along its edges as its neighbors do. It isn't a loop wound backwards (decision 83704): a ball less a corner, 791.7,
+    // along its edges as its neighbors do. It isn't a loop wound backwards (decision 3642): a ball less a corner, 791.7,
     // was once read as 1,017.9
     [Theory]
     [InlineData("corner", true)]

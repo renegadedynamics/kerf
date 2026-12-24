@@ -1,4 +1,4 @@
-// Review 2 of lane SEW (decisions 94510, 94511): its probes, made tests. Gaps on edges of many spans are measured in every
+// Review 2 of lane SEW (decisions 3620, 3621): its probes, made tests. Gaps on edges of many spans are measured in every
 // span (none past a cap) and fast; the tolerance hint is given only where a tolerance could close the opening.
 using Kerf.Construction;
 using Xunit.Abstractions;
@@ -68,13 +68,13 @@ public class SewingReview2Tests(ITestOutputHelper output)
         output.WriteLine($"{sw.ElapsedMilliseconds} ms");
         Say("enclose 0.1", made);
         // The sewing keeps the bumped spline as the edge, and it lies up to the bump off the top's plane, past the tolerance
-        // it states: decision 94509's refusal (case b), the gap and the distance stated in full. Where the sewing keeps
+        // it states: decision 3619's refusal (case b), the gap and the distance stated in full. Where the sewing keeps
         // the straight edge instead, the warning, its gap in full
         var said = made.Diagnostics.FirstOrDefault(d => d.Code == ModelingDiagnostics.SewInconsistent || d.Code == ModelingDiagnostics.SewToleranceRaised);
         Assert.NotNull(said);
         Assert.True(V(said!, "gap") >= truth * 0.999, $"stated {V(said!, "gap")} below the true {truth}");
         Assert.True(V(said!, "gap") <= truth * 1.001, $"stated {V(said!, "gap")} past the true {truth}");
-        // Since lane TRA the kept spline's tolerance is raised to state how far it lies (decision 96002), not refused
+        // Since lane TRA the kept spline's tolerance is raised to state how far it lies (decision 3713), not refused
         Assert.Equal(ModelingDiagnostics.SewToleranceRaised, said!.Code);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Equal(0, V(said, "capped"));

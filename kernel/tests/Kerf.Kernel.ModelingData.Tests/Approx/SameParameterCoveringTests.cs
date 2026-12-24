@@ -6,7 +6,7 @@ namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
 /// Lane KMU: the rule by which a sampled or optimized edge distance is stated (<see cref="SameParameterDeviation.Covering"/>):
-/// the figure where the every-span measure finds no more, else the measure with the margin of decision 98103; a measure
+/// the figure where the every-span measure finds no more, else the measure with the margin of decision 3629; a measure
 /// that couldn't be made leaves the figure.
 /// </summary>
 public class SameParameterCoveringTests

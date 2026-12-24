@@ -415,7 +415,7 @@ internal partial class UnifySameDomain : Transient
 
             double uperiod = (baseSurface.IsUPeriodic) ? baseSurface.UPeriod : 0.0;
             double vperiod = (baseSurface.IsVPeriodic) ? baseSurface.VPeriod : 0.0;
-            // Kerf (decision 96501): the directions in which an edge of the faces closes the reference surface (an edge with
+            // Kerf (decision 3718): the directions in which an edge of the faces closes the reference surface (an edge with
             // two curves on it, a period or the surface's range apart)
             bool uClosedByEdge = false, vClosedByEdge = false;
             double closingTolerance = 0.0;
@@ -821,7 +821,7 @@ internal partial class UnifySameDomain : Transient
                             isPeriodicCopy  = true;
                         }
 
-                        // Kerf (decision 95702): made periodic only where the periodic surface is this one. SetUPeriodic
+                        // Kerf (decision 3646): made periodic only where the periodic surface is this one. SetUPeriodic
                         // drops the last row of poles and lets the first stand in for it, so a surface whose end rows'
                         // weights are in another ratio (a loft joined round its loop, cut in two and fused again) became
                         // another surface and the fused solid another solid (6583.89 for 6470.58), valid and unsaid.
@@ -841,7 +841,7 @@ internal partial class UnifySameDomain : Transient
                         }
                         if (!isApproximation && !bSplineSurface.AgreesWith(trial, Math.Max(global::Kerf.Engine.Foundation.Precision.Confusion(), Tool.Tolerance(edgeWith2pcurves))))
                         {
-                            // Kerf (decision 96501): the faces are merged on the surface as it is, closed and not
+                            // Kerf (decision 3718): the faces are merged on the surface as it is, closed and not
                             // periodic, and the wire takes the seam edge back in on both sides (ReconstructMissedSeam,
                             // as for any closed surface below, the direction being closed by this edge): the face is
                             // the faces' union, its seam where the surface's ends meet. The surface isn't copied or
@@ -1062,7 +1062,7 @@ internal partial class UnifySameDomain : Transient
                         surf = rts.BasisSurface;
                     }
                     surf.ParameterBounds(out double ufirst, out double ulast, out double vfirst, out double vlast);
-                    // Kerf (decision 96501): or closed by an edge of the faces. IsUClosed asks the end rows' weights to agree to
+                    // Kerf (decision 3718): or closed by an edge of the faces. IsUClosed asks the end rows' weights to agree to
                     // the last place, so a rational surface closed with its end weights in another ratio (a loft joined round
                     // its loop), or closed only to its edges' tolerance, wasn't closed here: the wire couldn't go round
                     // and the merged face was invalid
@@ -1515,7 +1515,7 @@ internal partial class UnifySameDomain : Transient
                     {
                         // Every edge went: a surface closed both ways, as a closed pipe of a circle's. OCCT leaves a face
                         // with no wires, which passes the check and which the mesher can't mesh (#1310; decision 1837).
-                        // Kerf (decision 96501): with its seams where an edge of the faces closed the surface though
+                        // Kerf (decision 3718): with its seams where an edge of the faces closed the surface though
                         // IsUClosed / IsVClosed say no (end rows' weights in another ratio): else a boundary edge each
                         // side, the face not closed
                         if ((uClosedByEdge && !surf!.IsUClosed) || (vClosedByEdge && !surf!.IsVClosed))

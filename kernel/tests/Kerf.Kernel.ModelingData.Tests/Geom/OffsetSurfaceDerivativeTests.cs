@@ -7,7 +7,7 @@ using Kerf.Geometry;
 namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
-/// An offset surface's derivative of any order is its own (decision 82805; GitHub issue 107): with more orders in u than in
+/// An offset surface's derivative of any order is its own (decision 3655; GitHub issue 107): with more orders in u than in
 /// v it was its basis's, part or all of the offset's share left out. Each order is held to central differences of the order
 /// below it, down to the point, and to the same order as <c>Derivatives</c> gives it.
 /// </summary>

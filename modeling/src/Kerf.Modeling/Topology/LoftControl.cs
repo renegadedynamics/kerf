@@ -431,7 +431,7 @@ public enum CornerPairing
 
 /// <summary>
 /// How a loft's side faces were made round a loop of its sections (<see cref="LoftReport.LateralFaces"/>,
-/// <see cref="LoftReport.HoleChain.LateralFaces"/>; decisions 94601 and 94602).
+/// <see cref="LoftReport.HoleChain.LateralFaces"/>; decisions 3511 and 3512).
 /// </summary>
 public enum LoftLateralFaces
 {
@@ -451,7 +451,7 @@ public enum LoftLateralFaces
     /// <see cref="LoftInterpolation.NoOvershoot"/> loft through more than two sections), with a seam edge where its first
     /// face starts: the faces it would be split into, their surfaces joined end to end, exactly (each step the same surface,
     /// no fitting), so the shape is the same, and smooth (C1) across where they met. Each section is one edge round it.
-    /// Not given in 0.13.0 (decision 94603): the kernel's shell can't yet open every such face, so these loops stay
+    /// Not given in 0.13.0 (decision 3513): the kernel's shell can't yet open every such face, so these loops stay
     /// <see cref="Split"/> until it can.
     /// </summary>
     Joined,
@@ -461,7 +461,7 @@ public enum LoftLateralFaces
     /// cylinder, cone or surface of revolution the loft lies on, within the plain faces' tolerance (1e-8 mm, and 1e-12 of
     /// the loft's reach from the origin), and each section's edge its circle. In 0.13.0 only cylinders and cones (each
     /// band between two circles straight along the loft: two circles, a Straight loft); a loft whose surface of revolution
-    /// would have a curved meridian is <see cref="Split"/> (decisions 94603, 94604).
+    /// would have a curved meridian is <see cref="Split"/> (decisions 3513, 3514).
     /// </summary>
     Revolved,
 }
@@ -529,7 +529,7 @@ public sealed record LoftReport
         /// The largest distance between the loft's edge along the rail and the rail, measured: on every span of the edge and
         /// of the rail, at the degree plus two points a span (eight at least), each found on the rail by Newton's method,
         /// every local largest refined, and at every crossing. Past 1e-7 mm the loft is refused.
-        /// <see cref="FigureBasis.Measured"/>, raised by its rounding (decisions 98701, 98702).
+        /// <see cref="FigureBasis.Measured"/>, raised by its rounding (decisions 3515, 3516).
         /// </summary>
         public required Figure Deviation { get; init; }
 
@@ -543,7 +543,7 @@ public sealed record LoftReport
         /// The loft's sharpest bending beside the rail, over the sharpest of what it was made from there (the sections, the
         /// rails, the loft without rails): about 1 where the rail leads the loft as it would go, more where it forces a
         /// ridge. Past 5 the loft warns with <see cref="ModelingDiagnostics.LoftRailStrained"/>. A ratio of two figures each
-        /// taken on a fixed grid: <see cref="FigureBasis.Estimate"/> (decision 97601).
+        /// taken on a fixed grid: <see cref="FigureBasis.Estimate"/> (decision 3483).
         /// </summary>
         public required Figure Strain { get; init; }
 
@@ -553,7 +553,7 @@ public sealed record LoftReport
             /// loft warns with <see cref="ModelingDiagnostics.LoftRailParametersDiffer"/>, as rails of one shape then shape it
         /// as rails that differ, with many more poles; rails drawn on one parameter don't. Taken at 201 even places along
         /// the loft and on every span of both rails, every local largest refined: <see cref="FigureBasis.Measured"/>, raised
-        /// by its rounding (decisions 98701, 98702).
+        /// by its rounding (decisions 3515, 3516).
         /// </summary>
         public required Figure ParameterSpread { get; init; }
 
@@ -562,8 +562,8 @@ public sealed record LoftReport
         /// beside the rail, where the rail's crossings aren't spaced as the sections are and the loft can only be made
         /// slope-continuous there (decision 3283); 0 elsewhere. A <see cref="LoftInterpolation.Smooth"/> loft warns of any
         /// with <see cref="ModelingDiagnostics.LoftRailCurvatureBreak"/>. Taken on every span across each face beside the
-        /// rail, every local largest refined: <see cref="FigureBasis.Measured"/>, raised by its rounding (decisions 98701,
-        /// 98702).
+        /// rail, every local largest refined: <see cref="FigureBasis.Measured"/>, raised by its rounding (decisions 3515,
+        /// 3516).
         /// </summary>
         public required Figure CurvatureJump { get; init; }
 
@@ -600,7 +600,7 @@ public sealed record LoftReport
         /// whose structure isn't read, a swept surface on an offset curve or one known only by evaluating it, a feature
         /// narrower than the points' spacing can pass unseen) and within 1e-6, else the loft is refused; within half that where the loft lies more
         /// than ten of the section's sizes from the origin, whose rounding moves the curvature; null for the other conditions.
-        /// <see cref="FigureBasis.Measured"/> (decision 97601); where the search was spared and the proof decided the end,
+        /// <see cref="FigureBasis.Measured"/> (decision 3483); where the search was spared and the proof decided the end,
         /// the proved bound, which says <see cref="FigureBasis.Measured"/> too until the proof's rounding is audited.
         /// </summary>
         public Figure? CurvatureFromRequested { get; init; }
@@ -615,7 +615,7 @@ public sealed record LoftReport
         /// no loft can change, so it differs from the faces' only as far as the section isn't on them to second order (a
         /// section approximated where a face was cut, as a torus cut by a plane, differs by about 1e-5; one lying
         /// exactly on the faces, by rounding). It shows how closely the section given follows the faces it should meet.
-        /// Searched as <see cref="CurvatureFromRequested"/> is: <see cref="FigureBasis.Measured"/> (decision 97601).
+        /// Searched as <see cref="CurvatureFromRequested"/> is: <see cref="FigureBasis.Measured"/> (decision 3483).
         /// </summary>
         public Figure? CurvatureAlongSection { get; init; }
 
@@ -638,7 +638,7 @@ public sealed record LoftReport
         /// arithmetic, <see cref="CurvatureFromRequested"/> included, may read above it by that measure's own rounding
         /// (a few hundred units in the last place of the curvatures compared, so at a loft matching its face to rounding,
         /// a bound of 7e-29 beside a search's 1e-15). Its basis is <see cref="FigureBasis.Proved"/>: the proof's
-        /// rounding is audited (decisions 97601 and 98203).
+        /// rounding is audited (decisions 3483 and 3589).
         /// </summary>
         public Figure? CurvatureFromRequestedBound { get; init; }
 
@@ -658,8 +658,8 @@ public sealed record LoftReport
         /// 3221). The largest such move, over the section and its holes; 0 where nothing moved (a section on its faces,
         /// or on planes, spheres, cylinders, cones and tori, which are proved wherever it lies within the hold); null for
         /// the other conditions. Measured on every span of the fit and of the piece given, every local largest refined, and
-        /// at the moved vertex: <see cref="FigureBasis.Measured"/>, raised by its rounding (decisions 98701, 98702); where
-        /// nothing moved, an <see cref="FigureBasis.Exact"/> 0 (decision 97601).
+        /// at the moved vertex: <see cref="FigureBasis.Measured"/>, raised by its rounding (decisions 3515, 3516); where
+        /// nothing moved, an <see cref="FigureBasis.Exact"/> 0 (decision 3483).
         /// </summary>
         public Figure? SectionMoved { get; init; }
 
@@ -717,7 +717,7 @@ public sealed record LoftReport
         /// The furthest, as a share of the largest section's size (its furthest point from its center); 0 where none is
         /// found. Where <see cref="Proved"/>, 0 on <see cref="FigureBasis.Measured"/> until the proof's rounding is audited;
         /// otherwise sampled on every span of every unproved cell, every local largest refined (past rounding's floor, 1e-12
-        /// of the size): <see cref="FigureBasis.Measured"/>; either way raised by its rounding (decisions 98701, 98702).
+        /// of the size): <see cref="FigureBasis.Measured"/>; either way raised by its rounding (decisions 3515, 3516).
         /// </summary>
         public required Figure Largest { get; init; }
 
@@ -771,7 +771,7 @@ public sealed record LoftReport
     /// <see cref="ModelingDiagnostics.LoftPairingApproximate"/>. By <see cref="LoftPairing.ArcLengthThroughout"/>, under
     /// 1e-5 where the curves can be reparametrized (the two ellipses: 2.4e-6), and the loft warns past 1e-5. Sampled
     /// at 64 even places and on every span of the sections' curves across each face, every local largest refined:
-    /// <see cref="FigureBasis.Measured"/>, raised by its rounding (decisions 98701, 98702).
+    /// <see cref="FigureBasis.Measured"/>, raised by its rounding (decisions 3515, 3516).
     /// </summary>
     public required Figure PairingDeviation { get; init; }
 
@@ -784,14 +784,14 @@ public sealed record LoftReport
     /// <summary>
     /// The lateral faces round the loft (in each band, for a <see cref="LoftInterpolation.Straight"/> or
     /// <see cref="LoftInterpolation.NoOvershoot"/> loft): 1 where <see cref="LateralFaces"/> is
-    /// <see cref="LoftLateralFaces.Revolved"/> (a loft of coaxial circles has one face with a seam edge, decisions 94601 to
-    /// 94603); else one between each pair of neighboring joined points, a face also cut where a section's arc of a
+    /// <see cref="LoftLateralFaces.Revolved"/> (a loft of coaxial circles has one face with a seam edge, decisions 3511 to
+    /// 3513); else one between each pair of neighboring joined points, a face also cut where a section's arc of a
     /// circle or an ellipse would span more than half a turn (decision 2712).
     /// </summary>
     public required int LateralFaceCount { get; init; }
 
     /// <summary>
-    /// How the side faces were made round the outer loop (decisions 94601 and 94602): <see cref="LoftLateralFaces.Split"/> a face
+    /// How the side faces were made round the outer loop (decisions 3511 and 3512): <see cref="LoftLateralFaces.Split"/> a face
     /// between each two breakpoints, <see cref="LoftLateralFaces.Joined"/> one face round, <see cref="LoftLateralFaces.Revolved"/> one
     /// face round on the exact cylinder, cone or surface of revolution. Each hole's is <see cref="HoleChain.LateralFaces"/>.
     /// </summary>
@@ -847,7 +847,7 @@ public sealed record LoftReport
         /// centerline), measured at the degree plus three places along each span from its poles, every local largest
         /// refined: rounding where exact, at most the tolerance (1e-9 of the loft's size, at least 5e-8 mm) where fitted, or
         /// the loft is refined further or refused. <see cref="FigureBasis.Measured"/>, raised by its rounding (decisions
-        /// 98701, 98702).
+        /// 3515, 3516).
         /// </summary>
         public required Figure Deviation { get; init; }
 
@@ -886,7 +886,7 @@ public sealed record LoftReport
     /// <summary>
     /// The tolerance of the loft's inner fits, mm, and which term set it: what every section's curve, every curve on a
     /// surface and its edges are held to (a tenth of it for a reparametrized section's fit): <see cref="ModelLoftOptions.Tolerance"/>
-    /// as given, or the loft rule's (<see cref="ModelingTolerances.Loft"/>, decision 97806), 1e-9 of the sections' size, at
+    /// as given, or the loft rule's (<see cref="ModelingTolerances.Loft"/>, decision 3705), 1e-9 of the sections' size, at
     /// least 1e-7 mm, so a loft up to 100 mm across keeps 1e-7.
     /// </summary>
     public AppliedTolerance AppliedTolerance { get; init; }

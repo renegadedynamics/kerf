@@ -289,7 +289,7 @@ public abstract partial class ModelShape
     private protected T Finish<T>(Func<Shape> operation, Func<Shape, T> make, Func<T> zero, IReadOnlyList<ModelShape> given, CreditRule rule,
                                   string name, bool holdResult = false, bool unclassed = false) where T : ModelShape
     {
-        // A kernel shape among the operands carries no class: the result can be no surer than Unverified (decision 98601)
+        // A kernel shape among the operands carries no class: the result can be no surer than Unverified (decision 3430)
         if (unclassed)
             Assured.Unclassed();
         using var log = HistoryLog.Open();
@@ -299,12 +299,12 @@ public abstract partial class ModelShape
         var record = log.Find(result);
         if (this is T same && record is null && !result.IsDefault && result.IsSameAndOriented(Shape))
         {
-            // Nothing done: the object's assurance stands (decision 98601)
+            // Nothing done: the object's assurance stands (decision 3430)
             Assured.Keeps();
             return same;
         }
         // Curves joined end to end are the curves themselves; anything else went through a Boolean, whose new edges' distances
-        // are as the Boolean measured them until Verify proves them (decision 98601)
+        // are as the Boolean measured them until Verify proves them (decision 3430)
         if (this is Curve && name == "Join")
             Assured.Exact("curves joined end to end");
         else

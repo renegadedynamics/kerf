@@ -11,7 +11,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.Construction;
 
 /// <summary>
-/// Lane KMU (decision 99506, placeholder), without corpus data: a cylinder cut at its seam keeps the seam once, along the
+/// Lane KMU (decision 3504), without corpus data: a cylinder cut at its seam keeps the seam once, along the
 /// flat face. Drafting that face moves the edge off the seam, and the edge kept the modifier's placeholder as a second
 /// curve on the cylinder, so the draft was refused.
 /// </summary>

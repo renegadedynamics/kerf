@@ -9,7 +9,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
-/// Decision 95201: raising a vertex's tolerance (<c>BRep_Builder::UpdateVertex</c>, <c>BRep_TVertex::UpdateTolerance</c>)
+/// Decision 3574: raising a vertex's tolerance (<c>BRep_Builder::UpdateVertex</c>, <c>BRep_TVertex::UpdateTolerance</c>)
 /// is an atomic maximum, so parallel solvers that share a vertex (the pave filler's MakePCurves, whose
 /// <c>AttachExistingPCurve</c> raised its edges' vertices without a lock) leave it at the largest value they wrote, as a
 /// serial run does. OCCT's read-compare-write lost a larger value to a concurrent smaller one.

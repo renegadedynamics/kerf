@@ -6,7 +6,7 @@ namespace Kerf;
 
 /// <summary>
 /// How a stated figure (<see cref="Figure"/>) was obtained: whether it bounds the truth, is the largest a dense measure
-/// found, or is less sure than that (decision 97601). The members run from the surest to the least sure; combining two
+/// found, or is less sure than that (decision 3483). The members run from the surest to the least sure; combining two
 /// figures keeps the less sure basis (<see cref="Figure.Max"/>).
 /// </summary>
 /// <remarks>
@@ -47,7 +47,7 @@ public enum FigureBasis
 }
 
 /// <summary>
-/// The sureness of a result as a whole: the least sure of what it is made from (decision 97601). The members run from
+/// The sureness of a result as a whole: the least sure of what it is made from (decision 3483). The members run from
 /// the surest to the least sure.
 /// </summary>
 /// <remarks>Not 0: <c>default</c> is no class.</remarks>
@@ -68,7 +68,7 @@ public enum AssuranceClass
 
 /// <summary>
 /// A stated distance or size and how it was obtained: the largest distance between a surface and the curves it was built
-/// through, a gap, an error against a requested curvature (decision 97601). <see cref="Value"/> is in the model's units
+/// through, a gap, an error against a requested curvature (decision 3483). <see cref="Value"/> is in the model's units
 /// (mm), or in the figure's own where its documentation says (a ratio, a curvature error over a size).
 /// </summary>
 /// <param name="Value">The figure: never negative; positive infinity where it couldn't be measured.</param>
@@ -104,7 +104,7 @@ public readonly record struct Figure(double Value, FigureBasis Basis)
     /// <summary>
     /// A densely measured figure (<see cref="FigureBasis.Measured"/>): the largest a measure found, raised by its
     /// evaluation's rounding (<see cref="RoundingAllowance"/>), so that the figure covers what rounding may have hidden at
-    /// the points it was found and stands above any other measure of the same thing that rounds as much (decision 98701).
+    /// the points it was found and stands above any other measure of the same thing that rounds as much (decision 3515).
     /// Every producer of a measured figure states it through this, so the allowance is one rule.
     /// </summary>
     /// <param name="largest">The largest the measure found, in the figure's unit; never negative. Not finite (infinity
@@ -118,7 +118,7 @@ public readonly record struct Figure(double Value, FigureBasis Basis)
         new(double.IsFinite(largest) ? largest + RoundingAllowance(largest, scale) : largest, FigureBasis.Measured);
 
     /// <summary>
-    /// The rounding a dense measure's largest may carry (decision 98701): <see cref="RoundingUnits"/> machine epsilons
+    /// The rounding a dense measure's largest may carry (decision 3515): <see cref="RoundingUnits"/> machine epsilons
     /// (2^-52) of <paramref name="scale"/> plus <see cref="RoundingRelative"/> of <paramref name="largest"/> itself. The
     /// first covers the evaluation of the points a distance is taken between, twice over: each point of a curve or surface
     /// of ordinary degree (de Boor's recurrence, every step a convex combination) rounds by a few epsilons of its poles'
@@ -132,11 +132,11 @@ public readonly record struct Figure(double Value, FigureBasis Basis)
     public static double RoundingAllowance(double largest, double scale) =>
         RoundingUnits * Epsilon * Math.Abs(double.IsFinite(scale) ? scale : 0) + RoundingRelative * Epsilon * Math.Abs(double.IsFinite(largest) ? largest : 0);
 
-    /// <summary>The allowance's epsilons of the scale (decision 98701): twice the sixteen a distance between two evaluated
+    /// <summary>The allowance's epsilons of the scale (decision 3515): twice the sixteen a distance between two evaluated
     /// points of ordinary degree may round by.</summary>
     public const double RoundingUnits = 32;
 
-    /// <summary>The allowance's epsilons of the figure itself (decision 98701): the distance's or ratio's own arithmetic.</summary>
+    /// <summary>The allowance's epsilons of the figure itself (decision 3515): the distance's or ratio's own arithmetic.</summary>
     public const double RoundingRelative = 8;
 
     // The machine epsilon, 2^-52: the spacing of doubles at 1

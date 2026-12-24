@@ -46,12 +46,12 @@ internal static partial class PatchBuilder
     /// <summary>What was asked, checked on its own.</summary>
     internal sealed record Request(ImmutableArray<Edge> Edges, PatchOptions Options)
     {
-        /// <summary>Curves inside the loop to pass through (a network's, decision 93401), or null: then the variational fill
+        /// <summary>Curves inside the loop to pass through (a network's, decision 3522), or null: then the variational fill
         /// or nothing.</summary>
         public FillThrough? Through { get; init; }
 
         /// <summary>The shapes given for the boundary, as given: objects whose classes the patch takes in, kernel shapes
-        /// that carry none (decision 98601).</summary>
+        /// that carry none (decision 3430).</summary>
         public ImmutableArray<IShape> Given { get; init; } = [];
     }
 
@@ -194,7 +194,7 @@ internal static partial class PatchBuilder
         }
     }
 
-    // The tolerance applied, T = the one given, or by default the patch rule's (decision 97804: max(1e-6, 1e-5 x the loop's diagonal, the numeric floor),
+    // The tolerance applied, T = the one given, or by default the patch rule's (decision 3703: max(1e-6, 1e-5 x the loop's diagonal, the numeric floor),
     // no ceiling), and the join tolerance, a tenth of it; the diagonal from the edges' points
     private static (AppliedTolerance Tolerance, double Join, double Diagonal) Tolerances(ImmutableArray<Edge> edges, PatchOptions options)
     {
@@ -213,7 +213,7 @@ internal static partial class PatchBuilder
         }
         double diagonal = minX > maxX ? 0 : new Point3D(minX, minY, minZ).DistanceTo(new Point3D(maxX, maxY, maxZ));
         double extent = minX > maxX ? 0 : new[] { minX, minY, minZ, maxX, maxY, maxZ }.Max(Math.Abs);
-        // Said once the patch states its deviation (decision 99101)
+        // Said once the patch states its deviation (decision 3725)
         var tolerance = ToleranceSizes.Applied(options.Tolerance, ModelingTolerances.Current.Patch, "patch", diagonal, double.PositiveInfinity, extent, state: false, judged: true);
         return (tolerance, JoinFraction * tolerance.Value, diagonal);
     }
@@ -692,7 +692,7 @@ internal static partial class PatchBuilder
             [("angle", first.Angle), ("corner", first.Corner), ("reason", first.Reason)], [.. over.SelectMany(o => new Shape[] { o.A.Given, o.B.Given }).Distinct(ShapeComparer.Same)]);
     }
 
-    // Corners no surface can be curvature continuous at as asked (reasons 3 and 4, decision 93103), refused
+    // Corners no surface can be curvature continuous at as asked (reasons 3 and 4, decision 3488), refused
     private static void CheckCurvatureCorners(List<Run> loop, double size, double tolerance)
     {
         var over = CurvatureCorners(loop, size, tolerance);
@@ -768,12 +768,12 @@ internal static partial class PatchBuilder
     {
         public FillThrough? Through { get; init; }
 
-        // Which term set the tolerance (decision 97803); ToleranceTerm.Inputs once a quadric raised it to its edges' own
+        // Which term set the tolerance (decision 3702); ToleranceTerm.Inputs once a quadric raised it to its edges' own
         public ToleranceTerm Term { get; init; }
     }
 
     /// <summary>
-    /// The variational fill of the loop through the curves inside it (decision 93401), tangent and curvature continuous as
+    /// The variational fill of the loop through the curves inside it (decision 3522), tangent and curvature continuous as
     /// asked, measured as any fill is and against each curve both ways; refused where the fill doesn't take the loop or
     /// doesn't meet it: never another construction, which couldn't pass through the curves.
     /// </summary>
@@ -781,12 +781,12 @@ internal static partial class PatchBuilder
         Built(request with { Through = through });
 
     /// <summary>
-    /// The patch: its face and its report. Failures are thrown as the layer's. There is no time limit (decision 97502):
+    /// The patch: its face and its report. Failures are thrown as the layer's. There is no time limit (decision 3695):
     /// the caller's cancellation, or <c>Cancellation.Within</c>, is the bound, and stops it as a cancellation.
     /// </summary>
     internal static (Face Face, PatchReport Report) Build(Request request) => Built(request);
 
-    // The default tolerance said by the deviation the patch reached, or with its failure (decision 99101)
+    // The default tolerance said by the deviation the patch reached, or with its failure (decision 3725)
     private static (Face Face, PatchReport Report) Built(Request request)
     {
         var (applied, join, diagonal) = Tolerances(request.Edges, request.Options);
@@ -810,7 +810,7 @@ internal static partial class PatchBuilder
         var sides = Sides(runs, options.AngularTolerance);
         var loop = new Loop(runs, options, tolerance, join, diagonal, sides.Count, area, points) { Through = request.Through, Term = applied.Term };
 
-        // Through curves inside: the variational fill, or refused (decision 93401)
+        // Through curves inside: the variational fill, or refused (decision 3522)
         if (loop.Through is not null)
         {
             Diagnostic? why = null;
@@ -852,7 +852,7 @@ internal static partial class PatchBuilder
 
         // The variational fill, where it is tried first; the plate where it doesn't apply or refuses, carrying its reason if
         // the plate refuses too (decision 3327). Asked curvature continuous, the fill or nothing: the plate's G2 is never
-        // measured by the kernel and can't be held to the rule (decision 93102)
+        // measured by the kernel and can't be held to the rule (decision 3487)
         if (curved)
         {
             Diagnostic? why = null;
@@ -871,7 +871,7 @@ internal static partial class PatchBuilder
         if (VariationalFor(sides.Count, options, tangent))
         {
             // The fill, to the end of its own bounds (its grids' poles), and the plate only where it refuses, carrying its
-            // reason if the plate refuses too: never chosen by the clock (decision 97505, in place of 93105's time split)
+            // reason if the plate refuses too: never chosen by the clock (decision 3698, in place of 3490's time split)
             var made = Variational(loop, sides, out var refused);
             if (made is { } filled)
                 return filled;
@@ -1547,7 +1547,7 @@ internal static partial class PatchBuilder
             }
         }
         // The surface's points along each patch edge, to the nearest of the runs it runs along
-        // Each on every span of its curves, the face's surface's and the runs' (decision 96601), its breaks' points kept for
+        // Each on every span of its curves, the face's surface's and the runs' (decision 3573), its breaks' points kept for
         // the runs' measures
         var spans = SurfaceSpans.Of(face);
         // A foot found from the last within half the tolerance is kept (Near): a figure may overstate by that, never understate
@@ -1581,9 +1581,9 @@ internal static partial class PatchBuilder
         }
         var reports = new PatchEdgeReport[runs.Count];
         double? largestAngle = null;
-        // What the measures round with (decision 98701): the largest coordinate of the face's and the loop's boxes (poles)
+        // What the measures round with (decision 3515): the largest coordinate of the face's and the loop's boxes (poles)
         double scale = ToleranceSizes.Of([face, .. runs.Select(r => (Shape)r.Given)]).Extent;
-        // And a curvature's, run by run: the shortest span of the run's curve, the larger degree of it and the face's (decision 98701)
+        // And a curvature's, run by run: the shortest span of the run's curve, the larger degree of it and the face's (decision 3515)
         int faceDegree = face.TryGetSurface(out var basis) && basis is not null ? DenseMeasure.DegreeOf(basis) : 3;
         double BentScale(Run r) => CurvatureScale(scale, loop.Diagonal, DenseMeasure.ShortestSpan(r.Curve, r.Range), Math.Max(faceDegree, DenseMeasure.DegreeOf(r.Curve)));
         var curvatures = ImmutableArray.CreateBuilder<(int, double, Point3D, double, double)>();
@@ -1613,8 +1613,8 @@ internal static partial class PatchBuilder
                 (bent, bentAt) = (error, at);
                 curvatures.Add((run.Index, error, at, kp, kf));
             }
-            // Measured (decisions 97601, 98702): every knot span along the measure, every local peak refined (decision 96601);
-            // raised by its rounding (decision 98701): a distance by its points', a relative curvature error by theirs over
+            // Measured (decisions 3483, 3516): every knot span along the measure, every local peak refined (decision 3573);
+            // raised by its rounding (decision 3515): a distance by its points', a relative curvature error by theirs over
             // the loop's size (a curvature's relative rounding grows as the coordinates' magnitude over the size)
             reports[run.Index] = new PatchEdgeReport(run.Given, patchEdges[owner[i]].Edge, Figure.Measured(deviation, scale), run.Support, run.Match, angle,
                                                      bent is { } b ? Figure.Measured(b, BentScale(run)) : null, bentAt);
@@ -1643,7 +1643,7 @@ internal static partial class PatchBuilder
         return new Measure(report, [.. outside], [.. gaps]) { Curvatures = curvatures.ToImmutable() };
     }
 
-    // The rounding scale of a curvature error relative to a part of this size (decision 98701): a curvature from second
+    // The rounding scale of a curvature error relative to a part of this size (decision 3515): a curvature from second
     // derivatives on spans `span` long, of degree n, rounds by about n² ε M / span² (the second derivative's rounding over its
     // spans' length squared); relative to the curvature it is compared at, no less than one over the size, that is
     // n² M size / span². Spans as long as the part, cubic: 9 M / size

@@ -437,8 +437,7 @@ internal enum CreditRule
 
     /// <summary>
     /// Everything is its own, a copy of what it was given (a mirror made as a new object): made by it, remembering what it
-    /// copies. Each copied sub-shape is still what it copies placed again, keyed as a move keys it and derived as it was
-    /// (the owner's image rule, 28 November 2026).
+    /// copies. Each copied sub-shape is still what it copies placed again, keyed as a move keys it and derived as it was.
     /// </summary>
     CopyAll,
 }
@@ -886,7 +885,7 @@ internal sealed class Lineage
     /// <param name="bornAs">The step a sub-shape whose identity starts here is keyed by, if not <paramref name="step"/>.</param>
     /// <param name="madeFromGone">Input sub-shapes whose images of their own kind are the step's though the sub-shapes are gone
     /// from the result (an outward shell's openings: the owner's exception to rule B, decision 2758).</param>
-    /// <param name="tracked">Where the step's shapes' tracked sub-shapes are kept for its questions, if anywhere (decision 94102).</param>
+    /// <param name="tracked">Where the step's shapes' tracked sub-shapes are kept for its questions, if anywhere (decision 3566).</param>
     public static Lineage Of(HistoryStep step, ImmutableArray<HistoryStep> ancestors, ModelHistory record, Shape result,
                              Func<Shape, Credit?> creditOf, CreditRule rule, ImmutableArray<HistoryStep> gaps, bool given = true,
                              HistoryStep? bornAs = null, IEnumerable<Shape>? madeFromGone = null,

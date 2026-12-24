@@ -9,7 +9,7 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.DrawLite.Tests;
 
 /// <summary>
-/// Decision 99301: the corpus audit gate (<see cref="AssuranceGate"/>, run on every case the corpus tests run through
+/// Decision 3491: the corpus audit gate (<see cref="AssuranceGate"/>, run on every case the corpus tests run through
 /// <see cref="SharedCorpus"/>) and its ledger, <c>assurance-understated.tsv</c>, which only shrinks. Both sides: an edge whose
 /// tolerance is set under its distance from its faces fails the gate, and the same Boolean left alone passes; the ledger
 /// covers what it lists, also where indices shift or a tolerance is raised honestly, but not a distance grown.

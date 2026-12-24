@@ -51,7 +51,7 @@ public static class BooleanDiagnostics
 
     /// <summary>
     /// An error: a curve of the section of two elementary faces is off their intersection, carrying the section as made
-    /// (decision 93303): <c>boolean.section-curve-off</c>. Its points, taken to the intersection of the surfaces' own
+    /// (decision 3717): <c>boolean.section-curve-off</c>. Its points, taken to the intersection of the surfaces' own
     /// equations, move by more than 0.2% of its length, though it lies within its tolerance of both faces: where the faces
     /// are near tangent, as a loop a hair wide where a ball sinks into a cylinder by 1e-8, any curve between them is within
     /// tolerance of both, and the approximation's was 35% too long.

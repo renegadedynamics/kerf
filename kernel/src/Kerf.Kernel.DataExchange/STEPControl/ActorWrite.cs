@@ -295,7 +295,7 @@ internal class ActorWrite : ActorOfFinderProcess
     }
 
     /// <summary>
-    /// The pieces of the shapes written that nothing was written for (Kerf, decision 83501): OCCT passes over them without a
+    /// The pieces of the shapes written that nothing was written for (Kerf, decision 3674): OCCT passes over them without a
     /// word. A solid, shell, face, wire or edge with no STEP form, or the edges of a loose wire that have none.
     /// </summary>
     internal List<Shape> Unwritten { get; } = [];
@@ -889,7 +889,7 @@ internal class ActorWrite : ActorOfFinderProcess
                     else
                     {
                         builder.Add(newShape, curSh);
-                        // Kerf (decision 83501): and the vertices beside other shapes in a compound within it, at any depth,
+                        // Kerf (decision 3674): and the vertices beside other shapes in a compound within it, at any depth,
                         // which OCCT lost: only the compound's own vertices were taken, and its solids, shells, faces,
                         // wires and edges are all that is looked for below
                         LooseVertices(curSh, vertices);

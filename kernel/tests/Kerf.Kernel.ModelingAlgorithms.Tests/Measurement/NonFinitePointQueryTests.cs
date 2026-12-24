@@ -9,7 +9,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
 /// The public queries that classify a point against a shape or face refuse a point with a NaN or infinite coordinate (or one past OCCT's infinity, 2e100), and a
-/// NaN tolerance, as the caller's argument (decision 92102), on every kind of shape, instead of throwing only on some (SW2's
+/// NaN tolerance, as the caller's argument (decision 3686), on every kind of shape, instead of throwing only on some (SW2's
 /// note: a NaN tolerance threw only where the shape had a loose face) or answering from a NaN.
 /// </summary>
 public class NonFinitePointQueryTests(Xunit.Abstractions.ITestOutputHelper output)

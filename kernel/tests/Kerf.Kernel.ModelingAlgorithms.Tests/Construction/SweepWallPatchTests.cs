@@ -6,7 +6,7 @@ using Xunit;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.Construction;
 
 /// <summary>
-/// The proof that a sweep's outline and its holes keep apart (decision 83205): what it calls apart must be, at every place, on
+/// The proof that a sweep's outline and its holes keep apart (decision 3664): what it calls apart must be, at every place, on
 /// splines, rational ones and turning ones, as nothing after it looks for a crossing.
 /// </summary>
 public class SweepWallPatchTests

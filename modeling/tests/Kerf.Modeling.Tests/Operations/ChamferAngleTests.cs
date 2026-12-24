@@ -148,7 +148,7 @@ public class ChamferAngleTests
     }
 
     // Lane FF review 4, B1: a fin 40 x 2 x 10 whose far top edge is rounded 1, its near top edge chamfered at 45° from the top.
-    // Where the length runs off the top onto the round, the angle is measured from the top's plane (Kerf decision 93501, the
+    // Where the length runs off the top onto the round, the angle is measured from the top's plane (Kerf decision 3604, the
     // owner's ruling; it was refused, 3200): the contact at the chord length on the round, the face through it at 45° down to the
     // wall. Worked by hand on the section: at 1.5 the contact (1.4943, 9.8693 from the fin's foot), the wall reached 1.625 down,
     // the piece taken the quadrilateral and the round's segment; ChFi3d alone measured from the round (+25.7 mm³ at 1.5), and the

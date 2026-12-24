@@ -6,7 +6,7 @@ namespace Kerf.Modeling.Tests.Topology;
 
 /// <summary>
 /// Some of a part's faces moved along their normals (<see cref="Operations.OffsetFaces(Part, IEnumerable{Face}, double)"/>,
-/// kernel decision 90704): SolidCore's fixture 3468, a boss's wall moved with the round at its foot following.
+/// kernel decision 3599): SolidCore's fixture 3468, a boss's wall moved with the round at its foot following.
 /// </summary>
 public class OffsetFacesTests
 {

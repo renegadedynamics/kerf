@@ -5,7 +5,7 @@ namespace Kerf.Engine.Meshing;
 /// <summary>
 /// The parameters at which a surface (or, in U, a curve) made of Bézier patches is only continuous: its first derivatives
 /// jump there, so <see cref="PoleBounds"/>' bounds on its second derivatives hold on each side but not across (decision
-/// 83601).
+/// 3454).
 /// </summary>
 /// <remarks>
 /// What a search by branch and bound has to do about them: a box with a crease strictly inside (<see cref="InsideU"/>) has

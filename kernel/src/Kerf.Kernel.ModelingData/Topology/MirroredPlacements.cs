@@ -8,7 +8,7 @@ using Kerf.Topology;
 namespace Kerf.Engine.Topology;
 
 /// <summary>
-/// The public <c>Moved</c> and <c>Located</c> by a placement that mirrors, of a shape that holds faces (decision 82904).
+/// The public <c>Moved</c> and <c>Located</c> by a placement that mirrors, of a shape that holds faces (decision 3659).
 /// </summary>
 /// <remarks>
 /// A face's orientation says which side of its surface the material is, by the surface's normal, and the kernel's algorithms

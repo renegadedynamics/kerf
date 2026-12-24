@@ -71,7 +71,7 @@ public sealed class Patch : BaseSketchObject
         {
             var (face, report) = PatchBuilder.Build(request);
             Report = report;
-            // Its boundary's figure, tolerance and checks are the patch's assurance (decision 98601)
+            // Its boundary's figure, tolerance and checks are the patch's assurance (decision 3430)
             Assured.Patch(face, report, request);
             return face;
         }
@@ -137,7 +137,7 @@ public sealed record PatchOptions
     /// Faces the patch is to be curvature continuous to (G2), each along the loop's edges that lie on it, found as for
     /// <see cref="TangentTo"/>: tangent to the face there, and bending as it bends (the same normal curvature in every
     /// direction, so the same curvature across the edge), held to <see cref="CurvatureTolerance"/> and measured densely
-    /// along each edge (decision 93101). Only the variational fill (<see cref="PatchConstruction.Variational"/>)
+    /// along each edge (decision 3486). Only the variational fill (<see cref="PatchConstruction.Variational"/>)
     /// is built for it, or a plane or quadric that the faces themselves continue: a loop the fill doesn't take is refused
     /// (<see cref="ModelingDiagnostics.PatchNotCurvatureContinuous"/>), never left to the plate. A face may be in both
     /// lists. Empty for none.
@@ -150,7 +150,7 @@ public sealed record PatchOptions
     /// <summary>
     /// The largest distance accepted between the patch and its boundary or a point asked, in mm, used as given. Null, the
     /// default, for the rule in force (<see cref="ModelingTolerances.Patch"/>): 1e-5 times the loop's size (its box's
-    /// diagonal), at least 1e-6 mm, with no ceiling, a default over 1e-3 mm warned of (decision 97804).
+    /// diagonal), at least 1e-6 mm, with no ceiling, a default over 1e-3 mm warned of (decision 3703).
     /// <see cref="PatchReport.AppliedTolerance"/> says what was applied, and which term set it.
     /// </summary>
     public double? Tolerance { get; init; }
@@ -162,7 +162,7 @@ public sealed record PatchOptions
     /// The largest curvature difference accepted between the patch and a face it is asked curvature continuous to
     /// (<see cref="CurvatureTo"/>), relative: at each point of the edge, the largest difference of the two surfaces' normal
     /// curvatures over every direction, over the larger of their largest curvatures and one over the loop's size (the
-    /// formula of Kerf's continuity rule, decision 93101). 1e-3 by default: the patch's surface approximates its loop, and
+    /// formula of Kerf's continuity rule, decision 3486). 1e-3 by default: the patch's surface approximates its loop, and
     /// its bending along the edge follows that approximation, as its angle does (<see cref="AngularTolerance"/>).
     /// </summary>
     public double CurvatureTolerance { get; init; } = 1e-3;
@@ -174,7 +174,7 @@ public sealed record PatchOptions
     public int MaxSegments { get; init; } = 30;
 
     /// <summary>Whether a loop of three or of five to eight sides, or of four asked tangent or curved, tries the variational fill
-    /// (<see cref="PatchConstruction.Variational"/>) before the plate: yes by default (decisions 3327, 93102). Internal, a test
+    /// (<see cref="PatchConstruction.Variational"/>) before the plate: yes by default (decisions 3327, 3487). Internal, a test
     /// hook: false pins the plate, which still fills every loop the fill declines, so tests can hold it apart.</summary>
     internal bool VariationalFirst { get; init; } = true;
 
@@ -200,7 +200,7 @@ public enum PatchConstruction
     /// <summary>A variational surface: one B-spline surface of degree 5 trimmed by the loop, of least bending over a domain
     /// molded to the loop's corners (least variation of curvature where curvature is asked), through the boundary and
     /// tangent and curvature continuous to faces as asked, settled against a finer grid to half the tolerance (decisions
-    /// 3327, 93101).</summary>
+    /// 3327, 3486).</summary>
     Variational,
 }
 
@@ -221,7 +221,7 @@ public enum PatchTangentMatch
 /// (<see cref="PatchOptions.Tolerance"/>); on a quadric (<see cref="PatchConstruction.Quadric"/>) at least the loop's edges'
 /// own tolerance (decision 3324), <see cref="ToleranceTerm.Inputs"/> where that raised it.</param>
 /// <param name="Deviation">The largest distance between the patch's boundary and the loop, mm: the largest of
-/// <see cref="PatchEdgeReport.Deviation"/>, densely measured (<see cref="FigureBasis.Measured"/>, decision 97601). Inside, a plate with no face
+/// <see cref="PatchEdgeReport.Deviation"/>, densely measured (<see cref="FigureBasis.Measured"/>, decision 3483). Inside, a plate with no face
 /// asked tangent is only as true as this: it lies about 2.5 times it at most from the plate of the exact loop, as far as its
 /// response check shows (an estimate), which may be more than the tolerance (decision 3325).</param>
 /// <param name="TangentAngle">
@@ -240,8 +240,8 @@ public sealed record PatchReport(PatchConstruction Construction, int Sides, Appl
 /// <param name="PatchEdge">The patch's own edge along it (one edge may run along several given, as a Coons patch's side),
 /// the same shape as the patch's after any move or mirror.</param>
 /// <param name="Deviation">The largest distance between the two, both ways, mm: measured on every knot span of every curve
-/// and surface along them, every local peak refined (decision 96601), so <see cref="FigureBasis.Measured"/>, the largest
-/// found, not a proved bound (decision 97601).</param>
+/// and surface along them, every local peak refined (decision 3573), so <see cref="FigureBasis.Measured"/>, the largest
+/// found, not a proved bound (decision 3483).</param>
 /// <param name="TangentTo">The face it was asked tangent to, or curvature continuous to, or null; once the patch is moved or mirrored, a copy of it
 /// moved with the patch (<see cref="Patch.Options"/> holds the face as given).</param>
 /// <param name="Match">How it was found on that face, or null.</param>
@@ -249,7 +249,7 @@ public sealed record PatchReport(PatchConstruction Construction, int Sides, Appl
 /// <param name="CurvatureError">Where the edge was asked curvature continuous to that face, the largest difference
 /// between the patch's and the face's normal curvatures along it, over every direction at each point, relative to the
 /// larger of the two surfaces' largest curvatures there and one over the loop's size (the formula of Kerf's continuity
-/// rule, decision 93101), held to <see cref="PatchOptions.CurvatureTolerance"/>, measured as <paramref name="Deviation"/> is
+/// rule, decision 3486), held to <see cref="PatchOptions.CurvatureTolerance"/>, measured as <paramref name="Deviation"/> is
 /// (<see cref="FigureBasis.Measured"/>); else null.</param>
 /// <param name="CurvatureErrorAt">Where along the edge <paramref name="CurvatureError"/> is largest, or null; once the patch is
 /// moved or mirrored, moved with it.</param>

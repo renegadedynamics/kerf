@@ -1701,7 +1701,7 @@ internal partial class WireFixer : RootFixer
 
     //: p4 abv 23.02.99: PRO9234 #15720: update UV points of edge
     /// <summary>
-    /// Kerf (decision 83703): places the runs of a wire between its passages through a pole. Two edges that meet at a
+    /// Kerf (decision 3641): places the runs of a wire between its passages through a pole. Two edges that meet at a
     /// pole meet at every U, so <see cref="FixShifted"/>'s walk, which moves each edge onto the end of the one before,
     /// can't tell where the edges past the pole lie: a turn off, they bound another region of the surface. The seam
     /// tells it: the face lies between the seam's two sides, one turn apart. A run that holds a use of the seam goes
@@ -1718,7 +1718,7 @@ internal partial class WireFixer : RootFixer
         var sae = new EdgeAnalysis();
 
         // the U of the side each use of the seam belongs on. The use that goes up in V has the face on its left, so it is
-        // the one at the larger U (decision 83701); told by its direction, as the walk may have moved one onto the other
+        // the one at the larger U (decision 3639); told by its direction, as the walk may have moved one onto the other
         var side = new double?[nb + 1];
         double low = double.NaN;
         for (int n = 1; n <= nb; n++)
@@ -1904,7 +1904,7 @@ internal partial class WireFixer : RootFixer
         Point3D pdeg  = new Point3D();
         // pdn 17.12.98 r0901_ec 38237 to shift wire at 0
 
-        bool[]? startsAtPole = null; // Kerf (decision 83703): the edges that start at a pole, or at a circle taken for one
+        bool[]? startsAtPole = null; // Kerf (decision 3641): the edges that start at a pole, or at a circle taken for one
         bool polesInU = false; // and whether the poles are at ends of U (the surface closed in V)
         var box = new Box2d();
         for (int n2 = 1, n1 = nb; !end; n1 = n2++)
@@ -2351,7 +2351,7 @@ internal partial class WireFixer : RootFixer
 
         EdgeFixer sfe = new EdgeFixer();
         sfe.FixSameParameter(edge, face);
-        // Kerf (decision 98101, review of SFX): a curve straying past the bound leaves the temporary edge not
+        // Kerf (decision 3627, review of SFX): a curve straying past the bound leaves the temporary edge not
         // SameParameter at MakeEdge's tolerance, which says nothing of how far the curve lies: no new curve, never one
         // stated at that tolerance (RemoveLoop and TryBendingPCurve would take it)
         if (sfe.IsLeftNotSameParameter || !Tool.SameParameter(edge))
@@ -2517,7 +2517,7 @@ internal partial class WireFixer : RootFixer
                 // OCC901
                 if (!TryNewPCurve(e, face, ref bs, ref a, ref b, ref newtol))
                 {
-                    // Kerf (decision 98101): TryNewPCurve now also fails where the plane's curve strays from the new 3D
+                    // Kerf (decision 3627): TryNewPCurve now also fails where the plane's curve strays from the new 3D
                     // curve past the bound (the 3D curve lying that far off the plane): the edge, already given the new
                     // 3D curve, is said not SameParameter rather than left flagged at a tolerance its curves don't meet
                     B.SameParameter(e, false);
@@ -2608,7 +2608,7 @@ internal partial class WireFixer : RootFixer
         B.Range(e, face, f, l);
         B.SameRange(e, false);
 
-        // Kerf (decision 98101): where the new curves stray past the bound the edge is left not SameParameter, at the
+        // Kerf (decision 3627): where the new curves stray past the bound the edge is left not SameParameter, at the
         // tolerance it had: its flag says so (the read warns, exchange.curve-off-edge), nothing here reads the tolerance
         EdgeFixer sfe = new EdgeFixer();
         sfe.FixSameParameter(e);
@@ -2782,7 +2782,7 @@ internal partial class WireFixer : RootFixer
         return true;
     }
 
-    // Kerf (decision 98101): an edge's tolerance as the figure for its curves: +∞ where it isn't SameParameter (after
+    // Kerf (decision 3627): an edge's tolerance as the figure for its curves: +∞ where it isn't SameParameter (after
     // FixSameParameter, only where its curves stray past the bound), whose tolerance is no such figure
     private static double StatedTolerance(in Edge edge)
         => Tool.SameParameter(edge) || Tool.Degenerated(edge) ? Tool.Tolerance(edge) : double.PositiveInfinity;
@@ -2946,7 +2946,7 @@ internal partial class WireFixer : RootFixer
                 {
                     _lastFixStatus |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE4);
                     loopRemoved = true;
-                    // Kerf (decision 98101, review of SFX): an edge FixSameParameter left not SameParameter (its curve
+                    // Kerf (decision 3627, review of SFX): an edge FixSameParameter left not SameParameter (its curve
                     // strays past the bound) keeps the tolerance it had, no figure for its curves: read as past any
                     // tolerance, so the fix says it failed (FAIL2) rather than taking that tolerance as the result
                     if (!e1.IsDefault)

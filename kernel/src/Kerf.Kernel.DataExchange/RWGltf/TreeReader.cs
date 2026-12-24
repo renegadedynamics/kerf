@@ -67,7 +67,7 @@ internal sealed class TreeReader
 
     /// <summary>
     /// What else the last reading passed over: copies, skins, morph targets, hiding and unknown extensions, a message for each kind
-    /// and how many nodes, meshes or primitives have it (Kerf, decision 83507).
+    /// and how many nodes, meshes or primitives have it (Kerf, decision 3679).
     /// </summary>
     public IReadOnlyList<(string Message, int Count)> Skips => _skips;
 
@@ -689,7 +689,7 @@ internal sealed class TreeReader
         {
             if (bake is null && _meshProducts.TryGetValue(mesh, out DocumentProduct? known))
             {
-                // Each place a mesh stands counts, as the model holds it there (decision 83507)
+                // Each place a mesh stands counts, as the model holds it there (decision 3679)
                 Count(_meshTriangles[mesh]);
                 return known;
             }
@@ -767,7 +767,7 @@ internal sealed class TreeReader
             else if (aMaterial.TryGetProperty("doubleSided", out JsonElement sided) && sided.ValueKind == JsonValueKind.True && exts.ValueKind == JsonValueKind.Undefined)
             {
                 // Kerf's writer's material of a part without colour whose faces enclose nothing says only that they are drawn
-                // from both sides (decision 83305): no colour, as the part had
+                // from both sides (decision 3670): no colour, as the part had
                 return null;
             }
             float Clamp(double v) => (float)Math.Clamp(v, 0.0, 1.0);

@@ -123,7 +123,7 @@ public class ConcurrentQueriesTests
              "Kerf.Modeling.ControlledLoft+EndRuns._cursor"]),
         ("A loft end's proof as it is worked out, made and read by the build making the loft, on its thread (decision 3207).",
             ["Kerf.Modeling.ControlledLoft+EndProof.Unresolved"]),
-        ("What a step states about what it makes, written and read only under its collector's lock, and copied before a node keeps it (decision 98601).",
+        ("What a step states about what it makes, written and read only under its collector's lock, and copied before a node keeps it (decision 3430).",
             ["Kerf.Modeling.AssuranceStatements.<Floor>k__BackingField", "Kerf.Modeling.AssuranceStatements._figures"]),
         ("An edge of one patch's loop as it is worked out, on the thread making the patch.",
             [.. new[] { "<Edge>k__BackingField", "<Support>k__BackingField", "<SupportEdge>k__BackingField", "<Match>k__BackingField", "_range" }

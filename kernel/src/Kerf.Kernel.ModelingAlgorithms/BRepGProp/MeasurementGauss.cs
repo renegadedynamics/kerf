@@ -883,7 +883,7 @@ internal sealed class MeasurementGauss
                                 for (iL = 1; iL <= nbLGaussP[iGL]; iL++)
                                 {
                                     // One face of a large thin ring is integrated for seconds: the token in
-                                    // force is asked at every point along the boundary (decision 89402)
+                                    // force is asked at every point along the boundary (decision 3577)
                                     Kerf.Cancellation.ThrowIfRequested();
                                     l = lm + lr * lGaussP[iGL].Value(iL);
                                     if (isNaturalRestriction)

@@ -11,7 +11,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// The rule that says which points of two edges' 2D intersection make a vertex (decision 99601), both ways. Dropped: the
+/// The rule that says which points of two edges' 2D intersection make a vertex (decision 3553), both ways. Dropped: the
 /// points on a stretch where the edges are one curve joined at an end (one curve fitted twice, at every size, far from the
 /// origin). Kept: the crossings and touches tried here, one vertex a stretch (at a shallow angle, a short way before an
 /// edge's end, twice on one edge, through a long stretch the edges run together on, with edges too short to tell). How

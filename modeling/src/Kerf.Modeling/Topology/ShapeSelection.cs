@@ -119,7 +119,7 @@ public static class ShapeSelection
         /// <summary>
         /// The shapes whose <paramref name="key"/> is within <paramref name="tolerance"/> of <paramref name="value"/>: the
         /// edges of a length, the faces of a radius (build123d's <c>filter_by_value</c>). Null, the default, for the query
-        /// rule's for the value (<see cref="ModelingTolerances.Query"/>, decision 97807): 1e-6 up to a value of 1000, 1e-9 of
+        /// rule's for the value (<see cref="ModelingTolerances.Query"/>, decision 3706): 1e-6 up to a value of 1000, 1e-9 of
         /// it beyond, so an area of 1e6 mm² is matched within 1e-3. A shape without the measure (the radius of a planar face)
         /// doesn't match.
         /// </summary>
@@ -313,7 +313,7 @@ public static class ShapeSelection
     }
 
     // A radius only some shapes have; any other measure of a shape that lacks it throws, as build123d's does
-    // The tolerance a measure is compared within: the one given, or the query rule's for the value compared (decision 97807)
+    // The tolerance a measure is compared within: the one given, or the query rule's for the value compared (decision 3706)
     private static double Within(double? tolerance, double value) => tolerance ?? ToleranceSizes.Query(Math.Abs(value));
 
     private static bool HasValue(Shape o, ShapeKey key, double value, double? given)
@@ -366,7 +366,7 @@ public static class ShapeSelection
         : throw new LayerArgumentOutOfRangeException(nameof(tolerance), angle, "An angular tolerance is an angle, zero or more.");
 
     // ParallelTo(frame)'s test, its tolerances checked once
-    // The distance given, or each shape's own by the query rule (decision 97807)
+    // The distance given, or each shape's own by the query rule (decision 3706)
     private static Func<Shape, bool> PlaneTest(Frame3D frame, Angle? tolerance, double? planarTolerance)
     {
         var angle = CheckedAngle(tolerance);

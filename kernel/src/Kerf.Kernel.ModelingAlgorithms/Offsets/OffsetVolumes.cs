@@ -16,8 +16,8 @@ namespace Kerf.Offsets;
 /// Moving every face inwards can only remove material, and outwards can only add it, so the result's volume is on one side of
 /// the input's. Its box lies inside the input's box grown by the distance, by a factor that allows for a loose box and for the
 /// point of a mitre: an apex of half-angle 0.1 degrees moves 573 times the distance. What it adds or takes away holds no
-/// more than the distance times the area of the faces bounding it (decision 95801) and, with round joins, no less than the
-/// distance times the area of its planar faces that distance from the input (decision 96401; a wall's, where its openings are
+/// more than the distance times the area of the faces bounding it (decision 3557) and, with round joins, no less than the
+/// distance times the area of its planar faces that distance from the input (decision 3693; a wall's, where its openings are
 /// known and planar, here, else in <see cref="CheckFaces"/>). There's no rule for what isn't a solid.
 /// Public, as <c>BooleanVolumes</c> is, for <c>Kerf.Modeling</c>, on the public API alone, which repairs an invalid offset and
 /// then checks what the repair made.
@@ -52,7 +52,7 @@ public static class OffsetVolumes
         Check(input, distance, join, result, operationName, isWall, openings: null);
 
     /// <summary>As the public <see cref="Check(Shape, double, JoinKind, Shape, string, bool)"/>; a wall's
-    /// <paramref name="openings"/>, where known, let it hold the wall to decision 96401's lower bound with the volume it
+    /// <paramref name="openings"/>, where known, let it hold the wall to decision 3693's lower bound with the volume it
     /// measures anyway (where they aren't, <see cref="CheckFaces"/> does, measuring it again).</summary>
     internal static Diagnostic? Check(Shape input, double distance, JoinKind join, Shape result, string operationName, bool isWall,
                                       IReadOnlyCollection<Face>? openings)
@@ -98,7 +98,7 @@ public static class OffsetVolumes
     /// other opening's box.</para>
     /// <para><b>A wall too thin.</b> With round joins and every opening planar, a wall must also hold at least its thickness
     /// times the area of its planar faces that lie on no plane of the input's faces and touch none of its edges, less 2%
-    /// (decision 96401): those are its faces the thickness from the input, each sweeping a prism of that volume back to it.
+    /// (decision 3693): those are its faces the thickness from the input, each sweeping a prism of that volume back to it.
     /// A wall half as thick as asked fails it, with <c>kerf.invalid-result</c>, wherever its segments can't be tried. With
     /// mitred joins, an opening that isn't planar or no such planar face, that bound isn't tried.</para>
     /// <para><b>Where nothing is tried</b> it says so, with <c>offset.unverified</c>: the input has no solid, the result has
@@ -147,7 +147,7 @@ public static class OffsetVolumes
         }
 
         // From a solid with no loose faces, one beside its solids: a repair can leave part of a wall outside the solid it
-        // closed, and the solid measure as if it were whole (decision 95801)
+        // closed, and the solid measure as if it were whole (decision 3557)
         if (LooseFaces(result) is var loose && loose > 0 && LooseFaces(input) == 0)
         {
             return Wrong(what, FormattableString.Invariant($"from a solid it made {loose} face{(loose == 1 ? "" : "s")} in no solid, beside its solid"));
@@ -188,13 +188,13 @@ public static class OffsetVolumes
         }
 
         // What the offset adds or takes away, or the wall, is no more than the distance times the area bounding it
-        // (decision 95801)
+        // (decision 3557)
         if (TooMuchForItsFaces(input, distance, result, isWall, before, after, margin, what) is { } tooMuch)
         {
             return tooMuch;
         }
 
-        // Nor less than the distance times the area of its planar faces the distance from the input (decision 96401); a wall's
+        // Nor less than the distance times the area of its planar faces the distance from the input (decision 3693); a wall's
         // only where its openings are known and all planar
         if ((!isWall || openings is not null && AllPlanar(openings))
             && TooLittle(input, distance, join, result, isWall, before, after, what, openings: isWall ? openings : null) is { } tooLittle)
@@ -256,7 +256,7 @@ public static class OffsetVolumes
 
     /// <summary>The error if <paramref name="result"/>, a thickening of <paramref name="input"/> (a face or shell) by
     /// <paramref name="thickness"/>, holds more than the thickness times the area of its own faces, or null: the bound of
-    /// decision 95801, which a thickening, having no input volume to compare, gets alone.</summary>
+    /// decision 3557, which a thickening, having no input volume to compare, gets alone.</summary>
     internal static Diagnostic? ThickeningHolds(Shape input, double thickness, Shape result, string what)
     {
         if (result.AllSolids().Length == 0)
@@ -267,7 +267,7 @@ public static class OffsetVolumes
         return TooMuchForItsFaces(input, thickness, result, isWall: true, 0, held, MarginOfVolume * Math.Abs(held), what);
     }
 
-    // The bound of decision 95801. Every point of the material an offset adds or takes away (or of a wall, or a thickening)
+    // The bound of decision 3557. Every point of the material an offset adds or takes away (or of a wall, or a thickening)
     // lies between the input's surface and its offset, a distance t apart along their normals, so its volume is the integral
     // over 0..t of the area of its sections parallel to the input: where the input is convex those grow towards the offset
     // side, and the offset's area bounds them; where it is concave they shrink, and the input's does; a mitre's point,
@@ -290,7 +290,7 @@ public static class OffsetVolumes
             $"{(isWall ? "it holds" : distance < 0 ? "it takes away" : "it adds")} {held:G6}, more than its distance, {Math.Abs(distance):G6}, times the area of the faces bounding that, {faces:G6}, can hold ({most:G6})"));
     }
 
-    // The areas of decision 95801's bound are wanted only to a per cent, which a right result is short of it by a half: measured
+    // The areas of decision 3557's bound are wanted only to a per cent, which a right result is short of it by a half: measured
     // to 1e-3 (a joined loft's shell 68 ms where 1e-6 took 350; its area 3e-6 apart), and a per cent allowed past the bound
     private static readonly MassOptions AreaForTheBound = new() { Tolerance = 1e-3 };
 
@@ -298,7 +298,7 @@ public static class OffsetVolumes
 
     /// <summary>The error if <paramref name="result"/>, a wall (<paramref name="isWall"/>, with <paramref name="openings"/>)
     /// or a whole offset of <paramref name="input"/>, holds less than its planar faces the distance from the input need, or
-    /// null: decision 96401's bound, for <see cref="OffsetReach"/>, which has the openings; a whole offset's is tried in
+    /// null: decision 3693's bound, for <see cref="OffsetReach"/>, which has the openings; a whole offset's is tried in
     /// <see cref="Check(Shape, double, JoinKind, Shape, string, bool)"/>, which has its volumes.</summary>
     internal static Diagnostic? TooLittleForItsFaces(Shape input, double distance, JoinKind join, Shape result, IReadOnlyCollection<Face> openings,
                                                      bool isWall, string what)
@@ -333,7 +333,7 @@ public static class OffsetVolumes
         return true;
     }
 
-    // The bound of decision 96401. With round joins a right offset is the set within t of the input's boundary (outwards
+    // The bound of decision 3693. With round joins a right offset is the set within t of the input's boundary (outwards
     // outside it, inwards inside), and a wall the set within t of the faces it keeps (K), cut off at each opening's
     // plane; every face either makes, but a wall's rims, lies on the level set d = t of the distance d from the input's
     // boundary (from K, for a wall: a wall's outer face lies t from the face it offsets, not from the input, a boss on a
@@ -375,11 +375,11 @@ public static class OffsetVolumes
             $"{(isWall ? "it holds" : distance < 0 ? "it takes away" : "it adds")} {held:G6}, less than its distance, {t:G6}, times the area of its planar faces that distance from its input, {planar:G6}, holds ({least:G6}, with its margin): its wall is too thin"));
     }
 
-    // Of decision 96401's bound: a wall's volume is wanted only to a per cent or so, as its planar faces' areas are; a whole
+    // Of decision 3693's bound: a wall's volume is wanted only to a per cent or so, as its planar faces' areas are; a whole
     // offset's is the difference of two volumes, which Check has to 1e-6
     private static readonly MassOptions VolumeForTheLeast = new() { Tolerance = 1e-3 };
 
-    // How far short of decision 96401's bound a result may fall: the areas' and volume's integration (1e-3), and faces made to
+    // How far short of decision 3693's bound a result may fall: the areas' and volume's integration (1e-3), and faces made to
     // a tolerance; a right result with planar faces only holds the bound exactly (a slab), so it must cover them
     private const double MarginOfLeast = 2e-2;
 

@@ -13,7 +13,7 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
 /// <summary>
-/// The rolling-ball chamfer (<see cref="ChamferMode.RollingBall"/>; lane SC2, decision 90703): the face through the contacts of a ball
+/// The rolling-ball chamfer (<see cref="ChamferMode.RollingBall"/>; lane SC2, decision 3598): the face through the contacts of a ball
 /// of the radius rolled between the faces. Each answer against a closed form worked out here, or SolidCore's (fixtures 851 and 9522),
 /// and the fillet-built path held to the closed-form one.
 /// </summary>
@@ -227,7 +227,7 @@ public class ChamferRollingBallTests(ITestOutputHelper output)
         Assert.Equal(Volume(box.Chamfer(loop.Select(s => s.Edge), 2).Value.Shape), Volume(Built(box.Chamfer(loop.Select(s => s.Edge), 2, Ball))), 1e-9);
     }
 
-    // Its construction from the fillet is Kerf's own, so the chamfer's work budget bounds it (review 1, S2; decision 97504):
+    // Its construction from the fillet is Kerf's own, so the chamfer's work budget bounds it (review 1, S2; decision 3697):
     // under 2e-5 of it (two steps) it stops at the third look with the budget's code, alike on every machine; under
     // the default it's built
     [Fact]

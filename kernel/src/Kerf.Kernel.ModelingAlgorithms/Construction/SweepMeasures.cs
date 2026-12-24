@@ -431,7 +431,7 @@ internal static class SweepMeasures
     /// <summary>The sections' support function in their frame's plane, from points that hold them.</summary>
     private sealed class Support((double X, double Y)[] points, double reach, double far, ExactSupport? exact = null)
     {
-        // Kerf (decision 92701): the exact support along (x, y), bounds within `within` of each other; (0, ∞) where it
+        // Kerf (decision 3684): the exact support along (x, y), bounds within `within` of each other; (0, ∞) where it
         // isn't known
         public (double Low, double High) Exactly(double x, double y, double within) =>
             exact is { Known: true } e ? e.Along(x, y, within) : (0, double.PositiveInfinity);
@@ -460,7 +460,7 @@ internal static class SweepMeasures
     }
 
     /// <summary>
-    /// Kerf (decision 92701): the sections' support function in their frame's plane, exactly: from the points on them (line
+    /// Kerf (decision 3684): the sections' support function in their frame's plane, exactly: from the points on them (line
     /// ends, vertices) and their Bézier polygons, each halved only where it may hold a point further than any found on the
     /// sections, until the polygons' furthest pole (above the curve's, as a rational Bézier with positive weights lies in its
     /// poles' hull) is within the asked width of the furthest point found on the curve (a polygon's end): a branch and bound,
@@ -549,11 +549,11 @@ internal static class SweepMeasures
     private sealed class BendSearch(LocationLaw location, Support support, bool turnsKnown, double rate)
     {
         // A point of a law where f was taken: the bend is made of it only for the report, as its abscissa is an integral
-        // Touch: the sections reach the centre there to within the tolerance, either side of it (decision 92701)
+        // Touch: the sections reach the centre there to within the tolerance, either side of it (decision 3684)
         // (Dx, Dy): the direction towards the centre in the frame's plane
         private readonly record struct Spot(int Index, double T, double Ratio, double Kappa, double Extent, Point3D Point, double Dx = 0, double Dy = 0, bool Touch = false);
 
-        // Kerf (decision 92701): a section that reaches a bend's centre but not past it pinches the sweep to a point or a line
+        // Kerf (decision 3684): a section that reaches a bend's centre but not past it pinches the sweep to a point or a line
         // on the bend's axis (a horn torus on an arc), a valid solid; within Precision.Confusion of the centre is at it, and
         // only past that a fold. The exact support is taken to a thousandth of that
         private static readonly double Touching = Precision.Confusion();
@@ -751,7 +751,7 @@ internal static class SweepMeasures
                     continue;
                 }
 
-                // Kerf (decision 92701): the same bound on the exact support at the middle, taken where the polygons' bound
+                // Kerf (decision 3684): the same bound on the exact support at the middle, taken where the polygons' bound
                 // is within the tolerance and their flatness of 1: over the whole piece h ≤ bound/κ̄ ≤ 1/κ + bound's excess,
                 // so a bound within the tolerance of 1 is a touch, proved not past the centre, and one below that is clear
                 if (upper <= 1 + kappa * (Touching + support.Flat))
@@ -808,7 +808,7 @@ internal static class SweepMeasures
             var spot = new Spot(index, t, kappa * extent, kappa, extent, d.Point, dx, dy);
             if (spot.Ratio >= 1 - kappa * Touching)
             {
-                // Kerf (decision 92701): within the tolerance of 1 or past it on the support's polygons, which stand above
+                // Kerf (decision 3684): within the tolerance of 1 or past it on the support's polygons, which stand above
                 // the sections by up to their flatness: the exact support says whether the section passes the centre, by
                 // more than the tolerance, reaches it to within the tolerance (a touch), or stops short of it
                 double high = support.Exactly(dx, dy, Within).High;

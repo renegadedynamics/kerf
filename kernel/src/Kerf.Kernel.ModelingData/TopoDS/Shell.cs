@@ -68,7 +68,7 @@ public partial struct Shell : IEquatable<Shell>
 
     /// <summary>This shape with its local coordinate system set to <paramref name="placement"/>.</summary>
     /// <remarks>A placement that mirrors is made part of the geometry of a shape that holds faces, as mirroring the shape is
-    /// (decision 82904): the result is a sound solid that shares nothing with this one, not this one's data at a new
+    /// (decision 3659): the result is a sound solid that shares nothing with this one, not this one's data at a new
     /// place (its own placement is the identity). Two mirrors composed in one placement are a turn, placed as any other.</remarks>
     /// <param name="placement">The new local coordinate system.</param>
     /// <param name="throwOnInvalid">Throw if the transformation is negative; one with a scale is always refused.</param>
@@ -86,7 +86,7 @@ public partial struct Shell : IEquatable<Shell>
     }
 
     /// <summary><see cref="Located"/> with a mirror left in the location, as OCCT leaves it: for the kernel's own code that puts
-    /// a shape back where it was, or compares places (decision 82904).</summary>
+    /// a shape back where it was, or compares places (decision 3659).</summary>
     internal readonly Shell LocatedAsPlacement(in Placement placement, bool throwOnInvalid = false)
     {
         RefuseScale(placement.Transform);
@@ -180,7 +180,7 @@ public partial struct Shell : IEquatable<Shell>
 
     /// <summary>This shape with its location multiplied by <paramref name="placement"/>.</summary>
     /// <remarks>A placement that mirrors is made part of the geometry of a shape that holds faces, as mirroring the shape is
-    /// (decision 82904): the result is a sound solid that shares nothing with this one, not this one's data at a new
+    /// (decision 3659): the result is a sound solid that shares nothing with this one, not this one's data at a new
     /// place (its own placement stays as it was). Two mirrors composed in one placement are a turn, placed as any other.</remarks>
     /// <param name="placement">The transformation to apply.</param>
     /// <param name="throwOnInvalid">Throw if the transformation is negative; one with a scale is always refused.</param>
@@ -198,7 +198,7 @@ public partial struct Shell : IEquatable<Shell>
     }
 
     /// <summary><see cref="Moved"/> with a mirror left in the location, as OCCT leaves it: for the kernel's own code that puts
-    /// a shape back where it was, or compares places (decision 82904).</summary>
+    /// a shape back where it was, or compares places (decision 3659).</summary>
     internal readonly Shell MovedAsPlacement(in Placement placement, bool throwOnInvalid = false)
     {
         RefuseScale(placement.Transform);

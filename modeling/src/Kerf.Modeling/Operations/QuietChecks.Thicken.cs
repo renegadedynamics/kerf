@@ -3,7 +3,7 @@ namespace Kerf.Modeling;
 internal static partial class QuietChecks
 {
     /// <summary>
-    /// Warns where <see cref="ModelThickenOptions.NormalOverride"/> doesn't say which side of a face is up (decision 83505): a
+    /// Warns where <see cref="ModelThickenOptions.NormalOverride"/> doesn't say which side of a face is up (decision 3678): a
     /// flat face it lies in, or a curved one that faces both ways along it, whose middle decided alone.
     /// </summary>
     internal static void ThickenSide(Face face, Vector3D up)

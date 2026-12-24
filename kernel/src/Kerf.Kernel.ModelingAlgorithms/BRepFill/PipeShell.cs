@@ -83,10 +83,10 @@ internal sealed class PipeShell : Transient
     // The share of an edge within which the sections' pairing takes a point for the edge's end, as in OCCT
     private const double PairingPercent = 0.1;
 
-    /// <summary>Kerf (decision 83201): whether circles are turned about their own axes to pair without a twist.</summary>
+    /// <summary>Kerf (decision 3660): whether circles are turned about their own axes to pair without a twist.</summary>
     internal bool TurnCircles { get; set; } = true;
 
-    /// <summary>Kerf (decision 83201): whether any was turned, once the sections are paired.</summary>
+    /// <summary>Kerf (decision 3660): whether any was turned, once the sections are paired.</summary>
     internal bool CirclesTurned { get; private set; }
 
     private bool ComputeSection(in Wire w1, in Wire w2, double p1, double p2, out Wire wres)
@@ -141,7 +141,7 @@ internal sealed class PipeShell : Transient
     // purpose  : Construct a plane of filling if exists
     //=======================================================================
 
-    // Kerf (decision 93804): whether a sweep's end is a point: a vertex, or a wire of degenerate edges only
+    // Kerf (decision 3650): whether a sweep's end is a point: a vertex, or a wire of degenerate edges only
     private static bool IsTip(in Shape end)
     {
         if (end.IsDefault)
@@ -1173,7 +1173,7 @@ internal sealed class PipeShell : Transient
         bool b = _shape.ClosedFlag;
         BrepBuilder bs = new();
 
-        // Kerf (decision 93804): in Kerf's sweeps, an end that is a point (a vertex section, the tip of a cone) closes the
+        // Kerf (decision 3650): in Kerf's sweeps, an end that is a point (a vertex section, the tip of a cone) closes the
         // shell there by itself and takes no cap; OCCT asked both ends to be closed wires, so a sweep to a point was left
         // an open shell
         bool firstTip = OrientsByCaps && IsTip(_first), lastTip = OrientsByCaps && IsTip(_last);
@@ -1558,7 +1558,7 @@ internal sealed class PipeShell : Transient
             //  Calculate work sections
             NCollection_Sequence<Shape> workingSections = new();
             workingSections.Clear();
-            // Kerf (decision 83201): of two circles in a row whose seams lie near each other but not together, one was paired
+            // Kerf (decision 3660): of two circles in a row whose seams lie near each other but not together, one was paired
             // with the other's as though they did, and the sweep between them came out thinner; it is turned about its axis
             // to meet it. Where the pairing can't be made so, they are paired as given
             NCollection_Sequence<Shape> seated = TurnCircles ? CompatibleWires.WithCirclesTurned(_wSeq, PairingPercent) : _wSeq;
@@ -1662,7 +1662,7 @@ internal sealed class PipeShell : Transient
     internal LocationLaw? Location => _location;
 
     /// <summary>
-    /// Kerf (decision 83202): once prepared, the law through several sections, and for each place in it, in order along
+    /// Kerf (decision 3661): once prepared, the law through several sections, and for each place in it, in order along
     /// the path, the section standing there (from 0, as added; -1 for one made to close the path); null for one section.
     /// </summary>
     internal (NSections Law, int[] Given)? ThroughSections

@@ -4,6 +4,12 @@ All notable changes to the Kerf.Sketching package. It is versioned with Kerf fro
 2538; its previews were 0.1.0-preview.N), and depends on Kerf.Modeling. Versions follow [SemVer](https://semver.org); before 1.0 a minor version
 may break the API.
 
+## 0.13.0
+
+No API or code changes of its own: 0.12.1's behavior, depending on Kerf.Modeling 0.13.0, and so taking its changes (see
+Kerf.Modeling's CHANGELOG). Three codes it already gave are now in the list of diagnostics: `sketching.unsatisfied`,
+`sketching.degenerate` and `sketching.projection-degenerate`.
+
 ## 0.12.1
 
 No changes of its own: 0.12.0's code, depending on Kerf.Modeling 0.12.1, and so taking its two fixes (see

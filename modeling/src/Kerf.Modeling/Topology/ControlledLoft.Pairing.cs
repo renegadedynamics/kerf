@@ -106,14 +106,14 @@ internal static partial class ControlledLoft
         }
 
         /// <summary>
-        /// Places round the master section where the faces are cut besides the anchors (decision 83301): a rail's crossing,
+        /// Places round the master section where the faces are cut besides the anchors (decision 3666): a rail's crossing,
         /// a tag's point or a lone rail's halfway stop on the one section of a loft to a point, which has no pair of
         /// sections for a connector to say it.
         /// </summary>
         public List<double> Marks { get; init; } = [];
 
         /// <summary>
-        /// A ring's gap that the seams chosen round it left no choice (decision 83303): the pair back to the section they
+        /// A ring's gap that the seams chosen round it left no choice (decision 3668): the pair back to the section they
         /// started from; null where the loft is open, or that pair, or the seams, were given or are as drawn.
         /// </summary>
         public int? LeftOver { get; init; }

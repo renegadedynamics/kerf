@@ -470,7 +470,7 @@ internal static partial class ControlledLoft
                 var made = Edge.FromCurve(curve);
                 if (!made.IsSuccess)
                     return null;
-                // The move measured (decision 98702): on every span of the fit and of the piece given (its knots carried
+                // The move measured (decision 3516): on every span of the fit and of the piece given (its knots carried
                 // into s), at the degree plus two places a span (four at least), every local largest above rounding's level
                 // refined by Brent's method between its neighbors; the moved vertex as above
                 var (pieceKnots, pieceEach) = DenseMeasure.Stretches(piece.Basis, new Interval(lo, hi));

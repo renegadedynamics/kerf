@@ -1627,7 +1627,7 @@ public class PolarLine : BaseEdgeObject
 
 /// <summary>
 /// Straight lines through successive points, optionally closed with an extra line. One that doubles back along itself, or
-/// crosses or touches itself, is made with the warning <see cref="ModelingDiagnostics.PolylineCrossesItself"/> (decision 83503).
+/// crosses or touches itself, is made with the warning <see cref="ModelingDiagnostics.PolylineCrossesItself"/> (decision 3676).
 /// </summary>
 public class Polyline : BaseWireObject
 {

@@ -267,7 +267,7 @@ public sealed class Selector : IEquatable<Selector>
         private protected static string Named(string name, double value, double byDefault) =>
             value.Equals(byDefault) ? "" : $", {name}: {Name(value)}";
 
-        // A tolerance given, or nothing for the default the rule in force applies (decision 97807)
+        // A tolerance given, or nothing for the default the rule in force applies (decision 3706)
         private protected static string Named(string name, double? value) =>
             value is { } given ? $", {name}: {Name(given)}" : "";
 

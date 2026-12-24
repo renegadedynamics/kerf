@@ -426,7 +426,7 @@ public class OneWayToFailTests
         Assert.Equal(ModelingDiagnostics.ForeignSelection, stray.Error!.Code);
     }
 
-    // Kernel decision 97402: IsInside on a loft damaged to 1e300 (a kernel fixture) let a zero-norm ArgumentException out
+    // Kernel decision 3691: IsInside on a loft damaged to 1e300 (a kernel fixture) let a zero-norm ArgumentException out
     // of the kernel's classifier, which blamed the caller; now the point is undecided, and IsInside throws its documented
     // failure
     [Fact]
@@ -441,7 +441,7 @@ public class OneWayToFailTests
         }
     }
 
-    // Kernel decision 97403: a fault inside the kernel's classifier is IsInside's documented failure, ClassificationUnknown,
+    // Kernel decision 3692: a fault inside the kernel's classifier is IsInside's documented failure, ClassificationUnknown,
     // carrying the kernel's warning that names the fault; cancellation still throws
     [Fact]
     public void A_fault_inside_the_classifier_is_IsInsides_documented_failure_naming_it()

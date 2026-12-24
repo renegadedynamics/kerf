@@ -368,7 +368,7 @@ internal static class OffsetSurfaceUtils
         }
         else
         {
-            // Kerf (decision 82805): every order the normal's derivatives need. OCCT goes from j = i, taking (j, i) with
+            // Kerf (decision 3655): every order the normal's derivatives need. OCCT goes from j = i, taking (j, i) with
             // (i, j), and so never reaches the orders (i, 0) and the like past nv + 1 where nu > nv: they stayed nought
             for (int i = 0; i <= maxOrder + nu + 1; i++)
             {

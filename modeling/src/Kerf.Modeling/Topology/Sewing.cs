@@ -8,7 +8,7 @@ namespace Kerf.Modeling;
 /// <summary>
 /// What <see cref="Operations.Enclose(IEnumerable{IShape}, EncloseOptions?)"/>, <see cref="Operations.Sew"/> and
 /// <see cref="Operations.Openings"/> share: faces sewn within a tolerance, every gap the sewing closed past the faces' own
-/// tolerances measured, and the free edges grouped into openings (decisions 94501 to 94505).
+/// tolerances measured, and the free edges grouped into openings (decisions 3611 to 3615).
 /// </summary>
 internal static class Sewing
 {
@@ -22,7 +22,7 @@ internal static class Sewing
     /// <paramref name="faces"/> sewn within <paramref name="tolerance"/> (the kernel's <c>HealingOperations.Sew</c>), the
     /// gaps closed past the faces' own tolerances raised as one warning (<see cref="ModelingDiagnostics.SewToleranceRaised"/>),
     /// and a sewn edge lying further from its own faces than its tolerance says given a tolerance that covers it (the kernel's
-    /// <c>HealingOperations.RaiseTolerances</c>, decision 96001), the history running from the faces given to what is returned.
+    /// <c>HealingOperations.RaiseTolerances</c>, decision 3712), the history running from the faces given to what is returned.
     /// </summary>
     internal static Sewn Sew(List<Face> faces, double tolerance, bool checkResult, string what)
     {
@@ -68,10 +68,10 @@ internal static class Sewing
     }
 
     /// <summary>
-    /// The sewing tolerance: <paramref name="given"/>, or by default the sewing rule's (decisions 96003, 97801:
+    /// The sewing tolerance: <paramref name="given"/>, or by default the sewing rule's (decisions 3714, 3700:
     /// <see cref="ModelingTolerances.Sewing"/>): the larger of 1e-6 mm, 1e-9 times the diagonal of the faces' box and the
     /// numeric floor, so faces up to 1 m (1e3 mm) across keep 1e-6 mm, and a larger model sews within 1e-9 of its size
-    /// (1e-5 mm at 10 m); the sewing's raise (decision 96002) keeps the tolerance stated honest. A default is stated in the
+    /// (1e-5 mm at 10 m); the sewing's raise (decision 3713) keeps the tolerance stated honest. A default is stated in the
     /// info <see cref="ModelingDiagnostics.ToleranceApplied"/> where <paramref name="state"/> (the public sewing operations,
     /// which have no report), and warned of past the threshold.
     /// </summary>
@@ -93,7 +93,7 @@ internal static class Sewing
 
     /// <summary>
     /// The indexes of the faces given that the sewing left out of what it made: a face given twice, or lying on another
-    /// (decision 94501). The kernel's sewing drops such a face without a word.
+    /// (decision 3611). The kernel's sewing drops such a face without a word.
     /// </summary>
     internal static List<int> Dropped(Sewn sewn, List<Face> given)
     {
@@ -116,10 +116,10 @@ internal static class Sewing
     // ---- Gaps closed ----
 
     /// <summary>
-    /// The edges the sewing made of two or more given edges further apart than their own tolerances allow (decisions 94502,
-    /// 94507): one warning, the sewn edges its shapes, with the largest gap, where, and the tolerance it was over; or null.
-    /// With it, the raises: each such edge lying further from its own faces than its tolerance says (decision 94509's
-    /// measure), with the tolerance that states it (decision 96002).
+    /// The edges the sewing made of two or more given edges further apart than their own tolerances allow (decisions 3612,
+    /// 3617): one warning, the sewn edges its shapes, with the largest gap, where, and the tolerance it was over; or null.
+    /// With it, the raises: each such edge lying further from its own faces than its tolerance says (decision 3619's
+    /// measure), with the tolerance that states it (decision 3713).
     /// </summary>
     /// <remarks>
     /// Two edges each within its tolerance of the same curve may be the sum of their tolerances apart, so that sum (of the
@@ -132,7 +132,7 @@ internal static class Sewing
     {
         var sources = new Dictionary<Shape, List<Edge>>(ShapeComparer.Same);
         var seen = new HashSet<Shape>(ShapeComparer.Same);
-        // Each given edge's given face, and each face of the result's given faces (decision 97003: the allowance is per face)
+        // Each given edge's given face, and each face of the result's given faces (decision 3635: the allowance is per face)
         var faceOfGiven = new Dictionary<Shape, Face>(ShapeComparer.Same);
         var givenOfFace = new Dictionary<Shape, List<Face>>(ShapeComparer.Same);
         foreach (var face in faces)
@@ -186,7 +186,7 @@ internal static class Sewing
             if (gap > largest)
                 (largest, at, allowedThere) = (gap, where, allowed);
         }
-        // Every sewn edge made of two or more given edges is checked against its own faces (decisions 94509, 96002, review 1
+        // Every sewn edge made of two or more given edges is checked against its own faces (decisions 3619, 3713, review 1
         // of TRA): the kernel's sewing may give it a tolerance below how far it lies from them, even where the gap it closed
         // was within the given edges' own tolerances (sources of 0.06 sewn into an edge stating 0.0239, lying 0.0597 off).
         // What is measured is what the kernel's tolerance means: the 3D curve against the face's surface through the edge's
@@ -203,8 +203,8 @@ internal static class Sewing
             var own = sewn.FacesOf[e];
             var vertices = edge.SubShapes<Vertex>().Select(v => (v.Point, v.Tolerance)).ToList();
             // Measured against the tolerance the given edges had, not the one the sewn edge states: the kernel's
-            // SameParameter now states a sewn edge's distance itself (kernel decision 97001), so an edge lying past the
-            // given tolerances states it already, and only the tolerance asked can accept or refuse it (decision 97003)
+            // SameParameter now states a sewn edge's distance itself (kernel decision 3633), so an edge lying past the
+            // given tolerances states it already, and only the tolerance asked can accept or refuse it (decision 3635)
             // Per face: the given edges sewn into this one that lay on that face's given face (an edge given 0.06 on one
             // side and 2e-7 on the other lies within 0.06 of the first face only); the largest of all where none is found
             double allGiven = sources[e].Max(s => s.Tolerance);
@@ -236,7 +236,7 @@ internal static class Sewing
             double raise = Margin * distance;
             // Past the tolerance asked, the deviation may be along the edge only: the sewing's curve on a face can trace the
             // 3D curve at another pace (a circle sewn to a rational network tube: the two 1e-14 apart as curves, 7.1e-6 at
-            // the same parameter; decision 97101). That moves nothing from the faces given, so the edge is raised to state it
+            // the same parameter; decision 3632). That moves nothing from the faces given, so the edge is raised to state it
             // and not refused. Refused where the face's boundary and the 3D curve, as sets, are further apart than the
             // tolerance asked (a boundary off sideways, as on the 10 000-times torus patch)
             bool along = false;
@@ -291,7 +291,7 @@ internal static class Sewing
 
     // How far an edge lies from a face, as the kernel's tolerance means it: its 3D curve against the face's surface through
     // its curve on the face at the same parameter (mapped linearly where the ranges differ), with that curve's knots as
-    // parameters of the edge to sample at (decision 96002). Without a curve on the face, the surface's distance
+    // parameters of the edge to sample at (decision 3713). Without a curve on the face, the surface's distance
     private static (Func<double, Point3D, double> Deviation, List<double> Knots, Func<double, Point3D>? Boundary) SameParameter(Edge edge, Face face)
     {
         if (edge.TryGetCurve(out var curve, out var range) && curve is not null && range.Maximum > range.Minimum
@@ -349,7 +349,7 @@ internal static class Sewing
         return Math.Min(best, Math.Min(f1, f2));
     }
 
-    // The margin a raised tolerance carries over the distance measured (decision 93202's, ACT's): the measure samples and
+    // The margin a raised tolerance carries over the distance measured (decision 3428's, ACT's): the measure samples and
     // refines, so it can fall a little short of the true largest distance
     private const double Margin = 1.1;
 
@@ -407,7 +407,7 @@ internal static class Sewing
 
     /// <summary>
     /// The free edges of <paramref name="sewn"/> grouped into openings, each in order round it, with its largest gap to the
-    /// free edges of the other openings (decision 94503). Each edge is the given edge it was sewn from where the sewing
+    /// free edges of the other openings (decision 3613). Each edge is the given edge it was sewn from where the sewing
     /// kept it whole (a free edge is never merged with another, but may be rebuilt), so a pick on the faces given finds it.
     /// </summary>
     internal static List<Opening> Openings(Sewn sewn, List<Face> given)
@@ -443,7 +443,7 @@ internal static class Sewing
             if (closed && Wire.FromEdges(edges.Select(Given)).TryGetValue(out var wire))
                 loop = wire;
             // The nearest other free edge: another opening's, or where there is none, this one's own others (a slit's far
-            // side); each point's distance to it, its largest over the opening's edges measured (decision 94507)
+            // side); each point's distance to it, its largest over the opening's edges measured (decision 3617)
             var mine = new HashSet<int>(edges.Select(e => position[e]));
             bool alone = chains.Count == 1;
             Figure? gap = null;
@@ -461,8 +461,8 @@ internal static class Sewing
                     if (g > largest || where == default)
                         (largest, where) = (g, p);
                 }
-                // Measured, raised by its rounding (decision 98701, of the opening's edges' extent), or at least where an
-                // edge's sampling was capped (decisions 94510, 97601; the cap is the sewing's time bound, and the message says so)
+                // Measured, raised by its rounding (decision 3515, of the opening's edges' extent), or at least where an
+                // edge's sampling was capped (decisions 3620, 3483; the cap is the sewing's time bound, and the message says so)
                 if (double.IsFinite(largest))
                     (gap, gapAt) = (capped ? new Figure(largest, FigureBasis.AtLeast) : Figure.Measured(largest, ToleranceSizes.Of(edges.Select(e => (Shape)(Edge)e)).Extent), where);
             }
@@ -589,7 +589,7 @@ internal static class Sewing
     }
 }
 
-/// <summary>Runs of edges followed from one picked edge (decision 94505).</summary>
+/// <summary>Runs of edges followed from one picked edge (decision 3615).</summary>
 internal static class Chains
 {
     /// <summary>

@@ -803,7 +803,7 @@ internal partial class UnifySameDomain
         }
     }
 
-    // Kerf (decision 96501): the directions in which the faces' edges close the reference surface: an edge with two
+    // Kerf (decision 3718): the directions in which the faces' edges close the reference surface: an edge with two
     // curves on it, apart in U by the surface's range in U (a seam along V, closing U) or in V by its range in V; and the
     // largest tolerance of such an edge
     private static void ClosedDirections(NCollection_Sequence<Shape> faces, in Face refFace, ref bool inU, ref bool inV, ref double tolerance)

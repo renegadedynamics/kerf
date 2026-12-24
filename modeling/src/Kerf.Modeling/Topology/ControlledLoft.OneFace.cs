@@ -1,15 +1,15 @@
 namespace Kerf.Modeling;
 
-// A loop of a loft whose sections have no corners, lofted as one face round (decision 94601): the columns' surfaces joined
+// A loop of a loft whose sections have no corners, lofted as one face round (decision 3511): the columns' surfaces joined
 // along their shared breakpoints by knot insertion alone; through coaxial circles, the exact cylinder, cone or surface of
-// revolution they lie on (decision 94602). Decision 2712 cut every closed loop into two faces at least.
+// revolution they lie on (decision 3512). Decision 2712 cut every closed loop into two faces at least.
 internal static partial class ControlledLoft
 {
     /// <summary>
-    /// A loop's columns joined into one surface round it (decision 94601): its homogeneous poles, its bases across (u, from 0
+    /// A loop's columns joined into one surface round it (decision 3511): its homogeneous poles, its bases across (u, from 0
     /// to <see cref="End"/>, the columns' widths summed) and along the loft, the kernel's surface of them, and each
     /// section's curve round it, joined as the columns' are. Where every section is a circle on one axis, the exact
-    /// surfaces of its bands (decision 94602); null where they don't hold.
+    /// surfaces of its bands (decision 3512); null where they don't hold.
     /// </summary>
     private sealed class JoinedLoop
     {
@@ -27,7 +27,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// A band's exact surface (decision 94602): a cylinder, cone or surface of revolution whose u is the angle about the
+    /// A band's exact surface (decision 3512): a cylinder, cone or surface of revolution whose u is the angle about the
     /// loft's axis from its seam, from 0 to a whole turn; its v at the band's bottom and top rows; its seam's curve, over
     /// its range, and the seam's curves on the surface at u = a whole turn (as the face runs up its right side) and at 0.
     /// </summary>
@@ -37,18 +37,18 @@ internal static partial class ControlledLoft
     internal static readonly AsyncLocal<bool> JoinsOff = new();
 
     // For tests and until the kernel's shell opens every joined face: loops joined into one B-spline face kept so
-    // (decision 94603); off, such loops stay split and say so
+    // (decision 3513); off, such loops stay split and say so
     internal static readonly AsyncLocal<bool> BSplineJoinsOn = new();
 
-    // For measures: the exact surfaces (decision 94602) turned off, a joined loop kept its B-spline
+    // For measures: the exact surfaces (decision 3512) turned off, a joined loop kept its B-spline
     internal static readonly AsyncLocal<bool> ExactOff = new();
 
     // For tests and measures, until a Boolean on one costs no more than on the faces cut: surfaces of revolution of a
-    // curved meridian made (decision 94604)
+    // curved meridian made (decision 3514)
     internal static readonly AsyncLocal<bool> RevolutionOn = new();
 
     /// <summary>
-    /// The loop's columns joined into one surface (decision 94601), or null where the loop keeps a face per column: an open
+    /// The loop's columns joined into one surface (decision 3511), or null where the loop keeps a face per column: an open
     /// loop; a section with a corner or a smooth join (decision 3376: where its shape changes, a rounded rectangle's eight,
     /// kept as edges as its own vertices are); a connector that isn't the seam (given, by a tag, or a rail's), which asks
     /// for an edge; a column cut along the loft, closed to a point at a section, or beside a rail; and a loop whose columns
@@ -305,7 +305,7 @@ internal static partial class ControlledLoft
 
     private enum Unjoin { Odd, Weights, Crease, Strays }
 
-    // Why a loop without corners stays split, for the info modeling.loft-faces-split (decision 94603)
+    // Why a loop without corners stays split, for the info modeling.loft-faces-split (decision 3513)
     private static JoinedLoop? Unjoined(out string? why, Unjoin reason, bool oneSpan = true)
     {
         why = reason switch
@@ -325,7 +325,7 @@ internal static partial class ControlledLoft
     private static double Dot4(H4 a, H4 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z + a.W * b.W;
 
     /// <summary>
-    /// The exact surfaces of a joined loop's bands (decision 94602), or null: every section a circle (one or more arcs of
+    /// The exact surfaces of a joined loop's bands (decision 3512), or null: every section a circle (one or more arcs of
     /// it) on one axis, no tip, not a ring. Each band's surface, from the joined surface's curve along its seam (its
     /// meridian, in the plane of the axis and the seam): where that is straight, the cylinder or cone through the band's two
     /// circles; else the surface of revolution of the meridian over the band. Each is checked against the joined surface
@@ -443,9 +443,9 @@ internal static partial class ControlledLoft
             }
             else
             {
-                // A surface of revolution of a curved meridian is held back (decision 94604): a Boolean on it cost up to
+                // A surface of revolution of a curved meridian is held back (decision 3514): a Boolean on it cost up to
                 // three times the split loft's (10 rings of radius 10 − 3|sin 0.9i|: a box cut 307 ms against 119), where
-                // a cylinder or cone costs a fifth; such a loop is a joined B-spline, held back too (94603), so split
+                // a cylinder or cone costs a fifth; such a loop is a joined B-spline, held back too (3513), so split
                 if (!RevolutionOn.Value)
                     return null;
                 var surface = new RevolutionSurface(piece, new Axis3D(origin, axis.ToDirection()));

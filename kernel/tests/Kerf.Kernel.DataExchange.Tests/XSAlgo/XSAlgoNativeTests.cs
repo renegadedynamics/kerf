@@ -386,7 +386,7 @@ public class XSAlgoNativeTests(ITestOutputHelper output)
         var aPorted = new ConcurrentDictionary<int, List<string>>();
         var aRestatedPorted = new ConcurrentDictionary<int, List<string>>();
         Parallel.For(0, aSections.Count, i => aPorted[i] = Records(i));
-        // Decision 98101: the inputs whose records differ, made again with the healing's SameParameter stated as OCCT states it
+        // Decision 3627: the inputs whose records differ, made again with the healing's SameParameter stated as OCCT states it
         Parallel.For(0, aSections.Count, i =>
         {
             if (!aPorted[i].SequenceEqual(aSections[i].Lines, StringComparer.Ordinal))
@@ -454,12 +454,12 @@ public class XSAlgoNativeTests(ITestOutputHelper output)
         }
         Assert.Empty(aDifferences);
         Assert.Equal(s_attributed.Count, anAttributed);
-        // Decision 98101: the healing states the curves it keeps by their measure on every knot span, so the records of
+        // Decision 3627: the healing states the curves it keeps by their measure on every knot span, so the records of
         // the processing and of CheckPCurve that carry tolerances or curves the healing chose by them differ; each is
         // native's with OCCT's statement
         Assert.Equal(RestatedRecords, aRestated);
     }
 
-    // The records that are native's only with OCCT's statement of SameParameter (decision 98101)
+    // The records that are native's only with OCCT's statement of SameParameter (decision 3627)
     private const int RestatedRecords = 12;
 }

@@ -9,7 +9,7 @@ using Kerf.Geometry;
 namespace Kerf.Construction;
 
 /// <summary>
-/// Kerf (decisions 83202 to 83204): what a sweep does between its sections and past them, and where its rail turns it over,
+/// Kerf (decisions 3661 to 3663): what a sweep does between its sections and past them, and where its rail turns it over,
 /// measured on the sweep's own laws before it is built (<see cref="Sweeps.Measure"/>).
 /// </summary>
 internal static class SweepBetween

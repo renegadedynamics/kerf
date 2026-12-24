@@ -9,7 +9,7 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// <c>BooleanOperations.SectionCurves</c>' two routes compared (decision 92501): the review's 23 analytic pairs, each under five
+/// <c>BooleanOperations.SectionCurves</c>' two routes compared (decision 3636): the review's 23 analytic pairs, each under five
 /// world maps (rotated, moved far, scaled by 10 and by 0.1), the direct answer against the section's: the same curves (count
 /// and length), points and diagnostics, except where the section is wrong and the direct route right, listed with why.
 /// Each answer's curves are also judged on both closed forms, and its curves on the faces within its tolerance.
@@ -107,7 +107,7 @@ public class SectionCurvesRouteAgreementTests(ITestOutputHelper output)
     private static readonly Dictionary<(string, int), string> SectionWrong = new()
     {
         // The faces touch at a point. The section loses it (an empty answer, a pre-existing loss the same with both routes
-        // under the other maps, noted in decision 92501); the direct route gives a curve about 1e-6 long at the touch
+        // under the other maps, noted in decision 3636); the direct route gives a curve about 1e-6 long at the touch
         [("spheres touching externally", 2)] = "the section loses the touch; the direct way keeps it as a curve 1e-6 long",
         [("sphere touching cylinder outside at a point", 2)] = "the section loses the touch; the direct way keeps it as a curve 1e-7 long",
     };

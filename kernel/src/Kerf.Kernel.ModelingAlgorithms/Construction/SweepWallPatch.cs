@@ -5,7 +5,7 @@ using Kerf.Geometry;
 namespace Kerf.Construction;
 
 /// <summary>
-/// Kerf (decision 83205): a Bezier piece of what a sweep carries, across the outline by along the spine, in the plane the
+/// Kerf (decision 3664): a Bezier piece of what a sweep carries, across the outline by along the spine, in the plane the
 /// outline lies in. At every place along the spine its points lie among its rows' own there, each row a curve along the spine
 /// with its poles, so a line between two pieces' poles, column by column, parts the two all along (<see cref="Apart"/>).
 /// </summary>

@@ -1,10 +1,10 @@
-// Kerf: Taylor models with interval coefficients, for proved bounds (decision 98301; not a port of an OCCT file).
+// Kerf: Taylor models with interval coefficients, for proved bounds (decision 3434; not a port of an OCCT file).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 namespace Kerf.Engine.Numerics;
 
 /// <summary>
-/// A Taylor model of a function f of τ over [−r, r] (decision 98301): a polynomial of degree at most the space's order
+/// A Taylor model of a function f of τ over [−r, r] (decision 3434): a polynomial of degree at most the space's order
 /// whose coefficients are intervals, and an interval remainder, such that for every τ in [−r, r] the exact f(τ) lies in
 /// Σ a_k·τᵏ + <see cref="Rest"/> for some choice of each a_k in its interval. Made and combined only by
 /// <see cref="TaylorSpace"/>, whose every operation rounds outward (<see cref="Enclosure"/>), so the claim holds for the
@@ -29,13 +29,13 @@ internal readonly struct Taylor
 }
 
 /// <summary>
-/// The arithmetic of <see cref="Taylor"/> models of one order over one interval [−r, r] (decision 98301): sums,
+/// The arithmetic of <see cref="Taylor"/> models of one order over one interval [−r, r] (decision 3434): sums,
 /// products (terms past the order folded into the remainder by their range), the reciprocal (a geometric series with its
 /// tail bounded), cosine and sine (a Taylor series with Lagrange's remainder), and the range. Every coefficient and bound
 /// is an <see cref="Enclosure"/>, its ends rounded outward, so a model holds its function exactly.
 /// </summary>
 /// <remarks>
-/// <see cref="Math.Cos"/>, <see cref="Math.Sin"/>, <see cref="Math.Cosh"/> and <see cref="Math.Sinh"/> are taken within 8 ulps of the exact value, as decision 97702 takes
+/// <see cref="Math.Cos"/>, <see cref="Math.Sin"/>, <see cref="Math.Cosh"/> and <see cref="Math.Sinh"/> are taken within 8 ulps of the exact value, as decision 3585 takes
 /// Atan and Asin; a platform outside that voids the bounds that use them.
 /// </remarks>
 internal sealed class TaylorSpace
@@ -280,7 +280,7 @@ internal sealed class TaylorSpace
     }
 
     /// <summary>
-    /// f^(−1/2), or false where f's range may hold 0 or less, or f strays too far from its constant (decision 98301:
+    /// f^(−1/2), or false where f's range may hold 0 or less, or f strays too far from its constant (decision 3434:
     /// offsets' unit normals): with c the middle of f's constant and e = (f − c)/c, f^(−1/2) = c^(−1/2)·Σ b_k·eᵏ,
     /// b_k = binom(−1/2, k), every |b_k| ≤ 1, so the tail past the order is at most q^(n+1)/(1 − q) for |e| ≤ q; refused
     /// where q reaches 1/2. c^(−1/2) from Math.Sqrt, which rounds correctly, an ulp outward.
@@ -379,7 +379,7 @@ internal sealed class TaylorSpace
     /// <summary>
     /// cosh f and sinh f, as the series of each about f's constant's middle c to the order, with Lagrange's remainder
     /// cosh(|c| + reach)·reach^(n+1)/(n+1)! (every derivative of either is at most that in size); false where that can't
-    /// be bounded (decision 98301: hyperbolas).
+    /// be bounded (decision 3434: hyperbolas).
     /// </summary>
     public bool TryCoshSinh(in Taylor f, out Taylor cosh, out Taylor sinh)
     {

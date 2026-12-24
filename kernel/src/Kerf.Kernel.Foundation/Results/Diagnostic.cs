@@ -178,7 +178,7 @@ public sealed record Diagnostic
     /// <summary>
     /// How many times it was met: 1, or, where a step of Kerf.Modeling met the same warning more than once (the same
     /// severity, code, words, ids and values, as a Boolean's attempts each say theirs), how many, the warning given once
-    /// and naming every sub-shape any of them named, in the order first named (unit ERR, the owner's ruling on review 1).
+    /// and naming every sub-shape any of them named, in the order first named.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">Below 1.</exception>
     public int Count

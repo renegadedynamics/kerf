@@ -60,7 +60,7 @@ internal class LibraryMakeShell : LibraryMakeShape
         int nu = gs.NbUIntervals(C2);
         int nv = gs.NbVIntervals(C2);
 
-        // Kerf (decision 82901): the last column of faces meets the first, and the last row, only where the piece goes all the
+        // Kerf (decision 3656): the last column of faces meets the first, and the last row, only where the piece goes all the
         // way round. OCCT asks only whether the surface is periodic: a part of a torus, a cylinder, a sphere or a surface of
         // revolution had its two ends made one edge, a seam at the wrong end, and so a shell of the wrong shape
         double resolution = global::Kerf.Engine.Foundation.Precision.PConfusion();
@@ -72,7 +72,7 @@ internal class LibraryMakeShell : LibraryMakeShape
             return;
         }
 
-        // Kerf (decision 82901): more than once round would lie over itself
+        // Kerf (decision 3656): more than once round would lie over itself
         if ((gs.IsUPeriodic && uMax - uMin > gs.UPeriod() + resolution) || (gs.IsVPeriodic && vMax - vMin > gs.VPeriod() + resolution))
         {
             _error = LibraryShellError.ShellParametersOutOfRange;
@@ -239,7 +239,7 @@ internal class LibraryMakeShell : LibraryMakeShape
                 }
                 else if (vperiodic && iv == nv)
                 {
-                    // Kerf (decision 82901): the last row ends on the first row's vertices, as its edges do. OCCT makes new ones
+                    // Kerf (decision 3656): the last row ends on the first row's vertices, as its edges do. OCCT makes new ones
                     vrt = ShapeCasts.Vertex(fbotvertices[iu + 1]);
                 }
                 else
@@ -336,7 +336,7 @@ internal class LibraryMakeShell : LibraryMakeShape
                     if (!ebot.IsDefault && !etop.IsDefault)
                     {
                         b.UpdateEdge(ebot, visos[1], visos[2], f, tol);
-                        // Kerf (decision 82901): the seam runs along U. OCCT gives it the V range, which is right only on
+                        // Kerf (decision 3656): the seam runs along U. OCCT gives it the V range, which is right only on
                         // the whole of a surface whose two periods are the same
                         b.Range(ebot, f, upars[iu], upars[iu + 1]);
                     }

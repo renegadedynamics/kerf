@@ -3,7 +3,7 @@
 namespace Kerf.Engine.Healing.Fixes;
 
 /// <summary>
-/// For tests (decision 98101): while a scope is open, the execution flow's <c>EdgeFixer.FixSameParameter</c> states the curves it keeps as OCCT 8.0.1 does, by
+/// For tests (decision 3627): while a scope is open, the execution flow's <c>EdgeFixer.FixSameParameter</c> states the curves it keeps as OCCT 8.0.1 does, by
 /// ShapeAnalysis's 23 even points or BRepLib's figure, not by their measure on every knot span; so that a native recording
 /// whose result differs only through the tolerances the healing states (and what the healing's later steps make of them)
 /// can be shown to be the same without them. The stray bound stays. The setting flows as <see

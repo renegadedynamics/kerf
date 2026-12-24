@@ -888,7 +888,7 @@ internal sealed class SurfaceSweep
                         ds = ds.WithXYZ(L.Origin.XYZ() - centreOfSurf.XYZ());
                         if (ds.MagnitudeSquared <= Constants.Resolution())
                         {
-                            // Kerf (decision 92701): the line starts on the axis (a section's corner on a bend's centre),
+                            // Kerf (decision 3684): the line starts on the axis (a section's corner on a bend's centre),
                             // so the cone's apex is there, radius 0; its reference direction is the line's own, off the
                             // axis, where OCCT took a direction from a vector of zero length and the sweep failed
                             ds = dl - dn * dl.Dot(dn);

@@ -55,7 +55,7 @@ internal static partial class PairNearest
     /// regions, bounded by their pcurves, without taking their boundaries to be their edges' curves (the screw's strips
     /// over the faces' parameters, and its round faces with their edges' gaps taken off), so their edges' gaps from their
     /// pcurves aren't added for this pair (decision 2949). <see cref="OnBoundary"/>: the nearest pair not taken because one
-    /// of its points is on its face's boundary, whose distance is its edges' (decision 89553), or infinity.
+    /// of its points is on its face's boundary, whose distance is its edges' (decision 3473), or infinity.
     /// </summary>
     internal readonly record struct Outcome(Foot? OnA, Foot? OnB, double Distance, bool Proven, double Lower, bool CoversA = false,
                                             bool CoversB = false, Bound Floor = default, bool Whole = false, double OnBoundary = double.PositiveInfinity);
@@ -167,7 +167,7 @@ internal static partial class PairNearest
             double? crease = e.Creases?.InsideU(box.T0, box.T1);
             if (crease is { } corner)
             {
-                // The second derivative's bound doesn't hold across a corner (decision 83601): divided there, once it is a
+                // The second derivative's bound doesn't hold across a corner (decision 3454): divided there, once it is a
                 // candidate itself, which Newton's method stops short of
                 (square, c) = (0, corner);
                 Point3D there = curve.Value(corner);
@@ -419,7 +419,7 @@ internal static partial class PairNearest
                            Math.Max(0.0, Math.Min(search.Unsettled, search.Best)), Floor: Bound.Of(search.Floor), OnBoundary: search.OnBoundary);
     }
 
-    // Decision 89555: a point of one of the faces couldn't be told in or out. What a closed form or a search in fewer
+    // Decision 3474: a point of one of the faces couldn't be told in or out. What a closed form or a search in fewer
     // parameters made of it isn't kept: the search over both leaves such a pair unsettled, at its distance
     private static bool IsSideUndecided(Element a, Element b) => a.IsSideUndecided || b.IsSideUndecided;
 
@@ -444,7 +444,7 @@ internal static partial class PairNearest
         private bool _secondDerivatives = true;
         private readonly List<(double U, double V, Containment State)> _classified = [];
 
-        /// <summary>Whether a point's side of the face's boundary couldn't be told (decision 89555).</summary>
+        /// <summary>Whether a point's side of the face's boundary couldn't be told (decision 3474).</summary>
         public bool IsSideUndecided;
 
         private Element(in Face face, SurfaceAdaptorBase surface, SurfaceAdaptorBase own, PoleBounds? poles,
@@ -479,7 +479,7 @@ internal static partial class PairNearest
 
         public PoleBounds? Poles => _poles;
 
-        /// <summary>Where the searched shape is only continuous (decision 83601); null where nowhere, as every closed form is.</summary>
+        /// <summary>Where the searched shape is only continuous (decision 3454); null where nowhere, as every closed form is.</summary>
         public Creases? Creases { get; private set; }
 
         /// <summary>The same shape searched as if it had no crease: what is found is real, what is proved is not.</summary>
@@ -954,7 +954,7 @@ internal static partial class PairNearest
         public double HV => 0.5 * (V1 - V0);
         public double Measure => (Along.U ? 1 : U1 - U0) * Math.Max(V1 - V0, 1e-300);
 
-        // Whether it is a crease's (decision 83601), of no width in U, or in V: a point or a line of the shape, not a part
+        // Whether it is a crease's (decision 3454), of no width in U, or in V: a point or a line of the shape, not a part
         public (bool U, bool V) Along { get; init; }
 
         public bool IsCrease => Along.U || Along.V;
@@ -1052,11 +1052,11 @@ internal static partial class PairNearest
         public double Unsettled = double.PositiveInfinity;
         public Foot? FoundA, FoundB;
 
-        /// <summary>The nearest pair with a point on its face's boundary (decision 89553), so not kept; infinity where none was met.</summary>
+        /// <summary>The nearest pair with a point on its face's boundary (decision 3473), so not kept; infinity where none was met.</summary>
         public double OnBoundary = double.PositiveInfinity;
 
         // A pair nearer than any kept, with a point on a face's boundary: the edges' distance stands for it, and where the
-        // point is there only as its side couldn't be told (decision 89555) the pair is left, not proved further
+        // point is there only as its side couldn't be told (decision 3474) the pair is left, not proved further
         private void NoteBoundary(Containment sideA, Containment sideB, double distance)
         {
             if ((sideA == Containment.On || sideB == Containment.On) && sideA != Containment.Out && sideB != Containment.Out)
@@ -1124,7 +1124,7 @@ internal static partial class PairNearest
 
         /// <summary>
         /// Runs a search that takes no heed of creases, for a pair nearer than this one's, and nothing else of it. Its boxes
-        /// thin out faster, so where neither settles it can come on a nearer pair (decision 83601).
+        /// thin out faster, so where neither settles it can come on a nearer pair (decision 3454).
         /// </summary>
         public void TakeNearerOf(State careless)
         {
@@ -1149,7 +1149,7 @@ internal static partial class PairNearest
             Span<double> spread = stackalloc double[4];
             double Within() => tightening ? tolerance : Proof;
             int count = 0;
-            // With a crease (decision 83601) a nearer pair is taken when the tightening meets one: Newton's method stops
+            // With a crease (decision 3454) a nearer pair is taken when the tightening meets one: Newton's method stops
             // short at a crease, so the settling, done within its share, leaves more of them than on smooth shapes
             bool creased = (a.Creases ?? b.Creases) is not null;
             while (boxes.TryDequeue(out var pair, out double below))
@@ -1767,7 +1767,7 @@ internal static partial class PairNearest
             return (h - spread, h + spread);
         }
 
-        // Across a crease (decision 83601), no more than its speed allows
+        // Across a crease (decision 3454), no more than its speed allows
         private static double Spread(Element e, double along, Box box) => e.Creases?.InsideU(box.U0, box.U1) is not null
             ? box.Sizes.U * box.HU : Math.Abs(along) * box.HU + 0.5 * box.Sizes.UU * box.HU * box.HU;
 

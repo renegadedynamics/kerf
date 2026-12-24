@@ -5,7 +5,7 @@ using Kerf.Modeling;
 using Xunit.Abstractions;
 
 /// <summary>
-/// The tolerance policy (decisions 97801 to 97809): the size rule and which term wins, the ambient scope and its precedence
+/// The tolerance policy (decisions 3700 to 3708): the size rule and which term wins, the ambient scope and its precedence
 /// below a tolerance given, the stating of what was applied, and the defaults per operation type, both sides of each.
 /// </summary>
 public class TolerancePolicyTests(ITestOutputHelper output)
@@ -92,7 +92,7 @@ public class TolerancePolicyTests(ITestOutputHelper output)
         Assert.Same(ModelingTolerances.Default, ModelingTolerances.Current);
     }
 
-    // ---- Patch, network, curves (decision 97804) ----
+    // ---- Patch, network, curves (decision 3703) ----
 
     private static Edge Line(double x0, double y0, double x1, double y1) => ShapeFactory.Line(new Point3D(x0, y0, 0), new Point3D(x1, y1, 0)).Value;
 
@@ -123,7 +123,7 @@ public class TolerancePolicyTests(ITestOutputHelper output)
     public void A_large_default_the_result_didnt_need_is_not_warned_of_and_a_large_given_one_never(double side)
     {
         // 200 mm across: 2.8e-3 mm applied, over the 1e-3 threshold; but a plane, its deviation measured tiny: nothing to
-        // say (the owner's ruling of 21 Dec, decision 99101; before, every patch over about 100 mm was warned of)
+        // say (the owner's ruling of 21 Dec, decision 3725; before, every patch over about 100 mm was warned of)
         var large = Patch.Make(Square(side));
         Assert.True(large.IsSuccess);
         var report = large.Value.Report;
@@ -140,7 +140,7 @@ public class TolerancePolicyTests(ITestOutputHelper output)
     [Fact]
     public void A_large_default_is_judged_by_how_sure_the_figure_reached_is()
     {
-        // Decision 99101: a figure measured densely or surer shows the result held within the threshold; one found by a
+        // Decision 3725: a figure measured densely or surer shows the result held within the threshold; one found by a
         // coarser search (at least), an estimate, none, or an unmeasured one can't, so the default is warned of as before
         var large = new AppliedTolerance(2e-3, ToleranceTerm.Feature);
         Assert.False(ToleranceSizes.Large(large, new Figure(1e-6, FigureBasis.Measured), 1e-3));
@@ -190,7 +190,7 @@ public class TolerancePolicyTests(ITestOutputHelper output)
     public void A_section_given_a_tolerance_on_faces_over_100_mm_raises_no_tolerance_large(double given)
     {
         // The review of TOL, F1: the section compared the tolerance given with the rule's default, and computing that
-        // default stated it, raising "was given no tolerance" where one was given (decision 97803: a given one isn't warned of)
+        // default stated it, raising "was given no tolerance" where one was given (decision 3702: a given one isn't warned of)
         var sphere = new Sphere(100).Faces()[0];
         var cylinder = (Placement.Translation(30, 0, 0) * new Cylinder(40, 300)).Faces().Where(f => f.GeometryKind == GeometryKind.Cylinder).Single();
         var made = SectionCurve.Make(sphere, cylinder, new SectionCurveOptions { Near = new Point3D(70, 0, 70), Tolerance = given });
@@ -198,8 +198,8 @@ public class TolerancePolicyTests(ITestOutputHelper output)
         Assert.Equal(AppliedTolerance.Given(given), made.Value.Report.AppliedTolerance);
         Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.ToleranceLarge || d.Code == ModelingDiagnostics.ToleranceApplied);
         // ...and by default it isn't warned of either: the faces' box is over 100 mm and the default past 1e-3, but a section's
-        // deviation is measured on every span with every peak refined (decision 98702), which shows it held closer than the
-        // threshold (decision 99101)
+        // deviation is measured on every span with every peak refined (decision 3516), which shows it held closer than the
+        // threshold (decision 3725)
         var byDefault = SectionCurve.Make(sphere, cylinder, new SectionCurveOptions { Near = new Point3D(70, 0, 70) });
         Assert.Equal(FigureBasis.Measured, byDefault.Value.Report.Deviation.Basis);
         Assert.True(byDefault.Value.Report.AppliedTolerance.Value > 1e-3, $"{byDefault.Value.Report.AppliedTolerance}");
@@ -214,7 +214,7 @@ public class TolerancePolicyTests(ITestOutputHelper output)
         Assert.Equal(AppliedTolerance.Given(1e-3), SweepChecks.Nothing(new ModelSweepOptions { Tolerance = 1e-3 }).AppliedTolerance);
     }
 
-    // ---- Fillet, offsets (decision 97805) ----
+    // ---- Fillet, offsets (decision 3704) ----
 
     [Fact]
     public void A_fillets_default_is_stated_by_an_info_a_given_one_is_not()
@@ -236,7 +236,7 @@ public class TolerancePolicyTests(ITestOutputHelper output)
     [Fact]
     public void A_chamfers_guide_is_held_to_the_chamfer_rule_stated_and_a_given_one_isnt()
     {
-        // Decision 97810: the edges' box under 100 mm keeps the floor, 1e-7; past it 1e-9 of the edges' size
+        // Decision 3709: the edges' box under 100 mm keeps the floor, 1e-7; past it 1e-9 of the edges' size
         var box = new Box(10, 10, 10);
         var made = Kerf.Modeling.Operations.Chamfer(box, box.Edges().GroupBy(Axis3D.ZAxis).Last(), 1);
         Assert.True(made.IsSuccess);
@@ -272,7 +272,7 @@ public class TolerancePolicyTests(ITestOutputHelper output)
         Assert.ThrowsAny<ArgumentOutOfRangeException>(() => new ModelThickenOptions { Tolerance = double.NaN });
     }
 
-    // ---- Queries (decision 97807) ----
+    // ---- Queries (decision 3706) ----
 
     [Fact]
     public void Queries_by_default_reach_1e6_under_a_metre_and_1e9_of_the_size_beyond()
@@ -297,7 +297,7 @@ public class TolerancePolicyTests(ITestOutputHelper output)
     [Fact]
     public void The_remaining_queries_by_default_follow_the_query_rule_and_a_given_tolerance_wins()
     {
-        // Decision 97807 as lane TOL2 extended it (the review's F7). IsNear: 1e-5 within 10 m of the origin, 1e-9 of the
+        // Decision 3706 as lane TOL2 extended it (the review's F7). IsNear: 1e-5 within 10 m of the origin, 1e-9 of the
         // largest coordinate beyond
         Assert.True(new Point3D(1, 2, 3).IsNear(new Point3D(1 + 9e-6, 2, 3)));
         Assert.False(new Point3D(1, 2, 3).IsNear(new Point3D(1 + 2e-5, 2, 3)));
@@ -329,7 +329,7 @@ public class TolerancePolicyTests(ITestOutputHelper output)
         Assert.Equal(2, Kerf.Modeling.Operations.ConnectEdges(apart(5e-7), 1e-9).Value.Count);
     }
 
-    // ---- Export, search (decision 97808) ----
+    // ---- Export, search (decision 3707) ----
 
     [Fact]
     public void Export_deflection_is_0_01_up_to_a_metre_and_1e5_of_the_diagonal_beyond()

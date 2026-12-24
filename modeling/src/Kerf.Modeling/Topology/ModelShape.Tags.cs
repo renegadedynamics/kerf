@@ -78,7 +78,7 @@ public abstract partial class ModelShape
 
     /// <summary>This object, <paramref name="from"/> with a mirroring placement made part of its geometry, with its tags: a
     /// placed copy keeps them, and this one's vertices, edges and faces are that one's, one for one in the same places of the
-    /// same structure (decision 82904).</summary>
+    /// same structure (decision 3659).</summary>
     internal ModelShape WithTagsMirroredFrom(ModelShape from, in Transform3D moved)
     {
         if (from.TagsHere is not { } tags)

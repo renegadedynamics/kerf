@@ -54,7 +54,7 @@ internal static class ShellReferee
         {
             if (Points(face) is not { } points)
             {
-                if (Nearest(faces, rims, face.Center()) is not { } kept || kept.D > onInput + 2 * kept.Allowance)
+                if (Nearest(faces, rims, face.Center(), depth, tolerance) is not { } kept || kept.D > onInput + 2 * kept.Allowance)
                     unsampled++;
                 continue;
             }
@@ -65,7 +65,7 @@ internal static class ShellReferee
                 continue;
             var measured = new List<(Point3D At, double D, double Allowance, ClosestFeatureKind Support)>();
             foreach (var p in points)
-                if (Nearest(faces, rims, p) is { } found)
+                if (Nearest(faces, rims, p, depth, tolerance) is { } found)
                     measured.Add((p, found.D, found.Allowance, found.Support));
             // A face lying on the input is one it kept
             if (measured.Count == 0 || measured.All(m => m.D <= onInput + 2 * m.Allowance))
@@ -116,7 +116,7 @@ internal static class ShellReferee
 
     // A point's distance to the input's surface (less its openings): the faces whose boxes come within reach, nearest first,
     // each by its surface's foot where that lies on the face, else by Kerf's proved distance
-    private static (double D, double Allowance, ClosestFeatureKind Support)? Nearest(List<(Face Face, BoundingBox Box, Lazy<FaceParameterClassifier> Uv)> faces, List<Shape> rims, Point3D p)
+    private static (double D, double Allowance, ClosestFeatureKind Support)? Nearest(List<(Face Face, BoundingBox Box, Lazy<FaceParameterClassifier> Uv)> faces, List<Shape> rims, Point3D p, double depth, double tolerance)
     {
         // The least of the boxes' far corners bounds the distance, and only a box nearer than that can hold a nearer point
         var gaps = faces.Select(f => (f.Face, f.Uv, Near: Gap(f.Box, p), Far: Reach(f.Box, p))).ToList();
@@ -126,9 +126,19 @@ internal static class ShellReferee
         {
             if (best is { } b && near > b.D + b.Allowance)
                 break;
-            var (surface, inside) = Foot(candidate, uv, p);
+            var (surface, inside, onEdge) = Foot(candidate, uv, p);
             if (inside)
             {
+                // A foot on the face's own boundary may be on the opening's edge, where the point isn't measured: the last
+                // digits decide whether it classifies as on the face or off it, so the proved distance says which (3728).
+                // Only where it is no nearer than the thickness, as a wall carried on past the rim is: a point nearer is a
+                // wrong rim, and stays measured
+                if (onEdge && (best is not { } nearer || surface < nearer.D) && Proved(candidate, p, rims) is { Support: OpeningEdge } atRim
+                    && atRim.D + 2 * atRim.Allowance + tolerance >= depth && (best is not { } known || atRim.D < known.D))
+                {
+                    best = atRim;
+                    continue;
+                }
                 if (best is not { } kept0 || surface < kept0.D)
                     best = (surface, 0, ClosestFeatureKind.Face);
                 continue;
@@ -152,16 +162,17 @@ internal static class ShellReferee
         return Failures.Failed([error.WithShapes([shell])]);
     }
 
-    // The distance from a point to the face's surface, and whether its foot there lies on the face (then it is the distance to
-    // the face); a surface with no foot found reads as at no distance and not on it, so the face is measured
-    private static (double Surface, bool Inside) Foot(Face face, Lazy<FaceParameterClassifier> uv, Point3D p)
+    // The distance from a point to the face's surface, whether its foot there lies on the face (then it is the distance to
+    // the face), and whether that is on the face's boundary; a surface with no foot found reads as at no distance and not on
+    // it, so the face is measured
+    private static (double Surface, bool Inside, bool OnEdge) Foot(Face face, Lazy<FaceParameterClassifier> uv, Point3D p)
     {
         var surface = face.AsSurface();
         if (!surface.TryProjectNearest(p, out var nearest))
-            return (0, false);
+            return (0, false, false);
         // Classified by its parameters, which the projection gives: no second projection, as a point's classification makes
-        var inside = uv.Value.Classify(new Point2D(nearest.U, nearest.V)).ValueOrFailure() is Containment.In or Containment.On;
-        return (nearest.Point.DistanceTo(p), inside);
+        var at = uv.Value.Classify(new Point2D(nearest.U, nearest.V)).ValueOrFailure();
+        return (nearest.Point.DistanceTo(p), at is Containment.In or Containment.On, at == Containment.On);
     }
 
     // Kerf's proved distance from a point to a face, with its allowance and what its nearest point lies on

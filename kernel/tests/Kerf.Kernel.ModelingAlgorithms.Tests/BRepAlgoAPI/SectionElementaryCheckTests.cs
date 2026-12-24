@@ -10,7 +10,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
 /// Sections of elementary faces the review of lane TTR found silently wrong, each right (by its closed form) or loud, on both
-/// of <c>SectionCurves</c>'s routes; the elementary completeness check that makes them loud (decision 93303); and Booleans on
+/// of <c>SectionCurves</c>'s routes; the elementary completeness check that makes them loud (decision 3717); and Booleans on
 /// the same pairs, right or loud.
 /// </summary>
 public class SectionElementaryCheckTests
@@ -39,7 +39,7 @@ public class SectionElementaryCheckTests
 
     // The review's repro: a cone with axis z through (0.5, 0, -1) whose surface passes 1e-4 from a ball's pole (0, 0, 1). It
     // gave a success with no curves and two points on both routes (the cone's p-curve on the sphere can't follow u turning
-    // there, as decision 93302 found for a cylinder)
+    // there, as decision 3716 found for a cylinder)
     [Fact]
     public void Sphere_and_cone_passing_near_the_pole_meet_in_curves_or_refuse()
     {
@@ -52,7 +52,7 @@ public class SectionElementaryCheckTests
 
     // The same, from 1e-3 to -1e-4 off the pole, against the length found in closed form (for each u on the cone, the ball
     // is a quadratic in v). Before: right only at 1e-2 off; 2e-3 to 46% long, or no curves, elsewhere. Now right but at
-    // 1e-5 and -1e-5 off, which are refused (the pole's 3D approximation leaves a piece out; decision 93303 finds it)
+    // 1e-5 and -1e-5 off, which are refused (the pole's 3D approximation leaves a piece out; decision 3717 finds it)
     [Theory]
     [InlineData(1e-3)]
     [InlineData(1e-4)]

@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// What a thickening of several faces, each thickened by itself, leaves where two of them meet at an edge (decision 83304):
+/// What a thickening of several faces, each thickened by itself, leaves where two of them meet at an edge (decision 3669):
 /// outside the corner, a gap, as each slab ends square to its own face; inside a corner sharper than 90°, the slabs' ends
 /// sticking out through each other's face. Kerf doesn't join them yet, so it says so.
 /// </summary>

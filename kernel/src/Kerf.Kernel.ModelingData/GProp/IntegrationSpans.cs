@@ -72,7 +72,7 @@ internal static class IntegrationSpans
             case BSplineCurve3D b:
             {
                 double least = double.PositiveInfinity;
-                // Knots copies the knots each time it is read: read once (decision 89402; a pcurve of very many knots
+                // Knots copies the knots each time it is read: read once (decision 3577; a pcurve of very many knots
                 // took the square of that here)
                 var knots = b.Knots;
                 for (int i = 1; i < knots.Count; i++)
@@ -146,7 +146,7 @@ internal static class IntegrationSpans
             case BSplineCurve2D b:
             {
                 double least = double.PositiveInfinity;
-                // Knots copies the knots each time it is read: read once (decision 89402; a pcurve of very many knots
+                // Knots copies the knots each time it is read: read once (decision 3577; a pcurve of very many knots
                 // took the square of that here)
                 var knots = b.Knots;
                 for (int i = 1; i < knots.Count; i++)

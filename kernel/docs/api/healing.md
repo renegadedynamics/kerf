@@ -56,12 +56,12 @@ public sealed record SimplifyOptions
 - **`Simplify` never moves a boundary on spheres made turned or near-coincident** (decision 2823): where merging such faces changed a solid's volume (or, holding no solid,
   the faces' area) by more than the shape's largest tolerance and the linear tolerance over the faces merged, it fails
   `healing.simplify-failed`, with what it made for `TryGetInvalid`.
-- **`RaiseTolerances` raises, never lowers** (decision 96001): each vertex, edge or face given takes the tolerance given
+- **`RaiseTolerances` raises, never lowers** (decision 3712): each vertex, edge or face given takes the tolerance given
   where that is more than its own; an edge's vertices go up with it, and a face's edges and vertices with the face, so a
   vertex's tolerance stays at least its edges' and an edge's at least its faces'. It runs in a working overlay: the input
   is unchanged, the result shares every sub-shape that didn't change, and its history maps each one that did, and the
   faces and solids rebuilt above them. It is for a caller that has measured how far a part lies from where its tolerance
-  says, and states it: Kerf.Modeling's sewing raises an edge it left off its faces (decision 96002). A larger tolerance
+  says, and states it: Kerf.Modeling's sewing raises an edge it left off its faces (decision 3713). A larger tolerance
   is a wider fuzz: Booleans and checks treat anything within it of the part as touching it.
 - **Diagnostics:** `kerf.invalid-result`, `healing.sewing-failed`, `healing.simplify-failed`,
   `healing.shell-not-closed`; `ShapeProblem` codes from `BRepCheck_Status` by name (`check.not-closed`,

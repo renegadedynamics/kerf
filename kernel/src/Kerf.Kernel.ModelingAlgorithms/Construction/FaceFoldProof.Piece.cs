@@ -4,7 +4,7 @@ using Kerf.Engine.Numerics;
 
 namespace Kerf.Construction;
 
-// The pieces the fold proof works on (decision 93001): rational Bézier patches of the face's surface in homogeneous form,
+// The pieces the fold proof works on (decision 3624): rational Bézier patches of the face's surface in homogeneous form,
 // each with its rectangle of the face's parameters, and the cones that bound its derivatives' directions. The maths is
 // 0.12.1's loft proof (decisions 2714, 3252 and 3422, Kerf.Modeling's ControlledLoft.Folds, .FoldsJoined and .Tips),
 // ported here for any face; the loft's own code is left as it is.
@@ -42,7 +42,7 @@ internal sealed partial class FaceFoldProof
 
     // Two cones of S_u and S_v that prove the surface one-to-one over a convex rectangle their pieces cover (and its normal
     // never vanishing there): neither holds a direction along or against one the other holds
-    // Kerf (decision 98201): the angle between the axes bounded below and above (atan2 and its rounding), the sums upward
+    // Kerf (decision 3587): the angle between the axes bounded below and above (atan2 and its rounding), the sums upward
     internal static bool Transverse(Cone u, Cone v)
     {
         var (low, high) = (AngleDown(u.Axis, v.Axis), AngleUp(u.Axis, v.Axis));
@@ -63,7 +63,7 @@ internal sealed partial class FaceFoldProof
             return null;
         var axis = sum / sum.Length;
         double spread = 0;
-        // Kerf (decision 98201): each angle bounded above (atan2 and its rounding), the slack added upward
+        // Kerf (decision 3587): each angle bounded above (atan2 and its rounding), the slack added upward
         foreach (var (unit, slack) in directions)
             spread = Math.Max(spread, ProofRounding.AddUp(AngleUp(axis, unit), slack));
         return spread < Math.PI / 2 - 1e-9 ? new Cone(axis, spread) : null;
@@ -155,7 +155,7 @@ internal sealed partial class FaceFoldProof
         public V HighTip { get; init; }
 
         /// <summary>
-        /// Kerf (decision 98201): ρ, the bound relative to each pole's weight on its homogeneous coordinates' distance from
+        /// Kerf (decision 3587): ρ, the bound relative to each pole's weight on its homogeneous coordinates' distance from
         /// the exact patch's (within ρ·<see cref="Scale"/>·W of the exact x·W, and ρ·W of W), and S, bounding the exact
         /// poles' points' coordinates. A cut's pieces carry <see cref="ProofRounding.CutRelative"/> of it.
         /// </summary>
@@ -256,7 +256,7 @@ internal sealed partial class FaceFoldProof
                 }
             }
             var (um, vm) = (t == 0.5 ? (U0 + U1) / 2 : U0 + t * (U1 - U0), t == 0.5 ? (V0 + V1) / 2 : V0 + t * (V1 - V0));
-            // Kerf (decision 98201): de Casteljau's levels, positive combinations (ProofRounding.CutRelative), and a tip's
+            // Kerf (decision 3587): de Casteljau's levels, positive combinations (ProofRounding.CutRelative), and a tip's
             // row recomputed as w·T (its weight's bound and the product's ulp: 4u more)
             var error = ProofRounding.AddUp(ProofRounding.CutRelative(Error, degree), 4 * ProofRounding.U);
             Piece a, b;
@@ -292,7 +292,7 @@ internal sealed partial class FaceFoldProof
         /// <summary>
         /// The patch cut to [u0, u1] × [v0, v1] (in its own parameters, within them) by de Casteljau; a cut thinner than a
         /// millionth of the patch is widened to that within it, so its poles are never differences of rounding alone (a
-        /// larger piece's cones hold a smaller one's). Kerf (decision 98201): the range first widened by
+        /// larger piece's cones hold a smaller one's). Kerf (decision 3587): the range first widened by
         /// <paramref name="slackU"/> and <paramref name="slackV"/> each way (within the patch), the most the labels of the
         /// pieces' ranges may lie from their exact ranges, so the part cut holds the whole of the rectangle's.
         /// </summary>
@@ -372,7 +372,7 @@ internal sealed partial class FaceFoldProof
         }
 
         /// <summary>
-        /// Proves the patch's normal never vanishes and the patch one-to-one (decision 93001): S_u's and S_v's cones (from
+        /// Proves the patch's normal never vanishes and the patch one-to-one (decision 3624): S_u's and S_v's cones (from
         /// <see cref="Directions"/>) are each narrower than a right angle and <see cref="Transverse"/>. Keeps them.
         /// </summary>
         public bool Proved()
@@ -421,7 +421,7 @@ internal sealed partial class FaceFoldProof
             return (a, b);
         }
 
-        // Kerf (decision 98201): the poles' absolute bounds, each coordinate: weights within E_W = ρ·W̃ / (1 − ρ) (W ≤ W̃ /
+        // Kerf (decision 3587): the poles' absolute bounds, each coordinate: weights within E_W = ρ·W̃ / (1 − ρ) (W ≤ W̃ /
         // (1 − ρ) of the heaviest computed weight W̃), homogeneous coordinates within E_X = S·E_W. Infinite where ρ isn't
         // below a half
         private (double Weight, double Coordinate) Bounds(double heaviest)
@@ -432,7 +432,7 @@ internal sealed partial class FaceFoldProof
             return (weight, ProofRounding.MulUp(Scale, weight));
         }
 
-        // Kerf (decision 98201): the largest coordinate of the tip numerator's Hh (computed) and its bound against the exact
+        // Kerf (decision 3587): the largest coordinate of the tip numerator's Hh (computed) and its bound against the exact
         // Hh = f·(X − W·T), each coordinate: f ≤ Q times the data's E_X + E_W·|T| and the rounding of W·T, the difference,
         // the factor f (a quotient) and the product, γ_5 of |X̃| + W̃·|T|, all times 1 + γ_2
         private (double Largest, double Error) FactoredBounds(V[] hh, double heaviest, double coordinate)
@@ -476,7 +476,7 @@ internal sealed partial class FaceFoldProof
 
         /// <summary>
         /// The control vectors <see cref="Directions"/> reads, with 0.12.1's allowance (<paramref name="floor"/>) and the
-        /// rigorous bound on each one's distance from the exact numerator's control vector (decision 98201):
+        /// rigorous bound on each one's distance from the exact numerator's control vector (decision 3587):
         /// <paramref name="fixedError"/> + <paramref name="perLength"/> × its length (the latter including the unit
         /// vector's own division). False where the patch can't be read.
         /// </summary>
@@ -487,12 +487,12 @@ internal sealed partial class FaceFoldProof
                 return false;
             if (TipLow && TipHigh)
                 return false;
-            // 0.12.1's allowance, kept as a floor (decision 98201): the rounding of the knot insertion and of the cuts' de
+            // 0.12.1's allowance, kept as a floor (decision 3587): the rounding of the knot insertion and of the cuts' de
             // Casteljau steps, the differences and the numerator's sums, each a few ulps of the largest pole for each level
             // of the degrees, "bounded a thousand times over"
             var reach = P + Q + 1;
             double error;
-            // Kerf (decision 98201): the rigorous bound on each control vector's distance from the exact numerator's, as
+            // Kerf (decision 3587): the rigorous bound on each control vector's distance from the exact numerator's, as
             // `fixedError` + `perLength` × its length (the latter the rounding that scales with the vector itself, and the
             // unit vector's own division, 2u)
             var (ew, ex) = Bounds(heaviest);
@@ -555,7 +555,7 @@ internal sealed partial class FaceFoldProof
         {
             if (!Sizes(out var size, out var heaviest, out var coordinate) || TipLow == TipHigh)
                 return false;
-            // 0.12.1's allowance kept as a floor; Kerf (decision 98201): Hh's rigorous bound (FactoredBounds), and the unit's
+            // 0.12.1's allowance kept as a floor; Kerf (decision 3587): Hh's rigorous bound (FactoredBounds), and the unit's
             var error = 1e-13 * (P + Q + 1) * 4 * Q * heaviest * (size + heaviest * Tip.Length);
             var (hh, fixedError) = FactoredVectors();
             if (!double.IsFinite(fixedError))
@@ -575,7 +575,7 @@ internal sealed partial class FaceFoldProof
 
         /// <summary>
         /// Hh's control vectors, from a patch on one tip, and the rigorous bound on each one's distance from the exact
-        /// (decision 98201; <see cref="FactoredBounds"/>, √3 times its coordinates'); infinite where the patch can't be read.
+        /// (decision 3587; <see cref="FactoredBounds"/>, √3 times its coordinates'); infinite where the patch can't be read.
         /// </summary>
         internal (V[] Vectors, double Error) FactoredVectors()
         {

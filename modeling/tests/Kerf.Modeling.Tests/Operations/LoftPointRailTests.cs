@@ -1,6 +1,6 @@
 // A loft to a point led by a rail that meets the section between its corners (issue 111): the rail was left out, the loft
-// passing 2.86 mm from it, and its report said a Deviation of 0. The loft now has an edge there (decision 83301), and a rail
-// no edge runs along is refused (decision 83302). Each rail is measured here against the solid returned.
+// passing 2.86 mm from it, and its report said a Deviation of 0. The loft now has an edge there (decision 3666), and a rail
+// no edge runs along is refused (decision 3667). Each rail is measured here against the solid returned.
 using Kerf.Construction;
 using static Kerf.Modeling.Operations;
 

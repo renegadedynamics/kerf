@@ -127,7 +127,7 @@ public static class AxisExtensions
 
         /// <summary>
         /// True if the origins are at most <paramref name="linearTolerance"/> apart (null, the default, for
-        /// <c>Point3D.IsNear</c>'s reach: 1e-5, or 1e-9 of the largest coordinate past 10 m, decision 97807) and the directions turn by at most <paramref name="angularTolerance"/> (null, the default, for
+        /// <c>Point3D.IsNear</c>'s reach: 1e-5, or 1e-9 of the largest coordinate past 10 m, decision 3706) and the directions turn by at most <paramref name="angularTolerance"/> (null, the default, for
         /// <see cref="Constants.NearAngularTolerance"/>, 1e-5 radians), as <c>Point3D.IsNear</c> and
         /// <c>Direction3D.IsNear</c>: the same axis, nearly, origin and sense included (<c>==</c> is exact; the kernel's
         /// <c>IsCoaxial</c> compares the lines). A tolerance test, not an equality: don't key a set by it.

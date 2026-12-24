@@ -72,20 +72,20 @@ public sealed record BridgeEndReport(GeometricContinuity Continuity, bool AtCurv
 /// <param name="Start">How it meets the start's curve.</param>
 /// <param name="End">How it meets the end's curve.</param>
 /// <param name="MaxCurvature">Its largest curvature, per mm, found by sampling more finely where it turns sharply and
-/// refining every local largest: <see cref="FigureBasis.Measured"/>, raised by its rounding (decisions 98701, 98702); an
-/// <see cref="FigureBasis.Exact"/> 0 for a line (decision 97601).</param>
+/// refining every local largest: <see cref="FigureBasis.Measured"/>, raised by its rounding (decisions 3515, 3516); an
+/// <see cref="FigureBasis.Exact"/> 0 for a line (decision 3483).</param>
 /// <param name="Inflections">How many times it changes the way it bends (its binormal turning over).</param>
 public sealed record BridgeReport(int Degree, BridgeEndReport Start, BridgeEndReport End, Figure MaxCurvature, int Inflections);
 
 /// <summary>
 /// A bridge between two curves: one Bézier from a point on one curve to a point on another, meeting each with the
-/// continuity asked (G0 to G3), measured after it is built (decisions 92401 to 92406). Its degree is one more than the
+/// continuity asked (G0 to G3), measured after it is built (decisions 3442 to 3447). Its degree is one more than the
 /// two ends' orders together. At a G2 end its second pole follows the curve's curvature vector scaled by the square of
 /// the bridge's speed, so it stays G2 at any <see cref="BridgeEnd.Weight"/>; at a G3 end its third pole follows the
 /// rate of change of curvature likewise.
 /// </summary>
 /// <remarks>Replaces <c>BlendCurve</c> (0.12 and earlier; build123d's <c>BlendCurve</c>), which ran back along a curve
-/// whose start (or, at its end, whose end) it was given, and was not G2 with weights other than 1 (decision 92401).</remarks>
+/// whose start (or, at its end, whose end) it was given, and was not G2 with weights other than 1 (decision 3442).</remarks>
 public sealed class BridgeCurve : BaseEdgeObject
 {
     /// <summary>
@@ -174,7 +174,7 @@ public sealed class BridgeCurve : BaseEdgeObject
     }
 }
 
-/// <summary>The construction and measures of <see cref="BridgeCurve"/> (decisions 92401 to 92406).</summary>
+/// <summary>The construction and measures of <see cref="BridgeCurve"/> (decisions 3442 to 3447).</summary>
 internal static class Bridges
 {
     // How close a point must be to a curve's end, or a wire's joint, to be at it
@@ -245,7 +245,7 @@ internal static class Bridges
         var startReport = Measured(start.End, a, MeasuredFrame(curve, range.Minimum, 1), chord, 0);
         var endReport = Measured(end.End, b, MeasuredFrame(curve, range.Maximum, -1), chord, 1);
         var (most, inflections, slowest) = n == 1 ? (0.0, 0, chord) : Shape(curve, chord);
-        // A line's is an exact 0; else measured (decision 98702), raised by its rounding (decision 98701): a curvature from
+        // A line's is an exact 0; else measured (decision 3516), raised by its rounding (decision 3515): a curvature from
         // the first and second derivatives of a Bézier of degree n on [0, 1] whose poles reach M rounds by about
         // eps M (n² / v² + 3 n k / v), its derivatives' rounding (n eps M and n² eps M) over their sizes, v its slowest speed
         // (|r'|, which a short weight makes far less than the chord) and k v² the second derivative's; four times that, for
@@ -470,7 +470,7 @@ internal static class Bridges
             : null;
         if (missed is { } m)
         {
-            // Kerf (lane FIN, decision 97301): a figure that isn't finite (an angle where a curve has no direction, an error
+            // Kerf (lane FIN, decision 3485): a figure that isn't finite (an angle where a curve has no direction, an error
             // that couldn't be measured) is said in the words and left out of the values, which must be finite
             var failure = Diagnostic.Error(ModelingDiagnostics.BridgeNotContinuous, string.Create(CultureInfo.InvariantCulture,
                     $"The bridge's {Name(which)}, asked {end.Continuity}, {m.What} {(double.IsFinite(m.Figure) ? m.Figure.ToString("G3", CultureInfo.InvariantCulture) : "an amount that couldn't be measured (a curve without a direction there)")}, past Kerf's tolerance of {m.Tolerance:G3}, measured on the bridge as built. {Why(curve.Speed)}"))
@@ -555,7 +555,7 @@ internal static class Bridges
             var p = curve.Evaluate(slowestAt);
             throw Loops(p, (slowestAt - range.Minimum) / (range.Maximum - range.Minimum), "stops and turns back there (a cusp)");
         }
-        // Every local largest of the samples refined by Brent's method between its neighbors (decision 98702): one span (a
+        // Every local largest of the samples refined by Brent's method between its neighbors (decision 3516): one span (a
         // Bézier) at 96 points and more where it turns sharply, every peak, not only the largest
         var (kv, _) = DenseMeasure.LargestAt(Curvature, [.. ts]);
         most = Math.Max(most, kv);

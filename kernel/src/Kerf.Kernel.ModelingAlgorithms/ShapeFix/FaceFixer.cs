@@ -73,7 +73,7 @@ internal partial class FaceFixer : RootFixer
     private int _fixWireMode;
     private int _fixOrientationMode;
     private int _fixAddNaturalBoundMode;
-    // Kerf (decision 83704): where the face's vertex loops are, and whether the face is the whole of its surface less its
+    // Kerf (decision 3642): where the face's vertex loops are, and whether the face is the whole of its surface less its
     // other wires
     private readonly List<Point3D> _vertexLoops = [];
     private bool _isWholeWithHoles;
@@ -385,7 +385,7 @@ internal partial class FaceFixer : RootFixer
 
         var b = new BrepBuilder();
         Shape initFace = _face;
-        // Kerf (decision 83704): the fixes of the wires take a vertex loop off the face, so it is looked for here
+        // Kerf (decision 3642): the fixes of the wires take a vertex loop off the face, so it is looked for here
         _vertexLoops.Clear();
         _isWholeWithHoles = false;
         if (!NativeHealingAtPoles.IsNative)
@@ -520,7 +520,7 @@ internal partial class FaceFixer : RootFixer
             this.FixPeriodicDegeneratedCore();
         }
 
-        // Kerf (decision 83704): told here, where every edge has its curve on the face, and before the fix below, which
+        // Kerf (decision 3642): told here, where every edge has its curve on the face, and before the fix below, which
         // makes the vertex loop part of the boundary; the natural bounds of a whole surface bring its seam
         _isWholeWithHoles = _vertexLoops.Count > 0 && IsWholeSurfaceWithHoles();
 
@@ -958,7 +958,7 @@ internal partial class FaceFixer : RootFixer
             }
         }
 
-        // Kerf (decision 83704): the holes, without the vertex loop
+        // Kerf (decision 3642): the holes, without the vertex loop
         if (_isWholeWithHoles)
         {
             for (int iw = ws.Length(); iw >= 1; iw--)
@@ -1050,7 +1050,7 @@ internal partial class FaceFixer : RootFixer
             shift = shift.WithY(FindBestInterval(intV));
         }
 
-        // Kerf (decision 83704): on a turned or a B-spline surface the seam stays where the surface begins, on the curve
+        // Kerf (decision 3642): on a turned or a B-spline surface the seam stays where the surface begins, on the curve
         // the surface has there, unless a hole lies over it
         if (_isWholeWithHoles)
         {
@@ -1186,7 +1186,7 @@ internal partial class FaceFixer : RootFixer
         return FixOrientationCore(mapWires);
     }
 
-    // Kerf (decision 83704): whether the wire is a vertex loop as the STEP reader makes one, of one degenerated edge
+    // Kerf (decision 3642): whether the wire is a vertex loop as the STEP reader makes one, of one degenerated edge
     private static bool IsVertexLoop(in Shape wire)
     {
         if (wire.Type != ShapeKind.Wire)
@@ -1218,7 +1218,7 @@ internal partial class FaceFixer : RootFixer
         }
     }
 
-    // Kerf (decision 83704): whether the face is the whole of a surface closed on itself (its natural bounds all seams and
+    // Kerf (decision 3642): whether the face is the whole of a surface closed on itself (its natural bounds all seams and
     // poles) less the wires: it has a vertex loop at a pole, and each wire is wound as a hole and doesn't run round the
     // surface. One that is wound the other way, or runs round, is the face's outer bound, and the vertex loop a pole inside
     // it. A sphere's and a torus's are told as OCCT tells them.
@@ -1289,7 +1289,7 @@ internal partial class FaceFixer : RootFixer
         return true;
     }
 
-    // Kerf (decision 83704): whether one of the ranges, taken by whole periods into first to last, meets an end of it
+    // Kerf (decision 3642): whether one of the ranges, taken by whole periods into first to last, meets an end of it
     private static bool HoleOverSeam(List<(double First, double Last)> holes, double first, double last)
     {
         double near = Kerf.Engine.Foundation.Precision.PConfusion();
@@ -1304,7 +1304,7 @@ internal partial class FaceFixer : RootFixer
         return false;
     }
 
-    // Kerf (decision 83704): the 3D curves of the wire's seams, which run along the surface's isolines, taken from the
+    // Kerf (decision 3642): the 3D curves of the wire's seams, which run along the surface's isolines, taken from the
     // surface instead of approximated
     private void PutSeamsOnIsolines(in Wire wire, Surface surface, in Placement location)
     {
@@ -1332,7 +1332,7 @@ internal partial class FaceFixer : RootFixer
         {
             return false;
         }
-        // Kerf (decision 83704): the face has a vertex loop, on a turned or a B-spline surface closed on itself
+        // Kerf (decision 3642): the face has a vertex loop, on a turned or a B-spline surface closed on itself
         if (_isWholeWithHoles)
         {
             return true;
@@ -1906,7 +1906,7 @@ internal partial class FaceFixer : RootFixer
     }
 
     /// <summary>
-    /// Kerf (decision 83704): whether a wire that has the seam in it has a gap in 2d of half a period or more, as one
+    /// Kerf (decision 3642): whether a wire that has the seam in it has a gap in 2d of half a period or more, as one
     /// through a pole does until <see cref="Perform"/> puts the edge there and moves its pieces together: it has no sense
     /// of turning yet for <see cref="FixOrientation()"/> to go by. Or whether the face has a vertex loop: its holes, taken
     /// without the rest of the boundary, would be turned into its outer bound.

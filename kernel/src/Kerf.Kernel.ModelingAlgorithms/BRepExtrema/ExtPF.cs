@@ -43,7 +43,7 @@ internal sealed class ExtPF
     }
 
     /// <summary>
-    /// Kerf (decisions 89552 and 89553): whether the feet are a distance's, told in or out of the face as <see cref="FootSide"/>
+    /// Kerf (decisions 3472 and 3473): whether the feet are a distance's, told in or out of the face as <see cref="FootSide"/>
     /// does. Off by default: the fillets, features and hidden lines that also project on faces take a foot as OCCT does, on
     /// the face within the face's tolerance.
     /// </summary>
@@ -84,7 +84,7 @@ internal sealed class ExtPF
         _extPS.Initialize(_surf, u1, u2, v1, v2, tolU, tolV);
     }
 
-    /// <summary>Kerf (decision 89555): whether a foot of the last vertex was kept without its side of the boundary being told.</summary>
+    /// <summary>Kerf (decision 3474): whether a foot of the last vertex was kept without its side of the boundary being told.</summary>
     internal bool IsSideUndecided { get; private set; }
 
     /// <summary>

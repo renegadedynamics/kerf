@@ -61,7 +61,7 @@ public class LowDegreeEvaluationBitsTests
     private Point3D P() => new(20 * Next() - 10, 20 * Next() - 10, 20 * Next() - 10);
 
     // 10^(spread * random), by square roots and products alone, which round alike on every platform: Math.Pow's last bit is
-    // the C runtime's (kernel/docs/ci.md), and it gave Linux other weights, so another hash (decision 99702). (A spread of -1,
+    // the C runtime's (kernel/docs/ci.md), and it gave Linux other weights, so another hash (decision 3461). (A spread of -1,
     // not rational, takes its random number too)
     private double W(double spread)
     {
@@ -342,7 +342,7 @@ public class LowDegreeEvaluationBitsTests
                     Mix(bss.EvalD1(u, v)); Mix(bss.EvalD2(u, v)); Mix(bss.EvalD3(u, v)); Mix(bss.EvalDN(u, v, 2, 1));
                     if (i % 6 == 0)
                     {
-                        // The seam, one period on and two: OCCT's cache can be far off the surface there (decision 83104)
+                        // The seam, one period on and two: OCCT's cache can be far off the surface there (decision 3572)
                         Assert.True(bsa.EvalD0(u, v).DistanceTo(bss.EvalD0(u, v)) < 1e-9);
                         continue;
                     }
@@ -353,7 +353,7 @@ public class LowDegreeEvaluationBitsTests
         return _hash;
     }
 
-    /// <summary>The hash of every value of <see cref="RunEdges"/> before decision 83104, which leaves the seams out (62beaca62; with them it was aa9183011's, before the stable path).</summary>
+    /// <summary>The hash of every value of <see cref="RunEdges"/> before decision 3572, which leaves the seams out (62beaca62; with them it was aa9183011's, before the stable path).</summary>
     private const ulong ExpectedEdges = 0x9C02BA383B9F1492UL;
 
     /// <summary>

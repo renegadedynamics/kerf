@@ -28,7 +28,7 @@ internal static partial class ChamferMeet
     // then within 0.2% of the chamfer's length, so what it takes off is right to about 0.4% of itself, whatever the part's size.
     // Relative, as the chamfer's size is: an absolute allowance (OCCT's fit, 1e-4) refused right chamfers on a part 100 times
     // the size, its contacts 0.012 off a chamfer of 40, and passed a tube a hundredth the size whose contacts were 3% off its
-    // chamfer of 0.003 (lane CHP's review; decision 96902, placeholder)
+    // chamfer of 0.003 (lane CHP's review; decision 3456)
     internal const double ContactAllowance = 2e-3;
 
     /// <summary>
@@ -42,7 +42,7 @@ internal static partial class ChamferMeet
     /// whole curve); points past the edges' ends (an end nearer than any foot), within twice the chamfer of an open spine's
     /// ends (ChFi3d sets its end sections from the corner's faces) and contacts on a face that isn't one of the edges' own
     /// (carried on onto a tangent face) aren't looked at. ChFi3d keeps the distance from its guide, not the edge
-    /// (<c>BlendFunc_Corde</c>), so a guide off its edge moves the contact by as much (lane CHP, decision 96902, placeholder).
+    /// (<c>BlendFunc_Corde</c>), so a guide off its edge moves the contact by as much (decision 3456).
     /// Returns the error less what's allowed (<see cref="ContactAllowance"/> of the distance and the edge's tolerance), so
     /// positive where off, and null where nothing could be looked at.
     /// </summary>
@@ -192,7 +192,7 @@ internal static partial class ChamferMeet
     };
 
     // The feet of a contact's points on the edges, the points taken in order along it: each edge's last foot, the hint for the
-    // next (NaN where there was none), and what is worked out once for a stripe's edges, not at every point (decision 82501)
+    // next (NaN where there was none), and what is worked out once for a stripe's edges, not at every point (decision 3727)
     internal sealed class EdgeFeet
     {
         private readonly EdgeCurve[] _edges;

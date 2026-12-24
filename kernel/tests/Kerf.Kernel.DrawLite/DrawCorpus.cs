@@ -269,7 +269,7 @@ public sealed class DrawCorpus(string theTestsDirectory)
     /// <param name="theTimeLimit">The time after which the case stops ("Process killed by elapsed limit"), multiplied by <see cref="TimeScale"/>.</param>
     /// <param name="theSetup">Runs on the interpreter before the case (to remove commands, for one).</param>
     /// <param name="theObserve">Runs on the interpreter before the case, as <paramref name="theSetup"/> does, to observe it
-    /// without changing it (the assurance audit's <see cref="DrawInterpreter.ShapeBound"/>, decision 99301): unlike a setup, it
+    /// without changing it (the assurance audit's <see cref="DrawInterpreter.ShapeBound"/>, decision 3491): unlike a setup, it
     /// leaves a case that reads the process's memory to its own process, where it isn't called.</param>
     public DrawCaseRun RunAndCheck(DrawTestCase theCase, string theResourcesDirectory, string? theDataPath, TimeSpan theTimeLimit,
                                    Action<DrawInterpreter>? theSetup = null, Action<DrawInterpreter>? theObserve = null)
@@ -359,9 +359,9 @@ public sealed class DrawCorpus(string theTestsDirectory)
         }
         else if (aStatus.StartsWith("FAILED", StringComparison.Ordinal) && HonestToleranceCaseSet.Contains(theCase.Id) && HasOnlyToleranceDifferences(aText))
         {
-            // Decision 98101: the tolerances the read states differ from the reference's, and nothing else does; a case
+            // Decision 3627: the tolerances the read states differ from the reference's, and nothing else does; a case
             // whose script expected OCCT's problem stays BAD
-            aStatus = (HasExpectedProblem(aText) ? "BAD (known problem; " : "OK (") + "tolerances only: the healing states its curves by their measure on every knot span (decision 98101))";
+            aStatus = (HasExpectedProblem(aText) ? "BAD (known problem; " : "OK (") + "tolerances only: the healing states its curves by their measure on every knot span (decision 3627))";
         }
         else if (aStatus.StartsWith("FAILED", StringComparison.Ordinal) && KnownDifferences.TryGetValue(theCase.Id, out var aKnown)
                  && aText.Contains(aKnown.Figure, StringComparison.Ordinal))
@@ -403,40 +403,40 @@ public sealed class DrawCorpus(string theTestsDirectory)
                                                          " offset.crosses-itself: The offset in the plane crosses itself, at (-30.8236, 17.7821, 100)."),
             // The offset of 60 B-spline edges by 10 doubled back on itself by 0.35 and then left a gap of 0.19, 9.965 from the
             // wire at the nearest: 9027.49 long for the 9026.61 of the wire and a turn, and within the script's figure (9026.65)
-            // by its tolerance. Refused now, for the gap (decision 83307)
+            // by its tolerance. Refused now, for the gap (decision 3672)
             ["bugs/modalg_1/buc60782_1"] = ("refused: the offset doubled back on itself and had a gap of 0.19",
                                             " offset.incomplete: The offset in the plane has a gap of 0.19 between two of its sides"),
             // A neck 2 wide offset inwards by 1 closes on its middle line, and OCCT's wire runs up it 5 and down it 2.5, the rest
-            // a gap its corner's tolerance covers; the script holds that length and those counts. Refused now (decision 83307)
+            // a gap its corner's tolerance covers; the script holds that length and those counts. Refused now (decision 3672)
             ["bugs/modalg_5/bug25298_09"] = ("refused: the neck closes on itself, and OCCT's wire has a gap of 2.5 there",
                                              " offset.incomplete: The offset in the plane has a gap of 2.5 between two of its sides"),
             // The offset crossed itself, OCCT's known problem (TODO OCC23068, a face on the result faulty), and was a success;
             // it is refused now, the log saying where it crosses (decision 2422). The three of wire_closed_outside's C6
             // that did too are right, cut at the inflections of decision 2423
-            // Decision 98101 (lane SFX2; judged a known difference of this path only by the review of SFX).
+            // Decision 3627 (lane SFX2; judged a known difference of this path only by the review of SFX).
             // trj4_s1-ai-214's first read in the DrawLite document session, with the healing's honest statement, comes out
             // of the healing as 10 solids of 108 faces for the reference's 8 of 104 (its checks, volume, area and centroid
             // the reference's; the round trip reads 8 of 104); with OCCT's statement it is the reference's. Step.Read, the
             // read users make, gives 8 solids of 104 faces with either statement, the same shapes
-            ["de/step_1/E6"] = ("10 solids, 108 faces for the reference's 8, 104 on the DrawLite session's first read only (Step.Read gives 8, 104); volume, area and checks the reference's (decision 98101)",
+            ["de/step_1/E6"] = ("10 solids, 108 faces for the reference's 8, 104 on the DrawLite session's first read only (Step.Read gives 8, 104); volume, area and checks the reference's (decision 3627)",
                                 "Current data   - NBSHAPES    : Solid    = 10  ( 8 )  Shell    = 10  ( 8 )  Face     = 108  ( 104 )"),
             // trj7_b1-ec-214: the faces whose curves the healing's projection fitted past the surface's range (6.6e6 off)
             // are left with those edges not SameParameter and check faulty (2 wires and 3 faces), where the reference states
             // them valid at OCCT's 23-point figures; and the first read with the honest statement has upstream's newer face
-            // count, 414 (decision 98101). trj8_b1-ec-214 checks valid since the reader's CheckPCurve no longer takes a
-            // straying projection, its tolerance read as about 1e-7, over a curve merely loose (decision 98103; it had 2
+            // count, 414 (decision 3627). trj8_b1-ec-214 checks valid since the reader's CheckPCurve no longer takes a
+            // straying projection, its tolerance read as about 1e-7, over a curve merely loose (decision 3629; it had 2
             // faces faulty before): only its first read's 414 faces for the reference's 415 remain
-            ["de/step_2/T9"] = ("faces with the healing's straying curves faulty, 414 faces (decision 98101)",
+            ["de/step_2/T9"] = ("faces with the healing's straying curves faulty, 414 faces (decision 3627)",
                                 "Current data   - CHECKSHAPE  : Wires    = 2  ( 2 )  Faces    = 3  ( 3 )"),
             // OCCT's TODO expects faulty shapes 1 to 2 of DT_ToBspl's result of rrr.rle (a shell not closed); the port also
             // finds faulty 3 and 4, a face and its seam edge left not SameParameter. The converted surface isn't periodic
             // (u in [0, 2π]) and the seam's second curve on it lies at u = 4π, where the surface's extension is 832.7 from the
             // edge along its whole length (the first curve 10, the 3D line shifted by 10 along v): past ten times the
-            // edge's 20 and 1, the stray bound leaves it not SameParameter rather than state 832.7 (decision 98101; with the
+            // edge's 20 and 1, the stray bound leaves it not SameParameter rather than state 832.7 (decision 3627; with the
             // bound off it is stated at 832.68 and the two shapes aren't reported)
-            ["heal/surface_to_bspline/F2"] = ("the seam's second curve, at u = 4π of a surface not periodic, 832.7 off the edge: left not SameParameter, two more faulty shapes (decision 98101)",
+            ["heal/surface_to_bspline/F2"] = ("the seam's second curve, at u = 4π of a surface not periodic, 832.7 off the edge: left not SameParameter, two more faulty shapes (decision 3627)",
                                               "Shape faulty_4  on shape faulty_3 :"),
-            ["de/step_2/U8"] = ("414 faces for the reference's 415 on the first read, every face valid (decisions 98101, 98103)",
+            ["de/step_2/U8"] = ("414 faces for the reference's 415 on the first read, every face valid (decisions 3627, 3629)",
                                 "Current data   - NBSHAPES    : Solid    = 1  ( 1 )  Shell    = 1  ( 1 )  Face     = 414  ( 414 )"),
             // Lane KMU: OCCT's TODO expects faulty shapes 1 to 10 of mkplane's face on the offset wire: eight are its edges,
             // stated 1e-7 where they lie 3.9e-7 off the plane FindSurface fitted. The face now states them at their measure
@@ -463,7 +463,7 @@ public sealed class DrawCorpus(string theTestsDirectory)
     ];
 
     // Before HonestToleranceCaseSet: the de group's STEP cases whose one difference from OCCT's reference is the tolerance
-    // the read states (decision 98101): the healing states the curves it keeps by their distance measured on every knot
+    // the read states (decision 3627): the healing states the curves it keeps by their distance measured on every knot
     // span where OCCT's reference holds ShapeAnalysis's 23-point figures, so the largest and average tolerances move (most
     // up: trj3_s1-id-203's 0.1153 for the reference's 0.000266); the shapes, their checks and properties are the
     // reference's. With OCCT's statement (NativeSameParameterStatement) they read as the reference's
@@ -531,7 +531,7 @@ public sealed class DrawCorpus(string theTestsDirectory)
             ["bugs/modalg_7/bug31361"] = ("GeomFill_Pipe between two sections builds (decision 1436)",
                                           theLog => theLog.Contains("Accuracy of approximation = ", StringComparison.Ordinal)
                                                     && !theLog.Contains("Tcl Exception", StringComparison.Ordinal)),
-            // Decision 94001 (lane EFU, the owner's ruling: wrong must be loud before parity with a wrong native answer)
+            // Decision 3476 (lane EFU, the owner's ruling: wrong must be loud before parity with a wrong native answer)
 
             // OCCT's script expects its own wrong fuse under its TODO: a knurl and a piece of its mirror, 32.84 of the union's
             // 54.04 (measured apart from any Boolean), its solid builder having dropped a piece's faces; the port's engine
@@ -626,18 +626,18 @@ public sealed class DrawCorpus(string theTestsDirectory)
             // OCCT's script checks that fixshape leaves its input's largest tolerance, 1.05e-7: the healing fixes the edges
             // in place, as DRAWEXE's does, and now states by its measure on every knot span an edge whose curves
             // ShapeAnalysis's 23 points find within 1.05e-7, so the input's largest tolerance reads 4.64e-4 after it
-            // (decision 98101)
-            ["bugs/heal/bug24658"] = ("the healing states an edge by its measure, 4.64e-4, where OCCT's 23 points find 1.05e-7 (decision 98101)",
+            // (decision 3627)
+            ["bugs/heal/bug24658"] = ("the healing states an edge by its measure, 4.64e-4, where OCCT's 23 points find 1.05e-7 (decision 3627)",
                                       theLog => theLog.Contains("Error: MaxTolerance = 0.00046368528001099332 is not equal to expected 1.05010500413743e-07", StringComparison.Ordinal)
                                                 && !theLog.Contains("Tcl Exception", StringComparison.Ordinal)),
             // OCCT's scripts require unifysamedom's result within 2e-7: OCCT's UnifySameDomain states its merged edges at
             // 1e-7 where their curves on faces lie up to 3.55e-3 (bug32332_1) and 0.227 (bug32332_2) from their 3D curves at
             // the same parameter (the edges' every-span measure, and 50,000 even points per use, agree); the healing's
             // FixSameParameter now states them at 5% over that, 3.73e-3 and 0.238, every face valid and the counts the
-            // script's (decision 98101; with OCCT's statement the cases pass as native)
-            ["bugs/heal/bug32332_1"] = ("unifysamedom's merged edges stated at their measure, 3.73e-3 for OCCT's 1e-7 on curves 3.55e-3 apart (decision 98101)",
+            // script's (decision 3627; with OCCT's statement the cases pass as native)
+            ["bugs/heal/bug32332_1"] = ("unifysamedom's merged edges stated at their measure, 3.73e-3 for OCCT's 1e-7 on curves 3.55e-3 apart (decision 3627)",
                                         theLog => IsOnlyBadTolerance(theLog)),
-            ["bugs/heal/bug32332_2"] = ("unifysamedom's merged edges stated at their measure, 0.238 for OCCT's 1e-7 on curves 0.227 apart (decision 98101)",
+            ["bugs/heal/bug32332_2"] = ("unifysamedom's merged edges stated at their measure, 0.238 for OCCT's 1e-7 on curves 0.227 apart (decision 3627)",
                                         theLog => IsOnlyBadTolerance(theLog)),
             // OCCT's script holds the 1.5e-7 of a walked tangency (it's about big tolerances): a sphere of a pipe's minor
             // radius is analytic now, and its curve exact (decision 1818)

@@ -754,7 +754,7 @@ internal sealed partial class TaperOutline
                                   .WithShapes([(Shape)_profile]);
             return Failures.Failed([error], sample.Failure);
         }
-        // A curve that stops at an end has a direction there (decision 83503), and one is offset where the kernel can; where it
+        // A curve that stops at an end has a direction there (decision 3676), and one is offset where the kernel can; where it
         // can't, that is why, and what helps
         if (_wires[i].Edges().Any(StoppedTangent.StopsAtAnEnd))
             return Stalled(i);

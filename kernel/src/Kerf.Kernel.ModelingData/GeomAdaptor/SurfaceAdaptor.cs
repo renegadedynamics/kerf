@@ -2371,7 +2371,7 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
         int ideb, ifin;
         int ufkIndx = bSpl.FirstUKnotIndex(), ulkIndx = bSpl.LastUKnotIndex(),
             vfkIndx = bSpl.FirstVKnotIndex(), vlkIndx = bSpl.LastVKnotIndex();
-        // Kerf (decision 83103): in the period as the evaluation brings it there, as in CurveAdaptor2D: OCCT's Locate can stop at
+        // Kerf (decision 3571): in the period as the evaluation brings it there, as in CurveAdaptor2D: OCCT's Locate can stop at
         // the last knot where that goes to the first, and the last span was evaluated there
         u = bSpl.IsUPeriodic ? global::Kerf.Engine.Geometry.Splines.CacheParams.Within(u, bSpl.UKnot(ufkIndx), bSpl.UKnot(ulkIndx)) : u;
         v = bSpl.IsVPeriodic ? global::Kerf.Engine.Geometry.Splines.CacheParams.Within(v, bSpl.VKnot(vfkIndx), bSpl.VKnot(vlkIndx)) : v;

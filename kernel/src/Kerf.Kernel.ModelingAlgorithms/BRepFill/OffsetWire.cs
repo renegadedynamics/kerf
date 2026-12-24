@@ -49,7 +49,7 @@ internal sealed class OffsetWire
     private readonly IndexedMap<Shape, NCollection_List<Shape>> _map = new(EqualityComparer<Shape>.Default);
     private BisectingLocus _bilo = new();
     private LinkTopoBilo _link = new();
-    // Kerf: the face given to Init, for a second try with OCCT's half-lines, and whether the medial axis is that try's (decision 83306)
+    // Kerf: the face given to Init, for a second try with OCCT's half-lines, and whether the medial axis is that try's (decision 3671)
     private Face _given = new();
     private bool _hasOcctHalfLines;
     // Kerf: whether the last try had edges bending tighter than the offset, for polylines to stand in for
@@ -455,7 +455,7 @@ internal sealed class OffsetWire
 
         // Kerf: with mitred joins and curves the medial axis may stand on a half-line turned to the side asked for, which it can fail
         // on where OCCT's own way it didn't: tried that way too, before the offset is refused for the first try's reason
-        // (decision 83306). Not where an arc's circle doesn't meet the side it should make a corner with: no way makes that corner
+        // (decision 3671). Not where an arc's circle doesn't meet the side it should make a corner with: no way makes that corner
         // (a caution only: the checks since refuse what it was for, and it is known to stop four right offsets and no wrong one); nor where polylines stood in: of 600 sketches fused and cut, seven
         // offsets each, it would then make four that are right and two that are 0.7 and 0.8 off with far less than that stated
         if (_joinType == global::Kerf.Geometry.JoinKind.Intersection && !_hasTightBends && !_given.IsDefault && HasCurves(_given)
@@ -539,7 +539,7 @@ internal sealed class OffsetWire
                 Dictionary<Shape, Shape> mapSpine = _mapSpine;
                 bool done = false;
                 // With mitres the polylines run along their curves' tangents to the corners; where that fails, each as it was before
-                // (decision 83306), which its corners' deviation then judges
+                // (decision 3671), which its corners' deviation then judges
                 bool hasMitres = _joinType == global::Kerf.Geometry.JoinKind.Intersection && Mitres(EdgesOf(_workSpine), Math.Abs(offset)).Count > 0;
                 (double Deflection, bool IsStraight)[] tries = hasMitres ? [(.001, true), (.001, false), (.01, false), (.01, true)] : [(.001, false), (.01, false)];
                 for (int i = 0; i < tries.Length - 1 && !done; i++)
@@ -615,7 +615,7 @@ internal sealed class OffsetWire
         }
 
         // Kerf: nor is a mitred corner of a polyline that stood in for a curve one where the polyline's chord, not the curve's
-        // tangent, meets the other side (decision 83306)
+        // tangent, meets the other side (decision 3671)
         if (!keptItsDistance && standIn > 0 && !_shape.IsDefault && CornerDeviation(_shape, offset, alt) is var corner
             && corner.Deviation > standIn * Math.Abs(offset))
         {
@@ -627,7 +627,7 @@ internal sealed class OffsetWire
         }
 
         // Kerf: nor is a parallel one with a gap in it, which a corner's tolerance hid, or with a side of the spine left
-        // out: every point it has may be at its distance all the same (decision 83307)
+        // out: every point it has may be at its distance all the same (decision 3672)
         if (!keptItsDistance && !_shape.IsDefault && Missing(_shape, offset, alt, standIn) is { } missing)
         {
             _shape.Nullify();
@@ -1045,7 +1045,7 @@ internal sealed class OffsetWire
         return least > most ? 0.0 : Math.Max(distance - least, most - distance);
     }
 
-    // Kerf (decision 83307). How far apart the ends of two edges of a parallel that meet at a vertex may be, as a part of the
+    // Kerf (decision 3672). How far apart the ends of two edges of a parallel that meet at a vertex may be, as a part of the
     // offset, for the vertex to be where they meet; and never less than MeetWithin
     private const double GapOfTheOffset = 1e-3;
     private const double MeetWithin = 1e-5;
@@ -1058,7 +1058,7 @@ internal sealed class OffsetWire
     private const double PastTheOffset = 0.01;
 
     /// <summary>
-    /// Kerf: what a parallel made of the last spine performed lacks, said for a user, or null if nothing is found missing (decision 83307). Two
+    /// Kerf: what a parallel made of the last spine performed lacks, said for a user, or null if nothing is found missing (decision 3672). Two
     /// things that a parallel at its distance everywhere can lack, and that no check of a shape sees:
     /// <list type="bullet">
     /// <item>A gap: two edges that share a vertex whose ends are apart, the vertex's tolerance grown to hold both (as OCCT
@@ -1521,7 +1521,7 @@ internal sealed class OffsetWire
         NCollection_Sequence<double> parameters = new();
         NCollection_Sequence<Point3D> points = new();
         // Kerf: the corners a mitre goes round, where the polyline starts or ends along its curve's tangent, as the mitre does
-        // (decision 83306)
+        // (decision 3671)
         Point3D[] mitred = isStraight && Tool.Surface(_workSpine) is PlaneSurface inPlane
             ? [.. Mitres(EdgesOf(_workSpine), Math.Abs(offset)).Select(m => inPlane.Value(m.Corner.X, m.Corner.Y))] : [];
 
@@ -1641,7 +1641,7 @@ internal sealed class OffsetWire
         return _isDone;
     }
 
-    // Kerf (decision 83306): a short piece along the curve's tangent at each end of its polyline that is one of the corners, so
+    // Kerf (decision 3671): a short piece along the curve's tangent at each end of its polyline that is one of the corners, so
     // that the mitre there runs along the tangent, and not along the polyline's chord. Its other end is within a fiftieth of its
     // length of the curve, or about that; where the curve bends too tightly for that, the polyline is left, and its corner judged as made
     private static void RunStraightToCorners(NCollection_Sequence<Point3D> points, CurveAdaptor curve, double f, double l, double distance, Point3D[] corners)
@@ -1968,7 +1968,7 @@ internal sealed class OffsetWire
             // Construction of vertices on edges parallel to the spine.
             //-----------------------------------------------------------
 
-            // Kerf: with mitred joins a corner past a curve's end is where its tangent meets the other side (decision 83306)
+            // Kerf: with mitred joins a corner past a curve's end is where its tangent meets the other side (decision 3671)
             if (_joinType == global::Kerf.Geometry.JoinKind.Intersection
                 && MitredCorner(bisec, S, e, locus.GeomElt(currentArc.FirstElement()), locus.GeomElt(currentArc.SecondElement()), Math.Abs(_offset)) is { } corner)
             {
@@ -2244,7 +2244,7 @@ internal sealed class OffsetWire
         _isDone = true;
     }
 
-    // Kerf (decision 83306): where two of the parallel's edges end so far apart at their vertex that Missing would refuse it, but no
+    // Kerf (decision 3671): where two of the parallel's edges end so far apart at their vertex that Missing would refuse it, but no
     // more than MostClosed, their curves are run on or cut to where they meet, if they do meet that near
     private void CloseGaps()
     {
@@ -2358,12 +2358,12 @@ internal sealed class OffsetWire
         }
     }
 
-    // Kerf (decision 83306): whether an edge's parallel ends where the edge's own does, square to it, so that a mitre past that
+    // Kerf (decision 3671): whether an edge's parallel ends where the edge's own does, square to it, so that a mitre past that
     // is made of its tangent; a line's and a circle's are carried on as themselves (MakeOffset)
     private static bool RunsOnAsItsTangent(in Shape side) =>
         side.Type == ShapeKind.Edge && new EdgeCurveAdaptor(ShapeCasts.Edge(side)).GetType() is not (Line or Circle);
 
-    // Kerf (decision 83306): whether the side is an arc of the wire given that the medial axis made a spline to close a gap at its
+    // Kerf (decision 3671): whether the side is an arc of the wire given that the medial axis made a spline to close a gap at its
     // end: its mitre is on its circle, not its tangent, so none is made of it
     private bool IsArcAsSpline(Shape side) =>
         _arcsAsSplines.Contains(side) || (_mapSpine.TryGetValue(side, out Shape whole) && _arcsAsSplines.Contains(whole));
@@ -2374,7 +2374,7 @@ internal sealed class OffsetWire
         return curve;
     }
 
-    // Kerf (decision 83306): the mitred corner of two sides of the spine, one at least a curve that isn't a circle, that meet
+    // Kerf (decision 3671): the mitred corner of two sides of the spine, one at least a curve that isn't a circle, that meet
     // at a corner the parallel goes round the outside of. The sides stop at the corner, and a curve isn't carried on past its
     // end as a line is, so the bisector, the half-line between their tangents, meets neither parallel; OCCT took a parallel's
     // end for the corner where it was within half the offset of it, a gap that the vertex's tolerance hid. The corner is
@@ -2441,7 +2441,7 @@ internal sealed class OffsetWire
         return start + at <= ray.LastParameter() ? new Point3D(start + at, ends[0], ends[1]) : null;
     }
 
-    // Kerf (decision 83306): a line from each curve's parallel's end on to the mitred corner it was given, where it stops
+    // Kerf (decision 3671): a line from each curve's parallel's end on to the mitred corner it was given, where it stops
     // short of it, so the corner is met and not covered by its vertex's tolerance
     private void RunOnToCorners(PlaneSurface refPlane)
     {

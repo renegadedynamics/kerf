@@ -8,7 +8,7 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
-/// Decision 99803: a narrow piece of an edge whose largest distance is proved (bounded from a few of its points, or found
+/// Decision 3498: a narrow piece of an edge whose largest distance is proved (bounded from a few of its points, or found
 /// on its polynomial) isn't sampled by its width. The measure must still find everything the measure that sampled every
 /// piece found (<see cref="SameParameterSampledMeasure"/>, kept for that), must not state more than is there, and must
 /// cost what the decision says: the cost is held here in evaluations, which are the same on every machine.

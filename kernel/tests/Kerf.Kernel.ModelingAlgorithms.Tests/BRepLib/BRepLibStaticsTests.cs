@@ -121,7 +121,7 @@ public class BRepLibStaticsTests
         Assert.True(BrepLibrary.BuildCurve3d(anE)); // existing curve
     }
 
-    // Lane KMU (decision 99504): a fit that can't reach the tolerance asked (three turns of a helix as one cubic) is stated at
+    // Lane KMU (decision 3502): a fit that can't reach the tolerance asked (three turns of a helix as one cubic) is stated at
     // its measured distance, not at the tolerance asked; a fit that reaches it keeps the tolerance asked, and OCCT's
     // statement stands in the native comparisons' scope
     [Theory]

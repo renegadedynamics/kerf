@@ -372,7 +372,7 @@ public sealed class BRepExtremaOracleTests(ITestOutputHelper output) : IDisposab
                     {
                         Containment aState = new FaceClassifier(aFace, new Point2D(aU, aV), Math.Max(1e-7, Tool.Tolerance(aFace))).State();
                         // (a face narrower than the plain classifier's 1e-5 at an edge's end, pair 231's of 8e-7 a side, has every
-                        // point out by it, as by native's: there the face's own four sides tell, decision 89555)
+                        // point out by it, as by native's: there the face's own four sides tell, decision 3474)
                         Assert.True(aState is Containment.In or Containment.On || InNarrowRectangle(aFace, aU, aV), $"{theWhat} solution {i}: face point ({aU:R}, {aV:R}) {aState}");
                     }
                 }

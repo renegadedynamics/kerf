@@ -683,7 +683,7 @@ internal sealed class DistanceShapeShape
 
     /// <summary>
     /// Kerf (decision 2792): a vertex of one shape within 0.001 of a solid's boundary couldn't be classified in that
-    /// solid at the model's tolerance, or one in the box of a solid held couldn't be at all (decision 82451), so it may be
+    /// solid at the model's tolerance, or one in the box of a solid held couldn't be at all (decision 3471), so it may be
     /// inside and the distance 0. Read only where <see cref="InnerSolution"/> is false: an inner point found elsewhere decides it.
     /// </summary>
     public bool InsideUndecided => _insideUndecided;
@@ -695,7 +695,7 @@ internal sealed class DistanceShapeShape
     public double ProvedFloor => _provedFloor;
 
     /// <summary>
-    /// Kerf (decision 89553): the nearest foot put on a face's boundary (<see cref="DistanceSS.OnBoundary"/>), or infinity. The
+    /// Kerf (decision 3473): the nearest foot put on a face's boundary (<see cref="DistanceSS.OnBoundary"/>), or infinity. The
     /// classifier tells no closer than 1e-9 of a face's parameters, so such a foot may be inside, and the distance its own.
     /// </summary>
     public double OnBoundary => _onBoundary;
@@ -718,13 +718,13 @@ internal sealed class DistanceShapeShape
     public double ClassifierMargin => _classifierMargin;
 
     /// <summary>
-    /// Kerf (decision 82451): whether vertices were looked for in a solid: a shape's own, or with <see cref="SetSolidsWithin"/>
+    /// Kerf (decision 3471): whether vertices were looked for in a solid: a shape's own, or with <see cref="SetSolidsWithin"/>
     /// one it holds.
     /// </summary>
     public bool HasSolid { get; private set; }
 
     /// <summary>
-    /// Kerf (decision 82451): whether a vertex inside any solid a compound or a composite solid holds, at any depth, is inside
+    /// Kerf (decision 3471): whether a vertex inside any solid a compound or a composite solid holds, at any depth, is inside
     /// the shape, as one inside a bare solid is: any that bounds a finite region, not one inside out or open. Off, the default,
     /// is OCCT's rule, which the engine's callers keep: only a shape that is itself a solid (or a composite solid, classified
     /// as a whole) has an inside.
@@ -820,7 +820,7 @@ internal sealed class DistanceShapeShape
         public volatile bool IsDone;
         public volatile bool Undecided; // Kerf (decision 2792): a vertex near the boundary couldn't be classified
         public object? Mutex;
-        public bool Kept; // Kerf (decision 82451): classified by the solid's kept classifiers, for a solid held
+        public bool Kept; // Kerf (decision 3471): classified by the solid's kept classifiers, for a solid held
 
         public TreatmentFunctor(NCollection_Array1<NCollection_Array1<Shape>> arrayOfArrays,
                                 ProgressRange range)
@@ -1018,7 +1018,7 @@ internal sealed class DistanceShapeShape
             return false;
         }
 
-        // Treatment of solids. Kerf (decision 82451): with SetSolidsWithin, of those a compound holds too, each by itself
+        // Treatment of solids. Kerf (decision 3471): with SetSolidsWithin, of those a compound holds too, each by itself
         List<(Shape Solid, HeldSolid Held)>? within1 = SolidsWithin(_shape1), within2 = SolidsWithin(_shape2);
         bool isSolid1 = within1 is { Count: > 0 } || (_shape1.Type == ShapeKind.Solid) || (_shape1.Type == ShapeKind.CompositeSolid);
         bool isSolid2 = within2 is { Count: > 0 } || (_shape2.Type == ShapeKind.Solid) || (_shape2.Type == ShapeKind.CompositeSolid);
@@ -1179,7 +1179,7 @@ internal sealed class DistanceShapeShape
         }
     }
 
-    // Kerf (decision 82451): the solids a compound or composite solid holds that have an inside, as placed and oriented in it:
+    // Kerf (decision 3471): the solids a compound or composite solid holds that have an inside, as placed and oriented in it:
     // those that bound a finite region, or for which that couldn't be told. One inside out or open would have what is outside it
     // inside, for a fault of the solid no one asked about, so it is only its faces. Null for any other shape, and where only
     // OCCT's rule is asked for
@@ -1204,7 +1204,7 @@ internal sealed class DistanceShapeShape
         return solids;
     }
 
-    // Kerf (decision 82451): SolidTreatment of each solid held, of the other shape's vertices in its box: so shapes apart
+    // Kerf (decision 3471): SolidTreatment of each solid held, of the other shape's vertices in its box: so shapes apart
     // classify nothing
     private bool TreatSolidsWithin(List<(Shape Solid, HeldSolid Held)> solids, bool first, ProgressRange range)
     {

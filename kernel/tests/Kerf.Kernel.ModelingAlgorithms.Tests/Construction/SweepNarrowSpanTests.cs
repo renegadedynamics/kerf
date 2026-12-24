@@ -9,7 +9,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.Construction;
 
 /// <summary>
-/// Lane KMU, review (F1; decision 99507, placeholder): sweeps whose fitted faces end in knot spans far narrower than the
+/// Lane KMU, review (F1; decision 3505): sweeps whose fitted faces end in knot spans far narrower than the
 /// crossing check's inset. The check's grid put its first (last) sample past its neighbours there, the cells' boxes came
 /// out inverted, and walking such a box threw an ArgumentException out of the sweep.
 /// </summary>

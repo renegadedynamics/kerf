@@ -277,7 +277,7 @@ public class BRepOffset_MakeOffset_Test
         MakeThickSolid? aThickMaker = Thick(aLoftShape, -2.0);
 
         // Done by OCCT's account but broken, OCCT's own fault and not this branch's: inwards every edge of the loft is convex,
-        // so the offsets overlap there and nothing is carried on straight. Until kernel decision 97001 the result was 4
+        // so the offsets overlap there and nothing is carried on straight. Until kernel decision 3633 the result was 4
         // faces of no volume (-2.4e-4 for a loft of 630069); now an edge whose curve on a face SameParameter kept is stated
         // at its distance measured on every knot span rather than at 23 samples, the offset goes another way and gives 7
         // faces of 549851.2, still not valid. Pinned as it is, so a fix shows

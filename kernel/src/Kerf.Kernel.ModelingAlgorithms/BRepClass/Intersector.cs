@@ -166,7 +166,7 @@ internal class Intersector : IntConicCurveOfGInter, IIntersector<ClassifierEdge>
                                   ref Point2D pdeb,
                                   ref Point2D pfin)
     {
-        // Kerf (decision 89556): a rescaled pcurve is only used where no ray passes an edge's end
+        // Kerf (decision 3475): a rescaled pcurve is only used where no ray passes an edge's end
         if (e.Edge().IsDefault || e.Face().IsDefault || e.Rescaled is not null)
         {
             return;

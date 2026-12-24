@@ -5,7 +5,7 @@ using Kerf.Geometry;
 namespace Kerf.Engine.Geometry.Adaptors;
 
 /// <summary>
-/// Kerf (decision 83401): the knot spans of a curve or a surface, for code that samples them, bounds them or fits a
+/// Kerf (decision 3507): the knot spans of a curve or a surface, for code that samples them, bounds them or fits a
 /// polynomial to each. An adaptor's intervals of <see cref="Continuity.CN"/> aren't them: a B-spline whose degree exceeds
 /// its knots' multiplicities by four or more is called CN whole (OCCT's rule: smoothness is counted to C3 and then
 /// said to be CN), and the adaptor answers with one interval however many spans it has. As a question of continuity that

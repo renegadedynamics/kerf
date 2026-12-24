@@ -13,7 +13,7 @@ public sealed record EncloseOptions
 
     /// <summary>
     /// The largest gap the sewing closes between edges, mm; null (the default) for the default relative to the faces'
-    /// size, the larger of 1e-6 mm and 1e-9 times their box's diagonal (decision 96003), so anything up to 1 m across sews
+    /// size, the larger of 1e-6 mm and 1e-9 times their box's diagonal (decision 3714), so anything up to 1 m across sews
     /// within 1e-6 mm and a larger model within 1e-9 of its size (1e-5 mm at 10 m). Edges further apart stay free. A gap closed that is
     /// more than the edges' own tolerances allow is a warning, <see cref="ModelingDiagnostics.SewToleranceRaised"/>, with
     /// the gap, never a tolerance raised without a word.
@@ -35,7 +35,7 @@ public sealed record SheetOptions
 
     /// <summary>
     /// The largest gap the sewing closes between edges, mm; null (the default) for the larger of 1e-6 mm and 1e-9 times
-    /// the faces' box's diagonal, as <see cref="EncloseOptions.Tolerance"/> (decision 96003). A gap closed past the edges'
+    /// the faces' box's diagonal, as <see cref="EncloseOptions.Tolerance"/> (decision 3714). A gap closed past the edges'
     /// own tolerances is the warning <see cref="ModelingDiagnostics.SewToleranceRaised"/>.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">Given, and not finite and more than zero.</exception>
@@ -52,7 +52,7 @@ public sealed record SheetOptions
 
 /// <summary>
 /// An opening in faces sewn together: a run of free edges (each on one face only) round a hole, as
-/// <see cref="Operations.Openings"/> finds and <see cref="ModelingDiagnostics.EncloseOpen"/> reports them (decision 94503).
+/// <see cref="Operations.Openings"/> finds and <see cref="ModelingDiagnostics.EncloseOpen"/> reports them (decision 3613).
 /// </summary>
 /// <param name="Edges">Its edges in order round it: the edges given where the sewing kept them as they were.</param>
 /// <param name="Loop">Its edges as one closed wire, ready for <see cref="Patch"/>; null where they don't close into one
@@ -60,10 +60,10 @@ public sealed record SheetOptions
 /// <param name="Gap">
 /// Its largest gap: the most that a point of its edges is from the nearest free edge of another opening, mm; where it is
 /// the only opening, from its own other edges (a slit's width; about half the width of a missing face). Measured at every
-/// knot and several points in each span of its edges, each local largest refined (decision 94507), every distance one
+/// knot and several points in each span of its edges, each local largest refined (decision 3617), every distance one
 /// between actual points: sampled, not proved, so <see cref="FigureBasis.Measured"/>, or <see cref="FigureBasis.AtLeast"/>
-/// where an edge's sampling or its peaks' refinement was capped, or where an edge is an offset curve (decisions 94510,
-/// 97602). A small one is a seam left open (a tolerance past it sews it); a large one, a
+/// where an edge's sampling or its peaks' refinement was capped, or where an edge is an offset curve (decisions 3620,
+/// 3484). A small one is a seam left open (a tolerance past it sews it); a large one, a
 /// face missing. Null only for a lone opening of one edge closed on itself (a round hole).
 /// </param>
 /// <param name="GapAt">The point of its edges where <see cref="Gap"/> is reached; null with it.</param>
@@ -77,7 +77,7 @@ public static partial class Operations
 {
     /// <summary>
     /// Faces of any surface sewn into one sheet, a shell, open or closed, each face's record kept (decisions 3045 and
-    /// 94504): an open quilt of patches, network surfaces, lofts' and parts' faces. With
+    /// 3614): an open quilt of patches, network surfaces, lofts' and parts' faces. With
     /// <see cref="SheetOptions.MergeCoplanar"/>, the faces lying in one plane that touch are merged into one first.
     /// <see cref="Enclose(IEnumerable{IShape}, EncloseOptions?)"/> makes a solid of faces that close.
     /// </summary>
@@ -107,7 +107,7 @@ public static partial class Operations
     }
 
     /// <summary>
-    /// The openings left where faces are sewn together within a tolerance (decision 94503): each run of free edges round a
+    /// The openings left where faces are sewn together within a tolerance (decision 3613): each run of free edges round a
     /// hole, in order, as a loop <see cref="Patch"/> can span, with its largest gap to the other openings' edges. A missing
     /// face is an opening with a large gap; a seam the tolerance didn't close is two openings with a small one. Empty where
     /// the faces close. The opening through a picked edge is the one that <see cref="Opening.Contains"/> it.
@@ -130,7 +130,7 @@ public static partial class Operations
 
     /// <summary>
     /// The run of edges of <paramref name="within"/> that meet <paramref name="picked"/> end to end, each carrying on
-    /// smoothly from the last (decision 94505): the side of a rounded slot from one of its edges, a fillet's edge round a
+    /// smoothly from the last (decision 3615): the side of a rounded slot from one of its edges, a fillet's edge round a
     /// part. At each end it goes on along the one edge of the shape there whose tangent carries on from the last edge's
     /// within <paramref name="tolerance"/>; it stops where none does, or more than one does. A closed run is a closed wire.
     /// </summary>
@@ -166,7 +166,7 @@ public static partial class Operations
         return faces;
     }
 
-    // The openings enclose-open's message names; the rest are counted, each still its own enclose-opening (decision 94508)
+    // The openings enclose-open's message names; the rest are counted, each still its own enclose-opening (decision 3618)
     private const int MessageOpenings = 10;
 
     // The failure enclose-open: the free edges its shapes, then one diagnostic for each opening
@@ -179,7 +179,7 @@ public static partial class Operations
             var o = openings[i];
             string loop = o.Loop is null ? $"a run of {o.Edges.Length} edge{(o.Edges.Length == 1 ? "" : "s")} that doesn't close into one loop" : $"a loop of {o.Edges.Length} edge{(o.Edges.Length == 1 ? "" : "s")}";
             string gap = o.Gap is { } g && o.GapAt is { } at
-                // Worded as what it is (decision 97601): the largest measured, never "at most"
+                // Worded as what it is (decision 3483): the largest measured, never "at most"
                 ? string.Create(CultureInfo.InvariantCulture, $", {g.Value:G3} mm from {(openings.Count == 1 ? "its own other edges" : "another opening's edges")} at its widest ({(g.Basis == FigureBasis.AtLeast ? "at least: its sampling was capped" : "the largest measured")}, at {Formatting.Point(at)})")
                 : ", the only one, one edge closed on itself";
             if (i < MessageOpenings)
@@ -192,7 +192,7 @@ public static partial class Operations
         }
         // A tolerance closes an opening only where its far side runs alongside it, a seam or slit: its gap a small part of
         // its length round (under a hundredth). A missing face's gap is half its width, which no tolerance sews (decision
-        // 94511)
+        // 3621)
         double? smallest = openings.Where(o => o.Gap is { } g && g.Value < 0.01 * o.Edges.Sum(e => e.Length)).Select(o => o.Gap!.Value.Value)
             .DefaultIfEmpty(double.NaN).Min() is var s && double.IsFinite(s) ? s : null;
         string hint = smallest is { } least

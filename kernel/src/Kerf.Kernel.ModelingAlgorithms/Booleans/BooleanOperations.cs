@@ -224,7 +224,7 @@ public static partial class BooleanOperations
 
     private static readonly Diagnostic Failure = Diagnostic.Error(BooleanDiagnostics.Failed, "The Boolean operation failed.");
 
-    // The engine's BOPAlgo_AlertSolidBuilderFailed, by the alerts' own map of codes (decision 94001)
+    // The engine's BOPAlgo_AlertSolidBuilderFailed, by the alerts' own map of codes (decision 3476)
     private static readonly DiagnosticCode SolidBuilderFailed = Engine.Topology.AlertDiagnostics.CodeOf(new Engine.Booleans.AlertSolidBuilderFailed());
 
     extension<TShape>(TShape a) where TShape : struct, IShape<TShape>
@@ -643,7 +643,7 @@ public static partial class BooleanOperations
         {
             return NamingInvalidInputs(result, arguments, tools);
         }
-        // A solid builder that lost faces (decision 94001) failed for how the intersections came out, so it is made again the
+        // A solid builder that lost faces (decision 3476) failed for how the intersections came out, so it is made again the
         // ways a result proved wrong is, and fails as it did if none of them is right
         if (result.IsFailure && result.Error?.Code == SolidBuilderFailed && options is not { CheckResult: false } && RuleOf(operation) is { } lost
             && Again(lost, arguments, tools, options, cancellationToken) is { } rebuilt)
@@ -986,7 +986,7 @@ public static partial class BooleanOperations
     // their faces holds (decision 2820): the two share their intersections, and right they agree far closer (spheres 1e-5 apart
     // to 1e-11). A ball in a torus's tube 1e-5 off its circle, turned, was cut right and fused 60% of the difference out. One
     // more Boolean, only where a turned result is about to be kept; one of several on a side isn't asked
-    // Made the other way round (swapped), the other Boolean is too, as its intersections are what the result's were (decision 94002)
+    // Made the other way round (swapped), the other Boolean is too, as its intersections are what the result's were (decision 3477)
     private static bool Consistent(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result,
                                    BooleanOptions? options, CancellationToken cancellationToken, bool swapped = false)
     {
@@ -1009,7 +1009,7 @@ public static partial class BooleanOperations
         double r = MeasureOperations.VolumeOrNaN(result, SameVolumeMeasured);
         double o = built.Shape.Children.Any() ? MeasureOperations.VolumeOrNaN(built.Shape, SameVolumeMeasured) : 0;
         double expected = rule == BooleanKind.Fuse ? a + b - o : a - o;
-        // Made with a fuzzy value, the two agree to what it moves over their faces (decision 94002: bug25983_1's fuse and common
+        // Made with a fuzzy value, the two agree to what it moves over their faces (decision 3477: bug25983_1's fuse and common
         // at 6.9e-4, its faces stating 1e-7, agree to 4e-4 of 268 of area)
         double band = Math.Max(Math.Max(BooleanVolumes.LargestTolerance(arguments, tools, null), options?.FuzzyTolerance ?? 0), Kerf.Geometry.Tolerances.Linear)
                       * (MeasureOperations.AreaOrNaN(arguments[0], SameVolumeMeasured) + MeasureOperations.AreaOrNaN(tools[0], SameVolumeMeasured));
@@ -1115,7 +1115,7 @@ public static partial class BooleanOperations
         }
         other.SetTools(List(arguments, nameof(arguments)));
         Result<ShapeWithHistory<Shape>> again = Run((BuilderAlgo)other, tools, options, null, cancellationToken);
-        // Kept only if the other Boolean made the same way agrees with it by volume (decision 94002): bug25983_1's knurl, its faces
+        // Kept only if the other Boolean made the same way agrees with it by volume (decision 3477): bug25983_1's knurl, its faces
         // stating its fit's error, fused with its mirror, came out empty, and the other way round 54.0208, 0.017 short of the
         // union (54.04, measured along lines through both), its crossing's region built from faces that don't close
         if (!again.TryGetValue(out ShapeWithHistory<Shape>? built) || BooleanVolumes.CheckAgain(rule, arguments, tools, built.Shape, options?.FuzzyTolerance ?? 0) is not null

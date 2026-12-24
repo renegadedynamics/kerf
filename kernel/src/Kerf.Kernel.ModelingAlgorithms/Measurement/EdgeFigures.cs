@@ -13,16 +13,16 @@ namespace Kerf.Measurement;
 /// <summary>
 /// How far an edge's 3D curve lies from its faces at the same parameter, the distance its tolerance claims
 /// (|C(t) − S(c(t))| over the edge's range, for each curve on a face, a seam's two), and how that figure was obtained
-/// (decision 98601): proved, densely measured, or, where the tolerance understates, the distance proved reached.
+/// (decision 3430): proved, densely measured, or, where the tolerance understates, the distance proved reached.
 /// </summary>
 /// <param name="Edge">The edge.</param>
 /// <param name="Distance">The largest distance between the edge's 3D curve and its curves on its faces (a default figure,
 /// stating nothing, where the edge has nothing to audit: <paramref name="Reason"/> says why):
-/// <see cref="FigureBasis.Proved"/> where every curve on a face was proved within the edge's tolerance (decision 98301; the
+/// <see cref="FigureBasis.Proved"/> where every curve on a face was proved within the edge's tolerance (decision 3434; the
 /// bound, at most the tolerance); <see cref="FigureBasis.AtLeast"/> where a point was proved beyond the tolerance (the
 /// distance proved reached there: the tolerance understates), or where a curve on one of its faces is missing and the others
-/// were measured (the largest they reach: decision 99304); otherwise <see cref="FigureBasis.Measured"/>, the largest
-/// found on every knot span of both curves and at the surface's knot lines, every peak refined (decision 97001), which may
+/// were measured (the largest they reach: decision 3494); otherwise <see cref="FigureBasis.Measured"/>, the largest
+/// found on every knot span of both curves and at the surface's knot lines, every peak refined (decision 3633), which may
 /// itself pass the tolerance; <see cref="FigureBasis.Estimate"/> at the tolerance for an edge not flagged same parameter,
 /// whose curves are not meant to agree at one parameter and so were not measured.</param>
 /// <param name="Tolerance">The edge's stated tolerance.</param>
@@ -42,7 +42,7 @@ public sealed record EdgeFigure(Edge Edge, Figure Distance, double Tolerance, st
 }
 
 /// <summary>
-/// The figures of edges' distances from their faces (decision 98601): proved where it can be, otherwise measured densely.
+/// The figures of edges' distances from their faces (decision 3430): proved where it can be, otherwise measured densely.
 /// Computed only when asked; each costs about as much as the operation that made the edge.
 /// </summary>
 public static class EdgeFigures
@@ -52,14 +52,14 @@ public static class EdgeFigures
 
     /// <summary>
     /// The figure of <paramref name="edge"/>'s distance from <paramref name="faces"/> (the faces it bounds): proved against
-    /// its tolerance by Taylor models (decision 98301) where the curves and surfaces are ones the proof models (lines,
+    /// its tolerance by Taylor models (decision 3434) where the curves and surfaces are ones the proof models (lines,
     /// conics, non-periodic B-spline and Bézier curves; planes, quadrics, tori, non-periodic B-spline and Bézier
     /// surfaces); refuted, with the distance proved reached, where a point lies beyond the tolerance; otherwise measured on
-    /// every knot span with every peak refined (decision 97001). An edge with nothing to audit (a degenerated edge, one with
+    /// every knot span with every peak refined (decision 3633). An edge with nothing to audit (a degenerated edge, one with
     /// no 3D curve, none of whose faces has a surface, or with no face among <paramref name="faces"/>), or nothing that can be
     /// measured (a range at the kernel's infinity, a curve on a face not there, a point that can't be evaluated), gives a figure
     /// that states nothing (<see cref="Figure.IsStated"/> false) with the reason: never counted as proved, nor as understated
-    /// (decision 99304). Hears the cancellation in force (<c>Cancellation.Use</c>) at every face and piece, and once more before
+    /// (decision 3494). Hears the cancellation in force (<c>Cancellation.Use</c>) at every face and piece, and once more before
     /// it returns: no figure is returned once a cancel has fallen.
     /// </summary>
     /// <param name="edge">The edge.</param>
@@ -82,7 +82,7 @@ public static class EdgeFigures
         {
             EdgeFigure figure = Watched(edge, list, budget);
             // A cancel that fell while the figure was made is heard here whatever caught it on the way: a figure made under a
-            // cancel may be what a step cut short left (decision 99304), so none is returned
+            // cancel may be what a step cut short left (decision 3494), so none is returned
             Cancellation.ThrowIfRequested();
             return Result<EdgeFigure>.Success(figure);
         });
@@ -161,7 +161,7 @@ public static class EdgeFigures
         }
 
         // A range at the kernel's infinity (an infinite prism's edge): nothing finite to audit, where the measure would read the
-        // curves at 2e100 (decision 99304)
+        // curves at 2e100 (decision 3494)
         if (Tool.Curve(edge, out double first, out double last) is not null && !(Math.Abs(first) < InfiniteRange && Math.Abs(last) < InfiniteRange))
         {
             return new EdgeFigure(edge, default, tolerance, "an infinite range: nothing finite to audit");
@@ -199,15 +199,15 @@ public static class EdgeFigures
         if (missing is not null)
         {
             // Nothing measured (a curve on a face not there, a point that can't be evaluated): no figure, with why, never an
-            // infinite one that would read as understated (decision 99304)
+            // infinite one that would read as understated (decision 3494)
             return new EdgeFigure(edge, default, proved.Tolerance, missing);
         }
 
-        // Measured on every knot span, raised by its rounding (decision 98701): the edge's points' magnitude
+        // Measured on every knot span, raised by its rounding (decision 3515): the edge's points' magnitude
         return new EdgeFigure(edge, Figure.Measured(measured, Magnitude(edge)), proved.Tolerance, proved.Reason);
     }
 
-    // What an edge's measure rounds with (decision 98701): its placed points' magnitude at its ends and middle
+    // What an edge's measure rounds with (decision 3515): its placed points' magnitude at its ends and middle
     private static double Magnitude(in Edge edge)
     {
         Curve3D? curve = Tool.Curve(edge, out Placement placement, out double first, out double last);
@@ -217,7 +217,7 @@ public static class EdgeFigures
     // Past this a parameter is at the kernel's infinity (Precision.Infinite, 2e100), a half of it for rounding
     private const double InfiniteRange = 1e100;
 
-    // The largest |C(t) − S(c(t))| over every curve on a face (a seam's two), measured on every knot span (decision 97001)
+    // The largest |C(t) − S(c(t))| over every curve on a face (a seam's two), measured on every knot span (decision 3633)
     private static double Measured(in Edge edge, List<Face> faces, out string? missing, out bool measuredAny)
     {
         missing = null;
@@ -257,7 +257,7 @@ public static class EdgeFigures
                 double measured = SameParameterDeviation.Of(onCurve, new CurveAdaptor2D(pcurve, f2, l2), onSurface, first, last, out _, out bool pastBound);
                 if (!(measured < InfiniteRange))
                 {
-                    // Kerf (decision 99801): the bound of the measure's work has its own reason
+                    // Kerf (decision 3496): the bound of the measure's work has its own reason
                     missing = pastBound ? "a curve on a face crosses more knot lines of the surface, or has more kinks, than are measured"
                                         : "a point of a curve on a face couldn't be evaluated";
                     continue;

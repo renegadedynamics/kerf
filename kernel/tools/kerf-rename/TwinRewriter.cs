@@ -50,7 +50,7 @@ internal static class TwinRewriter
     {
         "Operations", "Box", "Cone", "Cylinder", "Sphere", "Torus", "Wedge", "ConvexPolyhedron", "Hole", "CounterBoreHole", "CounterSinkHole",
         "Circle", "Ellipse", "Polygon", "Rectangle", "RectangleRounded", "RegularPolygon", "SlotCenterPoint", "SlotCenterToCenter", "SlotCurve",
-        "SlotOverall", "Superellipse", "Trapezoid", "Triangle", "Text", "Airfoil", "BSpline", "Bezier", "BlendCurve", "CenterArc", "ConstrainedArcs",
+        "SlotOverall", "Superellipse", "Trapezoid", "Triangle", "Text", "Airfoil", "BSpline", "Bezier", "BlendCurve", "BridgeCurve", "CenterArc", "ConstrainedArcs",
         "ConstrainedLines", "DoubleTangentArc", "EllipticalCenterArc", "EllipticalStartArc", "FilletPolyline", "Helix", "HyperbolicCenterArc",
         "IntersectingLine", "Line", "ParabolicCenterArc", "PolarLine", "Polyline", "RadiusArc", "SagittaArc", "Spline", "TangentArc",
         "TangentRadiusArc", "ThreePointArc",

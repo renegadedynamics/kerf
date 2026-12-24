@@ -5,7 +5,7 @@ using static Kerf.Modeling.Operations;
 namespace Kerf.Modeling.Tests.Topology;
 
 /// <summary>
-/// A chamfer by a ball's radius, through the kernel's options (decision 90703): the chord between the contacts of a ball of
+/// A chamfer by a ball's radius, through the kernel's options (decision 3598): the chord between the contacts of a ball of
 /// that radius rolled along the edge.
 /// </summary>
 public class ChamferRollingBallTests

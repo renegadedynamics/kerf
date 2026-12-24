@@ -474,7 +474,7 @@ internal sealed class SurfaceCustom
         }
 
         bool converted = false; //: p6
-        // Kerf (decision 95701): a direction is made periodic only where the periodic surface is this one. OCCT's
+        // Kerf (decision 3645): a direction is made periodic only where the periodic surface is this one. OCCT's
         // SetUPeriodic drops the last row of poles and lets the first stand in for it, so a surface closed with its end
         // rows' weights in another ratio (a loft joined round its loop) became another surface: a STEP file of such a
         // loft read back as another solid (6583.89 for 6470.58), the read warning only "Surface forced to be periodic".
@@ -533,7 +533,7 @@ internal sealed class SurfaceCustom
                 // Kerf: OCCT makes the caller's surface periodic in place; a frozen surface is copied first
                 // (decision 974)
                 // and whatever it is, the surface made periodic is always a copy, so that a periodic form that isn't
-                // the same surface can be dropped and the surface before it kept (decision 95701)
+                // the same surface can be dropped and the surface before it kept (decision 3645)
                 bSpl = (global::Kerf.Geometry.BSplineSurface)bSpl.Copy();
                 bSpl.SetUPeriodic(); // make periodic
                 if (original.AgreesWith(bSpl, agreement))
@@ -598,7 +598,7 @@ internal sealed class SurfaceCustom
             {
                 // Kerf: as above (decision 974)
                 // a copy always: after U, bSpl is already this method's own copy, made periodic in place it couldn't
-                // be restored (decision 95701)
+                // be restored (decision 3645)
                 bSpl = (global::Kerf.Geometry.BSplineSurface)bSpl.Copy();
                 bSpl.SetVPeriodic(); // make periodic
                 if (original.AgreesWith(bSpl, agreement))

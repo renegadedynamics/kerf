@@ -12,7 +12,7 @@ namespace Kerf.Kernel.DrawLite.Tests;
 /// <summary>
 /// Lane KMU: OCCT corpus cases whose results Kerf makes stated edges closer to their faces than they are (the assurance
 /// gate's ledger, lane GATE). Each result's every edge on a face is now within its tolerance by the every-span measure
-/// (decision 97001) and by the proof where it decides (<see cref="EdgeFigures.Of"/>: never AtLeast, a point proved past
+/// (decision 3633) and by the proof where it decides (<see cref="EdgeFigures.Of"/>: never AtLeast, a point proved past
 /// the tolerance), the case's status unchanged or recorded.
 /// </summary>
 public class UnderstatedMadeResultsTests(ITestOutputHelper output)
@@ -27,15 +27,15 @@ public class UnderstatedMadeResultsTests(ITestOutputHelper output)
         { "bugs/modalg_7/bug31850_2", "r0" },
         { "boolean/volumemaker/G8", "result" },
         { "feat/featprism/R5", "result" },
-        // the pipe's sampled statements: 0.2316 off, stated 0.079 (and since decision 99505 the surface itself, within 4.7e-4)
+        // the pipe's sampled statements: 0.2316 off, stated 0.079 (and since decision 3503 the surface itself, within 4.7e-4)
         { "bugs/modalg_5/bug23706_3", "result" },
         // a face on the plane found through an offset wire kept its edges' 1e-7, 3.9e-7 off
         { "offset/wire_closed_outside_0_075/H3", "res_plane" },
-        // a sweep in Draw-lite, which states its faces as OCCT (decision 93202): an edge between two fitted faces stated by 45
+        // a sweep in Draw-lite, which states its faces as OCCT (decision 3428): an edge between two fitted faces stated by 45
         // even points (8.01e-6) lying 9.78e-6 from the second
         { "bugs/modalg_7/bug32444", "r" },
         // a piece of a cone's seam used once (a fuse cut its other side away), drafted off the seam: its new edge kept the
-        // modifier's placeholder as a second curve on the cone, 31.6 off (decision 99506)
+        // modifier's placeholder as a second curve on the cone, 31.6 off (decision 3504)
         { "draft/angle/J9", "result" },
     };
 

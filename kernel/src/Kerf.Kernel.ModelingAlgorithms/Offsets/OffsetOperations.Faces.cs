@@ -17,7 +17,7 @@ using Kerf.Topology;
 
 namespace Kerf.Offsets;
 
-// Some of a solid's faces moved along their normals, the faces beside them following (lane SC2, decision 90704, placeholder)
+// Some of a solid's faces moved along their normals, the faces beside them following (lane SC2, decision 3599)
 public static partial class OffsetOperations
 {
     extension<TShape>(TShape shape) where TShape : struct, IShape<TShape>

@@ -247,7 +247,7 @@ public class ShapeAnalysis_CurveTests
         Assert.Equal(0, SAC.SelectForwardSeam(aCircle, aL2));
     }
 
-    // Kerf (decision 83701)
+    // Kerf (decision 3639)
     [Fact]
     public void ForwardOfSeam_is_the_curve_with_the_other_on_its_left()
     {

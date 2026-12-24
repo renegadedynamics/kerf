@@ -284,7 +284,7 @@ public class SplinePointTests
     [Fact]
     public void Tangents_along_the_axes_of_a_flat_curve_make_the_same_spline_as_ever()
     {
-        // Bit for bit the kernel's own scaling, as before 0.13.0 (decision 82802)
+        // Bit for bit the kernel's own scaling, as before 0.13.0 (decision 3652)
         Point3D[] at = [P(0, 0), P(3, 5), P(7, -2), P(10, 1)];
         Vector3D[] tangents = [new(0, 1, 0), Vector3D.Zero, new(-1, 0, 0), new(1, 0, 0)];
         var parameters = new double[at.Length];

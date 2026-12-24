@@ -8,7 +8,7 @@ using Kerf.Geometry;
 namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
-/// The least gap between a spline's knots is found in one pass over them (decision 89402). It read the curve's knots,
+/// The least gap between a spline's knots is found in one pass over them (decision 3577). It read the curve's knots,
 /// which are copied at each reading, twice for every knot: the square of their number, and most of the time of every
 /// volume measured on a face whose pcurve came from a walking line of very many points (SolidCore's rig, case 23062).
 /// </summary>

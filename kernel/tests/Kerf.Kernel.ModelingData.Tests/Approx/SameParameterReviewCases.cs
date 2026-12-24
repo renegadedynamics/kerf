@@ -6,7 +6,7 @@ using Kerf.Geometry;
 namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
-/// The random edges of review 4 of lane HMV (decision 99803), kept as the review's probe made them so that a seed names
+/// The random edges of review 4 of lane HMV (decision 3498), kept as the review's probe made them so that a seed names
 /// the same edge: a spline surface (periodic in u or not, degrees 1 to 11, uneven and repeated knots, clamped or not)
 /// under a curve on it of degree 1 to 11, with a 3D curve whose poles lie on the surface along it, moved by a jitter, or
 /// a line from end to end. Mode 0: parameters in [0, 1] and a surface of size 1 at the origin. Mode 1: the parameters

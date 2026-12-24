@@ -58,14 +58,14 @@ internal static partial class Builder_0
         ElSpine es = hes;
         // A guide asked nearer its edges than OCCT's 1e-3 (a chamfer's, whose distances are kept from the guide, not the edge):
         // every edge that isn't C2 is approximated, smooth or not, and the deformations below that make the guide C2 or C3 move
-        // it no further than that (lane CHP, decision 96901, placeholder). OCCT's own guides are as they were
+        // it no further than that (lane CHP, decision 3455). OCCT's own guides are as they were
         bool onEdge = guideTolerance < GuideTolerance;
         wf = es.FirstParameter();
         wl = es.LastParameter();
-        // Kept to its edges and asked per length (the second try, decision 96905), a guide is held to the tolerance asked per unit
+        // Kept to its edges and asked per length (the second try, decision 3459), a guide is held to the tolerance asked per unit
         // of the spine's length past a length of 1: a fit through
         // 101 points can't keep a spine 20,000 long to 1e-7, and a guide 2e-3 off it moves a chamfer of 300 by 7e-6 of itself, well
-        // inside what the contacts are held to (decision 96902)
+        // inside what the contacts are held to (decision 3456)
         if (onEdge && perLength)
         {
             guideTolerance *= Math.Max(1, Math.Abs(wl - wf));
@@ -614,7 +614,7 @@ internal static partial class Builder_0
         // A guide kept to its rational edge is fitted through points evenly along its length, not its parameter: the same guide
         // however the curve's weights are scaled (which crowds OCCT's points into part of each span). A polynomial edge keeps
         // OCCT's points: along its length, unit 15U4's small solid's guides came out with its result unorientable (lane CHP,
-        // decision 96901, placeholder)
+        // decision 3455)
         if (tolerance < GuideTolerance && IsRational(c))
         {
             double[] along = EvenlyAlong(c, first, last, nbPoints);
