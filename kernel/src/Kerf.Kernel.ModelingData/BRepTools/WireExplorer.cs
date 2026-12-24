@@ -29,6 +29,11 @@ namespace Kerf.Engine.Topology.Tools;
 /// infinite edge found in a hash set, whose iteration order isn't OCCT's (decision 18): with several such edges, the
 /// first one can differ.
 /// </para>
+/// <para>
+/// Kerf (decision 73003): at a vertex that several edges leave, OCCT takes the first of them in the wire, and where that one
+/// comes to an end the others are left out, though they can all be walked: a line up to a circle, reversed, gave the line
+/// alone. Without a face, such a wire is walked whole.
+/// </para>
 /// </remarks>
 internal sealed class WireExplorer
 {
@@ -41,6 +46,11 @@ internal sealed class WireExplorer
     private readonly IndexedSet<Shape> _doubles = new(ShapeHasher.Instance);
     private double _tolU;
     private double _tolV;
+
+    // Kerf (decision 73003): the edges in order and the place in them, where OCCT's walk would leave some out; else null
+    private List<Edge>? _whole;
+    private int _place;
+    private bool _asOcct;
 
     /// <summary>An empty explorer (initialise it with <see cref="Init(in Wire)"/>).</summary>
     public WireExplorer()
@@ -82,6 +92,7 @@ internal sealed class WireExplorer
         _vertex = new Vertex();
         _map.Clear();
         _doubles.Clear();
+        _whole = null;
 
         if (w.IsDefault)
         {
@@ -114,6 +125,7 @@ internal sealed class WireExplorer
         _vertex = new Vertex();
         _map.Clear();
         _doubles.Clear();
+        _whole = null;
 
         if (w.IsDefault)
         {
@@ -346,6 +358,134 @@ internal sealed class WireExplorer
         _edge = ShapeCasts.Edge(l.First());
         l.RemoveFirst();
         _vertex = Exploration.FirstVertex(_edge, true);
+
+        if (!_asOcct && _face.IsDefault && LeavesSomeOut(w) && WholeWalk(w, v1) is { } whole)
+        {
+            _whole = whole;
+            _place = 0;
+            _edge = whole[0];
+            _vertex = Exploration.FirstVertex(_edge, true);
+        }
+    }
+
+    // Kerf (decision 73003): whether OCCT's walk ends before the wire's edges do. It can only where some vertex has two edges
+    // leaving it, or two coming to it (which can be taken for the start)
+    private static bool LeavesSomeOut(in Wire w)
+    {
+        int edges = 0;
+        var left = new IndexedSet<Shape>(ShapeHasher.Instance);
+        var reached = new IndexedSet<Shape>(ShapeHasher.Instance);
+        bool branches = false;
+        for (var it = new Iterator(w); it.More(); it.Next())
+        {
+            if (it.Value().Orientation is Internal or External)
+            {
+                continue;
+            }
+            edges++;
+            Exploration.Vertices(ShapeCasts.Edge(it.Value()), out Vertex start, out Vertex end, true);
+            branches |= (!start.IsDefault && !left.TryAdd(start)) || (!end.IsDefault && !reached.TryAdd(end));
+        }
+        if (!branches)
+        {
+            return false;
+        }
+        var walk = new WireExplorer { _asOcct = true };
+        for (walk.Init(w); walk.More(); walk.Next())
+        {
+            edges--;
+        }
+        return edges > 0;
+    }
+
+    // Kerf (decision 73003): every edge of the wire once, each from where the one before ends, from the vertex on (Hierholzer's
+    // way: walk until stuck, and put the loops left over in where they were passed); null where they can't be walked so. The
+    // edges leaving a vertex are taken as they are in the wire, from the last where it is reversed, so that it runs back as it came;
+    // degenerate ones first, as OCCT does
+    private static List<Edge>? WholeWalk(in Wire w, in Vertex from)
+    {
+        var edges = new List<Edge>();
+        for (var it = new Iterator(w); it.More(); it.Next())
+        {
+            if (it.Value().Orientation is not (Internal or External))
+            {
+                edges.Add(ShapeCasts.Edge(it.Value()));
+            }
+        }
+        if (w.Orientation == Reversed)
+        {
+            edges.Reverse();
+        }
+
+        var vertices = new IndexedMap<Shape, int>(ShapeHasher.Instance);
+        int Number(in Vertex v)
+        {
+            if (!vertices.ContainsKey(v))
+            {
+                vertices.Add(v, vertices.Count);
+            }
+            return vertices.GetValue(v);
+        }
+        var ends = new List<int>();
+        var leaving = new List<List<int>>();
+        var balance = new List<int>();
+        int start = Number(from);
+        for (int i = 0; i < edges.Count; i++)
+        {
+            Exploration.Vertices(edges[i], out Vertex a, out Vertex b, true);
+            if (a.IsDefault || b.IsDefault)
+            {
+                return null;
+            }
+            int na = Number(a), nb = Number(b);
+            while (leaving.Count < vertices.Count)
+            {
+                leaving.Add([]);
+                balance.Add(0);
+            }
+            leaving[na].Add(i);
+            balance[na]++;
+            balance[nb]--;
+            ends.Add(nb);
+        }
+        // An open wire starts where one more edge leaves than comes
+        int open = balance.IndexOf(1);
+        if (open >= 0)
+        {
+            start = open;
+        }
+        var next = leaving.Select(l => new Queue<int>(l.OrderBy(i => Tool.Degenerated(edges[i]) ? 0 : 1))).ToList();
+        var walk = new List<Edge>();
+        var path = new Stack<(int Vertex, int Edge)>([(start, -1)]);
+        while (path.Count > 0)
+        {
+            var (vertex, edge) = path.Peek();
+            if (next[vertex].TryDequeue(out int taken))
+            {
+                path.Push((ends[taken], taken));
+            }
+            else
+            {
+                path.Pop();
+                if (edge >= 0)
+                {
+                    walk.Add(edges[edge]);
+                }
+            }
+        }
+        walk.Reverse();
+        if (walk.Count < edges.Count)
+        {
+            return null;
+        }
+        for (int i = 1; i < walk.Count; i++)
+        {
+            if (!Exploration.LastVertex(walk[i - 1], true).IsSame(Exploration.FirstVertex(walk[i], true)))
+            {
+                return null;
+            }
+        }
+        return walk;
     }
 
     /// <summary>True if there is a current edge.</summary>
@@ -355,6 +495,12 @@ internal sealed class WireExplorer
     public void Next()
     {
         _vertex = Exploration.LastVertex(_edge, true);
+
+        if (_whole is not null)
+        {
+            _edge = ++_place < _whole.Count ? _whole[_place] : new Edge();
+            return;
+        }
 
         if (_vertex.IsDefault)
         {
@@ -689,6 +835,7 @@ internal sealed class WireExplorer
     {
         _map.Clear();
         _doubles.Clear();
+        _whole = null;
         _edge = new Edge();
         _face = new Face();
         _vertex = new Vertex();

@@ -290,6 +290,8 @@ internal static class Bridges
                         $"The bridge's {Name(which)} point, {given.Describe()}, is {off:G6} from its curve; it must be on it (within {Constants.Tolerance:G3})."))
                     .WithValue("distance", off).WithValue("which", which).WithShapes([shape.AsShape()])]);
         }
+        if (end.At.Point is { } at && end.Continuity > 0 && shape.PlacesOf(at) is { } places)
+            throw CurvePlaces.Ambiguous(shape.AsShape(), at, places, $"the direction the bridge's {Name(which)} takes");
         double u = end.At.Value ?? shape.ParameterAtPoint(end.At.Point!.Value);
         var (curve, param, forward) = shape.OcctParamAt(u);
         return new OnCurve(curve.Evaluate(param), curve, param, forward);

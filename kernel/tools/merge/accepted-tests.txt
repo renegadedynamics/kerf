@@ -1,4 +1,4 @@
-# Every test of the last accepted full run, commit 4c956c6c301e926dbcbccfa3e9b913d7daf0ee9a, and what became of its rows (README.md).
+# Every test of the last accepted full run, commit 26a5e2fb7dbb332498f8d455fcd4f4ac6b0c754a, and what became of its rows (README.md).
 # Written by `full-run.py accept <run>`; never edited.
 == Kerf.Kernel.DataExchange.Tests
 = Kerf.Kernel.DataExchange.Tests.BrepRead.BrepReadFollowUpsTests
