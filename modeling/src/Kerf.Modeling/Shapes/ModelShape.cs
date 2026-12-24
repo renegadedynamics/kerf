@@ -103,6 +103,12 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         TagsAfter(log.Tagged);
     }
 
+    // Made round shapes as they are, outside any step: as sure as the least sure object they were selected from (decision 84502)
+    private protected void Around<T>(IEnumerable<T> shapes) where T : IShape => _assurance = ShapeAssurance.Around(shapes);
+
+    private protected void AroundObjects(IEnumerable<ModelShape> objects) =>
+        _assurance = ShapeAssurance.Around([.. objects.Where(o => !TopoUtil.IsNothing(o.ShapeHeld))]);
+
     /// <summary>The kernel shape this object holds.</summary>
     public Shape Shape
     {
@@ -123,6 +129,9 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         LayerArgumentNullException.ThrowIfNull(model);
         return model.Shape;
     }
+
+    /// <summary>The kernel shape this object holds, read without the step running taking the object in (<see cref="Shape"/> does).</summary>
+    internal Shape ShapeHeld => _shape;
 
     /// <summary>Takes this object in to the step running (<see cref="Taken"/>), where its shape was read before the step.</summary>
     internal void TakeIn() => Taken();
@@ -1510,13 +1519,13 @@ public partial class Curve : ModelShape, IShape1D
     public Curve() : base((Shape?)null) { }
 
     /// <summary>A curve of the given edges and wires.</summary>
-    public Curve(IEnumerable<Shape> shapes, string label = "", Color? color = null) : base(TopoUtil.MakeCompoundOf(shapes), label, color) { }
+    public Curve(IEnumerable<Shape> shapes, string label = "", Color? color = null) : base(TopoUtil.MakeCompoundOf(shapes), label, color) => Around(shapes);
 
     /// <summary>A curve of the given edges.</summary>
-    public Curve(IEnumerable<Edge> edges, string label = "", Color? color = null) : base(TopoUtil.MakeCompoundOf(edges.Select(e => (Shape)e)), label, color) { }
+    public Curve(IEnumerable<Edge> edges, string label = "", Color? color = null) : base(TopoUtil.MakeCompoundOf(edges.Select(e => (Shape)e)), label, color) => Around(edges);
 
     /// <summary>A curve of the given wires.</summary>
-    public Curve(IEnumerable<Wire> wires, string label = "", Color? color = null) : base(TopoUtil.MakeCompoundOf(wires.Select(w => (Shape)w)), label, color) { }
+    public Curve(IEnumerable<Wire> wires, string label = "", Color? color = null) : base(TopoUtil.MakeCompoundOf(wires.Select(w => (Shape)w)), label, color) => Around(wires);
 
     /// <summary>A curve holding a kernel shape: a compound, edge or wire.</summary>
     public Curve(Shape shape, string label = "", Color? color = null) : base(shape, label, color) { }
@@ -1554,10 +1563,10 @@ public partial class Sketch : ModelShape
     public Sketch() : base((Shape?)null) { }
 
     /// <summary>A sketch of the given shapes.</summary>
-    public Sketch(IEnumerable<Shape> shapes, string label = "", Color? color = null) : base(TopoUtil.MakeCompoundOf(shapes), label, color) { }
+    public Sketch(IEnumerable<Shape> shapes, string label = "", Color? color = null) : base(TopoUtil.MakeCompoundOf(shapes), label, color) => Around(shapes);
 
     /// <summary>A sketch of the given faces.</summary>
-    public Sketch(IEnumerable<Face> faces, string label = "", Color? color = null) : base(TopoUtil.MakeCompoundOf(faces.Select(f => (Shape)f)), label, color) { }
+    public Sketch(IEnumerable<Face> faces, string label = "", Color? color = null) : base(TopoUtil.MakeCompoundOf(faces.Select(f => (Shape)f)), label, color) => Around(faces);
 
     /// <summary>A sketch holding a kernel shape.</summary>
     public Sketch(Shape shape, string label = "", Color? color = null) : base(shape, label, color) { }
@@ -1577,10 +1586,10 @@ public partial class Part : ModelShape
     public Part() : base((Shape?)null) { }
 
     /// <summary>A part of the given shapes.</summary>
-    public Part(IEnumerable<Shape> shapes, string label = "", Color? color = null) : base(TopoUtil.MakeCompoundOf(shapes), label, color) { }
+    public Part(IEnumerable<Shape> shapes, string label = "", Color? color = null) : base(TopoUtil.MakeCompoundOf(shapes), label, color) => Around(shapes);
 
     /// <summary>A part of the given solids.</summary>
-    public Part(IEnumerable<Solid> solids, string label = "", Color? color = null) : base(TopoUtil.MakeCompoundOf(solids.Select(s => (Shape)s)), label, color) { }
+    public Part(IEnumerable<Solid> solids, string label = "", Color? color = null) : base(TopoUtil.MakeCompoundOf(solids.Select(s => (Shape)s)), label, color) => Around(solids);
 
     /// <summary>A part holding a kernel shape.</summary>
     public Part(Shape shape, string label = "", Color? color = null) : base(shape, label, color) { }
@@ -1649,6 +1658,7 @@ public class Assembly : ModelShape
         : base(TopoUtil.MakeCompoundOf(children.Select(c => c.Shape)), label, color)
     {
         Children = children;
+        AroundObjects(children);
         // Its own tags only; its children's are asked of them (decision 3402)
         TagsAfter(children);
     }
@@ -1676,6 +1686,7 @@ public class Assembly : ModelShape
         var rebuilt = TopoUtil.MakeCompound(list.Select(c => c.Shape)).Located(at);
         var copy = (Assembly)Rewrapped(rebuilt);
         copy.Children = list;
+        copy.AroundObjects(list);
         copy.TagsAfter(list);
         return copy;
     }
@@ -1714,9 +1725,23 @@ public class Assembly : ModelShape
     /// Whether any parts of this assembly overlap: each pair, at their global placements, is checked for a common volume
     /// greater than <paramref name="tolerance"/> (mm³; null, the default, for 1e-5 or the query rule's for the pair's
     /// smaller volume if that is more, decision 3706: 1e-9 of it, more than 1e-5 past 1e4 mm³). Returns the first such
-    /// pair and the volume they share.
+    /// pair and the volume they share, with what was warned of on the way (<see cref="IntersectingChildren.Warnings"/>).
     /// </summary>
-    public (bool Intersect, (ModelShape? A, ModelShape? B) Shapes, double Volume) FindIntersectingChildren(bool includeParent = false, double? tolerance = null)
+    /// <remarks>
+    /// Until 0.14 a pair whose check warned (a loose input, a common made again) threw the warning as a failure, so an
+    /// assembly holding one such pair got no answer (decision 84505). A check that fails still throws.
+    /// </remarks>
+    /// <exception cref="ModelingException">A pair's common couldn't be found.</exception>
+    public IntersectingChildren FindIntersectingChildren(bool includeParent = false, double? tolerance = null)
+    {
+        IntersectingChildren found;
+        WarningLog.Collector log;
+        using (log = WarningLog.Open())
+            found = Failures.WarningsOnFailure(log, () => FirstIntersecting(includeParent, tolerance));
+        return log.Raised.Count == 0 ? found : found with { Warnings = [.. log.Raised] };
+    }
+
+    private IntersectingChildren FirstIntersecting(bool includeParent, double? tolerance)
     {
         var parts = Parts();
         var children = parts.Select(p => p.Part).ToList();
@@ -1741,12 +1766,28 @@ public class Assembly : ModelShape
                 var volume = common.Solids().Sum(s => s.Volume);
                 double threshold = tolerance ?? Math.Max(1e-5, ToleranceSizes.Query(Math.Min(placed[i].Solids().Sum(x => x.Volume), placed[j].Solids().Sum(x => x.Volume))));
                 if (volume > threshold)
-                    return (true, (children[i], children[j]), volume);
+                    return new(true, (children[i], children[j]), volume);
             }
-        return (false, (null, null), 0.0);
+        return new(false, (null, null), 0.0);
     }
 
     /// <inheritdoc/>
     public override string ToString() =>
         $"{GetType().Name}" + (Label.Length > 0 ? $", label({Label})" : "") + $", #children({Children.Count})";
+}
+
+/// <summary>
+/// What <see cref="Assembly.FindIntersectingChildren"/> found: the first pair of parts that overlap, if any do, and what was
+/// warned of while the pairs were checked.
+/// </summary>
+/// <param name="Intersect">Whether two parts overlap.</param>
+/// <param name="Shapes">The first pair that does; both null where none does.</param>
+/// <param name="Volume">The volume that pair shares, mm³; 0 where none does.</param>
+public sealed record IntersectingChildren(bool Intersect, (ModelShape? A, ModelShape? B) Shapes, double Volume)
+{
+    /// <summary>
+    /// What the checks of the pairs warned of, in the order first raised, each once: every pair's as far as they were
+    /// checked, up to the first that overlaps. Empty where nothing was.
+    /// </summary>
+    public ImmutableArray<Diagnostic> Warnings { get; init; } = [];
 }

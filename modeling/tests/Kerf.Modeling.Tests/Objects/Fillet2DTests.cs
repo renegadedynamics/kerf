@@ -425,15 +425,112 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
         Check.AlmostEqual(400 - 4 * (1 - Math.PI / 4) - Math.PI * 9, face.Area, 9);
     }
 
-    [Fact]
-    public void AClosedSplinesKinkedSeamSaysItHasOnlyTheOneEdge()
+    // ---- the one corner of a single closed edge (decision 84506, issue 157) ----
+
+    // Closed B-splines that turn a corner where they start: a drop, a leaf, a spline through points, and a heart, whose corner
+    // is an inside one (rounding it adds to the face)
+    private static Edge ClosedEdge(string which) => which switch
     {
-        // A closed spline that isn't periodic turns a corner at its seam; a fillet joins two edges, and here there's one
-        var spline = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([new Spline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(5, 8, 0), new Point3D(0, 0, 0)]).Edge]).Value;
-        var e = Assert.Throws<ModelingException>(() => spline.Fillet2DOrThrow(1, spline.Vertices()));
+        "drop" => BSpline(new(0, 0, 0), new(20, 9, 0), new(20, -9, 0), new(0, 0, 0)),
+        "leaf" => BSpline(new(1, 2, 0), new(14, 16, 0), new(30, 4, 0), new(9, -5, 0), new(1, 2, 0)),
+        "heart" => BSpline(new(0, 0, 0), new(-6, 10, 0), new(20, 20, 0), new(26, 0, 0), new(20, -20, 0), new(-6, -10, 0), new(0, 0, 0)),
+        "tilted" => (Edge)ClosedEdge("drop").Moved(Placement.Translation(new Vector3D(3, -8, 5)) * Placement.Rotation(Angle.FromDegrees(35), Angle.FromDegrees(-20), Angle.FromDegrees(80))),
+        "through points" => new Spline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(5, 8, 0), new Point3D(0, 0, 0)]).Edge,
+        _ => throw new ArgumentException(which),
+    };
+
+    private static Edge BSpline(params Point3D[] poles)
+    {
+        int n = poles.Length - 1;
+        return global::Kerf.Construction.ShapeFactory.FromCurve(new BSplineCurve3D([.. poles], [0.0, 1], [n + 1, n + 1], n, false, default)).Value;
+    }
+
+    private static Wire WireOf(params Edge[] edges) => global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder(edges).Value;
+
+    private static Face FaceOf(Wire wire) => global::Kerf.Construction.ShapeFactory.FromWire(wire, planarOnly: true).Value;
+
+    [Theory]
+    [InlineData("drop", 0.4)]
+    [InlineData("drop", 1.5)]
+    [InlineData("leaf", 0.4)]
+    [InlineData("leaf", 2)]
+    [InlineData("heart", 1)]
+    [InlineData("tilted", 0.4)]
+    [InlineData("through points", 1)]
+    public void AClosedCurvesOneCornerIsRoundedAsTheSameCurveCutInTwoIs(string which, double radius)
+    {
+        // It was refused: "a 2D fillet rounds a corner between two edges, and this one has only the one"
+        var closed = ClosedEdge(which);
+        foreach (var edge in new[] { closed, (Edge)closed.Reversed() })
+        {
+            var whole = WireOf(edge);
+            var at = Assert.Single(whole.Vertices()).Point;
+            var halves = WireOf(closed.Trim(0, 0.37), closed.Trim(0.37, 1));
+            var expected = FaceOf(halves.Fillet2DOrThrow(radius, [halves.Vertices().OrderByDistanceTo(at)[0]]));
+
+            var filleted = whole.Fillet2DOrThrow(radius, whole.Vertices());
+            Assert.True(filleted.IsClosed);
+            var face = FaceOf(filleted);
+            Assert.True(face.IsValid);
+            Check.AlmostEqual(expected.Area, face.Area, 6);
+            Assert.True(which == "heart" ? face.Area > FaceOf(whole).Area : face.Area < FaceOf(whole).Area);
+            // The curve trimmed, still one edge on the same curve, and the arc, tangent to it at both its ends
+            Assert.Equal(2, filleted.Edges().Count);
+            var arc = Assert.Single(filleted.Edges().Where(GeometryKind.Circle));
+            var rest = Assert.Single(filleted.Edges(), e => !e.IsSame(arc));
+            Check.AlmostEqual(radius, arc.Radius!.Value, 9);
+            Assert.Equal(closed.GeometryKind, rest.GeometryKind);
+            foreach (var end in new[] { 0.0, 1 })
+            {
+                var p = arc.PositionAt(end);
+                double near = rest.PositionAt(0).DistanceTo(p) < rest.PositionAt(1).DistanceTo(p) ? 0 : 1;
+                Assert.True(rest.PositionAt(near).DistanceTo(p) < 1e-6);
+                Assert.True(arc.TangentAt(end).Cross(rest.TangentAt(near)).Magnitude < 1e-5);
+            }
+
+            // As a sketch's face, and through the operation
+            var sketch = new Sketch(new[] { (Shape)FaceOf(whole) });
+            var operation = Operations.Fillet(sketch, sketch.Vertices(), radius);
+            Assert.True(operation.IsSuccess, operation.IsSuccess ? "" : operation.Error!.Message);
+            Check.AlmostEqual(expected.Area, operation.Value.Area, 6);
+        }
+    }
+
+    [Fact]
+    public void AHoleOfOneClosedCurveHasItsCornerRoundedAndThePlatesOwnCornersToo()
+    {
+        var hole = ClosedEdge("drop");
+        var plate = FaceOf(WireOf([.. new Rectangle(80, 60).Edges()]));
+        var holed = (Sketch)(new Sketch(new[] { (Shape)plate }) - new Sketch(new[] { (Shape)FaceOf(WireOf(hole)) }));
+        Assert.Equal(5, holed.Vertices().Count);
+        var filleted = Operations.Fillet(holed, holed.Vertices(), 0.4).Value;
+        var alone = FaceOf(WireOf(hole).Fillet2DOrThrow(0.4, WireOf(hole).Vertices()));
+        Check.AlmostEqual(80 * 60 - 4 * 0.16 * (1 - Math.PI / 4) - alone.Area, filleted.Area, 6);
+        Assert.Equal(5, filleted.Edges().Where(GeometryKind.Circle).Count());
+    }
+
+    [Theory]
+    [InlineData(20)]
+    [InlineData(1e-12)]
+    public void ARadiusTheClosedCurvesCornerCantTakeIsRefusedAndSaysWhatWasTried(double radius)
+    {
+        var whole = WireOf(ClosedEdge("drop"));
+        var e = Assert.Throws<ModelingException>(() => whole.Fillet2DOrThrow(radius, whole.Vertices()));
+        output.WriteLine(e.Error.Message);
         Assert.Equal(ModelingDiagnostics.FilletFailed, e.Error.Code);
-        Assert.Equal("The vertex at (0, 0, 0) is the seam of a closed edge, which meets itself there at a corner; a 2D fillet rounds a corner between "
-                     + "two edges, and this one has only the one. Make the outline of two edges or more, meeting there, to round it.", e.Error.Message);
+        Assert.EndsWith("The outline is one closed edge, rounded as two edges that meet at the middle of its length.", e.Error.Message);
+    }
+
+    [Fact]
+    public void WhatTheClosedCurveBecameCanBeAskedOfTheFillet()
+    {
+        var curve = new Curve(new[] { (Shape)WireOf(ClosedEdge("drop")) });
+        var filleted = Operations.Fillet(curve, curve.Vertices(), 0.4).Value;
+        var arc = Assert.Single(filleted.Edges().Where(GeometryKind.Circle));
+        Assert.Equal(2, filleted.Edges().Count);
+        var history = filleted.History!;
+        Assert.True(Assert.Single(history.Modified(curve.Edges()[0])).IsSame(filleted.Edges().Single(e => !e.IsSame(arc))));
+        Assert.True(history.IsRemoved(curve.Vertices()[0]));   // as a corner between two edges is
     }
 
     [Fact]

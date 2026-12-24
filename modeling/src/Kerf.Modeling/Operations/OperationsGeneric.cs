@@ -296,7 +296,7 @@ public static partial class Operations
     public static Result<Sketch> FillOutline(IEnumerable<IShape> edges)
     {
         var given = Listed(edges);
-        return FillOutlineOf(Shapes(given), given);
+        return FillOutlineOf(Shapes(given), given, () => Assured.Inputs(given));
     }
 
     /// <inheritdoc cref="FillOutline{T}(IEnumerable{T})"/>

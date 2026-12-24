@@ -97,8 +97,8 @@ internal static class WireFillet
         // A closed edge (a circle, a whole ellipse, a closed spline) meets only itself at its seam: where it runs on
         // smoothly there is no corner, and it is left as it is, as a smooth joint between two edges is (a sketch with a
         // round hole has its vertices filleted, the hole's seam among them)
-        if (ClosedEdgeAt(wire, vertex) is { } closed && SeamIsSmooth(closed))
-            return wire;
+        if (ClosedEdgeAt(wire, vertex) is { } closed)
+            return SeamIsSmooth(closed) ? wire : FilletSeam(wire, closed, vertex, radius, at, toCaller);
         var corner = Analyze(wire, vertex, at);
         if (IsTangentContinuous(corner))
             return wire;
@@ -172,6 +172,75 @@ internal static class WireFillet
                 throw KernelStepFailed($"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}", e);
             }
         }
+    }
+
+    /// <summary>
+    /// A closed edge (the whole of its wire) with the corner at its seam rounded (decision 84506): the edge is cut at the middle
+    /// of its length, the corner between the halves filleted as any corner is, and the halves, trimmed, made one edge
+    /// again on the same curve, so what comes back is that edge trimmed and the arc.
+    /// </summary>
+    private static Wire FilletSeam(Wire wire, Edge closed, Vertex vertex, double radius, Point3D? at, Func<Point3D, Point3D>? toCaller)
+    {
+        if (!closed.TryGetCurve(out var curve, out var range))
+            throw Failures.Expected(ModelingDiagnostics.FilletFailed,
+                                    $"The closed edge at {Formatting.Point(at ?? vertex.Point)} has no curve, so its corner can't be filleted.");
+        var middle = closed.ParameterAt(0.5);
+        if (!(middle > range.Minimum && middle < range.Maximum))
+            middle = (range.Minimum + range.Maximum) / 2;
+        Edge Piece(double from, double to)
+        {
+            var piece = Failures.Get(Edge.FromCurve(curve, new Interval(from, to)), () => "edge");
+            return closed.IsForward ? piece : (Edge)piece.Reversed();
+        }
+        Edge[] halves = [Piece(range.Minimum, middle), Piece(middle, range.Maximum)];
+        var cut = Failures.Get(Wire.FromEdges(closed.IsForward ? halves : halves.Reverse()), () => "wire");
+        var corner = cut.Vertices().OrderByDistanceTo(vertex)[0];
+        Wire filleted;
+        try
+        {
+            filleted = FilletCorner(cut, corner, radius, at, toCaller);
+        }
+        catch (ModelingException e) when (e.Error.Code == ModelingDiagnostics.FilletFailed && !IsPortBug(e))
+        {
+            // The halves are the fillet's own, and its message may name one
+            throw Failures.Expected(ModelingDiagnostics.FilletFailed,
+                                    $"{e.Error.Message} The outline is one closed edge, rounded as two edges that meet at the middle of its length.", inner: e);
+        }
+        // Tangent there after all: no corner
+        if (filleted.IsSameAndOriented(cut))
+            return wire;
+
+        // The trimmed halves are the pieces of the curve that meet at its middle; the arc is the other edge
+        var made = filleted.Edges();
+        var near = Math.Max(1e-9 * (range.Maximum - range.Minimum), 1e-12);
+        Edge? first = null, second = null, arc = null;
+        foreach (var edge in made)
+        {
+            var r = edge.Range;
+            if (edge.GeometryKind == closed.GeometryKind && Math.Abs(r.Maximum - middle) <= near && r.Minimum > range.Minimum)
+                first = edge;
+            else if (edge.GeometryKind == closed.GeometryKind && Math.Abs(r.Minimum - middle) <= near && r.Maximum < range.Maximum)
+                second = edge;
+            else
+                arc = edge;
+        }
+        if (made.Count != 3 || first is not { } start || second is not { } end || arc is not { } round)
+            throw new LayerFaultException("A closed edge's corner was filleted, and what came back isn't its two halves and an arc.");
+        var trimmed = Piece(start.Range.Minimum, end.Range.Maximum);
+        var joined = Failures.Get(Wire.FromEdges([trimmed, round]), () => "wire");
+        var placed = joined.Children.ToList();
+        if (placed.Count != 2 || !joined.IsClosed)
+            throw new LayerFaultException("A closed edge's corner was filleted, and its trimmed edge and arc don't close.");
+        var history = new List<ShapeHistoryEntry>
+        {
+            new(closed, ShapeHistoryKind.Modified, [placed[0]]),
+            new(vertex, ShapeHistoryKind.Generated, [placed[1]]),
+        };
+        foreach (var arcEnd in ModelHistory.TrackedSubshapes([placed[1]]))
+            if (arcEnd.Type == ShapeKind.Vertex)
+                history.Add(new(vertex, ShapeHistoryKind.Generated, [arcEnd]));
+        history.Add(new(vertex, ShapeHistoryKind.Removed, []));
+        return (Wire)joined.MadeBy(ModelHistory.FromHistory(ShapeHistory.Create(history)));
     }
 
     // The one classifier for failures caught in the wire fillet's kernel steps, as the kernel's 2D fillet has (kernel
@@ -289,14 +358,11 @@ internal static class WireFillet
         if (connected.Count == 0)
             throw new LayerArgumentException($"The vertex at {where} isn't one of the wire's, so there's no corner there to fillet.");
         // A wire's vertex joins one edge at an open end and two elsewhere, unless the wire runs through it more than once
-        // (or a closed edge's seam, which joins the edge to itself)
+        // (a closed edge's seam, which joins the edge to itself, never comes here: FilletSeam cuts the edge first)
         if (connected.Count != 2)
             throw Failures.Expected(ModelingDiagnostics.FilletFailed, connected.Count > 2
                 ? $"The vertex at {where} joins {connected.Count} of the wire's edges, not two, so it isn't a corner that can be filleted."
-                : IsClosedEdge(connected[0])
-                    ? $"The vertex at {where} is the seam of a closed edge, which meets itself there at a corner; a 2D fillet rounds a corner "
-                      + "between two edges, and this one has only the one. Make the outline of two edges or more, meeting there, to round it."
-                    : $"The vertex at {where} is an end of the open wire, not a corner between two of its edges, so it can't be filleted.");
+                : $"The vertex at {where} is an end of the open wire, not a corner between two of its edges, so it can't be filleted.");
         var indices = connected.Select(e => all.ToList().FindIndex(a => a.IsSame(e))).ToList();
         return new Corner(wire, vertex, all, connected, indices);
     }

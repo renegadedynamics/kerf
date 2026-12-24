@@ -44,7 +44,8 @@ public static partial class Operations
     /// <param name="frame">The plane the curves lie in; null finds it from them. Its normal is the faces'.</param>
     /// <exception cref="ArgumentNullException"><paramref name="curves"/> or one of them is null.</exception>
     /// <exception cref="ArgumentException">An object isn't an edge, wire or curve.</exception>
-    public static Result<Sketch> FindRegions<T>(IEnumerable<T> curves, Frame3D? frame = null) where T : struct, IShape => FindRegionsOf(Shapes(curves), [], frame);
+    public static Result<Sketch> FindRegions<T>(IEnumerable<T> curves, Frame3D? frame = null) where T : struct, IShape =>
+        FindRegionsOf(Shapes(curves), [], frame, () => Assured.Selected(curves));
 
     /// <inheritdoc cref="FindRegions{T}(IEnumerable{T}, Frame3D?)"/>
     /// <remarks>
@@ -60,13 +61,13 @@ public static partial class Operations
     public static Result<Sketch> FindRegions(IEnumerable<IShape> curves, Frame3D? frame = null)
     {
         var given = Listed(curves);
-        return FindRegionsOf(Shapes(given), given, frame);
+        return FindRegionsOf(Shapes(given), given, frame, () => Assured.Inputs(given));
     }
 
     /// <inheritdoc cref="FindRegions(IEnumerable{IShape}, Frame3D?)"/>
     public static Result<Sketch> FindRegions(IShape curves, Frame3D? frame = null) => FindRegions(Single(curves), frame);
 
-    private static Result<Sketch> FindRegionsOf(IEnumerable<Shape> curves, List<IShape> given, Frame3D? frame) =>
+    private static Result<Sketch> FindRegionsOf(IEnumerable<Shape> curves, List<IShape> given, Frame3D? frame, Action takeIn) =>
         Failures.Carrying(() =>
         {
             LayerArgumentNullException.ThrowIfNull(curves);
@@ -162,6 +163,9 @@ public static partial class Operations
                 return Result<Sketch>.Failure(joined.Diagnostics);
 
             var faces = Ordered(unified.Shape.AllFaces(), surface);
+            // How sure they are, from what came out and what was given (decision 84501)
+            takeIn();
+            OutlineAssurance.State(faces, [.. inputs.SelectMany(i => i.Edges)]);
             // A step of its own, so what is made from the faces and their edges can be asked about (decision 2762)
             var sketch = (Sketch)new Sketch(faces).MadeFromCurves("FindRegions");
             if (tagged.Count > 0)
@@ -197,7 +201,8 @@ public static partial class Operations
     private static Sketch UntaggedFromEdges(Sketch sketch, List<IShape> given, string step) =>
         given.Count > 0 && given.All(g => g is ModelShape)
             ? sketch
-            : (Sketch)sketch.WithTagTable(TagTable.Untagged(sketch.Shape,
+            : (Sketch)sketch.WithTagTable(TagTable.Untagged(sketch.ShapeHeld,   // not taken in: it is what the step makes
+               
                 $"{step} was given kernel edges or wires, which carry no tags: give it the tagged Curve itself (a constrained "
                 + "sketch's SketchSolution.ToCurve, of the ids wanted), not its edges, for its tags to reach the faces."));
 
@@ -289,7 +294,7 @@ public static partial class Operations
     private static Sketch CarryTags(Sketch sketch, List<(Shape Here, TagTable Table)> tagged, Func<Shape, IReadOnlyList<Shape>> images, string step,
                                     ref ImmutableArray<Diagnostic> warnings, string lostWhy)
     {
-        Shape result = sketch.Shape;
+        Shape result = sketch.ShapeHeld;   // not taken in: it is what the step makes, not what it was given
         var own = new HashSet<Shape>(ShapeComparer.Same);
         foreach (var kind in (ShapeKind[])[ShapeKind.Vertex, ShapeKind.Edge])
             foreach (var sub in TopoUtil.Entities(result, kind))

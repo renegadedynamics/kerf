@@ -393,20 +393,20 @@ public static partial class Operations
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
     /// <exception cref="ArgumentException">An object isn't an edge, wire or curve.</exception>
-    public static Result<Sketch> FillOutline<T>(IEnumerable<T> edges) where T : struct, IShape => FillOutlineOf(Shapes(edges), []);
+    public static Result<Sketch> FillOutline<T>(IEnumerable<T> edges) where T : struct, IShape => FillOutlineOf(Shapes(edges), [], () => Assured.Selected(edges));
 
-    private static Result<Sketch> FillOutlineOf(IEnumerable<Shape> edges, List<IShape> given)
+    private static Result<Sketch> FillOutlineOf(IEnumerable<Shape> edges, List<IShape> given, Action takeIn)
     {
         LayerArgumentNullException.ThrowIfNull(edges);
         return Failures.Carrying(() =>
         {
             var warnings = ImmutableArray<Diagnostic>.Empty;
-            var made = MakeFaceOrThrow(edges, given, ref warnings);
+            var made = MakeFaceOrThrow(edges, given, takeIn, ref warnings);
             return Result<Sketch>.Success(made, warnings);
         });
     }
 
-    private static Sketch MakeFaceOrThrow(IEnumerable<Shape> edges, List<IShape> given, ref ImmutableArray<Diagnostic> warnings)
+    private static Sketch MakeFaceOrThrow(IEnumerable<Shape> edges, List<IShape> given, Action takeIn, ref ImmutableArray<Diagnostic> warnings)
     {
         // Phase 5: in builder mode the edges default to the pending edges, and the face is combined with mode
         var outerEdges = new List<Edge>();
@@ -450,6 +450,9 @@ public static partial class Operations
             throw CurvesLeftOut(leftOut, outerEdges.Count, pendingFace);
         if (pendingFace.NormalAt().Z < 0)   // flip up-side-down faces
             pendingFace = (Face)(-pendingFace);
+        // How sure it is, from what came out and what was given (decision 84501)
+        takeIn();
+        OutlineAssurance.State([pendingFace], outerEdges);
         // A step of its own, so what is made from the face and its edges can be asked about (decision 2762)
         var sketch = (Sketch)new Sketch([pendingFace]).MadeFromCurves("FillOutline");
         // Tags on what was given, carried to the face's edges and vertices (decision 3404). Every edge given is the face's,

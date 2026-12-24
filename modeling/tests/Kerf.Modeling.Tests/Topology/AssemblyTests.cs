@@ -103,4 +103,58 @@ public class AssemblyTests
         (overlap, _, _) = assembly.FindIntersectingChildren();
         Assert.True(overlap);
     }
+
+    // ---- a warning beside the answer (decision 84505, issue 159) ----
+
+    // A hollowed spline prism, whose common with a cube standing apart in its box is made again with a warning
+    private static Part Tub()
+    {
+        var side = new Spline(new Point3D(0, 0, 0), new Point3D(8, 7, 0), new Point3D(20, 6, 0), new Point3D(26, -4, 0));
+        var prism = Operations.Extrude(Operations.FillOutline([side, new Line(new Point3D(26, -4, 0), new Point3D(0, 0, 0))]).Value, 15).Value;
+        return Operations.Offset(prism, -1.2, new ModelOffsetOptions { Openings = [prism.Faces().Where(GeometryKind.Plane).OrderBy(f => f.Center().Z).Last()] }).Value;
+    }
+
+    private static Part At(double x, double y, double z, Box box) => Placement.Translation(x, y, z) * box;
+
+    [Fact]
+    public void APairWhoseCheckWarnsIsAnswered()
+    {
+        // It threw the warning's error, so nothing was said of any pair
+        var (a, b) = (Tub(), At(2, 6.5, 7, new Box(1.5, 1.5, 1.5)));
+        var common = a.Intersect([(IShape)b]);
+        Assert.True(common.IsSuccess);
+        Assert.NotEmpty(common.Diagnostics);
+        var found = new Assembly([a, b]).FindIntersectingChildren();
+        Assert.False(found.Intersect);
+        Assert.Equal((null, null), found.Shapes);
+        Assert.Equal(0, found.Volume);
+        Assert.Equal(common.Diagnostics.Select(d => d.Code), found.Warnings.Select(d => d.Code));
+        // One more part that overlaps is found, though the pair before it warned
+        var third = new Assembly([a, b, b.Moved(Placement.Translation(new Vector3D(0.5, 0, 0)))]).FindIntersectingChildren();
+        Assert.True(third.Intersect);
+        Assert.Same(b, third.Shapes.A);
+        Assert.NotEmpty(third.Warnings);
+    }
+
+    [Fact]
+    public void APairThatOverlapsIsFoundAndNoWarningIsMadeUp()
+    {
+        var found = new Assembly([new Box(2, 2, 2), At(1, 0, 0, new Box(2, 2, 2))]).FindIntersectingChildren();
+        Assert.True(found.Intersect);
+        Check.AlmostEqual(4, found.Volume, 9);
+        Assert.Empty(found.Warnings);
+        Assert.Empty(new Assembly([new Box(1, 1, 1), At(3, 0, 0, new Box(1, 1, 1))]).FindIntersectingChildren().Warnings);
+    }
+
+    [Fact]
+    public void InsideAnotherStepTheWarningIsStillHandedOn()
+    {
+        var assembly = new Assembly([Tub(), At(2, 6.5, 7, new Box(1.5, 1.5, 1.5))]);
+        var log = WarningLog.Open();
+        IntersectingChildren found;
+        using (log)
+            found = assembly.FindIntersectingChildren();
+        Assert.NotEmpty(found.Warnings);
+        Assert.Equal(found.Warnings.Select(d => d.Code), log.Raised.Select(d => d.Code));
+    }
 }
