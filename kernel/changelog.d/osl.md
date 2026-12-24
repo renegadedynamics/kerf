@@ -6,6 +6,10 @@
   The opening is now open, with the wall's rim round it.
 - **Results change: some offsets that were refused are made**, for the same reason (the crossed boundaries made a solid
   the validity check refused).
+- **Fixed: a rim whose two boundaries cross at corners they share** was one malformed face, valid to the checker, its area
+  the difference of its parts; it is now a proper face each side. Shells without either fault are unchanged, bit for bit.
 - **A shell whose opening comes out covered whole is refused** (`offset.failed`, naming the opening; decision 75002).
   This is the intersection join on parts of flat faces, on the side of a pad: the pad's cavity was left out, so the volume
   was wrong too. The arc join makes those shells.
+- **Known:** a few such openings are still refused (4 of the 116 lidded ones on 80 random parts), and a few shells come out with
+  a tolerance of 1e-3, with the warning `offset.tolerance-grown`.
