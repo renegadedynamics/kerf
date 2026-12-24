@@ -58,4 +58,35 @@ public class HealingAtPolesTests
         Assert.True(aLower.Centre.IsEqual(new Point3D(anUpper.Centre.X, -anUpper.Centre.Y, anUpper.Centre.Z), 1e-4),
                     $"{anUpper.Centre} and {aLower.Centre}");
     }
+
+    /// <summary>
+    /// A hollow half ball of radii 60 and 59 with a tube on it, in three files of the corpus (decision 78001): one of the two
+    /// quarters of the outer sphere was read as the rest of it, 34,450 for 10,789, and the part as 881,147, valid, with no
+    /// diagnostic. The two add up to the whole ball of radius 60, 904,778.684: the wrong one was the ball less the part.
+    /// </summary>
+    [Theory]
+    [InlineData("trj3_s1-ct-203.stp")]
+    [InlineData("trj3_s1-ct-214.stp")]
+    [InlineData("trj5_s1-in-214.stp")]
+    public void A_hollow_half_ball_with_a_tube_is_not_the_rest_of_the_ball(string theFile)
+    {
+        string? aPath = StepRoundTripTests.CorpusFiles().SingleOrDefault(f => Path.GetFileName(f) == theFile);
+        if (aPath is null)
+        {
+            return; // OCCT's dataset not fetched
+        }
+        var aReader = new StepReader();
+        Assert.Equal(ReturnStatus.RetDone, aReader.ReadFile(aPath));
+        aReader.TransferRoots();
+        var aVolumes = new List<double>();
+        for (Explorer aSolids = new(aReader.OneShape(), ShapeKind.Solid); aSolids.More(); aSolids.Next())
+        {
+            var aProps = new Properties();
+            MassPropertiesBuilder.VolumeProperties(aSolids.Current(), aProps);
+            aVolumes.Add(aProps.Mass());
+        }
+
+        Assert.DoesNotContain(aVolumes, v => v > 800000.0 && v < 904778.684);
+        Assert.Single(aVolumes, v => Math.Abs(v - 23631.227) < 10.0); // integrated without a tolerance: 23,634.2 in two of them
+    }
 }

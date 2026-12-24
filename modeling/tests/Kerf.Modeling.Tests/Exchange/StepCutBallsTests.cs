@@ -184,6 +184,39 @@ public class StepCutBallsTests(ITestOutputHelper output)
         }
     }
 
+    // Loops through both poles with no seam edge: a wedge of the ball between two of its meridians, bitten along one or both
+    // of them, so that a run from pole to pole is of several edges and may lie by the surface's origin. The runs were placed
+    // by the ends of edges not joined up yet, a turn off for some, and the face was the rest of the sphere (decision 78001:
+    // OCCT's trj5_s1-in-214.stp, a part of 23,631 read as 881,147)
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_bitten_wedge_of_a_ball_comes_back_as_it_was(bool curves2D)
+    {
+        var random = new Random(78001);
+        double In(double low, double high) => low + (high - low) * random.NextDouble();
+        Placement About(double angle) => Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(angle));
+        for (int i = 0; i < 120; i++)
+        {
+            // the wedge from `from` to `from + width`, one side often on the sphere's own seam
+            double width = i % 3 == 0 ? 90 : In(20, 175), from = (i % 4) switch { 0 => 0, 1 => -width, _ => In(0, 360) };
+            Part part = new Part(new Sphere(R).Shape) & About(from) * T(0, 10, 0) * new Box(20, 20, 20) & About(from + width - 180) * T(0, 10, 0) * new Box(20, 20, 20);
+            double wedge = Ball * width / 360;
+            Assert.Equal(wedge, part.Volume, 1e-6 * wedge);
+            foreach (double side in i % 2 == 0 ? new[] { from } : [from, from + width])
+            {
+                Placement at = About(side) * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(In(-50, 50)), Angle.FromDegrees(0));
+                part -= at * T(R, 0, 0) * new Sphere(In(0.5, 1.5));
+            }
+
+            (Transform3D turn, double scale) = Turned(random, i);
+            double right = part.Volume * scale * scale * scale;
+            Shape back = RoundTrip(ShapeTransforms.Apply(part.Shape, turn).Shape, curves2D);
+            Assert.True(Math.Abs(back.IntegrateVolume().Value / right - 1) < 1e-5, $"wedge {i}: {back.IntegrateVolume().Value:G9} for {right:G9}");
+            Assert.True(back.IsValid, $"wedge {i}: not valid");
+        }
+    }
+
     // Another system may close a surface in V, with its poles at the ends of U: the stretched ball's surface with U and V
     // changed over, and so its normal and the face's sense, in a file with 3D curves only (decision 3641)
     [Theory]
