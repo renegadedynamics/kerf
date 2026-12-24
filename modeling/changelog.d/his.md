@@ -21,6 +21,8 @@
   `VerticesDerivedFrom` failed with `modeling.derivation-unrecorded`.
 - **Fixed: `Merge` with the record of a fillet, chamfer, offset or draft forgot that a shape was removed** if it had also
   generated something, in either step. It now says both. Merging a Boolean's record is unchanged (kernel decision 74001).
+- **Fixed: `Merge` called a shape removed when only what it had made was gone.** Filling a hollowed box's cavity again "removed" the
+  box's untouched bottom.
 - **Documented: "unknown" as a state of `ModelHistory`.**
 - **Fixed: `Draft` failed with "An empty Shape has no center"** where the face that couldn't be drafted wasn't one of
   those given. It now says what failed.

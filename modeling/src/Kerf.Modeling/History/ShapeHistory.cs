@@ -495,8 +495,26 @@ public sealed class ModelHistory
     {
         if (later is null)
             return this;
-        return new ModelHistory(later._keepsMakers ? ThenKeepingMakers(_wrapped, later._wrapped) : _wrapped.Then(later._wrapped),
-                                ExistingInputs, AddedInputs, _keepsMakers || later._keepsMakers);
+        var chained = later._keepsMakers ? ThenKeepingMakers(_wrapped, later._wrapped) : _wrapped.Then(later._wrapped);
+        return new ModelHistory(WithoutFalseRemovals(chained, later), ExistingInputs, AddedInputs, _keepsMakers || later._keepsMakers);
+    }
+
+    // The kernel's chain, as OCCT's, calls a shape removed once all that was generated from it is gone, though the shape itself may
+    // stand: the bottom of a hollowed box whose cavity is filled again. Here it is removed only if one of the two records says so,
+    // where it was still there for the later step to start from, or stands as what it was rebuilt into (kernel decision 74001).
+    // One the earlier step left behind without saying so stays removed
+    private ShapeHistory WithoutFalseRemovals(ShapeHistory chained, ModelHistory later)
+    {
+        var doubtful = _wrapped.Entries.Where(e => e.Kind == ShapeHistoryKind.Generated).Select(e => e.Initial)
+            .Where(s => chained.IsRemoved(s) && !_wrapped.IsRemoved(s) && !later._wrapped.IsRemoved(s)).ToHashSet(ShapeComparer.Same);
+        if (doubtful.Count == 0)
+            return chained;
+        var there = new HashSet<Shape>(TrackedSubshapes(later.ExistingInputs.Concat(later.AddedInputs)), ShapeComparer.Same);
+        doubtful.RemoveWhere(s => chained.Modified(s).Count == 0 && !there.Contains(s));
+        if (doubtful.Count == 0)
+            return chained;
+        var kept = chained.Entries.Where(e => e.Kind != ShapeHistoryKind.Removed || !doubtful.Contains(e.Initial)).ToList();
+        return ShapeHistory.Create([.. kept.Where(e => e.Kind == ShapeHistoryKind.Removed), .. kept.Where(e => e.Kind != ShapeHistoryKind.Removed)]);
     }
 
     // The kernel's chain, which of a shape both gone and the maker of others keeps one alone, done in two so that both stay: first

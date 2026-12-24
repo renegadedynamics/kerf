@@ -312,6 +312,33 @@ public class HistoryTruthTests
         Assert.Empty(asOcct.Generated(c));
     }
 
+    /// <summary>
+    /// A box hollowed and its cavity filled again: its bottom, sides, edges and corners are where they were, and none is called
+    /// removed for the cavity's having gone (decision 74001).
+    /// </summary>
+    [Theory]
+    [InlineData(JoinKind.Intersection)]
+    [InlineData(JoinKind.Arc)]
+    public void WhatStandsIsNotRemovedWhenWhatItMadeIs(JoinKind join)
+    {
+        var box = (Part)new Box(20, 20, 10);
+        var top = box.Faces().Single(f => f.NormalAt().Z > 0.9);
+        var shell = (Part)Ops.Offset(box, -2, new ModelOffsetOptions { Join = join, Openings = [top] }).Value;
+        var filled = (Part)shell.Add(Placement.Translation(0, 0, 1) * new Box(16, 16, 8)).Value;
+
+        var merged = shell.History!.Merge(filled.History);
+
+        var present = new HashSet<Shape>(ModelHistory.TrackedSubshapes([filled.Shape]), ShapeComparer.Same);
+        var parts = ModelHistory.TrackedSubshapes([box.Shape]).Where(s => s.Type != ShapeKind.Solid).ToList();
+        Assert.All([.. parts.Where(present.Contains), .. parts.Where(s => merged.Modified(s).Any(present.Contains))], s => Assert.False(merged.IsRemoved(s)));
+        Shape bottom = box.Faces().Single(f => f.NormalAt().Z < -0.9);
+        Assert.Contains(bottom, present);
+        Assert.Equal(4, TopoUtil.Unique(bottom, ShapeKind.Edge).Count(present.Contains));
+        Assert.Equal(4, TopoUtil.Unique(bottom, ShapeKind.Vertex).Count(present.Contains));
+        // The cavity's own floor, gone, is said to be
+        Assert.All(shell.History!.Generated(bottom), floor => Assert.True(filled.History!.IsRemoved(floor)));
+    }
+
     /// <summary>What an algorithm says nothing of is unknown, not removed (decision 74004).</summary>
     [Fact]
     public void SilenceIsNotRemoval()

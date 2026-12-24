@@ -29,7 +29,7 @@ internal static partial class OffsetRecordTruth
     /// Every line that differs, native's and the port's, or null if one differs in any other way than these two: the kept walls
     /// of decision 2763 (<c>Modified</c> named where native's is empty); or an edge or a vertex for which native names nothing
     /// and the port one sub-shape of the same kind, that no other is said to have made, every point of which (nine along an edge)
-    /// is the offset away from the surface of each face round the source, two or more of them.
+    /// is the offset away from the surface of each face round the source, on the side it goes to, two or more of them.
     /// </summary>
     /// <param name="theNative">Native's history, in the form the two are compared in (indices, canonical keys or sizes).</param>
     /// <param name="thePort">The port's, in the same form.</param>
@@ -60,7 +60,7 @@ internal static partial class OffsetRecordTruth
                 string aMade = Line().Match(anI[i]).Groups[2].Value.TrimEnd('r');
                 if (n.Groups[2].Length != 0 || p.Groups[4].Length != 0 || !int.TryParse(aMade, NumberStyles.None, CultureInfo.InvariantCulture, out int at)
                     || at < 1 || anI.Count(l => Line().Match(l).Groups[2].Value.Split(' ').Any(s => s.TrimEnd('r') == aMade)) != 1
-                    || !IsOffsetOf(anIn[int.Parse(n.Groups[1].Value, CultureInfo.InvariantCulture) - 1], aRes[at - 1], anIn, Math.Abs(theOffset)))
+                    || !IsOffsetOf(anIn[int.Parse(n.Groups[1].Value, CultureInfo.InvariantCulture) - 1], aRes[at - 1], anIn, theOffset))
                 {
                     return null;
                 }
@@ -140,7 +140,7 @@ internal static partial class OffsetRecordTruth
         return aLines.Count == 0 ? null : "the edges and vertices of a draft named (decision 74002): " + string.Join("; ", aLines);
     }
 
-    private static bool IsOffsetOf(in Shape theSource, in Shape theMade, IndexedSet<Shape> theInput, double theDistance)
+    private static bool IsOffsetOf(in Shape theSource, in Shape theMade, IndexedSet<Shape> theInput, double theOffset)
     {
         if (theSource.Type != theMade.Type || theSource.Type is not (ShapeKind.Edge or ShapeKind.Vertex))
         {
@@ -161,8 +161,17 @@ internal static partial class OffsetRecordTruth
         List<Shape> aRound = [.. theInput.Where(f => f.Type == ShapeKind.Face && Map([f]).Contains(aSource))];
         return aRound.Count >= 2 && aRound.TrueForAll(f => aPoints.TrueForAll(p =>
         {
-            var aFoot = new ProjectPointOnSurface(p, Tool.Surface(ShapeCasts.Face(f))!);
-            return aFoot.NbPoints() > 0 && Math.Abs(aFoot.LowerDistance() - theDistance) < 1.0e-6;
+            Kerf.Geometry.Surface aSurface = Tool.Surface(ShapeCasts.Face(f))!;
+            var aFoot = new ProjectPointOnSurface(p, aSurface);
+            if (aFoot.NbPoints() == 0)
+            {
+                return false;
+            }
+            aFoot.LowerDistanceParameters(out double u, out double v);
+            aSurface.D1(u, v, out Point3D aBase, out Vector3D aDU, out Vector3D aDV);
+            Vector3D aNormal = aDU.Cross(aDV);
+            double aSide = (p - aBase).Dot(aNormal) / aNormal.Magnitude * (f.Orientation == Orientation.Reversed ? -1 : 1);
+            return Math.Abs(aSide - theOffset) < 1.0e-6;
         }));
     }
 
