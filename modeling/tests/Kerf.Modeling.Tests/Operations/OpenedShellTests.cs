@@ -53,4 +53,34 @@ public class OpenedShellTests
         Assert.False(made.IsSuccess);
         Assert.Contains(made.Diagnostics, d => d.Message.Contains("came out covered whole", StringComparison.Ordinal));
     }
+
+    // The engine's solid here isn't valid once opened; carried by the failure, it was repaired into one shut again
+    [Fact]
+    public void An_opened_shell_that_isnt_valid_is_not_repaired_into_a_shut_one()
+    {
+        static Part Block(double x0, double y0, double z0, double x1, double y1, double z1) =>
+            Placement.Translation((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2) * new Box(x1 - x0, y1 - y0, z1 - z0);
+        // A slot in a plate's edge, running in under a pad
+        Part part = Block(0, 0, 0, 25, 19, 8).Subtract(Block(16, 7, 4, 25, 10, 8)).Value.Add(Block(12, 3, 8, 18, 9, 15)).Value;
+        Face side = part.Faces().Single(f => f.Center().DistanceTo(new Point3D(20.5, 10, 6)) < 1e-6);
+        var made = Ops.Offset(part, 1, new ModelOffsetOptions { Openings = [side], Join = JoinKind.Intersection });
+        Assert.False(made.IsSuccess);
+    }
+
+    // The offsets of faces that run on smoothly from the opening never meet it, and it came out shut: in silence where half its
+    // width was up to √(t² + 2rt), within reach of the rounds' surfaces run on
+    [Theory]
+    [InlineData(40, 10, 20, false, 3, 2)]
+    [InlineData(60, 36, 30, true, 10, 3)]
+    [InlineData(40, 30, 20, false, 3, 2)]
+    public void A_flat_top_with_rounded_edges_is_never_shut_in_silence(double x, double y, double z, bool all, double radius, double wall)
+    {
+        Part box = new Box(x, y, z);
+        Part part = Ops.Fillet(box, box.Edges().Where(e => all || e.PositionAt(0.5).Z > z / 2 - 1e-6), radius).Value;
+        Face top = part.Faces().Single(f => f.Center().DistanceTo(new Point3D(0, 0, z / 2)) < 1e-6);
+        foreach (JoinKind join in new[] { JoinKind.Arc, JoinKind.Intersection })
+        {
+            Assert.False(Ops.Hollow(part, -wall, new ModelOffsetOptions { Openings = [top], Join = join }).IsSuccess);
+        }
+    }
 }

@@ -14,6 +14,10 @@
   join sometimes makes such a shell, but often doesn't. Not told still, with either join: a shut opening all of which lies within the
   wall's thickness of the surfaces of the faces that meet it (a pad's side over a tilted pocket); with the intersection join,
   also one in line with a nearby face that has a sharp edge.
+- **A shell opened at a flat face whose edges are rounded, moved inwards, is refused** (`offset.failed`, decision 75002) where
+  it came out shut in silence: a box, a slab or a pot with its top edges rounded and its flat top open, the wall thinner than
+  the round. The opening isn't made yet. A way round: offset the solid inwards with nothing open, and take that and the flat
+  face extruded inwards by the wall's thickness away from the solid.
 - **Known:** a few shells come out with
   a tolerance of 1e-3, with the warning `offset.tolerance-grown`.
 - **Known, not new:** a fillet along the edges of such a rim often fails, with an error (6 of 10 edges at a radius of 0.05,

@@ -692,7 +692,7 @@ public static partial class OffsetOperations
     }
 
     // What became of a shape in an offset
-    private static Func<Shape, IEnumerable<Shape>> Images(ShapeHistory history) => s => history.Generated(s).Concat(history.Modified(s));
+    internal static Func<Shape, IEnumerable<Shape>> Images(ShapeHistory history) => s => history.Generated(s).Concat(history.Modified(s));
 
     private static Result<ShapeWithHistory<Shape>> OffsetShape(Shape s, double distance, OffsetOptions options, IProgress<double>? progress,
                                                     CancellationToken cancellationToken) =>

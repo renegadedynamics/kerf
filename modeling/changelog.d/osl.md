@@ -10,4 +10,8 @@
   Not told still, with either `JoinKind`: a shut opening all of which lies within the wall's thickness of the surfaces of the
   faces that meet it (a pad's side over a tilted pocket); with `JoinKind.Intersection`, also one in line with a nearby face that has
   a sharp edge.
+- **Opening a flat face whose edges are rounded is an error** (GitHub issue 179; kernel decision 75002) where it came out shut
+  in silence: a box, a slab or a pot with its top edges rounded, hollowed with the flat top open and the wall thinner than
+  the round. The opening isn't made yet. A way round: `part - Offset(part, -wall) - Extrude(top, -wall)`, the last a little
+  longer so that it runs into the hollow.
 - **Known:** `Fillet` along the edges of such an opening's rim often fails, with an error.

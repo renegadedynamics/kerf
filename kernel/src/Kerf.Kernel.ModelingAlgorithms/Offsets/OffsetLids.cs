@@ -74,6 +74,13 @@ internal static class OffsetLids
                 {
                     continue;
                 }
+                if (OffItsSurface(face, distance))
+                {
+                    // A face too tight for the wall is the better reason, where there is one
+                    return OffsetLimits.Remains(input, distance, solid, OffsetOperations.Images(ShapeHistory.FromEngine(history)), what) is { } tight
+                        ? new EngineOutcome(false, static () => default, Failure: tight)
+                        : Unreached(what, opening);
+                }
                 List<List<Edge>> loops = Loops(face);
                 List<Edge>[] own = [.. loops.Where(l => l.All(Own))], others = [.. loops.Where(l => !l.Any(Own))];
                 if (own.Length + others.Length != loops.Count)
@@ -217,8 +224,57 @@ internal static class OffsetLids
         return made with { Shape = () => result, History = whole.ToEngine() };
     }
 
+    /// <summary>The error if a wall made some other way than by <see cref="Open"/>, by a repair of a solid that wasn't valid, has an
+    /// opening shut that must be open, or null: every point of it out of the walls' reach lies on a face.</summary>
+    internal static Diagnostic? Check(Shape made, Shape input, IReadOnlyCollection<Face> openings, double distance, JoinKind join, string what)
+    {
+        Face[] open = [.. openings], faces = [.. made.AllFaces()];
+        foreach (Face opening in open)
+        {
+            Face[] on = [.. faces.Where(f => LiesOn(f, opening))];
+            double tolerance = 2 * (Tolerances.Linear + Tool.Tolerance(opening));
+            bool any = false, shut = true;
+            foreach (Point3D p in on.Length == 0 ? [] : OutOfReach(input, open, opening, distance, join))
+            {
+                any = true;
+                if (!Array.Exists(on, f => f.Distance(ShapeFactory.VertexAt(p)).TryGetValue(out DistanceResult? near) && near.Value <= tolerance))
+                {
+                    shut = false;
+                    break;
+                }
+            }
+            if (any && shut)
+            {
+                return CoveredWhole(what, opening).Failure;
+            }
+        }
+        return null;
+    }
+
     private static EngineOutcome CoveredWhole(string what, Face opening) =>
         Failed($"{what} couldn't be built: an opening came out covered whole, though part of it is out of reach of the wall of every face kept, so the shell would be shut.", opening);
+
+    private static EngineOutcome Unreached(string what, Face opening) =>
+        Failed($"{what} couldn't be built: the offset never reaches an opening, as where the opening's edge is rounded and runs on smoothly into the face beside it, so the opening came out shut.", opening);
+
+    // Where the faces beside an opening run on smoothly from it (a box's top, its edges rounded), their offsets run beneath it
+    // at the wall's depth and never meet its surface. The engine then closes the offset by a face given the opening's surface and
+    // bounded by edges that lie the wall's thickness away from it, their tolerances grown to hide it: a void shut in, behind an
+    // opening shut too. The solid's integrated volume is that of the open shell, as the face is integrated on its surface; its
+    // mesh's isn't
+    private static bool OffItsSurface(Face face, double distance)
+    {
+        FaceSurfaceAdaptor own = new(face, false);
+        foreach (Edge edge in face.AllEdges())
+        {
+            if (Middle(edge, face) is { } at && Tool.Curve(edge, out double first, out double last) is { } curve
+                && curve.Value((first + last) / 2).DistanceTo(own.Value(at.X, at.Y)) > Math.Abs(distance) / 10)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
 
     // Whether a face of the solid is a face of the part again, its holes open or filled. The part's outer loop must be there: a face
     // bounded by a hole's loop alone closes the hole's mouth, where the walls fill the hole
@@ -235,7 +291,10 @@ internal static class OffsetLids
     // from the face itself; a face that meets the opening is run on to it, so its whole surface counts (at an obtuse angle the
     // rim is wider than the wall is thick); and a mitred wall runs on past its face as far as the mitre of the sharpest edge
     // that meets the face, there too by the surface
-    private static bool StillOpen(Shape input, IReadOnlyList<Face> openings, Face opening, double distance, JoinKind join)
+    private static bool StillOpen(Shape input, IReadOnlyList<Face> openings, Face opening, double distance, JoinKind join) =>
+        OutOfReach(input, openings, opening, distance, join).Any();
+
+    private static IEnumerable<Point3D> OutOfReach(Shape input, IReadOnlyList<Face> openings, Face opening, double distance, JoinKind join)
     {
         const int steps = 24;
         double wall = Math.Abs(distance) * 1.001 + Tool.Tolerance(opening);
@@ -257,11 +316,10 @@ internal static class OffsetLids
                 var at = new Point2D(u0 + (i + 0.5) * (u1 - u0) / steps, v0 + (j + 0.5) * (v1 - v0) / steps);
                 if (within.Perform(at) == Containment.In && own.Value(at.X, at.Y) is var p && !Array.Exists(walls, w => Reaches(w, p)))
                 {
-                    return true;
+                    yield return p;
                 }
             }
         }
-        return false;
     }
 
     // How many times its thickness each face's mitred wall can reach from it: 1/cos of half the angle between two faces' normals at
