@@ -931,15 +931,22 @@ internal sealed class Sweep
             toReverseResult = true;
         }
 
+        // Kerf (decision 84604): a closed section's edge may run past its curve's period (a torus's sections run from
+        // half a turn to one and a half), and the trimmed surface's bounds are taken back into it. The curves on the
+        // surface are laid within those bounds, not a turn beyond them, where Oriente took the surface's first border
+        // for its last and turned over an edge collapsed on the corner's axis: the face's wire didn't close
+        surf.ParameterBounds(out _, out _, out double surfaceFirst, out _);
+        double turnBack = surfaceFirst - f1;
+
         Curve2D c1, c2, c4;
         Curve2D? c3 = null;
         LineCurve2D l;
-        Point2D p2d = new(0.0, 0.0);
+        Point2D p2d = new(0.0, turnBack);
 
         l = new LineCurve2D(p2d, Constants.DY2d());
         c1 = new TrimmedCurve2D(l, f1, l1);
 
-        p2d = p2d.WithCoord(angle, 0.0);
+        p2d = p2d.WithCoord(angle, turnBack);
         l = new LineCurve2D(p2d, Constants.DY2d());
         c2 = new TrimmedCurve2D(l, f1, l1);
 
@@ -967,11 +974,11 @@ internal sealed class Sweep
                           ref c3);
         c2 = c3!;
 
-        p2d = p2d.WithCoord(0.0, f1);
+        p2d = p2d.WithCoord(0.0, f1 + turnBack);
         l = new LineCurve2D(p2d, Constants.DX2d());
         c3 = new TrimmedCurve2D(l, 0, angle);
 
-        p2d = p2d.WithCoord(0.0, l1);
+        p2d = p2d.WithCoord(0.0, l1 + turnBack);
         l = new LineCurve2D(p2d, Constants.DX2d());
         c4 = new TrimmedCurve2D(l, 0, angle);
         // (OCCT's commented-out deformation by GeomPlate and its unused points are left out.)
@@ -1196,6 +1203,59 @@ internal sealed class Sweep
     /// <see cref="PipeShell.StatesAsOcct"/>; no library state outside the call.
     /// </summary>
     internal bool StatesAsOcct { get; set; }
+
+    // Kerf (decision 84604): puts the second leg's pieces of a section edge in the order of the first's, each beside the
+    // one it is when turned round the corner. OCCT paired them as each face's wire listed them, and a wire runs the other
+    // way round a face whose parameters are exchanged (a torus beside a cylinder), so a circle in two pieces, one on
+    // each side of its seam, had each filled to the other's end
+    private static void PairAcrossCorner(NCollection_List<Shape> list1, NCollection_List<Shape> list2, Point3D corner, Vector3D before, Vector3D after)
+    {
+        if (list1.Extent() < 2)
+        {
+            return;
+        }
+        // A join without a turn (only the frame turns there) has no axis: its pieces are compared where they are
+        Vector3D across = before.Cross(after);
+        Axis3D? axis = across.Magnitude > Constants.Resolution() ? new Axis3D(corner, new Direction3D(across)) : null;
+        double turn = before.AngleRadiansTo(after);
+        List<(Shape Piece, Point3D[] At)> left = [];
+        foreach (Shape piece in list2)
+        {
+            left.Add((piece, EndsAndMiddle(piece)));
+        }
+        list2.Clear();
+        foreach (Shape piece in list1)
+        {
+            Point3D[] at = EndsAndMiddle(piece);
+            for (int i = 0; i < at.Length && axis is { } about; i++)
+            {
+                at[i] = at[i].Rotated(about, turn);
+            }
+            int best = 0;
+            double least = double.PositiveInfinity;
+            for (int i = 0; i < left.Count; i++)
+            {
+                Point3D[] other = left[i].At;
+                double apart = at[1].DistanceTo(other[1])
+                               + Math.Min(at[0].DistanceTo(other[0]) + at[2].DistanceTo(other[2]),
+                                          at[0].DistanceTo(other[2]) + at[2].DistanceTo(other[0]));
+                if (apart < least)
+                {
+                    least = apart;
+                    best = i;
+                }
+            }
+            list2.Append(left[best].Piece);
+            left.RemoveAt(best);
+        }
+
+        static Point3D[] EndsAndMiddle(in Shape piece)
+        {
+            EdgeCurveAdaptor curve = new(ShapeCasts.Edge(piece));
+            double first = curve.FirstParameter(), last = curve.LastParameter();
+            return [curve.Value(first), curve.Value((first + last) / 2), curve.Value(last)];
+        }
+    }
 
     private static void KeepEdge(in Shape face, in Shape edge, NCollection_List<Shape> list)
     {
@@ -3512,6 +3572,7 @@ internal sealed class Sweep
                 KeepEdge(_faces.Value(ii, i2), bounds.Value(ii, 2), list2);
                 if (list1.Extent() == list2.Extent())
                 {
+                    PairAcrossCorner(list1, list2, p1, T1, T2);
                     NCollection_List<Shape>.Iterator it1 = new(list1);
                     NCollection_List<Shape>.Iterator it2 = new(list2);
                     bool b;
