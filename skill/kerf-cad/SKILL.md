@@ -79,7 +79,12 @@ PublishAot=false` avoids an unneeded package and its NuGet warning. Needs the .N
    `new Vector3D(x, y, z)` for offsets; no tuples.
 8. **Compare with tolerance:** `==` on placements, frames and axes is exact, and an object's `==` counts orientation.
    Use `IsNear` for "the same within 1e-5", and `IsSame` for "the same shape whichever way round".
-9. **Verify results by number,** not by "it ran": print `Volume`, `Area`, `IsValid`, face and edge counts
+9. **Name what you will need again:** `part = part.WithTag("lid", face)`, then `part.TaggedFace("lid")` (a `Result`) finds
+   it after later cuts, joins, fillets, extrusions and moves. A tag on a sketch's edge finds the extrusion's side. Prefer it
+   to picking the face again by position. The warning `modeling.tag-lost` means an operation removed it;
+   `modeling.tag-unknown` that Kerf can't tell (after `Split`, `Hollow` and an uneven scale, say): pick and tag it again.
+   `Clean()` keeps tagged faces unmerged; `Clean(mergeTagged: true)` merges them.
+10. **Verify results by number,** not by "it ran": print `Volume`, `Area`, `IsValid`, face and edge counts
    (`part.Faces().Count`) and compare with what the geometry should give. `Volume`, `Area`, `Center` and the moments
    are confirmed on swept, offset and B-spline faces; a figure that can't be confirmed throws `ModelingException` with
    `measurement.accuracy-unconfirmed`, naming the face (rare). Treat it like a failed `Result`, not as a bug to work

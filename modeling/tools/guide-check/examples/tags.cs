@@ -33,6 +33,6 @@ Console.WriteLine($"5 {Selector.For(rimmed, rimmed.TaggedFace("lid").Value)[0]} 
 
 // The refusals
 Console.WriteLine($"6 {lidded.Tagged("floor").Error!.Code} (guide: modeling.tag-not-found)");
-Part cut = lidded - new Cylinder(5, 20);
-Console.WriteLine($"7 {cut.Tagged("lid").Error!.Code} (guide: modeling.tag-not-carried)");
+Part split = Split(lidded, Frame3D.YZ).Value;
+Console.WriteLine($"7 {split.Tagged("lid").Error!.Code} (guide: modeling.tag-unknown)");
 Console.WriteLine($"8 {rimmed.TaggedEdge("rim").Error!.Code} (guide: modeling.tag-ambiguous)");

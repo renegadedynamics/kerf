@@ -1543,17 +1543,62 @@ their message says to use `TaggedPoints`.
 counts. `Selector.For` offers the tag first where one is on exactly what was picked. Tags don't change what an object
 is: two objects with the same shape are equal whatever their tags.
 
-Tags stay with the object you gave them to and its placed copies (`Moved`, `Located`, `*`, a new label or color),
-because those have the same vertices, edges and faces. Anything else is refused, never guessed:
+#### Tags through operations
 
-- `modeling.tag-not-found`: no vertex, edge or face here has the tag. The message lists the tags it has, or says why
-  `FindRegions` dropped it (a curve that encloses nothing), which `FindRegions` also warned of
-  (`modeling.tag-lost`).
-- `modeling.tag-not-carried`: the object was made by an operation that changed the shape (a Boolean, a fillet, an
-  extrusion, `Mirrored`, a scale) from a tagged one. Tag what it made, from what you know of it. (A mirror *placement*,
-  `Moved` by a mirroring placement, keeps them: the same faces, mirrored. Each such copy has geometry of its own, so to
-  place a mirrored part many times, mirror it once and move that copy. Its `Placement` doesn't hold the mirror: a mirrored
-  copy at `p` is `part.Located(Placement.Identity).Moved(mirror).Located(p)`.)
+What an operation makes has the tags of what it was made from. Kerf reads them from the operation's own record of what
+became of each vertex, edge and face, never from where things lie:
+
+```csharp
+// 1. The lid, after a hole: the top face, with its hole
+Part box = new Box(20, 20, 10);
+box = box.WithTag("lid", box.Faces().OrderBy(f => f.Center().Z).Last());
+Part drilled = box - new Cylinder(3, 30);
+double left = drilled.TaggedFace("lid").Value.Area;          // 371.726
+
+// 2. An extrusion's side, by its sketch's edge
+Sketch outline = new Rectangle(10, 6);
+outline = outline.WithTag("front", outline.Edges().OrderBy(e => e.Center().Y).First());
+Face front = Extrude(outline, 5).Value.TaggedFace("front").Value;
+
+// 3. The lid cut away: a warning on the cut, modeling.tag-lost
+Part cut = box - Placement.Translation(0, 0, 8) * new Box(50, 50, 10);
+string said = cut.Warnings[0].Message;                       // The cut left nothing of the face tagged "lid".
+
+// 4. Two flush tops joined: both tags find the one face
+Part beside = new Box(20, 20, 10);
+beside = Placement.Translation(20, 0, 0) * beside.WithTag("right", beside.Faces().OrderBy(f => f.Center().Z).Last());
+Part both = box + beside;
+bool one = both.TaggedFace("lid").Value.IsSame(both.TaggedFace("right").Value);   // true
+
+// 5. A shell, then turned: the outer wall
+Part walled = box.WithTag("side", box.Faces().OrderBy(f => f.Center().X).Last());
+Part shell = Offset(walled, -1, new ModelOffsetOptions { Openings = [walled.TaggedFace("lid").Value] }).Value;
+Face side = (Placement.Rotation(z: Angle.FromDegrees(90)) * shell).TaggedFace("side").Value;
+```
+
+- **Split or trimmed,** every piece has the tag. **Merged,** the one face has the tags of all that went into it.
+- **Made from it,** a face has the tag of the edge it comes from, and an edge or face that of its vertex: an
+  extrusion's side, a fillet's round. It never goes the other way: a tagged face's tag isn't on its edges. So
+  `TaggedEdge("front")` is the sketch's edge and `TaggedFace("front")` the side made from it.
+- **A mirror** keeps them, made by `Mirrored` or by a mirroring placement. Each placement by one makes geometry of its
+  own, so to place a mirrored part many times, mirror it once and move that copy. Its `Placement` doesn't hold the
+  mirror: a mirrored copy at `p` is `part.Located(Placement.Identity).Moved(mirror).Located(p)`.
+- A shell's inner wall hasn't its outer wall's tag. An extrusion both ways puts the profile's tag on both ends.
+- **`Clean()` keeps what has a tag apart:** a tagged face is merged only with one that has the same tags, and a tagged edge
+  or vertex stays. `Clean(mergeTagged: true)` merges them all the same. The clean at the end of a Boolean or an
+  extrusion merges, whatever has a tag.
+
+Where a tag can't be followed, Kerf says so and doesn't guess:
+
+- `modeling.tag-lost`, a warning on the result: the operation left nothing of what had the tag. A Boolean warns of the
+  first object's tags, not of a tool's. Asking for the tag later still says which step lost it.
+- `modeling.tag-unknown`: the operation doesn't say for certain what became of something with the tag. It is a warning
+  on the result, and an error when the tag is asked for, even if some of its pieces are known (they are the error's
+  shapes). Tag the result again to go on. So far this is the answer for every tag after `Split`, `Hollow`,
+  `Operations.Scale`, an uneven scale, `ToSplines`, `Project`, `Trace`, an `Offset` without openings and an assembly
+  of tagged parts (its children keep theirs), and for some after `Draft`, `OffsetFaces` and a shell.
+- `modeling.tag-not-found`: no vertex, edge or face here has the tag. The message lists the tags it has, or says which
+  step lost it.
 - `modeling.tag-ambiguous`: `TaggedVertex`, `TaggedEdge` or `TaggedFace` of a tag on more than one of that kind; its
   value `matches` says how many. Use `Tagged`.
 

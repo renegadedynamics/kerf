@@ -123,7 +123,7 @@ internal sealed partial class TagTable
     /// never by position). For each sub-shape with a tag:
     /// <list type="number">
     /// <item>what it is in the result has the tag: itself, every piece it was rebuilt into, one of its own kind made from it
-    /// where it is gone (a solid's offset face), and what was made from it of a higher kind (an extrusion's side, from its
+    /// where it is gone (an offset face), and what was made from it of a higher kind (an extrusion's side, from its
     /// profile's edge). A tag never goes to a lower kind: a cut face's new edges haven't its tag;</item>
     /// <item>where the record says nothing of it, or there is none, the tag is unknown;</item>
     /// <item>where the record calls it removed, the result is looked at: if anything of its kind lies on it, the record is
