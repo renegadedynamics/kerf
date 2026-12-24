@@ -13,7 +13,7 @@
   the intersection join on the side of a pad, with the arc join outwards where two pads have sides in one plane. The other
   join sometimes makes such a shell, but often doesn't. Not told apart still: with the intersection join, a shut opening in line
   with a nearby face that has a sharp edge.
-- **Known:** a few such openings are still refused (4 of the 116 lidded ones on 80 random parts), and a few shells come out with
+- **Known:** a few shells come out with
   a tolerance of 1e-3, with the warning `offset.tolerance-grown`.
 - **Known, not new:** a fillet along the edges of such a rim often fails, with an error (6 of 10 edges at a radius of 0.05,
   where an ordinary rim took 8 of 8).
