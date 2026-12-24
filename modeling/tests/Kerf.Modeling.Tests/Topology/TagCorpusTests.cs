@@ -1,4 +1,4 @@
-// The tags of random parts through every operation that takes them, judged by TagReferee: a name on each face, edge and
+// The tags of random parts through every operation that takes them, judged by TagReferee: a tag on each face, edge and
 // vertex, one step at a time (decisions 77001 to 77004)
 using Kerf.Booleans;
 using Kerf.Geometry;
@@ -105,26 +105,26 @@ public class TagCorpusTests(ITestOutputHelper output)
         return TagReferee.Samples(thing.AsShape()).All(p => source.DistanceTo(p) < 1e-5);
     }
 
-    /// <summary>A chain of cuts, joins, fillets and moves, each step judged: a name lasts through all of them.</summary>
+    /// <summary>A chain of cuts, joins, fillets and moves, each step judged: a tag lasts through all of them.</summary>
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
     [InlineData(3)]
-    public void Names_last_through_a_chain_of_steps(int seed)
+    public void Tags_last_through_a_chain_of_steps(int seed)
     {
         var r = new Random(seed);
-        Part part = Named("p", HistoryPart(r, true));
+        Part part = Tagged("p", HistoryPart(r, true));
         string[] first = [.. part.Tags];
         var ended = new HashSet<string>();
         for (int i = 0; i < 8; i++)
         {
-            var other = Named($"t{i}", HistoryPart(r, false));
+            var other = Tagged($"t{i}", HistoryPart(r, false));
             var (given, made, moves) = r.Next(5) switch
             {
                 0 => ((ModelShape[])[part, other], part.Add(other), TagMoves.None),
-                1 or 2 => ([part, other], part.Subtract(other), TagMoves.None),
-                3 when part.Edges() is var edges => ([part], Ops.Fillet(part, [edges[r.Next(edges.Count)]], 0.5), TagMoves.Within(6)),
-                _ => ([part], Ops.Chamfer(part, [part.Edges()[r.Next(part.Edges().Count)]], 0.4), TagMoves.Within(6)),
+                1 or 2 => ([part, other], part.Subtract(other), TagMoves.Cut),
+                3 when part.Edges() is var edges => ([part], Ops.Fillet(part, [edges[r.Next(edges.Count)]], 0.5), Rounds(6)),
+                _ => ([part], Ops.Chamfer(part, [part.Edges()[r.Next(part.Edges().Count)]], 0.4), Rounds(6)),
             };
             if (made is not { IsSuccess: true, Value: { IsEmpty: false } next })
                 continue;
@@ -169,8 +169,8 @@ public class TagCorpusTests(ITestOutputHelper output)
         _ => shape.Faces().Select(s => (IShape)s),
     };
 
-    /// <summary>The object with no tag but a name of its own on each vertex, edge and face, starting with a prefix.</summary>
-    internal static T Named<T>(string prefix, T shape) where T : ModelShape
+    /// <summary>The object with no tag but one of its own on each vertex, edge and face, starting with a prefix.</summary>
+    internal static T Tagged<T>(string prefix, T shape) where T : ModelShape
     {
         ModelShape bare = shape;
         foreach (var tag in shape.Tags)
@@ -179,10 +179,111 @@ public class TagCorpusTests(ITestOutputHelper output)
             .SelectMany(k => Things(bare, k).Select((s, i) => ($"{prefix}-{k.ToString()[0]}{i}", s))).ToList(), "tags");
     }
 
-    /// <summary>Every operation that could be made of random parts, each on objects named afresh, or with no names.</summary>
+    private static TagMoves Rounds(double reach) => TagMoves.Within(reach) with { Rounds = true };
+
+    private static TagMoves Moved(double reach) => TagMoves.Within(reach) with { Replaces = true };
+
+    private static TagMoves Sides(double reach, bool moved = false) => TagMoves.Within(reach) with { Sides = true, Replaces = moved };
+
+    public static TheoryData<string, double> Crossings
+    {
+        get
+        {
+            var all = new TheoryData<string, double>();
+            foreach (var name in (string[])["plus", "tee", "U", "plus pocket", "slotted"])
+                foreach (double size in (double[])[0.25, 0.5, 1, 1.5])
+                    all.Add(name, size);
+            return all;
+        }
+    }
+
+    /// <summary>
+    /// Edges in one line with others have rounds on the surfaces of theirs: each round has the tag of its own edge and of no
+    /// other (review 1 of 77006), with all of a level's edges rounded or chamfered, or the long ones alone.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Crossings))]
+    public void Rounds_on_edges_in_one_line_have_their_own_edges_tags(string shape, double size)
+    {
+        static Part Plus(double length, double width, double height) => (Part)(new Box(length, width, height) + new Box(width, length, height));
+        Part part = shape switch
+        {
+            "plus" => Plus(24, 6, 6),
+            "tee" => (Part)(new Box(24, 6, 6) + Placement.Translation(0, 6, 0) * new Box(6, 12, 6)),
+            "U" => (Part)(new Box(24, 24, 6) - Placement.Translation(0, 6, 0) * new Box(8, 24, 20)),
+            "slotted" => (Part)(new Box(24, 24, 6) - new[] { -6.0, 6 }.Select(x => Placement.Translation(x, 0, 3) * new Box(4, 30, 6)).ToArray()),
+            _ => (Part)(new Box(30, 30, 6) - Plus(20, 5, 20)),
+        };
+        part = Tagged("p", part);
+        var level = part.Edges().Where(e => Math.Abs(e.PositionAt(0).Z - 3) < 1e-6 && Math.Abs(e.PositionAt(1).Z - 3) < 1e-6
+                                            && (shape != "plus pocket" || Math.Abs(e.Center().X) < 11 && Math.Abs(e.Center().Y) < 11)).ToList();
+        int told = 0;
+        foreach (var edges in (List<Edge>[])[level, [.. level.Where(e => e.Length > 7)]])
+            foreach (var made in (Result<Part>[])[Ops.Fillet(part, edges, size), Ops.Chamfer(part, edges, size)])
+                if (made.TryGetValue(out var rounded))
+                {
+                    Assert.Empty(TagReferee.Faults([part], rounded, Rounds(3 * size)));
+                    // Without which that would say nothing: another edge's round given a tag as well is seen
+                    var own = part.TagsOf(edges[0])[0];
+                    var others = edges.Skip(1).SelectMany(e => rounded.Tagged(part.TagsOf(e)[0]) is { IsSuccess: true, Value: var on } ? on.Where(s => s.Type == ShapeKind.Face) : [])
+                        .Where(f => !rounded.TagsOf(f).Contains(own)).ToList();
+                    Assert.NotEmpty(TagReferee.Faults([part], rounded.WithTag(own, others[^1]), Rounds(3 * size)));
+                    told += edges.Count(e => rounded.Tagged(part.TagsOf(e)[0]).IsSuccess);
+                }
+        output.WriteLine($"{told} told");
+        Assert.True(told > 0);
+    }
+
+    /// <summary>The middle section of a loft isn't its seam, and its tag isn't on it (review 1).</summary>
+    [Fact]
+    public void A_tag_on_a_lofts_closed_middle_section_is_not_on_its_seam()
+    {
+        Sketch low = new Circle(5), waist = Placement.Translation(0, 0, 10) * new Circle(3), high = Placement.Translation(0, 0, 20) * new Circle(5);
+        waist = waist.WithTag("waist", waist.Edges());
+        var part = Ops.Loft(new List<IShape> { low, waist, high }).Value.Part;
+        // The side is made from all three sections' edges
+        Assert.All(part.Tagged("waist").Value, s => Assert.Equal(ShapeKind.Face, s.Type));
+        Assert.Equal(part.Faces().Count - 2, part.Tagged("waist").Value.Count);
+    }
+
+    /// <summary>A tool standing on a part takes nothing away and gives the part's face none of its tags.</summary>
+    [Fact]
+    public void A_tool_that_only_touches_gives_the_part_no_tag()
+    {
+        Part part = new Box(20, 20, 10), tool = Placement.Translation(0, 0, 8) * new Box(6, 6, 6);
+        part = part.WithTag("top", part.Faces().Where(f => f.Center().Z > 4.9));
+        // A point on an edge of the tool that lies along the part's own goes no more to the part's edge
+        Part flush = Placement.Translation(0, -20, 0) * new Box(20, 20, 10);
+        flush = flush.WithTag("mark", flush.Edges().Single(e => e.Center().Y > -10.1 && e.Center().Z > 4.9), 0.25);
+        Assert.Equal(ModelingDiagnostics.TagNotFound, (part - flush).TaggedPoints("mark").Error!.Code);
+        tool = tool.WithTag("bottom", tool.Faces().Where(f => f.Center().Z < 5.1));
+        Part cut = part - tool;
+        Assert.Equal("top", Assert.Single(cut.TagsOf(cut.TaggedFace("top").Value)));
+        Assert.Equal(ModelingDiagnostics.TagNotFound, cut.Tagged("bottom").Error!.Code);
+        Assert.Contains("was there before", cut.Tagged("bottom").Error!.Message, StringComparison.Ordinal);
+        // The same tool let in makes the pocket's floor, which has its tag
+        Assert.Equal(3, (part - Placement.Translation(0, 0, -2) * tool).TaggedFace("bottom").Value.Center().Z, 9);
+    }
+
+    /// <summary>The sides of a thickened sketch have its edges' tags, one way and both.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_thickened_sketchs_sides_have_its_edges_tags(bool both)
+    {
+        foreach (Sketch bare in (Sketch[])[new Rectangle(10, 6), new SlotOverall(20, 8), new Circle(4), new RectangleRounded(16, 16, 3), new Circle(8) - new Circle(4)])
+        {
+            var sketch = Tagged("s", bare);
+            var part = Ops.Thicken(sketch, 2, new() { BothDirections = both }).Value;
+            Assert.Empty(TagReferee.Faults([sketch], part, Sides(2, moved: both)));
+            Assert.All(sketch.Edges(), e => Assert.Contains(part.Tagged(sketch.TagsOf(e)[0]).Value, s => s.Type == ShapeKind.Face));
+        }
+    }
+
+    /// <summary>Every operation that could be made of random parts, each on objects tagged afresh, or with no tags.</summary>
     internal static IEnumerable<TagStep> Steps(Random r, bool tagged = true)
     {
-        T Named<T>(string prefix, T shape) where T : ModelShape => tagged ? TagCorpusTests.Named(prefix, shape) : shape;
+        T Tagged<T>(string prefix, T shape) where T : ModelShape => tagged ? TagCorpusTests.Tagged(prefix, shape) : shape;
         // An operation that fails, or throws as ToSplines and a draft that leaves nothing do, is no step to judge
         static TagStep? Step<T>(string name, ModelShape[] given, Func<Result<T>> make, TagMoves? moves = null) where T : ModelShape
         {
@@ -196,13 +297,13 @@ public class TagCorpusTests(ITestOutputHelper output)
             }
         }
         var steps = new List<TagStep?>();
-        Part a = Named("a", HistoryPart(r, r.Next(3) > 0)), b = Named("b", HistoryPart(r, false)), c = Named("c", HistoryPart(r, false));
+        Part a = Tagged("a", HistoryPart(r, r.Next(3) > 0)), b = Tagged("b", HistoryPart(r, false)), c = Tagged("c", HistoryPart(r, false));
         steps.Add(Step("join", [a, b], () => a.Add(b)));
-        steps.Add(Step("cut", [a, b], () => a.Subtract(b)));
-        steps.Add(Step("cut by two", [a, b, c], () => a.Subtract(b, c)));
+        steps.Add(Step("cut", [a, b], () => a.Subtract(b), TagMoves.Cut));
+        steps.Add(Step("cut by two", [a, b, c], () => a.Subtract(b, c), TagMoves.Cut));
         steps.Add(Step("intersect", [a, b], () => a.Intersect(b)));
         Part part = Pick(a.Add(b)) ?? a;
-        part = Named("p", Pick(Named("p", part).Subtract(c)) ?? part);
+        part = Tagged("p", Pick(Tagged("p", part).Subtract(c)) ?? part);
         if (r.Next(3) == 0)
             part = Placement.Rotation(z: Angle.FromDegrees(17), x: Angle.FromDegrees(5)) * part;
         ModelShape[] one = [part];
@@ -210,8 +311,8 @@ public class TagCorpusTests(ITestOutputHelper output)
         var edges = part.Edges();
         var some = Enumerable.Range(0, 1 + r.Next(3)).Select(_ => edges[r.Next(edges.Count)]).Distinct().ToList();
         double size = r.Next(2) == 0 ? 0.5 : 1;
-        steps.Add(Step("fillet", one, () => Ops.Fillet(part, some, size), TagMoves.Within(12 * size)));
-        steps.Add(Step("chamfer", one, () => Ops.Chamfer(part, some, size), TagMoves.Within(12 * size)));
+        steps.Add(Step("fillet", one, () => Ops.Fillet(part, some, size), Rounds(12 * size)));
+        steps.Add(Step("chamfer", one, () => Ops.Chamfer(part, some, size), Rounds(12 * size)));
         var planes = part.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).ToList();
         if (planes.Count > 0)
         {
@@ -220,13 +321,13 @@ public class TagCorpusTests(ITestOutputHelper output)
             foreach (double wall in (double[])[-0.4, 0.4])
             {
                 var options = new ModelOffsetOptions { Openings = [open], Join = wall > 0 ? JoinKind.Intersection : JoinKind.Arc };
-                steps.Add(Step($"shell {wall}", one, () => Ops.Offset(part, wall, options), TagMoves.Within(1.5)));
-                steps.Add(Step($"hollow {wall}", one, () => Ops.Hollow(part, wall, options), TagMoves.Within(1.5)));
+                steps.Add(Step($"shell {wall}", one, () => Ops.Offset(part, wall, options), Moved(1.5)));
+                steps.Add(Step($"hollow {wall}", one, () => Ops.Hollow(part, wall, options), Moved(1.5)));
             }
-            steps.Add(Step("offset faces", one, () => Ops.OffsetFaces(part, [open], 0.5), new(Offsets: f => ((Shape)f).IsSame(opened) ? 0.5 : 0, Reach: 3)));
+            steps.Add(Step("offset faces", one, () => Ops.OffsetFaces(part, [open], 0.5), new(Offsets: f => ((Shape)f).IsSame(opened) ? 0.5 : 0, Reach: 3) { Replaces = true }));
             var pull = open.NormalAt();
             if (part.Solids().Count == 1 && planes.FirstOrDefault(f => Math.Abs(f.NormalAt().Dot(pull)) < 1e-9) is { IsDefault: false } side)
-                steps.Add(Step("draft", one, () => Ops.Draft(part, side, Frame3D.At(open.Center(), zDirection: pull), Angle.FromDegrees(3)), TagMoves.Within(4)));
+                steps.Add(Step("draft", one, () => Ops.Draft(part, side, Frame3D.At(open.Center(), zDirection: pull), Angle.FromDegrees(3)), Moved(4)));
             if (r.Next(2) == 0)
                 steps.Add(Step("cut hole", one, () => Ops.CutHole(part, [Placement.FromFrame(Frame3D.At(open.Center(), zDirection: pull))], 0.7)));
         }
@@ -246,36 +347,49 @@ public class TagCorpusTests(ITestOutputHelper output)
         // A join that wasn't cleaned: faces to merge
         if (BooleanOperations.Fuse(a.Shape, b.Shape, new BooleanOptions { Simplify = false }).TryGetValue(out var raw))
         {
-            var joined = Named("j", new Part(raw.Shape));
+            var joined = Tagged("j", new Part(raw.Shape));
             steps.Add(Step("clean", [joined], () => Made(joined.Clean())));
             steps.Add(Step("clean, merging", [joined], () => Made(joined.Clean(mergeTagged: true))));
         }
 
-        Sketch u = Named("u", Flat(r)), v = Named("v", Flat(r));
+        Sketch u = Tagged("u", Flat(r)), v = Tagged("v", Flat(r));
         steps.Add(Step("sketch join", [u, v], () => u.Add(v)));
-        steps.Add(Step("sketch cut", [u, v], () => u.Subtract(v)));
+        steps.Add(Step("sketch cut", [u, v], () => u.Subtract(v), TagMoves.Cut));
         steps.Add(Step("sketch intersect", [u, v], () => u.Intersect(v)));
-        Sketch flat = Named("s", Pick(u.Add(v)) ?? u);
+        Sketch flat = Tagged("s", Pick(u.Add(v)) ?? u);
         ModelShape[] profile = [flat];
         var corners = flat.Vertices();
         steps.Add(Step("sketch fillet", profile, () => Ops.Fillet(flat, [corners[r.Next(corners.Count)]], 0.5), TagMoves.Within(2)));
         steps.Add(Step("sketch chamfer", profile, () => Ops.Chamfer(flat, [corners[r.Next(corners.Count)]], 0.5), TagMoves.Within(2)));
         steps.Add(Step("sketch offset", profile, () => Ops.Offset(flat, 0.5)));
-        steps.Add(Step("extrude", profile, () => Ops.Extrude(flat, 5), TagMoves.Within(5)));
-        steps.Add(Step("extrude, both ways", profile, () => Ops.Extrude(flat, 5, new() { BothDirections = true }), TagMoves.Within(5)));
-        steps.Add(Step("extrude, taper", profile, () => Ops.Extrude(flat, 3, new() { Taper = Angle.FromDegrees(5) }), TagMoves.Within(3.1)));
+        steps.Add(Step("extrude", profile, () => Ops.Extrude(flat, 5), Sides(5)));
+        steps.Add(Step("extrude, both ways", profile, () => Ops.Extrude(flat, 5, new() { BothDirections = true }), Sides(5, moved: true)));
+        steps.Add(Step("extrude, taper", profile, () => Ops.Extrude(flat, 3, new() { Taper = Angle.FromDegrees(5) }), Sides(3.1)));
         Part target = Placement.Translation(z: 12) * new Box(80, 80, 4);
-        steps.Add(Step("extrude, until next", profile, () => Ops.Extrude(flat, Until.Next, target), TagMoves.Within(10)));
-        Sketch away = Named("s", Placement.Translation(40, 0, 0) * flat);
-        steps.Add(Step("revolve a quarter", [away], () => Ops.Revolve(away, Axis3D.YAxis, Angle.FromDegrees(90)), TagMoves.Within(120)));
-        steps.Add(Step("revolve", [away], () => Ops.Revolve(away, Axis3D.YAxis), TagMoves.Within(160)));
+        steps.Add(Step("extrude, until next", profile, () => Ops.Extrude(flat, Until.Next, target), Sides(10)));
+        Sketch away = Tagged("s", Placement.Translation(40, 0, 0) * flat);
+        steps.Add(Step("revolve a quarter", [away], () => Ops.Revolve(away, Axis3D.YAxis, Angle.FromDegrees(90)), Sides(120)));
+        steps.Add(Step("revolve", [away], () => Ops.Revolve(away, Axis3D.YAxis), Sides(160)));
         if (Ops.Sweep(flat, new Line(new Point3D(0, 0, 0), new Point3D(0, 0, 10))).TryGetValue(out var swept))
-            steps.Add(new("sweep", profile, swept.Shape, TagMoves.Within(10)));
-        steps.Add(Step("thicken", profile, () => Ops.Thicken(flat, 2), TagMoves.Within(2)));
-        steps.Add(Step("thicken, both ways", profile, () => Ops.Thicken(flat, 2, new() { BothDirections = true }), TagMoves.Within(2)));
-        Sketch top = Named("t", Placement.Translation(z: 8) * u.Scaled(0.8));
+            steps.Add(new("sweep", profile, swept.Shape, Sides(10)));
+        steps.Add(Step("thicken", profile, () => Ops.Thicken(flat, 2), Sides(2)));
+        steps.Add(Step("thicken, both ways", profile, () => Ops.Thicken(flat, 2, new() { BothDirections = true }), Sides(2, moved: true)));
+        Sketch top = Tagged("t", Placement.Translation(z: 8) * u.Scaled(0.8));
         if (Ops.Loft(new List<IShape> { u, top }).TryGetValue(out var loft))
-            steps.Add(new("loft", [u, top], loft.Part, TagMoves.Within(12)));
+            steps.Add(new("loft", [u, top], loft.Part, Sides(12) with { Alike = true }));
+        // Through three sections: the middle one's edges are inside the sides, or edges of the loft where it is ruled
+        Sketch middle = Tagged("m", Placement.Translation(z: 4) * u.Scaled(0.6));
+        foreach (var how in (LoftInterpolation[])[LoftInterpolation.Smooth, LoftInterpolation.Straight])
+            if (Ops.Loft(new List<IShape> { u, middle, top }, new() { Interpolation = how }).TryGetValue(out var through))
+                steps.Add(new($"loft of three, {how}", [u, middle, top], through.Part, Sides(14) with { Alike = true }));
+        Curve[] lines = [.. new[] { 0.0, 4, 8 }.Select((z, i) => Tagged($"l{i}", (Curve)new Polyline([new(0, 0, z), new(6 + i, 0, z), new(6 + i, 5, z)])))];
+        if (Ops.SurfaceLoft(lines).TryGetValue(out var sheet))
+            steps.Add(new("surface loft of three", lines, sheet.Surface, Sides(14) with { Alike = true }));
+        steps.Add(Step("sweep of three", [u, middle, top], () => Ops.Sweep(new List<IShape> { u, middle, top }, new Line(new Point3D(0, 0, 0), new Point3D(0, 0, 8)), new() { Multisection = true }).Map(s => s.Shape), TagMoves.Within(14) with { Alike = true }));
+        // A tool that only touches the part, standing on its top
+        var floor = Kerf.Measurement.MeasureOperations.Bounds(a.Shape, optimal: false).Value;
+        Part touching = Tagged("q", Placement.Translation(floor.Center.X, floor.Center.Y, floor.Maximum.Z + 2.5) * new Box(5, 5, 5));
+        steps.Add(Step("cut by one that touches", [a, touching], () => a.Subtract(touching), TagMoves.Cut));
         return steps.OfType<TagStep>();
 
         static Result<T> Made<T>(T value) where T : ModelShape => Result<T>.Success(value);

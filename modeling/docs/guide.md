@@ -292,7 +292,7 @@ var hood = SurfaceLoft([lowArc, highArc]);         // two open arcs, one face
 Sketch skin = hood.Value.Surface;
 ```
 
-**Tags and rails on a loft.** `ModelLoftOptions.Tags` names tag sets: each tag on one point of every section (a vertex,
+**Tags and rails on a loft.** `ModelLoftOptions.Tags` lists tags: each on one point of every section (a vertex,
 or a point at a fraction along an edge, as `WithTag` puts it on a sketch or curve), and the loft joins those points
 section to section, as connectors given would, with arc-length pairing between them. A point at a fraction splits the
 loft's faces there, not the section's curves. Give the tagged objects themselves as the sections (a `Curve` or a
@@ -1507,9 +1507,10 @@ of a cylindrical face) fails with `modeling.selector-not-applicable`, naming the
 `Selector.For` searches only by end and inner groups along the axes, by type, by direction and by the smallest or
 largest measure; the other steps are for selections written by hand and kept.
 
-### Tags: naming what a feature needs
+### Tags: marking what a feature needs
 
-A tag is a name you give to vertices, edges or faces, so that a later feature finds them by name, not by where they are.
+A tag is a word you put on vertices, edges or faces, so that a later feature finds them by it, not by where they are.
+Several may have the same tag, and one may have several.
 Tag a constrained sketch's points and curves (section 10), and the curve its solution makes carries them, and
 `FindRegions` carries them on to its faces' edges and vertices:
 
@@ -1534,9 +1535,9 @@ ShapeList<Face> same = lidded.Faces().Tagged("lid");                 // in a sel
 var rim = new Selector(ShapeKind.Edge, [new Selector.Tagged("rim")]);  // Edges().Tagged("rim"), as a selector step
 ```
 
-A tag can also name a point part of the way along an edge, where there is no vertex: `curve.WithTag("drill", edge,
+A tag can also be on a point part of the way along an edge, where there is no vertex: `curve.WithTag("drill", edge,
 0.25)`, or a sketch's point found after solving (section 10). `TaggedPoint(tag)` and `TaggedPoints(tag)` give the
-points a tag names, each a `TaggedPoint` with its position and its vertex, or its edge and the fraction along it;
+points a tag is on, each a `TaggedPoint` with its position and its vertex, or its edge and the fraction along it;
 `FindRegions` carries such a point to the piece of its edge that holds it, and a move with the object. `Tagged`,
 `TaggedVertex` and the rest answer with vertices, edges and faces, so a tag only on such points isn't found by them, and
 their message says to use `TaggedPoints`.
@@ -1580,6 +1581,8 @@ Face side = (Placement.Rotation(z: Angle.FromDegrees(90)) * shell).TaggedFace("s
 ```
 
 - **Split or trimmed,** every piece has the tag. **Merged,** the one face has the tags of all that went into it.
+- **A cut's tool** gives its tags to what it made: a hole's wall, a pocket's floor. A face the part already had gains none,
+  though the tool's face lies on it.
 - **Made from it,** a face has the tag of the edge it comes from, and an edge or face that of its vertex: an
   extrusion's side, a fillet's round. It never goes the other way: a tagged face's tag isn't on its edges. So
   `TaggedEdge("front")` is the sketch's edge and `TaggedFace("front")` the side made from it.
@@ -1598,9 +1601,10 @@ Where a tag can't be followed, Kerf says so and doesn't guess:
 - `modeling.tag-unknown`: the operation doesn't say for certain what became of something with the tag. It is a warning
   on the result, and an error when the tag is asked for, even if some of its pieces are known (they are the error's
   shapes). Tag the result again to go on. So far this is the answer for every tag after `Split`, `Hollow`,
-  `Operations.Scale`, an uneven scale, `ToSplines`, `Project`, `Trace`, an `Offset` without openings and an assembly
-  of tagged parts (its children keep theirs), and for some after `Draft`, `OffsetFaces`, a shell,
-  and a fillet or chamfer that takes an edge beside its own away.
+  `Operations.Scale`, an uneven scale, `ToSplines`, `Project`, `Trace`, an `Offset` without openings, a sweep through
+  several sections, an intersection with a sketch of several faces and an assembly of tagged parts (its children keep
+  theirs), and for some or all after `Draft`, `OffsetFaces`, a shell, a tapered extrusion (all, for a slot), and a fillet
+  or chamfer that takes an edge beside its own away.
 - `modeling.tag-not-found`: no vertex, edge or face here has the tag. The message lists the tags it has, or says which
   step lost it.
 - `modeling.tag-ambiguous`: `TaggedVertex`, `TaggedEdge` or `TaggedFace` of a tag on more than one of that kind; its

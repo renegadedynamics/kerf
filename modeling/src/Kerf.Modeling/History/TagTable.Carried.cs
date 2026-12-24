@@ -21,7 +21,7 @@ internal enum TagTrust
     FacesOnly = 2,
 
     /// <summary>
-    /// The operation keeps this record from the object's history, as it leaves some sub-shapes out: what it names is
+    /// The operation keeps this record from the object's history, as it leaves some sub-shapes out: what it tells of is
     /// carried, and a tag of which any piece is left out isn't told.
     /// </summary>
     Partial = 4,
@@ -41,6 +41,13 @@ internal enum TagTrust
 
     /// <summary>The record is wrong about some of every kind (a solid's offset, until lane HIS's 74003): nothing is told.</summary>
     Nothing = 32,
+
+    /// <summary>
+    /// The operation puts a sub-shape somewhere else (a draft, an offset, a shell's rim, an extrusion or thickening both ways):
+    /// where one is gone, what the record says was generated from it of its own kind is that sub-shape as it is now. Of any
+    /// other operation it isn't: a loft's side edges are generated from the edges of the sections they cross.
+    /// </summary>
+    Replaces = 64,
 }
 
 internal sealed partial class TagTable
@@ -136,7 +143,10 @@ internal sealed partial class TagTable
     /// <param name="step">The operation, as the history names it ("Cut").</param>
     /// <param name="trust">How far the record is believed.</param>
     /// <param name="moved">Where a transformed copy puts a point, for the points along edges; null where nothing is moved.</param>
-    internal static TagTable Carried(IReadOnlyList<Source> sources, Shape result, ModelHistory? record, string step, TagTrust trust, Transform3D? moved = null)
+    /// <param name="cut">What a cut was made in, tagged or not: a tag of the tools goes to nothing it already had (decision
+    /// 77007). Null for any other operation.</param>
+    internal static TagTable Carried(IReadOnlyList<Source> sources, Shape result, ModelHistory? record, string step, TagTrust trust, Transform3D? moved = null,
+                                     IReadOnlyList<Shape>? cut = null)
     {
         var there = new Remains(result);
         var placed = new SortedDictionary<string, (HashSet<Shape> Had, ImmutableArray<Shape>.Builder On)>(StringComparer.Ordinal);
@@ -148,7 +158,8 @@ internal sealed partial class TagTable
         var fates = new Dictionary<Shape, (List<Shape> Images, bool Told)>(ShapeComparer.Same);
         HashSet<Shape>? runs = null;
         // Whether a tag may be called lost on the record's word
-        bool believed = (trust & ~TagTrust.Runs) == TagTrust.Sure;
+        bool believed = (trust & ~(TagTrust.Runs | TagTrust.Replaces)) is TagTrust.Sure;
+        var had = new Dictionary<ShapeKind, HashSet<Shape>>();
         foreach (var (here, source, main) in sources)
         {
             notes.AddRange(source.Notes);
@@ -163,10 +174,16 @@ internal sealed partial class TagTable
                 bool any = false;
                 var gone = new List<Shape>();
                 var untold = new List<Shape>();
+                var theirs = new List<Shape>();
                 foreach (var key in source.Placed.TryGetValue(tag, out var keys) ? keys : [])
                 {
                     var sub = stale ? key : source.HereOf(here, key);
                     var (images, told) = stale ? ([], false) : Fate(sub);
+                    if (!main && AllHad(ref images) && told)
+                    {
+                        theirs.Add(sub);
+                        continue;
+                    }
                     if (images.Count > 0)
                     {
                         any = true;
@@ -185,13 +202,18 @@ internal sealed partial class TagTable
                 {
                     var mark = stale ? key : source.HereOf(here, key);
                     var (images, told) = stale ? ([], false) : Fate(mark.Edge);
+                    if (!main && AllHad(ref images) && told)
+                    {
+                        theirs.Add(mark.Edge);
+                        continue;
+                    }
                     if (Holding(mark, images) is { } held)
                     {
                         any = true;
-                        if (!marks.TryGetValue(tag, out var had))
-                            marks[tag] = had = [];
-                        if (!had.Any(m => m.Edge.IsSame(held.Edge) && m.Fraction == held.Fraction))
-                            had.Add(held);
+                        if (!marks.TryGetValue(tag, out var on))
+                            marks[tag] = on = [];
+                        if (!on.Any(m => m.Edge.IsSame(held.Edge) && m.Fraction == held.Fraction))
+                            on.Add(held);
                     }
                     else if (!told || !believed || there.Any(ShapeKind.Edge, e => Remains.IsOn(e, mark.Point)))
                         untold.Add(mark.Edge);
@@ -210,6 +232,8 @@ internal sealed partial class TagTable
                     if (main)
                         notes.Add(new Note(tag, step, true, [.. gone]));
                 }
+                else if (!any && theirs.Count > 0)
+                    lost.TryAdd(tag, $"{Of(step)} made nothing with {What([.. theirs])} it was on: what lies there was there before");
             }
         }
         // On something of the result, a tag isn't lost, though what one object gave had it is; one partly unknown says so
@@ -218,6 +242,30 @@ internal sealed partial class TagTable
             lost.Where(l => !placed.ContainsKey(l.Key) && !marks.ContainsKey(l.Key) && !unknown.ContainsKey(l.Key)).ToImmutableSortedDictionary(StringComparer.Ordinal),
             null, marks.ToImmutableSortedDictionary(m => m.Key, m => m.Value.ToImmutableArray(), StringComparer.Ordinal),
             unknown.ToImmutableSortedDictionary(StringComparer.Ordinal), HeardOf(sources.Select(s => s.Table)), notes.ToImmutable());
+
+        // Of a tool's, leaves only what the tool made; whether there was something and none of it is
+        bool AllHad(ref List<Shape> images)
+        {
+            if (cut is null || images.Count == 0)
+                return false;
+            images = [.. images.Where(i => !Had(i))];
+            return images.Count == 0;
+        }
+
+        // Whether what a cut was made in already had a sub-shape of the result, whole or not
+        bool Had(Shape image)
+        {
+            if (!had.TryGetValue(image.Type, out var all))
+            {
+                had[image.Type] = all = new(ShapeComparer.Same);
+                foreach (var sub in cut!.SelectMany(c => TopoUtil.Unique(c, image.Type)))
+                {
+                    all.Add(sub);
+                    all.UnionWith(record!.Modified(sub));
+                }
+            }
+            return all.Contains(image);
+        }
 
         (List<Shape> Images, bool Told) Fate(Shape sub)
         {
@@ -258,7 +306,7 @@ internal sealed partial class TagTable
             if (gone && sub.Type == ShapeKind.Edge && trust.HasFlag(TagTrust.Runs) && (runs ??= Mixed(sources.Select(s => s.Here), record, there)).Contains(sub))
                 return ([], false);
             var made = record.Generated(sub).Where(there.Holds).ToList();
-            if (gone && told)
+            if (gone && told && trust.HasFlag(TagTrust.Replaces))
                 foreach (var one in made.Where(m => m.Type == sub.Type))
                     Add(one);
             foreach (var one in made.Where(m => m.Type != ShapeKind.Solid && Rank(m) > Rank(sub)))
@@ -360,16 +408,16 @@ internal sealed partial class TagTable
         {
             var tags = group.Select(n => n.Tag).Distinct(StringComparer.Ordinal).ToList();
             var on = group.SelectMany(n => n.On).Distinct(ShapeComparer.Same).ToImmutableArray();
-            string named = $"{What(on)} tagged {Quoted(tags)}";
+            string tagged = $"{What(on)} tagged {Quoted(tags)}";
             yield return Diagnostic.Warning(group.Key.IsLost ? ModelingDiagnostics.TagLost : ModelingDiagnostics.TagUnknown,
-                    group.Key.IsLost ? $"{Of(group.Key.Step)} left nothing of {named}."
-                    : $"{Of(group.Key.Step)} doesn't say for certain what became of {named}, so {(tags.Count == 1 ? "it" : "they")} can't be found on the result. "
-                      + "Tag what it made again to find it by name.")
+                    group.Key.IsLost ? $"{Of(group.Key.Step)} left nothing of {tagged}."
+                    : $"{Of(group.Key.Step)} doesn't say for certain what became of {tagged}, so {(tags.Count == 1 ? "it" : "they")} can't be found on the result. "
+                      + "Tag it again on what was made, to find it there.")
                 .WithIds(tags).WithShapes(on);
         }
     }
 
-    // At most ten by name: the ids have them all
+    // At most ten in the words: the ids have them all
     private static string Quoted(List<string> tags)
     {
         const int most = 10;
@@ -452,7 +500,7 @@ internal sealed partial class TagTable
             try
             {
                 foreach (var (piece, at) in all)
-                    if ((box.IsEmpty || at.IsEmpty || !box.Disjoint(at)) && !images.Any(i => i.IsSame(piece)) && LieTogether(piece, gone))
+                    if ((box.IsEmpty || at.IsEmpty || !box.Disjoint(at)) && !images.Any(i => i.IsSame(piece)) && LieTogether(piece, at, gone, box))
                         return true;
                 return false;
             }
@@ -472,13 +520,13 @@ internal sealed partial class TagTable
         /// five points inside one on the other; two faces with a fifth of up to fourteen points inside one on the other, not
         /// all in a line, as those of a plane on a cylinder's side are. Either may be a piece of the other.
         /// </summary>
-        private static bool LieTogether(Shape left, Shape gone)
+        private static bool LieTogether(Shape left, BoundingBox leftBox, Shape gone, BoundingBox goneBox)
         {
             if (left.Type == ShapeKind.Vertex)
                 return ((Vertex)left).Point.DistanceTo(((Vertex)gone).Point) <= Math.Max(Tolerance, ((Vertex)left).Tolerance);
             if (left.Type == ShapeKind.Edge && (((Edge)left).IsDegenerate || ((Edge)gone).IsDegenerate))
                 return false;
-            return Lies(left, gone) || Lies(gone, left);
+            return Lies(left, gone, goneBox) || Lies(gone, left, leftBox);
         }
 
         /// <summary>How far a point is from a shape, by the kernel's measure, so that one it can't prove the least is no warning of
@@ -491,19 +539,21 @@ internal sealed partial class TagTable
             ? new BoundingBox(((Vertex)shape).Point, ((Vertex)shape).Point).Enlarged(((Vertex)shape).Tolerance)
             : Kerf.Measurement.MeasureOperations.Bounds(shape, optimal: false).TryGetValue(out var box) ? box : default;
 
-        private static bool Lies(Shape piece, Shape on)
+        // The box is of what the points are measured to, or empty where it isn't known: a point outside it needn't be measured
+        private static bool Lies(Shape piece, Shape on, BoundingBox box)
         {
+            bool Near(Point3D p, double reach) => (box.IsEmpty || box.Enlarged(reach).Contains(p)) && !(Away(on, p) > reach);
             double within = Tolerance;
             if (piece.Type == ShapeKind.Edge)
             {
                 within = Math.Max(within, Math.Max(((Edge)piece).Tolerance, ((Edge)on).Tolerance));
-                return ((ReadOnlySpan<double>)[0.13, 0.31, 0.5, 0.71, 0.89]).ToArray().Count(t => !(Away(on, ReferencePoints.Walk.PointOf((Edge)piece, t)) > within)) >= 2;
+                return ((ReadOnlySpan<double>)[0.13, 0.31, 0.5, 0.71, 0.89]).ToArray().Count(t => Near(ReferencePoints.Walk.PointOf((Edge)piece, t), within)) >= 2;
             }
             var points = Inside((Face)piece);
             // Too thin to find a point in: not known, so doubted
             if (points.Count == 0)
                 return true;
-            var hit = points.Where(p => !(Away(on, p) > within)).ToList();
+            var hit = points.Where(p => Near(p, within)).ToList();
             if (hit.Count < Math.Max(1, (points.Count + 4) / 5))
                 return false;
             if (hit.Count < 3)

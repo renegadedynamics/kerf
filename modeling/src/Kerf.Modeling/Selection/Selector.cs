@@ -586,7 +586,7 @@ public sealed class Selector : IEquatable<Selector>
     /// <item>the nearest or furthest from the origin (<see cref="ShapeKey.Distance"/>), 12.</item>
     /// </list>
     /// <para>Where <paramref name="shape"/> is an object and one of its tags is on exactly the picks, <c>Tagged</c> of it
-    /// comes first, at no cost: a tag is what the model's maker named, and stays as the model changes (decision 3403).</para>
+    /// comes first, at no cost: a tag is what the model's maker marked, and stays as the model changes (decision 3403).</para>
     /// <para>So two end groups (8) come before one inner group (10 at least), and a selector of end groups and filters
     /// within three steps before one by distance (16), which moving the part changes. A selector holding a simpler one
     /// already given (a filter that changes nothing for the pick's sake) is left out. Each selector is applied to the

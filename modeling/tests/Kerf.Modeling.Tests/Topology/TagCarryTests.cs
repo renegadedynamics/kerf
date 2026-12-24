@@ -43,7 +43,7 @@ public class TagCarryTests
             .WithTag("corner", outline.Vertices().OrderBy(v => v.Point.X + v.Point.Y).First());
         Part body = Extrude(outline, 5).Value;
         Assert.Equal(-3, body.TaggedFace("front").Value.Center().Y, 9);
-        // The edge itself is still there, and only it: a face's name goes to no edge, and the copy at the top has none
+        // The edge itself is still there, and only it: a face's tag goes to no edge, and the copy at the top has none
         Assert.Equal(0, body.TaggedEdge("front").Value.Center().Z, 9);
         var upright = body.TaggedEdge("corner").Value;
         Assert.Equal(2.5, upright.Center().Z, 9);
@@ -70,7 +70,7 @@ public class TagCarryTests
     }
 
     [Fact]
-    public void Two_flush_tops_joined_are_one_face_with_both_names()
+    public void Two_flush_tops_joined_are_one_face_with_both_tags()
     {
         Part left = Block.WithTag("left", TopOf(Block));
         Part right = Placement.Translation(20, 0, 0) * Block.WithTag("right", TopOf(Block));
@@ -82,26 +82,26 @@ public class TagCarryTests
     }
 
     [Fact]
-    public void A_shells_outer_wall_keeps_its_name_through_a_turn_and_its_inner_one_has_none()
+    public void A_shells_outer_wall_keeps_its_tag_through_a_turn_and_its_inner_one_has_none()
     {
         var side = Block.Faces().OrderBy(f => f.Center().X).Last();
-        var named = Lidded.WithTag("side", side);
-        var shell = Offset(named, -1, new ModelOffsetOptions { Openings = [TopOf(Block)] }).Value;
+        var walled = Lidded.WithTag("side", side);
+        var shell = Offset(walled, -1, new ModelOffsetOptions { Openings = [TopOf(Block)] }).Value;
         Part turned = Placement.Rotation(z: Angle.FromDegrees(90)) * shell;
         Assert.Equal(10, turned.TaggedFace("side").Value.Center().Y, 6);
         // The rim is what is left of the lid
         Assert.Equal(400 - 18 * 18, turned.TaggedFace("lid").Value.Area, 6);
         // Hollow's record is milestone 2's: until then it says it can't tell, in a warning and when asked
-        var hollow = Hollow(named, -1, new ModelOffsetOptions { Openings = [TopOf(Block)] }).Value;
+        var hollow = Hollow(walled, -1, new ModelOffsetOptions { Openings = [TopOf(Block)] }).Value;
         var warning = Assert.Single(TagWarnings(hollow));
         Assert.Equal(ModelingDiagnostics.TagUnknown, warning.Code);
         Assert.Equal<string>(["lid", "side"], warning.Ids);
         Assert.Equal(ModelingDiagnostics.TagUnknown, Error(hollow.TaggedFace("side")).Code);
     }
 
-    /// <summary>The rim of a shell grown outwards keeps the opened face's name (the owner's ruling, 24 December 2026).</summary>
+    /// <summary>The rim of a shell grown outwards keeps the opened face's tag (the owner's ruling, 24 December 2026).</summary>
     [Fact]
-    public void An_outward_shells_rim_has_the_opened_faces_name()
+    public void An_outward_shells_rim_has_the_opened_faces_tag()
     {
         var shell = Offset(Lidded, 1, new ModelOffsetOptions { Openings = [TopOf(Block)], Join = JoinKind.Intersection }).Value;
         Assert.Equal(22 * 22 - 400, shell.TaggedFace("lid").Value.Area, 6);
@@ -110,19 +110,19 @@ public class TagCarryTests
     // ---- the rest of the rules ----
 
     [Fact]
-    public void Every_piece_of_a_face_or_edge_cut_in_two_has_its_name()
+    public void Every_piece_of_a_face_or_edge_cut_in_two_has_its_tag()
     {
         var edge = Block.Edges().Where(e => e.Center().Z > 4.9 && e.Center().Y > 9).Single();
         Part slotted = Lidded.WithTag("back", edge) - Placement.Translation(0, 0, 5) * new Box(2, 40, 4);
         Assert.Equal(2, slotted.Tagged("lid").Value.Count);
         Assert.Equal(2, slotted.Tagged("back").Value.Count);
         Assert.Equal(ModelingDiagnostics.TagAmbiguous, Error(slotted.TaggedEdge("back")).Code);
-        // The slot's own edges, cut from the lid, haven't its name
+        // The slot's own edges, cut from the lid, haven't its tag
         Assert.All(slotted.Edges(), e => Assert.DoesNotContain("lid", slotted.TagsOf(e)));
     }
 
     [Fact]
-    public void An_extrusion_both_ways_puts_the_profiles_name_on_both_ends()
+    public void An_extrusion_both_ways_puts_the_profiles_tag_on_both_ends()
     {
         Sketch outline = new Rectangle(10, 6);
         var body = Extrude(outline.WithTag("base", outline.Faces()[0]), 5, new() { BothDirections = true }).Value;
@@ -140,9 +140,9 @@ public class TagCarryTests
         Assert.Equal(GeometryKind.Cylinder, ring.TaggedFace("outer").Value.GeometryKind);
     }
 
-    /// <summary>A tool's names come with it, and those it loses are no warning: asking still says where they went.</summary>
+    /// <summary>A tool's tags come with it, and those it loses are no warning: asking still says where they went.</summary>
     [Fact]
-    public void A_tools_names_come_with_it_and_only_the_first_shapes_losses_are_warned_of()
+    public void A_tools_tags_come_with_it_and_only_the_first_shapes_losses_are_warned_of()
     {
         Part pin = new Cylinder(3, 30);
         pin = pin.WithTag("bore", pin.Faces().Single(f => f.GeometryKind == GeometryKind.Cylinder)).WithTag("tip", TopOf(pin));
@@ -155,9 +155,9 @@ public class TagCarryTests
         Assert.Empty(TagWarnings(common).SelectMany(w => w.Ids).Except(["lid"]));
     }
 
-    /// <summary>One name on two objects joined is on both their faces; lost from one of them, it is on the other's.</summary>
+    /// <summary>One tag on two objects joined is on both their faces; lost from one of them, it is on the other's.</summary>
     [Fact]
-    public void One_name_from_two_objects_is_on_what_is_left_of_either()
+    public void One_tag_from_two_objects_is_on_what_is_left_of_either()
     {
         Part apart = Placement.Translation(40, 0, 0) * Lidded;
         Assert.Equal(2, (Lidded + apart).Tagged("lid").Value.Count);
@@ -175,7 +175,7 @@ public class TagCarryTests
     }
 
     [Fact]
-    public void A_pattern_of_one_tagged_part_has_the_name_on_every_copy()
+    public void A_pattern_of_one_tagged_part_has_the_tag_on_every_copy()
     {
         Part row = Lidded.Add(Enumerable.Range(1, 3).Select(i => Placement.Translation(30 * i, 0, 0) * Lidded).ToArray()).Value;
         Assert.Equal([0.0, 30, 60, 90], row.Tagged("lid").Value.Select(f => Math.Round(((Face)f).Center().X, 6)).Order());
@@ -211,7 +211,7 @@ public class TagCarryTests
     }
 
     [Fact]
-    public void An_operation_that_changes_nothing_keeps_every_name_without_a_word()
+    public void An_operation_that_changes_nothing_keeps_every_tag_without_a_word()
     {
         Part same = Lidded - Placement.Translation(100, 0, 0) * new Box(1, 1, 1);
         Assert.True(TopOf(same).IsSame(same.TaggedFace("lid").Value));
@@ -219,7 +219,7 @@ public class TagCarryTests
     }
 
     [Fact]
-    public void Names_on_what_a_loft_is_led_by_and_on_an_extrusions_target_are_no_warning()
+    public void Tags_on_what_a_loft_is_led_by_and_on_an_extrusions_target_are_no_warning()
     {
         Sketch outline = new Rectangle(10, 6);
         var body = Extrude(outline.WithTag("front", outline.Edges()[0]), Until.Next, Placement.Translation(0, 0, 20) * Lidded).Value;

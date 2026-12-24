@@ -958,7 +958,7 @@ public static class ModelingDiagnostics
     public static DiagnosticCode TagUnknown { get; } = new("modeling.tag-unknown");
 
     /// <summary>
-    /// A tag that must name one vertex, edge or face names two or more (<see cref="ModelShape.TaggedVertex(string)"/> and its
+    /// A tag that must be on one vertex, edge or face is on two or more (<see cref="ModelShape.TaggedVertex(string)"/> and its
     /// kin): they are the diagnostic's shapes, the tag its first id, and their number its <c>matches</c> value:
     /// <c>modeling.tag-ambiguous</c>.
     /// </summary>

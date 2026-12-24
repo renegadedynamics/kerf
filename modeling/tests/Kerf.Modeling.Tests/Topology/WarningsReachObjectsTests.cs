@@ -42,7 +42,7 @@ public class WarningsReachObjectsTests(ITestOutputHelper output)
     {
         var own = OwnOf(member, given);
         // Tagged as the one given is (TagCoverageTests)
-        return given.Tags.IsEmpty || !own.Tags.IsEmpty ? own : TagCorpusTests.Named("own", own);
+        return given.Tags.IsEmpty || !own.Tags.IsEmpty ? own : TagCorpusTests.Tagged("own", own);
     }
 
     private static ModelShape OwnOf(MethodInfo member, ModelShape given) => (member.Name, given) switch

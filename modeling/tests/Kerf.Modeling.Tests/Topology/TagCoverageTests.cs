@@ -11,7 +11,7 @@ using Outcome = WarningsReachObjectsTests.Outcome;
 /// can't tell, and never drops one in silence. Each is called with stand-in arguments (<see cref="WarningsReachObjectsTests"/>'
 /// sweep) on objects with a tag on each vertex, edge and face, and what it does is listed in
 /// <c>Reference/Tags/tag-operations.tsv</c>. A new member not listed fails, as does one whose row no longer holds:
-/// KERF_TAG_LEDGER names a file to write the rows found to.
+/// KERF_TAG_LEDGER gives a file to write the rows found to.
 /// </summary>
 public class TagCoverageTests(ITestOutputHelper output)
 {
@@ -38,8 +38,8 @@ public class TagCoverageTests(ITestOutputHelper output)
     private static Dictionary<string, Func<ModelShape>> Own()
     {
         static Point3D P(double x, double y, double z = 0) => new(x, y, z);
-        static T Tagged<T>(T shape) where T : ModelShape => TagCorpusTests.Named("own", shape);
-        static Curve Segment(Point3D a, Point3D b, string name = "own") => TagCorpusTests.Named(name, (Curve)new Line(a, b));
+        static T Tagged<T>(T shape) where T : ModelShape => TagCorpusTests.Tagged("own", shape);
+        static Curve Segment(Point3D a, Point3D b, string prefix = "own") => TagCorpusTests.Tagged(prefix, (Curve)new Line(a, b));
         Part box = Tagged((Part)new Box(10, 10, 10));
         Sketch sheet = Tagged((Sketch)new Rectangle(4, 4));
         Curve bent = Tagged((Curve)new Polyline([P(0, 0), P(10, 0), P(10, 10)]));
@@ -96,7 +96,7 @@ public class TagCoverageTests(ITestOutputHelper output)
     {
         foreach (var tag in made.Tags.Concat(made.WarningHistory.All().SelectMany(w => w.Ids)).Distinct())
             yield return (tag, made.Tagged(tag).Error?.Code is { } code && code == ModelingDiagnostics.TagUnknown ? code : null);
-        // One face or edge, asked for by name, whatever the object says it has
+        // One face or edge, asked for by its tag, whatever the object says it has
         foreach (var tag in (string[])["own-F0", "own-E0", "a0-E0"])
             if (made.Tagged(tag).Error is { } error && error.Code == ModelingDiagnostics.TagUnknown)
                 yield return (tag, error.Code);
@@ -104,9 +104,9 @@ public class TagCoverageTests(ITestOutputHelper output)
 
     private static ModelShape[] Inputs() =>
     [
-        TagCorpusTests.Named("part", (Part)new Box(10, 10, 10)),
-        TagCorpusTests.Named("sketch", (Sketch)new Rectangle(10, 6)),
-        TagCorpusTests.Named("curve", (Curve)new Line(new Point3D(0, 0, 0), new Point3D(10, 0, 0))),
+        TagCorpusTests.Tagged("part", (Part)new Box(10, 10, 10)),
+        TagCorpusTests.Tagged("sketch", (Sketch)new Rectangle(10, 6)),
+        TagCorpusTests.Tagged("curve", (Curve)new Line(new Point3D(0, 0, 0), new Point3D(10, 0, 0))),
     ];
 
     [Fact]

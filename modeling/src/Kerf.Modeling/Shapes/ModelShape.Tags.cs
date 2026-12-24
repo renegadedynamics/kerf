@@ -11,7 +11,7 @@ public abstract partial class ModelShape
     /// The tags on this object's own vertices, edges and faces, in ordinal order: those put on it
     /// (<see cref="ModelShapeOperations.WithTag{T}(T, string, IEnumerable{IShape})"/>), those its sketch's points and curves
     /// carried into <see cref="Operations.FindRegions(IShape, Frame3D?)"/>, and those of the objects it was made from that are
-    /// on something of it still (<see cref="Tagged(string)"/>). A tag names geometry for other features to find; unlike
+    /// on something of it still (<see cref="Tagged(string)"/>). A tag marks geometry for other features to find; unlike
     /// <see cref="Label"/>, the object's own name, it is on sub-shapes and may repeat.
     /// </summary>
     public ImmutableSortedSet<string> Tags =>
@@ -75,7 +75,7 @@ public abstract partial class ModelShape
             return Result<T>.Success(found[0].As<T>());
         string kinds = Kinds(kind);
         return Result<T>.Failure(Diagnostic.Error(ModelingDiagnostics.TagAmbiguous,
-                $"The tag \"{tag}\" must name one {Kind(kind)} of this {GetType().Name}, and names {found.Count.ToString(CultureInfo.InvariantCulture)} {kinds}.")
+                $"The tag \"{tag}\" must be on one {Kind(kind)} of this {GetType().Name}, and is on {found.Count.ToString(CultureInfo.InvariantCulture)} {kinds}.")
             .WithIds(tag).WithValue("matches", found.Count).WithShapes(found));
     }
 
@@ -130,7 +130,7 @@ public abstract partial class ModelShape
             error = Diagnostic.Error(ModelingDiagnostics.TagUnknown,
                 $"The tag \"{tag}\" can't be found for certain on this {GetType().Name}: {notTold}. "
                 + (known.Count > 0 ? $"What is known to have it is this diagnostic's {known.Count.ToString(CultureInfo.InvariantCulture)} {(known.Count == 1 ? "shape" : "shapes")}. " : "")
-                + "Tag this one again to find it by name.").WithIds(tag).WithShapes(known);
+                + "Tag this one again to find it.").WithIds(tag).WithShapes(known);
             return false;
         }
         // On points along edges only (decision 3416): no sub-shape carries it, and TaggedPoints finds them
@@ -233,7 +233,7 @@ public abstract partial class ModelShape
         if (points.Length == 1)
             return Result<TaggedPoint>.Success(points[0]);
         return Result<TaggedPoint>.Failure(Diagnostic.Error(ModelingDiagnostics.TagAmbiguous,
-                $"The tag \"{tag}\" must name one point of this {GetType().Name}, and names {points.Length.ToString(CultureInfo.InvariantCulture)}.")
+                $"The tag \"{tag}\" must be on one point of this {GetType().Name}, and is on {points.Length.ToString(CultureInfo.InvariantCulture)}.")
             .WithIds(tag).WithValue("matches", points.Length));
     }
 
@@ -291,7 +291,7 @@ public abstract partial class ModelShape
     internal ModelShape WithoutTagCore(string tag)
     {
         TagTable.Checked(tag, nameof(tag));
-        if (TagsHere is not { } tags || !tags.Names.Contains(tag, StringComparer.Ordinal))
+        if (TagsHere is not { } tags || !tags.All.Contains(tag, StringComparer.Ordinal))
             return this;
         // Noted as removed, so that asking for it says so
         var copy = (ModelShape)MemberwiseClone();
@@ -317,7 +317,7 @@ public abstract partial class ModelShape
         if (TagsHere is not { } tags || tags.Placed.IsEmpty && tags.Marks.IsEmpty)
             return [];
         // Each sub-shape's tags, as one text: tags hold no space
-        var named = new Dictionary<Shape, string>(ShapeComparer.Same);
+        var tagged = new Dictionary<Shape, string>(ShapeComparer.Same);
         var kept = new HashSet<Shape>(ShapeComparer.Same);
         var list = ImmutableArray.CreateBuilder<Shape>();
         void Keep(Shape shape)
@@ -329,27 +329,27 @@ public abstract partial class ModelShape
             foreach (var key in keys)
             {
                 var sub = tags.HereOf(_shape, key);
-                named[sub] = named.TryGetValue(sub, out var had) ? $"{had} {tag}" : tag;
+                tagged[sub] = tagged.TryGetValue(sub, out var had) ? $"{had} {tag}" : tag;
                 if (sub.Type != ShapeKind.Face)
                     Keep(sub);
             }
         // A mark's edge mustn't go; it may join the next, which then holds the point
         foreach (var mark in tags.Marks.Values.SelectMany(m => m))
             Keep(tags.HereOf(_shape, mark).Edge);
-        string NameOf(Shape sub) => named.TryGetValue(sub, out var name) ? name : "";
-        bool faces = named.Keys.Any(k => k.Type == ShapeKind.Face), edges = named.Keys.Any(k => k.Type == ShapeKind.Edge);
+        string TagsAt(Shape sub) => tagged.TryGetValue(sub, out var all) ? all : "";
+        bool faces = tagged.Keys.Any(k => k.Type == ShapeKind.Face), edges = tagged.Keys.Any(k => k.Type == ShapeKind.Edge);
         if (!faces && !edges)
             return list.ToImmutable();
         var graph = Kerf.Topology.ShapeGraph.Of(_shape);
         if (faces)
             foreach (var edge in graph.OfType(ShapeKind.Edge))
-                if (graph.Ancestors(edge, ShapeKind.Face).Select(NameOf).Distinct(StringComparer.Ordinal).Count() > 1)
+                if (graph.Ancestors(edge, ShapeKind.Face).Select(TagsAt).Distinct(StringComparer.Ordinal).Count() > 1)
                     Keep(edge);
         if (edges)
             foreach (var vertex in graph.OfType(ShapeKind.Vertex))
             {
                 var at = graph.Ancestors(vertex, ShapeKind.Edge).Distinct(ShapeComparer.Same).Where(e => !((Edge)e).IsDegenerate).ToList();
-                if (at.Any(a => at.Any(b => NameOf(a) != NameOf(b) && RunOn((Edge)a, (Edge)b, ((Vertex)vertex).Point))))
+                if (at.Any(a => at.Any(b => TagsAt(a) != TagsAt(b) && RunOn((Edge)a, (Edge)b, ((Vertex)vertex).Point))))
                     Keep(vertex);
             }
         return list.ToImmutable();
@@ -381,14 +381,19 @@ public abstract partial class ModelShape
             if (input._tags is { IsBare: false } tags)
                 (tagged ??= []).Add(new(input._shape, tags, !log.IsTool(input)));
         if (tagged is not null)
-            _tags = Carried(tagged, _shape, record, step, trust, moved);
+        {
+            // A tool's tag goes only to what the tool made (decision 77007)
+            List<Shape>? cut = step == "Cut" && tagged.Any(t => !t.Main) ? [.. log.Inputs.Where(i => !log.IsTool(i)).Select(i => i._shape)] : null;
+            _tags = Carried(tagged, _shape, record, step, trust, moved, cut);
+        }
     }
 
     // TagTable.Carried, quietly: what looking at the result says of its own measuring is no warning of the operation's
-    private static TagTable Carried(List<TagTable.Source> tagged, Shape result, ModelHistory? record, string step, TagTrust trust, Transform3D? moved)
+    private static TagTable Carried(List<TagTable.Source> tagged, Shape result, ModelHistory? record, string step, TagTrust trust, Transform3D? moved,
+                                    List<Shape>? cut = null)
     {
         using var quiet = WarningLog.Trying();
-        return TagTable.Carried(tagged, result, record, step, trust, moved);
+        return TagTable.Carried(tagged, result, record, step, trust, moved, cut);
     }
 
     /// <summary>Nothing, as what the step <paramref name="step"/> made of the objects its log was given: their tags are lost.</summary>

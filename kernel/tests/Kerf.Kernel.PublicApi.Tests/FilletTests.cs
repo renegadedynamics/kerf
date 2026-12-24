@@ -31,6 +31,27 @@ public class FilletTests
         Assert.Equal(7, varying.Shape.AllFaces().Length);
     }
 
+    /// <summary>Two edges in one line have their rounds on one cylinder, and their chamfers on one plane: each has its own
+    /// faces, not the other's (decision 77006).</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Edges_in_one_line_each_generate_their_own_face_alone(bool chamfer)
+    {
+        Solid along = Solid.Box(24, 6, 6).Value;
+        Solid bar = Solid.Box(6, 24, 6).Value;
+        Shape across = bar.AsShape().Moved(Placement.Translation(9, -9, 0));
+        Shape plus = BooleanOperations.Fuse(along, across).Value.Shape;
+        Edge[] top = [.. plus.AllEdges().Where(e => e.AllVertices().All(v => Math.Abs(v.Point.Z - 6) < 1e-9))];
+        Assert.Equal(12, top.Length);
+        ShapeWithHistory<Shape> made = chamfer ? FilletOperations.Chamfer(plus, top, 1).Value : FilletOperations.Fillet(plus, top, 1).Value;
+        foreach (Edge edge in top)
+        {
+            Shape face = Assert.Single(made.History.Generated(edge), s => s.Type == ShapeKind.Face);
+            Assert.True(MeasureOperations.Distance(face, edge).Value.Value < 1, "the face is another edge's");
+        }
+    }
+
     [Fact]
     public void A_fillet_too_large_fails_and_names_its_edges()
     {

@@ -52,7 +52,7 @@ public static partial class Operations
         var newSolid = parentSolids[0].Draft(faceList, neutralPlane, Angle.FromDegrees(angle));
 
         // Phase 5: in builder mode the drafted solid replaces the builder's part
-        return (Part)new Part([newSolid]).MadeBy(ModelHistory.Of([newSolid]), CreditRule.Carry, "Draft", trust: TagTrust.Moves);
+        return (Part)new Part([newSolid]).MadeBy(ModelHistory.Of([newSolid]), CreditRule.Carry, "Draft", trust: TagTrust.Moves | TagTrust.Replaces);
     }
 
     /// <inheritdoc cref="Draft(IShape, IEnumerable{Face}, Frame3D, Angle)"/>
@@ -278,7 +278,7 @@ public static partial class Operations
         ModelHistory? partial = null;
         if (taper != 0 && record is not null && !record.KeepsAllOf(faces.Select(f => (Shape)f), TopoUtil.MakeCompound(newSolids), everyPiece: true))
             (record, partial) = (null, record);
-        return (Part)new Part(new ShapeList<Shape>(newSolids).Solids()).MadeBy(record, CreditRule.ConsumeAll, "Extrude", partial: partial);
+        return (Part)new Part(new ShapeList<Shape>(newSolids).Solids()).MadeBy(record, CreditRule.ConsumeAll, "Extrude", trust: TagTrust.Replaces, partial: partial);
     }
 
     // ---- project_workplane ----
@@ -530,9 +530,14 @@ public static partial class Operations
             if (normalOverride is { } up)
                 QuietChecks.ThickenSide(face, up);
             foreach (var sign in both ? new[] { 1, -1 } : [1])
-                newSolids.Add(double.IsFinite(amount) && amount != 0
-                    ? Failures.Doing(() => "thicken", () => SolidExtensions.ThickenCore(face, amount, faceNormal * sign, tolerance))
-                    : throw new LayerArgumentOutOfRangeException(nameof(amount), amount, "A thickness must be a non-zero number."));
+            {
+                if (!double.IsFinite(amount) || amount == 0)
+                    throw new LayerArgumentOutOfRangeException(nameof(amount), amount, "A thickness must be a non-zero number.");
+                var slab = Failures.Doing(() => "thicken", () => SolidExtensions.ThickenCore(face, amount, faceNormal * sign, tolerance));
+                // The walls, which the kernel's record says nothing of, told from what it does say (decision 2759), before a fuse
+                // or a clean-up takes away the edges they are told by (decision 77008)
+                newSolids.Add(slab.History is { } kernels ? slab.MadeBy(kernels.NamingWalls([face], slab)) : slab);
+            }
         }
         // Each face is thickened by itself, so where two meet at a corner it is left as the slabs leave it: said (decision 3669)
         if (faces.Count > 1)
@@ -553,9 +558,7 @@ public static partial class Operations
         ModelHistory? partial = null;
         if (record is not null && !record.KeepsAllOf(faces.Select(f => (Shape)f), TopoUtil.MakeCompound(newSolids), everyPiece: true))
             (record, partial) = (null, record);
-        // The walls, which the kernel's record names nowhere, named from what it does name (decision 2759)
-        record = record?.NamingWalls(faces, TopoUtil.MakeCompound(newSolids));
         // Everything thickened is the thickening's own, whatever its record says: the faces are consumed
-        return (Part)new Part(newSolids).MadeBy(record, CreditRule.ConsumeAll, "Thicken", trust: partial is null ? TagTrust.Sure : TagTrust.NotVertices, partial: partial);
+        return (Part)new Part(newSolids).MadeBy(record, CreditRule.ConsumeAll, "Thicken", trust: partial is null ? TagTrust.Replaces : TagTrust.Replaces | TagTrust.NotVertices, partial: partial);
     }
 }

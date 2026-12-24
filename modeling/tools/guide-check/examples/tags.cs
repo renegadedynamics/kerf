@@ -1,6 +1,6 @@
 #:package Kerf.Sketching@0.12.0
 #:property PublishAot=false
-// The guide's "Tags: naming what a feature needs" (0.12.0): a sketch's tags through ToCurve and FindRegions, tags given
+// The guide's "Tags: marking what a feature needs" (0.12.0): a sketch's tags through ToCurve and FindRegions, tags given
 // to a part, found by Tagged and by a selector, and the three refusals
 using Kerf;
 using Kerf.Geometry;

@@ -59,7 +59,7 @@ internal sealed partial class TagTable
     /// <summary>Why the object has no tags, where that is worth saying; null otherwise.</summary>
     internal string? UntaggedWhy { get; }
 
-    /// <summary>Whether the table names no tag: it can't refuse or give one, only say <see cref="UntaggedWhy"/>.</summary>
+    /// <summary>Whether the table holds no tag: it can't refuse or give one, only say <see cref="UntaggedWhy"/>.</summary>
     internal bool IsBare => Placed.IsEmpty && Lost.IsEmpty && Marks.IsEmpty && Unknown.IsEmpty;
 
     /// <summary>The shape the table was made on: its keys are its sub-shapes, where they were in it.</summary>
@@ -77,8 +77,8 @@ internal sealed partial class TagTable
     /// </summary>
     internal ImmutableSortedDictionary<string, string> Unknown { get; }
 
-    /// <summary>Every tag the table names, on something, lost or unknown, each once.</summary>
-    internal IEnumerable<string> Names => Placed.Keys.Concat(Marks.Keys).Concat(Lost.Keys).Concat(Unknown.Keys).Distinct(StringComparer.Ordinal);
+    /// <summary>Every tag the table holds, on something, lost or unknown, each once.</summary>
+    internal IEnumerable<string> All => Placed.Keys.Concat(Marks.Keys).Concat(Lost.Keys).Concat(Unknown.Keys).Distinct(StringComparer.Ordinal);
 
     /// <summary>Whether the table answers for an object holding <paramref name="shape"/>: its root, or a placement of it.</summary>
     internal bool AnswersFor(Shape shape) => !shape.IsDefault && !Root.IsDefault && shape.SharesGeometryWith(Root);

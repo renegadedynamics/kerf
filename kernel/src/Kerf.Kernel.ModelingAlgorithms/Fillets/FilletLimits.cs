@@ -673,6 +673,7 @@ internal static partial class FilletLimits
 
         // The new faces, and the edges they came from; the Boolean knows the rest
         history.Merge(coded);
+        var sources = new Dictionary<Shape, List<Shape>>(ShapeHasher.Instance);
         foreach ((Shape source, Func<Face, bool> isNew) in made)
         {
             Face[] faces = [.. solid.AllFaces().Where(isNew)];
@@ -682,13 +683,54 @@ internal static partial class FilletLimits
             }
             foreach (Face face in faces)
             {
+                (sources.TryGetValue(face, out List<Shape>? of) ? of : sources[face] = []).Add(source);
+            }
+        }
+        foreach ((Shape face, List<Shape> of) in sources)
+        {
+            foreach (Shape source in Beside(ShapeCasts.Face(face), of))
+            {
                 history.AddGenerated(source, face);
             }
+        }
+        foreach ((Shape source, _) in made)
+        {
             history.Remove(source);
         }
         // Checked valid above: the operation needn't check it again, as the coding of its edges doesn't change that
         Shape built = solid;
         return new EngineOutcome(true, () => built, history, Valid: true);
+    }
+
+    // Which of the sources a new face is on the surface of made it: edges in one line, or on one circle, have rounds on one
+    // surface, so the surface alone gives each the other's too (decision 77006). Those the face is beside, as near to a point of
+    // the edge as to any point of them all: a round is the same way off its own edge everywhere
+    private static IEnumerable<Shape> Beside(Face face, List<Shape> sources)
+    {
+        if (sources.Count < 2 || sources.Any(static s => s.Type != ShapeKind.Edge))
+        {
+            return sources;
+        }
+        double[] off = [.. sources.Select(s => Off(face, ShapeCasts.Edge(s)))];
+        double least = off.Min();
+        return double.IsFinite(least) ? sources.Where((_, i) => off[i] <= least + Math.Max(Tolerance, 1e-3 * least)) : sources;
+
+        static double Off(Face face, Edge edge)
+        {
+            var curve = new EdgeCurveAdaptor(edge);
+            double first = curve.FirstParameter(), last = curve.LastParameter();
+            const int points = 16;
+            double least = double.PositiveInfinity;
+            for (int i = 0; i < points; i++)
+            {
+                Point3D p = curve.Value(first + (i + 0.5) / points * (last - first));
+                if (Kerf.Measurement.MeasureOperations.Distance(face, new MakeVertex(p).Vertex()).TryGetValue(out var d))
+                {
+                    least = Math.Min(least, d.Value);
+                }
+            }
+            return least;
+        }
     }
 
     /// <summary>The faces an answer kept from the shape as they were, those the shape lost, and those the answer added.</summary>
