@@ -284,6 +284,240 @@ public class OutlinePlacementTests
         Assert.Equal(ModelingDiagnostics.NotMeasurable, Assert.Throws<ModelingException>(() => edge.Trim(0, crossing)).Error.Code);
     }
 
+    private static void Refused(Action act) =>
+        Assert.Equal(ModelingDiagnostics.NotMeasurable, Assert.Throws<ModelingException>(act).Error.Code);
+
+    [Fact]
+    public void A_point_beside_the_start_of_the_seams_own_circle_is_on_both_passes()
+    {
+        // The projection onto a circle gives its parameter 0 for a point up to 1e-7 or so from it
+        foreach (var (face, x) in new[] { (new Sphere(20).Faces().Single(), 20.0), (new Torus(30, 20).Faces().Single(), 50.0) })
+            foreach (var wire in new[] { face.OuterWire().Value, (Wire)face.OuterWire().Value.Reversed() })
+                foreach (double z in new[] { 1e-9, 3e-9, 1e-8, 5e-8, 9e-8, 1.1e-7, 3e-7, 1e-6, 1e-3 })
+                    foreach (double side in new[] { 1, -1 })
+                    {
+                        var point = new Point3D(x - z * z / 40, 0, side * z);
+                        Refused(() => wire.TangentAt(point));
+                        Refused(() => wire.Trim(0, point));
+                        double at = wire.ParameterAtPoint(point);
+                        Assert.True(at < 0.5, $"{face.GeometryKind} at {point.Z}: {at}");
+                        Assert.True((wire.PositionAt(at) - point).Magnitude < 1.01e-6);
+                    }
+    }
+
+    [Fact]
+    public void A_crossing_is_refused_as_rounded_too()
+    {
+        var random = new Random(3);
+        double U() => 10 * random.NextDouble();
+        int crossings = 0;
+        for (int k = 0; k < 40; k++)
+        {
+            double a = 2 + U() / 3;
+            var loop = Edge.FromCurve(new BezierCurve3D([new(-4, 0, 0), new(4 + a, 8 + U() / 10, 0), new(-4 - a, 8, 0), new(4, U() / 10, 0)])).Value;
+            var bow = new Polyline(new Point3D(0, 0, 0), new Point3D(10 + U(), 10 + U(), 0), new Point3D(10 + U(), 0, 0), new Point3D(0, 10 + U(), 0)).SingleWire();
+            foreach (var (curve, found) in new (IShape1D, List<Point3D>)[]
+                     { (loop, loop.FindIntersections().ToList()), (bow, bow.Edges()[0].FindIntersections(bow.Edges()[2]).ToList()) })
+            {
+                if (found.Count != 1)
+                    continue;
+                crossings++;
+                var crossing = found[0];
+                foreach (int digits in new[] { 15, 9, 8, 7, 6 })
+                {
+                    var point = new Point3D(Math.Round(crossing.X, digits), Math.Round(crossing.Y, digits), 0);
+                    Refused(() => curve.TangentAt(point));
+                    double at = curve.ParameterAtPoint(point);
+                    Assert.True((curve.PositionAt(at) - point).Magnitude <= 1.01e-6);
+                    // The first of the two, whichever way it runs
+                    IShape1D back = curve is Edge edge ? (Edge)edge.Reversed() : (Wire)((Wire)curve).Reversed();
+                    Assert.True(back.ParameterAtPoint(point) < 1 - at - 0.01, $"{k}, {digits} digits: {at}");
+                }
+            }
+        }
+        Assert.True(crossings > 60, $"{crossings}");
+    }
+
+    [Fact]
+    public void A_corner_and_a_point_beside_it_are_one_place()
+    {
+        foreach (double degrees in new[] { 8, 20, 45, 90, 135, 175, 180 })
+        {
+            double turn = degrees * Math.PI / 180;
+            Point3D start = new(7, 0, 0), corner = new(0, 0, 0), end = new(9 * Math.Cos(turn), 9 * Math.Sin(turn), 0);
+            var open = Wire.FromEdges([Edge.Line(start, corner).Value, Edge.Line(corner, end).Value]).Value;
+            var closed = Wire.FromEdges([Edge.Line(corner, end).Value, Edge.Line(end, new Point3D(-3, -20, 0)).Value,
+                                         Edge.Line(new Point3D(-3, -20, 0), start).Value, Edge.Line(start, corner).Value]).Value;
+            Vector3D before = (corner - start).Normalized(), after = (end - corner).Normalized();
+            // At the corner: the earlier edge; at a closed wire's start, its first
+            Check.AlmostEqual(before, open.TangentAt(corner), 12);
+            Check.AlmostEqual(after, closed.TangentAt(corner), 12);
+            Assert.Equal(7.0 / 16, open.ParameterAtPoint(corner), 1e-12);
+            Assert.Equal(0, closed.ParameterAtPoint(corner));
+            foreach (double beside in new[] { 1e-8, 1e-7, 5e-7, 9e-7, 3e-6, 1e-5 })
+            {
+                // Beside it: the edge the point is on
+                Point3D back = corner - before * beside, on = corner + after * beside;
+                foreach (var wire in new[] { open, closed })
+                {
+                    Check.AlmostEqual(before, wire.TangentAt(back), 12);
+                    Check.AlmostEqual(after, wire.TangentAt(on), 12);
+                }
+                // (a point within the tolerance of a vertex may be given as the vertex)
+                Assert.Equal((7 - beside) / 16, open.ParameterAtPoint(back), 1.1e-6);
+                Assert.Equal((7 - beside), open.Trim(0, back).Length, 1.1e-6);
+                Assert.Equal(9 - beside, open.Trim(on, 1).Length, 1.1e-6);
+            }
+        }
+    }
+
+    [Fact]
+    public void Beside_a_cones_tip_the_seams_two_passes_are_apart()
+    {
+        // The seam turns back on itself at the tip: no corner, though it is as near
+        var wire = new Cone(3, 0, 4).Faces().Single(f => f.GeometryKind == GeometryKind.Cone).OuterWire().Value;
+        var tip = new Point3D(0, 0, 2);
+        var seam = wire.Edges().First(e => e.GeometryKind == GeometryKind.Line);
+        var down = ((seam.StartPoint() - tip).Magnitude > 1 ? seam.StartPoint() : seam.EndPoint()) - tip;
+        foreach (double from in new[] { 3e-6, 1e-5, 1e-3 })
+        {
+            var point = tip + down.Normalized() * from;
+            Refused(() => wire.TangentAt(point));
+            Assert.True((wire.PositionAt(wire.ParameterAtPoint(point)) - point).Magnitude < 1e-7);
+        }
+    }
+
+    [Fact]
+    public void A_wire_that_closes_within_the_tolerance_starts_at_one_place()
+    {
+        foreach (double gap in new[] { 0, 1e-8, 3e-7, 6e-7 })
+        {
+            Point3D start = new(0, 0, 0);
+            var wire = Wire.FromEdges([Edge.Line(start, new Point3D(5, 0, 0)).Value, Edge.Line(new Point3D(5, 0, 0), new Point3D(5, 5, 0)).Value,
+                                       Edge.Line(new Point3D(5, 5, 0), new Point3D(gap, gap, 0)).Value]).Value;
+            Check.AlmostEqual(new Vector3D(1, 0, 0), wire.TangentAt(start), 12);
+            Assert.Equal(0.5 * wire.Length, wire.Trim(start, 0.5).Length, 1e-9);
+        }
+    }
+
+    [Fact]
+    public void A_closed_curves_start_is_one_place()
+    {
+        foreach (double r in new[] { 0.01, 1, 40 })
+        {
+            var circle = Edge.Circle(new Circle3D(Frame3D.XY, r)).Value;
+            foreach (var edge in new[] { circle, (Edge)circle.Reversed() })
+            {
+                var wire = Wire.FromEdges([edge]).Value;
+                foreach (double beside in new[] { 0, 1e-8, 5e-7, -5e-7, 9e-7, -9e-7 })
+                {
+                    var point = new Point3D(r * Math.Cos(beside / r), r * Math.Sin(beside / r), 0);
+                    var along = new Vector3D(-point.Y / r, point.X / r, 0) * (edge.IsForward ? 1 : -1);
+                    foreach (IShape1D curve in new IShape1D[] { edge, wire })
+                        Assert.True((curve.TangentAt(point) - along).Magnitude < 2e-6 / r, $"{r}, {beside}");
+                }
+                // Its start is its end: 0 on a wire, on an edge 1 or 0 by the way it runs
+                Assert.Equal(0, wire.ParameterAtPoint(new Point3D(r, 0, 0)));
+                Assert.Equal(edge.IsForward ? 1 : 0, edge.ParameterAtPoint(new Point3D(r, 0, 0)));
+            }
+            // A line up to it: the circle's two ends run the same way there
+            var tail = Wire.FromEdges([circle, Edge.Line(new Point3D(r, 0, 0), new Point3D(r, 5 * r, 0)).Value]).Value;
+            Check.AlmostEqual(new Vector3D(0, 1, 0), tail.TangentAt(new Point3D(r, 0, 0)), 6);
+        }
+    }
+
+    [Fact]
+    public void A_line_and_a_loop_are_walked_end_to_end_either_way()
+    {
+        var circle = Edge.Circle(new Circle3D(Frame3D.XY, 5)).Value;
+        var inner = Edge.Circle(new Circle3D(Frame3D.At(new Point3D(2, 0, 0)), 3)).Value;
+        Point3D at = new(5, 0, 0), b = new(9, 4, 0), c = new(9, -4, 0);
+        var into = Edge.Line(new Point3D(15, 0, 0), at).Value;
+        var away = Edge.Line(at, new Point3D(5, 0, 12)).Value;
+        Edge[] triangle = [Edge.Line(at, b).Value, Edge.Line(b, c).Value, Edge.Line(c, at).Value];
+        foreach (var edges in new Edge[][]
+        {
+            [into, circle], [into, (Edge)circle.Reversed()], [circle, away], [into, circle, away], [into, .. triangle], [.. triangle, away],
+            [into, .. triangle, away], [into, circle, inner], [into, circle, inner, away], [into, circle, .. triangle, away], [circle, inner, .. triangle],
+        })
+        {
+            var made = Wire.FromEdges(edges).Value;
+            // Put together in any order too
+            var random = new Random(edges.Length);
+            var wires = new List<Wire> { made };
+            for (int k = 0; k < 8; k++)
+                wires.Add(Wire.Create(made.Edges().OrderBy(_ => random.Next())));
+            foreach (var one in wires)
+                foreach (var wire in new[] { one, (Wire)one.Reversed() })
+                {
+                    var walk = new Reference(wire);
+                    Assert.Equal(edges.Length, walk.Count);
+                    for (int i = 0; i < walk.Count; i++)
+                    {
+                        if (i > 0)
+                            Check.AlmostEqual(walk.At(i - 1, 1).Point, walk.At(i, 0).Point, 9);
+                        Check.AlmostEqual(walk.At(i, 0.3).Point, wire.AsCurve().Evaluate(i + 0.3), 9);
+                        var frame = wire.PlacementAt(walk.Before(i) + 0.3 * walk.LengthOf(i), PositionMode.Length).Frame;
+                        Check.AlmostEqual(walk.At(i, 0.3).Point, frame.Origin, 7);
+                        Check.AlmostEqual(walk.At(i, 0.3).Tangent, frame.ZDirection.ToVector(), 7);
+                    }
+                }
+            // Reversed, it runs back the way it came
+            var (there, back) = (new Reference(made), new Reference((Wire)made.Reversed()));
+            if (!made.IsClosed)
+                for (int i = 0; i < there.Count; i++)
+                    Check.AlmostEqual(there.At(i, 0.3).Point, back.At(there.Count - 1 - i, 0.7).Point, 9);
+        }
+    }
+
+    [Fact]
+    public void A_sweep_along_a_path_that_starts_with_a_reversed_circle_is_that_of_its_forward_twin()
+    {
+        // The same path twice: a circle reversed, and one made the other way round and forward
+        var reversed = (Edge)Edge.Circle(new Circle3D(Frame3D.XY, 5)).Value.Reversed();
+        var twin = Edge.Circle(new Circle3D(Frame3D.At(Point3D.Origin, zDirection: new Direction3D(0, 0, -1), xDirection: new Direction3D(1, 0, 0)), 5)).Value;
+        static Wire Path(params Edge[] edges) => Wire.FromEdges(edges).Value;
+        void SameSweep(Wire path, Wire other, double radius, double turned, SweepOptions options, double? volume)
+        {
+            double a = turned * Math.PI / 180;
+            var frame = Frame3D.At(new Point3D(5, 0, 0), zDirection: new Direction3D(0, -1, 0), xDirection: new Direction3D(Math.Cos(a), 0, Math.Sin(a)));
+            var profile = Path(Edge.Circle(new Circle3D(frame, radius)).Value);
+            var (one, two) = (Sweeps.Sweep(profile, path, options), Sweeps.Sweep(profile, other, options));
+            string where = $"{path.Edges().Count()} edges, {radius} turned {turned}, {options.Frame}, {options.MoveProfileToPath}";
+            Assert.True(one.IsSuccess == two.IsSuccess, $"{where}: {one.Error?.Message} {two.Error?.Message}");
+            if (one.IsSuccess)
+                Assert.Equal(two.Value.Shape.Volume, one.Value.Shape.Volume, 1e-6 * two.Value.Shape.Volume);
+            else
+                Assert.Equal(two.Error!.Code, one.Error!.Code);
+            if (volume is { } known)
+                Assert.Equal(known, one.Value.Shape.Volume, 1e-5 * known);
+        }
+        // Alone, a ring
+        foreach (var frame in new[] { SweepFrame.MinimalTwist, SweepFrame.Frenet, SweepFrame.CorrectedFrenet, SweepFrame.Discrete })
+            SameSweep(Path(reversed), Path(twin), 0.3, 0, new SweepOptions { Frame = frame, MakeSolid = true }, 2 * Math.PI * Math.PI * 5 * 0.09);
+        // With an edge after it, the path comes back to where it began, and most tubes along it are refused for running into
+        // themselves: the same ones both ways
+        foreach (var to in new[] { new Point3D(5, -12, 0), new Point3D(15, 0, 0), new Point3D(12, 0, 9) })
+        {
+            var line = Edge.Line(new Point3D(5, 0, 0), to).Value;
+            var (path, other) = (Path(reversed, line), Path(twin, line));
+            var (frames, others) = (Sweeps.PathFrames(path).Value, Sweeps.PathFrames(other).Value);
+            Assert.Equal(2, frames.Edges.Length);
+            for (int i = 0; i < 2; i++)
+            {
+                Assert.Equal(others.Edges[i].Length, frames.Edges[i].Length);
+                foreach (var (a, b) in others.Edges[i].Zip(frames.Edges[i]))
+                {
+                    Check.AlmostEqual(a.Point, b.Point, 9);
+                    Check.AlmostEqual(a.Tangent, b.Tangent, 9);
+                }
+            }
+            foreach (double turned in new[] { 0, 45, 90, 180, 270 })
+                foreach (bool move in new[] { false, true })
+                    SameSweep(path, other, 0.3, turned, new SweepOptions { Transition = TransitionMode.RoundCorner, MakeSolid = true, MoveProfileToPath = move }, null);
+        }
+    }
+
     [Fact]
     public void A_cones_tip_is_on_the_seam_not_across_it()
     {

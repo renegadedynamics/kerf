@@ -163,7 +163,7 @@ public static partial class EdgeExtensions
                     throw Failures.Expected(DiagnosticCode.NotConverged, "The point couldn't be projected onto the edge's curve.", shapes: self);
                 projected = feet[0].Parameter;
                 // Where the edge crosses itself, the first place as it runs (decision 73002)
-                if (feet.Length > 1 && feet[1].Distance <= feet[0].Distance + CurvePlaces.Hair
+                if (feet.Length > 1 && feet[1].Distance <= Constants.Tolerance
                     && CurvePlaces.Several([self], self.IsClosed, point) is { } places)
                     return normalize ? places[0].Position : self.ParameterAt(places[0].Position);
             }

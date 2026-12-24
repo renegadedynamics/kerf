@@ -184,10 +184,19 @@ public static partial class Shape1DExtensions
             var (edges, closed) = self.Walked();
             if (CurvePlaces.Several(edges, closed, point, out int nearest) is { } places)
             {
-                var found = places.Select(p => of(edges[p.Edge].OcctParamAt(p.Share))).ToList();
-                if (found.Any(v => !((v - found[0]).Magnitude <= Constants.Tolerance * found[0].Magnitude)))
+                var found = places.Select(p =>
+                {
+                    var edge = edges[p.Edge];
+                    var there = of(edge.OcctParamAt(p.Share));
+                    // How much it turns within the tolerance the point is taken in, so a circle's two ends agree at its start
+                    double beside = 2 * Constants.Tolerance / edge.Length;
+                    var near = of(edge.OcctParamAt(Math.Clamp(p.Share < 0.5 ? p.Share + beside : p.Share - beside, 0, 1)));
+                    return (There: there, Turn: (near - there).Magnitude);
+                }).ToList();
+                var (first, turn) = found[0];
+                if (found.Any(v => !((v.There - first).Magnitude <= Constants.Tolerance * first.Magnitude + turn + v.Turn)))
                     throw CurvePlaces.Ambiguous(self.AsShape(), point, places, what);
-                return found[0];
+                return first;
             }
             // A curve of several pieces, or an empty one
             if (!self.AsShape().TryAs<Wire>(out _) && !self.AsShape().TryAs<Edge>(out _))
@@ -204,7 +213,8 @@ public static partial class Shape1DExtensions
         /// <remarks>
         /// A position is one place. A point can be passed twice: on the seam of a face that closes on itself (a cylinder's side,
         /// a cone's, a torus), which the face's outline runs along both ways, or where a curve crosses itself. The tangent is
-        /// given where every pass has the same, and refused where they differ. At a corner, which is one place, a point gives
+        /// given where every pass within <see cref="Constants.Tolerance"/> of the point has the same, and refused where they
+        /// differ. At a corner, which is one place, a point gives
         /// the tangent of the earlier of the two edges (at a closed wire's start, of its first; on a <see cref="Curve"/> of
         /// several pieces, of the later), while a position gives that of the later.
         /// </remarks>

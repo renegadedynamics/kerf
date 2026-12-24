@@ -980,7 +980,8 @@ foreach (CurveJoin join in joined.Joins().Value)
   is between them. A point more than 1e-6 off the curve fails with `modeling.point-not-on-curve`, saying how far.
   `edge.ParameterAtPoint(point)` is the other way round: the same arc-length fraction. The outline of a cylinder's,
   cone's or torus' side runs along its seam twice, and a curve can cross itself: `ParameterAtPoint` gives the first place
-  there, and `Between`, `Trim` and `TangentAt` given such a point fail with `modeling.not-measurable`: give the position.
+  there, and `Between`, `Trim` and `TangentAt` given a point within 1e-6 of both passes fail with
+  `modeling.not-measurable`: give the position.
 - **On a face** (`OnFace(face, u, v)`) takes u and v as fractions of the face's parameter box, not of its area or of
   any length; the point is then checked inside the trimmed face (a hole, or a disc's corner of its box, is outside),
   else `modeling.point-outside-face`.

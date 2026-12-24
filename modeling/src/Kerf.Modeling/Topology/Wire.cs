@@ -136,15 +136,14 @@ public static partial class WireExtensions
             if (self.IsEmpty)
                 throw new InvalidOperationException("Can't find point on empty wire");
             var vertex = Vertex.VertexAt(point);
-            var separation = self.DistanceTo(point);
-            if (!TopologyUtils.IsCloseB(separation, 0, absTol: Constants.Tolerance))
-                throw new LayerArgumentException($"point ({point.Describe()}) is {separation} from wire");
-            var distance = MeasureOperations.Distance(vertex, self);
-            if (!distance.TryKeep(out var extrema) || extrema.Solutions.IsEmpty)
+            var extrema = Failures.Get(MeasureOperations.Distance(vertex, self), () => "distance");
+            if (!TopologyUtils.IsCloseB(extrema.Value, 0, absTol: Constants.Tolerance))
+                throw new LayerArgumentException($"point ({point.Describe()}) is {extrema.Value} from wire");
+            if (extrema.Solutions.IsEmpty)
                 throw new LayerArgumentException("point is not on Wire");
 
             var ordered = self.OrderedEdges().ValueOrFailure();
-            if (self.MayPassTwice(ordered, extrema) && CurvePlaces.Several(ordered, self.IsClosed, point, self.EdgesAt(extrema).Contains) is { } places)
+            if (CurvePlaces.Several(ordered, self.IsClosed, point, extrema) is { } places)
                 return normalize ? places[0].Position : self.ParameterAt(places[0].Position);
 
             Edge closestEdge;
@@ -194,36 +193,6 @@ public static partial class WireExtensions
                 distanceAlongWire = 0;
             var normalized = distanceAlongWire / length;
             return normalize ? normalized : self.ParameterAt(normalized);
-        }
-
-        /// <summary>The edges at the nearest places to a point (each once, whichever way it runs).</summary>
-        private HashSet<Edge> EdgesAt(DistanceResult distance)
-        {
-            var near = new HashSet<Edge>(EqualityComparer<Edge>.Create((a, b) => a.IsSame(b), e => ShapeComparer.Same.GetHashCode(e)));
-            foreach (var solution in distance.Solutions)
-            {
-                if (solution.FeatureKindB == ClosestFeatureKind.Edge)
-                    near.Add((Edge)solution.FeatureB);
-                else if (solution.FeatureKindB == ClosestFeatureKind.Vertex)
-                    foreach (var edge in ShapeGraph.Of(self).Ancestors(solution.FeatureB, ShapeKind.Edge))
-                        near.Add((Edge)edge);
-            }
-            return near;
-        }
-
-        /// <summary>
-        /// Whether the wire may pass the nearest place to a point more than once: there are several, or it is on an edge the wire
-        /// runs along twice or that can cross itself, or at a vertex more than two ends of edges meet at.
-        /// </summary>
-        private bool MayPassTwice(IReadOnlyList<Edge> ordered, DistanceResult distance)
-        {
-            if (distance.Solutions.Length > 1)
-                return true;
-            var on = distance.Solutions[0];
-            if (on.FeatureKindB == ClosestFeatureKind.Edge)
-                return CurvePlaces.MayPassTwice((Edge)on.FeatureB) || ordered.Count(e => e.IsSame(on.FeatureB)) > 1;
-            return on.FeatureKindB == ClosestFeatureKind.Vertex
-                   && ordered.Where(e => !e.IsDegenerate).Sum(e => (e.FirstVertex.IsSame(on.FeatureB) ? 1 : 0) + (e.LastVertex.IsSame(on.FeatureB) ? 1 : 0)) > 2;
         }
 
         internal (EdgeCurve Curve, double Param, bool Forward) OcctParamAtOfWire(double position, PositionMode mode = PositionMode.Parameter)

@@ -1,4 +1,6 @@
 using System.Globalization;
+using Kerf.Construction;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling;
 
@@ -15,105 +17,196 @@ internal readonly record struct CurvePlace(int Edge, double Share, double Positi
 /// </summary>
 internal static class CurvePlaces
 {
-    // The curve passes a point as near as its nearest place to within this: what a length along a curve is found to
-    internal const double Hair = 1e-9;
+    // Two places as near the point as each other: what a length along a curve is found to
+    private const double Hair = 1e-9;
 
     /// <summary>
-    /// The places along the edges, which run one after another as given, in order: each by the first edge there (a corner's
-    /// earlier edge; a closed curve's start, by its first). Degenerate edges have no length and no direction, and are passed
-    /// over.
+    /// Whether two places next to each other along the curve, a way apart, are one: the curve stays by the point between them,
+    /// or turns a corner there. A point beside a corner is within the tolerance of both its sides, up to 1e-6 / sin(angle) from
+    /// it. Where the sides are at less than about 6° to each other (0.05 is the tangent of half of it) they are two passes, as
+    /// they are at 0° by the tip of a cone, which the seam goes up to and comes back from.
+    /// </summary>
+    private static bool IsOnePlace(double way, Point3D a, Point3D b) =>
+        way <= 2 * Constants.Tolerance || (way <= 20 * Constants.Tolerance && a.DistanceTo(b) >= 0.05 * way);
+
+    internal static IReadOnlyList<CurvePlace>? Several(IReadOnlyList<Edge> edges, bool closed, Point3D point, DistanceResult? measured = null) =>
+        Several(edges, closed, point, out _, measured);
+
+    /// <summary>
+    /// The places along the edges, which run one after another as given, in order. Each is a run of the curve that passes the
+    /// point within <see cref="Constants.Tolerance"/>, which is how near a point must be to be taken as on the curve, and is
+    /// given by its nearest part (a corner's earlier edge, where they are as near). Degenerate edges have no length and no
+    /// direction, and are passed over.
     /// </summary>
     /// <param name="edges">The edges, each the way it runs along the curve.</param>
     /// <param name="closed">Whether the last edge ends where the first starts.</param>
     /// <param name="point">The point.</param>
-    /// <param name="among">The edges to look at, if it is known that no other is near the point.</param>
-    /// <returns>The places; or null where there is one, on the nearest edge (the first of those as near), which is then asked
-    /// for its own parameter at the point.</returns>
-    internal static IReadOnlyList<CurvePlace>? Several(IReadOnlyList<Edge> edges, bool closed, Point3D point, Func<Edge, bool>? among = null) =>
-        Several(edges, closed, point, out _, among);
-
-    /// <summary>As the other form, saying which edge is nearest (the first of those as near; -1 where all are degenerate).</summary>
-    internal static IReadOnlyList<CurvePlace>? Several(IReadOnlyList<Edge> edges, bool closed, Point3D point, out int nearestEdge, Func<Edge, bool>? among = null)
+    /// <param name="nearestEdge">The nearest edge (the first of those as near; -1 where all are degenerate).</param>
+    /// <param name="measured">The distance from the point to the wire of the edges, where it is known: an edge it is reached on
+    /// isn't measured again.</param>
+    /// <returns>The places; or null where there is one, on the nearest edge, which is then asked for its own parameter at the
+    /// point, and where the point isn't on the curve, which it then says.</returns>
+    internal static IReadOnlyList<CurvePlace>? Several(IReadOnlyList<Edge> edges, bool closed, Point3D point, out int nearestEdge, DistanceResult? measured = null)
     {
         nearestEdge = -1;
-        var distances = new double[edges.Count];
-        double nearest = double.PositiveInfinity;
-        for (int i = 0; i < edges.Count; i++)
+        double within = Constants.Tolerance + 1e-14 * point.ToVector().Magnitude;
+        // By edge, the parameters its distance to the point is reached at
+        var near = new List<(int Edge, IReadOnlyList<double> At)>();
+        if (edges.Count == 1 && !edges[0].IsDegenerate)
         {
-            distances[i] = edges[i].IsDegenerate || (among is not null && !among(edges[i])) ? double.PositiveInfinity : edges[i].DistanceTo(point);
-            if (distances[i] < nearest)
-                (nearest, nearestEdge) = (distances[i], i);
+            nearestEdge = 0;
+            if (!MayPassTwice(edges[0]))
+                return null;
+            near.Add((0, []));
         }
-        // Off the curve the asker says so
-        if (!(nearest <= Constants.Tolerance))
-            return null;
-        double within = nearest + Hair + 1e-14 * point.ToVector().Magnitude;
-        var near = Enumerable.Range(0, edges.Count).Where(i => distances[i] <= within).ToList();
-        if (near.Count == 1 && !MayPassTwice(edges[near[0]]))
+        else
+        {
+            double nearest = measured?.Value ?? double.PositiveInfinity;
+            var vertex = Vertex.VertexAt(point);
+            // From the edge that may be nearest on, so that most are never measured
+            var bounds = edges.Select(e => e.IsDegenerate ? double.PositiveInfinity : AtLeast(e, point)).ToArray();
+            foreach (int i in Enumerable.Range(0, edges.Count).OrderBy(i => bounds[i]))
+            {
+                if (bounds[i] > Math.Max(nearest, within) || double.IsPositiveInfinity(bounds[i]))
+                    break;
+                List<double> at = [.. measured?.Solutions.Where(s => s.FeatureKindB == ClosestFeatureKind.Edge && s.FeatureB.IsSame(edges[i])).Select(s => s.ParametersB.X) ?? []];
+                double least = at.Count > 0 ? measured!.Value : 0;
+                if (at.Count == 0)
+                {
+                    var distance = Failures.Get(MeasureOperations.Distance(edges[i], vertex), () => "distance");
+                    least = distance.Value;
+                    at.AddRange(distance.Solutions.Select(s => s.FeatureKindA == ClosestFeatureKind.Edge ? s.ParametersA.X : NearerEnd(edges[i], point)));
+                }
+                if (least < nearest || nearestEdge < 0 || (least == nearest && i < nearestEdge))
+                    (nearest, nearestEdge) = (least, i);
+                if (least <= within)
+                    near.Add((i, at));
+            }
+            near.Sort((a, b) => a.Edge.CompareTo(b.Edge));
+            if (near.Count == 0 || (near.Count == 1 && !MayPassTwice(edges[near[0].Edge])))
+                return null;
+        }
+
+        var parameters = near.Select(n => Parameters(edges[n.Edge], point, within, n.At)).ToList();
+        if (near.Count == 1 && AreTogether(edges[near[0].Edge], point, parameters[0]))
             return null;
 
         var lengths = edges.Select(e => e.IsDegenerate ? 0.0 : e.Length).ToList();
         double total = lengths.Sum(), before = 0;
-        var found = new List<(double At, int Edge, double Share)>();
+        var found = new List<(double At, int Edge, double Share, Point3D Place)>();
         for (int i = 0, next = 0; next < near.Count; before += lengths[i++])
         {
-            if (i != near[next])
+            if (i != near[next].Edge)
                 continue;
+            foreach (var (share, place) in Shares(edges[i], parameters[next]))
+                found.Add((before + share * lengths[i], i, share, place));
             next++;
-            foreach (double share in Shares(edges[i], point, within))
-                found.Add((before + share * lengths[i], i, share));
         }
-        // Each run of places no further apart than the tolerance is one, and so is one across a closed curve's start
-        found.Sort();
-        var places = new List<CurvePlace>();
-        double last = double.NegativeInfinity;
-        foreach (var (at, edge, share) in found)
+        found.Sort((a, b) => (a.At, a.Edge).CompareTo((b.At, b.Edge)));
+        var runs = new List<List<(double At, int Edge, double Share, Point3D Place)>>();
+        foreach (var one in found)
         {
-            bool isNew = at - last > Constants.Tolerance;
-            last = at;
-            if (isNew && !(closed && places.Count > 0 && total - at <= Constants.Tolerance && places[0].Position * total <= Constants.Tolerance))
-                places.Add(new CurvePlace(edge, share, at / total));
+            if (runs.Count == 0 || !IsOnePlace(one.At - runs[^1][^1].At, one.Place, runs[^1][^1].Place))
+                runs.Add([]);
+            runs[^1].Add(one);
         }
-        return places.Count > 1 ? places : null;
+        // One run across a closed curve's start, closed at a vertex or by no more than the tolerance
+        if (runs.Count > 1 && IsOnePlace(total - runs[^1][^1].At + runs[0][0].At, runs[0][0].Place, runs[^1][^1].Place)
+            && (closed || edges.First(e => !e.IsDegenerate).StartPoint().DistanceTo(edges.Last(e => !e.IsDegenerate).EndPoint()) <= Constants.Tolerance))
+        {
+            runs[0].AddRange(runs[^1]);
+            runs.RemoveAt(runs.Count - 1);
+        }
+        if (runs.Count < 2)
+            return null;
+        return [.. runs.Select(run =>
+        {
+            double least = run.Min(r => r.Place.DistanceTo(point));
+            var (at, edge, share, _) = run.First(r => r.Place.DistanceTo(point) <= least + Hair);
+            return new CurvePlace(edge, share, at / total);
+        }).OrderBy(p => p.Position)];
     }
 
     /// <summary>Whether the curve of an edge can cross itself: no line or conic does.</summary>
     internal static bool MayPassTwice(Edge edge) => edge.GeometryKind is GeometryKind.Bezier or GeometryKind.BSpline or GeometryKind.Offset or GeometryKind.Other;
 
-    // The shares of the edge's length, as it runs, at which it passes the point
-    private static IEnumerable<double> Shares(Edge edge, Point3D point, double within)
+    /// <summary>A distance the edge is at least from the point, without measuring it: a line is measured outright, a spline is
+    /// in the box of its poles, and every part of any other edge is within half its length of one of its ends.</summary>
+    private static double AtLeast(Edge edge, Point3D point)
+    {
+        var curve = edge.AsCurve();
+        Point3D a = curve.Evaluate(curve.Range.Minimum), b = curve.Evaluate(curve.Range.Maximum);
+        double rounding = 1e-9 + 1e-12 * (point.ToVector().Magnitude + a.ToVector().Magnitude);
+        if (edge.GeometryKind == GeometryKind.Line)
+        {
+            var way = b - a;
+            double share = way.Dot(way) > 0 ? Math.Clamp((point - a).Dot(way) / way.Dot(way), 0, 1) : 0;
+            return (point - (a + way * share)).Magnitude - rounding;
+        }
+        if (edge.GeometryKind is GeometryKind.BSpline or GeometryKind.Bezier && edge.TryGetCurve(out var placed, out _))
+        {
+            var poles = placed switch { BSplineCurve3D spline => spline.ControlPoints, BezierCurve3D bezier => bezier.ControlPoints, _ => [] };
+            if (poles.Count > 0)
+            {
+                double Outside(Func<Point3D, double> of) => Math.Max(0, Math.Max(poles.Min(of) - of(point), of(point) - poles.Max(of)));
+                double x = Outside(p => p.X), y = Outside(p => p.Y), z = Outside(p => p.Z);
+                return Math.Sqrt(x * x + y * y + z * z) - rounding;
+            }
+        }
+        return Math.Min(a.DistanceTo(point), b.DistanceTo(point)) - 0.5 * (1 + 1e-6) * edge.Length - rounding;
+    }
+
+    private static double NearerEnd(Edge edge, Point3D point)
+    {
+        var curve = edge.AsCurve();
+        return curve.Evaluate(curve.Range.Minimum).DistanceTo(point) <= curve.Evaluate(curve.Range.Maximum).DistanceTo(point)
+            ? curve.Range.Minimum : curve.Range.Maximum;
+    }
+
+    /// <summary>
+    /// The parameters at which an edge passes the point. Those the distance was measured at always count: a projection near a
+    /// circle's parameter 0 or π can be 1e-7 out, so an edge known to be near isn't left without a place by one.
+    /// </summary>
+    private static List<double> Parameters(Edge edge, Point3D point, double within, IReadOnlyList<double> measured)
+    {
+        var curve = edge.AsCurve();
+        var (first, last) = (curve.Range.Minimum, curve.Range.Maximum);
+        bool Passes(double at) => curve.Evaluate(at).DistanceTo(point) <= within;
+        List<double> places = [.. measured.Select(at => Math.Clamp(at, first, last))];
+        // A closed edge passes its start at both ends
+        places.AddRange(new[] { first, last }.Where(Passes));
+        // Every foot of the point on a curve that may pass it twice (the distance gives the nearest alone)
+        if (MayPassTwice(edge) && edge.TryGetCurve(out var placed, out _))
+            foreach (var foot in placed.Project(point))
+            {
+                double at = curve.IsPeriodic ? first + Numerics.FloorMod(foot.Parameter - first, curve.Period) : foot.Parameter;
+                if (at >= first && at <= last && Passes(at))
+                    places.Add(at);
+            }
+        return places;
+    }
+
+    /// <summary>Whether the parameters are one place to the last digits, as they nearly always are: no length need be measured.</summary>
+    private static bool AreTogether(Edge edge, Point3D point, List<double> parameters)
+    {
+        if (parameters.Count < 2)
+            return true;
+        var curve = edge.AsCurve();
+        double low = parameters.Min(), high = parameters.Max();
+        return high - low <= 1e-6 * (curve.Range.Maximum - curve.Range.Minimum) && curve.Evaluate(0.5 * (low + high)).DistanceTo(point) <= 2 * Constants.Tolerance;
+    }
+
+    /// <summary>The shares of an edge's length, as it runs, at its parameters, and the points there.</summary>
+    private static IEnumerable<(double Share, Point3D Place)> Shares(Edge edge, List<double> parameters)
     {
         var curve = edge.AsCurve();
         var (first, last) = (curve.Range.Minimum, curve.Range.Maximum);
         double length = curve.Length;
-        double Share(double parameter)
+        foreach (double at in parameters)
         {
-            double share = Math.Clamp(curve.LengthBetween(first, Math.Clamp(parameter, first, last)) / length, 0, 1);
-            return edge.IsForward ? share : 1 - share;
+            double share = at == first ? 0 : at == last ? 1 : Math.Clamp(curve.LengthBetween(first, at) / length, 0, 1);
+            yield return (edge.IsForward ? share : 1 - share, curve.Evaluate(at));
         }
-        // Either end first, by its own point: a closed edge passes it at both
-        bool atEnd = false;
-        foreach (double end in (ReadOnlySpan<double>)[first, last])
-            atEnd |= curve.Evaluate(end).DistanceTo(point) <= within;
-        var shares = new List<double>();
-        if (atEnd)
-        {
-            if (curve.Evaluate(first).DistanceTo(point) <= within)
-                shares.Add(edge.IsForward ? 0 : 1);
-            if (curve.Evaluate(last).DistanceTo(point) <= within)
-                shares.Add(edge.IsForward ? 1 : 0);
-        }
-        if (!atEnd || MayPassTwice(edge))
-        {
-            // Every foot of the point on the curve within the edge (the distance to a shape gives one an edge)
-            foreach (var foot in edge.TryGetCurve(out var placed, out _) ? placed.Project(point) : [])
-            {
-                double at = curve.IsPeriodic ? first + Numerics.FloorMod(foot.Parameter - first, curve.Period) : foot.Parameter;
-                if (foot.Distance <= within && at >= first && at <= last)
-                    shares.Add(Share(at));
-            }
-        }
-        return shares;
     }
 
     /// <summary>The failure for a point given where the place matters and the curve passes it more than once.</summary>

@@ -10,9 +10,13 @@
 - **Results change: a point the curve passes twice is refused where the answer depends on which pass is meant.** That is
   the seam of such an outline, or where a curve crosses itself. `TangentAt(point)` and `DerivativeAt(point)`, where the
   passes differ, `Trim` and `TrimToLength` at a point, `ReferencePoints.Between` and a `BridgeEnd` past G0 fail with
-  `modeling.not-measurable`, which gives the positions: pass the one you mean. They picked one without a word before.
+  `modeling.not-measurable`, which gives the positions: pass the one you mean. They picked one without a word before. Every
+  pass within 1e-6 of the point counts, so a crossing given to 6 or 7 decimals is refused too. A corner, a closed curve's
+  start and a point beside either are one place, and answered as before.
+- **Fixed: positions along a line and a loop, reversed, jumped** from the line's far end to the loop, as its edges came out
+  of order (decision 73003).
 - **`ParameterAtPoint` gives the first of such places**, as the curve runs.
 - **`TangentAt` given a cone's tip** is along the side, not across it.
 - **Unchanged to the bit:** positions, tangents, placements and pieces along flat outlines and open wires.
-- **Cost:** `ParameterAtPoint` on a wire with splines takes about twice as long. `PlacementAt` on a cylinder's outline
-  goes from 10.9 to 0.16 ms.
+- **Cost:** a point given at a joint between two splines takes up to twice as long, elsewhere about as long as before or less.
+  `PlacementAt` on a cylinder's outline goes from 10.9 to 0.16 ms.
