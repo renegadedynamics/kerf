@@ -19,7 +19,8 @@ public sealed record SplinePoint(Point3D Point)
     /// tighter at the point, larger carries the direction further. Null (the default) is a length taken from the points near
     /// it: that of the quadratic through three of them, the part of its derivative along the tangent plus the part across it.
     /// It is about 1, but not exactly, and the same however the points and the tangent are turned together (kernel decision
-    /// 3652; build123d's changes with the turn, unless the tangent lies along an axis). More than 0 and finite where given.
+    /// 3652; build123d's changes with the turn, unless the tangent lies along an axis). On a closed spline the three points are
+    /// the point and those either side of it (decision 84507). More than 0 and finite where given.
     /// Meaningless at a free point. This weight is a tangent's length scale, as a <see cref="BridgeEnd.Weight"/> is; it is
     /// not a NURBS (rational) weight, as <see cref="BSpline"/>'s and <see cref="Bezier"/>'s weights are.
     /// </summary>
@@ -111,8 +112,9 @@ public class Spline : BaseEdgeObject
         Failures.Try(() => new Spline(points, periodic));
 
     /// <summary>
-    /// A spline through the points in order, with the tangent conditions they carry; closed and smooth through the first
-    /// point if <paramref name="periodic"/> (give the first point once). Each point is on the curve within 1e-9 of the
+    /// A spline through the points in order, with the tangent conditions they carry; closed if <paramref name="periodic"/>
+    /// (give the first point once): the same curve whichever point comes first, its bend running on over the first as over
+    /// every other free point (decision 84507; until 0.14 it broke there). Each point is on the curve within 1e-9 of the
     /// points' extent, and each condition holds within 1e-9 rad, both measured; a miss is a failure, never a curve. Through two
     /// points with a tangent at one alone, the curve comes to a stop at the other, its derivative zero there, said with the note
     /// <see cref="ModelingDiagnostics.SplineEndStops"/> (decision 3676).
@@ -144,7 +146,8 @@ public class Spline : BaseEdgeObject
     public static Result<Spline> Make(IEnumerable<Point3D> points, bool periodic = false) =>
         Failures.Try(() => new Spline(points, periodic));
 
-    /// <summary>A spline through the points, periodic (closed) if <paramref name="periodic"/>.</summary>
+    /// <summary>A spline through the points, periodic (closed) if <paramref name="periodic"/>: then the same curve whichever
+    /// point comes first (decision 84507).</summary>
     /// <exception cref="ArgumentException">Fewer than two points (three if periodic), or a point that isn't finite.</exception>
     public Spline(IEnumerable<Point3D> points, bool periodic = false)
         : this(Checked((points ?? throw new LayerArgumentNullException(nameof(points))).Select(p => new SplinePoint(p)), periodic), periodic)
@@ -163,7 +166,7 @@ public class Spline : BaseEdgeObject
     /// <summary>The points it was made through, with their conditions, as given (where it was made: see <see cref="PointsHere"/>).</summary>
     public ImmutableArray<SplinePoint> Points { get; }
 
-    /// <summary>Whether it was made periodic: closed, and smooth through its first point.</summary>
+    /// <summary>Whether it was made periodic: closed, its bend running on through its first point (its direction alone, where that point has a tangent).</summary>
     public bool IsPeriodic { get; }
 
     /// <summary>
@@ -240,7 +243,7 @@ internal static class SplineBuilder
 
     /// <summary>
     /// The spline's edge, and the parameter of each point on it: chord length, given to the kernel, except that free points
-    /// alone make the kernel's spline as it always has where <paramref name="plainWhereFree"/> (its parameters are then
+    /// alone, not closed, make the kernel's spline as it always has where <paramref name="plainWhereFree"/> (its parameters are then
     /// the kernel's own, and those returned are only the chord lengths).
     /// </summary>
     internal static (Edge Edge, double[] Parameters) BuildWithParameters(ImmutableArray<SplinePoint> points, bool periodic, bool plainWhereFree = false)
@@ -255,11 +258,11 @@ internal static class SplineBuilder
                 throw Coincident(i % at.Count, i - 1, d, periodic && i == at.Count);
         }
 
-        // Free points only: the kernel's spline as it has always been made
-        if (plainWhereFree && points.All(p => p.Tangents.IsDefaultOrEmpty))
+        // Free points only, open: the kernel's spline as it has always been made. A closed one is Kerf's own (EvenLoop)
+        if (plainWhereFree && !periodic && points.All(p => p.Tangents.IsDefaultOrEmpty))
         {
-            var plain = ShapeBuilders.SplineEdge(at, null, periodic);
-            return (plain, ChordLength(at, periodic));
+            var plain = ShapeBuilders.SplineEdge(at);
+            return (plain, ChordLength(at, periodic: false));
         }
 
         var parameters = ChordLength(at, periodic);
@@ -394,6 +397,8 @@ internal static class SplineBuilder
 
     private static Edge Interpolate(List<Point3D> at, Vector3D?[] directions, ImmutableArray<SplinePoint> points, double[] parameters, bool periodic)
     {
+        if (periodic)
+            return EvenLoop(at, directions, points, parameters);
         // Every condition at its natural length, and the kernel's scaling gives that length (as it does along an axis): the
         // kernel scales them, as it always has. Otherwise each has its weight, or its natural length
         var (lengths, asKernel) = NaturalLengths(at, directions, parameters);
@@ -402,7 +407,6 @@ internal static class SplineBuilder
             directions[i] is not { } d ? Vector3D.Zero : natural ? d : d * (points[i].Weight ?? lengths[i])));
         var options = new InterpolationOptions
         {
-            Periodic = periodic,
             Tangents = tangents,
             ScaleTangents = natural,
             Parameters = [.. parameters],
@@ -412,6 +416,81 @@ internal static class SplineBuilder
         if (!interpolated.TryKeep(out var curve))
             throw Failures.Expected(ModelingDiagnostics.SplineFailed, "No B-spline passes through the points with those tangents.", interpolated.Diagnostics);
         return EdgeExtensions.FromCurve(curve);
+    }
+
+    /// <summary>
+    /// The closed cubic through the points, the same curve whichever comes first (decision 84507): its bend (second
+    /// derivative) runs on over every free point, the first too, and over a point with a tangent its direction does.
+    /// </summary>
+    /// <remarks>
+    /// The kernel's periodic interpolation (OCCT's) takes the first point's tangent from the first four points and holds it,
+    /// so the bend jumped there and the curve depended on where it began. Here the derivatives at all the points are solved for
+    /// together. The curve is held as the kernel's was: the same knots, chord lengths, the first of them double.
+    /// </remarks>
+    private static Edge EvenLoop(List<Point3D> at, Vector3D?[] directions, ImmutableArray<SplinePoint> points, double[] parameters)
+    {
+        int n = at.Count;
+        double Step(int i) => parameters[(i + n) % n + 1] - parameters[(i + n) % n];   // from point i to the next
+        Vector3D Slope(int i) => (at[(i + 1) % n] - at[(i + n) % n]) / Step(i);
+        var derivatives = new Vector3D[n];
+        for (int i = 0; i < n; i++)
+        {
+            // The derivative at the point of the quadratic through it and its neighbours: a tangent's natural length is its
+            // size, as NaturalLengths takes it, from the same three points wherever the curve begins
+            double before = Step(i - 1), after = Step(i);
+            var natural = (Slope(i - 1) * after + Slope(i) * before) / (before + after);
+            derivatives[i] = directions[i] is { } d ? d * (points[i].Weight ?? Math.Abs(natural.Dot(d)) + natural.CrossMagnitude(d)) : natural;
+        }
+        // One equation for each free point, that its bend is the same from both sides, solved by going round them: each round
+        // at least halves what is left, as a point's own weight is twice its neighbours' together
+        double size = Enumerable.Range(0, n).Max(i => Math.Max(Slope(i).Magnitude, derivatives[i].Magnitude));
+        for (int round = 0; round < 200; round++)
+        {
+            double change = 0;
+            for (int i = 0; i < n; i++)
+            {
+                if (directions[i] is not null)
+                    continue;
+                double before = Step(i - 1), after = Step(i);
+                var next = ((Slope(i - 1) * after + Slope(i) * before) * 3 - derivatives[(i + n - 1) % n] * after - derivatives[(i + 1) % n] * before)
+                           / (2 * (before + after));
+                change = Math.Max(change, (next - derivatives[i]).Magnitude);
+                derivatives[i] = next;
+            }
+            if (change <= 1e-15 * size)
+                break;
+        }
+
+        // The poles, each the polar form of a cubic piece at the three knots it stands over: the first knot double, a point
+        // with a tangent double, the others single
+        var multiplicities = Enumerable.Range(0, n + 1).Select(i => i % n == 0 || directions[i] is not null ? 2 : 1).ToArray();
+        var poles = new List<Point3D>();
+        double period = parameters[n];
+        double Knot(int i) => parameters[(i % n + n) % n] + period * Math.Floor(i / (double)n);
+        for (int i = 0; i < n; i++)
+        {
+            double here = parameters[i], next = Knot(i + 1);
+            // Over (this knot, the next two) as they repeat, from the piece this knot begins; and where this knot is double,
+            // over (this knot twice, the next)
+            if (multiplicities[i] == 2)
+                poles.Add(Polar(i, here, here, next));
+            poles.Add(Polar(i, here, next, multiplicities[(i + 1) % n] == 2 ? next : Knot(i + 2)));
+        }
+        // The first piece uses first the pole over the last knot and the first one twice, made last above
+        poles.Insert(0, poles[^1]);
+        poles.RemoveAt(poles.Count - 1);
+        return EdgeExtensions.FromCurve(new BSplineCurve3D([.. poles], parameters, multiplicities, 3, periodic: true));
+
+        // The polar form (blossom) of the piece from point i to the next, whose value at (u, u, u) is the piece's at u
+        Point3D Polar(int i, double u, double v, double w)
+        {
+            double h = Step(i);
+            var (p, q) = (at[i], at[(i + 1) % n]);
+            Point3D b1 = p + derivatives[i] * (h / 3), b2 = q - derivatives[(i + 1) % n] * (h / 3);
+            Point3D Between(Point3D a, Point3D b, double t) => a + (b - a) * ((t - parameters[i]) / h);
+            Point3D c0 = Between(p, b1, u), c1 = Between(b1, b2, u), c2 = Between(b2, q, u);
+            return Between(Between(c0, c1, v), Between(c1, c2, v), w);
+        }
     }
 
     // The natural length of each unit direction, and whether the kernel's scaling (GeomAPI_Interpolate's ScaleTangents)
