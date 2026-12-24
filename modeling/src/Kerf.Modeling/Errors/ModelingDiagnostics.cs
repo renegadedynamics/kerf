@@ -1349,7 +1349,8 @@ public static class ModelingDiagnostics
     /// A warning: the <see cref="NetworkSurface"/> was fitted approximately (<see cref="NetworkFit.ExactElseApproximate"/>),
     /// or within its tolerance as asked (<see cref="NetworkFit.WithinTolerance"/>, value <c>fit</c> 1, else 0), not built
     /// exactly through its curves; it is within its tolerance of them, measured. Values <c>deviation</c>, <c>tolerance</c>
-    /// and <c>fit</c>: <c>modeling.network-approximate</c>.
+    /// and <c>fit</c>; and where the fit has more poles than the surface built exactly, <c>poles</c> and <c>exact</c>, the
+    /// two counts, which the message gives too: <c>modeling.network-approximate</c>.
     /// </summary>
     public static DiagnosticCode NetworkApproximate { get; } = new("modeling.network-approximate");
 
@@ -1363,8 +1364,10 @@ public static class ModelingDiagnostics
     public static DiagnosticCode NetworkRipples { get; } = new("modeling.network-ripples");
 
     /// <summary>
-    /// A warning: a <see cref="NetworkSurface"/> built exactly has a crease between its curves, along one of them, where
-    /// the curves across it cross it at different fractions of their lengths (decision 84103). Values <c>angle</c> (degrees,
+    /// A warning: a <see cref="NetworkSurface"/> built exactly was left with a crease of 0.003° or more between its curves,
+    /// along one of them, where the curves across it cross it at different fractions of their lengths (decision 84103).
+    /// Without it the surface is smooth there, or creased by less. A crease is left only where the smooth form can't be had:
+    /// it would take over four times the poles, or a family is closed. Values <c>angle</c> (degrees,
     /// the largest turn of its normal), <c>x</c>, <c>y</c>, <c>z</c> where, and <c>rail</c> or <c>section</c> the curve it runs
     /// along (from 0): <c>modeling.network-creased</c>. A creased face can't be thickened, hollowed or offset, and a fillet
     /// beside it can fail or be held to a smaller radius. Fit the network (<see cref="NetworkFit.WithinTolerance"/>), or space

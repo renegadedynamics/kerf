@@ -1,6 +1,6 @@
 // Creases of a network surface built exactly (decisions 84101 to 84103; issues 151 and 152): the warning that says so,
-// the refusals that say why, and the smooth law, which is behind an internal switch (GordonSmoothing.Asked) until the
-// owner decides, so every test of it turns the switch on.
+// the refusals that say why, and the smooth law that takes them out by default. The surface made before 0.14, creased, is
+// asked for through the kernel's internal switch (GordonSmoothing.Asked).
 using Kerf.Engine.Construction.Surfaces;
 using Kerf.Healing;
 using Xunit.Abstractions;
@@ -69,10 +69,10 @@ public class NetworkCreaseTests(ITestOutputHelper output)
         return most;
     }
 
-    private static T Smoothly<T>(Func<T> make, bool cubic = false)
+    private static T By<T>(GordonLaw? law, Func<T> make)
     {
         var before = GordonSmoothing.Asked.Value;
-        GordonSmoothing.Asked.Value = cubic ? GordonLaw.Cubic : GordonLaw.Quadratic;
+        GordonSmoothing.Asked.Value = law;
         try
         {
             return make();
@@ -91,7 +91,7 @@ public class NetworkCreaseTests(ITestOutputHelper output)
     public void A_crease_is_warned_of_with_its_angle_its_place_and_the_way_round(string which, double about)
     {
         var (sections, rails) = which == "hull" ? Hull() : Nose(1);
-        var made = NetworkSurface.Make(sections, rails);
+        var made = By(GordonLaw.Linear, () => NetworkSurface.Make(sections, rails));
         var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkCreased);
         output.WriteLine(warning.Message);
         Assert.True(made.IsSuccess);
@@ -108,7 +108,8 @@ public class NetworkCreaseTests(ITestOutputHelper output)
         Assert.True((isRail ? rails : sections)[(int)curve].Edges()[0].DistanceTo(P(x, y, z)) < 1e-6);
         Assert.Contains("NetworkFit.WithinTolerance", warning.Message);
 
-        // The way round it gives is one
+        // By default there is none; and the way round it gives is one
+        Assert.DoesNotContain(NetworkSurface.Make(sections, rails).Diagnostics, d => d.Code == ModelingDiagnostics.NetworkCreased);
         var fitted = NetworkSurface.Make(sections, rails, new NetworkSurfaceOptions { Fit = NetworkFit.WithinTolerance });
         Assert.DoesNotContain(fitted.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkCreased);
         Assert.True(Thicken(fitted.Value.Faces()[0], 0.3).IsSuccess);
@@ -136,7 +137,7 @@ public class NetworkCreaseTests(ITestOutputHelper output)
         };
         foreach (var (name, (sections, rails)) in networks)
         {
-            var made = NetworkSurface.Make(sections, rails);
+            var made = By(GordonLaw.Linear, () => NetworkSurface.Make(sections, rails));
             Assert.True(made.IsSuccess, $"{name}: {made.Error}");
             output.WriteLine($"{name}: turn {Turn(SurfaceOf(made.Value)):G3}°");
             Assert.True(made.Diagnostics.All(d => d.Code != ModelingDiagnostics.NetworkCreased), name);
@@ -147,7 +148,7 @@ public class NetworkCreaseTests(ITestOutputHelper output)
     public void Thickening_a_creased_face_says_that_the_crease_is_why()
     {
         var (sections, rails) = Hull();
-        var refused = Thicken(NetworkSurface.Make(sections, rails).Value.Faces()[0], 0.5);
+        var refused = Thicken(By(GordonLaw.Linear, () => NetworkSurface.Make(sections, rails)).Value.Faces()[0], 0.5);
         Assert.True(refused.IsFailure);
         Assert.Equal(ModelingDiagnostics.ThickenFailed, refused.Error!.Code);
         output.WriteLine(refused.Error.Message);
@@ -155,7 +156,7 @@ public class NetworkCreaseTests(ITestOutputHelper output)
         Assert.Contains("NetworkFit.WithinTolerance", refused.Error.Message);
     }
 
-    // ---- The smooth law, its switch on ----
+    // ---- The smooth law ----
 
     [Theory]
     [InlineData("hull", false)]
@@ -165,7 +166,7 @@ public class NetworkCreaseTests(ITestOutputHelper output)
     public void By_the_smooth_law_the_surface_meets_every_curve_without_a_crease_and_thickens(string which, bool cubic)
     {
         var (sections, rails) = which == "hull" ? Hull() : Nose(1);
-        var made = Smoothly(() => NetworkSurface.Make(sections, rails), cubic);
+        var made = By(cubic ? GordonLaw.Cubic : null, () => NetworkSurface.Make(sections, rails));
         Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkCreased);
         var network = made.Value;
         var surface = SurfaceOf(network);
@@ -201,8 +202,8 @@ public class NetworkCreaseTests(ITestOutputHelper output)
             return Enclose([skin, new Patch([front, a]), new Patch([back, b]), new Patch([left, right, a, b])]).Value;
         }
         static List<Edge> Front(Part p) => [.. p.Edges().Where(e => Math.Abs(e.PositionAt(0.5).X) < 1e-6 && e.GeometryKind != GeometryKind.Line)];
-        var creased = Body();
-        var smooth = Smoothly(Body);
+        var creased = By(GordonLaw.Linear, Body);
+        var smooth = Body();
         double held = creased.FilletRadiusBound(Front(creased))!.Value.Value, bound = smooth.FilletRadiusBound(Front(smooth))!.Value.Value;
         output.WriteLine(FormattableString.Invariant($"bound {held:F4} creased, {bound:F4} smooth"));
         Assert.True(held < 2.7);
@@ -224,12 +225,74 @@ public class NetworkCreaseTests(ITestOutputHelper output)
         (List<IShape>, List<IShape>) unlike = ([.. at.Select((y, i) => new Spline([.. Own(i).Select(x => H(x, y))]))], [.. at.Select((x, i) => new Spline([.. Own(i + 1).Select(y => H(x, y))]))]);
         foreach (var (sections, rails) in new[] { Nose(0), Nose(0.01), unlike })
         {
-            var today = SurfaceOf(NetworkSurface.Make(sections, rails).Value);
-            var asked = SurfaceOf(Smoothly(() => NetworkSurface.Make(sections, rails)).Value);
+            var before = By(GordonLaw.Linear, () => NetworkSurface.Make(sections, rails));
+            var made = NetworkSurface.Make(sections, rails);
+            BSplineSurface today = SurfaceOf(before.Value), asked = SurfaceOf(made.Value);
+            // Which was made is said: the warning is there where, and only where, a crease was left
+            Assert.Equal(Turn(asked) >= 0.003, made.Diagnostics.Any(d => d.Code == ModelingDiagnostics.NetworkCreased));
             Assert.Equal(today.ControlPoints.Values.ToArray(), asked.ControlPoints.Values.ToArray());
             Assert.Equal(today.UKnots, asked.UKnots);
             Assert.Equal(today.VKnots, asked.VKnots);
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_fill_whose_inner_curves_run_at_speeds_of_their_own_is_placed_by_the_smooth_surface(bool curvature)
+    {
+        // The exact surface places a network's inner curves for the variational fill (TangentTo, CurvatureTo). Creased, it
+        // bent them there and the fill was refused as not continuous; the curves are the hole's own quadratic's throughout
+        var (faces, hole, sections, rails) = NetworkBoundaryTests.Network(2, 0.05, -0.05);
+        sections[1] = Run(sections[1], 0.2);
+        rails[1] = Run(rails[1], 0.2);
+        var options = curvature ? new NetworkSurfaceOptions { CurvatureTo = [.. faces] } : new NetworkSurfaceOptions { TangentTo = [.. faces] };
+        Result<NetworkSurface> Make() => NetworkSurface.Make([.. sections.Select(e => (IShape)e)], [.. rails.Select(e => (IShape)e)], options);
+        Assert.Equal(ModelingDiagnostics.NetworkNotContinuous, By(GordonLaw.Linear, Make).Error?.Code);
+        var made = Make();
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.Report.TangentAngle!.Value.Degrees <= 0.01);
+        var face = made.Value.Faces().Single();
+        foreach (var edge in sections.Concat(rails))
+            for (int k = 0; k <= 20; k++)
+                Assert.True(face.DistanceTo(edge.PositionAt(k / 20.0)) <= made.Value.Report.AppliedTolerance.Value);
+        // The curves given are the quadratic's own still, at any speed
+        foreach (var p in sections[1].Edges().Concat(rails[1].Edges()).SelectMany(e => Enumerable.Range(0, 5).Select(k => e.PositionAt(k / 4.0))))
+            Assert.Equal(0.05 * (p.X * p.X - p.Y * p.Y), p.Z, 1e-12);
+
+        // A curve of degree 2 at another speed, 1 + c (1 - 2t) of its own: the same curve, of degree 4, by its points at five t
+        static Edge Run(Edge edge, double c)
+        {
+            var curve = edge.ToCurve();
+            Point3D[] q = [.. Enumerable.Range(0, 5).Select(k => k / 4.0).Select(t => curve.Evaluate(t + c * t * (1 - t)))];
+            Point3D Sum(params (double By, Point3D P)[] terms) => P(terms.Sum(w => w.By * w.P.X), terms.Sum(w => w.By * w.P.Y), terms.Sum(w => w.By * w.P.Z));
+            Point3D[] poles =
+            [
+                q[0],
+                Sum((-13 / 12.0, q[0]), (4, q[1]), (-3, q[2]), (4 / 3.0, q[3]), (-0.25, q[4])),
+                Sum((13 / 18.0, q[0]), (-32 / 9.0, q[1]), (20 / 3.0, q[2]), (-32 / 9.0, q[3]), (13 / 18.0, q[4])),
+                Sum((-0.25, q[0]), (4 / 3.0, q[1]), (-3, q[2]), (4, q[3]), (-13 / 12.0, q[4])),
+                q[4],
+            ];
+            return Kerf.Construction.ShapeFactory.FromCurve(new BSplineCurve3D(poles, [0.0, 1.0], [5, 5], 4)).Value;
+        }
+    }
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(14)]
+    public void Where_every_knot_is_a_crossing_the_smooth_surface_takes_under_four_times_the_poles_however_many_curves(int n)
+    {
+        // With knots at the crossings alone a direction takes 5n - 3 poles for n curves across, against 4n - 6 or more
+        static Point3D H(double x, double y) => P(x, y, 3 * Math.Sin(x / 5) * Math.Cos(y / 7) + 0.02 * x * y / 5);
+        double[] at = [.. Enumerable.Range(0, n).Select(k => 30.0 * k / (n - 1))];
+        List<IShape> sections = [.. at.Select(y => new Spline([.. at.Select(x => H(x, y))]))], rails = [.. at.Select(x => new Spline([.. at.Select(y => H(x, y))]))];
+        int before = By(GordonLaw.Linear, () => NetworkSurface.Make(sections, rails)).Value.Report.PoleCount;
+        var made = NetworkSurface.Make(sections, rails);
+        output.WriteLine($"{before} poles, {made.Value.Report.PoleCount} smooth");
+        Assert.Equal((5 * n - 3) * (5 * n - 3), made.Value.Report.PoleCount);
+        Assert.True(made.Value.Report.PoleCount < 4 * before);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkCreased);
     }
 
     [Theory]

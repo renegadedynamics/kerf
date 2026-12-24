@@ -32,16 +32,23 @@ internal enum GordonLaw
 internal sealed class GordonSmoothing
 {
     /// <summary>
-    /// The law <see cref="Kerf.Construction.Surfaces.Gordon"/> uses, for the calling flow: linear unless a test asks
-    /// otherwise (the owner decides the default; decision 84101).
+    /// The law <see cref="Kerf.Construction.Surfaces.Gordon"/> uses, for the calling flow, where a test asks for one;
+    /// null for the default, quadratic (decision 84101).
     /// </summary>
-    internal static readonly AsyncLocal<GordonLaw> Asked = new();
+    internal static readonly AsyncLocal<GordonLaw?> Asked = new();
 
     /// <summary>
     /// The turn of the normal (radians) from which a crease counts: 0.003 degrees, where a fillet beside one first loses
-    /// size (decision 84103's measure). A surface creased less is left as OCCT's law makes it, to the bit.
+    /// size (measured, decision 84101). A surface creased less is left as OCCT's law makes it, to the bit.
     /// </summary>
     internal const double LeastCrease = 0.003 * Math.PI / 180;
+
+    /// <summary>
+    /// The turn (radians) from which a crease counts, for the calling flow, in place of <see cref="LeastCrease"/>: null,
+    /// the default, leaves that. A switch for measuring what smoothing smaller creases would cost and change; nothing sets
+    /// it but tests.
+    /// </summary>
+    internal static readonly AsyncLocal<double?> AskedLeast = new();
 
     /// <summary>
     /// How many times the linear law's poles the smooth one may take: the square of its degree's times the curves'. Where
@@ -65,13 +72,11 @@ internal sealed class GordonSmoothing
     private GordonSmoothing(BSplineCurve3D[] curves, Law[] laws, double[] knots, int[] mults, int degree) =>
         (_curves, _laws, _knots, _mults, _degree) = (curves, laws, knots, mults, degree);
 
-    /// <summary>The poles the surface takes along this family's curves, its skinning knots among them.</summary>
-    public long PoleCount(int crossings)
+    /// <summary>The poles the surface takes along this family's curves.</summary>
+    public long PoleCount()
     {
-        long count = _mults.Sum() - _degree - 1;
-        // Each knot of the cubic skinning basis (one for every crossing past four), raised to the family's degree
-        int skin = Math.Min(3, crossings - 1);
-        return count + (long)Math.Max(0, crossings - skin - 1) * (_degree - skin + 1);
+        // The blending's knots are on the curves across (NetworkSurface.KnotsAtCurves), among those of the laws already
+        return _mults.Sum() - _degree - 1;
     }
 
     /// <summary>
@@ -170,7 +175,7 @@ internal sealed class GordonSmoothing
     {
         double largest = 0;
         if (surface.IsUPeriodic || surface.IsVPeriodic)
-            return 0;   // the construction makes none
+            return 0;   // a closed network: the law would have to join up at the seam too, so it is left as it is
         foreach (var s in new[] { surface, surface.SwappedUV() })
         {
             int row = 1;

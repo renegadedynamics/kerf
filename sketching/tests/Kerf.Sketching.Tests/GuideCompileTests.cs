@@ -84,14 +84,14 @@ public class GuideCompileTests
         ("A square hole in a smooth body", "hole", "Edge[] hole = [];"),
     ];
 
-    /// <summary>The guide's examples: the heading and line each is under, and its text.</summary>
-    private static List<(string Heading, int Line, string Text)> Examples()
+    /// <summary>The guide's examples: the chapter, heading and line each is under, and its text.</summary>
+    private static List<(string Chapter, string Heading, int Line, string Text)> Examples()
     {
         string folder = AppContext.BaseDirectory;
         while (!File.Exists(Path.Combine(folder, "modeling", "docs", "guide.md")))
             folder = Path.GetDirectoryName(folder) ?? throw new FileNotFoundException("No modeling/docs/guide.md above the tests.");
-        var found = new List<(string, int, string)>();
-        string heading = "";
+        var found = new List<(string, string, int, string)>();
+        string chapter = "", heading = "";
         List<string>? text = null;
         int start = 0, line = 0;
         bool isOther = false;
@@ -101,7 +101,11 @@ public class GuideCompileTests
             if (text is null && !isOther)
             {
                 if (s.StartsWith('#'))
+                {
                     heading = s.TrimStart('#', ' ');
+                    if (s.StartsWith("## ", StringComparison.Ordinal))
+                        chapter = heading;
+                }
                 else if (s.StartsWith("```csharp", StringComparison.Ordinal))
                     (text, start) = ([], line);
                 else if (s.StartsWith("```", StringComparison.Ordinal))
@@ -110,7 +114,7 @@ public class GuideCompileTests
             else if (s.StartsWith("```", StringComparison.Ordinal))
             {
                 if (text is not null)
-                    found.Add((heading, start, string.Join('\n', text)));
+                    found.Add((chapter, heading, start, string.Join('\n', text)));
                 (text, isOther) = (null, false);
             }
             else
@@ -132,12 +136,15 @@ public class GuideCompileTests
         Assert.Contains("using Kerf.Sketching;", sketching);
         var references = References();
         var failed = new List<string>();
-        foreach (var (heading, line, text) in examples)
+        foreach (var (chapter, heading, line, text) in examples)
         {
             bool isWhole = text.StartsWith("#:package", StringComparison.Ordinal);
             var errors = Errors(isWhole ? "" : first, text, references);
-            if (errors.Count > 0 && !isWhole && (text.Contains("ConstrainedSketch") || text.Contains("SketchSolution") || text.Contains("SketchDrag") || Missing(errors).Any(n => n is "solution" or "sketch")))
+            if (errors.Count > 0 && !isWhole && (chapter.StartsWith("10.", StringComparison.Ordinal) || text.Contains("ConstrainedSketch")))
                 errors = Errors(sketching, text, references);
+            // An example of usings alone has nothing to start
+            if (text.Split('\n').All(s => s.Length == 0 || s[0] == '#' || s.StartsWith("using ", StringComparison.Ordinal)))
+                errors.RemoveAll(e => e.Id == "CS5001");
             failed.AddRange(errors.Select(e => $"guide.md line {line + 1 + e.Location.GetMappedLineSpan().StartLinePosition.Line} ({heading}): {e.Id} {e.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}"));
         }
         Assert.True(failed.Count == 0, string.Join('\n', failed));

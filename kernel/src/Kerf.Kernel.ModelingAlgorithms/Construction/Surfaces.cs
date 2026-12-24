@@ -371,7 +371,10 @@ public static partial class Surfaces
     /// the curves to shared parameters and interpolates them exactly; a closed family gives a surface closed that way.
     /// Polynomial curves give a polynomial surface at their degree (decision 3526: native OCCT gives a rational one of
     /// three times the degree, the same surface with about nine times the poles); a rational curve in either family gives a
-    /// rational surface of up to three times the curves' degree.
+    /// rational surface of up to three times the curves' degree. Where curves cross the others at different fractions of
+    /// their lengths, native OCCT's surface has a crease between them at each inner crossing: past 0.003 degrees this one is
+    /// smooth instead, just as exactly through its curves, at twice the degree (decision 84101), unless it would take over
+    /// four times the poles or a family is closed, when it is OCCT's, creased.
     /// </summary>
     /// <remarks>
     /// Nothing here checks what a caller would want checked (decision 3529): where a profile meets a guide twice the
@@ -429,7 +432,7 @@ public static partial class Surfaces
     {
         try
         {
-            var gordon = new Engine.Construction.Surfaces.Gordon { Law = Engine.Construction.Surfaces.GordonSmoothing.Asked.Value };
+            var gordon = new Engine.Construction.Surfaces.Gordon { Law = Engine.Construction.Surfaces.GordonSmoothing.Asked.Value ?? Engine.Construction.Surfaces.GordonLaw.Quadratic };
             gordon.Init(profileArray, guideArray, tolerance);
             gordon.SetApproximationMode(allowApproximate ? Engine.Construction.Surfaces.Gordon.ApproximationMode.AllowApproximateFallback
                                                          : Engine.Construction.Surfaces.Gordon.ApproximationMode.ExactOnly);

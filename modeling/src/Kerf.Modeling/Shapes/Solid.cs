@@ -1071,7 +1071,7 @@ public static partial class SolidExtensions
                                   ? ""
                                   : thickened.Diagnostics.Any(d => d.Code == OffsetDiagnostics.C0Geometry)
                                       ? "One of its faces has a crease or a corner across it (its surface is continuous but not smooth), and such a face can't be offset. "
-                                        + "A NetworkSurface through curves whose crossings are spaced unevenly has one at each inner crossing: fit it (NetworkFit.WithinTolerance)."
+                                        + "A NetworkSurface that warned of one (modeling.network-creased) is such a face: fit it instead (NetworkFit.WithinTolerance)."
                                       : "The surface can't be thickened.",
                           thickened);
 

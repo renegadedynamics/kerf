@@ -123,8 +123,7 @@ public class NetworkFitTests(ITestOutputHelper output)
     {
         var (sections, rails) = Hull();
         var network = Fitted("6x6 splines, fitted", sections, rails);
-        // Near the fitted curves' own poles: the exact surface is 48 x 48 of degree 3 (270 x 270 of degree 9 before kernel
-        // decision 3526)
+        // Near the fitted curves' own poles: the exact surface is 52 x 52 of degree 6 (kernel decision 84101)
         var surface = SurfaceOf(network);
         Assert.Equal((3, 3), (surface.UDegree, surface.VDegree));
         Assert.True(surface.ControlPoints.RowCount <= 35 && surface.ControlPoints.ColumnCount <= 35, $"{surface.ControlPoints.RowCount} x {surface.ControlPoints.ColumnCount}");
@@ -304,14 +303,13 @@ public class NetworkFitTests(ITestOutputHelper output)
         double off = Off(network, sections.Concat(rails), 40);
         Assert.True(off <= network.Report.Deviation.Value + 1e-9, $"{off} against the report's {network.Report.Deviation.Value}");
         int exact = Built(NetworkSurface.Make(Shapes(sections), Shapes(rails))).Report.PoleCount;
-        Assert.Equal(546, exact);
         var warning = made.Diagnostics.Single(d => d.Code == ModelingDiagnostics.NetworkApproximate);
         output.WriteLine(warning.Message);
         Assert.True(network.Report.PoleCount <= tolerance switch { 0.05 => 600, 0.005 => 2000, 0.0005 => 6000, _ => 2900 }, $"{network.Report.PoleCount}");
         bool isLarger = network.Report.PoleCount > exact;
         Assert.Equal(isLarger, warning.TryGetValue("exact", out double said) && said == exact);
         Assert.Equal(isLarger, warning.TryGetValue("poles", out double poles) && poles == network.Report.PoleCount);
-        Assert.Equal(isLarger, warning.Message.Contains("more than the 546"));
+        Assert.Equal(isLarger, warning.Message.Contains($"more than the {exact}"));
     }
 
     [Fact]

@@ -278,6 +278,7 @@ points, is an `ArgumentException`; a ring, a `Tangent` end or a connector at a p
 `modeling.loft-options-conflict`; a seam given for a point that isn't the point warns, `modeling.loft-seam-ignored`.
 
 ```csharp
+using Kerf.Construction;   // ShapeFactory
 var cone = Loft([circle, ShapeFactory.VertexAt(new Point3D(0, 0, 10))]);
 var dome = Loft([circle, ShapeFactory.VertexAt(new Point3D(0, 0, 10))],
     new ModelLoftOptions { End = new SectionCondition.Perpendicular(1) });
@@ -1206,11 +1207,16 @@ What you get, and what is refused:
   refused `modeling.network-not-proved` with the proof's reason, never built unproved. A cell bulging from the Coons patch of its own four curves by more than a quarter of its
   diagonal is a warning (`modeling.network-ripples`): the surface waves between its curves while meeting them, which
   a deliberately wavy network may want. `Report.Ripple` gives the largest figure.
-- Curves that cross the others at different fractions of their lengths (a body whose sections' widths don't grow
-  alike) give an exact surface with a slight crease along each inner curve: every curve is met exactly, and between them the
-  normal turns, by 1° on a car's body. Such a face can't be thickened, hollowed or offset, and a fillet beside it is
-  held to a smaller radius (2.66 mm where the smooth surface takes 4.69), so a crease of 0.003° or more is a warning,
-  `modeling.network-creased`, with the angle, the curve and the point. Fit the network (below), which is smooth.
+- The surface is smooth between its curves where they are, so it can be thickened, hollowed and offset. Curves that cross
+  the others at different fractions of their lengths (a body whose sections' widths don't grow alike) need twice their
+  degree for that: 6 for splines, still exactly through every curve, with about two to three times the poles.
+- One kind of network is left with a slight crease along each inner curve: where the smooth surface would take over four
+  times the poles (as where each spline goes through points of its own between the crossings), or where one family is
+  closed. A crease of 0.003° or more is then a warning, `modeling.network-creased`, with the angle, the curve and the point:
+  Thicken, Hollow and Offset will fail on the face, and a fillet beside it may be held to a smaller radius. Without the
+  warning, no such crease was left. So a small edit, as one more point on one spline, can turn a smooth surface into a creased
+  one, with the warning, and move it slightly between its curves (by up to 0.1 mm on a car's body 180 mm long). Fit the network
+  (below), which is always smooth, or put as many points on every spline of a family, spaced alike.
 - Curves of one family that meet at a tip (rails on to a nose) aren't built: the exact construction fails there and a
   fit folds at the tip, so it is refused as the kernel's failure at the tip (`modeling.network-failed`, value `tip` 1,
   the point and two of the curves). End them short of the tip on a curve across, and close the end another way.
@@ -1255,7 +1261,9 @@ if (made.TryGetValue(out var network))
 
 - Each curve is refitted as a cubic on knots its family shares, through the points where the curves meet, and the
   surface is built on those knots: it has only the fitted curves' poles (six 11-point splines each way: 27 x 15 poles of degree 3 in
-  about 50 ms, against 48 x 48 of degree 3 in about 0.15 s built exactly).
+  about 50 ms, against 52 x 52 of degree 6 in about @@HULLMAKE built exactly).
+- Where the fit still takes more poles than the surface built exactly, the warning says so with both counts (values `poles`
+  and `exact`): a looser `Tolerance` takes fewer.
 - It is **measured** against the curves you gave: `Report.Deviation` (and each curve's) is the largest distance found (`Measured`: on every span of every curve and of the surface, every peak refined, its rounding included),
   `Report.Exact` is false, and `modeling.network-approximate` is always raised (value `fit` 1).
 - Past the tolerance it is refused (`modeling.network-inexact`, value `fit` 1, naming the curve, the figure and the
@@ -1273,8 +1281,8 @@ if (made.TryGetValue(out var network))
 - With `TangentTo` or `CurvatureTo`, the fitted surface places the curves for the fill in place of the exact one.
 
 Speed: a 6 x 6 network of lines takes about 45 ms. Polynomial curves (lines, splines) give a surface of their own
-degree; splines each with knots of their own make a larger one (six 11-point splines each way: 48 x 48 poles of degree
-3, about 0.15 s with its checks, 0.04 s of it the fold proof), and curves sharing their knots stay small. A rational
+degree, or twice it where that takes out a crease (above); splines each with knots of their own make a larger one (six
+11-point splines each way: 52 x 52 poles of degree 6, about @@HULLMAKE with its checks), and curves sharing their knots stay small. A rational
 curve (an arc, a circle) makes the surface rational. Where the arcs are of one kind, so their weights agree where they
 cross (a cylinder of arcs and lines, torus or sphere patches of arcs), it keeps the curves' degree too, or the skins' (up to 3) where that is higher (a
 torus patch of quarter arcs is 4 x 4 poles of degree 3; kernel decision 3549). Curves of mixed weights (above) raise
@@ -1282,7 +1290,7 @@ the lifted family's degree by up to 3; and in the rare network whose sum can't b
 times the curves' degree, with about nine times the poles.
 
 ```csharp
-// Six splines each way over a gently curved hull: 2,304 poles of degree 3, exact through every curve
+// Six splines each way over a gently curved hull: 2,704 poles of degree 6, smooth and exact through every curve
 static Point3D H(double x, double y) => new(x, y, 2 * Math.Sin(x / 3) * Math.Cos(y / 4));
 double[] at = [0, 2, 4, 6, 8, 10];
 var sections = at.Select(y => (IShape)new Spline([.. Enumerable.Range(0, 11).Select(k => H(k, y))]).Edges()[0]).ToList();
@@ -1644,6 +1652,7 @@ the volume between the arcs and the chords, integrated. Where the fillet's faces
 corner) and the closed form doesn't take them, it fails, saying so:
 
 ```csharp
+using Kerf.Fillets;   // ChamferOptions, ChamferMode
 // The knife edge where a wall of radius 21 meets the back face y = 0 tangentially at x = 62.1667, chamfered by a ball of 2
 Result<Part> knife = Chamfer(part, [edge], 2, new ChamferOptions { Mode = ChamferMode.RollingBall });   // takes off 159.236 over 10 mm
 // The same as its two contacts, the chamfer by distances on a straight edge between a plane and a cylinder along it
@@ -1830,6 +1839,8 @@ lost face does, and is tried once more on its copy before it is refused. Where t
 stands, the info after it saying the retry failed too:
 
 ```csharp
+using Kerf.Construction;   // Transformed
+
 // A box 1e-3 across, its top open, hollowed by 1e-4: failed at its own size, built on a copy scaled by 2^18
 var box = new Part(new Box(10, 10, 10).Shape.Transformed(Transform3D.Scale(new Point3D(0, 0, 0), 1e-4), copyGeometry: true).Value.Shape);
 var top = box.Faces().MaxBy(f => f.Center().Z)!;
@@ -1887,6 +1898,7 @@ tight arc beside a concave arc, a curve the corner swallows only in part, and si
 refused, saying why:
 
 ```csharp
+using Kerf.Fillets;   // ChamferOptions, TightCorners
 Part block = new Box(40, 30, 30);
 Part body = Fillet(block, block.Edges().ParallelTo(Axis3D.ZAxis), 1.7).Value;
 var end = body.Edges().GroupBy(Axis3D.ZAxis).Last();
@@ -1915,6 +1927,7 @@ failure. `ChamferOptions.WorkLimitScale` (1 by default) multiplies the budget. T
 token, `Cancellation.Use` or `Cancellation.Within` stops it, as a cancellation.
 
 ```csharp
+using Kerf.Fillets;   // ChamferOptions
 Sketch square = new Rectangle(10, 10);
 Sketch circle = Placement.Translation(0, 0, 10) * new Circle(4);
 Part loft = Loft([square, circle]).Value.Part;
@@ -1971,6 +1984,7 @@ Part p = Fillet(box, topEdges, 2).Value;    // throws InvalidOperationException,
   code carries.
 
 ```csharp
+using Kerf.Fillets;   // FilletDiagnostics
 var tooLarge = tooBig.Diagnostics.First(d => d.Code == FilletDiagnostics.TooLarge);
 if (tooLarge.TryGetValue(DiagnosticValue.Limit, out double most))
     Console.WriteLine($"At most {most} mm, on {tooLarge.Shapes.Length} edges");   // At most 10 mm, on 4 edges
@@ -2311,6 +2325,7 @@ var m = result.Value;                                            // NodePosition
   `Tessellate` on its result (section 6); the kernel's `Mesh` in its `Diagnostics`, with the faces in `Shapes`.
 
 ```csharp
+using Kerf.Meshing;   // Mesh, MeshOptions
 Part rod = new Cylinder(10, 40);
 Part pin = Fillet(rod, rod.Edges().GroupBy(Axis3D.ZAxis).Last(), 0.3).Value;
 var meshed = pin.Shape.Mesh(new MeshOptions { LinearDeflection = 0.005, AngularDeflection = Angle.FromRadians(0.5), IsRelative = true });
@@ -2320,6 +2335,7 @@ foreach (var d in meshed.Diagnostics) Console.WriteLine(d);               // war
 ## 8. Import and export
 
 ```csharp
+using Kerf.Exchange;   // the write options, ReadLimits, LengthUnit
 Exporters3D.ExportStep(part, "part.step");
 Exporters3D.ExportStl(part, "part.stl", new StlWriteOptions { LinearDeflection = 0.01 });     // millimetres
 Exporters3D.ExportGltf(part, "part.glb", new GltfWriteOptions { Binary = true });
@@ -2378,6 +2394,7 @@ read. To refuse such a model, test for the code (the kernel's `ExchangeDiagnosti
 about a fifth of a read, read the shape's `IsValid`:
 
 ```csharp
+using Kerf.Exchange;   // ExchangeDiagnostics
 Result<ModelShape> step = Importers.ImportStep("part.step");
 if (step.Diagnostics.Any(d => d.Code == ExchangeDiagnostics.InvalidFace))
     throw new InvalidDataException(step.Diagnostics.First(d => d.Code == ExchangeDiagnostics.InvalidFace).Message);
@@ -2400,6 +2417,7 @@ span of its curves and says what it found, in its `Diagnostics`:
   files that give only 3D curves, read by `Step.Read` with `Heal = false`. The shape checks invalid.
 
 ```csharp
+using Kerf.Exchange;   // ExchangeDiagnostics
 Result<ModelShape> read = Importers.ImportStep("part.step");
 foreach (Diagnostic d in read.Diagnostics.Where(d => d.Code == ExchangeDiagnostics.ToleranceRaised))
     if (d.TryGetValue("largest", out double largest) && largest > 0.01)
@@ -2459,6 +2477,8 @@ string front = Svg.WriteToString(part.Shape.ProjectLines(Camera.Front).Value,
 `ExportDxf` is build123d's `ExportDXF`: layers with colours, line types and weights, then shapes or drawings on them.
 
 ```csharp
+using Kerf.Exchange;   // LengthUnit
+using Kerf.Drawing;    // ProjectLines, Camera
 // A sketch's outline to cut, and a hole's to engrave, in millimetres
 Result written = new ExportDxf(new DxfWriteOptions { Unit = LengthUnit.Millimeter })
     .WithLayer("cut", ColorIndex.Red)
@@ -2601,13 +2621,15 @@ check its result (section 6) as well as `Volume` and the mass properties, can in
 where a shape has 16 faces or more that aren't flat. The figures are the same to the bit either way. It's off by default:
 
 ```csharp
+using Kerf.Booleans;   // BooleanOperations, BooleanOptions
+
 // Everything inside: operators, Volume, and the tasks and loops started in it
 using (ParallelVolumes.Use())
 {
     Part enclosure = BuildEnclosure();
 }
 
-// Or one kernel Boolean (using Kerf.Booleans)
+// Or one kernel Boolean
 Shape plate = BooleanOperations.Cut([block], holes, new BooleanOptions { ParallelVolumes = true }).Value.Shape;
 ```
 

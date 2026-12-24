@@ -450,17 +450,19 @@ internal class Gordon
         long mostPoles = 0;
         Build(GordonLaw.Linear, mostPoles, out _);
         if (Law == GordonLaw.Linear || !IsDone || _report.IsApproximate || _surface is null
-            || !(GordonSmoothing.LargestTurn(_surface) > GordonSmoothing.LeastCrease))
+            || !(GordonSmoothing.LargestTurn(_surface) > (GordonSmoothing.AskedLeast.Value ?? GordonSmoothing.LeastCrease)))
         {
             return;
         }
-        // Kerf: creased, so made again by the smooth law, and as OCCT makes it where that can't be had in the poles, fails
-        // or comes out past the tolerance
+        // Kerf: creased, so made again by the smooth law; where that can't be had in the poles, fails or comes out past the
+        // tolerance, the one already made is kept (each build makes its own arrays, so nothing of it has changed)
+        var made = (_surface, _report, _profiles, _guides, _profileParams, _guideParams, _isUClosed, _isVClosed, _profileSurfaceParams, _guideSurfaceParams);
         mostPoles = GordonSmoothing.MostTimesLinear(Law) * _surface.UControlPointCount * _surface.VControlPointCount;
         Build(Law, mostPoles, out bool isSmoothed);
-        if (!isSmoothed || !IsDone || _report.IsApproximate)
+        if (!isSmoothed || !IsDone || _report.IsApproximate || _surface is null
+            || (long)_surface.UControlPointCount * _surface.VControlPointCount > mostPoles)
         {
-            Build(GordonLaw.Linear, mostPoles, out _);
+            (_surface, _report, _profiles, _guides, _profileParams, _guideParams, _isUClosed, _isVClosed, _profileSurfaceParams, _guideSurfaceParams) = made;
         }
     }
 
@@ -556,7 +558,7 @@ internal class Gordon
 
         // Kerf: a caller's time limit (Cancellation) is observed between the stages
         Cancellation.ThrowIfRequested();
-        NetworkSurface networkSurface = new();
+        NetworkSurface networkSurface = new() { KnotsAtCurves = isSmoothed };
         networkSurface.Init(_profiles, _guides, profileParamValues.Array1(), guideParamValues.Array1(),
                              network.IntersectionPoints(), network.IntersectionWeights(), _tolerance, _isUClosed,
                              _isVClosed);

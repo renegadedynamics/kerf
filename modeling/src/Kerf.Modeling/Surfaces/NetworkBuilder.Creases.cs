@@ -6,7 +6,9 @@ namespace Kerf.Modeling;
 /// The creases of a network surface built exactly (decision 84103). The kernel brings curves that cross at fractions of
 /// their own to shared ones by a map linear between crossings, so each curve's speed jumps at every crossing by its own
 /// ratio. Along the curves that changes nothing; between them the surface's normal jumps: a crease along the whole of the
-/// curve across, which no curve given has.
+/// curve across, which no curve given has. Where the crease is 0.003° or more the kernel then uses a smooth map (decision
+/// 84101), so one is left, and warned of, only where the smooth surface can't be had: it would take over four times the
+/// poles, the network is closed, or the smooth construction fails.
 /// </summary>
 internal static partial class NetworkBuilder
 {
@@ -33,20 +35,21 @@ internal static partial class NetworkBuilder
         {
             // Lines of constant u (along the rails) lie across the sections, and of constant v across the rails
             var (knots, multiplicities, degree) = alongRail ? (surface.UKnots, surface.UMultiplicities, surface.UDegree) : (surface.VKnots, surface.VMultiplicities, surface.VDegree);
-            if (alongRail ? surface.IsUPeriodic : surface.IsVPeriodic)
-                continue;
+            bool isRound = alongRail ? surface.IsUPeriodic : surface.IsVPeriodic;
+            int rows = alongRail ? surface.UControlPointCount : surface.VControlPointCount;
             var (lines, curves) = alongRail ? (measure.U, measure.RailAtU) : (measure.V, measure.SectionAtV);
             var (across, along) = alongRail ? (measure.V, surface.VKnots) : (measure.U, surface.UKnots);
             int each = (surface.IsURational || surface.IsVRational ? 2 : 1) * (Math.Max(surface.UDegree, surface.VDegree) + 2);
             double[] sites = DenseMeasure.Sites(along[0], along[^1], [.. along], each);
             int row = 0;
-            for (int k = 1; k + 1 < knots.Count; k++)
+            // Round a closed network the seam is a line like the others, its row of poles the first
+            for (int k = isRound ? 0 : 1; k + 1 < knots.Count; k++)
             {
                 Cancellation.ThrowIfRequested(token);
-                row += multiplicities[k];
+                row += k == 0 ? 0 : multiplicities[k];
                 if (multiplicities[k] < degree)
                     continue;
-                BSplineCurve3D before = Row(surface, poles, alongRail, row - 1), line = Row(surface, poles, alongRail, row), after = Row(surface, poles, alongRail, row + 1);
+                BSplineCurve3D before = Row(surface, poles, alongRail, (row + rows - 1) % rows), line = Row(surface, poles, alongRail, row), after = Row(surface, poles, alongRail, (row + 1) % rows);
                 double Turn(double t)
                 {
                     var p = line.Evaluate(t);
@@ -95,10 +98,10 @@ internal static partial class NetworkBuilder
         double degrees = crease.Angle * 180 / Math.PI;
         string name = crease.AlongRail ? "rail" : "section";
         string wayRound = canFit
-            ? "Fit it within its tolerance (NetworkSurfaceOptions.Fit, NetworkFit.WithinTolerance), which is smooth, or space"
-            : "Space";
+            ? "The smooth form isn't made where it would take over four times the poles, as where each curve has knots of its own. Fit it within its tolerance (NetworkSurfaceOptions.Fit, NetworkFit.WithinTolerance), which is smooth, make each family's curves through as many points spaced alike, or space"
+            : "A closed network isn't smoothed. Space";
         var warning = Diagnostic.Warning(ModelingDiagnostics.NetworkCreased, string.Create(CultureInfo.InvariantCulture,
-                $"The network surface has a crease of {degrees:G3}° between its curves{(crease.Curve >= 0 ? $", along {name} {crease.Curve + 1}" : "")}, at its largest near {Formatting.Point(crease.At)}: its curves cross the {name}s at different fractions of their lengths, and the exact construction bends where they do. It can't be thickened, hollowed or offset, and a fillet beside it may fail or be held to a smaller radius. {wayRound} the crossings alike along every curve."))
+                $"The network surface has a crease of {degrees:G3}° between its curves{(crease.Curve >= 0 ? $", along {name} {crease.Curve + 1}" : "")}, at its largest near {Formatting.Point(crease.At)}: its curves cross the {name}s at different fractions of their lengths, and the exact construction bends where they do. Thicken, Hollow and Offset will fail on it, and a fillet beside it may fail or be held to a smaller radius. {wayRound} the crossings alike along every curve."))
             .WithValue("angle", degrees);
         if (crease.Curve >= 0)
             warning = warning.WithValue(name, crease.Curve);

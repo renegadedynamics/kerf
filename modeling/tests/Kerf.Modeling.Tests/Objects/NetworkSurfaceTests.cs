@@ -690,10 +690,11 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         output.WriteLine(FormattableString.Invariant($"of which the kernel's fold and crossing proof: {watch.Elapsed.TotalMilliseconds / runs:F1} ms"));
         foreach (var p in Grid(first))
             Assert.True(Math.Abs(p.Z - 2 * Math.Sin(p.X / 3) * Math.Cos(p.Y / 4)) < 0.05, $"{p}");
-        // Polynomial at the splines' degree (kernel decision 3526): 48 x 48 poles of degree 3. Before, rational of degree 9,
+        // Smooth, at twice the splines' degree (kernel decision 84101): 52 x 52 poles of degree 6. Before 0.14, creased by
+        // 0.112 degrees, at the splines' degree (3526): 48 x 48 poles of degree 3. Before that, rational of degree 9,
         // 270 x 270 (72,900), 1.12 to 1.29 s a network and 0.32 s of it the fold proof, against 0.14 to 0.16 s and 0.03 to
-        // 0.045 s now (Release, least of three, measured one after the other on the same machine)
-        Assert.Equal(2304, first.Report.PoleCount);
+        // 0.045 s for that of degree 3 (Release, least of three, measured one after the other on the same machine)
+        Assert.Equal(2704, first.Report.PoleCount);
         // What this guards: the order of magnitude of the exact build, about 0.15 s a network unloaded in Release and some
         // nine times that in Debug (its unoptimized kernel). The time is the least of three builds, the one a busy machine
         // slowed least; the bound is 1.5 s in Release and 9 s in Debug, so a build ten times slower fails in either

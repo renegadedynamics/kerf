@@ -34,6 +34,12 @@ namespace Kerf.Modeling;
 /// shows the whole surface has a normal everywhere and passes through no point twice, however small or near its
 /// boundary a fold or crossing would be. Where it finds one, the network is refused <c>network-folds</c> at the point;
 /// where it can show neither, <c>network-not-proved</c> with its reason: never built unproved (decision 3624).</para>
+/// <para>Smooth between its curves, where they are: curves that cross the others at different fractions of their lengths
+/// would give a crease along each inner curve, so where that would turn the normal by 0.003° or more the surface is built at
+/// twice the curves' degree instead, as exactly through them (kernel decision 84101). It isn't where that would take over
+/// four times the poles (as where each curve has knots of its own) or a family is closed: the creased surface is then built
+/// and warned of (<see cref="ModelingDiagnostics.NetworkCreased"/>), and Thicken, Hollow and Offset will fail on it. So the
+/// warning tells which was made; without it no crease of 0.003° or more was left.</para>
 /// <para>A cell bulging from the Coons patch of its own four curves by more
 /// than a quarter of its diagonal is warned of (<see cref="ModelingDiagnostics.NetworkRipples"/>): a deliberately wavy
 /// network is legitimate. Every failure carries the indexes of the curves in the lists given (from 0), a point and a
@@ -145,9 +151,10 @@ public sealed record NetworkSurfaceOptions
 /// <summary>How a <see cref="NetworkSurface"/> is made through its curves (<see cref="NetworkSurfaceOptions.Fit"/>).</summary>
 public enum NetworkFit
 {
-    /// <summary>Exactly through the curves given: the kernel's Gordon surface. It keeps every curve's knots, so curves
-    /// whose knots don't line up make a larger surface (six 11-point splines each way: 48 x 48 poles of degree 3, about
-    /// 0.15 s; rational curves, as arcs, three times their degree).</summary>
+    /// <summary>Exactly through the curves given: the kernel's Gordon surface, at twice their degree where that takes out a
+    /// crease (see <see cref="NetworkSurface"/>). It keeps every curve's knots, so curves whose knots don't line up make a
+    /// larger surface (six 11-point splines each way: 52 x 52 poles of degree 6, about @@HULLMAKE; rational curves, as arcs,
+    /// three times their degree).</summary>
     Exact,
 
     /// <summary>

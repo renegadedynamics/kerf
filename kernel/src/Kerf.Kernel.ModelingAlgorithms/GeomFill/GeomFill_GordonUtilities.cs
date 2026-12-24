@@ -1639,8 +1639,8 @@ internal static class GordonUtilities
                 return false;
             }
             // A family that needs no law keeps its curves; its poles are at least its first curve's
-            long along = profiles?.PoleCount(_guides.Size()) ?? _profiles.At(0)!.ControlPointCount;
-            long across = guides?.PoleCount(_profiles.Size()) ?? _guides.At(0)!.ControlPointCount;
+            long along = profiles?.PoleCount() ?? _profiles.At(0)!.ControlPointCount;
+            long across = guides?.PoleCount() ?? _guides.At(0)!.ControlPointCount;
             if (along * across > mostPoles)
             {
                 return false;
