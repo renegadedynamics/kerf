@@ -506,12 +506,13 @@ public sealed class ModelHistory
         var entries = next.Entries.ToList();
         bool Maker(ShapeHistoryEntry e) => e.Kind == ShapeHistoryKind.Removed && next.Generated(e.Initial).Count > 0;
         var makers = entries.Where(Maker).ToList();
-        if (makers.Count == 0)
-            return first.Then(next);
-        var chained = first.Then(ShapeHistory.Create(entries.Where(e => !Maker(e)))).Then(ShapeHistory.Create(makers));
-        // One the first step made is gone from its makers' images now; one it left alone is to be said gone itself
+        var chained = makers.Count == 0 ? first.Then(next)
+            : first.Then(ShapeHistory.Create(entries.Where(e => !Maker(e)))).Then(ShapeHistory.Create(makers));
+        // One the first step made is gone from its makers' images now; one it left alone, or made others from itself, is to be
+        // said gone itself
         var made = new HashSet<Shape>(first.Entries.SelectMany(e => e.Results), ShapeComparer.Same);
-        var gone = makers.Where(e => !made.Contains(e.Initial) && chained.Modified(e.Initial).Count == 0).ToList();
+        var gone = entries.Where(e => e.Kind == ShapeHistoryKind.Removed && !made.Contains(e.Initial) && !chained.IsRemoved(e.Initial)
+                                      && chained.Modified(e.Initial).Count == 0).ToList();
         if (gone.Count == 0)
             return chained;
         var all = chained.Entries.ToList();

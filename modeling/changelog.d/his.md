@@ -19,6 +19,8 @@
   is unknown.
 - **Edges and vertices derived through a sketch's or curve's fillet are now told**, where `EdgesDerivedFrom` and
   `VerticesDerivedFrom` failed with `modeling.derivation-unrecorded`.
+- **Fixed: `Merge` with the record of a fillet, chamfer, offset or draft forgot that a shape was removed** if it had also
+  generated something, in either step. It now says both. Merging a Boolean's record is unchanged (kernel decision 74001).
 - **Documented: "unknown" as a state of `ModelHistory`.**
 - **Fixed: `Draft` failed with "An empty Shape has no center"** where the face that couldn't be drafted wasn't one of
   those given. It now says what failed.
