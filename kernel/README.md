@@ -83,6 +83,7 @@ dotnet test
 ## Contributing
 
 [docs/design-rules.md](docs/design-rules.md) gives the rules for new and redesigned code (phase 10);
+[docs/areas.md](docs/areas.md) says which part of the code may use which, and the test that checks it;
 [docs/translation-rules.md](docs/translation-rules.md) says how C++ became C# until phase 10, and
 [docs/porting-playbook.md](docs/porting-playbook.md) the steps for porting a package.
 

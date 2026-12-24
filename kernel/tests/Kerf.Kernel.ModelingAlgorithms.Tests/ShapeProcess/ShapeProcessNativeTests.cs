@@ -321,9 +321,9 @@ public class ShapeProcessNativeTests(ITestOutputHelper output)
         }
         string aBRep = Text(aRes);
         ulong aHash = ShapeUpgradeNativeTests.Hash(aBRep);
-        if (s_dump is not null && s_name is not null)
+        if (s_dump is not null && s_name.Value is not null)
         {
-            File.WriteAllText(Path.Combine(s_dump, $"{s_name}.{(theRun.StartsWith("OP:", StringComparison.Ordinal) ? theRun[3..] : theRun)}.brep"), aBRep);
+            File.WriteAllText(Path.Combine(s_dump, $"{s_name.Value}.{(theRun.StartsWith("OP:", StringComparison.Ordinal) ? theRun[3..] : theRun)}.brep"), aBRep);
         }
 
         Dictionary<Shape, Shape> aMap = theContext.Map();
@@ -371,8 +371,7 @@ public class ShapeProcessNativeTests(ITestOutputHelper output)
     // KERF_SHPROC_DUMP: a directory the results' texts are written to, as the recorder's SHPROCREC_DUMP
     private static readonly string? s_dump = Environment.GetEnvironmentVariable("KERF_SHPROC_DUMP");
 
-    [ThreadStatic]
-    private static string? s_name;
+    private static readonly AsyncLocal<string?> s_name = new();
 
     private static string Run(string theRun, Func<string> theBody)
     {
@@ -431,25 +430,32 @@ public class ShapeProcessNativeTests(ITestOutputHelper output)
         "FixFaceSize", "DropSmallSolids", "DropSmallEdges", "FixShape", "SplitClosedEdges", "SplitCommonVertex",
     ];
 
-    /// <summary>The recorder's runs on a frozen shape.</summary>
+    /// <summary>
+    /// The recorder's runs on a frozen shape, in its order: made side by side, each from the shape as given, as one input's
+    /// runs take minutes (decision 71002).
+    /// </summary>
     internal static List<string> Runs(in Shape theShape)
     {
-        var aRecords = new List<string>
+        Shape aShape = theShape;
+        var aRuns = new List<Func<string>>
         {
-            Sequence(theShape, "data", "data1"),
-            Sequence(theShape, "MDTV", "ToV4"),
-            Sequence(theShape, "res", "remove1v"),
-            Sequence(theShape, "res", "merge1v"),
-            Sequence(theShape, "IGES", "ToIGES"),
-            Sequence(theShape, "IGES", "FromIGES"),
-            Sequence(theShape, "STEP", "ToSTEP"),
-            Sequence(theShape, "STEP", "FromSTEP"),
+            () => Sequence(aShape, "data", "data1"),
+            () => Sequence(aShape, "MDTV", "ToV4"),
+            () => Sequence(aShape, "res", "remove1v"),
+            () => Sequence(aShape, "res", "merge1v"),
+            () => Sequence(aShape, "IGES", "ToIGES"),
+            () => Sequence(aShape, "IGES", "FromIGES"),
+            () => Sequence(aShape, "STEP", "ToSTEP"),
+            () => Sequence(aShape, "STEP", "FromSTEP"),
         };
         for (global::Kerf.Engine.Healing.Process.ShapeProcess.Operation anOperation = global::Kerf.Engine.Healing.Process.ShapeProcess.Operation.First; anOperation <= global::Kerf.Engine.Healing.Process.ShapeProcess.Operation.Last; anOperation++)
         {
-            aRecords.Add(Operation(theShape, anOperation));
+            global::Kerf.Engine.Healing.Process.ShapeProcess.Operation aRun = anOperation;
+            aRuns.Add(() => Operation(aShape, aRun));
         }
-        return aRecords;
+        var aRecords = new string[aRuns.Count];
+        Parallel.For(0, aRecords.Length, i => aRecords[i] = aRuns[i]());
+        return [.. aRecords];
     }
 
     // The records natively different, attributed (input and run). test.brep merge1v: ShapeFix_FixSmallSolid's Merge
@@ -541,7 +547,7 @@ public class ShapeProcessNativeTests(ITestOutputHelper output)
             {
                 aInstances.TryAdd(i, true);
             }
-            s_name = aSections[i].Name;
+            s_name.Value = aSections[i].Name;
             List<string> aRecords = Runs(aShape);
             aSnap.AssertUnchanged(aShape);
             if (!aRecords.SequenceEqual(aSections[i].Lines, StringComparer.Ordinal))
