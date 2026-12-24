@@ -11,6 +11,30 @@ using Kerf.Modeling;
 
 public class ShellRefereeTests
 {
+    // The review of decision 3728: a cone's shell whose rim is cut square to its wall, not in the opening's plane. Every point
+    // of that rim is nearest the opening's edge, and nearer than the thickness, so it is wrong and stays refused; the right
+    // shell of the same cone passes
+    [Theory]
+    [InlineData(10, 6, 10)]
+    [InlineData(6, 10, 10)]
+    [InlineData(10, 9, 20)]
+    public void A_cones_shell_with_its_rim_cut_square_to_the_wall_is_refused(double bottom, double top, double height)
+    {
+        static Shape Turned(params (double X, double Z)[] profile) =>
+            ((IShape)Revolve([global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([.. profile.Select(q => new Point3D(q.X, 0, q.Z))], closed: true).Value).Value], Axis3D.ZAxis).Value).AsShape();
+        double slope = (top - bottom) / height, length = Math.Sqrt(1 + slope * slope);
+        double nx = -1 / length, nz = slope / length;
+        double Inner(double z) => bottom + nx + slope * (z - nz);
+        var solid = Turned((0, 0), (bottom, 0), (top, height), (0, height));
+        var wrong = Turned((0, 0), (bottom, 0), (top, height), (top + nx, height + nz), (Inner(1), 1), (0, 1));
+        var right = Turned((0, 0), (bottom, 0), (top, height), (Inner(height), height), (Inner(1), 1), (0, 1));
+        foreach (var join in new[] { JoinKind.Arc, JoinKind.Intersection })
+        {
+            Assert.NotNull(ShellReferee.Check(solid, wrong, -1, join, [Top(solid)], 1e-4));
+            Assert.Null(ShellReferee.Check(solid, right, -1, join, [Top(solid)], 1e-4));
+        }
+    }
+
     private static Face Top(Shape shape) => shape.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).MaxBy(f => f.Center().Z);
 
     [Theory]

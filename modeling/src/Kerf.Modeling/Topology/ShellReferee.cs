@@ -54,7 +54,7 @@ internal static class ShellReferee
         {
             if (Points(face) is not { } points)
             {
-                if (Nearest(faces, rims, face.Center()) is not { } kept || kept.D > onInput + 2 * kept.Allowance)
+                if (Nearest(faces, rims, face.Center(), depth, tolerance) is not { } kept || kept.D > onInput + 2 * kept.Allowance)
                     unsampled++;
                 continue;
             }
@@ -65,7 +65,7 @@ internal static class ShellReferee
                 continue;
             var measured = new List<(Point3D At, double D, double Allowance, ClosestFeatureKind Support)>();
             foreach (var p in points)
-                if (Nearest(faces, rims, p) is { } found)
+                if (Nearest(faces, rims, p, depth, tolerance) is { } found)
                     measured.Add((p, found.D, found.Allowance, found.Support));
             // A face lying on the input is one it kept
             if (measured.Count == 0 || measured.All(m => m.D <= onInput + 2 * m.Allowance))
@@ -116,7 +116,7 @@ internal static class ShellReferee
 
     // A point's distance to the input's surface (less its openings): the faces whose boxes come within reach, nearest first,
     // each by its surface's foot where that lies on the face, else by Kerf's proved distance
-    private static (double D, double Allowance, ClosestFeatureKind Support)? Nearest(List<(Face Face, BoundingBox Box, Lazy<FaceParameterClassifier> Uv)> faces, List<Shape> rims, Point3D p)
+    private static (double D, double Allowance, ClosestFeatureKind Support)? Nearest(List<(Face Face, BoundingBox Box, Lazy<FaceParameterClassifier> Uv)> faces, List<Shape> rims, Point3D p, double depth, double tolerance)
     {
         // The least of the boxes' far corners bounds the distance, and only a box nearer than that can hold a nearer point
         var gaps = faces.Select(f => (f.Face, f.Uv, Near: Gap(f.Box, p), Far: Reach(f.Box, p))).ToList();
@@ -130,8 +130,11 @@ internal static class ShellReferee
             if (inside)
             {
                 // A foot on the face's own boundary may be on the opening's edge, where the point isn't measured: the last
-                // digits decide whether it classifies as on the face or off it, so the proved distance says which (3728)
-                if (onEdge && (best is not { } nearer || surface < nearer.D) && Proved(candidate, p, rims) is { Support: OpeningEdge } atRim)
+                // digits decide whether it classifies as on the face or off it, so the proved distance says which (3728).
+                // Only where it is no nearer than the thickness, as a wall carried on past the rim is: a point nearer is a
+                // wrong rim, and stays measured
+                if (onEdge && (best is not { } nearer || surface < nearer.D) && Proved(candidate, p, rims) is { Support: OpeningEdge } atRim
+                    && atRim.D + 2 * atRim.Allowance + tolerance >= depth && (best is not { } known || atRim.D < known.D))
                 {
                     best = atRim;
                     continue;
