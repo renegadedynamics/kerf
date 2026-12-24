@@ -2309,10 +2309,15 @@ internal sealed class Sweep
 
         if (!_lastShape.IsDefault && (iLast == _loc.LawCount + 1))
         {
+            // Kerf (decision 84602): where the path closes without a corner, its last stretch ends on the section its first
+            // began on: the edges the first took, in the order it took them. OCCT read them again from the wire, whose
+            // edges the first stretch had moved to its end where it turned them (ReverseEdgeInFirstOrLastWire), so the
+            // wire could start at another edge and each side of the last stretch was closed on another side's edge
+            bool sharesStart = iFirst > 1 && global_vclose && _lastShape.IsSame(_firstShape);
             _sec.Init(_lastShape);
             for (isec = 1; isec <= nbLaw; isec++)
             {
-                e = _sec.CurrentEdge();
+                e = sharesStart ? ShapeCasts.Edge(_vEdges!.Value(isec, 1)) : _sec.CurrentEdge();
                 if (vEdge[isec, nbPath + 1].IsDefault)
                 {
                     vEdge[isec, nbPath + 1] = e;

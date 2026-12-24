@@ -2109,22 +2109,12 @@ internal sealed class TrimShellCorner
                 }
                 else
                 {
-                    if ((pave2.Index() == pIt2.Value().Index()) && (pave2.Index() > 0))
-                    {
-                        Curve2D pc = Tool.CurveOnSurface(ue2Old, faceF, out f, out l)!;
-                        Point2D p3 = pc.Value(pIt2.Value().Parameter());
-                        Vertex v = ShapeCasts.Vertex(ds.Shape(pave2.Index()));
-                        FaceSurfaceAdaptor bas = new(faceF, false);
-                        double tolerance = Tool.Tolerance(v);
-                        double utol = bas.UResolution(tolerance);
-                        double vtol = bas.VResolution(tolerance);
-                        tolerance = (utol > vtol) ? utol : vtol;
-
-                        if (p2.DistanceTo(p3) < tolerance)
-                        {
-                            blin = true;
-                        }
-                    }
+                    // Kerf (decision 84603): this section runs to the second u-edge, at the bound edge's end, so all of
+                    // the bound edge after the section's start is cut away by it, however many vertices other faces left
+                    // there. OCCT took only the stretch that ended at the u-edge's own vertex, and kept the pieces
+                    // before it: strays that left the shell open (a gutter's bottom, where the other leg's inside
+                    // crosses it). A section from the first u-edge needs nothing: the search starts at its end
+                    blin = true;
                 }
 
                 if (bfin && blin)

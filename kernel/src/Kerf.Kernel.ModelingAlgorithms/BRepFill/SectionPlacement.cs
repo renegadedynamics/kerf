@@ -199,6 +199,18 @@ internal sealed class SectionPlacement
             throw new ConstructionErrorException("Interval is not found");
         }
 
+        // Kerf (decision 84601): the point where a closed path begins is where it ends too, so a section there lies on
+        // the first edge and on the last, as one at any other corner lies on two. OCCT took whichever end the
+        // round-off of the search left nearer: the last edge, along which a section square to the first lies flat
+        double closingEnd = _law.LawCount;
+        bool onClosingJoin = _law.LawCount > 1 && _law.IsClosed()
+                             && (Math.Abs(sectionParam) < paramConfusion || Math.Abs(sectionParam - closingEnd) < paramConfusion);
+        if (onClosingJoin)
+        {
+            lawIndex1 = 1;
+            lawIndex2 = _law.LawCount;
+        }
+
         // Search of the <Ind1> by vertex <TheV>
         bool isVertexOnLaw = false;
         Vertex aVertex = ShapeCasts.Vertex(vertex);
@@ -239,7 +251,11 @@ internal sealed class SectionPlacement
         if (lawIndex2 != 0)
         {
             sectionPlacement.SetLocation(_law.Law(lawIndex2));
-            if (!isVertexOnLaw)
+            if (onClosingJoin)
+            {
+                sectionPlacement.Perform(_law.Law(lawIndex2).GetCurve()!.LastParameter(), global::Kerf.Engine.Foundation.Precision.Confusion());
+            }
+            else if (!isVertexOnLaw)
             {
                 sectionPlacement.Perform(global::Kerf.Engine.Foundation.Precision.Confusion());
             }
@@ -251,7 +267,10 @@ internal sealed class SectionPlacement
                 }
                 sectionPlacement.Perform(SearchParam(_law, lawIndex2, aVertex), global::Kerf.Engine.Foundation.Precision.Confusion());
             }
-            if (sectionPlacement.Angle() > angle)
+            // Kerf (decision 84601): squarer to the second edge by more than round-off, or a section as square to both
+            // (in the plane that halves the corner) went to either by where the part stood. The least angle that counts
+            // is the one that moves the section's farthest point by the confusion tolerance
+            if (sectionPlacement.Angle() > angle + global::Kerf.Engine.Foundation.Precision.Confusion() / sectionPlacement.HalfDiagonal)
             {
                 _trsf = sectionPlacement.Transformation(withContact, withCorrection);
                 _index = lawIndex2;
