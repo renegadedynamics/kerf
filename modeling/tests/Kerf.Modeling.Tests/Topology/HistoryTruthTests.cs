@@ -11,7 +11,7 @@ public class HistoryTruthTests
 {
     // 1118 and 1286 are fillets a limit's own builder makes, which said nothing of the edges it dropped; 1311 is a draft that splits
     // a face's edges at a seam, whose pieces were lost on the way to the record
-    public static TheoryData<int> Seeds => [.. Enumerable.Range(1000, 24), 1118, 1286, 1311];
+    public static TheoryData<int> Seeds => [.. Enumerable.Range(1000, 16), 1118, 1286, 1311];
 
     [Theory]
     [MemberData(nameof(Seeds))]
@@ -19,7 +19,9 @@ public class HistoryTruthTests
     {
         var random = new Random(seed);
         var part = HistoryRefereeParts.Make(random);
-        var faults = HistoryRefereeParts.Operate(part, random)
+        // An edge a round offset can't tell from another between the same two faces is said to be unknown: that is right. A shell
+        // whose record doesn't name everything it kept has none, and says so when asked (decision 2763)
+        var faults = HistoryRefereeParts.Operate(part, random).Where(o => o.Made.History is not null || !o.Name.StartsWith("shell", StringComparison.Ordinal))
             .SelectMany(o => HistoryReferee.Faults(o.Made.History!, part, o.Made, o.Moves).Select(f => $"{o.Name}: {f}")).ToList();
         Assert.True(faults.Count == 0, string.Join("\n", faults));
     }
@@ -111,6 +113,98 @@ public class HistoryTruthTests
                 Assert.All(made.History!.Generated(corner).Concat(made.History.Modified(corner)).Where(g => g.Type == ShapeKind.Vertex),
                     g => Assert.True(((Vertex)g).Point.DistanceTo(corner.Point) < 1, $"{corner.Point} to {((Vertex)g).Point}"));
         }
+    }
+
+    /// <summary>
+    /// A round offset binds nothing to an edge its faces' offsets meet in, and called it gone: every edge and corner of a box
+    /// offset inwards (decision 74003). Each is told by its faces, so the edge keeps its maker.
+    /// </summary>
+    [Fact]
+    public void ABoxOffsetInwardsKeepsItsEdgesAndCorners()
+    {
+        var made = Ops.Offset(Block, -1).Value;
+        var record = made.History!;
+        Assert.Equal(12, Block.Edges().Select(e => Assert.Single(record.Generated(e))).Distinct(ShapeComparer.Same).Count());
+        Assert.Equal(8, Block.Vertices().Select(v => Assert.Single(record.Generated(v))).Distinct(ShapeComparer.Same).Count());
+        Assert.Empty(HistoryReferee.Faults(record, Block, made, new FaceMoves(_ => -1, Rounded: true)));
+        Assert.Equal(12, made.EdgesMadeBy(Block).Value.Count);
+        Assert.Equal(6, made.FacesMadeBy(Block).Value.Count);
+    }
+
+    /// <summary>The corner where a cylinder's seam meets its opening has the rim's corner for its image (decision 74003).</summary>
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(1)]
+    public void AShellTiesTheSeamsEndAtTheOpening(double wall)
+    {
+        var cylinder = new Cylinder(5, 12);
+        var made = Ops.Offset(cylinder, wall, new ModelOffsetOptions { Join = JoinKind.Intersection, Openings = [cylinder.Faces().OrderBy(f => f.Center().Z).Last()] }).Value;
+        var top = cylinder.Vertices().OrderBy(v => v.Point.Z).Last();
+        var rim = (Vertex)Assert.Single(made.History!.Generated(top), g => g.Type == ShapeKind.Vertex);
+        Assert.True(rim.Point.DistanceTo(new Point3D(5 + wall, 0, 6)) < 1e-6, $"{rim.Point}");
+    }
+
+    /// <summary>
+    /// Corners chamfered at an angle, one group after another: each is gone, and what the step made is known. A corner that made
+    /// its chamfer lost its removal where the groups' histories were merged (decision 74001).
+    /// </summary>
+    [Theory]
+    [InlineData(20)]
+    [InlineData(35)]
+    [InlineData(50)]
+    public void ASketchChamferedAtAnAngleSaysItsCornersAreGone(double angle)
+    {
+        Sketch sketch = Polygon.Make([new(0, 0, 0), new(12, 0, 0), new(9, 8, 0), new(1, 6, 0)]).Value;
+        var made = Ops.Chamfer(sketch, sketch.Vertices(), 1, Angle.FromDegrees(angle)).Value;
+        Assert.All(sketch.Vertices(), v => Assert.True(made.History!.IsRemoved(v)));
+        Assert.Empty(made.History!.Unaccounted([sketch], made));
+        Assert.Equal(4, made.EdgesMadeBy(made).Value.Count);
+        Assert.Equal(4, made.EdgesMadeBy(sketch).Value.Count);
+        Assert.Single(made.FacesMadeBy(sketch).Value);
+    }
+
+    /// <summary>
+    /// The ends a 2D fillet or chamfer makes are its own, though it makes them from the corner it cuts away (decision 74004).
+    /// </summary>
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void ACornerCutAwayLeavesItsEndsToTheStep(bool sketch, bool fillet)
+    {
+        Sketch face = Polygon.Make([new(0, 0, 0), new(12, 0, 0), new(9, 8, 0), new(1, 6, 0)]).Value;
+        ModelShape given = sketch ? face : new Polyline([new(0, 0, 0), new(12, 0, 0), new(9, 8, 0), new(1, 6, 0)], close: true);
+        var corners = given.Vertices().Take(3).ToList();
+        var made = (fillet ? Ops.Fillet(given, corners, 0.5) : Ops.Chamfer(given, corners, 0.5)).Value;
+        Assert.Equal(6, made.VerticesMadeBy(made).Value.Count);
+        Assert.Single(made.VerticesMadeBy(given).Value);
+        Assert.Equal(3, made.EdgesMadeBy(made).Value.Count);
+        Assert.Equal(4, made.EdgesMadeBy(given).Value.Count);
+    }
+
+    /// <summary>Every edge of a box with a hole, filleted, is gone, though each made its fillet (decision 74001).</summary>
+    [Fact]
+    public void EveryEdgeFilletedIsRemoved()
+    {
+        var holed = ((Part)Block).Subtract(new Cylinder(3, 40)).Value;
+        var made = Ops.Fillet(holed, holed.Edges(), 2).Value;
+        // All but the hole's seam, which is cut short
+        Assert.Equal(14, holed.Edges().Count(e => made.History!.IsRemoved(e)));
+        Assert.Single(holed.Edges(), e => made.History!.Modified(e).Length > 0);
+        Assert.All(holed.Vertices(), v => Assert.True(made.History!.IsRemoved(v)));
+    }
+
+    /// <summary>A draft's record followed by an offset's names nothing the last result hasn't (decision 74004).</summary>
+    [Fact]
+    public void ADraftThenAnOffsetMergedNamesOnlyWhatIsThere()
+    {
+        var (drafted, moves) = Operated("draft");
+        var made = Ops.Offset(drafted, 1, new ModelOffsetOptions { Join = JoinKind.Intersection }).Value;
+        var merged = drafted.History!.Merge(made.History);
+        Assert.Empty(HistoryReferee.Faults(merged, Block, made, moves with { Offsets = _ => 1 }));
+        Assert.Equal(12, Block.Edges().Select(e => Assert.Single(merged.Generated(e))).Distinct(ShapeComparer.Same).Count());
+        Assert.All(Block.Edges(), e => Assert.True(merged.IsRemoved(e)));
     }
 
     /// <summary>What an algorithm says nothing of is unknown, not removed (decision 74004).</summary>

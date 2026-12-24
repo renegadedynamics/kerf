@@ -6,8 +6,12 @@
 - **Fixed: an offset could tie a vertex to one far from it** (decision 74003), such as the other end of a cylinder's
   seam, more than 12 mm away in one case. Where the right one can't be told, the history now names none, and doesn't
   call the vertex removed.
+- **Fixed: a round offset called the edges and corners its faces' offsets still meet in deleted** (decision 74003):
+  every edge of a box offset inwards, and every concave one outwards. The new edge is now generated from the old, where the
+  two faces share one edge before and after; where they share several, what became of it is unknown, not a deletion.
+- **Fixed: `ShapeHistory.Then` and `Compose` lost the removal of a shape that had generated something**, and what a
+  shape generated if it had been modified first (decision 74001; OCCT does the same).
 - **Results change:** histories only. The shapes made are the same to the bit.
-- **Known misses:** in a round offset, a concave edge or vertex is still called removed though the two offset faces meet
-  in a new edge. So is, rarely, a circle between a plane and a sphere in a mitred offset.
-- **Cost:** a mitred offset and `OffsetFaces` take about 1.3 times as long on small parts (about 8 ms more); drafts,
-  fillets, chamfers and round offsets are unchanged within what could be measured.
+- **Known misses:** a new rim edge of a fillet that runs along an old edge isn't named from it.
+- **Cost:** on a busy machine, the fastest of two or three rounds: a mitred offset 37 to 44 ms, `OffsetFaces` 30 to 40 ms and a
+  round offset 131 to 150 ms on small parts. Drafts, fillets, chamfers and a 100-hole plate differ by less than the noise.

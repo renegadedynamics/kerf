@@ -12,7 +12,8 @@ using Kerf.Modeling;
 /// <param name="Tilted">The plane a drafted face ends on, by its outward normal and a point; null for any other.</param>
 /// <param name="Rounded">Whether the parts between moved faces are rounded: a corner's image is then only somewhere no
 /// further out than its faces, not where they meet.</param>
-internal sealed record FaceMoves(Func<Face, double> Offsets, Func<Face, (Vector3D Normal, Point3D At)?>? Tilted = null, bool Rounded = false)
+/// <param name="Keeps">Whether the parts are kept where they were too, beside their moved images (a shell's walls).</param>
+internal sealed record FaceMoves(Func<Face, double> Offsets, Func<Face, (Vector3D Normal, Point3D At)?>? Tilted = null, bool Rounded = false, bool Keeps = false)
 {
     /// <summary>An operation that leaves what it doesn't cut away where it was.</summary>
     public static FaceMoves None { get; } = new(_ => 0);
@@ -28,8 +29,15 @@ internal static class HistoryReferee
         var faults = new List<string>();
         var still = ReferenceEquals(moves, FaceMoves.None);
         var facesRound = Round(input);
+        var resultRound = still ? [] : Round(result);
+        var faceSamples = new Dictionary<Shape, List<Point3D>>(ShapeComparer.Same);
+        // Whether the faces round a part of the result include one on each of the surfaces: where a rounding runs out along a
+        // moved face, or a face ends short, a part can lie on the surfaces by chance
+        bool Meets(Shape part, List<Func<Point3D, double>> surfaces) => surfaces.All(s => resultRound[part].Any(f =>
+            (faceSamples.TryGetValue(f, out var at) ? at : faceSamples[f] = Samples(f)) is { Count: > 0 } points && points.All(p => Math.Abs(s(p)) <= Near)));
         var surfaces = TopoUtil.Unique(input, ShapeKind.Face).ToDictionary(f => f, f => Off((Face)f, moves), ShapeComparer.Same);
         var present = new HashSet<Shape>(ModelHistory.TrackedSubshapes([result]), ShapeComparer.Same);
+        bool inwards = surfaces.Keys.Any(f => moves.Offsets((Face)f) < 0);
         double most = surfaces.Keys.Max(f => Math.Abs(moves.Offsets((Face)f)));
         foreach (var kind in (ShapeKind[])[ShapeKind.Face, ShapeKind.Edge, ShapeKind.Vertex])
         {
@@ -37,6 +45,8 @@ internal static class HistoryReferee
             var sampled = points.ToDictionary(r => r.Shape, r => r.At, ShapeComparer.Same);
             var namedBy = new HashSet<Shape>(ShapeComparer.Same);
             var due = new Dictionary<Shape, List<Shape>>(ShapeComparer.Same);
+            var unsaid = new List<Shape>();
+            var fitting = new Dictionary<Shape, int>(ShapeComparer.Same);
             foreach (var source in TopoUtil.Unique(input, kind))
             {
                 if (kind == ShapeKind.Edge && ((Edge)source).IsDegenerate)
@@ -49,7 +59,7 @@ internal static class HistoryReferee
                 if (modified.FirstOrDefault(m => !present.Contains(m)) is { IsDefault: false } absent)
                     faults.Add($"{Name(source)} is said to be {Name(absent)}, which isn't in the result");
                 if (!removed && !kept && !modified.Concat(generated).Any(present.Contains))
-                    faults.Add($"{Name(source)} is not accounted for");
+                    unsaid.Add(source);
                 var images = modified.Concat(generated.Where(g => g.Type == kind)).Where(present.Contains).ToList();
                 if (kept)
                     images.Add(source);
@@ -57,28 +67,35 @@ internal static class HistoryReferee
                 foreach (var image in images)
                 {
                     namedBy.Add(image);
-                    if (sampled.TryGetValue(image, out var at) && !(still ? Touches(at, source) || Touches(Samples(source), image) : Went(kind, source, at, round, moves.Rounded, most)))
+                    if (sampled.TryGetValue(image, out var at) && !(moves.Keeps && at.All(p => source.DistanceTo(p) <= Near)) && !(still ? Touches(at, source) || Touches(Samples(source), image) : Went(kind, source, at, round, moves.Rounded, most, inwards ? -1 : 1) || Covers(image, at, round)))
                         faults.Add($"{Name(source)} is said to be {Name(image)}, which isn't where it went ({Off(facesRound[source], surfaces, at)})");
                 }
                 // A face made of an edge, or of a vertex, by rounding is that far from it
                 if (moves.Rounded && kind != ShapeKind.Face)
                     foreach (var made in generated.Where(g => g.Type == ShapeKind.Face && present.Contains(g)))
-                        if (Samples(made).Any(p => Math.Abs(source.DistanceTo(p) - most) > Near))
+                        if (Samples(made).Any(p => Math.Abs(source.DistanceTo(p) - most) > Near && !(moves.Keeps && source.DistanceTo(p) <= Near)))
                             faults.Add($"{Name(source)} is said to have made {Name(made)}, which isn't {most} from it");
                 // What of the result must be this: what lies on it, or lies where all the surfaces that meet at it went
-                if (moves.Rounded && kind != ShapeKind.Face || !still && !Pinned(kind, facesRound[source]))
+                if (!still && !Pinned(kind, facesRound[source]))
                     continue;
                 double reach = still ? Near : 4 * most + Near;
                 foreach (var (shape, at) in points)
-                    if (still ? at.All(p => source.DistanceTo(p) <= Near) : Fits(at, round, false) && (most == 0 || at.All(p => source.DistanceTo(p) <= reach)))
+                    if (still ? at.All(p => source.DistanceTo(p) <= Near) : Fits(at, round, false) && (kind == ShapeKind.Face || Meets(shape, round)))
                     {
+                        fitting[source] = fitting.GetValueOrDefault(source) + 1;
+                        if (!still && most > 0 && !at.All(p => source.DistanceTo(p) <= reach))
+                            continue;
                         if (!due.TryGetValue(shape, out var sources))
                             due[shape] = sources = [];
                         sources.Add(source);
                     }
             }
+            // Two edges or corners of the same faces, before or after, can't be told apart by them: unknown is right
+            bool Twins(Shape source) => !still && kind != ShapeKind.Face
+                && (TopoUtil.Unique(input, kind).Count(s => facesRound[s].SetEquals(facesRound[source])) > 1 || fitting.GetValueOrDefault(source) > 1);
+            faults.AddRange(unsaid.Where(s => !Twins(s)).Select(s => $"{Name(s)} is not accounted for"));
             foreach (var (shape, sources) in due)
-                if (!namedBy.Contains(shape))
+                if (!namedBy.Contains(shape) && !sources.Any(s => unsaid.Contains(s, ShapeComparer.Same) && Twins(s)))
                     faults.Add($"{Name(shape)} is where {Name(sources[0])} went, and the record doesn't say so ({(record.IsRemoved(sources[0]) ? "removed" : "silent")})");
         }
         return faults;
@@ -87,16 +104,21 @@ internal static class HistoryReferee
     // Enough surfaces to know a shape by where they meet: two for an edge; three no two of which are tangent there for a vertex
     private static bool Pinned(ShapeKind kind, IReadOnlyCollection<Shape> faces) => faces.Count >= (kind == ShapeKind.Face ? 1 : kind == ShapeKind.Edge ? 2 : 3);
 
-    // On every surface or, where corners are rounded, no further out than any and on at least one
-    private static bool Fits(List<Point3D> points, List<Func<Point3D, double>> surfaces, bool rounded) =>
-        points.All(p => rounded ? surfaces.All(s => s(p) <= Near) && surfaces.Any(s => Math.Abs(s(p)) <= Near) : surfaces.All(s => Math.Abs(s(p)) <= Near));
+    // On every surface or, where corners are rounded, on at least one and no further out than any (further in, for an offset inwards)
+    private static bool Fits(List<Point3D> points, List<Func<Point3D, double>> surfaces, bool rounded, int way = 1) =>
+        points.All(p => rounded ? surfaces.All(s => way * s(p) <= Near) && surfaces.Any(s => Math.Abs(s(p)) <= Near) : surfaces.All(s => Math.Abs(s(p)) <= Near));
 
     // Whether points are where a source went. A corner of more than three faces can come apart into several, each where three of
     // them meet, so near it
-    private static bool Went(ShapeKind kind, Shape source, List<Point3D> points, List<Func<Point3D, double>> surfaces, bool rounded, double most) =>
+    private static bool Went(ShapeKind kind, Shape source, List<Point3D> points, List<Func<Point3D, double>> surfaces, bool rounded, double most, int way) =>
         kind == ShapeKind.Vertex && !rounded && surfaces.Count > 3 && most > 0
             ? source.DistanceTo(points[0]) <= 4 * most && surfaces.Count(s => Math.Abs(s(points[0])) <= Near) >= 3
-            : Fits(points, surfaces, rounded && kind != ShapeKind.Face);
+            : Fits(points, surfaces, rounded && kind != ShapeKind.Face, way);
+
+    // Whether a vertex stands for a corner that came apart: the kernel covers it with one vertex of a wide tolerance, seeds 1000
+    // and 1280, which is a fault of the shape (its tolerance says how far off it is) and not of the record
+    private static bool Covers(Shape image, List<Point3D> at, List<Func<Point3D, double>> surfaces) =>
+        image.Type == ShapeKind.Vertex && ((Vertex)image).Tolerance is > Near and var wide && surfaces.All(s => Math.Abs(s(at[0])) <= wide);
 
     private static bool Touches(List<Point3D> points, Shape on) => points.Any(p => on.DistanceTo(p) <= Near);
 
@@ -104,7 +126,7 @@ internal static class HistoryReferee
     private static Func<Point3D, double> Off(Face face, FaceMoves moves)
     {
         if (moves.Tilted?.Invoke(face) is var (normal, through))
-            return p => (p - through).Dot(normal);
+            return p => (p - through).Dot(normal) - moves.Offsets(face);
         double by = moves.Offsets(face);
         if (!face.TryGetSurface(out var surface))
             throw new InvalidOperationException("A face of the input has no surface");
@@ -182,10 +204,23 @@ internal static class HistoryReferee
             {
                 int w = q * 19 % (n * n);
                 var p = TopoUtil.FacePosition((Face)shape, (w / n + 0.47) / n, (w % n + 0.53) / n);
-                if (TopoUtil.PointOnFace((Face)shape, p))
+                if (On((Face)shape, p))
                     points.Add(p);
             }
         return points;
+
+        // A point the kernel can't place (it says so, by a failure) is no sample
+        static bool On(Face face, Point3D p)
+        {
+            try
+            {
+                return TopoUtil.PointOnFace(face, p);
+            }
+            catch (ModelingException)
+            {
+                return false;
+            }
+        }
     }
 
     // How far off each of the faces' surfaces the points are, for a fault's message

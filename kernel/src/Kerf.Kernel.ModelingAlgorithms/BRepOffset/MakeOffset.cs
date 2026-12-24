@@ -5303,6 +5303,13 @@ internal sealed partial class MakeOffset
 
         InternalKeepPresent(_generated);
 
+        // Kerf: an edge the offset bound nothing to, by the two faces beside it (decision 74003)
+        _edgeUnsure = false;
+        if (type == ShapeKind.Edge && _generated.IsEmpty())
+        {
+            AppendTiedEdge(theS, _generated);
+        }
+
         return _generated;
     }
 
@@ -5452,8 +5459,9 @@ internal sealed partial class MakeOffset
             return false;
         }
 
-        // Kerf: nor is a vertex deleted whose image can't be told from another's (decision 74003)
-        return InternalGenerated(s).IsEmpty() && !(s.Type == ShapeKind.Vertex && _vertexUnsure) && InternalModified(s).IsEmpty();
+        // Kerf: nor is a vertex or an edge deleted whose image can't be told from another's (decision 74003)
+        return InternalGenerated(s).IsEmpty() && !(s.Type == ShapeKind.Vertex && _vertexUnsure) && !(s.Type == ShapeKind.Edge && _edgeUnsure)
+            && InternalModified(s).IsEmpty();
     }
 
     //=================================================================================================

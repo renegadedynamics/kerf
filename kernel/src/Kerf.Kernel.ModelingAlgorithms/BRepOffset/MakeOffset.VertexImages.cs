@@ -73,12 +73,15 @@ internal sealed partial class MakeOffset
                 met[end] = times + 1;
             }
         }
+        // An opening at the vertex isn't among the faces analysed, and its rim meets the walls' offsets there
+        HashSet<Shape> own = new(round, ShapeHasher.Instance);
+        own.UnionWith(OpeningsAt(v));
         // Where several of its edges have offsets, two of them must end there: one alone may have been cut by something else
         int enough = Math.Min(2, edgesWithImages);
         // and either nothing else meets there, or every face at the vertex has its offset there (two corners the offset brought
         // together share one vertex)
         List<Shape> images = [.. order.Where(end => met[end] >= enough
-            && (SourcesRound(end).TrueForAll(s => s is not { } source || round.Contains(source)) || AllMeet(end, round)))];
+            && (SourcesRound(end).TrueForAll(s => s is not { } source || own.Contains(source)) || AllMeet(end, round)))];
         bool several = images.Count > 1 && !sure;
         if (several)
         {
@@ -95,14 +98,34 @@ internal sealed partial class MakeOffset
             {
                 images = all;
             }
+            else if (TiedVertex(v, round, out bool meeting) is { } tied)
+            {
+                images = [tied];
+            }
             else
             {
-                _vertexUnsure = all.Count != 0;
+                _vertexUnsure = meeting;
             }
         }
         foreach (Shape image in images)
         {
             list.Append(image);
+        }
+    }
+
+    // The openings that have the vertex
+    private IEnumerable<Shape> OpeningsAt(Shape v)
+    {
+        foreach (Shape opening in _faces)
+        {
+            for (Explorer each = new(opening, ShapeKind.Vertex); each.More(); each.Next())
+            {
+                if (each.Current().IsSame(v))
+                {
+                    yield return opening;
+                    break;
+                }
+            }
         }
     }
 
@@ -278,9 +301,19 @@ internal sealed partial class MakeOffset
                 }
             }
             _sourcesRound = new(ShapeHasher.Instance);
+            _facesFrom = new(ShapeHasher.Instance);
+            _edgesRound.Clear();
             for (Explorer faces = new(_offsetShape, ShapeKind.Face); faces.More(); faces.Next())
             {
                 Shape? source = sourceOf.TryGetValue(faces.Current(), out Shape found) ? found : null;
+                if (source is { Type: ShapeKind.Face } from)
+                {
+                    if (!_facesFrom.TryGetValue(from, out List<Shape>? made))
+                    {
+                        _facesFrom[from] = made = [];
+                    }
+                    made.Add(faces.Current());
+                }
                 for (Explorer vertices = new(faces.Current(), ShapeKind.Vertex); vertices.More(); vertices.Next())
                 {
                     if (!_sourcesRound.TryGetValue(vertices.Current(), out List<Shape?>? round))

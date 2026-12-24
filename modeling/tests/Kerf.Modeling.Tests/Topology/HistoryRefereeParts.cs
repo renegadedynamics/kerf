@@ -55,10 +55,17 @@ internal static class HistoryRefereeParts
             yield return ("offset, round", rounded, new FaceMoves(_ => 0.4, Rounded: true));
         if (Ops.Offset(part, 0.4, new ModelOffsetOptions { Join = JoinKind.Intersection }).TryGetValue(out var mitred))
             yield return ("offset, mitred", mitred, new FaceMoves(_ => 0.4));
+        if (Ops.Offset(part, -0.4, new ModelOffsetOptions { Join = JoinKind.Arc }).TryGetValue(out var inside))
+            yield return ("offset inwards, round", inside, new FaceMoves(_ => -0.4, Rounded: true));
+        if (Ops.Offset(part, -0.4, new ModelOffsetOptions { Join = JoinKind.Intersection }).TryGetValue(out var within))
+            yield return ("offset inwards, mitred", within, new FaceMoves(_ => -0.4));
         var planes = part.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).ToList();
         if (planes.Count == 0)
             yield break;
         var one = planes[r.Next(planes.Count)];
+        foreach (double wall in (double[])[-0.4, 0.4])
+            if (Ops.Offset(part, wall, new ModelOffsetOptions { Join = JoinKind.Intersection, Openings = [one] }).TryGetValue(out var shell))
+                yield return ($"shell {wall}", shell, new FaceMoves(f => f.IsSame(one) ? 0 : wall, Keeps: true));
         if (Ops.OffsetFaces(part, [one], 0.5).TryGetValue(out var moved))
             yield return ("offset faces", moved, new FaceMoves(f => f.IsSame(one) ? 0.5 : 0));
         var pull = one.NormalAt();
@@ -67,7 +74,13 @@ internal static class HistoryRefereeParts
             yield break;
         var side = sides[0];
         if (Ops.Draft(part, side, Frame3D.At(one.Center(), zDirection: pull), Angle.FromDegrees(3)).TryGetValue(out var drafted))
-            yield return ("draft", drafted, Drafted(side, one.Center(), pull, Angle.FromDegrees(3)));
+        {
+            var tilt = Drafted(side, one.Center(), pull, Angle.FromDegrees(3));
+            yield return ("draft", drafted, tilt);
+            // Two records chained: the draft's, then its mitred offset's, held against the part itself
+            if (Ops.Offset(drafted, 0.4, new ModelOffsetOptions { Join = JoinKind.Intersection }).TryGetValue(out var grown))
+                yield return ("draft then offset", grown.WithRecord(drafted.History!.Merge(grown.History)), tilt with { Offsets = _ => 0.4 });
+        }
     }
 
     // A seam is met twice in its own face

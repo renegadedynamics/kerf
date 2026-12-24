@@ -350,6 +350,12 @@ internal class History : Transient
                         Shape s2 = sIt2.Value();
                         if (history23.IsRemoved(s2))
                         {
+                            // Kerf: what it generated before it went is kept; OCCT drops it (decision 74001)
+                            if (history23._shapeToGenerated.TryGetValue(s2, out NCollection_List<Shape>? made))
+                            {
+                                Add(additions[0], made);
+                                mAndGPropagated.Add(s2);
+                            }
                             rPropagated.Add(s2);
                             l12.Remove(sIt2);
                         }
@@ -434,8 +440,8 @@ internal class History : Transient
         // Propagate R23 to R12 sequentially.
         foreach (Shape s2 in history23._removed)
         {
-            if (!rPropagated.Contains(s2) && !_shapeToModified.ContainsKey(s2)
-                && !_shapeToGenerated.ContainsKey(s2))
+            // Kerf: one that generated something is removed all the same (a corner chamfered away); OCCT drops that (decision 74001)
+            if (!rPropagated.Contains(s2) && !_shapeToModified.ContainsKey(s2))
             {
                 _removed.Add(s2);
             }

@@ -456,7 +456,8 @@ public static partial class Shape3DExtensions
                 result = Refereed(self.AsShape(), result, thickness, join, faceList, options.Tolerance);
             // Turning the solid forward or over keeps its faces. With openings the kernel's record names the faces the wall keeps
             // as modified into what stands for them (decision 2763); Operations.Offset checks that it names every one
-            return result.MadeFrom(thick.History, [self.AsShape()]);
+            // An offset face, edge or vertex takes its source's place, unless the wall keeps that too
+            return result.MadeFrom(thick.History, [self.AsShape()], replaces: true);
         }
 
         internal ShapeList<Shape>? IntersectCoreOfShape3D(object other, double tolerance, bool includeTouched)

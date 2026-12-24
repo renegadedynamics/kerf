@@ -8,9 +8,12 @@ namespace Kerf.Modeling;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Each tracked sub-shape of an input ends up in one of four states in the result: untouched (still there,
+/// What became of each tracked sub-shape of an input is one or more of these: untouched (still there,
 /// unchanged), modified (rebuilt into one or more sub-shapes of the same kind), generating (a sub-shape of
-/// another kind was made from it, as a face is made from an edge by an extrusion) or removed. Booleans and
+/// another kind was made from it, as a face is made from an edge by an extrusion) or removed. One can be both generating
+/// and removed: a filleted edge, or a face offset to a new place. Where an operation can't tell what became of a
+/// sub-shape, its state is unknown: it isn't in the result, <see cref="IsRemoved"/> is false, and
+/// <see cref="Modified"/> and <see cref="Generated"/> give nothing. That isn't a removal. Booleans and
 /// <c>ShapeUpgrade_UnifySameDomain</c> hand over a complete record (the kernel's operations return it with their result);
 /// other algorithms answer per sub-shape and the modelling layer collects those answers.
 /// </para>
@@ -538,7 +541,10 @@ public sealed class ModelHistory
         return [.. _wrapped.Generated(shape)];
     }
 
-    /// <summary>Was an input sub-shape removed by the operation?</summary>
+    /// <summary>
+    /// Was an input sub-shape removed by the operation? False too for one whose fate isn't known: that one isn't in the result
+    /// either, and <see cref="Modified"/> and <see cref="Generated"/> give nothing for it.
+    /// </summary>
     public bool IsRemoved(Shape shape) => IsSupportedType(shape) && _wrapped.IsRemoved(shape);
 
     /// <summary>The kinds of sub-shape a history records (OCCT's <c>BRepTools_History::IsSupportedType</c>).</summary>

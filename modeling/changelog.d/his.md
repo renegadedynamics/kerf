@@ -6,8 +6,18 @@
   same parts had none.
 - **Fixed: what the kernel says nothing of is no longer called removed** (kernel decision 74004). `IsRemoved` is false for
   it, `Modified` is empty, and it isn't in the result: its fate is unknown.
+- **Fixed: a solid's round `Offset` loses no edge or corner its faces still meet in.** `Offset(box, -1)` called all 12
+  edges and 8 corners removed; each now has its image, and `EdgesMadeBy` credits it to its maker. An offset face, edge or
+  corner's source is now also `IsRemoved`, as after `Draft` and `OffsetFaces`, so records merged across an offset name only what
+  is there.
+- **Results change:** where two edges lie between the same two faces, a round offset can't tell which is which. `EdgesMadeBy`
+  and `VerticesMadeBy` then fail with `modeling.made-by-unknown`, as they did not before: the answers they gave left those
+  edges out. `FacesMadeBy` answers as before.
+- **Changed: one sub-shape of unknown fate no longer hides every maker.** Only what the record names nowhere, of the same kind,
+  is unknown.
+- **Edges and vertices derived through a sketch's or curve's fillet are now told**, where `EdgesDerivedFrom` and
+  `VerticesDerivedFrom` failed with `modeling.derivation-unrecorded`.
+- **Documented: "unknown" as a state of `ModelHistory`.**
 - **Fixed: `Draft` failed with "An empty Shape has no center"** where the face that couldn't be drafted wasn't one of
   those given. It now says what failed.
-- **Results change:** histories only, and what is found through them. The shapes made are the same to the bit.
-- **Cost:** a mitred offset and `OffsetFaces` take about 1.3 times as long on small parts (about 8 ms more); drafts,
-  fillets, chamfers and round offsets are unchanged within what could be measured.
+- **Shapes, labels, colours, tags and exported files are unchanged.**
