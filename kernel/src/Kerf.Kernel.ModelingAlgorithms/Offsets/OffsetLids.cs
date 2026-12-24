@@ -31,7 +31,7 @@ internal static class OffsetLids
     /// <summary>
     /// <paramref name="made"/> as it is where no opening has a lid; with its lids taken off; or a failure where they can't be.
     /// </summary>
-    internal static EngineOutcome Open(EngineOutcome made, IReadOnlyList<Face> openings, string what)
+    internal static EngineOutcome Open(EngineOutcome made, IReadOnlyList<Face> openings, double distance, string what)
     {
         if (!made.IsDone || made.History is not { } history || openings.Count == 0)
         {
@@ -43,62 +43,75 @@ internal static class OffsetLids
         {
             faces.Add((Face)exp.Current());
         }
-        // The rebuilt opening's faces that look out of the solid and those that look into it: a lid needs both
-        var outer = new HashSet<Shape>(ShapeComparer.Same);
-        var inner = new HashSet<Shape>(ShapeComparer.Same);
-        var turning = new History();
-        var inverted = new History();
-        bool straightened = false;
+        // The opening's face again, whole, and the faces of the loops the offset traced on its surface: a lid is one of each
+        var kept = new HashSet<Shape>(ShapeComparer.Same);
+        var traced = new HashSet<Shape>(ShapeComparer.Same);
+        var straightening = new History();
         foreach (Face opening in openings)
         {
-            Face[] on = [.. faces.Where(f => LiesOn(f, opening))];
-            if (on.Length < 2)
+            // Moved inwards the opening's own face is the solid's outside and the trace the void's, looking back at it; moved
+            // outwards it is the other way about
+            Orientation back = opening.Orientation == Orientation.Reversed ? Orientation.Forward : Orientation.Reversed;
+            Edge[] edges = [.. opening.AllEdges()];
+            bool Own(Edge edge) => edges.Any(e => Same(e, edge));
+            var again = new List<(Face From, Face Face)>();
+            var traces = new List<(Face From, Face Face)>();
+            foreach (Face face in faces.Where(f => LiesOn(f, opening)))
             {
-                continue;
-            }
-            // The faces about them put right first, on a copy of the list, as only a lid is a reason to change the solid
-            if (!straightened)
-            {
-                straightened = true;
-                for (int i = 0; i < faces.Count; i++)
+                List<List<Edge>> loops = Loops(face);
+                List<Edge>[] own = [.. loops.Where(l => l.All(Own))], others = [.. loops.Where(l => !l.Any(Own))];
+                if (own.Length + others.Length != loops.Count)
                 {
-                    if (Chained(faces[i]) is { } right)
-                    {
-                        turning.AddModified(faces[i], right);
-                        faces[i] = right;
-                    }
+                    continue;
                 }
-                on = [.. faces.Where(f => LiesOn(f, opening))];
-            }
-            for (int i = 0; i < on.Length; i++)
-            {
-                if (new FClass2d(on[i], Tolerances.Linear).PerformInfinitePoint() == Containment.In)
+                bool turned = LooksBack((Face)((Shape)face).Oriented(opening.Orientation), opening);
+                (Orientation ownSide, Orientation traceSide) = turned != distance > 0 ? (back, opening.Orientation) : (opening.Orientation, back);
+                Face[] ownFaces = own.Length == 0 ? [] : [Rebuilt(face, [.. own], ownSide, false)], traceFaces = [.. Apart(face, others, traceSide)];
+                // One face of both is the rim, as it should be, whichever lies round the other, but where they cross
+                if (own.Length > 0 && others.Length > 0 && !own.Any(o => others.Any(t => Cross(face, o, t) || Cross(face, t, o))))
                 {
-                    Face over = TurnedOver(on[i]);
-                    inverted.AddModified(on[i], over);
-                    faces[faces.IndexOf(on[i])] = over;
-                    on[i] = over;
+                    continue;
+                }
+                again.AddRange(ownFaces.Select(f => (face, f)));
+                traces.AddRange(traceFaces.Select(f => (face, f)));
+            }
+            traces.RemoveAll(t => !again.Any(a => Overlap(a.Face, t.Face)));
+            again.RemoveAll(a => !traces.Any(t => Overlap(a.Face, t.Face)));
+            foreach (IGrouping<Shape, (Face From, Face Face)> of in again.Concat(traces).GroupBy(static x => (Shape)x.From, ShapeComparer.Same))
+            {
+                faces.RemoveAll(f => f.IsSame(of.Key));
+                foreach ((_, Face right) in of)
+                {
+                    straightening.AddModified(of.Key, right);
+                    faces.Add(right);
                 }
             }
-            ILookup<bool, Face> turned = on.ToLookup(f => LooksBack(f, opening));
-            Face[] outwards = [.. turned[false].Where(o => turned[true].Any(i => Overlap(o, i)))], inwards = [.. turned[true].Where(i => turned[false].Any(o => Overlap(o, i)))];
-            outer.UnionWith(outwards.Select(static f => (Shape)f));
-            inner.UnionWith(inwards.Select(static f => (Shape)f));
+            kept.UnionWith(again.Select(static a => (Shape)a.Face));
+            traced.UnionWith(traces.Select(static t => (Shape)t.Face));
         }
-        if (outer.Count == 0)
+        if (traced.Count == 0)
         {
             return made;
         }
+        // Only a lid is a reason to touch the other faces, so the solid made is given back as it is where there turns out to be none
+        for (int i = 0; i < faces.Count; i++)
+        {
+            if (!kept.Contains(faces[i]) && !traced.Contains(faces[i]) && Straightened(faces[i]) is { } right)
+            {
+                straightening.AddModified(faces[i], right);
+                faces[i] = right;
+            }
+        }
 
-        Shape[] first = Around(faces, outer, inner, null), second = Around(faces, inner, outer, first);
+        Shape[] first = Around(faces, kept, traced, null), second = Around(faces, traced, kept, first);
         Result<ShapeWithHistory<Shape>> splitting = BooleanOperations.Partition([Compound.Create(first), Compound.Create(second)], new BooleanOptions { CheckResult = false });
         if (!splitting.TryGetValue(out ShapeWithHistory<Shape>? split))
         {
             return Shut(what);
         }
         Shape[] Parts(Shape face) => split.History.Modified(face) is { Count: > 0 } parts ? [.. parts] : [face];
-        var ofOuter = new HashSet<Shape>(outer.SelectMany(Parts), ShapeComparer.Same);
-        var lid = new HashSet<Shape>(inner.SelectMany(Parts).Where(ofOuter.Contains), ShapeComparer.Same);
+        var ofKept = new HashSet<Shape>(kept.SelectMany(Parts), ShapeComparer.Same);
+        var lid = new HashSet<Shape>(traced.SelectMany(Parts).Where(ofKept.Contains), ShapeComparer.Same);
         if (lid.Count == 0)
         {
             return made;
@@ -146,7 +159,7 @@ internal static class OffsetLids
         {
             opened.Reverse();
         }
-        ShapeHistory whole = ShapeHistory.Compose(ShapeHistory.FromEngine(history), ShapeHistory.FromEngine(turning), ShapeHistory.FromEngine(inverted), split.History);
+        ShapeHistory whole = ShapeHistory.Compose(ShapeHistory.FromEngine(history), ShapeHistory.FromEngine(straightening), split.History);
         Shape result = opened;
         return made with { Shape = () => result, History = whole.ToEngine() };
     }
@@ -162,17 +175,66 @@ internal static class OffsetLids
             || !others.Contains(f) && !skip.Contains(f) && f.AllVertices().Any(v => corners.Contains(v)))];
     }
 
-    // The face with every edge running on from the one before it round its loop; null where they do, or can't be told to. OCCT runs
-    // the offset's trace on an opening as if the opening's edge beside it were convex (BRepOffset_MakeOffset::Intersection3D:
+    // The face with every edge running on from the one before it round its loops; null where they do, or can't be told to. OCCT
+    // runs the offset's trace on an opening as if the opening's edge beside it were convex (BRepOffset_MakeOffset::Intersection3D:
     // "it is necessary to calculate Inside taking account of the concavity or convexity of edges between the cap and the
-    // part", which it then doesn't), so beside a concave edge the trace runs against the rest of its loop, in the opening's face
-    // and in the offset's alike. The way most of a loop's edges run is the loop's
-    private static Face? Chained(Face face)
+    // part", which it then doesn't), so beside a concave edge the trace runs against the rest of its loop, in the opening's
+    // face and in the offset's alike. The largest loop goes round the face with the face on its left, the others the other way
+    private static Face? Straightened(Face face)
     {
-        bool changed = false;
-        Shape forward = ((Shape)face).Oriented(Orientation.Forward), made = forward.EmptyCopied();
-        var builder = new BrepBuilder();
-        for (var wires = new Iterator(forward); wires.More(); wires.Next())
+        List<List<Edge>> loops = Loops(face);
+        if (!loops.Any(static l => Against(l) is not null))
+        {
+            return null;
+        }
+        return Rebuilt(face, loops, face.Orientation, true);
+    }
+
+    // The faces of a surface's loops: one for each that lies in no larger one, with those in it as its holes
+    private static List<Face> Apart(Face face, IEnumerable<List<Edge>> loops, Orientation side)
+    {
+        var groups = new List<List<List<Edge>>>();
+        foreach (List<Edge> loop in loops.OrderByDescending(l => Math.Abs(Area(face, l, Against(l) ?? new bool[l.Count]))))
+        {
+            if (groups.Find(g => !Sides(face, g[0], loop).Out) is { } within)
+            {
+                within.Add(loop);
+            }
+            else
+            {
+                groups.Add([loop]);
+            }
+        }
+        return groups.ConvertAll(g => Rebuilt(face, g, side, false));
+    }
+
+    private static bool Cross(Face face, List<Edge> round, List<Edge> loop) => Sides(face, round, loop) is (true, true);
+
+    // Whether a loop has points inside what another goes round, and points outside it
+    private static (bool In, bool Out) Sides(Face face, List<Edge> round, List<Edge> loop)
+    {
+        const int steps = 16;
+        var within = new FClass2d(Rebuilt(face, [round], Orientation.Forward, false), Tolerances.Linear);
+        bool inside = false, outside = false;
+        foreach (Edge edge in loop)
+        {
+            if (Tool.CurveOnSurface(edge, face, out double first, out double last) is { } curve)
+            {
+                for (int k = 0; k <= steps; k++)
+                {
+                    Containment at = within.Perform(curve.Value(first + (last - first) * k / steps));
+                    inside |= at == Containment.In;
+                    outside |= at == Containment.Out;
+                }
+            }
+        }
+        return (inside, outside);
+    }
+
+    private static List<List<Edge>> Loops(Face face)
+    {
+        var loops = new List<List<Edge>>();
+        for (var wires = new Iterator(((Shape)face).Oriented(Orientation.Forward)); wires.More(); wires.Next())
         {
             var edges = new List<Edge>();
             for (var it = new Iterator(wires.Value()); it.More(); it.Next())
@@ -182,22 +244,60 @@ internal static class OffsetLids
                     edges.Add((Edge)it.Value());
                 }
             }
-            if (Against(edges) is not { } against)
-            {
-                builder.Add(made, wires.Value());
-                continue;
-            }
-            changed = true;
+            loops.Add(edges);
+        }
+        return loops;
+    }
+
+    private static Face Rebuilt(Face face, List<List<Edge>> loops, Orientation side, bool onlyAgainst)
+    {
+        var turned = new bool[loops.Count][];
+        var areas = new double[loops.Count];
+        int largest = 0;
+        for (int i = 0; i < loops.Count; i++)
+        {
+            turned[i] = Against(loops[i]) ?? new bool[loops[i].Count];
+            areas[i] = Area(face, loops[i], turned[i]);
+            largest = Math.Abs(areas[i]) > Math.Abs(areas[largest]) ? i : largest;
+        }
+        Shape made = ((Shape)face).Oriented(Orientation.Forward).EmptyCopied();
+        var builder = new BrepBuilder();
+        for (int i = 0; i < loops.Count; i++)
+        {
+            bool over = (Against(loops[i]) is not null || !onlyAgainst) && (i == largest ? areas[i] < 0 : areas[i] > 0);
             Wire loop = new();
             builder.MakeWire(ref loop);
-            for (int i = 0; i < edges.Count; i++)
+            for (int j = 0; j < loops[i].Count; j++)
             {
-                builder.Add(loop, against[i] ? ((Shape)edges[i]).Reversed() : edges[i]);
+                builder.Add(loop, turned[i][j] != over ? ((Shape)loops[i][j]).Reversed() : loops[i][j]);
             }
             loop.Closed(true);
             builder.Add(made, loop);
         }
-        return changed ? (Face)made.Oriented(face.Orientation) : null;
+        return (Face)made.Oriented(side);
+    }
+
+    // The area a loop goes round in the face's parameters, positive where it lies to the loop's left
+    private static double Area(Face face, List<Edge> loop, bool[] turned)
+    {
+        const int steps = 16;
+        double twice = 0;
+        for (int i = 0; i < loop.Count; i++)
+        {
+            if (Tool.CurveOnSurface(loop[i], face, out double first, out double last) is not { } curve)
+            {
+                continue;
+            }
+            bool backwards = loop[i].Orientation == Orientation.Reversed != turned[i];
+            Point2D from = curve.Value(first);
+            for (int k = 1; k <= steps; k++)
+            {
+                Point2D to = curve.Value(first + (last - first) * k / steps);
+                twice += (backwards ? -1 : 1) * (from.X * to.Y - to.X * from.Y);
+                from = to;
+            }
+        }
+        return twice / 2;
     }
 
     // Which edges of a loop run against the most of it; null where none does, or the edges don't make one plain loop
@@ -255,18 +355,6 @@ internal static class OffsetLids
         return against;
     }
 
-    // The face with its loops and its side turned over, its edges running as they did in the solid
-    private static Face TurnedOver(Face face)
-    {
-        Shape forward = ((Shape)face).Oriented(Orientation.Forward), over = forward.EmptyCopied();
-        var builder = new BrepBuilder();
-        for (var it = new Iterator(forward); it.More(); it.Next())
-        {
-            builder.Add(over, it.Value().Reversed());
-        }
-        return (Face)over.Oriented(face.Orientation == Orientation.Reversed ? Orientation.Forward : Orientation.Reversed);
-    }
-
     // Whether a face lies on the opening's surface: the middles of its edges do, and the middle of its parameters, on a surface
     // of the same kind. The engine can give the offset's trace a loop turned the wrong way about for its face, so nothing here
     // asks what is inside the face (no point is, to a classifier or a hatcher)
@@ -318,6 +406,23 @@ internal static class OffsetLids
             most = Math.Abs(cosine) > Math.Abs(most) ? cosine : most;
         }
         return most < 0 != (face.Orientation != opening.Orientation);
+    }
+
+    // Whether two edges are one: the same, or with the same ends and middle, as the solid's can be a copy of the opening's
+    private static bool Same(Edge a, Edge b)
+    {
+        if (a.IsSame(b))
+        {
+            return true;
+        }
+        if (Tool.Curve(a, out double a0, out double a1) is not { } x || Tool.Curve(b, out double b0, out double b1) is not { } y)
+        {
+            return false;
+        }
+        double tolerance = Math.Max(Tolerances.Linear, Tool.Tolerance(a) + Tool.Tolerance(b));
+        Point3D from = y.Value(b0), to = y.Value(b1);
+        bool Near(double t, Point3D p) => x.Value(t).DistanceTo(p) <= tolerance;
+        return Near((a0 + a1) / 2, y.Value((b0 + b1) / 2)) && (Near(a0, from) && Near(a1, to) || Near(a0, to) && Near(a1, from));
     }
 
     private static bool Overlap(Face a, Face b)
