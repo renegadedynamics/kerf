@@ -460,7 +460,7 @@ Refused or slow, though the result exists:
 
 #### Fixed: shells, offsets and hollows
 
-- **`Hollow` with an opening could refuse a right shell** (`offset.failed`, "couldn't be confirmed either way") where a
+- **`Hollow` with an opening could refuse a right shell** (`modeling.offset-failed`, "couldn't be confirmed either way") where a
   point it checked was nearest the opening's rim, by the last digits of the solid's sizes: about one in 25 of a loft
   through ellipses (kernel decision 3728).
 - **A shell the kernel made as its input, inside out, or many times too thick or too thin is right, or refused** (kernel
