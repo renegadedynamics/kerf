@@ -653,8 +653,7 @@ public static partial class Operations
                 $"The faces close but enclose no volume to speak of: {volume:G3} mm³, under a millionth of their box's {boxVolume:G3}."))
                 .WithValue("volume", volume).WithShapes([solid])]);
         var part = new Part((Shape)solid);
-        return (Part)part.MadeBy(ModelHistory.FromAlgorithm(s => sewing.History.Modified(s), s => sewing.History.Generated(s),
-                                                            faces.Select(f => (Shape)f), solid), CreditRule.Carry, "Enclose");
+        return (Part)part.MadeBy(ModelHistory.FromAlgorithm(sewing.History, faces.Select(f => (Shape)f), solid), CreditRule.Carry, "Enclose");
     }
 
     // The solid's faces checked for crossing one another (decision 3317): the kernel's validity check doesn't look, and a

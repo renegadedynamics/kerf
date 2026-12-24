@@ -74,13 +74,15 @@ public sealed class ModelHistory
     /// Collects the per-sub-shape answers of an algorithm.
     /// </summary>
     /// <remarks>
-    /// <c>IsDeleted</c> is not consulted: several algorithms answer it for the sub-shape kinds they track and
-    /// guess for the rest, so a sub-shape is removed when it is neither still in <paramref name="result"/> nor
-    /// modified into something that is. An algorithm that throws when asked about a kind it doesn't track
-    /// (<c>BRepFilletAPI_MakeFillet2d</c> only answers for edges) is taken to have no answer for it.
+    /// A sub-shape is removed only where the algorithm says so (<paramref name="removed"/>) and it is neither still in
+    /// <paramref name="result"/> nor modified. One the algorithm says nothing of, that isn't in the result, is left out of
+    /// the record, so <see cref="Unaccounted"/> finds it: its fate isn't known. It was called removed before (kernel
+    /// decision 74004), which hid what an algorithm failed to say. An algorithm that throws when asked about a kind it doesn't
+    /// track is taken to have no answer for it.
     /// </remarks>
     internal static ModelHistory FromAlgorithm(Func<Shape, IEnumerable<Shape>> modified,
                                                Func<Shape, IEnumerable<Shape>> generated,
+                                               Func<Shape, bool> removed,
                                                IEnumerable<Shape> inputs, Shape result)
     {
         var inputList = inputs.ToList();
@@ -96,10 +98,26 @@ public sealed class ModelHistory
             var gens = Answers(generated, sub).Where(IsSupportedType).ToArray();
             if (gens.Length > 0)
                 entries.Add(new(sub, ShapeHistoryKind.Generated, [.. gens]));
-            if (mods.Length == 0 && !present.Contains(sub))
+            if (mods.Length == 0 && !present.Contains(sub) && removed(sub))
                 entries.Add(new(sub, ShapeHistoryKind.Removed, []));
         }
         return new ModelHistory(ShapeHistory.Create(entries), inputList, []);
+    }
+
+    /// <summary>As the form above, of the history a kernel operation returned with <paramref name="result"/>.</summary>
+    internal static ModelHistory FromAlgorithm(ShapeHistory history, IEnumerable<Shape> inputs, Shape result) =>
+        FromAlgorithm(history.Modified, history.Generated, history.IsRemoved, inputs, result);
+
+    /// <summary>
+    /// As the form above, of an operation that replaces sub-shapes: a drafted face, or one moved by <c>OffsetFaces</c>, comes back
+    /// on a new surface, and the kernel says it generated the new one, without calling it removed. It is gone all the same,
+    /// so the record says both, and a chain of records doesn't go on naming it.
+    /// </summary>
+    internal static ModelHistory FromReplacing(ShapeHistory history, IEnumerable<Shape> inputs, Shape result)
+    {
+        var present = new HashSet<Shape>(TrackedSubshapes([result]), ShapeComparer.Same);
+        return FromAlgorithm(history.Modified, history.Generated,
+                             s => history.IsRemoved(s) || history.Generated(s).Any(g => g.Type == s.Type && present.Contains(g)), inputs, result);
     }
 
     /// <summary>

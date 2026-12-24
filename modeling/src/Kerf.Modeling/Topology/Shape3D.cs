@@ -149,7 +149,7 @@ public static partial class Shape3DExtensions
                                                 : $"The chamfer with a length of {Formatting.Number(length)} failed; try a smaller length."),
                                             chamfered);
                 var result = Shape3DExtensions.Make3DResult(built.Shape);
-                return result.MadeBy(ModelHistory.FromAlgorithm(s => built.History.Modified(s), s => built.History.Generated(s), [self.AsShape()], result));
+                return result.MadeBy(ModelHistory.FromAlgorithm(built.History, [self.AsShape()], result));
             });
 
         /// <summary>
@@ -196,8 +196,7 @@ public static partial class Shape3DExtensions
                 if (!moved.TryKeep(out var built))
                     throw Failures.Failed(moved.Diagnostics);
                 var result = Shape3DExtensions.Make3DResult(built.Shape);
-                return result.MadeBy(ModelHistory.FromAlgorithm(s => built!.History.Modified(s), s => built!.History.Generated(s),
-                                                                 [self.AsShape()], result));
+                return result.MadeBy(ModelHistory.FromReplacing(built!.History, [self.AsShape()], result));
             });
 
         /// <summary>
@@ -252,8 +251,7 @@ public static partial class Shape3DExtensions
                                             Shape3DExtensions.EdgesAtFault(filleted.Diagnostics));
                 }
                 var result = Shape3DExtensions.Make3DResult(built.Shape);
-                return result.MadeBy(ModelHistory.FromAlgorithm(s => built!.History.Modified(s), s => built!.History.Generated(s),
-                                                                 [self.AsShape()], result));
+                return result.MadeBy(ModelHistory.FromAlgorithm(built!.History, [self.AsShape()], result));
             });
 
         /// <summary>
