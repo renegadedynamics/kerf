@@ -374,9 +374,11 @@ internal class SClassifier
         double parmin = 0.0;
         int saidIn = 0, saidOut = 0; // Kerf (decision 78002): the answers of lines that nothing proves
         LooseLines byLoose = default; // Kerf (decision 78003)
+        int chosenLines = 0;
         while (isFaultyLine)
         {
             Cancellation.ThrowIfRequested();
+            bool chosen = false;
             if (s_testLine is { } testLine)
             {
                 if (indFace > 0)
@@ -388,6 +390,23 @@ internal class SClassifier
 
                 (l, par, iFlag) = (testLine.Line, testLine.Par, 0);
                 indFace = 1;
+            }
+            else if (byLoose.Lines > 0 && chosenLines < LooseDirections.Length)
+            {
+                // Kerf (decision 78003): after a loose edge, lines in fixed directions, out past the solid, before the next the
+                // explorer offers: it looks for a point of a face to aim at, which costs far more than the line, and may offer
+                // the same line again
+                chosen = true;
+                l = new Line3D(p, new Direction3D(LooseDirections[chosenLines++]));
+                par = (2 * solidExplorer.BoxDiagonal()) + 1;
+                iFlag = 0;
+            }
+            else if (chosenLines == LooseDirections.Length && !_unproved && byLoose.Agreed(out int agreed, out Face agreedFace))
+            {
+                (_state, _face) = (agreed, agreedFace);
+                s_agreed++;
+                s_route?.Add($"the lines by loose edges agree {_state}");
+                return;
             }
             else if (indFace == 0)
             {
@@ -406,7 +425,7 @@ internal class SClassifier
             {
                 indFace = curInd;
             }
-            else
+            else if (!chosen)
             {
                 // Kerf (Swarf's request 43): unknown, not OUT, where a line was given up on as unproved
                 // Kerf (decision 2796): every line from the faces failed (a point on a cone's axis below its apex, whose
@@ -440,12 +459,6 @@ internal class SClassifier
             // Check if the point is ON surface but OUT of the face.
             // Just skip this face because it is bad for classification.
             if (iFlag == 3)
-            {
-                continue;
-            }
-
-            // Kerf (decision 78003): the line just given up on by a loose edge, offered again for another face, says the same
-            if (byLoose.IsLast(l.Direction, par))
             {
                 continue;
             }
@@ -617,14 +630,7 @@ internal class SClassifier
                 {
                     s_loose++;
                     isFaultyLine = true;
-                    byLoose.Add(l.Direction, par, _state, _face);
-                    if (byLoose.Lines >= MostLooseLines && !_unproved && byLoose.Agreed(out int agreed, out Face agreedFace))
-                    {
-                        (_state, _face) = (agreed, agreedFace);
-                        s_agreed++;
-                        s_route?.Add($"the lines by loose edges agree {_state}");
-                        return;
-                    }
+                    byLoose.Add(l.Direction, _state, _face);
                 }
 
                 // Kerf (decision 78002): a face whose crossings nothing proves (an offset surface) could hide one before the
@@ -931,50 +937,40 @@ internal class SClassifier
     [ThreadStatic]
     internal static int s_loose, s_second, s_agreed;
 
-    // The lines by loose edges tried for a clear one before what they agree on is taken, and the directions they must come from
-    private const int MostLooseLines = 4, LeastLooseDirections = 3;
+    // Every fifth of twelve in turn, so that each line leaves well away from the one before, and from its loose edge
+    private static readonly Vector3D[] LooseDirections = EveryFifth(SpiralDirections(12));
+
+    private static Vector3D[] EveryFifth(Vector3D[] of) => [.. of.Select((_, k) => of[5 * k % of.Length])];
 
     /// <summary>
     /// Kerf (decision 78003): what the lines given up on by a loose edge said. Beside an edge as loose as the point is near
-    /// (0.25 against 0.28), every line may cross inside its tolerance. Where no clear line is found, those of three
-    /// directions or more that all say the same decide; where any differs they settle nothing.
+    /// (0.25 against 0.28), every line may cross inside its tolerance. Only where every fixed direction was tried and no clear
+    /// line found do three or more that all say the same decide, and only where some two of them leave more than a right angle
+    /// apart: lines that all lean to one edge may all be wrong alike. Where any differs they settle nothing.
     /// </summary>
     private struct LooseLines
     {
-        private Direction3D _first, _second, _last;
-        private double _lastTo;
-        private int _directions, _said;
-        private bool _differ;
+        private Direction3D _first;
+        private int _said;
+        private bool _differ, _apart;
         private Face _on;
 
         public int Lines { get; private set; }
 
-        public readonly bool IsLast(in Direction3D along, double to) =>
-            Lines > 0 && to == _lastTo && along.X == _last.X && along.Y == _last.Y && along.Z == _last.Z;
-
-        public void Add(in Direction3D along, double to, int state, in Face face)
+        public void Add(in Direction3D along, int state, in Face face)
         {
-            Lines++;
-            (_last, _lastTo) = (along, to);
-            if (Lines == 1)
+            if (Lines++ == 0)
             {
-                (_said, _on) = (state, face);
+                (_first, _said, _on) = (along, state, face);
             }
 
             _differ |= state != _said;
-            if (_directions == 0 || (IsAnother(along, _first) && (_directions == 1 || IsAnother(along, _second))))
-            {
-                (_first, _second) = _directions == 0 ? (along, _second) : _directions == 1 ? (_first, along) : (_first, _second);
-                _directions++;
-            }
+            _apart |= along.Dot(_first) < 0;
         }
-
-        // more than about half a degree apart
-        private static bool IsAnother(in Direction3D a, in Direction3D b) => a.Dot(b) < 0.99996;
 
         public readonly bool Agreed(out int state, out Face face)
         {
-            bool agreed = _directions >= LeastLooseDirections && !_differ;
+            bool agreed = Lines >= 3 && _apart && !_differ;
             (state, face) = agreed ? (_said, _on) : (0, new Face());
             return agreed;
         }
@@ -1416,7 +1412,7 @@ internal class SClassifier
             {
                 clean = false;
                 s_loose++;
-                byLoose.Add(line.Direction, reach, state, _face);
+                byLoose.Add(line.Direction, state, _face);
             }
 
             if (clean)

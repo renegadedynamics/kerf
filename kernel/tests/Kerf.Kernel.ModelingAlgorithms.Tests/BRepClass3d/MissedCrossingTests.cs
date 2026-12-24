@@ -1,12 +1,13 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Construction;
 using Kerf.Engine.Classification;
 using Kerf.Engine.Construction.Api;
+using Kerf.Engine.Measurement;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Kernel.ModelingData.Tests;
-using Kerf.Measurement;
 using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepClass3d;
@@ -29,8 +30,11 @@ public class MissedCrossingTests
         }
 
         Shape outer = Builder.MakeShell([Wall(2)]), inner = Builder.MakeShell([Wall(1e-4)]);
-        Shape solid = Builder.MakeSolid([outer, inner.Reversed()]);
-        return solid.Measure(Dimension.Volume).Value.Mass > 0 ? TestShapes.Frozen(solid) : TestShapes.Frozen(Builder.MakeSolid([outer.Reversed(), inner]));
+        // the bore first: the classifier aims its first line at the first face
+        Shape solid = Builder.MakeSolid([inner.Reversed(), outer]);
+        var volume = new Properties();
+        MassPropertiesBuilder.VolumeProperties(solid, volume);
+        return volume.Mass() > 0 ? TestShapes.Frozen(solid) : TestShapes.Frozen(Builder.MakeSolid([inner, outer.Reversed()]));
     }
 
     [Fact]
@@ -61,7 +65,9 @@ public class MissedCrossingTests
 
     private const double Overhang = 0.1, Loose = 0.15;
 
-    // The unit box but its side x = 1, whose top edge is held loosely: the top reaches past it to 1 + overhang, where the edge is
+    // The unit box but its side x = 1, whose top edge is held loosely: it lies at 1 + overhang, in the top's plane, the side's
+    // corners within its ends' tolerance.
+    // A small box far off comes first: the classifier aims its first line at the first face, here past the loose edge
     private static Shape Overhanging(double overhang)
     {
         var builder = new BrepBuilder();
@@ -69,7 +75,7 @@ public class MissedCrossingTests
         {
             var v = new Vertex();
             bool loose = x == 1 && z == 1;
-            builder.MakeVertex(ref v, new Point3D(loose ? 1 + overhang : x, y, z), loose ? Loose + 0.01 : 1e-7);
+            builder.MakeVertex(ref v, new Point3D(x, y, z), loose ? Loose + 0.01 : 1e-7);
             return v;
         }
 
@@ -87,13 +93,8 @@ public class MissedCrossingTests
 
         Edge Plain(in Vertex a, in Vertex b) => E(a, b, Tool.Pnt(a), Tool.Pnt(b), 1e-7);
         Edge[] low = [Plain(bottom[0], bottom[1]), Plain(bottom[1], bottom[2]), Plain(bottom[2], bottom[3]), Plain(bottom[3], bottom[0])];
-        Edge[] high = [Plain(top[0], top[1]), E(top[1], top[2], Tool.Pnt(top[1]), Tool.Pnt(top[2]), Loose), Plain(top[2], top[3]), Plain(top[3], top[0])];
-        // the side's own edges end at x = 1, within their upper vertices' tolerance
-        Edge[] up =
-        [
-            Plain(bottom[0], top[0]), E(bottom[1], top[1], new Point3D(1, 0, 0), new Point3D(1, 0, 1), 1e-7),
-            E(bottom[2], top[2], new Point3D(1, 1, 0), new Point3D(1, 1, 1), 1e-7), Plain(bottom[3], top[3]),
-        ];
+        Edge[] high = [Plain(top[0], top[1]), E(top[1], top[2], new Point3D(1 + overhang, 0, 1), new Point3D(1 + overhang, 1, 1), Loose), Plain(top[2], top[3]), Plain(top[3], top[0])];
+        Edge[] up = [.. bottom.Select((v, i) => Plain(v, top[i]))];
         Shape F(Plane3D plane, params (Edge Edge, bool Forward)[] sides)
         {
             Wire wire = Builder.MakeWire(sides.Select(s => (Shape)((Shape)s.Edge).Oriented(s.Forward ? Orientation.Forward : Orientation.Reversed)));
@@ -106,14 +107,15 @@ public class MissedCrossingTests
         Plane3D P(double x, double y, double z, double nx, double ny, double nz) => new(new Point3D(x, y, z), new Direction3D(nx, ny, nz));
         Shape[] faces =
         [
-            F(P(0, 0, 0, 0, 0, -1), (low[3], false), (low[2], false), (low[1], false), (low[0], false)),
             F(P(0, 0, 1, 0, 0, 1), (high[0], true), (high[1], true), (high[2], true), (high[3], true)),
+            F(P(0, 0, 0, 0, 0, -1), (low[3], false), (low[2], false), (low[1], false), (low[0], false)),
             F(P(0, 0, 0, 0, -1, 0), (low[0], true), (up[1], true), (high[0], false), (up[0], false)),
             F(P(1, 0, 0, 1, 0, 0), (low[1], true), (up[2], true), (high[1], false), (up[1], false)),
             F(P(0, 1, 0, 0, 1, 0), (low[2], true), (up[3], true), (high[2], false), (up[2], false)),
             F(P(0, 0, 0, -1, 0, 0), (low[3], true), (up[0], true), (high[3], false), (up[3], false)),
         ];
-        return TestShapes.Frozen(Builder.MakeSolid([Builder.MakeShell(faces)]));
+        Shape far = Primitives.Box(0.02, 0.02, 0.02).Value.Shape.Moved(Placement.At(new Point3D(2.3, 0.5, 5)));
+        return TestShapes.Frozen(Builder.MakeSolid([far.AllShells()[0], Builder.MakeShell(faces)]));
     }
 
     [Theory]
@@ -127,10 +129,11 @@ public class MissedCrossingTests
         int asked = 0, undecided = 0;
         for (int i = 0; i < 4000; i++)
         {
-            // by the side with the loose edge, further from it than its tolerance
+            // by the side with the loose edge, further from it and its ends than their tolerances
             var p = new Point3D(0.7 + (random.NextDouble() * 0.6), 0.02 + (random.NextDouble() * 0.96), 0.2 + (random.NextDouble() * 1.1));
             double edge = Math.Sqrt(Math.Pow(p.X - 1 - overhang, 2) + Math.Pow(p.Z - 1, 2));
-            if (edge < Loose + 0.05 || Math.Abs(p.X - 1) < 1e-4 || Math.Abs(p.Z - 1) < 1e-4)
+            double end = Math.Min(p.DistanceTo(new Point3D(1, 0, 1)), p.DistanceTo(new Point3D(1, 1, 1)));
+            if (edge < Loose + 0.05 || end < Loose + 0.06 || Math.Abs(p.X - 1) < 1e-4 || Math.Abs(p.Z - 1) < 1e-4)
             {
                 continue;
             }
@@ -143,7 +146,7 @@ public class MissedCrossingTests
             Assert.True(said == Containment.Unknown || said == (p.X < 1 && p.Z < 1 ? Containment.In : Containment.Out), $"{p}: {said}");
         }
 
-        Assert.True(asked > 2500, $"{asked}");
+        Assert.True(asked > 2000, $"{asked}");
         Assert.True(undecided < asked / 100, $"{undecided} of {asked} undecided");
     }
 }
