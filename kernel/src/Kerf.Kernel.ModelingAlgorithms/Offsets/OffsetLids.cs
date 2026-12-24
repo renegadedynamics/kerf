@@ -14,17 +14,17 @@ namespace Kerf.Offsets;
 
 /// <summary>
 /// Takes the lid off an opening the engine left shut (decision 75001). A thick solid's rim is the opening's face rebuilt
-/// from two boundaries: the opening's own and the one the offset's faces trace on its surface. Where the second lies inside
-/// the first they make one face with a hole, the rim. Where an edge of the opening is concave, the offset beyond it runs past
-/// the opening's edge, the two boundaries cross, and OCCT's loops (which never cut the opening's own edges) give two whole
-/// faces instead, back to back: each closes its side, the solid passes every check of its form, and the opening is shut by a
-/// lid of no thickness.
+/// from two boundaries: the opening's own and the one the offset's faces trace on its surface. Where one lies inside the
+/// other they make one face with a hole, the rim. Beside a concave edge of the opening the offset runs past the opening's
+/// edge and the two cross, and OCCT's loops (which never cut the opening's own edges) give two whole faces instead, back to
+/// back, or one face of two crossing loops: the solid passes every check of its form, and the opening is shut by a lid of no
+/// thickness.
 /// </summary>
 /// <remarks>
-/// The rim is what only one of the two faces covers, whichever way each part faces, and what both cover is the lid. So the
-/// two, with the faces that meet them, are split by each other (a general fuse) and the parts they share are left out. The
-/// result holds what the solid held, as a lid holds nothing; one that doesn't, or that isn't one closed solid, isn't taken,
-/// and the offset is refused.
+/// The rim is what only one of the two covers, whichever way each part faces, and what both cover is the lid. So the two,
+/// with the faces that meet them, are split by each other (a general fuse) and the parts they share are left out. A result
+/// that isn't of closed shells isn't taken, and the offset is refused; so is one whose opening came out covered whole though
+/// the wall can't reach across it (<see cref="StillOpen"/>).
 /// </remarks>
 internal static class OffsetLids
 {
@@ -77,7 +77,7 @@ internal static class OffsetLids
             }
             if (traces.Count == 0 && again.Count > 0 && StillOpen(input, openings, opening, distance))
             {
-                return Shut(what);
+                return Failed($"{what} couldn't be built: an opening came out covered whole, though it is wider than the wall on each side of it, so the shell would be shut.", opening);
             }
             traces.RemoveAll(t => !again.Any(a => Overlap(a.Face, t.Face)));
             again.RemoveAll(a => !traces.Any(t => Overlap(a.Face, t.Face)));
@@ -111,7 +111,7 @@ internal static class OffsetLids
         Result<ShapeWithHistory<Shape>> splitting = BooleanOperations.Partition([Compound.Create(first), Compound.Create(second)], new BooleanOptions { CheckResult = false });
         if (!splitting.TryGetValue(out ShapeWithHistory<Shape>? split))
         {
-            return Shut(what);
+            return Shut(what, openings);
         }
         Shape[] Parts(Shape face) => split.History.Modified(face) is { Count: > 0 } parts ? [.. parts] : [face];
         var ofKept = new HashSet<Shape>(kept.SelectMany(Parts), ShapeComparer.Same);
@@ -147,7 +147,7 @@ internal static class OffsetLids
             Shape shell = exp.Current();
             if (!Tool.IsClosed(shell))
             {
-                return Shut(what);
+                return Shut(what, openings);
             }
             shell.Closed(true);
             builder.Add(opened, shell);
@@ -155,15 +155,25 @@ internal static class OffsetLids
         }
         if (shells == 0)
         {
-            return Shut(what);
+            return Shut(what, openings);
         }
         opened.Closed(true);
         // The shells come out as their first faces run: the solid is the way round that holds something
-        if (((Shape)opened).IntegrateVolumeOrThrow(Measured) < 0)
+        if (!((Shape)opened).IntegrateVolume(Measured).TryGetValue(out double volume))
+        {
+            return Shut(what, openings);
+        }
+        if (volume < 0)
         {
             opened.Reverse();
         }
-        ShapeHistory whole = ShapeHistory.Compose(ShapeHistory.FromEngine(history), ShapeHistory.FromEngine(straightening), split.History);
+        var dropped = new History();
+        foreach (Shape part in lid)
+        {
+            dropped.Remove(part);
+        }
+        ShapeHistory whole = ShapeHistory.Compose(ShapeHistory.FromEngine(history), ShapeHistory.FromEngine(straightening), split.History,
+                                                  ShapeHistory.FromEngine(dropped));
         Shape result = opened;
         return made with { Shape = () => result, History = whole.ToEngine() };
     }
@@ -464,7 +474,10 @@ internal static class OffsetLids
                && x.Minimum.Z <= y.Maximum.Z && y.Minimum.Z <= x.Maximum.Z;
     }
 
-    private static EngineOutcome Shut(string what) =>
-        new(false, static () => default, Failure: Diagnostic.Error(OffsetDiagnostics.Failed,
-            $"{what} couldn't be built: the offset runs past an edge of an opening, where the opening came out shut by a face of no thickness, and it couldn't be opened."));
+    private static EngineOutcome Shut(string what, IReadOnlyList<Face> openings) =>
+        Failed($"{what} couldn't be built: the offset runs past an edge of an opening, where the opening came out shut by a face of no thickness, and it couldn't be opened.",
+               [.. openings]);
+
+    private static EngineOutcome Failed(string message, params Face[] openings) =>
+        new(false, static () => default, Failure: Diagnostic.Error(OffsetDiagnostics.Failed, message).WithShapes([.. openings.Select(static f => (Shape)f)]));
 }
