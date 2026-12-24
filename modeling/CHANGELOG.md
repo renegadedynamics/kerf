@@ -126,6 +126,10 @@ Each of these gave a wrong result with nothing said, unless it says otherwise.
 Silent: the result is wrong, `IsValid` is true and nothing is said. All but the last part of the STEP entry, and
 an assembly's false clashes, were so in 0.12.1 too.
 
+- **`PlacementAt` along the outer wire of a face that closes on itself** (a cylinder's side, a cone's, a torus) can face
+  backwards, or across the wire, with nothing said, as the wire runs along the seam twice (kernel decision 3729). Use
+  `CurveFrameMode.Frenet`, or the edges one by one; the outlines of flat faces are right. `TangentAt` given a cone's tip
+  as a point can be across its side too: give the position, 0 or 1.
 - **`Thicken`, `Hollow` and `Offset` can make walls that pass through each other** where two walls grow into a gap too
   narrow for both. One report's lofted wall, thickened by 3, passed through itself in 17 places. Most such parts come
   out right or are refused, so keep every gap wider than the two walls that grow into it.
@@ -460,8 +464,9 @@ Refused or slow, though the result exists:
 
 #### Fixed: the direction of a cone's outline at its tip
 
-- **`TangentAt` and `PlacementAt` at an end of the outer wire of a cone's side** were across the side, not along it, with
-  nothing said, for about one pointed cone in six, `Cone(1, 0, 1)` among them (kernel decision 3729; since 0.12.0).
+- **`TangentAt` at an end of the outer wire of a cone's side**, and `PlacementAt` there with `CurveFrameMode.Frenet`, were
+  across the side, not along it, with nothing said, for about one pointed cone in six, `Cone(1, 0, 1)` among them (kernel
+  decision 3729; since 0.12.0).
 
 #### Fixed: shells, offsets and hollows
 

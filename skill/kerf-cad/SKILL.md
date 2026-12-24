@@ -234,6 +234,7 @@ value is its opacity: `new Color(0.2, 0.5, 0.9, 0.35)` draws a see-through part,
   - `Project` of a face that crosses the workplane keeps only the part on one side.
   - STEP files from other systems can be read wrong where a closed surface (a stretched sphere, a turned part) has no
     seam edge. In an assembly, `Distance` can report a clash that isn't there for a few imported solids.
+  - `PlacementAt` along the outline of a cylinder's, cone's or torus' curved face can face backwards: use the edges.
   - A mesh can stray past its deflection beside a sharp crease in a curved face.
 - Hulls of points: `new ConvexPolyhedron(points)` throws when the points have no volume (all coplanar, say);
   `ConvexPolyhedron.Make(points)` returns a `Result` instead.
