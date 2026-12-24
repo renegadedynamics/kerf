@@ -94,7 +94,7 @@ internal sealed partial class MakeOffset
         if (!several && images.Count == 0)
         {
             List<Shape> all = [.. new HashSet<Shape>(_endsMet, ShapeHasher.Instance).Where(end => AllMeet(end, round))];
-            if (all.Count == 1 && AloneInItsFaces(v, round))
+            if (all.Count == 1 && AloneInItsFaces(v, round) && SameCorner(v, all[0], round))
             {
                 images = all;
             }
@@ -303,6 +303,8 @@ internal sealed partial class MakeOffset
             _sourcesRound = new(ShapeHasher.Instance);
             _facesFrom = new(ShapeHasher.Instance);
             _edgesRound.Clear();
+            _sourceOfFace = sourceOf;
+            _facesBeside = new(ShapeHasher.Instance);
             for (Explorer faces = new(_offsetShape, ShapeKind.Face); faces.More(); faces.Next())
             {
                 Shape? source = sourceOf.TryGetValue(faces.Current(), out Shape found) ? found : null;
@@ -313,6 +315,14 @@ internal sealed partial class MakeOffset
                         _facesFrom[from] = made = [];
                     }
                     made.Add(faces.Current());
+                }
+                for (Explorer edges = new(faces.Current(), ShapeKind.Edge); edges.More(); edges.Next())
+                {
+                    if (!_facesBeside.TryGetValue(edges.Current(), out List<Shape>? beside))
+                    {
+                        _facesBeside[edges.Current()] = beside = [];
+                    }
+                    beside.Add(faces.Current());
                 }
                 for (Explorer vertices = new(faces.Current(), ShapeKind.Vertex); vertices.More(); vertices.Next())
                 {

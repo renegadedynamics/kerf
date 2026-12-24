@@ -8,7 +8,7 @@
   call the vertex removed.
 - **Fixed: a round offset called the edges and corners its faces' offsets still meet in deleted** (decision 74003):
   every edge of a box offset inwards, and every concave one outwards. The new edge is now generated from the old, where the
-  two faces share one edge before and after; where they share several, what became of it is unknown, not a deletion.
+  two faces share one edge before and after, in the same place along both; otherwise what became of it is unknown, not a deletion.
 - **Fixed: `ShapeHistory.Then` and `Compose` lost the removal of a shape that had generated something**, and what a
   shape generated if it had been modified first (decision 74001; OCCT does the same).
 - **Results change:** histories only. The shapes made are the same to the bit.

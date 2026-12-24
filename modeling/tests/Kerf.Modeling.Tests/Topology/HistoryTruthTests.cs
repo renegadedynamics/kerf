@@ -13,6 +13,10 @@ public class HistoryTruthTests
     // a face's edges at a seam, whose pieces were lost on the way to the record
     public static TheoryData<int> Seeds => [.. Enumerable.Range(1000, 16), 1118, 1286, 1311];
 
+    // How many edges and corners of the round offsets are said to be unknown, though the referee could place them: what they met
+    // at one end isn't what they meet now, so by the faces round them they could be others (decision 74003). None anywhere else
+    private static readonly Dictionary<int, int> Unknown = new() { [1000] = 2, [1009] = 4, [1011] = 1, [1118] = 5, [1286] = 2 };
+
     [Theory]
     [MemberData(nameof(Seeds))]
     public void TheRecordAgreesWithTheGeometry(int seed)
@@ -21,9 +25,11 @@ public class HistoryTruthTests
         var part = HistoryRefereeParts.Make(random);
         // An edge a round offset can't tell from another between the same two faces is said to be unknown: that is right. A shell
         // whose record doesn't name everything it kept has none, and says so when asked (decision 2763)
+        var unknown = new List<string>();
         var faults = HistoryRefereeParts.Operate(part, random).Where(o => o.Made.History is not null || !o.Name.StartsWith("shell", StringComparison.Ordinal))
-            .SelectMany(o => HistoryReferee.Faults(o.Made.History!, part, o.Made, o.Moves).Select(f => $"{o.Name}: {f}")).ToList();
+            .SelectMany(o => HistoryReferee.Faults(o.Made.History!, part, o.Made, o.Moves, unknown).Select(f => $"{o.Name}: {f}")).ToList();
         Assert.True(faults.Count == 0, string.Join("\n", faults));
+        Assert.True(unknown.Count == Unknown.GetValueOrDefault(seed), $"{unknown.Count} unknown\n{string.Join("\n", unknown)}");
     }
 
     // A box 20 x 14 x 10 drafted, filleted and offset, for the planted faults
@@ -129,6 +135,80 @@ public class HistoryTruthTests
         Assert.Empty(HistoryReferee.Faults(record, Block, made, new FaceMoves(_ => -1, Rounded: true)));
         Assert.Equal(12, made.EdgesMadeBy(Block).Value.Count);
         Assert.Equal(6, made.FacesMadeBy(Block).Value.Count);
+    }
+
+    /// <summary>
+    /// A cylinder cut flat has two lines between the same two faces. With one chamfered the faces share one edge, and an offset that
+    /// swallows the chamfer and the other line's corner leaves them sharing one again: the wrong one, along the wall the other
+    /// way round (decision 74003). What became of the line and its ends is unknown.
+    /// </summary>
+    [Theory]
+    [InlineData(0.3, -1.2, true)]
+    [InlineData(0.1, -0.8, true)]
+    [InlineData(0.3, -0.8, false)]
+    public void AnEdgeIsntTiedToAnotherCornerOfItsFaces(double chamfer, double offset, bool swallowed)
+    {
+        var cut = ((Part)new Cylinder(8, 10)).Subtract(Placement.Translation(10, 0, 0) * new Box(12, 30, 30)).Value;
+        var chamfered = Ops.Chamfer(cut, [cut.Edges().Single(e => e.GeometryKind == GeometryKind.Line && Math.Abs(e.Center().X - 4) < 1e-9 && e.Center().Y < -1)], chamfer).Value;
+        var part = (Part)chamfered.Subtract(Placement.Translation(2.8, 5.43, 0) * new Cylinder(0.6, 40)).Value;
+        var made = Ops.Offset(part, offset).Value;
+        var line = part.Edges().Single(e => e.GeometryKind == GeometryKind.Line && e.Center().DistanceTo(new Point3D(4, Math.Sqrt(48), 0)) < 1e-6);
+        foreach (var gone in (IEnumerable<Shape>)[line, .. line.Vertices().Select(v => (Shape)v)])
+        {
+            Assert.Empty(made.History!.Generated(gone));
+            Assert.Empty(made.History.Modified(gone));
+        }
+        // The hole has taken the line's place. Where the chamfer is swallowed the two faces meet along the other line's place alone,
+        // where it is still there they meet nowhere and the line is gone
+        var meet = made.Edges().Where(e => ((double[])[0.1, 0.5, 0.9]).All(t => e.PositionAt(t) is var p
+            && Math.Abs(p.X - 4 - offset) < 1e-6 && Math.Abs(Math.Sqrt(p.X * p.X + p.Y * p.Y) - 8 - offset) < 1e-6)).ToList();
+        Assert.Equal(swallowed ? 1 : 0, meet.Count);
+        Assert.All(meet, e => Assert.True(e.Center().Y < 0));
+        Assert.Equal(!swallowed, made.History!.IsRemoved(line));
+        if (swallowed)
+            Assert.False(made.EdgesMadeBy(made).IsSuccess);
+    }
+
+    /// <summary>The same between two planes of a pocketed part (a reviewer's random part, 90259), offset outwards.</summary>
+    [Fact]
+    public void AnEdgeOfAPocketIsntTiedToOneAcrossIt()
+    {
+        var part = Pocketed();
+        var made = Ops.Offset(part, 0.9).Value;
+        var edge = part.Edges().OrderBy(e => e.Center().DistanceTo(new Point3D(2.9658, 2.814, 7.8948))).First();
+        Assert.True(edge.Center().DistanceTo(new Point3D(2.9658, 2.814, 7.8948)) < 1e-3);
+        Assert.DoesNotContain(made.History!.Generated(edge), g => g.Type == ShapeKind.Edge);
+        Assert.Empty(made.History.Modified(edge));
+    }
+
+    internal static Part Pocketed()
+    {
+        var turned = Placement.Rotation(x: Angle.FromDegrees(90));
+        var part = Ops.Extrude(Polygon.Make([new(0, 0, 0), new(15.525496849569258, 0, 0), new(15.525496849569258, 8.899208192877689, 0),
+            new(9.98238923554298, 8.899208192877689, 0), new(9.98238923554298, 15.33269612832586, 0), new(0, 15.33269612832586, 0)]).Value, 8.394973787197365).Value;
+        foreach (var tool in (Part[])[Placement.Translation(8.123132873382303, 5.81149888784499, 7.157787650174982) * turned * new Box(2.9492997829566243, 5.71389768026485, 6.633618798401961),
+            Placement.Translation(0.3599201513736562, 0.6144217257595758, 4.859156020613276) * new Box(5.211736540874344, 4.988172591658389, 6.071379386853138),
+            Placement.Translation(3.9686499465485774, 0.49689682523260503, 8.394973787197365) * turned * new Cone(2.75692625937840275, 0.5561, 4.0450316448905665)])
+            part = (Part)part.Subtract(tool).Value;
+        return part;
+    }
+
+    /// <summary>
+    /// An offset the kernel makes invalid is repaired, which rebuilds some of its faces: the record named those from before the
+    /// repair, which aren't in the result (decision 74004).
+    /// </summary>
+    [Theory]
+    [InlineData(1232, JoinKind.Arc)]
+    [InlineData(1038, JoinKind.Intersection)]
+    public void ARepairedOffsetNamesOnlyWhatIsInTheResult(int seed, JoinKind join)
+    {
+        var part = HistoryRefereeParts.Make(new Random(seed));
+        var made = Ops.Offset(part, -0.4, new ModelOffsetOptions { Join = join }).Value;
+        var present = new HashSet<Shape>(ModelHistory.TrackedSubshapes([made]), ShapeComparer.Same);
+        foreach (var kind in (ShapeKind[])[ShapeKind.Face, ShapeKind.Edge, ShapeKind.Vertex])
+            foreach (var source in TopoUtil.Unique(part, kind))
+                Assert.All(made.History!.Modified(source).Concat(made.History.Generated(source)).Where(i => i.Type is ShapeKind.Face or ShapeKind.Edge or ShapeKind.Vertex),
+                    i => Assert.Contains(i, present));
     }
 
     /// <summary>The corner where a cylinder's seam meets its opening has the rim's corner for its image (decision 74003).</summary>

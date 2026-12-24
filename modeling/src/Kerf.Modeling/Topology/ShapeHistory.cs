@@ -119,8 +119,13 @@ public sealed class ModelHistory
     internal static ModelHistory FromReplacing(ShapeHistory history, IEnumerable<Shape> inputs, Shape result)
     {
         var present = new HashSet<Shape>(TrackedSubshapes([result]), ShapeComparer.Same);
-        return FromAlgorithm(history.Modified, history.Generated,
+        return FromAlgorithm(s => Here(history.Modified(s)), s => Here(history.Generated(s)),
                              s => history.IsRemoved(s) || history.Generated(s).Any(g => g.Type == s.Type && present.Contains(g)), inputs, result);
+
+        // A repair's own history leaves out the faces it rebuilt for a changed edge: what became of them is unknown, not a face
+        // that isn't in the result. A solid turned forward is a new solid of the same faces, and stays named
+        IEnumerable<Shape> Here(IEnumerable<Shape> images) =>
+            images.Where(i => i.Type is not (ShapeKind.Face or ShapeKind.Edge or ShapeKind.Vertex) || present.Contains(i));
     }
 
     /// <summary>

@@ -10,7 +10,9 @@
   edges and 8 corners removed; each now has its image, and `EdgesMadeBy` credits it to its maker. An offset face, edge or
   corner's source is now also `IsRemoved`, as after `Draft` and `OffsetFaces`, so records merged across an offset name only what
   is there.
-- **Results change:** where two edges lie between the same two faces, a round offset can't tell which is which. `EdgesMadeBy`
+- **Fixed: an offset that was repaired named faces, edges and corners the repair had replaced**, which aren't in the result.
+- **Results change:** where two edges lie between the same two faces, or an edge has other neighbours than before (a chamfer
+  beside it was swallowed), a round offset can't tell which is which. `EdgesMadeBy`
   and `VerticesMadeBy` then fail with `modeling.made-by-unknown`, as they did not before: the answers they gave left those
   edges out. `FacesMadeBy` answers as before.
 - **Changed: one sub-shape of unknown fate no longer hides every maker.** Only what the record names nowhere, of the same kind,

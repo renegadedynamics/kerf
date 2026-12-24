@@ -23,8 +23,11 @@ internal static class HistoryReferee
 {
     private const double Near = 1e-5;
 
-    /// <summary>Every disagreement between <paramref name="record"/> and the geometry, one line each.</summary>
-    public static List<string> Faults(ModelHistory record, Shape input, Shape result, FaceMoves moves)
+    /// <summary>
+    /// Every disagreement between <paramref name="record"/> and the geometry, one line each. An edge or corner of a rounded offset
+    /// that the record says is unknown goes to <paramref name="unknown"/> instead, where that is given.
+    /// </summary>
+    public static List<string> Faults(ModelHistory record, Shape input, Shape result, FaceMoves moves, List<string>? unknown = null)
     {
         var faults = new List<string>();
         var still = ReferenceEquals(moves, FaceMoves.None);
@@ -93,9 +96,10 @@ internal static class HistoryReferee
             // Two edges or corners of the same faces, before or after, can't be told apart by them: unknown is right
             bool Twins(Shape source) => !still && kind != ShapeKind.Face
                 && (TopoUtil.Unique(input, kind).Count(s => facesRound[s].SetEquals(facesRound[source])) > 1 || fitting.GetValueOrDefault(source) > 1);
-            faults.AddRange(unsaid.Where(s => !Twins(s)).Select(s => $"{Name(s)} is not accounted for"));
+            bool mayBeUnknown = unknown is not null && moves.Rounded && kind != ShapeKind.Face;
+            (mayBeUnknown ? unknown! : faults).AddRange(unsaid.Where(s => !Twins(s)).Select(s => $"{Name(s)} is not accounted for"));
             foreach (var (shape, sources) in due)
-                if (!namedBy.Contains(shape) && !sources.Any(s => unsaid.Contains(s, ShapeComparer.Same) && Twins(s)))
+                if (!namedBy.Contains(shape) && !sources.Any(s => unsaid.Contains(s, ShapeComparer.Same) && (mayBeUnknown || Twins(s))))
                     faults.Add($"{Name(shape)} is where {Name(sources[0])} went, and the record doesn't say so ({(record.IsRemoved(sources[0]) ? "removed" : "silent")})");
         }
         return faults;
