@@ -35,7 +35,7 @@ public sealed class Selector : IEquatable<Selector>
     /// (<see cref="ModelingDiagnostics.SelectorNotApplicable"/>): a group by radius over straight edges, say, as when the model
     /// a selector was kept for has changed. The error names the step, as its <see cref="DiagnosticValue.Step"/> value (from 0)
     /// and in words, and carries the shapes the step couldn't measure. A <see cref="Tagged"/> step that finds nothing fails
-    /// with the tag's own code (<see cref="ModelingDiagnostics.TagNotFound"/>, <see cref="ModelingDiagnostics.TagNotCarried"/>),
+    /// with the tag's own code (<see cref="ModelingDiagnostics.TagNotFound"/>, <see cref="ModelingDiagnostics.TagUnknown"/>),
     /// with the step's value too.
     /// </returns>
     /// <remarks>Give the object itself (<c>Apply(part)</c>), not its kernel shape (<c>Apply(part.Shape)</c>): tags are the
@@ -445,7 +445,7 @@ public sealed class Selector : IEquatable<Selector>
     /// The shapes carrying a tag on the object selected from: <c>Tagged("A")</c> (decision 3403). A filter, keeping the order
     /// it is given; two in a selector keep what carries both tags. Whether the tag finds anything is asked of the whole
     /// object, of the selector's kind: none of its faces carrying it fails (<see cref="ModelingDiagnostics.TagNotFound"/>, or
-    /// <see cref="ModelingDiagnostics.TagNotCarried"/> where the tag is on an object this one was made from), while earlier
+    /// <see cref="ModelingDiagnostics.TagUnknown"/> where a step doesn't say what became of what had it), while earlier
     /// steps that narrowed the shapes to none of them simply leave none.
     /// </summary>
     public sealed record Tagged : Stage

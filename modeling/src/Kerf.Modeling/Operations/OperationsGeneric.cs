@@ -1278,6 +1278,7 @@ public static partial class Operations
 
         List<Shape> made = [.. newWires, .. newFaces, .. newSolids];
         var record = Recorded(objectList, made);
+        ModelHistory? partial = null;
         // A shell keeps every face it doesn't open as a wall: a record that doesn't say where one of them, or one of their edges
         // or vertices, went would call its kept self new. What is left of an opening (its rim, an edge between two openings
         // cut where the walls meet it) must be named too. Failing either, the record is dropped and Select.New says it
@@ -1286,7 +1287,7 @@ public static partial class Operations
         {
             var walls = solids.SelectMany(s => s.Faces()).Where(f => !openingList.Contains(f, ShapeComparer<Face>.Same)).Select(f => (Shape)f);
             if (!record.KeepsAllOf(walls, TopoUtil.MakeCompound(made), everyPiece: true, alsoPiecesOf: openingList.Select(f => (Shape)f)))
-                record = null;
+                (record, partial) = (null, record);
         }
         // A solid's offset rebuilds its faces, which stay their makers' as their sources are gone; a shell's walls offset from
         // the walls it keeps are its own (rule B). Inwards, the rim of an opening is the opening trimmed and stays its maker's;
@@ -1294,7 +1295,9 @@ public static partial class Operations
         // shell's, derived from the opening (27 November 2026): an exception to rule B, keyed on the direction, never the
         // geometry (decision 2758)
         var (shellRecord, madeFromGone) = Outwards(record, openingList, amount);
-        return OfInputDimension(objectList, made).MadeBy(shellRecord, CreditRule.Carry, openingList.Count > 0 ? "Shell" : "Offset", madeFromGone);
+        return OfInputDimension(objectList, made).MadeBy(shellRecord, CreditRule.Carry, openingList.Count > 0 ? "Shell" : "Offset", madeFromGone,
+            // Of a solid's offset only the faces are told: its record ties some vertices to one far away (decision 77002)
+            openingList.Count > 0 ? TagTrust.Moves : TagTrust.Moves | TagTrust.FacesOnly, partial);
     }
 
     // A shell's record as the owner ruled (decision 2758): grown outwards, each opening's rim, or band round a side opening,
@@ -1410,7 +1413,7 @@ public static partial class Operations
         using var log = HistoryLog.Open();
         log.Bring(target);
         var made = TopoUtil.As3D(target.Shape).FacesOffsetOrThrow(list.Select(f => (Face)f), distance);
-        return (Part)new Part([made]).MadeBy(ModelHistory.Of([made]), CreditRule.Carry, "OffsetFaces");
+        return (Part)new Part([made]).MadeBy(ModelHistory.Of([made]), CreditRule.Carry, "OffsetFaces", trust: TagTrust.Moves);
     }
 
     /// <summary>A 2D offset as a wire: a single-edge offset comes back as its edge.</summary>
@@ -1985,9 +1988,10 @@ public static partial class Operations
             // that doesn't say where one went would call its copy new, so it is dropped and Select.New says it doesn't know.
             // A multi-section sweep and a sweep of curves record nothing, so are unknown too
             var record = multisection || edgeList.Count > 0 ? null : Recorded(faceList.Select(f => (Shape)f), newSolids);
+            ModelHistory? partial = null;
             if (record is not null && !record.KeepsAllOf(faceList.Select(f => (Shape)f), TopoUtil.MakeCompound(newSolids), everyPiece: true))
-                record = null;
-            return new Swept<ModelShape>(new Part(newSolids).MadeBy(record, CreditRule.ConsumeAll, "Sweep"), report);
+                (record, partial) = (null, record);
+            return new Swept<ModelShape>(new Part(newSolids).MadeBy(record, CreditRule.ConsumeAll, "Sweep", partial: partial), report);
         }
         return new Swept<ModelShape>(new Sketch(newShells).MadeBy(null, CreditRule.ConsumeAll, "Sweep"), report);
     }

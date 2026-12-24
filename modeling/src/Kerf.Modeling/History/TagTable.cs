@@ -7,25 +7,39 @@ namespace Kerf.Modeling;
 /// where they were in <see cref="Root"/>, the shape the table was made on. It answers only for that shape or a placement of
 /// it (the same topology), mapping its keys by the difference of placements, as an object's history is mapped; a copy of
 /// the object around new geometry holds a table it no longer answers from, so tags are never carried by accident through
-/// the many ways an object is copied. Immutable, and safe to share between threads.
+/// the many ways an object is copied. An operation's result has a table of its own, made from its inputs' by the operation's
+/// record (<see cref="Carried"/>, decision 77001). Immutable, and safe to share between threads.
 /// </summary>
-internal sealed class TagTable
+internal sealed partial class TagTable
 {
-    internal static TagTable Empty { get; } = new(default, ImmutableSortedDictionary.Create<string, ImmutableArray<Shape>>(StringComparer.Ordinal),
-                                                  ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal));
-
+    // Before Empty, which is made of them
     private static readonly ImmutableSortedDictionary<string, ImmutableArray<Mark>> NoMarks =
         ImmutableSortedDictionary.Create<string, ImmutableArray<Mark>>(StringComparer.Ordinal);
 
+    private static readonly ImmutableSortedDictionary<string, string> NoWhys = ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal);
+
+    internal static TagTable Empty { get; } = new(default, ImmutableSortedDictionary.Create<string, ImmutableArray<Shape>>(StringComparer.Ordinal), NoWhys);
+
     private TagTable(Shape root, ImmutableSortedDictionary<string, ImmutableArray<Shape>> placed, ImmutableSortedDictionary<string, string> lost,
-                     string? untaggedWhy = null, ImmutableSortedDictionary<string, ImmutableArray<Mark>>? marks = null)
+                     string? untaggedWhy = null, ImmutableSortedDictionary<string, ImmutableArray<Mark>>? marks = null,
+                     ImmutableSortedDictionary<string, string>? unknown = null, ImmutableArray<object> from = default, ImmutableArray<Note> notes = default)
     {
         Root = root;
         Placed = placed;
         Lost = lost;
         UntaggedWhy = untaggedWhy;
         Marks = marks ?? NoMarks;
+        Unknown = unknown ?? NoWhys;
+        From = from.IsDefault ? [] : from;
+        Notes = notes.IsDefault ? [] : notes;
     }
+
+    // This table changed in the parts given, everything else kept: every change of a table is made here, so none drops a part
+    private TagTable Changed(Shape? root = null, ImmutableSortedDictionary<string, ImmutableArray<Shape>>? placed = null,
+                             ImmutableSortedDictionary<string, string>? lost = null, ImmutableSortedDictionary<string, ImmutableArray<Mark>>? marks = null,
+                             ImmutableSortedDictionary<string, string>? unknown = null, ImmutableArray<object> from = default, ImmutableArray<Note> notes = default) =>
+        new(root ?? Root, placed ?? Placed, lost ?? Lost, UntaggedWhy, marks ?? Marks, unknown ?? Unknown,
+            from.IsDefault ? From : from, notes.IsDefault ? Notes : notes);
 
     /// <summary>
     /// A tagged point along an edge that is no vertex (decision 3416): the edge as the table keys it, the fraction of its
@@ -46,7 +60,7 @@ internal sealed class TagTable
     internal string? UntaggedWhy { get; }
 
     /// <summary>Whether the table names no tag: it can't refuse or give one, only say <see cref="UntaggedWhy"/>.</summary>
-    internal bool IsBare => Placed.IsEmpty && Lost.IsEmpty && Marks.IsEmpty;
+    internal bool IsBare => Placed.IsEmpty && Lost.IsEmpty && Marks.IsEmpty && Unknown.IsEmpty;
 
     /// <summary>The shape the table was made on: its keys are its sub-shapes, where they were in it.</summary>
     internal Shape Root { get; }
@@ -57,8 +71,14 @@ internal sealed class TagTable
     /// <summary>Each tag the object's maker gave that is on nothing of it, with why (a curve <c>FindRegions</c> left out).</summary>
     internal ImmutableSortedDictionary<string, string> Lost { get; }
 
-    /// <summary>Every tag the table names, on something or lost.</summary>
-    internal IEnumerable<string> Names => Placed.Keys.Concat(Marks.Keys.Where(k => !Placed.ContainsKey(k))).Concat(Lost.Keys);
+    /// <summary>
+    /// Each tag of which something, or everything, can't be told, with why: an operation's record didn't say what became of
+    /// it. What is known of it is in <see cref="Placed"/> still, and asking for it fails (decision 77002).
+    /// </summary>
+    internal ImmutableSortedDictionary<string, string> Unknown { get; }
+
+    /// <summary>Every tag the table names, on something, lost or unknown, each once.</summary>
+    internal IEnumerable<string> Names => Placed.Keys.Concat(Marks.Keys).Concat(Lost.Keys).Concat(Unknown.Keys).Distinct(StringComparer.Ordinal);
 
     /// <summary>Whether the table answers for an object holding <paramref name="shape"/>: its root, or a placement of it.</summary>
     internal bool AnswersFor(Shape shape) => !shape.IsDefault && !Root.IsDefault && shape.SharesGeometryWith(Root);
@@ -90,12 +110,13 @@ internal sealed class TagTable
         var marks = table.Marks.TryGetValue(tag, out var had) ? had : [];
         if (marks.Any(m => m.Edge.IsSame(key) && m.Fraction == fraction))
             return table;
-        return new TagTable(table.Root, table.Placed, table.Lost.Remove(tag), table.UntaggedWhy, table.Marks.SetItem(tag, marks.Add(new Mark(key, fraction, atRoot))));
+        return table.Changed(lost: table.Lost.Remove(tag), unknown: table.Unknown.Remove(tag), marks: table.Marks.SetItem(tag, marks.Add(new Mark(key, fraction, atRoot))));
     }
 
     /// <summary>
     /// The table with <paramref name="tag"/> on <paramref name="subs"/> as well, sub-shapes of an object holding
-    /// <paramref name="here"/>: rooted there if this table doesn't answer for it (a new table, then).
+    /// <paramref name="here"/>: rooted there if this table doesn't answer for it (a new table, then). It settles a tag that was
+    /// lost or unknown: the tag is on what is known of it and on these.
     /// </summary>
     internal TagTable With(Shape here, string tag, IEnumerable<Shape> subs)
     {
@@ -108,15 +129,19 @@ internal sealed class TagTable
             if (!added.Any(k => k.IsSame(key)))
                 added.Add(key);
         }
-        return new TagTable(table.Root, table.Placed.SetItem(tag, added.ToImmutable()), table.Lost.Remove(tag), null, table.Marks);
+        return table.Changed(placed: table.Placed.SetItem(tag, added.ToImmutable()), lost: table.Lost.Remove(tag), unknown: table.Unknown.Remove(tag));
     }
 
-    /// <summary>The table without <paramref name="tag"/>, on anything or lost.</summary>
-    internal TagTable Without(string tag) => new(Root, Placed.Remove(tag), Lost.Remove(tag), null, Marks.Remove(tag));
+    /// <summary>The table without <paramref name="tag"/>, on anything, lost or unknown.</summary>
+    internal TagTable Without(string tag) => Changed(placed: Placed.Remove(tag), lost: Lost.Remove(tag), marks: Marks.Remove(tag), unknown: Unknown.Remove(tag));
 
     /// <summary>The table with <paramref name="tag"/> noted as lost, for <paramref name="why"/>, where it is on nothing.</summary>
     internal TagTable WithLost(string tag, string why) =>
-        Placed.ContainsKey(tag) || Marks.ContainsKey(tag) || Lost.ContainsKey(tag) ? this : new TagTable(Root, Placed, Lost.SetItem(tag, why), null, Marks);
+        Placed.ContainsKey(tag) || Marks.ContainsKey(tag) || Lost.ContainsKey(tag) || Unknown.ContainsKey(tag) ? this : Changed(lost: Lost.SetItem(tag, why));
+
+    /// <summary>The table with <paramref name="tag"/> noted as not told, for <paramref name="why"/>, whatever of it is known.</summary>
+    internal TagTable WithUnknown(string tag, string why) =>
+        Unknown.ContainsKey(tag) ? this : Changed(lost: Lost.Remove(tag), unknown: Unknown.SetItem(tag, why));
 
     /// <summary>
     /// The same tags, rooted at <paramref name="root"/>, a shape holding the very sub-shapes the table answers for in
@@ -131,41 +156,47 @@ internal sealed class TagTable
         var marks = Marks.ToBuilder();
         foreach (var (tag, list) in Marks)
             marks[tag] = [.. list.Select(m => HereOf(here, m))];
-        return new TagTable(root, placed.ToImmutable(), Lost, UntaggedWhy, marks.ToImmutable());
+        return Changed(root, placed.ToImmutable(), marks: marks.ToImmutable(), from: HeardOf([this]));
     }
 
     /// <summary>
     /// The same tags on a copy of <paramref name="here"/> with its geometry moved by <paramref name="moved"/>, rooted at
-    /// <paramref name="copy"/>, which has the same vertices, edges and faces one for one (<paramref name="images"/>): a mirror
-    /// placed (decision 3659). A sub-shape without an image keeps its tag as lost.
+    /// <paramref name="copy"/>, which has the same vertices, edges and faces one for one (<paramref name="images"/>): a mirror,
+    /// a scale or a turn of the geometry (decisions 3659 and 77001). What a sub-shape without an image had can't be told.
     /// </summary>
     internal TagTable Copied(Shape here, IReadOnlyDictionary<Shape, Shape> images, Shape copy, in Transform3D moved)
     {
-        var table = new TagTable(copy, Empty.Placed, Lost, UntaggedWhy);
+        const string why = "the copy doesn't hold what it was on";
+        var table = Changed(copy, Empty.Placed, marks: NoMarks, from: HeardOf([this]));
         foreach (var (tag, keys) in Placed)
             foreach (var key in keys)
-                table = images.TryGetValue(HereOf(here, key), out var image) ? table.With(copy, tag, [image]) : table.WithLost(tag, "the mirrored copy doesn't hold what it was on");
+                table = images.TryGetValue(HereOf(here, key), out var image) ? table.WithoutSettling(tag, image) : table.WithUnknown(tag, why);
         foreach (var (tag, marks) in Marks)
             foreach (var key in marks)
             {
                 var mark = HereOf(here, key);
-                table = images.TryGetValue(mark.Edge, out var image) ? table.WithMark(copy, tag, image, mark.Fraction, mark.Point.Transformed(moved))
-                    : table.WithLost(tag, "the mirrored copy doesn't hold what it was on");
+                table = images.TryGetValue(mark.Edge, out var image)
+                    ? table.Changed(marks: table.Marks.SetItem(tag, (table.Marks.TryGetValue(tag, out var had) ? had : []).Add(new Mark(image, mark.Fraction, mark.Point.Transformed(moved)))))
+                    : table.WithUnknown(tag, why);
             }
         return table;
     }
 
+    // The tag on one sub-shape more, keyed as the root holds it, with what isn't known of it still not known
+    private TagTable WithoutSettling(string tag, Shape image) =>
+        Changed(placed: Placed.SetItem(tag, (Placed.TryGetValue(tag, out var had) ? had : []).Add(image)));
+
     /// <summary>
-    /// The tags of the objects an operation was given, carried to what it made by its own record of what became of their
+    /// The tags of the objects a region step was given, carried to what it made by its own record of what became of their
     /// sub-shapes (<paramref name="images"/>: each given vertex or edge to the vertices or edges of the result it became, none
     /// where it is in none), rooted at <paramref name="result"/>. A tag all of whose sub-shapes went is lost, for
-    /// <paramref name="lostWhy"/>. This one step is how a tag would be carried through any operation's record, so carrying
-    /// tags through history later is this, step by step (decision 3404).
+    /// <paramref name="lostWhy"/> (decision 3404). Every other operation's is <see cref="Carried"/>, by its kernel record.
     /// </summary>
     internal static TagTable Through(IEnumerable<(Shape Here, TagTable Table)> sources, Func<Shape, IReadOnlyList<Shape>> images, Shape result,
                                      Func<string, IReadOnlyList<Shape>, string> lostWhy, out List<(string Tag, List<Shape> Gone)> lost)
     {
-        var table = new TagTable(result, Empty.Placed, Empty.Lost);
+        var table = new TagTable(result, Empty.Placed, Empty.Lost, from: HeardOf(sources.Select(x => x.Table)));
+        var unknownBefore = new SortedDictionary<string, string>(StringComparer.Ordinal);
         var gone = new SortedDictionary<string, List<Shape>>(StringComparer.Ordinal);
         var lostBefore = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var (here, source) in sources)
@@ -206,6 +237,8 @@ internal sealed class TagTable
                 }
             foreach (var (tag, why) in source.Lost)
                 lostBefore.TryAdd(tag, why);
+            foreach (var (tag, why) in source.Unknown)
+                unknownBefore.TryAdd(tag, why);
         }
         lost = [.. gone.Select(g => (g.Key, g.Value))];
         // A tag on nothing of the result: lost here, or lost before and said why then
@@ -213,6 +246,8 @@ internal sealed class TagTable
             table = table.WithLost(tag, lostWhy(tag, subs));
         foreach (var (tag, why) in lostBefore)
             table = table.WithLost(tag, why);
+        foreach (var (tag, why) in unknownBefore)
+            table = table.WithUnknown(tag, why);
         return table;
     }
 

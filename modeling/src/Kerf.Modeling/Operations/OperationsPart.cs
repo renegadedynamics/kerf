@@ -52,7 +52,7 @@ public static partial class Operations
         var newSolid = parentSolids[0].Draft(faceList, neutralPlane, Angle.FromDegrees(angle));
 
         // Phase 5: in builder mode the drafted solid replaces the builder's part
-        return (Part)new Part([newSolid]).MadeBy(ModelHistory.Of([newSolid]), CreditRule.Carry, "Draft");
+        return (Part)new Part([newSolid]).MadeBy(ModelHistory.Of([newSolid]), CreditRule.Carry, "Draft", trust: TagTrust.Moves);
     }
 
     /// <inheritdoc cref="Draft(IShape, IEnumerable{Face}, Frame3D, Angle)"/>
@@ -275,9 +275,10 @@ public static partial class Operations
         // profile's edges without naming them (the loft a taper falls back on) would have them called new. Then Select.New
         // says it doesn't know, rather than give a wrong list. Who made what needs no record: all of it is the extrusion's
         var record = Recorded([.. faces], newSolids);
+        ModelHistory? partial = null;
         if (taper != 0 && record is not null && !record.KeepsAllOf(faces.Select(f => (Shape)f), TopoUtil.MakeCompound(newSolids), everyPiece: true))
-            record = null;
-        return (Part)new Part(new ShapeList<Shape>(newSolids).Solids()).MadeBy(record, CreditRule.ConsumeAll, "Extrude");
+            (record, partial) = (null, record);
+        return (Part)new Part(new ShapeList<Shape>(newSolids).Solids()).MadeBy(record, CreditRule.ConsumeAll, "Extrude", partial: partial);
     }
 
     // ---- project_workplane ----
@@ -549,11 +550,12 @@ public static partial class Operations
         // that doesn't say where a face, edge or vertex went would call its kept self new, so it is dropped and Select.New
         // says it doesn't know (decision 2763). Thickened both ways, the face is inside and goes, so that is unknown too
         var record = Recorded([.. faces], newSolids);
+        ModelHistory? partial = null;
         if (record is not null && !record.KeepsAllOf(faces.Select(f => (Shape)f), TopoUtil.MakeCompound(newSolids), everyPiece: true))
-            record = null;
+            (record, partial) = (null, record);
         // The walls, which the kernel's record names nowhere, named from what it does name (decision 2759)
         record = record?.NamingWalls(faces, TopoUtil.MakeCompound(newSolids));
         // Everything thickened is the thickening's own, whatever its record says: the faces are consumed
-        return (Part)new Part(newSolids).MadeBy(record, CreditRule.ConsumeAll, "Thicken");
+        return (Part)new Part(newSolids).MadeBy(record, CreditRule.ConsumeAll, "Thicken", partial: partial);
     }
 }

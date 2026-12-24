@@ -51,9 +51,6 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     // The tags on this object's vertices, edges and faces, answering only while its shape is the one they were put on or a
     // placement of it (TagTable.AnswersFor); null for none (decision 3401)
     private TagTable? _tags;
-    // The tag tables of the tagged objects this one was made from by operations that didn't carry them, so asking it for
-    // one of their tags is refused as not carried rather than not found; default for none (decision 3402)
-    private ImmutableArray<TagTable> _tagSources;
 
     private protected ModelShape(Shape? shape, string label = "", Color? color = null)
     {
@@ -77,7 +74,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         Color = color;
         _warnings = WarningHistory.Of(log.Raised, log.Inputs, log.Met);
         _assurance = ShapeAssurance.AfterStep(log, null);
-        TagsAfter(log.Tagged);
+        TagsAsBuilt(log.Tagged);
     }
 
     /// <summary>
@@ -100,7 +97,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         // What the rest stated is the step's too (decision 3430)
         if (log.Stated is not null || log.AssuranceInputs.Count > 0)
             _assurance = ShapeAssurance.Constructed(_assurance, log);
-        TagsAfter(log.Tagged);
+        TagsAsBuilt(log.Tagged);
     }
 
     /// <summary>The kernel shape this object holds.</summary>
@@ -135,8 +132,8 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
             WarningLog.Read(warnings);
         // What the step makes is no surer than this object (decision 3430)
         WarningLog.ReadAssurance(_assurance ?? ShapeAssurance.Unstated);
-        // A tagged object, or one made from tagged ones: what the step makes knows it (decision 3402)
-        if (_tags is { IsBare: false } || !_tagSources.IsDefault)
+        // A tagged object, or one made from tagged ones: what the step makes says what became of its tags (decision 77001)
+        if (_tags is { IsBare: false })
             WarningLog.ReadTagged(this);
     }
 
@@ -397,7 +394,6 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         based._verified = null;
         based._sinceBuilt = null;
         based._tags = _tags;
-        based._tagSources = _tagSources;
         based.Label = Label;
         based.Color = Color;
         based.ForConstruction = ForConstruction;
@@ -463,11 +459,16 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// <param name="name">The operation, for messages: "Join", "Fillet".</param>
     /// <param name="madeFromGone">Input sub-shapes whose own kind the step generated, and whose images are its own though
     /// they are gone from the result: an outward shell's openings (the owner's exception to rule B, decision 2758).</param>
-    internal ModelShape MadeBy(ModelHistory? history, CreditRule rule, string name, IEnumerable<Shape>? madeFromGone = null)
+    /// <param name="trust">How far the record is believed about what had a tag (decision 77002).</param>
+    /// <param name="partial">A record the operation keeps from the object, as it leaves some sub-shapes out: tags read it, where
+    /// <paramref name="history"/> is null, one by one.</param>
+    internal ModelShape MadeBy(ModelHistory? history, CreditRule rule, string name, IEnumerable<Shape>? madeFromGone = null,
+                               TagTrust trust = TagTrust.Sure, ModelHistory? partial = null)
     {
         var copy = WithRecord(history);
         copy._lineage = LineageOf(copy, history, rule, new HistoryStep(name), madeFromGone);
         copy._path = null;
+        copy.CarryTags(history ?? partial, name, history is null && partial is not null ? trust | TagTrust.Partial : trust, rule == CreditRule.CopyAll);
         return copy;
     }
 
@@ -495,6 +496,9 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         copy._path = null;
         // New geometry: its lengths aren't the file's (FileUnits), as Rewrapped's
         copy.FileUnits = [];
+        // A transformed copy's tags go by its structure (WithTagsCopiedFrom), so they stay as they are until then
+        if (!copies && _tags is { } tags)
+            copy._tags = TagTable.Carried([new(before._shape, tags, true)], copy._shape, record, "Clean", TagTrust.Sure, copies: false);
         return copy;
     }
 
@@ -705,7 +709,6 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         typedCopy._assurance = _assurance;
         typedCopy._verified = _verified;
         typedCopy._tags = TagsHere is { } tags ? tags.Rerooted(_shape, typedCopy._shape) : _tags;
-        typedCopy._tagSources = _tagSources;
         return typedCopy;
     }
 
@@ -1650,7 +1653,7 @@ public class Assembly : ModelShape
     {
         Children = children;
         // Its own tags only; its children's are asked of them (decision 3402)
-        TagsAfter(children);
+        TagsAsBuilt(children);
     }
 
     /// <summary>An assembly with no children around a kernel shape: an assembly's node of any kind of shape.</summary>
@@ -1676,7 +1679,7 @@ public class Assembly : ModelShape
         var rebuilt = TopoUtil.MakeCompound(list.Select(c => c.Shape)).Located(at);
         var copy = (Assembly)Rewrapped(rebuilt);
         copy.Children = list;
-        copy.TagsAfter(list);
+        copy.TagsAsBuilt(list);
         return copy;
     }
 

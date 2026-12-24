@@ -121,9 +121,11 @@ internal static class ShapeTransforms
     }
 
     /// <summary>The shape cleaned (best effort: on failure the uncleaned shape is still usable), and the kernel's record.</summary>
-    internal static (Shape Shape, ModelHistory? Record) Clean(Shape shape)
+    /// <param name="shape">The shape.</param>
+    /// <param name="kept">Its edges and vertices to keep as they are, and so the faces and edges either side of them apart; none by default.</param>
+    internal static (Shape Shape, ModelHistory? Record) Clean(Shape shape, System.Collections.Immutable.ImmutableArray<Shape> kept = default)
     {
-        if (!shape.Simplify(ShapeExtensions.CleanOptions).TryKeep(out var built))
+        if (!shape.Simplify(kept.IsDefaultOrEmpty ? ShapeExtensions.CleanOptions : ShapeExtensions.CleanOptions with { KeptShapes = kept }).TryKeep(out var built))
         {
             WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.NotCleaned, $"Unable to clean {shape.Describe()}").WithShapes(shape));
             return (shape, null);
@@ -321,15 +323,22 @@ public static partial class ModelShapeOperations
         /// <summary>A copy moved onto <paramref name="frame"/>, relative to where it is now.</summary>
         public T Moved(Frame3D frame) => shape.Moved(Placement.FromFrame(frame));
 
-        /// <summary>A copy with extraneous internal edges removed (the kernel's <c>Simplify</c>).</summary>
-        public T Clean()
+        /// <summary>
+        /// A copy with extraneous internal edges removed (the kernel's <c>Simplify</c>): faces on one surface and edges on one
+        /// curve are merged where they meet. What has a tag stays itself: a tagged face or edge is merged only with one that has
+        /// the same tags, and a tagged edge or vertex isn't merged away (decision 77003). Without tags nothing is kept apart.
+        /// </summary>
+        /// <param name="mergeTagged">Whether tagged faces, edges and vertices are merged like any others, as the clean at the end
+        /// of a Boolean or an extrusion merges them: what is merged has the tags of all its pieces, and a tag on an edge or vertex
+        /// merged away is lost (<see cref="ModelingDiagnostics.TagLost"/>). False by default.</param>
+        public T Clean(bool mergeTagged = false)
         {
             if (shape.IsEmpty)
                 return shape;
             // A step (decision 3032): what cleaning warns of is the cleaned object's
             return Failures.Step(() =>
             {
-                var (cleaned, unified) = ShapeTransforms.Clean(shape.Shape);
+                var (cleaned, unified) = ShapeTransforms.Clean(shape.Shape, mergeTagged ? default : shape.KeptByTags());
                 if (unified is null)
                     return shape;
                 var record = shape.HistoryHere();
@@ -589,7 +598,7 @@ internal static class ModelShapeTransforms
     /// <summary>A rigid transformation of the geometry itself (a mirror, a turn or a move with the geometry): the same class.</summary>
     /// <param name="shape">The object.</param>
     /// <param name="transformation">The transformation.</param>
-    /// <param name="placed">It is a placement that mirrors: the copy keeps the object's tags, as any placed copy does.</param>
+    /// <param name="placed">It is a placement that mirrors: a part an assembly holds more than once is mirrored once.</param>
     internal static ModelShape Applied(ModelShape shape, Transform3D transformation, bool placed = false)
     {
         if (shape.IsEmpty)
@@ -640,8 +649,7 @@ internal static class ModelShapeTransforms
                 rebuilt = (Assembly)rebuilt.WithAssurance(assembly.AssuranceHeld?.Scaled(Math.Abs(transformation.ScaleFactor), transformation));
             // Only a rigid transformation is composed: the field is where the geometry has gone rigidly (decision 3120);
             // AsBaseKind clears it after one that isn't
-            if (mirrored is not null)
-                rebuilt = (Assembly)rebuilt.WithTagsMirroredFrom(assembly, transformation);
+            rebuilt = (Assembly)rebuilt.WithTagsCopiedFrom(assembly, transformation);
             return toBase ? rebuilt.AsBaseKind() : rebuilt.MovedSinceBuilt(transformation);
         }
         var (made, images) = mirrored?.Of(shape, transformation) ?? Transformed(shape.Shape, transformation);
@@ -658,8 +666,7 @@ internal static class ModelShapeTransforms
         // A scale carries the object's figures and tolerances scaled, never as they were (rounds 3 and 4)
         if (Math.Abs(Math.Abs(transformation.ScaleFactor) - 1) > 1e-12)
             result = result.WithAssurance(shape.AssuranceHeld?.Scaled(Math.Abs(transformation.ScaleFactor), transformation));
-        if (mirrored is not null)
-            result = result.WithTagsMirroredFrom(shape, transformation);
+        result = result.WithTagsCopiedFrom(shape, transformation);
         return toBase ? result.AsBaseKind() : result.MovedSinceBuilt(transformation);
     }
 
