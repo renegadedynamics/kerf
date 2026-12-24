@@ -1596,7 +1596,8 @@ Where a tag can't be followed, Kerf says so and doesn't guess:
   on the result, and an error when the tag is asked for, even if some of its pieces are known (they are the error's
   shapes). Tag the result again to go on. So far this is the answer for every tag after `Split`, `Hollow`,
   `Operations.Scale`, an uneven scale, `ToSplines`, `Project`, `Trace`, an `Offset` without openings and an assembly
-  of tagged parts (its children keep theirs), and for some after `Draft`, `OffsetFaces` and a shell.
+  of tagged parts (its children keep theirs), and for some after `Draft`, `OffsetFaces`, a shell,
+  and a fillet or chamfer that takes an edge beside its own away.
 - `modeling.tag-not-found`: no vertex, edge or face here has the tag. The message lists the tags it has, or says which
   step lost it.
 - `modeling.tag-ambiguous`: `TaggedVertex`, `TaggedEdge` or `TaggedFace` of a tag on more than one of that kind; its
