@@ -70,8 +70,15 @@ internal static class HistoryRefereeParts
             yield return ("draft", drafted, Drafted(side, one.Center(), pull, Angle.FromDegrees(3)));
     }
 
-    private static bool TouchesItself(Part part) =>
-        part.Faces().SelectMany(f => f.Edges()).Where(e => !e.IsDegenerate).GroupBy(e => (Shape)e, ShapeComparer.Same).Any(g => g.Count() > 2);
+    // A seam is met twice in its own face
+    private static bool TouchesItself(Part part)
+    {
+        var uses = new Dictionary<Shape, int>(ShapeComparer.Same);
+        foreach (var face in part.Faces())
+            for (var edges = new global::Kerf.Engine.Topology.Explorer(face, ShapeKind.Edge); edges.More(); edges.Next())
+                uses[edges.Current()] = uses.GetValueOrDefault(edges.Current()) + 1;
+        return uses.Any(u => u.Value > 2 && !((Edge)u.Key).IsDegenerate);
+    }
 
     /// <summary>One face drafted about a plane: it turns about the line where it meets that plane, leaning towards the pull.</summary>
     public static FaceMoves Drafted(Face side, Point3D neutral, Vector3D pull, Angle angle)

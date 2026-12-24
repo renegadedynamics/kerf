@@ -5452,7 +5452,8 @@ internal sealed partial class MakeOffset
             return false;
         }
 
-        return InternalGenerated(s).IsEmpty() && InternalModified(s).IsEmpty();
+        // Kerf: nor is a vertex deleted whose image can't be told from another's (decision 74003)
+        return InternalGenerated(s).IsEmpty() && !(s.Type == ShapeKind.Vertex && _vertexUnsure) && InternalModified(s).IsEmpty();
     }
 
     //=================================================================================================

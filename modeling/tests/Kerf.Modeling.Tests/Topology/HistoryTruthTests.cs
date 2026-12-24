@@ -9,7 +9,9 @@ using Kerf.Modeling;
 
 public class HistoryTruthTests
 {
-    public static TheoryData<int> Seeds => [.. Enumerable.Range(1000, 24)];
+    // 1118 and 1286 are fillets a limit's own builder makes, which said nothing of the edges it dropped; 1311 is a draft that splits
+    // a face's edges at a seam, whose pieces were lost on the way to the record
+    public static TheoryData<int> Seeds => [.. Enumerable.Range(1000, 24), 1118, 1286, 1311];
 
     [Theory]
     [MemberData(nameof(Seeds))]

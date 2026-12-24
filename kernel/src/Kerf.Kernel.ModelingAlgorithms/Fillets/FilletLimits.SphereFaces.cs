@@ -340,6 +340,7 @@ internal static partial class FilletLimits
         Shape[] newEdges = [.. made.SelectMany(m => m.Face.AllEdges()).Select(static e => (Shape)e)];
         result = BrepLibrary.RegularityEncoded(result, newEdges, out History coded);
         history.Merge(coded);
+        DropAbsent(history, shape, result);
         return (result, history, exact, replaced);
     }
 

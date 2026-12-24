@@ -550,9 +550,19 @@ internal class MakeFillet : LocalOperation
     /// </summary>
     public override bool IsDeleted(in Shape f)
     {
-        return !(_map.Contains(f) || !KeptAs(f).IsDefault || _builder.Builder().IsSplit(f, Out)
-                 || _builder.Builder().IsSplit(f, In)
-                 || _builder.Builder().IsSplit(f, On));
+        if (_map.Contains(f))
+        {
+            return false;
+        }
+        // An edge split where nothing of it was kept has a split and no piece: gone (decision 74001)
+        foreach (Shape piece in InternalModified(f))
+        {
+            if (_map.Contains(piece))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     // The new TShape the computation's overlay gave the caller's face, edge or vertex f, where it's in the result (Kerf;

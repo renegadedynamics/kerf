@@ -282,7 +282,8 @@ internal class DraftAngle : ModifyShape
         NCollection_List<Shape> pieces = new();
         if (_splits is not null && _splits.IsCopied(made))
         {
-            pieces.Append(_splits.InternalCopy(made));
+            // A copy: Append takes the items out of the list it's given, which is the substitution's own
+            pieces.Append(new NCollection_List<Shape>(_splits.InternalCopy(made)));
         }
         else
         {

@@ -16,6 +16,12 @@ internal sealed partial class MakeOffset
     // is about); null among them for a face the offset didn't make from one of these. Worked out when first asked
     private Dictionary<Shape, List<Shape?>>? _sourcesRound;
 
+    // Whether the last vertex asked of has offsets of its edges ending in the result, and which end is its own can't be told
+    private bool _vertexUnsure;
+
+    // Every end of every piece of its edges' offsets, for that
+    private readonly List<Shape> _endsMet = [];
+
     /// <summary>
     /// The vertices of the result that <paramref name="v"/> (of the shape worked on) became: those where the offsets of the
     /// edges that meet at it end, at its end of them, and that lie on nothing but the offsets of what meets at it.
@@ -25,10 +31,13 @@ internal sealed partial class MakeOffset
     /// list twice, so both its ends are met twice, and the one first come to was taken, which could be the far end: a vertex
     /// tied to one the length of a cylinder away. Two arcs of one circle, or any two edges with both ends in common, have the
     /// same fault. Here an edge's offset is counted once, and its end is told by which way it runs. Where that can't be told
-    /// and more than one vertex is left, none is given.
+    /// and more than one vertex is left, none is given, and <see cref="IsDeleted"/> doesn't call the vertex deleted: what
+    /// became of it isn't known.
     /// </remarks>
     private void AppendVertexImages(in Shape v, NCollection_List<Shape> list)
     {
+        _vertexUnsure = false;
+        _endsMet.Clear();
         if (!_analyse.HasAncestor(v))
         {
             return;
@@ -66,15 +75,88 @@ internal sealed partial class MakeOffset
         }
         // Where several of its edges have offsets, two of them must end there: one alone may have been cut by something else
         int enough = Math.Min(2, edgesWithImages);
-        List<Shape> images = [.. order.Where(end => met[end] >= enough && SourcesRound(end).TrueForAll(s => s is not { } source || round.Contains(source)))];
-        if (images.Count > 1 && !sure)
+        // and either nothing else meets there, or every face at the vertex has its offset there (two corners the offset brought
+        // together share one vertex)
+        List<Shape> images = [.. order.Where(end => met[end] >= enough
+            && (SourcesRound(end).TrueForAll(s => s is not { } source || round.Contains(source)) || AllMeet(end, round)))];
+        bool several = images.Count > 1 && !sure;
+        if (several)
         {
-            return;
+            images.Clear();
+        }
+        // None by the way its edges run: a face the offset turned over has its edges running backwards. Where the offsets of all its
+        // faces meet at one end alone, that is its corner, unless another vertex of its edges has all those faces too. Where they
+        // meet and it can't be told, nothing is known; where they don't, something else cut the corner off
+        _vertexUnsure = several;
+        if (!several && images.Count == 0)
+        {
+            List<Shape> all = [.. new HashSet<Shape>(_endsMet, ShapeHasher.Instance).Where(end => AllMeet(end, round))];
+            if (all.Count == 1 && AloneInItsFaces(v, round))
+            {
+                images = all;
+            }
+            else
+            {
+                _vertexUnsure = all.Count != 0;
+            }
         }
         foreach (Shape image in images)
         {
             list.Append(image);
         }
+    }
+
+    // Whether no other vertex of the vertex's edges has all the faces the vertex has
+    private bool AloneInItsFaces(in Shape v, HashSet<Shape> round)
+    {
+        foreach (Shape edge in round)
+        {
+            if (edge.Type != ShapeKind.Edge)
+            {
+                continue;
+            }
+            for (Explorer ends = new(edge, ShapeKind.Vertex); ends.More(); ends.Next())
+            {
+                Shape other = ends.Current();
+                if (other.IsSame(v) || !_analyse.HasAncestor(other))
+                {
+                    continue;
+                }
+                HashSet<Shape> faces = new(ShapeHasher.Instance);
+                foreach (Shape ancestor in _analyse.Ancestors(other))
+                {
+                    if (_analyse.HasAncestor(ancestor))
+                    {
+                        faces.UnionWith(_analyse.Ancestors(ancestor));
+                    }
+                }
+                if (round.Where(static s => s.Type == ShapeKind.Face).All(faces.Contains))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    // Whether the offsets of all the faces among these sources are round the vertex of the result
+    private bool AllMeet(in Shape end, HashSet<Shape> round)
+    {
+        List<Shape?> there = SourcesRound(end);
+        int faces = 0;
+        foreach (Shape source in round)
+        {
+            if (source.Type != ShapeKind.Face)
+            {
+                continue;
+            }
+            faces++;
+            if (!there.Exists(s => s is { } t && t.IsSame(source)))
+            {
+                return false;
+            }
+        }
+        return faces > 1;
     }
 
     // The ends, in the result, of the edge's offset at the vertex's end of it: of all its pieces together, so not where one
@@ -101,9 +183,16 @@ internal sealed partial class MakeOffset
             {
                 continue;
             }
+            _endsMet.Add(from);
+            _endsMet.Add(to);
             if (from.IsSame(to))
             {
-                closed.Add(from);
+                // Where the edge itself doesn't close, its end is gone: an arc whose offset clears what cut it is a whole circle,
+                // and where that closes has nothing to do with the arc's end
+                if (closes)
+                {
+                    closed.Add(from);
+                }
                 continue;
             }
             bool along = true;
