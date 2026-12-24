@@ -291,6 +291,7 @@ public static partial class Surfaces
     private static EngineOutcome CoonsOutcome(Edge[] sides)
     {
         var curves = new BSplineCurve3D[sides.Length];
+        var trims = new Curve3D[sides.Length];
         for (int i = 0; i < sides.Length; i++)
         {
             Curve3D? curve = Tool.Curve(sides[i], out double first, out double last);
@@ -299,7 +300,9 @@ public static partial class Surfaces
                 return new EngineOutcome(false, static () => default, Failure: Diagnostic.Error(ConstructionDiagnostics.FillFailed,
                     string.Create(CultureInfo.InvariantCulture, $"The Coons patch's side {i + 1} has no curve.")));
             }
-            Result<BSplineCurve3D> converted = new TrimmedCurve3D(curve, first, last).ToBSpline();
+            var trim = new TrimmedCurve3D(curve, first, last);
+            trims[i] = trim;
+            Result<BSplineCurve3D> converted = trim.ToBSpline();
             if (!converted.TryGetValue(out BSplineCurve3D? bspline))
             {
                 return new EngineOutcome(false, static () => default, Failure: converted.Error);
@@ -320,7 +323,9 @@ public static partial class Surfaces
             }
         }
         var filling = new CoonsFilling();
-        if (curves.Length == 4)
+        // Of arcs, the exact Coons patch, which OCCT's filling isn't for them; only where asked for (decision 84301)
+        BSplineSurface? rational = curves.Length == 4 ? RationalCoons.Make(curves, trims) : null;
+        if (rational is null && curves.Length == 4)
         {
             filling.Init(curves[0], curves[1], curves[2], curves[3], FillingStyle.StretchStyle);
         }
@@ -331,14 +336,14 @@ public static partial class Surfaces
             var point = new BSplineCurve3D([corner, corner], [0.0, 1.0], [2, 2], 1);
             filling.Init(curves[0], curves[1], curves[2], point, FillingStyle.StretchStyle);
         }
-        else
+        else if (curves.Length == 2)
         {
             // The ruled surface between the two, the second turned to start where the first does
             BSplineCurve3D second = curves[1].StartPoint.DistanceTo(curves[0].StartPoint) <= CornerGap
                 ? curves[1] : (BSplineCurve3D)curves[1].Reversed();
             filling.Init(curves[0], second, FillingStyle.StretchStyle);
         }
-        BSplineSurface surface = filling.Surface()!;
+        BSplineSurface surface = rational ?? filling.Surface()!;
         Result<Face> made = ShapeFactory.FromSurface(surface, checkResult: false);
         if (!made.TryGetValue(out Face face))
         {

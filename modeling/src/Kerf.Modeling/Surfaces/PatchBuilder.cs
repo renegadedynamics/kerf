@@ -114,6 +114,7 @@ internal static partial class PatchBuilder
         public Face? Support { get; set; }               // the face it is asked tangent (or curvature continuous) to
         public bool Curved { get; set; }                 // asked curvature continuous to it (G2), not only tangent
         public Edge SupportEdge { get; set; }            // that face's edge along it
+        public bool Part { get; set; }                   // it lies along a part of that edge only
         public PatchTangentMatch? Match { get; set; }
         private Curve3D? _curve;
         private Interval _range;
@@ -599,6 +600,7 @@ internal static partial class PatchBuilder
             {
                 PatchTangentMatch? how = null;
                 Edge on = default;
+                bool part = false;
                 var same = faceEdges.FirstOrDefault(e => e.IsSame(run.Given));
                 if (!same.IsDefault)
                     (how, on) = (PatchTangentMatch.Same, same);
@@ -609,18 +611,21 @@ internal static partial class PatchBuilder
                             (how, on) = (PatchTangentMatch.Coincident, e);
                             break;
                         }
+                // Along part of one of its edges (a trimmed edge of it, decision 84303)
+                if (how is null && faceEdges.FirstOrDefault(e => Along(run, e, match)) is { IsDefault: false } whole)
+                    (how, on, part) = (PatchTangentMatch.Coincident, whole, true);
                 if (how is null)
                     continue;
                 if (run.Support is { } already && !already.IsSame(face))
                     throw Refusal(ModelingDiagnostics.PatchTangentFace, string.Create(CultureInfo.InvariantCulture,
                         $"Edge {run.Index + 1} of the patch's boundary lies on two of the faces it is asked tangent or curvature continuous to, so it can't be tangent to both."),
                         [("edge", run.Index + 1)], run.Given, already, face);
-                (run.Support, run.SupportEdge, run.Match, run.Curved) = (face, on, how, curved);
+                (run.Support, run.SupportEdge, run.Match, run.Curved, run.Part) = (face, on, how, curved, part);
                 touched = true;
             }
             if (!touched)
                 throw Refusal(ModelingDiagnostics.PatchTangentFace, string.Create(CultureInfo.InvariantCulture,
-                    $"A face the patch is asked {(curved ? "curvature continuous" : "tangent")} to holds none of its boundary's edges, nor an edge along one within {match:G3} mm."), [], face);
+                    $"A face the patch is asked {(curved ? "curvature continuous" : "tangent")} to holds none of its boundary's edges, nor an edge along one or part of one within {match:G3} mm."), [], face);
         }
     }
 
@@ -641,6 +646,55 @@ internal static partial class PatchBuilder
                 return false;
         }
         return true;
+    }
+
+    // Whether the run lies along the face's edge e, or part of it, within `match`
+    private static bool Along(Run run, Edge e, double match)
+    {
+        if (!e.TryGetCurve(out var curve, out var range) || curve is null)
+            return false;
+        // The ends and middle first: most edges are far off
+        foreach (int k in (ReadOnlySpan<int>)[0, 16, 8])
+            if (Distance(curve, range, run.At(k / 16.0)) > match)
+                return false;
+        for (int k = 1; k < 16; k++)
+            if (Distance(curve, range, run.At(k / 16.0)) > match)
+                return false;
+        return true;
+    }
+
+    // The edge a plate is held to along a run asked tangent: the face's own edge along it, or the part of it the run covers,
+    // with that edge's curve on the face; the run's own edge if the part can't be made
+    private static Edge OnSupport(Run run)
+    {
+        if (run.Match != PatchTangentMatch.Coincident)
+            return run.Edge;
+        if (!run.Part)
+            return run.SupportEdge;
+        if (run.Support is not { } placed)
+            return run.Edge;
+        // Made where the face was before it was placed, as its edge's curve on the surface is held there, then placed with it
+        var back = placed.Placement.Inverted();
+        var face = (Face)placed.Moved(back);
+        var whole = (Edge)run.SupportEdge.Moved(back);
+        if (whole.TryGetCurve(out var curve, out var range) && curve is not null
+            && whole.CurveOnFace(face).TryGetValue(out var onFace) && onFace is { } pcurve
+            && face.TryGetSurface(out var surface) && surface is not null)
+        {
+            var toFace = back.Transform;
+            double At(double s) => ParameterNear(curve, range, run.At(s).Transformed(toFace));
+            double a = At(0), b = At(1), middle = At(0.5);
+            var part = new Interval(Math.Min(a, b), Math.Max(a, b));
+            // Across the ends of a closed edge: on past the last parameter
+            if (!part.Contains(middle, 0) && curve.IsPeriodic)
+                part = new Interval(part.Maximum, part.Minimum + curve.Period);
+            if (ShapeFactory.FromCurves(curve, part, ShapeFactory.VertexAt(curve.Evaluate(part.Minimum)), ShapeFactory.VertexAt(curve.Evaluate(part.Maximum)),
+                    [(pcurve.Curve, surface)], Math.Max(whole.Tolerance, 1e-7)).TryGetValue(out var edge))
+                return (Edge)edge.Moved(placed.Placement);
+        }
+        throw Refusal(ModelingDiagnostics.PatchTangentFace, string.Create(CultureInfo.InvariantCulture,
+            $"Edge {run.Index + 1} of the patch's boundary lies along part of an edge of the face it is asked tangent to, and that part couldn't be made on the face's surface for the plate to be held to. Divide the face's edge at the patch's corners, or give the face's own edge."),
+            [("edge", run.Index + 1)], run.Given, placed);
     }
 
     // A corner no surface can be tangent at as asked (decision 3327, the reason value): reason 1, two edges asked tangent
@@ -847,7 +901,25 @@ internal static partial class PatchBuilder
             var coons = Coons(sides);
             if (coons is { } face && !Folds(face) && Measured(PatchConstruction.Coons, face, loop) is { } measure
                 && measure.Report.Deviation.Value <= tolerance)
-                return Finished(measure, face, loop);
+            {
+                // Folding or passing through itself between the grid's points, it is refused, or made another way
+                // (decision 84302)
+                if (Crosses(face, loop, out var unproved) is { } crosses)
+                {
+                    try
+                    {
+                        return Plate(loop);
+                    }
+                    catch (ModelingException plate)
+                    {
+                        throw Failures.Failed([crosses, .. plate.Diagnostics], plate);
+                    }
+                }
+                var finished = Finished(measure, face, loop);
+                if ((unproved ?? TurnsBack(face, loop)) is { } warning)
+                    WarningLog.Raise(warning);
+                return finished;
+            }
         }
 
         // The variational fill, where it is tried first; the plate where it doesn't apply or refuses, carrying its reason if
@@ -1006,7 +1078,7 @@ internal static partial class PatchBuilder
     private static (Face Face, Measure Measure, ModelingException? Unsettled) PlateAt(Loop loop, int degree, bool tangent)
     {
         var options = loop.Options;
-        var constraints = Constraints(loop.Runs.Select(r => (r.Edge, r.Support, r.Match == PatchTangentMatch.Coincident ? r.SupportEdge : r.Edge)));
+        var constraints = Constraints(loop.Runs.Select(r => (r.Edge, r.Support, OnSupport(r))));
         Rung[] rungs = [new(15, 8, 9, 2), new(30, 10, 20, 2), new(60, options.MaxDegree, options.MaxSegments, 3)];
         var initial = InitialPlane(loop);
         var tried = new HashSet<Rung>();

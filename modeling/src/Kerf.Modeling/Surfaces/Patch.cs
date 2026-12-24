@@ -12,6 +12,9 @@ namespace Kerf.Modeling;
 /// </summary>
 /// <remarks>
 /// A loop that doesn't close, isn't one loop, crosses itself, or encloses no area is refused before anything is built.
+/// A Coons patch that folds or passes through itself is refused
+/// (<see cref="ModelingDiagnostics.PatchFolds"/>), and one that turns back over itself without touching, as past a corner
+/// that turns in, is made with that as its warning.
 /// A surface further from its boundary than the tolerance, or less tangent to a face than the angular tolerance, fails;
 /// one further off than the boundary edges' own tolerance, within the patch's, is the warning
 /// <see cref="ModelingDiagnostics.PatchToleranceRaised"/>: a tolerance grown without a word is carried into every later
@@ -129,7 +132,7 @@ public sealed record PatchOptions
 
     /// <summary>
     /// Faces the patch is to be tangent to (G1), each along the loop's edges that lie on it: the face's own edges, or edges
-    /// lying along them within 1e-6 mm, or a tenth of the applied tolerance if less (the report says which, and how each was matched). Empty for none.
+    /// lying along one of them, or along part of one (an edge of the face trimmed), within 1e-6 mm, or a tenth of the applied tolerance if less (the report says which, and how each was matched). Empty for none.
     /// </summary>
     public ImmutableArray<Face> TangentTo { get; init; } = [];
 
@@ -210,7 +213,7 @@ public enum PatchTangentMatch
     /// <summary>The edge is the face's own.</summary>
     Same,
 
-    /// <summary>The edge lies along one of the face's edges, within 1e-6 mm (or a tenth of the applied tolerance if less), and that edge was the one used.</summary>
+    /// <summary>The edge lies along one of the face's edges, or along part of one, within 1e-6 mm (or a tenth of the applied tolerance if less), and that edge, or that part of it, was the one used.</summary>
     Coincident,
 }
 

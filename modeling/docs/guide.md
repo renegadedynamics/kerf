@@ -804,7 +804,8 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
 - **Points.** `Points` are measured to the finished face, inside its boundary. A point further off than the tolerance
   fails `modeling.patch-inexact`; one that lies outside the loop altogether fails `modeling.patch-point-outside`,
   naming the point and its distance.
-- **Tangency.** `TangentTo` makes the patch tangent (G1) to each face along the loop's edges lying on it. The angle is
+- **Tangency.** `TangentTo` makes the patch tangent (G1) to each face along the loop's edges lying on it: the face's own
+  edges, or edges lying along one or part of one, such as `edge.Trim(0, 0.5)`. The angle is
   measured with a side, from 0° (the patch carries on smoothly from the face) to 180° (it folds back over it), so a
   patch turned the wrong way is caught too. A patch that meets a face at more than `AngularTolerance` (0.01°) fails,
   `modeling.patch-not-tangent`, with the angle: a cylinder's top asked tangent to its side would have to turn straight
@@ -854,7 +855,12 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
     caught here.
 
   Either of the last two fails `modeling.patch-unsettled`, with the figures. A plate that folds over on itself fails
-  `modeling.patch-folds`, with where.
+  `modeling.patch-folds`, with where. So does a Coons patch that folds or passes through itself (a wall wound more than
+  once round, its ends through each other), where no plate can be made of its loop instead. A Coons patch that turns back
+  over itself without touching, as past a corner that turns in, is made, with `modeling.patch-folds` as a warning saying
+  where and how far over itself it lies: look at it, and patch the loop in parts from that corner.
+- **When the fill is refused for its accuracy,** the message ends with the settings its finest grids would have met (`Tolerance`, `AngularTolerance`,
+  `CurvatureTolerance`): give those, if they will do, or patch the loop in parts.
 - **Loops on a sphere or another quadric.** Where every edge is asked tangent to faces lying on one sphere, cylinder,
   cone or torus, the patch is that surface itself over the region the loop bounds on the side away from the faces: a
   sphere's cap, a cone's tip, a window in a tube's wall, exact and as smooth across the rim as the surface. Where nothing

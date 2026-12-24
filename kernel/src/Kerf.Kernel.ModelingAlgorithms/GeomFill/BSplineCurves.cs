@@ -36,7 +36,7 @@ internal class BSplineCurves
     //                   CC1 = C1
     //
     // A curve degenerated to a point that matches the last end point is taken first.
-    private static bool Arrange(BSplineCurve3D c1, BSplineCurve3D c2, BSplineCurve3D c3, BSplineCurve3D c4,
+    internal static bool Arrange(BSplineCurve3D c1, BSplineCurve3D c2, BSplineCurve3D c3, BSplineCurve3D c4,
                                 out BSplineCurve3D cc1, out BSplineCurve3D cc2, out BSplineCurve3D cc3,
                                 out BSplineCurve3D cc4, double tol)
     {
