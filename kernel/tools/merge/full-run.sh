@@ -41,17 +41,19 @@ py() { python "$S/full-run.py" "$@"; }
 say() { echo "$*" >> "$out/summary.txt"; }
 verdict() { py check "${only[@]}" "$out" | tee "$out/verdict.txt"; exit "${PIPESTATUS[0]}"; }
 
-say "at $(git rev-parse HEAD), $(git status --short | wc -l | tr -d ' ') changed"
+# One of full-run.py's helpers: what it says and how it ends go to summary.txt, where the judge fails any that didn't exit 0
+helper() { py "$@" >> "$out/summary.txt" 2>&1; local code=$?; say "helper $1 exit $code"; return $code; }
+
 SECONDS=0
-py plan "${plan[@]}" "${only[@]}" --threads "$threads" "$out" || { say "plan failed"; verdict; }
+helper begin "$out" || verdict
+helper plan "${plan[@]}" "${only[@]}" --threads "$threads" "$out" || verdict
 if [ $build = 1 ]; then
   slot || { say "build slot timeout"; verdict; }
-  py sources > "$out/sources.json"
   dotnet build Kerf.slnx -c Release -warnaserror -nodeReuse:false -p:NuGetAudit=false -v q -nologo > "$out/build.log" 2>&1
   code=$?; say "build exit $code"
   [ $code = 0 ] || verdict
-  py built "$out" || { say "STALE: what was built couldn't be written down"; }
-else say "build exit 0 (not built: --no-build)"; py unbuilt >> "$out/summary.txt"; fi
+  helper built "$out"
+else say "build exit 0 (not built: --no-build)"; helper unbuilt "$out"; fi
 say "built at ${SECONDS}s"
 
 # One process started at a time, so that two waiting jobs don't both take the slot they see free

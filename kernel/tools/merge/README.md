@@ -171,15 +171,18 @@ so that an earlier run's results are never taken for this one's.
   never run, exited with an error or has no whole results file, a crashed test host (also one that dies as it ends, after
   its results are written: `kernel/tests/Shared/HostEnd.cs` marks each process's end), a test missing, run twice, in two
   shares or not listed, and any failure. `python kernel/tools/merge/full-run-check.py` tests it: a clean run made up for the
-  purpose, and the same run spoilt in 32 ways. Run it after changing the judge.
-- **The accepted tests.** `accepted-tests.txt` lists the tests of the last accepted full run: each method, its results, how
-  many were skipped, and a mark of its rows' names. A test that is gone, newly skipped, or has another number of rows or
-  other rows makes the run not clean, unless a note in `changed-tests.d/<lane>.txt` gives the reason, a line each:
-  `gone|skipped|rows <test, or Class.*> <reason>`. The verdict prints each reason used. In a full run a note for something
-  that didn't change is itself a problem. New tests need no note. A lane writes its notes in its own branch, for its
-  reviewer to read. **To renew the list**, whoever accepts a full run of the integration branch (built, clean, everything)
-  runs `python kernel/tools/merge/full-run.py accept <out folder>`, which rewrites the list and removes the notes, and
-  commits both. Never edit the list by hand; if a merge conflicts in it, keep the integration branch's.
+  purpose, and the same run spoilt in 53 ways, with what may be accepted and `full-run.sh` itself. Run it after changing the judge.
+- **The accepted tests.** `accepted-tests.txt` has the record of every test method in the last accepted full run: how many of
+  its rows passed and were skipped (`7+0`), and a digest of which. Any difference but a new test is a `CHANGED:` line in
+  the verdict, and makes the run not clean until a note in `changed-tests.d/<lane>.txt` states exactly that difference.
+  Look at each line, then copy it into the note without `CHANGED: ` and add the reason:
+  `<suite>/<class>.<method> <old record> <new record> <reason>`. The new record of a test no longer there is `gone`, or
+  `moved:<suite>/<class>.<method>`, a new test with the same record. There are no wildcards, and a note that doesn't hold is
+  itself a problem. A suite new to the solution, or gone from it, is a line too (`<suite>/ none suite`).
+- **To renew the list**, whoever accepts a full run of the integration branch runs
+  `python kernel/tools/merge/full-run.py accept <out folder>`, and commits the new list and the notes' removal. It takes only
+  a clean run of everything that built the commit now checked out, with nothing uncommitted then or now. Never edit the
+  list by hand; if a merge conflicts in it, keep the integration branch's.
 - **`--no-build`** runs the binaries there, and the verdict says `NOT BUILT`. It is not clean unless `full-run.sh` itself
   built them, from this commit with these uncommitted changes, and nothing has touched them since.
 - **`--only <suite>`** (repeatable) runs and judges some suites; the verdict then says `PARTIAL RUN`.
