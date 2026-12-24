@@ -46,7 +46,7 @@ Read with `Diagnostic.TryGetValue(name, out double value)`, the names in `Sketch
 
 | Code | Values |
 |---|---|
-| `sketching.redundant` | `equations`, how many the constraint has, and `redundant-equations`, how many of them follow from the others: fewer than all is "partly redundant", and the constraint still takes a freedom away (Swarf's request 17) |
+| `sketching.redundant` | `equations`, how many the constraint has, and `redundant-equations`, how many of them follow from the others: fewer than all is "partly redundant", and the constraint still takes a freedom away |
 | `sketching.ambiguous` | `within`, how far the positions where the curves touch may be from where they truly do (not where constraints cross, which can't be judged); for two tangencies at one point, also `apart`, how far apart their touching points are (request 23) |
 | `sketching.other-answer-near` | `within`, the distance asked; where it can be estimated, `apart`, how far the other answer is, and `found`, 1 where a solve from the estimate reached it (so `apart` is measured), 0 where `apart` is the second-order estimate |
 | `sketching.conflicting` | `residual`, how far the constraint named first is from holding where the others hold, or, for a clash of sizes, at the nearest the set comes |
@@ -259,7 +259,7 @@ sin(φ − θ), a function of the directions alone, so that shrinking u to nothi
 first member certified is named first; the message gives its residual where the others hold, and the diagnostic carries
 it as `residual`. A conflict of one constraint alone, with no others to hold first, says so: "The constraint 'p' can't
 hold: it is 30 mm from holding and can't be brought nearer; remove or change it." (before K4, "Where  hold, …", the list
-of the others empty; Swarf's request 18, where the one constraint was a perpendicular between lines drawn parallel,
+of the others empty, where the one constraint was a perpendicular between lines drawn parallel,
 which can hold: each subset is now solved with an angle drawn far from holding turned to hold when it fails
 ([solver.md](solver.md), "A turned start"), so a set that only collapsed a line isn't a conflict).
 
@@ -361,7 +361,7 @@ redundant). Only tangencies are looked for: other singular configurations (three
 dependent by accident) remain judged to first order, as 17B left them. (17F tests every dependency to second order:
 "Singular configurations", above.)
 
-## Another answer near (Swarf's request 24)
+## Another answer near
 
 A sketch's equations can have answers close together: a hole 5.000001 mm from an edge's start and 5 mm from the edge has
 two, 0.006 mm apart, and a program following geometry step by step can step onto either with nothing said. Only within
@@ -520,7 +520,7 @@ between runs; the bytes, allocated on the solving thread, don't); the failures a
   2·(free directions the set's rows see) evaluations of their gradient. It runs only on a failure (not converged or
   degenerate), never while a sketch solves, nor in a drag frame.
 
-**Failures, main's code (17E's) against 17F's (unit 17F):** measured 16 November 2026 on the desktop (Windows 11 x64,
+**Failures, main's code (17E's) against 17F's:** measured 16 November 2026 on the desktop (Windows 11 x64,
 .NET 10, Release, `DOTNET_TieredCompilation=0`), **on a loaded machine**, the two builds' processes run alternately twice
 (`kerf-tools/work/bench17f/run17f.sh`), two warm-up solves, medians of 15 (5 at 200 entities); the bytes are exact. The
 solve alone (`Diagnose = false`) is unchanged, so it is given once. The sets named are the same.

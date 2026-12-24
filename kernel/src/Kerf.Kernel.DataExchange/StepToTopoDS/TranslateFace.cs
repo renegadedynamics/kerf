@@ -499,7 +499,7 @@ internal sealed class TranslateFace : ImportRoot
         // Kerf (lane U2, decision 2961; decision 3135): why one of the face's bounds couldn't be made, if one couldn't
         string? boundLost = null;
         bool hasPoles = geomSurface is SphericalSurface or BSplineSurface or RevolutionSurface
-            && !global::Kerf.Engine.Healing.Analysis.NativeHealingAtPoles.IsNative; // Kerf (decision 83704)
+            && !global::Kerf.Engine.Healing.Analysis.NativeHealingAtPoles.IsNative; // Kerf (decision 3642)
         for (int boundIndex = 1; boundIndex <= faceSurface.NbBounds(); ++boundIndex)
         {
             // Kerf (decision 3135): a bound or a loop that is null is one the data refers to and that couldn't be read
@@ -542,8 +542,8 @@ internal sealed class TranslateFace : ImportRoot
                     // surface shall be closed (e.g. a spherical_surface.)"
                     // - natural bounds are applied only in case if VertexLoop is only the one defined face
                     // bound.
-                    // Kerf (decision 96801): the whole of a B-spline surface closed with its end rows' weights in another
-                    // ratio (not IsUClosed, OCCT's, nor made periodic, decision 95701) has its seam; it had two edges on
+                    // Kerf (decision 3643): the whole of a B-spline surface closed with its end rows' weights in another
+                    // ratio (not IsUClosed, OCCT's, nor made periodic, decision 3645) has its seam; it had two edges on
                     // the one curve, and a sphere so written read back an open shell, its solid dropped
                     Shape wholeFace = geomSurface is BSplineSurface
                         ? global::Kerf.Engine.Construction.Library.LibraryMakeFace.WholeClosedWhereEndsMeet(geomSurface, Precision()).InternalShape()
@@ -561,7 +561,7 @@ internal sealed class TranslateFace : ImportRoot
                     continue;
                 }
 
-                // Kerf (decision 83704): a loop that has the surface's seam in it, there and back, passes through its poles
+                // Kerf (decision 3642): a loop that has the surface's seam in it, there and back, passes through its poles
                 // and is the face's whole boundary, as Kerf and OCCT write one; the vertex loop only names a pole again.
                 // Made into an edge at the pole, it would be a second one there
                 if (hasPoles && HasLoopWithSeam(faceSurface))
@@ -585,7 +585,7 @@ internal sealed class TranslateFace : ImportRoot
                     Shape vertexWire = vertexLoopTranslator.InternalValue();
                     if (hasPoles && (HasOuterEdgeLoop(faceSurface) || HasDoubtfulLoop(faceSurface)))
                     {
-                        // Kerf (decision 83704): the file says which loop is the outer one, so the vertex loop isn't, or
+                        // Kerf (decision 3642): the file says which loop is the outer one, so the vertex loop isn't, or
                         // how a loop is wound isn't to be relied on, and the healing isn't to take the face for the whole surface (FaceFixer.IsVertexLoop)
                         vertexWire = vertexWire.EmptyCopied();
                         for (var it = new Iterator(vertexLoopTranslator.InternalValue()); it.More(); it.Next())
@@ -717,7 +717,7 @@ internal sealed class TranslateFace : ImportRoot
         _done = true;
     }
 
-    // Kerf (decision 83704): whether one of the face's loops goes along an edge and back
+    // Kerf (decision 3642): whether one of the face's loops goes along an edge and back
     private static bool HasLoopWithSeam(StepFaceSurface face)
     {
         for (int i = 1; i <= face.NbBounds(); i++)
@@ -739,7 +739,7 @@ internal sealed class TranslateFace : ImportRoot
     }
 
     /// <summary>
-    /// Kerf (decision 83704): the shell whose faces are being translated, by which a loop wound backwards is told.
+    /// Kerf (decision 3642): the shell whose faces are being translated, by which a loop wound backwards is told.
     /// </summary>
     internal StepConnectedFaceSet Shell
     {
@@ -753,7 +753,7 @@ internal sealed class TranslateFace : ImportRoot
     private StepConnectedFaceSet _shell;
     private Dictionary<StepEdge, List<(StepFaceBound Bound, bool Sense)>> _uses;
 
-    // Kerf (decision 83704): whether the bound of a face with a vertex loop is wound the wrong way in the file. Beside a
+    // Kerf (decision 3642): whether the bound of a face with a vertex loop is wound the wrong way in the file. Beside a
     // vertex loop the winding says whether the face lies inside the loop or is the whole surface less it, so it has to be
     // right. Not asked of other faces: one turned whole, its same_sense and its bounds' flags both, goes along its edges as
     // its neighbors do too, and is read right by its region, whichever way it is wound. Two faces of a shell go along their
@@ -820,7 +820,7 @@ internal sealed class TranslateFace : ImportRoot
         return false;
     }
 
-    // Kerf (decision 83704): whether the bound goes along an edge the other way from a face that isn't the one of "but"
+    // Kerf (decision 3642): whether the bound goes along an edge the other way from a face that isn't the one of "but"
     private bool AgreesElsewhere(StepFaceBound bound, StepFaceBound but)
     {
         foreach ((StepEdge edge, bool sense) in UsesOf(bound))
@@ -875,7 +875,7 @@ internal sealed class TranslateFace : ImportRoot
         }
     }
 
-    // Kerf (decision 83704): whether the file calls one of the face's loops of edges its outer bound
+    // Kerf (decision 3642): whether the file calls one of the face's loops of edges its outer bound
     private static bool HasOuterEdgeLoop(StepFaceSurface face)
     {
         for (int i = 1; i <= face.NbBounds(); i++)

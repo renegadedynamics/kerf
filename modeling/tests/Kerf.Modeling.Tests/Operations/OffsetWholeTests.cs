@@ -1,6 +1,6 @@
 // A sketch's offset that lost sides, or had a gap between two of them half its distance wide, and was called valid (issue 119).
-// Three causes in the kernel, all at a corner of a curve that isn't a circle (decision 83306), and none of its checks looked for
-// a side or a gap (decision 83307). Here each profile is given with its sides in every order, both ways round, as one order was
+// Three causes in the kernel, all at a corner of a curve that isn't a circle (decision 3671), and none of its checks looked for
+// a side or a gap (decision 3672). Here each profile is given with its sides in every order, both ways round, as one order was
 // wrong where another was right, and held to the same profile with its curves as many short lines.
 using Kerf.Construction;
 using Kerf.Offsets;

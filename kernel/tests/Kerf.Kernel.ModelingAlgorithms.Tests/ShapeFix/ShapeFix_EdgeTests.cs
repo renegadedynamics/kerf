@@ -79,7 +79,7 @@ public class ShapeFix_EdgeTests
         Assert.True(Tool.IsClosed(aSeam, aF));
         Curve2D aC1 = Tool.CurveOnSurface(aSeam, aF, out double f, out _)!;
         Curve2D aC2 = Tool.CurveOnSurface(ShapeCasts.Edge(aSeam.Reversed()), aF, out _, out _)!;
-        // Kerf (decision 83701): going up, the Forward use is the one at the larger U
+        // Kerf (decision 3639): going up, the Forward use is the one at the larger U
         Assert.Equal(2.0 * Math.PI, aC1.Value(f).X - aC2.Value(f).X, 1e-9);
     }
 

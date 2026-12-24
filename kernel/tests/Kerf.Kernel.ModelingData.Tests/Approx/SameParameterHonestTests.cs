@@ -8,7 +8,7 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
-/// Decision 97001: the tolerance Approx_SameParameter states is never under the true distance between the 3D curve and
+/// Decision 3633: the tolerance Approx_SameParameter states is never under the true distance between the 3D curve and
 /// the curve on the surface at the same parameter, measured independently here (every knot of both curves, 4,000
 /// points a span, and 200,000 even points); and SameParameterDeviation finds that distance where even sampling misses it.
 /// </summary>
@@ -205,7 +205,7 @@ public class SameParameterHonestTests(ITestOutputHelper output)
         output.WriteLine($"scale {scale} shift {shift} weight {weight} tol {tolerance}: stated {sameParameter.TolReached():G6} dense {dense:G6}");
         Assert.True(sameParameter.TolReached() >= dense, $"stated {sameParameter.TolReached():G6}, the curve on the plane {dense:G6} from the curve");
     }
-    // Lane HMV (decision 99801): a smooth top just before a kink of the distance, the distance falling into the kink and
+    // Lane HMV (decision 3496): a smooth top just before a kink of the distance, the distance falling into the kink and
     // rising out of it to a lower top after: the kink's own sample (or the pair either side of a knot line) is no peak of
     // the samples, so the refinement passed the first top by (on the base, the lower one after, 0.999944, was stated
     // for the top 1). The distance is z(t) over the plane z = 0, quadratic either side of the kink at k: 1 - 4 (t - t0)²,
@@ -312,7 +312,7 @@ public class SameParameterHonestTests(ITestOutputHelper output)
         return new BSplineSurface(poles, A(knots), A(0.0, 1.0), A(multiplicities), A(2, 2), degree, 1, periodic, false);
     }
 
-    // Lane HMV, round 2 (decision 99801): a tooth 0.01 high between three knot lines where the surface is only C0, the lines
+    // Lane HMV, round 2 (decision 3496): a tooth 0.01 high between three knot lines where the surface is only C0, the lines
     // closer together than a thousandth of a sample step (1/32 here): the sample a hair past the first line lay past the
     // other two, whose own samples were dropped, and SameParameter stated 1e-7, done
     [Theory]
@@ -433,7 +433,7 @@ public class SameParameterHonestTests(ITestOutputHelper output)
         Assert.True(stated.TolReached() >= 0.01);
     }
 
-    // Lane HMV, round 3 (decision 99801): the review's random cases. Heights z over [0, 1] on a 3D curve (kind 0), a curve
+    // Lane HMV, round 3 (decision 3496): the review's random cases. Heights z over [0, 1] on a 3D curve (kind 0), a curve
     // on the plane (1) or a surface (2) of degree p, its inner knots C0 or C1, against a straight line at the same
     // parameter. A surface has two lines, the second 0.5 to 4.5 sample steps (of 1/32) after the first; a curve 2 to 8
     // even spans. The generator is the review's, seed for seed
@@ -585,7 +585,7 @@ public class SameParameterHonestTests(ITestOutputHelper output)
         Assert.True(over > 50, $"only {over} over the measure before the decision: the cases no longer reach the supplement");
     }
 
-    // Decision 99803: a piece that is proved isn't sampled, and nothing else of the measure changes, so it reads at least
+    // Decision 3498: a piece that is proved isn't sampled, and nothing else of the measure changes, so it reads at least
     // what the measure that sampled every piece read (kept as SameParameterSampledMeasure), bit for bit, on anything: here
     // on the same 5,400 random cases, and on curves running round a periodic surface
     [Fact]

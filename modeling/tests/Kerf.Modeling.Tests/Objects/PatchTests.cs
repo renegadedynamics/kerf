@@ -83,7 +83,7 @@ public class PatchTests(ITestOutputHelper output)
         Assert.Equal(4, patch.Report.Sides);
         Assert.Equal(100, FaceOf(patch).Area, 9);
         Assert.True(patch.Report.Deviation.Value <= 1e-12);
-        // Densely measured, every span and peak: Measured, not a bound (decision 97601)
+        // Densely measured, every span and peak: Measured, not a bound (decision 3483)
         Assert.Equal(FigureBasis.Measured, patch.Report.Deviation.Basis);
         Assert.All(patch.Report.Edges, e => Assert.Equal(FigureBasis.Measured, e.Deviation.Basis));
         Assert.Null(patch.Report.CurvatureError);
@@ -163,7 +163,7 @@ public class PatchTests(ITestOutputHelper output)
         var patch = made.Value;
         Say("ring A 2 k 2", patch);
         Assert.Equal(PatchConstruction.Plate, patch.Report.Construction);
-        // 1e-5 of the loop's size, no longer capped at 1e-4 (decision 97804)
+        // 1e-5 of the loop's size, no longer capped at 1e-4 (decision 3703)
         Assert.Equal(ToleranceTerm.Feature, patch.Report.AppliedTolerance.Term);
         Assert.True(patch.Report.Deviation.Value <= patch.Report.AppliedTolerance.Value);
         Assert.True(Off(FaceOf(patch), loop) <= patch.Report.AppliedTolerance.Value);
@@ -732,7 +732,7 @@ public class PatchTests(ITestOutputHelper output)
         var closed = Enclose([face, made.Value]);
         if (s > 1)
         {
-            // Lane TRA (decisions 96002, 96003): at 10000 times the size the sewn rim lies 1.28e-4 mm off its curve on the
+            // Lane TRA (decisions 3713, 3714): at 10000 times the size the sewn rim lies 1.28e-4 mm off its curve on the
             // torus at the same parameter (1.3e-9 of its size) while the sewing states 2.47e-5, returned silently until every
             // sewn edge was measured. The default tolerance, 1e-9 of the faces' box diagonal (3.7e5 mm), is 3.7e-4 mm, and 1.1
             // times the deviation is within it: it sews at the default, the rim raised to state its deviation, within the
@@ -854,7 +854,7 @@ public class PatchTests(ITestOutputHelper output)
             double radius = 10 + 1.2e-4 * Math.Sin(5 * a);
             return P(radius * v.X, radius * v.Y, radius * v.Z);
         }).ToList();
-        // Held to 1e-4, the default before: the rule's default for this loop (decision 97804, 1e-5 of the loop's size) takes in the
+        // Held to 1e-4, the default before: the rule's default for this loop (decision 3703, 1e-5 of the loop's size) takes in the
         // 1.2e-4 wobble, and the loop is patched with its sphere (decision 3323), which leaves no plate to say this of
         var made = Patch.Make([new Spline(points, periodic: true).Edges()[0]], new PatchOptions { Tolerance = 1e-4 });
         Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
@@ -968,7 +968,7 @@ public class PatchTests(ITestOutputHelper output)
         Say("wing", plane);
         Assert.Equal(PatchConstruction.Plane, plane.Report.Construction);
         Assert.True(plane.Report.TangentAngle!.Value.Degrees <= 1e-6);
-        // Its far edge bowed out: four sides asked tangent, the variational fill (decision 93102). It was the plate, which
+        // Its far edge bowed out: four sides asked tangent, the variational fill (decision 3487). It was the plate, which
         // built again from another sampling moved inside 1.1e-3, eleven times its tolerance, and was refused as not settled
         // even at 0.05° (decision 3322); the fill is tangent along the seam within 3.4e-5° at the default 0.01°, measured
         // here at 49 points against the cylinder's normal
@@ -1152,7 +1152,7 @@ public class PatchTests(ITestOutputHelper output)
         var patch = new Patch([.. loop.Select(e => (IShape)e)]);
         Say($"spline4 at {scale}", patch);
         Assert.Equal(PatchConstruction.Coons, patch.Report.Construction);
-        // Small: the floor, 1e-6 (decision 97804; it asked less before); large: 1e-5 of the size, no ceiling
+        // Small: the floor, 1e-6 (decision 3703; it asked less before); large: 1e-5 of the size, no ceiling
         Assert.True(scale < 1 ? patch.Report.AppliedTolerance == new AppliedTolerance(1e-6, ToleranceTerm.Floor) : patch.Report.AppliedTolerance.Term == ToleranceTerm.Feature, $"{patch.Report.AppliedTolerance}");
         Assert.True(patch.Report.Deviation.Value <= 1e-12 * scale * 10);
         Assert.True(FaceOf(patch).Validate().IsValid);
@@ -1168,7 +1168,7 @@ public class PatchTests(ITestOutputHelper output)
         {
             Say($"pentagon at {scale}", made.Value);
             Assert.True(made.Value.Report.Deviation.Value <= made.Value.Report.AppliedTolerance.Value);
-            // The rule's: 1e-5 of the loop's size, at least the 1e-6 floor (decision 97804; the small one asked 2e-8 before)
+            // The rule's: 1e-5 of the loop's size, at least the 1e-6 floor (decision 3703; the small one asked 2e-8 before)
             Assert.True(made.Value.Report.AppliedTolerance.Value <= Math.Max(1e-6, 1e-5 * 20 * scale), $"{made.Value.Report.AppliedTolerance}");
             Assert.True(Off(FaceOf(made.Value), Pentagon(scale)) <= made.Value.Report.AppliedTolerance.Value);
         }
@@ -1324,13 +1324,13 @@ public class PatchTests(ITestOutputHelper output)
     [Fact]
     public void A_slow_patch_stops_soon_after_its_time_limit_saying_so()
     {
-        // Review 2 (S1), now with Cancellation.Within (decision 97501; a patch has no time option of its own, 97502): a
+        // Review 2 (S1), now with Cancellation.Within (decision 3694; a patch has no time option of its own, 3695): a
         // plate (a waved ring, its finest rung) stops at its limit, throwing the limit reached; never a refusal
         StopsAtItsLimit(() => Patch.Make([Wave(2, 2)], new PatchOptions()));
     }
 
     // Stopped at the very check that finds the limit passed: at the first, in the midst and at the last. The limit is read on
-    // a clock of the test's own (decision 99703): on the machine's, one fast enough finished first, so a patch that didn't
+    // a clock of the test's own (decision 3462): on the machine's, one fast enough finished first, so a patch that didn't
     // hear its limit passed too, and a busy one came late
     private void StopsAtItsLimit(Func<Result<Patch>> make)
     {
@@ -1630,7 +1630,7 @@ public class PatchTests(ITestOutputHelper output)
         }
         Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
         // The octant's arcs and the caps at 20° and 35° lie on one sphere: that sphere (decision 3323); the rest the fill.
-        // The cap at 50°, its splines 1.37e-4 off the sphere, is within the rule's default (decision 97804; 1e-4 before,
+        // The cap at 50°, its splines 1.37e-4 off the sphere, is within the rule's default (decision 3703; 1e-4 before,
         // when it was the fill): the sphere too
         bool sphere = name is "octant" or "cap at 20" or "cap at 35" or "cap at 50";
         Assert.Equal(sphere ? PatchConstruction.Quadric : PatchConstruction.Variational, made.Value.Report.Construction);
@@ -1684,7 +1684,7 @@ public class PatchTests(ITestOutputHelper output)
     public void Ends_meet_within_a_tenth_of_the_applied_tolerance_at_any_scale()
     {
         // Review 1 (N4): the join was 1e-6 whatever the size. A gap under a tenth of the applied tolerance at 1000 times
-        // the size closes (said); one over it doesn't. The tolerance is the rule's (decision 97804: 1e-5 of the loop's
+        // the size closes (said); one over it doesn't. The tolerance is the rule's (decision 3703: 1e-5 of the loop's
         // size, no 1e-4 cap any more, about 0.14 mm here), so the gaps are put relative to it
         Edge[] Gapped(double gap) => [Line(P(0, 0, 0), P(1e4, 0, 0)), Line(P(1e4, 0, 0), P(1e4, 1e4, 0)), Line(P(1e4, 1e4, 0), P(0, 1e4, 0)), Line(P(0, 1e4, 0), P(0, gap, 0))];
         var closed = Patch.Make(Gapped(1e-5).Select(e => (IShape)e));
@@ -2021,14 +2021,14 @@ public class PatchTests(ITestOutputHelper output)
             // Held to 1e-4 at 1000 times the size, a part in 1e8 of the loop: the fill is 1.9 T off its boundary at its
             // finest grid (the penalties' precision floor, decision 3327), and the plate further. Refused loudly, both
             // reasons said. That was the default (the 1e-4 cap); the rule's default is 1e-5 of the loop's size now, with
-            // no cap (decision 97804), so 1e-4 is given to keep the refusal tested
+            // no cap (decision 3703), so 1e-4 is given to keep the refusal tested
             var held = Patch.Make(loop.Select(e => (IShape)e), Fill with { Tolerance = 1e-4 });
             Assert.False(held.IsSuccess);
             output.WriteLine(held.Error!.Message);
             Assert.Equal(ModelingDiagnostics.PatchInexact, held.Error!.Code);
             Assert.Contains(held.Diagnostics, d => d.IsError && d.Message.Contains("variational surface", StringComparison.Ordinal));
             // ...and the default builds, past the warning threshold: warned of only if the deviation it reached is past it
-            // too (decision 99101)
+            // too (decision 3725)
             Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
             var reached = made.Value.Report.Deviation;
             output.WriteLine($"applied {made.Value.Report.AppliedTolerance}, reached {reached}");
@@ -2053,7 +2053,7 @@ public class PatchTests(ITestOutputHelper output)
     [Fact]
     public void A_large_default_is_warned_of_only_where_the_deviation_reached_passes_the_threshold()
     {
-        // The owner's ruling of 21 Dec (decision 99101): with the threshold between the deviation the fill reached and the
+        // The owner's ruling of 21 Dec (decision 3725): with the threshold between the deviation the fill reached and the
         // tolerance applied, the default is past it but the result didn't need it: nothing said. Under the deviation, the
         // result really is that far off: the warning, naming the deviation. A tolerance given is never warned of
         var loop = ThreeFold(-0.15, 0.0).Select(e => (IShape)e).ToList();
@@ -2109,7 +2109,7 @@ public class PatchTests(ITestOutputHelper output)
         // can't bring under T/2 by 64; refused there, saying so, not after the finest grids
         var axis = new Vector3D(0.3, -0.5, 0.8).Normalized();
         Point3D Place(Point3D q) { var v = new Vector3D(q.X, q.Y, q.Z) * 100; v = v * Math.Cos(0.7) + axis.Cross(v) * Math.Sin(0.7) + axis * (axis.Dot(v) * (1 - Math.Cos(0.7))); return P(v.X + 12300, v.Y - 4500, v.Z + 6700); }
-        // Held to 1e-4 as the default was before (decision 97804: the rule's default here, 1e-5 of the loop's size, is
+        // Held to 1e-4 as the default was before (decision 3703: the rule's default here, 1e-5 of the loop's size, is
         // about 0.014, and builds), so the early refusal stays tested
         var made = Patch.Make(ThreeFold(-0.15, 0.15, Place).Select(e => (IShape)e), Fill with { Tolerance = 1e-4 });
         Assert.False(made.IsSuccess);
@@ -2136,7 +2136,7 @@ public class PatchTests(ITestOutputHelper output)
     [Fact]
     public void The_variational_fill_stops_at_a_time_limit_as_a_cancellation()
     {
-        // A limit of a tick has passed before the fill starts: it throws the limit reached (decision 97501), not a refusal
+        // A limit of a tick has passed before the fill starts: it throws the limit reached (decision 3694), not a refusal
         using (Kerf.Cancellation.Within(TimeSpan.FromTicks(1)))
             Assert.Throws<TimeLimitExceededException>(() => Patch.Make(ThreeFold(0.0, 0.3).Select(e => (IShape)e), Fill));
         // And in the midst of it, and at its last check

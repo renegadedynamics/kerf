@@ -11,7 +11,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
 /// <summary>
-/// Decision 83402: which way an edge bends, and whether its faces are tangent, asked on every knot span of a surface whose
+/// Decision 3508: which way an edge bends, and whether its faces are tangent, asked on every knot span of a surface whose
 /// degree makes it smooth at its knots, where the adaptor's one interval of CN gave a few samples to the whole of it.
 /// </summary>
 public class SmoothSplineEdgeTests

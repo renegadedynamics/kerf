@@ -523,7 +523,7 @@ internal sealed class Modifier
                             {
                                 curE.Orient(Forward);
                                 curve2d1 = Tool.CurveOnSurface(curE, curF, out f, out l);
-                                // Kerf (lane KMU, decision 99506): the first curve met is stored alone. OCCT pairs it with
+                                // Kerf (lane KMU, decision 3504): the first curve met is stored alone. OCCT pairs it with
                                 // a placeholder, the line along U at V = 0, which the edge's second use in the face (a
                                 // seam's other side, or a face on the same surface) replaces; a piece of a seam a Boolean
                                 // left used once has no second use, and its new edge kept the placeholder as a curve on
@@ -542,7 +542,7 @@ internal sealed class Modifier
                             {
                                 curE.Orient(Reversed);
                                 curve2d1 = Tool.CurveOnSurface(curE, curF, out f, out l);
-                                // (decision 99506, as above)
+                                // (decision 3504, as above)
                                 if (curve2d1 is null)
                                 {
                                     b.UpdateEdge(curE, curve2d, curF, 0.0);

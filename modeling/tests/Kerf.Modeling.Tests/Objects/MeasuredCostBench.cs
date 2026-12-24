@@ -1,4 +1,4 @@
-// The cost of the operations whose figures lane MSR measures on every span (decision 98702): each timed best of five after
+// The cost of the operations whose figures lane MSR measures on every span (decision 3516): each timed best of five after
 // a warm-up, on ordinary cases, to compare branch and base. Not an assertion: run by name ("MeasuredCostBench") only.
 using System.Diagnostics;
 using Kerf.Construction;

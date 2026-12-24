@@ -4,7 +4,7 @@ using static Kerf.Modeling.DenseMeasure;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// Curves inside the loop that the variational fill passes through (decision 93401): a network's inner curves, when the
+/// Curves inside the loop that the variational fill passes through (decision 3522): a network's inner curves, when the
 /// network is asked tangent or curvature continuous at its boundary. Each curve is held at points along it, as the loop is
 /// along its sides, without anything across; where each point lies on the fill's molded domain is found through a
 /// reference surface whose four boundary isos run along the loop's four sides (the network's Gordon surface), carried into
@@ -161,7 +161,7 @@ internal static partial class PatchBuilder
                 return new Point2D(path[k].X + f * (path[k + 1].X - path[k].X), path[k].Y + f * (path[k + 1].Y - path[k].Y));
             }
             // Parted at the curve's knots (its parameter T piecewise linear in s) and where the path crosses the face's
-            // surface's knot lines (decision 96601)
+            // surface's knot lines (decision 3573)
             var breaks = new Breaks();
             var (knots, each) = Stretches(curve.Curve, curve.Range);
             breaks.Take(each);

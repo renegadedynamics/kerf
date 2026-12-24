@@ -88,7 +88,7 @@ internal static partial class ControlledLoft
                 }
             }
             var (um, vm) = ((U0 + U1) / 2, (V0 + V1) / 2);
-            // Kerf (decision 98202): the pieces' bound, de Casteljau's levels
+            // Kerf (decision 3588): the pieces' bound, de Casteljau's levels
             var error = CutError(degree);
             return inU
                 ? (new Patch { P = P, Q = Q, Poles = low, U0 = U0, U1 = um, V0 = V0, V1 = V1, DepthU = DepthU + 1, DepthV = DepthV, Loop = Loop, StartTip = StartTip, EndTip = EndTip, Corner = Corner, Error = error, Scale = Scale },
@@ -145,7 +145,7 @@ internal static partial class ControlledLoft
             Difference(true, au, wu);
             Difference(false, av, wv);
             (Vector3D Axis, double Spread)? u, v;
-            // Kerf (decision 98202): each control vector widened by its rigorous bound's angle, the cones' test bounded
+            // Kerf (decision 3588): each control vector widened by its rigorous bound's angle, the cones' test bounded
             var (boundU, boundV) = (VectorBound(true, rational), VectorBound(false, rational));
             if (rational)
             {
@@ -307,18 +307,18 @@ internal static partial class ControlledLoft
     /// </summary>
     private sealed record FoldFinding(Point3D At, bool Crossing, bool Unproved, double Within = 0)
     {
-        /// <summary>Where it is unproved because one of the proof's budgets was spent: which, and how much it was (decision 97503).</summary>
+        /// <summary>Where it is unproved because one of the proof's budgets was spent: which, and how much it was (decision 3696).</summary>
         public string? Budget { get; init; }
     }
 
     // How deep a patch is halved to prove its normal never vanishes, how many patches may be tried for that (40,000, or
-    // four for each of the loft's patches where that is more: each is tried once at least; decision 95601), and how deep
+    // four for each of the loft's patches where that is more: each is tried once at least; decision 3580), and how deep
     // two patches whose boxes meet are halved to part them (the boxes then a 4000th of their first size each way)
     private const int MostDepth = 18;
     private const int MostPatches = 40000;
     private const int PatchTriesEach = 4;
     private const int MostPartDepth = 24;
-    // How many halvings, all told, may go to parting patches that come close (decision 95601): a twist of 179° needs tens
+    // How many halvings, all told, may go to parting patches that come close (decision 3580): a twist of 179° needs tens
     // of thousands, and a face of many spans about a dozen for each of its patches (the road's 8 sections measured 11.9 to
     // 12.7 for 1,092 to 8,925 patches), so 100,000, or 32 for each of the loft's patches where that is more, but never
     // more than 400,000 (and 400,000 pieces for the joined proof, whatever the loft's size: a hairpin of 31,240 patches
@@ -328,13 +328,13 @@ internal static partial class ControlledLoft
     private const int MostPartsEver = 400000;
 
     /// <summary>
-    /// The crossing search's budget of halvings for one loft's patches (decision 95601), spent across every pair it
+    /// The crossing search's budget of halvings for one loft's patches (decision 3580), spent across every pair it
     /// tries to part, the crease proof's too; a budget of the pieces the joined proof cuts, the halvings' ceiling whatever
     /// the loft's size (decision 3422: each
     /// of its tries cuts every patch between the two, so a face of many spans that turns back on itself, a hairpin, would
-    /// otherwise spend minutes there); each times <see cref="ModelLoftOptions.WorkLimitScale"/> (decision 97503); and, every
+    /// otherwise spend minutes there); each times <see cref="ModelLoftOptions.WorkLimitScale"/> (decision 3696); and, every
     /// 1024 of either, a check of the cancellation in force and a charge of the work to the loft's budget for all its
-    /// proofs (<see cref="ProofBudget"/>, decision 97503), which refuses the loft once spent.
+    /// proofs (<see cref="ProofBudget"/>, decision 3696), which refuses the loft once spent.
     /// </summary>
     private sealed class Halvings(int patches, ProofBudget? budget = null)
     {
@@ -359,7 +359,7 @@ internal static partial class ControlledLoft
 
         /// <summary>
         /// Throws where the cancellation in force is cancelled; charges <paramref name="units"/> of work to the loft's
-        /// budget, and refuses the loft as not proved where it is then spent (decision 97503), as a Curvature end's proof is.
+        /// budget, and refuses the loft as not proved where it is then spent (decision 3696), as a Curvature end's proof is.
         /// </summary>
         public void Check(long units = 0)
         {
@@ -414,7 +414,7 @@ internal static partial class ControlledLoft
     private static FoldFinding? Folds(List<Patch> patches, bool[][] sliver, bool ring, IReadOnlyList<Cap> caps, double size,
                                      IReadOnlyList<(double V, Vector3D Normal)> creases, bool open = false, ProofBudget? budget = null)
     {
-        // The loft's one budget (decision 97503): checked before the proof starts, and charged every 1024 steps of it
+        // The loft's one budget (decision 3696): checked before the proof starts, and charged every 1024 steps of it
         var parted = new Halvings(patches.Count, budget);
         try
         {
@@ -474,7 +474,7 @@ internal static partial class ControlledLoft
         }
 
         var margin = 1e-9 * Math.Max(1, size);
-        // Kerf (decision 98202): the sweep stops past the widest margin any pair of leaves can have
+        // Kerf (decision 3588): the sweep stops past the widest margin any pair of leaves can have
         var widest = margin;
         foreach (var leaf in leaves)
             widest = Math.Max(widest, ProofRounding.MulUp(2, leaf.Patch.Reach));
@@ -496,7 +496,7 @@ internal static partial class ControlledLoft
         for (int a = 0; a < leaves.Count; a++)
             for (int b = a + 1; b < leaves.Count; b++)
             {
-                // The sweep's pairs, each boxed and filtered, are checked as the halvings are (decision 95602)
+                // The sweep's pairs, each boxed and filtered, are checked as the halvings are (decision 3581)
                 if ((++swept & 4095) == 0)
                     parted.Check(4096 * HalvingWork / 8);
                 if (leaves[b].Min.X > ProofRounding.AddUp(leaves[a].Max.X, widest))
@@ -528,11 +528,11 @@ internal static partial class ControlledLoft
         {
             // The cap's outline, from the rows of the surface's own patches on it, made only where a piece needs it
             var outline = new Lazy<CapOutline>(() => CapOutline.Of(patches, cap, size));
-            // Decision 99001: the box that holds the cap, from its rows' exact poles (the section's sampled box, 0.12.1's, held it only between its samples)
+            // Decision 3592: the box that holds the cap, from its rows' exact poles (the section's sampled box, 0.12.1's, held it only between its samples)
             var capBox = CapBox(patches, cap);
             foreach (var (patch, pmin, pmax) in leaves)
             {
-                // The caps' proof too is checked for cancellation and charged to the loft's budget (decisions 95602, 97503)
+                // The caps' proof too is checked for cancellation and charged to the loft's budget (decisions 3581, 3696)
                 if ((++swept & 63) == 0)
                     parted.Check(64 * 2 * HalvingWork);
                 if ((cap.V == 0 && patch.V0 <= 1e-12) || (cap.V == 1 && patch.V1 >= 1 - 1e-12))
@@ -575,7 +575,7 @@ internal static partial class ControlledLoft
     /// crossings of a ray from it along x by one row of cells.
     /// </summary>
     /// <remarks>
-    /// Decision 99001: "seen in the plane" is the map L(p) = ((p − O)·e1, (p − O)·e2) with e1 and e2 as stored (linear, so
+    /// Decision 3592: "seen in the plane" is the map L(p) = ((p − O)·e1, (p − O)·e2) with e1 and e2 as stored (linear, so
     /// the hull of a patch's poles maps into the hull of their images, whether or not e1 and e2 are square to rounding); each
     /// pole's image is bounded (<see cref="SeenBounded(Point3D, double)"/>) from its point's bound (the row's ρ through its cuts), each
     /// chord's stray is the most any exact pole's image lies from it (<see cref="ChordDistance"/>, upward) and covers the
@@ -647,7 +647,7 @@ internal static partial class ControlledLoft
                         stray = Math.Max(stray, ToChord(Seen(poles[i].Point), a.X, a.Y, b.X, b.Y));
                     if (stray <= target || cuts >= MostCuts)
                     {
-                        // Decision 99001: the stray every exact pole's image keeps from the chord, and the crossing's rounding
+                        // Decision 3592: the stray every exact pole's image keeps from the chord, and the crossing's rounding
                         var reach = ProofRounding.PointError(error, patch.Scale, ProofRounding.MulUp(2, patch.Scale));
                         double bounded = 0;
                         foreach (var h in poles)
@@ -678,7 +678,7 @@ internal static partial class ControlledLoft
             return new CapOutline(chords, cap.Origin, e1, e2, closed);
         }
 
-        // Decision 99001: whether the chords close, each end met by another chord's, to the bit or, the faces' common
+        // Decision 3592: whether the chords close, each end met by another chord's, to the bit or, the faces' common
         // vertex as the topology has it, within the tolerance of one (each such pair joined by a bridge chord)
         private static bool Close(List<(double AX, double AY, double BX, double BY, double Stray)> chords, double tolerance)
         {
@@ -717,7 +717,7 @@ internal static partial class ControlledLoft
         }
 
         /// <summary>
-        /// Decision 99001: bounds below and above on the exact distance from the point p to the segment from a to b (all as
+        /// Decision 3592: bounds below and above on the exact distance from the point p to the segment from a to b (all as
         /// stored), around <see cref="ToChord"/>'s. Its t is clamped to [0, 1], so Q = a + t·(b − a) lies on the segment, and
         /// the computed c is within γ_5·(|a| + |b − a| + |p|) of Q − p each coordinate: above, |c| and that; below, the
         /// computed t within γ_10·|p − a| / |b − a| of the nearest point's (or within 1), so |Q − p| exceeds the distance by
@@ -741,7 +741,7 @@ internal static partial class ControlledLoft
             return (Math.Max(0, low), high);
         }
 
-        // Decision 99001: the most a ray's crossing of a chord, a.x + (p.y − a.y)·(b.x − a.x)/(b.y − a.y) with the ratio in
+        // Decision 3592: the most a ray's crossing of a chord, a.x + (p.y − a.y)·(b.x − a.x)/(b.y − a.y) with the ratio in
         // [0, 1], can be off as computed: γ_6·(|a.x| + 2·|b.x − a.x|), taken as γ_6·3·(|a.x| + |b.x|)
         private static double CrossingRounding(double ax, double bx) =>
             ProofRounding.MulUp(ProofRounding.Gamma(6), ProofRounding.MulUp(3, ProofRounding.AddUp(Math.Abs(ax), Math.Abs(bx))));
@@ -752,7 +752,7 @@ internal static partial class ControlledLoft
             return (d.Dot(_e1), d.Dot(_e2));
         }
 
-        /// <summary>Decision 99001: a point's image and a bound, each coordinate, on every exact point's within <paramref name="reach"/> of it.</summary>
+        /// <summary>Decision 3592: a point's image and a bound, each coordinate, on every exact point's within <paramref name="reach"/> of it.</summary>
         public (double X, double Y, double Error) SeenBounded(Point3D p, double reach) => SeenBounded(p, reach, _origin, _e1, _e2);
 
         private static (double X, double Y, double Error) SeenBounded(Point3D p, double reach, Point3D origin, Vector3D e1, Vector3D e2)
@@ -788,7 +788,7 @@ internal static partial class ControlledLoft
                                     continue;
                                 _seen[k] = _stamp;
                                 var c = _chords[k];
-                                // Decision 99001: the distance bounded below (ToChord's, 0.12.1's test, first: it costs less)
+                                // Decision 3592: the distance bounded below (ToChord's, 0.12.1's test, first: it costs less)
                                 if (ToChord(p, c.AX, c.AY, c.BX, c.BY) <= clearance + c.Stray || ChordDistance(p, c.AX, c.AY, c.BX, c.BY).Low <= ProofRounding.AddUp(clearance, c.Stray))
                                     return (false, false);
                             }
@@ -847,7 +847,7 @@ internal static partial class ControlledLoft
                 return unsettled ?? new FoldFinding(p.Derivatives(0.5, 0.5).S, true, true);
             bool onRow = atEnd ? p.V1 >= 1 - 1e-12 : p.V0 <= 1e-12;
             int row = atEnd ? p.Q : 0;
-            // 0.12.1's distances from the plane first; where they accept, decision 99001's, each pole's bounded for the exact
+            // 0.12.1's distances from the plane first; where they accept, decision 3592's, each pole's bounded for the exact
             // pole (Offset, the pole within Reach), must too (computed only there: a refused cap's search tries thousands)
             var (low, high) = CapSides(p, cap, onRow ? row : -1, out var rowOff, false);
             if (onRow)
@@ -879,7 +879,7 @@ internal static partial class ControlledLoft
             var middle = ((x0 + x1) / 2, (y0 + y1) / 2);
             var radius = 0.5 * Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
             var (clear, inside) = outline.Where(middle, radius + margin);
-            // Off the cap: so too where the disk holds every exact pole's image (decision 99001), else not told yet
+            // Off the cap: so too where the disk holds every exact pole's image (decision 3592), else not told yet
             if (clear && !inside)
             {
                 if (outline.Where(middle, ProofRounding.AddUp(Math.Max(radius, DiskRadius(p, outline, middle)), margin)) is (true, false))
@@ -920,7 +920,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// Decision 99001: the least and greatest distance from a cap's plane, (P − O)·N, of the exact poles of a patch (the
+    /// Decision 3592: the least and greatest distance from a cap's plane, (P − O)·N, of the exact poles of a patch (the
     /// row <paramref name="row"/> left out, and its largest distance either way, as computed, given), each pole within the
     /// patch's Reach of its computed point (<see cref="Offset"/>) where <paramref name="bounded"/>, else 0.12.1's computed values.
     /// </summary>
@@ -946,7 +946,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// Decision 99001: a box that holds a cap, the points x of its plane, (x − O)·N = 0, seen within its outline
+    /// Decision 3592: a box that holds a cap, the points x of its plane, (x − O)·N = 0, seen within its outline
     /// (L(x) = L(q) for q in the hull of its rows' exact poles, L as <see cref="CapOutline"/> sees the plane, its kernel
     /// k = e1 × e2): x = q + s·k with |s|·|k·N| = |(q − O)·N|, so x lies within the rows' poles' box (each within its
     /// patch's Reach) widened by the rows' largest distance from the plane times |k| / (k·N), all bounded upward. 0.12.1's
@@ -997,7 +997,7 @@ internal static partial class ControlledLoft
                 new Point3D(Math.Max(cap.Max.X, ProofRounding.AddUp(x1, widen)), Math.Max(cap.Max.Y, ProofRounding.AddUp(y1, widen)), Math.Max(cap.Max.Z, ProofRounding.AddUp(z1, widen))));
     }
 
-    // Decision 99001: the radius about `middle` that holds every exact pole's image in the cap's plane: each computed
+    // Decision 3592: the radius about `middle` that holds every exact pole's image in the cap's plane: each computed
     // image's distance (its two differences and root, γ_4 over) and its bound's √2
     private static double DiskRadius(Patch p, CapOutline outline, (double X, double Y) middle)
     {
@@ -1174,7 +1174,7 @@ internal static partial class ControlledLoft
     }
     /// <summary>Whether the lemma (see <see cref="Creases"/>) holds for a run of a crease's pieces, with m the section's normal or the faces' bisector.</summary>
     /// <remarks>
-    /// Decision 99001: 0.12.1's test, reasoned (E "square to m to rounding" within a 1e-9 share, the differences under
+    /// Decision 3592: 0.12.1's test, reasoned (E "square to m to rounding" within a 1e-9 share, the differences under
     /// 1e-15 of the scale left out), is kept as a floor, and the lemma is then put again with every pole within its
     /// patch's Reach of the exact (<see cref="LemmaBounded"/>).
     /// </remarks>
@@ -1270,7 +1270,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// Decision 99001: the lemma of <see cref="Creases"/> with its rounding bounded: the share of the rulings within which
+    /// Decision 3592: the lemma of <see cref="Creases"/> with its rounding bounded: the share of the rulings within which
     /// a common point of the two sides must lie (λ + μ, at most), or infinity where it isn't shown. Every pole is taken
     /// within its patch's Reach of the exact, each m·p bounded (<see cref="Offset"/>), so α and β downward and M, the
     /// furthest far pole from an edge pole, upward. E(u) − E(u′) is Σ c_i·g_i over the edge poles' differences g_i, all c_i
@@ -1352,17 +1352,17 @@ internal static partial class ControlledLoft
 
     private static double Dot(Vector3D m, Point3D p) => m.X * p.X + m.Y * p.Y + m.Z * p.Z;
 
-    // Kerf (decision 98202): the sums rounded upward, so boxes that don't meet are apart by the margin exactly
+    // Kerf (decision 3588): the sums rounded upward, so boxes that don't meet are apart by the margin exactly
     private static bool Overlap(Point3D a0, Point3D a1, Point3D b0, Point3D b1, double margin) =>
         a0.X <= ProofRounding.AddUp(b1.X, margin) && b0.X <= ProofRounding.AddUp(a1.X, margin)
         && a0.Y <= ProofRounding.AddUp(b1.Y, margin) && b0.Y <= ProofRounding.AddUp(a1.Y, margin)
         && a0.Z <= ProofRounding.AddUp(b1.Z, margin) && b0.Z <= ProofRounding.AddUp(a1.Z, margin);
 
-    // Kerf (decision 98202): two patches' pole boxes part their exact poles' hulls where they lie apart by the two poles'
+    // Kerf (decision 3588): two patches' pole boxes part their exact poles' hulls where they lie apart by the two poles'
     // points' bounds (Reach); 0.12.1's margin kept as a floor
     private static double PairMargin(Patch a, Patch b, double margin) => Math.Max(margin, ProofRounding.AddUp(a.Reach, b.Reach));
 
-    // Kerf (decision 98202): the margin by which two patches' poles' projections on a computed unit direction must lie
+    // Kerf (decision 3588): the margin by which two patches' poles' projections on a computed unit direction must lie
     // apart: each projection within (Reach + γ_4·R)·‖d‖₁ of the exact pole's (R the two boxes' hull's largest side, the
     // poles' distance from the origin taken), ‖d‖₁ ≤ √3·(1 + 16u); the old margin a floor
     private static double Separation(Patch a, Patch b, double margin)
@@ -1586,7 +1586,7 @@ internal static partial class ControlledLoft
             var (p0, p1) = p.Box();
             if (!Overlap(p0, p1, min, max, Math.Max(margin, p.Reach)))
                 continue;
-            // Off the plane by 0.12.1's computed distances, and then by decision 99001's, the exact poles' bounded
+            // Off the plane by 0.12.1's computed distances, and then by decision 3592's, the exact poles' bounded
             var (low, high) = CapSides(p, cap, -1, out _, false);
             if ((low > margin || high < -margin) && CapSides(p, cap, -1, out _, true) is var (bl, bh) && (bl > margin || bh < -margin))
                 continue;
@@ -1606,7 +1606,7 @@ internal static partial class ControlledLoft
                 radius = Math.Max(radius, Math.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)));
             }
             var (clear, inside) = seen.Where((cx, cy), radius + margin);
-            // Off the cap: so too where the disk holds every exact pole's image (decision 99001), else not told yet
+            // Off the cap: so too where the disk holds every exact pole's image (decision 3592), else not told yet
             if (clear && !inside)
             {
                 if (seen.Where((cx, cy), ProofRounding.AddUp(Math.Max(radius, DiskRadius(p, seen, (cx, cy))), margin)) is (true, false))
@@ -1648,7 +1648,7 @@ internal static partial class ControlledLoft
     internal static (Point3D At, bool Crossing, bool Unproved)? FoldsOf(H4[,] grid, LoftBasis u, LoftBasis v, Point3D? endTip) =>
         FoldsOf(grid, u, v, endTip, null);
 
-    /// <summary>For tests: <see cref="FoldsOf(H4[,], LoftBasis, LoftBasis, Point3D?)"/> under a loft's work budget at <paramref name="scale"/> (decision 97503).</summary>
+    /// <summary>For tests: <see cref="FoldsOf(H4[,], LoftBasis, LoftBasis, Point3D?)"/> under a loft's work budget at <paramref name="scale"/> (decision 3696).</summary>
     internal static (Point3D At, bool Crossing, bool Unproved)? FoldsOf(H4[,] grid, LoftBasis u, LoftBasis v, Point3D? endTip, double? scale)
     {
         var patches = BezierPatches(grid, u, v, 0, 0, null, endTip).ToList();
@@ -1674,7 +1674,7 @@ internal static partial class ControlledLoft
         var (nu, nv) = (grid.GetLength(0), grid.GetLength(1));
         // Along u: every column of poles is a curve in u, given the same knots
         var uCurves = new HCurve[nv];
-        // Kerf (decision 98205): each pole's rounding bound carried through the insertions that reach it, from the
+        // Kerf (decision 3591): each pole's rounding bound carried through the insertions that reach it, from the
         // grid's (its poles as the face stores them, within 4u)
         var uBounds = new double[]?[nv];
         for (int m = 0; m < nv; m++)
@@ -1707,7 +1707,7 @@ internal static partial class ControlledLoft
         var (uValues, _) = LoftBasis.DistinctKnots(uCurves[0].Knots);
         var (vValues, _) = LoftBasis.DistinctKnots(vCurves[0].Knots);
         var (p, q) = (u.Degree, v.Degree);
-        // Kerf (decision 98205): the scale S, bounding the exact poles' points (the grid's and the tips': the tips' rows are
+        // Kerf (decision 3591): the scale S, bounding the exact poles' points (the grid's and the tips': the tips' rows are
         // the tips to the bit, identified so, as the faces' topology has them); each patch's own bound is its poles' (LocalError)
         var tips = new List<Point3D>();
         foreach (var t in (ReadOnlySpan<Point3D?>)[startTip, endTip])
@@ -1716,7 +1716,7 @@ internal static partial class ControlledLoft
         tips.AddRange((middle ?? []).Select(x => x.Tip));
         tips.AddRange((corners ?? []).Select(x => x.At));
         var scale = PatchScale(grid, tips);
-        // Kerf (decision 98205): a patch's bound, its own poles' largest, 8u over (as the count it replaces carried)
+        // Kerf (decision 3591): a patch's bound, its own poles' largest, 8u over (as the count it replaces carried)
         double LocalError(int a, int b)
         {
             double most = 0;

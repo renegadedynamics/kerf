@@ -15,8 +15,8 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
 /// A small part's offset that failed or came out not valid is made again on a copy scaled up by 2^k and scaled back
-/// (decision 99201). OCCT's CHE900 part scaled by 1e-3 (0.665 across), hollowed by 5e-3 with its first face open, came out a
-/// solid that isn't valid (0.0107 where the wall is 0.00213); scaled by 2^10 (2^8 before decision 99602) it is the wall. A box scaled by 1e-4 failed
+/// (decision 3631). OCCT's CHE900 part scaled by 1e-3 (0.665 across), hollowed by 5e-3 with its first face open, came out a
+/// solid that isn't valid (0.0107 where the wall is 0.00213); scaled by 2^10 (2^8 before decision 3554) it is the wall. A box scaled by 1e-4 failed
 /// outright. The part is never scaled at 10 or more across, and never where the first run succeeds.
 /// </summary>
 public class OffsetScaledRetryTests(Xunit.Abstractions.ITestOutputHelper output)
@@ -96,12 +96,12 @@ public class OffsetScaledRetryTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(OffsetDiagnostics.Scaled, note.Code);
         Assert.Equal(Severity.Info, note.Severity);
         Assert.True(note.TryGetValue("exponent", out double k));
-        Assert.Equal(10, k); // 0.665 across: 2^10 brings it to 681 (decision 99602: 400 to 800)
+        Assert.Equal(10, k); // 0.665 across: 2^10 brings it to 681 (decision 3554: 400 to 800)
         Assert.True(note.TryGetValue("factor", out double factor));
         Assert.Equal(1024, factor);
         Assert.DoesNotContain(wall.Diagnostics, d => d.IsError);
         AssertTheWall(part, opening, wall.Value.Shape, 2.12816e6 * 1e-9, -5e-3, tolerance, 10);
-        // 20 faces, as at the part's own size (decision 98502)
+        // 20 faces, as at the part's own size (decision 3552)
         Assert.Equal(20, wall.Value.Shape.AllFaces().Length);
     }
 
@@ -151,7 +151,7 @@ public class OffsetScaledRetryTests(Xunit.Abstractions.ITestOutputHelper output)
         }
     }
 
-    // At 10 across or more a failure is retried too (decision 99602), once, checked; unchecked it never is (the result is the
+    // At 10 across or more a failure is retried too (decision 3554), once, checked; unchecked it never is (the result is the
     // engine's, as asked), and never where the first run succeeds. A box with every edge rounded by 2, hollowed by 1, isn't
     // valid at its own size nor on its copy, nor CHE900's offset outwards: refused as before, the note after the failure
     [Theory]
@@ -187,8 +187,8 @@ public class OffsetScaledRetryTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(cheScale == 1.0 ? 1 : 2, runs);
     }
 
-    // CHE900 by 1e-2 and 1e-4 failed at its own size and on decision 99201's copy (2^4 and 2^11: the copy gave its input back
-    // at every pipe fit); with decision 99601 and the copy 400 to 800 across (2^6 and 2^13) both are the wall at the offset
+    // CHE900 by 1e-2 and 1e-4 failed at its own size and on decision 3631's copy (2^4 and 2^11: the copy gave its input back
+    // at every pipe fit); with decision 3553 and the copy 400 to 800 across (2^6 and 2^13) both are the wall at the offset
     // rule's tolerance. At 1e-4, a fifth of the smaller one's wall, the smaller is still refused, the first failure first
     [Theory]
     [InlineData(1e-2, 6, 1e-6, true)]
@@ -337,7 +337,7 @@ public class OffsetScaledRetryTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     // The exponent: the least power of two that brings the diagonal to 400 or more; unchecked (not at any size), none at 10
-    // or more; at any size (decision 99602), of either sign, none only for a part already 400 to 800 across
+    // or more; at any size (decision 3554), of either sign, none only for a part already 400 to 800 across
     [Theory]
     [InlineData(9.99, 6, 6)]
     [InlineData(6.25, 6, 6)]

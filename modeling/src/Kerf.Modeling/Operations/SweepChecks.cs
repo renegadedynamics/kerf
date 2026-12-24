@@ -54,7 +54,7 @@ internal static class SweepChecks
 
     /// <summary>
     /// The kernel's options with the swept surfaces' fit tolerance: <see cref="ModelSweepOptions.Tolerance"/> as given,
-    /// where it is; otherwise the sweep rule's (<see cref="ModelingTolerances.Sweep"/>, decision 97805; review 1's M1 before):
+    /// where it is; otherwise the sweep rule's (<see cref="ModelingTolerances.Sweep"/>, decision 3704; review 1's M1 before):
     /// 1e-5 of the sections' reach <paramref name="reach"/> or 1e-7 of the part's size <paramref name="part"/> (the path's and
     /// sections' box diagonal), whichever is smaller, at least 1e-6 and the numeric floor, so a small sweep is fitted as
     /// closely, for its size, as a larger one; where the floor makes the fit coarser than 1e-4 of the reach (a reach below
@@ -107,7 +107,7 @@ internal static class SweepChecks
             throw Refusal(ModelingDiagnostics.SweepUpAlongPath, Text(clearance.Radians > 0
                 ? (FormattableString)$"The up direction may come within {clearance.Degrees:G3}° of the path's tangent (a bound from the path's curvature between the points checked), where it can't say how the section turns. Give a direction across the path, or ModelSweepFrame.MinimalTwist."
                 : $"The up direction couldn't be shown to stay clear of the path's tangent: the path bends too much between the points checked to tell, and where the direction runs along the path it can't say how the section turns. Give a direction across the path, or ModelSweepFrame.MinimalTwist."), []);
-        // Kerf (decision 92701): a section reaching the centre, not past it, pinches the sweep there and builds
+        // Kerf (decision 3684): a section reaching the centre, not past it, pinches the sweep there and builds
         if ((bend.Ratio >= 1 && !bend.Touches) || !bend.Proven)
             throw Refusal(ModelingDiagnostics.SweepTooTight, Text(bend.Proven
                 ? (FormattableString)$"The section reaches {bend.Extent:G6} towards the centre of a bend of the path of radius {bend.Radius:G6}, {bend.Abscissa:G6} along it, at ({bend.Point.X:G6}, {bend.Point.Y:G6}, {bend.Point.Z:G6}): past the centre, so the sweep would fold back through itself. Make the section smaller there, or the bend gentler."
@@ -122,9 +122,9 @@ internal static class SweepChecks
 
     /// <summary>
     /// Says where the frame leans the section off square to the path: under an up direction, where the path's slope against it
-    /// changes, and along a rail, where the rail's paired point lies ahead or behind (kernel decision 83204). Not where the
+    /// changes, and along a rail, where the rail's paired point lies ahead or behind (kernel decision 3663). Not where the
     /// section was drawn as far off square at the path's start, <paramref name="drawn"/>, which is said by itself (decision
-    /// 83502): the one lean would be said twice.
+    /// 3675): the one lean would be said twice.
     /// </summary>
     public static void Tilts(SweepReport report, ModelSweepOptions options, int sections, Angle drawn)
     {

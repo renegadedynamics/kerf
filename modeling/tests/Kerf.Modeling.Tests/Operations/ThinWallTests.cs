@@ -1,4 +1,4 @@
-// A wall too thin is refused (kernel decision 96401; OVC's reviewer's lead). A plate 10 by 10 by 1 hollowed outwards by 1
+// A wall too thin is refused (kernel decision 3693; OVC's reviewer's lead). A plate 10 by 10 by 1 hollowed outwards by 1
 // with its top open has a wall of 176.652; the wall made by 0.5 (78.901), given as the wall made by 1 to the check a
 // repaired shell must pass, passed it: every face of the plate is within 1 of the opening, so no segment of the wall was
 // tried, and nothing bounded its volume from below.

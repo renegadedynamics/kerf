@@ -8,7 +8,7 @@ namespace Kerf.Modeling.Tests;
 /// moved by up to 2e-7 mm; with half of the results a unit in the last place off, by up to 3.6e-7 mm, and the sums compared
 /// here by up to 9e-7. One pole's coordinate moved by 1e-4 mm is missed 1 time in 400
 /// (both its weights, drawn evenly from -1 to 1, under a twentieth), by 1e-5 mm 1 in 4; one pole more or less is always caught
-/// (decision 99702).
+/// (decision 3461).
 /// </summary>
 internal static class LoftValues
 {

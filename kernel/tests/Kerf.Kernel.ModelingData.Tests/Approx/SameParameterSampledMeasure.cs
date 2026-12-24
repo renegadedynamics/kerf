@@ -7,9 +7,9 @@ using Kerf.Geometry;
 namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
-/// The measure of an edge's distance from its faces as decision 99801 left it, before decision 99803 (lane HMV's
-/// 021777fbc <c>SameParameterSampledMeasure</c>, word for word but for its name, its namespace and the knots it asks for, decision 83401's), kept here so that the tests can
-/// hold the measure to what decision 99803 promises: a piece that is proved isn't sampled, and nothing else changes, so
+/// The measure of an edge's distance from its faces as decision 3496 left it, before decision 3498 (lane HMV's
+/// 021777fbc <c>SameParameterSampledMeasure</c>, word for word but for its name, its namespace and the knots it asks for, decision 3507's), kept here so that the tests can
+/// hold the measure to what decision 3498 promises: a piece that is proved isn't sampled, and nothing else changes, so
 /// the measure doesn't read under this one but for the rounding of the points and of their parameters (on the tests'
 /// shapes, with parameters in [0, 1], not at all). Not to be improved: it is the thing compared against.
 /// </summary>
@@ -44,7 +44,7 @@ internal static class SameParameterSampledMeasure
                             double first, double last)
         => Of(curve, onSurface, surface, first, last, out _);
 
-    /// <summary>The margin a measure is stated with where it is the figure (decision 98103: a measure isn't a bound).</summary>
+    /// <summary>The margin a measure is stated with where it is the figure (decision 3629: a measure isn't a bound).</summary>
     public const double Margin = 1.001;
 
     /// <summary>
@@ -95,7 +95,7 @@ internal static class SameParameterSampledMeasure
 
     /// <summary>As <see cref="Of(CurveAdaptorBase, Curve2DAdaptorBase, SurfaceAdaptorBase, double, double, out double)"/>,
     /// with why a distance is infinite: <paramref name="pastBound"/> where the curve on the surface crosses more knot
-    /// lines than are measured (the bound of work, decision 99801), false where a point couldn't be evaluated.</summary>
+    /// lines than are measured (the bound of work, decision 3496), false where a point couldn't be evaluated.</summary>
     public static double Of(CurveAdaptorBase curve, Curve2DAdaptorBase onSurface, SurfaceAdaptorBase surface,
                             double first, double last, out double at, out bool pastBound)
     {
@@ -139,7 +139,7 @@ internal static class SameParameterSampledMeasure
         KnotLines vLines = SurfaceBreaks(surface, false, KnotSpans.EveryKnot);
         var run = new Run(curve, onSurface, surface);
 
-        // Kerf (decision 99801): the measure is in two parts, and its figure the largest value either meets. The base
+        // Kerf (decision 3496): the measure is in two parts, and its figure the largest value either meets. The base
         // pass, here, is the measure as it stood before the decision, kept sample for sample and bracket for bracket: the
         // grid (perSpan points on every knot span), the crossings of the surface's own knot lines found between two grid
         // samples (BaseCrossings), and every peak of that list refined between its two neighbors in it. What it finds is
@@ -218,7 +218,7 @@ internal static class SameParameterSampledMeasure
             }
         }
 
-        // Kerf (decision 99801): the supplement, more parameters and never fewer. The range is cut into pieces at every knot
+        // Kerf (decision 3496): the supplement, more parameters and never fewer. The range is cut into pieces at every knot
         // of either curve and at every crossing of a knot line of the surface (the lines of a periodic surface recurring
         // past its seam, which the base pass doesn't look for): on a piece the distance is one smooth function. A knot span
         // of the curves has perSpan points by its own width already. A piece with a crossing at an end is given the same:
@@ -235,7 +235,7 @@ internal static class SameParameterSampledMeasure
         List<double>? extra = null;
         if (cells is not null || crossed.Count > 0 || kinks.Count > 0)
         {
-            // The work is bounded, and loudly (decision 99801): the pieces are counted before any is cut (from the cells
+            // The work is bounded, and loudly (decision 3496): the pieces are counted before any is cut (from the cells
             // of the grid's samples, no bisection), and where sampling them all would take more than MaxSamples samples
             // nothing is thinned: the measure refuses, as where a point can't be evaluated
             double pieces = crossed.Count;
@@ -533,7 +533,7 @@ internal static class SameParameterSampledMeasure
     // A crossing the base pass found: the grid step it lies in, and the pair of parameters either side of the line
     private readonly record struct Crossing(int Step, double Low, double High);
 
-    // Kerf (decision 99801): the sample a peak at i is refined towards on one side: the next one, past any twin of i, a
+    // Kerf (decision 3496): the sample a peak at i is refined towards on one side: the next one, past any twin of i, a
     // sample within a few rounding steps of it (a knot line's crossing is placed as a pair of samples bisected to
     // 1e-15 of t, either side of the line). A peak whose neighbor is its twin was refined only between the two, a bracket
     // of no width on that side, and a smooth top just past the twin was missed (bug33261: a top 0.0018 before a crossing,
@@ -669,7 +669,7 @@ internal static class SameParameterSampledMeasure
 
         // The base pass's: the points between two samples where the curve on the surface crosses the surface's knot lines
         // (the first crossing found by bisection, then the next from there; a curve that crosses a line and back between
-        // two samples is missed), each sampled either side of its line, as the measure did before decision 99801; and
+        // two samples is missed), each sampled either side of its line, as the measure did before decision 3496; and
         // noted in found. False where the passes ran out before the last crossing
         public bool BaseCrossings(double[]? uKnots, double[]? vKnots, double from, (int U, int V) fromCell, double to, (int U, int V) toCell,
                                   int step, List<double> ts, List<double> ds, List<Crossing> found)
@@ -832,7 +832,7 @@ internal static class SameParameterSampledMeasure
         }
     }
 
-    // The surface's knot lines in one direction, sorted. Kerf (decision 99801): on a periodic surface they recur every
+    // The surface's knot lines in one direction, sorted. Kerf (decision 3496): on a periodic surface they recur every
     // period, the first of them its seam, so a curve on the surface running past the seam crosses the lines beyond it too.
     // Inside is the lines strictly inside the surface's own range and no seam, as the base pass takes them (null for none)
     private readonly struct KnotLines(double[] lines, double[]? inside, double origin, double period)
@@ -874,7 +874,7 @@ internal static class SameParameterSampledMeasure
         }
     }
 
-    // Kerf (decision 99801): the knots inside (first, last) where the curve isn't C1, the places the distance may kink
+    // Kerf (decision 3496): the knots inside (first, last) where the curve isn't C1, the places the distance may kink
     private static void AddKinks(HashSet<double> kinks, CurveAdaptorBase curve, double first, double last)
     {
         var found = new List<double>();
@@ -978,7 +978,7 @@ internal static class SameParameterSampledMeasure
 
     // The surface's interior knot lines in one direction (where it is less smooth than the continuity given), and the seam
     // of a periodic one, taken as such a line whatever its smoothness (the intervals say nothing of it); none where it
-    // has none, or can't say. The lines inside are read as the measure read them before decision 99801, on their own
+    // has none, or can't say. The lines inside are read as the measure read them before decision 3496, on their own
     private static KnotLines SurfaceBreaks(SurfaceAdaptorBase surface, bool alongU, Continuity continuity)
     {
         double[]? inside = null;

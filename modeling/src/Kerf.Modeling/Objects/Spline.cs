@@ -19,7 +19,7 @@ public sealed record SplinePoint(Point3D Point)
     /// tighter at the point, larger carries the direction further. Null (the default) is a length taken from the points near
     /// it: that of the quadratic through three of them, the part of its derivative along the tangent plus the part across it.
     /// It is about 1, but not exactly, and the same however the points and the tangent are turned together (kernel decision
-    /// 82802; build123d's changes with the turn, unless the tangent lies along an axis). More than 0 and finite where given.
+    /// 3652; build123d's changes with the turn, unless the tangent lies along an axis). More than 0 and finite where given.
     /// Meaningless at a free point. This weight is a tangent's length scale, as a <see cref="BridgeEnd.Weight"/> is; it is
     /// not a NURBS (rational) weight, as <see cref="BSpline"/>'s and <see cref="Bezier"/>'s weights are.
     /// </summary>
@@ -115,7 +115,7 @@ public class Spline : BaseEdgeObject
     /// point if <paramref name="periodic"/> (give the first point once). Each point is on the curve within 1e-9 of the
     /// points' extent, and each condition holds within 1e-9 rad, both measured; a miss is a failure, never a curve. Through two
     /// points with a tangent at one alone, the curve comes to a stop at the other, its derivative zero there, said with the note
-    /// <see cref="ModelingDiagnostics.SplineEndStops"/> (decision 83503).
+    /// <see cref="ModelingDiagnostics.SplineEndStops"/> (decision 3676).
     /// </summary>
     /// <exception cref="ArgumentException">As for <see cref="Make(IEnumerable{SplinePoint}, bool)"/>.</exception>
     /// <exception cref="ModelingException">As the failures of <see cref="Make(IEnumerable{SplinePoint}, bool)"/>.</exception>
@@ -277,7 +277,7 @@ internal static class SplineBuilder
         if (anyPlane)
         {
             // Through two points the kernel's curve stands still at a free end, so its derivative there is rounding and points
-            // anywhere (decision 82802): the direction there is that of the quadratic through both, leaving the other end
+            // anywhere (decision 3652): the direction there is that of the quadratic through both, leaving the other end
             // along its tangent where that is fixed, else of the line between them
             var curve = at.Count == 2 ? null : Interpolate(at, directions, points, parameters, periodic).AsCurve();
             var fixedOnes = directions.ToArray();
@@ -418,7 +418,7 @@ internal static class SplineBuilder
     // gives every one of them. Both take the derivative of the quadratic (or, through two points, linear) Lagrange
     // interpolation of a window of points, which moves on by one at each tangent after the first and stops at the end. The
     // kernel takes its size as |x| + |y| + |z| over the direction's own, which changes as the model is turned (decision
-    // 82802). Here it is the part along the direction plus the part across it: the same however the model is turned, and
+    // 3652). Here it is the part along the direction plus the part across it: the same however the model is turned, and
     // the kernel's own where the direction lies along an axis and the derivative in a coordinate plane with it
     private static (double[] Lengths, bool AsKernel) NaturalLengths(List<Point3D> at, Vector3D?[] directions, double[] parameters)
     {

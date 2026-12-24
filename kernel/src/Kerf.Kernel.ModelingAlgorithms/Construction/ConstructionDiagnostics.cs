@@ -78,7 +78,7 @@ public static class ConstructionDiagnostics
     /// their contacts, 3 ordering the network, 4 reparametrizing the curves to shared parameters, 5 the exact construction,
     /// 6 checking it, 7 the approximation) and <c>status</c> (the engine's reason, as an integer of OCCT's
     /// <c>GeomFill_Gordon::ResultStatus</c>), and <c>approximate</c> 1 where an approximation would be tried (the exact
-    /// construction failed in a way the approximate fallback takes), else 0 (decision 92901).
+    /// construction failed in a way the approximate fallback takes), else 0 (decision 3529).
     /// </summary>
     public static DiagnosticCode GordonFailed { get; } = new("construction.gordon-failed");
 
@@ -179,7 +179,7 @@ public static class ConstructionDiagnostics
     public static DiagnosticCode SweptWithFrenet { get; } = new("construction.swept-with-frenet");
 
     /// <summary>
-    /// A warning: a fillet or a sweep far from the origin was worked out near it (decision 97903), and its result, valid
+    /// A warning: a fillet or a sweep far from the origin was worked out near it (decision 3602), and its result, valid
     /// there, wasn't valid moved back, where every coordinate is rounded to the grid of its size; its tolerances below the
     /// numeric floor there (50 times the double precision of its largest coordinate) were raised to it, and it is valid with
     /// them: <c>construction.tolerance-grown</c>. Its value: <c>tolerance</c>, the floor they were raised to.

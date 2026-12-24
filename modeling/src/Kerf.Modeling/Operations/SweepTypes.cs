@@ -100,7 +100,7 @@ public sealed record SweepCornerReport(int Join, Point3D Point, Angle Angle, Swe
 /// <param name="TightestRatio">At the tightest bend, the sections' reach towards the centre of curvature over the radius
 /// there: under 1, or the sweep would have folded and been refused (<see cref="ModelingDiagnostics.SweepTooTight"/>); 1 where
 /// the section reaches the centre, to within the tolerance, and doesn't pass it, so the sweep pinches there to a point or a
-/// line on the bend's axis, as a horn torus does (kernel decision 92701). 0 on a path without bends.</param>
+/// line on the bend's axis, as a horn torus does (kernel decision 3684). 0 on a path without bends.</param>
 /// <param name="TightestRadius">The path's radius of curvature at the tightest bend (infinite on a path without bends).</param>
 /// <param name="TightestExtent">The sections' reach towards the centre of curvature at the tightest bend.</param>
 /// <param name="TightestAt">The distance along the path to the tightest bend.</param>
@@ -119,7 +119,7 @@ public sealed record SweepReport(ModelSweepFrame Frame, Angle LargestTwist, Angl
 {
     /// <summary>
     /// The fit tolerance the swept surfaces were given, mm, and which term set it: <see cref="ModelSweepOptions.Tolerance"/>
-    /// as given, or the rule's (<see cref="ModelingTolerances.Sweep"/>, decision 97805). Surfaces a sweep makes exactly
+    /// as given, or the rule's (<see cref="ModelingTolerances.Sweep"/>, decision 3704). Surfaces a sweep makes exactly
     /// aren't fitted. A sweep of nothing states the one given or the rule's floor.
     /// </summary>
     public AppliedTolerance AppliedTolerance { get; init; }
@@ -143,6 +143,6 @@ internal interface ISwept
 {
     ISwept Carrying(Func<ModelShape, ModelShape> carry);
 
-    /// <summary>The shape swept (for the assurance a call requires, decision 98601).</summary>
+    /// <summary>The shape swept (for the assurance a call requires, decision 3430).</summary>
     ModelShape Made { get; }
 }

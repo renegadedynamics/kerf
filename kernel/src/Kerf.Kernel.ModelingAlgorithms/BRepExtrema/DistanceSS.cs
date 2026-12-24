@@ -94,7 +94,7 @@ internal sealed class DistanceSS
     public double ProvedFloor => _provedFloor;
 
     /// <summary>
-    /// Kerf (decision 89553): the nearest foot that the classifier put on a face's boundary, whose distance isn't taken for the
+    /// Kerf (decision 3473): the nearest foot that the classifier put on a face's boundary, whose distance isn't taken for the
     /// face's (the boundary's own is its edges'); infinity where there was none.
     /// </summary>
     public double OnBoundary => _onBoundary;
@@ -152,14 +152,14 @@ internal sealed class DistanceSS
     // a point on a line 1e-7 past its first vertex, with the deflection 1e-7, lost its foot to the vertex's distance
     private static bool NoFurther(double d, double dstRef, double eps) => d < dstRef + eps;
 
-    // Kerf (decision 89553)
+    // Kerf (decision 3473)
     private void NoteBoundary(Containment side, double distance, bool undecided)
     {
         if (side == On)
         {
             _onBoundary = Math.Min(_onBoundary, distance);
 
-            // Kerf (decision 89555): on the boundary only as its side couldn't be told, so the face may be as near as the foot
+            // Kerf (decision 3474): on the boundary only as its side couldn't be told, so the face may be as near as the foot
             if (undecided)
             {
                 _unproven = Math.Min(_unproven, distance);

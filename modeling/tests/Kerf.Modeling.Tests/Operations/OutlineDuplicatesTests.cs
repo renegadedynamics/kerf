@@ -1,5 +1,5 @@
-// Lane SW3, lead A (decision 93803): FillOutline([circle, the same circle]) made a disc of twice the area, valid and silent. PRF's decision
-// 92204 fixed it; these pin its neighbours, each against its closed form, through FillOutline and FindRegions both: the
+// Lane SW3, lead A (decision 3649): FillOutline([circle, the same circle]) made a disc of twice the area, valid and silent. PRF's decision
+// 3562 fixed it; these pin its neighbours, each against its closed form, through FillOutline and FindRegions both: the
 // same circle reversed, a circle in two or three arcs with the whole circle, a square given twice (as edges, reversed,
 // as wires), a side split in two with the whole square, and two squares that only overlap (left out, never summed)
 using Kerf.Construction;

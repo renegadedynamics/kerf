@@ -1,7 +1,7 @@
 // A section that reaches the centre of a bend, and not past it, pinches the sweep to a point or a line on the bend's axis
 // (a horn torus on an arc): a valid solid, which native OCCT's MakePipe builds and Kerf refused as modeling.sweep-too-tight
 // (SolidCraft oracle case 50). It now builds, held to Pappus's theorems for its volume and area, its mesh closing on the same
-// volume; a section past the centre by more than the tolerance is still refused (kernel decision 92701).
+// volume; a section past the centre by more than the tolerance is still refused (kernel decision 3684).
 using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests;
@@ -192,7 +192,7 @@ public class SweepTouchTests
 
     // Within the tolerance (1e-7) of the centre, either side, is at it: the torus's tube wider than its radius by 5e-8 is a
     // horn torus to the tolerance; the diamond's corner past the axis by the tolerance itself (sweep-too-tight before
-    // decision 92701, then engine.null-object in the build), and its corner 1e-8 and 1e-7 inside it (engine.null-object)
+    // decision 3684, then engine.null-object in the build), and its corner 1e-8 and 1e-7 inside it (engine.null-object)
     [Theory]
     [InlineData("circle", -5e-8)]
     [InlineData("circle", 5e-8)]
@@ -213,11 +213,11 @@ public class SweepTouchTests
     // its diameter), not only its ends, which lie on the vertex. Cutting away the half beyond the plane x = 0 must give half
     // the volume or fail loudly: at 1e-6 the Boolean fails, saying the edges it lost (it threw "Intersecting wires" with the
     // vertex's tolerance at 1e-7); at 1e-5 and 1e-4, where the corner's path isn't collapsed, it gives half. Fitted to 1e-5
-    // (decision 93201) the micro-edge rule (BuildEdge, judged at the edge's tolerance, the fit) no longer collapses it: the path is
+    // (decision 3427) the micro-edge rule (BuildEdge, judged at the edge's tolerance, the fit) no longer collapses it: the path is
     // a real circle edge (radius 1e-5, length 6.3e-5), and the vertex lies on it and on both cones (measured: 2e-21 and 0
     // off), so its 1e-7 is honest; fitted to 1e-4 that path was collapsed and its vertex held 2.2e-5
     [Theory]
-    [InlineData(1e-6, 1e-7)]   // fitted by the sweep rule (part term, 3.6e-6 here; decision 97805) the path is no longer collapsed: 2.2e-6 at 1e-5
+    [InlineData(1e-6, 1e-7)]   // fitted by the sweep rule (part term, 3.6e-6 here; decision 3704) the path is no longer collapsed: 2.2e-6 at 1e-5
     [InlineData(1e-5, 1e-7)]
     [InlineData(1e-4, 1e-7)]
     public void A_closed_turn_of_a_corner_a_hair_from_the_axis_holds_its_path_and_cuts_in_half_or_says_not(double gap, double tolerance)

@@ -1,4 +1,4 @@
-// Decision 98202: the loft fold proof's normals' cones widen each control vector by a rigorous bound on its rounding;
+// Decision 3588: the loft fold proof's normals' cones widen each control vector by a rigorous bound on its rounding;
 // checked against exact rational arithmetic on the inputs a reasoned allowance misses (weights 2^-10 to 2^10, 1e6 from
 // the origin, degrees to 9).
 namespace Kerf.Modeling.Tests.Topology;
@@ -128,7 +128,7 @@ public class LoftFoldRoundingTests(Xunit.Abstractions.ITestOutputHelper output)
         }
     }
 
-    // Decision 98205: each pole's bound carried through Boehm's insertions (HCurve.InsertKnots with bounds) holds the
+    // Decision 3591: each pole's bound carried through Boehm's insertions (HCurve.InsertKnots with bounds) holds the
     // computed poles against exact rational insertion: knots 1e-10 apart, weights 1e-3 to 1e3, 1e4 from the origin, the
     // knots inserted to full multiplicity and some halfway
     [Theory]

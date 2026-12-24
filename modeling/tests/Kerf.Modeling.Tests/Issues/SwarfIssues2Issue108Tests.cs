@@ -6,7 +6,7 @@ using ShapeFactory = Kerf.Construction.ShapeFactory;
 
 namespace Kerf.Modeling.Tests.Issues;
 
-/// <summary>GitHub issue 108: a shell on part of a periodic surface (decisions 82901 and 82902).</summary>
+/// <summary>GitHub issue 108: a shell on part of a periodic surface (decisions 3656 and 3657).</summary>
 public class SwarfIssues2Issue108Tests
 {
     [Theory]

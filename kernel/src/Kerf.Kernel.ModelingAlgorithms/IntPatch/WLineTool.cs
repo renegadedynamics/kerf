@@ -204,7 +204,7 @@ internal static partial class WLineTool
         {
             if ((i & 0xFFF) == 0)
             {
-                Cancellation.ThrowIfRequested(); // Kerf: a long line stops when asked (decision 89402)
+                Cancellation.ThrowIfRequested(); // Kerf: a long line stops when asked (decision 3577)
             }
             wLine.Point(i).Parameters(out x1, out y1, out x2, out y2);
             pntOnF1 = pntOnF1.WithCoord(x1, y1);
@@ -247,7 +247,7 @@ internal static partial class WLineTool
         {
             if ((i & 0xFFF) == 0)
             {
-                Cancellation.ThrowIfRequested(); // Kerf: a long line stops when asked (decision 89402)
+                Cancellation.ThrowIfRequested(); // Kerf: a long line stops when asked (decision 3577)
             }
             wLine.Point(i).Parameters(out x1, out y1, out x2, out y2);
             pntOnF1 = pntOnF1.WithCoord(x1, y1);
@@ -415,7 +415,7 @@ internal static partial class WLineTool
         {
             if ((i & 0xFFF) == 0)
             {
-                Cancellation.ThrowIfRequested(); // Kerf: a long line stops when asked (decision 89402)
+                Cancellation.ThrowIfRequested(); // Kerf: a long line stops when asked (decision 3577)
             }
             bool isDeleteState = false;
 
@@ -597,7 +597,7 @@ internal static partial class WLineTool
         {
             if ((i & 0xFFF) == 0)
             {
-                Cancellation.ThrowIfRequested(); // Kerf: a long line stops when asked (decision 89402)
+                Cancellation.ThrowIfRequested(); // Kerf: a long line stops when asked (decision 3577)
             }
             int startIndex = i + 1;
             int endIndex = i + 5;

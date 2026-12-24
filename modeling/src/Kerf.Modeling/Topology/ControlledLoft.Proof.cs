@@ -47,7 +47,7 @@ internal static partial class ControlledLoft
         public Point3D? Unresolved;
         public double UnresolvedBound;
         public string UnresolvedWhy = "";
-        // Unresolved as the loft's work budget for its proofs ran out (decision 97503): refused, never refined
+        // Unresolved as the loft's work budget for its proofs ran out (decision 3696): refused, never refined
         public bool Spent;
         // Where pieces were left unresolved, for refinement (decision 3211): each column's end, loop and place in its
         // loop, and the piece's middle in the column's parameter; and whether every unresolved piece's bound was finite (so
@@ -94,7 +94,7 @@ internal static partial class ControlledLoft
     /// <summary>
     /// The places earlier builds of a loft left unresolved (decision 3211), each column's with how many builds left a
     /// place there (a span holding one is halved that many times), whether this build is the last try, and the loft's
-    /// work budget for its proofs (<see cref="ProofBudget"/>, decision 97503), shared by every try.
+    /// work budget for its proofs (<see cref="ProofBudget"/>, decision 3696), shared by every try.
     /// </summary>
     private sealed class ProofRefinement
     {
@@ -131,12 +131,12 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// The work a loft's proofs may do, all told (decision 97503): its Curvature ends' proofs and its fold and crossing
-    /// proofs (decision 95602), over the whole loft and every time it is built again (to settle a proof, evened or not,
+    /// The work a loft's proofs may do, all told (decision 3696): its Curvature ends' proofs and its fold and crossing
+    /// proofs (decision 3581), over the whole loft and every time it is built again (to settle a proof, evened or not,
     /// matched or not, and its weight hint's trial builds). Counted in units of work, not timed, so a loft builds or is
     /// refused alike on every machine, however busy: a Curvature proof's piece is <see cref="PieceWork"/> units and each
     /// pole of a face's cell it composes one more (<see cref="CellWork"/>); a fold proof's halving or piece is
-    /// <see cref="HalvingWork"/>. Set so that the suites' lofts take a small share of it (decision 97503 gives the most);
+    /// <see cref="HalvingWork"/>. Set so that the suites' lofts take a small share of it (decision 3696 gives the most);
     /// a loft past it is refused with <see cref="ModelingDiagnostics.LoftNotProved"/>, its values <c>work</c> and
     /// <c>work-limit</c>, naming the budget and <see cref="ModelLoftOptions.WorkLimitScale"/>, which raises it.
     /// </summary>
@@ -176,7 +176,7 @@ internal static partial class ControlledLoft
 
     // The units of work of one piece of a Curvature end's proof, of each pole of a face's cell composed over it (counted
     // where the cell is composed), and of each halving or piece of a fold proof: measured so that a unit is about a
-    // microsecond (decision 97503)
+    // microsecond (decision 3696)
     private const long PieceWork = 40;
     private const long CellWork = 1;
     private const long HalvingWork = 2;
@@ -207,11 +207,11 @@ internal static partial class ControlledLoft
         // A sphere's, cylinder's or torus's (major) radius; a torus's minor; a cone's half-angle's sine and cosine
         public double Radius, Minor, Sin, Cos;
         public PatchFace? Patch;
-        // Kerf (decision 98204): the constants as the proof uses them, Taylor models holding the exact values the face's doubles
+        // Kerf (decision 3590): the constants as the proof uses them, Taylor models holding the exact values the face's doubles
         // stand for. The axis is the unit A/|A| of the stored direction A (unit only to its rounding): each component
         // within |A_i|·2δ of the stored, δ bounding |1 − A·A| (|1 − 1/|A|| ≤ δ/(1 − δ), as |A| − 1 = (A·A − 1)/(|A| + 1));
         // −1/R and −1/r within an ulp's rounding (u relative); a cone's sin α and cos α from Math.Sin and Math.Cos, taken
-        // within 8 ulps (16u relative), as decision 97702 takes atan. Null axis where δ isn't under a half. Init-only: the
+        // within 8 ulps (16u relative), as decision 3585 takes atan. Null axis where δ isn't under a half. Init-only: the
         // object is shared by readers once made (ImmutabilityGuard), so Modelled makes a new one with them set
         public TaylorVector? AxisModel { get; private init; }
         public TaylorModel Curvature { get; private init; }
@@ -389,7 +389,7 @@ internal static partial class ControlledLoft
     {
         var basis = row.Basis;
         var p = basis.Degree;
-        // Kerf (decision 98204): half stepped up past both differences, so centre ± half covers [a, b] whatever the rounding of the
+        // Kerf (decision 3590): half stepped up past both differences, so centre ± half covers [a, b] whatever the rounding of the
         // centre (a point stays a point)
         var centre = (a + b) / 2;
         var half = a == b ? 0 : ProofRounding.Up(Math.Max(b - centre, centre - a));
@@ -612,7 +612,7 @@ internal static partial class ControlledLoft
         // The ranges are enclosures; what follows them is a few double operations (a square root, sums, products and a
         // quotient, each within u = 1.1e-16 of its exact value, so the lot within 10u). The factors (1 ∓ 1e-14), some 90u,
         // put the scale below and the bound above what exact arithmetic gives from the same ranges
-        // Kerf (decision 98203): and each operation's result stepped an ulp the side it must err (the factors kept as floors)
+        // Kerf (decision 3589): and each operation's result stepped an ulp the side it must err (the factors kept as floors)
         var principal = ProofRounding.Down(mean.LeastAbs() + ProofRounding.Down(Math.Sqrt(Math.Max(0, spread.Range().Lo))));
         var scale = Math.Max(1 / size, ProofRounding.Down(principal * (1 - 1e-14)));
         var (ta, xa) = (twist.MostAbs(), across.MostAbs());
@@ -787,7 +787,7 @@ internal static partial class ControlledLoft
     /// </summary>
     private static void ColumnsProved(Section section, ImmutableArray<Face> faces, Column[] columns, double v, FaceCache cache, EndProof proof)
     {
-        // Charged to the loft's budget (decision 97503), checked before each piece and each span's breaks
+        // Charged to the loft's budget (decision 3696), checked before each piece and each span's breaks
         var budget = cache.Refine?.Budget;
         var (pieces, poles, since) = (proof.Pieces, s_cellPoles, Stopwatch.GetTimestamp());
         try

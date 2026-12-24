@@ -153,8 +153,8 @@ public sealed record SweepOptions
 
     /// <summary>
     /// The 3D tolerance of the approximation: how far the swept surfaces may be from the true sweep; 1e-5 by default (Kerf,
-    /// decision 93201 (placeholder); OCCT's is 1e-4). Each swept face's tolerance is at least the error its fit reached
-    /// (decision 93202 (placeholder)).
+    /// decision 3427; OCCT's is 1e-4). Each swept face's tolerance is at least the error its fit reached
+    /// (decision 3428).
     /// </summary>
     public double Tolerance { get; init; } = 1e-5;
 
@@ -166,7 +166,7 @@ public sealed record SweepOptions
     public Angle? CornerAngle { get; init; }
 
     /// <summary>
-    /// Kerf (decision 83201): whether whole circles among several sections are turned about their own axes, so that each
+    /// Kerf (decision 3660): whether whole circles among several sections are turned about their own axes, so that each
     /// pairs with the next without a twist that would thin the sweep between them. True turns them, false pairs them as they
     /// are given, and null, the default, turns them and falls back to them as given where the sweep then fails. Paired as
     /// given, circles whose seams stand turned to each other swell or thin between them, by several per cent at worst, and
@@ -214,13 +214,13 @@ public sealed record SweepMeasure(double Reach, SweepBend Tightest, ImmutableArr
     public Angle? UpClearance { get; init; }
 
     /// <summary>
-    /// Kerf (decision 83202): what the sweep does between its sections and past the first and the last; null for one
+    /// Kerf (decision 3661): what the sweep does between its sections and past the first and the last; null for one
     /// section, or where the sections can't be laid along the spine (two at one place).
     /// </summary>
     public SweepThrough? Through { get; init; }
 
     /// <summary>
-    /// Kerf (decision 83204): for <see cref="SweepFrame.Auxiliary"/> matched by length, the sharpest place where the
+    /// Kerf (decision 3663): for <see cref="SweepFrame.Auxiliary"/> matched by length, the sharpest place where the
     /// auxiliary spine passes so near the spine that the sections turn over: by 90° or more within
     /// <see cref="Reach"/>, the auxiliary spine there nearer than half its furthest; null for none.
     /// </summary>
@@ -228,7 +228,7 @@ public sealed record SweepMeasure(double Reach, SweepBend Tightest, ImmutableArr
 }
 
 /// <summary>
-/// Kerf (decisions 83202, 83203): what a sweep through several sections does between them and past them, measured on the
+/// Kerf (decisions 3661, 3662): what a sweep through several sections does between them and past them, measured on the
 /// surface through the sections it carries, before it is built.
 /// </summary>
 /// <param name="Before">How far along the spine the sweep runs before its first section, from the spine's start; 0 round a
@@ -242,7 +242,7 @@ public sealed record SweepMeasure(double Reach, SweepBend Tightest, ImmutableArr
 public sealed record SweepThrough(double Before, double After, ImmutableArray<SweepSpan> Spans, Angle LargestLean, Point3D LeanPoint)
 {
     /// <summary>
-    /// Kerf (decision 83206): round a closed spine, the crease the sweep makes where the spine closes: the surface through the
+    /// Kerf (decision 3665): round a closed spine, the crease the sweep makes where the spine closes: the surface through the
     /// sections is smooth from the spine's start round to its end, not across the two. Null on an open spine.
     /// </summary>
     public SweepCrease? Crease { get; init; }
@@ -251,7 +251,7 @@ public sealed record SweepThrough(double Before, double After, ImmutableArray<Sw
     internal SweepCarried? Carried { get; init; }
 
     /// <summary>
-    /// Kerf (decision 83205): the wall between this sweep and <paramref name="other"/>, along the same spine in the same
+    /// Kerf (decision 3664): the wall between this sweep and <paramref name="other"/>, along the same spine in the same
     /// frame through as many sections: an outline and a hole in it, or two holes. A failure,
     /// <see cref="ConstructionDiagnostics.SweepFailed"/>, where the two can't be compared: open sections, sections that stand
     /// at other places, or that don't lie in one plane of the frame.
@@ -348,7 +348,7 @@ public sealed record SweepRailPass(Angle Turn, double Within, double Distance, d
 public sealed record SweepBend(double Ratio, double Radius, double Extent, int Edge, double Abscissa, Point3D Point, bool Proven)
 {
     /// <summary>
-    /// Kerf (decision 92701): the sections reach the centre of a bend to within <c>Precision.Confusion</c>, either side of
+    /// Kerf (decision 3684): the sections reach the centre of a bend to within <c>Precision.Confusion</c>, either side of
     /// it, and are proved not to pass it by more (<see cref="Ratio"/> then 1): the sweep pinches to a point or a line on the
     /// bend's axis, as a horn torus does, and is a valid solid, where past the centre it would fold.
     /// </summary>
@@ -409,7 +409,7 @@ public sealed record HelixOptions
 
     /// <summary>
     /// The 3D tolerance of the approximation: how far the helix's B-splines may be from the true helix; 1e-5 by default
-    /// (Kerf, decision 93201 (placeholder); OCCT's is 1e-4). Each edge's tolerance is the error the fit reached, as OCCT
+    /// (Kerf, decision 3427; OCCT's is 1e-4). Each edge's tolerance is the error the fit reached, as OCCT
     /// gives it.
     /// </summary>
     public double Tolerance { get; init; } = 1e-5;

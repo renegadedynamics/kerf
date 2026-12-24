@@ -686,7 +686,7 @@ public class BRepFill_OffsetWireTests
     [InlineData(global::Kerf.Geometry.JoinKind.Intersection)]
     public void A_parallel_with_a_side_left_out_or_a_gap_its_corners_tolerance_hides_is_not_whole(global::Kerf.Geometry.JoinKind theJoin)
     {
-        // Decision 83307. A whole parallel inside a dome, a line and a curve, lacks nothing
+        // Decision 3672. A whole parallel inside a dome, a line and a curve, lacks nothing
         Face aFace = new MakeFace(LineThenBezier(new Point3D(10, 8, 0), new Point3D(0, 8, 0), new Point3D(0, 0, 0)), true).Face();
         OffsetWire anOW = new(aFace, theJoin);
         anOW.Perform(0.5);

@@ -113,7 +113,7 @@ public class IntTools_EdgeIntersectorTests
         }
     }
 
-    // Decision 95301: a rational B-spline face with a knot inside each way is localised, and the pairs its poles' hull
+    // Decision 3433: a rational B-spline face with a knot inside each way is localised, and the pairs its poles' hull
     // proves apart are dropped. The twelve edges of a box through it meet it where they meet the face's two halves split at
     // the U knot (each half has two U knots, so isn't localised: the exact intersection answers there)
     [Fact]
@@ -186,7 +186,7 @@ public class IntTools_EdgeIntersectorTests
         Assert.True(aMet >= 6, $"{aMet} meetings");
     }
 
-    // Decision 95301, review 1: on knots that aren't clamped the Bezier converter's patches start at the parameter bounds'
+    // Decision 3433, review 1: on knots that aren't clamped the Bezier converter's patches start at the parameter bounds'
     // first knot, not the first knot. A cell taken by its index was another cell's patch: lines through such faces at
     // known points were missed (39 of 39 on the shifted one) or the patch index was out of range. Each layout here:
     // clamped at one end only, uniform and unclamped both ways, mixed multiplicities, unclamped one way and clamped the

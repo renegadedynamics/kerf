@@ -7,7 +7,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Decision 89402: the integration of one face hears a cancellation at every point along the face's boundary
+/// Decision 3577: the integration of one face hears a cancellation at every point along the face's boundary
 /// (<c>MeasurementGauss.ComputeWith</c>). One face of the rig's ring was integrated for seconds, deaf. The work is counted
 /// in evaluations of the face's surface, not timed: nothing else under the integration reads the token.
 /// </summary>

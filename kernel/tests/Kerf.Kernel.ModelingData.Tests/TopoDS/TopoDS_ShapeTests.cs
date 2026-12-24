@@ -206,7 +206,7 @@ public class TopoDS_ShapeTests
         // tools/gen-topods-subtypes.cs copies TopoDS_Shape's members into the subtypes: each has them all, but for the
         // casts only Shape has (TryAs, As); the vertex's, edge's, wire's and face's own data come beside them (unit 10L1).
         // Reversed (unit 10Q), Moved, Located, Oriented and WithComplementedOrientation (decision 3042) return the subtype, as do
-        // the forms of Moved and Located that leave a mirror in the placement (decision 82904)
+        // the forms of Moved and Located that leave a mirror in the placement (decision 3659)
         string[] aTyped = ["public Shape Reversed", "public Shape Moved", "public Shape Located", "public Shape Oriented",
                            "public Shape WithComplementedOrientation", "internal Shape MovedAsPlacement", "internal Shape LocatedAsPlacement"];
         string[] aShapeMembers = [.. Members(typeof(Shape)).Where(m => !m.Contains(" TryAs(") && !m.Contains(" As("))];

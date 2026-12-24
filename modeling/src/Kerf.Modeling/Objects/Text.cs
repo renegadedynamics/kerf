@@ -32,7 +32,7 @@ public class Text : BaseSketchObject
     /// <c>font.missing-glyph</c> naming the characters, <c>font.text-empty</c>, <c>kerf.invalid-input</c> for a size that isn't
     /// positive, <c>font.malformed</c> or <c>font.limit-exceeded</c> for a font file that can't be read, <c>kerf.invalid-result</c>
     /// carrying the text where a glyph's face isn't valid, or <see cref="ModelingDiagnostics.TextFailed"/>, also where there is no
-    /// file at <see cref="ModelTextOptions.FontPath"/> (decision 83511); a font replaced by
+    /// file at <see cref="ModelTextOptions.FontPath"/> (decision 3683); a font replaced by
     /// Liberation Sans is a success with the warning <c>font.substituted</c>. A text carried by a failure (one whose face
     /// isn't valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Text&gt;</c> holds only a Text, so
     /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
@@ -169,7 +169,7 @@ public class Text : BaseSketchObject
         if (fontPath is not null)
         {
             if (!File.Exists(fontPath))
-                // What is on the disk isn't misuse: a failure, which Make gives as its result (decision 83511)
+                // What is on the disk isn't misuse: a failure, which Make gives as its result (decision 3683)
                 throw Failures.Expected(ModelingDiagnostics.TextFailed, $"There is no font file at {fontPath}.", [],
                                         new FileNotFoundException($"No font file at {fontPath}", fontPath));
             IReadOnlyList<Kerf.Fonts.Font> fonts;

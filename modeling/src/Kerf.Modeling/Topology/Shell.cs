@@ -115,7 +115,7 @@ public static partial class ShellExtensions
     /// <summary>
     /// Faces sewn into a sheet within <paramref name="tolerance"/>, the sheet invariant checked, and the sewing recorded after
     /// the records of whatever booleans made the faces. A sheet of the 2D fillets and chamfers and of <c>CutSheet</c> has only
-    /// planar and cylindrical faces; <see cref="Operations.Sew"/>'s, <paramref name="anySurface"/>, any (decision 94504). A
+    /// planar and cylindrical faces; <see cref="Operations.Sew"/>'s, <paramref name="anySurface"/>, any (decision 3614). A
     /// gap closed past the edges' own tolerances is a warning (<see cref="Sewing.Sew"/>).
     /// </summary>
     internal static Shell SewnSheet(List<Face> faces, List<ModelHistory> records, double? tolerance = null, bool anySurface = false, bool state = false)

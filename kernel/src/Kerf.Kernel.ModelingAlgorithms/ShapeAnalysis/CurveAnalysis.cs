@@ -752,7 +752,7 @@ internal sealed class CurveAnalysis
     /// the data doesn't tell (a curve that ends where it starts, or two curves one along the other).
     /// </summary>
     /// <remarks>
-    /// Kerf (decision 83701). A face lies on the left of its boundary, seen along the boundary in the surface's
+    /// Kerf (decision 3639). A face lies on the left of its boundary, seen along the boundary in the surface's
     /// parameters. Both uses of a seam bound the one face, which runs from one pcurve to the other: the Forward use is
     /// the pcurve that has the other on its left. That holds whichever way the seam runs, in U, in V or aslant, and
     /// whichever of its uses the loop comes to first. Unlike <see cref="SelectForwardSeam"/> (OCCT's), which tests a

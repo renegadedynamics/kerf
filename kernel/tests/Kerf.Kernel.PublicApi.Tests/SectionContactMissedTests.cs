@@ -407,7 +407,7 @@ public partial class SectionContactMissedTests
     // only well beyond the reach, and cross the other way, at the contact itself: still refused (a first rule, clearing
     // the section by the whole radius walked, silenced it). That is with the fillet fitted to OCCT's 1e-4 and stating that
     // fit's error alone (it is now refused for the piece missing, below); fitted to
-    // Kerf's 1e-5 (decision 93201, placeholder) the section finds that curve, and the section is made (below)
+    // Kerf's 1e-5 (decision 3427) the section finds that curve, and the section is made (below)
     private static (Shape Part, Shape Turned, Point3D Middle) FilletedAndTurned(double approximation)
     {
         Shape box = Solid.Box(10, 10, 10).Value.Shape;
@@ -434,7 +434,7 @@ public partial class SectionContactMissedTests
 
         Result<ShapeWithHistory<Shape>> made = BooleanOperations.Section([part], [turned]);
 
-        // Refused: its fillet stating its fit's error plus the 1e-4 its sections were solved to (decision 93202, placeholder),
+        // Refused: its fillet stating its fit's error plus the 1e-4 its sections were solved to (decision 3428),
         // the section's ends inside the faces are found first, before the missed contact was
         Assert.False(made.IsSuccess);
         Assert.Equal(DiagnosticCode.InvalidResult, made.Error!.Code);

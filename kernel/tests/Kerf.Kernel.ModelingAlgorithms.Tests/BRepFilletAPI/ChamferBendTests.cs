@@ -79,7 +79,7 @@ public class ChamferBendTests
     {
         // ChFi3d is still asked, as at a fillet's limit, and fails; within the tolerance either way is the radius (decision 2523).
         // There the arc's inset is a point whatever TightCorners says, so the corner collapsed is built in place of the failure
-        // (lane SC2, decision 90701): the cones' apexes on the top face, the volume by Pappus at d = R (SolidCore's 9522 at 5).
+        // (lane SC2, decision 3596): the cones' apexes on the top face, the volume by Pappus at d = R (SolidCore's 9522 at 5).
         // It was refused, "brings its edge on a face beside these 8 edges to a point ... can't be built yet"
         foreach (double d in new[] { R - 1e-7, R, R + 1e-9 })
         {

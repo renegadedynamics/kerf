@@ -1,4 +1,4 @@
-# The members of Kerf.Modeling whose results carry no assurance a step stated (decision 99302): "unstated" (nothing stated,
+# The members of Kerf.Modeling whose results carry no assurance a step stated (decision 3492): "unstated" (nothing stated,
 # ShapeAssurance.Unstated), "states-no-figures" (Unverified: the step states no figures), or "unjudged" (the sweep
 # couldn't call it with its stand-ins, or every call failed: a new member it can't judge fails until listed). It only
 # shrinks; the work list of the figures still to state. AssuranceCoverageTests checks it; KERF_COVERAGE_WRITE=file writes what a run found.

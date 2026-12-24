@@ -1,7 +1,7 @@
-// The rounding allowance of measured figures (decision 98701): calibrated here against the rounding of distances between
+// The rounding allowance of measured figures (decision 3515): calibrated here against the rounding of distances between
 // two representations of one curve that are the same curve in exact arithmetic (a curve and its degree-raised copy; a
 // curve and the iso line of a ruled surface through it, and that surface degree-raised), which a dense measure would read
-// as a deviation: every such distance is rounding alone. The allowance must cover twice the largest found (decision 98701:
+// as a deviation: every such distance is rounding alone. The allowance must cover twice the largest found (decision 3515:
 // the figure stands above both the truth and another measure's rounding), at degrees 2 to 9, rational weights 1e-3 to 1e3,
 // near the origin and 1e6 from it.
 using Kerf.Geometry;

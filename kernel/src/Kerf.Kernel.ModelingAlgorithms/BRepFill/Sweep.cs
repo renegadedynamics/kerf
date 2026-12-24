@@ -52,7 +52,7 @@ internal sealed class Sweep
     private double _tolAngular;
 
     /// <summary>
-    /// Kerf (decision 93201, placeholder): the tolerance the location law's joins are judged continuous (G0) with: where the
+    /// Kerf (decision 3427): the tolerance the location law's joins are judged continuous (G0) with: where the
     /// path's laws meet, and whether a closed path closes. OCCT judges them with the fit tolerance <c>Tol3d</c>, compared
     /// with how far the sections' rotations differ there (a measure without a unit), so tightening the fit from OCCT's 1e-4
     /// also turned joins it had always taken as continuous (a turn of 0.001°, 1.7e-5 rad) into corners to trim, which the
@@ -261,7 +261,7 @@ internal sealed class Sweep
             tolreached = Max(tolreached, d2);
         }
         tolreached = Math.Sqrt(tolreached);
-        // Kerf (lane KMU): 45 even points miss a peak between them; the every-span measure (decision 97001, with 98103's
+        // Kerf (lane KMU): 45 even points miss a peak between them; the every-span measure (decision 3633, with 3629's
         // margin) is what is held to the tolerance, and is stated where twice the points' figure, OCCT's allowance for
         // such a miss, doesn't reach it
         double measured = SameParameterDeviation.Of(c3d, new CurveAdaptor2D(pcurv, c3d.FirstParameter(), c3d.LastParameter()), s,
@@ -437,7 +437,7 @@ internal sealed class Sweep
 
         double tol = Math.Sqrt(maxSqDist);
         // Kerf (lane KMU): 24 even points miss a peak between them (bug23706_3's pipe: an edge stated 0.079 lying 0.23
-        // from its face); the every-span measure is the figure where it finds more (decision 97001, 98103's margin)
+        // from its face); the every-span measure is the figure where it finds more (decision 3633, 3629's margin)
         double measured = 0.0;
         for (int j = 0; j < 2; j++)
         {
@@ -1164,7 +1164,7 @@ internal sealed class Sweep
     // Objet : Find edges of the face supported by the same Curve.
     //=======================================================================
     /// <summary>
-    /// Kerf (decision 93202, placeholder): a swept face holds, as its tolerance, at least the error its surface's fit
+    /// Kerf (decision 3428): a swept face holds, as its tolerance, at least the error its surface's fit
     /// reached against the sweep's law (<c>GeomFill_Sweep::ErrorOnSurface</c>), and its edges and their vertices at least
     /// that too, so that no face claims to be closer to the true sweep than it is. OCCT gives the face
     /// <c>Precision::Confusion</c> and only the vertices the error, so a helix tube fitted to 1e-4 stated 1e-7 on a face
@@ -1406,7 +1406,7 @@ internal sealed class Sweep
 
     //=================================================================================================
 
-    /// <summary>Kerf (decision 92701): a section's corner within a hair of the sweep's axis whose collapsed path the
+    /// <summary>Kerf (decision 3684): a section's corner within a hair of the sweep's axis whose collapsed path the
     /// sweep's tolerance can't hold.</summary>
     internal sealed class CornerNearAxisException(string message) : Exception(message);
 
@@ -1446,7 +1446,7 @@ internal sealed class Sweep
         bool collapsed = false;
         if (!sing && vf.IsSame(vl) && Tool.Degenerated(E))
         {
-            // Kerf (decision 92701): an edge already made degenerate by the face before (a section's corner within a hair
+            // Kerf (decision 3684): an edge already made degenerate by the face before (a section's corner within a hair
             // of the sweep's axis, its path an arc collapsed to the vertex by the micro-edge rule, BuildEdge) stays a point
             // here, its vertex's tolerance grown below to hold this face's iso; OCCT read its missing curve and failed
             // (Standard_NullObject)
@@ -1542,7 +1542,7 @@ internal sealed class Sweep
 
         if (collapsed)
         {
-            // Kerf (decision 92701, review 2): the vertex holds the whole iso, not only its ends (round a closed bend the iso
+            // Kerf (decision 3684, review 2): the vertex holds the whole iso, not only its ends (round a closed bend the iso
             // is a circle about the axis, its ends on the vertex): its furthest point of 16 along it, a circle's diameter
             // among them, with the chords' sag (under the arc's length over 16 squared, times its curvature: nothing at
             // these sizes) covered by a tenth more. Held to the sweep's own tolerance, Tol, past which the corner can't
@@ -2771,7 +2771,7 @@ internal sealed class Sweep
                               exchUV[isec, ipath],
                               uReverse[isec, ipath],
                               ref face);
-                    // Kerf (decision 93202, placeholder): the face states the error its fit reached
+                    // Kerf (decision 3428): the face states the error its fit reached
                     StateFitError(face, tabErr[isec, ipath]);
                     _faces.SetValue(isec, iPath, face);
                 }
@@ -3423,7 +3423,7 @@ internal sealed class Sweep
         trim.AddVEdges(_vEdges!, index);
         trim.Perform();
 
-        // Kerf (decision 93201): the miter is the bisecting plane only between two straight legs sweeping one section
+        // Kerf (decision 3427): the miter is the bisecting plane only between two straight legs sweeping one section
         // without turning it along a leg (as a discrete trihedron may) or about the path at the corner (as Frenet's may on
         // lines): only then is the second leg's section the first's turned about T1 x T2, and the prisms meet in that plane
         bool miterIsPlanar = theTransition == TransitionStyle.Right && !isTangent && _sec.IsConstant
@@ -3599,7 +3599,7 @@ internal sealed class Sweep
     }
 
     /// <summary>
-    /// Kerf (decision 93201, placeholder): a miter edge between two straight legs sweeping one section states at least its
+    /// Kerf (decision 3427): a miter edge between two straight legs sweeping one section states at least its
     /// distance from the bisecting plane it belongs on (where a leg is curved, or the section changes, the true miter
     /// isn't that plane, and nothing is measured). The trimming intersects the two legs' faces, which meet at the turn's
     /// angle; at a turn of about 1e-4 rad the intersection's round-off (some 3e-11) is magnified by 1/angle, leaving the edge up to 2.5e-7 off the plane while
@@ -3625,7 +3625,7 @@ internal sealed class Sweep
     }
 
     // Whether a leg's face is an exact surface (a plane, cylinder, cone, sphere or torus). Between approximated faces the
-    // miter edge lies off the plane by about their fit's error, which they state (decision 93202): not measured there
+    // miter edge lies off the plane by about their fit's error, which they state (decision 3428): not measured there
     private static bool IsExactFace(in Shape face)
     {
         if (face.IsDefault)
@@ -3728,7 +3728,7 @@ internal sealed class Sweep
                 {
                     return extrap;
                 }
-                // Kerf (decision 93201, placeholder): only a closing join that is a hole (as NbHoles judges it, at the
+                // Kerf (decision 3427): only a closing join that is a hole (as NbHoles judges it, at the
                 // join tolerance) is a corner, trimmed by PerformCorner(1); a continuous one is sewn without trimming, so
                 // OCCT's extension there was left overlapping: a valid-looking closed sweep invalid and too large by the
                 // section's area times twice the extension (a closed path turning 1e-6 rad where it closes)
@@ -3783,7 +3783,7 @@ internal sealed class Sweep
             //  modified by NIZHNY-MKK  Fri Oct 31 18:57:51 2003
             double coef = 2.0;
             r *= coef;
-            // Kerf (decision 93201, placeholder): the margin at the joins' tolerance, not the fit's. A turn just above it is a
+            // Kerf (decision 3427): the margin at the joins' tolerance, not the fit's. A turn just above it is a
             // corner, and over a margin of 100 times the 1e-5 fit its legs' faces part by only about 1e-7, too little for
             // the trimming to cut them ("Not connected" where OCCT's 1e-4 mitered it).
             extrap = Max(Math.Abs(zmin), Math.Abs(zmax)) + 100 * JoinTolerance;

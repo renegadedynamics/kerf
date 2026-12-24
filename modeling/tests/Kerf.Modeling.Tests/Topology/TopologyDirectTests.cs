@@ -233,10 +233,10 @@ public class TopologyDirectTests
         Assert.Equal(StepWriteOptions.FixedTimestamp, step.Timestamp);
         Assert.False(step.CleanDuplicates);
 
-        // The distance by the export rule: 0.01 mm up to 1 m across, 1e-5 of the diagonal beyond (decision 97808)
+        // The distance by the export rule: 0.01 mm up to 1 m across, 1e-5 of the diagonal beyond (decision 3707)
         Assert.Equal(0.01, ExportTolerances.Deflection(new Box(100, 100, 100)));
         StlWriteOptions stl = ExportTolerances.Stl;
-        Assert.Null(stl.LinearDeflection);   // the export rule's, by the shape's size (decision 97808)
+        Assert.Null(stl.LinearDeflection);   // the export rule's, by the shape's size (decision 3707)
         Assert.Equal(0.1, stl.AngularDeflection?.Radians);
         Assert.Equal("Kerf.Modeling", stl.Producer);
         Assert.False(stl.Ascii);
@@ -244,12 +244,12 @@ public class TopologyDirectTests
         GltfWriteOptions gltf = ExportTolerances.Gltf;
         Assert.Equal(LengthUnit.Millimeter, gltf.Unit);
         Assert.False(gltf.Binary);
-        Assert.Null(gltf.LinearDeflection);   // the export rule's, by the shape's size (decision 97808)
+        Assert.Null(gltf.LinearDeflection);   // the export rule's, by the shape's size (decision 3707)
         Assert.Equal(0.1, gltf.AngularDeflection?.Radians);
 
         ThreeMfWriteOptions threeMf = ExportTolerances.ThreeMf;
         Assert.Equal(LengthUnit.Millimeter, threeMf.Unit);
-        Assert.Null(threeMf.LinearDeflection);   // the export rule's, by the shape's size (decision 97808)
+        Assert.Null(threeMf.LinearDeflection);   // the export rule's, by the shape's size (decision 3707)
         Assert.Equal(0.1, threeMf.AngularDeflection?.Radians);
 
         ReadLimits limits = ReadLimits.Default;

@@ -116,7 +116,7 @@ public class ExtremaCurveOracleTests(ITestOutputHelper output)
     [Fact]
     public void ExtPC()
     {
-        // A periodic spline's range that leaves its first period is searched as OCCT does here (decision 83101)
+        // A periodic spline's range that leaves its first period is searched as OCCT does here (decision 3569)
         using IDisposable aNativeRanges = global::Kerf.Engine.Extrema.KnotsOfRange.NativeScope();
         var anOracle = new Oracle(output);
         int aExtrema = 0;
@@ -198,7 +198,7 @@ public class ExtremaCurveOracleTests(ITestOutputHelper output)
     [Fact]
     public void GeomAPI_ProjectPointOnCurve()
     {
-        // A periodic spline's range that leaves its first period is searched as OCCT does here (decision 83101)
+        // A periodic spline's range that leaves its first period is searched as OCCT does here (decision 3569)
         using IDisposable aNativeRanges = global::Kerf.Engine.Extrema.KnotsOfRange.NativeScope();
         var anOracle = new Oracle(output, 20261029);
         int aPoints = 0;
@@ -263,7 +263,7 @@ public class ExtremaCurveOracleTests(ITestOutputHelper output)
     [Fact]
     public void Geom2dAPI_ProjectPointOnCurve()
     {
-        // A periodic spline's range that leaves its first period is searched as OCCT does here (decision 83101)
+        // A periodic spline's range that leaves its first period is searched as OCCT does here (decision 3569)
         using IDisposable aNativeRanges = global::Kerf.Engine.Extrema.KnotsOfRange.NativeScope();
         var anOracle = new Oracle(output, 20261030);
         int aPoints = 0;

@@ -30,7 +30,7 @@ public static class PlacementExtensions
 
         /// <summary>
         /// True if the origins are at most <paramref name="linearTolerance"/> apart (null, the default, for
-        /// <c>Point3D.IsNear</c>'s reach: 1e-5, or 1e-9 of the largest coordinate past 10 m, decision 97807) and the placements turn each of the X, Y and Z directions to within
+        /// <c>Point3D.IsNear</c>'s reach: 1e-5, or 1e-9 of the largest coordinate past 10 m, decision 3706) and the placements turn each of the X, Y and Z directions to within
         /// <paramref name="angularTolerance"/> of each other (null, the default, for
         /// <see cref="Constants.NearAngularTolerance"/>, 1e-5 radians), as <c>Point3D.IsNear</c> and
         /// <c>Direction3D.IsNear</c>: a mirrored placement isn't near its unmirrored twin. A scale, which a placement may

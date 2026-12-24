@@ -1,4 +1,4 @@
-// Kerf: tests of distances to faces and edges with a crease inside them (decision 83601).
+// Kerf: tests of distances to faces and edges with a crease inside them (decision 3454).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Construction;

@@ -12,7 +12,7 @@ using V = Kerf.Construction.FaceFoldProof.V;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.Construction;
 
 /// <summary>
-/// Decision 98201: the fold proof's rounding (<see cref="FaceFoldProof"/>) bounded rigorously, checked against exact
+/// Decision 3587: the fold proof's rounding (<see cref="FaceFoldProof"/>) bounded rigorously, checked against exact
 /// rational arithmetic on the inputs a reasoned allowance misses: weights 2⁻¹⁰ to 2¹⁰, 1e6 from the origin, degrees to 9,
 /// chains of cuts; the converter's patches with knots 1e-9 apart and weights 1e-3 to 1e3; and a rectangle whose bound
 /// lies within Segment's tolerance of a knot.
@@ -302,7 +302,7 @@ public class FoldProofRoundingTests(ITestOutputHelper output)
 
     // The converter's patches (Segment and InsertUKnot, as the proof cuts the surface) are within their bound of the exact
     // patches, found by exact knot insertion (Boehm) in homogeneous rationals: knots 1e-9 apart, weights 1e-3 to 1e3, 1e4
-    // out (decision 97701's adversarial case for the classifier's converter, here for the fold proof's)
+    // out (decision 3584's adversarial case for the classifier's converter, here for the fold proof's)
     [Theory]
     [InlineData(3, false, 21, false)]
     [InlineData(3, true, 22, false)]

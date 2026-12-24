@@ -1,6 +1,6 @@
 // GitHub issues 114 to 118: sweeps that came out wrong, or not as their sections, with nothing said. A sweep through
 // several sections keeps their holes, pairs circles without a twist, and says where it strays between its sections and runs
-// on past them; a sweep along a rail says where the rail leans its section or turns it over (kernel decisions 83201 to 83205).
+// on past them; a sweep along a rail says where the rail leans its section or turns it over (kernel decisions 3660 to 3664).
 using Kerf.Construction;
 using static Kerf.Modeling.Operations;
 
@@ -95,7 +95,7 @@ public class SweepIssuesTests
         Assert.Equal(750 * Math.PI, swept.Value.Shape.Volume, 1e-4);
     }
 
-    // Review 2, H2: turned circles whose sweep then fails are swept as they were given, as before 83201
+    // Review 2, H2: turned circles whose sweep then fails are swept as they were given, as before 3660
     [Theory]
     [InlineData(0.0)]
     [InlineData(0.02)]
@@ -635,7 +635,7 @@ public class SweepIssuesTests
     private static Result<Swept<Part>> Along(IShape1D rail, Sketch? section = null, IShape1D? path = null) =>
         Sweep(section ?? new Rectangle(10, 6), path ?? Straight, new ModelSweepOptions { Frame = ModelSweepFrame.Rail(rail), Corners = SweepCorners.Mitered });
 
-    // A section drawn facing a rail that starts ahead leans at the start alone, which is said by itself (decision 83502)
+    // A section drawn facing a rail that starts ahead leans at the start alone, which is said by itself (decision 3675)
     [Theory]
     [InlineData(3, 30, 16.6992, 1)]
     [InlineData(0, 15, 10, 2)]

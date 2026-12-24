@@ -9,7 +9,7 @@ using Kerf.Topology;
 
 namespace Kerf.Engine.Construction.Filling;
 
-/// <summary>Kerf (decision 83201): circles turned about their own axes so that a sweep's sections pair without a twist.</summary>
+/// <summary>Kerf (decision 3660): circles turned about their own axes so that a sweep's sections pair without a twist.</summary>
 internal sealed partial class CompatibleWires
 {
     // A section that is one whole circle, in one arc or several

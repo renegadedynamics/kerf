@@ -469,7 +469,7 @@ internal static class ChFi3d
         return curve1 is null || curve2 is null ? null : (curve1, curve2, first1, last1, first2, last2);
     }
 
-    // The internal continuity breaks of a pcurve and its supporting surface, inside the range. Kerf (decision 83402): every
+    // The internal continuity breaks of a pcurve and its supporting surface, inside the range. Kerf (decision 3508): every
     // knot of the one and crossing of the other's knot lines, not the breaks of CN alone: a spline smooth enough at its
     // knots is called CN whole, and a bend between two of its samples passed for tangent
     private static void AppendContinuityIntervals(Curve2D pcurve, Surface surface, double first, double last, List<double> parameters)

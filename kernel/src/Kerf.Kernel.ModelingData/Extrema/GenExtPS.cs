@@ -880,7 +880,7 @@ internal class GenExtPS
         _done = true;
     }
 
-    // Kerf (decision 94801): OCCT refines each sampled minimum with math_FunctionSetRoot, which looks for a zero of the
+    // Kerf (decision 3479): OCCT refines each sampled minimum with math_FunctionSetRoot, which looks for a zero of the
     // distance's gradient: from a sample near a minimum on the parameters' boundary (where the gradient needn't be zero) it
     // can climb to a saddle or another critical point, or stop at the boundary short of the minimum, and that point is kept
     // as the extremum even when it is further than the sample it started from. A caller taking the nearest extremum as the
@@ -906,7 +906,7 @@ internal class GenExtPS
             }
         }
 
-        // Kerf (decision 97401): no extremum at a finite distance (a surface damaged out of doubles, a pole at 1e300, puts
+        // Kerf (decision 3690): no extremum at a finite distance (a surface damaged out of doubles, a pole at 1e300, puts
         // every one at an infinite or NaN distance): nothing to measure a sample against, so nothing is added
         if (best == 0)
         {
@@ -971,17 +971,17 @@ internal class GenExtPS
         }
     }
 
-    // For the tests: while set on this thread, the extrema are OCCT's alone, as before decision 94801
+    // For the tests: while set on this thread, the extrema are OCCT's alone, as before decision 3479
     [ThreadStatic]
     internal static bool t_asOcct;
 
-    // The extrema the last Perform added after OCCT's, last in the list (decision 94801)
+    // The extrema the last Perform added after OCCT's, last in the list (decision 3479)
     internal int AddedThisPerform { get; private set; }
 
-    // For the tests: on this projector, the extrema added by RecoverNearest (decision 94801)
+    // For the tests: on this projector, the extrema added by RecoverNearest (decision 3479)
     internal int RecoveredFeet { get; private set; }
 
-    // Kerf (decision 94801): a local minimum of the distance from p over the parameters' box, from (u, v), by projected
+    // Kerf (decision 3479): a local minimum of the distance from p over the parameters' box, from (u, v), by projected
     // Gauss-Newton steps on |S(u, v) - p|^2: a parameter at a bound that the gradient pushes out of the box is held there,
     // the step is solved for the others, and halved until it lowers the distance. Each step lowers it, so it can't reach a
     // point further than where it starts; it stops when a step is within the tolerances or none lowers it
@@ -1030,7 +1030,7 @@ internal class GenExtPS
                 break;
             }
 
-            // A step a damaged surface's derivatives (infinite or NaN) make no number of: stop where it is (decision 97401)
+            // A step a damaged surface's derivatives (infinite or NaN) make no number of: stop where it is (decision 3690)
             if (!double.IsFinite(du) || !double.IsFinite(dv))
             {
                 break;
@@ -1072,7 +1072,7 @@ internal class GenExtPS
         return (u, v);
     }
 
-    // Kerf (decision 94801): where the distance squared's Hessian at (u, v) (the second derivatives of |S - p|^2) has a
+    // Kerf (decision 3479): where the distance squared's Hessian at (u, v) (the second derivatives of |S - p|^2) has a
     // negative eigenvalue, a point along its eigenvector, either way, within the range, where the distance is lower; null
     // where the Hessian has none or no such point is found (the step halved from a tenth of the range)
     internal static (double U, double V)? OffSaddle(SurfaceAdaptorBase s, in Point3D p, double u, double v, double uMin,
@@ -1279,7 +1279,7 @@ internal class GenExtPS
 
             if (_flag == ExtFlag_MIN || _flag == ExtFlag_MINMAX)
             {
-                // Kerf (decision 94801): from the grid's nearest node, where it is nearer than every extremum found; after OCCT's
+                // Kerf (decision 3479): from the grid's nearest node, where it is nearer than every extremum found; after OCCT's
                 // extrema, which keep their order
                 ReadOnlySpan<POnSurfParams> nodes = _points.AsSpan();
                 int row = _myvsample + 2, nearest = row + 1;
@@ -1336,7 +1336,7 @@ internal class GenExtPS
                 FindSolution(p, aParams);
             }
 
-            // Kerf (decision 94801): from the sample the search started from, where it is nearer than what the search
+            // Kerf (decision 3479): from the sample the search started from, where it is nearer than what the search
             // found; after OCCT's extrema, which keep their order
             if (minSeed is { } seed)
             {

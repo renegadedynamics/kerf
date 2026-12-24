@@ -552,7 +552,7 @@ internal static partial class ControlledLoft
     /// section by arc length from the rail's crossing, joined section to section, where the rail's reach ends.
     /// </summary>
     /// <remarks>
-    /// To a point from one section (decision 83301) there is no pair to join: the stop is given by <paramref name="alone"/>.
+    /// To a point from one section (decision 3666) there is no pair to join: the stop is given by <paramref name="alone"/>.
     /// </remarks>
     private static List<(LoftConnector Connector, Point3D First)> HalfwayStops(List<RailPath> rails, int count, bool closed, Func<int, bool> isTip, int first,
         List<Section> sections, LoftPairing pairing, out Point3D? alone)

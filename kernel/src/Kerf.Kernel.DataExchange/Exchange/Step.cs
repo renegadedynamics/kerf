@@ -40,7 +40,7 @@ public static class Step
     /// units the data declares, which its root's <see cref="ModelNode.FileUnits"/> names. A model may come with warnings:
     /// <see cref="ExchangeDiagnostics.EntitySkipped"/> for entities left out, <see cref="ExchangeDiagnostics.InvalidFace"/> for faces the read's check found
     /// invalid, <see cref="ExchangeDiagnostics.SolidNotClosed"/> for solids read back with a shell that isn't closed (held as
-    /// open shells, decision 96802), <see cref="ExchangeDiagnostics.UnitMissing"/> for data declaring no length unit, <see cref="ExchangeDiagnostics.UnitUnnamed"/> for one without a
+    /// open shells, decision 3644), <see cref="ExchangeDiagnostics.UnitMissing"/> for data declaring no length unit, <see cref="ExchangeDiagnostics.UnitUnnamed"/> for one without a
     /// name and <see cref="ExchangeDiagnostics.UnitsMixed"/> for several. A model read holds at least one face, edge or vertex: one that gives
     /// some parts and leaves others out is a success with those warnings.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
@@ -290,7 +290,7 @@ public static class Step
         return said.Any(d => d is not null) ? Result.Success([.. said.OfType<Diagnostic>()]) : Result.Success();
     }
 
-    // The warning for the pieces of the shapes the translation wrote nothing for (decision 83501), or null for none
+    // The warning for the pieces of the shapes the translation wrote nothing for (decision 3674), or null for none
     private static Diagnostic? Unwritten(List<Shape> pieces)
     {
         if (pieces.Count == 0)
@@ -800,10 +800,10 @@ public static class Step
     }
 
     /// <summary>
-    /// Kerf (decision 98102): the model with the tolerances of its edges checked (<see cref="StatedTolerances"/>): each
+    /// Kerf (decision 3628): the model with the tolerances of its edges checked (<see cref="StatedTolerances"/>): each
     /// edge flagged SameParameter measured once, those found understated raised within <paramref name="limit"/>, and the
     /// warnings saying so (<see cref="ExchangeDiagnostics.ToleranceRaised"/>, <see cref="ExchangeDiagnostics.ToleranceUnderstated"/>).
-    /// The model itself where nothing is raised. Kerf (decision 98104): with the warnings of edges left not SameParameter
+    /// The model itself where nothing is raised. Kerf (decision 3630): with the warnings of edges left not SameParameter
     /// (<see cref="ExchangeDiagnostics.CurveOffEdge"/>) and of edges with no curve on a face (<see
     /// cref="ExchangeDiagnostics.CurveOnFaceMissing"/>), <paramref name="heal"/> saying whether the healing ran.
     /// </summary>
@@ -857,7 +857,7 @@ public static class Step
                + (parts.Count > 8 ? FormattableString.Invariant($"; and {parts.Count - 8} more parts") : "");
     }
 
-    // Kerf (decision 98104): the warning for edges bounding faces left not SameParameter, with the furthest measured at
+    // Kerf (decision 3630): the warning for edges bounding faces left not SameParameter, with the furthest measured at
     // the same parameter; null where there are none
     internal static Diagnostic? CurveOffEdgeWarning(List<StatedTolerances.Raise> edges, int faces, bool heal)
     {
@@ -873,7 +873,7 @@ public static class Step
         string furthest = isMeasured
             ? FormattableString.Invariant($"the furthest, edge {worst.Index} of {worst.Part}, stating {worst.Stated:G3} mm, has a curve on a face {worst.Measured:G4} mm from its 3D curve at the same parameter")
             : FormattableString.Invariant($"edge {worst.Index} of {worst.Part} couldn't be measured: {Unmeasured(worst)}");
-        // Kerf (decision 99801): an edge that couldn't be measured wasn't left for straying, and isn't said to have been
+        // Kerf (decision 3496): an edge that couldn't be measured wasn't left for straying, and isn't said to have been
         bool anyUnmeasured = edges.Exists(e => !double.IsFinite(e.Measured)), allUnmeasured = edges.TrueForAll(e => !double.IsFinite(e.Measured));
         string why = !heal ? "the read's healing is off (Heal), which fits them"
             : allUnmeasured ? "the healing left them so: it states no tolerance for a curve it can't measure"
@@ -885,12 +885,12 @@ public static class Step
         return isMeasured ? warning.WithValue("largest", worst.Measured) : warning;
     }
 
-    // Why an edge couldn't be measured (decision 99801): the bound of the measure's work, or a point of its curves
+    // Why an edge couldn't be measured (decision 3496): the bound of the measure's work, or a point of its curves
     private static string Unmeasured(StatedTolerances.Raise edge)
         => edge.PastBound ? "a curve of it on a face crosses more knot lines of the surface, or has more kinks, than are measured"
                           : "a point of its curves couldn't be evaluated";
 
-    // Kerf (decision 98104): the warning for edges with no curve on a face they bound that isn't a plane; null where there
+    // Kerf (decision 3630): the warning for edges with no curve on a face they bound that isn't a plane; null where there
     // are none
     private static Diagnostic? CurveMissingWarning(List<StatedTolerances.Raise> edges, int faces, bool heal)
     {
@@ -941,7 +941,7 @@ public static class Step
     }
 
     /// <summary>
-    /// Kerf (decision 96802): the warning for solids of the data the read left as shells that aren't closed, or as
+    /// Kerf (decision 3644): the warning for solids of the data the read left as shells that aren't closed, or as
     /// solids whose shell isn't closed (<see cref="ExchangeDiagnostics.SolidNotClosed"/>): how many, and the STEP
     /// identifiers of the entities they were read from, the first eight. Null where there are none.
     /// </summary>
@@ -1090,7 +1090,7 @@ public static class Step
             // A read that gives no shape fails, saying why, with the warnings of what was left out: an empty success looks to
             // a caller like a valid model of nothing (the owner's ruling of 7 December 2026, decision 3001)
             bool empty = read is null || !HoldsShape(read);
-            // Kerf (decision 98102): the tolerances the file and the healing state checked against the curves' measured
+            // Kerf (decision 3628): the tolerances the file and the healing state checked against the curves' measured
             // distance, the understated raised within the read's largest
             Diagnostic?[] tolerances = [];
             if (!empty && !StatedTolerances.IsOff)

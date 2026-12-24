@@ -9,7 +9,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Offsets of shapes whose placement holds a reflection, which only data makes since decision 82904 (the public
+/// Offsets of shapes whose placement holds a reflection, which only data makes since decision 3659 (the public
 /// <c>Moved</c> and <c>Located</c> put it in the geometry): mirrored first, or refused where that would part a face from its
 /// neighbours (decision 2817).
 /// </summary>

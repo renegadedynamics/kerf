@@ -1,10 +1,10 @@
-// Kerf: rigorous bounds on the rounding of the proofs' own arithmetic (decision 97701; not a port of an OCCT file).
+// Kerf: rigorous bounds on the rounding of the proofs' own arithmetic (decision 3584; not a port of an OCCT file).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 namespace Kerf.Engine.Numerics;
 
 /// <summary>
-/// The rounding of IEEE double arithmetic, bounded rigorously for Kerf's proofs (decision 97701), with no change of the
+/// The rounding of IEEE double arithmetic, bounded rigorously for Kerf's proofs (decision 3584), with no change of the
 /// rounding mode (.NET has none): standard forward error bounds, γ_n = n·u / (1 − n·u) for a chain of n operations with u
 /// the unit roundoff 2⁻⁵³ (Higham, <i>Accuracy and Stability of Numerical Algorithms</i>, §3.1), and every bound itself
 /// computed upward, by one ulp after each of its own operations (<see cref="Up(double)"/>), so the bound is never below
@@ -182,7 +182,7 @@ internal static class ProofRounding
 
 /// <summary>
 /// A closed interval of reals held in doubles, every operation's ends rounded outward by an ulp so it always holds the
-/// exact result's range (decision 97701): Kerf's proofs' interval arithmetic.
+/// exact result's range (decision 3584): Kerf's proofs' interval arithmetic.
 /// </summary>
 internal readonly record struct Enclosure(double Low, double High)
 {
@@ -227,7 +227,7 @@ internal readonly record struct Enclosure(double Low, double High)
                              Math.BitIncrement(Math.Max(Math.Max(p1, p2), Math.Max(p3, p4))));
     }
 
-    /// <summary>The quotient, outward; the whole line where <paramref name="y"/> may hold 0 (decision 98301).</summary>
+    /// <summary>The quotient, outward; the whole line where <paramref name="y"/> may hold 0 (decision 3434).</summary>
     public static Enclosure operator /(Enclosure x, Enclosure y)
     {
         if (!y.ExcludesZero)

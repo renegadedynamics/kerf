@@ -1,4 +1,4 @@
-// FillOutline drops an edge that lies on the loop without a word, so "lies on" is decided exactly (decision 92206): the
+// FillOutline drops an edge that lies on the loop without a word, so "lies on" is decided exactly (decision 3564): the
 // same line, circle or ellipse, or the same spline definition (or the same curve object), with its range covered. Sampling
 // (nine points, then 65 and a search) was beaten twice: a circle on a closed spline's nodes, then a spike 0.1 wide on a
 // top otherwise straight. A duplicate defined another way is now said to be left out, with a word on why

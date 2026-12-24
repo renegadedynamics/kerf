@@ -40,7 +40,7 @@ internal static partial class ControlledLoft
                                                                 IReadOnlyList<Shape> given, Point3D? startTip = null, Point3D? endTip = null, bool surface = false,
                                                                 bool straight = false)
     {
-        // Each loop without corners as one face round (decisions 94601, 94602); where the solid or sheet so made fails, the
+        // Each loop without corners as one face round (decisions 3511, 3512); where the solid or sheet so made fails, the
         // loft is made again as decision 2712 cut it, which is the same shape, so nothing is lost but the joins (said for
         // whoever traces the loft); a failure there is the loft's, as before
         Exception? failed = null;
@@ -67,7 +67,7 @@ internal static partial class ControlledLoft
             }
         }
         var split = AssembleKinds(loops, v, closed, banded, given, startTip, endTip, surface, straight, join: false);
-        // Said, so the face count is explained (decision 94603)
+        // Said, so the face count is explained (decision 3513)
         if (failed is not null)
             WarningLog.Raise(Diagnostic.Info(ModelingDiagnostics.LoftFacesSplit, string.Create(CultureInfo.InvariantCulture,
                 $"The loft's sides are one face between each two joined points, not one face round each loop without corners: joined, they didn't make a valid {(surface ? "sheet" : "solid")} ({failed.Message})."))
@@ -75,7 +75,7 @@ internal static partial class ControlledLoft
         return split;
     }
 
-    // For tests: told why a loft's joined faces (decision 94601) were given up
+    // For tests: told why a loft's joined faces (decision 3511) were given up
     internal static Action<Exception>? JoinFellBack { get; set; }
 
     private static (Shape Made, ModelHistory? Record, LoftLateralFaces[] Sides) AssembleKinds(List<Loop> loops, double[] v, bool closed, bool banded,
@@ -146,15 +146,15 @@ internal static partial class ControlledLoft
         Curve2D Along(double at) => new LineCurve2D(new Point2D(at, 0), new Direction2D(0, 1));
 
         var faces = new List<Face>();
-        // Each loop without corners joined into one face round (decision 94601), on its exact surfaces where its sections
-        // are circles on one axis (decision 94602); null where it keeps a face per column
+        // Each loop without corners joined into one face round (decision 3511), on its exact surfaces where its sections
+        // are circles on one axis (decision 3512); null where it keeps a face per column
         var joins = new JoinedLoop?[loops.Count];
         for (int l = 0; l < loops.Count; l++)
         {
             if (!join)
                 continue;
             joins[l] = JoinOf(loops[l], open, out var why);
-            // A loop without corners left split says why, so its face count is explained (decision 94603); while joined
+            // A loop without corners left split says why, so its face count is explained (decision 3513); while joined
             // B-spline faces are held back (below), such a loop is split as in 0.12.0, and needs no word
             if (why is not null && BSplineJoinsOn.Value)
                 WarningLog.Raise(Diagnostic.Info(ModelingDiagnostics.LoftFacesSplit, string.Create(CultureInfo.InvariantCulture,
@@ -170,7 +170,7 @@ internal static partial class ControlledLoft
                         reach = Math.Max(reach, Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z))));
                     joined.Exact = ExactOff.Value ? null : ExactOf(loops[l], joined, bands, rows, s => TipAt(s) is null, first, EdgeTolerance / 10 + 1e-12 * reach);
                 }
-        // A loop joined into one B-spline face (not on an exact surface) stays split for now (decision 94603): the kernel's
+        // A loop joined into one B-spline face (not on an exact surface) stays split for now (decision 3513): the kernel's
         // shell can't yet open some such faces (Hollow with an opening, "Intersecting wires", where the faces cut shell),
         // and the joined loft mustn't lose what the split one does; its face count is 0.12.0's, so nothing is said. The exact
         // faces shell as the cut ones did
@@ -569,8 +569,8 @@ internal static partial class ControlledLoft
                     yield return edges[n];
             }
         }
-        // A joined loop's faces (decision 94601): one face for each band, round the loop, its surface the joined one (or
-        // its band's exact surface, decision 94602); one edge for each row, closed at the seam's vertex, the section's curve
+        // A joined loop's faces (decision 3511): one face for each band, round the loop, its surface the joined one (or
+        // its band's exact surface, decision 3512); one edge for each row, closed at the seam's vertex, the section's curve
         // round it (its circle, on an exact surface); one seam edge for each band, carried on its face's surface twice, at
         // u = 0 and at u's end; the faces' edges in the same arrays as a loop of one column's
         (List<Face>[,] Lateral, Edge[,] RowEdges, Vertex[,] Vertices, List<Edge>[,] BreakEdges) JoinedLateral(Loop loop, JoinedLoop joined)
@@ -580,11 +580,11 @@ internal static partial class ControlledLoft
                 {
                     return JoinedFaces(loop, joined, joined.Exact);
                 }
-                // (while joined B-spline faces are held back, decision 94603, the whole loft is made again split instead)
+                // (while joined B-spline faces are held back, decision 3513, the whole loft is made again split instead)
                 catch (Exception e) when (e is not OutOfMemoryException and not OperationCanceledException && BSplineJoinsOn.Value)
                 {
                     // Not silent: why the exact surfaces were given up (the shape is the same, within the plain faces' tolerance)
-                    System.Diagnostics.Trace.TraceInformation($"Loft: a loop's exact surfaces (decision 94602) couldn't be built ({e.GetType().Name}: {e.Message}); its face is the joined B-spline.");
+                    System.Diagnostics.Trace.TraceInformation($"Loft: a loop's exact surfaces (decision 3512) couldn't be built ({e.GetType().Name}: {e.Message}); its face is the joined B-spline.");
                     joined.Exact = null;
                 }
             return JoinedFaces(loop, joined, null);
@@ -742,7 +742,7 @@ internal static partial class ControlledLoft
         {
             var (sections, columns, count) = (loop.Sections, loop.Columns, loop.Columns.Length);
             var (lateral, rowEdges, vertices, breakEdges) = made[l];
-            // A joined loop (decision 94601): its band's face generated by every section edge it passes through; its seam's
+            // A joined loop (decision 3511): its band's face generated by every section edge it passes through; its seam's
             // edge by the seam's vertex on each section (or the edge the seam lies in); each section's edges modified into its
             // row's one edge, and its vertex at the seam into the row's vertex. Its other vertices end inside the row's edge
             if (joins[l] is not null)

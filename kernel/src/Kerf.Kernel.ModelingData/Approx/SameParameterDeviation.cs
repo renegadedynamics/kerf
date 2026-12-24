@@ -7,19 +7,19 @@ using Kerf.Geometry;
 namespace Kerf.Engine.Approximation;
 
 /// <summary>
-/// Kerf (decision 97001): how far a curve on a surface runs from a 3D curve at the same parameter, the distance
+/// Kerf (decision 3633): how far a curve on a surface runs from a 3D curve at the same parameter, the distance
 /// |C(t) - S(c(t))| that an edge's tolerance states, measured over the whole range: sampled on every knot span of the 3D
 /// curve and of the curve on the surface (several points a span, the knots themselves included), at every point where
 /// the curve on the surface crosses one of the surface's knot lines between two samples, and with every local peak
 /// refined by golden section. Sampled, so the largest found, not a proved bound; but kinks of either curve's parameter
 /// (at their knots) and of the surface (at its knot lines) are sampled where they are, which even sampling misses.
-/// Decision 99801: that measure is kept whole as a base pass, and a supplement adds to it (each piece between crossings
+/// Decision 3496: that measure is kept whole as a base pass, and a supplement adds to it (each piece between crossings
 /// of the surface's knot lines sampled by its own width, the lines past a periodic surface's seam, a hair beside each
 /// kink, each peak refined past samples that say nothing): the figure is the largest either finds, so never under the
 /// base pass's. The supplement's work is bounded: past the bound the measure refuses (the infinite distance).
-/// Decision 99803: a narrow piece whose largest distance is proved within what is found already (bounded from points
+/// Decision 3498: a narrow piece whose largest distance is proved within what is found already (bounded from points
 /// read from its spans' poles, or found on its polynomial) isn't sampled; everything else is, as before, so the figure isn't
-/// under decision 99801's but for the rounding of the points and of their parameters. Still the largest found and no proved bound of the whole edge, except that an edge
+/// under decision 3496's but for the rounding of the points and of their parameters. Still the largest found and no proved bound of the whole edge, except that an edge
 /// with more than a few pieces that may each hold its largest distance is stated by those pieces' bound where that
 /// stands no more than 1e-10 over what is found.
 /// </summary>
@@ -54,7 +54,7 @@ internal static class SameParameterDeviation
                             double first, double last)
         => Of(curve, onSurface, surface, first, last, out _);
 
-    /// <summary>The margin a measure is stated with where it is the figure (decision 98103: a measure isn't a bound).</summary>
+    /// <summary>The margin a measure is stated with where it is the figure (decision 3629: a measure isn't a bound).</summary>
     public const double Margin = 1.001;
 
     /// <summary>
@@ -105,7 +105,7 @@ internal static class SameParameterDeviation
 
     /// <summary>As <see cref="Of(CurveAdaptorBase, Curve2DAdaptorBase, SurfaceAdaptorBase, double, double, out double)"/>,
     /// with why a distance is infinite: <paramref name="pastBound"/> where the curve on the surface crosses more knot
-    /// lines than are measured (the bound of work, decision 99801), false where a point couldn't be evaluated.</summary>
+    /// lines than are measured (the bound of work, decision 3496), false where a point couldn't be evaluated.</summary>
     public static double Of(CurveAdaptorBase curve, Curve2DAdaptorBase onSurface, SurfaceAdaptorBase surface,
                             double first, double last, out double at, out bool pastBound)
     {
@@ -149,7 +149,7 @@ internal static class SameParameterDeviation
         KnotLines vLines = SurfaceBreaks(surface, false, KnotSpans.EveryKnot);
         var run = new Run(curve, onSurface, surface);
 
-        // Kerf (decision 99801): the measure is in two parts, and its figure the largest value either meets. The base
+        // Kerf (decision 3496): the measure is in two parts, and its figure the largest value either meets. The base
         // pass, here, is the measure as it stood before the decision, kept sample for sample and bracket for bracket: the
         // grid (perSpan points on every knot span), the crossings of the surface's own knot lines found between two grid
         // samples (BaseCrossings), and every peak of that list refined between its two neighbors in it. What it finds is
@@ -228,7 +228,7 @@ internal static class SameParameterDeviation
             }
         }
 
-        // Kerf (decision 99801): the supplement, more parameters and never fewer. The range is cut into pieces at every knot
+        // Kerf (decision 3496): the supplement, more parameters and never fewer. The range is cut into pieces at every knot
         // of either curve and at every crossing of a knot line of the surface (the lines of a periodic surface recurring
         // past its seam, which the base pass doesn't look for): on a piece the distance is one smooth function. A knot span
         // of the curves has perSpan points by its own width already. A piece with a crossing at an end is given the same:
@@ -252,7 +252,7 @@ internal static class SameParameterDeviation
         List<double>? extra = null;
         if (cells is not null || crossed.Count > 0 || kinks.Count > 0)
         {
-            // The work is bounded, and loudly (decision 99801): the pieces are counted before any is cut (from the cells
+            // The work is bounded, and loudly (decision 3496): the pieces are counted before any is cut (from the cells
             // of the grid's samples, no bisection), and where sampling them all would take more than MaxSamples samples
             // nothing is thinned: the measure refuses, as where a point can't be evaluated
             double pieces = crossed.Count;
@@ -382,7 +382,7 @@ internal static class SameParameterDeviation
                 // the crossing between the two, whose own samples are held back until the piece after it is known
                 bool provedBefore = false;
                 int pending = -1;
-                // The proved pieces in a row (decision 99803), each with the crossing at its end, and how far into the row
+                // The proved pieces in a row (decision 3498), each with the crossing at its end, and how far into the row
                 // from an end the bracket of a peak outside it may reach: two of the refinement's hairs, the widest of
                 // this span's and its neighbors'
                 run.Row.Clear();
@@ -487,7 +487,7 @@ internal static class SameParameterDeviation
                             past++;
                         }
                     }
-                    // Kerf (decision 99803): a narrow piece isn't sampled by its width where its largest distance is proved
+                    // Kerf (decision 3498): a narrow piece isn't sampled by its width where its largest distance is proved
                     // another way: bounded from three or five of its points within what is found already, or, the
                     // distance being a polynomial of known degree on it, found on that polynomial from the degree's count
                     // of points. No sample of the piece passes either
@@ -839,13 +839,13 @@ internal static class SameParameterDeviation
     [ThreadStatic]
     private static WorkDone t_last;
 
-    // The pieces of an edge that are sampled as before decision 99803 although proved, each one that may hold the largest
+    // The pieces of an edge that are sampled as before decision 3498 although proved, each one that may hold the largest
     // distance of all: past them such a piece is stated by its bound
     private const int NearPieces = 4;
 
     // How far the bound of such a piece may stand over the largest distance found and the one sure on it and still be
     // stated: a thousandth of Precision.Confusion, under which no tolerance is held. (The bound's excess is some 5e-14 of
-    // the coordinates: past coordinates of a few thousand such pieces are sampled, as before decision 99803)
+    // the coordinates: past coordinates of a few thousand such pieces are sampled, as before decision 3498)
     private const double NegligibleExcess = 1.0e-10;
 
     // The merged samples' lists of the last measure on this thread, where no longer than this
@@ -883,7 +883,7 @@ internal static class SameParameterDeviation
     private const int MaxSamples = 1 << 20;
     private const long MaxWork = 1L << 24;
 
-    // Kerf (decision 99803): the distance on a piece as a polynomial. Where the 3D curve and the curve on the surface are
+    // Kerf (decision 3498): the distance on a piece as a polynomial. Where the 3D curve and the curve on the surface are
     // polynomial splines (a line, a Bézier or B-spline curve, not rational) and the surface a polynomial one (a plane, a
     // Bézier or B-spline surface, not rational), every knot of the three among the breaks and lines the pieces are cut at,
     // the difference C(t) - S(c(t)) on a piece is a vector polynomial in t of degree at most
@@ -897,7 +897,7 @@ internal static class SameParameterDeviation
     // at most that and the rounding of its points, which no sample of the piece and no refinement in it can pass by more.
     // One more point, off the Chebyshev ones, is evaluated and held against the polynomial: a piece that isn't the
     // polynomial it should be (an adaptor that says less than it does) is sampled as before
-    // Kerf (decision 99803): a piece's largest distance bounded from three of its points, or five. Where each curve is one
+    // Kerf (decision 3498): a piece's largest distance bounded from three of its points, or five. Where each curve is one
     // polynomial on the piece (a line, or one span of a Bezier or B-spline curve that isn't rational) and the curve on the
     // surface stays in one span each way of a polynomial surface there (a plane, or a Bezier or B-spline surface that
     // isn't rational), the vector from the surface's point to the curve's is three times differentiable on the piece, and
@@ -2402,7 +2402,7 @@ internal static class SameParameterDeviation
     // A crossing the base pass found: the grid step it lies in, and the pair of parameters either side of the line
     private readonly record struct Crossing(int Step, double Low, double High);
 
-    // Kerf (decision 99801): the sample a peak at i is refined towards on one side: the next one, past any twin of i, a
+    // Kerf (decision 3496): the sample a peak at i is refined towards on one side: the next one, past any twin of i, a
     // sample within a few rounding steps of it (a knot line's crossing is placed as a pair of samples bisected to
     // 1e-15 of t, either side of the line). A peak whose neighbor is its twin was refined only between the two, a bracket
     // of no width on that side, and a smooth top just past the twin was missed (bug33261: a top 0.0018 before a crossing,
@@ -2475,7 +2475,7 @@ internal static class SameParameterDeviation
 
         public long Work;
 
-        // The proved pieces in a row (decision 99803)
+        // The proved pieces in a row (decision 3498)
         public readonly List<(double Start, double Width, int After, bool Sampled)> Row = [];
 
         public void Tick()
@@ -2486,7 +2486,7 @@ internal static class SameParameterDeviation
             }
         }
 
-        // The work done (decision 99801): distances evaluated (a point of each curve and of the surface), points of the
+        // The work done (decision 3496): distances evaluated (a point of each curve and of the surface), points of the
         // curve on the surface alone (the searches for crossings), and steps of arithmetic on a piece's polynomial
         public long Distances, Locations, Arithmetic, Locals, Pieces, Proved, Refused;
 
@@ -2573,7 +2573,7 @@ internal static class SameParameterDeviation
 
         // The base pass's: the points between two samples where the curve on the surface crosses the surface's knot lines
         // (the first crossing found by bisection, then the next from there; a curve that crosses a line and back between
-        // two samples is missed), each sampled either side of its line, as the measure did before decision 99801; and
+        // two samples is missed), each sampled either side of its line, as the measure did before decision 3496; and
         // noted in found. False where the passes ran out before the last crossing
         public bool BaseCrossings(double[]? uKnots, double[]? vKnots, double from, (int U, int V) fromCell, double to, (int U, int V) toCell,
                                   int step, List<double> ts, List<double> ds, List<Crossing> found)
@@ -2645,7 +2645,7 @@ internal static class SameParameterDeviation
             while (fromCell != toCell && passes-- > 0)
             {
                 Tick();
-                // Kerf (decision 99803): where the curve on the surface is a straight line, the parameter at which it
+                // Kerf (decision 3498): where the curve on the surface is a straight line, the parameter at which it
                 // leaves its cell is known but for rounding, and so is which way each middle of the bisection falls that
                 // lies further from it than the rounding: those middles aren't evaluated. The bisection is the same,
                 // middle for middle, and ends at the same pair, which is evaluated to make sure
@@ -2905,7 +2905,7 @@ internal static class SameParameterDeviation
         }
     }
 
-    // The surface's knot lines in one direction, sorted. Kerf (decision 99801): on a periodic surface they recur every
+    // The surface's knot lines in one direction, sorted. Kerf (decision 3496): on a periodic surface they recur every
     // period, the first of them its seam, so a curve on the surface running past the seam crosses the lines beyond it too.
     // Inside is the lines strictly inside the surface's own range and no seam, as the base pass takes them (null for none)
     private readonly struct KnotLines(double[] lines, double[]? inside, double origin, double period)
@@ -2989,7 +2989,7 @@ internal static class SameParameterDeviation
         }
     }
 
-    // Kerf (decision 99801): the knots inside (first, last) where the curve isn't C1, the places the distance may kink
+    // Kerf (decision 3496): the knots inside (first, last) where the curve isn't C1, the places the distance may kink
     private static void AddKinks(HashSet<double> kinks, CurveAdaptorBase curve, double first, double last)
     {
         var found = new List<double>();
@@ -3036,7 +3036,7 @@ internal static class SameParameterDeviation
     }
 
     // The 3D curve's knots inside (first, last): every knot of a B-spline, however smooth the curve is there (decision
-    // 83401: its intervals of continuity CN are one interval at degree 5 and up with simple knots), or the breaks of a
+    // 3507: its intervals of continuity CN are one interval at degree 5 and up with simple knots), or the breaks of a
     // curve built on one
     private static void AddBreaks(List<double> breaks, CurveAdaptorBase curve, double first, double last)
     {
@@ -3094,7 +3094,7 @@ internal static class SameParameterDeviation
 
     // The surface's interior knot lines in one direction (where it is less smooth than the continuity given, or every one), and the seam
     // of a periodic one, taken as such a line whatever its smoothness (the intervals say nothing of it); none where it
-    // has none, or can't say. The lines inside are read as the measure read them before decision 99801, on their own
+    // has none, or can't say. The lines inside are read as the measure read them before decision 3496, on their own
     private static KnotLines SurfaceBreaks(SurfaceAdaptorBase surface, bool alongU, Continuity continuity)
     {
         double[]? inside = null;

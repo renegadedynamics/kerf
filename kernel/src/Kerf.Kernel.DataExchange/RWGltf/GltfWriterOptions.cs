@@ -40,7 +40,7 @@ internal sealed record GltfWriterOptions
     public ToolParameters? MeshParameters { get; init; }
 
     /// <summary>
-    /// The products' faces that enclose nothing, given a material drawn from both sides (Kerf, decision 83305), in the
+    /// The products' faces that enclose nothing, given a material drawn from both sides (Kerf, decision 3670), in the
     /// products' coordinates; null to give none one.
     /// </summary>
     public HashSet<Kerf.Topology.Shape>? OpenFaces { get; init; }

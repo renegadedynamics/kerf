@@ -68,7 +68,7 @@ internal class IntConicQuad
 
         l.Direction.Coord(out lx, out ly, out lz);
 
-        // Kerf (decision 97901): the polynomial is made in a system at the point of the line nearest the quadric's anchor (a
+        // Kerf (decision 3600): the polynomial is made in a system at the point of the line nearest the quadric's anchor (a
         // sphere's centre, the nearest point of an axis), with the quadric's coefficients made there from its surface: in the
         // global system the constant term is the difference of numbers of the size of the squared distance from the origin,
         // and 1e6 from it a line met a sphere of radius 10 1e-4 off. The line's parameter is counted from its own origin still
@@ -78,7 +78,7 @@ internal class IntConicQuad
         double shift = new Vector3D(lineOrigin, anchor).Dot(along);
         Point3D frameOrigin = lineOrigin.Translated(along * shift);
         // A line by a cone's apex is worked out locally, from the cone placed at its apex, near the origin too (the review of
-        // 97901): there it meets the cone in a double root, or two very near, which an error in the constant term moves by
+        // 3600): there it meets the cone in a double root, or two very near, which an error in the constant term moves by
         // its square root. The global coefficients' (512 from the origin) put the root 1.07e-5 before the apex's vertex, and
         // the cone placed at its circle of reference (its constant term 16 − 32 + 16 for radius 4 and height 6) 7.5e-8:
         // either way a point 8.3e-4 from the side by the apex read IN at tolerance 1e-3, where ON is right. "By" is within
@@ -122,7 +122,7 @@ internal class IntConicQuad
             {
                 _nbpts = linQuadPol.SolutionCount;
                 // In the local system, the roots in OCCT's order: its solver gives the root of larger magnitude first, of
-                // the line's own parameter, which the local one is shifted from (the review of 97901: a line against a
+                // the line's own parameter, which the local one is shifted from (the review of 3600: a line against a
                 // cone, now always local, gave its two crossings the other way round from native OCCT)
                 bool swap = shift != 0 && _nbpts == 2
                             && Math.Abs(linQuadPol.Value(2) + shift) > Math.Abs(linQuadPol.Value(1) + shift);

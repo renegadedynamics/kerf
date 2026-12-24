@@ -11,7 +11,7 @@ using Sheet = Kerf.Engine.Intersection.EdgeFace.FreeformBand.Sheet;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.Measurement;
 
 /// <summary>
-/// Decision 93701 (the reviewer's repro of decision 92801's limit): the one-sheet proof needs the chord between two equally
+/// Decision 3528 (the reviewer's repro of decision 3583's limit): the one-sheet proof needs the chord between two equally
 /// near feet to lie over the sheet, but a notch in a face's natural (untrimmed) boundary leaves no surface under it, so a
 /// crossing next to the notch came back a <c>Touch</c>, unflagged. Where the near cells reach a natural edge, neither a seam
 /// nor a pole, its image must now be shown convex towards the sheet: each case is answered with its one crossing, or refused.
@@ -97,7 +97,7 @@ public class NaturalEdgeNotchTests
     [InlineData(0.1, 0.7)]
     public void A_segment_crossing_a_flat_face_within_T_of_a_straight_or_convex_natural_edge_is_answered(double bulge, double inside)
     {
-        // Decision 93701 keeps these answered: the edge's image is convex towards the sheet, so the one-sheet proof stands
+        // Decision 3528 keeps these answered: the edge's image is convex towards the sheet, so the one-sheet proof stands
         Face face = EdgePatch(bulge);
         double y = ((1 + bulge) * 2 * T) - (inside * T);
         var start = new Point3D(T - (0.3 * T), y, -T);
@@ -148,7 +148,7 @@ public class NaturalEdgeNotchTests
         // The concave edge is the top one only: the bottom is straight
         Assert.True(Band(EdgeSurface(-0.1)).SheetedOver(0.3, 0.7, 0, 0.2));
         // A convex bulge: the edge's own control polygon lies outside its tangents, so the poles' hull can't show it
-        // (decision 93701's known limit); the walk halves on
+        // (decision 3528's known limit); the walk halves on
         Assert.False(Band(EdgeSurface(0.1)).SheetedOver(0.3, 0.7, 0.8, 1));
     }
 

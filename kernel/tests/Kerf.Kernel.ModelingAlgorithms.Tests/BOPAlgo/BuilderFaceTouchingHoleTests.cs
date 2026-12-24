@@ -12,7 +12,7 @@ using static Kerf.Topology.Orientation;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// A hole that touches the boundary of the face it lies in (lane RH1; decision 89403). BOPAlgo_BuilderFace decides whether
+/// A hole that touches the boundary of the face it lies in (lane RH1; decision 3578). BOPAlgo_BuilderFace decides whether
 /// a hole belongs to a face from the middle of the hole's first edge, and took "on the boundary" for "not inside": a hole
 /// tangent to the face's outer wire at exactly that point was left out, and the face was built without it, over the
 /// hole's own disc (two squares side by side, a circle of radius 2 in one tangent to the side they share: areas of 212.57

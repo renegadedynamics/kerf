@@ -109,7 +109,7 @@ internal sealed class PoleBounds
     /// <summary>
     /// Kerf (decision 2719): bounds for an edge's curve over its parameters, placed as the edge is: U and UU its speed's
     /// and its acceleration's, the others nothing; null where the curve isn't a B-spline or a Bézier. A periodic B-spline
-    /// is bounded as its copy made non-periodic, which is the same curve over a period: the edge's own (decision 83102).
+    /// is bounded as its copy made non-periodic, which is the same curve over a period: the edge's own (decision 3570).
     /// </summary>
     public static PoleBounds? OfCurve(in Edge edge)
     {
@@ -222,7 +222,7 @@ internal sealed class PoleBounds
         }
     }
 
-    // Kerf (decision 83102): a periodic B-spline whose range [first, last] leaves its own period, as its copy that starts at
+    // Kerf (decision 3570): a periodic B-spline whose range [first, last] leaves its own period, as its copy that starts at
     // first: its poles then bound the whole range. Outside them there was no bound (or the end patches carried on)
     private static Curve3D Over(Curve3D curve, double first, double last)
     {
@@ -253,7 +253,7 @@ internal sealed class PoleBounds
     };
 
     /// <summary>
-    /// Kerf (decision 83601): where the surface (or the curve) is only continuous, in its own parameters; null where it's
+    /// Kerf (decision 3454): where the surface (or the curve) is only continuous, in its own parameters; null where it's
     /// nowhere so. The second derivatives' bounds don't hold across one.
     /// </summary>
     public Creases? Creases => _kind switch

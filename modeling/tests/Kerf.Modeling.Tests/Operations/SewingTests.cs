@@ -1,4 +1,4 @@
-// Sewing (lane SEW of 0.13.0, decisions 94501 to 94505): Enclose's tolerance and its openings, the warning for a gap closed
+// Sewing (lane SEW of 0.13.0, decisions 3611 to 3615): Enclose's tolerance and its openings, the warning for a gap closed
 // past the faces' own tolerances, Sew of any faces, Openings and TangentChain. Every volume, gap and length is checked
 // against a closed form worked out here.
 using Kerf.Construction;
@@ -71,7 +71,7 @@ public class SewingTests(ITestOutputHelper output)
         var only = Assert.Single(found);
         Assert.Equal(4, only.Edges.Length);
         Assert.Equal(10, only.Gap!.Value.Value, 1e-9);
-        // Every knot span, every peak refined, uncapped: measured (decisions 94507, 97601)
+        // Every knot span, every peak refined, uncapped: measured (decisions 3617, 3483)
         Assert.Equal(FigureBasis.Measured, only.Gap!.Value.Basis);
         Assert.NotNull(only.Loop);
         Assert.Equal(80, only.Edges.Sum(e => e.Length), 9);
@@ -79,7 +79,7 @@ public class SewingTests(ITestOutputHelper output)
         var closed = Enclose([.. Shapes(faces.Skip(1)), lid]);
         Assert.True(closed.IsSuccess, string.Join("; ", closed.Diagnostics));
         Assert.Equal(4000, closed.Value.Volume, 9);
-        // Only the info stating the sewing tolerance applied (decision 97803): 1e-6, the floor
+        // Only the info stating the sewing tolerance applied (decision 3702): 1e-6, the floor
         Assert.Equal(new AppliedTolerance(1e-6, ToleranceTerm.Floor), AppliedTolerance.From(Assert.Single(closed.Diagnostics, d => d.Code == ModelingDiagnostics.ToleranceApplied)));
         Assert.Empty(closed.Diagnostics.Where(d => d.Severity != Severity.Info));
         // An edge picked on the faces given finds its opening
@@ -274,7 +274,7 @@ public class SewingTests(ITestOutputHelper output)
         double a = 8, r = 6;
         double expected = a * a * a + 6 * a * a * r + 3 * Math.PI * a * r * r + 4.0 / 3 * Math.PI * r * r * r;
         // Its own faces enclose it: they were refused, the kernel's exact section of a fillet's cylinder and the corner
-        // sphere it runs into tangent failing the crossing check (decision 94506)
+        // sphere it runs into tangent failing the crossing check (decision 3616)
         var whole = Enclose(Shapes(faces));
         Say("the rounded cube's faces", whole);
         Assert.True(whole.IsSuccess);

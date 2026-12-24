@@ -70,7 +70,7 @@ internal sealed partial class MakeOffset
     private double _tol;
 
     // The fit of the arc join's pipes: OCCT's 1e-4, or the offset's tolerance where tighter, at least the confusion
-    // (decision 97811)
+    // (decision 3710)
     private static double PipeFit(double tolerance) => Math.Min(1.0e-4, Math.Max(tolerance, global::Kerf.Engine.Foundation.Precision.Confusion()));
     private Shape _initialShape = new();
     private Shape _shape = new();
@@ -741,7 +741,7 @@ internal sealed partial class MakeOffset
     }
 
     /// <summary>
-    /// Kerf (decision 99603): the caller's sub-shapes (faces, and the edges and vertices of round joins) whose offset face
+    /// Kerf (decision 3555): the caller's sub-shapes (faces, and the edges and vertices of round joins) whose offset face
     /// the last run's loop building left with no loop, so that it went into the shell untrimmed; for a failure's message.
     /// </summary>
     internal IReadOnlyList<Shape> SourcesWithoutLoops { get; private set; } = [];
@@ -1014,7 +1014,7 @@ internal sealed partial class MakeOffset
 
 
     /// <summary>
-    /// Kerf: whether the last thick solid was refused for having come out as its input, the offset left out (decision 98501).
+    /// Kerf: whether the last thick solid was refused for having come out as its input, the offset left out (decision 3551).
     /// </summary>
     internal bool GaveItsInput { get; private set; }
 
@@ -1103,7 +1103,7 @@ internal sealed partial class MakeOffset
             }
             if (nbOF == nbF)
             {
-                // Kerf (decision 98501): OCCT takes as many faces as the input had for a null offset and reports success.
+                // Kerf (decision 3551): OCCT takes as many faces as the input had for a null offset and reports success.
                 // Asked to move a face, that can be the input given back: on the CHE900 part (offset/shape/A1) the 3D
                 // unwinding threw away every shell of the offset but the opening's face, which glued to the kept faces
                 // closed the input again. Where it holds the input's volume, signed, about the input's centre, it is
@@ -1139,7 +1139,7 @@ internal sealed partial class MakeOffset
 
     //=================================================================================================
 
-    // How close, of the input's volume, a thick solid's volume is to be the input's (decision 98501): the input given back
+    // How close, of the input's volume, a thick solid's volume is to be the input's (decision 3551): the input given back
     // measured equal to 1e-15 of it on every such case of OCCT's corpus; a wall differs by its thickness times its area, past
     // this for any thickness above the confusion short of a part a million times longer than thick
     private const double SameVolume = 1.0e-9;
@@ -1147,7 +1147,7 @@ internal sealed partial class MakeOffset
     // How close, of the cube root of the input's volume, the thick solid's centre is to be the input's
     private const double SameCentre = 1.0e-6;
 
-    // Whether the thick solid made is the input (decision 98501): its volume, signed, to SameVolume of the input's, and its
+    // Whether the thick solid made is the input (decision 3551): its volume, signed, to SameVolume of the input's, and its
     // centre to SameCentre of the input's size. Signed, as the glued solid is measured before an outward one is turned the
     // right way out: a slab under a box's bottom, as large as the box, measures as minus the box until then, and its centre
     // is below the bottom, not in the box
@@ -1948,7 +1948,7 @@ internal sealed partial class MakeOffset
                                 find = true;
                             }
                         }
-                        // Kerf (decision 97811): the pipe's fit is the offset's tolerance where that is tighter than
+                        // Kerf (decision 3710): the pipe's fit is the offset's tolerance where that is tighter than
                         // OCCT's 1e-4, so a shell checked to its tolerance isn't refused for its rolling faces' fit
                         Offset of = new(e, eOn1, eOn2, curOffset, e1f, e1l, tol: PipeFit(_tol));
                         mapSF[e] = of;
@@ -2895,7 +2895,7 @@ internal sealed partial class MakeOffset
                 return;
             }
             Face f = ShapeCasts.Face(modif[i - 1]);
-            // Kerf (decision 99601): the round joins' pipes are where two sections are one curve fitted twice
+            // Kerf (decision 3553): the round joins' pipes are where two sections are one curve fitted twice
             Inter2d.Compute(_asDes, f, newEdges, _tol, _edgeIntEdges, dmvv, ps.Next(), sharedStretches: true);
         }
         //
@@ -2931,7 +2931,7 @@ internal sealed partial class MakeOffset
         else
         {
             _makeLoops.Build(lf, _asDes, _imageOffset, _imageVV, ps.Next(lf.Extent()));
-            // Kerf (decision 99603): the faces the intersections touched that came out with no loop. OCCT binds no image for
+            // Kerf (decision 3555): the faces the intersections touched that came out with no loop. OCCT binds no image for
             // them, so the face goes into the shell whole, untrimmed, and the 3D unwinding throws its shell away; that is
             // right for a face the offset swallows and the cause of most failures otherwise, so they are kept to be named
             // in a failure's message, never a failure's reason

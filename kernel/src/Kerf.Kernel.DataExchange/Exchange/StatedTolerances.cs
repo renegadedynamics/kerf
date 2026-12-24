@@ -12,7 +12,7 @@ using Kerf.Topology;
 namespace Kerf.Exchange;
 
 /// <summary>
-/// Kerf (decision 98102): the tolerances a file states for its edges, checked after the read and its healing. Each edge
+/// Kerf (decision 3628): the tolerances a file states for its edges, checked after the read and its healing. Each edge
 /// flagged SameParameter (each once, however often the model places it) is measured: the distance between its 3D curve
 /// and each of its curves on a face at the same parameter, on every knot span of both curves and at the surface's knot
 /// lines, every local peak refined (<see cref="EdgeAnalysis.MeasuredSameParameterDeviation(in Edge, in Face)"/>). An edge
@@ -22,7 +22,7 @@ namespace Kerf.Exchange;
 /// it is and counted as understated. The reads warn of both. The edges are measured side by side on several threads
 /// and taken in their order, so the result is the same on any number of threads. Kerf (review of SFX): the edges of a
 /// face left not SameParameter (curves on faces not held to the 3D curve, whose tolerance is then no figure for them:
-/// a read with Heal off, or the healing's stray bound, decision 98101) are measured too and listed, and the edges with no
+/// a read with Heal off, or the healing's stray bound, decision 3627) are measured too and listed, and the edges with no
 /// curve on a face they bound that isn't a plane, for the reads to warn of them.
 /// </summary>
 internal sealed class StatedTolerances
@@ -48,7 +48,7 @@ internal sealed class StatedTolerances
 
     /// <summary>
     /// For tests and measurements: a scope in which the reads leave their tolerances as the file and the healing state
-    /// them (as before decision 98102), to compare against; dispose it to restore the previous setting.
+    /// them (as before decision 3628), to compare against; dispose it to restore the previous setting.
     /// </summary>
     internal static IDisposable Off()
     {
@@ -106,7 +106,7 @@ internal sealed class StatedTolerances
         public double Ratio => Measured / Stated;
 
         /// <summary>Where it couldn't be measured, whether because a curve of it on a face crosses more knot lines of
-        /// the surface than are measured (decision 99801), rather than a point that couldn't be evaluated.</summary>
+        /// the surface than are measured (decision 3496), rather than a point that couldn't be evaluated.</summary>
         public bool PastBound { get; init; }
     }
 

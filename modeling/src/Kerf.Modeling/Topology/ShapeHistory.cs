@@ -180,7 +180,7 @@ public sealed class ModelHistory
     internal bool AnswersFor(IEnumerable<Shape> inputs)
     {
         // Usually it starts from the inputs themselves, which are among what is known below, so their sub-shapes needn't be
-        // gathered (lane PRF, decision 92202)
+        // gathered (lane PRF, decision 3560)
         var inputList = inputs as IReadOnlyList<Shape> ?? [.. inputs];
         if (ExistingInputs.Count + AddedInputs.Count > 0
             && ExistingInputs.Concat(AddedInputs).All(s => inputList.Any(i => !i.IsDefault && i.IsSame(s))))
@@ -531,14 +531,14 @@ public sealed class ModelHistory
 
     /// <summary>
     /// Every distinct vertex, edge, face and solid of the given shapes, each shape's own read from <paramref name="memo"/>
-    /// where one is given (lane PRF3, decision 94102). With one shape the array may be the memo's, shared with the step's
+    /// where one is given (lane PRF3, decision 3566). With one shape the array may be the memo's, shared with the step's
     /// other readers, so it is read, never written.
     /// </summary>
     internal static Shape[] TrackedSubshapes(IEnumerable<Shape> shapes, TrackedMemo? memo = null)
     {
         // One shape, as most calls ask (a result, an input): each kind's distinct sub-shapes in turn, already distinct by
         // IsSame, and none the same as one of another kind, so the set below would keep them all, in this order (lane PRF,
-        // decision 92202)
+        // decision 3560)
         if (shapes is IReadOnlyList<Shape> { Count: 1 } single)
             return single[0].IsDefault ? [] : memo is not null ? memo.Of(single[0]) : TrackedSubshapesOf(single[0]);
         var seen = new HashSet<Shape>(ShapeComparer.Same);
@@ -583,7 +583,7 @@ public sealed class ModelHistory
 
     /// <summary>
     /// Each shape's tracked sub-shapes (<see cref="TrackedSubshapesOf"/>), worked out once for one step's lineage and read
-    /// again by its other questions (lane PRF3, decision 94102). A cut's lineage asked the target's five times and the result's
+    /// again by its other questions (lane PRF3, decision 3566). A cut's lineage asked the target's five times and the result's
     /// twice, each a fresh exploration of the same shape giving the same sub-shapes in the same order. Keyed by the shape
     /// itself (same TShape, placement and orientation: <see cref="Shape.Equals(Shape)"/>), as sub-shapes are explored through
     /// both. Made by the step's lineage and dropped with it, on its thread: nothing kept after, nothing shared.

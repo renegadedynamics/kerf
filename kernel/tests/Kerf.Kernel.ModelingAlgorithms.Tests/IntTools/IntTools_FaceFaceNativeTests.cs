@@ -398,7 +398,7 @@ public class IntTools_FaceFaceNativeTests(ITestOutputHelper output)
         }
     }
 
-    // Attributed (decision 93302): OCCT approximates a cylinder's curve on a sphere in 3D only (to 1e-5, p-curves by
+    // Attributed (decision 3716): OCCT approximates a cylinder's curve on a sphere in 3D only (to 1e-5, p-curves by
     // projection) when it passes through the sphere's pole, its axis within 1e-7 (squared) of the pole; Kerf also when the
     // curve passes within 0.03 of the smaller radius of the polar axis, where the approximation with p-curves lost curves
     // or made them up to 2% long. Case 374 (cylinder/sphere, no p-curves asked) has a line that passes that near: its 3D

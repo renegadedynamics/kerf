@@ -366,7 +366,7 @@ internal sealed class TrimEdgeTool
 
         // Kerf: one parallel was found to meet the bisector and the other not. A point of the bisector at the offset from one
         // element is at the offset from the other too, so the other parallel passes through it, and its foot there is the
-        // parameter missed; where it has none so near, OCCT's nearest end below (decision 83306)
+        // parameter missed; where it has none so near, OCCT's nearest end below (decision 3671)
         if (Params.Length() == 0 && points2.Length() == 1 && Missed(ac1, c1!, points2[1].X) is { } on1)
         {
             Params.Append(new Point3D(points2[1].X, on1, 0.0));

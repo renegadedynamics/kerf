@@ -7,47 +7,50 @@ an assertion: a filter against tests that only call, not a proof that this membe
 An override counts when its base's declaration is named, since C# names the least derived one. The Draw-lite
 harness isn't a test assembly, so what only its commands name doesn't count.
 
-Measured: 5,256 members; called directly 4,802; of them checked 4,791; no direct test 454. From 14,265 test methods. Not measured: 34 abstract, 1,138 compiler-written, 38 overrides of `object`'s members on classes (the IL can't show them).
+Measured: 5,995 members; called directly 5,275; of them checked 5,264; no direct test 720. From 16,532 test methods. Not measured: 36 abstract, 1,852 compiler-written, 38 overrides of `object`'s members on classes (the IL can't show them).
 
 | Assembly | Members | Direct | Checked | No direct test |
 |---|---:|---:|---:|---:|
-| Kerf.Kernel.Foundation | 1,314 | 1,280 | 1,279 | 34 |
-| Kerf.Kernel.ModelingData | 1,014 | 1,005 | 1,005 | 9 |
-| Kerf.Kernel.ModelingAlgorithms | 1,186 | 964 | 958 | 222 |
-| Kerf.Kernel.DataExchange | 199 | 165 | 165 | 34 |
-| Kerf.Modeling | 1,543 | 1,388 | 1,384 | 155 |
+| Kerf.Kernel.Foundation | 1,379 | 1,345 | 1,344 | 34 |
+| Kerf.Kernel.ModelingData | 1,014 | 1,009 | 1,009 | 5 |
+| Kerf.Kernel.ModelingAlgorithms | 1,388 | 1,096 | 1,090 | 292 |
+| Kerf.Kernel.DataExchange | 208 | 176 | 176 | 32 |
+| Kerf.Modeling | 2,006 | 1,649 | 1,645 | 357 |
 
 | Namespace | Members | Direct | Checked | No direct test |
 |---|---:|---:|---:|---:|
-| `Kerf` | 97 | 96 | 96 | 1 |
-| `Kerf.Booleans` | 46 | 41 | 41 | 5 |
-| `Kerf.Construction` | 219 | 186 | 186 | 33 |
+| `Kerf` | 113 | 110 | 110 | 3 |
+| `Kerf.Booleans` | 67 | 63 | 63 | 4 |
+| `Kerf.Construction` | 338 | 239 | 239 | 99 |
 | `Kerf.Drawing` | 221 | 176 | 175 | 45 |
-| `Kerf.Exchange` | 199 | 165 | 165 | 34 |
-| `Kerf.Features` | 25 | 16 | 16 | 9 |
-| `Kerf.Fillets` | 79 | 65 | 64 | 14 |
+| `Kerf.Exchange` | 208 | 176 | 176 | 32 |
+| `Kerf.Features` | 26 | 19 | 19 | 7 |
+| `Kerf.Fillets` | 88 | 73 | 72 | 15 |
 | `Kerf.Fonts` | 87 | 84 | 84 | 3 |
-| `Kerf.Geometry` | 1,978 | 1,899 | 1,897 | 79 |
-| `Kerf.Healing` | 125 | 112 | 110 | 13 |
-| `Kerf.Measurement` | 86 | 69 | 69 | 17 |
-| `Kerf.Meshing` | 121 | 102 | 101 | 19 |
-| `Kerf.Modeling` | 1,543 | 1,388 | 1,384 | 155 |
-| `Kerf.Offsets` | 57 | 36 | 36 | 21 |
-| `Kerf.Topology` | 373 | 367 | 367 | 6 |
+| `Kerf.Geometry` | 2,015 | 1,943 | 1,941 | 72 |
+| `Kerf.Healing` | 129 | 115 | 113 | 14 |
+| `Kerf.Measurement` | 125 | 99 | 99 | 26 |
+| `Kerf.Meshing` | 122 | 103 | 102 | 19 |
+| `Kerf.Modeling` | 2,006 | 1,649 | 1,645 | 357 |
+| `Kerf.Offsets` | 61 | 40 | 40 | 21 |
+| `Kerf.Topology` | 389 | 386 | 386 | 3 |
 
 ## `Kerf.Booleans.BooleanDiagnostics`
 
 - `get_Passed()`
 
-## `Kerf.Booleans.BooleanOperations`
-
-- `CheckToleranceGrowth(IReadOnlyList<Shape>, IReadOnlyList<Shape>, Shape)`
-- `RetryWithSpheresTurned(BooleanKind, IReadOnlyList<Shape>, IReadOnlyList<Shape>, Shape, BooleanOptions, CancellationToken)`
-
 ## `Kerf.Booleans.BooleanOptions`
 
 - `get_CheckResult()`
 - `get_ParallelVolumes()`
+
+## `Kerf.Booleans.SectionPiece`
+
+- `.ctor(Curve3D, Interval, Curve2D, Curve2D, Double)`
+
+## `Kerf.Cancellation`
+
+- `ThrowIfRequested(CancellationToken)`
 
 ## `Kerf.Color`
 
@@ -61,6 +64,7 @@ Measured: 5,256 members; called directly 4,802; of them checked 4,791; no direct
 - `get_DisconnectedShell()`
 - `get_EmptyShell()`
 - `get_EmptyWire()`
+- `get_FillIllConditioned()`
 - `get_ImpossibleContact()`
 - `get_LineThroughIdenticalPoints()`
 - `get_LoftFailed()`
@@ -79,30 +83,131 @@ Measured: 5,256 members; called directly 4,802; of them checked 4,791; no direct
 - `get_PointProjectionFailed()`
 - `get_PointWithInfiniteParameter()`
 - `get_ShellParametersOutOfRange()`
-- `get_SweepFolds()`
-- `get_WireNotConnected()`
 
 ## `Kerf.Construction.ExtrudeOptions`
 
 - `get_CheckResult()`
 
-## `Kerf.Construction.FillConstraint`
-
-- `set_AdjacentFace(Face?)`
-
 ## `Kerf.Construction.FillOptions`
 
 - `get_CheckResult()`
-- `set_CheckResult(Boolean)`
+
+## `Kerf.Construction.GordonSurface`
+
+- `.ctor(BSplineSurface, Boolean, Double, ImmutableArray<Double>, ImmutableArray<Double>, Figure)`
 
 ## `Kerf.Construction.LoftOptions`
 
 - `get_CheckResult()`
 
+## `Kerf.Construction.SurfaceFoldProof`
+
+- `.ctor(SurfaceFoldOutcome, Point3D?, String)`
+
+## `Kerf.Construction.SweepBend`
+
+- `.ctor(Double, Double, Double, Int32, Double, Point3D, Boolean)`
+- `get_Abscissa()`
+- `get_Edge()`
+- `get_Point()`
+- `set_Touches(Boolean)`
+
+## `Kerf.Construction.SweepCrease`
+
+- `.ctor(Angle, Point3D)`
+- `get_Bend()`
+- `get_Point()`
+
+## `Kerf.Construction.SweepJoin`
+
+- `.ctor(Int32, Point3D, Angle, Double, Double)`
+- `get_Index()`
+- `get_ReachAfter()`
+- `get_ReachBefore()`
+
+## `Kerf.Construction.SweepMeasure`
+
+- `.ctor(Double, SweepBend, ImmutableArray<SweepJoin>, ImmutableArray<Double>, Angle, Angle?)`
+- `get_LargestTilt()`
+- `get_TiltPoint()`
+- `set_LargestTilt(Angle)`
+- `set_RailPass(SweepRailPass)`
+- `set_Through(SweepThrough)`
+- `set_TiltPoint(Point3D)`
+- `set_UpClearance(Angle?)`
+
 ## `Kerf.Construction.SweepOptions`
 
 - `get_CheckResult()`
+- `get_CornerAngle()`
 - `get_TryOtherFrames()`
+- `get_TurnCircles()`
+- `set_CornerAngle(Angle?)`
+- `set_TurnCircles(Boolean?)`
+
+## `Kerf.Construction.SweepPathFrames`
+
+- `.ctor(ImmutableArray<ImmutableArray<CurveFrame>>, Angle?, Double)`
+- `get_Length()`
+
+## `Kerf.Construction.SweepRailPass`
+
+- `.ctor(Angle, Double, Double, Double, Point3D)`
+- `get_Abscissa()`
+- `get_Distance()`
+- `get_Point()`
+- `get_Turn()`
+- `get_Within()`
+
+## `Kerf.Construction.SweepSpan`
+
+- `.ctor(Int32, Int32, SweepStray, SweepStray, Angle)`
+- `get_First()`
+- `get_Pinch()`
+- `get_Second()`
+- `get_Swell()`
+- `get_Turn()`
+
+## `Kerf.Construction.SweepStray`
+
+- `.ctor(Double, SweepSize, Double, Double, Double, Double, Point3D)`
+- `get_Abscissa()`
+- `get_FirstSize()`
+- `get_Measure()`
+- `get_Point()`
+- `get_SecondSize()`
+- `get_Share()`
+- `get_Size()`
+
+## `Kerf.Construction.SweepThrough`
+
+- `.ctor(Double, Double, ImmutableArray<SweepSpan>, Angle, Point3D)`
+- `get_After()`
+- `get_Before()`
+- `get_Crease()`
+- `get_LargestLean()`
+- `get_LeanPoint()`
+- `get_Spans()`
+- `set_Crease(SweepCrease)`
+
+## `Kerf.Construction.SweepWall`
+
+- `.ctor(Int32, Int32, Double, Double, Double, Double, Double, Point3D)`
+- `get_Abscissa()`
+- `get_First()`
+- `get_FirstSize()`
+- `get_Point()`
+- `get_Second()`
+- `get_SecondSize()`
+- `get_Share()`
+- `get_Size()`
+
+## `Kerf.Construction.SweepWalls`
+
+- `.ctor(Double, Double, Double, Point3D, ImmutableArray<SweepWall>)`
+- `get_Abscissa()`
+- `get_Point()`
+- `get_Spans()`
 
 ## `Kerf.Drawing.DirectionalLight`
 
@@ -202,8 +307,6 @@ Measured: 5,256 members; called directly 4,802; of them checked 4,791; no direct
 - `get_Failed()`
 - `get_InvalidData()`
 - `get_LimitExceeded()`
-- `get_Malformed()`
-- `get_PartNotWritten()`
 - `get_Stopped()`
 - `get_WriteFailed()`
 
@@ -266,9 +369,7 @@ Measured: 5,256 members; called directly 4,802; of them checked 4,791; no direct
 - `get_Face()`
 - `get_Height()`
 - `get_Until()`
-- `set_AddMaterial(Boolean)`
 - `set_CheckResult(Boolean)`
-- `set_Face(Face?)`
 
 ## `Kerf.Features.SplitFacesResult`
 
@@ -278,6 +379,7 @@ Measured: 5,256 members; called directly 4,802; of them checked 4,791; no direct
 
 - `get_CheckResult()`
 - `get_TightCorners()`
+- `get_Tolerance()`
 - `set_TightCorners(TightCorners)` (called, no assertion reached)
 
 ## `Kerf.Fillets.FilletDiagnostics`
@@ -307,6 +409,10 @@ Measured: 5,256 members; called directly 4,802; of them checked 4,791; no direct
 
 - `Equals(OutlineSegment)`
 
+## `Kerf.Geometry.Angle`
+
+- `Equals(Angle)`
+
 ## `Kerf.Geometry.ApproximationOptions`
 
 - `get_Continuity()`
@@ -316,7 +422,6 @@ Measured: 5,256 members; called directly 4,802; of them checked 4,791; no direct
 - `get_Parametrization()`
 - `get_Smoothing()`
 - `get_Tolerance()`
-- `set_Continuity(Continuity)`
 
 ## `Kerf.Geometry.BSplineCurve2D`
 
@@ -345,7 +450,6 @@ Measured: 5,256 members; called directly 4,802; of them checked 4,791; no direct
 ## `Kerf.Geometry.CurveFrame`
 
 - `.ctor(Point3D, Vector3D, Vector3D, Vector3D)`
-- `get_Point()`
 
 ## `Kerf.Geometry.CurvePoint`
 
@@ -378,8 +482,7 @@ Measured: 5,256 members; called directly 4,802; of them checked 4,791; no direct
 
 ## `Kerf.Geometry.GeometryOperations`
 
-- `Arc(Hyperbola3D, Double, Double, Boolean)`
-- `Arc(Parabola3D, Double, Double, Boolean)`
+- `LargestCurvature(EdgeCurve, Double, Double)`
 
 ## `Kerf.Geometry.InterpolationOptions`
 
@@ -389,7 +492,6 @@ Measured: 5,256 members; called directly 4,802; of them checked 4,791; no direct
 - `get_ScaleTangents()`
 - `get_Tangents()`
 - `get_Tolerance()`
-- `set_ScaleTangents(Boolean)`
 
 ## `Kerf.Geometry.Line3D`
 
@@ -404,10 +506,6 @@ Measured: 5,256 members; called directly 4,802; of them checked 4,791; no direct
 - `WithOrigin(Point3D)`
 - `op_Equality(Line3D, Line3D)`
 - `op_Inequality(Line3D, Line3D)`
-
-## `Kerf.Geometry.LineCurve2D`
-
-- `get_Axis()`
 
 ## `Kerf.Geometry.OrientedBox`
 
@@ -431,11 +529,6 @@ Measured: 5,256 members; called directly 4,802; of them checked 4,791; no direct
 - `Equals(ShapeBox)`
 - `op_Equality(ShapeBox, ShapeBox)`
 - `op_Inequality(ShapeBox, ShapeBox)`
-
-## `Kerf.Geometry.SurfacePoint`
-
-- `get_U()`
-- `get_V()`
 
 ## `Kerf.Geometry.TangentCircle2D`
 
@@ -461,7 +554,6 @@ Measured: 5,256 members; called directly 4,802; of them checked 4,791; no direct
 ## `Kerf.Geometry.Vector3D`
 
 - `op_Equality(Vector3D, Vector3D)`
-- `op_Inequality(Vector3D, Vector3D)`
 
 ## `Kerf.Healing.BSplineApproximationOptions`
 
@@ -480,14 +572,15 @@ Measured: 5,256 members; called directly 4,802; of them checked 4,791; no direct
 
 ## `Kerf.Healing.SimplifyOptions`
 
+- `Equals(SimplifyOptions)`
 - `get_CheckResult()`
+- `get_KeptShapes()`
 - `set_AllowInternalEdges(Boolean)` (called, no assertion reached)
 - `set_ConcatBSplines(Boolean)` (called, no assertion reached)
 
 ## `Kerf.Healing.ValidationReport`
 
 - `.ctor()`
-- `ToDiagnostic(String)`
 - `set_IsValid(Boolean)`
 - `set_Problems(ImmutableArray<ShapeProblem>)`
 
@@ -508,6 +601,14 @@ Measured: 5,256 members; called directly 4,802; of them checked 4,791; no direct
 
 - `.ctor(Point3D, Point3D, ClosestFeatureKind, Shape, Point2D, ClosestFeatureKind, Shape, Point2D)`
 
+## `Kerf.Measurement.EdgeFaceMeeting`
+
+- `.ctor(MeetingKind, MeetingEnd, MeetingEnd, MeetingEnd, FaceSide, MeetingFlags)`
+
+## `Kerf.Measurement.FaceParameterClassifier`
+
+- `get_Face()`
+
 ## `Kerf.Measurement.LineHit`
 
 - `.ctor(Point3D, Double, Face, Double, Double, Containment)`
@@ -527,6 +628,22 @@ Measured: 5,256 members; called directly 4,802; of them checked 4,791; no direct
 - `set_PrincipalAxes(ValueTuple<Direction3D, Direction3D, Direction3D>)`
 - `set_PrincipalMoments(ValueTuple<Double, Double, Double>)`
 - `set_StaticMoments(Vector3D)`
+
+## `Kerf.Measurement.MeasurementDiagnostics`
+
+- `get_IntersectionMayBeTwo()`
+- `get_IntersectionUnsupported()`
+
+## `Kerf.Measurement.MeetingEnd`
+
+- `.ctor(Double, Point3D, Double)`
+
+## `Kerf.Measurement.MeetingOptions`
+
+- `get_CountEdgeTolerances()`
+- `get_StretchLength()`
+- `get_Tolerance()`
+- `get_WorkLimit()`
 
 ## `Kerf.Meshing.MeshDiagnostics`
 
@@ -566,17 +683,96 @@ Measured: 5,256 members; called directly 4,802; of them checked 4,791; no direct
 
 - `get_NodePointIndices()` (called, no assertion reached)
 
+## `Kerf.Modeling.Airfoil`
+
+- `Make(String, Int32, Boolean)`
+
+## `Kerf.Modeling.AssuranceCheck`
+
+- `.ctor(String, CheckBasis)`
+
+## `Kerf.Modeling.AssuranceOptions`
+
+- `get_Default()`
+
+## `Kerf.Modeling.BSpline`
+
+- `Make(IEnumerable<Point3D>, IEnumerable<Double>, Int32, IEnumerable<Double>, Boolean)`
+
+## `Kerf.Modeling.Bezier`
+
+- `Make(IEnumerable<Point3D>, IReadOnlyList<Double>)`
+- `Make(Point3D[])`
+
+## `Kerf.Modeling.BridgeCurve`
+
+- `get_End()`
+- `get_Start()`
+
+## `Kerf.Modeling.BridgeEnd`
+
+- `get_At()`
+- `get_Continuity()`
+- `get_Curve()`
+- `get_Flip()`
+- `get_Weight()`
+
+## `Kerf.Modeling.BridgeEndReport`
+
+- `.ctor(GeometricContinuity, Boolean, Double, Angle?, Double, Double)`
+
+## `Kerf.Modeling.BridgeReport`
+
+- `.ctor(Int32, BridgeEndReport, BridgeEndReport, Figure, Int32)`
+
+## `Kerf.Modeling.CenterArc`
+
+- `Make(Point3D, Double, Angle, Angle)`
+- `Make(Point3D, Double, Angle, CurveExtent)`
+
 ## `Kerf.Modeling.ColorExtensions`
 
 - `get_White()` (called, no assertion reached)
 
+## `Kerf.Modeling.ConstrainedArcs`
+
+- `Make(Tangent, Double, Tangent, Func<ShapeList<Edge>, IEnumerable<Edge>>)`
+- `Make(Tangent, Point3D, Func<ShapeList<Edge>, IEnumerable<Edge>>)`
+- `Make(Tangent, Tangent, Double, Sagitta, Func<ShapeList<Edge>, IEnumerable<Edge>>)`
+- `Make(Tangent, Tangent, Tangent, Sagitta, Func<ShapeList<Edge>, IEnumerable<Edge>>)`
+
+## `Kerf.Modeling.ConstrainedLines`
+
+- `Make(Tangent, Axis3D, Angle, Func<ShapeList<Edge>, IEnumerable<Edge>>)`
+- `Make(Tangent, Axis3D, Vector3D, Func<ShapeList<Edge>, IEnumerable<Edge>>)`
+- `Make(Tangent, Tangent, Func<ShapeList<Edge>, IEnumerable<Edge>>)`
+
+## `Kerf.Modeling.CounterBoreHole`
+
+- `Make(Double, Double, Double, Double)`
+
+## `Kerf.Modeling.CounterSinkHole`
+
+- `Make(Double, Double, Double, Angle?)`
+
 ## `Kerf.Modeling.Curve`
 
 - `Intersect(IEnumerable<IShape>)`
-- `Subtract(IEnumerable<IShape>)`
 - `Wires(Select)`
 - `op_BitwiseAnd(Curve, IEnumerable<ModelShape>)`
 - `op_BitwiseAnd(Curve, IEnumerable<Shape>)`
+
+## `Kerf.Modeling.CurveJoin`
+
+- `.ctor(Int32, Point3D, Angle, Boolean)`
+
+## `Kerf.Modeling.Cylinder`
+
+- `Make(Double, Double, Angle?, Placement?, Alignment?)`
+
+## `Kerf.Modeling.DoubleTangentArc`
+
+- `Make(Point3D, Vector3D, IShape1D, Keep)`
 
 ## `Kerf.Modeling.DxfLayer`
 
@@ -585,19 +781,76 @@ Measured: 5,256 members; called directly 4,802; of them checked 4,791; no direct
 - `get_LineWeight()`
 - `get_Name()`
 
+## `Kerf.Modeling.DxfWriteOptions`
+
+- `get_DefaultLayer()`
+- `get_FillOutlines()`
+- `get_TextOutput()`
+- `get_Tolerance()`
+- `get_Unit()`
+- `get_Version()`
+
 ## `Kerf.Modeling.EdgeExtensions`
 
-- `FindIntersections(Edge, Axis, Double)`
-- `FindIntersections(Edge, Double)`
+- `FindIntersections(Edge, Axis3D, Double?)`
+- `FindIntersections(Edge, Double?)`
+
+## `Kerf.Modeling.EllipticalCenterArc`
+
+- `Make(Point3D, Double, Double, Angle, Angle?, Angle)`
+- `Make(Point3D, Double, Double, Angle, CurveExtent, Angle)`
+
+## `Kerf.Modeling.EllipticalStartArc`
+
+- `Make(Point3D, Vector3D, Double, Double, Angle, Angle?, Vector3D?)`
+
+## `Kerf.Modeling.EncloseOptions`
+
+- `get_Default()`
+- `get_Tolerance()`
 
 ## `Kerf.Modeling.Export2D`
 
 - `LineTypeScale(LengthUnit)`
 
+## `Kerf.Modeling.FaceFigure`
+
+- `.ctor(Face, Figure, FigureReference)`
+- `get_Face()`
+
+## `Kerf.Modeling.FacePick`
+
+- `get_At()`
+- `get_Face()`
+- `set_Face(Face)`
+
+## `Kerf.Modeling.FilletPolyline`
+
+- `Make(IEnumerable<Point3D>, Double, Boolean)`
+- `Make(IEnumerable<Point3D>, IEnumerable<Double>, Boolean)`
+
+## `Kerf.Modeling.Hole`
+
+- `Make(Double, Double)`
+
+## `Kerf.Modeling.HyperbolicCenterArc`
+
+- `Make(Point3D, Double, Double, Angle, Angle?, Angle)`
+- `Make(Point3D, Double, Double, Angle, CurveExtent, Angle)`
+
 ## `Kerf.Modeling.ImportOptions`
 
 - `get_Limits()`
 - `get_Name()`
+
+## `Kerf.Modeling.IntersectingLine`
+
+- `Make(Point3D, Vector3D, Shape)`
+
+## `Kerf.Modeling.Line`
+
+- `Make(IEnumerable<Point3D>)`
+- `Make(Point3D, Point3D)`
 
 ## `Kerf.Modeling.LineTypeDefinition`
 
@@ -610,43 +863,138 @@ Measured: 5,256 members; called directly 4,802; of them checked 4,791; no direct
 - `get_Section()`
 - `get_To()`
 
+## `Kerf.Modeling.LoftRail`
+
+- `get_Path()`
+- `get_Tag()`
+- `set_Path(Curve)`
+- `set_Tag(String)`
+
 ## `Kerf.Modeling.LoftReport`
 
 - `.ctor()`
+- `set_AppliedTolerance(AppliedTolerance)`
+- `set_Centerline(CenterlineReport)`
 - `set_Connectors(ImmutableArray<Connector>)`
 - `set_End(EndReport)`
+- `set_Holes(ImmutableArray<HoleChain>)`
+- `set_Interpolation(LoftInterpolation)`
+- `set_LargestDegree(ValueTuple<Int32, Int32>)`
 - `set_LateralFaceCount(Int32)`
+- `set_LateralFaces(LoftLateralFaces)`
+- `set_Overshoot(OvershootReport)`
 - `set_Pairing(LoftPairing)`
-- `set_PairingDeviation(Double)`
+- `set_PairingDeviation(Figure)`
+- `set_PoleCount(Int32)`
+- `set_Rails(ImmutableArray<RailReport>)`
 - `set_Seams(ImmutableArray<Point3D>)`
 - `set_Start(EndReport)`
-- `set_Twists(ImmutableArray<Double>)`
+- `set_Twists(ImmutableArray<Angle>)`
+
+## `Kerf.Modeling.LoftReport.CenterlineReport`
+
+- `.ctor()`
+- `get_TightestPoint()`
+- `set_Crossings(ImmutableArray<Point3D>)`
+- `set_Deviation(Figure)`
+- `set_Fitted(Boolean)`
+- `set_LargestBlendTilt(Angle)`
+- `set_LargestTilt(Angle)`
+- `set_TightestPoint(Point3D)`
+- `set_TightestRadius(Double)`
+- `set_TightestRatio(Double)`
+- `set_Tilts(ImmutableArray<Angle>)`
 
 ## `Kerf.Modeling.LoftReport.Connector`
 
 - `.ctor(Int32, Point3D, Point3D, Boolean, Boolean)`
-- `get_Section()`
+- `get_Rail()`
+- `set_Rail(Int32?)`
+- `set_Tag(String)`
 
 ## `Kerf.Modeling.LoftReport.EndReport`
 
-- `.ctor(SectionCondition, Double, Double?)`
+- `.ctor(SectionCondition, Angle?, Angle?)`
+- `get_CurvatureAlongSectionAt()`
+- `set_CurvatureAlongSection(Figure?)`
+- `set_CurvatureAlongSectionAt(Point3D?)`
+- `set_CurvatureFromRequested(Figure?)`
+- `set_CurvatureFromRequestedAt(Point3D?)`
+- `set_CurvatureFromRequestedBound(Figure?)`
+- `set_Proved(Boolean?)`
+- `set_Runs(ImmutableArray<EndRun>)`
+- `set_SectionMoved(Figure?)`
+- `set_SectionMovedAt(Point3D?)`
+- `set_Weight(Double?)`
+
+## `Kerf.Modeling.LoftReport.EndRun`
+
+- `.ctor(Int32, Int32, Point3D, Point3D, Int32, LoftRunFound, ImmutableArray<Int32>)`
+
+## `Kerf.Modeling.LoftReport.HoleChain`
+
+- `.ctor(ImmutableArray<Int32>, ImmutableArray<Point3D>, ImmutableArray<Connector>, Int32)`
+- `get_Seams()`
+- `set_LateralFaces(LoftLateralFaces)`
+
+## `Kerf.Modeling.LoftReport.OvershootReport`
+
+- `.ctor()`
+- `get_At()`
+- `set_At(Point3D)`
+- `set_Largest(Figure)`
+- `set_Proved(Boolean)`
+- `set_Span(Int32)`
+
+## `Kerf.Modeling.LoftReport.RailReport`
+
+- `.ctor()`
+- `set_Crossings(ImmutableArray<Point3D>)`
+- `set_CurvatureJump(Figure)`
+- `set_Deviation(Figure)`
+- `set_Fitted(Boolean)`
+- `set_ParameterSpread(Figure)`
+- `set_Strain(Figure)`
+- `set_TrimmedEnd(Boolean)`
+- `set_TrimmedStart(Boolean)`
 
 ## `Kerf.Modeling.LoftedPart`
 
 - `.ctor(Part, LoftReport)`
 
+## `Kerf.Modeling.LoftedSurface`
+
+- `.ctor(Sketch, LoftReport)`
+
+## `Kerf.Modeling.MeshNode`
+
+- `get_Warnings()`
+
 ## `Kerf.Modeling.ModelExtrudeOptions`
 
+- `get_ReverseHoleTaper()`
 - `get_RoundedCorners()`
 - `get_TaperCorners()`
 
 ## `Kerf.Modeling.ModelLoftOptions`
 
+- `get_Centerline()`
 - `get_Connectors()`
+- `get_CornerPairing()`
 - `get_Default()`
-- `get_End()`
+- `get_RailsByHeight()`
 - `get_Seams()`
-- `get_Start()`
+- `get_Tags()`
+- `get_Tolerance()`
+
+## `Kerf.Modeling.ModelOffsetOptions`
+
+- `get_Tolerance()`
+
+## `Kerf.Modeling.ModelRevolveOptions`
+
+- `get_Clean()`
+- `get_Default()`
 
 ## `Kerf.Modeling.ModelShape`
 
@@ -656,78 +1004,180 @@ Measured: 5,256 members; called directly 4,802; of them checked 4,791; no direct
 - `Wires(Select)`
 - `op_Explicit(ModelShape)`
 
+## `Kerf.Modeling.ModelShapeOperations`
+
+- `Scaled(Assembly, Vector3D, Point3D?)`
+- `Scaled(ModelShape, Vector3D, Point3D?)`
+- `ToSplines(Curve, Int32, Double?, Boolean)`
+- `TransformGeometry(Sketch, GeneralTransform3D)`
+- `TransformShape(Curve, GeneralTransform3D)`
+- `TransformShape(Sketch, GeneralTransform3D)`
+
+## `Kerf.Modeling.ModelThickenOptions`
+
+- `get_Tolerance()`
+
 ## `Kerf.Modeling.ModelingDiagnostics`
 
+- `get_AssuranceInvalid()`
+- `get_BridgeNotContinuous()`
+- `get_EncloseNoVolume()`
 - `get_ExtrudeFailed()`
 - `get_FaceFailed()`
 - `get_HoleChangedSolids()`
 - `get_HoleFailed()`
-- `get_LoftInexact()`
+- `get_LoftRailAtCenter()`
+- `get_LoftRailFitted()`
+- `get_LoftRailOffTag()`
+- `get_LoftTagsCollapse()`
 - `get_NothingExported()`
+- `get_PatchDegenerate()` (called, no assertion reached)
+- `get_PatchFailed()`
+- `get_SweepCreases()`
+- `get_SweepHolesAmbiguous()`
+- `get_SweepHolesDiffer()`
+- `get_SweepRunsOn()`
+- `get_SweepTurnsOver()`
+
+## `Kerf.Modeling.ModelingTolerances`
+
+- `.ctor()`
+- `get_Chamfer()`
+- `get_Curve()`
+- `get_ExportDeflection()`
+- `get_Fillet()`
+- `get_Loft()`
+- `get_Network()`
+- `get_Offset()`
+- `get_Patch()`
+- `get_Query()`
+- `get_Search()`
+- `get_Sewing()`
+- `get_Sweep()`
+- `get_WarningThreshold()`
+- `set_Chamfer(ToleranceRule)`
+- `set_ExportDeflection(ToleranceRule)`
+- `set_Loft(ToleranceRule)`
+- `set_Network(ToleranceRule)`
+- `set_Offset(ToleranceRule)`
+- `set_Query(ToleranceRule)`
+- `set_Search(ToleranceRule)`
+- `set_Sewing(ToleranceRule)`
+- `set_Sweep(ToleranceRule)`
+
+## `Kerf.Modeling.NetworkCurveReport`
+
+- `.ctor(Int32, Int32, Boolean, Figure, Angle?, Figure?)`
+
+## `Kerf.Modeling.NetworkSurface`
+
+- `get_Options()`
+
+## `Kerf.Modeling.NetworkSurfaceOptions`
+
+- `get_AngularTolerance()`
+- `get_CurvatureTo()`
+- `get_CurvatureTolerance()`
+- `get_Fit()`
+- `get_TangentTo()`
+- `get_Tolerance()`
+
+## `Kerf.Modeling.NetworkSurfaceReport`
+
+- `.ctor(Boolean, AppliedTolerance, Figure, Double, Boolean, Boolean, Int32, Figure?, ImmutableArray<NetworkCurveReport>, ImmutableArray<NetworkCurveReport>, Angle?, Figure?)`
+
+## `Kerf.Modeling.Opening`
+
+- `.ctor(ImmutableArray<Edge>, Wire?, Figure?, Point3D?)`
 
 ## `Kerf.Modeling.Operations`
 
-- `MakeAirfoil(String, Int32, Boolean)`
-- `MakeBSpline(IEnumerable<Point3D>, IEnumerable<Double>, Int32, IEnumerable<Double>, Boolean)`
-- `MakeBezier(IEnumerable<Point3D>, IReadOnlyList<Double>)`
-- `MakeBezier(Point3D[])`
-- `MakeBlendCurve(Edge, Edge, Continuity, ValueTuple<Point3D, Point3D>?, ValueTuple<Double, Double>?)`
-- `MakeBox(Double, Double, Double, Rotation, Alignment?)`
-- `MakeCenterArc(Point3D, Double, Double, CurveExtent)`
-- `MakeCenterArc(Point3D, Double, Double, Double)`
-- `MakeCircle(Double, Double, Alignment?)`
-- `MakeConstrainedArcs(Tangent, Double, Tangent, Func<ShapeList<Edge>, IEnumerable<Edge>>)`
-- `MakeConstrainedArcs(Tangent, Point3D, Func<ShapeList<Edge>, IEnumerable<Edge>>)`
-- `MakeConstrainedArcs(Tangent, Tangent, Double, Sagitta, Func<ShapeList<Edge>, IEnumerable<Edge>>)`
-- `MakeConstrainedArcs(Tangent, Tangent, Tangent, Sagitta, Func<ShapeList<Edge>, IEnumerable<Edge>>)`
-- `MakeConstrainedLines(Tangent, Axis, Double, Func<ShapeList<Edge>, IEnumerable<Edge>>)`
-- `MakeConstrainedLines(Tangent, Axis, Vector3D, Func<ShapeList<Edge>, IEnumerable<Edge>>)`
-- `MakeConstrainedLines(Tangent, Tangent, Func<ShapeList<Edge>, IEnumerable<Edge>>)`
-- `MakeCounterBoreHole(Double, Double, Double, Double)`
-- `MakeCounterSinkHole(Double, Double, Double, Double)`
-- `MakeCylinder(Double, Double, Double, Rotation, Alignment?)`
-- `MakeDoubleTangentArc(Point3D, Vector3D, IShape1D, Keep)`
-- `MakeEllipticalCenterArc(Point3D, Double, Double, Double, CurveExtent, Double)`
-- `MakeEllipticalCenterArc(Point3D, Double, Double, Double, Double, Double)`
-- `MakeEllipticalStartArc(Point3D, Vector3D, Double, Double, Double, Double?, Vector3D?)`
-- `MakeFilletPolyline(IEnumerable<Point3D>, Double, Boolean)`
-- `MakeFilletPolyline(IEnumerable<Point3D>, IEnumerable<Double>, Boolean)`
-- `MakeHelix(Double, Double, Double, Point3D?, Vector3D?, Double, Boolean)`
-- `MakeHole(Double, Double)`
-- `MakeHyperbolicCenterArc(Point3D, Double, Double, Double, CurveExtent, Double)`
-- `MakeHyperbolicCenterArc(Point3D, Double, Double, Double, Double, Double)`
-- `MakeIntersectingLine(Point3D, Vector3D, Shape)`
-- `MakeLine(IEnumerable<Point3D>)`
-- `MakeLine(Point3D, Point3D)`
-- `MakeParabolicCenterArc(Point3D, Double, Double, CurveExtent, Double)`
-- `MakeParabolicCenterArc(Point3D, Double, Double, Double, Double)`
-- `MakePolarLine(Point3D, CurveExtent, Double?, Vector3D?)`
-- `MakePolarLine(Point3D, Double, Double?, Vector3D?, LengthMode)`
-- `MakePolygon(IEnumerable<Point3D>, Double, Alignment?)`
-- `MakePolygon(Point3D[])`
-- `MakePolyline(IEnumerable<Point3D>, Boolean)`
-- `MakePolyline(Point3D[])`
-- `MakeRadiusArc(Point3D, Point3D, Double, Boolean)`
-- `MakeRectangle(Double, Double, Double, Alignment?)`
-- `MakeRectangleRounded(Double, Double, Double, Double, Alignment?)`
-- `MakeRegularPolygon(Double, Int32, Boolean, Double, Alignment?)`
-- `MakeSagittaArc(Point3D, Point3D, Double)`
-- `MakeSlotCenterPoint(Point3D, Point3D, Double, Double)`
-- `MakeSlotCenterToCenter(Double, Double, Double)`
-- `MakeSlotCurve(IShape1D, Double, Double)`
-- `MakeSlotOverall(Double, Double, Double, Alignment?)`
-- `MakeSphere(Double, Double, Double, Double, Rotation, Alignment?)`
-- `MakeSpline(IEnumerable<Point3D>, IEnumerable<Vector3D>, IEnumerable<Double>, Boolean)`
-- `MakeSpline(Point3D[])`
-- `MakeSuperellipse(Double, Double, Double, Int32, Double, Alignment?)`
-- `MakeTangentArc(IEnumerable<Point3D>, Vector3D, Boolean)`
-- `MakeTangentArc(Point3D, Point3D, Vector3D, Boolean)`
-- `MakeTangentRadiusArc(Point3D, Vector3D, Double, CurveExtent)`
-- `MakeTangentRadiusArc(Point3D, Vector3D, Double, Double)`
-- `MakeThreePointArc(IEnumerable<Point3D>)`
-- `MakeThreePointArc(Point3D, Point3D, Point3D)`
-- `MakeTorus(Double, Double, Double, Double, Double, Rotation, Alignment?)`
-- `MakeTriangle(Double?, Double?, Double?, Double?, Double?, Double?, Alignment?, Double)`
+- `Chamfer(IShape, IEnumerable<Vertex>, Double, Angle, Edge?)`
+- `Extrude(IEnumerable<IShape>, Until, Shape, ModelExtrudeOptions)`
+- `Offset(IEnumerable<Curve>, Double, ModelOffsetOptions)`
+- `Scale(IEnumerable<Curve>, Double, Point3D?)`
+- `Scale(IEnumerable<Curve>, Vector3D, Point3D?)`
+- `Scale(IEnumerable<IShape>, Vector3D, Point3D?)`
+- `Scale(IEnumerable<Sketch>, Double, Point3D?)`
+- `Split(IEnumerable<Curve>, Frame3D, Keep)`
+- `Split(IEnumerable<IShape>, IShape2D, Keep)`
+- `Split(IEnumerable<Sketch>, Frame3D, Keep)`
+- `Split(IEnumerable<Sketch>, IShape2D, Keep)`
+
+## `Kerf.Modeling.ParabolicCenterArc`
+
+- `Make(Point3D, Double, Angle, Angle?, Angle)`
+- `Make(Point3D, Double, Angle, CurveExtent, Angle)`
+
+## `Kerf.Modeling.Patch`
+
+- `get_Options()`
+
+## `Kerf.Modeling.PatchEdgeReport`
+
+- `.ctor(Edge, Edge, Figure, Face?, PatchTangentMatch?, Angle?, Figure?, Point3D?)`
+- `get_TangentAngle()`
+
+## `Kerf.Modeling.PatchOptions`
+
+- `get_AngularTolerance()`
+- `get_CurvatureTo()`
+- `get_CurvatureTolerance()`
+- `get_MaxDegree()`
+- `get_MaxSegments()`
+- `get_Points()`
+- `get_TangentTo()`
+- `get_Tolerance()`
+- `set_AngularTolerance(Angle)`
+
+## `Kerf.Modeling.PatchReport`
+
+- `.ctor(PatchConstruction, Int32, AppliedTolerance, Figure, Angle?, ImmutableArray<PatchEdgeReport>, ImmutableArray<Double>, Figure?)`
+
+## `Kerf.Modeling.PolarLine`
+
+- `Make(Point3D, CurveExtent, Angle?, Vector3D?)`
+- `Make(Point3D, Double, Angle?, Vector3D?, LengthMode)`
+
+## `Kerf.Modeling.Polygon`
+
+- `Make(IEnumerable<Point3D>, Angle, Alignment?)`
+- `Make(Point3D[])`
+
+## `Kerf.Modeling.ProjectedCurve`
+
+- `get_Options()`
+
+## `Kerf.Modeling.ProjectionOptions`
+
+- `get_Default()`
+- `get_Direction()`
+- `get_Near()`
+- `get_Tolerance()`
+
+## `Kerf.Modeling.ProjectionReport`
+
+- `.ctor(Figure, AppliedTolerance, Boolean, Int32, Int32, Double, Double)`
+
+## `Kerf.Modeling.RadiusArc`
+
+- `Make(Point3D, Point3D, Double, Boolean)`
+
+## `Kerf.Modeling.Rectangle`
+
+- `Make(Double, Double, Angle, Alignment?)`
+
+## `Kerf.Modeling.RectangleRounded`
+
+- `Make(Double, Double, Double, Angle, Alignment?)`
+
+## `Kerf.Modeling.RegularPolygon`
+
+- `Make(Double, Int32, Boolean, Angle, Alignment?)`
+
+## `Kerf.Modeling.SagittaArc`
+
+- `Make(Point3D, Point3D, Double)`
 
 ## `Kerf.Modeling.SectionCondition.Along`
 
@@ -736,17 +1186,38 @@ Measured: 5,256 members; called directly 4,802; of them checked 4,791; no direct
 - `set_Direction(Vector3D)`
 - `set_Weight(Double)`
 
+## `Kerf.Modeling.SectionCondition.Curvature`
+
+- `get_Faces()`
+- `get_Picks()`
+- `set_Faces(ImmutableArray<Face>)`
+- `set_Weight(Double?)`
+
 ## `Kerf.Modeling.SectionCondition.Perpendicular`
 
 - `get_Weight()`
+- `set_Taper(Angle)`
 - `set_Weight(Double)`
 
 ## `Kerf.Modeling.SectionCondition.Tangent`
 
 - `get_Faces()`
-- `get_Weight()`
+- `get_Picks()`
 - `set_Faces(ImmutableArray<Face>)`
-- `set_Weight(Double)`
+
+## `Kerf.Modeling.SectionCurve`
+
+- `get_Options()`
+
+## `Kerf.Modeling.SectionCurveOptions`
+
+- `get_Default()`
+- `get_Near()`
+- `get_Tolerance()`
+
+## `Kerf.Modeling.SectionCurveReport`
+
+- `.ctor(Figure, AppliedTolerance, Boolean, Int32, Int32, Double?, Double?)`
 
 ## `Kerf.Modeling.SectionPoint.Near`
 
@@ -791,13 +1262,15 @@ Measured: 5,256 members; called directly 4,802; of them checked 4,791; no direct
 
 ## `Kerf.Modeling.Selector.NotParallelTo`
 
+- `.ctor(Axis3D, Angle)`
 - `get_Axis()`
 - `get_Tolerance()`
 
 ## `Kerf.Modeling.Selector.NotParallelToPlane`
 
-- `.ctor(Plane, Double)` (called, no assertion reached)
-- `get_Plane()`
+- `.ctor(Frame3D)` (called, no assertion reached)
+- `get_Frame()`
+- `get_PlanarTolerance()`
 - `get_Tolerance()`
 
 ## `Kerf.Modeling.Selector.OfConvexity`
@@ -806,7 +1279,6 @@ Measured: 5,256 members; called directly 4,802; of them checked 4,791; no direct
 
 ## `Kerf.Modeling.Selector.OrderByAxis`
 
-- `.ctor(Axis, Boolean)` (called, no assertion reached)
 - `get_Axis()`
 - `get_Descending()`
 
@@ -826,8 +1298,11 @@ Measured: 5,256 members; called directly 4,802; of them checked 4,791; no direct
 
 ## `Kerf.Modeling.Selector.ParallelToPlane`
 
-- `get_Plane()`
 - `get_Tolerance()`
+
+## `Kerf.Modeling.Selector.Tagged`
+
+- `get_Tag()`
 
 ## `Kerf.Modeling.Selector.WithValue`
 
@@ -837,16 +1312,121 @@ Measured: 5,256 members; called directly 4,802; of them checked 4,791; no direct
 
 ## `Kerf.Modeling.Selector.WithoutValue`
 
-- `.ctor(ShapeKey, Double, Double)` (called, no assertion reached)
+- `.ctor(ShapeKey, Double, Double?)` (called, no assertion reached)
 - `get_Key()`
 - `get_Tolerance()`
 - `get_Value()`
+
+## `Kerf.Modeling.ShapeOperations`
+
+- `Located(T, Placement)`
+- `Moved(T, Placement)`
+
+## `Kerf.Modeling.SheetOptions`
+
+- `get_Default()`
+- `get_MergeCoplanar()`
+- `get_Tolerance()`
 
 ## `Kerf.Modeling.Sketch`
 
 - `Intersect(IEnumerable<IShape>)`
 - `op_BitwiseAnd(Sketch, IEnumerable<ModelShape>)`
 - `op_BitwiseAnd(Sketch, Shape)`
+
+## `Kerf.Modeling.SlotCenterPoint`
+
+- `Make(Point3D, Point3D, Double, Angle)`
+
+## `Kerf.Modeling.SlotCenterToCenter`
+
+- `Make(Double, Double, Angle)`
+
+## `Kerf.Modeling.SlotCurve`
+
+- `Make(IShape1D, Double, Angle)`
+
+## `Kerf.Modeling.SlotOverall`
+
+- `Make(Double, Double, Angle, Alignment?)`
+
+## `Kerf.Modeling.Sphere`
+
+- `Make(Double, Angle?, Angle?, Angle?, Placement?, Alignment?)`
+
+## `Kerf.Modeling.Spline`
+
+- `get_IsPeriodic()`
+
+## `Kerf.Modeling.SplinePoint`
+
+- `Equals(SplinePoint)`
+- `get_Weight()`
+
+## `Kerf.Modeling.SplineTangent.PerpendicularTo`
+
+- `get_Plane()`
+
+## `Kerf.Modeling.SplineTangent.TangentToFace`
+
+- `get_Face()`
+
+## `Kerf.Modeling.Superellipse`
+
+- `Make(Double, Double, Double, Int32, Angle, Alignment?)`
+
+## `Kerf.Modeling.SweepCornerReport`
+
+- `.ctor(Int32, Point3D, Angle, SweepCorners)`
+- `get_Join()`
+- `get_Point()`
+
+## `Kerf.Modeling.SweepReport`
+
+- `.ctor(ModelSweepFrame, Angle, Angle?, Double, Double, Double, Double, Point3D, ImmutableArray<SweepCornerReport>, Angle, Point3D)`
+- `get_TightestAt()`
+- `get_TightestExtent()`
+- `get_TightestPoint()`
+- `get_TiltPoint()`
+- `set_AppliedTolerance(AppliedTolerance)`
+
+## `Kerf.Modeling.Swept`
+
+- `.ctor(T, SweepReport)`
+
+## `Kerf.Modeling.TaggedPoint`
+
+- `.ctor(Point3D, Vertex?, Edge?, Double?)`
+
+## `Kerf.Modeling.TangentArc`
+
+- `Make(IEnumerable<Point3D>, Vector3D, Boolean)`
+- `Make(Point3D, Point3D, Vector3D, Boolean)`
+
+## `Kerf.Modeling.TangentRadiusArc`
+
+- `Make(Point3D, Vector3D, Double, Angle)`
+- `Make(Point3D, Vector3D, Double, CurveExtent)`
+
+## `Kerf.Modeling.ThreePointArc`
+
+- `Make(IEnumerable<Point3D>)`
+
+## `Kerf.Modeling.ToleranceRule`
+
+- `get_FeatureFactor()`
+- `get_Floor()`
+- `get_PartFactor()`
+- `set_FeatureFactor(Double)`
+- `set_PartFactor(Double)`
+
+## `Kerf.Modeling.Torus`
+
+- `Make(Double, Double, Angle, Angle?, Angle?, Placement?, Alignment?)`
+
+## `Kerf.Modeling.Triangle`
+
+- `Make(Double?, Double?, Double?, Angle?, Angle?, Angle?, Alignment?, Angle)`
 
 ## `Kerf.Offsets.Offset2DOptions`
 
@@ -878,26 +1458,18 @@ Measured: 5,256 members; called directly 4,802; of them checked 4,791; no direct
 
 - `get_CheckResult()`
 
-## `Kerf.Topology.CompositeSolid`
+## `Kerf.TimeLimitExceededException`
 
-- `get_Placement()`
+- `.ctor(TimeSpan, CancellationToken, Exception)`
 
-## `Kerf.Topology.Compound`
+## `Kerf.Topology.Shape`
 
-- `get_Placement()`
+- `WithComplementedOrientation()`
 
 ## `Kerf.Topology.ShapeHistoryEntry`
 
 - `get_Results()`
 
-## `Kerf.Topology.Shell`
-
-- `get_Placement()`
-
 ## `Kerf.Topology.SurfaceCurvature`
 
 - `.ctor(Double, Double, Direction3D)`
-
-## `Kerf.Topology.Wire`
-
-- `get_Placement()`

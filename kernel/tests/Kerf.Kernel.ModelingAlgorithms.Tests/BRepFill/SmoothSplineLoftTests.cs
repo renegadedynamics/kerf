@@ -8,7 +8,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFill;
 
 /// <summary>
-/// Decision 83403 (review 1 of lane KNT): a loft between a section and the same section 5 higher whose spline edge is cut at
+/// Decision 3510 (review 1 of lane KNT): a loft between a section and the same section 5 higher whose spline edge is cut at
 /// half its length is the plain prism. Of degree 5 and up, the length and the centre of the edge whole and of its two
 /// halves differed, and the loft had a corner 8 from its place and a wall 0.07 off, valid and with no warning.
 /// </summary>

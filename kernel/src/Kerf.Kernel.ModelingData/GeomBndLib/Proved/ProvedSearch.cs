@@ -1172,7 +1172,7 @@ internal static class ProvedSearch
         int turns = 0;
         while (queue.TryPeek(out SearchItem? top, out double priority))
         {
-            // A long search stops when asked (decision 89402)
+            // A long search stops when asked (decision 3577)
             if ((++turns & 255) == 0)
             {
                 Cancellation.ThrowIfRequested();

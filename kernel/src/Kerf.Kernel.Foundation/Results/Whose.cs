@@ -81,7 +81,7 @@ internal sealed class FailedResultValueException(string message, ImmutableArray<
 
 /// <summary>
 /// A length the kernel refused to measure, thrown by a member that returns a double and so can't return the failure (the curve
-/// evaluators' <c>Length</c> and <c>LengthBetween</c>, <c>Curve3D.LengthBetween</c>; decision 92101): an
+/// evaluators' <c>Length</c> and <c>LengthBetween</c>, <c>Curve3D.LengthBetween</c>; decision 3685): an
 /// <see cref="InvalidOperationException"/>, as such a member's refusals are, carrying the refusal's diagnostic, so a layer
 /// over the kernel turns it into its own failure and <see cref="Diagnostic.Whose(Exception)"/> reads it as its error says.
 /// </summary>

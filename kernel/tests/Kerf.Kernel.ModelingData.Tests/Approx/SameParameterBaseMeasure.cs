@@ -7,7 +7,7 @@ using Kerf.Geometry;
 namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
-/// The measure of an edge's distance from its faces as it stood before decision 99801 (integration 27b562025's
+/// The measure of an edge's distance from its faces as it stood before decision 3496 (integration 27b562025's
 /// <c>SameParameterDeviation</c>, word for word but for its name), kept here so that the tests can hold the measure to
 /// what that decision promises: the measure keeps this one whole as its base pass and only adds to it, so it never reads
 /// under it, by any amount. Not to be improved: it is the thing compared against.

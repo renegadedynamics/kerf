@@ -1,4 +1,4 @@
-// The fit tolerances of fillets and sweeps (decisions 93201-93203, placeholders): fitted to 1e-5 by default, from OCCT's
+// The fit tolerances of fillets and sweeps (decisions 3427-3429): fitted to 1e-5 by default, from OCCT's
 // 1e-4; each fitted face states at least the distance it is from the true surface; ModelFilletOptions.Tolerance and
 // ModelSweepOptions.Tolerance honoured as given, a tolerance below what a round can reach refused loudly, and a bad value
 // refused. Each surface is measured against its closed form (a canal surface: the envelope of the rolling ball, or of the
@@ -223,7 +223,7 @@ public class FitToleranceTests
     [Fact]
     public void A_helix_tube_is_fitted_to_1e_5_by_default_and_as_asked_and_states_its_deviation()
     {
-        // Measured on the branch: 2.2e-5 from the true tube at 1e-4, where its faces stated 1e-7 before decision 93202;
+        // Measured on the branch: 2.2e-5 from the true tube at 1e-4, where its faces stated 1e-7 before decision 3428;
         // 9.1e-7 at the default, 1.05e-9 at 1e-8
         var coarse = HelixTube(new ModelSweepOptions { Tolerance = 1e-4 });
         var byDefault = HelixTube();

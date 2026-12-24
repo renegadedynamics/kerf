@@ -239,7 +239,7 @@ public class BOPTools_AlgoTools2DTests
     /// <summary>
     /// The file-static IsClosed of BOPTools_AlgoTools2D_1.cxx: a seam is closed on its face and found twice in it. OCCT's
     /// loop condition <c>(More() || iCnt == 2)</c> restarted the exhausted explorer once both occurrences were counted, so
-    /// a true seam gave false (occt-issues.md); the port counts to the end (decision 95202).
+    /// a true seam gave false (occt-issues.md); the port counts to the end (decision 3575).
     /// </summary>
     [Fact]
     public void IsClosed_of_AlgoTools2D_1_is_true_for_a_seam()
@@ -259,7 +259,7 @@ public class BOPTools_AlgoTools2DTests
 
     /// <summary>
     /// With IsClosed right, AttachExistingPCurve gives a new edge along a seam both of the seam's pcurves
-    /// (UpdateClosedPCurve), each on the 3D line: OCCT gave it one (decision 95202), as Draw's <c>attachpcurve</c> showed.
+    /// (UpdateClosedPCurve), each on the 3D line: OCCT gave it one (decision 3575), as Draw's <c>attachpcurve</c> showed.
     /// The cylinder is radius 2 with its seam on x = 2, y = 0, z in [0, 5]; the new edge is a line edge over the same
     /// range (the old edge's pcurve is moved onto the new range, so it must be the same part of it).
     /// </summary>

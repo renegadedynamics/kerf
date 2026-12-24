@@ -1,8 +1,8 @@
 // NetworkSurface asked tangent or curvature continuous at its boundary (NetworkSurfaceOptions.TangentTo, CurvatureTo;
-// decision 93401): the variational fill of the boundary curves through the inner ones. Each network closes a square hole in
+// decision 3522): the variational fill of the boundary curves through the inner ones. Each network closes a square hole in
 // z = a x² + b y² whose neighbor faces are exact Bézier patches of it, its inner curves lying on it, so the tangency and
 // curvature are measured here against the closed form, and every curve's distance from the face by the test itself. Also
-// the closed curves' seams (93402) and the pole estimate (93403).
+// the closed curves' seams (3523) and the pole estimate (3524).
 using System.Diagnostics;
 using Kerf.Construction;
 using Kerf.Healing;
@@ -179,7 +179,7 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
         Assert.True(off <= tolerance, $"{off}");
         Assert.True(report.Deviation.Value <= tolerance && off <= report.Deviation.Value * 1.01 + 1e-12, $"{off} against the report's {report.Deviation.Value}");
         Assert.All(report.Sections.Concat(report.Rails), c => Assert.True(c.Deviation.Value <= tolerance));
-        // The fill's figures densely measured; it has no Gordon cells, so no ripple (decision 97601)
+        // The fill's figures densely measured; it has no Gordon cells, so no ripple (decision 3483)
         Assert.Equal(FigureBasis.Measured, report.Deviation.Basis);
         Assert.All(report.Sections.Concat(report.Rails), c => Assert.Equal(FigureBasis.Measured, c.Deviation.Basis));
         Assert.Null(report.Ripple);
@@ -212,7 +212,7 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
     [Fact]
     public void Asked_fitted_within_the_tolerance_the_fitted_surface_places_the_curves_and_the_fill_is_as_tangent()
     {
-        // NetworkFit.WithinTolerance with TangentTo (decision 95402): the fitted surface is the fill's reference in place
+        // NetworkFit.WithinTolerance with TangentTo (decision 3544): the fitted surface is the fill's reference in place
         // of the exact one; the fill's own measures are unchanged, checked here as for the exact reference
         const double a = 0.05, b = 0.02;
         var (faces, hole, sections, rails) = Network(3, a, b);
@@ -352,7 +352,7 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
     [Fact]
     public void A_time_limit_passed_in_the_fill_throws_it()
     {
-        // A limit reached is a cancellation of its own (decision 97501), never a refusal: a tick has passed before it starts
+        // A limit reached is a cancellation of its own (decision 3694), never a refusal: a tick has passed before it starts
         var (faces, _, sections, rails) = Network(3, 0.05, 0.02);
         using (Kerf.Cancellation.Within(TimeSpan.FromTicks(1)))
             Assert.Throws<TimeLimitExceededException>(() => Timed(sections, rails, new NetworkSurfaceOptions { CurvatureTo = [.. faces] }));
@@ -368,7 +368,7 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
         Assert.ThrowsAny<ArgumentException>(() => new NetworkSurface(Shapes(sections), Shapes(rails), new NetworkSurfaceOptions { AngularTolerance = Angle.FromDegrees(double.NaN) }));
     }
 
-    // ---- Closed curves' seams (decision 93402) ----
+    // ---- Closed curves' seams (decision 3523) ----
 
     [Fact]
     public void Closed_sections_whose_seams_do_not_line_up_are_refused_saying_so()
@@ -391,11 +391,11 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
         Assert.Contains("don't line up", error.Message);
     }
 
-    // ---- The pole estimate (decision 93403) ----
+    // ---- The pole estimate (decision 3524) ----
 
     // 8 x 8 splines through so many points each, the points wobbling differently on each curve so no two share their
     // knots. Through 29 points they took about 2.5 million poles of degree 9 until the kernel kept polynomial networks at
-    // their degree (kernel decision 95901): 242 x 238 of degree 3 now, buildable. Through 80 points, about 646 x 646 of
+    // their degree (kernel decision 3526): 242 x 238 of degree 3 now, buildable. Through 80 points, about 646 x 646 of
     // degree 3, some 417,000 poles: past the limit, and the bound before building (about the same) doesn't catch it
     private static (List<Edge> Sections, List<Edge> Rails) IndependentSplines(int points = 80)
     {
@@ -414,9 +414,9 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
     {
         // The lower bound before building (at degree 3, under twice the limit) doesn't catch it, so it is refused by the
         // count after building (NBT review: the old estimate's tripled degree refused buildable networks of curves sharing
-        // their knots). With no time limit (decision 97502) it is refused as too complex, never made, and it returns well
+        // their knots). With no time limit (decision 3695) it is refused as too complex, never made, and it returns well
         // within 20 s. Through 29 points each (the test before kernel
-        // decision 95901) the network is no longer too large: see the test after the next
+        // decision 3526) the network is no longer too large: see the test after the next
         var (sections, rails) = IndependentSplines();
         var watch = Stopwatch.StartNew();
         var made = NetworkSurface.Make(Shapes(sections), Shapes(rails), new NetworkSurfaceOptions());
@@ -432,10 +432,10 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
     [Fact]
     public void A_short_time_limit_on_a_network_too_large_to_build_returns_soon_after_it()
     {
-        // The same network under Cancellation.Within a tenth of a second (decision 97501): the limit passes inside the
-        // kernel's build (decision 93404 made it hear a cancel inside its longest stage), so the call throws the limit
+        // The same network under Cancellation.Within a tenth of a second (decision 3694): the limit passes inside the
+        // kernel's build (decision 3525 made it hear a cancel inside its longest stage), so the call throws the limit
         // reached within a few seconds of it instead of after the whole build (about 0.45 s at degree 3, kernel decision
-        // 95901). A machine fast enough to finish first refuses it as too complex, as without a limit
+        // 3526). A machine fast enough to finish first refuses it as too complex, as without a limit
         var (sections, rails) = IndependentSplines();
         var watch = Stopwatch.StartNew();
         Result<NetworkSurface>? made = null;
@@ -460,11 +460,11 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
     [Fact]
     public void A_network_of_independent_splines_is_built_at_their_degree_and_its_proof_hears_a_time_limit()
     {
-        // Kernel decision 95901: 8 x 8 cubic splines through 29 points each, no two sharing their knots, went rational of
+        // Kernel decision 3526: 8 x 8 cubic splines through 29 points each, no two sharing their knots, went rational of
         // degree 9 (1604 x 1576 poles, about 2.5 million, refused; the kernel took 9.9 s to build it); the kernel's Gordon
         // surface is now polynomial of degree 3, 242 x 238 poles, in about 0.6 s. The proof that it neither folds nor crosses itself is the long part (its
         // work limit is reached, about 3 s): its cut into Bezier patches, one knot at a time, took over 2 s without hearing
-        // a cancellation, so a time limit passed there was overrun by seconds (decision 95902); it now stops within a knot
+        // a cancellation, so a time limit passed there was overrun by seconds (decision 3527); it now stops within a knot
         var (sections, rails) = IndependentSplines(29);
         static Curve3D Trimmed(Edge e) => e.TryGetCurve(out var c, out var r) ? new TrimmedCurve3D(c!, r.Minimum, r.Maximum) : throw new InvalidOperationException();
         var watch = Stopwatch.StartNew();
@@ -491,7 +491,7 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
             Assert.True(off <= gordon.Value.ContactGap + 1e-12, $"{off}");
         }
         using var limit = new SoonCancelled(TimeSpan.FromMilliseconds(50));
-        // A cancelled proof throws (kernel decision 97501), never "not proved", which a host would keep
+        // A cancelled proof throws (kernel decision 3694), never "not proved", which a host would keep
         Assert.ThrowsAny<OperationCanceledException>(() => Surfaces.Folds(surface, surface.Bounds, limit.Token));
         var since = limit.Since;
         output.WriteLine($"proof cancelled at 50 ms: back {since.TotalMilliseconds:F0} ms after");

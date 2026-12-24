@@ -328,7 +328,7 @@ public class SolidTests
         var f1 = Placement.Translation(10) * global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value).Value;
         var path = Spline(new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(0, 0, 1), new Point3D(0, 0, -1));
         var binormal = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 1, 0), new Point3D(10, 1, 0)).Value;
-        // Refused since kernel decision 93802 (the owner's ruling): a real crossing. Its side passes through the circle's
+        // Refused since kernel decision 3648 (the owner's ruling): a real crossing. Its side passes through the circle's
         // face, the end cap, 0.005 deep and 0.03 inside the rim of radius 1, near (9.07, 0.27, 0), so the solid crosses
         // itself there. It held 23.862 (23.782 before kernel decision 2917's third round), the sliver too thin to move it
         var guided = Operations.Sweep([f0, f1], path, new ModelSweepOptions { Multisection = true, Frame = ModelSweepFrame.Rail(binormal), Clean = false });
@@ -338,7 +338,7 @@ public class SolidTests
         path = Spline(new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(0, 0, 1), new Point3D(1, 0, 0));
         // The path ends along x, in the circle's plane, so the sweep turns the circle edge-on there and folds through itself
         // near (9.77, -0.98, 0), proved by Surfaces.Folds; it held 6.981 where the sections square to the path, guided,
-        // held 23.862, made silently until lane SCX (kernel decision 99401, placeholder): the cells there, whose triangles
+        // held 23.862, made silently until lane SCX (kernel decision 3610): the cells there, whose triangles
         // come within their sags of each other, are now asked whether their surfaces cross, and they do, near (9.20, -0.95,
         // 0.06)
         var swept = Operations.Sweep([f0, f1], path, new ModelSweepOptions { Multisection = true, Clean = false });

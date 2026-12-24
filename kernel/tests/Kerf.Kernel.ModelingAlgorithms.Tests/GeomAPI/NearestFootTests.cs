@@ -7,7 +7,7 @@ using Kerf.Geometry;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.GeomAPI;
 
 /// <summary>
-/// Decision 94801: the sampled point/surface extrema (GenExtPS) add the surface's nearest point after OCCT's where every
+/// Decision 3479: the sampled point/surface extrema (GenExtPS) add the surface's nearest point after OCCT's where every
 /// extremum OCCT found is further than a point already in hand. OCCT's refinement looks for a zero of the distance's
 /// gradient and can end at a saddle or at a bound short of the minimum; a caller taking the nearest extremum then had a far
 /// foot. Checked here against a search of the whole surface apart from the extrema (a dense grid, then the local search).
@@ -123,7 +123,7 @@ public class NearestFootTests
         Assert.All(occt, e => Assert.Contains(e, now));
     }
 
-    // Decision 94802: ExtPS.NearestIndex, which ChFi3d's corner ends now read where OCCT read Point(1), is the nearest
+    // Decision 3480: ExtPS.NearestIndex, which ChFi3d's corner ends now read where OCCT read Point(1), is the nearest
     // extremum's index (here the added one, last); 0 where the search found none
     [Fact]
     public void The_nearest_extremums_index_is_the_nearest_not_the_first()
@@ -142,7 +142,7 @@ public class NearestFootTests
         Assert.Equal(0, new ExtPS().NearestIndex());
     }
 
-    // Decision 97401: from a point so far off that its square distance to every point of a surface overflows (past about
+    // Decision 3690: from a point so far off that its square distance to every point of a surface overflows (past about
     // 1.3e154; the first is one of the points a corpus scan classified in DamagedFiles/1822-loft.brep, whose box reaches
     // y = -1e300), every extremum OCCT's search finds is at an infinite square distance. The recovery read the nearest
     // extremum by an index none could set, and threw NCollection_Sequence::Value out of ExtPS and the classifier; now it

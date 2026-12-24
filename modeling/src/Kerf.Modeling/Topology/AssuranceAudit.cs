@@ -5,10 +5,10 @@ using Kerf.Measurement;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// <see cref="ModelShape.Verify"/>: the independent audit of an object's assurance (decision 98601). Every face figure a
+/// <see cref="ModelShape.Verify"/>: the independent audit of an object's assurance (decision 3430). Every face figure a
 /// step stated is measured again, by other code than the step's, on every knot span with every peak refined; every edge of
-/// the shape gets its distance from its faces proved (decision 98301) or, where the proof doesn't settle it, measured
-/// (decision 97001). Then each step's class is worked out again: a step whose claims are its edges' (a Boolean, an import)
+/// the shape gets its distance from its faces proved (decision 3434) or, where the proof doesn't settle it, measured
+/// (decision 3633). Then each step's class is worked out again: a step whose claims are its edges' (a Boolean, an import)
 /// takes the edges' class; a step with face figures takes them as measured again; any figure found understated is loud and
 /// makes its step Unverified.
 /// </summary>
@@ -47,7 +47,7 @@ internal static class AssuranceAudit
                 .WithValue("count", lying.Count).WithShapes([.. lying.Select(e => (Shape)e.Edge)]));
         }
         // Edges the audit couldn't prove are said, never passed over: a near-tangent section whose tolerance is its measured
-        // largest to the last digits, a surface the proof doesn't model, a proof out of its budget (decision 98603)
+        // largest to the last digits, a surface the proof doesn't model, a proof out of its budget (decision 3432)
         // (a refutation by less than the margin among them: the tolerance holds as measured, not proved)
         int unproved = edges.Count(e => e.Distance.Basis != FigureBasis.Proved && !Beyond(e, floor));
         if (unproved > 0)
@@ -140,7 +140,7 @@ internal static class AssuranceAudit
             if (present.Any(f => Partner(f, figure.Face)) && Measure(figure) is { } raw)
             {
                 // Compared as found (the stated figure already holds its own allowance); stated, if it replaces the figure, through
-                // the shared allowance (decision 98701), of the shape's largest coordinate (its extent, not its size)
+                // the shared allowance (decision 3515), of the shape's largest coordinate (its extent, not its size)
                 var found = raw.Capped ? new Figure(raw.Value, FigureBasis.AtLeast) : Figure.Measured(raw.Value, extent);
                 double allowed = figure.Deviation.Value * (1 + Relative) + 1e-9 * scale;
                 if (figure.Deviation.Basis is FigureBasis.Exact or FigureBasis.Proved or FigureBasis.Measured && raw.Value > allowed)
@@ -281,7 +281,7 @@ internal static class AssuranceAudit
     // Each end of every edge's 3D curve and of its curves on its faces (a seam's two), evaluated there, and a degenerated
     // edge's curve on its face sampled along it, against the nearer of the edge's vertices (rounds 3 and 4). Past the
     // vertex's tolerance by more than rounding (a millionth of it and the numeric floor): understated. Past it by less: the
-    // tolerance holds as measured. A point evaluated directly is exact up to rounding (decision 97601), so ends within
+    // tolerance holds as measured. A point evaluated directly is exact up to rounding (decision 3483), so ends within
     // their tolerances add nothing to the class; a degenerated edge sampled on a surface that isn't elementary (whose
     // collapse isn't an identity of its parametrization) is measured
     private sealed record VertexAudit(List<(Vertex Vertex, double Found, double Tolerance)> Beyond, (AssuranceClass Class, string Why)? Cap);

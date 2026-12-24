@@ -6,7 +6,7 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
-// A thickening holds no more than its thickness times the area of its own faces (decision 95801): a slab of 1 by 1 by
+// A thickening holds no more than its thickness times the area of its own faces (decision 3557): a slab of 1 by 1 by
 // 0.1 holds 0.1 against 0.1 × 2.4; a box of 1 by 1 by 0.35 given for 0.1 holds 0.35 against 0.1 × 3.4, though it
 // reaches no further than the thickening's reach and the quarter of the square's diagonal allowed for a loose box
 public class ThickeningVolumeBoundTests

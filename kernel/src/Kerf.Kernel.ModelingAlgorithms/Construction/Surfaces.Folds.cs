@@ -11,7 +11,7 @@ namespace Kerf.Construction;
 public static partial class Surfaces
 {
     /// <summary>
-    /// Whether a face's surface folds back on itself or passes through itself, proved (decision 93001): over the face's
+    /// Whether a face's surface folds back on itself or passes through itself, proved (decision 3624): over the face's
     /// parameter box, the surface is proved to have a normal everywhere and to pass through no point twice, or it is said
     /// where it folds, where it crosses itself, or where it couldn't be proved either way.
     /// </summary>
@@ -40,7 +40,7 @@ public static partial class Surfaces
     /// its box keeps it from being proved.</para>
     /// </remarks>
     /// <param name="face">The face.</param>
-    /// <param name="cancellationToken">Stops the proof (none given, the one in force, <see cref="Cancellation.Current"/>): it throws <see cref="OperationCanceledException"/>, never a result (decision 97501).</param>
+    /// <param name="cancellationToken">Stops the proof (none given, the one in force, <see cref="Cancellation.Current"/>): it throws <see cref="OperationCanceledException"/>, never a result (decision 3694).</param>
     /// <returns>The outcome (never a failure: an engine failure, a face with no surface, or one whose parameter box couldn't
     /// be read, is not proved); a fit kept past its tolerance in reading the box is its warning.</returns>
     /// <exception cref="ArgumentException">The face is empty.</exception>
@@ -81,7 +81,7 @@ public static partial class Surfaces
     /// </summary>
     /// <param name="surface">The surface.</param>
     /// <param name="bounds">The rectangle of its parameters to prove; its own bounds where null.</param>
-    /// <param name="cancellationToken">Stops the proof (none given, the one in force, <see cref="Cancellation.Current"/>): it throws <see cref="OperationCanceledException"/>, never a result (decision 97501).</param>
+    /// <param name="cancellationToken">Stops the proof (none given, the one in force, <see cref="Cancellation.Current"/>): it throws <see cref="OperationCanceledException"/>, never a result (decision 3694).</param>
     /// <returns>The outcome.</returns>
     /// <exception cref="ArgumentNullException">The surface is null.</exception>
     public static Result<SurfaceFoldProof> Folds(Surface surface, (Interval U, Interval V)? bounds = null, CancellationToken cancellationToken = default)

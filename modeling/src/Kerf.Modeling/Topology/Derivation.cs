@@ -39,7 +39,7 @@ public enum DerivationKind
 /// One refinement of a sub-shape's identity (decision 2759): a copy of an object that may be used beside the original,
 /// whose sub-shapes are then images of the original's (a move or transformation, <c>Pos * a</c>, <c>part.Mirror(plane)</c>;
 /// a copy by <c>Ops.Mirror</c>; each copy of a pattern), or a split of a sub-shape into pieces by a step (an edge a slot cut
-/// in two). Every kind of copy is marked alike, as a move (the owner's image rule, 28 November 2026). A value: a move's
+/// in two). Every kind of copy is marked alike, as a move. A value: a move's
 /// token is its own, one for every sub-shape the move made, and says what the object moved was made through; a piece's is
 /// the step that split it, with the piece's place in its result. A move's number and a piece's place are held in one: a
 /// piece's below zero (its place's complement), so a mark is two words.

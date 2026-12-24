@@ -97,7 +97,7 @@ internal static class HealedFaceCheck
     }
 
     /// <summary>
-    /// Kerf (decision 96802): records in <paramref name="tp"/> (<see cref="TransientProcess.OpenSolids"/>) each solid of
+    /// Kerf (decision 3644): records in <paramref name="tp"/> (<see cref="TransientProcess.OpenSolids"/>) each solid of
     /// <paramref name="before"/> the healing (<paramref name="context"/>, null for none) left as no solid or with fewer
     /// shells (a void's shell found open and moved out as a loose shell), and each solid
     /// of <paramref name="healed"/> whose shell isn't closed (an edge used by one face only), which <c>Step.Read</c>

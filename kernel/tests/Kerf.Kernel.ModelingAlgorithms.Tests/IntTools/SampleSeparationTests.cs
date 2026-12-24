@@ -55,7 +55,7 @@ public class SampleSeparationTests
         return new BSplineSurface(new Grid<Point3D>(aPoles, 8, 6), [0.0, 1, 2, 3], [0.0, 2, 3], [6, 1, 1, 6], [5, 1, 5], 5, 4);
     }
 
-    // Decision 95301: the surface with weights from 0.1 to 10 (the same knots and poles), which bends it away from the
+    // Decision 3433: the surface with weights from 0.1 to 10 (the same knots and poles), which bends it away from the
     // polynomial one by up to its own size
     private static BSplineSurface Weighted(BSplineSurface theSurface, int theSeed)
     {
@@ -157,7 +157,7 @@ public class SampleSeparationTests
         Assert.True(aTold > aFar / 2, $"{aTold} told apart of {aFar} far");
     }
 
-    // Decision 95301: the poles of a rational surface's pieces are taken where the face's placement puts them. A face moved
+    // Decision 3433: the poles of a rational surface's pieces are taken where the face's placement puts them. A face moved
     // and turned, against lines through and beside it: none called apart comes within the clearance, and most far are
     [Fact]
     public void Apart_BoundsAPlacedRationalFaceWhereItIs()
@@ -382,7 +382,7 @@ public class SampleSeparationTests
         aWeights[20] = 2.0;
         BSplineSurface aRational = new(aWavy.ControlPoints, [0.0, 1, 2, 3, 4], [0.0, 1, 2, 4, 7, 8], [4, 1, 1, 1, 4], [4, 1, 1, 1, 1, 4], 3, 3,
                                        false, false, new Grid<double>(aWeights, 7, 8));
-        // a rational surface is bounded by its poles (decision 95301), but not carried out to its ends
+        // a rational surface is bounded by its poles (decision 3433), but not carried out to its ends
         Assert.True(Of(aFar, aRational, out _, out _).Apart(aFirst, aLast, 0, 1, 0, 1, 1e-3));
         Assert.False(Of(aFar, aRational, out _, out _).Apart(aFirst, aLast, -0.5, 0.5, 0, 1, 1e-3));
         Assert.False(new SampleSeparation(aCurve, new FaceSurfaceAdaptor(new MakeFace(aRational, 1e-7).Face()), toEnds: true)

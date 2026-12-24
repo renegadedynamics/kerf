@@ -4,7 +4,7 @@ using Kerf.Engine.Foundation;
 
 namespace Kerf.Engine.Extrema;
 
-/// <summary>The knots of a periodic B-spline over a parameter range that leaves its first period (decision 83101).</summary>
+/// <summary>The knots of a periodic B-spline over a parameter range that leaves its first period (decision 3569).</summary>
 internal static class KnotsOfRange
 {
     private static readonly AsyncLocal<bool> Native = new();

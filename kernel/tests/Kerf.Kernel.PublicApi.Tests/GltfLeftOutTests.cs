@@ -5,7 +5,7 @@ using Kerf.Exchange;
 
 namespace Kerf.Kernel.PublicApi.Tests;
 
-/// <summary>What a glTF read passes over is said, and its triangles counted at every place (GitHub issue 126, decision 83507).</summary>
+/// <summary>What a glTF read passes over is said, and its triangles counted at every place (GitHub issue 126, decision 3679).</summary>
 public class GltfLeftOutTests
 {
     private static Result<ModelNode> Gltf(string node = "", string mesh = "", string primitive = "", string moreNodes = "", string roots = "0", long most = 100)

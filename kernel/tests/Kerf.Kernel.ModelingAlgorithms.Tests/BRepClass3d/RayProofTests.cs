@@ -259,7 +259,7 @@ public class RayProofTests
         Assert.Equal(0, inside.Value, 9);
     }
 
-    // Decision 96301: a face across a periodic B-spline surface's seam, its parameters from 1.5π to 2.5π of the period 2π (as
+    // Decision 3464: a face across a periodic B-spline surface's seam, its parameters from 1.5π to 2.5π of the period 2π (as
     // the clean leaves a loft's merged faces, on trimmed surfaces): its patches are cut at the turns and placed back, so a
     // line's crossings are found, at the face's own parameters. Before, the face had no patches and its crossings no proof
     private static Face AcrossTheSeam()

@@ -60,12 +60,12 @@ internal class FClassifier
     }
 
     /// <summary>
-    /// The result of the classification. Kerf (decision 89555): ON where corners are avoided and no half-line told the side,
+    /// The result of the classification. Kerf (decision 3474): ON where corners are avoided and no half-line told the side,
     /// never a side nothing showed.
     /// </summary>
     public Containment State() => _untold ? Containment.On : TopologicalFaceClassifier.State(_rejected, _nowires, _classifier);
 
-    /// <summary>Kerf (decision 89555): the state is ON because no half-line told the side, not because the point is on an edge.</summary>
+    /// <summary>Kerf (decision 3474): the state is ON because no half-line told the side, not because the point is on an edge.</summary>
     internal bool IsUndecided => _undecided;
 
     /// <summary>True when the state was found by a rejection: it is OUT.</summary>

@@ -755,7 +755,7 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
     // Compares the shapes: BRep text, then with the Free column masked, then canonically. Counts the results' outcomes.
     private bool myIsGuided, myGuidedDiffers;
 
-    // Kernel decision 93202 (placeholder): the most a swept face's stated tolerance may be raised above native's, the
+    // Kernel decision 3428: the most a swept face's stated tolerance may be raised above native's, the
     // port's ErrorOnSurface of the sweep being compared; and the shapes identical but for such tolerances
     private double myStatedBound;
     private int myStatedRaised;
@@ -778,7 +778,7 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
         }
         string aNT = NativeText(theN), aPT = PortText(theP);
         BRepTextDiff aDiff = BRepTextComparison.Compare(aNT, aPT);
-        // decision 93202: a swept face, its edges and vertices state the error its fit reached (at most ErrorOnSurface),
+        // decision 3428: a swept face, its edges and vertices state the error its fit reached (at most ErrorOnSurface),
         // where native states 1e-7; every other token of the text must be identical
         bool isStated = !aDiff.IsIdentical && !aDiff.IsIdenticalMaskingFree
                         && BRepTextComparison.IsIdenticalButStatedTolerances(aNT, aPT, myStatedBound, out _);
@@ -829,7 +829,7 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
     {
         output.WriteLine($"{theWhat}: {myCases} cases; {myExceptions} same exception on both sides, {myNotDone} not done on "
                          + $"both sides, {myBuilt} built ({mySolids} solids): {myIdentical} identical BRep text "
-                         + $"({myFreeMasked} with the Free column masked, {myStatedRaised} but for tolerances stated to the fit's error, decision 93202), {myCanonical} canonically identical; first and "
+                         + $"({myFreeMasked} with the Free column masked, {myStatedRaised} but for tolerances stated to the fit's error, decision 3428), {myCanonical} canonically identical; first and "
                          + $"last shapes identical {myBoundsIdentical}; Generated identical {myHistory} ({myHistoryOrder} "
                          + $"in another order); Simulate identical {mySimulated}; differences: {myDifferences.Count}");
         foreach (string aDiff in myDifferences.Take(40))

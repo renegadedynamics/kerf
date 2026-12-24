@@ -24,7 +24,7 @@ public sealed record ProjectionOptions
     /// <summary>
     /// The largest distance accepted between the curve made and the true projection, in mm, used as given. Null, the
     /// default, for the rule in force (<see cref="ModelingTolerances.Curve"/>): 1e-5 times the size of the curve and faces
-    /// together, at least 1e-6 mm, with no ceiling (decision 97804). <see cref="ProjectionReport.AppliedTolerance"/> says
+    /// together, at least 1e-6 mm, with no ceiling (decision 3703). <see cref="ProjectionReport.AppliedTolerance"/> says
     /// what was applied, and which term set it.
     /// </summary>
     public double? Tolerance { get; init; }
@@ -35,7 +35,7 @@ public sealed record ProjectionOptions
 /// in mm: each point checked is compared with the true projection of the given curve's point at the same place, found
 /// afresh (not one the fit passes through), on every span between two points the fit passes through, of the curve given
 /// and of the face's surface it crosses, every local largest refined to its peak: <see cref="FigureBasis.Measured"/>,
-/// raised by its rounding (<see cref="Figure.Measured"/>; decisions 98701, 98702).</param>
+/// raised by its rounding (<see cref="Figure.Measured"/>; decisions 3515, 3516).</param>
 /// <param name="AppliedTolerance">The tolerance it was held to, in mm, and which term set it.</param>
 /// <param name="Exact">Whether it is the true projection to rounding (a line projected onto a plane); otherwise it is a
 /// fit, and <see cref="ModelingDiagnostics.CurveApproximate"/> warns with the deviation.</param>
@@ -49,7 +49,7 @@ public sealed record ProjectionOptions
 public sealed record ProjectionReport(Figure Deviation, AppliedTolerance AppliedTolerance, bool Exact, int Branches, int Pieces, double Start, double End);
 
 /// <summary>
-/// A curve projected onto faces, along a direction or square to them (decisions 94701 to 94705): one edge lying on the
+/// A curve projected onto faces, along a direction or square to them (decisions 3719 to 3723): one edge lying on the
 /// faces, following the curve given in its direction, measured against the true projection and held within a tolerance.
 /// </summary>
 /// <remarks>
@@ -138,7 +138,7 @@ public sealed record SectionCurveOptions
     /// <summary>
     /// The largest distance accepted between the curve and both faces (or, from two views, the true two-view curve), in mm,
     /// used as given. Null, the default, for the rule in force (<see cref="ModelingTolerances.Curve"/>): 1e-5 times the size
-    /// of the faces (or curves) together, at least 1e-6 mm, with no ceiling (decision 97804).
+    /// of the faces (or curves) together, at least 1e-6 mm, with no ceiling (decision 3703).
     /// <see cref="SectionCurveReport.AppliedTolerance"/> says what was applied. Asked tighter than a section of two faces
     /// reaches (its accuracy is the intersector's), but within that default, the curve is given as close as it reaches, with
     /// <see cref="ModelingDiagnostics.CurveToleranceUnmet"/>, not refused.
@@ -152,7 +152,7 @@ public sealed record SectionCurveOptions
 /// besides, every local largest refined to its peak, the distance from each to a point of the true section that Newton's
 /// method finds on both surfaces at once from it, so at each point measured an upper bound of its distance to the true
 /// curve (not just to each surface, which understates it where the faces cross at a shallow angle); between those points
-/// it is sampled, not proved: <see cref="FigureBasis.Measured"/>, raised by its rounding (decisions 98701, 98702). From
+/// it is sampled, not proved: <see cref="FigureBasis.Measured"/>, raised by its rounding (decisions 3515, 3516). From
 /// two views, as <see cref="ProjectionReport.Deviation"/>.</param>
 /// <param name="AppliedTolerance">The tolerance it was held to, in mm, and which term set it; the
 /// <see cref="Deviation"/> may be more where <see cref="ModelingDiagnostics.CurveToleranceUnmet"/> says so.</param>
@@ -170,7 +170,7 @@ public sealed record SectionCurveOptions
 public sealed record SectionCurveReport(Figure Deviation, AppliedTolerance AppliedTolerance, bool Exact, int Branches, int Pieces, double? Start, double? End);
 
 /// <summary>
-/// The curve where two faces meet, as one edge (decisions 94701 to 94705), or the two-view curve of two curves each seen
+/// The curve where two faces meet, as one edge (decisions 3719 to 3723), or the two-view curve of two curves each seen
 /// along its own direction (<see cref="FromViews"/>): measured against both faces and held within a tolerance.
 /// </summary>
 /// <remarks>
@@ -183,7 +183,7 @@ public sealed record SectionCurveReport(Figure Deviation, AppliedTolerance Appli
 /// surfaces; past the tolerance it is refused (<see cref="ModelingDiagnostics.CurveInexact"/>), and unless it is the true
 /// curve to rounding it is warned of (<see cref="ModelingDiagnostics.CurveApproximate"/>).</para>
 /// <para>"Section" is Kerf's word for the curves where shapes meet; "intersect" is the Boolean common
-/// (decision 92502).</para>
+/// (decision 3637).</para>
 /// </remarks>
 public sealed class SectionCurve : BaseEdgeObject
 {

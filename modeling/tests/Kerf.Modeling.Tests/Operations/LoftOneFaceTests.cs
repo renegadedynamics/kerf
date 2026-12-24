@@ -1,5 +1,5 @@
-// A loft's closed loop without corners as one face round, with a seam (decision 94601), and through coaxial circles the
-// exact cylinder, cone or surface of revolution (decision 94602). Each loft is compared with itself made as decision 2712
+// A loft's closed loop without corners as one face round, with a seam (decision 3511), and through coaxial circles the
+// exact cylinder, cone or surface of revolution (decision 3512). Each loft is compared with itself made as decision 2712
 // cut it (LoftSplit: the joins turned off): the same volume, valid, and every point of the split faces on the joined one;
 // the exact surfaces against closed forms.
 using Kerf.Construction;
@@ -62,7 +62,7 @@ public class LoftOneFaceTests
     private static Wire Square(double s, double z) =>
         ShapeFactory.Polygon([P(s / 2, s / 2, z), P(-s / 2, s / 2, z), P(-s / 2, -s / 2, z), P(s / 2, -s / 2, z)], closed: true).Value;
 
-    // With joined B-spline faces on (decision 94603 holds them back by default until the kernel's shell opens every one)
+    // With joined B-spline faces on (decision 3513 holds them back by default until the kernel's shell opens every one)
     private static T On<T>(Func<T> make)
     {
         var (was, revolution) = (ControlledLoft.BSplineJoinsOn.Value, ControlledLoft.RevolutionOn.Value);
@@ -397,7 +397,7 @@ public class LoftOneFaceTests
         Assert.Equal(ControlledLoftTests.PolesHash(SolidOf(split)), ControlledLoftTests.PolesHash(SolidOf(made)));
         // The faces either side of a breakpoint meet at a crease, measured: a joined face would hold it inside
         Assert.InRange(Crease(SolidOf(made)), 1e-6, 0.1);
-        // Said, with the faces it is left in (decision 94603)
+        // Said, with the faces it is left in (decision 3513)
         var said = Assert.Single(On(() => Loft(sections(), options)).Diagnostics, d => d.Code == ModelingDiagnostics.LoftFacesSplit && d.Values.Single(x => x.Name == "loop").Value == 0);
         Assert.Equal(Severity.Info, said.Severity);
         Assert.Equal(made.Report.LateralFaceCount, said.Values.Single(x => x.Name == "faces").Value);
@@ -412,7 +412,7 @@ public class LoftOneFaceTests
     }
 
     // Review (F1): Hollow with an opening failed ("Intersecting wires") on some lofts joined into one B-spline face, where the
-    // faces cut shell; so those stay split by default (decision 94603), and Hollow opens them as before. The exact faces
+    // faces cut shell; so those stay split by default (decision 3513), and Hollow opens them as before. The exact faces
     // (Revolved) shell as the cut ones do
     [Theory]
     [InlineData("seven ellipses")]
@@ -426,7 +426,7 @@ public class LoftOneFaceTests
             : Case(name);
         var made = Loft(sections(), options);
         Assert.True(made.IsSuccess, made.Error?.Message);
-        // (by default only cylinders and cones are exact, decision 94604: the three smooth circles' surface of revolution is
+        // (by default only cylinders and cones are exact, decision 3514: the three smooth circles' surface of revolution is
         // held back, and the loop split)
         Assert.Equal(name == "circle to a smaller" ? LoftLateralFaces.Revolved : LoftLateralFaces.Split, made.Value.Report.LateralFaces);
         var split = LoftSplit.Made(() => Loft(sections(), options)).Value.Part;
@@ -439,7 +439,30 @@ public class LoftOneFaceTests
         Assert.Equal(Opened(split), Opened(made.Value.Part), 1e-6 * split.Volume);
     }
 
-    // Decision 94604: by default a curved meridian's surface of revolution is held back (a Boolean on it cost up to three
+    // Decision 3728: a point of the wall nearest the opening's rim isn't measured, but where its foot fell on the rim to the
+    // last digit it was taken as on the wall, and a right shell was refused: about one in 25 of these, the sections' sizes
+    // changed by up to 1e-12 of themselves, and "seven ellipses" itself on Linux
+    [Theory]
+    [InlineData(23, 1e-15)]
+    [InlineData(71, 1e-12)]
+    [InlineData(77, 1e-12)]
+    [InlineData(93, 1e-12)]
+    public void Hollow_opens_a_loft_whatever_its_sizes_last_digits(int seed, double change)
+    {
+        var random = new Random(seed);
+        double Nudged(double v) => v * (1 + change * (2 * random.NextDouble() - 1));
+        var sections = new[] { (12.0, 4.0, 0.0), (10, 6, 5), (14, 3, 12), (8, 8, 18), (20, 5, 26), (9, 7, 31), (11, 2, 40) }.Select(s =>
+        {
+            double a = Nudged(s.Item1), b = Nudged(s.Item2);
+            return Ellipse(Math.Max(a, b), Math.Min(a, b), Nudged(s.Item3));
+        }).ToArray();
+        var part = Loft(sections, new ModelLoftOptions()).Value.Part;
+        var hollow = Hollow(part, -0.3, new ModelOffsetOptions { Openings = [part.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).MaxBy(f => f.Center().Z)!] });
+        Assert.True(hollow.IsSuccess, hollow.Error?.Message);
+        Assert.Equal(814.08875, hollow.Value.Volume, 1e-4);
+    }
+
+    // Decision 3514: by default a curved meridian's surface of revolution is held back (a Boolean on it cost up to three
     // times the split loft's), so such a loop is split; straight bands are cylinders and cones
     [Theory]
     [InlineData("circles, smooth", 3)]

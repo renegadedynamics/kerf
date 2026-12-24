@@ -8,7 +8,7 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.DataExchange.Tests;
 
-/// <summary>A STEP write says a piece of the model that has no STEP form and is left out (decision 83501).</summary>
+/// <summary>A STEP write says a piece of the model that has no STEP form and is left out (decision 3674).</summary>
 public class StepLeftOutTests
 {
     private static Shape Group(params Shape[] shapes) => Compound.Create(shapes);

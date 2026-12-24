@@ -96,7 +96,7 @@ internal class IWalking<TheIWFunction, TheIWLine>
     }
 
     // Kerf: every 64 steps tried, the cancellation in force is read, so a line of any length stops when asked (never hang
-    // Swarf; decision 89402)
+    // Swarf; decision 3577)
     private void Look()
     {
         if ((++_looks & 63) == 0)

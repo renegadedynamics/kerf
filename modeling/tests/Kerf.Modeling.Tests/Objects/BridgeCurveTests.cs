@@ -1,4 +1,4 @@
-// BridgeCurve (decisions 92401 to 92406): a Bézier between two points on curves, G0 to G3 at each end, measured. Every
+// BridgeCurve (decisions 3442 to 3447): a Bézier between two points on curves, G0 to G3 at each end, measured. Every
 // expected figure here is worked out in the test from first principles: the input curves' closed forms (a line, a circle,
 // the parabola y = x²) and the bridge's own Bézier poles through the Bernstein derivative formulas, never through the
 // code under test's frames.
@@ -192,9 +192,9 @@ public class BridgeCurveTests(ITestOutputHelper output)
         var b = new BridgeCurve(new BridgeEnd(new Line(P(0, 0), P(1, 0)).Edge, 1.0) { Continuity = GeometricContinuity.G3 },
                                 new BridgeEnd(new Line(P(4, 0), P(6, 0)).Edge, 0.0) { Continuity = GeometricContinuity.G3 });
         Assert.All(Poles(b), q => Assert.Equal(0, q.Y, 15));
-        // 0, raised by its rounding allowance (decision 98701)
+        // 0, raised by its rounding allowance (decision 3515)
         Assert.InRange(b.Report.MaxCurvature.Value, 0, 1e-11);
-        // Measured on its one span, every peak refined (decision 98702), even where it reads 0
+        // Measured on its one span, every peak refined (decision 3516), even where it reads 0
         Assert.Equal(FigureBasis.Measured, b.Report.MaxCurvature.Basis);
         Assert.Equal(0, b.Report.Inflections);
         Joins(Straight(P(1, 0), V(1, 0)), BridgeStart(b), GeometricContinuity.G3);
@@ -204,7 +204,7 @@ public class BridgeCurveTests(ITestOutputHelper output)
     [Fact]
     public void A_bridge_asked_G0_at_both_ends_is_a_line_its_curvature_an_exact_zero()
     {
-        // Degree 1: no curvature to sample, so the figure is exact (decision 97601)
+        // Degree 1: no curvature to sample, so the figure is exact (decision 3483)
         var b = new BridgeCurve(new BridgeEnd(new Line(P(0, 0), P(1, 0)).Edge, 1.0) { Continuity = GeometricContinuity.G0 },
                                 new BridgeEnd(new Line(P(4, 1), P(6, 1)).Edge, 0.0) { Continuity = GeometricContinuity.G0 });
         Assert.Equal(1, b.Report.Degree);

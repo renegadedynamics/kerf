@@ -3461,7 +3461,7 @@ public sealed partial class BSplineSurface : BoundedSurface
     }
 
     /// <summary>
-    /// Kerf (decision 95701): whether <paramref name="other"/>, whose breakpoints are among this surface's knots, is
+    /// Kerf (decision 3645): whether <paramref name="other"/>, whose breakpoints are among this surface's knots, is
     /// this surface on its bounds: on the patches the conversion can change (in each direction made periodic, the spans
     /// of <see cref="PeriodicAgreement.Spans"/> by every span of the other direction), at (2·UDegree + 1) by
     /// (2·VDegree + 1) Chebyshev points, the two lie within <paramref name="tolerance"/> (plus the rounding of the
@@ -3522,7 +3522,7 @@ public sealed partial class BSplineSurface : BoundedSurface
     }
 
     /// <summary>
-    /// Kerf (decision 95701): the exact test for a direction clamped at both ends (multiplicity degree + 1), not
+    /// Kerf (decision 3645): the exact test for a direction clamped at both ends (multiplicity degree + 1), not
     /// periodic: made periodic in it the surface is the same, to within <paramref name="tolerance"/>, where its last
     /// row's weights are its first row's, exactly, and each pole of the last row lies within
     /// <paramref name="tolerance"/> of the first row's. SetUPeriodic (SetVPeriodic) keeps the knots and poles and lowers
@@ -3552,7 +3552,7 @@ public sealed partial class BSplineSurface : BoundedSurface
     }
 
     /// <summary>
-    /// Kerf (decision 96801): a bound on how far apart the isolines at the two ends of the bounds in U
+    /// Kerf (decision 3643): a bound on how far apart the isolines at the two ends of the bounds in U
     /// (<paramref name="inU"/>) or V lie, from their poles and weights alone. <see cref="IsUClosed"/> (OCCT's) asks the
     /// two isolines' weights to be the same to the last place, so a surface closed with its end rows' weights in another
     /// ratio (a circle reparametrised, a loft joined round its loop) isn't closed by it, though its ends are the same
@@ -3573,7 +3573,7 @@ public sealed partial class BSplineSurface : BoundedSurface
         bool rational = _uRational || _vRational;
         NCollection_Array1<int> mults = inU ? _uMults : _vMults;
         int deg = inU ? _uDeg : _vDeg;
-        // Kerf (decision 99003): clamped at both ends, the end isolines' poles and weights are the end rows', exactly, and
+        // Kerf (decision 3594): clamped at both ends, the end isolines' poles and weights are the end rows', exactly, and
         // the bound is computed upward from them (every distance γ_4 over, the ratios outward), so it bounds the exact
         // distance, not only to nearest; otherwise the isolines are read by SurfaceBSplSLib.Iso, whose de Boor steps round
         if (mults[mults.Lower()] == deg + 1 && mults[mults.Upper()] == deg + 1)
@@ -3594,7 +3594,7 @@ public sealed partial class BSplineSurface : BoundedSurface
         return Apart(n, j => (p1[j], w1[j]), j => (p2[j], w2[j]), rational);
     }
 
-    // Decision 99003: the bound from the end rows themselves (a clamped direction's end isolines' poles and weights)
+    // Decision 3594: the bound from the end rows themselves (a clamped direction's end isolines' poles and weights)
     private double EndRowsApart(bool inU, bool rational)
     {
         int nEnd = inU ? _poles.ColLength() : _poles.RowLength();
@@ -3606,7 +3606,7 @@ public sealed partial class BSplineSurface : BoundedSurface
     }
 
     // The bound of EndIsolinesApart over two isolines' poles and weights (j from 1 to n), each step upward (decision
-    // 99003): max |P' − P| and |P − Q| each γ_4 over their computed lengths (three differences, squares, two sums, a root),
+    // 3594): max |P' − P| and |P − Q| each γ_4 over their computed lengths (three differences, squares, two sums, a root),
     // rmax/rmin from the ratios rounded outward, so the bound is never under the exact one for the poles as stored
     private static double Apart(int n, Func<int, (Point3D P, double W)> first, Func<int, (Point3D P, double W)> second, bool rational)
     {

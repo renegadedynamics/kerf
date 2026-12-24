@@ -146,7 +146,7 @@ internal sealed class EdgeStrips
     }
 
     /// <summary>
-    /// How much volume the holes in the faces could stand for, whatever their openings add up to (decision 82903), or nought
+    /// How much volume the holes in the faces could stand for, whatever their openings add up to (decision 3658), or nought
     /// where that is no more than <paramref name="allowed"/>: every free edge runs along another used the other way (faces that
     /// meet and don't share the edge, as an import or a sewing leaves them) or a slit too narrow to matter from it, or the
     /// holes are too small to matter.

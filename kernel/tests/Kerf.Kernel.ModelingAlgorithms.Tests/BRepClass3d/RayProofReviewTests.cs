@@ -1,6 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
-// Decision 97701, review 2: the attacks on the ray proof's "none missed" claim that broke it, kept as tests
+// Decision 3584, review 2: the attacks on the ray proof's "none missed" claim that broke it, kept as tests
 
 using Kerf.Construction;
 using Kerf.Engine.Classification;
@@ -199,7 +199,7 @@ public class RayProofReviewTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.True(best < 1000, $"{best:F0} ms");
     }
 
-    // Decision 98204: of two crossings the same way merged as one found twice, the nearer is kept, not whichever was found first
+    // Decision 3590: of two crossings the same way merged as one found twice, the nearer is kept, not whichever was found first
     [Fact]
     public void Same_way_merge_keeps_the_nearer_crossing()
     {

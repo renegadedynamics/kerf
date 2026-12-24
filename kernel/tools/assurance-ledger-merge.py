@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# The corpus audit gate's ledgers (decision 99301), rebuilt from what a full audit found: run the gated corpus tests with
+# The corpus audit gate's ledgers (decision 3491), rebuilt from what a full audit found: run the gated corpus tests with
 # KERF_ASSURANCE_FULL=1 KERF_ASSURANCE_OUT=dir (and the reliability tests likewise), then
 #
 #   assurance-ledger-merge.py kernel/tests/Shared dir1 [dir2 ...]

@@ -205,7 +205,7 @@ public class LoftCoverageTests
         }
         var made = Built([Section(0), Section(45), Section(90)], new ModelLoftOptions { Interpolation = rule });
         Assert.InRange(made.Report.Overshoot.Largest.Value, 0, 1e-9);
-        // Proved, its rounding bounded (decision 99004); else sampled on every span, every peak refined: measured (decision 98702)
+        // Proved, its rounding bounded (decision 3595); else sampled on every span, every peak refined: measured (decision 3516)
         Assert.Equal(made.Report.Overshoot.Proved ? FigureBasis.Proved : FigureBasis.Measured, made.Report.Overshoot.Largest.Basis);
         // Straight down the middle of the bend the hole's off centre: the solid holds the volume of the tube less the hole's
         Assert.Single(made.Report.Holes);
@@ -758,7 +758,7 @@ public class LoftCoverageTests
                     var options = new ModelLoftOptions { Interpolation = rule, Closed = closed };
                     if (square)
                         options = options with { Start = new SectionCondition.Perpendicular(), End = new SectionCondition.Perpendicular() };
-                    // Made split (LoftSplit): the hashes pin the columns' poles, as before the joins of decision 94601
+                    // Made split (LoftSplit): the hashes pin the columns' poles, as before the joins of decision 3511
                     var result = LoftSplit.Made(() => Loft(sections.Select(w => (Shape)w), options));
                     var key = $"{name}|{rule}|{(square ? "square" : "free")}";
                     IReadOnlyList<Face> faces = result.IsSuccess ? [.. result.Value.Part.Solids().Single().Faces()] : [];

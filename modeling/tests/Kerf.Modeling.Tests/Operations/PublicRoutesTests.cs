@@ -180,7 +180,7 @@ public class PublicRoutesTests
         KerfAssert.Throws<ArgumentNullException>(() => Kerf.Modeling.Operations.Sew(null!));
 
         // Refused as a failure, never thrown (review 1): faces that don't meet. A face neither planar nor cylindrical is
-        // taken since 0.13.0 (decision 94504)
+        // taken since 0.13.0 (decision 3614)
         var far = ShapeFactory.FromWire(ShapeFactory.Polygon([P(50, 0), P(60, 0), P(60, 10), P(50, 10)], closed: true).Value, planarOnly: true).Value;
         var apart = Kerf.Modeling.Operations.Sew([a, far]);
         Assert.Equal(ModelingDiagnostics.SheetFailed, apart.Error!.Code);

@@ -599,7 +599,7 @@ internal static partial class ControlledLoft
         // refused (loft-not-proved, or loft-inexact)
         if ((proof.Exceeded || proof.Unresolved is not null && proof.Refinable) && cache.Refine is { Last: false } && proof.Places.Count > 0)
             throw new ProofUnresolved(proof.Places);
-        // Out of the loft's work budget for its proofs (decision 97503): refused, saying which budget and how to raise it
+        // Out of the loft's work budget for its proofs (decision 3696): refused, saying which budget and how to raise it
         if (proof is { Spent: true, Unresolved: { } late } && largest <= CurvatureTolerance && cache.Refine?.Budget is { } budget)
             throw Refusal(ModelingDiagnostics.LoftNotProved, string.Create(CultureInfo.InvariantCulture,
                 $"Section {section.Index + 1}'s curvature end couldn't be proved to bend as its faces do within {CurvatureTolerance:G1}: {budget.Said()}, near ({late.X:G6}, {late.Y:G6}, {late.Z:G6}). No point measured strays past the tolerance (the largest {largest:G3}), but the loft can't be shown to follow its faces within that work, so it is refused. Raise ModelLoftOptions.WorkLimitScale to let the proof go on."),

@@ -12,7 +12,7 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Decision 98101: ShapeFix_Edge.FixSameParameter states the curves it keeps by their distance as measured on every knot
+/// Decision 3627: ShapeFix_Edge.FixSameParameter states the curves it keeps by their distance as measured on every knot
 /// span, never at ShapeAnalysis's 23 even points alone. Each figure is checked against an independent dense measure:
 /// 200,000 even points, 2,000 a span of both curves' knots, and the five highest samples zoomed at 1,000 points each.
 /// </summary>
@@ -267,7 +267,7 @@ public class ShapeFix_SameParameterHonestTests(ITestOutputHelper output)
         Assert.True(sampled < dense / 10, "the 23 points step over the tooth (the case's premise)");
     }
 
-    // Review 4 of lane HMV (decision 99803, finding 3): an edge on a tilted flat patch of cubic splines (10 lines each
+    // Review 4 of lane HMV (decision 3498, finding 3): an edge on a tilted flat patch of cubic splines (10 lines each
     // way, the plane itself) far from the origin, the height given off it, flagged or not. The measure stated such an
     // edge by a bound that stands over its distance by the rounding of the points, 5e-14 of the coordinates: at 1e7 an
     // edge lying on its face went from 1e-7 to 5.2e-7 through BRepLib.SameParameter and FixSameParameter, and from 1e5

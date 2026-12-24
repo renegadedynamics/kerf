@@ -8,7 +8,7 @@ using Kerf.Modeling;
 using Outcome = WarningsReachObjectsTests.Outcome;
 
 /// <summary>
-/// Decision 99302, the coverage ledger (the certificates design's C8.4): every public member of the layer that makes an
+/// Decision 3492, the coverage ledger (the certificates design's C8.4): every public member of the layer that makes an
 /// object (the operations, the extensions, the objects' methods and operators: <see cref="WarningsReachObjectsTests"/>'
 /// sweep, which calls each with stand-in arguments) and every public constructor of an object, its result carries an
 /// assurance a step stated: not <see cref="ShapeAssurance.Unstated"/> (nothing stated, the default), and not a step that

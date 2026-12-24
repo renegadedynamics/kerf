@@ -123,10 +123,10 @@ public class DrawOffsetDraftCorpusTests(ITestOutputHelper output) : ICorpusTest
         // 1,714 (bugs/modalg_2/bug22864_1, SKIPPED: data not public). With the straight mitre (decision 2893), the engine strict:
         // OK 425, seventeen of the cases its mitres move attributed in KnownFailures (OCCT's broken results or TODOs, refusals);
         // with integration's volumes (aebc79038: offset/faces_type_i/F6 measured as its precise figure, 911.732): OK 426.
-        // A thick solid that came out as its input refused (decision 98501): OK 404, the 22 cases that held OCCT's input given
+        // A thick solid that came out as its input refused (decision 3551): OK 404, the 22 cases that held OCCT's input given
         // back, and 14 TODOs that now fail as not done, attributed in KnownFailures (GaveItsInput); offset/faces_type_i/C3
         // now matches its TODO (BAD). offset/shape/A1 stays OK, the 5 mm wall as an intended difference (DrawCorpus), made at
-        // the part's own fit (decision 97811) as before, and again with closer pipes wherever that gives the part back (98502)
+        // the part's own fit (decision 3710) as before, and again with closer pipes wherever that gives the part back (3552)
         Assert.Equal(1714, aNew.Count);
         Assert.Equal(404, aRuns.Count(r => r.Status.StartsWith("OK", StringComparison.Ordinal)));
         Assert.All(aRuns, Check);
@@ -155,14 +155,14 @@ public class DrawOffsetDraftCorpusTests(ITestOutputHelper output) : ICorpusTest
         ["offset/shape_type_i/B8"] = "straight mitre (decision 2893): OCCT's figure is its own broken result; the public API refuses it, as it refused it before (kerf.invalid-result or offset.miter-not-straight)",
         ["offset/shape_type_i/C7"] = "straight mitre (decision 2893): OCCT's figure is its own broken result; the public API refuses it, as it refused it before (kerf.invalid-result or offset.miter-not-straight)",
         ["offset/faces_type_i/F1"] = "not built (the offset not done), where OCCT's figure 4385.14 is its broken result, the input's own volume; the public API refuses it (offset.miter-not-straight)",
-        // (now BAD, its TODO met: the input given back is refused, decision 98501)
+        // (now BAD, its TODO met: the input given back is refused, decision 3551)
         ["offset/faces_type_i/C3"] = "OCCT's TODO (no result): a sphere's sector, two sides open, +1: 10466.5 is the input's own volume, a broken result; the public API refuses it (offset.miter-not-straight)",
         ["offset/shape_type_i/F6"] = "OCCT's TODO (no result): a cone's sector offset +1: 2632.75 with a face of no area, a broken result; the public API fails it (offset.failed)",
         ["offset/bugs/bug26030"] = "refused (decision 2898): a loft's offset +1 mitred whose face has no exact straight continuation (StraightNotExactException), where OCCT's TODO couldn't build it either",
         ["bugs/modalg_7/bug31845_1"] = "refused (decision 2898): an offset +0.2 mitred (`offsetload a 0.2`, nothing open) whose freeform face has no exact straight continuation (StraightNotExactException); OCCT's figure carried it on round its own curve",
         ["bugs/modalg_7/bug31845_f"] = "refused (decision 2898): a thick solid +0.001 mitred (two faces open) whose freeform face has no exact straight continuation (StraightNotExactException); OCCT's figure carried it on round its own curve",
         ["bugs/modalg_7/bug31845_i"] = "refused (decision 2898): a thick solid +0.001 mitred (two faces open) whose freeform face has no exact straight continuation (StraightNotExactException); OCCT's figure carried it on round its own curve",
-        // A thick solid that came out as its input is refused (decision 98501): OCCT's 3D offset gave the input back, with as many
+        // A thick solid that came out as its input is refused (decision 3551): OCCT's 3D offset gave the input back, with as many
         // faces and the same volume (every one of the corpus's 38 such runs measured equal), and reported success; these scripts held
         // that figure, or OCCT's TODO for another failure. Draw-lite now says ERROR. offsetperform operation not done.
         ["bugs/modalg_2/bug427_6"] = GaveItsInputArea,
@@ -203,9 +203,9 @@ public class DrawOffsetDraftCorpusTests(ITestOutputHelper output) : ICorpusTest
         ["offset/faces_type_i/N1"] = GaveItsInputTodo,
     };
 
-    // Decision 98501's attributions
-    private const string GaveItsInput = "the input given back refused (decision 98501): OCCT's figure is the input's own volume, reported a success";
-    private const string GaveItsInputNoFigure = "the input given back refused (decision 98501): the script pins no figure (checkview only); Kerf gave the input back, reported a success";
-    private const string GaveItsInputArea = "the input given back refused (decision 98501): OCCT's figure is the input's own area (and face count), reported a success";
-    private const string GaveItsInputTodo = "the input given back refused (decision 98501): OCCT gave the input back under a TODO for another failure; now not done";
+    // Decision 3551's attributions
+    private const string GaveItsInput = "the input given back refused (decision 3551): OCCT's figure is the input's own volume, reported a success";
+    private const string GaveItsInputNoFigure = "the input given back refused (decision 3551): the script pins no figure (checkview only); Kerf gave the input back, reported a success";
+    private const string GaveItsInputArea = "the input given back refused (decision 3551): OCCT's figure is the input's own area (and face count), reported a success";
+    private const string GaveItsInputTodo = "the input given back refused (decision 3551): OCCT gave the input back under a TODO for another failure; now not done";
 }

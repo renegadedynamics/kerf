@@ -150,7 +150,7 @@ public class MovedOffsetTests
     public void A_shape_placed_by_a_reflection_is_offset_as_its_mirror_image(string how)
     {
         // OCCT leaves the reflection in the placement, reads such a solid inside out, and offset it inside out (-2.3e102) or
-        // wrong. Moved gives the shape as Transformed with copyGeometry (Mirrored) makes it (decision 82904)
+        // wrong. Moved gives the shape as Transformed with copyGeometry (Mirrored) makes it (decision 3659)
         Transform3D t = Reflection(how);
         Solid cone = Solid.Cone(10, 0, 20).Value.Shape;
         Shape reflected = ((Shape)cone).Moved(new Placement(t));
@@ -252,7 +252,7 @@ public class MovedOffsetTests
     [Fact]
     public void A_shell_of_reflected_faces_is_thickened()
     {
-        // Moved makes the mirror part of the geometry (decision 82904). Placed by it, the faces were refused, and still are where
+        // Moved makes the mirror part of the geometry (decision 3659). Placed by it, the faces were refused, and still are where
         // data holds them so (ReflectedPlacementTests)
         Shape reflected = ((Shape)Solid.Cone(10, 0, 20).Value.Shape).Moved(new Placement(Reflection("mirror")));
         Exactly(Math.PI / 12 * Math.Pow(21 + 1 / S, 3) - 2000 * Math.PI / 3, Shell.Create(reflected.AllFaces()).Thicken(1, Mitred), "shell +1 mitred");
