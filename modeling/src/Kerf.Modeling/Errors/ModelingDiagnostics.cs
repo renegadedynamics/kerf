@@ -1363,6 +1363,16 @@ public static class ModelingDiagnostics
     public static DiagnosticCode NetworkRipples { get; } = new("modeling.network-ripples");
 
     /// <summary>
+    /// A warning: a <see cref="NetworkSurface"/> built exactly has a crease between its curves, along one of them, where
+    /// the curves across it cross it at different fractions of their lengths (decision 84103). Values <c>angle</c> (degrees,
+    /// the largest turn of its normal), <c>x</c>, <c>y</c>, <c>z</c> where, and <c>rail</c> or <c>section</c> the curve it runs
+    /// along (from 0): <c>modeling.network-creased</c>. A creased face can't be thickened, hollowed or offset, and a fillet
+    /// beside it can fail or be held to a smaller radius. Fit the network (<see cref="NetworkFit.WithinTolerance"/>), or space
+    /// the crossings alike along every curve.
+    /// </summary>
+    public static DiagnosticCode NetworkCreased { get; } = new("modeling.network-creased");
+
+    /// <summary>
     /// A <see cref="NetworkSurface"/> folds (its normal turning back or vanishing) or crosses itself. Values <c>x</c>,
     /// <c>y</c>, <c>z</c> and, where it lies between curves that could be told, <c>section</c> and <c>rail</c> of the
     /// cell (from 0). Two sections, or two rails, that meet anywhere but at an end of both are refused with it before

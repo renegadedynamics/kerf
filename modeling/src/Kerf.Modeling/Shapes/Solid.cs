@@ -1069,7 +1069,10 @@ public static partial class SolidExtensions
                               ? thickened.TryGetInvalid(out _) ? "" : thickened.Error.Message
                               : thickened.Error?.Code == OffsetDiagnostics.ConeApex
                                   ? ""
-                                  : "The surface can't be thickened.",
+                                  : thickened.Diagnostics.Any(d => d.Code == OffsetDiagnostics.C0Geometry)
+                                      ? "One of its faces has a crease or a corner across it (its surface is continuous but not smooth), and such a face can't be offset. "
+                                        + "A NetworkSurface through curves whose crossings are spaced unevenly has one at each inner crossing: fit it (NetworkFit.WithinTolerance)."
+                                      : "The surface can't be thickened.",
                           thickened);
 
     internal static Solid ThickenCore(IShape2D surface, double depth, Vector3D? normalOverride, double? tolerance = null)

@@ -429,7 +429,7 @@ public static partial class Surfaces
     {
         try
         {
-            var gordon = new Engine.Construction.Surfaces.Gordon();
+            var gordon = new Engine.Construction.Surfaces.Gordon { Law = Engine.Construction.Surfaces.GordonSmoothing.Asked.Value };
             gordon.Init(profileArray, guideArray, tolerance);
             gordon.SetApproximationMode(allowApproximate ? Engine.Construction.Surfaces.Gordon.ApproximationMode.AllowApproximateFallback
                                                          : Engine.Construction.Surfaces.Gordon.ApproximationMode.ExactOnly);

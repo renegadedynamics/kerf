@@ -1625,6 +1625,69 @@ internal static class GordonUtilities
                                       ref _maxReparametrizationDeviation);
         }
 
+        /// <summary>
+        /// Kerf (decision 84101): brings both families to shared parameters by smooth laws, where one needs it and both
+        /// can have them within <paramref name="mostPoles"/>; false, with nothing changed, where not.
+        /// </summary>
+        public bool EqualizeSmoothly(GordonLaw law, long mostPoles)
+        {
+            _maxReparametrizationDeviation = 0.0;
+            var profiles = Plan(law, _profiles, (i, k) => _profileParams.At(i, k), _guides.Size(), out double[] guideTargets, out bool profilesNeeded);
+            var guides = Plan(law, _guides, (i, k) => _guideParams.At(k, i), _profiles.Size(), out double[] profileTargets, out bool guidesNeeded);
+            if ((!profilesNeeded && !guidesNeeded) || (profilesNeeded && profiles is null) || (guidesNeeded && guides is null))
+            {
+                return false;
+            }
+            // A family that needs no law keeps its curves; its poles are at least its first curve's
+            long along = profiles?.PoleCount(_guides.Size()) ?? _profiles.At(0)!.ControlPointCount;
+            long across = guides?.PoleCount(_profiles.Size()) ?? _guides.At(0)!.ControlPointCount;
+            if (along * across > mostPoles)
+            {
+                return false;
+            }
+            BSplineCurve3D[]? newProfiles = profiles?.Curves();
+            BSplineCurve3D[]? newGuides = guides?.Curves();
+            if ((profiles is not null && newProfiles is null) || (guides is not null && newGuides is null))
+            {
+                return false;
+            }
+            for (int i = 0; newProfiles is not null && i < newProfiles.Length; ++i)
+            {
+                _profiles.ChangeAt(i) = newProfiles[i];
+                for (int k = 0; k < guideTargets.Length; ++k)
+                {
+                    _profileParams.ChangeAt(i, k) = guideTargets[k];
+                }
+            }
+            for (int i = 0; newGuides is not null && i < newGuides.Length; ++i)
+            {
+                _guides.ChangeAt(i) = newGuides[i];
+                for (int k = 0; k < profileTargets.Length; ++k)
+                {
+                    _guideParams.ChangeAt(k, i) = profileTargets[k];
+                }
+            }
+            return true;
+        }
+
+        private static GordonSmoothing? Plan(GordonLaw law, NCollection_Array1<BSplineCurve3D?> family, Func<int, int, double> parameter,
+                                             int crossings, out double[] targets, out bool needed)
+        {
+            var curves = new BSplineCurve3D[family.Size()];
+            var at = new double[curves.Length][];
+            for (int i = 0; i < curves.Length; ++i)
+            {
+                curves[i] = family.At(i)!;
+                at[i] = new double[crossings];
+                for (int k = 0; k < crossings; ++k)
+                {
+                    at[i][k] = parameter(i, k);
+                }
+            }
+            targets = [.. Enumerable.Range(0, crossings).Select(k => at.Average(a => a[k]))];
+            return GordonSmoothing.Plan(law, curves, at, targets, out needed);
+        }
+
         /// <summary>Returns the largest best-contact gap found during contact discovery.</summary>
         public double MaxContactGap() => _maxContactGap;
 

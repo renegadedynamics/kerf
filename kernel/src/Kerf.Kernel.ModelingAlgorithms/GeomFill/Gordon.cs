@@ -437,9 +437,36 @@ internal class Gordon
         return maxDeviation;
     }
 
+    /// <summary>
+    /// Kerf (decision 84101): the law that brings curves crossing at parameters of their own to shared ones: OCCT's,
+    /// linear between crossings, by default, which creases the surface at each; or a smooth one, for a surface OCCT's
+    /// creases, where it takes no more poles than <see cref="GordonSmoothing.MostTimesLinear"/> allows.
+    /// </summary>
+    public GordonLaw Law { get; set; } = GordonLaw.Linear;
+
     /// <summary>Performs the Gordon surface construction.</summary>
     public void Perform()
     {
+        long mostPoles = 0;
+        Build(GordonLaw.Linear, mostPoles, out _);
+        if (Law == GordonLaw.Linear || !IsDone || _report.IsApproximate || _surface is null
+            || !(GordonSmoothing.LargestTurn(_surface) > GordonSmoothing.LeastCrease))
+        {
+            return;
+        }
+        // Kerf: creased, so made again by the smooth law, and as OCCT makes it where that can't be had in the poles, fails
+        // or comes out past the tolerance
+        mostPoles = GordonSmoothing.MostTimesLinear(Law) * _surface.UControlPointCount * _surface.VControlPointCount;
+        Build(Law, mostPoles, out bool isSmoothed);
+        if (!isSmoothed || !IsDone || _report.IsApproximate)
+        {
+            Build(GordonLaw.Linear, mostPoles, out _);
+        }
+    }
+
+    private void Build(GordonLaw law, long mostPoles, out bool isSmoothed)
+    {
+        isSmoothed = false;
         ResetReport(ref _report);
         _surface = null;
         _isUClosed = false;
@@ -498,7 +525,12 @@ internal class Gordon
         bool hasApproximateReparametrization = false;
         // Kerf: a caller's time limit (Cancellation) is observed between the stages
         Cancellation.ThrowIfRequested();
-        if (!network.EqualizeIntersectionParameters(_approximationMode == ApproximationMode.AllowApproximateFallback,
+        isSmoothed = law != GordonLaw.Linear && network.EqualizeSmoothly(law, mostPoles);
+        if (law != GordonLaw.Linear && !isSmoothed)
+        {
+            return;
+        }
+        if (!isSmoothed && !network.EqualizeIntersectionParameters(_approximationMode == ApproximationMode.AllowApproximateFallback,
                                                      ref hasApproximateReparametrization))
         {
             SetStatus(ref _report,

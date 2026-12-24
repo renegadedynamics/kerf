@@ -1,0 +1,268 @@
+// Creases of a network surface built exactly (decisions 84101 to 84103; issues 151 and 152): the warning that says so,
+// the refusals that say why, and the smooth law, which is behind an internal switch (GordonSmoothing.Asked) until the
+// owner decides, so every test of it turns the switch on.
+using Kerf.Engine.Construction.Surfaces;
+using Kerf.Healing;
+using Xunit.Abstractions;
+
+namespace Kerf.Modeling.Tests.Objects;
+
+using static Kerf.Modeling.Operations;
+using NetworkSurface = Kerf.Modeling.NetworkSurface;
+
+public class NetworkCreaseTests(ITestOutputHelper output)
+{
+    private static Point3D P(double x, double y, double z) => new(x, y, z);
+
+    // Issue 151's network, the guide's: six splines each way over a gentle hull
+    private static (List<IShape> Sections, List<IShape> Rails) Hull()
+    {
+        static Point3D H(double x, double y) => P(x, y, 2 * Math.Sin(x / 3) * Math.Cos(y / 4));
+        double[] at = [0, 2, 4, 6, 8, 10];
+        return ([.. at.Select(y => new Spline([.. Enumerable.Range(0, 11).Select(k => H(k, y))]))],
+                [.. at.Select(x => new Spline([.. Enumerable.Range(0, 11).Select(k => H(x, k))]))]);
+    }
+
+    // Issue 152's: a car's nose, four stations of seven points. At `own` 0 every point is its rail's middle one plus its
+    // section's first, so every curve crosses the others at the same fractions; at 1 each station has its own shape
+    private static Point3D Nose(int i, int j, double own = 1)
+    {
+        double[][] stations = [[0, 28, 11, 29, 16, 20, 20.5, 21.5], [28, 36.5, 8, 38, 19, 27, 27.5, 26.5], [60, 37, 7, 38.5, 21, 28, 30.5, 31.5], [86, 37, 7, 38.5, 22, 25, 39, 42]];
+        Point3D G(int a, int b)
+        {
+            var s = stations[a];
+            double y = b < 3 ? -1 : 1;
+            return (b < 3 ? b : 6 - b) switch { 0 => P(s[0], y * s[1], s[2]), 1 => P(s[0], y * s[3], s[4]), 2 => P(s[0], y * s[5], s[6]), _ => P(s[0], 0, s[7]) };
+        }
+        var sum = G(i, 3) + (G(0, j) - G(0, 3));
+        return sum + own * (G(i, j) - sum);
+    }
+
+    private static (List<IShape> Sections, List<IShape> Rails) Nose(double own) =>
+        ([.. Enumerable.Range(0, 4).Select(i => new Spline(Enumerable.Range(0, 7).Select(j => Nose(i, j, own))))],
+         [.. Enumerable.Range(0, 7).Select(j => new Spline(Enumerable.Range(0, 4).Select(i => Nose(i, j, own))))]);
+
+    private static BSplineSurface SurfaceOf(NetworkSurface network)
+    {
+        Assert.True(network.Faces().Single().TryGetSurface(out var surface));
+        return Assert.IsType<BSplineSurface>(surface);
+    }
+
+    // The largest turn of the normal across any inner knot line, by differences: a measure of the tests' own
+    private static double Turn(BSplineSurface s)
+    {
+        double most = 0;
+        var (u, v) = s.Bounds;
+        foreach (bool inU in (bool[])[true, false])
+            foreach (double knot in (inU ? s.UKnots : s.VKnots).Skip(1).SkipLast(1))
+                for (int g = 1; g < 200; g++)
+                {
+                    double at = inU ? v.Minimum + v.Length * g / 200 : u.Minimum + u.Length * g / 200;
+                    Vector3D N(double t)
+                    {
+                        var d = inU ? s.Derivatives(t, at, 1) : s.Derivatives(at, t, 1);
+                        return d.DerivativeU.Cross(d.DerivativeV);
+                    }
+                    Vector3D a = N(knot - 1e-8), b = N(knot + 1e-8);
+                    most = Math.Max(most, Math.Atan2(a.Cross(b).Magnitude, a.Dot(b)) * 180 / Math.PI);
+                }
+        return most;
+    }
+
+    private static T Smoothly<T>(Func<T> make, bool cubic = false)
+    {
+        var before = GordonSmoothing.Asked.Value;
+        GordonSmoothing.Asked.Value = cubic ? GordonLaw.Cubic : GordonLaw.Quadratic;
+        try
+        {
+            return make();
+        }
+        finally
+        {
+            GordonSmoothing.Asked.Value = before;
+        }
+    }
+
+    // ---- The warning ----
+
+    [Theory]
+    [InlineData("hull", 0.112)]
+    [InlineData("nose", 1.12)]
+    public void A_crease_is_warned_of_with_its_angle_its_place_and_the_way_round(string which, double about)
+    {
+        var (sections, rails) = which == "hull" ? Hull() : Nose(1);
+        var made = NetworkSurface.Make(sections, rails);
+        var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkCreased);
+        output.WriteLine(warning.Message);
+        Assert.True(made.IsSuccess);
+        Assert.True(warning.TryGetValue("angle", out double angle));
+        Assert.Equal(about, angle, about * 0.02);
+        double here = Turn(SurfaceOf(made.Value));
+        Assert.True(here <= angle + 2e-5 && here >= 0.98 * angle, $"{here} by differences, {angle} said");
+        Assert.True(warning.TryGetValue("x", out double x));
+        Assert.True(warning.TryGetValue("y", out double y));
+        Assert.True(warning.TryGetValue("z", out double z));
+        bool isRail = warning.TryGetValue("rail", out double curve);
+        Assert.True(isRail || warning.TryGetValue("section", out curve));
+        // The place is on the surface and on the curve named
+        Assert.True((isRail ? rails : sections)[(int)curve].Edges()[0].DistanceTo(P(x, y, z)) < 1e-6);
+        Assert.Contains("NetworkFit.WithinTolerance", warning.Message);
+
+        // The way round it gives is one
+        var fitted = NetworkSurface.Make(sections, rails, new NetworkSurfaceOptions { Fit = NetworkFit.WithinTolerance });
+        Assert.DoesNotContain(fitted.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkCreased);
+        Assert.True(Thicken(fitted.Value.Faces()[0], 0.3).IsSuccess);
+    }
+
+    [Fact]
+    public void Smooth_networks_and_corners_the_curves_have_themselves_are_not_warned_of()
+    {
+        static IShape Line(Point3D a, Point3D b) => new Line(a, b);
+        static IShape Bent(params Point3D[] p) => (Curve)Kerf.Construction.ShapeFactory.FromCurve(new BSplineCurve3D(p, [0, 0.3, 1], [2, 1, 2], 1)).Value;
+        static Point3D Sum(double x, double y) => P(x, y, 14 + 1.5 * Math.Cos(x / 5) - 0.02 * (y - 12) * (y - 12));
+        double[] at = [0, 5, 10];
+        var arcs = at.Select(z => (IShape)new ThreePointArc(P(5, 0, z), P(5 * Math.Sqrt(0.5), 5 * Math.Sqrt(0.5), z), P(0, 5, z))).ToList();
+        var up = new[] { 0.0, 45, 90 }.Select(a => a * Math.PI / 180).Select(a => Line(P(5 * Math.Cos(a), 5 * Math.Sin(a), 0), P(5 * Math.Cos(a), 5 * Math.Sin(a), 10))).ToList();
+        var networks = new Dictionary<string, (List<IShape>, List<IShape>)>
+        {
+            ["saddle"] = ([.. at.Select(y => Line(P(0, y, 0), P(10, y, y)))], [.. at.Select(x => Line(P(x, 0, 0), P(x, 10, x)))]),
+            ["cylinder"] = (arcs, up),
+            ["sum of two curves"] = ([.. new[] { 0.0, 6, 12, 18, 24, 30 }.Select(x => new Spline([.. Enumerable.Range(0, 9).Select(k => Sum(x, 3 * k))]))],
+                                     [.. new[] { 0.0, 6, 12, 18, 24 }.Select(y => new Spline([.. Enumerable.Range(0, 11).Select(k => Sum(3 * k, y))]))]),
+            ["nose, no station of its own shape"] = Nose(0),
+            ["nose, a hundredth of its shapes"] = Nose(0.01),
+            ["roof, bent in its curves"] = ([.. at.Select(y => Bent(P(0, y, 0), P(3, y, 4), P(10, y, 0)))],
+                                            [.. new[] { (0.0, 0.0), (3, 4), (10, 0) }.Select(q => Line(P(q.Item1, 0, q.Item2), P(q.Item1, 10, q.Item2)))]),
+        };
+        foreach (var (name, (sections, rails)) in networks)
+        {
+            var made = NetworkSurface.Make(sections, rails);
+            Assert.True(made.IsSuccess, $"{name}: {made.Error}");
+            output.WriteLine($"{name}: turn {Turn(SurfaceOf(made.Value)):G3}°");
+            Assert.True(made.Diagnostics.All(d => d.Code != ModelingDiagnostics.NetworkCreased), name);
+        }
+    }
+
+    [Fact]
+    public void Thickening_a_creased_face_says_that_the_crease_is_why()
+    {
+        var (sections, rails) = Hull();
+        var refused = Thicken(NetworkSurface.Make(sections, rails).Value.Faces()[0], 0.5);
+        Assert.True(refused.IsFailure);
+        Assert.Equal(ModelingDiagnostics.ThickenFailed, refused.Error!.Code);
+        output.WriteLine(refused.Error.Message);
+        Assert.Contains("crease", refused.Error.Message);
+        Assert.Contains("NetworkFit.WithinTolerance", refused.Error.Message);
+    }
+
+    // ---- The smooth law, its switch on ----
+
+    [Theory]
+    [InlineData("hull", false)]
+    [InlineData("hull", true)]
+    [InlineData("nose", false)]
+    [InlineData("nose", true)]
+    public void By_the_smooth_law_the_surface_meets_every_curve_without_a_crease_and_thickens(string which, bool cubic)
+    {
+        var (sections, rails) = which == "hull" ? Hull() : Nose(1);
+        var made = Smoothly(() => NetworkSurface.Make(sections, rails), cubic);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkCreased);
+        var network = made.Value;
+        var surface = SurfaceOf(network);
+        Assert.Equal(cubic ? (9, 9) : (6, 6), (surface.UDegree, surface.VDegree));
+        Assert.True(network.Report.Exact && network.Report.Deviation.Value < 1e-11, $"{network.Report.Deviation}");
+        var face = network.Faces().Single();
+        foreach (var curve in sections.Concat(rails).Select(c => c.Edges()[0]))
+            for (int k = 0; k <= 50; k++)
+                Assert.True(face.DistanceTo(curve.PositionAt(k / 50.0)) < 1e-9);
+        double turn = Turn(surface);
+        Assert.True(turn < 1e-4, $"{turn}");
+        foreach (double by in new[] { 0.3, -0.3 })
+        {
+            var thick = Thicken(face, by);
+            Assert.True(thick.IsSuccess && thick.Value.IsValid, thick.Error?.Message);
+            // Between two parallel surfaces: the area times the distance, but for the bend (a second-order term here)
+            Assert.Equal(face.Area * 0.3, thick.Value.Volume, face.Area * 0.3 * 0.03);
+        }
+    }
+
+    [Fact]
+    public void A_tight_rim_of_the_smooth_surface_takes_the_fillet_its_shape_allows()
+    {
+        // Issue 152: the front rim bends to a radius of about 3.3 beside a shoulder; its fillet was held to 2.66 by the crease
+        var (sections, rails) = Nose(1);
+        Part Body()
+        {
+            var skin = NetworkSurface.Make(sections, rails).Value.Faces()[0];
+            var rims = skin.Edges().ToList();
+            Edge front = rims.MinBy(e => e.PositionAt(0.5).X), back = rims.MaxBy(e => e.PositionAt(0.5).X),
+                 left = rims.MinBy(e => e.PositionAt(0.5).Y), right = rims.MaxBy(e => e.PositionAt(0.5).Y);
+            Line a = new(Nose(0, 0), Nose(0, 6)), b = new(Nose(3, 0), Nose(3, 6));
+            return Enclose([skin, new Patch([front, a]), new Patch([back, b]), new Patch([left, right, a, b])]).Value;
+        }
+        static List<Edge> Front(Part p) => [.. p.Edges().Where(e => Math.Abs(e.PositionAt(0.5).X) < 1e-6 && e.GeometryKind != GeometryKind.Line)];
+        var creased = Body();
+        var smooth = Smoothly(Body);
+        double held = creased.FilletRadiusBound(Front(creased))!.Value.Value, bound = smooth.FilletRadiusBound(Front(smooth))!.Value.Value;
+        output.WriteLine(FormattableString.Invariant($"bound {held:F4} creased, {bound:F4} smooth"));
+        Assert.True(held < 2.7);
+        Assert.InRange(bound, 4.6, 4.8);
+        Assert.True(Fillet(creased, Front(creased), 4.5).IsFailure);
+        var rounded = Fillet(smooth, Front(smooth), 4.5);
+        Assert.True(rounded.IsSuccess && rounded.Value.IsValid, rounded.Error?.Message);
+        Assert.True(rounded.Value.Volume < smooth.Volume);
+        Assert.True(Hollow(smooth, -0.5).Value.IsValid);
+    }
+
+    [Fact]
+    public void The_smooth_law_leaves_alone_what_has_no_crease_or_would_grow_too_large()
+    {
+        static Point3D H(double x, double y) => P(x, y, 2 * Math.Sin(x / 3) * Math.Cos(y / 4));
+        double[] at = [0, 10.0 / 3, 20.0 / 3, 10];
+        // Each curve through points of its own besides the crossings, so no two curves' knots line up
+        List<double> Own(int i) => [.. at.Concat(Enumerable.Range(0, 3).SelectMany(k => Enumerable.Range(1, 1 + (i + k) % 3).Select(g => at[k] + (at[k + 1] - at[k]) * g / (2 + (i + k) % 3)))).Order()];
+        (List<IShape>, List<IShape>) unlike = ([.. at.Select((y, i) => new Spline([.. Own(i).Select(x => H(x, y))]))], [.. at.Select((x, i) => new Spline([.. Own(i + 1).Select(y => H(x, y))]))]);
+        foreach (var (sections, rails) in new[] { Nose(0), Nose(0.01), unlike })
+        {
+            var today = SurfaceOf(NetworkSurface.Make(sections, rails).Value);
+            var asked = SurfaceOf(Smoothly(() => NetworkSurface.Make(sections, rails)).Value);
+            Assert.Equal(today.ControlPoints.Values.ToArray(), asked.ControlPoints.Values.ToArray());
+            Assert.Equal(today.UKnots, asked.UKnots);
+            Assert.Equal(today.VKnots, asked.VKnots);
+        }
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(100)]
+    [InlineData(1000)]
+    public void Every_law_rises_however_unevenly_the_crossings_are_spaced(double spread)
+    {
+        var random = new Random(7);
+        for (int trial = 0; trial < 2000; trial++)
+        {
+            int pieces = random.Next(2, 9);
+            double[] Spaced()
+            {
+                var gaps = Enumerable.Range(0, pieces).Select(_ => Math.Exp((random.NextDouble() - 0.5) * Math.Log(spread))).ToArray();
+                double sum = 0, all = gaps.Sum();
+                return [0, .. gaps.SkipLast(1).Select(g => sum += g / all), 1];
+            }
+            double[] shared = Spaced(), own = Spaced();
+            foreach (var law in new[] { GordonSmoothing.Law.Quadratic(shared, own), GordonSmoothing.Law.Cubic(shared, own) })
+            {
+                Assert.True(law.LeastSlopeOfAll() > 0);
+                for (int k = 0; k <= pieces; k++)
+                    Assert.Equal(own[k], law.Value(shared[k]), 1e-15);
+                double before = -1;
+                for (int g = 0; g <= 200; g++)
+                {
+                    double next = law.Value(g / 200.0);
+                    Assert.True(next > before);
+                    before = next;
+                }
+                Assert.Equal(0.37, law.Value(law.Inverse(0.37)), 1e-12);
+            }
+        }
+    }
+}

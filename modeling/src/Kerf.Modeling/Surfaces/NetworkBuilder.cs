@@ -386,10 +386,31 @@ internal static partial class NetworkBuilder
             WarningLog.Raise(Located(Diagnostic.Warning(ModelingDiagnostics.NetworkRipples, string.Create(CultureInfo.InvariantCulture,
                     $"The network surface bulges {ripple.Bulge:G3} mm from the Coons patch of a cell's own four curves near {Formatting.Point(ripple.At)}, {ripple.Figure.Value:P0} of the cell's diagonal, more than {RippleLimit:P0}: it waves between its curves while meeting them. Uneven spacing along the curves does this; space their crossings more evenly, or add curves."))
                 .WithValue("section", ripple.Section).WithValue("rail", ripple.Rail).WithValue("ripple", ripple.Figure.Value).WithValue("bulge", ripple.Bulge), ripple.At));
+        if (compact is null)
+            WarnOfCreases(surface, final, canFit: !all.Any(c => c.ClosedWithin(tolerance)), token);
         if (gordon.IsApproximate)
-            WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.NetworkApproximate, string.Create(CultureInfo.InvariantCulture,
-                    $"The network surface was fitted {(compact is null ? "approximately" : "within its tolerance, as asked (NetworkSurfaceOptions.Fit)")}, not built exactly through its curves: it is {final.Stated:G3} mm from them at its farthest (the largest found), within its tolerance of {tolerance:G3} mm."))
-                .WithValue("deviation", final.Stated).WithValue("tolerance", tolerance).WithValue("fit", compact is null ? 0 : 1));
+        {
+            // A fit is asked for to have a smaller surface: one that takes more poles than the exact one says so (decision 84104)
+            int? exactPoles = compact is null ? null : ExactPoles(poleCount);
+            string larger = exactPoles is { } fewer && fewer < poleCount
+                ? string.Create(CultureInfo.InvariantCulture, $" It takes {poleCount} poles, more than the {fewer} of the surface built exactly (NetworkFit.Exact): a looser Tolerance takes fewer.") : "";
+            var approximate = Diagnostic.Warning(ModelingDiagnostics.NetworkApproximate, string.Create(CultureInfo.InvariantCulture,
+                    $"The network surface was fitted {(compact is null ? "approximately" : "within its tolerance, as asked (NetworkSurfaceOptions.Fit)")}, not built exactly through its curves: it is {final.Stated:G3} mm from them at its farthest (the largest found), within its tolerance of {tolerance:G3} mm.{larger}"))
+                .WithValue("deviation", final.Stated).WithValue("tolerance", tolerance).WithValue("fit", compact is null ? 0 : 1);
+            WarningLog.Raise(larger.Length > 0 ? approximate.WithValue("poles", poleCount).WithValue("exact", exactPoles!.Value) : approximate);
+        }
+
+        // The poles of the surface built exactly, where a fit of this many may be larger (it has at least its curves' own
+        // each way): built to be counted, unless its curves' knots say it would be far too large
+        int? ExactPoles(int poles)
+        {
+            if ((long)sections.Max(c => c.Poles) * rails.Max(c => c.Poles) >= poles)
+                return null;
+            var (across, along, _) = Estimate(sections, rails);
+            return across * along <= EstimateMargin * PoleLimit
+                && Surfaces.Gordon([.. sections.Select(c => c.Curve)], [.. rails.Select(c => c.Curve)], tolerance).TryGetValue(out var exact)
+                ? exact.Surface.ControlPoints.RowCount * exact.Surface.ControlPoints.ColumnCount : null;
+        }
 
         // The guarantee: the kernel's proof that the surface neither folds nor passes through itself (decision 3624). A
         // sheet can pass through another with no normal turning over and no two curves meeting, beside a boundary curve

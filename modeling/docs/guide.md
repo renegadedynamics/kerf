@@ -38,6 +38,9 @@ runs are quick.
 - The namespaces: `Kerf` (`Result<T>`, `Diagnostic`), `Kerf.Geometry` (`Point3D`, `Vector3D`, `Direction3D`),
   `Kerf.Topology` (the kernel's `Shape`, `Face`, `Edge`…), `Kerf.Modeling` (everything in this guide), and
   `using static Kerf.Modeling.Operations;` so that `Extrude(…)`, `Fillet(…)` and the rest read as in build123d.
+- The kernel's own ways to make an edge, a wire, a face or a vertex (`Wire.FromEdges(…)`, `Edge.Line(…)`,
+  `Face.FromSurface(…)`, `ShapeFactory.VertexAt(…)`) need `using Kerf.Construction;` as well: without it the compiler
+  says that `Wire` has no `FromEdges`. The examples here use the usings above, and show any other they need.
 
 ## 2. The model in five rules
 
@@ -280,8 +283,9 @@ var dome = Loft([circle, ShapeFactory.VertexAt(new Point3D(0, 0, 10))],
     new ModelLoftOptions { End = new SectionCondition.Perpendicular(1) });
 ```
 
-**A lofted surface: `SurfaceLoft`.** Takes the same options and wires that may be open (an arc, a polyline),
-or closed for a tube with no caps, and points at either end, and returns `Result<LoftedSurface>`: one shell, as a
+**A lofted surface: `SurfaceLoft`.** Takes the same options and wires that may be open (a polyline),
+or closed for a tube with no caps, single edges and curves of one (an arc, a line, a spline, each taken as the wire of
+its edge), and points at either end, and returns `Result<LoftedSurface>`: one shell, as a
 `Sketch`, and the report. Open and closed together fail with `construction.loft-sections-differ` (value `open`). An
 open section runs from start to end or end to start, whichever pairs nearer with the one before; where neither is
 nearer by twice, the loft fails with `modeling.loft-direction-ambiguous`, and a seam at the end it should start from
@@ -1070,14 +1074,14 @@ G2, its `endPoints` are the ends' fractions 0 or 1 (by default it took the close
 along a curve from curve0's start or curve1's end (a cusp), and weights other than 1 broke its C2; both are fixed, so
 those answers change.
 
-**A bridge surface** between two faces' edges is a `SurfaceLoft` of the two edges, each as a wire (`Wire.FromEdges([edge])`),
-with a `Curvature` (or `Tangent`) end on each face: G2 across both edges, measured and proved as every loft's ends are (above).
+**A bridge surface** between two faces' edges is a `SurfaceLoft` of the two edges (for a run of several, the wire of
+them, `Wire.FromEdges(edges)`, which is in `Kerf.Construction`), with a `Curvature` (or `Tangent`) end on each face: G2 across both edges, measured and proved as every loft's ends are (above).
 Ask `Curvature` for G2; `Tangent` gives G1 only, its curvature across the gap free (between a cylinder r = 2 and a plane,
 measured from the surface itself: with `Curvature` ends, normals within 1e-16 rad and curvature within 1e-15 of the
 faces' at both edges; with `Tangent` ends, the same normals but curvature 17% off the cylinder's).
 
 ```csharp
-var bridgeSurface = SurfaceLoft([wireA, wireB], new ModelLoftOptions
+var bridgeSurface = SurfaceLoft([edgeA, edgeB], new ModelLoftOptions
 {
     Start = new SectionCondition.Curvature([faceA]),
     End = new SectionCondition.Curvature([faceB]),
@@ -1202,6 +1206,11 @@ What you get, and what is refused:
   refused `modeling.network-not-proved` with the proof's reason, never built unproved. A cell bulging from the Coons patch of its own four curves by more than a quarter of its
   diagonal is a warning (`modeling.network-ripples`): the surface waves between its curves while meeting them, which
   a deliberately wavy network may want. `Report.Ripple` gives the largest figure.
+- Curves that cross the others at different fractions of their lengths (a body whose sections' widths don't grow
+  alike) give an exact surface with a slight crease along each inner curve: every curve is met exactly, and between them the
+  normal turns, by 1° on a car's body. Such a face can't be thickened, hollowed or offset, and a fillet beside it is
+  held to a smaller radius (2.66 mm where the smooth surface takes 4.69), so a crease of 0.003° or more is a warning,
+  `modeling.network-creased`, with the angle, the curve and the point. Fit the network (below), which is smooth.
 - Curves of one family that meet at a tip (rails on to a nose) aren't built: the exact construction fails there and a
   fit folds at the tip, so it is refused as the kernel's failure at the tip (`modeling.network-failed`, value `tip` 1,
   the point and two of the curves). End them short of the tip on a curve across, and close the end another way.
