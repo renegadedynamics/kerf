@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Booleans;
+using Kerf.Construction;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
@@ -31,7 +32,7 @@ internal static class OffsetLids
     /// <summary>
     /// <paramref name="made"/> as it is where no opening has a lid; with its lids taken off; or a failure where they can't be.
     /// </summary>
-    internal static EngineOutcome Open(EngineOutcome made, Shape input, IReadOnlyList<Face> openings, double distance, string what)
+    internal static EngineOutcome Open(EngineOutcome made, Shape input, IReadOnlyList<Face> openings, double distance, JoinKind join, string what)
     {
         if (!made.IsDone || made.History is not { } history || openings.Count == 0)
         {
@@ -47,17 +48,31 @@ internal static class OffsetLids
         var kept = new HashSet<Shape>(ShapeComparer.Same);
         var traced = new HashSet<Shape>(ShapeComparer.Same);
         var straightening = new History();
+        var done = new HashSet<Shape>(ShapeComparer.Same);
         foreach (Face opening in openings)
         {
+            // Openings on one surface are taken together, or each would take the other's face for a trace of the offset
+            Face[] together = [opening, .. openings.Where(o => !o.IsSame(opening) && LiesOn(o, opening))];
+            if (!done.Add(opening))
+            {
+                continue;
+            }
+            done.UnionWith(together.Select(static o => (Shape)o));
             // Moved inwards the opening's own face is the solid's outside and the trace the void's, looking back at it; moved
             // outwards it is the other way about
             Orientation back = opening.Orientation == Orientation.Reversed ? Orientation.Forward : Orientation.Reversed;
-            Edge[] edges = [.. opening.AllEdges()];
+            Edge[] edges = [.. together.SelectMany(static o => o.AllEdges())];
             bool Own(Edge edge) => edges.Any(e => Same(e, edge));
             var again = new List<(Face From, Face Face)>();
             var traces = new List<(Face From, Face Face)>();
+            // A kept face on the same surface is itself again in the solid, no trace of the offset
+            Edge[][] beside = [.. input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f)) && LiesOn(f, opening)).Select(static f => f.AllEdges().ToArray())];
             foreach (Face face in faces.Where(f => LiesOn(f, opening)))
             {
+                if (Array.Exists(beside, b => face.AllEdges().All(e => Array.Exists(b, k => Same(k, e)))))
+                {
+                    continue;
+                }
                 List<List<Edge>> loops = Loops(face);
                 List<Edge>[] own = [.. loops.Where(l => l.All(Own))], others = [.. loops.Where(l => !l.Any(Own))];
                 if (own.Length + others.Length != loops.Count)
@@ -66,7 +81,7 @@ internal static class OffsetLids
                 }
                 bool turned = LooksBack((Face)((Shape)face).Oriented(opening.Orientation), opening);
                 (Orientation ownSide, Orientation traceSide) = turned != distance > 0 ? (back, opening.Orientation) : (opening.Orientation, back);
-                Face[] ownFaces = own.Length == 0 ? [] : [Rebuilt(face, [.. own], ownSide, false)], traceFaces = [.. Apart(face, others, traceSide)];
+                Face[] ownFaces = [.. Apart(face, own, ownSide)], traceFaces = [.. Apart(face, others, traceSide)];
                 // One face of both is the rim, as it should be, whichever lies round the other, but where they cross
                 if (own.Length > 0 && others.Length > 0 && !own.Any(o => others.Any(t => Cross(face, o, t) || Cross(face, t, o))))
                 {
@@ -75,11 +90,16 @@ internal static class OffsetLids
                 again.AddRange(ownFaces.Select(f => (face, f)));
                 traces.AddRange(traceFaces.Select(f => (face, f)));
             }
-            if (traces.Count == 0 && again.Count > 0 && StillOpen(input, openings, opening, distance))
-            {
-                return Failed($"{what} couldn't be built: an opening came out covered whole, though it is wider than the wall on each side of it, so the shell would be shut.", opening);
-            }
             traces.RemoveAll(t => !again.Any(a => Overlap(a.Face, t.Face)));
+            foreach (Face one in together)
+            {
+                Edge[] its = [.. one.AllEdges()];
+                (Face From, Face Face)[] covers = [.. again.Where(a => a.Face.AllEdges().All(e => Array.Exists(its, i => Same(i, e))))];
+                if (covers.Length > 0 && !traces.Exists(t => Array.Exists(covers, c => Overlap(c.Face, t.Face))) && StillOpen(input, openings, one, distance, join))
+                {
+                    return Failed($"{what} couldn't be built: an opening came out covered whole, though part of it is out of reach of the wall of every face kept, so the shell would be shut.", one);
+                }
+            }
             again.RemoveAll(a => !traces.Any(t => Overlap(a.Face, t.Face)));
             foreach (IGrouping<Shape, (Face From, Face Face)> of in again.Concat(traces).GroupBy(static x => (Shape)x.From, ShapeComparer.Same))
             {
@@ -180,31 +200,74 @@ internal static class OffsetLids
 
     private static readonly MassOptions Measured = new() { Tolerance = 1e-6 };
 
-    // Whether an opening that came out covered whole, with no trace of the offset on it, has a point further than the wall is thick
-    // from every kept face's surface, so must be open. An opening narrower than twice the wall is rightly covered. The surfaces
-    // are taken untrimmed, as an intersection join runs them on past their faces, so an opening right to cover is never refused
-    // (and one beside a kept face of its own surface isn't judged)
-    private static bool StillOpen(Shape part, IReadOnlyList<Face> openings, Face opening, double distance)
+    // Whether an opening that came out covered whole, with no trace of the offset on it, has a point the wall of no kept face
+    // reaches, so must be open. An opening too narrow to stay open is rightly covered. A kept face's wall reaches its thickness
+    // from the face itself; a face that meets the opening is run on to it, so its whole surface counts (at an obtuse angle the
+    // rim is wider than the wall is thick); and a mitred wall runs on past its face as far as the mitre of the sharpest edge
+    // that meets the face, there too by the surface
+    private static bool StillOpen(Shape input, IReadOnlyList<Face> openings, Face opening, double distance, JoinKind join)
     {
         const int steps = 24;
-        Surface[] kept = [.. part.AllFaces().Where(f => !openings.Any(o => o.IsSame(f))).Select(static f => Tool.Surface(f)!)];
+        double wall = Math.Abs(distance) * 1.001 + Tool.Tolerance(opening);
+        Face[] kept = [.. input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f)))];
+        double[] mitres = join == JoinKind.Arc ? [.. kept.Select(static _ => 1.0)] : Mitres(kept);
+        var corners = new HashSet<Shape>(opening.AllVertices().Select(static v => (Shape)v), ShapeComparer.Same);
+        var walls = kept.Select((f, i) => (Face: f, Surface: Tool.Surface(f)!, Reach: wall * mitres[i], Meets: f.AllVertices().Any(v => corners.Contains(v)) && !LiesOn(f, opening))).ToArray();
+        bool Reaches((Face Face, Surface Surface, double Reach, bool Meets) of, Point3D p) =>
+            !(of.Surface.TryProjectNearest(p, out var on) && on.Point.DistanceTo(p) > wall)
+            && (of.Meets || !(of.Face.Distance(ShapeFactory.VertexAt(p)).TryGetValue(out DistanceResult? away) && away.Value > of.Reach));
+
         FaceSurfaceAdaptor own = new(opening, false);
         var within = new FClass2d(opening, Tolerances.Linear);
         BrepTools.UVBounds(opening, out double u0, out double u1, out double v0, out double v1);
-        double wall = Math.Abs(distance) * 1.001 + Tool.Tolerance(opening);
         for (int i = 0; i < steps; i++)
         {
             for (int j = 0; j < steps; j++)
             {
                 var at = new Point2D(u0 + (i + 0.5) * (u1 - u0) / steps, v0 + (j + 0.5) * (v1 - v0) / steps);
-                if (within.Perform(at) == Containment.In && own.Value(at.X, at.Y) is var p
-                    && kept.All(k => k.TryProjectNearest(p, out var on) && on.Point.DistanceTo(p) > wall))
+                if (within.Perform(at) == Containment.In && own.Value(at.X, at.Y) is var p && !Array.Exists(walls, w => Reaches(w, p)))
                 {
                     return true;
                 }
             }
         }
         return false;
+    }
+
+    // How many times its thickness each face's mitred wall can reach from it: 1/cos of half the angle between two faces' normals at
+    // the sharpest edge between them that meets the face, squared, as a corner of three faces reaches further than their edges
+    private static double[] Mitres(Face[] kept)
+    {
+        var sharpest = new Dictionary<Shape, double>(ShapeComparer.Same);
+        var beside = new Dictionary<Shape, Vector3D>(ShapeComparer.Same);
+        foreach (Face face in kept)
+        {
+            FaceSurfaceAdaptor surface = new(face, false);
+            foreach (Edge edge in face.AllEdges())
+            {
+                if (Middle(edge, face) is not { } at)
+                {
+                    continue;
+                }
+                surface.D1(at.X, at.Y, out _, out Vector3D du, out Vector3D dv);
+                Vector3D normal = du.Cross(dv);
+                if (!(normal.Magnitude > 1e-12))
+                {
+                    continue;
+                }
+                normal = normal / (face.Orientation == Orientation.Reversed ? -normal.Magnitude : normal.Magnitude);
+                if (!beside.TryGetValue(edge, out Vector3D other))
+                {
+                    beside.Add(edge, normal);
+                    continue;
+                }
+                foreach (Vertex end in edge.AllVertices())
+                {
+                    sharpest[end] = Math.Min(sharpest.GetValueOrDefault(end, 1), (1 + normal.Dot(other)) / 2);
+                }
+            }
+        }
+        return Array.ConvertAll(kept, f => f.AllVertices().Select(v => sharpest.GetValueOrDefault(v, 1)).DefaultIfEmpty(1).Min() is > 0 and var least ? 1 / least : double.PositiveInfinity);
     }
 
     // The faces given and those that meet them at an edge or a corner, but for the others' and those taken already

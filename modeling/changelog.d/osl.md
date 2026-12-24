@@ -4,5 +4,8 @@
   opening** (kernel decision 75001), where the opening has a concave edge: a side of a pad standing on a box, the floor of
   a pocket, the inside of an L. It was valid and no diagnostic said anything; 0.12.1 and 0.13.0 do it too. The opening is now
   open. Some offsets that were refused for the same reason are made.
-- **With `JoinKind.Intersection`, an opening that comes out covered whole is an error** (kernel decision 75002), as on the
-  side of a pad, where the pad's inside was left solid. `JoinKind.Arc` makes those shells.
+- **An opening that comes out covered whole, where no wall can reach across it, is an error** (kernel decision 75002), with
+  either `JoinKind`: a cavity or walls had been left out. It happens on the side of a pad with `JoinKind.Intersection`, and
+  outwards with `JoinKind.Arc` where two pads have sides in one plane. The other join sometimes makes the shell, but often doesn't.
+  Not told apart still: with `JoinKind.Intersection`, a shut opening in line with a nearby face that has a sharp edge.
+- **Known:** `Fillet` along the edges of such an opening's rim often fails, with an error.

@@ -2,7 +2,9 @@
 
 using Kerf.Booleans;
 using Kerf.Construction;
+using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Healing.Checks;
+using Kerf.Fillets;
 using Kerf.Geometry;
 using Kerf.Measurement;
 using Kerf.Offsets;
@@ -158,6 +160,60 @@ public class OpenedLidTests
         Assert.True(made.Error.Shapes.Single().IsSame(side));
         // Its top opens as it did
         Checked(part, [At(part, 0, 0, 10)], -0.4, Mitred);
+    }
+
+    // Two pads on a plate, the second level with the first (or 1 off it), so its face's surface passes within the wall of the
+    // opening though the face is far from it. The engine leaves the first pad's cavity, or both pads' walls, out
+    [Theory]
+    [InlineData(5, 12, 12, 0.4, JoinKind.Arc)]
+    [InlineData(5, 12, 12, -0.4, JoinKind.Intersection)]
+    [InlineData(4, 13, 15, -1, JoinKind.Intersection)]
+    public void A_far_face_in_line_with_the_opening_does_not_excuse_a_shut_one(double y0, double y1, double z1, double distance, JoinKind join)
+    {
+        Solid part = One(Box(0, 0, 0, 30, 18, 6).Fuse(Box(3, 5, 5, 11, 12, 12)).Value.Shape.Fuse(Box(16, y0, 5, 25, y1, z1)).Value.Shape);
+        Face side = At(part, 7, 5, 9);
+        Result<ShapeWithHistory<Shape>> made = part.AsShape().ThickSolid([side], distance, Arc with { Join = join });
+        Assert.False(made.IsSuccess);
+        Assert.Contains("came out covered whole", made.Error!.Message, StringComparison.Ordinal);
+        Assert.True(made.Error.Shapes.Single().IsSame(side));
+    }
+
+    // The same pads with a sharp fin (17 degrees) on the plate's far end, whose mitre reaches 18 but has no part in the opening
+    [Fact]
+    public void A_sharp_edge_elsewhere_does_not_excuse_a_shut_opening()
+    {
+        Wire outline = new MakePolygon(new Point3D(29, 8, 1.35), new Point3D(29, 8, 4.65), new Point3D(40, 8, 3), true).Wire();
+        Shape fin = new MakeFace(outline, true).Face().Extrude(new Vector3D(0, 2, 0)).Value.Shape;
+        Solid part = One(Box(0, 0, 0, 30, 18, 6).Fuse(Box(3, 5, 5, 11, 12, 12)).Value.Shape.Fuse(Box(16, 5, 5, 25, 12, 12)).Value.Shape.Fuse(fin).Value.Shape);
+        Face side = At(part, 7, 5, 9);
+        Result<ShapeWithHistory<Shape>> made = part.AsShape().ThickSolid([side], -0.4, Mitred);
+        Assert.False(made.IsSuccess);
+        Assert.Contains("came out covered whole", made.Error!.Message, StringComparison.Ordinal);
+        Assert.True(made.Error.Shapes.Single().IsSame(side));
+    }
+
+    // Three bars crossing, opened outwards at two sides in one plane: each opening's lid is taken off, neither side being a trace
+    [Fact]
+    public void Two_openings_in_one_plane_are_opened()
+    {
+        Solid part = One(Box(-12, -4, -4, 12, 4, 4).Fuse(Box(-4, -12, -4, 4, 12, 4)).Value.Shape.Fuse(Box(-4, -4, -12, 4, 4, 12)).Value.Shape);
+        Shape wall = Checked(part, [At(part, -4, 0, 8), At(part, -4, 8, 0)], 1, Mitred);
+        AssertOpen(wall, new(-4, 0, 9), new(-4, 9, 0));
+    }
+
+    // The rounded corner of a block, radius 3, opened: the walls of the two sides beside it, 1 thick, run on to it and meet over
+    // it (each covers acos(2/3) = 48 of its 90 degrees), so it is rightly covered, though its
+    // middle is 2.3 from either side's face
+    [Theory]
+    [InlineData(JoinKind.Arc)]
+    [InlineData(JoinKind.Intersection)]
+    public void An_opening_the_walls_beside_it_cover_is_kept(JoinKind join)
+    {
+        Shape box = Box(0, 0, 0, 24, 18, 10);
+        Solid part = One(box.Fillet(box.AllEdges().Where(static e => Math.Abs(e.BoundsOrThrow(optimal: true).Center.Z - 5) < 1e-6), 3).Value.Shape);
+        Face corner = At(part, 1.5, 1.5, 5);
+        Shape wall = Checked(part, [corner], -1, Arc with { Join = join });
+        Assert.Contains(wall.AllFaces(), f => f.IsOnFace(new Point3D(3 - 3 / Math.Sqrt(2), 3 - 3 / Math.Sqrt(2), 5)).Value);
     }
 
     [Fact]
