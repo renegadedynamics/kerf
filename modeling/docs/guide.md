@@ -978,7 +978,9 @@ foreach (CurveJoin join in joined.Joins().Value)
   they run in it, one after another. `Between(curve, from, to, fraction)` goes by arc length from one point on the curve
   towards the other, whichever way that is on an open curve; on a closed one the way it runs, across its start if that
   is between them. A point more than 1e-6 off the curve fails with `modeling.point-not-on-curve`, saying how far.
-  `edge.ParameterAtPoint(point)` is the other way round: the same arc-length fraction.
+  `edge.ParameterAtPoint(point)` is the other way round: the same arc-length fraction. The outline of a cylinder's,
+  cone's or torus' side runs along its seam twice, and a curve can cross itself: `ParameterAtPoint` gives the first place
+  there, and `Between`, `Trim` and `TangentAt` given such a point fail with `modeling.not-measurable`: give the position.
 - **On a face** (`OnFace(face, u, v)`) takes u and v as fractions of the face's parameter box, not of its area or of
   any length; the point is then checked inside the trimmed face (a hole, or a disc's corner of its box, is outside),
   else `modeling.point-outside-face`.

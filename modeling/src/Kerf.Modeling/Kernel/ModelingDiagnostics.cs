@@ -724,7 +724,8 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// Shapes were sorted or grouped by a measure one of them hasn't (<see cref="ShapeKey"/>): a straight edge by its radius, a
-    /// planar face by a length it has none of; the shape is the diagnostic's: <c>modeling.not-measurable</c>. A selector's step
+    /// planar face by a length it has none of; the shape is the diagnostic's: <c>modeling.not-measurable</c>. Also a tangent,
+    /// or a piece, asked for at a point the curve passes more than once, or where it has no direction. A selector's step
     /// that meets it fails with <see cref="SelectorNotApplicable"/>.
     /// </summary>
     public static DiagnosticCode NotMeasurable { get; } = new("modeling.not-measurable");

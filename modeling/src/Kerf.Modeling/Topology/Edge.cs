@@ -158,9 +158,14 @@ public static partial class EdgeExtensions
             {
                 self.TryGetCurve(out var curve, out _);
                 var pnt = point;
-                if (curve is null || !curve.TryProjectNearest(pnt, out var nearestPoint))
+                var feet = curve is null ? [] : curve.Project(pnt);
+                if (feet.IsEmpty)
                     throw Failures.Expected(DiagnosticCode.NotConverged, "The point couldn't be projected onto the edge's curve.", shapes: self);
-                projected = nearestPoint.Parameter;
+                projected = feet[0].Parameter;
+                // Where the edge crosses itself, the first place as it runs (decision 73002)
+                if (feet.Length > 1 && feet[1].Distance <= feet[0].Distance + CurvePlaces.Hair
+                    && CurvePlaces.Several([self], self.IsClosed, point) is { } places)
+                    return normalize ? places[0].Position : self.ParameterAt(places[0].Position);
             }
             {
                 var adaptor = self.ToCurve();
@@ -289,7 +294,7 @@ public static partial class EdgeExtensions
             var intersections = self.Intersect(other);
             if (intersections.Count == 0)
                 return default(Edge);
-            var trims = new ShapeList<Edge>(intersections.Vertices().Select(p => self.Trim(0, p.Point)));
+            var trims = new ShapeList<Edge>(intersections.Vertices().Select(p => self.Trim(0, self.ParameterAtPoint(p.Point))));
             return trims.OrderBy(e => e.Length).First();
         }
 

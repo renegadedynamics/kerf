@@ -163,6 +163,9 @@ public static partial class Shape1DExtensions
         /// The parameter of the point on this curve closest to <paramref name="point"/>: the arc-length fraction
         /// <see cref="PositionAt"/> uses, or with <paramref name="normalize"/> false the kernel's own parameter.
         /// </summary>
+        /// <remarks>Where the curve passes the point more than once (the outline of a face that closes on itself runs along its
+        /// seam both ways; a curve can cross itself), the first place as it runs; a closed curve's start is 0. Members that
+        /// take a point for the direction there, or for where a piece ends, refuse such a point instead.</remarks>
         public double ParameterAtPoint(Point3D point, bool normalize = true) =>
             Dispatch(self, e => e.ParamAtPointOfEdge(point, normalize), w => w.ParamAtPointOfWire(point, normalize));
     }

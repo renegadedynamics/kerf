@@ -43,10 +43,13 @@ public static partial class WireExtensions
         public ShapeList<Edge> OrderEdges()
         {
             // Positions along a wire follow its orientation, as its edges do, reversed or not (decision 3418)
-            var sorted = self.Edges().OrderBy(self);
+            // (sorted by the place of each edge's centre, the two passes of a seam came in either order: decision 73001)
+            var sorted = self.Edges();
             var ordered = new List<Edge> { sorted[0] };
             foreach (var edge in sorted.Skip(1))
-                ordered.Add((ordered[^1].PositionAt(1) - edge.PositionAt(0)).Magnitude < Constants.Tolerance ? edge : edge.Reversed());
+                // (a degenerate edge, a cone's tip, has no curve to say where its ends are, and runs as it is)
+                ordered.Add(edge.IsDegenerate || ordered[^1].IsDegenerate
+                            || (ordered[^1].PositionAt(1) - edge.PositionAt(0)).Magnitude < Constants.Tolerance ? edge : edge.Reversed());
             return new ShapeList<Edge>(ordered);
         }
 
@@ -63,42 +66,67 @@ public static partial class WireExtensions
         internal ShapeCurve CurveOfWire() => new(self.AsCurve());
 
         /// <summary>The parameter of the wire's <c>BRepAdaptor_CompCurve</c> at a position (not an edge parameter).</summary>
+        /// <remarks>
+        /// The position's edge, and the parameter on it, say where on the wire's curve it is, whatever else passes the same
+        /// point (decision 73001): on the outline of a face that closes on itself the wire runs along the seam twice, and the
+        /// point alone was found on either pass. The projection of the point is kept only as the same place's last digits, so
+        /// that every wire it was right on gives what it gave.
+        /// </remarks>
         internal double ParamAtOfWire(double position)
         {
             var curve = self.AsCurve();
-            var target = self.PositionAt(position);
-            var pnt = target;
+            var (edges, index, param) = self.WalkTo(position);
+            var edgeCurve = edges[index].AsCurve();
+            var target = edgeCurve.Evaluate(param);
+            var range = curve.Range;
+
+            // Each edge but the degenerate ones is a unit of the wire curve's parameter, run as the edge is oriented
+            var ends = edges[index].Range;
+            double share = Math.Clamp((param - ends.Minimum) / (ends.Maximum - ends.Minimum), 0, 1);
+            int before = edges.Take(index).Count(e => !e.IsDegenerate);
+            double known = before + (edges[index].IsForward ? share : 1 - share);
+            // An edge at a branch, which the curve leaves out, or a wire whose edges aren't oriented one after another
+            if (!(known <= range.Maximum) || (curve.Evaluate(known) - target).Magnitude > Constants.Tolerance)
+                known = double.NaN;
+
             // The extrema of the distance, nearest first
-            var extrema = curve.Project(pnt);
-            if (extrema.IsEmpty || (extrema[0].Point - target).Magnitude > Constants.Tolerance)
-                return ParamAtByLengthOfWire(curve, position, target);
-            var closest = extrema[0].Point;
+            var extrema = curve.Project(target);
+            double found = extrema.IsEmpty || (extrema[0].Point - target).Magnitude > Constants.Tolerance
+                ? ParamAtByLengthOfWire(curve, position, target) : extrema[0].Parameter;
             // A closed wire's start and end are one point, which the projection gives as the start: the end of the wire is
             // the last parameter, so a frame there has the tangent the wire ends with (decision 3418)
-            var range = curve.Range;
-            if (curve.IsClosed && position > 0.5 && Math.Abs(extrema[0].Parameter - range.Minimum) <= Tolerances.Parametric)
-                return range.Maximum;
-            return extrema[0].Parameter;
+            if (curve.IsClosed && position > 0.5 && Math.Abs(found - range.Minimum) <= Tolerances.Parametric)
+                found = range.Maximum;
+            if (double.IsNaN(known))
+                return double.IsNaN(found) ? throw new InvalidOperationException(
+                    $"Failed to find point on curve: the point at position {position} ({target.Describe()}) could be found on the wire's " +
+                    "curve neither by projection nor by arc length") : found;
+
+            // The same place: a rounding apart, or on the same edge with no way along it between them
+            bool same = Math.Abs(found - known) <= Tolerances.Parametric
+                        || (Math.Min(Math.Floor(found), range.Maximum - 1) == Math.Min(Math.Floor(known), range.Maximum - 1)
+                            && curve.LengthBetween(found, known) <= 2 * Constants.Tolerance);
+            // The start of a flat wire that closes smoothly was sometimes found as its end, whose frame is the same to the last
+            // digit; kept, as a flat outline's placements are to stay as they were. Out of a plane the frame there is turned
+            same = same || (curve.IsClosed && known <= Tolerances.Parametric && range.Maximum - found <= Tolerances.Parametric
+                            && (curve.Derivative(range.Minimum, 1).Normalized() - curve.Derivative(range.Maximum, 1).Normalized()).Magnitude <= Constants.AngularTolerance.Radians
+                            && self.TryFindSurface(-1, out var surface, planarOnly: true) && surface is PlaneSurface);
+            return same ? found : known;
         }
 
         /// <summary>
         /// The wire curve's parameter at a position, by its own arc length, where the projection of the position's point
         /// missed (decision 3202): the projection seeds from samples evenly spread in the parameter, and on knots crowded
         /// at one place (k⁸ toward 0, or toward 0.5) most of the curve lies between two samples, so the search never reaches
-        /// it. The parameter is kept only where it gives the point within tolerance.
+        /// it. The parameter is kept only where it gives the point within tolerance, and is NaN where it doesn't.
         /// </summary>
-        /// <exception cref="InvalidOperationException">Neither the projection nor the arc length finds the point.</exception>
         private static double ParamAtByLengthOfWire(WireCurve curve, double position, Point3D target)
         {
             var range = curve.Range;
             double param = position <= 0 ? range.Minimum : position >= 1 ? range.Maximum : double.NaN;
             if (double.IsNaN(param) && curve.ParameterAtLength(position * Failures.Measured(() => curve.Length), range.Minimum).TryKeep(out var found))
                 param = found;
-            if (double.IsFinite(param) && (curve.Evaluate(param) - target).Magnitude <= Constants.Tolerance)
-                return param;
-            throw new InvalidOperationException(
-                $"Failed to find point on curve: the point at position {position} ({target.Describe()}) could be found on the wire's " +
-                "curve neither by projection nor by arc length");
+            return double.IsFinite(param) && (curve.Evaluate(param) - target).Magnitude <= Constants.Tolerance ? param : double.NaN;
         }
 
         /// <inheritdoc/>
@@ -115,6 +143,10 @@ public static partial class WireExtensions
             if (!distance.TryKeep(out var extrema) || extrema.Solutions.IsEmpty)
                 throw new LayerArgumentException("point is not on Wire");
 
+            var ordered = self.OrderedEdges().ValueOrFailure();
+            if (self.MayPassTwice(ordered, extrema) && CurvePlaces.Several(ordered, self.IsClosed, point, self.EdgesAt(extrema).Contains) is { } places)
+                return normalize ? places[0].Position : self.ParameterAt(places[0].Position);
+
             Edge closestEdge;
             double closestParam;
             var nearest = extrema.Solutions[0];
@@ -128,7 +160,7 @@ public static partial class WireExtensions
                 {
                     var hit = (Vertex)nearest.FeatureB;
                     var edges = ShapeGraph.Of(self).Ancestors(hit, ShapeKind.Edge);
-                    closestEdge = (Edge)edges.First();
+                    closestEdge = edges.Select(e => (Edge)e).First(e => !e.IsDegenerate);
                     closestParam = closestEdge.ParameterOf(hit);
                     break;
                 }
@@ -147,7 +179,7 @@ public static partial class WireExtensions
                     : adaptor.LengthBetween(closestParam, paramMax);
             }
             // The lengths of the edges before the closest one
-            foreach (var edge in self.OrderedEdges().ValueOrFailure())
+            foreach (var edge in ordered)
             {
                 if (edge.IsDegenerate)
                     continue;
@@ -164,7 +196,44 @@ public static partial class WireExtensions
             return normalize ? normalized : self.ParameterAt(normalized);
         }
 
+        /// <summary>The edges at the nearest places to a point (each once, whichever way it runs).</summary>
+        private HashSet<Edge> EdgesAt(DistanceResult distance)
+        {
+            var near = new HashSet<Edge>(EqualityComparer<Edge>.Create((a, b) => a.IsSame(b), e => ShapeComparer.Same.GetHashCode(e)));
+            foreach (var solution in distance.Solutions)
+            {
+                if (solution.FeatureKindB == ClosestFeatureKind.Edge)
+                    near.Add((Edge)solution.FeatureB);
+                else if (solution.FeatureKindB == ClosestFeatureKind.Vertex)
+                    foreach (var edge in ShapeGraph.Of(self).Ancestors(solution.FeatureB, ShapeKind.Edge))
+                        near.Add((Edge)edge);
+            }
+            return near;
+        }
+
+        /// <summary>
+        /// Whether the wire may pass the nearest place to a point more than once: there are several, or it is on an edge the wire
+        /// runs along twice or that can cross itself, or at a vertex more than two ends of edges meet at.
+        /// </summary>
+        private bool MayPassTwice(IReadOnlyList<Edge> ordered, DistanceResult distance)
+        {
+            if (distance.Solutions.Length > 1)
+                return true;
+            var on = distance.Solutions[0];
+            if (on.FeatureKindB == ClosestFeatureKind.Edge)
+                return CurvePlaces.MayPassTwice((Edge)on.FeatureB) || ordered.Count(e => e.IsSame(on.FeatureB)) > 1;
+            return on.FeatureKindB == ClosestFeatureKind.Vertex
+                   && ordered.Where(e => !e.IsDegenerate).Sum(e => (e.FirstVertex.IsSame(on.FeatureB) ? 1 : 0) + (e.LastVertex.IsSame(on.FeatureB) ? 1 : 0)) > 2;
+        }
+
         internal (EdgeCurve Curve, double Param, bool Forward) OcctParamAtOfWire(double position, PositionMode mode = PositionMode.Parameter)
+        {
+            var (edges, index, param) = self.WalkTo(position, mode);
+            return (edges[index].AsCurve(), param, edges[index].IsForward);
+        }
+
+        /// <summary>The edge a position falls on, by its index in <c>Edges()</c>, and the parameter of its curve there.</summary>
+        private (ShapeList<Edge> Edges, int Index, double Param) WalkTo(double position, PositionMode mode = PositionMode.Parameter)
         {
             // The absolute distance along the wire, walking its edges as Edges() gives them, each the way it runs in the
             // wire: a reversed wire's edges come in the other order, each reversed, so it is walked from its other end
@@ -203,7 +272,7 @@ public static partial class WireExtensions
             var fraction = lengths[index] == 0 ? 0.0 : local / lengths[index];
             // The fraction is measured the way the edge is traversed, which ParamAt honours for a reversed edge
             var param = target.ParameterAt(fraction);
-            return (target.AsCurve(), param, target.IsForward);
+            return (edges, index, param);
         }
 
         // ---- Edits ----
@@ -305,13 +374,16 @@ public static partial class WireExtensions
         /// A new wire of the section between two positions: shares of the wire's length from its start, 0 to 1 (as
         /// <c>PositionAt</c> takes, not its curves' own parameters), or points on the wire.
         /// </summary>
+        /// <exception cref="ModelingException">A point is given that the wire passes more than once, as it does the seam of a face
+        /// that closes on itself (<see cref="ModelingDiagnostics.NotMeasurable"/>): give the position.</exception>
         public Wire Trim(CurvePosition start, CurvePosition end)
         {
             var startU = start.ToParam(self);
             var endU = end.ToParam(self);
             (startU, endU) = (Math.Min(startU, endU), Math.Max(startU, endU));
-            // The edges run the way the wire's positions do, a reversed wire's too (decision 3418)
-            var ordered = self.Edges().OrderBy(self);
+            // The edges run the way the wire's positions do, a reversed wire's too (decision 3418), a seam twice; a degenerate
+            // one has no length to trim (decision 73001)
+            var ordered = self.Edges().Where(e => !e.IsDegenerate).ToList();
             if (ordered.Count == 1)
                 return WireExtensions.MakeWireOrEmpty([ordered[0].Trim(startU, endU)]);
 
@@ -341,7 +413,10 @@ public static partial class WireExtensions
                         trimmed.Add(edge.Trim(u0, u1));
                 }
             }
-            return WireExtensions.MakeWireOrEmpty(trimmed);
+            // A wire that passes a vertex or an edge more than once can be put together in more than one way: in this wire's
+            // order then
+            bool Again(Func<Edge, Shape> of) => ordered.Select(of).ToHashSet(ShapeComparer.Same).Count < ordered.Count;
+            return (Again(e => e) || Again(e => e.FirstVertex)) && trimmed.Count > 1 ? WireExtensions.MakeWireInOrder(trimmed) : WireExtensions.MakeWireOrEmpty(trimmed);
         }
 
         /// <summary>
@@ -417,6 +492,23 @@ public static partial class WireExtensions
     {
         var list = edges.ToList();
         return list.Count == 0 ? default : WireExtensions.MakeWire(list, sequenced);
+    }
+
+    /// <summary>
+    /// The wire of edges that run one after another as given, though it passes a vertex more than once (decision 73001), where
+    /// joining them in any order could turn one round or walk them in another order.
+    /// </summary>
+    /// <exception cref="ModelingException">The edges don't join, or the wire can't be walked in their order.</exception>
+    private static Wire MakeWireInOrder(IReadOnlyList<Edge> edges)
+    {
+        var wire = Failures.Get(Wire.FromEdges(edges), () => "wire");
+        var walked = wire.Edges();
+        bool Near(Point3D a, Point3D b) => a.DistanceTo(b) <= 2 * Constants.Tolerance;
+        if (walked.Count != edges.Count || !walked.Zip(edges).All(p => Near(p.First.StartPoint(), p.Second.StartPoint())
+                && Near(p.First.EndPoint(), p.Second.EndPoint()) && Near(p.First.PositionAt(0.3), p.Second.PositionAt(0.3))))
+            throw Failures.Expected(ModelingDiagnostics.PathNotJoined,
+                "The edges pass a vertex more than once, and the wire of them can't be walked in the order they run.", shapes: [.. edges.Select(e => (Shape)e)]);
+        return wire;
     }
 
     /// <summary>An OCCT wire of edges, put in order first with <paramref name="sequenced"/>.</summary>
