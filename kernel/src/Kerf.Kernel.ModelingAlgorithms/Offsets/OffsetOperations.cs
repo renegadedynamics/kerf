@@ -737,7 +737,7 @@ public static partial class OffsetOperations
                 return new EngineOutcome(false, static () => default, Failure: notExact);
             }
             // Decision 75001: an opening the engine left shut by a lid of no thickness is opened, or the wall refused
-            return OffsetLids.Open(Made(thick, s, () => OpenShell(thick.MakeOffset(), what) ?? GaveItsInput(thick.MakeOffset(), what) ?? Unbuilt(thick.MakeOffset())),
+            return OffsetLids.Open(Made(thick, s, () => OpenShell(thick.MakeOffset(), what) ?? GaveItsInput(thick.MakeOffset(), what) ?? Unbuilt(thick.MakeOffset())), s,
                                    [.. faces.Select(static f => (Face)f)], thickness, what);
         }, Failure, progress, cancellationToken, options.CheckResult ? what : null);
 

@@ -31,7 +31,7 @@ internal static class OffsetLids
     /// <summary>
     /// <paramref name="made"/> as it is where no opening has a lid; with its lids taken off; or a failure where they can't be.
     /// </summary>
-    internal static EngineOutcome Open(EngineOutcome made, IReadOnlyList<Face> openings, double distance, string what)
+    internal static EngineOutcome Open(EngineOutcome made, Shape input, IReadOnlyList<Face> openings, double distance, string what)
     {
         if (!made.IsDone || made.History is not { } history || openings.Count == 0)
         {
@@ -74,6 +74,10 @@ internal static class OffsetLids
                 }
                 again.AddRange(ownFaces.Select(f => (face, f)));
                 traces.AddRange(traceFaces.Select(f => (face, f)));
+            }
+            if (traces.Count == 0 && again.Count > 0 && StillOpen(input, openings, opening, distance))
+            {
+                return Shut(what);
             }
             traces.RemoveAll(t => !again.Any(a => Overlap(a.Face, t.Face)));
             again.RemoveAll(a => !traces.Any(t => Overlap(a.Face, t.Face)));
@@ -165,6 +169,33 @@ internal static class OffsetLids
     }
 
     private static readonly MassOptions Measured = new() { Tolerance = 1e-6 };
+
+    // Whether an opening that came out covered whole, with no trace of the offset on it, has a point further than the wall is thick
+    // from every kept face's surface, so must be open. An opening narrower than twice the wall is rightly covered. The surfaces
+    // are taken untrimmed, as an intersection join runs them on past their faces, so an opening right to cover is never refused
+    // (and one beside a kept face of its own surface isn't judged)
+    private static bool StillOpen(Shape part, IReadOnlyList<Face> openings, Face opening, double distance)
+    {
+        const int steps = 24;
+        Surface[] kept = [.. part.AllFaces().Where(f => !openings.Any(o => o.IsSame(f))).Select(static f => Tool.Surface(f)!)];
+        FaceSurfaceAdaptor own = new(opening, false);
+        var within = new FClass2d(opening, Tolerances.Linear);
+        BrepTools.UVBounds(opening, out double u0, out double u1, out double v0, out double v1);
+        double wall = Math.Abs(distance) * 1.001 + Tool.Tolerance(opening);
+        for (int i = 0; i < steps; i++)
+        {
+            for (int j = 0; j < steps; j++)
+            {
+                var at = new Point2D(u0 + (i + 0.5) * (u1 - u0) / steps, v0 + (j + 0.5) * (v1 - v0) / steps);
+                if (within.Perform(at) == Containment.In && own.Value(at.X, at.Y) is var p
+                    && kept.All(k => k.TryProjectNearest(p, out var on) && on.Point.DistanceTo(p) > wall))
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
 
     // The faces given and those that meet them at an edge or a corner, but for the others' and those taken already
     private static Shape[] Around(List<Face> faces, HashSet<Shape> core, HashSet<Shape> others, Shape[]? taken)
