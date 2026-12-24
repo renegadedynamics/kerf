@@ -185,7 +185,7 @@ internal sealed class MakeStepWire : ExportRoot
 
             // check for seam edges
             int nb = extWire2.EdgeCount;
-            if (nb % 2 == 0)
+            if (nb % 2 == 0 && !LosesItsRange(aTool.CurrentFace()))
             {
                 int ie;
                 // check if two adjacent edges are the same
@@ -291,6 +291,32 @@ internal sealed class MakeStepWire : ExportRoot
                 return;
             }
         }
+    }
+
+    // Kerf (decision 79102): a vertex loop says that the face is the whole of its surface, and a conic is written without
+    // its range (MakeCurve), so a face turned from an arc between two points of the axis would be read as the whole circle
+    // turned. Such a face is written with its seam, there and back
+    private static bool LosesItsRange(in Face face)
+    {
+        Surface surface = Tool.Surface(face);
+        while (surface is TrimmedSurface trimmed)
+        {
+            surface = trimmed.BasisSurface;
+        }
+
+        if (surface is not RevolutionSurface { BasisCurve: TrimmedCurve3D meridian })
+        {
+            return false;
+        }
+
+        Curve3D whole = meridian;
+        while (whole is TrimmedCurve3D trimmed)
+        {
+            whole = trimmed.BasisCurve;
+        }
+
+        return whole is not (BSplineCurve3D or BezierCurve3D)
+            && !(whole.IsPeriodic && meridian.LastParameter - meridian.FirstParameter > whole.Period - Kerf.Engine.Foundation.Precision.PConfusion());
     }
 
     public void Init(in Wire aWire, ExportTool aTool, FinderProcess fp)

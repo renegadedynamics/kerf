@@ -1952,6 +1952,52 @@ internal partial class FaceFixer : RootFixer
         return false;
     }
 
+    // Kerf (decision 79101): the V of the surface's pole on the side of a rim that the face is on, the nearest to it: at a
+    // greater V for a rim that goes the way of U, by a turn if the meridian is closed (period, or 0). Where there is none on
+    // that side the rim may be turned round, as the caller does, so the nearest on the other. Null for no pole, and for a
+    // meridian without ends (a parabola's, a hyperbola's): the split that follows cuts such a face to the wrong range, and
+    // the wrong result would pass for valid where without the pole it is reported
+    private double? PoleBeside(in Wire rim, bool above, double period)
+    {
+        _surf!.Bounds(out _, out _, out double vFirst, out double vLast);
+        if (Kerf.Engine.Foundation.Precision.IsInfinite(vFirst) || Kerf.Engine.Foundation.Precision.IsInfinite(vLast))
+        {
+            return null;
+        }
+
+        Shape alone = _face.EmptyCopied();
+        new BrepBuilder().Add(alone, rim);
+        ShapeAnalysisAnalysis.GetFaceUVBounds(ShapeCasts.Face(alone), out _, out _, out double low, out double high);
+        double middle = 0.5 * (low + high), least = double.PositiveInfinity;
+        double? found = null;
+        for (int i = 1; i <= _surf.NbSingularities(Precision()); i++)
+        {
+            double size = 0.0, from = 0.0, to = 0.0;
+            var at = new Point3D();
+            Point2D first = new(), last = new();
+            bool alongV = false;
+            _surf.Singularity(i, ref size, ref at, ref first, ref last, ref from, ref to, ref alongV);
+            if (alongV)
+            {
+                continue;
+            }
+
+            double v = first.Y, step = above ? v - middle : middle - v;
+            if (period > 0.0)
+            {
+                step -= period * Math.Floor(step / period);
+            }
+
+            double rank = step >= 0.0 ? step : 1e100 - step;
+            if (rank < least)
+            {
+                least = rank;
+                found = period > 0.0 ? middle + (above ? step : -step) : v;
+            }
+        }
+        return found;
+    }
+
     /// <summary>
     /// Adds a missing seam to a face on a closed surface whose wires are open in 2d by a period: the face is split by
     /// ShapeFix_ComposeShell. Returns true if done; the result may then be a shell (<see cref="Result"/>).
@@ -2197,6 +2243,16 @@ internal partial class FaceFixer : RootFixer
                 }
 
                 p = p.WithCoord((ismodeu < 0 ? 0.0 : uRange), vCoord);
+                double xCoord = -ismodeu;
+                d = d.WithCoord(xCoord, 0.0);
+                range = uRange;
+            }
+            else if (ismodeu != 0 && isdeg1 == 0 && _surf.Surface() is RevolutionSurface && !NativeHealingAtPoles.IsNative
+                     && PoleBeside(w1, ismodeu > 0, vclosed ? vRange : 0.0) is { } vPole)
+            {
+                // Kerf (decision 79101): a turned part's tip, bounded by its rim alone, as on a sphere. A vertex loop alone
+                // (isdeg1) is no rim: it may name a pole the face doesn't reach (decision 3642)
+                p = p.WithCoord((ismodeu < 0 ? 0.0 : uRange), vPole);
                 double xCoord = -ismodeu;
                 d = d.WithCoord(xCoord, 0.0);
                 range = uRange;
