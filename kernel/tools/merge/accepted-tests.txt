@@ -1,4 +1,4 @@
-# Every test of the last accepted full run, commit c025898e58738b31ed9167a88845810e42768a35, and what became of its rows (README.md).
+# Every test of the last accepted full run, commit 4c956c6c301e926dbcbccfa3e9b913d7daf0ee9a, and what became of its rows (README.md).
 # Written by `full-run.py accept <run>`; never edited.
 == Kerf.Kernel.DataExchange.Tests
 = Kerf.Kernel.DataExchange.Tests.BrepRead.BrepReadFollowUpsTests
@@ -162,7 +162,7 @@ WritersStopWhenCancelled 1+0
 = Kerf.Kernel.DataExchange.Tests.ProjectSmokeTests
 The_assembly_loads 1+0
 = Kerf.Kernel.DataExchange.Tests.PublicApi.AsrReviewSpotCheckTests
-As1_motor_and_tr9_understated_edges_confirmed 1+0
+As1_motor_and_tr9_have_no_understated_edge 1+0
 Near_tangent_fuse_understated_edges_confirmed 1+0
 = Kerf.Kernel.DataExchange.Tests.PublicApi.ClassifierEveryLineStepTests
 A_caller_cancelling_stops_a_classification_within_a_line 1+0
@@ -10386,7 +10386,7 @@ Periodic_rational_curves_extreme_weights 5+0:1dddb51308f7
 Periodic_surface_iso_line_ending_on_the_seam 2+0:c21ddd9f092e
 Periodic_surface_multiplicity_two_at_the_seam 5+0:4c56c813e84a
 Revolution_basis_crossing_the_axis 4+0:0941520d3d49
-Timing_probe 1+0
+Timing_probe 0+1
 = Kerf.Kernel.ModelingData.Tests.CurveOnSurfaceProofTests
 A_circle_on_a_cylinder_is_proved_to_rounding 1+0
 A_narrow_tooth_among_many_spans_is_found 1+0
@@ -13550,6 +13550,26 @@ Every_public_angle_is_an_Angle 1+0
 = Kerf.Kernel.PublicApi.Tests.AreaSurfaceTests
 Each_area_has_its_operations_and_options 1+0
 No_public_signature_names_an_engine_type 1+0
+= Kerf.Kernel.PublicApi.Tests.Areas.AreaMapRulesTests
+A_file_claimed_by_name_may_move 1+0
+A_link_down_is_allowed 1+0:668db8e14289
+A_link_up_or_out_of_bounds_is_not 4+0:b244f2135357
+A_listed_link_is_let_be_while_it_is_there 1+0
+A_map_that_cannot_be_read_says_why 5+0:af044dc87c65
+A_type_in_two_areas_has_to_be_given_one 1+0
+Source_generated_code_goes_with_the_type_it_is_for 1+0
+Source_no_area_claims_fails 1+0
+Two_types_of_one_name_are_told_apart 1+0
+What_the_map_names_has_to_be_there 1+0
+= Kerf.Kernel.PublicApi.Tests.Areas.AreaMapTests
+ModelingAlgorithms_keeps_to_its_areas 1+0
+= Kerf.Kernel.PublicApi.Tests.Areas.AssemblyLinksTests
+A_link_of_each_kind_is_seen 44+0:93bc08e6ec5f
+A_type_that_uses_nothing_has_no_link 1+0
+Every_kind_of_type_has_its_file 5+0:96736c65b490
+Source_generated_code_needs_no_place_in_a_map 1+0
+The_attribute_itself_is_a_link 1+0
+What_cannot_be_read_names_the_type 1+0
 = Kerf.Kernel.PublicApi.Tests.AsyncExchangeTests
 A_font_is_read_the_same 1+0
 Arguments_are_checked_before_the_task_and_cancellation_cancels_it 1+0
@@ -14650,6 +14670,8 @@ A_kernel_shapes_scale_about_a_point_is_the_kernels_and_about_itself_the_modellin
 = Consumer.FilletShorthands.FilletShorthandBindingTests
 A_kernel_shape_binds_to_the_kernels_members_and_an_object_to_the_shorthands 1+0
 No_public_fillet_or_chamfer_extension_of_Kerf_Modeling_takes_a_kernel_shape 1+0
+= Kerf.Modeling.Tests.Areas.AreaMapTests
+Kerf_Modeling_keeps_to_its_areas 1+0
 = Kerf.Modeling.Tests.BooleanClosedTests
 A_Boolean_proved_wrong_is_made_again_with_its_crossings_apart 1+0
 A_piece_too_small_to_keep_is_taken_into_its_neighbour 1+0
@@ -15881,7 +15903,8 @@ WireFillet2D 1+0
 WireFilletCornerIsNotTangentContinuousOnRoundedCutTips 1+0
 WireFilletCornerIsTangentContinuousStraightWire 1+0
 = Kerf.Modeling.Tests.Objects.MeasuredCostBench
-Costs 1+0
+Costs 0+1
+Every_case_succeeds 1+0
 = Kerf.Modeling.Tests.Objects.MeasuredFiguresTests
 A_bridge_s_largest_curvature_is_not_below_a_dense_measure 4+0:074bb0c23a31
 A_degree_9_span_peaking_far_above_its_samples_is_found_whatever_the_share 3+0:ea873850fb9d
@@ -16151,12 +16174,12 @@ T1_a_cylinder_lying_on_a_plane_with_its_seam_on_the_contact_line 2+0:5f9a91739e2
 T2_a_cylinder_lying_along_a_planes_edge 1+0
 T3_a_sphere_in_a_cylinder_of_its_radius 2+0:146e9c6ee4ce
 T4_a_cone_touching_a_plane_along_a_generator 1+0
-Z_timings 1+0
+Z_timings 0+1
 = Kerf.Modeling.Tests.Objects.WireframeCurveReview3Tests
 V1_a_plane_against_a_surface_flat_over_part_of_it 4+0:76b710407d12
 V2_a_cylinder_inside_a_slightly_larger_one_is_loud 2+0:b2881dbe9a40
 V3_a_small_cylinder_lying_on_a_plane 2+0:afa1d05eab99
-Z_timings 1+0
+Z_timings 0+1
 = Kerf.Modeling.Tests.Objects.WireframeCurveReview4Tests
 B1_tangent_sections_along_face_boundaries 1+0
 N1_an_overlap_with_noise 4+0:db74296a0a00
@@ -16783,7 +16806,7 @@ Rev2_bump_past_the_sample_cap 3+0:68d0ad3b7b34
 Rev2_edge_index_matches_brute_force 3+0:a7c688e1749f
 Rev2_fillet_face_moved_then_sewn 1+0
 Rev2_lone_missing_face_hint 1+0
-Rev2_openings_cost 1+0:8f3a4e22ff33
+Rev2_openings_cost 0+1
 = Kerf.Modeling.Tests.Operations.SewingReviewTests
 Rev_bump_between_samples_understates 2+0:35f4c35392c3
 Rev_fuzzy_section_and_a_shallow_crossing 2+0:19f996242815
@@ -17384,7 +17407,7 @@ R1_compound_solid_and_mesh_import 1+0
 R2_margin_hides_proved_excess 1+0
 R3_assembly_scaled_children_figures 1+0
 R4_other_transforms 1+0
-R5_isvalid_cost_on_motor 1+0
+R5_isvalid_cost_on_motor 0+1
 R6_require_walk_tuples_dictionaries 1+0
 R7_vertex_within_margin 2+0:ced162ee0ce0
 = Kerf.Modeling.Tests.Topology.AsrReviewAttackTests
@@ -17904,13 +17927,14 @@ Operation 1+0
 PlainMessage 2+0:8ca8307472f8
 Plate 1+0
 TangentChain 1+0
+= Kerf.Modeling.Tests.Topology.FilletLimitFineSweepTests
+Every_case_changes_outcome_once_on_a_fine_sweep 4+0:74652f03f450
 = Kerf.Modeling.Tests.Topology.FilletLimitSweepTests
 A_far_edge_the_algorithm_calls_tangent_is_no_limit 7+0:52a869c84bbd
 A_fine_sweep_either_side_changes_outcome_once 4+0:74652f03f450
 Above_a_limit_it_is_refused_and_says_what_fits 6+0:6597f8932c8c
 An_Ls_top_all_round_has_five_mitres_and_a_pivot 6+0:6597f8932c8c
 Below_a_limit_the_answer_is_the_geometrys 6+0:6597f8932c8c
-Every_case_changes_outcome_once_on_a_fine_sweep 4+0:74652f03f450
 MaxFillet_gives_what_the_full_window_gave_without_the_tries_that_cannot_fit 1+0
 The_limit_claimed_is_the_one_worked_out_by_hand 6+0:6597f8932c8c
 What_the_algorithm_makes_invalid_just_below_a_near_tangent_edge_is_built_instead 4+0:89cbb2431598
@@ -18678,7 +18702,6 @@ Tags_change_neither_equality_nor_what_a_selection_of_the_untagged_object_gives 1
 The_step_is_written_as_the_call_that_compiles_and_is_equal_by_its_tag 1+0
 The_tagged_step_keeps_the_order_it_is_given_and_combines_with_the_other_steps 1+0
 = Kerf.Modeling.Tests.Topology.ThreadCutTests
-A_sleeve_whose_corner_is_near_the_blanks_top_is_cut_right_or_fails_with_a_code 7+0:e12d1bda99c3
 A_sphere_a_hair_off_the_cut_through_its_middle_loses_its_half 1+0
 A_sphere_near_the_cut_through_its_middle_is_judged_right_when_it_is 3+0:b7740efbd85c
 A_thread_and_its_lead_in_cut_in_one_go_as_in_request_44 1+0
@@ -18686,7 +18709,6 @@ A_threaded_holes_sleeve_cuts_first_time_to_its_volume 27+0:7993de8e0086
 A_three_start_thread_cuts_right_or_fails_with_a_code 1+0
 An_m3_thread_and_a_cone_cut_in_one_go 9+0:ab48a4ebaf55
 Every_size_hand_depth_and_allowance_cuts_first_time 2+0:34c798169a5b
-Request_44s_box_with_its_tools_moved_a_hair_is_cut_right_or_fails_with_a_code 15+0:3ed582ad8815
 = Kerf.Modeling.Tests.Topology.ThreadFitDistanceTests
 A_bolt_and_its_hole_turned_and_moved_anywhere_are_proved_as_on_their_own_axis 1+0
 A_bolt_in_its_tapped_hole_is_proved_to_the_models_tolerance 4+0:748e1ffc8403
@@ -18702,6 +18724,9 @@ A_bolt_through_its_tapped_hole_has_no_common_and_a_gap_between 1+0
 A_chamfered_bolt_through_its_tapped_hole_with_a_lead_in_has_no_common_and_cuts_nothing 1+0
 A_point_a_hundredth_into_the_groove_is_outside_the_plate 1+0
 Points_at_a_depth_either_side_of_each_face_of_the_groove_are_on_their_side 3+0:a84b6a93dcb5
+= Kerf.Modeling.Tests.Topology.ThreadNearTouchTests
+A_sleeve_whose_corner_is_near_the_blanks_top_is_cut_right_or_fails_with_a_code 7+0:e12d1bda99c3
+Request_44s_box_with_its_tools_moved_a_hair_is_cut_right_or_fails_with_a_code 15+0:3ed582ad8815
 = Kerf.Modeling.Tests.Topology.TolerantBoundaryDistanceTests
 A_crease_of_a_ruled_surface_through_three_sections_is_in_the_gap 1+0
 A_face_standing_out_of_its_box_is_measured_and_its_gap_counted 1+0
