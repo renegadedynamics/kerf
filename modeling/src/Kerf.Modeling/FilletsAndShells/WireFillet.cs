@@ -506,6 +506,6 @@ internal static class WireFillet
             }
         }
         history.Add(new(cornerVertex, ShapeHistoryKind.Removed, []));
-        return (Wire)made.MadeBy(ModelHistory.FromHistory(ShapeHistory.Create(history)));
+        return (Wire)made.MadeBy(ModelHistory.FromHistory(ShapeHistory.Create(history)).KeepingMakers());
     }
 }

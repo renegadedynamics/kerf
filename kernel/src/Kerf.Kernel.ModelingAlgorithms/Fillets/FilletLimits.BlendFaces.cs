@@ -496,7 +496,7 @@ internal static partial class FilletLimits
         // A fillet's edges are coded tangent, as ChFi3d's are (decision 1719)
         Shape[] newEdges = [.. made.SelectMany(m => m.Fillet.AllEdges()).Select(static e => (Shape)e)];
         result = BrepLibrary.RegularityEncoded(result, newEdges, out History coded);
-        history.Merge(coded);
+        history.Merge(coded, keepsMakers: true);
         DropAbsent(history, shape, result);
         return (result, history);
     }

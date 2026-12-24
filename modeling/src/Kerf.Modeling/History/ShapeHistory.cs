@@ -36,6 +36,10 @@ public sealed class ModelHistory
     // record is read from many threads at once: a nullable pair, as this was, is written a field at a time, and a thread
     // reading while another wrote it saw it set with its traces still null (Swarf's report of 4 December 2026)
     private Traced? _traces;
+    // Whether the operation takes away what it makes others from (a fillet, a chamfer, an offset, a draft): a chain then keeps
+    // both, that it is gone and what it made. The kernel's own chain keeps one of the two, as OCCT's, and a Boolean's record is
+    // chained so (kernel decision 74001)
+    private readonly bool _keepsMakers;
 
     private sealed record Traced(ShapeTrace Before, ShapeTrace Brought);
 
@@ -52,9 +56,10 @@ public sealed class ModelHistory
     public IReadOnlyList<Shape> AddedInputs { get; }
 
     private ModelHistory(ShapeHistory history, IEnumerable<Shape> existingInputs,
-                         IEnumerable<Shape> addedInputs)
+                         IEnumerable<Shape> addedInputs, bool keepsMakers = false)
     {
         _wrapped = history;
+        _keepsMakers = keepsMakers;
         ExistingInputs = existingInputs.ToArray();
         AddedInputs = addedInputs.ToArray();
     }
@@ -67,6 +72,9 @@ public sealed class ModelHistory
     public static ModelHistory FromHistory(ShapeHistory? history, IEnumerable<Shape>? existingInputs = null,
                                            IEnumerable<Shape>? addedInputs = null) =>
         new(history ?? ShapeHistory.Empty, existingInputs ?? [], addedInputs ?? []);
+
+    /// <summary>This record, of an operation that takes away what it makes others from: see <c>_keepsMakers</c>.</summary>
+    internal ModelHistory KeepingMakers() => _keepsMakers ? this : new(_wrapped, ExistingInputs, AddedInputs, keepsMakers: true);
 
     /// <summary>The kernel's history this record holds.</summary>
     public ShapeHistory ToHistory() => _wrapped;
@@ -120,7 +128,7 @@ public sealed class ModelHistory
     {
         var present = new HashSet<Shape>(TrackedSubshapes([result]), ShapeComparer.Same);
         return FromAlgorithm(s => Here(history.Modified(s)), s => Here(history.Generated(s)),
-                             s => history.IsRemoved(s) || history.Generated(s).Any(g => g.Type == s.Type && present.Contains(g)), inputs, result);
+                             s => history.IsRemoved(s) || history.Generated(s).Any(g => g.Type == s.Type && present.Contains(g)), inputs, result).KeepingMakers();
 
         // A repair's own history leaves out the faces it rebuilt for a changed edge: what became of them is unknown, not a face
         // that isn't in the result. A solid turned forward is a new solid of the same faces, and stays named
@@ -378,7 +386,7 @@ public sealed class ModelHistory
         if (!IsSupportedType(before))
             return this;
         var history = ShapeHistory.Create([.. _wrapped.Entries, new(before, ShapeHistoryKind.Modified, [after])]);
-        return new ModelHistory(history, ExistingInputs, AddedInputs);
+        return new ModelHistory(history, ExistingInputs, AddedInputs, _keepsMakers);
     }
 
     /// <summary>
@@ -390,7 +398,7 @@ public sealed class ModelHistory
         if (!IsSupportedType(before))
             return this;
         var history = ShapeHistory.Create([.. _wrapped.Entries, new(before, ShapeHistoryKind.Generated, [after])]);
-        return new ModelHistory(history, ExistingInputs, AddedInputs);
+        return new ModelHistory(history, ExistingInputs, AddedInputs, _keepsMakers);
     }
 
     /// <summary>
@@ -407,7 +415,7 @@ public sealed class ModelHistory
             .Concat(entries.Where(e => e.Kind == ShapeHistoryKind.Modified))
             .Concat(entries.Where(e => e.Kind == ShapeHistoryKind.Generated))
             .Concat(made.Where(m => IsSupportedType(m.From)).Select(m => new ShapeHistoryEntry(m.From, ShapeHistoryKind.Generated, [m.Made])));
-        return new ModelHistory(ShapeHistory.Create(ordered), ExistingInputs, AddedInputs);
+        return new ModelHistory(ShapeHistory.Create(ordered), ExistingInputs, AddedInputs, _keepsMakers);
     }
 
     /// <summary>
@@ -479,7 +487,7 @@ public sealed class ModelHistory
             .Concat(entries.Where(e => e.Kind == ShapeHistoryKind.Generated))
             .Concat(turned)
             .Concat(sources.Where(IsSupportedType).Select(s => new ShapeHistoryEntry(s, ShapeHistoryKind.Removed, [])));
-        return new ModelHistory(ShapeHistory.Create(ordered), ExistingInputs, AddedInputs);
+        return new ModelHistory(ShapeHistory.Create(ordered), ExistingInputs, AddedInputs, _keepsMakers);
     }
 
     /// <summary>This record extended with the operation that came after it.</summary>
@@ -487,12 +495,32 @@ public sealed class ModelHistory
     {
         if (later is null)
             return this;
-        return new ModelHistory(_wrapped.Then(later._wrapped), ExistingInputs, AddedInputs);
+        return new ModelHistory(later._keepsMakers ? ThenKeepingMakers(_wrapped, later._wrapped) : _wrapped.Then(later._wrapped),
+                                ExistingInputs, AddedInputs, _keepsMakers || later._keepsMakers);
+    }
+
+    // The kernel's chain, which of a shape both gone and the maker of others keeps one alone, done in two so that both stay: first
+    // what the makers made, then that they are gone
+    private static ShapeHistory ThenKeepingMakers(ShapeHistory first, ShapeHistory next)
+    {
+        var entries = next.Entries.ToList();
+        bool Maker(ShapeHistoryEntry e) => e.Kind == ShapeHistoryKind.Removed && next.Generated(e.Initial).Count > 0;
+        var makers = entries.Where(Maker).ToList();
+        if (makers.Count == 0)
+            return first.Then(next);
+        var chained = first.Then(ShapeHistory.Create(entries.Where(e => !Maker(e)))).Then(ShapeHistory.Create(makers));
+        // One the first step made is gone from its makers' images now; one it left alone is to be said gone itself
+        var made = new HashSet<Shape>(first.Entries.SelectMany(e => e.Results), ShapeComparer.Same);
+        var gone = makers.Where(e => !made.Contains(e.Initial) && chained.Modified(e.Initial).Count == 0).ToList();
+        if (gone.Count == 0)
+            return chained;
+        var all = chained.Entries.ToList();
+        return ShapeHistory.Create([.. all.Where(e => e.Kind == ShapeHistoryKind.Removed), .. gone, .. all.Where(e => e.Kind != ShapeHistoryKind.Removed)]);
     }
 
     /// <summary>This record, saying which inputs were already there and which were brought in.</summary>
     public ModelHistory WithInputs(IEnumerable<Shape> existingInputs, IEnumerable<Shape> addedInputs) =>
-        new(_wrapped, existingInputs, addedInputs);   // the kernel's history is immutable, so it is shared
+        new(_wrapped, existingInputs, addedInputs, _keepsMakers);   // the kernel's history is immutable, so it is shared
 
     // Two threads that both work it out make equal traces, and whichever is kept answers the same
     private Traced Traces

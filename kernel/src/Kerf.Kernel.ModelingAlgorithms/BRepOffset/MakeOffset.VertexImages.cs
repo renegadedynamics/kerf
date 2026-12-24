@@ -109,8 +109,41 @@ internal sealed partial class MakeOffset
         }
         foreach (Shape image in images)
         {
-            list.Append(image);
+            list.Append(AsWalked(v, image));
         }
+    }
+
+    // The vertex with the orientation OCCT's search gives it: as it is met the second time among the ends of the vertex's edges'
+    // offsets, or the first where it is met once. Which way a vertex is turned says nothing here, so the record keeps to OCCT's
+    private Shape AsWalked(in Shape v, in Shape image)
+    {
+        Shape? found = null;
+        foreach (Shape edge in _analyse.Ancestors(v))
+        {
+            if (!_initOffsetEdge.HasImage(edge))
+            {
+                continue;
+            }
+            NCollection_List<Shape> pieces = new();
+            _initOffsetEdge.LastImage(edge, pieces);
+            foreach (Shape piece in pieces)
+            {
+                for (Iterator ends = new(piece); ends.More(); ends.Next())
+                {
+                    Shape end = InternalFinal(ends.Value());
+                    if (!end.IsSame(image))
+                    {
+                        continue;
+                    }
+                    if (found is not null)
+                    {
+                        return end;
+                    }
+                    found = end;
+                }
+            }
+        }
+        return found ?? image;
     }
 
     // The openings that have the vertex
