@@ -50,6 +50,7 @@ public class AssemblyLinksTests
     [InlineData(nameof(AttributeGeneric), "in an attribute on Use")]
     [InlineData(nameof(AttributeNamed), "in an attribute on field _use")]
     [InlineData(nameof(AttributeAfterEnums), "in an attribute on the type")]
+    [InlineData(nameof(AttributeAfterNull), "in an attribute on the type")]
     [InlineData(nameof(AttributeOnParameter), "in an attribute on a parameter or the return value of Use")]
     [InlineData(nameof(AttributeOnReturn), "in an attribute on a parameter or the return value of Use")]
     [InlineData(nameof(AttributeOnProperty), "in an attribute on property Use")]
@@ -369,6 +370,10 @@ internal class AttributeNamed
 // Each enum's size has to be known to find what is after it
 [Mark(Small = SmallKind.One, Large = LargeKind.One, Type = typeof(Target))]
 internal class AttributeAfterEnums;
+
+[Mark(null!)]
+[Mark<Target>]
+internal class AttributeAfterNull;
 
 [Mark(Boxed = BoxedKind.One)]
 internal class AttributeBoxedEnum;

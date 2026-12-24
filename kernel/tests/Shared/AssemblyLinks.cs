@@ -432,8 +432,14 @@ internal sealed class AssemblyLinks
             reader.GetTypeSpecification(handle).DecodeSignature(this, genericContext);
 
         // An attribute's typeof(…) argument, or the enum a named argument is of
-        public string GetTypeFromSerializedName(string typeName)
+        public string GetTypeFromSerializedName(string? typeName)
         {
+            // null where the attribute was given a null type
+            if (typeName is null)
+            {
+                return "";
+            }
+
             foreach (string type in links._names.In(typeName))
             {
                 Uses(type);
