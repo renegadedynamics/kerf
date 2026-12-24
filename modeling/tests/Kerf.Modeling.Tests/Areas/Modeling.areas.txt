@@ -1,0 +1,61 @@
+# The areas of Kerf.Modeling, lowest first. An area may use itself and the areas above it in this file.
+# AreaMapTests checks the compiled code against it. How to read and change it: kernel/docs/areas.md.
+#
+# The areas are the folders the source will move into in 0.14.0. Until then the map names files, not folders, so moving a
+# file changes nothing here. Once an area's files are in a folder of their own, 'folders: <name>' can replace its names.
+
+area Errors                         # failures and their diagnostics
+  files: Extras Failures LayerArgumentErrors ModelingDiagnostics ModelingException
+
+area Geometry                       # placements, points, boxes, colors, enums
+  files: Alignment AxisExtensions BoundingBoxExtensions Color Constants CssColors.g Enums Formatting FrameExtensions
+  files: GeomKey OrientedBoxExtensions PlacementExtensions PointExtensions TransformExtensions
+
+area Numerics                       # ball arithmetic, Taylor models, Cholesky, hulls
+  files: ConvexHull3D ConvexHullOfEdges DdBall Numerics SparseCholesky StoppedTangent TaylorModel
+  files: ProofRounding            # the kernel's own source, compiled in here too
+
+area History                        # lineage, derivation, tags
+  files: Derivation Lineage ShapeHistory TagTable
+
+area Selection
+  files: PointOrder Selector ShapeKinds
+
+area Shapes                         # the shape types, their algebra, lists of shapes
+  files: Algebra Compound ConstrainedLines Curve.Join Edge Face ModelShape* OneD Shape Shape.* Shape1D Shape2D Shape3D
+  files: ShapeBuilders ShapeList ShapeSelection Shell Solid TopoUtil* Vertex Wire
+  types: ShapeExtensions WireExtensions
+
+area Objects                        # ready-made parts, sketches, curves and text
+  files: ObjectsCurve ObjectsPart ObjectsSketch ReferencePoints Spline Text
+
+area Assurance                      # stated figures, the audit, warnings, tolerances
+  files: Assurance AssuranceAudit DenseMeasure Tolerances Warnings
+
+area Sewing                         # sewing, gaps, split sides, regions
+  files: OperationsRegions OperationsSewing Sewing SewingGaps SplitSides
+
+area Lofts
+  files: ContinuityRule ControlledLoft* LoftControl LoftReparametrization LoftSplines OperationsLoft
+
+area Surfaces                       # patches, networks, wireframe and bridge curves
+  files: BridgeCurve CurveTracer Network* Patch PatchBuilder* WireframeCurves
+
+area Sweeps
+  files: QuietChecks.Sweep SweepChecks SweepThroughChecks SweepTypes
+
+area Tapers
+  files: MitredOutline Taper*
+
+area Exchange                       # importers, exporters, DXF, meshes
+  files: AsyncIo DxfWriter Export2D ExportDxf Exporters3D ImportOptions Importers Meshes ViewerMesh
+
+area Operations                     # generic, part, sketch and hole operations, and options
+  files: OperationsGeneric OperationsHoles OperationsPart OperationsSketch OperationsTyped Options QuietChecks QuietChecks.Curves
+  types: Operations QuietChecks
+
+area Fillets and shells             # shorthands, wire fillets, thickening
+  files: CornerRound FilletShorthands FullRoundCircle OffsetShorthands QuietChecks.Thicken ShellReferee ThickenCorners WireFillet
+
+area Build                          # the placement list
+  files: PlacementList
