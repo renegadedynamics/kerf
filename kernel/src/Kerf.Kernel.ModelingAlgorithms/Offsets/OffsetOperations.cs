@@ -736,7 +736,9 @@ public static partial class OffsetOperations
             {
                 return new EngineOutcome(false, static () => default, Failure: notExact);
             }
-            return Made(thick, s, () => OpenShell(thick.MakeOffset(), what) ?? GaveItsInput(thick.MakeOffset(), what) ?? Unbuilt(thick.MakeOffset()));
+            // Decision 75001: an opening the engine left shut by a lid of no thickness is opened, or the wall refused
+            return OffsetLids.Open(Made(thick, s, () => OpenShell(thick.MakeOffset(), what) ?? GaveItsInput(thick.MakeOffset(), what) ?? Unbuilt(thick.MakeOffset())),
+                                   [.. faces.Select(static f => (Face)f)], what);
         }, Failure, progress, cancellationToken, options.CheckResult ? what : null);
 
     // Decision 3555: a thick solid the engine couldn't build for no reason it names (offset.failed) says which of the offset's
