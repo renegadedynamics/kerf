@@ -108,7 +108,8 @@ public class WireframeCurveReview3Tests(ITestOutputHelper output)
         Assert.False(made.Diagnostics.Any(d => d.TryGetValue("overlap", out _)), "a cylinder on a plane is not one surface with it");
     }
 
-    [Fact]
+    [TimingFact]
+    [Trait("Category", "Timing")]
     public void Z_timings()
     {
         var cyl = CylinderPart(P(0, 0, -5), Z, X, 3, 0, 2 * Math.PI, 0, 10);

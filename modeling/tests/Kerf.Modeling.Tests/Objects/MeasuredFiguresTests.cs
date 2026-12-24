@@ -70,9 +70,10 @@ public class MeasuredFiguresTests(ITestOutputHelper output)
     /// <summary>The nearest distance from p to a curve, by golden section about the nearest of its points at the parameters given.</summary>
     private static double Nearest(Func<double, Point3D> curve, double[] ts, Point3D p)
     {
+        var given = Array.ConvertAll(ts, t => curve(t).DistanceTo(p));
         int k = 0;
         for (int i = 1; i < ts.Length; i++)
-            if (curve(ts[i]).DistanceTo(p) < curve(ts[k]).DistanceTo(p))
+            if (given[i] < given[k])
                 k = i;
         double lo = ts[Math.Max(0, k - 1)], hi = ts[Math.Min(ts.Length - 1, k + 1)];
         const double g = 0.6180339887498949;
@@ -84,7 +85,7 @@ public class MeasuredFiguresTests(ITestOutputHelper output)
             else
                 lo = c;
         }
-        return Math.Min(curve(0.5 * (lo + hi)).DistanceTo(p), curve(ts[k]).DistanceTo(p));
+        return Math.Min(curve(0.5 * (lo + hi)).DistanceTo(p), given[k]);
     }
 
     // ---- A curve with a tooth: four short spans a 2e-3 of its length wide, its tip 0.3 high ----
@@ -222,12 +223,15 @@ public class MeasuredFiguresTests(ITestOutputHelper output)
         Point3D True(double v)
         {
             double Side(double u) => (s(u, v) - P(at.X + 5 * scale, at.Y, at.Z)).Dot(normal);
-            double lo = 4.5, hi = 5.6;
+            double lo = 4.5, hi = 5.6, low = Side(lo);
             for (int i = 0; i < 64; i++)
             {
                 double m = 0.5 * (lo + hi);
-                if (Side(m) * Side(lo) > 0)
-                    lo = m;
+                if (m == lo || m == hi)
+                    break;
+                double side = Side(m);
+                if (side * low > 0)
+                    (lo, low) = (m, side);
                 else
                     hi = m;
             }
@@ -301,19 +305,30 @@ public class MeasuredFiguresTests(ITestOutputHelper output)
 
     // A point's distance from a face's surface: Gauss-Newton on its first derivatives from the nearest of a grid
     // (the kernel's extrema converge to an absolute 1e-12 or so, too coarse for a 1e-3 part's rounding-level figures)
-    private static double Foot(Face face, Point3D p)
+    private static Func<Point3D, double> Foot(Face face)
     {
         var surface = face.ToSurface().Value;
         var (ub, vb) = face.UVBounds().Value;
-        // Seeded from the nearest of a 40 x 40 grid of the face's parameters
-        double u = ub.Minimum, v = vb.Minimum, best = double.PositiveInfinity;
+        // Seeded from the nearest of a 40 x 40 grid of the face's parameters, evaluated once for every point asked
+        var grid = new List<(Point3D Point, double U, double V)>();
         for (int i = 0; i <= 40; i++)
             for (int j = 0; j <= 40; j++)
             {
-                double gu = ub.Minimum + ub.Length * i / 40, gv = vb.Minimum + vb.Length * j / 40, d = surface.Evaluate(gu, gv).DistanceTo(p);
-                if (d < best)
-                    (best, u, v) = (d, gu, gv);
+                double gu = ub.Minimum + ub.Length * i / 40, gv = vb.Minimum + vb.Length * j / 40;
+                grid.Add((surface.Evaluate(gu, gv), gu, gv));
             }
+        return p => Foot(surface, grid, p);
+    }
+
+    private static double Foot(FaceSurface surface, List<(Point3D Point, double U, double V)> grid, Point3D p)
+    {
+        double u = grid[0].U, v = grid[0].V, best = double.PositiveInfinity;
+        foreach (var (point, gu, gv) in grid)
+        {
+            double d = point.DistanceTo(p);
+            if (d < best)
+                (best, u, v) = (d, gu, gv);
+        }
         var q = surface.Evaluate(u, v);
         for (int i = 0; i < 40; i++)
         {
@@ -347,14 +362,14 @@ public class MeasuredFiguresTests(ITestOutputHelper output)
         var made = NetworkSurface.Make(sections, rails, new NetworkSurfaceOptions { Fit = NetworkFit.ExactElseApproximate });
         Assert.True(made.IsSuccess, made.Error?.Message);
         var r = made.Value.Report;
-        var face = made.Value.Faces().Single();
+        var foot = Foot(made.Value.Faces().Single());
         // Each curve's points from the face: the distance from the face itself (the kernel's projection), every curve
         // densely; a lower figure than the report's both ways, which it must not be below
         foreach (var (shape, report) in sections.Zip(r.Sections).Concat(rails.Zip(r.Rails)))
         {
             var edge = ((IShape)shape).AsShape().SubShapes<Edge>().Single();
             Assert.True(edge.TryGetCurve(out var curve, out var range));
-            double Off(double t) => Foot(face, curve!.Evaluate(range.Minimum + t * (range.Maximum - range.Minimum)));
+            double Off(double t) => foot(curve!.Evaluate(range.Minimum + t * (range.Maximum - range.Minimum)));
             var (dense, _) = Dense(Off, 0, 1, 1000);
             output.WriteLine($"curve {report.Given}: stated {report.Deviation}, dense {dense:G6}");
             Assert.Equal(FigureBasis.Measured, report.Deviation.Basis);

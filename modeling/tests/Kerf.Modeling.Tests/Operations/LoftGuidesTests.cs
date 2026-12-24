@@ -261,11 +261,10 @@ public class LoftGuidesTests
         double Off(double f) => railShape.DistanceTo(edge.PositionAt(f, PositionMode.Parameter));
         const int n = 4000;
         var y = Enumerable.Range(0, n + 1).Select(i => Off((double)i / n)).ToArray();
-        double best = y.Max();
-        for (int i = 1; i < n; i++)
+        // Every one, however low: a narrow tooth between two samples need not show at them. Side by side, as there are thousands
+        double Refined(int i)
         {
-            if (y[i] < y[i - 1] || y[i] < y[i + 1])
-                continue;
+            double best = 0;
             double lo = (i - 1.0) / n, hi = (i + 1.0) / n;
             for (int k = 0; k < 60; k++)
             {
@@ -277,7 +276,10 @@ public class LoftGuidesTests
                 else
                     lo = c;
             }
+            return best;
         }
+        double best = Enumerable.Range(1, n - 1).Where(i => y[i] >= y[i - 1] && y[i] >= y[i + 1]).AsParallel().WithDegreeOfParallelism(4)
+            .Select(Refined).Append(y.Max()).Max();
         Console.WriteLine($"rail: the dense measure {best:G6}");
         return best;
     }

@@ -27,6 +27,15 @@
     <Compile Include="..\..\..\kernel\tests\Shared\LoadFactor.cs" Link="Shared\LoadFactor.cs" />
     <Compile Include="..\..\..\kernel\tests\Shared\LimitClock.cs" Link="Shared\LimitClock.cs" />
     <Compile Include="..\..\..\kernel\tests\Shared\SoonCancelled.cs" Link="Shared\SoonCancelled.cs" />
+    <Compile Include="..\..\..\kernel\tests\Shared\TimingFact.cs" Link="Shared\TimingFact.cs" />
+    <!-- The mark of a test process's end, which a full run asks for (decision 71001) -->
+    <Compile Include="..\..\..\kernel\tests\Shared\HostEnd.cs" Link="Shared\HostEnd.cs" />
+    <!-- A full run starts the longest classes first (decision 71002) -->
+    <Compile Include="..\..\..\kernel\tests\Shared\LongestFirst.cs" Link="Shared\LongestFirst.cs" />
+    <AssemblyAttribute Include="Xunit.TestCollectionOrdererAttribute">
+      <_Parameter1>Kerf.Tests.Shared.LongestFirst</_Parameter1>
+      <_Parameter2>Kerf.Modeling.Tests</_Parameter2>
+    </AssemblyAttribute>
   </ItemGroup>
 
   <ItemGroup>

@@ -4,6 +4,7 @@ using Kerf.Geometry;
 using Kerf.Modeling;
 using Kerf.Topology;
 using static Kerf.Modeling.Operations;
+using static Kerf.Modeling.Tests.Topology.FilletLimitSweepTests;
 
 namespace Kerf.Modeling.Tests.Topology;
 
@@ -20,7 +21,7 @@ public class FilletLimitSweepTests
         shape.Edges().OrderBy(e => Math.Sqrt(Math.Pow(e.Center().X - x, 2) + Math.Pow(e.Center().Y - y, 2) + Math.Pow(e.Center().Z - z, 2))).First();
 
     /// <summary>A case: its true limit, worked out by hand, and its closed forms.</summary>
-    private sealed record Case(string Name, Shape Solid, Edge[] Edges, double Limit, Func<double, (double Volume, double? Area)> Answer, Func<double, double>? Past = null);
+    internal sealed record Case(string Name, Shape Solid, Edge[] Edges, double Limit, Func<double, (double Volume, double? Area)> Answer, Func<double, double>? Past = null);
 
     // ∫ sqrt(r² − w²) dw
     private static double F(double w, double r) => (w * Math.Sqrt(Math.Max(0, r * r - w * w)) + r * r * Math.Asin(Math.Clamp(w / r, -1, 1))) / 2;
@@ -58,7 +59,7 @@ public class FilletLimitSweepTests
     private static Part Prism(double s, double height, params (double X, double Y)[] points) =>
         Extrude(new Polygon(points.Select(q => new Point3D(q.X * s, q.Y * s, 0))), height * s).Value;
 
-    private static IEnumerable<Case> Cases(double s)
+    internal static IEnumerable<Case> Cases(double s)
     {
         double Half = Math.PI / 2;
 
@@ -155,7 +156,7 @@ public class FilletLimitSweepTests
         });
     }
 
-    private static void Right(Part part, (double Volume, double? Area) answer, string what, double relative = 1e-6)
+    internal static void Right(Part part, (double Volume, double? Area) answer, string what, double relative = 1e-6)
     {
         Assert.True(part.IsValid, what + ": not valid");
         Assert.True(Math.Abs(part.Volume - answer.Volume) <= relative * answer.Volume, $"{what}: volume {part.Volume}, by the geometry {answer.Volume}");
@@ -166,7 +167,7 @@ public class FilletLimitSweepTests
     }
 
     // Fillet on the shape, as a caller makes it
-    private static Result<Part> Round(Case c, double radius) => Fillet(c.Solid, c.Edges, radius);
+    internal static Result<Part> Round(Case c, double radius) => Fillet(c.Solid, c.Edges, radius);
 
     [Theory]
     [MemberData(nameof(Sizes))]
@@ -305,50 +306,6 @@ public class FilletLimitSweepTests
             }
         }
         Assert.True(seenRefused);
-    }
-
-    [Theory]
-    [InlineData(0.01)]
-    [InlineData(1)]
-    [InlineData(10)]
-    [InlineData(10000)]
-    public void Every_case_changes_outcome_once_on_a_fine_sweep(double s)
-    {
-        // Worst case first, as for the cube above, on all of them: built, with the right answer, then refused, and never back
-        foreach (Case c in Cases(s))
-        {
-            double atLimit = Round(c, c.Limit).Value.Volume;
-            bool refused = false;
-            foreach (int sign in new[] { -1, 1 })
-            {
-                for (int e = sign < 0 ? -3 : -12; sign < 0 ? e >= -12 : e <= -3; e += sign < 0 ? -1 : 1)
-                {
-                    foreach (double m in new[] { 1, 2, 5 })
-                    {
-                        double radius = c.Limit + sign * m * Math.Pow(10, e) * Math.Min(1, s);
-                        string what = $"{c.Name} at size {s}, radius {radius:R}, {radius - c.Limit:G3} from the limit";
-                        var made = Round(c, radius);
-                        if (made.IsSuccess)
-                        {
-                            if (made.Diagnostics.Any(d => d.Code == FilletDiagnostics.PastFaceEnd))
-                            {
-                                Assert.True(radius > c.Limit, what);
-                                PastTheEnd(made, c.Limit, what, c.Past?.Invoke(radius));
-                                continue;
-                            }
-                            Assert.False(refused, what + ": built after a refusal");
-                            bool isLimit = Math.Abs(radius - c.Limit) <= 2e-6 && made.Value.Volume == atLimit;
-                            Right(made.Value, c.Answer(isLimit ? c.Limit : radius), what, s < 0.5 ? 1e-5 : 1e-6);
-                        }
-                        else
-                        {
-                            refused = true;
-                            Assert.True(radius > c.Limit, what + ": " + made.Error!.Message);
-                        }
-                    }
-                }
-            }
-        }
     }
 
     [Theory]
@@ -504,7 +461,7 @@ public class FilletLimitSweepTests
 
     // Past a face's end where the next face turns away it's built as if the face went on, with a warning that says what fits
     // (kernel decision 3183); its exact answers are in the kernel's FilletThroughRound2Tests
-    private static void PastTheEnd(Result<Part> made, double limit, string what, double? volume = null)
+    internal static void PastTheEnd(Result<Part> made, double limit, string what, double? volume = null)
     {
         if (volume is { } v)
         {
@@ -514,5 +471,53 @@ public class FilletLimitSweepTests
         Diagnostic warning = Assert.Single(made.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
         Assert.True(warning.TryGetValue(DiagnosticValue.Limit, out double most), what);
         Assert.True(Math.Abs(most - limit) <= 1e-7 * Math.Max(1, limit), $"{what}: says {most}");
+    }
+}
+
+/// <summary>The finest sweep, of every case, apart from <see cref="FilletLimitSweepTests"/> so that the two run side by side (decision 71002).</summary>
+public class FilletLimitFineSweepTests
+{
+    [Theory]
+    [InlineData(0.01)]
+    [InlineData(1)]
+    [InlineData(10)]
+    [InlineData(10000)]
+    public void Every_case_changes_outcome_once_on_a_fine_sweep(double s)
+    {
+        // Worst case first, as for the cube above, on all of them: built, with the right answer, then refused, and never back
+        foreach (Case c in Cases(s))
+        {
+            double atLimit = Round(c, c.Limit).Value.Volume;
+            bool refused = false;
+            foreach (int sign in new[] { -1, 1 })
+            {
+                for (int e = sign < 0 ? -3 : -12; sign < 0 ? e >= -12 : e <= -3; e += sign < 0 ? -1 : 1)
+                {
+                    foreach (double m in new[] { 1, 2, 5 })
+                    {
+                        double radius = c.Limit + sign * m * Math.Pow(10, e) * Math.Min(1, s);
+                        string what = $"{c.Name} at size {s}, radius {radius:R}, {radius - c.Limit:G3} from the limit";
+                        var made = Round(c, radius);
+                        if (made.IsSuccess)
+                        {
+                            if (made.Diagnostics.Any(d => d.Code == FilletDiagnostics.PastFaceEnd))
+                            {
+                                Assert.True(radius > c.Limit, what);
+                                PastTheEnd(made, c.Limit, what, c.Past?.Invoke(radius));
+                                continue;
+                            }
+                            Assert.False(refused, what + ": built after a refusal");
+                            bool isLimit = Math.Abs(radius - c.Limit) <= 2e-6 && made.Value.Volume == atLimit;
+                            Right(made.Value, c.Answer(isLimit ? c.Limit : radius), what, s < 0.5 ? 1e-5 : 1e-6);
+                        }
+                        else
+                        {
+                            refused = true;
+                            Assert.True(radius > c.Limit, what + ": " + made.Error!.Message);
+                        }
+                    }
+                }
+            }
+        }
     }
 }
