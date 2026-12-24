@@ -439,6 +439,29 @@ public class LoftOneFaceTests
         Assert.Equal(Opened(split), Opened(made.Value.Part), 1e-6 * split.Volume);
     }
 
+    // Decision 3728: a point of the wall nearest the opening's rim isn't measured, but where its foot fell on the rim to the
+    // last digit it was taken as on the wall, and a right shell was refused: about one in 25 of these, the sections' sizes
+    // changed by up to 1e-12 of themselves, and "seven ellipses" itself on Linux
+    [Theory]
+    [InlineData(23, 1e-15)]
+    [InlineData(71, 1e-12)]
+    [InlineData(77, 1e-12)]
+    [InlineData(93, 1e-12)]
+    public void Hollow_opens_a_loft_whatever_its_sizes_last_digits(int seed, double change)
+    {
+        var random = new Random(seed);
+        double Nudged(double v) => v * (1 + change * (2 * random.NextDouble() - 1));
+        var sections = new[] { (12.0, 4.0, 0.0), (10, 6, 5), (14, 3, 12), (8, 8, 18), (20, 5, 26), (9, 7, 31), (11, 2, 40) }.Select(s =>
+        {
+            double a = Nudged(s.Item1), b = Nudged(s.Item2);
+            return Ellipse(Math.Max(a, b), Math.Min(a, b), Nudged(s.Item3));
+        }).ToArray();
+        var part = Loft(sections, new ModelLoftOptions()).Value.Part;
+        var hollow = Hollow(part, -0.3, new ModelOffsetOptions { Openings = [part.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).MaxBy(f => f.Center().Z)!] });
+        Assert.True(hollow.IsSuccess, hollow.Error?.Message);
+        Assert.Equal(814.08875, hollow.Value.Volume, 1e-4);
+    }
+
     // Decision 3514: by default a curved meridian's surface of revolution is held back (a Boolean on it cost up to three
     // times the split loft's), so such a loop is split; straight bands are cylinders and cones
     [Theory]

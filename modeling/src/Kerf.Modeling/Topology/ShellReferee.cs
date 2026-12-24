@@ -126,9 +126,16 @@ internal static class ShellReferee
         {
             if (best is { } b && near > b.D + b.Allowance)
                 break;
-            var (surface, inside) = Foot(candidate, uv, p);
+            var (surface, inside, onEdge) = Foot(candidate, uv, p);
             if (inside)
             {
+                // A foot on the face's own boundary may be on the opening's edge, where the point isn't measured: the last
+                // digits decide whether it classifies as on the face or off it, so the proved distance says which (3728)
+                if (onEdge && (best is not { } nearer || surface < nearer.D) && Proved(candidate, p, rims) is { Support: OpeningEdge } atRim)
+                {
+                    best = atRim;
+                    continue;
+                }
                 if (best is not { } kept0 || surface < kept0.D)
                     best = (surface, 0, ClosestFeatureKind.Face);
                 continue;
@@ -152,16 +159,17 @@ internal static class ShellReferee
         return Failures.Failed([error.WithShapes([shell])]);
     }
 
-    // The distance from a point to the face's surface, and whether its foot there lies on the face (then it is the distance to
-    // the face); a surface with no foot found reads as at no distance and not on it, so the face is measured
-    private static (double Surface, bool Inside) Foot(Face face, Lazy<FaceParameterClassifier> uv, Point3D p)
+    // The distance from a point to the face's surface, whether its foot there lies on the face (then it is the distance to
+    // the face), and whether that is on the face's boundary; a surface with no foot found reads as at no distance and not on
+    // it, so the face is measured
+    private static (double Surface, bool Inside, bool OnEdge) Foot(Face face, Lazy<FaceParameterClassifier> uv, Point3D p)
     {
         var surface = face.AsSurface();
         if (!surface.TryProjectNearest(p, out var nearest))
-            return (0, false);
+            return (0, false, false);
         // Classified by its parameters, which the projection gives: no second projection, as a point's classification makes
-        var inside = uv.Value.Classify(new Point2D(nearest.U, nearest.V)).ValueOrFailure() is Containment.In or Containment.On;
-        return (nearest.Point.DistanceTo(p), inside);
+        var at = uv.Value.Classify(new Point2D(nearest.U, nearest.V)).ValueOrFailure();
+        return (nearest.Point.DistanceTo(p), at is Containment.In or Containment.On, at == Containment.On);
     }
 
     // Kerf's proved distance from a point to a face, with its allowance and what its nearest point lies on

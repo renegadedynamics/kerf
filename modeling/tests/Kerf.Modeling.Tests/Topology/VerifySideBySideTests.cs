@@ -5,14 +5,6 @@ namespace Kerf.Modeling.Tests.Topology;
 
 public class VerifySideBySideTests
 {
-    private static string Step(string name)
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "kernel", ".deps")))
-            dir = dir.Parent;
-        return Path.Combine(dir!.FullName, "kernel", ".deps", "occt-testdata", "opencascade-dataset-7.9.0", "step", name);
-    }
-
     // Two cylinders crossing off centre, of different radii: fitted section curves
     private static Part Crossed()
     {
@@ -23,19 +15,15 @@ public class VerifySideBySideTests
 
     // An import of 18 solids (126 edges flagged same parameter) and a Boolean of crossing cylinders: every edge's figure, the
     // class, its reason and the warnings, on one thread, on two and on all
-    [Theory]
-    [InlineData("trj6_as1-pe-214.stp")]
-    [InlineData("")]
-    public void The_audit_is_the_same_on_any_number_of_threads(string file)
+    [OcctStepFact("trj6_as1-pe-214.stp")]
+    public void The_audit_of_an_import_is_the_same_on_any_number_of_threads() =>
+        AuditsAlike(() => Importers.ImportStep(OcctStep.File("trj6_as1-pe-214.stp")).Value);
+
+    [Fact]
+    public void The_audit_of_a_Boolean_is_the_same_on_any_number_of_threads() => AuditsAlike(Crossed);
+
+    private static void AuditsAlike(Func<ModelShape> Make)
     {
-        ModelShape Make()
-        {
-            if (file.Length > 0)
-                return Importers.ImportStep(Step(file)).Value;
-            return Crossed();
-        }
-        if (file.Length > 0 && !File.Exists(Step(file)))
-            return;
         Result<ShapeAssurance> all = Make().Verify(), one, two;
         using (Kerf.Engine.Foundation.OsdParallel.ForceSerialScope())
             one = Make().Verify();

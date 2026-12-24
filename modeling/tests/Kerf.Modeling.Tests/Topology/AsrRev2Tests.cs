@@ -144,10 +144,10 @@ public class AsrRev2Tests(ITestOutputHelper output)
     }
 
     // R5: what IsValid costs inside Verify on a big import, and whether a cancel during it is heard
-    [Fact]
+    [OcctStepFact("as1_motor.step")]
     public void R5_isvalid_cost_on_motor()
     {
-        string path = Path.Combine(FindDeps(), "occt-testdata", "opencascade-dataset-7.9.0", "step", "as1_motor.step");
+        string path = OcctStep.File("as1_motor.step");
         var motor = Importers.ImportStep(path).Value;
         var sw = Stopwatch.StartNew();
         bool valid = motor.IsValid;
@@ -161,14 +161,6 @@ public class AsrRev2Tests(ITestOutputHelper output)
         sw.Restart();
         _ = motor2.IsValid;
         output.WriteLine($"fresh import IsValid again {sw.Elapsed.TotalSeconds:F2} s");
-    }
-
-    private static string FindDeps()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "kernel", ".deps")))
-            dir = dir.Parent;
-        return Path.Combine(dir!.FullName, "kernel", ".deps");
     }
 
     // R6: Require on values the walk doesn't enter (System tuples and dictionaries holding kernel shapes) - via a direct call

@@ -460,6 +460,9 @@ Refused or slow, though the result exists:
 
 #### Fixed: shells, offsets and hollows
 
+- **`Hollow` with an opening could refuse a right shell** (`offset.failed`, "couldn't be confirmed either way") where a
+  point it checked was nearest the opening's rim, by the last digits of the solid's sizes: about one in 25 of a loft
+  through ellipses (kernel decision 3728).
 - **A shell the kernel made as its input, inside out, or many times too thick or too thin is right, or refused** (kernel
   decisions 3551, 3557, 3693). Seven ellipses lofted to square ends, hollowed outwards by 0.3 with the top open, came
   back as a valid solid of 7891 where the wall is 849.6; a plate 10 by 10 by 1 hollowed outwards by 1 passed with a wall
