@@ -413,13 +413,6 @@ public sealed class DrawCorpus(string theTestsDirectory)
             // The offset crossed itself, OCCT's known problem (TODO OCC23068, a face on the result faulty), and was a success;
             // it is refused now, the log saying where it crosses (decision 2422). The three of wire_closed_outside's C6
             // that did too are right, cut at the inflections of decision 2423
-            // Decision 3627 (lane SFX2; judged a known difference of this path only by the review of SFX).
-            // trj4_s1-ai-214's first read in the DrawLite document session, with the healing's honest statement, comes out
-            // of the healing as 10 solids of 108 faces for the reference's 8 of 104 (its checks, volume, area and centroid
-            // the reference's; the round trip reads 8 of 104); with OCCT's statement it is the reference's. Step.Read, the
-            // read users make, gives 8 solids of 104 faces with either statement, the same shapes
-            ["de/step_1/E6"] = ("10 solids, 108 faces for the reference's 8, 104 on the DrawLite session's first read only (Step.Read gives 8, 104); volume, area and checks the reference's (decision 3627)",
-                                "Current data   - NBSHAPES    : Solid    = 10  ( 8 )  Shell    = 10  ( 8 )  Face     = 108  ( 104 )"),
             // trj7_b1-ec-214: the faces whose curves the healing's projection fitted past the surface's range (6.6e6 off)
             // are left with those edges not SameParameter and check faulty (2 wires and 3 faces), where the reference states
             // them valid at OCCT's 23-point figures; and the first read with the honest statement has upstream's newer face
@@ -470,7 +463,9 @@ public sealed class DrawCorpus(string theTestsDirectory)
     private static readonly string[] HonestToleranceCases =
     [
         "de/step_1/A7", "de/step_1/A8", "de/step_1/B6", "de/step_1/C5", "de/step_1/C7", "de/step_1/C9", "de/step_1/D9",
-        "de/step_1/E1", "de/step_1/E2", "de/step_1/F2", "de/step_1/G4", "de/step_1/G5", "de/step_1/G8", "de/step_1/G9",
+        "de/step_1/E1", "de/step_1/E2",
+        "de/step_1/E6", // its first read had 10 solids for the reference's 8 until decision 78001
+        "de/step_1/F2", "de/step_1/G4", "de/step_1/G5", "de/step_1/G8", "de/step_1/G9",
         "de/step_1/K5", "de/step_1/P8", "de/step_1/S3", "de/step_1/T4", "de/step_1/T6", "de/step_1/U1", "de/step_1/U7",
         "de/step_1/U8", "de/step_1/U9", "de/step_1/V1", "de/step_1/V2", "de/step_1/V3", "de/step_1/V4", "de/step_1/V5",
         "de/step_1/V6", "de/step_1/V8", "de/step_1/V9", "de/step_1/W1", "de/step_1/W2", "de/step_1/W3", "de/step_1/W5",
