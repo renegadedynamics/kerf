@@ -6,3 +6,11 @@
   volume 23,631 was read as 881,147, and points well outside it classified as inside. Of 356 STEP files compared
   before and after with `Step.Read`, only those three read differently; read into a document, `trj4_s1-ai-214.stp` now
   has its 8 solids where it had 10. Read a STEP file again if a part made of spheres came in too large.
+### Fixed: points that classified on the wrong side of a solid (lane CLA)
+
+- **Fixed: a point could classify on the wrong side of a solid, with no diagnostic**, where the line that decides it
+  missed a crossing on a surface of revolution (decision 78002), or crossed inside the tolerance of a loose edge or
+  vertex (decision 78003). `Distance` gave the wrong side at such a point, and Booleans were refused, or gave a wrong
+  result, on five parts of OCCT's corpus. Crossings with surfaces of revolution and extrusion are now proved along the
+  swept curve. A point beside a very loose edge may now be undecided, `measurement.classification-unknown`, where it was
+  answered before: 2 of 868,000 tried.

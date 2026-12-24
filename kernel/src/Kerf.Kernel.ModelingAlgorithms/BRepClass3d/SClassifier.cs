@@ -42,6 +42,9 @@ internal class SClassifier
     // be proved (RayProof)
     private bool _unproved;
 
+    // Kerf (decision 78002): the line may cross, before the crossing that decided it, a face whose crossings nothing proves
+    private bool _uncovered;
+
     // Kerf (decision 3467): a line was unproved by a face that leaves every line from the point unproved
     private bool _everyLineUnproved;
 
@@ -369,6 +372,8 @@ internal class SClassifier
         bool isFaultyLine = true;
         int indFace = 0;
         double parmin = 0.0;
+        int saidIn = 0, saidOut = 0; // Kerf (decision 78002): the answers of lines that nothing proves
+        LooseLines byLoose = default; // Kerf (decision 78003)
         while (isFaultyLine)
         {
             Cancellation.ThrowIfRequested();
@@ -407,6 +412,13 @@ internal class SClassifier
                 // Kerf (decision 2796): every line from the faces failed (a point on a cone's axis below its apex, whose
                 // lines all run through the apex's vertex): lines in fixed directions are tried, and with none clean the
                 // point is undecided, not OUT, which OCCT reads a faulty line as
+                if (!_unproved && byLoose.Agreed(out _state, out _face))
+                {
+                    s_agreed++;
+                    s_route?.Add($"no more lines: those by loose edges agree {_state}");
+                    return;
+                }
+
                 _state = _unproved ? 5 : FallbackLines(solidExplorer, p, tol);
                 s_route?.Add($"no more lines: {(_unproved ? "unproved" : "fallback")} {_state}");
                 return;
@@ -432,8 +444,20 @@ internal class SClassifier
                 continue;
             }
 
+            // Kerf (decision 78003): the line just given up on by a loose edge, offered again for another face, says the same
+            if (byLoose.IsLast(l.Direction, par))
+            {
+                continue;
+            }
+
             isFaultyLine = false;
             parmin = RealLast();
+            // Kerf (decision 78002): what a line given up on left isn't this one's (OCCT keeps it, so a line that met nothing
+            // read as the one before); but for ON, which the walk below asks after
+            if (_state is not (0 or 2))
+            {
+                _state = 0;
+            }
 
             double nearFaultPar = RealLast(); // Parameter on line.
             selectorLine.ClearResults();
@@ -556,6 +580,7 @@ internal class SClassifier
                 $"walked faulty {isFaultyLine} state {_state} nearest {parmin:R} near fault {nearFaultPar:R}"));
             if (!isFaultyLine && _state is 0 or 3 or 4 && !s_withoutProof)
             {
+                _uncovered = false;
                 RayProof.Outcome proof = Proved(solidExplorer, l, par, tol, ref parmin);
                 s_route?.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"proof {proof} state {_state} nearest {parmin:R}"));
                 switch (proof)
@@ -583,6 +608,36 @@ internal class SClassifier
                         _state = 5;
                         _face = new Face();
                         return;
+                }
+
+                // Kerf (decision 78003): the crossing that decided is inside the tolerance of an edge or a vertex the line
+                // passes, where the faces beside it needn't meet, so which of them the line crosses there, or whether any,
+                // isn't known: another line
+                if (!isFaultyLine && _state is 3 or 4 && selsEVL > 0 && IsByLooseEdge(selectorLine, l, parmin, parmin))
+                {
+                    s_loose++;
+                    isFaultyLine = true;
+                    byLoose.Add(l.Direction, par, _state, _face);
+                    if (byLoose.Lines >= MostLooseLines && !_unproved && byLoose.Agreed(out int agreed, out Face agreedFace))
+                    {
+                        (_state, _face) = (agreed, agreedFace);
+                        s_agreed++;
+                        s_route?.Add($"the lines by loose edges agree {_state}");
+                        return;
+                    }
+                }
+
+                // Kerf (decision 78002): a face whose crossings nothing proves (an offset surface) could hide one before the
+                // crossing that decided: a second line must say the same, or a third settle it. A line with no such face on
+                // its way decides alone
+                if (!isFaultyLine && _uncovered && _state is 0 or 3 or 4 && s_testLine is null)
+                {
+                    int said = _state == 3 ? ++saidIn : ++saidOut;
+                    if (said < 2)
+                    {
+                        s_second++;
+                        isFaultyLine = true;
+                    }
                 }
             }
         }
@@ -763,6 +818,30 @@ internal class SClassifier
             }
         }
 
+        // Kerf (decision 78002): then the faces on swept surfaces, along their curves, and those nothing proves
+        foreach ((Face face, SweptProof? proof) in solidExplorer.OtherFaces())
+        {
+            if (!solidExplorer.MayReachBetween(face, l, from, reach))
+            {
+                continue;
+            }
+
+            if (proof is null)
+            {
+                _uncovered = true;
+                continue;
+            }
+
+            Cancellation.ThrowIfRequested();
+            found ??= [];
+            found.Clear();
+            if (proof.Crossings(l, from, reach, found) is var outcome and not RayProof.Outcome.Proved
+                || (outcome = NearestOf(solidExplorer, face, found, nearer, tol, ref nearest, ref nearestFace)) is not RayProof.Outcome.Proved)
+            {
+                return outcome;
+            }
+        }
+
         if (nearest is { } first)
         {
             s_corrected++;
@@ -816,6 +895,13 @@ internal class SClassifier
             return outcome;
         }
 
+        return NearestOf(solidExplorer, f, found, nearer, tol, ref nearest, ref nearestFace);
+    }
+
+    // Of a face's crossings, the nearest on it that is nearer than the nearest so far
+    private static RayProof.Outcome NearestOf(SolidExplorer solidExplorer, in Face f, List<RayProof.Crossing> found, double nearer, double tol,
+                                              ref RayProof.Crossing? nearest, ref Face nearestFace)
+    {
         foreach (RayProof.Crossing crossing in found)
         {
             if (Math.Abs(crossing.W) >= (nearest is { } n ? Math.Abs(n.W) : nearer))
@@ -839,6 +925,107 @@ internal class SClassifier
         }
 
         return RayProof.Outcome.Proved;
+    }
+
+    /// <summary>For the tests, on this thread: the lines given up on by a loose edge, those a second was asked after, and the points that agreeing lines by loose edges decided.</summary>
+    [ThreadStatic]
+    internal static int s_loose, s_second, s_agreed;
+
+    // The lines by loose edges tried for a clear one before what they agree on is taken, and the directions they must come from
+    private const int MostLooseLines = 4, LeastLooseDirections = 3;
+
+    /// <summary>
+    /// Kerf (decision 78003): what the lines given up on by a loose edge said. Beside an edge as loose as the point is near
+    /// (0.25 against 0.28), every line may cross inside its tolerance. Where no clear line is found, those of three
+    /// directions or more that all say the same decide; where any differs they settle nothing.
+    /// </summary>
+    private struct LooseLines
+    {
+        private Direction3D _first, _second, _last;
+        private double _lastTo;
+        private int _directions, _said;
+        private bool _differ;
+        private Face _on;
+
+        public int Lines { get; private set; }
+
+        public readonly bool IsLast(in Direction3D along, double to) =>
+            Lines > 0 && to == _lastTo && along.X == _last.X && along.Y == _last.Y && along.Z == _last.Z;
+
+        public void Add(in Direction3D along, double to, int state, in Face face)
+        {
+            Lines++;
+            (_last, _lastTo) = (along, to);
+            if (Lines == 1)
+            {
+                (_said, _on) = (state, face);
+            }
+
+            _differ |= state != _said;
+            if (_directions == 0 || (IsAnother(along, _first) && (_directions == 1 || IsAnother(along, _second))))
+            {
+                (_first, _second) = _directions == 0 ? (along, _second) : _directions == 1 ? (_first, along) : (_first, _second);
+                _directions++;
+            }
+        }
+
+        // more than about half a degree apart
+        private static bool IsAnother(in Direction3D a, in Direction3D b) => a.Dot(b) < 0.99996;
+
+        public readonly bool Agreed(out int state, out Face face)
+        {
+            bool agreed = _directions >= LeastLooseDirections && !_differ;
+            (state, face) = agreed ? (_said, _on) : (0, new Face());
+            return agreed;
+        }
+    }
+
+    // An edge or a vertex of no more than this is as tight as a crossing is found (decision 78003)
+    private const double LooseFrom = 10 * 1e-7;
+
+    // Kerf (decision 78003): whether the crossing at `at` of the line is within the tolerance of a loose edge or vertex that
+    // the selector found the line passes, at `edgeAt` of the selector's line, or is that edge's own (GetTransi's)
+    private static bool IsByLooseEdge(BndBoxTreeSelectorLine passed, in Line3D l, double at, double edgeAt)
+    {
+        Point3D crossing = global::Kerf.Engine.Geometry.ElCLib.Value(at, l);
+        for (int i = 1; i <= passed.GetNbVertParam(); i++)
+        {
+            passed.GetVertParam(i, out Vertex vertex, out _);
+            double tolerance = Tool.Tolerance(vertex);
+            if (tolerance > LooseFrom && Tool.Pnt(vertex).DistanceSquaredTo(crossing) <= tolerance * tolerance)
+            {
+                return true;
+            }
+        }
+
+        for (int i = 1; i <= passed.GetNbEdgeParam(); i++)
+        {
+            passed.GetEdgeParam(i, out Edge edge, out double parameter, out double along);
+            double tolerance = Tool.Tolerance(edge);
+            if (!(tolerance > LooseFrom))
+            {
+                continue;
+            }
+
+            var curve = new EdgeCurveAdaptor(edge);
+            if (along == edgeAt || curve.Value(parameter).DistanceSquaredTo(crossing) <= tolerance * tolerance)
+            {
+                return true;
+            }
+
+            // the edge may run on beside the line, nearer the crossing than where the two are nearest
+            Tool.Range(edge, out double first, out double last);
+            var nearest = new CurvePointExtrema(crossing, curve, first, last);
+            for (int k = 1; nearest.IsDone && k <= nearest.ExtCount; k++)
+            {
+                if (nearest.SquareDistance(k) <= tolerance * tolerance)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -1116,6 +1303,7 @@ internal class SClassifier
         double confusion = global::Kerf.Engine.Foundation.Precision.PConfusion();
         var agreed = new List<int>();
         int alongEdges = 0;
+        LooseLines byLoose = default;
         foreach (Vector3D direction in FallbackDirections)
         {
             Cancellation.ThrowIfRequested();
@@ -1221,6 +1409,16 @@ internal class SClassifier
                 clean = false;
             }
 
+            // Kerf (decision 78003): a crossing inside a loose edge's tolerance decides only with others, as above. The line
+            // starts `reach` before the point
+            if (clean && state != 0 && double.IsFinite(fault)
+                && (IsByLooseEdge(selectorLine, line, reach + nearest, double.NaN) || IsByLooseEdge(selectorLine, line, reach - nearest, double.NaN)))
+            {
+                clean = false;
+                s_loose++;
+                byLoose.Add(line.Direction, reach, state, _face);
+            }
+
             if (clean)
             {
                 // No crossing: the line misses the solid, so the point is outside it
@@ -1250,6 +1448,13 @@ internal class SClassifier
             _why = string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"of the {FallbackDirections.Length} lines tried from it, only {agreed.Count} crossed only the insides of faces, where three must agree on a solid with B-spline faces");
             return 5;
+        }
+
+        if (byLoose.Agreed(out int looselyAgreed, out Face looselyOn))
+        {
+            s_agreed++;
+            _face = looselyOn;
+            return looselyAgreed;
         }
 
         // No line could be read at all (each through an edge or vertex before it crossed a face): the winding number

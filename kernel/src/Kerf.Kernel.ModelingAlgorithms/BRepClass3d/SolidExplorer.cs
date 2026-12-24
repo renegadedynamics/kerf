@@ -57,6 +57,8 @@ internal class SolidExplorer
     private bool _unscaledAsked;
     // Kerf (Swarf's request 43): each B-spline or Bézier face's patches, made when a ray first needs them; see Patches
     private Dictionary<Shape, SplinePatches?>? _patches;
+    // Kerf (decision 78002): see OtherFaces
+    private List<(Face Face, SweptProof? Proof)>? _otherFaces;
     private Dictionary<Shape, bool>? _reachesPast;
     private Dictionary<Shape, Box>? _faceBoxes;
 
@@ -1187,6 +1189,7 @@ internal class SolidExplorer
 
     private void ForgetIntersectors()
     {
+        _otherFaces = null;
         _mapOfInter.Clear();
         _faceIndex = null;
     }
@@ -1256,6 +1259,62 @@ internal class SolidExplorer
         }
 
         return box;
+    }
+
+    /// <summary>
+    /// Kerf (decision 78002): the faces, in the walk's order, whose surface is neither elementary, so met in closed form, nor
+    /// a B-spline or Bézier surface, which <see cref="RayProof"/> searches: each with its proof along its swept curve, or
+    /// null where nothing proves its crossings (an offset surface). Made when first asked, and kept.
+    /// </summary>
+    internal List<(Face Face, SweptProof? Proof)> OtherFaces()
+    {
+        if (_otherFaces is { } known)
+        {
+            return known;
+        }
+
+        var others = new List<(Face, SweptProof?)>();
+        for (InitShell(); MoreShell(); NextShell())
+        {
+            for (InitFace(); MoreFace(); NextFace())
+            {
+                Face face = CurrentFace();
+                if (Intersector(face).SurfaceType() is SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus
+                    || RayProof.IsSpline(face))
+                {
+                    continue;
+                }
+
+                SweptProof? proof;
+                try
+                {
+                    proof = SweptProof.Of(face);
+                }
+                catch (FailureException)
+                {
+                    proof = null;
+                }
+
+                others.Add((face, proof));
+            }
+        }
+
+        return _otherFaces = others;
+    }
+
+    /// <summary>Kerf (decision 78002): false where the line over [<paramref name="from"/>, <paramref name="to"/>] keeps clear of the face's box.</summary>
+    internal bool MayReachBetween(in Face f, in Line3D l, double from, double to)
+    {
+        Box box = FaceBox(f);
+        if (box.IsVoid || box.IsWhole)
+        {
+            return true;
+        }
+
+        box.Get(out double x0, out double y0, out double z0, out double x1, out double y1, out double z1);
+        return CurveSurfaceIntersector.Slab(l.Origin.X, l.Direction.X, x0, x1, ref from, ref to)
+               && CurveSurfaceIntersector.Slab(l.Origin.Y, l.Direction.Y, y0, y1, ref from, ref to)
+               && CurveSurfaceIntersector.Slab(l.Origin.Z, l.Direction.Z, z0, z1, ref from, ref to);
     }
 
     internal SplinePatches? Patches(in Face f)

@@ -1,0 +1,149 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using Kerf.Engine.Classification;
+using Kerf.Engine.Construction.Api;
+using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Brep;
+using Kerf.Geometry;
+using Kerf.Kernel.ModelingData.Tests;
+using Kerf.Measurement;
+using Kerf.Topology;
+
+namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepClass3d;
+
+/// <summary>
+/// Points a solid's classifier read on the wrong side, unsaid: past a crossing its intersector missed on a surface of
+/// revolution (decision 78002), and by one inside a loose edge's tolerance (decision 78003). Judged by the solids' own
+/// formulas. The solids stand for the corpus's bug32424, and trj8_b1-ec-214, trj9_io1-id-214 and trj3_s1-al-214.
+/// </summary>
+public class MissedCrossingTests
+{
+    // A pipe bent round in a ring of radius 20, its wall from 1e-4 to 2, both its faces on surfaces of revolution
+    private static Shape Ring()
+    {
+        var axis = new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1));
+        Shape Wall(double radius)
+        {
+            var circle = new CircleCurve3D(new Frame3D(new Point3D(20, 0, 0), new Direction3D(0, -1, 0), new Direction3D(1, 0, 0)), radius);
+            return new MakeFace(new RevolutionSurface(circle, axis), 1e-7).InternalFace();
+        }
+
+        Shape outer = Builder.MakeShell([Wall(2)]), inner = Builder.MakeShell([Wall(1e-4)]);
+        Shape solid = Builder.MakeSolid([outer, inner.Reversed()]);
+        return solid.Measure(Dimension.Volume).Value.Mass > 0 ? TestShapes.Frozen(solid) : TestShapes.Frozen(Builder.MakeSolid([outer.Reversed(), inner]));
+    }
+
+    [Fact]
+    public void Points_in_a_pipe_with_a_tiny_bore_are_inside()
+    {
+        Shape ring = Ring();
+        var explorer = new SolidExplorer(ring);
+        var random = new Random(78002);
+        int inside = 0;
+        for (int i = 0; i < 1500; i++)
+        {
+            double turn = random.NextDouble() * 2 * Math.PI, across = random.NextDouble() * 2 * Math.PI, away = 0.01 + (random.NextDouble() * 2.6);
+            if (Math.Abs(away - 2) < 0.01)
+            {
+                continue;
+            }
+
+            double r = 20 + (away * Math.Cos(across));
+            var p = new Point3D(r * Math.Cos(turn), r * Math.Sin(turn), away * Math.Sin(across));
+            var classifier = new SClassifier();
+            classifier.Perform(explorer, p, 1e-7);
+            Assert.True(classifier.StateOrUnknown() == (away < 2 ? Containment.In : Containment.Out), $"{p}, {away} from the pipe's middle: {classifier.StateOrUnknown()}");
+            inside += away < 2 ? 1 : 0;
+        }
+
+        Assert.True(inside > 900);
+    }
+
+    private const double Overhang = 0.1, Loose = 0.15;
+
+    // The unit box but its side x = 1, whose top edge is held loosely: the top reaches past it to 1 + overhang, where the edge is
+    private static Shape Overhanging(double overhang)
+    {
+        var builder = new BrepBuilder();
+        Vertex V(double x, double y, double z)
+        {
+            var v = new Vertex();
+            bool loose = x == 1 && z == 1;
+            builder.MakeVertex(ref v, new Point3D(loose ? 1 + overhang : x, y, z), loose ? Loose + 0.01 : 1e-7);
+            return v;
+        }
+
+        Vertex[] bottom = [V(0, 0, 0), V(1, 0, 0), V(1, 1, 0), V(0, 1, 0)], top = [V(0, 0, 1), V(1, 0, 1), V(1, 1, 1), V(0, 1, 1)];
+        Edge E(in Vertex a, in Vertex b, in Point3D from, in Point3D to, double tolerance)
+        {
+            var d = new Vector3D(from, to);
+            var e = new Edge();
+            builder.MakeEdge(ref e, new LineCurve3D(from, new Direction3D(d.X, d.Y, d.Z)), tolerance);
+            builder.Add(e, a.Oriented(Orientation.Forward));
+            builder.Add(e, b.Oriented(Orientation.Reversed));
+            builder.Range(e, 0, d.Magnitude);
+            return e;
+        }
+
+        Edge Plain(in Vertex a, in Vertex b) => E(a, b, Tool.Pnt(a), Tool.Pnt(b), 1e-7);
+        Edge[] low = [Plain(bottom[0], bottom[1]), Plain(bottom[1], bottom[2]), Plain(bottom[2], bottom[3]), Plain(bottom[3], bottom[0])];
+        Edge[] high = [Plain(top[0], top[1]), E(top[1], top[2], Tool.Pnt(top[1]), Tool.Pnt(top[2]), Loose), Plain(top[2], top[3]), Plain(top[3], top[0])];
+        // the side's own edges end at x = 1, within their upper vertices' tolerance
+        Edge[] up =
+        [
+            Plain(bottom[0], top[0]), E(bottom[1], top[1], new Point3D(1, 0, 0), new Point3D(1, 0, 1), 1e-7),
+            E(bottom[2], top[2], new Point3D(1, 1, 0), new Point3D(1, 1, 1), 1e-7), Plain(bottom[3], top[3]),
+        ];
+        Shape F(Plane3D plane, params (Edge Edge, bool Forward)[] sides)
+        {
+            Wire wire = Builder.MakeWire(sides.Select(s => (Shape)((Shape)s.Edge).Oriented(s.Forward ? Orientation.Forward : Orientation.Reversed)));
+            var face = new Face();
+            builder.MakeFace(ref face, new PlaneSurface(plane), 1e-7);
+            builder.Add(face, wire);
+            return face;
+        }
+
+        Plane3D P(double x, double y, double z, double nx, double ny, double nz) => new(new Point3D(x, y, z), new Direction3D(nx, ny, nz));
+        Shape[] faces =
+        [
+            F(P(0, 0, 0, 0, 0, -1), (low[3], false), (low[2], false), (low[1], false), (low[0], false)),
+            F(P(0, 0, 1, 0, 0, 1), (high[0], true), (high[1], true), (high[2], true), (high[3], true)),
+            F(P(0, 0, 0, 0, -1, 0), (low[0], true), (up[1], true), (high[0], false), (up[0], false)),
+            F(P(1, 0, 0, 1, 0, 0), (low[1], true), (up[2], true), (high[1], false), (up[1], false)),
+            F(P(0, 1, 0, 0, 1, 0), (low[2], true), (up[3], true), (high[2], false), (up[2], false)),
+            F(P(0, 0, 0, -1, 0, 0), (low[3], true), (up[0], true), (high[3], false), (up[3], false)),
+        ];
+        return TestShapes.Frozen(Builder.MakeSolid([Builder.MakeShell(faces)]));
+    }
+
+    [Theory]
+    [InlineData(Overhang)]
+    [InlineData(-Overhang)]
+    public void Points_by_a_loose_edge_are_on_their_own_side_or_undecided(double overhang)
+    {
+        Shape box = Overhanging(overhang);
+        var explorer = new SolidExplorer(box);
+        var random = new Random(78003);
+        int asked = 0, undecided = 0;
+        for (int i = 0; i < 4000; i++)
+        {
+            // by the side with the loose edge, further from it than its tolerance
+            var p = new Point3D(0.7 + (random.NextDouble() * 0.6), 0.02 + (random.NextDouble() * 0.96), 0.2 + (random.NextDouble() * 1.1));
+            double edge = Math.Sqrt(Math.Pow(p.X - 1 - overhang, 2) + Math.Pow(p.Z - 1, 2));
+            if (edge < Loose + 0.05 || Math.Abs(p.X - 1) < 1e-4 || Math.Abs(p.Z - 1) < 1e-4)
+            {
+                continue;
+            }
+
+            asked++;
+            var classifier = new SClassifier();
+            classifier.Perform(explorer, p, 1e-7);
+            Containment said = classifier.StateOrUnknown();
+            undecided += said == Containment.Unknown ? 1 : 0;
+            Assert.True(said == Containment.Unknown || said == (p.X < 1 && p.Z < 1 ? Containment.In : Containment.Out), $"{p}: {said}");
+        }
+
+        Assert.True(asked > 2500, $"{asked}");
+        Assert.True(undecided < asked / 100, $"{undecided} of {asked} undecided");
+    }
+}
