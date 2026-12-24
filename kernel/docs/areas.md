@@ -30,7 +30,8 @@ Core's parts (topology tools, meshing, measurement, common operations) call each
 area and the test doesn't look inside it.
 
 `Kerf.Modeling`, lowest first: Errors, Geometry, Numerics, History, Selection, Shapes, Objects, Assurance, Sewing, Lofts,
-Surfaces, Sweeps, Tapers, Exchange, Operations, Fillets and shells, Build. These are the folders its source will move into.
+Surfaces, Sweeps, Tapers, Exchange, Operations, Fillets and shells, Build. Each is a folder of `modeling/src/Kerf.Modeling`
+(`FilletsAndShells` for Fillets and shells), and a new file goes in the folder of its area; the namespace stays `Kerf.Modeling`.
 The order is the one with the fewest links against it (140), but for Numerics, put low because everything may use
 arithmetic (142).
 
@@ -59,7 +60,7 @@ The message says what to do. In short:
 | It says | Do this |
 |---|---|
 | *A* uses *B*, and … may not use … | Change the code: move the method down, pass in a value, a delegate or an interface, or move the caller up. Don't add to the list |
-| No area claims *file* | Add its folder or its name to the area it belongs to |
+| No area claims *file* | In Kerf.Modeling, move the file into its area's folder. Otherwise add its folder or its name to the area it belongs to |
 | … is written by a source generator | Name the type on the `types:` line of the area it was generated for |
 | … is written in files of different areas | Name the type on one area's `types:` line |
 | … is no longer a wrong link | Good. Delete that line of the list |
@@ -76,9 +77,8 @@ dotnet test modeling/tests/Kerf.Modeling.Tests -c Release --filter FullyQualifie
 
 - **Moving a type to another area** is right when it really belongs there, not to quieten the test. Say why in the pull
   request.
-- **Moving files in Kerf.Modeling** needs no change, since its map goes by file names. **Once its files have moved, the map
-  should switch to folders** (`folders: Lofts` in place of the names): by name, a file can sit in one area's folder and
-  count in another, and every new file has to be added.
+- **Moving a file in Kerf.Modeling** to another folder moves its types to that area: the map goes by folders. The one file
+  it names is `ProofRounding`, the kernel's own source, compiled in there too.
 - **A new area** is a new `area` line at its place in the order.
 
 ## What the test sees, and what it doesn't

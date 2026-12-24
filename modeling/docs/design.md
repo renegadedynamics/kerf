@@ -233,7 +233,7 @@ with no native code, and calls its types directly (unit 10B).
   `Kerf.Exchange`, `Kerf.Meshing`, `Kerf.Geometry`…), and the kernel gives it no `InternalsVisibleTo`. Where an
   operation's public form differed from the engine call build123d makes, the kernel gained an option rather than the
   layer a difference (a section's pcurves, Booleans unsimplified, a transform's or revolution's copy, an edge on a
-  surface without its 3D curve, the order of a wireframe fix). The layer's own glue (`Kernel/Extras.cs`, internal) is
+  surface without its 3D curve, the order of a wireframe fix). The layer's own glue (`Exchange/Extras.cs`, internal) is
   BRep text as bytes with the reader's checks, and an edge's own curve's planarity. The modelling tests keep
   `InternalsVisibleTo` only to check the layer against the engine itself (`StepAssemblyTests` against
   STEPCAFControl's document, `ShapeMeshTests` timing the mesh copy, `MemoryPressureTests` through `EngineShapes`).

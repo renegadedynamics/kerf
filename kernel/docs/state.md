@@ -200,7 +200,7 @@ The limits add up to about 1 MB a thread: 24 MB on 24 threads.
 | Foundation/OSD/OsdParallel.cs (`ForceSerial`, `MaxDegree`) | `AsyncLocal` test scopes (decision 619): per flow already |
 | ModelingData/BRepTools/WorkingOverlay.cs (`s_openCount`, `s_current`, `t_current`) | 10H1's overlay: per operation already (`Interlocked` counter, `AsyncLocal`) |
 | modeling/…/Topology/ShapeLog.cs | the differential run's shape log, on only with `KERF_SHAPE_LOG`; its lock orders writes to one file |
-| modeling/…/Topology/Shape.Booleans.cs (`Depth`), Warnings.cs (`Current`) | the modelling layer's `AsyncLocal` scopes: per flow already |
+| modeling/…/Shapes/Shape.Booleans.cs (`Depth`), Assurance/Warnings.cs (`Current`) | the modelling layer's `AsyncLocal` scopes: per flow already |
 
 ## Locks
 
@@ -217,7 +217,7 @@ Every lock left (decision 1391):
 | Foundation/Message/Report.cs (6), Message_Progress.cs (3) | an algorithm's report and progress, written by its parallel bodies (OCCT's mutexes) | one operation's own objects |
 | ModelingData/BRepTools/WorkingOverlay.cs | making a working copy, from an operation's parallel bodies (decision 1359) | one operation's own overlay |
 | DataExchange/StepSelect/StepType.cs | a signature's library lookup (OCCT's mutex) | one object's own |
-| modeling/…/Topology/Warnings.cs (2) | a warning scope's messages, from the operation's tasks | one scope's own |
+| modeling/…/Assurance/Warnings.cs (2) | a warning scope's messages, from the operation's tasks | one scope's own |
 | modeling/…/Topology/ShapeLog.cs | the shape log's file | test tooling, off by default |
 
 None guards process-wide state that an operation reads or writes, apart from the two registries filled at
