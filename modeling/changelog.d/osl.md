@@ -7,5 +7,7 @@
 - **An opening that comes out covered whole, where no wall can reach across it, is an error** (kernel decision 75002), with
   either `JoinKind`: a cavity or walls had been left out. It happens on the side of a pad with `JoinKind.Intersection`, and
   outwards with `JoinKind.Arc` where two pads have sides in one plane. The other join sometimes makes the shell, but often doesn't.
-  Not told apart still: with `JoinKind.Intersection`, a shut opening in line with a nearby face that has a sharp edge.
+  Not told still, with either `JoinKind`: a shut opening all of which lies within the wall's thickness of the surfaces of the
+  faces that meet it (a pad's side over a tilted pocket); with `JoinKind.Intersection`, also one in line with a nearby face that has
+  a sharp edge.
 - **Known:** `Fillet` along the edges of such an opening's rim often fails, with an error.

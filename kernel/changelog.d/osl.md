@@ -11,8 +11,9 @@
 - **A shell whose opening comes out covered whole, where no wall can reach across it, is refused** (`offset.failed`, naming
   the opening; decision 75002), with either join. The engine had left a cavity or walls out, so the volume was wrong too: with
   the intersection join on the side of a pad, with the arc join outwards where two pads have sides in one plane. The other
-  join sometimes makes such a shell, but often doesn't. Not told apart still: with the intersection join, a shut opening in line
-  with a nearby face that has a sharp edge.
+  join sometimes makes such a shell, but often doesn't. Not told still, with either join: a shut opening all of which lies within the
+  wall's thickness of the surfaces of the faces that meet it (a pad's side over a tilted pocket); with the intersection join,
+  also one in line with a nearby face that has a sharp edge.
 - **Known:** a few shells come out with
   a tolerance of 1e-3, with the warning `offset.tolerance-grown`.
 - **Known, not new:** a fillet along the edges of such a rim often fails, with an error (6 of 10 edges at a radius of 0.05,

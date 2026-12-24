@@ -49,6 +49,7 @@ internal static class OffsetLids
         var traced = new HashSet<Shape>(ShapeComparer.Same);
         var straightening = new History();
         var done = new HashSet<Shape>(ShapeComparer.Same);
+        var covered = new List<(Face Opening, Shape[] By)>();
         foreach (Face opening in openings)
         {
             // Openings on one surface are taken together, or each would take the other's face for a trace of the offset
@@ -66,10 +67,10 @@ internal static class OffsetLids
             var again = new List<(Face From, Face Face)>();
             var traces = new List<(Face From, Face Face)>();
             // A kept face on the same surface is itself again in the solid, no trace of the offset
-            Edge[][] beside = [.. input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f)) && LiesOn(f, opening)).Select(static f => f.AllEdges().ToArray())];
+            Face[] beside = [.. input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f)) && LiesOn(f, opening))];
             foreach (Face face in faces.Where(f => LiesOn(f, opening)))
             {
-                if (Array.Exists(beside, b => face.AllEdges().All(e => Array.Exists(b, k => Same(k, e)))))
+                if (Array.Exists(beside, b => Again(face, b)))
                 {
                     continue;
                 }
@@ -93,11 +94,18 @@ internal static class OffsetLids
             traces.RemoveAll(t => !again.Any(a => Overlap(a.Face, t.Face)));
             foreach (Face one in together)
             {
-                Edge[] its = [.. one.AllEdges()];
-                (Face From, Face Face)[] covers = [.. again.Where(a => a.Face.AllEdges().All(e => Array.Exists(its, i => Same(i, e))))];
-                if (covers.Length > 0 && !traces.Exists(t => Array.Exists(covers, c => Overlap(c.Face, t.Face))) && StillOpen(input, openings, one, distance, join))
+                (Face From, Face Face)[] covers = [.. again.Where(a => Again(a.Face, one))];
+                if (covers.Length == 0)
                 {
-                    return Failed($"{what} couldn't be built: an opening came out covered whole, though part of it is out of reach of the wall of every face kept, so the shell would be shut.", one);
+                    continue;
+                }
+                if (traces.Exists(t => Array.Exists(covers, c => Overlap(c.Face, t.Face))))
+                {
+                    covered.Add((one, [.. covers.Select(static c => (Shape)c.Face)]));
+                }
+                else if (StillOpen(input, openings, one, distance, join))
+                {
+                    return CoveredWhole(what, one);
                 }
             }
             again.RemoveAll(a => !traces.Any(t => Overlap(a.Face, t.Face)));
@@ -117,6 +125,9 @@ internal static class OffsetLids
         {
             return made;
         }
+        // An opening all within the walls' reach is rightly covered, however it was made, so nothing is wrong with the solid as it is
+        EngineOutcome Unopened() => openings.Any(o => StillOpen(input, openings, o, distance, join)) ? Shut(what, openings) : made;
+
         // Only a lid is a reason to touch the other faces, so the solid made is given back as it is where there turns out to be none
         for (int i = 0; i < faces.Count; i++)
         {
@@ -131,11 +142,19 @@ internal static class OffsetLids
         Result<ShapeWithHistory<Shape>> splitting = BooleanOperations.Partition([Compound.Create(first), Compound.Create(second)], new BooleanOptions { CheckResult = false });
         if (!splitting.TryGetValue(out ShapeWithHistory<Shape>? split))
         {
-            return Shut(what, openings);
+            return Unopened();
         }
         Shape[] Parts(Shape face) => split.History.Modified(face) is { Count: > 0 } parts ? [.. parts] : [face];
         var ofKept = new HashSet<Shape>(kept.SelectMany(Parts), ShapeComparer.Same);
         var lid = new HashSet<Shape>(traced.SelectMany(Parts).Where(ofKept.Contains), ShapeComparer.Same);
+        // A trace can look as if it covers an opening's face and only touch it: the opening is then as shut as with no trace at all
+        foreach ((Face opening, Shape[] by) in covered)
+        {
+            if (!by.SelectMany(Parts).Any(lid.Contains) && StillOpen(input, openings, opening, distance, join))
+            {
+                return CoveredWhole(what, opening);
+            }
+        }
         if (lid.Count == 0)
         {
             return made;
@@ -167,7 +186,7 @@ internal static class OffsetLids
             Shape shell = exp.Current();
             if (!Tool.IsClosed(shell))
             {
-                return Shut(what, openings);
+                return Unopened();
             }
             shell.Closed(true);
             builder.Add(opened, shell);
@@ -175,13 +194,13 @@ internal static class OffsetLids
         }
         if (shells == 0)
         {
-            return Shut(what, openings);
+            return Unopened();
         }
         opened.Closed(true);
         // The shells come out as their first faces run: the solid is the way round that holds something
         if (!((Shape)opened).IntegrateVolume(Measured).TryGetValue(out double volume))
         {
-            return Shut(what, openings);
+            return Unopened();
         }
         if (volume < 0)
         {
@@ -196,6 +215,17 @@ internal static class OffsetLids
                                                   ShapeHistory.FromEngine(dropped));
         Shape result = opened;
         return made with { Shape = () => result, History = whole.ToEngine() };
+    }
+
+    private static EngineOutcome CoveredWhole(string what, Face opening) =>
+        Failed($"{what} couldn't be built: an opening came out covered whole, though part of it is out of reach of the wall of every face kept, so the shell would be shut.", opening);
+
+    // Whether a face of the solid is a face of the part again, its holes open or filled. The part's outer loop must be there: a face
+    // bounded by a hole's loop alone closes the hole's mouth, where the walls fill the hole
+    private static bool Again(Face face, Face of)
+    {
+        Edge[] all = [.. of.AllEdges()], own = [.. face.AllEdges()];
+        return own.All(e => Array.Exists(all, a => Same(a, e))) && BrepTools.OuterWire(of).AllEdges().All(e => Array.Exists(own, o => Same(o, e)));
     }
 
     private static readonly MassOptions Measured = new() { Tolerance = 1e-6 };

@@ -192,6 +192,46 @@ public class OpenedLidTests
         Assert.True(made.Error.Shapes.Single().IsSame(side));
     }
 
+    // A plate opened at its top, 1 outwards, where the walls fill a slot 1.5 wide through it: the slot's mouth is closed by a face
+    // bounded by the opening's inner loop alone, which isn't the opening
+    [Fact]
+    public void A_slot_the_walls_fill_does_not_shut_the_opening()
+    {
+        Solid part = One(Box(0, 0, 0, 24, 18, 8).Cut(Box(6, 8, -1, 18, 9.5, 9)).Value.Shape);
+        Shape wall = Checked(part, [At(part, 12, 9, 8)], 1, Arc);
+        AssertOpen(wall, new(3, 4, 8), new(20, 14, 8), new(12, 3, 8));
+        Assert.Contains(wall.AllFaces(), f => f.IsOnFace(new Point3D(12, 8.75, 8)).Value);
+        double around = 2 * (24 + 18), walls = around * 8 + 4 * Quarter(1) * 8, slot = 12 * 1.5 * 8;
+        double below = 24 * 18 - 12 * 1.5 + around * Quarter(1) + 4 * Math.PI / 6;
+        // Below the slot the wall is √(1 - d²) deep, d from the slot's edge, where a line round the slot is 27 - 8d long
+        double deep = 27 * (0.75 * Math.Sqrt(1 - 0.75 * 0.75) + Math.Asin(0.75)) / 2 - 8 * (1 - Math.Pow(1 - 0.75 * 0.75, 1.5)) / 3;
+        Assert.Equal(walls + slot + below + deep, wall.IntegrateVolumeOrThrow(), 1e-3);
+    }
+
+    // A pad 1 from the plate's edge, opened at the side facing it: the cavity's wall, 1 from that edge, lies in the opening's plane
+    // and touches its face, but there is no trace on it to open
+    [Fact]
+    public void A_cavity_that_only_touches_the_opening_does_not_excuse_a_shut_one()
+    {
+        Solid part = One(Box(0, 0, 0, 30, 18, 10).Fuse(Box(8, 1, 9, 18, 8, 16)).Value.Shape);
+        Face side = At(part, 13, 1, 13);
+        Result<ShapeWithHistory<Shape>> made = part.AsShape().ThickSolid([side], -1, Mitred);
+        Assert.False(made.IsSuccess);
+        Assert.Contains("came out covered whole", made.Error!.Message, StringComparison.Ordinal);
+    }
+
+    // The floor of a turned pocket half under a pad, exactly the wall's thickness above the plate's bottom, whose wall fills all
+    // below it: there is nothing to open, and the solid is given as it was made
+    [Fact]
+    public void A_floor_just_reached_by_the_wall_below_is_kept()
+    {
+        Shape cutter = Box(-2.5, -1.5, -2, 2.5, 1.5, 2)
+            .Moved(new Placement(new Transform3D().WithRotation(new Axis3D(Point3D.Origin, new Direction3D(0, 0, 1)), Angle.FromDegrees(12))))
+            .Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(14.5, 13.5, 3))));
+        Solid part = One(Box(0, 0, 0, 26, 26, 5).Cut(cutter).Value.Shape.Fuse(Box(9, 12, 5, 19, 19, 11)).Value.Shape);
+        Checked(part, [At(part, 14.5, 13.5, 1)], -1, Arc);
+    }
+
     // Three bars crossing, opened outwards at two sides in one plane: each opening's lid is taken off, neither side being a trace
     [Fact]
     public void Two_openings_in_one_plane_are_opened()
