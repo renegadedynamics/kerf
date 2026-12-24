@@ -90,6 +90,8 @@ internal static class CurvePlaces
         var parameters = near.Select(n => Parameters(edges[n.Edge], point, within, n.At)).ToList();
         if (near.Count == 1 && AreTogether(edges[near[0].Edge], point, parameters[0]))
             return null;
+        if (near.Count == 2 && IsJoint(edges, closed, near[0].Edge, near[1].Edge, parameters[0], parameters[1]))
+            return null;
 
         var lengths = edges.Select(e => e.IsDegenerate ? 0.0 : e.Length).ToList();
         double total = lengths.Sum(), before = 0;
@@ -194,6 +196,23 @@ internal static class CurvePlaces
         var curve = edge.AsCurve();
         double low = parameters.Min(), high = parameters.Max();
         return high - low <= 1e-6 * (curve.Range.Maximum - curve.Range.Minimum) && curve.Evaluate(0.5 * (low + high)).DistanceTo(point) <= 2 * Constants.Tolerance;
+    }
+
+    /// <summary>Whether two edges pass the point only where one ends and the other starts, which is one place: no length need be
+    /// measured. Where this says no, the lengths decide.</summary>
+    private static bool IsJoint(IReadOnlyList<Edge> edges, bool closed, int a, int b, List<double> onA, List<double> onB) =>
+        (b == a + 1 && AreAtEnd(edges[a], onA, last: true) && AreAtEnd(edges[b], onB, last: false))
+        || (closed && a == 0 && b == edges.Count - 1 && AreAtEnd(edges[b], onB, last: true) && AreAtEnd(edges[a], onA, last: false));
+
+    /// <summary>Whether the parameters are an edge's last end, or its first, as it runs: to the last digits, and well within what
+    /// <see cref="IsOnePlace"/> takes as one place.</summary>
+    private static bool AreAtEnd(Edge edge, List<double> parameters, bool last)
+    {
+        var curve = edge.AsCurve();
+        double end = edge.IsForward == last ? curve.Range.Maximum : curve.Range.Minimum;
+        double beside = 1e-9 * (curve.Range.Maximum - curve.Range.Minimum);
+        var place = curve.Evaluate(end);
+        return parameters.TrueForAll(at => at == end || (Math.Abs(at - end) <= beside && curve.Evaluate(at).DistanceTo(place) <= 0.1 * Constants.Tolerance));
     }
 
     /// <summary>The shares of an edge's length, as it runs, at its parameters, and the points there.</summary>

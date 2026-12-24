@@ -18,5 +18,5 @@
 - **`ParameterAtPoint` gives the first of such places**, as the curve runs.
 - **`TangentAt` given a cone's tip** is along the side, not across it.
 - **Unchanged to the bit:** positions, tangents, placements and pieces along flat outlines and open wires.
-- **Cost:** a point given at a joint between two splines takes up to twice as long, elsewhere about as long as before or less.
-  `PlacementAt` on a cylinder's outline goes from 10.9 to 0.16 ms.
+- **Cost:** `TangentAt` at a point takes about as long as before or less, at a joint too. One that is refused takes longer:
+  60 to 270 us on the seam of an extruded spline. `PlacementAt` on a cylinder's outline goes from 10.9 to 0.16 ms.
