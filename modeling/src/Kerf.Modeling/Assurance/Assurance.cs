@@ -236,6 +236,60 @@ public sealed class ShapeAssurance
             Origin = WarningLog.CurrentToken,
         };
 
+    /// <summary>
+    /// The assurance of an object made round shapes as they are (<c>new Part(solids)</c>, an assembly's children): the only
+    /// source's, or a node above several, whose class is the least sure of theirs (decision 84502). Null where what they came from
+    /// isn't known (<see cref="SourcesOf"/>), which reads <see cref="Unstated"/>.
+    /// </summary>
+    /// <remarks>Null inside a step too: an operation says itself how sure what it makes is, and a wrapper it makes on the way
+    /// doesn't say it for it.</remarks>
+    internal static ShapeAssurance? Around(IReadOnlyList<ModelShape>? sources)
+    {
+        if (sources is null || sources.Count == 0 || WarningLog.CurrentToken is not null)
+            return null;
+        ShapeAssurance[] all = [.. sources.Select(s => s.Assurance).Distinct(ReferenceEqualityComparer.Instance).Cast<ShapeAssurance>()];
+        if (all.Length == 1)
+            return ReferenceEquals(all[0], Unstated) ? null : all[0];
+        return new ShapeAssurance(AssuranceClass.Exact, AssuranceClass.Exact, "holds shapes as they are", [], [], [], [], [.. all],
+                                  settledByEdges: false, isVerified: false);
+    }
+
+    /// <summary>As <see cref="Around(IReadOnlyList{ModelShape}?)"/>, of a list of shapes, by the objects they were selected from.</summary>
+    internal static ShapeAssurance? Around<T>(IEnumerable<T> shapes) where T : IShape =>
+        WarningLog.CurrentToken is null ? Around(SourcesOf(shapes)) : null;
+
+    /// <summary>
+    /// The objects a list of shapes was selected from (<see cref="ShapeList{T}.Origin"/>, and those of lists added to it), those
+    /// that hold one of its shapes; null where a shape in it is none of theirs, or it is no selection from objects, as then
+    /// nothing is known of it: a list keeps its origin when a shape from elsewhere is added, so each is looked for.
+    /// </summary>
+    internal static IReadOnlyList<ModelShape>? SourcesOf<T>(IEnumerable<T> shapes) where T : IShape
+    {
+        if (shapes is not ShapeList<T> list || list.Count == 0)
+            return null;
+        var objects = list.Origins.OfType<ModelShape>().Where(m => !TopoUtil.IsNothing(m.ShapeHeld)).ToList();
+        if (objects.Count == 0)
+            return null;
+        var held = new Dictionary<Shape, List<ModelShape>>(ShapeComparer.Same);
+        foreach (var kind in list.Select(s => s.AsShape()).Where(s => !s.IsDefault).Select(s => s.Type).Distinct())
+            foreach (var model in objects)
+                foreach (var sub in TopoUtil.Entities(model.ShapeHeld, kind))
+                    if (!held.TryGetValue(sub, out var by))
+                        held[sub] = [model];
+                    else if (!by.Contains(model, ReferenceEqualityComparer.Instance))
+                        by.Add(model);
+        var found = new List<ModelShape>();
+        foreach (var shape in list)
+        {
+            if (shape.AsShape() is not { IsDefault: false } sub || !held.TryGetValue(sub, out var by))
+                return null;
+            foreach (var model in by)
+                if (!found.Contains(model, ReferenceEqualityComparer.Instance))
+                    found.Add(model);
+        }
+        return found;
+    }
+
     // The step's node: its statements and its inputs (with the object a step inside it made, where it isn't one taken in)
     private static ShapeAssurance Node(AssuranceStatements stated, IReadOnlyList<ShapeAssurance> inputs, ShapeAssurance? made, StepToken? origin,
                                        bool keepsInner = false)
@@ -477,6 +531,28 @@ internal static class Assured
         s.State(AssuranceClass.Measured, "a Boolean: its new edges' distances from their faces as the Boolean measured them; Verify proves them", settledByEdges: true);
         s.Checks.Add(new AssuranceCheck(Kerf.Booleans.BooleanDiagnostics.Failed.Value, CheckBasis.Refutation));
     });
+
+    /// <summary>
+    /// Faces whose edges are the curves given, but not exact by representation (<see cref="OutlineAssurance"/>, decision
+    /// 84501): Unverified until <see cref="ModelShape.Verify"/> audits their edges, as an import is.
+    /// </summary>
+    internal static void FromCurves(string reason) => WarningLog.State(s => s.State(AssuranceClass.Unverified, reason, settledByEdges: true));
+
+    /// <summary>A step that says why it can't state a class: Unverified, whatever Verify proves of its edges.</summary>
+    internal static void Unsettled(string reason) => WarningLog.State(s => s.State(AssuranceClass.Unverified, reason));
+
+    /// <summary>
+    /// The curves a step was given as a list: where they are a selection from objects (<c>circle.Edges()</c>), each still one of
+    /// theirs, those objects' classes; otherwise none, as kernel shapes carry none (<see cref="Unclassed"/>).
+    /// </summary>
+    internal static void Selected<T>(IEnumerable<T> given) where T : struct, IShape
+    {
+        if (ShapeAssurance.SourcesOf(given) is { } sources)
+            foreach (var source in sources)
+                WarningLog.ReadAssurance(source.Assurance);
+        else
+            Unclassed();
+    }
 
     /// <summary>An imported shape: Unverified until <see cref="ModelShape.Verify"/> audits its edges (the owner's ruling).</summary>
     internal static void Imported(string format) => WarningLog.State(s =>

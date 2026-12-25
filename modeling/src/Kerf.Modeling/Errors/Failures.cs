@@ -208,7 +208,7 @@ internal static class Failures
 
     /// <summary>
     /// Whether <paramref name="point"/> is inside <paramref name="shape"/>, outside it or on it; where the kernel's classifier
-    /// couldn't decide (every line it tried touches a B-spline or Bézier face, kernel decision 2941), the failure
+    /// couldn't decide (every line it tried touches a curved face too closely, kernel decision 2941), the failure
     /// <see cref="MeasurementDiagnostics.ClassificationUnknown"/>, never a guess.
     /// </summary>
     internal static Containment Classified(in Shape shape, Point3D point, double tolerance)
@@ -528,6 +528,46 @@ internal static class Failures
         catch (ModelingException e) when (log.Raised.Count > 0)
         {
             throw e.WithWarnings(log.Raised, WithWarnings);
+        }
+    }
+
+    /// <summary>
+    /// What <paramref name="operation"/> gives and the warnings raised meanwhile, for a member that returns them beside its
+    /// answer; a step around it hears them too, and a failure carries them.
+    /// </summary>
+    internal static (T Value, ImmutableArray<Diagnostic> Warnings) Answered<T>(Func<T> operation)
+    {
+        T value;
+        WarningLog.Collector log;
+        using (log = WarningLog.Open())
+            value = WarningsOnFailure(log, operation);
+        return (value, [.. log.Raised]);
+    }
+
+    /// <summary>
+    /// What <paramref name="operation"/> gives, each warning raised meanwhile raised for the step running with
+    /// <paramref name="subject"/> before its words: one of several alike pieces of a step's work, saying which.
+    /// </summary>
+    internal static T Naming<T>(Func<string> subject, Func<T> operation)
+    {
+        // Not handed on as they are: said again below, named
+        WarningLog.Collector log;
+        using (log = WarningLog.Trying())
+        {
+            try
+            {
+                return operation();
+            }
+            finally
+            {
+                log.Dispose();
+                if (log.Raised.Count > 0)
+                {
+                    string name = subject();
+                    foreach (var warning in log.Raised)
+                        WarningLog.Raise(warning with { Message = $"{name}: {warning.Message}" });
+                }
+            }
         }
     }
 

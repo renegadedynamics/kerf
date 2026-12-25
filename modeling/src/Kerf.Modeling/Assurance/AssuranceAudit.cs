@@ -118,7 +118,23 @@ internal static class AssuranceAudit
             Cancellation.ThrowIfRequested();
             done[step] = Audited(step, present, settle, scale, extent, done, ReferenceEquals(step, root), ReferenceEquals(step, root) ? edges : []);
         }
-        return done[root];
+        return Explained(done[root]);
+    }
+
+    // Where the class is held down by something the shape was made from, which: the shape's own reason says nothing of it, so an
+    // extrusion "exact by representation" read Unverified with no word of why (decision 84503). The first input as weak, and
+    // its own as weak, down to the step whose own class it is
+    private static ShapeAssurance Explained(ShapeAssurance top)
+    {
+        if (top.Class == top.StepClass)
+            return top;
+        var weakest = top;
+        while (weakest.StepClass != top.Class)
+            weakest = weakest.Inputs.First(i => i.Class == top.Class);
+        string from = ReferenceEquals(weakest.Reason, ShapeAssurance.Unstated.Reason)
+            ? "a shape no step stated how it was made (a kernel shape carries no class: give the object it is from)"
+            : weakest.Reason;
+        return top.Verified(top.StepClass, top.Faces, top.Edges, top.Inputs, $"{top.Reason}; no surer than what it was made from: {from}");
     }
 
     // One step: its faces measured again, its class from them, its floor, and (for a step whose claims are its edges') the
@@ -128,7 +144,7 @@ internal static class AssuranceAudit
     {
         var inputs = ImmutableArray.CreateRange(step.Inputs, i => done[i]);
         if (ReferenceEquals(step, ShapeAssurance.Unstated))
-            return step.Verified(AssuranceClass.Unverified, [], edges, inputs, step.Reason);
+            return step.Verified(AssuranceClass.Unverified, [], edges, inputs, step.Reason);   // the reason as it is, for Explained
         var faces = ImmutableArray.CreateBuilder<FaceFigure>();
         // A step whose claims are its edges' takes their class where they settle it; else it keeps its floor, and says why
         var settled = settle.EdgeClass;
