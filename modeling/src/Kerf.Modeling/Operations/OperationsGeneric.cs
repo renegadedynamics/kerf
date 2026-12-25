@@ -653,8 +653,7 @@ public static partial class Operations
                 $"The faces close but enclose no volume to speak of: {volume:G3} mm³, under a millionth of their box's {boxVolume:G3}."))
                 .WithValue("volume", volume).WithShapes([solid])]);
         var part = new Part((Shape)solid);
-        return (Part)part.MadeBy(ModelHistory.FromAlgorithm(s => sewing.History.Modified(s), s => sewing.History.Generated(s),
-                                                            faces.Select(f => (Shape)f), solid), CreditRule.Carry, "Enclose");
+        return (Part)part.MadeBy(ModelHistory.FromAlgorithm(sewing.History, faces.Select(f => (Shape)f), solid), CreditRule.Carry, "Enclose");
     }
 
     // The solid's faces checked for crossing one another (decision 3317): the kernel's validity check doesn't look, and a
@@ -765,7 +764,7 @@ public static partial class Operations
             var newFaces = EditSheetFaces(target, objectList, "chamfer",
                                           (face, inFace) => face.Chamfer2DOrThrow(length, distance2, inFace, referenceEdge, byAngle));
             var sheet = SewnSheet(newFaces);
-            return new Sketch((Shape)sheet).MadeBy(ModelHistory.Of([sheet]), CreditRule.Carry, "Chamfer");
+            return new Sketch((Shape)sheet).MadeBy(ModelHistory.Of([sheet]), CreditRule.Carry, "Chamfer", objectList);
         }
 
         switch (target.Dim)
@@ -788,7 +787,7 @@ public static partial class Operations
                     var inFace = face.Vertices().Where(v => objectList.Contains(v, ShapeComparer.Same)).ToList();
                     newFaces.Add(inFace.Count > 0 ? face.Chamfer2DOrThrow(length, distance2, inFace, referenceEdge, byAngle) : Kept(face));
                 }
-                return new Sketch(newFaces).MadeBy(ModelHistory.Of(newFaces), CreditRule.Carry, "Chamfer");
+                return new Sketch(newFaces).MadeBy(ModelHistory.Of(newFaces), CreditRule.Carry, "Chamfer", objectList);
             }
             case 1:
             {
@@ -885,7 +884,7 @@ public static partial class Operations
         if (target.IsShell())
         {
             var sheet = SewnSheet(EditSheetFaces(target, objectList, "fillet", (face, inFace) => face.Fillet2DOrThrow(radius, inFace)));
-            return new Sketch((Shape)sheet).MadeBy(ModelHistory.Of([sheet]), CreditRule.Carry, "Fillet");
+            return new Sketch((Shape)sheet).MadeBy(ModelHistory.Of([sheet]), CreditRule.Carry, "Fillet", objectList);
         }
 
         switch (target.Dim)
@@ -908,7 +907,7 @@ public static partial class Operations
                     var inFace = face.Vertices().Where(v => objectList.Contains(v, ShapeComparer.Same)).ToList();
                     newFaces.Add(inFace.Count > 0 ? face.Fillet2DOrThrow(radius, inFace) : Kept(face));
                 }
-                return new Sketch(newFaces).MadeBy(ModelHistory.Of(newFaces), CreditRule.Carry, "Fillet");
+                return new Sketch(newFaces).MadeBy(ModelHistory.Of(newFaces), CreditRule.Carry, "Fillet", objectList);
             }
             case 1:
             {
@@ -979,7 +978,7 @@ public static partial class Operations
         if (wires.Count == 1)
         {
             var made = edit(wires[0], InnerVertices(wires[0], vertices));
-            return new Curve((Shape)made).MadeBy(ModelHistory.Of([made]), CreditRule.Carry, name);
+            return new Curve((Shape)made).MadeBy(ModelHistory.Of([made]), CreditRule.Carry, name, vertices);
         }
         // Each vertex goes to the piece it's a corner of (the wire edits find their corners by position, too); one on none
         // goes to the first, whose edit says it isn't on the wire
@@ -991,7 +990,7 @@ public static partial class Operations
             pieces[index < 0 ? 0 : index].Add(vertex);
         }
         var newWires = wires.Select((wire, i) => pieces[i].Count > 0 ? edit(wire, InnerVertices(wire, pieces[i])) : Kept(wire)).ToList();
-        return new Curve(newWires).MadeBy(ModelHistory.Of(newWires), CreditRule.Carry, name);
+        return new Curve(newWires).MadeBy(ModelHistory.Of(newWires), CreditRule.Carry, name, vertices);
     }
 
     // A face or wire an edit left as it was, noted as kept, so the edit's record names it among what it started from

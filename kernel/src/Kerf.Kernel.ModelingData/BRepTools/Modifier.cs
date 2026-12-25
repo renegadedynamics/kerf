@@ -226,6 +226,9 @@ internal sealed class Modifier
         return _map.GetValue(s);
     }
 
+    /// <summary>Whether <paramref name="s"/> is a sub-shape of the modified shape, or that shape (Kerf).</summary>
+    internal bool IsKnown(in Shape s) => _map.ContainsKey(s);
+
     private void Put(in Shape s)
     {
         if (!_map.ContainsKey(s))
