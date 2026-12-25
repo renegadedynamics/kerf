@@ -67,9 +67,9 @@ internal static class OffsetPlugs
         // The whole offset is built the careful way whatever was asked for: the quick one fails on rounds the wall is as thick as, and
         // can miss that a face moved in crosses one it doesn't meet
         OffsetOptions careful = options with { CheckResult = true, IntersectAllFaces = true, RemoveInternalEdges = true };
-        foreach ((Solid inner, Func<Shape, IEnumerable<Shape>> images) in Within(input, distance, careful, beside, cancellationToken))
+        foreach ((Solid inner, Func<Shape, IEnumerable<Shape>> images, Func<bool> right) in Within(input, openings, distance, careful, beside, cancellationToken))
         {
-            if (Through(input, openings, -distance, options, inner, images, rounded, cancellationToken) is { } made)
+            if (Through(input, openings, -distance, options, inner, images, rounded, cancellationToken) is { } made && right())
             {
                 return made;
             }
@@ -345,7 +345,7 @@ internal static class OffsetPlugs
     // The solid offset inwards whole. The two joins make the same of a solid with no concave edge, and each fails on rounds the
     // other builds, so either serves there. At a round's own radius its offset closes to a line, which neither builds: the solid
     // is then offset a little further, where the round is gone, and back again with sharp corners, which is the same
-    private static IEnumerable<(Solid Void, Func<Shape, IEnumerable<Shape>> Images)> Within(Shape input, double distance, OffsetOptions options, Dictionary<Shape, List<Face>> beside, CancellationToken cancellationToken)
+    private static IEnumerable<(Solid Void, Func<Shape, IEnumerable<Shape>> Images, Func<bool> Right)> Within(Shape input, IReadOnlyList<Face> openings, double distance, OffsetOptions options, Dictionary<Shape, List<Face>> beside, CancellationToken cancellationToken)
     {
         ShapeWithHistory<Shape>? Made(Shape of, double by, JoinKind join) =>
             of.Offset(by, options with { Join = join }, null, cancellationToken).TryGetValue(out ShapeWithHistory<Shape>? made)
@@ -354,6 +354,7 @@ internal static class OffsetPlugs
             Made(of, by, join) is { } made && made.Shape.AllSolids() is [var one] ? (one, OffsetOperations.Images(made.History)) : null;
 
         JoinKind[] joins = Concave(input, beside) ? [options.Join] : [options.Join, options.Join == JoinKind.Arc ? JoinKind.Intersection : JoinKind.Arc];
+        bool gone = false;
         foreach (JoinKind join in joins)
         {
             if (Made(input, distance, join) is { } made)
@@ -363,11 +364,14 @@ internal static class OffsetPlugs
                     // Several hollows, of which the smaller would be lost further in
                     yield break;
                 }
-                yield return (one, OffsetOperations.Images(made.History));
+                Func<Shape, IEnumerable<Shape>> images = OffsetOperations.Images(made.History);
+                gone |= openings.Any(o => !images(o).Any(x => one.AsShape().AllFaces().Any(f => f.IsSame(x))));
+                yield return (one, images, static () => true);
             }
         }
-        // Twice the work and more, and of no use but for such a round
-        if (!input.AllFaces().Any(f => OffsetLimits.Of(f, distance) is { } bend && (bend.Whole || !bend.Exact) && Math.Abs(bend.Radius + distance) <= -Near * distance))
+        // Twice the work and more, and of no use but for such a round, or where a hollow edge leaves one join, which can come out wrong
+        // beside a groove; nor there if nothing was left beneath an opening
+        if ((gone || joins.Length > 1) && !input.AllFaces().Any(f => OffsetLimits.Of(f, distance) is { } bend && (bend.Whole || !bend.Exact) && Math.Abs(bend.Radius + distance) <= -Near * distance))
         {
             yield break;
         }
@@ -375,16 +379,18 @@ internal static class OffsetPlugs
         {
             ((Solid Void, Func<Shape, IEnumerable<Shape>> Images) Deeper, (Solid Void, Func<Shape, IEnumerable<Shape>> Images) Back)? There(double further) =>
                 Moved(input, distance + further, join) is { } deeper && Moved(deeper.Void, -further, JoinKind.Intersection) is { } back ? (deeper, back) : null;
+            if (There(distance / 16) is not { } far)
+            {
+                continue;
+            }
             // A hollow too small to be there further in would be lost, and the wall too thick there: so it is done again from a
-            // sixteenth as far, which would keep it
-            if (There(distance / 16) is { } far && There(distance / 256) is { } near
+            // sixteenth as far, which would keep it. Only asked of a hollow that serves otherwise, as it is most of the work
+            yield return (far.Back.Void, of => far.Deeper.Images(of).SelectMany(far.Back.Images), () =>
+                There(distance / 256) is { } near
                 && far.Back.Void.AsShape().IntegrateVolume(Measured).TryGetValue(out double one) && near.Back.Void.AsShape().IntegrateVolume(Measured).TryGetValue(out double other)
                 && Math.Abs(one - other) <= 1e-5 * Math.Abs(one)
                 && OffsetVolumes.Check(input, distance, options.Join, far.Back.Void, "The offset") is null
-                && OffsetVolumes.CheckFaces(input, distance, options.Join, far.Back.Void, [], "The offset", cancellationToken) is null)
-            {
-                yield return (far.Back.Void, of => far.Deeper.Images(of).SelectMany(far.Back.Images));
-            }
+                && OffsetVolumes.CheckFaces(input, distance, options.Join, far.Back.Void, [], "The offset", cancellationToken) is null);
         }
     }
 
