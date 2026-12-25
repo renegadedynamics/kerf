@@ -33,6 +33,22 @@ internal static class KnownCauses
     public const string SearchCredit =
         "decision 2852's search credit (e188a8175): every distance search credited with the bound it proves, so the port settles a distance where native's search found none";
 
+    /// <summary>Lane EXT's nearer feet (branch fix/extps-far-feet): the point/surface extrema add the nearest point where native's end further.</summary>
+    public const string NearerFoot =
+        "lane EXT's nearer feet (fix/extps-far-feet): the point/surface extrema add the surface's nearest point where native's search ends further, so the port's distances that feed native's arguments changed";
+
+    /// <summary>Lane GCS's nearer pairs (branch fix/extcs-far-feet): the curve/surface extrema add the nearest pair where native's search ends further.</summary>
+    public const string NearerPair =
+        "lane GCS's nearer pairs (fix/extcs-far-feet): the curve/surface extrema add the nearest pair of the curve and the surface where native's search ends further";
+
+    /// <summary>Lane CFD's nearest points on a crease (branch fix/corner-face-distance).</summary>
+    public const string Creases =
+        "lane CFD's nearest points on a crease (fix/corner-face-distance): the searches look for the nearest point on a corner line inside a face, where native's search ends further";
+
+    /// <summary>Lane DVF's feet in narrow faces (branch fix/far-vertex-face-distance).</summary>
+    public const string NarrowFace =
+        "lane DVF's feet in narrow faces (fix/far-vertex-face-distance): an infinite plane is cut to a square 8e-7 across round the edge that crosses it, under the 1e-5 by which native's classifier takes a crossing for one at an edge's end, so native puts the crossing out of the plane and gives a distance where the two meet";
+
     /// <summary>Cause I: decision 2719.</summary>
     public const string DistancePairs =
         "decision 2719's distance pairs (d3cd51256): an edge's or face's nearest points searched by branch and bound, which finds a nearer pair or one where native's search failed";
@@ -44,4 +60,8 @@ internal static class KnownCauses
     /// <summary>Decision 2893 (the owner's decision 9).</summary>
     public const string StraightMitre =
         "decision 2893's straight mitre (fix/straight-mitre; the owner's decision 9 of 5 December 2026): a mitred offset carries each curved face on along its tangent past its edge, where native OCCT carried it on round its own curve, so the port's result differs from native's (build123d's Offset3D cup: the cone's wall carried on straight, the same cone, exact to 1.5e-15) and feeds its arguments";
+
+    /// <summary>Lane SPM's honest SameParameter (branch fix/same-parameter-honest).</summary>
+    public const string HonestSameParameter =
+        "lane SPM's honest SameParameter (fix/same-parameter-honest): an edge's tolerance from SameParameter covers its curve on a face's distance from its 3D curve measured on every knot span, where OCCT stated its 23 or 45 even samples, so some edges' and vertices' stated tolerances are higher (only those: with the stated figures put back the item replays as recorded)";
 }

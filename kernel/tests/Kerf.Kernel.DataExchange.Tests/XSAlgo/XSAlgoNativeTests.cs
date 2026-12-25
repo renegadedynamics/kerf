@@ -384,7 +384,19 @@ public class XSAlgoNativeTests(ITestOutputHelper output)
         Assert.True(aSections.Count >= 25, $"{aSections.Count} inputs recorded");
 
         var aPorted = new ConcurrentDictionary<int, List<string>>();
+        var aRestatedPorted = new ConcurrentDictionary<int, List<string>>();
+        Parallel.For(0, aSections.Count, i => aPorted[i] = Records(i));
+        // Decision 3627: the inputs whose records differ, made again with the healing's SameParameter stated as OCCT states it
         Parallel.For(0, aSections.Count, i =>
+        {
+            if (!aPorted[i].SequenceEqual(aSections[i].Lines, StringComparer.Ordinal))
+            {
+                using IDisposable aNativeStatement = global::Kerf.Engine.Healing.Fixes.NativeSameParameterStatement.Scope();
+                aRestatedPorted[i] = Records(i);
+            }
+        });
+
+        List<string> Records(int i)
         {
             string aPath = Path.Combine(aDir, aSections[i].Name);
             Assert.True(BrepTools.Read(out Shape aShape, aPath), aPath);
@@ -403,10 +415,10 @@ public class XSAlgoNativeTests(ITestOutputHelper output)
                 PCurves(aPath, aStatics),
             };
             Assert.Equal(aBefore, BRepHash(aShape)); // the input unchanged
-            aPorted[i] = aRecords;
-        });
+            return aRecords;
+        }
 
-        int aRecordsCount = 0, anIdentical = 0, anAttributed = 0;
+        int aRecordsCount = 0, anIdentical = 0, anAttributed = 0, aRestated = 0;
         var aDifferences = new List<string>();
         for (int i = 0; i < aSections.Count; i++)
         {
@@ -424,6 +436,10 @@ public class XSAlgoNativeTests(ITestOutputHelper output)
                 {
                     anAttributed++;
                 }
+                else if (aRestatedPorted.TryGetValue(i, out List<string>? aRestatedPort) && aRestatedPort[j] == aNat)
+                {
+                    aRestated++;
+                }
                 else
                 {
                     aDifferences.Add($"{aSections[i].Name}\n  native {aNat}\n  port   {aPort[j]}");
@@ -431,12 +447,19 @@ public class XSAlgoNativeTests(ITestOutputHelper output)
             }
         }
         output.WriteLine($"{aSections.Count} inputs, {aRecordsCount} records: {anIdentical} identical, {anAttributed} attributed, "
-                         + $"{aDifferences.Count} different");
+                         + $"{aRestated} native's with OCCT's statement of SameParameter, {aDifferences.Count} different");
         foreach (string aDifference in aDifferences)
         {
             output.WriteLine(aDifference);
         }
         Assert.Empty(aDifferences);
         Assert.Equal(s_attributed.Count, anAttributed);
+        // Decision 3627: the healing states the curves it keeps by their measure on every knot span, so the records of
+        // the processing and of CheckPCurve that carry tolerances or curves the healing chose by them differ; each is
+        // native's with OCCT's statement
+        Assert.Equal(RestatedRecords, aRestated);
     }
+
+    // The records that are native's only with OCCT's statement of SameParameter (decision 3627)
+    private const int RestatedRecords = 12;
 }

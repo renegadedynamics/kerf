@@ -102,7 +102,15 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
   axes). A Ø5.6 pin in a Ø6 hole: 0.2, allowance 2e-7. An M8 bolt in its tapped hole, built as Swarf builds them with
   allowances of 0.2 on each diameter: 0.0998717, allowance 2e-7; with a lead-in and a chamfered tip the allowance is the
   distance the section edges keep from the flanks they lie on, proved (up to about 5e-6).
-- A vertex of one shape inside a solid makes the distance 0, `IsInside` true, and the vertex the solution. OCCT
+- A vertex of one shape inside a solid makes the distance 0, `IsInside` true, and the vertex the solution. The solid is the
+  other shape itself or any one it holds, at any depth of a compound or in a composite solid, each looked in by itself, so
+  against a part of Kerf.Modeling (a compound) the answer is its solid's (decision 3471). OCCT looks inside only a shape
+  that is itself a solid, and in a composite solid finds only some of its solids' insides. A cavity is outside its solid;
+  faces and shells that no solid holds have no inside. Nor has a solid held that bounds no finite region (turned inside out,
+  its shell not closed, a half-space): it is only its faces, so one faulty solid doesn't put all that is round it inside,
+  though given by itself it holds what is outside it. A solid held whose faces lie edge to edge but share no edges isn't
+  closed: sew it. Only vertices
+  are looked for: an edge or a face that runs into a solid with no vertex inside is 0 by the crossing, `IsInside` false. OCCT
   classifies the vertices with a tolerance of 0.001, so one up to that far inside was given its distance to the
   boundary, up to 0.00099; a vertex within 0.001 of the boundary is now classified again at the model's tolerance
   (1e-7, or an edge's or vertex's own where the point is within it), and inside by more is inside (decision 2792).
@@ -214,10 +222,20 @@ T of the face as trimmed, its edges included. Left unset, T is the caller's defa
   to a point or lies along the curve within about T, or the curve runs beside one of the face's edges within that edge's
   own larger tolerance (named). A side is never read from a part of the surface not shown to be one sheet (the tip of a
   fold, or a part lying over itself): the call fails `-undecided` there, as it does, natural face or trimmed, where the
-  curve passes between two sheets within about 2T of each other. **A known limit:** a surface that winds round an axis
-  within a few T of the curve (a feature about 1T to 3.5T across, such as a ramp of that radius with its turns within
-  about 2T) can give a wrong answer, and is not refused: one crossing reported as a `Touch`, or two as one `Crossing`,
-  with no flag. See decision 3230 for the detail; the fix is planned for 0.13.0. A
+  curve passes between two sheets within about 2T of each other. A surface that winds round an axis within a few T of
+  the curve (a feature about 1T to 3.5T across, such as a ramp of that radius with its turns within about 2T) is
+  answered where the surface near each part of the curve can be shown one sheet over a plane, and refused
+  (`measurement.intersection-unsettled` or `-undecided`) where it can't: a curve crossing two turns within T of each
+  other is refused (decision 3583). An offset's surface near a pole is refused the same way. Nor is a side read across a
+  part of the curve whose near surface reaches a natural (untrimmed) edge of the face, neither a seam nor a pole, unless
+  the surface there is shown to lie on the inner side of every tangent of that edge: a natural edge that turns back on
+  itself within about T (a notch, a re-entrant corner at a knot or at a pole, an inward bulge) could let the side jump
+  with no surface between. Only straight edges pass in practice (a curved one's control points overshoot its tangents),
+  so a crossing within about T of a curved natural edge is answered only where the walk's pieces come away from the
+  edge. Where it isn't shown, that part is halved on, else refused (`-unsettled` or `-undecided`); an offset surface's
+  natural edge is always treated so (decision 3528). **A known limit:** a notch is covered only where it is in a
+  natural edge; where the near surface's region in parameters ends inside the face, that the surface goes on past it is
+  decision 3583's argument, not checked, and a surface that folds away within about T just past it is not ruled out. A
   `Crossing` away from the face's bounding edges and vertices is never `NearTolerance`, and its distance is no more than
   its located crossing's reach. A curve lying along the surface is a `Stretch` where its run is longer than `StretchLength`; a shorter one,
   or one whose walk runs out of its budget, is a `Touch` with `MayBeTwoCrossings` and the warning.

@@ -85,16 +85,28 @@ public class StiffArcLengthTests
         var edges = RationalLoft().Edges().ToList();
         var stiff = edges.Where(e => e.Length > 1e5).ToList();
         Assert.Equal(2, stiff.Count);
-        var clock = Stopwatch.StartNew();
-        foreach (var e in edges)
+        // A cost guard, its bound stretched by the machine's load now (LoadFactor), so the suites side by side don't fail it
+        TimeSpan bound = LoadFactor.Stretched(TimeSpan.FromSeconds(0.5));
+        for (int i = 0; i < edges.Count; i++)
         {
+            var e = edges[i];
             for (int k = 0; k <= 16; k++)
             {
                 double t = k / 16.0;
-                var start = clock.Elapsed;
+                var clock = Stopwatch.StartNew();
                 var p = e.PositionAt(t);
+                var took = clock.Elapsed;
+                // One pause of the machine's (a collection, a thread not scheduled) can take longer than the bound: a call
+                // over it is timed again on a curve made afresh, which remembers nothing, and the least of three counts
+                for (int again = 0; again < 2 && took >= bound; again++)
+                {
+                    var fresh = RationalLoft().Edges().ToList()[i];
+                    clock.Restart();
+                    fresh.PositionAt(t);
+                    took = clock.Elapsed < took ? clock.Elapsed : took;
+                }
                 // No single call near the second Swarf allows (it took up to 0.9 s, now about 15 ms)
-                Assert.True((clock.Elapsed - start).TotalSeconds < 0.5, $"PositionAt({t}) took {(clock.Elapsed - start).TotalSeconds:F2} s");
+                Assert.True(took < bound, $"PositionAt({t}) took {took.TotalSeconds:F2} s against {bound.TotalSeconds:F2} s");
                 var truth = Truth(e, t, out double length);
                 // Within the length's precision (one part in 1e9) of the true point; it is about 1e-11 of the length
                 Assert.True(p.DistanceTo(truth) <= 1e-9 * length, $"t {t}: {p} against {truth}, {p.DistanceTo(truth) / length:E2} of {length}");

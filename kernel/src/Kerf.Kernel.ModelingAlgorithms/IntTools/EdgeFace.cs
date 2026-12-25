@@ -458,6 +458,13 @@ internal class EdgeFace
                     iLower = 1;
                     for (int i = 1; i <= nbExt; i++)
                     {
+                        // Kerf (decision 3495): the part is a touch already; the extrema only pick its vertex's parameter,
+                        // any point of the part would do, so OCCT's extrema alone are read, not the nearer pair the
+                        // sampled search adds (which, put on a vertex already there, lost half an edge of OCC30092's section)
+                        if (extrema.IsAdded(i))
+                        {
+                            continue;
+                        }
                         dist2 = extrema.SquareDistance(i);
                         if (dist2 < minDist2)
                         {

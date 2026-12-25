@@ -267,6 +267,10 @@ public sealed class Selector : IEquatable<Selector>
         private protected static string Named(string name, double value, double byDefault) =>
             value.Equals(byDefault) ? "" : $", {name}: {Name(value)}";
 
+        // A tolerance given, or nothing for the default the rule in force applies (decision 3706)
+        private protected static string Named(string name, double? value) =>
+            value is { } given ? $", {name}: {Name(given)}" : "";
+
         private protected static string Named(string name, int value, int byDefault) =>
             value == byDefault ? "" : $", {name}: {value.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
 
@@ -363,14 +367,14 @@ public sealed class Selector : IEquatable<Selector>
     /// written before 0.11, with no <c>planarTolerance</c>, reads as the default; its tolerance, a number of degrees, is
     /// the same angle, but an edge is now judged by it (see <c>ShapeSelection.ParallelTo(Frame3D, Angle?, double)</c>).
     /// </summary>
-    public sealed record ParallelToPlane(Frame3D Frame, Angle Tolerance, double PlanarTolerance = Constants.Tolerance) : Stage
+    public sealed record ParallelToPlane(Frame3D Frame, Angle Tolerance, double? PlanarTolerance = null) : Stage
     {
         /// <summary>The plane: the frame given, at its origin with its normal, its X direction the kernel's for that normal
         /// (<c>Frame3D.At(origin, zDirection: normal)</c>), so that its text reads back to it exactly; a preset is kept as
         /// it is (decision 3061). Only the normal counts in the selection.</summary>
         public Frame3D Frame { get; } = Normal(Frame);
 
-        /// <summary>Within the default tolerances, 1e-5° and 1e-6 (<see cref="Constants.Tolerance"/>).</summary>
+        /// <summary>Within the default tolerances, 1e-5° and the query rule's distance (<see cref="ModelingTolerances.Query"/>).</summary>
         public ParallelToPlane(Frame3D frame) : this(frame, AngleTolerance)
         {
         }
@@ -379,18 +383,18 @@ public sealed class Selector : IEquatable<Selector>
 
         /// <inheritdoc/>
         public override string ToString() =>
-            $"ParallelTo({Name(Frame)}{Named("tolerance", Tolerance, AngleTolerance)}{Named("planarTolerance", PlanarTolerance, Constants.Tolerance)})";
+            $"ParallelTo({Name(Frame)}{Named("tolerance", Tolerance, AngleTolerance)}{Named("planarTolerance", PlanarTolerance)})";
     }
 
     /// <summary>The shapes <see cref="ParallelToPlane"/> leaves out: <c>NotParallelTo(Frame3D.XY)</c>.</summary>
-    public sealed record NotParallelToPlane(Frame3D Frame, Angle Tolerance, double PlanarTolerance = Constants.Tolerance) : Stage
+    public sealed record NotParallelToPlane(Frame3D Frame, Angle Tolerance, double? PlanarTolerance = null) : Stage
     {
         /// <summary>The plane: the frame given, at its origin with its normal, its X direction the kernel's for that normal
         /// (<c>Frame3D.At(origin, zDirection: normal)</c>), so that its text reads back to it exactly; a preset is kept as
         /// it is (decision 3061). Only the normal counts in the selection.</summary>
         public Frame3D Frame { get; } = Normal(Frame);
 
-        /// <summary>Within the default tolerances, 1e-5° and 1e-6 (<see cref="Constants.Tolerance"/>).</summary>
+        /// <summary>Within the default tolerances, 1e-5° and the query rule's distance (<see cref="ModelingTolerances.Query"/>).</summary>
         public NotParallelToPlane(Frame3D frame) : this(frame, AngleTolerance)
         {
         }
@@ -399,7 +403,7 @@ public sealed class Selector : IEquatable<Selector>
 
         /// <inheritdoc/>
         public override string ToString() =>
-            $"NotParallelTo({Name(Frame)}{Named("tolerance", Tolerance, AngleTolerance)}{Named("planarTolerance", PlanarTolerance, Constants.Tolerance)})";
+            $"NotParallelTo({Name(Frame)}{Named("tolerance", Tolerance, AngleTolerance)}{Named("planarTolerance", PlanarTolerance)})";
     }
 
     /// <summary>
@@ -418,21 +422,21 @@ public sealed class Selector : IEquatable<Selector>
     /// The shapes whose measure is within <paramref name="Tolerance"/> of a value: <c>WithValue(ShapeKey.Radius, 2)</c>. A
     /// shape without the measure (the radius of a planar face) doesn't match.
     /// </summary>
-    public sealed record WithValue(ShapeKey Key, double Value, double Tolerance = Constants.Tolerance) : Stage
+    public sealed record WithValue(ShapeKey Key, double Value, double? Tolerance = null) : Stage
     {
         internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.WithValue(Key, Value, Tolerance);
 
         /// <inheritdoc/>
-        public override string ToString() => $"WithValue(ShapeKey.{Key}, {Name(Value)}{Named("tolerance", Tolerance, Constants.Tolerance)})";
+        public override string ToString() => $"WithValue(ShapeKey.{Key}, {Name(Value)}{Named("tolerance", Tolerance)})";
     }
 
     /// <summary>The shapes <see cref="WithValue"/> leaves out, those without the measure among them: <c>WithoutValue(ShapeKey.Radius, 2)</c>.</summary>
-    public sealed record WithoutValue(ShapeKey Key, double Value, double Tolerance = Constants.Tolerance) : Stage
+    public sealed record WithoutValue(ShapeKey Key, double Value, double? Tolerance = null) : Stage
     {
         internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.WithoutValue(Key, Value, Tolerance);
 
         /// <inheritdoc/>
-        public override string ToString() => $"WithoutValue(ShapeKey.{Key}, {Name(Value)}{Named("tolerance", Tolerance, Constants.Tolerance)})";
+        public override string ToString() => $"WithoutValue(ShapeKey.{Key}, {Name(Value)}{Named("tolerance", Tolerance)})";
     }
 
     // ---- Tags ----

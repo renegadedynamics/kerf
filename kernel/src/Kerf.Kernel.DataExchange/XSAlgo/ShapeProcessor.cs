@@ -447,8 +447,13 @@ internal class ShapeProcessor
         bool sameRangeFlag = Tool.SameRange(tmpEdge);
         bool sameParameterFlag = Tool.SameParameter(tmpEdge);
 
+        // Kerf (decision 3627): FixSameParameter leaves an edge not SameParameter, at the tolerance it had, only where its
+        // curve strays from the 3D curve past ten times the edge's size and 1 (OCCT's always flags it): that curve is not
+        // nice whatever the tolerance says, so the projection is tried, and taken where it is SameParameter
+        bool isStray = !sameParameterFlag;
+
         // if result is not nice, try to call projection and take the best
-        if (tolerance > Math.Min(1.0, 2.0 * precision) || !sameRangeFlag)
+        if (tolerance > Math.Min(1.0, 2.0 * precision) || !sameRangeFlag || isStray)
         {
             // pdn trying to recompute pcurve
             Edge edgePr = MakeEdgeOnCurve(edge);
@@ -456,12 +461,15 @@ internal class ShapeProcessor
             edgeFixer.FixSameParameter(edgePr);
             double tolerancePr = Tool.Tolerance(edgePr);
             // pdn choose the best pcurve
-            if (tolerancePr < tolerance || !sameRangeFlag)
+            if (TakesProjection(tolerance, sameRangeFlag, isStray, tolerancePr, Tool.SameParameter(edgePr)))
             {
                 sameRangeFlag = Tool.SameRange(edgePr);
                 sameParameterFlag = Tool.SameParameter(edgePr);
                 tolerance = tolerancePr;
-                tmpEdge = edgePr;
+                // Kerf (decision 3639): from here the curve read off tmpEdge is the edge's own use's, as on the edge
+                // made above; the projection holds the Forward use's first
+                tmpEdge = isSeam && edge.Orientation == Reversed && !global::Kerf.Engine.Healing.Analysis.NativeHealingAtPoles.IsNative
+                    ? ShapeCasts.Edge(edgePr.Reversed()) : edgePr;
             }
         }
 
@@ -500,6 +508,18 @@ internal class ShapeProcessor
 
         return true;
     }
+
+    /// <summary>
+    /// CheckPCurve's choice between the curve on the face as given (its edge's <paramref name="tolerance"/> after
+    /// FixSameParameter, <paramref name="sameRange"/>, <paramref name="isStray"/>: left not SameParameter) and the 3D
+    /// curve's projection (<paramref name="tolerancePr"/>, <paramref name="isSameParameterPr"/>): OCCT's, the projection
+    /// where its tolerance is smaller or the original isn't SameRange. Kerf (decision 3627): an edge FixSameParameter left
+    /// not SameParameter keeps the tolerance it had (MakeEdge's, about 1e-7), no figure for its curve, so a projection left
+    /// so counts as past any tolerance and never replaces an original merely loose (review of SFX); a stray original is
+    /// replaced by a projection that is SameParameter at whatever tolerance.
+    /// </summary>
+    internal static bool TakesProjection(double tolerance, bool sameRange, bool isStray, double tolerancePr, bool isSameParameterPr)
+        => (isSameParameterPr && (tolerancePr < tolerance || isStray)) || !sameRange;
 
     /// <summary>
     /// Reads the parameter map and the operation flags from the resource file named by the static

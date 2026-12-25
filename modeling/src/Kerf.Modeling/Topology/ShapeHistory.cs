@@ -179,6 +179,13 @@ public sealed class ModelHistory
     /// </summary>
     internal bool AnswersFor(IEnumerable<Shape> inputs)
     {
+        // Usually it starts from the inputs themselves, which are among what is known below, so their sub-shapes needn't be
+        // gathered (lane PRF, decision 3560)
+        var inputList = inputs as IReadOnlyList<Shape> ?? [.. inputs];
+        if (ExistingInputs.Count + AddedInputs.Count > 0
+            && ExistingInputs.Concat(AddedInputs).All(s => inputList.Any(i => !i.IsDefault && i.IsSame(s))))
+            return true;
+        inputs = inputList;
         var known = new HashSet<Shape>(ShapeComparer.Same);
         foreach (var input in inputs)
         {
@@ -198,12 +205,12 @@ public sealed class ModelHistory
     /// neither still in <paramref name="result"/>, rebuilt or generated into something that is, nor removed. A record that
     /// leaves some unsaid would have them taken for gone and their rebuilt selves for new.
     /// </summary>
-    internal List<Shape> Unaccounted(IEnumerable<Shape> inputs, Shape result)
+    internal List<Shape> Unaccounted(IEnumerable<Shape> inputs, Shape result, TrackedMemo? memo = null)
     {
-        var started = new HashSet<Shape>(TrackedSubshapes(ExistingInputs.Concat(AddedInputs)), ShapeComparer.Same);
-        var present = new HashSet<Shape>(TrackedSubshapes([result]), ShapeComparer.Same);
+        var started = new HashSet<Shape>(TrackedSubshapes(ExistingInputs.Concat(AddedInputs), memo), ShapeComparer.Same);
+        var present = new HashSet<Shape>(TrackedSubshapes([result], memo), ShapeComparer.Same);
         var unsaid = new List<Shape>();
-        foreach (var sub in TrackedSubshapes(inputs))
+        foreach (var sub in TrackedSubshapes(inputs, memo))
         {
             // A solid is what holds the rest: the kernel's records name what became of its faces, edges and vertices,
             // seldom of the solid itself, and its fate says nothing of who made them
@@ -522,21 +529,76 @@ public sealed class ModelHistory
     /// <summary>The record indexed from the result's side for the given inputs.</summary>
     public ShapeTrace TraceOf(IEnumerable<Shape> inputs) => new(this, inputs);
 
-    /// <summary>Every distinct vertex, edge, face and solid of the given shapes.</summary>
-    internal static Shape[] TrackedSubshapes(IEnumerable<Shape> shapes)
+    /// <summary>
+    /// Every distinct vertex, edge, face and solid of the given shapes, each shape's own read from <paramref name="memo"/>
+    /// where one is given (lane PRF3, decision 3566). With one shape the array may be the memo's, shared with the step's
+    /// other readers, so it is read, never written.
+    /// </summary>
+    internal static Shape[] TrackedSubshapes(IEnumerable<Shape> shapes, TrackedMemo? memo = null)
     {
+        // One shape, as most calls ask (a result, an input): each kind's distinct sub-shapes in turn, already distinct by
+        // IsSame, and none the same as one of another kind, so the set below would keep them all, in this order (lane PRF,
+        // decision 3560)
+        if (shapes is IReadOnlyList<Shape> { Count: 1 } single)
+            return single[0].IsDefault ? [] : memo is not null ? memo.Of(single[0]) : TrackedSubshapesOf(single[0]);
         var seen = new HashSet<Shape>(ShapeComparer.Same);
         var found = new List<Shape>();
         foreach (var shape in shapes)
         {
             if (shape.IsDefault)
                 continue;
+            // A shape's own, in the same order as the kinds one at a time below: its vertices, edges, faces, then solids
+            if (memo is not null)
+            {
+                foreach (var sub in memo.Of(shape))
+                    if (seen.Add(sub))
+                        found.Add(sub);
+                continue;
+            }
             foreach (var type in TrackedTypes)
                 foreach (var sub in TopoUtil.Unique(shape, type))
                     if (seen.Add(sub))
                         found.Add(sub);
         }
         return [.. found];
+    }
+
+    // The vertices, edges, faces and solids of one shape, each kind in the order exploration first reaches them, as
+    // TrackedTypes orders the kinds
+    private static Shape[] TrackedSubshapesOf(Shape shape)
+    {
+        var (vertices, edges, faces, solids) = (shape.AllVertices(), shape.AllEdges(), shape.AllFaces(), shape.AllSolids());
+        var all = new Shape[vertices.Length + edges.Length + faces.Length + solids.Length];
+        int n = 0;
+        foreach (var vertex in vertices)
+            all[n++] = vertex.AsShape();
+        foreach (var edge in edges)
+            all[n++] = edge.AsShape();
+        foreach (var face in faces)
+            all[n++] = face.AsShape();
+        foreach (var solid in solids)
+            all[n++] = solid.AsShape();
+        return all;
+    }
+
+    /// <summary>
+    /// Each shape's tracked sub-shapes (<see cref="TrackedSubshapesOf"/>), worked out once for one step's lineage and read
+    /// again by its other questions (lane PRF3, decision 3566). A cut's lineage asked the target's five times and the result's
+    /// twice, each a fresh exploration of the same shape giving the same sub-shapes in the same order. Keyed by the shape
+    /// itself (same TShape, placement and orientation: <see cref="Shape.Equals(Shape)"/>), as sub-shapes are explored through
+    /// both. Made by the step's lineage and dropped with it, on its thread: nothing kept after, nothing shared.
+    /// </summary>
+    internal sealed class TrackedMemo
+    {
+        private readonly Dictionary<Shape, Shape[]> _of = new(EqualityComparer<Shape>.Default);
+
+        /// <summary>The shape's tracked sub-shapes: an array shared with the step's other readers, read, never written.</summary>
+        public Shape[] Of(Shape shape)
+        {
+            if (!_of.TryGetValue(shape, out var subs))
+                _of[shape] = subs = TrackedSubshapesOf(shape);
+            return subs;
+        }
     }
 
     /// <summary>What an algorithm says about one sub-shape, or nothing if it won't say.</summary>

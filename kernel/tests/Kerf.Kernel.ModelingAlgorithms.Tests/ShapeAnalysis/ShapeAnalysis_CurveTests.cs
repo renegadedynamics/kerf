@@ -247,6 +247,26 @@ public class ShapeAnalysis_CurveTests
         Assert.Equal(0, SAC.SelectForwardSeam(aCircle, aL2));
     }
 
+    // Kerf (decision 3639)
+    [Fact]
+    public void ForwardOfSeam_is_the_curve_with_the_other_on_its_left()
+    {
+        LineCurve2D Line(double u, double v, double du, double dv) => new(new Point2D(u, v), new Direction2D(du, dv));
+        // up and down in V, along and against U
+        Assert.Equal(2, CurveAnalysis.ForwardOfSeam(Line(0, 0, 0, 1), Line(6, 0, 0, 1)));
+        Assert.Equal(1, CurveAnalysis.ForwardOfSeam(Line(6, 0, 0, 1), Line(0, 0, 0, 1)));
+        Assert.Equal(1, CurveAnalysis.ForwardOfSeam(Line(0, 0, 0, -1), Line(6, 0, 0, -1)));
+        Assert.Equal(1, CurveAnalysis.ForwardOfSeam(Line(0, 0, 1, 0), Line(0, 1, 1, 0)));
+        Assert.Equal(2, CurveAnalysis.ForwardOfSeam(Line(0, 0, -1, 0), Line(0, 1, -1, 0)));
+        // rounding in the direction, which SelectForwardSeam takes for a seam in U; origins at different heights
+        Assert.Equal(1, CurveAnalysis.ForwardOfSeam(Line(6, 0, 1e-17, 1), Line(0, 0, 1e-17, 1)));
+        Assert.Equal(1, CurveAnalysis.ForwardOfSeam(Line(6, -40, 0, 1), Line(0, 9, 0, 1)));
+        // a bounded curve, alone or with a line; one curve along the other
+        Assert.Equal(2, CurveAnalysis.ForwardOfSeam(new TrimmedCurve2D(Line(0, 0, 0, 1), 1, 2), new TrimmedCurve2D(Line(6, 0, 0, 1), 1, 2)));
+        Assert.Equal(1, CurveAnalysis.ForwardOfSeam(Line(6, 0, 0, 1), new TrimmedCurve2D(Line(0, 0, 0, 1), 1, 2)));
+        Assert.Equal(0, CurveAnalysis.ForwardOfSeam(Line(6, 0, 0, 1), Line(6, 3, 0, 1)));
+    }
+
     [Fact]
     public void IsPlanar_on_points_and_curves()
     {

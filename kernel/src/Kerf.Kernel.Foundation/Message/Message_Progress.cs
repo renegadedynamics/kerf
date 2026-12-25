@@ -47,7 +47,8 @@ internal sealed class ProgressIndicator
         }
     }
 
-    public bool UserBreak() => _token.IsCancellationRequested;
+    // A limit set by Cancellation.Within in force here stops the work too, though it was given a token of its own
+    public bool UserBreak() => _token.IsCancellationRequested || Cancellation.LimitReached();
 
     internal void Increment(double step)
     {

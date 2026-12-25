@@ -102,7 +102,8 @@ public class OffsetInputsUnchangedTests
     public void OCC5805s_thick_solid_enlarges_the_offset_surface_in_the_overlay_only()
     {
         // bugs/modalg_2/bug5805_3: OCCT enlarges the offset surface of the caller's face in place, and the lateral
-        // edges are extended to it (decision 1101); in the working overlay the caller's face keeps its surface
+        // edges are extended to it (decision 1101); in the working overlay the caller's face keeps its surface, whether
+        // the run succeeds or, as here, is refused
         string path = Path.Combine(Metadata("OcctTestDataDir"), "brep", "OCC5805.brep");
         Assert.True(BrepTools.Read(out Shape shape, path), path);
         shape.TShape()!.FreezeGraph();
@@ -115,12 +116,12 @@ public class OffsetInputsUnchangedTests
         thick.MakeThickSolidByJoin(shape, closing, -1.0, 1.0e-7);
         snapshot.AssertUnchanged(shape);
         Assert.Equal(surfaces, faces.Select(f => Tool.Surface(ShapeCasts.Face(f))).ToList());
-        Assert.True(thick.IsDone);
-        Shape result = thick.Shape();
-        Assert.True(BRepOffset_MakeOffsetTests.AllFrozen(result));
-        Assert.Equal(7, SubShapes(result, ShapeKind.Face).Count);
-        Assert.Single(SubShapes(result, ShapeKind.Shell));
-        Assert.Equal(1185.03, LocOpeTests.Area(result), 1);
+        // Native's result, seven faces of 1185.03 (OCCT's script checks it), was the part itself: its own seven faces, area
+        // and volume. That is refused now (decision 3551); no pipes were built, so it isn't tried again
+        Assert.Equal(7, faces.Count);
+        Assert.Equal(1185.03, LocOpeTests.Area(shape), 1);
+        Assert.False(thick.IsDone);
+        Assert.True(thick.MakeOffset().GaveItsInput);
     }
 
     [Fact]

@@ -277,12 +277,19 @@ public class BRepOffset_MakeOffset_Test
         MakeThickSolid? aThickMaker = Thick(aLoftShape, -2.0);
 
         // Done by OCCT's account but broken, OCCT's own fault and not this branch's: inwards every edge of the loft is convex,
-        // so the offsets overlap there and nothing is carried on straight; the result is 4 faces, of no volume (-2.4e-4 for a
-        // loft of 630069), and not valid, the same with integration's engine, without the straight mitre.
-        // Pinned as it is, so a fix shows
+        // so the offsets overlap there and nothing is carried on straight. Until kernel decision 3633 the result was 4
+        // faces of no volume (-2.4e-4 for a loft of 630069); now an edge whose curve on a face SameParameter kept is stated
+        // at its distance measured on every knot span rather than at 23 samples, the offset goes another way and gives 7
+        // faces of 549851.2, still not valid. Pinned as it is, so a fix shows
         Assert.Equal("done", Outcome(aThickMaker));
         Assert.False(new Analyzer(aThickMaker!.Shape()).IsValid(), "the inward thick loft is now valid: check its volume and pin it");
-        Assert.True(Math.Abs(MassPropertiesBuilder.VolumeProperties(aThickMaker.Shape()).Mass()) < 1.0);
+        int aFaces = 0;
+        for (var anExp = new Explorer(aThickMaker.Shape(), ShapeKind.Face); anExp.More(); anExp.Next())
+        {
+            aFaces++;
+        }
+        Assert.Equal(7, aFaces);
+        Assert.Equal(549851.2252, MassPropertiesBuilder.VolumeProperties(aThickMaker.Shape()).Mass(), 1e-3);
     }
 
     [Fact]

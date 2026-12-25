@@ -4,10 +4,10 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Geometry;
+using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Numerics;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Geometry;
-using static Kerf.Geometry.Continuity;
 
 namespace Kerf.Engine.Measurement;
 
@@ -40,6 +40,9 @@ internal class Cinert : Properties
     /// <summary>Computes the global properties of <paramref name="c"/>.</summary>
     public void Perform(EdgeCurveAdaptor c)
     {
+        // Kerf (decision 3685, fix-up 1): a curve on a surface alone isn't evaluated from a narrow span's start; where its 2D
+        // spline has one that matters, its length is refused
+        NarrowSpan.RefuseOnSurfaceAlone(c);
         double ix, iy, iz, ixx, iyy, izz, ixy, ixz, iyz;
         _dim = ix = iy = iz = ixx = iyy = izz = ixy = ixz = iyz = 0.0;
 
@@ -75,11 +78,13 @@ internal class Cinert : Properties
         }
         else
         {
-            nbIntervals = EdgeTool.NbIntervals(c, CN);
+            // Kerf (decision 3510): every knot, not the intervals of CN, one for a whole spline smooth at its knots: a wire
+            // whole and the same wire cut had their centres apart, and a loft matched its sections from them
+            nbIntervals = EdgeTool.NbIntervals(c, KnotSpans.EveryKnot);
             ti = new NCollection_Array1<double>(1, nbIntervals + 1);
             if (nbIntervals > 1)
             {
-                EdgeTool.Intervals(c, ti, CN);
+                EdgeTool.Intervals(c, ti, KnotSpans.EveryKnot);
             }
             else
             {
@@ -119,16 +124,29 @@ internal class Cinert : Properties
 
             // Calcul des integrales aux points de gauss :
             // OCCT stops at one span of a few points: 1.5% out on the length of an ellipse of ten to one
-            int pieces = constantSpeed || !_settled ? 1 : PiecesForLength(c, lower, upper, order, gaussP, gaussW);
-            double piece = (upper - lower) / pieces;
+            // Kerf (decision 3685): a knot span too few ulps wide to integrate over at the curve's parameter is evaluated from
+            // the span's start, its Gauss points at their offsets in it
+            NarrowSpan? narrow = NarrowSpan.Of(c, lower, upper);
+            int pieces = constantSpeed || !_settled ? 1
+                : narrow is not null ? PiecesForLength(narrow, order, gaussP, gaussW)
+                : PiecesForLength(c, lower, upper, order, gaussP, gaussW);
+            double piece = (narrow?.Width ?? (upper - lower)) / pieces;
             ur = 0.5 * piece;
 
             for (int j = 0; j < pieces; j++)
             for (i = 1; i <= order; i++)
             {
-                um = pieces == 1 ? 0.5 * (upper + lower) : lower + (j + 0.5) * piece;
-                u = um + ur * gaussP[i];
-                EdgeTool.D1(c, u, out p, out v1);
+                if (narrow is not null)
+                {
+                    narrow.D1(((j + 0.5) * piece) + (ur * gaussP[i]), out p, out v1);
+                }
+                else
+                {
+                    um = pieces == 1 ? 0.5 * (upper + lower) : lower + (j + 0.5) * piece;
+                    u = um + ur * gaussP[i];
+                    EdgeTool.D1(c, u, out p, out v1);
+                }
+
                 ds = v1.Magnitude;
                 p.Coord(out x, out y, out z);
                 x -= xloc;
@@ -195,6 +213,25 @@ internal class Cinert : Properties
         for (int pieces = 2; pieces <= mostPieces; pieces *= 2)
         {
             double finer = LengthOver(c, lower, upper, pieces, order, gaussP, gaussW);
+            if (Math.Abs(finer - length) <= 1e-9 * Math.Abs(finer))
+            {
+                return pieces / 2;
+            }
+
+            length = finer;
+        }
+
+        return mostPieces;
+    }
+
+    // As above, on a narrow span evaluated from its start (decision 3685)
+    private static int PiecesForLength(NarrowSpan narrow, int order, math_Vector gaussP, math_Vector gaussW)
+    {
+        const int mostPieces = 1 << 12;
+        double length = narrow.Over(1, order, gaussP, gaussW);
+        for (int pieces = 2; pieces <= mostPieces; pieces *= 2)
+        {
+            double finer = narrow.Over(pieces, order, gaussP, gaussW);
             if (Math.Abs(finer - length) <= 1e-9 * Math.Abs(finer))
             {
                 return pieces / 2;

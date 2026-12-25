@@ -180,4 +180,29 @@ public class XSAlgoTests
         var anEdge2 = ShapeCasts.Edge(new Explorer(aFace2, ShapeKind.Edge).Current());
         EngineAssert.ThrowsAny<FailureException>(() => aContainer.CheckPCurve(anEdge2, aFace2, 1e-3, false, aStatics));
     }
+
+    // Review of SFX (finding 2, decision 3629): CheckPCurve's choice between the curve as given and the projection. An
+    // edge FixSameParameter left not SameParameter (its curve straying past the bound) keeps MakeEdge's tolerance, about
+    // 1e-7, no figure for its curve: a projection left so never replaces an original that is merely loose (0.05 here),
+    // however small its tolerance reads; an original left so is replaced by a projection SameParameter at any
+    // tolerance, and by none left so too. The rest is OCCT's: the smaller tolerance, or the projection where the original
+    // isn't SameRange
+    [Theory]
+    // original loose (0.05), projection stray (reads 1e-7): kept
+    [InlineData(0.05, true, false, 1e-7, false, false)]
+    // original loose, projection SameParameter and closer: taken (OCCT's)
+    [InlineData(0.05, true, false, 1e-3, true, true)]
+    // original loose, projection SameParameter and looser: kept (OCCT's)
+    [InlineData(0.05, true, false, 0.2, true, false)]
+    // original stray (reads 1e-7), projection SameParameter at 0.2: taken
+    [InlineData(1e-7, true, true, 0.2, true, true)]
+    // both stray: kept
+    [InlineData(1e-7, true, true, 1e-7, false, false)]
+    // original not SameRange: the projection, as OCCT
+    [InlineData(0.05, false, false, 0.2, true, true)]
+    public void CheckPCurve_never_takes_a_stray_projection_for_a_loose_curve(double tolerance, bool sameRange, bool isStray,
+                                                                           double tolerancePr, bool isSameParameterPr, bool taken)
+    {
+        Assert.Equal(taken, global::Kerf.Engine.Exchange.Framework.ShapeProcessor.TakesProjection(tolerance, sameRange, isStray, tolerancePr, isSameParameterPr));
+    }
 }

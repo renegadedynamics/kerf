@@ -9,7 +9,7 @@ internal static partial class ControlledLoft
 {
     // How closely a Curvature end must follow its faces' bending: the difference in normal curvature in any direction the
     // loft sets, over the larger of the face's largest principal curvature and one over the section's size (decision 3260)
-    private const double CurvatureTolerance = 1e-6;
+    private const double CurvatureTolerance = ContinuityRule.CurvatureTolerance;
 
     // A curvature end's fields are refined to this share of the tolerance, so an independent measure, which agrees with
     // the loft's own to about 1%, finds it within the tolerance too (decision 3263, review 3 of L5)
@@ -599,11 +599,11 @@ internal static partial class ControlledLoft
         // refused (loft-not-proved, or loft-inexact)
         if ((proof.Exceeded || proof.Unresolved is not null && proof.Refinable) && cache.Refine is { Last: false } && proof.Places.Count > 0)
             throw new ProofUnresolved(proof.Places);
-        // Out of the loft's time for its proofs (decision 3217): refused, saying the limit and how to raise it
-        if (proof is { OutOfTime: true, Unresolved: { } late } && largest <= CurvatureTolerance && cache.Refine?.Clock is { } clock)
+        // Out of the loft's work budget for its proofs (decision 3696): refused, saying which budget and how to raise it
+        if (proof is { Spent: true, Unresolved: { } late } && largest <= CurvatureTolerance && cache.Refine?.Budget is { } budget)
             throw Refusal(ModelingDiagnostics.LoftNotProved, string.Create(CultureInfo.InvariantCulture,
-                $"Section {section.Index + 1}'s curvature end couldn't be proved to bend as its faces do within {CurvatureTolerance:G1}: the proof reached the loft's time limit of {clock.Limit.TotalSeconds:0.###} s near ({late.X:G6}, {late.Y:G6}, {late.Z:G6}) before it finished. No point measured strays past the tolerance (the largest {largest:G3}), but the loft can't be shown to follow its faces in that time, so it is refused. Raise ModelLoftOptions.TimeLimit (Timeout.InfiniteTimeSpan for none) to let the proof finish."),
-                [("section", section.Index), ("x", late.X), ("y", late.Y), ("z", late.Z), ("largest", largest), ("tolerance", CurvatureTolerance), ("time-limit", clock.Limit.TotalSeconds), ("pieces", proof.Pieces)], section.Given);
+                $"Section {section.Index + 1}'s curvature end couldn't be proved to bend as its faces do within {CurvatureTolerance:G1}: {budget.Said()}, near ({late.X:G6}, {late.Y:G6}, {late.Z:G6}). No point measured strays past the tolerance (the largest {largest:G3}), but the loft can't be shown to follow its faces within that work, so it is refused. Raise ModelLoftOptions.WorkLimitScale to let the proof go on."),
+                [("section", section.Index), ("x", late.X), ("y", late.Y), ("z", late.Z), ("largest", largest), ("tolerance", CurvatureTolerance), ("work", budget.Spent), ("work-limit", budget.Limit), ("pieces", proof.Pieces)], section.Given);
         if (proof.Unresolved is { } place && largest <= CurvatureTolerance)
             throw Refusal(ModelingDiagnostics.LoftNotProved, string.Create(CultureInfo.InvariantCulture,
                 $"Section {section.Index + 1}'s curvature end couldn't be proved to bend as its faces do within {CurvatureTolerance:G1} near ({place.X:G6}, {place.Y:G6}, {place.Z:G6}): {proof.UnresolvedWhy}. No point measured strays past the tolerance (the largest {largest:G3}), but the loft can't be shown to follow its faces there, so it is refused.{FootAdvice(proof)}"),

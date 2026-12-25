@@ -880,6 +880,245 @@ internal class GenExtPS
         _done = true;
     }
 
+    // Kerf (decision 3479): OCCT refines each sampled minimum with math_FunctionSetRoot, which looks for a zero of the
+    // distance's gradient: from a sample near a minimum on the parameters' boundary (where the gradient needn't be zero) it
+    // can climb to a saddle or another critical point, or stop at the boundary short of the minimum, and that point is kept
+    // as the extremum even when it is further than the sample it started from. A caller taking the nearest extremum as the
+    // surface's nearest point then has a far foot: on a corner filling, 1.7e-3 away where the surface passes within 1.5e-11.
+    // Where a sample of the surface is nearer than every extremum found by more than Precision.Confusion, the nearest point
+    // is looked for again from that sample by a descent that never climbs (projected Gauss-Newton with backtracking, held to
+    // the parameters' range), and added as an extremum. Where every extremum is as near as the samples, nothing changes, so
+    // results are OCCT's wherever its nearest extremum was right
+    private void RecoverNearest(in Point3D p, in POnSurfParams sample)
+    {
+        if (!_done || _f.ExtCount == 0 || t_asOcct)
+        {
+            return;
+        }
+
+        double found = double.PositiveInfinity;
+        int best = 0;
+        for (int n = 1; n <= _f.ExtCount; n++)
+        {
+            if (_f.SquareDistance(n) < found)
+            {
+                (found, best) = (_f.SquareDistance(n), n);
+            }
+        }
+
+        // Kerf (decision 3690): no extremum at a finite distance (a surface damaged out of doubles, a pole at 1e300, puts
+        // every one at an infinite or NaN distance): nothing to measure a sample against, so nothing is added
+        if (best == 0)
+        {
+            return;
+        }
+
+        // From the nearest extremum, which a descent leaves where it is a minimum in the range, and moves where the search
+        // stopped at a bound short of one; and from the sample where it is nearer
+        double confusion = global::Kerf.Engine.Foundation.Precision.Confusion();
+        _f.Point(best).Parameter(out double u, out double v);
+        (u, v) = Descended(_s!, p, u, v, _myumin, _myusup, _myvmin, _myvsup, _mytolu, _mytolv);
+        // A saddle of the distance, which a descent can't leave as its gradient is zero there: off it along the direction
+        // the distance falls, then down again
+        if (OffSaddle(_s!, p, u, v, _myumin, _myusup, _myvmin, _myvsup) is { } off)
+        {
+            (u, v) = Descended(_s!, p, off.U, off.V, _myumin, _myusup, _myvmin, _myvsup, _mytolu, _mytolv);
+        }
+        double reached = p.DistanceSquaredTo(_s!.Value(u, v));
+        if (Math.Sqrt(sample.GetSqrDistance()) + confusion < Math.Sqrt(Math.Min(found, reached)))
+        {
+            sample.Parameter(out double su, out double sv);
+            (su, sv) = Descended(_s!, p, su, sv, _myumin, _myusup, _myvmin, _myvsup, _mytolu, _mytolv);
+            double fromSample = p.DistanceSquaredTo(_s!.Value(su, sv));
+            if (fromSample < reached)
+            {
+                (u, v, reached) = (su, sv, fromSample);
+            }
+        }
+
+        if (!(Math.Sqrt(reached) + confusion < Math.Sqrt(found)))
+        {
+            return;
+        }
+
+        // The descent closes on a minimum only linearly where the point is far from the surface (Gauss-Newton leaves out
+        // the surface's curvature): OCCT's own root search, started there, closes on it as OCCT's extrema do; kept where
+        // it ends nearer
+        var polish = new FuncPSNorm(p, _s!);
+        math_Vector start = new(1, 2), tol = new(1, 2), lower = new(1, 2), upper = new(1, 2);
+        (start[1], start[2], tol[1], tol[2]) = (u, v, _mytolu, _mytolv);
+        (lower[1], lower[2], upper[1], upper[2]) = (_myumin, _myvmin, _myusup, _myvsup);
+        new FunctionSetRoot(polish, tol).Perform(polish, start, lower, upper);
+        for (int n = 1; n <= polish.ExtCount; n++)
+        {
+            if (polish.SquareDistance(n) < reached)
+            {
+                polish.Point(n).Parameter(out u, out v);
+                reached = polish.SquareDistance(n);
+            }
+        }
+
+        math_Vector uv = new(1, 2), f = new(1, 2);
+        uv[1] = u;
+        uv[2] = v;
+        _f.Value(uv, f);
+        int before = _f.ExtCount;
+        _f.GetStateNumber();
+        if (_f.ExtCount > before)
+        {
+            RecoveredFeet++;
+            AddedThisPerform++;
+        }
+    }
+
+    // For the tests: while set on this thread, the extrema are OCCT's alone, as before decision 3479
+    [ThreadStatic]
+    internal static bool t_asOcct;
+
+    // The extrema the last Perform added after OCCT's, last in the list (decision 3479)
+    internal int AddedThisPerform { get; private set; }
+
+    // For the tests: on this projector, the extrema added by RecoverNearest (decision 3479)
+    internal int RecoveredFeet { get; private set; }
+
+    // Kerf (decision 3479): a local minimum of the distance from p over the parameters' box, from (u, v), by projected
+    // Gauss-Newton steps on |S(u, v) - p|^2: a parameter at a bound that the gradient pushes out of the box is held there,
+    // the step is solved for the others, and halved until it lowers the distance. Each step lowers it, so it can't reach a
+    // point further than where it starts; it stops when a step is within the tolerances or none lowers it
+    internal static (double U, double V) Descended(SurfaceAdaptorBase s, in Point3D p, double u, double v, double uMin, double uMax,
+        double vMin, double vMax, double tolU, double tolV)
+    {
+        u = Math.Clamp(u, uMin, uMax);
+        v = Math.Clamp(v, vMin, vMax);
+        s.D1(u, v, out Point3D at, out Vector3D su, out Vector3D sv);
+        double d2 = p.DistanceSquaredTo(at);
+        for (int iteration = 0; iteration < 100 && d2 > 0; iteration++)
+        {
+            Vector3D r = new(p, at);
+            double gu = r.Dot(su), gv = r.Dot(sv);
+            bool freeU = !((u <= uMin && gu > 0) || (u >= uMax && gu < 0));
+            bool freeV = !((v <= vMin && gv > 0) || (v >= vMax && gv < 0));
+            double a = su.Dot(su), b = su.Dot(sv), c = sv.Dot(sv);
+            double du = 0, dv = 0;
+            if (freeU && freeV)
+            {
+                double det = a * c - b * b;
+                if (det > 1e-12 * a * c)
+                {
+                    du = -(c * gu - b * gv) / det;
+                    dv = -(a * gv - b * gu) / det;
+                }
+                else
+                {
+                    // Nearly singular: along the gradient, scaled by the larger second moment
+                    double m = Math.Max(a, c);
+                    du = m > 0 ? -gu / m : 0;
+                    dv = m > 0 ? -gv / m : 0;
+                }
+            }
+            else if (freeU)
+            {
+                du = a > 0 ? -gu / a : 0;
+            }
+            else if (freeV)
+            {
+                dv = c > 0 ? -gv / c : 0;
+            }
+
+            if (Math.Abs(du) <= tolU && Math.Abs(dv) <= tolV)
+            {
+                break;
+            }
+
+            // A step a damaged surface's derivatives (infinite or NaN) make no number of: stop where it is (decision 3690)
+            if (!double.IsFinite(du) || !double.IsFinite(dv))
+            {
+                break;
+            }
+
+            bool lowered = false;
+            double nu = u, nv = v;
+            Point3D nat = at;
+            double nd2 = d2;
+            for (double t = 1; t > 1e-9; t *= 0.5)
+            {
+                nu = Math.Clamp(u + t * du, uMin, uMax);
+                nv = Math.Clamp(v + t * dv, vMin, vMax);
+                nat = s.Value(nu, nv);
+                nd2 = p.DistanceSquaredTo(nat);
+                if (nd2 < d2)
+                {
+                    lowered = true;
+                    break;
+                }
+            }
+
+            if (!lowered)
+            {
+                break;
+            }
+
+            bool small = Math.Abs(nu - u) <= tolU && Math.Abs(nv - v) <= tolV;
+            u = nu;
+            v = nv;
+            d2 = nd2;
+            if (small)
+            {
+                break;
+            }
+            s.D1(u, v, out at, out su, out sv);
+        }
+
+        return (u, v);
+    }
+
+    // Kerf (decision 3479): where the distance squared's Hessian at (u, v) (the second derivatives of |S - p|^2) has a
+    // negative eigenvalue, a point along its eigenvector, either way, within the range, where the distance is lower; null
+    // where the Hessian has none or no such point is found (the step halved from a tenth of the range)
+    internal static (double U, double V)? OffSaddle(SurfaceAdaptorBase s, in Point3D p, double u, double v, double uMin,
+        double uMax, double vMin, double vMax)
+    {
+        s.D2(u, v, out Point3D at, out Vector3D su, out Vector3D sv, out Vector3D suu, out Vector3D svv, out Vector3D suv);
+        Vector3D r = new(p, at);
+        double huu = su.Dot(su) + r.Dot(suu), hvv = sv.Dot(sv) + r.Dot(svv), huv = su.Dot(sv) + r.Dot(suv);
+        double mean = 0.5 * (huu + hvv), half = Math.Sqrt(0.25 * (huu - hvv) * (huu - hvv) + huv * huv);
+        double lowest = mean - half;
+        if (!(lowest < -1e-9 * Math.Max(1.0, Math.Abs(mean) + half)))
+        {
+            return null;
+        }
+
+        // The eigenvector of the lowest eigenvalue, in parameters scaled to the range
+        double eu = huv, ev = lowest - huu;
+        if (Math.Abs(eu) + Math.Abs(ev) < 1e-300)
+        {
+            (eu, ev) = (lowest - hvv, huv);
+        }
+        if (Math.Abs(eu) + Math.Abs(ev) < 1e-300)
+        {
+            (eu, ev) = huu <= hvv ? (1.0, 0.0) : (0.0, 1.0);
+        }
+        double norm = Math.Sqrt(eu * eu + ev * ev);
+        if (!(norm > 0) || !double.IsFinite(norm))
+        {
+            return null;
+        }
+        (eu, ev) = (eu / norm, ev / norm);
+        double d2 = p.DistanceSquaredTo(at), step = 0.1 * Math.Max(uMax - uMin, vMax - vMin);
+        for (int halving = 0; halving < 40; halving++, step *= 0.5)
+        {
+            foreach (double sign in (ReadOnlySpan<double>)[1.0, -1.0])
+            {
+                double nu = Math.Clamp(u + sign * step * eu, uMin, uMax), nv = Math.Clamp(v + sign * step * ev, vMin, vMax);
+                if (p.DistanceSquaredTo(s.Value(nu, nv)) < d2)
+                {
+                    return (nu, nv);
+                }
+            }
+        }
+        return null;
+    }
+
     public void SetFlag(ExtFlag f) => _flag = f;
 
     public void SetAlgo(ExtAlgo a)
@@ -895,6 +1134,7 @@ internal class GenExtPS
     public void Perform(in Point3D p)
     {
         _done = false;
+        AddedThisPerform = 0;
         _f.SetPoint(p);
 
         if (_algo == ExtAlgo_Grad)
@@ -1036,10 +1276,30 @@ internal class GenExtPS
                     }
                 }
             }
+
+            if (_flag == ExtFlag_MIN || _flag == ExtFlag_MINMAX)
+            {
+                // Kerf (decision 3479): from the grid's nearest node, where it is nearer than every extremum found; after OCCT's
+                // extrema, which keep their order
+                ReadOnlySpan<POnSurfParams> nodes = _points.AsSpan();
+                int row = _myvsample + 2, nearest = row + 1;
+                for (noU = 1; noU <= _myusample; noU++)
+                {
+                    for (noV = 1; noV <= _myvsample; noV++)
+                    {
+                        if (nodes[noU * row + noV].GetSqrDistance() < nodes[nearest].GetSqrDistance())
+                        {
+                            nearest = noU * row + noV;
+                        }
+                    }
+                }
+                RecoverNearest(p, nodes[nearest]);
+            }
         }
         else
         {
             BuildTree();
+            POnSurfParams? minSeed = null;
             if (_flag == ExtFlag_MIN || _flag == ExtFlag_MINMAX)
             {
                 BoundingSphere sol = _sphereArray!.Value(0);
@@ -1056,6 +1316,7 @@ internal class GenExtPS
                 aParams.SetSqrDistance(p.DistanceSquaredTo(aParams.Value()));
                 aParams.SetIndices(sph.U(), sph.V());
                 FindSolution(p, aParams);
+                minSeed = aParams;
             }
             if (_flag == ExtFlag_MAX || _flag == ExtFlag_MINMAX)
             {
@@ -1073,6 +1334,13 @@ internal class GenExtPS
                 aParams.SetIndices(sph.U(), sph.V());
 
                 FindSolution(p, aParams);
+            }
+
+            // Kerf (decision 3479): from the sample the search started from, where it is nearer than what the search
+            // found; after OCCT's extrema, which keep their order
+            if (minSeed is { } seed)
+            {
+                RecoverNearest(p, seed);
             }
         }
     }

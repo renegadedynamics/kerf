@@ -4,6 +4,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Reflection;
 using Kerf.Kernel.DrawLite;
+using Kerf.Kernel.Tests;
 using Xunit.Abstractions;
 
 namespace Kerf.Kernel.DrawLite.Tests;
@@ -76,20 +77,126 @@ internal static class SharedCorpus
                          .Where(c => string.IsNullOrEmpty(aFilter) || c.Id.Contains(aFilter, StringComparison.Ordinal))];
     }
 
-    private static readonly ConcurrentDictionary<string, Lazy<(DrawCaseRun Run, TimeSpan Time)>> s_runs = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, Lazy<(DrawCaseRun Run, TimeSpan Time, AssuranceGate.Audit? Audit)>> s_runs = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The case run as the corpus tests run it: <see cref="DrawCorpus.RunAndCheck"/> with OCCT's resources, the corpus's
-    /// data path, <see cref="DrawCorpusTests.CorpusTimeLimitSeconds"/> and no setup; with the time it took.
+    /// data path, <see cref="DrawCorpusTests.CorpusTimeLimitSeconds"/> and no setup; with the time it took (the assurance
+    /// audit's own time not counted: <see cref="Audited"/>).
     /// </summary>
     public static (DrawCaseRun Run, TimeSpan Time) Timed(DrawTestCase theCase)
-        => s_runs.GetOrAdd(theCase.Id, _ => new Lazy<(DrawCaseRun, TimeSpan)>(() =>
+    {
+        (DrawCaseRun aRun, TimeSpan aTime, _) = Audited(theCase);
+        return (aRun, aTime);
+    }
+
+    /// <summary>
+    /// The case run (<see cref="Timed"/>) with its assurance audit (decision 3491): every result the case binds to a
+    /// variable, each edge on a face given its figure as it is bound (<see cref="DrawInterpreter.ShapeBound"/>; the case's
+    /// time limit moved on by the audit's time). Null where the gate is off (<c>KERF_ASSURANCE_GATE=0</c>) or the case ran in
+    /// a process of its own (one that reads the process's memory, decision 1699): not audited, which the shard row's output
+    /// says ("not made").
+    /// </summary>
+    public static (DrawCaseRun Run, TimeSpan Time, AssuranceGate.Audit? Audit) Audited(DrawTestCase theCase)
+        => s_runs.GetOrAdd(theCase.Id, _ => new Lazy<(DrawCaseRun, TimeSpan, AssuranceGate.Audit?)>(() =>
         {
             var aClock = Stopwatch.StartNew();
+            AssuranceGate.Audit? anAudit = AssuranceGate.IsOn ? new AssuranceGate.Audit(theCase.Id, () => aClock.Elapsed, AssuranceGate.RowsOf(theCase.Id)) : null;
+            bool isAttached = false;
             DrawCaseRun aRun = Corpus.RunAndCheck(theCase, DrawResourcesTests.ResourcesDirectory, DrawCorpusTests.DataPath,
-                                                  TimeSpan.FromSeconds(DrawCorpusTests.CorpusTimeLimitSeconds), null);
-            return (aRun, aClock.Elapsed);
+                                                  TimeSpan.FromSeconds(DrawCorpusTests.CorpusTimeLimitSeconds), null,
+                                                  anAudit is null ? null : anInterpreter =>
+                                                  {
+                                                      isAttached = true;
+                                                      anInterpreter.ShapeBound = (i, aName, aShape) =>
+                                                      {
+                                                          TimeSpan aSpent = anAudit.Observe(i.CurrentCommand ?? "", aName, aShape);
+                                                          if (i.Deadline is { } aDeadline)
+                                                          {
+                                                              i.Deadline = aDeadline + aSpent;
+                                                          }
+                                                      };
+                                                  });
+            TimeSpan aTime = aClock.Elapsed - (anAudit?.Time ?? TimeSpan.Zero);
+            anAudit = isAttached ? anAudit : null;
+            Written(aRun, aTime, anAudit);
+            return (aRun, aTime, anAudit);
         })).Value;
+
+    /// <summary>
+    /// The assurance gate's verdict on the case's run (decision 3491): null where the audit wasn't made, or where each
+    /// understatement it found is covered by a ledger row (matched one to one, by its middle), no row whose edge it audited is
+    /// left unmatched, and its skips are within the pinned counts; otherwise what to put right. A row whose edge wasn't
+    /// audited (past the allowance) is never "gone", nor is any where the case was stopped at its time limit.
+    /// </summary>
+    public static string? AssuranceFailure(DrawTestCase theCase)
+    {
+        (DrawCaseRun aRun, _, AssuranceGate.Audit? anAudit) = Audited(theCase);
+        if (anAudit is null)
+        {
+            return null;
+        }
+
+        bool isStopped = aRun.Log.Contains("Process killed by elapsed limit", StringComparison.Ordinal);
+        return AssuranceGate.Failure(anAudit, theGoneCounts: !isStopped) is { } aFailure ? $"{theCase.Id}: {aFailure}" : null;
+    }
+
+    private static readonly object s_written = new();
+
+    // KERF_ASSURANCE_OUT names a directory: each case's audit (cases.tsv) and the understatements it found (found.tsv), to
+    // measure the gate's cost and to rebuild the ledger from
+    private static void Written(DrawCaseRun theRun, TimeSpan theTime, AssuranceGate.Audit? theAudit)
+    {
+        if (Environment.GetEnvironmentVariable("KERF_ASSURANCE_OUT") is not { Length: > 0 } aDirectory)
+        {
+            return;
+        }
+
+        lock (s_written)
+        {
+            Directory.CreateDirectory(aDirectory);
+            string aCases = Path.Combine(aDirectory, "cases.tsv"), aFound = Path.Combine(aDirectory, "found.tsv");
+            if (!File.Exists(aCases))
+            {
+                File.WriteAllText(aCases, "case\tstatus\trun ms\taudit ms\tresults\tedges\tproved\tunderstated\tunaudited\tskipped\tflagged\tover budget\tnear\n");
+            }
+
+            if (!File.Exists(aFound))
+            {
+                File.WriteAllText(aFound, AssuranceGate.Header + "\n");
+            }
+
+            File.AppendAllText(aCases, string.Join('\t', theRun.Case.Id, theRun.Status.Split(' ')[0],
+                                                   ((long)theTime.TotalMilliseconds).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                                                   theAudit is null ? "-" : ((long)theAudit.Time.TotalMilliseconds).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                                                   theAudit?.Results.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-",
+                                                   theAudit?.Edges.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-",
+                                                   theAudit?.Proved.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-",
+                                                   theAudit?.Found.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-",
+                                                   theAudit?.Unaudited.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-",
+                                                   theAudit is null ? "-" : string.Join("; ", theAudit.Skipped.Select(k => $"{k.Value}: {k.Key}")),
+                                                   theAudit?.Flagged.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-",
+                                                   theAudit?.OverBudget.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-",
+                                                   theAudit?.Near.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-") + "\n");
+            if (theAudit is { Found.Count: > 0 })
+            {
+                File.AppendAllLines(aFound, theAudit.Found.Select(f => f.ToRow()));
+            }
+
+            if (theAudit is { Skipped.Count: > 0 })
+            {
+                File.AppendAllLines(Path.Combine(aDirectory, "skipped.tsv"),
+                                    theAudit.Skipped.Select(k => string.Join('\t', theRun.Case.Id, k.Key, k.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+            }
+
+            if (theAudit is { Slow.Count: > 0 })
+            {
+                File.AppendAllLines(Path.Combine(aDirectory, "slow.tsv"),
+                                    theAudit.Slow.Select(e => string.Join('\t', theRun.Case.Id, e.Command, e.Variable, e.Edge,
+                                                                          ((long)e.Time.TotalMilliseconds).ToString(System.Globalization.CultureInfo.InvariantCulture), e.Basis, e.Reason)));
+            }
+        }
+    }
 
     /// <summary>The case run as the corpus tests run it (<see cref="Timed"/>).</summary>
     public static DrawCaseRun Run(DrawTestCase theCase) => Timed(theCase).Run;
@@ -106,7 +213,11 @@ internal static class SharedCorpus
             Run(aCase);
         }
 
-        return [.. aCases.Select(Run)];
+        List<DrawCaseRun> aRuns = [.. aCases.Select(Run)];
+        // The assurance gate (decision 3491): an understatement the ledger doesn't hold fails the test that ran the case
+        List<string> aFailures = [.. aCases.Select(AssuranceFailure).OfType<string>()];
+        Assert.True(aFailures.Count == 0, "The assurance gate: " + string.Join("\n", aFailures));
+        return aRuns;
     }
 }
 
@@ -160,14 +271,17 @@ public abstract class CorpusShardTests<TTest, TShard>(ITestOutputHelper theOutpu
     public void Case_runs(string theId)
     {
         DrawTestCase aCase = TTest.Corpus.Cases.Single(c => c.Id == theId);
-        (DrawCaseRun aRun, TimeSpan aTime) = SharedCorpus.Timed(aCase);
+        (DrawCaseRun aRun, TimeSpan aTime, AssuranceGate.Audit? anAudit) = SharedCorpus.Audited(aCase);
         theOutput.WriteLine($"{aRun.Status} ({aTime.TotalSeconds:F1} s)");
+        theOutput.WriteLine("assurance audit: " + (anAudit?.Summary() ?? (AssuranceGate.IsOn ? "not made (the case ran in a process of its own)" : "off")));
         if (!aRun.Passed)
         {
             theOutput.WriteLine(aRun.Log);
         }
 
         TTest.Corpus.Check(aRun);
+        // The assurance gate (decision 3491)
+        Assert.Null(SharedCorpus.AssuranceFailure(aCase));
     }
 }
 

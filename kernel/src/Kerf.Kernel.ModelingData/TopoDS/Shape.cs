@@ -96,10 +96,27 @@ public partial struct Shape : IEquatable<Shape>
     }
 
     /// <summary>This shape with its local coordinate system set to <paramref name="placement"/>.</summary>
+    /// <remarks>A placement that mirrors is made part of the geometry of a shape that holds faces, as mirroring the shape is
+    /// (decision 3659): the result is a sound solid that shares nothing with this one, not this one's data at a new
+    /// place (its own placement is the identity). Two mirrors composed in one placement are a turn, placed as any other.</remarks>
     /// <param name="placement">The new local coordinate system.</param>
     /// <param name="throwOnInvalid">Throw if the transformation is negative; one with a scale is always refused.</param>
-    /// <exception cref="ArgumentException">The placement has a scale (decision 2452).</exception>
+    /// <exception cref="ArgumentException">The placement has a scale (decision 2452); or it mirrors, and a curve of the shape
+    /// could be mirrored only by an approximation past its tolerance, which <c>Transformed</c> makes with a warning.</exception>
     public readonly Shape Located(in Placement placement, bool throwOnInvalid = false)
+    {
+        RefuseScale(placement.Transform);
+        if (!throwOnInvalid && global::Kerf.Engine.Topology.MirroredPlacements.Located(this, placement) is { } mirrored)
+        {
+            return mirrored;
+        }
+
+        return LocatedAsPlacement(placement, throwOnInvalid);
+    }
+
+    /// <summary><see cref="Located"/> with a mirror left in the location, as OCCT leaves it: for the kernel's own code that puts
+    /// a shape back where it was, or compares places (decision 3659).</summary>
+    internal readonly Shape LocatedAsPlacement(in Placement placement, bool throwOnInvalid = false)
     {
         RefuseScale(placement.Transform);
         Shape shape = this;
@@ -191,10 +208,27 @@ public partial struct Shape : IEquatable<Shape>
     }
 
     /// <summary>This shape with its location multiplied by <paramref name="placement"/>.</summary>
+    /// <remarks>A placement that mirrors is made part of the geometry of a shape that holds faces, as mirroring the shape is
+    /// (decision 3659): the result is a sound solid that shares nothing with this one, not this one's data at a new
+    /// place (its own placement stays as it was). Two mirrors composed in one placement are a turn, placed as any other.</remarks>
     /// <param name="placement">The transformation to apply.</param>
     /// <param name="throwOnInvalid">Throw if the transformation is negative; one with a scale is always refused.</param>
-    /// <exception cref="ArgumentException">The placement has a scale (decision 2452).</exception>
+    /// <exception cref="ArgumentException">The placement has a scale (decision 2452); or it mirrors, and a curve of the shape
+    /// could be mirrored only by an approximation past its tolerance, which <c>Transformed</c> makes with a warning.</exception>
     public readonly Shape Moved(in Placement placement, bool throwOnInvalid = false)
+    {
+        RefuseScale(placement.Transform);
+        if (!throwOnInvalid && global::Kerf.Engine.Topology.MirroredPlacements.Moved(this, placement) is { } mirrored)
+        {
+            return mirrored;
+        }
+
+        return MovedAsPlacement(placement, throwOnInvalid);
+    }
+
+    /// <summary><see cref="Moved"/> with a mirror left in the location, as OCCT leaves it: for the kernel's own code that puts
+    /// a shape back where it was, or compares places (decision 3659).</summary>
+    internal readonly Shape MovedAsPlacement(in Placement placement, bool throwOnInvalid = false)
     {
         RefuseScale(placement.Transform);
         Shape shape = this;

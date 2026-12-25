@@ -80,8 +80,12 @@ public class SlenderConesAndClosedLinesTests
         Shape Ring(int i, double less) => ShapeFactory.FromEdges([ShapeFactory.Circle(new Circle3D(new Frame3D(
             new Point3D(Math.Sin(i * 1.3) * 2 * wobble, Math.Cos(i * 0.7) * wobble, i * 20.0 / (sections - 1)), Direction3D.UnitZ),
             (i == 0 ? 10 : 7 + (3 * Math.Abs(Math.Sin(i * 0.9)))) - less)).Value]).Value;
-        return (Sweeps.Loft([.. Enumerable.Range(0, sections).Select(i => Ring(i, 0))]).Value.Shape,
-                Sweeps.Loft([.. Enumerable.Range(0, sections).Select(i => Ring(i, wall))]).Value.Shape);
+        // Unchecked (decision 3648): through 12 or 14 rings the smooth loft overshoots below its first ring (to z = -1.5
+        // and -3.1) and back through its cap, which the loft now refuses; these tests are of the Booleans between such
+        // surfaces, as they always were
+        LoftOptions asMade = new() { CheckResult = false };
+        return (Sweeps.Loft([.. Enumerable.Range(0, sections).Select(i => Ring(i, 0))], asMade).Value.Shape,
+                Sweeps.Loft([.. Enumerable.Range(0, sections).Select(i => Ring(i, wall))], asMade).Value.Shape);
     }
 
     [Theory]

@@ -77,8 +77,9 @@ public static class ShapeSelection
         /// The faces, wires and edges parallel to <paramref name="frame"/>'s plane within <paramref name="tolerance"/>, an
         /// angle; null (the default) for 1e-5° (about 1.7e-7 radians). A planar face is judged by its normal: within the
         /// angle of the plane's normal, either way. An edge is parallel when it lies in a plane, to within
-        /// <paramref name="planarTolerance"/> (a distance, by default <see cref="Constants.Tolerance"/>, 1e-6; 0 is the
-        /// kernel's 1e-7), whose normal
+        /// <paramref name="planarTolerance"/> (a distance; null, the default, for the query rule's for the edge's size,
+        /// <see cref="ModelingTolerances.Query"/>: 1e-6 for anything under 1 m, 1e-9 of its size beyond; 0 is the kernel's
+        /// 1e-7), whose normal
         /// is within the angle of the plane's; a straight edge, which lies in a plane for every normal across it, when its
         /// direction is within the angle of the plane. A spline's distance is its poles', which may stand a little further
         /// from the plane than the curve passes. So a line or a circle tilted 1° out of the plane is parallel at 5°
@@ -87,7 +88,7 @@ public static class ShapeSelection
         /// line or a conic, and read as a distance in millimeters for a spline (decision 3100).
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="tolerance"/> is negative, or <paramref name="planarTolerance"/> negative or NaN.</exception>
-        public ShapeList<T> ParallelTo(Frame3D frame, Angle? tolerance = null, double planarTolerance = Constants.Tolerance)
+        public ShapeList<T> ParallelTo(Frame3D frame, Angle? tolerance = null, double? planarTolerance = null)
         {
             var test = PlaneTest(frame, tolerance, planarTolerance);
             return Keep(shapes, s => test(s.AsShape()));
@@ -95,7 +96,7 @@ public static class ShapeSelection
 
         /// <summary>The shapes that <c>ParallelTo(frame)</c> leaves out.</summary>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="tolerance"/> is negative, or <paramref name="planarTolerance"/> negative or NaN.</exception>
-        public ShapeList<T> NotParallelTo(Frame3D frame, Angle? tolerance = null, double planarTolerance = Constants.Tolerance)
+        public ShapeList<T> NotParallelTo(Frame3D frame, Angle? tolerance = null, double? planarTolerance = null)
         {
             var test = PlaneTest(frame, tolerance, planarTolerance);
             return Keep(shapes, s => !test(s.AsShape()));
@@ -117,25 +118,27 @@ public static class ShapeSelection
 
         /// <summary>
         /// The shapes whose <paramref name="key"/> is within <paramref name="tolerance"/> of <paramref name="value"/>: the
-        /// edges of a length, the faces of a radius (build123d's <c>filter_by_value</c>). A shape without the measure (the
-        /// radius of a planar face) doesn't match.
+        /// edges of a length, the faces of a radius (build123d's <c>filter_by_value</c>). Null, the default, for the query
+        /// rule's for the value (<see cref="ModelingTolerances.Query"/>, decision 3706): 1e-6 up to a value of 1000, 1e-9 of
+        /// it beyond, so an area of 1e6 mm² is matched within 1e-3. A shape without the measure (the radius of a planar face)
+        /// doesn't match.
         /// </summary>
-        public ShapeList<T> WithValue(ShapeKey key, double value, double tolerance = Constants.Tolerance) =>
+        public ShapeList<T> WithValue(ShapeKey key, double value, double? tolerance = null) =>
             Keep(shapes, o => HasValue(o.AsShape(), key, value, tolerance));
 
         /// <summary>
         /// The shapes whose <paramref name="measure"/> is <paramref name="value"/>: within <paramref name="tolerance"/>
-        /// for numbers, equal otherwise (an enum). A shape whose measure is null never matches.
+        /// for numbers (null for the query rule's for the value, as <c>WithValue(key, value)</c>), equal otherwise (an enum). A shape whose measure is null never matches.
         /// </summary>
-        public ShapeList<T> WithValue<TValue>(Func<T, TValue> measure, TValue value, double tolerance = Constants.Tolerance) =>
+        public ShapeList<T> WithValue<TValue>(Func<T, TValue> measure, TValue value, double? tolerance = null) =>
             Keep(shapes, o => HasValue(measure(o), value, tolerance));
 
         /// <summary>The shapes that <c>WithValue(key, value)</c> leaves out, those without the measure among them.</summary>
-        public ShapeList<T> WithoutValue(ShapeKey key, double value, double tolerance = Constants.Tolerance) =>
+        public ShapeList<T> WithoutValue(ShapeKey key, double value, double? tolerance = null) =>
             Keep(shapes, o => !HasValue(o.AsShape(), key, value, tolerance));
 
         /// <summary>The shapes that <c>WithValue(measure, value)</c> leaves out, those whose measure is null among them.</summary>
-        public ShapeList<T> WithoutValue<TValue>(Func<T, TValue> measure, TValue value, double tolerance = Constants.Tolerance) =>
+        public ShapeList<T> WithoutValue<TValue>(Func<T, TValue> measure, TValue value, double? tolerance = null) =>
             Keep(shapes, o => !HasValue(measure(o), value, tolerance));
 
         // ---- Sorting ----
@@ -310,15 +313,21 @@ public static class ShapeSelection
     }
 
     // A radius only some shapes have; any other measure of a shape that lacks it throws, as build123d's does
-    private static bool HasValue(Shape o, ShapeKey key, double value, double tolerance) =>
-        key == ShapeKey.Radius
+    // The tolerance a measure is compared within: the one given, or the query rule's for the value compared (decision 3706)
+    private static double Within(double? tolerance, double value) => tolerance ?? ToleranceSizes.Query(Math.Abs(value));
+
+    private static bool HasValue(Shape o, ShapeKey key, double value, double? given)
+    {
+        double tolerance = Within(given, value);
+        return key == ShapeKey.Radius
             ? Measures.RadiusOrNull(o) is { } r && Math.Abs(r - value) <= tolerance
             : Math.Abs(Measures.Of(o, key) - value) <= tolerance;
+    }
 
-    private static bool HasValue<TValue>(TValue measured, TValue value, double tolerance) =>
+    private static bool HasValue<TValue>(TValue measured, TValue value, double? tolerance) =>
         measured is not null &&
         (AsDouble(measured) is { } m && AsDouble(value) is { } v
-            ? Math.Abs(m - v) <= tolerance
+            ? Math.Abs(m - v) <= Within(tolerance, v)
             : EqualityComparer<TValue>.Default.Equals(measured, value));
 
     private static double? AsDouble(object? x) => x switch
@@ -357,12 +366,13 @@ public static class ShapeSelection
         : throw new LayerArgumentOutOfRangeException(nameof(tolerance), angle, "An angular tolerance is an angle, zero or more.");
 
     // ParallelTo(frame)'s test, its tolerances checked once
-    private static Func<Shape, bool> PlaneTest(Frame3D frame, Angle? tolerance, double planarTolerance)
+    // The distance given, or each shape's own by the query rule (decision 3706)
+    private static Func<Shape, bool> PlaneTest(Frame3D frame, Angle? tolerance, double? planarTolerance)
     {
         var angle = CheckedAngle(tolerance);
-        var distance = PointExtensions.NearDistance(planarTolerance, nameof(planarTolerance));
+        double? distance = planarTolerance is { } given ? PointExtensions.NearDistance(given, nameof(planarTolerance)) : null;
         var planeAxis = Axis3D.Through(frame.Origin, frame.ZDirection);
-        return shape => IsParallelTo(shape, frame, planeAxis, angle, distance);
+        return shape => IsParallelTo(shape, frame, planeAxis, angle, distance ?? ToleranceSizes.Query(shape));
     }
 
     private static bool IsParallelTo(Shape shape, Frame3D plane, Axis3D planeAxis, Angle tolerance, double planarTolerance)

@@ -29,7 +29,9 @@ public class CancellationTests
             }
         }
 
-        return BooleanOperations.Cut([block], holes).Value.Shape;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Shape plate = BooleanOperations.Cut([block], holes).Value.Shape;
+        return Gate.Audited(plate, $"plate-{n}", "Cut", clock.Elapsed);
     }
 
     private static CancellationToken Cancelled()
@@ -52,7 +54,9 @@ public class CancellationTests
             Assert.ThrowsAny<OperationCanceledException>(() => Box());
         }
 
-        Assert.True(Box().Fuse(Box(1)).IsSuccess);
+        var fused = Box().Fuse(Box(1));
+        Assert.True(fused.IsSuccess);
+        Gate.Audited(fused.Value.Shape, "boxes-fused", "Fuse");
     }
 
     [Fact]
@@ -100,8 +104,11 @@ public class CancellationTests
         Shape plate = Plate(12);
         Edge[] edges = [.. plate.AllEdges()];
         var clock = Stopwatch.StartNew();
-        double whole = plate.Fillet(edges, 0.1).Value.Shape.IntegrateVolume().Value;
+        Shape filleted = plate.Fillet(edges, 0.1).Value.Shape;
+        double whole = filleted.IntegrateVolume().Value;
         TimeSpan delay = clock.Elapsed / 4;
+        // audited after the fillet is timed (decision 3491)
+        Gate.Audited(filleted, "plate-12-filleted", "Fillet", clock.Elapsed);
 
         bool stopped = false;
         for (int attempt = 0; !stopped && attempt < 12; attempt++, delay /= 2)
@@ -149,7 +156,8 @@ public class CancellationTests
                 holes.Add(Solid.Cylinder(1, 10, new Frame3D(new Point3D(27.5 + i * 5, 27.5 + j * 5, 0), Direction3D.UnitZ)).Value.Shape);
             }
         }
-        Shape plate = BooleanOperations.Cut([block], holes).Value.Shape;
+        var cutting = Stopwatch.StartNew();
+        Shape plate = Gate.Audited(BooleanOperations.Cut([block], holes).Value.Shape, "plate-900-holes", "Cut", cutting.Elapsed);
         Edge[] edges = [.. plate.AllEdges()];
         using var source = new CancellationTokenSource();
         long cancelled = 0;

@@ -72,6 +72,16 @@ public static class ConstructionDiagnostics
     /// </summary>
     public static DiagnosticCode FillUnmeasured { get; } = new("construction.fill-unmeasured");
 
+    /// <summary>
+    /// A Gordon surface (<see cref="Surfaces.Gordon"/>) the engine couldn't build through its network of curves:
+    /// <c>construction.gordon-failed</c>, its values <c>stage</c> (where it stopped: 1 converting the curves, 2 finding
+    /// their contacts, 3 ordering the network, 4 reparametrizing the curves to shared parameters, 5 the exact construction,
+    /// 6 checking it, 7 the approximation) and <c>status</c> (the engine's reason, as an integer of OCCT's
+    /// <c>GeomFill_Gordon::ResultStatus</c>), and <c>approximate</c> 1 where an approximation would be tried (the exact
+    /// construction failed in a way the approximate fallback takes), else 0 (decision 3529).
+    /// </summary>
+    public static DiagnosticCode GordonFailed { get; } = new("construction.gordon-failed");
+
     /// <summary>A helix couldn't be built: <c>construction.helix-failed</c>.</summary>
     public static DiagnosticCode HelixFailed { get; } = new("construction.helix-failed");
 
@@ -167,6 +177,14 @@ public static class ConstructionDiagnostics
 
     /// <summary>A warning: the corrected Frenet frame failed, and the sweep used the Frenet frame: <c>construction.swept-with-frenet</c>.</summary>
     public static DiagnosticCode SweptWithFrenet { get; } = new("construction.swept-with-frenet");
+
+    /// <summary>
+    /// A warning: a fillet or a sweep far from the origin was worked out near it (decision 3602), and its result, valid
+    /// there, wasn't valid moved back, where every coordinate is rounded to the grid of its size; its tolerances below the
+    /// numeric floor there (50 times the double precision of its largest coordinate) were raised to it, and it is valid with
+    /// them: <c>construction.tolerance-grown</c>. Its value: <c>tolerance</c>, the floor they were raised to.
+    /// </summary>
+    public static DiagnosticCode ToleranceGrown { get; } = new("construction.tolerance-grown");
 
     /// <summary>The transformation couldn't be applied: <c>construction.transform-failed</c>.</summary>
     public static DiagnosticCode TransformFailed { get; } = new("construction.transform-failed");

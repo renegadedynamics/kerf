@@ -7,19 +7,19 @@ description: Build CAD models in C# with Kerf.Modeling, the .NET port of build12
 
 Kerf.Modeling is build123d's API in C# (.NET 10), over Kerf's kernel, a managed port of Open CASCADE 8.0.1. Same
 objects and operations as build123d, .NET names, algebra mode only. Packages are on nuget.org (`Kerf.Modeling`,
-0.12.1).
+0.13.0).
 
 **Read the user guide before writing anything beyond a few lines:** [references/guide.md](references/guide.md). For
 any build123d name you need, look in [references/name-map.md](references/name-map.md). Read them; don't guess names.
 What an error or warning code means: [references/diagnostics.md](references/diagnostics.md). Code written for Kerf
-0.11: [references/renames-0.12.0.tsv](references/renames-0.12.0.tsv) lists every name 0.12.0 renamed or removed, old to new.
+0.12: [references/renames-0.13.0.tsv](references/renames-0.13.0.tsv) lists every name 0.13.0 renamed or removed, old to new.
 
 ## Setup: a single file, run with `dotnet run`
 
 Work in a folder of your own. Write `model.cs`:
 
 ```csharp
-#:package Kerf.Modeling@0.12.1
+#:package Kerf.Modeling@0.13.0
 #:property PublishAot=false
 using Kerf;
 using Kerf.Geometry;
@@ -68,7 +68,9 @@ PublishAot=false` avoids an unneeded package and its NuGet warning. Needs the .N
    with the most that fits; `part.FindMaximumChamferDistance(edges)` (and `FindMaximumFilletRadius`) finds it
    beforehand. To go past tight arcs anyway, `Chamfer(part, edges, length, options: new ChamferOptions { TightCorners
    = TightCorners.Collapse })` collapses them to a point. Where OCCT's chamfer fails, Kerf's own construction runs
-   with no time limit; set one with `new ChamferOptions { Timeout = TimeSpan.FromSeconds(20) }`. `ChamferOptions` and
+   under a counted work budget (raise it with `new ChamferOptions { WorkLimitScale = 4 }`); Kerf has no time limits, so
+   bound the time with `using (Cancellation.Within(TimeSpan.FromSeconds(20))) { … }`, which throws
+   `TimeLimitExceededException` past it. `ChamferOptions` and
    `TightCorners` need `using Kerf.Fillets;`.
 6. **Options are records:** `new ModelExtrudeOptions { BothDirections = true, Taper = Angle.FromDegrees(5) }`,
    `new ModelSweepOptions { … }`, `new ModelTextOptions { … }`.
@@ -83,10 +85,47 @@ PublishAot=false` avoids an unneeded package and its NuGet warning. Needs the .N
    `measurement.accuracy-unconfirmed`, naming the face (rare). Treat it like a failed `Result`, not as a bug to work
    round.
 
+## Surfaces and curves between parts
+
+New in 0.13.0; read the guide's section 3 before using one. Each has a `Make` returning a `Result`, and a `Report` with
+how close it came.
+
+```csharp
+var sections = new[] { 0.0, 5, 10 }.Select(y => (IShape)new Line(new Point3D(0, y, 0), new Point3D(10, y, y)));
+var rails = new[] { 0.0, 5, 10 }.Select(x => (IShape)new Line(new Point3D(x, 0, 0), new Point3D(x, 10, x)));
+Result<NetworkSurface> net = NetworkSurface.Make(sections, rails);   // one face; every section crosses every rail once
+
+var arc = new CenterArc(new Point3D(0, 0, 0), 2, Angle.FromDegrees(0), Angle.FromDegrees(90));
+var line = new Line(new Point3D(-3, 3, 0), new Point3D(-4, 5, 0));
+Result<BridgeCurve> bridge = BridgeCurve.Make(new BridgeEnd(arc, 1.0), new BridgeEnd(line, 0.0));   // curvature continuous
+
+Part block = new Box(40, 40, 10);
+Result<Part> taller = OffsetFaces(block, block.Faces().GroupBy(Axis3D.ZAxis).Last(), 2);   // only the faces given move
+```
+
+- `Patch.Make(edges, new PatchOptions { CurvatureTo = [face, …] })` closes a loop, bending as its neighbours do;
+  `TangentTo` asks only for tangency.
+- `ProjectedCurve.Make(curve, [faces])`, `SectionCurve.Make(faceA, faceB)` and `SectionCurve.FromViews(…)` make curves on
+  faces, where faces meet, and from two views.
+- `Openings(faces)` finds the holes left in a set of faces, `Enclose` sews faces into a solid, and `TangentChain(part,
+  edge)` follows the smooth run of edges through one.
+
+## How sure a result is
+
+```csharp
+var drilled = new Box(20, 20, 10).Subtract(new Cylinder(4, 30)).Value;
+Console.WriteLine(drilled.Assurance.Class);        // Exact, Proved, Measured or Unverified
+Console.WriteLine(drilled.Verify().Value.Class);   // an independent audit of every edge; costs about what the part did
+```
+
+`Unverified` means the result isn't shown to be right, not that it is wrong. Fillets and imports read so; `Verify()` can
+raise an import, but an operation that states no figures stays `Unverified`. It doesn't replace checking `Volume` and
+`IsValid`.
+
 ## Constrained sketches
 
 For a sketch drawn roughly and solved from constraints and dimensions (horizontal, tangent, a length of 40, ...), add
-`#:package Kerf.Sketching@0.12.1` and build a `ConstrainedSketch(Frame3D.XY)`; `Solve()` returns a
+`#:package Kerf.Sketching@0.13.0` and build a `ConstrainedSketch(Frame3D.XY)`; `Solve()` returns a
 `Result<SketchSolution>` whose `Edges()` feed `FillOutline` or `FindRegions`
 (`FillOutline(solution.Edges().Select(e => (Shape)e.Edge))`), and which reports the degrees of freedom, what's free,
 and conflicting or redundant constraints by name. Lines, circles, arcs, ellipses and splines; `Project(id, edge)`
@@ -186,6 +225,17 @@ value is its opacity: `new Color(0.2, 0.5, 0.9, 0.35)` draws a see-through part,
 - Read the error's message first: Kerf's failures name the cause (for a fillet, the largest radius that fits).
 - Kerf doesn't report success for a result it knows is wrong; a failure is often the honest answer. Change the input
   (a smaller radius, fewer edges at once, a different order of operations) rather than retrying the same call.
+- **Known to be wrong with no warning in 0.13.0.** Check these by volume, by a section or by looking:
+  - `Thicken`, `Hollow` and `Offset` where two walls grow into a gap too narrow for both: they can pass through each other.
+  - A fillet or chamfer beside a small boss or pin can remove it: add the pin after the fillet.
+  - A sweep round a hairpin bend, and a `Patch` across a loop that turns back on itself, can pass through themselves.
+  - An `Offset` of a sketch inwards can lose a piece inside a C-shaped cut; with `JoinKind.Intersection` it can be wrong
+    where two arcs meet: use `JoinKind.Arc`.
+  - `Project` of a face that crosses the workplane keeps only the part on one side.
+  - STEP files from other systems can be read wrong where a closed surface (a stretched sphere, a turned part) has no
+    seam edge. In an assembly, `Distance` can report a clash that isn't there for a few imported solids.
+  - `PlacementAt` along the outline of a cylinder's, cone's or torus' curved face can face backwards: use the edges.
+  - A mesh can stray past its deflection beside a sharp crease in a curved face.
 - Hulls of points: `new ConvexPolyhedron(points)` throws when the points have no volume (all coplanar, say);
   `ConvexPolyhedron.Make(points)` returns a `Result` instead.
 - Check imported shapes with `IsValid`. `Importers.ImportStep(path)` returns a `Result<ModelShape>`.

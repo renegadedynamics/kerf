@@ -177,7 +177,7 @@ public class LoftEndsWeightTests
     static void Within(LoftReport.EndReport start, double exact)
     {
         Assert.True(start.Proved, "not proved");
-        var bound = start.CurvatureFromRequestedBound!.Value;
+        var bound = start.CurvatureFromRequestedBound!.Value.Value;
         Assert.InRange(bound, 0, 1e-6);
         Assert.True(exact <= bound, $"the exact value on the edge {exact:G3} is past the bound {bound:G3}");
     }

@@ -637,6 +637,13 @@ internal sealed class NSections : SectionLaw
     /// <summary>False.</summary>
     public override bool IsConstant => false;
 
+    /// <summary>Kerf (decision 3661): the surface through the sections in the location law's frame, one across the whole
+    /// wire (u), by the length along the path (v): what the sweep carries along the path.</summary>
+    internal BSplineSurface Carried => _surface!;
+
+    /// <summary>Kerf (decision 3661): where along the path the sections stand, in order.</summary>
+    internal IReadOnlyList<double> Places => [.. Enumerable.Range(1, _params.Length()).Select(i => _params[i])];
+
     // The surface of the elementary law of rank Index, unfrozen (OCCT reads BSplineSurface(), decision 902).
     private BSplineSurface LawSurface(int index) => ((SurfaceNSections)_laws!.Value(index)).InternalBSplineSurface()!;
 

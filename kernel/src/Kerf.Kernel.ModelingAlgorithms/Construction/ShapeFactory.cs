@@ -519,7 +519,8 @@ public static class ShapeFactory
 
         /// <summary>A face on <paramref name="surface"/>: its natural bounds, <paramref name="bounds"/> of its parameters, or
         /// inside <paramref name="boundary"/>, a wire lying on it, with <paramref name="holes"/> (wires lying on it too) cut
-        /// from it.</summary>
+        /// from it. Bounds wider than a period of the surface, which would lie over themselves, fail with
+        /// <see cref="ConstructionDiagnostics.ParametersOutOfRange"/>.</summary>
         public static Result<Face> FromSurface(Surface surface, (Interval U, Interval V)? bounds = null, Wire? boundary = null,
                                                IEnumerable<Wire>? holes = null, bool checkResult = true)
         {
@@ -537,6 +538,10 @@ public static class ShapeFactory
             {
                 MakerOutcome.NotNull(hole, nameof(holes));
             }
+            if (bounds is { } round && IsMoreThanRound(surface, round))
+            {
+                return Result<Face>.Failure(StatusDiagnostics.ToDiagnostic(FaceError.ParametersOutOfRange)!);
+            }
             Result<Face> made = BuildFace(() => boundary is { } w
                 ? WithHoles(new MakeFace(surface, w), inner)
                 : bounds is { } b
@@ -552,6 +557,12 @@ public static class ShapeFactory
         // Bounds narrower than this, in the surface's parameters, are checked: from 2e-7 up a rectangle was valid as built
         private static bool IsNarrow((Interval U, Interval V) limits) =>
             limits.U.Maximum - limits.U.Minimum < 1e-5 || limits.V.Maximum - limits.V.Minimum < 1e-5;
+
+        // More than once round a periodic surface: the maker took the width less a period (0 to 7 about a cylinder gave the
+        // face from 0 to 0.717), a valid face that isn't the one asked for (decision 3657)
+        private static bool IsMoreThanRound(Surface surface, (Interval U, Interval V) limits) =>
+            (surface.IsUPeriodic && limits.U.Maximum - limits.U.Minimum > surface.UPeriod + 1e-9)
+            || (surface.IsVPeriodic && limits.V.Maximum - limits.V.Minimum > surface.VPeriod + 1e-9);
 
         private static bool IsOff(Surface surface, (Interval U, Interval V) limits)
         {
@@ -603,15 +614,17 @@ public static class ShapeFactory
 
     extension(Shell)
     {
-        /// <summary>A shell on <paramref name="surface"/>, over its natural bounds or <paramref name="bounds"/>.</summary>
+        /// <summary>A shell on <paramref name="surface"/>, over its natural bounds or <paramref name="bounds"/>: one face for
+        /// each patch between the surface's creases. With bounds the result is checked. Bounds wider than a period of the surface
+        /// fail with <see cref="ConstructionDiagnostics.ShellParametersOutOfRange"/>.</summary>
         public static Result<Shell> FromSurface(Surface surface, (Interval U, Interval V)? bounds = null)
         {
             KernelArgumentNullException.ThrowIfNull(surface);
-            return Guarded(() =>
+            return Validity.Checked(Guarded(() =>
             {
                 MakeShell shell = bounds is { } b ? new MakeShell(surface, b.U.Minimum, b.U.Maximum, b.V.Minimum, b.V.Maximum) : new MakeShell(surface);
                 return shell.IsDone ? shell.Shell() : Result<Shell>.Failure(StatusDiagnostics.ToDiagnostic(shell.Error()) ?? Failed("shell"));
-            });
+            }), bounds is not null, "The shell");
         }
     }
 

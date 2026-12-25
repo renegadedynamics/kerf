@@ -3,6 +3,8 @@
 using System.Text;
 using Kerf.Construction;
 using Kerf.Exchange;
+using Kerf.Geometry;
+using Kerf.Measurement;
 using Kerf.Meshing;
 using Kerf.Topology;
 
@@ -132,5 +134,39 @@ public class DamagedFileTests
             }
         });
         await task.WaitAsync(TimeSpan.FromSeconds(60));
+    }
+
+    // Decisions 3690 and 3691: the lofts damaged to 1e300 threw out of the classifier: a corpus scan's points in their
+    // box (to 1e300) NCollection_Sequence::Value from the extrema's recovered nearest point, and with that mended, points
+    // anywhere a zero-norm direction, from a line's intersection with the damaged face, the fallback lines, or the point
+    // at infinity's classification. A line through the solid can't be followed across a box past the kernel's infinity,
+    // so every point is UNKNOWN, said so, but one on a vertex or edge, ON; none throws
+    [Theory]
+    [InlineData("1822-loft.brep")]
+    [InlineData("78-loft.brep")]
+    [InlineData("846-loft.brep")]
+    public void A_point_in_a_loft_damaged_to_1e300_is_unknown_not_a_throw(string file)
+    {
+        using Stream resource = typeof(DamagedFileTests).Assembly.GetManifestResourceStream("DamagedFiles." + file)!;
+        Result<Shape> read = Brep.Read(resource);
+        Assert.True(read.IsSuccess);
+        // In the box of the loft's vertices, 0 to 10, 0 to 10, 0 to 12 (the first three threw a zero-norm direction once
+        // the extrema were mended), its centre, and points well outside it but within the kernel's infinity (the first of
+        // which threw from the point at infinity's classification, which the rule for a point outside the box asks)
+        Point3D[] points =
+        [
+            new(9.65239603987541, 4.212016120651744, 10.780306018320985), new(9.501646128251052, 4.273057893977062, 7.698788091400074),
+            new(6.625506955490218, 1.506917323687541, 10.226516156562845), new(5, 5, 6), new(-50, 20, 6), new(5, 1e99, 6),
+        ];
+        foreach (Point3D point in points)
+        {
+            Result<Containment> state = read.Value.ClassifyPoint(point);
+            Assert.True(state.IsSuccess);
+            Assert.True(state.Value == Containment.Unknown, $"{point}: {state.Value}");
+        }
+        // A vertex of the loft is still ON: the vertex and edge test comes before the box's
+        Assert.Equal(Containment.On, read.Value.ClassifyPoint(Point3D.Origin).Value);
+        // Past the kernel's infinity the point itself is refused, as for any shape (decision 3686)
+        Assert.ThrowsAny<ArgumentException>(() => read.Value.ClassifyPoint(new Point3D(5, 1e300, 6)));
     }
 }

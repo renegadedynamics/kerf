@@ -359,6 +359,152 @@ public class IntPatch_IntersectionTests
         Assert.Equal(0.001, PatchIntersection.DefineUVMaxStep(aWide, new TopolTool(aWide), aLong, new TopolTool(aLong)));
     }
 
+    // A flat strip theLength along U (x) and theWidth across V (y), in the plane z = 0
+    private static SurfaceAdaptor Strip(double theLength, double theWidth, Vector3D theAt)
+    {
+        var aPoles = new NCollection_Array2<Point3D>(1, 2, 1, 2);
+        aPoles[1, 1] = new Point3D(0, 0, 0) + theAt;
+        aPoles[2, 1] = new Point3D(theLength, 0, 0) + theAt;
+        aPoles[1, 2] = new Point3D(0, theWidth, 0) + theAt;
+        aPoles[2, 2] = new Point3D(theLength, theWidth, 0) + theAt;
+        var aKnots = new NCollection_Array1<double>(1, 2);
+        aKnots[1] = 0;
+        aKnots[2] = 1;
+        var aMults = new NCollection_Array1<int>(1, 2);
+        aMults[1] = 2;
+        aMults[2] = 2;
+        return new SurfaceAdaptor(new BSplineSurface(aPoles, aKnots, aKnots, aMults, aMults, 1, 1));
+    }
+
+    // The section of a cylinder of radius 0.05 standing on a strip theLength long and 0.08 wide, its axis 0.3 r inside the
+    // strip's far side: the lines' points, with the step as IntTools_FaceFace gives it (decision 2653's one share of both
+    // parameters)
+    private static (int Points, double Length, double LongestChord) AcrossTheStrip(double theLength, Vector3D theAt)
+    {
+        const double r = 0.05, aWidth = 0.08;
+        SurfaceAdaptor aStrip = Strip(theLength, aWidth, theAt);
+        var aCyl = new SurfaceAdaptor(new CylindricalSurface(new CoordinateSystem(new Point3D(theLength / 2, aWidth - 0.3 * r, 0) + theAt, new Direction3D(0, 0, 1)), r),
+                                      0, 2 * M_PI, -r, r);
+        var aD1 = new TopolTool(aCyl);
+        var aD2 = new TopolTool(aStrip);
+        var anInt = new PatchIntersection();
+        double aStep = PatchIntersection.DefineUVMaxStep(aCyl, aD1, aStrip, aD2);
+        Assert.Equal(0.05 * r / theLength, aStep, 1e-15);
+        anInt.SetTolerances(Tol, Tol, aStep, 0.1);
+        anInt.Perform(aCyl, aD1, aStrip, aD2, Tol, Tol);
+        Assert.True(anInt.IsDone);
+        Assert.True(CheckWalkingLines(anInt, aCyl, aStrip, 1.0e-5) >= 1);
+        int aPoints = 0;
+        double aLen = 0, aChord = 0;
+        for (int i = 1; i <= anInt.LineCount; i++)
+        {
+            var aWL = (WLine)anInt.Line(i);
+            aPoints += aWL.NbPnts();
+            for (int k = 2; k <= aWL.NbPnts(); k++)
+            {
+                double d = aWL.Point(k - 1).Value().DistanceTo(aWL.Point(k).Value());
+                aLen += d;
+                aChord = Math.Max(aChord, d);
+            }
+        }
+        return (aPoints, aLen, aChord);
+    }
+
+    // Lane RH1, where the rig's hang came from: a face long one way and short the other, walked against a small cylinder
+    // across its short way, takes its points by the share its long way sets (decision 2653): thousands on a strip of 100,
+    // over a million on the rig's rim of 3,145. A step for each parameter was tried for it and withdrawn (decision 3576:
+    // on ordinary parts the sparser lines were fitted worse); the walking is as it was, to the bit, and what ended the
+    // hang is decision 3577. This holds the curve the one step gives: the arc of the circle inside the strip (the
+    // circle's centre is 0.3 r inside the side y = width, so the arc outside subtends 2 acos(0.3))
+    [Theory]
+    [InlineData(0, 0, 0)]
+    [InlineData(12345.0, -6789.0, 4321.0)]
+    public void A_cylinder_across_a_long_narrow_face_is_walked_by_the_one_step(double x, double y, double z)
+    {
+        const double r = 0.05;
+        (int aPoints, double aLength, double aChord) = AcrossTheStrip(100, new Vector3D(x, y, z));
+        Assert.Equal((2 * M_PI - 2 * Math.Acos(0.3)) * r, aLength, 2e-3 * r);
+        Assert.InRange(aPoints, 1000, 20000);
+        Assert.True(aChord <= 0.05 * r * 1.5, $"chord {aChord:G4} against a twentieth of the radius {0.05 * r:G4}");
+    }
+
+    // A cylinder of radius 0.2 standing in the middle of a flat spline square of side 1: a closed line, with no point on
+    // the square's sides
+    private static void InsideTheSquare()
+    {
+        SurfaceAdaptor aSquare = Strip(1, 1, new Vector3D(0, 0, 0));
+        var aCyl = new SurfaceAdaptor(new CylindricalSurface(new CoordinateSystem(new Point3D(0.5, 0.5, 0), new Direction3D(0, 0, 1)), 0.2),
+                                      0, 2 * M_PI, -1, 1);
+        var anInt = new PatchIntersection();
+        anInt.SetTolerances(Tol, Tol, 1e-3, 0.1);
+        anInt.Perform(aCyl, new TopolTool(aCyl), aSquare, new TopolTool(aSquare), Tol, Tol);
+        Assert.True(anInt.IsDone);
+        Assert.True(CheckWalkingLines(anInt, aCyl, aSquare, 1.0e-5) >= 1);
+    }
+
+    // The steps of the walking until it ends or stops, the token in force cancelled at the step theStopAt (0: never), and
+    // what it stopped with. Counted by the walking's own trace, on this thread; nothing is timed
+    private static (int Steps, OperationCanceledException? Stopped) WalkedTo(Action theWalk, int theStopAt)
+    {
+        using var aSource = new CancellationTokenSource();
+        int aSteps = 0;
+        PatchTheIWalking.s_threadStepTrace = (_, _) =>
+        {
+            if (++aSteps == theStopAt)
+            {
+                aSource.Cancel();
+            }
+        };
+        try
+        {
+            using (Cancellation.Use(aSource.Token))
+            {
+                theWalk();
+            }
+            return (aSteps, null);
+        }
+        catch (OperationCanceledException e)
+        {
+            return (aSteps, e);
+        }
+        finally
+        {
+            PatchTheIWalking.s_threadStepTrace = null;
+        }
+    }
+
+    // Never hang Swarf (decision 3577): the walking against a quadric stops when asked, an open line and a closed one.
+    // Two things read the token in its loops: the root search of every step (math_FunctionSetRoot, decision 1855), and the
+    // walking's own check every 64 steps. Cancelled after any of its first 130 steps, the walk takes no other step; and
+    // over those, some are stopped by the walking's own check, before the root search is reached, which the stack shows
+    // (the method the exception was thrown from, whether or not the check is compiled into its loop)
+    [Theory]
+    [InlineData(false, "ComputeOpenLine")]
+    [InlineData(true, "ComputeCloseLine")]
+    public void The_walking_against_a_quadric_hears_a_cancellation_as_it_steps(bool theClosed, string theLoop)
+    {
+        Action aWalk = theClosed ? InsideTheSquare : () => AcrossTheStrip(100, new Vector3D(0, 0, 0));
+        (int aWhole, OperationCanceledException? aNone) = WalkedTo(aWalk, 0);
+        Assert.Null(aNone);
+        Assert.True(aWhole > 500, $"{aWhole} steps in all");
+
+        int aByItself = 0;
+        for (int aStop = 1; aStop <= 130; aStop++)
+        {
+            (int aSteps, OperationCanceledException? aStopped) = WalkedTo(aWalk, aStop);
+            Assert.NotNull(aStopped);
+            Assert.Equal(aStop, aSteps);
+            System.Reflection.MethodBase[] aMethods = [.. new System.Diagnostics.StackTrace(aStopped).GetFrames().Select(f => f.GetMethod()).OfType<System.Reflection.MethodBase>()];
+            Assert.Contains(aMethods, m => m.Name == theLoop);
+            Type? aFrom = aMethods.First(m => m.DeclaringType != typeof(Cancellation)).DeclaringType;
+            if (aFrom is { IsGenericType: true } && aFrom.GetGenericTypeDefinition() == typeof(IWalking<,>))
+            {
+                aByItself++;
+            }
+        }
+        Assert.True(aByItself > 0, "the walking's own check never stopped it");
+    }
+
     [Fact]
     public void PrepareSurfaces_splits_a_flat_cone_at_its_apex()
     {

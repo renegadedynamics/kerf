@@ -48,6 +48,7 @@ public static class Brep
     public static Result<Shape> Read(Stream stream, ReadLimits? limits, BrepBudget? budget, CancellationToken cancellationToken = default);   // decision 2688
     public static Result Write(Shape shape, Stream stream, BrepWriteOptions? options = null);   // text or binary, with or without triangles
     public static DiagnosticCode RootScaled { get; }           // exchange.root-scaled: a root's scale made part of the geometry (warning, decision 2691)
+    public static DiagnosticCode MirrorInside { get; }         // exchange.mirror-inside: a face mirrored inside a solid left as the BREP data holds it (warning, decision 3659)
 }
 
 public sealed class BrepBudget                                  // what several BREP reads may make and walk together (decision 2688)
@@ -85,7 +86,8 @@ public sealed record ReadLimits                                 // hostile input
     public static ReadLimits Default { get; } = new();
     public long MaxBytes { get; init; } = 1L << 30;
     public int MaxEntities { get; init; } = 20_000_000;   public int MaxDepth { get; init; } = 1_000;
-    public long MaxTriangles { get; init; } = 50_000_000; public int MaxNodes { get; init; } = 1_000_000;
+    public long MaxTriangles { get; init; } = 50_000_000;       // a glTF mesh's at each place it stands (decision 3679)
+    public int MaxNodes { get; init; } = 1_000_000;
     public long MaxExpandedShapes { get; init; } = 2_000_000;   // STEP, and BREP's scaled root: sub-shapes copied for a scale (decisions 2887, 2695)
     public long MaxPlacementItems { get; init; } = 2_000_000;   // BREP: items its table of placements makes (decision 2693)
     public long MaxWalkSteps { get; init; } = 200_000_000;      // BREP: steps of walks its listings make long (decision 2694)
@@ -211,7 +213,9 @@ public sealed record GltfWriteOptions { public bool Binary { get; init; } = true
 - **What the readers pass over is said** (decision 2816): bytes after a binary STL's counted triangles that aren't
   another binary file (`exchange.trailing-data`, its `bytes`; a count one short leaves 50), a glTF primitive of points
   or lines (`exchange.primitive-skipped`, its `mesh` and `primitive`), a glTF extension of the looks only
-  (`exchange.extension-ignored`). `-0` and `0` are one point; a Ctrl-Z after `endsolid` ends the text.
+  (`exchange.extension-ignored`), and what changes a glTF model's shapes and isn't read: copies placed by
+  `EXT_mesh_gpu_instancing`, skins, morph targets in use, hidden nodes and extensions Kerf doesn't know
+  (`exchange.content-skipped`, its `count`; decision 3679). `-0` and `0` are one point; a Ctrl-Z after `endsolid` ends the text.
 - **A unit without a name** (decision 2815): a STEP length unit converted from another but named `''` is a unit, its
   lengths converted by its factor, rightly: `FileUnits` holds it as `""`, and the read warns `exchange.unit-unnamed`
   (`ExchangeDiagnostics.UnitUnnamed`), one for each size of such a unit, naming its parts, with the size as `millimetres`, not

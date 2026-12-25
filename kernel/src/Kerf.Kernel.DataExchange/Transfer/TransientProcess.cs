@@ -294,6 +294,25 @@ internal class TransientProcess : ProcessForTransient
     }
 
     /// <summary>
+    /// Kerf (decision 3644): the solids of the data the read left as no solid, or as a solid whose shell isn't closed,
+    /// each once, in the order found, with the file's entity each was read from (null where none is bound to it; the
+    /// shape null for one the healing's record doesn't name).
+    /// </summary>
+    internal IReadOnlyList<(Shape Solid, Transient? Entity)> OpenSolids => _openSolids;
+
+    /// <summary>Kerf (decision 3644): records <paramref name="solid"/>, read from <paramref name="entity"/>, as open, once.</summary>
+    internal void AddOpenSolid(Shape solid, Transient? entity)
+    {
+        if (solid.IsDefault || _openSolidSet.Add(solid))
+        {
+            _openSolids.Add((solid, entity));
+        }
+    }
+
+    private readonly List<(Shape Solid, Transient? Entity)> _openSolids = [];
+    private readonly HashSet<Shape> _openSolidSet = new(ShapeHasher.Instance);
+
+    /// <summary>
     /// Kerf (decision 3135): the faces the healing left with no edge on a surface of infinite extent that couldn't be
     /// traced to the file's entity, so were kept rather than left out unnamed, each once.
     /// </summary>

@@ -74,6 +74,11 @@ public static class BoundingBoxExtensions
             return axes;
         }
 
+        // The tolerance given, or the query rule's for the two boxes together (decision 3706): 1e-6 for boxes under 1 m
+        // across, 1e-9 of their size beyond, and the numeric floor far from the origin
+        private double Reach(BoundingBox other, double? tolerance) =>
+            tolerance ?? ToleranceSizes.Query(box.IsEmpty ? other : other.IsEmpty ? box : box.Union(other));
+
         private bool HasInteriorOverlap(BoundingBox other, double tolerance)
         {
             if (box.IsEmpty || other.IsEmpty)
@@ -83,43 +88,45 @@ public static class BoundingBoxExtensions
         }
 
         /// <summary>True if this box includes every point of <paramref name="other"/>, boundary contact included.</summary>
-        public bool Covers(BoundingBox other, double tolerance = Constants.Tolerance)
+        public bool Covers(BoundingBox other, double? tolerance = null)
         {
             if (box.IsEmpty || other.IsEmpty)
                 return false;
+            double reach = box.Reach(other, tolerance);
             for (int i = 0; i < 3; i++)
-                if (!(Component(box.Minimum, i) <= Component(other.Minimum, i) + tolerance && Component(other.Maximum, i) <= Component(box.Maximum, i) + tolerance))
+                if (!(Component(box.Minimum, i) <= Component(other.Minimum, i) + reach && Component(other.Maximum, i) <= Component(box.Maximum, i) + reach))
                     return false;
             return true;
         }
 
         /// <summary>True if every point of this box is in <paramref name="other"/>.</summary>
-        public bool CoveredBy(BoundingBox other, double tolerance = Constants.Tolerance) => other.Covers(box, tolerance);
+        public bool CoveredBy(BoundingBox other, double? tolerance = null) => other.Covers(box, tolerance);
 
         /// <summary>
         /// True if this box contains <paramref name="other"/>: boundary contact is allowed, but the other box
         /// must have an interior point in this one. Use <c>Covers</c> for degenerate boxes.
         /// </summary>
-        public bool Contains(BoundingBox other, double tolerance = Constants.Tolerance) =>
-            box.Covers(other, tolerance) && box.HasInteriorOverlap(other, tolerance);
+        public bool Contains(BoundingBox other, double? tolerance = null) =>
+            box.Covers(other, tolerance) && box.HasInteriorOverlap(other, box.Reach(other, tolerance));
 
         /// <summary>True if <paramref name="other"/> is contained without touching this box's boundary.</summary>
-        public bool ContainsProperly(BoundingBox other, double tolerance = Constants.Tolerance)
+        public bool ContainsProperly(BoundingBox other, double? tolerance = null)
         {
             if (box.IsEmpty || other.IsEmpty)
                 return false;
-            var axes = box.InteriorAxes(other, tolerance);
+            double reach = box.Reach(other, tolerance);
+            var axes = box.InteriorAxes(other, reach);
             if (axes is null || axes.Count == 0)
                 return false;
-            return axes.All(a => a.Item1 + tolerance < a.Item3 && a.Item4 < a.Item2 - tolerance);
+            return axes.All(a => a.Item1 + reach < a.Item3 && a.Item4 < a.Item2 - reach);
         }
 
         /// <summary>True if this box is contained in <paramref name="other"/>.</summary>
-        public bool Within(BoundingBox other, double tolerance = Constants.Tolerance) => other.Contains(box, tolerance);
+        public bool Within(BoundingBox other, double? tolerance = null) => other.Contains(box, tolerance);
 
         /// <summary>True if the distance between the boxes is within the tolerance.</summary>
-        public bool IntersectsNear(BoundingBox other, double tolerance = Constants.Tolerance) =>
-            !box.IsEmpty && !other.IsEmpty && box.Distance(other) <= tolerance;
+        public bool IntersectsNear(BoundingBox other, double? tolerance = null) =>
+            !box.IsEmpty && !other.IsEmpty && box.Distance(other) <= box.Reach(other, tolerance);
 
         // Bnd_Box::Distance: the distance between the boxes' corners, axis by axis
         private double Distance(BoundingBox other)
@@ -136,15 +143,15 @@ public static class BoundingBoxExtensions
         }
 
         /// <summary>True if the boxes don't intersect.</summary>
-        public bool Disjoint(BoundingBox other, double tolerance = Constants.Tolerance) => !box.IntersectsNear(other, tolerance);
+        public bool Disjoint(BoundingBox other, double? tolerance = null) => !box.IntersectsNear(other, tolerance);
 
         /// <summary>True if the boxes meet without sharing interior.</summary>
-        public bool Touches(BoundingBox other, double tolerance = Constants.Tolerance) =>
-            box.IntersectsNear(other, tolerance) && !box.HasInteriorOverlap(other, tolerance);
+        public bool Touches(BoundingBox other, double? tolerance = null) =>
+            box.IntersectsNear(other, tolerance) && !box.HasInteriorOverlap(other, box.Reach(other, tolerance));
 
         /// <summary>True if the boxes share interior but neither contains the other.</summary>
-        public bool Overlaps(BoundingBox other, double tolerance = Constants.Tolerance) =>
-            box.HasInteriorOverlap(other, tolerance) && !box.Contains(other, tolerance) && !other.Contains(box, tolerance);
+        public bool Overlaps(BoundingBox other, double? tolerance = null) =>
+            box.HasInteriorOverlap(other, box.Reach(other, tolerance)) && !box.Contains(other, tolerance) && !other.Contains(box, tolerance);
 
         /// <summary>The amount to move the object to align it; nothing for an empty box.</summary>
         public Vector3D AlignmentOffset(Alignment align) =>

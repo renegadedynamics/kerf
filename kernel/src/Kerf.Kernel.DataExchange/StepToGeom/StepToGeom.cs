@@ -888,6 +888,10 @@ internal static class StepToGeom
         return data;
     }
 
+    // Kerf (decision 3645): how far a closed curve made periodic may lie from the file's: the end gap a closed curve
+    // may have (IsClosed's), which is what SetPeriodic moves where the end weights agree
+    private static readonly double PeriodicTolerance = Math.Sqrt(global::Kerf.Engine.Foundation.Precision.Computational());
+
     // Does the curve descriptor LOOK like a periodic descriptor? (the template's common part)
     private static bool ShouldBePeriodic(NCollection_Array1<int> aUniqueKnotMultiplicities, int nbPoles, int aDegree)
     {
@@ -961,9 +965,13 @@ internal static class StepToGeom
         // abv 04.07.00 CAX-IF TRJ4: trj4_k1_top-md-203.stp #716 (face #581):
         // force periodicity on closed curves
         // OCCT: the logical is tested as a C++ bool, so UNKNOWN counts as closed (occt-issues.md, 8D)
-        if (stepGeom_BSplineCurve.ClosedCurve() != Logical.LFalse && bSplineCurve.Degree > 1 && bSplineCurve.IsClosed)
+        // Kerf (decision 3645): only where the periodic form is the same curve. OCCT's SetPeriodic drops the last pole
+        // and weight, so a clamped closed rational curve whose end weights differ (a loft joined round its loop) read
+        // as another curve, and its solid as another solid, without a word; that curve stays as the file has it.
+        if (stepGeom_BSplineCurve.ClosedCurve() != Logical.LFalse && bSplineCurve.Degree > 1 && bSplineCurve.IsClosed
+            && bSplineCurve.PeriodicIfSame(PeriodicTolerance) is { } periodic)
         {
-            bSplineCurve.SetPeriodic();
+            bSplineCurve = periodic;
         }
         return bSplineCurve;
     }
@@ -1013,9 +1021,13 @@ internal static class StepToGeom
         // abv 04.07.00 CAX-IF TRJ4: trj4_k1_top-md-203.stp #716 (face #581):
         // force periodicity on closed curves
         // OCCT: the logical is tested as a C++ bool, so UNKNOWN counts as closed (occt-issues.md, 8D)
-        if (stepGeom_BSplineCurve.ClosedCurve() != Logical.LFalse && bSplineCurve.Degree > 1 && bSplineCurve.IsClosed)
+        // Kerf (decision 3645): only where the periodic form is the same curve. OCCT's SetPeriodic drops the last pole
+        // and weight, so a clamped closed rational curve whose end weights differ (a loft joined round its loop) read
+        // as another curve, and its solid as another solid, without a word; that curve stays as the file has it.
+        if (stepGeom_BSplineCurve.ClosedCurve() != Logical.LFalse && bSplineCurve.Degree > 1 && bSplineCurve.IsClosed
+            && bSplineCurve.PeriodicIfSame(PeriodicTolerance) is { } periodic)
         {
-            bSplineCurve.SetPeriodic();
+            bSplineCurve = periodic;
         }
         return bSplineCurve;
     }

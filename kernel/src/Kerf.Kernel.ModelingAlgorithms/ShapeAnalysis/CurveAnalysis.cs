@@ -748,6 +748,49 @@ internal sealed class CurveAnalysis
     }
 
     /// <summary>
+    /// Of the two pcurves of a seam, returns the index (1 or 2) of the one that goes with the edge's Forward use, or 0 if
+    /// the data doesn't tell (a curve that ends where it starts, or two curves one along the other).
+    /// </summary>
+    /// <remarks>
+    /// Kerf (decision 3639). A face lies on the left of its boundary, seen along the boundary in the surface's
+    /// parameters. Both uses of a seam bound the one face, which runs from one pcurve to the other: the Forward use is
+    /// the pcurve that has the other on its left. That holds whichever way the seam runs, in U, in V or aslant, and
+    /// whichever of its uses the loop comes to first. Unlike <see cref="SelectForwardSeam"/> (OCCT's), which tests a
+    /// component of the direction for zero, it isn't moved by rounding in the direction.
+    /// </remarks>
+    internal static int ForwardOfSeam(Curve2D c1, Curve2D c2)
+    {
+        Vector2D along, across;
+        if (c1 is LineCurve2D l1 && c2 is LineCurve2D l2)
+        {
+            along = new Vector2D(l1.Direction);
+            across = new Vector2D(l1.Origin, l2.Origin);
+        }
+        else
+        {
+            double f1 = c1.FirstParameter, e1 = c1.LastParameter, f2 = c2.FirstParameter, e2 = c2.LastParameter;
+            if (c1 is LineCurve2D || Kerf.Engine.Foundation.Precision.IsInfinite(f1) || Kerf.Engine.Foundation.Precision.IsInfinite(e1))
+            {
+                (f1, e1) = (f2, e2);
+            }
+            else if (c2 is LineCurve2D || Kerf.Engine.Foundation.Precision.IsInfinite(f2) || Kerf.Engine.Foundation.Precision.IsInfinite(e2))
+            {
+                (f2, e2) = (f1, e1);
+            }
+            along = new Vector2D(c1.Value(f1), c1.Value(e1));
+            across = new Vector2D(c1.Value(0.5 * (f1 + e1)), c2.Value(0.5 * (f2 + e2)));
+        }
+
+        double turn = along.X * across.Y - along.Y * across.X;
+        if (Math.Abs(turn) <= Kerf.Engine.Foundation.Precision.PConfusion() * along.Magnitude)
+        {
+            return 0;
+        }
+
+        return turn > 0 ? 1 : 2;
+    }
+
+    /// <summary>
     /// Of two pcurves of a seam (lines, or bounded curves taken as the lines through their ends), returns the index
     /// (1 or 2) of the forward one, or 0 if it can't be told.
     /// </summary>

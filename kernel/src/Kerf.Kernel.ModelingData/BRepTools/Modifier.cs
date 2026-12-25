@@ -6,7 +6,6 @@
 
 using Kerf.Engine.Collections;
 using Kerf.Engine.Foundation;
-using Kerf.Engine.Geometry;
 using Kerf.Engine.Meshing;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
@@ -524,21 +523,34 @@ internal sealed class Modifier
                             {
                                 curE.Orient(Forward);
                                 curve2d1 = Tool.CurveOnSurface(curE, curF, out f, out l);
+                                // Kerf (lane KMU, decision 3504): the first curve met is stored alone. OCCT pairs it with
+                                // a placeholder, the line along U at V = 0, which the edge's second use in the face (a
+                                // seam's other side, or a face on the same surface) replaces; a piece of a seam a Boolean
+                                // left used once has no second use, and its new edge kept the placeholder as a curve on
+                                // the face (draft/angle/J9: 31.6 from an edge stated at 1e-7). The second use finds the
+                                // lone curve here and pairs it as before, so a seam's edge ends the same
                                 if (curve2d1 is null)
                                 {
-                                    curve2d1 = new LineCurve2D(Constants.OX2d());
+                                    b.UpdateEdge(curE, curve2d, curF, 0.0);
                                 }
-                                b.UpdateEdge(curE, curve2d1, curve2d, curF, 0.0);
+                                else
+                                {
+                                    b.UpdateEdge(curE, curve2d1, curve2d, curF, 0.0);
+                                }
                             }
                             else
                             {
                                 curE.Orient(Reversed);
                                 curve2d1 = Tool.CurveOnSurface(curE, curF, out f, out l);
+                                // (decision 3504, as above)
                                 if (curve2d1 is null)
                                 {
-                                    curve2d1 = new LineCurve2D(Constants.OX2d());
+                                    b.UpdateEdge(curE, curve2d, curF, 0.0);
                                 }
-                                b.UpdateEdge(curE, curve2d, curve2d1, curF, 0.0);
+                                else
+                                {
+                                    b.UpdateEdge(curE, curve2d, curve2d1, curF, 0.0);
+                                }
                             }
                             Tool.CurveOnSurface(curE, curF, out f, out l);
                             b.Range(curE, f, l);

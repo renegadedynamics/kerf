@@ -27,7 +27,7 @@ namespace Kerf.Engine.Booleans.Tools;
 /// <para>
 /// A static partial class over four files, as OCCT's class is over four .cxx files: this one (BOPTools_AlgoTools.cxx),
 /// BOPTools_AlgoTools_1.cs (the tolerance corrections) and BOPTools_AlgoTools_2.cs (vertices, edges, ranges,
-/// dimensions). Decision 6440.
+/// dimensions). Decision 718.
 /// </para>
 /// <para>
 /// Context arguments are non-null where OCCT dereferences them unchecked, nullable where OCCT passes them on to
@@ -220,7 +220,7 @@ internal static partial class AlgoTools
         // new wire
         Wire aWire = new();
         bb.MakeWire(ref aWire);
-        // fence map (OCCT's default hasher: orientation included, decision 6433)
+        // fence map (OCCT's default hasher: orientation included, decision 721)
         HashSet<Shape> mFence = new(EqualityComparer<Shape>.Default);
         //
         Iterator it = new(wire);

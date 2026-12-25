@@ -29,8 +29,8 @@ public static class PlacementExtensions
         public IGeometry? Intersect(Frame3D frame) => frame.Intersect(placement);
 
         /// <summary>
-        /// True if the origins are at most <paramref name="linearTolerance"/> apart (<see cref="Constants.NearTolerance"/>,
-        /// 1e-5, by default) and the placements turn each of the X, Y and Z directions to within
+        /// True if the origins are at most <paramref name="linearTolerance"/> apart (null, the default, for
+        /// <c>Point3D.IsNear</c>'s reach: 1e-5, or 1e-9 of the largest coordinate past 10 m, decision 3706) and the placements turn each of the X, Y and Z directions to within
         /// <paramref name="angularTolerance"/> of each other (null, the default, for
         /// <see cref="Constants.NearAngularTolerance"/>, 1e-5 radians), as <c>Point3D.IsNear</c> and
         /// <c>Direction3D.IsNear</c>: a mirrored placement isn't near its unmirrored twin. A scale, which a placement may
@@ -39,12 +39,13 @@ public static class PlacementExtensions
         /// don't key a set by it.
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">A tolerance is negative, or NaN.</exception>
-        public bool IsNear(Placement other, double linearTolerance = Constants.NearTolerance, Angle? angularTolerance = null)
+        public bool IsNear(Placement other, double? linearTolerance = null, Angle? angularTolerance = null)
         {
             Transform3D mine = placement.Transform, theirs = other.Transform;
+            double reach = linearTolerance ?? PointExtensions.NearReach(PointExtensions.Extent(placement.Origin, other.Origin));
             var angle = angularTolerance ?? Constants.NearAngularTolerance;
-            bool near = placement.Origin.IsNear(other.Origin, linearTolerance)
-                        & Math.Abs(Math.Abs(mine.ScaleFactor) - Math.Abs(theirs.ScaleFactor)) <= linearTolerance;
+            bool near = placement.Origin.IsNear(other.Origin, reach)
+                        & Math.Abs(Math.Abs(mine.ScaleFactor) - Math.Abs(theirs.ScaleFactor)) <= reach;
             foreach (var d in (ReadOnlySpan<Direction3D>)[Direction3D.UnitX, Direction3D.UnitY, Direction3D.UnitZ])
                 near &= d.Transformed(mine).IsNear(d.Transformed(theirs), angle);
             return near;

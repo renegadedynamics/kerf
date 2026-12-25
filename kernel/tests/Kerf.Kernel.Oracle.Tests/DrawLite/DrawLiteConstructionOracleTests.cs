@@ -477,7 +477,12 @@ public sealed partial class DrawLiteConstructionOracleTests(ITestOutputHelper ou
             using var aFC = new N.BRepBuilderAPI_MakeFace(aNCyl, u1, u2, v1, v2, 1.0e-7);
             Compare(aTally, $"mkface {c}", aFC.Face(), aDI.GetShape("fc"));
             using var aSC = new N.BRepBuilderAPI_MakeShell(aNCyl, u1, u2, v1, v2, false);
-            Compare(aTally, $"mkshell {c}", aSC.Shell(), aDI.GetShape("sc"));
+            // Kerf's known difference (decision 3656): native makes the two ends of the piece one edge, and its two corners one
+            // vertex, though it goes only part of the way round. The port's shell is the face, with four of each
+            Shape aShell = aDI.GetShape("sc");
+            Assert.NotEqual(MaskFree(NativeText(aSC.Shell())), MaskFree(PortText(aShell)));
+            Assert.Equal((4, 4), (aShell.AllEdges().Count(), aShell.AllVertices().Count()));
+            Assert.Equal(aRadius * (u2 - u1) * (v2 - v1), global::Kerf.Measurement.MeasureOperations.IntegrateArea(aShell).Value, 1e-9 * aRadius * (u2 - u1) * (v2 - v1));
 
             // mkplane on a convex quadrilateral at a random height
             double h = Real();

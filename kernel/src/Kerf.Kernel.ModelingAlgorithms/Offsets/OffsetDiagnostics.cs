@@ -21,7 +21,7 @@ public static class OffsetDiagnostics
     /// names the conical face whose axis the result ran along, says where its apex is, and always carries what was made. With
     /// mitered joins OCCT's offset can't close a whole turn of a cone at its own tip (it left the offset cone open past it,
     /// reaching the whole space), but builds each half, so the thickening is built in halves and their history carried back;
-    /// this is the failure where that too comes out wrong (decision 2709; Swarf's request 68). It is also the failure of a
+    /// this is the failure where that too comes out wrong (decision 2709). It is also the failure of a
     /// cone's side that comes to its apex thickened towards its axis, built only in halves, where they failed or came out
     /// wrong (decision 2818): that one names the face and carries nothing, as nothing right was made. And, from <c>Offset</c>,
     /// <c>ThickSolid</c> and <c>Hollow</c> too, a face that comes to a point other than a cone's apex (a surface of revolution's
@@ -31,7 +31,7 @@ public static class OffsetDiagnostics
     /// read but the point isn't round enough for an offset across it: its offset there isn't proved a circle about an axis
     /// through the point (the face isn't a cone, a surface of revolution about such an axis, or a B-spline or Bezier surface
     /// whose normals round the point all make one angle with it), or, the offset going away from that axis, the face bends
-    /// somewhere across it more tightly than the offset (decision 2819, review 4).
+    /// somewhere across it more tightly than the offset (decision 2819).
     /// </summary>
     public static DiagnosticCode ConeApex { get; } = new("offset.cone-apex");
 
@@ -70,6 +70,17 @@ public static class OffsetDiagnostics
     /// </summary>
     public static DiagnosticCode ToleranceGrown { get; } = new("offset.tolerance-grown");
 
+    /// <summary>
+    /// An info, or a warning: a small part's offset, thick or hollow solid that failed or came out not valid at its own size
+    /// was made again on a copy scaled up by an exact power of two, 2^k, its distance and tolerance with it, and scaled back
+    /// (decision 3631): <c>offset.scaled</c>. As an info first among a success's diagnostics, the result is that copy's,
+    /// checked at the part's own size as any result is; as an info after a failure's, the scaled run failed too and the
+    /// first failure stands; as a warning, unchecked (<c>CheckResult = false</c>), the result given isn't valid and the scaled
+    /// run failed too. Its values: <c>exponent</c>, k, and <c>factor</c>, 2^k; never a length. Only parts whose box
+    /// diagonal is under 10 are retried, scaled by the least power of two that brings the diagonal to 100 or more.
+    /// </summary>
+    public static DiagnosticCode Scaled { get; } = new("offset.scaled");
+
     /// <summary>The offset failed without saying why: <c>offset.failed</c>.</summary>
     public static DiagnosticCode Failed { get; } = new("offset.failed");
 
@@ -88,7 +99,7 @@ public static class OffsetDiagnostics
     /// <summary>
     /// A mitered offset, wall or thickening whose straight miter can't be built exactly: <c>offset.miter-not-straight</c>. A
     /// mitered join carries each face on along its tangent past its edge until it meets its neighbor's offset, as flat faces
-    /// are mitered (decision 2895; the owner's decision 9 of 5 December 2026), not along its own curve as OCCT does. The offset
+    /// are mitered (decision 2895), not along its own curve as OCCT does. The offset
     /// does that past the bounds of a face's parameters; where a face curved across an edge it must be carried on past
     /// doesn't run to such a bound there along a square iso (a sphere cut by an oblique plane, a freeform face cut by a
     /// Boolean), it is refused before anything is made, naming the face and the edge. Round joins build such shapes.
@@ -165,6 +176,10 @@ public static class OffsetDiagnostics
 
     /// <summary>An error: the offset in the plane isn't at its distance from the wire: <c>offset.not-at-distance</c>.</summary>
     public static DiagnosticCode NotAtDistance { get; } = new("offset.not-at-distance");
+
+    /// <summary>An error: the offset in the plane isn't whole: two of its sides have a gap between them, or a side of the wire has
+    /// nothing along it, and the message says where: <c>offset.incomplete</c>.</summary>
+    public static DiagnosticCode Incomplete { get; } = new("offset.incomplete");
 
     /// <summary>An error: the offset in the plane crosses itself: <c>offset.crosses-itself</c>.</summary>
     public static DiagnosticCode CrossesItself { get; } = new("offset.crosses-itself");

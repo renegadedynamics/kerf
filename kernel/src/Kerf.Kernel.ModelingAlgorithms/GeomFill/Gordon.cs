@@ -49,7 +49,9 @@ internal class Gordon
         RationalConstructionFailed,
         PeriodicityFailed,
         ApproximationFailed,
-        ConstructionFailed
+        ConstructionFailed,
+        // Kerf: the exact construction, measured, is farther from its curves than the tolerance (decision 3521)
+        ExactDeviationExceeded
     }
 
     /// <summary>Controls behavior when exact pole-based construction fails.</summary>
@@ -119,6 +121,10 @@ internal class Gordon
     private bool _toUseParallel = false;
     private ApproximationMode _approximationMode = ApproximationMode.ExactOnly;
     private BuildReport _report = new();
+    // Kerf: where each prepared profile and guide lies on the surface (its v and u), in the network's order, for a caller
+    // that measures the surface against its curves itself (Surfaces.Gordon). Empty until Perform succeeds
+    private double[] _profileSurfaceParams = [];
+    private double[] _guideSurfaceParams = [];
 
     // Returns whether at least one prepared curve uses rational weights.
     private static bool HasRationalCurve(NCollection_Array1<BSplineCurve3D?> curves)
@@ -368,38 +374,39 @@ internal class Gordon
     }
 
     // Measures the maximum deviation of a curve from its corresponding surface isoparameter.
+    // Kerf: sampled on every knot span of the curve and of the surface along it, several points a span, and every
+    // local peak refined (decision 3521); OCCT sampled the curve's spans only, unrefined. fixedParameter is the
+    // surface's own parameter (mapped once, by the caller).
     private static double MaxCurveDeviation(BSplineSurface surface, BSplineCurve3D curve,
                                             double fixedParameter, bool isProfile)
     {
         CurveAdaptor adaptor = new(curve);
-        double maxDeviation = 0.0;
-        void evaluate(double parameter)
+        double curveFirst = curve.FirstParameter;
+        double curveLast = curve.LastParameter;
+        double deviation(double parameter)
         {
-            double u = isProfile ? SurfaceParameter(surface, true, parameter)
-                                     : SurfaceParameter(surface, true, fixedParameter);
-            double v = isProfile ? SurfaceParameter(surface, false, fixedParameter)
-                                     : SurfaceParameter(surface, false, parameter);
-            maxDeviation = Max(maxDeviation, adaptor.EvalD0(parameter).DistanceTo(surface.Value(u, v)));
+            double unit = (parameter - curveFirst) / (curveLast - curveFirst);
+            double u = isProfile ? SurfaceParameter(surface, true, unit) : fixedParameter;
+            double v = isProfile ? fixedParameter : SurfaceParameter(surface, false, unit);
+            return adaptor.EvalD0(parameter).DistanceTo(surface.Value(u, v));
         }
 
-        int samplesPerSpan = curve.Degree + (isProfile ? surface.UDegree : surface.VDegree);
-        for (int knotIdx = 1; knotIdx < curve.KnotCount; ++knotIdx)
+        List<double> breaks = new(curve.KnotCount + (isProfile ? surface.UKnotCount : surface.VKnotCount));
+        for (int knotIdx = 1; knotIdx <= curve.KnotCount; ++knotIdx)
         {
-            double first = curve.Knot(knotIdx);
-            double last = curve.Knot(knotIdx + 1);
-            if (last - first <= global::Kerf.Engine.Foundation.Precision.PConfusion())
-            {
-                continue;
-            }
-
-            // The sampled difference combines the curve and surface polynomial orders.
-            for (int sampleIdx = 0; sampleIdx <= samplesPerSpan; ++sampleIdx)
-            {
-                double ratio = (double)sampleIdx / samplesPerSpan;
-                evaluate(first + ratio * (last - first));
-            }
+            breaks.Add(curve.Knot(knotIdx));
         }
-        return maxDeviation;
+        double surfaceFirst = SurfaceStartParameter(surface, isProfile);
+        double surfaceLast = SurfaceEndParameter(surface, isProfile);
+        int surfaceKnots = isProfile ? surface.UKnotCount : surface.VKnotCount;
+        for (int knotIdx = 1; knotIdx <= surfaceKnots; ++knotIdx)
+        {
+            double knot = isProfile ? surface.UKnot(knotIdx) : surface.VKnot(knotIdx);
+            double parameter = curveFirst + (knot - surfaceFirst) / (surfaceLast - surfaceFirst) * (curveLast - curveFirst);
+            breaks.Add(Math.Clamp(parameter, curveFirst, curveLast));
+        }
+        return global::Kerf.Engine.Construction.Surfaces.GordonUtilities.MaxOnSpans(
+            deviation, breaks, Max(8, curve.Degree + (isProfile ? surface.UDegree : surface.VDegree) + 2));
     }
 
     // Returns the largest profile-to-surface deviation over all profile isoparameters.
@@ -437,6 +444,8 @@ internal class Gordon
         _surface = null;
         _isUClosed = false;
         _isVClosed = false;
+        _profileSurfaceParams = [];
+        _guideSurfaceParams = [];
 
         if (_inputProfiles.Size() < 2 || _inputGuides.Size() < 2)
         {
@@ -464,6 +473,8 @@ internal class Gordon
             return;
         }
 
+        // Kerf: a caller's time limit (Cancellation) is observed between the stages
+        Cancellation.ThrowIfRequested();
         if (!network.FillIntersectionParameters())
         {
             SetStatus(ref _report, ResultStatus.IntersectionFailed, BuildStage.ContactDiscovery);
@@ -471,6 +482,8 @@ internal class Gordon
         }
         _report.MaxContactGap = network.MaxContactGap();
 
+        // Kerf: a caller's time limit (Cancellation) is observed between the stages
+        Cancellation.ThrowIfRequested();
         if (!network.ReorderNetwork())
         {
             SetStatus(ref _report, ResultStatus.OrderingFailed, BuildStage.NetworkOrdering);
@@ -483,6 +496,8 @@ internal class Gordon
         }
         _isUClosed = _isUClosed || AreClosedCurves(_profiles, _tolerance);
         bool hasApproximateReparametrization = false;
+        // Kerf: a caller's time limit (Cancellation) is observed between the stages
+        Cancellation.ThrowIfRequested();
         if (!network.EqualizeIntersectionParameters(_approximationMode == ApproximationMode.AllowApproximateFallback,
                                                      ref hasApproximateReparametrization))
         {
@@ -507,6 +522,8 @@ internal class Gordon
         math_Vector guideParamValues = global::Kerf.Engine.Construction.Surfaces.GordonUtilities.ColumnMeans(profileParamMatrix);
         math_Vector profileParamValues = global::Kerf.Engine.Construction.Surfaces.GordonUtilities.RowMeans(guideParamMatrix);
 
+        // Kerf: a caller's time limit (Cancellation) is observed between the stages
+        Cancellation.ThrowIfRequested();
         NetworkSurface networkSurface = new();
         networkSurface.Init(_profiles, _guides, profileParamValues.Array1(), guideParamValues.Array1(),
                              network.IntersectionPoints(), network.IntersectionWeights(), _tolerance, _isUClosed,
@@ -523,6 +540,7 @@ internal class Gordon
                 if (_surface is not null)
                 {
                     _report.IsApproximate = true;
+                    KeepSurfaceParameters(profileParamValues, guideParamValues);
                     _report.MaxApproximationDeviation =
                       Max(MaxProfileDeviation(_surface, _profiles, profileParamValues),
                           MaxGuideDeviation(_surface, _guides, guideParamValues));
@@ -537,13 +555,54 @@ internal class Gordon
         }
 
         _surface = networkSurface.Surface();
+        Cancellation.ThrowIfRequested();
+        KeepSurfaceParameters(profileParamValues, guideParamValues);
         _report.MaxProfileDeviation = MaxProfileDeviation(_surface, _profiles, profileParamValues);
         _report.MaxGuideDeviation = MaxGuideDeviation(_surface, _guides, guideParamValues);
+        // Kerf: an exact construction measured farther from its curves than the tolerance isn't exact: refused, or
+        // where an approximation is allowed, kept and said to be approximate (decision 3521). The curves it was built
+        // through are the prepared ones; where one was rebuilt to take the shared parameters, its own distance from
+        // the curve given adds (the two figures' sum estimates the distance to the curve given at each parameter)
+        double measuredDeviation = Max(_report.MaxProfileDeviation, _report.MaxGuideDeviation)
+                                   + _report.MaxReparametrizationDeviation;
+        if (!hasApproximateReparametrization && !(measuredDeviation <= _tolerance))
+        {
+            if (_approximationMode != ApproximationMode.AllowApproximateFallback)
+            {
+                _surface = null;
+                _profileSurfaceParams = [];
+                _guideSurfaceParams = [];
+                SetStatus(ref _report, ResultStatus.ExactDeviationExceeded, BuildStage.Validation);
+                return;
+            }
+            hasApproximateReparametrization = true;
+        }
         _report.IsApproximate = hasApproximateReparametrization;
         _report.MaxApproximationDeviation =
           _report.IsApproximate ? Max(_report.MaxProfileDeviation, _report.MaxGuideDeviation) : 0.0;
         SetStatus(ref _report, ResultStatus.Done, BuildStage.Validation);
     }
+
+    // Kerf: the surface parameters of the profiles (v) and guides (u), kept for ProfileParameters and GuideParameters
+    private void KeepSurfaceParameters(math_Vector profileParams, math_Vector guideParams)
+    {
+        _profileSurfaceParams = new double[profileParams.Length()];
+        for (int i = 0; i < _profileSurfaceParams.Length; i++)
+        {
+            _profileSurfaceParams[i] = SurfaceParameter(_surface!, false, profileParams[profileParams.Lower() + i]);
+        }
+        _guideSurfaceParams = new double[guideParams.Length()];
+        for (int i = 0; i < _guideSurfaceParams.Length; i++)
+        {
+            _guideSurfaceParams[i] = SurfaceParameter(_surface!, true, guideParams[guideParams.Lower() + i]);
+        }
+    }
+
+    /// <summary>Kerf: the v of each profile on the surface, in the network's order (after Perform succeeded).</summary>
+    public IReadOnlyList<double> ProfileParameters() => _profileSurfaceParams;
+
+    /// <summary>Kerf: the u of each guide on the surface, in the network's order (after Perform succeeded).</summary>
+    public IReadOnlyList<double> GuideParameters() => _guideSurfaceParams;
 
     /// <summary>Creates an empty Gordon surface algorithm.</summary>
     public Gordon()

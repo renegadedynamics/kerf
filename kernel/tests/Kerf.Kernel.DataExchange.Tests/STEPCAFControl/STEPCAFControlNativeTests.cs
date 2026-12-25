@@ -73,7 +73,8 @@ public sealed class STEPCAFControlNativeTests(ITestOutputHelper output)
     [Fact]
     public void ReadsTheCorpusAsNative()
     {
-        // The healing at poles as OCCT 8.0.1 has it, so that the native recordings replay (Kerf decisions 2424, 2425)
+        // The healing at poles and seams as OCCT 8.0.1 has it, so that the native recordings replay (Kerf decisions 2424, 2425,
+        // 3639 to 3642). So this doesn't test what a read does with a seam or a vertex loop: Modeling's StepCutBallsTests do
         using IDisposable aNativeHealing = global::Kerf.Engine.Healing.Analysis.NativeHealingAtPoles.Scope();
         List<string> aFiles = StepRoundTripTests.CorpusFiles();
         if (aFiles.Count == 0)
@@ -84,18 +85,30 @@ public sealed class STEPCAFControlNativeTests(ITestOutputHelper output)
         Assert.Equal(aFiles.Count, aBlocks.Count);
         int aSame = 0;
         var aDifferent = new List<string>();
+        var aRestated = new List<string>();
         string? aDump = Environment.GetEnvironmentVariable("KERF_STEPCAF_DUMP");
         object aLock = new();
         Parallel.For(0, aFiles.Count, new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount / 2 + 1 }, i =>
         {
             Assert.EndsWith("/" + Path.GetFileName(aFiles[i]), aBlocks[i].Name, StringComparison.Ordinal);
             List<string> aPort = ReadLines(aFiles[i]);
+            bool isRestated = false;
+            if (!aPort.SequenceEqual(aBlocks[i].Lines, StringComparer.Ordinal) && !KnownReadDifferences.Contains(Path.GetFileName(aFiles[i])))
+            {
+                // Decision 3627: the same read with the healing's SameParameter stated as OCCT states it
+                using IDisposable aNativeStatement = global::Kerf.Engine.Healing.Fixes.NativeSameParameterStatement.Scope();
+                isRestated = ReadLines(aFiles[i]).SequenceEqual(aBlocks[i].Lines, StringComparer.Ordinal);
+            }
             lock (aLock)
             {
                 if (aPort.SequenceEqual(aBlocks[i].Lines, StringComparer.Ordinal))
                 {
                     aSame++;
                     return;
+                }
+                if (isRestated)
+                {
+                    aRestated.Add(Path.GetFileName(aFiles[i]));
                 }
                 if (aDump is not null)
                 {
@@ -117,8 +130,15 @@ public sealed class STEPCAFControlNativeTests(ITestOutputHelper output)
         {
             output.WriteLine(aLine);
         }
-        Assert.DoesNotContain(aDifferent, d => !KnownReadDifferences.Contains(d.Split(':')[0]));
-        Assert.Equal(aFiles.Count - KnownReadDifferences.Count, aSame);
+        output.WriteLine($"{aRestated.Count} as native with the healing's SameParameter stated as OCCT states it: {string.Join(", ", aRestated.Order(StringComparer.Ordinal))}");
+        Assert.DoesNotContain(aDifferent, d => !KnownReadDifferences.Contains(d.Split(':')[0]) && !aRestated.Contains(d.Split(':')[0]));
+        // Decision 3627: the healing's SameParameter states the curves it keeps by their measure on every knot span, and
+        // the healing's later steps work with those tolerances. One read comes out otherwise: r0901_ec.stp has one
+        // degenerated edge fewer (1,135 edges, 8 degenerated in native's 1,136): the wire around a pole of a B-spline
+        // face is closed without one at the larger vertex tolerances (ShapeAnalysis_Wire.CheckDegenerated reads them); the
+        // faces, vertices and volumes are native's and every face is valid. Read with OCCT's statement it is native's
+        Assert.Equal(["r0901_ec.stp"], aRestated);
+        Assert.Equal(aFiles.Count - KnownReadDifferences.Count - aRestated.Count, aSame);
     }
 
     // Files whose documents differ from native's, each attributed (decision 1279): native's GD&T reading
@@ -199,7 +219,8 @@ public sealed class STEPCAFControlNativeTests(ITestOutputHelper output)
     [Fact]
     public void WritesDocumentsAsNative()
     {
-        // The healing at poles as OCCT 8.0.1 has it, so that the native recordings replay (Kerf decisions 2424, 2425)
+        // The healing at poles and seams as OCCT 8.0.1 has it, so that the native recordings replay (Kerf decisions 2424, 2425,
+        // 3639 to 3642). So this doesn't test what a read does with a seam or a vertex loop: Modeling's StepCutBallsTests do
         using IDisposable aNativeHealing = global::Kerf.Engine.Healing.Analysis.NativeHealingAtPoles.Scope();
         string aDir = Path.Combine(StepRoundTripTests.Metadata("OcctSourceDir"), "data", "occ");
         if (!Directory.Exists(aDir))
@@ -263,29 +284,47 @@ public sealed class STEPCAFControlNativeTests(ITestOutputHelper output)
                      i => aPort[i] = aJobs[i]());
         int aSame = 0, aCanonical = 0;
         var aDifferent = new List<string>();
+        var aToRestate = new List<int>();
         for (int i = 0; i < aJobs.Count; i++)
         {
-            string[] aN = aBlocks[i].Name.Split(' '), aP = aPort[i].Split(' ');
-            if (aPort[i] == aBlocks[i].Name)
+            if (IsAsNative(aBlocks[i].Name, aPort[i]) is { } isCanonical)
             {
-                aSame++;
-            }
-            else if (aN.Length == 8 && aP.Length == 8 && aN[4] == aP[4] && aN[7] == aP[7])
-            {
-                aCanonical++; // the same entities and records, in another order
+                aSame += isCanonical ? 0 : 1;
+                aCanonical += isCanonical ? 1 : 0;
             }
             else
             {
                 aDifferent.Add($"{aBlocks[i].Name.Split(' ')[1]} {aBlocks[i].Name.Split(' ')[2]}: native '{aBlocks[i].Name}' port '{aPort[i]}'");
+                if (!KnownWriteDifferences.Contains(aDifferent[^1].Split(':')[0]))
+                {
+                    aToRestate.Add(i);
+                }
             }
         }
-        output.WriteLine($"{aJobs.Count} writes: {aSame} identical to native, {aCanonical} canonically identical");
+        // Decision 3627: the writes that differ, made again with the healing's SameParameter stated as OCCT states it
+        bool[] isRestated = new bool[aToRestate.Count];
+        Parallel.For(0, aToRestate.Count, new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount / 2 + 1 }, k =>
+        {
+            using IDisposable aNativeStatement = global::Kerf.Engine.Healing.Fixes.NativeSameParameterStatement.Scope();
+            isRestated[k] = IsAsNative(aBlocks[aToRestate[k]].Name, aJobs[aToRestate[k]]()) is not null;
+        });
+        var aRestated = aToRestate.Where((_, k) => isRestated[k]).Select(i => aBlocks[i].Name.Split(' ')[1] + " " + aBlocks[i].Name.Split(' ')[2]).ToHashSet(StringComparer.Ordinal);
+        output.WriteLine($"{aJobs.Count} writes: {aSame} identical to native, {aCanonical} canonically identical, {aRestated.Count} as native with the "
+                         + "healing's SameParameter stated as OCCT states it");
         foreach (string aLine in aDifferent)
         {
             output.WriteLine(aLine);
         }
-        Assert.DoesNotContain(aDifferent, d => !KnownWriteDifferences.Contains(d.Split(':')[0]));
-        Assert.Equal(aJobs.Count - KnownWriteDifferences.Count, aSame + aCanonical);
+        Assert.DoesNotContain(aDifferent, d => !KnownWriteDifferences.Contains(d.Split(':')[0]) && !aRestated.Contains(d.Split(':')[0]));
+        // Decision 3627: the healing states the curves it keeps by their measure on every knot span, so the writes of
+        // read files carry other tolerances: the uncertainty written (write.precision.mode 0, the shape's tolerances'
+        // average) in most; in some the healing's later steps, working with the larger tolerances, keep or fit other
+        // curves (a projection or BRepLib's fit kept where native keeps the other: a few B-splines' points within 1e-10,
+        // ec_exhaust-A's two curves on a face kept as the file's degree-7 Béziers where native keeps BRepLib's 25-pole fits,
+        // a curve on a face written as a line where native writes a two-pole B-spline) or, in r0901_ec, close a wire
+        // without one degenerated edge (as the read). Each is native's with OCCT's statement
+        Assert.Equal(RestatedWrites, aRestated.Count);
+        Assert.Equal(aJobs.Count - KnownWriteDifferences.Count - aRestated.Count, aSame + aCanonical);
         // The cube tessellated by CATIA (decision 2309): native's 71 entities and 5,295 characters, its strips' triangles
         // written back with their nodes in the order they are now read in
         Assert.Contains("step_testdata_step_bug33638.stp AP214IS: native 'W step_testdata_step_bug33638.stp AP214IS 1 71 "
@@ -294,6 +333,21 @@ public sealed class STEPCAFControlNativeTests(ITestOutputHelper output)
                         + "b07d71cbe9fc58711073d6a4a13a7bc2507f5bc842c93ab306b152f93350e689 5295 c2780847daf9a562764599e2aa45511ea06e24dfd793f4947704b2b124716097'",
                         aDifferent);
     }
+
+    // Whether a write's line is native's: false where identical, true where only the entities' order differs (the same
+    // entities and records), null where it differs
+    private static bool? IsAsNative(string theNative, string thePort)
+    {
+        string[] aN = theNative.Split(' '), aP = thePort.Split(' ');
+        if (thePort == theNative)
+        {
+            return false;
+        }
+        return aN.Length == 8 && aP.Length == 8 && aN[4] == aP[4] && aN[7] == aP[7] ? true : null;
+    }
+
+    // The writes that are native's only with OCCT's statement of SameParameter (decision 3627)
+    private const int RestatedWrites = 97;
 
     // Writes that differ from native's, each attributed: the AP203 assemblies, where native leaves out the AP203
     // management entities of the last assembly occurrences (as STEPControl's, decision 1272 of unit 8F); files whose
@@ -317,5 +371,20 @@ public sealed class STEPCAFControlNativeTests(ITestOutputHelper output)
         "step_testdata_step_trj6_pm4-ec-203.stp AP214IS",
         // decision 3135, as the reads
         "step_testdata_step_bug33665.step AP214IS", "step_testdata_step_bug32314_corrupted.stp AP214IS",
+        // the point/surface extrema's nearer feet (lane EXT, fix/extps-far-feet): the read's healing projects onto a nearer
+        // point, so the same 11,501 entities carry other pcurves (2 characters fewer); read, it is valid, its edge
+        // tolerances' sum 0.12543 against 0.12555, its area within 3e-9 of the read without them
+        "step_testdata_step_bug27693_cornetta-step.stp AP214IS",
+        // the same, as the reads (STEPControlNativeTests)
+        "step_testdata_step_trj6_b1-ec-214.stp AP214IS", "step_testdata_step_trj8_b1-ec-214.stp AP214IS",
+        // lane SPM's fit by pieces (fix/same-parameter-honest): the read's healing fits a curve on a face that one fit left
+        // above the tolerance asked again in pieces cut at its kinks, and keeps it because it lies closer; written with 10
+        // entities more (7,093 against 7,083); without the fit by pieces the write is byte-identical to native's
+        "step_testdata_step_trj4_k1_geo-ac-214.stp AP214IS",
+        // GitHub issue 129: its 3,333 loose points, nested beside curves, which native leaves out of the file, are written
+        // (one entity each and their set's), and all read back
+        "part_src_data_occ_asahi.brep AP203", "part_src_data_occ_asahi.brep AP214IS", "part_src_data_occ_asahi.brep AP242DIS",
+        // the same: two of its four loose points, which native loses (else as native's with OCCT's statement of SameParameter)
+        "step_testdata_step_bug33261.stp AP214IS",
     };
 }

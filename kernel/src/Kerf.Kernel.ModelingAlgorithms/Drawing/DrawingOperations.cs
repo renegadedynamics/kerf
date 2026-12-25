@@ -67,7 +67,7 @@ public static class DrawingOperations
             throw new KernelArgumentException("The polygonal algorithm draws with orthographic cameras only.", nameof(options));
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
         double size = Size(inputs);
         // Kerf (decision 2797): watched for approximations kept past their tolerance, as every public boundary is
         return InexactFits.Watched(() => Drawn(inputs, camera, options, projector, size, cancellationToken));
@@ -93,13 +93,14 @@ public static class DrawingOperations
 
             return Polygonal(inputs, camera, projector, options, size, cancellationToken);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException canceled)
         {
+            Cancellation.Rethrow(canceled);
             throw;
         }
         catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e) || ExpectedFailures.Is(e))
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             return Result<LineDrawing>.Failure(OperationDiagnostics.FromException(e));
         }
     }
@@ -138,9 +139,9 @@ public static class DrawingOperations
 
         algo.Projector(projector);
         algo.Update();
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
         algo.Hide();
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
         var edges = new List<DrawnEdge>();
         HiddenLineData? ds = algo.DataStructure();
         if (ds is null)
@@ -160,7 +161,7 @@ public static class DrawingOperations
                     collector.Collect(kind, type, visible: false);
                 }
 
-                cancellationToken.ThrowIfCancellationRequested();
+                Cancellation.ThrowIfRequested(cancellationToken);
             }
         }
         finally
@@ -369,7 +370,7 @@ public static class DrawingOperations
         List<DrawnEdge>? edges = IncrementalMesh.ReadMeshed(input, meshOptions.ToEngine(),
                                                              target => PolygonalOnMesh(input, target, projector, options, new SubShapes(shapes)),
                                                              indicator.Start(), out int status);
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
         if (edges is null)
         {
             return Result<LineDrawing>.Failure(Diagnostic.Error(DrawingDiagnostics.ProjectionFailed, "The shapes couldn't be meshed for the polygonal algorithm."));

@@ -368,19 +368,15 @@ internal static class OffsetSurfaceUtils
         }
         else
         {
+            // Kerf (decision 3655): every order the normal's derivatives need. OCCT goes from j = i, taking (j, i) with
+            // (i, j), and so never reaches the orders (i, 0) and the like past nv + 1 where nu > nv: they stayed nought
             for (int i = 0; i <= maxOrder + nu + 1; i++)
             {
-                for (int j = i; j <= maxOrder + nv + 1; j++)
+                for (int j = 0; j <= maxOrder + nv + 1; j++)
                 {
                     if (i + j > minOrder)
                     {
-                        Vector3D dn = basisSurf.EvalDN(u, v, i, j);
-                        derSurf.SetValue(i, j, dn);
-                        if (i != j && j <= derSurf.UpperRow() && i <= derSurf.UpperCol())
-                        {
-                            Vector3D dNji = basisSurf.EvalDN(u, v, j, i);
-                            derSurf.SetValue(j, i, dNji);
-                        }
+                        derSurf.SetValue(i, j, basisSurf.EvalDN(u, v, i, j));
                     }
                 }
             }

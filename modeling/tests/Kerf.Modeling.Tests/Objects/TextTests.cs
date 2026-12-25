@@ -103,7 +103,7 @@ public sealed class TextTests : IDisposable
         Assert.Equal("HorizontalAlignment", KerfAssert.Throws<ArgumentException>(() => new Text("test", 10, new ModelTextOptions { HorizontalAlignment = Kerf.Fonts.TextAlign.Top })).ParamName);
         KerfAssert.Throws<ArgumentNullException>(() => new Text(null!, 10));
         KerfAssert.Throws<ArgumentNullException>(() => Kerf.Modeling.Text.Make("x", 10, new ModelTextOptions { Font = null! }));
-        Assert.Throws<FileNotFoundException>(() => new Text("test", 10, new ModelTextOptions { FontPath = Path.Combine(_folder, "missing.ttf") }));
+        Assert.Throws<ModelingException>(() => new Text("test", 10, new ModelTextOptions { FontPath = Path.Combine(_folder, "missing.ttf") }));
     }
 
     [Fact]

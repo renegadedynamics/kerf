@@ -602,12 +602,34 @@ internal sealed class Patch
     private (bool OneToOne, double Dropped) MakeGraph()
     {
         NormalInfo cone = Normal();
-        int n = N, m = M, cols = m + 1;
-        if (!cone.Valid || !(cone.CosHalf > 0) || n < 1 || m < 1)
+        if (!cone.Valid || !(cone.CosHalf > 0) || N < 1 || M < 1)
         {
             return (false, 0);
         }
 
+        var (su, sv, sn, sm, tn, tm) = TangentNets();
+        Vec axis = cone.Axis;
+        var cs = Cone2(su, axis, 16 * (sn + sm + 8) * Bernstein.Unit);
+        var ct = Cone2(sv, axis, 16 * (tn + tm + 8) * Bernstein.Unit);
+        if (cs is not var (ds, hs2, drs) || ct is not var (dt, ht2, drt))
+        {
+            return (false, 0);
+        }
+
+        // The lines of the two cones' middles apart by more than their half-angles together: ±C_s and ±C_t share nothing
+        double between = Math.Acos(Math.Min(1, Math.Abs(ds.Dot(dt))));
+        return (hs2 + ht2 + 1e-9 < between, Math.Max(drs, drt));
+    }
+
+    /// <summary>
+    /// The nets of the tangents S_s and S_t over the patch's own parameters, each coefficient with the magnitude its rounding
+    /// is counted against, and their degrees (s, t): a polynomial patch's are S_s and S_t themselves; a rational patch's are
+    /// w²·S_s = H_s·w − H·w_s and w²·S_t (H the homogeneous poles from the first pole), a positive factor common to both, so
+    /// they hold the tangents' directions and, at each place, the tangents up to that one factor. Needs N, M at least 1.
+    /// </summary>
+    internal ((Vec[] Net, double[] Magnitude) S, (Vec[] Net, double[] Magnitude) T, int SN, int SM, int TN, int TM) TangentNets()
+    {
+        int n = N, m = M, cols = m + 1;
         (Vec[] Net, double[] Magnitude) su, sv;
         int sn, sm, tn, tm;
         if (!Rational)
@@ -673,17 +695,7 @@ internal sealed class Patch
             (sn, sm, tn, tm) = ((2 * n) - 1, 2 * m, 2 * n, (2 * m) - 1);
         }
 
-        Vec axis = cone.Axis;
-        var cs = Cone2(su, axis, 16 * (sn + sm + 8) * Bernstein.Unit);
-        var ct = Cone2(sv, axis, 16 * (tn + tm + 8) * Bernstein.Unit);
-        if (cs is not var (ds, hs2, drs) || ct is not var (dt, ht2, drt))
-        {
-            return (false, 0);
-        }
-
-        // The lines of the two cones' middles apart by more than their half-angles together: ±C_s and ±C_t share nothing
-        double between = Math.Acos(Math.Min(1, Math.Abs(ds.Dot(dt))));
-        return (hs2 + ht2 + 1e-9 < between, Math.Max(drs, drt));
+        return (su, sv, sn, sm, tn, tm);
     }
 
     private static (Vec[] Net, double[] Magnitude) Less((Vec[] Net, double[] Magnitude) a, (Vec[] Net, double[] Magnitude) b)

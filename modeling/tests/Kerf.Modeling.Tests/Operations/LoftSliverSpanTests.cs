@@ -122,16 +122,20 @@ public class LoftSliverSpanTests
         Assert.InRange(made.Value.Part.Volume, expected * (1 - 1e-5), expected * (1 + 1e-5));
     }
 
-    [Fact]
-    public void Eight_sections_build()
+    [Theory]
+    [InlineData(8.0)]
+    [InlineData(2.0)]
+    public void Eight_sections_build(double step)
     {
         // As the user's full model: eight sections from y = -109.6 to -150.6, NoOvershoot, points 8 mm apart. Its merged
-        // knot vector has slivers 2.6e-9 wide; refused before (within 0.039 mm)
+        // knot vector has slivers 2.6e-9 wide; refused before (within 0.039 mm). At 2 mm its top face is 1,272 spans across
+        // and 7 along, and parting its patches takes 109,822 halvings: refused before as not proved ("within 2.9 mm"), the
+        // crossing search's 100,000 spent; its budget is now 32 halvings a patch (285,600 here; decision 3580)
         double[] ys = [.. Enumerable.Range(0, 8).Select(k => -109.6 - k * (150.6 - 109.6) / 7)];
-        var made = Loft([.. ys.Select(y => Section(Top(y, 8)))], new ModelLoftOptions { Interpolation = LoftInterpolation.NoOvershoot });
+        var made = Loft([.. ys.Select(y => Section(Top(y, step)))], new ModelLoftOptions { Interpolation = LoftInterpolation.NoOvershoot });
         Assert.True(made.IsSuccess, made.Error?.ToString());
         Assert.True(made.Value!.Part.IsValid);
-        var expected = Volume(ys, 8);
+        var expected = Volume(ys, step);
         Assert.InRange(made.Value.Part.Volume, expected * (1 - 1e-5), expected * (1 + 1e-5));
     }
 

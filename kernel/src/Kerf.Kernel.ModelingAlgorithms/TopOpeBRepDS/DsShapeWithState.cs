@@ -12,7 +12,7 @@ namespace Kerf.Engine.Booleans.Legacy.Data;
 /// <remarks>Storage of <see cref="DsDataStructure"/>; the fillets don't use it.</remarks>
 internal sealed class DsShapeWithState
 {
-    private static readonly NCollection_List<Shape> EmptyListOfShape = new();
+    private static NCollection_List<Shape> EmptyListOfShape => NCollection_List<Shape>.SharedEmpty;
 
     private readonly NCollection_List<Shape> _partIn = new();
     private readonly NCollection_List<Shape> _partOut = new();

@@ -897,7 +897,9 @@ internal static class EdgeFaceIntersector
         // ramp lying over itself 1T to 2T apart, never checked, read its nearer turn, so the signed distance jumped between
         // turns without passing nought, and a judgement of the piece as monotone hid the jump: a line crossing one turn came
         // back a touch): within a run the cut lemma's check passed, or the cells the judgement compared one piece in the face's
-        // parameters (FreeformBand.Joined; decision 3230); where not, the walk halves on
+        // parameters (FreeformBand.Joined; decision 3230) and their surface one sheet over a plane (FreeformBand.OneSheetNear;
+        // decision 3583, review 8's M2: a ramp's whole turn near the piece is one piece in parameters, yet two sheets); where
+        // not, the walk halves on
         private bool Continuous(FreeformBand free, double g0, double g1) => Proven.Covers(g0, g1) || free.JudgedJoined();
 
         // A freeform piece read by its ends' signs alone (past the walk's bound, or at the depth limit): their parity is the
@@ -950,11 +952,11 @@ internal static class EdgeFaceIntersector
 
             if (double.IsNaN(cut.Lo))
             {
-                Vec p = PointAt(cut.G);
+                Vec p = PointAt(Unlapped(cut.G));
                 return Math.Abs(band.Signed(p)) <= 64 * Bernstein.Unit * p.Size;
             }
 
-            Vec lo = PointAt(cut.Lo), hi = PointAt(cut.Hi);
+            Vec lo = PointAt(Unlapped(cut.Lo)), hi = PointAt(Unlapped(cut.Hi));
             double reach = (hi - lo).Length + (64 * Bernstein.Unit * (lo.Size + hi.Size));
             return Math.Abs(band.Signed(lo)) <= reach && Math.Abs(band.Signed(hi)) <= reach;
         }
@@ -998,9 +1000,12 @@ internal static class EdgeFaceIntersector
                     continue;
                 }
 
+                // Across a closed edge's seam the walk goes on past the curve's end (decision 3653): the places it notes in
+                // the second segment are a lap on, so a middle taken between two of them lies between them, not half-way round
                 var walk = new SignWalk();
                 foreach (var (x0, x1) in segments)
                 {
+                    walk.Lap = x0 < a ? pieces.Count : 0;
                     Walk(x0, x1, walk);
                 }
 
@@ -1009,7 +1014,7 @@ internal static class EdgeFaceIntersector
                     if (!Real(cut))
                     {
                         // A change of sign with no nought beside it: a jump between two sheets (decision 3230), undecided
-                        UnreadSide ??= cut.G;
+                        UnreadSide ??= Unlapped(cut.G);
                         break;
                     }
                 }
@@ -1047,13 +1052,20 @@ internal static class EdgeFaceIntersector
                 {
                     double from = k == 0 ? a : (cuts[k - 1].G + cuts[k].G) / 2, to = k == cuts.Count - 1 ? b : (cuts[k].G + cuts[k + 1].G) / 2;
                     MeetingEnd point = Crossed(cuts[k], inside, reported, boundarySet);
-                    MeetingEnd s0 = k == 0 ? start : End(from, inside), s1 = k == cuts.Count - 1 ? end : End(to, inside);
-                    meetings.Add(new EdgeFaceMeeting(MeetingKind.Crossing, s0, s1, point, SideOf(cuts[k].After), Crossing(flags, point, cuts[k].G, boundarySet)));
+                    MeetingEnd s0 = k == 0 ? start : End(Unlapped(from), inside), s1 = k == cuts.Count - 1 ? end : End(Unlapped(to), inside);
+                    meetings.Add(new EdgeFaceMeeting(MeetingKind.Crossing, s0, s1, point, SideOf(cuts[k].After), Crossing(flags, point, Unlapped(cuts[k].G), boundarySet)));
                 }
             }
 
             return Result<ImmutableArray<EdgeFaceMeeting>>.Success(meetings.ToImmutable(), warnings.ToImmutable());
         }
+
+        // A place the sign walk noted, back on the curve: past its end is a lap on, across a closed edge's seam (decision 3653)
+        private double Unlapped(double g) => g > pieces.Count ? g - pieces.Count : g;
+
+        // A bracket the sign walk noted, in one part or, across the seam, in two
+        private (double A, double B)[] Parts(double lo, double hi) =>
+            lo <= pieces.Count && hi > pieces.Count ? [(lo, pieces.Count), (0, hi - pieces.Count)] : [(Unlapped(lo), Unlapped(hi))];
 
         // Longer than the stretch length along the curve: the chord first, the length only where the chord leaves it open
         private bool IsStretch(List<(double A, double B)> segments, double stretchLength)
@@ -1101,17 +1113,17 @@ internal static class EdgeFaceIntersector
         // the reported set's 1.1T)
         private MeetingEnd Crossed((double G, int After, double Lo, double Hi) cut, Intervals inside, Intervals reported, Intervals boundarySet)
         {
-            MeetingEnd point = End(cut.G, inside);
+            MeetingEnd point = End(Unlapped(cut.G), inside);
             // Only where the face holds the bracket, away from its bounding edges and vertices: beside them the face may end; and
             // only where the bracket holds a nought (review 7's S2: a jump between sheets has none)
-            if (point.Distance == 0 || double.IsNaN(cut.Lo) || !reported.List.Any(x => x.A <= cut.Lo && cut.Hi <= x.B) || boundarySet.Overlaps(cut.Lo, cut.Hi) ||
+            if (point.Distance == 0 || double.IsNaN(cut.Lo) || !Parts(cut.Lo, cut.Hi).All(x => reported.Covers(x.A, x.B)) || Parts(cut.Lo, cut.Hi).Any(x => boundarySet.Overlaps(x.A, x.B)) ||
                 !Real(cut))
             {
                 return point;
             }
 
-            Vec p = PointAt(cut.G);
-            double reach = Math.Max((PointAt(cut.Lo) - p).Length, (PointAt(cut.Hi) - p).Length);
+            Vec p = PointAt(Unlapped(cut.G));
+            double reach = Math.Max((PointAt(Unlapped(cut.Lo)) - p).Length, (PointAt(Unlapped(cut.Hi)) - p).Length);
             // The bracket's chord stands for its arc where it is short beside the tolerance; a long one says nothing here
             reach += 64 * Bernstein.Unit * p.Size;
             return reach < point.Distance && reach <= tol ? point with { Distance = reach } : point;
@@ -1194,6 +1206,10 @@ internal static class EdgeFaceIntersector
         {
             private (double A, double B)? _zero;
 
+            /// <summary>Added to every place noted: the number of pieces once the walk has gone past a closed edge's seam, so
+            /// the places only grow (decision 3653); 0 before.</summary>
+            internal double Lap { get; set; }
+
             /// <summary>The crossings: where, the sign after, and the bracket holding the change of sign (NaN where none is
             /// known).</summary>
             internal List<(double G, int After, double Lo, double Hi)> Crossings { get; } = [];
@@ -1213,7 +1229,7 @@ internal static class EdgeFaceIntersector
                 if (Last != 0 && sign != Last)
                 {
                     // Changed sign within rounding of nought: a crossing there
-                    Crossings.Add(_zero is { } z ? ((z.A + z.B) / 2, sign, z.A, z.B) : (at, sign, double.NaN, double.NaN));
+                    Crossings.Add(_zero is { } z ? ((z.A + z.B) / 2, sign, z.A, z.B) : (at + Lap, sign, double.NaN, double.NaN));
                 }
 
                 First = First == 0 ? sign : First;
@@ -1226,12 +1242,12 @@ internal static class EdgeFaceIntersector
             internal void Root(double a, double at, int before, double lo, double hi)
             {
                 Sign(before, a);
-                Crossings.Add((at, -before, lo, hi));
+                Crossings.Add((at + Lap, -before, lo + Lap, hi + Lap));
                 Last = -before;
             }
 
             /// <summary>Within rounding of nought throughout [a, b].</summary>
-            internal void Zero(double a, double b) => _zero = _zero is { } z ? (z.A, b) : (a, b);
+            internal void Zero(double a, double b) => _zero = _zero is { } z ? (z.A, b + Lap) : (a + Lap, b + Lap);
         }
 
         // The sub-intervals of [x0, x1] by certain sign, simple roots and rounding, piece by piece

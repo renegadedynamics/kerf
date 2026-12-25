@@ -26,6 +26,7 @@
     <Compile Include="..\Shared\AngleGuard.cs" Link="Shared\AngleGuard.cs" />
     <Compile Include="..\Shared\DiagnosticCodeRules.cs" Link="Shared\DiagnosticCodeRules.cs" />
     <Compile Include="..\Shared\NameMapRules.cs" Link="Shared\NameMapRules.cs" />
+    <Compile Include="..\Shared\LoadFactor.cs" Link="Shared\LoadFactor.cs" />
   </ItemGroup>
 
   <ItemGroup>

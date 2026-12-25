@@ -3,6 +3,7 @@
 using System.Collections.Immutable;
 using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Exchange.Documents;
+using Kerf.Engine.Exchange.Mesh;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Meshing;
 using Kerf.Engine.Meshing.Tools;
@@ -29,7 +30,7 @@ internal static class ExchangeTree
     /// is the whole space, and was refused as reaching infinity though its mesh fits); its meshing's failure where it can't
     /// be meshed. A part judged by its mesh adds the box's reason to <paramref name="warnings"/>, naming the part
     /// (<c>measurement.box-fallback</c>: a damaged face, say), so the file's result says the part couldn't be bounded;
-    /// the writer's own meshing (<see cref="ToTree(IReadOnlyList{ModelNode}, MeshOptions?, List{Diagnostic}?)"/>) says
+    /// the writer's own meshing (<see cref="ToTree(IReadOnlyList{ModelNode}, MeshOptions?, List{Diagnostic}?, OpenFaces.Asked?)"/>) says
     /// which of its faces have no triangles.
     /// </summary>
     public static Diagnostic? OutOfRange(IReadOnlyList<ModelNode> roots, double scale, string format, MeshOptions meshing, List<Diagnostic> warnings)
@@ -207,7 +208,7 @@ internal static class ExchangeTree
         int n;
         while ((n = stream.Read(buffer, 0, buffer.Length)) > 0)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             total += n;
             if (total > maxBytes)
             {
@@ -233,14 +234,15 @@ internal static class ExchangeTree
     /// mesh holds noticeably less than it, <c>mesh.volume-short</c> (decision 3095), as the mesher and the STL writer
     /// say.
     /// </summary>
-    public static Tree ToTree(ModelNode root, MeshOptions? mesh, List<Diagnostic>? warnings = null)
-        => ToTree([root], mesh, warnings);
+    public static Tree ToTree(ModelNode root, MeshOptions? mesh, List<Diagnostic>? warnings = null, OpenFaces.Asked? open = null)
+        => ToTree([root], mesh, warnings, open);
 
-    /// <summary><see cref="ToTree(ModelNode, MeshOptions?, List{Diagnostic}?)"/> of several roots, the parts of one
-    /// shape shared between them.</summary>
-    public static Tree ToTree(IReadOnlyList<ModelNode> roots, MeshOptions? mesh, List<Diagnostic>? warnings = null)
+    /// <summary><see cref="ToTree(ModelNode, MeshOptions?, List{Diagnostic}?, OpenFaces.Asked?)"/> of several roots, the parts of one
+    /// shape shared between them. With <paramref name="open"/>, the faces of the parts' shapes that enclose nothing (decision
+    /// 3670) are added to it, as their products hold them, each part once, with its warning where it asks for them; a part given as a mesh is written as it is, and isn't asked.</summary>
+    public static Tree ToTree(IReadOnlyList<ModelNode> roots, MeshOptions? mesh, List<Diagnostic>? warnings = null, OpenFaces.Asked? open = null)
     {
-        var products = new Products();
+        var products = new Products { Open = open };
         return new Tree(roots.Select(root => ToInstance(root, products, mesh, warnings)));
     }
 
@@ -250,6 +252,7 @@ internal static class ExchangeTree
     {
         public readonly Dictionary<ProductKey, DocumentProduct> ByKey = [];
         public readonly HashSet<object> Shapes = new(ReferenceEqualityComparer.Instance);
+        public OpenFaces.Asked? Open { get; init; }
     }
 
     private static Instance ToInstance(ModelNode node, Products products, MeshOptions? mesh, List<Diagnostic>? warnings)
@@ -273,11 +276,11 @@ internal static class ExchangeTree
             using MeshVolumes.CoarseMeasure? coarse = warnings is not null && mesh.Parallel ? MeshVolumes.StartCoarse(shape, Cancellation.Current) : null;
             Shape meshed = IncrementalMesh.Meshed(rigid ? shape.Located(new Placement()) : shape, parameters, out _, out ImmutableArray<ExceededFace> exceeded,
                                                   out int status, out ImmutableArray<UnmeshedFace> unmeshed);
-            part = rigid ? meshed.Located(own) : meshed;
+            part = rigid ? meshed.LocatedAsPlacement(own) : meshed;
             if (rigid)
             {
-                exceeded = [.. exceeded.Select(f => f with { Face = f.Face.Moved(own) })];
-                unmeshed = [.. unmeshed.Select(f => f with { Face = f.Face.Moved(own) })];
+                exceeded = [.. exceeded.Select(f => f with { Face = f.Face.MovedAsPlacement(own) })];
+                unmeshed = [.. unmeshed.Select(f => f with { Face = f.Face.MovedAsPlacement(own) })];
             }
 
             if (parameters.Budget is { RefusedFaces: > 0 and int refused })
@@ -355,6 +358,16 @@ internal static class ExchangeTree
                 // A colour of faces, or of curves for a shape without faces
                 bool faces = new Explorer(origin, ShapeKind.Face).More();
                 product = product.WithColor(faces ? ColorType.ColorSurf : ColorType.ColorCurv, c.ToEngine());
+            }
+
+            if (products.Open is { } open && node.Mesh is null)
+            {
+                List<Face> found = OpenFaces.Of(product.Shape);
+                open.Faces.UnionWith(found.Select(f => (Shape)f));
+                if (open.Warns && OpenFaces.Warning(found, node.Name) is { } warning)
+                {
+                    warnings?.Add(warning);
+                }
             }
 
             products.ByKey[key] = product;

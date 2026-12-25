@@ -2,6 +2,7 @@
 
 using Kerf.Construction;
 using System.Collections.Immutable;
+using System.Globalization;
 using Kerf.Engine.Exchange.Documents;
 using Kerf.Engine.Exchange.Framework.Selection;
 using Kerf.Engine.Exchange.Step;
@@ -38,7 +39,8 @@ public static class Step
     /// one node for it, in each (decision 2888). The model's lengths are millimetres, converted from the
     /// units the data declares, which its root's <see cref="ModelNode.FileUnits"/> names. A model may come with warnings:
     /// <see cref="ExchangeDiagnostics.EntitySkipped"/> for entities left out, <see cref="ExchangeDiagnostics.InvalidFace"/> for faces the read's check found
-    /// invalid, <see cref="ExchangeDiagnostics.UnitMissing"/> for data declaring no length unit, <see cref="ExchangeDiagnostics.UnitUnnamed"/> for one without a
+    /// invalid, <see cref="ExchangeDiagnostics.SolidNotClosed"/> for solids read back with a shell that isn't closed (held as
+    /// open shells, decision 3644), <see cref="ExchangeDiagnostics.UnitMissing"/> for data declaring no length unit, <see cref="ExchangeDiagnostics.UnitUnnamed"/> for one without a
     /// name and <see cref="ExchangeDiagnostics.UnitsMixed"/> for several. A model read holds at least one face, edge or vertex: one that gives
     /// some parts and leaves others out is a success with those warnings.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
@@ -144,7 +146,8 @@ public static class Step
     /// Writes a model as STEP (AP214): a product per part and assembly, the parts of one shape, name and colour written
     /// once and placed by each of their instances. The shapes are written as they are, without OCCT's shape processing.
     /// </summary>
-    /// <returns>Success, or a failure (<c>exchange.write-failed</c>) if the model couldn't be translated.</returns>
+    /// <returns>Success, with the warning <see cref="ExchangeDiagnostics.PartNotWritten"/> where a piece of the model has no
+    /// STEP form and was left out; or a failure (<c>exchange.write-failed</c>) if the model couldn't be translated.</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
     public static Result Write(ModelNode model, Stream stream, StepWriteOptions? options = null, IProgress<double>? progress = null,
@@ -155,7 +158,7 @@ public static class Step
         options ??= StepWriteOptions.Default;
         cancellationToken = Cancellation.Effective(cancellationToken);
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
 
         // STEP holds solids and surfaces, not triangles: a mesh is written as the solid it bounds, its warnings with the
         // result, or the write fails with the mesh's own code (Swarf's request 38, decision 2809). It wrote an empty
@@ -258,7 +261,7 @@ public static class Step
         try
         {
             done = writer.Transfer(document, in parameters, ModelType.AsIs, null, new ProgressIndicator(cancellationToken, progress).Start());
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             if (options.Timestamp is var timestamp
                 && writer.Writer().Model().HeaderEntity(typeof(global::Kerf.Engine.Exchange.Step.Header.FileName)) is global::Kerf.Engine.Exchange.Step.Header.FileName fileName)
             {
@@ -270,7 +273,7 @@ public static class Step
         }
         catch (Exception e) when (Refusal.IsFailure(e))
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             return Result.Failure(Diagnostic.Error(ExchangeDiagnostics.WriteFailed, $"The model couldn't be written as STEP ({FailureDiagnostics.PublicText(e)})."));
         }
 
@@ -279,7 +282,26 @@ public static class Step
             return Result.Failure(Diagnostic.Error(ExchangeDiagnostics.WriteFailed, "The model couldn't be written as STEP."));
         }
 
-        return global::Kerf.Engine.Foundation.EngineOperation.Inexact(fits.Recorded) is { } inexact ? Result.Success([inexact]) : Result.Success();
+        Diagnostic?[] said =
+        [
+            global::Kerf.Engine.Foundation.EngineOperation.Inexact(fits.Recorded),
+            Unwritten((writer.Writer().WS().NormAdaptor()?.ActorWrite() as ActorWrite)?.Unwritten ?? []),
+        ];
+        return said.Any(d => d is not null) ? Result.Success([.. said.OfType<Diagnostic>()]) : Result.Success();
+    }
+
+    // The warning for the pieces of the shapes the translation wrote nothing for (decision 3674), or null for none
+    private static Diagnostic? Unwritten(List<Shape> pieces)
+    {
+        if (pieces.Count == 0)
+        {
+            return null;
+        }
+
+        string kinds = string.Join(", ", pieces.GroupBy(p => p.Type).Select(g => string.Create(CultureInfo.InvariantCulture, $"{g.Count()} {g.Key.ToString().ToLowerInvariant()}{(g.Count() == 1 ? "" : "s")}")));
+        return Diagnostic.Warning(ExchangeDiagnostics.PartNotWritten,
+                                  $"STEP has no form for some of the model, so it was left out of the file: {kinds}, without a curve or surface that can be written.")
+                         .WithValue("count", pieces.Count).WithShapes([.. pieces]);
     }
 
     /// <summary>Writes a shape as STEP: one part (see the model form).</summary>
@@ -695,13 +717,7 @@ public static class Step
     /// </summary>
     private static Diagnostic? TolerancesGrown(CafReader reader, ModelNode model)
     {
-        // The read's own cap: the larger of the file's uncertainty and read.maxprecision.val (ActorRead's MaxTolerance3d for
-        // the healing), with a margin of a part in a thousand for the healing sitting at its cap (review 1)
-        double limit = reader.Reader().WS()?.Model() is StepModel stepModel ? stepModel.InternalParameters.ReadMaxPrecisionVal : 1.0;
-        if (reader.Reader().WS()?.TransferReader()?.Actor() is global::Kerf.Engine.Exchange.Step.ActorRead actor)
-        {
-            limit = Math.Max(limit, actor.LargestMaxTolerance);
-        }
+        double limit = ReadLimit(reader);
         if (!(limit > 0))
         {
             return null;
@@ -770,6 +786,196 @@ public static class Step
             .WithValue("count", count).WithValue("largest", largest).WithValue(DiagnosticValue.Limit, limit);
     }
 
+    // The read's own cap on tolerances: the larger of the file's uncertainty and read.maxprecision.val (ActorRead's
+    // MaxTolerance3d for the healing), with a margin of a part in a thousand for the healing sitting at its cap (review 1
+    // of decision 3380)
+    private static double ReadLimit(CafReader reader)
+    {
+        double limit = reader.Reader().WS()?.Model() is StepModel stepModel ? stepModel.InternalParameters.ReadMaxPrecisionVal : 1.0;
+        if (reader.Reader().WS()?.TransferReader()?.Actor() is global::Kerf.Engine.Exchange.Step.ActorRead actor)
+        {
+            limit = Math.Max(limit, actor.LargestMaxTolerance);
+        }
+        return limit;
+    }
+
+    /// <summary>
+    /// Kerf (decision 3628): the model with the tolerances of its edges checked (<see cref="StatedTolerances"/>): each
+    /// edge flagged SameParameter measured once, those found understated raised within <paramref name="limit"/>, and the
+    /// warnings saying so (<see cref="ExchangeDiagnostics.ToleranceRaised"/>, <see cref="ExchangeDiagnostics.ToleranceUnderstated"/>).
+    /// The model itself where nothing is raised. Kerf (decision 3630): with the warnings of edges left not SameParameter
+    /// (<see cref="ExchangeDiagnostics.CurveOffEdge"/>) and of edges with no curve on a face (<see
+    /// cref="ExchangeDiagnostics.CurveOnFaceMissing"/>), <paramref name="heal"/> saying whether the healing ran.
+    /// </summary>
+    private static (ModelNode Model, Diagnostic?[] Warnings) CheckTolerances(ModelNode model, double limit, bool heal)
+    {
+        var audit = new StatedTolerances(limit);
+        var done = new Dictionary<ModelNode, ModelNode>(ReferenceEqualityComparer.Instance);
+        ModelNode Checked(ModelNode node)
+        {
+            if (done.TryGetValue(node, out ModelNode? known))
+            {
+                return known;
+            }
+            Cancellation.ThrowIfRequested();
+            ModelNode result = node;
+            if (node.Shape is { } shape)
+            {
+                Shape now = audit.Checked(shape, PartName(node));
+                if (!ReferenceEquals(now.TShape(), shape.TShape()))
+                {
+                    result = result with { Shape = now };
+                }
+            }
+            if (!node.Children.IsEmpty)
+            {
+                ImmutableArray<ModelNode> children = [.. node.Children.Select(Checked)];
+                bool changed = false;
+                for (int i = 0; i < children.Length && !changed; i++)
+                {
+                    changed = !ReferenceEquals(children[i], node.Children[i]);
+                }
+                if (changed)
+                {
+                    result = result with { Children = children };
+                }
+            }
+            done[node] = result;
+            return result;
+        }
+        ModelNode checkedModel = Checked(model);
+        return (checkedModel, [ToleranceWarning(audit.Raised, raised: true, limit), ToleranceWarning(audit.Understated, raised: false, limit),
+                               CurveOffEdgeWarning(audit.OffEdge, audit.OffEdgeFaces, heal), CurveMissingWarning(audit.CurveMissing, audit.CurveMissingFaces, heal)]);
+    }
+
+    // The parts and the edges in each (their indices in the part's map of edges, from 1), the first eight of each
+    private static string NamedEdges(List<StatedTolerances.Raise> edges)
+    {
+        var parts = edges.GroupBy(e => e.Part, StringComparer.Ordinal).ToList();
+        return string.Join("; ", parts.Take(8).Select(p => FormattableString.Invariant(
+                   $"{p.Key}: edge{(p.Count() == 1 ? "" : "s")} {string.Join(", ", p.Take(8).Select(e => e.Index))}{(p.Count() > 8 ? FormattableString.Invariant($" and {p.Count() - 8} more") : "")}")))
+               + (parts.Count > 8 ? FormattableString.Invariant($"; and {parts.Count - 8} more parts") : "");
+    }
+
+    // Kerf (decision 3630): the warning for edges bounding faces left not SameParameter, with the furthest measured at
+    // the same parameter; null where there are none
+    internal static Diagnostic? CurveOffEdgeWarning(List<StatedTolerances.Raise> edges, int faces, bool heal)
+    {
+        if (edges.Count == 0)
+        {
+            return null;
+        }
+        int count = edges.Count;
+        StatedTolerances.Raise worst = edges.MaxBy(e => double.IsNaN(e.Measured) ? double.PositiveInfinity : e.Measured);
+        bool isMeasured = double.IsFinite(worst.Measured);
+        string which = count == 1 ? "1 edge" : FormattableString.Invariant($"{count} edges");
+        string on = faces == 1 ? "1 face" : FormattableString.Invariant($"{faces} faces");
+        string furthest = isMeasured
+            ? FormattableString.Invariant($"the furthest, edge {worst.Index} of {worst.Part}, stating {worst.Stated:G3} mm, has a curve on a face {worst.Measured:G4} mm from its 3D curve at the same parameter")
+            : FormattableString.Invariant($"edge {worst.Index} of {worst.Part} couldn't be measured: {Unmeasured(worst)}");
+        // Kerf (decision 3496): an edge that couldn't be measured wasn't left for straying, and isn't said to have been
+        bool anyUnmeasured = edges.Exists(e => !double.IsFinite(e.Measured)), allUnmeasured = edges.TrueForAll(e => !double.IsFinite(e.Measured));
+        string why = !heal ? "the read's healing is off (Heal), which fits them"
+            : allUnmeasured ? "the healing left them so: it states no tolerance for a curve it can't measure"
+            : "the healing left them so: it fits such curves where it can, and leaves one straying further than ten times its edge's size and 1 mm rather than state a tolerance that large"
+              + (anyUnmeasured ? ", and one it can't measure rather than state a tolerance for it" : "");
+        Diagnostic warning = Diagnostic.Warning(ExchangeDiagnostics.CurveOffEdge, FormattableString.Invariant(
+                $"{which} of the STEP data, bounding {on}, are not SameParameter: their curves on faces aren't held to their 3D curves at the same parameter, so their tolerances say nothing of how far those lie ({NamedEdges(edges)}); {furthest}. {char.ToUpperInvariant(why[0])}{why[1..]}. A check of the shape finds them invalid; measures, Booleans and fillets near them may be wrong."))
+            .WithValue("count", count).WithValue("faces", faces);
+        return isMeasured ? warning.WithValue("largest", worst.Measured) : warning;
+    }
+
+    // Why an edge couldn't be measured (decision 3496): the bound of the measure's work, or a point of its curves
+    private static string Unmeasured(StatedTolerances.Raise edge)
+        => edge.PastBound ? "a curve of it on a face crosses more knot lines of the surface, or has more kinks, than are measured"
+                          : "a point of its curves couldn't be evaluated";
+
+    // Kerf (decision 3630): the warning for edges with no curve on a face they bound that isn't a plane; null where there
+    // are none
+    private static Diagnostic? CurveMissingWarning(List<StatedTolerances.Raise> edges, int faces, bool heal)
+    {
+        if (edges.Count == 0)
+        {
+            return null;
+        }
+        int count = edges.Count;
+        string which = count == 1 ? "1 edge" : FormattableString.Invariant($"{count} edges");
+        string on = faces == 1 ? "1 face" : FormattableString.Invariant($"{faces} faces");
+        string why = heal ? "The healing couldn't make them." : "The read's healing is off (Heal), which makes them.";
+        return Diagnostic.Warning(ExchangeDiagnostics.CurveOnFaceMissing, FormattableString.Invariant(
+                $"{which} of the STEP data have no curve on {on} they bound, which aren't planes ({NamedEdges(edges)}). {why} Such faces can't be trimmed, meshed or checked by their edges: a check of the shape finds them invalid."))
+            .WithValue("count", count).WithValue("faces", faces);
+    }
+
+    // A part as the warnings name it (Kerf's and OCCT's writers name a product they weren't given a name for 'Kerf STEP
+    // translator n' or 'Open CASCADE STEP translator n': no name of the maker's, so said as unnamed)
+    private static string PartName(ModelNode node)
+        => string.IsNullOrEmpty(node.Name) || node.Name.Contains("STEP translator", StringComparison.Ordinal) ? "an unnamed part" : $"'{node.Name}'";
+
+    // The warning for the edges raised, or for those understated and left, naming the parts and the edges in each (their
+    // indices in the part's map of edges, from 1), the first eight of each; null where there are none
+    internal static Diagnostic? ToleranceWarning(List<StatedTolerances.Raise> edges, bool raised, double limit)
+    {
+        if (edges.Count == 0)
+        {
+            return null;
+        }
+        int count = edges.Count;
+        StatedTolerances.Raise worst = edges.MaxBy(e => e.Ratio);
+        double largest = edges.Max(e => e.Measured);
+        string named = NamedEdges(edges);
+        string which = count == 1 ? "1 edge" : FormattableString.Invariant($"{count} edges");
+        string furthest = double.IsFinite(worst.Measured)
+            ? FormattableString.Invariant($"the furthest, edge {worst.Index} of {worst.Part}, states {worst.Stated:G3} mm and lies {worst.Measured:G4} mm off, {worst.Ratio:G3} times")
+            : FormattableString.Invariant($"edge {worst.Index} of {worst.Part}, stating {worst.Stated:G3} mm, couldn't be measured: {Unmeasured(worst)}");
+        if (raised)
+        {
+            return Diagnostic.Warning(ExchangeDiagnostics.ToleranceRaised, FormattableString.Invariant(
+                    $"{which} of the STEP data stated tolerances below the distance between their 3D curves and their faces at the same parameter, as measured on every knot span ({named}); {furthest}. The read raised each to 5% over its measure, up to {1.05 * largest:G4} mm: the file had claimed them closer than they are."))
+                .WithValue("count", count).WithValue("ratio", worst.Ratio).WithValue("largest", 1.05 * largest);
+        }
+        Diagnostic warning = Diagnostic.Warning(ExchangeDiagnostics.ToleranceUnderstated, FormattableString.Invariant(
+                $"{which} of the STEP data state tolerances below the distance between their 3D curves and their faces at the same parameter, as measured on every knot span, and weren't raised: past the read's largest tolerance, {limit:G6} mm, or not measurable ({named}); {furthest}. They are left as read: measures, Booleans and fillets near them may be wrong by as much."))
+            .WithValue("count", count).WithValue(DiagnosticValue.Limit, limit);
+        return double.IsFinite(worst.Ratio) ? warning.WithValue("ratio", worst.Ratio).WithValue("largest", largest) : warning;
+    }
+
+    /// <summary>
+    /// Kerf (decision 3644): the warning for solids of the data the read left as shells that aren't closed, or as
+    /// solids whose shell isn't closed (<see cref="ExchangeDiagnostics.SolidNotClosed"/>): how many, and the STEP
+    /// identifiers of the entities they were read from, the first eight. Null where there are none.
+    /// </summary>
+    private static Diagnostic? OpenSolids(CafReader reader)
+    {
+        if (reader.Reader().WS() is not { } session || session.TransferReader()?.TransientProcess() is not { } process
+            || process.OpenSolids.Count == 0)
+        {
+            return null;
+        }
+
+        var ids = new SortedSet<int>();
+        if (session.Model() is StepModel model)
+        {
+            foreach ((_, var entity) in process.OpenSolids)
+            {
+                if (entity is not null && model.IdentLabel(entity) is > 0 and var id)
+                {
+                    ids.Add(id);
+                }
+            }
+        }
+
+        int count = process.OpenSolids.Count;
+        string which = ids.Count == 0
+            ? ""
+            : FormattableString.Invariant($" (from {string.Join(", ", ids.Take(8).Select(id => FormattableString.Invariant($"#{id}")))}")
+              + (ids.Count > 8 ? FormattableString.Invariant($" and {ids.Count - 8} more") : "") + ")";
+        return Diagnostic.Warning(ExchangeDiagnostics.SolidNotClosed, count == 1
+                ? $"1 solid of the STEP data{which} couldn't be read closed: an edge of its shell bounds one face only, or a shell of it (a void's) was left out of it. The model holds it as an open shell, or a solid whose shell is open or missing (a loose shell beside it), which has no volume, or a wrong one."
+                : FormattableString.Invariant($"{count} solids of the STEP data{which} couldn't be read closed: an edge of each one's shell bounds one face only, or a shell of it (a void's) was left out of it. The model holds them as open shells, or solids whose shells are open or missing (loose shells beside them), which have no volume, or a wrong one."))
+            .WithValue("count", count);
+    }
+
     private static Diagnostic? InvalidFaces(CafReader reader)
     {
         if (reader.Reader().WS() is not { } session || session.TransferReader()?.TransientProcess() is not { } process
@@ -806,7 +1012,7 @@ public static class Step
     {
         cancellationToken = Cancellation.Effective(cancellationToken);
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
         ReadLimits limits = options.Limits;
         var report = new ParserLimitReport();
         var stepLimits = new ParserReadLimits { MaxFileSize = limits.MaxBytes, MaxRecords = limits.MaxEntities, MaxDepth = limits.MaxDepth, Report = report };
@@ -832,7 +1038,7 @@ public static class Step
         try
         {
             var status = reader.ReadStream(name, stream, indicator.Start(), stepLimits);
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             // Kerf: the parser's limits refuse the data as such, not as a failure to read it (decision 1965)
             if (status != ReturnStatus.RetDone && report.Exceeded is { } limit)
             {
@@ -864,7 +1070,7 @@ public static class Step
             // An approximation the translation or its healing keeps past its tolerance is said (decision 2797)
             using InexactFits.Scope fits = InexactFits.Watch();
             reader.Transfer(document, new ProgressIndicator(cancellationToken).Start());
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             Tree tree = document.ToTree();
             // The model's nodes counted before any is built, each shared one at every place it is placed: the same walk over
             // the same tree as the build's, memoised (Swarf's request 70, decision 2888)
@@ -884,12 +1090,19 @@ public static class Step
             // A read that gives no shape fails, saying why, with the warnings of what was left out: an empty success looks to
             // a caller like a valid model of nothing (the owner's ruling of 7 December 2026, decision 3001)
             bool empty = read is null || !HoldsShape(read);
+            // Kerf (decision 3628): the tolerances the file and the healing state checked against the curves' measured
+            // distance, the understated raised within the read's largest
+            Diagnostic?[] tolerances = [];
+            if (!empty && !StatedTolerances.IsOff)
+            {
+                (read, tolerances) = CheckTolerances(read!, ReadLimit(reader), options.Heal);
+            }
             // The length units the file declares, which every length read was converted from: every representation's that
             // holds geometry, as a part in another unit, or in none, may sit under a root in millimetres (decision 2707)
             List<(string Part, string? Unit, double Millimetres)> declared = reader.Reader().GeometryLengthUnits();
             ImmutableArray<string> units = [.. declared.Select(d => d.Unit).OfType<string>().Distinct(StringComparer.Ordinal)];
             ImmutableArray<Diagnostic> warnings =
-                [.. new[] { SkippedEntities(reader, empty, refused), ExternUnread(reader), ExternFormatsNamed(reader), InvalidFaces(reader), BoundlessFaces(reader), ShortPieces(reader), UnitMissingWarning(declared), empty ? null : TolerancesGrown(reader, read!) }.Concat(UnitUnnamedWarnings(declared)).Append(UnitsMixedWarning(units))
+                [.. new[] { SkippedEntities(reader, empty, refused), ExternUnread(reader), ExternFormatsNamed(reader), InvalidFaces(reader), OpenSolids(reader), BoundlessFaces(reader), ShortPieces(reader), UnitMissingWarning(declared), empty ? null : TolerancesGrown(reader, read!) }.Concat(tolerances).Concat(UnitUnnamedWarnings(declared)).Append(UnitsMixedWarning(units))
                     .Append(global::Kerf.Engine.Foundation.EngineOperation.Inexact(fits.Recorded)).OfType<Diagnostic>()];
             if (empty)
             {
@@ -900,20 +1113,20 @@ public static class Step
         }
         catch (ReadLimitExceededException e)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             return Result<ModelNode>.Failure(Diagnostic.Error(ExchangeDiagnostics.LimitExceeded, e.Message)
                 .WithValue("count", e.Count).WithValue(DiagnosticValue.Limit, e.Limit));
         }
         catch (Exception e) when (e is not OperationCanceledException && ExchangeTree.IsBadData(e))
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             return Result<ModelNode>.Failure(ExchangeTree.BadData(e, "STEP"));
         }
         catch (Exception e) when (Kerf.Engine.Foundation.FailureDiagnostics.IsBug(e))
         {
             // A fault of the reader's own, met on data that is likely damaged: said with the fault's code, never thrown
             // (Swarf's request 70, decision 2889)
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             return Result<ModelNode>.Failure(ExchangeTree.ReaderFault(e, "STEP"));
         }
     }

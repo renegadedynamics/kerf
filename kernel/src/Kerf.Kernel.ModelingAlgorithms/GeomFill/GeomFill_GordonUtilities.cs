@@ -975,6 +975,80 @@ internal static class GordonUtilities
         return true;
     }
 
+    /// <summary>
+    /// Kerf (decision 3521): the largest value of <paramref name="f"/> found on every span between the sorted
+    /// <paramref name="breaks"/>, <paramref name="samplesPerSpan"/> intervals a span, with every local peak refined by
+    /// golden section between its neighbouring samples. Sampled: the largest found, not a bound. Observes a caller's
+    /// time limit once a span.
+    /// </summary>
+    internal static double MaxOnSpans(Func<double, double> f, List<double> breaks, int samplesPerSpan)
+    {
+        breaks.Sort();
+        double maxValue = 0.0;
+        double[] values = new double[samplesPerSpan + 1];
+        for (int breakIdx = 1; breakIdx < breaks.Count; ++breakIdx)
+        {
+            double first = breaks[breakIdx - 1];
+            double last = breaks[breakIdx];
+            if (!(last > first))
+            {
+                continue;
+            }
+            Cancellation.ThrowIfRequested();
+            double step = (last - first) / samplesPerSpan;
+            for (int sampleIdx = 0; sampleIdx <= samplesPerSpan; ++sampleIdx)
+            {
+                values[sampleIdx] = f(sampleIdx == samplesPerSpan ? last : first + sampleIdx * step);
+                maxValue = Max(maxValue, values[sampleIdx]);
+            }
+            for (int sampleIdx = 0; sampleIdx <= samplesPerSpan; ++sampleIdx)
+            {
+                if ((sampleIdx > 0 && values[sampleIdx - 1] > values[sampleIdx])
+                    || (sampleIdx < samplesPerSpan && values[sampleIdx + 1] > values[sampleIdx]))
+                {
+                    continue;
+                }
+                double low = first + Max(sampleIdx - 1, 0) * step;
+                double high = Math.Min(first + Math.Min(sampleIdx + 1, samplesPerSpan) * step, last);
+                maxValue = Max(maxValue, RefinePeak(f, low, high));
+            }
+        }
+        return maxValue;
+    }
+
+    // The largest value of f found by golden-section search on [low, high]
+    private static double RefinePeak(Func<double, double> f, double low, double high)
+    {
+        const double ratio = 0.6180339887498949;
+        double left = high - ratio * (high - low);
+        double right = low + ratio * (high - low);
+        double leftValue = f(left);
+        double rightValue = f(right);
+        double best = Max(leftValue, rightValue);
+        for (int iteration = 0; iteration < 40 && high - low > 1e-15 * Max(1.0, Math.Abs(high)); ++iteration)
+        {
+            if (leftValue > rightValue)
+            {
+                high = right;
+                right = left;
+                rightValue = leftValue;
+                left = high - ratio * (high - low);
+                leftValue = f(left);
+                best = Max(best, leftValue);
+            }
+            else
+            {
+                low = left;
+                left = right;
+                leftValue = rightValue;
+                right = low + ratio * (high - low);
+                rightValue = f(right);
+                best = Max(best, rightValue);
+            }
+        }
+        return best;
+    }
+
     /// <summary>Monotone scalar map converting target parameters back to the source curve.</summary>
     internal sealed class ScalarLaw : EvaluatorFunction
     {
@@ -1003,6 +1077,35 @@ internal static class GordonUtilities
                 _target.Append(target[paramIdx]);
             }
             return true;
+        }
+
+        /// <summary>Kerf: the target parameters of the map's breakpoints (decision 3521).</summary>
+        public IEnumerable<double> TargetBreaks()
+        {
+            for (int paramIdx = 0; paramIdx < _target.Size(); ++paramIdx)
+            {
+                yield return _target.Value(paramIdx);
+            }
+        }
+
+        /// <summary>Kerf: the target parameter mapped to a source one, the map's inverse, clamped (decision 3521).</summary>
+        public double Inverse(double sourceParameter)
+        {
+            if (_source.IsEmpty() || sourceParameter <= _source.First())
+            {
+                return _target.IsEmpty() ? 0.0 : _target.First();
+            }
+            for (int paramIdx = 1; paramIdx < _source.Size(); ++paramIdx)
+            {
+                if (sourceParameter <= _source.Value(paramIdx))
+                {
+                    double s0 = _source.Value(paramIdx - 1);
+                    double s1 = _source.Value(paramIdx);
+                    return _target.Value(paramIdx - 1)
+                           + (sourceParameter - s0) / (s1 - s0) * (_target.Value(paramIdx) - _target.Value(paramIdx - 1));
+                }
+            }
+            return _target.Last();
         }
 
         /// <summary>Evaluates the map by linear interpolation and clamps to source bounds.</summary>
@@ -1316,15 +1419,24 @@ internal static class GordonUtilities
             return false;
         }
 
+        // Kerf: the rebuilt curve measured against the one it replaces on every span of its own knots, of the law's
+        // breaks and of the source's knots, peaks refined (decision 3521); OCCT measured it at its own samples only,
+        // where it interpolates them
         CurveAdaptor newCurveAdaptor = new(curve);
-        for (int sampleIdx = 0; sampleIdx < samples.Size(); ++sampleIdx)
+        BSplineCurve3D rebuilt = curve;
+        List<double> breaks = [.. law.TargetBreaks()];
+        for (int knotIdx = 1; knotIdx <= rebuilt.KnotCount; ++knotIdx)
         {
-            double targetParam = samples.Value(sampleIdx);
-            Point3D sourcePoint = curveAdaptor.EvalD0(law.Value(targetParam));
-            Point3D newPoint = newCurveAdaptor.EvalD0(targetParam);
-            maxDeviation = Max(maxDeviation, sourcePoint.DistanceTo(newPoint));
+            breaks.Add(rebuilt.Knot(knotIdx));
         }
-        return curve is not null;
+        for (int knotIdx = 1; knotIdx <= aCurve.KnotCount; ++knotIdx)
+        {
+            breaks.Add(law.Inverse(aCurve.Knot(knotIdx)));
+        }
+        maxDeviation = Max(maxDeviation, MaxOnSpans(
+            targetParam => curveAdaptor.EvalD0(law.Value(targetParam)).DistanceTo(newCurveAdaptor.EvalD0(targetParam)),
+            breaks, Max(8, aCurve.Degree + rebuilt.Degree + 2)));
+        return true;
     }
 
     /// <summary>Reconstructs curves so all intersections share averaged parameters.</summary>

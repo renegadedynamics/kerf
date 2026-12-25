@@ -2264,6 +2264,77 @@ public sealed partial class BSplineCurve3D : BoundedCurve3D
         return copy;
     }
 
+    /// <summary>
+    /// Kerf (decision 3645): the periodic copy <see cref="SetPeriodic"/> makes where it is this same curve, else null.
+    /// SetPeriodic drops the poles past the periodic count and lets the first stand in for them: a clamped closed
+    /// curve whose last weight differs from its first (a loft joined round its loop) becomes another curve. The copy
+    /// is kept where it agrees with this curve within <paramref name="tolerance"/> (<see cref="AgreesWith"/>).
+    /// </summary>
+    internal BSplineCurve3D? PeriodicIfSame(double tolerance)
+    {
+        if (_periodic)
+        {
+            return CopyBSpline();
+        }
+        BSplineCurve3D copy = CopyBSpline();
+        copy.SetPeriodic();
+        return AgreesWith(copy, tolerance) ? copy : null;
+    }
+
+    /// <summary>
+    /// Kerf (decision 3645): whether <paramref name="other"/>, this curve made periodic, is this curve on its range: on
+    /// the spans the conversion can change, at 2·Degree + 1 Chebyshev points each, the two lie within
+    /// <paramref name="tolerance"/> (plus the rounding of the poles' size); see <see cref="PeriodicAgreement"/> for the
+    /// spans and the bound between the points.
+    /// </summary>
+    internal bool AgreesWith(Curve3D other, double tolerance) =>
+        !_periodic && other is BSplineCurve3D { IsPeriodic: true } && SameOnceClampedEndsJoin(tolerance)
+        || AgreesWithSampled(other, tolerance);
+
+    /// <summary>
+    /// Kerf (decision 3645): the exact test for a curve clamped at both ends (multiplicity Degree + 1): made periodic
+    /// it is the same curve, to within <paramref name="tolerance"/>, where its last weight is its first, exactly, and its
+    /// last pole lies within <paramref name="tolerance"/> of its first. SetPeriodic keeps the knots and poles and lowers
+    /// the end multiplicities to Degree, so on the range the only change is that the first pole and weight stand in for
+    /// the last; with the weights equal the curve moves by Nn·(P1 − Pn)·wn / Σ wi·Ni, at most |P1 − Pn|. False
+    /// decides nothing (the sampled test does).
+    /// </summary>
+    internal bool SameOnceClampedEndsJoin(double tolerance)
+    {
+        int n = _poles.Length();
+        if (_mults[_mults.Lower()] != _deg + 1 || _mults[_mults.Upper()] != _deg + 1 || Weight(1) != Weight(n))
+        {
+            return false;
+        }
+        return Pole(1).DistanceSquaredTo(Pole(n)) <= tolerance * tolerance;
+    }
+
+    /// <summary>The sampled test of <see cref="AgreesWith"/>, for any periodic form.</summary>
+    internal bool AgreesWithSampled(Curve3D other, double tolerance)
+    {
+        double size = 0;
+        for (int i = _poles.Lower(); i <= _poles.Upper(); i++)
+        {
+            Point3D p = _poles[i];
+            size = Math.Max(size, Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z))));
+        }
+        double allowed = tolerance + 1.0e-14 * size;
+        int samples = PeriodicAgreement.Count(_deg);
+        foreach (int k in PeriodicAgreement.Spans(FirstUKnotIndex(), LastUKnotIndex(), _deg))
+        {
+            double u0 = _knots[k], u1 = _knots[k + 1];
+            for (int s = 0; s < samples; s++)
+            {
+                double u = PeriodicAgreement.Point(u0, u1, s, samples);
+                if (EvalD0(u).DistanceSquaredTo(other.EvalD0(u)) > allowed * allowed)
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     internal BSplineCurve3D WithOrigin(int index)
     {
         BSplineCurve3D copy = CopyBSpline();

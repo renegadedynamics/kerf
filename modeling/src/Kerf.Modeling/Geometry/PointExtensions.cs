@@ -29,16 +29,24 @@ public static class PointExtensions
         return $"{name}: (X={Component(x)}, Y={Component(y)}, Z={Component(z)})";
     }
 
+    // IsNear's default reach (decision 3706, the review of TOL's F7): the query rule's for what is compared, its size the
+    // largest coordinate, never under IsNear's own 1e-5: 1e-5 within 10 m of the origin, 1e-9 of the distance beyond
+    internal static double NearReach(double extent) => Math.Max(Constants.NearTolerance, ToleranceSizes.Query(extent, extent));
+
+    internal static double Extent(Point3D a, Point3D b) =>
+        Math.Max(Math.Max(Math.Max(Math.Abs(a.X), Math.Abs(a.Y)), Math.Max(Math.Abs(a.Z), Math.Abs(b.X))), Math.Max(Math.Abs(b.Y), Math.Abs(b.Z)));
+
     extension(Point3D point)
     {
         internal (double, double, double) Key => KeyOf(point.X, point.Y, point.Z);
 
         /// <summary>
-        /// True if the two points are at most <see cref="Constants.NearTolerance"/> (1e-5) apart: the kernel's
-        /// <c>IsNear(other, tolerance)</c> with the layer's default. A tolerance test, not an equality: don't key a set by
-        /// it (see <see cref="PointComparer"/>).
+        /// True if the two points are at most <see cref="Constants.NearTolerance"/> (1e-5) apart, or, far from the origin,
+        /// the query rule's for their largest coordinate if that is more (decision 3706: 1e-9 of it, more than 1e-5 past
+        /// 10 m from the origin): the kernel's <c>IsNear(other, tolerance)</c> with the layer's default. A
+        /// tolerance test, not an equality: don't key a set by it (see <see cref="PointComparer"/>).
         /// </summary>
-        public bool IsNear(Point3D other) => point.IsNear(other, Constants.NearTolerance);
+        public bool IsNear(Point3D other) => point.IsNear(other, NearReach(Extent(point, other)));
 
         /// <summary>The vector from the origin to this point.</summary>
         public Vector3D ToVector() => new(point.X, point.Y, point.Z);
@@ -90,10 +98,10 @@ public static class PointExtensions
     {
         /// <summary>
         /// True if the two vectors differ by at most <see cref="Constants.NearTolerance"/> (1e-5), the length of their
-        /// difference: the kernel's <c>IsNear(other, tolerance)</c> with the layer's default. A tolerance test, not an
-        /// equality.
+        /// difference, or the query rule's numeric floor for their components if that is more (as <c>Point3D.IsNear</c>):
+        /// the kernel's <c>IsNear(other, tolerance)</c> with the layer's default. A tolerance test, not an equality.
         /// </summary>
-        public bool IsNear(Vector3D other) => vector.IsNear(other, Constants.NearTolerance);
+        public bool IsNear(Vector3D other) => vector.IsNear(other, NearReach(Extent(new Point3D(vector.X, vector.Y, vector.Z), new Point3D(other.X, other.Y, other.Z))));
 
         /// <summary>The point at this offset from the origin.</summary>
         public Point3D ToPoint() => new(vector.X, vector.Y, vector.Z);

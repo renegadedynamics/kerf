@@ -1,4 +1,5 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+using Kerf.Construction;
 
 using System.Reflection;
 using Kerf.Geometry;
@@ -53,7 +54,11 @@ public class PositionsStayTrueTests(ITestOutputHelper output)
         new ParabolicCenterArc(P(0, 0), 1, Angle.FromDegrees(0), sweepAngle: Angle.FromDegrees(90)),
         new Helix(2, 6, 1), new Spline([P(0, 0), P(2, 3), P(5, 1), P(7, 4)]), new Bezier([P(0, 0), P(2, 4), P(5, 4), P(6, 0)]),
         new BSpline([P(0, 0), P(1, 3), P(4, 3), P(5, 0)], [0, 0, 0, 0, 1, 1, 1, 1], 3),
-        new BlendCurve(new Line(P(0, 0), P(2, 0)).Edge, new Line(P(4, 2), P(4, 5)).Edge, Continuity.C1),
+        new BridgeCurve(new BridgeEnd(new Line(P(0, 0), P(2, 0)).Edge, 1.0) { Continuity = GeometricContinuity.G1 }, new BridgeEnd(new Line(P(4, 2), P(4, 5)).Edge, 0.0) { Continuity = GeometricContinuity.G1 }),
+        new ProjectedCurve(new Line(P(0, 0, 3), P(2, 1, 4)), [Face.FromSurface(new PlaneSurface(new CoordinateSystem(P(0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0))), (new Interval(-5, 5), new Interval(-5, 5))).Value],
+                           new ProjectionOptions { Direction = new Vector3D(0, 0, -1) }),
+        new SectionCurve(Face.FromSurface(new PlaneSurface(new CoordinateSystem(P(0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0))), (new Interval(-5, 5), new Interval(-5, 5))).Value,
+                         Face.FromSurface(new SphericalSurface(new CoordinateSystem(P(0, 0, 0.5), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 2), (new Interval(0, 2 * Math.PI), new Interval(-Math.PI / 2, Math.PI / 2))).Value),
         new IntersectingLine(P(0, 0), new Vector3D(1, 1, 0), new Line(P(5, 0), P(5, 10))),
         new ConstrainedArcs(new CenterArc(P(0, 0), 3, Angle.FromDegrees(0), Angle.FromDegrees(180)).Edge, new Line(P(-5, -1), P(5, -1)).Edge, 1.0),
         new ConstrainedLines(new CenterArc(P(0, 0), 3, Angle.FromDegrees(0), Angle.FromDegrees(180)).Edge, P(6, 6)),
@@ -62,6 +67,7 @@ public class PositionsStayTrueTests(ITestOutputHelper output)
         new Text("Kerf", 5, new ModelTextOptions { Path = new CenterArc(P(0, 0), 20, Angle.FromDegrees(30), Angle.FromDegrees(120)), PositionOnPath = 0.1, Rotation = Angle.FromDegrees(25) }),
         new Text("Kerf", 5),
         new Patch([new Line(P(0, 0), P(4, 0, 1)), new Line(P(4, 0, 1), P(4, 3)), new Line(P(4, 3), P(0, 3, 1)), new Line(P(0, 3, 1), P(0, 0))]),
+        new NetworkSurface([new Line(P(0, 0), P(2, 0, 1)), new Line(P(0, 2, 1), P(2, 2))], [new Line(P(0, 0), P(0, 2, 1)), new Line(P(2, 0, 1), P(2, 2))]),
     ];
 
     private sealed record Move(string Name, Func<ModelShape, ModelShape> Apply, Func<ModelShape, Transform3D> Transformation);

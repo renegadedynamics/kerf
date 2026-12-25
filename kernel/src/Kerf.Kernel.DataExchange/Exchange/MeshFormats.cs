@@ -4,6 +4,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 using Kerf.Engine.Exchange.Gltf;
+using Kerf.Engine.Exchange.Mesh;
 using Kerf.Engine.Exchange.Obj;
 using Kerf.Engine.Exchange.Stl;
 using Kerf.Engine.Exchange.ThreeMf;
@@ -55,7 +56,7 @@ public static class Stl
         options ??= StlReadOptions.Default;
         cancellationToken = Cancellation.Effective(cancellationToken);
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
         var limits = new StlReadLimits
         {
             MaxBytes = options.Limits.MaxBytes,
@@ -69,11 +70,11 @@ public static class Stl
         }
         catch (Exception e) when (e is not OperationCanceledException && ExchangeTree.IsBadData(e))
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             return Result<TriangleMesh>.Failure(ExchangeTree.BadData(e, "STL"));
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
         if (reader.NotFinite() is >= 0 and long notFinite)
         {
             return Result<TriangleMesh>.Failure(Diagnostic.Error(ExchangeDiagnostics.NotFinite, FormattableString.Invariant(
@@ -211,7 +212,7 @@ public static class Stl
         KernelArgumentNullException.ThrowIfNull(mesh);
         KernelArgumentNullException.ThrowIfNull(stream);
         cancellationToken = Cancellation.Effective(cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
         return WriteBodies([mesh], stream, options ?? StlWriteOptions.Default, [], cancellationToken);
     }
 
@@ -236,7 +237,7 @@ public static class Stl
         KernelArgumentNullException.ThrowIfNull(stream);
         options ??= StlWriteOptions.Default;
         cancellationToken = Cancellation.Effective(cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
         var bodies = new List<TriangleMesh>();
         var warnings = new List<Diagnostic>();
         Diagnostic? failure = Collect(model, new Placement(), WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection?.Radians), bodies, warnings, cancellationToken);
@@ -247,7 +248,7 @@ public static class Stl
     private static Diagnostic? Collect(ModelNode node, Placement placement, MeshOptions mesh, List<TriangleMesh> bodies,
                                        List<Diagnostic> warnings, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
         if (node.Shape is { } shape)
         {
             // The assemblies' placement made the shape's own, so the mesher applies the two as one, last
@@ -263,6 +264,11 @@ public static class Stl
             if (value.ToTriangleMesh() is { } triangles)
             {
                 bodies.Add(triangles);
+                // Faces that enclose nothing, by the topology and then by the mesh as written (decision 3670)
+                if (OpenFaces.Candidates(placed) is { Count: > 0 } open && OpenFaces.MeshOpen(triangles) && OpenFaces.Warning(open, node.Name) is { } warning)
+                {
+                    warnings.Add(warning);
+                }
             }
             else if (ExchangeTree.NothingWritten(placed, node.Name) is { } nothing)
             {
@@ -310,7 +316,7 @@ public static class Stl
 
             facets.Add((Single(mesh), Triangles(mesh)));
             count += facets[^1].Triangles.Length;
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
         }
 
         if (count == 0)
@@ -396,7 +402,7 @@ public static class Stl
                 at += 50; // the last two bytes, the attribute count, stay 0
             }
 
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
         }
 
         return data;
@@ -422,7 +428,7 @@ public static class Stl
                 text.Append("  endloop\n endfacet\n");
             }
 
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
         }
 
         text.Append("endsolid ").Append(name).Append('\n');
@@ -445,7 +451,8 @@ public static class Gltf
     /// or a node hierarchy an assembly. A mesh with no triangles (points or lines) is an assembly of nothing.
     /// </summary>
     /// <returns>The model, with warnings: <see cref="ExchangeDiagnostics.PrimitiveSkipped"/> for a primitive of points or lines, or without
-    /// positions, which isn't read; <see cref="ExchangeDiagnostics.ExtensionIgnored"/> for a required extension of the looks only;
+    /// positions, which isn't read; <see cref="ExchangeDiagnostics.ContentSkipped"/> for copies, skins, morph targets, hiding and unknown
+    /// extensions, which aren't read; <see cref="ExchangeDiagnostics.ExtensionIgnored"/> for a required extension of the looks only;
     /// <see cref="ExchangeDiagnostics.TrianglesDropped"/> where a mesh has triangles with two corners at one point, which are left out. Or
     /// a failure (<c>exchange.malformed</c>).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
@@ -461,7 +468,7 @@ public static class Gltf
         options ??= GltfReadOptions.Default;
         cancellationToken = Cancellation.Effective(cancellationToken);
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
         var engineOptions = new EngineReadOptions
         {
             OutputLengthUnit = options.Unit.MillimetersPerUnit() / 1000.0,
@@ -481,11 +488,11 @@ public static class Gltf
         }
         catch (Exception e) when (e is not OperationCanceledException && ExchangeTree.IsBadData(e))
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             return Result<ModelNode>.Failure(ExchangeTree.BadData(e, "glTF"));
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
         if (tree is null)
         {
             return Result<ModelNode>.Failure(Diagnostic.Error(ExchangeDiagnostics.Malformed, $"The glTF data couldn't be read: {reader.Error}"));
@@ -499,6 +506,8 @@ public static class Gltf
                 Diagnostic warning = Diagnostic.Warning(new DiagnosticCode(code), message);
                 warnings.Add(mesh < 0 ? warning : warning.WithValue("mesh", mesh).WithValue("primitive", primitive));
             }
+
+            warnings.AddRange(reader.Skips.Select(s => Diagnostic.Warning(ExchangeDiagnostics.ContentSkipped, s.Message).WithValue("count", s.Count)));
 
             return ExchangeTree.FromTree(tree, productNames: false, meshes: true, warnings) is { } model
                 ? Result<ModelNode>.Success(model, [.. warnings])
@@ -597,7 +606,7 @@ public static class Gltf
         async Task<Result> WriteBoth()
         {
             CancellationToken effective = Cancellation.Effective(cancellationToken);
-            effective.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(effective);
             using var jsonData = new MemorySpool();
             using var bin = new MemorySpool();
             Result written = Write(model, jsonData, bin, bufferUri, options, cancellationToken);
@@ -623,8 +632,9 @@ public static class Gltf
     {
         cancellationToken = Cancellation.Effective(cancellationToken);
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
-        var writer = new GltfTreeWriter(new GltfWriterOptions { InputLengthUnit = options.Unit.MillimetersPerUnit() / 1000.0, Generator = WriteTolerances.Mark(options.Producer) });
+        Cancellation.ThrowIfRequested(cancellationToken);
+        var open = new OpenFaces.Asked(warns: false);
+        var writer = new GltfTreeWriter(new GltfWriterOptions { InputLengthUnit = options.Unit.MillimetersPerUnit() / 1000.0, Generator = WriteTolerances.Mark(options.Producer), OpenFaces = open.Faces });
         var warnings = new List<Diagnostic>();
         if (ExchangeTree.OutOfRange([model], options.Unit.MillimetersPerUnit() / 1000.0, "glTF", WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection?.Radians), warnings) is { } outOfRange)
         {
@@ -634,7 +644,7 @@ public static class Gltf
         Engine.Exchange.Documents.Tree tree;
         try
         {
-            tree = ExchangeTree.ToTree(model, WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection?.Radians), warnings);
+            tree = ExchangeTree.ToTree(model, WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection?.Radians), warnings, open);
         }
         catch (Exception e) when (ExchangeTree.IsMeshRefused(e))
         {
@@ -669,7 +679,7 @@ public static class Gltf
             }
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
         return done ? Result.Success([.. warnings]) : Result.Failure(Diagnostic.Error(ExchangeDiagnostics.WriteFailed, "The model couldn't be written as glTF."), [.. warnings]);
     }
 }
@@ -725,7 +735,7 @@ public static class ThreeMf
         options ??= ThreeMfWriteOptions.Default;
         cancellationToken = Cancellation.Effective(cancellationToken);
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
         var writer = new TreeWriter(new WriteOptions
         {
             InputLengthUnit = options.Unit.MillimetersPerUnit() / 1000.0,
@@ -741,7 +751,7 @@ public static class ThreeMf
         Engine.Exchange.Documents.Tree tree;
         try
         {
-            tree = ExchangeTree.ToTree(items, WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection?.Radians), warnings);
+            tree = ExchangeTree.ToTree(items, WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection?.Radians), warnings, new OpenFaces.Asked(warns: true));
         }
         catch (Exception e) when (ExchangeTree.IsMeshRefused(e))
         {
@@ -749,7 +759,7 @@ public static class ThreeMf
         }
 
         bool done = writer.Write(tree, stream, new ProgressIndicator(cancellationToken).Start());
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
         return done ? Result.Success([.. warnings]) : Result.Failure(Diagnostic.Error(ExchangeDiagnostics.WriteFailed, "The model couldn't be written as 3MF."), [.. warnings]);
     }
 
@@ -813,7 +823,7 @@ public static class Obj
         options ??= ObjWriteOptions.Default;
         cancellationToken = Cancellation.Effective(cancellationToken);
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
         var writer = new ObjTreeWriter(new ObjWriterOptions { Scale = options.Scale, ZUpToYUp = options.YUp, WriteNormals = options.Normals, Producer = WriteTolerances.Mark(options.Producer) });
         var warnings = new List<Diagnostic>();
         if (ExchangeTree.OutOfRange([model], options.Scale, "OBJ", WriteTolerances.Mesh(options.LinearDeflection, options.AngularDeflection.Radians), warnings) is { } outOfRange)
@@ -833,7 +843,7 @@ public static class Obj
         }
 
         bool done = writer.Write(tree, obj, materials, materialsName, new ProgressIndicator(cancellationToken).Start());
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
         return done ? Result.Success([.. warnings]) : Result.Failure(Diagnostic.Error(ExchangeDiagnostics.WriteFailed, "The model couldn't be written as OBJ."), [.. warnings]);
     }
 
@@ -855,7 +865,7 @@ public static class Obj
         async Task<Result> WriteBoth()
         {
             CancellationToken effective = Cancellation.Effective(cancellationToken);
-            effective.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(effective);
             using var objData = new MemorySpool();
             using MemorySpool? materialsData = materials is null ? null : new MemorySpool();
             Result written = Write(model, objData, materialsData, materialsName, options, cancellationToken);

@@ -16,11 +16,12 @@ public sealed record SplinePoint(Point3D Point)
     /// <summary>
     /// How strongly a tangent condition pulls the curve: the length of its tangent, the curve's speed there in its
     /// chord-length parametrization (where 1 is about the speed of a curve drawn evenly through its points); smaller turns
-    /// tighter at the point, larger carries the direction further. Null (the default) is the length the kernel gives a
-    /// tangent from the points either side of it, as Kerf's tangents without scalars always had (and build123d's): about 1,
-    /// but not exactly, and not the same for every direction. More than 0 and finite where given. Meaningless at a free
-    /// point. This weight is a tangent's length scale, as <see cref="BlendCurve"/>'s weights are; it is not a NURBS
-    /// (rational) weight, as <see cref="BSpline"/>'s and <see cref="Bezier"/>'s weights are.
+    /// tighter at the point, larger carries the direction further. Null (the default) is a length taken from the points near
+    /// it: that of the quadratic through three of them, the part of its derivative along the tangent plus the part across it.
+    /// It is about 1, but not exactly, and the same however the points and the tangent are turned together (kernel decision
+    /// 3652; build123d's changes with the turn, unless the tangent lies along an axis). More than 0 and finite where given.
+    /// Meaningless at a free point. This weight is a tangent's length scale, as a <see cref="BridgeEnd.Weight"/> is; it is
+    /// not a NURBS (rational) weight, as <see cref="BSpline"/>'s and <see cref="Bezier"/>'s weights are.
     /// </summary>
     public double? Weight { get; init; }
 
@@ -112,7 +113,9 @@ public class Spline : BaseEdgeObject
     /// <summary>
     /// A spline through the points in order, with the tangent conditions they carry; closed and smooth through the first
     /// point if <paramref name="periodic"/> (give the first point once). Each point is on the curve within 1e-9 of the
-    /// points' extent, and each condition holds within 1e-9 rad, both measured; a miss is a failure, never a curve.
+    /// points' extent, and each condition holds within 1e-9 rad, both measured; a miss is a failure, never a curve. Through two
+    /// points with a tangent at one alone, the curve comes to a stop at the other, its derivative zero there, said with the note
+    /// <see cref="ModelingDiagnostics.SplineEndStops"/> (decision 3676).
     /// </summary>
     /// <exception cref="ArgumentException">As for <see cref="Make(IEnumerable{SplinePoint}, bool)"/>.</exception>
     /// <exception cref="ModelingException">As the failures of <see cref="Make(IEnumerable{SplinePoint}, bool)"/>.</exception>
@@ -122,7 +125,12 @@ public class Spline : BaseEdgeObject
     }
 
     private Spline(ImmutableArray<SplinePoint> points, bool periodic)
-        : base(() => Failures.Building(() => "spline", () => SplineBuilder.Build(points, periodic)))
+        : base(() => Failures.Building(() => "spline", () =>
+        {
+            var edge = SplineBuilder.Build(points, periodic);
+            QuietChecks.SplineEnds(points, periodic);
+            return edge;
+        }))
     {
         Points = points;
         IsPeriodic = periodic;
@@ -268,11 +276,20 @@ internal static class SplineBuilder
         }
         if (anyPlane)
         {
-            var free = Interpolate(at, directions, points, parameters, periodic);
-            var curve = free.AsCurve();
+            // Through two points the kernel's curve stands still at a free end, so its derivative there is rounding and points
+            // anywhere (decision 3652): the direction there is that of the quadratic through both, leaving the other end
+            // along its tangent where that is fixed, else of the line between them
+            var curve = at.Count == 2 ? null : Interpolate(at, directions, points, parameters, periodic).AsCurve();
+            var fixedOnes = directions.ToArray();
             for (int i = 0; i < points.Length; i++)
-                if (directions[i] is null && planes[i].Count > 0)
-                    directions[i] = InPlanes(planes[i], curve.Derivative(parameters[i], 1), i);
+                if (fixedOnes[i] is null && planes[i].Count > 0)
+                    directions[i] = InPlanes(planes[i], curve?.Derivative(parameters[i], 1) ?? AcrossTwo(i), i);
+
+            Vector3D AcrossTwo(int i)
+            {
+                var chord = (at[1] - at[0]) / parameters[1];
+                return fixedOnes[1 - i] is { } other ? chord * 2 - other * (points[1 - i].Weight ?? NaturalLengths(at, fixedOnes, parameters).Lengths[1 - i]) : chord;
+            }
         }
         var edge = Interpolate(at, directions, points, parameters, periodic);
         Measure(edge, points, directions, parameters);
@@ -377,12 +394,12 @@ internal static class SplineBuilder
 
     private static Edge Interpolate(List<Point3D> at, Vector3D?[] directions, ImmutableArray<SplinePoint> points, double[] parameters, bool periodic)
     {
-        // Every condition at its natural length: the kernel scales them, as it always has. Otherwise each has its weight, or
-        // the length the kernel would have given it
-        bool natural = Enumerable.Range(0, at.Count).All(i => directions[i] is null || points[i].Weight is null);
-        double[]? lengths = natural ? null : NaturalLengths(at, directions, parameters);
+        // Every condition at its natural length, and the kernel's scaling gives that length (as it does along an axis): the
+        // kernel scales them, as it always has. Otherwise each has its weight, or its natural length
+        var (lengths, asKernel) = NaturalLengths(at, directions, parameters);
+        bool natural = asKernel && Enumerable.Range(0, at.Count).All(i => directions[i] is null || points[i].Weight is null);
         var tangents = ImmutableArray.CreateRange(Enumerable.Range(0, at.Count).Select(i =>
-            directions[i] is not { } d ? Vector3D.Zero : natural ? d : d * (points[i].Weight ?? lengths![i])));
+            directions[i] is not { } d ? Vector3D.Zero : natural ? d : d * (points[i].Weight ?? lengths[i])));
         var options = new InterpolationOptions
         {
             Periodic = periodic,
@@ -397,15 +414,18 @@ internal static class SplineBuilder
         return EdgeExtensions.FromCurve(curve);
     }
 
-    // The length the kernel gives each unit direction when it scales tangents (GeomAPI_Interpolate's ScaleTangents): the
-    // derivative of the quadratic (or, through two points, linear) Lagrange interpolation of a window of points, its size
-    // by the sum of the coordinates' magnitudes. The window moves on by one at each tangent after the first, as the
-    // kernel's does, and stops at the end
-    private static double[] NaturalLengths(List<Point3D> at, Vector3D?[] directions, double[] parameters)
+    // The natural length of each unit direction, and whether the kernel's scaling (GeomAPI_Interpolate's ScaleTangents)
+    // gives every one of them. Both take the derivative of the quadratic (or, through two points, linear) Lagrange
+    // interpolation of a window of points, which moves on by one at each tangent after the first and stops at the end. The
+    // kernel takes its size as |x| + |y| + |z| over the direction's own, which changes as the model is turned (decision
+    // 3652). Here it is the part along the direction plus the part across it: the same however the model is turned, and
+    // the kernel's own where the direction lies along an axis and the derivative in a coordinate plane with it
+    private static (double[] Lengths, bool AsKernel) NaturalLengths(List<Point3D> at, Vector3D?[] directions, double[] parameters)
     {
         int n = at.Count;
         int degree = n == 2 ? 1 : 2;
         var lengths = new double[n];
+        bool asKernel = true;
         int index = 0;
         for (int i = 0; i < n; i++)
         {
@@ -429,13 +449,19 @@ internal static class SplineBuilder
                 }
                 derivative += at[index + j].ToVector() * sum;
             }
-            lengths[i] = (Math.Abs(derivative.X) + Math.Abs(derivative.Y) + Math.Abs(derivative.Z)) / (Math.Abs(d.X) + Math.Abs(d.Y) + Math.Abs(d.Z));
+            lengths[i] = Math.Abs(derivative.Dot(d)) + derivative.CrossMagnitude(d);
+            double kernel = (Math.Abs(derivative.X) + Math.Abs(derivative.Y) + Math.Abs(derivative.Z)) / (Math.Abs(d.X) + Math.Abs(d.Y) + Math.Abs(d.Z));
+            // The same but for rounding: the kernel's own figure, so such a curve is the kernel's bit for bit
+            if (Math.Abs(kernel - lengths[i]) <= 1e-12 * lengths[i])
+                lengths[i] = kernel;
+            else
+                asKernel = false;
             if (i != 0)
                 index++;
             if (index > n - 1 - degree)
                 index = n - 1 - degree;
         }
-        return lengths;
+        return (lengths, asKernel);
     }
 
     // Chord length, the kernel's own parameters, so a unit tangent is about the curve's natural speed

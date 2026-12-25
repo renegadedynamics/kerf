@@ -5,6 +5,7 @@ using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Intersection.Tools;
 using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
@@ -110,6 +111,143 @@ public class IntTools_EdgeIntersectorTests
                 Assert.Equal(Param, anEF.CommonParts().Value(1).VertexParameter1(), 1e-9);
             }
         }
+    }
+
+    // Decision 3433: a rational B-spline face with a knot inside each way is localised, and the pairs its poles' hull
+    // proves apart are dropped. The twelve edges of a box through it meet it where they meet the face's two halves split at
+    // the U knot (each half has two U knots, so isn't localised: the exact intersection answers there)
+    [Fact]
+    public void EdgeFace_OnARationalKnottedFace_MeetsItWhereItsHalvesAre()
+    {
+        Point3D[] aPoles = new Point3D[25];
+        double[] aWeights = new double[25];
+        for (int i = 0; i < 5; i++)
+        {
+            for (int j = 0; j < 5; j++)
+            {
+                aPoles[(i * 5) + j] = new Point3D(2.5 * i, 2.5 * j, 3 * Math.Sin(0.8 * i) * Math.Cos(0.6 * j));
+                aWeights[(i * 5) + j] = 0.5 + (1.5 * (((i * 7) + (j * 3)) % 5) / 4.0);
+            }
+        }
+        BSplineSurface aSurface = new(new Grid<Point3D>(aPoles, 5, 5), [0, 1, 2.2], [0, 0.5, 1], [4, 1, 4], [4, 1, 4], 3, 3,
+                                      weights: new Grid<double>(aWeights, 5, 5));
+        global::Kerf.Topology.Face aWhole = new MakeFace(aSurface, 0, 2.2, 0, 1, 1e-7).Face();
+        global::Kerf.Topology.Face[] aHalves =
+        [
+            new MakeFace(aSurface.Segmented(0, 1, 0, 1), 0, 1, 0, 1, 1e-7).Face(),
+            new MakeFace(aSurface.Segmented(1, 2.2, 0, 1), 1, 2.2, 0, 1, 1e-7).Face(),
+        ];
+        List<double> Meets(global::Kerf.Topology.Edge theEdge, params global::Kerf.Topology.Face[] theFaces)
+        {
+            List<double> aParams = [];
+            foreach (global::Kerf.Topology.Face aFace in theFaces)
+            {
+                EdgeFace anEF = new();
+                anEF.SetEdge(theEdge);
+                anEF.SetFace(aFace);
+                Tool.Range(theEdge, out double f, out double l);
+                anEF.SetRange(f, l);
+                anEF.Perform();
+                Assert.True(anEF.IsDone);
+                for (int k = 1; k <= anEF.CommonParts().Length(); k++)
+                {
+                    Assert.Equal(ShapeKind.Vertex, anEF.CommonParts().Value(k).Type());
+                    aParams.Add(anEF.CommonParts().Value(k).VertexParameter1());
+                }
+            }
+            aParams.Sort();
+            // a point on the knot is found on both halves
+            return [.. aParams.Where((t, i) => i == 0 || t - aParams[i - 1] > 1e-6)];
+        }
+        int aMet = 0;
+        foreach ((double x0, double y0) in new[] { (3.0, 3.0), (1.0, 4.5), (4.0, 0.5) })
+        {
+            double x1 = x0 + 4, y1 = y0 + 4, z0 = -2, z1 = 2;
+            foreach ((Point3D a, Point3D b) in new[]
+                     {
+                         (new Point3D(x0, y0, z0), new Point3D(x0, y0, z1)), (new Point3D(x1, y0, z0), new Point3D(x1, y0, z1)),
+                         (new Point3D(x1, y1, z0), new Point3D(x1, y1, z1)), (new Point3D(x0, y1, z0), new Point3D(x0, y1, z1)),
+                         (new Point3D(x0, y0, z0), new Point3D(x1, y0, z0)), (new Point3D(x0, y0, z1), new Point3D(x1, y0, z1)),
+                         (new Point3D(x0, y0, z0), new Point3D(x0, y1, z0)), (new Point3D(x0, y0, z1), new Point3D(x0, y1, z1)),
+                         (new Point3D(x1, y0, z0), new Point3D(x1, y1, z0)), (new Point3D(x1, y0, z1), new Point3D(x1, y1, z1)),
+                         (new Point3D(x0, y1, z0), new Point3D(x1, y1, z0)), (new Point3D(x0, y1, z1), new Point3D(x1, y1, z1)),
+                     })
+            {
+                global::Kerf.Topology.Edge anEdge = new MakeEdge(a, b).Edge();
+                List<double> aWholeMeets = Meets(anEdge, aWhole), aHalvesMeet = Meets(anEdge, aHalves);
+                Assert.Equal(aHalvesMeet.Count, aWholeMeets.Count);
+                for (int k = 0; k < aWholeMeets.Count; k++)
+                {
+                    Assert.Equal(aHalvesMeet[k], aWholeMeets[k], 1e-7);
+                }
+                aMet += aWholeMeets.Count;
+            }
+        }
+        Assert.True(aMet >= 6, $"{aMet} meetings");
+    }
+
+    // Decision 3433, review 1: on knots that aren't clamped the Bezier converter's patches start at the parameter bounds'
+    // first knot, not the first knot. A cell taken by its index was another cell's patch: lines through such faces at
+    // known points were missed (39 of 39 on the shifted one) or the patch index was out of range. Each layout here:
+    // clamped at one end only, uniform and unclamped both ways, mixed multiplicities, unclamped one way and clamped the
+    // other. Lines through 40 points of the face each meet it at their middle, and nothing throws
+    public static TheoryData<string> UnclampedLayouts => ["shifted", "uniform", "mixed", "one way"];
+
+    [Theory]
+    [MemberData(nameof(UnclampedLayouts))]
+    public void EdgeFace_OnAnUnclampedRationalFace_FindsEveryCrossing(string theLayout)
+    {
+        BSplineSurface aSurface = theLayout switch
+        {
+            "shifted" => RationalWave(9, 5, [0.0, 1, 2, 3, 4, 5, 6, 7, 8], [0.0, 1, 2], [2, 1, 1, 1, 1, 1, 1, 1, 4], [4, 1, 4], 5),
+            "uniform" => RationalWave(6, 5, [0.0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [0.0, 1, 2, 3, 4, 5, 6, 7, 8], [1, 1, 1, 1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1, 1, 1], 4),
+            "mixed" => RationalWave(8, 7, [0.0, 0.5, 2, 3, 3.5, 5, 6, 7], [0.0, 1, 2, 3, 4, 5, 6], [2, 1, 2, 1, 1, 1, 2, 2], [1, 2, 1, 1, 2, 1, 3], 6),
+            _ => RationalWave(7, 6, [0.0, 1, 2, 3, 4], [0.0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [4, 1, 1, 1, 4], [1, 1, 1, 1, 1, 1, 1, 1, 1, 1], 7),
+        };
+        global::Kerf.Topology.Face aFace = new MakeFace(aSurface, 1e-7).Face();
+        FaceSurfaceAdaptor anAdaptor = new(aFace);
+        Random aRandom = new(95301);
+        int aMissed = 0;
+        for (int k = 0; k < 40; k++)
+        {
+            double u = anAdaptor.FirstUParameter() + ((0.05 + (0.9 * aRandom.NextDouble())) * (anAdaptor.LastUParameter() - anAdaptor.FirstUParameter()));
+            double v = anAdaptor.FirstVParameter() + ((0.05 + (0.9 * aRandom.NextDouble())) * (anAdaptor.LastVParameter() - anAdaptor.FirstVParameter()));
+            Point3D aP = anAdaptor.EvalD0(u, v);
+            Vector3D aDir = new Vector3D(aRandom.NextDouble() - 0.5, aRandom.NextDouble() - 0.5, 1).Normalized();
+            global::Kerf.Topology.Edge anEdge = new MakeEdge(new Point3D(aP.X - (4 * aDir.X), aP.Y - (4 * aDir.Y), aP.Z - (4 * aDir.Z)),
+                                                             new Point3D(aP.X + (4 * aDir.X), aP.Y + (4 * aDir.Y), aP.Z + (4 * aDir.Z))).Edge();
+            EdgeFace anEF = new();
+            anEF.SetEdge(anEdge);
+            anEF.SetFace(aFace);
+            Tool.Range(anEdge, out double f, out double l);
+            anEF.SetRange(f, l);
+            anEF.Perform();
+            Assert.True(anEF.IsDone);
+            bool isMet = false;
+            for (int q = 1; q <= anEF.CommonParts().Length(); q++)
+            {
+                isMet |= anEF.CommonParts().Value(q).Type() == ShapeKind.Vertex && Math.Abs(anEF.CommonParts().Value(q).VertexParameter1() - 4.0) < 1e-5;
+            }
+            aMissed += isMet ? 0 : 1;
+        }
+        Assert.Equal(0, aMissed);
+    }
+
+    private static BSplineSurface RationalWave(int nu, int nv, double[] uKnots, double[] vKnots, int[] uMults, int[] vMults, int theSeed)
+    {
+        Random aRandom = new(theSeed);
+        Point3D[] aPoles = new Point3D[nu * nv];
+        double[] aWeights = new double[nu * nv];
+        for (int i = 0; i < nu; i++)
+        {
+            for (int j = 0; j < nv; j++)
+            {
+                aPoles[(i * nv) + j] = new Point3D(1.3 * i, (1.1 * j) + (0.2 * Math.Sin(i)), 1.5 * Math.Sin((0.9 * i) + 0.3) * Math.Cos(0.7 * j));
+                aWeights[(i * nv) + j] = Math.Pow(2.0, (2.0 * aRandom.NextDouble()) - 1.0);
+            }
+        }
+        return new BSplineSurface(new Grid<Point3D>(aPoles, nu, nv), uKnots, vKnots, uMults, vMults, 3, 3, false, false,
+                                  new Grid<double>(aWeights, nu, nv));
     }
 
     [Fact]

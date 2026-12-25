@@ -803,6 +803,55 @@ internal partial class UnifySameDomain
         }
     }
 
+    // Kerf (decision 3718): the directions in which the faces' edges close the reference surface: an edge with two
+    // curves on it, apart in U by the surface's range in U (a seam along V, closing U) or in V by its range in V; and the
+    // largest tolerance of such an edge
+    private static void ClosedDirections(NCollection_Sequence<Shape> faces, in Face refFace, ref bool inU, ref bool inV, ref double tolerance)
+    {
+        Surface? surface = Tool.Surface(refFace);
+        if (surface is null)
+        {
+            return;
+        }
+        surface.ParameterBounds(out double u0, out double u1, out double v0, out double v1);
+        // the two curves of a seam lie at the two ends of the range; a parametric tolerance relative to it
+        bool IsRange(double apart, double first, double last) =>
+            !double.IsInfinity(last - first) && Math.Abs(apart - (last - first)) <= 1e-9 * Math.Max(1.0, last - first);
+        var edges = new IndexedSet<Shape>(ShapeHasher.Instance);
+        for (int i = 1; i <= faces.Length(); i++)
+        {
+            Exploration.MapShapes(faces[i], ShapeKind.Edge, edges);
+        }
+        for (int i = 0; i < edges.Count; i++)
+        {
+            Edge edge = ShapeCasts.Edge(edges[i]);
+            if (Tool.Degenerated(edge) || !Tool.IsClosed(edge, refFace))
+            {
+                continue;
+            }
+            Curve2D? pc1 = Tool.CurveOnSurface(ShapeCasts.Edge(edge.Oriented(Forward)), refFace, out double first, out double last);
+            Curve2D? pc2 = Tool.CurveOnSurface(ShapeCasts.Edge(edge.Oriented(Reversed)), refFace, out _, out _);
+            if (pc1 is null || pc2 is null)
+            {
+                continue;
+            }
+            double  mid = 0.5 * (first + last);
+            Point2D p1  = pc1.Value(mid);
+            Point2D p2  = pc2.Value(mid);
+            double  du  = Math.Abs(p1.X - p2.X), dv = Math.Abs(p1.Y - p2.Y);
+            if (du > dv && IsRange(du, u0, u1))
+            {
+                inU = true;
+                tolerance = Math.Max(tolerance, Tool.Tolerance(edge));
+            }
+            else if (dv > du && IsRange(dv, v0, v1))
+            {
+                inV = true;
+                tolerance = Math.Max(tolerance, Tool.Tolerance(edge));
+            }
+        }
+    }
+
     private static readonly double[] SameSurfCoefs = [0.3399811, 0.7745966];
 
     private static bool SameSurf(Surface s1, Surface s2)

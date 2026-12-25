@@ -39,6 +39,24 @@ internal sealed class Quadric
     private double _cCte;
     private readonly NCollection_List<Point3D> _specialPoints = new();
 
+    // Kerf: the surface the coefficients were made from, so they can be made again in another system from the surface moved
+    // into it (LocalCoefficients) rather than from the global coefficients, whose constant term far from the origin is the
+    // difference of numbers of the size of the squared distance and loses its digits
+    private Kind _kind;
+    private Plane3D _plane;
+    private Cylinder3D _cylinder;
+    private Cone3D _cone;
+    private Sphere3D _sphere;
+
+    private enum Kind
+    {
+        None,
+        Plane,
+        Cylinder,
+        Cone,
+        Sphere,
+    }
+
     //----------------------------------------------------------------------
     //-- Empty Quadric
     //----------------------------------------------------------------------
@@ -60,21 +78,24 @@ internal sealed class Quadric
     /// <summary>Initializes the quadric with a plane.</summary>
     public void SetQuadric(in Plane3D p)
     {
-        p.Coefficients(out _cx, out _cy, out _cz, out _cCte);
-        _cx *= 0.5;
-        _cy *= 0.5;
-        _cz *= 0.5;
-        _cxx = _cyy = _czz = _cxy = _cxz = _cyz = 0.0;
+        PlaneCoefficients(p, out _cxx, out _cyy, out _czz, out _cxy, out _cxz, out _cyz, out _cx, out _cy, out _cz, out _cCte);
+        (_kind, _plane) = (Kind.Plane, p);
     }
 
     /// <summary>Creates a quadric from a plane.</summary>
     public Quadric(in Plane3D p)
     {
-        p.Coefficients(out _cx, out _cy, out _cz, out _cCte);
-        _cx *= 0.5;
-        _cy *= 0.5;
-        _cz *= 0.5;
-        _cxx = _cyy = _czz = _cxy = _cxz = _cyz = 0.0;
+        SetQuadric(p);
+    }
+
+    private static void PlaneCoefficients(in Plane3D p, out double cxx, out double cyy, out double czz, out double cxy, out double cxz,
+                                          out double cyz, out double cx, out double cy, out double cz, out double cCte)
+    {
+        p.Coefficients(out cx, out cy, out cz, out cCte);
+        cx *= 0.5;
+        cy *= 0.5;
+        cz *= 0.5;
+        cxx = cyy = czz = cxy = cxz = cyz = 0.0;
     }
 
     //----------------------------------------------------------------------
@@ -85,12 +106,13 @@ internal sealed class Quadric
     public void SetQuadric(in Cylinder3D cyl)
     {
         cyl.Coefficients(out _cxx, out _cyy, out _czz, out _cxy, out _cxz, out _cyz, out _cx, out _cy, out _cz, out _cCte);
+        (_kind, _cylinder) = (Kind.Cylinder, cyl);
     }
 
     /// <summary>Creates a quadric from a cylinder.</summary>
     public Quadric(in Cylinder3D cyl)
     {
-        cyl.Coefficients(out _cxx, out _cyy, out _czz, out _cxy, out _cxz, out _cyz, out _cx, out _cy, out _cz, out _cCte);
+        SetQuadric(cyl);
     }
 
     //----------------------------------------------------------------------
@@ -107,6 +129,7 @@ internal sealed class Quadric
     public void SetQuadric(in Cone3D cone)
     {
         cone.Coefficients(out _cxx, out _cyy, out _czz, out _cxy, out _cxz, out _cyz, out _cx, out _cy, out _cz, out _cCte);
+        (_kind, _cone) = (Kind.Cone, cone);
         double vParam = -cone.ReferenceRadius / Math.Sin(cone.SemiAngle.Radians);
         _specialPoints.Append(global::Kerf.Engine.Geometry.ElSLib.Value(0.0, vParam, cone));
     }
@@ -119,6 +142,7 @@ internal sealed class Quadric
     public void SetQuadric(in Sphere3D sph)
     {
         sph.Coefficients(out _cxx, out _cyy, out _czz, out _cxy, out _cxz, out _cyz, out _cx, out _cy, out _cz, out _cCte);
+        (_kind, _sphere) = (Kind.Sphere, sph);
         _specialPoints.Append(global::Kerf.Engine.Geometry.ElSLib.Value(0.0, -M_PI_2, sph));
         _specialPoints.Append(global::Kerf.Engine.Geometry.ElSLib.Value(0.0, M_PI_2, sph));
     }
@@ -269,6 +293,140 @@ internal sealed class Quadric
         _CXZ = cxz;
         _CYZ = cyz;
         _CCte = ccte;
+    }
+
+    /// <summary>
+    /// Kerf: the coefficients of the quadric's equation in the system <paramref name="axis"/>, made from its surface moved
+    /// into that system: translated by the system's origin first, which loses nothing where the surface lies near it, then
+    /// turned. <see cref="NewCoefficients"/> rewrites the global coefficients instead, whose constant term (a sphere's
+    /// |c|² − r²) and the terms it is rewritten with are of the size of the squared distance from the origin, so that 1e6 from
+    /// it a sphere of radius 10 kept about 1e-4 of its radius's digits, and 1e8 from it none.
+    /// </summary>
+    internal void LocalCoefficients(in CoordinateSystem axis, out double cxx, out double cyy, out double czz, out double cxy,
+                                    out double cxz, out double cyz, out double cx, out double cy, out double cz, out double cCte,
+                                    bool always = false)
+    {
+        if (!always && NearOrigin(axis.Origin))
+        {
+            // Near the origin the global coefficients keep their digits: rewritten as OCCT does, so results there are
+            // OCCT's to the last place (the classifier's and the fillet's parity tests read them)
+            Coefficients(out cxx, out cyy, out czz, out cxy, out cxz, out cyz, out cx, out cy, out cz, out cCte);
+            NewCoefficients(ref cxx, ref cyy, ref czz, ref cxy, ref cxz, ref cyz, ref cx, ref cy, ref cz, ref cCte, axis);
+            return;
+        }
+        var shift = new Vector3D(-axis.Origin.X, -axis.Origin.Y, -axis.Origin.Z);
+        Transform3D turn = Transform3D.ChangeOfCoordinates(axis.Translated(shift));
+        switch (_kind)
+        {
+            case Kind.Plane:
+                PlaneCoefficients(_plane.Translated(shift).Transformed(turn), out cxx, out cyy, out czz, out cxy, out cxz, out cyz, out cx, out cy, out cz, out cCte);
+                return;
+            case Kind.Cylinder:
+                _cylinder.Translated(shift).Transformed(turn).Coefficients(out cxx, out cyy, out czz, out cxy, out cxz, out cyz, out cx, out cy, out cz, out cCte);
+                return;
+            case Kind.Cone:
+                // Placed at its apex, radius 0 there: placed at its circle of reference, the constant term is the difference of
+                // that radius squared and the terms that cancel it (16 − 32 + 16 for a cone of radius 4 and height 6), its
+                // rounding moving the double root of a line through the apex by its square root (the review of 3600)
+                ApexCone(_cone).Translated(shift).Transformed(turn).Coefficients(out cxx, out cyy, out czz, out cxy, out cxz, out cyz, out cx, out cy, out cz, out cCte);
+                return;
+            case Kind.Sphere:
+                _sphere.Translated(shift).Transformed(turn).Coefficients(out cxx, out cyy, out czz, out cxy, out cxz, out cyz, out cx, out cy, out cz, out cCte);
+                return;
+            default:
+                Coefficients(out cxx, out cyy, out czz, out cxy, out cxz, out cyz, out cx, out cy, out cz, out cCte);
+                NewCoefficients(ref cxx, ref cyy, ref czz, ref cxy, ref cxz, ref cyz, ref cx, ref cy, ref cz, ref cCte, axis);
+                return;
+        }
+    }
+
+    // The same cone placed at its apex, its reference radius 0 there; the cone itself where that can't be made
+    private static Cone3D ApexCone(in Cone3D cone)
+    {
+        try
+        {
+            return new Cone3D(cone.CoordinateSystem.WithOrigin(cone.Apex), cone.SemiAngle, 0.0);
+        }
+        catch (Exception e) when (global::Kerf.Engine.Foundation.Refusal.IsFailure(e))
+        {
+            return cone;
+        }
+    }
+
+    /// <summary>Kerf: how far from the origin (its largest coordinate), in multiples of the quadric's size (its radius, at
+    /// least 1), a point and the quadric's own placement may be for the global coefficients to be used as they are. Their
+    /// constant term is rounded by about ε times the reach squared, against the radius squared it is read beside: within
+    /// 1024 times the radius that loses at most 20 of a double's 52 bits, about 2e-10 of the radius, where OCCT's own
+    /// rounding is the same order; past it the local form keeps them.</summary>
+    internal const double NearReach = 1024;
+
+    /// <summary>Kerf: whether <paramref name="p"/> and the quadric's placement are both within <see cref="NearReach"/> times
+    /// its size of the origin in every coordinate, where the global coefficients serve. A plane's always do: its
+    /// coefficients are linear, rounded by ε times the reach, the coordinates' own rounding there.</summary>
+    /// <remarks>
+    /// Review of 3600 (lane SCL2): the first round switched at 1024 whatever the size, and parts of radius 20 to 5000 a
+    /// few thousand from the origin, where the global form loses nothing that matters, took the local form's other
+    /// rounding: a cylinder and a sphere of radius 20 almost tangent along a circle (OCCT's bug27431, at 2536) gave 7 section curves for OCCT's
+    /// 4, and Booleans of cylinders of radius 5000 (CrossingsApartTests, BooleanVolumeTests) other gaps.
+    /// </remarks>
+    internal bool NearOrigin(in Point3D p)
+    {
+        (Point3D own, double size) = _kind switch
+        {
+            Kind.Plane => (_plane.Origin, double.PositiveInfinity),
+            Kind.Cylinder => (_cylinder.Axis.Origin, _cylinder.Radius),
+            Kind.Cone => (_cone.Origin, _cone.ReferenceRadius),
+            Kind.Sphere => (_sphere.Origin, _sphere.Radius),
+            _ => (p, 1.0),
+        };
+        double limit = NearReach * Math.Max(1, size);
+        static double Reach(in Point3D q) => Math.Max(Math.Abs(q.X), Math.Max(Math.Abs(q.Y), Math.Abs(q.Z)));
+        return Reach(p) <= limit && Reach(own) <= limit;
+    }
+
+    /// <summary>Kerf: whether the quadric is a cone whose apex <paramref name="line"/> passes within <paramref name="share"/>
+    /// of the coordinates' size there (the largest of the apex's and the line's origin's, at least 1).</summary>
+    internal bool ApexNear(in Line3D line, double share)
+    {
+        if (_kind != Kind.Cone)
+        {
+            return false;
+        }
+        Point3D apex = _cone.Apex;
+        Point3D origin = line.Origin;
+        Vector3D d = new(line.Direction);
+        Vector3D toApex = new(origin, apex);
+        double off = (toApex - d * toApex.Dot(d)).Magnitude;
+        static double Reach(in Point3D q) => Math.Max(Math.Abs(q.X), Math.Max(Math.Abs(q.Y), Math.Abs(q.Z)));
+        return off <= share * Math.Max(1, Math.Max(Reach(apex), Reach(origin)));
+    }
+
+    /// <summary>Kerf: the point a frame for <see cref="LocalCoefficients"/> is best placed at for points near
+    /// <paramref name="near"/>: a sphere's centre, the point of a cylinder's or cone's axis nearest it, or the point of the
+    /// plane nearest it; <paramref name="near"/> itself for an empty quadric.</summary>
+    internal Point3D Anchor(in Point3D near)
+    {
+        switch (_kind)
+        {
+            case Kind.Sphere:
+                return _sphere.Origin;
+            case Kind.Cylinder:
+                return OnAxis(_cylinder.Axis, near);
+            case Kind.Cone:
+                return OnAxis(_cone.Axis, near);
+            case Kind.Plane:
+                Point3D o = _plane.Origin;
+                Vector3D n = new(_plane.Axis.Direction);
+                return near.Translated(n * -new Vector3D(o, near).Dot(n));
+            default:
+                return near;
+        }
+
+        static Point3D OnAxis(in Axis3D axis, in Point3D p)
+        {
+            Vector3D d = new(axis.Direction);
+            return axis.Origin.Translated(d * new Vector3D(axis.Origin, p).Dot(d));
+        }
     }
 
     /// <summary>The special points (singularities): a cone's apex, a sphere's poles. A copy.</summary>

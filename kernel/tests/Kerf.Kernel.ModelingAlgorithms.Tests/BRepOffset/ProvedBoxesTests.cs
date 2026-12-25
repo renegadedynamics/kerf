@@ -257,11 +257,14 @@ public class ProvedBoxesTests(ITestOutputHelper output)
         return face.Extrude(new Vector3D(0, 0, 20)).Value.Shape;
     }
 
+    // The size check's box rule alone, with the reach an offset inwards by the distance has (the distance itself): the dense
+    // prism is no offset of the box, only a shape whose loose box the rule must refine, so the offset's rules of volume
+    // (decisions 1918 and 3557: a prism taking 488 from the box is no offset by 0.001) aren't what is timed here
     private (Diagnostic? Wrong, double Seconds, long Bytes) Timed(Shape input, double distance, Shape result)
     {
         long before = GC.GetTotalAllocatedBytes(precise: true);
         var clock = Stopwatch.StartNew();
-        Diagnostic? wrong = OffsetVolumes.Check(input, distance, JoinKind.Arc, result, "probe");
+        Diagnostic? wrong = OffsetVolumes.ThickeningReaches(input, Math.Abs(distance), result, "probe");
         clock.Stop();
         return (wrong, clock.Elapsed.TotalSeconds, GC.GetTotalAllocatedBytes(precise: true) - before);
     }

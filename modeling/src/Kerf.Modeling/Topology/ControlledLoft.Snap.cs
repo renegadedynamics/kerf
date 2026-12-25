@@ -138,7 +138,7 @@ internal static partial class ControlledLoft
     /// The loop's pieces lying off their runs' B-spline or Bézier faces moved onto them (<see cref="Snapped"/>); the largest
     /// move and the section's point moved most, or null where no piece moved.
     /// </summary>
-    private static (double Largest, Point3D At)? Snap(Section loop, EndRuns runs, FaceCache cache)
+    private static (double Largest, Point3D At, double Scale)? Snap(Section loop, EndRuns runs, FaceCache cache)
     {
         var holds = 1e-6 * Math.Max(1, loop.Size);
         var count = loop.Pieces.Count;
@@ -187,7 +187,7 @@ internal static partial class ControlledLoft
             var tangent = after >= 0 ? loop.Pieces[after].Tangent(loop.Pieces[after].T0) : loop.Pieces[before].Tangent(loop.Pieces[before].T1);
             vertices[i] = a is not { } fa ? Moved(loop, b!.Value, p, null, cache, holds) : b is not { } fb ? Moved(loop, fa, p, null, cache, holds) : Joint(loop, fa, fb, p, tangent, false, cache, holds);
         }
-        var largest = (Largest: 0.0, At: default(Point3D));
+        var largest = (Largest: 0.0, At: default(Point3D), Scale: 0.0);
         var pieces = new List<Piece>(loop.Pieces);
         var any = false;
         for (int i = 0; i < count; i++)
@@ -199,7 +199,8 @@ internal static partial class ControlledLoft
             pieces[i] = fit.Piece;
             any = true;
             if (fit.Largest > largest.Largest)
-                largest = (fit.Largest, fit.At);
+                largest = (fit.Largest, fit.At, largest.Scale);
+            largest.Scale = Math.Max(largest.Scale, fit.Scale);
         }
         if (!any)
             return null;
@@ -368,7 +369,7 @@ internal static partial class ControlledLoft
     /// than <see cref="SnapWithin"/> of the hold from its face or further than the hold from the piece's own curve, at most
     /// <see cref="MostSnapRefinements"/> times. Null where it doesn't settle (the piece is then left as given).
     /// </summary>
-    private static (Piece Piece, double Largest, Point3D At)? Refitted(Section loop, EndRuns runs, int index, Point3D start, Point3D end, FaceCache cache, double holds)
+    private static (Piece Piece, double Largest, Point3D At, double Scale)? Refitted(Section loop, EndRuns runs, int index, Point3D start, Point3D end, FaceCache cache, double holds)
     {
         var piece = loop.Pieces[index];
         var (lo, hi) = (Math.Min(piece.T0, piece.T1), Math.Max(piece.T0, piece.T1));
@@ -469,7 +470,18 @@ internal static partial class ControlledLoft
                 var made = Edge.FromCurve(curve);
                 if (!made.IsSuccess)
                     return null;
-                return (new Piece { Edge = piece.Edge, Curve = made.Value.ToCurve(), Basis = curve, Kind = PieceKind.Spline, T0 = piece.T0, T1 = piece.T1 }.Measured(), largest.Largest, largest.At);
+                // The move measured (decision 3516): on every span of the fit and of the piece given (its knots carried
+                // into s), at the degree plus two places a span (four at least), every local largest above rounding's level
+                // refined by Brent's method between its neighbors; the moved vertex as above
+                var (pieceKnots, pieceEach) = DenseMeasure.Stretches(piece.Basis, new Interval(lo, hi));
+                var scale = Math.Max(DenseMeasure.ScaleOf(piece.Basis, [start, end]),
+                                     poles.Max(h => h.W != 0 ? Math.Max(Math.Abs(h.Point.X), Math.Max(Math.Abs(h.Point.Y), Math.Abs(h.Point.Z))) : 0));
+                var measureSites = DenseMeasure.Sites(0, 1, space.Knots.Concat(pieceKnots.Select(t => forward ? (t - lo) / (hi - lo) : (hi - t) / (hi - lo)))
+                                                               .Concat(sites), Math.Max(Math.Max(4, space.Degree + 2), pieceEach));
+                var (apartMost, apartAt) = DenseMeasure.LargestAt(x => fit.PointAt(x).DistanceTo(piece.At(T(x))), measureSites, Figure.RoundingAllowance(0, scale));
+                if (apartMost > largest.Largest)
+                    largest = (apartMost, piece.At(T(apartAt)));
+                return (new Piece { Edge = piece.Edge, Curve = made.Value.ToCurve(), Basis = curve, Kind = PieceKind.Spline, T0 = piece.T0, T1 = piece.T1 }.Measured(), largest.Largest, largest.At, scale);
             }
             if (round == MostSnapRefinements)
                 break;

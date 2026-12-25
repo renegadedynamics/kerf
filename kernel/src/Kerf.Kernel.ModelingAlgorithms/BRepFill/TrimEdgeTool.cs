@@ -38,7 +38,7 @@ internal sealed class TrimEdgeTool
     private readonly CurveAdaptor2D _bis = new();
 
     // the simple expression of the bisector: a BisecAna is replaced by its conic, trimmed as the bisector
-    private static void SimpleExpression(Bisec b, out Curve2D bis)
+    internal static void SimpleExpression(Bisec b, out Curve2D bis)
     {
         bis = b.Value();
 
@@ -364,6 +364,18 @@ internal sealed class TrimEdgeTool
             seanceDeRattrapage++;
         }
 
+        // Kerf: one parallel was found to meet the bisector and the other not. A point of the bisector at the offset from one
+        // element is at the offset from the other too, so the other parallel passes through it, and its foot there is the
+        // parameter missed; where it has none so near, OCCT's nearest end below (decision 3671)
+        if (Params.Length() == 0 && points2.Length() == 1 && Missed(ac1, c1!, points2[1].X) is { } on1)
+        {
+            Params.Append(new Point3D(points2[1].X, on1, 0.0));
+        }
+        else if (Params.Length() == 1 && points2.Length() == 0 && Missed(ac2, c2!, Params[1].X) is { } on2)
+        {
+            points2.Append(new Point3D(Params[1].X, on2, 0.0));
+        }
+
         if (Params.Length() == 0 && points2.Length() == 1)
         {
             double dmin, dmax = 0.25 * _offset * _offset;
@@ -568,6 +580,26 @@ internal sealed class TrimEdgeTool
             pSeq = pSeq.WithZ(points2.Value(i).Y);
             Params.SetValue(i, pSeq);
         }
+    }
+
+    // Kerf: how near the bisector's point must be to a parallel the intersection missed for that parallel to pass through it:
+    // the coarsest tolerance the intersections above are looked for within ends at 1e-2, and a bisector of curves is found
+    // within about 1e-6
+    private const double OnTheParallel = 1e-5;
+
+    // Kerf: the parameter of the parallel's foot of the bisector's point at `at`, if it passes through it and inside its
+    // range; null if it doesn't, or if one of its ends is already there (OCCT's own rescue takes it)
+    private double? Missed(CurveAdaptor2D parallel, Curve2D curve, double at)
+    {
+        Point2D point = _bis.Value(at);
+        double first = parallel.FirstParameter(), last = parallel.LastParameter();
+        if (Math.Min(parallel.Value(first).DistanceTo(point), parallel.Value(last).DistanceTo(point))
+            <= global::Kerf.Engine.Foundation.Precision.Confusion())
+        {
+            return null;
+        }
+        ProjectPointOnCurve2D projector = new(point, curve, first, last);
+        return projector.NbPoints() > 0 && projector.LowerDistance() <= OnTheParallel ? projector.LowerDistanceParameter() : null;
     }
 
     /// <summary>

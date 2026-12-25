@@ -184,7 +184,7 @@ public class EdgeStripsTests
         Assert.False(EdgeStrips.MayNeedClosing(under.Moved(Placement.Translation(1e3, -2e3, 5)), 0.21));
         Shape tiny = Primitives.Box(0.1, 0.2, 0.3).Value.Shape;
         Assert.True(EdgeStrips.MayNeedClosing(tiny, 0.006));
-        Assert.True(EdgeStrips.MayNeedClosing(tiny.Moved(Placement.FromTransform(Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitX)))), -0.006));
+        Assert.True(EdgeStrips.MayNeedClosing(tiny.MovedAsPlacement(Placement.FromTransform(Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitX)))), -0.006));
         // Turned, its box is read over √3: 1.05 across is no longer surely 1, so it is screened
         Assert.True(EdgeStrips.MayNeedClosing(under.Moved(Placement.FromFrame(new Frame3D(new Point3D(0, 0, 0), new Direction3D(1, 1, 1)))), 0.21));
 
@@ -227,16 +227,16 @@ public class EdgeStripsTests
     {
         if (name != "mirror in a mirror")
         {
-            return s.Moved(Placement.FromTransform(MirrorCase(name)));
+            return s.MovedAsPlacement(Placement.FromTransform(MirrorCase(name)));
         }
 
         Compound inner = new(), outer = new();
         BrepBuilder builder = new();
         builder.MakeCompound(ref inner);
-        builder.Add(inner, s.Moved(Placement.FromTransform(Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitX)))));
+        builder.Add(inner, s.MovedAsPlacement(Placement.FromTransform(Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitX)))));
         builder.MakeCompound(ref outer);
         builder.Add(outer, inner);
-        return ((Shape)outer).Moved(Placement.FromTransform(Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitZ))));
+        return ((Shape)outer).MovedAsPlacement(Placement.FromTransform(Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitZ))));
     }
 
     [Theory]
@@ -282,31 +282,37 @@ public class EdgeStripsTests
         return new MakeFace(polygon.Wire(), onlyPlane: true).Face();
     }
 
-    // The least time of some reads of the area gate of the face, in ticks
+    // The time of one read of the area gate of the face, in ticks
     private static long GateTicks(Face face)
     {
-        long best = long.MaxValue;
-        for (int r = 0; r < 7; r++)
-        {
-            long start = System.Diagnostics.Stopwatch.GetTimestamp();
-            Assert.False(EdgeStrips.MayNeedAreaClosing(face));
-            best = Math.Min(best, System.Diagnostics.Stopwatch.GetTimestamp() - start);
-        }
-        return best;
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        Assert.False(EdgeStrips.MayNeedAreaClosing(face));
+        return System.Diagnostics.Stopwatch.GetTimestamp() - start;
     }
 
     [Fact]
     public void Area_gate_of_a_lone_face_is_linear_in_its_edges()
     {
         // Review 2's S1: the lone face's read compared each edge with every earlier one, so 50,000 edges took 638 ms where the
-        // base took 10. Four times the edges must take about four times as long, not sixteen: the bound of 10 leaves room
-        // for a shared machine's noise either way
-        Face small = Polygon(10_000), large = Polygon(40_000);
+        // base took 10. What this guards: that the read grows about linearly, not quadratically, in the face's edges. Eight
+        // times the edges take about 8 times as long if linear (about 10 with the larger face out of cache), 64 if
+        // quadratic; the bound of 24 sits between with room for noise either way.
+        // Proof against a busy machine: the two faces' reads alternate, so a burst of load falls on both rather than on
+        // one, and each face's time is the least of its 15 reads, which is the read the load missed
+        Face small = Polygon(5_000), large = Polygon(40_000);
         double exact = 0.5 * 40_000 * 100 * Math.Sin(2 * Math.PI / 40_000);
         Assert.Equal(1, ((Shape)large).IntegrateArea().Value / exact, 1e-9);
+        long leastSmall = long.MaxValue, leastLarge = long.MaxValue;
         GateTicks(small);
-        double ratio = (double)GateTicks(large) / GateTicks(small);
-        Assert.True(ratio < 10, $"40,000 edges took {ratio:F1} times as long as 10,000");
+        GateTicks(large);
+        for (int r = 0; r < 15; r++)
+        {
+            leastSmall = Math.Min(leastSmall, GateTicks(small));
+            leastLarge = Math.Min(leastLarge, GateTicks(large));
+        }
+
+        double ratio = (double)leastLarge / leastSmall;
+        Assert.True(ratio < 24, $"40,000 edges took {ratio:F1} times as long as 5,000");
     }
 
     // A box whose shell keeps its closed flag with a face taken out: a BREP file carries the flag as written, and a shell
@@ -383,5 +389,75 @@ public class EdgeStripsTests
         Assert.Equal(1, CylinderCommon(Scale).IntegrateVolume().Value / truth, 1e-7);
         double off = (both.IntegrateVolume().Value - sum) / truth;
         Assert.True(Math.Abs(off - -8.11e-5) < 0.05e-5, $"the compound is off by {off:G4} of the common");
+    }
+
+    // Faces, none sharing an edge with another, in one shell
+    private static EdgeStrips Unshared(IEnumerable<Face> faces) =>
+        EdgeStrips.Of(Shell.Create(faces.Select(Apart).ToArray()), new Point3D(1, 2, 3), 1, skipShared: false, useTriangulation: false, moments: false);
+
+    // A copy of a face's own, whose edges can still be changed
+    private static Face Apart(Face face) => new Copy(face).InternalShape().SubShapes<Face>().Single();
+
+    private static Face Grown(Face face, double tolerance)
+    {
+        Face copy = Apart(face);
+        foreach (Edge edge in copy.SubShapes<Edge>())
+        {
+            new BrepBuilder().UpdateEdge(edge, tolerance);
+        }
+
+        return copy;
+    }
+
+    // Decision 3658: free edges are paired with a twin first, for the cost; that must say what the points themselves do
+    [Fact]
+    public void Free_edges_pair_only_with_one_that_runs_the_other_way_within_both_tolerances()
+    {
+        Shape cylinder = Primitives.Cylinder(4, 10).Value.Shape;
+        Face side = cylinder.AllFaces().MaxBy(f => f.IntegrateArea().Value);
+        Face[] lids = [.. cylinder.AllFaces().Where(f => !f.IsSame(side))];
+        double volume = 160 * Math.PI, allowed = 1e-6 * volume;
+        double Holes(params Face[] faces) => Unshared(faces).HoleSpread(allowed, volume);
+
+        Assert.Equal(0, Holes([side, .. lids]));
+        // Every free edge has another on the same points, run the same way: nothing closes
+        Assert.True(Holes(side, side) > 0.1 * volume);
+        Assert.True(Holes([.. lids, .. lids]) > 0.1 * volume);
+        // Two solids in one place, and two that touch
+        Assert.Equal(0, Holes([side, side, .. lids, .. lids]));
+        Face[] above = [.. cylinder.AllFaces().Select(f => f.Moved(Placement.Translation(0, 0, 10)))];
+        Assert.Equal(0, Holes([side, .. lids, .. above]));
+
+        // A lid off by more than its own tolerance, within its neighbour's
+        Face low = lids[0], off = lids[1].Moved(Placement.Translation(0, 0, 5e-4));
+        double tight = 1e-9 * volume;
+        Assert.True(Unshared([side, low, off]).HoleSpread(tight, volume) > 0);
+        Assert.True(EdgeStrips.Of(Shell.Create([Apart(side), Apart(low), Grown(off, 1e-4)]), new Point3D(1, 2, 3), 1, false, false, false).HoleSpread(tight, volume) > 0);
+        Assert.Equal(0, EdgeStrips.Of(Shell.Create([Grown(side, 1e-3), Apart(low), Apart(off)]), new Point3D(1, 2, 3), 1, false, false, false).HoleSpread(tight, volume));
+    }
+
+    // Decision 3658: an edge known only by its curve on its face is open too
+    [Fact]
+    public void Free_edges_without_a_curve_in_space_are_followed_on_their_face()
+    {
+        Shape cylinder = Primitives.Cylinder(4, 10).Value.Shape;
+        double volume = 160 * Math.PI;
+        Face Bare(Face face)
+        {
+            Face copy = Apart(face);
+            foreach (Edge edge in copy.SubShapes<Edge>())
+            {
+                new BrepBuilder().UpdateEdge(edge, null, 1e-7);
+            }
+
+            return copy;
+        }
+
+        Face[] bare = [.. cylinder.AllFaces().Select(Bare)];
+        Assert.All(bare.SelectMany(f => f.AllEdges()), e => Assert.Null(Tool.Curve(e, out _, out _, out _)));
+        Face side = bare.MaxBy(f => f.IntegrateArea().Value);
+        double Holes(params Face[] faces) => EdgeStrips.Of(Shell.Create(faces), new Point3D(1, 2, 3), 1, false, false, false).HoleSpread(1e-6 * volume, volume);
+        Assert.Equal(0, Holes(bare));
+        Assert.True(Holes([.. bare.Where(f => !f.IsSame(side))]) > 0.1 * volume);
     }
 }

@@ -312,12 +312,14 @@ public class WireOrientationTests
     [Fact]
     public void ADegenerateEdgeAtAnEndIsPassedOver()
     {
-        // A cone face's outer wire starts with the apex's degenerate edge: 0 and 1 gave NaN, and a placement there threw
-        var face = new Cone(5, 0, 10).Faces().Single(f => f.OuterWire().Value.Edges().Any(e => e.Length == 0));
+        // A cone face's outer wire starts with the apex's degenerate edge: 0 and 1 gave NaN, and a placement there threw. (Its
+        // length measures 0 here on Windows and Linux, and a last digit off it on macOS)
+        const double none = 1e-12;
+        var face = new Cone(5, 0, 10).Faces().Single(f => f.OuterWire().Value.Edges().Any(e => e.Length <= none));
         var made = face.OuterWire().Value;
         foreach (var wire in new[] { made, (Wire)made.Reversed() })
         {
-            var edges = wire.Edges().Where(e => e.Length > 0).ToList();
+            var edges = wire.Edges().Where(e => e.Length > none).ToList();
             Check.AlmostEqual(wire.StartPoint(), wire.PositionAt(0), 9);
             Check.AlmostEqual(wire.EndPoint(), wire.PositionAt(1), 9);
             Check.AlmostEqual(edges[0].TangentAt(0), wire.TangentAt(0), 9);
@@ -326,6 +328,36 @@ public class WireOrientationTests
                 Check.AlmostEqual(wire.TangentAt(f), wire.PlacementAt(f).Frame.ZDirection.ToVector(), 7);
             Assert.Equal(3, wire.DistributePlacements(3).Count);
         }
+    }
+
+    // Decision 3729: a cone's apex edge measured 1e-15 long, not 0, for one cone in six, Cone(1, 0, 1) among them, and the wire
+    // then started or ended with that edge's direction, across the cone's side, instead of along it
+    [Fact]
+    public void AConesOutlineStartsAndEndsAlongItsSideWhateverItsSize()
+    {
+        var random = new Random(1);
+        int tried = 0, measured = 0;
+        for (int k = 0; k < 300; k++)
+        {
+            double radius = k < 100 ? 1 + k % 10 : 0.1 + 50 * random.NextDouble(), height = k < 100 ? 1 + k / 10 : 0.1 + 50 * random.NextDouble();
+            foreach (var cone in new[] { new Cone(radius, 0, height), new Cone(0, radius, height) })
+            {
+                var outline = cone.Faces().Where(GeometryKind.Cone).Single().OuterWire().Value;
+                tried++;
+                measured += outline.Edges().Count(e => e.IsDegenerate && e.Length > 0);
+                foreach (var wire in new[] { outline, (Wire)outline.Reversed() })
+                {
+                    var edges = wire.Edges().Where(e => !e.IsDegenerate).ToList();
+                    Assert.Equal(3, edges.Count);
+                    Check.AlmostEqual(edges[0].TangentAt(0), wire.TangentAt(0), 9);
+                    Check.AlmostEqual(edges[^1].TangentAt(1), wire.TangentAt(1), 9);
+                    Check.AlmostEqual(edges[0].PositionAt(0), wire.PositionAt(0), 9);
+                    Check.AlmostEqual(edges[^1].PositionAt(1), wire.PositionAt(1), 9);
+                }
+            }
+        }
+        Assert.Equal(600, tried);
+        Assert.True(measured > 0, "no apex edge measures off 0, so this tests nothing");
     }
 
     [Fact]

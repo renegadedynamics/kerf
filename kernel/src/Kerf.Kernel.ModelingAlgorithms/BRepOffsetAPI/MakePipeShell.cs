@@ -69,6 +69,14 @@ internal class MakePipeShell : MakeSweep
         set => _pipe.OrientsByCaps = value;
     }
 
+    /// <summary>For tests only: the sweep leaves its faces' tolerances as OCCT states them, understating the fit's error
+    /// (<see cref="Kerf.Engine.Construction.Filling.Sweep.StatesAsOcct"/>).</summary>
+    internal bool StatesAsOcct
+    {
+        get => _pipe.StatesAsOcct;
+        set => _pipe.StatesAsOcct = value;
+    }
+
     internal void SetMode(TrihedronLaw law)
     {
         _pipe.Set(law);
@@ -281,6 +289,15 @@ internal class MakePipeShell : MakeSweep
 
     /// <summary>Kerf (decision 3384): the location law, once prepared.</summary>
     internal LocationLaw? Location => _pipe.Location;
+
+    /// <summary>Kerf (decision 3661): <see cref="PipeShell.ThroughSections"/>.</summary>
+    internal (NSections Law, int[] Given)? ThroughSections => _pipe.ThroughSections;
+
+    /// <summary>Kerf (decision 3660): <see cref="PipeShell.TurnCircles"/>.</summary>
+    internal bool TurnCircles { set => _pipe.TurnCircles = value; }
+
+    /// <summary>Kerf (decision 3660): whether any was.</summary>
+    internal bool CirclesTurned => _pipe.CirclesTurned;
 
     /// <summary>Kerf (decision 3384): each section in the coordinates of the frame it is carried in.</summary>
     internal List<Shape> LocalSections() => _pipe.LocalSections();

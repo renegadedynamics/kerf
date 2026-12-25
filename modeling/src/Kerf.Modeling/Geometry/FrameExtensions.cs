@@ -26,6 +26,10 @@ namespace Kerf.Modeling;
 /// </remarks>
 public static class FrameExtensions
 {
+    // The query rule's reach for a frame and a point compared with it: the distance between them is the size (decision 3706)
+    private static double ContainsReach(Point3D origin, Point3D point) =>
+        ToleranceSizes.Query(origin.DistanceTo(point), PointExtensions.Extent(origin, point));
+
     extension(Frame3D)
     {
         /// <summary>
@@ -185,12 +189,18 @@ public static class FrameExtensions
         public Placement PlacementTo(Frame3D other)
             => Placement.FromTransform(new Transform3D().WithChangeOfCoordinates(new CoordinateSystem(frame), new CoordinateSystem(other)));
 
-        /// <summary>True if the point lies in the frame's plane, within the tolerance.</summary>
-        public bool Contains(Point3D point, double tolerance = Constants.Tolerance) => frame.Plane3D.Contains(point, tolerance);
+        /// <summary>True if the point lies in the frame's plane, within <paramref name="tolerance"/>; null, the default, for the
+        /// query rule's for the frame's origin and the point (<see cref="ModelingTolerances.Query"/>, decision 3706: 1e-6 under 1 m).</summary>
+        public bool Contains(Point3D point, double? tolerance = null) =>
+            frame.Plane3D.Contains(point, tolerance ?? ContainsReach(frame.Origin, point));
 
-        /// <summary>True if the whole axis lies in the frame's plane, within the tolerance (linear, and angular in radians).</summary>
-        public bool Contains(Axis3D axis, double tolerance = Constants.Tolerance)
-            => frame.Plane3D.Contains(new Line3D(axis.Origin, axis.Direction), tolerance, Angle.FromRadians(tolerance));
+        /// <summary>True if the whole axis lies in the frame's plane, within <paramref name="tolerance"/> (linear, and angular in
+        /// radians); null, the default, for the query rule's for the frame's origin and the axis's (decision 3706).</summary>
+        public bool Contains(Axis3D axis, double? tolerance = null)
+        {
+            double reach = tolerance ?? ContainsReach(frame.Origin, axis.Origin);
+            return frame.Plane3D.Contains(new Line3D(axis.Origin, axis.Direction), reach, Angle.FromRadians(reach));
+        }
 
         /// <summary>Where a shape meets this frame's plane (the shape's <c>Intersect</c>), empty if nowhere.</summary>
         internal ShapeList<Shape> Intersect(Shape shape) => shape.Intersect(frame);
@@ -238,15 +248,15 @@ public static class FrameExtensions
         }
 
         /// <summary>
-        /// True if the origins are at most <paramref name="linearTolerance"/> apart (<see cref="Constants.NearTolerance"/>,
-        /// 1e-5, by default) and the X directions and the Z directions each turn by at most
+        /// True if the origins are at most <paramref name="linearTolerance"/> apart (null, the default, for
+        /// <c>Point3D.IsNear</c>'s reach: 1e-5, or 1e-9 of the largest coordinate past 10 m, decision 3706) and the X directions and the Z directions each turn by at most
         /// <paramref name="angularTolerance"/> (null, the default, for <see cref="Constants.NearAngularTolerance"/>, 1e-5
         /// radians), as <c>Point3D.IsNear</c> and <c>Direction3D.IsNear</c> (<c>==</c> is exact). A tolerance test, not an
         /// equality: don't key a set by it.
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">A tolerance is negative, or NaN.</exception>
-        public bool IsNear(Frame3D other, double linearTolerance = Constants.NearTolerance, Angle? angularTolerance = null) =>
-            frame.Origin.IsNear(other.Origin, linearTolerance)
+        public bool IsNear(Frame3D other, double? linearTolerance = null, Angle? angularTolerance = null) =>
+            frame.Origin.IsNear(other.Origin, linearTolerance ?? PointExtensions.NearReach(PointExtensions.Extent(frame.Origin, other.Origin)))
             & frame.XDirection.IsNear(other.XDirection, angularTolerance ?? Constants.NearAngularTolerance)
             & frame.ZDirection.IsNear(other.ZDirection, angularTolerance ?? Constants.NearAngularTolerance);
 

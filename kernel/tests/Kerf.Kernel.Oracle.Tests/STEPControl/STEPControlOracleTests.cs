@@ -165,12 +165,27 @@ public class STEPControlOracleTests(ITestOutputHelper theOutput) : IDisposable
         }
         var aCounts = new SortedDictionary<string, int>(StringComparer.Ordinal);
         var aDifferent = new List<string>();
+        var aRestated = new List<string>();
         foreach (string aPath in Tape.Budget(aFiles, isSpread: true, theWeight: Tape.FileSize, theMaxWeight: 200_000))
         {
             ReadResult aNative = NativeRead(aPath);
             ReadResult aPort = PortRead(aPath);
             string aVerdict = CompareReads(aNative, aPort);
             string aKind = aVerdict.Split(':')[0];
+            if (aKind is not ("identical" or "free" or "canonical"))
+            {
+                // Decision 3627: the healing states the curves it keeps by their measure on every knot span; the read again
+                // with the SameParameter stated as OCCT states it must be native's, and is counted (any other change shows)
+                using IDisposable aNativeStatement = global::Kerf.Engine.Healing.Fixes.NativeSameParameterStatement.Scope();
+                string aRestatedVerdict = CompareReads(aNative, PortRead(aPath));
+                if (aRestatedVerdict.Split(':')[0] is "identical" or "free" or "canonical")
+                {
+                    aRestated.Add(Path.GetFileName(aPath));
+                    aKind = "restated";
+                    aCounts[aKind] = aCounts.GetValueOrDefault(aKind) + 1;
+                    continue;
+                }
+            }
             aCounts[aKind] = aCounts.GetValueOrDefault(aKind) + 1;
             if (aKind is not ("identical" or "free" or "canonical"))
             {
@@ -182,6 +197,7 @@ public class STEPControlOracleTests(ITestOutputHelper theOutput) : IDisposable
         {
             theOutput.WriteLine(aLine);
         }
+        theOutput.WriteLine("restated (native's with OCCT's SameParameter statement): " + string.Join(", ", aRestated));
         Assert.DoesNotContain(aDifferent, d => !KnownReadDifferences.Contains(d.Split(":")[0]));
     }
 

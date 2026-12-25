@@ -54,7 +54,7 @@ public class WarningsReachObjectsTests(ITestOutputHelper output)
          "BoundingBox", "Offset", "Mirror", "Scale", "Fillet", "Chamfer"];
 
     // A stand-in a member needs to make anything, where the plain one would fail: by the member's name and the parameter's
-    private static bool TryOwn(MethodInfo member, ParameterInfo parameter, ModelShape given, out object? value)
+    private static bool TryOwn(MethodBase member, ParameterInfo parameter, ModelShape given, out object? value)
     {
         var type = parameter.ParameterType;
         Shape shape = given.Shape;
@@ -94,7 +94,7 @@ public class WarningsReachObjectsTests(ITestOutputHelper output)
     private static bool IsObject(Type type) => typeof(ModelShape).IsAssignableFrom(type);
 
     // Whether the member makes an object: one, or a result of one, or a result of a sweep of one (Swept<T>)
-    private static bool MakesObject(Type returned) =>
+    internal static bool MakesObject(Type returned) =>
         IsObject(returned) || returned.IsGenericType && returned.GetGenericTypeDefinition() == typeof(Result<>) && returned.GetGenericArguments()[0] is var made
         && (IsObject(made) || made.IsGenericType && made.GetGenericTypeDefinition() == typeof(Swept<>) && IsObject(made.GetGenericArguments()[0])
             || made == typeof(LoftedPart) || made == typeof(LoftedSurface));
@@ -107,7 +107,7 @@ public class WarningsReachObjectsTests(ITestOutputHelper output)
 
     // The members: public static methods of the layer's public static classes (operations, extensions), public instance
     // methods and operators of the objects' classes, each making an object
-    private static IEnumerable<MethodInfo> Members()
+    internal static IEnumerable<MethodInfo> Members()
     {
         foreach (var type in typeof(ModelShape).Assembly.GetExportedTypes())
         {
@@ -140,7 +140,7 @@ public class WarningsReachObjectsTests(ITestOutputHelper output)
 
     // A stand-in for a parameter: the object given, where it is the parameter it goes to; a member's own; its default; or a
     // plain value of its type. False where there is none
-    private static bool TryStandIn(MethodInfo member, ParameterInfo parameter, ModelShape given, bool here, out object? value)
+    internal static bool TryStandIn(MethodBase member, ParameterInfo parameter, ModelShape given, bool here, out object? value)
     {
         var type = parameter.ParameterType;
         if (here)
@@ -193,7 +193,7 @@ public class WarningsReachObjectsTests(ITestOutputHelper output)
 
     // The list given for a list of objects: the object; for a loft, the object between two plain sections, so a section's
     // warnings are judged where it isn't the first
-    private static IList Sections(MethodInfo member, Type element, ModelShape given)
+    private static IList Sections(MethodBase member, Type element, ModelShape given)
     {
         if (member.Name != "Loft" || given is not Sketch)
             return OneOf(element, given);
@@ -221,26 +221,36 @@ public class WarningsReachObjectsTests(ITestOutputHelper output)
         return list;
     }
 
-    private enum Outcome { NotCalled, Failed, Carried, Lost }
+    internal enum Outcome { NotCalled, Failed, Carried, Lost }
 
     // One member called with the object given in one place (the receiver, -1, or a parameter): whether the object it made
     // carries the earlier warning, and why not judged where it isn't
     private static (Outcome Outcome, string Why) Judge(MethodInfo member, ModelShape given, int place)
     {
+        var (made, outcome, why) = Make(member, given, place);
+        if (made is null)
+            return (outcome, why);
+        return (made.Warnings.Any(w => w.Code == Earlier) ? Outcome.Carried : Outcome.Lost, "");
+    }
+
+    // One member called with the object given in one place, by the stand-ins above: the object it made (null where it made
+    // none: not called, with why, or failed); the sweep AssuranceCoverageTests shares (decision 3492)
+    internal static (ModelShape? Made, Outcome Outcome, string Why) Make(MethodInfo member, ModelShape given, int place)
+    {
         if (Concrete(member, given) is not { } method)
-            return (Outcome.NotCalled, "not for this kind");
+            return (null, Outcome.NotCalled, "not for this kind");
         var parameters = method.GetParameters();
         given = For(member, given);
         if (place < 0 ? method.IsStatic || !method.DeclaringType!.IsInstanceOfType(given) : !TakesObject(parameters[place].ParameterType, given))
-            return (Outcome.NotCalled, "doesn't take it here");
+            return (null, Outcome.NotCalled, "doesn't take it here");
         var args = new object?[parameters.Length];
         // The other places that take an object are given a plain one
         for (int i = 0; i < parameters.Length; i++)
             if (!TryStandIn(member, parameters[i], given, i == place, out args[i]))
-                return (Outcome.NotCalled, "no stand-in for " + parameters[i].ParameterType.Name);
+                return (null, Outcome.NotCalled, "no stand-in for " + parameters[i].ParameterType.Name);
         object? receiver = method.IsStatic ? null : place < 0 ? given : Plain(method.DeclaringType!);
         if (!method.IsStatic && receiver is null)
-            return (Outcome.NotCalled, "no plain receiver");
+            return (null, Outcome.NotCalled, "no plain receiver");
         object? made;
         try
         {
@@ -248,11 +258,11 @@ public class WarningsReachObjectsTests(ITestOutputHelper output)
         }
         catch (TargetInvocationException e)
         {
-            return (Outcome.Failed, e.InnerException?.GetType().Name + ": " + e.InnerException?.Message.Split((char)10)[0]);
+            return (null, Outcome.Failed, e.InnerException?.GetType().Name + ": " + e.InnerException?.Message.Split((char)10)[0]);
         }
         catch (ArgumentException e)
         {
-            return (Outcome.NotCalled, "can't be given: " + e.Message.Split((char)10)[0]);
+            return (null, Outcome.NotCalled, "can't be given: " + e.Message.Split((char)10)[0]);
         }
         ModelShape? shape = made as ModelShape;
         if (made is not null && made.GetType() is { IsGenericType: true } type && type.GetGenericTypeDefinition() == typeof(Result<>))
@@ -260,7 +270,7 @@ public class WarningsReachObjectsTests(ITestOutputHelper output)
             if (!(bool)type.GetProperty("IsSuccess")!.GetValue(made)!)
             {
                 var errors = ((ImmutableArray<Diagnostic>)type.GetProperty("Diagnostics")!.GetValue(made)!).Where(d => d.IsError).ToList();
-                return (Outcome.Failed, "failed: " + (errors.Count > 0 ? errors[0].Message.Split((char)10)[0] : ""));
+                return (null, Outcome.Failed, "failed: " + (errors.Count > 0 ? errors[0].Message.Split((char)10)[0] : ""));
             }
             var value = type.GetProperty("Value")!.GetValue(made);
             shape = value as ModelShape ?? (value?.GetType() is { IsGenericType: true } swept && swept.GetGenericTypeDefinition() == typeof(Swept<>)
@@ -269,11 +279,11 @@ public class WarningsReachObjectsTests(ITestOutputHelper output)
                 : value is LoftedPart lofted ? lofted.Part : value is LoftedSurface surface ? surface.Surface : null);
         }
         if (shape is null)
-            return (Outcome.Failed, "made no object");
+            return (null, Outcome.Failed, "made no object");
         // An empty object made of nothing is no object of the input's: not judged
         if (shape.IsEmpty)
-            return (Outcome.Failed, "empty");
-        return (shape.Warnings.Any(w => w.Code == Earlier) ? Outcome.Carried : Outcome.Lost, "");
+            return (null, Outcome.Failed, "empty");
+        return (shape, Outcome.Carried, "");
     }
 
     [Fact]

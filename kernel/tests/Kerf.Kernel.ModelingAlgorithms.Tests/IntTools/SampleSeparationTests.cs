@@ -3,7 +3,9 @@
 using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Intersection.Tools;
 using Kerf.Engine.Topology.Adaptors;
+using Kerf.Engine.Topology;
 using Kerf.Geometry;
+using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -51,6 +53,22 @@ public class SampleSeparationTests
             }
         }
         return new BSplineSurface(new Grid<Point3D>(aPoles, 8, 6), [0.0, 1, 2, 3], [0.0, 2, 3], [6, 1, 1, 6], [5, 1, 5], 5, 4);
+    }
+
+    // Decision 3433: the surface with weights from 0.1 to 10 (the same knots and poles), which bends it away from the
+    // polynomial one by up to its own size
+    private static BSplineSurface Weighted(BSplineSurface theSurface, int theSeed)
+    {
+        Random aRandom = new(theSeed);
+        Grid<Point3D> aPoles = theSurface.ControlPoints;
+        double[] aWeights = new double[aPoles.RowCount * aPoles.ColumnCount];
+        for (int k = 0; k < aWeights.Length; k++)
+        {
+            aWeights[k] = Math.Pow(10.0, (2.0 * aRandom.NextDouble()) - 1.0);
+        }
+        return new BSplineSurface(aPoles, [.. theSurface.UKnots], [.. theSurface.VKnots], [.. theSurface.UMultiplicities],
+                                  [.. theSurface.VMultiplicities], theSurface.UDegree, theSurface.VDegree, false, false,
+                                  new Grid<double>(aWeights, aPoles.RowCount, aPoles.ColumnCount));
     }
 
     private static global::Kerf.Topology.Edge Wave(double theHeight)
@@ -103,7 +121,7 @@ public class SampleSeparationTests
     {
         Random aRandom = new(15_2);
         int aTold = 0, aFar = 0, aTried = 0;
-        foreach (BSplineSurface aSurface in new[] { Wavy(), Smooth() })
+        foreach (BSplineSurface aSurface in new[] { Wavy(), Smooth(), Weighted(Wavy(), 1), Weighted(Smooth(), 2) })
         {
             List<global::Kerf.Topology.Edge> anEdges = [];
             foreach (double aHeight in new[] { -0.2, 0.0, 0.05, 0.15, 0.31, 0.6 })
@@ -136,6 +154,45 @@ public class SampleSeparationTests
             }
         }
         Assert.True(aFar > aTried / 4, $"{aFar} far of {aTried}");
+        Assert.True(aTold > aFar / 2, $"{aTold} told apart of {aFar} far");
+    }
+
+    // Decision 3433: the poles of a rational surface's pieces are taken where the face's placement puts them. A face moved
+    // and turned, against lines through and beside it: none called apart comes within the clearance, and most far are
+    [Fact]
+    public void Apart_BoundsAPlacedRationalFaceWhereItIs()
+    {
+        Random aRandom = new(95301);
+        Transform3D aMove = new Transform3D().WithRotation(new Axis3D(new Point3D(1, 2, 3), new Direction3D(1, 1, 0.3)), Angle.FromRadians(0.7))
+                                             .WithTranslation(new Vector3D(17, -4, 9));
+        Placement aPlacement = new(aMove);
+        int aTold = 0, aFar = 0;
+        foreach (BSplineSurface aSurface in new[] { Weighted(Wavy(), 3), Weighted(Smooth(), 4) })
+        {
+            global::Kerf.Topology.Face aMoved = ShapeCasts.Face(new MakeFace(aSurface, 1e-7).Face().Moved(aPlacement));
+            FaceSurfaceAdaptor aFace = new(aMoved);
+            Assert.True(aFace.HasTrsf);
+            foreach (double aHeight in new[] { -0.2, 0.0, 0.1, 0.6 })
+            {
+                Point3D aStart = At(-0.5, 0.3 + aHeight, aHeight).Transformed(aMove), anEnd = At(7.5, 5.5 - aHeight, aHeight + 0.1).Transformed(aMove);
+                EdgeCurveAdaptor aCurve = new(new MakeEdge(aStart, anEnd).Edge());
+                SampleSeparation aSeparation = new(aCurve, aFace);
+                for (int aTry = 0; aTry < 150; aTry++)
+                {
+                    (double t0, double t1) = Piece(aRandom, aCurve.FirstParameter(), aCurve.LastParameter());
+                    (double u0, double u1) = Piece(aRandom, aFace.FirstUParameter(), aFace.LastUParameter());
+                    (double v0, double v1) = Piece(aRandom, aFace.FirstVParameter(), aFace.LastVParameter());
+                    bool isApart = aSeparation.Apart(t0, t1, u0, u1, v0, v1, 1e-3);
+                    double aLeast = Sampled(aCurve, aFace, t0, t1, u0, u1, v0, v1);
+                    Assert.False(isApart && aLeast <= 1e-3, $"apart at {aLeast}: t {t0}..{t1} u {u0}..{u1} v {v0}..{v1}");
+                    if (aLeast > 0.25)
+                    {
+                        aFar++;
+                        aTold += isApart ? 1 : 0;
+                    }
+                }
+            }
+        }
         Assert.True(aTold > aFar / 2, $"{aTold} told apart of {aFar} far");
     }
 
@@ -325,7 +382,11 @@ public class SampleSeparationTests
         aWeights[20] = 2.0;
         BSplineSurface aRational = new(aWavy.ControlPoints, [0.0, 1, 2, 3, 4], [0.0, 1, 2, 4, 7, 8], [4, 1, 1, 1, 4], [4, 1, 1, 1, 1, 4], 3, 3,
                                        false, false, new Grid<double>(aWeights, 7, 8));
-        Assert.False(Of(aFar, aRational, out _, out _).Apart(aFirst, aLast, 0, 1, 0, 1, 1e-3));
+        // a rational surface is bounded by its poles (decision 3433), but not carried out to its ends
+        Assert.True(Of(aFar, aRational, out _, out _).Apart(aFirst, aLast, 0, 1, 0, 1, 1e-3));
+        Assert.False(Of(aFar, aRational, out _, out _).Apart(aFirst, aLast, -0.5, 0.5, 0, 1, 1e-3));
+        Assert.False(new SampleSeparation(aCurve, new FaceSurfaceAdaptor(new MakeFace(aRational, 1e-7).Face()), toEnds: true)
+                         .Apart(aFirst, aLast, 0, 1, 0, 1, 1e-3));
         Assert.False(Of(aFar, new OffsetSurface(aWavy, 0.01), out _, out _).Apart(aFirst, aLast, 0, 1, 0, 1, 1e-3));
         Assert.False(Of(aFar, new CylindricalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 1.0), out _, out _)
                          .Apart(aFirst, aLast, 0, 1, 0, 1, 1e-3));

@@ -1,5 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using System.Diagnostics;
+
 namespace Kerf.Tests.Shared;
 
 /// <summary>
@@ -23,7 +25,27 @@ internal sealed class LimitClock(int still) : TimeProvider
 
     public override long TimestampFrequency => TimeSpan.TicksPerSecond;
 
-    public override long GetTimestamp() => Interlocked.Increment(ref _readings) <= still ? 0 : TimeSpan.TicksPerDay;
+    public override long GetTimestamp()
+    {
+        LongestStretch();
+        return Interlocked.Increment(ref _readings) <= still ? 0 : TimeSpan.TicksPerDay;
+    }
+
+    private readonly Lock _stretch = new();
+    private long _last = Stopwatch.GetTimestamp();
+    private TimeSpan _longest;
+
+    /// <summary>The longest real time between two readings so far, and from the last until now.</summary>
+    public TimeSpan LongestStretch()
+    {
+        lock (_stretch)
+        {
+            long now = Stopwatch.GetTimestamp();
+            var since = Stopwatch.GetElapsedTime(_last, now);
+            _last = now;
+            return _longest = since > _longest ? since : _longest;
+        }
+    }
 
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) => new Unfired();
 

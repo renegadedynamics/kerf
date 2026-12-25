@@ -1,3 +1,4 @@
+using Kerf.Engine.Numerics;
 using System.Runtime.CompilerServices;
 
 namespace Kerf.Modeling;
@@ -120,7 +121,8 @@ internal readonly record struct DdBall(Dd V, double R)
     public static DdBall? Quotient(DdBall a, DdBall b)
     {
         // |x/y − a/b| ≤ (r_a + |a/b|·r_b)/(|b| − r_b) for |x − a| ≤ r_a, |y − b| ≤ r_b < |b|
-        var below = b.Size * (1 - 4 * U) - b.R;
+        // Kerf (decision 3589): downward
+        var below = ProofRounding.Down(b.Size * (1 - 4 * U) - b.R);
         if (!(below > 0))
             return null;
         var v = Dd.Div(a.V, b.V);
@@ -128,5 +130,5 @@ internal readonly record struct DdBall(Dd V, double R)
     }
 
     /// <summary>The ball rounded to a double centre: the centre's low word moved into the radius.</summary>
-    public (double Value, double Radius) Rounded => (V.Hi, (R + Math.Abs(V.Lo)) * Raise);
+    public (double Value, double Radius) Rounded => (V.Hi, ProofRounding.Up((R + Math.Abs(V.Lo)) * Raise));
 }

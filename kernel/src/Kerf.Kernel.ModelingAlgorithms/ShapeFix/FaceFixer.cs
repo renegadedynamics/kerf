@@ -73,6 +73,10 @@ internal partial class FaceFixer : RootFixer
     private int _fixWireMode;
     private int _fixOrientationMode;
     private int _fixAddNaturalBoundMode;
+    // Kerf (decision 3642): where the face's vertex loops are, and whether the face is the whole of its surface less its
+    // other wires
+    private readonly List<Point3D> _vertexLoops = [];
+    private bool _isWholeWithHoles;
     private int _fixMissingSeamMode;
     private int _fixSmallAreaWireMode;
     private int _removeSmallAreaFaceMode;
@@ -381,6 +385,13 @@ internal partial class FaceFixer : RootFixer
 
         var b = new BrepBuilder();
         Shape initFace = _face;
+        // Kerf (decision 3642): the fixes of the wires take a vertex loop off the face, so it is looked for here
+        _vertexLoops.Clear();
+        _isWholeWithHoles = false;
+        if (!NativeHealingAtPoles.IsNative)
+        {
+            FindVertexLoops();
+        }
         // perform first part of fixes on wires
         bool isfixReorder = false;
         bool isReplaced   = false;
@@ -509,8 +520,12 @@ internal partial class FaceFixer : RootFixer
             this.FixPeriodicDegeneratedCore();
         }
 
+        // Kerf (decision 3642): told here, where every edge has its curve on the face, and before the fix below, which
+        // makes the vertex loop part of the boundary; the natural bounds of a whole surface bring its seam
+        _isWholeWithHoles = _vertexLoops.Count > 0 && IsWholeSurfaceWithHoles();
+
         // fix missing seam
-        if (NeedFix(_fixMissingSeamMode))
+        if (NeedFix(_fixMissingSeamMode) && !_isWholeWithHoles)
         {
             if (FixMissingSeamCore())
             {
@@ -943,6 +958,18 @@ internal partial class FaceFixer : RootFixer
             }
         }
 
+        // Kerf (decision 3642): the holes, without the vertex loop
+        if (_isWholeWithHoles)
+        {
+            for (int iw = ws.Length(); iw >= 1; iw--)
+            {
+                if (IsVertexLoop(ws.Value(iw)))
+                {
+                    ws.Remove(iw);
+                }
+            }
+        }
+
         // deal with the case of an empty face: just create a new face by a standard tool
         if (ws.IsEmpty() && !IsSurfaceUVInfinite(_surf.Surface()!))
         {
@@ -982,6 +1009,7 @@ internal partial class FaceFixer : RootFixer
         var intU = new NCollection_Sequence<Point2D>();
         var intV = new NCollection_Sequence<Point2D>();
         var centers = new NCollection_Sequence<Point2D>();
+        List<(double First, double Last)> holesU = [], holesV = [];
         _surf.Bounds(out double suf, out double sul, out double svf, out double svl);
         intU.Append(new Point2D(suf, sul));
         intV.Append(new Point2D(svf, svl));
@@ -1007,6 +1035,8 @@ internal partial class FaceFixer : RootFixer
                 CutInterval(intV, new Point2D(vmin, vmax), svl - svf);
             }
             centers.Append(new Point2D(0.5 * (umin + umax), 0.5 * (vmin + vmax)));
+            holesU.Add((umin, umax));
+            holesV.Add((vmin, vmax));
         }
 
         // find best interval and thus compute shift
@@ -1020,8 +1050,18 @@ internal partial class FaceFixer : RootFixer
             shift = shift.WithY(FindBestInterval(intV));
         }
 
+        // Kerf (decision 3642): on a turned or a B-spline surface the seam stays where the surface begins, on the curve
+        // the surface has there, unless a hole lies over it
+        if (_isWholeWithHoles)
+        {
+            shift = new Point2D(HoleOverSeam(holesU, suf, sul) && _surf.Surface()!.IsUPeriodic ? shift.X - suf : 0,
+                                HoleOverSeam(holesV, svf, svl) && _surf.Surface()!.IsVPeriodic ? shift.Y - svf : 0);
+        }
+
         // Adjust all other wires to be inside outer one
-        var center = new Point2D(shift.X + 0.5 * (sul - suf), shift.Y + 0.5 * (svl - svf));
+        var center = _isWholeWithHoles
+            ? new Point2D(shift.X + 0.5 * (suf + sul), shift.Y + 0.5 * (svf + svl))
+            : new Point2D(shift.X + 0.5 * (sul - suf), shift.Y + 0.5 * (svl - svf));
         for (i = 1; i <= nb; i++)
         {
             Wire wire = ShapeCasts.Wire(ws.Value(i));
@@ -1039,8 +1079,7 @@ internal partial class FaceFixer : RootFixer
 
         // Create naturally bounded surface and add that wire to sequence
         Surface surf = Tool.Surface(_face, out Placement l)!;
-        var mf = new MakeFace(surf, Kerf.Engine.Foundation.Precision.Confusion());
-        Face ftmp = mf.InternalFace();
+        Face ftmp = _isWholeWithHoles ? WholeFace(surf) : new MakeFace(surf, Kerf.Engine.Foundation.Precision.Confusion()).InternalFace();
         ftmp.Location(l);
         for (wi.Initialize(ftmp, false); wi.More(); wi.Next())
         {
@@ -1055,6 +1094,10 @@ internal partial class FaceFixer : RootFixer
                 continue;
             }
             Shift2dWire(wire, _face, new Vector2D(shift.XY()), _surf, true);
+            if (_isWholeWithHoles)
+            {
+                PutSeamsOnIsolines(wire, surf, l);
+            }
         }
 
         // Fix possible case on sphere when gap contains degenerated edge
@@ -1143,12 +1186,156 @@ internal partial class FaceFixer : RootFixer
         return FixOrientationCore(mapWires);
     }
 
+    // Kerf (decision 3642): whether the wire is a vertex loop as the STEP reader makes one, of one degenerated edge
+    private static bool IsVertexLoop(in Shape wire)
+    {
+        if (wire.Type != ShapeKind.Wire)
+        {
+            return false;
+        }
+        var edges = new Iterator(wire, false);
+        if (!edges.More())
+        {
+            return false;
+        }
+        Edge edge = ShapeCasts.Edge(edges.Value());
+        edges.Next();
+        return !edges.More() && Tool.Degenerated(edge);
+    }
+
+    // The reader leaves the wire not closed where the file calls another loop the outer bound
+    private void FindVertexLoops()
+    {
+        for (var it = new Iterator(_face, false); it.More(); it.Next())
+        {
+            if (IsVertexLoop(it.Value()) && it.Value().ClosedFlag)
+            {
+                for (var vertices = new Explorer(it.Value(), ShapeKind.Vertex); vertices.More(); vertices.Next())
+                {
+                    _vertexLoops.Add(Tool.Pnt(ShapeCasts.Vertex(vertices.Current())));
+                }
+            }
+        }
+    }
+
+    // Kerf (decision 3642): whether the face is the whole of a surface closed on itself (its natural bounds all seams and
+    // poles) less the wires: it has a vertex loop at a pole, and each wire is wound as a hole and doesn't run round the
+    // surface. One that is wound the other way, or runs round, is the face's outer bound, and the vertex loop a pole inside
+    // it. A sphere's and a torus's are told as OCCT tells them.
+    private bool IsWholeSurfaceWithHoles()
+    {
+        Face face = Context() is { } context ? ShapeCasts.Face(context.InternalApply(_face)) : _face;
+        var wires = new NCollection_Sequence<Shape>();
+        for (var it = new Iterator(face, false); it.More(); it.Next())
+        {
+            if (it.Value().Type == ShapeKind.Wire && !IsVertexLoop(it.Value()))
+            {
+                wires.Append(it.Value());
+            }
+        }
+        if (wires.IsEmpty() || _surf!.Surface() is SphericalSurface or ToroidalSurface || IsSurfaceUVInfinite(_surf.Surface()!))
+        {
+            return false;
+        }
+        Face whole = WholeFace(_surf.Surface()!);
+        for (var it = new Explorer(whole, ShapeKind.Edge); it.More(); it.Next())
+        {
+            Edge edge = ShapeCasts.Edge(it.Current());
+            if (!Tool.Degenerated(edge) && !Tool.IsClosed(edge, whole))
+            {
+                return false;
+            }
+        }
+        // one elsewhere than at a pole is a point on some face, not the surface's own boundary
+        bool atPole = false;
+        for (var it = new Explorer(whole, ShapeKind.Vertex); it.More() && !atPole; it.Next())
+        {
+            Vertex pole = ShapeCasts.Vertex(it.Current());
+            double near = Math.Max(Precision(), Tool.Tolerance(pole));
+            atPole = _vertexLoops.Exists(p => p.DistanceTo(Tool.Pnt(pole)) <= near);
+        }
+        if (!atPole)
+        {
+            return false;
+        }
+        _surf.Bounds(out double suf, out double sul, out double svf, out double svl);
+        for (int i = 1; i <= wires.Length(); i++)
+        {
+            Face alone = ShapeCasts.Face(face.EmptyCopied());
+            alone.Orient(Forward);
+            new BrepBuilder().Add(alone, wires.Value(i));
+            if (ShapeAnalysisAnalysis.IsOuterBound(alone))
+            {
+                return false;
+            }
+            double du = 0, dv = 0;
+            for (var it = new Iterator(wires.Value(i)); it.More(); it.Next())
+            {
+                Edge edge = ShapeCasts.Edge(it.Value());
+                if (Tool.CurveOnSurface(edge, face, out double first, out double last) is not { } curve)
+                {
+                    return false;
+                }
+                Vector2D run = new(curve.Value(first), curve.Value(last));
+                double sign = edge.Orientation == Reversed ? -1 : 1;
+                du += sign * run.X;
+                dv += sign * run.Y;
+            }
+            if (Math.Abs(du) > (sul - suf) / 2 || Math.Abs(dv) > (svl - svf) / 2)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Kerf (decision 3642): whether one of the ranges, taken by whole periods into first to last, meets an end of it
+    private static bool HoleOverSeam(List<(double First, double Last)> holes, double first, double last)
+    {
+        double near = Kerf.Engine.Foundation.Precision.PConfusion();
+        foreach ((double low, double high) in holes)
+        {
+            double move = ShapeAnalysisAnalysis.AdjustByPeriod(0.5 * (low + high), 0.5 * (first + last), last - first);
+            if (low + move <= first + near || high + move >= last - near)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Kerf (decision 3642): the 3D curves of the wire's seams, which run along the surface's isolines, taken from the
+    // surface instead of approximated
+    private void PutSeamsOnIsolines(in Wire wire, Surface surface, in Placement location)
+    {
+        var sae = new EdgeAnalysis();
+        for (var it = new Iterator(wire, false); it.More(); it.Next())
+        {
+            Edge edge = ShapeCasts.Edge(it.Value());
+            if (Tool.Degenerated(edge) || !sae.PCurve(edge, _face, out Curve2D? curve, out double first, out double last, true))
+            {
+                continue;
+            }
+            Point2D from = curve!.Value(first), to = curve.Value(last);
+            bool alongV = Math.Abs(to.Y - from.Y) > Math.Abs(to.X - from.X);
+            new BrepBuilder().UpdateEdge(edge, alongV ? surface.UIsoCurve(from.X) : surface.VIsoCurve(from.Y), location, Kerf.Engine.Foundation.Precision.Confusion());
+        }
+    }
+
+    private static Face WholeFace(Surface surface) =>
+        global::Kerf.Engine.Construction.Library.LibraryMakeFace.WholeClosedWhereEndsMeet(surface, Kerf.Engine.Foundation.Precision.Confusion()).InternalFace();
+
     private bool IsNeedAddNaturalBound(NCollection_Sequence<Shape> orientedWires)
     {
         // if fix is not needed
         if (!NeedFix(_fixAddNaturalBoundMode))
         {
             return false;
+        }
+        // Kerf (decision 3642): the face has a vertex loop, on a turned or a B-spline surface closed on itself
+        if (_isWholeWithHoles)
+        {
+            return true;
         }
         // if surface is not double-closed
         if (_surf is not null && !IsSurfaceUVPeriodic(_surf.Adaptor3d()!))
@@ -1716,6 +1903,53 @@ internal partial class FaceFixer : RootFixer
         }
 
         return isuopen != 0 || isvopen != 0;
+    }
+
+    /// <summary>
+    /// Kerf (decision 3642): whether a wire that has the seam in it has a gap in 2d of half a period or more, as one
+    /// through a pole does until <see cref="Perform"/> puts the edge there and moves its pieces together: it has no sense
+    /// of turning yet for <see cref="FixOrientation()"/> to go by. Or whether the face has a vertex loop: its holes, taken
+    /// without the rest of the boundary, would be turned into its outer bound.
+    /// </summary>
+    internal bool HasSeamOpenAtPole()
+    {
+        if (_surf is null || IsSurfaceUVInfinite(_surf.Surface()!))
+        {
+            return false;
+        }
+        _surf.Bounds(out double suf, out double sul, out double svf, out double svl);
+        var sae = new EdgeAnalysis();
+        for (var it = new Iterator(_face, false); it.More(); it.Next())
+        {
+            if (IsVertexLoop(it.Value()))
+            {
+                return true;
+            }
+            if (it.Value().Type != ShapeKind.Wire)
+            {
+                continue;
+            }
+            bool hasSeam = false;
+            var ends = new List<(Point2D First, Point2D Last)>();
+            for (var edges = new Iterator(it.Value(), false); edges.More(); edges.Next())
+            {
+                Edge edge = ShapeCasts.Edge(edges.Value());
+                hasSeam |= Tool.IsClosed(edge, _face);
+                if (sae.PCurve(edge, _face, out Curve2D? curve, out double first, out double last, true))
+                {
+                    ends.Add((curve!.Value(first), curve.Value(last)));
+                }
+            }
+            for (int i = 0; hasSeam && i < ends.Count; i++)
+            {
+                Vector2D gap = new(ends[i].Last, ends[(i + 1) % ends.Count].First);
+                if (Math.Abs(gap.X) > (sul - suf) / 2 || Math.Abs(gap.Y) > (svl - svf) / 2)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /// <summary>

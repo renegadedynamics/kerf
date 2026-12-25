@@ -725,14 +725,14 @@ internal sealed partial class TaperOutline
         return Failures.Failed([error]);
     }
 
-    // The failure for a wire with a free-form edge whose curve stops at a point: it has no normal there to be moved along
+    // The failure for a wire with a free-form edge whose curve stops at a point, where it couldn't be moved along
     private ModelingException Stalled(int i)
     {
         var which = _wires.Count == 1 ? "The profile's outline" : i == 0 ? "The profile's outer outline"
                     : _wires.Count == 2 ? "The profile's hole" : $"Hole {i} of the profile's {_wires.Count - 1}";
         var message = $"The tapered extrusion of {Number(_taper)}° over {Number(Length)} can't be built: {which} has a free-form edge whose curve "
-                      + "stops at a point, its speed falling to nothing (as a Bézier's does where a control point sits on its end), so it has no "
-                      + "direction there for the taper to move it along. Drawn without the doubled control point it can be tapered; a straight "
+                      + "stops at a point, its speed falling to nothing (as a Bézier's does where a control point sits on its end), and the "
+                      + "kernel can't offset it there, as the taper needs. Drawn without the doubled control point it can be tapered; a straight "
                       + "extrusion needs no offset.";
         return Failures.Failed([Diagnostic.Error(ModelingDiagnostics.TaperNotOffset, message).WithShapes([(Shape)_profile])]);
     }
@@ -754,6 +754,10 @@ internal sealed partial class TaperOutline
                                   .WithShapes([(Shape)_profile]);
             return Failures.Failed([error], sample.Failure);
         }
+        // A curve that stops at an end has a direction there (decision 3676), and one is offset where the kernel can; where it
+        // can't, that is why, and what helps
+        if (_wires[i].Edges().Any(StoppedTangent.StopsAtAnEnd))
+            return Stalled(i);
         // Tried at the far end first, then nearer, down to a millionth of the length: where it fails all the way, say so
         var nearer = fraction < 1 ? $", nor by {Number(moved)}, {Number(along)} along" : "";
         var notOffset = $"The tapered extrusion of {Number(_taper)}° over {Number(Length)} can't be built: {which} can't be offset in its plane "

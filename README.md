@@ -24,7 +24,8 @@ dotnet add package Kerf.Modeling
 ```csharp
 using Kerf.Modeling;
 
-Part rounded = Operations.Fillet(new Box(10, 10, 10).Edges(), 1).Value;
+Part box = new Box(10, 10, 10);
+Part rounded = Operations.Fillet(box, box.Edges(), 1).Value;
 Part part = rounded - new Cylinder(2, 20);
 Exporters3D.ExportStep(part, "part.step");
 ```
@@ -42,10 +43,9 @@ on constrained sketches ([modeling/docs/guide.md](modeling/docs/guide.md)).
 
 ## Status
 
-0.12.1 is 0.12.0, the eleventh release under the name Kerf and Kerf.Sketching's fifth, with fixes to two false refusals
-(a cut by tools that touch each other, and a loft whose sections' knots nearly coincide); pre-1.0, so minor versions
-may break the API. Kerf replaces the `OcctNet.*` and `Build123d` packages, which end at 0.1.0. Kerf diverges from OCCT
-and build123d, and isn't endorsed by either project. What's left after it is in
+0.13.0 is the twelfth release under the name Kerf, and Kerf.Sketching's sixth; pre-1.0, so minor versions may break the
+API. Kerf replaces the `OcctNet.*` and `Build123d` packages, which end at 0.1.0. Kerf diverges from OCCT and build123d,
+and isn't endorsed by either project. What's left after it is in
 [kernel/docs/phase19-plan.md](kernel/docs/phase19-plan.md#after-090), and the changes are in each package's CHANGELOG
 ([kernel](kernel/CHANGELOG.md), [modeling](modeling/CHANGELOG.md), [sketching](sketching/CHANGELOG.md)).
 

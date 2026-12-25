@@ -44,6 +44,9 @@ internal class IWalking<TheIWFunction, TheIWLine>
     private readonly NCollection_Sequence<PathPoint> _seqSingle = new();
     private double _fleche;
     private double _pas;
+
+    // Kerf: the steps the walking has tried since it last read the cancellation in force
+    private int _looks;
     private readonly math_Vector _tolerance = new(1, 2);
     private double _epsilon;
     private bool _reversed;
@@ -90,6 +93,16 @@ internal class IWalking<TheIWFunction, TheIWLine>
         _fleche = deflection;
         _pas = step;
         _epsilon = epsilon * epsilon;
+    }
+
+    // Kerf: every 64 steps tried, the cancellation in force is read, so a line of any length stops when asked (never hang
+    // Swarf; decision 3577)
+    private void Look()
+    {
+        if ((++_looks & 63) == 0)
+        {
+            Cancellation.ThrowIfRequested();
+        }
     }
 
     /// <summary>True if the computation succeeded.</summary>
@@ -1613,6 +1626,7 @@ internal class IWalking<TheIWFunction, TheIWLine>
                 int nbBadRootIter = 0; // consecutive iterations where Root > Tolerance
                 while (!arrive)
                 {
+                    Look();
                     cadre = Cadrage(bornInf, bornSup, uVap, ref pasC, stepSign);
                     //  Border?
 
@@ -2185,6 +2199,7 @@ internal class IWalking<TheIWFunction, TheIWLine>
                 int nbBadRootIter = 0; // consecutive iterations where Root > Tolerance
                 while (!arrive)
                 { // as no test of stop is passed
+                    Look();
                     cadre = Cadrage(bornInf, bornSup, uvap, ref pasC, stepSign); // border?
 
                     rsnld.Perform(func, uvap, bornInf, bornSup);

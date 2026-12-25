@@ -148,7 +148,7 @@ public sealed record ModelNode
     private static Diagnostic? Collect(ModelNode node, Placement placement, Color color, MeshOptions? meshOptions, List<SceneItem> items,
                                        List<Diagnostic> warnings, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
         color = node.Color ?? color;
         if (node.Shape is { } shape)
         {
@@ -285,7 +285,7 @@ public sealed record ReadLimits
     /// <summary>The deepest nesting: STEP's parameter lists, glTF's node hierarchy.</summary>
     public int MaxDepth { get; init; } = 1_000;
 
-    /// <summary>The most triangles (STL, glTF).</summary>
+    /// <summary>The most triangles (STL, glTF): a glTF mesh's counted at each place it stands (decision 3679).</summary>
     public long MaxTriangles { get; init; } = 50_000_000;
 
     /// <summary>

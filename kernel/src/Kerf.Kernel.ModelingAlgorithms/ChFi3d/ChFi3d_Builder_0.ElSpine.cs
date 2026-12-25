@@ -40,7 +40,7 @@ internal static partial class Builder_0
     /// </remarks>
     /// <returns>How many of the edges' curves were smoothed to C2 (Kerf's own, unit 15U4).</returns>
     internal static int ChFi3d_PerformElSpine(ElSpine hes, Spine spine, Continuity continuity,
-                                              double tol, bool isOffset = false, double guideTolerance = GuideTolerance)
+                                              double tol, bool isOffset = false, double guideTolerance = GuideTolerance, bool perLength = false)
     {
         bool periodic, bof, checkdeb, cepadur, bIsSmooth;
         int iEdge, IF, il, nbed, iToApproxByC2;
@@ -56,8 +56,21 @@ internal static partial class Builder_0
         Vertex v = new();
         //
         ElSpine es = hes;
+        // A guide asked nearer its edges than OCCT's 1e-3 (a chamfer's, whose distances are kept from the guide, not the edge):
+        // every edge that isn't C2 is approximated, smooth or not, and the deformations below that make the guide C2 or C3 move
+        // it no further than that (lane CHP, decision 3455). OCCT's own guides are as they were
+        bool onEdge = guideTolerance < GuideTolerance;
         wf = es.FirstParameter();
         wl = es.LastParameter();
+        // Kept to its edges and asked per length (the second try, decision 3459), a guide is held to the tolerance asked per unit
+        // of the spine's length past a length of 1: a fit through
+        // 101 points can't keep a spine 20,000 long to 1e-7, and a guide 2e-3 off it moves a chamfer of 300 by 7e-6 of itself, well
+        // inside what the contacts are held to (decision 3456)
+        if (onEdge && perLength)
+        {
+            guideTolerance *= Math.Max(1, Math.Abs(wl - wf));
+        }
+        double Deform(double tolerance) => onEdge ? Math.Min(tolerance, guideTolerance) : tolerance;
         wrefdeb = wf;
         wreffin = wl;
         nwf = wf;
@@ -223,7 +236,7 @@ internal static partial class Builder_0
         iToApproxByC2 = 0;
         aContinuity = tc.Continuity;
         bIsSmooth = ChFi3d_IsSmooth(tc);
-        if (aContinuity < C2 && !bIsSmooth)
+        if (aContinuity < C2 && (!bIsSmooth || onEdge))
         {
             ++iToApproxByC2;
             bs = ChFi3d_ApproxByC2(tc, guideTolerance);
@@ -307,7 +320,7 @@ internal static partial class Builder_0
             // Smoothing of the curve
             aContinuity = tc.Continuity;
             bIsSmooth = ChFi3d_IsSmooth(tc);
-            if (aContinuity < C2 && !bIsSmooth)
+            if (aContinuity < C2 && (!bIsSmooth || onEdge))
             {
                 ++iToApproxByC2;
                 bs = ChFi3d_ApproxByC2(tc, guideTolerance);
@@ -491,19 +504,19 @@ internal static partial class Builder_0
             multMax = bSpline.Degree - 2;
         }
         // correction C2 or C3 (if possible)
-        CurveCleaner(bSpline, Math.Abs(wl - wf) * 1.0e-4, 1);
-        CurveCleaner(bSpline, Math.Abs(wl - wf) * 1.0e-2, multMax);
+        CurveCleaner(bSpline, Deform(Math.Abs(wl - wf) * 1.0e-4), 1);
+        CurveCleaner(bSpline, Deform(Math.Abs(wl - wf) * 1.0e-2), multMax);
         int multMin = Math.Max(bSpline.Degree - 4, 1);
         for (ii = fk; ii <= lk; ii++)
         {
             if (bSpline.Multiplicity(ii) > multMax)
             {
-                bof = bSpline.RemoveKnot(ii, multMax, Math.Abs(wl - wf) / 10);
+                bof = bSpline.RemoveKnot(ii, multMax, Deform(Math.Abs(wl - wf) / 10));
             }
             // See C4
             if (bSpline.Multiplicity(ii) > multMin)
             {
-                bof = bSpline.RemoveKnot(ii, multMin, Math.Abs(wl - wf) * 1.0e-4);
+                bof = bSpline.RemoveKnot(ii, multMin, Deform(Math.Abs(wl - wf) * 1.0e-4));
             }
         }
         // elspine periodic => BSpline Periodic
@@ -521,7 +534,7 @@ internal static partial class Builder_0
                 bSpline.SetPeriodic();
                 if (shouldSmoothClosure)
                 {
-                    bof = bSpline.RemoveKnot(1, multMax, Math.Abs(wl - wf) / 10);
+                    bof = bSpline.RemoveKnot(1, multMax, Deform(Math.Abs(wl - wf) / 10));
                 }
             }
         }
@@ -598,12 +611,102 @@ internal static partial class Builder_0
         }
         points[nbPoints] = c.Value(last);
 
+        // A guide kept to its rational edge is fitted through points evenly along its length, not its parameter: the same guide
+        // however the curve's weights are scaled (which crowds OCCT's points into part of each span). A polynomial edge keeps
+        // OCCT's points: along its length, unit 15U4's small solid's guides came out with its result unorientable (lane CHP,
+        // decision 3455)
+        if (tolerance < GuideTolerance && IsRational(c))
+        {
+            double[] along = EvenlyAlong(c, first, last, nbPoints);
+            for (int i = 1; i <= nbPoints; i++)
+            {
+                points[i] = c.Value(along[i - 1]);
+            }
+        }
+
         PointsToBSpline approx = new(points, ChordLength, 3, 8, C2, tolerance);
         BSplineCurve3D bs = approx.Curve();
         return bs;
     }
 
     //=================================================================================================
+
+    // Whether a curve, or the basis of a trimmed one, is a rational B-spline or Bézier
+    private static bool IsRational(Curve3D c) => (c is TrimmedCurve3D trimmed ? trimmed.BasisCurve : c) switch
+    {
+        BSplineCurve3D spline => spline.IsRational,
+        BezierCurve3D bezier => bezier.IsRational,
+        _ => false,
+    };
+
+    // Parameters of n points evenly along a curve's length between first and last, by a polyline of it: every segment whose
+    // chord is over a 400th of the polyline's length is halved, pass by pass, at most 12 passes and 8,192 segments, so it ends
+    // whatever the parametrization (GCPnts_UniformAbscissa doesn't, on a rational circle whose weights run from 1 to 1e-24).
+    // A fit through them is measured after, so how evenly they lie is only how good the guide is, never what's stated
+    private static double[] EvenlyAlong(Curve3D c, double first, double last, int n)
+    {
+        // From 16 points in each knot span (a closed curve's ends are one point, so never from its ends alone)
+        Curve3D basis = c is TrimmedCurve3D trimmed ? trimmed.BasisCurve : c;
+        double[] knots = [first, .. (basis is BSplineCurve3D spline ? spline.Knots.Where(k => k > first && k < last) : []), last];
+        var ts = new List<double>();
+        for (int s = 0; s + 1 < knots.Length; s++)
+        {
+            for (int i = 0; i < 16; i++)
+            {
+                ts.Add(knots[s] + ((knots[s + 1] - knots[s]) * i / 16));
+            }
+        }
+        ts.Add(last);
+        List<Point3D> ps = [.. ts.Select(t => c.Value(t))];
+        for (int pass = 0; pass < 12 && ts.Count < 8192; pass++)
+        {
+            double total = 0;
+            for (int i = 0; i + 1 < ps.Count; i++)
+            {
+                total += ps[i].DistanceTo(ps[i + 1]);
+            }
+            var nextT = new List<double> { ts[0] };
+            var nextP = new List<Point3D> { ps[0] };
+            bool split = false;
+            for (int i = 0; i + 1 < ts.Count; i++)
+            {
+                if (ps[i].DistanceTo(ps[i + 1]) > total / 400 && nextT.Count < 8192)
+                {
+                    double mid = (ts[i] + ts[i + 1]) / 2;
+                    nextT.Add(mid);
+                    nextP.Add(c.Value(mid));
+                    split = true;
+                }
+                nextT.Add(ts[i + 1]);
+                nextP.Add(ps[i + 1]);
+            }
+            (ts, ps) = (nextT, nextP);
+            if (!split)
+            {
+                break;
+            }
+        }
+        var lengths = new double[ts.Count];
+        for (int i = 1; i < ts.Count; i++)
+        {
+            lengths[i] = lengths[i - 1] + ps[i - 1].DistanceTo(ps[i]);
+        }
+        var result = new double[n];
+        int j = 0;
+        for (int k = 0; k < n; k++)
+        {
+            double s = lengths[^1] * k / (n - 1);
+            while (j + 2 < ts.Count && lengths[j + 1] < s)
+            {
+                j++;
+            }
+            double span = lengths[j + 1] - lengths[j];
+            result[k] = span > 0 ? ts[j] + ((ts[j + 1] - ts[j]) * Math.Clamp((s - lengths[j]) / span, 0, 1)) : ts[j];
+        }
+        result[0] = first;
+        result[n - 1] = last;
+        return result;
+    }
 
     /// <summary>Whether the centre of curvature of <paramref name="c"/> moves smoothly (no turn over 60 degrees, no
     /// jump of the radius over a factor 2).</summary>

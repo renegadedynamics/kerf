@@ -913,10 +913,11 @@ internal static class AlgoTools2D
         return iRet;
     }
 
-    // True if the edge is closed on the face and found twice in it. OCCT: the loop condition (More() || iCnt == 2)
-    // doesn't stop once both occurrences are counted at the end of the exploration: Next() on an exhausted explorer
-    // restarts it (TopExp_Explorer::Next with an empty stack pushes the shape's iterator again), so the count reaches 4
-    // and a true seam gives false (occt-issues.md). Kept; internal for the test that reproduces it.
+    // True if the edge is closed on the face and found twice in it. Kerf (decision 3575): the count stops at the end of the
+    // exploration. OCCT's loop condition (More() || iCnt == 2) doesn't stop once both occurrences are counted at the end:
+    // Next() on an exhausted explorer restarts it (TopExp_Explorer::Next with an empty stack pushes the shape's iterator
+    // again), so the count reached 4 and a true seam gave false (occt-issues.md). No Boolean result changes: the pave
+    // filler's only call passes a split it has just made of the old edge, found in no face, so the count is 0 either way.
     internal static bool IsClosed(in Edge aE, in Face aF)
     {
         bool bRet;
@@ -928,7 +929,7 @@ internal static class AlgoTools2D
             //
             iCnt = 0;
             Explorer exp = new(aF, ShapeKind.Edge);
-            for (; (exp.More() || iCnt == 2); exp.Next()) // OCCT
+            for (; exp.More(); exp.Next())
             {
                 Shape ex = exp.Current();
                 if (ex.IsSame(aE))

@@ -93,8 +93,10 @@ public class DrawPipeMakerCommandsTests(ITestOutputHelper output) : ICorpusTest
         // (bugs/modalg_7/bug30140 calls offsetcurve): 107 runnable, OK 72. With unit 7G's offset and draft commands: 141
         // runnable, OK 103, BAD 7, SKIPPED 31. With unit 7N3's fillet and chamfer commands: 159 runnable, OK 121. With the
         // straight mitre (decision 2893): OK 120, offset/faces_type_i/F6 attributed in DrawOffsetDraftCorpusTests.KnownFailures;
-        // with integration's volumes (aebc79038), F6 measured as its precise figure: OK 121
+        // with integration's volumes (aebc79038), F6 measured as its precise figure: OK 121. A thick solid that came out as its
+        // input refused (decision 3551): OK 118, bugs/modalg_2/bug427_6 and offset/faces_type_i/M6 and M8, whose figures were
+        // their inputs' own, attributed in DrawOffsetDraftCorpusTests.KnownFailures
         Assert.All(aRuns, Check);
-        Assert.Equal(121, aRuns.Count(r => r.Status.StartsWith("OK", StringComparison.Ordinal)));
+        Assert.Equal(118, aRuns.Count(r => r.Status.StartsWith("OK", StringComparison.Ordinal)));
     }
 }

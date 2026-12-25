@@ -56,6 +56,11 @@ internal sealed class CacheParams
     }
 
     /// <summary>Brings the parameter into the period of a periodic B-spline.</summary>
+    /// <remarks>
+    /// Kerf (decision 3572): never past either end of the period. OCCT's sum can round to just below the first knot or just
+    /// above the last, where the span is looked for with the parameter brought round once more: the span at the other end of
+    /// the period was then evaluated there, far off the curve.
+    /// </remarks>
     public double PeriodicNormalization(double parameter)
     {
         if (IsPeriodic)
@@ -64,16 +69,24 @@ internal sealed class CacheParams
             if (parameter < FirstParameter)
             {
                 double scale = Math.Truncate((FirstParameter - parameter) / period);
-                return parameter + period * (scale + 1.0);
+                return Math.Clamp(parameter + period * (scale + 1.0), FirstParameter, LastParameter);
             }
             if (parameter > LastParameter)
             {
                 double scale = Math.Truncate((parameter - LastParameter) / period);
-                return parameter - period * (scale + 1.0);
+                return Math.Clamp(parameter - period * (scale + 1.0), FirstParameter, LastParameter);
             }
         }
         return parameter;
     }
+
+    /// <summary>
+    /// Kerf (decision 3571): the parameter as <see cref="ElCLib.InPeriod"/> brings it into [first, last], which is how a
+    /// B-spline is evaluated on a span given to it; never past the last knot, as rounding can leave it, since the span a
+    /// Locate then finds is the first's. A parameter already within isn't touched.
+    /// </summary>
+    internal static double Within(double parameter, double first, double last) =>
+        parameter < first || parameter > last ? Math.Min(last, global::Kerf.Engine.Geometry.ElCLib.InPeriod(parameter, first, last)) : parameter;
 
     /// <summary>
     /// Kerf (decision 3168): true if the parameter lies outside the cached span's [start, end], which, the cache being

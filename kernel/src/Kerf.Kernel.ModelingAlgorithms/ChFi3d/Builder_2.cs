@@ -1840,14 +1840,14 @@ internal partial class FilletBuilderBase
         NCollection_List<ElSpine>.Iterator iles = new(ll);
         for (; iles.More(); iles.Next())
         {
-            _guidesSmoothed += ChFi3d_PerformElSpine(iles.ChangeValue(), spine, _conti, _tolesp, guideTolerance: _guideTolerance);
+            _guidesSmoothed += ChFi3d_PerformElSpine(iles.ChangeValue(), spine, _conti, _tolesp, guideTolerance: _guideTolerance, perLength: _guidePerLength);
         }
         if (spine.Mode() == ChamfMode.ConstThroatWithPenetrationChamfer)
         {
             NCollection_List<ElSpine> offsetll = spine.ChangeOffsetElSpines();
             for (iles.Initialize(offsetll); iles.More(); iles.Next())
             {
-                _guidesSmoothed += ChFi3d_PerformElSpine(iles.ChangeValue(), spine, _conti, _tolesp, true, _guideTolerance);
+                _guidesSmoothed += ChFi3d_PerformElSpine(iles.ChangeValue(), spine, _conti, _tolesp, true, _guideTolerance, _guidePerLength);
             }
         }
         spine.SplitDone(true);

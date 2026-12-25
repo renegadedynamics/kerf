@@ -1431,81 +1431,112 @@ internal class SurfaceAnalysis : Transient
 
                         if (nPSurf > 0)
                         {
-                            double dist2Min = _extPS.SquareDistance(1);
+                            double nearest2 = _extPS.SquareDistance(1);
                             int    indMin   = 1;
                             for (int sol = 2; sol <= nPSurf; sol++)
                             {
                                 double dist2 = _extPS.SquareDistance(sol);
-                                if (dist2Min > dist2)
+                                if (nearest2 > dist2)
                                 {
-                                    dist2Min = dist2;
+                                    nearest2 = dist2;
                                     indMin   = sol;
                                 }
                             }
 
-                            _extPS.Point(indMin).Parameter(out s, out t);
-                            // PTV 26.06.2002 WORKAROUND protect OCC486. Remove after fix bug.
-                            // file CEA_cuve-V5.igs Entityes 244, 259, 847, 925
-                            // if project point3D on SurfaceOfRevolution Extreme recompute 2d point, but
-                            // returns an old distance from 3d to solution :-(
-                            Point3D checkPnt = surfAdapt.Value(s, t);
-                            dist2Min = p3D.DistanceSquaredTo(checkPnt);
-                            // end of WORKAROUND
-                            double disSurf = Math.Sqrt(dist2Min); //, disCurv =1.e10;
-
-                            // Test of bad projections on the boundaries:
-                            double uu = s, vv = t, distMinOnIso = RealLast(); // myGap;
-
-                            // test added by rln on 08/12/97
-                            bool possLockal = false; //: study S4030 (optimizing)
-                            if (disSurf > preci)
+                            Point3D point = p3D;
+                            (s, t, _gap) = RefinedFoot(indMin);
+                            // Kerf (decision 3481): where the extrema added a nearer foot than OCCT's (decision 3479), the
+                            // refinement below (Newton, then the iso-lines) runs from OCCT's nearest too, and OCCT's result is
+                            // kept unless the added foot's is nearer by more than Precision.Confusion: from OCCT's far foot
+                            // the refinement can reach a basin nearer than the added foot's, and where both reach the same
+                            // point OCCT's parameters are kept
+                            int occtCount = _extPS.ExtCount - _extPS.AddedCount;
+                            if (occtCount > 0 && occtCount < nPSurf)
                             {
-                                var pp = new Point2D(uu, vv);
-                                if (SurfaceNewton(pp, p3D, preci, ref pp) != 0)
-                                { //: q2 abv 16 Mar 99: PRO7226 #412920
-                                    double dist = p3D.DistanceTo(Value(pp));
-                                    if (dist < disSurf)
+                                int occtMin = 1;
+                                for (int sol = 2; sol <= occtCount; sol++)
+                                {
+                                    if (_extPS.SquareDistance(sol) < _extPS.SquareDistance(occtMin))
                                     {
-                                        disSurf = dist;
-                                        s       = uu = pp.X;
-                                        t       = vv = pp.Y;
+                                        occtMin = sol;
                                     }
                                 }
-
-                                if (disSurf < 10 * preci)
+                                (double U, double V, double Gap) fromOcct = RefinedFoot(occtMin);
+                                if (fromOcct.Gap <= _gap + global::Kerf.Engine.Foundation.Precision.Confusion())
                                 {
-                                    if (_surf!.Continuity != C0)
-                                    {
-                                        double tol = global::Kerf.Engine.Foundation.Precision.Confusion();
-                                        surfAdapt.D1(uu, vv, out Point3D pnt, out Vector3D d1U, out Vector3D d1V);
-                                        Vector3D b    = d1U.Cross(d1V);
-                                        var    a    = new Vector3D(pnt, p3D);
-                                        double ab   = a.Dot(b);
-                                        double nrm2 = b.MagnitudeSquared;
-                                        if (nrm2 > 1e-10)
+                                    (s, t, _gap) = fromOcct;
+                                }
+                            }
+
+                            // The parameters, and the distance, refined from the extremum ind
+                            (double U, double V, double Gap) RefinedFoot(int ind)
+                            {
+                                double fgap;
+                                _extPS.Point(ind).Parameter(out double fs, out double ft);
+                                // PTV 26.06.2002 WORKAROUND protect OCC486. Remove after fix bug.
+                                // file CEA_cuve-V5.igs Entityes 244, 259, 847, 925
+                                // if project point3D on SurfaceOfRevolution Extreme recompute 2d point, but
+                                // returns an old distance from 3d to solution :-(
+                                Point3D checkPnt = surfAdapt.Value(fs, ft);
+                                double dist2Min = point.DistanceSquaredTo(checkPnt);
+                                // end of WORKAROUND
+                                double disSurf = Math.Sqrt(dist2Min); //, disCurv =1.e10;
+
+                                // Test of bad projections on the boundaries:
+                                double uu = fs, vv = ft, distMinOnIso = RealLast(); // myGap;
+
+                                // test added by rln on 08/12/97
+                                bool possLockal = false; //: study S4030 (optimizing)
+                                if (disSurf > preci)
+                                {
+                                    var pp = new Point2D(uu, vv);
+                                    if (SurfaceNewton(pp, point, preci, ref pp) != 0)
+                                    { //: q2 abv 16 Mar 99: PRO7226 #412920
+                                        double dist = point.DistanceTo(Value(pp));
+                                        if (dist < disSurf)
                                         {
-                                            double dist = a.MagnitudeSquared - (ab * ab) / nrm2;
-                                            possLockal = (dist < tol * tol);
+                                            disSurf = dist;
+                                            fs       = uu = pp.X;
+                                            ft       = vv = pp.Y;
                                         }
                                     }
+
+                                    if (disSurf < 10 * preci)
+                                    {
+                                        if (_surf!.Continuity != C0)
+                                        {
+                                            double tol = global::Kerf.Engine.Foundation.Precision.Confusion();
+                                            surfAdapt.D1(uu, vv, out Point3D pnt, out Vector3D d1U, out Vector3D d1V);
+                                            Vector3D b    = d1U.Cross(d1V);
+                                            var    a    = new Vector3D(pnt, point);
+                                            double ab   = a.Dot(b);
+                                            double nrm2 = b.MagnitudeSquared;
+                                            if (nrm2 > 1e-10)
+                                            {
+                                                double dist = a.MagnitudeSquared - (ab * ab) / nrm2;
+                                                possLockal = (dist < tol * tol);
+                                            }
+                                        }
+                                    }
+
+                                    if (!possLockal)
+                                    {
+                                        distMinOnIso = UVFromIso(point, preci, ref uu, ref vv);
+                                    }
                                 }
 
-                                if (!possLockal)
+                                if (disSurf > distMinOnIso)
                                 {
-                                    distMinOnIso = UVFromIso(p3D, preci, ref uu, ref vv);
+                                    // take the parameters UU and VV
+                                    fs     = uu;
+                                    ft     = vv;
+                                    fgap = distMinOnIso;
                                 }
-                            }
-
-                            if (disSurf > distMinOnIso)
-                            {
-                                // take the parameters UU and VV
-                                s     = uu;
-                                t     = vv;
-                                _gap = distMinOnIso;
-                            }
-                            else
-                            {
-                                _gap = disSurf;
+                                else
+                                {
+                                    fgap = disSurf;
+                                }
+                                return (fs, ft, fgap);
                             }
                         }
                         else

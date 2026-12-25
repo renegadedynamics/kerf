@@ -433,8 +433,8 @@ internal partial class EdgeFixer : Transient
                 {
                     throw new NullObjectException("ShapeFix_Edge::FixAddPCurve: no pcurve");
                 }
-                // On ne sait pas laquelle est Forward. Au PIF. La geometrie Forward
-                // sera mise a jour dans ComputeWire
+                // Kerf (decision 3639): which of the two is the Forward use's is found below, from the two curves; OCCT
+                // took the one it had, by chance ("Au PIF")
                 var c2d2 = (Curve2D)c2d.Copy();
                 //  ATTENTION : TranslatePCurve reconstruit une Line // bords, en
                 //  intuitant U ou V ...
@@ -458,6 +458,10 @@ internal partial class EdgeFixer : Transient
                 { //: q8 abv 23 Mar 99: bm4_al_eye.stp #53710: avoid shifting pcurves for pseudo-seam
                     //      Doublement fermee (ex tore) : on lance la charge
                     c2d2 = TranslatePCurve(sas.Surface()!, c2d2, prec);
+                }
+                if (!global::Kerf.Engine.Healing.Analysis.NativeHealingAtPoles.IsNative && CurveAnalysis.ForwardOfSeam(c2d, c2d2) == 2)
+                {
+                    (c2d, c2d2) = (c2d2, c2d);
                 }
                 b.UpdateEdge(edge, c2d, c2d2, surf, location, 0.0); // #82 rln 16.03.99: preci
                 b.Range(edge, surf, location, a1, b1);
@@ -681,7 +685,11 @@ internal partial class EdgeFixer : Transient
     /// Makes the edge SameParameter (and SameRange), choosing the better of BRepLib's result and the deviation of the
     /// original pcurves, and raises the tolerances to the deviation. Writes into the edge and its vertices. Status:
     /// DONE1 tolerance raised, DONE2 not SameParameter and BRepLib failed, DONE3 BRepLib's result compared, DONE5 its
-    /// pcurves taken; FAIL1 deviation not computed, FAIL2 BRepLib failed.
+    /// pcurves taken; FAIL1 deviation not computed, FAIL2 BRepLib failed. Kerf (decision 3627): FAIL3 the curves kept
+    /// couldn't be measured or stray from the 3D curve past ten times the edge's size and 1, so the edge is left not
+    /// SameParameter at the tolerance it had (FAIL1 too, as before): that tolerance says nothing of how far its curves
+    /// lie, so a caller reading the edge's tolerance after the fix must check <see cref="IsLeftNotSameParameter"/> (or
+    /// the edge's flag) first, and take the edge as failed, not as fixed at that tolerance.
     /// </summary>
     internal bool FixSameParameter(in Edge edge, double tolerance = 0.0)
     {
@@ -764,9 +772,23 @@ internal partial class EdgeFixer : Transient
         }
 
         sae.CheckSameParameter(edge, aFace, ref maxdev);
+        bool has3d = !sae.Status(ExtendStatus.FAIL1);
         if (sae.Status(ExtendStatus.FAIL2))
         {
             _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.FAIL1);
+        }
+
+        // Kerf (decision 3627): the choice between the original curves and BRepLib's is OCCT's, by ShapeAnalysis's 23
+        // points (maxdev) against BRepLib's figure, so the curves kept are OCCT's; the one kept is then stated by its
+        // distance as measured on every knot span, peaks refined, where those figures and the edge's own tolerance fall
+        // short of it (5% over it, as BRepLib states it, decision 3633)
+        double infinite = global::Kerf.Engine.Foundation.Precision.Infinite();
+        double measured = has3d ? EdgeAnalysis.MeasuredSameParameterDeviation(edge, aFace) : maxdev;
+        double stated = Honest(maxdev, measured, tol);
+        bool isNative = NativeSameParameterStatement.IsNative;
+        if (isNative)
+        {
+            stated = maxdev; // OCCT's statement, for the native comparisons (tests only)
         }
 
         // if BRepLib was OK, compare and select the best variant
@@ -779,9 +801,10 @@ internal partial class EdgeFixer : Transient
             {
                 brlTol = brlDev;
             }
+            double brlMeasured = EdgeAnalysis.MeasuredSameParameterDeviation(copyedge, new Face());
 
-            // chose the best result
-            if (brlTol < maxdev)
+            // chose the best result (Kerf: not a curve that can't be measured where the originals can)
+            if (brlTol < maxdev && (brlMeasured < infinite || !(measured < infinite)))
             {
                 if (sae.Status(ExtendStatus.FAIL2))
                 {
@@ -790,8 +813,31 @@ internal partial class EdgeFixer : Transient
                 // copy pcurves and tolerances from copyedge
                 new BuildEdgeBuilder().CopyPCurves(edge, copyedge);
                 maxdev = brlTol;
-                sfst.SetTolerance(edge, brlTol, ShapeKind.Edge);
+                stated = Honest(brlTol, brlMeasured, brlTol);
+                if (isNative)
+                {
+                    stated = brlTol;
+                }
+                sfst.SetTolerance(edge, stated, ShapeKind.Edge);
                 _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE5);
+            }
+        }
+        maxdev = stated;
+
+        if (!(maxdev < infinite) || (has3d && maxdev > tol && maxdev > Math.Max(StraySize * EdgeSize(edge), StrayFloor)))
+        {
+            // Kerf (decision 3627): the curves kept couldn't be measured, or lie further from the 3D curve than ten times
+            // the edge's size and than ShapeFix's default largest tolerance (curves on a face that don't run along the
+            // edge at all, which a tolerance that large would make every distance near the shape meaningless to state):
+            // left not SameParameter, at the tolerances the edge and its vertices had
+            b.SameParameter(edge, false);
+            sfst.SetTolerance(edge, tol, ShapeKind.Edge);
+            maxdev = 0.0;
+            _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.FAIL1);
+            _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.FAIL3);
+            if (!wasSP && !sp)
+            {
+                _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE2);
             }
         }
 
@@ -818,6 +864,56 @@ internal partial class EdgeFixer : Transient
         }
         return Status(ExtendStatus.Done);
     }
+
+    // Kerf (decision 3627): how many times its size a curve on a face may lie from the edge's 3D curve and still be
+    // stated SameParameter at that distance
+    private const double StraySize = 10.0;
+
+    // ... and past ShapeFix's default largest tolerance (ShapeFix_Root's MaxTolerance, 1)
+    private const double StrayFloor = 1.0;
+
+    // Kerf (decisions 3627, 3629): how far the edge's own tolerance must cover the measure to be kept as the figure: the
+    // measure's refined peaks can fall short of a denser check by a few parts in a hundred thousand (bug33261: an edge
+    // measured 4.69377e-6 that a denser check finds 4.69398e-6), so a tolerance level with it isn't taken as covering it.
+    // The 23-point figure, a distance found at a point, is still taken where it is at least the measure (see 3629)
+    private const double TrustMargin = 1.001;
+
+    // Kerf (decision 3627): the figure to state for curves whose sampled figure is the first and whose measure on every
+    // knot span is the second: the sampled one where it covers the measure, the measure where the edge's tolerance covers
+    // it by a part in a thousand (TrustMargin), the measure and that margin where the tolerance covers it by less (a
+    // tolerance already at the measure isn't moved 5% for it: UnifyExactGlueTests), else 5% over the measure; +∞ where it
+    // couldn't be measured
+    private static double Honest(double sampled, double measured, double tolerance)
+    {
+        if (!(measured < global::Kerf.Engine.Foundation.Precision.Infinite()))
+        {
+            return global::Kerf.Engine.Foundation.Precision.Infinite();
+        }
+        return measured <= sampled ? sampled
+             : measured * TrustMargin <= tolerance ? measured
+             : measured <= tolerance ? TrustMargin * measured
+             : 1.05 * measured;
+    }
+
+    // The diagonal of the box of the edge's 3D curve over its range (0 without one)
+    private static double EdgeSize(in Edge edge)
+    {
+        Curve3D? c = Tool.Curve(edge, out Placement _, out double first, out double last);
+        if (c is null)
+        {
+            return 0.0;
+        }
+        var box = new global::Kerf.Engine.Geometry.Bounds.Box();
+        global::Kerf.Engine.Geometry.Bounds.Add3dCurve.Add(new Kerf.Engine.Geometry.Adaptors.CurveAdaptor(c), first, last, 0.0, ref box);
+        return box.IsVoid ? 0.0 : Math.Sqrt(box.SquareExtent());
+    }
+
+    /// <summary>
+    /// Kerf (decision 3627): whether the last <c>FixSameParameter</c> left its edge not SameParameter because the curves
+    /// kept stray past the bound or couldn't be measured (status FAIL3): the edge's tolerance is then the one it had, not
+    /// a figure for its curves, and must not be read as the fix's result.
+    /// </summary>
+    internal bool IsLeftNotSameParameter => Status(ExtendStatus.FAIL3);
 
     /// <summary>Returns the status (in the ShapeExtend_Status sense) of the last fix.</summary>
     public bool Status(ExtendStatus status) => global::Kerf.Engine.Healing.Extend.ShapeExtend.DecodeStatus(_status, status);

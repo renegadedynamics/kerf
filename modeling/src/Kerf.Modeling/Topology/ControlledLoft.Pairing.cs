@@ -105,8 +105,27 @@ internal static partial class ControlledLoft
             return f;
         }
 
+        /// <summary>
+        /// Places round the master section where the faces are cut besides the anchors (decision 3666): a rail's crossing,
+        /// a tag's point or a lone rail's halfway stop on the one section of a loft to a point, which has no pair of
+        /// sections for a connector to say it.
+        /// </summary>
+        public List<double> Marks { get; init; } = [];
+
+        /// <summary>
+        /// A ring's gap that the seams chosen round it left no choice (decision 3668): the pair back to the section they
+        /// started from; null where the loft is open, or that pair, or the seams, were given or are as drawn.
+        /// </summary>
+        public int? LeftOver { get; init; }
+
         /// <summary>The sections where two points close to one (decision 3286).</summary>
         public HashSet<int> Collapses { get; init; } = [];
+
+        /// <summary>
+        /// The coordinates round each section of the points the caller paired (its connectors, tags, rails and seams),
+        /// which breakpoints pass through exactly; the points the loft chose may move a hair (<see cref="OntoKnot"/>).
+        /// </summary>
+        public required List<double>[] Given { get; init; }
 
         /// <summary>The partner on the next section of section s's fraction f (round to section 0 for a ring's last).</summary>
         public double Next(int s, double f) => Map(s, f);
@@ -148,7 +167,8 @@ internal static partial class ControlledLoft
     /// The sections' seams and anchors: as given; or, where no seams are given, carried along each pair's connectors, and
     /// chosen where a pair has none (decision 2713).
     /// </summary>
-    private static Correspondence Correspond(List<Section> sections, ModelLoftOptions options, IReadOnlyDictionary<LoftConnector, (string? Tag, int? Rail)>? sources = null, int tipsBefore = 0)
+    private static Correspondence Correspond(List<Section> sections, ModelLoftOptions options, IReadOnlyDictionary<LoftConnector, (string? Tag, int? Rail)>? sources = null, int tipsBefore = 0,
+        IReadOnlyList<Point3D>? marks = null)
     {
         var k = sections.Count;
         var pairing = Between(options.Pairing);
@@ -175,6 +195,7 @@ internal static partial class ControlledLoft
         var known = new bool[k];
         var seamsGiven = !options.Seams.IsDefaultOrEmpty;
         var drawn = options.CornerPairing == CornerPairing.DrawingOrder;
+        int? leftOver = null;
         // An open section's seam is its start, its direction chosen or given before (decision 3251)
         if (sections[0].Open)
             Array.Fill(known, true);
@@ -209,6 +230,8 @@ internal static partial class ControlledLoft
                 seams[anchor] = at < 0 ? 0 : sections[anchor].VertexCoordinates(pairing)[at];
             }
             known[anchor] = true;
+            if (closed && !drawn && given[(anchor + k - 1) % k].Count == 0)
+                leftOver = (anchor + k - 1) % k;
             // Outwards from the anchor: forwards round a ring, else forwards and then backwards
             var order = new List<(int Target, int From, int Pair, bool Forward)>();
             if (closed)
@@ -350,7 +373,16 @@ internal static partial class ControlledLoft
             anchors[s - 1] = [.. Opened(anchors[s - 1], groups, onA: false)];
             anchors[s] = [.. Opened(anchors[s], groups, onA: true)];
         }
-        var correspondence = new Correspondence { Anchors = anchors, Connectors = reported, Closed = closed, Count = k, Master = collapses.Contains(0) ? k - 1 : 0, Collapses = collapses, Opened = opened };
+        List<double> marked = marks is null ? [] : [.. marks.Select(p => sections[0].FractionOf(Resolve(sections[0], new SectionPoint.Near(p), pairing), pairing))];
+        List<double> Placed(int s) =>
+        [
+            .. s == 0 && marks is not null ? marks.Select(p => Resolve(sections[0], new SectionPoint.Near(p), pairing)) : [],
+            .. seamsGiven ? [seams[s]] : Array.Empty<double>(),
+            .. s < pairs ? given[s].Select(j => j.From) : [],
+            .. s > 0 || closed ? given[(s + pairs - 1) % pairs].Select(j => j.To) : [],
+        ];
+        var correspondence = new Correspondence { Anchors = anchors, Connectors = reported, Closed = closed, Count = k, Master = collapses.Contains(0) ? k - 1 : 0, Collapses = collapses, Opened = opened, Given = [.. Enumerable.Range(0, k).Select(Placed)], LeftOver = leftOver,
+            Marks = marked };
 
         // Round a ring, the joins must bring every point of section 0 back to itself, or the faces can't close
         if (closed)
@@ -1123,6 +1155,8 @@ internal static partial class ControlledLoft
                 if (p == 0 && c.Collapses.Contains(0) && b < 1)
                     candidates.Add((c.ToMasterExtended(1, b), 2));
             }
+        foreach (var mark in c.Marks)
+            candidates.Add((mark, 2));
         candidates = [.. candidates.Select(x => x.At >= 1 - 1e-6 ? (At: 1.0, x.Rank) : x).OrderBy(x => x.At)];
         var kept = new List<(double At, int Rank)>();
         foreach (var candidate in candidates)
@@ -1182,12 +1216,16 @@ internal static partial class ControlledLoft
     /// <summary>
     /// Each breakpoint's coordinate round section s, each of the section's vertices put exactly at the breakpoint nearest
     /// it: breakpoints within a millionth of the way round are merged, so a vertex's breakpoint may be another section's
-    /// vertex's, a hair from its own, and the face either side must still end exactly at the vertex.
+    /// vertex's, a hair from its own, and the face either side must still end exactly at the vertex. A breakpoint that lands
+    /// as near a knot of the section's own B-spline edge is put at the knot (<see cref="OntoKnot"/>).
     /// </summary>
-    private static double[] BreakCoordinates(Section section, Correspondence c, int s, List<double> breaks, LoftPairing pairing)
+    private static double[] BreakCoordinates(Section section, Correspondence c, int s, List<double> breaks, LoftPairing pairing, out Point3D[] paired)
     {
         var total = section.Length(pairing);
         var coordinates = breaks.Select(b => Wrap(section.CoordinateOf(c.ToSection(s, b), pairing) / total) * total).ToArray();
+        // Where the pairing put them, for the report (Loop.Placed)
+        paired = [.. coordinates.Select(x => section.Locate(x, pairing) is var (i, t) ? section.Pieces[i].At(t) : default)];
+        var placed = new bool[coordinates.Length];
         foreach (var vertex in section.VertexCoordinates(pairing))
         {
             int nearest = 0;
@@ -1200,9 +1238,48 @@ internal static partial class ControlledLoft
                     (gap, nearest) = (d, j);
             }
             if (gap <= 1e-5 * total)
-                coordinates[nearest] = vertex;
+                (coordinates[nearest], placed[nearest]) = (vertex, true);
+        }
+        double Apart(double x, double y) => Math.Abs(Math.IEEERemainder(x - y, total));
+        for (int j = 0; j < coordinates.Length; j++)
+        {
+            // Not a point the caller paired, nor one with another breakpoint so near that both might take one knot
+            if (placed[j] || c.Given[s].Any(x => Apart(x, coordinates[j]) <= 1e-9 * total)
+                || coordinates.Where((_, i) => i != j).Any(x => Apart(x, coordinates[j]) <= 4e-6 * total))
+                continue;
+            coordinates[j] = OntoKnot(section, coordinates[j], pairing);
         }
         return coordinates;
+    }
+
+    /// <summary>
+    /// A coordinate round the section, or that of the nearest knot of the B-spline edge it lies on where the knot is within
+    /// a millionth of the way round, as near as breakpoints are merged. A face that starts a hair from a knot has a first
+    /// span as thin as the hair, and its side is pinned to the breakpoint's own point and derivatives, which differ from the
+    /// surface's at the knot by a rounding or a fit's error: across so thin a span that turned the surface over, or didn't,
+    /// by the last bits of the sines, so the same loft was refused as folding on one machine and built on another. Where
+    /// another section's vertex lands on this one is only the pairing's choice, so it moves by up to a millionth of
+    /// the section's length along it (0.6 mm on a circle 1e5 mm in radius), and the report states where it went (<see cref="Loop.Placed(int, Point3D)"/>).
+    /// </summary>
+    private static double OntoKnot(Section section, double coordinate, LoftPairing pairing)
+    {
+        var total = section.Length(pairing);
+        var (index, t) = section.Locate(coordinate, pairing);
+        var piece = section.Pieces[index];
+        if ((piece.Basis is TrimmedCurve3D trimmed ? trimmed.BasisCurve : piece.Basis) is not BSplineCurve3D spline)
+            return coordinate;
+        var (lo, hi) = (Math.Min(piece.T0, piece.T1), Math.Max(piece.T0, piece.T1));
+        var (here, nearest, moved) = (piece.CoordinateOf(t, pairing), 1e-6 * total, coordinate);
+        for (int k = 0; k < spline.KnotCount; k++)
+        {
+            var knot = spline.Knots[k];
+            if (!(knot > lo && knot < hi))
+                continue;
+            var off = piece.CoordinateOf(knot, pairing) - here;
+            if (Math.Abs(off) < nearest)
+                (nearest, moved) = (Math.Abs(off), coordinate + off);
+        }
+        return moved;
     }
 
     /// <summary>The piece the face between two coordinates round the section lies on, and its parameters there.</summary>

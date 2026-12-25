@@ -269,4 +269,37 @@ public class ReferencePointsTests
         Assert.Single(ReferencePoints.Intersections(above, plate).Value);
         Assert.Empty(ReferencePoints.Intersections(above, plate, stretchOnly with { Tolerance = 1e-7 }).Value);
     }
+
+    // GitHub issue 105: given at (-8, 0, 10), half-way round and not on the wall
+    [Fact]
+    public void A_rim_crossing_a_wall_at_its_own_start_is_met_there()
+    {
+        Shape cylinder = new Cylinder(8, 10);
+        var rim = cylinder.Edges().First(e => Math.Abs(e.Length - 16 * Math.PI) < 1e-6);
+        var start = rim.StartPoint();
+        var across = Frame3D.At(new Point3D(0, start.Y, 0), new Vector3D(1, 0, 0), new Vector3D(0, 1, 0));
+        var wall = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new CoordinateSystem(across)), (new Interval(4, 12), new Interval(-50, 50))).Value.Faces()[0];
+        var met = ReferencePoints.Intersections(rim, wall).Value;
+        Assert.Equal(global::Kerf.Measurement.MeetingKind.Crossing, Assert.Single(met).Kind);
+        Assert.True(met[0].Point.Point.DistanceTo(start) < 1e-9);
+        Assert.True(ReferencePoints.Intersection(rim, wall).Value.DistanceTo(start) < 1e-9);
+    }
+
+    [Fact]
+    public void A_closed_curve_off_its_face_away_from_its_seam_is_found_to_be()
+    {
+        // A circle on a square but for a slot across the far side from its seam: the stretch across the seam was read as
+        // covering the slot, the part it leaves out (decision 3653)
+        Face Square(bool slot)
+        {
+            Sketch square = new Rectangle(40, 40);
+            var made = slot ? square - (Sketch)(Placement.Translation(-8, 0, 0) * new Rectangle(4, 1)) : square;
+            return made.Faces()[0];
+        }
+        var closed = TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 8), Angle.FromDegrees(0), Angle.FromDegrees(360)).Value;
+        Assert.Null(CurveTracer.Uncovered(closed, Square(false), 1e-6));
+        var off = CurveTracer.Uncovered(closed, Square(true), 1e-6);
+        Assert.NotNull(off);
+        Assert.Equal(Math.PI, off.Value, 6);
+    }
 }

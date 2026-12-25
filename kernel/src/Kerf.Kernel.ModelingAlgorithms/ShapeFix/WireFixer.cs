@@ -1700,6 +1700,105 @@ internal partial class WireFixer : RootFixer
     //=======================================================================
 
     //: p4 abv 23.02.99: PRO9234 #15720: update UV points of edge
+    /// <summary>
+    /// Kerf (decision 3641): places the runs of a wire between its passages through a pole. Two edges that meet at a
+    /// pole meet at every U, so <see cref="FixShifted"/>'s walk, which moves each edge onto the end of the one before,
+    /// can't tell where the edges past the pole lie: a turn off, they bound another region of the surface. The seam
+    /// tells it: the face lies between the seam's two sides, one turn apart. A run that holds a use of the seam goes
+    /// where that use is on its own side; a run that holds none goes between the sides. A wire with no seam is left
+    /// alone. On a surface closed in V, whose poles are at ends of U (<paramref name="inV"/>), U and V change places
+    /// and one of them its sense. Returns true if an edge was moved.
+    /// </summary>
+    private bool PlaceRunsBySeam(ExtendWireData wire, bool[] startsAtPole, bool inV, double turn)
+    {
+        double Across(in Point2D p) => inV ? p.Y : p.X;
+        double Along(in Point2D p) => inV ? -p.X : p.Y;
+        int nb = wire.EdgeCount;
+        Face face = Face();
+        var sae = new EdgeAnalysis();
+
+        // the U of the side each use of the seam belongs on. The use that goes up in V has the face on its left, so it is
+        // the one at the larger U (decision 3639); told by its direction, as the walk may have moved one onto the other
+        var side = new double?[nb + 1];
+        double low = double.NaN;
+        for (int n = 1; n <= nb; n++)
+        {
+            if (!wire.IsSeam(n)
+                || !sae.PCurve(wire.Edge(n), face, out Curve2D? c, out double f, out double l, true)
+                || Math.Abs(Across(c!.Value(l)) - Across(c.Value(f))) > 0.1 * turn)
+            {
+                continue;
+            }
+
+            double rise = Along(c.Value(l)) - Along(c.Value(f));
+            if (Math.Abs(rise) <= Kerf.Engine.Foundation.Precision.PConfusion())
+            {
+                continue;
+            }
+
+            if (double.IsNaN(low))
+            {
+                low = Across(c.Value(0.5 * (f + l))) - (rise > 0 ? turn : 0.0);
+            }
+
+            side[n] = rise > 0 ? low + turn : low;
+        }
+
+        if (double.IsNaN(low))
+        {
+            return false;
+        }
+
+        int first = Array.IndexOf(startsAtPole, true);
+        bool moved = false;
+        for (int from = 0, count; from < nb; from += count)
+        {
+            int At(int k) => (first - 1 + k) % nb + 1;
+            for (count = 1; from + count < nb && !startsAtPole[At(from + count)]; count++)
+            {
+            }
+
+            double? by = null;
+            double least = double.PositiveInfinity, most = double.NegativeInfinity;
+            for (int k = from; k < from + count; k++)
+            {
+                if (!sae.PCurve(wire.Edge(At(k)), face, out Curve2D? c, out double f, out double l, true))
+                {
+                    continue;
+                }
+
+                double mid = Across(c!.Value(0.5 * (f + l)));
+                if (side[At(k)] is { } u)
+                {
+                    by ??= Math.Round((u - mid) / turn) * turn;
+                }
+
+                least = Math.Min(least, Math.Min(mid, Math.Min(Across(c.Value(f)), Across(c.Value(l)))));
+                most = Math.Max(most, Math.Max(mid, Math.Max(Across(c.Value(f)), Across(c.Value(l)))));
+            }
+
+            by ??= least <= most ? -Math.Floor((0.5 * (least + most) - low) / turn) * turn : 0.0;
+            if (by == 0.0)
+            {
+                continue;
+            }
+
+            Transform2D shift = new Transform2D().WithTranslation(inV ? new Vector2D(0.0, by.Value) : new Vector2D(by.Value, 0.0));
+            for (int k = from; k < from + count; k++)
+            {
+                Edge edge = wire.Edge(At(k));
+                if (sae.PCurve(edge, face, out Curve2D? c, out _, out _, true))
+                {
+                    new BuildEdgeBuilder().ReplacePCurve(edge, c!.Transformed(shift) as Curve2D, face);
+                    UpdateEdgeUVPoints(edge, face);
+                    moved = true;
+                }
+            }
+        }
+
+        return moved;
+    }
+
     private static void UpdateEdgeUVPoints(in Edge e, in Face f)
     {
         Tool.Range(e, f, out double first, out double last);
@@ -1805,6 +1904,8 @@ internal partial class WireFixer : RootFixer
         Point3D pdeg  = new Point3D();
         // pdn 17.12.98 r0901_ec 38237 to shift wire at 0
 
+        bool[]? startsAtPole = null; // Kerf (decision 3641): the edges that start at a pole, or at a circle taken for one
+        bool polesInU = false; // and whether the poles are at ends of U (the surface closed in V)
         var box = new Box2d();
         for (int n2 = 1, n1 = nb; !end; n1 = n2++)
         {
@@ -1892,6 +1993,12 @@ internal partial class WireFixer : RootFixer
 
             if (isDeg != 0)
             {
+                if (isDeg == 1 ? uclosed : vclosed)
+                {
+                    (startsAtPole ??= new bool[nb + 1])[n2] = true;
+                    polesInU |= isDeg == 2;
+                }
+
                 if (!degstop)
                 {
                     stop    = n2;
@@ -2051,6 +2158,12 @@ internal partial class WireFixer : RootFixer
             sbe.ReplacePCurve(e2, c2d2new, Face());
             UpdateEdgeUVPoints(e2, Face());
         }
+        if (startsAtPole is not null && !global::Kerf.Engine.Healing.Analysis.NativeHealingAtPoles.IsNative
+            && PlaceRunsBySeam(sbwd, startsAtPole, polesInU, polesInU ? vRange : uRange))
+        {
+            _lastFixStatus |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE1);
+        }
+
         if (box.IsVoid)
         {
             return false; // #3 smh 01.04.99. S4163: Overflow, when box is void.
@@ -2209,7 +2322,7 @@ internal partial class WireFixer : RootFixer
 
     // Create edge on basis of E with new pcurve and call FixSP
     // Return resulting tolerance and modified pcurve
-    private static bool TryNewPCurve(in Edge e, in Face face, ref Curve2D? c2d, ref double first,
+    internal static bool TryNewPCurve(in Edge e, in Face face, ref Curve2D? c2d, ref double first,
                                      ref double last, ref double tol)
     {
         Curve3D? crv = Tool.Curve(e, out double f, out double l);
@@ -2238,6 +2351,13 @@ internal partial class WireFixer : RootFixer
 
         EdgeFixer sfe = new EdgeFixer();
         sfe.FixSameParameter(edge, face);
+        // Kerf (decision 3627, review of SFX): a curve straying past the bound leaves the temporary edge not
+        // SameParameter at MakeEdge's tolerance, which says nothing of how far the curve lies: no new curve, never one
+        // stated at that tolerance (RemoveLoop and TryBendingPCurve would take it)
+        if (sfe.IsLeftNotSameParameter || !Tool.SameParameter(edge))
+        {
+            return false;
+        }
         c2d = Tool.CurveOnSurface(edge, face, out first, out last);
         tol = Tool.Tolerance(edge);
         return true;
@@ -2397,6 +2517,10 @@ internal partial class WireFixer : RootFixer
                 // OCC901
                 if (!TryNewPCurve(e, face, ref bs, ref a, ref b, ref newtol))
                 {
+                    // Kerf (decision 3627): TryNewPCurve now also fails where the plane's curve strays from the new 3D
+                    // curve past the bound (the 3D curve lying that far off the plane): the edge, already given the new
+                    // 3D curve, is said not SameParameter rather than left flagged at a tolerance its curves don't meet
+                    B.SameParameter(e, false);
                     return false;
                 }
             }
@@ -2484,6 +2608,8 @@ internal partial class WireFixer : RootFixer
         B.Range(e, face, f, l);
         B.SameRange(e, false);
 
+        // Kerf (decision 3627): where the new curves stray past the bound the edge is left not SameParameter, at the
+        // tolerance it had: its flag says so (the read warns, exchange.curve-off-edge), nothing here reads the tolerance
         EdgeFixer sfe = new EdgeFixer();
         sfe.FixSameParameter(e);
 
@@ -2656,6 +2782,11 @@ internal partial class WireFixer : RootFixer
         return true;
     }
 
+    // Kerf (decision 3627): an edge's tolerance as the figure for its curves: +∞ where it isn't SameParameter (after
+    // FixSameParameter, only where its curves stray past the bound), whose tolerance is no such figure
+    private static double StatedTolerance(in Edge edge)
+        => Tool.SameParameter(edge) || Tool.Degenerated(edge) ? Tool.Tolerance(edge) : double.PositiveInfinity;
+
     private bool FixSelfIntersectingEdge(int num)
     {
         _lastFixStatus = global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.OK);
@@ -2815,14 +2946,17 @@ internal partial class WireFixer : RootFixer
                 {
                     _lastFixStatus |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE4);
                     loopRemoved = true;
+                    // Kerf (decision 3627, review of SFX): an edge FixSameParameter left not SameParameter (its curve
+                    // strays past the bound) keeps the tolerance it had, no figure for its curves: read as past any
+                    // tolerance, so the fix says it failed (FAIL2) rather than taking that tolerance as the result
                     if (!e1.IsDefault)
                     {
                         ttss.Append(e1);
-                        newtol = Max(Tool.Tolerance(e1), Tool.Tolerance(e2));
+                        newtol = Max(StatedTolerance(e1), StatedTolerance(e2));
                     }
                     else
                     {
-                        newtol = Tool.Tolerance(e2);
+                        newtol = StatedTolerance(e2);
                     }
                 }
             }

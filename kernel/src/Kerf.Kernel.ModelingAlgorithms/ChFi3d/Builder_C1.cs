@@ -2027,12 +2027,16 @@ internal partial class FilletBuilderBase
                                 asurf.Load(sfacemoins1);
                                 ExtPS ext = new(cv1.Point(), asurf, tol, tol, ExtFlag_MIN);
                                 double uc1 = 0.0, vc1 = 0.0;
-                                if (ext.IsDone)
+                                // Kerf (decision 3480): the nearest extremum, where OCCT read the first; and loud where the search found
+                                // none, where OCCT kept the parameters it had (or threw out of range)
+                                int nearest1 = ext.NearestIndex();
+                                if (nearest1 == 0)
                                 {
-                                    ext.Point(1).Parameter(out uc1, out vc1);
-                                    pfac1 = pfac1.WithX(uc1);
-                                    pfac1 = pfac1.WithY(vc1);
+                                    throw new NotDoneException("OneCorner : the end of the corner's edge isn't projected onto the extended face");
                                 }
+                                ext.Point(nearest1).Parameter(out uc1, out vc1);
+                                pfac1 = pfac1.WithX(uc1);
+                                pfac1 = pfac1.WithY(vc1);
                             }
                         }
                     }
@@ -2263,12 +2267,16 @@ internal partial class FilletBuilderBase
                         asurf.Load(sfacemoins1);
                         ExtPS ext = new(cv2.Point(), asurf, tol, tol, ExtFlag_MIN);
                         double uc2 = 0.0, vc2 = 0.0;
-                        if (ext.IsDone)
+                        // Kerf (decision 3480): the nearest extremum, where OCCT read the first; and loud where the search found
+                        // none, where OCCT kept the parameters it had (or threw out of range)
+                        int nearest2 = ext.NearestIndex();
+                        if (nearest2 == 0)
                         {
-                            ext.Point(1).Parameter(out uc2, out vc2);
-                            pfac2 = pfac2.WithX(uc2);
-                            pfac2 = pfac2.WithY(vc2);
+                            throw new NotDoneException("OneCorner : the end of the corner's edge isn't projected onto the extended face");
                         }
+                        ext.Point(nearest2).Parameter(out uc2, out vc2);
+                        pfac2 = pfac2.WithX(uc2);
+                        pfac2 = pfac2.WithY(vc2);
                     }
                 }
                 else

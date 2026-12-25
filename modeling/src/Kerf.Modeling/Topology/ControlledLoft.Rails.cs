@@ -11,7 +11,7 @@ internal static partial class ControlledLoft
     // How near a rail must pass a section (as a share of the section's size, at least 1e-6 mm), as a point given on one
     private const double RailOnSection = 1e-6;
     // How near a rail must meet a section's curve for the loft to pass through both (the edges' tolerance, halved)
-    private const double RailMeets = EdgeTolerance / 2;
+    private static double RailMeets => EdgeTolerance / 2;
 
     /// <summary>One rail as the loft reads it: its pieces (exact curves, each on [0, 1]) run the loft's way, its parameter
     /// t running from 0 to the number of pieces, and where it crosses each section along the loft.</summary>
@@ -551,9 +551,13 @@ internal static partial class ControlledLoft
     /// The halfway stops of a lone rail on a loop without corners (decision 3282, as ruled): the point half way round each
     /// section by arc length from the rail's crossing, joined section to section, where the rail's reach ends.
     /// </summary>
+    /// <remarks>
+    /// To a point from one section (decision 3666) there is no pair to join: the stop is given by <paramref name="alone"/>.
+    /// </remarks>
     private static List<(LoftConnector Connector, Point3D First)> HalfwayStops(List<RailPath> rails, int count, bool closed, Func<int, bool> isTip, int first,
-        List<Section> sections, LoftPairing pairing)
+        List<Section> sections, LoftPairing pairing, out Point3D? alone)
     {
+        alone = null;
         if (rails.Count != 1 || sections.Any(s => s.Open) || sections.Any(s => s.Corners().Any(c => c)))
             return [];
         var rail = rails[0];
@@ -567,6 +571,8 @@ internal static partial class ControlledLoft
             var (piece, t) = section.Locate(c, LoftPairing.ArcLength);
             half[s] = section.Pieces[piece].At(t);
         }
+        if (sections.Count == 1)
+            alone = half[first];
         var stops = new List<(LoftConnector, Point3D)>();
         for (int s = 0; s < (closed ? count : count - 1); s++)
         {

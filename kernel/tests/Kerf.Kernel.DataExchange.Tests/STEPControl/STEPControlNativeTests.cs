@@ -110,7 +110,8 @@ public sealed class STEPControlNativeTests(ITestOutputHelper output)
     [Fact]
     public void ReadsTheCorpusAsNative()
     {
-        // The healing at poles as OCCT 8.0.1 has it, so that the native recordings replay (Kerf decisions 2424, 2425)
+        // The healing at poles and seams as OCCT 8.0.1 has it, so that the native recordings replay (Kerf decisions 2424, 2425,
+        // 3639 to 3642). So this doesn't test what a read does with a seam or a vertex loop: Modeling's StepCutBallsTests do
         using IDisposable aNativeHealing = global::Kerf.Engine.Healing.Analysis.NativeHealingAtPoles.Scope();
         List<string> aFiles = StepRoundTripTests.CorpusFiles();
         if (aFiles.Count == 0)
@@ -140,7 +141,7 @@ public sealed class STEPControlNativeTests(ITestOutputHelper output)
         {
             output.WriteLine(aLine);
         }
-        Assert.Equal(333, aSame);
+        Assert.Equal(331, aSame);
         Assert.DoesNotContain(aDifferent, d => !KnownReadDifferences.Contains(d.Split(':')[0]));
         Assert.Contains("bug32314_corrupted.stp: native 'L 58 178 0' port 'L 58 204 0'", aDifferent);
     }
@@ -161,6 +162,11 @@ public sealed class STEPControlNativeTests(ITestOutputHelper output)
         // a sphere's and a torus's patches whose outer boundary curves run clockwise, which native reads as the rest of
         // each surface, or the far side of a rod's hemispherical end (decision 2446, OCCT #1652)
         "trj4_k1_geo-pe-203.stp", "trj4_k1_geo-pe-214.stp",
+        // the point/surface extrema's nearer feet (lane EXT, fix/extps-far-feet): the healing projects onto a nearer point,
+        // and corrects 10 intersecting edges where native corrected 12 (trj6, still invalid as native's read is: its largest
+        // edge tolerance 0.091 against 0.119) and 26 where native corrected 25 (trj8, valid, the same tolerances, its area
+        // within 2e-7 of the read without them)
+        "trj6_b1-ec-214.stp", "trj8_b1-ec-214.stp",
     };
 
     /// <summary>The STEP text with its varying parts masked, as tools/stepctlrec masks it.</summary>

@@ -428,14 +428,20 @@ public class OffsetShellBooleanTests(ITestOutputHelper output)
 
     // Review 1's finding 2, placement 5 of its sweep (new Random(11)): the shell about Z less a box 100 × 100 × 62 turned
     // 54.1° about Z and moved by (2.81, 21.06, 22.53). The subtract is made again and keeps a way that leaves 2 gaps, each
-    // within a tenth of its vertex's tolerance, but the kept result fails the exact check (an edge 1.164 times its tolerance
-    // from its face, from the offset shell, which fails it too): round 1 vouched for it, and now the exact check turns
-    // gaps-left-within-tolerance off (kernel decision 3365). The intersect with the same box, which passes, is vouched for.
-    // The volumes are pinned by the shell's: the two pieces make it up
+    // within a tenth of its vertex's tolerance. Until kernel decision 3633 the kept result failed the exact check, because
+    // the offset shell did: its top rim (a B-spline edge through (-40.56, 0, 60)) stated 1e-6 while its curve on a face ran
+    // up to 1.16e-5 from it, a SameParameter fit stated from even samples. Now SameParameter states 1.22e-5 for it, the shell
+    // and the kept result pass the exact check, and the subtract is vouched for, an info like the intersect (decisions 3365,
+    // 3373). The not-vouched branch stays covered by BooleanVolumeTests (the first result standing with its gaps). The
+    // volumes are pinned by the shell's: the two pieces make it up
     [Fact]
-    public void A_way_kept_with_gaps_within_tolerance_isnt_vouched_for_where_it_fails_the_exact_check()
+    public void A_way_kept_with_gaps_within_tolerance_is_vouched_for_once_the_shell_states_its_edges_distance()
     {
         var shell = Shell(false, 0.5);
+        var exact = new Kerf.Healing.ValidationOptions { Exact = true };
+        Assert.True(((Shape)shell).AsShape().Validate(exact).IsValid);
+        var rim = shell.Edges().Single(e => e.GeometryKind == GeometryKind.BSpline && e.Center().DistanceTo(new Point3D(-40.559017003651206, 0, 60)) < 1e-3);
+        Assert.True(rim.Tolerance > 1.16e-5 && rim.Tolerance < 1.3e-5, $"the rim's tolerance {rim.Tolerance}");
         Part box = ((Part)new Box(100, 100, 62)).Rotated(Axis3D.ZAxis, Angle.FromDegrees(54.116753197329466))
             .Translated(new Vector3D(2.80532736927519, 21.057437356122513, 22.52579225810514));
         var outside = shell.Subtract(box);
@@ -447,11 +453,11 @@ public class OffsetShellBooleanTests(ITestOutputHelper output)
         Assert.Equal(1287.67187, outside.Value.Volume, 1e-3);
         static int Value(Diagnostic said, string name) => (int)said.Values.Single(v => v.Name == name).Value;
         var cut = Assert.Single(outside.Diagnostics, d => d.Code.Value == "boolean.made-again-closed");
-        Assert.True(Value(cut, "gaps-left") > 0, cut.ToString());
         Assert.Equal(0, Value(cut, "exact"));
-        Assert.Equal(0, Value(cut, "gaps-left-within-tolerance"));
-        // Not vouched for, so still a warning (decision 3373); the intersect, vouched for, is an info
-        Assert.Equal(Severity.Warning, cut.Severity);
+        Assert.Equal(2, Value(cut, "gaps-left"));
+        Assert.Equal(2, Value(cut, "gaps-left-within-tolerance"));
+        Assert.Equal(Severity.Info, cut.Severity);
+        Assert.True(((Shape)outside.Value).AsShape().Validate(exact).IsValid);
         var common = Assert.Single(inside.Diagnostics, d => d.Code.Value == "boolean.made-again-closed");
         Assert.True(Value(common, "gaps-left") > 0, common.ToString());
         Assert.Equal(Value(common, "gaps-left"), Value(common, "gaps-left-within-tolerance"));

@@ -233,7 +233,7 @@ public sealed partial class TriangleMesh
     /// <summary>
     /// A face holding these triangles and no surface (OCCT's mesh-only face, as build123d's <c>import_stl</c> gives one):
     /// for modelling with a mesh (placing it, putting it in a compound, writing it), not for the operations that need a
-    /// surface. Meshing the face gives these triangles on these points, in this order (Swarf's request 48). A new face
+    /// surface. Meshing the face gives these triangles on these points, in this order. A new face
     /// each call.
     /// </summary>
     public Face ToFace()

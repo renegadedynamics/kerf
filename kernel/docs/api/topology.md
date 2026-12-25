@@ -16,8 +16,8 @@ public readonly struct Shape
     public ShapeKind Type { get; }  public Orientation Orientation { get; }  public Placement Placement { get; }
     public bool IsNull { get; }
     public Shape Reversed();  public Shape Oriented(Orientation orientation);
-    public Shape Located(Placement placement);                 // replaces the placement
-    public Shape Moved(in Transform3D transform);               // composes; shares the data
+    public Shape Located(Placement placement);                 // replaces the placement; one that mirrors goes into the geometry of a shape with faces
+    public Shape Moved(in Transform3D transform);               // composes; shares the data (one that mirrors is refused; Moved(Placement) mirrors the geometry)
     public bool IsSame(Shape other);  public bool IsPartner(Shape other);
 
     // traversal

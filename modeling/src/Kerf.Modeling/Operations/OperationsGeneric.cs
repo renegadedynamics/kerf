@@ -190,10 +190,31 @@ public static partial class Operations
     public static Result<ModelShape> Project(IShape shape, Frame3D workplane) => Project(Single(shape), workplane);
 
     /// <inheritdoc cref="Scale{T}(IEnumerable{T}, double, Point3D?)"/>
-    public static ModelShape Scale(IEnumerable<IShape> shapes, double by, Point3D? center = null) => Failures.Step(() => ScaleOf(Shapes(shapes), by, center));
+    public static ModelShape Scale(IEnumerable<IShape> shapes, double by, Point3D? center = null)
+    {
+        LayerArgumentNullException.ThrowIfNull(shapes);
+        var list = shapes as IReadOnlyList<IShape> ?? [.. shapes];
+        return Failures.Step(() => ScaledKeeping(list, by, center, ScaleOf(Shapes(list), by, center)));
+    }
+
+    // One object scaled uniformly keeps its class, its figures and tolerances scaled with it, as Scaled(k) does (decision
+    // 3430, round 4); several, or kernel shapes, state nothing
+    private static ModelShape ScaledKeeping(IReadOnlyList<IShape> given, double by, Point3D? center, ModelShape made)
+    {
+        if (given is not [ModelShape model])
+            return made;
+        Assured.Keeps();
+        return made.WithAssurance(model.AssuranceHeld?.Scaled(Math.Abs(by), ShapeTransforms.ScaleAbout(center ?? model.Placement.Origin, by)));
+    }
 
     /// <inheritdoc cref="Scale{T}(IEnumerable{T}, Vector3D, Point3D?)"/>
-    public static ModelShape Scale(IEnumerable<IShape> shapes, Vector3D by, Point3D? center = null) => Failures.Step(() => ScaleOf(Shapes(shapes), by, center));
+    public static ModelShape Scale(IEnumerable<IShape> shapes, Vector3D by, Point3D? center = null)
+    {
+        // The same factor along every axis is a uniform scale (round 4)
+        if (by.X == by.Y && by.Y == by.Z)
+            return Scale(shapes, by.X, center);
+        return Failures.Step(() => ScaleOf(Shapes(shapes), by, center));
+    }
 
     /// <inheritdoc cref="Scale{T}(IEnumerable{T}, double, Point3D?)"/>
     public static ModelShape Scale(IShape shape, double by, Point3D? center = null) => Scale(Single(shape), by, center);
@@ -502,12 +523,12 @@ public static partial class Operations
         return ChamferCore(Given(target), list, distance, secondDistance, angle, reference, null, target as ModelShape);
     }
 
-    internal static Part EdgeFilletOrThrow(IShape target, IEnumerable<Edge> edges, double radius)
+    internal static Part EdgeFilletOrThrow(IShape target, IEnumerable<Edge> edges, double radius, ModelFilletOptions? options = null)
     {
         LayerArgumentNullException.ThrowIfNull(target);
         var list = Selection(edges, nameof(edges), "edge", "to fillet");
         FilletRadius(radius);
-        return (Part)FilletCore(Given(target), list, radius, target as ModelShape);
+        return (Part)FilletCore(Given(target), list, radius, target as ModelShape, options);
     }
 
     internal static ModelShape VertexFilletOrThrow(IShape target, IEnumerable<Vertex> vertices, double radius)
@@ -544,71 +565,53 @@ public static partial class Operations
     }
 
     /// <summary>
-    /// Faces sewn into one sheet, a shell, each face's record kept; with <paramref name="mergeCoplanar"/>, the faces lying in
-    /// one plane and touching merged into one first (decision 3045). It was <c>Shell.MakeSheet</c>. The kernel's
-    /// <c>HealingOperations.Sew</c> sews any shapes; this one makes a sheet of faces, as the 2D fillet and chamfer of a
-    /// sheet do.
-    /// </summary>
-    /// <param name="faces">The faces, meeting edge to edge.</param>
-    /// <param name="mergeCoplanar">Merge the faces in one plane that touch, first.</param>
-    /// <returns>
-    /// The sheet, or the failure <see cref="ModelingDiagnostics.SheetFailed"/>: a face neither planar nor cylindrical, faces
-    /// that don't sew into one connected shell, or a shell not valid or not manifold.
-    /// </returns>
-    /// <exception cref="ArgumentNullException"><paramref name="faces"/> is null.</exception>
-    public static Result<Sketch> Sew(IEnumerable<Face> faces, bool mergeCoplanar = false)
-    {
-        LayerArgumentNullException.ThrowIfNull(faces);
-        var list = faces.ToList();
-        return Failures.Try(() =>
-        {
-            var sheet = SewnSheet(list, mergeCoplanar);
-            return (Sketch)new Sketch((Shape)sheet).MadeBy(ModelHistory.Of([sheet]), CreditRule.Carry, "Sew");
-        });
-    }
-
-    /// <summary>
-    /// Faces sewn into one closed solid (decision 3317): patches (<see cref="Patch"/>) and the faces of sketches, parts and
-    /// shells, meeting edge to edge within 1e-6 mm, any surface. The solid is turned outward, its volume positive. Unlike
-    /// <see cref="Sew(IEnumerable{Face}, bool)"/>, which makes sheets of planar and cylindrical faces, it takes faces of any
-    /// surface and makes a solid of them.
+    /// Faces sewn into one closed solid (decisions 3317 and 3611): patches (<see cref="Patch"/>), network surfaces, and the
+    /// faces of sketches, parts and shells, meeting edge to edge within <see cref="EncloseOptions.Tolerance"/> (by default
+    /// the larger of 1e-6 mm and 1e-9 of the faces' size), any surface. The solid is turned outward, its volume positive. <see cref="Sew"/> makes an open sheet of
+    /// faces; <see cref="Openings"/> finds what keeps faces from closing.
     /// </summary>
     /// <param name="surfaces">The faces, or shapes holding them.</param>
+    /// <param name="options">The sewing tolerance; <see cref="EncloseOptions.Default"/> if null.</param>
     /// <returns>
-    /// The solid, or a failure: <see cref="ModelingDiagnostics.EncloseOpen"/> where the faces leave edges free (they are its
-    /// shapes); <see cref="ModelingDiagnostics.EncloseNotManifold"/> where an edge is on more than two faces;
+    /// The solid, with the warning <see cref="ModelingDiagnostics.SewToleranceRaised"/> where the sewing closed a gap
+    /// past the edges' own tolerances (the gap, where, and the sewn edges); or a failure:
+    /// <see cref="ModelingDiagnostics.EncloseOpen"/> where the faces leave edges free (they are its shapes), followed by
+    /// one <see cref="ModelingDiagnostics.EncloseOpening"/> for each opening, its loop and largest gap;
+    /// <see cref="ModelingDiagnostics.EncloseNotManifold"/> where an edge is on more than two faces;
     /// <see cref="ModelingDiagnostics.EncloseInvalid"/> where sewing left a face out, made more than one shell, or the solid
     /// isn't valid; <see cref="ModelingDiagnostics.EncloseSelfIntersects"/> where faces cross away from their shared edges;
     /// <see cref="ModelingDiagnostics.EncloseNoVolume"/> where they enclose none;
     /// <see cref="ModelingDiagnostics.NoFaces"/> where no faces were given.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="surfaces"/> is null.</exception>
-    public static Result<Part> Enclose(IEnumerable<IShape> surfaces)
+    public static Result<Part> Enclose(IEnumerable<IShape> surfaces, EncloseOptions? options = null)
     {
         var given = Listed(surfaces);
-        return Failures.Try(() => EncloseCore(given));
+        options ??= EncloseOptions.Default;
+        return Failures.Try(() => EncloseCore(given, options.Tolerance));
     }
 
-    private static Part EncloseCore(List<IShape> given)
+    private static Part EncloseCore(List<IShape> given, double? asked)
     {
         using var log = HistoryLog.Open();
         log.Bring(given);
         var faces = given.SelectMany(g => g.AsShape().IsDefault ? [] : g.AsShape().SubShapes<Face>().ToList()).ToList();
         if (faces.Count == 0)
             throw Failures.NoFaces("enclose", given.Select(g => g.AsShape()));
-        var sewing = Failures.Get(HealingOperations.Sew(faces.Select(f => (Shape)f), new SewOptions { Tolerance = 1e-6 }), () => "enclose");
+        double tolerance = Sewing.Tolerance(asked, faces, state: true);
+        var sewing = Sewing.Sew(faces, tolerance, checkResult: true, "enclose");
         var sewn = sewing.Shape;
         // Each edge's uses: once on each face it bounds, twice on a face it is a seam of
-        var uses = new Dictionary<Shape, int>(ShapeComparer.Same);
-        foreach (var face in sewn.SubShapes<Face>())
-            foreach (var edge in face.SubShapes<Edge>())
-                if (!edge.IsDegenerate)
-                    uses[edge] = uses.GetValueOrDefault(edge) + 1;
-        Shape[] free = [.. uses.Where(u => u.Value == 1).Select(u => u.Key)];
-        if (free.Length > 0)
-            throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseOpen, string.Create(CultureInfo.InvariantCulture,
-                $"The faces don't close: sewn within 1e-6 mm, {free.Length} edge{(free.Length == 1 ? "" : "s")} {(free.Length == 1 ? "is" : "are")} on one face only, so they enclose nothing. Add the faces missing, or patch the openings (Patch)."))
-                .WithValue("count", free.Length).WithShapes(free)]);
+        var uses = sewing.FacesOf.ToDictionary(u => u.Key, u => u.Value.Count, ShapeComparer.Same);
+        // A face the sewing left out (given twice, or lying on another) is the cause of whatever follows: said first
+        var dropped = Sewing.Dropped(sewing, faces);
+        if (dropped.Count > 0)
+            throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseInvalid, string.Create(CultureInfo.InvariantCulture,
+                $"The faces don't make one solid: the sewing left out face{(dropped.Count == 1 ? "" : "s")} {string.Join(", ", dropped.Select(i => i + 1))} of the {faces.Count} given, as {(dropped.Count == 1 ? "it duplicates" : "they duplicate")} another (given twice, or lying on another face). Leave out the extra faces."))
+                .WithValue("count", dropped.Count).WithShapes(dropped.Select(i => (Shape)faces[i]))]);
+        var free = sewing.Free;
+        if (free.Count > 0)
+            throw Open(Sewing.Openings(sewing, faces), free, tolerance);
         Shape[] fins = [.. uses.Where(u => u.Value > 2).Select(u => u.Key)];
         if (fins.Length > 0)
             throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseNotManifold, string.Create(CultureInfo.InvariantCulture,
@@ -677,6 +680,16 @@ public static partial class Operations
                     shared.Any(e => MeasureOperations.Distance(e, ShapeFactory.VertexAt(p)).TryGetValue(out var d) && d.Value <= near)
                     || corners.Any(v => v.Point.DistanceTo(p) <= near);
                 var section = Kerf.Booleans.BooleanOperations.Section([faces[i]], [faces[j]]);
+                // Faces tangent along the edge they share (a fillet's cylinder into its corner sphere) can fail the exact
+                // section: tried again with a fuzzy tolerance of 1e-6, or the pair's largest edge tolerance if more, which
+                // is under the distance from a shared edge where a crossing counts (decision 3616)
+                if (!section.IsSuccess)
+                {
+                    double fuzzy = Math.Max(1e-6, faces[i].SubShapes<Edge>().Concat(faces[j].SubShapes<Edge>()).Max(e => e.Tolerance));
+                    var again = Kerf.Booleans.BooleanOperations.Section([faces[i]], [faces[j]], new Kerf.Booleans.BooleanOptions { FuzzyTolerance = fuzzy });
+                    if (again.IsSuccess)
+                        section = again;
+                }
                 if (!section.TryGetValue(out var cut))
                     throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseInvalid, string.Create(CultureInfo.InvariantCulture,
                         $"The faces couldn't be checked for crossing one another: the kernel's section of faces {i + 1} and {j + 1} of the solid failed, its diagnostics following."))
@@ -798,7 +811,8 @@ public static partial class Operations
 
     // ---- fillet ----
 
-    /// <summary><paramref name="target"/>, a 3D object, with the edges filleted.</summary>
+    /// <summary><paramref name="target"/>, a 3D object, with the edges filleted, the rounds fitted to
+    /// <paramref name="options"/>' tolerance (<see cref="ModelFilletOptions.Tolerance"/>).</summary>
     /// <remarks>
     /// 3D fillets propagate along chains of tangent edges (around a rounded slot, or the top of a box whose vertical edges
     /// were rounded earlier), which OpenCascade offers no way to stop: fillet the whole chain in one call, with the radius
@@ -813,8 +827,8 @@ public static partial class Operations
     /// <see cref="ModelingDiagnostics.ForeignSelection"/> when an edge isn't the target's own (taken from another copy of
     /// it), carrying them.
     /// </returns>
-    public static Result<Part> Fillet(IShape target, IEnumerable<Edge> edges, double radius) =>
-        Failures.Try(() => EdgeFilletOrThrow(target, edges, radius));
+    public static Result<Part> Fillet(IShape target, IEnumerable<Edge> edges, double radius, ModelFilletOptions? options = null) =>
+        Failures.Try(() => EdgeFilletOrThrow(target, edges, radius, options));
 
     /// <summary>
     /// <paramref name="target"/>, a sketch (its faces, or a sheet), with the corners at the vertices filleted.
@@ -859,7 +873,7 @@ public static partial class Operations
     public static Result<ModelShape> Fillet(IShape target, IEnumerable<Vertex> vertices, double radius) =>
         Failures.Try(() => VertexFilletOrThrow(target, vertices, radius));
 
-    private static ModelShape FilletCore(Shape target, IEnumerable<Shape> objects, double radius, ModelShape? given)
+    private static ModelShape FilletCore(Shape target, IEnumerable<Shape> objects, double radius, ModelShape? given, ModelFilletOptions? options = null)
     {
         using var log = HistoryLog.Open();
         log.Bring(given);
@@ -880,7 +894,7 @@ public static partial class Operations
             {
                 if (!objectList.All(o => o.IsEdge()))
                     throw new LayerArgumentException("3D fillet operation takes only Edges");
-                var newPart = TopoUtil.As3D(target).FilletedOrThrow(radius, objectList.Select(o => (Edge)o));
+                var newPart = TopoUtil.As3D(target).FilletedOrThrow(radius, objectList.Select(o => (Edge)o), (options ?? ModelFilletOptions.Default).KernelFor(target, radius));
                 return new Part([newPart]).MadeBy(ModelHistory.Of([newPart]), CreditRule.Carry, "Fillet");
             }
             case 2:
@@ -1088,11 +1102,77 @@ public static partial class Operations
         return wires;
     }
 
+    // Faces of a sketch are offset each by itself, so they can grow into each other, and an outline that closes round a gap (an e's
+    // mouth) leaves the gap a face over the other, both from the same face: kept as they are, and warned of, as the area counts
+    // them more than once (decision 3673). Only faces whose boxes share an inside are intersected, at about a millisecond a
+    // pair, so once an overlap is known only so many more are looked at as the faces are many: the warning is never lost, but
+    // its figures are then the least there is
+    private static void WarnOfOverlaps(List<Shape> faces, List<int> sources)
+    {
+        int most = Math.Max(16, faces.Count / 8);
+        var boxed = faces.Select((f, i) => (Face: f, Source: sources[i], Box: f.Bounds(false)))
+            .Where(f => f.Box is { IsSuccess: true, Value.IsEmpty: false }).Select(f => (f.Face, f.Source, Box: f.Box.Value)).OrderBy(f => f.Box.Minimum.X).ToList();
+        int pairs = 0, gaps = 0, tried = 0;
+        double area = 0, gapArea = 0;
+        bool cutShort = false;
+        var overlapping = new List<Shape>();
+        for (int i = 0; i < boxed.Count && !cutShort; i++)
+            for (int j = i + 1; j < boxed.Count && boxed[j].Box.Minimum.X < boxed[i].Box.Maximum.X; j++)
+            {
+                var (one, other) = (boxed[i], boxed[j]);
+                if (one.Box.Disjoint(other.Box))
+                    continue;
+                if (tried >= most && pairs + gaps > 0)
+                {
+                    cutShort = true;
+                    break;
+                }
+                tried++;
+                if (!Kerf.Booleans.BooleanOperations.Intersect([one.Face], [other.Face]).TryGetValue(out var shared))
+                    continue;
+                double both = shared.Shape.Faces().Sum(f => f.Area);
+                if (!(both > Constants.Tolerance * Constants.Tolerance))
+                    continue;
+                if (one.Source == other.Source)
+                {
+                    gaps++;
+                    gapArea += both;
+                }
+                else
+                {
+                    pairs++;
+                    area += both;
+                }
+                overlapping.AddRange([one.Face, other.Face]);
+            }
+        if (pairs + gaps == 0)
+            return;
+        string least = cutShort ? "at least " : "";
+        var said = new List<string>();
+        if (pairs > 0)
+            said.Add($"{least}{pairs} pair(s) of the faces have grown into each other, sharing {least}{Formatting.Number(area)} mm² added up pair by pair, which the area counts more than once");
+        if (gaps > 0)
+            said.Add($"{least}{gaps} gap(s) that an outline closed round, of {least}{Formatting.Number(gapArea)} mm², are left as faces and not holes, so the area is over by twice that");
+        WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.OffsetFacesOverlap,
+                $"Faces overlap once offset, as each outline is offset by itself: {string.Join("; ", said)}.{(cutShort ? $" Only {tried} pairs were looked at." : "")}")
+            .WithShapes([.. overlapping.Distinct(ShapeComparer<Shape>.Same)])
+            .WithValue("count", pairs).WithValue("area", area).WithValue("gaps", gaps).WithValue("gap-area", gapArea).WithValue("cut-short", cutShort ? 1 : 0));
+    }
+
+    // A join the offset can't build is its refusal, said as the kernel's offsets say it, not an exception out of a result (decision 3680)
+    private static void ThrowIfTangentJoin(JoinKind join)
+    {
+        if (join == JoinKind.Tangent)
+            throw Failures.Expected(Kerf.Offsets.OffsetDiagnostics.JoinRefused,
+                                    "JoinKind.Tangent isn't built by an offset: use JoinKind.Arc to round its corners, or JoinKind.Intersection to keep them sharp.");
+    }
+
     internal static ModelShape OffsetOrThrow(IEnumerable<Shape> objects, double amount, ModelOffsetOptions? options, IReadOnlyList<ModelShape> given)
     {
         using var log = HistoryLog.Open();
         log.Bring(given);
         options ??= ModelOffsetOptions.Default;
+        ThrowIfTangentJoin(options.Join);
         var (openings, kind, side, closed, minEdgeLength) = ((IEnumerable<Face>)options.Openings, options.Join, options.Side, options.Closed, options.MinEdgeLength);
         // Phase 5: in builder mode the objects default to the builder's object, and the result replaces it by default
         if (objects is null)
@@ -1130,9 +1210,12 @@ public static partial class Operations
         }
 
         var newFaces = new List<Shape>();
+        // For each of them, which of the faces it is from
+        var madeFrom = new List<int>();
         int closedUp = 0;
-        foreach (var face in faces)
+        for (int source = 0; source < faces.Count; source++)
         {
+            var face = faces[source];
             // An outer wire offset inwards may close up (the face goes) or split at a waist (a face for each piece); a hole
             // may close up (it goes) or split (each piece is cut away). Any other failure is the offset's (unit 12S: it was
             // taken for a hole closing up, and the hole silently left out)
@@ -1155,9 +1238,12 @@ public static partial class Operations
                 else
                     newFaces.Add(newFace);
             }
+            madeFrom.AddRange(Enumerable.Repeat(source, newFaces.Count - before));
             if (newFaces.Count == before)
                 closedUp++;
         }
+        if (amount > 0)
+            WarnOfOverlaps(newFaces, madeFrom);
         if (closedUp > 0)
         {
             // Nothing left is a failure, as for a curve; a face of several that closes up is left out, with a warning
@@ -1187,7 +1273,7 @@ public static partial class Operations
         {
             var solidFaces = solid.Faces();
             var openingsInThisSolid = openingList.Where(f => solidFaces.Contains(f, ShapeComparer<Face>.Same)).ToList();
-            newSolids.Add(solid.Offset3D(openingsInThisSolid, amount, kind: kind));
+            newSolids.Add(solid.Offset3D(openingsInThisSolid, amount, options.Tolerance, kind));
         }
 
         List<Shape> made = [.. newWires, .. newFaces, .. newSolids];
@@ -1274,7 +1360,8 @@ public static partial class Operations
     {
         using var log = HistoryLog.Open();
         log.Bring(target);
-        var made = target.Hollow(options.Openings, thickness, kind: options.Join);
+        ThrowIfTangentJoin(options.Join);
+        var made = target.Hollow(options.Openings, thickness, options.Tolerance, options.Join);
         var openingList = options.Openings.ToList();
         var record = Recorded([target.Shape], [made]);
         if (record is not null)
@@ -1285,6 +1372,45 @@ public static partial class Operations
         }
         var (shellRecord, madeFromGone) = Outwards(record, openingList, thickness);
         return (Part)new Part(made).MadeBy(shellRecord, CreditRule.Carry, "Shell", madeFromGone);
+    }
+
+    // ---- offset faces ----
+
+    /// <summary>
+    /// The part with <paramref name="faces"/> (its own) moved by <paramref name="distance"/> along their normals, out of the
+    /// material when positive, into it when negative (other CAD systems' Offset Face, a push or pull): the
+    /// faces beside them are extended or trimmed along their own surfaces to meet them, and the rest stay where they were. A
+    /// round beside a moved face keeps its radius: a boss's wall moved out 1 takes the round at its foot with it, still of the
+    /// same radius. Where <c>Offset</c> moves every face of a part, this moves only those given. <c>part.OffsetFaces(faces,
+    /// distance)</c> is its shorthand, which throws the failure as a <see cref="ModelingException"/>. The kernel's
+    /// <c>OffsetFaces</c> (decision 3599).
+    /// </summary>
+    /// <returns>
+    /// The part (its other solids, where it has several, as they were), or a failure: the kernel's <c>offset.failed</c>, saying
+    /// why, where the faces are on more than one of its solids, where a face beside a moved one meets it
+    /// tangentially and isn't a round, a moved face closes up, the result isn't one valid solid or isn't what the moved faces
+    /// account for, or a round the fillet can't put back (past both its faces' ends); <see cref="ModelingDiagnostics.ForeignSelection"/>
+    /// where a face isn't the part's own, carrying it. A round past one face's end is put back as the fillet builds it there,
+    /// with the fillet's warning, <c>fillet.past-face-end</c>.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="faces"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No faces are given, or <paramref name="distance"/> is within 1e-7 of zero or
+    /// not a number.</exception>
+    public static Result<Part> OffsetFaces(Part target, IEnumerable<Face> faces, double distance) =>
+        Failures.Try(() => FacesOffsetOrThrow(target, faces, distance));
+
+    internal static Part FacesOffsetOrThrow(Part target, IEnumerable<Face> faces, double distance)
+    {
+        LayerArgumentNullException.ThrowIfNull(target);
+        var list = Selection(faces, nameof(faces), "face", "to offset");
+        // As the kernel's: a distance within 1e-7 of zero moves nothing
+        if (!double.IsFinite(distance) || !(Math.Abs(distance) > 1e-7))
+            throw new LayerArgumentOutOfRangeException(nameof(distance), distance, "The distance to offset faces by must be a number more than 1e-7 from zero.");
+        target.NeedsGeometry("offset faces of");
+        using var log = HistoryLog.Open();
+        log.Bring(target);
+        var made = TopoUtil.As3D(target.Shape).FacesOffsetOrThrow(list.Select(f => (Face)f), distance);
+        return (Part)new Part([made]).MadeBy(ModelHistory.Of([made]), CreditRule.Carry, "OffsetFaces");
     }
 
     /// <summary>A 2D offset as a wire: a single-edge offset comes back as its edge.</summary>
@@ -1330,9 +1456,9 @@ public static partial class Operations
             return NothingOf(objectList[0].Dim);
 
         // The size of the object determines the size of the target projection screen, as the screen is normal to the
-        // direction of parallel projection
-        var objectSize = TopoUtil.MakeCompoundOf(objectList).BoxWithWarnings(optimal: false).Diagonal;
-        var target = ShapeBuilders.RectangleFace(3 * objectSize, 3 * objectSize, workplane);
+        // direction of parallel projection. It lies about the objects, not about the workplane's origin (decision 3651)
+        var bounds = TopoUtil.MakeCompoundOf(objectList).BoxWithWarnings(optimal: false);
+        var target = ShapeBuilders.PlaneFaceAbout(workplane, bounds.Center, 1.5 * bounds.Diagonal);
         if (target.IsEmpty)
             throw new LayerArgumentException("A target object could not be determined");
 
@@ -1341,8 +1467,9 @@ public static partial class Operations
         var pieces = objectList.Where(o => !TopoUtil.IsNothing(o)).SelectMany(o => o.IsCompound() ? TopoUtil.TopLevelShapes(o) : [o]).ToList();
         foreach (var obj in pieces.Where(o => o.IsFace()).Concat(pieces.Where(o => o.IsEdge() || o.IsWire())))
         {
-            var objToScreen = (target.Center() - obj.Center()).Normalized();
-            var direction = workplane.FromLocalCoordinates(objToScreen.ToPoint()).Z < 0 ? -workplane.ZDirection : workplane.ZDirection;
+            // Not normalized: only its side is read, and it is nothing where the object's centre is in the workplane
+            var objToScreen = target.Center() - obj.Center();
+            var direction = objToScreen.Dot(workplane.ZDirection) < 0 ? -workplane.ZDirection : workplane.ZDirection;
             ShapeList<Face> projection = TopoUtil.Typed(obj) switch
             {
                 Face face => face.ProjectToShape(target, direction).Faces(),
@@ -1631,7 +1758,8 @@ public static partial class Operations
     /// <summary>
     /// Sections swept along a path. Faces (and the faces of sketches and solids) sweep into solids, returned as a Part;
     /// edges and wires sweep into faces, returned in a Sketch that holds each section's faces as a shell. With
-    /// <see cref="ModelSweepOptions.Multisection"/> the faces' outer wires are the sections of one solid along the path.
+    /// <see cref="ModelSweepOptions.Multisection"/> the faces are the sections of one solid along the whole path, their holes swept with
+    /// them.
     /// What the sweep will meet is measured before it is built (kernel decisions 3383 to 3387), and returned with it:
     /// a sweep that would be wrong is refused, not built.
     /// </summary>
@@ -1645,7 +1773,9 @@ public static partial class Operations
     /// with corners refused (the default) or one that turns it back on itself;
     /// <see cref="ModelingDiagnostics.SweepCornerTooTight"/> where two corners' trims overlap along an edge;
     /// <see cref="ModelingDiagnostics.SweepTooTight"/> where the section reaches past a bend's centre, or that it doesn't
-    /// couldn't be proved; <see cref="ModelingDiagnostics.SweepUpAlongPath"/> where an up direction runs along the path; the
+    /// couldn't be proved; <see cref="ModelingDiagnostics.SweepUpAlongPath"/> where an up direction runs along the path;
+    /// <see cref="ModelingDiagnostics.SweepHolesDiffer"/> and <see cref="ModelingDiagnostics.SweepHolesAmbiguous"/> where the
+    /// holes of several sections don't match; the
     /// kernel's <c>construction.sweep-folds</c> where the path comes back through the sweep.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
@@ -1677,6 +1807,79 @@ public static partial class Operations
         if (edges.Count == 0 || edges.All(e => e.IsEmpty))
             throw new LayerArgumentException("Can't sweep along an empty path: no edges were given.", nameof(path));
         return SweepCore(sections, WireExtensions.MakeWireOrEmpty(edges), options ?? ModelSweepOptions.Default, given);
+    }
+
+    /// <summary>
+    /// One solid through the sections <paramref name="sections"/>, faces and a point at either end, their holes swept as the
+    /// outlines are, each through its partners, and taken away (kernel decision 3664); what it does between its sections and
+    /// past them is said first. <paramref name="measure"/> is the outlines' own measure, where it was made of all of them.
+    /// </summary>
+    /// <remarks>Circles are turned to pair without a twist (kernel decision 3660). Where that sweep can't be built, they are
+    /// swept as given, measured so too: what is said, and what keeps apart, is what was built.</remarks>
+    private static Shape SweepThrough(IReadOnlyList<Shape> sections, Wire path, SweepOptions kernel, Vector3D? up, ModelSweepOptions options, SweepMeasure? measure)
+    {
+        ModelingException failed;
+        using (var turned = WarningLog.Trying())
+        {
+            bool building = false;
+            try
+            {
+                var made = SweepThrough(sections, path, kernel with { TurnCircles = true }, up, options, measure, out building);
+                turned.Stands();
+                return made;
+            }
+            catch (ModelingException e) when (building && sections.Any(Round))
+            {
+                failed = e;
+            }
+            catch
+            {
+                turned.Stands();
+                throw;
+            }
+        }
+
+        try
+        {
+            return SweepThrough(sections, path, kernel with { TurnCircles = false }, up, options, null, out _);
+        }
+        catch (ModelingException)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failed);
+            throw;
+        }
+
+        static bool Round(Shape section) => !section.IsVertex() && section.Faces().SelectMany(f => f.Wires()).Any(w => w.Edges().All(e => e.GeometryKind == GeometryKind.Circle));
+    }
+
+    // Building is whether it got as far as building what it had measured
+    private static Shape SweepThrough(IReadOnlyList<Shape> sections, Wire path, SweepOptions kernel, Vector3D? up, ModelSweepOptions options, SweepMeasure? measure,
+                                      out bool building)
+    {
+        building = false;
+        SweepMeasure Of(IReadOnlyList<Shape> wires) => Failures.Get(Sweeps.Measure(wires, path, kernel), () => "sweep");
+        List<Shape> outlines = [.. sections.Select(s => s.IsVertex() ? s : ((Face)s).OuterWire().ValueOrFailure())];
+        var chains = SweepThroughChecks.HoleChains(sections, path, kernel);
+        measure ??= Of(outlines);
+        // Circles as given stray by their seams' turn, two or more of them
+        bool AsGiven(IEnumerable<Shape> wires) => kernel.TurnCircles == false && wires.Count(w => !w.IsVertex() && w.Edges().All(e => e.GeometryKind == GeometryKind.Circle)) > 1;
+        SweepThroughChecks.Say(measure, options, asGiven: AsGiven(outlines));
+        var holes = chains.Select(c => Of([.. c.Select(w => (Shape)w)])).ToList();
+        for (int h = 0; h < holes.Count; h++)
+            SweepThroughChecks.Say(holes[h], options, $"hole {h + 1}", AsGiven(chains[h].Select(w => (Shape)w)));
+        if (chains.Count == 0)
+        {
+            building = true;
+            return SolidExtensions.SweepMultiCore(outlines, path, kernel, up).Shape;
+        }
+        // Refused here where the holes run into each other or out through the side, before anything is built
+        double apart = SweepThroughChecks.KeepApart(measure, holes, path.IsClosed, kernel.Tolerance);
+        // The section the sweep starts at, whose edges its start is bounded by; -1 for one made where a closed path closes
+        int first = measure.Through is { Spans: [var span, ..] } ? span.First : -1;
+        building = true;
+        return SolidExtensions.WithHoles([.. chains.Prepend([.. outlines.OfType<Shape>().Where(o => o.IsWire()).Select(o => (Wire)o)])
+                                             .Select(c => (SolidExtensions.SweepMultiCore(c.Select(w => (Shape)w), path, kernel, up), first < 0 ? null : (Wire?)c[first]))],
+                                         path, apart, kernel.Tolerance);
     }
 
     // The first corner the report has where either edge meeting it is curved, or null
@@ -1720,16 +1923,27 @@ public static partial class Operations
         // Sections that are something but have no faces or edges (points) would sweep to nothing
         if (faceList.Count == 0 && edgeList.Count == 0)
             throw Failures.NoFaces("sweep", sectionList, "no faces or curves were given");
+        // A point section is the tip of a multi-section sweep of faces, at its start or end (kernel decision 3650); it was
+        // dropped without a word, so a face and a point swept a cylinder where the cone was asked (785.4 for 261.8)
+        bool tips = sectionList.Any(s => s.IsVertex());
+        if (tips && (!multisection || edgeList.Count > 0 || sectionList.Skip(1).SkipLast(1).Any(s => s.IsVertex())))
+            throw new LayerArgumentException("A point section can only be the first or last section of a multi-section sweep of "
+                                             + "faces (Multisection = true): it is the sweep's tip.", nameof(sections));
 
         // Measured first, refused where it would be wrong (kernel decisions 3383 to 3385): what each section sweeps out
         // lies within the outer wires' and the curves' reach
         Vector3D? up = options.Frame is ModelSweepFrame.UpFrame u ? u.Direction : null;
         List<Shape> measured = [.. faceList.Select(f => (Shape)f.OuterWire().ValueOrFailure()), .. edgeList.Select(e => (Shape)WireExtensions.MakeWire([e]))];
         double reach = 0;
-        var report = Failures.Doing(() => "sweep", () => SweepChecks.Measured(measured, pathWire, options, SweepChecks.KernelOptions(options, true), out reach));
+        SweepMeasure? measure = null;
+        var report = Failures.Doing(() => "sweep", () => SweepChecks.Measured(measured, pathWire, options, SweepChecks.KernelOptions(options, true), out reach, out measure));
         // Fitted as closely for their size as sections of size 1 are (review 1, M1), or saying not
-        var kernel = SweepChecks.Fitted(SweepChecks.KernelOptions(options, true), reach,
-            SweepChecks.Exact(pathWire, [.. faceList.SelectMany(f => f.Edges()), .. edgeList], options));
+        var (part, extent) = ToleranceSizes.Of([.. measured, pathWire]);
+        var (kernel, applied) = SweepChecks.Fitted(SweepChecks.KernelOptions(options, true), reach, part, extent,
+            SweepChecks.Exact(pathWire, [.. faceList.SelectMany(f => f.Edges()), .. edgeList], options), options.Tolerance);
+        report = report with { AppliedTolerance = applied };
+        // A section drawn off square to the path's start sweeps less than itself, which nothing said (decision 3675)
+        SweepChecks.Tilts(report, options, measured.Count, multisection ? default : QuietChecks.StartSquare(faceList, pathWire, options));
 
         // Sweep to create solids
         var newSolids = new List<Shape>();
@@ -1737,9 +1951,10 @@ public static partial class Operations
         {
             try
             {
-                if (multisection)
-                    newSolids.Add(Failures.Doing(() => "multi-section sweep",
-                        () => (Solid)SolidExtensions.SweepMultiCore(faceList.Select(f => f.OuterWire().ValueOrFailure()), pathWire, kernel, up)));
+                if (multisection && (faceList.Count > 1 || tips))
+                    newSolids.Add(Failures.Doing(() => "multi-section sweep", () => SweepThrough(
+                        tips ? [.. sectionList.SelectMany(s => s.IsVertex() ? [s] : s.Faces().Select(f => (Shape)f))] : [.. faceList],
+                        pathWire, kernel, up, options, tips || edgeList.Count > 0 ? null : measure)));
                 else
                     newSolids.AddRange(faceList.Select(face => SolidExtensions.SweepCore(face.OuterWire().ValueOrFailure(), face.InnerWires(), pathWire, kernel, up, face)));
             }
@@ -1760,8 +1975,7 @@ public static partial class Operations
 
         if (clean)
         {
-            newSolids = [.. newSolids.Select(s => s.Clean())];
-            newShells = [.. newShells.Select(s => s.Clean())];
+            newSolids = [.. newSolids.Select(ShapeBuilders.CleanKeepingValid)];
         }
 
         // Everything a sweep makes is its own, whatever its record says: the sections are consumed

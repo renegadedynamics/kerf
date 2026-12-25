@@ -27,7 +27,7 @@ public enum Severity
 }
 
 /// <summary>
-/// A diagnostic's code: a stable string for programs to test (<c>"boolean.self-interference"</c>), lower case, in
+/// A diagnostic's code: a stable string for programs to test (<c>"boolean.self-interfering-shape"</c>), lower case, in
 /// dot-separated words of letters, digits and hyphens. Codes are strings rather than an enum so that each area adds its
 /// own (decision 1349, question 61); docs/api/diagnostics.md lists them.
 /// </summary>
@@ -178,7 +178,7 @@ public sealed record Diagnostic
     /// <summary>
     /// How many times it was met: 1, or, where a step of Kerf.Modeling met the same warning more than once (the same
     /// severity, code, words, ids and values, as a Boolean's attempts each say theirs), how many, the warning given once
-    /// and naming every sub-shape any of them named, in the order first named (unit ERR, the owner's ruling on review 1).
+    /// and naming every sub-shape any of them named, in the order first named.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">Below 1.</exception>
     public int Count
@@ -390,7 +390,7 @@ public sealed record Diagnostic
     /// <summary>Whether this is an error.</summary>
     public bool IsError => Severity == Severity.Error;
 
-    /// <summary>The diagnostic as a compiler would print it: <c>error boolean.self-interference: …</c>, <c>warning …</c> or <c>info …</c>.</summary>
+    /// <summary>The diagnostic as a compiler would print it: <c>error boolean.self-interfering-shape: …</c>, <c>warning …</c> or <c>info …</c>.</summary>
     public override string ToString() => $"{Severity switch { Severity.Error => "error", Severity.Warning => "warning", Severity.Info => "info", _ => throw new System.Diagnostics.UnreachableException() }} {Code}: {Message}{(Count > 1 ? $" ({Count} times)" : "")}";
 
     /// <summary>The diagnostic of a default <see cref="Result{T}"/>, which was never given a value or an error.</summary>

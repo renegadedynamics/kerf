@@ -43,7 +43,7 @@ public class OffsetCheckTests
 
         Assert.True(offset.IsSuccess, offset.ToString());
         Assert.Equal(107.7566, offset.Value.Shape.IntegrateVolume(Measured).Value, 0.001);
-        var warning = Assert.Single(offset.Diagnostics);
+        var warning = Assert.Single(offset.Diagnostics, d => d.Severity != Severity.Info);
         Assert.Equal(OffsetDiagnostics.JoinChanged, warning.Code);
     }
 
@@ -65,7 +65,7 @@ public class OffsetCheckTests
         foreach (var made in new[] { cone.Hollow(cone.Faces().Where(GeometryKind.Plane), thickness),
                                      cone.Offset3D(cone.Faces().Where(GeometryKind.Plane), thickness) })
             Assert.Equal(volume, made.AsShape().IntegrateVolume(Measured).Value, 0.001);
-        Assert.All(step.Raised, w => Assert.Contains("mitred joins", w.Message));
+        Assert.All(step.Raised.Where(w => w.Severity != Severity.Info), w => Assert.Contains("mitred joins", w.Message));
     }
 
     // The inverted cone (its reference radius at its apex) inwards with either join: before, a shape of no volume, or one of
@@ -119,7 +119,7 @@ public class OffsetCheckTests
 
             Assert.Equal(volume, offset.AsShape().IntegrateVolume(Measured).Value, 0.01);
             Assert.Equal(volume - 100 * Math.PI, cone.Hollow([], distance).AsShape().IntegrateVolume(Measured).Value, 0.01);
-            Assert.Empty(warnings.Raised.Select(d => d.Message));
+            Assert.Empty(warnings.Raised.Where(d => d.Severity != Severity.Info).Select(d => d.Message));
         }
     }
 }

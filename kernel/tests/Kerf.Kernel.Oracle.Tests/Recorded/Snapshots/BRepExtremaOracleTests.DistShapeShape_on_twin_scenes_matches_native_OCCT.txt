@@ -132,6 +132,40 @@ item	pair 159
 	pair 159: natural surface / natural surface (edge, infinite plane) (deflection 0.001, multi-threaded) solution 1 ParOnFaceS2 U: port 0
 	pair 159: natural surface / natural surface (edge, infinite plane) (deflection 0.001, multi-threaded) solution 1 ParOnFaceS2 V: port 0
 	tape: its body ends after 41 calls past its divergence; the arguments' running check 973FF5A6
+item	pair 231
+	pair 231: cylinder / meshed box (edge, infinite plane) (deflection 1E-07, single-threaded) Perform: port True
+	pair 231: cylinder / meshed box (edge, infinite plane) (deflection 1E-07, single-threaded) IsDone: port True
+	pair 231: cylinder / meshed box (edge, infinite plane) (deflection 1E-07, single-threaded) InnerSolution: port False
+	pair 231: cylinder / meshed box (edge, infinite plane) (deflection 1E-07, single-threaded) NbSolution: port 1
+	pair 231: cylinder / meshed box (edge, infinite plane) (deflection 1E-07, single-threaded) Value: port 0; native 0.43133585919848094
+	an input's Vertex map: port 2
+	an input's Edge map: port 1
+	an input's Face map: port 0
+	an input's Vertex map: port 0
+	an input's Edge map: port 0
+	an input's Face map: port 1
+	pair 231: cylinder / meshed box (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 PointOnShape1.X: port 0
+	pair 231: cylinder / meshed box (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 PointOnShape1.Y: port 5.734312106498663
+	pair 231: cylinder / meshed box (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 PointOnShape1.Z: port 0.43133585919848094; native 0
+	pair 231: cylinder / meshed box (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 PointOnShape2.X: port 0
+	pair 231: cylinder / meshed box (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 PointOnShape2.Y: port 5.734312106498663
+	pair 231: cylinder / meshed box (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 PointOnShape2.Z: port 0.43133585919848094
+	pair 231: cylinder / meshed box (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 SupportTypeShape1: port 1; native 0
+	pair 231: cylinder / meshed box (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 SupportOnShape1 type: port 6; native 7
+	tape: diverges at step 95805, native call TopTools_IndexedMapOfShape.FindIndex(TopoDS_Shape) with other arguments; the arguments' running check 463F4185
+	pair 231: cylinder / meshed box (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 SupportOnShape1 index in shape 1: port 1
+	pair 231: cylinder / meshed box (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 SupportOnShape1 index in shape 2: port 0
+	pair 231: cylinder / meshed box (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 SupportOnShape1 orientation: port 0
+	pair 231: cylinder / meshed box (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 ParOnEdgeS1: port 0.43133585919848094
+	pair 231: cylinder / meshed box (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 SupportTypeShape2: port 2
+	pair 231: cylinder / meshed box (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 SupportOnShape2 type: port 4
+	pair 231: cylinder / meshed box (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 SupportOnShape2 index in shape 1: port 0
+	pair 231: cylinder / meshed box (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 SupportOnShape2 index in shape 2: port 0
+	pair 231: cylinder / meshed box (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 SupportOnShape2 orientation: port 0
+	pair 231: cylinder / meshed box (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 SupportOnShape2 built: port 96 lines, SHA-256 F14685F73C78F135
+	pair 231: cylinder / meshed box (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 ParOnFaceS2 U: port 0.7345667220108032
+	pair 231: cylinder / meshed box (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 ParOnFaceS2 V: port 3.334627516248856
+	tape: its body ends after 12 calls past its divergence; the arguments' running check 9E667FAA
 item	pair 291
 	pair 291: natural surface / revolved cylinder (edge, face) (deflection 1E-07, multi-threaded) Perform: port True; native False
 	pair 291: natural surface / revolved cylinder (edge, face) (deflection 1E-07, multi-threaded) IsDone: port True; native False
@@ -171,7 +205,7 @@ item	pair 332
 	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) IsDone: port True
 	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) InnerSolution: port False
 	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) NbSolution: port 1
-	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) Value: port 40.22302023656081; native 40.345360545569804
+	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) Value: port 39.903477484078074; native 40.345360545569804
 	an input's Vertex map: port 4
 	an input's Edge map: port 4
 	an input's Face map: port 1
@@ -179,26 +213,113 @@ item	pair 332
 	an input's Edge map: port 0
 	an input's Face map: port 1
 	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 PointOnShape1.X: port 0
-	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 PointOnShape1.Y: port 1.3120930735893048; native 0
+	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 PointOnShape1.Y: port 2.414332104983706; native 0
 	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 PointOnShape1.Z: port 16.762595771701353
-	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 PointOnShape2.X: port -18.37204286988496; native -18.911937975556647
-	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 PointOnShape2.Y: port -0.6398252771808632; native -0.9674487707055701
-	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 PointOnShape2.Z: port -18.966235898111417; native -18.862546507828977
+	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 PointOnShape2.X: port -17.64497450970563; native -18.911937975556647
+	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 PointOnShape2.Y: port 2.4143321050506836; native -0.9674487707055701
+	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 PointOnShape2.Z: port -19.02765974392978; native -18.862546507828977
 	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 SupportTypeShape1: port 1; native 0
 	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 SupportOnShape1 type: port 6; native 7
 	tape: diverges at step 140651, native call TopTools_IndexedMapOfShape.FindIndex(TopoDS_Shape) with other arguments; the arguments' running check C5A14885
 	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 SupportOnShape1 index in shape 1: port 4
 	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 SupportOnShape1 index in shape 2: port 0
 	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 SupportOnShape1 orientation: port 1
-	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 ParOnEdgeS1: port 1.3120930735893048
+	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 ParOnEdgeS1: port 2.414332104983706
 	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 SupportTypeShape2: port 2
 	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 SupportOnShape2 type: port 4
 	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 SupportOnShape2 index in shape 1: port 0
 	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 SupportOnShape2 index in shape 2: port 1
 	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 SupportOnShape2 orientation: port 1
-	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 ParOnFaceS2 U: port 3.202665143518029
-	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 ParOnFaceS2 V: port 1.04742451227674
+	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 ParOnFaceS2 U: port 3.2359323434699014
+	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 ParOnFaceS2 V: port 2.2672535568570855
 	tape: its body ends after 11 calls past its divergence; the arguments' running check 66D27E6A
+item	pair 408
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) Perform: port True
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) IsDone: port True
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) InnerSolution: port False
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) NbSolution: port 4; native 3
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) Value: port 4.730480219895229
+	an input's Vertex map: port 2
+	an input's Edge map: port 1
+	an input's Face map: port 1
+	an input's Vertex map: port 8
+	an input's Edge map: port 8
+	an input's Face map: port 1
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 1 PointOnShape1.X: port 10.617223233304367
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 1 PointOnShape1.Y: port 6.317350400212595
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 1 PointOnShape1.Z: port 0.18844541883843546
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 1 PointOnShape2.X: port 10.51227589187756
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 1 PointOnShape2.Y: port 6.936900041292993
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 1 PointOnShape2.Z: port 4.944531708106096
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 1 SupportTypeShape1: port 2
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 1 SupportOnShape1 type: port 4
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 1 SupportOnShape1 index in shape 1: port 1
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 1 SupportOnShape1 index in shape 2: port 0
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 1 SupportOnShape1 orientation: port 1
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 1 ParOnFaceS1 U: port -0.1691202316935153
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 1 ParOnFaceS1 V: port 3.3398939708544657
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 1 SupportTypeShape2: port 0
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 1 SupportOnShape2 type: port 7
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 1 SupportOnShape2 index in shape 1: port 0
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 1 SupportOnShape2 index in shape 2: port 7
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 1 SupportOnShape2 orientation: port 0
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 2 PointOnShape1.X: port 11.168280732442456
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 2 PointOnShape1.Y: port 8.027557535735989
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 2 PointOnShape1.Z: port 0.3350015033374479
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 2 PointOnShape2.X: port 10.51227589187756
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 2 PointOnShape2.Y: port 6.936900041292993
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 2 PointOnShape2.Z: port 4.944531708106096
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 2 SupportTypeShape1: port 2
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 2 SupportOnShape1 type: port 4
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 2 SupportOnShape1 index in shape 1: port 1
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 2 SupportOnShape1 index in shape 2: port 0
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 2 SupportOnShape1 orientation: port 1
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 2 ParOnFaceS1 U: port 0.10124775777369611
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 2 ParOnFaceS1 V: port 3.9210419983235383
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 2 SupportTypeShape2: port 0
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 2 SupportOnShape2 type: port 7
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 2 SupportOnShape2 index in shape 1: port 0
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 2 SupportOnShape2 index in shape 2: port 7
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 2 SupportOnShape2 orientation: port 0
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 3 PointOnShape1.X: port 11.16876912205057; native 10.429515332293956
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 3 PointOnShape1.Y: port 8.027630114898217; native 6.060974760083827
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 3 PointOnShape1.Z: port 0.33508838448270917; native 0.20171988252815448
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 3 PointOnShape2.X: port 10.51227589187756; native 10.250927185048246
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 3 PointOnShape2.Y: port 6.936900041292993; native 6.030058067206678
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 3 PointOnShape2.Z: port 4.944531708106096; native 4.928726709536647
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 3 SupportTypeShape1: port 2
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 3 SupportOnShape1 type: port 4
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 3 SupportOnShape1 index in shape 1: port 1
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 3 SupportOnShape1 index in shape 2: port 0
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 3 SupportOnShape1 orientation: port 1
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 3 ParOnFaceS1 U: port 0.101428968779531; native -0.2338642233275461
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 3 ParOnFaceS1 V: port 3.9210419983235383; native 3.2334949873704866
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 3 SupportTypeShape2: port 0; native 1
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 3 SupportOnShape2 type: port 7; native 6
+	tape: diverges at step 175365, native call TopTools_IndexedMapOfShape.FindIndex(TopoDS_Shape) with other arguments; the arguments' running check 3FC3BD2F
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 3 SupportOnShape2 index in shape 1: port 0
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 3 SupportOnShape2 index in shape 2: port 7
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 3 SupportOnShape2 orientation: port 0
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 4 PointOnShape1.X: port 10.429515332293956
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 4 PointOnShape1.Y: port 6.060974760083827
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 4 PointOnShape1.Z: port 0.20171988252815448
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 4 PointOnShape2.X: port 10.250927185048246
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 4 PointOnShape2.Y: port 6.030058067206678
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 4 PointOnShape2.Z: port 4.928726709536647
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 4 SupportTypeShape1: port 2
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 4 SupportOnShape1 type: port 4
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 4 SupportOnShape1 index in shape 1: port 1
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 4 SupportOnShape1 index in shape 2: port 0
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 4 SupportOnShape1 orientation: port 1
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 4 ParOnFaceS1 U: port -0.2338642233275461
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 4 ParOnFaceS1 V: port 3.2334949873704866
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 4 SupportTypeShape2: port 1
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 4 SupportOnShape2 type: port 6
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 4 SupportOnShape2 index in shape 1: port 0
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 4 SupportOnShape2 index in shape 2: port 6
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 4 SupportOnShape2 orientation: port 1
+	pair 408: B-spline face and edge / holed face (shapes) (deflection 0.05302417945718927, multi-threaded) solution 4 ParOnEdgeS2: port 4.022015143882577
+	tape: its body ends after 25 calls past its divergence; the arguments' running check 6C9AD258
 item	pair 431
 	pair 431: natural surface / natural surface (edge, infinite plane) (deflection 1E-05, multi-threaded) Perform: port True; native False
 	pair 431: natural surface / natural surface (edge, infinite plane) (deflection 1E-05, multi-threaded) IsDone: port True; native False

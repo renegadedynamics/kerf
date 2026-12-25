@@ -253,7 +253,36 @@ public static class Sweeps
                                              IProgress<double>? progress = null, CancellationToken cancellationToken = default) =>
         // Kerf (decision 3010): inside the scope every public boundary opens, so an expected failure on the way is its
         // failure and a fit kept past its tolerance its warning, never a throw
-        InexactFits.Watched(() => SweepWatched(profiles, path, options, progress, cancellationToken));
+        InexactFits.Watched(() => SweepNearOrigin(profiles, path, options, progress, cancellationToken));
+
+    // Kerf (decision 3602): far from the origin, swept near it and moved back, the profiles and the path moved together.
+    // Not with an auxiliary path or a fixed frame, placed by the options, which would have to move too
+    private static Result<ShapeWithHistory<Shape>> SweepNearOrigin(IReadOnlyList<Shape> profiles, Wire path, SweepOptions? options,
+                                                                  IProgress<double>? progress, CancellationToken cancellationToken)
+    {
+        if (profiles is null || profiles.Count == 0 || profiles.Any(static p => p.IsDefault) || path.IsDefault
+            || options is { AuxiliaryPath: not null } or { FixedFrame: not null })
+        {
+            return SweepWatched(profiles!, path, options, progress, cancellationToken);
+        }
+        var builder = new BrepBuilder();
+        var together = new Compound();
+        builder.MakeCompound(ref together);
+        foreach (Shape profile in profiles)
+        {
+            builder.Add(together, profile);
+        }
+        builder.Add(together, path);
+        if (LocalFrame.Shift(together) is not { } shift)
+        {
+            return SweepWatched(profiles, path, options, progress, cancellationToken);
+        }
+        return LocalFrame.Run(together, shift, (_, toLocal) =>
+            SweepWatched([.. profiles.Select(toLocal)], (Wire)toLocal(path), options, progress, cancellationToken),
+            () => SweepWatched(profiles, path, options, progress, cancellationToken),
+            static error => LocalFrame.AccuracyFailure(error, ConstructionDiagnostics.SweepFailed, ConstructionDiagnostics.TransformFailed),
+            (options ?? SweepOptions.Default).CheckResult);
+    }
 
     private static Result<ShapeWithHistory<Shape>> SweepWatched(IReadOnlyList<Shape> profiles, Wire path, SweepOptions? options = null,
                                              IProgress<double>? progress = null, CancellationToken cancellationToken = default)
@@ -470,6 +499,7 @@ public static class Sweeps
         // corner to fill and below which a turn is smoothed by tilting; the approximation's angular tolerance is left as
         // it was, as it governs the swept surfaces' fit too
         pipe.SetTolerance(options.Tolerance);
+        pipe.TurnCircles = options.TurnCircles ?? true;
         if (options.CornerAngle is { } corner)
         {
             pipe.SetTransitionMode(options.Transition, corner.Radians);
@@ -542,21 +572,45 @@ public static class Sweeps
         (SweepFrame.Discrete, ConstructionDiagnostics.SweptWithDiscrete, "discrete"),
     ];
 
+    // How far past the tolerance asked (or the surface's error, or the least a shape stores) a swept face's stored tolerance
+    // may be before that is said: the rounding of a tolerance stored, not a margin (decision 3603)
+    private const double GrownShare = 1.01;
+
     private static Result<ShapeWithHistory<Shape>> SweepInFrame(IReadOnlyList<Shape> profiles, Wire spine, SweepOptions options,
                                                      IProgress<double>? progress, CancellationToken cancellationToken)
     {
+        Result<ShapeWithHistory<Shape>> made = SweepPaired(profiles, spine, options, progress, cancellationToken, out bool turned);
+        if (made.IsSuccess || !turned || options.TurnCircles is not null)
+        {
+            return made;
+        }
+
+        // Kerf (decision 3660): turned circles can fail where the same circles as given sweep
+        Result<ShapeWithHistory<Shape>> given = SweepPaired(profiles, spine, options with { TurnCircles = false }, null, cancellationToken, out _);
+        return given.IsSuccess ? given : made;
+    }
+
+    private static Result<ShapeWithHistory<Shape>> SweepPaired(IReadOnlyList<Shape> profiles, Wire spine, SweepOptions options,
+                                                     IProgress<double>? progress, CancellationToken cancellationToken, out bool turned)
+    {
+        turned = false;
         KernelArgumentNullException.ThrowIfNull(profiles);
         MakerOutcome.NotNull(spine, nameof(spine));
         Shape[] sections = Sections(profiles, nameof(profiles));
         Shape[] inputs = [.. sections, spine];
-        bool closed = sections.All(static s => s.Type == ShapeKind.Wire && Tool.IsClosed(s));
+        // Kerf (decision 3650): a vertex section (a tip) closes the sweep by itself, so closed wires and vertices make a solid;
+        // a sweep to a point was left an open shell of half a cone's volume, a success
+        bool closed = sections.Any(static s => s.Type == ShapeKind.Wire)
+                      && sections.All(static s => s.Type == ShapeKind.Vertex || s.Type == ShapeKind.Wire && Tool.IsClosed(s));
         if (TolerancePastSize(sections, spine) is { } refused)
         {
             return Result<ShapeWithHistory<Shape>>.Failure(refused);
         }
         Action<MakePipeShell> frame = FrameOf(options, TwistRate(spine, options, out _));
         MakePipeShell? built = null;
-        return EngineOperation.Run<Shape>(range =>
+        // Whether the sweep turned its section round a corner (decision 3385), which pinches its inner side there by design
+        bool cornersTransformed = false;
+        Result<ShapeWithHistory<Shape>> result = EngineOperation.Run<Shape>(range =>
         {
             var pipe = new MakePipeShell(spine) { OrientsByCaps = true };
             built = pipe;
@@ -566,7 +620,16 @@ public static class Sweeps
                 pipe.Add(section, options.MoveProfileToPath, options.TurnProfileNormalToPath);
             }
             SetCorners(pipe, options);
-            pipe.Build(range);
+            try
+            {
+                pipe.Build(range);
+            }
+            catch (Kerf.Engine.Construction.Filling.Sweep.CornerNearAxisException near)
+            {
+                // Kerf (decision 3684): a corner too near the axis to sweep, said as the sweep's failure
+                return new EngineOutcome(false, static () => default, Failure: Diagnostic.Error(ConstructionDiagnostics.SweepFailed, near.Message));
+            }
+
             if (pipe.IsDone && options.MakeSolid && closed && !pipe.MakeSolid())
             {
                 return new EngineOutcome(false, static () => default,
@@ -587,16 +650,26 @@ public static class Sweeps
             // asked (and than the least tolerance a shape stores, Precision.Confusion), the surface's own error and the inputs'
             // is said, as a fit kept past its tolerance is
             double grown = LargestTolerance(pipe.Shape());
-            double floor = 10 * Math.Max(options.Tolerance, global::Kerf.Engine.Foundation.Precision.Confusion());
-            double allowed = Math.Max(floor, Math.Max(pipe.ErrorOnSurface(), inputs.Max(LargestTolerance)));
+            double least = Math.Max(options.Tolerance, global::Kerf.Engine.Foundation.Precision.Confusion());
+            double allowed = Math.Max(10 * least, Math.Max(pipe.ErrorOnSurface(), inputs.Max(LargestTolerance)));
+            // Kerf (decision 3603): and a face's, past the tolerance asked at all, as the option promises: 1e8 from the origin
+            // a sweep asked for 1e-7 stored 4.8e-7 on its faces, its surface's own error within 1e-7, and said nothing. Faces
+            // only: an edge's or a vertex's tolerance a little past the face's is SameParameter's ordinary margin
+            double faces = Tool.MaxTolerance(pipe.Shape(), ShapeKind.Face);
+            double facesAllowed = GrownShare * Math.Max(least, Math.Max(pipe.ErrorOnSurface(), inputs.Max(LargestTolerance)));
             if (grown > allowed)
             {
                 InexactFits.Report(grown, options.Tolerance, "the sweep's edges and faces, whose stored tolerances grew (the corners' fillings grow them)");
+            }
+            else if (faces > facesAllowed)
+            {
+                InexactFits.Report(faces, options.Tolerance, "the sweep's faces, whose stored tolerances grew past it (far from the origin the coordinates' rounding grows them)");
             }
             // A sweep through several sections is measured against each, as nothing in OCCT's algorithm makes sure it passes
             // through them (decision 2917); a single section is where the sweep starts, so it does
             Diagnostic? misses = sections.Length > 1 ? MissedSection(pipe, options.Tolerance) : null;
             Diagnostic? transformed = options.Transition == TransitionMode.Transformed ? TransformedCorners(pipe, options) : null;
+            cornersTransformed = transformed is not null;
             Diagnostic[] warnings = [.. new[] { misses, transformed }.OfType<Diagnostic>()];
             // Checked below, a fold first: a folded sweep can be valid, and the fold is what went wrong (decision 2866)
             EngineOutcome outcome = new(true, pipe.Shape, MakerOutcome.HistoryOf(new PipeHistory(pipe, sections), inputs),
@@ -609,7 +682,14 @@ public static class Sweeps
                    ?? (built is null || built.Location is { LawCount: 1 } one && SweepMeasures.Straight(one)
                        ? null : SweepCrossing.Problem(built, SweepMeasures.ReachOf(built), options.Tolerance, SweepAdvice))
                    ?? Validity.Problem(made, "The sweep's result")
-                   ?? (options.MakeSolid ? EnclosesNothing(made, "The sweep", ConstructionDiagnostics.SweepFolds) : null));
+                   ?? (options.MakeSolid ? EnclosesNothing(made, "The sweep", ConstructionDiagnostics.SweepFolds) : null)
+                   // Kerf (decisions 3647, 3648): a pinch across a sample with no normal, then a side through a cap,
+                   // last so the checks above keep their reason; not where corners were transformed, whose inner side
+                   // pinches at the corner by design and is warned of (SweepTransformedCorner, decision 3385)
+                   ?? (cornersTransformed ? null : SurfaceFolds.PinchProblem(made, ConstructionDiagnostics.SweepFolds, "sweep", SweepAdvice))
+                   ?? (cornersTransformed ? null : SurfaceFolds.CapProblem(made, ConstructionDiagnostics.SweepFolds, "sweep", SweepAdvice)));
+        turned = built is { CirclesTurned: true };
+        return result;
     }
 
     /// <summary>
@@ -693,6 +773,13 @@ public static class Sweeps
         if (section < 0 || largest <= tolerance)
         {
             return null;
+        }
+        if (!double.IsFinite(largest))
+        {
+            // A sample no face's distance was found for (or NaN): unmeasured, said so, never a figure (lane FIN, decision 3485)
+            return Diagnostic.Warning(ConstructionDiagnostics.SweepMissesSection, FormattableString.Invariant(
+                    $"The sweep couldn't be measured against section {section + 1} of {placed.Count}: a point of it has no distance found from the sweep, so the sweep may not pass through it."))
+                .WithValue("tolerance", tolerance).WithValue("section", section + 1);
         }
         return Diagnostic.Warning(ConstructionDiagnostics.SweepMissesSection, FormattableString.Invariant(
                 $"The sweep passes up to {largest:G3} from section {section + 1} of {placed.Count}, further than its tolerance of {tolerance:G3}, so it doesn't pass through that section."))
@@ -844,7 +931,10 @@ public static class Sweeps
                    ?? Validity.Problem(made, "The loft's result")
                    ?? (options.MakeSolid ? EnclosesNothing(made, "The loft", ConstructionDiagnostics.LoftFolds, exactFirst: true) : null)
                    // last, so that a loft refused above keeps the reason given there (decision 2989)
-                   ?? SurfaceFolds.MirroredProblem(made, matched, ConstructionDiagnostics.LoftFolds, "loft", LoftAdvice));
+                   ?? SurfaceFolds.MirroredProblem(made, matched, ConstructionDiagnostics.LoftFolds, "loft", LoftAdvice)
+                   // Kerf (decision 3647): a pinch across a sample with no normal, last for the same reason
+                   ?? SurfaceFolds.PinchProblem(made, ConstructionDiagnostics.LoftFolds, "loft", LoftAdvice)
+                   ?? SurfaceFolds.CapProblem(made, ConstructionDiagnostics.LoftFolds, "loft", LoftAdvice));
     }
 
     // The loft's surface against its sections' edges, in knots (decision 3082): the warning if the surface has as many as

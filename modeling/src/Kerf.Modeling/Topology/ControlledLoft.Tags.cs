@@ -31,13 +31,7 @@ internal static partial class ControlledLoft
                     continue;
                 points[s] = TaggedPointOn(objects, s, tag, sections[s - first].Given);
                 loops[s] = LoopOf(sections[s - first], holes[s - first], points[s]!.Value, pairing);
-                // On its section, within a millionth of the section's size, or said with its tag (review 1)
-                var loop = loops[s] < 0 ? sections[s - first] : holes[s - first][loops[s]];
-                var off = loop.Project(points[s]!.Value, pairing).Distance;
-                if (off > 1e-6 * Math.Max(1, sections[s - first].Size))
-                    throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.LoftPointOffSection, string.Create(CultureInfo.InvariantCulture,
-                        $"The tag \"{tag}\"'s point on section {s + 1} is {off:G3} mm off the section, so it can't be joined to the next."))
-                        .WithIds(tag).WithValue("section", s).WithValue("distance", off).WithShapes(sections[s - first].Given)]);
+                OnItsLoop(tag, s, points[s]!.Value, loops[s] < 0 ? sections[s - first] : holes[s - first][loops[s]], sections[s - first], pairing);
             }
             for (int s = 0; s < (closed ? count : count - 1); s++)
             {
@@ -52,6 +46,27 @@ internal static partial class ControlledLoft
             }
         }
         return made;
+    }
+
+    /// <summary>
+    /// A tag's point on the one section of a loft to a point (decision 3666): an edge of the solid runs from it to the
+    /// point. There is no next section to join it to, so no connector says it.
+    /// </summary>
+    private static Point3D TagPointOn(IReadOnlyList<IShape>? objects, int s, string tag, Section section, LoftPairing pairing)
+    {
+        var point = TaggedPointOn(objects, s, tag, section.Given);
+        OnItsLoop(tag, s, point, section, section, pairing);
+        return point;
+    }
+
+    // On its section, within a millionth of the section's size, or said with its tag (review 1)
+    private static void OnItsLoop(string tag, int s, Point3D point, Section loop, Section section, LoftPairing pairing)
+    {
+        var off = loop.Project(point, pairing).Distance;
+        if (off > 1e-6 * Math.Max(1, section.Size))
+            throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.LoftPointOffSection, string.Create(CultureInfo.InvariantCulture,
+                $"The tag \"{tag}\"'s point on section {s + 1} is {off:G3} mm off the section, so it can't be joined to the next."))
+                .WithIds(tag).WithValue("section", s).WithValue("distance", off).WithShapes(section.Given)]);
     }
 
     /// <summary>The one point of section <paramref name="s"/> carrying <paramref name="tag"/>, or the failure saying why not.</summary>

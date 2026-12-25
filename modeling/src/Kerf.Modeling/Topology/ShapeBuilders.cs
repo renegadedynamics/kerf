@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Construction;
+using Kerf.Healing;
 
 namespace Kerf.Modeling;
 
@@ -238,6 +239,17 @@ internal static class ShapeBuilders
         return Failures.Get(Face.FromSurface(new PlaneSurface(pln), bounds), () => "rectangle");
     }
 
+    /// <summary>
+    /// A square of the plane that reaches at least <paramref name="reach"/> each way from the point of the plane nearest
+    /// <paramref name="middle"/>: a stand-in for the plane beside something round <paramref name="middle"/>. A plane has no
+    /// edges, so where its origin lies in it mustn't matter (decision 3651).
+    /// </summary>
+    internal static Face PlaneFaceAbout(Frame3D plane, Point3D middle, double reach)
+    {
+        var nearest = middle - plane.ZDirection * (middle - plane.Origin).Dot(plane.ZDirection);
+        return RectangleFace(2 * reach, 2 * reach, plane.WithOrigin(nearest));
+    }
+
     // Before D3, the public Shell.Sweep
     /// <summary>A 1D profile swept along a 1D path.</summary>
     internal static Shell SweptShell(Shape profile, Wire path, SweepOptions options)
@@ -247,8 +259,24 @@ internal static class ShapeBuilders
         // Not closed into a solid
         options = options with { MakeSolid = false };
         var built = Failures.GetSwept(Sweeps.Sweep(profileWire, pathWire, options), () => "sweep");
-        var result = (Shell)built.Shape;
-        return result.Clean();
+        return (Shell)CleanKeepingValid(built.Shape);
+    }
+
+    // A sweep's result cleaned, unless cleaning would make it invalid (ACT review 2: a closed path whose closing join turns
+    // below the join tolerance came back unorientable, a solid, or as one face, a shell, once its near-coplanar faces there
+    // were unified); then as swept, saying it wasn't cleaned. Never an invalid shape as made: one that comes from the kernel
+    // invalid is refused (kerf.invalid-result), solid or shell (review 3: the shell's own clean went unchecked)
+    internal static Shape CleanKeepingValid(Shape swept)
+    {
+        var cleaned = swept.Clean();
+        if (cleaned.IsValid)
+            return cleaned;
+        var report = swept.Validate();
+        if (!report.IsValid)
+            throw Failures.Invalid(swept, report, "the sweep");
+        WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.NotCleaned,
+            $"Unable to clean {swept.Describe()}: cleaning it made it invalid, so it is kept as swept, with its extra faces").WithShapes(swept));
+        return swept;
     }
 
     // Before D3, the public Solid.MakeBox

@@ -11,6 +11,30 @@ using Kerf.Modeling;
 
 public class ShellRefereeTests
 {
+    // The review of decision 3728: a cone's shell whose rim is cut square to its wall, not in the opening's plane. Every point
+    // of that rim is nearest the opening's edge, and nearer than the thickness, so it is wrong and stays refused; the right
+    // shell of the same cone passes
+    [Theory]
+    [InlineData(10, 6, 10)]
+    [InlineData(6, 10, 10)]
+    [InlineData(10, 9, 20)]
+    public void A_cones_shell_with_its_rim_cut_square_to_the_wall_is_refused(double bottom, double top, double height)
+    {
+        static Shape Turned(params (double X, double Z)[] profile) =>
+            ((IShape)Revolve([global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([.. profile.Select(q => new Point3D(q.X, 0, q.Z))], closed: true).Value).Value], Axis3D.ZAxis).Value).AsShape();
+        double slope = (top - bottom) / height, length = Math.Sqrt(1 + slope * slope);
+        double nx = -1 / length, nz = slope / length;
+        double Inner(double z) => bottom + nx + slope * (z - nz);
+        var solid = Turned((0, 0), (bottom, 0), (top, height), (0, height));
+        var wrong = Turned((0, 0), (bottom, 0), (top, height), (top + nx, height + nz), (Inner(1), 1), (0, 1));
+        var right = Turned((0, 0), (bottom, 0), (top, height), (Inner(height), height), (Inner(1), 1), (0, 1));
+        foreach (var join in new[] { JoinKind.Arc, JoinKind.Intersection })
+        {
+            Assert.NotNull(ShellReferee.Check(solid, wrong, -1, join, [Top(solid)], 1e-4));
+            Assert.Null(ShellReferee.Check(solid, right, -1, join, [Top(solid)], 1e-4));
+        }
+    }
+
     private static Face Top(Shape shape) => shape.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).MaxBy(f => f.Center().Z);
 
     [Theory]
@@ -94,11 +118,27 @@ public class ShellRefereeTests
         var up = h.NormalAt().Normalized();
         var origin = h.OuterWire().Value.Edges()[0].PositionAt(0);
         var top = part.Faces().Where(f => f.GeometryKind == GeometryKind.Plane && Math.Abs((f.Center() - origin).Dot(up) - 1) < 1e-6).ToList();
-        var shelled = Offset(part, -0.1, new ModelOffsetOptions { Openings = [.. top], Join = JoinKind.Arc });
-        Assert.False(shelled.IsSuccess);
-        Assert.Equal(ModelingDiagnostics.OffsetFailed, shelled.Error!.Code);
-        Assert.Contains("the shell its offset walls and kept faces were glued into is open along", shelled.Error.Message);
-        Assert.Contains(shelled.Diagnostics, d => d.Code == OffsetDiagnostics.ShellOpen && d.TryGetValue("edges", out double edges) && edges > 0);
+        // Held to 1e-4, the default before, and by the offset rule's default (decision 3704): refused either way, by
+        // the kernel, and on the copy scaled by 2^6 too (decision 3554). At 1e-4 two of its section edges cross and
+        // then run together for half their length; the crossing makes its vertex (kernel decision 3553: the rule's
+        // first form dropped it with the rest, and the walls closed a solid that wasn't valid), and the offset isn't
+        // built, as before the rule (the kernel's SharedStretchHollowTests says what stops it). At the rule's 1e-6 the
+        // walls close a solid that isn't valid, and the validity check says so
+        var held = Offset(part, -0.1, new ModelOffsetOptions { Openings = [.. top], Join = JoinKind.Arc, Tolerance = 1e-4 });
+        Assert.False(held.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.OffsetFailed, held.Error!.Code);
+        // and says why (kernel decision 3555): one of the offset's faces was left without a boundary
+        var why = Assert.Single(held.Diagnostics, d => d.Code == OffsetDiagnostics.Failed && d.Severity == Severity.Error);
+        Assert.Contains("1 of the offset's faces came out with no boundary", why.Message);
+        Assert.True(why.TryGetValue("faces-without-loops", out double left));
+        Assert.Equal(1, left);
+        Assert.Contains(held.Diagnostics, d => d.Code == OffsetDiagnostics.Scaled && d.Severity == Severity.Info);
+
+        var byRule = Offset(part, -0.1, new ModelOffsetOptions { Openings = [.. top], Join = JoinKind.Arc });
+        Assert.False(byRule.IsSuccess);
+        Assert.Equal(DiagnosticCode.InvalidResult, byRule.Error!.Code);
+        Assert.Contains("isn't valid", byRule.Error.Message);
+        Assert.Contains(byRule.Diagnostics, d => d.Code == OffsetDiagnostics.Scaled && d.Severity == Severity.Info);
     }
 
     [Fact]

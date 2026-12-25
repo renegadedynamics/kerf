@@ -92,7 +92,7 @@ public static partial class WireExtensions
         {
             var range = curve.Range;
             double param = position <= 0 ? range.Minimum : position >= 1 ? range.Maximum : double.NaN;
-            if (double.IsNaN(param) && curve.ParameterAtLength(position * curve.Length, range.Minimum).TryKeep(out var found))
+            if (double.IsNaN(param) && curve.ParameterAtLength(position * Failures.Measured(() => curve.Length), range.Minimum).TryKeep(out var found))
                 param = found;
             if (double.IsFinite(param) && (curve.Evaluate(param) - target).Magnitude <= Constants.Tolerance)
                 return param;
@@ -172,7 +172,8 @@ public static partial class WireExtensions
             double distance = mode == PositionMode.Parameter ? position * self.Length : position;
 
             var edges = self.Edges();
-            var lengths = edges.Select(e => e.Length).ToList();
+            // A degenerate edge's length is 0, though it may measure a last digit off it (decision 3729)
+            var lengths = edges.Select(e => e.IsDegenerate ? 0.0 : e.Length).ToList();
             var cumulative = new List<double>();
             double total = 0.0;
             foreach (var l in lengths)
@@ -199,7 +200,7 @@ public static partial class WireExtensions
                 local = distance - (index > 0 ? cumulative[index - 1] : 0.0);
             }
             var target = edges[index];
-            var fraction = target.Length == 0 ? 0.0 : local / target.Length;
+            var fraction = lengths[index] == 0 ? 0.0 : local / lengths[index];
             // The fraction is measured the way the edge is traversed, which ParamAt honours for a reversed edge
             var param = target.ParameterAt(fraction);
             return (target.AsCurve(), param, target.IsForward);
@@ -224,19 +225,12 @@ public static partial class WireExtensions
             {
                 if (self.IsEmpty)
                     throw new InvalidOperationException("Can't chamfer empty wire");
+                var given = vertices.Where(v => !v.IsEmpty).ToList();
+                var corners = Chamfers2D.Found(self, given, edge);
+                // Smooth seams alone
+                if (corners.Count == 0 && given.Count > 0)
+                    return (Wire)self.MadeBy(new ModelHistory([self]));
                 var unchamfered = TopoUtil.MakeFaceFromWires(self, checkResult: false);
-                var graph = ShapeGraph.Of(unchamfered);
-                var corners = new List<(Vertex, Edge, Edge)>();
-                foreach (var v in vertices)
-                {
-                    if (v.IsEmpty)
-                        continue;
-                    var list = graph.Ancestors(v, ShapeKind.Edge);
-                    var pair = ((Edge)list.First(), (Edge)list.Last());
-                    var (edge1, edge2) = ShapeBuilders.ChamferEdgesInOrder(edge, pair);
-                    if (!edge1.IsEmpty && !edge2.IsEmpty)
-                        corners.Add((v, edge1, edge2));
-                }
                 var built = Chamfers2D.Corners(unchamfered, corners, distance, secondDistance, angle);
                 var chamfered = built.Shape;
                 // The chamfered face shares the wire's other edges, which ShapeFix leaves untouched (it edits in a working
@@ -307,7 +301,10 @@ public static partial class WireExtensions
             return made;
         }
 
-        /// <summary>A new wire of the section between two positions (normalised parameters or points on the wire).</summary>
+        /// <summary>
+        /// A new wire of the section between two positions: shares of the wire's length from its start, 0 to 1 (as
+        /// <c>PositionAt</c> takes, not its curves' own parameters), or points on the wire.
+        /// </summary>
         public Wire Trim(CurvePosition start, CurvePosition end)
         {
             var startU = start.ToParam(self);
@@ -349,14 +346,16 @@ public static partial class WireExtensions
 
         /// <summary>
         /// Whether two wires have the same geometry, comparing their edges in order: two wires made independently along the
-        /// same curves are equal.
+        /// same curves are equal. A null <paramref name="tolerance"/>, the default, is the query rule's for both wires
+        /// (<see cref="ModelingTolerances.Query"/>, decision 3706: 1e-6 under 1 m).
         /// </summary>
-        public bool IsGeometricallyEqual(Wire other, double tolerance = 1e-6, int interpolationPointCount = 5)
+        public bool IsGeometricallyEqual(Wire other, double? tolerance = null, int interpolationPointCount = 5)
         {
             var edges1 = self.OrderEdges();
             var edges2 = other.OrderEdges();
+            double reach = tolerance ?? ToleranceSizes.Query((Shape)self, (Shape)other);
             return edges1.Count == edges2.Count
-                   && edges1.Zip(edges2).All(p => p.First.IsGeometricallyEqual(p.Second, tolerance, interpolationPointCount));
+                   && edges1.Zip(edges2).All(p => p.First.IsGeometricallyEqual(p.Second, reach, interpolationPointCount));
         }
 
         /// <summary>

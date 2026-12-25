@@ -11,6 +11,8 @@ using Kerf.Engine.Healing.Custom;
 using Kerf.Engine.Healing.Fixes;
 using Kerf.Engine.Healing.Upgrade;
 using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Brep;
+using Kerf.Engine.Topology.Tools;
 using Kerf.Topology;
 using Kerf.Engine;
 
@@ -285,6 +287,101 @@ public static class HealingOperations
         }
 
         /// <summary>
+        /// The shape with the tolerances of some of its vertices, edges and faces raised: each part's to the value given where
+        /// that is more than its own, never lowered. An edge's vertices are raised to at least the edge's value, and a face's
+        /// edges and vertices to at least the face's, so a vertex's tolerance stays at least its edges' and an edge's at
+        /// least its faces'. The shape isn't changed: the result shares every sub-shape that didn't change, and its history
+        /// maps each one that did (and each face and solid above it, rebuilt to hold it) to what stands for it now.
+        /// </summary>
+        /// <remarks>
+        /// For a caller that has measured how far a part's geometry lies from where its tolerance says (an edge's curve off its
+        /// faces) and states it honestly. A larger tolerance is a larger fuzz: Booleans and checks then treat anything within it
+        /// of the part as touching it.
+        /// </remarks>
+        /// <param name="raises">The parts (vertices, edges or faces of the shape) and the tolerance each is to have at least.
+        /// A part given twice is raised to the larger value.</param>
+        /// <returns>The shape raised; the shape itself (with an empty history) where nothing needed raising.</returns>
+        /// <exception cref="ArgumentException">The shape or a part is null, a part isn't a vertex, edge or face, or isn't
+        /// the shape's own.</exception>
+        /// <exception cref="ArgumentNullException"><paramref name="raises"/> is null.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">A tolerance isn't finite and more than zero.</exception>
+        public Result<ShapeWithHistory<Shape>> RaiseTolerances(IEnumerable<(Shape Part, double Tolerance)> raises)
+        {
+            Shape input = NotNull(shape.AsShape());
+            KernelArgumentNullException.ThrowIfNull(raises);
+            var own = new IndexedSet<Shape>(ShapeHasher.Instance);
+            foreach (ShapeKind kind in (ReadOnlySpan<ShapeKind>)[ShapeKind.Vertex, ShapeKind.Edge, ShapeKind.Face])
+            {
+                Exploration.MapShapes(input, kind, own);
+            }
+
+            List<(Shape Part, double Tolerance)> list = [.. raises];
+            foreach ((Shape part, double tolerance) in list)
+            {
+                if (part.IsDefault)
+                {
+                    throw new KernelArgumentException("A part to raise is null.", nameof(raises));
+                }
+
+                if (part.Type is not (ShapeKind.Vertex or ShapeKind.Edge or ShapeKind.Face))
+                {
+                    throw new KernelArgumentException($"A part to raise is a {part.Type}: only vertices, edges and faces have tolerances.", nameof(raises));
+                }
+
+                if (!own.Contains(part))
+                {
+                    throw new KernelArgumentException($"A {part.Type} to raise isn't the shape's own.", nameof(raises));
+                }
+
+                if (!double.IsFinite(tolerance) || tolerance <= 0)
+                {
+                    throw new KernelArgumentOutOfRangeException(nameof(raises), tolerance, "A tolerance to raise to isn't finite and more than zero.");
+                }
+            }
+
+            return EngineOperation.Run<Shape>(_ =>
+            {
+                // On the input itself in a working overlay (decision 583's successor, unit 10H3): the first write into a
+                // frozen vertex, edge or face makes its working copy, never touching the caller's; Finish builds the result
+                // from the copies that changed, and new faces, shells and solids above them, sharing the rest
+                using WorkingOverlay overlay = WorkingOverlay.Begin(input);
+                var builder = new BrepBuilder();
+                foreach ((Shape part, double tolerance) in list)
+                {
+                    switch (part.Type)
+                    {
+                        case ShapeKind.Vertex:
+                            builder.UpdateVertex(part.As<Vertex>(), tolerance);
+                            break;
+                        case ShapeKind.Edge:
+                            RaiseEdge(builder, part.As<Edge>(), tolerance);
+                            break;
+                        default:
+                            Face face = part.As<Face>();
+                            if (tolerance > Tool.Tolerance(face))
+                            {
+                                builder.UpdateFace(face, tolerance);
+                            }
+
+                            var edges = new IndexedSet<Shape>(ShapeHasher.Instance);
+                            Exploration.MapShapes(face, ShapeKind.Edge, edges);
+                            foreach (Shape edge in edges)
+                            {
+                                RaiseEdge(builder, edge.As<Edge>(), tolerance);
+                            }
+
+                            break;
+                    }
+                }
+
+                Shape result = overlay.Finish(input);
+                History history = overlay.History();
+                result.TShape()!.FreezeGraph();
+                return new EngineOutcome(true, () => result, history);
+            }, Diagnostic.Error(HealingDiagnostics.FixFailed, "The shape's tolerances couldn't be raised."));
+        }
+
+        /// <summary>
         /// The free boundaries of a shell or of faces: the wires of edges that only one face has, connected where they
         /// share a vertex, or (with a <paramref name="tolerance"/> more than zero) the boundaries sewing the faces
         /// within it would leave (OCCT's <c>ShapeAnalysis_FreeBounds</c>). Closed wires first, then open ones.
@@ -319,7 +416,10 @@ public static class HealingOperations
             return EngineOperation.Run<Shape>(range =>
             {
                 var fixer = new FaceFixer(input);
-                fixer.FixOrientation();
+                if (!fixer.HasSeamOpenAtPole())
+                {
+                    fixer.FixOrientation();
+                }
                 fixer.Perform(range);
                 return new EngineOutcome(true, () => fixer.Result(), fixer.Context()?.History());
             }, Diagnostic.Error(HealingDiagnostics.FixFailed, "The face couldn't be fixed."), checkedAs: checkResult ? "The fixed face" : null);
@@ -495,6 +595,18 @@ public static class HealingOperations
         }
 
         return (new DiagnosticCode(code.ToString()), message.Append('.').ToString());
+    }
+
+    // An edge raised to at least the tolerance, and its vertices with it (a vertex's tolerance is at least its edges')
+    private static void RaiseEdge(BrepBuilder builder, in Edge edge, double tolerance)
+    {
+        builder.UpdateEdge(edge, tolerance);
+        var vertices = new IndexedSet<Shape>(ShapeHasher.Instance);
+        Exploration.MapShapes(edge, ShapeKind.Vertex, vertices);
+        foreach (Shape vertex in vertices)
+        {
+            builder.UpdateVertex(vertex.As<Vertex>(), tolerance);
+        }
     }
 
     private static int Mode(bool? mode) => mode switch { null => -1, true => 1, false => 0 };
