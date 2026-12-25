@@ -58,6 +58,8 @@ public static class OffsetDiagnostics
     /// of a convex solid of flat faces that holds a ball of that radius halfway between the two), otherwise as its
     /// <see cref="DiagnosticValue.Bound"/>. Where the solid goes on past them, it carries no size. It is the first error ahead of
     /// a result found wrong or of <see cref="OffsetDiagnostics.Failed"/>; after any other failure the kernel reported, which stays first.
+    /// From <c>OffsetFaces</c>, faces moved either way that then cross or touch a face or a solid they didn't before (decision 3737),
+    /// with how far they can move as its <see cref="DiagnosticValue.Limit"/> where that is proved.
     /// </summary>
     public static DiagnosticCode FacesMeet { get; } = new("offset.faces-meet");
 
@@ -126,6 +128,8 @@ public static class OffsetDiagnostics
     /// A warning that the result of an offset, wall or thickening couldn't be checked for a face's offset left out
     /// (<see cref="OffsetDiagnostics.FaceLeftOut"/>), and why: the distance is too small beside the faces' tolerances, or no point of the input's
     /// faces could be tried: <c>offset.unverified</c>. The result passed every other check; this one says nothing of it.
+    /// From <c>OffsetFaces</c>, whether two faces it names meet, or whether the moved faces passed over the whole of one that is gone, couldn't be decided, or
+    /// two already met (decision 3737).
     /// </summary>
     public static DiagnosticCode Unverified { get; } = new("offset.unverified");
 

@@ -4,10 +4,11 @@ using Kerf.Geometry;
 using Kerf.Measurement;
 using Kerf.Modeling;
 using Ops = Kerf.Modeling.Operations;
+using static Kerf.Modeling.Operations;
 
 /// <summary>
 /// <c>Hollow</c> and an inward or outward <c>Offset</c> of a part opened beside a concave edge, which gave a closed solid with a face
-/// of no thickness over the opening, valid and without a word (kernel decision 75001).
+/// of no thickness over the opening, valid and without a word (kernel decision 3740).
 /// </summary>
 public class OpenedShellTests
 {
@@ -367,5 +368,22 @@ public class OpenedShellTests
         Part part = Rounded(new Box(40, 30, 20), 4, p => Near(p.Z, 10)) - Placement.Translation(0, -1.75, 6.5) * new Box(42, 2.5, 9);
         Face side = Flat(part, p => Near(p.Y, 15 * way));
         Assert.False(Ops.Hollow(part, -6.5, new ModelOffsetOptions { Openings = [side] }).IsSuccess);
+    }
+
+    // The way round the changelog gives, as printed there
+    [Fact]
+    public void The_changelogs_way_round_a_rounded_top_is_exact()
+    {
+        const double wall = 2;
+        Part box = new Box(40, 30, 20), cylinder = new Cylinder(20, 20);
+        foreach (Part sharp in new[] { box, cylinder })
+        {
+            Part part = Fillet(sharp, sharp.Edges().Where(e => Math.Abs(e.PositionAt(0).Z - 10) < 1e-6 && Math.Abs(e.PositionAt(0.5).Z - 10) < 1e-6), 3).Value;
+            Face top = part.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).MaxBy(f => f.Center().Z)!;
+            Part shell = part - Offset(part, -wall).Value - Extrude(top, -wall).Value;
+            Assert.True(shell.IsValid);
+            Assert.Equal(part.Volume - Offset(part, -wall).Value.Volume - top.Area * wall, shell.Volume, 1e-6 * part.Volume);
+            Assert.True(shell.Faces().Min(f => f.DistanceTo(top.Center())) > 1);
+        }
     }
 }

@@ -170,7 +170,7 @@ internal static class OffsetPlugs
         {
             return null;
         }
-        // Held to what any wall is (decisions 75001 and 75002): no lid to take off an opening, and nothing left on one
+        // Held to what any wall is (decisions 3740 and 3741): no lid to take off an opening, and nothing left on one
         // where no wall reaches, as where the mitred offset beside a hollow edge comes out wrong
         var made = new EngineOutcome(true, () => result, Recorded(input, openings, images, plugs, joined, cut.History, result, wall).ToEngine());
         return OffsetLids.Open(made, input, openings, -wall, options.Join, "") is { IsDone: true } asItIs && ReferenceEquals(asItIs.History, made.History) && OffsetLids.Clear(result, input, openings, -wall, options.Join)

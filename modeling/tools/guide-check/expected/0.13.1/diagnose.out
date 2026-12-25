@@ -1,0 +1,9 @@
+1 degrees of freedom 1, fully constrained False
+   free left: left.start.y
+   free right: right.end.y
+   free top: top.start.y, top.end.y
+2 with the height: degrees of freedom 0, fully constrained True
+3 redundant: success True; sketching.redundant: 'width' is redundant: it follows from 'c1', 'c2', 'c3', 'c4', 'topLength', 'v1' and 'v2'. The sketch is solved; remove 'width' or make it a driven dimension.
+4 drag top.start towards (45, 25): at (40.000, 25.000), degrees of freedom 1
+5 without diagnostics: degrees of freedom -1, same point True
+exit 0
