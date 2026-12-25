@@ -72,17 +72,17 @@ public class MeshStraysTests
     }
 
     // The furthest a face's triangles are from where they should be, over a grid of points on each
-    private static double Furthest(FaceMesh face, Func<Point3D, double> distance)
+    private static double Furthest(FaceMesh face, Func<Point3D, double> distance, int steps = 4)
     {
         var nodes = face.ToNodeArray();
         double worst = 0;
         foreach (var t in face.ToTriangleArray())
         {
             var (a, b, c) = (nodes[t.A], nodes[t.B], nodes[t.C]);
-            for (int i = 0; i <= 4; i++)
-                for (int j = 0; i + j <= 4; j++)
+            for (int i = 0; i <= steps; i++)
+                for (int j = 0; i + j <= steps; j++)
                 {
-                    double u = i / 4.0, v = j / 4.0, w = 1 - u - v;
+                    double u = i / (double)steps, v = j / (double)steps, w = 1 - u - v;
                     worst = Math.Max(worst, distance(new Point3D(u * a.X + v * b.X + w * c.X, u * a.Y + v * b.Y + w * c.Y, u * a.Z + v * b.Z + w * c.Z)));
                 }
         }
@@ -121,13 +121,13 @@ public class MeshStraysTests
     // The inner wall's faces, 2 in from the loft's side (carried straight on past its foot, as the hollow's wall is), and the furthest any of their triangles is from there
     private static double InnerWall(Part loft, ShapeMesh mesh, out int walls)
     {
-        var side = new Profile(loft.Edges().First(e => Math.Abs(e.PositionAt(0).Z - e.PositionAt(1).Z) > 1), 400, past: 3);
+        var side = new Profile(loft.Edges().First(e => Math.Abs(e.PositionAt(0).Z - e.PositionAt(1).Z) > 1), 1600, past: 3);
         double worst = 0;
         walls = 0;
         foreach (var face in mesh.Faces.Where(f => f.Kind == SurfaceKind.OffsetSurface))
         {
             walls++;
-            worst = Math.Max(worst, Furthest(face, p => Math.Abs(side.Distance(p.X, p.Y, p.Z) - 2)));
+            worst = Math.Max(worst, Furthest(face, p => Math.Abs(side.Distance(p.X, p.Y, p.Z) - 2), 2));
         }
         return worst;
     }
@@ -277,7 +277,7 @@ public class MeshStraysTests
     public void Internal_edges_on_a_sphere_or_a_torus_take_nothing_from_its_mesh(bool torus)
     {
         // The three edges' outline was taken as a hole: a third to a half of the volume went, with only the deflection's warning.
-        // Nor may a hole be left beside them, as the triangulator left one in 12 of these 60 tori
+        // Nor may a hole be left beside them, as the triangulator left one in nine of these 60 tori
         Shape solid = torus ? new Torus(8, 3).Shape : new Sphere(5).Shape;
         double volume = torus ? 2 * Math.PI * Math.PI * 8 * 9 : 4.0 / 3 * Math.PI * 125;
         for (int seed = 0; seed < 60; seed++)

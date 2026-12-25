@@ -217,7 +217,9 @@ succeeds with these warnings:
   and an extrusion or a revolution of a line or of such a curve (the patch under each box cut down to it); and on any
   other surface, an offset among them, sampled at the triangle's corners and middle and doubled, a bound that isn't
   proven, which the warning says. Spheres and tori are also measured as they're meshed and refined until they keep to
-  it. A face whose bound is past its deflection is left as it is, and the warning names it: `Shapes` holds the faces, the
+  it. A face measured past the deflection asked is made again to it where its edges' tolerances had raised its own, and
+  its triangles that still stray are split until they don't, to four times as many at most (decisions 84401 and 84402).
+  What is left is named by the warning: `Shapes` holds the faces, the
   message gives how many, their indices in `ShapeMesh.Faces` (the first ten), the furthest one's bound in model units and
   as a share of its deflection (at a relative deflection, the one relative mode works out for that face) and the furthest
   point measured; the values `largest` (the bound), `measured` and `tolerance` carry them. A point's distance is said as
@@ -225,9 +227,10 @@ succeeds with these warnings:
   the poles; as its distance from its foot where it couldn't be; and a point Newton's method found no foot for only as
   "at most". A face is said to be further only where a point is proven past its deflection; otherwise it "may be". The
   value `proven` says which without the words: 1 where a point is proven past the deflection (the mesh is off), 0 where
-  only the bound couldn't confirm it within (it may be). A B-spline extrusion meshed at 0.001 is 0.0107 from its
-  surface, a spline revolved at 0.01 1.037 times its deflection, a duct loft at 0.01 1.027 times; none was said before. The mesh is the same with
-  or without it.
+  only the bound couldn't confirm it within (it may be). Where the furthest face's own edges are off its surface by more
+  than the deflection, no mesh that meets the face beside can be nearer: the message says "Its edges are up to X from its
+  surface, and the mesh follows them", and the value `edges` holds X. A hollowed loft's inner wall, whose seam is 0.0146
+  from it, says so at 0.002.
 - `mesh.volume-short` (`MeshDiagnostics.VolumeShort`, decisions 3095 and 3096): a closed solid's mesh holds less than
   the solid by more than 5% of its volume. The deflection bounds how far the mesh is from the surface, not the volume it
   holds, and one taken from the box's diagonal can be coarse against a part's thin features: a ruled loft of ellipses

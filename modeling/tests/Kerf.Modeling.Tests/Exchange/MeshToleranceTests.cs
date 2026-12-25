@@ -70,32 +70,27 @@ public class MeshToleranceTests
     [InlineData(0.005)]
     [InlineData(0.002)]
     [InlineData(0.001)]
-    public void A_B_spline_extrusion_that_misses_its_tolerance_warns_with_how_far(double tolerance)
+    public void A_B_spline_extrusion_that_missed_its_tolerance_keeps_to_it(double tolerance)
     {
         var made = Meshed(Extrude([global::Kerf.Construction.ShapeFactory.FromWire(Blob()).Value], 5).Value.Shape, tolerance);
         Assert.True(made.IsSuccess);
         // The side's distance from its surface is the distance across from the blob, its points at any height
         var blob = (Shape)Blob();
         double worst = Worst(made.Value, (_, p) => blob.DistanceTo(global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(p.X, p.Y, 0))));
-        Assert.True(worst > tolerance, $"The extrusion now keeps to {tolerance}: {worst}");
-        var warning = Assert.Single(made.Diagnostics, d => d.Code.Value == Code);
-        Assert.Equal(tolerance, Value(warning, "tolerance"), 15);
-        // The bound is never under what the independent measure finds, and the furthest point measured is about it
-        Assert.True(Value(warning, "largest") >= worst * (1 - 1e-6), $"{Value(warning, "largest")} for {worst}");
-        Assert.InRange(Value(warning, "measured"), 0.95 * worst, 1.05 * worst);
+        // It was up to 10.7 times its tolerance off, with a warning; its triangles are split until they're within (the
+        // kernel's decision 84402)
+        Assert.InRange(worst, 0.5 * tolerance, tolerance);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code.Value == Code);
     }
 
     [Fact]
-    public void A_revolved_spline_that_misses_its_tolerance_warns()
+    public void A_revolved_spline_that_missed_its_tolerance_keeps_to_it()
     {
-        // Found by measuring every triangle: 1.037 times its tolerance of 0.01, which a sample of 600 triangles had missed
+        // Found by measuring every triangle: it was 1.037 times its tolerance of 0.01, which a sample of 600 triangles had
+        // missed, with a warning
         var made = Meshed(Vase(), 0.01);
-        var warning = Assert.Single(made.Diagnostics, d => d.Code.Value == Code);
-        double measured = Value(warning, "measured");
-        Assert.InRange(measured, 0.0101, 0.0110);
-        double worst = Worst(made.Value, ToFace);
-        Assert.InRange(worst, 0.95 * measured, 1.05 * measured);
-        Assert.True(Value(warning, "largest") >= worst * (1 - 1e-6));
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code.Value == Code);
+        Assert.InRange(Worst(made.Value, ToFace), 0.005, 0.01);
     }
 
     private static Shape Vase()
@@ -106,39 +101,38 @@ public class MeshToleranceTests
         return Revolve([global::Kerf.Construction.ShapeFactory.FromWire(profile).Value], Axis3D.ZAxis, Angle.FromDegrees(360)).Value.Shape;
     }
 
-    // The review's cases, meshed at Swarf's angle of 0.1: two over their tolerance by a little, between the seven points the
-    // first measure took, and a box's corner spheres it overstated (decision 2868)
+    // The review's cases, meshed at Swarf's angle of 0.1: two that were over their tolerance by a little, between the seven
+    // points the first measure took, and a box's corner spheres it overstated (decision 2868)
     private static Result<ShapeMesh> Fine(Shape shape, double tolerance) =>
         shape.Mesh(new MeshOptions { LinearDeflection = tolerance, AngularDeflection = Angle.FromRadians(0.1), IsRelative = false });
 
     [Theory]
     [InlineData("duct", 0.01)]
     [InlineData("filleted cylinder", 0.001)]
-    public void A_mesh_a_little_over_between_samples_warns(string name, double tolerance)
+    public void A_mesh_that_was_a_little_over_between_samples_keeps_to_it(string name, double tolerance)
     {
         Shape shape = name == "duct"
             ? ((Solid)global::Kerf.Construction.Sweeps.Loft([.. ((IEnumerable<Wire>)[global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 10)).Value]).Value, global::Kerf.Construction.ShapeFactory.Polygon([new Point3D(8, 8, 20), new Point3D(-8, 8, 20), new Point3D(-8, -8, 20), new Point3D(8, -8, 20)], closed: true).Value]).Select(shape => ((IShape)shape).AsShape())]).Value.Shape)
             : FilletedCylinder();
         var made = Fine(shape, tolerance);
         double worst = Worst(made.Value, ToFace, Math.Max(1, made.Value.TriangleCount / 20000));
-        var warning = Assert.Single(made.Diagnostics, d => d.Code.Value == Code);
-        // Never understated: at least the independent measure, and the furthest point measured past the tolerance too
-        Assert.True(Value(warning, "largest") >= worst * (1 - 1e-6), $"{Value(warning, "largest")} for {worst}");
-        Assert.True(Value(warning, "measured") > tolerance);
+        // Each warned; the triangles over are split until they're within (the kernel's decision 84402)
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code.Value == Code);
+        Assert.InRange(worst, 0.5 * tolerance, tolerance);
     }
 
-    // Whether the mesh is off or only may be, as a value a caller can read without the words: the duct at 0.01 has a point
+    // Whether the mesh is off or only may be, as a value a caller can read without the words: a cylinder whose top edge is 0.05 off it has a point
     // proven past its tolerance, so it "is further", 1; the bump loft (a cubic with knot spans of 0.01) at 0.001 has only
     // a bound that can't confirm it within, so it "may be", 0
     [Theory]
-    [InlineData("duct", 0.01, 1)]
+    [InlineData("loose cylinder", 0.01, 1)]
     [InlineData("bump loft", 0.001, 0)]
     public void The_warning_says_whether_the_mesh_is_off_or_may_be(string name, double tolerance, double proven)
     {
         static Point3D Q(double x, double y, double z) => new(x, y, z);
         double[] knots = [0, 0, 0, 0, 1, 1.01, 1.02, 2, 2, 2, 2];
-        Shape shape = name == "duct"
-            ? ((Solid)global::Kerf.Construction.Sweeps.Loft([.. ((IEnumerable<Wire>)[global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 10)).Value]).Value, global::Kerf.Construction.ShapeFactory.Polygon([Q(8, 8, 20), Q(-8, 8, 20), Q(-8, -8, 20), Q(8, -8, 20)], closed: true).Value]).Select(shape => ((IShape)shape).AsShape())]).Value.Shape)
+        Shape shape = name == "loose cylinder"
+            ? MeshDeflectionWarningTests.LooseCylinder().Shape
             : global::Kerf.Construction.Sweeps.Loft([
                 global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([new BSpline([Q(-10, 0, 0), Q(-5, 0, 0), Q(-0.05, 0, 0), Q(0, 3, 0), Q(0.05, 0, 0), Q(5, 0, 0), Q(10, 0, 0)], knots, 3).Edge]).Value,
                 global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([new BSpline([Q(-10, 0, 10), Q(-5, 0, 10), Q(-0.5, 0, 10), Q(0, 1, 10), Q(0.5, 0, 10), Q(5, 0, 10), Q(10, 0, 10)], knots, 3).Edge]).Value],
@@ -146,7 +140,7 @@ public class MeshToleranceTests
         var made = Fine(shape, tolerance);
         var warning = Assert.Single(made.Diagnostics, d => d.Code.Value == Code);
         Assert.Equal(proven, Value(warning, "proven"));
-        // As the words say: the duct's three curved faces "are further", the bump's face "may be"
+        // As the words say: the cylinder's side "is further", the bump's face "may be"
         Assert.Matches(proven == 1 ? @"\b(is|are) further from" : @"\bmay be further from", warning.Message);
         // The value agrees with the figures: a point past the tolerance only where it's proven
         if (proven == 1)
@@ -231,19 +225,16 @@ public class MeshToleranceTests
 
     // A figure stated as fact must be true (decision 2869). A torus's guard's figure is the mesh's before its last pass: the
     // filleted cylinder at 0.002928 said 0.005061 where the torus is 0.003556 off, and at 0.004716 said 0.006973 for 0.004736.
-    // Only the mesh's own measure is said now: a torus's points are footed in closed form, so its point is its distance
+    // Only the mesh's own measure is said; and that mesh is split now until it is within, so nothing is
     [Theory]
     [InlineData(0.002928)]
     [InlineData(0.004716)]
     public void A_guards_stale_figure_isnt_said(double tolerance)
     {
         var made = Fine(FilletedCylinder(), tolerance);
-        var warning = Assert.Single(made.Diagnostics, d => d.Code.Value == Code);
         double worst = Worst(made.Value, (face, p) => face.Kind == SurfaceKind.Torus ? ToFace(face, p) : 0, Math.Max(1, made.Value.TriangleCount / 20000));
-        double measured = Value(warning, "measured");
-        Assert.InRange(measured, worst * 0.98, worst * 1.02);
-        Assert.InRange(Value(warning, "largest"), measured, measured * 1.05);
-        Assert.Contains($"a point of it is {measured:G4} from it", warning.Message);
+        Assert.InRange(worst, 0.5 * tolerance, tolerance);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code.Value == Code);
     }
 
     // A rational dome (its middle pole weighted 30) meshed by four triangles at 0.1: Newton's method finds no foot for its
@@ -258,7 +249,7 @@ public class MeshToleranceTests
         var dome = global::Kerf.Construction.ShapeFactory.FromSurface(new BezierSurface(new Grid<Point3D>(poles, 3, 3), new Grid<double>(weights, 3, 3)), checkResult: true).Value;
         var made = Fine(dome, 0.1);
         var warning = Assert.Single(made.Diagnostics, d => d.Code.Value == Code);
-        Assert.Contains("a point that couldn't be footed on the surface is at most 2.55 from it", warning.Message);
+        Assert.True(warning.Message.Contains("a point that couldn't be footed on the surface is at most 2.55 from it"), warning.Message);
         // The point said is proven at least that far from the whole surface: no more than the furthest of a dense spread
         // of the four triangles' points from the face, a part in a hundred allowed for the spread
         Assert.Contains("is at least", warning.Message);

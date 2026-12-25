@@ -196,15 +196,15 @@ internal static class MeasuredBoxes
         Result<ShapeMesh> meshed = face.Mesh(new MeshOptions { LinearDeflection = deflection, MaxTriangles = MaxTriangles });
         // Any warning but points unshared along an edge (which doesn't move a point) leaves the mesh unconfirmed:
         // deflection-exceeded, faces-not-meshed, an approximation past its tolerance. But a face whose loose edges hold its
-        // mesh off its surface is measured, to the distance the mesh is proved within, no more than twice its tolerance
-        // (decision 84401)
+        // mesh off its surface is measured, where the mesh is proved within twice its tolerance (decision 84401)
         if (!meshed.IsSuccess)
         {
             return null;
         }
 
         ShapeMesh mesh = meshed.Value;
-        bool loose = mesh.KeptDeflection <= 2 * Engine.Meshing.ShapeTool.MaxFaceTolerance(face);
+        double loosely = 2 * ShapeTool.MaxFaceTolerance(face);
+        bool loose = mesh.KeptDeflection <= loosely;
         if (meshed.Diagnostics.Any(d => d.Code != MeshDiagnostics.PointsUnshared && !(loose && d.Code == MeshDiagnostics.DeflectionExceeded)))
         {
             return null;
@@ -216,7 +216,9 @@ internal static class MeasuredBoxes
             return null;
         }
 
-        return new FaceMesh(points, Math.Max(deflection, mesh.KeptDeflection), mesh.UnprovenFaces == 0);
+        // Never less than twice the face's tolerance, however near its surface the mesh is: the mesh's outline follows the
+        // edges' 3D curves, and the face along its pcurves can pass them by that tolerance
+        return new FaceMesh(points, Math.Max(loosely, Math.Max(deflection, mesh.KeptDeflection)), mesh.UnprovenFaces == 0);
     }
 
     // The note a measured box carries, as its reason

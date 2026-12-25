@@ -70,15 +70,27 @@ internal sealed class MeshRefinement
     /// <summary>
     /// The mesh with its straying triangles split until each is within <paramref name="limit"/>, or can't be
     /// split further: a link shorter than twice <paramref name="minSize"/> isn't, nor the mesh past <paramref name="most"/>
-    /// triangles. Null where nothing was split. <paramref name="suspects"/> are the triangles, by their numbers from 1, that may
+    /// triangles, nor once it has taken longer than its size allows (<see cref="Allowance"/>). Null where nothing was split. <paramref name="suspects"/> are the triangles, by their numbers from 1, that may
     /// not be within the limit. <paramref name="edgeLinks"/> are the links of the face's edges, each by its
     /// nodes counted from 0, the lesser first.
     /// </summary>
     public static Triangulation? Refined(FaceSurfaceAdaptor surface, MeshDeviation.Checker checker, Triangulation mesh, HashSet<(int, int)> edgeLinks, List<int> suspects, double limit, double minSize, long most)
     {
+        long measures = mesh.TriangleCount / 4 + Allowance;
+        if (suspects.Count > measures)
+        {
+            return null;
+        }
+
         var refinement = new MeshRefinement(surface, checker, mesh, edgeLinks, limit, minSize, most);
-        return refinement.Split(suspects) ? refinement.Made() : null;
+        return refinement.Split(suspects, measures) ? refinement.Made() : null;
     }
+
+    // How many triangles are measured beyond a quarter of the mesh's own: a triangle here is measured to the end, which takes
+    // four times as long as the mesh's measure does for each, so splitting a large mesh takes no longer than measuring it did.
+    // A mesh with more that may stray than that is wrong throughout, as a pinched loft's of 362,252 triangles, 176,539 of
+    // them suspect: it is left with its warning, where splitting took nine times as long and left it eleven times too far
+    private const int Allowance = 4000;
 
     /// <summary>
     /// The mesh of a face with a tip (an edge of no length, as a cone's) with each triangle that has the tip for a corner and
@@ -210,7 +222,7 @@ internal sealed class MeshRefinement
     }
 
     // The triangles in turn, those made put after the rest, so the mesh is split evenly and the same way each time
-    private bool Split(List<int> suspects)
+    private bool Split(List<int> suspects, long measures)
     {
         var waiting = new Queue<int>(suspects.Select(t => t - 1));
         bool split = false;
@@ -220,6 +232,11 @@ internal sealed class MeshRefinement
             if ((count & 63) == 0)
             {
                 Cancellation.ThrowIfRequested();
+            }
+
+            if (count >= measures)
+            {
+                break;
             }
 
             if (Within(t))
