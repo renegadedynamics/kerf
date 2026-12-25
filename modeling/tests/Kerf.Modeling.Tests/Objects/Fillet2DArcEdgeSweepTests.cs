@@ -66,7 +66,7 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
     {
         var vertex = wire.Vertices().OrderByDistanceTo(at)[0];
         var corner = WireFillet.Analyze(wire, vertex);
-        if (WireFillet.Solve(corner, r) is not { } solution)
+        if (WireFillet.Solve(corner, r, out _) is not { } solution)
             return null;
         var end = solution.FilletEdge.Vertices().OrderByDistanceTo(curved)[0].Point;
         Assert.True(curved.TryGetCurve(out var curve, out var range));

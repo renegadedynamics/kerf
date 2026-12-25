@@ -96,16 +96,16 @@ internal static class WireFillet
         // A closed edge (a circle, a whole ellipse, a closed spline) meets only itself at its seam: where it runs on
         // smoothly there is no corner, and it is left as it is, as a smooth joint between two edges is (a sketch with a
         // round hole has its vertices filleted, the hole's seam among them)
-        if (ClosedEdgeAt(wire, vertex) is { } closed && SeamIsSmooth(closed))
-            return wire;
+        if (ClosedEdgeAt(wire, vertex) is { } closed)
+            return SeamIsSmooth(closed) ? wire : FilletSeam(wire, closed, vertex, radius, at, toCaller);
         var corner = Analyze(wire, vertex, at);
         if (IsTangentContinuous(corner))
             return wire;
-        var solution = Guarded(() => Solve(corner, radius))
+        var none = "";
+        var solution = Guarded(() => Solve(corner, radius, out none))
                        ?? throw Failures.Expected(ModelingDiagnostics.FilletFailed,
                                                   $"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}: "
-                                                  + "no arc of that radius touches both of its edges within their lengths, so the radius is too large for them "
-                                                  + "(a fillet already made at an edge's other end leaves less of it).");
+                                                  + none);
         // What was built is judged as the kernel's 2D fillet judges it (kernel decision 2884, rounds 3 and 4): every edge it
         // makes or trims at least the tolerance long, its pieces joined, a closed wire still closed. A piece of an edge left
         // shorter than the tolerance is the radius all but using that edge up, said as that; the rest name a larger radius
@@ -171,6 +171,85 @@ internal static class WireFillet
                 throw KernelStepFailed($"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}", e);
             }
         }
+    }
+
+    /// <summary>
+    /// A closed edge (the whole of its wire) with the corner at its seam rounded (decision 84506): the edge is cut at the middle
+    /// of its length, the corner between the halves filleted as any corner is, and the halves, trimmed, made one edge
+    /// again on the same curve, so what comes back is that edge trimmed and the arc.
+    /// </summary>
+    private static Wire FilletSeam(Wire wire, Edge closed, Vertex vertex, double radius, Point3D? at, Func<Point3D, Point3D>? toCaller)
+    {
+        if (!closed.TryGetCurve(out var curve, out var range))
+            throw Failures.Expected(ModelingDiagnostics.FilletFailed,
+                                    $"The closed edge at {Formatting.Point(at ?? vertex.Point)} has no curve, so its corner can't be filleted.");
+        var middle = closed.ParameterAt(0.5);
+        if (!(middle > range.Minimum && middle < range.Maximum))
+            middle = (range.Minimum + range.Maximum) / 2;
+        Edge Piece(double from, double to)
+        {
+            var piece = Failures.Get(Edge.FromCurve(curve, new Interval(from, to)), () => "edge");
+            return closed.IsForward ? piece : (Edge)piece.Reversed();
+        }
+        Edge[] halves = [Piece(range.Minimum, middle), Piece(middle, range.Maximum)];
+        var cut = Failures.Get(Wire.FromEdges(closed.IsForward ? halves : halves.Reverse()), () => "wire");
+        var corner = cut.Vertices().OrderByDistanceTo(vertex)[0];
+        Wire filleted;
+        try
+        {
+            filleted = FilletCorner(cut, corner, radius, at, toCaller);
+        }
+        catch (ModelingException e) when (e.Error.Code == ModelingDiagnostics.FilletFailed && !IsPortBug(e))
+        {
+            // The halves are the fillet's own, and its message may name one
+            throw Failures.Expected(ModelingDiagnostics.FilletFailed,
+                                    $"{e.Error.Message} The outline is one closed edge, rounded as two edges that meet at the middle of its length.", inner: e);
+        }
+        // Tangent there after all: no corner
+        if (filleted.IsSameAndOriented(cut))
+            return wire;
+
+        // The trimmed halves are the pieces of the curve that meet at its middle; the arc is the other edge
+        var made = filleted.Edges();
+        var near = Math.Max(1e-9 * (range.Maximum - range.Minimum), 1e-12);
+        Edge? first = null, second = null, arc = null;
+        foreach (var edge in made)
+        {
+            var r = edge.Range;
+            if (edge.GeometryKind == closed.GeometryKind && Math.Abs(r.Maximum - middle) <= near && r.Minimum > range.Minimum)
+                first = edge;
+            else if (edge.GeometryKind == closed.GeometryKind && Math.Abs(r.Minimum - middle) <= near && r.Maximum < range.Maximum)
+                second = edge;
+            else
+                arc = edge;
+        }
+        // A half the arc uses up to its end is gone from the wire: what is left of the edge starts or ends at the middle
+        if (arc is not { } round || made.Count != 1 + (first is null ? 0 : 1) + (second is null ? 0 : 1) || (first is null && second is null))
+            throw Unjoined("what is left of the edge isn't one piece of it");
+        var trimmed = Piece(first is { } start ? start.Range.Minimum : middle, second is { } end ? end.Range.Maximum : middle);
+        var remade = Wire.FromEdges([trimmed, round]);
+        if (remade.IsFailure && remade.Diagnostics.Any(d => d.Code == ConstructionDiagnostics.WireNotConnected))
+            throw Unjoined("what is left of the edge and the arc don't meet");
+        var joined = Failures.Get(remade, () => "wire");
+        var placed = joined.Children.ToList();
+        if (placed.Count != 2 || !joined.IsClosed)
+            throw Unjoined("what is left of the edge and the arc don't close");
+        var history = new List<ShapeHistoryEntry>
+        {
+            new(closed, ShapeHistoryKind.Modified, [placed[0]]),
+            new(vertex, ShapeHistoryKind.Generated, [placed[1]]),
+        };
+        foreach (var arcEnd in ModelHistory.TrackedSubshapes([placed[1]]))
+            if (arcEnd.Type == ShapeKind.Vertex)
+                history.Add(new(vertex, ShapeHistoryKind.Generated, [arcEnd]));
+        history.Add(new(vertex, ShapeHistoryKind.Removed, []));
+        return (Wire)joined.MadeBy(ModelHistory.FromHistory(ShapeHistory.Create(history)).KeepingMakers());
+
+        ModelingException Unjoined(string why) =>
+            Failures.Expected(ModelingDiagnostics.FilletFailed,
+                              $"The corner at {Formatting.Point(at ?? vertex.Point)} can't be filleted with a radius of {Formatting.Number(radius)}: {why}, "
+                              + $"within the tolerance of {Formatting.Number(Constants.Tolerance)}. The outline is one closed edge, rounded as two edges "
+                              + "that meet at the middle of its length.");
     }
 
     // The one classifier for failures caught in the wire fillet's kernel steps, as the kernel's 2D fillet has (kernel
@@ -288,14 +367,11 @@ internal static class WireFillet
         if (connected.Count == 0)
             throw new LayerArgumentException($"The vertex at {where} isn't one of the wire's, so there's no corner there to fillet.");
         // A wire's vertex joins one edge at an open end and two elsewhere, unless the wire runs through it more than once
-        // (or a closed edge's seam, which joins the edge to itself)
+        // (a closed edge's seam, which joins the edge to itself, never comes here: FilletSeam cuts the edge first)
         if (connected.Count != 2)
             throw Failures.Expected(ModelingDiagnostics.FilletFailed, connected.Count > 2
                 ? $"The vertex at {where} joins {connected.Count} of the wire's edges, not two, so it isn't a corner that can be filleted."
-                : IsClosedEdge(connected[0])
-                    ? $"The vertex at {where} is the seam of a closed edge, which meets itself there at a corner; a 2D fillet rounds a corner "
-                      + "between two edges, and this one has only the one. Make the outline of two edges or more, meeting there, to round it."
-                    : $"The vertex at {where} is an end of the open wire, not a corner between two of its edges, so it can't be filleted.");
+                : $"The vertex at {where} is an end of the open wire, not a corner between two of its edges, so it can't be filleted.");
         var indices = connected.Select(e => all.ToList().FindIndex(a => a.IsSame(e))).ToList();
         return new Corner(wire, vertex, all, connected, indices);
     }
@@ -318,7 +394,7 @@ internal static class WireFillet
             bool joined;
             try
             {
-                solution = Solve(corner, tried);
+                solution = Solve(corner, tried, out _);
                 joined = solution is not null && Built(wire, corner, solution).Result is not null;
             }
             catch (Exception e) when (IsPortBug(e))
@@ -407,19 +483,46 @@ internal static class WireFillet
         return Math.Min(e1.DistanceTo(reflected[0]), e0.DistanceTo(reflected[1])) <= Math.Max(Constants.Tolerance * 10, sampleLength * 0.25);
     }
 
-    /// <summary>The fillet from the Geom2dGcc_Circ2d2TanRad tangent-arc solver, or null if it finds none.</summary>
-    internal static Solution? Solve(Corner corner, double radius)
+    /// <summary>
+    /// The fillet from the Geom2dGcc_Circ2d2TanRad tangent-arc solver, or null where there is none, <paramref name="none"/>
+    /// then saying why. A corner's fillet is where a circle that grows from the corner, touching both edges, comes to the
+    /// radius (decision 84508). So its arc runs on from one edge to the other as the wire does; goes no further than half
+    /// a turn, past which such a circle is shrinking again and met the radius nearer the corner; and has nothing of the edges it
+    /// cuts away inside its circle, which couldn't have grown through them. Of several, the one nearest the corner if it is
+    /// one of these, or else the one that cuts least away.
+    /// </summary>
+    internal static Solution? Solve(Corner corner, double radius, out string none)
     {
-        var arcs = ConstrainedSolvers.TwoTanRadArcs([corner.ConnectedEdges[0], corner.ConnectedEdges[1]], radius, Sagitta.Both);
+        none = "";
+        var (arcs, anyTouches) = ConstrainedSolvers.ArcsRunningOn(corner.ConnectedEdges[0], corner.ConnectedEdges[1], corner.Vertex.Point, radius);
         if (arcs.Count == 0)
+        {
+            none = anyTouches
+                ? "arcs of that radius touch both of its edges, but none runs on from one to the other: each would turn back "
+                  + "along an edge, leaving a cusp there. A smaller radius may build."
+                : "no arc of that radius touches both of its edges within their lengths, so the radius is too large for them "
+                  + "(a fillet already made at an edge's other end leaves less of it).";
             return null;
-        var arc = arcs.OrderByDistanceTo(corner.Vertex)[0];
+        }
+        var nearest = new ShapeList<Edge>(arcs.Select(a => a.Arc)).OrderByDistanceTo(corner.Vertex)[0];
+        var first = arcs.First(a => a.Arc.IsSame(nearest));
+        if ((Fits(first) ? first : arcs.Where(Fits).MinBy(a => a.Cut.Value.Length)) is not { } found)
+        {
+            none = "arcs of that radius run on from one of its edges to the other, but none found fits in the corner: the nearest "
+                   + (TurnsPastHalf(first)
+                       ? $"would go {Formatting.Number(Math.Round(first.Sweep * 180 / Math.PI, 1))} degrees round, more than half a turn"
+                       : $"would have some of the edges it cuts away inside its circle, by {first.Cut.Value.Inside.ToString("G3", System.Globalization.CultureInfo.InvariantCulture)}")
+                   + ". A smaller radius may build.";
+            return null;
+        }
+        var (arc, onFirst, onSecond) = (found.Arc, found.OnFirst, found.OnSecond);
 
         var trimmed = new List<Edge?>();
-        foreach (var connected in corner.ConnectedEdges)
+        foreach (var (connected, contact) in corner.ConnectedEdges.Zip([onFirst, onSecond]))
         {
             var other = connected.Vertices().First(v => !v.IsSame(corner.Vertex));
-            var filletVertex = arc.Vertices().OrderByDistanceTo(connected)[0];
+            // The end of the arc that touches this edge: the other may lie on it too, where the edges cross
+            var filletVertex = arc.Vertices().OrderByDistanceTo(contact)[0];
             var pnt = filletVertex.Point;
             var splitVertex = Vertex.VertexAt(pnt);
             // A copy is split, as build123d splits a deepcopy, so the pieces share nothing with the wire: the identity
@@ -432,6 +535,11 @@ internal static class WireFillet
         }
         return new Solution(trimmed, arc);
     }
+
+    // Between parallel edges the arc is half a turn, give or take what the solver leaves
+    private static bool TurnsPastHalf(ConstrainedSolvers.CornerArc arc) => arc.Sweep > Math.PI + 1e-4;
+
+    private static bool Fits(ConstrainedSolvers.CornerArc arc) => !TurnsPastHalf(arc) && arc.Cut.Value.Inside <= Constants.Tolerance;
 
     /// <summary>
     /// The wire with the two edges at the corner trimmed and the fillet between them, carrying the record of the corner: the

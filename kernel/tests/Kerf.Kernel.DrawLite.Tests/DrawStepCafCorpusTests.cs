@@ -147,9 +147,10 @@ public class DrawStepCafCorpusTests(ITestOutputHelper output) : ICorpusTest
     // healing's honest statement of SameParameter (decision 3627) 84 cases differ from their references only in the
     // tolerances read (OK, or BAD where their scripts' TODOs still find OCCT's problem), V1, V2, V4 and W7 among them no
     // longer meet their TODO (their translation's warnings now the reference's), and T9 and U8 are BAD (known
-    // differences: faces with the healing's straying curves faulty), as E6 (10 solids for 8): OK 267, BAD 73
+    // differences: faces with the healing's straying curves faulty), as E6 (10 solids for 8): OK 267, BAD 73;
+    // E6 reads its 8 solids since decision 3730, only its tolerances differing: OK 268, BAD 72
     private const int GainedCount = 1003;
-    private const int OkCount = 267;
+    private const int OkCount = 268;
 
     /// <summary>Cases that fail in Draw-lite, each attributed.</summary>
     internal static readonly HashSet<string> KnownFailures = new(StringComparer.Ordinal)
