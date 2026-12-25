@@ -73,8 +73,10 @@ internal static partial class FilletLimits
     /// <summary>
     /// Whether a fillet of one radius is what the ball makes of the part without its features, by the ball itself, so with no second blend: every
     /// point looked at of the faces it made is on a ball that touches the whole surfaces of both faces of one edge blended, on the edge's own
-    /// side, or of one of them and an end of the other's that isn't a feature's, but for faces that touch no feature; nothing is left of the edges; and every point the features are known by is on the result, or was in the corner the ball cleared or
-    /// filled. A ball at rest on a hole's rim or against a pin touches one of the two and the feature. False says only that it isn't known (decision 86107).
+    /// side, or of one of them and an end of the other's that isn't a feature's, but for faces that touch no feature; nothing is left of the
+    /// edges; and every point the features are known by is on the result, or was in the corner the ball cleared or filled. A ball at rest on the
+    /// rim of a hole that is cut through the round touches one of the two and the feature, and doesn't pass; against a pin beside a convex edge
+    /// it does, as that stands (decision 86105), if the faces it left meet. False says only that it isn't known (decision 86107).
     /// </summary>
     private static bool Rolled(Shape shape, Shape made, List<Feature> features, Neighbours neighbours, Asked blend)
     {
@@ -111,6 +113,7 @@ internal static partial class FilletLimits
 
         var before = new HashSet<Surface?>(shape.AllFaces().Select(static f => Tool.Surface(f, out _)), ReferenceEqualityComparer.Instance);
         var strips = new List<BallFace>();
+        bool rested = false;
         (Shape Face, BoundingBox Box)[] beside = [.. features.SelectMany(static f => f.Faces).Select(f => (f, f.BoundsOrThrow(optimal: false).Enlarged(1e-2 * radius)))];
         var ends = new Dictionary<Shape, List<(Edge Edge, BoundingBox Box)>>(ShapeHasher.Instance);
         var skipped = new HashSet<Shape>(features.SelectMany(static f => f.FootEdges.Concat(f.Faces.SelectMany(static x => x.AllEdges()).Select(static e => (Shape)e))), ShapeHasher.Instance);
@@ -176,7 +179,7 @@ internal static partial class FilletLimits
                 }
             }
         }
-        return true;
+        return !rested || Meets(shape, made, blend);
 
         static IEnumerable<Point3D> Along(Edge edge)
         {
@@ -192,11 +195,13 @@ internal static partial class FilletLimits
             }
         }
 
-        List<(Edge Edge, BoundingBox Box)> Ends(Face face)
+        // A face's edges that aren't a feature's or blended, or all of a foot's
+        List<(Edge Edge, BoundingBox Box)> Ends(in Shape of)
         {
-            if (!ends.TryGetValue(face, out List<(Edge Edge, BoundingBox Box)>? own))
+            if (!ends.TryGetValue(of, out List<(Edge Edge, BoundingBox Box)>? own))
             {
-                ends[face] = own = [.. face.AllEdges().Where(e => !skipped.Contains(e) && !Tool.Degenerated(e))
+                bool foot = of.Type == ShapeKind.Wire;
+                ends[of] = own = [.. of.AllEdges().Where(e => (foot || !skipped.Contains(e)) && !Tool.Degenerated(e))
                     .Select(e => (e, e.BoundsOrThrow(optimal: false).Enlarged(radius + allowed)))];
             }
             return own;
@@ -223,8 +228,20 @@ internal static partial class FilletLimits
 
             // Where one face is too narrow for its contact, the ball goes on round the face's own end, with or without the features. The end is where
             // the section square to the edge blended meets it, so it can be inside the ball, and is known as a side of the ball's face
-            return off is not { } narrow || Ends(narrow).Any(e => e.Box.Contains(center) && Distance(center, e.Edge) <= radius + allowed
-                && made.AllEdges().Any(own => !Tool.Degenerated(own) && Distance(Along(own).ElementAt(16), e.Edge) <= allowed));
+            if (off is not { } narrow || Ends(narrow).Any(e => Rests(e)))
+            {
+                return true;
+            }
+
+            // Or it came to rest against what stands beside a convex edge, or a hollow beside a concave one, for which no other answer is known
+            // (decisions 3186 and 86105): not on a foot that slopes or is rounded, as the ball rests above it
+            bool rests = features.Any(f => f.Volume > 0 == roll.Turn < 0 && f.Leaning.Count == 0
+                && f.Feet.Any(x => x.Support.IsSame(narrow) && Ends(x.Foot).Any(e => Rests(e))));
+            rested |= rests;
+            return rests;
+
+            bool Rests((Edge Edge, BoundingBox Box) e) => e.Box.Contains(center) && Distance(center, e.Edge) <= radius + allowed
+                && made.AllEdges().Any(own => !Tool.Degenerated(own) && Distance(Along(own).ElementAt(16), e.Edge) <= allowed);
         }
 
         // Whether a point is in the corner between a strip and its two faces, by more than a margin off the strip
