@@ -142,7 +142,12 @@ internal sealed class Analyse
 
             if (!isMixedConcavity)
             {
-                if (global::Kerf.Engine.Fillets.ChFi3d.IsTangentFaces(e, f1, f2)) // weak condition
+                // Kerf (decision 86404): cones and cylinders on one axis meet at one angle all round, so theirs is read as planes' is
+                if (CoaxialAndApart(e, f1, bAsurf1, f2, bAsurf2, sinTol, out TypeOfConcavity apart))
+                {
+                    connectType = apart;
+                }
+                else if (global::Kerf.Engine.Fillets.ChFi3d.IsTangentFaces(e, f1, f2)) // weak condition
                 {
                     connectType = TypeOfConcavity.Tangential;
                 }
@@ -160,6 +165,37 @@ internal sealed class Analyse
         i.Type(connectType);
         li.Append(i);
     }
+
+    //=================================================================================================
+
+    // Kerf (decision 86404): the least angle, in radians, at which coaxial faces are taken to meet at an edge, not smoothly (ChFi3d's
+    // SmoothAngle too), for an offset that gives no angle of its own: one of nought, as where faces are moved
+    private const double LeastCoaxialAngle = 1e-6;
+
+    // Kerf (decision 86404): whether two faces that are cones or cylinders about one axis meet at an edge, and how. OCCT takes any two
+    // faces but planes that are within 0.1 radians of tangent for smooth: no join is made between their offsets, which part by the
+    // angle times the distance (0.05 for 1), closed by a tolerance or not at all
+    private static bool CoaxialAndApart(in Edge e, in Face f1, FaceSurfaceAdaptor s1, in Face f2, FaceSurfaceAdaptor s2, double sinTol,
+                                        out TypeOfConcavity type)
+    {
+        type = TypeOfConcavity.Other;
+        if (AxisOf(s1) is not { } a1 || AxisOf(s2) is not { } a2 || Tool.Continuity(e, f1, f2) > C0
+            || !a1.IsCoaxial(a2, global::Kerf.Engine.Foundation.Precision.Angular(), global::Kerf.Engine.Foundation.Precision.Confusion())
+                && !a1.IsCoaxial(a2.Reversed(), global::Kerf.Engine.Foundation.Precision.Angular(), global::Kerf.Engine.Foundation.Precision.Confusion()))
+        {
+            return false;
+        }
+        // MakeOffset's angle is that at which the offsets part by 8 times its tolerance; the edges close over once it
+        type = global::Kerf.Engine.Fillets.ChFi3d.DefineConnectType(e, f1, f2, Max(sinTol / 8, LeastCoaxialAngle), false);
+        return type is TypeOfConcavity.Convex or TypeOfConcavity.Concave;
+    }
+
+    private static Axis3D? AxisOf(FaceSurfaceAdaptor surface) => surface.GetType() switch
+    {
+        SurfaceKind.Cylinder => surface.Cylinder().Axis,
+        SurfaceKind.Cone => surface.Cone().Axis,
+        _ => null,
+    };
 
     //=================================================================================================
 

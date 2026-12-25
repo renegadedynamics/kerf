@@ -140,7 +140,12 @@ public static class FeatureOperations
             }, Failure, checkedAs: "The draft's result",
                 // And by volume, against the region between each drafted face's surface and its new one, the tangent neighbors
                 // drafted with those asked counted (decision 3139)
-                alsoCheck: made => FeatureVolumes.DraftProblem(s, made, done!.DraftedSurfaces()));
+                alsoCheck: made =>
+                {
+                    List<(Face Face, Surface Surface)> drafted = done!.DraftedSurfaces();
+                    // And, where a drafted face is tangent to one left as it was, that the one left wasn't carried past it (decision 86405)
+                    return DraftSides.Problem(s, done, drafted) ?? FeatureVolumes.DraftProblem(s, made, drafted);
+                });
         }
 
         /// <summary>The shape with <paramref name="profile"/>, a face on <paramref name="sketchFace"/> (a face of the

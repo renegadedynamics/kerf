@@ -108,6 +108,109 @@ public class LoftExactFacesMovedTests
         Assert.Equal(10087.485, Made(Offset(p, -1.5, new ModelOffsetOptions { Openings = [Foot(p)] })).Volume, 0.001);
     }
 
+    // The issue's other figure: a bore of 1.2 through a post 20 to 15.5 over 85, hollowed by 0.5 with its top open
+    [Fact]
+    public void The_issues_own_post_is_hollowed_with_its_bore()
+    {
+        var own = (Part)(Placement.Translation(0, 0, 42.5) * new Cone(20, 15.5, 85));
+        foreach (var post in new[] { Lofted(false, (20, 0), (15.5, 85)), own })
+        {
+            var p = Made(post.Subtract((Part)(Placement.Translation(0, 0, 42.5) * new Cylinder(1.2, 200))));
+            Assert.Equal(5658.673, Made(Offset(p, -0.5, new ModelOffsetOptions { Openings = [Top(p)] })).Volume, 0.001);
+        }
+    }
+
+    // Cones on one axis that meet at a slight angle (decision 86404): made by every maker, hollowed with the top open, against the
+    // hollow's own profile. The kernel took them as tangent, within 0.1 radians, and made no join between their offsets
+    [Theory]
+    [InlineData(1, 12, 10, 9)]
+    [InlineData(1, 10, 12, 11)]
+    [InlineData(0.25, 10.9, 10.3, 9.8)]
+    [InlineData(0.88, 9.6, 10.6, 10.6)]
+    [InlineData(1, 12, 11, 10.0002)]
+    [InlineData(1, 12, 11, 9.9998)]
+    [InlineData(2, 12, 11, 10.002)]
+    public void Cones_that_meet_at_a_slight_angle_are_hollowed(double wall, double a, double b, double c)
+    {
+        (double R, double Z)[] q = [(a, 0), (b, 20), (c, 40)];
+        var outline = new Polyline([new Point3D(0, 0, 0), .. q.Select(p => new Point3D(p.R, 0, p.Z)), new Point3D(0, 0, 40)], close: true);
+        Part[] made =
+        [
+            Lofted(true, q),
+            new Part(Sweeps.Loft(q.Select(p => (Shape)Disc(p.R, p.Z).Wires()[0]).ToArray(), new LoftOptions { MakeSolid = true, Ruled = true }).Value.Shape),
+            Made(Revolve(FillOutline(outline).Value, new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Angle.FromDegrees(360))),
+        ];
+        double wanted = Frustum(a, b, 20) + Frustum(b, c, 20) - Cavity(q, wall);
+        foreach (var p in made)
+        {
+            var result = Offset(p, -wall, new ModelOffsetOptions { Openings = [Top(p)] });
+            Assert.Equal(wanted, Made(result).Volume, 1e-7 * wanted);
+            Assert.DoesNotContain(result.Diagnostics, d => d.Code.Value == "offset.tolerance-grown");
+        }
+    }
+
+    // What a hollow of two cones takes out, its floor a wall up and its top open: each side's line moved in square to itself, met by the
+    // other's where the outline juts out and joined by an arc about the edge where it is dented
+    private static double Cavity((double R, double Z)[] q, double t)
+    {
+        double k1 = (q[1].R - q[0].R) / (q[1].Z - q[0].Z), k2 = (q[2].R - q[1].R) / (q[2].Z - q[1].Z);
+        double l1 = Math.Sqrt(1 + k1 * k1), l2 = Math.Sqrt(1 + k2 * k2), rm = q[1].R, zm = q[1].Z;
+        double First(double z) => rm + k1 * (z - zm) - t * l1;
+        double Second(double z) => rm + k2 * (z - zm) - t * l2;
+        if (k2 <= k1)
+        {
+            double at = zm + (k1 == k2 ? 0 : t * (l2 - l1) / (k2 - k1));
+            return Frustum(First(t), First(at), at - t) + Frustum(Second(at), Second(q[2].Z), q[2].Z - at);
+        }
+        double from = zm + t * k1 / l1, to = zm + t * k2 / l2, arc = 0;
+        const int steps = 1000;
+        for (int i = 0; i <= steps; i++)
+        {
+            double z = from + (to - from) * i / steps, r = rm - Math.Sqrt(t * t - (z - zm) * (z - zm));
+            arc += (i is 0 or steps ? 1 : i % 2 == 1 ? 4 : 2) * Math.PI * r * r * (to - from) / steps / 3;
+        }
+        return Frustum(First(t), First(from), from - t) + arc + Frustum(Second(to), Second(q[2].Z), q[2].Z - to);
+    }
+
+    // A drafted side that runs smoothly into corners not drafted with it, their edges not marked (decision 86405): the solid cut by the
+    // turned plane, or refused; it was given with the corners standing past the plane, 73583.674 for 72829.462
+    [Theory]
+    [InlineData(0.5)]
+    [InlineData(2)]
+    [InlineData(5)]
+    [InlineData(-2)]
+    public void A_draft_that_leaves_its_smooth_neighbors_is_right_or_refused(double degrees)
+    {
+        Sketch Rounded(double z) => new Sketch(new RectangleRounded(36, 36, 8)).Moved(Placement.Translation(0, 0, z));
+        var p = Loft([Rounded(0), Rounded(60)], new ModelLoftOptions { Interpolation = LoftInterpolation.Straight }).Value.Part;
+        var sides = p.Faces().Where(f => f.GeometryKind == GeometryKind.Plane && Math.Abs(f.Center().Z - 30) < 1).ToList();
+        Assert.Equal(4, sides.Count);
+        foreach (var side in sides)
+        {
+            var at = side.Center();
+            var drafted = Draft(p, side, Frame3D.XY, Angle.FromDegrees(degrees));
+            if (!drafted.IsSuccess)
+            {
+                Assert.Equal(ModelingDiagnostics.DraftFailed, drafted.Error!.Code);
+                continue;
+            }
+            var past = (Part)(Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromRadians(Math.Atan2(at.Y, at.X))) * Placement.Translation(18, 0, 0)
+                * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(-degrees), Angle.FromDegrees(0)) * new Box(200, 200, 400, align: new Alignment(Align.Minimum, Align.Center, Align.Center)));
+            Near(Made(p.Subtract(past)).Volume, drafted.Value.Volume);
+        }
+    }
+
+    [Fact]
+    public void A_refused_draft_says_the_face_beside_was_carried_back()
+    {
+        Sketch Rounded(double z) => new Sketch(new RectangleRounded(36, 36, 8)).Moved(Placement.Translation(0, 0, z));
+        var p = Loft([Rounded(0), Rounded(60)], new ModelLoftOptions { Interpolation = LoftInterpolation.Straight }).Value.Part;
+        var drafted = Draft(p, p.Faces().Where(f => f.GeometryKind == GeometryKind.Plane && f.Center().X < -17).Single(), Frame3D.XY, Angle.FromDegrees(2));
+        Assert.False(drafted.IsSuccess);
+        Assert.Contains("isn't marked smooth", drafted.Error!.Message, StringComparison.Ordinal);
+        Assert.Equal(2, drafted.Error.Shapes.Length);
+    }
+
     [Fact]
     public void A_lofted_cone_written_to_step_and_read_back_has_its_faces_moved()
     {
