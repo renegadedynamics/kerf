@@ -170,7 +170,7 @@ public class DrawStepCorpusTests(ITestOutputHelper output) : ICorpusTest
     /// in OCCT, which its script expects (a TODO). It is right since decision 3742, so OCCT's log check calls it an
     /// improvement (BAD until then).
     /// </summary>
-    private const string Improved = "bugs/xde/bug27722";
+    internal const string Improved = "bugs/xde/bug27722";
 
     /// <summary>Cases that fail in Draw-lite, each attributed.</summary>
     internal static readonly HashSet<string> KnownFailures = new(StringComparer.Ordinal)
