@@ -1,0 +1,280 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using Kerf.Engine.Geometry;
+using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Adaptors;
+using Kerf.Engine.Topology.Brep;
+using Kerf.Engine.Topology.Tools;
+using Kerf.Geometry;
+using Kerf.Measurement;
+using Kerf.Topology;
+
+namespace Kerf.Fillets;
+
+// The checks of a blend beside features that need no blend of the part without them (lane PIN; decisions 86106 and 86107).
+internal static partial class FilletLimits
+{
+    // An edge a ball rolled along, its faces' whole surfaces, and which way it turns
+    private sealed record Roll(Edge Edge, int Turn, (Face Face, FaceSurfaceAdaptor Surface)[] Supports);
+
+    // A face the ball made, between the parameters it has
+    private sealed record BallFace(FaceSurfaceAdaptor Surface, bool Reversed, (double U1, double U2, double V1, double V2) Bounds, BoundingBox Box, Roll Roll);
+
+    private static bool IsElementary(FaceSurfaceAdaptor surface) =>
+        surface.GetType() is SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus;
+
+    // The foot of the perpendicular from a point on a face's surface, taken whole where it's elementary, and the surface's normal there, not
+    // turned as the face is. False where there's none
+    private static bool Foot(FaceSurfaceAdaptor surface, in Point3D at, out Point2D uv, out Point3D foot, out Vector3D normal)
+    {
+        double u, v;
+        (uv, foot, normal) = (default, default, default);
+        switch (surface.GetType())
+        {
+            case SurfaceKind.Plane:
+                ElSLib.Parameters(surface.Plane(), at, out u, out v);
+                break;
+            case SurfaceKind.Cylinder:
+                ElSLib.Parameters(surface.Cylinder(), at, out u, out v);
+                break;
+            case SurfaceKind.Cone:
+                ElSLib.Parameters(surface.Cone(), at, out u, out v);
+                break;
+            case SurfaceKind.Sphere:
+                ElSLib.Parameters(surface.Sphere(), at, out u, out v);
+                break;
+            case SurfaceKind.Torus:
+                ElSLib.Parameters(surface.Torus(), at, out u, out v);
+                break;
+            default:
+                var nearest = new Kerf.Engine.Geometry.Api.ProjectPointOnSurface(at, Tool.Surface(surface.Face())!);
+                if (nearest.NbPoints() == 0)
+                {
+                    return false;
+                }
+                nearest.LowerDistanceParameters(out u, out v);
+                break;
+        }
+        uv = new Point2D(u, v);
+        surface.D1(u, v, out foot, out Vector3D du, out Vector3D dv);
+        normal = du.Cross(dv);
+        double length = normal.Magnitude;
+        if (length <= 1e-12)
+        {
+            return false;
+        }
+        normal *= 1 / length;
+        return true;
+    }
+
+    // Outward, for a face as it lies in its shape
+    private static Vector3D Outward(Face face, in Vector3D normal) => face.Orientation == Orientation.Reversed ? normal.Reversed() : normal;
+
+    /// <summary>
+    /// Whether a fillet of one radius is what the ball makes of the part without its features, by the ball itself, so with no second blend: every
+    /// point looked at of the faces it made is on a ball that touches the whole surfaces of both faces of one edge blended, on the edge's own
+    /// side, or of one of them and an end of the other's that isn't a feature's; nothing is left of the edges; and every point the features are known by is on the result, or was in the corner the ball cleared or
+    /// filled. A ball at rest on a hole's rim or against a pin touches one of the two and the feature. False says only that it isn't known (decision 86107).
+    /// </summary>
+    private static bool Rolled(Shape shape, Shape made, List<Feature> features, Neighbours neighbours, Asked blend)
+    {
+        if (blend.Size is not { } radius || blend.ReachesOf is not RoundKind kind)
+        {
+            return false;
+        }
+        double allowed = Math.Max(kind.Options.Tolerances.Approximation3D, 2 * Target(radius));
+        var there = new Made(made);
+        var rolls = new List<Roll>();
+        foreach ((Edge edge, _) in blend.Reaches)
+        {
+            IReadOnlyList<Face> faces = neighbours.Faces(edge);
+            if (Turn(neighbours, edge) is not (var turn and not 0))
+            {
+                return false;
+            }
+            rolls.Add(new Roll(edge, turn, [.. faces.Select(static f => (f, new FaceSurfaceAdaptor(f)))]));
+            Tool.Range(edge, out double first, out double last);
+            foreach (Face face in faces)
+            {
+                Curve2D along = Tool.CurveOnSurface(edge, face, out _, out _)!;
+                for (int i = 0; i < 16; i++)
+                {
+                    if (there.OnSurface(face, along.Value(first + (last - first) * (i + 0.5) / 16)))
+                    {
+                        return false;
+                    }
+                }
+            }
+        }
+
+        var before = new HashSet<Surface?>(shape.AllFaces().Select(static f => Tool.Surface(f, out _)), ReferenceEqualityComparer.Instance);
+        var strips = new List<BallFace>();
+        var ends = new Dictionary<Shape, List<(Edge Edge, BoundingBox Box)>>(ShapeHasher.Instance);
+        var skipped = new HashSet<Shape>(features.SelectMany(static f => f.FootEdges.Concat(f.Faces.SelectMany(static x => x.AllEdges()).Select(static e => (Shape)e))), ShapeHasher.Instance);
+        skipped.UnionWith(rolls.Select(static r => (Shape)r.Edge));
+        foreach (Face face in made.AllFaces().Where(f => !before.Contains(Tool.Surface(f, out _))))
+        {
+            Cancellation.ThrowIfRequested();
+            var surface = new FaceSurfaceAdaptor(face);
+            BrepTools.UVBounds(face, out double u1, out double u2, out double v1, out double v2);
+            Roll? rolled = null;
+            foreach (Point2D uv in Across(face, 3))
+            {
+                surface.D1(uv.X, uv.Y, out Point3D at, out Vector3D du, out Vector3D dv);
+                Vector3D normal = du.Cross(dv);
+                if (normal.Magnitude <= 1e-12)
+                {
+                    continue;
+                }
+                normal = Outward(face, normal * (1 / normal.Magnitude));
+                if (rolled is not null && Touches(rolled, at, normal))
+                {
+                    continue;
+                }
+                if (rolls.Find(r => Touches(r, at, normal)) is not { } other)
+                {
+                    return false;
+                }
+                rolled = other;
+            }
+            if (rolled is null)
+            {
+                return false;
+            }
+            strips.Add(new BallFace(surface, face.Orientation == Orientation.Reversed, (u1, u2, v1, v2), face.BoundsOrThrow(optimal: false).Enlarged(radius), rolled));
+        }
+        if (strips.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (Feature feature in features)
+        {
+            if (feature.Spots is not { Count: > 0 } spots)
+            {
+                return false;
+            }
+            foreach (Spot spot in spots)
+            {
+                Containment state = there.State(spot);
+                bool cleared = strips.Any(s => s.Box.Contains(spot.At) && Cleared(s, spot.At, allowed));
+                if (state == Containment.On ? cleared
+                    : !cleared && !strips.Any(s => s.Box.Contains(spot.At) && Cleared(s, spot.At, -allowed)))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+
+        List<(Edge Edge, BoundingBox Box)> Ends(Face face)
+        {
+            if (!ends.TryGetValue(face, out List<(Edge Edge, BoundingBox Box)>? own))
+            {
+                ends[face] = own = [.. face.AllEdges().Where(e => !skipped.Contains(e) && !Tool.Degenerated(e))
+                    .Select(e => (e, e.BoundsOrThrow(optimal: false).Enlarged(radius + allowed)))];
+            }
+            return own;
+        }
+
+        // Whether the ball that made a point, on the edge's side of it, touches both faces' surfaces. The blend's face looks where the ball is not at a
+        // convex edge, and into the ball at a concave one
+        bool Touches(Roll roll, in Point3D at, in Vector3D outward)
+        {
+            Point3D center = at + outward * (roll.Turn * radius);
+            Face? off = null;
+            foreach ((Face face, FaceSurfaceAdaptor surface) in roll.Supports)
+            {
+                if (!Foot(surface, center, out _, out Point3D foot, out Vector3D normal)
+                    || (center - foot - Outward(face, normal) * (roll.Turn * radius)).Magnitude > allowed)
+                {
+                    if (off is not null)
+                    {
+                        return false;
+                    }
+                    off = face;
+                }
+            }
+
+            // Where one face is too narrow for its contact, the ball goes on round the face's own end, with or without the features
+            return off is not { } narrow || Ends(narrow).Any(e => e.Box.Contains(center) && Math.Abs(Distance(center, e.Edge) - radius) <= allowed);
+        }
+
+        // Whether a point is in the corner between a strip and its two faces, by more than a margin off the strip
+        bool Cleared(BallFace strip, in Point3D at, double margin)
+        {
+            if (!Foot(strip.Surface, at, out Point2D uv, out Point3D foot, out Vector3D normal))
+            {
+                return false;
+            }
+            Vector3D off = at - foot;
+            double beyond = -strip.Roll.Turn * off.Dot(strip.Reversed ? normal.Reversed() : normal);
+            if (!(beyond > margin) || !Within(uv.X, strip.Bounds.U1, strip.Bounds.U2, strip.Surface.IsUPeriodic ? strip.Surface.UPeriod() : 0)
+                || !Within(uv.Y, strip.Bounds.V1, strip.Bounds.V2, strip.Surface.IsVPeriodic ? strip.Surface.VPeriod() : 0))
+            {
+                return false;
+            }
+            foreach ((Face face, FaceSurfaceAdaptor surface) in strip.Roll.Supports)
+            {
+                if (!Foot(surface, at, out _, out Point3D on, out Vector3D up) || strip.Roll.Turn * (at - on).Dot(Outward(face, up)) < -allowed)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        static bool Within(double t, double low, double high, double period)
+        {
+            double slack = 1e-9 * Math.Max(1, high - low);
+            if (period > 0)
+            {
+                t = low - slack + (((t - low + slack) % period) + period) % period;
+            }
+            return t >= low - slack && t <= high + slack;
+        }
+    }
+
+    /// <summary>
+    /// Whether the faces a ball at rest against a feature left meet: no corner or edge of what it made is looser than a small part of the ball, or
+    /// than the shape was. Where two pins run into each other the ball stops against one and starts against the other further on, and the two faces
+    /// were joined at a corner 0.3 wide; the solid checks as valid, and is open there, so points over the top were inside it (decision 86106).
+    /// </summary>
+    private static bool Meets(Shape shape, Shape made, Asked blend)
+    {
+        var before = new HashSet<Shape>(shape.AllVertices().Select(static v => (Shape)v).Concat(shape.AllEdges().Select(static e => (Shape)e)), ShapeHasher.Instance);
+        double most = Math.Max(Loosest * blend.Largest, before.Max(static s => LoosenessOf(s)));
+        return made.AllVertices().Select(static v => (Shape)v).Concat(made.AllEdges().Select(static e => (Shape)e)).All(s => before.Contains(s) || LoosenessOf(s) <= most);
+
+        static double LoosenessOf(Shape s) => s.Type == ShapeKind.Vertex ? Tool.Tolerance(ShapeCasts.Vertex(s)) : Tool.Tolerance(ShapeCasts.Edge(s));
+    }
+
+    // Of the ball's radius
+    private const double Loosest = 2e-3;
+
+    // Points across a face by its parameters: some inside it, and the middles of its edges
+    private static IEnumerable<Point2D> Across(Face given, int each)
+    {
+        Face face = ShapeCasts.Face(given.Oriented(Orientation.Forward));
+        BrepTools.UVBounds(face, out double u1, out double u2, out double v1, out double v2);
+        var inside = new FClass2d(face, 1e-9);
+        for (int i = 0; i < each; i++)
+        {
+            for (int j = 0; j < each; j++)
+            {
+                var uv = new Point2D(u1 + (u2 - u1) * (i + 0.5) / each, v1 + (v2 - v1) * (j + 0.5) / each);
+                if (inside.Perform(uv) == Containment.In)
+                {
+                    yield return uv;
+                }
+            }
+        }
+        foreach (Edge edge in face.AllEdges())
+        {
+            if (!Tool.Degenerated(edge) && Tool.CurveOnSurface(edge, face, out double first, out double last) is { } along)
+            {
+                yield return along.Value((first + last) / 2);
+            }
+        }
+    }
+}

@@ -90,14 +90,7 @@ public static partial class Shape3DExtensions
                 // chamfer rule's for these edges on this shape (decision 3709), stated
                 var kernelOptions = options ?? Kerf.Fillets.ChamferOptions.Default;
                 if (kernelOptions.Tolerance is null)
-                {
-                    var (feature, _) = ToleranceSizes.Of(edgeItems.Select(e => (Shape)e));
-                    var (part, extent) = ToleranceSizes.Of(self.AsShape());
-                    kernelOptions = kernelOptions with
-                    {
-                        Tolerance = ToleranceSizes.Applied(null, ModelingTolerances.Current.Chamfer, "chamfer", feature, part, extent, state: true).Value,
-                    };
-                }
+                    kernelOptions = Shape3DExtensions.ChamferOptionsFor(self.AsShape(), edgeItems, state: true, kernelOptions);
                 var chamfered = self.AsShape().Chamfer(specs, kernelOptions);
                 // OCCT's AddDA builds some chamfers it should, not others: on an equilateral prism's upright edge at 30°, where the
                 // chamfer's face is square to the other face, it gave an invalid shape at some lengths and not at others (OPS-A
@@ -286,7 +279,7 @@ public static partial class Shape3DExtensions
                 // As Fillet's: the selection's failure, where the kernel refused the argument
                 if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edgeItems, "edge", "to fillet") is { } foreign)
                     return Result<double>.Failure(foreign.Diagnostics);
-                return Shape3DExtensions.Largest(self.AsShape().FilletRadiusBound(edgeItems).ValueOrFailure(), r => Shape3DExtensions.Fits(self.AsShape().Fillet(edgeItems, r)),
+                return Shape3DExtensions.Largest(self.AsShape().FilletRadiusBound(edgeItems).ValueOrFailure(), r => Shape3DExtensions.Fits(self.AsShape().Fillet(edgeItems, r, ModelFilletOptions.Default.KernelFor(self.AsShape(), r, state: false))),
                                                  2 * self.BoxWithWarnings().Diagonal, tolerance, maxIterations, ModelingDiagnostics.FilletFailed, "fillet radius");
             });
 
@@ -316,7 +309,8 @@ public static partial class Shape3DExtensions
                     throw new LayerArgumentException("No edgeItems are given.", nameof(edges));
                 if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edgeItems, "edge", "to chamfer") is { } foreign)
                     return Result<double>.Failure(foreign.Diagnostics);
-                return Shape3DExtensions.Largest(self.AsShape().ChamferDistanceBound(edgeItems).ValueOrFailure(), d => Shape3DExtensions.Fits(self.AsShape().Chamfer(edgeItems, d)),
+                var options = Shape3DExtensions.ChamferOptionsFor(self.AsShape(), edgeItems, state: false);
+                return Shape3DExtensions.Largest(self.AsShape().ChamferDistanceBound(edgeItems).ValueOrFailure(), d => Shape3DExtensions.Fits(self.AsShape().Chamfer(edgeItems, d, options)),
                                                  2 * self.BoxWithWarnings().Diagonal, tolerance, maxIterations, ModelingDiagnostics.ChamferFailed, "chamfer length");
             });
 
@@ -707,6 +701,18 @@ public static partial class Shape3DExtensions
         if (1 - Math.Abs(cosine) < 1e-12)
             return null;
         return Math.Acos(-cosine);
+    }
+
+    // The chamfer rule's tolerance for these edges on this shape. The search for the largest builds with it too (state false: nothing said), or
+    // the size it found might not build (decision 86108)
+    private static Kerf.Fillets.ChamferOptions ChamferOptionsFor(Shape shape, List<Edge> edges, bool state, Kerf.Fillets.ChamferOptions? options = null)
+    {
+        var (feature, _) = ToleranceSizes.Of(edges.Select(e => (Shape)e));
+        var (part, extent) = ToleranceSizes.Of(shape);
+        return (options ?? Kerf.Fillets.ChamferOptions.Default) with
+        {
+            Tolerance = ToleranceSizes.Applied(null, ModelingTolerances.Current.Chamfer, "chamfer", feature, part, extent, state, judged: !state).Value,
+        };
     }
 
     // Whether a fillet or chamfer of a size fits, for the largest one's search: built, and not by cutting through a wall beside its

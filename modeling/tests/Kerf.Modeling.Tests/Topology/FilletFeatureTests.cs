@@ -8,7 +8,7 @@ namespace Kerf.Modeling.Tests.Topology;
 
 /// <summary>
 /// Fillets and chamfers that reach what stands on a face beside their edges or is sunk in it (GitHub issue 219; kernel decisions 86101
-/// to 86105). The issue: every edge round a flat top rounded, with a pin on the top nearer the edge than the radius, gave a valid
+/// to 86108). The issue: every edge round a flat top rounded, with a pin on the top nearer the edge than the radius, gave a valid
 /// part without the pin. A pocket or a hole goes with convex edges and a post with concave ones, and each volume here is held to
 /// one worked out apart from Kerf: the rim's by the layers of the section, the feature's by columns. Material standing in the way of a convex
 /// edge has no such answer, and fails with the size that keeps clear of it.
@@ -522,5 +522,95 @@ public class FilletFeatureTests
         Part made = Fillet(part, Rim(part), largest).Value;
         Assert.InRange(largest, 1.45, 2);
         Assert.Equal(7, made.Bounds().Value.Maximum.Z, 1e-6);
+    }
+
+    // What stands across a cylinder's seam has no foot of its own to take it off by, so it's only looked for in the part about to be given.
+    // With a hole beside it that part was built again, by a path that gave it without a look (review 2)
+    [Theory]
+    [InlineData(true, 2, false)]
+    [InlineData(true, 2.5, false)]
+    [InlineData(false, 2.5, false)]
+    [InlineData(true, 2, true)]
+    [InlineData(true, 2.5, true)]
+    [InlineData(true, 3, true)]
+    [InlineData(false, 2, true)]
+    [InlineData(false, 2.5, true)]
+    [InlineData(false, 3, true)]
+    public void A_dome_across_the_seam_is_never_dropped_whichever_way_the_part_was_made(bool round, double size, bool hole)
+    {
+        Part part = Fused(new Cylinder(12, 10), (Part)(Placement.Translation(12, 0, 3.5) * new Sphere(0.4)));
+        if (hole)
+        {
+            part = Less(part, (Part)(Placement.FromFrame(Frame3D.At(new Point3D(0, 12, 2.8), new Direction3D(0, 1, 0), new Direction3D(0, 0, 1))) * new Cylinder(0.7, 3)));
+        }
+        Result<Part> made = Blend(round, part, Circle(part, 5, 12), size);
+        if (made.IsSuccess)
+        {
+            Assert.Equal(12.4, made.Value.Bounds().Value.Maximum.X, 1e-3);
+        }
+        else
+        {
+            Refused(made);
+        }
+    }
+
+    // Two pins that run into each other: the ball at rest against one didn't end where it began against the other, and the solid, open there
+    // under a vertex 0.3 wide, took points up to 0.66 over the top for its own (review 2)
+    [Theory]
+    [InlineData(1.2, 2.5)]
+    [InlineData(1.8, 2.4)]
+    [InlineData(1.95, 2.7)]
+    public void A_round_against_two_pins_never_fills_between_them(double apart, double size)
+    {
+        Part part = Fused(Block, Cylinder(1, 4, 7, -12.2, -apart / 2), Cylinder(1, 4, 7, -12.2, apart / 2));
+        Result<Part> made = Fillet(part, [.. part.Edges().Where(static e => Flat(e, 5) && Math.Abs(e.PositionAt(0.5).X + 15) < 1e-6)], size);
+        if (!made.IsSuccess)
+        {
+            Refused(made);
+            return;
+        }
+        for (double x = -14.95; x < -13; x += 0.1)
+        {
+            for (double y = -2; y <= 2; y += 0.1)
+            {
+                var above = new Point3D(x, y, 5.01);
+                Assert.True(part.IsInside(above) || !made.Value.IsInside(above), $"material at {above}");
+            }
+        }
+    }
+
+    // The same land and hole on a block of any size: what the ball takes doesn't depend on the block (review 2)
+    [Theory]
+    [InlineData(20, 0.7)]
+    [InlineData(200, 0.7)]
+    [InlineData(20, 0.9)]
+    [InlineData(200, 0.8)]
+    [InlineData(200, 0.9)]
+    [InlineData(2000, 0.9)]
+    public void A_small_hole_beside_a_lands_edge_is_right_on_a_large_part(double block, double radius)
+    {
+        double top = block / 2 + 4;
+        Part part = Less(Fused(new Box(block, block, block), Cube(8, 8, block / 2 - 1, top)), Cylinder(0.4, top - 3, top + 1, -3, 0.3));
+        Part made = Fillet(part, [.. Rim(part, top, 8, 8).Where(static e => e.GeometryKind == GeometryKind.Line)], radius).Value;
+        double taken = Taken(true, radius, 8, 8) - OverDisc(0.4, 1, u => Below(true, radius, u));
+
+        // Of the faces on the land alone, about its own middle: the block's volume would drown it
+        Assert.Equal(taken, Land(part) - Land(made), 1e-5);
+
+        double Land(Part p) => ((Part)(p & Cube(9, 9, block / 2 + 1, top + 1))).Volume;
+    }
+
+    // At the clear size but for a ridge's own rounding, by the tolerance a fillet is built to and not the kernel's default (review 2)
+    [Theory]
+    [InlineData(true, 0.3, 2.57)]
+    [InlineData(true, 0.4787, 2.6034)]
+    [InlineData(false, 0.3, 2.57)]
+    public void The_largest_size_found_builds(bool round, double radius, double from)
+    {
+        Part part = Fused(new Cylinder(12, 10), (Part)(Placement.Translation(-12 + from, 0, 0) * Turned(Math.PI / 2, Along(radius, -1.5, 1.5, 5))));
+        List<Edge> rim = [.. part.Edges().Where(static e => Flat(e, 5) && e.Length > 70)];
+        double largest = (round ? part.FindMaximumFilletRadius(rim) : part.FindMaximumChamferDistance(rim)).Value;
+        Assert.True(largest > 0.9 * (from - radius));
+        Assert.True(Blend(round, part, rim, largest).IsSuccess);
     }
 }
