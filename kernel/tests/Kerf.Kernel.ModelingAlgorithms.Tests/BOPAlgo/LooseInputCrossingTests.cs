@@ -12,7 +12,8 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// <summary>
 /// A solid whose tolerances are a thousandth of its size, met by a small ring (decision 84802). The check of the crossings
 /// trusts a grown tolerance only so far, and refused these right results for a piece within it; the points about the crossing
-/// show the result is divided, so it is kept.
+/// show the result is divided, so it is kept. The common alone is refused, checked or not, by its volumes: its faces don't
+/// close, 0.40693 about one corner of its box and 0.40918 about the other.
 /// </summary>
 public class LooseInputCrossingTests
 {
@@ -27,14 +28,18 @@ public class LooseInputCrossingTests
             new Direction3D(-0.26111848798650306, -0.9650194876698633, -0.023548325822385897))).Value.Shape;
         var options = new BooleanOptions { CheckResult = false, Simplify = false };
         double inRing = ring.IntegrateVolume().Value;
-        double Of(Result<ShapeWithHistory<Shape>> made)
+        double Of(Result<ShapeWithHistory<Shape>> of)
         {
-            Assert.True(made.IsSuccess, made.Error?.Message);
-            return made.Value.Shape.IntegrateVolume().Value;
+            Assert.True(of.IsSuccess, of.Error?.Message);
+            return of.Value.Shape.IntegrateVolume().Value;
         }
 
         // The volume in both, by points: the ring's own coordinates, turned to the cylinder's
-        double overlap = Of(BooleanOperations.Intersect([cylinder], [ring], options));
+        Result<ShapeWithHistory<Shape>> common = BooleanOperations.Intersect([cylinder], [ring], options);
+        Assert.Equal(DiagnosticCode.InvalidResult, common.Error?.Code);
+        Assert.Equal(DiagnosticCode.InvalidResult, BooleanOperations.Intersect([cylinder], [ring]).Error?.Code);
+        Assert.True(common.TryGetInvalid(out ShapeWithHistory<Shape>? made));
+        double overlap = made.Shape.IntegrateVolume().Value;
         Assert.Equal(Counted(), overlap, 0.02 * overlap);
         Assert.Equal(volume - overlap, Of(BooleanOperations.Cut([cylinder], [ring], options)), 0.02 * overlap);
         Assert.Equal(volume + inRing - overlap, Of(BooleanOperations.Fuse([cylinder], [ring], options)), 0.02 * overlap);
