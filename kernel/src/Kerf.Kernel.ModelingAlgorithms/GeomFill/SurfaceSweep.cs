@@ -209,6 +209,11 @@ internal sealed class SurfaceSweep
         return ok;
     }
 
+    // Kerf (decision 83001): how many times its segmax the surface's spans may be where segmax can't meet the tolerance: at
+    // least one span to each of the path's (BRepFill's segmax is never under their number), cut in two four times. OCCT's
+    // fillets are given 5000 outright
+    private const int Room = 16;
+
     private bool BuildAll(Continuity continuity, int degmax, int segmax)
     {
         bool ok = false;
@@ -225,7 +230,7 @@ internal sealed class SurfaceSweep
         }
         SweepApproximation approx = new SweepApproximation(func);
 
-        approx.Perform(_first, _last, _tol3d, _boundTol, _tol2d, _tolAngular, continuity, degmax, segmax);
+        approx.Perform(_first, _last, _tol3d, _boundTol, _tol2d, _tolAngular, continuity, degmax, segmax, Room * segmax);
 
         if (approx.IsDone)
         {

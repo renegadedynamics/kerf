@@ -30,7 +30,7 @@ namespace Kerf.Engine.Approximation.Advanced;
 /// changed through them; they return null where OCCT returns a null handle.
 /// </para>
 /// </remarks>
-internal class ApproxAFunction
+internal partial class ApproxAFunction
 {
     private readonly int[] _numSubSpaces = new int[3];
     private readonly NCollection_HArray1<double>? _my1DTolerances;
@@ -41,6 +41,7 @@ internal class ApproxAFunction
     private readonly Continuity _continuity;
     private int _maxDegree;
     private readonly int _maxSegments;
+    private readonly int _room;
     private bool _done;
     private bool _hasResult;
     private NCollection_HArray2<double>? _my1DPoles;
@@ -82,11 +83,16 @@ internal class ApproxAFunction
         Perform(num1DSS, num2DSS, num3DSS, cut);
     }
 
-    /// <summary>As the other constructor, cutting intervals with <paramref name="cutTool"/>.</summary>
+    /// <summary>
+    /// As the other constructor, cutting intervals with <paramref name="cutTool"/>. Kerf (decision 83001): where
+    /// <paramref name="maxSeg"/> segments run out before every tolerance is met and <paramref name="room"/> is more, the
+    /// approximation is made again with room for that many, the interval furthest past its tolerance cut first
+    /// (<see cref="WorstFirst"/>), and the closer of the two is kept.
+    /// </summary>
     public ApproxAFunction(int num1DSS, int num2DSS, int num3DSS, NCollection_HArray1<double>? oneDTol,
                                      NCollection_HArray1<double>? twoDTol, NCollection_HArray1<double>? threeDTol,
                                      double first, double last, Continuity continuity, int maxDeg, int maxSeg,
-                                     EvaluatorFunction func, Cutting cutTool)
+                                     EvaluatorFunction func, Cutting cutTool, int room = 0)
     {
         _my1DTolerances = oneDTol;
         _my2DTolerances = twoDTol;
@@ -99,6 +105,7 @@ internal class ApproxAFunction
         _done = false;
         _hasResult = false;
         _evaluator = func;
+        _room = room;
         Perform(num1DSS, num2DSS, num3DSS, cutTool);
     }
 
@@ -574,6 +581,32 @@ internal class ApproxAFunction
                       errorMax,                             // Maximum error bound
                       averageError,                         // Observed average error
                       out errorCode);
+
+        // Kerf (decision 83001): out of segments with a tolerance not met, made again with more room, the worst cut first
+        if (errorCode == 0 && numCurves == _maxSegments && _room > _maxSegments
+            && WorstOf(numCurves, totalNumSS, errorMax, localTolerances) is > 1 and var worst
+            && WorstFirst(totalDimension, totalNumSS, localDimension, _first, _last, _evaluator, cutTool, continuityOrder,
+                          numMaxCoeffs, _maxSegments, _room, localTolerances, code_precis, out List<Piece> pieces)
+            && pieces.Max(static piece => piece.Worst) < worst)
+        {
+            numCurves = pieces.Count;
+            int each = numMaxCoeffs * totalDimension;
+            numCoeffPerCurvePtr = new(1, numCurves);
+            localCoefficients = new(1, numCurves * each);
+            intervalsPtr = new(1, numCurves + 1);
+            errorMax = new(1, numCurves * totalNumSS);
+            averageError = new(1, numCurves * totalNumSS);
+            intervalsPtr[1] = _first;
+            for (ii = 0; ii < numCurves; ii++)
+            {
+                Piece piece = pieces[ii];
+                numCoeffPerCurvePtr[ii + 1] = piece.Degree + 1;
+                piece.Coefficients.CopyTo(localCoefficients.AsSpan(ii * each + 1));
+                intervalsPtr[ii + 2] = piece.Last;
+                piece.MaxErrors.CopyTo(errorMax.AsSpan(ii * totalNumSS + 1));
+                piece.AverageErrors.CopyTo(averageError.AsSpan(ii * totalNumSS + 1));
+            }
+        }
 
         if (errorCode == 0 || errorCode == -1)
         {

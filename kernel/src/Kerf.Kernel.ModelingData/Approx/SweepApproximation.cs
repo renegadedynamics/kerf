@@ -98,6 +98,8 @@ internal sealed class SweepApproximation
     /// boundaries, Tol2d the largest tolerance of the 2D curves (normally given by the resolutions of the support
     /// surfaces), TolAngular the angle (in radians) between the tangents of the section law and of the iso-v of the
     /// surface; Continuity, Degmax and Segmax the continuity, maximum degree and maximum number of spans in v.
+    /// Kerf (decision 83001): room, where it is more than segmax, the spans allowed where segmax aren't enough for the
+    /// tolerances (<see cref="ApproxAFunction"/>).
     /// </summary>
     public void Perform(double first,
                         double last,
@@ -107,7 +109,8 @@ internal sealed class SweepApproximation
                         double tolAngular,
                         Continuity Continuity = C0,
                         int degmax = 11,
-                        int segmax = 50)
+                        int segmax = 50,
+                        int room = 0)
     {
         int nbPolSect, nbKnotSect, ii;
         double tol, tol3dMin = tol3d, the3D2DTol = 0;
@@ -283,7 +286,8 @@ internal sealed class SweepApproximation
                           degmax,
                           segmax,
                           ev,
-                          preferentiel);
+                          preferentiel,
+                          room);
         }
         else
         {
@@ -300,7 +304,8 @@ internal sealed class SweepApproximation
                           degmax,
                           segmax,
                           ev,
-                          dichotomie);
+                          dichotomie,
+                          room);
         }
     }
 
@@ -315,7 +320,8 @@ internal sealed class SweepApproximation
                                int degmax,
                                int segmax,
                                EvaluatorFunction theApproxFunction,
-                               Cutting theCuttingTool)
+                               Cutting theCuttingTool,
+                               int room)
     {
         ApproxAFunction approx = new(_num1DSS,
                                                _num2DSS,
@@ -329,7 +335,8 @@ internal sealed class SweepApproximation
                                                degmax,
                                                segmax,
                                                theApproxFunction,
-                                               theCuttingTool);
+                                               theCuttingTool,
+                                               room);
         _done = approx.HasResult;
 
         if (_done)
