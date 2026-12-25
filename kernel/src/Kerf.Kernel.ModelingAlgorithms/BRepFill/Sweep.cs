@@ -3534,6 +3534,10 @@ internal sealed class Sweep
                 else
                 {
                     CutRunsAcross(ii, i1, i2, listmodif.First(), bounds, trim, p1);
+                    if (miterIsPlanar)
+                    {
+                        MiterIsWhole(listmodif.First(), bounds.Value(ii, 1), p1, T1, (T1 + T2).Normalized());
+                    }
                     _vEdges.SetValue(ii, index, listmodif.First());
                     if (miterIsPlanar && IsExactFace(_faces.Value(ii, i1)) && IsExactFace(_faces.Value(ii, i2)))
                     {
@@ -3720,28 +3724,49 @@ internal sealed class Sweep
                 $"At the corner near {corner} the two legs' sides couldn't be cut where they meet: only {left:G3} of the cut was found, for a section's edge {whole:G3} long, as where curved legs turn too little to meet clearly. Make the path smooth there, or change the turn.");
         }
 
-        static double Length(in Shape shape)
+        static double Length(in Shape shape) => Measured(shape, 24, at => at).Length;
+    }
+
+    // Kerf (decision 84607): between two straight legs sweeping one section the miter is known without cutting: the section's
+    // edge carried along the leg onto the bisecting plane. The cut found is as long as that and lies in the plane; one that
+    // isn't has lost a part or run astray along the faces (an ellipse's, 1.12 times too long at a turn of 64 degrees), and
+    // the tolerance StateMiterOffset would give it for its distance from the plane would pass the wrong solid as valid
+    private void MiterIsWhole(in Shape cut, in Shape section, Point3D corner, Vector3D along, Vector3D normal)
+    {
+        const double Share = 0.01; // Whole cuts are within 3e-4 of the length and 1.1e-4 of the plane; those astray 0.14 off it
+        double rate = along.Dot(normal);
+        double whole = Measured(section, 96, at => at + along * (new Vector3D(at, corner).Dot(normal) / rate)).Length;
+        (double found, double off) = Measured(cut, 96, at => at, at => Abs(new Vector3D(corner, at).Dot(normal)));
+        if (Abs(found - whole) > Share * whole || off > Share * whole)
         {
-            double length = 0;
-            for (Explorer edges = new(shape, ShapeKind.Edge); edges.More(); edges.Next())
-            {
-                Edge edge = ShapeCasts.Edge(edges.Current());
-                if (Tool.Degenerated(edge))
-                {
-                    continue;
-                }
-                EdgeCurveAdaptor curve = new(edge);
-                double first = curve.FirstParameter(), last = curve.LastParameter();
-                Point3D from = curve.Value(first);
-                for (int i = 1; i <= 24; i++)
-                {
-                    Point3D to = curve.Value(first + (last - first) * i / 24);
-                    length += from.DistanceTo(to);
-                    from = to;
-                }
-            }
-            return length;
+            CutLost ??= FormattableString.Invariant(
+                $"At the corner near {corner} the two legs' sides couldn't be cut where they meet: the cut found is {found:G3} long and up to {off:G3} off the mitre's plane, where it should be {whole:G3} long and in it. Turned otherwise about the path, the section may be cut whole.");
         }
+    }
+
+    // A shape's edges' length by chords, each point taken where carried says, and the farthest any lies by the measure given
+    private static (double Length, double Farthest) Measured(in Shape shape, int chords, Func<Point3D, Point3D> carried, Func<Point3D, double>? measure = null)
+    {
+        double length = 0, farthest = 0;
+        for (Explorer edges = new(shape, ShapeKind.Edge); edges.More(); edges.Next())
+        {
+            Edge edge = ShapeCasts.Edge(edges.Current());
+            if (Tool.Degenerated(edge))
+            {
+                continue;
+            }
+            EdgeCurveAdaptor curve = new(edge);
+            double first = curve.FirstParameter(), last = curve.LastParameter();
+            Point3D from = carried(curve.Value(first));
+            for (int i = 1; i <= chords; i++)
+            {
+                Point3D to = carried(curve.Value(first + (last - first) * i / chords));
+                length += from.DistanceTo(to);
+                farthest = Max(farthest, measure?.Invoke(to) ?? 0);
+                from = to;
+            }
+        }
+        return (length, farthest);
     }
 
     /// <summary>

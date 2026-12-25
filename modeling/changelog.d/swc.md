@@ -11,3 +11,5 @@
   and the place, where it was `construction.sweep-folds`, or was built with its corner smoothed over (a line and an arc
   turning 30° came out 0.21 % short, with nothing said). Turns of up to 1e-5 radians are swept through as before.
 - **`SweepCornerReport.Join`** is, for a corner inside an edge, that edge's index.
+- **Fixed: a mitered ellipse or closed spline could come out up to 9% too small and pass as valid** (kernel decision 84607). It is refused
+  now, as `construction.sweep-failed`. Many other mitered ellipses are refused as before.

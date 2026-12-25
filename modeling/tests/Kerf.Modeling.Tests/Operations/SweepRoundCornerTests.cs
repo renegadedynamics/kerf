@@ -401,6 +401,26 @@ public class SweepRoundCornerTests
         Assert.Equal(3, made.Value.Shape.Faces().Count);
     }
 
+    // Built before with nothing said, valid and up to 9% too small: the cut ran along the ellipse's sides, off the mitre's plane, and
+    // its edge was given a tolerance as wide as that. Refused now, or right. A centered section round a mitre is its area times the path
+    [Theory]
+    [InlineData(0.42, 76, 40, 14, 16)]
+    [InlineData(0.74, 69, 65, 6, 14)]
+    [InlineData(0.55, 26, 115, 11, 12)]
+    [InlineData(0.41, 59, 110, 14, 5)]
+    public void An_ellipse_mitered_along_a_cut_gone_astray_is_never_given_as_right(double b, double turn, double degrees, double first, double second)
+    {
+        var (sin, cos) = Math.SinCos(degrees * Math.PI / 180);
+        var swept = Along(new Ellipse(1, b), [P(0, 0), P(first, 0), P(first + second * cos, second * sin)], false, SweepCorners.Mitered, turn: turn);
+        if (swept.IsSuccess)
+        {
+            Made(swept, Math.PI * b * (first + second));
+            return;
+        }
+        Assert.Contains("couldn't be cut where they meet", swept.Error!.Message);
+        Assert.Contains("off the mitre's plane", swept.Error.Message);
+    }
+
     // A disc of radius 4 round a corner of about 150°, whose legs the kernel cuts along 0.09 of the disc's 25: refused, with what
     // was made kept to look at, and said by a warning where the result isn't checked
     [Fact]

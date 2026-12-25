@@ -17,3 +17,5 @@
   what was made is kept to look at (`TryGetInvalid`). With `CheckResult = false` it is given with a warning.
 - **Fixed: a mitered corner between two curved legs that turn very little could run on, taking all the memory there is**
   (decision 84607). It is refused at the corner now, saying how little of the cut was found.
+- **Fixed: a mitered ellipse or closed spline could come out wrong with nothing said** (decision 84607): up to 9% too small, and passed as valid,
+  where the cut between two straight legs ran along their sides. It is refused now, as `construction.sweep-failed`.
