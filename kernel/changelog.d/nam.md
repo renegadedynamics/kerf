@@ -14,3 +14,8 @@
 
 - `Generated` of a cone's tip now gives the sphere a rounded offset or shell puts there, as it does for any other corner
   (decision 77011). OCCT leaves it out. The solids are unchanged.
+
+### Fixed: an earlier fillet recorded of a later edge (lane NAM)
+
+- `Generated` of an edge filleted in line with one filleted before, at the same radius, as on opposite arms of a cross, gave the
+  earlier round as well (decision 77012). The solids are unchanged.

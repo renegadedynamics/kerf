@@ -294,13 +294,15 @@ internal sealed partial class TagTable
                 // which is whose isn't known
                 if (trust.HasFlag(TagTrust.Alike) && images.Count > 1 && Shared(sub, images))
                     return ([], false);
-                // Two solids that meet at an edge or corner come apart, each with its own, but the record may name one only
-                if (trust.HasFlag(TagTrust.Alike) && images.Count > 0 && images.Count < SolidsOf(sub))
-                    told = false;
             }
+            // Where solids that share it come apart, each has its own, but the record may name one only, or none where another still has
+            // it in place: told only of as many as had it (decisions 77011, 77013)
+            bool shared = trust != TagTrust.Sure && images.Count > 0 && SolidsOf(sub) > 1;
+            if (shared && trust.HasFlag(TagTrust.Replaces) && images.Sum(there.SolidsWith) < SolidsOf(sub))
+                told = false;
             // Gone, by the record: not if anything of its kind lies where it was
             bool gone = images.Count == 0;
-            if ((gone || trust.HasFlag(TagTrust.Partial) || trust.HasFlag(TagTrust.Pieces) && sub.Type != ShapeKind.Face && (!there.Holds(sub) || made.Any(m => m.Type == sub.Type))) && there.AnyOn(sub, images))
+            if ((gone || trust.HasFlag(TagTrust.Partial) || trust.HasFlag(TagTrust.Pieces) && sub.Type != ShapeKind.Face && (shared || !there.Holds(sub) || made.Any(m => m.Type == sub.Type))) && there.AnyOn(sub, images))
             {
                 told = false;
                 // What was made of it is no replacement of what may still be there: a shell's outer face, of a wall not named
@@ -313,20 +315,8 @@ internal sealed partial class TagTable
             return (images, told && (images.Count > 0 || believed && record.IsRemoved(sub)));
         }
 
-        // How many solids given an edge or corner is of
-        int SolidsOf(Shape sub)
-        {
-            if (sub.Type == ShapeKind.Face)
-                return 1;
-            if (solidsOf is null)
-            {
-                solidsOf = new(ShapeComparer.Same);
-                var solids = sources.SelectMany(s => TopoUtil.Unique(s.Here, ShapeKind.Solid)).ToList();
-                foreach (var one in solids.Count > 1 ? solids.SelectMany(s => TopoUtil.Unique(s, ShapeKind.Edge).Concat(TopoUtil.Unique(s, ShapeKind.Vertex))) : [])
-                    solidsOf[one] = solidsOf.GetValueOrDefault(one) + 1;
-            }
-            return solidsOf.GetValueOrDefault(sub, 1);
-        }
+        // How many solids given a sub-shape is of
+        int SolidsOf(Shape sub) => (solidsOf ??= Sharing(sources.SelectMany(s => TopoUtil.Unique(s.Here, ShapeKind.Solid)))).GetValueOrDefault(sub, 1);
 
         // Whether another sub-shape given is said to be one of the same images
         bool Shared(Shape sub, List<Shape> images) =>
@@ -439,6 +429,16 @@ internal sealed partial class TagTable
         _ => $"The {step.ToLowerInvariant()}",
     };
 
+    // The number of solids each vertex, edge and face is of; none where there is one solid only
+    private static Dictionary<Shape, int> Sharing(IEnumerable<Shape> solids)
+    {
+        var sharing = new Dictionary<Shape, int>(ShapeComparer.Same);
+        if (solids.ToList() is { Count: > 1 } several)
+            foreach (var one in several.SelectMany(s => new[] { ShapeKind.Face, ShapeKind.Edge, ShapeKind.Vertex }.SelectMany(k => TopoUtil.Unique(s, k))))
+                sharing[one] = sharing.GetValueOrDefault(one) + 1;
+        return sharing;
+    }
+
     /// <summary>
     /// What an operation left, asked where a tagged sub-shape was that its record calls removed: only then, so its boxes and
     /// points are worked out as they are first needed. It never says what has a tag, only that the record is to be doubted.
@@ -451,6 +451,7 @@ internal sealed partial class TagTable
         private readonly Dictionary<ShapeKind, (Shape Shape, BoundingBox Box)[]> _boxes = [];
 
         private readonly Shape _result;
+        private Dictionary<Shape, int>? _solidsWith;
 
         internal Remains(Shape result)
         {
@@ -466,6 +467,9 @@ internal sealed partial class TagTable
                 _held[kind] = held = new(TopoUtil.Unique(_result, kind), ShapeComparer.Same);
             return held;
         }
+
+        /// <summary>How many of its solids one of its sub-shapes is of; 1 where it is of none.</summary>
+        internal int SolidsWith(Shape shape) => (_solidsWith ??= Sharing(TopoUtil.Unique(_result, ShapeKind.Solid))).GetValueOrDefault(shape, 1);
 
         internal bool Holds(Shape shape) => shape.Type is ShapeKind.Vertex or ShapeKind.Edge or ShapeKind.Face && Of(shape.Type).Contains(shape);
 

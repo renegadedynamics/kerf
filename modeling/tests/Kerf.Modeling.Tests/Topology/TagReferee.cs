@@ -289,6 +289,7 @@ internal sealed class TagReferee
                     (on == at.Count || on > 1 ? source.Must : source.May).Add(i);
     }
 
+    // The patch where rounds meet may be of the nearest edge too, as builders tie it to either: a tag planted on it is missed.
     // A round is a new face, of the edge it is nearest: of one rounded away, as an edge still there made none. A corner's is of
     // the corner nearest. In a sketch the corner's round is an edge
     private void Rounded()
@@ -349,6 +350,7 @@ internal sealed class TagReferee
     {
         // A rounded face goes no further than its edges
         faces = faces with { Tight = faces.Rounded };
+        var asEach = new Dictionary<Shape, List<Face>>(ShapeComparer.Same);
         var went = HistoryReferee.Went(_given[0].Shape, faces);
         // Where the faces meet with no round between them
         var meet = faces.Rounded ? HistoryReferee.Went(_given[0].Shape, faces with { Rounded = false, Tight = false }) : went;
@@ -365,7 +367,7 @@ internal sealed class TagReferee
                     if (source.Shape.Type == ShapeKind.Face)
                     {
                         double off = faces.Offsets((Face)source.Shape);
-                        if (off != 0 && !faces.Keeps && Faces(at, (Face)source.Shape, off))
+                        if (off != 0 && !faces.Keeps && AsEach(source.Shape).Any(f => Faces(at, f, off)))
                         {
                             source.On.Add(i);
                             source.Must.Add(i);
@@ -382,9 +384,9 @@ internal sealed class TagReferee
                     // A seam goes straight out from its one face, which has many other edges on it
                     else if (went(source.Shape, piece, at) && (source.Shape.Type != ShapeKind.Edge || around[source] != 1 || at.Count(p => Math.Abs(Away(source.Shape, p) - by) <= Near) >= (faces.Rounded ? at.Count : 2) && !(faces.Rounded && AtACorner(source.Shape, at))))
                         // One of its own kind made from it has its tag only where it is gone itself, it is said that not all is
-                        // known, or it is a corner of four faces or more that came apart
-                        (source.On.Count == 0 || source.Shape.Type == ShapeKind.Vertex && around[source] > 3
-                            ? (source.On.Count == 0 || !faces.Keeps) && meet(source.Shape, piece, at) && Alone(source.Shape, piece, at) ? source.IfTold : source.May : source.IfUnknown).Add(i);
+                        // known, or it is an edge or corner that more faces meet at than one solid's, which came apart
+                        (source.On.Count == 0 || !faces.Keeps && around[source] > (source.Shape.Type == ShapeKind.Edge ? 2 : 3)
+                            ? meet(source.Shape, piece, at) && Alone(source.Shape, piece, at) ? source.IfTold : Closest(source.Shape, piece, at) ? source.May : source.IfUnknown : source.IfUnknown).Add(i);
                 }
                 // The round an offset puts at an edge or corner is just so far from it, and an edge's from no corner alone
                 else if (faces.Rounded && Rank(piece) > Rank(source.Shape) && at.All(p => Math.Abs(Away(source.Shape, p) - by) <= Near)
@@ -414,6 +416,14 @@ internal sealed class TagReferee
             (face && around[corner] > 1 ? corner.IfUnknown : corner.May).UnionWith(round);
         }
 
+        // A face as each solid has it: one that two share faces both ways, and comes apart into two
+        List<Face> AsEach(Shape face)
+        {
+            if (!asEach.TryGetValue(face, out var each))
+                asEach[face] = each = [.. Of(_given[0], ShapeKind.Solid).SelectMany(s => TopoUtil.Unique(s, ShapeKind.Face)).Where(f => f.IsSame(face)).DefaultIfEmpty(face).Select(f => (Face)f)];
+            return each;
+        }
+
         bool AtACorner(Shape edge, List<Point3D> at) => TopoUtil.Unique(edge, ShapeKind.Vertex).Any(v => at.All(p => Math.Abs(Away(v, p) - by) <= Near));
 
         bool OnARim(Shape corner, List<Point3D> at)
@@ -434,6 +444,14 @@ internal sealed class TagReferee
         bool Alone(Shape source, Shape piece, List<Point3D> at) => at.All(p => Away(source, p) <= 2 * by + Near) && HistoryReferee.ClosedEdgeOf(_given[0].Shape, source) is null
             && !Of(_given[0], source.Type).Any(s => !s.IsSame(source) && went(s, piece, at));
 
+        // Whether what isn't alone in reaching a piece may be its source: no other that could have gone there is nearer, or it could
+        // have gone to no nearer piece, as where several in a line are merged. A rounded offset's corner always may: which of several
+        // near it was put to isn't shown by where it is, so a tag planted on a neighbour's is missed there
+        bool Closest(Shape source, Shape piece, List<Point3D> at) => source.Type == ShapeKind.Vertex && faces.Rounded
+            || Mean(source, at) is var own && !Of(_given[0], source.Type).Any(s => !s.IsSame(source) && Mean(s, at) < own - Near && went(s, piece, at))
+            || Samples(source) is var from && Mean(piece, from) is var to
+                && !_pieces.Any(p => p.Piece.Type == piece.Type && !p.Piece.IsSame(piece) && Mean(p.Piece, from) < to - Near && went(source, p.Piece, p.At));
+
         // Whether a piece lies wholly on the surface a face went to: of the faces whose surfaces it lies on, this is the nearest
         bool Nearest(Shape source, List<Point3D> at)
         {
@@ -441,8 +459,7 @@ internal sealed class TagReferee
             {
                 try
                 {
-                    var off = HistoryReferee.Off((Face)f, faces);
-                    return at.All(p => Math.Abs(off(p)) <= Near);
+                    return AsEach(f).Select(g => HistoryReferee.Off(g, faces)).Any(off => at.All(p => Math.Abs(off(p)) <= Near));
                 }
                 catch (InvalidOperationException)
                 {

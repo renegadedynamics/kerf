@@ -674,6 +674,7 @@ internal static partial class FilletLimits
         // The new faces, and the edges they came from; the Boolean knows the rest
         history.Merge(coded, keepsMakers: true);
         var sources = new Dictionary<Shape, List<Shape>>(ShapeHasher.Instance);
+        var had = new HashSet<Shape>(shape.AllFaces().SelectMany(f => history.Modified(f).Append(f)), ShapeHasher.Instance);
         foreach ((Shape source, Func<Face, bool> isNew) in made)
         {
             Face[] faces = [.. solid.AllFaces().Where(isNew)];
@@ -681,7 +682,7 @@ internal static partial class FilletLimits
             {
                 return null;
             }
-            foreach (Face face in faces)
+            foreach (Face face in OwnOf(source, faces, had))
             {
                 (sources.TryGetValue(face, out List<Shape>? of) ? of : sources[face] = []).Add(source);
             }
@@ -702,6 +703,19 @@ internal static partial class FilletLimits
         return new EngineOutcome(true, () => built, history, Valid: true);
     }
 
+    // Of the faces on the surface of a source's round, those it made (decision 77012): one the shape already had is an earlier round of
+    // another edge in one line with it, unless it is as near to the edge as any, when the new round was merged into it
+    private static IEnumerable<Face> OwnOf(Shape source, Face[] faces, HashSet<Shape> had)
+    {
+        if (source.Type != ShapeKind.Edge || faces.Length < 2 || !faces.Any(f => had.Contains(f)))
+        {
+            return faces;
+        }
+        double[] off = [.. faces.Select(f => Off(f, ShapeCasts.Edge(source)))];
+        double least = off.Min();
+        return faces.Where((f, i) => !had.Contains(f) || off[i] <= least + Math.Max(Tolerance, 1e-3 * least));
+    }
+
     // Which of the sources a new face is on the surface of made it: edges in one line, or on one circle, have rounds on one
     // surface, so the surface alone gives each the other's too (decision 77006). Those the face is beside, as near to a point of
     // the edge as to any point of them all: a round is the same way off its own edge everywhere
@@ -714,23 +728,24 @@ internal static partial class FilletLimits
         double[] off = [.. sources.Select(s => Off(face, ShapeCasts.Edge(s)))];
         double least = off.Min();
         return double.IsFinite(least) ? sources.Where((_, i) => off[i] <= least + Math.Max(Tolerance, 1e-3 * least)) : sources;
+    }
 
-        static double Off(Face face, Edge edge)
+    // How near a face comes to 16 points along an edge
+    private static double Off(Face face, Edge edge)
+    {
+        var curve = new EdgeCurveAdaptor(edge);
+        double first = curve.FirstParameter(), last = curve.LastParameter();
+        const int points = 16;
+        double least = double.PositiveInfinity;
+        for (int i = 0; i < points; i++)
         {
-            var curve = new EdgeCurveAdaptor(edge);
-            double first = curve.FirstParameter(), last = curve.LastParameter();
-            const int points = 16;
-            double least = double.PositiveInfinity;
-            for (int i = 0; i < points; i++)
+            Point3D p = curve.Value(first + (i + 0.5) / points * (last - first));
+            if (Kerf.Measurement.MeasureOperations.Distance(face, new MakeVertex(p).Vertex()).TryGetValue(out var d))
             {
-                Point3D p = curve.Value(first + (i + 0.5) / points * (last - first));
-                if (Kerf.Measurement.MeasureOperations.Distance(face, new MakeVertex(p).Vertex()).TryGetValue(out var d))
-                {
-                    least = Math.Min(least, d.Value);
-                }
+                least = Math.Min(least, d.Value);
             }
-            return least;
         }
+        return least;
     }
 
     /// <summary>The faces an answer kept from the shape as they were, those the shape lost, and those the answer added.</summary>

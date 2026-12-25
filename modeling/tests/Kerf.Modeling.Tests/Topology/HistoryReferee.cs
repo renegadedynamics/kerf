@@ -120,19 +120,21 @@ internal static class HistoryReferee
         // A drafted face turns about a line, so its edges go no further than the angle's sine of the part's size
         double most = faces.Max(f => moves.Tilted?.Invoke((Face)f) is not null ? 0.2 : Math.Abs(moves.Offsets((Face)f)));
         int way = faces.Any(f => moves.Offsets((Face)f) < 0) ? -1 : 1;
-        var surfaces = new Dictionary<Shape, Func<Point3D, double>?>(ShapeComparer.Same);
-        foreach (var face in faces)
+        // Of each body its own: a face two share goes outwards from the one and from the other
+        var surfaces = bodies.ToDictionary(b => b, b => b.Keys.Where(s => s.Type == ShapeKind.Face).ToDictionary(f => f, f =>
+        {
             try
             {
-                surfaces[face] = Off((Face)face, moves);
+                return Off((Face)f, moves);
             }
             catch (InvalidOperationException)
             {
-                surfaces[face] = null;
+                return (Func<Point3D, double>?)null;
             }
+        }, ShapeComparer.Same));
         return (source, image, at) => bodies.Where(b => b.ContainsKey(source)).Any(b =>
         {
-            var known = b[source].Select(f => surfaces[f]).OfType<Func<Point3D, double>>().ToList();
+            var known = b[source].Select(f => surfaces[b][f]).OfType<Func<Point3D, double>>().ToList();
             bool all = known.Count == b[source].Count;
             // A corner where more than three faces meet, or two in one line, may come apart
             bool fits = Fits(at, known, moves.Rounded && source.Type == ShapeKind.Vertex, way) || Covers(image, at, known)

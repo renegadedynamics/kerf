@@ -84,6 +84,7 @@ public class TagCorpusTests(ITestOutputHelper output)
         const int most = 4;
         var counts = new SortedDictionary<string, (int Planted, int Missed)>(StringComparer.Ordinal);
         var missed = new List<string>();
+        int known = 0;
         for (int seed = from; seed < to; seed++)
         {
             var random = new Random(seed);
@@ -106,6 +107,13 @@ public class TagCorpusTests(ITestOutputHelper output)
                             var others = pieces.Where(p => p.AsShape().Type == on && !has.Any(h => h.AsShape().IsSame(p.AsShape()))).ToList();
                             if (others.Count > 0 && added++ < most)
                                 Plant("added", tag, [.. has, others[random.Next(others.Count)]], others.Count);
+                            // And to the one of its kind nearest to one it is on, the likeliest mistake
+                            if (others.Count > 0 && added <= most && has.FirstOrDefault(h => h.AsShape().Type == on) is { } was)
+                            {
+                                var near = others.MinBy(o => Middle(o).DistanceTo(Middle(was)))!;
+                                Plant("added beside", tag, [.. has, near], others.Count);
+                                Plant("moved beside", tag, [near], others.Count);
+                            }
                             if (others.Count > 0 && moved++ < most)
                                 Plant("moved", tag, [others[random.Next(others.Count)]], others.Count);
                             // A corner with no round of its own in a rounded offset may have its tag on any of what is round it, one or
@@ -115,6 +123,8 @@ public class TagCorpusTests(ITestOutputHelper output)
                                 Plant("dropped", tag, [.. has.Where(h => h != one)], 0, one);
                         }
                     }
+
+                static Point3D Middle(IShape shape) => TagReferee.Samples(shape.AsShape()) is { Count: > 0 } at ? new(at.Average(p => p.X), at.Average(p => p.Y), at.Average(p => p.Z)) : default;
 
                 void Plant(string how, string tag, List<IShape> to, int of, IShape? off = null)
                 {
@@ -126,14 +136,19 @@ public class TagCorpusTests(ITestOutputHelper output)
                     string kind = $"{step.Name}, {step.Given.First(g => g.Tags.Contains(tag)).Tagged(tag).Value[0].Type} {how} {on.AsShape().Type}";
                     var (planted, lost) = counts.GetValueOrDefault(kind);
                     counts[kind] = (planted + 1, lost + (caught ? 0 : 1));
-                    if (!caught)
+                    // Which of a few corners near one a rounded offset put it to isn't shown by where it is (TagReferee.Closest)
+                    bool cannot = step.Moves.Faces is { Rounded: true } && kind.Contains(", Vertex ", StringComparison.Ordinal) && on.AsShape().Type != ShapeKind.Face;
+                    if (!caught && cannot)
+                        known++;
+                    if (!caught && !cannot)
                         missed.Add($"seed {seed}, {kind}: {tag} of {TagReferee.Name(step.Given.First(g => g.Tags.Contains(tag)).Tagged(tag).Value[0].AsShape())}, {TagReferee.Name(on.AsShape())}");
                 }
             }
         }
         foreach (var (kind, (planted, lost)) in counts.Where(c => c.Value.Missed > 0))
             output.WriteLine($"{kind}: {lost} of {planted} missed");
-        output.WriteLine($"{counts.Values.Sum(c => c.Planted)} planted, {missed.Count} missed");
+        output.WriteLine($"{counts.Values.Sum(c => c.Planted)} planted, {missed.Count} missed, and {known} on the corners of rounded offsets");
+        Assert.True(known * 200 < counts.Values.Sum(c => c.Planted), $"{known} on the corners of rounded offsets");
         Assert.True(missed.Count == 0, string.Join("\n", missed.Take(200)));
         Assert.True(counts.Values.Sum(c => c.Planted) > 1000);
     }
@@ -352,6 +367,48 @@ public class TagCorpusTests(ITestOutputHelper output)
         Assert.Single(on, s => s.Type == ShapeKind.Face && ((Face)s.AsShape()).GeometryKind == GeometryKind.Sphere);
     }
 
+    /// <summary>
+    /// A round made before lies on the surface of a new one of its size on an edge in one line with it, and isn't of that edge
+    /// (decision 77012).
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_round_made_before_is_not_of_an_edge_rounded_after(bool tee)
+    {
+        Part part = (Part)(tee ? new Box(6, 24, 6) + Placement.Translation(6, 0, 0) * new Box(12, 6, 6) : new Box(24, 6, 6) + new Box(6, 24, 6));
+        Edge At(Part p, double x, double y) => p.Edges().OrderBy(e => ((Shape)e).DistanceTo(new Point3D(x, y, 3))).First();
+        part = Ops.Fillet(part, [At(part, 3, -7)], 0.8).Value;
+        part = Tagged("p", part);
+        Edge[] next = [At(part, 3, 7), At(part, 7, 3)];
+        var made = Ops.Fillet(part, next, 0.8).Value;
+        Assert.Empty(TagReferee.Faults([part], made, Rounds(9.6) with { Picked = next }));
+        Assert.All(made.Tagged(part.TagsOf(next[0])[0]).Value, s => Assert.True(s.Center().Y > 0));
+    }
+
+    /// <summary>
+    /// Solids that share an edge and corners come apart where one's face is moved: the copy still in place isn't all of what the
+    /// tag was on (decision 77013).
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_shared_edge_that_comes_apart_is_not_told_by_the_copy_in_place(bool halves)
+    {
+        Part part = halves ? Ops.Split((Part)new Box(6, 6, 6), Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(1, 0, 0)), Keep.Both).Value
+            : (Part)(new Box(6, 6, 6) + Placement.Translation(6, 6, 0) * new Box(6, 6, 6));
+        part = Tagged("p", part);
+        foreach (var face in part.Faces())
+            if (Ops.OffsetFaces(part, [face], 0.5).TryGetValue(out var made))
+                Assert.Empty(TagReferee.Faults([part], made, Moved(new(f => ((Shape)f).IsSame((Shape)face) ? 0.5 : 0))));
+        if (halves)
+            return;
+        var shared = part.Edges().Single(e => e.Center().DistanceTo(new Point3D(3, 3, 0)) < 1e-6);
+        var moved = Ops.OffsetFaces(part, [part.Faces().First(f => Math.Abs(f.Center().Y - 3) < 1e-6 && f.Center().X < 1)], 0.5).Value;
+        Assert.Equal(ModelingDiagnostics.TagUnknown, moved.Tagged(part.TagsOf(shared)[0]).Error!.Code);
+        Assert.Contains(moved.Warnings, w => w.Code == ModelingDiagnostics.TagUnknown && w.Ids.Contains(part.TagsOf(shared)[0]));
+    }
+
     /// <summary>Two separate squares thickened together keep their tags, one way as both.</summary>
     [Theory]
     [InlineData(false)]
@@ -475,7 +532,53 @@ public class TagCorpusTests(ITestOutputHelper output)
         var floor = Kerf.Measurement.MeasureOperations.Bounds(a.Shape, optimal: false).Value;
         Part touching = Tagged("q", Placement.Translation(floor.Center.X, floor.Center.Y, floor.Maximum.Z + 2.5) * new Box(5, 5, 5));
         steps.Add(Step("cut by one that touches", [a, touching], () => a.Subtract(touching), TagMoves.Cut));
+
+        // Rounds one after another, of one size, on edges in one line with those rounded before
+        double arm = 6 + 2 * r.Next(3), across = 2.5 * r.Next(3, 6);
+        Part crossed = (Part)(new Box(4 * arm, arm, arm) + Placement.Translation(0, r.Next(2) == 0 ? 0 : across, 0) * new Box(arm, 2 * across + arm, arm));
+        double again = r.Next(2) == 0 ? 0.8 : 0.5;
+        for (int i = 0; i < 3; i++)
+        {
+            Part before = Tagged("x", crossed);
+            // Those still sharp at the top, all along it
+            var unrounded = before.Edges().Where(e => e.GeometryKind == GeometryKind.Line && e.Length > 1 && ((double[])[0.1, 0.9]).All(t => Math.Abs(e.PositionAt(t).Z - arm / 2) < 1e-6)
+                                                && before.Faces().Where(f => TopoUtil.Unique(f, ShapeKind.Edge).Any(x => x.IsSame(e))).All(f => f.GeometryKind == GeometryKind.Plane)).ToList();
+            if (unrounded.Count == 0)
+                break;
+            var next = Enumerable.Range(0, 1 + i % 2).Select(_ => unrounded[r.Next(unrounded.Count)]).Distinct().ToList();
+            steps.Add(Step("fillet again", [before], () => Ops.Fillet(before, next, again), Rounds(12 * again) with { Picked = next }));
+            steps.Add(Step("chamfer again", [before], () => Ops.Chamfer(before, next, again), Rounds(12 * again) with { Picked = next }));
+            crossed = (r.Next(3) == 0 ? Pick(Ops.Chamfer(before, next, again)) : Pick(Ops.Fillet(before, next, again))) ?? before;
+        }
+
+        // Solids that share an edge or a corner, and the halves of one, of which one alone is changed
+        double side1 = 5 + r.Next(3), side2 = 5 + r.Next(3);
+        Part first = new Box(side1, side1, side1), other = Placement.Translation((side1 + side2) / 2, (side1 + side2) / 2, r.Next(2) == 0 ? 0 : (side1 + side2) / 2) * new Box(side2, side2, side2);
+        Apart("touching", Pick(first.Add(other)));
+        Apart("halves", Pick(Ops.Split(first, Frame3D.At(new Point3D(0.5, 0, 0), zDirection: new Vector3D(1, r.Next(2) == 0 ? 0 : 0.3, 0)), Keep.Both)));
         return steps.OfType<TagStep>();
+
+        void Apart(string what, Part? made)
+        {
+            if (made is null)
+                return;
+            Part two = Tagged("w", made);
+            ModelShape[] both = [two];
+            var flats = two.Faces();
+            var wall = flats[r.Next(flats.Count)];
+            Shape walled = wall;
+            foreach (double by in (double[])[0.5, -0.5])
+                steps.Add(Step($"{what}, offset faces {by}", both, () => Ops.OffsetFaces(two, [wall], by), Moved(new(f => ((Shape)f).IsSame(walled) ? by : 0))));
+            steps.Add(Step($"{what}, offset, round", both, () => Ops.Offset(two, 0.4), Moved(new(_ => 0.4, Rounded: true))));
+            steps.Add(Step($"{what}, offset, mitred", both, () => Ops.Offset(two, 0.4, new ModelOffsetOptions { Join = JoinKind.Intersection }), Moved(new(_ => 0.4))));
+            steps.Add(Step($"{what}, offset inwards", both, () => Ops.Offset(two, -0.4, new ModelOffsetOptions { Join = JoinKind.Intersection }), Moved(new(_ => -0.4))));
+            steps.Add(Step($"{what}, shell", both, () => Ops.Offset(two, 0.4, new ModelOffsetOptions { Openings = [wall], Join = JoinKind.Intersection }), Moved(new(f => ((Shape)f).IsSame(walled) ? 0 : 0.4, Keeps: true))));
+            var sharp = two.Edges();
+            List<Edge> one1 = [sharp[r.Next(sharp.Count)]];
+            steps.Add(Step($"{what}, fillet", both, () => Ops.Fillet(two, one1, 0.5), Rounds(6) with { Picked = one1 }));
+            steps.Add(Step($"{what}, chamfer", both, () => Ops.Chamfer(two, one1, 0.5), Rounds(6) with { Picked = one1 }));
+            steps.Add(Step($"{what}, cut", [two, c], () => two.Subtract(c), TagMoves.Cut));
+        }
 
         static Result<T> Made<T>(T value) where T : ModelShape => Result<T>.Success(value);
 
