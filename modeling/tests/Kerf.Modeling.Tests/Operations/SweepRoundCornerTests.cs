@@ -208,6 +208,29 @@ public class SweepRoundCornerTests
         }
     }
 
+    // Turns so slight that near the axis the legs lie within the cut's own allowance of each other: a sliver of up to some
+    // 1e-4 is left there uncut. Right before 0.14.0 at these places, and refused by a first form of decision 84609
+    [Theory]
+    [InlineData(-0.2, 26)]
+    [InlineData(0.4, 11)]
+    [InlineData(0.5, 1)]
+    [InlineData(0.64, 9)]
+    [InlineData(-0.64, 9)]
+    [InlineData(-0.8, 9)]
+    [InlineData(0.9, 31)]
+    [InlineData(-1, 27)]
+    public void A_corner_that_hardly_turns_is_rounded_as_it_was(double degrees, int seed)
+    {
+        var random = new Random(seed);
+        double At() => 300 * (random.NextDouble() - 0.5);
+        var place = Placement.Translation(At(), At(), At()) * Placement.Rotation(Deg(360 * random.NextDouble()), Deg(360 * random.NextDouble()), Deg(360 * random.NextDouble()));
+        double a = degrees * Math.PI / 180, turn = Math.Abs(a);
+        var way = place * new Polyline([P(0, 0), P(9, 0), P(9 + 8 * Math.Cos(a), 8 * Math.Sin(a))]);
+        var start = place * Placement.FromFrame(Frame3D.At(P(0, 0), new Direction3D(0, 1, 0), new Direction3D(1, 0, 0)));
+        var swept = Sweep(start * Placement.Rotation(Deg(0), Deg(0), Deg(90)) * new Circle(1.5), way.Wires()[0], new ModelSweepOptions { Corners = SweepCorners.Round });
+        Made(swept, Math.PI * 2.25 * 17 + (turn - 2 * Math.Tan(turn / 2)) * 2 / 3 * 3.375, 3e-6);
+    }
+
     // A section with an end of its edges on the corner's axis, on the inside of the turn, at places all over. The legs' cut
     // stopped some 2e-6 short of the axis at many of them, and the sweep was refused ("input vector has zero norm", ":U1==U2",
     // "Not closed"). A half ring's or half disc's moment about its flat side is two thirds of its radii's cubes

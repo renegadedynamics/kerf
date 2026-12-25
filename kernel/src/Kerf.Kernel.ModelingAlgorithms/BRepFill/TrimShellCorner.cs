@@ -120,6 +120,9 @@ internal sealed class TrimShellCorner
     // the same vertices from further apart (OCCT stopped at the first)
     private const double WiderFuzzy = 1.0e-5;
 
+    /// <summary>How far apart the legs' sides may lie and still be taken for one where they are cut (OCCT's figure).</summary>
+    internal static readonly double Fuzzy = 4.0 * global::Kerf.Engine.Foundation.Precision.Confusion();
+
     private void Trim(double wider)
     {
         int index1, index2, nF1, nF2, i, j, nbP, nbC;
@@ -169,7 +172,7 @@ internal sealed class TrimShellCorner
             maxTol = Max(maxTol, Tool.Tolerance(ShapeCasts.Vertex(exp.Current())));
         }
 
-        double fuzzy = 4.0 * global::Kerf.Engine.Foundation.Precision.Confusion();
+        double fuzzy = Fuzzy;
         PaveFiller pf = new();
         NCollection_List<Shape> ls = new();
         ls.Append(_shape1);

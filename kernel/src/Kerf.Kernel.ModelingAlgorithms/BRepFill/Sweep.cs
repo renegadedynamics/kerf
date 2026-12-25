@@ -933,8 +933,10 @@ internal sealed class Sweep
             // Kerf (decision 84609): the second leg's edge lies behind the first's: the inside of the corner, where the legs run
             // through each other and must have been cut, not filled between. OCCT filled it with the face turned inside
             // out, and a gutter's sweep passed every check with 3 % too much volume. Only a sliver left at the axis, where
-            // the cut stops a last digit short of it, is filled so: it holds nothing
-            if (Sqrt(v1.MagnitudeSquared) > TrimShellCorner.EndReach)
+            // the cut stops a last digit short of it, is filled so: it holds nothing. At a slight turn the sliver may
+            // reach further, as far as the legs lie within the cut's own allowance of each other (1.4e-5 at 0.6 degrees)
+            double reach = Sqrt(v1.MagnitudeSquared);
+            if (reach > TrimShellCorner.EndReach && reach * angle > TrimShellCorner.Fuzzy)
             {
                 throw new global::Kerf.Engine.Foundation.ConstructionErrorException(FormattableString.Invariant(
                     $"BRepFill_Sweep: at the corner near {Axe.Origin} the legs' sides weren't cut where they meet on the inside of the turn, so the corner can't be rounded; make the path smooth there, or change the turn a little"));
