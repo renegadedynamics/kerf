@@ -150,6 +150,7 @@ From decision 1809, which fixed the sweep's: a `Solid.Extrude` in the profile's 
 | Found by lane STB | `ShapeFix_Wire::FixShifted`: the edges past a pole can be left a turn off those before it, as the walk stops there; a cut ball from a file with 3D curves only reads as the sphere's other region, valid and a success | 3641 |
 | Found by lane STB's review | `StepToTopoDS_TranslateFace` and `ShapeFix_Face::FixAddNaturalBound`: a VERTEX_LOOP beside other bounds adds the natural bounds only on a sphere and on surfaces periodic both ways, so a hole away from the seam in a surface turned from a spline is read as the face's outer boundary, valid and a success: 2.1 for 631.0, from a file the writer makes itself | 3642 |
 | GitHub issue 129 (Kerf's) | `STEPControl_ActorWrite.cxx`: a point in a compound within a compound, with a face or a curve beside it there, is written nowhere, with no message | 3674 |
+| GitHub issue 207 (Kerf's) | `IntPatch_PrmPrmIntersection`: a loop where two tori cross that runs over a seam of one comes in pieces, each found only if a start point of the 15 by 15 samples falls on it, and a short piece past the seam is missed. The loop stays open, so the faces aren't divided, and fuse, common and cut come out as if the solids didn't meet, with no error or warning: 24 of 48 of a bent wire's crossings with a ring | 84801, 84802 |
 
 ## The corpus's 502 BAD cases, by group
 
