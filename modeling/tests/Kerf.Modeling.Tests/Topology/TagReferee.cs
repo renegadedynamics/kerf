@@ -211,6 +211,9 @@ internal sealed class TagReferee
                     source.On.Add(i);
                     source.Must.Add(i);
                 }
+                // All of it in a piece made of it and others; not a tool's, whose piece may be the part's grown
+                else if (!_copied && !(_moves.ToolsMake && source.Given > 0) && Holds(piece, source.Shape))
+                    source.Must.Add(i);
                 else if (Touches(source.Shape, piece, at, !_copied))
                     source.May.Add(i);
             }
@@ -234,6 +237,8 @@ internal sealed class TagReferee
                             source.On.Add(i);
                             source.Must.Add(i);
                         }
+                        else if (Holds(piece, source.Shape, new(0, 0, end)))
+                            source.Must.Add(i);
                         else if (Touches(source.Shape, piece, there, true, new(0, 0, end)))
                             source.May.Add(i);
                     }
@@ -319,13 +324,22 @@ internal sealed class TagReferee
                     TopoUtil.Unique(_pieces[only].Piece, ShapeKind.Edge).Any(e => !((Edge)e).IsDegenerate && Samples(e).All(p => Away(f, p) <= Near))))
                 rim.Must.Add(only);
         }
-        var corners = _sources.Where(s => s.Shape.Type == ShapeKind.Vertex).ToList();
+        // A solid's corner makes the patch where rounds meet, if it is gone or the patch, no edge's round, comes to it
         bool flat = !Of(solid, ShapeKind.Solid).Any();
-        foreach (int i in made)
+        var corners = _sources.Where(s => s.Shape.Type == ShapeKind.Vertex).ToList();
+        foreach (int i in made.Where(i => flat || _pieces[i].Piece.Type == ShapeKind.Face))
         {
+            // It may swallow several
+            if (!flat)
+            {
+                foreach (var gone in corners.Where(c => Away(_pieces[i].Piece, ((Vertex)c.Shape).Point) is var by
+                             && (c.On.Count == 0 ? by <= _moves.Rounds / 4 : by <= Near && !rims.Any(r => r.Must.Contains(i)))))
+                    gone.May.Add(i);
+                continue;
+            }
             var near = corners.Select(c => (Corner: c, By: Mean(c.Shape, _pieces[i].At))).Where(c => c.By <= _moves.Rounds).ToList();
             foreach (var (corner, by) in near.Where(c => c.By <= near.Min(n => n.By) + Near))
-                (flat && _pieces[i].Piece.Type == ShapeKind.Edge ? corner.Must : corner.May).Add(i);
+                (_pieces[i].Piece.Type == ShapeKind.Edge ? corner.Must : corner.May).Add(i);
         }
     }
 
@@ -335,6 +349,7 @@ internal sealed class TagReferee
         // Where the faces meet with no round between them
         var meet = faces.Rounded ? HistoryReferee.Went(_given[0].Shape, faces with { Rounded = false }) : went;
         double by = Of(_given[0], ShapeKind.Face).Max(f => Math.Abs(faces.Offsets((Face)f)));
+        var around = _sources.ToDictionary(s => s, s => Of(_given[0], ShapeKind.Face).Count(f => TopoUtil.Unique(f, s.Shape.Type).Any(x => x.IsSame(s.Shape))));
         foreach (var source in _sources)
             for (int i = 0; i < _pieces.Count; i++)
             {
@@ -357,28 +372,54 @@ internal sealed class TagReferee
                                 source.Must.Add(i);
                         }
                         // Further along its surface than the face went
-                        else if ((!faces.Keeps || source.On.Count == 0) && Nearest(source.Shape, at))
+                        else if ((!faces.Keeps || off == 0 || source.On.Count == 0) && Nearest(source.Shape, at))
                             source.May.Add(i);
                     }
-                    else if (went(source.Shape, piece, at))
+                    // A seam goes straight out from its one face, which has many other edges on it
+                    else if (went(source.Shape, piece, at) && (source.Shape.Type != ShapeKind.Edge || around[source] != 1 || at.Count(p => Math.Abs(Away(source.Shape, p) - by) <= Near) >= (faces.Rounded ? at.Count : 2) && !(faces.Rounded && AtACorner(source.Shape, at))))
                         // One of its own kind made from it has its tag only where it is gone itself, it is said that not all is
                         // known, or it is a corner of four faces or more that came apart
-                        (source.On.Count == 0 || source.Shape.Type == ShapeKind.Vertex && Of(_given[0], ShapeKind.Face).Count(f => TopoUtil.Unique(f, ShapeKind.Vertex).Any(v => v.IsSame(source.Shape))) > 3
-                            ? source.On.Count == 0 && meet(source.Shape, piece, at) && Alone(source.Shape, piece, at) ? source.IfTold : source.May : source.IfUnknown).Add(i);
+                        (source.On.Count == 0 || source.Shape.Type == ShapeKind.Vertex && around[source] > 3
+                            ? (source.On.Count == 0 || !faces.Keeps) && meet(source.Shape, piece, at) && Alone(source.Shape, piece, at) ? source.IfTold : source.May : source.IfUnknown).Add(i);
                 }
                 // The round an offset puts at an edge or corner is just so far from it, and an edge's from no corner alone
                 else if (faces.Rounded && Rank(piece) > Rank(source.Shape) && at.All(p => Math.Abs(Away(source.Shape, p) - by) <= Near)
-                         && !(source.Shape.Type == ShapeKind.Edge && TopoUtil.Unique(source.Shape, ShapeKind.Vertex).Any(v => at.All(p => Math.Abs(Away(v, p) - by) <= Near))))
+                         && !(source.Shape.Type == ShapeKind.Edge && AtACorner(source.Shape, at)))
                     source.Must.Add(i);
+                // One the offset could only fit is as far off as its tolerance says
+                else if (faces.Rounded && source.Shape.Type == ShapeKind.Vertex && piece.Type == ShapeKind.Edge
+                         && at.All(p => Math.Abs(Away(source.Shape, p) - by) <= Math.Min(1e-3, Math.Max(Near, ((Edge)piece).Tolerance))))
+                    source.May.Add(i);
+                // An opening's rim cuts the round of an edge that ends there: beside the corner, on the opened face's surface
+                else if (faces.Rounded && faces.Keeps && source.Shape.Type == ShapeKind.Vertex && piece.Type == ShapeKind.Edge && OnARim(source.Shape, at))
+                    source.May.Add(i);
             }
         // A corner's round is a face, and the edges and corners round it those of the edges it is between. Where it has none, as
         // the end of a closed edge or one part of a hollow, any of them may be its own, one or several
         foreach (var corner in _sources.Where(s => faces.Rounded && s.Shape.Type == ShapeKind.Vertex))
-            foreach (var set in (HashSet<int>[])[corner.Must, corner.IfTold])
+        {
+            var round = corner.Must.Concat(corner.IfTold).Concat(corner.May).Where(i => _pieces[i].Piece.Type != ShapeKind.Face && !corner.On.Contains(i)).ToList();
+            bool face = corner.Must.Any(i => _pieces[i].Piece.Type == ShapeKind.Face);
+            foreach (var set in (HashSet<int>[])[corner.Must, corner.IfTold, corner.May])
+                set.ExceptWith(round);
+            // A cone's tip has the end of the cone's seam too
+            (face && around[corner] > 1 ? corner.IfUnknown : corner.May).UnionWith(round);
+        }
+
+        bool AtACorner(Shape edge, List<Point3D> at) => TopoUtil.Unique(edge, ShapeKind.Vertex).Any(v => at.All(p => Math.Abs(Away(v, p) - by) <= Near));
+
+        bool OnARim(Shape corner, List<Point3D> at)
+        {
+            foreach (var open in Of(_given[0], ShapeKind.Face).Where(f => faces.Offsets((Face)f) == 0 && TopoUtil.Unique(f, ShapeKind.Vertex).Any(v => v.IsSame(corner))))
             {
-                corner.May.UnionWith(set.Where(i => _pieces[i].Piece.Type != ShapeKind.Face));
-                set.RemoveWhere(i => _pieces[i].Piece.Type != ShapeKind.Face);
+                var off = HistoryReferee.Off((Face)open, faces);
+                double own = Mean(corner, at);
+                if (at.All(p => Math.Abs(off(p)) <= Near && Away(corner, p) >= by - Near) && at.Min(p => Away(corner, p)) <= 2 * by
+                    && !TopoUtil.Unique(open, ShapeKind.Vertex).Any(v => Mean(v, at) < own - Near))
+                    return true;
             }
+            return false;
+        }
 
         // Whether nothing else given could have gone to a piece, which is beside it, as another piece where the same two surfaces
         // meet again isn't; and it is no closed edge's one corner, which may be put elsewhere
@@ -406,7 +447,7 @@ internal sealed class TagReferee
 
     // Looked at closely before it is faulted: two faces may share less than the points spread over them find
     private bool Overlaps(Shape piece, string tag) => piece.Type == ShapeKind.Face && !_copied && _moves.Faces is null
-        && _given.SelectMany(g => Of(g, ShapeKind.Face).Where(f => g.TagsOf(f).Contains(tag))).Any(f => Spread((Face)piece, 60).Any(p => Away(f, p) <= Near));
+        && _given.SelectMany(g => Of(g, ShapeKind.Face).Where(f => g.TagsOf(f).Contains(tag))).Any(f => Spread((Face)piece, 60).Where(p => Away(f, p) <= Near).ToList() is { Count: > 0 } hit && (OnePlane(f, piece) || !InLine(hit, 1e-2)));
 
     private static IEnumerable<Point3D> Spread(Face face, int n) =>
         from i in Enumerable.Range(0, n) from j in Enumerable.Range(0, n)
@@ -485,18 +526,37 @@ internal sealed class TagReferee
         return hit.Count < 3 || !InLine(hit);
     }
 
-    private static bool InLine(List<Point3D> points)
+    private static bool OnePlane(Shape a, Shape b) => ((Face)a).GeometryKind == GeometryKind.Plane && ((Face)b).GeometryKind == GeometryKind.Plane
+        && Math.Abs(((Face)a).NormalAt().Dot(((Face)b).NormalAt())) > 1 - 1e-9;
+
+    private static bool InLine(List<Point3D> points, double slack = 1e-3)
     {
         var a = points[0];
         var along = points.MaxBy(p => p.DistanceTo(a)) - a;
-        return points.All(p => (p - a).Cross(along).Magnitude <= 1e-3 * along.Magnitude);
+        return points.All(p => (p - a).Cross(along).Magnitude <= slack * along.Magnitude);
     }
+
+    // Whether all of a source, moved by a vector or not, is in a piece
+    private static bool Holds(Shape piece, Shape source, Vector3D by = default) =>
+        source.Type != ShapeKind.Vertex && Samples(source) is { Count: >= 3 } at && at.All(p => Away(piece, p + by) <= Near)
+        && (source.Type == ShapeKind.Edge || OnePlane(piece, source) || !InLine(at, 1e-2));
 
     // Whether they share anything: points of the one on the other, either way, the source moved by a vector or not. Not asked of
     // a copy, which must be all there
     private static bool Touches(Shape source, Shape piece, List<Point3D> at, bool still, Vector3D by = default) =>
         source.Type == ShapeKind.Edge ? Runs((Edge)piece, source, -by) || still && Runs((Edge)source, piece, by)
-        : at.Any(p => Away(source, p) <= Near) || still && Samples(source).Any(p => Away(piece, p + by) <= Near);
+        : source.Type == ShapeKind.Vertex ? at.Any(p => Away(source, p) <= Near)
+        : Area(source, piece, at.Where(p => Away(source, p) <= Near), () => Spread((Face)piece, 30).Select(p => p - by).Where(p => Away(source, p) <= Near))
+          || still && Area(piece, source, Samples(source).Where(p => Away(piece, p + by) <= Near), () => Spread((Face)source, 30).Where(p => Away(piece, p + by) <= Near));
+
+    // Whether two faces share more than a line, as a plane shares with the cylinder it runs on into: by the points of the one found
+    // on the other, looked for more closely where there are some, but too few to say. Two planes that are one there share a face
+    // however thin
+    private static bool Area(Shape on, Shape of, IEnumerable<Point3D> few, Func<IEnumerable<Point3D>> many)
+    {
+        var hit = few.ToList();
+        return hit.Count > 0 && (OnePlane(on, of) || hit.Count >= 3 && !InLine(hit, 1e-2) || many().ToList() is { Count: >= 3 } more && !InLine(more, 1e-2));
+    }
 
     // Whether an edge lies on another at any of its points and just beside it: one that only crosses doesn't
     private static bool Runs(Edge edge, Shape on, Vector3D by) => Middles.Any(t => Away(on, edge.PositionAt(t) + by) <= Near && Away(on, edge.PositionAt(t + 0.004) + by) <= Near);

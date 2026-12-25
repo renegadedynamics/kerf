@@ -208,7 +208,8 @@ internal static class HistoryReferee
         return p =>
         {
             double off = side * away(p) - by, beyond = face.DistanceTo(p);
-            double slack = beyond <= Math.Abs(by) + Near ? 0 : beyond * beyond / Math.Max(1, bend(p));
+            // A rounded one goes no further than its edges
+            double slack = moves.Rounded || beyond <= Math.Abs(by) + Near ? 0 : beyond * beyond / Math.Max(1, bend(p));
             return Math.Sign(off) * Math.Max(0, Math.Abs(off) - slack);
         };
     }

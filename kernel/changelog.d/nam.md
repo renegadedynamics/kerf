@@ -9,3 +9,8 @@
   77006). The solids are unchanged.
 - Where edges run on smoothly into one another, `Generated` gave the last one no face and the one before it both, as OCCT
   does. Each now has its own (decision 77009).
+
+### Fixed: the history of an offset cone's tip (lane NAM)
+
+- `Generated` of a cone's tip now gives the sphere a rounded offset or shell puts there, as it does for any other corner
+  (decision 77011). OCCT leaves it out. The solids are unchanged.

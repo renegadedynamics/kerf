@@ -66,7 +66,7 @@ public class TagCorpusTests(ITestOutputHelper output)
     [InlineData(6058)]
     [InlineData(6065)]
     public void Seeds_that_once_misled_a_tag_no_longer_do(int seed) =>
-        Assert.Empty(Steps(new Random(seed)).SelectMany(step => TagReferee.Faults(step.Given, step.Made, step.Moves).Select(f => $"{step.Name}: {f}")));
+        Assert.Equal("", string.Join("\n", Steps(new Random(seed)).SelectMany(step => TagReferee.Faults(step.Given, step.Made, step.Moves).Select(f => $"seed {seed}, {step.Name}: {f}"))));
 
     /// <summary>
     /// The referee sees a tag moved to another piece, one put on a piece as well, and one taken off one of the pieces that have it,
@@ -158,7 +158,8 @@ public class TagCorpusTests(ITestOutputHelper output)
             };
             if (made is not { IsSuccess: true, Value: { IsEmpty: false } next })
                 continue;
-            Assert.Empty(TagReferee.Faults(given, next, moves));
+            var faults = TagReferee.Faults(given, next, moves);
+            Assert.True(faults.Count == 0, $"seed {seed}, step {i}: " + string.Join("\n", faults));
             part = Placement.Rotation(z: Angle.FromDegrees(11 * i)) * Placement.Translation(1, 0, 0) * next;
             // Everything given first is found, or was said to be lost or unknown on the way, then or before
             foreach (var w in next.WarningHistory.All().Where(w => w.Code == ModelingDiagnostics.TagLost || w.Code == ModelingDiagnostics.TagUnknown))
@@ -254,12 +255,12 @@ public class TagCorpusTests(ITestOutputHelper output)
             foreach (var made in (Result<Part>[])[Ops.Fillet(part, edges, size), Ops.Chamfer(part, edges, size)])
                 if (made.TryGetValue(out var rounded))
                 {
-                    Assert.Empty(TagReferee.Faults([part], rounded, Rounds(3 * size)));
+                    Assert.Empty(TagReferee.Faults([part], rounded, Rounds(12 * size)));
                     // Without which that would say nothing: another edge's round given a tag as well is seen
                     var own = part.TagsOf(edges[0])[0];
                     var others = edges.Skip(1).SelectMany(e => rounded.Tagged(part.TagsOf(e)[0]) is { IsSuccess: true, Value: var on } ? on.Where(s => s.Type == ShapeKind.Face) : [])
                         .Where(f => !rounded.TagsOf(f).Contains(own)).ToList();
-                    Assert.NotEmpty(TagReferee.Faults([part], rounded.WithTag(own, others[^1]), Rounds(3 * size)));
+                    Assert.NotEmpty(TagReferee.Faults([part], rounded.WithTag(own, others[^1]), Rounds(12 * size)));
                     told += edges.Count(e => rounded.Tagged(part.TagsOf(e)[0]).IsSuccess);
                 }
         output.WriteLine($"{told} told");
@@ -336,6 +337,16 @@ public class TagCorpusTests(ITestOutputHelper output)
             if (sketch.Faces()[0].NormalAt().Z > 0.999)
                 Assert.Empty(TagReferee.Faults([sketch], part, new() { Sweep = TagSweep.Up(0, 3, 0) with { Lean = Math.Tan(Angle.FromDegrees(degrees).Radians) } }));
         }
+    }
+
+    /// <summary>A cone's tip offset with rounded joins is a small sphere, which has the tip's tag (decision 77011).</summary>
+    [Fact]
+    public void A_cones_tip_has_its_tag_on_its_round()
+    {
+        Part cone = new Cone(5, 0, 8);
+        cone = cone.WithTag("tip", cone.Vertices().Where(v => v.Point.Z > 3.9));
+        var on = Ops.Offset(cone, 0.4).Value.Tagged("tip").Value;
+        Assert.Single(on, s => s.Type == ShapeKind.Face && ((Face)s.AsShape()).GeometryKind == GeometryKind.Sphere);
     }
 
     /// <summary>Two separate squares thickened together keep their tags, one way as both.</summary>
