@@ -90,7 +90,7 @@ internal sealed class MeshRefinement
     // four times as long as the mesh's measure does for each, so splitting a large mesh takes no longer than measuring it did.
     // A mesh with more that may stray than that is wrong throughout, as a pinched loft's of 362,252 triangles, 176,539 of
     // them suspect: it is left with its warning, where splitting took nine times as long and left it eleven times too far
-    private const int Allowance = 4000;
+    private const int Allowance = 1000;
 
     /// <summary>
     /// The mesh of a face with a tip (an edge of no length, as a cone's) with each triangle that has the tip for a corner and
