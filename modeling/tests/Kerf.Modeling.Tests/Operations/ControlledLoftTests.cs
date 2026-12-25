@@ -707,7 +707,7 @@ public class ControlledLoftTests
 
     private static Wire Ellipse(Frame3D frame, double a, double b) => ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(frame, a, b))).Value]).Value;
 
-    private static Wire Blob() => ShapeFactory.FromEdgesInAnyOrder([new Spline([P(10, 0, 0), P(3, 6, 0), P(-8, 7, 0), P(-6, -2, 0), P(2, -9, 0)], periodic: true).Edge]).Value;
+    private static Wire Blob() => ShapeFactory.FromEdgesInAnyOrder([KernelSpline.Closed(P(10, 0, 0), P(3, 6, 0), P(-8, 7, 0), P(-6, -2, 0), P(2, -9, 0)).Edges()[0]]).Value;
 
     private static Wire Slot() => ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(P(-10, -5, 0), P(10, -5, 0)).Value, new ThreePointArc(P(10, -5, 0), P(15, 0, 0), P(10, 5, 0)).Edge,
                               ShapeFactory.Line(P(10, 5, 0), P(-10, 5, 0)).Value, new ThreePointArc(P(-10, 5, 0), P(-15, 0, 0), P(-10, -5, 0)).Edge]).Value;
@@ -818,7 +818,7 @@ public class ControlledLoftTests
     [Fact]
     public void A_spline_section_pairs_by_arc_length_or_parameter_and_says_how_far_off()
     {
-        var blob = ShapeFactory.FromEdgesInAnyOrder([new Spline([P(10, 0, 0), P(3, 6, 0), P(-8, 7, 0), P(-6, -2, 0), P(2, -9, 0)], periodic: true).Edge]).Value;
+        var blob = ShapeFactory.FromEdgesInAnyOrder([KernelSpline.Closed(P(10, 0, 0), P(3, 6, 0), P(-8, 7, 0), P(-6, -2, 0), P(2, -9, 0)).Edges()[0]]).Value;
         var byLength = Built(Make([blob, Circle(8, 25)], new ModelLoftOptions()));
         var byParameter = Built(Make([blob, Circle(8, 25)], new ModelLoftOptions { Pairing = LoftPairing.Parameter }));
         var throughout = Built(Make([blob, Circle(8, 25)], Throughout));

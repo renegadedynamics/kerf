@@ -102,7 +102,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         var wire = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / 2.0, 0))], closed: true).Value;
         var corner = WireFillet.Analyze(wire, wire.Vertices()[0]);
-        Assert.Null(WireFillet.Solve(corner, 10));
+        Assert.Null(WireFillet.Solve(corner, 10, out _));
     }
 
     [Fact]
@@ -328,27 +328,34 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     public void FilletRecord()
     {
         using var log = HistoryLog.Open();
-        // The filleted vertex is removed (its arc counts as new), the edges beside it are modified and the rest untouched
+        // The filleted vertex is removed and made the arc and its ends (which count as new), the edges beside it are modified and the rest untouched
         var w = global::Kerf.Construction.ShapeFactory.Polygon([new Point3D(0, 0, 0), new Point3D(3, 0, 0), new Point3D(4, 2, 0), new Point3D(1, 5, 0), new Point3D(-1, 2, 0)], closed: true).Value;
-        Assert.Equal("100 001 100 100 100 100 100 100 100 100 new 011000010000", Record(w, w.Fillet2DOrThrow(0.7, [w.Vertices()[1]])));
-        Assert.Equal("001 001 001 001 001 100 100 100 100 100 new 11111111110101010101", Record(w, w.Fillet2DOrThrow(0.7, w.Vertices())));
+        Assert.Equal("100 031 100 100 100 100 100 100 100 100 new 011000010000", Record(w, w.Fillet2DOrThrow(0.7, [w.Vertices()[1]])));
+        Assert.Equal("031 031 031 031 031 100 100 100 100 100 new 11111111110101010101", Record(w, w.Fillet2DOrThrow(0.7, w.Vertices())));
 
         // A whole edge consumed: it is removed
         var ln1 = new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 20, Angle.FromDegrees(90));
         var ln2 = new TangentRadiusArc(new Point3D(0, 10, 0), new Vector3D(1, 0, 0), 10, Angle.FromDegrees(90));
         var w2 = Operations.ConnectEdges([ln1, ln2, new Line(ln1.PositionAt(1), ln2.PositionAt(1)), new Line(ln1.PositionAt(0), ln2.PositionAt(0))]).Value[0];
-        Assert.Equal("100 001 001 100 100 001 100 100 new 0111001100", Record(w2, w2.Fillet2DOrThrow(5, w2.Vertices().OrderBy(Axis3D.YAxis).TakeLast(2))));
+        Assert.Equal("100 031 031 100 100 001 100 100 new 0111001100", Record(w2, w2.Fillet2DOrThrow(5, w2.Vertices().OrderBy(Axis3D.YAxis).TakeLast(2))));
 
         // A face's: as its wire's, the sides trimmed aren't new, now that the face's record starts from the face (it started
         // from nothing, and called them new)
         var face = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-4 * 0.5, 4 * 0.5), new Interval(-3 * 0.5, 3 * 0.5)), checkResult: true).Value;
-        Assert.Equal("001 001 001 001 100 100 100 100 new 1111111101010101", Record(face, face.Fillet2DOrThrow(0.5, face.Vertices())));
+        Assert.Equal("031 031 031 031 100 100 100 100 new 1111111101010101", Record(face, face.Fillet2DOrThrow(0.5, face.Vertices())));
 
         // The record of a single corner keeps what the vertex generated as well as its removal
         var vertex = w.Vertices()[1];
         var corner = WireFillet.FilletCorner(w, vertex, 0.7).History!;
         Assert.Equal(3, corner.Generated(vertex).Length);
         Assert.True(corner.IsRemoved(vertex));
+
+        // The one corner of a closed curve, whichever way it runs: as a corner between two edges, and the curve modified
+        foreach (var edge in new[] { ClosedEdge("drop"), (Edge)ClosedEdge("drop").Reversed() })
+        {
+            var closed = WireOf(edge);
+            Assert.Equal("031 100 new 1101", Record(closed, closed.Fillet2DOrThrow(0.4, closed.Vertices())));
+        }
     }
 
     // ---- Kerf: a failure says what was asked, why it can't be done, and where (K-39) ----
@@ -425,15 +432,244 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
         Check.AlmostEqual(400 - 4 * (1 - Math.PI / 4) - Math.PI * 9, face.Area, 9);
     }
 
-    [Fact]
-    public void AClosedSplinesKinkedSeamSaysItHasOnlyTheOneEdge()
+    // ---- the one corner of a single closed edge (decision 84506, issue 157) ----
+
+    // Closed B-splines that turn a corner where they start: a drop, a leaf, a spline through points, and a heart, whose corner
+    // is an inside one (rounding it adds to the face)
+    private static Edge ClosedEdge(string which) => which switch
     {
-        // A closed spline that isn't periodic turns a corner at its seam; a fillet joins two edges, and here there's one
-        var spline = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([new Spline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(5, 8, 0), new Point3D(0, 0, 0)]).Edge]).Value;
-        var e = Assert.Throws<ModelingException>(() => spline.Fillet2DOrThrow(1, spline.Vertices()));
+        "drop" => BSpline(new(0, 0, 0), new(20, 9, 0), new(20, -9, 0), new(0, 0, 0)),
+        "leaf" => BSpline(new(1, 2, 0), new(14, 16, 0), new(30, 4, 0), new(9, -5, 0), new(1, 2, 0)),
+        "heart" => BSpline(new(0, 0, 0), new(-6, 10, 0), new(20, 20, 0), new(26, 0, 0), new(20, -20, 0), new(-6, -10, 0), new(0, 0, 0)),
+        "tilted" => (Edge)ClosedEdge("drop").Moved(Placement.Translation(new Vector3D(3, -8, 5)) * Placement.Rotation(Angle.FromDegrees(35), Angle.FromDegrees(-20), Angle.FromDegrees(80))),
+        "through points" => new Spline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(5, 8, 0), new Point3D(0, 0, 0)]).Edge,
+        _ => throw new ArgumentException(which),
+    };
+
+    private static Edge BSpline(params Point3D[] poles)
+    {
+        int n = poles.Length - 1;
+        return global::Kerf.Construction.ShapeFactory.FromCurve(new BSplineCurve3D([.. poles], [0.0, 1], [n + 1, n + 1], n, false, default)).Value;
+    }
+
+    private static Wire WireOf(params Edge[] edges) => global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder(edges).Value;
+
+    private static Face FaceOf(Wire wire) => global::Kerf.Construction.ShapeFactory.FromWire(wire, planarOnly: true).Value;
+
+    [Theory]
+    [InlineData("drop", 0.4)]
+    [InlineData("drop", 1.5)]
+    [InlineData("leaf", 0.4)]
+    [InlineData("leaf", 2)]
+    [InlineData("heart", 1)]
+    [InlineData("tilted", 0.4)]
+    [InlineData("through points", 1)]
+    public void AClosedCurvesOneCornerIsRoundedAsTheSameCurveCutInTwoIs(string which, double radius)
+    {
+        // It was refused: "a 2D fillet rounds a corner between two edges, and this one has only the one"
+        var closed = ClosedEdge(which);
+        foreach (var edge in new[] { closed, (Edge)closed.Reversed() })
+        {
+            var whole = WireOf(edge);
+            var at = Assert.Single(whole.Vertices()).Point;
+            var halves = WireOf(closed.Trim(0, 0.37), closed.Trim(0.37, 1));
+            var expected = FaceOf(halves.Fillet2DOrThrow(radius, [halves.Vertices().OrderByDistanceTo(at)[0]]));
+
+            var filleted = whole.Fillet2DOrThrow(radius, whole.Vertices());
+            Assert.True(filleted.IsClosed);
+            var face = FaceOf(filleted);
+            Assert.True(face.IsValid);
+            Check.AlmostEqual(expected.Area, face.Area, 6);
+            Assert.True(which == "heart" ? face.Area > FaceOf(whole).Area : face.Area < FaceOf(whole).Area);
+            // The curve trimmed, still one edge on the same curve, and the arc, tangent to it at both its ends
+            Assert.Equal(2, filleted.Edges().Count);
+            var arc = Assert.Single(filleted.Edges().Where(GeometryKind.Circle));
+            var rest = Assert.Single(filleted.Edges(), e => !e.IsSame(arc));
+            Check.AlmostEqual(radius, arc.Radius!.Value, 9);
+            Assert.Equal(closed.GeometryKind, rest.GeometryKind);
+            foreach (var end in new[] { 0.0, 1 })
+            {
+                var p = arc.PositionAt(end);
+                double near = rest.PositionAt(0).DistanceTo(p) < rest.PositionAt(1).DistanceTo(p) ? 0 : 1;
+                Assert.True(rest.PositionAt(near).DistanceTo(p) < 1e-6);
+                Assert.True(arc.TangentAt(end).Cross(rest.TangentAt(near)).Magnitude < 1e-5);
+            }
+            Assert.InRange(LeastRunOn(filleted, radius), 1 - 1e-9, 1);
+
+            // As a sketch's face, and through the operation
+            var sketch = new Sketch(new[] { (Shape)FaceOf(whole) });
+            var operation = Operations.Fillet(sketch, sketch.Vertices(), radius);
+            Assert.True(operation.IsSuccess, operation.IsSuccess ? "" : operation.Error!.Message);
+            Check.AlmostEqual(expected.Area, operation.Value.Area, 6);
+        }
+    }
+
+    // How far the fillet's arc runs on from the edges beside it: the least, at its two ends, of the signed dot product of the ways
+    // along them. 1 is smooth; -1 is an arc running backwards, a cusp, whose tangent is the edge's as a line all the same
+    private static double LeastRunOn(Wire wire, double radius)
+    {
+        // Each edge's ends, with the way going in from there
+        var ends = new List<(Edge Edge, Point3D At, Vector3D In)>();
+        foreach (var edge in wire.Edges())
+        {
+            Assert.True(edge.TryGetCurve(out var curve, out var range));
+            ends.Add((edge, curve.Evaluate(range.Minimum), curve.Derivatives(range.Minimum, 1).FirstDerivative.Normalized()));
+            ends.Add((edge, curve.Evaluate(range.Maximum), -curve.Derivatives(range.Maximum, 1).FirstDerivative.Normalized()));
+        }
+        var arc = Assert.Single(wire.Edges(), e => e.GeometryKind == GeometryKind.Circle && Math.Abs(e.Radius!.Value - radius) < 1e-9 * radius);
+        return ends.Where(e => e.Edge.IsSame(arc)).Min(a =>
+        {
+            var met = ends.Where(e => !e.Edge.IsSame(arc)).MinBy(e => e.At.DistanceTo(a.At));
+            Assert.InRange(met.At.DistanceTo(a.At), 0, 2e-7);
+            return -a.In.Dot(met.In);
+        });
+    }
+
+    // Review 1 of lane ASR: the arc nearest the corner touched both sides and ran backwards along them, two cusps in place of
+    // the corner, valid and without a word: areas 33.1455, 33.2397 and 0.77 were given for the first three
+    [Theory]
+    [InlineData(new[] { 0, 0, -1.08, 1.43, 18.12, 10.40, -9.08, 12.88, 0, 0 }, 0.05)]
+    [InlineData(new[] { 0, 0, -1.08, 1.43, 18.12, 10.40, -9.08, 12.88, 0, 0 }, 0.1)]
+    [InlineData(new[] { 0, 0, -1.08, 1.43, 18.12, 10.40, -9.08, 12.88, 0, 0 }, 0.2)]
+    public void AFilletsArcRunsOnFromBothEdgesOrIsRefused(double[] poles, double radius)
+    {
+        var closed = BSpline([.. poles.Chunk(2).Select(p => new Point3D(p[0], p[1], 0))]);
+        foreach (var wire in new[] { WireOf(closed), WireOf(closed.Trim(0, 0.5), closed.Trim(0.5, 1)) })
+        {
+            var corner = wire.Vertices().OrderByDistanceTo(new Point3D(0, 0, 0))[0];
+            var filleted = wire.Fillet2DOrThrow(radius, [corner]);
+            Assert.InRange(LeastRunOn(filleted, radius), 1 - 1e-9, 1);
+            // The arc in the corner's place: less than half a turn
+            var arc = Assert.Single(filleted.Edges().Where(GeometryKind.Circle));
+            Check.AlmostEqual(radius switch { 0.05 => 132.858, 0.1 => 123.154, _ => 114.884 }, arc.Length / radius * 180 / Math.PI, 3);
+        }
+    }
+
+    // The second look at lane ASR: of the arcs that run on, the nearest was taken though it went more than half round (the first
+    // two, areas 1,086 and 370, and the third, all but a circle), or though what it cut away reached inside its circle. Judged here
+    // from the curve given: how much of it is left at each end, and that none of the rest is inside the circle
+    [Theory]
+    [InlineData(new[] { 0, 0, 17.14, -2.12, 19.61, -17.10, -17.07, 0.02, 0, 0 }, 18.6, false)]
+    [InlineData(new[] { 0, 0, -0.18, -7.3, 19.02, 6.86, -3.75, -11.31, -11.7, -9.78, 0, 0 }, 10.896, false)]
+    [InlineData(new[] { 0, 0, -8.59, 14.52, -18.29, 8.66, -12.87, 19.42, -4.12, 16.01, 0, 0 }, 1.85, false)]
+    [InlineData(new[] { 0, 0, 8.84, -5.69, -17.17, -11.38, 19.89, -8.47, 7.49, 17.96, 0, 0 }, 4.248594083410411, true)]
+    [InlineData(new[] { 0, 0, -4.33, -17.46, 14.04, 11.01, 18.76, 18.25, 0, 0 }, 4.153464219910308, true)]
+    [InlineData(new[] { 0, 0, 13.63, -2.36, 9.59, 6.56, -11.13, -19.89, -8.13, 0.44, 14.76, 17.47, 0, 0 }, 3.5697087086016617, true)]
+    [InlineData(new[] { 0, 0, -16.99, -10.1, -6.24, -5.75, -14.26, 15.68, 0, 0 }, 3.779342127030921, true)]
+    public void AFilletsArcFitsInItsCornerOrIsRefused(double[] poles, double radius, bool builds)
+    {
+        var closed = BSpline([.. poles.Chunk(2).Select(p => new Point3D(p[0], p[1], 0))]);
+        Assert.True(closed.TryGetCurve(out var curve, out _));
+        foreach (var wire in new[] { WireOf(closed), WireOf(closed.Trim(0, 0.5), closed.Trim(0.5, 1)) })
+        {
+            var corner = wire.Vertices().OrderByDistanceTo(new Point3D(0, 0, 0))[0];
+            if (!builds)
+            {
+                var e = Assert.Throws<ModelingException>(() => wire.Fillet2DOrThrow(radius, [corner]));
+                output.WriteLine(e.Error.Message);
+                Assert.Equal(ModelingDiagnostics.FilletFailed, e.Error.Code);
+                Assert.Contains("none found fits in the corner: the nearest would go", e.Error.Message, StringComparison.Ordinal);
+                continue;
+            }
+            var filleted = wire.Fillet2DOrThrow(radius, [corner]);
+            Assert.InRange(LeastRunOn(filleted, radius), 1 - 1e-9, 1);
+            var arc = Assert.Single(filleted.Edges().Where(GeometryKind.Circle));
+            output.WriteLine($"{arc.Length / radius * 180 / Math.PI} degrees");
+            Assert.InRange(arc.Length / radius, 0, Math.PI);
+            Assert.True(arc.TryGetCurve(out var round, out _));
+            var centre = ((CircleCurve3D)(round is TrimmedCurve3D t ? t.BasisCurve : round)).Circle.Frame.Origin;
+            // What it cuts away: from the corner along the curve to the arc's end nearest each way
+            var ends = new[] { 0.0, 1 }.Select(u => arc.PositionAt(u)).ToList();
+            double from = Enumerable.Range(0, 100001).Select(i => i / 100000.0).First(u => ends.Any(p => p.DistanceTo(curve.Evaluate(u)) < 1e-2));
+            double to = Enumerable.Range(0, 100001).Select(i => 1 - i / 100000.0).First(u => ends.Any(p => p.DistanceTo(curve.Evaluate(u)) < 1e-2));
+            output.WriteLine($"cut to {from} and from {to}");
+            Assert.True(from < to);
+            foreach (double u in Enumerable.Range(0, 5001).Select(i => i / 5000.0).Where(u => u < from || u > to))
+                Assert.True(curve.Evaluate(u).DistanceTo(centre) >= radius - 1e-6, $"{u} is inside");
+        }
+    }
+
+    // One that goes no more than half round with nothing it cuts away inside it stays as it was, though another would cut less away:
+    // this cuts off 95% of one half, and an arc that trims 3% of each fits too (a question for the owner, decision 84508)
+    [Fact]
+    public void ANearestArcThatFitsStaysThoughAnotherCutsLessAway()
+    {
+        var closed = BSpline(new(0, 0, 0), new(11.52, -1.17, 0), new(-8.02, 16.32, 0), new(3.04, 7.31, 0), new(-3.85, -18.07, 0), new(0, 0, 0));
+        var filleted = WireOf(closed.Trim(0, 0.5), closed.Trim(0.5, 1)).Fillet2DOrThrow(1.3439300786334862, WireOf(closed).Vertices());
+        Check.AlmostEqual(92.33, filleted.Edges().Where(GeometryKind.Circle)[0].Length / 1.3439300786334862 * 180 / Math.PI, 2);
+    }
+
+    // Two arcs that meet in a point and run level at their other ends, as a pointed arch: a radius of half its width is half a turn
+    [Theory]
+    [InlineData(9.999)]
+    [InlineData(10)]
+    public void AnArcOfHalfATurnFitsBetweenParallelSides(double radius)
+    {
+        var (a, b, top) = (new Point3D(-10, 0, 0), new Point3D(10, 0, 0), new Point3D(0, Math.Sqrt(300), 0));
+        Edge Side(Point3D from, double centre, Point3D to) =>
+            new ThreePointArc(from, new Point3D(centre + (from.X - centre) * Math.Cos(Math.PI / 6), 10, 0), to).Edges()[0];
+        var arch = WireOf(Side(a, 10, top), Side(b, -10, top), global::Kerf.Construction.ShapeFactory.Line(a, b).Value);
+        var filleted = arch.Fillet2DOrThrow(radius, [arch.Vertices().OrderByDistanceTo(top)[0]]);
+        var arc = Assert.Single(filleted.Edges(), e => e.GeometryKind == GeometryKind.Circle && Math.Abs(e.Radius!.Value - radius) < 1e-9);
+        Assert.InRange(arc.Length / radius, Math.PI - 0.05, Math.PI + 1e-9);
+    }
+
+    // Review 1 of lane ASR: these threw a fault as an exception, not a refusal: a radius that uses half the curve up, a corner a
+    // ten-thousandth of a degree from straight, and a needle
+    [Theory]
+    [InlineData(new[] { 0, 0, -8.59, 14.52, -18.29, 8.66, -12.87, 19.42, -4.12, 16.01, 0, 0 }, 1.85)]
+    [InlineData(new[] { 0, 0, 10, 8.726646259973862e-06, 14, 16, -14, 16, -10, 8.726646259973862e-06, 0, 0 }, 0.01)]
+    [InlineData(new[] { 0, 0, 20, 0.0017, 20, -0.0017, 0, 0 }, 1e-5)]
+    public void ARadiusTheHalvesDontComeBackFromIsAResultNotAFault(double[] poles, double radius)
+    {
+        var closed = BSpline([.. poles.Chunk(2).Select(p => new Point3D(p[0], p[1], 0))]);
+        foreach (var wire in new[] { WireOf(closed), WireOf(closed.Trim(0, 0.5), closed.Trim(0.5, 1)) })
+        {
+            var curve = new Curve(new[] { (Shape)wire });
+            var made = Operations.Fillet(curve, curve.Vertices().OrderByDistanceTo(new Point3D(0, 0, 0)).Take(1), radius);
+            output.WriteLine(made.IsSuccess ? $"built, length {made.Value.Length}" : made.Error!.Message);
+            if (made.IsSuccess)
+                Assert.InRange(LeastRunOn(WireOf([.. made.Value.Edges()]), radius), 1 - 1e-6, 1);
+            else
+                Assert.Equal(ModelingDiagnostics.FilletFailed, made.Error!.Code);
+        }
+    }
+
+    [Fact]
+    public void AHoleOfOneClosedCurveHasItsCornerRoundedAndThePlatesOwnCornersToo()
+    {
+        var hole = ClosedEdge("drop");
+        var plate = FaceOf(WireOf([.. new Rectangle(80, 60).Edges()]));
+        var holed = (Sketch)(new Sketch(new[] { (Shape)plate }) - new Sketch(new[] { (Shape)FaceOf(WireOf(hole)) }));
+        Assert.Equal(5, holed.Vertices().Count);
+        var filleted = Operations.Fillet(holed, holed.Vertices(), 0.4).Value;
+        var alone = FaceOf(WireOf(hole).Fillet2DOrThrow(0.4, WireOf(hole).Vertices()));
+        Check.AlmostEqual(80 * 60 - 4 * 0.16 * (1 - Math.PI / 4) - alone.Area, filleted.Area, 6);
+        Assert.Equal(5, filleted.Edges().Where(GeometryKind.Circle).Count());
+    }
+
+    [Theory]
+    [InlineData(20)]
+    [InlineData(1e-12)]
+    public void ARadiusTheClosedCurvesCornerCantTakeIsRefusedAndSaysWhatWasTried(double radius)
+    {
+        var whole = WireOf(ClosedEdge("drop"));
+        var e = Assert.Throws<ModelingException>(() => whole.Fillet2DOrThrow(radius, whole.Vertices()));
+        output.WriteLine(e.Error.Message);
         Assert.Equal(ModelingDiagnostics.FilletFailed, e.Error.Code);
-        Assert.Equal("The vertex at (0, 0, 0) is the seam of a closed edge, which meets itself there at a corner; a 2D fillet rounds a corner between "
-                     + "two edges, and this one has only the one. Make the outline of two edges or more, meeting there, to round it.", e.Error.Message);
+        Assert.EndsWith("The outline is one closed edge, rounded as two edges that meet at the middle of its length.", e.Error.Message);
+    }
+
+    [Fact]
+    public void WhatTheClosedCurveBecameCanBeAskedOfTheFillet()
+    {
+        var curve = new Curve(new[] { (Shape)WireOf(ClosedEdge("drop")) });
+        var filleted = Operations.Fillet(curve, curve.Vertices(), 0.4).Value;
+        var arc = Assert.Single(filleted.Edges().Where(GeometryKind.Circle));
+        Assert.Equal(2, filleted.Edges().Count);
+        var history = filleted.History!;
+        Assert.True(Assert.Single(history.Modified(curve.Edges()[0])).IsSame(filleted.Edges().Single(e => !e.IsSame(arc))));
+        Assert.True(history.IsRemoved(curve.Vertices()[0]));   // as a corner between two edges is
     }
 
     [Fact]
@@ -443,10 +679,10 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
         // blaming the wire. On a square's corner 1e-6 doesn't build and 2e-6 does
         var square = new Polyline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 10, 0), new Point3D(0, 10, 0)], close: true).SingleWire();
         var corner = square.Vertices().OrderByDistanceTo(new Point3D(10, 0, 0))[0];
-        // (at 1e-12 the arc nearest the corner the solver picks is the three-quarter one, 3π/2·r long; refused all the same)
+        // (at 1e-12 it said 4.71E-12, the length of the three-quarter arc, which turns back along both edges)
         var e = Assert.Throws<ModelingException>(() => square.Fillet2DOrThrow(1e-12, [corner]));
         Assert.Equal(ModelingDiagnostics.FilletFailed, e.Error.Code);
-        Assert.Equal("The corner at (10, 0, 0) can't be filleted with a radius of 1E-12: its arc would be 4.71E-12 long, shorter than the tolerance of "
+        Assert.Equal("The corner at (10, 0, 0) can't be filleted with a radius of 1E-12: its arc would be 1.57E-12 long, shorter than the tolerance of "
                      + "1E-06. The radius is too small for this corner: a radius of 2E-06 was shown to build there.", e.Error.Message);
         e = Assert.Throws<ModelingException>(() => square.Fillet2DOrThrow(1e-6, [corner]));
         Assert.Equal("The corner at (10, 0, 0) can't be filleted with a radius of 1E-06: its ends fall within the tolerance of 1E-06 of another vertex, "
@@ -463,13 +699,18 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
         }
         Assert.Equal(4, right.Fillet2DOrThrow(1e-6, [tip]).Edges().Count);
 
-        // At 15 degrees it takes more: 5e-6 doesn't build, 1e-5 does
+        // At 15 degrees 5e-6 builds too; it was refused, and 1e-5 named, while the arc was picked by nearness alone
         var t = 15 * Math.PI / 180;
         var wedge = new Polyline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10 * Math.Cos(t), 10 * Math.Sin(t), 0)], close: true).SingleWire();
         var sharp = wedge.Vertices().OrderByDistanceTo(new Point3D(0, 0, 0))[0];
-        var narrow = Assert.Throws<ModelingException>(() => wedge.Fillet2DOrThrow(5e-6, [sharp]));
-        Assert.EndsWith("The radius is too small for this corner: a radius of 1E-05 was shown to build there.", narrow.Error.Message);
-        Assert.Equal(4, wedge.Fillet2DOrThrow(1e-5, [sharp]).Edges().Count);
+        var narrow = Assert.Throws<ModelingException>(() => wedge.Fillet2DOrThrow(1e-7, [sharp]));
+        Assert.EndsWith("The radius is too small for this corner: a radius of 1E-06 was shown to build there.", narrow.Error.Message);
+        foreach (double radius in new[] { 1e-6, 5e-6, 1e-5 })
+        {
+            var built = wedge.Fillet2DOrThrow(radius, [sharp]);
+            Assert.Equal(4, built.Edges().Count);
+            Assert.InRange(LeastRunOn(built, radius), 1 - 1e-6, 1);
+        }
     }
 
     [Fact]

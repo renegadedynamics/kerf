@@ -1,0 +1,9 @@
+1 top.start (40.000000, 20.000000) (guide: 40, 20)
+2 diagonal 44.721; driven values diagonal 44.721 (guide: 44.721)
+3 steps 4, max residual 4.99E-56, 11 residuals, 0 issues
+4 face 800.000 (guide: 800)
+5 plate 4000.000 (guide: 4000)
+6 wider top.start (50.000000, 20.000000), face 1000.000 (guide: 50, 20; 1000)
+7 the first sketch still has width 40 (guide: 40)
+8 bottom from (-0.000, 0.000) to (40.000, 0.000), length 40.000 (guide: 0,0 to 40,0, 40)
+exit 0
