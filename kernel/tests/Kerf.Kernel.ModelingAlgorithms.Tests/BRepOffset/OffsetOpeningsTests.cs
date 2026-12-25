@@ -1,0 +1,102 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using Kerf.Booleans;
+using Kerf.Construction;
+using Kerf.Engine.Healing.Checks;
+using Kerf.Fillets;
+using Kerf.Geometry;
+using Kerf.Measurement;
+using Kerf.Offsets;
+using Kerf.Topology;
+
+namespace Kerf.Kernel.ModelingAlgorithms.Tests;
+
+/// <summary>A wall that ran on over part of its opening came out valid and without a word (decision 75004, issue 232).</summary>
+public class OffsetOpeningsTests
+{
+    private static Shape Box(double x0, double y0, double z0, double x1, double y1, double z1) =>
+        Solid.Box(new Point3D(x0, y0, z0), new Point3D(x1, y1, z1)).Value.Shape;
+
+    private static Solid One(Shape shape) => shape.AllSolids().Single();
+
+    private static Face Top(Shape part, double z) => part.AllFaces().Single(f => f.BoundsOrThrow(optimal: true) is var b && b.Minimum.Z > z - 1e-6 && b.Maximum.Z < z + 1e-6);
+
+    // A box 36 x 24 x 18, its top edge at x = 36 rounded
+    private static Solid Rounded(double radius)
+    {
+        Shape box = Box(0, 0, 0, 36, 24, 18);
+        Edge edge = box.AllEdges().First(e => e.BoundsOrThrow(optimal: true) is var b && b.Minimum.X > 35.9 && b.Minimum.Z > 17.9);
+        return One(box.Fillet([edge], radius).Value.Shape);
+    }
+
+    // Whether anything of the wall is on or across the opening's plane at points of the opening further from its edges than the
+    // wall is thick
+    private static bool Covers(Shape wall, double toX, double thickness, double z)
+    {
+        double from = thickness * 1.05;
+        for (int i = 0; i <= 200; i++)
+        {
+            if (wall.ClassifyPoint(new Point3D(from + (toX - 2 * from) * i / 200, 12.3, z), 1e-6).Value != Containment.Out)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // The round's wall, a cylinder, meets the top's plane on both sides of the edge between them, and the engine took the wrong one
+    [Theory]
+    [InlineData(4, 0.2)]
+    [InlineData(4, 0.4)]
+    [InlineData(6, 0.2)]
+    [InlineData(6, 0.4)]
+    [InlineData(4, 0.8)]
+    [InlineData(6, 3)]
+    public void A_wall_outside_a_rounded_edge_never_covers_the_opening(double radius, double thickness)
+    {
+        Solid part = Rounded(radius);
+        foreach (JoinKind join in new[] { JoinKind.Arc, JoinKind.Intersection })
+        {
+            foreach (bool check in new[] { true, false })
+            {
+                Result<ShapeWithHistory<Shape>> made = part.AsShape().ThickSolid([Top(part, 18)], thickness,
+                    new OffsetOptions { Tolerance = 3e-6, IntersectAllFaces = true, RemoveInternalEdges = true, Join = join, CheckResult = check });
+                if (thickness >= 0.8)
+                {
+                    Assert.True(made.IsSuccess, $"{join} {check}");
+                }
+                if (made.IsSuccess)
+                {
+                    Assert.False(Covers(made.Value.Shape, 36 - radius, thickness, 18), $"{join} {check}");
+                }
+                else
+                {
+                    Assert.Equal(OffsetDiagnostics.Failed, made.Error!.Code);
+                }
+            }
+        }
+    }
+
+    // Shells made by hand, each with a strip over part of the opening: flat on it, sunk across it, and in its middle
+    [Theory]
+    [InlineData(-1, 5, 7, 18, 18.5)]
+    [InlineData(-1, 5, 7, 17.5, 18)]
+    [InlineData(-1, 14, 14.5, 17.5, 18.5)]
+    [InlineData(-1, 0, 1.3, 17.5, 18)]
+    [InlineData(1, 5, 7, 18, 18.5)]
+    [InlineData(1, 0, 1.3, 18, 18.5)]
+    [InlineData(1, 0, 0.5, 18, 18.5)]
+    public void A_strip_over_an_opening_is_found(double distance, double x0, double x1, double z0, double z1)
+    {
+        Shape part = Box(0, 0, 0, 36, 24, 18);
+        Shape shell = distance < 0 ? part.Cut(Box(1, 1, 1, 35, 23, 19)).Value.Shape : Box(-1, -1, -1, 37, 25, 18).Cut(Box(0, 0, 0, 36, 24, 19)).Value.Shape;
+        Shape covered = shell.Fuse(Box(x0, distance < 0 ? 0.5 : -0.5, z0, x1, distance < 0 ? 23.5 : 24.5, z1)).Value.Shape;
+        foreach (JoinKind join in new[] { JoinKind.Arc, JoinKind.Intersection })
+        {
+            Assert.Null(OffsetOpenings.Covered(shell, part, [Top(part, 18)], distance, join, "The wall"));
+            Diagnostic? found = OffsetOpenings.Covered(covered, part, [Top(part, 18)], distance, join, "The wall");
+            Assert.Equal(OffsetDiagnostics.Failed, found?.Code);
+            Assert.Contains("runs on over an opening", found!.Message, StringComparison.Ordinal);
+        }
+    }
+}

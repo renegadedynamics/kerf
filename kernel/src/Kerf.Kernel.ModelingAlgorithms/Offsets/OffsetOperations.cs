@@ -453,6 +453,11 @@ public static partial class OffsetOperations
             {
                 return crossing;
             }
+            // Decision 75004
+            if (OffsetOpenings.Covered(outward, input, openings, distance, join, what) is { } covered)
+            {
+                return covered;
+            }
             Diagnostic? reach = OffsetReach.Check(input, distance, join, outward, openings, isWall ? OffsetReach.Kind.Wall : OffsetReach.Kind.Offset,
                                                   what, cancellationToken);
             if (reach is { IsError: false })

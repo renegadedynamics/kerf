@@ -227,6 +227,11 @@ internal static class OffsetLids
         ShapeHistory whole = ShapeHistory.Compose(ShapeHistory.FromEngine(history), ShapeHistory.FromEngine(straightening), split.History,
                                                   ShapeHistory.FromEngine(dropped));
         Shape result = opened;
+        // Decision 75004: the engine's own solid wasn't closed here, so a wall that runs on over the opening would first be valid now
+        if (OffsetOpenings.Covered(result, input, openings, distance, join, what) is { } runsOn)
+        {
+            return new EngineOutcome(false, static () => default, Failure: runsOn);
+        }
         return made with { Shape = () => result, History = whole.ToEngine() };
     }
 
@@ -352,7 +357,7 @@ internal static class OffsetLids
 
     // How many times its thickness each face's mitred wall can reach from it: 1/cos of half the angle between two faces' normals at
     // the sharpest edge between them that meets the face, squared, as a corner of three faces reaches further than their edges
-    private static double[] Mitres(Face[] kept)
+    internal static double[] Mitres(Face[] kept)
     {
         var sharpest = new Dictionary<Shape, double>(ShapeComparer.Same);
         var beside = new Dictionary<Shape, Vector3D>(ShapeComparer.Same);
@@ -578,7 +583,7 @@ internal static class OffsetLids
     // Whether a face lies on the opening's surface: the middles of its edges do, and the middle of its parameters, on a surface
     // of the same kind. The engine can give the offset's trace a loop turned the wrong way about for its face, so nothing here
     // asks what is inside the face (no point is, to a classifier or a hatcher)
-    private static bool LiesOn(Face face, Face opening)
+    internal static bool LiesOn(Face face, Face opening)
     {
         FaceSurfaceAdaptor own = new(face, false), other = new(opening, false);
         if (own.GetType() != other.GetType())
