@@ -262,7 +262,7 @@ public static partial class Operations
         {
             // build123d fuses the last solid with all the others
             var last = newSolids[^1];
-            newSolids = [last.Fuse(newSolids.Take(newSolids.Count - 1)).AfterSteps(newSolids)];
+            newSolids = [FusedAfterSteps(last, newSolids.Take(newSolids.Count - 1), newSolids)];
         }
         if (clean)
         {
@@ -515,6 +515,15 @@ public static partial class Operations
         return ThickenCore([.. toThicken], amount, options ?? ModelThickenOptions.Default);
     }
 
+    // The pieces of an operation fused, with their records and the fuse's. Theirs are read first: pieces that don't meet are
+    // the same solids in the result, which the fuse's record is then noted of (decision 77010)
+    private static Shape FusedAfterSteps(Shape first, IEnumerable<Shape> rest, IReadOnlyList<Shape> pieces)
+    {
+        List<(Shape, ModelHistory?)> records = [.. pieces.Select(p => (p, p.History))];
+        var fused = first.Fuse(rest);
+        return fused.History is { } step ? fused.MadeBy(ModelHistory.AfterSteps(records, step)) : fused;
+    }
+
     private static Part ThickenCore(IReadOnlyList<Face> faces, double amount, ModelThickenOptions options, IEnumerable<IShape>? given = null)
     {
         using var log = HistoryLog.Open();
@@ -548,7 +557,7 @@ public static partial class Operations
                 return both ? new[] { way, -way } : [way];
             })], tolerance);
         if (newSolids.Count > 1)
-            newSolids = [newSolids[0].Fuse(newSolids.Skip(1)).AfterSteps(newSolids)];
+            newSolids = [FusedAfterSteps(newSolids[0], newSolids.Skip(1), newSolids)];
         if (clean)
             newSolids = [.. newSolids.Select(s => s.Clean())];
         // Each face is kept as one side of its solid, the far side generated from it and the walls from its edges: a record

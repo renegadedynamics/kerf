@@ -284,7 +284,8 @@ internal sealed partial class TagTable
                 Add(sub);
             var made = record.Generated(sub).Where(there.Holds).ToList();
             // Where it is now, though that may be where it was: a face beside one that is offset
-            if (images.Count == 0 && trust.HasFlag(TagTrust.Replaces))
+            bool replaced = images.Count == 0 && trust.HasFlag(TagTrust.Replaces);
+            if (replaced)
             {
                 foreach (var one in made.Where(m => m.Type == sub.Type))
                     Add(one);
@@ -296,7 +297,12 @@ internal sealed partial class TagTable
             // Gone, by the record: not if anything of its kind lies where it was
             bool gone = images.Count == 0;
             if ((gone || trust.HasFlag(TagTrust.Partial) || trust.HasFlag(TagTrust.Pieces) && sub.Type != ShapeKind.Face && (!there.Holds(sub) || made.Any(m => m.Type == sub.Type))) && there.AnyOn(sub, images))
+            {
                 told = false;
+                // What was made of it is no replacement of what may still be there: a shell's outer face, of a wall not named
+                if (replaced)
+                    images.Clear();
+            }
             foreach (var one in made.Where(m => m.Type != ShapeKind.Solid && Rank(m) > Rank(sub)))
                 Add(one);
             // With nothing of it at all, that it is gone is believed only of a record sure of it, that says so

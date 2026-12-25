@@ -13,3 +13,5 @@
 - **Breaking: `ModelingDiagnostics.TagUnknown` (`modeling.tag-unknown`) replaces `TagNotCarried`
   (`modeling.tag-not-carried`).** To upgrade, rename it. Code that expected a refusal after a Boolean, a fillet or an
   extrusion now gets the tagged face, and an object with tags can carry the two new warnings.
+- **Fixed: `Select.New` after thickening faces that don't meet, one way, gives the new faces and edges** (kernel decision
+  77010). It said it didn't know.

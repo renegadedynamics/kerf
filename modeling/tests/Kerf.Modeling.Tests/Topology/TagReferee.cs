@@ -8,13 +8,10 @@ namespace Kerf.Modeling.Tests.Topology;
 
 using Kerf.Modeling;
 
-/// <summary>Where an operation puts what it was given.</summary>
+/// <summary>Where an operation puts what it was given: what is made of a sub-shape is judged by one of these and never by how near it is.</summary>
 /// <param name="Map">The transformation of a copy (a mirror, a scale); null where nothing is moved.</param>
-/// <param name="Offsets">How far each face goes along its outward normal, where the operation moves faces; null where none.</param>
-/// <param name="Keeps">Whether faces moved also stay where they were (a shell's walls), the moved ones being new and untagged.</param>
-/// <param name="Reach">How far from an edge or vertex what is made from it may be (a fillet's round, an extrusion's side).</param>
 /// <param name="Judged">The kinds judged; a kind the operation moves by no known rule isn't.</param>
-internal sealed record TagMoves(Transform3D? Map = null, Func<Face, double>? Offsets = null, bool Keeps = false, double Reach = 0, params ShapeKind[] Judged)
+internal sealed record TagMoves(Transform3D? Map = null, params ShapeKind[] Judged)
 {
     public static TagMoves None { get; } = new();
 
@@ -23,30 +20,39 @@ internal sealed record TagMoves(Transform3D? Map = null, Func<Face, double>? Off
 
     public bool ToolsMake { get; init; }
 
-    /// <summary>Whether what is made of a sub-shape's own kind, where it is gone, is it in a new place (decision 77008): an
-    /// extrusion both ways, an offset, a draft. A loft's side edge isn't the edge of a section it crosses.</summary>
-    public bool Replaces { get; init; }
+    /// <summary>A sweep of a flat profile: each edge makes a side, each corner an edge, and only they.</summary>
+    public TagSweep? Sweep { get; init; }
 
-    /// <summary>Whether each edge of the profile makes a face, which must have its tag, or the tag be unknown.</summary>
-    public bool Sides { get; init; }
+    /// <summary>Through sections: each edge makes the sides that hold it, each corner the edges through it. The losses of every
+    /// section are warned of, none being a tool.</summary>
+    public bool Sections { get; init; }
 
-    /// <summary>Whether all it is given are worked on alike, none a tool: a loft's sections. The losses of each are warned of.</summary>
-    public bool Alike { get; init; }
+    /// <summary>Where the faces go (an offset, a shell, a draft): an edge or corner goes where they meet (<see cref="HistoryReferee"/>).</summary>
+    public FaceMoves? Faces { get; init; }
+
+    /// <summary>How far a round reaches from the edge or corner it takes away, where the operation rounds or chamfers; 0 where not.</summary>
+    public double Rounds { get; init; }
 
     /// <summary>The edges the operation was asked to round; null where the test doesn't say. Another may be swallowed whole by the
     /// round of one of these, and lie nearer to it.</summary>
     public IReadOnlyList<Edge>? Picked { get; init; }
 
-    /// <summary>Whether a sub-shape could have gone to the points given of its own kind, by the surfaces that meet there and not
-    /// by distance; null where that isn't known.</summary>
-    public Func<Shape, Shape, List<Point3D>, bool>? Went { get; init; }
-
-    /// <summary>Whether a face made from an edge or a vertex is nearer to it than to any other: a fillet's, a chamfer's.</summary>
-    public bool Rounds { get; init; }
-
-    public static TagMoves Within(double reach) => new(Reach: reach);
-
     public IEnumerable<ShapeKind> Kinds => Judged is { Length: > 0 } kinds ? kinds : [ShapeKind.Vertex, ShapeKind.Edge, ShapeKind.Face];
+}
+
+/// <summary>A sweep of a profile in the plane z = 0, told by taking a point back to where it left the profile.</summary>
+/// <param name="Back">The point's place on the profile, and how far along the sweep it is.</param>
+/// <param name="Low">Where the sweep starts.</param>
+/// <param name="High">Where it ends.</param>
+/// <param name="Lean">How far a side goes in or out for each unit along: a taper's tangent.</param>
+/// <param name="Ends">Where along z the profile itself is in the result, with its tags.</param>
+internal sealed record TagSweep(Func<Point3D, (Point3D Foot, double Along)> Back, double Low, double High, double Lean, params double[] Ends)
+{
+    public static TagSweep Up(double low, double high, params double[] ends) => new(p => (new(p.X, p.Y, 0), p.Z), low, high, 0, ends);
+
+    /// <summary>About the y axis, of a profile on its positive side.</summary>
+    public static TagSweep AboutY(double angle) =>
+        new(p => (new(Math.Sqrt(p.X * p.X + p.Z * p.Z), p.Y, 0), angle >= 2 * Math.PI ? 0 : Math.Atan2(-p.Z, p.X)), 0, angle, 0, 0);
 }
 
 /// <summary>What the referee looked at, for the figures of a run.</summary>
@@ -71,100 +77,89 @@ internal sealed class TagTally
         string.Join("; ", Pieces.OrderBy(p => p.Key.ToString()).Select(p => $"{p.Key} {p.Value.Has}/{p.Value.Due} ({p.Value.Unknown} unknown)")) + $"; {Asked} tags given, {Lost} lost, {Unknown} unknown";
 }
 
-internal static class TagReferee
+/// <summary>
+/// What may and what must have the tags of what an operation was given, by geometry alone, worked out once for a step; then the
+/// tags of its result are judged against it, or those of one with a fault planted.
+/// </summary>
+internal sealed class TagReferee
 {
     private const double Near = 1e-5;
+
+    // A sub-shape given, its tags, and the pieces of the result that must have them, may have them, or may where the tag is said to be unknown
+    private sealed record Source(int Given, Shape Shape, string[] Tags)
+    {
+        public HashSet<int> Must { get; } = [];
+        // As the first, where the tag is found at all: an operation may say it lost one that only its corner's new place shows
+        public HashSet<int> IfTold { get; } = [];
+        public HashSet<int> May { get; } = [];
+        public HashSet<int> IfUnknown { get; } = [];
+        public HashSet<int> Barred { get; } = [];
+        // Those of its own kind that lie on it, for the figures
+        public HashSet<int> On { get; } = [];
+    }
+
+    private readonly IReadOnlyList<ModelShape> _given;
+    private readonly TagMoves _moves;
+    private readonly List<(Shape Piece, List<Point3D> At, BoundingBox Box)> _pieces;
+    private readonly List<Source> _sources = [];
+    private readonly bool _copied;
 
     /// <summary>
     /// Every disagreement between the tags of <paramref name="made"/> and the geometry, one line each. The first of
     /// <paramref name="given"/> is the one the operation works on, whose losses it must warn of.
     /// </summary>
-    public static List<string> Faults(IReadOnlyList<ModelShape> given, ModelShape made, TagMoves moves, TagTally? tally = null)
+    public static List<string> Faults(IReadOnlyList<ModelShape> given, ModelShape made, TagMoves moves, TagTally? tally = null) =>
+        new TagReferee(given, made, moves).Faults(made, tally);
+
+    public TagReferee(IReadOnlyList<ModelShape> given, ModelShape made, TagMoves moves)
+    {
+        (_given, _moves) = (given, moves);
+        var back = moves.Map?.Inverted();
+        _copied = back is not null;
+        _pieces = moves.Kinds.SelectMany(k => Of(made, k)).Select(p => (Piece: p, At: Samples(p) is var s && back is { } t ? [.. s.Select(q => q.Transformed(t))] : s))
+            .Where(p => p.At.Count > 0).Select(p => (p.Piece, p.At, back is null ? Bounds(p.Piece) : Round(p.At))).ToList();
+        for (int g = 0; g < given.Count; g++)
+            _sources.AddRange(moves.Kinds.SelectMany(k => Of(given[g], k)).Select(s => new Source(g, s, given[g].TagsOf(s).ToArray())).Where(s => s.Tags.Length > 0));
+        if (moves.Sweep is { } sweep)
+            Swept(sweep);
+        else
+            InPlace();
+        if (moves.Sections)
+            Through();
+        if (moves.Rounds > 0)
+            Rounded();
+        if (moves.Faces is { } faces)
+            Moved(faces);
+    }
+
+    /// <summary>What the tags of the result, or of a copy of it with others, say that the geometry doesn't.</summary>
+    public List<string> Faults(ModelShape made, TagTally? tally = null)
     {
         var faults = new List<string>();
         var warned = made.WarningHistory.Own;
         bool Said(DiagnosticCode code, string tag) => warned.Any(w => w.Code == code && w.Ids.Contains(tag));
-        // What each tag is on in the result, and how asking for it answers
         var codes = new Dictionary<string, DiagnosticCode?>();
         DiagnosticCode? CodeOf(string tag) => codes.TryGetValue(tag, out var c) ? c : codes[tag] = made.Tagged(tag).Error?.Code;
-        var back = moves.Map?.Inverted();
-        var pieces = moves.Kinds.SelectMany(k => Of(made, k)).Select(p => (Piece: p, Tags: made.TagsOf(p).ToHashSet(), At: Samples(p) is var s && back is { } t ? [.. s.Select(q => q.Transformed(t))] : s))
-            .Where(p => p.At.Count > 0).ToList();
-        var boxes = pieces.Select(p => back is null ? Bounds(p.Piece) : Round(p.At)).ToList();
+        var tags = _pieces.Select(p => made.TagsOf(p.Piece).ToHashSet()).ToList();
         var due = new HashSet<(int Piece, string Tag)>();
-        // What a cut's part had already, and the tools' tags that may not be on it
         var barred = new HashSet<(int Piece, string Tag)>();
-        var had = moves.ToolsMake ? moves.Kinds.SelectMany(k => Of(given[0], k)).Select(s => (Shape: s, Box: Bounds(s).Enlarged(1e-3))).ToList() : [];
-        // The edges rounded away: a round is of one of these, and an edge still there made none
-        var rims = moves.Rounds ? Of(given[0], ShapeKind.Edge).Where(e => !Of(made, ShapeKind.Edge).Any(left => Samples(e).Count(p => Away(left, p) <= Near) > 1)).ToList() : [];
-        if (moves.Picked is { } picked)
-            rims = RunOn(rims, picked);
-        // The new faces: those that lie on none given
-        var rounds = moves.Rounds ? pieces.Where(p => p.Piece.Type == ShapeKind.Face && !Of(given[0], ShapeKind.Face).Any(f => !Bounds(f).Enlarged(1e-3).Disjoint(Bounds(p.Piece)) && Lies(p.At, f)))
-            .Select(p => p.Piece).ToList() : [];
-        foreach (var (input, main) in given.Select((g, i) => (g, moves.Alike || i == 0)))
-        {
-            var sources = moves.Kinds.Concat([ShapeKind.Edge, ShapeKind.Vertex]).Distinct().SelectMany(k => Of(input, k))
-                .Select(s => (Source: s, Tags: input.TagsOf(s))).Where(s => s.Tags.Length > 0).ToList();
-            foreach (var (source, tags) in sources)
+        foreach (var source in _sources)
+            foreach (var tag in source.Tags)
             {
-                var near = new List<int>();
-                bool there = false;
-                double by = source.Type == ShapeKind.Face ? moves.Offsets?.Invoke((Face)source) ?? 0 : 0;
-                bool moved = by != 0;
-                var box = Round(Samples(source)) is { } round ? Bounds(source).Enlarged(Math.Abs(by) + (moves.Went is null ? moves.Reach : 4) + 1e-3) : default;
-                for (int i = 0; i < pieces.Count; i++)
-                {
-                    if (box.Disjoint(boxes[i]))
-                        continue;
-                    var (piece, has, at) = pieces[i];
-                    if (piece.Type != source.Type)
-                    {
-                        // Made from it: a face from an edge or vertex, an edge from a vertex
-                        bool rounding = moves.Rounds && piece.Type == ShapeKind.Face && source.Type == ShapeKind.Edge;
-                        if (Rank(piece) > Rank(source) && has.Overlaps(tags)
-                            && (rounding && Beside(source, piece) || at.All(p => Away(source, p) <= moves.Reach + Near) || moves.Sides && Samples(source).All(p => Away(piece, p) <= Near))
-                            && (!rounding || rims.Any(e => e.IsSame(source)) && (Beside(source, piece) || !rims.Any(e => !e.IsSame(source) && Mean(e, at) < Mean(source, at) - Near))))
-                            due.UnionWith(tags.Where(has.Contains).Select(t => (i, t)));
-                        continue;
-                    }
-                    bool lies = moved && !moves.Keeps ? Faces(at, (Face)source, by) : Lies(at, source);
-                    if (lies && !main && had.Any(h => h.Shape.Type == piece.Type && !h.Box.Disjoint(boxes[i]) && Lies(at, h.Shape)))
-                    {
-                        barred.UnionWith(tags.Select(t => (i, t)));
-                        there = true;
-                        continue;
-                    }
-                    there |= lies;
-                    if (!lies && (moves.Went is { } went && source.Type != ShapeKind.Face ? went(source, piece, at)
-                                  : at.All(p => Away(source, p) <= moves.Reach + Near) || moves.Replaces && Samples(source).All(p => Away(piece, p) <= moves.Reach + Near)))
-                        near.Add(i);
-                    // A tag may be on something that shares less than is due: a corner of a merged face
-                    if (lies || moved && !moves.Keeps && moves.Went is not null && Nearest((Face)source, at) || !moved && Touches(source, piece, at, back is null))
-                        due.UnionWith(tags.Select(t => (i, t)));
-                    if (!lies || !moves.Kinds.Contains(source.Type))
-                        continue;
-                    foreach (var tag in tags)
-                    {
-                        bool unknown = CodeOf(tag) == ModelingDiagnostics.TagUnknown;
-                        tally?.Add(source.Type, has.Contains(tag), unknown);
-                        if (!has.Contains(tag) && !unknown)
-                            faults.Add($"{Name(piece)} lies on {Name(source)}, tagged {tag}, and hasn't the tag ({made.Tagged(tag).Error?.Message ?? "found elsewhere"})");
-                    }
-                }
-                // One of its own kind made from it may have its tag only where it is gone itself, it is said that not all is
-                // known, or it is a corner of four faces or more that came apart
-                if (moves.Replaces || source.Type == ShapeKind.Face)
-                    foreach (int i in near)
-                        due.UnionWith(tags.Where(t => !there || moves.Went is not null && (CodeOf(t) == ModelingDiagnostics.TagUnknown
-                            || source.Type == ShapeKind.Vertex && Of(input, ShapeKind.Face).Count(f => TopoUtil.Unique(f, ShapeKind.Vertex).Any(v => v.IsSame(source))) > 3)).Select(t => (i, t)));
+                bool unknown = CodeOf(tag) == ModelingDiagnostics.TagUnknown;
+                due.UnionWith(source.May.Concat(source.Must).Concat(source.IfTold).Concat(unknown ? source.IfUnknown : []).Select(i => (i, tag)));
+                barred.UnionWith(source.Barred.Select(i => (i, tag)));
+                foreach (int i in source.On)
+                    tally?.Add(source.Shape.Type, tags[i].Contains(tag), unknown);
+                if (!unknown)
+                    faults.AddRange((CodeOf(tag) is null ? source.Must.Union(source.IfTold) : source.Must).Where(i => !tags[i].Contains(tag)).Select(i =>
+                        $"{Name(_pieces[i].Piece)} {(source.On.Contains(i) ? "lies on" : "is made from")} {Name(source.Shape)}, tagged {tag}, and hasn't the tag ({made.Tagged(tag).Error?.Message ?? "found elsewhere"})"));
             }
-            if (moves.Sides)
-                foreach (var (source, tags) in sources.Where(s => s.Source.Type == ShapeKind.Edge))
-                    foreach (var tag in tags.Where(t => CodeOf(t) is null && !made.Tagged(t).Value.Any(s => s.Type == ShapeKind.Face)))
-                        faults.Add($"{Name(source)}, tagged {tag}, made a face that hasn't the tag");
-            // Each tag given is on something, or its going is said
-            foreach (var tag in input.Tags)
+        // Each tag given is on something, or its going is said
+        for (int g = 0; g < _given.Count; g++)
+        {
+            bool main = _moves.Sections || g == 0;
+            foreach (var tag in _given[g].Tags)
             {
                 var code = CodeOf(tag);
                 if (tally is not null)
@@ -173,35 +168,231 @@ internal static class TagReferee
                     tally.Lost += code == ModelingDiagnostics.TagNotFound ? 1 : 0;
                     tally.Unknown += code == ModelingDiagnostics.TagUnknown ? 1 : 0;
                 }
-                if (code is null || code == ModelingDiagnostics.TagUnknown && (!main || Said(ModelingDiagnostics.TagUnknown, tag) || input.Tagged(tag).IsFailure))
+                if (code is null || code == ModelingDiagnostics.TagUnknown && (!main || Said(ModelingDiagnostics.TagUnknown, tag) || _given[g].Tagged(tag).IsFailure))
                     continue;
                 if (code != ModelingDiagnostics.TagNotFound)
                     faults.Add($"{tag}: {code?.Value}, without a warning");
                 else if (main && !Said(ModelingDiagnostics.TagLost, tag))
                     faults.Add($"{tag} went without a warning: {made.Tagged(tag).Error!.Message}");
-                else if (!main && Said(ModelingDiagnostics.TagLost, tag) && !given[0].Tags.Contains(tag))
+                else if (!main && Said(ModelingDiagnostics.TagLost, tag) && !_given[0].Tags.Contains(tag))
                     faults.Add($"{tag} was a tool's, and its loss is warned of");
             }
         }
-        for (int i = 0; i < pieces.Count; i++)
-            foreach (var tag in pieces[i].Tags)
-                if (!due.Contains((i, tag)) && (barred.Contains((i, tag)) || !Overlaps(pieces[i].Piece, tag)))
-                    faults.Add($"{Name(pieces[i].Piece)} has the tag {tag} and lies on nothing that had it");
+        for (int i = 0; i < _pieces.Count; i++)
+            foreach (var tag in tags[i])
+                if (!due.Contains((i, tag)) && (barred.Contains((i, tag)) || !Overlaps(_pieces[i].Piece, tag)))
+                    faults.Add($"{Name(_pieces[i].Piece)} has the tag {tag} and lies on nothing that had it");
         return faults;
+    }
 
-        // Whether a face is the nearest of the new ones to its edge anywhere along it: a short edge's round may run on past it and
-        // be nearer another on the whole
-        bool Beside(Shape edge, Shape piece) => rounds.Count > 0 && Samples(edge).Any(p => rounds.Min(r => Away(r, p)) is var least && least < moves.Reach && Away(piece, p) <= least + Near);
+    // ---- where things go ----
 
-        // Whether a piece lies wholly on the surface of a face moved out, further along it than the face went: of the faces whose
-        // surfaces it lies on, this is the nearest
-        bool Nearest(Face source, List<Point3D> at)
+    // What stays where it was, whole or in pieces: a piece that lies on a sub-shape must have its tag; one that shares less may,
+    // as the corner of a merged face does. A cut's part had some already, which its tools' tags may not be on
+    private void InPlace()
+    {
+        var had = _moves.ToolsMake ? _moves.Kinds.SelectMany(k => Of(_given[0], k)).Select(s => (Shape: s, Box: Bounds(s).Enlarged(1e-3))).ToList() : [];
+        foreach (var source in _sources)
+        {
+            // A face that is moved isn't where it was, but for a shell's, which stay as its walls
+            if (source.Shape.Type == ShapeKind.Face && _moves.Faces is { Keeps: false } faces && (faces.Offsets((Face)source.Shape) != 0 || faces.Tilted?.Invoke((Face)source.Shape) is not null))
+                continue;
+            var box = Bounds(source.Shape).Enlarged(1e-3);
+            for (int i = 0; i < _pieces.Count; i++)
+            {
+                var (piece, at, where) = _pieces[i];
+                if (piece.Type != source.Shape.Type || box.Disjoint(where))
+                    continue;
+                bool lies = Lies(at, source.Shape);
+                if (lies && source.Given > 0 && had.Any(h => h.Shape.Type == piece.Type && !h.Box.Disjoint(where) && Lies(at, h.Shape)))
+                    source.Barred.Add(i);
+                else if (lies)
+                {
+                    source.On.Add(i);
+                    source.Must.Add(i);
+                }
+                else if (Touches(source.Shape, piece, at, !_copied))
+                    source.May.Add(i);
+            }
+        }
+    }
+
+    private void Swept(TagSweep sweep)
+    {
+        var backs = _pieces.Select(p => p.At.Select(sweep.Back).ToList()).ToList();
+        foreach (var source in _sources)
+            for (int i = 0; i < _pieces.Count; i++)
+            {
+                var (piece, at, _) = _pieces[i];
+                if (piece.Type == source.Shape.Type)
+                {
+                    foreach (double end in sweep.Ends)
+                    {
+                        List<Point3D> there = end == 0 ? at : [.. at.Select(p => p - new Vector3D(0, 0, end))];
+                        if (Lies(there, source.Shape))
+                        {
+                            source.On.Add(i);
+                            source.Must.Add(i);
+                        }
+                        else if (Touches(source.Shape, piece, there, true, new(0, 0, end)))
+                            source.May.Add(i);
+                    }
+                    continue;
+                }
+                if (Rank(piece) != Rank(source.Shape) + 1)
+                    continue;
+                // The points of it that the sub-shape passes through
+                var on = Enumerable.Range(0, at.Count).Where(k => backs[i][k] is var (foot, along) && along > sweep.Low - Near && along < sweep.High + Near
+                    && Passes(source.Shape, foot, along)).Select(k => at[k]).ToList();
+                if (source.Shape.Type == ShapeKind.Vertex ? on.Count == at.Count : on.Count >= (at.Count + 4) / 5 && (on.Count < 3 || !InLine(on)))
+                    source.Must.Add(i);
+                else if (source.Shape.Type == ShapeKind.Edge && on.Count > 0)
+                    source.May.Add(i);
+            }
+
+        bool Passes(Shape source, Point3D foot, double along)
+        {
+            double off = Math.Abs(along * sweep.Lean);
+            if (source.Type == ShapeKind.Edge || off == 0)
+                return Math.Abs(Away(source, foot) - off) <= Near;
+            // Where two sides lean, their corner is as far from each side's edge as they are, on the line they share
+            // One closed edge's own corner stays beside it
+            var ends = _sources.Where(s => s.Shape.Type == ShapeKind.Edge && TopoUtil.Unique(s.Shape, ShapeKind.Vertex).Any(v => v.IsSame(source))).ToList();
+            return ends.Count is 1 or 2 && Away(source, foot) <= (ends.Count == 1 ? off : 4 * off) + Near && ends.All(e => Math.Abs(OffLine((Edge)e.Shape, foot) - off) <= Near);
+        }
+
+        // From the line or circle an edge is on: a corner leans past the edge's own end
+        static double OffLine(Edge edge, Point3D p)
+        {
+            if (edge.GeometryKind == GeometryKind.Circle)
+                return Math.Abs(p.DistanceTo(edge.ArcCenter!.Value) - edge.Radius!.Value);
+            var (a, along) = (edge.PositionAt(0), edge.PositionAt(1) - edge.PositionAt(0));
+            return (p - a).Cross(along).Magnitude / along.Magnitude;
+        }
+    }
+
+    // A side holds all of a section's edge, and an edge along the loft the section's corner; the sections' own faces and edges aren't made
+    private void Through()
+    {
+        var made = Enumerable.Range(0, _pieces.Count).Where(i => !_given.SelectMany(g => Of(g, _pieces[i].Piece.Type)).Any(g => Lies(_pieces[i].At, g))).ToList();
+        foreach (var source in _sources)
+            foreach (int i in made)
+                // A closed edge may be cut in two, each part a side of its own: a side beside the edge shares only its end
+                if (Rank(_pieces[i].Piece) == Rank(source.Shape) + 1 && Samples(source.Shape) is var at && at.Count(p => Away(_pieces[i].Piece, p) <= Near) is var on && on > 0)
+                    (on == at.Count || on > 1 ? source.Must : source.May).Add(i);
+    }
+
+    // A round is a new face, of the edge it is nearest: of one rounded away, as an edge still there made none. A corner's is of
+    // the corner nearest. In a sketch the corner's round is an edge
+    private void Rounded()
+    {
+        var solid = _given[0];
+        var made = Enumerable.Range(0, _pieces.Count).Where(i => _pieces[i].Piece.Type != ShapeKind.Vertex
+            && !Of(solid, _pieces[i].Piece.Type).Any(g => !Bounds(g).Enlarged(1e-3).Disjoint(_pieces[i].Box) && Lies(_pieces[i].At, g))).ToList();
+        var rounds = made.Where(i => _pieces[i].Piece.Type == ShapeKind.Face).ToList();
+        var left = Enumerable.Range(0, _pieces.Count).Where(i => _pieces[i].Piece.Type == ShapeKind.Edge).ToList();
+        var rims = _sources.Where(s => s.Shape.Type == ShapeKind.Edge && !left.Any(i => Samples(s.Shape).Count(p => Away(_pieces[i].Piece, p) <= Near) > 1)).ToList();
+        if (_moves.Picked is { } picked)
+        {
+            var run = RunOn([.. rims.Select(r => r.Shape)], picked);
+            rims = [.. rims.Where(r => run.Any(e => e.IsSame(r.Shape)))];
+        }
+        foreach (var rim in rims)
+        {
+            // How many of the edge's points each new face is the nearest to
+            var nearest = new int[_pieces.Count];
+            foreach (var p in Samples(rim.Shape))
+            {
+                var away = rounds.Select(i => (Piece: i, By: Away(_pieces[i].Piece, p))).ToList();
+                if (away.Count == 0 || away.Min(a => a.By) is var least && least >= _moves.Rounds)
+                    continue;
+                foreach (var (i, by) in away.Where(a => a.By <= least + Near))
+                    nearest[i]++;
+            }
+            foreach (int i in rounds)
+                if (nearest[i] > 0 || _pieces[i].At.All(p => Away(rim.Shape, p) <= _moves.Rounds) && !rims.Any(r => r != rim && Mean(r.Shape, _pieces[i].At) < Mean(rim.Shape, _pieces[i].At) - Near))
+                    rim.May.Add(i);
+            // Nearest to most of the edge, one face alone, that has a side on each face the edge was between, as a corner's patch
+            // hasn't: it is the edge's round
+            if (Array.FindAll(nearest, n => n > 0) is [>= 4] && Array.FindIndex(nearest, n => n > 0) is var only
+                && Of(solid, ShapeKind.Face).Where(f => TopoUtil.Unique(f, ShapeKind.Edge).Any(e => e.IsSame(rim.Shape))).All(f =>
+                    TopoUtil.Unique(_pieces[only].Piece, ShapeKind.Edge).Any(e => !((Edge)e).IsDegenerate && Samples(e).All(p => Away(f, p) <= Near))))
+                rim.Must.Add(only);
+        }
+        var corners = _sources.Where(s => s.Shape.Type == ShapeKind.Vertex).ToList();
+        bool flat = !Of(solid, ShapeKind.Solid).Any();
+        foreach (int i in made)
+        {
+            var near = corners.Select(c => (Corner: c, By: Mean(c.Shape, _pieces[i].At))).Where(c => c.By <= _moves.Rounds).ToList();
+            foreach (var (corner, by) in near.Where(c => c.By <= near.Min(n => n.By) + Near))
+                (flat && _pieces[i].Piece.Type == ShapeKind.Edge ? corner.Must : corner.May).Add(i);
+        }
+    }
+
+    private void Moved(FaceMoves faces)
+    {
+        var went = HistoryReferee.Went(_given[0].Shape, faces);
+        // Where the faces meet with no round between them
+        var meet = faces.Rounded ? HistoryReferee.Went(_given[0].Shape, faces with { Rounded = false }) : went;
+        double by = Of(_given[0], ShapeKind.Face).Max(f => Math.Abs(faces.Offsets((Face)f)));
+        foreach (var source in _sources)
+            for (int i = 0; i < _pieces.Count; i++)
+            {
+                var (piece, at, _) = _pieces[i];
+                if (piece.Type == source.Shape.Type)
+                {
+                    if (source.On.Contains(i))
+                        continue;
+                    if (source.Shape.Type == ShapeKind.Face)
+                    {
+                        double off = faces.Offsets((Face)source.Shape);
+                        if (off != 0 && !faces.Keeps && Faces(at, (Face)source.Shape, off))
+                        {
+                            source.On.Add(i);
+                            source.Must.Add(i);
+                        }
+                        else if (faces.Tilted?.Invoke((Face)source.Shape) is not null)
+                        {
+                            if (Nearest(source.Shape, at))
+                                source.Must.Add(i);
+                        }
+                        // Further along its surface than the face went
+                        else if ((!faces.Keeps || source.On.Count == 0) && Nearest(source.Shape, at))
+                            source.May.Add(i);
+                    }
+                    else if (went(source.Shape, piece, at))
+                        // One of its own kind made from it has its tag only where it is gone itself, it is said that not all is
+                        // known, or it is a corner of four faces or more that came apart
+                        (source.On.Count == 0 || source.Shape.Type == ShapeKind.Vertex && Of(_given[0], ShapeKind.Face).Count(f => TopoUtil.Unique(f, ShapeKind.Vertex).Any(v => v.IsSame(source.Shape))) > 3
+                            ? source.On.Count == 0 && meet(source.Shape, piece, at) && Alone(source.Shape, piece, at) ? source.IfTold : source.May : source.IfUnknown).Add(i);
+                }
+                // The round an offset puts at an edge or corner is just so far from it, and an edge's from no corner alone
+                else if (faces.Rounded && Rank(piece) > Rank(source.Shape) && at.All(p => Math.Abs(Away(source.Shape, p) - by) <= Near)
+                         && !(source.Shape.Type == ShapeKind.Edge && TopoUtil.Unique(source.Shape, ShapeKind.Vertex).Any(v => at.All(p => Math.Abs(Away(v, p) - by) <= Near))))
+                    source.Must.Add(i);
+            }
+        // A corner's round is a face, and the edges and corners round it those of the edges it is between. Where it has none, as
+        // the end of a closed edge or one part of a hollow, any of them may be its own, one or several
+        foreach (var corner in _sources.Where(s => faces.Rounded && s.Shape.Type == ShapeKind.Vertex))
+            foreach (var set in (HashSet<int>[])[corner.Must, corner.IfTold])
+            {
+                corner.May.UnionWith(set.Where(i => _pieces[i].Piece.Type != ShapeKind.Face));
+                set.RemoveWhere(i => _pieces[i].Piece.Type != ShapeKind.Face);
+            }
+
+        // Whether nothing else given could have gone to a piece, which is beside it, as another piece where the same two surfaces
+        // meet again isn't; and it is no closed edge's one corner, which may be put elsewhere
+        bool Alone(Shape source, Shape piece, List<Point3D> at) => at.All(p => Away(source, p) <= 2 * by + Near) && HistoryReferee.ClosedEdgeOf(_given[0].Shape, source) is null
+            && !Of(_given[0], source.Type).Any(s => !s.IsSame(source) && went(s, piece, at));
+
+        // Whether a piece lies wholly on the surface a face went to: of the faces whose surfaces it lies on, this is the nearest
+        bool Nearest(Shape source, List<Point3D> at)
         {
             bool On(Shape f)
             {
                 try
                 {
-                    var off = HistoryReferee.Off((Face)f, new(moves.Offsets!));
+                    var off = HistoryReferee.Off((Face)f, faces);
                     return at.All(p => Math.Abs(off(p)) <= Near);
                 }
                 catch (InvalidOperationException)
@@ -209,13 +400,13 @@ internal static class TagReferee
                     return false;
                 }
             }
-            return On(source) && Mean(source, at) is var own && !Of(given[0], ShapeKind.Face).Any(f => !f.IsSame(source) && On(f) && Mean(f, at) < own - Near);
+            return On(source) && Mean(source, at) is var own && !Of(_given[0], ShapeKind.Face).Any(f => !f.IsSame(source) && Mean(f, at) < own - Near && On(f));
         }
-
-        // Looked at closely before it is faulted: two faces may share less than the points spread over them find
-        bool Overlaps(Shape piece, string tag) => piece.Type == ShapeKind.Face && back is null && moves.Offsets is null
-            && given.SelectMany(g => Of(g, ShapeKind.Face).Where(f => g.TagsOf(f).Contains(tag))).Any(f => Spread((Face)piece, 60).Any(p => Away(f, p) <= Near));
     }
+
+    // Looked at closely before it is faulted: two faces may share less than the points spread over them find
+    private bool Overlaps(Shape piece, string tag) => piece.Type == ShapeKind.Face && !_copied && _moves.Faces is null
+        && _given.SelectMany(g => Of(g, ShapeKind.Face).Where(f => g.TagsOf(f).Contains(tag))).Any(f => Spread((Face)piece, 60).Any(p => Away(f, p) <= Near));
 
     private static IEnumerable<Point3D> Spread(Face face, int n) =>
         from i in Enumerable.Range(0, n) from j in Enumerable.Range(0, n)
@@ -301,13 +492,14 @@ internal static class TagReferee
         return points.All(p => (p - a).Cross(along).Magnitude <= 1e-3 * along.Magnitude);
     }
 
-    // Whether they share anything: points of the one on the other, either way. Not asked of a copy, which must be all there
-    private static bool Touches(Shape source, Shape piece, List<Point3D> at, bool still) =>
-        source.Type == ShapeKind.Edge ? Runs((Edge)piece, source) || still && Runs((Edge)source, piece)
-        : at.Any(p => Away(source, p) <= Near) || still && Samples(source).Any(p => Away(piece, p) <= Near);
+    // Whether they share anything: points of the one on the other, either way, the source moved by a vector or not. Not asked of
+    // a copy, which must be all there
+    private static bool Touches(Shape source, Shape piece, List<Point3D> at, bool still, Vector3D by = default) =>
+        source.Type == ShapeKind.Edge ? Runs((Edge)piece, source, -by) || still && Runs((Edge)source, piece, by)
+        : at.Any(p => Away(source, p) <= Near) || still && Samples(source).Any(p => Away(piece, p + by) <= Near);
 
     // Whether an edge lies on another at any of its points and just beside it: one that only crosses doesn't
-    private static bool Runs(Edge edge, Shape on) => Middles.Any(t => Away(on, edge.PositionAt(t)) <= Near && Away(on, edge.PositionAt(t + 0.004)) <= Near);
+    private static bool Runs(Edge edge, Shape on, Vector3D by) => Middles.Any(t => Away(on, edge.PositionAt(t) + by) <= Near && Away(on, edge.PositionAt(t + 0.004) + by) <= Near);
 
     private static readonly double[] Middles = [0.13, 0.31, 0.5, 0.71, 0.89];
 

@@ -257,10 +257,14 @@ public static partial class SolidExtensions
         var outer = local.ToLocalCoordinates(profile.OuterWire().ValueOrFailure());
         var holes = profile.InnerWires().Select(w => local.ToLocalCoordinates(w)).ToList();
         var merged = new[] { outer }.Concat(holes).Select(MitredOutline.Merged).ToList();
+        ModelHistory? mergeRecord = null;
         if (merged.Any(m => m is not null))
         {
-            var wires = merged.Select((m, i) => local.FromLocalCoordinates(m ?? (i == 0 ? outer : holes[i - 1]))).ToList();
-            profile = FaceExtensions.MakeFromWires(wires[0], wires.Skip(1), null);
+            var wires = merged.Select((m, i) => local.FromLocalCoordinates(m?.Wire ?? (i == 0 ? outer : holes[i - 1]))).ToList();
+            var whole = FaceExtensions.MakeFromWires(wires[0], wires.Skip(1), null);
+            if (HistoryLog.Current is not null)
+                mergeRecord = MergeRecord(profile, [outer, .. holes], merged.Select(m => m?.Sides).ToList(), whole, local);
+            profile = whole;
         }
         var profileWires = new List<Wire> { profile.OuterWire().ValueOrFailure() };
         profileWires.AddRange(profile.InnerWires());
@@ -508,7 +512,44 @@ public static partial class SolidExtensions
             throw new TaperHollow.NotExact($"it was checked against an offset of its outline that isn't exact ({inexact.Message})");
         if (outline.ApproximateOffset is { } approximate)
             WarningLog.Raise(approximate with { Message = $"The taper was checked against an offset of its outline that isn't exact. {approximate.Message}" });
-        return result.Value;
+        return mergeRecord is not null && result.Value.History is { } steps ? result.Value.MadeBy(mergeRecord.Merge(steps)) : result.Value;
+    }
+
+    /// <summary>
+    /// What became of a profile whose split sides were merged (<see cref="MitredOutline.Merged"/>): each edge the side it was
+    /// merged into, which is known by its construction and found in the face made of it by its middle; each corner itself, or gone.
+    /// Where not exactly one is found it is left unnamed, and so unrecorded (loud), never guessed (decision 77010).
+    /// </summary>
+    private static ModelHistory MergeRecord(Face profile, IReadOnlyList<Wire> locals, IReadOnlyList<IReadOnlyList<(Edge Side, IReadOnlyList<Edge> Of)>?> merged,
+                                            Face whole, Frame3D local)
+    {
+        var entries = new List<ShapeHistoryEntry> { new(profile, ShapeHistoryKind.Modified, [whole]) };
+        var (edges, vertices) = (whole.Edges(), whole.Vertices());
+        List<Wire> wires = [profile.OuterWire().ValueOrFailure(), .. profile.InnerWires()];
+        for (int i = 0; i < wires.Count; i++)
+        {
+            // The local wire is this one moved, so its edges come in the same order
+            var (own, moved) = (TopoUtil.Unique(wires[i], ShapeKind.Edge).ToList(), TopoUtil.Unique(locals[i], ShapeKind.Edge).ToList());
+            var sides = merged[i] ?? [.. moved.Select(m => ((Edge)m, (IReadOnlyList<Edge>)[(Edge)m]))];
+            foreach (var (side, of) in sides)
+            {
+                var middle = local.FromLocalCoordinates(side.PositionAt(0.5));
+                var made = edges.Where(e => !e.IsDegenerate && e.PositionAt(0.5).DistanceTo(middle) <= Constants.Tolerance).ToList();
+                if (made.Count == 1)
+                    foreach (var from in of)
+                        if (moved.FindIndex(m => m.IsSame(from)) is >= 0 and var k && k < own.Count && !own[k].IsSame(made[0]))
+                            entries.Add(new(own[k], ShapeHistoryKind.Modified, [made[0]]));
+            }
+            foreach (var vertex in TopoUtil.Unique(wires[i], ShapeKind.Vertex))
+            {
+                var made = vertices.Where(v => v.Point.DistanceTo(((Vertex)vertex).Point) <= Constants.Tolerance).ToList();
+                if (made.Count == 0)
+                    entries.Add(new(vertex, ShapeHistoryKind.Removed, []));
+                else if (made.Count == 1 && !made[0].IsSame(vertex))
+                    entries.Add(new(vertex, ShapeHistoryKind.Modified, [made[0]]));
+            }
+        }
+        return ModelHistory.FromHistory(ShapeHistory.Create(entries), [profile]);
     }
 
     // The most a lofted taper's volume may differ from its taper's, relatively, and still be built (decision 2934: the

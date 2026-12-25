@@ -116,7 +116,8 @@ internal static class HistoryReferee
         var solids = TopoUtil.Unique(input, ShapeKind.Solid).ToList();
         var bodies = (solids.Count > 0 ? solids : [input]).Select(Round).ToList();
         var faces = bodies.SelectMany(b => b.Keys).Where(s => s.Type == ShapeKind.Face).Distinct(ShapeComparer.Same).ToList();
-        double most = faces.Max(f => Math.Abs(moves.Offsets((Face)f)));
+        // A drafted face turns about a line, so its edges go no further than the angle's sine of the part's size
+        double most = faces.Max(f => moves.Tilted?.Invoke((Face)f) is not null ? 0.2 : Math.Abs(moves.Offsets((Face)f)));
         int way = faces.Any(f => moves.Offsets((Face)f) < 0) ? -1 : 1;
         var surfaces = new Dictionary<Shape, Func<Point3D, double>?>(ShapeComparer.Same);
         foreach (var face in faces)
@@ -135,9 +136,13 @@ internal static class HistoryReferee
             // A corner where more than three faces meet, or two in one line, may come apart
             bool fits = Fits(at, known, moves.Rounded && source.Type == ShapeKind.Vertex, way) || Covers(image, at, known)
                 || known.Count > 3 && known.Count(s => at.All(p => Math.Abs(s(p)) <= Near)) >= (source.Type == ShapeKind.Edge ? 2 : 3);
-            return fits && (all && source.Type == ShapeKind.Vertex && known.Count < 3 || at.Any(p => source.DistanceTo(p) <= 8 * most));
+            return fits && (all && source.Type == ShapeKind.Vertex && known.Count < 3 && ClosedEdgeOf(input, source) is { } closed && at.Any(p => closed.DistanceTo(p) <= 8 * most) || at.Any(p => source.DistanceTo(p) <= 8 * most));
         });
     }
+
+    /// <summary>The closed edge whose one corner a vertex is, which may be anywhere along it; null for any other.</summary>
+    internal static Shape? ClosedEdgeOf(Shape input, Shape vertex) =>
+        TopoUtil.Unique(input, ShapeKind.Edge).Where(e => TopoUtil.Unique(e, ShapeKind.Vertex).ToList() is [var only] && only.IsSame(vertex)).Select(e => (Shape?)e).FirstOrDefault();
 
     // Enough surfaces to know a shape by where they meet: two for an edge; three no two of which are tangent there for a vertex
     private static bool Pinned(ShapeKind kind, IReadOnlyCollection<Shape> faces) => faces.Count >= (kind == ShapeKind.Face ? 1 : kind == ShapeKind.Edge ? 2 : 3);

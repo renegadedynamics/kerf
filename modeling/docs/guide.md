@@ -1602,9 +1602,11 @@ Where a tag can't be followed, Kerf says so and doesn't guess:
   on the result, and an error when the tag is asked for, even if some of its pieces are known (they are the error's
   shapes). Tag the result again to go on. So far this is the answer for every tag after `Split`, `Hollow`,
   `Operations.Scale`, an uneven scale, `ToSplines`, `Project`, `Trace`, the offset of a sketch or curve, a sweep through
-  several sections, a tapered extrusion of a slot, an intersection with a sketch of several faces and an assembly of
+  several sections, an intersection with a sketch of several faces and an assembly of
   tagged parts (its children keep theirs). It is also the answer for a few edges and corners after a fillet, chamfer,
-  offset, shell or `OffsetFaces`: one of two edges in one line, for example, or a corner that two solids share.
+  offset, shell or `OffsetFaces`: one of two edges in one line, for example, or a corner that two solids share. And it is
+  the answer for the corner between two lines of one straight side, as a slot has, when a taper or a thickening both ways
+  makes them one side.
 - `modeling.tag-not-found`: no vertex, edge or face here has the tag. The message lists the tags it has, or says which
   step lost it.
 - `modeling.tag-ambiguous`: `TaggedVertex`, `TaggedEdge` or `TaggedFace` of a tag on more than one of that kind; its
