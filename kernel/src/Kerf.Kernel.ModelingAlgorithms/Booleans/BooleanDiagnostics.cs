@@ -40,6 +40,13 @@ public static class BooleanDiagnostics
     public static DiagnosticCode SectionEdgeLost { get; } = new("boolean.section-edge-lost");
 
     /// <summary>
+    /// A warning: two faces cross where the result has no edge that divides it, as for <see cref="SectionEdgeLost"/>, but no
+    /// points about the crossing could be found that show whether it is wrong (decision 84802):
+    /// <c>boolean.section-edge-undecided</c>. The message names the faces and the point.
+    /// </summary>
+    public static DiagnosticCode SectionEdgeUndecided { get; } = new("boolean.section-edge-undecided");
+
+    /// <summary>
     /// An error: a section of faces one of which isn't elementary (a B-spline, Bezier, offset, extruded or revolved surface)
     /// is proved incomplete near a tangential contact, carrying the section as made (decision 3359):
     /// <c>boolean.section-contact-missed</c>. The faces were found within their tolerances of each other, their normals

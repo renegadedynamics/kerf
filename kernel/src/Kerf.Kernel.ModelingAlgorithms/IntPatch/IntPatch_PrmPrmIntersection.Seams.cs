@@ -44,6 +44,7 @@ internal partial class PrmPrmIntersection
         // (7e-4 of a loop 1.6 long)
         var walkings = new PWalking?[3];
         int walked = 0;
+        List<WLine> strides = Strides(low, high);
         Span<double> at = stackalloc double[4], before = stackalloc double[4], over = stackalloc double[4];
         for (int i = 1; i <= _sLin.Length(); i++)
         {
@@ -82,13 +83,18 @@ internal partial class PrmPrmIntersection
                     }
                     double step = finer switch { 0 => 1, 1 => 0.1, _ => 0.01 };
                     walkings[finer] ??= new PWalking(surf1, surf2, tolTangency, epsilon, deflection * step, increment * step);
-                    if (WalkFrom(walkings[finer]!, over, surf1, d1, surf2, d2, tolTangency, deflection))
+                    if (WalkFrom(walkings[finer]!, over, surf1, d1, surf2, d2, tolTangency, deflection, strides))
                     {
                         walked++;
                         break;
                     }
                 }
             }
+        }
+        if (walked > 0)
+        {
+            DropStrides(strides, low, [surf1.FirstUParameter(), surf1.FirstVParameter(), surf2.FirstUParameter(), surf2.FirstVParameter()],
+                        [surf1.LastUParameter(), surf1.LastVParameter(), surf2.LastUParameter(), surf2.LastVParameter()], tolTangency);
         }
     }
 
@@ -140,7 +146,7 @@ internal partial class PrmPrmIntersection
 
     // Walks a line from the start given and adds it, if one is found that no line already runs along
     private bool WalkFrom(PWalking walking, ReadOnlySpan<double> from, SurfaceAdaptorBase surf1, TopolTool d1, SurfaceAdaptorBase surf2,
-                          TopolTool d2, double tolTangency, double deflection)
+                          TopolTool d2, double tolTangency, double deflection, List<WLine> strides)
     {
         NCollection_Array1<double> start = new(1, 4);
         for (int k = 0; k < 4; k++)
@@ -201,9 +207,147 @@ internal partial class PrmPrmIntersection
                 return false;
             }
         }
+        if (Repeats(line, tolTangency, strides))
+        {
+            return false;
+        }
         _sLin.Append(line);
         _empt = false;
         return true;
+    }
+
+    // Whether a walked line runs, at its ends, quarters and middle, along lines already there but those that stepped over a seam
+    // in one stride, which it is better than
+    private bool Repeats(WLine line, double tolerance, List<WLine> strides)
+    {
+        int count = line.NbPnts();
+        for (int k = 0; k <= 4; k++)
+        {
+            if (!OnAnother(line.Point(1 + (count - 1) * k / 4).Value(), line, 0, tolerance, strides))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // The lines that stepped over a seam in one stride: with parameters past the seam, out of the range
+    private List<WLine> Strides(ReadOnlySpan<double> low, ReadOnlySpan<double> high)
+    {
+        double near = global::Kerf.Engine.Foundation.Precision.PConfusion();
+        var strides = new List<WLine>();
+        Span<double> at = stackalloc double[4];
+        for (int i = 1; i <= _sLin.Length(); i++)
+        {
+            if (_sLin.Value(i) is not WLine line)
+            {
+                continue;
+            }
+            bool past = false;
+            for (int n = 1; n <= line.NbPnts() && !past; n++)
+            {
+                line.Point(n).Parameters(out at[0], out at[1], out at[2], out at[3]);
+                for (int k = 0; k < 4; k++)
+                {
+                    past |= at[k] < low[k] - near || at[k] > high[k] + near;
+                }
+            }
+            if (past)
+            {
+                strides.Add(line);
+            }
+        }
+        return strides;
+    }
+
+    // Drops the lines that stepped over a seam in one stride, where the walked ones run now. Such a line is a chord or two of the
+    // curve there, sometimes folded back (0.033 long and 9e-4 off it): the crossing was there twice, and a right Boolean was
+    // refused for the one that divided nothing. It goes only where all of it in the surfaces' ranges lies along other lines,
+    // within a tenth of its own chord there, and no other line ends on it with nothing else to go on to: where it is all there
+    // is of the crossing, or closes a gap in it, it stays
+    private void DropStrides(List<WLine> strides, ReadOnlySpan<double> low, ReadOnlySpan<double> first, ReadOnlySpan<double> last, double tolerance)
+    {
+        double near = global::Kerf.Engine.Foundation.Precision.PConfusion();
+        Span<double> at = stackalloc double[4], before = stackalloc double[4];
+        for (int i = _sLin.Length(); i >= 1; i--)
+        {
+            if (_sLin.Value(i) is not WLine line || !strides.Contains(line))
+            {
+                continue;
+            }
+            bool covered = true;
+            for (int n = 2; n <= line.NbPnts() && covered; n++)
+            {
+                line.Point(n - 1).Parameters(out before[0], out before[1], out before[2], out before[3]);
+                line.Point(n).Parameters(out at[0], out at[1], out at[2], out at[3]);
+                Point3D a = line.Point(n - 1).Value(), b = line.Point(n).Value();
+                for (int part = 1; part <= 3 && covered; part++)
+                {
+                    // Out of a surface's range where it isn't closed, that part isn't the pair's
+                    bool inside = true;
+                    for (int k = 0; k < 4; k++)
+                    {
+                        double value = before[k] + (at[k] - before[k]) * part / 4;
+                        inside &= !double.IsNaN(low[k]) || (value >= first[k] - near && value <= last[k] + near);
+                    }
+                    covered = !inside || OnAnother(a + (b - a) * (part / 4.0), line, a.DistanceTo(b), tolerance, []);
+                }
+            }
+            if (covered && !Joins(line, tolerance))
+            {
+                _sLin.Remove(i);
+            }
+        }
+    }
+
+    // Whether another line's end lies on an end of this one, and no third line's does: without this one it would be loose
+    private bool Joins(WLine line, double tolerance)
+    {
+        foreach (int end in (ReadOnlySpan<int>)[1, line.NbPnts()])
+        {
+            Point3D p = line.Point(end).Value();
+            int ends = 0;
+            for (int i = 1; i <= _sLin.Length(); i++)
+            {
+                if (_sLin.Value(i) is WLine other && !ReferenceEquals(other, line))
+                {
+                    ends += (other.Point(1).Value().DistanceTo(p) <= 100 * tolerance ? 1 : 0) + (other.Point(other.NbPnts()).Value().DistanceTo(p) <= 100 * tolerance ? 1 : 0);
+                }
+            }
+            if (ends == 1)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Whether p lies on one of the lines but this one and those left out: within a tenth of the longer of that line's chord there
+    // and the one p is on, which is what a chord strays from its curve at the walk's turns. In space, as the parameters may be a
+    // period apart
+    private bool OnAnother(in Point3D p, WLine but, double own, double tolerance, List<WLine> leftOut)
+    {
+        for (int i = 1; i <= _sLin.Length(); i++)
+        {
+            if (_sLin.Value(i) is not WLine line || ReferenceEquals(line, but) || leftOut.Contains(line))
+            {
+                continue;
+            }
+            Point3D a = line.Point(1).Value();
+            for (int n = 2; n <= line.NbPnts(); n++)
+            {
+                Point3D b = line.Point(n).Value();
+                Vector3D chord = b - a;
+                double length = chord.Magnitude, near = Math.Max(10 * tolerance, 0.1 * Math.Max(own, length));
+                if (Math.Abs(p.X - a.X) <= length + near && Math.Abs(p.Y - a.Y) <= length + near && Math.Abs(p.Z - a.Z) <= length + near
+                    && p.DistanceTo(length > 0 ? a + chord * Math.Clamp((p - a).Dot(chord) / (length * length), 0, 1) : a) <= near)
+                {
+                    return true;
+                }
+                a = b;
+            }
+        }
+        return false;
     }
 
     // Ends a walked line on the end of a line already there, where it stops a hair from it: where the surfaces are tangent, as

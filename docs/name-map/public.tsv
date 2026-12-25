@@ -22,6 +22,7 @@ Kerf.Booleans.BooleanDiagnostics.RetriedWithSpheresTurned			diagnostic	code bool
 Kerf.Booleans.BooleanDiagnostics.SectionContactMissed			diagnostic	code boolean.section-contact-missed; new in 0.12.0
 Kerf.Booleans.BooleanDiagnostics.SectionCurveOff			diagnostic	code boolean.section-curve-off; new in 0.13.0 (decision 3717): a section curve of two elementary faces off their true intersection
 Kerf.Booleans.BooleanDiagnostics.SectionEdgeLost			diagnostic	code boolean.section-edge-lost; decision 3342
+Kerf.Booleans.BooleanDiagnostics.SectionEdgeUndecided			diagnostic	code boolean.section-edge-undecided; new in 0.14.0
 Kerf.Booleans.BooleanDiagnostics.ToleranceGrown			diagnostic	code boolean.tolerance-grown; was Kerf.Booleans.BooleanOperations.ToleranceGrown
 Kerf.Booleans.BooleanKind			enum	was Kerf.Booleans.BooleanVolumeRule (rename spec)
 Kerf.Booleans.BooleanKind.Cut			enum-member	was Kerf.Booleans.BooleanVolumeRule.Cut

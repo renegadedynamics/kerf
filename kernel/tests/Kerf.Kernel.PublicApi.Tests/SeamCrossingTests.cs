@@ -3,6 +3,7 @@
 using Kerf.Booleans;
 using Kerf.Construction;
 using Kerf.Geometry;
+using Kerf.Healing;
 using Kerf.Measurement;
 using Kerf.Topology;
 
@@ -188,5 +189,89 @@ public class SeamCrossingTests
         Assert.InRange(va + vb - Fine(Made(BooleanOperations.Fuse([ring], [wire], Unchecked))), 0.0030, 0.0032);
         Assert.InRange(va - Fine(Made(BooleanOperations.Cut([ring], [wire], Unchecked))), 0.0030, 0.0032);
         Assert.InRange(Fine(Made(BooleanOperations.Intersect([ring], [wire], Unchecked))), 0.0030, 0.0032);
+    }
+
+    // An argument in compounds, listed twice, or both: the partition keeps the compounds, so a piece is in the result more than
+    // once, and is one piece
+    public static TheoryData<string, int, int> Layouts => new()
+    {
+        { "compound", 2, 3 },
+        { "compounds in compounds", 2, 3 },
+        { "twice in a compound", 2, 3 },
+        { "in two compounds", 2, 3 },
+        { "placed twice", 3, 4 },
+        { "tool in two compounds", 2, 3 },
+        { "compsolid", 4, 5 },
+    };
+
+    [Theory]
+    [MemberData(nameof(Layouts))]
+    public void Compounds_and_shapes_listed_twice_are_split_and_partitioned(string layout, int inSplit, int inPartition)
+    {
+        static Shape Group(params Shape[] shapes) => Compound.Create(shapes).AsShape();
+        static Shape Box(double x, double y, double z, double side) =>
+            Solid.Box(side, side, side, new Frame3D(new Point3D(x, y, z), Direction3D.UnitZ)).Value.Shape;
+        Shape a = Box(0, 0, 0, 4), b = Box(2, 2, 2, 4), moved = a.Transformed(Transform3D.Translation(new Vector3D(20, 0, 0))).Value.Shape;
+        (Shape[] objects, Shape[] tools) = layout switch
+        {
+            "compound" => (new[] { Group(a) }, new[] { b }),
+            "compounds in compounds" => ([Group(Group(a))], [Group(Group(b))]),
+            "twice in a compound" => ([Group(a, a)], [b]),
+            "in two compounds" => ([Group(a), Group(a)], [b]),
+            "placed twice" => ([Group(a, moved)], [b]),
+            "tool in two compounds" => ([a], [Group(b), Group(b)]),
+            // Two solids that share a face, both cut by the tool
+            _ => (new[] { Made(BooleanOperations.Partition([Solid.Box(4, 4, 3, new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitZ)).Value.Shape,
+                Solid.Box(4, 4, 3, new Frame3D(new Point3D(0, 0, 3), Direction3D.UnitZ)).Value.Shape], Unchecked)) }, new[] { b }),
+        };
+        foreach (BooleanOptions options in new[] { Unchecked, BooleanOptions.Default })
+        {
+            Assert.Equal(inSplit, Made(BooleanOperations.Split(objects, tools, options)).AllSolids().Length);
+            Assert.Equal(inPartition, Made(BooleanOperations.Partition([.. objects, .. tools], options)).AllSolids().Length);
+        }
+    }
+
+    // Two rings as B-splines or not, that graze over a seam. The intersector had stepped over the seam in one stride and drawn
+    // a chord beside the crossing's own line, or for a part of it. With that chord the first pair's right results were refused
+    // as not divided along it; the second's were wrong before, and half mended with both lines
+    public static TheoryData<bool, double[], double[], double> Strides => new()
+    {
+        {
+            true, [3.8632207396973346, 1.0661257340415036, 6.318727168323716, 0.7162387586274365],
+            [5.901086410237195, -0.3533811530891724, 6.27443353725706, -0.9988605602725711, -0.027305309753920537, 0.03914078679853539,
+             -0.04069803146827233, 0.05902110730794441, -0.9974267788297801], 3.456e-5
+        },
+        {
+            false, [5.746292985533627, 0.944665312508431, 5.736772919553432, 0.8834613884722169],
+            [12.978894613486872, 1.8835863939216169, -0.8124635150152617, -0.19828747128730484, 0.24439326149404517, -0.9491859735935788,
+             0.24082600466419457, -0.9265797814354428, -0.2888818860927911], 0.0492984
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(Strides))]
+    public void A_line_that_stepped_over_a_seam_does_not_refuse_a_right_result(bool bothSplines, double[] radii, double[] at, double overlap)
+    {
+        Shape a = Solid.Torus(radii[0], radii[1]).Value.Shape;
+        Shape b = Solid.Torus(radii[2], radii[3]).Value.Shape.ConvertToBSpline().Value.Shape.Transformed(Placement.FromFrame(new Frame3D(
+            new Point3D(at[0], at[1], at[2]), new Direction3D(at[3], at[4], at[5]), new Direction3D(at[6], at[7], at[8]))).Transform).Value.Shape;
+        a = bothSplines ? a.ConvertToBSpline().Value.Shape : a;
+        static double Fine(Shape shape) => shape.IntegrateVolume(new MassOptions { Tolerance = 1e-10 }).Value;
+        double va = Fine(a), vb = Fine(b), within = 0.01 * overlap;
+        Assert.Equal(overlap, va + vb - Fine(Made(BooleanOperations.Fuse([a], [b], Unchecked))), within);
+        Assert.Equal(overlap, va - Fine(Made(BooleanOperations.Cut([a], [b], Unchecked))), within);
+        Assert.Equal(overlap, vb - Fine(Made(BooleanOperations.Cut([b], [a], Unchecked))), within);
+        // The first pair's common has no edge at all along the chord, and is refused, as before
+        Result<ShapeWithHistory<Shape>> common = BooleanOperations.Intersect([a], [b], Unchecked);
+        if (bothSplines && common.IsFailure)
+        {
+            Assert.Equal(BooleanDiagnostics.SectionEdgeLost, common.Error!.Code);
+        }
+        else
+        {
+            Assert.Equal(overlap, Fine(Made(common)), within);
+        }
+        Assert.Equal(2, Made(BooleanOperations.Split([a], [b])).AllSolids().Length);
+        Assert.Equal(3, Made(BooleanOperations.Partition([a, b])).AllSolids().Length);
     }
 }

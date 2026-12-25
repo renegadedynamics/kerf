@@ -56,7 +56,7 @@ internal static class SectionEdgesLost
     internal const double AlongTolerances = 2;
 
     /// <summary>The error if a section edge of <paramref name="operation"/>, done, is missing from <paramref name="made"/>, its
-    /// result as made, before any simplification; otherwise null.</summary>
+    /// result as made, before any simplification; a warning if one may be, and nothing shows whether it is; otherwise null.</summary>
     internal static Diagnostic? Find(BuilderAlgo operation, Shape made, double fuzzyValue)
     {
         if (operation.DSFiller() is not { } filler || filler.PDS() is not { } ds || filler.Context() is not { } context)
@@ -66,7 +66,22 @@ internal static class SectionEdgesLost
         var look = new Look(operation, ds, context, made, fuzzyValue);
         List<InterfFF> faceFaces = ds.InterfFF();
         int lost = 0;
-        (int Face1, int Face2, Point3D Where)? first = null;
+        (int Face1, int Face2, Point3D Where)? first = null, open = null;
+        // An edge the result hasn't at all is missing, by the crossing alone (decision 3342). Of one that is there and divides
+        // nothing, or that only a grown tolerance would excuse, the points about the crossing say (decision 84802)
+        void Weigh(int nF1, int nF2, double section, ReadOnlySpan<Point3D> at, bool missing)
+        {
+            switch (missing ? Proof.Lost : look.Proved(nF1, nF2, section, at))
+            {
+                case Proof.Lost:
+                    lost++;
+                    first ??= (nF1, nF2, at[0]);
+                    break;
+                case Proof.Open:
+                    open ??= (nF1, nF2, at[0]);
+                    break;
+            }
+        }
         foreach (InterfFF ff in faceFaces)
         {
             Cancellation.ThrowIfRequested();
@@ -82,18 +97,25 @@ internal static class SectionEdgesLost
                     PaveBlock block = it.Value();
                     if (look.Lost(nF1, nF2, ff, curve, block) is { } where)
                     {
-                        lost++;
-                        first ??= (nF1, nF2, where);
+                        Weigh(nF1, nF2, curve.Tolerance(), where, look.Missing(() => look.Lost(nF1, nF2, ff, curve, block) is not null));
                     }
                 }
                 if (look.Uncovered(nF1, nF2, curve) is { } bare)
                 {
-                    lost++;
-                    first ??= (nF1, nF2, bare);
+                    Weigh(nF1, nF2, curve.Tolerance(), [bare], look.Missing(() => look.Uncovered(nF1, nF2, curve) is not null));
                 }
             }
         }
-        return first is { } one ? look.Said(one.Face1, one.Face2, one.Where, lost) : null;
+        return first is { } one ? look.Said(one.Face1, one.Face2, one.Where, lost)
+            : open is { } unsure ? look.SaidOpen(unsure.Face1, unsure.Face2, unsure.Where) : null;
+    }
+
+    // What the points about a crossing show: that the result isn't divided there, that it is, or nothing
+    private enum Proof
+    {
+        Lost,
+        Kept,
+        Open,
     }
 
     /// <summary>The error if a curve of the section <paramref name="made"/> by <paramref name="operation"/> of closed solids stops
@@ -164,6 +186,10 @@ internal static class SectionEdgesLost
             _ => new NCollection_List<Shape>(),
         };
         private Dictionary<Shape, Held>? _resultEdges;
+        // Every edge of the result, whatever has it; whether a crossing is asked of by it alone, as before decision 84802
+        private HashSet<Shape>? _anyEdges;
+        private bool _byEdgeAlone;
+        private List<(Shape Solid, Box Box, SolidClassifier? Classifier)>? _pieces;
         private Boxed? _resultEdgeBoxes;
         private Boxed? _vertices;
         private readonly Dictionary<Shape, (Boxed Edges, double Widest, HashSet<Shape> TwoSided)> _faceEdges = new(ShapeHasher.Instance);
@@ -192,8 +218,177 @@ internal static class SectionEdgesLost
                 && SolidOf(f1) is { } s1 && SolidOf(f2) is { } s2 && Closed(s1) && Closed(s2);
         }
 
-        // Where the section's piece crosses, if it should be an edge of the result and isn't
-        internal Point3D? Lost(int nF1, int nF2, InterfFF ff, Kerf.Engine.Booleans.Data.SectionCurve curve, PaveBlock block)
+        // Whether a crossing is lost by the edge alone: the result has none there, and no tolerance, however it grew, excuses it.
+        // Asked of a common, a cut and a fuse; a split's and a partition's are always judged by the points
+        internal bool Missing(Func<bool> lost)
+        {
+            if (operation is not BooleanOperation)
+            {
+                return false;
+            }
+            _byEdgeAlone = true;
+            try
+            {
+                return lost();
+            }
+            finally
+            {
+                _byEdgeAlone = false;
+            }
+        }
+
+        // Whether the result is divided at a crossing, by four points about it, one in each of the four parts the two solids make
+        // there: a fuse has the three in either in one piece; a common, or a cut, its one; a split the object's two in two; and a
+        // partition its three in three. A result with a piece kept whole, or not divided, has one where it shouldn't be, or two
+        // in one piece. The points are tried from three of the section's and faces' tolerances off the faces, four times farther
+        // each time, and count where the inputs themselves have one in each part: nearer than a curve strays from the crossing
+        // they may say wrong of a right result, so the result is divided if any distance shows it is, and isn't if some show it
+        // isn't and none that it is. A common of a cylinder and a ball half inside it, kept whole, had volume 18.736 for 18.47;
+        // a line drawn twice, or found along a chord, leaves a right result right
+        internal Proof Proved(int nF1, int nF2, double section, ReadOnlySpan<Point3D> crossing)
+        {
+            Face f1 = ShapeCasts.Face(ds.Shape(nF1)), f2 = ShapeCasts.Face(ds.Shape(nF2));
+            if (SolidOf(f1) is not { } s1 || SolidOf(f2) is not { } s2)
+            {
+                return Proof.Open;
+            }
+            double least = 3 * (Trusted(nF1, nF2, Math.Max(section, Math.Max(Tool.Tolerance(f1), Tool.Tolerance(f2)))) + fuzzyValue)
+                           + 10 * Kerf.Geometry.Tolerances.Linear;
+            double most = 0.05 * Math.Min(Extent(nF1), Extent(nF2));
+            bool firstIsObject = ds.Rank(nF1) < _objects, kept = false;
+            Span<bool> in1 = stackalloc bool[4], in2 = stackalloc bool[4];
+            Span<int> piece = stackalloc int[4];
+            foreach (Point3D p in crossing)
+            {
+                if (Normal(f1, p) is not { } n1 || Normal(f2, p) is not { } n2 || n1.Cross(n2).Magnitude < LeastSine)
+                {
+                    continue;
+                }
+                // Between the faces' normals and across them, each as far as puts it the same distance off both faces
+                Vector3D sum = n1 + n2, difference = n1 - n2;
+                Vector3D along = sum * (2 / sum.Dot(sum)), across = difference * (2 / difference.Dot(difference));
+                bool divided = false, not = false;
+                for (double off = least; off <= most && !divided; off *= 4)
+                {
+                    Cancellation.ThrowIfRequested();
+                    ReadOnlySpan<Point3D> about = [p + along * off, p - along * off, p + across * off, p - across * off];
+                    int parts = 0;
+                    bool known = true;
+                    for (int i = 0; i < 4 && known; i++)
+                    {
+                        known = Within(s1, about[i], out in1[i]) && Within(s2, about[i], out in2[i])
+                                && ClearOfOthers(f1, f2, about[i], Kerf.Geometry.Tolerances.Linear) && PieceAt(about[i], out piece[i]);
+                        parts |= 1 << ((in1[i] ? 1 : 0) + (in2[i] ? 2 : 0));
+                    }
+                    if (!known || parts != 15)
+                    {
+                        continue;
+                    }
+                    if (Right(firstIsObject ? in1 : in2, firstIsObject ? in2 : in1, piece))
+                    {
+                        divided = true;
+                    }
+                    else
+                    {
+                        not = true;
+                    }
+                }
+                if (not && !divided)
+                {
+                    return Proof.Lost;
+                }
+                kept |= divided;
+            }
+            return kept ? Proof.Kept : Proof.Open;
+        }
+
+        // Whether the points, by which of them the object's solid and the tool's hold, are in the pieces of the result they
+        // should be, each of which is numbered, 0 for none and -1 for more than one
+        private bool Right(ReadOnlySpan<bool> inObject, ReadOnlySpan<bool> inTool, ReadOnlySpan<int> piece)
+        {
+            int both = 0, first = 0, second = 0, neither = 0;
+            for (int i = 0; i < 4; i++)
+            {
+                if (inObject[i])
+                {
+                    (inTool[i] ? ref both : ref first) = piece[i];
+                }
+                else
+                {
+                    (inTool[i] ? ref second : ref neither) = piece[i];
+                }
+            }
+            return neither == 0 && operation switch
+            {
+                Engine.Booleans.Api.Common => both > 0 && first == 0 && second == 0,
+                Engine.Booleans.Api.Cut => both == 0 && first > 0 && second == 0,
+                BooleanOperation => both > 0 && first == both && second == both,
+                SplitterOperation => both > 0 && first > 0 && second == 0 && both != first,
+                _ => both > 0 && first > 0 && second > 0 && both != first && both != second && first != second,
+            };
+        }
+
+        // Whether the solid holds p, if that is known: on its boundary, or undecided, it isn't
+        private bool Within(Shape solid, in Point3D p, out bool inside)
+        {
+            if (!_classifiers.TryGetValue(solid, out SolidClassifier? classifier))
+            {
+                classifier = new SolidClassifier(solid);
+                _classifiers[solid] = classifier;
+            }
+            classifier.Perform(p, Kerf.Geometry.Tolerances.Linear);
+            Containment state = classifier.StateOrUnknown();
+            inside = state == Containment.In;
+            return state is Containment.In or Containment.Out;
+        }
+
+        // The number of the result's one solid that holds p, 0 where none does and -1 where more than one does, if that is known
+        private bool PieceAt(in Point3D p, out int piece)
+        {
+            if (_pieces is null)
+            {
+                _pieces = [];
+                var seen = new HashSet<Shape>(ShapeHasher.Instance);
+                for (var each = new Explorer(made, ShapeKind.Solid); each.More(); each.Next())
+                {
+                    if (seen.Add(each.Current()))
+                    {
+                        var box = new Box();
+                        Bounds.Add(each.Current(), ref box);
+                        _pieces.Add((each.Current(), box, null));
+                    }
+                }
+            }
+            piece = 0;
+            for (int i = 0; i < _pieces.Count; i++)
+            {
+                var (solid, box, classifier) = _pieces[i];
+                if (box.IsVoid || box.IsOut(p))
+                {
+                    continue;
+                }
+                if (classifier is null)
+                {
+                    classifier = new SolidClassifier(solid);
+                    _pieces[i] = (solid, box, classifier);
+                }
+                classifier.Perform(p, Kerf.Geometry.Tolerances.Linear);
+                switch (classifier.StateOrUnknown())
+                {
+                    case Containment.Out:
+                        break;
+                    case Containment.In:
+                        piece = piece == 0 ? i + 1 : -1;
+                        break;
+                    default:
+                        return false;
+                }
+            }
+            return true;
+        }
+
+        // Where the section's piece crosses, at its middle and quarters, if it should be an edge of the result and isn't
+        internal Point3D[]? Lost(int nF1, int nF2, InterfFF ff, Kerf.Engine.Booleans.Data.SectionCurve curve, PaveBlock block)
         {
             if (!block.HasEdge(out int nE))
             {
@@ -204,6 +399,10 @@ internal static class SectionEdgesLost
             // face, or with one face's halves on its two sides, it bounds nothing: the loop it is part of was left open, and the
             // faces weren't divided where they cross (decision 84802)
             _resultEdges ??= Edges(made);
+            if (_byEdgeAlone && AnyEdge(edge))
+            {
+                return null;
+            }
             if (BoundsFaces(edge) || (operation.Builder()?.ShapesSD() is { } sd && sd.TryGetValue(edge, out Shape same) && BoundsFaces(same)))
             {
                 return null;
@@ -254,7 +453,21 @@ internal static class SectionEdgesLost
             // A stray, found over again beside the crossing's other pieces: the faces do meet along an edge there, another's. A
             // point within t of both surfaces is within t / sin(half their angle) of where they cross, so within 2 t / its sine
             double near = Trusted(nF1, nF2, 2 * (curve.Tolerance() + Kerf.Geometry.Tolerances.Linear) / n1.Cross(n2).Magnitude);
-            return Divided(ff, block, pm, near) && Divided(ff, block, q1, near) && Divided(ff, block, q2, near) ? null : pm;
+            return Divided(ff, block, pm, near) && Divided(ff, block, q1, near) && Divided(ff, block, q2, near) ? null : [pm, q1, q2];
+        }
+
+        // Whether the result has the edge, or the one it was made the same as, wherever it is
+        private bool AnyEdge(Shape edge)
+        {
+            if (_anyEdges is null)
+            {
+                _anyEdges = new HashSet<Shape>(ShapeHasher.Instance);
+                for (var each = new Explorer(made, ShapeKind.Edge); each.More(); each.Next())
+                {
+                    _anyEdges.Add(each.Current());
+                }
+            }
+            return _anyEdges.Contains(edge) || (operation.Builder()?.ShapesSD() is { } sd && sd.TryGetValue(edge, out Shape same) && _anyEdges.Contains(same));
         }
 
         // Whether p lies on an edge the result's faces meet along, of another piece of the same two faces' section
@@ -380,7 +593,7 @@ internal static class SectionEdgesLost
 
         // The length a piece is excused for, being too short to tell from its ends, by tolerances that may have grown: never more
         // than a hundredth of the smaller face (decision 84802)
-        private double Excused(int nF1, int nF2, double length) =>
+        private double Excused(int nF1, int nF2, double length) => _byEdgeAlone ? length :
             Math.Min(length, Math.Max(LargestShare * Math.Min(Extent(nF1), Extent(nF2)), Tolerances * 10 * Kerf.Geometry.Tolerances.Linear));
 
         // A tolerance that may have grown, as a distance within which other things excuse a crossing: a tenth of that length at most,
@@ -1280,8 +1493,15 @@ internal static class SectionEdgesLost
         {
             var edges = new Dictionary<Shape, Held>(ShapeHasher.Instance);
             int solid = 0;
+            // Each solid once, though the result has it in more than one place: a partition keeps its arguments' compounds, and a
+            // piece two of them share is in both
+            var seen = new HashSet<Shape>(ShapeHasher.Instance);
             for (var solids = new Explorer(shape, ShapeKind.Solid); solids.More(); solids.Next())
             {
+                if (!seen.Add(solids.Current()))
+                {
+                    continue;
+                }
                 solid++;
                 for (var faces = new Explorer(solids.Current(), ShapeKind.Face); faces.More(); faces.Next())
                 {
@@ -1310,6 +1530,14 @@ internal static class SectionEdgesLost
             string message = string.Create(CultureInfo.InvariantCulture,
                 $"The result lost {(lost == 1 ? "an edge" : $"{lost} edges")} where the faces of its inputs cross: {Named(nF1)} and {Named(nF2)} cross at ({where.X:G6}, {where.Y:G6}, {where.Z:G6}), at an angle, inside both, and the result's faces don't meet along an edge there, so it isn't divided where they cross. Faces that are near coincident or almost tangent near the crossing, or a crossing a hair from a vertex, are the usual cause.");
             return Diagnostic.Error(BooleanDiagnostics.SectionEdgeLost, message).WithShapes(f1, f2).WithValue("edges", lost);
+        }
+
+        // The warning: nothing shows whether the result is divided where the faces cross
+        internal Diagnostic SaidOpen(int nF1, int nF2, Point3D where)
+        {
+            string message = string.Create(CultureInfo.InvariantCulture,
+                $"{Named(nF1)} and {Named(nF2)} cross at ({where.X:G6}, {where.Y:G6}, {where.Z:G6}), and the result has no edge there that divides it, but no point near shows it to be wrong: what is missing, if anything is, is too thin to tell. Compare the result's volume with what you expect.");
+            return Diagnostic.Warning(BooleanDiagnostics.SectionEdgeUndecided, char.ToUpperInvariant(message[0]) + message[1..]).WithShapes(ds.Shape(nF1), ds.Shape(nF2));
         }
 
         // "face 3 (a plane) of the object", "face 1 (a cylinder) of tool 2"

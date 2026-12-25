@@ -1285,8 +1285,12 @@ public static partial class BooleanOperations
         {
             result = WithWarnings(result, [Diagnostic.Warning(BooleanDiagnostics.NotSimplified, "The result wasn't simplified: merging its faces would have moved its boundary.")]);
         }
+        if (lost is { Severity: Severity.Warning })
+        {
+            result = WithWarnings(result, [lost]);
+        }
         // A result that lost a crossing is proved wrong, and carried as an invalid one is, to be made again (decision 3342)
-        if (lost is not null && result.TryGetValue(out ShapeWithHistory<Shape>? partial))
+        else if (lost is not null && result.TryGetValue(out ShapeWithHistory<Shape>? partial))
         {
             return Result<ShapeWithHistory<Shape>>.Invalid(partial, lost, result.Diagnostics);
         }
