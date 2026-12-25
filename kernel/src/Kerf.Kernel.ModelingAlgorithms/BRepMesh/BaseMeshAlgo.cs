@@ -66,6 +66,7 @@ internal abstract class BaseMeshAlgo : MeshAlgo
             return;
         }
 
+        Broke = false;
         try
         {
             _dFace = dFace;
@@ -103,6 +104,7 @@ internal abstract class BaseMeshAlgo : MeshAlgo
         }
         catch (Exception exception) when (ModelAlgo.IsCaughtFailure(exception))
         {
+            Broke = true;
         }
         catch (InsufficientMemoryException) when (parameters.Budget is not null)
         {
@@ -127,6 +129,9 @@ internal abstract class BaseMeshAlgo : MeshAlgo
     /// that measures the triangles, as no node added brings a triangle nearer than its edge.
     /// </summary>
     protected bool ToAsked { get; private set; }
+
+    /// <summary>Kerf: whether the last meshing was broken off by a failure, which leaves the face without a mesh.</summary>
+    protected bool Broke { get; private set; }
 
     // Kerf: whether the face's deflection is raised over the one asked
     private bool _raised;

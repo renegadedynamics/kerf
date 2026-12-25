@@ -82,7 +82,15 @@ internal static class MeshGaps
         var made = new List<(int A, int B, int C)>();
         foreach (List<int> hole in Holes(missing))
         {
-            Fill(mesh, inside, sides, hole, made);
+            // Cutting its corners off can come to a side there already, which four triangles would then share
+            if ((Cut(mesh, inside, sides, [.. hole]) ?? Divided(mesh, inside, sides, hole)) is { } filling)
+            {
+                made.AddRange(filling);
+                foreach ((int a, int b, int c) in filling)
+                {
+                    sides.UnionWith([(a, b), (b, c), (c, a)]);
+                }
+            }
         }
 
         if (made.Count == 0)
@@ -144,16 +152,97 @@ internal static class MeshGaps
         return holes;
     }
 
+    // Twice the area of three nodes in the parameters, positive where they turn left
+    private static double Turned(Triangulation mesh, int a, int b, int c)
+    {
+        Point2D p = mesh.UVNode(a + 1), q = mesh.UVNode(b + 1), r = mesh.UVNode(c + 1);
+        return (q.X - p.X) * (r.Y - p.Y) - (q.Y - p.Y) * (r.X - p.X);
+    }
+
+    // The most corners of a hole divided the slow way, whose time rises with their cube
+    private const int MostDivided = 150;
+
+    // The best of all the ways to divide a hole that use no side there already: with the fewest triangles turned wrong and the
+    // most of the internal edges' links, then the shortest cuts. Null where there is none, and the hole is left open
+    private static List<(int A, int B, int C)>? Divided(Triangulation mesh, HashSet<(int, int)> inside, HashSet<(int, int)> sides, List<int> hole)
+    {
+        int n = hole.Count;
+        if (n > MostDivided)
+        {
+            return null;
+        }
+
+        var best = new (int Wrong, double Length, int Middle)?[n, n];
+        for (int span = 1; span < n; span++)
+        {
+            Cancellation.ThrowIfRequested();
+            for (int i = 0; i + span < n; i++)
+            {
+                int j = i + span, a = hole[i], b = hole[j];
+                if (span == 1)
+                {
+                    best[i, j] = (0, 0.0, -1);
+                    continue;
+                }
+
+                int own = 0;
+                double length = 0.0;
+                if (span < n - 1)
+                {
+                    if (sides.Contains((a, b)) || sides.Contains((b, a)))
+                    {
+                        continue;
+                    }
+
+                    own = inside.Contains(a < b ? (a, b) : (b, a)) ? -1 : 0;
+                    length = mesh.UVNode(a + 1).DistanceTo(mesh.UVNode(b + 1));
+                }
+
+                for (int k = i + 1; k < j; k++)
+                {
+                    if (best[i, k] is { } left && best[k, j] is { } right)
+                    {
+                        (int Wrong, double Length, int Middle) found = (own + left.Wrong + right.Wrong + (Turned(mesh, a, hole[k], b) > 0 ? 0 : 1),
+                                                                        length + left.Length + right.Length, k);
+                        if (best[i, j] is not { } before || found.CompareTo(before) < 0)
+                        {
+                            best[i, j] = found;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (best[0, n - 1] is null)
+        {
+            return null;
+        }
+
+        var made = new List<(int A, int B, int C)>();
+        var spans = new Stack<(int I, int J)>([(0, n - 1)]);
+        while (spans.TryPop(out var at))
+        {
+            int middle = best[at.I, at.J]!.Value.Middle;
+            if (middle >= 0)
+            {
+                made.Add((hole[at.I], hole[middle], hole[at.J]));
+                spans.Push((at.I, middle));
+                spans.Push((middle, at.J));
+            }
+        }
+
+        return made;
+    }
+
     // Cuts a hole's corners off one by one: one whose cut is an internal edge's link, if any; else, of those with no other node
     // of the outline inside them, the one with the most room for its longest side; or failing any, the one turned least wrong.
-    // One whose cut is a side there already only where every corner's is
-    private static void Fill(Triangulation mesh, HashSet<(int, int)> inside, HashSet<(int, int)> sides, List<int> hole, List<(int A, int B, int C)> made)
+    // Null where it comes to every corner's cut being a side there already
+    private static List<(int A, int B, int C)>? Cut(Triangulation mesh, HashSet<(int, int)> inside, HashSet<(int, int)> sides, List<int> hole)
     {
-        double Turn(int a, int b, int c)
-        {
-            Point2D p = mesh.UVNode(a + 1), q = mesh.UVNode(b + 1), r = mesh.UVNode(c + 1);
-            return (q.X - p.X) * (r.Y - p.Y) - (q.Y - p.Y) * (r.X - p.X);
-        }
+        var made = new List<(int A, int B, int C)>();
+        var cuts = new HashSet<(int, int)>();
+        double Turn(int a, int b, int c) => Turned(mesh, a, b, c);
+        bool There(int a, int c) => sides.Contains((a, c)) || sides.Contains((c, a)) || cuts.Contains((a, c));
 
         while (hole.Count > 3)
         {
@@ -164,7 +253,7 @@ internal static class MeshGaps
             {
                 int a = hole[(i + hole.Count - 1) % hole.Count], b = hole[i], c = hole[(i + 1) % hole.Count];
                 double turn = Turn(a, b, c);
-                (int Rank, double Room) found = sides.Contains((a, c)) || sides.Contains((c, a)) ? (-1, turn)
+                (int Rank, double Room) found = There(a, c) ? (-1, turn)
                     : inside.Contains(a < c ? (a, c) : (c, a)) ? (2, turn)
                     : turn > 0 && !hole.Any(d => d != a && d != b && d != c && Turn(a, b, d) >= 0 && Turn(b, c, d) >= 0 && Turn(c, a, d) >= 0)
                         ? (1, turn / mesh.UVNode(a + 1).DistanceSquaredTo(mesh.UVNode(c + 1)))
@@ -175,13 +264,19 @@ internal static class MeshGaps
                 }
             }
 
+            if (most.Rank < 0)
+            {
+                return null;
+            }
+
             (int before, int after) = (hole[(best + hole.Count - 1) % hole.Count], hole[(best + 1) % hole.Count]);
             made.Add((before, hole[best], after));
-            sides.Add((after, before));
-            sides.Add((before, after));
+            cuts.Add((after, before));
+            cuts.Add((before, after));
             hole.RemoveAt(best);
         }
 
         made.Add((hole[0], hole[1], hole[2]));
+        return made;
     }
 }

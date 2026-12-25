@@ -46,8 +46,42 @@ internal class NodeInsertionMeshAlgo<RangeSplitter> : DelaunayBaseMeshAlgo
         {
             return;
         }
+        double deflection = dFace.GetDeflection();
         base.Perform(dFace, parameters, range);
+        if (Broke && !_internalAsHoles && HasInternalWire(dFace) && range.More())
+        {
+            // Kerf: the triangulator can't always take the nodes about internal edges that meet at narrow angles. The face is
+            // meshed with none inside their outline, as OCCT does: further from its surface, and said to be, but not lost
+            // (decision 84405)
+            _internalAsHoles = true;
+            try
+            {
+                dFace.SetDeflection(deflection);
+                Perform(dFace, parameters, range);
+            }
+            finally
+            {
+                _internalAsHoles = false;
+            }
+        }
+
         _classifier = null;
+    }
+
+    // Kerf: whether wires of internal edges are taken as holes for the nodes, as OCCT takes them
+    private bool _internalAsHoles;
+
+    private static bool HasInternalWire(FaceModel dFace)
+    {
+        for (int wireIt = 0; wireIt < dFace.WiresNb(); ++wireIt)
+        {
+            if (IsInternal(dFace.GetWire(wireIt)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Initializes the data structure from the model's data.</summary>
@@ -88,7 +122,7 @@ internal class NodeInsertionMeshAlgo<RangeSplitter> : DelaunayBaseMeshAlgo
             NCollection_Sequence<Point2D>? wire = wires[wireIt];
             // Kerf: a wire of internal edges only bounds nothing: taken as a hole, the nodes inside its outline were left out
             // (decision 84405)
-            if (wire is not null && !wire.IsEmpty() && !IsInternal(dFace.GetWire(wireIt)))
+            if (wire is not null && !wire.IsEmpty() && (_internalAsHoles || !IsInternal(dFace.GetWire(wireIt))))
             {
                 _classifier!.RegisterWire(wire,
                                            tolUV,

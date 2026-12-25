@@ -313,4 +313,99 @@ public class MeshStraysTests
             AssertClosed(meshed.Value);
         }
     }
+
+    // A loft with one to five internal edges on one of its faces, straight in its parameters, from a vertex of its outline or a
+    // point inside, in one wire or in one each
+    private static Shape LoftWithLines(Shape loft, bool fromCorner, int seed)
+    {
+        var random = new Random(seed * 7 + 1);
+        var faces = loft.Faces();
+        Face face = faces[random.Next(faces.Count)];
+        var surface = Tool.Surface(face)!;
+        var builder = new BrepBuilder();
+        Shape forward = ((Shape)face).Oriented(Orientation.Forward), made = forward.EmptyCopied();
+        foreach (Shape wire in forward.TShape()!._shapes)
+            builder.Add(made, wire.MovedAsPlacement(forward.Placement));
+        BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+        Point2D Inside() => new(u0 + (u1 - u0) * (0.5 + 0.5 * (random.NextDouble() - 0.5)), v0 + (v1 - v0) * (0.5 + 0.5 * (random.NextDouble() - 0.5)));
+        Point2D from;
+        Vertex start = new();
+        if (fromCorner)
+        {
+            var sides = forward.Wires()[0].Edges();
+            Edge side = sides[random.Next(sides.Count)];
+            from = Tool.CurveOnSurface(side, face, out double first, out _)!.Value(first);
+            Exploration.Vertices((Edge)((Shape)side).Oriented(Orientation.Forward), out start, out _);
+        }
+        else
+        {
+            from = Inside();
+            builder.MakeVertex(ref start, surface.Value(from.X, from.Y), 1e-7);
+        }
+
+        int count = 1 + random.Next(5);
+        bool oneWire = random.Next(2) == 0;
+        Wire lines = new();
+        builder.MakeWire(ref lines);
+        for (int i = 0; i < count; i++)
+        {
+            Point2D to = Inside();
+            Vertex end = new();
+            builder.MakeVertex(ref end, surface.Value(to.X, to.Y), 1e-7);
+            Edge line = new();
+            builder.MakeEdge(ref line);
+            builder.UpdateEdge(line, new LineCurve2D(from, new Direction2D(to.X - from.X, to.Y - from.Y)), face, 1e-7);
+            builder.Add(line, ((Shape)start).Oriented(Orientation.Forward));
+            builder.Add(line, ((Shape)end).Oriented(Orientation.Reversed));
+            builder.Range(line, 0, from.DistanceTo(to));
+            Assert.True(BrepLibrary.BuildCurves3d((Shape)line));
+            builder.Add(lines, ((Shape)line).Oriented(Orientation.Internal));
+            if (!oneWire || i == count - 1)
+            {
+                builder.Add(made, lines);
+                lines = new();
+                builder.MakeWire(ref lines);
+            }
+        }
+
+        return Solid.Create([Shell.Create(faces.Select(f => ((Shape)f).IsSame(face) ? (Face)made.Oriented(((Shape)face).Orientation) : f))]);
+    }
+
+    [Fact]
+    public void Internal_edges_on_a_lofts_face_leave_its_mesh_closed_or_said_not_to_be()
+    {
+        // Of these 40, 6 were open without a word. With the first mend the sixth had a side four triangles shared, as the
+        // corners of the hole beside its lines were cut off along a side there already
+        Shape loft = Loft([new Rectangle(8, 6), new Circle(2).Located(Placement.Translation(1, 0, 4)), new Rectangle(5, 7).Located(Placement.Translation(0, 0, 9))]).Value.Part.Shape.Solids()[0];
+        double volume = Volume(Meshed(loft, 0.05, 17).Value);
+        int lost = 0;
+        for (int seed = 0; seed < 40; seed++)
+        {
+            var meshed = Meshed(LoftWithLines(loft, fromCorner: true, seed), 0.05, 17);
+            Assert.True(meshed.IsSuccess);
+            if (meshed.Diagnostics.Any(d => d.Code.Value == "mesh.faces-not-meshed"))
+            {
+                lost++;
+                continue;
+            }
+
+            Assert.InRange(Volume(meshed.Value) / volume, 0.99, 1.01);
+            AssertClosed(meshed.Value);
+        }
+
+        // One the triangulator can't mesh, nor could before
+        Assert.True(lost <= 1, $"{lost}");
+    }
+
+    [Fact]
+    public void A_face_whose_internal_edges_the_triangulator_cannot_take_nodes_about_is_not_lost()
+    {
+        // Four lines in one wire: with the nodes about them the triangulator fails, and the face would be left out. It is
+        // meshed with none inside their outline, as before this change, and then split until it is within the deflection
+        Shape loft = Loft([new Rectangle(8, 6), new Circle(3).Located(Placement.Translation(1, 0, 9))]).Value.Part.Shape.Solids()[0];
+        var meshed = Meshed(LoftWithLines(loft, fromCorner: false, 22), 0.05, 17);
+        Assert.DoesNotContain(meshed.Diagnostics, d => d.Code.Value == "mesh.faces-not-meshed");
+        Assert.InRange(Volume(meshed.Value) / Volume(Meshed(loft, 0.05, 17).Value), 0.99, 1.01);
+        AssertClosed(meshed.Value);
+    }
 }
