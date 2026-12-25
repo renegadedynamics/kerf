@@ -1008,8 +1008,8 @@ foreach (CurveJoin join in joined.Joins().Value)
   curve made, to 1e-9 rad; conditions that disagree fail with `modeling.spline-tangents-conflict` (its `point` and
   `angle`), a plane the curve would cross square with `modeling.spline-tangent-undefined`, and points in a row closer
   than 1e-6 with `modeling.spline-points-coincident`. `Weight` is the tangent's length, the curve's speed there: smaller
-  turns tighter, larger carries the direction further; left out, a length of about 1 taken from the points near it,
-  the same however the points and tangent are turned together. A weight here (and
+  turns tighter, larger carries the direction further; left out, it is 1 on a closed spline, and on an open one a length of about 1
+  taken from the points near it, the same however the points and tangent are turned together. A weight here (and
   a `BridgeEnd`'s `Weight`) is a tangent's length scale, not a NURBS (rational) weight as `BSpline`'s and `Bezier`'s are.
 - **Joined** (`Curve.Join(elements, smoothAt)`), each element starts where the one before it ends, within the larger
   of the two ends' vertex tolerances (1e-7 for curves Kerf makes), as `Wire.FromEdges` joins edges; a wider gap fails

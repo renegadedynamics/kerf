@@ -1042,7 +1042,7 @@ public class SweepWireTests
         Assert.Contains("couldn't be proved", swept.Error!.Message, StringComparison.Ordinal);
     }
 
-    // ...and one that turns the section past square to the path (109° on this loop) is still refused, its bend unproved
+    // ...and one that turns the section past square to the path (99.8° on this loop) is still refused, its bend unproved
     [Fact]
     public void An_up_direction_that_turns_the_section_past_square_is_refused()
     {

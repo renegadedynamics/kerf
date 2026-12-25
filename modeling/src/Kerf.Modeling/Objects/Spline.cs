@@ -16,11 +16,11 @@ public sealed record SplinePoint(Point3D Point)
     /// <summary>
     /// How strongly a tangent condition pulls the curve: the length of its tangent, the curve's speed there in its
     /// chord-length parametrization (where 1 is about the speed of a curve drawn evenly through its points); smaller turns
-    /// tighter at the point, larger carries the direction further. Null (the default) is a length taken from the points near
-    /// it: that of the quadratic through three of them, the part of its derivative along the tangent plus the part across it.
-    /// It is about 1, but not exactly, and the same however the points and the tangent are turned together (kernel decision
-    /// 3652; build123d's changes with the turn, unless the tangent lies along an axis). On a closed spline the three points are
-    /// the point and those either side of it (decision 84507). More than 0 and finite where given.
+    /// tighter at the point, larger carries the direction further. Null (the default) is 1 on a closed spline (decision 84507);
+    /// on an open one, a length taken from the points near it: that of the quadratic through three of them, the part of its
+    /// derivative along the tangent plus the part across it. That is about 1, but not exactly, and the same however the points
+    /// and the tangent are turned together (kernel decision 3652; build123d's changes with the turn, unless the tangent lies
+    /// along an axis). More than 0 and finite where given.
     /// Meaningless at a free point. This weight is a tangent's length scale, as a <see cref="BridgeEnd.Weight"/> is; it is
     /// not a NURBS (rational) weight, as <see cref="BSpline"/>'s and <see cref="Bezier"/>'s weights are.
     /// </summary>
@@ -115,8 +115,10 @@ public class Spline : BaseEdgeObject
     /// A spline through the points in order, with the tangent conditions they carry; closed if <paramref name="periodic"/>
     /// (give the first point once): the same curve whichever point comes first, its bend running on over the first as over
     /// every other free point (decision 84507; until 0.14 it broke there). Each point is on the curve within 1e-9 of the
-    /// points' extent, and each condition holds within 1e-9 rad, both measured; a miss is a failure, never a curve. Through two
-    /// points with a tangent at one alone, the curve comes to a stop at the other, its derivative zero there, said with the note
+    /// points' extent (or, far from the origin, what their coordinates round by), and each condition holds within 1e-9 rad.
+    /// Where any point has a condition both are measured, and a miss is a failure, never a curve; through free points alone
+    /// the poles are worked out to pass through them, and not measured again. Through two points with a tangent at one alone,
+    /// the curve comes to a stop at the other, its derivative zero there, said with the note
     /// <see cref="ModelingDiagnostics.SplineEndStops"/> (decision 3676).
     /// </summary>
     /// <exception cref="ArgumentException">As for <see cref="Make(IEnumerable{SplinePoint}, bool)"/>.</exception>
@@ -239,6 +241,10 @@ internal static class SplineBuilder
     // Under this fraction of its length, a free tangent projected into a plane has no direction there
     private const double Undefined = 1e-6;
 
+    /// <summary>A derivative by chord length, about 1 where a curve runs on, under which the curve has stopped: what is left
+    /// is rounding, and points anywhere.</summary>
+    internal const double Stopped = 1e-9;
+
     internal static Edge Build(ImmutableArray<SplinePoint> points, bool periodic) => BuildWithParameters(points, periodic, plainWhereFree: true).Edge;
 
     /// <summary>
@@ -266,6 +272,8 @@ internal static class SplineBuilder
         }
 
         var parameters = ChordLength(at, periodic);
+        if (!double.IsFinite(parameters[^1]))
+            throw Failures.Expected(ModelingDiagnostics.SplineFailed, "The spline's points are too far apart for the distances between them to be worked out.");
         // Fixed directions first; the planes then take the direction the curve takes with those alone
         var directions = new Vector3D?[points.Length];
         var planes = new List<(Vector3D Normal, string What)>[points.Length];
@@ -295,19 +303,24 @@ internal static class SplineBuilder
             }
         }
         var edge = Interpolate(at, directions, points, parameters, periodic);
-        // Free points alone aren't measured, closed or open: the poles are written down from them
-        if (directions.Any(d => d is not null))
-            Measure(edge, points, directions, parameters);
+        // A closed spline through free points alone isn't measured: its poles are sums of the points and derivatives, and
+        // measuring them took as long as making the curve. Tests measure it, far out and with uneven steps
+        if (!plainWhereFree || directions.Any(d => d is not null))
+            Measure(edge, points, directions, parameters, periodic);
         return (edge, parameters);
     }
+
+    private static readonly List<(Vector3D Normal, string What)> NoPlanes = [];
 
     // The conditions at a point: the one direction they fix (checked against each other and the planes), and the planes
     private static (Vector3D? Direction, List<(Vector3D Normal, string What)> Planes) Conditions(SplinePoint point, int index)
     {
+        if (point.Tangents.IsDefaultOrEmpty)
+            return (null, NoPlanes);
         Vector3D? direction = null;
         string? directionWhat = null;
         var planes = new List<(Vector3D, string)>();
-        foreach (var t in point.Tangents.IsDefault ? [] : point.Tangents)
+        foreach (var t in point.Tangents)
         {
             Vector3D? d = null;
             string what;
@@ -362,6 +375,9 @@ internal static class SplineBuilder
     // The direction in every plane nearest the curve's own (free) direction
     private static Vector3D InPlanes(List<(Vector3D Normal, string What)> planes, Vector3D free, int index)
     {
+        // The curve's speed is about 1 where it runs on: where it stops, to turn straight back, what is left is rounding
+        if (!(free.Magnitude > Stopped))
+            throw Undefinedness(index, "the curve stops there and turns straight back, so it has no direction to take into the plane");
         var n0 = planes[0].Normal.Normalized();
         // The plane least parallel to the first fixes a line with it
         Vector3D? line = null;
@@ -438,58 +454,65 @@ internal static class SplineBuilder
         for (int i = 0; i < n; i++)
         {
             steps[i] = parameters[i + 1] - parameters[i];
-            slopes[i] = (at[(i + 1) % n] - at[i]) / steps[i];
+            slopes[i] = (at[i + 1 < n ? i + 1 : 0] - at[i]) / steps[i];
         }
+        // At a free point, the derivative there of the quadratic through it and its neighbours, which the solution starts from. At
+        // one with a direction, its weight, or 1, the speed of a curve that runs evenly by chord length: it is the same from
+        // any start, and never nothing, as the quadratic's is where the points either side of a tip draw together
         var derivatives = new Vector3D[n];
-        var naturals = new Vector3D[n];
         for (int i = 0; i < n; i++)
         {
-            // The derivative at the point of the quadratic through it and its neighbours: a tangent's natural length is its
-            // size, as NaturalLengths takes it, from the same three points wherever the curve begins
             int last = i == 0 ? n - 1 : i - 1;
-            double before = steps[last], after = steps[i];
-            var natural = naturals[i] = (slopes[last] * after + slopes[i] * before) / (before + after);
-            derivatives[i] = directions[i] is { } d ? d * (points[i].Weight ?? Math.Abs(natural.Dot(d)) + natural.CrossMagnitude(d)) : natural;
+            derivatives[i] = directions[i] is { } d ? d * (points[i].Weight ?? 1) : (slopes[last] * steps[i] + slopes[i] * steps[last]) / (steps[last] + steps[i]);
         }
-        SolveRound(derivatives, naturals, directions, steps);
+        SolveRound(derivatives, directions, steps);
 
         // The poles, each the polar form of a cubic piece at the three knots it stands over: the first knot double, a point
         // with a tangent double, the others single
-        var multiplicities = Enumerable.Range(0, n + 1).Select(i => i % n == 0 || directions[i] is not null ? 2 : 1).ToArray();
-        var poles = new List<Point3D>();
-        double period = parameters[n];
-        double Knot(int i) => parameters[(i % n + n) % n] + period * Math.Floor(i / (double)n);
+        var multiplicities = new int[n + 1];
+        int count = 0;
+        for (int i = 0; i <= n; i++)
+        {
+            multiplicities[i] = i == 0 || i == n || directions[i] is not null ? 2 : 1;
+            count += i < n ? multiplicities[i] : 0;
+        }
+        // The first piece uses first the pole over the last knot and the first one twice, which is made last
+        var poles = new Point3D[count];
+        int next = 1;
         for (int i = 0; i < n; i++)
         {
-            double here = parameters[i], next = Knot(i + 1);
-            // Over (this knot, the next two) as they repeat, from the piece this knot begins; and where this knot is double,
-            // over (this knot twice, the next)
+            // Over this knot twice and the next, where this knot is double: the piece's own Bézier pole beside its start
             if (multiplicities[i] == 2)
-                poles.Add(Polar(i, here, here, next));
-            poles.Add(Polar(i, here, next, multiplicities[(i + 1) % n] == 2 ? next : Knot(i + 2)));
+                poles[next++] = AfterStart(i);
+            // Over this knot and the next two, or the next twice where that is double: from this piece or the one after it,
+            // which give the same, the longer of them, which it is the less beyond
+            int following = i + 1 < n ? i + 1 : 0;
+            Point3D pole;
+            if (multiplicities[i + 1] == 2)
+                pole = BeforeEnd(i);
+            else if (steps[i] >= steps[following])
+                pole = AfterStart(i) + (BeforeEnd(i) - AfterStart(i)) * (1 + steps[following] / steps[i]);
+            else
+                pole = AfterStart(following) - (BeforeEnd(following) - AfterStart(following)) * (steps[i] / steps[following]);
+            poles[next < count ? next++ : 0] = pole;
         }
-        // The first piece uses first the pole over the last knot and the first one twice, made last above
-        poles.Insert(0, poles[^1]);
-        poles.RemoveAt(poles.Count - 1);
         return EdgeExtensions.FromCurve(new BSplineCurve3D([.. poles], parameters, multiplicities, 3, periodic: true));
 
-        // The polar form (blossom) of the piece from point i to the next, whose value at (u, u, u) is the piece's at u
-        Point3D Polar(int i, double u, double v, double w)
+        // The Bézier poles of the piece from point i to the next, beside its start and its end
+        Point3D AfterStart(int i) => at[i] + derivatives[i] * (steps[i] / 3);
+        Point3D BeforeEnd(int i)
         {
-            double h = steps[i];
-            var (p, q) = (at[i], at[(i + 1) % n]);
-            Point3D b1 = p + derivatives[i] * (h / 3), b2 = q - derivatives[(i + 1) % n] * (h / 3);
-            Point3D Between(Point3D a, Point3D b, double t) => a + (b - a) * ((t - parameters[i]) / h);
-            Point3D c0 = Between(p, b1, u), c1 = Between(b1, b2, u), c2 = Between(b2, q, u);
-            return Between(Between(c0, c1, v), Between(c1, c2, v), w);
+            int end = i + 1 < n ? i + 1 : 0;
+            return at[end] - derivatives[end] * (steps[i] / 3);
         }
     }
 
-    // The derivatives at a closed spline's free points, those at points with a direction given. One equation for each free point,
+    // The derivatives at a closed spline's free points, those at points with a direction given; each free one's natural
+    // derivative (its quadratic's) is given in its place. One equation for each free point,
     // that its bend is the same from both sides: its derivative and a half share of its neighbours' (each by the step on the
     // other side) make one and a half times its natural one. Each stands over its neighbours' shares, so elimination needs no
     // pivoting; the equations close round, which one more solution (Sherman and Morrison's) allows for
-    private static void SolveRound(Vector3D[] derivatives, Vector3D[] naturals, Vector3D?[] directions, double[] steps)
+    private static void SolveRound(Vector3D[] derivatives, Vector3D?[] directions, double[] steps)
     {
         int n = derivatives.Length;
         if (n == 2)
@@ -509,7 +532,7 @@ internal static class SplineBuilder
             double last = steps[i == 0 ? n - 1 : i - 1];
             after[i] = 0.5 * last / (last + steps[i]);
             before[i] = 0.5 - after[i];
-            derivatives[i] = naturals[i] * 1.5;
+            derivatives[i] *= 1.5;
         }
         double first = before[0], end = after[n - 1];   // the two that close it round
         diagonal[0] += 1;
@@ -595,7 +618,7 @@ internal static class SplineBuilder
     }
 
     // Each point on the curve and each condition's direction, as built
-    private static void Measure(Edge edge, ImmutableArray<SplinePoint> points, Vector3D?[] directions, double[] parameters)
+    private static void Measure(Edge edge, ImmutableArray<SplinePoint> points, Vector3D?[] directions, double[] parameters, bool closed)
     {
         var curve = edge.AsCurve();
         double minX = double.MaxValue, minY = double.MaxValue, minZ = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue, maxZ = double.MinValue;
@@ -606,22 +629,32 @@ internal static class SplineBuilder
             minZ = Math.Min(minZ, p.Point.Z); maxZ = Math.Max(maxZ, p.Point.Z);
         }
         double extent = new Vector3D(maxX - minX, maxY - minY, maxZ - minZ).Magnitude;
+        // A closed spline's points far from the origin round by more than that of a small extent
+        double rounding = closed ? ToleranceRule.NumericFactor * new[] { maxX, maxY, maxZ, -minX, -minY, -minZ }.Max() : 0;
+        double allowed = Math.Max(DeviationBound * extent, rounding);
         for (int i = 0; i < points.Length; i++)
         {
             double deviation = curve.Evaluate(parameters[i]).DistanceTo(points[i].Point);
-            if (!(deviation <= DeviationBound * extent))
+            if (!(deviation <= allowed))
                 throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.SplineFailed, string.Create(CultureInfo.InvariantCulture,
                         $"The spline misses its point {i} by {deviation:G3}, more than {DeviationBound:G1} of the points' extent ({extent:G6})."))
-                    .WithValue("point", i).WithValue("deviation", deviation)]);
+                    .WithValue("point", i).WithValue("deviation", Said(deviation))]);
             if (directions[i] is not { } wanted)
                 continue;
             var derivative = curve.Derivative(parameters[i], 1);
+            if (derivative.Magnitude == 0)
+                throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.SplineFailed, string.Create(CultureInfo.InvariantCulture,
+                        $"The spline stops at its point {i}, so it doesn't take the direction its conditions ask there. Give the point a Weight."))
+                    .WithValue("point", i)]);
             double angle = AngleBetween(derivative, wanted);
             if (!(angle <= AngleBound))
                 throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.SplineFailed, string.Create(CultureInfo.InvariantCulture,
                         $"The spline's tangent at its point {i} is {angle:G3} rad from the one its conditions ask, more than {AngleBound:G1} rad."))
-                    .WithValue("point", i).WithValue("angle", angle)]);
+                    .WithValue("point", i).WithValue("angle", Said(angle))]);
         }
+
+        // A diagnostic's values are finite: past what a number holds, the largest there is
+        static double Said(double value) => double.IsFinite(value) ? value : double.MaxValue;
     }
 
     /// <summary>The angle between two vectors, in radians, accurate near 0 and π.</summary>

@@ -127,6 +127,140 @@ public class ClosedSplineTests(ITestOutputHelper output)
         Assert.True(Apart(first.Value.Edge, begun, -Chords(given, 1)) < 1e-11);
     }
 
+    // ---- review 1 ----
+
+    private static SplinePoint Along(double x, double y, double dx, double dy) => new SplinePoint(P(x, y)).With(new SplineTangent.Along(new Vector3D(dx, dy, 0)));
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(0.5)]
+    [InlineData(0.01)]
+    [InlineData(1e-4)]
+    [InlineData(0)]
+    public void A_direction_asked_at_a_tip_is_taken_however_near_the_points_beside_it_are(double gap)
+    {
+        // Its length came from those points and went to nothing with the gap: a flat line of 18, 90 degrees from the direction
+        SplinePoint[] points = [Along(0, 0, 0, -1), P(5, -gap), P(10, 0), P(5, gap)];
+        var first = new Spline(points, periodic: true).Edge;
+        for (int k = 0; k < 4; k++)
+        {
+            var edge = new Spline([.. points.Skip(k), .. points.Take(k)], periodic: true).Edge;
+            Assert.True(Apart(first, edge, -Chords(points, k)) < 1e-11 * 10);
+        }
+        var speed = first.AsCurve().Derivative(0, 1);
+        Assert.InRange(speed.Magnitude, 1 - 1e-12, 1 + 1e-12);
+        Assert.True(SplineBuilder.AngleBetween(speed, new Vector3D(0, -1, 0)) < 1e-9);
+        // Asked for, the direction rounds the tip: the curve goes out to a side of it. With none asked, the tip is as sharp as its points
+        Assert.True(gap > 0.5 || first.Length > new Spline(points.Select(p => p.Point), periodic: true).Length);
+    }
+
+    [Fact]
+    public void The_reported_flat_line_is_a_loop()
+    {
+        var loop = new Spline([Along(0, 0, 0, 1), P(5, 0), P(9, 0), P(5, 0)], periodic: true);
+        output.WriteLine($"length {loop.Length}");
+        Assert.True(loop.Length > 18.5);
+        Assert.True(loop.TangentAt(0).AngleTo(new Vector3D(0, 1, 0)).Degrees < 1e-6);
+    }
+
+    [Fact]
+    public void A_direction_asked_where_a_plane_meets_a_curve_that_stops_is_refused_not_made_up()
+    {
+        // Out and back over one line, the curve stops at its ends: it has no direction to take into a plane there
+        var plane = new Frame3D(P(0, 0), new Direction3D(1, 1, 0), new Direction3D(0, 0, 1));
+        var face = (Face)global::Kerf.Construction.Primitives.Box(4, 4, 4).Value.Shape.Faces().OrderBy(f => f.Center().X).Last();
+        foreach (var condition in new SplineTangent[] { new SplineTangent.TangentTo(plane), new SplineTangent.TangentToFace(face) })
+        {
+            var at = condition is SplineTangent.TangentTo ? P(0, 0) : face.Center();
+            Point3D Out(double x) => at + new Vector3D(x, 0.5 * x, 0);
+            var flat = Spline.Make([new SplinePoint(at).With(condition), Out(5), Out(9), Out(5)], periodic: true);
+            Assert.Equal(ModelingDiagnostics.SplineTangentUndefined, flat.Error?.Code);
+            // Where it runs on, the direction is in the plane, at the speed of one asked outright
+            var made = Spline.Make([new SplinePoint(at).With(condition), Out(5), Out(9), Out(5) + new Vector3D(0, 3, 0)], periodic: true);
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            var speed = made.Value.Edge.AsCurve().Derivative(0, 1);
+            Assert.InRange(speed.Magnitude, 1 - 1e-12, 1 + 1e-12);
+            Assert.True(Math.Abs(speed.Dot(condition is SplineTangent.TangentTo ? new Vector3D(1, 1, 0).Normalized() : face.NormalAt(at))) < 1e-9);
+        }
+    }
+
+    [Fact]
+    public void Two_splines_out_and_back_joined_smooth_make_a_lens_or_say_why_not()
+    {
+        var there = new Spline([Along(0, 0, 0, 1), P(10, 0)]);
+        var back = new Spline([P(10, 0), P(0, 0)]);
+        var lens = Curve.Join([there, back], [0, 1]);
+        Assert.True(lens.IsSuccess, lens.Error?.Message);
+        Assert.All(lens.Value.Joins().Value, j => Assert.True(j.Smooth));
+        var face = FillOutline(lens.Value).Value;
+        output.WriteLine($"area {face.Area}");
+        Assert.True(face.IsValid && face.Area > 10);
+        Assert.True(lens.Value.Edges()[0].PositionAt(0.5).Y > 1 && lens.Value.Edges()[1].PositionAt(0.5).Y < -1);
+        // With no direction anywhere, both stop where they turn, and there is none to share
+        var flat = Curve.Join([new Spline([P(0, 0), P(10, 0)]), back], [0, 1]);
+        Assert.Equal(ModelingDiagnostics.JoinNotSmooth, flat.Error?.Code);
+        Assert.Contains("turns straight back", flat.Error!.Message, StringComparison.Ordinal);
+        // Three points on a line, the same: what is left of the derivative is rounding, and pointed anywhere
+        var three = Curve.Join([new Spline([P(0, 0), P(5, 2), P(9, 0)]), new Spline([P(9, 0), P(5, 2), P(0, 0)])], [0, 1]);
+        Assert.Equal(ModelingDiagnostics.JoinNotSmooth, three.Error?.Code);
+    }
+
+    [Theory]
+    [InlineData(1e155)]
+    [InlineData(1e300)]
+    public void Points_too_far_apart_to_measure_are_refused(double size)
+    {
+        foreach (SplinePoint start in new[] { new SplinePoint(P(0, 0)), Along(0, 0, 1, 0) })
+            Assert.Equal(ModelingDiagnostics.SplineFailed, Spline.Make([start, P(size, 0), P(0, size)], periodic: true).Error?.Code);
+    }
+
+    [Theory]
+    [InlineData(1e200)]
+    [InlineData(1e308)]
+    public void A_weight_that_overflows_is_refused(double weight) =>
+        Assert.Equal(ModelingDiagnostics.SplineFailed, Spline.Make([Along(0, 0, 1, 0) with { Weight = weight }, P(5, 0), P(0, 5)], periodic: true).Error?.Code);
+
+    [Fact]
+    public void Every_point_is_on_the_curve_far_out_and_however_uneven_the_steps()
+    {
+        // Up to 2.4e-8 of the extent off, where a pole was reached from a piece ten thousandth of its neighbour's length
+        var r = new Random(4);
+        double U(double a, double b) => a + (b - a) * r.NextDouble();
+        foreach (double off in new[] { 0, 1e5 })
+            foreach (double least in new[] { 1, 1e-2, 1e-4 })
+                for (int k = 0; k < 100; k++)
+                {
+                    var points = Enumerable.Range(0, r.Next(3, 30)).Select(_ => P(off + U(-10, 10), off + U(-10, 10))).ToList();
+                    for (int j = 1; j < points.Count; j += 3)
+                        points[j] = points[j - 1] + new Vector3D(U(1, 2), U(-1, 1), 0) * least;
+                    var curve = new Spline(points, periodic: true).Edge.AsCurve();
+                    double at = 0;
+                    for (int i = 0; i < points.Count; at += points[i].DistanceTo(points[(i + 1) % points.Count]), i++)
+                        Assert.InRange(curve.Evaluate(at).DistanceTo(points[i]), 0, 1e-9 * 20);
+                }
+    }
+
+    // The upgrade note's recipe for a tangent: the old curve is the kernel's, given the tangent times the weight
+    [Fact]
+    public void The_curve_with_a_tangent_as_it_was_is_the_kernels_as_the_upgrade_note_says()
+    {
+        Point3D[] points = [P(10, 0), P(3, 6), P(-8, 7), P(-6, -2), P(2, -9)];
+        var direction = new Vector3D(1, 0.2, 0).Normalized();
+        var was = BSplineCurve3D.Interpolate(points, new InterpolationOptions
+        {
+            Periodic = true, Tolerance = 1e-6, ScaleTangents = false,
+            Tangents = [default, direction * 0.6, default, default, default],
+        }).Value;
+        // As the base (1fb32e834) made it, by its length and its place at 0.3 of its parameter
+        var edge = global::Kerf.Construction.ShapeFactory.FromCurve(was).Value;
+        output.WriteLine($"{edge.Length:R} {edge.PositionAt(0.3)}");
+        Check.AlmostEqual(OldLength, edge.Length, 9);
+        var now = new Spline([points[0], new SplinePoint(points[1]) { Weight = 0.6 }.With(new SplineTangent.Along(direction)), .. points[2..].Select(p => new SplinePoint(p))], periodic: true);
+        Assert.True(Math.Abs(now.Length - edge.Length) > 1e-3);
+    }
+
+    private const double OldLength = 56.108800310522376;
+
     [Fact]
     public void The_curve_as_it_was_is_the_kernels_as_the_upgrade_note_says()
     {

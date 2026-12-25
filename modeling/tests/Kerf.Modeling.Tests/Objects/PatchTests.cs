@@ -1477,8 +1477,7 @@ public class PatchTests(ITestOutputHelper output)
         // Review 1's rings, with points and without: 65 samples an edge missed the largest between them (1.79e-4 reported
         // as 5.4e-5). Now 128 an edge and each local largest refined (decision 3318): what is reported is no less than the
         // review's 2000 samples find, and within the tolerance, or refused.
-        // On the review's own curves, the kernel's. Known fault, not mended here: on Kerf's even spline (decision 84507)
-        // through the same points, amplitude 6 and k 2 report 1.3279e-4 where 1.3349e-4 is found at 0.7495 of the edge
+        // On the review's own curves, the kernel's: on Kerf's own, see the skipped test below
         var options = double.IsNaN(x) ? PatchOptions.Default : new PatchOptions { Points = [P(x, y, z)] };
         var made = Patch.Make([KernelWave(amplitude, k)], options);
         if (!made.IsSuccess)
@@ -1491,6 +1490,16 @@ public class PatchTests(ITestOutputHelper output)
         output.WriteLine(FormattableString.Invariant($"A {amplitude} k {k} point ({x}, {y}, {z}): reported {made.Value.Report.Deviation.Value:G4}, dense {dense:G4}"));
         Assert.True(made.Value.Report.Deviation.Value >= dense * (1 - 1e-6), $"{made.Value.Report.Deviation.Value} < {dense}");
         Assert.True(dense <= made.Value.Report.AppliedTolerance.Value);
+    }
+
+    // A known fault, older than the curve that shows it (the base does the same given this very curve): amplitude 6 and k 2 through
+    // Kerf's even closed spline (decision 84507) report 1.3279e-4 where 1.3349e-4 is found at 0.7495 of the edge
+    [Fact(Skip = "Patch reports 0.5% less than its largest deviation on this ring; to be mended with Patch's measure")]
+    public void The_reported_deviation_is_the_largest_found_densely_on_an_even_ring()
+    {
+        var made = Patch.Make([Wave(6, 2)]).Value;
+        var dense = DenseOff(FaceOf(made), [Wave(6, 2)]);
+        Assert.True(made.Report.Deviation.Value >= dense * (1 - 1e-6), $"{made.Report.Deviation.Value} < {dense}");
     }
 
     [Theory]

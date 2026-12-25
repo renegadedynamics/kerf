@@ -41,10 +41,17 @@
   circle of 12 it strayed 0.57 beside the first point and 0.11 opposite; now 0.113 everywhere.
 - **What moves:** every `Spline` made with `periodic: true`, what is made from one, and `Curve.Join` of splines joined
   smooth all the way round. Few points move most: 12 round a circle of 12 by 0.037, 5 by 0.68, 3 by 3.9. Areas and
-  lengths change with them (5 round: area 1.3% less). With a tangent given and no `Weight`, how hard the tangent pulls is
-  now taken from the points either side of it, so those move too. A curve through few points far apart can bend tighter at
+  lengths change with them (5 round: area 1.3% less, 447.9 where the circle has 452.4). With a tangent given and no
+  `Weight`, the weight is now 1, so those move too, and the direction is taken however near the points beside it lie. A curve through few points far apart can bend tighter at
   the first than it did, and a sweep along it be refused as too tight. A selector or a stored figure that depended on the
   old shape needs checking.
 - **Unchanged:** open splines, `BSpline`, constrained sketches, `Airfoil` and the kernel's `BSplineCurve3D.Interpolate`.
   *Upgrading:* to keep the old curve, make it with the kernel's: `new Curve(ShapeFactory.FromCurve(
   BSplineCurve3D.Interpolate(points, new InterpolationOptions { Periodic = true, Tolerance = 1e-6 }).Value).Value)`.
+  With tangents, add `ScaleTangents = false` and `Tangents`, one a point: its direction as a unit vector times its `Weight`,
+  or `default` where it has none. A tangent that had no weight takes the old curve's speed there, which 0.13 gives as
+  `edge.AsCurve().Derivative(t, 1).Magnitude`, `t` being the distance along the chords to the point. For `Curve.Join` there is no such
+  way: join with tangents given at the first corner, or make one spline through all the points as above.
+- **New refusals:** a plane or face asked to hold the tangent where the curve stops and turns straight back
+  (`modeling.spline-tangent-undefined`), the same between splines joined smooth all round (`modeling.join-not-smooth`), and
+  points too far apart to measure (`modeling.spline-failed`).
