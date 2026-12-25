@@ -1211,14 +1211,21 @@ What you get, and what is refused:
   below). Curves that cross
   the others at different fractions of their lengths (a body whose sections' widths don't grow alike) need twice their
   degree for that: 6 for splines, still exactly through every curve, with about one and a half to four times the poles.
-- Some networks are left with a crease: where the smooth surface would take over four times the poles (as where each
-  spline goes through points of its own between the crossings, or there are eight or more
-  unevenly spaced curves each way), where one family is closed, or where arcs of 150° or more,
-  which are made in pieces, cross arcs (half a torus: 11° along the joins). A crease of 0.003° or more is then a warning, `modeling.network-creased`, with the angle, the curve and the point:
+- Some networks are left with a crease, and a warning says so (`modeling.network-creased`, provisional in 0.14), with the
+  angle, the curve, the point and the reason (value `reason`):
+  1. the smooth surface would take over four times the poles. That is every unevenly crossed network of about 8 x 8 curves
+     or more, and any whose splines each go through points of their own between the crossings;
+  2. it would bend more than twice as sharply as the creased one, or fold: the crossings are spaced very unevenly;
+  3. it couldn't be made: a closed family, usually;
+  4. arcs of 150° or more, which are made in pieces, cross arcs (half a torus: 11° along the joins).
   Thicken, Hollow and Offset will fail on the face, and a fillet beside it may be held to a smaller radius. Without the
-  warning, no such crease was left. So a small edit, as one more point on one spline, can turn a smooth surface into a creased
-  one, with the warning, and move it slightly between its curves (by up to 0.1 mm on a car's body 180 mm long). Fit the network
-  (below), which is always smooth, or put as many points on every spline of a family, spaced alike.
+  warning, no crease of 0.003° or more was left. Space the crossings more alike along every curve, or for reasons 1 and 4
+  fit the network (below). A fit has no crease, but one of very unevenly spaced curves may bend sharply too.
+- That warning also marks a switch between two surfaces. A small edit, as one more point on one spline or a crossing moved
+  slightly, can turn a smooth network into a creased one or back, and it then moves between its curves: by up to 1 mm on
+  a car-like body of 200 mm, and up to 2% of the size of a strongly curved patch. At the very limit rounding decides, so
+  such a network can come out smooth on one kind of computer and creased on another. Few are that near: about 1 in 100
+  uneven networks is within 1% of a limit.
 - Arcs of 150° or more, and circles, can't be thickened, hollowed or offset in an exact network even without a crease (half
   a cylinder), because of the joins between their pieces. Fit the network, or use arcs under 150°. A closed one can't be
   fitted: build it in parts.
@@ -1266,7 +1273,7 @@ if (made.TryGetValue(out var network))
 
 - Each curve is refitted as a cubic on knots its family shares, through the points where the curves meet, and the
   surface is built on those knots: it has only the fitted curves' poles (six 11-point splines each way: 17 x 15 poles of degree 3 in
-  about 0.17 s, against 60 x 60 of degree 6 in about 0.26 s built exactly).
+  about 0.17 s, against 60 x 60 of degree 6 in about 0.23 s built exactly).
 - Where the fit still takes more poles than the surface built exactly, the warning says so with both counts (values `poles`
   and `exact`): a looser `Tolerance` takes fewer.
 - It is **measured** against the curves you gave: `Report.Deviation` (and each curve's) is the largest distance found (`Measured`: on every span of every curve and of the surface, every peak refined, its rounding included),
@@ -1287,7 +1294,7 @@ if (made.TryGetValue(out var network))
 
 Speed: a 6 x 6 network of lines takes about 45 ms. Polynomial curves (lines, splines) give a surface of their own
 degree, or twice it where that takes out a crease (above); splines each with knots of their own make a larger one (six
-11-point splines each way: 60 x 60 poles of degree 6, about 0.26 s with its checks), and curves sharing their knots stay small. A rational
+11-point splines each way: 60 x 60 poles of degree 6, about 0.23 s with its checks), and curves sharing their knots stay small. A rational
 curve (an arc, a circle) makes the surface rational. Where the arcs are of one kind, so their weights agree where they
 cross (a cylinder of arcs and lines, torus or sphere patches of arcs), it keeps the curves' degree too, or the skins' (up to 3) where that is higher (a
 torus patch of quarter arcs is 4 x 4 poles of degree 3; kernel decision 3549). Curves of mixed weights (above) raise

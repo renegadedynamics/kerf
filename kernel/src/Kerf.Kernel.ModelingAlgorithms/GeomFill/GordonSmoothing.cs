@@ -240,11 +240,11 @@ internal sealed class GordonSmoothing
     }
 
     /// <summary>
-    /// Whether the smooth surface is about as fair as the creased one it would replace (decision 84101): turned over
+    /// Whether the smooth surface is about as fair as the creased one it would replace (decision 84107): turned over
     /// nowhere that one isn't, bent nowhere more than twice as sharply as that is at its sharpest, and with at most a
     /// quarter more bending energy, but for a bend too slight to matter at its size. Where the crossings are spaced very
-    /// unevenly a curve's law nearly stops in places, and the surface bends there to a hundred times the curvature, or
-    /// folds.
+    /// unevenly a curve's law nearly stops in places, and the surface bends there to a hundred times the
+    /// curvature or more, or folds.
     /// </summary>
     internal static bool IsFairAs(BSplineSurface smooth, BSplineSurface creased)
     {
