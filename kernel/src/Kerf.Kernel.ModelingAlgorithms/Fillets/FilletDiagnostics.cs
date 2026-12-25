@@ -109,7 +109,7 @@ public static class FilletDiagnostics
     /// <summary>
     /// An error: the fillet or chamfer reaches a feature on a face beside its edges, a pin or boss standing on it or a pocket or
     /// hole sunk in it, and there's no answer with the feature in place, or none could be built (decision 86101):
-    /// <c>fillet.reaches-feature</c>. The message names the feature by a point of its foot and says which size keeps clear of
+    /// <c>fillet.reaches-feature</c>. The message names the feature by a point of its foot and says under which size it keeps clear of
     /// it, its <see cref="DiagnosticValue.Limit"/>, where the faces are planes or square to one another; the diagnostic's
     /// shapes are the edges asked, then the feature's faces.
     /// </summary>

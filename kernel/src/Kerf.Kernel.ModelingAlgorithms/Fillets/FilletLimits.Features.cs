@@ -61,13 +61,20 @@ internal static partial class FilletLimits
     // The times the features found reached are added to: what's reached on the part without the first ones is found with them
     private const int MostRounds = 4;
 
+    // Faces that lie in one surface stay as they are, as the blend's own reconstruction leaves them
+    private static readonly Kerf.Booleans.BooleanOptions AsItIs = new() { Simplify = false };
+
+    // How near two volumes are that should be the same: the part's own rounding, and a hundredth of a per cent of the features', which
+    // is as good as a small one's own volume is on a curved face
+    private static double Near(double whole, IEnumerable<Feature> features) => 1e-7 * whole + 1e-4 * features.Sum(static f => Math.Abs(f.Volume));
+
     /// <summary>
     /// The result of a fillet or chamfer with the features beside its edges it reached held to the part's blend without them (decisions
     /// 86101 and 86102): as it is where it's right or nothing was reached, at the cost of looking up the faces with inner wires; the answer
     /// built from the part's blend where that is known and it differs, or the algorithm failed; else a failure naming the feature.
     /// </summary>
     // cut: the result is the blend's own region cut from the shape (RoundCut and its like), which goes with whatever is beside the edge:
-    // held only to having left the features' own vertices where they were, or taken them away
+    // where the part's blend with the features isn't known, held only to having left their own vertices where they were, or taken them away
     public static Result<ShapeWithHistory<Shape>> WithFeatures(Shape shape, Result<ShapeWithHistory<Shape>> done, Asked blend, bool cut)
     {
         // Out of work budget, or an edge that nothing was made of: neither is a feature's doing
@@ -77,11 +84,11 @@ internal static partial class FilletLimits
         }
         try
         {
-            if (done.IsSuccess && !cut && StoodAndGone(shape, done.Value, blend) is { } gone)
+            if (shape.AllFaces().Any(static f => InnerWires(f).Any()) && HeldToFeatures(shape, done, blend, cut) is { } held)
             {
-                return Result<ShapeWithHistory<Shape>>.Failure(gone);
+                return held;
             }
-            return !shape.AllFaces().Any(static f => InnerWires(f).Any()) ? done : HeldToFeatures(shape, done, blend, cut) ?? done;
+            return done.IsSuccess && !cut && StoodAndGone(shape, done.Value, blend) is { } gone ? Result<ShapeWithHistory<Shape>>.Failure(gone) : done;
         }
         catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {
@@ -99,10 +106,6 @@ internal static partial class FilletLimits
         {
             return null;
         }
-        if (cut && done.IsSuccess && LeftOrTaken(features, done.Value.Shape))
-        {
-            return null;
-        }
         double volume = BooleanVolumes.VolumeOf(shape);
         Shape plain = default;
         History history = new();
@@ -115,7 +118,7 @@ internal static partial class FilletLimits
 
             // The feature's solid and the part without it make the part, or it isn't a feature this can take off
             double without = BooleanVolumes.VolumeOf(plain);
-            if (!(Math.Abs(without + features.Sum(static f => f.Volume) - volume) <= 1e-7 * Math.Max(volume, without)))
+            if (!(Math.Abs(without + features.Sum(static f => f.Volume) - volume) <= Near(Math.Max(volume, without), features)))
             {
                 break;
             }
@@ -146,7 +149,7 @@ internal static partial class FilletLimits
         if (blended is null)
         {
             // No blend of the part without them: a failure is the blend's own; a result stands while it still has the features
-            return done.IsFailure || Kept(shape, features, done.Value.Shape) ? (Result<ShapeWithHistory<Shape>>?)null : Result<ShapeWithHistory<Shape>>.Failure(Reaches(shape, features, blend));
+            return done.IsFailure || Kept(features, done.Value.Shape) || (cut && LeftOrTaken(features, done.Value.Shape)) ? (Result<ShapeWithHistory<Shape>>?)null : Result<ShapeWithHistory<Shape>>.Failure(Reaches(shape, features, blend));
         }
 
         MarkMixed(plain, features, volume);
@@ -164,15 +167,20 @@ internal static partial class FilletLimits
                 return finished;
             }
         }
-        else if (done.IsSuccess && partly is { } rest && Kept(shape, features, done.Value.Shape))
+        else if (cut && done.IsSuccess && LeftOrTaken(features, done.Value.Shape))
+        {
+            return null;
+        }
+        else if (done.IsSuccess && partly is { } rest && Kept(features, done.Value.Shape))
         {
             // Material standing beside a convex edge, or a pocket beside a concave one, that the algorithm's ball came to rest against:
             // its blend against it stands, as before (decision 3186), while no more is off the part's blend than the edge's
-            // whole round over the feature's width
+            // whole round over as much of it as the feature's foot is round: about half as much again as its width for a pin beside
+            // the edge, all of it for a boss the edge goes round
             double expected = BooleanVolumes.VolumeOf(rest) + blocked.Sum(static f => f.Volume);
             double change = Math.Abs(BooleanVolumes.VolumeOf(blended.Shape) - BooleanVolumes.VolumeOf(plain));
             double length = blend.Reaches.Value.Sum(static r => Kerf.Measurement.MeasureOperations.IntegrateLengthOrThrow(r.Edge));
-            double wide = blocked.Sum(static f => f.Feet.Max(static x => Diagonal(x.Foot)));
+            double wide = Math.Min(length, blocked.Sum(static f => f.Feet.Max(static x => x.Foot.AllEdges().Sum(static e => Kerf.Measurement.MeasureOperations.IntegrateLengthOrThrow(e)))));
             if (Math.Abs(BooleanVolumes.VolumeOf(done.Value.Shape) - expected) <= change * wide / length + 1e-7 * volume)
             {
                 return null;
@@ -264,31 +272,18 @@ internal static partial class FilletLimits
             {
                 continue;
             }
-            Shape? made = Boolean(stands ? new EngineFuse() : new EngineCut(), result, now.Select(static f => f.Solid), out History? done);
-            if (made is null || made.Value.AllSolids().Length != blended.AllSolids().Length)
+            // The Boolean with its own checks of its volumes: the algorithm alone, given a pocket whose mouth touches the blend's
+            // border, cut the pocket's whole solid out, past the blend too, and had the same wrong solid in common with the part
+            Shape[] solids = [.. now.Select(static f => f.Solid)];
+            Result<ShapeWithHistory<Shape>> joined = stands
+                ? Kerf.Booleans.BooleanOperations.Fuse([result], solids, AsItIs)
+                : Kerf.Booleans.BooleanOperations.Cut([result], solids, AsItIs);
+            if (!joined.TryGetValue(out ShapeWithHistory<Shape>? made) || made.Shape.AllSolids().Length != blended.AllSolids().Length)
             {
                 return null;
             }
-
-            // The Boolean against what the features have in common with what they're put on
-            Shape? common = Boolean(new EngineCommon(), result, now.Select(static f => f.Solid), out _);
-            if (common is null)
-            {
-                return null;
-            }
-            double shared = common.Value.AllSolids().Length == 0 ? 0 : BooleanVolumes.VolumeOf(common.Value);
-            double before = BooleanVolumes.VolumeOf(result);
-            double expected = stands ? before + now.Sum(static f => f.Volume) - shared : before - shared;
-            Shape next = made.Value.AllSolids().Length == 1 ? made.Value.AllSolids()[0] : made.Value;
-            if (!(Math.Abs(BooleanVolumes.VolumeOf(next) - expected) <= 1e-7 * before))
-            {
-                return null;
-            }
-            result = next;
-            if (done is not null)
-            {
-                history.Merge(done, keepsMakers: true);
-            }
+            result = made.Shape.AllSolids().Length == 1 ? made.Shape.AllSolids()[0] : made.Shape;
+            history.Merge(made.History.ToEngine(), keepsMakers: true);
         }
         partly = result;
         return blocked.Count == 0 ? (result, history) : null;
@@ -322,7 +317,7 @@ internal static partial class FilletLimits
                     result = made;
                 }
             }
-            if (!(Math.Abs(BooleanVolumes.VolumeOf(result) - whole) <= 1e-7 * Math.Max(whole, BooleanVolumes.VolumeOf(plain))))
+            if (!(Math.Abs(BooleanVolumes.VolumeOf(result) - whole) <= Near(Math.Max(whole, BooleanVolumes.VolumeOf(plain)), some)))
             {
                 return false;
             }
@@ -376,7 +371,7 @@ internal static partial class FilletLimits
     }
 
     // Whether every vertex of the features off their feet is still on the result's boundary
-    private static bool Kept(Shape shape, List<Feature> features, Shape made)
+    private static bool Kept(List<Feature> features, Shape made)
     {
         var on = new Kerf.Engine.Classification.SolidClassifier(made);
         return OffFeet(features).All(v => IsOn(on, v));
@@ -654,12 +649,6 @@ internal static partial class FilletLimits
         return (reshape.Apply(shape), history, bare);
     }
 
-    private static double Diagonal(Shape shape)
-    {
-        Kerf.Engine.Measurement.Bounds.Box(shape).Get(out double x0, out double y0, out double z0, out double x1, out double y1, out double z1);
-        return Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0) + (z1 - z0) * (z1 - z0));
-    }
-
     // The failure: which feature, and the size that keeps clear of it, where every edge beside its foot gives that
     private static Diagnostic Reaches(Shape shape, List<Feature> features, Asked blend, bool unchecked_ = false)
     {
@@ -699,7 +688,7 @@ internal static partial class FilletLimits
         string what = nearest.Stands ? "standing on" : "sunk in";
         string said = $"{start}: the one {what} it at {At(at)} would be left with part or all of its foot gone";
         bool known = limit is { } l && double.IsFinite(l) && l > Tolerance;
-        said += known ? $". A {size} of {limit:G6} or less keeps clear of it." : $". A smaller {size} may keep clear of it.";
+        said += known ? $". A {size} under {limit:G6} keeps clear of it." : $". A smaller {size} may keep clear of it.";
         Diagnostic failure = Diagnostic.Error(FilletDiagnostics.ReachesFeature, said)
             .WithShapes([.. blend.Edges.Select(static e => (Shape)e), .. features.SelectMany(static f => f.Faces)]);
         return known ? failure.WithValue(DiagnosticValue.Limit, limit!.Value) : failure;
