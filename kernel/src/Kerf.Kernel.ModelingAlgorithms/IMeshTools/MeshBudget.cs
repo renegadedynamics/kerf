@@ -34,6 +34,9 @@ internal sealed class MeshBudget(long maxTriangles)
     /// <exception cref="MeshTooLargeException">Always.</exception>
     public void Refuse() => throw new MeshTooLargeException(maxTriangles);
 
+    /// <summary>A budget of the same size with nothing taken from it, for a face's mesh that may be thrown away.</summary>
+    public MeshBudget Another() => new(maxTriangles);
+
     /// <summary>A face's mesh is finished, with this many triangles.</summary>
     public void Commit(int triangles) => Interlocked.Add(ref _committed, triangles);
 

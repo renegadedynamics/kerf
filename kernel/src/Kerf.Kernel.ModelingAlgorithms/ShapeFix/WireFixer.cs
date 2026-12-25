@@ -15,7 +15,9 @@ using Kerf.Engine.Healing.Analysis;
 using Kerf.Engine.Healing.Build;
 using Kerf.Engine.Healing.Extend;
 using Kerf.Engine.Intersection.TwoD;
+using Kerf.Engine.Numerics;
 using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
@@ -823,7 +825,7 @@ internal partial class WireFixer : RootFixer
                             bool     tmpUIsoDeg = false;
                             s.Singularity(j, ref preci, ref p3d, ref pd1, ref pd2, ref par1, ref par2, ref tmpUIsoDeg);
                             if (sac.Project(gac, p3d, MinTolerance(), out Point3D pr, out double split, true)
-                                < Max(preci, MinTolerance()))
+                                < Max(preci, MinTolerance()) && s.IsWithinReach(j, pr.DistanceTo(p3d)))
                             {
                                 if (split - a > Kerf.Engine.Foundation.Precision.PConfusion() && b - split > Kerf.Engine.Foundation.Precision.PConfusion())
                                 {
@@ -1799,6 +1801,183 @@ internal partial class WireFixer : RootFixer
         return moved;
     }
 
+    /// <summary>
+    /// Kerf (decision 3730): places the two runs of a wire that passes both poles and has no seam. Each run goes from one
+    /// pole to the other, so they bound two regions, and which one is the face depends on how far apart in U they lie, to
+    /// a turn. The face is on the left of its wire, so the area the wire encloses, taken with its sign, is between nothing
+    /// and the whole surface's: that holds for one number of turns only. OCCT's own rule for this
+    /// (<see cref="FixShifted"/>, at the second pole) reads the ends of a run whose edges the walk hasn't joined up yet, so
+    /// a run of several edges by the surface's origin could be left a turn off, and the face was the rest of the sphere.
+    /// Here the walk is over. The area is exact for lines and polynomial splines (<see cref="AreaBesideAxis"/>), and what
+    /// the edges' tolerances and the gaps between them leave open is allowed for. Where that doesn't settle the turn, or a
+    /// curve is of another kind, the wire is left as it is. Returns true if an edge was moved.
+    /// </summary>
+    private bool PlaceRunsByArea(ExtendWireData wire, bool[] startsAtPole, bool inV, double turn)
+    {
+        int nb = wire.EdgeCount, first = Array.IndexOf(startsAtPole, true), second = Array.LastIndexOf(startsAtPole, true);
+        if (first == second || startsAtPole.Count(starts => starts) != 2)
+        {
+            return false;
+        }
+
+        Face face = Face();
+        var sae = new EdgeAnalysis();
+        double loose = 0.0, unsure = 0.0; // the largest tolerance, and the area the gaps between edges leave open
+
+        // the line from one curve's end to the next one's start, taken as a part of the wire
+        (double Rise, double Area) Gap(in Point2D end, in Point2D start)
+        {
+            double rise = inV ? end.X - start.X : start.Y - end.Y, across = inV ? start.Y - end.Y : start.X - end.X;
+            unsure += Math.Abs(rise * across);
+            return (rise, rise * 0.5 * (inV ? end.Y + start.Y : end.X + start.X));
+        }
+
+        // a run's rise from pole to pole and the area between it and the axis, and its ends
+        (double Rise, double Area, Point2D Start, Point2D End)? Run(int from, int to)
+        {
+            double rise = 0.0, area = 0.0;
+            Point2D start = default, end = default;
+            for (int k = from; k != to; k = k % nb + 1)
+            {
+                Edge edge = wire.Edge(k);
+                if (!sae.PCurve(edge, face, out Curve2D? c, out double f, out double l, true) || AreaBesideAxis(c!, f, l, inV) is not { } own)
+                {
+                    return null;
+                }
+
+                loose = Math.Max(loose, Tool.Tolerance(edge));
+                Point2D p = c!.Value(f), q = c.Value(l);
+                if (k == from)
+                {
+                    start = p;
+                }
+                else
+                {
+                    (double gapRise, double gapArea) = Gap(end, p);
+                    rise += gapRise;
+                    area += gapArea;
+                }
+
+                rise += inV ? p.X - q.X : q.Y - p.Y;
+                area += own;
+                end = q;
+            }
+
+            return (rise, area, start, end);
+        }
+
+        if (Run(first, second) is not { } one || Run(second, first) is not { } other)
+        {
+            return false;
+        }
+
+        // from one pole to the other and back
+        double height = Math.Abs(one.Rise);
+        if (!(height > Kerf.Engine.Foundation.Precision.PConfusion()) || !(Math.Abs(one.Rise + other.Rise) < 0.01 * height))
+        {
+            return false;
+        }
+
+        // The share of the whole surface's parameters inside the wire. A tolerance moves an edge by more in U the nearer it
+        // is to a pole: over a run by some ten times what it does at the equator. A sliver, or all but one, doesn't tell the turn
+        double joins = Gap(one.End, other.Start).Area + Gap(other.End, one.Start).Area;
+        var adaptor = new FaceSurfaceAdaptor(face, false);
+        double share = (one.Area + other.Area + joins) / (turn * height), turns = Math.Floor(share);
+        double open = 1e-3 + (unsure / (turn * height)) + (10.0 * (inV ? adaptor.VResolution(loose) : adaptor.UResolution(loose)) / turn);
+        if (!double.IsFinite(share) || turns == 0.0 || !(share - turns > open && share - turns < 1.0 - open))
+        {
+            return false;
+        }
+
+        (int from, int to) = one.Rise < 0.0 ? (first, second) : (second, first);
+        double by = turns * turn;
+        Transform2D shift = new Transform2D().WithTranslation(inV ? new Vector2D(0.0, by) : new Vector2D(by, 0.0));
+        for (int k = from; k != to; k = k % nb + 1)
+        {
+            Edge edge = wire.Edge(k);
+            if (sae.PCurve(edge, face, out Curve2D? c, out _, out _, true))
+            {
+                new BuildEdgeBuilder().ReplacePCurve(edge, c!.Transformed(shift) as Curve2D, face);
+                UpdateEdgeUVPoints(edge, face);
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Kerf (decision 3730): the integral of U dV along a pcurve (of -V dU, <paramref name="inV"/>), exact but for
+    /// rounding: between two knots the integrand is a polynomial, of degree 2n - 1 for a curve of degree n, which Gauss's
+    /// rule of n points integrates exactly. Null for a curve that is neither a line nor a polynomial spline, or a periodic one.
+    /// </summary>
+    private static double? AreaBesideAxis(Curve2D curve, double first, double last, bool inV)
+    {
+        while (curve is TrimmedCurve2D trimmed)
+        {
+            // (a trimmed curve may run against its basis)
+            if (trimmed.BasisCurve.Value(first).DistanceTo(trimmed.Value(first)) > 0.0 || trimmed.BasisCurve.Value(last).DistanceTo(trimmed.Value(last)) > 0.0)
+            {
+                return null;
+            }
+
+            curve = trimmed.BasisCurve;
+        }
+
+        int degree;
+        var ends = new List<double> { first };
+        switch (curve)
+        {
+            case LineCurve2D:
+                degree = 1;
+                break;
+            case BezierCurve2D { IsRational: false } bezier:
+                degree = bezier.Degree;
+                break;
+            case BSplineCurve2D { IsRational: false, IsPeriodic: false } spline:
+                degree = spline.Degree;
+                // (an edge used backwards gives its curve's range from the end)
+                IEnumerable<double> knots = spline.Knots.Where(knot => knot > Math.Min(first, last) && knot < Math.Max(first, last));
+                ends.AddRange(first < last ? knots : knots.Reverse());
+                break;
+            default:
+                return null;
+        }
+
+        ends.Add(last);
+        var points = new math_Vector(1, degree);
+        var weights = new math_Vector(1, degree);
+        if (!NumericTables.OrderedGaussPointsAndWeights(degree, points, weights))
+        {
+            return null;
+        }
+
+        double area = 0.0;
+        for (int i = 0; i + 1 < ends.Count; i++)
+        {
+            double middle = 0.5 * (ends[i] + ends[i + 1]), half = 0.5 * (ends[i + 1] - ends[i]);
+            for (int k = 1; k <= degree; k++)
+            {
+                curve.D1(middle + (half * points[k]), out Point2D p, out Vector2D d);
+                area += half * weights[k] * (inV ? -p.Y * d.X : p.X * d.Y);
+            }
+        }
+
+        return area;
+    }
+
+    private static bool HasSeam(ExtendWireData wire)
+    {
+        for (int n = 1; n <= wire.EdgeCount; n++)
+        {
+            if (wire.IsSeam(n))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static void UpdateEdgeUVPoints(in Edge e, in Face f)
     {
         Tool.Range(e, f, out double first, out double last);
@@ -1905,6 +2084,7 @@ internal partial class WireFixer : RootFixer
         // pdn 17.12.98 r0901_ec 38237 to shift wire at 0
 
         bool[]? startsAtPole = null; // Kerf (decision 3641): the edges that start at a pole, or at a circle taken for one
+        bool rimForAPole = false; // Kerf (decision 3730): one of them is a circle taken for a pole, whose edges do meet at one U
         bool polesInU = false; // and whether the poles are at ends of U (the surface closed in V)
         var box = new Box2d();
         for (int n2 = 1, n1 = nb; !end; n1 = n2++)
@@ -1955,6 +2135,8 @@ internal partial class WireFixer : RootFixer
                 isDeg = (Math.Abs(degP1.X - degP2.X) > Math.Abs(degP1.Y - degP2.Y) ? 1 : 2);
             }
 
+            bool pole = isDeg != 0;
+
             // abv 23 Feb 00: UKI60107-6 210: additional check for near-degenerated case
             // smh#15 PRO19800. Check if the surface is surface of revolution.
             if (surf.Surface() is RevolutionSurface)
@@ -1996,6 +2178,7 @@ internal partial class WireFixer : RootFixer
                 if (isDeg == 1 ? uclosed : vclosed)
                 {
                     (startsAtPole ??= new bool[nb + 1])[n2] = true;
+                    rimForAPole |= !pole;
                     polesInU |= isDeg == 2;
                 }
 
@@ -2159,7 +2342,8 @@ internal partial class WireFixer : RootFixer
             UpdateEdgeUVPoints(e2, Face());
         }
         if (startsAtPole is not null && !global::Kerf.Engine.Healing.Analysis.NativeHealingAtPoles.IsNative
-            && PlaceRunsBySeam(sbwd, startsAtPole, polesInU, polesInU ? vRange : uRange))
+            && (PlaceRunsBySeam(sbwd, startsAtPole, polesInU, polesInU ? vRange : uRange)
+                || (!rimForAPole && !HasSeam(sbwd) && PlaceRunsByArea(sbwd, startsAtPole, polesInU, polesInU ? vRange : uRange))))
         {
             _lastFixStatus |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE1);
         }
