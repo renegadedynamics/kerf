@@ -328,21 +328,21 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     public void FilletRecord()
     {
         using var log = HistoryLog.Open();
-        // The filleted vertex is removed (its arc counts as new), the edges beside it are modified and the rest untouched
+        // The filleted vertex is removed and made the arc and its ends (which count as new), the edges beside it are modified and the rest untouched
         var w = global::Kerf.Construction.ShapeFactory.Polygon([new Point3D(0, 0, 0), new Point3D(3, 0, 0), new Point3D(4, 2, 0), new Point3D(1, 5, 0), new Point3D(-1, 2, 0)], closed: true).Value;
-        Assert.Equal("100 001 100 100 100 100 100 100 100 100 new 011000010000", Record(w, w.Fillet2DOrThrow(0.7, [w.Vertices()[1]])));
-        Assert.Equal("001 001 001 001 001 100 100 100 100 100 new 11111111110101010101", Record(w, w.Fillet2DOrThrow(0.7, w.Vertices())));
+        Assert.Equal("100 031 100 100 100 100 100 100 100 100 new 011000010000", Record(w, w.Fillet2DOrThrow(0.7, [w.Vertices()[1]])));
+        Assert.Equal("031 031 031 031 031 100 100 100 100 100 new 11111111110101010101", Record(w, w.Fillet2DOrThrow(0.7, w.Vertices())));
 
         // A whole edge consumed: it is removed
         var ln1 = new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 20, Angle.FromDegrees(90));
         var ln2 = new TangentRadiusArc(new Point3D(0, 10, 0), new Vector3D(1, 0, 0), 10, Angle.FromDegrees(90));
         var w2 = Operations.ConnectEdges([ln1, ln2, new Line(ln1.PositionAt(1), ln2.PositionAt(1)), new Line(ln1.PositionAt(0), ln2.PositionAt(0))]).Value[0];
-        Assert.Equal("100 001 001 100 100 001 100 100 new 0111001100", Record(w2, w2.Fillet2DOrThrow(5, w2.Vertices().OrderBy(Axis3D.YAxis).TakeLast(2))));
+        Assert.Equal("100 031 031 100 100 001 100 100 new 0111001100", Record(w2, w2.Fillet2DOrThrow(5, w2.Vertices().OrderBy(Axis3D.YAxis).TakeLast(2))));
 
         // A face's: as its wire's, the sides trimmed aren't new, now that the face's record starts from the face (it started
         // from nothing, and called them new)
         var face = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-4 * 0.5, 4 * 0.5), new Interval(-3 * 0.5, 3 * 0.5)), checkResult: true).Value;
-        Assert.Equal("001 001 001 001 100 100 100 100 new 1111111101010101", Record(face, face.Fillet2DOrThrow(0.5, face.Vertices())));
+        Assert.Equal("031 031 031 031 100 100 100 100 new 1111111101010101", Record(face, face.Fillet2DOrThrow(0.5, face.Vertices())));
 
         // The record of a single corner keeps what the vertex generated as well as its removal
         var vertex = w.Vertices()[1];

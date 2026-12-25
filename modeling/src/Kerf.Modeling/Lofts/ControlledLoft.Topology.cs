@@ -869,9 +869,10 @@ internal static partial class ControlledLoft
                 foreach (var piece in loops.SelectMany(x => x.Sections[rows[capRows[c]].Section - first].Pieces))
                     Add(generated, piece.Edge, caps[c]);
         }
-        // Each piece of the result found again in the solid as it was made (the shell keeps them as built)
+        // Each piece of the result found again in the solid as it was made (the shell keeps them as built). The loft makes
+        // every part itself and names what it kept of what it was given, so the rest is gone
         var record = ModelHistory.FromAlgorithm(s => modified.TryGetValue(s, out var m) ? m : [],
-                                                s => generated.TryGetValue(s, out var g) ? g : [], given, result);
+                                                s => generated.TryGetValue(s, out var g) ? g : [], _ => true, given, result);
         if (!record.NamesEveryPieceOf(given, result))
             record = null;
         return (result, record, sides);

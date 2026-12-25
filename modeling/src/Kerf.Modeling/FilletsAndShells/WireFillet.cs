@@ -64,8 +64,7 @@ public static partial class WireExtensions
                     throw WireFillet.KernelStepFailed($"The wire couldn't be filleted with a radius of {Formatting.Number(radius)}", e);
                 }
                 var transformed = (Wire)transformer.Shape;
-                record = record.Merge(ModelHistory.FromAlgorithm(s => transformer.History.Modified(s), s => transformer.History.Generated(s),
-                                                                 [baseWire], transformed));
+                record = record.Merge(ModelHistory.FromAlgorithm(transformer.History, [baseWire], transformed));
                 var located = transformed.Located(ownLocation);
                 record = record.Merge(ModelHistory.FromRelocation(transformed, located));
 
@@ -594,6 +593,6 @@ internal static class WireFillet
             }
         }
         history.Add(new(cornerVertex, ShapeHistoryKind.Removed, []));
-        return (Wire)made.MadeBy(ModelHistory.FromHistory(ShapeHistory.Create(history)));
+        return (Wire)made.MadeBy(ModelHistory.FromHistory(ShapeHistory.Create(history)).KeepingMakers());
     }
 }

@@ -428,11 +428,11 @@ internal static partial class FilletLimits
         History history = new(filletHistory);
         if (cut is not null)
         {
-            history.Merge(cut);
+            history.Merge(cut, keepsMakers: true);
         }
         if (fused is not null)
         {
-            history.Merge(fused);
+            history.Merge(fused, keepsMakers: true);
         }
         foreach (EdgeChamfer spec in specs)
         {
