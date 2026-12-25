@@ -615,13 +615,14 @@ internal sealed class MeshRefinement
     }
 
     /// <summary>
-    /// Whether a mesh split from another, whose triangles that weren't split keep their numbers, has more triangles turned over
-    /// against the surface than that one, by their number or their area. Splitting holds such a split back; this is the last word.
+    /// Whether a face's second mesh has more triangles turned over against the surface than its first, by their number or their
+    /// area. Splitting holds such a split back; this is the last word. With <paramref name="edgeLinks"/> the second is split
+    /// from the first, and triangles that weren't split keep their numbers and aren't measured; without, it was made anew.
     /// </summary>
-    public static bool IsMoreFolded(FaceSurfaceAdaptor surface, Triangulation first, Triangulation split, HashSet<(int, int)> edgeLinks)
+    public static bool IsMoreFolded(FaceSurfaceAdaptor surface, Triangulation first, Triangulation second, HashSet<(int, int)>? edgeLinks)
     {
         var tips = new HashSet<int>();
-        foreach ((int a, int b) in edgeLinks)
+        foreach ((int a, int b) in edgeLinks ?? [])
         {
             if (first.Node(a + 1).DistanceTo(first.Node(b + 1)) <= Flat)
             {
@@ -631,27 +632,37 @@ internal sealed class MeshRefinement
         }
 
         (int Count, double Area) before = default, after = default;
-        for (int t = 1; t <= split.TriangleCount; t++)
+        for (int t = 1; t <= Math.Max(first.TriangleCount, second.TriangleCount); t++)
         {
-            split.Triangle(t).Get(out int a, out int b, out int c);
-            if (t <= first.TriangleCount)
+            (int, int, int) was = Corners(first, t), now = Corners(second, t);
+            if (was != now || edgeLinks is null)
             {
-                first.Triangle(t).Get(out int d, out int e, out int f);
-                if ((a, b, c) == (d, e, f))
-                {
-                    continue;
-                }
-
-                Count(first, d, e, f, ref before);
+                Count(first, was, ref before);
+                Count(second, now, ref after);
             }
-
-            Count(split, a, b, c, ref after);
         }
 
         return after.Count > before.Count || after.Area > before.Area * (1 + 1e-9);
 
-        void Count(Triangulation mesh, int a, int b, int c, ref (int Count, double Area) over)
+        static (int, int, int) Corners(Triangulation mesh, int t)
         {
+            if (t > mesh.TriangleCount)
+            {
+                return default;
+            }
+
+            mesh.Triangle(t).Get(out int a, out int b, out int c);
+            return (a, b, c);
+        }
+
+        void Count(Triangulation mesh, (int A, int B, int C) corners, ref (int Count, double Area) over)
+        {
+            (int a, int b, int c) = corners;
+            if (a == 0)
+            {
+                return;
+            }
+
             // (a tip's own parameters say nothing of where the triangle is)
             double u = 0.0, v = 0.0;
             int counted = 0;

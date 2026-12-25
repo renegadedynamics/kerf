@@ -77,7 +77,7 @@ internal class MeshContext : ToolContext
 
         ProgressRange secondRange = scope.Next(), rest = scope.Next(2);
         if (Faces(first, f => f.Open) is { Count: > 0 } open && parameters.Budget is not { RefusedFaces: > 0 }
-            && Remade(open, crossed, crossed.Count(i => IsFaulty(first.GetFace(i))), secondRange) is { } second)
+            && Remade(first, open, crossed, secondRange) is { } second)
         {
             int faults = Faces(second, IsFaulty).Count;
             // Others may have been lost by it: the first model's faults are counted in full before it is given up for that
@@ -100,9 +100,11 @@ internal class MeshContext : ToolContext
     }
 
     // The shape's model made again, no crossing let by on the open faces, and meshed. Null where that leaves as many of the
-    // faces that crossed open or unmeshed, or takes more triangles than are allowed, or the user breaks it off
-    private ModelModel? Remade(List<int> open, List<int> crossed, int faults, ProgressRange range)
+    // faces that crossed open or unmeshed, turns triangles of one over against its surface (as an outline that truly crosses
+    // itself does), or takes more triangles than are allowed, or the user breaks it off
+    private ModelModel? Remade(ModelModel first, List<int> open, List<int> crossed, ProgressRange range)
     {
+        int faults = crossed.Count(i => IsFaulty(first.GetFace(i)));
         ToolParameters parameters = GetParameters();
         parameters.Budget = parameters.Budget?.Another();
         var again = new MeshContext(_meshType);
@@ -120,6 +122,7 @@ internal class MeshContext : ToolContext
 
             var mesher = (FaceDiscret)again.GetFaceDiscret()!;
             return mesher.Perform(model, parameters, crossed, scope.Next()) && crossed.Count(i => IsFaulty(model.GetFace(i))) < faults
+                && !crossed.Exists(i => IsMoreFolded(first.GetFace(i), model.GetFace(i)))
                 && mesher.Perform(model, parameters, Faces(model, _ => true), scope.Next()) && parameters.Budget is not { RefusedFaces: > 0 }
                     ? model : null;
         }
@@ -128,6 +131,9 @@ internal class MeshContext : ToolContext
             return null;
         }
     }
+
+    private static bool IsMoreFolded(FaceModel first, FaceModel second) =>
+        first.MadeTriangulation is { } was && second.MadeTriangulation is { } now && MeshRefinement.IsMoreFolded(first.GetSurface(), was, now, null);
 
     private static bool IsFaulty(FaceModel dFace) => dFace.IsSet(StatusModel.Failure) || dFace.Open;
 

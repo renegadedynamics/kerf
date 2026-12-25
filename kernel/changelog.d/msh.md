@@ -1,4 +1,4 @@
-### Fixed: meshes that strayed from their part, some without a word (lane MSH)
+### Fixed: meshes that strayed from their part or were left open, some without a word (lane MSH)
 
 - **Fixed: a face with loose edges is meshed coarsely at any deflection, and nothing said so** (issue 149; decision
   84401). The mesher raises a face's deflection to twice its edges' largest tolerance, and the check on the finished mesh
@@ -18,12 +18,22 @@
 - **Fixed: edges drawn inside a sphere's or a torus's face lost up to all of the mesh's volume** (decision 84405). Three
   edges from one place left a third to a half of a sphere out, and a sphere with an arc fused to its pole had a mesh of
   no volume. Some tori with such edges were also left open beside them. Of 2,800 random faces with one to five such edges,
-  on seven kinds of solid, 2,788 are closed, unfolded and of the right volume (2,254 before), and each of the others gives
-  a warning or an error (152 gave none before).
+  on seven kinds of solid, 2,790 are closed, unfolded and of the right volume (2,254 in 0.13.0, 2,278 with 0.13.1's mend of
+  issue 150 alone), and each of the others gives a warning (152 gave none in 0.13.0).
+- **Fixed: a solid's mesh was open along a narrow step, and nothing said so** (issue 225; decision 84406). A post with a cap
+  0.0081 narrower on top had 43 to 107 open sides in its STL at five of six deflections. The chords of the step's two
+  circles crossed, and the mesher filled only a part between them. Those edges now get more points, only where the face
+  would come out open.
+- **A closed solid whose mesh is open all the same now says so:** `mesh.open`, a warning of `Mesher.Mesh` and of the writers that
+  mesh, with the number of open sides (`count`). The code was an error of `TriangleMesh` only; its new use is provisional.
+- **Fixed: a face with internal edges meshed at a second try** (0.13.1, decision 3734) **was measured against the deflection its
+  edges raise**, so one 0.055 off at 0.05 said nothing. It is measured against the deflection asked, like any other.
 - **Fixed: a part cone had triangles of no width at its tip** (issue 131; decision 84404), eight on each tried.
 - **Results change:** parts with loose edges give a warning where they gave none. Meshes change only on faces that strayed
-  from the deflection asked, at cone tips, and on faces with internal edges; a face that strayed has more triangles, at
-  most four times as many and 1,000. Against the released code, over 39 made parts, data/occ's 37 and a quarter of
-  OCCT's smaller test files at four settings each, 2,254,369 faces are the same to the bit and 186 differ.
-- **Cost:** 1.2 to 1.8 times as long on hollowed lofts with loose edges, up to 1.9 on a part with a face that is split
-  (data/occ's `MAT`), and about the same elsewhere.
+  from the deflection asked, at cone tips, on faces with internal edges, and on faces that came out open and those beside. A face that strayed has more
+  triangles, at most four times as many and 1,000. Against 0.13.1, over 39 made parts, data/occ's 37 and a quarter of OCCT's
+  smaller test files at four settings each, 2,254,430 faces are the same to the bit and 124 differ; none of those has more open
+  sides or folds. Ten of those 1,737 meshes, of four files, now give `mesh.open`, and each is open.
+- **Cost:** 1.0 to 1.7 times as long on hollowed lofts with loose edges, up to 1.9 on a part with a face that is split, and
+  about the same elsewhere. A cone cut across near its tip takes 3 times (17 ms against 6), and the mesh with a narrow step up
+  to 1.7 times. A finished mesh is made no finer where the edges are loose.
