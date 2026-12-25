@@ -1022,7 +1022,7 @@ public class SweepWireTests
         var refused = Sweep(loop.PlacementAt(0) * profile, loop);
         Assert.Equal("modeling.sweep-too-tight", refused.Error?.Code.Value);
         Assert.Contains("of radius 1.05524", refused.Error!.Message, StringComparison.Ordinal);
-        var built = Sweep(loop.PlacementAt(0) * (Sketch)profile.Scaled(0.8), loop);
+        var built = Sweep(loop.PlacementAt(0) * profile.Scaled(0.8, P(0, 0, 0)), loop);
         Assert.True(built.IsSuccess, built.Error?.Message);
         double expected = 0.64 * area * LengthOf(loop);
         Assert.Equal(expected, built.Value.Shape.Volume, 1e-4 * expected);
