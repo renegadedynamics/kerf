@@ -518,7 +518,14 @@ public static partial class BooleanOperations
     {
         options = Unsimplified(options);
         Result<ShapeWithHistory<Shape>> result = Run(new BuilderAlgo(), shapes, options, progress, cancellationToken);
-        if (options is { CheckResult: false } || !result.TryGetValue(out ShapeWithHistory<Shape>? built))
+        if (options is { CheckResult: false })
+        {
+            return result;
+        }
+        // One that lost an edge where faces cross is proved wrong, and made again as one whose crossing stops short is; each
+        // is put to the same check of its crossings as it is made (decision 84802). Any other failure stands
+        bool lost = result.Error?.Code == BooleanDiagnostics.SectionEdgeLost;
+        if (!(lost ? result.TryGetInvalid(out ShapeWithHistory<Shape>? built) : result.TryGetValue(out built)))
         {
             return result;
         }
@@ -529,7 +536,7 @@ public static partial class BooleanOperations
         // through a disc, one solid for two and a success, where one crossing ends 3.1e-5 from the next with vertices of 5e-6
         // (decision 2300). Made again with a fuzzy value as a Boolean proved wrong is, and a failure if that has them too.
         int ends = shapes.Sum(FreeEnds);
-        if (FreeEnds(built.Shape) <= ends)
+        if (!lost && FreeEnds(built!.Shape) <= ends)
         {
             return result;
         }
@@ -541,7 +548,9 @@ public static partial class BooleanOperations
         foreach (double times in FuzzyOfTolerance)
         {
             double fuzzy = times * tolerance;
-            if (!(fuzzy > options.FuzzyTolerance) || (times > FuzzyOfTolerance[0] && !(fuzzy <= FuzzyOfSize * size)))
+            // Of one that lost an edge, the first value only: at the second, rods as thick as the tube of the ring they pass
+            // through keep two of their pieces as one solid, joined where they touch by a neck no wider than the value
+            if (!(fuzzy > options.FuzzyTolerance) || (times > FuzzyOfTolerance[0] && (lost || !(fuzzy <= FuzzyOfSize * size))))
             {
                 continue;
             }
@@ -551,11 +560,11 @@ public static partial class BooleanOperations
             {
                 string value = fuzzy.ToString("G3", System.Globalization.CultureInfo.InvariantCulture);
                 return Result<ShapeWithHistory<Shape>>.Success(other, [.. again.Diagnostics,
-                    Diagnostic.Warning(BooleanDiagnostics.RetriedWithFuzzyTolerance, $"The first attempt at this partition left a crossing of two faces short of where it should end, and this one was made with a fuzzy value of {value}.")]);
+                    Diagnostic.Warning(BooleanDiagnostics.RetriedWithFuzzyTolerance, $"The first attempt at this partition {(lost ? "lost an edge where two faces cross" : "left a crossing of two faces short of where it should end")}, and this one was made with a fuzzy value of {value}.")]);
             }
         }
 
-        return Result<ShapeWithHistory<Shape>>.Invalid(built, Diagnostic.Error(DiagnosticCode.InvalidResult,
+        return lost ? result : Result<ShapeWithHistory<Shape>>.Invalid(built!, Diagnostic.Error(DiagnosticCode.InvalidResult,
             "The partition has an edge where two faces cross that stops short of the edge it should end on, so faces it should have split are whole; a fuzzy value didn't mend it."),
             result.Diagnostics);
     }

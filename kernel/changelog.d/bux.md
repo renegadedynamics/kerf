@@ -9,7 +9,8 @@
   also end on the wrong line, 3.0 away on a ring of 40 by 1.5; it now ends where it stopped. OCCT has this fault as well.
 - **Fixed: a union of several solids could leave one of them whole through the others, with no error** (issue 224; decision
   84804): the check compares the volumes of all the inputs together, so what one tool shared hid what another didn't. It now
-  also fails (`kerf.invalid-result`) where two solids of the result go through each other.
+  also fails (`kerf.invalid-result`) where two solids of the result go through each other, unless the overlap is thinner than
+  about 0.2% of the smaller solid's size, or a small corner.
 - **Fixed: a pipe shell round a right corner could leave the two tubes untrimmed, through each other** (decision 84801), where
   they cross over their seams, as an elliptic profile's can. OCCT 8.0.1 does this too.
 - **A union, cut, common, split or partition whose faces cross but aren't divided there now fails**

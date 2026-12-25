@@ -1153,7 +1153,7 @@ public static class BooleanVolumes
             return null;
         }
         Shape[] solids = [.. shared.Result.Shape.AllSolids().Select(static solid => solid.AsShape())];
-        if (solids.Length < 2 || !shared.Trustworthy)
+        if (solids.Length < 2)
         {
             return null;
         }
@@ -1161,47 +1161,31 @@ public static class BooleanVolumes
         var classifiers = new List<SolidClassifier>();
         using var destroyed = new Destroyed(classifiers);
         var made = new SolidClassifier?[solids.Length];
-        SolidClassifier Of(int i)
+        var sizes = new double?[solids.Length];
+        double least = MarginOfTolerance * (shared.InputTolerance + fuzzyValue);
+        double Size(int i) => sizes[i] ??= OverlapDepth * Math.Cbrt(VolumeOf(solids[i]));
+        bool DeepIn(int i, in Point3D point, double depth)
         {
             if (made[i] is not { } classifier)
             {
                 made[i] = classifier = new SolidClassifier(solids[i]);
                 classifiers.Add(classifier);
             }
-            return classifier;
+            return KnownInside(classifier, point) && Deep(point, solids[i], depth, shared.Reading);
         }
-        for (int i = 0; i < solids.Length; i++)
+        var crossing = new SolidsCrossing(solids, boxes, Size);
+        foreach (var (i, j) in crossing.Near())
         {
-            for (int j = i + 1; j < solids.Length; j++)
+            Cancellation.ThrowIfRequested();
+            int found = 0;
+            foreach (Point3D point in crossing.Points(i, j, least))
             {
-                if (boxes[i].IsEmpty || boxes[j].IsEmpty || !boxes[i].Intersects(boxes[j]))
+                double depth = Math.Min(Size(i), Size(j)) + least;
+                // The inputs' own validity last, as it costs the most and a sound union never comes to it
+                if (DeepIn(i, point, depth) && DeepIn(j, point, depth) && ++found == 2)
                 {
-                    continue;
-                }
-                Point3D low = new(Math.Max(boxes[i].Minimum.X, boxes[j].Minimum.X), Math.Max(boxes[i].Minimum.Y, boxes[j].Minimum.Y), Math.Max(boxes[i].Minimum.Z, boxes[j].Minimum.Z));
-                Point3D high = new(Math.Min(boxes[i].Maximum.X, boxes[j].Maximum.X), Math.Min(boxes[i].Maximum.Y, boxes[j].Maximum.Y), Math.Min(boxes[i].Maximum.Z, boxes[j].Maximum.Z));
-                Vector3D span = high - low;
-                double least = MarginOfTolerance * (shared.InputTolerance + fuzzyValue), thinnest = Math.Min(span.X, Math.Min(span.Y, span.Z));
-                if (!double.IsFinite(span.X + span.Y + span.Z) || thinnest < 2 * least)
-                {
-                    continue;
-                }
-                double depth = OverlapDepth * Math.Cbrt(Math.Min(VolumeOf(solids[i]), VolumeOf(solids[j]))) + least;
-                if (!(thinnest >= 2 * depth))
-                {
-                    continue;
-                }
-                int found = 0;
-                for (int n = 0; n < OverlapGrid * OverlapGrid * OverlapGrid; n++)
-                {
-                    Cancellation.ThrowIfRequested();
-                    var point = new Point3D(low.X + span.X * (n % OverlapGrid + 1) / (OverlapGrid + 1), low.Y + span.Y * (n / OverlapGrid % OverlapGrid + 1) / (OverlapGrid + 1),
-                                            low.Z + span.Z * (n / (OverlapGrid * OverlapGrid) + 1) / (OverlapGrid + 1));
-                    if (KnownInside(Of(i), point) && KnownInside(Of(j), point) && Deep(point, solids[i], depth, shared.Reading) && Deep(point, solids[j], depth, shared.Reading) && ++found == 2)
-                    {
-                        return Diagnostic.Error(DiagnosticCode.InvalidResult,
-                            $"The fuse's result is wrong: two of its solids go through each other, the point ({Figure(point.X)}, {Figure(point.Y)}, {Figure(point.Z)}) and others inside both, so one of the inputs wasn't joined.");
-                    }
+                    return !shared.Trustworthy ? null : Diagnostic.Error(DiagnosticCode.InvalidResult,
+                        $"The fuse's result is wrong: two of its solids go through each other, the point ({Figure(point.X)}, {Figure(point.Y)}, {Figure(point.Z)}) and others inside both, so one of the inputs wasn't joined.");
                 }
             }
         }
