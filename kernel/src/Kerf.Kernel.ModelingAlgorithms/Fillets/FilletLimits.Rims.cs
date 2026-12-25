@@ -111,7 +111,7 @@ internal static partial class FilletLimits
         {
             return null;
         }
-        history.Merge(done.Value.History.ToEngine());
+        history.Merge(done.Value.History.ToEngine(), keepsMakers: true);
         Shape result = done.Value.Shape;
         return new EngineOutcome(true, () => result, history, Valid: true);
     }
@@ -133,7 +133,7 @@ internal static partial class FilletLimits
             return null;
         }
         History history = fusing ?? new History();
-        history.Merge(cutting);
+        history.Merge(cutting, keepsMakers: true);
         return Checked(shape, result.Value.AllSolids()[0], history, cuts);
     }
 

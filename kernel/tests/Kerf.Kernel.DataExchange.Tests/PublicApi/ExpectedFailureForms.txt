@@ -154,7 +154,7 @@ round face 2 ToSurface | ok Plane [-2, 2] [-2, 2] (-0.8, 0.3999999999999999, 8)
 round face 2 Classify | ok In
 round face 2 ParameterClassifier | ok In
 round wire 0 OrderedEdges | ok 0 3 2 1
-round wire 0 ToCurve | ok [0, 3] 33.510321638291046 (1.6180339887498936, -1.175570504584948, 3.4641016151377544)
+round wire 0 ToCurve | ok [0, 3] 33.510321638291046 (1.6180339887498938, 1.1755705045849476, 3.4641016151377544)
 round wire 0 ParameterAtLength | ok 2.9331549239014034
 round wire 1 OrderedEdges | ok 0 3 2 1
 round wire 1 ToCurve | ok [0, 4] 34.20453799844291 (0.6180339887498945, -1.9021130325903073, 8)

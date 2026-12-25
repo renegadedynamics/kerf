@@ -44,7 +44,9 @@ public static class ReferencePoints
     /// <paramref name="to"/>, across the seam if that is between them. The same point twice is that point.
     /// </summary>
     /// <returns>The point; or a failure, <see cref="ModelingDiagnostics.PointNotOnCurve"/>, where <paramref name="from"/> or
-    /// <paramref name="to"/> is further from the edge than its tolerance or <see cref="Constants.Tolerance"/>.</returns>
+    /// <paramref name="to"/> is further from the edge than its tolerance or <see cref="Constants.Tolerance"/>, or
+    /// <see cref="ModelingDiagnostics.NotMeasurable"/>, where the edge passes one of them more than once (it crosses itself
+    /// there, or a wire runs along the seam of a face that closes on itself), so the way between them isn't known.</returns>
     /// <exception cref="ArgumentException">The edge is empty, or <paramref name="fraction"/> isn't from 0 to 1.</exception>
     public static Result<Point3D> Between(Edge edge, Point3D from, Point3D to, double fraction)
     {
@@ -229,8 +231,11 @@ public static class ReferencePoints
         private readonly double[] _lengths;
         private readonly double _total;
 
-        private Walk(Edge[] edges, bool closed)
+        private readonly Shape _shape;
+
+        private Walk(Shape shape, Edge[] edges, bool closed)
         {
+            _shape = shape;
             _edges = edges;
             _lengths = [.. edges.Select(e => e.Length)];
             _total = _lengths.Sum();
@@ -243,7 +248,7 @@ public static class ReferencePoints
         {
             if (edge.IsDefault || edge.IsEmpty)
                 throw new LayerArgumentException("The edge is empty.", name);
-            return new Walk([edge], edge.IsClosed);
+            return new Walk(edge, [edge], edge.IsClosed);
         }
 
         internal static Walk Of(Wire wire, string name)
@@ -253,7 +258,7 @@ public static class ReferencePoints
             var edges = wire.Edges().ToArray();
             if (edges.Length == 0)
                 throw new LayerArgumentException("The wire has no edges.", name);
-            return new Walk(edges, wire.IsClosed);
+            return new Walk(wire, edges, wire.IsClosed);
         }
 
         /// <summary>The point at a fraction of the whole length.</summary>
@@ -307,6 +312,8 @@ public static class ReferencePoints
                 throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.PointNotOnCurve, string.Create(CultureInfo.InvariantCulture,
                         $"The {(which switch { 0 => "first point", 1 => "second point", _ => "point" })}, {point.Describe()}, is {nearest:G6} from the curve; it must be on it (within {allowed:G3})."))
                     .WithValue("distance", nearest).WithValue("which", Math.Max(which, 0)).WithShapes([.. _edges])]);
+            if (CurvePlaces.Several(_edges, IsClosed, point) is { } places)
+                throw CurvePlaces.Ambiguous(_shape, point, places, "the way between the points");
             double before = 0;
             for (int i = 0; i < best; i++)
                 before += _lengths[i];

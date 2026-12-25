@@ -385,8 +385,9 @@ internal sealed partial class TaperOutline
         }
         if (Given(pieces.Modified) is not { } modified || Given(pieces.Generated) is not { } generated)
             return null;
+        // The pieces are made here, all of them, and named where they stand for the wire's: the rest is gone
         var record = ModelHistory.FromAlgorithm(s => modified.TryGetValue(s, out var m) ? m : [],
-                                                s => generated.TryGetValue(s, out var g) ? g : [], [wire], pieces.Solid);
+                                                s => generated.TryGetValue(s, out var g) ? g : [], _ => true, [wire], pieces.Solid);
         if (i == 0)
             record = record.WithModified(profile, pieces.NearCap).AddGenerated(profile, pieces.FarCap);
         return record.WithInputs([profile], []);

@@ -11,7 +11,7 @@ namespace Kerf.Engine.Topology;
 
 /// <summary>
 /// The history of shapes modified, generated or removed by an algorithm: which shapes were made from each input
-/// vertex, edge, face or solid. A history merges with the history of a later algorithm (<see cref="Merge(History?)"/>),
+/// vertex, edge, face or solid. A history merges with the history of a later algorithm (<see cref="Merge(History?, bool)"/>),
 /// so the composed history answers for the first algorithm's inputs.
 /// </summary>
 /// <remarks>
@@ -22,7 +22,7 @@ namespace Kerf.Engine.Topology;
 /// </para>
 /// <para>
 /// <see cref="Generated"/> and <see cref="Modified"/> return read-only lists (OCCT returns a reference to its own list).
-/// The order of the lists that <see cref="Merge(History?)"/> builds follows hash maps, as in OCCT, whose
+/// The order of the lists that <see cref="Merge(History?, bool)"/> builds follows hash maps, as in OCCT, whose
 /// order depends on addresses: compare them as sets.
 /// </para>
 /// </remarks>
@@ -76,7 +76,7 @@ internal class History : Transient
 
     /// <summary>
     /// A copy of <paramref name="other"/>: its maps copied as they are (OCCT's implicit copy constructor; decision
-    /// 1104). <see cref="Merge(History?)"/> into an empty history isn't a copy: it drops the removal of a
+    /// 1104). <see cref="Merge(History?, bool)"/> into an empty history isn't a copy: it drops the removal of a
     /// shape that also generated or was modified.
     /// </summary>
     public History(History other)
@@ -311,7 +311,11 @@ internal class History : Transient
     /// Merges the next history (from this history's results to a later algorithm's) into this one, so that it answers
     /// for this history's inputs. A null history merges nothing.
     /// </summary>
-    public void Merge(History? history23)
+    /// <param name="history23">The next history.</param>
+    /// <param name="keepsMakers">For a next history of an operation that takes away what it makes others from (a fillet, a chamfer,
+    /// an offset): a shape it both removed and generated something from stays both. OCCT's merge, the default, keeps the one or
+    /// the other (decision 74001); Boolean records are as OCCT's.</param>
+    public void Merge(History? history23, bool keepsMakers = false)
     {
         if (history23 is null)
         {
@@ -350,6 +354,11 @@ internal class History : Transient
                         Shape s2 = sIt2.Value();
                         if (history23.IsRemoved(s2))
                         {
+                            if (keepsMakers && history23._shapeToGenerated.TryGetValue(s2, out NCollection_List<Shape>? made))
+                            {
+                                Add(additions[0], made);
+                                mAndGPropagated.Add(s2);
+                            }
                             rPropagated.Add(s2);
                             l12.Remove(sIt2);
                         }
@@ -435,7 +444,7 @@ internal class History : Transient
         foreach (Shape s2 in history23._removed)
         {
             if (!rPropagated.Contains(s2) && !_shapeToModified.ContainsKey(s2)
-                && !_shapeToGenerated.ContainsKey(s2))
+                && (keepsMakers || !_shapeToGenerated.ContainsKey(s2)))
             {
                 _removed.Add(s2);
             }

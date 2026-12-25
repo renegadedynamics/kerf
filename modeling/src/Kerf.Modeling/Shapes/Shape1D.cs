@@ -26,7 +26,11 @@ public readonly record struct CurvePosition
     public static implicit operator CurvePosition(Vertex vertex) => new(null, vertex.Point);
 
     /// <summary>The normalised parameter on <paramref name="curve"/>: the number itself, or that of the point.</summary>
-    internal double ToParam(IShape1D curve) => Value ?? curve.ParameterAtPoint(Point!.Value);
+    /// <exception cref="ModelingException">The curve passes the point more than once, so the point doesn't say where
+    /// (<see cref="ModelingDiagnostics.NotMeasurable"/>).</exception>
+    internal double ToParam(IShape1D curve) => Value
+        ?? (curve.PlacesOf(Point!.Value) is { } places ? throw CurvePlaces.Ambiguous(curve.AsShape(), Point!.Value, places, "the piece")
+                                                      : curve.ParameterAtPoint(Point!.Value));
 }
 
 /// <summary>
@@ -135,46 +139,102 @@ public static partial class Shape1DExtensions
         }
 
         /// <summary>The derivative of the curve of the given <paramref name="order"/> at a position or point.</summary>
+        /// <remarks>A point means the same place as for <c>TangentAt</c>, and is refused where the derivative differs between
+        /// the places the curve passes it at.</remarks>
+        /// <exception cref="ModelingException">A point is given that the curve passes more than once, with different derivatives:
+        /// <see cref="ModelingDiagnostics.NotMeasurable"/>.</exception>
         public Vector3D DerivativeAt(CurvePosition position, int order = 2, PositionMode mode = PositionMode.Parameter)
         {
-            var (curve, param, forward) = self.CurveAt(position, mode);
-            var derivative = curve.Derivative(param, order);
-            if (derivative.Magnitude == 0)
-                return new Vector3D(0, 0, 0);
-            // An odd derivative runs the way the shape does: the way the edge it falls on runs, as the wire is walked
-            // in the edge's own orientation there (decision 3418)
-            return order % 2 == 1 && !forward ? -derivative : derivative;
+            return self.AtPosition(position, mode, "the derivative", at =>
+            {
+                var (curve, param, forward) = at;
+                var derivative = curve.Derivative(param, order);
+                if (derivative.Magnitude == 0)
+                    return new Vector3D(0, 0, 0);
+                // An odd derivative runs the way the shape does: the way the edge it falls on runs, as the wire is walked
+                // in the edge's own orientation there (decision 3418)
+                return order % 2 == 1 && !forward ? -derivative : derivative;
+            });
         }
 
-        // The curve of the edge a position or point falls on, its parameter there, and whether the edge runs with it
-        private (EdgeCurve Curve, double Param, bool Forward) CurveAt(CurvePosition position, PositionMode mode)
+        /// <summary>
+        /// The places where the shape passes a point, in order, or null where there is one (<see cref="CurvePlaces"/>).
+        /// </summary>
+        internal IReadOnlyList<CurvePlace>? PlacesOf(Point3D point)
+        {
+            var (edges, closed) = self.Walked();
+            return CurvePlaces.Several(edges, closed, point);
+        }
+
+        /// <summary>The edges as the shape runs along them, and whether it ends where it starts.</summary>
+        private (IReadOnlyList<Edge> Edges, bool IsClosed) Walked() =>
+            self.IsEmpty ? ([], false) : Dispatch<TSelf, (IReadOnlyList<Edge>, bool)>(self, e => ([e], e.IsClosed), w => (w.Edges(), w.IsClosed));
+
+        /// <summary>
+        /// A direction of the curve at a position; or at a point, the one it has at every place the curve passes the point
+        /// (decision 73002), given the curve of the edge there, its parameter, and whether the edge runs with it.
+        /// </summary>
+        /// <exception cref="ModelingException">It differs between those places.</exception>
+        private Vector3D AtPosition(CurvePosition position, PositionMode mode, string what, Func<(EdgeCurve Curve, double Param, bool Forward), Vector3D> of)
         {
             if (position.Value is { } value)
-                return self.OcctParamAt(value, mode);
+                return of(self.OcctParamAt(value, mode));
             var point = position.Point!.Value;
-            IShape1D closest = self;
-            if (self.AsShape().TryAs<Wire>(out _))
-                closest = self.Edges().MinBy(e => e.DistanceTo(point))!;
-            return closest.OcctParamAt(closest.ParameterAtPoint(point));
+            // A degenerate edge (a cone's tip) has no direction: the point is on the edges that meet there (decision 73001)
+            var (edges, closed) = self.Walked();
+            if (CurvePlaces.Several(edges, closed, point, out int nearest) is { } places)
+            {
+                var found = places.Select(p =>
+                {
+                    var edge = edges[p.Edge];
+                    var there = of(edge.OcctParamAt(p.Share));
+                    // How much it turns within the tolerance the point is taken in, so a circle's two ends agree at its start
+                    double beside = 2 * Constants.Tolerance / edge.Length;
+                    var near = of(edge.OcctParamAt(Math.Clamp(p.Share < 0.5 ? p.Share + beside : p.Share - beside, 0, 1)));
+                    return (There: there, Turn: (near - there).Magnitude);
+                }).ToList();
+                var (first, turn) = found[0];
+                if (found.Any(v => !((v.There - first).Magnitude <= Constants.Tolerance * first.Magnitude + turn + v.Turn)))
+                    throw CurvePlaces.Ambiguous(self.AsShape(), point, places, what);
+                return first;
+            }
+            // A curve of several pieces, or an empty one
+            if (!self.AsShape().TryAs<Wire>(out _) && !self.AsShape().TryAs<Edge>(out _))
+                return of(self.OcctParamAt(self.ParameterAtPoint(point)));
+            if (nearest < 0)
+                throw Failures.Expected(ModelingDiagnostics.NotMeasurable, "The curve is a point: it has no direction.", shapes: [self.AsShape()]);
+            return of(edges[nearest].OcctParamAt(edges[nearest].ParameterAtPoint(point)));
         }
 
         /// <summary>The unit tangent at a position or point.</summary>
         /// <remarks>Beyond the shape an edge uses its extrapolated or periodic tangent, a wire its first or last.</remarks>
         /// <remarks>Where the curve comes to a stop at an end (a spline through two points with a tangent at one alone, a Bézier
         /// whose control point sits on its end), it is the direction the curve comes to there.</remarks>
+        /// <remarks>
+        /// A position is one place. A point can be passed twice: on the seam of a face that closes on itself (a cylinder's side,
+        /// a cone's, a torus), which the face's outline runs along both ways, or where a curve crosses itself. The tangent is
+        /// given where every pass within <see cref="Constants.Tolerance"/> of the point has the same, and refused where they
+        /// differ. At a corner, which is one place, a point gives
+        /// the tangent of the earlier of the two edges (at a closed wire's start, of its first; on a <see cref="Curve"/> of
+        /// several pieces, of the later), while a position gives that of the later.
+        /// </remarks>
         /// <exception cref="ModelingException">The curve has no one direction there, as it stops and turns back at a cusp, or is a
-        /// point: <see cref="ModelingDiagnostics.NotMeasurable"/>.</exception>
+        /// point; or a point is given that it passes more than once, in different directions:
+        /// <see cref="ModelingDiagnostics.NotMeasurable"/>.</exception>
         public Vector3D TangentAt(CurvePosition position, PositionMode mode = PositionMode.Parameter)
         {
-            var (curve, param, forward) = self.CurveAt(position, mode);
-            var derivative = curve.Derivative(param, 1);
-            double way = StoppedTangent.Speed(curve);
-            if (!(derivative.Magnitude > StoppedTangent.Slow * way))
-                // Whether the curve stops there depends on the curve, so it is a failure, not the kernel's state refusal
-                // (decision 3034)
-                derivative = StoppedTangent.At(curve, param, derivative, way) ?? throw Failures.Expected(ModelingDiagnostics.NotMeasurable,
-                    "The curve has no tangent there: it stops, and turns back or goes nowhere.", shapes: [self.AsShape()]);
-            return (forward ? derivative : -derivative).Normalized();
+            return self.AtPosition(position, mode, "the tangent", at =>
+            {
+                var (curve, param, forward) = at;
+                var derivative = curve.Derivative(param, 1);
+                double way = StoppedTangent.Speed(curve);
+                if (!(derivative.Magnitude > StoppedTangent.Slow * way))
+                    // Whether the curve stops there depends on the curve, so it is a failure, not the kernel's state refusal
+                    // (decision 3034)
+                    derivative = StoppedTangent.At(curve, param, derivative, way) ?? throw Failures.Expected(ModelingDiagnostics.NotMeasurable,
+                        "The curve has no tangent there: it stops, and turns back or goes nowhere.", shapes: [self.AsShape()]);
+                return (forward ? derivative : -derivative).Normalized();
+            });
         }
 
         /// <summary>The unit tangent at the middle of the curve.</summary>
