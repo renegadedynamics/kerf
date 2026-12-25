@@ -467,6 +467,13 @@ internal class Gordon
     /// <summary>Which surface was made, and why (decision 84101).</summary>
     public GordonForm Form { get; private set; }
 
+    /// <summary>
+    /// The proof that a surface neither folds nor crosses itself, asked of the smooth surface before it is kept: every
+    /// caller that needs a sheet holds it to that, and where the creased surface has the proof and the smooth one hasn't,
+    /// the network would be refused for being smoothed. Given by the caller, as the proof is a later area's.
+    /// </summary>
+    public Func<BSplineSurface, bool>? IsProvedUnfolded { get; init; }
+
     /// <summary>Performs the Gordon surface construction.</summary>
     public void Perform()
     {
@@ -490,7 +497,7 @@ internal class Gordon
             Form = form != GordonForm.Smooth ? form
                 : !IsDone || _report.IsApproximate || _surface is null ? GordonForm.CreasedUnbuilt
                 : (long)_surface.UControlPointCount * _surface.VControlPointCount > mostPoles ? GordonForm.CreasedTooLarge
-                : !GordonSmoothing.AskedAnyway.Value && !(GordonSmoothing.IsFairAs(_surface, made._surface!) && IsProvedUnfolded(_surface)) ? GordonForm.CreasedFairer
+                : !GordonSmoothing.AskedAnyway.Value && !(GordonSmoothing.IsFairAs(_surface, made._surface!) && (IsProvedUnfolded is null || IsProvedUnfolded(_surface))) ? GordonForm.CreasedFairer
                 : GordonForm.Smooth;
         }
         catch (Exception caught) when (global::Kerf.Engine.Foundation.Refusal.IsFailure(caught))
@@ -503,12 +510,6 @@ internal class Gordon
             (_surface, _report, _profiles, _guides, _profileParams, _guideParams, _isUClosed, _isVClosed, _profileSurfaceParams, _guideSurfaceParams) = made;
         }
     }
-
-    // The proof every caller that needs a sheet holds it to: where the creased surface has it and the smooth one hasn't,
-    // the network would be refused for being smoothed
-    private static bool IsProvedUnfolded(BSplineSurface surface) =>
-        global::Kerf.Construction.Surfaces.Folds(surface, surface.Bounds, Cancellation.Current).TryGetValue(out var proof)
-        && proof.Outcome == global::Kerf.Construction.SurfaceFoldOutcome.Proved;
 
     private void Build(GordonLaw law, long mostPoles, out GordonForm form)
     {

@@ -434,7 +434,11 @@ public static partial class Surfaces
     {
         try
         {
-            var gordon = new Engine.Construction.Surfaces.Gordon { Law = Engine.Construction.Surfaces.GordonSmoothing.Asked.Value ?? Engine.Construction.Surfaces.GordonLaw.Quadratic };
+            var gordon = new Engine.Construction.Surfaces.Gordon
+            {
+                Law = Engine.Construction.Surfaces.GordonSmoothing.Asked.Value ?? Engine.Construction.Surfaces.GordonLaw.Quadratic,
+                IsProvedUnfolded = surface => Folds(surface, surface.Bounds, Cancellation.Current).TryGetValue(out var proof) && proof.Outcome == SurfaceFoldOutcome.Proved,
+            };
             gordon.Init(profileArray, guideArray, tolerance);
             gordon.SetApproximationMode(allowApproximate ? Engine.Construction.Surfaces.Gordon.ApproximationMode.AllowApproximateFallback
                                                          : Engine.Construction.Surfaces.Gordon.ApproximationMode.ExactOnly);
