@@ -10,8 +10,9 @@
   as long to make.
 - **Left creased, as before, with a new warning, `construction.gordon-creased`** (provisional: it may change), whose value
   `reason` says why: 1 the smooth surface would take over four times the poles (every uneven network of about 8 x 8 curves
-  or more), 2 it would bend much more sharply or fold (very uneven ones; decision 84107), 3 it couldn't be made. Closed
-  networks stay as they were, without the warning.
+  or more), 2 it would bend much more sharply or fold (very uneven ones; decision 84107), 3 it couldn't be made, 4 curves made in
+  pieces, as arcs of 150° or more are, join there, 5 a curve given turns a corner on the same line, 6 the surface is closed.
+  It also gives the largest turn (`angle`, degrees), the point and the line (`u` or `v`).
 - **A small edit can switch a network** between the smooth surface and the creased one, and at the very limit so can
   rounding, so between platforms: it then moves between its curves by up to 0.96 mm on a car-like body of 200 mm, and by up
   to 2% of the size of a strongly curved patch (the largest found).

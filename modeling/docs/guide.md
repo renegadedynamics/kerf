@@ -1207,19 +1207,24 @@ What you get, and what is refused:
   refused `modeling.network-not-proved` with the proof's reason, never built unproved. A cell bulging from the Coons patch of its own four curves by more than a quarter of its
   diagonal is a warning (`modeling.network-ripples`): the surface waves between its curves while meeting them, which
   a deliberately wavy network may want. `Report.Ripple` gives the largest figure.
-- The surface is smooth between its curves where they are, so it can be thickened, hollowed and offset (but see arcs,
-  below). Curves that cross
+- The surface is smooth between its curves where they are, so most can be thickened, hollowed and offset. Not all: see the
+  creases left and the arcs, below; and curves that cross the others at almost the same fractions leave a crease of under
+  0.003°, too slight to smooth or to warn of, that `Thicken` still refuses. Fit such a network (below). Curves that cross
   the others at different fractions of their lengths (a body whose sections' widths don't grow alike) need twice their
   degree for that: 6 for splines, still exactly through every curve, with about one and a half to four times the poles.
 - Some networks are left with a crease, and a warning says so (`modeling.network-creased`, provisional in 0.14), with the
   angle, the curve, the point and the reason (value `reason`):
   1. the smooth surface would take over four times the poles. That is every unevenly crossed network of about 8 x 8 curves
      or more, and any whose splines each go through points of their own between the crossings;
-  2. it would bend more than twice as sharply as the creased one, or fold: the crossings are spaced very unevenly;
-  3. it couldn't be made: a closed family, usually;
-  4. arcs of 150° or more, which are made in pieces, cross arcs (half a torus: 11° along the joins).
+  2. it would bend more than twice as sharply as the creased one does near there, or fold: the crossings are spaced very
+     unevenly;
+  3. it couldn't be made;
+  4. arcs of 150° or more, which are made in pieces, cross arcs (half a torus: 11° along the joins);
+  5. a curve given turns a corner (a polyline), and its crease runs on between the other curves of its family;
+  6. a family is closed: a closed network isn't smoothed.
   Thicken, Hollow and Offset will fail on the face, and a fillet beside it may be held to a smaller radius. Without the
-  warning, no crease of 0.003° or more was left. Space the crossings more alike along every curve, or for reasons 1 and 4
+  warning, no crease of 0.003° or more was left but a corner of a curve given, as far as the curves either side of that
+  one: a surface with one can't be thickened either. Space the crossings more alike along every curve, or for reasons 1 and 4
   fit the network (below). A fit has no crease, but one of very unevenly spaced curves may bend sharply too.
 - That warning also marks a switch between two surfaces. A small edit, as one more point on one spline or a crossing moved
   slightly, can turn a smooth network into a creased one or back, and it then moves between its curves: by up to 1 mm on
@@ -1274,8 +1279,9 @@ if (made.TryGetValue(out var network))
 - Each curve is refitted as a cubic on knots its family shares, through the points where the curves meet, and the
   surface is built on those knots: it has only the fitted curves' poles (six 11-point splines each way: 17 x 15 poles of degree 3 in
   about 0.17 s, against 60 x 60 of degree 6 in about 0.23 s built exactly).
-- Where the fit still takes more poles than the surface built exactly, the warning says so with both counts (values `poles`
-  and `exact`): a looser `Tolerance` takes fewer.
+- Where the fit still takes more poles than the surface built exactly at its curves' own degree, the warning says so with
+  both counts (values `poles` and `exact`; smoothed, the exact one takes up to four times `exact`): a looser `Tolerance`
+  takes fewer.
 - It is **measured** against the curves you gave: `Report.Deviation` (and each curve's) is the largest distance found (`Measured`: on every span of every curve and of the surface, every peak refined, its rounding included),
   `Report.Exact` is false, and `modeling.network-approximate` is always raised (value `fit` 1).
 - Past the tolerance it is refused (`modeling.network-inexact`, value `fit` 1, naming the curve, the figure and the
