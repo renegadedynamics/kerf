@@ -16,3 +16,12 @@
   that: it is read inside out, as in 0.13.0, which said nothing. Reverse it.
 - **Fixed: `Shape.IsValid` threw a `NullReferenceException`** for some solids with two shells facing out and more after
   them, as a box, two voids and a lump beside it (decision 79205). Such a solid isn't valid, and the check now says so.
+
+### Fixed: the centre of a mirrored sketch (lane MFB)
+
+- **Fixed: `Center()` of a mirrored sketch was (0, 0, 0)**, with nothing said (issue 208; kernel decision 79204), as was
+  `Center(CenterOf.Mass)`; also of any compound that holds its faces or edges in another compound, or holds faces beside
+  edges or shells. The area and the faces' own centres were right.
+- **Results change:** a compound's centre is weighed by the volume of its solids if it has one, else by the area of its
+  faces, else by the length of its edges, at any depth. `Shape.CombinedCenter` weighs a compound so too: of sketches or
+  curves, which had no weight, it gave no number.

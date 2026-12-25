@@ -352,16 +352,33 @@ internal static partial class TopoUtil
         return result;
     }
 
-    /// <summary>The kernel type of a shape, looking into a compound whose children are all of one type.</summary>
-    internal static ShapeKind UnwrappedShapeType(Shape obj)
+    /// <summary>
+    /// What a shape's centre is weighed by: the volume of its solids if it has one, else the area of its faces, else the length
+    /// of its edges, through compounds at any depth; null for vertices alone, which weigh alike (decision 79204).
+    /// </summary>
+    internal static Dimension? DimensionWeighed(Shape shape)
     {
-        if (obj.IsCompound() && obj.TryAs(out Compound compound))
+        switch (ShapeTypeOf(shape))
         {
-            var types = compound.ChildShapes().Select(c => ShapeTypeOf(c)).Distinct().ToList();
-            if (types.Count == 1)
-                return types[0];
+            case ShapeKind.Vertex:
+                return null;
+            case ShapeKind.Edge or ShapeKind.Wire:
+                return Dimension.Length;
+            case ShapeKind.Face or ShapeKind.Shell:
+                return Dimension.Area;
+            case ShapeKind.Compound:
+                // Compounds nest 64 deep at most
+                Dimension? most = null;
+                foreach (var child in shape.ChildShapes())
+                {
+                    if (!IsNothing(child) && DimensionWeighed(child) is { } dimension && !(most >= dimension))
+                        most = dimension;
+                }
+
+                return most;
+            default:
+                return Dimension.Volume;
         }
-        return ShapeTypeOf(obj);
     }
 }
 
