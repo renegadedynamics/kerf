@@ -91,6 +91,15 @@ public static partial class Operations
             if (inputs.All(i => i.Edges.Length == 0))
                 return Result<Sketch>.Failure(Diagnostic.Error(ModelingDiagnostics.NoRegions, "There are no curves to make regions from."));
 
+            // A line or arc too short for the tolerance is an edge with no curve: it can't bound a region, so it takes no part
+            // and is named with the others that enclose nothing
+            var all = inputs;
+            inputs = [.. all.Select(i => (i.Curve, i.Edges.Where(e => e.TryGetCurve(out _, out _)).ToArray()))];
+            if (inputs.All(i => i.Edges.Length == 0))
+                return Result<Sketch>.Failure(Diagnostic.Error(ModelingDiagnostics.NoRegions,
+                    inputs.Count == 1 ? "The curve encloses no region: it is shorter than the tolerance."
+                        : $"The {Counted(inputs.Count, "curve")} enclose no region: all are shorter than the tolerance."));
+
             var found = RegionPlane(inputs, frame);
             if (!found.TryKeep(out var surface))
                 return Result<Sketch>.Failure(found.Diagnostics);
@@ -131,11 +140,11 @@ public static partial class Operations
                     bounding[curve] = true;
             }
             var warnings = ImmutableArray<Diagnostic>.Empty;
-            var stray = Enumerable.Range(0, inputs.Count).Where(i => !bounding[i] && inputs[i].Edges.Length > 0).ToList();
+            var stray = Enumerable.Range(0, inputs.Count).Where(i => !bounding[i] && all[i].Edges.Length > 0).ToList();
             if (stray.Count > 0)
                 warnings = [Diagnostic.Warning(ModelingDiagnostics.CurvesEncloseNothing,
                     $"{Counted(stray.Count, "curve")} {(stray.Count == 1 ? "encloses" : "enclose")} nothing and {(stray.Count == 1 ? "was" : "were")} left out: "
-                    + string.Join("; ", stray.Select(i => DescribeCurve(i, inputs[i].Edges))) + ".")
+                    + string.Join("; ", stray.Select(i => DescribeCurve(i, all[i].Edges))) + ".")
                     .WithShapes(stray.Select(i => inputs[i].Curve))];
 
             if (regions.Count == 0)
@@ -487,6 +496,9 @@ public static partial class Operations
     {
         if (edges.Length == 0)
             return $"curve {index + 1}, with no edges";
+        // One too short for the tolerance has no curve, and its vertices are all there is of it
+        if (edges.Any(e => !e.TryGetCurve(out _, out _)))
+            return $"curve {index + 1}, shorter than the tolerance{(edges[0].Vertices() is { Count: > 0 } at ? $", at {Format(at[0].Point)}" : "")}";
         Point3D start = edges[0].StartPoint(), end = edges[^1].EndPoint();
         return start.DistanceTo(end) <= Constants.Tolerance
             ? $"curve {index + 1}, closed, through {Format(start)}"

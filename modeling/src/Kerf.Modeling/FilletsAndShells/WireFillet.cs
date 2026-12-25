@@ -101,15 +101,11 @@ internal static class WireFillet
         var corner = Analyze(wire, vertex, at);
         if (IsTangentContinuous(corner))
             return wire;
-        var turnsBack = false;
-        var solution = Guarded(() => Solve(corner, radius, out turnsBack))
+        var none = "";
+        var solution = Guarded(() => Solve(corner, radius, out none))
                        ?? throw Failures.Expected(ModelingDiagnostics.FilletFailed,
                                                   $"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}: "
-                                                  + (turnsBack
-                                                      ? "arcs of that radius touch both of its edges, but none runs on from one to the other: each would turn back "
-                                                        + "along an edge, leaving a cusp there. A smaller radius may build."
-                                                      : "no arc of that radius touches both of its edges within their lengths, so the radius is too large for them "
-                                                        + "(a fillet already made at an edge's other end leaves less of it)."));
+                                                  + none);
         // What was built is judged as the kernel's 2D fillet judges it (kernel decision 2884, rounds 3 and 4): every edge it
         // makes or trims at least the tolerance long, its pieces joined, a closed wire still closed. A piece of an edge left
         // shorter than the tolerance is the radius all but using that edge up, said as that; the rest name a larger radius
@@ -247,7 +243,7 @@ internal static class WireFillet
             if (arcEnd.Type == ShapeKind.Vertex)
                 history.Add(new(vertex, ShapeHistoryKind.Generated, [arcEnd]));
         history.Add(new(vertex, ShapeHistoryKind.Removed, []));
-        return (Wire)joined.MadeBy(ModelHistory.FromHistory(ShapeHistory.Create(history)));
+        return (Wire)joined.MadeBy(ModelHistory.FromHistory(ShapeHistory.Create(history)).KeepingMakers());
 
         ModelingException Unjoined(string why) =>
             Failures.Expected(ModelingDiagnostics.FilletFailed,
@@ -488,18 +484,38 @@ internal static class WireFillet
     }
 
     /// <summary>
-    /// The fillet from the Geom2dGcc_Circ2d2TanRad tangent-arc solver: the arc nearest the corner of those that run on from
-    /// one edge to the other as the wire does (decision 84508), or null where there is none; <paramref name="turnsBack"/>
-    /// then says whether there were others, which touch both edges and turn back along one or both.
+    /// The fillet from the Geom2dGcc_Circ2d2TanRad tangent-arc solver, or null where there is none, <paramref name="none"/>
+    /// then saying why. A corner's fillet is where a circle that grows from the corner, touching both edges, comes to the
+    /// radius (decision 84508). So its arc runs on from one edge to the other as the wire does; goes no further than half
+    /// a turn, past which such a circle is shrinking again and met the radius nearer the corner; and has nothing of the edges it
+    /// cuts away inside its circle, which couldn't have grown through them. Of several, the one nearest the corner if it is
+    /// one of these, or else the one that cuts least away.
     /// </summary>
-    internal static Solution? Solve(Corner corner, double radius, out bool turnsBack)
+    internal static Solution? Solve(Corner corner, double radius, out string none)
     {
+        none = "";
         var (arcs, anyTouches) = ConstrainedSolvers.ArcsRunningOn(corner.ConnectedEdges[0], corner.ConnectedEdges[1], corner.Vertex.Point, radius);
-        turnsBack = arcs.Count == 0 && anyTouches;
         if (arcs.Count == 0)
+        {
+            none = anyTouches
+                ? "arcs of that radius touch both of its edges, but none runs on from one to the other: each would turn back "
+                  + "along an edge, leaving a cusp there. A smaller radius may build."
+                : "no arc of that radius touches both of its edges within their lengths, so the radius is too large for them "
+                  + "(a fillet already made at an edge's other end leaves less of it).";
             return null;
-        var arc = new ShapeList<Edge>(arcs.Select(a => a.Arc)).OrderByDistanceTo(corner.Vertex)[0];
-        var (_, onFirst, onSecond) = arcs.First(a => a.Arc.IsSame(arc));
+        }
+        var nearest = new ShapeList<Edge>(arcs.Select(a => a.Arc)).OrderByDistanceTo(corner.Vertex)[0];
+        var first = arcs.First(a => a.Arc.IsSame(nearest));
+        if ((Fits(first) ? first : arcs.Where(Fits).MinBy(a => a.Cut.Value.Length)) is not { } found)
+        {
+            none = "arcs of that radius run on from one of its edges to the other, but none found fits in the corner: the nearest "
+                   + (TurnsPastHalf(first)
+                       ? $"would go {Formatting.Number(Math.Round(first.Sweep * 180 / Math.PI, 1))} degrees round, more than half a turn"
+                       : $"would have some of the edges it cuts away inside its circle, by {first.Cut.Value.Inside.ToString("G3", System.Globalization.CultureInfo.InvariantCulture)}")
+                   + ". A smaller radius may build.";
+            return null;
+        }
+        var (arc, onFirst, onSecond) = (found.Arc, found.OnFirst, found.OnSecond);
 
         var trimmed = new List<Edge?>();
         foreach (var (connected, contact) in corner.ConnectedEdges.Zip([onFirst, onSecond]))
@@ -519,6 +535,11 @@ internal static class WireFillet
         }
         return new Solution(trimmed, arc);
     }
+
+    // Between parallel edges the arc is half a turn, give or take what the solver leaves
+    private static bool TurnsPastHalf(ConstrainedSolvers.CornerArc arc) => arc.Sweep > Math.PI + 1e-4;
+
+    private static bool Fits(ConstrainedSolvers.CornerArc arc) => !TurnsPastHalf(arc) && arc.Cut.Value.Inside <= Constants.Tolerance;
 
     /// <summary>
     /// The wire with the two edges at the corner trimmed and the fillet between them, carrying the record of the corner: the

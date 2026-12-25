@@ -153,16 +153,23 @@ internal static class ConstrainedSolvers
     internal sealed record TangentCircle(Circle2D Circle, double[] At, double[] On);
 
     /// <summary>
+    /// An arc touching two edges that meet at a corner, with its ends on the two in turn, how far round it goes (radians), and
+    /// what it would cut away: the length of the edges between it and the corner, and how far any of that reaches inside its
+    /// circle, which is nothing where the circle fits in the corner.
+    /// </summary>
+    internal sealed record CornerArc(Edge Arc, Point3D OnFirst, Point3D OnSecond, double Sweep, Lazy<(double Length, double Inside)> Cut);
+
+    /// <summary>
     /// The arcs of <paramref name="radius"/> that run on from the first edge, going towards <paramref name="corner"/> on it, to
     /// the second, going away from it, each with its ends on the two in turn; and whether any circle touches both. A circle
     /// touching both is cut by its contacts into two arcs, and each runs on from both edges, turns back along both (two
     /// cusps, tangent as lines all the same) or does one of each.
     /// </summary>
-    internal static (List<(Edge Arc, Point3D OnFirst, Point3D OnSecond)> Arcs, bool AnyTouches) ArcsRunningOn(Edge first, Edge second, Point3D corner, double radius)
+    internal static (List<CornerArc> Arcs, bool AnyTouches) ArcsRunningOn(Edge first, Edge second, Point3D corner, double radius)
     {
         List<GccArg> args = [EdgeToQualified2D(first, Tangency.Any), EdgeToQualified2D(second, Tangency.Any)];
         var at = new Point2D(corner.X, corner.Y);
-        var arcs = new List<(Edge, Point3D, Point3D)>();
+        var arcs = new List<CornerArc>();
         bool any = false;
         foreach (var (circ, on, targets) in TwoTanRadCircles(args, radius).Select(c => (c.Circle, c.At, c.On)))
         {
@@ -176,12 +183,66 @@ internal static class ConstrainedSolvers
             double outOf = circle.Derivatives(on[1], 1).FirstDerivative.Dot(AwayFrom(at, args[1], targets[1]));
             var (p, q) = (circle.Evaluate(on[0]), circle.Evaluate(on[1]));
             // The first of the pair runs from the first contact to the second the circle's way, the other against it
+            var sweep = ForwardDelta(on[0], on[1], 0, Math.Tau);
             if (into > 0 && outOf > 0)
-                arcs.Add((pair[0], new Point3D(p.X, p.Y, 0), new Point3D(q.X, q.Y, 0)));
+                Add(pair[0], sweep);
             else if (into < 0 && outOf < 0)
-                arcs.Add((pair[1], new Point3D(p.X, p.Y, 0), new Point3D(q.X, q.Y, 0)));
+                Add(pair[1], Math.Tau - sweep);
+
+            void Add(Edge arc, double round) => arcs.Add(new(arc, new Point3D(p.X, p.Y, 0), new Point3D(q.X, q.Y, 0), round, new(() =>
+            {
+                var (one, other) = (CutAway(at, args[0], targets[0], circ), CutAway(at, args[1], targets[1], circ));
+                return (one.Length + other.Length, Math.Max(one.Inside, other.Inside));
+            })));
         }
         return (arcs, any);
+    }
+
+    // The piece of an edge between a circle touching it at u and the corner: its length, and how far it reaches inside the
+    // circle. The distance to the centre is sampled along it, eight times a span and a hundred at least, and each least one
+    // narrowed down
+    private static (double Length, double Inside) CutAway(Point2D corner, GccArg edge, double u, Circle2D circle)
+    {
+        var curve = edge.H2d!;
+        if (curve.IsPeriodic)
+            u = NormOnPeriod(u, edge.First, curve.Period);
+        double end = curve.Evaluate(edge.First).DistanceTo(corner) <= curve.Evaluate(edge.Last).DistanceTo(corner) ? edge.First : edge.Last;
+        double Off(double t) => curve.Evaluate(t).DistanceTo(circle.Origin);
+        int spans = (curve is TrimmedCurve2D trimmed ? trimmed.BasisCurve : curve) is BSplineCurve2D spline ? spline.Knots.Count - 1 : 1;
+        int count = Math.Max(100, 8 * spans);
+        double At(int i) => i == count ? end : u + (end - u) * i / count;
+
+        double length = 0;
+        var off = new double[count + 1];
+        var before = curve.Evaluate(u);
+        off[0] = before.DistanceTo(circle.Origin);
+        for (int i = 1; i <= count; i++)
+        {
+            var point = curve.Evaluate(At(i));
+            length += point.DistanceTo(before);
+            off[i] = point.DistanceTo(circle.Origin);
+            before = point;
+        }
+        double least = off.Min();
+        for (int i = 0; i <= count; i++)
+        {
+            // Lowest of its neighbours: the least between them, by thirds
+            if ((i > 0 && off[i - 1] < off[i]) || (i < count && off[i + 1] < off[i]))
+                continue;
+            var (from, to) = (At(Math.Max(0, i - 1)), At(Math.Min(count, i + 1)));
+            for (int step = 0; step < 30; step++)
+            {
+                var (a, b) = (from + (to - from) / 3, to - (to - from) / 3);
+                var (atA, atB) = (Off(a), Off(b));
+                least = Math.Min(least, Math.Min(atA, atB));
+                if (atA < atB)
+                    to = b;
+                else
+                    from = a;
+            }
+        }
+        // From where the circle meets the edge, which is as near as the solver came
+        return (length, Math.Max(0, Math.Min(circle.Radius, off[0]) - least));
     }
 
     // The way along an edge's curve at u, going away from the end of it at the corner

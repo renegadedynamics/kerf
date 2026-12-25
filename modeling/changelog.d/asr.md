@@ -3,8 +3,9 @@
 - **Fixed: everything made from a drawn sketch read `Unverified`** (kernel decision 84501): `FindRegions` and `FillOutline`
   stated nothing. A flat face whose edges are lines and arcs lying on the curves given and meeting to rounding is now
   `Exact`, and an extrusion of it too. Anything less stays `Unverified` and its `Reason` says why: edges that only nearly
-  meet, splines, a tolerance above the default, a curve off the plane, a curve so near an edge that it was taken as it. A gap
-  past 1e-9 never reads `Exact`; a smaller one may, far from the origin or beside a wide arc (from 1e-13 on a sketch 10 long).
+  meet, splines, a tolerance above the default, a curve off the plane, a curve so near an edge that it was taken as it. Gaps of
+  more than 1e-9 in all, along a side or at a corner, never read `Exact`; smaller ones may, far from the origin or beside
+  a wide arc (from 1e-13 on a sketch 10 long).
   `Verify()` then reads `Proved` where the edges are pieces of the curves given and it proves them.
 - **Fixed: a wrapper lost the class** (84502). `new Part(part.Solids())`, `new Sketch(sketch.Faces())`, `new Curve(…)` and
   `new Assembly(parts)` are as sure as the least sure of the objects their shapes came from, where the list still says
@@ -29,10 +30,15 @@
 - **New: the one corner of a single closed curve can be filleted** (84506; 2D `Fillet`, on a face, a sketch or a curve): a
   drop or a leaf drawn as one spline. It was refused, asking for the outline to be cut in two. What comes back is the
   curve, trimmed, and the arc. Chamfering such a corner is still refused.
-- **Fixed: a 2D fillet between curved edges could leave two cusps in place of the corner** (84508), valid and without a word:
-  the arc nearest the corner was taken though it ran backwards along the edges. The nearest that runs on from both is taken
-  now, or the radius is refused with `modeling.fillet-failed`. In 3,000 random corners this was so of 563; every other
-  fillet is the same.
+- **Results change: some 2D fillets between two edges, one or both free-form, differ or are refused** (84508). The arc nearest
+  the corner was taken, and beside a curve that comes back past its corner that could be a wrong one, valid and without a
+  word: two cusps in place of the corner, an arc of more than half a turn (at worst the outline inside out), or one that cut
+  through a bend of what it removed. The arc now runs on from both edges, goes no more than half round and has nothing it cuts
+  away inside its circle; of several such, the one that cuts least away, though where the nearest is one of them it stays. Where
+  there is none the radius is refused with `modeling.fillet-failed`, saying why. Those that were right are the same, and of
+  3,543 random corners between lines and arcs all but one, between two wide arcs.
+- **Fixed: `FindRegions` threw on a line shorter than the tolerance** (a box of 5e-8, say). It is left out, with the warning
+  `modeling.curves-enclose-nothing`.
 
 ### Changed: a closed `Spline` is even all round (lane ASR)
 

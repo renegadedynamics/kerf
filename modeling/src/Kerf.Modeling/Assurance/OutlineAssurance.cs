@@ -94,8 +94,10 @@ internal static class OutlineAssurance
             if (Above(face.Tolerance, Allowed(extent)))
                 Not($"a face's tolerance is {Number(face.Tolerance)}, above the default");
             var plane = flat.Plane;
-            // The ends that meet at each vertex: where, and how far short of there the curve given may stop
-            var joins = new Dictionary<Shape, List<(Point3D At, double Short, double Allowed)>>(ShapeComparer.Same);
+            // The ends that meet at each vertex: where, how far from there the curve given may be, and how much of that is stopping short
+            var joins = new Dictionary<Shape, List<(Carrier Edge, Point3D At, End Given, double Allowed)>>(ShapeComparer.Same);
+            // What is open inside each edge, between the curves it lies on
+            var within = new Dictionary<Carrier, double>(ReferenceEqualityComparer.Instance);
             foreach (var edge in face.SubShapes<Edge>())
             {
                 Cancellation.ThrowIfRequested();
@@ -106,7 +108,7 @@ internal static class OutlineAssurance
                     continue;
                 }
                 double allowed = Allowed(Math.Max(extent, own.Reach));
-                var (shortStart, shortEnd) = (0.0, 0.0);
+                var (givenStart, givenEnd) = (new End(), new End());
                 if (own.Line is null && own.Circle is null)
                 {
                     Not($"an edge is a {own.Curve.Kind}, not a line or an arc");
@@ -119,7 +121,7 @@ internal static class OutlineAssurance
                         Not($"an edge is an arc of radius {Number(own.Circle!.Circle.Radius)}, too wide or far off for its points to be told to rounding");
                     var under = curves.Select(c => (Curve: c, Off: Aside(own, c))).Where(c => c.Off <= allowed).ToList();
                     if (Covered(own, under, allowed) is { } covered)
-                        (shortStart, shortEnd) = covered;
+                        (givenStart, givenEnd, within[own]) = covered;
                     else
                     {
                         Not("an edge doesn't lie on the curves given all along it");
@@ -141,7 +143,7 @@ internal static class OutlineAssurance
                     Not("an edge has no vertices");
                     continue;
                 }
-                foreach (var (end, stops) in new[] { (own.Start, shortStart), (own.End, shortEnd) })
+                foreach (var (end, givenThere) in new[] { (own.Start, givenStart), (own.End, givenEnd) })
                 {
                     var vertex = vertices.MinBy(v => v.Point.DistanceTo(end));
                     double gap = vertex.Point.DistanceTo(end);
@@ -150,18 +152,57 @@ internal static class OutlineAssurance
                     corners.Add(vertex.Point);
                     if (!joins.TryGetValue(vertex, out var ends))
                         joins[vertex] = ends = [];
-                    ends.Add((end, stops, allowed));
+                    ends.Add((own, end, givenThere, allowed));
                 }
             }
+            // The edges one side is in, where it goes on over a vertex as the same line or circle
+            var onward = new Dictionary<Carrier, List<(Carrier Next, double Off)>>(ReferenceEqualityComparer.Instance);
             foreach (var ends in joins.Values)
             {
                 if (ends.Count < 2)
                     Not("an outline doesn't close at a vertex");
-                // The gap between the curves given is the edges' and what they stop short of the edges' ends, together
+                // How far the corner is from the curves given is how far apart the edges' ends are and the curves from those, together
                 for (int i = 0; i < ends.Count; i++)
                     for (int j = i + 1; j < ends.Count; j++)
-                        if (ends[i].At.DistanceTo(ends[j].At) + ends[i].Short + ends[j].Short is var open && open > Math.Max(ends[i].Allowed, ends[j].Allowed))
-                            Not($"the curves given leave a gap of up to {Number(open)} at a corner, so they only nearly meet");
+                    {
+                        double off = ends[i].At.DistanceTo(ends[j].At) + ends[i].Given.Off + ends[j].Given.Off;
+                        if (off <= Math.Max(ends[i].Allowed, ends[j].Allowed))
+                        {
+                            var (one, other) = (ends[i].Edge, ends[j].Edge);
+                            if (ends.Count == 2 && !ReferenceEquals(one, other) && Aside(one, other) <= ends[i].Allowed)
+                            {
+                                (onward.TryGetValue(one, out var next) ? next : onward[one] = []).Add((other, off));
+                                (onward.TryGetValue(other, out next) ? next : onward[other] = []).Add((one, off));
+                            }
+                            continue;
+                        }
+                        // A gap only where stopping short is most of it: curves that cross do meet
+                        Not(ends[i].Given.Short + ends[j].Given.Short > off / 2
+                            ? $"the curves given leave a gap of up to {Number(off)} at a corner, so they only nearly meet"
+                            : $"a corner is off by up to {Number(off)} from where the curves given meet");
+                    }
+            }
+            // Each gap is within rounding; along one side they count together
+            var counted = new HashSet<Carrier>(ReferenceEqualityComparer.Instance);
+            foreach (var first in onward.Keys)
+            {
+                if (!counted.Add(first))
+                    continue;
+                double twice = 0, inside = 0, reach = extent;
+                var ahead = new Queue<Carrier>([first]);
+                while (ahead.TryDequeue(out var edge))
+                {
+                    inside += within.GetValueOrDefault(edge);
+                    reach = Math.Max(reach, edge.Reach);
+                    foreach (var (next, off) in onward[edge])
+                    {
+                        twice += off;   // met from both its edges
+                        if (counted.Add(next))
+                            ahead.Enqueue(next);
+                    }
+                }
+                if (twice / 2 + inside is var open && open > Allowed(reach))
+                    Not($"the curves given leave gaps of up to {Number(open)} in all along a side, so they only nearly meet");
             }
         }
         // Last, as it takes longest, and only what is Exact so far needs it
@@ -208,12 +249,15 @@ internal static class OutlineAssurance
 
     private static double Along(LineCurve3D line, Point3D p) => (p - line.Axis.Origin).Dot(line.Axis.Direction.ToVector());
 
+    // The curve given at an end of an edge: how far from the end it may be, and how much of that is stopping short of it
+    private readonly record struct End(double Off, double Short);
+
     /// <summary>
     /// Whether the parts of the edge's line or circle the given curves run over leave no more open in it than
-    /// <paramref name="allowed"/>, a gap between two of them and what each strays counted together: how far short of the
-    /// edge's start and end they stop (what they stray there counted too), or null where more is open.
+    /// <paramref name="allowed"/>, all the gaps along it and what each curve strays added up: the curves at the edge's start
+    /// and end, and what is open between them, or null where more is open.
     /// </summary>
-    private static (double Start, double End)? Covered(Carrier own, List<(Carrier Curve, double Off)> under, double allowed)
+    private static (End Start, End End, double Within)? Covered(Carrier own, List<(Carrier Curve, double Off)> under, double allowed)
     {
         // As lengths along the edge
         var spans = new List<(double From, double To, double Off)>();
@@ -245,24 +289,24 @@ internal static class OutlineAssurance
             }
         }
         double first = own.Range.Minimum * scale, last = own.Range.Maximum * scale;
-        // From piece to piece, each time to the one that leaves least open and of those reaches furthest
-        double reached = first, strayed = 0, shortStart = -1;
-        while (true)
+        // Of the ways from the start to the end, from curve to curve, the one that leaves least open in all: the least up to the
+        // end of each, in the order they end
+        spans = [.. spans.Where(s => s.To >= first - allowed && s.From <= last + allowed).OrderBy(s => s.To)];
+        var least = new (double Open, End Start)[spans.Count];
+        (double Open, End Start, End End)? all = null;
+        for (int i = 0; i < spans.Count; i++)
         {
-            (double From, double To, double Off)? next = null;
-            foreach (var span in spans)
-                if (span.To > reached && Math.Max(0, span.From - reached) + span.Off + strayed <= allowed && (next is not { } best || span.To > best.To))
-                    next = span;
-            if (next is not { } taken)
-                break;
-            if (shortStart < 0)
-                shortStart = Math.Max(0, taken.From - first) + taken.Off;
-            (reached, strayed) = (taken.To, taken.Off);
-            if (reached >= last)
-                break;
+            var (from, to, off) = spans[i];
+            double before = Math.Max(0, from - first);
+            least[i] = (before + off, new End(before + off, before));
+            for (int j = 0; j < i; j++)
+                if (least[j].Open + Math.Max(0, from - spans[j].To) + off is var open && open < least[i].Open)
+                    least[i] = (open, least[j].Start);
+            double after = Math.Max(0, last - to);
+            if (least[i].Open + after <= allowed && (all is not { } best || least[i].Open + after < best.Open))
+                all = (least[i].Open + after, least[i].Start, new End(after + off, after));
         }
-        double shortEnd = Math.Max(0, last - reached) + strayed;
-        return shortStart < 0 || shortEnd > allowed ? null : (shortStart, shortEnd);
+        return all is { } found ? (found.Start, found.End, Math.Max(0, found.Open - found.Start.Off - found.End.Off)) : null;
     }
 
     // ---- curves given that run beside an edge ----

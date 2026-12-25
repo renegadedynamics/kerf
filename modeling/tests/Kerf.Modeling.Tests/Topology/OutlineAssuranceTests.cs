@@ -81,6 +81,12 @@ public class OutlineAssuranceTests(ITestOutputHelper output)
         {
             var made = FindRegions(curves).Value;
             var (asMade, verified, _) = Classes(name, made);
+            // The curves do meet, so it isn't called a gap
+            if (expected != AssuranceClass.Exact)
+            {
+                Assert.Contains("a corner is off by up to", made.Assurance.Reason, StringComparison.Ordinal);
+                Assert.DoesNotContain("gap", made.Assurance.Reason, StringComparison.Ordinal);
+            }
             if ((asMade, verified) != (expected, expected == AssuranceClass.Exact ? AssuranceClass.Exact : AssuranceClass.Proved))
                 wrong.Add($"{name}: {asMade}, {verified}");
             // What it says is so: every corner is on two of the curves given, to rounding where it says Exact
@@ -280,6 +286,56 @@ public class OutlineAssuranceTests(ITestOutputHelper output)
         double sagitta = 1e5 - Math.Sqrt(1e10 - 250000);
         foreach (var (step, made) in Both([new ThreePointArc(P(0, 0), P(500, -sagitta), P(1000, 0)), L(1000, gap, 500, 600), L(500, 600, 0, 0)]))
             IsNotExact($"wide arc, {step}", made.Value);
+    }
+
+    // The second look at lane ASR: each gap along a side was held to the rounding allowed, not all of them together, so ten of
+    // 7.9e-10 (7.9e-9 in all) read Exact at 1e5, where 1e-9 is allowed
+    [Fact]
+    public void Gaps_along_a_side_count_together()
+    {
+        IShape[] Outline(double gap)
+        {
+            const double x = 1e5;
+            var side = Enumerable.Range(0, 11).Select(i => (IShape)L(x + i + (i > 0 ? gap : 0), 0, x + i + 1, 0));
+            return [.. side, L(x + 11, 0, x + 11, 5), L(x + 11, 5, x, 5), L(x, 5, x, 0)];
+        }
+        // (the least step a coordinate can take there is 1.5e-11)
+        foreach (double gap in new[] { 7.9e-10, 1.3e-10 })
+            foreach (var (step, made) in Both(Outline(gap)))
+                IsNotExact($"ten gaps of {gap:G2}, {step}", made.Value);
+        foreach (double gap in new[] { 5e-11, 0 })
+            foreach (var (step, made) in Both(Outline(gap)))
+                IsExact($"ten gaps of {gap:G2}, {step}", made.Value);
+    }
+
+    // The base threw NullObjectException, as did the lane: an edge shorter than the tolerance has no curve to describe
+    [Theory]
+    [InlineData(1e-10)]
+    [InlineData(1e-8)]
+    public void A_line_shorter_than_the_tolerance_encloses_nothing_and_is_named(double length)
+    {
+        var made = FindRegions([.. Box(10, 5), L(3, 2, 3 + length, 2)]);
+        Assert.True(made.IsSuccess, made.IsSuccess ? "" : made.Error!.Message);
+        Check.AlmostEqual(50, made.Value.Area, 9);
+        var warning = Assert.Single(made.Diagnostics);
+        output.WriteLine(warning.Message);
+        Assert.Equal(ModelingDiagnostics.CurvesEncloseNothing, warning.Code);
+        Assert.Contains("curve 5, shorter than the tolerance, at (3, 2, 0)", warning.Message, StringComparison.Ordinal);
+
+        var alone = FindRegions(L(3, 2, 3 + length, 2));
+        Assert.Equal(ModelingDiagnostics.NoRegions, alone.Error!.Code);
+        output.WriteLine(alone.Error.Message);
+    }
+
+    [Fact]
+    public void A_box_smaller_than_the_tolerance_encloses_nothing_and_is_named()
+    {
+        const double s = 5e-8;
+        var made = FindRegions([.. Box(10, 5), L(3, 2, 3 + s, 2), L(3 + s, 2, 3 + s, 2 + s), L(3 + s, 2 + s, 3, 2 + s), L(3, 2 + s, 3, 2)]);
+        Assert.True(made.IsSuccess, made.IsSuccess ? "" : made.Error!.Message);
+        output.WriteLine(string.Join("\n", made.Diagnostics.Select(d => d.Message)));
+        Check.AlmostEqual(50, made.Value.Area, 9);
+        Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.CurvesEncloseNothing && d.Message.Contains("4 curves", StringComparison.Ordinal));
     }
 
     [Fact]
