@@ -6,6 +6,7 @@
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Meshing.Model;
 using Kerf.Engine.Meshing.Tools;
+using Kerf.Geometry;
 using static Kerf.Engine.Meshing.Model.StatusModel;
 
 namespace Kerf.Engine.Meshing;
@@ -122,11 +123,258 @@ internal class FaceDiscret : ModelAlgo
                 return;
             }
 
+            double deflection = dFace.GetDeflection();
             meshingAlgo.Perform(dFace, _parameters, range);
+
+            Retry(dFace, deflection, range);
         }
         catch (Exception exception) when (IsCaughtFailure(exception))
         {
             dFace.SetStatus(StatusModel.Failure);
+        }
+    }
+
+    /// <summary>
+    /// Kerf (decision 3734): meshes a face with internal edges again where it was left with no triangles or with a hole, the
+    /// ends of those edges joined to its outline where they share a vertex with it. The first mesh stays, bit for bit, until
+    /// another has proved better: closed along the face's edges, and its area no further from the face's own than the first's
+    /// was, or than the deflection allows. A face left with a hole, or with an area the deflection doesn't allow, is said to be.
+    /// </summary>
+    private void Retry(FaceModel dFace, double deflection, ProgressRange range)
+    {
+        if (dFace.EdgesOffSurface || !range.More() || !HasInternalEdge(dFace))
+        {
+            return;
+        }
+
+        if (IsWhole(dFace, strict: false))
+        {
+            // One the healer joined was lost before, so nothing vouches for its mesh
+            dFace.Holed = dFace.InternalEdgesJoined && !(OwnArea(dFace) is { } own && Math.Abs(Area(dFace) - own) <= Allowed());
+            return;
+        }
+
+        double limit = Limit();
+        var first = new Made(dFace);
+        if (OwnArea(dFace) is { } area)
+        {
+            double off = Math.Abs(Area(dFace) - area), allowed = Allowed();
+            List<(PCurveModel PCurve, int Index, Point2D Was)>? moved = ModelHealer.ConnectInternalEdges(dFace);
+            // The deflection the first mesh came to mends more than the one asked, which the control replaced with it
+            if ((moved is not null && (Better(first.Deflection) || (first.Deflection != deflection && Better(deflection))))
+                || (Unjoined() && first.Deflection != deflection && Better(first.Deflection)))
+            {
+                return;
+            }
+
+            bool Unjoined()
+            {
+                foreach (var (pCurve, index, was) in moved ?? [])
+                {
+                    pCurve.GetPoint(index) = was;
+                }
+
+                return true;
+            }
+
+            bool Better(double with)
+            {
+                dFace.UnsetStatus(StatusModel.Failure);
+                dFace.MadeTriangulation = null;
+                dFace.MarkDeflectionExceeded(0.0);
+                dFace.SetDeflection(with);
+                // Its own count of triangles, so that one that is thrown away takes nothing from the others' and refuses nothing
+                ToolParameters parameters = _parameters;
+                parameters.Budget = _parameters.Budget?.Another();
+                try
+                {
+                    _algoFactory!.GetAlgo(dFace.GetSurface().GetType(), parameters)!.Perform(dFace, parameters, range);
+                }
+                catch (MeshTooLargeException)
+                {
+                    return false;
+                }
+
+                if (dFace.IsSet(StatusModel.Failure) || !IsWhole(dFace, strict: true))
+                {
+                    return false;
+                }
+
+                double error = Math.Abs(Area(dFace) - area);
+                if (!(error <= allowed || error <= off))
+                {
+                    return false;
+                }
+
+                // Measured against the deflection asked, not the one it was made with
+                dFace.SetMeasured(MeshDeviation.Of(dFace.GetSurface(), dFace.MadeTriangulation!, limit));
+                _parameters.Budget?.Commit(dFace.MadeTriangulation!.TriangleCount - (first.Mesh?.TriangleCount ?? 0));
+                dFace.Holed = !(error <= allowed);
+                return true;
+            }
+        }
+
+        first.Restore(dFace);
+        dFace.Holed = dFace.MadeTriangulation is not null;
+
+        double Limit() => _parameters.Relative ? deflection : Math.Max(_parameters.Deflection, deflection);
+
+        // What the chords of the outline may take from the area, or add to it
+        double Allowed()
+        {
+            double length = 0.0;
+            foreach ((EdgeModel dEdge, PCurveModel pCurve) in Edges(dFace))
+            {
+                CurveModel curve = dEdge.GetCurve();
+                for (int i = 1; !pCurve.IsInternal && i < curve.ParametersNb(); ++i)
+                {
+                    length += curve.GetPoint(i - 1).DistanceTo(curve.GetPoint(i));
+                }
+            }
+
+            return Limit() * length;
+        }
+    }
+
+    // What an algorithm leaves on a face it meshes
+    private sealed class Made
+    {
+        private readonly List<(PCurveModel PCurve, int[] Indices)> _indices = [];
+        private readonly int _status;
+        private readonly double _exceeded;
+        private readonly MeshMeasure _measured;
+
+        public Made(FaceModel dFace)
+        {
+            Mesh = dFace.MadeTriangulation;
+            Deflection = dFace.GetDeflection();
+            (_status, _exceeded, _measured) = (dFace.GetStatusMask(), dFace.ExceededLimit, dFace.Measured);
+            foreach ((EdgeModel dEdge, _) in Edges(dFace))
+            {
+                for (NCollection_List<int>.Iterator it = new(dEdge.GetPCurves(dFace)); it.More(); it.Next())
+                {
+                    PCurveModel pCurve = dEdge.GetPCurve(it.Value());
+                    var indices = new int[pCurve.ParametersNb()];
+                    for (int i = 0; i < indices.Length; ++i)
+                    {
+                        indices[i] = pCurve.GetIndex(i);
+                    }
+
+                    _indices.Add((pCurve, indices));
+                }
+            }
+        }
+
+        public Triangulation? Mesh { get; }
+
+        public double Deflection { get; }
+
+        public void Restore(FaceModel dFace)
+        {
+            dFace.MadeTriangulation = Mesh;
+            dFace.SetDeflection(Deflection);
+            dFace.UnsetStatus((StatusModel)~0);
+            dFace.SetStatus((StatusModel)_status);
+            dFace.MarkDeflectionExceeded(_exceeded);
+            dFace.SetMeasured(_measured);
+            foreach ((PCurveModel pCurve, int[] indices) in _indices)
+            {
+                for (int i = 0; i < indices.Length; ++i)
+                {
+                    pCurve.GetIndex(i) = indices[i];
+                }
+            }
+        }
+    }
+
+    private static IEnumerable<(EdgeModel Edge, PCurveModel PCurve)> Edges(FaceModel dFace)
+    {
+        for (int wireIt = 0; wireIt < dFace.WiresNb(); ++wireIt)
+        {
+            WireModel dWire = dFace.GetWire(wireIt);
+            for (int edgeIt = 0; edgeIt < dWire.EdgesNb(); ++edgeIt)
+            {
+                EdgeModel dEdge = dWire.GetEdge(edgeIt);
+                yield return (dEdge, dEdge.GetPCurve(dFace, dWire.GetEdgeOrientation(edgeIt)));
+            }
+        }
+    }
+
+    // The area of the face itself, or null if it can't be had
+    private static double? OwnArea(FaceModel dFace)
+    {
+        try
+        {
+            double area = Math.Abs(Engine.Measurement.MassPropertiesBuilder.SurfaceProperties(dFace.GetFace()).Mass());
+            return double.IsFinite(area) ? area : null;
+        }
+        catch (Exception e) when (Refusal.IsFailure(e) || IsCaughtFailure(e))
+        {
+            return null;
+        }
+    }
+
+    // The area of the face's mesh, zero if it has none
+    private static double Area(FaceModel dFace)
+    {
+        double area = 0.0;
+        if (dFace.MadeTriangulation is { } mesh)
+        {
+            for (int i = 1; i <= mesh.TriangleCount; ++i)
+            {
+                mesh.Triangle(i).Get(out int a, out int b, out int c);
+                area += 0.5 * (mesh.Node(b) - mesh.Node(a)).Cross(mesh.Node(c) - mesh.Node(a)).Magnitude;
+            }
+        }
+
+        return area;
+    }
+
+    private static bool HasInternalEdge(FaceModel dFace) => Edges(dFace).Any(e => e.PCurve.IsInternal);
+
+    // Whether the face has a mesh whose every side is another triangle's too or the outline's. By the nodes' points, as a seam
+    // has two nodes at each of its points and a pole many. Strictly, every side of the outline is a triangle's too
+    private static bool IsWhole(FaceModel dFace, bool strict)
+    {
+        if (dFace.MadeTriangulation is not { } mesh)
+        {
+            return false;
+        }
+
+        var odd = new HashSet<(Point3D, Point3D)>();
+        Span<int> corners = stackalloc int[3];
+        for (int i = 1; i <= mesh.TriangleCount; ++i)
+        {
+            mesh.Triangle(i).Get(out corners[0], out corners[1], out corners[2]);
+            for (int c = 0; c < 3; ++c)
+            {
+                Side(corners[c], corners[(c + 1) % 3], toggle: true);
+            }
+        }
+
+        foreach ((_, PCurveModel pCurve) in Edges(dFace))
+        {
+            for (int i = 1; !pCurve.IsInternal && i < pCurve.ParametersNb(); ++i)
+            {
+                Side(pCurve.GetIndex(i - 1), pCurve.GetIndex(i), toggle: strict);
+            }
+        }
+
+        return odd.Count == 0;
+
+        void Side(int a, int b, bool toggle)
+        {
+            Point3D p = mesh.Node(a), q = mesh.Node(b);
+            if (p == q)
+            {
+                return;
+            }
+
+            var side = (p.X, p.Y, p.Z).CompareTo((q.X, q.Y, q.Z)) < 0 ? (p, q) : (q, p);
+            if (!odd.Remove(side) && toggle)
+            {
+                odd.Add(side);
+            }
         }
     }
 }

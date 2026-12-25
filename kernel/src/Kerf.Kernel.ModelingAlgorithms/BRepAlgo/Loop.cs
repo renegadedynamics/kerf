@@ -414,7 +414,9 @@ internal sealed class Loop
                                    IndexedMap<Shape, NCollection_List<Shape>> mve,
                                    ref bool yaCouture,
                                    Dictionary<Shape, Shape> verticesForSubstitute,
-                                   double tolConf)
+                                   double tolConf,
+                                   bool byTolerances,
+                                   ref bool keptApart)
     {
         Vertex v1, v2, v;
         Point3D p1, p;
@@ -434,7 +436,10 @@ internal sealed class Loop
             {
                 v1 = ShapeCasts.Vertex(itl.Value());
                 p1 = Tool.Pnt(v1);
-                if (p.IsEqual(p1, tolConf) && !v.IsSame(v1))
+                double apart = v.IsSame(v1) ? double.PositiveInfinity : p.DistanceTo(p1);
+                bool joined = apart <= (byTolerances ? Math.Min(Tool.Tolerance(v) + Tool.Tolerance(v1), tolConf) : tolConf);
+                keptApart |= byTolerances && joined != apart <= tolConf;
+                if (joined)
                 {
                     v.Orient(v1.Orientation);
                     if (verticesForSubstitute.ContainsKey(v1))
@@ -550,7 +555,7 @@ internal sealed class Loop
                     {
                         continue;
                     }
-                    StoreInMVE(_face, e, mve, ref yaCouture, _verticesForSubstitute, _tolConf);
+                    StoreInMVE(_face, e, mve, ref yaCouture, _verticesForSubstitute, _tolConf, ByTolerances, ref _keptApart);
                 }
             }
         }
@@ -564,7 +569,7 @@ internal sealed class Loop
             Edge e = ShapeCasts.Edge(itl.Value());
             if (dejaVu.Add(e))
             {
-                StoreInMVE(_face, e, mve, ref yaCouture, _verticesForSubstitute, _tolConf);
+                StoreInMVE(_face, e, mve, ref yaCouture, _verticesForSubstitute, _tolConf, ByTolerances, ref _keptApart);
             }
         }
 
@@ -669,6 +674,10 @@ internal sealed class Loop
                 {
                     nw.Closed(true);
                     _newWires.Append(nw);
+                }
+                else if (ByTolerances)
+                {
+                    _keptApart |= Tool.Tolerance(vf) < _tolConf;
                 }
                 else if (Tool.Tolerance(vf) < _tolConf)
                 {
@@ -832,7 +841,9 @@ internal sealed class Loop
             else
             {
                 Tool.UVPoints(ee, _face, out Point2D pf, out Point2D pl);
-                if (pf.DistanceTo(pl) <= tol && !Tool.IsClosed(ee))
+                bool closed = Tool.IsClosed(ee), shorter = pf.DistanceTo(pl) <= tol, dropped = ByTolerances ? WithinItsVertices(ee) : shorter;
+                _keptApart |= ByTolerances && !closed && dropped != shorter;
+                if (dropped && !closed)
                 {
                     ne.Remove(it);
                 }
@@ -1026,6 +1037,30 @@ internal sealed class Loop
         {
             Exploration.MapShapesAndAncestors(emap[ii], ShapeKind.Vertex, ShapeKind.Edge, vEmap);
         }
+    }
+
+    /// <summary>
+    /// Whether vertices are merged, and pieces of an edge dropped, only within the vertices' own tolerances (and no further than OCCT's 0.001), not
+    /// within 0.001 whatever the shape's size (Kerf, decision 3739); a wire that closes no nearer isn't closed.
+    /// </summary>
+    public bool ByTolerances { get; init; }
+
+    /// <summary>Whether <see cref="ByTolerances"/> made anything of the loops that OCCT's 0.001 wouldn't have.</summary>
+    public bool KeptApart => _keptApart;
+
+    private bool _keptApart;
+
+    // Whether an edge's ends and middle lie within its vertices' tolerances of each other
+    private static bool WithinItsVertices(in Edge edge)
+    {
+        Exploration.Vertices(edge, out Vertex one, out Vertex two);
+        if (one.IsDefault || two.IsDefault || Tool.Curve(edge, out double first, out double last) is not { } curve)
+        {
+            return false;
+        }
+        double reach = Math.Min(Tool.Tolerance(one) + Tool.Tolerance(two), 0.001);
+        Point3D start = curve.Value(first);
+        return start.DistanceTo(curve.Value(last)) <= reach && start.DistanceTo(curve.Value((first + last) / 2)) <= reach;
     }
 
     /// <summary>The largest distance between vertices that are merged.</summary>

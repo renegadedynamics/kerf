@@ -881,11 +881,13 @@ internal class ProjectCurveOnSurface : Transient
             {
                 break;
             }
-            if (preci <= global::Kerf.Engine.Foundation.Precision.Confusion() && pointFirst.DistanceTo(aP3d) <= aTolFirst)
+            if (preci <= global::Kerf.Engine.Foundation.Precision.Confusion() && pointFirst.DistanceTo(aP3d) <= aTolFirst
+                && _surf.IsWithinReach(i, pointFirst.DistanceTo(aP3d)))
             {
                 CorrectExtremity(c3D, theParams, points2d, true, firstP2d, isUiso);
             }
-            if (preci <= global::Kerf.Engine.Foundation.Precision.Confusion() && pointLast.DistanceTo(aP3d) <= aTolLast)
+            if (preci <= global::Kerf.Engine.Foundation.Precision.Confusion() && pointLast.DistanceTo(aP3d) <= aTolLast
+                && _surf.IsWithinReach(i, pointLast.DistanceTo(aP3d)))
             {
                 CorrectExtremity(c3D, theParams, points2d, false, firstP2d, isUiso);
             }

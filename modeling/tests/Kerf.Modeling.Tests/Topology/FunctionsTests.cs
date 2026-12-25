@@ -102,23 +102,23 @@ public class MakeTopodsFaceFromWiresTests
     }
 }
 
-public class UnwrappedShapetypeTests
+public class DimensionWeighedTests
 {
     [Fact]
     public void SingleShape() =>
-        Assert.Equal(ShapeKind.Solid, TopoUtil.UnwrappedShapeType(CompoundObjects.Box(1, 1, 1).SingleSolid()));
+        Assert.Equal(Kerf.Measurement.Dimension.Volume, TopoUtil.DimensionWeighed(CompoundObjects.Box(1, 1, 1).SingleSolid()));
 
     [Fact]
     public void UniformCompound()
     {
         var compound = Compound.Create(((IEnumerable<Solid>)[CompoundObjects.Box(1, 1, 1).SingleSolid(), CompoundObjects.Box(2, 2, 2).SingleSolid()]).Select(shape => ((IShape)shape).AsShape()));
-        Assert.Equal(ShapeKind.Solid, TopoUtil.UnwrappedShapeType(compound));
+        Assert.Equal(Kerf.Measurement.Dimension.Volume, TopoUtil.DimensionWeighed(compound));
     }
 
     [Fact]
     public void MixedCompound()
     {
         var compound = Compound.Create([CompoundObjects.Box(1, 1, 1).SingleSolid(), global::Kerf.Construction.ShapeFactory.Line(new Point3D(5, 0, 0), new Point3D(6, 0, 0)).Value]);
-        Assert.Equal(ShapeKind.Compound, TopoUtil.UnwrappedShapeType(compound));
+        Assert.Equal(Kerf.Measurement.Dimension.Volume, TopoUtil.DimensionWeighed(compound));
     }
 }

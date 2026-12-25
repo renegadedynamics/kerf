@@ -1121,7 +1121,7 @@ internal class WireAnalysis : Transient
                 {
                     _surf.Singularity(i, ref tmpPreci, ref tmpP3d, ref p2d1, ref p2d2, ref par1, ref par2, ref tmpUIsoDeg);
                     double gap2 = p1.DistanceSquaredTo(tmpP3d);
-                    if (gap2 <= precVtx * precVtx)
+                    if (gap2 <= precVtx * precVtx && _surf.IsWithinReach(i, Math.Sqrt(gap2)))
                     {
                         if (gapMin2 > gap2)
                         {

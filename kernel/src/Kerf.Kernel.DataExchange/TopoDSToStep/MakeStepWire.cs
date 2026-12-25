@@ -185,7 +185,7 @@ internal sealed class MakeStepWire : ExportRoot
 
             // check for seam edges
             int nb = extWire2.EdgeCount;
-            if (nb % 2 == 0)
+            if (nb % 2 == 0 && !IsPartOfWrittenSurface(extWire2, aTool.CurrentFace()))
             {
                 int ie;
                 // check if two adjacent edges are the same
@@ -291,6 +291,52 @@ internal sealed class MakeStepWire : ExportRoot
                 return;
             }
         }
+    }
+
+    // Kerf (decision 3743): a vertex loop says that the face is the whole of its surface, and a conic is written without
+    // its range (MakeCurve), so a face turned from an arc between two points of the axis would be read as the whole circle
+    // turned. Whether a turned face, bounded by these edges, is less than that: such a face is written with its seam, there
+    // and back. The face's own range is asked, not the surface's: a face read from a file is on the whole circle already
+    private static bool IsPartOfWrittenSurface(ExtendWireData edges, in Face face)
+    {
+        Surface surface = Tool.Surface(face);
+        while (surface is TrimmedSurface trimmed)
+        {
+            surface = trimmed.BasisSurface;
+        }
+
+        if (surface is not RevolutionSurface { BasisCurve: { } meridian })
+        {
+            return false;
+        }
+
+        Curve3D whole = meridian;
+        while (whole is TrimmedCurve3D trimmed)
+        {
+            whole = trimmed.BasisCurve;
+        }
+
+        // a B-spline or a Bezier curve is written cut to its range
+        if (whole is BSplineCurve3D or BezierCurve3D)
+        {
+            whole = meridian;
+        }
+
+        double written = whole.IsPeriodic ? whole.Period : whole.LastParameter - whole.FirstParameter;
+        double low = double.PositiveInfinity, high = double.NegativeInfinity;
+        for (int i = 1; i <= edges.EdgeCount; i++)
+        {
+            Curve2D? curve = Tool.CurveOnSurface(edges.Edge(i), face, out double first, out double last);
+            if (curve is null)
+            {
+                return false;
+            }
+            double v1 = curve.Value(first).Y, v2 = curve.Value(last).Y;
+            low = Math.Min(low, Math.Min(v1, v2));
+            high = Math.Max(high, Math.Max(v1, v2));
+        }
+
+        return high - low < written * (1.0 - 1e-6);
     }
 
     public void Init(in Wire aWire, ExportTool aTool, FinderProcess fp)

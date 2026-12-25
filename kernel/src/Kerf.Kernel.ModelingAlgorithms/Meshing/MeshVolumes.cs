@@ -42,7 +42,7 @@ internal static class MeshVolumes
     /// mesher's working overlay, or on a meshed copy): each solid by its place among the distinct solids, which is
     /// <paramref name="meshed"/>'s and the input's alike, as the shape meshed is the input or a copy of the same structure.
     /// Only its forward and reversed faces count, as only they count in its volume (OCCT's <c>BRepGProp</c>): an internal or
-    /// external face or shell bounds nothing. A solid is left out where those faces aren't closed (an edge, not degenerate,
+    /// external face or shell bounds nothing, and nor does such an edge. A solid is left out where those faces aren't closed (an edge, not degenerate,
     /// used by them an odd number of times: an open shell has no volume to compare), or where one of them holds no triangle
     /// (the mesher's <see cref="MeshDiagnostics.FacesNotMeshed"/> says that).
     /// </summary>
@@ -86,14 +86,15 @@ internal static class MeshVolumes
         }
 
         // Closed: every edge that isn't degenerate used an even number of times by those faces (twice where it is
-        // manifold; a seam twice by its one face)
+        // manifold; a seam twice by its one face). An edge inside a face, internal or external there, bounds nothing: one alone
+        // counted as an open side, so its solid's mesh was never compared (decision 3736)
         var uses = new Dictionary<Shape, int>(ShapeHasher.Instance);
         foreach (Shape face in bounding)
         {
             for (var edges = new Explorer(face, ShapeKind.Edge); edges.More(); edges.Next())
             {
                 Shape edge = edges.Current();
-                if (!Tool.Degenerated(ShapeCasts.Edge(edge)))
+                if (edge.Orientation is Orientation.Forward or Orientation.Reversed && !Tool.Degenerated(ShapeCasts.Edge(edge)))
                 {
                     uses[edge] = uses.GetValueOrDefault(edge) + 1;
                 }

@@ -152,7 +152,8 @@ public class DrawStepCorpusTests(ITestOutputHelper output) : ICorpusTest
         }
         Assert.Equal(GainedCount, aGained.Count);
         Assert.Equal(OkCount, aRuns.Count(r => r.Status == "OK"));
-        Assert.All(aRuns, r => Assert.True(r.Status == "OK" || r.Status.StartsWith("SKIPPED", StringComparison.Ordinal)
+        Assert.StartsWith("IMPROVEMENT", Assert.Single(aRuns, r => r.Case.Id == Improved).Status, StringComparison.Ordinal);
+        Assert.All(aRuns, r => Assert.True(r.Status == "OK" || r.Case.Id == Improved || r.Status.StartsWith("SKIPPED", StringComparison.Ordinal)
                                            || r.Status.StartsWith("BAD", StringComparison.Ordinal) || KnownFailures.Contains(r.Case.Id),
                                            $"{r.Case.Id}: {r.Status}"));
     }
@@ -163,6 +164,13 @@ public class DrawStepCorpusTests(ITestOutputHelper output) : ICorpusTest
     // since decision 2950 (bugs/step/bug32239, below)
     private const int GainedCount = 318;
     private const int OkCount = 64;
+
+    /// <summary>
+    /// OCCT's bug 27722: a quarter of an ellipse turned about the axis it ends on, written to STEP and read back, is faulty
+    /// in OCCT, which its script expects (a TODO). It is right since decision 3742, so OCCT's log check calls it an
+    /// improvement (BAD until then).
+    /// </summary>
+    internal const string Improved = "bugs/xde/bug27722";
 
     /// <summary>Cases that fail in Draw-lite, each attributed.</summary>
     internal static readonly HashSet<string> KnownFailures = new(StringComparer.Ordinal)

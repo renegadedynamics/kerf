@@ -1,5 +1,6 @@
 using Kerf.Fillets;
 using Kerf.Modeling;
+using Kerf.Offsets;
 using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests.Topology;
@@ -77,5 +78,66 @@ public class OffsetFacesTests
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Equal(2, made.Value.Solids().Count);
         Assert.Equal(40 * 30 * 22 + 1000, made.Value.Volume, 1e-6);
+    }
+
+    // Issue 192 (kernel decision 3737): a slot's floor, 3 above the plate's bottom, moved down 4 gave a valid solid of 8520, where a
+    // hole through the plate leaves 8640
+    [Fact]
+    public void A_slots_floor_moved_through_the_bottom_is_refused_with_how_far_it_can_go()
+    {
+        Part plate = new Box(60, 20, 8, align: Align.Minimum) - new Box(20, 6, 20, align: Align.Minimum).Located(Placement.At(new Point3D(20, 7, 3)));
+        Face floor = plate.Faces().Single(f => Math.Abs(f.Center().Z - 3) < 1e-9);
+        Result<Part> made = OffsetFaces(plate, [floor], -4);
+        Assert.True(made.IsFailure);
+        Assert.Equal(OffsetDiagnostics.FacesMeet, made.Error!.Code);
+        Assert.Equal(3, Assert.Single(made.Error.Values, v => v.Name == DiagnosticValue.Limit).Value, 1e-9);
+        Assert.Equal(9600 - 120 * 7.997, OffsetFaces(plate, [floor], -2.997).Value.Volume, 1e-6);
+    }
+
+    // Issue 183 (kernel decision 3738): a block whose top is a + p h by b - q h at a height h above it. Its area grows and then
+    // shrinks, or the other way about, so that the volume swept isn't between the areas before and after; expected by integrating
+    // (a + p h)(b - q h) by hand
+    [Theory]
+    [InlineData(10, 2, 14, 2, 2)]
+    [InlineData(8, 3, 20, 3, 4)]
+    [InlineData(14, 2, 10, 2, -2)]
+    [InlineData(12, 1, 15, 1.5, 3)]
+    [InlineData(9, 0.5, 9.5, 0.5, 1)]
+    public void A_wedged_blocks_top_moves_though_its_area_passes_a_peak(double a, double p, double b, double q, double distance)
+    {
+        Point3D[] At(double h) => [new(0, 0, h), new(a + p * h, 0, h), new(0, b - q * h, h), new(a + p * h, b - q * h, h)];
+        double bottom = Math.Min(distance, 0) - 1;
+        Part block = new ConvexPolyhedron([.. At(bottom), .. At(0)]);
+        Face top = block.Faces().Single(f => Math.Abs(f.Center().Z) < 1e-9);
+        Result<Part> made = OffsetFaces(block, [top], distance);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        double Below(double h) => a * b * h + (p * b - a * q) * h * h / 2 - p * q * h * h * h / 3;
+        Assert.Equal(Below(distance) - Below(bottom), made.Value.Volume, 1e-6);
+    }
+
+    // Issue 199: the end of a prism with a smooth closed spline for its outline. The check measured the end's area by a fixed number
+    // of points, up to 1.3e-4 out for 10 to 15 points, and refused the right solid. Expected from a polygon of 8000 corners, 1e-7 out
+    [Theory]
+    [InlineData(9)]
+    [InlineData(10)]
+    [InlineData(12)]
+    [InlineData(15)]
+    public void A_splined_prisms_end_moves(int count)
+    {
+        Edge outline = new Spline(Enumerable.Range(0, count).Select(i =>
+        {
+            double a = 2 * Math.PI * i / count, r = 20 + 3 * Math.Cos(2 * a) + 2 * Math.Cos(3 * a + 1);
+            return new Point3D(r * Math.Cos(a), r * Math.Sin(a), 0);
+        }), true).Edges()[0];
+        Part prism = Extrude(FillOutline([outline]).Value, 10).Value;
+        const int corners = 8000;
+        Point3D[] polygon = [.. Enumerable.Range(0, corners).Select(i => outline.PositionAt((double)i / corners))];
+        double area = Math.Abs(Enumerable.Range(0, corners).Sum(i => polygon[i].X * polygon[(i + 1) % corners].Y - polygon[i].Y * polygon[(i + 1) % corners].X) / 2);
+        foreach (double distance in new[] { 2.0, -3 })
+        {
+            Result<Part> made = OffsetFaces(prism, [prism.Faces().MaxBy(f => f.Center().Z)!], distance);
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            Assert.Equal(area * (10 + distance), made.Value.Volume, 1e-6 * area * 10);
+        }
     }
 }

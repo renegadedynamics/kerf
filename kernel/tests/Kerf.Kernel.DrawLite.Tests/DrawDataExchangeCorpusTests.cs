@@ -160,11 +160,13 @@ public partial class DrawDataExchangeCorpusTests(ITestOutputHelper output) : ICo
         }
 
         // 42 cases made runnable (de_wrapper's BRep, STEP, STL and glTF grids and the bugs cases removing their files
-        // with exec): OK 22, BAD 1 (OCCT's TODO), SKIPPED 18 (data not public), FAILED 1, attributed
+        // with exec): OK 22, IMPROVEMENT 1 (OCCT's TODO, right since
+        // decision 3742; BAD until then), SKIPPED 18 (data not public), FAILED 1, attributed
         Assert.Equal(42, aGained.Count);
         Assert.Equal(22, aRuns.Count(r => r.Status == "OK"));
         Assert.Equal(18, aRuns.Count(r => r.Status.StartsWith("SKIPPED", StringComparison.Ordinal)));
-        Assert.All(aRuns, r => Assert.True(r.Passed || r.Status.StartsWith("SKIPPED", StringComparison.Ordinal) || KnownFailures.ContainsKey(r.Case.Id),
+        Assert.StartsWith("IMPROVEMENT", Assert.Single(aRuns, r => r.Case.Id == DrawStepCorpusTests.Improved).Status, StringComparison.Ordinal);
+        Assert.All(aRuns, r => Assert.True(r.Passed || r.Case.Id == DrawStepCorpusTests.Improved || r.Status.StartsWith("SKIPPED", StringComparison.Ordinal) || KnownFailures.ContainsKey(r.Case.Id),
                                            $"{r.Case.Id}: {r.Status}"));
     }
 

@@ -891,7 +891,7 @@ internal static class OffsetReach
     }
 
     // A face in words, by its surface, or an edge
-    private static string Describe(Shape shape)
+    internal static string Describe(Shape shape)
     {
         if (shape.Type != ShapeKind.Face)
         {

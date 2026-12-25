@@ -22,7 +22,8 @@ namespace Kerf.Engine.Healing.Analysis;
 /// <remarks>
 /// <para>
 /// Singularities: each stores the precision with which the corresponding iso-line is considered degenerated. Their
-/// number, for a given precision, is never more than 4.
+/// number, for a given precision, is never more than 4, but on a surface of revolution, which has one more wherever its
+/// meridian meets the axis inside its range (Kerf, decision 3742).
 /// </para>
 /// <para>
 /// Closure: checked with a given precision (Precision::Confusion() by default). A surface Geom_Surface says is closed
@@ -51,6 +52,10 @@ internal class SurfaceAnalysis : Transient
     protected double[]              _firstPar = new double[4];
     protected double[]              _lastPar  = new double[4];
     protected bool[]                _uIsoDeg  = new bool[4];
+    // Kerf (decision 3742): how far from it a point may be and count as at it, whatever the precision asked for: a pole
+    // inside the meridian's range is a feature of the surface that a boundary may pass close by, and a tolerance wider
+    // than that says nothing of the pole. Unlimited for OCCT's own
+    private double[] _reach = [double.PositiveInfinity, double.PositiveInfinity, double.PositiveInfinity, double.PositiveInfinity];
     protected bool                  _isos;
     protected double                _uf;
     protected double                _ul;
@@ -163,10 +168,12 @@ internal class SurfaceAnalysis : Transient
         Init(other.Surface());
         _adSur = other.TrueAdaptor3d();
         _nbDeg = other._nbDeg; // rln S4135 direct transmission (to avoid computation in <other>)
+        ReserveSingularities(_nbDeg);
         for (int i = 0; i < _nbDeg; i++)
         {
             other.Singularity(i + 1, ref _preci[i], ref _p3d[i], ref _firstP2d[i], ref _lastP2d[i],
                               ref _firstPar[i], ref _lastPar[i], ref _uIsoDeg[i]);
+            _reach[i] = other._reach[i];
         }
     }
 
@@ -240,6 +247,7 @@ internal class SurfaceAnalysis : Transient
         Bounds(out double su1, out double su2, out double sv1, out double sv2); // modified by rln on 12/11/97 mySurf-> is deleted
 
         _nbDeg = 0; //: r3
+        Array.Fill(_reach, double.PositiveInfinity);
 
         if (_surf is ConicalSurface conicS)
         {
@@ -298,6 +306,8 @@ internal class SurfaceAnalysis : Transient
                  || global::Kerf.Engine.Foundation.Precision.IsInfinite(sv1) || global::Kerf.Engine.Foundation.Precision.IsInfinite(sv2))
                 && !HasValuesAtBounds(su1, su2, sv1, sv2))
             {
+                AddPolesInsideMeridian(su1, su2, sv1, sv2);
+                SortSingularities();
                 return;
             }
 
@@ -337,9 +347,121 @@ internal class SurfaceAnalysis : Transient
             _preci[3] = Max(corner2.DistanceTo(corner4), Max(_p3d[3].DistanceTo(corner2), _p3d[3].DistanceTo(corner4)));
 
             _nbDeg = 4;
+            AddPolesInsideMeridian(su1, su2, sv1, sv2);
         }
 
         SortSingularities();
+    }
+
+    private void ReserveSingularities(int count)
+    {
+        if (count > _preci.Length)
+        {
+            Array.Resize(ref _preci, count);
+            Array.Resize(ref _p3d, count);
+            Array.Resize(ref _firstP2d, count);
+            Array.Resize(ref _lastP2d, count);
+            Array.Resize(ref _firstPar, count);
+            Array.Resize(ref _lastPar, count);
+            Array.Resize(ref _uIsoDeg, count);
+            Array.Resize(ref _reach, count);
+        }
+    }
+
+    // Kerf (decision 3742): past a pole the meridian goes on at the other side of the axis, and a point near the pole has a
+    // foot on each side, half a turn apart, of which the search may find the farther. Searches again from the found foot's
+    // mirror image across each pole, and takes what is nearer. Only for a point by the pole: no further from it than a
+    // tenth of the meridian's size, and its distance from the pole of the size of its distance from the foot found (_gap). Elsewhere the
+    // foot is the right one but for rounding, and a whole conic turned passes every point twice, half a turn apart, so
+    // rounding would choose between the two
+    private void AcrossPoles(in Point3D point, double preci, ref double u, ref double v)
+    {
+        if (_gap <= preci || _surf is not RevolutionSurface || NativeHealingAtPoles.IsNative)
+        {
+            return;
+        }
+
+        if (_nbDeg < 0)
+        {
+            ComputeSingularities();
+        }
+
+        Bounds(out double first, out double last, out _, out _);
+        if (last - first < 2.0 * Math.PI - global::Kerf.Engine.Foundation.Precision.PConfusion())
+        {
+            return;
+        }
+
+        double foundU = u, foundV = v;
+        for (int i = 0; i < _nbDeg && _preci[i] <= preci; i++)
+        {
+            // a reach is a ten-thousandth of the meridian's size
+            double apart = point.DistanceTo(_p3d[i]);
+            if (_uIsoDeg[i] || _gap < 1e-3 * apart || apart > 1e3 * _reach[i])
+            {
+                continue;
+            }
+
+            var mirror = new Point2D(foundU + (foundU - first > Math.PI ? -Math.PI : Math.PI), 2.0 * _firstP2d[i].Y - foundV);
+            var foot = new Point2D();
+            if (SurfaceNewton(mirror, point, preci, ref foot) != 0 && point.DistanceTo(Value(foot)) is var gap && gap < _gap - global::Kerf.Engine.Foundation.Precision.Confusion())
+            {
+                (u, v, _gap) = (foot.X, foot.Y, gap);
+            }
+        }
+    }
+
+    // Kerf (decision 3742): a surface of revolution has a pole wherever its meridian meets the axis, and OCCT asks only
+    // the ends of the meridian's range. A meridian written to a file loses its range: an arc that ended on the axis is
+    // read as the whole circle, which goes on through it. OCCT does look inside the range of a torus that crosses
+    // itself, which is the same surface with its circle's centre in the plane of its X axis; these are listed as those are
+    private void AddPolesInsideMeridian(double su1, double su2, double sv1, double sv2)
+    {
+        if (NativeHealingAtPoles.IsNative)
+        {
+            return;
+        }
+
+        Surface surface = _surf!;
+        while (surface is TrimmedSurface trimmed)
+        {
+            surface = trimmed.BasisSurface;
+        }
+
+        if (surface is not RevolutionSurface revolution)
+        {
+            return;
+        }
+
+        // a hyperbola has no value at its infinite bounds: no singularity there, and one that would sort before the others
+        for (int i = 0; i < _nbDeg; i++)
+        {
+            if (double.IsNaN(_preci[i]))
+            {
+                _preci[i] = double.PositiveInfinity;
+            }
+        }
+
+        double atBound = global::Kerf.Engine.Foundation.Precision.PConfusion();
+        foreach (double v in RevolutionPoles.Find(revolution, sv1, sv2, out double reach))
+        {
+            // the ends are listed already
+            if (v - sv1 <= atBound || sv2 - v <= atBound)
+            {
+                continue;
+            }
+
+            int i = _nbDeg++;
+            ReserveSingularities(_nbDeg);
+            _p3d[i] = _adSur!.Value(0.5 * (su1 + su2), v);
+            _preci[i] = Max(_adSur.Value(su1, v).DistanceTo(_p3d[i]), _adSur.Value(su2, v).DistanceTo(_p3d[i]));
+            _firstP2d[i] = new Point2D(su1, v);
+            _lastP2d[i] = new Point2D(su2, v);
+            _firstPar[i] = su1;
+            _lastPar[i] = su2;
+            _uIsoDeg[i] = false;
+            _reach[i] = reach;
+        }
     }
 
     /// <summary>
@@ -405,6 +527,12 @@ internal class SurfaceAnalysis : Transient
     }
 
     /// <summary>
+    /// Whether a point at <paramref name="distance"/> from the singularity of rank <paramref name="num"/> can be at it
+    /// (Kerf, decision 3742): always, but for a pole inside a turned surface's meridian, near which it must be.
+    /// </summary>
+    internal bool IsWithinReach(int num, double distance) => distance <= _reach[num - 1];
+
+    /// <summary>
     /// Returns true if a surface boundary is degenerated with <paramref name="preci"/> and the point is within
     /// <paramref name="preci"/> of its singular point.
     /// </summary>
@@ -419,7 +547,7 @@ internal class SurfaceAnalysis : Transient
         {
             _gap = _p3d[i].DistanceTo(p3d);
             // rln S4135
-            if (_gap <= preci)
+            if (_gap <= preci && _gap <= _reach[i])
             {
                 return true;
             }
@@ -448,7 +576,7 @@ internal class SurfaceAnalysis : Transient
         {
             _gap = _p3d[i].DistanceTo(p3d);
             // rln S4135
-            if (_gap <= preci)
+            if (_gap <= preci && _gap <= _reach[i])
             {
                 if (gapMin > _gap)
                 {
@@ -498,7 +626,7 @@ internal class SurfaceAnalysis : Transient
             }
 
             // rln S4135
-            if (gap2 <= preci * preci && gapMin > gap2)
+            if (gap2 <= preci * preci && gapMin > gap2 && gap2 <= _reach[i] * _reach[i])
             {
                 gapMin = gap2;
                 indMin = i;
@@ -550,7 +678,7 @@ internal class SurfaceAnalysis : Transient
                 gap2 = Min(gap2, _p3d[i].DistanceSquaredTo(Value(pnt2d[j])));
             }
 
-            if (gap2 <= prec2 && gapMin > gap2)
+            if (gap2 <= prec2 && gapMin > gap2 && gap2 <= _reach[i] * _reach[i])
             {
                 gapMin = gap2;
                 indMin = i;
@@ -563,6 +691,7 @@ internal class SurfaceAnalysis : Transient
         }
 
         _gap = Math.Sqrt(gapMin);
+        prec2 = Min(prec2, _reach[indMin] * _reach[indMin]);
         Point2D pk = new Point2D();
 
         int k;
@@ -1294,10 +1423,12 @@ internal class SurfaceAnalysis : Transient
                     { //: q1: check with maxpreci
                         double u = sol.X, v = sol.Y;
                         _gap = UVFromIso(p3D, preci, ref u, ref v);
-                        if (gap >= _gap)
+                        if (gap < _gap)
                         {
-                            return new Point2D(u, v);
+                            (u, v, _gap) = (sol.X, sol.Y, gap);
                         }
+                        AcrossPoles(p3D, preci, ref u, ref v);
+                        return new Point2D(u, v);
                     }
 
                     _gap = gap;
@@ -1569,6 +1700,23 @@ internal class SurfaceAnalysis : Transient
             if (_gap <= 0)
             {
                 _gap = p3D.DistanceTo(surfAdapt.Value(s, t));
+            }
+
+            // Kerf (decision 3742): a pole of a surface of revolution whose meridian has no ends (a parabola's, a
+            // hyperbola's) isn't found by the search above, which samples a range of 2000 about it; the poles are known
+            if (_gap > preci && _surf is RevolutionSurface && !NativeHealingAtPoles.IsNative)
+            {
+                double found = _gap, from = 0.0, to = 0.0;
+                Point2D first = new(), last = new();
+                if (DegeneratedValues(p3D, preci, ref first, ref last, ref from, ref to) && first.Y == last.Y)
+                {
+                    t = first.Y;
+                }
+                else
+                {
+                    _gap = found;
+                    AcrossPoles(p3D, preci, ref s, ref t);
+                }
             }
         }
         else
@@ -1943,6 +2091,7 @@ internal class SurfaceAnalysis : Transient
                 bool tmpUIsoDeg = _uIsoDeg[minIndex];
                 _uIsoDeg[minIndex] = _uIsoDeg[i];
                 _uIsoDeg[i]        = tmpUIsoDeg;
+                (_reach[minIndex], _reach[i]) = (_reach[i], _reach[minIndex]);
             }
         }
     }

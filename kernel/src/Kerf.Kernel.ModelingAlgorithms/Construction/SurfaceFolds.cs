@@ -924,6 +924,17 @@ internal static class SurfaceFolds
     private const int FewestSamples = 17;
     private const int MostSpread = 97;
 
+    // Kerf (decision 3748, placeholder): the most two neighbouring samples wind apart, in radians (60°: a cell of the
+    // crossing test is `Stride` of them wide, so it holds 120° at most, and with its neighbours a turn at most), and the
+    // most each piece winds where an interval that winds further is split (22.5°: with pieces of 60° a ridge of 12 turns
+    // took four times as long, each cell lying near many others); the most samples that may give (96 turns); how far an
+    // interval may wind before it is halved to measure it, and the most intervals of a cell
+    private const double Bend = Math.PI / 3;
+    private const double Piece = Math.PI / 8;
+    private const int MostBent = 1537;
+    private const double PilotBend = 0.5;
+    private const int MostHalved = 256;
+
     // Kerf (decision 3610): the parameters the crossing test samples along one direction of a B-spline's or a
     // Bézier's face, by its shape, not by its knots: one more than the number of times its normal turns by 15° along the
     // isolines across it (17 to 97), or as many as the knots' rule gives where that is more (a loft through many sections),
@@ -1021,7 +1032,95 @@ internal static class SurfaceFolds
             parameters[i] = pilot[at] + t * (pilot[at + 1] - pilot[at]);
         }
 
-        return parameters;
+        return Wound(surface, alongU, parameters, olo, ohi);
+    }
+
+    // Kerf (decision 3748, placeholder): the samples, with more put into each cell along which the isolines' own direction
+    // turns by more than `Bend`, `Piece` apart at most by that turning; the others stay as they are. The level side of a thread's
+    // ridge winds round the axis with its normal nearly still, so six turns had 17 samples, a cell and its neighbours held
+    // two turns and more, and the ridge's other side, above one turn and below the next, was taken to pass through it. A
+    // corner of the isolines (still a jump in the smallest interval) isn't winding
+    private static double[] Wound(Surface surface, bool alongU, double[] parameters, double olo, double ohi)
+    {
+        var cells = new double[parameters.Length - 1][];
+        double all = 0;
+        for (int i = 0; i < cells.Length; i++)
+        {
+            Cancellation.ThrowIfRequested();
+            cells[i] = Winding(surface, alongU, parameters[i], parameters[i + 1], olo, ohi);
+            all += cells[i].Sum();
+        }
+
+        double step = Math.Max(Piece, all / MostBent);
+        var result = new List<double> { parameters[0] };
+        for (int i = 0; i < cells.Length; i++)
+        {
+            double[] winding = cells[i];
+            double total = winding.Sum(), lo = parameters[i], width = parameters[i + 1] - lo;
+            int pieces = total > Bend ? (int)Math.Ceiling(total / step) : 1, at = 0;
+            double before = 0;
+            for (int k = 1; k < pieces; k++)
+            {
+                double target = total * k / pieces;
+                while (at < winding.Length - 1 && before + winding[at] < target)
+                {
+                    before += winding[at++];
+                }
+
+                double t = winding[at] > 0 ? Math.Clamp((target - before) / winding[at], 0, 1) : 0;
+                double next = lo + width * (at + t) / winding.Length;
+                if (next > result[^1] && next < parameters[i + 1])
+                {
+                    result.Add(next);
+                }
+            }
+
+            result.Add(parameters[i + 1]);
+        }
+
+        return [.. result];
+    }
+
+    // How far the isolines' direction turns, at most, in each of a cell's intervals, halved until each turns little and its
+    // chord is near its length (whole turns in an interval would leave the direction as it was)
+    private static double[] Winding(Surface surface, bool alongU, double lo, double hi, double olo, double ohi)
+    {
+        for (int n = 4; ; n *= 2)
+        {
+            var turns = new double[n];
+            bool coarse = false;
+            for (int l = 0; l < Isolines; l++)
+            {
+                double across = olo + (ohi - olo) * (Inset + (1 - 2 * Inset) * l / (Isolines - 1));
+                Point3D last = default;
+                Vector3D before = default;
+                for (int k = 0; k <= n; k++)
+                {
+                    double along = lo + (hi - lo) * k / n;
+                    surface.D1(alongU ? along : across, alongU ? across : along, out Point3D point, out Vector3D du, out Vector3D dv);
+                    Vector3D way = alongU ? du : dv;
+                    if (k > 0 && way.Magnitude > 0 && before.Magnitude > 0)
+                    {
+                        double angle = Math.Atan2(before.Cross(way).Magnitude, before.Dot(way));
+                        double run = 0.5 * (before.Magnitude + way.Magnitude) * (hi - lo) / n;
+                        if (angle > PilotBend && n >= MostHalved)
+                        {
+                            angle = 0;
+                        }
+
+                        turns[k - 1] = Math.Max(turns[k - 1], angle);
+                        coarse |= angle > PilotBend || last.DistanceTo(point) < 0.9 * run;
+                    }
+
+                    (last, before) = (point, way);
+                }
+            }
+
+            if (!coarse || n >= MostHalved)
+            {
+                return turns;
+            }
+        }
     }
 
     // A face's surface sampled on a grid of parameters: points (unplaced) and unit normals, where defined
@@ -1840,7 +1939,7 @@ internal static class SurfaceFolds
     }
 
     // Whether the two cells' surfaces cross near the point: points projected onto each in turn, over the cells and their
-    // neighbours, until they meet (within a millionth of the cells' size) or stop closing. Meeting inside both faces, off the
+    // neighbours, until they meet (within a millionth of the cells' size, and 1e-7) or stop closing. Meeting inside both faces, off the
     // edges they share (`shared`, or null), they cross. Kerf (decision 3688): anywhere else the projections
     // stop (apart, closing too slowly, on a face's bounds, or on a shared edge within its tolerance) is no answer, as two
     // walls a depth apart and two surfaces overlapping by that depth look alike from their nearest points: the projections
@@ -1855,7 +1954,10 @@ internal static class SurfaceFolds
         }
 
         double size = Math.Max(s.A.DistanceTo(s.B) + s.B.DistanceTo(s.C), t.A.DistanceTo(t.B) + t.B.DistanceTo(t.C));
-        double meetWithin = Math.Max(1e-9, 1e-6 * size);
+        // Kerf (decision 3748, placeholder): and never by more than the kernel's own tolerance, or the shape's policy where
+        // that is more: two turns of a thread 1.4e-5 apart all along were taken for meeting, within a hundred-thousandth of
+        // their cells' size
+        double meetWithin = Math.Max(1e-9, Math.Min(1e-6 * size, Math.Max(policy, global::Kerf.Engine.Foundation.Precision.Confusion())));
         // What the sides are told apart by (the owner's ruling, review 3): the tolerance policy's value for the shape, and the
         // faces' and their shared edges' tolerances
         double tolerance = Math.Max(policy, Math.Max(a.Tolerance, b.Tolerance));
@@ -1866,7 +1968,7 @@ internal static class SurfaceFolds
 
         Point3D x = at;
         double previous = double.PositiveInfinity, step = double.PositiveInfinity;
-        for (int k = 0; k < 500; k++)
+        for (int k = 0; ; k++)
         {
             Cancellation.ThrowIfRequested();
             if (Nearest(a, s, x) is not { } pa || Nearest(b, t, x) is not { } pb)
@@ -1875,9 +1977,14 @@ internal static class SurfaceFolds
             }
 
             double gap = pa.Point.DistanceTo(pb.Point);
-            bool closing = gap < previous;
+            // Kerf (decision 3748, placeholder): by more than rounding, and a millionth of the gap: between two flanks side by
+            // side the gap stays, and its last digits, taken for a rate of closing, said that it closes to nothing
             double closed = previous - gap;
-            bool slow = closing && closed < 1e-3 * gap && double.IsFinite(step);
+            double rounding = 64 * 2.220446049250313e-16 * Math.Max(Math.Abs(x.X), Math.Max(Math.Abs(x.Y), Math.Abs(x.Z)));
+            bool closing = closed > Math.Max(rounding, 1e-6 * gap);
+            // Kerf (decision 3748, placeholder): the last step is judged as a slow one is: between two coils a hair apart the
+            // point creeps along the gap for more steps than that, and running out of them was taken for a crossing
+            bool slow = closing && (closed < 1e-3 * gap || k >= MostSteps) && double.IsFinite(step);
             if (gap <= meetWithin || !closing || slow)
             {
                 bool met = gap <= meetWithin;
@@ -1898,9 +2005,10 @@ internal static class SurfaceFolds
             (previous, step) = (gap, closed);
             x = new Point3D(0.5 * (pa.Point.X + pb.Point.X), 0.5 * (pa.Point.Y + pb.Point.Y), 0.5 * (pa.Point.Z + pb.Point.Z));
         }
-
-        return true;
     }
+
+    // The most steps OnBoth takes
+    private const int MostSteps = 500;
 
     // Directions about the start in which Straddles walks, and how much further each step goes
     private const int Directions = 16;

@@ -2472,7 +2472,8 @@ internal class ComposeShellFixer : RootFixer
                 }
 
                 // check whether current segment is on the same patch with previous
-                bool sp = IsSamePatch(seg, _grid!.UPatchCount, _grid.VPatchCount, ref iumin, ref iumax, ref ivmin, ref ivmax);
+                // Kerf (decision 3742): the surface is one patch there, and its number counts turns, so it says nothing
+                bool sp = FollowsPoleEdges || IsSamePatch(seg, _grid!.UPatchCount, _grid.VPatchCount, ref iumin, ref iumax, ref ivmin, ref ivmax);
 
                 // not same patch has lowest priority
                 if (!sp && (canBeClosed || (index != 0 && samepatch)))
@@ -2651,7 +2652,8 @@ internal class ComposeShellFixer : RootFixer
             }
 
             // update last edge and vertex (only for not short segments)
-            bool doupdate = (index != 0 && (shorts[index] <= 0 || endV.IsDefault));
+            bool doupdate = (index != 0 && (shorts[index] <= 0 || endV.IsDefault
+                                            || (FollowsPoleEdges && Tool.Degenerated(sbwd.Edge(sbwd.EdgeCount)))));
             if (doupdate)
             {
                 lastEdge = sbwd.Edge(sbwd.EdgeCount);
@@ -3409,4 +3411,12 @@ internal class ComposeShellFixer : RootFixer
     /// period: less reliable, but deals with wires closed in 3d and open in 2d (a missing seam). Default false.
     /// </summary>
     public ref bool ClosedMode() => ref _closedMode;
+
+    /// <summary>
+    /// Kerf (decision 3742): whether a wire that goes along part of a pole goes on from where that part ends. OCCT takes an
+    /// edge at a pole for a point, which holds where it goes all round the pole; where the wire leaves the pole for a hole
+    /// that touches it, the way on is then sought at the wrong place. Set where such holes' loops were opened, the surface
+    /// being one patch.
+    /// </summary>
+    internal bool FollowsPoleEdges { get; set; }
 }

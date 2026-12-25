@@ -990,6 +990,8 @@ internal static partial class GeomLib
 
         maxDeviation = 0.0e0;
         averageDeviation = 0.0e0;
+        // Kerf (decision 3747): sixteen times the segments for an offset surface's isoline, where maxSegment miss the tolerance
+        int room = 0;
         SurfaceAdaptor? geom_adaptor_surface_ptr = curve.GetSurface() as SurfaceAdaptor;
         CurveAdaptor2D? geom_adaptor_curve_ptr = curve.GetCurve() as CurveAdaptor2D;
 
@@ -1037,6 +1039,10 @@ internal static partial class GeomLib
                 {
                     return;
                 }
+                if ((rt?.BasisSurface ?? geom_surface.Surface()) is OffsetSurface)
+                {
+                    room = 16 * maxSegment;
+                }
             }
         }
 
@@ -1075,7 +1081,8 @@ internal static partial class GeomLib
                                                        maxSegment,
                                                        ev,
                                                        //					      CurveOnSurfaceEvaluator,
-                                                       preferentiel);
+                                                       preferentiel,
+                                                       room);
 
         if (approximator.HasResult)
         {
