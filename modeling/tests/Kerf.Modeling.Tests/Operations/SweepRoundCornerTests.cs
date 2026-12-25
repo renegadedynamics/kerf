@@ -401,6 +401,23 @@ public class SweepRoundCornerTests
         Assert.Equal(3, made.Value.Shape.Faces().Count);
     }
 
+    // A disc of radius 4 round a corner of about 150°, whose legs the kernel cuts along 0.09 of the disc's 25: refused, with what
+    // was made kept to look at, and said by a warning where the result isn't checked
+    [Fact]
+    public void A_corner_that_was_not_cut_is_said_and_what_was_made_is_kept()
+    {
+        Wire path = ShapeFactory.Polygon([P(0, 0), P(20, 0), P(2, 6, 3)], closed: false).Value;
+        Wire disc = Wire.FromEdges([Edge.Circle(new Circle3D(new Frame3D(P(0, 0), new Direction3D(1, 0, 0)), 4)).Value]).Value;
+        var swept = Kerf.Construction.Sweeps.Sweep(disc, path);
+        Assert.Contains("couldn't be cut where they meet", swept.Error!.Message);
+        Assert.Equal(Kerf.Construction.ConstructionDiagnostics.SweepFailed, swept.Error.Code);
+        Assert.True(swept.TryGetInvalid(out var made));
+        Assert.NotEmpty(made.Shape.Faces());
+        var given = Kerf.Construction.Sweeps.Sweep(disc, path, new Kerf.Construction.SweepOptions { CheckResult = false });
+        Assert.True(given.IsSuccess, given.Error?.Message);
+        Assert.Contains(given.Diagnostics, d => d.Severity == Severity.Warning && d.Message.Contains("couldn't be cut where they meet"));
+    }
+
     // Two legs that turn too little to be cut where they meet: the check that followed ran on, taking all the memory there is
     [Theory(Timeout = 60000)]
     [InlineData(true)]

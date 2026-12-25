@@ -813,7 +813,7 @@ internal sealed class Sweep
     // Fonction : Filling
     // Objet : Construct the faces of filling
     //=======================================================================
-    private static bool Filling(in Shape ef,
+    private bool Filling(in Shape ef,
                                 in Shape F1,
                                 in Shape el,
                                 in Shape F2,
@@ -938,8 +938,8 @@ internal sealed class Sweep
             double reach = Sqrt(v1.MagnitudeSquared);
             if (reach > TrimShellCorner.EndReach && reach * angle > TrimShellCorner.Fuzzy)
             {
-                throw new global::Kerf.Engine.Foundation.ConstructionErrorException(FormattableString.Invariant(
-                    $"BRepFill_Sweep: at the corner near {Axe.Origin} the legs' sides weren't cut where they meet on the inside of the turn, so the corner can't be rounded; make the path smooth there, or change the turn a little"));
+                InsideFilled ??= FormattableString.Invariant(
+                    $"At the corner near {Axe.Origin} the legs' sides weren't cut where they meet on the inside of the turn, so the corner can't be rounded; make the path smooth there, or change the turn a little.");
             }
             toReverseResult = true;
         }
@@ -1216,6 +1216,16 @@ internal sealed class Sweep
     /// <see cref="PipeShell.StatesAsOcct"/>; no library state outside the call.
     /// </summary>
     internal bool StatesAsOcct { get; set; }
+
+    /// <summary>
+    /// Kerf (decision 84607): a corner whose legs were cut along a sliver only, in words; null for none. The sweep is built all
+    /// the same, for its caller to refuse and to keep to look at, but isn't to be searched for where it crosses itself.
+    /// </summary>
+    internal string? CutLost { get; private set; }
+
+    /// <summary>Kerf (decision 84609): a corner filled on the inside of its turn, in words; null for none. The sweep is wrong
+    /// there, even where every check passes.</summary>
+    internal string? InsideFilled { get; private set; }
 
     // Kerf (decision 84604): puts the second leg's pieces of a section edge in the order of the first's, each beside the
     // one it is when turned round the corner. OCCT paired them as each face's wire listed them, and a wire runs the other
@@ -3681,7 +3691,7 @@ internal sealed class Sweep
     // Kerf (decision 84607): the line the two legs' faces are cut along runs across the face, so it is about as long as the
     // section's edge, the part of that edge kept with it. Between fitted legs that turn little the intersection may find
     // a sliver at a vertex and lose the rest (5e-6 for a circle's 0.63, two arcs of radius 40 turning by 1 degree): the legs
-    // stayed whole, each extended through the other, and the search for where they cross ran on without end. Refused here
+    // stayed whole, each extended through the other, and the search for where they cross ran on without end. Refused for it (Sweeps)
     private void CutRunsAcross(int section, int before, int after, in Shape cut, NCollection_HArray2<Shape> bounds, TrimShellCorner trim, in Point3D corner)
     {
         const double Sliver = 0.01; // A right cut is never near this short; the slivers found are some 1e-5 of the edge
@@ -3705,8 +3715,8 @@ internal sealed class Sweep
         }
         if (left < Sliver * whole)
         {
-            throw new global::Kerf.Engine.Foundation.ConstructionErrorException(FormattableString.Invariant(
-                $"BRepFill_Sweep: at the corner near {corner} the two legs' sides couldn't be cut where they meet: only {left:G3} of the cut was found, for a section's edge {whole:G3} long, as where curved legs turn too little to meet clearly. Make the path smooth there, or turn it further"));
+            CutLost ??= FormattableString.Invariant(
+                $"At the corner near {corner} the two legs' sides couldn't be cut where they meet: only {left:G3} of the cut was found, for a section's edge {whole:G3} long, as where curved legs turn too little to meet clearly. Make the path smooth there, or change the turn.");
         }
 
         static double Length(in Shape shape)

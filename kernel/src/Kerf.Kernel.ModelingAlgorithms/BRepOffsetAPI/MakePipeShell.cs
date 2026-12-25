@@ -77,6 +77,12 @@ internal class MakePipeShell : MakeSweep
         set => _pipe.StatesAsOcct = value;
     }
 
+    /// <summary>Kerf (decision 84607): a corner whose legs were cut along a sliver only, in words; null for none.</summary>
+    internal string? CutLost => _pipe.CutLost;
+
+    /// <summary>Kerf (decision 84609): a corner filled on the inside of its turn, in words; null for none.</summary>
+    internal string? InsideFilled => _pipe.InsideFilled;
+
     internal void SetMode(TrihedronLaw law)
     {
         _pipe.Set(law);

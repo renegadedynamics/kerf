@@ -209,6 +209,12 @@ internal sealed class PipeShell : Transient
     /// <summary>For tests only: the sweep leaves its faces' tolerances as OCCT states them (<see cref="Sweep.StatesAsOcct"/>).</summary>
     internal bool StatesAsOcct { get; set; }
 
+    /// <summary>Kerf (decision 84607): what <see cref="Sweep.CutLost"/> says of the sweep built.</summary>
+    internal string? CutLost => _swept?.CutLost;
+
+    /// <summary>Kerf (decision 84609): what <see cref="Sweep.InsideFilled"/> says of the sweep built.</summary>
+    internal string? InsideFilled => _swept?.InsideFilled;
+
     // Kerf (decision 3398): the volume the solid's shell bounds, signed; null where it isn't finite and non-zero
     private static double? SignedVolume(Solid solid)
     {

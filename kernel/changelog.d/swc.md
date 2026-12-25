@@ -13,6 +13,7 @@
 - **Fixed: a corner was refused in one place and not in another where the section ends on the corner's axis** (decision
   84608): gutters and half discs with their flat side there, circles with their seam there ("input vector has zero norm",
   ":U1==U2", "Not closed", "Unorientable shape").
-- **Refused instead of filled wrongly:** a rounded corner whose legs weren't cut on the inside of the turn (decision 84609).
+- **Refused instead of filled wrongly:** a rounded corner whose legs weren't cut on the inside of the turn (decision 84609), as `construction.sweep-failed`;
+  what was made is kept to look at (`TryGetInvalid`). With `CheckResult = false` it is given with a warning.
 - **Fixed: a mitered corner between two curved legs that turn very little could run on, taking all the memory there is**
   (decision 84607). It is refused at the corner now, saying how little of the cut was found.
