@@ -154,7 +154,7 @@ public enum NetworkFit
 {
     /// <summary>Exactly through the curves given: the kernel's Gordon surface, at twice their degree where that takes out a
     /// crease (see <see cref="NetworkSurface"/>). It keeps every curve's knots, so curves whose knots don't line up make a
-    /// larger surface (six 11-point splines each way: 52 x 52 poles of degree 6, about @@HULLMAKE; rational curves, as arcs,
+    /// larger surface (six 11-point splines each way: 60 x 60 poles of degree 6, about 0.26 s; rational curves, as arcs,
     /// three times their degree).</summary>
     Exact,
 
@@ -172,8 +172,8 @@ public enum NetworkFit
     /// Within the tolerance of the curves (decision 3544). Each curve is refitted as a cubic B-spline on one knot vector
     /// its family shares, crossing the other family at shared parameters and through the points where the curves given
     /// meet, within a quarter of the tolerance of the curve given; the surface is the Gordon surface of the refitted
-    /// curves on those knots, so it has only their poles (six 11-point splines each way: 27 x 15 of degree 3, in about
-    /// 50 ms). It is measured against the curves given like any other and refused past the tolerance
+    /// curves on those knots, so it has only their poles (six 11-point splines each way: 17 x 15 of degree 3, in about
+    /// 0.17 s). It is measured against the curves given like any other and refused past the tolerance
     /// (<see cref="ModelingDiagnostics.NetworkInexact"/>, as is a curve that can't be fitted on 128 spans: give a looser
     /// <see cref="NetworkSurfaceOptions.Tolerance"/>); built, it is warned of
     /// (<see cref="ModelingDiagnostics.NetworkApproximate"/>), <see cref="NetworkSurfaceReport.Exact"/> is false and

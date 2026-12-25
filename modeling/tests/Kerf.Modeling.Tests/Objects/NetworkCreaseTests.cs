@@ -83,6 +83,21 @@ public class NetworkCreaseTests(ITestOutputHelper output)
         }
     }
 
+    // By the blending whose knots are on the curves across (decision 84102's switch), or the default, at averages between
+    private static T Blended<T>(bool onCurves, Func<T> make)
+    {
+        bool before = GordonSmoothing.AskedKnotsAtCurves.Value;
+        GordonSmoothing.AskedKnotsAtCurves.Value = onCurves;
+        try
+        {
+            return make();
+        }
+        finally
+        {
+            GordonSmoothing.AskedKnotsAtCurves.Value = before;
+        }
+    }
+
     // ---- The warning ----
 
     [Theory]
@@ -207,18 +222,22 @@ public class NetworkCreaseTests(ITestOutputHelper output)
     // ---- The smooth law ----
 
     [Theory]
-    [InlineData("hull", false)]
-    [InlineData("hull", true)]
-    [InlineData("nose", false)]
-    [InlineData("nose", true)]
-    public void By_the_smooth_law_the_surface_meets_every_curve_without_a_crease_and_thickens(string which, bool cubic)
+    [InlineData("hull", false, false, 3600)]
+    [InlineData("hull", false, true, 2704)]
+    [InlineData("hull", true, false, null)]
+    [InlineData("nose", false, false, 680)]
+    [InlineData("nose", false, true, 544)]
+    [InlineData("nose", true, false, null)]
+    public void By_the_smooth_law_the_surface_meets_every_curve_without_a_crease_and_thickens(string which, bool cubic, bool onCurves, int? poles)
     {
         var (sections, rails) = which == "hull" ? Hull() : Nose(1);
-        var made = By(cubic ? GordonLaw.Cubic : null, () => NetworkSurface.Make(sections, rails));
+        var made = Blended(onCurves, () => By(cubic ? GordonLaw.Cubic : null, () => NetworkSurface.Make(sections, rails)));
         Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkCreased);
         var network = made.Value;
         var surface = SurfaceOf(network);
         Assert.Equal(cubic ? (9, 9) : (6, 6), (surface.UDegree, surface.VDegree));
+        if (poles is { } count)
+            Assert.Equal(count, network.Report.PoleCount);
         Assert.True(network.Report.Exact && network.Report.Deviation.Value < 1e-11, $"{network.Report.Deviation}");
         var face = network.Faces().Single();
         foreach (var curve in sections.Concat(rails).Select(c => c.Edges()[0]))
@@ -235,8 +254,10 @@ public class NetworkCreaseTests(ITestOutputHelper output)
         }
     }
 
-    [Fact]
-    public void A_tight_rim_of_the_smooth_surface_takes_the_fillet_its_shape_allows()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_tight_rim_of_the_smooth_surface_takes_the_fillet_its_shape_allows(bool onCurves)
     {
         // Issue 152: the front rim bends to a radius of about 3.3 beside a shoulder; its fillet was held to 2.66 by the crease
         var (sections, rails) = Nose(1);
@@ -251,7 +272,7 @@ public class NetworkCreaseTests(ITestOutputHelper output)
         }
         static List<Edge> Front(Part p) => [.. p.Edges().Where(e => Math.Abs(e.PositionAt(0.5).X) < 1e-6 && e.GeometryKind != GeometryKind.Line)];
         var creased = By(GordonLaw.Linear, Body);
-        var smooth = Body();
+        var smooth = Blended(onCurves, Body);
         double held = creased.FilletRadiusBound(Front(creased))!.Value.Value, bound = smooth.FilletRadiusBound(Front(smooth))!.Value.Value;
         output.WriteLine(FormattableString.Invariant($"bound {held:F4} creased, {bound:F4} smooth"));
         Assert.True(held < 2.7);
@@ -327,20 +348,27 @@ public class NetworkCreaseTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData(5)]
-    [InlineData(14)]
-    public void Where_every_knot_is_a_crossing_the_smooth_surface_takes_under_four_times_the_poles_however_many_curves(int n)
+    [InlineData(5, true)]
+    [InlineData(14, false)]
+    public void Where_every_knot_is_a_crossing_many_curves_take_the_smooth_surface_past_four_times_the_poles(int n, bool smooth)
     {
-        // With knots at the crossings alone a direction takes 5n - 3 poles for n curves across, against 4n - 6 or more
+        // Every inner crossing is a knot of the laws, and the blending adds knots of its own between them, so a direction's
+        // poles come to more than twice the creased surface's as the curves grow in number. With the blending's knots on
+        // the curves (a switch, off: decision 84102) a direction takes 5n - 3 where no law needs an extra knot
         static Point3D H(double x, double y) => P(x, y, 3 * Math.Sin(x / 5) * Math.Cos(y / 7) + 0.02 * x * y / 5);
         double[] at = [.. Enumerable.Range(0, n).Select(k => 30.0 * k / (n - 1))];
         List<IShape> sections = [.. at.Select(y => new Spline([.. at.Select(x => H(x, y))]))], rails = [.. at.Select(x => new Spline([.. at.Select(y => H(x, y))]))];
         int before = By(GordonLaw.Linear, () => NetworkSurface.Make(sections, rails)).Value.Report.PoleCount;
         var made = NetworkSurface.Make(sections, rails);
-        output.WriteLine($"{before} poles, {made.Value.Report.PoleCount} smooth");
-        Assert.Equal((5 * n - 3) * (5 * n - 3), made.Value.Report.PoleCount);
-        Assert.True(made.Value.Report.PoleCount < 4 * before);
-        Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkCreased);
+        output.WriteLine($"{before} poles, {made.Value.Report.PoleCount} by default");
+        Assert.Equal(smooth, made.Diagnostics.All(d => d.Code != ModelingDiagnostics.NetworkCreased));
+        Assert.Equal(smooth, made.Value.Report.PoleCount > before);
+        Assert.True(made.Value.Report.PoleCount <= 4 * before);
+
+        var onCurves = Blended(true, () => NetworkSurface.Make(sections, rails));
+        Assert.Equal((5 * n - 3) * (5 * n - 3), onCurves.Value.Report.PoleCount);
+        Assert.True(onCurves.Value.Report.PoleCount < 4 * before);
+        Assert.DoesNotContain(onCurves.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkCreased);
     }
 
     [Theory]

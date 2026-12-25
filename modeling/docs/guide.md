@@ -1210,9 +1210,10 @@ What you get, and what is refused:
 - The surface is smooth between its curves where they are, so it can be thickened, hollowed and offset (but see arcs,
   below). Curves that cross
   the others at different fractions of their lengths (a body whose sections' widths don't grow alike) need twice their
-  degree for that: 6 for splines, still exactly through every curve, with about two to three times the poles.
+  degree for that: 6 for splines, still exactly through every curve, with about one and a half to four times the poles.
 - Some networks are left with a crease: where the smooth surface would take over four times the poles (as where each
-  spline goes through points of its own between the crossings), where one family is closed, or where arcs of 150° or more,
+  spline goes through points of its own between the crossings, or there are eight or more
+  unevenly spaced curves each way), where one family is closed, or where arcs of 150° or more,
   which are made in pieces, cross arcs (half a torus: 11° along the joins). A crease of 0.003° or more is then a warning, `modeling.network-creased`, with the angle, the curve and the point:
   Thicken, Hollow and Offset will fail on the face, and a fillet beside it may be held to a smaller radius. Without the
   warning, no such crease was left. So a small edit, as one more point on one spline, can turn a smooth surface into a creased
@@ -1264,8 +1265,8 @@ if (made.TryGetValue(out var network))
 ```
 
 - Each curve is refitted as a cubic on knots its family shares, through the points where the curves meet, and the
-  surface is built on those knots: it has only the fitted curves' poles (six 11-point splines each way: 27 x 15 poles of degree 3 in
-  about 50 ms, against 52 x 52 of degree 6 in about @@HULLMAKE built exactly).
+  surface is built on those knots: it has only the fitted curves' poles (six 11-point splines each way: 17 x 15 poles of degree 3 in
+  about 0.17 s, against 60 x 60 of degree 6 in about 0.26 s built exactly).
 - Where the fit still takes more poles than the surface built exactly, the warning says so with both counts (values `poles`
   and `exact`): a looser `Tolerance` takes fewer.
 - It is **measured** against the curves you gave: `Report.Deviation` (and each curve's) is the largest distance found (`Measured`: on every span of every curve and of the surface, every peak refined, its rounding included),
@@ -1286,7 +1287,7 @@ if (made.TryGetValue(out var network))
 
 Speed: a 6 x 6 network of lines takes about 45 ms. Polynomial curves (lines, splines) give a surface of their own
 degree, or twice it where that takes out a crease (above); splines each with knots of their own make a larger one (six
-11-point splines each way: 52 x 52 poles of degree 6, about @@HULLMAKE with its checks), and curves sharing their knots stay small. A rational
+11-point splines each way: 60 x 60 poles of degree 6, about 0.26 s with its checks), and curves sharing their knots stay small. A rational
 curve (an arc, a circle) makes the surface rational. Where the arcs are of one kind, so their weights agree where they
 cross (a cylinder of arcs and lines, torus or sphere patches of arcs), it keeps the curves' degree too, or the skins' (up to 3) where that is higher (a
 torus patch of quarter arcs is 4 x 4 poles of degree 3; kernel decision 3549). Curves of mixed weights (above) raise
@@ -1294,7 +1295,7 @@ the lifted family's degree by up to 3; and in the rare network whose sum can't b
 times the curves' degree, with about nine times the poles.
 
 ```csharp
-// Six splines each way over a gently curved hull: 2,704 poles of degree 6, smooth and exact through every curve
+// Six splines each way over a gently curved hull: 3,600 poles of degree 6, smooth and exact through every curve
 static Point3D H(double x, double y) => new(x, y, 2 * Math.Sin(x / 3) * Math.Cos(y / 4));
 double[] at = [0, 2, 4, 6, 8, 10];
 var sections = at.Select(y => (IShape)new Spline([.. Enumerable.Range(0, 11).Select(k => H(k, y))]).Edges()[0]).ToList();

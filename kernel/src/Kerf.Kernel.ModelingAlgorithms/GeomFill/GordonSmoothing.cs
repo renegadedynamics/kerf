@@ -51,10 +51,12 @@ internal sealed class GordonSmoothing
     internal static readonly AsyncLocal<double?> AskedLeast = new();
 
     /// <summary>
-    /// Whether a smooth surface's blending functions have their knots at averages of three crossings, as OCCT's, and not on
-    /// the curves (decision 84102), for the calling flow: a switch for comparing the two; nothing sets it but tests.
+    /// Whether a smooth surface's blending functions have their knots on the curves across
+    /// (<see cref="NetworkSurface.KnotsAtCurves"/>), and not at averages of three crossings, as OCCT's, for the calling
+    /// flow: fewer poles, but another surface between the curves (decision 84102, for the owner). Off by default; nothing
+    /// sets it but tests.
     /// </summary>
-    internal static readonly AsyncLocal<bool> AskedAverages = new();
+    internal static readonly AsyncLocal<bool> AskedKnotsAtCurves = new();
 
     /// <summary>
     /// How many times the linear law's poles the smooth one may take: the square of its degree's times the curves'. Where
@@ -75,14 +77,27 @@ internal sealed class GordonSmoothing
     private readonly int[] _mults;
     private readonly int _degree;
 
-    private GordonSmoothing(BSplineCurve3D[] curves, Law[] laws, double[] knots, int[] mults, int degree) =>
-        (_curves, _laws, _knots, _mults, _degree) = (curves, laws, knots, mults, degree);
+    private readonly double[] _targets;
 
-    /// <summary>The poles the surface takes along this family's curves.</summary>
+    private GordonSmoothing(BSplineCurve3D[] curves, Law[] laws, double[] targets, double[] knots, int[] mults, int degree) =>
+        (_curves, _laws, _targets, _knots, _mults, _degree) = (curves, laws, targets, knots, mults, degree);
+
+    /// <summary>
+    /// The poles the surface takes along this family's curves: the curves' own, and those of each knot the blending across
+    /// adds between them (a cubic's, at the average of three crossings: <see cref="NetworkSurface"/>). Counted before
+    /// anything is built, so that a surface that would be too large costs no time.
+    /// </summary>
     public long PoleCount()
     {
-        // The blending's knots are on the curves across (NetworkSurface.KnotsAtCurves), among those of the laws already
-        return _mults.Sum() - _degree - 1;
+        long count = _mults.Sum() - _degree - 1;
+        if (!AskedKnotsAtCurves.Value)
+            for (int k = 1; k + 3 < _targets.Length; k++)
+            {
+                double at = (_targets[k] + _targets[k + 1] + _targets[k + 2]) / 3;
+                if (!_knots.Any(knot => Math.Abs(knot - at) <= Same))
+                    count += Math.Max(1, _degree - 2);
+            }
+        return count;
     }
 
     /// <summary>
@@ -170,7 +185,7 @@ internal sealed class GordonSmoothing
                 int k = alike ? places[i].IndexOf(p) + 1 : -1;
                 Add(k > 0 ? shared[k] : laws[i].Inverse(p.At), degree - kept);
             }
-        return new GordonSmoothing(curves, laws, [0, .. knots.Keys, 1], [degree + 1, .. knots.Values, degree + 1], degree);
+        return new GordonSmoothing(curves, laws, targets, [0, .. knots.Keys, 1], [degree + 1, .. knots.Values, degree + 1], degree);
     }
 
     /// <summary>

@@ -123,7 +123,7 @@ public class NetworkFitTests(ITestOutputHelper output)
     {
         var (sections, rails) = Hull();
         var network = Fitted("6x6 splines, fitted", sections, rails);
-        // Near the fitted curves' own poles: the exact surface is 52 x 52 of degree 6 (kernel decision 84101)
+        // Near the fitted curves' own poles: the exact surface is 60 x 60 of degree 6 (kernel decision 84101)
         var surface = SurfaceOf(network);
         Assert.Equal((3, 3), (surface.UDegree, surface.VDegree));
         Assert.True(surface.ControlPoints.RowCount <= 35 && surface.ControlPoints.ColumnCount <= 35, $"{surface.ControlPoints.RowCount} x {surface.ControlPoints.ColumnCount}");

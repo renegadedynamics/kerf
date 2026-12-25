@@ -596,7 +596,7 @@ internal class Gordon
 
         // Kerf: a caller's time limit (Cancellation) is observed between the stages
         Cancellation.ThrowIfRequested();
-        NetworkSurface networkSurface = new() { KnotsAtCurves = isSmoothed && !GordonSmoothing.AskedAverages.Value };
+        NetworkSurface networkSurface = new() { KnotsAtCurves = isSmoothed && GordonSmoothing.AskedKnotsAtCurves.Value };
         networkSurface.Init(_profiles, _guides, profileParamValues.Array1(), guideParamValues.Array1(),
                              network.IntersectionPoints(), network.IntersectionWeights(), _tolerance, _isUClosed,
                              _isVClosed);
