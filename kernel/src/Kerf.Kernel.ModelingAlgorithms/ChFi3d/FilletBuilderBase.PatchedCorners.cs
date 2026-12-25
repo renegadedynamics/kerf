@@ -69,7 +69,11 @@ internal partial class FilletBuilderBase
             double worst = 0.0;
             foreach (Face patch in patches)
             {
-                worst = Math.Max(worst, OffTheBall(patch, around, radii));
+                // The feet found by stepping from the corner, which costs next to nothing; the kernel's own distance has the last word
+                if (OffTheBall(patch, corner, around, radii, false) > PatchOffBall)
+                {
+                    worst = Math.Max(worst, OffTheBall(patch, corner, around, radii, true));
+                }
             }
             if (worst > PatchOffBall)
             {
@@ -80,9 +84,9 @@ internal partial class FilletBuilderBase
         }
     }
 
-    // How far the balls that touch the patch at its middle, and half way from there to its edges, are from resting on two of the
-    // faces: the most, as a share of the radius
-    private static double OffTheBall(Face patch, List<Face> around, List<double> radii)
+    // How far the balls that touch the patch at its middle, and half way from there to the middle of each edge, are from resting on
+    // two of the faces: the most, as a share of the radius
+    private static double OffTheBall(Face patch, Vertex corner, List<Face> around, List<double> radii, bool exact)
     {
         List<Point2D> edge = [];
         for (Explorer edges = new(patch, ShapeKind.Edge); edges.More(); edges.Next())
@@ -90,8 +94,7 @@ internal partial class FilletBuilderBase
             var curve = Tool.CurveOnSurface(ShapeCasts.Edge(edges.Current()), patch, out double first, out double last);
             if (curve is not null)
             {
-                edge.Add(curve.Value(first + (last - first) / 4));
-                edge.Add(curve.Value(last - (last - first) / 4));
+                edge.Add(curve.Value((first + last) / 2));
             }
         }
         if (edge.Count == 0)
@@ -100,6 +103,7 @@ internal partial class FilletBuilderBase
         }
         Point2D middle = new(edge.Average(p => p.X), edge.Average(p => p.Y));
         var surface = Tool.Surface(patch);
+        int side = 0; // the balls' side of the patch, found at its middle
         double worst = Off(middle);
         foreach (Point2D p in edge)
         {
@@ -117,22 +121,64 @@ internal partial class FilletBuilderBase
             }
             normal /= normal.Magnitude;
             double least = double.PositiveInfinity;
-            foreach (double radius in radii)
+            int[] ways = side == 0 ? [-1, 1] : [side];
+            foreach (double radius in radii.Distinct())
             {
-                foreach (double side in new[] { -radius, radius })
+                foreach (int way in ways)
                 {
-                    Vertex centre = new MakeVertex(p + side * normal).InternalVertex();
-                    double nearest = double.PositiveInfinity, second = double.PositiveInfinity;
-                    foreach (Face face in around)
+                    double off = OffRest(p + way * radius * normal, radius);
+                    if (off < least)
                     {
-                        var distance = new DistanceShapeShape(centre, face);
-                        double off = distance.IsDone && distance.SolutionCount > 0 ? Math.Abs(distance.Value() - radius) / radius : 0.0;
-                        (nearest, second) = off < nearest ? (off, nearest) : (nearest, Math.Min(second, off));
+                        (least, side) = (off, way);
                     }
-                    least = Math.Min(least, second);
                 }
             }
             return least;
         }
+
+        // How far a ball is from resting on the second nearest of the faces, as a share of its radius
+        double OffRest(Point3D centre, double radius)
+        {
+            double nearest = double.PositiveInfinity, second = double.PositiveInfinity;
+            foreach (Face face in around)
+            {
+                double off = Math.Abs((exact ? Distance(centre, face) : DistanceNear(centre, face, corner)) - radius) / radius;
+                (nearest, second) = off < nearest ? (off, nearest) : (nearest, Math.Min(second, off));
+            }
+            return second;
+        }
+    }
+
+    private static double Distance(Point3D p, Face face)
+    {
+        var distance = new DistanceShapeShape(new MakeVertex(p).InternalVertex(), face);
+        return distance.IsDone && distance.SolutionCount > 0 ? distance.Value() : double.PositiveInfinity;
+    }
+
+    // The distance to the face's surface, carried on past the face, at the foot reached from the corner; infinite where none is
+    private static double DistanceNear(Point3D p, Face face, Vertex corner)
+    {
+        var surface = Tool.Surface(face);
+        Point2D uv = Tool.Parameters(corner, face);
+        double u = uv.X, v = uv.Y;
+        for (int i = 0; i < 20; i++)
+        {
+            surface.D1(u, v, out Point3D foot, out Vector3D du, out Vector3D dv);
+            Vector3D to = new(foot, p);
+            double a = du.Dot(du), b = du.Dot(dv), c = dv.Dot(dv), det = a * c - b * b;
+            if (!(det > 1e-12 * a * c))
+            {
+                break;
+            }
+            double alongU = to.Dot(du), alongV = to.Dot(dv);
+            double stepU = (alongU * c - alongV * b) / det, stepV = (alongV * a - alongU * b) / det;
+            if ((stepU * du + stepV * dv).Magnitude < 1e-4 * to.Magnitude)
+            {
+                return to.Magnitude;
+            }
+            u += stepU;
+            v += stepV;
+        }
+        return double.PositiveInfinity;
     }
 }
