@@ -1492,10 +1492,10 @@ public class PatchTests(ITestOutputHelper output)
         Assert.True(dense <= made.Value.Report.AppliedTolerance.Value);
     }
 
-    // Found on Windows before decision 84307: on this ring 1.32791e-4 was reported where 1.33491e-4 is found at 0.7495 of the
-    // edge. It turned on rounding: the same ring with its poles a rounding error away reported 1.34124e-4, rightly, as an ARM
-    // Mac did of this one. So the poles are written out, not made by Spline: an even closed spline (decision 84507) through
-    // WavePoints(6, 2), as first worked out
+    // Rounding decides whether the fault of decision 84307 shows on this ring: seen on Windows (1.32791e-4 reported where
+    // 1.33491e-4 is found at 0.7495 of the edge), not on an ARM Mac, where this passes with or without the mend. There
+    // The_reported_deviation_is_found_beside_a_knot_found_twice is the test that guards it. The poles are written out, not made by
+    // Spline, as a rounding error in them hides it too: an even closed spline (decision 84507) through WavePoints(6, 2)
     [Fact]
     public void The_reported_deviation_is_the_largest_found_densely_on_a_ring_of_fixed_poles()
     {

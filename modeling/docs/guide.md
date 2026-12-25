@@ -871,7 +871,8 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
 - **Sides that are arcs** are blended by their control points, so a patch's shape can jump where a wide arc passes 150° or
   300°. An exact Coons patch of arcs, without the jump, is written but not in use yet. Once it is, a loop whose exact patch
   folds or passes through itself will still be made by today's blend, where that is sound, with `modeling.patch-folds` as a
-  warning; the shape will jump there from that of a loop a little different.
+  warning; the shape will jump there from that of a loop a little
+  different (0.4 to 2.1 mm, 1 to 5 % of the loop's size, on seven random loops about 40 across).
 - **When the fill is refused for its accuracy,** the message ends with the settings its finest grids would have met (`Tolerance`, `AngularTolerance`,
   `CurvatureTolerance`): give those, if they will do, or patch the loop in parts.
 - **Loops on a sphere or another quadric.** Where every edge is asked tangent to faces lying on one sphere, cylinder,
