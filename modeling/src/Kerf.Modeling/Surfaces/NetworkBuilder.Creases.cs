@@ -9,7 +9,8 @@ namespace Kerf.Modeling;
 /// ratio. Along the curves that changes nothing; between them the surface's normal jumps: a crease along the whole of the
 /// curve across, which no curve given has. Where the crease is 0.003° or more the kernel then uses a smooth map (decision
 /// 84101), so one is left, and warned of, only where the smooth surface can't be had: it would take over four times the
-/// poles, the network is closed, or the smooth construction fails. A second cause the smooth map doesn't touch: curves in
+/// poles, bend much more sharply or fold (decision 84107), the network is closed, or the smooth construction fails; the
+/// kernel's warning gives the reason, and this one passes it on in its place. A second cause the smooth map doesn't touch: curves in
 /// pieces, as arcs of 150° or more are, whose weights turn at their joints where the curves across them don't.
 /// </summary>
 internal static partial class NetworkBuilder
