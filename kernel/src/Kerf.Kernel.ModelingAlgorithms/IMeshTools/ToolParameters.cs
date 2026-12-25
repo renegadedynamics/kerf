@@ -41,6 +41,12 @@ internal struct ToolParameters : IEquatable<ToolParameters>
         AllowQualityDecrease = false;
     }
 
+    /// <summary>
+    /// Kerf: whether a face whose deflection its edges' tolerances raise is made again to the deflection asked where its mesh
+    /// strays from that, and an edge divided to it (decision 84401). Off, it stays as it is made, and is warned of.
+    /// </summary>
+    public bool LooseToAsked;
+
     /// <summary>The factor of the deflection giving the default <see cref="MinSize"/> (the minimum mesh edge length).</summary>
     public static double RelMinSize() => 0.1;
 
@@ -115,7 +121,8 @@ internal struct ToolParameters : IEquatable<ToolParameters>
         && CleanModel == other.CleanModel
         && AdjustMinSize == other.AdjustMinSize
         && ForceFaceDeflection == other.ForceFaceDeflection
-        && AllowQualityDecrease == other.AllowQualityDecrease;
+        && AllowQualityDecrease == other.AllowQualityDecrease
+        && LooseToAsked == other.LooseToAsked;
 
     public override readonly bool Equals(object? obj) => obj is ToolParameters other && Equals(other);
 
@@ -131,7 +138,7 @@ internal struct ToolParameters : IEquatable<ToolParameters>
         int flags = (InParallel ? 1 : 0) | (Relative ? 2 : 0) | (InternalVerticesMode ? 4 : 0)
                      | (ControlSurfaceDeflection ? 8 : 0) | (EnableControlSurfaceDeflectionAllSurfaces ? 16 : 0)
                      | (CleanModel ? 32 : 0) | (AdjustMinSize ? 64 : 0) | (ForceFaceDeflection ? 128 : 0)
-                     | (AllowQualityDecrease ? 256 : 0);
+                     | (AllowQualityDecrease ? 256 : 0) | (LooseToAsked ? 512 : 0);
         hash.Add(flags);
         return hash.ToHashCode();
     }

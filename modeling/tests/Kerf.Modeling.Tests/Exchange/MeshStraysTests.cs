@@ -17,8 +17,9 @@ public class MeshStraysTests
 {
     private const string Code = "mesh.deflection-exceeded";
 
-    private static Result<ShapeMesh> Meshed(Shape shape, double deflection, double degrees = 15) =>
-        shape.Mesh(new MeshOptions { LinearDeflection = deflection, AngularDeflection = Angle.FromDegrees(degrees) });
+    // looseToAsked: a face with loose edges made again to the deflection asked, an internal switch, off (decision 84401)
+    private static Result<ShapeMesh> Meshed(Shape shape, double deflection, double degrees = 15, bool looseToAsked = false) =>
+        shape.Mesh(new MeshOptions { LinearDeflection = deflection, AngularDeflection = Angle.FromDegrees(degrees), LooseFacesToAsked = looseToAsked });
 
     // A turned part's side: the distance of (r, z) from the polyline of an edge's points in the half plane, taken finely
     private sealed class Profile
@@ -127,7 +128,7 @@ public class MeshStraysTests
         foreach (var face in mesh.Faces.Where(f => f.Kind == SurfaceKind.OffsetSurface))
         {
             walls++;
-            worst = Math.Max(worst, Furthest(face, p => Math.Abs(side.Distance(p.X, p.Y, p.Z) - 2), 2));
+            worst = Math.Max(worst, Furthest(face, p => Math.Abs(side.Distance(p.X, p.Y, p.Z) - 2), 8));
         }
         return worst;
     }
@@ -135,12 +136,35 @@ public class MeshStraysTests
     [Theory]
     [InlineData(0.05)]
     [InlineData(0.01)]
-    public void A_hollowed_lofts_inner_wall_is_within_the_deflection_asked(double deflection)
+    [InlineData(0.002)]
+    public void A_hollowed_lofts_inner_wall_past_the_deflection_asked_is_said_to_be(double deflection)
     {
-        // It was 0.11 off at any deflection, as its edges' tolerances raised its own to twice 0.0579, and the check on the mesh
+        // It is 0.11 off at any deflection, as its edges' tolerances raise its own to twice 0.0579, and the check on the mesh
         // was made against that raised figure, so nothing was said
         var (loft, hollow) = HollowedLoft();
         var meshed = Meshed(hollow.Shape, deflection);
+
+        var warning = Assert.Single(meshed.Diagnostics);
+        Assert.Equal(Code, warning.Code.Value);
+        Assert.Contains("2 faces", warning.Message);
+        Assert.Contains("Its edges' tolerances raise the deflection it is made to, to 0.11", warning.Message);
+        Assert.Equal(deflection, Value(warning, "tolerance"), 12);
+        // The figure is true: about the furthest measured here, and the bound no less than it
+        double worst = InnerWall(loft, meshed.Value, out int walls);
+        Assert.InRange(worst, 0.09, 0.12);
+        Assert.InRange(Value(warning, "measured"), worst * 0.9, worst * 1.02);
+        Assert.True(Value(warning, "largest") >= worst * 0.98);
+        Assert.Equal(2, walls);
+        AssertClosed(meshed.Value);
+    }
+
+    [Theory]
+    [InlineData(0.05)]
+    [InlineData(0.01)]
+    public void A_hollowed_lofts_inner_wall_made_to_the_deflection_asked_is_within_it(double deflection)
+    {
+        var (loft, hollow) = HollowedLoft();
+        var meshed = Meshed(hollow.Shape, deflection, looseToAsked: true);
 
         Assert.Empty(meshed.Diagnostics);
         Assert.InRange(InnerWall(loft, meshed.Value, out int walls), 0, deflection * 1.05);
@@ -153,7 +177,7 @@ public class MeshStraysTests
     {
         // Its edges are 0.004 from the inner wall: no mesh that meets the faces beside is nearer, and the warning says so
         var (loft, hollow) = HollowedLoft();
-        var meshed = Meshed(hollow.Shape, 0.002);
+        var meshed = Meshed(hollow.Shape, 0.002, looseToAsked: true);
 
         var warning = Assert.Single(meshed.Diagnostics);
         Assert.Equal(Code, warning.Code.Value);

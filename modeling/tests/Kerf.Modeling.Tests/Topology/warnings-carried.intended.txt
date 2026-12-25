@@ -64,5 +64,5 @@
 + tessellate a filleted cylinder finely	(none)
 + triangulate a filleted cylinder finely	(none)
 # and a cylinder whose top edge is off it, added in its place, says how far (kernel decision 84401)
-+ tessellate a loose cylinder finely	mesh.deflection-exceeded	Face 0 is further from its surface than the deflection: a point of it is 0.05 from it, 4.987 times the deflection of 0.01003 (relative mode's for that face), and the mesh up to 0.05. Its edges are up to 0.05 from its surface, and the mesh follows them.	1
-+ triangulate a loose cylinder finely	mesh.deflection-exceeded	Face 0 is further from its surface than the deflection: a point of it is 0.05 from it, 5.000 times the deflection of 0.01, and the mesh up to 0.05. Its edges are up to 0.05 from its surface, and the mesh follows them.	1
++ tessellate a loose cylinder finely	mesh.deflection-exceeded	Face 0 is further from its surface than the deflection: a point of it is 0.05 from it, 4.987 times the deflection of 0.01003 (relative mode's for that face), and the mesh up to 0.05. Its edges' tolerances raise the deflection it is made to, to 0.102. Its edges are up to 0.05 from its surface, and the mesh follows them.	1
++ triangulate a loose cylinder finely	mesh.deflection-exceeded	Face 0 is further from its surface than the deflection: a point of it is 0.05 from it, 5.000 times the deflection of 0.01, and the mesh up to 0.05. Its edges' tolerances raise the deflection it is made to, to 0.102. Its edges are up to 0.05 from its surface, and the mesh follows them.	1

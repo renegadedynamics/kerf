@@ -5,6 +5,7 @@ using Kerf.Engine.Fillets.Api;
 using Kerf.Engine.Meshing;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
+using Kerf.Engine.Topology.Brep;
 using Kerf.Exchange;
 using Kerf.Geometry;
 using Kerf.Meshing;

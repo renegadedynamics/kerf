@@ -423,7 +423,7 @@ internal class IncrementalMesh : DiscretRoot
         {
             if (_exceeded.TryGetValue(targetFaces[i].TShape()!, out MeshMeasure measure))
             {
-                found.Add(new ExceededFace(i, inputFaces[i], measure.Limit, measure.Bound, measure.Footed, measure.Unfooted, measure.Proven, measure.Kind, measure.Edges));
+                found.Add(new ExceededFace(i, inputFaces[i], measure.Limit, measure.Bound, measure.Footed, measure.Unfooted, measure.Proven, measure.Kind, measure.Edges, measure.Raised));
             }
         }
 

@@ -314,10 +314,14 @@ public static class Mesher
                 ? string.Create(CultureInfo.InvariantCulture,
                     $"it couldn't be confirmed within the deflection of {deflection}: its furthest point measured {distance}, {worst.Measured / worst.Limit:F3} times the deflection{unfooted}, but the bound on the mesh is {bound}")
                 : $"it couldn't be confirmed within the deflection of {deflection}: no point of it was measured{unfooted}, but the bound on the mesh is {bound}";
-        // Why it stays off: an edge's points are both its faces', so where the edge is off the surface the mesh is too
-        // (decision 84401)
+        // Why it stays off: a face is made only to twice its edges' largest tolerance, and an edge's points are both its
+        // faces', so where the edge is off the surface the mesh is too (decision 84401)
+        string raised = worst.Raised > worst.Limit
+            ? string.Create(CultureInfo.InvariantCulture, $"Its edges' tolerances raise the deflection it is made to, to {worst.Raised:G4}.")
+            : "";
         string why = worst.Edges > worst.Limit
-            ? string.Create(CultureInfo.InvariantCulture, $"Its edges are up to {worst.Edges:G4} from its surface, and the mesh follows them.")
+            ? string.Create(CultureInfo.InvariantCulture, $"{raised}{(raised.Length > 0 ? " " : "")}Its edges are up to {worst.Edges:G4} from its surface, and the mesh follows them.")
+            : raised.Length > 0 ? raised
             : $"The mesher couldn't refine {(faces.Length == 1 ? "it" : "them")} further.";
         string message = faces.Length == 1
             ? $"Face {worst.Index}{of} {(past ? "is" : "may be")} further from its surface than the deflection: {figures}. {why}"

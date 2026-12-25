@@ -86,7 +86,7 @@ internal class MeshCurveTessellator : CurveTessellator
         // Kerf: the deflection asked, not raised by the vertices' distance from the curve's ends: a coarser polyline doesn't
         // bring the vertices nearer, and strays from the curve all along it (decision 84401)
         double asked = _dEdge.AskedDeflection;
-        bool raised = asked > 0 && _dEdge.GetDeflection() > asked;
+        bool raised = _parameters.LooseToAsked && asked > 0 && _dEdge.GetDeflection() > asked;
         double preciseLinDef = 0.5 * (raised ? asked : _dEdge.GetDeflection());
         if (_edge.Orientation == Internal)
         {

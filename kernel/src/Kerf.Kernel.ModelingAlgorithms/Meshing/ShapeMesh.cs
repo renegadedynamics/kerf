@@ -72,6 +72,14 @@ public sealed record MeshOptions
         init => field = value is null or > 0 ? value : throw new KernelArgumentOutOfRangeException(nameof(value), value, "The deflection must be more than zero.");
     }
 
+    /// <summary>
+    /// Whether a face with loose edges, which the mesher makes only to twice their tolerance, is made again to the deflection
+    /// asked where its mesh strays from that (decision 84401). Off until the owner rules on its cost: such a hollowed loft
+    /// takes 2.4 to 6.5 times as long, about what its walls take where their edges are sound. The warning
+    /// <see cref="MeshDiagnostics.DeflectionExceeded"/> is given either way where the mesh strays.
+    /// </summary>
+    internal bool LooseFacesToAsked { get; init; }
+
     /// <summary>The engine's parameters: OCCT's defaults for what the options leave alone.</summary>
     internal Engine.Meshing.Tools.ToolParameters ToEngine()
     {
@@ -82,6 +90,7 @@ public sealed record MeshOptions
             Relative = IsRelative,
             InParallel = Parallel,
             InternalVerticesMode = IncludeInternalVertices,
+            LooseToAsked = LooseFacesToAsked,
             Budget = new Engine.Meshing.Tools.MeshBudget(MaxTriangles),
         };
         if (MinSize > 0)

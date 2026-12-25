@@ -240,14 +240,16 @@ public class MeshToleranceTests
     // A rational dome (its middle pole weighted 30) meshed by four triangles at 0.1: Newton's method finds no foot for its
     // furthest points, whose distance to the point of the surface it reached was said as their distance ("a point of it is
     // 2.55 from it", where none is further than 0.39). A point that isn't footed is said only as at most that far, and a
-    // point footed only after its nearest over the whole surface is searched for from the poles, as at least that far
+    // point footed only after its nearest over the whole surface is searched for from the poles, as at least that far. A least
+    // size of 20 keeps it to those four: otherwise they are split until it is within (the kernel's decision 84402)
     [Fact]
     public void A_point_that_cant_be_footed_isnt_said_as_its_distance()
     {
         Point3D[] poles = [new(-10, -10, 0), new(0, -10, 0), new(10, -10, 0), new(-10, 0, 0), new(0, 0, 10), new(10, 0, 0), new(-10, 10, 0), new(0, 10, 0), new(10, 10, 0)];
         double[] weights = [1, 1, 1, 1, 30, 1, 1, 1, 1];
         var dome = global::Kerf.Construction.ShapeFactory.FromSurface(new BezierSurface(new Grid<Point3D>(poles, 3, 3), new Grid<double>(weights, 3, 3)), checkResult: true).Value;
-        var made = Fine(dome, 0.1);
+        var made = dome.Mesh(new MeshOptions { LinearDeflection = 0.1, AngularDeflection = Angle.FromRadians(0.1), IsRelative = false, MinSize = 20 });
+        Assert.Equal(4, made.Value.TriangleCount);
         var warning = Assert.Single(made.Diagnostics, d => d.Code.Value == Code);
         Assert.True(warning.Message.Contains("a point that couldn't be footed on the surface is at most 2.55 from it"), warning.Message);
         // The point said is proven at least that far from the whole surface: no more than the furthest of a dense spread

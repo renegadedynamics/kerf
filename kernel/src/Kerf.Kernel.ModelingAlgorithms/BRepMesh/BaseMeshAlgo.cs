@@ -42,7 +42,10 @@ internal abstract class BaseMeshAlgo : MeshAlgo
     private double _limit;
     // Kerf: the mesh first made of a face whose deflection its edges' tolerances raise, while it's made again to the one asked
     private Triangulation? _first;
+    // Kerf: its measure, only until a point of it was found past the deflection asked: it strays by that at least
     private MeshMeasure _firstMeasure;
+    // Kerf: its whole measure, where that was needed
+    private MeshMeasure? _firstWhole;
 
     /// <summary>An algorithm.</summary>
     protected BaseMeshAlgo()
@@ -149,13 +152,20 @@ internal abstract class BaseMeshAlgo : MeshAlgo
             _first = null;
         }
 
+        MeshMeasure? whole = _firstWhole;
+        _firstWhole = null;
+
         if (ReferenceEquals(dFace.MadeTriangulation, first))
         {
             dFace.SetDeflection(raised);
-            dFace.SetMeasured(measure);
+            dFace.SetMeasured((whole ?? Whole(dFace.GetSurface(), first, measure)) with { Raised = raised });
             dFace.UnsetStatus(StatusModel.Failure);
         }
     }
+
+    // Kerf: the whole measure of a face's first mesh, which was measured only until a point of it strayed
+    private MeshMeasure Whole(FaceSurfaceAdaptor surface, Triangulation first, in MeshMeasure part) =>
+        MeshDeviation.Of(surface, first, part.Limit, _checker ?? new MeshDeviation.Checker(surface), out _) with { Edges = part.Edges };
 
     /// <summary>The discrete face.</summary>
     protected FaceModel GetDFace() => _dFace!;
@@ -370,8 +380,16 @@ internal abstract class BaseMeshAlgo : MeshAlgo
 
         // Kerf: the mesh measured against the surface, every kind of it, whatever made it; a face further than its deflection
         // is warned of (this branch's decision; decision 2071's warning, which only spheres' and tori's guards gave)
-        MeshMeasure measure = Measured(triangulation, out List<int> suspects);
-        if (measure.Strays && _raised && !ToAsked)
+        bool again = _raised && !ToAsked && _parameters.LooseToAsked;
+        MeshMeasure measure = Measured(triangulation, out MeshDeviation.Findings found, untilOver: again);
+        if (found.Stopped && !measure.Strays)
+        {
+            // The point it stopped at is nearer another part of the surface
+            measure = Measured(triangulation, out found);
+        }
+
+        again &= measure.Strays;
+        if (again)
         {
             // Kept to the deflection its edges' tolerances raise, it strays from the one asked: made again to that, the first
             // kept in case it can't be (decision 84401)
@@ -386,10 +404,13 @@ internal abstract class BaseMeshAlgo : MeshAlgo
                 most = most * 3 / 4;
             }
 
-            if (MeshRefinement.Refined(_dFace!.GetSurface(), Checker(), triangulation, EdgeLinks(), suspects, _limit, _parameters.MinSize, most) is { } refined)
+            // (to the deflection it was made to, where its edges' tolerances raise that and it isn't to be made again)
+            double limit = _raised ? _dFace!.GetDeflection() : _limit;
+            if (Math.Max(measure.Footed, measure.Unfooted) > limit
+                && MeshRefinement.Refined(_dFace!.GetSurface(), Checker(), triangulation, EdgeLinks(), _raised ? found.Past : found.Suspects, limit, _parameters.MinSize, most) is { } refined)
             {
-                MeshMeasure after = Measured(refined, out _);
-                if (IsNearer(after, measure))
+                MeshMeasure after = Measured(refined, out _, found);
+                if (IsNearer(after, measure) || Math.Max(after.Footed, after.Unfooted) <= limit)
                 {
                     (triangulation, measure) = (refined, after);
                 }
@@ -398,10 +419,14 @@ internal abstract class BaseMeshAlgo : MeshAlgo
 
         if (ToAsked && !IsNearer(measure, _firstMeasure))
         {
-            return;
+            _firstWhole = Whole(_dFace!.GetSurface(), _first!, _firstMeasure);
+            if (!IsNearer(measure, _firstWhole.Value))
+            {
+                return;
+            }
         }
 
-        _dFace!.SetMeasured(measure);
+        _dFace!.SetMeasured(measure with { Raised = _raised ? _dFace.GetDeflection() : 0.0 });
         // (once a face: one made again was counted by its first mesh)
         _parameters.Budget?.Commit(triangulation.TriangleCount - (ToAsked ? _first!.TriangleCount : 0));
         ShapeTool.AddInFace(_dFace!, triangulation);
@@ -442,10 +467,11 @@ internal abstract class BaseMeshAlgo : MeshAlgo
 
     // Kerf: the mesh measured, with how far the nodes of the face's edges are from its surface where it's further than its
     // deflection
-    private MeshMeasure Measured(Triangulation triangulation, out List<int> suspects)
+    private MeshMeasure Measured(Triangulation triangulation, out MeshDeviation.Findings found, MeshDeviation.Findings? before = null, bool untilOver = false)
     {
         FaceSurfaceAdaptor surface = _dFace!.GetSurface();
-        MeshMeasure measure = MeshDeviation.Of(surface, triangulation, _limit, Checker(), out suspects);
+        MeshMeasure measure = MeshDeviation.Of(surface, triangulation, _limit, Checker(), out found, before, untilOver,
+                                                _raised ? _dFace.GetDeflection() : 0.0);
         if (!measure.Strays)
         {
             return measure;

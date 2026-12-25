@@ -63,15 +63,54 @@ internal static class MeshDeviation
     /// </summary>
     public static MeshMeasure Of(FaceSurfaceAdaptor surface, Triangulation triangulation, double limit) => Of(surface, triangulation, limit, new Checker(surface), out _);
 
-    /// <summary>
-    /// <see cref="Of(FaceSurfaceAdaptor, Triangulation, double)"/>, with the triangles, by their numbers from 1, whose first,
-    /// cheap bound was past the limit: every other is within it, and of these some may be. The surface's bounds are
-    /// <paramref name="checker"/>'s, made once for a face however often it's measured.
-    /// </summary>
-    public static MeshMeasure Of(FaceSurfaceAdaptor surface, Triangulation triangulation, double limit, Checker checker, out List<int> suspects)
+    /// <summary>What a measure found of a mesh's triangles, for the measure of the mesh split from it.</summary>
+    internal sealed class Findings
     {
-        suspects = [];
-        var figures = new Figures { Proven = true, Candidates = [], Budget = PointsEach * (long)triangulation.TriangleCount };
+        /// <summary>The triangles, by their numbers from 1, that weren't found within the limit; every other was.</summary>
+        public List<int> Suspects { get; } = [];
+
+        /// <summary>Those of them that weren't found within the coarser deflection the mesh was made to either.</summary>
+        public List<int> Past { get; } = [];
+
+        /// <summary>The furthest bound and the furthest point footed of the triangles found within the limit.</summary>
+        public double Bound { get; internal set; }
+
+        /// <inheritdoc cref="Bound"/>
+        public double Footed { get; internal set; }
+
+        /// <summary>Whether every bound was proven.</summary>
+        public bool Proven { get; internal set; } = true;
+
+        /// <summary>Whether the measure stopped before the last triangle.</summary>
+        public bool Stopped { get; internal set; }
+
+        /// <summary>The mesh measured.</summary>
+        public required Triangulation Mesh { get; init; }
+    }
+
+    /// <summary>
+    /// <see cref="Of(FaceSurfaceAdaptor, Triangulation, double)"/>, with what was found of the triangles. The surface's bounds are
+    /// <paramref name="checker"/>'s, made once for a face however often it's measured. Where the mesh is one split from another
+    /// (<see cref="MeshRefinement"/>: a triangle not split keeps its number), <paramref name="before"/> is what was found of
+    /// that one, and only the triangles that are new or weren't found within the limit are measured. With
+    /// <paramref name="untilOver"/> the measure stops at the first of the finer divisions with a point past the limit: the
+    /// mesh strays, by at least the figures given. Where the mesh was made only to a coarser deflection, <paramref name="made"/>,
+    /// and strays, its triangles past the first <see cref="Furthest"/> are bounded only as far as that asks.
+    /// </summary>
+    public static MeshMeasure Of(FaceSurfaceAdaptor surface, Triangulation triangulation, double limit, Checker checker, out Findings found, Findings? before = null, bool untilOver = false, double made = 0.0)
+    {
+        found = new Findings { Mesh = triangulation };
+        List<int> suspects = found.Suspects;
+        HashSet<int>? again = before is null ? null : [.. before.Suspects];
+        if (before is not null)
+        {
+            (found.Bound, found.Footed, found.Proven) = (before.Bound, before.Footed, before.Proven);
+        }
+
+        var figures = new Figures
+        {
+            Bound = found.Bound, Footed = found.Footed, Proven = found.Proven, Candidates = [], Budget = PointsEach * (long)triangulation.TriangleCount,
+        };
         if (triangulation.TriangleCount == 0 || !triangulation.HasUVNodes)
         {
             return new MeshMeasure(0.0, limit, 0.0, 0.0, true, FootKind.Exact);
@@ -87,6 +126,15 @@ internal static class MeshDeviation
         for (int t = 1; t <= triangulation.TriangleCount; t++)
         {
             triangulation.Triangle(t).Get(out nodes[0], out nodes[1], out nodes[2]);
+            if (before is not null && t <= before.Mesh.TriangleCount && !again!.Contains(t))
+            {
+                before.Mesh.Triangle(t).Get(out int a, out int b, out int c);
+                if (a == nodes[0] && b == nodes[1] && c == nodes[2])
+                {
+                    continue;
+                }
+            }
+
             for (int k = 0; k < 3; k++)
             {
                 corners[k] = triangulation.Node(nodes[k]);
@@ -108,6 +156,14 @@ internal static class MeshDeviation
                 if (exact > limit)
                 {
                     suspects.Add(t);
+                    if (exact > made)
+                    {
+                        found.Past.Add(t);
+                    }
+                }
+                else
+                {
+                    (found.Bound, found.Footed) = (Math.Max(found.Bound, exact), Math.Max(found.Footed, distance));
                 }
 
                 continue;
@@ -145,16 +201,20 @@ internal static class MeshDeviation
 
             // First 2 by 2 with the points' own parameters, which decides most triangles cheaply
             bool tight = poles is null;
-            double first = Subdivided(surface, feet, poles, corners, parameters, limit, ref curvature, ref tight, 0, 0, ref figures);
+            double footed = figures.Footed;
+            figures.Footed = 0.0;
+            double first = Subdivided(surface, feet, poles, corners, parameters, Math.Max(limit, made), ref curvature, ref tight, 0, 0, ref figures);
             if (first <= limit)
             {
                 figures.Bound = Math.Max(figures.Bound, first);
+                (found.Bound, found.Footed) = (Math.Max(found.Bound, first), Math.Max(found.Footed, figures.Footed));
             }
             else
             {
                 (pending ??= []).Add((t, first, curvature, tight));
-                suspects.Add(t);
             }
+
+            figures.Footed = Math.Max(figures.Footed, footed);
         }
 
         // The rest, furthest first: the face's bound rises soonest to what it will be, and a triangle is divided no further
@@ -162,8 +222,17 @@ internal static class MeshDeviation
         if (pending is not null)
         {
             pending.Sort(static (a, b) => b.First.CompareTo(a.First));
+            int done = 0;
             foreach ((int t, double first, Curvatures kept, bool wasTight) in pending)
             {
+                double asked = made > limit && done++ >= Furthest && figures.Footed > limit ? made : limit;
+                if (untilOver && figures.Footed > limit)
+                {
+                    suspects.Add(t);
+                    found.Stopped = true;
+                    continue;
+                }
+
                 triangulation.Triangle(t).Get(out nodes[0], out nodes[1], out nodes[2]);
                 for (int k = 0; k < 3; k++)
                 {
@@ -173,10 +242,30 @@ internal static class MeshDeviation
 
                 Curvatures curvature = kept;
                 bool tight = wasTight;
-                double rest = first <= figures.Bound ? first
-                    : Subdivided(surface, feet, poles, corners, parameters, limit, ref curvature, ref tight, 1, Divisions.Length - 1, ref figures);
-                figures.Bound = Math.Max(figures.Bound, Math.Min(first, rest));
+                (double footed, double unfooted) = (figures.Footed, figures.Unfooted);
+                (figures.Footed, figures.Unfooted) = (0.0, 0.0);
+                double rest = first <= Math.Max(figures.Bound, asked) ? first
+                    : Subdivided(surface, feet, poles, corners, parameters, asked, ref curvature, ref tight, 1, Divisions.Length - 1, ref figures);
+                double least = Math.Min(first, rest);
+                figures.Bound = Math.Max(figures.Bound, least);
+                if (least > limit || figures.Unfooted > limit)
+                {
+                    suspects.Add(t);
+                    if (least > made || figures.Unfooted > made)
+                    {
+                        found.Past.Add(t);
+                    }
+                }
+                else
+                {
+                    (found.Bound, found.Footed) = (Math.Max(found.Bound, least), Math.Max(found.Footed, figures.Footed));
+                }
+
+                (figures.Footed, figures.Unfooted) = (Math.Max(figures.Footed, footed), Math.Max(figures.Unfooted, unfooted));
             }
+
+            suspects.Sort();
+            found.Past.Sort();
         }
 
         // A closed form's distances are the surface's own. A foot found by Newton's method is only nearest about it, so where
@@ -202,6 +291,7 @@ internal static class MeshDeviation
             figures.Footed = proven;
         }
 
+        found.Proven = figures.Proven;
         return new MeshMeasure(figures.Bound, limit, figures.Footed, figures.Unfooted, figures.Proven, feetKind);
     }
 
@@ -375,6 +465,10 @@ internal static class MeshDeviation
 
     // The points a face's finer divisions may take, for each of its triangles: a few times the 4 by 4 grid's
     private const int PointsEach = 64;
+
+    // How many triangles, by their first bounds the furthest, of a mesh made to a coarser deflection than it is measured against
+    // are measured as closely as those of one that isn't
+    private const int Furthest = 64;
 
     // How many of a face's furthest points footed are searched for their nearest
     private const int Kept = 4;
@@ -1102,6 +1196,9 @@ internal readonly record struct MeshMeasure(double Bound, double Limit, double F
 {
     /// <summary>The furthest a node of the face's edges is from the surface: the mesh shares it with the face beside (decision 84401).</summary>
     public double Edges { get; init; }
+
+    /// <summary>The deflection the mesh was made to where the edges' tolerances raise it over the limit; 0 where they don't.</summary>
+    public double Raised { get; init; }
 
     /// <summary>Whether a point of the mesh was measured further than the limit, not only its bound.</summary>
     public bool Strays => Footed > Limit || Unfooted > Limit;
