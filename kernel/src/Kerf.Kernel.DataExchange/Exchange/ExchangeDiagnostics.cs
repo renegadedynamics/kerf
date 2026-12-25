@@ -110,9 +110,11 @@ public static class ExchangeDiagnostics
     public static DiagnosticCode RootScaled { get; } = new("exchange.root-scaled");
 
     /// <summary>
-    /// <c>exchange.mirror-inside</c>, a warning: BREP data places a face inside a shell or solid by a mirror, which the read
-    /// leaves as it is; a mirror that places a whole shape or a part of a compound is made part of its geometry, unsaid
-    /// (decision 3659).
+    /// <c>exchange.mirror-inside</c>, a warning: BREP data places faces of a shell by a mirror, and nothing tells which side of
+    /// them is outside: a shell of the solid isn't closed, or is inside a void, or the faces don't all join at shared edges, or
+    /// those edges say both ways, or the solid wouldn't be valid with them turned. That shell is read as the data holds it. Or the
+    /// data places a whole solid by a mirror and had allowed for it, as by reversing the solid, which is then read inside out, as
+    /// <c>Moved</c> leaves it. Every other mirror in the data is made part of the geometry, unsaid (decisions 3659, 79201).
     /// </summary>
     public static DiagnosticCode MirrorInside { get; } = new("exchange.mirror-inside");
 

@@ -266,14 +266,15 @@ internal class SolidCheck : ResultCheck
                 {
                     // Too many growths
                     BRepCheckCheck.Add(lst, StatusCheck.EnclosedRegion);
+                    // Kerf (decision 79205): only the shells looked at are compared below. OCCT goes on to the rest, whose
+                    // classifiers it never made: it dereferences a null one, or tests a shell by the point (-1, -1, -1)
+                    nbVTS = i + 1;
                     break;
                 }
             }
         }
 
         //
-        // OCCT: after the break above, the remaining tools are never initialised, and IsOut below dereferences
-        // their null classifier (the analyzer doesn't catch exceptions from Minimum)
         bFound = false;
         nbVTS1 = nbVTS - 1;
         for (i = 0; !bFound && i < nbVTS1; ++i)

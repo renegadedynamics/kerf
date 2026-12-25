@@ -114,7 +114,8 @@ public class SwarfIssues2Issue110Tests
         foreach (var (shape, solids) in new[] { (raw, 1), (raw.Reversed(), 1), (pair, 3), (pair.MovedAsPlacement(Mirror), 3), ((Shape)Compound.Create([pair]), 3) })
         {
             var read = Read(shape);
-            Assert.True(read.IsSuccess && read.Diagnostics.IsEmpty);
+            // Reversed under its mirror it faces out as held, and is read facing in, as Moved would leave it: said (decision 79201)
+            Assert.Equal(shape.Orientation == Orientation.Reversed ? ["exchange.mirror-inside"] : [], read.Diagnostics.Select(d => d.Code.Value));
             Assert.Equal(solids, read.Value.Solids().Count);
             foreach (var solid in read.Value.Solids())
                 Sound(solid.Orientation == Orientation.Reversed ? solid.Reversed() : solid, 6000, 2200);
@@ -299,7 +300,7 @@ public class SwarfIssues2Issue110Tests
         Assert.Equal(-30 - c, ((Part)assembly.Children[0]).Center().X, 1e-9);
     }
 
-    private static double MeshVolume(Shape shape)
+    internal static double MeshVolume(Shape shape)
     {
         var mesh = Mesher.Mesh(shape, new MeshOptions { LinearDeflection = 0.01 }).Value;
         var points = mesh.ToPointArray();
