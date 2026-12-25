@@ -24,7 +24,7 @@ internal static partial class PatchBuilder
     /// Rounding makes one of those the largest of its neighbors, which was then refined between samples 1e-14 apart, and a
     /// peak just beside the knot was never looked for. So a peak is sought between places apart; the samples left out are
     /// still measured, for the largest of them. The largest found, as before, not a bound. Peaks sampled under
-    /// <paramref name="floor"/>, rounding's, aren't sought: an edge the patch follows exactly has one at every third site.
+    /// <paramref name="floor"/>, rounding's, aren't sought: an edge the patch follows exactly has many.
     /// </summary>
     private static double Largest(Func<double, double> measure, double[] sites, double floor = double.NegativeInfinity)
     {

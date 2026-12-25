@@ -29,8 +29,8 @@ internal static partial class PatchBuilder
 
     private sealed class Pieces
     {
-        // The control points and directions looked at, and the pieces and pairs of them, before it gives up: some 20 ms. And
-        // how often a span is quartered at most
+        // The control points and directions looked at, and the pieces and pairs of them, before it gives up: mostly some 20 ms.
+        // And how often a span is quartered at most
         private const int MostWork = 8_000_000;
         private const int MostSteps = 16_000;
         private const int MostDepth = 12;
