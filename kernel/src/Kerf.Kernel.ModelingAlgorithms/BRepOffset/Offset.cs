@@ -842,7 +842,8 @@ internal sealed class Offset
                 Point3D p1, p2;
                 double vstart, vend;
                 double f, l;
-                Curve2D C2d = Tool.CurveOnSurface(e, curFace, out f, out l)!;
+                // Kerf (decision 86401): a seam or side whose pcurve is a segment, as the line it is: the offset's edges are carried on past their ends
+                Curve2D C2d = Unbounded(Tool.CurveOnSurface(e, curFace, out f, out l)!);
                 Edge oe = new();
                 if (mapSS.ContainsKey(e) && !vonDegen.Contains(V1) && !vonDegen.Contains(V2))
                 { // c`est un edge de couture
@@ -851,6 +852,10 @@ internal sealed class Offset
                     Curve2D? C2d_1 = Tool.CurveOnSurface(ShapeCasts.Edge(localShape), curFace, out f, out l);
                     //	occ::handle<Geom2d_Curve> C2d_1 =
                     //	  BRep_Tool::CurveOnSurface(TopoDS::Edge(E.Reversed()),CurFace,f,l);
+                    if (C2d_1 is not null)
+                    {
+                        C2d_1 = Unbounded(C2d_1);
+                    }
                     if (e.Orientation == Forward)
                     {
                         UpdateEdge(oe, C2d, C2d_1, _face, Tool.Tolerance(e));
@@ -1036,6 +1041,31 @@ internal sealed class Offset
         _face.Orient(face.Orientation);
 
         BrepTools.Update(_face);
+    }
+
+    // Kerf (decision 86401): a bounded pcurve that is a line run at unit speed (a segment written as a Bezier or B-spline of degree 1:
+    // a loft's seam on its cone or cylinder, a file's), as that line at the same parameters, which goes on for ever; itself otherwise.
+    // The offset edge's curve in space is made from its pcurve: from a line's, a line, which the mitred joins carry on past its ends as
+    // they need; from a segment's a B-spline as long as the segment, which stopped at the face it no longer meets
+    private static Curve2D Unbounded(Curve2D curve)
+    {
+        Curve2D basis = curve is TrimmedCurve2D trimmed ? trimmed.BasisCurve : curve;
+        if (basis is LineCurve2D
+            || basis is not (BezierCurve2D { ControlPointCount: 2, IsRational: false }
+                             or BSplineCurve2D { ControlPointCount: 2, KnotCount: 2, Degree: 1, IsRational: false, IsPeriodic: false }))
+        {
+            return basis is LineCurve2D ? basis : curve;
+        }
+        double first = basis.FirstParameter, last = basis.LastParameter;
+        Point2D from = basis.Value(first), to = basis.Value(last);
+        double length = from.DistanceTo(to);
+        if (!(length > global::Kerf.Engine.Foundation.Precision.PConfusion())
+            || !(Math.Abs(length - (last - first)) <= Max(global::Kerf.Engine.Foundation.Precision.PConfusion(), 1e-12 * length)))
+        {
+            return curve;
+        }
+        Vector2D along = new(from, to);
+        return new LineCurve2D(from.Translated(along * (-first / length)), new Direction2D(along));
     }
 
     // Kerf (decision 2819): how far onto the face's side of the axis the cut at the axis lands, so that rounding never leaves
