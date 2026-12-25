@@ -42,6 +42,9 @@ internal static partial class PatchBuilder
     // The ladder stops once a rung past the first is this many times the tolerance off: no finer rung has been seen to
     // close such a gap, and each costs more than the last (review 2, S1)
     private const double HopelessFactor = 100;
+    // The tolerance a refused plate is said to do for, times how far it was off its boundary. The ladder stops at a coarser
+    // plate for a looser tolerance, so one just over that distance often isn't met (decision 84305)
+    private const double LooserFactor = 3;
 
     /// <summary>What was asked, checked on its own.</summary>
     internal sealed record Request(ImmutableArray<Edge> Edges, PatchOptions Options)
@@ -1476,7 +1479,7 @@ internal static partial class PatchBuilder
         var largest = report.Edges.Select((e, i) => (e, i)).MaxBy(x => x.e.Deviation.Value);
         if (largest.e.Deviation.Value > tolerance)
             throw Refusal(ModelingDiagnostics.PatchInexact, string.Create(CultureInfo.InvariantCulture,
-                $"The patch's {Name(report.Construction)} is {largest.e.Deviation.Value:G3} mm off edge {largest.i + 1} of its boundary at its finest, more than its tolerance of {tolerance:G3} mm."),
+                $"The patch's {Name(report.Construction)} is {largest.e.Deviation.Value:G3} mm off edge {largest.i + 1} of its boundary at its finest, more than its tolerance of {tolerance:G3} mm.{(report.Construction == PatchConstruction.Plate && largest.e.Deviation.Value <= HopelessFactor * tolerance ? $" Try a Tolerance of {Up(LooserFactor * largest.e.Deviation.Value)} mm if that will do, raise MaxDegree or MaxSegments, or patch the loop in parts." : "")}"),
                 [("deviation", largest.e.Deviation.Value), ("tolerance", tolerance), ("edge", largest.i + 1)], largest.e.Boundary);
         // Inside, a plate's face approximates the plate: off it past the tolerance there, or not known not to be, though it
         // meets its boundary (decision 3322)

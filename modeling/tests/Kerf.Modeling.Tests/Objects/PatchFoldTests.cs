@@ -213,6 +213,20 @@ public class PatchFoldTests
     }
 
     [Fact]
+    public void A_plate_refused_for_its_accuracy_says_a_tolerance_that_would_do()
+    {
+        IShape[] square = [.. new Edge[] { new Line(P(-10, -10, 0), P(10, -10, 0)), new Line(P(10, -10, 0), P(10, 10, 0)), new Line(P(10, 10, 0), P(-10, 10, 0)), new Line(P(-10, 10, 0), P(-10, -10, 0)) }];
+        var refused = Patch.Make(square, new PatchOptions { Points = [P(0, 0, 1)] });
+        Assert.Equal(ModelingDiagnostics.PatchInexact, refused.Error!.Code);
+        var said = System.Text.RegularExpressions.Regex.Match(refused.Error.Message, @"Try a Tolerance of (\S+) mm if that will do");
+        Assert.True(said.Success, refused.Error.Message);
+        double tolerance = double.Parse(said.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        var made = Patch.Make(square, new PatchOptions { Points = [P(0, 0, 1)], Tolerance = tolerance });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.InRange(made.Value.Report.Deviation!.Value, 0, tolerance);
+    }
+
+    [Fact]
     public void An_edge_beside_a_faces_edge_is_still_refused()
     {
         var (side, rim) = HalfRod();

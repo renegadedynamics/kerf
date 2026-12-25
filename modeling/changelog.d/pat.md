@@ -13,3 +13,5 @@
   where the edge's curve changes speed at its knots.
 - **A fill refused for its accuracy says what would do** (issue 165, decision 84305): the message ends with the
   `Tolerance`, `AngularTolerance` and `CurvatureTolerance` that its finest grids would have met.
+- **A plate refused for being off its boundary names a tolerance that would do** (issue 136, first item), such as for a
+  point raised in the middle of a square.

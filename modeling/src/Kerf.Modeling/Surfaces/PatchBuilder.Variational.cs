@@ -499,12 +499,6 @@ internal static partial class PatchBuilder
                 var p = last.At(u, v, out _, out _);
                 move = Math.Max(move, before.NearestTo(p, u, v).DistanceTo(p));
             }
-            // Up to two figures, so that the setting said is enough
-            static string Up(double x)
-            {
-                double unit = Math.Pow(10, Math.Floor(Math.Log10(x)) - 1);
-                return (Math.Ceiling(x / unit) * unit).ToString("G3", CultureInfo.InvariantCulture);
-            }
             var wanted = new List<string>();
             double t = Math.Max(before.Deviation, 2 * Math.Max(last.Deviation, move)), a = Math.Max(before.Angle, 2 * last.Angle), b = Math.Max(before.Bent, 2 * last.Bent);
             if (t > tolerance)
@@ -542,6 +536,13 @@ internal static partial class PatchBuilder
                 $"The patch's variational surface met its loop at its points held and settled, but{(measuredOff ? " measured as a face it is outside its tolerance" : " the grid before it was outside its tolerance")} at {lastCells} cells.{Rounds()}"))
                 .WithValue("deviation", lastDeviation).WithValue("tolerance", tolerance).WithValue("cells", lastCells);
         return null;
+    }
+
+    // Up to two figures, so that a setting said is enough
+    private static string Up(double x)
+    {
+        double unit = Math.Pow(10, Math.Floor(Math.Log10(x)) - 1);
+        return (Math.Ceiling(x / unit) * unit).ToString("G3", CultureInfo.InvariantCulture);
     }
 
     // The pinch at a corner: the surface's largest curvature close to a corner (a fan of points 0.001 to 0.064 of the domain
