@@ -11,7 +11,8 @@
   can be nearer than that.
 - **Fixed: a turned spline side strayed up to 22 times its deflection** (issue 178; decision 84402): 0.42 at 0.1, and
   0.22 at 0.01 for an S-shaped one, with a warning. Triangles that still stray after the mesher's passes are now split
-  until they don't. The same mends most faces that warned before, on fillets, lofts and imported parts. No split turns a
+  until they don't, or can't be split further. A very fine deflection may still not be reached, and the warning says so: at 0.0001 of its
+  size, 11 of 14 slightly turned splines stay 5.7 to 18 times past it. So do most cut cones 100,000 across or so. The same mends most faces that warned before, on fillets, lofts and imported parts. No split turns a
   triangle over against the surface or leaves one of no width; where that leaves no way, the mesh stays as it was, with its warning.
 - **Fixed: a false warning on a plain turned cylinder** (issue 178; decision 84403). A straight spline revolved was
   said to be up to 0.034 off at 0.01 where it is 0.005 off.
@@ -35,6 +36,8 @@
   triangles, at most four times as many and 1,000. Against 0.13.1, over 39 made parts, data/occ's 37 and half of OCCT's
   smaller test files at four settings each, 4,498,902 faces are the same to the bit and 173 differ. None of those is left with a hole or
   a fold it didn't have. Seven of those 3,169 meshes, of three files, now give `mesh.open`, and each is open; one file's meshes that were open are closed.
-- **Cost:** 1.0 to 1.7 times as long on hollowed lofts with loose edges, up to 1.8 on most parts with a face that is split (2.3 on
-  one turned part), and about the same elsewhere. A cone cut across near its tip takes 1.2 to 2.1 times (10 ms against 5). A part whose narrow
-  step came out open takes 1.2 to 1.8 times, with up to 1.4 times the triangles, and 2.3 times (96 ms against 41) with a step of 0.001 at a deflection of 0.02. A finished mesh is made no finer where the edges are loose.
+- **Cost:** 1.0 to 1.7 times as long on hollowed lofts with loose edges, up to 2.1 on parts with a face that is split (2.5 on
+  one turned part, 32 ms against 13), and about the same elsewhere: over 693 cases the middle ratio is 1.04. Faces with internal edges whose
+  inside was left out take 2.9 to 4.4 times (147 ms against 33 at most), as they are now meshed in full. **A part whose narrow step came out open can take much
+  longer,** as it is meshed twice and has more triangles: a post with a step of 0.0001 to 0.003 takes 1.5 to 6.2 times (169 ms against 27; the longest 265 ms),
+  and one of two nearly equal circles with their seams turned apart 2.0 to 11.6 times (22.9 ms against 2.0; the longest 50 ms), with up to 6.5 times the triangles. A finished mesh is made no finer where the edges are loose.

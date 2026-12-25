@@ -612,7 +612,11 @@ public class MeshStraysTests
         var random = new Random(7);
         var (part, radius, height) = seed >= 0 ? CutCone(seed, box: true)
             : (new Cone(3000, 0, 6000) - Placement.Translation(300 * (2 + 3 * random.NextDouble()), 600, 0) * new Cylinder(300 * (1 + 2 * random.NextDouble()), 18000), 3000, 6000);
-        var mesh = part.Shape.Mesh(new MeshOptions { LinearDeflection = deflection, AngularDeflection = Angle.FromRadians(0.5) }).Value;
+        var meshed = part.Shape.Mesh(new MeshOptions { LinearDeflection = deflection, AngularDeflection = Angle.FromRadians(0.5) });
+        var mesh = meshed.Value;
+        // The second's points are all within it, and only the bound isn't: that isn't said as if refining it had been tried
+        Assert.Equal(seed == 236 ? ["No point of it was measured past that, and the mesher doesn't refine a mesh for its bound alone."] : [],
+            meshed.Diagnostics.Select(d => d.Message[d.Message.IndexOf("No point", StringComparison.Ordinal)..]));
         Assert.Equal(0, WithoutWidth(mesh));
         Assert.Equal((0, 0.0), Against(mesh));
         Assert.InRange(FromCone(mesh, radius, height), 0, deflection * 1.0001);

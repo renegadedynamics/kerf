@@ -322,6 +322,8 @@ public static class Mesher
         string why = worst.Edges > worst.Limit
             ? string.Create(CultureInfo.InvariantCulture, $"{raised}{(raised.Length > 0 ? " " : "")}Its edges are up to {worst.Edges:G4} from its surface, and the mesh follows them.")
             : raised.Length > 0 ? raised
+            // (a mesh only its bound can't confirm is left alone on purpose, decision 84402)
+            : worst.Measured <= worst.Limit && worst.Unfooted <= worst.Limit ? "No point of it was measured past that, and the mesher doesn't refine a mesh for its bound alone."
             : $"The mesher couldn't refine {(faces.Length == 1 ? "it" : "them")} further.";
         // A mesh further off than its edges account for says so, or their figure would read as the mesh's own
         double accounted = Math.Max(worst.Raised, worst.Limit) + (worst.Edges > worst.Limit ? worst.Edges : 0.0);
