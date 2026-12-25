@@ -554,7 +554,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     // ten-thousandth of a degree from straight, and a needle
     [Theory]
     [InlineData(new[] { 0, 0, -8.59, 14.52, -18.29, 8.66, -12.87, 19.42, -4.12, 16.01, 0, 0 }, 1.85)]
-    [InlineData(new[] { 0, 0, 10, 8.7267e-6, 14, 16, -14, 16, -10, 8.7267e-6, 0, 0 }, 0.01)]
+    [InlineData(new[] { 0, 0, 10, 8.726646259973862e-06, 14, 16, -14, 16, -10, 8.726646259973862e-06, 0, 0 }, 0.01)]
     [InlineData(new[] { 0, 0, 20, 0.0017, 20, -0.0017, 0, 0 }, 1e-5)]
     public void ARadiusTheHalvesDontComeBackFromIsAResultNotAFault(double[] poles, double radius)
     {
