@@ -571,6 +571,97 @@ public class MeshStraysTests
         }
     }
 
+    // How many triangles have three sides and no width
+    private static int WithoutWidth(ShapeMesh mesh) => mesh.Faces.Sum(face =>
+    {
+        var nodes = face.ToNodeArray();
+        return face.ToTriangleArray().Count(t =>
+        {
+            var (a, b, c) = (nodes[t.A], nodes[t.B], nodes[t.C]);
+            double ab = a.DistanceTo(b), bc = b.DistanceTo(c), ca = c.DistanceTo(a), longest = Math.Max(ab, Math.Max(bc, ca));
+            return Math.Min(ab, Math.Min(bc, ca)) > 1e-9 && new Vector3D(a, b).Cross(new Vector3D(a, c)).Magnitude <= 1e-6 * longest * longest;
+        });
+    });
+
+    // A cone with a box cut from beside its tip, or a cylinder through it, of a size from 1 to 10,000 by the seed
+    private static (Part Part, double Radius, double Height) CutCone(int seed, bool box)
+    {
+        var random = new Random(seed * 13 + 1);
+        double k = Math.Pow(10, -1 + 4 * random.NextDouble()), height = k * (5 + 30 * random.NextDouble());
+        var cone = new Cone(k * 10, 0, height);
+        return (box ? cone - Placement.Translation(k * (5 + random.NextDouble()), k * 5, 0) * new Box(k * 10, k * 10, k * 120)
+                    : cone - Placement.Translation(k * (2 + 3 * random.NextDouble()), k * 2, 0) * new Cylinder(k * (1 + 2 * random.NextDouble()), k * 120), k * 10, height);
+    }
+
+    // The furthest the mesh of such a cone is from it, its base being the lowest of the part
+    private static double FromCone(ShapeMesh mesh, double radius, double height)
+    {
+        double foot = mesh.Faces.Min(f => f.ToNodeArray().Min(p => p.Z));
+        return mesh.Faces.Where(f => f.Kind == SurfaceKind.Cone)
+            .Max(f => Furthest(f, p => Math.Abs(Math.Sqrt(p.X * p.X + p.Y * p.Y) - radius * (1 - (p.Z - foot) / height)) * height / Math.Sqrt(radius * radius + height * height)));
+    }
+
+    [Theory]
+    [InlineData(-1, 30.68, 420)]
+    [InlineData(236, 0.01445, 240)]
+    [InlineData(516, 4.811, 250)]
+    public void Splitting_a_cut_cones_mesh_comes_within_the_deflection_and_piles_no_nodes_on_one_spot(int seed, double deflection, int most)
+    {
+        // Splits that made halves of no width were let by, and split again at the same spot until the limit: 1,984 triangles,
+        // 1,518 of them of no width, and still 94 from the cone where 30.68 was asked; and 1,638 and 1,592 triangles
+        var random = new Random(7);
+        var (part, radius, height) = seed >= 0 ? CutCone(seed, box: true)
+            : (new Cone(3000, 0, 6000) - Placement.Translation(300 * (2 + 3 * random.NextDouble()), 600, 0) * new Cylinder(300 * (1 + 2 * random.NextDouble()), 18000), 3000, 6000);
+        var mesh = part.Shape.Mesh(new MeshOptions { LinearDeflection = deflection, AngularDeflection = Angle.FromRadians(0.5) }).Value;
+        Assert.Equal(0, WithoutWidth(mesh));
+        Assert.Equal((0, 0.0), Against(mesh));
+        Assert.InRange(FromCone(mesh, radius, height), 0, deflection * 1.0001);
+        Assert.InRange(mesh.TriangleCount, 100, most);
+        AssertClosed(mesh);
+    }
+
+    [Theory]
+    [InlineData(0.01)]
+    [InlineData(0.003)]
+    [InlineData(0.0005)]
+    public void Splitting_cut_cones_meshes_makes_no_triangle_of_no_width(double share)
+    {
+        List<string> past = [];
+        for (int seed = 0; seed < 120; seed++)
+        {
+            var (part, radius, height) = CutCone(seed, box: seed % 2 == 0);
+            double deflection = share * 2.5 * Math.Max(radius, height);
+            var meshed = part.Shape.Mesh(new MeshOptions { LinearDeflection = deflection, AngularDeflection = Angle.FromRadians(0.5) });
+            Assert.True(WithoutWidth(meshed.Value) == 0, $"{seed}: {WithoutWidth(meshed.Value)}");
+            AssertClosed(meshed.Value);
+            if (FromCone(meshed.Value, radius, height) > deflection * 1.0001)
+            {
+                Assert.Contains(meshed.Diagnostics, d => d.Code.Value == Code);
+                past.Add(FormattableString.Invariant($"{seed}: {FromCone(meshed.Value, radius, height) / deflection:F3}"));
+            }
+        }
+
+        // (a few come a little over it, and say so)
+        Assert.True(past.Count <= 12, string.Join(", ", past));
+    }
+
+    [Fact]
+    public void A_mesh_further_off_than_its_loose_edges_account_for_says_so()
+    {
+        // An S-shaped side whose edges have a tolerance of 0.006: it is made to 0.012, and left 0.06 off. The message gave the
+        // 0.012 alone, as if that were how far off it was
+        Shape loose = new Copy(Turned([12, 13, 12, 11, 12], out var side).Shape).InternalShape();
+        var builder = new BrepBuilder();
+        foreach (Edge edge in loose.SubShapes<Edge>())
+            builder.UpdateEdge(edge, 0.006);
+        var meshed = Meshed(loose, 0.01);
+        double worst = meshed.Value.Faces.Where(f => f.Kind != SurfaceKind.Plane).Max(f => Furthest(f, p => side.Distance(p.X, p.Y, p.Z)));
+        var warning = Assert.Single(meshed.Diagnostics);
+        Assert.Contains("raise the deflection it is made to, to 0.012.", warning.Message);
+        Assert.True(worst > 0.013 == warning.Message.Contains("That doesn't account for all of it: the mesher couldn't refine it further."), $"{worst}: {warning.Message}");
+        Assert.InRange(worst, 0.013, 0.07);
+    }
+
     [Fact]
     public void A_face_with_loose_edges_is_split_to_the_deflection_they_raise_and_the_figure_is_that_one()
     {

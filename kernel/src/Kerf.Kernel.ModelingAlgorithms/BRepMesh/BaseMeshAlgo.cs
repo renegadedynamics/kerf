@@ -431,17 +431,17 @@ internal abstract class BaseMeshAlgo : MeshAlgo
 
             // (to the deflection it was made to, where its edges' tolerances raise that and it isn't to be made again)
             double limit = _raised ? _made : _limit;
-            List<Triangulation> split = Math.Max(measure.Footed, measure.Unfooted) > limit
-                ? MeshRefinement.Refined(_dFace!.GetSurface(), Checker(), triangulation, EdgeLinks(), _raised ? found.Past : found.Suspects, limit, _parameters.MinSize, most)
-                : [];
-            foreach (Triangulation refined in split)
+            double furthest = Math.Max(measure.Footed, measure.Unfooted);
+            if (furthest > limit
+                && MeshRefinement.Refined(_dFace!.GetSurface(), Checker(), triangulation, EdgeLinks(), _raised ? found.Past : found.Suspects, limit, _parameters.MinSize, most, Nearer * furthest) is { } refined)
             {
+                // It takes the first's place only if it is nearer, with no more folds and no more triangles of no width
                 MeshMeasure after = Measured(refined, out _, found);
                 if ((IsNearer(after, measure) || Math.Max(after.Footed, after.Unfooted) <= limit)
+                    && MeshRefinement.Thin(refined) <= MeshRefinement.Thin(triangulation)
                     && !MeshRefinement.IsMoreFolded(_dFace!.GetSurface(), triangulation, refined, EdgeLinks()))
                 {
                     (triangulation, measure) = (refined, after);
-                    break;
                 }
             }
         }
@@ -487,7 +487,9 @@ internal abstract class BaseMeshAlgo : MeshAlgo
     // Kerf: whether a mesh is worth having for the one it would replace, which strays: it doesn't, or by a fifth less at least.
     // Otherwise both are held off by the same thing, as the face's edges, and the first says so with fewer triangles
     private static bool IsNearer(in MeshMeasure after, in MeshMeasure before) =>
-        !after.Strays || Math.Max(after.Footed, after.Unfooted) <= 0.8 * Math.Max(before.Footed, before.Unfooted);
+        !after.Strays || Math.Max(after.Footed, after.Unfooted) <= Nearer * Math.Max(before.Footed, before.Unfooted);
+
+    private const double Nearer = 0.8;
 
     // Kerf: what the face's meshes are measured with, its surface's bounds, made once a face
     private MeshDeviation.Checker Checker() => _checker ??= new MeshDeviation.Checker(_dFace!.GetSurface());

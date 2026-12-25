@@ -31,6 +31,7 @@ public class MeshOpenWarningTests
     [InlineData(0.0081)]
     [InlineData(0.02)]
     [InlineData(0.001)]
+    [InlineData(0.0002)]
     [InlineData(0.5)]
     public void A_post_with_a_cap_a_little_narrower_is_written_closed(double step)
     {
@@ -48,8 +49,8 @@ public class MeshOpenWarningTests
         }
     }
 
-    // A step of 0.0001, which no number of points the healer tries keeps apart at this deflection: the mesh is still open
-    private static readonly Part Unmended = Post(0.0001);
+    // A step of 0.00003, which no number of points the healer tries keeps apart at this deflection: the mesh is still open
+    private static readonly Part Unmended = Post(0.00003);
 
     [Fact]
     public void A_closed_solid_whose_mesh_is_open_says_so_with_how_many_sides()

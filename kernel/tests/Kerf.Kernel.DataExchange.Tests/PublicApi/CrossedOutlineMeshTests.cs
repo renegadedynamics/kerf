@@ -29,4 +29,21 @@ public class CrossedOutlineMeshTests
         ShapeMesh mesh = face.Mesh(new MeshOptions { LinearDeflection = 0.0169, AngularDeflection = Angle.FromRadians(0.5) }).Value;
         Assert.Equal(76, mesh.TriangleCount);
     }
+
+    [Fact]
+    public void A_face_meshed_in_part_isnt_lost_to_mend_another()
+    {
+        // OCCT's bug31430, an invalid solid: made again it has fewer open faces, but the largest had no mesh at all
+        string path = Path.Combine(RWStlNativeTests.OcctTestDataDir, "brep", "bug31430.brep");
+        if (!File.Exists(path))
+        {
+            // The corpus (tools/get-occt-testdata.ps1) isn't here
+            return;
+        }
+
+        using FileStream data = File.OpenRead(path);
+        Shape solid = Brep.Read(data).Value;
+        ShapeMesh mesh = solid.Mesh(new MeshOptions { LinearDeflection = 0.2571, AngularDeflection = Angle.FromRadians(0.5) }).Value;
+        Assert.Equal(238, mesh.TriangleCount);
+    }
 }

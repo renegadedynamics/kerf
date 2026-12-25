@@ -23,6 +23,12 @@ namespace Kerf.Engine.Meshing;
 /// it, and each triangle keeps its winding in the parameters. A triangle on such a link comes down to the link's own
 /// distance from the surface. Nodes the mesh had keep their numbers, as the edges' polygons name them.
 /// </para>
+/// <para>
+/// <b>What every split satisfies</b> (<see cref="Fits"/>, <see cref="IsSpent"/>): its node is apart from the link's ends and from the
+/// corners across it; each triangle made has a real width, on the surface and in the parameters; none is turned over against the surface
+/// or in the parameters; and the splits of one spot bring it nearer, or it is given up. Two triangles' link is changed over on the
+/// same terms. So the mesh is sound after each step, whenever the splitting ends.
+/// </para>
 /// </remarks>
 internal sealed class MeshRefinement
 {
@@ -77,20 +83,20 @@ internal sealed class MeshRefinement
     /// <summary>
     /// The mesh with its straying triangles split until each is within <paramref name="limit"/>, or can't be
     /// split further: a link shorter than twice <paramref name="minSize"/> isn't, nor the mesh past <paramref name="most"/>
-    /// triangles, nor once it has taken longer than its size allows (<see cref="Allowance"/>). None where nothing was split; two where
-    /// some triangles could be split only by turning another over for a while, the second as it was before those were. <paramref name="suspects"/> are the triangles, by their numbers from 1, that may
+    /// triangles, nor once it has taken longer than its size allows (<see cref="Allowance"/>). Null where nothing was split, or a triangle
+    /// further than <paramref name="hopeless"/> can't be brought nearer: the mesh would then be no better than the first. <paramref name="suspects"/> are the triangles, by their numbers from 1, that may
     /// not be within the limit. <paramref name="edgeLinks"/> are the links of the face's edges, each by its
     /// nodes counted from 0, the lesser first.
     /// </summary>
-    public static List<Triangulation> Refined(FaceSurfaceAdaptor surface, MeshDeviation.Checker checker, Triangulation mesh, HashSet<(int, int)> edgeLinks, List<int> suspects, double limit, double minSize, long most)
+    public static Triangulation? Refined(FaceSurfaceAdaptor surface, MeshDeviation.Checker checker, Triangulation mesh, HashSet<(int, int)> edgeLinks, List<int> suspects, double limit, double minSize, long most, double hopeless)
     {
         long measures = mesh.TriangleCount / 4 + (checker.IsClosedForm ? 10 : 1) * Allowance;
         if (suspects.Count > measures)
         {
-            return [];
+            return null;
         }
 
-        return new MeshRefinement(surface, checker, mesh, edgeLinks, limit, minSize, most).Split(suspects, measures);
+        return new MeshRefinement(surface, checker, mesh, edgeLinks, limit, minSize, most).Split(suspects, measures, hopeless);
     }
 
     // How many triangles are measured beyond a quarter of the mesh's own: a triangle here is measured to the end, which takes
@@ -234,11 +240,10 @@ internal sealed class MeshRefinement
     }
 
     // The triangles in turn, those made put after the rest, so the mesh is split evenly and the same way each time
-    private List<Triangulation> Split(List<int> suspects, long measures)
+    private Triangulation? Split(List<int> suspects, long measures, double hopeless)
     {
         var waiting = new Queue<int>(suspects.Select(t => t - 1));
         bool split = false;
-        Triangulation? before = null;
         for (int count = 0; Next(waiting, out int t); count++)
         {
             if ((count & 63) == 0)
@@ -261,45 +266,25 @@ internal sealed class MeshRefinement
                 break;
             }
 
-            if (_forced && before is null)
+            bool isSplit = !IsSpent(t, out double far) && (SplitLink(t, waiting) || SplitInside(t, waiting) || Joined(t, waiting));
+            split |= isSplit;
+            if (!isSplit && far > Math.Max(hopeless, _limit) && (_heldBack.Count == 0 || _heldBack[^1] != t))
             {
-                before = split ? Made() : new Triangulation();
+                return null;
             }
-
-            split |= SplitLink(t, waiting) || SplitInside(t, waiting);
         }
 
-        if (!split)
-        {
-            return [];
-        }
-
-        if (before is not null)
-        {
-            Unfold();
-        }
-
-        return before is { TriangleCount: > 0 } ? [Made(), before] : [Made()];
+        return split ? Made() : null;
     }
 
-    // The next triangle waiting. When none is, those a split would have turned over are tried again, the triangles about them
-    // being smaller now, twice if that splits any; then they are split all the same. A fan of long triangles through the
-    // surface comes round only once all of it is split, the first of them turning its neighbour over until that is split too
+    // The next triangle waiting. When none is, those with no split that fits are tried again, the triangles about them being
+    // smaller now, while that splits any, twice at most, and a last time with splits that leave a triangle steep. A fan of long
+    // triangles through the surface comes round only once all of it is split, each turning its neighbour over until that is split too
     private bool Next(Queue<int> waiting, out int t)
     {
-        if (waiting.Count == 0 && _heldBack.Count > 0)
+        if (waiting.Count == 0 && _heldBack.Count > 0 && !_last)
         {
-            if (_triangles.Count == _heldAt || ++_rounds > 2)
-            {
-                if (_forced && _triangles.Count == _heldAt)
-                {
-                    t = -1;
-                    return false;
-                }
-
-                _forced = true;
-            }
-
+            _last = _triangles.Count == _heldAt || ++_rounds > 2;
             _heldAt = _triangles.Count;
             foreach (int back in _heldBack)
             {
@@ -311,6 +296,43 @@ internal sealed class MeshRefinement
 
         return waiting.TryDequeue(out t);
     }
+
+    // How far a triangle's links inside the face were from the surface when that last fell by a quarter, and how often it, or
+    // those it was made from, have been split since. Given up after Patience times: each link of it has been halved twice then,
+    // which brings a smooth surface sixteen times nearer
+    private const int Patience = 6;
+
+    private bool IsSpent(int t, out double far)
+    {
+        (int a, int b, int c) = _triangles[t];
+        far = Math.Max(Deviation(a, b), Math.Max(Deviation(b, c), Deviation(c, a)));
+        (double was, int times) = _progress.TryGetValue(t, out (double Far, int Times) known) ? known : (double.PositiveInfinity, 0);
+        _progress[t] = far <= 0.75 * was ? (far, 0) : (was, times + 1);
+        return times >= Patience;
+    }
+
+    private readonly Dictionary<int, (double Far, int Times)> _progress = [];
+
+    // How far a link inside the face is from the surface; 0 for one of the face's edges, which isn't split
+    private double Deviation(int a, int b)
+    {
+        (int, int) key = Key(a, b);
+        return _fixed.Contains(key) || _links[key].Second < 0 ? 0.0 : Measured(a, b);
+    }
+
+    // The same whether the link is there or not. Nodes don't move, so each is measured once: its triangles ask for it in turn
+    private double Measured(int a, int b)
+    {
+        (int, int) key = Key(a, b);
+        if (!_deviations.TryGetValue(key, out double far))
+        {
+            _deviations[key] = far = _checker.LinkDeviation(_points[a], At(a, _parameters[b]), _points[b], At(b, _parameters[a]));
+        }
+
+        return far;
+    }
+
+    private readonly Dictionary<(int, int), double> _deviations = [];
 
     // Changes over the links of triangles turned over where that turns both the right way and leaves neither straying, unless one
     // of the two did
@@ -422,12 +444,11 @@ internal sealed class MeshRefinement
     {
         (int a, int b, int c) = _triangles[t];
         Span<(int P, int Q)> sides = [(a, b), (b, c), (c, a)];
-        // One with its corners in line in the parameters covers nothing: a node on its longest side would come at its middle
-        // corner, again and again, so that side is changed over instead
-        bool thin = IsInLine(a, b, c);
-        if (thin && ChangeOverLongest(t, waiting))
+        // One with its corners in line covers nothing: a node on its longest side would come at its middle corner, again and
+        // again, so that side is changed over instead
+        if (!IsWide(a, b, c))
         {
-            return true;
+            return ChangeOverLongest(t, waiting);
         }
 
         Span<double> order = stackalloc double[3];
@@ -443,7 +464,7 @@ internal sealed class MeshRefinement
             }
 
             order[k] = _points[p].DistanceTo(_points[q]);
-            double far = _checker.LinkDeviation(_points[p], At(p, _parameters[q]), _points[q], At(q, _parameters[p]));
+            double far = Deviation(p, q);
             if (far > most)
             {
                 (furthest, most) = (k, far);
@@ -459,35 +480,23 @@ internal sealed class MeshRefinement
 
         int chosen = -1;
         Point2D at = default;
-        bool any = false;
         while (chosen < 0)
         {
             int next = order[1] > order[0] ? 1 : 0;
             next = order[2] > order[next] ? 2 : next;
             if (!(order[next] >= Math.Max(least, 0.0)))
             {
-                if (any)
-                {
-                    _heldBack.Add(t);
-                }
-
                 return false;
             }
 
             order[next] = -1.0;
-            any = true;
             // At its middle, or where that would lie past the chord of an edge near one end, nearer the other
             foreach (double share in (ReadOnlySpan<double>)[0.5, 0.25, 0.75])
             {
                 at = Along(sides[next].P, sides[next].Q, share);
-                if (!TurnsOver(sides[next], at) && (share == 0.5 || IsClear(sides[next].P, at) && IsClear(sides[next].Q, at)))
+                if (Fits(sides[next], at))
                 {
                     chosen = next;
-                    break;
-                }
-
-                if (_forced || thin)
-                {
                     break;
                 }
             }
@@ -502,11 +511,81 @@ internal sealed class MeshRefinement
         return true;
     }
 
+    // Whether a triangle has a width, on the surface and in the parameters: each half of a split one must
+    private bool IsWide(int a, int b, int c) => !IsThin(_points[a], _points[b], _points[c]) && !IsInLine(a, b, c);
+
+    // A share of the longest side squared under which twice a triangle's area is none
+    private const double Width = 1e-6;
+
+    private static bool IsThin(in Point3D p, in Point3D q, in Point3D r) =>
+        new Vector3D(p, q).Cross(new Vector3D(p, r)).Magnitude <= Width * Math.Max(p.DistanceSquaredTo(q), Math.Max(q.DistanceSquaredTo(r), r.DistanceSquaredTo(p)));
+
+    /// <summary>How many of a mesh's triangles have no width.</summary>
+    public static int Thin(Triangulation mesh)
+    {
+        int count = 0;
+        for (int t = 1; t <= mesh.TriangleCount; t++)
+        {
+            mesh.Triangle(t).Get(out int a, out int b, out int c);
+            count += IsThin(mesh.Node(a), mesh.Node(b), mesh.Node(c)) ? 1 : 0;
+        }
+
+        return count;
+    }
+
+    // Where no split of a triangle fits: a triangle of no width beside it is changed over, or its own link for the other across
+    // the two triangles where that is nearer the surface by a quarter; or it is put back until those about it are split
+    private bool Joined(int t, Queue<int> waiting)
+    {
+        (int a, int b, int c) = _triangles[t];
+        for (int k = 0; k < 3; k++, (a, b, c) = (b, c, a))
+        {
+            (int first, int second) = _links[Key(a, b)];
+            if (_fixed.Contains(Key(a, b)) || second < 0)
+            {
+                continue;
+            }
+
+            int beside = first == t ? second : first;
+            (int p, int q, int r) = _triangles[beside];
+            if (!IsWide(p, q, r))
+            {
+                if (ChangeOverLongest(beside, waiting))
+                {
+                    waiting.Enqueue(t);
+                    return true;
+                }
+
+                continue;
+            }
+
+            int far = p != a && p != b ? p : q != a && q != b ? q : r;
+            if (!_links.ContainsKey(Key(c, far)) && IsWide(a, far, c) && IsWide(far, b, c) && !IsOver(a, far, c) && !IsOver(far, b, c)
+                && Measured(c, far) <= 0.75 * Deviation(a, b))
+            {
+                ChangeOver(t, beside, a, b, c, far);
+                _progress[beside] = _progress[t];
+                waiting.Enqueue(t);
+                waiting.Enqueue(beside);
+                return true;
+            }
+        }
+
+        if (!_last)
+        {
+            _heldBack.Add(t);
+        }
+
+        return false;
+    }
+
     private bool IsInLine(int a, int b, int c)
     {
-        Point2D p = _parameters[a], q = _parameters[b], r = _parameters[c];
-        return Math.Abs(Turn(p, q, r)) <= 1e-6 * Math.Max(p.DistanceSquaredTo(q), Math.Max(q.DistanceSquaredTo(r), r.DistanceSquaredTo(p)));
+        return IsInLine(_parameters[a], _parameters[b], _parameters[c]);
     }
+
+    private static bool IsInLine(in Point2D p, in Point2D q, in Point2D r) =>
+        Math.Abs(Turn(p, q, r)) <= Width * Math.Max(p.DistanceSquaredTo(q), Math.Max(q.DistanceSquaredTo(r), r.DistanceSquaredTo(p)));
 
     // Changes over the side of a triangle in line that is longest in the parameters, where both that makes have some width
     private bool ChangeOverLongest(int t, Queue<int> waiting)
@@ -523,7 +602,7 @@ internal sealed class MeshRefinement
         int beside = first == t ? second : first;
         (int p, int q, int r) = _triangles[beside];
         int far = p != a && p != b ? p : q != a && q != b ? q : r;
-        if (_links.ContainsKey(Key(c, far)) || IsInLine(a, far, c) || IsInLine(far, b, c) || IsOver(a, far, c) || IsOver(far, b, c))
+        if (_links.ContainsKey(Key(c, far)) || !IsWide(a, far, c) || !IsWide(far, b, c) || IsOver(a, far, c) || IsOver(far, b, c))
         {
             return false;
         }
@@ -534,10 +613,10 @@ internal sealed class MeshRefinement
         return true;
     }
 
-    // Whether triangles are split though a half be turned over, and those not split as yet for that, with how many triangles there
-    // were when they were last tried
-    private bool _forced;
+    // The triangles with no split that fits as yet, with how many triangles there were when they were last tried, and whether
+    // this is the last time
     private readonly List<int> _heldBack = [];
+    private bool _last;
     private int _heldAt;
     private int _rounds;
 
@@ -575,12 +654,18 @@ internal sealed class MeshRefinement
         return (At(a, Between(b, c)), At(b, Between(c, a)), At(c, Between(a, b)));
     }
 
-    // Whether halving the two triangles at a link would turn one of the halves over, against the surface or in the parameters,
-    // the triangle not being so yet: beside an edge whose nodes or chords are off the surface, a node on it may lie past the edge
-    private bool TurnsOver((int A, int B) link, in Point2D at)
+    // Whether the two triangles at a link can be halved at a place on it: the node is apart from every corner of theirs, and each
+    // half has a width and isn't turned over, against the surface or in the parameters, unless its triangle was so. Beside an
+    // edge whose nodes or chords are off the surface a node on it may lie past the edge
+    private bool Fits((int A, int B) link, in Point2D at)
     {
         (int first, int second) = _links[Key(link.A, link.B)];
         Point3D point = _surface.Value(at.X, at.Y);
+        if (!IsClear(link.A, point) || !IsClear(link.B, point))
+        {
+            return false;
+        }
+
         foreach (int t in (ReadOnlySpan<int>)[first, second])
         {
             (int a, int b, int c) = _triangles[t];
@@ -589,17 +674,20 @@ internal sealed class MeshRefinement
                 (a, b, c) = (b, c, a);
             }
 
+            if (!IsClear(c, point) || IsThin(_points[a], point, _points[c]) || IsThin(point, _points[b], _points[c])
+                || IsInLine(_parameters[a], at, _parameters[c]) || IsInLine(at, _parameters[b], _parameters[c]))
+            {
+                return false;
+            }
+
             Point3D p = _points[a], q = _points[b], r = _points[c];
             (Point2D pAt, Point2D qAt, Point2D rAt) = Corners(a, b, c);
-            if (!_forced)
+            // (or on edge, the triangle not standing so either, until the last time)
+            foreach (double least in (ReadOnlySpan<double>)[0.0, _last ? 0.0 : Upright])
             {
-                // (or on edge, the triangle not standing so either)
-                foreach (double least in (ReadOnlySpan<double>)[0.0, Upright])
+                if ((IsOver(p, point, r, pAt, at, rAt, least) || IsOver(point, q, r, at, qAt, rAt, least)) && !IsOver(p, q, r, pAt, qAt, rAt, least))
                 {
-                    if ((IsOver(p, point, r, pAt, at, rAt, least) || IsOver(point, q, r, at, qAt, rAt, least)) && !IsOver(p, q, r, pAt, qAt, rAt, least))
-                    {
-                        return true;
-                    }
+                    return false;
                 }
             }
 
@@ -607,11 +695,11 @@ internal sealed class MeshRefinement
             (pAt, qAt, rAt) = (_parameters[a], _parameters[b], _parameters[c]);
             if ((Turn(pAt, at, rAt) < 0 || Turn(at, qAt, rAt) < 0) && Turn(pAt, qAt, rAt) >= 0)
             {
-                return true;
+                return false;
             }
         }
 
-        return false;
+        return true;
     }
 
     /// <summary>
@@ -718,8 +806,6 @@ internal sealed class MeshRefinement
         return IsClear(a, point) && IsClear(b, point);
     }
 
-    private bool IsClear(int node, in Point2D at) => IsClear(node, _surface.Value(at.X, at.Y));
-
     private bool IsClear(int node, in Point3D point) => point.DistanceTo(_points[node]) >= Math.Max(_minSize, 2 * _gaps[node]);
 
     private int Add(Point2D at)
@@ -743,6 +829,11 @@ internal sealed class MeshRefinement
         int made = _triangles.Count;
         _triangles[t] = (a, middle, c);
         _triangles.Add((middle, b, c));
+        if (_progress.TryGetValue(t, out (double Far, int Times) progress))
+        {
+            _progress[made] = progress;
+        }
+
         Replace(b, c, t, made);
         Join(a, middle, t);
         Join(middle, b, made);
@@ -758,18 +849,20 @@ internal sealed class MeshRefinement
         (int a, int b, int c) = _triangles[t];
         var at = new Point2D((_parameters[a].X + _parameters[b].X + _parameters[c].X) / 3, (_parameters[a].Y + _parameters[b].Y + _parameters[c].Y) / 3);
         Point3D point = _surface.Value(at.X, at.Y);
-        foreach (int corner in (ReadOnlySpan<int>)[a, b, c])
-        {
-            if (point.DistanceTo(_points[corner]) < Math.Max(_minSize, 2 * _gaps[corner]))
-            {
-                return false;
-            }
-        }
-
         if (!_fixed.Contains(Key(a, b)) || !_fixed.Contains(Key(b, c)) || !_fixed.Contains(Key(c, a)))
         {
             // A link inside the face too short to split: so is the triangle
             return false;
+        }
+
+        // (as for the halves of a link, see Fits)
+        foreach ((int p, int q) in (ReadOnlySpan<(int, int)>)[(a, b), (b, c), (c, a)])
+        {
+            if (!IsClear(p, point) || IsThin(_points[p], _points[q], point) || IsInLine(_parameters[p], _parameters[q], at)
+                || (IsOver(_points[p], _points[q], point, _parameters[p], _parameters[q], at) && !IsOver(t)))
+            {
+                return false;
+            }
         }
 
         int middle = Add(at), second = _triangles.Count, third = second + 1;
@@ -784,6 +877,7 @@ internal sealed class MeshRefinement
         Join(b, middle, second);
         Join(c, middle, second);
         Join(c, middle, third);
+        _progress[second] = _progress[third] = _progress[t];
         waiting.Enqueue(t);
         waiting.Enqueue(second);
         waiting.Enqueue(third);

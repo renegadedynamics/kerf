@@ -42,9 +42,13 @@ internal class FaceChecker : Transient
         /// <summary>The second point.</summary>
         public Point2D Point2;
 
+        /// <summary>Kerf: which of the edge's segments it is, by the number of its first point, from 0.</summary>
+        public int Index;
+
         /// <summary>A segment of the edge between the points.</summary>
-        public Segment(EdgeModel edgePtr, in Point2D point1, in Point2D point2)
+        public Segment(EdgeModel edgePtr, in Point2D point1, in Point2D point2, int index)
         {
+            Index = index;
             EdgePtr = edgePtr;
             Point1 = point1;
             Point2 = point2;
@@ -57,6 +61,7 @@ internal class FaceChecker : Transient
     private readonly ToolParameters _parameters; // OCCT holds a reference; the caller's doesn't change meanwhile
     private readonly bool _strict; // Kerf
     private int _letBy; // Kerf
+    private readonly HashSet<(EdgeModel Edge, int Index)> _crossings = []; // Kerf
 
     private NCollection_Array1<List<Segment>?>? _wiresSegments;
     private NCollection_Array1<SpatialTree<int, Box2d>?>? _wiresBndBoxTree;
@@ -91,6 +96,9 @@ internal class FaceChecker : Transient
 
     /// <summary>Kerf: whether <see cref="Perform"/> let a crossing by, flat or of a small loop (never if strict).</summary>
     public bool LetBy => Volatile.Read(ref _letBy) != 0;
+
+    /// <summary>Kerf: the segments that cross, each by its edge and its place on it, where the checker is strict; empty otherwise.</summary>
+    public IReadOnlyCollection<(EdgeModel Edge, int Index)> Crossings => _crossings;
 
     /// <summary>The intersecting edges found by <see cref="Perform"/>.</summary>
     public HashSet<EdgeModel>? GetIntersectingEdges() => _intersectingEdges;
@@ -136,6 +144,14 @@ internal class FaceChecker : Transient
                     {
                         Segment segment2 = segments2[segments[selIt]];
                         intersections.Add(segment2.EdgePtr!);
+                        if (_strict)
+                        {
+                            lock (_crossings)
+                            {
+                                _crossings.Add((segment1.EdgePtr!, segment1.Index));
+                                _crossings.Add((segment2.EdgePtr!, segment2.Index));
+                            }
+                        }
                     }
                 }
             }
@@ -218,7 +234,7 @@ internal class FaceChecker : Transient
                     box.Enlarge(global::Kerf.Engine.Foundation.Precision.Confusion());
 
                     bndBoxTreeFiller.Add(segments.Count, box);
-                    segments.Add(new Segment(dEdge, pnt1, pnt2));
+                    segments.Add(new Segment(dEdge, pnt1, pnt2, pointIt - 1));
                 }
             }
 

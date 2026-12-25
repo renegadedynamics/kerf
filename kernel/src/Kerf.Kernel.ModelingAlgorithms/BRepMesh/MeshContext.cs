@@ -57,7 +57,7 @@ internal class MeshContext : ToolContext
     /// healer lets a crossing by that is flat or cuts off a small loop, as OCCT's does, and most such faces mesh all the same;
     /// between two edges nearer each other than the deflection, as a step of 0.01 round a post leaves, the triangulator then
     /// fills only a part, and the solid's mesh is open along both edges. The first model stands unless the second leaves fewer
-    /// faces open or unmeshed.
+    /// faces open or unmeshed, and none unmeshed that the first has a mesh of.
     /// </summary>
     public override bool DiscretizeFaces(ProgressRange range)
     {
@@ -80,13 +80,19 @@ internal class MeshContext : ToolContext
             && Remade(first, open, crossed, secondRange) is { } second)
         {
             int faults = Faces(second, IsFaulty).Count;
-            // Others may have been lost by it: the first model's faults are counted in full before it is given up for that
-            if (faults >= crossed.Count(i => IsFaulty(first.GetFace(i))) && !base.DiscretizeFaces(rest))
+            bool better = faults < crossed.Count(i => IsFaulty(first.GetFace(i))) && !Faces(second, IsLost).Exists(i => !crossed.Contains(i));
+            if (!better)
             {
-                return false;
+                // Others may have been lost by it: the first model is meshed in full before the second is given up for that
+                if (!base.DiscretizeFaces(rest))
+                {
+                    return false;
+                }
+
+                better = faults < Faces(first, IsFaulty).Count && !Loses(first, second, Faces(second, _ => true));
             }
 
-            if (faults < Faces(first, IsFaulty).Count)
+            if (better)
             {
                 parameters.Budget?.Commit(Triangles(second) - Triangles(first));
                 SetModel(second);
@@ -100,8 +106,8 @@ internal class MeshContext : ToolContext
     }
 
     // The shape's model made again, no crossing let by on the open faces, and meshed. Null where that leaves as many of the
-    // faces that crossed open or unmeshed, turns triangles of one over against its surface (as an outline that truly crosses
-    // itself does), or takes more triangles than are allowed, or the user breaks it off
+    // faces that crossed open or unmeshed, loses one of them, turns triangles of one over against its surface (as an outline
+    // that truly crosses itself does), or takes more triangles than are allowed, or the user breaks it off
     private ModelModel? Remade(ModelModel first, List<int> open, List<int> crossed, ProgressRange range)
     {
         int faults = crossed.Count(i => IsFaulty(first.GetFace(i)));
@@ -122,7 +128,7 @@ internal class MeshContext : ToolContext
 
             var mesher = (FaceDiscret)again.GetFaceDiscret()!;
             return mesher.Perform(model, parameters, crossed, scope.Next()) && crossed.Count(i => IsFaulty(model.GetFace(i))) < faults
-                && !crossed.Exists(i => IsMoreFolded(first.GetFace(i), model.GetFace(i)))
+                && !Loses(first, model, crossed) && !crossed.Exists(i => IsMoreFolded(first.GetFace(i), model.GetFace(i)))
                 && mesher.Perform(model, parameters, Faces(model, _ => true), scope.Next()) && parameters.Budget is not { RefusedFaces: > 0 }
                     ? model : null;
         }
@@ -135,7 +141,14 @@ internal class MeshContext : ToolContext
     private static bool IsMoreFolded(FaceModel first, FaceModel second) =>
         first.MadeTriangulation is { } was && second.MadeTriangulation is { } now && MeshRefinement.IsMoreFolded(first.GetSurface(), was, now, null);
 
-    private static bool IsFaulty(FaceModel dFace) => dFace.IsSet(StatusModel.Failure) || dFace.Open;
+    // Whether one of the faces has a mesh in the first model, if only in part, and none in the second
+    private static bool Loses(ModelModel first, ModelModel second, List<int> faces) =>
+        faces.Exists(i => IsLost(second.GetFace(i)) && !IsLost(first.GetFace(i)));
+
+    // Of a face that has been meshed: whether nothing came of it
+    private static bool IsLost(FaceModel dFace) => dFace.IsSet(StatusModel.Failure) || dFace.MadeTriangulation is not { TriangleCount: > 0 };
+
+    private static bool IsFaulty(FaceModel dFace) => IsLost(dFace) || dFace.Open;
 
     private static List<int> Faces(ModelModel model, Predicate<FaceModel> which)
     {

@@ -46,7 +46,6 @@ internal class ModelHealer : ModelAlgo
 
     // Kerf: the faces, by their places in the model, whose outlines may not cross at all
     private readonly HashSet<int>? _strict;
-    private HashSet<FaceModel>? _strictFaces;
 
     /// <summary>A healer.</summary>
     public ModelHealer()
@@ -55,11 +54,9 @@ internal class ModelHealer : ModelAlgo
 
     /// <summary>
     /// Kerf: a healer that lets no crossing by on the outlines of <paramref name="strict"/>, the faces at these places in the
-    /// model: their edges are given more points until none is left, or as often as for any face (decision 84406).
+    /// model: the chords that still cross are halved until none is left (<see cref="CrossedOutlines"/>).
     /// </summary>
     internal ModelHealer(HashSet<int> strict) => _strict = strict;
-
-    private bool IsStrict(FaceModel dFace) => _strictFaces?.Contains(dFace) == true;
 
     /// <summary>Heals the model; false without a model.</summary>
     protected override bool PerformInternal(ModelModel? model,
@@ -86,27 +83,24 @@ internal class ModelHealer : ModelAlgo
         for (int faceIt = 0; faceIt < _model.FacesNb(); ++faceIt)
         {
             _faceIntersectingEdges[_model.GetFace(faceIt)] = null;
-            if (_strict?.Contains(faceIt) == true)
-            {
-                (_strictFaces ??= new(ReferenceEqualityComparer.Instance)).Add(_model.GetFace(faceIt));
-            }
         }
 
         // TODO: Here we can process edges in order to remove close discrete points.
         OsdParallel.For(0, _model.FacesNb(), Process, !IsParallel());
         AmplifyEdges();
+        if (_strict is not null)
+        {
+            foreach (FaceModel dFace in CrossedOutlines.Divide(_strict.Select(_model.GetFace), _parameters))
+            {
+                Process(dFace);
+            }
+        }
 
         foreach (KeyValuePair<FaceModel, HashSet<EdgeModel>?> faceIt in _faceIntersectingEdges)
         {
             if (faceIt.Value is not null)
             {
                 FaceModel dFace = faceIt.Key;
-                // (what is left on one held to more than the others are is no more than they may have)
-                if (IsStrict(dFace) && new FaceChecker(dFace, _parameters).Perform())
-                {
-                    continue;
-                }
-
                 // Kerf: before the face is given up, and only then, so that no face that meshes without it is changed
                 if (ConnectInternalEdges(dFace) is not null && new FaceChecker(dFace, _parameters).Perform())
                 {
@@ -196,7 +190,7 @@ internal class ModelHealer : ModelAlgo
 
             if (!dFace.IsSet(StatusModel.Failure))
             {
-                FaceChecker checker = new(dFace, _parameters, IsStrict(dFace));
+                FaceChecker checker = new(dFace, _parameters);
                 bool isClear = checker.Perform();
                 dFace.Crossed = checker.LetBy || !isClear;
                 if (!isClear)

@@ -323,6 +323,15 @@ public static class Mesher
             ? string.Create(CultureInfo.InvariantCulture, $"{raised}{(raised.Length > 0 ? " " : "")}Its edges are up to {worst.Edges:G4} from its surface, and the mesh follows them.")
             : raised.Length > 0 ? raised
             : $"The mesher couldn't refine {(faces.Length == 1 ? "it" : "them")} further.";
+        // A mesh further off than its edges account for says so, or their figure would read as the mesh's own
+        double accounted = Math.Max(worst.Raised, worst.Limit) + (worst.Edges > worst.Limit ? worst.Edges : 0.0);
+        if ((raised.Length > 0 || worst.Edges > worst.Limit) && Math.Max(worst.Measured, worst.Deviation) > accounted)
+        {
+            why += past && worst.Measured > accounted
+                ? " That doesn't account for all of it: the mesher couldn't refine it further."
+                : " It couldn't be confirmed within that either.";
+        }
+
         string message = faces.Length == 1
             ? $"Face {worst.Index}{of} {(past ? "is" : "may be")} further from its surface than the deflection: {figures}. {why}"
             : $"{faces.Length} faces{of} (faces {indices}) {(faces.All(Past) ? "are" : anyPast ? "are, or may be," : "may be")} further from their surfaces than the deflection: the furthest, face {worst.Index}: "

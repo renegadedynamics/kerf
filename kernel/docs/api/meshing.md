@@ -233,7 +233,8 @@ succeeds with these warnings:
   "Its edges' tolerances raise the deflection it is made to, to X": a hollowed loft's inner wall is 0.11 off at any
   deflection. Where the edges themselves are off the surface by more than the deflection, no mesh that meets the face
   beside can be nearer: the message says "Its edges are up to X from its surface, and the mesh follows them", and the value
-  `edges` holds X.
+  `edges` holds X. Where the furthest point is further off than its edges account for, the message adds "That doesn't account
+  for all of it: the mesher couldn't refine it further", or "It couldn't be confirmed within that either" where only the bound is.
 - `mesh.volume-short` (`MeshDiagnostics.VolumeShort`, decisions 3095 and 3096): a closed solid's mesh holds less than
   the solid by more than 5% of its volume. The deflection bounds how far the mesh is from the surface, not the volume it
   holds, and one taken from the box's diagonal can be coarse against a part's thin features: a ruled loft of ellipses
