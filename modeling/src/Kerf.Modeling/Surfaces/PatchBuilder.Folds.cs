@@ -62,6 +62,18 @@ internal static partial class PatchBuilder
         return error.WithShapes(edges);
     }
 
+    // The warning that the exact Coons patch of the loop's arcs couldn't be used, and the older blend was (decision 84301)
+    private static Diagnostic Blended(Diagnostic? crosses, Loop loop)
+    {
+        double Value(string name) => crosses!.Values.First(v => v.Name == name).Value;
+        Point3D? at = crosses is not null && crosses.Values.Any(v => v.Name == "x") ? new(Value("x"), Value("y"), Value("z")) : null;
+        var warning = Diagnostic.Warning(ModelingDiagnostics.PatchFolds, string.Create(CultureInfo.InvariantCulture,
+            $"The exact Coons patch of the loop's arcs {(crosses is null ? "wasn't found sound" : "folds over or passes through itself")}{(at is { } p ? $" at {Formatting.Point(p)}" : "")}, so the older blend of the sides' control points was used, in which no such fault was found. A loop a little different may get the exact patch, and so another shape. Patch it in parts to settle the shape."));
+        if (at is { } q)
+            warning = warning.WithValue("x", q.X).WithValue("y", q.Y).WithValue("z", q.Z);
+        return warning.WithShapes([.. loop.Runs.Select(r => (Shape)r.Given)]);
+    }
+
     // Where a fill's face folds or passes through itself, as the error; null if it isn't shown to. The kernel's proof covers
     // the surface's whole box, and a fill's runs on past its loop, where it may cross itself and leave the face sound: so
     // where the proof fails, a fold counts if it lies in the face, and a crossing is looked for in the face. One that lies

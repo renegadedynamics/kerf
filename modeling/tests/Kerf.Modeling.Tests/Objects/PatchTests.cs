@@ -1477,7 +1477,7 @@ public class PatchTests(ITestOutputHelper output)
         // Review 1's rings, with points and without: 65 samples an edge missed the largest between them (1.79e-4 reported
         // as 5.4e-5). Now 128 an edge and each local largest refined (decision 3318): what is reported is no less than the
         // review's 2000 samples find, and within the tolerance, or refused.
-        // On the review's own curves, the kernel's: on Kerf's own, see the skipped test below, whose fault this doesn't meet
+        // On the review's own curves, the kernel's: on Kerf's own, see the test below
         var options = double.IsNaN(x) ? PatchOptions.Default : new PatchOptions { Points = [P(x, y, z)] };
         var made = Patch.Make([KernelWave(amplitude, k)], options);
         if (!made.IsSuccess)
@@ -1492,10 +1492,11 @@ public class PatchTests(ITestOutputHelper output)
         Assert.True(dense <= made.Value.Report.AppliedTolerance.Value);
     }
 
-    // A known fault of Patch's own, on the base too: on this ring it reports 1.32791e-4 where 1.33491e-4 is found at 0.7495 of the
-    // edge. It turns on rounding: the same ring with its poles a rounding error away reports 1.34124e-4, rightly. So the poles are
-    // written out, not made by Spline: an even closed spline (decision 84507) through WavePoints(6, 2), as first worked out
-    [Fact(Skip = "Patch reports 0.5% less than its largest deviation on this ring, poles fixed; to be mended with Patch's measure (lane PAT)")]
+    // Found on Windows before decision 84307: on this ring 1.32791e-4 was reported where 1.33491e-4 is found at 0.7495 of the
+    // edge. It turned on rounding: the same ring with its poles a rounding error away reported 1.34124e-4, rightly, as an ARM
+    // Mac did of this one. So the poles are written out, not made by Spline: an even closed spline (decision 84507) through
+    // WavePoints(6, 2), as first worked out
+    [Fact]
     public void The_reported_deviation_is_the_largest_found_densely_on_a_ring_of_fixed_poles()
     {
         var ring = FixedRing();

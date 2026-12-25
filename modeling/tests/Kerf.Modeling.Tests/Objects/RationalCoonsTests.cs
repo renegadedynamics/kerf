@@ -1,5 +1,3 @@
-// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
-
 using Kerf.Construction;
 using Kerf.Geometry;
 using Kerf.Healing;
@@ -7,7 +5,7 @@ using Kerf.Measurement;
 using Kerf.Topology;
 using Xunit;
 
-namespace Kerf.Kernel.ModelingAlgorithms.Tests;
+namespace Kerf.Modeling.Tests;
 
 /// <summary><see cref="RationalCoons"/>: the exact Coons patch of sides that are arcs (issue 137, decision 84301).</summary>
 public class RationalCoonsTests
@@ -63,18 +61,7 @@ public class RationalCoonsTests
         return farthest;
     }
 
-    private static Face Exactly(Edge[] sides)
-    {
-        RationalCoons.Enabled.Value = true;
-        try
-        {
-            return Surfaces.Coons(sides).Value.Shape;
-        }
-        finally
-        {
-            RationalCoons.Enabled.Value = false;
-        }
-    }
+    private static Face Exactly(Edge[] sides) => ShapeFactory.FromSurface(RationalCoons.Make(sides)!, checkResult: true).Value;
 
     [Theory]
     [InlineData(20, 30)]
@@ -103,13 +90,10 @@ public class RationalCoonsTests
         Assert.InRange(Math.Abs(after - before), 0, 1e-4 * before);
     }
 
-    // Until the change of shape is agreed the exact patch is made only where asked for: as given, nothing changes
+    // The kernel's own Coons patch is as it was: the blend of the arcs' control points
     [Fact]
-    public void The_filling_of_arcs_is_OCCTs_unless_the_exact_patch_is_asked_for()
-    {
-        Assert.False(RationalCoons.Enabled.Value);
+    public void The_kernels_patch_of_arcs_is_OCCTs() =>
         Assert.InRange(OffFormula(Surfaces.Coons(SlitBowl(60, 60)).Value.Shape), 0.01, 10);
-    }
 
     // Sides opposite each other both lines: the ruled patch, which the filling makes exactly
     [Fact]
@@ -118,6 +102,6 @@ public class RationalCoonsTests
         Point3D a = new(0, 0, 0), b = new(20, 0, 0), c = new(20, 20, 0), d = new(0, 20, 0);
         Edge Rise(Point3D p, Point3D q, double z) => ShapeFactory.FromCurve(GeometryOperations.ArcThrough(p, new((p.X + q.X) / 2, (p.Y + q.Y) / 2, z), q).Value).Value;
         Edge[] sides = [Rise(a, b, 5), ShapeFactory.Line(b, c).Value, Rise(c, d, 2), ShapeFactory.Line(d, a).Value];
-        Assert.Equal(Surfaces.Coons(sides).Value.Shape.IntegrateArea().Value, Exactly(sides).IntegrateArea().Value);
+        Assert.Null(RationalCoons.Make(sides));
     }
 }

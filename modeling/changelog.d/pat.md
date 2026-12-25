@@ -29,3 +29,10 @@
   `Tolerance`, `AngularTolerance` and `CurvatureTolerance` that its finest grids would have met.
 - **A plate refused for being off its boundary names a tolerance to try** (issue 136, first item), such as for a point
   raised in the middle of a square, where that is under a hundredth of the loop's size. It is often enough, not always.
+- **Nothing changes yet for patches of arcs.** The exact Coons patch of sides that are arcs is written and tested behind an
+  internal switch that is off (decision 84301). It ends the jump in area as a wide arc passes 150° or 300° (issue 137),
+  but moves the inside of ordinary patches with arcs, so turning it on is the owner's to decide. Loops all of splines,
+  or of splines and lines, whose opposite sides have unlike knots are blended by control points with it on too, and still
+  aren't the Coons formula (up to 1.3 mm off, 13 of 102 random loops of mixed sides). **For the upgrade note, once it is
+  on:** a loop whose exact patch folds or passes through itself still builds, by the older blend, with the warning
+  `modeling.patch-folds`. Such a loop's shape can jump from that of a loop a little different: 0.4 to 2.1 mm on seven random loops about 40 across.
