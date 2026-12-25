@@ -109,10 +109,17 @@ public class GluedEdgeCurvesTests
     // tolerance; the fuse attaches one piece's curve on the side face to the other's coincident edge, and SameParameter set that
     // edge's tolerance from sample points, 7.665e-7, where the curve is 8.158e-7 off: valid, invalid to the exact check, and
     // said nothing. The whole is the prism, whose volume is measured on the prism alone
-    [Fact]
-    public void A_spline_prisms_two_pieces_fused_again_are_valid_to_the_exact_check()
+    // That curve is the kernel's closed spline, which Kerf's was until decision 84507. Through the same points Kerf's own takes the
+    // fuse's second attempt, which it says, and is as right
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_spline_prisms_two_pieces_fused_again_are_valid_to_the_exact_check(bool kernels)
     {
-        var outline = new Spline([new Point3D(10, 0, 0), new Point3D(7, 8, 0), new Point3D(-3, 11, 0), new Point3D(-11, 2, 0), new Point3D(-6, -9, 0), new Point3D(5, -8, 0)], periodic: true);
+        Point3D[] points = [new Point3D(10, 0, 0), new Point3D(7, 8, 0), new Point3D(-3, 11, 0), new Point3D(-11, 2, 0), new Point3D(-6, -9, 0), new Point3D(5, -8, 0)];
+        IShape outline = kernels
+            ? KernelSpline.Closed(points)
+            : new Spline(points, periodic: true);
         Part prism = Operations.Extrude(Operations.FillOutline(outline).Value, 15).Value;
         Part tool = ((Part)new Cylinder(18.547630183653734 / 2, 60)).Rotated(Axis3D.XAxis, Angle.FromDegrees(83.88690442493507))
             .Translated(new Vector3D(-8.673405907430409, 6.576788721874724, 4.544886976734217));
@@ -122,7 +129,7 @@ public class GluedEdgeCurvesTests
         Assert.True(inside.IsSuccess, inside.Error?.Message);
         var whole = outside.Value.Add(inside.Value);
         Assert.True(whole.IsSuccess, whole.Error?.Message);
-        Assert.Empty(whole.Diagnostics);
+        Assert.All(whole.Diagnostics, d => Assert.True(!kernels && d.Code.Value == "boolean.retried-with-inputs-swapped", d.ToString()));
         Assert.Equal(prism.Volume, whole.Value.Volume, 1e-6 * prism.Volume);
         var report = whole.Value.Shape.Validate(new ValidationOptions { Exact = true });
         Assert.True(report.IsValid, string.Join("; ", report.Problems.Select(p => p.Code.ToString())));

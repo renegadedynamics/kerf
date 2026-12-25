@@ -411,7 +411,7 @@ public static partial class Shape3DExtensions
         /// 1 m, 1e-9 of the size beyond.
         /// </summary>
         /// <exception cref="ModelingException">It couldn't be decided (<see cref="MeasurementDiagnostics.ClassificationUnknown"/>):
-        /// every line the kernel's classifier tried from the point touches a B-spline or Bézier face too closely to prove
+        /// every line the kernel's classifier tried from the point touches a curved face (B-spline, Bézier, revolved or extruded) too closely to prove
         /// where it crosses.</exception>
         public bool IsInside(Point3D point, double? tolerance = null)
         {

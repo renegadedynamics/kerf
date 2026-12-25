@@ -240,7 +240,7 @@ public static class ShapeOperations
         /// <summary>A copy with its free-form geometry made B-splines of at most <paramref name="degree"/>; planes and elementary surfaces stay as they are, by ShapeCustom's defaults. A null <paramref name="tolerance"/>, the default, is the fit rule's for the shape (<see cref="ModelingTolerances.Curve"/>, decision 3706: 1e-5 of its size, at least 1e-6; 1e-3 before 0.13).</summary>
         public T ToSplines(int degree = 3, double? tolerance = null, bool nurbs = false) => shape.Narrowed(Failures.Uncarried(() => ShapeTransforms.ToSplines(shape.AsShape(), degree, tolerance, nurbs)));
 
-        /// <summary>A copy with its placement's origin replaced, its turn kept (build123d's <c>position</c> setter).</summary>
+        /// <summary>A copy with its placement's origin replaced, its turn kept (build123d's <c>position</c> setter). A vertex is moved with its placement: its point (<c>Position</c>) goes to <paramref name="position"/> only where it was at that origin.</summary>
         public T WithPosition(Point3D position) => shape.IsEmpty ? shape : shape.Located(shape.Placement.WithOrigin(position));
 
         /// <summary>A copy with its placement turned to Euler angles applied in <paramref name="sequence"/> (by default
@@ -373,7 +373,7 @@ public static partial class ModelShapeOperations
             return transformGeometry ? (T)ModelShapeTransforms.Applied(shape, t) : shape.Moved(Placement.FromTransform(t));
         }
 
-        /// <summary>A copy with its placement's origin replaced, its turn kept (build123d's <c>position</c> setter).</summary>
+        /// <summary>A copy with its placement's origin replaced, its turn kept (build123d's <c>position</c> setter). A vertex is moved with its placement: its point (<c>Position</c>) goes to <paramref name="position"/> only where it was at that origin.</summary>
         public T WithPosition(Point3D position) => shape.IsEmpty ? shape : shape.LocatedAs(shape.Placement.WithOrigin(position));
 
         /// <summary>A copy with its placement turned to Euler angles applied in <paramref name="sequence"/> (by default
