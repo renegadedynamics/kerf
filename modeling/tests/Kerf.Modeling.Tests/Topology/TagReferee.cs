@@ -203,7 +203,9 @@ internal sealed class TagReferee
                 var (piece, at, where) = _pieces[i];
                 if (piece.Type != source.Shape.Type || box.Disjoint(where))
                     continue;
-                bool lies = Lies(at, source.Shape);
+                // A sliver's points are all in a line: it is a copy's where each lies wholly on the other
+                bool lies = Lies(at, source.Shape) || _copied && piece.Type == ShapeKind.Face && at.All(p => Away(source.Shape, p) <= Near)
+                    && Samples(source.Shape) is { Count: > 0 } own && own.All(p => Away(piece, p.Transformed(_moves.Map!.Value)) <= Near);
                 if (lies && source.Given > 0 && had.Any(h => h.Shape.Type == piece.Type && !h.Box.Disjoint(where) && Lies(at, h.Shape)))
                     source.Barred.Add(i);
                 else if (lies)
@@ -265,15 +267,15 @@ internal sealed class TagReferee
             var ends = _sources.Where(s => s.Shape.Type == ShapeKind.Edge && TopoUtil.Unique(s.Shape, ShapeKind.Vertex).Any(v => v.IsSame(source))).ToList();
             return ends.Count is 1 or 2 && Away(source, foot) <= (ends.Count == 1 ? off : 4 * off) + Near && ends.All(e => Math.Abs(OffLine((Edge)e.Shape, foot) - off) <= Near);
         }
+    }
 
-        // From the line or circle an edge is on: a corner leans past the edge's own end
-        static double OffLine(Edge edge, Point3D p)
-        {
-            if (edge.GeometryKind == GeometryKind.Circle)
-                return Math.Abs(p.DistanceTo(edge.ArcCenter!.Value) - edge.Radius!.Value);
-            var (a, along) = (edge.PositionAt(0), edge.PositionAt(1) - edge.PositionAt(0));
-            return (p - a).Cross(along).Magnitude / along.Magnitude;
-        }
+    // From the line or circle an edge is on: a corner leans past the edge's own end
+    private static double OffLine(Edge edge, Point3D p)
+    {
+        if (edge.GeometryKind == GeometryKind.Circle)
+            return Math.Abs(p.DistanceTo(edge.ArcCenter!.Value) - edge.Radius!.Value);
+        var (a, along) = (edge.PositionAt(0), edge.PositionAt(1) - edge.PositionAt(0));
+        return (p - a).Cross(along).Magnitude / along.Magnitude;
     }
 
     // A side holds all of a section's edge, and an edge along the loft the section's corner; the sections' own faces and edges aren't made
@@ -385,6 +387,10 @@ internal sealed class TagReferee
                 // The round an offset puts at an edge or corner is just so far from it, and an edge's from no corner alone
                 else if (faces.Rounded && Rank(piece) > Rank(source.Shape) && at.All(p => Math.Abs(Away(source.Shape, p) - by) <= Near)
                          && !(source.Shape.Type == ShapeKind.Edge && AtACorner(source.Shape, at)))
+                    source.Must.Add(i);
+                // One that runs on past its edge's end, to another's: still round the edge's line
+                else if (faces.Rounded && piece.Type == ShapeKind.Face && source.Shape.Type == ShapeKind.Edge && ((Edge)source.Shape).GeometryKind == GeometryKind.Line && at.All(p => Math.Abs(OffLine((Edge)source.Shape, p) - by) <= Near)
+                         && at.Count(p => Math.Abs(Away(source.Shape, p) - by) <= Near) * 2 >= at.Count)
                     source.Must.Add(i);
                 // One the offset could only fit is as far off as its tolerance says
                 else if (faces.Rounded && source.Shape.Type == ShapeKind.Vertex && piece.Type == ShapeKind.Edge

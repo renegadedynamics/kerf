@@ -146,6 +146,7 @@ internal sealed partial class TagTable
         // Whether a tag may be called lost on the record's word
         bool believed = !trust.HasFlag(TagTrust.Partial);
         var had = new Dictionary<ShapeKind, HashSet<Shape>>();
+        Dictionary<Shape, int>? solidsOf = null;
         foreach (var (here, source, main) in sources)
         {
             notes.AddRange(source.Notes);
@@ -293,6 +294,9 @@ internal sealed partial class TagTable
                 // which is whose isn't known
                 if (trust.HasFlag(TagTrust.Alike) && images.Count > 1 && Shared(sub, images))
                     return ([], false);
+                // Two solids that meet at an edge or corner come apart, each with its own, but the record may name one only
+                if (trust.HasFlag(TagTrust.Alike) && images.Count > 0 && images.Count < SolidsOf(sub))
+                    told = false;
             }
             // Gone, by the record: not if anything of its kind lies where it was
             bool gone = images.Count == 0;
@@ -307,6 +311,21 @@ internal sealed partial class TagTable
                 Add(one);
             // With nothing of it at all, that it is gone is believed only of a record sure of it, that says so
             return (images, told && (images.Count > 0 || believed && record.IsRemoved(sub)));
+        }
+
+        // How many solids given an edge or corner is of
+        int SolidsOf(Shape sub)
+        {
+            if (sub.Type == ShapeKind.Face)
+                return 1;
+            if (solidsOf is null)
+            {
+                solidsOf = new(ShapeComparer.Same);
+                var solids = sources.SelectMany(s => TopoUtil.Unique(s.Here, ShapeKind.Solid)).ToList();
+                foreach (var one in solids.Count > 1 ? solids.SelectMany(s => TopoUtil.Unique(s, ShapeKind.Edge).Concat(TopoUtil.Unique(s, ShapeKind.Vertex))) : [])
+                    solidsOf[one] = solidsOf.GetValueOrDefault(one) + 1;
+            }
+            return solidsOf.GetValueOrDefault(sub, 1);
         }
 
         // Whether another sub-shape given is said to be one of the same images
