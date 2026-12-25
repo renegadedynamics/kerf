@@ -177,4 +177,26 @@ public class SplineHullTests(ITestOutputHelper output)
         output.WriteLine($"{asked} asked: kept away {SplineHull.s_keptAway} ({SplineHull.s_halvedAway} spans halved), extrema asked {SplineHull.s_extremaAsked}");
         Assert.True(SplineHull.s_halvedAway > 100, $"{SplineHull.s_halvedAway} spans halved");
     }
+
+    // A file's edge may end a few units in the last place past its spline's last knot (bug30395_s1): it is halved all the same,
+    // and not one that ends well past it (decision 78004)
+    [Theory]
+    [InlineData(4e-16, true)]
+    [InlineData(1e-6, false)]
+    public void An_edge_that_ends_a_rounding_past_its_spline_is_halved_too(double past, bool away)
+    {
+        // an arch whose poles' box holds the point below it, and whose curve keeps 0.5 away
+        var arch = new BSplineCurve3D([new Point3D(0, 0, 0), new Point3D(0, 0, 4), new Point3D(4, 0, 4), new Point3D(4, 0, 0)], [0, 1], [4, 4], 3);
+        var edge = new Edge();
+        var builder = new BrepBuilder();
+        builder.MakeEdge(ref edge, arch, 1e-7);
+        builder.Range(edge, -past, 1 + past);
+        var point = new Point3D(2, 0, 2.5);
+        Assert.True(Nearest(edge, point, null) > 0.4);
+        Assert.Equal(away, SplineHull.KeepsAway(edge, 1e-7, point, null));
+        Assert.Equal(away, SplineHull.KeepsAway(edge, 1e-7, point, Direction3D.UnitY));
+        // and never where the curve is
+        Assert.False(SplineHull.KeepsAway(edge, 1e-7, new Point3D(4, 0, 0), null));
+        Assert.False(SplineHull.KeepsAway(edge, 1e-7, new Point3D(2, 0, 3), null));
+    }
 }
