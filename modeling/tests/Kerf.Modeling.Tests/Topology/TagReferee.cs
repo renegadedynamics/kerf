@@ -347,9 +347,11 @@ internal sealed class TagReferee
 
     private void Moved(FaceMoves faces)
     {
+        // A rounded face goes no further than its edges
+        faces = faces with { Tight = faces.Rounded };
         var went = HistoryReferee.Went(_given[0].Shape, faces);
         // Where the faces meet with no round between them
-        var meet = faces.Rounded ? HistoryReferee.Went(_given[0].Shape, faces with { Rounded = false }) : went;
+        var meet = faces.Rounded ? HistoryReferee.Went(_given[0].Shape, faces with { Rounded = false, Tight = false }) : went;
         double by = Of(_given[0], ShapeKind.Face).Max(f => Math.Abs(faces.Offsets((Face)f)));
         var around = _sources.ToDictionary(s => s, s => Of(_given[0], ShapeKind.Face).Count(f => TopoUtil.Unique(f, s.Shape.Type).Any(x => x.IsSame(s.Shape))));
         foreach (var source in _sources)

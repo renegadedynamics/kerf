@@ -13,7 +13,8 @@ using Kerf.Modeling;
 /// <param name="Rounded">Whether the parts between moved faces are rounded: a corner's image is then only somewhere no
 /// further out than its faces, not where they meet.</param>
 /// <param name="Keeps">Whether the parts are kept where they were too, beside their moved images (a shell's walls).</param>
-internal sealed record FaceMoves(Func<Face, double> Offsets, Func<Face, (Vector3D Normal, Point3D At)?>? Tilted = null, bool Rounded = false, bool Keeps = false)
+/// <param name="Tight">Whether a curved face's surface is judged past its own edges as closely as within them.</param>
+internal sealed record FaceMoves(Func<Face, double> Offsets, Func<Face, (Vector3D Normal, Point3D At)?>? Tilted = null, bool Rounded = false, bool Keeps = false, bool Tight = false)
 {
     /// <summary>An operation that leaves what it doesn't cut away where it was.</summary>
     public static FaceMoves None { get; } = new(_ => 0);
@@ -208,8 +209,7 @@ internal static class HistoryReferee
         return p =>
         {
             double off = side * away(p) - by, beyond = face.DistanceTo(p);
-            // A rounded one goes no further than its edges
-            double slack = moves.Rounded || beyond <= Math.Abs(by) + Near ? 0 : beyond * beyond / Math.Max(1, bend(p));
+            double slack = moves.Tight || beyond <= Math.Abs(by) + Near ? 0 : beyond * beyond / Math.Max(1, bend(p));
             return Math.Sign(off) * Math.Max(0, Math.Abs(off) - slack);
         };
     }
