@@ -17,7 +17,7 @@ namespace Kerf.Engine.Topology;
 /// <c>BRepBuilderAPI_Transform</c> therefore never leaves a mirror in a location: it rewrites the geometry, and the faces'
 /// orientations with it. So do these. Edges, wires and vertices have no side, so a mirror stays their placement, as a turn does.
 /// </remarks>
-internal static class MirroredPlacements
+internal static partial class MirroredPlacements
 {
     // Its own inverse, and exact: it changes the signs of the Zs
     private static readonly Transform3D Flip = Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)));
@@ -40,18 +40,14 @@ internal static class MirroredPlacements
     /// <summary>
     /// The shape with every mirror its compounds place their parts by made part of the parts' geometry, for data that holds
     /// such placements (a BREP file OCCT wrote); the shape itself where it has none. A part mirrored to many places is mirrored
-    /// once, over one plane, and placed at each by what is left of its placement, a turn and a move.
-    /// <paramref name="left"/> is set where a mirror places a face or shell inside a shell or solid, which can't be taken apart
-    /// from its neighbours: that solid is as the data holds it.
+    /// once, over one plane, and placed at each by what is left of its placement, a turn and a move. For shapes with no mirror
+    /// inside a shell or solid, which <see cref="SettledInside"/> is for.
     /// </summary>
-    internal static Shape Settled(in Shape shape, out bool left)
+    internal static Shape Settled(in Shape shape)
     {
         var done = new Dictionary<Shape, Shape>(ShapeHasher.Instance);
         var flipped = new Dictionary<Shape, Shape>(ShapeHasher.Instance);
-        bool found = false;
-        Shape settled = Part(shape);
-        left = found;
-        return settled;
+        return Part(shape);
 
         Shape Part(Shape s)
         {
@@ -71,7 +67,6 @@ internal static class MirroredPlacements
             Shape inner = s.LocatedAsPlacement(new Placement());
             if (s.Type != ShapeKind.Compound)
             {
-                found |= HoldsMirroredFace(inner);
                 return at.Transform.IsNegative && HoldsFace(inner) ? Flipped(inner, at) : s;
             }
 
@@ -103,26 +98,14 @@ internal static class MirroredPlacements
         }
     }
 
-    // Whether a shape's faces are under a mirror inside it, at any depth
-    private static bool HoldsMirroredFace(in Shape shape)
-    {
-        for (var faces = new Explorer(shape, ShapeKind.Face); faces.More(); faces.Next())
-        {
-            if (faces.Current().Placement.Transform.IsNegative)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     private static bool HoldsFace(in Shape shape) =>
         shape.Type is ShapeKind.Face or ShapeKind.Shell || new Explorer(shape, ShapeKind.Face).More();
 
     private static Shape Mirrored(in Shape shape, in Transform3D mirror)
     {
-        var modification = new TrsfModification(mirror);
+        // A face alone that is forward isn't reversed with its mirror, as BRepBuilderAPI_Transform's isn't (one that is reversed
+        // is: Modifier.Perform), so its mesh is turned instead
+        var modification = new TrsfModification(mirror) { MeshFollowsSurface = shape.Type != ShapeKind.Face || shape.Orientation == Orientation.Reversed };
         // The meshes go with the faces, as they do under any placement: a mesh is all an STL's face has
         modification.IsCopyMesh() = true;
         Modifier modifier;

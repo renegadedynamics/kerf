@@ -41,6 +41,13 @@ internal class TrsfModification : Modification
     /// <summary>Whether triangulations and polygons are transformed too, for reading and writing.</summary>
     public ref bool IsCopyMesh() => ref _copyMesh;
 
+    /// <summary>
+    /// Whether a mirrored mesh of a face with a surface keeps the order of its triangles' corners, so that it turns over as the
+    /// surface's normal does and the face, which the modifier reverses, gives both the same outside. OCCT turns the triangles as
+    /// well, which leaves the mesh inside out (decision 3732). A face of triangles alone isn't reversed, so its are turned always.
+    /// </summary>
+    internal bool MeshFollowsSurface { get; init; }
+
     /// <summary>The face's surface transformed (in the frame of its location); false if the face has no surface.</summary>
     public override bool NewSurface(in Face f,
                                     out Surface? s,
@@ -95,16 +102,7 @@ internal class TrsfModification : Modification
             trsf = loc.Transform.Inverted() * trsf * loc.Transform;
         }
 
-        triangulation = triangulation.Copy();
-        triangulation.SetCachedMinMax(new Box()); // clear bounding box
-        triangulation.Deflection(triangulation.Deflection() * Math.Abs(_trsf.ScaleFactor));
-        // apply transformation to 3D nodes
-        for (int ind = 1; ind <= triangulation.NodeCount; ++ind)
-        {
-            Point3D p = triangulation.Node(ind);
-            p = p.Transformed(trsf);
-            triangulation.SetNode(ind, p);
-        }
+        triangulation = Transformed(triangulation, trsf, turn: _trsf.ScaleFactor < 0.0 && !(MeshFollowsSurface && Tool.Surface(face) is not null));
         // modify 2D nodes
         Surface? surf = Tool.Surface(face, out loc);
         if (triangulation.HasUVNodes && surf is not null)
@@ -118,8 +116,28 @@ internal class TrsfModification : Modification
                 triangulation.SetUVNode(ind, p2d);
             }
         }
+        return true;
+    }
+
+    /// <summary>
+    /// A copy of the mesh with its nodes and normals moved by the transformation, its triangles turned the other way about if
+    /// asked (Kerf: the part of <see cref="NewTriangulation"/> that needs no face, shared with <c>MirroredPlacements</c>). A mirror
+    /// that leaves the triangles their order turns them over, so the normals, which face as the triangles do, are reversed.
+    /// </summary>
+    internal static Triangulation Transformed(Triangulation triangulation, in Transform3D trsf, bool turn)
+    {
+        triangulation = triangulation.Copy();
+        triangulation.SetCachedMinMax(new Box()); // clear bounding box
+        triangulation.Deflection(triangulation.Deflection() * Math.Abs(trsf.ScaleFactor));
+        // apply transformation to 3D nodes
+        for (int ind = 1; ind <= triangulation.NodeCount; ++ind)
+        {
+            Point3D p = triangulation.Node(ind);
+            p = p.Transformed(trsf);
+            triangulation.SetNode(ind, p);
+        }
         // modify triangles orientation in case of mirror transformation
-        if (_trsf.ScaleFactor < 0.0)
+        if (turn)
         {
             for (int ind = 1; ind <= triangulation.TriangleCount; ++ind)
             {
@@ -136,11 +154,11 @@ internal class TrsfModification : Modification
             {
                 Direction3D normal = triangulation.Normal(ind);
                 normal = normal.Transformed(trsf);
-                triangulation.SetNormal(ind, normal);
+                triangulation.SetNormal(ind, trsf.IsNegative != turn ? -normal : normal);
             }
         }
 
-        return true;
+        return triangulation;
     }
 
     /// <summary>The edge's 3D polygon transformed (its parameters too), if meshes are copied.</summary>
