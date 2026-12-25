@@ -11,7 +11,9 @@ said. The API is unchanged; `offset.unverified` can now come from `OffsetFaces` 
 
 Everything under 0.13.0's "Known faults" still holds. Found since, silent, and not fixed here: a union or a cut of two
 tori can miss their crossing (GitHub issue 207), and a sweep with `SweepFrame.Frenet` along a path whose curvature jumps
-can come out short, by 7.6% in one case.
+can come out short, by 7.6% in one case. Also silent: blending every edge round a flat face can take away a boss standing
+on it (issue 219), and a thick solid with a slot in a rounded top, its wall wider than the round, can keep an opening shut
+or a wall too thick.
 
 ### Fixed: a part of a sphere read from STEP as the rest of the sphere
 

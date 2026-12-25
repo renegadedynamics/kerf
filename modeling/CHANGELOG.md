@@ -13,6 +13,8 @@ What you may notice:
 
 - **Some results that were wrong are now an error:** a face moved through another or exactly onto one (`OffsetFaces`),
   and a hollow part whose opening came out shut, as under a top with rounded edges. Each entry says what to do instead.
+  A ball cut by planes that meet, hollowed with its flats open, was given thin walls (issue 218), and some such solids
+  threw an exception (issue 222): all those reported now give an error.
 - **Read again** STEP files of parts turned from an arc that ends on the axis, or made of spheres, that came in wrong. A
   part turned from an arc that starts and ends on the axis was written wrongly: export it again.
 - **Sweeps along long paths change** in their last places, or more where they were wrong.
@@ -23,6 +25,10 @@ Everything under 0.13.0's "Known faults" still holds. Found since, silent, and n
   issue 207). `Intersect` of the same two is refused. Check that the result is one solid.
 - **The mesh of a hollowed loft through three or more circles** can stray from its inner wall (issue 149).
 - **`OffsetFaces` of a flat face with a dimple or a dome in it** carries the round face on straight past its middle.
+- **`Fillet` or `Chamfer` of all the edges round a flat top** can take away a pin or boss standing on it, where the blend
+  reaches the pin's foot (issue 219). Blend the edges first and add the pin after.
+- **A hollow part with a slot in its rounded top and walls wider than the round** can come out with a side opening shut, or
+  with walls too thick, as in 0.13.0 though less often. Check its volume.
 
 ### Fixed: a part of a sphere read from STEP as the rest of the sphere
 
