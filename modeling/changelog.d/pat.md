@@ -13,6 +13,8 @@
   own (`modeling.patch-inexact` or `modeling.patch-failed`). The patch made before was not a sound face. Instead, wind
   the loop less far, or divide it with curves across it and patch each part (each is then sound alone, though parts of a wall
   that winds past its own start still pass through each other). A wound loop that doesn't reach itself is made as before.
+- **Fixed: a patch's `Report.Deviation` could be stated about 1 % low** (decision 84307), where its largest lies just beside
+  a knot of the loop. A patch that was within its tolerance only by that error is now refused or made finer.
 - **Fixed: `TangentTo` and `CurvatureTo` refused an edge along part of a face's edge** (`edge.Trim(0, 0.5)`; issue 164,
   decision 84303). Such an edge is now matched, reported `PatchTangentMatch.Coincident`. Beside an edge matched to that face
   whole it is still passed over, as before: holding it there changes patches made today, and is the owner's to decide.

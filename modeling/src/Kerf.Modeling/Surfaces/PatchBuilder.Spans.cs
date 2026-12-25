@@ -15,6 +15,45 @@ internal static partial class PatchBuilder
     // Where t lies along the range, as a fraction
     private static double Fraction(Interval range, double t) => (t - range.Minimum) / (range.Maximum - range.Minimum);
 
+    // Sites nearer together than this are one place to a peak's search (Brent's least step is 1e-10 of the way)
+    private const double Twin = 1e-10;
+
+    /// <summary>
+    /// <see cref="DenseMeasure.Largest"/> for the patch's measures, whose breaks can be one knot found two ways (the patch
+    /// edge's own, and the loop's edge's carried onto it): 1e-13 apart, with a part's samples between them (decision 84307).
+    /// Rounding makes one of those the largest of its neighbors, which was then refined between samples 1e-14 apart, and a
+    /// peak just beside the knot was never looked for. So a peak is sought between places apart; the samples left out are
+    /// still measured, for the largest of them. The largest found, as before, not a bound.
+    /// </summary>
+    private static double Largest(Func<double, double> measure, double[] sites)
+    {
+        var apart = new List<double>(sites.Length);
+        var twins = new List<double>();
+        foreach (double s in sites)
+        {
+            if (apart.Count == 0 || s - apart[^1] >= Twin)
+                apart.Add(s);
+            // The end is kept, not the site beside it
+            else if (s == sites[^1] && apart.Count > 1)
+            {
+                twins.Add(apart[^1]);
+                apart[^1] = s;
+            }
+            else
+                twins.Add(s);
+        }
+        double largest = DenseMeasure.Largest(measure, [.. apart]);
+        var cancel = Cancellation.Current;
+        for (int k = 0; k < twins.Count; k++)
+        {
+            if ((k & 63) == 63)
+                Cancellation.ThrowIfRequested(cancel);
+            double value = measure(twins[k]);
+            largest = double.IsNaN(value) ? double.PositiveInfinity : Math.Max(largest, value);
+        }
+        return largest;
+    }
+
     /// <summary>
     /// Where a patch edge's measure parts, as fractions along it (its 3D curve and its curve on the face sharing their
     /// parameter, as the measures take them): its curve's knots, its curve on the face's, where that crosses the face's
