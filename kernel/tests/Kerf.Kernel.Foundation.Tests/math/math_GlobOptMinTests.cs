@@ -8,6 +8,29 @@ namespace Kerf.Kernel.Foundation.Tests;
 
 public class math_GlobOptMinTest
 {
+    // Kerf (decision 79103): no value past 2, as a hyperbola's points at 1E+100
+    private sealed class ValuelessPastTwo : MultipleVarFunction
+    {
+        public override int VariableCount => 2;
+
+        public override bool Value(math_Vector theX, out double theF)
+        {
+            theF = theX[1] > 2.0 ? double.NaN : (theX[1] - 1.0) * (theX[1] - 1.0) + theX[2] * theX[2];
+            return true;
+        }
+    }
+
+    [Fact]
+    public async Task A_function_without_values_in_places_does_not_hold_the_search()
+    {
+        await Task.Run(() =>
+        {
+            math_Vector low = new(1, 2), high = new(1, 2);
+            (low[1], low[2], high[1], high[2]) = (0.0, -1.0, 4e100, 1.0);
+            new GlobOptMin(new ValuelessPastTwo(), low, high).Perform(true);
+        }).WaitAsync(TimeSpan.FromSeconds(60));
+    }
+
     // Simple quadratic function: f(x,y) = (x-1)^2 + (y-2)^2, minimum at (1, 2)
     private sealed class QuadraticFunction : MultipleVarFunction
     {

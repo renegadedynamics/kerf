@@ -153,6 +153,7 @@ From decision 1809, which fixed the sweep's: a `Solid.Extrude` in the profile's 
 | GitHub issue 129 (Kerf's) | `STEPControl_ActorWrite.cxx`: a point in a compound within a compound, with a face or a curve beside it there, is written nowhere, with no message | 3674 |
 | GitHub issue 148 (Kerf's); OCCT's bug 27722, open in its script | `ShapeAnalysis_Surface::ComputeSingularities`: a surface of revolution's poles are looked for at the ends of its meridian's range only. An arc is written to STEP as its whole circle, so a dome turned from an arc that ends on the axis, its centre off the axis, has its pole inside the range and reads back with no area and no message: 188.5 for 276.3 | 79101 |
 | Found by lane RVP | `TopoDSToStep_MakeStepWire`: a face turned from an arc that starts and ends on the axis is written as a VERTEX_LOOP on the whole circle turned, so a lemon of 170.9 and an apple of 2,302.7 both read as 2,131.8, valid and a success | 79102 |
+| Found by lane RVP | `math_GlobOptMin::computeGlobalExtremum`: where the function has no value (NaN), the next step is NaN, and so is every place after it, which is never beyond the end of the range: the search doesn't stop. A hyperboloid with a hole 1E-6 from its pole held the STEP reader so (by the source; not run in OCCT) | 79103 |
 
 ## The corpus's 502 BAD cases, by group
 
