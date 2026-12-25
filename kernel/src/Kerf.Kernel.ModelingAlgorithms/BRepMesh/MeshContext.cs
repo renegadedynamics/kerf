@@ -3,6 +3,8 @@
 // Open CASCADE Technology V8_0_1 (b8f597c6). Copyright (c) 2016-2026 OPEN CASCADE SAS.
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Engine.Foundation;
+using Kerf.Engine.Meshing.Model;
 using Kerf.Engine.Meshing.Tools;
 
 namespace Kerf.Engine.Meshing;
@@ -17,6 +19,8 @@ namespace Kerf.Engine.Meshing;
 /// </remarks>
 internal class MeshContext : ToolContext
 {
+    private readonly MeshAlgoType _meshType;
+
     /// <summary>A context with the tools of BRepMesh and the factory of the given meshing algorithm type.</summary>
     public MeshContext(MeshAlgoType meshType = MeshAlgoType.MeshAlgoType_DEFAULT)
     {
@@ -26,6 +30,7 @@ internal class MeshContext : ToolContext
             meshType = MeshAlgoType.MeshAlgoType_Watson;
         }
 
+        _meshType = meshType;
         MeshAlgoFactory? algoFactory = null;
         switch (meshType)
         {
@@ -44,5 +49,110 @@ internal class MeshContext : ToolContext
         SetPreProcessor(new ModelPreProcessor());
         SetFaceDiscret(new FaceDiscret(algoFactory));
         SetPostProcessor(new ModelPostProcessor());
+    }
+
+    /// <summary>
+    /// Kerf: meshes the model's faces, those first whose outlines' chords cross each other. Where one of these is left open the
+    /// shape's model is made again with more points on the edges that cross, and that is meshed instead (decision 84406). The
+    /// healer lets a crossing by that is flat or cuts off a small loop, as OCCT's does, and most such faces mesh all the same;
+    /// between two edges nearer each other than the deflection, as a step of 0.01 round a post leaves, the triangulator then
+    /// fills only a part, and the solid's mesh is open along both edges. The first model stands unless the second leaves fewer
+    /// faces open or unmeshed.
+    /// </summary>
+    public override bool DiscretizeFaces(ProgressRange range)
+    {
+        if (GetModel() is not { } first || GetFaceDiscret() is not FaceDiscret mesher || Faces(first, f => f.Crossed) is not { Count: > 0 } crossed
+            || Faces(first, f => f.IsSet(StatusModel.Reused)).Count > 0)
+        {
+            // (a reused face's edges keep the points they have)
+            return base.DiscretizeFaces(range);
+        }
+
+        ToolParameters parameters = GetParameters();
+        using ProgressScope scope = new(range, null, 4);
+        if (!mesher.Perform(first, parameters, crossed, scope.Next()))
+        {
+            return false;
+        }
+
+        ProgressRange secondRange = scope.Next(), rest = scope.Next(2);
+        if (Faces(first, f => f.Open) is { Count: > 0 } open && parameters.Budget is not { RefusedFaces: > 0 }
+            && Remade(open, crossed, crossed.Count(i => IsFaulty(first.GetFace(i))), secondRange) is { } second)
+        {
+            int faults = Faces(second, IsFaulty).Count;
+            // Others may have been lost by it: the first model's faults are counted in full before it is given up for that
+            if (faults >= crossed.Count(i => IsFaulty(first.GetFace(i))) && !base.DiscretizeFaces(rest))
+            {
+                return false;
+            }
+
+            if (faults < Faces(first, IsFaulty).Count)
+            {
+                parameters.Budget?.Commit(Triangles(second) - Triangles(first));
+                SetModel(second);
+            }
+
+            // (whichever it is has been meshed in full)
+            return true;
+        }
+
+        return base.DiscretizeFaces(rest);
+    }
+
+    // The shape's model made again, no crossing let by on the open faces, and meshed. Null where that leaves as many of the
+    // faces that crossed open or unmeshed, or takes more triangles than are allowed, or the user breaks it off
+    private ModelModel? Remade(List<int> open, List<int> crossed, int faults, ProgressRange range)
+    {
+        ToolParameters parameters = GetParameters();
+        parameters.Budget = parameters.Budget?.Another();
+        var again = new MeshContext(_meshType);
+        again.SetShape(GetShape());
+        again.SetModelHealer(new ModelHealer([.. open]));
+        again.ChangeParameters() = parameters;
+        using ProgressScope scope = new(range, null, 2);
+        try
+        {
+            if (!(again.BuildModel() && again.DiscretizeEdges() && again.HealModel() && again.PreProcessModel())
+                || again.GetModel() is not { } model || open.TrueForAll(i => model.GetFace(i).Crossed))
+            {
+                return null;
+            }
+
+            var mesher = (FaceDiscret)again.GetFaceDiscret()!;
+            return mesher.Perform(model, parameters, crossed, scope.Next()) && crossed.Count(i => IsFaulty(model.GetFace(i))) < faults
+                && mesher.Perform(model, parameters, Faces(model, _ => true), scope.Next()) && parameters.Budget is not { RefusedFaces: > 0 }
+                    ? model : null;
+        }
+        catch (MeshTooLargeException)
+        {
+            return null;
+        }
+    }
+
+    private static bool IsFaulty(FaceModel dFace) => dFace.IsSet(StatusModel.Failure) || dFace.Open;
+
+    private static List<int> Faces(ModelModel model, Predicate<FaceModel> which)
+    {
+        var found = new List<int>();
+        for (int i = 0; i < model.FacesNb(); ++i)
+        {
+            if (which(model.GetFace(i)))
+            {
+                found.Add(i);
+            }
+        }
+
+        return found;
+    }
+
+    private static int Triangles(ModelModel model)
+    {
+        int count = 0;
+        for (int i = 0; i < model.FacesNb(); ++i)
+        {
+            count += model.GetFace(i).MadeTriangulation?.TriangleCount ?? 0;
+        }
+
+        return count;
     }
 }

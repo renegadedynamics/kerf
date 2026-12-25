@@ -1,0 +1,103 @@
+using Kerf.Exchange;
+using Kerf.Meshing;
+using static Kerf.Modeling.Operations;
+
+namespace Kerf.Modeling.Tests.Exchange;
+
+using Kerf.Modeling;
+
+/// <summary>
+/// Issue 225 (the kernel's decision 84406): a post lofted to a circle, with a cap a little narrower than it on top, came out of
+/// the mesher open all round the step between them, and nothing said so. Its mesh is closed now, and where a closed solid's
+/// mesh is open after all, the mesh and every file written say so with <c>mesh.open</c>.
+/// </summary>
+public class MeshOpenWarningTests
+{
+    private const string Code = "mesh.open";
+
+    // The report's part: the loft 38 to 74 up, the cap narrower by the step, and a pin through its side
+    private static Part Post(double step)
+    {
+        var up = new Alignment(Align.Center, Align.Center, Align.Minimum);
+        Part post = Loft([(Sketch)(Placement.Translation(0, 0, 38) * new Ellipse(16.5, 16.5)), (Sketch)(Placement.Translation(0, 0, 74) * new Ellipse(15.5, 15.5))]).Value.Part;
+        Part cap = Placement.Translation(0, 0, 74) * new Cylinder(15.5 - step, 6, align: up);
+        Part pin = Placement.Translation(-4, 0, 60) * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(-62), Angle.FromDegrees(0)) * new Cylinder(8, 25, align: up);
+        return post + cap + pin;
+    }
+
+    private static readonly Angle Angular = Angle.FromRadians(0.25);
+
+    [Theory]
+    [InlineData(0.0081)]
+    [InlineData(0.02)]
+    [InlineData(0.001)]
+    [InlineData(0.5)]
+    public void A_post_with_a_cap_a_little_narrower_is_written_closed(double step)
+    {
+        Part part = Post(step);
+        Assert.True(part.IsValid);
+        foreach (double deflection in new[] { 0.2, 0.1, 0.08, 0.05, 0.03, 0.02 })
+        {
+            var stream = new MemoryStream();
+            Result written = Exporters3D.ExportStl(part, stream, new StlWriteOptions { LinearDeflection = deflection, AngularDeflection = Angular });
+            Assert.True(written.IsSuccess);
+            var mesh = MeshFileReading.BinaryStl(stream.ToArray()).Joined().WithoutSlivers();
+            Assert.Equal((deflection, 0), (deflection, mesh.OpenEdges()));
+            Assert.InRange(mesh.Volume(), part.Volume * 0.985, part.Volume * 1.001);
+            Assert.DoesNotContain(written.Diagnostics, d => d.Severity != Severity.Info);
+        }
+    }
+
+    // A step of 0.0001, which no number of points the healer tries keeps apart at this deflection: the mesh is still open
+    private static readonly Part Unmended = Post(0.0001);
+
+    [Fact]
+    public void A_closed_solid_whose_mesh_is_open_says_so_with_how_many_sides()
+    {
+        Result<ShapeMesh> meshed = Unmended.Shape.Mesh(new MeshOptions { LinearDeflection = 0.2, AngularDeflection = Angular });
+        Diagnostic said = Assert.Single(meshed.Diagnostics, d => d.Code.Value == Code);
+        Assert.Equal(Severity.Warning, said.Severity);
+        Assert.True(said.TryGetValue("count", out double count));
+
+        var stream = new MemoryStream();
+        Result written = Exporters3D.ExportStl(Unmended, stream, new StlWriteOptions { LinearDeflection = 0.2, AngularDeflection = Angular });
+        Assert.Equal(count, Assert.Single(written.Diagnostics, d => d.Code.Value == Code).TryGetValue("count", out double again) ? again : -1);
+        // The sides an odd number of the file's triangles have
+        var mesh = MeshFileReading.BinaryStl(stream.ToArray()).Joined().WithoutSlivers();
+        Assert.Equal(count, mesh.Triangles.SelectMany(t => new[] { (t[0], t[1]), (t[1], t[2]), (t[2], t[0]) }).CountBy(e => (Math.Min(e.Item1, e.Item2), Math.Max(e.Item1, e.Item2))).Count(e => e.Value % 2 == 1));
+        Assert.Contains($"{count} sides of its triangles have no other triangle beside", said.Message);
+        Assert.Single(said.Shapes.ToArray());
+    }
+
+    [Theory]
+    [InlineData("stl")]
+    [InlineData("glb")]
+    [InlineData("3mf")]
+    public void An_exporter_says_so(string format)
+    {
+        var stream = new MemoryStream();
+        Result written = format switch
+        {
+            "stl" => Exporters3D.ExportStl(Unmended, stream, new StlWriteOptions { LinearDeflection = 0.2, AngularDeflection = Angular }),
+            "glb" => Exporters3D.ExportGltf(Unmended, stream, new GltfWriteOptions { LinearDeflection = 0.2, AngularDeflection = Angular }),
+            _ => Exporters3D.ExportThreeMf(Unmended, stream, new ThreeMfWriteOptions { LinearDeflection = 0.2, AngularDeflection = Angular }),
+        };
+        Assert.True(written.IsSuccess);
+        Assert.Single(written.Diagnostics, d => d.Code.Value == Code);
+    }
+
+    [Fact]
+    public void A_shape_that_is_itself_open_and_sound_solids_say_nothing()
+    {
+        var options = new MeshOptions { LinearDeflection = 0.1, AngularDeflection = Angular };
+        Face side = new Cylinder(5, 10).Faces().OrderByDescending(f => f.Area).First();
+        Assert.DoesNotContain(((Shape)side).Mesh(options).Diagnostics, d => d.Code.Value == Code);
+
+        // Poles, seams, a tip and faces placed apart
+        Part placed = Placement.Translation(7.3, -4.1, 4) * Placement.Rotation(Angle.FromDegrees(20), Angle.FromDegrees(0), Angle.FromDegrees(30)) * new Box(10, 6, 5);
+        foreach (Part part in new Part[] { new Sphere(5), new Torus(10, 2), new Cone(5, 0, 10), new Cylinder(5, 10), new Box(20, 20, 20) - placed })
+        {
+            Assert.DoesNotContain(part.Shape.Mesh(options).Diagnostics, d => d.Code.Value == Code);
+        }
+    }
+}

@@ -253,6 +253,9 @@ succeeds with these warnings:
   aren't compared, and a mesh holding more than its solid (a part with holes, whose polygons are inside the circles) isn't
   warned of (the owner's ruling, as is the 5%). The writers that mesh (STL, glTF, 3MF, OBJ), `ToScene` and `Render` give
   it too, the writers naming the part. The mesh is the same with or without it.
+- `mesh.open` (provisional, decision 84406): a closed solid's mesh is open: its faces' triangles leave a gap between two faces or a
+  hole in one, though every face has some. Its values are `count`, how many sides have no other triangle beside, and `solid`.
+  Another deflection may close it. The writers and `Triangulate` give it as they do the others. An open shell isn't warned of.
 
 ```csharp
 Result<ShapeMesh> meshed = part.Mesh(new MeshOptions { LinearDeflection = 0.005, IsRelative = true });

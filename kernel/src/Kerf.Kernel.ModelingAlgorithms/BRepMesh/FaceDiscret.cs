@@ -66,19 +66,37 @@ internal class FaceDiscret : ModelAlgo
         return true;
     }
 
+    /// <summary>
+    /// Kerf: meshes these faces of the model alone, by their places; false on a user break. The model's own run then leaves them
+    /// as they are.
+    /// </summary>
+    internal bool Perform(ModelModel model, in ToolParameters parameters, List<int> faces, ProgressRange range)
+    {
+        _model = model;
+        _parameters = parameters;
+        FaceListFunctor functor = new(this, range, faces);
+        OsdParallel.For(0, faces.Count, functor.Process, !parameters.InParallel || faces.Count <= 1);
+        functor.Close();
+        _model = null;
+        return range.More();
+    }
+
     // Auxiliary functor for parallel processing of Faces.
     private sealed class FaceListFunctor
     {
         private readonly FaceDiscret _algo;
         private readonly ProgressScope _scope;
         private readonly ProgressRange[] _ranges;
+        private readonly List<int>? _faces; // Kerf: those to mesh, or null for all
 
-        public FaceListFunctor(FaceDiscret algo, ProgressRange range)
+        public FaceListFunctor(FaceDiscret algo, ProgressRange range, List<int>? faces = null)
         {
+            _faces = faces;
+            int count = faces?.Count ?? algo._model!.FacesNb();
             _algo = algo;
-            _scope = new ProgressScope(range, "Face Discret", algo._model!.FacesNb());
-            _ranges = new ProgressRange[algo._model.FacesNb()];
-            for (int faceIter = 0; faceIter < algo._model.FacesNb(); ++faceIter)
+            _scope = new ProgressScope(range, "Face Discret", count);
+            _ranges = new ProgressRange[count];
+            for (int faceIter = 0; faceIter < count; ++faceIter)
             {
                 _ranges[faceIter] = _scope.Next();
             }
@@ -91,7 +109,7 @@ internal class FaceDiscret : ModelAlgo
                 return;
             }
             using ProgressScope faceScope = new(_ranges[faceIndex], null, 1);
-            _algo.Process(faceIndex, faceScope.Next());
+            _algo.Process(_faces is null ? faceIndex : _faces[faceIndex], faceScope.Next());
         }
 
         public void Close() => _scope.Close();
@@ -101,10 +119,12 @@ internal class FaceDiscret : ModelAlgo
     private void Process(int faceIndex, ProgressRange range)
     {
         FaceModel dFace = _model!.GetFace(faceIndex);
-        if (dFace.IsSet(StatusModel.Failure) || dFace.IsSet(StatusModel.Reused))
+        if (dFace.IsSet(StatusModel.Failure) || dFace.IsSet(StatusModel.Reused) || dFace.Meshed)
         {
             return;
         }
+
+        dFace.Meshed = true;
 
         try
         {
@@ -127,6 +147,7 @@ internal class FaceDiscret : ModelAlgo
             meshingAlgo.Perform(dFace, _parameters, range);
 
             Retry(dFace, deflection, range);
+            dFace.Open = dFace.MadeTriangulation is not null && !IsWholeByNodes(dFace) && !IsWhole(dFace, strict: true);
         }
         catch (Exception exception) when (IsCaughtFailure(exception))
         {
@@ -330,6 +351,31 @@ internal class FaceDiscret : ModelAlgo
     }
 
     private static bool HasInternalEdge(FaceModel dFace) => Edges(dFace).Any(e => e.PCurve.IsInternal);
+
+    // Whether every side of the face's mesh and of its outline is there an even number of times, by its nodes: a sum that is zero
+    // only so, but for one chance in 2 to the 64th. Quick, as it is asked of every face; a pole's nodes fail it on a sound one
+    private static bool IsWholeByNodes(FaceModel dFace)
+    {
+        Triangulation mesh = dFace.MadeTriangulation!;
+        ulong sum = 0;
+        for (int i = 1; i <= mesh.TriangleCount; ++i)
+        {
+            mesh.Triangle(i).Get(out int a, out int b, out int c);
+            sum ^= Mixed(a, b) ^ Mixed(b, c) ^ Mixed(c, a);
+        }
+
+        foreach ((_, PCurveModel pCurve) in Edges(dFace))
+        {
+            for (int i = 1; !pCurve.IsInternal && i < pCurve.ParametersNb(); ++i)
+            {
+                sum ^= Mixed(pCurve.GetIndex(i - 1), pCurve.GetIndex(i));
+            }
+        }
+
+        return sum == 0;
+
+        static ulong Mixed(int a, int b) => Meshing.Mixed.Of((ulong)(uint)Math.Min(a, b) << 32 | (uint)Math.Max(a, b));
+    }
 
     // Whether the face has a mesh whose every side is another triangle's too or the outline's. By the nodes' points, as a seam
     // has two nodes at each of its points and a pole many. Strictly, every side of the outline is a triangle's too

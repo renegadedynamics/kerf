@@ -55,15 +55,21 @@ internal class FaceChecker : Transient
 
     private readonly FaceModel _dFace;
     private readonly ToolParameters _parameters; // OCCT holds a reference; the caller's doesn't change meanwhile
+    private readonly bool _strict; // Kerf
+    private int _letBy; // Kerf
 
     private NCollection_Array1<List<Segment>?>? _wiresSegments;
     private NCollection_Array1<SpatialTree<int, Box2d>?>? _wiresBndBoxTree;
     private NCollection_Array1<HashSet<EdgeModel>?>? _wiresIntersectingEdges;
     private HashSet<EdgeModel>? _intersectingEdges;
 
-    /// <summary>A checker of the face.</summary>
-    public FaceChecker(FaceModel face, in ToolParameters parameters)
+    /// <summary>
+    /// A checker of the face. Kerf: <paramref name="strict"/>, one that lets no crossing by, however small its loop or flat its
+    /// angle, as OCCT's does (decision 84406).
+    /// </summary>
+    public FaceChecker(FaceModel face, in ToolParameters parameters, bool strict = false)
     {
+        _strict = strict;
         _dFace = face;
         _parameters = parameters;
     }
@@ -82,6 +88,9 @@ internal class FaceChecker : Transient
         _wiresIntersectingEdges = null;
         return _intersectingEdges.Count == 0;
     }
+
+    /// <summary>Kerf: whether <see cref="Perform"/> let a crossing by, flat or of a small loop (never if strict).</summary>
+    public bool LetBy => Volatile.Read(ref _letBy) != 0;
 
     /// <summary>The intersecting edges found by <see cref="Perform"/>.</summary>
     public HashSet<EdgeModel>? GetIntersectingEdges() => _intersectingEdges;
@@ -105,7 +114,7 @@ internal class FaceChecker : Transient
         ref HashSet<EdgeModel>? intersections = ref _wiresIntersectingEdges![wireIndex];
 
         // TODO: Tolerance is set to twice value of face deflection in order to fit regressions.
-        BndBox2dTreeSelector selector = new(2 * _dFace.GetDeflection());
+        BndBox2dTreeSelector selector = new(2 * _dFace.GetDeflection(), _strict);
         for (int wireIt = wireIndex; wireIt < _dFace.WiresNb(); ++wireIt)
         {
             SpatialTree<int, Box2d> bndBoxTree2 = _wiresBndBoxTree!.Value(wireIt)!;
@@ -130,6 +139,11 @@ internal class FaceChecker : Transient
                     }
                 }
             }
+        }
+
+        if (selector.LetBy)
+        {
+            Volatile.Write(ref _letBy, 1);
         }
     }
 
@@ -216,14 +230,16 @@ internal class FaceChecker : Transient
     private sealed class BndBox2dTreeSelector : SpatialTree<int, Box2d>.Selector
     {
         private readonly double _maxLoopSize;
+        private readonly bool _strict;
         private int _selfSegmentIndex;
         private List<Segment>? _segments;
         private Segment _segment;
         private Box2d _box = new();
         private readonly List<int> _indices;
 
-        public BndBox2dTreeSelector(double tolerance)
+        public BndBox2dTreeSelector(double tolerance, bool strict)
         {
+            _strict = strict;
             _maxLoopSize = M_PI * tolerance * tolerance;
             _selfSegmentIndex = -1;
             _indices = new List<int>();
@@ -249,6 +265,9 @@ internal class FaceChecker : Transient
             _box.Enlarge(global::Kerf.Engine.Foundation.Precision.Confusion());
         }
 
+        // Kerf: whether a crossing was let by
+        public bool LetBy { get; private set; }
+
         // Indicates should the given box be rejected or not.
         public override bool Reject(in Box2d box) => _box.IsOut(box);
 
@@ -269,11 +288,18 @@ internal class FaceChecker : Transient
 
             if (intStatus == Cross)
             {
+                if (_strict)
+                {
+                    _indices.Add(segmentIndex);
+                    return true;
+                }
+
                 double angle = new Vector2D(new Point2D(_segment.Point1.XY()), new Point2D(_segment.Point2.XY()))
                                     .AngleTo(new Vector2D(new Point2D(segment.Point1.XY()), new Point2D(segment.Point2.XY()))).Radians;
 
                 if (Math.Abs(angle) < MaxTangentAngle)
                 {
+                    LetBy = true;
                     return false;
                 }
 
@@ -304,6 +330,7 @@ internal class FaceChecker : Transient
 
                     if (Math.Abs(sumS / 2.0) < _maxLoopSize)
                     {
+                        LetBy = true;
                         return false;
                     }
                 }
