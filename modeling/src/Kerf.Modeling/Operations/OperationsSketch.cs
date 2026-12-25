@@ -384,6 +384,11 @@ public static partial class Operations
     /// tail, a second closed curve) is an error, where build123d's <c>make_face</c> drops it silently. An edge given twice,
     /// or one lying along another, isn't left out. For faces from any set of curves, use <c>FindRegions</c>.
     /// </summary>
+    /// <remarks>
+    /// <b>How sure</b> (<see cref="ModelShape.Assurance"/>, decision 84501): Exact for a flat face of lines and arcs that lie on the
+    /// curves given and meet to rounding. Otherwise Unverified, the reason saying why; <see cref="ModelShape.Verify"/> then
+    /// proves the edges where they are still pieces of the curves given.
+    /// </remarks>
     /// <returns>
     /// The face, in a sketch (no edges give an empty one), or a failure: <see cref="ModelingDiagnostics.LoopNotClosed"/>
     /// where the edges don't close into a loop, carrying them; <see cref="ModelingDiagnostics.CurvesLeftOut"/> where edges
@@ -393,20 +398,20 @@ public static partial class Operations
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
     /// <exception cref="ArgumentException">An object isn't an edge, wire or curve.</exception>
-    public static Result<Sketch> FillOutline<T>(IEnumerable<T> edges) where T : struct, IShape => FillOutlineOf(Shapes(edges), []);
+    public static Result<Sketch> FillOutline<T>(IEnumerable<T> edges) where T : struct, IShape => FillOutlineOf(Shapes(edges), [], () => Assured.Selected(edges));
 
-    private static Result<Sketch> FillOutlineOf(IEnumerable<Shape> edges, List<IShape> given)
+    private static Result<Sketch> FillOutlineOf(IEnumerable<Shape> edges, List<IShape> given, Action takeIn)
     {
         LayerArgumentNullException.ThrowIfNull(edges);
         return Failures.Carrying(() =>
         {
             var warnings = ImmutableArray<Diagnostic>.Empty;
-            var made = MakeFaceOrThrow(edges, given, ref warnings);
+            var made = MakeFaceOrThrow(edges, given, takeIn, ref warnings);
             return Result<Sketch>.Success(made, warnings);
         });
     }
 
-    private static Sketch MakeFaceOrThrow(IEnumerable<Shape> edges, List<IShape> given, ref ImmutableArray<Diagnostic> warnings)
+    private static Sketch MakeFaceOrThrow(IEnumerable<Shape> edges, List<IShape> given, Action takeIn, ref ImmutableArray<Diagnostic> warnings)
     {
         // Phase 5: in builder mode the edges default to the pending edges, and the face is combined with mode
         var outerEdges = new List<Edge>();
@@ -450,6 +455,9 @@ public static partial class Operations
             throw CurvesLeftOut(leftOut, outerEdges.Count, pendingFace);
         if (pendingFace.NormalAt().Z < 0)   // flip up-side-down faces
             pendingFace = (Face)(-pendingFace);
+        // How sure it is, from what came out and what was given (decision 84501)
+        takeIn();
+        OutlineAssurance.State([pendingFace], outerEdges);
         // A step of its own, so what is made from the face and its edges can be asked about (decision 2762)
         var sketch = (Sketch)new Sketch([pendingFace]).MadeFromCurves("FillOutline");
         // Tags on what was given, carried to the face's edges and vertices (decision 3404). Every edge given is the face's,
