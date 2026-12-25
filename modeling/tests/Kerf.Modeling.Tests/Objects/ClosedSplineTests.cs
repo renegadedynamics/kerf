@@ -206,12 +206,30 @@ public class ClosedSplineTests(ITestOutputHelper output)
     }
 
     [Theory]
+    [InlineData(1e103)]   // a curve of NaN was given here
+    [InlineData(1e150)]
     [InlineData(1e155)]
     [InlineData(1e300)]
     public void Points_too_far_apart_to_measure_are_refused(double size)
     {
         foreach (SplinePoint start in new[] { new SplinePoint(P(0, 0)), Along(0, 0, 1, 0) })
             Assert.Equal(ModelingDiagnostics.SplineFailed, Spline.Make([start, P(size, 0), P(0, size)], periodic: true).Error?.Code);
+    }
+
+    [Fact]
+    public void Points_as_far_apart_as_can_be_evaluated_make_the_same_curve_as_near_ones()
+    {
+        foreach (SplinePoint start in new[] { new SplinePoint(P(0, 0)), Along(0, 0, 1, -1) })
+            Assert.Equal(new Spline([start, P(1, 0), P(0, 1)], periodic: true).Length,
+                         new Spline([start, P(1e101, 0), P(0, 1e101)], periodic: true).Length / 1e101, 1e-12);
+    }
+
+    [Fact]
+    public void A_weight_too_small_to_hold_the_direction_asks_for_a_larger_one()
+    {
+        var tiny = Spline.Make([Along(0, 0, 0, 1) with { Weight = 1e-300 }, P(5, 0), P(0, 5)], periodic: true);
+        Assert.Equal(ModelingDiagnostics.SplineFailed, tiny.Error?.Code);
+        Assert.Contains("Give the point a larger Weight.", tiny.Error!.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -269,6 +287,30 @@ public class ClosedSplineTests(ITestOutputHelper output)
             BSplineCurve3D.Interpolate(points, new InterpolationOptions { Periodic = true, Tolerance = 1e-6 }).Value).Value);
         Check.AlmostEqual(75.6287, was.Length, 4);
         Check.AlmostEqual(75.0336, new Spline(points, periodic: true).Length, 4);
+    }
+
+    // And for a join: each spline given the direction the old curve has at each join. What held those was the kernel's one closed
+    // curve through all the points; with them given, Join makes each spline as it did, weights and conditions of its own kept
+    [Fact]
+    public void A_join_as_it_was_is_made_by_giving_the_old_directions_as_the_upgrade_note_says()
+    {
+        Point3D[] points = [P(0, 0), P(6, 3), P(12, 1), P(15, 8), P(9, 14), P(3, 11), P(-4, 6)];
+        int[][] parts = [[0, 1, 2], [2, 3, 4, 5], [5, 6, 0]];
+        var whole = KernelSpline.Closed(points).Edges()[0];
+        Vector3D Old(int i) => whole.AsCurve().Derivative(points.Take(i).Zip(points.Skip(1), (a, b) => a.DistanceTo(b)).Sum(), 1);
+        SplinePoint At(int i, bool end)
+        {
+            var point = new SplinePoint(points[i]) { Weight = i == 2 ? 0.7 : null };
+            return end ? point.With(new SplineTangent.Along(Old(i))) : point;
+        }
+        Spline[] Parts(bool given) => [.. parts.Select(p => new Spline([.. p.Select((i, k) => At(i, given && (k == 0 || k == p.Length - 1)))]))];
+        var expected = Parts(true);
+        var made = Curve.Join(Parts(true), [0, 1, 2]).Value.Edges();
+        var now = Curve.Join(Parts(false), [0, 1, 2]).Value.Edges();
+        for (int i = 0; i < 3; i++)
+            for (int k = 0; k <= 10; k++)
+                Assert.InRange(made[i].PositionAt(k / 10.0).DistanceTo(expected[i].Edge.PositionAt(k / 10.0)), 0, 1e-12);
+        Assert.True(now[0].PositionAt(0.5).DistanceTo(made[0].PositionAt(0.5)) > 1e-3);
     }
 
     [Fact]

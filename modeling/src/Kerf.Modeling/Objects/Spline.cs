@@ -272,8 +272,9 @@ internal static class SplineBuilder
         }
 
         var parameters = ChordLength(at, periodic);
-        if (!double.IsFinite(parameters[^1]))
-            throw Failures.Expected(ModelingDiagnostics.SplineFailed, "The spline's points are too far apart for the distances between them to be worked out.");
+        // Evaluating a cubic takes the cube of its parameters: past a range of about 1e102 a closed curve came out as NaN
+        if (!double.IsFinite(periodic ? 8 * parameters[^1] * parameters[^1] * parameters[^1] : parameters[^1]))
+            throw Failures.Expected(ModelingDiagnostics.SplineFailed, "The spline's points are too far apart for a curve through them to be worked out.");
         // Fixed directions first; the planes then take the direction the curve takes with those alone
         var directions = new Vector3D?[points.Length];
         var planes = new List<(Vector3D Normal, string What)>[points.Length];
@@ -644,7 +645,7 @@ internal static class SplineBuilder
             var derivative = curve.Derivative(parameters[i], 1);
             if (derivative.Magnitude == 0)
                 throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.SplineFailed, string.Create(CultureInfo.InvariantCulture,
-                        $"The spline stops at its point {i}, so it doesn't take the direction its conditions ask there. Give the point a Weight."))
+                        $"The spline stops at its point {i}, so it doesn't take the direction its conditions ask there. Give the point a {(points[i].Weight is null ? "" : "larger ")}Weight."))
                     .WithValue("point", i)]);
             double angle = AngleBetween(derivative, wanted);
             if (!(angle <= AngleBound))
