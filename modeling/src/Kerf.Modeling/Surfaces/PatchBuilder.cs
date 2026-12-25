@@ -45,6 +45,8 @@ internal static partial class PatchBuilder
     // The tolerance a refused plate is said to do for, times how far it was off its boundary. The ladder stops at a coarser
     // plate for a looser tolerance, so one just over that distance often isn't met (decision 84305)
     private const double LooserFactor = 3;
+    // That tolerance is said only up to this share of the loop's size: past it, it would do for no part
+    private const double LooserMost = 0.01;
 
     /// <summary>What was asked, checked on its own.</summary>
     internal sealed record Request(ImmutableArray<Edge> Edges, PatchOptions Options)
@@ -832,6 +834,9 @@ internal static partial class PatchBuilder
 
         // Which term set the tolerance (decision 3702); ToleranceTerm.Inputs once a quadric raised it to its edges' own
         public ToleranceTerm Term { get; init; }
+
+        // A surface made of it first folds or passes through itself, which no looser tolerance mends
+        public bool Crossing { get; init; }
     }
 
     /// <summary>
@@ -916,7 +921,7 @@ internal static partial class PatchBuilder
                 {
                     try
                     {
-                        return Plate(loop);
+                        return Plate(loop with { Crossing = true });
                     }
                     catch (ModelingException plate)
                     {
@@ -957,13 +962,16 @@ internal static partial class PatchBuilder
                 return filled;
             if (refused is not null)
             {
+                // A fill that folds or passes through itself is the loop's own fault, so it is said first
+                bool crossing = refused.Code == ModelingDiagnostics.PatchFolds;
                 try
                 {
-                    return Plate(loop);
+                    return Plate(loop with { Crossing = crossing });
                 }
                 catch (ModelingException plate)
                 {
-                    throw Failures.Failed([.. plate.Diagnostics, refused.WithShapes([.. runs.Select(r => (Shape)r.Given)])], plate);
+                    var why = refused.WithShapes([.. runs.Select(r => (Shape)r.Given)]);
+                    throw Failures.Failed(crossing ? [why, .. plate.Diagnostics] : [.. plate.Diagnostics, why], plate);
                 }
             }
         }
@@ -1469,6 +1477,17 @@ internal static partial class PatchBuilder
         return Failures.Failed(kernel.IsDefaultOrEmpty ? [error] : [error, .. kernel]);
     }
 
+    // What to try for a plate that is off its boundary, where a looser tolerance could help and isn't out of all measure
+    private static string Looser(PatchConstruction construction, double off, Loop loop)
+    {
+        if (construction != PatchConstruction.Plate || loop.Crossing)
+            return "";
+        double looser = LooserFactor * off;
+        return off <= HopelessFactor * loop.Tolerance && looser <= LooserMost * loop.Diagonal
+            ? $" A Tolerance of {Up(looser)} mm may be enough, if that will do; or raise MaxDegree or MaxSegments, or patch the loop in parts."
+            : " Patch the loop in parts.";
+    }
+
     // The patch accepted: valid, within the tolerance and tangent as asked, or refused with the figure; a raise said
     private static (Face, PatchReport) Finished(Measure measure, Face face, Loop loop)
     {
@@ -1488,7 +1507,7 @@ internal static partial class PatchBuilder
         var largest = report.Edges.Select((e, i) => (e, i)).MaxBy(x => x.e.Deviation.Value);
         if (largest.e.Deviation.Value > tolerance)
             throw Refusal(ModelingDiagnostics.PatchInexact, string.Create(CultureInfo.InvariantCulture,
-                $"The patch's {Name(report.Construction)} is {largest.e.Deviation.Value:G3} mm off edge {largest.i + 1} of its boundary at its finest, more than its tolerance of {tolerance:G3} mm.{(report.Construction == PatchConstruction.Plate && largest.e.Deviation.Value <= HopelessFactor * tolerance ? $" Try a Tolerance of {Up(LooserFactor * largest.e.Deviation.Value)} mm if that will do, raise MaxDegree or MaxSegments, or patch the loop in parts." : "")}"),
+                $"The patch's {Name(report.Construction)} is {largest.e.Deviation.Value:G3} mm off edge {largest.i + 1} of its boundary at its finest, more than its tolerance of {tolerance:G3} mm.{Looser(report.Construction, largest.e.Deviation.Value, loop)}"),
                 [("deviation", largest.e.Deviation.Value), ("tolerance", tolerance), ("edge", largest.i + 1)], largest.e.Boundary);
         // Inside, a plate's face approximates the plate: off it past the tolerance there, or not known not to be, though it
         // meets its boundary (decision 3322)

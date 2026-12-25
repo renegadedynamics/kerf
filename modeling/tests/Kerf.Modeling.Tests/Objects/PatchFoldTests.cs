@@ -239,7 +239,9 @@ public class PatchFoldTests
     {
         var made = Patch.Make(BentRibbon(degrees), new PatchOptions { Tolerance = 0.05 });
         Assert.True(made.IsFailure);
-        Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.PatchFolds);
+        // The reason first, and no looser tolerance suggested, which wouldn't mend it
+        Assert.Equal(ModelingDiagnostics.PatchFolds, made.Error!.Code);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Message.Contains("Tolerance of"));
     }
 
     // 335 degrees is the last whole degree the fill takes before the ends meet; the surface past the loop crosses itself in
@@ -356,12 +358,12 @@ public class PatchFoldTests
     }
 
     [Fact]
-    public void A_plate_refused_for_its_accuracy_says_a_tolerance_that_would_do()
+    public void A_plate_refused_for_its_accuracy_says_a_tolerance_to_try()
     {
         IShape[] square = [.. new Edge[] { new Line(P(-10, -10, 0), P(10, -10, 0)), new Line(P(10, -10, 0), P(10, 10, 0)), new Line(P(10, 10, 0), P(-10, 10, 0)), new Line(P(-10, 10, 0), P(-10, -10, 0)) }];
         var refused = Patch.Make(square, new PatchOptions { Points = [P(0, 0, 1)] });
         Assert.Equal(ModelingDiagnostics.PatchInexact, refused.Error!.Code);
-        var said = System.Text.RegularExpressions.Regex.Match(refused.Error.Message, @"Try a Tolerance of (\S+) mm if that will do");
+        var said = System.Text.RegularExpressions.Regex.Match(refused.Error.Message, @"A Tolerance of (\S+) mm may be enough");
         Assert.True(said.Success, refused.Error.Message);
         double tolerance = double.Parse(said.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
         var made = Patch.Make(square, new PatchOptions { Points = [P(0, 0, 1)], Tolerance = tolerance });
