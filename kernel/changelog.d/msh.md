@@ -24,7 +24,10 @@
 - **Fixed: a solid's mesh was open along a narrow step, and nothing said so** (issue 225; decision 84406). A post with a cap
   0.0081 narrower on top had 43 to 107 open sides in its STL at five of six deflections. The chords of the step's two
   circles crossed, and the mesher filled only a part between them. The chords that cross are now divided, only where the
-  face would come out open. At some deflections a step of 0.003 or less can still be left open or unmeshed, and says so.
+  face would come out open. At some deflections a narrow step can still be left open or unmeshed, and says so.
+- **Partly fixed: a post lofted from ovals, with a cap a hair smaller on it, was open at most deflections and could hold 24% too much,
+  with nothing said** (issue 237; decision 84406). Over three such posts with steps up to 0.05, at six deflections each, 80 of 144 meshes were open or of the wrong
+  volume, 42 of them in silence. 37 are now, and every one says so, nearly all with `mesh.faces-not-meshed`: the ring of the step isn't meshed there.
 - **A closed solid whose mesh is open all the same now says so:** `mesh.open`, a warning of `Mesher.Mesh` and of the writers that
   mesh, with the number of open sides (`count`). The code was an error of `TriangleMesh` only; its new use is provisional.
 - **Fixed: a face with internal edges meshed at a second try** (0.13.1, decision 3734) **was measured against the deflection its

@@ -49,6 +49,34 @@ public class MeshOpenWarningTests
         }
     }
 
+    // Issue 237: a post lofted from ovals of 11 by 10.9 to 10 by 9.9, with a cap a hair smaller on it and no pin. Its mesh was
+    // open at every deflection, and at 0.2 and 0.05 held 23.6% too much, with nothing said. The ring between them still isn't
+    // meshed at some deflections, but that is always said
+    [Theory]
+    [InlineData(0.0005, new[] { 0.2, 0.05 })]
+    [InlineData(0.001, new[] { 0.1, 0.05, 0.02 })]
+    [InlineData(0.005, new[] { 0.2, 0.05, 0.03, 0.01 })]
+    [InlineData(0.05, new[] { 0.2, 0.1, 0.05, 0.03, 0.02, 0.01 })]
+    public void An_oval_post_with_a_cap_a_hair_smaller_is_written_closed_or_says_it_isnt(double step, double[] closed)
+    {
+        Part post = Loft([(Sketch)new Ellipse(11, 10.9), (Sketch)(Placement.Translation(0, 0, 20) * new Ellipse(10, 9.9))]).Value.Part;
+        Part part = post + (Part)(Placement.Translation(0, 0, 20) * Extrude(new Ellipse(10 - step, 9.9 - step), 6).Value);
+        // By formula: the loft's half axes go evenly from one oval to the other
+        double volume = (Math.PI * 20 * ((11 * 10.9) + (10 * 9.9) + (((11 * 9.9) + (10 * 10.9)) / 2)) / 3) + (Math.PI * (10 - step) * (9.9 - step) * 6);
+        Assert.True(part.IsValid);
+        Assert.Equal(volume, part.Volume, 1e-3);
+        foreach (double deflection in new[] { 0.2, 0.1, 0.05, 0.03, 0.02, 0.01 })
+        {
+            var stream = new MemoryStream();
+            Result written = Exporters3D.ExportStl(part, stream, new StlWriteOptions { LinearDeflection = deflection, AngularDeflection = Angle.FromRadians(0.3) });
+            Assert.True(written.IsSuccess);
+            var mesh = MeshFileReading.BinaryStl(stream.ToArray()).Joined().WithoutSlivers();
+            bool isRight = mesh.OpenEdges() == 0 && mesh.Volume() > volume * 0.985 && mesh.Volume() < volume * 1.001;
+            Assert.True(isRight || written.Diagnostics.Any(d => d.Code.Value is Code or "mesh.faces-not-meshed"), $"{deflection}: {mesh.OpenEdges()} open, volume {mesh.Volume()}, nothing said");
+            Assert.True(isRight || !closed.Contains(deflection), $"{deflection}: {mesh.OpenEdges()} open, volume {mesh.Volume()}");
+        }
+    }
+
     // A step of 0.00003, which no number of points the healer tries keeps apart at this deflection: the mesh is still open
     private static readonly Part Unmended = Post(0.00003);
 
