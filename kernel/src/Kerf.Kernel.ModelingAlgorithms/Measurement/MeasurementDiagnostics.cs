@@ -36,7 +36,7 @@ public static class MeasurementDiagnostics
 
     /// <summary>
     /// The code of a point the solid classifier couldn't decide is inside, outside or on a solid:
-    /// <c>measurement.classification-unknown</c> (decision 2941). Every line it tried touched a B-spline or Bézier face too
+    /// <c>measurement.classification-unknown</c> (decision 2941). Every line it tried touched a curved face (B-spline, Bézier, revolved or extruded) too
     /// closely to prove where it crosses, or proving it took more work than a point is given. <c>ClassifyPoint</c> and
     /// <c>Classify</c> say so as <see cref="Containment.Unknown"/>; the operations that classify points (Booleans, distances,
     /// offsets, fillets) fail with this code, and so does <c>IsOnFace</c>'s result.

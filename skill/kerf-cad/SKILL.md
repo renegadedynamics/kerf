@@ -123,9 +123,9 @@ Console.WriteLine(drilled.Assurance.Class);        // Exact, Proved, Measured or
 Console.WriteLine(drilled.Verify().Value.Class);   // an independent audit of every edge; costs about what the part did
 ```
 
-`Unverified` means the result isn't shown to be right, not that it is wrong. Fillets and imports read so; `Verify()` can
-raise an import, but an operation that states no figures stays `Unverified`. It doesn't replace checking `Volume` and
-`IsValid`.
+`Unverified` means the result isn't shown to be right, not that it is wrong. Fillets, imports and sketches made from
+splines read so; `Verify()` can raise an import or such a sketch, but an operation that states no figures stays
+`Unverified`. It doesn't replace checking `Volume` and `IsValid`.
 
 ## Constrained sketches
 

@@ -142,11 +142,130 @@ internal static class ConstrainedSolvers
 
     // ---- Arcs ----
 
-    internal static ShapeList<Edge> TwoTanRadArcs(List<Tangent> tangents, double radius, Sagitta sagitta)
+    internal static ShapeList<Edge> TwoTanRadArcs(List<Tangent> tangents, double radius, Sagitta sagitta) =>
+        new(TwoTanRadCircles([.. tangents.Select(AsGccArg)], radius)
+            .SelectMany(found => BySagitta(TwoArcEdgesFromParams(found.Circle, found.At[0], found.At[1]), sagitta)));
+
+    /// <summary>
+    /// A circle touching two targets: where on it (<paramref name="At"/>) and on them (<paramref name="On"/>, an edge's
+    /// curve's parameter; 0 for a point) the contacts are.
+    /// </summary>
+    internal sealed record TangentCircle(Circle2D Circle, double[] At, double[] On);
+
+    /// <summary>
+    /// An arc touching two edges that meet at a corner, with its ends on the two in turn, how far round it goes (radians), and
+    /// what it would cut away: the length of the edges between it and the corner, and how far any of that reaches inside its
+    /// circle, which is nothing where the circle fits in the corner.
+    /// </summary>
+    internal sealed record CornerArc(Edge Arc, Point3D OnFirst, Point3D OnSecond, double Sweep, Lazy<(double Length, double Inside)> Cut);
+
+    /// <summary>
+    /// The arcs of <paramref name="radius"/> that run on from the first edge, going towards <paramref name="corner"/> on it, to
+    /// the second, going away from it, each with its ends on the two in turn; and whether any circle touches both. A circle
+    /// touching both is cut by its contacts into two arcs, and each runs on from both edges, turns back along both (two
+    /// cusps, tangent as lines all the same) or does one of each.
+    /// </summary>
+    internal static (List<CornerArc> Arcs, bool AnyTouches) ArcsRunningOn(Edge first, Edge second, Point3D corner, double radius)
     {
-        var args = tangents.Select(AsGccArg).ToList();
+        List<GccArg> args = [EdgeToQualified2D(first, Tangency.Any), EdgeToQualified2D(second, Tangency.Any)];
+        var at = new Point2D(corner.X, corner.Y);
+        var arcs = new List<CornerArc>();
+        bool any = false;
+        foreach (var (circ, on, targets) in TwoTanRadCircles(args, radius).Select(c => (c.Circle, c.At, c.On)))
+        {
+            var pair = TwoArcEdgesFromParams(circ, on[0], on[1]);
+            if (pair.Count == 0)
+                continue;
+            any = true;
+            var circle = new CircleCurve2D(circ);
+            // Towards the corner on the first edge and away from it on the second, against the circle's own way
+            double into = -circle.Derivatives(on[0], 1).FirstDerivative.Dot(AwayFrom(at, args[0], targets[0]));
+            double outOf = circle.Derivatives(on[1], 1).FirstDerivative.Dot(AwayFrom(at, args[1], targets[1]));
+            var (p, q) = (circle.Evaluate(on[0]), circle.Evaluate(on[1]));
+            // The first of the pair runs from the first contact to the second the circle's way, the other against it
+            var sweep = ForwardDelta(on[0], on[1], 0, Math.Tau);
+            if (into > 0 && outOf > 0)
+                Add(pair[0], sweep);
+            else if (into < 0 && outOf < 0)
+                Add(pair[1], Math.Tau - sweep);
+
+            void Add(Edge arc, double round) => arcs.Add(new(arc, new Point3D(p.X, p.Y, 0), new Point3D(q.X, q.Y, 0), round, new(() =>
+            {
+                var (one, other) = (CutAway(at, args[0], targets[0], circ), CutAway(at, args[1], targets[1], circ));
+                return (one.Length + other.Length, Math.Max(one.Inside, other.Inside));
+            })));
+        }
+        return (arcs, any);
+    }
+
+    // The piece of an edge between a circle touching it at u and the corner: its length, and how far it reaches inside the
+    // circle. The distance to the centre is sampled along it, eight times a span and a hundred at least, and each least one
+    // narrowed down
+    private static (double Length, double Inside) CutAway(Point2D corner, GccArg edge, double u, Circle2D circle)
+    {
+        var curve = edge.H2d!;
+        if (curve.IsPeriodic)
+            u = NormOnPeriod(u, edge.First, curve.Period);
+        double end = curve.Evaluate(edge.First).DistanceTo(corner) <= curve.Evaluate(edge.Last).DistanceTo(corner) ? edge.First : edge.Last;
+        double Off(double t) => curve.Evaluate(t).DistanceTo(circle.Origin);
+        int spans = (curve is TrimmedCurve2D trimmed ? trimmed.BasisCurve : curve) is BSplineCurve2D spline ? spline.Knots.Count - 1 : 1;
+        int count = Math.Max(100, 8 * spans);
+        double At(int i) => i == count ? end : u + (end - u) * i / count;
+
+        double length = 0;
+        var off = new double[count + 1];
+        var before = curve.Evaluate(u);
+        off[0] = before.DistanceTo(circle.Origin);
+        for (int i = 1; i <= count; i++)
+        {
+            var point = curve.Evaluate(At(i));
+            length += point.DistanceTo(before);
+            off[i] = point.DistanceTo(circle.Origin);
+            before = point;
+        }
+        double least = off.Min();
+        for (int i = 0; i <= count; i++)
+        {
+            // Lowest of its neighbours: the least between them, by thirds
+            if ((i > 0 && off[i - 1] < off[i]) || (i < count && off[i + 1] < off[i]))
+                continue;
+            var (from, to) = (At(Math.Max(0, i - 1)), At(Math.Min(count, i + 1)));
+            for (int step = 0; step < 30; step++)
+            {
+                var (a, b) = (from + (to - from) / 3, to - (to - from) / 3);
+                var (atA, atB) = (Off(a), Off(b));
+                least = Math.Min(least, Math.Min(atA, atB));
+                if (atA < atB)
+                    to = b;
+                else
+                    from = a;
+            }
+        }
+        // From where the circle meets the edge, which is as near as the solver came
+        return (length, Math.Max(0, Math.Min(circle.Radius, off[0]) - least));
+    }
+
+    // The way along an edge's curve at u, going away from the end of it at the corner
+    private static Vector2D AwayFrom(Point2D corner, GccArg edge, double u)
+    {
+        var curve = edge.H2d!;
+        double way = curve.Evaluate(edge.First).DistanceTo(corner) <= curve.Evaluate(edge.Last).DistanceTo(corner) ? 1 : -1;
+        var along = curve.Derivatives(u, 1).FirstDerivative;
+        double span = edge.Last - edge.First;
+        if (along.Magnitude * span <= Constants.Tolerance)
+        {
+            // It stops there (two poles in one place): the way across a thousandth of it either side
+            var (from, to) = (Math.Max(edge.First, u - 1e-3 * span), Math.Min(edge.Last, u + 1e-3 * span));
+            along = curve.Evaluate(to) - curve.Evaluate(from);
+        }
+        return along * way;
+    }
+
+    // The circles of the radius touching both targets within their ranges, verified
+    private static List<TangentCircle> TwoTanRadCircles(List<GccArg> args, double radius)
+    {
         var circles = Solved(Tangents2D.Circles(args[0].Target, args[1].Target, radius, Constants.Tolerance), "Unable to find a tangent arc");
-        var solutions = new List<Edge>();
+        var solutions = new List<TangentCircle>();
         foreach (var solution in circles)
         {
             var circ = solution.Circle;
@@ -154,6 +273,7 @@ internal static class ConstrainedSolvers
             var solRadius = circ.Radius;
             // The solver's parameters are unstable on transformed curves (ellipses especially): verify, then correct
             var corrected = new List<double>();
+            var on = new List<double>();
             bool valid = true;
             for (int j = 0; j < 2 && valid; j++)
             {
@@ -165,7 +285,10 @@ internal static class ConstrainedSolvers
                     // A point target: the tangency point is the point itself
                     var p = arg.Target.Point;
                     if (Math.Abs(p.DistanceTo(center) - solRadius) < Constants.Tolerance)
+                    {
                         corrected.Add(Math.Atan2(p.Y - center.Y, p.X - center.X));
+                        on.Add(0);
+                    }
                     else
                         valid = false;
                     continue;
@@ -180,6 +303,7 @@ internal static class ConstrainedSolvers
                 if (Math.Abs(ps.DistanceTo(center) - solRadius) < Constants.Tolerance && ParamInTrim(uArg, arg.First, arg.Last, arg.H2d))
                 {
                     corrected.Add(uCirc);
+                    on.Add(uArg);
                     continue;
                 }
                 // Project the centre onto the curve to find the real tangency point
@@ -197,12 +321,13 @@ internal static class ConstrainedSolvers
                     continue;
                 }
                 corrected.Add(Math.Atan2(pAct.Y - center.Y, pAct.X - center.X));
+                on.Add(uAct);
             }
             if (!valid)
                 continue;
-            solutions.AddRange(BySagitta(TwoArcEdgesFromParams(circ, corrected[0], corrected[1]), sagitta));
+            solutions.Add(new(circ, [.. corrected], [.. on]));
         }
-        return new ShapeList<Edge>(solutions.Select(e => e));
+        return solutions;
     }
 
     internal static ShapeList<Edge> TwoTanOnArcs(List<Tangent> tangents, Tangent centerOn, Sagitta sagitta)

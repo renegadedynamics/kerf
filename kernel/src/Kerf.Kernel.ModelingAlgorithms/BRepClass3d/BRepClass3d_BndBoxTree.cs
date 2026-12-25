@@ -25,6 +25,9 @@ internal sealed class BndBoxTreeSelectorPoint : SpatialTree<int, Box>.Selector
     private readonly IndexedSet<Shape> _mapOfShape; // shapes (vertices + edges)
     private Point3D _p = new();
 
+    /// <summary>Edges and vertices of no more than this tolerance are passed over (decision 78003).</summary>
+    public double LooserThan { get; init; }
+
     /// <summary>A selector over the shapes of <paramref name="mapOfShape"/> (the tree's objects are their indices).</summary>
     public BndBoxTreeSelectorPoint(IndexedSet<Shape> mapOfShape)
     {
@@ -49,7 +52,7 @@ internal sealed class BndBoxTreeSelectorPoint : SpatialTree<int, Box>.Selector
         {
             Edge e = ShapeCasts.Edge(shp);
             double edgeTSq = Tool.Tolerance(e);
-            if (SplineHull.KeepsAway(e, edgeTSq, _p, null))
+            if (edgeTSq <= LooserThan || SplineHull.KeepsAway(e, edgeTSq, _p, null))
             {
                 return false;
             }
@@ -76,6 +79,11 @@ internal sealed class BndBoxTreeSelectorPoint : SpatialTree<int, Box>.Selector
             Vertex v = ShapeCasts.Vertex(shp);
             Point3D vPnt = Tool.Pnt(v);
             double vertTSq = Tool.Tolerance(v);
+            if (vertTSq <= LooserThan)
+            {
+                return false;
+            }
+
             vertTSq *= vertTSq;
             // Vertex-Point interference.
             if (vPnt.DistanceSquaredTo(_p) < vertTSq)
@@ -111,6 +119,7 @@ internal sealed class BndBoxTreeSelectorLine : SpatialTree<int, Box>.Selector
     private readonly NCollection_Sequence<VertParam> _vp = new(); // output result (vertex vs line)
     private readonly CurveAdaptor _lc = new();
     private bool _isValid;
+    private (Point3D Middle, double Reach)? _only;
 
     /// <summary>A selector over the shapes of <paramref name="mapOfShape"/> (the tree's objects are their indices).</summary>
     public BndBoxTreeSelectorLine(IndexedSet<Shape> mapOfShape)
@@ -137,7 +146,8 @@ internal sealed class BndBoxTreeSelectorLine : SpatialTree<int, Box>.Selector
         {
             Edge e = ShapeCasts.Edge(shp);
             double edgeTSq = Tool.Tolerance(e);
-            if (SplineHull.KeepsAway(e, edgeTSq, _l.Origin, _l.Direction))
+            if (SplineHull.KeepsAway(e, edgeTSq, _l.Origin, _l.Direction)
+                || (_only is { } only && SplineHull.KeepsAway(e, edgeTSq + only.Reach, only.Middle, null)))
             {
                 return false;
             }
@@ -208,11 +218,24 @@ internal sealed class BndBoxTreeSelectorLine : SpatialTree<int, Box>.Selector
     }
 
     /// <summary>Sets the line, and the segment of it from -PConfusion to <paramref name="maxParam"/> tested against the edges.</summary>
-    public void SetCurrentLine(in Line3D l, double maxParam)
+    public void SetCurrentLine(in Line3D l, double maxParam) =>
+        SetCurrentLine(l, -global::Kerf.Engine.Foundation.Precision.PConfusion(), maxParam);
+
+    /// <summary>Sets the line, and the segment of it from <paramref name="minParam"/> to <paramref name="maxParam"/> tested against the edges.</summary>
+    public void SetCurrentLine(in Line3D l, double minParam, double maxParam)
     {
         _l = l;
-        _lc.Load(new LineCurve3D(l), -global::Kerf.Engine.Foundation.Precision.PConfusion(), maxParam);
+        _lc.Load(new LineCurve3D(l), minParam, maxParam);
+        _only = null;
     }
+
+    /// <summary>
+    /// Kerf (decision 78004): passes over, by their poles alone, the edges further than their tolerance from all of the line
+    /// between <paramref name="from"/> and <paramref name="to"/>: the extrema search on a spline costs far more. For the
+    /// line set last.
+    /// </summary>
+    public void OnlyBetween(double from, double to) =>
+        _only = (global::Kerf.Engine.Geometry.ElCLib.Value(0.5 * (from + to), _l), 0.5 * Math.Abs(to - from));
 
     /// <summary>The <paramref name="i"/>-th edge met, with the parameters on it and on the line.</summary>
     public void GetEdgeParam(int i, out Edge outE, out double outParam, out double outLParam)
@@ -380,9 +403,15 @@ internal static class SplineHull
         public bool KeepsAway(NCollection_Array1<Point3D> poles, int start, in Placement placement, in Point3D origin, Vector3D first, Vector3D second, Vector3D third, double reach)
         {
             int lowKnot = knots.Lower(), lowPole = poles.Lower();
-            // The edge's range must lie on the spline, which the spans then cover
-            if (!(from < to) || degree < 1 || from < knots[lowKnot + degree] || to > knots[knots.Upper() - degree]
-                || start + degree >= poles.Length() || lowKnot + start + degree + 1 > knots.Upper())
+            // The edge's range must lie on the spline, which the spans then cover, but for a rounding past an end where it is
+            // polynomial (decision 78004): a file's edge may end a few units in the last place past its last knot
+            if (!(from < to) || degree < 1 || start + degree >= poles.Length() || lowKnot + start + degree + 1 > knots.Upper())
+            {
+                return false;
+            }
+            int firstKnot = lowKnot + degree, lastKnot = knots.Upper() - degree;
+            double past = Math.Max(Past(knots[firstKnot] - from, knots[firstKnot + 1] - knots[firstKnot]), Past(to - knots[lastKnot], knots[lastKnot] - knots[lastKnot - 1]));
+            if (past > (weights is null ? 1e-12 : 0))
             {
                 return false;
             }
@@ -417,9 +446,13 @@ internal static class SplineHull
                 local[(4 * j) + 2] = pole.Z * w;
                 local[(4 * j) + 3] = w;
             }
-            double widened = reach + (1e-13 * (size + reach));
+            // A rounding past an end, as a part `past` of the end's span, moves a polynomial's point no further than this
+            double widened = reach + (1e-13 * (size + reach)) + (4 * degree * past * size);
             return PieceKeepsAway(local, start, a, b, 0, origin, first, second, third, widened);
         }
+
+        // How far past an end of the spline, as a part of the span there
+        private static double Past(double by, double span) => by > 0 ? by / span : 0;
 
         private bool PieceKeepsAway(ReadOnlySpan<double> local, int start, double a, double b, int halvings, in Point3D origin, Vector3D first, Vector3D second, Vector3D third, double reach)
         {

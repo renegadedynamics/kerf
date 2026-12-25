@@ -41,8 +41,8 @@ public class Kerf.Modeling.Assembly : ModelShape, IEquatable<ModelShape>, IShape
   public Assembly(IEnumerable<ModelShape> children, string label = "", Color? color = default)
   public Assembly(Shape shape, string label = "", Color? color = default)
   public IReadOnlyList<ModelShape> Children { get; }
-  public (bool Intersect, (ModelShape? A, ModelShape? B) Shapes, double Volume) FindIntersectingChildren(bool includeParent = false, double? tolerance = default)
   public Assembly WithChildren(IEnumerable<ModelShape> children)
+  public IntersectingChildren FindIntersectingChildren(bool includeParent = false, double? tolerance = default)
   public override string ToString()
 public sealed record Kerf.Modeling.AssuranceCheck : IEquatable<AssuranceCheck>
   public AssuranceCheck(string Code, CheckBasis Basis)
@@ -623,6 +623,13 @@ public static class Kerf.Modeling.Importers
   public static Task<Result<ModelShape>> ImportStepAsync(string path, ImportOptions? options = default, CancellationToken cancellationToken = default)
   public static Task<Result<ModelShape>> ImportStlAsync(Stream stream, LengthUnit modelUnit = LengthUnit.Millimeter, ImportOptions? options = default, CancellationToken cancellationToken = default)
   public static Task<Result<ModelShape>> ImportStlAsync(string path, LengthUnit modelUnit = LengthUnit.Millimeter, ImportOptions? options = default, CancellationToken cancellationToken = default)
+public sealed record Kerf.Modeling.IntersectingChildren : IEquatable<IntersectingChildren>
+  public IntersectingChildren(bool Intersect, (ModelShape? A, ModelShape? B) Shapes, double Volume)
+  public (ModelShape? A, ModelShape? B) Shapes { get; init; }
+  public ImmutableArray<Diagnostic> Warnings { get; init; }
+  public bool Intersect { get; init; }
+  public double Volume { get; init; }
+  public static (bool Intersect, (ModelShape? A, ModelShape? B) Shapes, double Volume) op_Implicit(IntersectingChildren found)
 public class Kerf.Modeling.IntersectingLine : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public IntersectingLine(Point3D start, Vector3D direction, Shape other)
   public static Result<IntersectingLine> Make(Point3D start, Vector3D direction, Shape other)

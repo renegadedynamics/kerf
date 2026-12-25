@@ -160,7 +160,8 @@ public class CurveDifferentialTests
              new Point3D(0.445, -0.11, 0));
         Same(new Spline([new SplinePoint(new Point3D(0, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(1, 0, 0))] }, new Point3D(1, 1, 0), new Point3D(2, 0, 0), new SplinePoint(new Point3D(3, 2, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(0, 1, 0))] }]), 6.578894278540439, new Point3D(0, 0, 0), new Point3D(3, 2, 0),
              new Point3D(1.63014392221, 0.477365157051, 0));
-        Same(new Spline([new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)], periodic: true), 5.751051584321031, new Point3D(0, 0, 0), new Point3D(0, 0, 0), new Point3D(1.55860351964, 0.77599713828, 0));
+        // build123d's closed spline is OCCT's, the kernel's here: Kerf's Spline is its own (decision 84507)
+        Same(KernelSpline.Closed(new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)), 5.751051584321031, new Point3D(0, 0, 0), new Point3D(0, 0, 0), new Point3D(1.55860351964, 0.77599713828, 0));
         Same(new Helix(2, 5, 1, coneAngle: Angle.FromDegrees(10), leftHanded: true), 23.5527575399, new Point3D(1, 0, 0), new Point3D(-1.82666055869, 0.451509815563, 5),
              new Point3D(1.00418732011, -0.960337530539, 2.20882161079));
     }

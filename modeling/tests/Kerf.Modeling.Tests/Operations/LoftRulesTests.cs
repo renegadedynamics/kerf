@@ -34,8 +34,11 @@ public class LoftRulesTests(Xunit.Abstractions.ITestOutputHelper output)
 
     private static Wire Rectangle(double w, double h, Frame3D frame) => Polygon(frame, (w / 2, h / 2), (-w / 2, h / 2), (-w / 2, -h / 2), (w / 2, -h / 2));
 
-    private static Wire Blob(double z, double s = 1) =>
-        ShapeFactory.FromEdgesInAnyOrder([new Spline([P(10 * s, 0, z), P(3 * s, 6 * s, z), P(-8 * s, 7 * s, z), P(-6 * s, -2 * s, z), P(2 * s, -9 * s, z)], periodic: true).Edge]).Value;
+    private static Wire Blob(double z, double s = 1, bool asRecorded = false)
+    {
+        Point3D[] points = [P(10 * s, 0, z), P(3 * s, 6 * s, z), P(-8 * s, 7 * s, z), P(-6 * s, -2 * s, z), P(2 * s, -9 * s, z)];
+        return ShapeFactory.FromEdgesInAnyOrder([asRecorded ? KernelSpline.Closed(points).Edges()[0] : new Spline(points, periodic: true).Edge]).Value;
+    }
 
     private static List<Wire> Vase(double scale = 1) => [Circle(10 * scale, 0), Circle(20 * scale, 10 * scale), Circle(20 * scale, 20 * scale), Circle(10 * scale, 30 * scale)];
 
@@ -57,8 +60,8 @@ public class LoftRulesTests(Xunit.Abstractions.ITestOutputHelper output)
     // ---- The variants, each rule ----
 
     // Each case's sections, whether a ring, and whether NoOvershoot proves it (scaled, stretched or moved along the loft,
-    // the same kind of curve, unturned)
-    internal static (List<Wire> Sections, bool Closed, bool Proved) Variant(string name) => name switch
+    // the same kind of curve, unturned). The spline sections are Spline's, or, as recorded, the kernel's, which Spline was when the lofts of them were recorded
+    internal static (List<Wire> Sections, bool Closed, bool Proved) Variant(string name, bool asRecorded = false) => name switch
     {
         "two circles" => ([Circle(10, 0), Circle(20, 10)], false, true),
         "three circles" => ([Circle(10, 0), Circle(20, 10), Circle(12, 30)], false, true),
@@ -68,7 +71,7 @@ public class LoftRulesTests(Xunit.Abstractions.ITestOutputHelper output)
         "circle to square" => ([Circle(10, 0), Rectangle(16, 16, Level(15)), Circle(8, 30)], false, false),
         "ellipses swapping aspect" => ([Ellipse(16, 6, Level(0)), Ellipse(12, 8, Level(10)), Ellipse(16.5, 8.5, Level(25))], false, false),
         // Scaled about a point off its centre, so moving sideways as it grows: not proved
-        "spline blob" => ([Blob(0), Blob(12, 1.4), Blob(30, 0.8)], false, false),
+        "spline blob" => ([Blob(0, 1, asRecorded), Blob(12, 1.4, asRecorded), Blob(30, 0.8, asRecorded)], false, false),
         "twisted ellipses" => ([Ellipse(16, 6, Level(0)), Ellipse(16, 6, Level(10, 0, 2)), Ellipse(16, 6, Level(20, 0, 4))], false, false),
         "ring of six circles" => ([.. Enumerable.Range(0, 6).Select(i =>
         {

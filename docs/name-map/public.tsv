@@ -3979,6 +3979,15 @@ Kerf.Modeling.Importers.ImportStep		import_step	member	b123d name-map.md
 Kerf.Modeling.Importers.ImportStepAsync		import_step_async	member	b123d derived (verify)
 Kerf.Modeling.Importers.ImportStl		import_stl	member	b123d name-map.md
 Kerf.Modeling.Importers.ImportStlAsync		import_stl_async	member	b123d derived (verify)
+Kerf.Modeling.IntersectingChildren			type	new in 0.14.0 (decision 84505)
+Kerf.Modeling.IntersectingChildren.Deconstruct			member	new in 0.14.0 (decision 84505)
+Kerf.Modeling.IntersectingChildren.Equals			member	new in 0.14.0 (decision 84505)
+Kerf.Modeling.IntersectingChildren.GetHashCode			member	new in 0.14.0 (decision 84505)
+Kerf.Modeling.IntersectingChildren.Intersect			member	new in 0.14.0 (decision 84505)
+Kerf.Modeling.IntersectingChildren.Shapes			member	new in 0.14.0 (decision 84505)
+Kerf.Modeling.IntersectingChildren.ToString			member	new in 0.14.0 (decision 84505)
+Kerf.Modeling.IntersectingChildren.Volume			member	new in 0.14.0 (decision 84505)
+Kerf.Modeling.IntersectingChildren.Warnings			member	new in 0.14.0 (decision 84505)
 Kerf.Modeling.IntersectingLine			type	
 Kerf.Modeling.IntersectingLine.Make		IntersectingLine	member	decision 3037: the object's own Make; was Operations.MakeIntersectingLine
 Kerf.Modeling.Keep			enum	

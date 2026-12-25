@@ -6,7 +6,6 @@ member	kind
 Airfoil.Make(String, Int32, Boolean)	unjudged
 Airfoil.new(String, Int32, Boolean)	unjudged
 Assembly.WithChildren(IEnumerable`1)	unjudged
-Assembly.new(IEnumerable`1, String, Nullable`1)	unstated
 Assembly.new(Shape, String, Nullable`1)	unstated
 BSpline.Make(IEnumerable`1, IEnumerable`1, Int32, IEnumerable`1, Boolean)	unjudged
 BSpline.new(IEnumerable`1, IEnumerable`1, Int32, IEnumerable`1, Boolean)	unjudged
@@ -150,14 +149,10 @@ Operations.Draft(IShape, IEnumerable`1, Frame3D, Angle)	states-no-figures
 Operations.Enclose(IEnumerable`1, EncloseOptions)	states-no-figures
 Operations.Extrude(IEnumerable`1, Until, Shape, ModelExtrudeOptions)	states-no-figures
 Operations.Extrude(IShape, Until, Shape, ModelExtrudeOptions)	states-no-figures
-Operations.FillOutline(IEnumerable`1)	states-no-figures
-Operations.FillOutline(IShape)	states-no-figures
 Operations.Fillet(Curve, IEnumerable`1, Double)	states-no-figures
 Operations.Fillet(IShape, IEnumerable`1, Double)	states-no-figures
 Operations.Fillet(IShape, IEnumerable`1, Double, ModelFilletOptions)	states-no-figures
 Operations.Fillet(Sketch, IEnumerable`1, Double)	states-no-figures
-Operations.FindRegions(IEnumerable`1, Nullable`1)	states-no-figures
-Operations.FindRegions(IShape, Nullable`1)	states-no-figures
 Operations.FullRound(Edge, Shape, Boolean, Int32)	unjudged
 Operations.Hollow(Part, Double, ModelOffsetOptions)	states-no-figures
 Operations.Interpolate(Edge, Edge, Double)	unjudged

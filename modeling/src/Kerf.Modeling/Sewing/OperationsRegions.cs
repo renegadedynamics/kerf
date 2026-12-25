@@ -39,12 +39,18 @@ public static partial class Operations
     /// (a spline, a Bézier curve, an offset) is first cut where it turns through a right angle, so one that crosses itself is
     /// split where it does, which the general fuse alone doesn't do.
     /// </para>
+    /// <para>
+    /// <b>How sure</b> (<see cref="ModelShape.Assurance"/>, decision 84501): Exact for flat faces of lines and arcs that lie on the
+    /// curves given and meet to rounding. Otherwise Unverified, the reason saying why; <see cref="ModelShape.Verify"/> then
+    /// proves the edges where they are still pieces of the curves given.
+    /// </para>
     /// </remarks>
     /// <param name="curves">Edges, wires or curves (a compound of them too).</param>
     /// <param name="frame">The plane the curves lie in; null finds it from them. Its normal is the faces'.</param>
     /// <exception cref="ArgumentNullException"><paramref name="curves"/> or one of them is null.</exception>
     /// <exception cref="ArgumentException">An object isn't an edge, wire or curve.</exception>
-    public static Result<Sketch> FindRegions<T>(IEnumerable<T> curves, Frame3D? frame = null) where T : struct, IShape => FindRegionsOf(Shapes(curves), [], frame);
+    public static Result<Sketch> FindRegions<T>(IEnumerable<T> curves, Frame3D? frame = null) where T : struct, IShape =>
+        FindRegionsOf(Shapes(curves), [], frame, () => Assured.Selected(curves));
 
     /// <inheritdoc cref="FindRegions{T}(IEnumerable{T}, Frame3D?)"/>
     /// <remarks>
@@ -60,13 +66,13 @@ public static partial class Operations
     public static Result<Sketch> FindRegions(IEnumerable<IShape> curves, Frame3D? frame = null)
     {
         var given = Listed(curves);
-        return FindRegionsOf(Shapes(given), given, frame);
+        return FindRegionsOf(Shapes(given), given, frame, () => Assured.Inputs(given));
     }
 
     /// <inheritdoc cref="FindRegions(IEnumerable{IShape}, Frame3D?)"/>
     public static Result<Sketch> FindRegions(IShape curves, Frame3D? frame = null) => FindRegions(Single(curves), frame);
 
-    private static Result<Sketch> FindRegionsOf(IEnumerable<Shape> curves, List<IShape> given, Frame3D? frame) =>
+    private static Result<Sketch> FindRegionsOf(IEnumerable<Shape> curves, List<IShape> given, Frame3D? frame, Action takeIn) =>
         Failures.Carrying(() =>
         {
             LayerArgumentNullException.ThrowIfNull(curves);
@@ -84,6 +90,15 @@ public static partial class Operations
             }
             if (inputs.All(i => i.Edges.Length == 0))
                 return Result<Sketch>.Failure(Diagnostic.Error(ModelingDiagnostics.NoRegions, "There are no curves to make regions from."));
+
+            // A line or arc too short for the tolerance is an edge with no curve: it can't bound a region, so it takes no part
+            // and is named with the others that enclose nothing
+            var all = inputs;
+            inputs = [.. all.Select(i => (i.Curve, i.Edges.Where(e => e.TryGetCurve(out _, out _)).ToArray()))];
+            if (inputs.All(i => i.Edges.Length == 0))
+                return Result<Sketch>.Failure(Diagnostic.Error(ModelingDiagnostics.NoRegions,
+                    inputs.Count == 1 ? "The curve encloses no region: it is shorter than the tolerance."
+                        : $"The {Counted(inputs.Count, "curve")} enclose no region: all are shorter than the tolerance."));
 
             var found = RegionPlane(inputs, frame);
             if (!found.TryKeep(out var surface))
@@ -125,11 +140,11 @@ public static partial class Operations
                     bounding[curve] = true;
             }
             var warnings = ImmutableArray<Diagnostic>.Empty;
-            var stray = Enumerable.Range(0, inputs.Count).Where(i => !bounding[i] && inputs[i].Edges.Length > 0).ToList();
+            var stray = Enumerable.Range(0, inputs.Count).Where(i => !bounding[i] && all[i].Edges.Length > 0).ToList();
             if (stray.Count > 0)
                 warnings = [Diagnostic.Warning(ModelingDiagnostics.CurvesEncloseNothing,
                     $"{Counted(stray.Count, "curve")} {(stray.Count == 1 ? "encloses" : "enclose")} nothing and {(stray.Count == 1 ? "was" : "were")} left out: "
-                    + string.Join("; ", stray.Select(i => DescribeCurve(i, inputs[i].Edges))) + ".")
+                    + string.Join("; ", stray.Select(i => DescribeCurve(i, all[i].Edges))) + ".")
                     .WithShapes(stray.Select(i => inputs[i].Curve))];
 
             if (regions.Count == 0)
@@ -162,6 +177,9 @@ public static partial class Operations
                 return Result<Sketch>.Failure(joined.Diagnostics);
 
             var faces = Ordered(unified.Shape.AllFaces(), surface);
+            // How sure they are, from what came out and what was given (decision 84501)
+            takeIn();
+            OutlineAssurance.State(faces, [.. inputs.SelectMany(i => i.Edges)]);
             // A step of its own, so what is made from the faces and their edges can be asked about (decision 2762)
             var sketch = (Sketch)new Sketch(faces).MadeFromCurves("FindRegions");
             if (tagged.Count > 0)
@@ -197,7 +215,7 @@ public static partial class Operations
     private static Sketch UntaggedFromEdges(Sketch sketch, List<IShape> given, string step) =>
         given.Count > 0 && given.All(g => g is ModelShape)
             ? sketch
-            : (Sketch)sketch.WithTagTable(TagTable.Untagged(sketch.Shape,
+            : (Sketch)sketch.WithTagTable(TagTable.Untagged(sketch.ShapeHeld,   // not taken in: it is what the step makes
                 $"{step} was given kernel edges or wires, which carry no tags: give it the tagged Curve itself (a constrained "
                 + "sketch's SketchSolution.ToCurve, of the ids wanted), not its edges, for its tags to reach the faces."));
 
@@ -289,7 +307,7 @@ public static partial class Operations
     private static Sketch CarryTags(Sketch sketch, List<(Shape Here, TagTable Table)> tagged, Func<Shape, IReadOnlyList<Shape>> images, string step,
                                     ref ImmutableArray<Diagnostic> warnings, string lostWhy)
     {
-        Shape result = sketch.Shape;
+        Shape result = sketch.ShapeHeld;   // not taken in: it is what the step makes, not what it was given
         var own = new HashSet<Shape>(ShapeComparer.Same);
         foreach (var kind in (ShapeKind[])[ShapeKind.Vertex, ShapeKind.Edge])
             foreach (var sub in TopoUtil.Entities(result, kind))
@@ -478,6 +496,9 @@ public static partial class Operations
     {
         if (edges.Length == 0)
             return $"curve {index + 1}, with no edges";
+        // One too short for the tolerance has no curve, and its vertices are all there is of it
+        if (edges.Any(e => !e.TryGetCurve(out _, out _)))
+            return $"curve {index + 1}, shorter than the tolerance{(edges[0].Vertices() is { Count: > 0 } at ? $", at {Format(at[0].Point)}" : "")}";
         Point3D start = edges[0].StartPoint(), end = edges[^1].EndPoint();
         return start.DistanceTo(end) <= Constants.Tolerance
             ? $"curve {index + 1}, closed, through {Format(start)}"
