@@ -842,8 +842,14 @@ internal sealed class Offset
                 Point3D p1, p2;
                 double vstart, vend;
                 double f, l;
-                // Kerf (decision 86401): a seam or side whose pcurve is a segment, as the line it is: the offset's edges are carried on past their ends
-                Curve2D C2d = Unbounded(Tool.CurveOnSurface(e, curFace, out f, out l)!);
+                Curve2D C2d = Tool.CurveOnSurface(e, curFace, out f, out l)!;
+                // Kerf (decision 86401): a seam whose pcurve is a segment, or in a mitred offset any edge, as the line it is: these are carried
+                // on past their ends. Round joins stop at an edge between two faces, which stays as it was
+                bool carriedOn = joinType == global::Kerf.Geometry.JoinKind.Intersection || Tool.IsClosed(e, curFace);
+                if (carriedOn)
+                {
+                    C2d = Unbounded(C2d, theSurf);
+                }
                 Edge oe = new();
                 if (mapSS.ContainsKey(e) && !vonDegen.Contains(V1) && !vonDegen.Contains(V2))
                 { // c`est un edge de couture
@@ -852,9 +858,9 @@ internal sealed class Offset
                     Curve2D? C2d_1 = Tool.CurveOnSurface(ShapeCasts.Edge(localShape), curFace, out f, out l);
                     //	occ::handle<Geom2d_Curve> C2d_1 =
                     //	  BRep_Tool::CurveOnSurface(TopoDS::Edge(E.Reversed()),CurFace,f,l);
-                    if (C2d_1 is not null)
+                    if (C2d_1 is not null && carriedOn)
                     {
-                        C2d_1 = Unbounded(C2d_1);
+                        C2d_1 = Unbounded(C2d_1, theSurf);
                     }
                     if (e.Orientation == Forward)
                     {
@@ -1046,9 +1052,18 @@ internal sealed class Offset
     // Kerf (decision 86401): a bounded pcurve that is a line run at unit speed (a segment written as a Bezier or B-spline of degree 1:
     // a loft's seam on its cone or cylinder, a file's), as that line at the same parameters, which goes on for ever; itself otherwise.
     // The offset edge's curve in space is made from its pcurve: from a line's, a line, which the mitred joins carry on past its ends as
-    // they need; from a segment's a B-spline as long as the segment, which stopped at the face it no longer meets
-    private static Curve2D Unbounded(Curve2D curve)
+    // they need; from a segment's a B-spline as long as the segment, which stopped at the face it no longer meets. Only on a plane,
+    // cylinder or cone, whose straight lines go on: a spline's surface ends, and its edges stay as they were
+    private static Curve2D Unbounded(Curve2D curve, Surface surface)
     {
+        while (surface is TrimmedSurface trim)
+        {
+            surface = trim.BasisSurface;
+        }
+        if (surface is not (PlaneSurface or CylindricalSurface or ConicalSurface))
+        {
+            return curve;
+        }
         Curve2D basis = curve is TrimmedCurve2D trimmed ? trimmed.BasisCurve : curve;
         if (basis is LineCurve2D
             || basis is not (BezierCurve2D { ControlPointCount: 2, IsRational: false }

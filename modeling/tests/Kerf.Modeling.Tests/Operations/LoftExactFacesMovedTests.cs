@@ -119,6 +119,36 @@ public class LoftExactFacesMovedTests
         MovesRight(new Part(read.Value.Shape), 18, 14, 60);
     }
 
+    // The kernel's own ruled loft, whose seams were Beziers over [0, 1] (decision 86403)
+    [Theory]
+    [InlineData(18, 14)]
+    [InlineData(14, 14)]
+    public void The_kernels_ruled_loft_of_two_circles_has_its_faces_moved(double r, double s)
+    {
+        var p = new Part(Sweeps.Loft([Disc(r, 0).Wires()[0], Disc(s, 60).Wires()[0]], new LoftOptions { MakeSolid = true, Ruled = true }).Value.Shape);
+        MovesRight(p, r, s, 60);
+        Assert.True(Draft(p, Side(p), Frame3D.XY, Angle.FromDegrees(2)).IsSuccess);
+    }
+
+    // Flat sides and cones together, their edges shared: against the tapered extrusion of the same section
+    [Fact]
+    public void The_kernels_ruled_loft_of_rounded_rectangles_does_what_the_extrusion_does()
+    {
+        Sketch Rounded(double w, double c, double z) => new Sketch(new RectangleRounded(w, w, c)).Moved(Placement.Translation(0, 0, z));
+        var loft = new Part(Sweeps.Loft([Rounded(36, 8, 0).Wires()[0], Rounded(28, 4, 60).Wires()[0]], new LoftOptions { MakeSolid = true, Ruled = true }).Value.Shape);
+        var own = Made(Extrude(Rounded(36, 8, 0), 60, new ModelExtrudeOptions { Taper = Angle.FromRadians(Math.Atan(4 / 60.0)) }));
+        foreach (var op in new Func<Part, Result<Part>>[]
+                 {
+                     p => OffsetFaces(p, [Top(p)], 1), p => OffsetFaces(p, [Foot(p)], 1), p => Offset(p, 1, new ModelOffsetOptions { Join = JoinKind.Intersection }),
+                     p => Offset(p, 1.5, new ModelOffsetOptions { Openings = [Top(p)] }),
+                 })
+        {
+            var (a, b) = (Made(op(loft)), Made(op(own)));
+            Near(b.Volume, a.Volume);
+            Assert.Equal(b.Faces().Count, a.Faces().Count);
+        }
+    }
+
     // As a face's seam is where a file, or an older loft, wrote it: a B-spline of degree 1 as long as the seam in the cone's parameters
     [Theory]
     [InlineData(18, 14, 0)]
