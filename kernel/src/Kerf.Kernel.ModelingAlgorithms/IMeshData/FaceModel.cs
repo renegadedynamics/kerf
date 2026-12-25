@@ -48,6 +48,18 @@ internal abstract class FaceModel : TessellatedShapeModel, IStatusOwnerModel
     /// </summary>
     internal Triangulation? MadeTriangulation { get; set; }
 
+    /// <summary>
+    /// Kerf: whether the face's mesh has a hole about its internal edges (decision 79203): kept, as the rest of it is sound,
+    /// and counted with the faces that couldn't be meshed.
+    /// </summary>
+    internal bool Holed { get; set; }
+
+    /// <summary>
+    /// Kerf: whether the healer joined the face's internal edges to its outline, without which the face was lost (decision
+    /// 79203).
+    /// </summary>
+    internal bool InternalEdgesJoined { get; set; }
+
     private int _edgesOffSurface;
 
     /// <summary>

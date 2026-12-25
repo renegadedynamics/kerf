@@ -17,6 +17,14 @@
 - **Fixed: `Shape.IsValid` threw a `NullReferenceException`** for some solids with two shells facing out and more after
   them, as a box, two voids and a lump beside it (decision 79205). Such a solid isn't valid, and the check now says so.
 
+### Fixed: a face lost from a mesh where a boss is flush with a block (lane MFB)
+
+- **Fixed: a face with an internal edge could be left out of the mesh** (`mesh.faces-not-meshed`), as where a round boss
+  flush with a block's side is fused through a tube's wall (issue 150; decision 79203). The solid was right: the lone
+  line in the face is where the boss touches it, joined to the outline at a vertex. Such a face could also have a hole in
+  its mesh with nothing said. The hole is mended where joining the line to the outline does it, and else the face is
+  named in `mesh.faces-not-meshed`.
+
 ### Fixed: the centre of a mirrored sketch (lane MFB)
 
 - **Fixed: `Center()` of a mirrored sketch was (0, 0, 0)**, with nothing said (issue 208; kernel decision 79204), as was

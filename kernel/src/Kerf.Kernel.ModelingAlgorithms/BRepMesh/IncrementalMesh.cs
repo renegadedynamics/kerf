@@ -260,7 +260,8 @@ internal class IncrementalMesh : DiscretRoot
 
     // Kerf (decision 2742): the faces of the shape meshed, as MeshExtraction.Faces lists them, that aren't meshed: a face a
     // step of the mesher marked failed, one it left without triangles without a word (a step that found nothing to mesh,
-    // or an error the mesher swallows, as OCCT's does), and one whose triangles all have no area though the face is wider
+    // or an error the mesher swallows, as OCCT's does), one with a hole about its internal
+    // edges (decision 79203), and one whose triangles all have no area though the face is wider
     // than its deflection (shading_170's tori, area 891, meshed to strips whose corners meet in pairs). A face of no area
     // (an extrusion of a line along itself, a sliver thinner than the deflection) meshed to no area is meshed as it is.
     // A face without a surface isn't meshed: it holds the triangles it was given, and is one only if it holds none. Each is
@@ -285,7 +286,7 @@ internal class IncrementalMesh : DiscretRoot
             FaceModel? dFace = models?.GetValueOrDefault(face.TShape()!);
             Triangulation? triangulation = Tool.Triangulation(face, out _);
             bool empty = !HasArea(triangulation);
-            bool unmeshed = dFace?.IsSet(StatusModel.Failure) == true
+            bool unmeshed = dFace?.IsSet(StatusModel.Failure) == true || dFace?.Holed == true
                 || triangulation is null || triangulation.TriangleCount == 0
                 || (dFace is { } measured && empty && WiderThanItsDeflection(face, triangulation, () => AskedOf(measured, triangulation)));
             if (unmeshed)

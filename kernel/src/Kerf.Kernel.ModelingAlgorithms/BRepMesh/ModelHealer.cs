@@ -85,6 +85,13 @@ internal class ModelHealer : ModelAlgo
             if (faceIt.Value is not null)
             {
                 FaceModel dFace = faceIt.Key;
+                // Kerf: before the face is given up, and only then, so that no face that meshes without it is changed
+                if (ConnectInternalEdges(dFace) is not null && new FaceChecker(dFace, _parameters).Perform())
+                {
+                    dFace.InternalEdgesJoined = true;
+                    continue;
+                }
+
                 dFace.SetStatus(StatusModel.SelfIntersectingWire);
                 dFace.SetStatus(StatusModel.Failure);
             }
@@ -253,6 +260,110 @@ internal class ModelHealer : ModelAlgo
         }
 
         Deflection.ComputeDeflection(dFace, _parameters);
+    }
+
+    /// <summary>
+    /// Kerf (decision 79203): ends the internal edges of a face at the points their vertices have on the face's other edges;
+    /// the ends it moved, each with where it was, or null if none.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="ConnectClosestPoints"/> leaves internal edges alone, as OCCT does, so where a vertex is shared by an internal edge and
+    /// the outline the two could give it two points, apart by up to its tolerance. The internal edge's then lies on the outline
+    /// beside the vertex or across it, which the check takes for a crossing, and the whole face failed. A Boolean leaves such an
+    /// edge where a round touches a plane along a line: the place of a touch is known only to the root of the tolerance.
+    /// </remarks>
+    internal static List<(PCurveModel PCurve, int Index, Point2D Was)>? ConnectInternalEdges(FaceModel dFace)
+    {
+        List<(PCurveModel, int, Point2D)>? moved = null;
+        List<(Vertex Vertex, Point2D At)>? ends = null;
+        for (int wireIt = 0; wireIt < dFace.WiresNb(); ++wireIt)
+        {
+            WireModel dWire = dFace.GetWire(wireIt);
+            for (int edgeIt = 0; edgeIt < dWire.EdgesNb(); ++edgeIt)
+            {
+                EdgeModel dEdge = dWire.GetEdge(edgeIt);
+                PCurveModel pCurve = dEdge.GetPCurve(dFace, dWire.GetEdgeOrientation(edgeIt));
+                if (!pCurve.IsInternal || pCurve.ParametersNb() < 2)
+                {
+                    continue;
+                }
+
+                ends ??= OutlineEnds(dFace);
+                Exploration.Vertices(dEdge.GetEdge(), out Vertex first, out Vertex last);
+                Connect(first, 0);
+                Connect(last, pCurve.ParametersNb() - 1);
+
+                void Connect(in Vertex vertex, int index)
+                {
+                    if (vertex.IsDefault)
+                    {
+                        return;
+                    }
+
+                    // Each curve ends within the vertex's tolerance of it, so their ends are within twice that of each other. A
+                    // vertex has several points on a face at a seam or a pole: the end goes to the one it is at, or to none
+                    double reach = 2.0 * Tool.Tolerance(vertex);
+                    double reachU = dFace.GetSurface().UResolution(reach), reachV = dFace.GetSurface().VResolution(reach);
+                    ref Point2D end = ref pCurve.GetPoint(index);
+                    double least = double.MaxValue;
+                    Point2D nearest = end;
+                    foreach ((Vertex other, Point2D at) in ends)
+                    {
+                        double distance = at.DistanceSquaredTo(end);
+                        if (distance < least && other.IsSame(vertex) && Math.Abs(at.X - end.X) <= reachU && Math.Abs(at.Y - end.Y) <= reachV)
+                        {
+                            (least, nearest) = (distance, at);
+                        }
+                    }
+
+                    if (nearest.X != end.X || nearest.Y != end.Y)
+                    {
+                        (moved ??= []).Add((pCurve, index, end));
+                        end = nearest;
+                    }
+
+                    if (least == double.MaxValue)
+                    {
+                        // Internal edges that meet away from the outline meet at the first one's end
+                        ends.Add((vertex, end));
+                    }
+                }
+            }
+        }
+
+        return moved;
+    }
+
+    // The ends of a face's edges but its internal ones, each with its vertex
+    private static List<(Vertex Vertex, Point2D At)> OutlineEnds(FaceModel dFace)
+    {
+        List<(Vertex, Point2D)> ends = [];
+        for (int wireIt = 0; wireIt < dFace.WiresNb(); ++wireIt)
+        {
+            WireModel dWire = dFace.GetWire(wireIt);
+            for (int edgeIt = 0; edgeIt < dWire.EdgesNb(); ++edgeIt)
+            {
+                EdgeModel dEdge = dWire.GetEdge(edgeIt);
+                PCurveModel pCurve = dEdge.GetPCurve(dFace, dWire.GetEdgeOrientation(edgeIt));
+                if (pCurve.IsInternal || pCurve.ParametersNb() == 0)
+                {
+                    continue;
+                }
+
+                Exploration.Vertices(dEdge.GetEdge(), out Vertex first, out Vertex last);
+                if (!first.IsDefault)
+                {
+                    ends.Add((first, pCurve.GetPoint(0)));
+                }
+
+                if (!last.IsDefault)
+                {
+                    ends.Add((last, pCurve.GetPoint(pCurve.ParametersNb() - 1)));
+                }
+            }
+        }
+
+        return ends;
     }
 
     // Returns common vertex of two edges or null ptr in case if there is no such vertex.
