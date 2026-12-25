@@ -57,6 +57,10 @@ internal class SolidExplorer
     private bool _unscaledAsked;
     // Kerf (Swarf's request 43): each B-spline or Bézier face's patches, made when a ray first needs them; see Patches
     private Dictionary<Shape, SplinePatches?>? _patches;
+    // Kerf (decision 78002): see OtherFaces
+    private List<(Face Face, SweptProof? Proof)>? _otherFaces;
+    // Kerf (decision 78003): the loosest tolerance of an edge or a vertex, or -1 not yet asked
+    private double _loosest = -1;
     private Dictionary<Shape, bool>? _reachesPast;
     private Dictionary<Shape, Box>? _faceBoxes;
 
@@ -1187,6 +1191,7 @@ internal class SolidExplorer
 
     private void ForgetIntersectors()
     {
+        _otherFaces = null;
         _mapOfInter.Clear();
         _faceIndex = null;
     }
@@ -1256,6 +1261,62 @@ internal class SolidExplorer
         }
 
         return box;
+    }
+
+    /// <summary>
+    /// Kerf (decision 78002): the faces, in the walk's order, whose surface is neither elementary, so met in closed form, nor
+    /// a B-spline or Bézier surface, which <see cref="RayProof"/> searches: each with its proof along its swept curve, or
+    /// null where nothing proves its crossings (an offset surface). Made when first asked, and kept.
+    /// </summary>
+    internal List<(Face Face, SweptProof? Proof)> OtherFaces()
+    {
+        if (_otherFaces is { } known)
+        {
+            return known;
+        }
+
+        var others = new List<(Face, SweptProof?)>();
+        for (InitShell(); MoreShell(); NextShell())
+        {
+            for (InitFace(); MoreFace(); NextFace())
+            {
+                Face face = CurrentFace();
+                if (Intersector(face).SurfaceType() is SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus
+                    || RayProof.IsSpline(face))
+                {
+                    continue;
+                }
+
+                SweptProof? proof;
+                try
+                {
+                    proof = SweptProof.Of(face);
+                }
+                catch (FailureException)
+                {
+                    proof = null;
+                }
+
+                others.Add((face, proof));
+            }
+        }
+
+        return _otherFaces = others;
+    }
+
+    /// <summary>Kerf (decision 78002): false where the line over [<paramref name="from"/>, <paramref name="to"/>] keeps clear of the face's box.</summary>
+    internal bool MayReachBetween(in Face f, in Line3D l, double from, double to)
+    {
+        Box box = FaceBox(f);
+        if (box.IsVoid || box.IsWhole)
+        {
+            return true;
+        }
+
+        box.Get(out double x0, out double y0, out double z0, out double x1, out double y1, out double z1);
+        return CurveSurfaceIntersector.Slab(l.Origin.X, l.Direction.X, x0, x1, ref from, ref to)
+               && CurveSurfaceIntersector.Slab(l.Origin.Y, l.Direction.Y, y0, y1, ref from, ref to)
+               && CurveSurfaceIntersector.Slab(l.Origin.Z, l.Direction.Z, z0, z1, ref from, ref to);
     }
 
     internal SplinePatches? Patches(in Face f)
@@ -1555,6 +1616,33 @@ internal class SolidExplorer
         }
 
         return !IsScaled(shape);
+    }
+
+    /// <summary>
+    /// Kerf (decision 78003): whether <paramref name="point"/> is within the tolerance of an edge or a vertex looser than
+    /// <paramref name="looserThan"/>.
+    /// </summary>
+    internal bool ByLooseEdge(in Point3D point, double looserThan)
+    {
+        if (_loosest < 0)
+        {
+            double loosest = 0;
+            foreach (Shape shape in GetMapEV())
+            {
+                loosest = Math.Max(loosest, shape.Type == ShapeKind.Edge ? Tool.Tolerance(ShapeCasts.Edge(shape)) : Tool.Tolerance(ShapeCasts.Vertex(shape)));
+            }
+
+            _loosest = loosest;
+        }
+
+        if (_loosest <= looserThan)
+        {
+            return false;
+        }
+
+        var selector = new BndBoxTreeSelectorPoint(GetMapEV()) { LooserThan = looserThan };
+        selector.SetCurrentPoint(point);
+        return GetTree().Select(selector) > 0;
     }
 
     /// <summary>The tree of the boxes of the edges and vertices (objects are indices in <see cref="GetMapEV"/>).</summary>
