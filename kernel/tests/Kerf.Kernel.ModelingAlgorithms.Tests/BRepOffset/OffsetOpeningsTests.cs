@@ -44,7 +44,8 @@ public class OffsetOpeningsTests
         return false;
     }
 
-    // The round's wall, a cylinder, meets the top's plane on both sides of the edge between them, and the engine took the wrong one
+    // The round's wall, a cylinder, meets the top's plane on both sides of the edge between them, and the engine took the wrong
+    // one where the wall was thin (decision 75005). The shell is the whole solid's offset beneath that plane, less the solid
     [Theory]
     [InlineData(4, 0.2)]
     [InlineData(4, 0.4)]
@@ -52,29 +53,34 @@ public class OffsetOpeningsTests
     [InlineData(6, 0.4)]
     [InlineData(4, 0.8)]
     [InlineData(6, 3)]
-    public void A_wall_outside_a_rounded_edge_never_covers_the_opening(double radius, double thickness)
+    public void A_wall_outside_a_rounded_edge_ends_off_the_opening(double radius, double thickness)
     {
         Solid part = Rounded(radius);
         foreach (JoinKind join in new[] { JoinKind.Arc, JoinKind.Intersection })
         {
             foreach (bool check in new[] { true, false })
             {
-                Result<ShapeWithHistory<Shape>> made = part.AsShape().ThickSolid([Top(part, 18)], thickness,
-                    new OffsetOptions { Tolerance = 3e-6, IntersectAllFaces = true, RemoveInternalEdges = true, Join = join, CheckResult = check });
-                if (thickness >= 0.8)
-                {
-                    Assert.True(made.IsSuccess, $"{join} {check}");
-                }
-                if (made.IsSuccess)
-                {
-                    Assert.False(Covers(made.Value.Shape, 36 - radius, thickness, 18), $"{join} {check}");
-                }
-                else
-                {
-                    Assert.Equal(OffsetDiagnostics.Failed, made.Error!.Code);
-                }
+                var options = new OffsetOptions { Tolerance = 3e-6, IntersectAllFaces = true, RemoveInternalEdges = true, Join = join, CheckResult = check };
+                Result<ShapeWithHistory<Shape>> made = part.AsShape().ThickSolid([Top(part, 18)], thickness, options);
+                Assert.True(made.IsSuccess, $"{join} {check} {made.Error?.Message}");
+                Assert.False(Covers(made.Value.Shape, 36 - radius, thickness, 18), $"{join} {check}");
+                double right = part.AsShape().Offset(thickness, options).Value.Shape.Cut(Box(-9, -9, 18, 45, 33, 30)).Value.Shape.IntegrateVolumeOrThrow() - part.AsShape().IntegrateVolumeOrThrow();
+                Assert.Equal(right, made.Value.Shape.IntegrateVolumeOrThrow(), 1e-5 * right);
             }
         }
+    }
+
+    // The side beneath the round: with mitres the engine ends the end faces' arc edges at one place and the opening's at the other,
+    // held together by a corner's tolerance. Refused, unless it comes to be made right
+    [Fact]
+    public void Edges_that_miss_one_another_at_an_opening_are_refused()
+    {
+        Solid part = Rounded(4);
+        Face side = part.AllFaces().Single(f => f.BoundsOrThrow(optimal: true).Minimum.X > 36 - 1e-6);
+        Result<ShapeWithHistory<Shape>> made = part.AsShape().ThickSolid([side], 0.4,
+            new OffsetOptions { Tolerance = 3e-6, IntersectAllFaces = true, RemoveInternalEdges = true, Join = JoinKind.Intersection });
+        Assert.Equal(OffsetDiagnostics.Failed, made.Error?.Code);
+        Assert.Contains("miss one another", made.Error!.Message, StringComparison.Ordinal);
     }
 
     // Shells made by hand, each with a strip over part of the opening: flat on it, sunk across it, and in its middle

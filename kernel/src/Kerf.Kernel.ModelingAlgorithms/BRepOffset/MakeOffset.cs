@@ -2205,7 +2205,7 @@ internal sealed partial class MakeOffset
             // OCCT copies the offset (a value type); the port's is only read here, and unbound below.
             Offset bof = mapSF.GetValue(s);
             f = ShapeCasts.Face(bof.InternalFace());
-            OffsetTool.ExtentFace(f, created, mef, side, _tol, ref nf);
+            OffsetTool.ExtentFace(f, created, mef, side, _tol, ref nf, outwards: _offset > 0);
             mapSF.Remove(s);
             //--------------
             // MAJ SD.

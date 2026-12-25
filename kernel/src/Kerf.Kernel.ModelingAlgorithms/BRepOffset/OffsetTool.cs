@@ -1196,7 +1196,7 @@ internal static class OffsetTool
 
     //=================================================================================================
 
-    private static void CheckIntersFF(DS pDS, in Edge refEdge, IndexedSet<Shape> trueEdges)
+    private static void CheckIntersFF(DS pDS, in Edge refEdge, IndexedSet<Shape> trueEdges, Face cap)
     {
         List<InterfFF> fFs = pDS.InterfFF();
         int nb = fFs.Count;
@@ -1250,6 +1250,8 @@ internal static class OffsetTool
             Point3D pref = bAcurve.Value((bAcurve.FirstParameter() + bAcurve.LastParameter()) / 2);
             Vertex vref = new LibraryMakeVertex(pref).InternalVertex();
             double minDist = RealLast();
+            // Kerf (decision 75005): whether what is nearest lies on the cap
+            bool onCap = false;
             NCollection_List<Shape>.Iterator itl = new(compList);
             for (; itl.More(); itl.Next())
             {
@@ -1262,16 +1264,29 @@ internal static class OffsetTool
                 }
 
                 double dist = projector.Value();
-                if (dist < minDist)
+                // Kerf (decision 75005): the offset outwards of a face that runs on smoothly from a wall's opening (an edge's
+                // rounding) meets the opening's surface twice, as far to either side of the edge between them, and OCCT takes
+                // whichever rounding makes the nearer. The wall ends at the one off the opening
+                bool on = !cap.IsDefault && LiesOver(cap, projector.PointOnShape2(1));
+                double near = cap.IsDefault ? 0 : Math.Max(global::Kerf.Engine.Foundation.Precision.Confusion(), dist / 1000);
+                if (on == onCap || Math.Abs(dist - minDist) > near ? dist < minDist : onCap)
                 {
                     minDist = dist;
                     nearestCompound = compound;
+                    onCap = on;
                 }
             }
         }
 
         Exploration.MapShapes(nearestCompound, ShapeKind.Edge, trueEdges);
     }
+
+    //=================================================================================================
+
+    // Kerf (decision 75005): whether a point lies within a face, off its edges
+    private static bool LiesOver(Face face, Point3D point) =>
+        Tool.Surface(face)!.TryProjectNearest(point, out var on)
+        && new FClass2d(face, global::Kerf.Engine.Foundation.Precision.Confusion()).Perform(new Point2D(on.U, on.V)) == In;
 
     //=================================================================================================
 
@@ -1369,10 +1384,11 @@ internal static class OffsetTool
     /// The section of <paramref name="f1"/> and <paramref name="f2"/>: <paramref name="lInt1"/> receives its edges
     /// oriented on F1, <paramref name="lInt2"/> the same edges oriented on F2. With a reference edge, the section
     /// edges nearest to it are kept and glued where they can be.
+    /// Kerf (decision 75005): of two as near, those off <paramref name="cap"/>, the opening of a wall made outwards, are kept.
     /// </summary>
     public static void Inter3D(in Face f1, in Face f2, NCollection_List<Shape> lInt1,
                                NCollection_List<Shape> lInt2, Containment side, in Edge refEdge,
-                               in Face refFace1, in Face refFace2, bool straight = false)
+                               in Face refFace1, in Face refFace2, bool straight = false, Face cap = default)
     {
         NCollection_List<Shape> l1 = lInt1;
         NCollection_List<Shape> l2 = lInt2;
@@ -1412,7 +1428,7 @@ internal static class OffsetTool
         IndexedSet<Shape> trueEdges = new(ShapeHasher.Instance);
         if (!refEdge.IsDefault)
         {
-            CheckIntersFF(pf.PDS()!, refEdge, trueEdges);
+            CheckIntersFF(pf.PDS()!, refEdge, trueEdges, cap);
         }
 
         bool addPCurve1 = true;
@@ -4434,7 +4450,7 @@ internal static class OffsetTool
     /// </summary>
     public static void ExtentFace(in Face F, Dictionary<Shape, Shape> constShapes,
                                   Dictionary<Shape, Shape> toBuild, Containment side,
-                                  double tolConf, ref Face nf)
+                                  double tolConf, ref Face nf, bool outwards = false)
     {
         Explorer exp = new(), exp2 = new();
         Dictionary<Shape, Shape> build = new(ShapeHasher.Instance);
@@ -4555,9 +4571,10 @@ internal static class OffsetTool
                 }
                 if (toBuild.ContainsKey(e))
                 {
-                    EnLargeFace(ShapeCasts.Face(toBuild.GetValue(e)), ref stopFace, false);
+                    Face cap = ShapeCasts.Face(toBuild.GetValue(e));
+                    EnLargeFace(cap, ref stopFace, false);
                     Face nullFace = new();
-                    Inter3D(ef, stopFace, lInt1, lInt2, side, e, nullFace, nullFace);
+                    Inter3D(ef, stopFace, lInt1, lInt2, side, e, nullFace, nullFace, cap: outwards ? cap : default);
                     // No intersection, it may happen for example for a chosen (non-offsetted) planar face and
                     // its neighbour offsetted cylindrical face, if the offset is directed so that
                     // the radius of the cylinder becomes smaller.
