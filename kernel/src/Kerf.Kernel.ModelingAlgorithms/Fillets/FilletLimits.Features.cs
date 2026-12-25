@@ -515,7 +515,7 @@ internal static partial class FilletLimits
         return up.Magnitude > 0 && (at - curve.Value(t)).Dot(up) / up.Magnitude > 10 * Tolerance;
     }
 
-    private static double Distance(in Point3D at, Edge edge)
+    private static double Distance(in Point3D at, in Shape edge)
     {
         Vertex vertex = default;
         new BrepBuilder().MakeVertex(ref vertex, at, Tolerance);
@@ -715,7 +715,7 @@ internal static partial class FilletLimits
             off.AddRange(spots.Where(s => plain.State(s) != Containment.On));
             area += off.Count > found ? Integral.Area(face) : 0;
         }
-        return off.Count == 0 || Math.Min(Slack(features, Apart(blended, without)) / area, 3e-4 * largest) is var near && off.All(s => plain.Beside(s, near));
+        return off.Count == 0 || Math.Min(Slack(features, Apart(blended, without)) / area, FitOff * largest) is var near && off.All(s => plain.Beside(s, near));
     }
 
     // Whether the features are still on the result's boundary

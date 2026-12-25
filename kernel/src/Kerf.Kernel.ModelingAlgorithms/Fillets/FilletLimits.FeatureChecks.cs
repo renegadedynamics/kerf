@@ -73,7 +73,7 @@ internal static partial class FilletLimits
     /// <summary>
     /// Whether a fillet of one radius is what the ball makes of the part without its features, by the ball itself, so with no second blend: every
     /// point looked at of the faces it made is on a ball that touches the whole surfaces of both faces of one edge blended, on the edge's own
-    /// side, or of one of them and an end of the other's that isn't a feature's; nothing is left of the edges; and every point the features are known by is on the result, or was in the corner the ball cleared or
+    /// side, or of one of them and an end of the other's that isn't a feature's, but for faces that touch no feature; nothing is left of the edges; and every point the features are known by is on the result, or was in the corner the ball cleared or
     /// filled. A ball at rest on a hole's rim or against a pin touches one of the two and the feature. False says only that it isn't known (decision 86107).
     /// </summary>
     private static bool Rolled(Shape shape, Shape made, List<Feature> features, Neighbours neighbours, Asked blend)
@@ -82,7 +82,9 @@ internal static partial class FilletLimits
         {
             return false;
         }
-        double allowed = Math.Max(kind.Options.Tolerances.Approximation3D, 2 * Target(radius));
+
+        // The faces ChFi3d fits are off the ball by more than the tolerance asked, 1.5e-4 of 2.83 on a part of 121 faces
+        double allowed = Math.Max(Math.Max(kind.Options.Tolerances.Approximation3D, 2 * Target(radius)), FitOff * radius);
         var there = new Made(made);
         var rolls = new List<Roll>();
         foreach ((Edge edge, _) in blend.Reaches)
@@ -109,6 +111,7 @@ internal static partial class FilletLimits
 
         var before = new HashSet<Surface?>(shape.AllFaces().Select(static f => Tool.Surface(f, out _)), ReferenceEqualityComparer.Instance);
         var strips = new List<BallFace>();
+        (Shape Face, BoundingBox Box)[] beside = [.. features.SelectMany(static f => f.Faces).Select(f => (f, f.BoundsOrThrow(optimal: false).Enlarged(1e-2 * radius)))];
         var ends = new Dictionary<Shape, List<(Edge Edge, BoundingBox Box)>>(ShapeHasher.Instance);
         var skipped = new HashSet<Shape>(features.SelectMany(static f => f.FootEdges.Concat(f.Faces.SelectMany(static x => x.AllEdges()).Select(static e => (Shape)e))), ShapeHasher.Instance);
         skipped.UnionWith(rolls.Select(static r => (Shape)r.Edge));
@@ -117,6 +120,8 @@ internal static partial class FilletLimits
             Cancellation.ThrowIfRequested();
             var surface = new FaceSurfaceAdaptor(face);
             BrepTools.UVBounds(face, out double u1, out double u2, out double v1, out double v2);
+            BoundingBox box = face.BoundsOrThrow(optimal: false).Enlarged(radius);
+
             Roll? rolled = null;
             foreach (Point2D uv in Across(face, 3))
             {
@@ -127,21 +132,27 @@ internal static partial class FilletLimits
                     continue;
                 }
                 normal = Outward(face, normal * (1 / normal.Magnitude));
-                if (rolled is not null && Touches(rolled, at, normal))
+                if (rolled is not null && Touches(rolled, at, normal, face))
                 {
                     continue;
                 }
-                if (rolls.Find(r => Touches(r, at, normal)) is not { } other)
+                rolled = rolls.Find(r => Touches(r, at, normal, face));
+                if (rolled is null)
                 {
-                    return false;
+                    break;
                 }
-                rolled = other;
             }
             if (rolled is null)
             {
-                return false;
+                // A face the ball left at rest against a feature has a side along it. One that has none, a corner's patch or the ball gone on
+                // to a face past the edge's own two, isn't the features' doing
+                if (face.AllEdges().Any(e => Along(e).Any(p => beside.Any(b => b.Box.Contains(p) && Distance(p, b.Face) <= 1e-2 * radius))))
+                {
+                    return false;
+                }
+                continue;
             }
-            strips.Add(new BallFace(surface, face.Orientation == Orientation.Reversed, (u1, u2, v1, v2), face.BoundsOrThrow(optimal: false).Enlarged(radius), rolled));
+            strips.Add(new BallFace(surface, face.Orientation == Orientation.Reversed, (u1, u2, v1, v2), box, rolled));
         }
         if (strips.Count == 0)
         {
@@ -167,6 +178,20 @@ internal static partial class FilletLimits
         }
         return true;
 
+        static IEnumerable<Point3D> Along(Edge edge)
+        {
+            if (Tool.Degenerated(edge))
+            {
+                yield break;
+            }
+            Tool.Range(edge, out double first, out double last);
+            var curve = new EdgeCurveAdaptor(edge);
+            for (int i = 0; i <= 32; i++)
+            {
+                yield return curve.Value(first + (last - first) * i / 32);
+            }
+        }
+
         List<(Edge Edge, BoundingBox Box)> Ends(Face face)
         {
             if (!ends.TryGetValue(face, out List<(Edge Edge, BoundingBox Box)>? own))
@@ -179,7 +204,7 @@ internal static partial class FilletLimits
 
         // Whether the ball that made a point, on the edge's side of it, touches both faces' surfaces. The blend's face looks where the ball is not at a
         // convex edge, and into the ball at a concave one
-        bool Touches(Roll roll, in Point3D at, in Vector3D outward)
+        bool Touches(Roll roll, in Point3D at, in Vector3D outward, Face made)
         {
             Point3D center = at + outward * (roll.Turn * radius);
             Face? off = null;
@@ -196,8 +221,10 @@ internal static partial class FilletLimits
                 }
             }
 
-            // Where one face is too narrow for its contact, the ball goes on round the face's own end, with or without the features
-            return off is not { } narrow || Ends(narrow).Any(e => e.Box.Contains(center) && Math.Abs(Distance(center, e.Edge) - radius) <= allowed);
+            // Where one face is too narrow for its contact, the ball goes on round the face's own end, with or without the features. The end is where
+            // the section square to the edge blended meets it, so it can be inside the ball, and is known as a side of the ball's face
+            return off is not { } narrow || Ends(narrow).Any(e => e.Box.Contains(center) && Distance(center, e.Edge) <= radius + allowed
+                && made.AllEdges().Any(own => !Tool.Degenerated(own) && Distance(Along(own).ElementAt(16), e.Edge) <= allowed));
         }
 
         // Whether a point is in the corner between a strip and its two faces, by more than a margin off the strip
@@ -251,6 +278,9 @@ internal static partial class FilletLimits
 
     // Of the ball's radius
     private const double Loosest = 2e-3;
+
+    // The most of the blend's size a point of a face it fitted is taken to be off by the fit
+    private const double FitOff = 3e-4;
 
     // Points across a face by its parameters: some inside it, and the middles of its edges
     private static IEnumerable<Point2D> Across(Face given, int each)
