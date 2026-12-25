@@ -61,6 +61,10 @@ internal static class KnownCauses
     public const string StraightMitre =
         "decision 2893's straight mitre (fix/straight-mitre; the owner's decision 9 of 5 December 2026): a mitred offset carries each curved face on along its tangent past its edge, where native OCCT carried it on round its own curve, so the port's result differs from native's (build123d's Offset3D cup: the cone's wall carried on straight, the same cone, exact to 1.5e-15) and feeds its arguments";
 
+    /// <summary>Decisions 84601 and 84603 to 84609 (lane SWC).</summary>
+    public const string SweepCorners =
+        "decisions 84601 and 84603 to 84609's sweep corners (m3/swc): a section drawn square to one side of the path's corner goes to that side, where native OCCT carried it lying flat along the other, and a corner's fillings and cuts are made another way, so the raw pipe's result differs from native's; at each of these corners native's own result is invalid, or a section swept flat";
+
     /// <summary>Lane SPM's honest SameParameter (branch fix/same-parameter-honest).</summary>
     public const string HonestSameParameter =
         "lane SPM's honest SameParameter (fix/same-parameter-honest): an edge's tolerance from SameParameter covers its curve on a face's distance from its 3D curve measured on every knot span, where OCCT stated its 23 or 45 even samples, so some edges' and vertices' stated tolerances are higher (only those: with the stated figures put back the item replays as recorded)";
