@@ -257,6 +257,22 @@ internal static class OffsetLids
         return null;
     }
 
+    /// <summary>Whether every point of the openings out of the walls' reach, on a coarse grid, is open: stricter than <see cref="Check"/>,
+    /// which asks only that not all of them are covered, for a wall whose shape is known.</summary>
+    internal static bool Clear(Shape made, Shape input, IReadOnlyList<Face> openings, double distance, JoinKind join)
+    {
+        foreach (Face opening in openings)
+        {
+            Face[] on = [.. made.AllFaces().Where(f => LiesOn(f, opening))];
+            double tolerance = 2 * (Tolerances.Linear + Tool.Tolerance(opening));
+            if (on.Length > 0 && OutOfReach(input, openings, opening, distance, join, 9).Any(p => Array.Exists(on, f => f.Distance(ShapeFactory.VertexAt(p)).TryGetValue(out DistanceResult? near) && near.Value <= tolerance)))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static EngineOutcome CoveredWhole(string what, Face opening) =>
         Failed($"{what} couldn't be built: an opening came out covered whole, though part of it is out of reach of the wall of every face kept, so the shell would be shut.", opening);
 
@@ -306,9 +322,8 @@ internal static class OffsetLids
     private static bool StillOpen(Shape input, IReadOnlyList<Face> openings, Face opening, double distance, JoinKind join) =>
         OutOfReach(input, openings, opening, distance, join).Any();
 
-    private static IEnumerable<Point3D> OutOfReach(Shape input, IReadOnlyList<Face> openings, Face opening, double distance, JoinKind join)
+    private static IEnumerable<Point3D> OutOfReach(Shape input, IReadOnlyList<Face> openings, Face opening, double distance, JoinKind join, int steps = 24)
     {
-        const int steps = 24;
         double wall = Math.Abs(distance) * 1.001 + Tool.Tolerance(opening);
         Face[] kept = [.. input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f)))];
         double[] mitres = join == JoinKind.Arc ? [.. kept.Select(static _ => 1.0)] : Mitres(kept);

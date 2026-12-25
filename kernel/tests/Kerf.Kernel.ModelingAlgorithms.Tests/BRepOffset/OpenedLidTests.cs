@@ -386,4 +386,19 @@ public class OpenedLidTests
         Shape part = box.Fillet(box.AllEdges().Where(e => e.BoundsOrThrow(optimal: true).Minimum.Z > 19.9), 2).Value.Shape;
         AssertOpen(part.ThickSolid([At(part, 0, 0, 20)], -t).Value.Shape, new Point3D(0, 0, 20), new Point3D(16.9, 11.9, 20));
     }
+
+    // A groove of 90 degrees along a rounded top: the mitred offset leaves out most of the hollow, valid all the same, and the end
+    // opened over it would be mostly shut
+    [Fact]
+    public void An_end_is_never_opened_on_a_hollow_that_came_out_wrong()
+    {
+        Shape box = Box(0, 0, 0, 40, 30, 20);
+        Shape cutter = Box(-1, -2.5, -2.5, 41, 2.5, 2.5)
+            .Moved(new Placement(new Transform3D().WithRotation(new Axis3D(Point3D.Origin, new Direction3D(1, 0, 0)), Angle.FromDegrees(45))))
+            .Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(0, 14, 20))));
+        Shape part = box.Fillet(box.AllEdges().Where(e => e.BoundsOrThrow(optimal: true).Minimum.Z > 19.9), 4).Value.Shape.Cut(cutter).Value.Shape;
+        Face end = At(part, 0, 15, 8);
+        Assert.False(part.ThickSolid([end], -4, Mitred).IsSuccess);
+        AssertOpen(part.ThickSolid([end], -4, Arc).Value.Shape, new Point3D(0, 9, 8), new Point3D(0, 21, 8), new Point3D(0, 14, 8));
+    }
 }
