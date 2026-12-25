@@ -1228,6 +1228,9 @@ internal sealed class Sweep
     /// there, even where every check passes.</summary>
     internal string? InsideFilled { get; private set; }
 
+    /// <summary>Kerf (decision 84610): the faces that round the path's corners.</summary>
+    internal List<Face> CornerFaces { get; } = [];
+
     // Kerf (decision 84604): puts the second leg's pieces of a section edge in the order of the first's, each beside the
     // one it is when turned round the corner. OCCT paired them as each face's wire listed them, and a wire runs the other
     // way round a face whose parameters are exchanged (a torus beside a cylinder), so a circle in two pieces, one on
@@ -3668,6 +3671,7 @@ internal sealed class Sweep
                         if (b)
                         {
                             _auxShape.Append(ff);
+                            CornerFaces.Add(ff);
                             BrepBuilder bb = new();
                             Shape vshape = _vEdges!.Value(ii, i2);
                             Compound compound = new();

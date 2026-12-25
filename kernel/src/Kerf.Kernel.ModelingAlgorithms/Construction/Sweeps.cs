@@ -693,6 +693,8 @@ public static class Sweeps
                    // pinches at the corner by design and is warned of (SweepTransformedCorner, decision 3385)
                    ?? (cornersTransformed ? null : SurfaceFolds.PinchProblem(made, ConstructionDiagnostics.SweepFolds, "sweep", SweepAdvice))
                    ?? (cornersTransformed ? null : SurfaceFolds.CapProblem(made, ConstructionDiagnostics.SweepFolds, "sweep", SweepAdvice))
+                   // Kerf (decision 84610): a rounded corner through another part of the sweep, its ends among them
+                   ?? (built is null ? null : SweepCrossing.CornerProblem(built, made, options.Tolerance, SweepAdvice))
                    // Kerf (decision 84609): last, so that a fault the checks above find is said as before
                    ?? CornerProblem(built?.InsideFilled));
         turned = built is { CirclesTurned: true };

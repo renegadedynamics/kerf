@@ -83,6 +83,9 @@ internal class MakePipeShell : MakeSweep
     /// <summary>Kerf (decision 84609): a corner filled on the inside of its turn, in words; null for none.</summary>
     internal string? InsideFilled => _pipe.InsideFilled;
 
+    /// <summary>Kerf (decision 84610): the faces that round the path's corners.</summary>
+    internal IReadOnlyList<Face> CornerFaces => _pipe.CornerFaces;
+
     internal void SetMode(TrihedronLaw law)
     {
         _pipe.Set(law);

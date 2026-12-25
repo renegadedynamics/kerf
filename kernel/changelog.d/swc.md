@@ -19,3 +19,5 @@
   (decision 84607). It is refused at the corner now, saying how little of the cut was found.
 - **Fixed: a mitered ellipse or closed spline could come out wrong with nothing said** (decision 84607): up to 9% too small, and passed as valid,
   where the cut between two straight legs ran along their sides. It is refused now, as `construction.sweep-failed`.
+- **Fixed: a sweep whose rounded corner runs into another part of it, its own start for one, was given as valid** (decision 84610).
+  It is refused as `construction.sweep-folds`.

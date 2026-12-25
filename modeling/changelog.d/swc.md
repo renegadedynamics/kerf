@@ -13,3 +13,5 @@
 - **`SweepCornerReport.Join`** is, for a corner inside an edge, that edge's index.
 - **Fixed: a mitered ellipse or closed spline could come out up to 9% too small and pass as valid** (kernel decision 84607). It is refused
   now, as `construction.sweep-failed`. Many other mitered ellipses are refused as before.
+- **Fixed: a sweep whose rounded corner runs into another part of it, its own start for one, was given as valid** (kernel decision 84610).
+  It is refused as `construction.sweep-folds`.

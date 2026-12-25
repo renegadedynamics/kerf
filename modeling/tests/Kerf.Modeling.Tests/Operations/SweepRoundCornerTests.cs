@@ -1,4 +1,4 @@
-// GitHub issues 197, 200, 203 and 204: sound sweeps round corners that were refused (kernel decisions 84601 to 84609).
+// GitHub issues 197, 200, 203 and 204: sound sweeps round corners that were refused (kernel decisions 84601 to 84610).
 // Judged by hand. Every point of a section, at the signed offset t from the path in the path's plane, runs along the path's
 // parallel at t, so a sweep's volume is the parallels' lengths added up over the section: at a mitred corner turning by a
 // the parallel loses t tan(a/2) from each leg (or gains it, outside), and at a rounded one it gains an arc of a |t| outside.
@@ -399,6 +399,29 @@ public class SweepRoundCornerTests
         Made(made, Math.PI * arcs.Sum(e => e.Length));
         Assert.Empty(made.Value.Report.Corners);
         Assert.Equal(3, made.Value.Shape.Faces().Count);
+    }
+
+    // A pipe whose last corner, a ball of its radius, comes at its own start by the angle and gap given: where the gap is negative it
+    // runs through the start's rim. Built before, valid, with what overlaps counted twice
+    [Theory]
+    [InlineData(45, -0.11)]
+    [InlineData(20, -0.005)]
+    [InlineData(70, -0.05)]
+    [InlineData(70, 0.05)]
+    [InlineData(80, 0.005)]
+    public void A_rounded_corner_through_the_sweeps_own_start_is_refused(double degrees, double gap)
+    {
+        const double r = 1.5;
+        var (sin, cos) = Math.SinCos(degrees * Math.PI / 180);
+        double left = (r + gap) * cos, down = r + (r + gap) * sin;
+        Point3D[] path = [P(0, 0), P(12, 0), P(12, -15), P(-left, -15), P(-left, -down), P(-left - 7, -down)];
+        var swept = Along(new Circle(r), path, false, SweepCorners.Round);
+        if (gap > 0)
+        {
+            Made(swept, Math.PI * r * r * Length(path, false) + 4 * (Math.PI / 2 - 2) * 2 / 3 * r * r * r);
+            return;
+        }
+        Assert.Contains("crosses itself", swept.Error!.Message);
     }
 
     // Built before with nothing said, valid and up to 9% too small: the cut ran along the ellipse's sides, off the mitre's plane, and

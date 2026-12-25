@@ -8,7 +8,9 @@ using Kerf.Engine.Construction.Surfaces;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Geometry.Api;
+using Kerf.Engine.Geometry.Bounds;
 using Kerf.Engine.Meshing.Tools;
+using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
@@ -94,6 +96,139 @@ internal static class SweepCrossing
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Kerf (decision 84610): the error for a built sweep one of whose rounded corners runs into another part of it, or null.
+    /// <see cref="Problem"/> intersects the faces swept along the path's edges only, and <see cref="SurfaceFolds"/> samples the
+    /// corners' and doesn't see a small crossing beside a face's edge: a pipe's corner that comes through the pipe's own start.
+    /// Each corner's faces are intersected with the result's others, its ends among them, but for those that meet it at a vertex.
+    /// </summary>
+    public static Diagnostic? CornerProblem(MakePipeShell pipe, in Shape made, double tolerance, string advice)
+    {
+        if (pipe.CornerFaces.Count == 0)
+        {
+            return null;
+        }
+
+        var parts = new List<(Face Face, Box Box, HashSet<Shape> Vertices)>();
+        for (Explorer faces = new(made, ShapeKind.Face); faces.More(); faces.Next())
+        {
+            Face face = ShapeCasts.Face(faces.Current());
+            var box = new Box();
+            global::Kerf.Engine.Measurement.Bounds.Add(face, ref box, false);
+            var vertices = new HashSet<Shape>(ShapeHasher.Instance);
+            for (Explorer own = new(face, ShapeKind.Vertex); own.More(); own.Next())
+            {
+                vertices.Add(own.Current());
+            }
+
+            parts.Add((face, box, vertices));
+        }
+
+        foreach (var corner in parts.Where(p => pipe.CornerFaces.Any(f => f.IsSame(p.Face))))
+        {
+            foreach (var other in parts)
+            {
+                if (corner.Box.IsOut(other.Box) || corner.Vertices.Overlaps(other.Vertices))
+                {
+                    continue;
+                }
+
+                if (Through(corner.Face, other.Face, tolerance) is { } at)
+                {
+                    string where = string.Create(CultureInfo.InvariantCulture, $"({at.X:G6}, {at.Y:G6}, {at.Z:G6})");
+                    return Diagnostic.Error(ConstructionDiagnostics.SweepFolds,
+                        $"The sweep's surface folds back on itself or crosses itself: a rounded corner of it runs into another part "
+                        + $"of it near {where}, so the sweep crosses itself and its volume is wrong. {advice}");
+                }
+            }
+        }
+
+        return null;
+    }
+
+    // Where one face passes through the other, inside both and at an angle, or null: a touch along a line isn't a crossing
+    private static Point3D? Through(Face a, Face b, double tolerance)
+    {
+        if (Whole(a) is not { } sa || Whole(b) is not { } sb)
+        {
+            return null;
+        }
+
+        SurfaceSurfaceIntersection intersection;
+        try
+        {
+            intersection = new SurfaceSurfaceIntersection(sa, sb, tolerance);
+        }
+        catch (Exception e) when (e is not OperationCanceledException && (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e)))
+        {
+            return null; // The other checks have found nothing, and this one can't tell
+        }
+
+        if (!intersection.IsDone)
+        {
+            return null;
+        }
+
+        double near = Math.Max(10 * tolerance, Math.Max(Tool.Tolerance(a), Tool.Tolerance(b)));
+        for (int i = 1; i <= intersection.LineCount; i++)
+        {
+            Curve3D line = intersection.Line(i);
+            double f = line.FirstParameter, l = line.LastParameter;
+            if (double.IsInfinity(f) || double.IsInfinity(l))
+            {
+                continue;
+            }
+
+            Point3D? first = null;
+            const int samples = 64;
+            for (int s = 0; s <= samples; s++)
+            {
+                Point3D point = line.Value(f + (l - f) * s / samples);
+                if (!Inside(a, sa, point, near) || !Inside(b, sb, point, near) || !AtAngle(sa, sb, point))
+                {
+                    continue;
+                }
+
+                if (first is { } from && from.DistanceTo(point) > near)
+                {
+                    return point;
+                }
+
+                first ??= point;
+            }
+        }
+
+        return null;
+
+        static Surface? Whole(Face face)
+        {
+            if (Tool.Surface(face) is not { } surface)
+            {
+                return null;
+            }
+
+            BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+            return new TrimmedSurface(surface, u0, u1, v0, v1);
+        }
+
+        static bool AtAngle(Surface a, Surface b, Point3D at) =>
+            Normal(a, at) is not { } n || Normal(b, at) is not { } m || n.Cross(m).Magnitude > 1e-3;
+
+        static Vector3D? Normal(Surface surface, Point3D at)
+        {
+            var foot = new ProjectPointOnSurface(at, surface);
+            if (foot.NbPoints() == 0)
+            {
+                return null;
+            }
+
+            foot.LowerDistanceParameters(out double u, out double v);
+            surface.D1(u, v, out _, out Vector3D du, out Vector3D dv);
+            Vector3D normal = du.Cross(dv);
+            return normal.Magnitude > 1e-12 ? normal.Normalized() : null;
+        }
     }
 
     private static Diagnostic Doubt(string why, string advice) =>

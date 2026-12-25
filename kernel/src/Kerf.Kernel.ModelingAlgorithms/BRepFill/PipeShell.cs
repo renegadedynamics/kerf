@@ -215,6 +215,9 @@ internal sealed class PipeShell : Transient
     /// <summary>Kerf (decision 84609): what <see cref="Sweep.InsideFilled"/> says of the sweep built.</summary>
     internal string? InsideFilled => _swept?.InsideFilled;
 
+    /// <summary>Kerf (decision 84610): the faces that round the path's corners.</summary>
+    internal IReadOnlyList<Face> CornerFaces => _swept?.CornerFaces ?? [];
+
     // Kerf (decision 3398): the volume the solid's shell bounds, signed; null where it isn't finite and non-zero
     private static double? SignedVolume(Solid solid)
     {
