@@ -167,7 +167,7 @@ public class DrawStepCorpusTests(ITestOutputHelper output) : ICorpusTest
 
     /// <summary>
     /// OCCT's bug 27722: a quarter of an ellipse turned about the axis it ends on, written to STEP and read back, is faulty
-    /// in OCCT, which its script expects (a TODO). It is right since decision 79101, so OCCT's log check calls it an
+    /// in OCCT, which its script expects (a TODO). It is right since decision 3742, so OCCT's log check calls it an
     /// improvement (BAD until then).
     /// </summary>
     private const string Improved = "bugs/xde/bug27722";

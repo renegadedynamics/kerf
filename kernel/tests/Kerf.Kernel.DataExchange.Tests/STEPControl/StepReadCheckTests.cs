@@ -164,7 +164,7 @@ public class StepReadCheckTests
     [Fact]
     public void A_tolerance_that_comes_out_infinite_is_reported()
     {
-        // Decision 79104: part of a ring turned from a hyperbola, a hole through it, with 3D curves only. The healing leaves a
+        // Decision 3745: part of a ring turned from a hyperbola, a hole through it, with 3D curves only. The healing leaves a
         // vertex with an infinite tolerance; the warning about it threw out of the read
         Result<ModelNode> read = Step.Read(Path.Combine(AppContext.BaseDirectory, "STEPControl", "Inputs", "turned-hyperbola-ring.stp"));
         Assert.True(read.IsSuccess, read.Error?.Message);

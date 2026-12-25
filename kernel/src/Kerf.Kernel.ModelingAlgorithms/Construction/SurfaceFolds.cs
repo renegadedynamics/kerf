@@ -924,7 +924,7 @@ internal static class SurfaceFolds
     private const int FewestSamples = 17;
     private const int MostSpread = 97;
 
-    // Kerf (decision 82505, placeholder): the most two neighbouring samples wind apart, in radians (60°: a cell of the
+    // Kerf (decision 3748, placeholder): the most two neighbouring samples wind apart, in radians (60°: a cell of the
     // crossing test is `Stride` of them wide, so it holds 120° at most, and with its neighbours a turn at most), and the
     // most each piece winds where an interval that winds further is split (22.5°: with pieces of 60° a ridge of 12 turns
     // took four times as long, each cell lying near many others); the most samples that may give (96 turns); how far an
@@ -1035,7 +1035,7 @@ internal static class SurfaceFolds
         return Wound(surface, alongU, parameters, olo, ohi);
     }
 
-    // Kerf (decision 82505, placeholder): the samples, with more put into each cell along which the isolines' own direction
+    // Kerf (decision 3748, placeholder): the samples, with more put into each cell along which the isolines' own direction
     // turns by more than `Bend`, `Piece` apart at most by that turning; the others stay as they are. The level side of a thread's
     // ridge winds round the axis with its normal nearly still, so six turns had 17 samples, a cell and its neighbours held
     // two turns and more, and the ridge's other side, above one turn and below the next, was taken to pass through it. A
@@ -1954,7 +1954,7 @@ internal static class SurfaceFolds
         }
 
         double size = Math.Max(s.A.DistanceTo(s.B) + s.B.DistanceTo(s.C), t.A.DistanceTo(t.B) + t.B.DistanceTo(t.C));
-        // Kerf (decision 82505, placeholder): and never by more than the kernel's own tolerance, or the shape's policy where
+        // Kerf (decision 3748, placeholder): and never by more than the kernel's own tolerance, or the shape's policy where
         // that is more: two turns of a thread 1.4e-5 apart all along were taken for meeting, within a hundred-thousandth of
         // their cells' size
         double meetWithin = Math.Max(1e-9, Math.Min(1e-6 * size, Math.Max(policy, global::Kerf.Engine.Foundation.Precision.Confusion())));
@@ -1977,12 +1977,12 @@ internal static class SurfaceFolds
             }
 
             double gap = pa.Point.DistanceTo(pb.Point);
-            // Kerf (decision 82505, placeholder): by more than rounding, and a millionth of the gap: between two flanks side by
+            // Kerf (decision 3748, placeholder): by more than rounding, and a millionth of the gap: between two flanks side by
             // side the gap stays, and its last digits, taken for a rate of closing, said that it closes to nothing
             double closed = previous - gap;
             double rounding = 64 * 2.220446049250313e-16 * Math.Max(Math.Abs(x.X), Math.Max(Math.Abs(x.Y), Math.Abs(x.Z)));
             bool closing = closed > Math.Max(rounding, 1e-6 * gap);
-            // Kerf (decision 82505, placeholder): the last step is judged as a slow one is: between two coils a hair apart the
+            // Kerf (decision 3748, placeholder): the last step is judged as a slow one is: between two coils a hair apart the
             // point creeps along the gap for more steps than that, and running out of them was taken for a crossing
             bool slow = closing && (closed < 1e-3 * gap || k >= MostSteps) && double.IsFinite(step);
             if (gap <= meetWithin || !closing || slow)

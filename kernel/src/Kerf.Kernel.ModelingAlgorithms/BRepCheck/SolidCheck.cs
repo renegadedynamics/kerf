@@ -266,7 +266,7 @@ internal class SolidCheck : ResultCheck
                 {
                     // Too many growths
                     BRepCheckCheck.Add(lst, StatusCheck.EnclosedRegion);
-                    // Kerf (decision 79205): only the shells looked at are compared below. OCCT goes on to the rest, whose
+                    // Kerf (decision 3733): only the shells looked at are compared below. OCCT goes on to the rest, whose
                     // classifiers it never made: it dereferences a null one, or tests a shell by the point (-1, -1, -1)
                     nbVTS = i + 1;
                     break;

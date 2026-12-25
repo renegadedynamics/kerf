@@ -186,7 +186,7 @@ public class StepCutBallsTests(ITestOutputHelper output)
 
     // Loops through both poles with no seam edge: a wedge of the ball between two of its meridians, bitten along one or both
     // of them, so that a run from pole to pole is of several edges and may lie by the surface's origin. The runs were placed
-    // by the ends of edges not joined up yet, a turn off for some, and the face was the rest of the sphere (decision 78001:
+    // by the ends of edges not joined up yet, a turn off for some, and the face was the rest of the sphere (decision 3730:
     // OCCT's trj5_s1-in-214.stp, a part of 23,631 read as 881,147)
     [Theory]
     [InlineData(true)]

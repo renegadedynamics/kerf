@@ -8,7 +8,7 @@ using BrepFile = Kerf.Exchange.Brep;
 
 namespace Kerf.Modeling.Tests.Issues;
 
-/// <summary>GitHub issue 155: BREP data that mirrors inside a solid (decision 79201).</summary>
+/// <summary>GitHub issue 155: BREP data that mirrors inside a solid (decision 3731).</summary>
 public class SwarfIssues2Issue155Tests
 {
     private static readonly Placement[] Mirrors =

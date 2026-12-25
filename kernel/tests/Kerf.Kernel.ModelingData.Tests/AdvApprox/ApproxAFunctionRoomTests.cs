@@ -8,7 +8,7 @@ using Kerf.Geometry;
 namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
-/// An approximation given room past its segments (decision 83001; GitHub issue 181): OCCT's cuts from the start of the range
+/// An approximation given room past its segments (decision 3746; GitHub issue 181): OCCT's cuts from the start of the range
 /// on, and leaves what remains one piece when the segments run out, so a finer tolerance gave a worse curve.
 /// </summary>
 public class ApproxAFunctionRoomTests

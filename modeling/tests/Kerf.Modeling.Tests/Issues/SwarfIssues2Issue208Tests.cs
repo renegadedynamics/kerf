@@ -8,7 +8,7 @@ using BrepFile = Kerf.Exchange.Brep;
 
 namespace Kerf.Modeling.Tests.Issues;
 
-/// <summary>GitHub issue 208: the centre of a compound whose faces or edges are a compound further in (decision 79204).</summary>
+/// <summary>GitHub issue 208: the centre of a compound whose faces or edges are a compound further in (decision 3735).</summary>
 public class SwarfIssues2Issue208Tests
 {
     private static readonly Placement Across = Placement.FromTransform(Transform3D.Mirror(Frame3D.YZ));

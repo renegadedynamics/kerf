@@ -2472,7 +2472,7 @@ internal class ComposeShellFixer : RootFixer
                 }
 
                 // check whether current segment is on the same patch with previous
-                // Kerf (decision 79101): the surface is one patch there, and its number counts turns, so it says nothing
+                // Kerf (decision 3742): the surface is one patch there, and its number counts turns, so it says nothing
                 bool sp = FollowsPoleEdges || IsSamePatch(seg, _grid!.UPatchCount, _grid.VPatchCount, ref iumin, ref iumax, ref ivmin, ref ivmax);
 
                 // not same patch has lowest priority
@@ -3413,7 +3413,7 @@ internal class ComposeShellFixer : RootFixer
     public ref bool ClosedMode() => ref _closedMode;
 
     /// <summary>
-    /// Kerf (decision 79101): whether a wire that goes along part of a pole goes on from where that part ends. OCCT takes an
+    /// Kerf (decision 3742): whether a wire that goes along part of a pole goes on from where that part ends. OCCT takes an
     /// edge at a pole for a point, which holds where it goes all round the pole; where the wire leaves the pole for a hole
     /// that touches it, the way on is then sought at the wrong place. Set where such holes' loops were opened, the surface
     /// being one patch.

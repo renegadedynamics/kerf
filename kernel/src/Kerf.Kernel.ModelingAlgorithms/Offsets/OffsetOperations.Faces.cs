@@ -116,7 +116,7 @@ public static partial class OffsetOperations
     private static Diagnostic FacesRefused(double distance, string why, IEnumerable<Shape> shapes) =>
         Diagnostic.Error(OffsetDiagnostics.Failed, $"The faces couldn't be offset by {distance:G6}: {why}.").WithShapes(shapes);
 
-    // What was made, unless it now meets itself or another solid of the shape (decision 83101): then why not
+    // What was made, unless it now meets itself or another solid of the shape (decision 3737): then why not
     private static Result<ShapeWithHistory<Shape>> MeetingNothing(Shape input, Solid moving, Face[] moved, double distance, Result<ShapeWithHistory<Shape>> made,
                                                                   CancellationToken cancellationToken)
     {
@@ -349,7 +349,7 @@ public static partial class OffsetOperations
 
         // The volume what the moved faces' areas between give: the solid swept by faces moved along their normals has a volume of
         // their area at each distance on the way, added up. That lies between the areas before and after, times the distance, but
-        // where the area grows and then shrinks (decision 83102)
+        // where the area grows and then shrinks (decision 3738)
         double before = AreaOf(images), after = made.Area;
         double volumeBefore = MeasureOperations.IntegrateVolumeOrThrow(sharp, FacesPrecise);
         double change = MeasureOperations.IntegrateVolumeOrThrow(made.Solid, FacesPrecise) - volumeBefore, size = Math.Abs(distance);
@@ -387,7 +387,7 @@ public static partial class OffsetOperations
     // it was, the area inside a spline of 10 to 15 points was up to 1.3e-4 out, and a right solid refused (issue 199)
     private static double AreaOf(IEnumerable<Face> faces) => faces.Sum(static f => MeasureOperations.IntegrateAreaOrThrow(f, AreaPrecise));
 
-    // Whether a change of volume is what the moved faces' areas on the way add up to (decision 83102; issue 183). Flat faces among flat
+    // Whether a change of volume is what the moved faces' areas on the way add up to (decision 3738; issue 183). Flat faces among flat
     // faces have corners that move evenly, so an area that is a quadratic in the distance, whose sum Simpson's rule gives exactly from
     // the area halfway. Any other's isn't, so its quarters are taken too, and the sum held to within what they changed it by, many
     // times what they leave. The faces are moved that far to measure them: work done only for a solid otherwise refused
@@ -494,7 +494,7 @@ public static partial class OffsetOperations
 
     // The faces moved on the sharp solid, each once and at the distance from where it was; or why not, and which face's fault it
     // is (-1 for all of them). The loops join corners only within their tolerances, so that a step a thousandth high isn't closed;
-    // where that makes nothing, as OCCT's do, within 0.001 (decision 83103)
+    // where that makes nothing, as OCCT's do, within 0.001 (decision 3739)
     private static (SharpMove? Made, string? Why, int Of) MovedBy(Shape sharp, List<Face> images, double distance, ProgressRange range)
     {
         var near = new MakeOffset { LoopsByTolerances = true };

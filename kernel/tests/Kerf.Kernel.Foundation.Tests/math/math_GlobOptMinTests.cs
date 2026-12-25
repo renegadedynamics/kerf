@@ -8,7 +8,7 @@ namespace Kerf.Kernel.Foundation.Tests;
 
 public class math_GlobOptMinTest
 {
-    // Kerf (decision 79103): no value past 2, as a hyperbola's points at 1E+100
+    // Kerf (decision 3744): no value past 2, as a hyperbola's points at 1E+100
     private sealed class ValuelessPastTwo : MultipleVarFunction
     {
         public override int VariableCount => 2;

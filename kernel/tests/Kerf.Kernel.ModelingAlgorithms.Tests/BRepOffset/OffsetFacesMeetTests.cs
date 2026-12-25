@@ -13,8 +13,8 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepOffset;
 
 /// <summary>
-/// Faces moved through, onto and just short of what is in their way (issue 192, decision 83101), and moved where their area
-/// grows and then shrinks (issue 183, decision 83102): each against where they meet and a volume worked out here.
+/// Faces moved through, onto and just short of what is in their way (issue 192, decision 3737), and moved where their area
+/// grows and then shrinks (issue 183, decision 3738): each against where they meet and a volume worked out here.
 /// </summary>
 public class OffsetFacesMeetTests(ITestOutputHelper output)
 {
@@ -339,7 +339,7 @@ public class OffsetFacesMeetTests(ITestOutputHelper output)
         Assert.False(hollow.OffsetFaces([On(hollow, p => Is(p.Z, 20))], -12).IsSuccess);
     }
 
-    // What is left between a face moved and the next is kept however thin, its corners no looser than others' (decision 83103)
+    // What is left between a face moved and the next is kept however thin, its corners no looser than others' (decision 3739)
     [Theory]
     [InlineData(1, 1e-3)]
     [InlineData(1, 1e-5)]

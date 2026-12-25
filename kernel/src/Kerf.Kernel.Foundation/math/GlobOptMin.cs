@@ -548,7 +548,7 @@ internal class GlobOptMin
                 _v[1] = Min(_e2 + Math.Abs(_f - d) / _c, _maxV[1]);
                 if (double.IsNaN(_v[1]))
                 {
-                    // Kerf (decision 79103): the function has no value here (a hyperbola's at 1E+100). OCCT's step is then
+                    // Kerf (decision 3744): the function has no value here (a hyperbola's at 1E+100). OCCT's step is then
                     // no number, nor is any place after it, none of which is past the end: the search never ended
                     _v[1] = _maxV[1];
                 }

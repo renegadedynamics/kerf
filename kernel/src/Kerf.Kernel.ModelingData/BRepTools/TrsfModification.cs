@@ -44,7 +44,7 @@ internal class TrsfModification : Modification
     /// <summary>
     /// Whether a mirrored mesh of a face with a surface keeps the order of its triangles' corners, so that it turns over as the
     /// surface's normal does and the face, which the modifier reverses, gives both the same outside. OCCT turns the triangles as
-    /// well, which leaves the mesh inside out (decision 79202). A face of triangles alone isn't reversed, so its are turned always.
+    /// well, which leaves the mesh inside out (decision 3732). A face of triangles alone isn't reversed, so its are turned always.
     /// </summary>
     internal bool MeshFollowsSurface { get; init; }
 

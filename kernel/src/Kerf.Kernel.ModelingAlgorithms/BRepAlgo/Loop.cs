@@ -1041,7 +1041,7 @@ internal sealed class Loop
 
     /// <summary>
     /// Whether vertices are merged, and pieces of an edge dropped, only within the vertices' own tolerances (and no further than OCCT's 0.001), not
-    /// within 0.001 whatever the shape's size (Kerf, decision 83103); a wire that closes no nearer isn't closed.
+    /// within 0.001 whatever the shape's size (Kerf, decision 3739); a wire that closes no nearer isn't closed.
     /// </summary>
     public bool ByTolerances { get; init; }
 

@@ -14,7 +14,7 @@ using Kerf.Topology;
 namespace Kerf.Offsets;
 
 /// <summary>
-/// Takes the lid off an opening the engine left shut (decision 75001). A thick solid's rim is the opening's face rebuilt
+/// Takes the lid off an opening the engine left shut (decision 3740). A thick solid's rim is the opening's face rebuilt
 /// from two boundaries: the opening's own and the one the offset's faces trace on its surface. Where one lies inside the
 /// other they make one face with a hole, the rim. Beside a concave edge of the opening the offset runs past the opening's
 /// edge and the two cross, and OCCT's loops (which never cut the opening's own edges) give two whole faces instead, back to

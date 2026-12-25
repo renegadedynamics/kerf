@@ -35,7 +35,7 @@ internal sealed class OffsetMakeLoops
     {
     }
 
-    /// <summary>Whether the loops join vertices only within their own tolerances, not OCCT's 0.001 (Kerf, decision 83103).</summary>
+    /// <summary>Whether the loops join vertices only within their own tolerances, not OCCT's 0.001 (Kerf, decision 3739).</summary>
     public bool ByTolerances { get; set; }
 
     /// <summary>Whether <see cref="ByTolerances"/> made anything of the loops that OCCT's 0.001 wouldn't have.</summary>

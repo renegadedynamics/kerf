@@ -354,7 +354,7 @@ internal static partial class TopoUtil
 
     /// <summary>
     /// What a shape's centre is weighed by: the volume of its solids if it has one, else the area of its faces, else the length
-    /// of its edges, through compounds at any depth; null for vertices alone, which weigh alike (decision 79204).
+    /// of its edges, through compounds at any depth; null for vertices alone, which weigh alike (decision 3735).
     /// </summary>
     internal static Dimension? DimensionWeighed(Shape shape)
     {

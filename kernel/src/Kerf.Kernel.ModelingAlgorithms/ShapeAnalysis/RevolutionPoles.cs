@@ -7,7 +7,7 @@ using Kerf.Geometry;
 namespace Kerf.Engine.Healing.Analysis;
 
 /// <summary>
-/// Where the meridian of a surface of revolution meets the axis, or comes nearest to it (Kerf, decision 79101). Every
+/// Where the meridian of a surface of revolution meets the axis, or comes nearest to it (Kerf, decision 3742). Every
 /// point of the axis is at no distance from it in any direction, so with one direction across the axis chosen, the
 /// meridian's poles are among the roots of its height in that direction: a scalar function, solved in closed form for a
 /// line or a conic and by its control points and samples for the rest. The places where it comes nearest without a root

@@ -1802,7 +1802,7 @@ internal partial class WireFixer : RootFixer
     }
 
     /// <summary>
-    /// Kerf (decision 78001): places the two runs of a wire that passes both poles and has no seam. Each run goes from one
+    /// Kerf (decision 3730): places the two runs of a wire that passes both poles and has no seam. Each run goes from one
     /// pole to the other, so they bound two regions, and which one is the face depends on how far apart in U they lie, to
     /// a turn. The face is on the left of its wire, so the area the wire encloses, taken with its sign, is between nothing
     /// and the whole surface's: that holds for one number of turns only. OCCT's own rule for this
@@ -1906,7 +1906,7 @@ internal partial class WireFixer : RootFixer
     }
 
     /// <summary>
-    /// Kerf (decision 78001): the integral of U dV along a pcurve (of -V dU, <paramref name="inV"/>), exact but for
+    /// Kerf (decision 3730): the integral of U dV along a pcurve (of -V dU, <paramref name="inV"/>), exact but for
     /// rounding: between two knots the integrand is a polynomial, of degree 2n - 1 for a curve of degree n, which Gauss's
     /// rule of n points integrates exactly. Null for a curve that is neither a line nor a polynomial spline, or a periodic one.
     /// </summary>
@@ -2084,7 +2084,7 @@ internal partial class WireFixer : RootFixer
         // pdn 17.12.98 r0901_ec 38237 to shift wire at 0
 
         bool[]? startsAtPole = null; // Kerf (decision 3641): the edges that start at a pole, or at a circle taken for one
-        bool rimForAPole = false; // Kerf (decision 78001): one of them is a circle taken for a pole, whose edges do meet at one U
+        bool rimForAPole = false; // Kerf (decision 3730): one of them is a circle taken for a pole, whose edges do meet at one U
         bool polesInU = false; // and whether the poles are at ends of U (the surface closed in V)
         var box = new Box2d();
         for (int n2 = 1, n1 = nb; !end; n1 = n2++)

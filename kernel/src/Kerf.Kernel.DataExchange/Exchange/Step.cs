@@ -783,7 +783,7 @@ public static class Step
                        + (parts.Count > 8 ? FormattableString.Invariant($" and {parts.Count - 8} more") : "");
         return Diagnostic.Warning(ExchangeDiagnostics.ToleranceGrown, FormattableString.Invariant(
                 $"{which} of the STEP data came out with tolerances above the read's largest, {limit:G6} mm, up to {largest:G6} mm, in {named}: the data's edges lie that far off its surfaces (a surface cut short of its face, or edges drawn elsewhere), and the read grew the tolerances to reach them. The shape checks as valid at those tolerances, but its volume, boxes and distances may be wrong by as much."))
-            // decision 79104: a tolerance can come out infinite, which a diagnostic's value can't be
+            // decision 3745: a tolerance can come out infinite, which a diagnostic's value can't be
             .WithValue("count", count).WithValue("largest", Math.Min(largest, double.MaxValue)).WithValue(DiagnosticValue.Limit, limit);
     }
 

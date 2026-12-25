@@ -14,7 +14,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
 /// Shells opened at a face with a concave edge, which came out shut by a face of no thickness, valid and without a word
-/// (decision 75001). The volumes are worked out by hand from the definition: the wall is what lies within its thickness of a
+/// (decision 3740). The volumes are worked out by hand from the definition: the wall is what lies within its thickness of a
 /// kept face, ending at the opening's plane. A lid holds nothing, so only the openings' points tell one from an open shell.
 /// </summary>
 public class OpenedLidTests

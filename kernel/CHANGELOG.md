@@ -3,6 +3,144 @@
 All notable changes to the Kerf.Kernel packages (until 0.2.0 the OCCT.NET packages). Versions follow [SemVer](https://semver.org); before 1.0 a minor
 version may break the API.
 
+## 0.13.1
+
+0.13.1 is 0.13.0 with fixes, and nothing new: STEP and BREP reading, sweeps along long paths, shells whose opening came
+out shut, faces moved through one another, and the mesh of a face with a line inside it. Most were wrong with nothing
+said. The API is unchanged; `offset.unverified` can now come from `OffsetFaces` too.
+
+Everything under 0.13.0's "Known faults" still holds. Found since, silent, and not fixed here: a union or a cut of two
+tori can miss their crossing (GitHub issue 207), and a sweep with `SweepFrame.Frenet` along a path whose curvature jumps
+can come out short, by 7.6% in one case.
+
+### Fixed: a part of a sphere read from STEP as the rest of the sphere
+
+- **Fixed: a face on a sphere whose boundary passes both poles could be read from a STEP file as the rest of the
+  sphere**, valid and with no diagnostic (decision 3730). It happened where the boundary doesn't run along the sphere's
+  own seam twice and has several edges between the poles. Three files of OCCT's corpus had it: a hollow half ball of
+  volume 23,631 was read as 881,147, and points well outside it classified as inside. Of 356 STEP files compared
+  before and after with `Step.Read`, only those three read differently; read into a document, `trj4_s1-ai-214.stp` now
+  has its 8 solids where it had 10. Read a STEP file again if a part made of spheres came in too large.
+
+### Fixed: BREP data that mirrors inside a solid
+
+- **Fixed: `Brep.Read` of a solid whose shell or faces the file places by a mirror gave a negative volume** with
+  `IsValid` true and the warning `exchange.mirror-inside` (issue 155; decision 3731). Where the solid was mirrored too,
+  which cancels it, 0.12.1 read it right and 0.13.0 didn't. A mirror at any level (compound, solid, shell, face), any
+  number deep, is now made part of the geometry, as `Moved` and `Located` do, and faces and edges that were shared stay
+  shared. A closed solid with a mirror inside it is read facing out, whether or not its writer had allowed for the mirror.
+- **Fixed: `Moved` and `Located` by a mirror left meshes stored on the faces inside out** (a BREP file's triangles, or an
+  STL's joined to surfaces; decision 3732). The solid itself was right. **As before**, a face mirrored alone, in no
+  shell, keeps its orientation while its surface turns over, so a new mesh of it faces the other way from the one stored
+  on it. Mirror the shell or the solid.
+- **Results change:** `exchange.mirror-inside` now says one of two things. Nothing tells which side of a shell's
+  mirrored faces is outside: a shell of the solid isn't closed, or is inside a void, or its faces don't all join, or
+  their edges say both ways, or the solid wouldn't be valid so turned; that shell is read as the data holds it, as
+  before, and every other mirror is settled. Or the file places a whole solid by a mirror and reverses it to allow for
+  that: it is read inside out, as in 0.13.0, which said nothing. Reverse it.
+- **Fixed: The check of a solid threw a `NullReferenceException`** for some solids with two shells facing out and more after
+  them, as a box, two voids and a lump beside it (decision 3733). Such a solid isn't valid, and the check now says so.
+
+### Fixed: a face lost from a mesh where a boss is flush with a block
+
+- **Fixed: a face with an internal edge could be left out of the mesh** (`mesh.faces-not-meshed`), as where a round boss
+  flush with a block's side is fused through a tube's wall (issue 150; decision 3734). The solid was right: the lone
+  line in the face is where the boss touches it, joined to the outline at a vertex. Such a face could also have a hole in
+  its mesh with nothing said. The hole is mended where joining the line to the outline does it, and else the face is
+  named in `mesh.faces-not-meshed`.
+- **Fixed: `mesh.volume-short` was never given for a solid with a line inside one of its faces**, however much of its volume a
+  coarse mesh lost (decision 3736).
+
+### Fixed: faces moved through what is in their way
+
+- **`OffsetFaces` no longer gives a solid that passes through itself** (issue 192, decision 3737). A pocket's floor moved through the
+  bottom of its plate, or onto it, or one solid's face moved into another, came back valid with a wrong volume and no word. It is now
+  refused, `offset.faces-meet`, naming the face reached and, where it is proved, how far the faces can go (`limit`). It makes no hole.
+- **`OffsetFaces` no longer leaves out a boss or a pocket without a word:** a face gone from the result that the moved faces didn't
+  sweep over is refused, as is a small face that a round put back covers. Where Kerf can't tell whether they did, the result has the
+  warning `offset.unverified`.
+- **`offset.unverified` is new on `OffsetFaces`:** a warning naming two faces it couldn't tell to be apart, or that already met, or a round
+  put back that runs into another's.
+
+### Fixed: right results of `OffsetFaces` refused
+
+- **Faces can be moved to leave a step, slot or floor under 0.001** (decision 3739): corners that near were joined, whatever the part's
+  size, which left them loose by as much, or made no valid solid beside a round face.
+- **A face whose area grows and then shrinks on the way can be moved** (issue 183, decision 3738): a block's top between a side leaning
+  out and one leaning in was refused for a volume its own check bounded wrongly.
+- **So can a flat face with a spline for its outline** (issue 199): the check measured its area up to 1.3e-4 out.
+
+### Fixed: shells opened beside a concave edge came out shut, without a word
+
+- **Fixed: a thick or hollow solid opened at a face with a concave edge could be a closed solid with a face of no
+  thickness over the opening** (decision 3740): a side of a pad standing on a box, the floor or a wall of a pocket, the
+  inside of an L. It was valid, its volume was right and no diagnostic said anything; 0.12.1 and 0.13.0 do it as often.
+  The opening is now open, with the wall's rim round it.
+- **Results change: some offsets that were refused are made**, for the same reason (the crossed boundaries made a solid
+  the validity check refused).
+- **Fixed: a rim whose two boundaries cross at corners they share** was one malformed face, valid to the checker, its area
+  the difference of its parts; it is now a proper face each side. Shells without either fault are unchanged, bit for bit.
+- **A shell whose opening comes out covered whole, where no wall can reach across it, is refused** (`offset.failed`, naming
+  the opening; decision 3741), with either join. The engine had left a cavity or walls out, so the volume was wrong too: with
+  the intersection join on the side of a pad, with the arc join outwards where two pads have sides in one plane. The other
+  join sometimes makes such a shell, but often doesn't. Not told still, with either join: a shut opening all of which lies within the
+  wall's thickness of the surfaces of the faces that meet it (a pad's side over a tilted pocket); with the intersection join,
+  also one in line with a nearby face that has a sharp edge.
+- **A shell opened at a flat face whose edges are rounded, moved inwards, is refused** (`offset.failed`, decision 3741) where
+  it came out shut in silence: a box, a slab or a pot with its top edges rounded and its flat top open, the wall thinner than
+  the round. The opening isn't made yet. A way round: offset the solid inwards with nothing open, and take that and the flat
+  face extruded inwards by the wall's thickness away from the solid.
+- **Known:** a few shells come out with
+  a tolerance of 1e-3, with the warning `offset.tolerance-grown`.
+- **Known, not new:** a fillet along the edges of such a rim often fails, with an error (6 of 10 edges at a radius of 0.05,
+  where an ordinary rim took 8 of 8).
+
+### Fixed: parts turned from an arc that ends on the axis, through STEP
+
+- **Fixed: a domed face turned from an arc that ends on the axis, its centre off the axis, was read from STEP with no
+  area and no diagnostic** (decision 3742; GitHub issue 148). A part of 276.3 came back as 188.5; only `IsValid` said
+  so. It was the reader: the file was right. The same held for an ellipse, a hyperbola or a parabola turned so, cut or
+  whole, through a full turn or less. Read such a file again: files written before are right for one pole.
+- **Fixed: a face turned from an arc that starts and ends on the axis was written to STEP as the whole of its circle
+  turned** (decision 3743). A lemon of 170.9 and an apple of 2,302.7 both came back as 2,131.8, valid, with no diagnostic.
+  The file didn't say which part of the circle was meant: write such a part again.
+- **Fixed: a turned face bounded by its rim alone**, with no seam in the file, as some systems write it, is read as the
+  dome (decision 3742); it had no area, with a warning in most cases. So is one with a hole whose edge touches the
+  axis, where many were wrong, a blind hole at one pole of a lemon or an apple included. Still wrong as before: a cone so
+  drilled, with only `IsValid` to say so; a face turned from a parabola or a hyperbola and bounded by its rim alone, with a
+  warning; and some parts with a hole or a cut a hair from the axis, a few of them valid and with no diagnostic.
+- **A turned face that reads wrongly is reported more often**, with `exchange.invalid-face`: every face turned from a curve that
+  goes on through the axis is checked (decision 3742).
+- **Fixed: `Step.Read` never returned** on a hyperboloid with a hole 1E-6 from its pole (decision 3744).
+- **Fixed: `Step.Read` threw** where a tolerance came out infinite, on part of a ring turned from a hyperbola with 3D curves only;
+  it is reported now (decision 3745).
+- Of 358 STEP files read before and after, through `Step.Read`, the plain reader and the document reader, none reads differently.
+- Known: a hole whose edge is within about a thousandth of the axis, in a file as loose as that, may now be reported where it
+  was read right (6 of 10,251 files made to test this).
+
+### Fixed: sweeps got worse with a finer tolerance
+
+- **Fixed: a sweep along a long or wavy path could come out worse the finer its tolerance** (GitHub issue 181; decision
+  3746). The swept surface was allowed 100 spans, cut from the start of the path on, and where they ran out the rest of
+  the path was one span, up to 0.26 off for a rail of radius 1.2. It is now given as many as it needs (up to 1,600, or
+  sixteen to each span of the path), the worst first, so a finer tolerance no longer misses by more
+  than a looser one, except where the path's frame jumps: no number of spans follows a jump, and nothing changes there. Sweeps that met their tolerance are unchanged, to the last bit.
+- **Fixed: an edge along an offset surface could come out loose where the surface has many spans** (decision 3747), up to
+  0.27 for the seam of an offset sweep. Where 30 segments miss its tolerance it is made again with up to 480. Edges that met
+  their tolerance are unchanged, to the last bit.
+- A thickened spline face whose edges were loose may now be refused where 0.13.0 gave it with `offset.unverified` and a wrong shape
+  (one of 59 tried), and a few such refusals take longer; they can be cancelled.
+
+### Fixed: threads and ridges of many turns refused as crossing themselves (GitHub issue 158)
+
+- **Fixed: a screw's ridge or thread with level sides was refused from about six turns up**, however far apart its turns
+  (`construction.sweep-folds`, "face 1 crosses face 5"; decision 3748; GitHub issue 158, new in 0.13.0). So were
+  some long round springs, square springs facing their axis, and threads with turns less than about 1e-5 apart. Those
+  of the issue build now, with the right volumes. Some clear ridges of about 13 turns and more are still refused, as
+  before: "its path couldn't be shown clear of itself".
+- **Results change:** many sweeps and some lofts winding several turns that were refused, though clear of themselves,
+  build.
+
 ## 0.13.0
 
 0.13.0 makes the kernel say what it knows. Edges state the distance they really lie from their faces, figures say

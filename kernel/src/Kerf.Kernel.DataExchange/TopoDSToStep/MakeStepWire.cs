@@ -293,7 +293,7 @@ internal sealed class MakeStepWire : ExportRoot
         }
     }
 
-    // Kerf (decision 79102): a vertex loop says that the face is the whole of its surface, and a conic is written without
+    // Kerf (decision 3743): a vertex loop says that the face is the whole of its surface, and a conic is written without
     // its range (MakeCurve), so a face turned from an arc between two points of the axis would be read as the whole circle
     // turned. Whether a turned face, bounded by these edges, is less than that: such a face is written with its seam, there
     // and back. The face's own range is asked, not the surface's: a face read from a file is on the whole circle already

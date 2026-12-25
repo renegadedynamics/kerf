@@ -135,7 +135,7 @@ internal class FaceDiscret : ModelAlgo
     }
 
     /// <summary>
-    /// Kerf (decision 79203): meshes a face with internal edges again where it was left with no triangles or with a hole, the
+    /// Kerf (decision 3734): meshes a face with internal edges again where it was left with no triangles or with a hole, the
     /// ends of those edges joined to its outline where they share a vertex with it. The first mesh stays, bit for bit, until
     /// another has proved better: closed along the face's edges, and its area no further from the face's own than the first's
     /// was, or than the deflection allows. A face left with a hole, or with an area the deflection doesn't allow, is said to be.

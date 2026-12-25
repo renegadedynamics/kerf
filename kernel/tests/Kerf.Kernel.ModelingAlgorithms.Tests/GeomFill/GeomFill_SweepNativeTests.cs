@@ -309,7 +309,7 @@ public class GeomFill_SweepNativeTests(ITestOutputHelper output)
                && Number(aPWords[3]) < 1.0e-4 && IsThroughPoints(aN, aP, Number(aNWords[3]));
     }
 
-    // Decision 83001: where native's fit ran out of its 30 spans and says its error is past the tolerance, 1e-4, the port's
+    // Decision 3746: where native's fit ran out of its 30 spans and says its error is past the tolerance, 1e-4, the port's
     // is made again with more, is within it, and passes through native's points
     private static bool IsOutOfSpans(string theNative, string thePort)
     {

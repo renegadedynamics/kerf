@@ -7,7 +7,7 @@ using static Kerf.Modeling.Operations;
 
 /// <summary>
 /// <c>Hollow</c> and an inward or outward <c>Offset</c> of a part opened beside a concave edge, which gave a closed solid with a face
-/// of no thickness over the opening, valid and without a word (kernel decision 75001).
+/// of no thickness over the opening, valid and without a word (kernel decision 3740).
 /// </summary>
 public class OpenedShellTests
 {

@@ -80,7 +80,7 @@ public class OffsetFacesTests
         Assert.Equal(40 * 30 * 22 + 1000, made.Value.Volume, 1e-6);
     }
 
-    // Issue 192 (kernel decision 83101): a slot's floor, 3 above the plate's bottom, moved down 4 gave a valid solid of 8520, where a
+    // Issue 192 (kernel decision 3737): a slot's floor, 3 above the plate's bottom, moved down 4 gave a valid solid of 8520, where a
     // hole through the plate leaves 8640
     [Fact]
     public void A_slots_floor_moved_through_the_bottom_is_refused_with_how_far_it_can_go()
@@ -94,7 +94,7 @@ public class OffsetFacesTests
         Assert.Equal(9600 - 120 * 7.997, OffsetFaces(plate, [floor], -2.997).Value.Volume, 1e-6);
     }
 
-    // Issue 183 (kernel decision 83102): a block whose top is a + p h by b - q h at a height h above it. Its area grows and then
+    // Issue 183 (kernel decision 3738): a block whose top is a + p h by b - q h at a height h above it. Its area grows and then
     // shrinks, or the other way about, so that the volume swept isn't between the areas before and after; expected by integrating
     // (a + p h)(b - q h) by hand
     [Theory]

@@ -7,7 +7,7 @@ using Kerf.Geometry;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Where the meridian of a surface of revolution meets the axis (decision 79101), against a dense sampling of its distance
+/// Where the meridian of a surface of revolution meets the axis (decision 3742), against a dense sampling of its distance
 /// from the axis, and the singularities <see cref="SurfaceAnalysis"/> gives for them.
 /// </summary>
 public class RevolutionPolesTests

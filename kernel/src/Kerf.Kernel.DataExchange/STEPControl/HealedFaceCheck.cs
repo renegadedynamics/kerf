@@ -15,7 +15,7 @@ namespace Kerf.Engine.Exchange.Step;
 /// faces the healing reported on (a message on the face or anything in it: a seam added, a wire reversed, an edge fixed)
 /// and (d) the faces with a vertex the reader found off its edge's curve by more than the file's uncertainty
 /// (<see cref="TransientProcess.OffCurveVertices"/>), and (e) the faces bounded by two edges or fewer, slivers (decision
-/// 2427), and (f) the faces turned from a curve that goes on through the axis (decision 79101). Each such face of the
+/// 2427), and (f) the faces turned from a curve that goes on through the axis (decision 3742). Each such face of the
 /// healed shape is checked as the public <c>Validate</c> checks it, every turned face for an edge said to be a point that
 /// isn't one, and those that fail go to <see cref="TransientProcess.InvalidFaces"/>, which
 /// <c>Step.Read</c> turns into its warning (<c>exchange.invalid-face</c>).
@@ -320,7 +320,7 @@ internal static class HealedFaceCheck
         return false;
     }
 
-    // Kerf (decision 79101): whether the face is on a surface turned from a curve that goes on through the axis, inside its
+    // Kerf (decision 3742): whether the face is on a surface turned from a curve that goes on through the axis, inside its
     // range: the healing works at such a pole, and says nothing where it fails
     private static bool HasPoleInsideMeridian(in Shape face)
     {
@@ -334,7 +334,7 @@ internal static class HealedFaceCheck
         return global::Kerf.Engine.Healing.Analysis.RevolutionPoles.Find(turned, low, high).Exists(v => v - low > atEnd && high - v > atEnd);
     }
 
-    // Kerf (decision 79101): whether an edge of a turned face said to be a point, as one at a pole is, goes round the surface
+    // Kerf (decision 3742): whether an edge of a turned face said to be a point, as one at a pole is, goes round the surface
     // where that is wide: put in where a boundary's pieces don't meet. The check of validity passes it. A vertex made wide
     // enough to hold the whole rim doesn't excuse it, so a tenth of the face's size is too wide whatever the tolerance
     private static bool HasPoleEdgeOffAPole(in Shape face)

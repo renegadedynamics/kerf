@@ -1,5 +1,5 @@
 // GitHub issue 158 (new in 0.13.0): ridges, threads and springs of many turns, clear of their next turn, that were refused
-// as crossing themselves (kernel decision 82505, placeholder)
+// as crossing themselves (kernel decision 3748, placeholder)
 using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests;
@@ -10,7 +10,7 @@ public class SweepManyTurnsTests
 {
     // GitHub issue 158: a screw's ridge with level sides, 0.5 to 3.5 clear of its next turn, was refused from six turns up
     // ("face 1 crosses face 5"): the grid's cells along a level side held three quarters of a turn each (kernel decision
-    // 82505). Half an outline as (radius, half its height there), from the axis outwards; the volume is the section's area
+    // 3748). Half an outline as (radius, half its height there), from the axis outwards; the volume is the section's area
     // times its centroid's circle, a turn
     [Theory]
     [InlineData(6, 3, 11.7, new[] { 11.2, 1.25, 11.7, 1.25, 12.7, 0.25 })]
@@ -78,8 +78,8 @@ public class SweepManyTurnsTests
         Assert.Equal(4 * length, swept.Value.Shape.Volume, 1e-6 * 4 * length);
     }
 
-    // Guards decisions 82505 and 83001 (lane SFT) together: round pipes along closed torus knots, 0.05 thicker than the knot leaves room for.
-    // Without 83001 their surface is fitted up to 12 off at this tolerance, and 82505's rule for the search's last step then
+    // Guards decisions 3748 and 3746 (lane SFT) together: round pipes along closed torus knots, 0.05 thicker than the knot leaves room for.
+    // Without 3746 their surface is fitted up to 12 off at this tolerance, and 3748's rule for the search's last step then
     // lets that surface build, up to a fifth short in volume. With both, the surface follows the path and the crossing is found
     [Theory]
     [InlineData(2, 7, 8, 3.6, 1.8581)]

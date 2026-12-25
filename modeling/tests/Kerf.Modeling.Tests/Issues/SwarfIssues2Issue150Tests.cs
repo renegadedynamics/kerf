@@ -5,7 +5,7 @@ using Xunit;
 
 namespace Kerf.Modeling.Tests.Issues;
 
-/// <summary>GitHub issue 150: a boss flush with a block through a tube's wall (decision 79203).</summary>
+/// <summary>GitHub issue 150: a boss flush with a block through a tube's wall (decision 3734).</summary>
 public class SwarfIssues2Issue150Tests
 {
     private static readonly Alignment Up = new(Align.Center, Align.Center, Align.Minimum);

@@ -319,7 +319,7 @@ internal static partial class TopoUtil
         {
             ShapeKind.Edge or ShapeKind.Wire => self.AsShape().IntegrateLength().ValueOrFailure(),
             ShapeKind.Face or ShapeKind.Shell => self.AsShape().IntegrateArea(Measured).ValueOrFailure(),
-            // A compound with no solid by what its centre is weighed by: it has no volume (decision 79204)
+            // A compound with no solid by what its centre is weighed by: it has no volume (decision 3735)
             ShapeKind.Compound when DimensionWeighed(self.AsShape()) is Dimension.Area => self.AsShape().IntegrateArea(Measured).ValueOrFailure(),
             ShapeKind.Compound when DimensionWeighed(self.AsShape()) is Dimension.Length => self.AsShape().IntegrateLength().ValueOrFailure(),
             _ => VolumeAtHome(self.AsShape()),

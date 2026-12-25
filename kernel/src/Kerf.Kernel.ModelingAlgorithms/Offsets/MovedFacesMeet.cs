@@ -23,7 +23,7 @@ namespace Kerf.Offsets;
 
 /// <summary>
 /// Whether a shape whose faces have been moved (<c>OffsetFaces</c>) crosses or touches itself where it didn't before
-/// (decision 83101): the validity check looks at each face by itself and never at two together, so a pocket's floor moved
+/// (decision 3737): the validity check looks at each face by itself and never at two together, so a pocket's floor moved
 /// out through a plate's bottom was valid, with a volume that counts the part past the bottom as taken away.
 /// </summary>
 /// <remarks>

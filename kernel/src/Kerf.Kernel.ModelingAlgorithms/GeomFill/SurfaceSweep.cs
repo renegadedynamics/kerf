@@ -209,7 +209,7 @@ internal sealed class SurfaceSweep
         return ok;
     }
 
-    // Kerf (decision 83001): how many times its segmax the surface's spans may be where segmax can't meet the tolerance: at
+    // Kerf (decision 3746): how many times its segmax the surface's spans may be where segmax can't meet the tolerance: at
     // least one span to each of the path's (BRepFill's segmax is never under their number), cut in two four times. OCCT's
     // fillets are given 5000 outright
     private const int Room = 16;

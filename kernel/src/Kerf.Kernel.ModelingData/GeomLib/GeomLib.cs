@@ -990,7 +990,7 @@ internal static partial class GeomLib
 
         maxDeviation = 0.0e0;
         averageDeviation = 0.0e0;
-        // Kerf (decision 83003): sixteen times the segments for an offset surface's isoline, where maxSegment miss the tolerance
+        // Kerf (decision 3747): sixteen times the segments for an offset surface's isoline, where maxSegment miss the tolerance
         int room = 0;
         SurfaceAdaptor? geom_adaptor_surface_ptr = curve.GetSurface() as SurfaceAdaptor;
         CurveAdaptor2D? geom_adaptor_curve_ptr = curve.GetCurve() as CurveAdaptor2D;

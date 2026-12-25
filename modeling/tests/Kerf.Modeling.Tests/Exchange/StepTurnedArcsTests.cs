@@ -1,5 +1,5 @@
 // A part turned from an arc that ends on the axis of turn, its centre off the axis, written to STEP and read back
-// (GitHub issue 148; decisions 79101 and 79102). The file holds the whole circle, which goes on through the axis, and the
+// (GitHub issue 148; decisions 3742 and 3743). The file holds the whole circle, which goes on through the axis, and the
 // reader looked for a pole only where a surface's range ends: the domed face came back with no area and no diagnostic.
 // Volumes are checked against closed forms or a quadrature of the meridian.
 using System.Text;
@@ -174,7 +174,7 @@ public class StepTurnedArcsTests
     }
 
     // An arc from the axis to the axis, bounded by nothing else: a lemon where its centre is past the axis, an apple where
-    // it is before it. The file said only that the face was the whole of its surface, which is both (decision 79102):
+    // it is before it. The file said only that the face was the whole of its surface, which is both (decision 3743):
     // 170.9 and 2,302.7 both came back as 2,131.8, valid, with no diagnostic
     [Theory]
     [InlineData(-3)]
@@ -346,7 +346,7 @@ public class StepTurnedArcsTests
     }
 
     // A hole 1E-6 from the pole, whose loop's corner by the pole can be read at any angle: right, or said to be wrong. On the
-    // hyperbola the reading never ended (decision 79103)
+    // hyperbola the reading never ended (decision 3744)
     [Theory]
     [InlineData("spline", true)]
     [InlineData("arc", true)]

@@ -23,7 +23,7 @@ namespace Kerf.Engine.Healing.Analysis;
 /// <para>
 /// Singularities: each stores the precision with which the corresponding iso-line is considered degenerated. Their
 /// number, for a given precision, is never more than 4, but on a surface of revolution, which has one more wherever its
-/// meridian meets the axis inside its range (Kerf, decision 79101).
+/// meridian meets the axis inside its range (Kerf, decision 3742).
 /// </para>
 /// <para>
 /// Closure: checked with a given precision (Precision::Confusion() by default). A surface Geom_Surface says is closed
@@ -52,7 +52,7 @@ internal class SurfaceAnalysis : Transient
     protected double[]              _firstPar = new double[4];
     protected double[]              _lastPar  = new double[4];
     protected bool[]                _uIsoDeg  = new bool[4];
-    // Kerf (decision 79101): how far from it a point may be and count as at it, whatever the precision asked for: a pole
+    // Kerf (decision 3742): how far from it a point may be and count as at it, whatever the precision asked for: a pole
     // inside the meridian's range is a feature of the surface that a boundary may pass close by, and a tolerance wider
     // than that says nothing of the pole. Unlimited for OCCT's own
     private double[] _reach = [double.PositiveInfinity, double.PositiveInfinity, double.PositiveInfinity, double.PositiveInfinity];
@@ -368,7 +368,7 @@ internal class SurfaceAnalysis : Transient
         }
     }
 
-    // Kerf (decision 79101): past a pole the meridian goes on at the other side of the axis, and a point near the pole has a
+    // Kerf (decision 3742): past a pole the meridian goes on at the other side of the axis, and a point near the pole has a
     // foot on each side, half a turn apart, of which the search may find the farther. Searches again from the found foot's
     // mirror image across each pole, and takes what is nearer. Only for a point by the pole: no further from it than a
     // tenth of the meridian's size, and its distance from the pole of the size of its distance from the foot found (_gap). Elsewhere the
@@ -411,7 +411,7 @@ internal class SurfaceAnalysis : Transient
         }
     }
 
-    // Kerf (decision 79101): a surface of revolution has a pole wherever its meridian meets the axis, and OCCT asks only
+    // Kerf (decision 3742): a surface of revolution has a pole wherever its meridian meets the axis, and OCCT asks only
     // the ends of the meridian's range. A meridian written to a file loses its range: an arc that ended on the axis is
     // read as the whole circle, which goes on through it. OCCT does look inside the range of a torus that crosses
     // itself, which is the same surface with its circle's centre in the plane of its X axis; these are listed as those are
@@ -528,7 +528,7 @@ internal class SurfaceAnalysis : Transient
 
     /// <summary>
     /// Whether a point at <paramref name="distance"/> from the singularity of rank <paramref name="num"/> can be at it
-    /// (Kerf, decision 79101): always, but for a pole inside a turned surface's meridian, near which it must be.
+    /// (Kerf, decision 3742): always, but for a pole inside a turned surface's meridian, near which it must be.
     /// </summary>
     internal bool IsWithinReach(int num, double distance) => distance <= _reach[num - 1];
 
@@ -1702,7 +1702,7 @@ internal class SurfaceAnalysis : Transient
                 _gap = p3D.DistanceTo(surfAdapt.Value(s, t));
             }
 
-            // Kerf (decision 79101): a pole of a surface of revolution whose meridian has no ends (a parabola's, a
+            // Kerf (decision 3742): a pole of a surface of revolution whose meridian has no ends (a parabola's, a
             // hyperbola's) isn't found by the search above, which samples a range of 2000 about it; the poles are known
             if (_gap > preci && _surf is RevolutionSurface && !NativeHealingAtPoles.IsNative)
             {

@@ -263,7 +263,7 @@ internal class ModelHealer : ModelAlgo
     }
 
     /// <summary>
-    /// Kerf (decision 79203): ends the internal edges of a face at the points their vertices have on the face's other edges;
+    /// Kerf (decision 3734): ends the internal edges of a face at the points their vertices have on the face's other edges;
     /// the ends it moved, each with where it was, or null if none.
     /// </summary>
     /// <remarks>

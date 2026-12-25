@@ -5,7 +5,7 @@ using Kerf.Geometry;
 
 namespace Kerf.Engine.Approximation.Advanced;
 
-// Kerf (decision 83001): the fit made again where OCCT's runs out of segments. OCCT cuts from the start of the range on, so
+// Kerf (decision 3746): the fit made again where OCCT's runs out of segments. OCCT cuts from the start of the range on, so
 // the range left when the segments run out is one piece, however long: the finer the tolerance the more of the range that
 // is, and the result is worse than a coarser tolerance's
 internal partial class ApproxAFunction

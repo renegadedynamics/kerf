@@ -84,7 +84,7 @@ internal partial class ApproxAFunction
     }
 
     /// <summary>
-    /// As the other constructor, cutting intervals with <paramref name="cutTool"/>. Kerf (decision 83001): where
+    /// As the other constructor, cutting intervals with <paramref name="cutTool"/>. Kerf (decision 3746): where
     /// <paramref name="maxSeg"/> segments run out before every tolerance is met and <paramref name="room"/> is more, the
     /// approximation is made again with room for that many, the interval furthest past its tolerance cut first
     /// (<see cref="WorstFirst"/>), and the closer of the two is kept.
@@ -582,7 +582,7 @@ internal partial class ApproxAFunction
                       averageError,                         // Observed average error
                       out errorCode);
 
-        // Kerf (decision 83001): out of segments with a tolerance not met, made again with more room, the worst cut first
+        // Kerf (decision 3746): out of segments with a tolerance not met, made again with more room, the worst cut first
         if (errorCode == 0 && numCurves == _maxSegments && _room > _maxSegments
             && WorstOf(numCurves, totalNumSS, errorMax, localTolerances) is > 1 and var worst
             && WorstFirst(totalDimension, totalNumSS, localDimension, _first, _last, _evaluator, cutTool, continuityOrder,

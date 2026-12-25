@@ -5,7 +5,7 @@ using static Kerf.Modeling.Operations;
 namespace Kerf.Modeling.Tests;
 
 /// <summary>
-/// Sweeps whose fit needs more spans than the hundred OCCT gives it (kernel decision 83001): GitHub issues 181 (a finer
+/// Sweeps whose fit needs more spans than the hundred OCCT gives it (kernel decision 3746): GitHub issues 181 (a finer
 /// tolerance gave a worse surface), and 189 and 191, the Booleans and meshes of such a sweep. A section square to its path
 /// with its middle on it sweeps its area times the path's length, however the path bends.
 /// </summary>
@@ -116,7 +116,7 @@ public class SweepFitRoomTests
     public void Its_offset_closes_as_tightly_at_every_tolerance(int points)
     {
         // Its seam ran out of the 30 segments an edge on an offset surface had, and was made 0.023 loose at the default
-        // tolerance and at 1e-6, a warning said, where at 1e-4 it was 1e-4 (decision 83003)
+        // tolerance and at 1e-6, a warning said, where at 1e-4 it was 1e-4 (decision 3747)
         Edge path = Path(points);
         Part rail = Rail(path, null, out _).Shape;
         double want = Math.PI * 1.5 * 1.5 * path.Length;

@@ -60,7 +60,7 @@ public class HealingAtPolesTests
     }
 
     /// <summary>
-    /// A hollow half ball of radii 60 and 59 with a tube on it, in three files of the corpus (decision 78001): one of the two
+    /// A hollow half ball of radii 60 and 59 with a tube on it, in three files of the corpus (decision 3730): one of the two
     /// quarters of the outer sphere was read as the rest of it, 34,450 for 10,789, and the part as 881,147, valid, with no
     /// diagnostic. The two add up to the whole ball of radius 60, 904,778.684: the wrong one was the ball less the part.
     /// </summary>
@@ -92,7 +92,7 @@ public class HealingAtPolesTests
 
     /// <summary>
     /// Slivers of a sphere from pole to pole, and spheres less one, whose sides swing east and west and are drawn faster at one
-    /// end than at the other (decision 78001). The area that places the runs was first read from a polygon of 32 steps an edge,
+    /// end than at the other (decision 3730). The area that places the runs was first read from a polygon of 32 steps an edge,
     /// which on these was off by more than the sliver, so faces that read right became the rest of the sphere.
     /// </summary>
     [Fact]

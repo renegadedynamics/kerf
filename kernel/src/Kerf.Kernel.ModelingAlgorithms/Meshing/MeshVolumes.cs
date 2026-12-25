@@ -87,7 +87,7 @@ internal static class MeshVolumes
 
         // Closed: every edge that isn't degenerate used an even number of times by those faces (twice where it is
         // manifold; a seam twice by its one face). An edge inside a face, internal or external there, bounds nothing: one alone
-        // counted as an open side, so its solid's mesh was never compared (decision 79209)
+        // counted as an open side, so its solid's mesh was never compared (decision 3736)
         var uses = new Dictionary<Shape, int>(ShapeHasher.Instance);
         foreach (Shape face in bounding)
         {

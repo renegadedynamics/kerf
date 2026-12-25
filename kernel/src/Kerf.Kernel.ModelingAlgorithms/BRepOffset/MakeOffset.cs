@@ -97,7 +97,7 @@ internal sealed partial class MakeOffset
     private Error _error;
     private readonly OffsetMakeLoops _makeLoops = new();
 
-    /// <summary>Whether the faces' loops join vertices only within their own tolerances, not OCCT's 0.001 (Kerf, decision 83103).</summary>
+    /// <summary>Whether the faces' loops join vertices only within their own tolerances, not OCCT's 0.001 (Kerf, decision 3739).</summary>
     internal bool LoopsByTolerances { set => _makeLoops.ByTolerances = value; }
 
     /// <summary>Whether that made any loop other than OCCT's 0.001 would have.</summary>

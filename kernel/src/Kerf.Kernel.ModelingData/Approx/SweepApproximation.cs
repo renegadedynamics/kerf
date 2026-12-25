@@ -98,7 +98,7 @@ internal sealed class SweepApproximation
     /// boundaries, Tol2d the largest tolerance of the 2D curves (normally given by the resolutions of the support
     /// surfaces), TolAngular the angle (in radians) between the tangents of the section law and of the iso-v of the
     /// surface; Continuity, Degmax and Segmax the continuity, maximum degree and maximum number of spans in v.
-    /// Kerf (decision 83001): room, where it is more than segmax, the spans allowed where segmax aren't enough for the
+    /// Kerf (decision 3746): room, where it is more than segmax, the spans allowed where segmax aren't enough for the
     /// tolerances (<see cref="ApproxAFunction"/>).
     /// </summary>
     public void Perform(double first,

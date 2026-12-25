@@ -1476,7 +1476,7 @@ internal partial class FaceFixer : RootFixer
 
             if (!isAddNaturalBounds && !ShapeAnalysisAnalysis.IsOuterBound(af))
             {
-                // Kerf (decision 79101): a hole's loop through a pole, which couldn't be opened there. Reversed, it would
+                // Kerf (decision 3742): a hole's loop through a pole, which couldn't be opened there. Reversed, it would
                 // make the hole the face, valid and wrong; left as the file has it, it is reported as invalid
                 if (IsLoopAtInnerPole(ShapeCasts.Wire(ws.Value(1))))
                 {
@@ -1960,7 +1960,7 @@ internal partial class FaceFixer : RootFixer
         return false;
     }
 
-    // Kerf (decision 79101): a hole's loop through a pole of a turned face that has no seam in the file is closed at the pole
+    // Kerf (decision 3742): a hole's loop through a pole of a turned face that has no seam in the file is closed at the pole
     // the short way round, a lens that touches the pole; the face is what lies outside it, all round the pole, and its
     // boundary goes there the long way. The loop is then open by a turn, as a rim is, and is joined by the seam as one.
     // Only where the lens can't be the face itself: another bound is open by a turn, or is such a loop at another pole, or
@@ -2097,7 +2097,7 @@ internal partial class FaceFixer : RootFixer
         }
     }
 
-    // Kerf (decision 79101): whether a loop's edge swings round as it comes to the pole: it was made to pass a hair from it and
+    // Kerf (decision 3742): whether a loop's edge swings round as it comes to the pole: it was made to pass a hair from it and
     // pulled into it, and the angle it ends at isn't the one it comes at. An edge that goes through the pole has turned by
     // about a hundred-thousandth where it is that part of its size from it
     private bool HasWrongCorners(in Wire loop, Point3D pole)
@@ -2146,7 +2146,7 @@ internal partial class FaceFixer : RootFixer
         return ShapeAnalysisAnalysis.IsOuterBound(alone);
     }
 
-    // Kerf (decision 79101): whether the wire goes along a pole inside a turned surface's range and has no seam
+    // Kerf (decision 3742): whether the wire goes along a pole inside a turned surface's range and has no seam
     private bool IsLoopAtInnerPole(in Wire wire)
     {
         if (_surf?.Surface() is not RevolutionSurface || NativeHealingAtPoles.IsNative)
@@ -2173,7 +2173,7 @@ internal partial class FaceFixer : RootFixer
         return found;
     }
 
-    // Kerf (decision 79101): the U for the seam of a face whose loops were opened at a pole. Next to a pole U is known to a
+    // Kerf (decision 3742): the U for the seam of a face whose loops were opened at a pole. Next to a pole U is known to a
     // hundredth or so, and a seam that close to a loop's corner there cuts off a sliver, or misses the corner: the seam goes
     // where it was to go if that is on every pole edge and clear of its corners, or else midway between two corners, on as
     // many of the pole edges as can be: elsewhere it would run through a hole
@@ -2205,7 +2205,7 @@ internal partial class FaceFixer : RootFixer
         return best;
     }
 
-    // Kerf (decision 79101): the V and the size of the surface's pole on the side of a rim that the face is on, the nearest to it: at a
+    // Kerf (decision 3742): the V and the size of the surface's pole on the side of a rim that the face is on, the nearest to it: at a
     // greater V for a rim that goes the way of U, by a turn if the meridian is closed (period, or 0). Where there is none on
     // that side the rim may be turned round, as the caller does, so the nearest on the other. Null for no pole, and for a
     // meridian without ends (a parabola's, a hyperbola's): the split that follows cuts such a face to the wrong range, and
@@ -2360,7 +2360,7 @@ internal partial class FaceFixer : RootFixer
             ws.Append(wi.Value());
         }
 
-        // Kerf (decision 79101): the pole edges of the loops opened here, each from where it starts, and how far it goes
+        // Kerf (decision 3742): the pole edges of the loops opened here, each from where it starts, and how far it goes
         List<(double From, double Span)>? opened = null;
         if (uclosed && !NativeHealingAtPoles.IsNative && _surf.Surface() is RevolutionSurface)
         {
@@ -2515,7 +2515,7 @@ internal partial class FaceFixer : RootFixer
             else if (ismodeu != 0 && isdeg1 == 0 && _surf.Surface() is RevolutionSurface && !NativeHealingAtPoles.IsNative
                      && PoleBeside(w1, ismodeu > 0, vclosed ? vRange : 0.0) is { } vPole)
             {
-                // Kerf (decision 79101): a turned part's tip, bounded by its rim alone, as on a sphere. A vertex loop alone
+                // Kerf (decision 3742): a turned part's tip, bounded by its rim alone, as on a sphere. A vertex loop alone
                 // (isdeg1) is no rim: it may name a pole the face doesn't reach (decision 3642)
                 p = p.WithCoord((ismodeu < 0 ? 0.0 : uRange), vPole.V);
                 poleSize = vPole.Size;
