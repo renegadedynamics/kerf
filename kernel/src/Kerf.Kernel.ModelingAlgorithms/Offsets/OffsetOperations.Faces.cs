@@ -25,7 +25,8 @@ public static partial class OffsetOperations
         /// <summary>
         /// The shape with <paramref name="faces"/> (its own, all on one of its solids) moved by <paramref name="distance"/> along their normals, out of the
         /// material when positive, into it when negative; the faces beside them extended or trimmed along their own surfaces to
-        /// meet them, and the rest where they were. A round beside a moved face (a cylinder, torus or sphere tangent to it and to
+        /// meet them, and the rest where they were. Where the solid keeps its faces and edges, those the move doesn't reach are its own,
+        /// not made again. A flat face moved exactly level with the next that looks the same way becomes one with it. A round beside a moved face (a cylinder, torus or sphere tangent to it and to
         /// one other face) keeps its radius: it's taken off, the faces moved, and the edge left rounded again. A face that meets a
         /// moved one tangentially and isn't such a round is refused, as is a result that isn't one valid solid, a moved face that
         /// isn't at <paramref name="distance"/> from where it was, a volume the moved faces' areas don't account for, or a round
@@ -493,9 +494,31 @@ public static partial class OffsetOperations
     private sealed record SharpMove(Solid Solid, History History, Face[] Moved, double Area, Face[] Gone);
 
     // The faces moved on the sharp solid, each once and at the distance from where it was; or why not, and which face's fault it
-    // is (-1 for all of them). The loops join corners only within their tolerances, so that a step a thousandth high isn't closed;
-    // where that makes nothing, as OCCT's do, within 0.001 (decision 3739)
+    // is (-1 for all of them)
     private static (SharpMove? Made, string? Why, int Of) MovedBy(Shape sharp, List<Face> images, double distance, ProgressRange range)
+    {
+        // Where a flat face comes level with another it touches, the two are made one (decision 86602)
+        if (MovedLevel.Make(sharp, images, distance) is { } level && Moved(level.Solid, level.History, sharp, images, distance) is { Made: not null } flush)
+        {
+            return (flush.Made with { Gone = [] }, null, -1);
+        }
+        // Where the solid keeps its faces, edges and corners, they are only moved, and what the move doesn't reach isn't made again (decision 86601)
+        MovedInPlace inPlace = MovedInPlace.Make(sharp, images, distance);
+        if (inPlace.Solid is { } there)
+        {
+            (SharpMove? Made, string? Why, int Of) made = Checked(there, inPlace, sharp, images, distance);
+            if (made.Made is not null)
+            {
+                return made;
+            }
+        }
+        (SharpMove? Made, string? Why, int Of) again = MovedAnew(sharp, images, distance, range);
+        return again.Made is null && inPlace.Why is { } why ? (null, $"{again.Why}; with the faces and edges it has, {why}", again.Of) : again;
+    }
+
+    // The faces moved by making every face of the solid again, as OCCT's offset does. The loops join corners only within their
+    // tolerances, so that a step a thousandth high isn't closed; where that makes nothing, as OCCT's do, within 0.001 (decision 3739)
+    private static (SharpMove? Made, string? Why, int Of) MovedAnew(Shape sharp, List<Face> images, double distance, ProgressRange range)
     {
         var near = new MakeOffset { LoopsByTolerances = true };
         try
@@ -543,11 +566,54 @@ public static partial class OffsetOperations
         {
             return (null, "the moved faces don't make one solid", -1);
         }
+        (SharpMove? Made, string? Why, int Of) made = Checked(moved, new MovedFacesHistory(offset), sharp, images, distance);
+        return made.Made is { } whole && LostClear(sharp, images, whole, distance) is { } lost
+            ? (null, $"faces clear of the moved ones came out changed: the edge between {lost}, is gone", -1)
+            : made;
+    }
+
+    // An edge of the sharp solid that the move can't have reached and the result hasn't: described by its faces. OCCT's offset makes
+    // every face again, moved or not, and can lose one where two of them cross (issue 231, decision 86601). What a move adds or takes
+    // away lies within the distance of the moved faces, where they were or where they are
+    private static string? LostClear(Shape sharp, List<Face> images, SharpMove made, double distance)
+    {
+        var neighbours = new FilletLimits.Neighbours(sharp);
+        (Edge Edge, BoundingBox Box)[] now = [.. made.Solid.AllEdges().Where(static e => !e.IsDegenerate).Select(static e => (e, e.BoundsOrThrow(optimal: false)))];
+        foreach (Edge edge in sharp.AllEdges())
+        {
+            if (edge.IsDegenerate || neighbours.Faces(edge) is not { Count: 2 } faces)
+            {
+                continue;
+            }
+            var curve = new EdgeCurveAdaptor(edge);
+            Point3D middle = curve.Value((curve.FirstParameter() + curve.LastParameter()) / 2);
+            Vertex at = new MakeVertex(middle).Vertex();
+            double near = 10 * Math.Max(Tolerances.Linear, Tool.Tolerance(edge));
+            if (now.Any(e => e.Box.Enlarged(near).Contains(middle) && MeasureOperations.DistanceBetween(e.Edge, at).TryGetValue(out DistanceResult? d) && d.Value <= near))
+            {
+                continue;
+            }
+            double reach = Math.Abs(distance) * (1 + 1e-6) + near;
+            if (images.Concat(made.Moved).All(f => MeasureOperations.DistanceBetween(f, at).TryGetValue(out DistanceResult? d) && d.Value > reach))
+            {
+                return $"{OffsetReach.Describe(faces[0])} and {OffsetReach.Describe(faces[1])}";
+            }
+        }
+        return null;
+    }
+
+    // What was made of the sharp solid, if it is valid and each moved face is once in it, at the distance
+    private static (SharpMove? Made, string? Why, int Of) Checked(Solid moved, History.IAlgorithm by, Shape sharp, List<Face> images, double distance)
+    {
         if (Validity.Problem(moved, FacesWhat) is { } invalid)
         {
             return (null, $"the result isn't valid: {invalid.Message.TrimEnd('.')}", -1);
         }
-        History offsetting = MakerOutcome.HistoryOf(new MovedFacesHistory(offset), [sharp]);
+        return Moved(moved, MakerOutcome.HistoryOf(by, [sharp]), sharp, images, distance);
+    }
+
+    private static (SharpMove? Made, string? Why, int Of) Moved(Solid moved, History offsetting, Shape sharp, List<Face> images, double distance)
+    {
         var movedFaces = new List<Face>();
         for (int i = 0; i < images.Count; i++)
         {

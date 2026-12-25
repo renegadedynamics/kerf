@@ -766,8 +766,11 @@ internal static class MovedFacesMeet
         }
     }
 
+    /// <summary>A flat face's normal out of the solid; null for any other face.</summary>
+    internal static Vector3D? FlatNormal(Face face) => new FaceSurfaceAdaptor(face).GetType() == SurfaceKind.Plane ? Outward(face, default) : null;
+
     // A face's normal out of the solid at a point of it, for a plane, cylinder or sphere; null for any other
-    private static Vector3D? Outward(Face face, Point3D at)
+    internal static Vector3D? Outward(Face face, Point3D at)
     {
         var surface = new FaceSurfaceAdaptor(face);
         Vector3D? normal = null;
