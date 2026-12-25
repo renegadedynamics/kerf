@@ -35,7 +35,8 @@ public static class ModelingDiagnostics
     /// <summary>
     /// A sweep's path has a corner, a join where it turns, and the sweep was asked to refuse corners (the default,
     /// <see cref="SweepCorners.Refuse"/>), or the corner turns the path back on itself (180°, always refused):
-    /// <c>modeling.sweep-corner</c>, with the values <c>join</c> (from 0) and <c>angle</c> (degrees), saying where.
+    /// <c>modeling.sweep-corner</c>, with the values <c>join</c> (from 0; for a corner inside an edge,
+    /// that edge's index) and <c>angle</c> (degrees), saying where.
     /// </summary>
     public static DiagnosticCode SweepCorner { get; } = new("modeling.sweep-corner");
 

@@ -63,8 +63,8 @@ public abstract record ModelSweepFrame
     }
 }
 
-/// <summary>What a sweep does at a corner of its path, a join where the path turns (<see cref="ModelSweepOptions.Corners"/>;
-/// kernel decision 3385).</summary>
+/// <summary>What a sweep does at a corner of its path, a join where the path turns or a turn at a knot inside one of its
+/// edges (<see cref="ModelSweepOptions.Corners"/>; kernel decisions 3385 and 84606).</summary>
 public enum SweepCorners
 {
     /// <summary>The default: a corner is refused (<see cref="ModelingDiagnostics.SweepCorner"/>), so none is filled by a
@@ -80,7 +80,7 @@ public enum SweepCorners
 
 /// <summary>A corner of a sweep's path, and what was done at it.</summary>
 /// <param name="Join">The join, from 0: the end of the path's edge of that index (the closing join of a closed path is the
-/// last edge's).</param>
+/// last edge's); for a corner inside an edge (a curve of several legs joined into one), that edge's index.</param>
 /// <param name="Point">Where.</param>
 /// <param name="Angle">The angle the path's tangent turns by there.</param>
 /// <param name="Treatment">What the sweep did: <see cref="SweepCorners.Round"/> or <see cref="SweepCorners.Mitered"/>.</param>

@@ -1,0 +1,14 @@
+### Fixed: sound sweeps round corners that were refused (lane SWC)
+
+- **Fixed: a sweep round a closed path begun at a corner was made in one place and refused in another** ("the profile's
+  sides merged into one vertex"; decision 84601, issue 200). Round-off chose whether the section stood on the path's first
+  side or its last. It now stands on the side it is squarest to, and on the first where they are equal.
+- **Fixed: a sweep round a closed path begun along a side was refused for most sections with several edges** (decision
+  84602, issue 203): rectangles, for one, where a circle or a hexagon was made.
+- **Fixed: a rounded corner was made one way and refused the other** for a half-round gutter, its mirror image (decision
+  84603, issue 204), and for a half disc or gutter whose flat side lies on the corner's axis, all of it on the outside
+  (decision 84605).
+- **Fixed: a rounded corner beside an arc was refused where a circle's seam lay on the outside of the corner** (decision
+  84604, issue 197: "Unorientable shape", or "command not done").
+- **Fixed: a mitered corner between two curved legs that turn very little could run on, taking all the memory there is**
+  (decision 84607). It is refused at the corner now, saying how little of the cut was found.

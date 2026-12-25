@@ -276,6 +276,29 @@ internal sealed class TrimShellCorner
         }
     }
 
+    // Whether an edge stays within the tolerance of the line between its ends (24 points, as the sweep samples its edges)
+    private static bool RunsStraight(in Edge edge)
+    {
+        EdgeCurveAdaptor curve = new(edge);
+        if (curve.GetType() == CurveKind.Line)
+        {
+            return true;
+        }
+        double first = curve.FirstParameter(), last = curve.LastParameter();
+        Point3D start = curve.Value(first);
+        Vector3D along = curve.Value(last) - start;
+        double length = along.Magnitude, most = Max(global::Kerf.Engine.Foundation.Precision.Confusion(), Tool.Tolerance(edge));
+        for (int i = 1; i < 24; i++)
+        {
+            Vector3D to = curve.Value(first + (last - first) * i / 24) - start;
+            if ((length > most ? to.Cross(along).Magnitude / length : to.Magnitude) > most)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
     // ----------------------------------------------------------------------------------------------------
     // function: MakeFacesNonSec
     // purpose:         Updates <myHistMap> by new faces in the case when old faces do not intersect
@@ -388,9 +411,16 @@ internal sealed class TrimShellCorner
                 throw new global::Kerf.Engine.Foundation.ConstructionErrorException(FormattableString.Invariant(
                     $"BRepFill_TrimShellCorner: at the corner near {Tool.Pnt(merged)} the profile's sides merged into one vertex of tolerance {Tool.Tolerance(merged):G3}, so the corner can't be trimmed; the profile is too thin there for the corner to be trimmed: round the spine's corner, or make the profile thicker there (the transformed transition sweeps it, but turns the section round the corner, so its volume there is wrong)"));
             }
-            newEdge = new LibraryMakeEdge(ShapeCasts.Vertex(commonVertices.First()),
-                                            ShapeCasts.Vertex(commonVertices.Last())).InternalEdge();
-            bHasNewEdge = true;
+            // Kerf (decision 84605): the two faces share a straight edge between those vertices only where that is how the
+            // section runs: along the corner's axis. OCCT gave it to every pair that met at both, so a side curving out
+            // from the axis (a half disc's arc, its flat side on the axis) was cut off by its chord, which its own face doesn't
+            // hold. Such a pair shares nothing, and is filled between as any other on the outside of the corner
+            if (RunsStraight(ShapeCasts.Edge(e1)) && RunsStraight(ShapeCasts.Edge(e2)))
+            {
+                newEdge = new LibraryMakeEdge(ShapeCasts.Vertex(commonVertices.First()),
+                                                ShapeCasts.Vertex(commonVertices.Last())).InternalEdge();
+                bHasNewEdge = true;
+            }
         }
         int fit = 0;
 

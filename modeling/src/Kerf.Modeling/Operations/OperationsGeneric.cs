@@ -1896,7 +1896,40 @@ public static partial class Operations
         return null;
     }
 
+    // Along the path as given, or cut at the corners inside its edges (kernel decision 84606): what is said then names the
+    // edges given
     private static Swept<ModelShape> SweepCore(IEnumerable<Shape> sections, Wire pathWire, ModelSweepOptions options, IEnumerable<IShape>? given = null)
+    {
+        if (PathCorners.Split(pathWire) is not { } cut)
+            return SweepAlong(sections, pathWire, options, given);
+        // Turns too slight to tell from the sweep's own fit are swept through, as they were before; cut where that fails
+        if (cut.Slight)
+        {
+            sections = [.. sections];
+            using var through = WarningLog.Trying();
+            try
+            {
+                var smooth = SweepAlong(sections, pathWire, options, given);
+                through.Stands();
+                return smooth;
+            }
+            catch (ModelingException)
+            {
+            }
+        }
+
+        try
+        {
+            var swept = SweepAlong(sections, cut.Path, options, given);
+            return swept with { Report = cut.Named(swept.Report) };
+        }
+        catch (ModelingException e)
+        {
+            throw cut.Named(e);
+        }
+    }
+
+    private static Swept<ModelShape> SweepAlong(IEnumerable<Shape> sections, Wire pathWire, ModelSweepOptions options, IEnumerable<IShape>? given)
     {
         using var log = HistoryLog.Open();
         if (given is not null)

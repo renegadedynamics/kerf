@@ -1,4 +1,4 @@
-// GitHub issues 197, 200, 203 and 204: sound sweeps round corners that were refused (kernel decisions 84601 to 84604).
+// GitHub issues 197, 200, 203 and 204: sound sweeps round corners that were refused (kernel decisions 84601 to 84607).
 // Judged by hand. Every point of a section, at the signed offset t from the path in the path's plane, runs along the path's
 // parallel at t, so a sweep's volume is the parallels' lengths added up over the section: at a mitred corner turning by a
 // the parallel loses t tan(a/2) from each leg (or gains it, outside), and at a rounded one it gains an arc of a |t| outside.
@@ -21,14 +21,17 @@ public class SweepRoundCornerTests
         new CenterArc(P(0, 0), outer, Deg(180), Deg(180)), new Line(P(outer, 0), P(inner, 0)),
         new CenterArc(P(0, 0), inner, Deg(0), Deg(-180)), new Line(P(-inner, 0), P(-outer, 0))]).Value;
 
-    // A path in a plane, set down at place; the section's x is to the left of the path, its z along it
+    // A path in a plane, set down at place (its corners themselves, not a shape moved there); the section's x is to the left of
+    // the path, its z along it
     private static Result<Swept<Part>> Along(Sketch section, Point3D[] path, bool close, SweepCorners corners, Placement? place = null, double turn = 0)
     {
         var down = place ?? Placement.Translation(0, 0, 0);
-        var way = new Polyline(path, close: close);
-        var along = (path[1] - path[0]) / (path[1] - path[0]).Magnitude;
-        var start = Placement.FromFrame(Frame3D.At(path[0], new Vector3D(-along.Y, along.X, 0), along));
-        return Sweep(down * start * Placement.Rotation(Deg(0), Deg(0), Deg(turn)) * section, (Wire)(down * way).Wires()[0], new ModelSweepOptions { Corners = corners });
+        Point3D[] at = [.. path.Select(p => (down * Placement.Translation(p.X, p.Y, p.Z)).Origin)];
+        var (along, up) = ((at[1] - at[0]) / (at[1] - at[0]).Magnitude, (down * Placement.Translation(0, 0, 1)).Origin - (down * Placement.Translation(0, 0, 0)).Origin);
+        // The path's own start, a last digit off its corner, as a part drawn at it is
+        var way = new Polyline(at, close: close);
+        var start = Placement.FromFrame(Frame3D.At(way.PositionAt(0), up.Cross(along), along));
+        return Sweep(start * Placement.Rotation(Deg(0), Deg(0), Deg(turn)) * section, way, new ModelSweepOptions { Corners = corners });
     }
 
     private static double Length(Point3D[] path, bool close) =>
@@ -197,7 +200,7 @@ public class SweepRoundCornerTests
         double end = Math.Asin(c / R), turned = 2 * end;
         double Parallel(double t) => 2 * (R + t) * (end + (t > 0 ? Math.Asin(c / (R + t)) : end)) + (t < 0 ? turned * -t : 0);
         var swept = Sweep([a.PlacementAt(0.0) * Placement.Rotation(Deg(0), Deg(0), Deg(seam)) * new Circle(1)], ShapeFactory.FromEdges([a, b]).Value, new ModelSweepOptions { Corners = SweepCorners.Round });
-        Made(swept, Disc(1, Parallel), 2e-6);
+        Made(swept.Map(s => s.As<Part>()), Disc(1, Parallel), 2e-6);
     }
 
     [Theory]
@@ -219,6 +222,144 @@ public class SweepRoundCornerTests
         // The same path either way; a turn of 10.4° loses 2 tan(a/2) - a of the half disc's moment, 2/3, and a little more by the arc's bend
         Assert.Equal(volumes[0], volumes[1], 1e-5);
         Assert.Equal(Math.PI * (line.Length + arc.Length), volumes[0], 1e-3);
+    }
+
+    // ---- 197: a corner inside one edge ----
+
+    // The edges joined into one spline, as a curve projected from several edges is
+    private static Edge Joined(params Edge[] edges) => Edge.FromCurve(GeometryOperations.Join([.. edges.Select(e =>
+    {
+        e.TryGetCurve(out var curve, out var range);
+        return (BoundedCurve3D)new TrimmedCurve3D(curve!, range.Minimum, range.Maximum);
+    })], 1e-6).Value).Value;
+
+    private static Edge Straight(Point3D from, Point3D to) => new Line(from, to).Edges()[0];
+
+    private static Result<Swept<Part>> Pipe(double r, SweepCorners corners, params Edge[] path) =>
+        Sweep(path[0].PlacementAt(0.0) * new Circle(r), ShapeFactory.FromEdges(path).Value, new ModelSweepOptions { Corners = corners });
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(5)]
+    [InlineData(30)]
+    [InlineData(90)]
+    [InlineData(135)]
+    public void A_corner_inside_an_edge_is_turned_as_one_between_two_edges(double degrees)
+    {
+        double a = degrees * Math.PI / 180;
+        Point3D from = P(-20, 0), at = P(0, 0), to = P(20 * Math.Cos(a), 20 * Math.Sin(a));
+        // Each half of the disc has a moment of 2/3 about the path
+        double rounded = 40 * Math.PI + (a - 2 * Math.Tan(a / 2)) * 2 / 3;
+        foreach (var edge in new[] { Joined(Straight(from, at), Straight(at, to)), (Edge)Joined(Straight(to, at), Straight(at, from)).Reversed() })
+        {
+            var mitered = Pipe(1, SweepCorners.Mitered, edge);
+            Made(mitered, 40 * Math.PI);
+            var corner = Assert.Single(mitered.Value.Report.Corners);
+            Assert.Equal(0, corner.Join);
+            Assert.Equal(degrees, corner.Angle.Degrees, 1e-6);
+            Assert.True((corner.Point - at).Magnitude < 1e-9);
+            Made(Pipe(1, SweepCorners.Round, edge), rounded);
+        }
+    }
+
+    [Fact]
+    public void Corners_inside_edges_are_refused_and_said_by_the_edges_given()
+    {
+        Edge first = Straight(P(-40, 0), P(-20, 0)), bent = Joined(Straight(P(-20, 0), P(0, 0)), Straight(P(0, 0), P(0, 20))), last = Straight(P(0, 20), P(20, 20));
+        var refused = Pipe(1, SweepCorners.Refuse, first, bent, last).Error!;
+        Assert.Equal(ModelingDiagnostics.SweepCorner, refused.Code);
+        Assert.Contains("the join inside edge 1, at (0, 0, 0)", refused.Message);
+        Assert.True(refused.TryGetValue("join", out double join));
+        Assert.Equal(1, join);
+        var made = Pipe(1, SweepCorners.Mitered, first, bent, last);
+        Made(made, 80 * Math.PI);
+        Assert.Equal([1, 1], made.Value.Report.Corners.Select(c => c.Join));
+
+        // Too large for the bent edge's second half: its own index, and the corner named
+        var tight = Pipe(1, SweepCorners.Mitered, first, Joined(Straight(P(-20, 0), P(0, 0)), Straight(P(0, 0), P(0, 1.5))), Straight(P(0, 1.5), P(20, 1.5))).Error!;
+        Assert.Contains("the path's edge 1", tight.Message);
+        Assert.Contains("inside its edges, at (0, 0, 0)", tight.Message);
+    }
+
+    [Fact]
+    public void A_smooth_knot_inside_an_edge_is_no_corner()
+    {
+        // A line running smoothly on into an arc, one edge
+        Edge arc = new ThreePointArc(P(0, 0), P(10 * Math.Sin(0.6), 10 - 10 * Math.Cos(0.6)), P(10 * Math.Sin(1.2), 10 - 10 * Math.Cos(1.2))).Edges()[0];
+        var smooth = Pipe(1, SweepCorners.Refuse, Joined(Straight(P(-20, 0), P(0, 0)), arc));
+        Made(smooth, 32 * Math.PI, 1e-5);
+        Assert.Empty(smooth.Value.Report.Corners);
+        Assert.Equal(3, smooth.Value.Shape.Faces().Count);
+    }
+
+    // Two like arcs of radius 40.6 meeting at the origin, the second turning on from the first by an angle
+    private static Edge[] Arcs(double degrees)
+    {
+        Edge first = new ThreePointArc(P(-20, -8), P(-10, -2), P(0, 0)).Edges()[0], second = new ThreePointArc(P(0, 0), P(10, 2), P(20, 0)).Edges()[0];
+        Vector3D from = second.TangentAt(0.0), to = first.TangentAt(1.0);
+        double turn = Math.Atan2(to.Y, to.X) - Math.Atan2(from.Y, from.X) + degrees * Math.PI / 180;
+        return [first, (Edge)(Placement.Rotation(Deg(0), Deg(0), Angle.FromRadians(turn)) * (Shape)second)];
+    }
+
+    // Too slight to tell from the fit: swept through as before, and no corner
+    [Fact]
+    public void A_turn_too_slight_to_matter_inside_an_edge_is_swept_through()
+    {
+        Edge[] arcs = Arcs(3e-4);
+        var made = Pipe(1, SweepCorners.Refuse, Joined(arcs));
+        Made(made, Math.PI * arcs.Sum(e => e.Length));
+        Assert.Empty(made.Value.Report.Corners);
+        Assert.Equal(3, made.Value.Shape.Faces().Count);
+    }
+
+    // Two legs that turn too little to be cut where they meet: the check that followed ran on, taking all the memory there is
+    [Theory(Timeout = 60000)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Legs_that_cannot_be_cut_at_their_corner_are_refused_soon(bool joined)
+    {
+        Edge[] arcs = Arcs(1);
+        Edge spline = Joined(arcs);
+        var swept = await Task.Run(() => joined ? Pipe(0.1, SweepCorners.Mitered, spline) : Pipe(0.1, SweepCorners.Mitered, Cut(spline)));
+        Assert.Contains("couldn't be cut where they meet", swept.Error!.Message);
+        if (joined)
+            Assert.Contains("a corner inside its edges, at (", swept.Error!.Message);
+
+        static Edge[] Cut(Edge edge)
+        {
+            edge.TryGetCurve(out var curve, out _);
+            var spline = (BSplineCurve3D)curve!;
+            double at = spline.Knots.Skip(1).SkipLast(1).First(k => (spline.Evaluate(k) - P(0, 0)).Magnitude < 1e-6);
+            return [Edge.FromCurve(spline.Segmented(spline.FirstParameter, at)).Value, Edge.FromCurve(spline.Segmented(at, spline.LastParameter)).Value];
+        }
+    }
+
+    [Fact]
+    public void A_loop_joined_into_one_edge_is_mitered_as_its_sides()
+    {
+        Point3D[] at = [P(10, 0), P(25, 0), P(25, 18), P(0, 18), P(0, 0), P(10, 0)];
+        Edge loop = Joined([.. at.Zip(at.Skip(1), Straight)]);
+        var section = new Rectangle(2, 1);
+        Made(Sweep(Placement.FromFrame(Frame3D.At(at[0], new Vector3D(0, 1, 0), new Vector3D(1, 0, 0))) * section, ShapeFactory.FromEdges([loop]).Value,
+                   new ModelSweepOptions { Corners = SweepCorners.Mitered }), 2 * 86);
+    }
+
+    // The report's: two legs laid on a cylinder of radius 10 by ProjectedCurve, one edge with their corner inside it
+    [Fact]
+    public void Two_legs_laid_on_a_cylinder_are_rounded_at_their_corner()
+    {
+        var wall = new Cylinder(10, 40).Faces().OrderByDescending(f => f.Area).Take(1);
+        var laid = ProjectedCurve.Make(ShapeFactory.FromEdges([Straight(P(-6, -20, 0), P(0, -20, 2)), Straight(P(0, -20, 2), P(6, -20, 0))]).Value, wall,
+                                       new ProjectionOptions { Direction = new Vector3D(0, 1, 0), Near = P(0, -10, 2) }).Value;
+        var edge = Assert.Single(laid.Edges());
+        Assert.Equal(ModelingDiagnostics.SweepCorner, Pipe(1, SweepCorners.Refuse, edge).Error!.Code);
+        var swept = Pipe(1, SweepCorners.Round, edge);
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        double turn = Assert.Single(swept.Value.Report.Corners).Angle.Radians;
+        Assert.Equal(2 * Math.Atan(1 / 3.0), turn, 1e-4);
+        // As between two lines, to the legs' own bend (a tenth of the radius) in the little lost at the corner
+        double lost = (2 * Math.Tan(turn / 2) - turn) * 2 / 3;
+        Assert.Equal(Math.PI * edge.Length - lost, swept.Value.Shape.Volume, lost / 2);
     }
 
     // ---- None that crosses itself gets through ----

@@ -3509,6 +3509,7 @@ internal sealed class Sweep
                 }
                 else
                 {
+                    CutRunsAcross(ii, i1, i2, listmodif.First(), bounds, trim, p1);
                     _vEdges.SetValue(ii, index, listmodif.First());
                     if (miterIsPlanar && IsExactFace(_faces.Value(ii, i1)) && IsExactFace(_faces.Value(ii, i2)))
                     {
@@ -3662,6 +3663,61 @@ internal sealed class Sweep
             }
         }
         return true;
+    }
+
+    // Kerf (decision 84607): the line the two legs' faces are cut along runs across the face, so it is about as long as the
+    // section's edge, the part of that edge kept with it. Between fitted legs that turn little the intersection may find
+    // a sliver at a vertex and lose the rest (5e-6 for a circle's 0.63, two arcs of radius 40 turning by 1 degree): the legs
+    // stayed whole, each extended through the other, and the search for where they cross ran on without end. Refused here
+    private void CutRunsAcross(int section, int before, int after, in Shape cut, NCollection_HArray2<Shape> bounds, TrimShellCorner trim, in Point3D corner)
+    {
+        const double Sliver = 0.01; // A right cut is never near this short; the slivers found are some 1e-5 of the edge
+        double whole = Length(bounds.Value(section, 1)), left = Length(cut);
+        if (left >= Sliver * whole)
+        {
+            return;
+        }
+        NCollection_List<Shape> faces = new(), kept = new();
+        for (int side = 1; side <= 2; side++)
+        {
+            trim.Modified(_faces!.Value(section, side == 1 ? before : after), faces);
+            foreach (Shape face in faces)
+            {
+                KeepEdge(face, bounds.Value(section, side), kept);
+                foreach (Shape edge in kept)
+                {
+                    left = Max(left, Length(edge) + Length(cut));
+                }
+            }
+        }
+        if (left < Sliver * whole)
+        {
+            throw new global::Kerf.Engine.Foundation.ConstructionErrorException(FormattableString.Invariant(
+                $"BRepFill_Sweep: at the corner near {corner} the two legs' sides couldn't be cut where they meet: only {left:G3} of the cut was found, for a section's edge {whole:G3} long, as where curved legs turn too little to meet clearly. Make the path smooth there, or turn it further"));
+        }
+
+        static double Length(in Shape shape)
+        {
+            double length = 0;
+            for (Explorer edges = new(shape, ShapeKind.Edge); edges.More(); edges.Next())
+            {
+                Edge edge = ShapeCasts.Edge(edges.Current());
+                if (Tool.Degenerated(edge))
+                {
+                    continue;
+                }
+                EdgeCurveAdaptor curve = new(edge);
+                double first = curve.FirstParameter(), last = curve.LastParameter();
+                Point3D from = curve.Value(first);
+                for (int i = 1; i <= 24; i++)
+                {
+                    Point3D to = curve.Value(first + (last - first) * i / 24);
+                    length += from.DistanceTo(to);
+                    from = to;
+                }
+            }
+            return length;
+        }
     }
 
     /// <summary>
