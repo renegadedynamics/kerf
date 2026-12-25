@@ -2140,7 +2140,7 @@ public static class FilletOperations
             return null;
         }
         var history = made.History is { } from ? new History(from) : new History();
-        history.Merge(split.History);
+        history.Merge(split.History, keepsMakers: true);
         Result<ShapeWithHistory<Shape>> repaired = EngineOperation.Run<Shape>(_ => new EngineOutcome(true, () => split.Shape, history), Failure,
                                                                    progress, cancellationToken, "The fillet's result", check);
         if (!repaired.IsSuccess)

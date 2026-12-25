@@ -674,7 +674,7 @@ public static partial class OffsetOperations
         {
             return null;
         }
-        return Result<ShapeWithHistory<Solid>>.Success(new ShapeWithHistory<Solid>(built.Shape, pieces.History.Then(built.History)), thick.Diagnostics);
+        return Result<ShapeWithHistory<Solid>>.Success(new ShapeWithHistory<Solid>(built.Shape, pieces.History.Then(built.History, keepsMakers: true)), thick.Diagnostics);
     }
 
     // The only way offset.cone-apex is made: always with what was made, which is wrong

@@ -117,7 +117,7 @@ internal static partial class FilletLimits
             return null;
         }
         // The history: the remaking's, then ChFi3d's; each edge asked for generated what ChFi3d made from its image, and is gone
-        history.Merge(outcome.History);
+        history.Merge(outcome.History, keepsMakers: true);
         foreach (EdgeFillet spec in specs)
         {
             foreach (Edge image in Images(reshape, spec.Edge)!)
@@ -252,6 +252,7 @@ internal static partial class FilletLimits
         {
             history.ReplaceModified(old, copy);
         }
+        DropAbsent(history, shape, remade);
         return (remade, reshape, history);
     }
 

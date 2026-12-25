@@ -75,7 +75,7 @@ internal static class Pinches
             }
             else
             {
-                history.Merge(split.History);
+                history.Merge(split.History, keepsMakers: true);
             }
         }
         return null;
