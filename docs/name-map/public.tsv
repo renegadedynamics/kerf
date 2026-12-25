@@ -3116,6 +3116,7 @@ Kerf.Healing.HealingOperations.Fix			member
 Kerf.Healing.HealingOperations.FixFace			member	
 Kerf.Healing.HealingOperations.FixWireframe			member	
 Kerf.Healing.HealingOperations.MakeSolid			member	
+Kerf.Healing.HealingOperations.MarkSmoothEdges	BRepLib::EncodeRegularity		member	new in 0.14.0 (decision 86406); a functional overlay, not the in-place static
 Kerf.Healing.HealingOperations.MisorientedEdges			member	
 Kerf.Healing.HealingOperations.OpenBoundaries			member	was Kerf.Healing.HealingOperations.FreeBoundaries
 Kerf.Healing.HealingOperations.RaiseTolerances	BRep_Builder::UpdateEdge		member	new in 0.13.0 (decision 3712); raises, never lowers; a functional overlay, not the in-place builder

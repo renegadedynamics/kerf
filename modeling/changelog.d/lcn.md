@@ -11,5 +11,14 @@
 - **Fixed: a post of cones that meet at a slight angle, under 5.7°, is hollowed and offset exactly**, by `Revolve` as by `Loft`
   (kernel decision 86404). Many were refused, or built with a grown tolerance.
 - **Fixed: `Draft` of one side of a loft with rounded corners could be wrong, and said nothing** (kernel decision 86405): 73583.674
-  for 72829.462. It is now refused with `modeling.draft-failed`, saying that the corners weren't drafted with it. An extrusion's
-  corners go with its side, as before.
+  for 72829.462. It now takes the corners along, as an extrusion's does (66551.404). Where a file's edges aren't marked smooth it is
+  refused with `modeling.draft-failed`, saying that the corners weren't drafted with it.
+- **Upgrade note: `Loft` and `SurfaceLoft` mark their edges smooth where two faces run on into each other** (kernel decision
+  86406), as extrusions, `Sweeps.Loft` and STEP files do. Shapes, meshes, fillets and offsets are the same. What changes:
+  - `Draft` of one side takes the faces it runs smoothly into along: a slot's round end, drafted outwards by 2°, was drafted
+    alone (17893.210) and now takes the rest of the ring (19130.515).
+  - Drawings give those edges as `LineKind.Smooth`, or `Seam` between two pieces of one surface, where they gave `Sharp`. A
+    drawing that shows only `Sharp` edges and outlines no longer shows the eight uprights of a rounded prism.
+  - Whatever selects or skips marked edges, as fillets and offsets do in choosing where to go on, may choose differently. None did
+    in 26 lofts tried.
+  - An edge smooth only in part of its length, and a real corner, stay unmarked.

@@ -172,6 +172,18 @@ public class LoftExactFacesMovedTests
         return Frustum(First(t), First(from), from - t) + arc + Frustum(Second(to), Second(q[2].Z), q[2].Z - to);
     }
 
+    // The solid with no edge marked smooth, as a file may give it
+    private static Part Unmarked(Part part)
+    {
+        Shape given = part;
+        using var overlay = Kerf.Engine.Topology.Tools.WorkingOverlay.Begin(given);
+        var builder = new Kerf.Engine.Topology.Brep.BrepBuilder();
+        foreach (var edge in given.Edges())
+            if (given.Faces().Where(f => f.Edges().Any(e => e.IsSame(edge))).ToList() is [var one, var other])
+                builder.Continuity(edge, one, other, Continuity.C0);
+        return new Part(overlay.Finish(given));
+    }
+
     // A drafted side that runs smoothly into corners not drafted with it, their edges not marked (decision 86405): the solid cut by the
     // turned plane, or refused; it was given with the corners standing past the plane, 73583.674 for 72829.462
     [Theory]
@@ -182,7 +194,7 @@ public class LoftExactFacesMovedTests
     public void A_draft_that_leaves_its_smooth_neighbors_is_right_or_refused(double degrees)
     {
         Sketch Rounded(double z) => new Sketch(new RectangleRounded(36, 36, 8)).Moved(Placement.Translation(0, 0, z));
-        var p = Loft([Rounded(0), Rounded(60)], new ModelLoftOptions { Interpolation = LoftInterpolation.Straight }).Value.Part;
+        var p = Unmarked(Loft([Rounded(0), Rounded(60)], new ModelLoftOptions { Interpolation = LoftInterpolation.Straight }).Value.Part);
         var sides = p.Faces().Where(f => f.GeometryKind == GeometryKind.Plane && Math.Abs(f.Center().Z - 30) < 1).ToList();
         Assert.Equal(4, sides.Count);
         foreach (var side in sides)
@@ -197,6 +209,8 @@ public class LoftExactFacesMovedTests
             var past = (Part)(Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromRadians(Math.Atan2(at.Y, at.X))) * Placement.Translation(18, 0, 0)
                 * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(-degrees), Angle.FromDegrees(0)) * new Box(200, 200, 400, align: new Alignment(Align.Minimum, Align.Center, Align.Center)));
             Near(Made(p.Subtract(past)).Volume, drafted.Value.Volume);
+            if (degrees == 2)
+                Assert.Equal(72829.462, drafted.Value.Volume, 3);
         }
     }
 
@@ -204,11 +218,114 @@ public class LoftExactFacesMovedTests
     public void A_refused_draft_says_the_face_beside_was_carried_back()
     {
         Sketch Rounded(double z) => new Sketch(new RectangleRounded(36, 36, 8)).Moved(Placement.Translation(0, 0, z));
-        var p = Loft([Rounded(0), Rounded(60)], new ModelLoftOptions { Interpolation = LoftInterpolation.Straight }).Value.Part;
+        var p = Unmarked(Loft([Rounded(0), Rounded(60)], new ModelLoftOptions { Interpolation = LoftInterpolation.Straight }).Value.Part);
         var drafted = Draft(p, p.Faces().Where(f => f.GeometryKind == GeometryKind.Plane && f.Center().X < -17).Single(), Frame3D.XY, Angle.FromDegrees(2));
         Assert.False(drafted.IsSuccess);
         Assert.Contains("isn't marked smooth", drafted.Error!.Message, StringComparison.Ordinal);
         Assert.Equal(2, drafted.Error.Shapes.Length);
+    }
+
+    // A loft's edges are marked where its faces run on smoothly (decision 86406): a side's draft takes its ring along, as an
+    // extrusion's does
+    [Theory]
+    [InlineData(2)]
+    [InlineData(-2)]
+    [InlineData(5)]
+    public void A_drafted_side_of_a_loft_takes_its_smooth_neighbors_as_an_extrusions_does(double degrees)
+    {
+        var section = new Sketch(new RectangleRounded(36, 36, 8));
+        Part DraftedSide(Part p) => Made(Draft(p, p.Faces().Where(f => f.GeometryKind == GeometryKind.Plane && f.Center().X > 17).Single(), Frame3D.XY, Angle.FromDegrees(degrees)));
+        var lofted = Loft([section, section.Moved(Placement.Translation(0, 0, 60))], new ModelLoftOptions { Interpolation = LoftInterpolation.Straight }).Value.Part;
+        Near(DraftedSide(Made(Extrude(section, 60))).Volume, DraftedSide(lofted).Volume);
+        // Written to STEP and read back, the same
+        Near(DraftedSide(Made(Extrude(section, 60))).Volume, DraftedSide(ThroughStep(lofted)).Volume);
+        if (degrees == 2)
+            Assert.Equal(66551.403582, DraftedSide(lofted).Volume, 5);
+    }
+
+    private static Part ThroughStep(Part part)
+    {
+        using var stream = new MemoryStream();
+        Assert.True(Exporters3D.ExportStep(part, stream).IsSuccess);
+        stream.Position = 0;
+        return new Part(Importers.ImportStep(stream).Value.Shape);
+    }
+
+    // Tangent at the foot and not at the top (or all but): the corners' edges are smooth only in part, and aren't marked
+    [Theory]
+    [InlineData(0.3)]
+    [InlineData(1e-3)]
+    [InlineData(1e-6)]
+    public void An_edge_smooth_only_in_part_is_not_marked(double kink)
+    {
+        Sketch Outline(double k, double z)
+        {
+            // A square of 36 with corners of 8: tangent to its sides, or with their middles pulled in by k
+            Point3D On(double x, double y, int turn) => new Point3D(x, y, z).Transformed(Placement.Rotation(z: Angle.FromDegrees(90 * turn)).Transform);
+            var middle = 10 + 8 * Math.Cos(Math.PI / 4) - k;
+            return FillOutline([.. Enumerable.Range(0, 4).SelectMany(t => new Curve[] { new Line(On(18, -10, t), On(18, 10, t)), new ThreePointArc(On(18, 10, t), On(middle, middle, t), On(10, 18, t)) })]).Value;
+        }
+        foreach (var k in new[] { 0, kink })
+        {
+            var p = Loft([Outline(0, 0), Outline(k, 60)], new ModelLoftOptions { Interpolation = LoftInterpolation.Straight }).Value.Part;
+            var smooth = Drawing.DrawingOperations.ProjectLines([(Shape)p], Drawing.Camera.Along(new Direction3D(1, 2, -1))).Value.Edges
+                .Where(e => e.Kind == Drawing.LineKind.Smooth).Select(e => e.Source).ToList();
+            var corners = 0;
+            foreach (var edge in p.Edges().Where(e => Math.Abs(e.StartPoint().Z - e.EndPoint().Z) > 1))
+            {
+                // The most its faces' normals part by, at its ends or between. (The loft may split a corner beside its edge: that edge is smooth)
+                var faces = p.Faces().Where(f => f.Edges().Any(x => x.IsSame(edge))).ToList();
+                var apart = new[] { 0, 0.5, 1 }.Max(t => faces[0].NormalAt(edge.PositionAt(t)).AngleTo(faces[1].NormalAt(edge.PositionAt(t))).Radians);
+                var marked = smooth.Any(x => x.IsSame(edge));
+                if (apart > 1e-9)
+                {
+                    corners++;
+                    Assert.False(marked, $"marked, {apart:E2} apart");
+                }
+                else if (k == 0)
+                    Assert.True(marked);
+            }
+            Assert.Equal(k == 0 ? 0 : 8, corners);
+        }
+    }
+
+    // Eight uprights smooth and eight rims sharp in a drawing, solid or surface, Straight or Smooth; a square's uprights sharp; and
+    // the record still names what is in the result
+    [Theory]
+    [InlineData(LoftInterpolation.Straight)]
+    [InlineData(LoftInterpolation.Smooth)]
+    public void A_loft_marks_the_edges_its_faces_run_smoothly_over(LoftInterpolation interpolation)
+    {
+        var options = new ModelLoftOptions { Interpolation = interpolation };
+        Shape[] Sections(Sketch s) => [s, s.Moved(Placement.Translation(0, 0, 60))];
+        static int Uprights(Shape shape, Drawing.LineKind kind) =>
+            Drawing.DrawingOperations.ProjectLines([shape], Drawing.Camera.Along(new Direction3D(1, 2, -1))).Value.Edges
+                .Where(e => e.Kind == kind && e.Source.Edges().Any(x => Math.Abs(x.Center().Z - 30) < 1)).Select(e => e.Source).Distinct(ShapeComparer.Same).Count();
+        var outline = new Sketch(new RectangleRounded(36, 36, 8));
+        var rounded = Sections(outline);
+        var made = Loft(rounded, options).Value;
+        foreach (var shape in new Shape[] { made.Part, SurfaceLoft(rounded.Select(s => (Shape)s.Wires()[0]), options).Value.Surface })
+        {
+            Assert.Equal(8, Uprights(shape, Drawing.LineKind.Smooth));
+            Assert.Equal(0, Uprights(shape, Drawing.LineKind.Sharp));
+        }
+        Assert.Equal(8, Uprights(ThroughStep(made.Part), Drawing.LineKind.Smooth));
+        // Tapered with its corners' radius kept: their faces are sheared, and tangent all the same
+        var tapered = Loft([outline, new Sketch(new RectangleRounded(28, 28, 8)).Moved(Placement.Translation(0, 0, 60))], options).Value.Part;
+        Assert.Equal(8, Uprights(tapered, Drawing.LineKind.Smooth));
+        Assert.Equal(0, Uprights(tapered, Drawing.LineKind.Sharp));
+        var square = Loft(Sections(new Sketch(new Rectangle(36, 36))), options).Value.Part;
+        Assert.Equal(0, Uprights(square, Drawing.LineKind.Smooth));
+        Assert.Equal(4, Uprights(square, Drawing.LineKind.Sharp));
+        var record = made.Part.History;
+        Assert.NotNull(record);
+        foreach (var edge in outline.Edges())
+        {
+            var side = Assert.Single(record.Generated(edge), x => x.Type == ShapeKind.Face);
+            Assert.Contains(made.Part.Faces(), f => f.IsSame(side));
+            var rim = Assert.Single(record.Modified(edge));
+            Assert.Contains(made.Part.Edges(), e => e.IsSame(rim));
+        }
     }
 
     [Fact]
