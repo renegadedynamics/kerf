@@ -218,6 +218,35 @@ public class PatchFoldTests
         }
     }
 
+    // Where the loop leaves the face at the end of the partial edge, no surface can be held there: with the switch on the
+    // patch is made as without it, and that is said, never refused
+    [Theory]
+    [InlineData(0.1)]
+    [InlineData(2)]
+    public void An_edge_along_part_of_an_edge_that_cannot_be_held_is_passed_over_and_said(double rise)
+    {
+        var (around, loop) = Notch();
+        var options = new PatchOptions { TangentTo = [around], Tolerance = 0.005, AngularTolerance = Angle.FromDegrees(0.05) };
+        Edge right = new Spline([new SplinePoint(P(10, 0, 0)).With(new SplineTangent.Along(new Vector3D(0, 1, 0))), P(10, 10, rise)]).Edges()[0];
+        IShape[] leaving = [loop[0], right, Line(P(10, 10, rise), P(0, 10, 0)), loop[3]];
+        var today = Patch.Make(leaving, options).Value;
+        PatchBuilder.PartsBeside.Value = true;
+        try
+        {
+            var made = Patch.Make(leaving, options);
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            Assert.Equal(today.Area, made.Value.Area);
+            Assert.Equal(1, made.Value.Report.Edges.Count(e => e.TangentTo is not null));
+            var said = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.PatchTangentFace);
+            Assert.False(said.IsError);
+            Assert.Equal(4, Value(said, "edge"));
+        }
+        finally
+        {
+            PatchBuilder.PartsBeside.Value = false;
+        }
+    }
+
     // A wall like Ribbon's, its two ends bent out in the middle by 3 mm, which makes six sides: a fill
     private static IShape[] BentRibbon(double degrees)
     {
@@ -322,6 +351,57 @@ public class PatchFoldTests
         Assert.Equal(PatchConstruction.Variational, made.Value.Report.Construction);
         Assert.Equal(SurfaceFoldOutcome.CrossesItself, Surfaces.Folds(made.Value.Faces()[0]).Value.Outcome);
         Assert.Null(Folds(made));
+    }
+
+    // A rim given in pieces, one of them across the closed edge's vertex, is the same cap as the whole rim's
+    [Theory]
+    [InlineData(0, 0.5, 1)]
+    [InlineData(0.25, 0.75, 1.25)]
+    public void A_sphere_rim_in_two_pieces_is_capped_as_the_whole_rim_is(double a, double b, double c)
+    {
+        var ball = new Sphere(9, Angle.FromDegrees(-60), Angle.FromDegrees(20)).Faces().Single(f => f.GeometryKind == GeometryKind.Sphere);
+        Edge rim = ball.Edges().Where(e => e.GeometryKind == GeometryKind.Circle && !e.IsDegenerate).MaxBy(e => e.PositionAt(0.3).Z);
+        Edge Piece(double from, double to) => new ThreePointArc(rim.PositionAt(from % 1), rim.PositionAt((from + to) / 2 % 1), rim.PositionAt(to % 1)).Edges()[0];
+        var options = new PatchOptions { TangentTo = [ball], Tolerance = 0.01, AngularTolerance = Angle.FromDegrees(0.5) };
+        var pieces = Patch.Make([Piece(a, b), Piece(b, c)], options).Value;
+        Assert.Equal(PatchConstruction.Quadric, pieces.Report.Construction);
+        Assert.Equal(2, pieces.Report.Edges.Count(e => e.TangentTo is not null));
+        Assert.InRange(pieces.Area / Patch.Make([rim], options).Value.Area, 1 - 1e-9, 1 + 1e-9);
+    }
+
+    // The exact patch of elliptical rims just below and above 150 and 300 degrees, where the older one jumps, against the
+    // Coons formula worked out from the surface's own four sides
+    [Theory]
+    [InlineData(149.999)]
+    [InlineData(150.001)]
+    [InlineData(299.999)]
+    [InlineData(300.001)]
+    [InlineData(359)]
+    public void The_exact_patch_of_elliptical_rims_is_the_Coons_formula(double degrees)
+    {
+        Edge Rim(double a, double b, double z) => ShapeFactory.FromCurve(new EllipseCurve3D(new Frame3D(P(0, 0, z), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), a, b),
+            new Interval(0.3, 0.3 + degrees * Math.PI / 180)).Value;
+        Edge End(Point3D a, Point3D b) => new ThreePointArc(a, P(0.55 * (a.X + b.X), 0.55 * (a.Y + b.Y), (a.Z + b.Z) / 2), b).Edges()[0];
+        Edge low = Rim(15, 7, 0), high = Rim(12, 5, 9);
+        RationalCoons.Enabled.Value = true;
+        try
+        {
+            var s = Surfaces.Coons([low, End(low.PositionAt(1), high.PositionAt(1)), high, End(high.PositionAt(0), low.PositionAt(0))]).Value.Shape.ToSurface().Value;
+            var (bu, bv) = s.Bounds;
+            Vector3D At(double x, double y) => s.Evaluate(bu.Minimum + (bu.Maximum - bu.Minimum) * x, bv.Minimum + (bv.Maximum - bv.Minimum) * y) - P(0, 0, 0);
+            for (int i = 0; i <= 20; i++)
+                for (int j = 0; j <= 20; j++)
+                {
+                    double x = i / 20.0, y = j / 20.0;
+                    var formula = At(x, 0) * (1 - y) + At(x, 1) * y + At(0, y) * (1 - x) + At(1, y) * x
+                        - (At(0, 0) * ((1 - x) * (1 - y)) + At(1, 0) * (x * (1 - y)) + At(1, 1) * (x * y) + At(0, 1) * ((1 - x) * y));
+                    Assert.InRange((formula - At(x, y)).Magnitude, 0, 1e-11);
+                }
+        }
+        finally
+        {
+            RationalCoons.Enabled.Value = false;
+        }
     }
 
     // Loops of four strongly curved arcs, and of lines, arcs and splines, their corners and bows random

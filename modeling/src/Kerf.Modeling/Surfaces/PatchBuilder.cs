@@ -120,6 +120,7 @@ internal static partial class PatchBuilder
         public bool Curved { get; set; }                 // asked curvature continuous to it (G2), not only tangent
         public Edge SupportEdge { get; set; }            // that face's edge along it
         public bool Part { get; set; }                   // it lies along a part of that edge only
+        public bool Beside { get; set; }                 // and another edge is matched to that face whole (PartsBeside)
         public PatchTangentMatch? Match { get; set; }
         private Curve3D? _curve;
         private Interval _range;
@@ -593,7 +594,7 @@ internal static partial class PatchBuilder
 
     // Each face asked tangent or curvature continuous to, matched to the loop's edges lying on it. A face in both lists is
     // one face, asked curvature continuous (which is tangent too)
-    private static void MatchTangents(List<Run> loop, PatchOptions options, double match)
+    private static void MatchTangents(List<Run> loop, PatchOptions options, double match, bool beside)
     {
         var faces = new List<(Face Face, bool Curved)>();
         foreach (var face in options.TangentTo.Concat(options.CurvatureTo))
@@ -616,8 +617,8 @@ internal static partial class PatchBuilder
                 return on.IsDefault ? (null, on) : (PatchTangentMatch.Coincident, on);
             }).ToList();
             // Then those along part of one of its edges (a trimmed edge of it, decision 84303): where no run is matched whole,
-            // else only while PartsBeside is set
-            bool parts = PartsBeside.Value || matches.All(m => m.Item1 is null);
+            // else only where `beside` says so
+            bool alone = matches.All(m => m.Item1 is null), parts = beside || alone;
             foreach (var (run, (matched, matchedEdge)) in loop.Zip(matches))
             {
                 var (how, on) = (matched, matchedEdge);
@@ -631,6 +632,7 @@ internal static partial class PatchBuilder
                         $"Edge {run.Index + 1} of the patch's boundary lies on two of the faces it is asked tangent or curvature continuous to, so it can't be tangent to both."),
                         [("edge", run.Index + 1)], run.Given, already, face);
                 (run.Support, run.SupportEdge, run.Match, run.Curved, run.Part) = (face, on, how, curved, part);
+                run.Beside = part && !alone;
                 touched = true;
             }
             if (!touched)
@@ -716,6 +718,28 @@ internal static partial class PatchBuilder
         int n = loop.Count;
         if (n < 2)
             return;
+        var over = OverCorners(loop, tolerance);
+        if (over.Count == 0)
+        {
+            CheckCurvatureCorners(loop, size, options.CurvatureTolerance);
+            return;
+        }
+        var first = over[0];
+        string Said((int Corner, Run A, Run B, double Angle, int Reason) o) => o.Reason == 1
+            ? string.Create(CultureInfo.InvariantCulture, $"{Formatting.Point(o.A.End)} (edges {o.A.Index + 1} and {o.B.Index + 1}: the faces' tangent planes differ by {o.Angle:F2}°)")
+            : string.Create(CultureInfo.InvariantCulture, $"{Formatting.Point(o.A.End)} (edge {(o.A.Support is null ? o.A.Index + 1 : o.B.Index + 1)}, not asked tangent, leaves the tangent plane of the face edge {(o.A.Support is null ? o.B.Index + 1 : o.A.Index + 1)} is asked tangent to by {o.Angle:F2}°)");
+        string corners = string.Join(", ", over.Select(Said));
+        string advice = over.All(o => o.Reason == 1)
+            ? "a surface has one tangent plane at a point. Ask tangency along fewer edges, or round the corners."
+            : "a surface has one tangent plane at a point, and it holds both edges' directions. Ask tangency along fewer edges, or give edges that meet in the faces' tangent planes.";
+        throw Refusal(ModelingDiagnostics.PatchCornerOverconstrained, string.Create(CultureInfo.InvariantCulture,
+            $"The patch can't be tangent as asked at {(over.Count == 1 ? "the corner" : $"{over.Count} corners")} {corners}: {advice}"),
+            [("angle", first.Angle), ("corner", first.Corner), ("reason", first.Reason)], [.. over.SelectMany(o => new Shape[] { o.A.Given, o.B.Given }).Distinct(ShapeComparer.Same)]);
+    }
+
+    private static List<(int Corner, Run A, Run B, double Angle, int Reason)> OverCorners(List<Run> loop, Angle tolerance)
+    {
+        int n = loop.Count;
         var over = new List<(int Corner, Run A, Run B, double Angle, int Reason)>();
         for (int i = 0; i < n; i++)
         {
@@ -738,22 +762,7 @@ internal static partial class PatchBuilder
             if (leaves > tolerance.Degrees)
                 over.Add((i + 1, a, b, leaves, 2));
         }
-        if (over.Count == 0)
-        {
-            CheckCurvatureCorners(loop, size, options.CurvatureTolerance);
-            return;
-        }
-        var first = over[0];
-        string Said((int Corner, Run A, Run B, double Angle, int Reason) o) => o.Reason == 1
-            ? string.Create(CultureInfo.InvariantCulture, $"{Formatting.Point(o.A.End)} (edges {o.A.Index + 1} and {o.B.Index + 1}: the faces' tangent planes differ by {o.Angle:F2}°)")
-            : string.Create(CultureInfo.InvariantCulture, $"{Formatting.Point(o.A.End)} (edge {(o.A.Support is null ? o.A.Index + 1 : o.B.Index + 1)}, not asked tangent, leaves the tangent plane of the face edge {(o.A.Support is null ? o.B.Index + 1 : o.A.Index + 1)} is asked tangent to by {o.Angle:F2}°)");
-        string corners = string.Join(", ", over.Select(Said));
-        string advice = over.All(o => o.Reason == 1)
-            ? "a surface has one tangent plane at a point. Ask tangency along fewer edges, or round the corners."
-            : "a surface has one tangent plane at a point, and it holds both edges' directions. Ask tangency along fewer edges, or give edges that meet in the faces' tangent planes.";
-        throw Refusal(ModelingDiagnostics.PatchCornerOverconstrained, string.Create(CultureInfo.InvariantCulture,
-            $"The patch can't be tangent as asked at {(over.Count == 1 ? "the corner" : $"{over.Count} corners")} {corners}: {advice}"),
-            [("angle", first.Angle), ("corner", first.Corner), ("reason", first.Reason)], [.. over.SelectMany(o => new Shape[] { o.A.Given, o.B.Given }).Distinct(ShapeComparer.Same)]);
+        return over;
     }
 
     // Corners no surface can be curvature continuous at as asked (reasons 3 and 4, decision 3488), refused
@@ -857,15 +866,73 @@ internal static partial class PatchBuilder
     private static (Face Face, PatchReport Report) Built(Request request)
     {
         var (applied, join, diagonal) = Tolerances(request.Edges, request.Options);
-        return ToleranceSizes.Judging(applied, "patch", diagonal, double.PositiveInfinity, () => Built(request, applied, join, diagonal), made => made.Report.Deviation);
+        return ToleranceSizes.Judging(applied, "patch", diagonal, double.PositiveInfinity, () => Built(request, applied, join, diagonal, PartsBeside.Value), made => made.Report.Deviation);
     }
 
-    private static (Face Face, PatchReport Report) Built(Request request, AppliedTolerance applied, double join, double diagonal)
+    private static (Face Face, PatchReport Report) Built(Request request, AppliedTolerance applied, double join, double diagonal, bool beside)
+    {
+        var options = request.Options;
+        var runs = Ordered(request.Edges, join);
+        MatchTangents(runs, options, Math.Min(MatchTolerance, join), beside);
+        if (runs.Any(r => r.Beside))
+            PassOver(runs, options, diagonal);
+        var held = runs.Where(r => r.Beside).ToList();
+        if (held.Count > 0)
+        {
+            // Such an edge is held where the patch can be made so; where it can't, the patch is made without, as it is with
+            // PartsBeside off, and that is said
+            try
+            {
+                return Built(request, applied, join, diagonal, runs);
+            }
+            catch (ModelingException failure)
+            {
+                (Face, PatchReport) without;
+                try
+                {
+                    without = Built(request, applied, join, diagonal, beside: false);
+                }
+                catch (ModelingException)
+                {
+                    throw failure;
+                }
+                foreach (var run in held)
+                    PassedOver(run, run.Support!.Value, $"with it held the patch couldn't be made ({failure.Error.Code})");
+                return without;
+            }
+        }
+        return Built(request, applied, join, diagonal, runs);
+    }
+
+    // The edges along part of a face's edge, beside one matched to that face whole, that no surface can be tangent along as
+    // the loop meets at their corners: left as they are with PartsBeside off, not tangent, and said
+    private static void PassOver(List<Run> runs, PatchOptions options, double size)
+    {
+        while (true)
+        {
+            var over = OverCorners(runs, options.AngularTolerance).Select(o => (o.A, o.B, Corner: o.A.End))
+                .Concat(CurvatureCorners(runs, size, options.CurvatureTolerance).Select(o => (o.A, o.B, Corner: o.A.End))).ToList();
+            var passed = over.SelectMany(o => new[] { (Run: o.A, o.Corner), (Run: o.B, o.Corner) }).Where(x => x.Run.Beside).DistinctBy(x => x.Run).ToList();
+            if (passed.Count == 0)
+                return;
+            foreach (var (run, corner) in passed)
+            {
+                var face = run.Support!.Value;
+                (run.Support, run.SupportEdge, run.Match, run.Curved, run.Part, run.Beside) = (null, default, null, false, false, false);
+                PassedOver(run, face, $"the loop's next edge leaves the face at the corner {Formatting.Point(corner)}, where no surface can follow both");
+            }
+        }
+    }
+
+    private static void PassedOver(Run run, Face face, string why) =>
+        WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.PatchTangentFace, string.Create(CultureInfo.InvariantCulture,
+                $"The patch isn't held tangent along edge {run.Index + 1} of its boundary, which lies along part of an edge of a face it is asked tangent to: {why}. Another edge of the boundary is held to that face."))
+            .WithValue("edge", run.Index + 1).WithShapes(run.Given, face));
+
+    private static (Face Face, PatchReport Report) Built(Request request, AppliedTolerance applied, double join, double diagonal, List<Run> runs)
     {
         var options = request.Options;
         double tolerance = applied.Value;
-        var runs = Ordered(request.Edges, join);
-        MatchTangents(runs, options, Math.Min(MatchTolerance, join));
         Snapped(runs);
         var (area, points) = Polygon(runs);
         CheckArea(runs, points, area, tolerance, join);
