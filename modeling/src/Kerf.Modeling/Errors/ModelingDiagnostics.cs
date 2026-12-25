@@ -1373,9 +1373,10 @@ public static class ModelingDiagnostics
     /// there, and its crease runs on past the curves next to it; 6, a family is closed. A corner that a curve given turns
     /// itself isn't one. Other values: <c>angle</c> (degrees, the largest turn of its normal), <c>x</c>, <c>y</c>, <c>z</c>
     /// where, and <c>rail</c> or <c>section</c> the curve it runs along (from 0): <c>modeling.network-creased</c>. A creased
-    /// face can't be thickened, hollowed or offset, and a fillet beside it can fail or be held to a smaller radius. Fit the
-    /// network (<see cref="NetworkFit.WithinTolerance"/>), or do what the message says for its reason. Provisional in 0.14:
-    /// the code and its reasons may change.
+    /// face can't be thickened, hollowed or offset, and a fillet beside it can fail or be held to a smaller radius. The
+    /// message says what may help for its reason. A fit (<see cref="NetworkFit.WithinTolerance"/>) leaves no crease, but through
+    /// unevenly spaced crossings it can bend much more sharply between the curves. Provisional in 0.14: the code and its reasons
+    /// may change.
     /// </summary>
     public static DiagnosticCode NetworkCreased { get; } = new("modeling.network-creased");
 

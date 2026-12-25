@@ -46,7 +46,9 @@ internal static partial class NetworkBuilder
         var joined = reason == Corner ? null : Enumerable.Range(0, across.Length)
             .Where(i => crossing[i] >= 0 && JoinsAt(family[crossing[i]], alongRail ? surface.Evaluate(line, across[i]) : surface.Evaluate(across[i], line), 1e-8 * measure.Scale))
             .Select(i => family[crossing[i]]).FirstOrDefault();
-        const string fit = "Fit it within its tolerance (NetworkSurfaceOptions.Fit, NetworkFit.WithinTolerance), which is smooth";
+        const string fit = "Fit it within its tolerance (NetworkSurfaceOptions.Fit, NetworkFit.WithinTolerance), which leaves no crease";
+        // Of networks left for reason 2 a sixth were as fair fitted, for reason 1 over half (decision 84107)
+        const string look = "look at it first, as a fit through unevenly spaced crossings can bend much more sharply between the curves";
         string why, wayRound;
         if (joined is not null || reason == Pieces)
         {
@@ -66,9 +68,9 @@ internal static partial class NetworkBuilder
             why = $"its curves cross the {name}s at different fractions of their lengths, and the exact construction bends where they do";
             // Why no smooth surface was made in its place, and only what would help there
             wayRound = reason == Closed || !canFit ? "A closed network isn't smoothed. Space the crossings alike along every curve."
-                : reason == Fairer ? $"The smooth form would bend much more sharply than this one, or fold, for the crossings are spaced too unevenly. Space them more alike along every curve. A fit (NetworkSurfaceOptions.Fit) has no crease, but may bend as sharply, or fold and be refused."
-                : reason == TooLarge ? $"The smooth form would take over four times the poles, as where each curve has knots of its own or there are many curves. {fit}, or make each family's curves through as many points spaced alike."
-                : $"The smooth form couldn't be made. {fit}, or space the crossings alike along every curve.";
+                : reason == Fairer ? $"The smooth form would bend much more sharply than this one, or fold, for the crossings are spaced too unevenly. Spacing them more alike along every curve usually helps. A fit (NetworkSurfaceOptions.Fit) leaves no crease, but most bend more sharply still between the curves, or fold and are refused."
+                : reason == TooLarge ? $"The smooth form would take over four times the poles, as where each curve has knots of its own or there are many curves. {fit}, but {look}; or make each family's curves through as many points spaced alike."
+                : $"The smooth form couldn't be made. {fit}, but {look}; or space the crossings alike along every curve.";
         }
         var warning = Diagnostic.Warning(ModelingDiagnostics.NetworkCreased, string.Create(CultureInfo.InvariantCulture,
                 $"The network surface has a crease of {degrees:G3}° between its curves{(curve >= 0 ? $", along {name} {curve + 1}" : "")}, at its largest near {Formatting.Point(at)}: {why}. Thicken, Hollow and Offset will fail on it, and a fillet beside it may fail or be held to a smaller radius. {wayRound}"))
