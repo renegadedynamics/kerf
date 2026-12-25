@@ -13,6 +13,6 @@
   and chamfers that had come to rest against a boss and cut into it. Use a size under the `limit`, or add
   the pin after the blend. `FindMaximumFilletRadius` and `FindMaximumChamferLength` now stop where a pin would be
   reached, and go on past a hole.
-- **Cost:** none measurable for a blend with no feature in reach. One that reaches a feature and was right takes 1.0 to
-  1.8 times as long; one that was wrong or failed, and is now built or refused properly, 5 to 30 ms more on small parts. A few
+- **Cost:** none measurable for a fillet with no feature in reach, up to 0.3 ms for a chamfer. A blend that reaches a
+  feature and was right takes 1.05 to 1.9 times as long; one that was wrong or failed, and is now built or refused properly, 5 to 30 ms more on small parts. A few
   that fail either way take seconds more (5 of 354 on the corpus), as the part without the feature is tried too.
