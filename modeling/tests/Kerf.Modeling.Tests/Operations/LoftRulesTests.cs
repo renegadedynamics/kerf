@@ -35,7 +35,7 @@ public class LoftRulesTests(Xunit.Abstractions.ITestOutputHelper output)
     private static Wire Rectangle(double w, double h, Frame3D frame) => Polygon(frame, (w / 2, h / 2), (-w / 2, h / 2), (-w / 2, -h / 2), (w / 2, -h / 2));
 
     private static Wire Blob(double z, double s = 1) =>
-        ShapeFactory.FromEdgesInAnyOrder([new Spline([P(10 * s, 0, z), P(3 * s, 6 * s, z), P(-8 * s, 7 * s, z), P(-6 * s, -2 * s, z), P(2 * s, -9 * s, z)], periodic: true).Edge]).Value;
+        ShapeFactory.FromEdgesInAnyOrder([KernelSpline.Closed(P(10 * s, 0, z), P(3 * s, 6 * s, z), P(-8 * s, 7 * s, z), P(-6 * s, -2 * s, z), P(2 * s, -9 * s, z)).Edges()[0]]).Value;
 
     private static List<Wire> Vase(double scale = 1) => [Circle(10 * scale, 0), Circle(20 * scale, 10 * scale), Circle(20 * scale, 20 * scale), Circle(10 * scale, 30 * scale)];
 

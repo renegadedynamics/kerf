@@ -295,7 +295,9 @@ internal static class SplineBuilder
             }
         }
         var edge = Interpolate(at, directions, points, parameters, periodic);
-        Measure(edge, points, directions, parameters);
+        // Free points alone aren't measured, closed or open: the poles are written down from them
+        if (directions.Any(d => d is not null))
+            Measure(edge, points, directions, parameters);
         return (edge, parameters);
     }
 
@@ -430,36 +432,26 @@ internal static class SplineBuilder
     private static Edge EvenLoop(List<Point3D> at, Vector3D?[] directions, ImmutableArray<SplinePoint> points, double[] parameters)
     {
         int n = at.Count;
-        double Step(int i) => parameters[(i + n) % n + 1] - parameters[(i + n) % n];   // from point i to the next
-        Vector3D Slope(int i) => (at[(i + 1) % n] - at[(i + n) % n]) / Step(i);
+        // From each point to the next: the step in the parameter, and the slope of the chord
+        var steps = new double[n];
+        var slopes = new Vector3D[n];
+        for (int i = 0; i < n; i++)
+        {
+            steps[i] = parameters[i + 1] - parameters[i];
+            slopes[i] = (at[(i + 1) % n] - at[i]) / steps[i];
+        }
         var derivatives = new Vector3D[n];
+        var naturals = new Vector3D[n];
         for (int i = 0; i < n; i++)
         {
             // The derivative at the point of the quadratic through it and its neighbours: a tangent's natural length is its
             // size, as NaturalLengths takes it, from the same three points wherever the curve begins
-            double before = Step(i - 1), after = Step(i);
-            var natural = (Slope(i - 1) * after + Slope(i) * before) / (before + after);
+            int last = i == 0 ? n - 1 : i - 1;
+            double before = steps[last], after = steps[i];
+            var natural = naturals[i] = (slopes[last] * after + slopes[i] * before) / (before + after);
             derivatives[i] = directions[i] is { } d ? d * (points[i].Weight ?? Math.Abs(natural.Dot(d)) + natural.CrossMagnitude(d)) : natural;
         }
-        // One equation for each free point, that its bend is the same from both sides, solved by going round them: each round
-        // at least halves what is left, as a point's own weight is twice its neighbours' together
-        double size = Enumerable.Range(0, n).Max(i => Math.Max(Slope(i).Magnitude, derivatives[i].Magnitude));
-        for (int round = 0; round < 200; round++)
-        {
-            double change = 0;
-            for (int i = 0; i < n; i++)
-            {
-                if (directions[i] is not null)
-                    continue;
-                double before = Step(i - 1), after = Step(i);
-                var next = ((Slope(i - 1) * after + Slope(i) * before) * 3 - derivatives[(i + n - 1) % n] * after - derivatives[(i + 1) % n] * before)
-                           / (2 * (before + after));
-                change = Math.Max(change, (next - derivatives[i]).Magnitude);
-                derivatives[i] = next;
-            }
-            if (change <= 1e-15 * size)
-                break;
-        }
+        SolveRound(derivatives, naturals, directions, steps);
 
         // The poles, each the polar form of a cubic piece at the three knots it stands over: the first knot double, a point
         // with a tangent double, the others single
@@ -484,13 +476,63 @@ internal static class SplineBuilder
         // The polar form (blossom) of the piece from point i to the next, whose value at (u, u, u) is the piece's at u
         Point3D Polar(int i, double u, double v, double w)
         {
-            double h = Step(i);
+            double h = steps[i];
             var (p, q) = (at[i], at[(i + 1) % n]);
             Point3D b1 = p + derivatives[i] * (h / 3), b2 = q - derivatives[(i + 1) % n] * (h / 3);
             Point3D Between(Point3D a, Point3D b, double t) => a + (b - a) * ((t - parameters[i]) / h);
             Point3D c0 = Between(p, b1, u), c1 = Between(b1, b2, u), c2 = Between(b2, q, u);
             return Between(Between(c0, c1, v), Between(c1, c2, v), w);
         }
+    }
+
+    // The derivatives at a closed spline's free points, those at points with a direction given. One equation for each free point,
+    // that its bend is the same from both sides: its derivative and a half share of its neighbours' (each by the step on the
+    // other side) make one and a half times its natural one. Each stands over its neighbours' shares, so elimination needs no
+    // pivoting; the equations close round, which one more solution (Sherman and Morrison's) allows for
+    private static void SolveRound(Vector3D[] derivatives, Vector3D[] naturals, Vector3D?[] directions, double[] steps)
+    {
+        int n = derivatives.Length;
+        if (n == 2)
+        {
+            // Out and back along one line: each is the other's only neighbour, and their natural derivatives are nothing
+            for (int i = 0; i < 2; i++)
+                if (directions[i] is null)
+                    derivatives[i] = directions[1 - i] is null ? Vector3D.Zero : derivatives[1 - i] * -0.5;
+            return;
+        }
+        double[] before = new double[n], after = new double[n], diagonal = new double[n], round = new double[n];
+        for (int i = 0; i < n; i++)
+        {
+            diagonal[i] = 1;
+            if (directions[i] is not null)
+                continue;
+            double last = steps[i == 0 ? n - 1 : i - 1];
+            after[i] = 0.5 * last / (last + steps[i]);
+            before[i] = 0.5 - after[i];
+            derivatives[i] = naturals[i] * 1.5;
+        }
+        double first = before[0], end = after[n - 1];   // the two that close it round
+        diagonal[0] += 1;
+        diagonal[n - 1] += first * end;
+        round[0] = -1;
+        round[n - 1] = end;
+        for (int i = 1; i < n; i++)
+        {
+            double f = before[i] / diagonal[i - 1];
+            diagonal[i] -= f * after[i - 1];
+            derivatives[i] -= derivatives[i - 1] * f;
+            round[i] -= f * round[i - 1];
+        }
+        derivatives[n - 1] /= diagonal[n - 1];
+        round[n - 1] /= diagonal[n - 1];
+        for (int i = n - 2; i >= 0; i--)
+        {
+            derivatives[i] = (derivatives[i] - derivatives[i + 1] * after[i]) / diagonal[i];
+            round[i] = (round[i] - after[i] * round[i + 1]) / diagonal[i];
+        }
+        var share = (derivatives[0] - derivatives[n - 1] * first) / (1 + round[0] - first * round[n - 1]);
+        for (int i = 0; i < n; i++)
+            derivatives[i] -= share * round[i];
     }
 
     // The natural length of each unit direction, and whether the kernel's scaling (GeomAPI_Interpolate's ScaleTangents)

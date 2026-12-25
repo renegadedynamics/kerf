@@ -19,8 +19,13 @@ public class SweepWireTests
         foreach (var path in new[] { "line", "spline", "helix", "loop", "runs" })
             foreach (var profile in new[] { "circle", "rectangle", "L", "tube" })
                 data.Add(path, profile);
+        // The L reaches past the centre of this one's tightest bend: refused, below
+        foreach (var profile in new[] { "circle", "rectangle", "tube" })
+            data.Add("even loop", profile);
         return data;
     }
+
+    private static readonly Point3D[] LoopPoints = [P(20, 0, 0), P(0, 10, 8), P(-20, 0, 3), P(0, -10, -6), P(5, -3, 10)];
 
     internal static IShape1D Path(string name) => name switch
     {
@@ -29,8 +34,11 @@ public class SweepWireTests
         // reaches 1.42 towards it, and is refused (modeling.sweep-too-tight)
         "spline" => new Spline(P(0, 0, 0), P(20, 20, 10), P(40, -20, 20), P(60, 20, 0), P(80, 0, 40)),
         "helix" => new Helix(5, 20, 8),
-        // A closed spline loop, out of a plane: its rotation-minimizing frame comes back turned by 44.9°
-        "loop" => new Spline([P(20, 0, 0), P(0, 10, 8), P(-20, 0, 3), P(0, -10, -6), P(5, -3, 10)], periodic: true),
+        // A closed spline loop, out of a plane: its rotation-minimizing frame comes back turned by 44.9°. The kernel's
+        // interpolation, on which the figures below were recorded; and Kerf's own, even all round (decision 84507), which
+        // bends tighter by its first point (radius 1.06) and comes back turned by 81.3°
+        "loop" => KernelSpline.Closed(LoopPoints),
+        "even loop" => new Spline(LoopPoints, periodic: true),
         // Straight runs between arcs
         "runs" => new FilletPolyline([P(0, 0), P(30, 0), P(30, 30, 10), P(0, 30, 20), P(0, 0, 30)], 5),
         _ => throw new ArgumentException(name),
@@ -63,11 +71,12 @@ public class SweepWireTests
         var report = swept.Value.Report;
         Assert.True(report.TightestRatio < 1);
         Assert.Empty(report.Corners);
-        if (pathName == "loop")
+        if (pathName is "loop" or "even loop")
         {
             // The closing twist spread along the loop: the frame drifts from the rotation-minimizing one by its share
-            Assert.Equal(44.888, report.ClosingTwist!.Value.Degrees, 0.01);
-            Assert.True(report.LargestTwist.Degrees <= 44.9);
+            double twist = pathName == "loop" ? 44.888 : 81.350;
+            Assert.Equal(twist, report.ClosingTwist!.Value.Degrees, 0.01);
+            Assert.True(report.LargestTwist.Degrees <= twist + 0.012);
         }
         else
         {
@@ -532,7 +541,7 @@ public class SweepWireTests
     [InlineData("24-gon", 0.6, 1.0, 1e-4, 5.184460)]
     public void A_thin_offset_section_along_the_loop_spline_builds(string section, double offset, double scale, double? tolerance, double volume)
     {
-        var loop = new Spline([P(20 * scale, 0, 0), P(0, 10 * scale, 8 * scale), P(-20 * scale, 0, 3 * scale), P(0, -10 * scale, -6 * scale), P(5 * scale, -3 * scale, 10 * scale)], periodic: true);
+        var loop = KernelSpline.Closed(LoopPoints.Select(p => P(p.X * scale, p.Y * scale, p.Z * scale)));
         Sketch profile = section switch
         {
             "tall" => new Rectangle(0.1 * scale, 0.3 * scale),
@@ -992,6 +1001,45 @@ public class SweepWireTests
         Assert.True(swept.IsSuccess, swept.Error?.Message);
         Assert.True(swept.Value.Shape.IsValid);
         Assert.Contains(swept.Value.Shape.Warnings, w => w.Code.Value == "modeling.sweep-tilted");
+    }
+
+    // Kerf's own closed spline through the loop's points (decision 84507) bends to a radius of 1.055 beside the first, where the
+    // kernel's bends to 1.53 at its tightest: the L, reaching 1.18 towards it, is refused, and at 0.8 of its size builds
+    [Fact]
+    public void A_section_past_the_even_loops_tightest_bend_is_refused_and_a_smaller_one_builds()
+    {
+        var loop = Path("even loop");
+        var curve = loop.Edges()[0].ToCurve();
+        // The bend, measured here from the curve's derivatives
+        double tightest = Enumerable.Range(0, 100_001).Min(i =>
+        {
+            double t = curve.Range.Minimum + (curve.Range.Maximum - curve.Range.Minimum) * i / 100_000;
+            var (d1, d2) = (curve.Derivative(t, 1), curve.Derivative(t, 2));
+            return Math.Pow(d1.Magnitude, 3) / d1.Cross(d2).Magnitude;
+        });
+        Assert.Equal(1.05524, tightest, 1e-5);
+        var (profile, area) = Profile("L");
+        var refused = Sweep(loop.PlacementAt(0) * profile, loop);
+        Assert.Equal("modeling.sweep-too-tight", refused.Error?.Code.Value);
+        Assert.Contains("of radius 1.05524", refused.Error!.Message, StringComparison.Ordinal);
+        var built = Sweep(loop.PlacementAt(0) * (Sketch)profile.Scaled(0.8), loop);
+        Assert.True(built.IsSuccess, built.Error?.Message);
+        double expected = 0.64 * area * LengthOf(loop);
+        Assert.Equal(expected, built.Value.Shape.Volume, 1e-4 * expected);
+    }
+
+    // ...and it starts down a slope of 42° and climbs one of 68°, so an up direction would turn a section 110° from square to
+    // it: refused, however small the section, as the next test's is
+    [Fact]
+    public void An_up_direction_along_the_even_loop_is_refused()
+    {
+        var loop = Path("even loop");
+        var curve = loop.Edges()[0].ToCurve();
+        double Slope(double s) => 90 - curve.Tangent(curve.Range.Minimum + (curve.Range.Maximum - curve.Range.Minimum) * s).AngleTo(new Vector3D(0, 0, 1)).Degrees;
+        Assert.InRange(Enumerable.Range(0, 1001).Max(i => Slope(i / 1000.0)) - Slope(0), 110, 111);
+        var swept = Sweep(loop.PlacementAt(0) * new Circle(0.1), loop, new ModelSweepOptions { Frame = ModelSweepFrame.Up(new Vector3D(0, 0, 1)) });
+        Assert.Equal("modeling.sweep-too-tight", swept.Error?.Code.Value);
+        Assert.Contains("couldn't be proved", swept.Error!.Message, StringComparison.Ordinal);
     }
 
     // ...and one that turns the section past square to the path (109° on this loop) is still refused, its bend unproved

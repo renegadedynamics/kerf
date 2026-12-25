@@ -27,3 +27,18 @@
 - **New: the one corner of a single closed curve can be filleted** (84506; 2D `Fillet`, on a face, a sketch or a curve): a
   drop or a leaf drawn as one spline. It was refused, asking for the outline to be cut in two. What comes back is the
   curve, trimmed, and the arc. Chamfering such a corner is still refused.
+
+### Changed: a closed `Spline` is even all round (lane ASR)
+
+- **Results change: a closed `Spline` through points is the same curve whichever point comes first** (kernel decision
+  84507), its bend running on over the first point as over the others. It used to break there: through 5 even points on a
+  circle of 12 it strayed 0.57 beside the first point and 0.11 opposite; now 0.113 everywhere.
+- **What moves:** every `Spline` made with `periodic: true`, what is made from one, and `Curve.Join` of splines joined
+  smooth all the way round. Few points move most: 12 round a circle of 12 by 0.037, 5 by 0.68, 3 by 3.9. Areas and
+  lengths change with them (5 round: area 1.3% less). With a tangent given and no `Weight`, how hard the tangent pulls is
+  now taken from the points either side of it, so those move too. A curve through few points far apart can bend tighter at
+  the first than it did, and a sweep along it be refused as too tight. A selector or a stored figure that depended on the
+  old shape needs checking.
+- **Unchanged:** open splines, `BSpline`, constrained sketches, `Airfoil` and the kernel's `BSplineCurve3D.Interpolate`.
+  *Upgrading:* to keep the old curve, make it with the kernel's: `new Curve(ShapeFactory.FromCurve(
+  BSplineCurve3D.Interpolate(points, new InterpolationOptions { Periodic = true, Tolerance = 1e-6 }).Value).Value)`.

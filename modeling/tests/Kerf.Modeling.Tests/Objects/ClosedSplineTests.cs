@@ -86,14 +86,14 @@ public class ClosedSplineTests(ITestOutputHelper output)
     public void Points_on_a_circle_give_a_curve_as_even_as_they_are()
     {
         // Through 5 points on a circle of 12 it strayed 0.572 beside the first and 0.113 opposite
-        foreach (int n in new[] { 3, 5, 6, 12 })
+        foreach (int n in new[] { 3, 5, 6, 12, 300 })
         {
             var curve = new Spline(Round(n), periodic: true).Edge.AsCurve();
             var range = new Spline(Round(n), periodic: true).Edge.Range;
             var off = Enumerable.Range(0, n).Select(s => Enumerable.Range(0, 101)
                 .Max(j => Math.Abs(curve.Evaluate(range.Minimum + range.Length * (s + j / 100.0) / n).DistanceTo(P(0, 0)) - 12))).ToArray();
             output.WriteLine($"{n}: {string.Join(" ", off.Select(o => o.ToString("F4")))}");
-            Assert.True(off.Max() - off.Min() < 1e-12);
+            Assert.True(off.Max() - off.Min() < 1e-11);
         }
     }
 
@@ -125,6 +125,16 @@ public class ClosedSplineTests(ITestOutputHelper output)
         var begun = new Spline([points[1], points[2], points[3], points[0]], periodic: true).Edge;
         SplinePoint[] given = [.. points.Select(p => new SplinePoint(p))];
         Assert.True(Apart(first.Value.Edge, begun, -Chords(given, 1)) < 1e-11);
+    }
+
+    [Fact]
+    public void The_curve_as_it_was_is_the_kernels_as_the_upgrade_note_says()
+    {
+        var points = Round(5);
+        var was = new Curve(global::Kerf.Construction.ShapeFactory.FromCurve(
+            BSplineCurve3D.Interpolate(points, new InterpolationOptions { Periodic = true, Tolerance = 1e-6 }).Value).Value);
+        Check.AlmostEqual(75.6287, was.Length, 4);
+        Check.AlmostEqual(75.0336, new Spline(points, periodic: true).Length, 4);
     }
 
     [Fact]

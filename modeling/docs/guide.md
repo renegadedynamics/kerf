@@ -119,6 +119,9 @@ Sketch Section(IReadOnlyList<Point3D> points)
 }
 ```
 
+The kernel's closed interpolation, used here for its parameters, guesses the first point's tangent, so its bend breaks there
+a little (less, the more points); a closed `Spline` through points (`periodic: true`) is even all round, whichever comes first.
+
 A section of several edges (an outline with corners) does the same edge by edge: each edge through the same number of
 points in every section, at `i / (m - 1)` for m points.
 
