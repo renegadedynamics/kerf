@@ -191,9 +191,12 @@ internal static partial class FilletLimits
             Cancellation.ThrowIfRequested();
             (plain, history, Dictionary<Shape, Face> bare) = Without(shape, features);
 
-            // The feature's solid and the part without it make the part, or it isn't a feature this can take off
-            double without = BooleanVolumes.VolumeOf(plain);
-            if (!(Math.Abs(without + features.Sum(static f => f.Volume) - volume) <= Near(Math.Max(volume, without), features)))
+            // The feature's solid and the part without it make the part, or it isn't a feature this can take off. Where the algorithm failed, the
+            // whole volumes have to say so: on a part all of B-splines they're too rough to, and it stays the failure it was, where the
+            // Boolean that puts the feature back took 1 to 31 s
+            if (!(done.IsSuccess && Math.Abs(Unmatched(shape, features, bare)) <= Near(volume, features))
+                && !(BooleanVolumes.VolumeOf(plain) is var without
+                    && Math.Abs(without + features.Sum(static f => f.Volume) - volume) <= Near(Math.Max(volume, without), features)))
             {
                 break;
             }
@@ -230,7 +233,8 @@ internal static partial class FilletLimits
         MarkMixed(plain, features);
 
         int way = Ways(neighbours, blend);
-        if (done.IsSuccess && way != 0 && features.All(f => !f.Mixed && f.Stands == way > 0) && MadeOf(shape, done.Value.Shape, blended.Shape, features))
+        if (done.IsSuccess && features.All(f => !f.Mixed && ((way != 0 && f.Stands == way > 0) || Clear(blended.Shape, f, way == 0)))
+            && MadeOf(shape, done.Value.Shape, blended.Shape, features))
         {
             return null;
         }
@@ -969,6 +973,26 @@ internal static partial class FilletLimits
             reshape.Remove(face);
         }
         return (reshape.Apply(shape), history, bare);
+    }
+
+    // How far the volumes of the part without the features and of theirs are from the part's: only the faces the features stand on or are
+    // sunk in differ, whole there and in two pieces here, as the features' own faces count once each way. The volume of a whole part of 121 faces
+    // took a third as long as its blend. By fixed points, near enough on most faces; where they aren't, the whole volumes say
+    private static double Unmatched(Shape shape, List<Feature> features, Dictionary<Shape, Face> bare)
+    {
+        var builder = new BrepBuilder();
+        Compound faces = default;
+        builder.MakeCompound(ref faces);
+        foreach ((Shape support, Face whole) in bare)
+        {
+            builder.Add(faces, whole.Oriented(support.Orientation));
+            builder.Add(faces, support.Reversed());
+        }
+        foreach ((Face support, Wire foot) in features.SelectMany(static f => f.Feet))
+        {
+            builder.Add(faces, Cap(support, foot).Reversed());
+        }
+        return Integral.Volume(faces, shape);
     }
 
     // The failure where the check itself failed: nothing measured, so nothing here can fail too
