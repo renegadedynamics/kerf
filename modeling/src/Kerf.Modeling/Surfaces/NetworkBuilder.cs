@@ -1173,11 +1173,19 @@ internal static partial class NetworkBuilder
                 double diagonal = Math.Max(p00.DistanceTo(p11), p10.DistanceTo(p01));
                 if (!(diagonal > 0))
                     continue;
+                // The points of the cell's sides at a u and at a v, kept: the grid's rows and columns share them, and so do
+                // the refinements, which hold one parameter while they move the other
+                var acrossAt = new Dictionary<double, (Vector3D, Vector3D)>();
+                var alongAt = new Dictionary<double, (Vector3D, Vector3D)>();
                 double Bulge(double uu, double vv)
                 {
                     double s = (uu - u[a]) / (u[a + 1] - u[a]), t = (vv - v[b]) / (v[b + 1] - v[b]);
-                    Vector3D c = (1 - t) * V(surface.Evaluate(uu, v[b])) + t * V(surface.Evaluate(uu, v[b + 1]))
-                               + (1 - s) * V(surface.Evaluate(u[a], vv)) + s * V(surface.Evaluate(u[a + 1], vv))
+                    if (!acrossAt.TryGetValue(uu, out var across))
+                        acrossAt[uu] = across = (V(surface.Evaluate(uu, v[b])), V(surface.Evaluate(uu, v[b + 1])));
+                    if (!alongAt.TryGetValue(vv, out var along))
+                        alongAt[vv] = along = (V(surface.Evaluate(u[a], vv)), V(surface.Evaluate(u[a + 1], vv)));
+                    Vector3D c = (1 - t) * across.Item1 + t * across.Item2
+                               + (1 - s) * along.Item1 + s * along.Item2
                                - ((1 - s) * (1 - t) * V(p00) + s * (1 - t) * V(p10) + (1 - s) * t * V(p01) + s * t * V(p11));
                     return (V(surface.Evaluate(uu, vv)) - c).Magnitude;
                 }
