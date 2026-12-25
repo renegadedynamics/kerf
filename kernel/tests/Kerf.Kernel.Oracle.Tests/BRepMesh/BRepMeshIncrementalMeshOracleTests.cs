@@ -792,8 +792,10 @@ public sealed class BRepMeshIncrementalMeshOracleTests(ITestOutputHelper output)
                 string aWhat = $"{Path.GetFileName(aFile)} ({aSetting})";
 
                 // Decisions 1953 and 2056: meshes with spheres, or tori at a relative deflection, aren't native's, so neither
-                // are their properties. Measured with native's calls, and not compared
-                anOracle.NotComparing = MeshesDiffer(aPortF1, aSetting.Relative);
+                // are their properties. Measured with native's calls, and not compared. Nor is wing.brep at 0.02: a face native
+                // leaves 0.04764 from its surface, past its deflection of 0.0475, is split until it's within (decision 84402)
+                anOracle.NotComparing = MeshesDiffer(aPortF1, aSetting.Relative)
+                    || (Path.GetFileName(aFile) == "wing.brep" && aSetting.Deflection == 0.02);
 
                 using (var aN = new N.GProp_GProps())
                 {
