@@ -230,7 +230,7 @@ internal static partial class FilletLimits
         MarkMixed(plain, features);
 
         int way = Ways(neighbours, blend);
-        if (done.IsSuccess && way != 0 && features.All(f => !f.Mixed && f.Stands == way > 0) && MadeOf(shape, done.Value.Shape, blended.Shape, features, SameSurface * blend.Largest))
+        if (done.IsSuccess && way != 0 && features.All(f => !f.Mixed && f.Stands == way > 0) && MadeOf(shape, done.Value.Shape, blended.Shape, features))
         {
             return null;
         }
@@ -569,13 +569,15 @@ internal static partial class FilletLimits
         return true;
     }
 
+    private static double Slack(double volume, List<Feature> features) =>
+        Math.Max(1e-7 * volume, Math.Min(1e-6 * volume, 1e-3 * features.Min(static f => Math.Abs(f.Volume))));
+
     // Whether two results are the same as far as the features go: their volume, to well under the least feature's, and every
     // point the features are known by on both or neither
     private static bool Agrees(Shape right, Shape made, List<Feature> features)
     {
         double volume = BooleanVolumes.VolumeOf(right);
-        double slack = Math.Max(1e-7 * volume, Math.Min(1e-6 * volume, 1e-3 * features.Min(static f => Math.Abs(f.Volume))));
-        if (!(Math.Abs(BooleanVolumes.VolumeOf(made) - volume) <= slack))
+        if (!(Math.Abs(BooleanVolumes.VolumeOf(made) - volume) <= Slack(volume, features)))
         {
             return false;
         }
@@ -584,15 +586,13 @@ internal static partial class FilletLimits
         return features.All(f => f.Spots is { Count: > 0 } spots && spots.All(s => (onRight.State(s) == Containment.On) == (onMade.State(s) == Containment.On)));
     }
 
-    // Of the blend's size: how near two of its surfaces are that are the same. The patches it fits at corners come out up to 2e-4 of it apart from
-    // one part to the next, far from any feature; a ball at rest on a rim just inside its contact, by d, is d²/2r off
-    private const double SameSurface = 3e-4;
-
     // Whether a result is the part's blend with the features cut from it, or added to it, by points alone, as the Boolean takes several times as
     // long as the blend on a large part, and most results are right: every face the blend made lies on that blend's boundary,
     // and each feature's own points are on the result where they are inside the blend (a hollow's) or outside it (what
-    // stands), and nowhere else. A ball that came to rest on a hollow's rim made a face that does not
-    private static bool MadeOf(Shape shape, Shape made, Shape blended, List<Feature> features, double near)
+    // stands), and nowhere else. A ball that came to rest on a hollow's rim made a face that does not. The patches a
+    // blend fits come out up to 2e-4 of its size apart from one part to the next, so a face may be off by as much as keeps the volume over
+    // all such faces within what Agrees allows
+    private static bool MadeOf(Shape shape, Shape made, Shape blended, List<Feature> features)
     {
         var there = new Made(made);
         var plain = new Made(blended);
@@ -615,15 +615,20 @@ internal static partial class FilletLimits
         // The blend's own faces: any other lies in a surface of the shape's, and ends where these do. Not their vertices, which may be
         // well off where a hollow's mouth only just crosses the blend's border
         var before = new HashSet<Surface?>(shape.AllFaces().Select(static f => Tool.Surface(f, out _)), ReferenceEqualityComparer.Instance);
+        var off = new List<Spot>();
+        double area = 0;
         foreach (Face face in made.AllFaces().Where(f => !before.Contains(Tool.Surface(f, out _))))
         {
             var corners = new HashSet<Shape>(face.AllVertices().Select(static v => (Shape)v), ShapeHasher.Instance);
-            if (SpotsOn(face, corners) is not { } spots || !spots.All(s => plain.Beside(s, near)))
+            if (SpotsOn(face, corners) is not { } spots)
             {
                 return false;
             }
+            int found = off.Count;
+            off.AddRange(spots.Where(s => plain.State(s) != Containment.On));
+            area += off.Count > found ? Integral.Area(face) : 0;
         }
-        return true;
+        return off.Count == 0 || Slack(BooleanVolumes.VolumeOf(blended), features) / area is var near && off.All(s => plain.Beside(s, near));
     }
 
     // Whether the features are still on the result's boundary

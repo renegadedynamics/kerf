@@ -439,4 +439,50 @@ public class FilletLimitsTests
         _ = box.Fillet([box.AllEdges()[0]], 10).Value;
         Assert.Equal(before, box.AsShape().AllFaces().Length);
     }
+
+    [Fact]
+    public void Its_own_token_is_heeded_while_the_features_it_reaches_are_checked()
+    {
+        // A box's four upright edges rounded with a pin on one side, 1 across and 1.5 from an edge. Cancelled at each of the times it looks,
+        // it looks no more than twice again: the checks combined shapes with no token in force, and went on for up to 2 s
+        Shape box = Solid.Box(20, 20, 10).Value.Shape;
+        Shape part = box.Fuse(Solid.Cylinder(0.5, 2, new Frame3D(new Point3D(1.5, 20, 5), Direction3D.D.Y)).Value.Shape).Value.Shape;
+        Edge[] edges = [.. part.AllEdges().Where(static e => Math.Abs(e.AllVertices()[0].Point.Z - e.AllVertices()[^1].Point.Z) > 9)];
+        Assert.Equal(4, edges.Length);
+        var all = new Looks(int.MaxValue, null);
+        // The first run also looks while it sets up what later ones find made
+        Assert.False(Run(new Looks(int.MaxValue, null), default).IsSuccess);
+        Assert.False(Run(all, default).IsSuccess);
+        Assert.InRange(all.Count, 10, int.MaxValue);
+        for (int at = 1; at < all.Count * 9 / 10; at += Math.Max(1, all.Count / 40))
+        {
+            using var source = new CancellationTokenSource();
+            var looks = new Looks(at, source);
+            Assert.ThrowsAny<OperationCanceledException>(() => Run(looks, source.Token));
+            Assert.InRange(looks.Count, at, at + 2);
+        }
+
+        Result<ShapeWithHistory<Shape>> Run(Looks looks, CancellationToken token)
+        {
+            using Cancellation.Scope scope = Cancellation.WithinOn(TimeSpan.FromHours(1), looks);
+            return part.Fillet(edges, 3, null, null, token);
+        }
+    }
+
+    // A clock that stands still, counts how often an operation looks at it, and cancels a source at one of the looks
+    private sealed class Looks(int at, CancellationTokenSource? source) : TimeProvider
+    {
+        private int _count;
+
+        public int Count => Volatile.Read(ref _count);
+
+        public override long GetTimestamp()
+        {
+            if (Interlocked.Increment(ref _count) == at)
+            {
+                source?.Cancel();
+            }
+            return 0;
+        }
+    }
 }

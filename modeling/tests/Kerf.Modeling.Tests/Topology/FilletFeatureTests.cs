@@ -501,30 +501,17 @@ public class FilletFeatureTests
     }
 
     [Fact]
-    public void A_cancel_is_heeded_while_the_features_are_checked()
+    public void A_dimple_the_rounds_ball_rested_on_is_cut_from_the_plain_round()
     {
-        // By the operation's own token, at the last progress reported: what is left then is the check of the hole
-        Part part = Less(Block, Cylinder(0.5, -9, 9, -13, 0));
-        var count = new CancelAt(int.MaxValue, null);
-        Assert.True(Run(count, default).IsSuccess);
-        using var source = new CancellationTokenSource();
-        Assert.ThrowsAny<OperationCanceledException>(() => Run(new CancelAt(count.Reports, source), source.Token));
+        // At the arc of a rounded corner the ball came to rest on the dimple's corner, 0.0025 of the round left undone
+        Part box = Fillet(Block, [Block.Edges().Where(static e => Math.Abs(e.PositionAt(0).Z - e.PositionAt(1).Z) > 9).MaxBy(static e => e.Center().X + e.Center().Y)!], 6).Value;
+        double at = (6 - 4.2) * Math.Sqrt(0.5);
+        Part part = Less(box, Cube(0.4, 0.4, 4.8, 5.2, 9 + at, 4 + at));
+        static List<Edge> Rim(Part p) => [.. p.Edges().Where(static e => Flat(e, 5) && e.Length > 4)];
 
-        Result<ShapeWithHistory<Shape>> Run(IProgress<double> progress, CancellationToken token) =>
-            part.Shape.Fillet(Rim(part).Select(static e => new EdgeFillet(e, 1.8)), null, progress, token);
-    }
-
-    private sealed class CancelAt(int report, CancellationTokenSource? source) : IProgress<double>
-    {
-        public int Reports { get; private set; }
-
-        public void Report(double value)
-        {
-            if (++Reports == report)
-            {
-                source?.Cancel();
-            }
-        }
+        // The dimple's corner is 0.08 inside the round's border, where the round is 0.0008 deep at most
+        double left = Fillet(box, Rim(box), 4).Value.Volume - Fillet(part, Rim(part), 4).Value.Volume;
+        Assert.InRange(left, 0.032 - 3e-5, 0.032);
     }
 
     [Fact]
