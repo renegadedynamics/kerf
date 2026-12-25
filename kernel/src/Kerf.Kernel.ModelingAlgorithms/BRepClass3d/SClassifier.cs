@@ -585,6 +585,22 @@ internal class SClassifier
                 isFaultyLine = true;
             }
 
+            // Kerf (decision 78004): the faces are asked from behind the point and on past par (WalkFace), the edges above only from
+            // the point to par, as in OCCT. Where the crossing that decides is outside that, the edges there are asked too, and
+            // one no further than the crossing gives the line up
+            if (!isFaultyLine && _state is 3 or 4 && (parmin < 0 || parmin > par))
+            {
+                int asked = selectorLine.GetNbEdgeParam();
+                double margin = Max(10 * tol, 0.01 * par);
+                selectorLine.SetCurrentLine(l, parmin < 0 ? -margin : par, parmin < 0 ? 0 : parmin + margin);
+                selsEVL += tree.Select(selectorLine);
+                for (int i = asked + 1; i <= selectorLine.GetNbEdgeParam() && !isFaultyLine; i++)
+                {
+                    selectorLine.GetEdgeParam(i, out _, out _, out double at);
+                    isFaultyLine = Math.Abs(at) <= Math.Abs(parmin) + global::Kerf.Engine.Foundation.Precision.PConfusion();
+                }
+            }
+
             // Kerf (Swarf's request 43): the crossing that decided is the nearest only if no B-spline or Bézier face's
             // intersector missed a nearer one, which its polyhedron can where the line grazes a thin face; proved here, or
             // the line is given up on, as for a crossing on a face's side

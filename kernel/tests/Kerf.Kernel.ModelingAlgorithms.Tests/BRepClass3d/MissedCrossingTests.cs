@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Booleans;
 using Kerf.Construction;
 using Kerf.Engine.Classification;
 using Kerf.Engine.Construction.Api;
@@ -14,8 +15,8 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepClass3d;
 
 /// <summary>
 /// Points a solid's classifier read on the wrong side, unsaid: past a crossing its intersector missed on a surface of
-/// revolution (decision 78002), and by one inside a loose edge's tolerance (decision 78003). Judged by the solids' own
-/// formulas. The solids stand for the corpus's bug32424, and trj8_b1-ec-214, trj9_io1-id-214 and trj3_s1-al-214.
+/// revolution (decision 78002), by one inside a loose edge's tolerance (decision 78003), and by one on an edge just
+/// behind the point (decision 78004). Judged by the solids' own formulas. The solids stand for the corpus's bug32424, and trj8_b1-ec-214, trj9_io1-id-214 and trj3_s1-al-214.
 /// </summary>
 public class MissedCrossingTests
 {
@@ -148,5 +149,56 @@ public class MissedCrossingTests
 
         Assert.True(asked > 2000, $"{asked}");
         Assert.True(undecided < asked / 100, $"{undecided} of {asked} undecided");
+    }
+
+    // An L: a box 10 x 10 x 4 less its corner past (5, 5). Its inner edge runs up from (5, 5), its outer ones from (5, 10) and (10, 5)
+    [Theory]
+    [InlineData(5, 5)]
+    [InlineData(5, 10)]
+    [InlineData(10, 5)]
+    public void A_line_with_an_edge_just_behind_its_point_is_not_misread(double x, double y)
+    {
+        Shape corner = Primitives.Box(9, 9, 9).Value.Shape.Moved(Placement.At(new Point3D(5, 5, -1)));
+        Shape solid = TestShapes.Frozen(BooleanOperations.Cut([Primitives.Box(10, 10, 4).Value.Shape], [corner]).Value.Shape.AllSolids()[0]);
+        var explorer = new SolidExplorer(solid);
+        var random = new Random(78004);
+        int decided = 0;
+        for (int i = 0; i < 3000; i++)
+        {
+            // the line leaves the edge, passes the point 0.01 to 0.3 on, and is asked 30 further
+            double turn = random.NextDouble() * 2 * Math.PI, rise = random.NextDouble() - 0.5, back = 0.01 + (0.29 * random.NextDouble());
+            Vector3D along = new Vector3D(Math.Cos(turn), Math.Sin(turn), rise).Normalized();
+            Point3D p = new Point3D(x, y, 1 + (2 * random.NextDouble())) + (along * back);
+            if (Math.Min(Math.Min(Math.Abs(p.X - 5), Math.Abs(p.X - 10)), Math.Min(Math.Abs(p.Y - 5), Math.Abs(p.Y - 10))) < 1e-4)
+            {
+                continue;
+            }
+
+            Containment said;
+            bool givenUp;
+            try
+            {
+                SClassifier.s_testLine = (new Line3D(p, new Direction3D(along)), 30);
+                SClassifier.s_testLineFaulty = false;
+                var classifier = new SClassifier();
+                classifier.Perform(explorer, p, 1e-7);
+                said = classifier.StateOrUnknown();
+                givenUp = SClassifier.s_testLineFaulty;
+            }
+            finally
+            {
+                SClassifier.s_testLine = null;
+                SClassifier.s_testLineFaulty = false;
+            }
+
+            if (!givenUp)
+            {
+                decided++;
+                bool inside = p.X < 10 && p.Y < 10 && !(p.X > 5 && p.Y > 5);
+                Assert.True(said == (inside ? Containment.In : Containment.Out), $"{p} along {along}: {said}");
+            }
+        }
+
+        Assert.True(decided > 500, $"{decided}");
     }
 }

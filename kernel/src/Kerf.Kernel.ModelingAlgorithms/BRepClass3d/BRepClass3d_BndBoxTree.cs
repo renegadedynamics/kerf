@@ -208,10 +208,14 @@ internal sealed class BndBoxTreeSelectorLine : SpatialTree<int, Box>.Selector
     }
 
     /// <summary>Sets the line, and the segment of it from -PConfusion to <paramref name="maxParam"/> tested against the edges.</summary>
-    public void SetCurrentLine(in Line3D l, double maxParam)
+    public void SetCurrentLine(in Line3D l, double maxParam) =>
+        SetCurrentLine(l, -global::Kerf.Engine.Foundation.Precision.PConfusion(), maxParam);
+
+    /// <summary>Sets the line, and the segment of it from <paramref name="minParam"/> to <paramref name="maxParam"/> tested against the edges.</summary>
+    public void SetCurrentLine(in Line3D l, double minParam, double maxParam)
     {
         _l = l;
-        _lc.Load(new LineCurve3D(l), -global::Kerf.Engine.Foundation.Precision.PConfusion(), maxParam);
+        _lc.Load(new LineCurve3D(l), minParam, maxParam);
     }
 
     /// <summary>The <paramref name="i"/>-th edge met, with the parameters on it and on the line.</summary>
