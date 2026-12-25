@@ -30,7 +30,11 @@ public static partial class OffsetOperations
         /// moved one tangentially and isn't such a round is refused, as is a result that isn't one valid solid, a moved face that
         /// isn't at <paramref name="distance"/> from where it was, a volume the moved faces' areas don't account for, or a round
         /// the fillet can't put back (past both its faces' ends); each says which. A round past one face's end is put back as
-        /// the fillet builds it there, with the fillet's warning, <c>fillet.past-face-end</c>. Every face moves the same distance. The shape's other solids, where it has several,
+        /// the fillet builds it there, with the fillet's warning, <c>fillet.past-face-end</c>. Faces that then
+        /// cross or touch one they didn't before, or another of the shape's solids, are refused with
+        /// <see cref="OffsetDiagnostics.FacesMeet"/> (a pocket's floor moved through the bottom makes no hole), with how far they can
+        /// move as its <see cref="DiagnosticValue.Limit"/> where that is proved; where it can't be decided, the result carries the
+        /// warning <see cref="OffsetDiagnostics.Unverified"/>. Every face moves the same distance. The shape's other solids, where it has several,
         /// are kept as they are, and faces on more than one of them are refused.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="faces"/> is null.</exception>
@@ -67,7 +71,7 @@ public static partial class OffsetOperations
             }
             if (solids.Length == 1)
             {
-                return FacesOffset(solids[0], [.. moved], distance, progress, cancellationToken);
+                return MeetingNothing(s, solids[0], [.. moved], distance, FacesOffset(solids[0], [.. moved], distance, progress, cancellationToken), cancellationToken);
             }
 
             // A shape of several solids: the one the faces are on moved, the others kept
@@ -77,7 +81,8 @@ public static partial class OffsetOperations
                 return Result<ShapeWithHistory<Shape>>.Failure([FacesRefused(distance, $"the faces are on {holding.Length} of the shape's solids; move the faces of one "
                                                                                        + "solid at a time", moved.Select(static f => (Shape)f))]);
             }
-            Result<ShapeWithHistory<Shape>> one = FacesOffset(holding[0], [.. moved], distance, progress, cancellationToken);
+            Result<ShapeWithHistory<Shape>> one = MeetingNothing(s, holding[0], [.. moved], distance, FacesOffset(holding[0], [.. moved], distance, progress, cancellationToken),
+                                                                 cancellationToken);
             if (!one.TryGetValue(out ShapeWithHistory<Shape>? done))
             {
                 return one;
@@ -103,11 +108,55 @@ public static partial class OffsetOperations
 
     private static readonly MassOptions FacesPrecise = new() { Tolerance = 1e-10 };
 
+    private static readonly MassOptions AreaPrecise = new() { Tolerance = 1e-7 };
+
     // A round beside a moved face: its radius and the faces it's tangent to, the moved one first
     private sealed record FaceRound(Face Face, double Radius, Face One, Face Two);
 
     private static Diagnostic FacesRefused(double distance, string why, IEnumerable<Shape> shapes) =>
         Diagnostic.Error(OffsetDiagnostics.Failed, $"The faces couldn't be offset by {distance:G6}: {why}.").WithShapes(shapes);
+
+    // What was made, unless it now meets itself or another solid of the shape (decision 83101): then why not
+    private static Result<ShapeWithHistory<Shape>> MeetingNothing(Shape input, Solid moving, Face[] moved, double distance, Result<ShapeWithHistory<Shape>> made,
+                                                                  CancellationToken cancellationToken)
+    {
+        if (!made.TryGetValue(out ShapeWithHistory<Shape>? done))
+        {
+            return made;
+        }
+        cancellationToken = Cancellation.Effective(cancellationToken);
+        using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
+        using InexactFits.Scope fits = InexactFits.Watch();
+        Diagnostic? problem;
+        try
+        {
+            problem = MovedFacesMeet.Problem(input, moving, moved, distance, done.Shape, done.History, cancellationToken);
+            // How far the faces can go is said only where it is found so too: a thousandth under it they move, and just past it not
+            if (problem?.Values.FirstOrDefault(static v => v.Name == DiagnosticValue.Limit) is { Value: > 0 and var limit }
+                && !(Moves(limit * 0.999) && !Moves(limit * 1.0001)))
+            {
+                problem = MovedFacesMeet.Problem(input, moving, moved, distance, done.Shape, done.History, cancellationToken, limits: false);
+            }
+        }
+        catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e))
+        {
+            problem = Diagnostic.Warning(OffsetDiagnostics.Unverified, "The faces' offset couldn't be checked for whether it passes through itself: the check failed.")
+                                .WithShapes(moved.Select(static f => (Shape)f));
+        }
+        return problem switch
+        {
+            null => made,
+            { IsError: true } refused => Result<ShapeWithHistory<Shape>>.Failure([refused]),
+            var warning => Result<ShapeWithHistory<Shape>>.Success(done, [.. made.Diagnostics, warning]),
+        };
+
+        bool Moves(double size)
+        {
+            double by = Math.CopySign(size, distance);
+            return FacesOffset(moving, moved, by, null, cancellationToken).TryGetValue(out ShapeWithHistory<Shape>? tried)
+                   && MovedFacesMeet.Problem(input, moving, moved, by, tried.Shape, tried.History, cancellationToken, limits: false) is not { IsError: true };
+        }
+    }
 
     private static Result<ShapeWithHistory<Shape>> FacesOffset(Shape solid, Face[] faces, double distance, IProgress<double>? progress,
                                                               CancellationToken cancellationToken)
@@ -118,13 +167,14 @@ public static partial class OffsetOperations
         // 1. The rounds beside the moved faces, and no other face tangent to one; 2. the rounds taken off, the faces moved with
         // mitred joins, checked. Both inside the operation, which watches the approximations reading the faces makes
         var rounds = new List<FaceRound>();
+        var unsure = new List<Face>();
         Result<ShapeWithHistory<Shape>> sharp = EngineOperation.Run<Shape>(range =>
         {
             if (RoundsBeside(solid, faces, rounds) is { } tangent)
             {
                 return new EngineOutcome(false, static () => default, Failure: FacesRefused(distance, tangent.Why, [tangent.Face, tangent.Other]));
             }
-            return MovedSharp(solid, faces, rounds, distance, range);
+            return MovedSharp(solid, faces, rounds, distance, unsure, range);
         }, FacesRefused(distance, "the offset failed", faces.Select(static f => (Shape)f)), progress, cancellationToken, FacesWhat);
         if (!sharp.TryGetValue(out ShapeWithHistory<Shape>? movedSharp) || rounds.Count == 0)
         {
@@ -157,6 +207,16 @@ public static partial class OffsetOperations
         }
         History history = new(record);
         History filleting = done.History.ToEngine();
+        // A round put back over a small face (a pin beside a boss's foot) takes it away and says nothing, but where it goes past a
+        // face's end, which it warns of. A face along the rounded edge may be just as wide as its round, and used up by it
+        Face[] left = [.. done.Shape.AllFaces()];
+        Shape[] covered = [.. movedSharp.Shape.AllFaces().Where(f => !Images(filleting, f).Any(m => left.Any(k => k.IsSame(m)))
+                                                                            && !f.AllEdges().Any(e => again.Any(r => r.Edge.IsSame(e)))).Select(static f => (Shape)f)];
+        if (covered.Length > 0 && !rounded.Diagnostics.Any(static d => d.Code == FilletDiagnostics.PastFaceEnd))
+        {
+            return Refused("the rounds beside the moved faces, put back, cover other faces", covered);
+        }
+        Shape[] runInto = RunInto(movedSharp.Shape, done.Shape, filleting, edgesOf);
         history.Merge(filleting);
         // Each new round generated by the old round whose two faces meet at its edge, not by any other of its radius
         foreach ((FaceRound round, Edge[] edges) in edgesOf)
@@ -174,9 +234,36 @@ public static partial class OffsetOperations
         }
         Shape result = done.Shape;
         // The fillet's warnings carried: a round put back past the end of a face beside it, as lane FF builds it (decision 3183), says so
-        System.Collections.Immutable.ImmutableArray<Diagnostic> warned = [.. rounded.Diagnostics.Where(static d => !d.IsError)];
+        System.Collections.Immutable.ImmutableArray<Diagnostic> warned = [.. sharp.Diagnostics.Concat(rounded.Diagnostics).Where(static d => !d.IsError)];
+        if (runInto.Length > 0 && !warned.Any(static d => d.Code == FilletDiagnostics.PastFaceEnd))
+        {
+            warned = warned.Add(Diagnostic.Warning(OffsetDiagnostics.Unverified, "The faces' offset couldn't be checked where a round beside a moved face, put back, runs into a face it wasn't beside.")
+                                          .WithShapes(runInto));
+        }
         return EngineOperation.Run<Shape>(_ => new EngineOutcome(true, () => result, history, Valid: true, Warnings: warned),
                                           FacesRefused(distance, "the offset failed", faces.Select(static f => (Shape)f)), progress, cancellationToken);
+    }
+
+    // The rounds put back that now meet a face their edges had no vertex with (another boss's round, its foot overlapping theirs), each
+    // as it was before the move. The fillet joins the two, and the solid can hold more than both alone, so it isn't taken on trust
+    private static Shape[] RunInto(Shape sharp, Shape result, History filleting, List<(FaceRound Round, Edge[] Edges)> edgesOf)
+    {
+        Face[] before = [.. sharp.AllFaces()], after = [.. result.AllFaces()];
+        var run = new List<Shape>();
+        foreach ((FaceRound round, Edge[] edges) in edgesOf)
+        {
+            Face[] made = [.. after.Where(f => edges.Any(e => filleting.Generated(e).Any(g => g.IsSame(f))))];
+            Vertex[] ends = [.. edges.SelectMany(static e => e.AllVertices())];
+            bool AtAnEnd(Shape shape) => shape.AllVertices().Any(v => ends.Any(w => w.IsSame(v)));
+            bool Expected(Face face) => before.Any(f => AtAnEnd(f) && Images(filleting, f).Any(m => m.IsSame(face)))
+                                        || edgesOf.SelectMany(static o => o.Edges).Any(e => AtAnEnd(e) && filleting.Generated(e).Any(g => g.IsSame(face)))
+                                        || ends.Any(v => filleting.Generated(v).Any(g => g.IsSame(face)));
+            if (after.Any(f => made.Any(m => MovedFacesMeet.SharesVertex(m, f)) && !Expected(f)))
+            {
+                run.Add(round.Face);
+            }
+        }
+        return [.. run];
     }
 
     // The rounds beside the moved faces, into rounds; the moved face and its neighbour where one is tangent to it and isn't a round
@@ -209,7 +296,7 @@ public static partial class OffsetOperations
     }
 
     // The solid with its rounds taken off and the faces moved, sharp; checked against the distance and the moved faces' areas
-    private static EngineOutcome MovedSharp(Shape solid, Face[] faces, List<FaceRound> rounds, double distance, ProgressRange range)
+    private static EngineOutcome MovedSharp(Shape solid, Face[] faces, List<FaceRound> rounds, double distance, List<Face> unsure, ProgressRange range)
     {
         EngineOutcome Refused(string why, IEnumerable<Shape> shapes) =>
             new(false, static () => default, Failure: FacesRefused(distance, why, shapes));
@@ -254,7 +341,180 @@ public static partial class OffsetOperations
             images.Add(ShapeCasts.Face(image[0]));
         }
 
-        var offset = new MakeOffset();
+        (SharpMove? made, string? why, int of) = MovedBy(sharp, images, distance, range);
+        if (made is null)
+        {
+            return Refused(why!, of < 0 ? faces.Select(static f => (Shape)f) : [faces[of]]);
+        }
+
+        // The volume what the moved faces' areas between give: the solid swept by faces moved along their normals has a volume of
+        // their area at each distance on the way, added up. That lies between the areas before and after, times the distance, but
+        // where the area grows and then shrinks (decision 83102)
+        double before = AreaOf(images), after = made.Area;
+        double volumeBefore = MeasureOperations.IntegrateVolumeOrThrow(sharp, FacesPrecise);
+        double change = MeasureOperations.IntegrateVolumeOrThrow(made.Solid, FacesPrecise) - volumeBefore, size = Math.Abs(distance);
+        double low = Math.Min(before, after), high = Math.Max(before, after), slack = 1e-6 * high * size + 1e-9 * volumeBefore;
+        bool between = change * Math.Sign(distance) >= low * size - slack && change * Math.Sign(distance) <= high * size + slack;
+        (Face Face, bool? Swept)[] gone = [.. made.Gone.Select(f => (f, SweptOver(f, sharp, images, made, distance))).Where(static g => g.Item2 != true)];
+        if ((!between || gone.Length > 0) && !SweptByAreasBetween(sharp, images, distance, before, after, change, slack, range))
+        {
+            if (gone.Any(static g => g.Swept == false))
+            {
+                return Refused("faces the moved ones don't sweep over are gone from the result", gone.Where(static g => g.Swept == false).Select(static g => (Shape)g.Face));
+            }
+            if (between)
+            {
+                // Not shown wrong, and the volume is what the areas allow: given, and said
+                unsure.AddRange(gone.Select(static g => g.Face));
+            }
+            else
+            {
+                return Refused($"its volume changed by {change:G9}, where the moved faces' areas, {before:G9} before and {after:G9} after, "
+                               + $"give between {low * distance:G9} and {high * distance:G9}, and those on the way don't account for it", faces.Select(static f => (Shape)f));
+            }
+        }
+
+        History offsetting = made.History;
+        Solid moved = made.Solid;
+        history.Merge(offsetting);
+        Shape built = moved;
+        return new EngineOutcome(true, () => built, history, Valid: true, Warnings: unsure.Count == 0 ? [] :
+            [Diagnostic.Warning(OffsetDiagnostics.Unverified, "The faces' offset couldn't be checked for whether the moved faces sweep over the whole of the faces gone from it.")
+                       .WithShapes(unsure.Select(static f => (Shape)f))]);
+    }
+
+    // The faces' area, each to AreaPrecise's error, a tenth of what the slack allows for: by a fixed number of points, as
+    // it was, the area inside a spline of 10 to 15 points was up to 1.3e-4 out, and a right solid refused (issue 199)
+    private static double AreaOf(IEnumerable<Face> faces) => faces.Sum(static f => MeasureOperations.IntegrateAreaOrThrow(f, AreaPrecise));
+
+    // Whether a change of volume is what the moved faces' areas on the way add up to (decision 83102; issue 183). Flat faces among flat
+    // faces have corners that move evenly, so an area that is a quadratic in the distance, whose sum Simpson's rule gives exactly from
+    // the area halfway. Any other's isn't, so its quarters are taken too, and the sum held to within what they changed it by, many
+    // times what they leave. The faces are moved that far to measure them: work done only for a solid otherwise refused
+    private static bool SweptByAreasBetween(Shape sharp, List<Face> images, double distance, double before, double after, double change, double slack, ProgressRange range)
+    {
+        double? Area(double part) => MovedBy(sharp, images, distance * part, range).Made?.Area;
+        if (Area(0.5) is not { } half)
+        {
+            return false;
+        }
+        double sum = distance * (before + 4 * half + after) / 6;
+        var neighbours = new FilletLimits.Neighbours(sharp);
+        if (images.SelectMany(neighbours.Edges).SelectMany(neighbours.Faces).All(static f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Plane))
+        {
+            return Math.Abs(change - sum) <= slack;
+        }
+        if (Area(0.25) is not { } quarter || Area(0.75) is not { } last)
+        {
+            return false;
+        }
+        double finer = distance * (before + 4 * quarter + 2 * half + 4 * last + after) / 12;
+        return Math.Abs(change - finer) <= Math.Abs(finer - sum) + slack;
+    }
+
+    // Whether the moved faces sweep over the whole of a face, by points of it. Swept: each lies on the way of one of them, from where it was to
+    // where it is. Not swept, shown by one point: no moved face's surface passes it within the distance, or it lies the wrong side of the
+    // result's boundary, outside where the faces add and inside where they take away. Otherwise not known: null
+    private static bool? SweptOver(Face face, Shape sharp, List<Face> images, SharpMove made, double distance)
+    {
+        var neighbours = new FilletLimits.Neighbours(sharp);
+        bool[] straight = [.. images.Select(i => MovedFacesMeet.Straight(i, neighbours))];
+        BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+        var points = new List<Point3D>(face.AllVertices().Select(static v => v.Point));
+        for (int i = 0; i < 25 && Tool.Surface(face) is { } surface; i++)
+        {
+            Point3D p = surface.Value(u0 + (u1 - u0) * (i % 5 + 0.5) / 5, v0 + (v1 - v0) * (i / 5 + 0.5) / 5);
+            if (Kerf.Engine.Classification.LooseFaces.IsOn(face, p, Tolerances.Linear) == true)
+            {
+                points.Add(p);
+            }
+        }
+        bool? swept = points.Count > 0 ? true : null;
+        foreach (Point3D p in points)
+        {
+            bool? passed = false;
+            for (int i = 0; i < images.Count && passed != true; i++)
+            {
+                bool? by = Passed(images[i], made.Moved[i], straight[i], p, distance);
+                passed = by == true ? true : by is null ? null : passed;
+            }
+            if (passed == false || passed is null && Kerf.Engine.Classification.KeptClassifiers.Decided(made.Solid, p, Tolerances.Linear) == (distance > 0 ? Containment.Out : Containment.In))
+            {
+                return false;
+            }
+            swept = passed is null ? null : swept;
+        }
+        return swept;
+    }
+
+    // Whether a moved face passes a point: true where the point lies over the face both where it was and where it is, false where
+    // the face's whole surface doesn't pass it within the distance, or where the faces beside it run straight along its normals, so
+    // that its outline only grows or only shrinks, and the point lies over it at neither; null otherwise
+    private static bool? Passed(Face before, Face after, bool straight, Point3D point, double distance)
+    {
+        if (Tool.Surface(before) is not { } surface)
+        {
+            return null;
+        }
+        var project = new ProjectPointOnSurface(point, surface);
+        // A spline's surface ends, and beyond it nothing is known
+        bool? passed = project.IsDone && project.NbPoints() > 0
+                       && new FaceSurfaceAdaptor(before).GetType() is SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus
+            ? false : null;
+        for (int i = 1; project.IsDone && i <= project.NbPoints(); i++)
+        {
+            project.Parameters(i, out double u, out double v);
+            surface.D1(u, v, out Point3D foot, out Vector3D du, out Vector3D dv);
+            Vector3D normal = du.Cross(dv);
+            if (!(normal.Magnitude > 0))
+            {
+                passed = null;
+                continue;
+            }
+            normal = normal * ((before.Orientation == Orientation.Reversed ? -1 : 1) * Math.Sign(distance) / normal.Magnitude);
+            double way = new Vector3D(foot, point).Dot(normal);
+            if (way < -1e-6 || way > Math.Abs(distance) + 1e-6)
+            {
+                continue;
+            }
+            bool? over = Kerf.Engine.Classification.LooseFaces.IsOn(before, foot, 1e-6);
+            bool? overAfter = Kerf.Engine.Classification.LooseFaces.IsOn(after, foot + normal * Math.Abs(distance), 1e-6);
+            if (over == true && overAfter == true)
+            {
+                return true;
+            }
+            passed = straight && over == false && overAfter == false ? passed : null;
+        }
+        return passed;
+    }
+
+    // The sharp solid with the faces moved: the solid, its history from the sharp one, the moved faces in it and their area, and the
+    // sharp solid's faces that it has none of
+    private sealed record SharpMove(Solid Solid, History History, Face[] Moved, double Area, Face[] Gone);
+
+    // The faces moved on the sharp solid, each once and at the distance from where it was; or why not, and which face's fault it
+    // is (-1 for all of them). The loops join corners only within their tolerances, so that a step a thousandth high isn't closed;
+    // where that makes nothing, as OCCT's do, within 0.001 (decision 83103)
+    private static (SharpMove? Made, string? Why, int Of) MovedBy(Shape sharp, List<Face> images, double distance, ProgressRange range)
+    {
+        var near = new MakeOffset { LoopsByTolerances = true };
+        try
+        {
+            // Where nothing was kept apart that OCCT would have joined, its loops would fail the same way
+            if (MovedBy(near, sharp, images, distance, range) is var made && (made.Made is not null || !near.LoopsKeptApart))
+            {
+                return made;
+            }
+        }
+        catch (Exception e) when (near.LoopsKeptApart && (ExpectedFailures.Is(e) || Refusal.IsFailure(e)))
+        {
+            // Made as OCCT makes it, which fails for its own reason if it does
+        }
+        return MovedBy(new MakeOffset(), sharp, images, distance, range);
+    }
+
+    private static (SharpMove? Made, string? Why, int Of) MovedBy(MakeOffset offset, Shape sharp, List<Face> images, double distance, ProgressRange range)
+    {
         offset.Initialize(sharp, 0, Precision.Confusion(), OffsetMode.Skin, false, selfInter: false, JoinKind.Intersection);
         foreach (Face image in images)
         {
@@ -263,7 +523,7 @@ public static partial class OffsetOperations
         offset.MakeOffsetShape(range);
         if (!offset.IsDone)
         {
-            return Refused($"OCCT's offset failed ({StatusDiagnostics.ToDiagnostic(offset.Error())?.Message.TrimEnd('.')})", faces.Select(static f => (Shape)f));
+            return (null, $"OCCT's offset failed ({StatusDiagnostics.ToDiagnostic(offset.Error())?.Message.TrimEnd('.')})", -1);
         }
         Shape skin = offset.Shape();
         Solid moved;
@@ -276,22 +536,18 @@ public static partial class OffsetOperations
             moved = BrepLibrary.ClosedSolidOriented(new MakeSolid(skin.AllShells()[0]).Solid(), out bool oriented);
             if (!oriented)
             {
-                return Refused("the moved faces don't close a solid", faces.Select(static f => (Shape)f));
+                return (null, "the moved faces don't close a solid", -1);
             }
         }
         else
         {
-            return Refused("the moved faces don't make one solid", faces.Select(static f => (Shape)f));
+            return (null, "the moved faces don't make one solid", -1);
         }
         if (Validity.Problem(moved, FacesWhat) is { } invalid)
         {
-            return Refused($"the result isn't valid: {invalid.Message.TrimEnd('.')}", faces.Select(static f => (Shape)f));
+            return (null, $"the result isn't valid: {invalid.Message.TrimEnd('.')}", -1);
         }
         History offsetting = MakerOutcome.HistoryOf(new MovedFacesHistory(offset), [sharp]);
-
-        // Each moved face once, on the surface its distance from where it was; and the volume what its areas between give: the
-        // solid swept by a face moved along its normal has a volume between its area before and after, times the distance
-        double areaBefore = 0, areaAfter = 0;
         var movedFaces = new List<Face>();
         for (int i = 0; i < images.Count; i++)
         {
@@ -299,29 +555,17 @@ public static partial class OffsetOperations
             Face[] inResult = [.. moved.AllFaces().Where(f => made.Any(m => m.IsSame(f)))];
             if (inResult.Length != 1)
             {
-                return Refused("a moved face was closed up or split by its neighbours: the distance is more than fits", [faces[i]]);
+                return (null, "a moved face was closed up or split by its neighbours: the distance is more than fits", i);
             }
             if (Away(images[i], inResult[0], Math.Abs(distance)) is { } off)
             {
-                return Refused($"a moved face lies {off:G6} from where it was, not {Math.Abs(distance):G6}", [faces[i]]);
+                return (null, $"a moved face lies {off:G6} from where it was, not {Math.Abs(distance):G6}", i);
             }
-            areaBefore += Kerf.Engine.Measurement.MassPropertiesBuilder.AreaOfFaces(images[i]);
-            areaAfter += Kerf.Engine.Measurement.MassPropertiesBuilder.AreaOfFaces(inResult[0]);
             movedFaces.Add(inResult[0]);
         }
-        double volumeBefore = MeasureOperations.IntegrateVolumeOrThrow(sharp, FacesPrecise);
-        double volumeAfter = MeasureOperations.IntegrateVolumeOrThrow(moved, FacesPrecise);
-        double swept = (volumeAfter - volumeBefore) / distance;
-        double low = Math.Min(areaBefore, areaAfter), high = Math.Max(areaBefore, areaAfter), slack = 1e-6 * high + 1e-9 * volumeBefore / Math.Abs(distance);
-        if (swept < low - slack || swept > high + slack)
-        {
-            return Refused($"its volume changed by {volumeAfter - volumeBefore:G9}, where the moved faces' areas, {areaBefore:G9} before and {areaAfter:G9} after, "
-                           + $"give between {low * distance:G9} and {high * distance:G9}", faces.Select(static f => (Shape)f));
-        }
-
-        history.Merge(offsetting);
-        Shape built = moved;
-        return new EngineOutcome(true, () => built, history, Valid: true);
+        Face[] kept = [.. moved.AllFaces()];
+        return (new SharpMove(moved, offsetting, [.. movedFaces], AreaOf(movedFaces),
+                              [.. sharp.AllFaces().Where(f => !Images(offsetting, f).Any(m => kept.Any(k => k.IsSame(m))))]), null, -1);
     }
 
     // BRepOffset_MakeOffset's history with each face's offset, which it says it generated, said to be the face modified: here a

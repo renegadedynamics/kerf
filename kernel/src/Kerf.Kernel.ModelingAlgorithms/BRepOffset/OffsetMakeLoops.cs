@@ -35,6 +35,24 @@ internal sealed class OffsetMakeLoops
     {
     }
 
+    /// <summary>Whether the loops join vertices only within their own tolerances, not OCCT's 0.001 (Kerf, decision 83103).</summary>
+    public bool ByTolerances { get; set; }
+
+    /// <summary>Whether <see cref="ByTolerances"/> made anything of the loops that OCCT's 0.001 wouldn't have.</summary>
+    public bool KeptApart => _loops.Any(static l => l.KeptApart);
+
+    private readonly List<Loop> _loops = [];
+
+    private Loop NewLoops()
+    {
+        var loops = new Loop { ByTolerances = ByTolerances };
+        if (ByTolerances)
+        {
+            _loops.Add(loops);
+        }
+        return loops;
+    }
+
     //=================================================================================================
 
     /// <summary>
@@ -46,7 +64,7 @@ internal sealed class OffsetMakeLoops
     {
         NCollection_List<Shape>.Iterator it = new(lf);
         NCollection_List<Shape>.Iterator itl = new(), itLCE = new();
-        Loop loops = new();
+        Loop loops = NewLoops();
         loops.VerticesForSubstitute(_verVerMap);
         loops.SetImageVV(imageVV);
         using ProgressScope psOuter = new(range, null, 2);
@@ -223,7 +241,7 @@ internal sealed class OffsetMakeLoops
         //-----------------------------------------
         NCollection_List<Shape>.Iterator it = new(lContext);
         NCollection_List<Shape>.Iterator itl = new(), itLCE = new();
-        Loop loops = new();
+        Loop loops = NewLoops();
         loops.VerticesForSubstitute(_verVerMap);
         Explorer exp = new();
         HashSet<Shape> mapExtent = new(ShapeHasher.Instance);
@@ -459,7 +477,7 @@ internal sealed class OffsetMakeLoops
     {
         NCollection_List<Shape>.Iterator itr = new(), itl = new(), itLCE = new();
         bool toRebuild;
-        Loop loops = new();
+        Loop loops = NewLoops();
         loops.VerticesForSubstitute(_verVerMap);
         BrepBuilder b = new();
 

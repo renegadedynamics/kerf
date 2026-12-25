@@ -1715,15 +1715,22 @@ given along their normals, out of the material when positive (other CAD systems'
 beside them extend or trim along their own surfaces to meet them, and the rest stay where they were. A round beside a
 moved face (a cylinder, torus or sphere tangent to it and to one other face) keeps its radius: Kerf takes it off, moves
 the faces, and rounds the edge again at that radius with its fillet's checks. Every moved face is checked to lie at the
-distance from where it was, and the volume against what the moved faces' areas, before and after, account for. A face
+distance from where it was, and the volume against what the moved faces' areas on the way account for. A face
 that meets a moved one tangentially and isn't such a round (a slot's round end beside its flat side) is refused, as is
 a round the fillet can't put back (past both its faces' ends) or a face moved through the solid, each saying which (a round
-past one face's end is put back as the fillet builds it there, with a `fillet.past-face-end` warning):
+past one face's end is put back as the fillet builds it there, with a `fillet.past-face-end` warning).
 
 ```csharp
 // A 60 x 40 x 10 box with a boss of radius 10 on it, its foot rounded 2: the boss's wall out 1, the round following
 Part grown = OffsetFaces(boss, [boss.Faces().Where(GeometryKind.Cylinder).Single()], 1).Value;   // 27863.0655 (Pappus)
 ```
+
+A face can't be moved through, or onto, one it isn't beside: a pocket's floor through the bottom doesn't make a hole, it is
+refused with `offset.faces-meet`, naming the face reached and, where Kerf can prove it, how far the face can go (the value
+`limit`). Cut the hole instead. It can be moved right past a smaller feature on a face beside it: a boss's wall grown over a
+pin lower than the boss takes the pin in. Where Kerf can't tell whether two faces meet (they lie within about their
+tolerances, 2e-7 on most parts, of each other), or whether a feature that is gone was passed over whole, the part carries an
+`offset.unverified` warning naming the faces.
 
 **A curved face can't be thickened past the centre it curves about.** Thickening a cylinder's round face inwards by
 its radius or more would carry it through its axis, where it turns inside out, and OCCT (and build123d) quietly made a

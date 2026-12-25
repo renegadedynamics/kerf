@@ -1390,8 +1390,10 @@ public static partial class Operations
     /// why, where the faces are on more than one of its solids, where a face beside a moved one meets it
     /// tangentially and isn't a round, a moved face closes up, the result isn't one valid solid or isn't what the moved faces
     /// account for, or a round the fillet can't put back (past both its faces' ends); <see cref="ModelingDiagnostics.ForeignSelection"/>
-    /// where a face isn't the part's own, carrying it. A round past one face's end is put back as the fillet builds it there,
-    /// with the fillet's warning, <c>fillet.past-face-end</c>.
+    /// where a face isn't the part's own, carrying it; <c>offset.faces-meet</c> where the moved faces go through or touch a face
+    /// they aren't beside, or another solid, naming it and, where that is proved, how far they can move. A round past one face's end
+    /// is put back as the fillet builds it there, with the fillet's warning, <c>fillet.past-face-end</c>; <c>offset.unverified</c>
+    /// warns where Kerf couldn't tell whether two faces meet, or whether the moved faces passed over the whole of one that is gone.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="faces"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">No faces are given, or <paramref name="distance"/> is within 1e-7 of zero or
