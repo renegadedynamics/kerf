@@ -375,6 +375,7 @@ internal class SClassifier
         int saidIn = 0, saidOut = 0; // Kerf (decision 78002): the answers of lines that nothing proves
         LooseLines byLoose = default; // Kerf (decision 78003)
         int chosenLines = 0;
+        bool others = false; // Kerf (decision 78005)
         while (isFaultyLine)
         {
             Cancellation.ThrowIfRequested();
@@ -391,7 +392,7 @@ internal class SClassifier
                 (l, par, iFlag) = (testLine.Line, testLine.Par, 0);
                 indFace = 1;
             }
-            else if (byLoose.Lines > 0 && chosenLines < LooseDirections.Length)
+            else if ((byLoose.Lines > 0 || others) && chosenLines < LooseDirections.Length)
             {
                 // Kerf (decision 78003): after a loose edge, lines in fixed directions, out past the solid, before the next the
                 // explorer offers: it looks for a point of a face to aim at, which costs far more than the line, and may offer
@@ -438,6 +439,14 @@ internal class SClassifier
                     return;
                 }
 
+                // Kerf (decision 78005): the explorer offers a line a face, often the same one again, so lines given up on as
+                // unproved say nothing of the others: the fixed directions are tried before the point is undecided
+                if (_unproved && s_testLine is null && chosenLines < LooseDirections.Length)
+                {
+                    others = true;
+                    continue;
+                }
+
                 _state = _unproved ? 5 : FallbackLines(solidExplorer, p, tol);
                 s_route?.Add($"no more lines: {(_unproved ? "unproved" : "fallback")} {_state}");
                 return;
@@ -475,8 +484,7 @@ internal class SClassifier
             double nearFaultPar = RealLast(); // Parameter on line.
             selectorLine.ClearResults();
             selectorLine.SetCurrentLine(l, par);
-            int selsEVL = 0;
-            selsEVL = tree.Select(selectorLine); // SelsEE > 0 => Line/Edges & Line/Vertex intersection
+            int selsEVL = tree.Select(selectorLine); // SelsEE > 0 => Line/Edges & Line/Vertex intersection
             if (selsEVL > 0)
             {
                 // Line and edges / vertices interference.
@@ -593,7 +601,7 @@ internal class SClassifier
                 int asked = selectorLine.GetNbEdgeParam();
                 double margin = Max(10 * tol, 0.01 * par);
                 selectorLine.SetCurrentLine(l, parmin < 0 ? -margin : par, parmin < 0 ? 0 : parmin + margin);
-                selsEVL += tree.Select(selectorLine);
+                tree.Select(selectorLine);
                 for (int i = asked + 1; i <= selectorLine.GetNbEdgeParam() && !isFaultyLine; i++)
                 {
                     selectorLine.GetEdgeParam(i, out _, out _, out double at);
@@ -639,10 +647,9 @@ internal class SClassifier
                         return;
                 }
 
-                // Kerf (decision 78003): the crossing that decided is inside the tolerance of an edge or a vertex the line
-                // passes, where the faces beside it needn't meet, so which of them the line crosses there, or whether any,
+                // Kerf (decision 78003): the crossing that decided is inside the tolerance of an edge or a vertex, where the faces beside it needn't meet, so which of them the line crosses there, or whether any,
                 // isn't known: another line
-                if (!isFaultyLine && _state is 3 or 4 && selsEVL > 0 && IsByLooseEdge(selectorLine, l, parmin, parmin))
+                if (!isFaultyLine && _state is 3 or 4 && solidExplorer.ByLooseEdge(global::Kerf.Engine.Geometry.ElCLib.Value(parmin, l), LooseFrom))
                 {
                     s_loose++;
                     isFaultyLine = true;
@@ -996,8 +1003,8 @@ internal class SClassifier
     private const double LooseFrom = 10 * 1e-7;
 
     // Kerf (decision 78003): whether the crossing at `at` of the line is within the tolerance of a loose edge or vertex that
-    // the selector found the line passes, at `edgeAt` of the selector's line, or is that edge's own (GetTransi's)
-    private static bool IsByLooseEdge(BndBoxTreeSelectorLine passed, in Line3D l, double at, double edgeAt)
+    // the selector found the line passes
+    private static bool IsByLooseEdge(BndBoxTreeSelectorLine passed, in Line3D l, double at)
     {
         Point3D crossing = global::Kerf.Engine.Geometry.ElCLib.Value(at, l);
         for (int i = 1; i <= passed.GetNbVertParam(); i++)
@@ -1012,7 +1019,7 @@ internal class SClassifier
 
         for (int i = 1; i <= passed.GetNbEdgeParam(); i++)
         {
-            passed.GetEdgeParam(i, out Edge edge, out double parameter, out double along);
+            passed.GetEdgeParam(i, out Edge edge, out double parameter, out _);
             double tolerance = Tool.Tolerance(edge);
             if (!(tolerance > LooseFrom))
             {
@@ -1020,7 +1027,7 @@ internal class SClassifier
             }
 
             var curve = new EdgeCurveAdaptor(edge);
-            if (along == edgeAt || curve.Value(parameter).DistanceSquaredTo(crossing) <= tolerance * tolerance)
+            if (curve.Value(parameter).DistanceSquaredTo(crossing) <= tolerance * tolerance)
             {
                 return true;
             }
@@ -1046,7 +1053,7 @@ internal class SClassifier
     /// </summary>
     internal global::Kerf.Engine.Foundation.UndecidedPointException Undecided() => new(Diagnostic.Error(MeasurementDiagnostics.ClassificationUnknown,
         string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"Whether the point ({_point.X:G9}, {_point.Y:G9}, {_point.Z:G9}) is inside the solid couldn't be decided: {(_exhausted ? $"proving where its lines cross the solid's B-spline and Bézier faces took more than {PointBudget:N0} patches" : _why ?? "no line the classifier tried from it could be proved to cross the solid's B-spline and Bézier faces where it does")}. The point may be too near a curved surface, or the shape may be invalid (a face reaching far beyond the rest, or shells that don't close).")));
+            $"Whether the point ({_point.X:G9}, {_point.Y:G9}, {_point.Z:G9}) is inside the solid couldn't be decided: {(_exhausted ? $"proving where its lines cross the solid's curved faces took more than {PointBudget:N0} patches" : _why ?? "no line the classifier tried from it could be proved to cross the solid's curved faces (B-spline, Bézier, revolved or extruded) where it does")}. The point may be too near a curved surface, or the shape may be invalid (a face reaching far beyond the rest, or shells that don't close).")));
 
     /// <summary>
     /// Kerf (decision 2941): the result as <see cref="State"/> gives it, but <see cref="Containment.Unknown"/> where the point
@@ -1424,7 +1431,7 @@ internal class SClassifier
             // Kerf (decision 78003): a crossing inside a loose edge's tolerance decides only with others, as above. The line
             // starts `reach` before the point
             if (clean && state != 0 && double.IsFinite(fault)
-                && (IsByLooseEdge(selectorLine, line, reach + nearest, double.NaN) || IsByLooseEdge(selectorLine, line, reach - nearest, double.NaN)))
+                && (IsByLooseEdge(selectorLine, line, reach + nearest) || IsByLooseEdge(selectorLine, line, reach - nearest)))
             {
                 clean = false;
                 s_loose++;

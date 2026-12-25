@@ -25,6 +25,9 @@ internal sealed class BndBoxTreeSelectorPoint : SpatialTree<int, Box>.Selector
     private readonly IndexedSet<Shape> _mapOfShape; // shapes (vertices + edges)
     private Point3D _p = new();
 
+    /// <summary>Edges and vertices of no more than this tolerance are passed over (decision 78003).</summary>
+    public double LooserThan { get; init; }
+
     /// <summary>A selector over the shapes of <paramref name="mapOfShape"/> (the tree's objects are their indices).</summary>
     public BndBoxTreeSelectorPoint(IndexedSet<Shape> mapOfShape)
     {
@@ -49,7 +52,7 @@ internal sealed class BndBoxTreeSelectorPoint : SpatialTree<int, Box>.Selector
         {
             Edge e = ShapeCasts.Edge(shp);
             double edgeTSq = Tool.Tolerance(e);
-            if (SplineHull.KeepsAway(e, edgeTSq, _p, null))
+            if (edgeTSq <= LooserThan || SplineHull.KeepsAway(e, edgeTSq, _p, null))
             {
                 return false;
             }
@@ -76,6 +79,11 @@ internal sealed class BndBoxTreeSelectorPoint : SpatialTree<int, Box>.Selector
             Vertex v = ShapeCasts.Vertex(shp);
             Point3D vPnt = Tool.Pnt(v);
             double vertTSq = Tool.Tolerance(v);
+            if (vertTSq <= LooserThan)
+            {
+                return false;
+            }
+
             vertTSq *= vertTSq;
             // Vertex-Point interference.
             if (vPnt.DistanceSquaredTo(_p) < vertTSq)

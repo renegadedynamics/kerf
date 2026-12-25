@@ -152,6 +152,118 @@ public class SweptProofTests
         Assert.True(crossings > lines / 2, $"{crossings} crossings");
     }
 
+    // Lines that dip under a ring by 0.1 to 1e-5 and come out again near by, and lines square to the axis but for a tilt of
+    // 1e-15 to 1e-3: judged by the ring's own formula, dense round the dip. A dip too shallow for doubles may be unproved, but
+    // no crossing is missed unsaid, whatever the line
+    [Theory]
+    [InlineData(2.0, 2.0, true)]
+    [InlineData(3.0, 1.0, true)]
+    [InlineData(2.0, 2.0, false)]
+    [InlineData(3.0, 1.0, false)]
+    public void No_crossing_is_missed_unsaid_by_a_grazing_or_nearly_square_line(double a, double b, bool grazing)
+    {
+        Curve3D profile = a == b ? Profile("circle") : Profile("ellipse");
+        Face face = Rect(new RevolutionSurface(profile, new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1))), 0, 2 * Math.PI, 0, 2 * Math.PI);
+        SweptProof proof = Assert.IsType<SweptProof>(SweptProof.Of(face));
+        var random = new Random(78005);
+        int settled = 0, pairs = 0;
+        const int lines = 3000;
+        for (int i = 0; i < lines; i++)
+        {
+            double turn = random.NextDouble() * 2 * Math.PI, t = random.NextDouble() * 2 * Math.PI;
+            double r = 5 + (a * Math.Cos(t)), z = b * Math.Sin(t);
+            var p = new Point3D(r * Math.Cos(turn), r * Math.Sin(turn), z);
+            Vector3D normal = new Vector3D(b * Math.Cos(t) * Math.Cos(turn), b * Math.Cos(t) * Math.Sin(turn), a * Math.Sin(t)).Normalized();
+            Vector3D along;
+            if (grazing)
+            {
+                var side = new Vector3D(-Math.Sin(turn), Math.Cos(turn), 0);
+                double way = random.NextDouble() * 2 * Math.PI;
+                along = (side * Math.Cos(way)) + (normal.Cross(side) * Math.Sin(way));
+                p += normal * -Math.Pow(10, -1 - (4 * random.NextDouble()));
+            }
+            else
+            {
+                double way = random.NextDouble() * 2 * Math.PI;
+                along = new Vector3D(Math.Cos(way), Math.Sin(way), Math.Pow(10, -15 + (12 * random.NextDouble())));
+            }
+
+            var line = new Line3D(p.Translated(along.Normalized() * -9), new Direction3D(along));
+            var found = new List<RayProof.Crossing>();
+            if (proof.Crossings(line, 0, 18, found) is not RayProof.Outcome.Proved)
+            {
+                continue;
+            }
+
+            settled++;
+            double Off(double w)
+            {
+                Vector3D q = new(line.Origin.X + (w * line.Direction.X), line.Origin.Y + (w * line.Direction.Y), line.Origin.Z + (w * line.Direction.Z));
+                double across = (Math.Sqrt((q.X * q.X) + (q.Y * q.Y)) - 5) / a, up = q.Z / b;
+                return (across * across) + (up * up) - 1;
+            }
+
+            // where the formula changes sign, but where that is less than its rounding
+            int changes = 0, last = Math.Sign(Off(0));
+            for (int k = 1; k <= 4000; k++)
+            {
+                double s = -1 + (2.0 * k / 4000), off = Off(9 + (9 * s * s * s * s * s));
+                if (Math.Abs(off) > 1e-13 && Math.Sign(off) != last)
+                {
+                    (changes, last) = (changes + 1, Math.Sign(off));
+                }
+            }
+
+            Assert.True(found.Count >= changes, $"line {i}, {along} from {line.Origin}: {found.Count} of {changes} crossings");
+            pairs += changes >= 2 ? 1 : 0;
+        }
+
+        Assert.True(settled > lines * 0.8, $"{settled} of {lines} settled");
+        Assert.True(pairs > lines / 4, $"{pairs} pairs");
+    }
+
+    // The classifier proves a line out to the crossing that decides, found by the face's intersector, so the stretch ends
+    // a rounding from the proof's own crossing: 1e-11 or so at 10,000 from the origin
+    [Theory]
+    [InlineData("ellipse", true)]
+    [InlineData("spline", true)]
+    [InlineData("ellipse", false)]
+    [InlineData("spline", false)]
+    public void A_stretch_that_ends_at_a_crossing_far_from_the_origin_is_settled(string kind, bool revolved)
+    {
+        Curve3D profile = Profile(kind);
+        double first = profile.FirstParameter, last = profile.LastParameter;
+        Face face = revolved ? Rect(new RevolutionSurface(profile, new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1))), 0, 2 * Math.PI, first, last)
+            : Rect(new ExtrusionSurface(profile, new Direction3D(0, 1, 0)), first, last, -50, 50);
+        var centre = new Vector3D(10000, -7000, 3000);
+        Placement placement = Placement.FromFrame(new Frame3D(new Point3D(10000, -7000, 3000), new Direction3D(1, 2, 3), new Direction3D(3, 0, -1)));
+        SweptProof proof = Assert.IsType<SweptProof>(SweptProof.Of(ShapeCastsFace(((Shape)face).Moved(placement))));
+        var random = new Random(780052);
+        int asked = 0, unsettled = 0;
+        for (int i = 0; i < 1500; i++)
+        {
+            double Away() => (random.NextDouble() * 8) - 4;
+            var from = new Point3D(Away(), Away(), Away());
+            var line = new Line3D(from.Translated(centre), new Direction3D(random.NextDouble() - 0.5, random.NextDouble() - 0.5, random.NextDouble() - 0.5));
+            var found = new List<RayProof.Crossing>();
+            if (proof.Crossings(line, 0, 20, found) is not RayProof.Outcome.Proved)
+            {
+                continue;
+            }
+
+            foreach (RayProof.Crossing crossing in found.ToArray())
+            {
+                asked++;
+                // from 0.01 before it, to where another intersector would put it
+                var near = new Line3D(line.Origin.Translated(new Vector3D(line.Direction) * (crossing.W - 0.01)), line.Direction);
+                unsettled += proof.Crossings(near, -1e-4, 0.01 - (1e-11 * random.NextDouble()), []) is RayProof.Outcome.Proved ? 0 : 1;
+            }
+        }
+
+        Assert.True(asked > 200, $"{asked}");
+        Assert.True(unsettled < asked / 50, $"{unsettled} of {asked} unsettled");
+    }
+
     private static Face ShapeCastsFace(Shape shape) => shape.AllFaces().Single();
 
     [Fact]

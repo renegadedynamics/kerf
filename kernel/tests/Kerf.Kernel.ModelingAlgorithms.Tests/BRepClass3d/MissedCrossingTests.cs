@@ -151,6 +151,80 @@ public class MissedCrossingTests
         Assert.True(undecided < asked / 100, $"{undecided} of {asked} undecided");
     }
 
+    [Fact]
+    public void A_line_aimed_at_a_crossing_by_a_loose_edge_past_it_is_given_up()
+    {
+        // through the side x = 1 within the tolerance of the loose edge at x = 1.1, which the line passes only past its aim
+        Shape box = Overhanging(Overhang);
+        var explorer = new SolidExplorer(box);
+        var random = new Random(780032);
+        for (int i = 0; i < 200; i++)
+        {
+            var p = new Point3D(0.5, 0.3 + (0.4 * random.NextDouble()), 0.6 + (0.2 * random.NextDouble()));
+            var aim = new Point3D(1, 0.3 + (0.4 * random.NextDouble()), 0.905 + (0.02 * random.NextDouble()));
+            try
+            {
+                SClassifier.s_testLine = (new Line3D(p, new Direction3D(new Vector3D(p, aim))), p.DistanceTo(aim));
+                SClassifier.s_testLineFaulty = false;
+                new SClassifier().Perform(explorer, p, 1e-7);
+                Assert.True(SClassifier.s_testLineFaulty, $"{p} to {aim}");
+            }
+            finally
+            {
+                SClassifier.s_testLine = null;
+                SClassifier.s_testLineFaulty = false;
+            }
+        }
+    }
+
+    // An elliptic ring, turned, with points in its middle plane, where the line the explorer aims often runs along the plane:
+    // up to 352 of 2,400 were undecided, the more the further the ring from the origin
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1000)]
+    [InlineData(10000)]
+    public void Points_in_the_middle_plane_and_by_the_wall_of_a_ring_far_from_the_origin_are_decided(double away)
+    {
+        var random = new Random(78005);
+        for (int turn = 0; turn < 4; turn++)
+        {
+            Vector3D Any() => new(random.NextDouble() - 0.5, random.NextDouble() - 0.5, random.NextDouble() - 0.5);
+            var frame = new Frame3D(new Point3D(0, 0, 0), new Direction3D(Any()), new Direction3D(Any()));
+            var centre = new Point3D(away, away * -0.3, away * 0.7);
+            Vector3D x = new(frame.XDirection), y = new(frame.YDirection), z = x.Cross(y);
+            var ellipse = new EllipseCurve3D(new Frame3D(frame.Origin + (x * 8), -frame.YDirection, frame.XDirection), 3, 1.2);
+            Shape wall = new MakeFace(new RevolutionSurface(ellipse, new Axis3D(frame.Origin, new Direction3D(z))), 1e-7).InternalFace();
+            Shape shell = Builder.MakeShell([wall]), solid = Builder.MakeSolid([shell]);
+            var volume = new Properties();
+            MassPropertiesBuilder.VolumeProperties(solid, volume);
+            var explorer = new SolidExplorer(TestShapes.Frozen((volume.Mass() > 0 ? solid : Builder.MakeSolid([shell.Reversed()])).Moved(Placement.At(centre))));
+            for (int i = 0; i < 150; i++)
+            {
+                double r = 13 * random.NextDouble(), at = 2 * Math.PI * random.NextDouble();
+                if (Math.Abs(Math.Abs(r - 8) - 3) < 1e-3)
+                {
+                    continue;
+                }
+
+                Point3D p = centre + (x * (r * Math.Cos(at))) + (y * (r * Math.Sin(at)));
+                var classifier = new SClassifier();
+                classifier.Perform(explorer, p, 1e-7);
+                Assert.True(classifier.StateOrUnknown() == (Math.Abs(r - 8) < 3 ? Containment.In : Containment.Out), $"{p}, {r} from the axis: {classifier.StateOrUnknown()}");
+            }
+
+            // and points 1e-4 to 0.05 off its wall, whose proof ends at a crossing that far off
+            for (int i = 0; i < 100; i++)
+            {
+                double at = 2 * Math.PI * random.NextDouble(), t = 2 * Math.PI * random.NextDouble(), off = Math.Pow(10, -4 + (2.7 * random.NextDouble())) * (i % 2 == 0 ? 1 : -1);
+                double nr = 1.2 * Math.Cos(t), nz = 3 * Math.Sin(t), n = Math.Sqrt((nr * nr) + (nz * nz)), r = 8 + (3 * Math.Cos(t)) + (off * nr / n);
+                Point3D p = centre + (x * (r * Math.Cos(at))) + (y * (r * Math.Sin(at))) + (z * ((1.2 * Math.Sin(t)) + (off * nz / n)));
+                var classifier = new SClassifier();
+                classifier.Perform(explorer, p, 1e-7);
+                Assert.True(classifier.StateOrUnknown() == (off < 0 ? Containment.In : Containment.Out), $"{p}, {off} from the wall: {classifier.StateOrUnknown()}");
+            }
+        }
+    }
+
     // An L: a box 10 x 10 x 4 less its corner past (5, 5). Its inner edge runs up from (5, 5), its outer ones from (5, 10) and (10, 5)
     [Theory]
     [InlineData(5, 5)]

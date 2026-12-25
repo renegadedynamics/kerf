@@ -3,6 +3,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Geometry.Conversion;
+using Kerf.Engine.Numerics;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
@@ -15,12 +16,20 @@ namespace Kerf.Engine.Classification;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A line meets a surface of revolution where the swept curve meets the quadric the line makes when it is turned about the
-/// same axis, and a surface of extrusion where the curve meets the plane through the line along the sweep. Along a Bézier
-/// arc of the curve each is a polynomial, whose Bernstein coefficients bound it: an arc whose coefficients are all of one
-/// sign has no crossing, one whose coefficients rise or fall throughout has one at most, and any other is halved. The
-/// intersector looks for the crossings on a polyhedron of the surface and can miss one, or one of a pair (a pipe's bore
-/// 1e-4 in radius: the far wall found and the near one not).
+/// A line meets a surface of revolution where a point of the swept curve and one of the line are at the same height and the
+/// same distance from the axis, and a surface of extrusion where they are at one place seen along the sweep: two equations in
+/// the curve's parameter t and the line's w. A piece of the curve lies in the hull of its poles, which bounds w; where no w of
+/// the line's stretch is left, the piece holds no crossing. Where the equations' Jacobian, over the piece and its w's, can't
+/// be 0, it holds one at most, which Newton's method finds. Any other piece is halved. Nothing is divided by the line's tilt
+/// from square to the axis, so a line a hair off square is no harder than another. The intersector looks for the crossings on
+/// a polyhedron of the surface and can miss one, or one of a pair (a pipe's bore 1e-4 in radius: the far wall found and the
+/// near one not).
+/// </para>
+/// <para>
+/// Rounding: the poles carry a bound on their distance from the exact ones (the conversion's, <see cref="ProofRounding"/>;
+/// the frame's; every halving's), the line one on its placing back into the surface's space, measured by placing it out again,
+/// and the bounds are taken with <see cref="Enclosure"/>s, rounded outward. As with <see cref="RayProof"/>, that a crossing
+/// is there is Newton's word.
 /// </para>
 /// <para>
 /// What it can't settle leaves the line unproved, and the classifier takes another: a line tangent to the surface or lying
@@ -31,17 +40,30 @@ namespace Kerf.Engine.Classification;
 internal sealed class SweptProof
 {
     // A Bézier arc of the swept curve, its poles (x·w, y·w, z·w, w for each) in the sweep's frame (revolution: the axis along
-    // z; extrusion: the direction along z), over [From, To] of the curve's parameter
-    private readonly record struct Arc(double[] Poles, int Degree, double From, double To);
+    // z; extrusion: the direction along z), over [From, To] of the curve's parameter. Each pole's coordinates are within Error
+    // of the exact arc's and its weight within WeightError, every halving's rounding included; Speed bounds how fast the arc
+    // moves with t. For a revolution, the equations' polynomials: the height, and the square of the distance from the axis
+    private sealed record Arc(double[] Poles, int Degree, double From, double To, double Error, double WeightError, double Speed, Pair? Turned);
 
-    // The arcs of a search looked at before the line is unproved
-    private const int MostPieces = 600;
+    // Two rational functions of t by their Bernstein coefficients, F / Fw and G / Gw, over a piece of an arc
+    private readonly record struct Piece(double[] F, double[] Fw, double[] G, double[] Gw);
+
+    // The functions over a whole arc, and the bounds, for it and every piece halved from it: on their values read from the
+    // coefficients, and on the coefficients' steps once a value is taken from them
+    private sealed record Pair(Piece Whole, double FError, double GError, double FStep, double GStep, double FwStep, double GwStep);
+
+    // The line in the sweep's frame, each number an interval holding the exact one: the height or the place across it moves as
+    // F0 + w F1, and along it as G0 + w G1, or for a revolution the distance squared as G0 + 2w G1 + w² G2
+    private readonly record struct Track(Enclosure F0, Enclosure F1, Enclosure G0, Enclosure G1, Enclosure G2, Enclosure Foot, Enclosure Nearest, bool Sided,
+                                         double Ox, double Oy, double Oz, double Dx, double Dy, double Dz);
+
+    // The pieces of a search looked at before the line is unproved
+    private const int MostPieces = 1200;
 
     // Halvings of an arc before what is left is taken as a touch
-    private const int MaxDepth = 40;
+    private const int MaxDepth = 44;
 
-    // The allowance for the coefficients' rounding, of the sums that made them: 256 units in the last place
-    private const double Rounding = 256 * 2.220446049250313e-16;
+    private const double U = ProofRounding.U;
 
     private readonly Surface _surface;
     private readonly Transform3D _toSurface;
@@ -52,11 +74,13 @@ internal sealed class SweptProof
     private readonly ConicCurve3D? _conic;
     private readonly double _radiusX, _radiusY;
     private readonly double _u0, _u1, _v0, _v1, _period, _size;
+    private readonly Transform3D _toSpace;
 
     private SweptProof(Surface surface, in Transform3D placement, bool reversed, bool revolved, in Point3D origin, in Direction3D direction,
-                       (double, double, double, double) box, Curve3D curve, List<(Point3D[] Points, double[] Weights, double From, double To)> arcs)
+                       (double, double, double, double) box, Curve3D curve, List<(Point3D[] Points, double[] Weights, double From, double To)> arcs, double pointError, double weightError)
     {
         _surface = surface;
+        _toSpace = placement;
         _toSurface = placement.Inverted();
         // a mirrored placement turns the parameters' normal to the other side
         _outwardAgainst = reversed != placement.IsNegative;
@@ -73,11 +97,23 @@ internal sealed class SweptProof
             EllipseCurve3D ellipse => ((ConicCurve3D?)ellipse, ellipse.MajorRadius, ellipse.MinorRadius),
             _ => (null, 0.0, 0.0),
         };
+        foreach ((Point3D[] points, _, _, _) in arcs)
+        {
+            foreach (Point3D point in points)
+            {
+                _size = Math.Max(_size, new Vector3D(_origin, point).Magnitude);
+            }
+        }
+
+        _size += new Vector3D(origin.X, origin.Y, origin.Z).Magnitude;
+        // the difference from the origin and the products with the axes, themselves within a few units of square and of length 1
+        double error = ProofRounding.AddUp(pointError, ProofRounding.MulUp(32 * U, _size));
         _arcs = new Arc[arcs.Count];
         for (int i = 0; i < _arcs.Length; i++)
         {
             (Point3D[] points, double[] weights, double from, double to) = arcs[i];
             double[] poles = new double[4 * points.Length];
+            double least = double.MaxValue, most = 0, step = 0;
             for (int k = 0; k < points.Length; k++)
             {
                 var p = new Vector3D(_origin, points[k]);
@@ -85,13 +121,73 @@ internal sealed class SweptProof
                 poles[(4 * k) + 1] = p.Dot(_y) * weights[k];
                 poles[(4 * k) + 2] = p.Dot(_z) * weights[k];
                 poles[(4 * k) + 3] = weights[k];
-                _size = Math.Max(_size, p.Magnitude);
+                (least, most) = (Math.Min(least, weights[k]), Math.Max(most, weights[k]));
+                step = k == 0 ? 0 : Math.Max(step, points[k].DistanceTo(points[k - 1]));
             }
 
-            _arcs[i] = new Arc(poles, points.Length - 1, from, to);
+            int n = points.Length - 1;
+            // a halving's n means, each a rounding of the coefficients' size
+            double halvings = MaxDepth * (n + 1) * U;
+            double weightWithin = (weightError + (4 * U) + halvings) * most * 1.01;
+            double within = ((error + (_size * (weightError + (4 * U) + halvings))) * most * 1.01);
+            double speed = 1.01 * n * step * (most / least) * (most / least);
+            Pair? turned = revolved ? Turned(poles, n, within, weightWithin) : null;
+            _arcs[i] = new Arc(poles, n, from, to, within, weightWithin, speed, turned);
+        }
+    }
+
+    // The two functions with their bounds, from their coefficients and the bounds on those
+    private static Pair Bounded(double[] f, double[] fw, double[] g, double[] gw, double fError, double fwError, double gError, double gwError)
+    {
+        (double fMost, double fStep) = Within(f, fw, fError, fwError);
+        (double gMost, double gStep) = Within(g, gw, gError, gwError);
+        return new Pair(new Piece(f, fw, g, gw), fMost, gMost, fStep, gStep, 2 * fwError, 2 * gwError);
+
+        // Of a value read as a coefficient over its weight; and of a step between two coefficients once a value within the
+        // function's range is taken from both
+        static (double, double) Within(double[] c, double[] w, double error, double weightError)
+        {
+            double least = double.MaxValue, most = 0, heaviest = 0;
+            for (int i = 0; i < c.Length; i++)
+            {
+                least = Math.Min(least, w[i]);
+                heaviest = Math.Max(heaviest, w[i]);
+                most = Math.Max(most, Math.Abs(c[i] / w[i]));
+            }
+
+            double under = least - weightError;
+            double value = under > 0 ? 1.01 * (((error + (most * weightError)) / under) + (2 * U * most)) : double.PositiveInfinity;
+            return (value, 2.02 * (error + (most * weightError) + (4 * U * most * heaviest)));
+        }
+    }
+
+    private static Pair Turned(double[] h, int n, double error, double weightError)
+    {
+        double[] f = new double[n + 1], fw = new double[n + 1], g = new double[(2 * n) + 1], gw = new double[(2 * n) + 1];
+        double most = 0, heaviest = 0;
+        for (int i = 0; i <= n; i++)
+        {
+            (f[i], fw[i]) = (h[(4 * i) + 2], h[(4 * i) + 3]);
+            most = Math.Max(most, Math.Max(Math.Abs(h[4 * i]), Math.Abs(h[(4 * i) + 1])));
+            heaviest = Math.Max(heaviest, fw[i]);
         }
 
-        _size += new Vector3D(origin.X, origin.Y, origin.Z).Magnitude;
+        for (int k = 0; k <= 2 * n; k++)
+        {
+            // C(n, i) C(n, k - i) / C(2n, k), which add up to 1
+            for (int i = Math.Max(0, k - n); i <= Math.Min(n, k); i++)
+            {
+                double weight = Binomial(n, i) * Binomial(n, k - i) / Binomial(2 * n, k);
+                g[k] += weight * ((h[4 * i] * h[4 * (k - i)]) + (h[(4 * i) + 1] * h[(4 * (k - i)) + 1]));
+                gw[k] += weight * fw[i] * fw[k - i];
+            }
+        }
+
+        // the products of poles within their bounds, the sums' rounding, the halvings', and the axes' own error in a square
+        double rounding = ProofRounding.Gamma((8 * n) + 32) + (MaxDepth * ((2 * n) + 1) * U);
+        double gError = 1.01 * ((2 * ((2 * most * error) + (error * error))) + (2 * most * most * rounding));
+        double gwError = 1.01 * ((2 * heaviest * weightError) + (weightError * weightError) + (heaviest * heaviest * rounding));
+        return Bounded(f, fw, g, gw, error, weightError, gError, gwError);
     }
 
     /// <summary>
@@ -125,7 +221,8 @@ internal sealed class SweptProof
             curve = part.BasisCurve;
         }
 
-        if (!(to - from < 1e10) || Arcs(curve, from, to) is not { } arcs)
+        if (!(to - from < 1e10) || Arcs(curve, from, to, out double pointError, out double weightError) is not { } arcs
+            || !double.IsFinite(pointError) || !double.IsFinite(weightError) || arcs.Exists(a => Array.Exists(a.Weights, w => !(w > 0) || !double.IsFinite(w))))
         {
             return null;
         }
@@ -133,11 +230,13 @@ internal sealed class SweptProof
         (Point3D origin, Direction3D direction) = surface is RevolutionSurface revolution
             ? (revolution.Origin, revolution.Axis.Direction)
             : (arcs[0].Points[0], swept.Direction);
-        return new SweptProof(surface, location.Transform, face.Orientation == Orientation.Reversed, revolved, origin, direction, (u0, u1, v0, v1), curve, arcs);
+        return new SweptProof(surface, location.Transform, face.Orientation == Orientation.Reversed, revolved, origin, direction, (u0, u1, v0, v1), curve, arcs, pointError, weightError);
     }
 
-    private static List<(Point3D[] Points, double[] Weights, double From, double To)>? Arcs(Curve3D curve, double from, double to)
+    // The curve over the range as Bézier arcs, and the bounds on their points and, relatively, their weights
+    private static List<(Point3D[] Points, double[] Weights, double From, double To)>? Arcs(Curve3D curve, double from, double to, out double pointError, out double weightError)
     {
+        (pointError, weightError) = (double.PositiveInfinity, 4 * U);
         var arcs = new List<(Point3D[] Points, double[] Weights, double From, double To)>();
         // a hair past the face's sides, where a crossing is on its boundary
         double hair = 1e-9 * (Math.Abs(from) + Math.Abs(to) + 1);
@@ -145,12 +244,14 @@ internal sealed class SweptProof
         {
             case LineCurve3D:
                 arcs.Add(([curve.Value(from - hair), curve.Value(to + hair)], [1, 1], from - hair, to + hair));
+                pointError = 16 * U * (Largest() + Math.Abs(from) + Math.Abs(to));
                 return arcs;
             case ParabolaCurve3D:
             {
                 double a = from - hair, b = to + hair;
                 curve.D1(a, out Point3D p, out Vector3D d);
                 arcs.Add(([p, p.Translated(d * ((b - a) / 2)), curve.Value(b)], [1, 1, 1], a, b));
+                pointError = 64 * U * (Largest() + (d.Magnitude * (b - a)));
                 return arcs;
             }
 
@@ -171,6 +272,9 @@ internal sealed class SweptProof
                     arcs.Add(([p, p.Translated(d * Math.Tan(half)), curve.Value(e)], [1, Math.Cos(half), 1], s, e));
                 }
 
+                // the ends by cosine and sine, the tangent's length by tan, of an angle itself rounded
+                pointError = 128 * U * (Largest() + (Math.Abs(a) + Math.Abs(b) + 1) * (curve is CircleCurve3D round ? round.Radius : ((EllipseCurve3D)curve).MajorRadius));
+                weightError = 32 * U * (1 + Math.Abs(a) + Math.Abs(b));
                 return arcs;
             }
 
@@ -184,6 +288,7 @@ internal sealed class SweptProof
                 if (curve is BezierCurve3D bezier)
                 {
                     arcs.Add(Read(bezier, 0, 1));
+                    pointError = 4 * U * Largest();
                     return arcs;
                 }
 
@@ -210,11 +315,63 @@ internal sealed class SweptProof
                     }
                 }
 
-                return arcs.Count > 0 ? arcs : null;
+                if (arcs.Count == 0)
+                {
+                    return null;
+                }
+
+                double relative = Converted((BSplineCurve3D)curve);
+                pointError = ProofRounding.PointError(relative, Largest(), Largest());
+                weightError = relative + (4 * U);
+                return arcs;
             }
 
             default:
                 return null;
+        }
+
+        double Largest()
+        {
+            double largest = 0;
+            foreach ((Point3D[] points, _, _, _) in arcs)
+            {
+                foreach (Point3D p in points)
+                {
+                    largest = Math.Max(largest, Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z))));
+                }
+            }
+
+            return 2 * largest;
+        }
+
+        // The bound on the converter's poles, relative to their weights, as SplinePatches.ConversionError's for a surface
+        static double Converted(BSplineCurve3D spline)
+        {
+            double heaviest = 1, lightest = 1;
+            if (spline.IsRational)
+            {
+                (heaviest, lightest) = (0, double.PositiveInfinity);
+                for (int i = 1; i <= spline.ControlPointCount; i++)
+                {
+                    (heaviest, lightest) = (Math.Max(heaviest, spline.Weight(i)), Math.Min(lightest, spline.Weight(i)));
+                }
+
+                if (!(lightest > 0))
+                {
+                    return double.PositiveInfinity;
+                }
+            }
+
+            double largestKnot = 0, leastSpan = double.PositiveInfinity;
+            for (int k = 1; k <= spline.KnotCount; k++)
+            {
+                largestKnot = Math.Max(largestKnot, Math.Abs(spline.Knot(k)));
+                leastSpan = k == 1 ? leastSpan : Math.Min(leastSpan, spline.Knot(k) - spline.Knot(k - 1));
+            }
+
+            int levels = (spline.Degree * (spline.KnotCount + (2 * spline.Degree) + 4)) + 4;
+            return ProofRounding.ConversionRelative(levels, ProofRounding.DivUp(heaviest, lightest), spline.IsPeriodic ? largestKnot + spline.Period : 0,
+                                                    spline.IsPeriodic ? leastSpan : 1);
         }
 
         static (Point3D[], double[], double, double) Read(BezierCurve3D bezier, double from, double to)
@@ -245,98 +402,76 @@ internal sealed class SweptProof
 
         // The line in the sweep's frame. Its direction isn't made of length 1 again, so that its parameter stays the line's
         Point3D start = _toSurface * line.Origin;
-        Vector3D along = _toSurface * new Vector3D(line.Direction);
-        var o = new Vector3D(_origin, start);
-        double ox = o.Dot(_x), oy = o.Dot(_y), oz = o.Dot(_z), dx = along.Dot(_x), dy = along.Dot(_y), dz = along.Dot(_z);
-        double length = along.Magnitude;
-        // square to the axis (or along the extrusion) to rounding: the other equation
-        bool special = _revolved ? Math.Abs(dz) <= 1e-13 * length : Math.Sqrt((dx * dx) + (dy * dy)) <= 1e-13 * length;
+        Vector3D direction = new(line.Direction), along = _toSurface * direction;
+        double scale = along.Magnitude;
+        // How far it is from the exact line: what placing it out again leaves, and the roundings
+        double startError = 1.01 * scale * (new Vector3D(line.Origin, _toSpace * start).Magnitude
+                                            + (16 * U * (Size(line.Origin) + Size(_toSpace * new Point3D(0, 0, 0)))));
+        startError += 16 * U * (Size(start) + _size);
+        double alongError = scale * ((1.01 * (direction - (_toSpace * along)).Magnitude) + (32 * U));
         int first = found.Count;
         foreach (Arc arc in _arcs)
         {
-            double[] c = Polynomial(arc, ox, oy, oz, dx, dy, dz, special, out double allowance);
-            int visited = 0;
-            if (!Search(c, allowance, 0, 1, 0, ref visited, arc, start, along, (ox, oy, oz, dx, dy, dz), special, from, to, found, first))
+            (Pair pair, Track track) = Equations(arc, start, along, startError, alongError);
+            // a revolution's line on each side of where it passes nearest the axis
+            for (int side = track.Sided ? -1 : 0; side <= 1; side += 2)
             {
-                RayProof.s_unproved++;
-                return RayProof.Outcome.Unproved;
+                int visited = 0;
+                if (!Search(pair.Whole, 0, 1, 0, side, ref visited, arc, pair, track, start, along, from, to, found, first))
+                {
+                    RayProof.s_unproved++;
+                    return RayProof.Outcome.Unproved;
+                }
             }
         }
 
         return RayProof.Outcome.Proved;
+
+        static double Size(in Point3D p) => new Vector3D(p.X, p.Y, p.Z).Magnitude;
     }
 
-    // The polynomial along the arc whose roots are its crossings, by its Bernstein coefficients, and the allowance for their
-    // rounding
-    private double[] Polynomial(in Arc arc, double ox, double oy, double oz, double dx, double dy, double dz, bool special, out double allowance)
+    // The arc's two functions and how the line moves in them
+    private (Pair, Track) Equations(Arc arc, in Point3D start, in Vector3D along, double startError, double alongError)
     {
-        int n = arc.Degree;
-        double[] h = arc.Poles;
-        double most = 0;
-        double[] c;
-        if (_revolved == special)
+        var o = new Vector3D(_origin, start);
+        double ox = o.Dot(_x), oy = o.Dot(_y), oz = o.Dot(_z), dx = along.Dot(_x), dy = along.Dot(_y), dz = along.Dot(_z);
+        Enclosure Ox = Enclosure.Of(ox).Widened(startError), Oy = Enclosure.Of(oy).Widened(startError);
+        Enclosure Dx = Enclosure.Of(dx).Widened(alongError), Dy = Enclosure.Of(dy).Widened(alongError);
+        if (_revolved)
         {
-            // Of the curve's own degree. Revolution, the line square to the axis: the curve at the line's height. Extrusion:
-            // the curve on the plane through the line along the sweep
-            c = new double[n + 1];
-            for (int i = 0; i <= n; i++)
-            {
-                double x = h[4 * i], y = h[(4 * i) + 1], z = h[(4 * i) + 2], w = h[(4 * i) + 3];
-                if (_revolved)
-                {
-                    c[i] = z - (oz * w);
-                    most = Math.Max(most, Math.Abs(z) + Math.Abs(oz * w));
-                }
-                else
-                {
-                    c[i] = ((x - (ox * w)) * dy) - ((y - (oy * w)) * dx);
-                    most = Math.Max(most, ((Math.Abs(x) + Math.Abs(ox * w)) * Math.Abs(dy)) + ((Math.Abs(y) + Math.Abs(oy * w)) * Math.Abs(dx)));
-                }
-            }
-
-            allowance = Rounding * (most + (_size * (_revolved ? 1 : Math.Abs(dx) + Math.Abs(dy))));
-            return c;
+            Enclosure square = Squared(Dx) + Squared(Dy), g1 = (Ox * Dx) + (Oy * Dy), cross = (Ox * Dy) - (Oy * Dx);
+            // almost along the axis it has no nearest place worth the name
+            bool sided = square.Low > 1e-12 * along.Dot(along);
+            return (arc.Turned!, new Track(Enclosure.Of(oz).Widened(startError), Enclosure.Of(dz).Widened(alongError), Squared(Ox) + Squared(Oy), g1, square,
+                                           sided ? Enclosure.Of(0) - (g1 / square) : default, sided ? Squared(cross) / square : default, sided,
+                                           ox, oy, oz, dx, dy, dz));
         }
 
-        // Of twice its degree. Revolution: the squares of the curve's distance from the axis and of the line's at the curve's
-        // height, times dz². Extrusion, the line along the sweep: the square of the curve's distance from it
-        Span<double> p = stackalloc double[n + 1], q = stackalloc double[n + 1], r = stackalloc double[n + 1], s = stackalloc double[n + 1];
+        // seen along the sweep: across the line (F) and along it (G). Any two axes do, taken alike for the curve and the line
+        double across = Math.Sqrt((dx * dx) + (dy * dy)), c = across > 0 ? dx / across : 1, s = across > 0 ? dy / across : 0;
+        int n = arc.Degree;
+        double[] f = new double[n + 1], g = new double[n + 1], w = new double[n + 1];
+        double most = 0;
         for (int i = 0; i <= n; i++)
         {
-            double x = h[4 * i], y = h[(4 * i) + 1], z = h[(4 * i) + 2], w = h[(4 * i) + 3];
-            if (_revolved)
-            {
-                p[i] = dz * x;
-                q[i] = dz * y;
-                r[i] = (ox * dz * w) + (dx * (z - (oz * w)));
-                s[i] = (oy * dz * w) + (dy * (z - (oz * w)));
-                double a = Math.Abs(p[i]) + Math.Abs(q[i]) + (Math.Abs(dz) * _size * w);
-                double b = ((Math.Abs(ox) + Math.Abs(oy)) * Math.Abs(dz) * w) + ((Math.Abs(dx) + Math.Abs(dy)) * (Math.Abs(z) + (Math.Abs(oz) + _size) * w));
-                most = Math.Max(most, (a * a) + (b * b));
-            }
-            else
-            {
-                p[i] = x - (ox * w);
-                q[i] = y - (oy * w);
-                double a = Math.Abs(x) + Math.Abs(y) + ((Math.Abs(ox) + Math.Abs(oy) + _size) * w);
-                most = Math.Max(most, a * a);
-            }
+            double x = arc.Poles[4 * i], y = arc.Poles[(4 * i) + 1];
+            (f[i], g[i], w[i]) = ((c * y) - (s * x), (c * x) + (s * y), arc.Poles[(4 * i) + 3]);
+            most = Math.Max(most, Math.Abs(x) + Math.Abs(y));
         }
 
-        c = new double[(2 * n) + 1];
-        for (int k = 0; k <= 2 * n; k++)
-        {
-            // C(n, i) C(n, k - i) / C(2n, k)
-            for (int i = Math.Max(0, k - n); i <= Math.Min(n, k); i++)
-            {
-                double weight = Binomial(n, i) * Binomial(n, k - i) / Binomial(2 * n, k);
-                c[k] += weight * ((p[i] * p[k - i]) + (q[i] * q[k - i]) - (r[i] * r[k - i]) - (s[i] * s[k - i]));
-            }
-        }
-
-        allowance = Rounding * most;
-        return c;
+        double error = (1.5 * arc.Error) + (8 * U * most);
+        Enclosure C = Enclosure.Of(c), S = Enclosure.Of(s);
+        return (Bounded(f, w, g, w, error, arc.WeightError, error, arc.WeightError),
+                new Track((C * Oy) - (S * Ox), (C * Dy) - (S * Dx), (C * Ox) + (S * Oy), (C * Dx) + (S * Dy), default, default, default, false, ox, oy, oz, dx, dy, dz));
     }
+
+    private static Enclosure Squared(Enclosure x)
+    {
+        double low = x.ExcludesZero ? Math.Min(Math.Abs(x.Low), Math.Abs(x.High)) : 0;
+        return new Enclosure(Math.Max(0, Math.BitDecrement(low * low)), Math.BitIncrement(x.Magnitude * x.Magnitude));
+    }
+
+    private static Enclosure Both(Enclosure x, Enclosure y) => new(Math.Max(x.Low, y.Low), Math.Min(x.High, y.High));
 
     private static double Binomial(int n, int k)
     {
@@ -349,46 +484,93 @@ internal sealed class SweptProof
         return b;
     }
 
-    // The roots of c, its coefficients over [t0, t1] of the arc: false where they can't be settled
-    private bool Search(double[] c, double allowance, double t0, double t1, int depth, ref int visited, in Arc arc, in Point3D start, in Vector3D along,
-                        in (double, double, double, double, double, double) line, bool special, double from, double to, List<RayProof.Crossing> found, int first)
+    // The crossings on the piece over [t0, t1] of the arc, on one side of the line's place nearest the axis (0 both): false
+    // where they can't be settled
+    private bool Search(in Piece piece, double t0, double t1, int depth, int side, ref int visited, Arc arc, Pair pair, in Track l, in Point3D start,
+                        in Vector3D along, double from, double to, List<RayProof.Crossing> found, int first)
     {
-        double low = double.MaxValue, high = double.MinValue, rise = double.MaxValue, fall = double.MinValue;
-        for (int i = 0; i < c.Length; i++)
-        {
-            low = Math.Min(low, c[i]);
-            high = Math.Max(high, c[i]);
-            if (i > 0)
-            {
-                rise = Math.Min(rise, c[i] - c[i - 1]);
-                fall = Math.Max(fall, c[i] - c[i - 1]);
-            }
-        }
-
-        if (low > allowance || high < -allowance)
-        {
-            return true;
-        }
-
         if (++visited > MostPieces)
         {
             return false;
         }
 
-        // Rising or falling throughout, and by more than its rounding: one root at most
-        if ((rise >= 0 || fall <= 0) && Math.Abs(c[^1] - c[0]) > 4 * allowance)
+        Enclosure f = Range(piece.F, piece.Fw, pair.FError), g = Range(piece.G, piece.Gw, pair.GError);
+        // the line's parameters at which it could meet the piece
+        var w = new Enclosure(from, to);
+        if (side != 0)
         {
-            double root = Root(c);
-            return Accept(t0 + ((t1 - t0) * root), arc, start, along, line, special, from, to, found, first);
+            Enclosure beyond = (g - l.Nearest) / l.G2;
+            if (beyond.High < 0)
+            {
+                return true;
+            }
+
+            var away = new Enclosure(Math.Max(0, Math.BitDecrement(Math.Sqrt(Math.Max(0, beyond.Low)))), Math.BitIncrement(Math.Sqrt(beyond.High)));
+            w = Both(w, side > 0 ? l.Foot + away : l.Foot - away);
+        }
+        else if (!_revolved && l.G1.ExcludesZero)
+        {
+            w = Both(w, (g - l.G0) / l.G1);
         }
 
-        if (depth >= MaxDepth || (low >= -allowance && high <= allowance))
+        if (l.F1.ExcludesZero && w.Low <= w.High)
         {
-            // A touch, or an arc lying on the line's own quadric or plane: it settles nothing, unless it is clear of the
-            // stretch of the line asked for or of the face
-            return t1 - t0 < 1e-3 && ClearOf(0.5 * (t0 + t1), arc, line, special, from, to);
+            w = Both(w, (f - l.F0) / l.F1);
         }
 
+        if (!(w.Low <= w.High))
+        {
+            return true;
+        }
+
+        Enclosure lineF = l.F0 + (w * l.F1), two = Enclosure.Of(2);
+        Enclosure lineG = _revolved ? l.G0 + (w * ((two * l.G1) + (w * l.G2))) : l.G0 + (w * l.G1);
+        if (lineF.Low > f.High || lineF.High < f.Low || lineG.Low > g.High || lineG.High < g.Low)
+        {
+            return true;
+        }
+
+        // The Jacobian of f(t) - F(w), g(t) - G(w), each entry over the whole piece: where it can't be 0, one crossing at most
+        Enclosure df = Slope(piece.F, piece.Fw, f, pair.FStep, pair.FwStep), dg = Slope(piece.G, piece.Gw, g, pair.GStep, pair.GwStep);
+        // A polynomial's slope is its degree times its coefficients' steps: g is of twice f's degree for a revolution, which
+        // halves the line's own slope there
+        double most = 1e-9 * (1 + Math.Abs(from) + Math.Abs(to));
+        Enclosure lineDg = _revolved ? l.G1 + (w.Widened(2 * most) * l.G2) : l.G1;
+        Enclosure determinant = (l.F1 * dg) - (lineDg * df);
+        if (determinant.ExcludesZero && Newton(piece, l, w, out double t, out double at))
+        {
+            // in the piece, or past its side or the line's end by no more than the bounds on the two equations can move it: the
+            // stretch often ends at a crossing, known only to its rounding. Never by more than a rounding: another piece's
+            // crossing would stand for this one's
+            double run = Math.Max(Math.Abs(w.Low), Math.Abs(w.High));
+            double offF = pair.FError + (l.F0.High - l.F0.Low) + (run * (l.F1.High - l.F1.Low)), offG = pair.GError + (l.G0.High - l.G0.Low);
+            offG += _revolved ? run * ((2 * (l.G1.High - l.G1.Low)) + (run * (l.G2.High - l.G2.Low))) : run * (l.G1.High - l.G1.Low);
+            double least = Math.Min(Math.Abs(determinant.Low), Math.Abs(determinant.High));
+            double past = (1e-12 / (t1 - t0)) + Math.Min(1e-9, 4 * ((lineDg.Magnitude * offF) + (l.F1.Magnitude * offG)) / least);
+            double slack = (1e-12 * (1 + Math.Abs(from) + Math.Abs(to))) + Math.Min(most, 4 * ((dg.Magnitude * offF) + (df.Magnitude * offG)) / least);
+            if (t >= -past && t <= 1 + past && at >= w.Low - slack && at <= w.High + slack)
+            {
+                return Accept(t0 + ((t1 - t0) * t), at, arc, l, start, along, from, to, found, first);
+            }
+        }
+
+        if (depth >= MaxDepth || (f.High - f.Low <= 8 * pair.FError && g.High - g.Low <= 8 * pair.GError))
+        {
+            // A touch, or a piece lying along the line: it settles nothing, unless it is clear of the face
+            return ClearOf(t0, t1, w, arc, l);
+        }
+
+        (double[] f0, double[] f1) = Halved(piece.F);
+        (double[] fw0, double[] fw1) = Halved(piece.Fw);
+        (double[] g0, double[] g1) = Halved(piece.G);
+        (double[] gw0, double[] gw1) = ReferenceEquals(piece.Fw, piece.Gw) ? (fw0, fw1) : Halved(piece.Gw);
+        double middle = 0.5 * (t0 + t1);
+        return Search(new Piece(f0, fw0, g0, gw0), t0, middle, depth + 1, side, ref visited, arc, pair, l, start, along, from, to, found, first)
+               && Search(new Piece(f1, fw1, g1, gw1), middle, t1, depth + 1, side, ref visited, arc, pair, l, start, along, from, to, found, first);
+    }
+
+    private static (double[], double[]) Halved(double[] c)
+    {
         double[] left = new double[c.Length], right = (double[])c.Clone();
         for (int i = 0; i < c.Length; i++)
         {
@@ -399,63 +581,111 @@ internal sealed class SweptProof
             }
         }
 
-        double middle = 0.5 * (t0 + t1);
-        return Search(left, allowance, t0, middle, depth + 1, ref visited, arc, start, along, line, special, from, to, found, first)
-               && Search(right, allowance, middle, t1, depth + 1, ref visited, arc, start, along, line, special, from, to, found, first);
+        return (left, right);
     }
 
-    // The root of a rising or falling polynomial on [0, 1], or the end nearer 0
-    private static double Root(double[] c)
+    // The range of c / w over the piece: each value is a mean of the coefficients' own
+    private static Enclosure Range(double[] c, double[] w, double error)
     {
-        double a = 0, b = 1, fa = c[0], fb = c[^1];
-        if (fa == 0 || (fa > 0) == (fb > 0))
+        double low = double.MaxValue, high = double.MinValue;
+        for (int i = 0; i < c.Length; i++)
         {
-            return Math.Abs(fa) <= Math.Abs(fb) ? 0 : 1;
+            double v = c[i] / w[i];
+            (low, high) = (Math.Min(low, v), Math.Max(high, v));
         }
 
-        double t = fa / (fa - fb);
-        for (int i = 0; i < 60 && b - a > 1e-15; i++)
-        {
-            double f = Value(c, t);
-            if (f == 0)
-            {
-                return t;
-            }
-
-            if ((f > 0) == (fa > 0))
-            {
-                (a, fa) = (t, f);
-            }
-            else
-            {
-                (b, fb) = (t, f);
-            }
-
-            // the chord's root and the middle in turn
-            double next = a + ((b - a) * fa / (fa - fb));
-            t = i % 2 == 0 && next > a && next < b ? next : 0.5 * (a + b);
-        }
-
-        return t;
+        return new Enclosure(low, high).Widened(error);
     }
 
-    private static double Value(double[] c, double t)
+    // The range of (c / w)' over the piece, over the polynomials' degree: ((c - m w)' - (c / w - m) w') / w,
+    // m the middle of c / w's range
+    private static Enclosure Slope(double[] c, double[] w, Enclosure range, double step, double weightStep)
     {
-        Span<double> b = stackalloc double[c.Length];
-        c.CopyTo(b);
-        for (int k = c.Length - 1; k > 0; k--)
+        double m = 0.5 * (range.Low + range.High), low = double.MaxValue, high = double.MinValue, lowW = double.MaxValue, highW = double.MinValue;
+        double least = w[0], most = w[0], before = c[0] - (m * w[0]);
+        for (int i = 1; i < c.Length; i++)
         {
-            for (int i = 0; i < k; i++)
-            {
-                b[i] += t * (b[i + 1] - b[i]);
-            }
+            double next = c[i] - (m * w[i]);
+            (low, high) = (Math.Min(low, next - before), Math.Max(high, next - before));
+            (lowW, highW) = (Math.Min(lowW, w[i] - w[i - 1]), Math.Max(highW, w[i] - w[i - 1]));
+            (least, most) = (Math.Min(least, w[i]), Math.Max(most, w[i]));
+            before = next;
         }
 
-        return b[0];
+        Enclosure steps = new Enclosure(low, high).Widened(step + (1e-9 * Math.Max(Math.Abs(low), Math.Abs(high))));
+        if (lowW == 0 && highW == 0 && weightStep <= 16 * U * most)
+        {
+            // weights all alike: only their rounding
+            return steps.Widened((range.High - range.Low) * weightStep / least) / new Enclosure(least, most).Widened(weightStep);
+        }
+
+        return (steps - ((range - Enclosure.Of(m)) * new Enclosure(lowW, highW).Widened(weightStep))) / new Enclosure(least, most).Widened(weightStep);
+    }
+
+    // The value and the slope of c / w at t
+    private static (double Value, double Slope) At(double[] c, double[] w, double t)
+    {
+        (double v, double dv) = Both(c, t);
+        (double q, double dq) = Both(w, t);
+        return (v / q, (dv - (v / q * dq)) / q);
+
+        static (double, double) Both(double[] c, double t)
+        {
+            int n = c.Length - 1;
+            Span<double> b = stackalloc double[n + 1];
+            c.CopyTo(b);
+            for (int k = n; k > 1; k--)
+            {
+                for (int i = 0; i < k; i++)
+                {
+                    b[i] += t * (b[i + 1] - b[i]);
+                }
+            }
+
+            return (b[0] + (t * (b[1] - b[0])), n * (b[1] - b[0]));
+        }
+    }
+
+    // The piece's crossing by Newton's method on the two equations, from its middle: false where it doesn't settle
+    private bool Newton(in Piece piece, in Track l, Enclosure over, out double t, out double w)
+    {
+        (t, w) = (0.5, 0.5 * (over.Low + over.High));
+        double f0 = Middle(l.F0), f1 = Middle(l.F1), g0 = Middle(l.G0), g1 = Middle(l.G1), g2 = Middle(l.G2), last = double.MaxValue;
+        for (int i = 0; i < 20; i++)
+        {
+            (double f, double df) = At(piece.F, piece.Fw, t);
+            (double g, double dg) = At(piece.G, piece.Gw, t);
+            double lineDg = _revolved ? 2 * (g1 + (w * g2)) : g1;
+            double offF = f - f0 - (w * f1), offG = g - g0 - (w * (_revolved ? (2 * g1) + (w * g2) : g1));
+            double determinant = (f1 * dg) - (lineDg * df);
+            if (determinant == 0)
+            {
+                return false;
+            }
+
+            double dt = ((lineDg * offF) - (f1 * offG)) / determinant, dw = ((dg * offF) - (df * offG)) / determinant;
+            (t, w) = (t + dt, w + dw);
+            if (!(Math.Abs(t) < 4))
+            {
+                return false;
+            }
+
+            // as close as rounding lets it
+            if (Math.Abs(dt) < 1e-15 || (Math.Abs(dt) < 1e-6 && Math.Abs(dt) >= 0.5 * last))
+            {
+                return true;
+            }
+
+            last = Math.Abs(dt);
+        }
+
+        return false;
+
+        static double Middle(Enclosure x) => 0.5 * (x.Low + x.High);
     }
 
     // Where the arc is at t, in the sweep's frame
-    private static (double X, double Y, double Z) At(in Arc arc, double t)
+    private static (double X, double Y, double Z) At(Arc arc, double t)
     {
         int n = arc.Degree;
         Span<double> b = stackalloc double[4 * (n + 1)];
@@ -471,9 +701,8 @@ internal sealed class SweptProof
         return (b[0] / b[3], b[1] / b[3], b[2] / b[3]);
     }
 
-    // Where on the line, and at which parameters of the surface, the arc's point at t meets the line: once, or either side of
-    // the axis where the line is square to it. Empty where the line misses the point's circle
-    private List<(double W, double U, double V)> Meet(double t, in Arc arc, in (double X, double Y, double Z, double Dx, double Dy, double Dz) l, bool special)
+    // The surface's parameters where the arc's point at t meets the line's at w
+    private (double U, double V) Parameters(double t, double w, Arc arc, in Track l)
     {
         (double x, double y, double z) = At(arc, t);
         double parameter = arc.From + ((arc.To - arc.From) * t);
@@ -485,45 +714,13 @@ internal sealed class SweptProof
             parameter = angle + (2 * Math.PI * Math.Round((parameter - angle) / (2 * Math.PI)));
         }
 
-        var met = new List<(double, double, double)>(2);
-        (double lx, double ly, double ldx, double ldy) = (l.X, l.Y, l.Dx, l.Dy);
         if (!_revolved)
         {
-            double square = (l.Dx * l.Dx) + (l.Dy * l.Dy);
-            double w = special ? 0 : (((x - l.X) * l.Dx) + ((y - l.Y) * l.Dy)) / square;
-            met.Add((w, Into(parameter, _u0, _u1, _period), l.Z + (w * l.Dz) - z));
-            return met;
+            return (Into(parameter, _u0, _u1, _period), l.Oz + (w * l.Dz) - z);
         }
 
-        if (!special)
-        {
-            Add((z - l.Z) / l.Dz);
-            return met;
-        }
-
-        double dd = (l.Dx * l.Dx) + (l.Dy * l.Dy), middle = -((l.X * l.Dx) + (l.Y * l.Dy)) / dd;
-        double nx = l.X + (middle * l.Dx), ny = l.Y + (middle * l.Dy);
-        double half = (x * x) + (y * y) - (nx * nx) - (ny * ny);
-        if (half > 0)
-        {
-            half = Math.Sqrt(half / dd);
-            Add(middle - half);
-            Add(middle + half);
-        }
-        else if (half > -1e-9 * ((x * x) + (y * y) + (nx * nx) + (ny * ny)))
-        {
-            // a touch, or a hair's miss
-            Add(middle);
-        }
-
-        return met;
-
-        void Add(double w)
-        {
-            double px = lx + (w * ldx), py = ly + (w * ldy);
-            double turn = Math.Atan2((x * py) - (y * px), (x * px) + (y * py));
-            met.Add((w, Into(turn, _u0, _u1, 2 * Math.PI), Into(parameter, _v0, _v1, _period)));
-        }
+        double px = l.Ox + (w * l.Dx), py = l.Oy + (w * l.Dy);
+        return (Into(Math.Atan2((x * py) - (y * px), (x * px) + (y * py)), _u0, _u1, 2 * Math.PI), Into(parameter, _v0, _v1, _period));
     }
 
     // The parameter brought by whole periods into the face's range, or as near above its start as it comes
@@ -539,53 +736,34 @@ internal sealed class SweptProof
         return at > high && low - (at - period) < at - high ? at - period : at;
     }
 
-    // Whether a touch at t is clear of the line's stretch or of the face, by a thousandth of their sizes
-    private bool ClearOf(double t, in Arc arc, in (double X, double Y, double Z, double Dx, double Dy, double Dz) line, bool special, double from, double to)
+    // Whether what is left over [t0, t1] and the line's [w.Low, w.High] is off the face, by a thousandth of its sizes at least
+    private bool ClearOf(double t0, double t1, Enclosure w, Arc arc, in Track l)
     {
-        double slack = 1e-3 * (to - from), du = 1e-3 * (_u1 - _u0), dv = 1e-3 * (_v1 - _v0);
-        List<(double W, double U, double V)> met = Meet(t, arc, line, special);
-        if (!_revolved && special)
+        double t = 0.5 * (t0 + t1), at = 0.5 * (w.Low + w.High), du = 1e-3 * (_u1 - _u0), dv = 1e-3 * (_v1 - _v0);
+        (double u, double v) = Parameters(t, at, arc, l);
+        // how far the arc's point and the line's move over them
+        double moved = arc.Speed * (t1 - t0), run = 0.5 * (w.High - w.Low);
+        if (!_revolved)
         {
-            // along the extrusion the line stays at the curve's point: from one height to another
-            (double _, double u, double v) = met[0];
-            double a = v + (from * line.Dz), b = v + (to * line.Dz);
-            return u < _u0 - du || u > _u1 + du || Math.Max(a, b) < _v0 - dv || Math.Min(a, b) > _v1 + dv;
+            double reach = moved + (Math.Abs(l.Dz) * run) + dv;
+            return v - reach > _v1 || v + reach < _v0
+                   || (t1 - t0 < 1e-6 && (u < _u0 - du || u > _u1 + du));
         }
 
-        // the line square to the axis just misses the circle, or just meets it: not settled
-        return met.Count > 0 && met.TrueForAll(m => m.W < from - slack || m.W > to + slack || m.U < _u0 - du || m.U > _u1 + du || m.V < _v0 - dv || m.V > _v1 + dv);
+        (double x, double y, _) = At(arc, t);
+        double radius = Math.Sqrt((x * x) + (y * y)), turn = 4 * (moved + (run * Math.Sqrt((l.Dx * l.Dx) + (l.Dy * l.Dy)))) / radius;
+        return radius > 0 && t1 - t0 < 1e-6 && turn < 0.1 * du
+               && ((u < _u0 - du && u + (2 * Math.PI) > _u1 + du) || (u > _u1 + du && u - (2 * Math.PI) < _u0 - du));
     }
 
-    // The crossing at the root t, settled by Newton's method on the surface itself
-    private bool Accept(double t, in Arc arc, in Point3D start, in Vector3D along, in (double X, double Y, double Z, double Dx, double Dy, double Dz) line,
-                        bool special, double from, double to, List<RayProof.Crossing> found, int first)
+    // The crossing found at t of the arc and w of the line, settled by Newton's method on the surface itself
+    private bool Accept(double t, double w0, Arc arc, in Track l, in Point3D start, in Vector3D along, double from, double to,
+                        List<RayProof.Crossing> found, int first)
     {
-        if (!_revolved && special)
-        {
-            return ClearOf(t, arc, line, special, from, to);
-        }
-
-        if (_revolved && special)
-        {
-            // square to the axis, the line may pass outside the point's circle by far, by a hair, or touch it
-            (double x, double y, _) = At(arc, t);
-            double dd = (line.Dx * line.Dx) + (line.Dy * line.Dy), cross = (line.X * line.Dy) - (line.Y * line.Dx);
-            double radius = (x * x) + (y * y), nearest = cross * cross / dd;
-            if (Math.Abs(radius - nearest) <= 1e-9 * (radius + nearest))
-            {
-                return ClearOf(t, arc, line, special, from, to);
-            }
-        }
-
         double length = along.Magnitude, close = 1e-12 * (1 + _size + new Vector3D(start.X, start.Y, start.Z).Magnitude);
         double hair = 1e-7 * (1 + Math.Abs(from) + Math.Abs(to));
-        foreach ((double w0, double u0, double v0) in Meet(t, arc, line, special))
+        (double u0, double v0) = Parameters(t, w0, arc, l);
         {
-            if (w0 < from - hair || w0 > to + hair)
-            {
-                continue;
-            }
-
             (double w, double u, double v) = (w0, u0, v0);
             bool settled = false;
             for (int i = 0; i < 12; i++)
@@ -637,7 +815,7 @@ internal sealed class SweptProof
     {
         for (int i = first; i < found.Count; i++)
         {
-            if (Math.Abs(found[i].W - crossing.W) <= 1e-9 * (1 + Math.Abs(crossing.W)) && Math.Abs(found[i].U - crossing.U) <= 1e-6
+            if (Math.Abs(found[i].W - crossing.W) <= 1e-9 * (1 + Math.Abs(crossing.W)) && Math.Abs(found[i].U - crossing.U) <= 1e-6 * (1 + Math.Abs(crossing.U))
                 && Math.Abs(found[i].V - crossing.V) <= 1e-6 * (1 + Math.Abs(crossing.V)))
             {
                 if (found[i].Leaving != crossing.Leaving)

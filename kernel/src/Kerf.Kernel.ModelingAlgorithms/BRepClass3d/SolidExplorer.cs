@@ -59,6 +59,8 @@ internal class SolidExplorer
     private Dictionary<Shape, SplinePatches?>? _patches;
     // Kerf (decision 78002): see OtherFaces
     private List<(Face Face, SweptProof? Proof)>? _otherFaces;
+    // Kerf (decision 78003): the loosest tolerance of an edge or a vertex, or -1 not yet asked
+    private double _loosest = -1;
     private Dictionary<Shape, bool>? _reachesPast;
     private Dictionary<Shape, Box>? _faceBoxes;
 
@@ -1614,6 +1616,33 @@ internal class SolidExplorer
         }
 
         return !IsScaled(shape);
+    }
+
+    /// <summary>
+    /// Kerf (decision 78003): whether <paramref name="point"/> is within the tolerance of an edge or a vertex looser than
+    /// <paramref name="looserThan"/>.
+    /// </summary>
+    internal bool ByLooseEdge(in Point3D point, double looserThan)
+    {
+        if (_loosest < 0)
+        {
+            double loosest = 0;
+            foreach (Shape shape in GetMapEV())
+            {
+                loosest = Math.Max(loosest, shape.Type == ShapeKind.Edge ? Tool.Tolerance(ShapeCasts.Edge(shape)) : Tool.Tolerance(ShapeCasts.Vertex(shape)));
+            }
+
+            _loosest = loosest;
+        }
+
+        if (_loosest <= looserThan)
+        {
+            return false;
+        }
+
+        var selector = new BndBoxTreeSelectorPoint(GetMapEV()) { LooserThan = looserThan };
+        selector.SetCurrentPoint(point);
+        return GetTree().Select(selector) > 0;
     }
 
     /// <summary>The tree of the boxes of the edges and vertices (objects are indices in <see cref="GetMapEV"/>).</summary>

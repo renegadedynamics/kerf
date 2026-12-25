@@ -208,7 +208,7 @@ internal static class Failures
 
     /// <summary>
     /// Whether <paramref name="point"/> is inside <paramref name="shape"/>, outside it or on it; where the kernel's classifier
-    /// couldn't decide (every line it tried touches a B-spline or Bézier face, kernel decision 2941), the failure
+    /// couldn't decide (every line it tried touches a curved face too closely, kernel decision 2941), the failure
     /// <see cref="MeasurementDiagnostics.ClassificationUnknown"/>, never a guess.
     /// </summary>
     internal static Containment Classified(in Shape shape, Point3D point, double tolerance)
