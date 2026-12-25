@@ -324,6 +324,68 @@ public class PatchFoldTests
         Assert.Null(Folds(made));
     }
 
+    // Loops of four strongly curved arcs, and of lines, arcs and splines, their corners and bows random
+    private static Edge[] Arcs(int seed)
+    {
+        var random = new Random(seed * 1013 + 4 * 77 + 'a');
+        double U(double a, double b) => a + (b - a) * random.NextDouble();
+        double z = U(0, 8), s = U(1, 9);
+        var c = Enumerable.Range(0, 4).Select(i => P((i is 1 or 2 ? 20 : 0) + U(-4, 4), (i > 1 ? 20 : 0) + U(-4, 4), U(-z, z))).ToArray();
+        return [.. Enumerable.Range(0, 4).Select(i =>
+        {
+            Point3D a = c[i], b = c[(i + 1) % 4], m = a + (b - a) * 0.5;
+            return new ThreePointArc(a, P(m.X + U(-s, s), m.Y + U(-s, s), m.Z + U(-s, s)), b).Edges()[0];
+        })];
+    }
+
+    private static Edge[] Mixed(int seed)
+    {
+        var random = new Random(seed * 6151 + 4 * 389 + 3 * 97 + 'm');
+        double U(double a, double b) => a + (b - a) * random.NextDouble();
+        double z = U(0, 6);
+        var c = Enumerable.Range(0, 4).Select(i =>
+        {
+            double t = 2 * Math.PI * (i + U(-0.3, 0.3)) / 4, q = U(6, 12);
+            return P(q * Math.Cos(t), q * Math.Sin(t), U(-z, z));
+        }).ToArray();
+        double s = U(0.5, 6);
+        return [.. Enumerable.Range(0, 4).Select(i =>
+        {
+            Point3D a = c[i], b = c[(i + 1) % 4];
+            Point3D Middle() => P((a.X + b.X) / 2 + U(-s, s), (a.Y + b.Y) / 2 + U(-s, s), (a.Z + b.Z) / 2 + U(-s, s));
+            return random.Next(3) switch { 0 => Line(a, b), 1 => new ThreePointArc(a, Middle(), b).Edges()[0], _ => new Spline(a, Middle(), b).Edges()[0] };
+        })];
+    }
+
+    // The quick proof (decision 84308) never says yes where the kernel's doesn't, on patches that cross and on patches near
+    // it, and says it for nearly all that don't
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_quick_proof_agrees_with_the_kernels(bool exact)
+    {
+        RationalCoons.Enabled.Value = exact;
+        try
+        {
+            int proved = 0, quick = 0, crossing = 0;
+            foreach (var loop in Enumerable.Range(0, 24).Select(Arcs).Concat(Enumerable.Range(1000, 24).Select(Mixed))
+                .Concat(Enumerable.Range(0, 12).Select(k => Ribbon(300 + 12 * k).Cast<Edge>().ToArray())))
+            {
+                var face = Surfaces.Coons(loop).Value.Shape;
+                var outcome = Surfaces.Folds(face).Value.Outcome;
+                bool spread = PatchBuilder.Spread(face);
+                Assert.False(spread && outcome is SurfaceFoldOutcome.CrossesItself or SurfaceFoldOutcome.Folds);
+                (proved, quick, crossing) = (proved + (outcome == SurfaceFoldOutcome.Proved ? 1 : 0), quick + (spread ? 1 : 0), crossing + (outcome == SurfaceFoldOutcome.CrossesItself ? 1 : 0));
+            }
+            Assert.InRange(crossing, 5, 60);
+            Assert.InRange(quick, proved * 9 / 10, 60);
+        }
+        finally
+        {
+            RationalCoons.Enabled.Value = false;
+        }
+    }
+
     // The kernel's exact Coons patch and this layer's trust in the proof over its grid of normals are one decision (84301,
     // 84302): with one on and the other not, a sound patch of arcs is refused
     [Fact]

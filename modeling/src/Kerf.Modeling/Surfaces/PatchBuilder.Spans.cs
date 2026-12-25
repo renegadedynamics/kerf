@@ -23,9 +23,10 @@ internal static partial class PatchBuilder
     /// edge's own, and the loop's edge's carried onto it): 1e-13 apart, with a part's samples between them (decision 84307).
     /// Rounding makes one of those the largest of its neighbors, which was then refined between samples 1e-14 apart, and a
     /// peak just beside the knot was never looked for. So a peak is sought between places apart; the samples left out are
-    /// still measured, for the largest of them. The largest found, as before, not a bound.
+    /// still measured, for the largest of them. The largest found, as before, not a bound. Peaks sampled under
+    /// <paramref name="floor"/>, rounding's, aren't sought: an edge the patch follows exactly has one at every third site.
     /// </summary>
-    private static double Largest(Func<double, double> measure, double[] sites)
+    private static double Largest(Func<double, double> measure, double[] sites, double floor = double.NegativeInfinity)
     {
         var apart = new List<double>(sites.Length);
         var twins = new List<double>();
@@ -42,7 +43,7 @@ internal static partial class PatchBuilder
             else
                 twins.Add(s);
         }
-        double largest = DenseMeasure.Largest(measure, [.. apart]);
+        double largest = DenseMeasure.LargestAt(measure, [.. apart], floor).Value;
         var cancel = Cancellation.Current;
         for (int k = 0; k < twins.Count; k++)
         {

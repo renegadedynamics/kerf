@@ -24,22 +24,26 @@ internal static partial class PatchBuilder
     // A crossing within a fill's face is looked for from the triangles of this grid over its surface
     private const int CrossingGrid = 96;
 
-    // Whether the kernel proves the face neither folds nor passes through itself
-    private static bool Unfolded(Face face) => Surfaces.Folds(face).TryGetValue(out var proof) && proof.Outcome == SurfaceFoldOutcome.Proved;
+    /// <summary>The proof whether a Coons patch folds or passes through itself, made when first asked for.</summary>
+    private sealed class Unfolding(Face face)
+    {
+        private SurfaceFoldProof? _proof;
+
+        public SurfaceFoldProof Proof => _proof ??= Spread(face) ? new(SurfaceFoldOutcome.Proved, null, "")
+            : Surfaces.Folds(face).TryGetValue(out var proof) ? proof : new(SurfaceFoldOutcome.NotProved, null, "the check failed");
+    }
 
     // A Coons patch that folds or passes through itself, as the error; null if it is proved not to, or that isn't known,
     // which `unproved` then says
-    private static Diagnostic? Crosses(Face face, Loop loop, out Diagnostic? unproved)
+    private static Diagnostic? Crosses(Unfolding unfolding, Loop loop, out Diagnostic? unproved)
     {
         unproved = null;
-        if (Spread(face))
-            return null;
-        var result = Surfaces.Folds(face);
+        var proof = unfolding.Proof;
         Shape[] edges = [.. loop.Runs.Select(r => (Shape)r.Given)];
-        if (!result.TryGetValue(out var proof) || proof.Outcome == SurfaceFoldOutcome.NotProved)
+        if (proof.Outcome == SurfaceFoldOutcome.NotProved)
         {
             unproved = Diagnostic.Warning(ModelingDiagnostics.PatchFolds, string.Create(CultureInfo.InvariantCulture,
-                $"The patch's Coons patch couldn't be shown not to fold or pass through itself{(proof?.At is { } near ? $" near {Formatting.Point(near)}" : "")}: {proof?.Reason ?? "the check failed"}. Look at it before building on it.")).WithShapes(edges);
+                $"The patch's Coons patch couldn't be shown not to fold or pass through itself{(proof.At is { } near ? $" near {Formatting.Point(near)}" : "")}: {proof.Reason}. Look at it before building on it.")).WithShapes(edges);
             return null;
         }
         if (proof.Outcome == SurfaceFoldOutcome.Proved)
@@ -351,75 +355,6 @@ internal static partial class PatchBuilder
             }
             return null;
         }
-    }
-
-    /// <summary>
-    /// Whether the surface is shown by its control points alone to pass through no point twice and to fold nowhere: a cheap
-    /// bound that gently curved patches meet, so that only the rest need the kernel's proof.
-    /// </summary>
-    /// <remarks>
-    /// Along u the surface runs in the cone spanned by the differences of neighbouring control points along u, and so for v:
-    /// for a B-spline, by its derivative's control points; for a rational one, where its weights are the products of a factor
-    /// a row and a factor a column, because the ratio of one basis function to an earlier one never falls. Two points of the
-    /// surface differ by a step along u and one along v, each a sum of directions within its cone. Where neither cone, nor
-    /// its reverse, meets the other's, two such steps never cancel, and the two directions are nowhere parallel.
-    /// </remarks>
-    private static bool Spread(Face face)
-    {
-        if (!face.TryGetSurface(out var basis) || basis is not BSplineSurface surface)
-            return false;
-        var poles = surface.ControlPoints;
-        var weights = surface.Weights;
-        int nu = surface.UControlPointCount, nv = surface.VControlPointCount;
-        for (int i = 1; i < nu; i++)
-            for (int j = 1; j < nv; j++)
-                if (Math.Abs(weights[i, j] * weights[0, 0] - weights[i, 0] * weights[0, j]) > 1e-12 * weights[i, 0] * weights[0, j])
-                    return false;
-        var alongU = new List<Vector3D>();
-        var alongV = new List<Vector3D>();
-        for (int i = 0; i < nu; i++)
-            for (int j = 0; j < nv; j++)
-            {
-                if (i + 1 < nu)
-                    alongU.Add(poles[i + 1, j] - poles[i, j]);
-                if (j + 1 < nv)
-                    alongV.Add(poles[i, j + 1] - poles[i, j]);
-            }
-        // The cones apart: a plane with all of u's on one side and v's on the other, and a plane with both on one side
-        return Within(alongU, alongV, 1) && Within(alongU, alongV, -1);
-    }
-
-    // Whether some direction makes less than a right angle with every vector of the first and, taken `sign` times, of the
-    // second: the shortest vector of their directions' hull, neared by Gilbert's steps, which is such a direction where
-    // there is one. Not found in the steps tried, it says no
-    private static bool Within(List<Vector3D> first, List<Vector3D> second, int sign)
-    {
-        const double margin = 1e-6;
-        var directions = new List<Vector3D>(first.Count + second.Count);
-        foreach (var (vectors, by) in new[] { (first, 1.0), (second, (double)sign) })
-        {
-            double longest = vectors.Max(d => d.Magnitude);
-            foreach (var d in vectors)
-            {
-                // One that all but vanishes has no direction to rely on
-                if (!(d.Magnitude > 1e-9 * longest))
-                    return false;
-                directions.Add(d * (by / d.Magnitude));
-            }
-        }
-        var x = directions.Aggregate(new Vector3D(0, 0, 0), (sum, d) => sum + d) * (1.0 / directions.Count);
-        for (int step = 0; step < 100; step++)
-        {
-            var worst = directions.MinBy(d => d.Dot(x));
-            double size = x.Magnitude;
-            if (worst.Dot(x) > margin * size)
-                return true;
-            if (!(size > margin))
-                return false;
-            var way = worst - x;
-            x += way * Math.Clamp(-x.Dot(way) / way.Dot(way), 0, 1);
-        }
-        return false;
     }
 
     // The warning where a Coons patch, sound though it is, turns back over itself, as one does past a corner that turns in

@@ -912,12 +912,13 @@ internal static partial class PatchBuilder
         if (!tangent && options.Points.IsEmpty && CoonsFor(sides.Count))
         {
             var coons = Coons(sides);
-            if (coons is { } face && !(Folds(face) && !(ProofOverGrid.Value && Unfolded(face))) && Measured(PatchConstruction.Coons, face, loop) is { } measure
+            var proof = new Unfolding(coons ?? default);
+            if (coons is { } face && !(Folds(face) && !(ProofOverGrid.Value && proof.Proof.Outcome == SurfaceFoldOutcome.Proved)) && Measured(PatchConstruction.Coons, face, loop) is { } measure
                 && measure.Report.Deviation.Value <= tolerance)
             {
                 // Folding or passing through itself between the grid's points, it is refused, or made another way
                 // (decision 84302)
-                if (Crosses(face, loop, out var unproved) is { } crosses)
+                if (Crosses(proof, loop, out var unproved) is { } crosses)
                 {
                     try
                     {
@@ -1412,7 +1413,9 @@ internal static partial class PatchBuilder
     {
         var (us, vs) = surface.Bounds;
         var q = surface.Evaluate(u, v);
-        for (int iteration = 0; iteration < 8; iteration++)
+        double close = 1e-12 * (1 + p.DistanceTo(Point3D.Origin));
+        // Where it starts within rounding of p, there is nothing nearer to find
+        for (int iteration = 0; iteration < 8 && q.DistanceTo(p) >= 0.1 * close; iteration++)
         {
             var d = surface.Derivatives(u, v, 1);
             Vector3D su = d.DerivativeU, sv = d.DerivativeV, r = p - q;
@@ -1424,7 +1427,7 @@ internal static partial class PatchBuilder
             u = Math.Clamp(u + du, us.Minimum, us.Maximum);
             v = Math.Clamp(v + dv, vs.Minimum, vs.Maximum);
             var next = surface.Evaluate(u, v);
-            bool done = next.DistanceTo(q) < 1e-12 * (1 + p.DistanceTo(Point3D.Origin));
+            bool done = next.DistanceTo(q) < close;
             q = next;
             if (done)
                 break;
@@ -1655,6 +1658,9 @@ internal static partial class PatchBuilder
         var spans = SurfaceSpans.Of(face);
         // A foot found from the last within half the tolerance is kept (Near): a figure may overstate by that, never understate
         double accept = 0.5 * loop.Tolerance;
+        // What the measures round with (decision 3515): the largest coordinate of the face's and the loop's boxes (poles). A
+        // distance under a few hundred of its rounding errors is rounding, and no peak of it is sought (decision 84308)
+        double scale = ToleranceSizes.Of([face, .. runs.Select(r => (Shape)r.Given)]).Extent, rounding = 1e-13 * scale;
         var faceSide = new double[patchEdges.Count];
         var edgePoints = new List<Point3D>[patchEdges.Count];
         for (int k = 0; k < patchEdges.Count; k++)
@@ -1670,7 +1676,7 @@ internal static partial class PatchBuilder
                 var uv = onFace.Evaluate(onRange.Minimum + (onRange.Maximum - onRange.Minimum) * s);
                 var p = surface.Evaluate(uv.X, uv.Y);
                 return nears.Min(r => r.Distance(p));
-            }, sites);
+            }, sites, rounding);
             // And the patch edge's own points from the surface (PTB review 2): the surface's points measured to the nearest
             // point of the loop's edge find only a narrow tooth's flank, never its tip, where the patch edge is the given
             // curve itself. Each point's foot on the surface by Newton's steps from its curve on the face, a point of the
@@ -1680,12 +1686,10 @@ internal static partial class PatchBuilder
                 var uv = onFace.Evaluate(onRange.Minimum + (onRange.Maximum - onRange.Minimum) * s);
                 var p = edgeCurve.Evaluate(edgeRange.Minimum + (edgeRange.Maximum - edgeRange.Minimum) * s);
                 return NearestOn(surface, p, uv.X, uv.Y).DistanceTo(p);
-            }, sites));
+            }, sites, rounding));
         }
         var reports = new PatchEdgeReport[runs.Count];
         double? largestAngle = null;
-        // What the measures round with (decision 3515): the largest coordinate of the face's and the loop's boxes (poles)
-        double scale = ToleranceSizes.Of([face, .. runs.Select(r => (Shape)r.Given)]).Extent;
         // And a curvature's, run by run: the shortest span of the run's curve, the larger degree of it and the face's (decision 3515)
         int faceDegree = face.TryGetSurface(out var basis) && basis is not null ? DenseMeasure.DegreeOf(basis) : 3;
         double BentScale(Run r) => CurvatureScale(scale, loop.Diagonal, DenseMeasure.ShortestSpan(r.Curve, r.Range), Math.Max(faceDegree, DenseMeasure.DegreeOf(r.Curve)));
@@ -1699,7 +1703,7 @@ internal static partial class PatchBuilder
             // face's edge's do too
             var ownPoints = edgesOf[i].SelectMany(k => edgePoints[k]).ToList();
             var mineNear = mine.Select(e => new Near(e.Curve, e.Range, accept)).ToList();
-            deviation = Math.Max(deviation, Largest(s => { var p = run.At(s); return mineNear.Min(e => e.Distance(p)); }, RunBreaks(run, ownPoints, accept).Sites()));
+            deviation = Math.Max(deviation, Largest(s => { var p = run.At(s); return mineNear.Min(e => e.Distance(p)); }, RunBreaks(run, ownPoints, accept).Sites(), rounding));
             Angle? angle = null;
             double[]? supportSites = run.Support is { } face0 ? RunBreaks(run, ownPoints.Concat(SupportPoints(face0, run.SupportEdge)), accept).Sites() : null;
             if (run.Support is { } support)
