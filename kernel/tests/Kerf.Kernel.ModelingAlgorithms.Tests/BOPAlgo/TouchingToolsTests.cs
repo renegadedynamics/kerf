@@ -2,6 +2,7 @@
 
 using Kerf.Booleans;
 using Kerf.Construction;
+using Kerf.Engine.Classification;
 using Kerf.Geometry;
 using Kerf.Healing;
 using Kerf.Measurement;
@@ -166,6 +167,52 @@ public class TouchingToolsTests
         Assert.Equal(BooleanDiagnostics.SectionEdgeLost, lost.Code);
         Assert.True(lost.TryGetValue("edges", out double edges));
         Assert.Equal(8, edges);
+    }
+
+    // A ball of B-spline faces, which the classifier can't decide a point in the box of once no face has patches (a test switch)
+    private static Shape SplineBall(double radius, double x, double y, double z) =>
+        new Kerf.Engine.Construction.Api.NurbsConvert(Primitives.Sphere(radius, new Frame3D(new Point3D(x, y, z), Direction3D.UnitZ)).Value.Shape).Shape();
+
+    private static T WithoutPatches<T>(Func<T> ask)
+    {
+        SolidExplorer.s_noPatches = true;
+        try
+        {
+            return ask();
+        }
+        finally
+        {
+            SolidExplorer.s_noPatches = false;
+        }
+    }
+
+    // A crossing that may lie in another of the inputs, a ball whose box holds it, as the classifier can't say: whether its
+    // edge is lost is undecided, which is said, and neither a refusal nor silence (decision 84802)
+    [Fact]
+    public void A_section_edge_lost_that_may_be_in_an_undecided_solid_is_said_to_be_undecided()
+    {
+        Shape body = Body, wide = Wide, ball = SplineBall(100, 90, 78, 70);
+        Shape wrong = body;
+        var operation = new EngineCut();
+        operation.SetArguments(List(body));
+        operation.SetTools(List(wide, ball));
+        operation.SetNonDestructive(true);
+        operation.Build();
+        Assert.True(operation.IsDone && !operation.HasErrors);
+
+        Assert.Equal(BooleanDiagnostics.SectionEdgeLost, SectionEdgesLost.Find(operation, wrong, 0, out _)?.Code);
+        (Diagnostic? said, bool suspect) = WithoutPatches(() => (SectionEdgesLost.Find(operation, wrong, 0, out bool open), open));
+        Assert.Equal(BooleanDiagnostics.SectionEdgeUndecided, said?.Code);
+        Assert.True(suspect);
+    }
+
+    // Three balls apart whose boxes overlap: points the classifier can't decide prove nothing wrong, so the fuse stands
+    // (decision 84804)
+    [Fact]
+    public void A_sound_fuse_of_solids_with_undecided_points_is_not_refused()
+    {
+        Shape a = SplineBall(10, 0, 0, 0), b = SplineBall(10, 12, 12, 12), c = SplineBall(10, -12, -12, -12);
+        Right(WithoutPatches(() => BooleanOperations.Fuse([a], [b, c])), 3 * 4000 * Math.PI / 3);
     }
 
     // Right, with no word of a lost edge, to 1e-7 of the volume

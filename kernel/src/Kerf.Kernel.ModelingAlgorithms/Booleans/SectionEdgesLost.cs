@@ -343,7 +343,7 @@ internal static class SectionEdgesLost
             }
             classifier.Perform(p, Kerf.Geometry.Tolerances.Linear);
             Containment state = classifier.StateOrUnknown();
-            if (state is not (Containment.In or Containment.Out))
+            if (state == Containment.On)
             {
                 state = PastGrown(solid, p);
             }
@@ -353,7 +353,8 @@ internal static class SectionEdgesLost
 
         // Where p is by the solid's faces alone, its edges' and vertices' tolerances cut back to the linear one: a vertex the
         // filler grew to 2.12 had every point about a crossing on the boundary, and a union of a ring and a ball 0.62 of it
-        // inside, both kept whole, couldn't be told from a right one
+        // inside, both kept whole, couldn't be told from a right one. Asked only of a point on the boundary: one is undecided for
+        // a loose edge or vertex its lines pass (decision 78003), and with those cut back one line would guess
         private Containment PastGrown(Shape solid, in Point3D p)
         {
             if (!_cutBack.TryGetValue(solid, out SolidClassifier? classifier))
@@ -398,7 +399,7 @@ internal static class SectionEdgesLost
                 }
                 classifier.Perform(p, Kerf.Geometry.Tolerances.Linear);
                 Containment state = classifier.StateOrUnknown();
-                switch (state is Containment.In or Containment.Out ? state : PastGrown(solid, p))
+                switch (state == Containment.On ? PastGrown(solid, p) : state)
                 {
                     case Containment.Out:
                         break;
@@ -471,7 +472,7 @@ internal static class SectionEdgesLost
             double tolerance = Trusted(nF1, nF2, Math.Max(Tool.Tolerance(edge), curve.Tolerance())) + fuzzyValue;
             if (!Inside(f1, pm) || !Inside(f2, pm) || Along(f1, f2, pm, Trusted(nF1, nF2, curve.Tolerance()))
                 || Normal(f1, pm) is not { } n1 || Normal(f2, pm) is not { } n2 || n1.Cross(n2).Magnitude < LeastSine
-                || !ClearOfOthers(f1, f2, pm, tolerance) || Crowded(f1, pm, tolerance) || Crowded(f2, pm, tolerance))
+                || !MayBeClear(f1, f2, pm, tolerance) || Crowded(f1, pm, tolerance) || Crowded(f2, pm, tolerance))
             {
                 return null;
             }
@@ -806,7 +807,7 @@ internal static class SectionEdgesLost
                     }
                     continue;
                 }
-                if (!ClearOfOthers(f1, f2, p, tolerance) || OnResultEdge(p, tolerance) || Crowded(f1, p, tolerance) || Crowded(f2, p, tolerance))
+                if (!MayBeClear(f1, f2, p, tolerance) || OnResultEdge(p, tolerance) || Crowded(f1, p, tolerance) || Crowded(f2, p, tolerance))
                 {
                     continue;
                 }
@@ -1354,14 +1355,20 @@ internal static class SectionEdgesLost
         }
 
         // Whether p lies outside every other solid of the inputs, which could hold the crossing inside it: where one is open,
-        // or p is in it, on it or undecided, the crossing isn't looked at. A solid the classifier would call out of p by its
+        // or p is in it, on it or undecided, it isn't known to. A solid the classifier would call out of p by its
         // box alone isn't classified: one that bounds a finite region (not reversed, its shells closed, unscaled, its point at
         // infinity out), whose box isn't flat at the tolerance, and is farther from p than it (SolidExplorer's
         // IsOutsideFiniteBounds, whose parts decide here). Those are held in a box tree, so a point asks only those near it; a
         // slab cut by 400 boxes touching in a grid classified each piece their touching faces share against half of them, and
         // the check took longer than the Boolean. Every other solid, a half-space, one inside out or without faces, is
         // classified as before (decision 3425)
-        private bool ClearOfOthers(Face f1, Face f2, in Point3D p, double tolerance)
+        private bool ClearOfOthers(Face f1, Face f2, in Point3D p, double tolerance) => Clear(f1, f2, p, tolerance, orUndecided: false);
+
+        // Whether a crossing at p is to be looked at: by the edge alone, which proves a result wrong, only where p is known to be
+        // clear of the others; else where it may be, as the points about it then judge it, and where they can't, that is said
+        private bool MayBeClear(Face f1, Face f2, in Point3D p, double tolerance) => Clear(f1, f2, p, tolerance, orUndecided: !_byEdgeAlone);
+
+        private bool Clear(Face f1, Face f2, in Point3D p, double tolerance, bool orUndecided)
         {
             _solids ??= Solids();
             if (_solids.Count <= 2)
@@ -1427,7 +1434,8 @@ internal static class SectionEdgesLost
                     _classifiers[solid] = classifier;
                 }
                 classifier.Perform(p, within);
-                if (classifier.StateOrUnknown() != Containment.Out)
+                Containment state = classifier.StateOrUnknown();
+                if (state != Containment.Out && !(orUndecided && state == Containment.Unknown))
                 {
                     return false;
                 }

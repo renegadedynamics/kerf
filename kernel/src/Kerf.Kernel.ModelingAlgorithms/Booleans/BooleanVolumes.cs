@@ -1144,7 +1144,8 @@ public static class BooleanVolumes
     // Kerf (decision 84804): a fuse of more than two is asked for two solids of its result that go through each other, by points
     // deep inside both. The volume rule takes the inputs together, so what one tool lost to the object hid that another was left
     // whole through it: a ring joined to one wire and crossed by another, 9.095 too large, passed (issue 224). No two solids of a
-    // result share a point, however many inputs made it, so this needs no tool singled out
+    // result share a point, however many inputs made it, so this needs no tool singled out. It looks only for proof of a wrong
+    // result, so a point the classifier can't decide is passed over: it shows nothing, and mustn't refuse a sound union
     private static Diagnostic? ProvedThroughEachOther(BooleanKind rule, Shared shared, double fuzzyValue)
     {
         if (rule != BooleanKind.Fuse || shared.OneEach)
@@ -1196,7 +1197,7 @@ public static class BooleanVolumes
                     Cancellation.ThrowIfRequested();
                     var point = new Point3D(low.X + span.X * (n % OverlapGrid + 1) / (OverlapGrid + 1), low.Y + span.Y * (n / OverlapGrid % OverlapGrid + 1) / (OverlapGrid + 1),
                                             low.Z + span.Z * (n / (OverlapGrid * OverlapGrid) + 1) / (OverlapGrid + 1));
-                    if (Inside(Of(i), point) && Inside(Of(j), point) && Deep(point, solids[i], depth, shared.Reading) && Deep(point, solids[j], depth, shared.Reading) && ++found == 2)
+                    if (KnownInside(Of(i), point) && KnownInside(Of(j), point) && Deep(point, solids[i], depth, shared.Reading) && Deep(point, solids[j], depth, shared.Reading) && ++found == 2)
                     {
                         return Diagnostic.Error(DiagnosticCode.InvalidResult,
                             $"The fuse's result is wrong: two of its solids go through each other, the point ({Figure(point.X)}, {Figure(point.Y)}, {Figure(point.Z)}) and others inside both, so one of the inputs wasn't joined.");
@@ -2742,6 +2743,14 @@ public static class BooleanVolumes
     internal static int s_pointChecks;
 
     private static bool Inside(SolidClassifier classifier, in Point3D point) => StateOf(classifier, point) == Containment.In;
+
+    // Whether the point is known to be inside: one that can't be decided isn't, where StateOf would fail the check
+    private static bool KnownInside(SolidClassifier classifier, in Point3D point)
+    {
+        s_pointsAsked++;
+        classifier.Perform(point, Tolerances.Linear);
+        return classifier.StateOrUnknown() == Containment.In;
+    }
 
     // Classifiers destroyed when a proof is done with them (decision 3023)
     private readonly struct Destroyed(List<SolidClassifier> classifiers) : IDisposable
