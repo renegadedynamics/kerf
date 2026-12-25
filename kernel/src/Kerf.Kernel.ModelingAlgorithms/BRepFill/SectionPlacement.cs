@@ -75,10 +75,16 @@ internal sealed class SectionPlacement
     {
         _law = law;
         _section = section;
+        _toSquarerSide = true;
         Perform(withContact, withCorrection, vertex);
     }
 
     //=================================================================================================
+
+    // Kerf (decision 84601): whether a section where two sides of the path meet goes to the one it is squarer to, for sweeps
+    // that treat corners (PipeShell). A pipe carries its section round rigidly and comes out the same from either side, to
+    // the last digits, in which it stays as OCCT has it
+    private readonly bool _toSquarerSide;
 
     private void Perform(bool withContact, bool withCorrection, in Shape vertex)
     {
@@ -201,14 +207,14 @@ internal sealed class SectionPlacement
 
         // Kerf (decision 84601): the point where a closed path begins is where it ends too, so a section there lies on
         // the first edge and on the last, as one at any other corner lies on two. OCCT took whichever end the
-        // round-off of the search left nearer: the last edge, along which a section square to the first lies flat
+        // round-off of the search left nearer: the last edge, along which a section square to the first lies flat. Its choice
+        // is measured first and stands unless the other is squarer, so that what was right stays the same to the last bit
         double closingEnd = _law.LawCount;
-        bool onClosingJoin = _law.LawCount > 1 && _law.IsClosed()
+        bool onClosingJoin = _toSquarerSide && _law.LawCount > 1 && _law.IsClosed()
                              && (Math.Abs(sectionParam) < paramConfusion || Math.Abs(sectionParam - closingEnd) < paramConfusion);
         if (onClosingJoin)
         {
-            lawIndex1 = 1;
-            lawIndex2 = _law.LawCount;
+            lawIndex2 = lawIndex1 == 1 ? _law.LawCount : 1;
         }
 
         // Search of the <Ind1> by vertex <TheV>
@@ -253,7 +259,8 @@ internal sealed class SectionPlacement
             sectionPlacement.SetLocation(_law.Law(lawIndex2));
             if (onClosingJoin)
             {
-                sectionPlacement.Perform(_law.Law(lawIndex2).GetCurve()!.LastParameter(), global::Kerf.Engine.Foundation.Precision.Confusion());
+                var other = _law.Law(lawIndex2).GetCurve()!;
+                sectionPlacement.Perform(lawIndex2 == 1 ? other.FirstParameter() : other.LastParameter(), global::Kerf.Engine.Foundation.Precision.Confusion());
             }
             else if (!isVertexOnLaw)
             {
@@ -270,7 +277,8 @@ internal sealed class SectionPlacement
             // Kerf (decision 84601): squarer to the second edge by more than round-off, or a section as square to both
             // (in the plane that halves the corner) went to either by where the part stood. The least angle that counts
             // is the one that moves the section's farthest point by the confusion tolerance
-            if (sectionPlacement.Angle() > angle + global::Kerf.Engine.Foundation.Precision.Confusion() / sectionPlacement.HalfDiagonal)
+            double least = _toSquarerSide ? global::Kerf.Engine.Foundation.Precision.Confusion() / sectionPlacement.HalfDiagonal : 0;
+            if (sectionPlacement.Angle() > angle + least)
             {
                 _trsf = sectionPlacement.Transformation(withContact, withCorrection);
                 _index = lawIndex2;

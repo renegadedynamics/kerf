@@ -950,6 +950,7 @@ internal sealed class Sweep
         // for its last and turned over an edge collapsed on the corner's axis: the face's wire didn't close
         surf.ParameterBounds(out _, out _, out double surfaceFirst, out _);
         double turnBack = surfaceFirst - f1;
+        double Back(double at) => turnBack == 0 ? at : at + turnBack; // Adding nothing would still make -0 into 0
 
         Curve2D c1, c2, c4;
         Curve2D? c3 = null;
@@ -987,11 +988,11 @@ internal sealed class Sweep
                           ref c3);
         c2 = c3!;
 
-        p2d = p2d.WithCoord(0.0, f1 + turnBack);
+        p2d = p2d.WithCoord(0.0, Back(f1));
         l = new LineCurve2D(p2d, Constants.DX2d());
         c3 = new TrimmedCurve2D(l, 0, angle);
 
-        p2d = p2d.WithCoord(0.0, l1 + turnBack);
+        p2d = p2d.WithCoord(0.0, Back(l1));
         l = new LineCurve2D(p2d, Constants.DX2d());
         c4 = new TrimmedCurve2D(l, 0, angle);
         // (OCCT's commented-out deformation by GeomPlate and its unused points are left out.)
