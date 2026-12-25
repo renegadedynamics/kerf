@@ -35,6 +35,29 @@ public class ShellRefereeTests
         }
     }
 
+    // The walls of an opening that go straight in from its rounded edge (kernel decision 75003) aren't measured, being thinner at
+    // the edge than the thickness; everything else of the shell is, and so are they past a round tighter than the wall
+    [Theory]
+    [InlineData(3, 2, 2, 3, true)]
+    // The inside a tenth out, the walls right
+    [InlineData(3, 1.9, 2, 3, false)]
+    // The walls a tenth and a half outside the edge, through the round
+    [InlineData(3, 2, 2, 2.9, false)]
+    [InlineData(3, 2, 2, 2.5, false)]
+    // Right under the edge of a round of 1, where a wall of 3 needs them 2 further in
+    [InlineData(1, 3, 3, 1, false)]
+    [InlineData(1, 3, 3, 3, true)]
+    public void Only_the_walls_straight_in_from_a_wide_enough_round_go_unmeasured(double radius, double inside, double wall, double column, bool right)
+    {
+        // The box 40 x 30 x 20 with its top edges rounded, less its inside moved in by one distance and a column below the top
+        Part box = new Box(40, 30, 20);
+        Part solid = Fillet(box, box.Edges().Where(e => Math.Abs(e.PositionAt(0.5).Z - 10) < 1e-6), radius).Value;
+        Part shell = solid - Offset(solid, -inside).Value - Placement.Translation(0, 0, 10 - (wall + 1) / 2) * new Box(40 - 2 * column, 30 - 2 * column, wall + 1);
+        Shape given = solid.Shape, made = shell.Shape;
+        foreach (var join in new[] { JoinKind.Arc, JoinKind.Intersection })
+            Assert.Equal(right, ShellReferee.Check(given, made, -wall, join, [Top(given)], 1e-4) is null);
+    }
+
     private static Face Top(Shape shape) => shape.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).MaxBy(f => f.Center().Z);
 
     [Theory]

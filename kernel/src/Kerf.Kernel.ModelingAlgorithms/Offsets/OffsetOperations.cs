@@ -726,6 +726,11 @@ public static partial class OffsetOperations
             {
                 return new EngineOutcome(false, static () => default, Failure: unread);
             }
+            // Decision 75003: a flat opening with rounded edges, which the engine shuts
+            if (OffsetPlugs.Open(s, [.. faces.Select(static f => (Face)f)], thickness, options, cancellationToken) is { } plugged)
+            {
+                return plugged;
+            }
             if (OffsetLimits.NotStraight(s, thickness, options.Join, options.Tolerance, [.. faces.Select(static f => (Face)f)], what) is { } notStraight)
             {
                 return new EngineOutcome(false, static () => default, Failure: notStraight);

@@ -3,7 +3,6 @@ namespace Kerf.Modeling.Tests.Operations;
 using Kerf.Geometry;
 using Kerf.Modeling;
 using Ops = Kerf.Modeling.Operations;
-using static Kerf.Modeling.Operations;
 
 /// <summary>
 /// <c>Hollow</c> and an inward or outward <c>Offset</c> of a part opened beside a concave edge, which gave a closed solid with a face
@@ -68,37 +67,142 @@ public class OpenedShellTests
         Assert.False(made.IsSuccess);
     }
 
-    // The offsets of faces that run on smoothly from the opening never meet it, and it came out shut: in silence where half its
-    // width was up to √(t² + 2rt), within reach of the rounds' surfaces run on
+    // GitHub issue 179: the offsets of faces that run on smoothly from the opening never meet it, and it came out shut, in silence
+    // where half its width was up to √(t² + 2rt), within reach of the rounds' surfaces run on
     [Theory]
     [InlineData(40, 10, 20, false, 3, 2)]
     [InlineData(60, 36, 30, true, 10, 3)]
     [InlineData(40, 30, 20, false, 3, 2)]
-    public void A_flat_top_with_rounded_edges_is_never_shut_in_silence(double x, double y, double z, bool all, double radius, double wall)
+    [InlineData(40, 30, 20, true, 2, 2)]
+    [InlineData(40, 30, 20, false, 2, 2)]
+    [InlineData(40, 30, 20, true, 1, 2.5)]
+    [InlineData(40, 30, 20, false, 1, 2.5)]
+    public void A_flat_top_with_rounded_edges_is_opened(double x, double y, double z, bool all, double radius, double wall)
     {
         Part box = new Box(x, y, z);
-        Part part = Ops.Fillet(box, box.Edges().Where(e => all || e.PositionAt(0.5).Z > z / 2 - 1e-6), radius).Value;
-        Face top = part.Faces().Single(f => f.Center().DistanceTo(new Point3D(0, 0, z / 2)) < 1e-6);
+        Part part = Ops.Fillet(box, box.Edges().Where(e => all || Near(e.PositionAt(0.5).Z, z / 2)), radius).Value;
+        double expected = part.Volume - Inside(x, y, z, all, radius, wall);
         foreach (JoinKind join in new[] { JoinKind.Arc, JoinKind.Intersection })
         {
-            Assert.False(Ops.Hollow(part, -wall, new ModelOffsetOptions { Openings = [top], Join = join }).IsSuccess);
+            var options = new ModelOffsetOptions { Openings = [Top(part)], Join = join };
+            foreach (Part made in new[] { Ops.Hollow(part, -wall, options).Value, Ops.Offset(part, -wall, options).Value })
+            {
+                Assert.True(made.IsValid);
+                Assert.Equal(expected, made.Volume, 1e-5 * expected);
+                Assert.True(made.Faces().Min(f => f.DistanceTo(new Point3D(0, 0, z / 2))) > 0.5);
+                // A lid holds nothing, but a mesh of it does
+                Assert.Equal(expected, MeshVolume(made), 0.01 * expected);
+            }
         }
     }
 
-    // The way round the changelog gives, as printed there
-    [Fact]
-    public void The_changelogs_way_round_a_rounded_top_is_exact()
+    // What is taken out: the block moved in by the wall, its rounds that much tighter, and over it the flat top's column, as wide
+    // as the opening where the round is wider than the wall and as the inside where it isn't
+    private static double Inside(double x, double y, double z, bool all, double radius, double wall)
     {
-        const double wall = 2;
-        Part box = new Box(40, 30, 20), cylinder = new Cylinder(20, 20);
-        foreach (Part sharp in new[] { box, cylinder })
+        double r = Math.Max(0, radius - wall), e = Math.Max(radius, wall), a = x - 2 * wall, b = y - 2 * wall, c = z - 2 * wall;
+        double cut = (4 - Math.PI) * r * r, edges, corners;
+        // Each rounded edge takes away r²(1 - π/4) of its length; two or three of them meeting at a corner share some of it
+        if (all)
         {
-            Part part = Fillet(sharp, sharp.Edges().Where(e => Math.Abs(e.PositionAt(0).Z - 10) < 1e-6 && Math.Abs(e.PositionAt(0.5).Z - 10) < 1e-6), 3).Value;
-            Face top = part.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).MaxBy(f => f.Center().Z)!;
-            Part shell = part - Offset(part, -wall).Value - Extrude(top, -wall).Value;
-            Assert.True(shell.IsValid);
-            Assert.Equal(part.Volume - Offset(part, -wall).Value.Volume - top.Area * wall, shell.Volume, 1e-6 * part.Volume);
-            Assert.True(shell.Faces().Min(f => f.DistanceTo(top.Center())) > 1);
+            (edges, corners) = (cut * (a + b + c - 6 * r), 8 * (1 - Math.PI / 6) * r * r * r);
         }
+        else
+        {
+            // Each side's cut run on into the corner, less what the two there share: ∫(r - √(r² - h²))² dh over the round's height
+            (edges, corners) = (cut / 2 * (a + b), -4 * (5.0 / 3 - Math.PI / 2) * r * r * r);
+        }
+        return a * b * c - edges - corners + (x - 2 * e) * (y - 2 * e) * wall;
+    }
+
+    private static bool Near(double a, double b) => Math.Abs(a - b) < 1e-6;
+
+    private static Face Top(Part part) => part.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).MaxBy(f => f.Center().Z)!;
+
+    private static double MeshVolume(Part part)
+    {
+        string file = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.stl");
+        try
+        {
+            Exporters3D.ExportStl(part, file);
+            return Importers.ImportStl(file).Value.Volume;
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    [Theory]
+    [InlineData(1.5, JoinKind.Arc)]
+    [InlineData(1.5, JoinKind.Intersection)]
+    [InlineData(4, JoinKind.Arc)]
+    [InlineData(5.5, JoinKind.Intersection)]
+    public void A_pot_with_a_rounded_rim_is_opened(double wall, JoinKind join)
+    {
+        Part cylinder = new Cylinder(25, 30);
+        Part pot = Ops.Fillet(cylinder, cylinder.Edges().Where(e => Near(e.PositionAt(0.5).Z, 15) && Near(e.PositionAt(0).Z, 15)), 4).Value;
+        Part made = Ops.Hollow(pot, -wall, new ModelOffsetOptions { Openings = [Top(pot)], Join = join }).Value;
+        double r = Math.Max(0, 4 - wall), outer = 25 - wall, flat = 25 - Math.Max(4, wall);
+        // The round's section of area r²(1 - π/4) turned about the axis: ∫π(R² - (R - r + √(r² - h²))²) dh
+        double round = Math.PI * (outer * outer * r - ((outer - r) * (outer - r) * r + 2 * (outer - r) * Math.PI * r * r / 4 + 2 * r * r * r / 3));
+        double expected = pot.Volume - (Math.PI * outer * outer * (30 - 2 * wall) - round) - Math.PI * flat * flat * wall;
+        Assert.True(made.IsValid);
+        Assert.Equal(expected, made.Volume, 1e-5 * expected);
+        Assert.Equal(expected, MeshVolume(made), 0.02 * expected);
+    }
+
+    // A rounded top with a sharp bottom, and a side whose upper edge alone is rounded
+    [Fact]
+    public void Rounded_and_sharp_edges_of_openings_go_together()
+    {
+        Part box = new Box(40, 30, 20);
+        Part part = Ops.Fillet(box, box.Edges().Where(e => Near(e.PositionAt(0.5).Z, 10)), 3).Value;
+        double inside = Inside(40, 30, 20, false, 3, 2), column = 34 * 24 * 2;
+        Face bottom = part.Faces().MinBy(f => f.Center().Z)!, side = part.Faces().MaxBy(f => f.Center().X)!;
+        foreach (JoinKind join in new[] { JoinKind.Arc, JoinKind.Intersection })
+        {
+            Part through = Ops.Hollow(part, -2, new ModelOffsetOptions { Openings = [Top(part), bottom], Join = join }).Value;
+            Assert.Equal(part.Volume - inside - 36 * 26 * 2, through.Volume, 1e-2);
+            Assert.Equal(through.Volume, MeshVolume(through), 0.01 * through.Volume);
+            // From the inside's floor at -8 to the round's edge at 7, 26 wide
+            Part sideways = Ops.Hollow(part, -2, new ModelOffsetOptions { Openings = [side], Join = join }).Value;
+            Assert.Equal(part.Volume - (inside - column) - 26 * 15 * 2, sideways.Volume, 1e-2);
+            Assert.Equal(sideways.Volume, MeshVolume(sideways), 0.01 * sideways.Volume);
+        }
+    }
+
+    // The record as any shell's: the outside its maker's, the inside new, and what is left of the opening the opening's
+    [Theory]
+    [InlineData(2, false)]
+    [InlineData(3, false)]
+    [InlineData(4, true)]
+    public void A_rounded_tops_record_is_that_of_any_shell(double wall, bool rim)
+    {
+        Part box = new Box(40, 30, 20);
+        Part part = Ops.Fillet(box, box.Edges().Where(e => Near(e.PositionAt(0.5).Z, 10)), 3).Value;
+        Part shell = Ops.Offset(part, -wall, new ModelOffsetOptions { Openings = [Top(part)] }).Value;
+        Assert.NotNull(shell.History);
+        var made = shell.Faces(Select.New).Value;
+        // The inside's floor and four sides, and where the wall is thinner than the round its four rounds and the opening's four walls
+        Assert.Equal(wall < 3 ? 13 : 5, made.Count);
+        Assert.All(made, f => Assert.True(Math.Abs(f.Center().X) < 20 - 1e-6 && Math.Abs(f.Center().Y) < 15 - 1e-6 && f.Center().Z > -10 + 1e-6));
+        Assert.Equal((rim ? 10 : 9) + made.Count, shell.Faces().Count);
+        Assert.Equal(rim, shell.Faces().Any(f => f.GeometryKind == GeometryKind.Plane && Near(f.Center().Z, 10)));
+    }
+
+    // A pad on the opening would come away with its own shell, and a taper's sides wouldn't go on up to the opening
+    [Fact]
+    public void A_rounded_opening_that_cant_be_shown_right_is_an_error()
+    {
+        Part box = new Box(40, 30, 20);
+        Part rounded = Ops.Fillet(box, box.Edges().Where(e => Near(e.PositionAt(0.5).Z, 10)), 3).Value;
+        Part padded = rounded.Add(Placement.Translation(0, 0, 12) * new Box(8, 6, 6)).Value;
+        Face round = padded.Faces().Single(f => f.GeometryKind == GeometryKind.Plane && Near(f.Center().Z, 10));
+        Assert.False(Ops.Hollow(padded, -2, new ModelOffsetOptions { Openings = [round] }).IsSuccess);
+
+        Part taper = Ops.Extrude(new Rectangle(40, 30), 20, new ModelExtrudeOptions { Taper = Angle.FromDegrees(10) }).Value;
+        Part tapered = Ops.Fillet(taper, taper.Edges().Where(e => Near(e.PositionAt(0.5).Z, 20)), 1).Value;
+        Assert.False(Ops.Hollow(tapered, -3, new ModelOffsetOptions { Openings = [Top(tapered)] }).IsSuccess);
     }
 }

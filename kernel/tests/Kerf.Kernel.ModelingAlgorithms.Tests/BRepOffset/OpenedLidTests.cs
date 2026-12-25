@@ -275,7 +275,7 @@ public class OpenedLidTests
     [Theory]
     [InlineData(0.054)]
     [InlineData(1.1)]
-    public void A_rounded_top_with_loose_edges_is_still_refused(double loose)
+    public void A_rounded_top_with_loose_edges_is_never_shut(double loose)
     {
         Shape box = Box(-20, -15, 0, 20, 15, 20);
         Shape part = new Copy(box.Fillet(box.AllEdges().Where(static e => e.BoundsOrThrow(optimal: true).Minimum.Z > 19.9), 2).Value.Shape.AllSolids().Single()).InternalShape();
@@ -290,8 +290,14 @@ public class OpenedLidTests
             }
         }
         Result<ShapeWithHistory<Shape>> made = part.ThickSolid([top], -1, Arc);
-        Assert.False(made.IsSuccess);
-        Assert.Contains("never reaches an opening", made.Error!.Message, StringComparison.Ordinal);
+        if (made.IsSuccess)
+        {
+            AssertOpen(made.Value.Shape, new(0, 0, 20), new(17, 12, 20));
+        }
+        else
+        {
+            Assert.Contains("never reaches an opening", made.Error!.Message, StringComparison.Ordinal);
+        }
     }
 
     // Three bars crossing, opened outwards at two sides in one plane: each opening's lid is taken off, neither side being a trace
@@ -331,5 +337,37 @@ public class OpenedLidTests
             Assert.True(images.Length > 0 || result.Contains(face) || made.History.IsRemoved(face));
             Assert.All(images.Where(static i => i.Type == ShapeKind.Face), i => Assert.Contains(i, result));
         }
+    }
+
+    // The opening of a flat top with rounded edges (decision 75003), recorded as any wall's: the kept faces as themselves, the
+    // inside as made from the faces it is the offset of, the opening as its rim, and the walls straight in from its edge as
+    // made from it
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(2, true)]
+    [InlineData(3, false)]
+    [InlineData(3, true)]
+    public void A_rounded_tops_wall_is_recorded(double t, bool mitred)
+    {
+        Shape box = Box(-20, -15, 0, 20, 15, 20);
+        Shape part = box.Fillet(box.AllEdges().Where(e => e.BoundsOrThrow(optimal: true).Minimum.Z > 19.9), 2).Value.Shape;
+        Face top = At(part, 0, 0, 20);
+        ShapeWithHistory<Shape> made = part.ThickSolid([top], -t, mitred ? Mitred : Arc).Value;
+        Assert.True(new Analyzer(made.Shape).IsValid());
+        AssertOpen(made.Shape, new Point3D(0, 0, 20), new Point3D(16.9, 11.9, 20), new Point3D(-16.9, 11.9, 20));
+
+        Face[] faces = [.. made.Shape.AllFaces()], kept = [.. part.AllFaces().Where(f => !f.IsSame(top))];
+        bool In(Shape face) => faces.Any(f => f.IsSame(face));
+        Assert.All(kept, f => Assert.True(In(f) || made.History.Modified(f).Any(In)));
+        // The floor and the four sides, and the rounds where they are wider than the wall
+        Face[] inside = [.. kept.SelectMany(f => made.History.Generated(f)).Select(f => (Face)f)];
+        Assert.Equal(t < 2 ? 9 : 5, inside.Length);
+        Assert.All(inside, f => Assert.True(In(f)));
+        Assert.Equal(t > 2 ? 1 : 0, made.History.Modified(top).Count(In));
+        Assert.Equal(t <= 2, made.History.IsRemoved(top));
+        // At the round's own radius the opening's walls are the inside's, carried on up
+        Assert.Equal(t < 2 ? 4 : 0, made.History.Generated(top).Count(x => x.Type == ShapeKind.Face));
+        Assert.Equal(faces.Length, kept.Length + inside.Length + (t < 2 ? 4 : 0) + (t > 2 ? 1 : 0));
     }
 }

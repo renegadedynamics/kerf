@@ -25,6 +25,11 @@ namespace Kerf.Modeling;
 /// own allowance: a face off by more is a shell that isn't the solid's offset, and is refused with
 /// <see cref="ModelingDiagnostics.OffsetFailed"/>, its values <c>largest</c> (the furthest off) and <c>thickness</c>.
 /// </para>
+/// <para>
+/// Not measured, as the thickness says nothing of them: a point nearest an opening's edge, and a point of an opening's walls
+/// where they go straight in from a rounded edge of a flat opening (kernel decision 75003): no deeper than the thickness,
+/// right under the edge, its foot there the thickness from the surface.
+/// </para>
 /// </remarks>
 internal static class ShellReferee
 {
@@ -45,6 +50,15 @@ internal static class ShellReferee
         var depth = Math.Abs(thickness);
         var onInput = Math.Max(tolerance, 1e-7 * size);
         var openingSurfaces = openings.Select(f => f.AsSurface()).ToList();
+        // The rounded edges of the flat openings, from which an opening's walls go straight in (kernel decision 75003)
+        var rounded = thickness < 0 ? openings.SelectMany(o => Rounded(o, faces.Select(f => f.Face))).ToList() : [];
+        // Under such an edge, no deeper than the thickness, the solid is as thick beside the wall as the round there leaves it.
+        // Only where the wall's foot, the thickness below the edge, is the thickness from the solid's surface: past a round
+        // tighter than that it isn't, and a wall there is a wrong one
+        bool Straight(Point3D p) => rounded.Any(r => (r.At - p).Dot(r.Out) is var down && down >= -onInput && down <= depth + onInput
+                                                     && r.Edge.DistanceTo(p + down * r.Out) <= onInput
+                                                     && Nearest(faces, rims, p + (down - depth) * r.Out, depth, tolerance) is { } foot
+                                                     && foot.D + 2 * foot.Allowance + tolerance >= depth);
         // Each point measured off the thickness by more than the tolerance, with how far, paired with its point
         var suspects = new List<(double Off, Point3D At)>();
         // Faces that couldn't be sampled at all (their mesh failed) and don't lie on the input: none of their points is
@@ -65,7 +79,7 @@ internal static class ShellReferee
                 continue;
             var measured = new List<(Point3D At, double D, double Allowance, ClosestFeatureKind Support)>();
             foreach (var p in points)
-                if (Nearest(faces, rims, p, depth, tolerance) is { } found)
+                if (!Straight(p) && Nearest(faces, rims, p, depth, tolerance) is { } found)
                     measured.Add((p, found.D, found.Allowance, found.Support));
             // A face lying on the input is one it kept
             if (measured.Count == 0 || measured.All(m => m.D <= onInput + 2 * m.Allowance))
@@ -105,6 +119,19 @@ internal static class ShellReferee
             return Wrong(shell, thickness, double.NaN,
                          $"{unsampled} face{(unsampled == 1 ? "" : "s")} it made couldn't be meshed to be measured, so the shell couldn't be confirmed");
         return null;
+    }
+
+    // The edges of a flat opening where a curved face runs on from it smoothly, each with a point of the opening's plane and
+    // the way out of it
+    private static IEnumerable<(Edge Edge, Point3D At, Vector3D Out)> Rounded(Face opening, IEnumerable<Face> kept)
+    {
+        if (opening.GeometryKind != GeometryKind.Plane)
+            yield break;
+        var outwards = opening.NormalAt().Normalized();
+        foreach (var edge in opening.Edges())
+            if (kept.FirstOrDefault(f => f.GeometryKind != GeometryKind.Plane && f.Edges().Any(e => e.IsSame(edge))) is { IsEmpty: false } beside
+                && new[] { 0.25, 0.5, 0.75 }.All(t => beside.NormalAt(edge.PositionAt(t)).Normalized().Dot(outwards) > 1 - 1e-6))
+                yield return (edge, edge.PositionAt(0.5), outwards);
     }
 
     // How far a point at distance d from the input is off the thickness: with the arc join, or where its nearest point is

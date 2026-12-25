@@ -10,10 +10,12 @@
   Not told still, with either `JoinKind`: a shut opening all of which lies within the wall's thickness of the surfaces of the
   faces that meet it (a pad's side over a tilted pocket); with `JoinKind.Intersection`, also one in line with a nearby face that has
   a sharp edge.
-- **Opening a flat face whose edges are rounded is an error** (GitHub issue 179; kernel decision 75002) where it came out shut
-  in silence: a box, a slab or a pot with its top edges rounded, hollowed with the flat top open and the wall thinner than
-  the round. The opening isn't made yet. A way round, `top` being the flat face:
-  `part - Offset(part, -wall).Value - Extrude(top, -wall).Value`.
+- **Fixed: a flat face whose edges are rounded came out shut in silence** when it was opened inwards (GitHub issue 179; kernel
+  decision 75003): a box, a slab or a pot with its top edges rounded, hollowed with the flat top open. It is now open, with either
+  `JoinKind`. Where the wall is thinner than the round, or equal to it, the whole flat face is open and its walls go straight
+  in from its edge; where it is thicker, a flat rim is left. Some that were refused are made.
+- **Still an error:** a pad or a blind hole in such an opening, whose shell would come apart; a wall as thick as the round or thicker
+  where the sides aren't square to the opening; and a pocket in a side too near the opening.
 - **A cylinder cut by slanted planes and opened at one of them is an error** where it came out valid, shut, without one of its
   walls and with the wrong volume (GitHub issue 215), mostly with `JoinKind.Intersection`. Many such solids are still refused
   with either `JoinKind`, and whether one is can turn on how it was built.

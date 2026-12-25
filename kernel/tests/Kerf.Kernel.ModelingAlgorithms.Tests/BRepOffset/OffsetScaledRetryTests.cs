@@ -152,8 +152,9 @@ public class OffsetScaledRetryTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     // At 10 across or more a failure is retried too (decision 3554), once, checked; unchecked it never is (the result is the
-    // engine's, as asked), and never where the first run succeeds. A box with every edge rounded by 2, hollowed by 1, isn't
-    // valid at its own size nor on its copy, nor CHE900's offset outwards: refused as before, the note after the failure
+    // engine's, as asked), and never where the first run succeeds. A box with every edge rounded by 2, walled by 1
+    // outside (inside it is made, decision 75003), comes out shut at its own size and on its copy, and CHE900's offset outwards
+    // isn't valid on either: refused as before, the note after the failure
     [Theory]
     [InlineData(1.0, 1.0)]
     [InlineData(1.0, 0.1)]
@@ -169,13 +170,13 @@ public class OffsetScaledRetryTests(Xunit.Abstractions.ITestOutputHelper output)
         int runs = 0;
         using (OffsetOperations.Scaled.OnRetry(_ => runs++))
         {
-            var hollow = rounded.Hollow([top], -scale);
+            var hollow = rounded.Hollow([top], scale);
             output.WriteLine($"OFX ten across: hollow {Said(hollow)}");
             Assert.False(hollow.IsSuccess);
             Assert.Equal(1, runs);
             Assert.Equal(OffsetDiagnostics.Scaled, hollow.Diagnostics[^1].Code);
             Assert.Contains("failed too", hollow.Diagnostics[^1].Message, StringComparison.Ordinal);
-            var unchecked_ = rounded.Hollow([top], -scale, new OffsetOptions { CheckResult = false });
+            var unchecked_ = rounded.Hollow([top], scale, new OffsetOptions { CheckResult = false });
             Assert.Null(Note(unchecked_));
             Assert.Equal(1, runs);
             var offset = whole.Offset(5 * cheScale);
