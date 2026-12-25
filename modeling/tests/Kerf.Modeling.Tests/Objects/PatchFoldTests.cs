@@ -256,6 +256,59 @@ public class PatchFoldTests
         Assert.Null(Folds(made));
     }
 
+    // A strip 10 high that runs straight for 20, turns 270 degrees round a radius of 10 and comes back down onto its own
+    // straight part, its pointed end `poke` past it (short of it where negative)
+    private static IShape[] Loopback(double poke)
+    {
+        const double Straight = 20, Radius = 10, Tip = 4, Height = 10;
+        double turn = 1.5 * Math.PI * Radius, total = Straight + turn + Radius + poke - Tip;
+        Point3D At(double s, double z)
+        {
+            if (s < Straight)
+                return P(s - Straight, 0, z);
+            if (s < Straight + turn)
+                return P(Radius * Math.Sin((s - Straight) / Radius), Radius - Radius * Math.Cos((s - Straight) / Radius), z);
+            return P(-Radius, Radius - (s - Straight - turn), z);
+        }
+        Edge Rim(double z) => new Spline([.. Enumerable.Range(0, 97).Select(k => At(total * k / 96, z))]).Edges()[0];
+        return [Rim(0), Line(At(total, 0), At(total + Tip, Height / 2)), Line(At(total + Tip, Height / 2), At(total, Height)), Rim(Height),
+            Line(At(0, Height), P(-Straight - 4, 0, Height / 2)), Line(P(-Straight - 4, 0, Height / 2), At(0, 0))];
+    }
+
+    // The crossing is far shorter than a cell of the grid it is looked for on, about 1.2 mm
+    [Theory]
+    [InlineData(0.04, 0.05)]
+    [InlineData(0.08, 0.05)]
+    [InlineData(0.3, 0.05)]
+    [InlineData(0.3, 0.5)]
+    public void A_fill_whose_pointed_end_pokes_through_its_own_middle_is_not_made(double poke, double tolerance)
+    {
+        var made = Patch.Make(Loopback(poke), new PatchOptions { Tolerance = tolerance });
+        Assert.True(made.IsFailure);
+        Assert.Equal(ModelingDiagnostics.PatchFolds, made.Error!.Code);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Message.Contains("Tolerance of"));
+    }
+
+    // Its end stops short of its middle: sound, and made. Within its tolerance of itself, that is said (decision 84306)
+    [Theory]
+    [InlineData(-0.3, 0.05, false)]
+    [InlineData(0, 0.05, true)]
+    [InlineData(-0.1, 0.2, true)]
+    [InlineData(-0.3, 0.5, true)]
+    public void A_fill_whose_pointed_end_stops_short_of_its_middle_is_made(double poke, double tolerance, bool said)
+    {
+        var made = Patch.Make(Loopback(poke), new PatchOptions { Tolerance = tolerance });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(PatchConstruction.Variational, made.Value.Report.Construction);
+        var warned = Folds(made);
+        Assert.Equal(said, warned is not null);
+        if (warned is { } near)
+        {
+            Assert.False(near.IsError);
+            Assert.InRange(Value(near, "distance"), 0.3 * -poke, tolerance);
+        }
+    }
+
     // The fill's surface crosses itself beyond a corner, outside the loop: the patch is sound, and is made
     [Fact]
     public void A_fill_whose_surface_crosses_itself_only_outside_the_loop_is_made()

@@ -53,46 +53,68 @@ internal static partial class PatchBuilder
 
     // Where a fill's face folds or passes through itself, as the error; null if it isn't shown to. The kernel's proof covers
     // the surface's whole box, and a fill's runs on past its loop, where it may cross itself and leave the face sound: so
-    // where the proof fails, a fold counts if it lies in the face, and a crossing is looked for in the face
-    private static Diagnostic? FillCrosses(Face face, double tolerance)
+    // where the proof fails, a fold counts if it lies in the face, and a crossing is looked for in the face. One that lies
+    // past the face's boundary, but within its tolerance, leaves the patch sound: `near` then says so, as a warning
+    private static Diagnostic? FillCrosses(Face face, double tolerance, out Diagnostic? near)
     {
+        near = null;
         if (!Surfaces.Folds(face).TryGetValue(out var proof) || proof.Outcome == SurfaceFoldOutcome.Proved)
             return null;
-        bool folds = proof.Outcome == SurfaceFoldOutcome.Folds && proof.At is { } fold && Holds(face, fold, tolerance);
-        if ((folds ? proof.At : CrossingIn(face, tolerance)) is not { } at)
+        if (proof.Outcome == SurfaceFoldOutcome.Folds && proof.At is { } fold && Holds(face, fold))
+            return Refused("folds over", fold);
+        if (CrossingIn(face, tolerance) is not var (at, apart))
             return null;
-        return Diagnostic.Error(ModelingDiagnostics.PatchFolds, string.Create(CultureInfo.InvariantCulture,
-                $"The patch's variational surface {(folds ? "folds over" : "passes through")} itself at {Formatting.Point(at)}."))
+        if (apart == 0)
+            return Refused("passes through", at);
+        near = Diagnostic.Warning(ModelingDiagnostics.PatchFolds, string.Create(CultureInfo.InvariantCulture,
+                $"The patch comes within {apart:G2} mm of itself near {Formatting.Point(at)}, less than its tolerance of {tolerance:G3} mm. It doesn't pass through itself as made: its surface does so only past its boundary. Ask a finer Tolerance to hold it apart."))
+            .WithValue("distance", apart).WithValue("x", at.X).WithValue("y", at.Y).WithValue("z", at.Z);
+        return null;
+
+        static Diagnostic Refused(string how, Point3D at) => Diagnostic.Error(ModelingDiagnostics.PatchFolds, string.Create(CultureInfo.InvariantCulture,
+                $"The patch's variational surface {how} itself at {Formatting.Point(at)}. Patch the loop in parts."))
             .WithValue("x", at.X).WithValue("y", at.Y).WithValue("z", at.Z);
     }
 
-    // A point at which the face passes through itself, both times within it or within the tolerance of its boundary: from
-    // each two triangles of a grid over it that cross, by Newton's method to a point the surface has at both parameters. Null
-    // if none is found, which a crossing smaller than the grid's cells may be
-    private static Point3D? CrossingIn(Face face, double tolerance)
+    // Where the face passes through itself, 0 mm apart; or, if it is found to nowhere, where its surface does past the
+    // face's boundary with the two sheets of the face no more than the tolerance from each other there, and how far that is
+    // at most. From each two triangles of a grid over it that cross, by Newton's method to a point the surface has at two
+    // parameters, and from there along the curve the two sheets cross in to where that lies deepest in the face. Null if
+    // none is found, which a crossing smaller than the grid's cells may be
+    private static (Point3D At, double Apart)? CrossingIn(Face face, double tolerance)
     {
         if (!face.ToSurface().TryGetValue(out var surface))
             return null;
+        var cancel = Cancellation.Current;
         var classifier = face.ParameterClassifier();
         var (bu, bv) = surface.Bounds;
         const int n = CrossingGrid;
         double du = (bu.Maximum - bu.Minimum) / n, dv = (bv.Maximum - bv.Minimum) / n;
         var points = new Point3D[n + 1, n + 1];
-        var inside = new bool[n + 1, n + 1];
+        // The cells that reach into the face: those with a corner in it, and those beside them, which its boundary may cut
+        // between corners
+        var reach = new bool[n, n];
         for (int i = 0; i <= n; i++)
+        {
+            Cancellation.ThrowIfRequested(cancel);
             for (int j = 0; j <= n; j++)
             {
                 double u = bu.Minimum + i * du, v = bv.Minimum + j * dv;
                 points[i, j] = surface.Evaluate(u, v);
-                inside[i, j] = classifier.Classify(new Point2D(u, v)).TryGetValue(out var where) && where is Containment.In or Containment.On;
+                if (!Inside(classifier, new Point2D(u, v)))
+                    continue;
+                for (int k = Math.Max(0, i - 2); k <= Math.Min(n - 1, i + 1); k++)
+                    for (int l = Math.Max(0, j - 2); l <= Math.Min(n - 1, j + 1); l++)
+                        reach[k, l] = true;
             }
-        // The triangles of the cells that reach into the face, and the boxes of space each passes through
+        }
+        // Their triangles, and the boxes of space each passes through
         var triangles = new List<(Point3D A, Point3D B, Point3D C, int I, int J)>();
         double cell = 0;
         for (int i = 0; i < n; i++)
             for (int j = 0; j < n; j++)
             {
-                if (!inside[i, j] && !inside[i + 1, j] && !inside[i, j + 1] && !inside[i + 1, j + 1])
+                if (!reach[i, j])
                     continue;
                 triangles.Add((points[i, j], points[i + 1, j], points[i + 1, j + 1], i, j));
                 triangles.Add((points[i, j], points[i + 1, j + 1], points[i, j + 1], i, j));
@@ -104,8 +126,11 @@ internal static partial class PatchBuilder
         int Box(double x) => (int)Math.Floor(x / cell);
         var boxes = new Dictionary<(int, int, int), List<int>>();
         var tried = new HashSet<(int, int)>();
+        var sheets = new Sheets(face, surface, classifier, du, dv, cell);
         for (int k = 0; k < triangles.Count; k++)
         {
+            if ((k & 63) == 63)
+                Cancellation.ThrowIfRequested(cancel);
             var (a, b, c, i, j) = triangles[k];
             for (int x = Box(Math.Min(a.X, Math.Min(b.X, c.X))); x <= Box(Math.Max(a.X, Math.Max(b.X, c.X))); x++)
                 for (int y = Box(Math.Min(a.Y, Math.Min(b.Y, c.Y))); y <= Box(Math.Max(a.Y, Math.Max(b.Y, c.Y))); y++)
@@ -119,14 +144,13 @@ internal static partial class PatchBuilder
                             if ((Math.Abs(o.I - i) <= 1 && Math.Abs(o.J - j) <= 1) || !tried.Add((m, k)))
                                 continue;
                             if ((Cuts(a, b, c, o.A, o.B, o.C) || Cuts(o.A, o.B, o.C, a, b, c))
-                                && Meeting(classifier, surface, (bu.Minimum + (i + 0.5) * du, bv.Minimum + (j + 0.5) * dv),
-                                    (bu.Minimum + (o.I + 0.5) * du, bv.Minimum + (o.J + 0.5) * dv), du, dv, tolerance) is { } at)
-                                return at;
+                                && sheets.Deepest(new(bu.Minimum + (i + 0.5) * du, bv.Minimum + (j + 0.5) * dv), new(bu.Minimum + (o.I + 0.5) * du, bv.Minimum + (o.J + 0.5) * dv)))
+                                return sheets.Nearest;
                         }
                         held.Add(k);
                     }
         }
-        return null;
+        return sheets.Nearest is { } nearest && nearest.Apart <= tolerance ? nearest : null;
     }
 
     // Whether a side of the first triangle passes through the second
@@ -144,58 +168,189 @@ internal static partial class PatchBuilder
         return Side(a, b) || Side(b, c) || Side(c, a);
     }
 
-    // The point the surface has at two parameters near those given, by the least steps that close the gap; null unless both
-    // are held by the face, more than a cell apart
-    private static Point3D? Meeting(FaceParameterClassifier face, FaceSurface surface, (double U, double V) a, (double U, double V) b, double du, double dv, double tolerance)
-    {
-        var (bu, bv) = surface.Bounds;
-        for (int step = 0; step < 30; step++)
-        {
-            Point3D p = surface.Evaluate(a.U, a.V), q = surface.Evaluate(b.U, b.V);
-            var gap = q - p;
-            if (gap.Magnitude <= 1e-10)
-                return (Math.Abs(a.U - b.U) > du || Math.Abs(a.V - b.V) > dv) && Holds(face, surface, new Point2D(a.U, a.V), tolerance) && Holds(face, surface, new Point2D(b.U, b.V), tolerance) ? p : null;
-            var da = surface.Derivatives(a.U, a.V, 1);
-            var db = surface.Derivatives(b.U, b.V, 1);
-            // Steps in cells, so that neither direction outweighs the other
-            Vector3D[] ways = [da.DerivativeU * du, da.DerivativeV * dv, db.DerivativeU * -du, db.DerivativeV * -dv];
-            Vector3D x = default, y = default, z = default;
-            foreach (var w in ways)
-                (x, y, z) = (x + w * w.X, y + w * w.Y, z + w * w.Z);
-            double det = x.Dot(y.Cross(z));
-            if (!(Math.Abs(det) > 1e-300))
-                return null;
-            var pull = new Vector3D(y.Cross(z).Dot(gap), z.Cross(x).Dot(gap), x.Cross(y).Dot(gap)) / det;
-            a = (Math.Clamp(a.U + ways[0].Dot(pull) * du, bu.Minimum, bu.Maximum), Math.Clamp(a.V + ways[1].Dot(pull) * dv, bv.Minimum, bv.Maximum));
-            b = (Math.Clamp(b.U + ways[2].Dot(pull) * du, bu.Minimum, bu.Maximum), Math.Clamp(b.V + ways[3].Dot(pull) * dv, bv.Minimum, bv.Maximum));
-        }
-        return null;
-    }
+    private static bool Inside(FaceParameterClassifier face, Point2D at) => face.Classify(at).TryGetValue(out var where) && where is Containment.In or Containment.On;
 
-    // Whether p, a point of the face's surface, lies in the face or within the tolerance of its boundary
-    private static bool Holds(Face face, Point3D p, double tolerance)
+    // Whether p, a point of the face's surface, lies in the face
+    private static bool Holds(Face face, Point3D p)
     {
         var (uv, gap) = face.ParametersOf(p);
-        return gap <= 1e-6 && face.ToSurface().TryGetValue(out var surface) && Holds(face.ParameterClassifier(), surface, uv, tolerance);
+        return gap <= 1e-6 && Inside(face.ParameterClassifier(), uv);
     }
 
-    private static bool Holds(FaceParameterClassifier face, FaceSurface surface, Point2D uv, double tolerance)
+    /// <summary>Where two sheets of a face's surface cross, and how far past the face's boundary that is.</summary>
+    private sealed class Sheets
     {
-        bool In(Point2D at) => face.Classify(at).TryGetValue(out var where) && where is Containment.In or Containment.On;
-        if (In(uv))
-            return true;
-        // A tolerance away along the surface, round about
-        var d = surface.Derivatives(uv.X, uv.Y, 1);
-        double u = d.DerivativeU.Magnitude, v = d.DerivativeV.Magnitude;
-        if (!(u > 0) || !(v > 0))
-            return false;
-        for (int k = 0; k < 16; k++)
+        private readonly FaceSurface _surface;
+        private readonly FaceParameterClassifier _classifier;
+        private readonly double _du, _dv, _cell;
+        // The face's boundary, in its surface's parameters
+        private readonly List<Point2D[]> _boundary = [];
+        // The crossings gone along already
+        private readonly List<(Point2D A, Point2D B)> _seen = [];
+
+        // A crossing is gone along by this share of a cell, for this many steps each way
+        private const double Stride = 1.0 / 8;
+        private const int Strides = 16;
+
+        public Sheets(Face face, FaceSurface surface, FaceParameterClassifier classifier, double du, double dv, double cell)
         {
-            var (sin, cos) = Math.SinCos(k * Math.PI / 8);
-            if (In(new Point2D(uv.X + tolerance * cos / u, uv.Y + tolerance * sin / v)))
-                return true;
+            (_surface, _classifier, _du, _dv, _cell) = (surface, classifier, du, dv, cell);
+            foreach (var edge in face.Edges())
+                if (edge.CurveOnFace(face).TryGetValue(out var on) && on is { } pcurve)
+                    _boundary.Add([.. Enumerable.Range(0, 513).Select(k => pcurve.Curve.Evaluate(pcurve.Range.Minimum + (pcurve.Range.Maximum - pcurve.Range.Minimum) * k / 512))]);
         }
-        return false;
+
+        /// <summary>The crossing nearest to lying in the face, and how far apart the face's sheets are there at most: 0 in it.</summary>
+        public (Point3D At, double Apart)? Nearest { get; private set; }
+
+        /// <summary>Whether the sheets crossing near a and b do so in the face: at the point found, or along the curve they
+        /// cross in, a cell or two either way.</summary>
+        public bool Deepest(Point2D a, Point2D b)
+        {
+            if (Meet(a, b) is not { } from)
+                return false;
+            double start = Past(from);
+            if (start == 0)
+                return true;
+            // Too far out for what is gone along to reach in, or gone along before
+            if (start > 2 * Strides * Stride * _cell || _seen.Any(s => Near(s, from) || Near((s.B, s.A), from)))
+                return false;
+            double stride = Stride * _cell;
+            var line = new List<(Point2D A, Point2D B, double Past)> { (from.A, from.B, start) };
+            for (int way = -1; way <= 1; way += 2)
+            {
+                var at = from;
+                for (int k = 0; k < Strides; k++)
+                {
+                    if (Along(at, way * stride) is not { } next)
+                        break;
+                    at = next;
+                    double past = Past(at);
+                    if (past == 0)
+                        return true;
+                    line.Insert(way < 0 ? 0 : line.Count, (at.A, at.B, past));
+                }
+            }
+            _seen.AddRange(line.Select(x => (x.A, x.B)));
+            // Between the steps, about each least: a poke through may be far shorter than one
+            for (int k = 0; k < line.Count; k++)
+            {
+                if ((k > 0 && line[k - 1].Past < line[k].Past) || (k + 1 < line.Count && line[k + 1].Past < line[k].Past) || line[k].Past > 2 * stride)
+                    continue;
+                var here = (line[k].A, line[k].B);
+                double lo = k > 0 ? -stride : 0, hi = k + 1 < line.Count ? stride : 0;
+                double At(double s) => s == 0 ? line[k].Past : Along(here, s) is { } there ? Past(there) : double.PositiveInfinity;
+                const double golden = 0.6180339887498949;
+                double x = hi - golden * (hi - lo), y = lo + golden * (hi - lo), fx = At(x), fy = At(y);
+                for (int step = 0; step < 32 && hi - lo > 1e-9 * _cell; step++)
+                {
+                    if (fx == 0 || fy == 0)
+                        return true;
+                    if (fx < fy)
+                    {
+                        (hi, y, fy) = (y, x, fx);
+                        x = hi - golden * (hi - lo);
+                        fx = At(x);
+                    }
+                    else
+                    {
+                        (lo, x, fx) = (x, y, fy);
+                        y = lo + golden * (hi - lo);
+                        fy = At(y);
+                    }
+                }
+            }
+            return false;
+        }
+
+        private bool Near((Point2D A, Point2D B) x, (Point2D A, Point2D B) y) =>
+            Math.Abs(x.A.X - y.A.X) <= _du / 4 && Math.Abs(x.A.Y - y.A.Y) <= _dv / 4 && Math.Abs(x.B.X - y.B.X) <= _du / 4 && Math.Abs(x.B.Y - y.B.Y) <= _dv / 4;
+
+        // How far past the face's boundary the two sheets' crossing lies, both ways together: the face has a point within
+        // each, so its sheets are no further apart there. 0 where both are in it
+        private double Past((Point2D A, Point2D B) at)
+        {
+            var p = _surface.Evaluate(at.A.X, at.A.Y);
+            double out1 = ToFace(at.A, p), out2 = ToFace(at.B, p);
+            // Within rounding of the boundary is on it
+            double past = out1 + out2 <= 1e-6 ? 0 : out1 + out2;
+            if (Nearest is not { } least || past < least.Apart)
+                Nearest = (p, past);
+            return past;
+        }
+
+        // How far the face is from p, the surface's point at `at`, along that sheet: 0 in it, else to the point of its boundary
+        // nearest in the parameters as the surface stretches them there. Not the nearest in space, which may be the other
+        // sheet's
+        private double ToFace(Point2D at, Point3D p)
+        {
+            if (Inside(_classifier, at))
+                return 0;
+            var d = _surface.Derivatives(at.X, at.Y, 1);
+            double uu = d.DerivativeU.Dot(d.DerivativeU), uv = d.DerivativeU.Dot(d.DerivativeV), vv = d.DerivativeV.Dot(d.DerivativeV);
+            double least = double.PositiveInfinity;
+            var nearest = at;
+            foreach (var line in _boundary)
+                for (int k = 0; k + 1 < line.Length; k++)
+                {
+                    double x = line[k].X - at.X, y = line[k].Y - at.Y, sx = line[k + 1].X - line[k].X, sy = line[k + 1].Y - line[k].Y;
+                    double length = uu * sx * sx + 2 * uv * sx * sy + vv * sy * sy, along = uu * x * sx + uv * (x * sy + y * sx) + vv * y * sy;
+                    double t = length > 0 ? Math.Clamp(-along / length, 0, 1) : 0;
+                    (x, y) = (x + sx * t, y + sy * t);
+                    double off = uu * x * x + 2 * uv * x * y + vv * y * y;
+                    if (off < least)
+                        (least, nearest) = (off, new(at.X + x, at.Y + y));
+                }
+            return _surface.Evaluate(nearest.X, nearest.Y).DistanceTo(p);
+        }
+
+        // A way along the curve two sheets cross in, from where they do; null where they touch without crossing
+        private (Point2D A, Point2D B)? Along((Point2D A, Point2D B) at, double way)
+        {
+            var da = _surface.Derivatives(at.A.X, at.A.Y, 1);
+            var db = _surface.Derivatives(at.B.X, at.B.Y, 1);
+            Vector3D na = da.DerivativeU.Cross(da.DerivativeV), nb = db.DerivativeU.Cross(db.DerivativeV);
+            var along = na.Cross(nb);
+            if (!(along.Magnitude > 1e-9 * na.Magnitude * nb.Magnitude))
+                return null;
+            along *= way / along.Magnitude;
+            // The parameters' steps that go that way in space: along lies in both tangent planes
+            Point2D Step(Point2D from, Vector3D u, Vector3D v, Vector3D normal)
+            {
+                double size = normal.Dot(normal);
+                return new(from.X + along.Cross(v).Dot(normal) / size, from.Y + u.Cross(along).Dot(normal) / size);
+            }
+            return Meet(Step(at.A, da.DerivativeU, da.DerivativeV, na), Step(at.B, db.DerivativeU, db.DerivativeV, nb));
+        }
+
+        // The two parameters near those given at which the surface has one point, by the least steps that close the gap; null
+        // unless they are more than a cell apart
+        private (Point2D A, Point2D B)? Meet(Point2D a, Point2D b)
+        {
+            var (bu, bv) = _surface.Bounds;
+            Point2D Kept(double u, double v) => new(Math.Clamp(u, bu.Minimum, bu.Maximum), Math.Clamp(v, bv.Minimum, bv.Maximum));
+            (a, b) = (Kept(a.X, a.Y), Kept(b.X, b.Y));
+            for (int step = 0; step < 30; step++)
+            {
+                var gap = _surface.Evaluate(b.X, b.Y) - _surface.Evaluate(a.X, a.Y);
+                if (gap.Magnitude <= 1e-10)
+                    return Math.Abs(a.X - b.X) > _du || Math.Abs(a.Y - b.Y) > _dv ? (a, b) : null;
+                var da = _surface.Derivatives(a.X, a.Y, 1);
+                var db = _surface.Derivatives(b.X, b.Y, 1);
+                // Steps in cells, so that neither direction outweighs the other
+                Vector3D[] ways = [da.DerivativeU * _du, da.DerivativeV * _dv, db.DerivativeU * -_du, db.DerivativeV * -_dv];
+                Vector3D x = default, y = default, z = default;
+                foreach (var w in ways)
+                    (x, y, z) = (x + w * w.X, y + w * w.Y, z + w * w.Z);
+                double det = x.Dot(y.Cross(z));
+                if (!(Math.Abs(det) > 1e-300))
+                    return null;
+                var pull = new Vector3D(y.Cross(z).Dot(gap), z.Cross(x).Dot(gap), x.Cross(y).Dot(gap)) / det;
+                a = Kept(a.X + ways[0].Dot(pull) * _du, a.Y + ways[1].Dot(pull) * _dv);
+                b = Kept(b.X + ways[2].Dot(pull) * _du, b.Y + ways[3].Dot(pull) * _dv);
+            }
+            return null;
+        }
     }
 
     /// <summary>
