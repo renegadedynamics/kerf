@@ -1,4 +1,4 @@
-// GitHub issues 197, 200, 203 and 204: sound sweeps round corners that were refused (kernel decisions 84601 to 84607).
+// GitHub issues 197, 200, 203 and 204: sound sweeps round corners that were refused (kernel decisions 84601 to 84609).
 // Judged by hand. Every point of a section, at the signed offset t from the path in the path's plane, runs along the path's
 // parallel at t, so a sweep's volume is the parallels' lengths added up over the section: at a mitred corner turning by a
 // the parallel loses t tan(a/2) from each leg (or gains it, outside), and at a rounded one it gains an arc of a |t| outside.
@@ -179,6 +179,72 @@ public class SweepRoundCornerTests
         }
 
         return sum;
+    }
+
+    // The same at one corner that turns a little, where the legs meet at a small angle and the cut's ends stray furthest
+    [Theory]
+    [InlineData(3)]
+    [InlineData(5)]
+    [InlineData(8.3)]
+    [InlineData(11.6)]
+    [InlineData(20.27)]
+    [InlineData(35)]
+    public void A_slight_corner_is_rounded_wherever_it_is_set_down(double degrees)
+    {
+        double a = degrees * Math.PI / 180, half = 2.0 / 3;
+        var random = new Random(8);
+        for (int i = 0; i < 5; i++)
+        {
+            double At() => 300 * (random.NextDouble() - 0.5);
+            var place = Placement.Translation(At(), At(), At()) * Placement.Rotation(Deg(360 * random.NextDouble()), Deg(360 * random.NextDouble()), Deg(360 * random.NextDouble()));
+            foreach (int side in new[] { 1, -1 })
+                foreach (var (section, turn) in new (Sketch, double)[] { (HalfDisc(1), 90), (HalfDisc(1), 270), (Gutter(1, 0.7), 90), (new Circle(1), 90), (new Circle(1), 217) })
+                {
+                    double moment = section.Area < 1 ? half * (1 - 0.343) : half;
+                    double inside = -2 * Math.Tan(a / 2) * moment, outside = a * moment;
+                    double corner = section is Circle ? inside + outside : turn == 90 == side > 0 ? inside : outside;
+                    Made(Along(section, [P(0, 0), P(9, 0), P(9 + 8 * Math.Cos(a), side * 8 * Math.Sin(a))], false, SweepCorners.Round, place, turn), 17 * section.Area + corner, 3e-6);
+                }
+        }
+    }
+
+    // A section with an end of its edges on the corner's axis, on the inside of the turn, at places all over. The legs' cut
+    // stopped some 2e-6 short of the axis at many of them, and the sweep was refused ("input vector has zero norm", ":U1==U2",
+    // "Not closed"). A half ring's or half disc's moment about its flat side is two thirds of its radii's cubes
+    [Theory]
+    [InlineData("gutter", 90, SweepCorners.Round)]
+    [InlineData("gutter", 270, SweepCorners.Round)]
+    [InlineData("gutter", 90, SweepCorners.Mitered)]
+    [InlineData("half disc", 90, SweepCorners.Round)]
+    [InlineData("half disc", 270, SweepCorners.Round)]
+    [InlineData("half disc", 90, SweepCorners.Mitered)]
+    [InlineData("circle", 90, SweepCorners.Round)]
+    [InlineData("circle", 270, SweepCorners.Round)]
+    public void A_section_ending_on_the_corners_axis_is_turned_wherever_it_is_set_down(string name, double turn, SweepCorners corners)
+    {
+        double[] degrees = [80, 90, 110, 80];
+        Sketch section = name switch { "gutter" => Gutter(0.8, 0.6), "half disc" => HalfDisc(0.8), _ => new Circle(0.8) };
+        double moment = 2 * (Math.Pow(0.8, 3) - (name == "gutter" ? Math.Pow(0.6, 3) : 0)) / 3;
+        double inside = degrees.Sum(d => 2 * Math.Tan(d * Math.PI / 360)), outside = corners == SweepCorners.Round ? 2 * Math.PI : inside;
+        double along = name == "circle" ? outside - inside : turn == 90 ? -inside : outside; // The circle is half on each side
+        // A four-sided loop turning by those angles
+        List<Point3D> path = [P(0, 0), P(9, 0)];
+        double way = degrees[1] * Math.PI / 180;
+        path.Add(path[1] + new Vector3D(Math.Cos(way), Math.Sin(way), 0) * 12);
+        double back = way + degrees[2] * Math.PI / 180, closing = -degrees[0] * Math.PI / 180;
+        // The last two sides meet where the third, run from the second corner, crosses the one that comes back to the start
+        Vector3D third = new(Math.Cos(back), Math.Sin(back), 0), last = new(Math.Cos(closing), Math.Sin(closing), 0);
+        var gap = path[0] - path[2];
+        double run = (gap.X * last.Y - gap.Y * last.X) / (third.X * last.Y - third.Y * last.X);
+        path.Add(path[2] + third * run);
+        double volume = section.Area * Length([.. path], true) + along * moment;
+        var random = new Random(608);
+        for (int i = 0; i < 20; i++)
+        {
+            double At() => 400 * (random.NextDouble() - 0.5);
+            var place = Placement.Translation(At(), At(), At()) * Placement.Rotation(Deg(360 * random.NextDouble()), Deg(360 * random.NextDouble()), Deg(360 * random.NextDouble()));
+            Made(Along(section, [.. path], true, corners, place, turn), volume, 2e-6);
+        }
     }
 
     // Two like arcs of radius R about (∓c, q), from the top of their hump outwards and mirrored in x = 0, meeting there:

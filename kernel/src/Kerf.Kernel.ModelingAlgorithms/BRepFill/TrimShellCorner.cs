@@ -109,6 +109,19 @@ internal sealed class TrimShellCorner
     /// <summary>Trims the shells.</summary>
     public void Perform()
     {
+        Trim(0);
+        if (!_done)
+        {
+            Trim(WiderFuzzy);
+        }
+    }
+
+    // Kerf (decision 84609): where the first try leaves the corner untrimmed, a second takes the ends of the legs' sections for
+    // the same vertices from further apart (OCCT stopped at the first)
+    private const double WiderFuzzy = 1.0e-5;
+
+    private void Trim(double wider)
+    {
         int index1, index2, nF1, nF2, i, j, nbP, nbC;
         bool bhassec;
 
@@ -166,6 +179,10 @@ internal sealed class TrimShellCorner
         {
             fuzzy = Max(pf.FuzzyValue(), fuzzy);
             pf.SetFuzzyValue(fuzzy);
+        }
+        if (wider > 0)
+        {
+            pf.SetFuzzyValue(Max(pf.FuzzyValue(), wider));
         }
         //
         pf.Perform();
@@ -299,6 +316,27 @@ internal sealed class TrimShellCorner
         return true;
     }
 
+    // Whether the second leg's section edge lies ahead of the first's along the first leg: the sides open out at the corner
+    // there, and leave a gap to fill. On the inside of the corner it lies behind, and the sides run through each other
+    private static bool OpensOut(in Edge bound1, in Edge bound2, in Edge along)
+    {
+        EdgeCurveAdaptor leg = new(along);
+        leg.D1(leg.LastParameter(), out _, out Vector3D ahead);
+        return new Vector3D(Middle(bound1), Middle(bound2)).Dot(ahead) > 0;
+
+        static Point3D Middle(in Edge edge)
+        {
+            EdgeCurveAdaptor curve = new(edge);
+            double first = curve.FirstParameter(), last = curve.LastParameter();
+            Vector3D sum = default;
+            for (int i = 0; i <= 24; i++)
+            {
+                sum += new Vector3D(new Point3D(), curve.Value(first + (last - first) * i / 24));
+            }
+            return new Point3D() + sum / 25;
+        }
+    }
+
     // ----------------------------------------------------------------------------------------------------
     // function: MakeFacesNonSec
     // purpose:         Updates <myHistMap> by new faces in the case when old faces do not intersect
@@ -420,6 +458,40 @@ internal sealed class TrimShellCorner
                 newEdge = new LibraryMakeEdge(ShapeCasts.Vertex(commonVertices.First()),
                                                 ShapeCasts.Vertex(commonVertices.Last())).InternalEdge();
                 bHasNewEdge = true;
+
+                // Kerf (decision 84608): it runs between vertices merged from the legs' own, so it may lie that far (some 1e-7
+                // to 1e-6) off the two faces it bounds; it states that, where OCCT left it at 1e-7 and the faces were
+                // found invalid
+                double off = 0;
+                foreach (int side in new[] { index, index + 1 })
+                {
+                    foreach (int leg in new[] { _uEdges!.LowerCol(), _uEdges.UpperCol() })
+                    {
+                        Shape along = _uEdges.Value(side, leg);
+                        if (_histMap.TryGetValue(along, out NCollection_List<Shape>? cut) && !cut.IsEmpty())
+                        {
+                            along = cut.First();
+                        }
+                        // Where the leg's long edge itself ends, against the vertex it was given
+                        EdgeCurveAdaptor curve = new(ShapeCasts.Edge(along));
+                        bool ends = leg == _uEdges.LowerCol();
+                        Vertex given = ends ? Exploration.LastVertex(ShapeCasts.Edge(along)) : Exploration.FirstVertex(ShapeCasts.Edge(along));
+                        off = Max(off, curve.Value(ends ? curve.LastParameter() : curve.FirstParameter()).DistanceTo(Tool.Pnt(given)));
+                    }
+                }
+                if (off > global::Kerf.Engine.Foundation.Precision.Confusion())
+                {
+                    off = 1.1 * off + global::Kerf.Engine.Foundation.Precision.Confusion();
+                    bb.UpdateEdge(newEdge, off);
+                    foreach (Shape vertex in commonVertices)
+                    {
+                        bb.UpdateVertex(ShapeCasts.Vertex(vertex), off);
+                    }
+                }
+            }
+            else if (!OpensOut(ShapeCasts.Edge(e1), ShapeCasts.Edge(e2), ShapeCasts.Edge(_uEdges!.Value(index, _uEdges.LowerCol()))))
+            {
+                return false; // On the inside of the corner the two faces cross, and must have been cut there
             }
         }
         int fit = 0;
@@ -678,6 +750,8 @@ internal sealed class TrimShellCorner
             return false;
         }
 
+        JoinLooseEnds(index, ds, ref secEdges);
+
         // Extract vertices on the intersection of correspondent U-edges
         Shape leftE1 = _uEdges!.Value(index, 1);
         Shape leftE2 = _uEdges.Value(index, 2);
@@ -875,6 +949,161 @@ internal sealed class TrimShellCorner
                     listOfNewEdge.Append(expE2.Current());
                 }
                 _histMap[expE.Current()] = listOfNewEdge;
+            }
+        }
+        return true;
+    }
+
+    //=================================================================================================
+
+    // Kerf (decision 84608): the section between the two faces ends where the sides' edges meet at the corner. Where the
+    // section's edge starts on the corner's axis (a gutter or half disc with its flat side there, a circle with its seam
+    // there) the intersection may stop some millionths short (at most 5e-6 in 1400 random sweeps), and gave its end a vertex of
+    // its own, so no way was found from side to side, the corner was left untrimmed and the sweep failed. Such an end
+    // takes the sides' vertex, and a section edge shorter than the gap goes
+    internal const double EndReach = 1.0e-5;
+
+    private void JoinLooseEnds(int index, DS ds, ref Compound secEdges)
+    {
+        for (int side = index; side <= index + 1; side++)
+        {
+            Shape u1 = _uEdges!.Value(side, _uEdges.LowerCol()), u2 = _uEdges.Value(side, _uEdges.UpperCol());
+            if (!_histMap.TryGetValue(u1, out NCollection_List<Shape>? cut1) || !_histMap.TryGetValue(u2, out NCollection_List<Shape>? cut2)
+                || cut1.IsEmpty() || cut2.IsEmpty())
+            {
+                continue;
+            }
+            Vertex meet = Exploration.LastVertex(ShapeCasts.Edge(cut1.First()));
+            if (!meet.IsDefault && meet.IsSame(Exploration.FirstVertex(ShapeCasts.Edge(cut2.First()))))
+            {
+                JoinLooseEnd(meet, ref secEdges);
+            }
+        }
+
+        // The same where the two section edges cross on the axis away from the sides' edges (a circle whose seam is elsewhere):
+        // a section stopping short of that crossing leaves a sliver of each leg on the inside of the turn, filled inside out
+        int bound1 = ds.Index(_bounds!.Value(index, 1)), bound2 = ds.Index(_bounds.Value(index, 2));
+        NCollection_List<Pave> paves1 = new(), paves2 = new();
+        ds.Paves(bound1, paves1);
+        ds.Paves(bound2, paves2);
+        foreach (Pave crossing in paves1)
+        {
+            if (!ds.IsNewShape(crossing.Index()) || On(paves1, crossing.Index()) is not { } at1 || On(paves2, crossing.Index()) is not { } at2)
+            {
+                continue;
+            }
+            Vertex meet = ShapeCasts.Vertex(ds.Shape(crossing.Index()));
+            for (Explorer explorer = new(secEdges, ShapeKind.Edge); explorer.More(); explorer.Next())
+            {
+                Exploration.Vertices(ShapeCasts.Edge(explorer.Current()), out Vertex first, out Vertex last);
+                if (first.IsDefault || last.IsDefault)
+                {
+                    continue;
+                }
+                bool firstNear = Tool.Pnt(first).DistanceTo(Tool.Pnt(meet)) <= EndReach, lastNear = Tool.Pnt(last).DistanceTo(Tool.Pnt(meet)) <= EndReach;
+                if (firstNear == lastNear)
+                {
+                    continue;
+                }
+                int near = ds.Index(firstNear ? first : last), far = ds.Index(firstNear ? last : first);
+                if (near >= 0 && far >= 0 && On(paves1, near) is { } near1 && On(paves1, far) is { } far1 && On(paves2, near) is { } near2 && On(paves2, far) is { } far2
+                    && (at1 - near1) * (far1 - near1) < 0 && (at2 - near2) * (far2 - near2) < 0)
+                {
+                    JoinLooseEnd(meet, ref secEdges);
+                    break;
+                }
+            }
+        }
+
+        // Where the vertex is on the edge, if it is there once
+        static double? On(NCollection_List<Pave> paves, int vertex)
+        {
+            double? found = null;
+            foreach (Pave pave in paves)
+            {
+                if (pave.Index() == vertex)
+                {
+                    if (found is not null)
+                    {
+                        return null;
+                    }
+                    found = pave.Parameter();
+                }
+            }
+            return found;
+        }
+    }
+
+    private static void JoinLooseEnd(in Vertex meet, ref Compound secEdges)
+    {
+        Point3D at = Tool.Pnt(meet);
+        double reach = 0;
+        List<Edge> edges = [];
+        HashSet<Shape> near = new(ShapeHasher.Instance);
+        bool joined = false;
+        for (Explorer explorer = new(secEdges, ShapeKind.Edge); explorer.More(); explorer.Next())
+        {
+            Edge edge = ShapeCasts.Edge(explorer.Current());
+            edges.Add(edge);
+            Exploration.Vertices(edge, out Vertex first, out Vertex last);
+            foreach (Vertex end in new[] { first, last })
+            {
+                if (end.IsDefault)
+                {
+                    continue;
+                }
+                joined |= end.IsSame(meet);
+                double gap = Tool.Pnt(end).DistanceTo(at);
+                if (gap <= EndReach)
+                {
+                    near.Add(end);
+                    reach = Max(reach, gap + Tool.Tolerance(end));
+                }
+            }
+        }
+        if (joined || near.Count == 0)
+        {
+            return; // OCCT's own way, as before
+        }
+
+        BrepBuilder builder = new();
+        Compound together = new();
+        builder.MakeCompound(ref together);
+        foreach (Edge edge in edges)
+        {
+            Edge forward = edge;
+            forward.Orient(Forward);
+            Exploration.Vertices(forward, out Vertex first, out Vertex last);
+            bool moveFirst = !first.IsDefault && near.Contains(first), moveLast = !last.IsDefault && near.Contains(last);
+            if (!moveFirst && !moveLast)
+            {
+                builder.Add(together, edge);
+                continue;
+            }
+            if (moveFirst && moveLast && LiesWithin(forward, at, EndReach))
+            {
+                continue;
+            }
+            Tool.Range(forward, out double from, out double to);
+            Edge moved = ShapeCasts.Edge(forward.EmptyCopied());
+            builder.Add(moved, (moveFirst ? meet : first).Oriented(Forward));
+            builder.Add(moved, (moveLast ? meet : last).Oriented(Reversed));
+            builder.Range(moved, from, to);
+            builder.Add(together, moved.Oriented(edge.Orientation));
+        }
+        builder.UpdateVertex(meet, reach);
+        secEdges = together;
+    }
+
+    private static bool LiesWithin(in Edge edge, in Point3D centre, double reach)
+    {
+        EdgeCurveAdaptor curve = new(edge);
+        double first = curve.FirstParameter(), last = curve.LastParameter();
+        for (int i = 0; i <= 8; i++)
+        {
+            if (curve.Value(first + (last - first) * i / 8).DistanceTo(centre) > reach)
+            {
+                return false;
             }
         }
         return true;
@@ -1248,6 +1477,15 @@ internal sealed class TrimShellCorner
                 Tool.Range(ShapeCasts.Edge(e2), out f, out l);
                 bb.Range(newE2, apar2, l);
 
+                // Kerf (decision 84608): a vertex merged from several may state a last digit less than its distance to the
+                // edges it now ends (3.15700e-6 for 3.15706e-6), and the sweep was found invalid for that alone
+                double apart = Max(new EdgeCurveAdaptor(newE1).Value(apar1).DistanceTo(Tool.Pnt(commonVertex)),
+                                   new EdgeCurveAdaptor(newE2).Value(apar2).DistanceTo(Tool.Pnt(commonVertex)));
+                if (apart > Tool.Tolerance(commonVertex))
+                {
+                    bb.UpdateVertex(commonVertex, apart * (1 + 1.0e-3));
+                }
+
                 NCollection_List<Shape> lst = new();
                 lst.Append(newE1);
                 histMap[e1] = lst;
@@ -1567,6 +1805,17 @@ internal sealed class TrimShellCorner
                                             in Face face,
                                             NCollection_List<Shape> orientedList)
     {
+        // Kerf (decision 84608): the ends already are the wanted vertices; this only tells which end is which, and one side of a
+        // seam from the other. OCCT asked for each within its vertex's tolerance, which a vertex merged from several may
+        // miss by twice that (1.7e-5 for 9e-6 at a turn of 8 degrees), and the corner was left untrimmed.
+        // Now it may be four times that, and the vertex is then made to say so
+        const double Slack = 4.0;
+        bool loose = false;
+        bool Near(double distance, double tolerance)
+        {
+            loose |= distance >= tolerance && distance < Slack * tolerance;
+            return distance < Slack * tolerance;
+        }
         NCollection_List<Shape>.Iterator it = new(orderedList);
 
         if (!it.More())
@@ -1594,7 +1843,7 @@ internal sealed class TrimShellCorner
         bool bFirstFound = false;
         bool bLastFound = false;
 
-        if (ap.DistanceTo(firstPoint) < tolerance1)
+        if (Near(ap.DistanceTo(firstPoint), tolerance1))
         {
             if (orientedList.IsEmpty())
             {
@@ -1602,7 +1851,7 @@ internal sealed class TrimShellCorner
             }
             bFirstFound = true;
         }
-        else if (ap.DistanceTo(lastPoint) < tolerance1)
+        else if (Near(ap.DistanceTo(lastPoint), tolerance1))
         {
             if (orientedList.IsEmpty())
             {
@@ -1612,7 +1861,7 @@ internal sealed class TrimShellCorner
         }
         ap = curve.Value(l);
 
-        if (ap.DistanceTo(lastPoint) < tolerance2)
+        if (Near(ap.DistanceTo(lastPoint), tolerance2))
         {
             if (orientedList.IsEmpty())
             {
@@ -1620,7 +1869,7 @@ internal sealed class TrimShellCorner
             }
             bLastFound = true;
         }
-        else if (ap.DistanceTo(firstPoint) < tolerance2)
+        else if (Near(ap.DistanceTo(firstPoint), tolerance2))
         {
             if (orientedList.IsEmpty())
             {
@@ -1655,23 +1904,42 @@ internal sealed class TrimShellCorner
             curve = Tool.CurveOnSurface(e, face, out f, out l)!;
             ap = curve.Value(f);
 
-            if (ap.DistanceTo(firstPoint) < tolerance1)
+            if (Near(ap.DistanceTo(firstPoint), tolerance1))
             {
                 bFirstFound = true;
             }
-            else if (ap.DistanceTo(lastPoint) < tolerance1)
+            else if (Near(ap.DistanceTo(lastPoint), tolerance1))
             {
                 bLastFound = true;
             }
             ap = curve.Value(l);
 
-            if (ap.DistanceTo(firstPoint) < tolerance2)
+            if (Near(ap.DistanceTo(firstPoint), tolerance2))
             {
                 bFirstFound = true;
             }
-            else if (ap.DistanceTo(lastPoint) < tolerance2)
+            else if (Near(ap.DistanceTo(lastPoint), tolerance2))
             {
                 bLastFound = true;
+            }
+        }
+
+        if (loose && bFirstFound && bLastFound)
+        {
+            BrepBuilder builder = new();
+            foreach (Shape shape in orderedList)
+            {
+                Edge edge = ShapeCasts.Edge(shape);
+                edge.Orient(Forward);
+                EdgeCurveAdaptor along = new(edge);
+                Exploration.Vertices(edge, out Vertex first, out Vertex last);
+                foreach (var (vertex, end) in new[] { (first, along.FirstParameter()), (last, along.LastParameter()) })
+                {
+                    if (!vertex.IsDefault)
+                    {
+                        builder.UpdateVertex(vertex, 1.1 * along.Value(end).DistanceTo(Tool.Pnt(vertex)) + Tool.Tolerance(edge));
+                    }
+                }
             }
         }
 

@@ -903,7 +903,9 @@ internal sealed class Sweep
         Point3D p2 = prof2.Value(prm2[bSameCurveDomain ? maxIdx : 2 - maxIdx]).Transformed(tf);
         Vector2D v1 = new(p1[maxIdx].Z, p1[maxIdx].X);
         Vector2D v2 = new(p2.Z, p2.X);
-        if (v1.MagnitudeSquared <= Constants.Resolution() || v2.MagnitudeSquared <= Constants.Resolution())
+        // Kerf (decision 84608): an edge along the corner's axis turns into nothing. OCCT asked for that to the square root
+        // of the smallest double, so one a last digit off the axis was turned into a face of no width and failed there
+        if (v1.MagnitudeSquared <= global::Kerf.Engine.Foundation.Precision.SquareConfusion() || v2.MagnitudeSquared <= global::Kerf.Engine.Foundation.Precision.SquareConfusion())
         {
             return false;
         }
@@ -927,7 +929,16 @@ internal sealed class Sweep
         Vector3D d1u;
         d1u = surf.DN(0, prm[maxIdx], 1, 0);
         if (d1u.AngleRadiansTo(tangentOnPart1) > M_PI / 2)
-        { // Invert everything
+        {
+            // Kerf (decision 84609): the second leg's edge lies behind the first's: the inside of the corner, where the legs run
+            // through each other and must have been cut, not filled between. OCCT filled it with the face turned inside
+            // out, and a gutter's sweep passed every check with 3 % too much volume. Only a sliver left at the axis, where
+            // the cut stops a last digit short of it, is filled so: it holds nothing
+            if (Sqrt(v1.MagnitudeSquared) > TrimShellCorner.EndReach)
+            {
+                throw new global::Kerf.Engine.Foundation.ConstructionErrorException(FormattableString.Invariant(
+                    $"BRepFill_Sweep: at the corner near {Axe.Origin} the legs' sides weren't cut where they meet on the inside of the turn, so the corner can't be rounded; make the path smooth there, or change the turn a little"));
+            }
             toReverseResult = true;
         }
 
