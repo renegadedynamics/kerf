@@ -1,0 +1,3 @@
+Kerf.Modeling.Tests/Kerf.Modeling.Tests.Objects.Fillet2DTests.AClosedSplinesKinkedSeamSaysItHasOnlyTheOneEdge 1+0 gone issue 157: the one corner of a closed curve is filleted now, so the refusal it asserted is no more; AClosedCurvesOneCornerIsRoundedAsTheSameCurveCutInTwoIs and three more take its place
+Kerf.Modeling.Tests/Kerf.Modeling.Tests.SweepWireTests.A_constant_section_holds_its_area_times_the_path_s_length 20+0:3cd43c1a3a3c 23+0:7f052eb2d0df issue 209: it sweeps round the even closed spline as well as the kernel's
+Kerf.Modeling.Tests/Kerf.Modeling.Tests.Topology.GluedEdgeCurvesTests.A_spline_prisms_two_pieces_fused_again_are_valid_to_the_exact_check 1+0 2+0:9c7641fe5117 issue 209: it runs on the even closed spline as well as the kernel's
