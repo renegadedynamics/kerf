@@ -1,0 +1,5 @@
+1 cap Variational, 4 sides, curvature error under 1e-3 True, every edge's said True, tangent within 0.01° True, valid True (guide: Variational, e.g. 3.5e-5)
+2 modeling.patch-not-curvature-continuous, error over the tolerance True (guide: modeling.patch-not-curvature-continuous)
+3 modeling.patch-corner-overconstrained, reason 3 (guide: modeling.patch-corner-overconstrained, the faces bend differently)
+4 tangent only True (guide: ask tangency instead)
+exit 0
