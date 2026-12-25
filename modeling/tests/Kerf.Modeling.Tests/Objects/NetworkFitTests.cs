@@ -302,7 +302,10 @@ public class NetworkFitTests(ITestOutputHelper output)
         // Its figure is no less than the test's own measure of it
         double off = Off(network, sections.Concat(rails), 40);
         Assert.True(off <= network.Report.Deviation.Value + 1e-9, $"{off} against the report's {network.Report.Deviation.Value}");
-        int exact = Built(NetworkSurface.Make(Shapes(sections), Shapes(rails))).Report.PoleCount;
+        // The exact surface at its curves' own degree; smoothed between them, as it is here, it takes up to four times that
+        var smooth = Built(NetworkSurface.Make(Shapes(sections), Shapes(rails)));
+        int exact = 546;
+        Assert.InRange(smooth.Report.PoleCount, exact + 1, 4 * exact);
         var warning = made.Diagnostics.Single(d => d.Code == ModelingDiagnostics.NetworkApproximate);
         output.WriteLine(warning.Message);
         Assert.True(network.Report.PoleCount <= tolerance switch { 0.05 => 600, 0.005 => 2000, 0.0005 => 6000, _ => 2900 }, $"{network.Report.PoleCount}");
@@ -316,11 +319,11 @@ public class NetworkFitTests(ITestOutputHelper output)
     public void A_fit_never_takes_more_poles_than_every_span_halved_alike_took()
     {
         // The front half of the same car, for which splitting at the curves' own knots does worse along the rails (14 spans
-        // where 8 even ones fit): 737 poles before 0.14, by halving every span
+        // where 8 even ones fit): 1,054 poles by them alone, 737 before 0.14 by halving every span for both families, 682 now
         var (sections, rails) = Car(4);
         var network = Built(NetworkSurface.Make(Shapes(sections), Shapes(rails), Within));
         Say("nose", network);
-        Assert.True(network.Report.PoleCount <= 737, $"{network.Report.PoleCount}");
+        Assert.True(network.Report.PoleCount <= 700, $"{network.Report.PoleCount}");
         Assert.True(Off(network, sections.Concat(rails), 40) <= network.Report.Deviation.Value + 1e-9);
     }
 

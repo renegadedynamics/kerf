@@ -393,25 +393,13 @@ internal static partial class NetworkBuilder
         if (gordon.IsApproximate)
         {
             // A fit is asked for to have a smaller surface: one that takes more poles than the exact one says so (decision 84104)
-            int? exactPoles = compact is null ? null : ExactPoles(poleCount);
+            long? exactPoles = compact is null ? null : ExactPoles(sections, rails, crossed, tolerance, poleCount);
             string larger = exactPoles is { } fewer && fewer < poleCount
-                ? string.Create(CultureInfo.InvariantCulture, $" It takes {poleCount} poles, more than the {fewer} of the surface built exactly (NetworkFit.Exact): a looser Tolerance takes fewer.") : "";
+                ? string.Create(CultureInfo.InvariantCulture, $" It takes {poleCount} poles, more than the {fewer} the surface built exactly (NetworkFit.Exact) needs, or up to {4 * fewer} where that is smoothed between its curves: a looser Tolerance takes fewer.") : "";
             var approximate = Diagnostic.Warning(ModelingDiagnostics.NetworkApproximate, string.Create(CultureInfo.InvariantCulture,
                     $"The network surface was fitted {(compact is null ? "approximately" : "within its tolerance, as asked (NetworkSurfaceOptions.Fit)")}, not built exactly through its curves: it is {final.Stated:G3} mm from them at its farthest (the largest found), within its tolerance of {tolerance:G3} mm.{larger}"))
                 .WithValue("deviation", final.Stated).WithValue("tolerance", tolerance).WithValue("fit", compact is null ? 0 : 1);
             WarningLog.Raise(larger.Length > 0 ? approximate.WithValue("poles", poleCount).WithValue("exact", exactPoles!.Value) : approximate);
-        }
-
-        // The poles of the surface built exactly, where a fit of this many may be larger (it has at least its curves' own
-        // each way): built to be counted, unless its curves' knots say it would be far too large
-        int? ExactPoles(int poles)
-        {
-            if ((long)sections.Max(c => c.Poles) * rails.Max(c => c.Poles) >= poles)
-                return null;
-            var (across, along, _) = Estimate(sections, rails);
-            return across * along <= EstimateMargin * PoleLimit
-                && Surfaces.Gordon([.. sections.Select(c => c.Curve)], [.. rails.Select(c => c.Curve)], tolerance).TryGetValue(out var exact)
-                ? exact.Surface.ControlPoints.RowCount * exact.Surface.ControlPoints.ColumnCount : null;
         }
 
         // The guarantee: the kernel's proof that the surface neither folds nor passes through itself (decision 3624). A
@@ -582,6 +570,86 @@ internal static partial class NetworkBuilder
             return degree + 1 + knots.Values.Sum() + (long)Math.Max(0, crossings - 2) * degree;
         }
         return (Along(sections, rails.Count), Along(rails, sections.Count), degree);
+    }
+
+    /// <summary>
+    /// The poles of the surface built exactly at its curves' own degree, where a fit of this many may be larger; the smooth
+    /// form of it (kernel decision 84101) takes up to four times as many. Counted from the curves' knots and crossings, not
+    /// built, as building it takes several times as long as a small fit. Rational curves', whose degree the
+    /// construction settles only as it goes, and those running on past the outermost across them, are built to be counted.
+    /// </summary>
+    private static long? ExactPoles(List<Strand> sections, List<Strand> rails, Dictionary<(int Section, int Rail), Contact> crossed, double tolerance, int poles)
+    {
+        // It has at least its curves' own each way
+        if ((long)sections.Max(c => c.Poles) * rails.Max(c => c.Poles) >= poles)
+            return null;
+        if (Counted(sections, rails, crossed) is { } u && Counted(rails, sections, crossed) is { } v)
+            return u * v;
+        var (across, along, _) = Estimate(sections, rails);
+        return across * along <= EstimateMargin * PoleLimit
+            && Surfaces.Gordon([.. sections.Select(c => c.Curve)], [.. rails.Select(c => c.Curve)], tolerance).TryGetValue(out var exact)
+            ? (long)exact.Surface.ControlPoints.RowCount * exact.Surface.ControlPoints.ColumnCount : null;
+    }
+
+    /// <summary>
+    /// The poles along a family's curves of the surface built exactly through polynomial curves: a knot of the full degree
+    /// at each inner crossing, unless every curve crosses there at the same fraction; the curves' other knots, brought to
+    /// the shared parameters by the map linear between crossings, those within 1e-9 one; and the blending's, at the average
+    /// of three crossings running. Null for what it doesn't count.
+    /// </summary>
+    private static long? Counted(List<Strand> family, List<Strand> across, Dictionary<(int Section, int Rail), Contact> crossed)
+    {
+        const double same = 1e-9;
+        var curves = new List<BSplineCurve3D>();
+        foreach (var strand in family)
+        {
+            if (!strand.Curve.ToBSpline().TryGetValue(out var b) || b.IsRational || b.IsPeriodic)
+                return null;
+            curves.Add(b);
+        }
+        // Where each crosses the others, as fractions of its range, all run the way the first does
+        double[][] at = [.. family.Select(c => across.Select(x =>
+        {
+            var met = crossed[c.IsSection ? (c.Index, x.Index) : (x.Index, c.Index)];
+            double f = ((c.IsSection ? met.S : met.R) - c.Range.Minimum) / c.Range.Length;
+            return f <= same ? 0 : f >= 1 - same ? 1 : f;
+        }).ToArray())];
+        int[] order = [.. Enumerable.Range(0, across.Count).OrderBy(k => at[0][k])];
+        bool[] isTurned = [.. at.Select(a => a[order[0]] > a[order[^1]])];
+        at = [.. at.Select((a, i) => order.Select(k => isTurned[i] ? 1 - a[k] : a[k]).ToArray())];
+        double[] shared = [.. order.Select((_, k) => at.Average(a => a[k]))];
+        if (at.Any(a => a[0] != 0 || a[^1] != 1 || a.Zip(a.Skip(1)).Any(x => !(x.Second - x.First > same))))
+            return null;
+        int blending = Math.Min(3, across.Count - 1), degree = Math.Max(blending, curves.Max(b => b.Degree));
+        bool isMapped = at.Any(a => a.Zip(shared).Any(x => Math.Abs(x.First - x.Second) > same));
+        var knots = new List<(double At, int Multiplicity)>();
+        for (int k = 1; isMapped && k + 1 < shared.Length; k++)
+            knots.Add((shared[k], degree));
+        for (int k = 1; k + blending < shared.Length; k++)
+            knots.Add((shared[k..(k + blending)].Average(), 1 + degree - blending));
+        for (int i = 0; i < curves.Count; i++)
+        {
+            var b = curves[i];
+            for (int k = 1; k + 1 < b.Knots.Count; k++)
+            {
+                double f = (b.Knots[k] - b.Knots[0]) / (b.Knots[^1] - b.Knots[0]);
+                f = isTurned[i] ? 1 - f : f;
+                int cell = Math.Clamp(Array.FindLastIndex(at[i], a => a <= f), 0, shared.Length - 2);
+                double t = isMapped ? shared[cell] + (f - at[i][cell]) * (shared[cell + 1] - shared[cell]) / (at[i][cell + 1] - at[i][cell]) : f;
+                knots.Add((t, Math.Min(degree, b.Multiplicities[k] + degree - b.Degree)));
+            }
+        }
+        // Knots at one place are one, of the largest multiplicity
+        knots.Sort();
+        long count = degree + 1;
+        for (int k = 0; k < knots.Count;)
+        {
+            int next = k + 1, multiplicity = knots[k].Multiplicity;
+            for (; next < knots.Count && knots[next].At - knots[next - 1].At <= same; next++)
+                multiplicity = Math.Max(multiplicity, knots[next].Multiplicity);
+            (count, k) = (count + multiplicity, next);
+        }
+        return count;
     }
 
     /// <summary>
