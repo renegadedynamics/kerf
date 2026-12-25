@@ -51,6 +51,12 @@ internal sealed class GordonSmoothing
     internal static readonly AsyncLocal<double?> AskedLeast = new();
 
     /// <summary>
+    /// Whether a smooth surface's blending functions have their knots at averages of three crossings, as OCCT's, and not on
+    /// the curves (decision 84102), for the calling flow: a switch for comparing the two; nothing sets it but tests.
+    /// </summary>
+    internal static readonly AsyncLocal<bool> AskedAverages = new();
+
+    /// <summary>
     /// How many times the linear law's poles the smooth one may take: the square of its degree's times the curves'. Where
     /// the curves' knots line up it takes fewer (a knot of multiplicity p becomes one of 2p - 1 or 3p - 2 in each
     /// direction); more says the knots don't line up, and the surface would be many times slower to use for a small crease.

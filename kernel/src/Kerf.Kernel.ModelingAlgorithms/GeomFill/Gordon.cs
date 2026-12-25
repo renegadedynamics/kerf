@@ -126,6 +126,26 @@ internal class Gordon
     private double[] _profileSurfaceParams = [];
     private double[] _guideSurfaceParams = [];
 
+    // Kerf: the network as found, ordered and turned one way, before its curves are brought to shared parameters: the smooth
+    // build starts from it, as finding the crossings is most of the first build's time. Null where that wasn't reached
+    private sealed record Prepared(NCollection_Array1<BSplineCurve3D?> Profiles, NCollection_Array1<BSplineCurve3D?> Guides,
+                                   NCollection_Array2<double> ProfileParams, NCollection_Array2<double> GuideParams,
+                                   bool IsUClosed, bool IsVClosed, double MaxContactGap);
+    private Prepared? _prepared;
+
+    private static NCollection_Array2<double> CopyOf(NCollection_Array2<double> from, int profiles, int guides)
+    {
+        var to = new NCollection_Array2<double>(1, profiles, 1, guides);
+        for (int i = 0; i < profiles; ++i)
+        {
+            for (int k = 0; k < guides; ++k)
+            {
+                to.ChangeAt(i, k) = from.At(i, k);
+            }
+        }
+        return to;
+    }
+
     // Returns whether at least one prepared curve uses rational weights.
     private static bool HasRationalCurve(NCollection_Array1<BSplineCurve3D?> curves)
     {
@@ -448,6 +468,7 @@ internal class Gordon
     public void Perform()
     {
         long mostPoles = 0;
+        _prepared = null;
         Build(GordonLaw.Linear, mostPoles, out _);
         if (Law == GordonLaw.Linear || !IsDone || _report.IsApproximate || _surface is null
             || !(GordonSmoothing.LargestTurn(_surface) > (GordonSmoothing.AskedLeast.Value ?? GordonSmoothing.LeastCrease)))
@@ -482,48 +503,65 @@ internal class Gordon
             return;
         }
 
-        _profiles = new NCollection_Array1<BSplineCurve3D?>(1, _inputProfiles.Length());
-        _guides = new NCollection_Array1<BSplineCurve3D?>(1, _inputGuides.Length());
-        if (!CopyWorkingCurves(_inputProfiles, _profiles) || !CopyWorkingCurves(_inputGuides, _guides))
+        bool isPrepared = law != GordonLaw.Linear && _prepared is not null;
+        int profileCount = _inputProfiles.Length(), guideCount = _inputGuides.Length();
+        _profiles = new NCollection_Array1<BSplineCurve3D?>(1, profileCount);
+        _guides = new NCollection_Array1<BSplineCurve3D?>(1, guideCount);
+        if (!CopyWorkingCurves(isPrepared ? _prepared!.Profiles : _inputProfiles, _profiles)
+            || !CopyWorkingCurves(isPrepared ? _prepared!.Guides : _inputGuides, _guides))
         {
             SetStatus(ref _report, ResultStatus.ConversionFailed, BuildStage.InputConversion);
             return;
         }
 
-        _profileParams = new NCollection_Array2<double>(1, _inputProfiles.Length(), 1, _inputGuides.Length());
-        _guideParams = new NCollection_Array2<double>(1, _inputProfiles.Length(), 1, _inputGuides.Length());
+        _profileParams = isPrepared ? CopyOf(_prepared!.ProfileParams, profileCount, guideCount) : new NCollection_Array2<double>(1, profileCount, 1, guideCount);
+        _guideParams = isPrepared ? CopyOf(_prepared!.GuideParams, profileCount, guideCount) : new NCollection_Array2<double>(1, profileCount, 1, guideCount);
 
         global::Kerf.Engine.Construction.Surfaces.GordonUtilities.NetworkPreparation network = new(_profiles, _guides, _profileParams, _guideParams,
                                                           _tolerance, _toUseParallel);
 
-        if (!network.ConvertCurvesToUnitInterval())
+        if (isPrepared)
         {
-            SetStatus(ref _report, ResultStatus.ConversionFailed, BuildStage.InputConversion);
-            return;
+            (_isUClosed, _isVClosed, _report.MaxContactGap) = (_prepared!.IsUClosed, _prepared.IsVClosed, _prepared.MaxContactGap);
         }
+        else
+        {
+            if (!network.ConvertCurvesToUnitInterval())
+            {
+                SetStatus(ref _report, ResultStatus.ConversionFailed, BuildStage.InputConversion);
+                return;
+            }
 
-        // Kerf: a caller's time limit (Cancellation) is observed between the stages
-        Cancellation.ThrowIfRequested();
-        if (!network.FillIntersectionParameters())
-        {
-            SetStatus(ref _report, ResultStatus.IntersectionFailed, BuildStage.ContactDiscovery);
-            return;
-        }
-        _report.MaxContactGap = network.MaxContactGap();
+            // Kerf: a caller's time limit (Cancellation) is observed between the stages
+            Cancellation.ThrowIfRequested();
+            if (!network.FillIntersectionParameters())
+            {
+                SetStatus(ref _report, ResultStatus.IntersectionFailed, BuildStage.ContactDiscovery);
+                return;
+            }
+            _report.MaxContactGap = network.MaxContactGap();
 
-        // Kerf: a caller's time limit (Cancellation) is observed between the stages
-        Cancellation.ThrowIfRequested();
-        if (!network.ReorderNetwork())
-        {
-            SetStatus(ref _report, ResultStatus.OrderingFailed, BuildStage.NetworkOrdering);
-            return;
+            // Kerf: a caller's time limit (Cancellation) is observed between the stages
+            Cancellation.ThrowIfRequested();
+            if (!network.ReorderNetwork())
+            {
+                SetStatus(ref _report, ResultStatus.OrderingFailed, BuildStage.NetworkOrdering);
+                return;
+            }
+            if (!network.NormalizeIntersectionParameters(ref _isUClosed, ref _isVClosed))
+            {
+                SetStatus(ref _report, ResultStatus.CompatibilityFailed, BuildStage.NetworkOrdering);
+                return;
+            }
+            _isUClosed = _isUClosed || AreClosedCurves(_profiles, _tolerance);
+            var profiles = new NCollection_Array1<BSplineCurve3D?>(1, profileCount);
+            var guides = new NCollection_Array1<BSplineCurve3D?>(1, guideCount);
+            if (Law != GordonLaw.Linear && CopyWorkingCurves(_profiles, profiles) && CopyWorkingCurves(_guides, guides))
+            {
+                _prepared = new Prepared(profiles, guides, CopyOf(_profileParams, profileCount, guideCount), CopyOf(_guideParams, profileCount, guideCount),
+                                         _isUClosed, _isVClosed, _report.MaxContactGap);
+            }
         }
-        if (!network.NormalizeIntersectionParameters(ref _isUClosed, ref _isVClosed))
-        {
-            SetStatus(ref _report, ResultStatus.CompatibilityFailed, BuildStage.NetworkOrdering);
-            return;
-        }
-        _isUClosed = _isUClosed || AreClosedCurves(_profiles, _tolerance);
         bool hasApproximateReparametrization = false;
         // Kerf: a caller's time limit (Cancellation) is observed between the stages
         Cancellation.ThrowIfRequested();
@@ -558,7 +596,7 @@ internal class Gordon
 
         // Kerf: a caller's time limit (Cancellation) is observed between the stages
         Cancellation.ThrowIfRequested();
-        NetworkSurface networkSurface = new() { KnotsAtCurves = isSmoothed };
+        NetworkSurface networkSurface = new() { KnotsAtCurves = isSmoothed && !GordonSmoothing.AskedAverages.Value };
         networkSurface.Init(_profiles, _guides, profileParamValues.Array1(), guideParamValues.Array1(),
                              network.IntersectionPoints(), network.IntersectionWeights(), _tolerance, _isUClosed,
                              _isVClosed);
