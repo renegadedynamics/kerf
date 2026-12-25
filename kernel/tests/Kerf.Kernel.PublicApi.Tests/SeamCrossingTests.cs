@@ -113,4 +113,80 @@ public class SeamCrossingTests
         Shape joined = Made(BooleanOperations.Fuse([a], [b]));
         Assert.Single(joined.AllSolids());
     }
+
+    // Solids whose faces touch along a line or at a point, or lie in one another, and don't cross
+    public static TheoryData<string> Touches => ["cylinder on a plane", "ball in a groove", "tubes side by side", "boxes face to face", "ball on a plane"];
+
+    [Theory]
+    [MemberData(nameof(Touches))]
+    public void Solids_that_only_touch_are_not_refused(string touch)
+    {
+        static Frame3D At(double x, double y, double z, Direction3D axis) => new(new Point3D(x, y, z), axis);
+        static Shape Box(double x, double y, double z, double lx, double ly, double lz) =>
+            Solid.Box(lx, ly, lz, At(x, y, z, Direction3D.UnitZ)).Value.Shape;
+        Shape block = Box(-10, -10, -5, 20, 20, 5);
+        (Shape a, Shape b) = touch switch
+        {
+            "cylinder on a plane" => (block, Solid.Cylinder(2, 12, At(-6, 0, 2, Direction3D.UnitX)).Value.Shape),
+            "ball in a groove" => (Made(BooleanOperations.Cut([block], [Solid.Cylinder(2, 30, At(-15, 0, 0, Direction3D.UnitX)).Value.Shape])),
+                Solid.Sphere(2, At(1, 0, 0, Direction3D.UnitZ)).Value.Shape),
+            "tubes side by side" => (Solid.Cylinder(2, 12, At(-6, 0, 0, Direction3D.UnitX)).Value.Shape, Solid.Cylinder(3, 9, At(-4, 5, 0, Direction3D.UnitX)).Value.Shape),
+            "boxes face to face" => (block, Box(-3, -3, 0, 6, 6, 4)),
+            _ => (block, Solid.Sphere(2, At(1, 1, 2, Direction3D.UnitZ)).Value.Shape),
+        };
+        double va = Volume(a), vb = Volume(b), within = 1e-6 * (va + vb);
+        Assert.Equal(va + vb, Volume(Made(BooleanOperations.Fuse([a], [b], Unchecked))), within);
+        Assert.Equal(va, Volume(Made(BooleanOperations.Cut([a], [b], Unchecked))), within);
+        Assert.Equal(va, Volume(Made(BooleanOperations.Split([a], [b], Unchecked))), within);
+        Assert.Equal(va + vb, Volume(Made(BooleanOperations.Partition([a, b], Unchecked))), within);
+        Assert.True(BooleanOperations.Section([a], [b], Unchecked).IsSuccess);
+    }
+
+    // A ball of radius 0.5 about half inside a cylinder, among other solids, was kept whole: a common of 18.736, where points
+    // counted without Kerf give 18.47. The filler had grown a tolerance there that excused the crossing. Right, or refused
+    [Fact]
+    public void A_ball_half_inside_a_cylinder_is_not_kept_whole()
+    {
+        static Frame3D At(double x, double y, double z, double dx, double dy, double dz, double xx, double xy, double xz) =>
+            new(new Point3D(x, y, z), new Direction3D(dx, dy, dz), new Direction3D(xx, xy, xz));
+        double c = Math.Sqrt(0.75);
+        Shape[] objects =
+        [
+            Solid.Cylinder(3, 2, At(-1, 2 - c, 1, 0, c, 0.5, 1, 0, 0)).Value.Shape,
+            Solid.Sphere(3, At(1, -2, 0, 1, 0, 0, 0, 1, 0)).Value.Shape,
+        ];
+        Shape[] tools =
+        [
+            Solid.Sphere(0.5, At(2.5, -1.5, 0, 1, 0, 0, 0, 1, 0)).Value.Shape,
+            Solid.Sphere(0.5, At(-3, 3, -0.5, 0, -c, -0.5, 0, -0.5, c)).Value.Shape,
+            Solid.Cylinder(1.5, 6, At(2, -3.5, 2.5, 0, 1, 0, -0.5, 0, -c)).Value.Shape,
+        ];
+        Result<ShapeWithHistory<Shape>> common = BooleanOperations.Intersect(objects, tools, Unchecked);
+        if (common.IsSuccess)
+        {
+            Assert.InRange(Volume(common.Value.Shape), 18.42, 18.52);
+        }
+        else
+        {
+            Assert.Equal(BooleanDiagnostics.SectionEdgeLost, common.Error!.Code);
+        }
+    }
+
+    // A straight wire touching 0.036 into a ring: the crossing is found whole, and a part of it once more, as a stray line
+    // that divides nothing. The result is right (0.00309 counted without Kerf), and isn't refused for the stray
+    [Fact]
+    public void A_piece_of_a_crossing_found_twice_does_not_refuse_a_right_result()
+    {
+        const double length = 36.53118964890347;
+        var axis = new Vector3D(-0.3560221908867902, -0.3932908981536798, 0.8476853596857992);
+        Point3D middle = new(-119.84625335063207, 63.343980180016196, -0.49269588429332933);
+        Shape ring = Solid.Torus(137.095887449176, 1.0651293694344952).Value.Shape;
+        Shape wire = Solid.Cylinder(0.4158936172797781, length, new Frame3D(middle - (axis * (0.5 * length)), new Direction3D(axis.X, axis.Y, axis.Z),
+            new Direction3D(-0.9297729875940632, 0.23999262229974505, -0.27915180956266816))).Value.Shape;
+        static double Fine(Shape shape) => shape.IntegrateVolume(new MassOptions { Tolerance = 1e-10 }).Value;
+        double va = Fine(ring), vb = Fine(wire);
+        Assert.InRange(va + vb - Fine(Made(BooleanOperations.Fuse([ring], [wire], Unchecked))), 0.0030, 0.0032);
+        Assert.InRange(va - Fine(Made(BooleanOperations.Cut([ring], [wire], Unchecked))), 0.0030, 0.0032);
+        Assert.InRange(Fine(Made(BooleanOperations.Intersect([ring], [wire], Unchecked))), 0.0030, 0.0032);
+    }
 }

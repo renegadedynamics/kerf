@@ -155,6 +155,7 @@ internal partial class PrmPrmIntersection
         }
         walking.PutToBoundary(surf1, surf2);
         KeepOneArm(walking.Line(), from);
+        EndOnKnownEnds(walking.Line(), from, tolTangency);
         if (walking.PointCount < 3)
         {
             return false;
@@ -202,6 +203,100 @@ internal partial class PrmPrmIntersection
         }
         _sLin.Append(line);
         _empt = false;
+        return true;
+    }
+
+    // Ends a walked line on the end of a line already there, where it stops a hair from it: where the surfaces are tangent, as
+    // where the two ellipses of two equal tubes cross, a walk stops where it can, 6e-5 from the next one's end, and the two
+    // pieces would have a vertex each and not join. Points nearer that end than twice the gap are dropped, so the line doesn't
+    // turn back
+    private void EndOnKnownEnds(LineOn2S line, ReadOnlySpan<double> from, double tolerance)
+    {
+        double length = 0;
+        for (int i = 2; i <= line.PointCount; i++)
+        {
+            length += line.Value(i - 1).Value().DistanceTo(line.Value(i).Value());
+        }
+        Span<double> here = stackalloc double[4], there = stackalloc double[4];
+        foreach (bool atFirst in (ReadOnlySpan<bool>)[true, false])
+        {
+            if (line.PointCount < 3)
+            {
+                return;
+            }
+            PntOn2S end = line.Value(atFirst ? 1 : line.PointCount);
+            end.Parameters(out here[0], out here[1], out here[2], out here[3]);
+            if (Math.Abs(here[0] - from[0]) + Math.Abs(here[1] - from[1]) + Math.Abs(here[2] - from[2]) + Math.Abs(here[3] - from[3])
+                <= global::Kerf.Engine.Foundation.Precision.PConfusion())
+            {
+                continue; // the start, on the seam, which is exact
+            }
+            PntOn2S? known = null;
+            double gap = double.MaxValue;
+            for (int i = 1; i <= _sLin.Length(); i++)
+            {
+                if (_sLin.Value(i) is not WLine other)
+                {
+                    continue;
+                }
+                double near = Math.Max(100 * tolerance, 1e-3 * Math.Min(length, LengthOf(other)));
+                foreach (int e in (ReadOnlySpan<int>)[1, other.NbPnts()])
+                {
+                    PntOn2S point = other.Point(e);
+                    double off = point.Value().DistanceTo(end.Value());
+                    if (off > near || off >= gap)
+                    {
+                        continue;
+                    }
+                    // On this side of the seams, not across one
+                    point.Parameters(out there[0], out there[1], out there[2], out there[3]);
+                    if (SameSide(line, there, here))
+                    {
+                        known = point;
+                        gap = off;
+                    }
+                }
+            }
+            if (known is not { } stop || gap == 0)
+            {
+                continue;
+            }
+            while (line.PointCount >= 3 && line.Value(atFirst ? 1 : line.PointCount).Value().DistanceTo(stop.Value()) <= 2 * gap)
+            {
+                line.RemovePoint(atFirst ? 1 : line.PointCount);
+            }
+            if (atFirst)
+            {
+                line.InsertBefore(1, stop);
+            }
+            else
+            {
+                line.Add(stop);
+            }
+        }
+    }
+
+    // Whether two points' parameters differ by less than the line's own spread of them, so no seam lies between
+    private static bool SameSide(LineOn2S line, ReadOnlySpan<double> one, ReadOnlySpan<double> other)
+    {
+        Span<double> low = [double.MaxValue, double.MaxValue, double.MaxValue, double.MaxValue], high = [double.MinValue, double.MinValue, double.MinValue, double.MinValue];
+        Span<double> at = stackalloc double[4];
+        for (int i = 1; i <= line.PointCount; i++)
+        {
+            line.Value(i).Parameters(out at[0], out at[1], out at[2], out at[3]);
+            for (int k = 0; k < 4; k++)
+            {
+                low[k] = Math.Min(low[k], at[k]);
+                high[k] = Math.Max(high[k], at[k]);
+            }
+        }
+        for (int k = 0; k < 4; k++)
+        {
+            if (Math.Abs(one[k] - other[k]) > 0.1 * (high[k] - low[k]) + global::Kerf.Engine.Foundation.Precision.PConfusion())
+            {
+                return false;
+            }
+        }
         return true;
     }
 

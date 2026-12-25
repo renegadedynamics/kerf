@@ -80,7 +80,7 @@ internal static class SectionEdgesLost
                 for (NCollection_List<PaveBlock>.Iterator it = new(curve.PaveBlocks()); it.More(); it.Next())
                 {
                     PaveBlock block = it.Value();
-                    if (look.Lost(nF1, nF2, curve, block) is { } where)
+                    if (look.Lost(nF1, nF2, ff, curve, block) is { } where)
                     {
                         lost++;
                         first ??= (nF1, nF2, where);
@@ -193,7 +193,7 @@ internal static class SectionEdgesLost
         }
 
         // Where the section's piece crosses, if it should be an edge of the result and isn't
-        internal Point3D? Lost(int nF1, int nF2, Kerf.Engine.Booleans.Data.SectionCurve curve, PaveBlock block)
+        internal Point3D? Lost(int nF1, int nF2, InterfFF ff, Kerf.Engine.Booleans.Data.SectionCurve curve, PaveBlock block)
         {
             if (!block.HasEdge(out int nE))
             {
@@ -215,17 +215,21 @@ internal static class SectionEdgesLost
             }
             // The piece where it lies: on this section, or, one the filler shares with another section or an edge it isn't
             // placed on this one by, on its own edge (decision 3424)
-            Point3D p1 = new(), pm = new(), p2 = new();
+            Point3D p1 = new(), q1 = new(), pm = new(), q2 = new(), p2 = new();
             if (Placed(curve, block) is { } range)
             {
                 crossing.D0(range.T1, ref p1);
+                crossing.D0(range.T1 + 0.25 * (range.T2 - range.T1), ref q1);
                 crossing.D0(0.5 * (range.T1 + range.T2), ref pm);
+                crossing.D0(range.T1 + 0.75 * (range.T2 - range.T1), ref q2);
                 crossing.D0(range.T2, ref p2);
             }
             else if (Tool.Curve(edge, out double e1, out double e2) is { } own)
             {
                 p1 = own.Value(e1);
+                q1 = own.Value(e1 + 0.25 * (e2 - e1));
                 pm = own.Value(0.5 * (e1 + e2));
+                q2 = own.Value(e1 + 0.75 * (e2 - e1));
                 p2 = own.Value(e2);
             }
             else
@@ -247,7 +251,32 @@ internal static class SectionEdgesLost
             {
                 return null;
             }
-            return pm;
+            // A stray, found over again beside the crossing's other pieces: the faces do meet along an edge there, another's. A
+            // point within t of both surfaces is within t / sin(half their angle) of where they cross, so within 2 t / its sine
+            double near = Trusted(nF1, nF2, 2 * (curve.Tolerance() + Kerf.Geometry.Tolerances.Linear) / n1.Cross(n2).Magnitude);
+            return Divided(ff, block, pm, near) && Divided(ff, block, q1, near) && Divided(ff, block, q2, near) ? null : pm;
+        }
+
+        // Whether p lies on an edge the result's faces meet along, of another piece of the same two faces' section
+        private bool Divided(InterfFF ff, PaveBlock but, in Point3D p, double near)
+        {
+            foreach (Kerf.Engine.Booleans.Data.SectionCurve curve in ff.Curves())
+            {
+                for (NCollection_List<PaveBlock>.Iterator it = new(curve.PaveBlocks()); it.More(); it.Next())
+                {
+                    if (ReferenceEquals(it.Value(), but) || !it.Value().HasEdge(out int nE))
+                    {
+                        continue;
+                    }
+                    Edge edge = ShapeCasts.Edge(ds.Shape(nE));
+                    double t = 0, distance = double.MaxValue;
+                    if (BoundsFaces(edge) && context.ComputePE(p, near, edge, ref t, ref distance) == 0 && distance <= near)
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
         }
 
         // Where the section crosses, outside all its pieces, if it should be an edge of the result there and the result has
