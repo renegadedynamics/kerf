@@ -177,6 +177,55 @@ public class FilletCornerGapTests
         Assert.InRange(taken.Max() - taken.Min(), 0, 1e-4);
     }
 
+    // A cylinder of 10.9 cut by a plane leaning 3 degrees: rounds of 2.5 on the cut's upright edge and the rim end on different edges
+    // at the corner, where the patch put in was 0.7 of the radius off the ball. No way to build it is known here, so it's refused; the
+    // pair whose patch lies on the ball builds (decision 86505)
+    [Fact]
+    public void A_patch_off_the_ball_is_refused_and_one_on_it_is_kept()
+    {
+        Part body = new Cylinder(10.9, 47.8) - (Part)(Placement.Rotation(default, Angle.FromDegrees(3), default) * Placement.Translation(58.4, 0, 0) * new Box(100, 100, 100));
+        foreach (var corner in body.Vertices().Where(v => v.Center().Z > 20).ToList())
+        {
+            var edges = body.Edges().Where(e => e.Vertices().Any(v => v.IsSame(corner))).ToList();
+            Assert.Equal(3, edges.Count);
+            var results = Enumerable.Range(0, 3).Select(k => Fillet(body, edges.Where((_, i) => i != k), 2.5)).ToList();
+            Assert.Single(results, r => !r.IsSuccess);
+            Assert.Equal([body.Faces().Count + 2, body.Faces().Count + 4], results.Where(r => r.IsSuccess).Select(r => r.Value.Faces().Count).Order());
+        }
+    }
+
+    // What two chamfers take off grows evenly with the tilt; at 0.005 another construction stood in for the corner and took 0.0009
+    // too little, without a word
+    [Fact]
+    public void Two_chamfers_take_off_evenly_more_as_the_top_tilts()
+    {
+        double Off(double tilt)
+        {
+            Part block = Block(tilt, flatSides: false);
+            var edges = block.Edges().Where(e => e.PositionAt(0.5) is var c && c.Z > 5
+                && ((Math.Abs(c.X - Half) < 1e-6 && Math.Abs(c.Y) < 2) || (Math.Abs(c.Y - Half) < 1e-6 && Math.Abs(c.X) < 2))).ToList();
+            return block.Volume - Chamfer(block, edges, 1).Value.Volume;
+        }
+        Assert.Equal(Off(0.003) + (Off(0.01) - Off(0.003)) * 2 / 7, Off(0.005), 2e-5);
+    }
+
+    // Slabs under a surface fitted in patches with creases between. Where the walk of a round ends on the corner it is known to about
+    // 5e-4 only, and the two contacts there are 2e-5 to 2e-4 apart: they are taken as one point (decision 86506). At the default
+    // tolerance the corner had a patch too many
+    [Theory]
+    [InlineData("bump-7x7-creased", 0.1, new[] { 2, 5 }, 799.95653, 1e-4)]
+    [InlineData("bump-6x6-creased", 0.75, new[] { 5, 8 }, 797.50722, 1e-4)]
+    [InlineData("dome-4x4-creased", 0.1, new[] { 2, 5, 8, 10 }, 799.97755, 1e-4)]
+    public void Contacts_nearer_than_their_own_tolerance_are_one_point(string body, double radius, int[] rounded, double volume, double within)
+    {
+        Part slab = new(Importers.ImportBrep(Path.Combine(AppContext.BaseDirectory, "Reference", "Fillets", body + ".brep")).Value.Solids().Single());
+        var edges = slab.Edges();
+        var made = Fillet(slab, rounded.Select(i => edges[i]), radius);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(6 + rounded.Length, made.Value.Faces().Count);
+        Assert.Equal(volume, made.Value.Volume, within);
+    }
+
     // Chamfers find their corner the same way
     [Theory]
     [InlineData(12e-6)]

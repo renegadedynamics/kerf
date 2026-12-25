@@ -35,7 +35,10 @@ internal partial class FilletBuilderBase
     // Whether the last PerformTwoCornerbyInter failed though the two rounds, or chamfers, do meet in a mitre there (Kerf, decision 86502)
     private protected bool _miterFailed;
 
-    public bool PerformTwoCornerbyInter(int index)
+    public bool PerformTwoCornerbyInter(int index) => PerformTwoCornerbyInter(index, false);
+
+    // inOneCurve: the rounds meet in one curve though their contacts on the pivot are more than OCCT's 10 tolerances apart
+    private bool PerformTwoCornerbyInter(int index, bool inOneCurve)
     {
         _done = false;
         _miterFailed = false;
@@ -154,7 +157,11 @@ internal partial class FilletBuilderBase
         }
         Point3D psp1 = hpivot.Value(parCP1);
         Point3D psp2 = hpivot.Value(parCP2);
-        double sameparam = (psp1.DistanceTo(psp2) < 10.0 * _tolapp3d) ? 1.0 : 0.0; // OCCT: a bool in a double
+        double sameparam = (inOneCurve || psp1.DistanceTo(psp2) < 10.0 * _tolapp3d) ? 1.0 : 0.0; // OCCT: a bool in a double
+        // Kerf (decision 86506): contacts nearer each other than their own tolerance are one point as far as they are known. Where
+        // the two curves of a mitre with a gap can't be laid between them, the rounds meet in one curve, as OCCT has them do
+        // within 10 tolerances; its search refuses ends further off than half a hundredth of its length
+        bool onePoint = !inOneCurve && psp1.DistanceTo(psp2) < Max(cp1.Tolerance(), cp2.Tolerance());
 
         Face ff1 = ShapeCasts.Face(dStr.Shape(fd1.Index(iFaArc1)));
         Face ff2 = ShapeCasts.Face(dStr.Shape(fd2.Index(iFaArc2)));
@@ -417,7 +424,8 @@ internal partial class FilletBuilderBase
             }
             if (!met)
             {
-                _done = false;
+                // The contact line can stop short of the pivot by as much as its end's tolerance, and the crossing lie past it
+                _done = onePoint && PerformTwoCornerbyInter(index, true);
                 return _done;
             }
             parfin[3] = uVi.X;
@@ -516,6 +524,10 @@ internal partial class FilletBuilderBase
             // on past the ends, and its walk can't lay 30 points on one so short. So it is asked for again cut at the ends, in
             // windows three times as wide each time.
             bool found = ChFi3d_ComputeCurves(hf, bigHS, pardeb, parfin, ref gc, ref pGc1, ref pGc2, _tolapp3d, _tol2d, out tolreached);
+            if (!found && onePoint && PerformTwoCornerbyInter(index, true))
+            {
+                return _done;
+            }
             for (int widened = 0; !found && widened <= 5; widened++)
             {
                 if (widened > 0)

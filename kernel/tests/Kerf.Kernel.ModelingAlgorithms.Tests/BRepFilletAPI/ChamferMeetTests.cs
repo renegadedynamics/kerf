@@ -223,7 +223,9 @@ public class ChamferMeetTests
     // and ChFi3d fails at a corner. Its stripes along the long curved edges are off their distances too (0.0104 to 0.0147
     // where 0.01 is asked, in native OCCT as here): ChFi3d walks along a guide it has smoothed to C2 through 101 points to
     // 1e-3, whatever the solid's size. Unit 15U4 asks the stripes again along guides kept to their edges, carries them on
-    // until they meet, and proves the solid by its volume, its eight corners' boxes cut down to the room they have
+    // until they meet, and proves the solid by its volume, its eight corners' boxes cut down to the room they have. Since decision
+    // 86501 ChFi3d finds the corner too, and what it builds along the guides kept to their edges is returned: the volumes here are
+    // unit 15U4's, and it takes off 0.03% less
     [Theory]
     [InlineData(false, 5.6464939e-5)]
     [InlineData(true, 7.8351674e-5)]
@@ -252,7 +254,7 @@ public class ChamferMeetTests
         Face[] references = [.. specs.Select(static s => s.ReferenceFace!.Value)];
         MakeChamfer native = Native(shape, specs);
         native.Build();
-        Assert.False(native.IsDone);
+        Assert.True(native.IsDone); // it failed at a corner before decision 86501
 
         Result<ShapeWithHistory<Shape>> made = shape.Chamfer(specs, NoLimit);
         Assert.True(made.IsSuccess, made.Error?.ToString());
@@ -266,7 +268,7 @@ public class ChamferMeetTests
         Assert.All(contacts.Cast<int>(), static n => Assert.InRange(n, 15, 19));
         Assert.Null(EdgeCrossings.Problem(shape, result, "The chamfer's result", FilletDiagnostics.SelfIntersecting));
         var exact = new MassOptions { Tolerance = 1e-8 };
-        Assert.Equal(removed, MeasureOperations.IntegrateVolume(shape, exact).Value - MeasureOperations.IntegrateVolume(result, exact).Value, 2e-9);
+        Assert.Equal(removed, MeasureOperations.IntegrateVolume(shape, exact).Value - MeasureOperations.IntegrateVolume(result, exact).Value, 3e-9);
     }
 
     // The same solid's long top edge chamfered alone, 0.01 on the top and 0.006 on the side: ChFi3d builds it, valid, with its
