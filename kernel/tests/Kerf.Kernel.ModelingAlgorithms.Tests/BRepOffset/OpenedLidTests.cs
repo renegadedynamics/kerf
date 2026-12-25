@@ -369,5 +369,21 @@ public class OpenedLidTests
         // At the round's own radius the opening's walls are the inside's, carried on up
         Assert.Equal(t < 2 ? 4 : 0, made.History.Generated(top).Count(x => x.Type == ShapeKind.Face));
         Assert.Equal(faces.Length, kept.Length + inside.Length + (t < 2 ? 4 : 0) + (t > 2 ? 1 : 0));
+        // Each made from one thing, however it is told
+        Shape[] given = [.. part.AllFaces().Select(static f => (Shape)f), .. part.AllEdges().Select(static e => (Shape)e).Distinct(), .. part.AllVertices().Select(static v => (Shape)v).Distinct()];
+        Shape[] told = [.. given.SelectMany(x => made.History.Generated(x).Concat(made.History.Modified(x)))];
+        Assert.All(told, x => Assert.Single(told, y => y.IsSame(x)));
+    }
+
+    // The offset asked for in a few words is built as carefully as any
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void A_rounded_top_is_opened_by_the_default_options(double t)
+    {
+        Shape box = Box(-20, -15, 0, 20, 15, 20);
+        Shape part = box.Fillet(box.AllEdges().Where(e => e.BoundsOrThrow(optimal: true).Minimum.Z > 19.9), 2).Value.Shape;
+        AssertOpen(part.ThickSolid([At(part, 0, 0, 20)], -t).Value.Shape, new Point3D(0, 0, 20), new Point3D(16.9, 11.9, 20));
     }
 }

@@ -15,7 +15,10 @@
   `JoinKind`. Where the wall is thinner than the round, or equal to it, the whole flat face is open and its walls go straight
   in from its edge; where it is thicker, a flat rim is left. Some that were refused are made.
 - **Still an error:** a pad or a blind hole in such an opening, whose shell would come apart; a wall as thick as the round or thicker
-  where the sides aren't square to the opening; and a pocket in a side too near the opening.
+  where the sides aren't square to the opening; a pocket in a side too near the opening; a face over a step; a hole from below
+  that ends nearer the opening than the wall; and openings whose shared sharp edge isn't square or is broken by a notch.
+- **Known, as with any `Offset` of a round:** where the wall is within about 3e-4 of the round's radius but not equal to it, the
+  shell is right but its mesh can be unclosed, so an STL of it doesn't read back as a solid. Use a wall equal to the round.
 - **A cylinder cut by slanted planes and opened at one of them is an error** where it came out valid, shut, without one of its
   walls and with the wrong volume (GitHub issue 215), mostly with `JoinKind.Intersection`. Many such solids are still refused
   with either `JoinKind`, and whether one is can turn on how it was built.

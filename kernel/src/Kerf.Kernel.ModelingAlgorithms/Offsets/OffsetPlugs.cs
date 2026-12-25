@@ -58,101 +58,242 @@ internal static class OffsetPlugs
         {
             return null;
         }
-        foreach ((Solid inner, Func<Shape, IEnumerable<Shape>> images) in Within(input, distance, options with { CheckResult = true }, beside, cancellationToken))
+        // The whole offset is built the careful way whatever was asked for: the quick one fails on rounds the wall is as thick as.
+        // Now and then it is the other way about, so what was asked for comes after
+        OffsetOptions asked = options with { CheckResult = true }, careful = asked with { IntersectAllFaces = true, RemoveInternalEdges = true };
+        foreach (OffsetOptions way in asked == careful ? [careful] : new[] { careful, asked })
         {
-            if (Through(input, openings, -distance, options.Tolerance, inner, images, rounded, cancellationToken) is { } made)
+            foreach ((Solid inner, Func<Shape, IEnumerable<Shape>> images) in Within(input, distance, way, beside, cancellationToken))
             {
-                return made;
+                if (Through(input, openings, -distance, options, inner, images, rounded, cancellationToken) is { } made)
+                {
+                    return made;
+                }
             }
         }
         return null;
     }
 
     // The solid less its inside, let out through the openings, or null where that can't be shown right
-    private static EngineOutcome? Through(Shape input, IReadOnlyList<Face> openings, double wall, double tolerance, Solid inner, Func<Shape, IEnumerable<Shape>> images,
+    private static EngineOutcome? Through(Shape input, IReadOnlyList<Face> openings, double wall, OffsetOptions options, Solid inner, Func<Shape, IEnumerable<Shape>> images,
                                           Dictionary<Shape, List<Edge>> rounded, CancellationToken cancellationToken)
     {
-        Dictionary<Shape, List<Face>> sides = Beside(inner);
+        Shape kept = Compound.Create([.. input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f))).Select(static f => (Shape)f)]);
+        BooleanOptions asMade = new() { CheckResult = false };
         var plugs = new List<(Face Opening, ShapeWithHistory<Shape> Plug)>();
-        double expected = 0;
+        var joined = new List<ShapeHistory>();
+        double carried = 0;
+        Shape hollow = inner;
+        // One opening after another: where two share a sharp edge, the side of what the first carried out runs on from the face
+        // beneath the second and is made one with it, so the second is carried out over the corner between them too
         foreach (Face opening in openings)
         {
             Vector3D up = Normal(opening);
-            var under = images(opening).Where(static x => x.Type == ShapeKind.Face).Select(static x => (Face)x).ToList();
-            if (under.Count == 0)
+            // Only the openings that share an edge with this one: past a round between two, what the first carried out runs on from
+            // the face beneath the second all the same, and there the wall is to stay
+            var edges = new HashSet<Shape>(opening.AllEdges().Select(static e => (Shape)e), ShapeComparer.Same);
+            Shape[] beside = [.. plugs.Where(p => p.Opening.AllEdges().Any(e => edges.Contains(e))).Select(static p => p.Plug.Shape)];
+            (Shape from, List<ShapeHistory> steps) = (hollow, joined);
+            if (beside.Length < plugs.Count)
+            {
+                (from, steps) = (inner, []);
+                if (beside.Length > 0)
+                {
+                    if (!BooleanOperations.Fuse([inner], beside, asMade, null, cancellationToken).TryGetValue(out ShapeWithHistory<Shape>? these))
+                    {
+                        return null;
+                    }
+                    (from, steps) = (these.Shape, [these.History]);
+                }
+            }
+            // As they lie in the void, which a history needn't say
+            var beneath = new HashSet<Shape>(After(steps, images(opening)), ShapeComparer.Same);
+            // The faces of the void that open or will: those beneath the openings, and those already carried out to one's plane
+            var opened = new HashSet<Shape>(openings.SelectMany(o => After(steps, images(o))), ShapeComparer.Same);
+            Face[] under = [.. from.AllFaces().Where(f => beneath.Contains(f))];
+            if (under.Length == 0)
             {
                 return null;
             }
+            Dictionary<Shape, List<Face>> sides = Beside(from);
+            var over = new List<Shape>();
             foreach (Face floor in under)
             {
                 if (new FaceSurfaceAdaptor(floor, false).GetType() != SurfaceKind.Plane || !Raised(floor, opening, up * wall)
-                    || !floor.AllEdges().All(e => Continues(e, floor, sides, rounded[opening], up * wall))
+                    || !floor.AllEdges().All(e => Continues(e, floor, sides, rounded[opening], kept, opened, openings, up * wall))
                     || !floor.AsShape().Extrude(up * wall, null, null, cancellationToken).TryGetValue(out ShapeWithHistory<Shape>? plug)
-                    || !floor.IntegrateArea(Measured).TryGetValue(out double area))
+                    || !floor.IntegrateArea(Measured).TryGetValue(out double area)
+                    || !ComesUpIn(floor, opening, up * wall))
                 {
                     return null;
                 }
                 plugs.Add((opening, plug));
-                expected += area * wall;
+                over.Add(plug.Shape);
+                carried += area * wall;
             }
-        }
-        // A face that meets no opening, nearer to what is carried out than the wall is thick, would be thinned by it
-        foreach ((Face opening, ShapeWithHistory<Shape> plug) in plugs)
-        {
-            var corners = new HashSet<Shape>(opening.AllVertices().Select(static v => (Shape)v), ShapeComparer.Same);
-            Shape[] apart = [.. input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f)) && !f.AllVertices().Any(v => corners.Contains(v))).Select(static f => (Shape)f)];
-            if (apart.Length > 0 && !(plug.Shape.Distance(Compound.Create(apart)).TryGetValue(out DistanceResult? near) && near.Value >= wall * (1 - 1e-3) - tolerance))
+            // Joined with their coplanar and coaxial faces made one, as the inside of any other wall is; the solid's own are left alone
+            if (!BooleanOperations.Fuse([hollow], over, asMade, null, cancellationToken).TryGetValue(out ShapeWithHistory<Shape>? more))
             {
                 return null;
             }
+            joined.Add(more.History);
+            hollow = more.Shape;
+        }
+        // A face nearer to what is carried out than the wall is thick would be thinned by it: any but the rounds beside an opening,
+        // from which the solid falls away there. One that meets the opening at an angle can come nearer too, where it follows a round
+        // down past the opening's edge
+        Shape[] apart = [.. input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f) || RunsOnFrom(o, f, rounded[o]))).Select(static f => (Shape)f)];
+        if (apart.Length > 0 && Compound.Create(apart) is var others
+            && !plugs.TrueForAll(p => p.Plug.Shape.Distance(others).TryGetValue(out DistanceResult? near) && near.Value >= wall * (1 - 1e-3) - options.Tolerance))
+        {
+            return null;
         }
 
-        BooleanOptions asMade = new() { CheckResult = false };
-        // Joined with their coplanar and coaxial faces made one, as the inside of any other wall is; the solid's own are left alone
-        if (!BooleanOperations.Fuse([inner], [.. plugs.Select(static p => p.Plug.Shape)], asMade, null, cancellationToken).TryGetValue(out ShapeWithHistory<Shape>? hollow)
-            || !BooleanOperations.Cut([input], [hollow.Shape], asMade with { Simplify = false }, null, cancellationToken).TryGetValue(out ShapeWithHistory<Shape>? cut)
-            || cut.Shape.AllSolids() is not { Length: 1 } walls)
+        // One solid, and no void shut in it that the solid given didn't have
+        if (!BooleanOperations.Cut([input], [hollow], asMade with { Simplify = false }, null, cancellationToken).TryGetValue(out ShapeWithHistory<Shape>? cut)
+            || cut.Shape.AllSolids() is not { Length: 1 } walls || walls[0].AllShells().Length > input.AllShells().Length)
         {
             return null;
         }
         // The void holds the offset and what is carried out, apart from each other, and all of it is in the solid
         if (!input.IntegrateVolume(Measured).TryGetValue(out double whole) || !inner.AsShape().IntegrateVolume(Measured).TryGetValue(out double inside)
             || !walls[0].AsShape().IntegrateVolume(Measured).TryGetValue(out double left)
-            || !(Math.Abs(whole - inside - expected - left) <= 1e-5 * whole))
+            || !(Math.Abs(whole - inside - carried - left) <= 1e-5 * whole))
         {
             return null;
         }
 
         Shape result = walls[0];
-        return new EngineOutcome(true, () => result, Recorded(input, openings, images, plugs, hollow.History, cut.History, result, wall).ToEngine());
+        if (!Parted(result, input, openings, kept, wall))
+        {
+            return null;
+        }
+        // Held to what any wall is (decisions 75001 and 75002): no lid to take off an opening, and none covered whole that should be open
+        var made = new EngineOutcome(true, () => result, Recorded(input, openings, images, plugs, joined, cut.History, result, wall).ToEngine());
+        return OffsetLids.Open(made, input, openings, -wall, options.Join, "") is { IsDone: true } asItIs && ReferenceEquals(asItIs.History, made.History) && OffsetLids.Check(result, input, openings, -wall, options.Join, "") is null
+            ? made : null;
     }
+
+    // What became of shapes in one step after another, those a step doesn't name staying as they are
+    private static IEnumerable<Shape> After(IEnumerable<ShapeHistory> steps, IEnumerable<Shape> of) =>
+        steps.Aggregate(of, static (shapes, step) => [.. shapes.SelectMany(x => After(step, x))]);
+
+    private static IEnumerable<Shape> After(ShapeHistory step, Shape of) => step.IsRemoved(of) ? [] : step.Modified(of) is { Count: > 0 } parts ? parts : [of];
+
+    // Whether a face runs on smoothly from an opening, at one of its rounded edges or at a corner of it
+    private static bool RunsOnFrom(Face opening, Face face, List<Edge> rounded)
+    {
+        if (rounded.Count == 0 || new FaceSurfaceAdaptor(face, false).GetType() == SurfaceKind.Plane)
+        {
+            return false;
+        }
+        if (face.AllEdges().Any(e => rounded.Exists(o => o.IsSame(e))))
+        {
+            return true;
+        }
+        Vector3D up = Normal(opening);
+        Surface surface = Tool.Surface(face)!;
+        foreach (Vertex corner in face.AllVertices().Where(v => opening.AllVertices().Any(o => o.IsSame(v))))
+        {
+            if (surface.TryProjectNearest(corner.Point, out var on))
+            {
+                new FaceSurfaceAdaptor(face, false).D1(on.U, on.V, out _, out Vector3D du, out Vector3D dv);
+                Vector3D normal = du.Cross(dv);
+                // No normal at a pole, which is where a round corner comes to the opening's corner
+                if (normal.Magnitude <= 1e-12 || Math.Abs(normal.Dot(up)) > (1 - Smooth) * normal.Magnitude)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // Whether what is carried out from a face comes up all within its opening. Beside a hollow edge the mitred offset runs on past
+    // the opening's edge, and carried straight out it would cut into the wall there, or come up under a kept face and shut a void in
+    private static bool ComesUpIn(Face floor, Face opening, Vector3D rise)
+    {
+        Surface plane = Tool.Surface(opening)!;
+        var inside = new FClass2d(opening, Tolerances.Linear);
+        foreach (Edge edge in floor.AllEdges())
+        {
+            if (Tool.Degenerated(edge) || Tool.Curve(edge, out double first, out double last) is not { } curve)
+            {
+                continue;
+            }
+            for (int k = 0; k <= Steps; k++)
+            {
+                Point3D p = curve.Value(first + (last - first) * k / Steps) + rise;
+                if (!plane.TryProjectNearest(p, out var on) || inside.Perform(new Point2D(on.U, on.V)) == Containment.Out
+                    && !((Shape)opening).DistanceWithin(p, 1e-5 * rise.Magnitude + 10 * Tolerances.Linear + 2 * Tool.Tolerance(edge)))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    // Whether nothing is left along an edge two openings share, but where the wall of a kept face comes to it
+    private static bool Parted(Shape result, Shape input, IReadOnlyList<Face> openings, Shape kept, double wall)
+    {
+        foreach (Edge edge in input.AllEdges())
+        {
+            if (Tool.Degenerated(edge) || openings.Count(o => o.AllEdges().Any(e => e.IsSame(edge))) < 2 || Tool.Curve(edge, out double first, out double last) is not { } curve)
+            {
+                continue;
+            }
+            for (int k = 0; k <= 2 * Steps; k++)
+            {
+                Point3D p = curve.Value(first + (last - first) * k / (2 * Steps));
+                if (result.DistanceWithin(p, 10 * Tolerances.Linear + 2 * Tool.Tolerance(edge)) && !kept.DistanceWithin(p, 2 * wall))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static bool DistanceWithin(this Shape of, Point3D p, double most) => of.Distance(ShapeFactory.VertexAt(p)).TryGetValue(out DistanceResult? near) && near.Value <= most;
 
     // The solid offset inwards whole. The two joins make the same of a solid with no concave edge, and each fails on rounds the
     // other builds, so either serves there. At a round's own radius its offset closes to a line, which neither builds: the solid
-    // is then offset a sixteenth further, where the round is gone, and back again with sharp corners, which is the same
+    // is then offset a little further, where the round is gone, and back again with sharp corners, which is the same
     private static IEnumerable<(Solid Void, Func<Shape, IEnumerable<Shape>> Images)> Within(Shape input, double distance, OffsetOptions options, Dictionary<Shape, List<Face>> beside, CancellationToken cancellationToken)
     {
+        ShapeWithHistory<Shape>? Made(Shape of, double by, JoinKind join) =>
+            of.Offset(by, options with { Join = join }, null, cancellationToken).TryGetValue(out ShapeWithHistory<Shape>? made)
+            && made.Shape.AllFaces().All(f => f.IntegrateArea().TryGetValue(out double area) && area > Math.Abs(distance) * options.Tolerance) ? made : null;
         (Solid Void, Func<Shape, IEnumerable<Shape>> Images)? Moved(Shape of, double by, JoinKind join) =>
-            of.Offset(by, options with { Join = join }, null, cancellationToken).TryGetValue(out ShapeWithHistory<Shape>? made) && made.Shape.AllSolids() is [var one]
-            && made.Shape.AllFaces().All(f => f.IntegrateArea().TryGetValue(out double area) && area > Math.Abs(distance) * options.Tolerance)
-                ? (one, OffsetOperations.Images(made.History)) : null;
+            Made(of, by, join) is { } made && made.Shape.AllSolids() is [var one] ? (one, OffsetOperations.Images(made.History)) : null;
 
         JoinKind[] joins = Concave(input, beside) ? [options.Join] : [options.Join, options.Join == JoinKind.Arc ? JoinKind.Intersection : JoinKind.Arc];
         foreach (JoinKind join in joins)
         {
-            if (Moved(input, distance, join) is { } made)
+            if (Made(input, distance, join) is { } made)
             {
-                yield return made;
+                if (made.Shape.AllSolids() is not [var one])
+                {
+                    // Several hollows, of which the smaller would be lost further in
+                    yield break;
+                }
+                yield return (one, OffsetOperations.Images(made.History));
             }
         }
-        double further = distance / 16;
         foreach (JoinKind join in joins)
         {
-            if (Moved(input, distance + further, join) is { } deeper && Moved(deeper.Void, -further, JoinKind.Intersection) is { } back
-                && OffsetVolumes.Check(input, distance, options.Join, back.Void, "The offset") is null
-                && OffsetVolumes.CheckFaces(input, distance, options.Join, back.Void, [], "The offset", cancellationToken) is null)
+            ((Solid Void, Func<Shape, IEnumerable<Shape>> Images) Deeper, (Solid Void, Func<Shape, IEnumerable<Shape>> Images) Back)? There(double further) =>
+                Moved(input, distance + further, join) is { } deeper && Moved(deeper.Void, -further, JoinKind.Intersection) is { } back ? (deeper, back) : null;
+            // A hollow too small to be there further in would be lost, and the wall too thick there: so it is done again from a
+            // sixteenth as far, which would keep it
+            if (There(distance / 16) is { } far && There(distance / 256) is { } near
+                && far.Back.Void.AsShape().IntegrateVolume(Measured).TryGetValue(out double one) && near.Back.Void.AsShape().IntegrateVolume(Measured).TryGetValue(out double other)
+                && Math.Abs(one - other) <= 1e-5 * Math.Abs(one)
+                && OffsetVolumes.Check(input, distance, options.Join, far.Back.Void, "The offset") is null
+                && OffsetVolumes.CheckFaces(input, distance, options.Join, far.Back.Void, [], "The offset", cancellationToken) is null)
             {
-                yield return (back.Void, of => deeper.Images(of).SelectMany(back.Images));
+                yield return (far.Back.Void, of => far.Deeper.Images(of).SelectMany(far.Back.Images));
             }
         }
     }
@@ -205,14 +346,13 @@ internal static class OffsetPlugs
     // The solid's own faces, edges and vertices, whole or cut; the inside's as made from the faces they are the offset of, as the
     // engine records a wall; and the walls of an opening that go straight in from its edge as made from the opening
     private static ShapeHistory Recorded(Shape input, IReadOnlyList<Face> openings, Func<Shape, IEnumerable<Shape>> offset, List<(Face Opening, ShapeWithHistory<Shape> Plug)> plugs,
-                                         ShapeHistory joined, ShapeHistory cut, Shape result, double wall)
+                                         List<ShapeHistory> joined, ShapeHistory cut, Shape result, double wall)
     {
         var present = new HashSet<Shape>(ShapeComparer.Same);
         var given = new HashSet<Shape>(ShapeComparer.Same);
         Hold(result, present);
         Hold(input, given);
-        IEnumerable<Shape> After(ShapeHistory history, Shape of) => history.IsRemoved(of) ? [] : history.Modified(of) is { Count: > 0 } parts ? parts : [of];
-        IEnumerable<Shape> Inside(Shape of) => After(joined, of).SelectMany(x => After(cut, x)).Where(present.Contains);
+        IEnumerable<Shape> Inside(Shape of) => After(joined, [of]).SelectMany(x => After(cut, x)).Where(present.Contains);
 
         var entries = new List<ShapeHistoryEntry>();
         var said = new HashSet<Shape>(given, ShapeComparer.Same);
@@ -223,6 +363,7 @@ internal static class OffsetPlugs
                 continue;
             }
             Shape[] kept = [.. After(cut, of).Where(present.Contains)];
+            said.UnionWith(kept);
             if (kept.Length == 0)
             {
                 entries.Add(new ShapeHistoryEntry(of, ShapeHistoryKind.Removed, []));
@@ -303,6 +444,24 @@ internal static class OffsetPlugs
         return beside;
     }
 
+    /// <summary>The faces that run on smoothly from a flat opening, falling away from it (<see cref="Rounded"/>).</summary>
+    internal static HashSet<Shape> Rounds(Shape input, Face opening, double distance)
+    {
+        var rounds = new HashSet<Shape>(ShapeComparer.Same);
+        if (new FaceSurfaceAdaptor(opening, false).GetType() == SurfaceKind.Plane)
+        {
+            Dictionary<Shape, List<Face>> beside = Beside(input);
+            foreach (Edge edge in opening.AllEdges())
+            {
+                if (Rounded(edge, opening, beside, distance))
+                {
+                    rounds.UnionWith(beside[edge].Where(f => !f.IsSame(opening)).Select(static f => (Shape)f));
+                }
+            }
+        }
+        return rounds;
+    }
+
     // Whether an opening's edge is that of a round: the face beside it runs on from the opening all along it, and falls away from
     // the opening's plane into the solid
     private static bool Rounded(Edge edge, Face opening, Dictionary<Shape, List<Face>> beside, double distance)
@@ -363,8 +522,8 @@ internal static class OffsetPlugs
 
     // Whether the side carried out from an edge of the offset's face beneath an opening is right: it comes to a rounded edge of the
     // opening, where the wall is to end; or the offset's own side at that edge goes on up it, the wall's thickness from the face
-    // it is the offset of
-    private static bool Continues(Edge edge, Face floor, Dictionary<Shape, List<Face>> beside, List<Edge> rounded, Vector3D rise)
+    // it is the offset of: no further up there than below, as it is past the end of a hole that stops short of the opening
+    private static bool Continues(Edge edge, Face floor, Dictionary<Shape, List<Face>> beside, List<Edge> rounded, Shape kept, HashSet<Shape> opened, IReadOnlyList<Face> openings, Vector3D rise)
     {
         if (Tool.Degenerated(edge))
         {
@@ -380,8 +539,18 @@ internal static class OffsetPlugs
         {
             return true;
         }
-        return beside[edge].Find(f => !f.IsSame(floor)) is { IsDefault: false } side && Tool.Surface(side) is { } surface
-            && along.All(p => Enumerable.Range(1, Steps).All(k => p + rise * ((double)k / Steps) is var up && surface.TryProjectNearest(up, out var on) && on.Point.DistanceTo(up) <= tolerance));
+        if (beside[edge].Find(f => !f.IsSame(floor)) is not { IsDefault: false } side || Tool.Surface(side) is not { } surface
+            || !along.All(p => Enumerable.Range(1, Steps).All(k => p + rise * ((double)k / Steps) is var up && surface.TryProjectNearest(up, out var on) && on.Point.DistanceTo(up) <= tolerance)))
+        {
+            return false;
+        }
+        // Beside another opening there is no wall to measure: its own offset, or its plane where it was carried out before
+        if (opened.Contains(side) || openings.Any(o => along.All(p => ((Shape)o).DistanceWithin(p, tolerance) && ((Shape)o).DistanceWithin(p + rise, tolerance))))
+        {
+            return true;
+        }
+        double? From(Point3D p) => kept.Distance(ShapeFactory.VertexAt(p)).TryGetValue(out DistanceResult? near) ? near.Value : null;
+        return along.All(p => From(p) is { } below && From(p + rise) is { } above && above <= Math.Max(below, rise.Magnitude) * (1 + 1e-3) + tolerance);
     }
 
     private static Vector3D Normal(Face plane)

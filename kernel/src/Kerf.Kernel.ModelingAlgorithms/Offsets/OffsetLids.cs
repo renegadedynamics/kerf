@@ -301,7 +301,8 @@ internal static class OffsetLids
     // reaches, so must be open. An opening too narrow to stay open is rightly covered. A kept face's wall reaches its thickness
     // from the face itself; a face that meets the opening is run on to it, so its whole surface counts (at an obtuse angle the
     // rim is wider than the wall is thick); and a mitred wall runs on past its face as far as the mitre of the sharpest edge
-    // that meets the face, there too by the surface
+    // that meets the face, there too by the surface. A round that runs on smoothly from the opening isn't run on past it, and its
+    // surface, a whole cylinder, would seem to reach right across an opening
     private static bool StillOpen(Shape input, IReadOnlyList<Face> openings, Face opening, double distance, JoinKind join) =>
         OutOfReach(input, openings, opening, distance, join).Any();
 
@@ -312,7 +313,8 @@ internal static class OffsetLids
         Face[] kept = [.. input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f)))];
         double[] mitres = join == JoinKind.Arc ? [.. kept.Select(static _ => 1.0)] : Mitres(kept);
         var corners = new HashSet<Shape>(opening.AllVertices().Select(static v => (Shape)v), ShapeComparer.Same);
-        var walls = kept.Select((f, i) => (Face: f, Surface: Tool.Surface(f)!, Reach: wall * mitres[i], Meets: f.AllVertices().Any(v => corners.Contains(v)) && !LiesOn(f, opening))).ToArray();
+        HashSet<Shape> rounds = OffsetPlugs.Rounds(input, opening, distance);
+        var walls = kept.Select((f, i) => (Face: f, Surface: Tool.Surface(f)!, Reach: wall * mitres[i], Meets: f.AllVertices().Any(v => corners.Contains(v)) && !LiesOn(f, opening) && !rounds.Contains(f))).ToArray();
         bool Reaches((Face Face, Surface Surface, double Reach, bool Meets) of, Point3D p) =>
             !(of.Surface.TryProjectNearest(p, out var on) && on.Point.DistanceTo(p) > wall)
             && (of.Meets || !(of.Face.Distance(ShapeFactory.VertexAt(p)).TryGetValue(out DistanceResult? away) && away.Value > of.Reach));

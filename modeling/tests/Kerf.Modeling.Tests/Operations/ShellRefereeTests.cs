@@ -58,6 +58,23 @@ public class ShellRefereeTests
             Assert.Equal(right, ShellReferee.Check(given, made, -wall, join, [Top(given)], 1e-4) is null);
     }
 
+    // A bore in the round beside the opening, nearer to the wall that goes straight in from its edge than the thickness: 0.85 of 2
+    [Theory]
+    [InlineData(0.9, 1.85, 0.05, false)]
+    [InlineData(1.8, 1.5, 0.15, false)]
+    [InlineData(3, 0.2, 0.3, true)]
+    public void A_bore_in_the_round_too_near_an_openings_wall_is_found(double beside, double above, double bore, bool right)
+    {
+        const double radius = 8, wall = 2;
+        Part box = new Box(40, 30, 20);
+        Part round = Fillet(box, box.Edges().Where(e => Math.Abs(e.PositionAt(0.5).Z - 10) < 1e-6), radius).Value;
+        Part solid = round - Placement.Translation(12 + beside, 0, 8 + above) * Placement.Rotation(x: Angle.FromDegrees(90)) * new Cylinder(bore, 60);
+        Part shell = solid - Offset(solid, -wall).Value - Placement.Translation(0, 0, 9) * new Box(24, 14, 4);
+        Shape given = solid.Shape, made = shell.Shape;
+        foreach (var join in new[] { JoinKind.Arc, JoinKind.Intersection })
+            Assert.Equal(right, ShellReferee.Check(given, made, -wall, join, [Top(given)], 1e-4) is null);
+    }
+
     private static Face Top(Shape shape) => shape.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).MaxBy(f => f.Center().Z);
 
     [Theory]

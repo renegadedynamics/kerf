@@ -17,11 +17,19 @@
 - **Fixed: a shell opened at a flat face whose edges are rounded, moved inwards, came out shut in silence** (decision 75003):
   a box, a slab or a pot with its top edges rounded and its flat top open. It is now open, with either join. Where the wall is
   thinner than the round, or equal to it, the whole flat face is open and its walls go straight in from its edge; where it is
-  thicker, a flat rim is left. Several openings, holes through the opening, tilted openings and splines beside it work too.
+  thicker, a flat rim is left. Several openings, those that share a sharp edge among them, holes through the opening, tilted openings and splines beside it work too.
 - **Results change: some of these that were refused are made**, among them pots and rounded rectangles with the intersection
   join, which gave `offset.miter-not-straight`.
+- **An opening covered whole beside a rounded edge is refused** (decision 75002) where the wall is thicker than the round and
+  the engine left a hollow out: the round's surface run on seemed to reach across the opening, so it was given shut.
 - **Such a shell that can't be shown right is refused**: a pad or a blind hole in the opening, whose shell would come apart; a
-  wall as thick as the round or thicker where the sides aren't square to the opening; a pocket in a side too near the opening.
+  wall as thick as the round or thicker where the sides aren't square to the opening; a pocket in a side too near the opening;
+  a face over a step; a hole from below that ends nearer the opening than the wall; and openings whose shared sharp edge isn't
+  square or is broken by a notch.
+- **`IntersectAllFaces` and `RemoveInternalEdges` don't matter to such a shell:** it is built as if both were set, then, if that
+  fails, as asked.
+- **Known, as with any offset of a round:** where the wall is within about 3e-4 of the round's radius but not equal to it, the
+  shell is right but its mesh can be unclosed, so an STL of it doesn't read back as a solid. Use a wall equal to the round.
 - **Known:** a few shells come out with
   a tolerance of 1e-3, with the warning `offset.tolerance-grown`.
 - **Known, not new:** a fillet along the edges of such a rim often fails, with an error (6 of 10 edges at a radius of 0.05,

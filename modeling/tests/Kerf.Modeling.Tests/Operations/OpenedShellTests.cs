@@ -1,6 +1,7 @@
 namespace Kerf.Modeling.Tests.Operations;
 
 using Kerf.Geometry;
+using Kerf.Measurement;
 using Kerf.Modeling;
 using Ops = Kerf.Modeling.Operations;
 
@@ -204,5 +205,166 @@ public class OpenedShellTests
         Part taper = Ops.Extrude(new Rectangle(40, 30), 20, new ModelExtrudeOptions { Taper = Angle.FromDegrees(10) }).Value;
         Part tapered = Ops.Fillet(taper, taper.Edges().Where(e => Near(e.PositionAt(0.5).Z, 20)), 1).Value;
         Assert.False(Ops.Hollow(tapered, -3, new ModelOffsetOptions { Openings = [Top(tapered)] }).IsSuccess);
+    }
+
+    private static Part Rounded(Part part, double radius, Func<Point3D, bool> which) =>
+        Ops.Fillet(part, part.Edges().Where(e => which(e.PositionAt(0.5)) && which(e.PositionAt(0.2))), radius).Value;
+
+    private static Face Flat(Part part, Func<Point3D, bool> on) => part.Faces().Single(f => f.GeometryKind == GeometryKind.Plane && f.Vertices().All(v => on(v.Center())));
+
+    // A box with one or both short top edges rounded, opened at the top and at the sides that share a sharp edge with it: nothing
+    // is left along that edge, where the columns over the two openings meet
+    [Theory]
+    [InlineData(1, 4, 2)]
+    [InlineData(2, 4, 2)]
+    [InlineData(2, 4, 4)]
+    [InlineData(1, 4, 5)]
+    [InlineData(2, 10, 3)]
+    public void Nothing_is_left_along_an_edge_two_openings_share(int rounds, double radius, double wall)
+    {
+        Part box = new Box(40, 30, 20);
+        Part part = Rounded(box, radius, p => Near(p.Z, 10) && (Near(p.X, 20) || rounds == 2 && Near(p.X, -20)));
+        Face top = Flat(part, p => Near(p.Z, 10)), front = Flat(part, p => Near(p.Y, -15)), back = Flat(part, p => Near(p.Y, 15));
+        double tight = Math.Max(0, radius - wall), edge = Math.Max(radius, wall);
+        double section = (40 - 2 * wall) * (20 - 2 * wall) - rounds * (1 - Math.PI / 4) * tight * tight + (40 - edge - (rounds == 2 ? edge : wall)) * wall;
+        foreach (JoinKind join in new[] { JoinKind.Arc, JoinKind.Intersection })
+        {
+            foreach ((Face[] openings, double along) in new[] { (new[] { top, front }, 30 - wall), ([front, top], 30 - wall), ([top, front, back], 30) })
+            {
+                Part made = Ops.Hollow(part, -wall, new ModelOffsetOptions { Openings = [.. openings], Join = join }).Value;
+                Assert.True(made.IsValid);
+                double expected = part.Volume - section * along;
+                Assert.Equal(expected, made.Volume, 1e-5 * expected);
+                AssertClass(part, openings, made, wall);
+            }
+        }
+    }
+
+    // The class of these faults, on parts of every kind that the openings' walls go straight in from: wherever an opening is out of
+    // reach of the kept faces' walls it is open straight down for the wall's depth, and beside its edges the wall is all there
+    [Theory]
+    [InlineData("lip and front")]
+    [InlineData("two rounded")]
+    [InlineData("round between")]
+    [InlineData("three sides")]
+    [InlineData("hole through")]
+    public void Every_opening_is_open_to_the_hollow_and_every_wall_whole(string kind)
+    {
+        Part box = new Box(40, 30, 20), hole = new Cylinder(4, 40);
+        bool High(Point3D p) => Near(p.Z, 10);
+        Part part = kind switch
+        {
+            "lip and front" => Rounded(box - hole, 3, p => High(p) && Near(Math.Sqrt(p.X * p.X + p.Y * p.Y), 4)),
+            "two rounded" => Rounded(Rounded(box, 4, p => High(p) && Near(p.X, 20)), 3, p => Near(p.Y, -15) && Near(p.X, -20)),
+            "round between" => Rounded(box, 4, High),
+            "three sides" => Rounded(box, 4, p => High(p) && Near(p.X, 20)),
+            _ => Rounded(box, 4, High) - hole,
+        };
+        // Flat faces, whose outer edges may be rounded away from the box's own
+        Face top = Flat(part, High), front = Flat(part, p => Near(p.Y, -15));
+        Face[] openings = kind == "three sides" ? [top, front, Flat(part, p => Near(p.X, -20))] : [top, front];
+        foreach (double wall in new[] { 1.5, 3, 4.5 })
+        {
+            foreach (JoinKind join in new[] { JoinKind.Arc, JoinKind.Intersection })
+            {
+                Part made = Ops.Hollow(part, -wall, new ModelOffsetOptions { Openings = [.. openings], Join = join }).Value;
+                Assert.True(made.IsValid);
+                AssertClass(part, openings, made, wall);
+            }
+        }
+    }
+
+    private static void AssertClass(Part part, Face[] openings, Part made, double wall)
+    {
+        Solid shell = (Solid)made.Shape.AllSolids().Single(), whole = (Solid)part.Shape.AllSolids().Single();
+        Face[] kept = [.. part.Faces().Where(f => !openings.Any(o => o.IsSame(f)))];
+        // Beside a round the solid is only as thick as the round leaves it
+        bool Smooth(Face face, Face opening) => opening.Edges().Select(e => (Shape: (Shape)e, At: e.PositionAt(0.5))).Concat(opening.Vertices().Select(v => (Shape: (Shape)v, At: v.Center())))
+            .Any(x => face.Edges().Select(e => (Shape)e).Concat(face.Vertices().Select(v => (Shape)v)).Any(y => y.IsSame(x.Shape)) && face.NormalAt(x.At).Dot(opening.NormalAt()) > 1 - 1e-6);
+        Face[] square = [.. kept.Where(f => !openings.Any(o => Smooth(f, o)))];
+        int open = 0, walls = 0;
+        foreach (Face opening in openings)
+        {
+            Vector3D up = opening.NormalAt().Normalized();
+            var points = new List<Point3D>();
+            for (int i = 0; i < 9; i++)
+            {
+                for (int j = 0; j < 9; j++)
+                {
+                    points.Add(opening.PositionAt((i + 0.5) / 9, (j + 0.5) / 9));
+                }
+            }
+            foreach (Edge edge in opening.Edges())
+            {
+                foreach (double at in new[] { 0.05, 0.5, 0.95 })
+                {
+                    Vector3D across = up.Cross(edge.TangentAt(at)).Normalized();
+                    points.AddRange(new[] { 0.05, 0.5, 0.95, 1.05 }.SelectMany(w => new[] { edge.PositionAt(at) + across * (w * wall), edge.PositionAt(at) - across * (w * wall) }));
+                }
+            }
+            foreach (Point3D p in points.Where(p => opening.DistanceTo(p) < 1e-7))
+            {
+                foreach (double depth in new[] { 0.02, 0.5, 0.98 })
+                {
+                    Point3D q = p - up * (depth * wall);
+                    Containment within = shell.Classify(q).Value;
+                    if (kept.Min(f => f.DistanceTo(q)) > 1.02 * wall && kept.Min(f => f.DistanceTo(p)) > 1.02 * wall)
+                    {
+                        open++;
+                        Assert.True(within == Containment.Out, $"shut at {q}");
+                    }
+                    else if (whole.Classify(q).Value == Containment.In && square.Min(f => f.DistanceTo(q)) < 0.98 * wall && square.Min(f => f.DistanceTo(p)) < 0.98 * wall)
+                    {
+                        walls++;
+                        Assert.True(within == Containment.In, $"no wall at {q}");
+                    }
+                }
+            }
+        }
+        Assert.True(open > 100 && walls > 30, $"{open} {walls}");
+    }
+
+    // A block with a step beside it, the face above the step opened and the edge above that rounded: the step's wall runs on past
+    // the opening with mitred joins, so what is carried out came up under it and shut a void in
+    [Theory]
+    [InlineData(3, 1.5, 3)]
+    [InlineData(3, 1, 1.5)]
+    [InlineData(5, 2, 1)]
+    public void An_opening_over_a_step_is_never_shut_in_silence(double drop, double radius, double wall)
+    {
+        Part step = new Box(40, 30, 20) + Placement.Translation(29, 0, -drop / 2) * new Box(20, 30, 20 - drop);
+        Part part = Rounded(step, radius, p => Near(p.Z, 10) && Near(p.X, 20));
+        Face opening = Flat(part, p => Near(p.X, 20));
+        foreach (JoinKind join in new[] { JoinKind.Arc, JoinKind.Intersection })
+        {
+            Assert.False(Ops.Hollow(part, -wall, new ModelOffsetOptions { Openings = [opening], Join = join }).IsSuccess);
+        }
+    }
+
+    // A hole from below that ends 3 under the top, the wall 3.9: its wall carried straight up would be thicker than it past the end
+    [Theory]
+    [InlineData(3, 3.9)]
+    [InlineData(3, 2)]
+    [InlineData(1, 3.9)]
+    public void A_hole_that_ends_nearer_the_top_than_the_wall_is_an_error(double left, double wall)
+    {
+        Part part = Rounded(new Box(40, 30, 20), 4, p => Near(p.Z, 10)) - Placement.Translation(-5, -3, -left / 2 - 0.5) * new Cylinder(1, 21 - left);
+        foreach (JoinKind join in new[] { JoinKind.Arc, JoinKind.Intersection })
+        {
+            var made = Ops.Hollow(part, -wall, new ModelOffsetOptions { Openings = [Top(part)], Join = join });
+            Assert.False(made.IsSuccess);
+        }
+    }
+
+    // A slot from the top leaves two hollows. The engine kept the smaller alone where the wall is wider than the round, and shut the
+    // side: the surface of the round over it, run on, seemed to reach right across the opening
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void A_side_under_a_rounded_top_is_never_shut_in_silence(int way)
+    {
+        Part part = Rounded(new Box(40, 30, 20), 4, p => Near(p.Z, 10)) - Placement.Translation(0, -1.75, 6.5) * new Box(42, 2.5, 9);
+        Face side = Flat(part, p => Near(p.Y, 15 * way));
+        Assert.False(Ops.Hollow(part, -6.5, new ModelOffsetOptions { Openings = [side] }).IsSuccess);
     }
 }
