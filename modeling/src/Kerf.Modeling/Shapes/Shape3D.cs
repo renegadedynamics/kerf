@@ -131,7 +131,9 @@ public static partial class Shape3DExtensions
                 // A broken result's error already says the chamfer couldn't be built at its length (decision 1985)
                 if (!chamfered.TryKeep(out var built))
                     throw Failures.Expected(ModelingDiagnostics.ChamferFailed,
-                                            Shape3DExtensions.TooLargeMessage(chamfered.Diagnostics)
+                                            // A feature on a face beside the edges in its way, named, with the length that keeps clear of it (decision 86101)
+                                            chamfered.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.ReachesFeature)?.Message
+                                            ?? Shape3DExtensions.TooLargeMessage(chamfered.Diagnostics)
                                             // Run on to a vertex whose faces meet smoothly, where another length is unlikely to help (unit 16D)
                                             ?? chamfered.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.TangentEnd)?.Message
                                             // An edge it would leave sharp, named (decision 2972)
@@ -228,7 +230,9 @@ public static partial class Shape3DExtensions
                         // Diagnostics mustn't mask the kernel's failure (nor running out of memory, nor a cancel: decision 1943)
                     }
                     // What doesn't fit says so, and with several edgeItems, which of them the algorithm failed on
-                    string message = Shape3DExtensions.TooLargeMessage(filleted.Diagnostics) is { } tooLarge
+                    // A feature on a face beside the edges in its way comes first, named, with the radius that keeps clear of it (decision 86101)
+                    string message = filleted.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.ReachesFeature)?.Message is { } reaches ? reaches
+                        : Shape3DExtensions.TooLargeMessage(filleted.Diagnostics) is { } tooLarge
                         ? edgeItems.Count > 1 && details.Length > 0 ? $"{tooLarge} It failed{details}." : tooLarge
                         // An edge it would leave sharp, named (decision 2972)
                         : filleted.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.NotRounded)?.Message is { } notRounded ? notRounded
