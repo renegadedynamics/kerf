@@ -7,7 +7,12 @@
   beyond its loop and comes back over itself. It is made as before, with the warning `modeling.patch-folds` giving where,
   the normal's turn (`angle`) and how far over itself it lies (`distance`).
 - **Fixed: a variational fill could pass through itself within its loop without a word** (decision 84306), as a wall
-  wound more than once round with bent ends did. It is refused now, or a plate made instead.
+  wound more than once round with bent ends did. A plate is made instead where one can be.
+- **Upgrading: such loops used to build and can now fail.** Where no plate can be made either, `Patch` fails with
+  `modeling.patch-folds` among its diagnostics, giving where the surface meets itself; the first code may be the plate's
+  own (`modeling.patch-inexact` or `modeling.patch-failed`). The patch made before was not a sound face. Instead, wind
+  the loop less far, or divide it with curves across it and patch each part (each is then sound alone, though parts of a wall
+  that winds past its own start still pass through each other). A wound loop that doesn't reach itself is made as before.
 - **Fixed: `TangentTo` and `CurvatureTo` refused an edge along part of a face's edge** (`edge.Trim(0, 0.5)`; issue 164,
   decision 84303). Such an edge is now matched, reported `PatchTangentMatch.Coincident`. Beside an edge matched to that face
   whole it is still passed over, as before: holding it there changes patches made today, and is the owner's to decide.

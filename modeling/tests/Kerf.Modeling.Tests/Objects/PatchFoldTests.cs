@@ -218,20 +218,42 @@ public class PatchFoldTests
         }
     }
 
-    // A wall of 390 degrees like Ribbon's, its two ends bent out in the middle, which makes six sides: a fill
-    [Fact]
-    public void A_fill_that_passes_through_itself_is_not_made()
+    // A wall like Ribbon's, its two ends bent out in the middle by 3 mm, which makes six sides: a fill
+    private static IShape[] BentRibbon(double degrees)
     {
-        double a = 390 * Math.PI / 180;
+        double a = degrees * Math.PI / 180;
         Point3D Low(double t) => P((20 + 4 * t / a) * Math.Cos(t), (20 + 4 * t / a) * Math.Sin(t), 0);
         Point3D High(double t) => P((24 - 4 * t / a) * Math.Cos(t), (24 - 4 * t / a) * Math.Sin(t), 10);
         Edge Rim(Func<double, Point3D> at) => new Spline([.. Enumerable.Range(0, 49).Select(k => at(a * k / 48))]).Edges()[0];
         Point3D Bent(double t, double way) => P(22 * Math.Cos(t) - 3 * way * Math.Sin(t), 22 * Math.Sin(t) + 3 * way * Math.Cos(t), 5);
         Point3D first = Bent(0, -1), last = Bent(a, 1);
-        var made = Patch.Make([Rim(Low), Line(Low(a), last), Line(last, High(a)), Rim(High), Line(High(0), first), Line(first, Low(0))],
-            new PatchOptions { Tolerance = 0.05 });
+        return [Rim(Low), Line(Low(a), last), Line(last, High(a)), Rim(High), Line(High(0), first), Line(first, Low(0))];
+    }
+
+    // Its two ends meet at 344 degrees. From 336 to 354 the fill doesn't take the loop, for its corners or as touching
+    // itself; 355 is the first it would make past that, and its mesh crossed itself while it was made (decision 84306)
+    [Theory]
+    [InlineData(355)]
+    [InlineData(390)]
+    public void A_fill_that_passes_through_itself_is_not_made(double degrees)
+    {
+        var made = Patch.Make(BentRibbon(degrees), new PatchOptions { Tolerance = 0.05 });
         Assert.True(made.IsFailure);
         Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.PatchFolds);
+    }
+
+    // 335 degrees is the last whole degree the fill takes before the ends meet; the surface past the loop crosses itself in
+    // both of these, the patch doesn't
+    [Theory]
+    [InlineData(120)]
+    [InlineData(335)]
+    public void A_wound_fill_that_does_not_reach_itself_is_made(double degrees)
+    {
+        var made = Patch.Make(BentRibbon(degrees), new PatchOptions { Tolerance = 0.05 });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(PatchConstruction.Variational, made.Value.Report.Construction);
+        Assert.Equal(SurfaceFoldOutcome.CrossesItself, Surfaces.Folds(made.Value.Faces()[0]).Value.Outcome);
+        Assert.Null(Folds(made));
     }
 
     // The fill's surface crosses itself beyond a corner, outside the loop: the patch is sound, and is made
