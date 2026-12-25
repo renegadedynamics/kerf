@@ -575,7 +575,7 @@ internal sealed class MeshRefinement
         return (At(a, Between(b, c)), At(b, Between(c, a)), At(c, Between(a, b)));
     }
 
-    // Whether halving the two triangles at a link would turn one of the halves over, against the surface or in the parameters,
+    // Whether halving the two triangles at a link would turn one of the halves over, or on edge, or in the parameters,
     // the triangle not being so yet: beside an edge whose nodes or chords are off the surface, a node on it may lie past the edge
     private bool TurnsOver((int A, int B) link, in Point2D at)
     {
@@ -609,7 +609,7 @@ internal sealed class MeshRefinement
 
     /// <summary>
     /// Whether a mesh split from another, whose triangles that weren't split keep their numbers, has more triangles turned over
-    /// against the surface than that one, by their number or their area. Splitting holds such a split back; this is the last word.
+    /// against the surface, or standing on edge, than that one, by their number or their area. Splitting holds such a split back; this is the last word.
     /// </summary>
     public static bool IsMoreFolded(FaceSurfaceAdaptor surface, Triangulation first, Triangulation split, HashSet<(int, int)> edgeLinks)
     {
@@ -623,7 +623,8 @@ internal sealed class MeshRefinement
             }
         }
 
-        (int Count, double Area) before = default, after = default;
+        // Those against it, and those with them that stand on edge
+        (int Count, double Area) before = default, after = default, beforeUp = default, afterUp = default;
         for (int t = 1; t <= split.TriangleCount; t++)
         {
             split.Triangle(t).Get(out int a, out int b, out int c);
@@ -635,15 +636,15 @@ internal sealed class MeshRefinement
                     continue;
                 }
 
-                Count(first, d, e, f, ref before);
+                Count(first, d, e, f, ref before, ref beforeUp);
             }
 
-            Count(split, a, b, c, ref after);
+            Count(split, a, b, c, ref after, ref afterUp);
         }
 
-        return after.Count > before.Count || after.Area > before.Area * (1 + 1e-9);
+        return after.Count > before.Count || after.Area > before.Area * (1 + 1e-9) || afterUp.Count > beforeUp.Count || afterUp.Area > beforeUp.Area * (1 + 1e-9);
 
-        void Count(Triangulation mesh, int a, int b, int c, ref (int Count, double Area) over)
+        void Count(Triangulation mesh, int a, int b, int c, ref (int Count, double Area) over, ref (int Count, double Area) upright)
         {
             // (a tip's own parameters say nothing of where the triangle is)
             double u = 0.0, v = 0.0;
@@ -665,18 +666,30 @@ internal sealed class MeshRefinement
             Point3D p = mesh.Node(a), q = mesh.Node(b), r = mesh.Node(c);
             Vector3D normal = new Vector3D(p, q).Cross(new Vector3D(p, r));
             double longest = Math.Max(p.DistanceSquaredTo(q), Math.Max(q.DistanceSquaredTo(r), r.DistanceSquaredTo(p)));
-            if (normal.Magnitude > 1e-9 * longest && normal.Dot(alongU.Cross(alongV)) < 0)
+            Vector3D up = alongU.Cross(alongV);
+            double along = normal.Dot(up);
+            if (normal.Magnitude > 1e-9 * longest && along < Upright * normal.Magnitude * up.Magnitude)
             {
-                over = (over.Count + 1, over.Area + 0.5 * normal.Magnitude);
+                upright = (upright.Count + 1, upright.Area + 0.5 * normal.Magnitude);
+                if (along < 0)
+                {
+                    over = (over.Count + 1, over.Area + 0.5 * normal.Magnitude);
+                }
             }
         }
     }
 
-    // Whether a triangle faces against the surface's normal at its middle, or winds clockwise in the parameters
+    // The least cosine of the angle between a triangle and the surface at its middle: one within 3 degrees of standing on its
+    // edge, or facing against the surface, is taken as turned over
+    private const double Upright = 0.05;
+
+    // Whether a triangle faces against the surface at its middle or stands on edge there, or winds clockwise in the parameters
     private bool IsOver(in Point3D p, in Point3D q, in Point3D r, in Point2D pAt, in Point2D qAt, in Point2D rAt)
     {
         _surface.D1((pAt.X + qAt.X + rAt.X) / 3, (pAt.Y + qAt.Y + rAt.Y) / 3, out _, out Vector3D alongU, out Vector3D alongV);
-        return Turn(pAt, qAt, rAt) < 0 || new Vector3D(p, q).Cross(new Vector3D(p, r)).Dot(alongU.Cross(alongV)) < 0;
+        Vector3D normal = new Vector3D(p, q).Cross(new Vector3D(p, r)), up = alongU.Cross(alongV);
+        double along = normal.Dot(up);
+        return Turn(pAt, qAt, rAt) < 0 || along < 0 || along < Upright * normal.Magnitude * up.Magnitude;
     }
 
     // Whether the link is inside the face, and its halves no shorter than the least size, nor than an edge's node at its end
