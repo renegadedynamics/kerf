@@ -19,4 +19,4 @@
 - **Cost:** none measurable for a fillet with no feature in reach, up to 0.7 ms for a chamfer. A blend that reaches a
   feature and was right takes up to 1.8 times as long; one that was wrong or failed, and is now built or refused properly, 5 to 30 ms
   more on small parts. A few
-  that fail either way take seconds more (5 of 354 on the corpus), as the part without the feature is tried too.
+  that fail either way take seconds more (6 of 350 on the corpus), as the part without the feature is tried too.
