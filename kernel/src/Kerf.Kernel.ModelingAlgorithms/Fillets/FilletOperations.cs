@@ -403,6 +403,9 @@ public static class FilletOperations
             {
                 bool cut = false;
                 Result<ShapeWithHistory<Shape>> done = OnShape(solid, given, ref cut);
+
+                // The checks measure and combine outside any operation's own run, so the caller's token is put in force for them
+                using Cancellation.Scope heeded = Cancellation.Enter(Cancellation.Effective(cancellationToken));
                 return !options.CheckResult ? done
                     : FilletLimits.WithFeatures(solid, done, new FilletLimits.Asked(
                         [.. given.Select(static s => s.Edge)],
@@ -914,6 +917,7 @@ public static class FilletOperations
             }
             bool cut = false;
             Result<ShapeWithHistory<Shape>> chamfered = Chamfered(solid, given, faces, () => cut = true);
+            using Cancellation.Scope heeded = Cancellation.Enter(Cancellation.Effective(cancellationToken)); // for the checks, as a fillet's
             return !options.CheckResult ? chamfered
                 : FilletLimits.WithFeatures(solid, chamfered, new FilletLimits.Asked(
                     [.. given.Select(static s => s.Edge)],

@@ -8,7 +8,7 @@ namespace Kerf.Modeling.Tests.Topology;
 
 /// <summary>
 /// Fillets and chamfers that reach what stands on a face beside their edges or is sunk in it (GitHub issue 219; kernel decisions 86101
-/// and 86102). The issue: every edge round a flat top rounded, with a pin on the top nearer the edge than the radius, gave a valid
+/// to 86105). The issue: every edge round a flat top rounded, with a pin on the top nearer the edge than the radius, gave a valid
 /// part without the pin. A pocket or a hole goes with convex edges and a post with concave ones, and each volume here is held to
 /// one worked out apart from Kerf: the rim's by the layers of the section, the feature's by columns. Material standing in the way of a convex
 /// edge has no such answer, and fails with the size that keeps clear of it.
@@ -320,6 +320,211 @@ public class FilletFeatureTests
         }
 
         bool In(Shape shape) => faces.Any(f => f.IsSame(shape));
+    }
+
+    // A half-round rib of a radius along y, or a ball whose poles are along y, lying on height z: neither has a vertex off its foot
+    private static Part Lying(Part along, double x, double y, double z) =>
+        (Part)(Placement.FromFrame(Frame3D.At(new Point3D(x, y, z), new Direction3D(1, 0, 0), new Direction3D(0, 1, 0))) * along);
+
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(true, 1.5)]
+    [InlineData(true, 2)]
+    [InlineData(true, 3)]
+    [InlineData(false, 1)]
+    [InlineData(false, 1.5)]
+    [InlineData(false, 2)]
+    [InlineData(false, 3)]
+    public void What_has_no_corner_off_its_foot_is_missed_too(bool round, double size)
+    {
+        // The issue's box, one corner rounded 5, with a rib 0.4 wide or a dome 0.8 wide in the pin's place, their middles 1 from the edge
+        Part box = new Box(20, 15, 10);
+        box = Fillet(box, [box.Edges().Where(static e => Math.Abs(e.PositionAt(0).Z - e.PositionAt(1).Z) > 9).MaxBy(static e => e.Center().X + e.Center().Y)!], 5).Value;
+        foreach ((Part on, double half) in new[] { (Lying(new Cylinder(0.2, 3), -9, 0, 5), 0.2), (Lying(new Sphere(0.4), -9, 0, 5), 0.4) })
+        {
+            Part part = Fused(box, on);
+            List<Edge> rim = [.. part.Edges().Where(static e => Flat(e, 5) && e.Length > 4)];
+            Refused(Blend(round, part, rim, size), 1 - half);
+        }
+    }
+
+    [Fact]
+    public void The_largest_size_stops_at_a_rib()
+    {
+        Part part = Fused(Block, Lying(new Cylinder(0.2, 3), -14, 0, 5));
+        Assert.InRange(part.FindMaximumFilletRadius(Rim(part)).Value, 0.79, 1);
+        Assert.InRange(part.FindMaximumChamferDistance(Rim(part)).Value, 0.79, 1);
+    }
+
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(true, 2)]
+    [InlineData(true, 3)]
+    [InlineData(false, 1)]
+    [InlineData(false, 2)]
+    [InlineData(false, 3)]
+    public void A_ball_shaped_dimple_is_sunk_in_the_blend(bool round, double size)
+    {
+        // A half ball of radius 0.6 sunk 1.5 from the edge: half in the blend, or nearly all
+        Part part = Less(Block, Lying(new Sphere(0.6), -13.5, 0, 5));
+        const int n = 1500;
+        double hollow = 0, cell = 1.2 / n;
+        for (int i = 0; i < n; i++)
+        {
+            for (int j = 0; j < n; j++)
+            {
+                double x = -0.6 + (i + 0.5) * cell, y = -0.6 + (j + 0.5) * cell, deep = 0.36 - x * x - y * y;
+                hollow += deep <= 0 ? 0 : Math.Max(0, Math.Sqrt(deep) - Below(round, size, 1.5 + x)) * cell * cell;
+            }
+        }
+        Right(6000 - Taken(round, size, 30, 20) - hollow, Blend(round, part, Rim(part), size));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_pin_with_a_rounded_foot_is_never_dropped_from_a_round_side(bool round)
+    {
+        // Across the side's seam, where its foot is no hole in the side and runs smoothly off it, and away from the seam
+        foreach (double turn in new[] { 0.0, 0.6 })
+        {
+            Part part = Fused(new Cylinder(12, 12), Turned(turn, Along(0.5, 10, 14, 4)));
+            List<Edge> foot = [.. part.Edges().Where(static e => e.GeometryKind != GeometryKind.Line && Math.Abs(e.PositionAt(0.3).Z) < 5.9 && Radius(e.PositionAt(0.3)) < 12.1)];
+            part = Fillet(part, foot, 0.2).Value;
+            foreach (double size in new[] { 2.5, 2.8, 3 })
+            {
+                // By this check, or by the algorithm itself, which can't follow some of the chamfers up the foot
+                Assert.False(Blend(round, part, Circle(part, 6, 12), size).IsSuccess);
+            }
+        }
+
+        static double Radius(Point3D p) => Math.Sqrt(p.X * p.X + p.Y * p.Y);
+    }
+
+    [Theory]
+    [InlineData(1.5)]
+    [InlineData(2)]
+    public void A_chamfer_doesnt_climb_a_rounded_foot(double size)
+    {
+        // It ran up the foot's round and left up to 2.47 of its own cut undone, valid. A pin whose own top is chamfered too isn't
+        // a feature that can be taken off, and is refused as well
+        Part part = Fused(Block, Cylinder(1, 5, 8, -12.6, 0));
+        part = Fillet(part, Circle(part, 5, 1), 0.3).Value;
+        Refused(Chamfer(part, Rim(part), size), 1.1);
+        Refused(part.Shape.Chamfer([.. Rim(part).Select(e => EdgeChamfer.Symmetric(e, size)), .. Circle(part, 8, 1).Select(static e => EdgeChamfer.Symmetric(e, 0.1))]));
+        Assert.True(Chamfer(part, Rim(part), 1).IsSuccess);
+    }
+
+    [Theory]
+    [InlineData(true, 0.499)]
+    [InlineData(true, 1)]
+    [InlineData(true, 3.2)]
+    public void A_round_can_rest_against_a_boss_past_the_clear_size(bool round, double size)
+    {
+        // A boss of radius 3 whose foot is 0.5 from the edge. A ball that can't pass between it and the wall under the top rolls against its
+        // foot: on the line from the edge to the boss's middle the round is the ball's arc through the foot, touching the wall
+        Part part = Fused(Block, Cylinder(3, 5, 8, -11.5, 0));
+        Result<Part> made = Blend(round, part, Rim(part), size);
+        Assert.True(made.IsSuccess, made.IsSuccess ? "" : made.Error!.Message);
+        Assert.True(made.Value.IsValid);
+        double across = Math.Min(0.5, size), low = 5 - Math.Sqrt(size * size - (size - across) * (size - across));
+        foreach (double x in new[] { 0.1, 0.3, 0.45 }.Select(f => f * across / 0.5))
+        {
+            double surface = low + Math.Sqrt(size * size - (size - x) * (size - x));
+            Assert.True(made.Value.IsInside(new Point3D(-15 + x, 0, surface - 1e-3)));
+            Assert.False(made.Value.IsInside(new Point3D(-15 + x, 0, surface + 1e-3)));
+        }
+
+        // The boss is whole above the top and the part under it untouched
+        Assert.Equal(8, made.Value.Bounds().Value.Maximum.Z, 1e-6);
+        Assert.Equal(27 * Math.PI, ((Part)(made.Value & Cube(8, 8, 5, 9, -11.5))).Volume, 1e-3);
+        Diagnostic reaches = Refused(Fillet(part, Rim(part), 4.5), 0.5);
+        Assert.Contains("one above that may still build", reaches.Message, StringComparison.Ordinal);
+        Refused(Chamfer(part, Rim(part), 3.2), 0.5);
+    }
+
+    [Theory]
+    [InlineData(true, 2)]
+    [InlineData(true, 3)]
+    [InlineData(false, 1)]
+    [InlineData(false, 2)]
+    [InlineData(false, 3)]
+    public void A_hollow_beside_a_convex_edge_goes_on_when_a_concave_one_is_blended_too(bool round, double size)
+    {
+        // An L's top edges with the upright one in its notch, and a dimple 0.2 deep, 0.9 to 1.5 from the outer edge: partly in the blend,
+        // or gone with it. What it leaves is the depth it has left
+        Part el = Less(Block, Cube(12, 8, -9, 9, 10, 7)), part = Less(el, Cylinder(0.3, 4.8, 9, -13.8, 0));
+        Result<Part> plain = Blend(round, el, Mixed(el), size), made = Blend(round, part, Mixed(part), size);
+        double left = OverDisc(0.3, 1.2, u => Math.Max(0, 0.2 - Below(round, size, u)));
+        Right(plain.Value.Volume - left, made);
+
+        static List<Edge> Mixed(Part p) => [.. p.Edges().Where(static e => (Flat(e, 5) && e.GeometryKind == GeometryKind.Line)
+            || (Math.Abs(e.PositionAt(0).Z - e.PositionAt(1).Z) > 9 && Math.Abs(e.Center().X - 4) < 1e-6 && Math.Abs(e.Center().Y - 3) < 1e-6))];
+    }
+
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(true, 2)]
+    [InlineData(true, 3)]
+    [InlineData(false, 1)]
+    [InlineData(false, 2)]
+    [InlineData(false, 3)]
+    public void A_post_in_a_pocket_stands_in_the_fill_of_its_floors_edge(bool round, double size)
+    {
+        // A pocket 8 across and 6 deep, its floor's edge filled, with a post 1 across and 5 high 0.5 from its wall: the pocket's fill
+        // by Pappus, and the post's own height where it stands above that
+        Part part = Fused(Less(Block, Cylinder(4, -1, 9, 0, 0)), Cylinder(0.5, -1, 4, 3, 0));
+        double fill = Math.PI * (round ? 2 * 4 * size * size * (1 - Math.PI / 4) - size * size * size * (5.0 / 3 - Math.PI / 2) : 4 * size * size - size * size * size / 3);
+        const int n = 2000;
+        double post = 0, cell = 1.0 / n;
+        for (int i = 0; i < n; i++)
+        {
+            for (int j = 0; j < n; j++)
+            {
+                double x = -0.5 + (i + 0.5) * cell, y = -0.5 + (j + 0.5) * cell;
+                post += x * x + y * y > 0.25 ? 0 : (5 - Below(round, size, 4 - Math.Sqrt((3 + x) * (3 + x) + y * y))) * cell * cell;
+            }
+        }
+        Result<Part> made = Blend(round, part, Circle(part, -1, 4), size);
+        Right(6000 - 96 * Math.PI + fill + post, made);
+        Assert.False(made.Value.IsInside(new Point3D(0, 0, 0)));
+        Assert.True(made.Value.IsInside(new Point3D(3, 0, 3.9)));
+    }
+
+    [Fact]
+    public void An_angled_chamfer_names_the_feature_first()
+    {
+        Part part = Fused(Block, Cylinder(0.5, 5, 7, -13, 0));
+        Face top = part.Faces().Where(static f => Math.Abs(f.Center().Z - 5) < 0.01).MaxBy(static f => f.Area)!;
+        Refused(Chamfer(part, Rim(part), 3, Angle.FromDegrees(35), top));
+        Refused(Chamfer(part, Rim(part), 3, 2, top));
+    }
+
+    [Fact]
+    public void A_cancel_is_heeded_while_the_features_are_checked()
+    {
+        // By the operation's own token, at the last progress reported: what is left then is the check of the hole
+        Part part = Less(Block, Cylinder(0.5, -9, 9, -13, 0));
+        var count = new CancelAt(int.MaxValue, null);
+        Assert.True(Run(count, default).IsSuccess);
+        using var source = new CancellationTokenSource();
+        Assert.ThrowsAny<OperationCanceledException>(() => Run(new CancelAt(count.Reports, source), source.Token));
+
+        Result<ShapeWithHistory<Shape>> Run(IProgress<double> progress, CancellationToken token) =>
+            part.Shape.Fillet(Rim(part).Select(static e => new EdgeFillet(e, 1.8)), null, progress, token);
+    }
+
+    private sealed class CancelAt(int report, CancellationTokenSource? source) : IProgress<double>
+    {
+        public int Reports { get; private set; }
+
+        public void Report(double value)
+        {
+            if (++Reports == report)
+            {
+                source?.Cancel();
+            }
+        }
     }
 
     [Fact]

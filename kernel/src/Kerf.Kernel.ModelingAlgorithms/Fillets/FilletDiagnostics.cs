@@ -111,7 +111,8 @@ public static class FilletDiagnostics
     /// hole sunk in it, and there's no answer with the feature in place, or none could be built (decision 86101):
     /// <c>fillet.reaches-feature</c>. The message names the feature by a point of its foot and says under which size it keeps clear of
     /// it, its <see cref="DiagnosticValue.Limit"/>, where the faces are planes or square to one another; the diagnostic's
-    /// shapes are the edges asked, then the feature's faces.
+    /// shapes are the edges asked, then the feature's faces. A fillet over that size still builds where its ball can rest against
+    /// the foot of what stands there (decision 86105): the limit is the size that is clear, not the largest that builds.
     /// </summary>
     public static DiagnosticCode ReachesFeature { get; } = new("fillet.reaches-feature");
 

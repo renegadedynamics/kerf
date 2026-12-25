@@ -1,7 +1,9 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Collections.Immutable;
+using Kerf.Engine.Booleans.Tools;
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Intersection.Tools;
 using Kerf.Engine.Measurement.Distance;
 using Kerf.Engine.Meshing.Tools;
 using Kerf.Engine.Topology;
@@ -12,8 +14,6 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using BooleanVolumes = Kerf.Booleans.BooleanVolumes;
 using EngineCommon = Kerf.Engine.Booleans.Api.Common;
-using EngineCut = Kerf.Engine.Booleans.Api.Cut;
-using EngineFuse = Kerf.Engine.Booleans.Api.Fuse;
 
 namespace Kerf.Fillets;
 
@@ -77,7 +77,56 @@ internal static partial class FilletLimits
 
         public bool Stands => Mixed || Volume > 0;
 
+        // The points it is known by; null where a face has none
+        public List<Spot>? Spots { get; set; }
+
+        // Its faces that lean away from their support at the foot, or run on smoothly from it: a foot round, a chamfer, a low dome.
+        // A ball that comes to rest against one rests on the face, not at the foot, and takes what is below that
+        public HashSet<Shape> Leaning { get; } = new(ShapeHasher.Instance);
+
         public IEnumerable<Shape> FootEdges => Feet.SelectMany(static f => f.Foot.AllEdges()).Select(static e => (Shape)e);
+    }
+
+    // A point on a face, off the feet, and how near counts as on it
+    private readonly record struct Spot(Shape Face, Point3D At, double Tolerance);
+
+    // A result to look the features' points up in. What the blend didn't touch is the same face there, and needs no search
+    private sealed class Made(Shape shape)
+    {
+        private readonly HashSet<Shape> _faces = new(shape.AllFaces().Select(static f => (Shape)f), ShapeHasher.Instance);
+        private Kerf.Engine.Classification.SolidClassifier? _classifier;
+
+        public bool Has(Shape face) => _faces.Contains(face);
+
+        public Containment State(in Spot spot)
+        {
+            if (Has(spot.Face))
+            {
+                return Containment.On;
+            }
+            Cancellation.ThrowIfRequested();
+            _classifier ??= new Kerf.Engine.Classification.SolidClassifier(shape);
+            _classifier.Perform(spot.At, spot.Tolerance);
+            return _classifier.State();
+        }
+
+        // Whether the boundary passes within a distance of the point: it's on it, or a point that far off along an axis is on its other side
+        public bool Beside(in Spot spot, double near)
+        {
+            Containment here = State(spot);
+            if (here == Containment.On)
+            {
+                return true;
+            }
+            foreach (Vector3D way in new Vector3D[] { new(near, 0, 0), new(0, near, 0), new(0, 0, near) })
+            {
+                if (State(spot with { At = spot.At + way }) != here || State(spot with { At = spot.At - way }) != here)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
     }
 
     // The times the features found reached are added to: what's reached on the part without the first ones is found with them
@@ -96,7 +145,7 @@ internal static partial class FilletLimits
     /// built from the part's blend where that is known and it differs, or the algorithm failed; else a failure naming the feature.
     /// </summary>
     // cut: the result is the blend's own region cut from the shape (RoundCut and its like), which goes with whatever is beside the edge:
-    // where the part's blend with the features isn't known, held only to having left their own vertices where they were, or taken them away
+    // where the part's blend with the features isn't known, held only to having left their own faces where they were, or taken a hollow's away
     public static Result<ShapeWithHistory<Shape>> WithFeatures(Shape shape, Result<ShapeWithHistory<Shape>> done, Asked blend, bool cut)
     {
         // Out of work budget, or an edge that nothing was made of: neither is a feature's doing
@@ -113,7 +162,8 @@ internal static partial class FilletLimits
             {
                 return held;
             }
-            return done.IsSuccess && !cut && StoodAndGone(shape, done.Value, blend) is { } gone ? Result<ShapeWithHistory<Shape>>.Failure(gone) : done;
+            return done.IsSuccess && !cut && (StoodAndGone(shape, done.Value, blend) ?? Climbed(shape, done.Value.Shape, blend)) is { } wrong
+                ? Result<ShapeWithHistory<Shape>>.Failure(wrong) : done;
         }
         catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {
@@ -177,8 +227,14 @@ internal static partial class FilletLimits
             return done.IsFailure || Kept(features, done.Value.Shape) || (cut && LeftOrTaken(features, done.Value.Shape)) ? (Result<ShapeWithHistory<Shape>>?)null : Result<ShapeWithHistory<Shape>>.Failure(Reaches(shape, features, blend));
         }
 
-        MarkMixed(plain, features, volume);
-        (Shape Shape, History History)? right = Joined(blended.Shape, history, features, Ways(neighbours, blend), out List<Feature> blocked, out Shape? partly, out List<Diagnostic> kept);
+        MarkMixed(plain, features);
+
+        int way = Ways(neighbours, blend);
+        if (done.IsSuccess && way != 0 && features.All(f => !f.Mixed && f.Stands == way > 0) && MadeOf(shape, done.Value.Shape, blended.Shape, features, SameSurface * blend.Largest))
+        {
+            return null;
+        }
+        (Shape Shape, History History)? right = Joined(blended.Shape, history, features, way, out List<Feature> blocked, out Shape? partly, out List<Diagnostic> kept);
         if (right is { } answer)
         {
             if (done.IsSuccess && Agrees(answer.Shape, done.Value.Shape, features))
@@ -194,10 +250,17 @@ internal static partial class FilletLimits
         }
         else if (cut && done.IsSuccess && LeftOrTaken(features, done.Value.Shape))
         {
-            return null;
+            // What stands is left whole, so with all of it the volume is the part's blend's and theirs
+            if (partly is not { } others || !blocked.All(static f => f.Volume > 0)
+                || Math.Abs(BooleanVolumes.VolumeOf(done.Value.Shape) - BooleanVolumes.VolumeOf(others) - blocked.Sum(static f => f.Volume)) <= Near(volume, blocked))
+            {
+                return null;
+            }
         }
-        else if (done.IsSuccess && partly is { } rest && Kept(features, done.Value.Shape))
+        else if (done.IsSuccess && blend.What == "fillet" && partly is { } rest && Kept(features, done.Value.Shape))
         {
+            // A chamfer has no ball to come to rest: one that ran up a foot's round left most of its own cut undone (decision 86105)
+
             // Material standing beside a convex edge, or a pocket beside a concave one, that the algorithm's ball came to rest against:
             // its blend against it stands, as before (decision 3186), while no more is off the part's blend than the edge's
             // whole round over as much of it as the feature's foot is round: about half as much again as its width for a pin beside
@@ -221,48 +284,181 @@ internal static partial class FilletLimits
         return Result<ShapeWithHistory<Shape>>.Failure([reaches, .. done.IsFailure ? done.Diagnostics : []]);
     }
 
-    // Whether every vertex of the features off their feet is on the result's boundary, or for a hollow outside the result, taken away
+    // Whether the features are on the result's boundary, or for a hollow outside the result, taken away
     private static bool LeftOrTaken(List<Feature> features, Shape made)
     {
-        var classifier = new Kerf.Engine.Classification.SolidClassifier(made);
-        return features.All(f => OffFeet([f]).All(v => State(classifier, v) is var state && (state == Containment.On || (!f.Stands && state == Containment.Out))));
+        var there = new Made(made);
+        return features.All(f => f.Stands ? Whole(f, there)
+            : f.Spots is { Count: > 0 } spots && spots.All(s => there.State(s) is Containment.On or Containment.Out));
     }
 
     /// <summary>
-    /// A failure where a face that stood on a face beside the edges is gone from the result and from the space it was in, though it isn't
-    /// beside an edge blended itself: what the features on inner wires don't cover, as a pin whose foot crosses a cylinder's seam, or a
-    /// step (decision 86102). Material standing on a face is never in what a round takes from under that face. Null where nothing was removed,
-    /// at the cost of a lookup a face.
+    /// A failure where a face that isn't beside an edge blended itself is gone from the result, and not by the blend: what the features
+    /// on inner wires don't cover, as a pin or a hole whose foot crosses a cylinder's seam, or a step (decision 86102). Three ways it can't be
+    /// the blend's doing: the face is inside the result with no concave edge blended in reach, whose fill would bury it; it's outside the
+    /// result with no convex one in reach; or it stood on a face beside the edges, as material standing on a face is never in what a
+    /// round takes from under that face. Null where nothing was removed, at the cost of a lookup a face.
     /// </summary>
-    private static Diagnostic? StoodAndGone(Shape shape, ShapeWithHistory<Shape> made, Asked blend)
+    private static Diagnostic? StoodAndGone(Shape shape, ShapeWithHistory<Shape> result, Asked blend)
     {
-        var left = new HashSet<Shape>(made.Shape.AllFaces().Select(static f => (Shape)f), ShapeHasher.Instance);
-        List<Face> gone = [.. shape.AllFaces().Where(f => !left.Contains(f) && made.History.IsRemoved(f))];
+        var made = new Made(result.Shape);
+        var gone = new HashSet<Shape>(shape.AllFaces().Where(f => !made.Has(f) && result.History.IsRemoved(f)).Select(static f => (Shape)f), ShapeHasher.Instance);
         if (gone.Count == 0)
         {
             return null;
         }
         var neighbours = new Neighbours(shape);
         var beside = new HashSet<Shape>(blend.Reaches.SelectMany(r => neighbours.Faces(r.Edge)).Select(static f => (Shape)f), ShapeHasher.Instance);
-        Kerf.Engine.Classification.SolidClassifier? classifier = null;
-        foreach (Face face in gone.Where(f => !beside.Contains(f)))
+        (Edge Edge, double Reach, int Turn)[]? turns = null;
+        foreach (Face face in shape.AllFaces().Where(f => gone.Contains(f) && !beside.Contains(f)))
         {
-            Edge[] feet = [.. face.AllEdges().Where(e => neighbours.Faces(e).Any(f => beside.Contains(f)) && Turn(neighbours, e) == 1)];
-            if (feet.Length == 0)
+            Cancellation.ThrowIfRequested();
+            if (SpotsOn(face, new HashSet<Shape>(ShapeHasher.Instance)) is not { } spots)
             {
-                continue;
+                return Unchecked(blend);
             }
-            var foot = new HashSet<Shape>(feet.SelectMany(static e => e.AllVertices()).Select(static v => (Shape)v), ShapeHasher.Instance);
-            classifier ??= new Kerf.Engine.Classification.SolidClassifier(made.Shape);
-            if (face.AllVertices().Any(v => !foot.Contains(v) && State(classifier, v) == Containment.Out))
+            foreach (Spot spot in spots)
             {
-                Point3D at = Tool.Pnt(feet[0].AllVertices()[0]);
-                return Diagnostic.Error(FilletDiagnostics.ReachesFeature,
-                    $"{Start(blend)}: the one standing on it at {At(at)} would be left with part or all of its foot gone. A smaller {SizeName(blend)} may keep clear of it.")
-                    .WithShapes([.. blend.Edges.Select(static e => (Shape)e), face]);
+                Containment state = made.State(spot);
+                if (state is not (Containment.In or Containment.Out))
+                {
+                    continue;
+                }
+                turns ??= [.. blend.Reaches.Select(r => (r.Edge, r.Reach, Turn(neighbours, r.Edge)))];
+                bool buried = state == Containment.In;
+                if (!turns.Any(t => t.Turn != (buried ? -1 : 1) && (!double.IsFinite(t.Reach) || Distance(spot.At, t.Edge) <= t.Reach)))
+                {
+                    return Gone(face, spot.At, buried ? "the hollow in it" : "the one on it");
+                }
+                if (!buried && StoodOn(face) is { } foot)
+                {
+                    return Gone(face, foot, "the one standing on it");
+                }
             }
         }
         return null;
+
+        Diagnostic Gone(Face face, in Point3D at, string what) =>
+            Diagnostic.Error(FilletDiagnostics.ReachesFeature,
+                $"{Start(blend)}: {what} at {At(at)} would be left with part or all of its foot gone. A smaller {SizeName(blend)} may keep clear of it.")
+                .WithShapes([.. blend.Edges.Select(static e => (Shape)e), face]);
+
+        // Where the face stood on one beside the edges, if it did: at a concave edge, or as part of something that stands there
+        Point3D? StoodOn(Face face)
+        {
+            foreach (Edge edge in face.AllEdges())
+            {
+                if (neighbours.Faces(edge).Any(f => beside.Contains(f)) && Turn(neighbours, edge) == 1)
+                {
+                    return Tool.Pnt(edge.AllVertices()[0]);
+                }
+            }
+            return Stands(neighbours, beside, face);
+        }
+    }
+
+    // Where what the face is part of stands on faces beside the edges, a point of its foot; null where it isn't something standing on
+    // them. All that can be reached from the face without crossing one of those faces meets them only at concave edges, or at smooth ones it
+    // rises from: a pin with a rounded foot, whether its foot is a hole in the face or crosses its seam. The rest of a part
+    // meets them at convex ones too
+    private static Point3D? Stands(Neighbours neighbours, HashSet<Shape> beside, Face from)
+    {
+        var seen = new HashSet<Shape>(ShapeHasher.Instance) { from };
+        var next = new Queue<Face>([from]);
+        Point3D? foot = null;
+        while (next.TryDequeue(out Face face))
+        {
+            Cancellation.ThrowIfRequested();
+            foreach (Edge edge in face.AllEdges())
+            {
+                foreach (Face other in neighbours.Faces(edge))
+                {
+                    if (!beside.Contains(other))
+                    {
+                        if (seen.Add(other))
+                        {
+                            next.Enqueue(other);
+                        }
+                        continue;
+                    }
+                    int turn = Turn(neighbours, edge);
+                    if (turn == -1 || (turn == 0 && !(SpotsOn(face, new HashSet<Shape>(ShapeHasher.Instance)) is { } spots && spots.Any(s => Above(other, edge, s.At)))))
+                    {
+                        return null;
+                    }
+                    foot ??= Tool.Pnt(edge.AllVertices()[0]);
+                }
+            }
+        }
+        return foot;
+    }
+
+    /// <summary>
+    /// A failure where a chamfer took part of the foot of something standing on a face beside its edges, which is still there: the foot is
+    /// rounded or slopes, and the chamfer ran up it, leaving most of its own cut undone (decision 86105). For what isn't a feature
+    /// that can be taken off, with an edge of its own asked or a foot across a seam; the rest were held to the part's blend.
+    /// </summary>
+    private static Diagnostic? Climbed(Shape shape, Shape result, Asked blend)
+    {
+        if (blend.What != "chamfer")
+        {
+            return null;
+        }
+        var left = new HashSet<Shape>(result.AllEdges().Select(static e => (Shape)e), ShapeHasher.Instance);
+        var asked = new HashSet<Shape>(blend.Reaches.Select(static r => (Shape)r.Edge), ShapeHasher.Instance);
+        var neighbours = new Neighbours(shape);
+        Made? made = null;
+        var beside = new HashSet<Shape>(blend.Reaches.SelectMany(r => neighbours.Faces(r.Edge)).Select(static f => (Shape)f), ShapeHasher.Instance);
+        foreach (Face support in beside.Select(static f => ShapeCasts.Face(f)))
+        {
+            foreach (Edge edge in support.AllEdges().Where(e => !left.Contains(e) && !asked.Contains(e)))
+            {
+                Cancellation.ThrowIfRequested();
+                if (!neighbours.Faces(edge).Any(f => !beside.Contains(f) && LeansOver(f, edge)))
+                {
+                    continue;
+                }
+                made ??= new Made(result);
+                Tool.Range(edge, out double first, out double last);
+                var curve = new EdgeCurveAdaptor(edge);
+                for (int i = 0; i < 16; i++)
+                {
+                    Point3D at = curve.Value(first + (last - first) * (i + 0.5) / 16);
+                    if (made.State(new Spot(edge, at, Math.Max(Tolerance, Tool.Tolerance(edge)))) == Containment.Out)
+                    {
+                        return Diagnostic.Error(FilletDiagnostics.ReachesFeature,
+                            $"{Start(blend)}: the one standing on it at {At(at)} would be left with part or all of its foot gone. A smaller {SizeName(blend)} may keep clear of it.")
+                            .WithShapes([.. blend.Edges.Select(static e => (Shape)e), support]);
+                    }
+                }
+            }
+        }
+        return null;
+
+        bool LeansOver(Face face, Edge foot) => Turn(neighbours, foot) is var turn && turn != -1
+            && (turn == 0 || Openings(neighbours, foot).Any(static c => c > Leans)) && Stands(neighbours, beside, face) is not null;
+    }
+
+    // Whether a point is above the face at the point of the edge nearest it
+    private static bool Above(Face support, Edge edge, Point3D at)
+    {
+        if (Tool.CurveOnSurface(edge, support, out double first, out double last) is not { } onSupport)
+        {
+            return false;
+        }
+        var surface = new FaceSurfaceAdaptor(support);
+        var curve = new EdgeCurveAdaptor(edge);
+        double t = Enumerable.Range(0, 17).Select(i => first + (last - first) * i / 16).MinBy(t => (curve.Value(t) - at).Magnitude);
+        Vector3D up = OutwardAt(support, onSupport, surface, t);
+        return up.Magnitude > 0 && (at - curve.Value(t)).Dot(up) / up.Magnitude > 10 * Tolerance;
+    }
+
+    private static double Distance(in Point3D at, Edge edge)
+    {
+        Vertex vertex = default;
+        new BrepBuilder().MakeVertex(ref vertex, at, Tolerance);
+        var distance = new DistanceShapeShape(vertex, edge);
+        return distance.IsDone ? distance.Value() : 0;
     }
 
     private static string SizeName(Asked blend) => blend.What == "fillet" ? "radius" : "length";
@@ -286,7 +482,7 @@ internal static partial class FilletLimits
         partly = null;
         foreach (Feature feature in others)
         {
-            if (feature.Mixed || !Clear(blended, feature))
+            if (feature.Mixed || !Clear(blended, feature, way == 0))
             {
                 blocked.Add(feature);
             }
@@ -317,49 +513,26 @@ internal static partial class FilletLimits
         return blocked.Count == 0 ? (result, history) : null;
     }
 
-    // Which of the features aren't a solid that added to the part without them, or cut from it, gives the part back: together first, one
-    // Boolean each way, and each alone only where that fails
-    private static void MarkMixed(Shape plain, List<Feature> features, double volume)
+    // Which of the features aren't a solid that added to the part without them, or cut from it, gives the part back. A hollow's walls are all
+    // inside that part, and what stands is all outside it; one with some of each is neither
+    private static void MarkMixed(Shape plain, List<Feature> features)
     {
-        if (!GivesBack(features, volume))
+        var without = new Made(plain);
+        foreach (Feature feature in features)
         {
-            double without = BooleanVolumes.VolumeOf(plain);
-            foreach (Feature feature in features)
-            {
-                feature.Mixed = !GivesBack([feature], without + feature.Volume);
-            }
-        }
-
-        bool GivesBack(List<Feature> some, double whole)
-        {
-            Shape result = plain;
-            foreach (bool stands in new[] { false, true })
-            {
-                Shape[] solids = [.. some.Where(f => f.Volume > 0 == stands).Select(static f => f.Solid)];
-                if (solids.Length > 0)
-                {
-                    if (Boolean(stands ? new EngineFuse() : new EngineCut(), result, solids, out _) is not { } made)
-                    {
-                        return false;
-                    }
-                    result = made;
-                }
-            }
-            if (!(Math.Abs(BooleanVolumes.VolumeOf(result) - whole) <= Near(Math.Max(whole, BooleanVolumes.VolumeOf(plain)), some)))
-            {
-                return false;
-            }
-            var on = new Kerf.Engine.Classification.SolidClassifier(result);
-            return OffFeet(some).All(v => IsOn(on, v));
+            Containment[] states = [.. (feature.Spots ?? []).Select(s => without.State(s)).Where(static s => s != Containment.On)];
+            feature.Mixed = states.Length == 0 || states.Any(s => s != (feature.Volume > 0 ? Containment.Out : Containment.In));
         }
     }
 
-    // Whether the feature's feet are wholly on what the blend left of their faces: each foot's own face, the piece of the support
-    // inside it, is in common with the blended part's faces over its whole area
-    private static bool Clear(Shape blended, Feature feature)
+    // Whether the feature goes on the blended part as it went on the part: its feet's own faces, the pieces of the supports inside them,
+    // wholly on what the blend left of the supports; or, where edges of both kinds are blended (either), no more than taken away by it
+    // under a hollow, which the cut then goes on through, and no more than buried under what stands (decision 86104)
+    private static bool Clear(Shape blended, Feature feature, bool either)
     {
         foreach ((Face support, Wire foot) in feature.Feet)
         {
+            Cancellation.ThrowIfRequested();
             Face cap = Cap(support, foot);
             var faces = new Compound();
             var builder = new BrepBuilder();
@@ -373,9 +546,22 @@ internal static partial class FilletLimits
                     builder.Add(faces, face);
                 }
             }
-            Shape? common = Boolean(new EngineCommon(), faces, [cap], out _);
             double area = Integral.Area(cap);
-            if (common is null || !(Math.Abs(Integral.Area(common.Value) - area) <= 1e-6 * area))
+            if (Boolean(new EngineCommon(), faces, [cap], out _) is not { } common)
+            {
+                return false;
+            }
+            double on = Integral.Area(common);
+            if (Math.Abs(on - area) <= 1e-6 * area)
+            {
+                continue;
+            }
+            if (!either || Boolean(new EngineCommon(), blended, [cap], out _) is not { } within)
+            {
+                return false;
+            }
+            double held = Integral.Area(within);
+            if (!(feature.Stands ? Math.Abs(held - area) <= 1e-6 * area : Math.Abs(held - on) <= 1e-6 * area))
             {
                 return false;
             }
@@ -384,52 +570,145 @@ internal static partial class FilletLimits
     }
 
     // Whether two results are the same as far as the features go: their volume, to well under the least feature's, and every
-    // vertex of the features off their feet on both or neither
+    // point the features are known by on both or neither
     private static bool Agrees(Shape right, Shape made, List<Feature> features)
     {
         double volume = BooleanVolumes.VolumeOf(right);
-        double slack = Math.Max(1e-7 * volume, Math.Min(1e-6 * volume, 1e-2 * features.Min(static f => Math.Abs(f.Volume))));
+        double slack = Math.Max(1e-7 * volume, Math.Min(1e-6 * volume, 1e-3 * features.Min(static f => Math.Abs(f.Volume))));
         if (!(Math.Abs(BooleanVolumes.VolumeOf(made) - volume) <= slack))
         {
             return false;
         }
-        var onRight = new Kerf.Engine.Classification.SolidClassifier(right);
-        var onMade = new Kerf.Engine.Classification.SolidClassifier(made);
-        return OffFeet(features).All(v => IsOn(onRight, v) == IsOn(onMade, v));
+        var onRight = new Made(right);
+        var onMade = new Made(made);
+        return features.All(f => f.Spots is { Count: > 0 } spots && spots.All(s => (onRight.State(s) == Containment.On) == (onMade.State(s) == Containment.On)));
     }
 
-    // Whether every vertex of the features off their feet is still on the result's boundary
-    private static bool Kept(List<Feature> features, Shape made)
-    {
-        var on = new Kerf.Engine.Classification.SolidClassifier(made);
-        return OffFeet(features).All(v => IsOn(on, v));
-    }
+    // Of the blend's size: how near two of its surfaces are that are the same. The patches it fits at corners come out up to 2e-4 of it apart from
+    // one part to the next, far from any feature; a ball at rest on a rim just inside its contact, by d, is d²/2r off
+    private const double SameSurface = 3e-4;
 
-    private static bool IsOn(Kerf.Engine.Classification.SolidClassifier classifier, Vertex vertex) => State(classifier, vertex) == Containment.On;
-
-    private static Containment State(Kerf.Engine.Classification.SolidClassifier classifier, Vertex vertex)
+    // Whether a result is the part's blend with the features cut from it, or added to it, by points alone, as the Boolean takes several times as
+    // long as the blend on a large part, and most results are right: every face the blend made lies on that blend's boundary,
+    // and each feature's own points are on the result where they are inside the blend (a hollow's) or outside it (what
+    // stands), and nowhere else. A ball that came to rest on a hollow's rim made a face that does not
+    private static bool MadeOf(Shape shape, Shape made, Shape blended, List<Feature> features, double near)
     {
-        classifier.Perform(Tool.Pnt(vertex), Math.Max(Tolerance, Tool.Tolerance(vertex)));
-        return classifier.State();
-    }
-
-    private static IEnumerable<Vertex> OffFeet(List<Feature> features)
-    {
-        var seen = new HashSet<Shape>(ShapeHasher.Instance);
+        var there = new Made(made);
+        var plain = new Made(blended);
         foreach (Feature feature in features)
         {
-            foreach ((_, Wire foot) in feature.Feet)
+            if (feature.Spots is not { Count: > 0 } spots)
             {
-                seen.UnionWith(foot.AllVertices().Select(static v => (Shape)v));
+                return false;
+            }
+            foreach (Spot spot in spots)
+            {
+                Containment state = plain.State(spot);
+                if (state != Containment.On && (state == (feature.Stands ? Containment.Out : Containment.In)) != (there.State(spot) == Containment.On))
+                {
+                    return false;
+                }
             }
         }
-        foreach (Vertex vertex in features.SelectMany(static f => f.Faces).SelectMany(static f => f.AllVertices()))
+
+        // The blend's own faces: any other lies in a surface of the shape's, and ends where these do. Not their vertices, which may be
+        // well off where a hollow's mouth only just crosses the blend's border
+        var before = new HashSet<Surface?>(shape.AllFaces().Select(static f => Tool.Surface(f, out _)), ReferenceEqualityComparer.Instance);
+        foreach (Face face in made.AllFaces().Where(f => !before.Contains(Tool.Surface(f, out _))))
         {
-            if (seen.Add(vertex))
+            var corners = new HashSet<Shape>(face.AllVertices().Select(static v => (Shape)v), ShapeHasher.Instance);
+            if (SpotsOn(face, corners) is not { } spots || !spots.All(s => plain.Beside(s, near)))
             {
-                yield return vertex;
+                return false;
             }
         }
+        return true;
+    }
+
+    // Whether the features are still on the result's boundary
+    private static bool Kept(List<Feature> features, Shape made)
+    {
+        var there = new Made(made);
+        return features.All(f => Whole(f, there));
+    }
+
+    // Every point of its faces, but of one a ball can come to rest on only half: how much the ball took is the volume's to say. A feature
+    // with no point to look for isn't known to be there (decision 86104)
+    private static bool Whole(Feature feature, Made made) => feature.Spots is { Count: > 0 } spots
+        && spots.GroupBy(static s => s.Face, ShapeHasher.Instance).All(own => feature.Leaning.Contains(own.Key)
+            ? 2 * own.Count(s => made.State(s) == Containment.On) >= own.Count()
+            : own.All(s => made.State(s) == Containment.On));
+
+    // The points a feature is known by, on each of its faces: some inside it, and its vertices and the middles of its edges off the feet. A
+    // dome or a half-round rib has none but on the foot, so those alone say nothing. Null where a face has no point inside it
+    private static List<Spot>? SpotsOf(Feature feature)
+    {
+        var feet = new HashSet<Shape>(feature.FootEdges, ShapeHasher.Instance);
+        feet.UnionWith(feature.Feet.SelectMany(static f => f.Foot.AllVertices()).Select(static v => (Shape)v));
+        var spots = new List<Spot>();
+        foreach (Shape face in feature.Faces)
+        {
+            if (SpotsOn(ShapeCasts.Face(face), feet) is not { } own)
+            {
+                return null;
+            }
+            spots.AddRange(own);
+        }
+        return spots;
+    }
+
+    // The cosine between a foot's face's outward normal and its support's past which it leans away from the edge
+    private const double Leans = 0.01;
+
+    // Points each way across a face
+    private const int SpotsAcross = 3;
+
+    private static List<Spot>? SpotsOn(Face given, HashSet<Shape> except)
+    {
+        Face face = ShapeCasts.Face(given.Oriented(Orientation.Forward));
+        var spots = new List<Spot>();
+        double tolerance = Math.Max(Tolerance, Tool.Tolerance(face));
+        var surface = new FaceSurfaceAdaptor(face);
+        BrepTools.UVBounds(face, out double u1, out double u2, out double v1, out double v2);
+        var inside = new Kerf.Engine.Topology.Adaptors.FClass2d(face, 1e-9);
+        for (int i = 0; i < SpotsAcross; i++)
+        {
+            for (int j = 0; j < SpotsAcross; j++)
+            {
+                double u = u1 + (u2 - u1) * (i + 0.5) / SpotsAcross, v = v1 + (v2 - v1) * (j + 0.5) / SpotsAcross;
+                if (inside.Perform(new Point2D(u, v)) == Containment.In)
+                {
+                    spots.Add(new Spot(given, surface.Value(u, v), tolerance));
+                }
+            }
+        }
+        if (spots.Count == 0)
+        {
+            Point3D at = default;
+            Point2D uv = default;
+            if (AlgoTools3D.PointInFace(face, ref at, ref uv, new IntersectionContext()) != 0)
+            {
+                return null;
+            }
+            spots.Add(new Spot(given, at, tolerance));
+        }
+        foreach (Edge edge in face.AllEdges())
+        {
+            if (!except.Contains(edge) && !Tool.Degenerated(edge))
+            {
+                Tool.Range(edge, out double first, out double last);
+                spots.Add(new Spot(given, new EdgeCurveAdaptor(edge).Value((first + last) / 2), Math.Max(tolerance, Tool.Tolerance(edge))));
+            }
+        }
+        foreach (Vertex vertex in face.AllVertices())
+        {
+            if (!except.Contains(vertex))
+            {
+                spots.Add(new Spot(given, Tool.Pnt(vertex), Math.Max(tolerance, Tool.Tolerance(vertex))));
+            }
+        }
+        return spots;
     }
 
     // 1 where every edge blended is concave, −1 where every one is convex, else 0
@@ -548,8 +827,18 @@ internal static partial class FilletLimits
                     continue;
                 }
                 Cancellation.ThrowIfRequested();
-                if (Hanging(support, foot) is { } feature && MakeSolid(feature))
+                // One sunk in another's floor, or standing on its top, is part of it
+                if (Hanging(support, foot) is { } feature && !features.Any(f => f.Faces.IsSupersetOf(feature.Faces)) && MakeSolid(feature))
                 {
+                    features.RemoveAll(f => f.Faces.IsSubsetOf(feature.Faces));
+                    feature.Spots = SpotsOf(feature);
+                    foreach ((Face under, Wire own) in feature.Feet)
+                    {
+                        foreach (Edge edge in own.AllEdges().Where(e => Openings(neighbours, e).Any(static c => c > Leans)))
+                        {
+                            feature.Leaning.UnionWith(neighbours.Faces(edge).Where(f => !f.IsSame(under)).Select(static f => (Shape)f));
+                        }
+                    }
                     features.Add(feature);
                 }
             }
@@ -716,7 +1005,10 @@ internal static partial class FilletLimits
         string what = nearest.Stands ? "standing on" : "sunk in";
         string said = $"{start}: the one {what} it at {At(at)} would be left with part or all of its foot gone";
         bool known = limit is { } l && double.IsFinite(l) && l > Tolerance;
-        said += known ? $". A {size} under {limit:G6} keeps clear of it." : $". A smaller {size} may keep clear of it.";
+        // Above it a round can still build, its ball resting against the foot of what stands there (decisions 3186 and 86105)
+        said += !known ? $". A smaller {size} may keep clear of it."
+            : blend.What == "fillet" && nearest.Stands ? $". A {size} under {limit:G6} keeps clear of it; one above that may still build where the round can rest against its foot."
+            : $". A {size} under {limit:G6} keeps clear of it.";
         Diagnostic failure = Diagnostic.Error(FilletDiagnostics.ReachesFeature, said)
             .WithShapes([.. blend.Edges.Select(static e => (Shape)e), .. features.SelectMany(static f => f.Faces)]);
         return known ? failure.WithValue(DiagnosticValue.Limit, limit!.Value) : failure;

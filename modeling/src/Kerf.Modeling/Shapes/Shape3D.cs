@@ -120,6 +120,8 @@ public static partial class Shape3DExtensions
                         // asked, with that side (OPS-A re-review, Rn2)
                         double longest = byDistances.Max(spec => spec.SecondDistance ?? spec.Distance);
                         throw Failures.Expected(ModelingDiagnostics.ChamferFailed,
+                            // A feature in its way first, as for any other chamfer: neither way of asking gets past it
+                            chamfered.Diagnostics.Concat(again.Diagnostics).FirstOrDefault(d => d.Code == FilletDiagnostics.ReachesFeature)?.Message ??
                             $"The chamfer with a length of {Formatting.Number(length)} at {Formatting.Number(angle!.Value.Degrees)}° couldn't be built: "
                             + $"OCCT's chamfer by an angle failed, and the same chamfer by its two distances, its other side "
                             + $"{(byDistances.Count > 1 ? "up to " : "")}{Formatting.Number(Math.Round(longest, 6))} long, failed too"
@@ -262,7 +264,8 @@ public static partial class Shape3DExtensions
         /// The largest fillet radius the edgeItems take without cutting through a wall beside them or running past the end of a face beside
         /// them (which build, with a warning): for straight edgeItems between planes and circles between planes, cylinders and cones, what the geometry gives, if that can be
         /// built, or else that less what the shape's tolerance there needs, if that can; otherwise found by a binary search to within
-        /// <paramref name="tolerance"/>, which doesn't try what the geometry says can't fit.
+        /// <paramref name="tolerance"/>, which doesn't try what the geometry says can't fit. It can be more than the size that keeps clear
+        /// of a boss beside the edges, where the round can rest against the boss's foot.
         /// </summary>
         /// <returns>
         /// The radius, or a failure: <see cref="ModelingDiagnostics.FilletFailed"/> where no radius that builds was found within
