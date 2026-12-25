@@ -998,10 +998,11 @@ public static class ModelingDiagnostics
     /// <summary>
     /// A <see cref="Patch"/>'s plate surface folds over itself: inside the loop its normal points both ways across the
     /// loop's mean plane. Values <c>angle</c> (degrees, the normal's largest turn from the mean plane's) and the point's
-    /// <c>x</c>, <c>y</c>, <c>z</c>; the loop's edges are its shapes. Or its Coons patch is shown to fold or to pass through
-    /// itself (where: <c>x</c>, <c>y</c>, <c>z</c>), and no other surface was made. As a warning, of a patch that was made:
-    /// its Coons patch turns back over itself without touching (<c>angle</c>, its normal's turn in degrees, and
-    /// <c>distance</c>, how far over itself it lies, mm), or couldn't be shown not to fold: <c>modeling.patch-folds</c>.
+    /// <c>x</c>, <c>y</c>, <c>z</c>; the loop's edges are its shapes. Or its Coons patch or variational fill is shown to fold
+    /// or to pass through itself (where: <c>x</c>, <c>y</c>, <c>z</c>), and no other surface was made. As a warning, of a
+    /// patch that was made: its Coons patch turns back over itself without touching (<c>angle</c>, its normal's turn in
+    /// degrees, and <c>distance</c>, how far over itself it lies, mm), or couldn't be shown not to fold; or its fill comes
+    /// within its tolerance of itself (<c>distance</c>, mm, at most): <c>modeling.patch-folds</c>.
     /// </summary>
     public static DiagnosticCode PatchFolds { get; } = new("modeling.patch-folds");
 

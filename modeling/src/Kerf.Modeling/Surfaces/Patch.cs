@@ -12,9 +12,11 @@ namespace Kerf.Modeling;
 /// </summary>
 /// <remarks>
 /// A loop that doesn't close, isn't one loop, crosses itself, or encloses no area is refused before anything is built.
-/// A Coons patch that folds or passes through itself is refused
-/// (<see cref="ModelingDiagnostics.PatchFolds"/>), and one that turns back over itself without touching, as past a corner
-/// that turns in, is made with that as its warning.
+/// A Coons patch or a variational fill that folds or passes through itself is refused
+/// (<see cref="ModelingDiagnostics.PatchFolds"/>). A Coons patch that turns back over itself without touching, as past a
+/// corner that turns in, and a fill that comes within its tolerance of itself, are made with that as their warning. A
+/// fill's crossing is looked for on a grid of 96 by 96 cells over its surface, so one smaller than a cell can be missed;
+/// where the check can't decide, a Coons patch says so as a warning, and a fill is made without a word.
 /// A surface further from its boundary than the tolerance, or less tangent to a face than the angular tolerance, fails;
 /// one further off than the boundary edges' own tolerance, within the patch's, is the warning
 /// <see cref="ModelingDiagnostics.PatchToleranceRaised"/>: a tolerance grown without a word is carried into every later

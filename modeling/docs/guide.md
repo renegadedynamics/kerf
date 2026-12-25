@@ -860,7 +860,11 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
   `modeling.patch-folds`, with where. So does a Coons patch that folds or passes through itself (a wall wound more than
   once round, its ends through each other), where no plate can be made of its loop instead. A Coons patch that turns back
   over itself without touching, as past a corner that turns in, is made, with `modeling.patch-folds` as a warning saying
-  where and how far over itself it lies: look at it, and patch the loop in parts from that corner.
+  where and how far over itself it lies: look at it, and patch the loop in parts from that corner. A variational fill is
+  refused the same way where it folds or passes through itself within its loop; what its surface does past the loop
+  doesn't matter. One that comes within its tolerance of itself without touching is made, with the warning. The crossing is
+  looked for on a grid of 96 by 96 cells over the fill, so one smaller than a cell can be missed, and a fill the check
+  can't decide on is made without a word.
 - **When the fill is refused for its accuracy,** the message ends with the settings its finest grids would have met (`Tolerance`, `AngularTolerance`,
   `CurvatureTolerance`): give those, if they will do, or patch the loop in parts.
 - **Loops on a sphere or another quadric.** Where every edge is asked tangent to faces lying on one sphere, cylinder,
