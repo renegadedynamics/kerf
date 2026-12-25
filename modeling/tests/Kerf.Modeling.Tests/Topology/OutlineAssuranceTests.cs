@@ -67,21 +67,28 @@ public class OutlineAssuranceTests(ITestOutputHelper output)
     [Fact]
     public void Curves_that_cross_are_exact_only_as_far_as_their_crossings_are()
     {
-        // Overrunning lines, a line across a circle, two circles, a grid: the crossings are the general fuse's
-        foreach (var (name, curves) in new (string, IShape[])[]
+        // Overrunning lines, a line across a circle, two circles, a grid: the crossings are the general fuse's. Where they are
+        // to rounding the faces are Exact; where not, Unverified as made and Proved by Verify. Which is said of each
+        var wrong = new List<string>();
+        foreach (var (name, expected, curves) in new (string, AssuranceClass, IShape[])[]
                  {
-                     ("overrun", [L(-1, 0, 11, 0), L(10, -1, 10, 6), L(11, 5, -1, 5), L(0, 6, 0, -1)]),
-                     ("slanted", [L(-1, -0.3, 11, 1.1), L(10, -1, 9, 7), L(11, 5.5, -1, 4.9), L(0.3, 6, -0.4, -1)]),
-                     ("divided", [.. Box(10, 5), L(3, 0, 4, 5)]),
-                     ("circle and line", [new CenterArc(P(0, 0), 5, Angle.Zero, Angle.FromDegrees(360)), L(-7, 1, 7, 2)]),
-                     ("two circles", [new CenterArc(P(0, 0), 5, Angle.Zero, Angle.FromDegrees(360)), new CenterArc(P(4, 1), 5, Angle.Zero, Angle.FromDegrees(360))]),
+                     ("overrun", AssuranceClass.Exact, [L(-1, 0, 11, 0), L(10, -1, 10, 6), L(11, 5, -1, 5), L(0, 6, 0, -1)]),
+                     ("slanted", AssuranceClass.Exact, [L(-1, -0.3, 11, 1.1), L(10, -1, 9, 7), L(11, 5.5, -1, 4.9), L(0.3, 6, -0.4, -1)]),
+                     ("divided", AssuranceClass.Exact, [.. Box(10, 5), L(3, 0, 4, 5)]),
+                     ("circle and line", AssuranceClass.Unverified, [new CenterArc(P(0, 0), 5, Angle.Zero, Angle.FromDegrees(360)), L(-7, 1, 7, 2)]),
+                     ("two circles", AssuranceClass.Exact, [new CenterArc(P(0, 0), 5, Angle.Zero, Angle.FromDegrees(360)), new CenterArc(P(4, 1), 5, Angle.Zero, Angle.FromDegrees(360))]),
                  })
         {
             var made = FindRegions(curves).Value;
             var (asMade, verified, _) = Classes(name, made);
-            Assert.True(asMade is AssuranceClass.Exact or AssuranceClass.Unverified);
-            Assert.True(verified <= AssuranceClass.Proved, name);
+            if ((asMade, verified) != (expected, expected == AssuranceClass.Exact ? AssuranceClass.Exact : AssuranceClass.Proved))
+                wrong.Add($"{name}: {asMade}, {verified}");
+            // What it says is so: every corner is on two of the curves given, to rounding where it says Exact
+            double off = made.Vertices().Max(v => curves.Select(c => c.AsShape().Edges()[0].DistanceTo(v.Point)).Order().ElementAt(1));
+            output.WriteLine($"{name}: corners within {off:G3} of two curves");
+            Assert.InRange(off, 0, expected == AssuranceClass.Exact ? 1e-12 : 1e-7);
         }
+        Assert.Empty(wrong);
     }
 
     [Fact]
@@ -167,6 +174,112 @@ public class OutlineAssuranceTests(ITestOutputHelper output)
             else
                 output.WriteLine($"{name}: {made.Error}");
         }
+    }
+
+    // Review 1 of lane ASR: a curve near an edge that the fuse took as the edge was gone, and the rest said to be Exact, where it was
+    // of another kind than the edge, or a circle of another radius
+    [Theory]
+    [InlineData(1e-10)]
+    [InlineData(1e-7)]
+    [InlineData(4e-7)]
+    [InlineData(9e-7)]
+    public void A_curve_of_any_kind_lost_beside_an_edge_is_not_exact(double off)
+    {
+        var rim = new CenterArc(P(0, 0), 5, Angle.Zero, Angle.FromDegrees(360));
+        foreach (var (name, curves) in new (string, Func<IShape[]>)[]
+                 {
+                     ("arc bulging from a side", () => [.. Box(10, 5), new ThreePointArc(P(3, 0), P(4, off), P(5, 0))]),
+                     ("arc through a side", () => [.. Box(10, 5), new ThreePointArc(P(3, -off / 10), P(4, off * 0.9), P(5, -off / 10))]),
+                     ("arc along a whole side", () => [.. Box(10, 5), new ThreePointArc(P(0, 0), P(5, off), P(10, 0))]),
+                     ("two sides of a sliver", () => [.. Box(10, 5), L(3, 0, 4, off), L(4, off, 5, 0)]),
+                     ("arc on a circle's rim", () => [rim, new ThreePointArc(P(5 * Math.Cos(0.1), 5 * Math.Sin(0.1)), P(5 + off, 0), P(5 * Math.Cos(0.1), -5 * Math.Sin(0.1)))]),
+                     ("spline bulging from a side", () => [.. Box(10, 5), new Bezier(P(3, 0), P(4, 2 * off), P(5, 0))]),
+                     ("circle touching, cut close by", () => [.. Box(10, 5), new CenterArc(P(5, 2), 2, Angle.Zero, Angle.FromDegrees(360)), L(5 + 2 * Math.Sqrt(off), -1, 5 + 2 * Math.Sqrt(off), 6)]),
+                 })
+        {
+            Result<Sketch> made;
+            try
+            {
+                made = FindRegions(curves());
+            }
+            catch (ModelingException e)
+            {
+                output.WriteLine($"{name}, {off:G2}: the curves can't be made: {e.Message}");
+                continue;
+            }
+            if (made.IsSuccess)
+                IsNotExact($"{name}, {off:G2}", made.Value);
+            else
+                output.WriteLine($"{name}, {off:G2}: {made.Error}");
+        }
+    }
+
+    // Arcs of radius 1e7 to 1e9, whose points are worked out only to about 1e-8: how near the side they run can't be told
+    [Fact]
+    public void An_arc_too_wide_to_be_measured_is_not_exact()
+    {
+        var random = new Random(20);
+        int made = 0;
+        for (int i = 0; i < 100; i++)
+        {
+            double half = 1.5 + 2.5 * random.NextDouble(), off = 5e-9 * Math.Pow(20, random.NextDouble());
+            ThreePointArc arc;
+            try
+            {
+                arc = new(P(5 - half, 0), P(5, off), P(5 + half, 0));
+            }
+            catch (ModelingException)
+            {
+                continue;   // too flat to be one
+            }
+            made++;
+            IsNotExact($"{i}: half as wide as {half:G4}, {off:G2} high", FindRegions([.. Box(10, 5), arc]).Value);
+        }
+        output.WriteLine($"{made} arcs made");
+        Assert.True(made > 20);
+    }
+
+    [Fact]
+    public void Curves_that_touch_or_cross_an_edge_at_a_shallow_angle_are_not_taken_for_lost()
+    {
+        var wrong = new List<string>();
+        IShape Round(double x, double y, double r) => new CenterArc(P(x, y), r, Angle.Zero, Angle.FromDegrees(360));
+        foreach (var (name, curves) in new (string, IShape[])[]
+                 {
+                     ("circle touching a side", [.. Box(10, 5), Round(5, 2, 2)]),
+                     ("circle touching, cut well clear", [.. Box(10, 5), Round(5, 2, 2), L(6, -1, 6, 6)]),
+                     ("circles touching", [Round(0, 0, 5), Round(2, 0, 3)]),
+                     ("shallow line", [.. Box(10, 5), L(0, 1e-3, 10, 2e-3)]),
+                     ("tails", [.. Box(10, 5), L(3, 0, 3, 1), new ThreePointArc(P(10, 2), P(11, 2.5), P(10.5, 3))]),
+                 })
+        {
+            var (asMade, _, why) = Classes(name, FindRegions(curves).Value);
+            // The fuse gives the place where the two circles touch a tolerance of 4e-5, which is said instead, as before
+            if (why.Contains("runs beside", StringComparison.Ordinal) || (asMade != AssuranceClass.Exact && name != "circles touching"))
+                wrong.Add($"{name}: {asMade}, {why}");
+        }
+        Assert.Empty(wrong);
+    }
+
+    // Review 1 of lane ASR: the rounding allowed was taken up to four times over, so a side open by 3.9e-9, and a corner by 2e-9, read
+    // Exact far from the origin, and beside a wide arc
+    [Theory]
+    [InlineData(1.1e-9)]
+    [InlineData(2e-9)]
+    [InlineData(3.9e-9)]
+    public void No_gap_past_a_billionth_is_exact_however_far_out_or_wide(double gap)
+    {
+        foreach (double x in new[] { 0, 1e3, 65536, 1e5 })
+        {
+            foreach (var (step, made) in Both([L(x, 0, x + 4, 0), L(x + 4 + gap, 0, x + 10, 0), L(x + 10, 0, x + 10, 5), L(x + 10, 5, x, 5), L(x, 5, x, 0)]))
+                IsNotExact($"side at {x:G3}, {step}", made.Value);
+            foreach (var (step, made) in Both([L(x, 0, x + 10, 0), L(x + 10, gap, x + 10, 5), L(x + 10, 5, x, 5), L(x, 5, x, 0)]))
+                IsNotExact($"corner at {x:G3}, {step}", made.Value);
+        }
+        // An arc of radius 1e5 from corner to corner of an outline 1,000 across, and the gap at its end
+        double sagitta = 1e5 - Math.Sqrt(1e10 - 250000);
+        foreach (var (step, made) in Both([new ThreePointArc(P(0, 0), P(500, -sagitta), P(1000, 0)), L(1000, gap, 500, 600), L(500, 600, 0, 0)]))
+            IsNotExact($"wide arc, {step}", made.Value);
     }
 
     [Fact]

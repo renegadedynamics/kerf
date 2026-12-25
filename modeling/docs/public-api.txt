@@ -629,6 +629,7 @@ public sealed record Kerf.Modeling.IntersectingChildren : IEquatable<Intersectin
   public ImmutableArray<Diagnostic> Warnings { get; init; }
   public bool Intersect { get; init; }
   public double Volume { get; init; }
+  public static (bool Intersect, (ModelShape? A, ModelShape? B) Shapes, double Volume) op_Implicit(IntersectingChildren found)
 public class Kerf.Modeling.IntersectingLine : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public IntersectingLine(Point3D start, Vector3D direction, Shape other)
   public static Result<IntersectingLine> Make(Point3D start, Vector3D direction, Shape other)

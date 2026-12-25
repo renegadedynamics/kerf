@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using System.Globalization;
 
 namespace Kerf.Modeling;
@@ -12,7 +11,8 @@ namespace Kerf.Modeling;
 /// <b>Exact</b> needs all of these, each to rounding (<see cref="Allowed"/>), not to a tolerance: every face is on a plane;
 /// every edge is a line or a circle in it, and lies all along lines or circles given; the ends of every edge are its
 /// vertices' points, and every vertex joins edges; every edge's curve on its face is the same line or circle; no
-/// tolerance, of the faces or of the curves used, is above the default; and no curve given all but lies along an edge.
+/// tolerance, of the faces or of the curves used, is above the default; and no piece of a curve given all but lies along an
+/// edge. What the curves given leave open, in a side or at a corner, is within that rounding in all.
 /// </para>
 /// <para>
 /// Failing that, where every edge still is a piece of a curve given, the faces are Unverified as made and
@@ -22,9 +22,13 @@ namespace Kerf.Modeling;
 /// </remarks>
 internal static class OutlineAssurance
 {
-    // Curves this near each other run together in the general fuse (each edge's tolerance and a margin): one of them is the
-    // edge, the other was close to it
-    private const double Alongside = 5e-7;
+    // Curves this near each other run together in the general fuse: one of them is the edge, the other was close to it and is
+    // gone. Measured (decision 84501): curves of the default tolerance up to 1.32e-6 apart were taken as one, and further only
+    // where another stretch of the same curve lay within 1e-6 of the edge, which is found here. More where tolerances are looser
+    private const double Alongside = 2e-6;
+
+    // An arc whose centre or radius is past this isn't Exact: working out a point of it rounds by as much as a gap may be
+    private const double Widest = 1e6;
 
     // A line or circle, in place, and the part of it an edge uses
     private sealed record Carrier(Edge Edge, Curve3D Curve, Interval Range, Point3D Start, Point3D End, double Reach)
@@ -43,8 +47,9 @@ internal static class OutlineAssurance
     }
 
     /// <summary>
-    /// What counts as rounding at coordinates up to <paramref name="reach"/>: 50 ε of them, and never more than a hundredth of
-    /// the default tolerance, so far from the origin a gap isn't taken for rounding.
+    /// What counts as rounding at coordinates up to <paramref name="reach"/>, a wide arc's centre and radius among them: 50 ε of
+    /// them, and never more than a hundredth of the default tolerance (1e-9), so far from the origin a gap isn't taken for
+    /// rounding. It is the most a gap may be in all, not a share of it.
     /// </summary>
     private static double Allowed(double reach) => Math.Min(ToleranceRule.NumericFactor * Math.Max(reach, 1), Tolerances.Linear / 100);
 
@@ -76,6 +81,8 @@ internal static class OutlineAssurance
             foreach (var vertex in face.SubShapes<Vertex>())
                 extent = Math.Max(extent, Largest(vertex.Point));
         bool kept = true;
+        var corners = new List<Point3D>();
+        var sides = new List<Carrier>();
         foreach (var face in faces)
         {
             if (!face.TryGetSurface(out var surface) || surface is not PlaneSurface flat)
@@ -87,7 +94,8 @@ internal static class OutlineAssurance
             if (Above(face.Tolerance, Allowed(extent)))
                 Not($"a face's tolerance is {Number(face.Tolerance)}, above the default");
             var plane = flat.Plane;
-            var joins = new Dictionary<Shape, int>(ShapeComparer.Same);
+            // The ends that meet at each vertex: where, and how far short of there the curve given may stop
+            var joins = new Dictionary<Shape, List<(Point3D At, double Short, double Allowed)>>(ShapeComparer.Same);
             foreach (var edge in face.SubShapes<Edge>())
             {
                 Cancellation.ThrowIfRequested();
@@ -98,6 +106,7 @@ internal static class OutlineAssurance
                     continue;
                 }
                 double allowed = Allowed(Math.Max(extent, own.Reach));
+                var (shortStart, shortEnd) = (0.0, 0.0);
                 if (own.Line is null && own.Circle is null)
                 {
                     Not($"an edge is a {own.Curve.Kind}, not a line or an arc");
@@ -105,17 +114,20 @@ internal static class OutlineAssurance
                 }
                 else
                 {
-                    var under = curves.Where(c => Along(own, c, allowed)).ToList();
-                    if (!Covered(own, under, allowed))
+                    sides.Add(own);
+                    if (own.Reach > Widest)
+                        Not($"an edge is an arc of radius {Number(own.Circle!.Circle.Radius)}, too wide or far off for its points to be told to rounding");
+                    var under = curves.Select(c => (Curve: c, Off: Aside(own, c))).Where(c => c.Off <= allowed).ToList();
+                    if (Covered(own, under, allowed) is { } covered)
+                        (shortStart, shortEnd) = covered;
+                    else
                     {
                         Not("an edge doesn't lie on the curves given all along it");
                         kept = false;
                     }
-                    foreach (var c in under)
+                    foreach (var (c, _) in under)
                         if (ToleranceOf(c.Edge) is var tolerance && Above(tolerance, allowed))
                             Not($"a curve given has a tolerance {Number(tolerance - Tolerances.Linear)} above the default");
-                    if (curves.Any(c => !Along(own, c, allowed) && Beside(own, c)))
-                        Not("a curve given runs beside an edge without lying on it");
                     if (OffPlane(own, plane) is var off && off > allowed)
                         Not($"an edge is {Number(off)} off its face's plane");
                     if (!SameOnFace(edge, own, face, flat, allowed))
@@ -129,18 +141,32 @@ internal static class OutlineAssurance
                     Not("an edge has no vertices");
                     continue;
                 }
-                foreach (var end in new[] { own.Start, own.End })
+                foreach (var (end, stops) in new[] { (own.Start, shortStart), (own.End, shortEnd) })
                 {
                     var vertex = vertices.MinBy(v => v.Point.DistanceTo(end));
                     double gap = vertex.Point.DistanceTo(end);
                     if (gap > allowed)
                         Not($"an edge ends {Number(gap)} from its vertex, so the edges there only nearly meet");
-                    joins[vertex] = joins.GetValueOrDefault(vertex) + 1;
+                    corners.Add(vertex.Point);
+                    if (!joins.TryGetValue(vertex, out var ends))
+                        joins[vertex] = ends = [];
+                    ends.Add((end, stops, allowed));
                 }
             }
-            if (joins.Values.Any(n => n < 2))
-                Not("an outline doesn't close at a vertex");
+            foreach (var ends in joins.Values)
+            {
+                if (ends.Count < 2)
+                    Not("an outline doesn't close at a vertex");
+                // The gap between the curves given is the edges' and what they stop short of the edges' ends, together
+                for (int i = 0; i < ends.Count; i++)
+                    for (int j = i + 1; j < ends.Count; j++)
+                        if (ends[i].At.DistanceTo(ends[j].At) + ends[i].Short + ends[j].Short is var open && open > Math.Max(ends[i].Allowed, ends[j].Allowed))
+                            Not($"the curves given leave a gap of up to {Number(open)} at a corner, so they only nearly meet");
+            }
         }
+        // Last, as it takes longest, and only what is Exact so far needs it
+        if (why is null && LostBeside(sides, curves, corners, extent))
+            Not("a curve given runs beside an edge without lying on it, or may");
         return (why is null && faces.Count > 0, kept && faces.Count > 0, why ?? "");
     }
 
@@ -169,80 +195,300 @@ internal static class OutlineAssurance
         return ReferenceEquals(a, b) && TopoUtil.IsSamePlacement(pa, pb) && ra.Minimum >= rb.Minimum - hair && ra.Maximum <= rb.Maximum + hair;
     }
 
-    // Whether a curve given lies on the edge's own line or circle, all of it
-    private static bool Along(Carrier own, Carrier given, double allowed)
-    {
-        if (own.Line is { } line && given.Line is not null)
-            return Off(line, given.Start) <= allowed && Off(line, given.End) <= allowed;
-        if (own.Circle is { } a && given.Circle is { } b)
-            return Apart(a.Circle, b.Circle) <= allowed;
-        return false;
-    }
+    // How far a curve given strays from the edge's own line or circle, over all of it; infinite for another kind
+    private static double Aside(Carrier own, Carrier given) =>
+        own.Line is { } line && given.Line is not null ? Math.Max(Off(line, given.Start), Off(line, given.End))
+        : own.Circle is { } a && given.Circle is { } b ? Apart(a.Circle, b.Circle)
+        : double.PositiveInfinity;
 
     private static double Off(LineCurve3D line, Point3D p) => (p - line.Axis.Origin).Cross(line.Axis.Direction.ToVector()).Magnitude;
 
     private static double Apart(Circle3D a, Circle3D b) =>
         a.Frame.Origin.DistanceTo(b.Frame.Origin) + Math.Abs(a.Radius - b.Radius) + a.Radius * Turn(a.Frame.ZDirection, b.Frame.ZDirection);
 
-    // Whether a curve given all but lies along the edge: within what the fuse takes as one, over more than a touch
-    private static bool Beside(Carrier own, Carrier given)
-    {
-        if (own.Circle is { } a && given.Circle is { } b)
-            return Apart(a.Circle, b.Circle) <= Alongside;
-        if (own.Line is not { } line || given.Line is null)
-            return false;
-        double from = Along(line, given.Start), to = Along(line, given.End);
-        if (Math.Abs(to - from) <= Alongside)
-            return false;
-        double low = Math.Max(own.Range.Minimum, Math.Min(from, to)), high = Math.Min(own.Range.Maximum, Math.Max(from, to));
-        if (high - low <= 10 * Alongside)
-            return false;
-        Point3D At(double t) => given.Start + (given.End - given.Start) * ((t - from) / (to - from));
-        return Off(line, At(low)) <= Alongside && Off(line, At(high)) <= Alongside;
-    }
-
     private static double Along(LineCurve3D line, Point3D p) => (p - line.Axis.Origin).Dot(line.Axis.Direction.ToVector());
 
-    // Whether the parts of the edge's line or circle the given curves run over leave no gap in it
-    private static bool Covered(Carrier own, List<Carrier> under, double allowed)
+    /// <summary>
+    /// Whether the parts of the edge's line or circle the given curves run over leave no more open in it than
+    /// <paramref name="allowed"/>, a gap between two of them and what each strays counted together: how far short of the
+    /// edge's start and end they stop (what they stray there counted too), or null where more is open.
+    /// </summary>
+    private static (double Start, double End)? Covered(Carrier own, List<(Carrier Curve, double Off)> under, double allowed)
     {
-        var spans = new List<(double From, double To)>();
-        double hair;
+        // As lengths along the edge
+        var spans = new List<(double From, double To, double Off)>();
+        double scale = 1;
         if (own.Line is { } line)
         {
-            hair = 4 * allowed;
-            foreach (var c in under)
+            foreach (var (c, off) in under)
             {
                 double a = Along(line, c.Start), b = Along(line, c.End);
-                spans.Add((Math.Min(a, b), Math.Max(a, b)));
+                spans.Add((Math.Min(a, b), Math.Max(a, b), off));
             }
         }
         else
         {
             var circle = own.Circle!.Circle;
             if (circle.Radius <= 4 * allowed)
-                return false;
-            hair = 4 * allowed / circle.Radius;
+                return null;
+            scale = circle.Radius;
             var (centre, x, y) = (circle.Frame.Origin, circle.Frame.XDirection.ToVector(), circle.Frame.YDirection.ToVector());
-            foreach (var c in under)
+            foreach (var (c, off) in under)
             {
                 var d = c.Start - centre;
                 double start = Math.Atan2(d.Dot(y), d.Dot(x)), sweep = c.Range.Maximum - c.Range.Minimum;
                 if (c.Circle!.Circle.Frame.ZDirection.ToVector().Dot(circle.Frame.ZDirection.ToVector()) < 0)
                     start -= sweep;
-                // Every turn of it that reaches the edge's range
-                for (double k = Math.Floor((own.Range.Minimum - start - sweep) / Math.Tau); start + k * Math.Tau <= own.Range.Maximum; k++)
-                    spans.Add((start + k * Math.Tau, start + k * Math.Tau + sweep));
+                // Every turn of it that reaches the edge's range, and one either side, which may stop just short of it
+                for (double k = Math.Floor((own.Range.Minimum - start - sweep) / Math.Tau); start + k * Math.Tau <= own.Range.Maximum + allowed / scale; k++)
+                    spans.Add(((start + k * Math.Tau) * scale, (start + k * Math.Tau + sweep) * scale, off));
             }
         }
-        double reached = own.Range.Minimum;
-        foreach (var (from, to) in spans.OrderBy(s => s.From))
+        double first = own.Range.Minimum * scale, last = own.Range.Maximum * scale;
+        // From piece to piece, each time to the one that leaves least open and of those reaches furthest
+        double reached = first, strayed = 0, shortStart = -1;
+        while (true)
         {
-            if (from > reached + hair)
+            (double From, double To, double Off)? next = null;
+            foreach (var span in spans)
+                if (span.To > reached && Math.Max(0, span.From - reached) + span.Off + strayed <= allowed && (next is not { } best || span.To > best.To))
+                    next = span;
+            if (next is not { } taken)
                 break;
-            reached = Math.Max(reached, to);
+            if (shortStart < 0)
+                shortStart = Math.Max(0, taken.From - first) + taken.Off;
+            (reached, strayed) = (taken.To, taken.Off);
+            if (reached >= last)
+                break;
         }
-        return reached >= own.Range.Maximum - hair;
+        double shortEnd = Math.Max(0, last - reached) + strayed;
+        return shortStart < 0 || shortEnd > allowed ? null : (shortStart, shortEnd);
+    }
+
+    // ---- curves given that run beside an edge ----
+
+    /// <summary>
+    /// Whether some piece of a curve given may have been taken as lying on an edge it is only near, and so be gone: a piece
+    /// between two places where the fuse cuts curves (its ends, where it meets the edge or another curve given, the edge's
+    /// ends and the corners), all of it within reach of the edge, and off it by more than rounding.
+    /// </summary>
+    private static bool LostBeside(List<Carrier> sides, List<Carrier> given, List<Point3D> corners, double extent)
+    {
+        var others = given.Select(c => (Curve: c, Box: Box.Of(c), Tolerance: ToleranceOf(c.Edge))).ToList();
+        foreach (var own in sides)
+        {
+            Cancellation.ThrowIfRequested();
+            var box = Box.Of(own);
+            double loose = ToleranceOf(own.Edge);
+            foreach (var (c, around, tolerance) in others)
+            {
+                double reach = Alongside * Math.Max(1, (loose + tolerance) / (2 * Tolerances.Linear));
+                if (!box.Meets(around, reach))
+                    continue;
+                double allowed = Allowed(Math.Max(extent, Math.Max(own.Reach, c.Reach)));
+                if (Aside(own, c) <= allowed)
+                    continue;
+                if (c.Line is null && c.Circle is null)
+                {
+                    // A free-form curve that left no edge (one that had would be no line or arc): where it comes near one,
+                    // nothing here says which pieces of it were taken as the edge
+                    if (Kerf.Measurement.MeasureOperations.Distance(own.Edge, c.Edge).TryGetValue(out var apart) && apart.Value > reach)
+                        continue;
+                    return true;
+                }
+                if (Beside(own, c, others.Where(o => !ReferenceEquals(o.Curve, c) && o.Box.Meets(box, reach) && o.Box.Meets(around, reach)).Select(o => o.Curve), corners, reach, allowed))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    // As above, of one curve given, a line or a circle
+    private static bool Beside(Carrier own, Carrier c, IEnumerable<Carrier> others, List<Point3D> corners, double reach, double allowed)
+    {
+        // Where the curve is cut, as parameters of it
+        var cuts = new List<double> { c.Range.Minimum, c.Range.Maximum };
+        void Cut(Point3D p)
+        {
+            if (ParameterNear(c, p) is { } t && c.Curve.Evaluate(t).DistanceTo(p) <= 2 * reach)
+                cuts.Add(t);
+        }
+        foreach (var p in Meetings(c, own, allowed))
+            Cut(p);
+        Cut(own.Start);
+        Cut(own.End);
+        foreach (var corner in corners)
+            Cut(corner);
+        foreach (var other in others)
+        {
+            if (other.Line is null && other.Circle is null)
+                return true;   // where it cuts isn't known, and it comes near both
+            foreach (var p in Meetings(c, other, allowed))
+                Cut(p);
+            Cut(other.Start);
+            Cut(other.End);
+        }
+        cuts.Sort();
+        double speed = c.Circle?.Circle.Radius ?? 1;
+        for (int i = 0; i + 1 < cuts.Count; i++)
+        {
+            double from = cuts[i], to = cuts[i + 1];
+            // Shorter than the tolerance, it is a corner, which is measured as one
+            if ((to - from) * speed <= Tolerances.Linear)
+                continue;
+            // All of it within reach of the edge, which it may be past an end of
+            if (NearestOf(own, c.Curve.Evaluate((from + to) / 2)) > reach)
+                continue;
+            double most = Furthest(own, c, from, to);
+            if (most <= reach && (most > allowed || c.Reach > Widest))
+                return true;
+        }
+        return false;
+    }
+
+    // The furthest a piece of a line or circle goes from the edge's whole line or circle: at its ends, or where it runs level with
+    // it or, of two circles, on the line of their centres
+    private static double Furthest(Carrier own, Carrier c, double from, double to)
+    {
+        double Off(double t)
+        {
+            var p = c.Curve.Evaluate(t);
+            return own.Line is { } line ? OutlineAssurance.Off(line, p) : FromCircle(own.Circle!.Circle, p);
+        }
+        double most = Math.Max(Off(from), Off(to));
+        void At(double t)
+        {
+            if (t > from && t < to)
+                most = Math.Max(most, Off(t));
+        }
+        if (c.Circle is { } arc)
+        {
+            var frame = arc.Circle.Frame;
+            Vector3D towards = own.Line is { } line
+                ? line.Axis.Direction.ToVector().Cross(frame.ZDirection.ToVector())
+                : own.Circle!.Circle.Frame.Origin - frame.Origin;
+            if (towards.Magnitude > 0)
+            {
+                double angle = Math.Atan2(towards.Dot(frame.YDirection.ToVector()), towards.Dot(frame.XDirection.ToVector()));
+                for (double t = angle + Math.PI * Math.Ceiling((from - angle) / Math.PI); t < to; t += Math.PI)
+                    At(t);
+            }
+        }
+        else if (own.Circle is { } circle)
+            At(Along(c.Line!, circle.Circle.Frame.Origin));
+        return most;
+    }
+
+    private static double FromCircle(Circle3D circle, Point3D p)
+    {
+        var d = p - circle.Frame.Origin;
+        double up = d.Dot(circle.Frame.ZDirection.ToVector());
+        double across = (d - circle.Frame.ZDirection.ToVector() * up).Magnitude - circle.Radius;
+        return Math.Sqrt(up * up + across * across);
+    }
+
+    // How far a point is from an edge on a line or circle, its ends counted
+    private static double NearestOf(Carrier own, Point3D p) =>
+        ParameterNear(own, p) is { } t ? own.Curve.Evaluate(t).DistanceTo(p) : Math.Min(own.Start.DistanceTo(p), own.End.DistanceTo(p));
+
+    // The parameter of an edge on a line or circle nearest a point, an end's where that is nearest
+    private static double? ParameterNear(Carrier c, Point3D p)
+    {
+        if (c.Line is { } line)
+            return Math.Clamp(Along(line, p), c.Range.Minimum, c.Range.Maximum);
+        if (c.Circle is not { } circle)
+            return null;
+        var frame = circle.Circle.Frame;
+        var d = p - frame.Origin;
+        double t = Math.Atan2(d.Dot(frame.YDirection.ToVector()), d.Dot(frame.XDirection.ToVector()));
+        t += Math.Tau * Math.Ceiling((c.Range.Minimum - t) / Math.Tau);
+        if (t <= c.Range.Maximum)
+            return t;
+        return t - c.Range.Maximum < c.Range.Minimum + Math.Tau - t ? c.Range.Maximum : c.Range.Minimum;
+    }
+
+    // Where two whole lines or circles in one plane meet, on the first. Where they touch, or cross so nearly level that between the
+    // two places they are apart by rounding, the one place they are nearest
+    private static IEnumerable<Point3D> Meetings(Carrier a, Carrier b, double allowed)
+    {
+        if (a.Line is { } line)
+        {
+            var (origin, way) = (line.Axis.Origin, line.Axis.Direction.ToVector());
+            if (b.Line is { } other)
+            {
+                var toOther = other.Axis.Direction.ToVector();
+                var normal = way.Cross(toOther);
+                double square = normal.Dot(normal);
+                if (square > 0)
+                    yield return origin + way * ((other.Axis.Origin - origin).Cross(toOther).Dot(normal) / square);
+                yield break;
+            }
+            if (b.Circle is not { } round)
+                yield break;
+            double foot = Along(line, round.Circle.Frame.Origin), r = round.Circle.Radius;
+            foreach (double half in Halves(r, Off(line, round.Circle.Frame.Origin), allowed))
+            {
+                yield return origin + way * (foot - half);
+                yield return origin + way * (foot + half);
+            }
+            yield break;
+        }
+        if (a.Circle is not { } first)
+            yield break;
+        if (b.Circle is null)
+        {
+            foreach (var p in Meetings(b, a, allowed))
+                yield return p;
+            yield break;
+        }
+        var (c1, r1, c2, r2) = (first.Circle.Frame.Origin, first.Circle.Radius, b.Circle.Circle.Frame.Origin, b.Circle.Circle.Radius);
+        var between = c2 - c1;
+        double apart = between.Magnitude;
+        if (!(apart > 0))
+            yield break;
+        var unit = between / apart;
+        var side = first.Circle.Frame.ZDirection.ToVector().Cross(unit);
+        // Where the line through the two meetings crosses that of the centres
+        double at = (apart + (r1 - r2) * (r1 + r2) / apart) / 2;
+        foreach (double half in Halves(r1, Math.Abs(at), allowed))
+        {
+            double along = half > 0 ? at : Math.CopySign(r1, at);
+            yield return c1 + unit * along + side * half;
+            yield return c1 + unit * along - side * half;
+        }
+    }
+
+    // Half the chord of a circle that a line cuts at this distance from its centre: none where it passes by; 0 where it touches,
+    // or cuts off less than rounding
+    private static double[] Halves(double radius, double distance, double allowed) =>
+        distance > radius + allowed ? [] : radius - distance <= allowed ? [0.0] : [Math.Sqrt((radius - distance) * (radius + distance))];
+
+    // An upright box round an edge on a line or circle: all of a circle's, whatever part of it the edge is; a free-form edge's own
+    private readonly record struct Box(Point3D Low, Point3D High)
+    {
+        internal static Box Of(Carrier c)
+        {
+            if (c.Circle is { } circle)
+            {
+                var (o, r) = (circle.Circle.Frame.Origin, circle.Circle.Radius);
+                // Half a turn or less lies within the box of its ends and middle, taken by the sagitta; more, the whole circle's
+                double sweep = c.Range.Maximum - c.Range.Minimum;
+                if (sweep > Math.PI)
+                    return new(o - new Vector3D(r, r, r), o + new Vector3D(r, r, r));
+                double bulge = r * (1 - Math.Cos(sweep / 2));
+                return Round(c.Start, c.End, bulge);
+            }
+            if (c.Line is not null)
+                return Round(c.Start, c.End, 0);
+            var box = ((Shape)c.Edge).BoxWithWarnings(optimal: false);
+            return new(box.Minimum, box.Maximum);
+        }
+
+        private static Box Round(Point3D p, Point3D q, double by) =>
+            new(new(Math.Min(p.X, q.X) - by, Math.Min(p.Y, q.Y) - by, Math.Min(p.Z, q.Z) - by), new(Math.Max(p.X, q.X) + by, Math.Max(p.Y, q.Y) + by, Math.Max(p.Z, q.Z) + by));
+
+        internal bool Meets(Box o, double by) =>
+            Low.X <= o.High.X + by && o.Low.X <= High.X + by && Low.Y <= o.High.Y + by && o.Low.Y <= High.Y + by && Low.Z <= o.High.Z + by && o.Low.Z <= High.Z + by;
     }
 
     // Whether the edge's curve on the face is a line for a line and a circle for a circle, at the same places: both run evenly,

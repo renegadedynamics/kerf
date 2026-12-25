@@ -2208,9 +2208,10 @@ labels and colours keep the class; a matrix or spline transformation states noth
 
 **A sketch made from curves** (`FindRegions`, `FillOutline`; decision 84501) is judged by the faces that came out against
 the curves given. It is `Exact` where every edge is a line or an arc lying all along lines or arcs given, ends at its
-corners, lies in its flat face, and has no tolerance above the default 1e-7, each to rounding (50 ε of the coordinates),
-not to a tolerance. A gap of 1e-9 that the operation closes, a spline or a loose curve makes it `Unverified`, with a
-`Reason` saying which. Where its edges are still pieces of the curves given, `Verify()` proves them and reads `Proved`;
+corners, lies in its flat face, and has no tolerance above the default 1e-7, each to rounding (50 ε of the coordinates, a
+wide arc's centre and radius among them, and 1e-9 at most), not to a tolerance. So a gap past 1e-9 that the operation closes
+makes it `Unverified`, and on a sketch of 10 at the origin one past 1.1e-13 does. So do a spline, a loose curve, and a curve
+so near an edge (2e-6) that it may have been taken as it, with a `Reason` saying which. Where its edges are still pieces of the curves given, `Verify()` proves them and reads `Proved`;
 where they were made anew (a gap in a side bridged, a spline's pieces joined again) it stays `Unverified`.
 
 **A wrapper** (`new Part(solids)`, `new Sketch(faces)`, `new Curve(edges)`, `new Assembly(parts)`; decision 84502) is as sure

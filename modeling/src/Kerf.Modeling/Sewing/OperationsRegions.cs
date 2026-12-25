@@ -207,7 +207,6 @@ public static partial class Operations
         given.Count > 0 && given.All(g => g is ModelShape)
             ? sketch
             : (Sketch)sketch.WithTagTable(TagTable.Untagged(sketch.ShapeHeld,   // not taken in: it is what the step makes
-               
                 $"{step} was given kernel edges or wires, which carry no tags: give it the tagged Curve itself (a constrained "
                 + "sketch's SketchSolution.ToCurve, of the ids wanted), not its edges, for its tags to reach the faces."));
 

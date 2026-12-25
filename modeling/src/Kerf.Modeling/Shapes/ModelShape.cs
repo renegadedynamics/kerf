@@ -1755,18 +1755,31 @@ public class Assembly : ModelShape
         for (int i = 0; i < children.Count; i++)
             for (int j = i + 1; j < children.Count; j++)
             {
-                // Bounding boxes first, then the shapes themselves, which may be complex
-                if (boxes[i].Intersect(boxes[j].AsShape()).Count == 0)
-                    continue;
-                var common = placed[i].Intersect(placed[j]);
-                if (common.Count == 0)
-                    continue;
-                var volume = common.Solids().Sum(s => s.Volume);
-                double threshold = tolerance ?? Math.Max(1e-5, ToleranceSizes.Query(Math.Min(placed[i].Solids().Sum(x => x.Volume), placed[j].Solids().Sum(x => x.Volume))));
+                var (a, b) = (i, j);
+                var (volume, threshold) = Failures.Naming(() => PairNamed(children, a, b, includeParent), () =>
+                {
+                    // Bounding boxes first, then the shapes themselves, which may be complex
+                    if (boxes[a].Intersect(boxes[b].AsShape()).Count == 0)
+                        return (0.0, 0.0);
+                    var common = placed[a].Intersect(placed[b]);
+                    return common.Count == 0
+                        ? (0.0, 0.0)
+                        : (common.Solids().Sum(s => s.Volume),
+                           tolerance ?? Math.Max(1e-5, ToleranceSizes.Query(Math.Min(placed[a].Solids().Sum(x => x.Volume), placed[b].Solids().Sum(x => x.Volume)))));
+                });
                 if (volume > threshold)
                     return new(true, (children[i], children[j]), volume);
             }
         return new(false, (null, null), 0.0);
+    }
+
+    // The pair a warning is about, by its parts' labels and their places among the parts, depth first; the assembly itself,
+    // where it is checked too, comes before them
+    private static string PairNamed(List<ModelShape> parts, int i, int j, bool parentFirst)
+    {
+        int before = parentFirst ? 1 : 0;
+        string Named(int k) => k < before ? "the assembly" : $"part {k + 1 - before} of {parts.Count - before}{(parts[k].Label.Length > 0 ? $" ('{parts[k].Label}')" : "")}";
+        return $"Checking {Named(i)} against {Named(j)}";
     }
 
     /// <inheritdoc/>
@@ -1785,7 +1798,16 @@ public sealed record IntersectingChildren(bool Intersect, (ModelShape? A, ModelS
 {
     /// <summary>
     /// What the checks of the pairs warned of, in the order first raised, each once: every pair's as far as they were
-    /// checked, up to the first that overlaps. Empty where nothing was.
+    /// checked, up to the first that overlaps, naming the pair by its parts' places in the assembly and labels. Empty where
+    /// nothing was. Look at it where the answer matters: until 0.14 such a warning was thrown, and a deconstruction or the
+    /// conversion to a tuple leaves it behind.
     /// </summary>
     public ImmutableArray<Diagnostic> Warnings { get; init; } = [];
+
+    /// <summary>The answer alone, as the tuple returned until 0.14, without <see cref="Warnings"/>.</summary>
+    public static implicit operator (bool Intersect, (ModelShape? A, ModelShape? B) Shapes, double Volume)(IntersectingChildren found)
+    {
+        LayerArgumentNullException.ThrowIfNull(found);
+        return (found.Intersect, found.Shapes, found.Volume);
+    }
 }
