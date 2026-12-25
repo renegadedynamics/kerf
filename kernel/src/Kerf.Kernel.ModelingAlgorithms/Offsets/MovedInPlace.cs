@@ -3,6 +3,7 @@
 using Kerf.Engine;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Geometry;
+using Kerf.Engine.Geometry.Api;
 using Kerf.Engine.Intersection;
 using Kerf.Engine.Offsets;
 using Kerf.Engine.Topology;
@@ -66,6 +67,12 @@ internal sealed class MovedInPlace : History.IAlgorithm
                     Add(_facesOfVertex, vertex, face);
                     Add(_edgesOfVertex, vertex, edge);
                 }
+            }
+            // A corner of no edge, as a Boolean leaves in a face that something only touches
+            foreach (Shape vertex in face.AsShape().Children.Where(static c => c.Type == ShapeKind.Vertex))
+            {
+                Add(_facesOfVertex, vertex, face);
+                _edgesOfVertex.TryAdd(vertex, []);
             }
         }
 
@@ -143,6 +150,11 @@ internal sealed class MovedInPlace : History.IAlgorithm
         foreach ((Shape vertex, Corner corner) in _corners)
         {
             corner.Sheets = [.. _facesOfVertex[vertex].Select(SheetOf)];
+            if (_edgesOfVertex[vertex].Count == 0)
+            {
+                corner.Lone = corner.Sheets.Length == 1 ? OnOne(corner.Began, corner.Sheets[0])
+                    : throw new NotInPlace("two faces share a corner that no edge ends at");
+            }
             foreach (Edge edge in _edgesOfVertex[vertex])
             {
                 Side side = _sides[edge];
@@ -174,7 +186,7 @@ internal sealed class MovedInPlace : History.IAlgorithm
             {
                 _corner = corner;
                 corner.Was = corner.At;
-                corner.At = corner.Pole is { } pole ? pole.Sheets[0].Pole(pole.PoleV) : Found(corner);
+                corner.At = corner.Lone is { } lone ? corner.Sheets[0].Now.Value(lone.X, lone.Y) : corner.Pole is { } pole ? pole.Sheets[0].Pole(pole.PoleV) : Found(corner);
             }
             _corner = null;
             foreach (Side side in _sides.Values.Where(static s => s.Kind == SideKind.Crossing))
@@ -238,7 +250,7 @@ internal sealed class MovedInPlace : History.IAlgorithm
     private sealed class Sheet
     {
         private readonly Surface _own;      // the face's, where it is
-        private readonly double _way;       // 1 where its normal points out of the solid
+        private readonly double _way;       // 1 where its offset's way points out of the solid, or -1
         private readonly bool _moves;
         private readonly double _u0, _u1, _v0, _v1;
         private Surface _now;
@@ -256,6 +268,14 @@ internal sealed class MovedInPlace : History.IAlgorithm
             _now = _own;
             _moves = moves;
             _way = face.Orientation == Orientation.Reversed ? -1 : 1;
+            if (_own is ConicalSurface cone)
+            {
+                // A cone's offset is taken along its normal in a right-handed frame on its own side of its point; in a left-handed one, or
+                // past the point, the normal is the other way. The other surfaces' offsets look at their frames themselves
+                Engine.Topology.Tools.BrepTools.UVBounds(Face, out _, out _, out double low, out double high);
+                double wide = cone.ReferenceRadius + (low + high) / 2 * Math.Sin(cone.SemiAngle.Radians);
+                _way *= wide < 0 == cone.CoordinateSystem.IsRightHanded ? -1 : 1;
+            }
             _own.ParameterBounds(out _u0, out _u1, out _v0, out _v1);
             Elementary = _own is PlaneSurface or CylindricalSurface or ConicalSurface or SphericalSurface or ToroidalSurface;
             UPeriod = _own.IsUPeriodic ? _own.UPeriod : 0;
@@ -303,8 +323,10 @@ internal sealed class MovedInPlace : History.IAlgorithm
                     break;
                 case ConicalSurface s:
                     ElSLib.Parameters(s.Cone, at, out u, out v);
-                    double sin = Math.Sin(s.SemiAngle.Radians);
-                    if ((s.ReferenceRadius + v * sin) * (((ConicalSurface)_own).ReferenceRadius + uv.Y * sin) <= 0)
+                    // Moved past its frame's origin, its half-angle turns about, and so does which side of its point is which
+                    var before = (ConicalSurface)_own;
+                    double sin = Math.Sin(s.SemiAngle.Radians), was = Math.Sin(before.SemiAngle.Radians);
+                    if ((s.ReferenceRadius + v * sin) * (before.ReferenceRadius + uv.Y * was) * sin * was <= 0)
                     {
                         throw new NotInPlace("an edge or a corner reaches a cone's point");
                     }
@@ -441,6 +463,7 @@ internal sealed class MovedInPlace : History.IAlgorithm
         public List<Side> Curves { get; } = [];     // the edges of faces that stay, that it stays on
         public List<Side> Smooth { get; } = [];     // the edges it stays on where they have no crossing surfaces to say so
         public Side? Pole;
+        public Point2D? Lone;                       // where on its one face it lies, if no edge ends at it: it goes along the normal
         public Dictionary<Sheet, Point2D> Uv { get; } = [];
     }
 
@@ -473,6 +496,18 @@ internal sealed class MovedInPlace : History.IAlgorithm
                 rows.Add((side.Beside(corner.Was, out Point3D on), new Vector3D(at, on).Dot(side.Beside(corner.Was, out _))));
             }
         });
+    }
+
+    // The parameters of the point of a face's surface nearest a corner of it that no edge ends at
+    private static Point2D OnOne(Point3D at, Sheet sheet)
+    {
+        var project = new ProjectPointOnSurface(at, sheet.Now);
+        if (!project.IsDone || project.NbPoints() == 0)
+        {
+            throw new NotInPlace("a corner isn't on its face");
+        }
+        project.LowerDistanceParameters(out double u, out double v);
+        return new Point2D(u, v);
     }
 
     // The point's parameters on a face's surface as it was: the face's own vertex, by an edge's curve on it
@@ -627,6 +662,31 @@ internal sealed class MovedInPlace : History.IAlgorithm
         }
     }
 
+    // What a curve is a part of
+    private static Curve2D? Whole(Curve2D? curve)
+    {
+        while (curve is TrimmedCurve2D part)
+        {
+            curve = part.BasisCurve;
+        }
+        return curve;
+    }
+
+    // An edge's curve on one of its two faces, by the way it runs round that face: where the face closed up on itself along the edge before
+    // it was cut there (a torus cut through the middle of its tube), the edge still has both its curves, and only one is where the face now is
+    private static Curve2D? CurveOn(Edge edge, Sheet sheet, out double first, out double last)
+    {
+        foreach (Edge own in sheet.Face.AllEdges())
+        {
+            if (own.IsSame(edge))
+            {
+                return Tool.CurveOnSurface(own, sheet.Face, out first, out last);
+            }
+        }
+        (first, last) = (0, 0);
+        return null;
+    }
+
     private Side SideOf(Edge edge)
     {
         List<Face> faces = _facesOfEdge[edge];
@@ -650,7 +710,7 @@ internal sealed class MovedInPlace : History.IAlgorithm
         {
             throw new NotInPlace("an edge isn't between two faces");
         }
-        if (!moves)
+        if (!moves && (faces.Count == 1 || IsAnalytic(curve)))
         {
             return new Side { Edge = edge, Kind = SideKind.Kept, Sheets = sheets, Curve = curve, First = first, Last = last };
         }
@@ -663,7 +723,7 @@ internal sealed class MovedInPlace : History.IAlgorithm
         }
         for (int s = 0; s < sheets.Length; s++)
         {
-            Curve2D on = Tool.CurveOnSurface(edge, sheets[s].Face, out double from, out double to) ?? throw new NotInPlace("an edge has no curve on its face");
+            Curve2D on = CurveOn(edge, sheets[s], out double from, out double to) ?? throw new NotInPlace("an edge has no curve on its face");
             uv[s] = [.. Enumerable.Range(0, parts + 1).Select(i => on.Value(from + (to - from) * i / parts))];
         }
         if (faces.Count == 1)
@@ -696,6 +756,15 @@ internal sealed class MovedInPlace : History.IAlgorithm
             {
                 Edge = edge, Kind = SideKind.Smooth, Sheets = sheets, Curve = curve, First = first, Last = last, Points = points, Uv = uv,
                 Plane = at => PlaneAt(curve, first, last, sheets[0], uv[0], at),
+            };
+        }
+        if (!moves)
+        {
+            // With its points, where the two cross: a spline ends, and is made again where the edge runs on past there
+            bool crosses = least > 1e-4 && sign != 0;
+            return new Side
+            {
+                Edge = edge, Kind = SideKind.Kept, Sheets = sheets, Curve = curve, First = first, Last = last, Points = crosses ? points : [], Uv = crosses ? uv : [], Sign = sign,
             };
         }
         if (!(least > 1e-4) || sign == 0)
@@ -851,7 +920,7 @@ internal sealed class MovedInPlace : History.IAlgorithm
             {
                 Sheet sheet = side.Sheets[0];
                 Curve2D own = Tool.CurveOnSurface(side.Edge, sheet.Face, out t0, out t1)!;
-                if (own is not LineCurve2D line || Math.Abs(line.Line.Direction.Y) > 1e-9)
+                if (Whole(own) is not LineCurve2D line || Math.Abs(line.Line.Direction.Y) > 1e-9)
                 {
                     throw new NotInPlace("a moved face comes to a point along no line of its parameters");
                 }
@@ -861,9 +930,9 @@ internal sealed class MovedInPlace : History.IAlgorithm
                 Builder.Degenerated(edge, true);
                 return Ended(edge, from, to);
             }
-            case SideKind.Kept:
+            case SideKind.Kept when Range(side, first, last) is var (from0, to0):
             {
-                (t0, t1) = Range(side, first, last);
+                (t0, t1) = (from0, to0);
                 Builder.MakeEdge(ref edge, side.Curve, tolerance = Math.Max(tolerance, Tool.Tolerance(side.Edge)));
                 foreach (Sheet sheet in side.Sheets)
                 {
@@ -871,20 +940,19 @@ internal sealed class MovedInPlace : History.IAlgorithm
                     {
                         continue;
                     }
-                    Curve2D one = Tool.CurveOnSurface(side.Edge, sheet.Face, out double a, out double b)!;
+                    Curve2D one = side.Sheets.Length == 1 ? Tool.CurveOnSurface(side.Edge, sheet.Face, out double a, out double b)! : CurveOn(side.Edge, sheet, out a, out b)!;
                     Curve2D? two = side.Sheets.Length == 1 ? Tool.CurveOnSurface(ShapeCasts.Edge(side.Edge.Oriented(Orientation.Reversed)), sheet.Face, out _, out _) : null;
                     if (one is LineCurve2D && two is null or LineCurve2D && Math.Abs(a - side.First) + Math.Abs(b - side.Last) < 1e-12 * (1 + Math.Abs(a) + Math.Abs(b))
                         || t0 >= side.First && t1 <= side.Last && a <= side.First && b >= side.Last)
                     {
                         onSheets.Add((sheet, one, two));
                     }
-                    else if (two is null)
-                    {
-                        onSheets.Add((sheet, On(side.Curve!, t0, t1, sheet, one.Value(Math.Clamp(t0, a, b))), null));
-                    }
                     else
                     {
-                        throw new NotInPlace("a seam runs on past its end");
+                        // A seam's two apart by the surface's period, as they were
+                        Point2D start = one.Value(Math.Clamp(t0, a, b));
+                        Curve2D run = On(side.Curve!, t0, t1, sheet, start);
+                        onSheets.Add((sheet, run, two is null ? null : (Curve2D)run.Translated(new Vector2D(start, two.Value(Math.Clamp(t0, a, b))))));
                     }
                 }
                 break;
@@ -898,6 +966,10 @@ internal sealed class MovedInPlace : History.IAlgorithm
             }
             default:
             {
+                if (side.Kind == SideKind.Kept)
+                {
+                    Follow(side);
+                }
                 (Curve3D curve, t0, t1, tolerance) = side.Kind == SideKind.Smooth ? Between(side) : Crossing(side);
                 Builder.MakeEdge(ref edge, curve, tolerance);
                 for (int s = 0; s < 2; s++)
@@ -949,21 +1021,22 @@ internal sealed class MovedInPlace : History.IAlgorithm
         return (surface, at);
     }
 
-    // The part of its own curve an edge that stays now takes
-    private (double, double) Range(Side side, Vertex first, Vertex last)
+    // The part of its own curve an edge that stays now takes; null where it runs on past the curve's end and can be made again
+    private (double, double)? Range(Side side, Vertex first, Vertex last)
     {
-        double t0 = _corners.TryGetValue(first, out Corner? from) ? At(from.At, side.First) : side.First;
-        double t1 = _corners.TryGetValue(last, out Corner? to) ? At(to.At, side.Last) : side.Last;
-        return Runs(t0, t1, side.Curve!.IsPeriodic ? side.Curve.Period : 0);
+        double? t0 = _corners.TryGetValue(first, out Corner? from) ? At(from.At, side.First) : side.First;
+        double? t1 = _corners.TryGetValue(last, out Corner? to) ? At(to.At, side.Last) : side.Last;
+        return t0 is { } a && t1 is { } b ? Runs(a, b, side.Curve!.IsPeriodic ? side.Curve.Period : 0)
+            : side.Points.Length > 0 ? null : throw new NotInPlace("an edge doesn't reach its corner along its own curve");
 
-        double At(Point3D at, double was)
+        double? At(Point3D at, double was)
         {
             double t = Parameter(side.Curve!, at) ?? Nearest(side.Curve!, at, was);
             if (side.Curve!.IsPeriodic)
             {
                 t += side.Curve.Period * Math.Round((was - t) / side.Curve.Period);
             }
-            return side.Curve.Value(t).DistanceTo(at) < Tolerances.Linear ? t : throw new NotInPlace("an edge doesn't reach its corner along its own curve");
+            return side.Curve.Value(t).DistanceTo(at) < Tolerances.Linear ? t : null;
         }
 
         static double Nearest(Curve3D curve, Point3D at, double t)
@@ -999,7 +1072,7 @@ internal sealed class MovedInPlace : History.IAlgorithm
         Sheet sheet = side.Sheets[0];
         Curve2D? one = Tool.CurveOnSurface(side.Edge, sheet.Face, out double a, out _),
                  two = Tool.CurveOnSurface(ShapeCasts.Edge(side.Edge.Oriented(Orientation.Reversed)), sheet.Face, out _, out _);
-        if (one is not LineCurve2D first || two is not LineCurve2D second)
+        if (Whole(one) is not LineCurve2D first || Whole(two) is not LineCurve2D second)
         {
             throw new NotInPlace("a moved face's seam isn't a line of its parameters");
         }
@@ -1055,7 +1128,9 @@ internal sealed class MovedInPlace : History.IAlgorithm
         }
         else if (side.Curve is CircleCurve3D)
         {
-            (curve, t0, t1) = Circle(On(0), On(middle), On(side.Points.Length - 1), from.At, to.At, from == to || from.At.DistanceTo(to.At) < 1e-12);
+            // (by three points well apart, a whole circle's ends being one)
+            bool closed = from == to || from.At.DistanceTo(to.At) < 1e-12;
+            (curve, t0, t1) = Circle(On(0), On(closed ? 3 : middle), On(closed ? 6 : side.Points.Length - 1), from.At, to.At, closed);
         }
         else
         {
@@ -1089,15 +1164,10 @@ internal sealed class MovedInPlace : History.IAlgorithm
     {
         Vector3D ab = new(a, b), ac = new(a, c);
         Vector3D normal = ab.Cross(ac);
-        if (closed)
-        {
-            // Two points across from each other and the plane they turn in aren't enough to tell
-            throw new NotInPlace("a whole circle between two moved faces that run into each other");
-        }
         Vector3D toCenter = (normal.Cross(ab) * ac.MagnitudeSquared + ac.Cross(normal) * ab.MagnitudeSquared) / (2 * normal.MagnitudeSquared);
         Point3D center = a + toCenter;
         var circle = new Circle3D(new CoordinateSystem(center, new Direction3D(normal), new Direction3D(new Vector3D(center, from))).Frame, toCenter.Magnitude);
-        (double t0, double t1) = Runs(0, ElCLib.Parameter(circle, to), 2 * Math.PI);
+        (double t0, double t1) = Runs(0, closed ? 2 * Math.PI : ElCLib.Parameter(circle, to), 2 * Math.PI);
         return (new CircleCurve3D(circle), t0, t1);
     }
 
@@ -1437,6 +1507,14 @@ internal sealed class MovedInPlace : History.IAlgorithm
         Shape own = sheet.Face.Oriented(Orientation.Forward);
         foreach (Shape wire in own.Children)
         {
+            if (wire.Type == ShapeKind.Vertex && _images.TryGetValue(wire, out Shape lone))
+            {
+                lone = lone.Oriented(wire.Orientation);
+                Point2D uv = _corners[wire].Lone!.Value;
+                Builder.UpdateVertex(ShapeCasts.Vertex(lone), uv.X, uv.Y, face, Tolerances.Linear);
+                Builder.Add(face, lone);
+                continue;
+            }
             if (wire.Type != ShapeKind.Wire || !wire.AllEdges().Any(e => _images.ContainsKey(e)))
             {
                 Builder.Add(face, wire);

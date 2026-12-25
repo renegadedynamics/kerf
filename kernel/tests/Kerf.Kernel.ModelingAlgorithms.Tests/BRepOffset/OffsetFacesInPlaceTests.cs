@@ -220,6 +220,174 @@ public class OffsetFacesInPlaceTests(ITestOutputHelper output)
         Assert.False(narrow.OffsetFaces([End(narrow)], 30).IsSuccess);
     }
 
+    private static Shape Ring(double x, double y, double z, double round, double tube) => Solid.Torus(round, tube, new Frame3D(new Point3D(x, y, z), Direction3D.D.Z)).Value.Shape;
+
+    private static Shape Common(Shape a, Shape b) => a.Intersect(b).Value.Shape.Simplify().Value.Shape.AllSolids().Single();
+
+    private static Face Round(Shape s, SurfaceKind kind) => s.AllFaces().Single(f => new FaceSurfaceAdaptor(f).GetType() == kind);
+
+    public static TheoryData<string, bool, double> Rounds
+    {
+        get
+        {
+            var data = new TheoryData<string, bool, double>();
+            foreach (string kind in new[] { "cone", "cone up", "point", "sink", "post", "bore", "ball", "ring" })
+            {
+                foreach (double by in new[] { 0.5, -0.5 })
+                {
+                    data.Add(kind, false, by);
+                    data.Add(kind, true, by);
+                }
+            }
+            return data;
+        }
+    }
+
+    // A mirrored part's surfaces have left-handed frames, in which a cone's normal is the other way; and a cone narrows either way along its axis
+    [Theory]
+    [MemberData(nameof(Rounds))]
+    public void A_round_face_of_a_mirrored_part_moves_as_the_part_s_own(string kind, bool mirrored, double by)
+    {
+        // A wall that slopes 1 in 2 moves √1.25 across for 1 along its normal
+        double slope = Math.Sqrt(1.25);
+        static Shape Cone(double r0, double r1, double z) => Solid.Cone(r0, r1, z, new Frame3D(new Point3D(0, 0, 0), Direction3D.D.Z)).Value.Shape;
+        Shape Part(double e) => kind switch
+        {
+            "cone" => Cone(10 + e * slope, 4 + e * slope, 12),
+            "cone up" => Cone(4 + e * slope, 10 + e * slope, 12),
+            "point" => Cone(6 + e * slope, 0, 12 + 2 * e * slope),
+            "sink" => Cut(Box(-20, -20, 0, 20, 20, 12), Cone(4 - e * slope, 10 - e * slope, 12)),
+            "post" => Upright(0, 0, 0, 12, 5 + e),
+            "bore" => Cut(Box(-20, -20, 0, 20, 20, 12), Upright(0, 0, -1, 13, 5 - e)),
+            "ball" => Common(Ball(0, 0, 0, 8 + e), Box(-20, -20, -3, 20, 20, 5)),
+            _ => Cut(Box(-20, -20, 0, 20, 20, 12), Ring(0, 0, 12, 10, 3 - e)),
+        };
+        SurfaceKind surface = kind switch { "post" or "bore" => SurfaceKind.Cylinder, "ball" => SurfaceKind.Sphere, "ring" => SurfaceKind.Torus, _ => SurfaceKind.Cone };
+        Shape part = Part(0);
+        if (mirrored)
+        {
+            part = part.Transformed(Transform3D.Mirror(new Frame3D(new Point3D(1, 2, 3), new Direction3D(1, 2, 3)))).Value.Shape.AllSolids().Single();
+        }
+        Moved(part, [Round(part, surface)], by, Volume(Part(by)));
+    }
+
+    // An O-ring's groove, its tube's middle on the top: the top moved, the groove's sides run on round, where they were carried on straight. The
+    // edges at the top still had the curves on both sides of the torus's own seam, of which the wrong one was read
+    [Theory]
+    [InlineData("plate", 0.3)]
+    [InlineData("plate", 1)]
+    [InlineData("plate", 1.9)]
+    [InlineData("plate", -1)]
+    [InlineData("disk", 0.3)]
+    [InlineData("disk", 1)]
+    [InlineData("disk", -1)]
+    public void A_groove_runs_on_round_its_tube(string kind, double by)
+    {
+        Shape blank = kind == "disk" ? Upright(0, 0, 0, 10, 15) : Box(-15, -15, 0, 15, 15, 10), part = Cut(blank, Ring(0, 0, 10, 7, 2));
+        // By Pappus: what the tube's circle has below the top, once round
+        double below = 2 * Math.PI + by * Math.Sqrt(4 - by * by) + 4 * Math.Asin(by / 2), area = kind == "disk" ? 225 * Math.PI : 900;
+        Moved(part, [.. part.AllFaces().Where(static f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Plane && f.AllVertices().All(static v => Is(v.Point.Z, 10)))], by,
+              area * (10 + by) - 14 * Math.PI * below);
+        // The groove itself, deeper or shallower
+        double tube = 2 - by / 2;
+        Moved(part, [Round(part, SurfaceKind.Torus)], by / 2, area * 10 - 7 * Math.PI * Math.PI * tube * tube);
+    }
+
+    // A ball cut by a slanting slab, so that its seam and its poles lie anywhere: each has the same volume
+    [Theory]
+    [InlineData(0, -1)]
+    [InlineData(0, 1)]
+    [InlineData(10, -1)]
+    [InlineData(10, 1)]
+    [InlineData(40, -1)]
+    [InlineData(40, 1)]
+    [InlineData(90, -1)]
+    [InlineData(90, 1)]
+    public void A_ball_between_slanting_planes_moves(double tilt, double by)
+    {
+        Shape slab = Box(-50, -50, -2, 50, 50, 8).Moved(Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), Direction3D.D.X), Angle.FromDegrees(tilt)));
+        Shape part = Common(Ball(0, 0, 0, 17), slab);
+        double r = 17 + by;
+        Moved(part, [Round(part, SurfaceKind.Sphere)], by, Math.PI * (10 * r * r - (512 + 8) / 3.0));
+    }
+
+    // Parts of a review's random moves that came out wrong with nothing said, a round face carried on straight: right now, or refused
+    [Theory]
+    [InlineData("a bead on a disk", true)]
+    [InlineData("a ring cut across", true)]
+    [InlineData("a bead in a groove", true)]
+    [InlineData("a dimple and the top over it", false)]
+    public void A_round_face_carried_on_straight_is_not_given(string kind, bool made)
+    {
+        Shape Part(double e, double top) => kind switch
+        {
+            "a bead on a disk" => Fuse(Upright(9.27, 10.06, 0, 7.765, 12.07), Ring(9.27, 10.06, 8.527, 4.664, 2.367 + e)),
+            "a ring cut across" => Cut(Common(Ring(17.24, 9.5, 0, 15.512, 5.02), Box(-90, -90, -1.347, 90, 90, 1.549 + top)), Box(26.27, 4.46, 3.03, 32.41, 6.81, 12.47), Box(26.27, 4.46, -3.03, 32.41, 6.81, 12.47)),
+            "a bead in a groove" => Fuse(Cut(Box(0, 0, 0, 19.41, 22.2, 18.656), Ring(9.706, 11.098, 18.656, 6.352, 1.617)), Ring(9.706, 11.098, 18.774, 5.51, 1.349 + e)),
+            _ => Cut(Box(0, 0, 0, 37.108, 24.449, 9.033 + top), Ball(13.326, 3.376, 8.124, 2.31 - e)),
+        };
+        (double by, bool rounds, bool tops) = kind switch
+        {
+            "a bead on a disk" => (-0.0458, true, false),
+            "a ring cut across" => (0.2959, false, true),
+            "a bead in a groove" => (-0.0248, true, false),
+            _ => (0.238, true, true),
+        };
+        Shape part = Part(0, 0);
+        double tube = kind switch { "a bead on a disk" => 2.367, "a bead in a groove" => 1.349, _ => 2.31 }, level = kind == "a ring cut across" ? 1.549 : 9.033;
+        Face[] faces = [.. part.AllFaces().Where(f => new FaceSurfaceAdaptor(f) is var a && a.GetType() switch
+        {
+            SurfaceKind.Torus => rounds && Is(a.Torus().MinorRadius, tube),
+            SurfaceKind.Sphere => rounds,
+            SurfaceKind.Plane => tops && f.AllVertices().All(v => Is(v.Point.Z, level)),
+            _ => false,
+        })];
+        Assert.NotEmpty(faces);
+        double want = Volume(Part(rounds ? by : 0, tops ? by : 0));
+        Result<ShapeWithHistory<Shape>> done = part.OffsetFaces(faces, by);
+        output.WriteLine(done.IsSuccess ? $"{Volume(done.Value.Shape):R} for {want:R}, {done.Diagnostics.Length} said" : done.Error!.Message);
+        Assert.True(done.IsSuccess || !made, done.Error?.Message);
+        if (done.IsSuccess)
+        {
+            Assert.Equal(want, Volume(done.Value.Shape), 1e-8 * want);
+        }
+    }
+
+    // A wall that a round pocket only touches from within, the point left in the wall as a corner of no edge
+    [Fact]
+    public void A_wall_with_a_corner_of_no_edge_is_moved_or_refused()
+    {
+        Shape part = Cut(Fuse(Cut(Box(0, 0, 0, 22, 18, 14), Upright(21, 2, 3, 20, 4)), Ball(8, 5, 13, 5)), Upright(17, 0, 6, 20, 2));
+        Face wall = On(part, p => Is(p.Y, 0));
+        output.WriteLine($"{wall.AsShape().Children.Count(static c => c.Type == ShapeKind.Vertex)} corners of no edge");
+        foreach (double by in new[] { 2.0, 0.5, -0.5 })
+        {
+            Result<ShapeWithHistory<Shape>> made = part.OffsetFaces([wall], by);
+            output.WriteLine(made.IsSuccess ? $"{by}: {Volume(made.Value.Shape):R}" : $"{by}: {made.Error!.Message}");
+        }
+    }
+
+    // A slanting bore through a disk: that its wall is clear of the disk's was found by their distance, in 4 to 20 seconds
+    [Fact]
+    public void A_slanting_bore_in_a_disk_moves()
+    {
+        static Shape Part(double r) => Cut(Upright(0, 0, 0, 10, 13), Solid.Cylinder(r, 60, new Frame3D(new Point3D(-8, 1, -20), new Direction3D(0.3, 0.05, 1))).Value.Shape);
+        Shape part = Part(3);
+        Face bore = part.AllFaces().Single(f => new FaceSurfaceAdaptor(f) is var a && a.GetType() == SurfaceKind.Cylinder && Is(a.Cylinder().Radius, 3));
+        Moved(part, [bore], 0.108, Volume(Part(2.892)));
+    }
+
+    // The corner that a step cut off a block and moving it level brings back is the step's own, moved
+    [Fact]
+    public void A_corner_brought_back_is_recorded()
+    {
+        Shape part = Cut(Box(0, 0, 0, 40, 30, 10), Box(-1, 22, 6, 8, 31, 11));
+        Face step = On(part, p => Is(p.Z, 6));
+        ShapeWithHistory<Shape> made = Moved(part, [step], 4, 12000);
+        Vertex was = step.AllVertices().Single(static v => Is(v.Point.X, 0) && Is(v.Point.Y, 30)), now = made.Shape.AllVertices().Single(static v => Is(v.Point.X, 0) && Is(v.Point.Y, 30) && Is(v.Point.Z, 10));
+        Assert.True(Assert.Single(made.History.Modified(was)).IsSame(now));
+    }
+
     [Fact]
     public void Edges_and_corners_are_recorded_as_moved_and_the_rest_as_kept()
     {

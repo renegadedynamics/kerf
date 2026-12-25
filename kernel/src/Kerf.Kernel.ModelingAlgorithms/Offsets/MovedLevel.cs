@@ -141,6 +141,7 @@ internal static class MovedLevel
         }
         // Each moved face is the one now over its place
         Face[] now = [.. solids[0].AllFaces()];
+        Vertex[] corners = [.. solids[0].AllVertices()];
         foreach ((Face face, Vector3D normal) in planes)
         {
             if (PointOf(face) is not { } inside)
@@ -154,6 +155,16 @@ internal static class MovedLevel
                 return null;
             }
             history.ReplaceModified(face, over[0]);
+            // So is each corner of it that a corner is over: a block's own, which the step cut off and the prism's brings back
+            foreach (Vertex corner in face.AllVertices())
+            {
+                Point3D to = corner.Point + normal * distance;
+                if (!corners.Any(c => c.IsSame(corner) || history.Modified(corner).Any(m => m.IsSame(c)))
+                    && corners.Where(c => c.Point.DistanceTo(to) <= Tolerances.Linear).ToArray() is [var image])
+                {
+                    history.ReplaceModified(corner, image);
+                }
+            }
         }
         return (solids[0], history);
 

@@ -270,7 +270,7 @@ internal static class MovedFacesMeet
         double reach = Tool.Tolerance(a) + Tool.Tolerance(b);
         try
         {
-            if (Apart(a, b, reach))
+            if (Apart(a, b, reach) || FacesApart.Proved(a, b, reach))
             {
                 return Meeting.Apart;
             }
@@ -396,10 +396,69 @@ internal static class MovedFacesMeet
         (double sin, double cos) = Math.SinCos(angle);
         double low = box.Minimum.Z * sin, high = box.Maximum.Z * sin;
         double least = (near - radius) * cos - Math.Max(low, high), most = (far - radius) * cos - Math.Min(low, high);
-        return least > 2 * reach || most < -2 * reach;
+        return least > 2 * reach || most < -2 * reach || Within(p =>
+        {
+            var from = new Vector3D(frame.Origin, p);
+            double z = from.Dot(axis);
+            return ((ball ? from : from - axis * z).Magnitude - radius) * cos - (ball ? 0 : z * sin);
+        }, other, -2 * reach);
 
         static double Nearest(double from, double to) => from > 0 ? from : to < 0 ? -to : 0;
         static double Furthest(double from, double to) => Math.Max(Math.Abs(from), Math.Abs(to));
+    }
+
+    // Whether a function that changes no faster than its point moves, and is no more between two points of a line than at the higher of them, is
+    // below a limit all over a face: one made of straight lines between its edges, so by its edges, and those by points of them. It proves a
+    // slanting bore's wall inside the round wall about it, which no box does, and their distance takes seconds to
+    private static bool Within(Func<Point3D, double> off, Face face, double limit)
+    {
+        if (new FaceSurfaceAdaptor(face).GetType() is not (SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Cone))
+        {
+            return false;
+        }
+        foreach (Edge edge in face.AllEdges())
+        {
+            double room = limit - Tool.Tolerance(edge);
+            if (edge.IsDegenerate)
+            {
+                if (edge.AllVertices().Any(v => !(off(v.Point) < room - Tool.Tolerance(v))))
+                {
+                    return false;
+                }
+                continue;
+            }
+            var curve = new EdgeCurveAdaptor(edge);
+            double first = curve.FirstParameter(), last = curve.LastParameter();
+            int parts = 1;
+            switch (curve.GetType())
+            {
+                case CurveKind.Line:
+                    break;
+                case CurveKind.Circle or CurveKind.Ellipse:
+                    // Between two points of it, it strays from the line by no more than its greatest second derivative times the square of the way over 8
+                    parts = 64;
+                    double most = curve.GetType() == CurveKind.Circle ? curve.Circle().Radius : curve.Ellipse().MajorRadius, step = (last - first) / parts;
+                    room -= most * step * step / 8;
+                    break;
+                case CurveKind.BSplineCurve when curve.BSpline() is { } spline:
+                    // It lies within its poles
+                    if (spline.ControlPoints.Any(p => !(off(p) < room)))
+                    {
+                        return false;
+                    }
+                    continue;
+                default:
+                    return false;
+            }
+            for (int i = 0; i <= parts; i++)
+            {
+                if (!(off(curve.Value(first + (last - first) * i / parts)) < room))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     // How far a face reaches at most along a way from a point, by its box turned that way; a torus's by its
