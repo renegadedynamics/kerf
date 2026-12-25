@@ -160,8 +160,8 @@ public class TouchingToolsTests
         operation.Build();
         Assert.True(operation.IsDone && !operation.HasErrors);
 
-        Assert.Null(SectionEdgesLost.Find(operation, operation.Shape(), 0));
-        Diagnostic? lost = SectionEdgesLost.Find(operation, wrong, 0);
+        Assert.Null(SectionEdgesLost.Find(operation, operation.Shape(), 0, out _));
+        Diagnostic? lost = SectionEdgesLost.Find(operation, wrong, 0, out _);
         Assert.NotNull(lost);
         Assert.Equal(BooleanDiagnostics.SectionEdgeLost, lost.Code);
         Assert.True(lost.TryGetValue("edges", out double edges));

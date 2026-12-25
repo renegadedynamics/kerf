@@ -323,10 +323,11 @@ internal partial class PrmPrmIntersection
     }
 
     // Whether p lies on one of the lines but this one and those left out: within a tenth of the longer of that line's chord there
-    // and the one p is on, which is what a chord strays from its curve at the walk's turns. In space, as the parameters may be a
-    // period apart
+    // and the one p is on, which is what a chord strays from its curve at the walk's turns, and of this whole line, or a short
+    // piece past a seam would lie on the long one it goes on from. In space, as the parameters may be a period apart
     private bool OnAnother(in Point3D p, WLine but, double own, double tolerance, List<WLine> leftOut)
     {
+        double whole = LengthOf(but);
         for (int i = 1; i <= _sLin.Length(); i++)
         {
             if (_sLin.Value(i) is not WLine line || ReferenceEquals(line, but) || leftOut.Contains(line))
@@ -338,7 +339,7 @@ internal partial class PrmPrmIntersection
             {
                 Point3D b = line.Point(n).Value();
                 Vector3D chord = b - a;
-                double length = chord.Magnitude, near = Math.Max(10 * tolerance, 0.1 * Math.Max(own, length));
+                double length = chord.Magnitude, near = Math.Max(10 * tolerance, 0.1 * Math.Min(whole, Math.Max(own, length)));
                 if (Math.Abs(p.X - a.X) <= length + near && Math.Abs(p.Y - a.Y) <= length + near && Math.Abs(p.Z - a.Z) <= length + near
                     && p.DistanceTo(length > 0 ? a + chord * Math.Clamp((p - a).Dot(chord) / (length * length), 0, 1) : a) <= near)
                 {

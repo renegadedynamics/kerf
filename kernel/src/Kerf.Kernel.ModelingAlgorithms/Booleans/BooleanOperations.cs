@@ -1230,7 +1230,7 @@ public static partial class BooleanOperations
         operation.SetNonDestructive(true);
         operation.SetToFillHistory(true);
 
-        bool unsimplified = false;
+        bool unsimplified = false, suspect = false;
         Diagnostic? lost = null;
         Result<ShapeWithHistory<Shape>> result = EngineOperation.Run<Shape>(range =>
         {
@@ -1244,7 +1244,7 @@ public static partial class BooleanOperations
             if (done)
             {
                 lost = operation is not BooleanOperation boolean || RuleOf(boolean) is not null
-                    ? SectionEdgesLost.Find(operation, operation.InternalShape(), options.FuzzyTolerance)
+                    ? SectionEdgesLost.Find(operation, operation.InternalShape(), options.FuzzyTolerance, out suspect)
                     : options.CheckResult ? null : SectionEdgesLost.FindInSection(boolean, operation.InternalShape(), options.FuzzyTolerance);
             }
             if (done && options.Simplify)
@@ -1293,6 +1293,21 @@ public static partial class BooleanOperations
         else if (lost is not null && result.TryGetValue(out ShapeWithHistory<Shape>? partial))
         {
             return Result<ShapeWithHistory<Shape>>.Invalid(partial, lost, result.Diagnostics);
+        }
+        // An unchecked result with a crossing in doubt that no point near it shows wrong is judged by its volumes, as a checked
+        // one is: a cone cut by a ring lying across it kept the whole ring as a hole, volume -115 (decision 84802)
+        if (suspect && !options.CheckResult && result.TryGetValue(out ShapeWithHistory<Shape>? doubted))
+        {
+            Diagnostic? wrong = operation switch
+            {
+                BooleanOperation boolean when RuleOf(boolean) is { } rule => BooleanVolumes.Check(rule, arguments, [.. boolean.Tools()], doubted.Shape, options.FuzzyTolerance),
+                SplitterOperation splitter => CheckSplit(arguments, [.. splitter.Tools()], doubted),
+                _ => null,
+            };
+            if (wrong is not null)
+            {
+                return Result<ShapeWithHistory<Shape>>.Invalid(doubted, wrong, result.Diagnostics);
+            }
         }
         if (result.TryGetValue(out ShapeWithHistory<Shape>? built) && !built.Shape.Children.Any())
         {

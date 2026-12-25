@@ -57,8 +57,9 @@ internal static class SectionEdgesLost
 
     /// <summary>The error if a section edge of <paramref name="operation"/>, done, is missing from <paramref name="made"/>, its
     /// result as made, before any simplification; a warning if one may be, and nothing shows whether it is; otherwise null.</summary>
-    internal static Diagnostic? Find(BuilderAlgo operation, Shape made, double fuzzyValue)
+    internal static Diagnostic? Find(BuilderAlgo operation, Shape made, double fuzzyValue, out bool suspect)
     {
+        suspect = false;
         if (operation.DSFiller() is not { } filler || filler.PDS() is not { } ds || filler.Context() is not { } context)
         {
             return null;
@@ -66,11 +67,13 @@ internal static class SectionEdgesLost
         var look = new Look(operation, ds, context, made, fuzzyValue);
         List<InterfFF> faceFaces = ds.InterfFF();
         int lost = 0;
+        bool weighed = false;
         (int Face1, int Face2, Point3D Where)? first = null, open = null;
         // An edge the result hasn't at all is missing, by the crossing alone (decision 3342). Of one that is there and divides
         // nothing, or that only a grown tolerance would excuse, the points about the crossing say (decision 84802)
         void Weigh(int nF1, int nF2, double section, ReadOnlySpan<Point3D> at, bool missing)
         {
+            weighed = true;
             switch (missing ? Proof.Lost : look.Proved(nF1, nF2, section, at))
             {
                 case Proof.Lost:
@@ -106,6 +109,7 @@ internal static class SectionEdgesLost
                 }
             }
         }
+        suspect = weighed && first is null;
         return first is { } one ? look.Said(one.Face1, one.Face2, one.Where, lost)
             : open is { } unsure ? look.SaidOpen(unsure.Face1, unsure.Face2, unsure.Where) : null;
     }
@@ -198,6 +202,7 @@ internal static class SectionEdgesLost
         private readonly Dictionary<Shape, bool> _closed = new(ShapeHasher.Instance);
         private List<Shape>? _solids;
         private readonly Dictionary<Shape, SolidClassifier> _classifiers = new(ShapeHasher.Instance);
+        private readonly Dictionary<Shape, SolidClassifier> _cutBack = new(ShapeHasher.Instance);
         private readonly Dictionary<Shape, Boxed> _solidFaces = new(ShapeHasher.Instance);
         private ProjectPointOnCurve? _projector;
         private Boxed? _solidBoxes;
@@ -338,8 +343,27 @@ internal static class SectionEdgesLost
             }
             classifier.Perform(p, Kerf.Geometry.Tolerances.Linear);
             Containment state = classifier.StateOrUnknown();
+            if (state is not (Containment.In or Containment.Out))
+            {
+                state = PastGrown(solid, p);
+            }
             inside = state == Containment.In;
             return state is Containment.In or Containment.Out;
+        }
+
+        // Where p is by the solid's faces alone, its edges' and vertices' tolerances cut back to the linear one: a vertex the
+        // filler grew to 2.12 had every point about a crossing on the boundary, and a union of a ring and a ball 0.62 of it
+        // inside, both kept whole, couldn't be told from a right one
+        private Containment PastGrown(Shape solid, in Point3D p)
+        {
+            if (!_cutBack.TryGetValue(solid, out SolidClassifier? classifier))
+            {
+                classifier = new SolidClassifier(new Kerf.Engine.Healing.Fixes.ShapeToleranceFixer()
+                    .ToleranceLimited(solid, Kerf.Geometry.Tolerances.Linear, out _, Kerf.Geometry.Tolerances.Linear));
+                _cutBack[solid] = classifier;
+            }
+            classifier.Perform(p, Kerf.Geometry.Tolerances.Linear);
+            return classifier.StateOrUnknown();
         }
 
         // The number of the result's one solid that holds p, 0 where none does and -1 where more than one does, if that is known
@@ -373,7 +397,8 @@ internal static class SectionEdgesLost
                     _pieces[i] = (solid, box, classifier);
                 }
                 classifier.Perform(p, Kerf.Geometry.Tolerances.Linear);
-                switch (classifier.StateOrUnknown())
+                Containment state = classifier.StateOrUnknown();
+                switch (state is Containment.In or Containment.Out ? state : PastGrown(solid, p))
                 {
                     case Containment.Out:
                         break;
