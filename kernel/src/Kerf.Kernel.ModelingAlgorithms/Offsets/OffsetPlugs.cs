@@ -32,6 +32,12 @@ internal static class OffsetPlugs
     // How close to tangent an edge's faces are along a round: a fitted fillet's are off by its tolerance
     private const double Smooth = 1e-6;
 
+    // How near a round's radius is to the wall, as a part of it, for the round's offset to close to next to nothing
+    private const double Near = 1e-2;
+
+    // Points measured of a curved face before the whole of it is
+    private const int Measures = 100;
+
     // Steps along an edge and up a side at which what is claimed of them is measured
     private const int Steps = 8;
 
@@ -139,9 +145,8 @@ internal static class OffsetPlugs
         // A face nearer to what is carried out than the wall is thick would be thinned by it: any but the rounds beside an opening,
         // from which the solid falls away there. One that meets the opening at an angle can come nearer too, where it follows a round
         // down past the opening's edge
-        Shape[] apart = [.. input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f) || RunsOnFrom(o, f, rounded[o]))).Select(static f => (Shape)f)];
-        if (apart.Length > 0 && Compound.Create(apart) is var others
-            && !plugs.TrueForAll(p => p.Plug.Shape.Distance(others).TryGetValue(out DistanceResult? near) && near.Value >= wall * (1 - 1e-3) - options.Tolerance))
+        IEnumerable<Face> apart = input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f) || RunsOnFrom(o, f, rounded[o])));
+        if (!Apart([.. plugs.Select(static p => p.Plug.Shape)], apart, wall * (1 - 1e-3) - options.Tolerance))
         {
             return null;
         }
@@ -170,6 +175,88 @@ internal static class OffsetPlugs
         var made = new EngineOutcome(true, () => result, Recorded(input, openings, images, plugs, joined, cut.History, result, wall).ToEngine());
         return OffsetLids.Open(made, input, openings, -wall, options.Join, "") is { IsDone: true } asItIs && ReferenceEquals(asItIs.History, made.History) && OffsetLids.Clear(result, input, openings, -wall, options.Join)
             ? made : null;
+    }
+
+    // Whether every face is at least so far from every solid. Measuring one from a curved face can take half a second, so it is
+    // asked only where the solid's box doesn't settle it, nor points of the face; the first face that is nearer settles it all
+    private static bool Apart(IReadOnlyList<Shape> solids, IEnumerable<Face> faces, double least)
+    {
+        Face[] others = [.. faces.OrderBy(static f => new FaceSurfaceAdaptor(f, false).GetType() == SurfaceKind.Plane ? 0 : 1)];
+        BoundingBox[] around = [.. others.Select(static f => f.BoundsOrThrow(optimal: false))];
+        foreach (Shape solid in solids)
+        {
+            BoundingBox box = solid.BoundsOrThrow(optimal: false);
+            for (int k = 0; k < others.Length; k++)
+            {
+                if (Gap(box, around[k]) < least
+                    && !(Sampled(solid, box, others[k], least) ?? solid.Distance((Shape)others[k]).TryGetValue(out DistanceResult? near) && near.Value >= least))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    // How far two boxes are apart
+    private static double Gap(in BoundingBox a, in BoundingBox b)
+    {
+        static double Between(double from, double to, double start, double end) => Math.Max(0, Math.Max(start - to, from - end));
+        double x = Between(a.Minimum.X, a.Maximum.X, b.Minimum.X, b.Maximum.X), y = Between(a.Minimum.Y, a.Maximum.Y, b.Minimum.Y, b.Maximum.Y),
+               z = Between(a.Minimum.Z, a.Maximum.Z, b.Minimum.Z, b.Maximum.Z);
+        return Math.Sqrt(x * x + y * y + z * z);
+    }
+
+    // The same of a curved face by points of it: none of a piece of it is nearer than its middle, less the furthest the piece
+    // reaches from there. Null where that doesn't settle it in few enough points, or the surface isn't one whose reach is known
+    private static bool? Sampled(Shape solid, in BoundingBox box, Face face, double least)
+    {
+        FaceSurfaceAdaptor surface = new(face, false);
+        double perU, perV;
+        switch (surface.GetType())
+        {
+            case SurfaceKind.Cylinder:
+                (perU, perV) = (surface.Cylinder().Radius, 1);
+                break;
+            case SurfaceKind.Sphere:
+                (perU, perV) = (surface.Sphere().Radius, surface.Sphere().Radius);
+                break;
+            case SurfaceKind.Torus:
+                (perU, perV) = (surface.Torus().MajorRadius + surface.Torus().MinorRadius, surface.Torus().MinorRadius);
+                break;
+            default:
+                return null;
+        }
+        BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+        var pieces = new Stack<(double U, double V, double Du, double Dv)>([((u0 + u1) / 2, (v0 + v1) / 2, (u1 - u0) / 2, (v1 - v0) / 2)]);
+        for (int measured = 0; pieces.TryPop(out var piece);)
+        {
+            (double u, double v, double du, double dv) = piece;
+            Point3D p = surface.Value(u, v);
+            double reach = Math.Min(perU * du, 2 * perU) + perV * dv;
+            if (Gap(box, new BoundingBox(p, p)) - reach >= least)
+            {
+                continue;
+            }
+            if (reach < least)
+            {
+                if (++measured > Measures || !solid.Distance(ShapeFactory.VertexAt(p)).TryGetValue(out DistanceResult? near))
+                {
+                    return null;
+                }
+                if (near.Value - reach >= least)
+                {
+                    continue;
+                }
+            }
+            if (reach <= Tolerances.Linear)
+            {
+                return null;
+            }
+            pieces.Push(perU * du > perV * dv ? (u - du / 2, v, du / 2, dv) : (u, v - dv / 2, du, dv / 2));
+            pieces.Push(perU * du > perV * dv ? (u + du / 2, v, du / 2, dv) : (u, v + dv / 2, du, dv / 2));
+        }
+        return true;
     }
 
     // What became of shapes in one step after another, those a step doesn't name staying as they are
@@ -278,6 +365,11 @@ internal static class OffsetPlugs
                 }
                 yield return (one, OffsetOperations.Images(made.History));
             }
+        }
+        // Twice the work and more, and of no use but for such a round
+        if (!input.AllFaces().Any(f => OffsetLimits.Of(f, distance) is { } bend && (bend.Whole || !bend.Exact) && Math.Abs(bend.Radius + distance) <= -Near * distance))
+        {
+            yield break;
         }
         foreach (JoinKind join in joins)
         {

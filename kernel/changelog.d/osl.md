@@ -24,8 +24,8 @@
   the engine left a hollow out: the round's surface run on seemed to reach across the opening, so it was given shut.
 - **Such a shell that can't be shown right is refused**: a pad or a blind hole in the opening, whose shell would come apart; a
   wall as thick as the round or thicker where the sides aren't square to the opening; a pocket in a side too near the opening;
-  a face over a step; a hole from below that ends nearer the opening than the wall; and openings whose shared sharp edge isn't
-  square or is broken by a notch.
+  a face over a step; a hole from below that ends less than about twice the wall beneath the opening, which a sharp box can have;
+  and openings whose shared sharp edge isn't square or is broken by a notch.
 - **`IntersectAllFaces` and `RemoveInternalEdges` don't matter to such a shell:** it is built as if both were set.
 - **Known, as with any offset of a round:** where the wall is within about 3e-4 of the round's radius but not equal to it, the
   shell is right but its mesh can be unclosed, so an STL of it doesn't read back as a solid. Use a wall equal to the round.

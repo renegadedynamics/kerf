@@ -16,7 +16,7 @@
   in from its edge; where it is thicker, a flat rim is left. Some that were refused are made.
 - **Still an error:** a pad or a blind hole in such an opening, whose shell would come apart; a wall as thick as the round or thicker
   where the sides aren't square to the opening; a pocket in a side too near the opening; a face over a step; a hole from below
-  that ends nearer the opening than the wall; and openings whose shared sharp edge isn't square or is broken by a notch.
+  that ends less than about twice the wall beneath the opening, which a box with sharp edges can have; and openings whose shared sharp edge isn't square or is broken by a notch.
 - **Known, as with any `Offset` of a round:** where the wall is within about 3e-4 of the round's radius but not equal to it, the
   shell is right but its mesh can be unclosed, so an STL of it doesn't read back as a solid. Use a wall equal to the round.
 - **A cylinder cut by slanted planes and opened at one of them is an error** where it came out valid, shut, without one of its

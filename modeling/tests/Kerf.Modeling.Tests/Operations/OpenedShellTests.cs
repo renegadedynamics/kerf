@@ -341,12 +341,13 @@ public class OpenedShellTests
         }
     }
 
-    // A hole from below that ends 3 under the top, the wall 3.9: its wall carried straight up would be thicker than it past the end
+    // A hole from below that ends so near the top that its wall, carried straight up, would be too thick past the end. A sharp box is
+    // made there, so a right shell here would do as well
     [Theory]
     [InlineData(3, 3.9)]
     [InlineData(3, 2)]
     [InlineData(1, 3.9)]
-    public void A_hole_that_ends_nearer_the_top_than_the_wall_is_an_error(double left, double wall)
+    public void A_hole_that_ends_less_than_twice_the_wall_beneath_the_top_is_an_error(double left, double wall)
     {
         Part part = Rounded(new Box(40, 30, 20), 4, p => Near(p.Z, 10)) - Placement.Translation(-5, -3, -left / 2 - 0.5) * new Cylinder(1, 21 - left);
         foreach (JoinKind join in new[] { JoinKind.Arc, JoinKind.Intersection })
