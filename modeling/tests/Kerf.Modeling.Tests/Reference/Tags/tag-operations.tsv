@@ -129,7 +129,7 @@ ModelShapeOperations.WithoutTag(T, String)	carries
 ModelShapeOperations.op_Multiply(Frame3D, T)	carries
 ModelShapeOperations.op_Multiply(Placement, T)	carries
 NetworkSurface.Make(IEnumerable<IShape>, IEnumerable<IShape>, NetworkSurfaceOptions)	can't tell
-OffsetShorthands.OffsetFaces(Part, IEnumerable<Face>, Double)	can't tell; carries
+OffsetShorthands.OffsetFaces(Part, IEnumerable<Face>, Double)	carries
 Operations.BoundingBox(IEnumerable<IShape>)	can't tell
 Operations.BoundingBox(IEnumerable<Part>)	can't tell
 Operations.BoundingBox(IEnumerable<T>)	takes no object
@@ -153,8 +153,8 @@ Operations.ConvexHull(IEnumerable<Edge>)	takes no object
 Operations.CutCounterBoreHole(Part, IEnumerable<Placement>, Double, Double, Double, Nullable<Double>)	carries
 Operations.CutCounterSinkHole(Part, IEnumerable<Placement>, Double, Double, Angle, Nullable<Double>)	carries
 Operations.CutHole(Part, IEnumerable<Placement>, Double, Nullable<Double>)	carries
-Operations.Draft(IShape, Face, Frame3D, Angle)	can't tell; carries
-Operations.Draft(IShape, IEnumerable<Face>, Frame3D, Angle)	can't tell; carries
+Operations.Draft(IShape, Face, Frame3D, Angle)	carries
+Operations.Draft(IShape, IEnumerable<Face>, Frame3D, Angle)	carries
 Operations.Enclose(IEnumerable<IShape>, EncloseOptions)	carries
 Operations.Extrude(IEnumerable<IShape>, Double, ModelExtrudeOptions)	carries
 Operations.Extrude(IEnumerable<IShape>, Until, Shape, ModelExtrudeOptions)	carries
@@ -190,14 +190,14 @@ Operations.Mirror(Part, Frame3D)	carries
 Operations.Mirror(Sketch, Frame3D)	carries
 Operations.Offset(Curve, Double, ModelOffsetOptions)	can't tell
 Operations.Offset(IEnumerable<Curve>, Double, ModelOffsetOptions)	can't tell
-Operations.Offset(IEnumerable<IShape>, Double, ModelOffsetOptions)	can't tell
-Operations.Offset(IEnumerable<Part>, Double, ModelOffsetOptions)	can't tell
+Operations.Offset(IEnumerable<IShape>, Double, ModelOffsetOptions)	can't tell; carries
+Operations.Offset(IEnumerable<Part>, Double, ModelOffsetOptions)	carries
 Operations.Offset(IEnumerable<Sketch>, Double, ModelOffsetOptions)	can't tell
 Operations.Offset(IEnumerable<T>, Double, ModelOffsetOptions)	takes no object
-Operations.Offset(IShape, Double, ModelOffsetOptions)	can't tell
-Operations.Offset(Part, Double, ModelOffsetOptions)	can't tell
+Operations.Offset(IShape, Double, ModelOffsetOptions)	can't tell; carries
+Operations.Offset(Part, Double, ModelOffsetOptions)	carries
 Operations.Offset(Sketch, Double, ModelOffsetOptions)	can't tell
-Operations.OffsetFaces(Part, IEnumerable<Face>, Double)	can't tell; carries
+Operations.OffsetFaces(Part, IEnumerable<Face>, Double)	carries
 Operations.Project(IEnumerable<IShape>, Frame3D)	can't tell
 Operations.Project(IEnumerable<T>, Frame3D)	takes no object
 Operations.Project(IShape, Frame3D)	can't tell

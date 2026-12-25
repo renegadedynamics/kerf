@@ -11,43 +11,30 @@ internal enum TagTrust
     /// <summary>What it says became of a sub-shape is so; what it calls removed is looked for where it lay, and lost if nothing is there.</summary>
     Sure = 0,
 
-    /// <summary>The operation moves what it is given (a draft, an offset): one the record calls removed can't be looked for, so its fate isn't told.</summary>
-    Moves = 1,
-
-    /// <summary>
-    /// The record is wrong about some edges and vertices (a shell, an offset of faces, until lane HIS's 74003): of these, only one
-    /// that is itself in the result is told, where no other lies on it.
-    /// </summary>
-    FacesOnly = 2,
-
     /// <summary>
     /// The operation keeps this record from the object's history, as it leaves some sub-shapes out: what it tells of is
     /// carried, and a tag of which any piece is left out isn't told.
     /// </summary>
-    Partial = 4,
-
-    /// <summary>
-    /// The record ties some vertices to another's (a sheet thickened both ways): they are told as those of
-    /// <see cref="FacesOnly"/> are.
-    /// </summary>
-    NotVertices = 8,
-
-    /// <summary>
-    /// A solid's fillet or chamfer: its record may give every face along a run of edges to the first of them, so where one
-    /// edge made faces and one beside it that is gone made none, neither's are told. And it may leave out a piece of an
-    /// edge it cut, so the pieces are looked for as a partial record's are (until lane HIS's 74001).
-    /// </summary>
-    Runs = 16,
-
-    /// <summary>The record is wrong about some of every kind (a solid's offset, until lane HIS's 74003): nothing is told.</summary>
-    Nothing = 32,
+    Partial = 1,
 
     /// <summary>
     /// The operation puts a sub-shape somewhere else (a draft, an offset, a shell's rim, an extrusion or thickening both ways):
     /// where one is gone, what the record says was generated from it of its own kind is that sub-shape as it is now. Of any
     /// other operation it isn't: a loft's side edges are generated from the edges of the sections they cross.
     /// </summary>
-    Replaces = 64,
+    Replaces = 2,
+
+    /// <summary>
+    /// The record may leave out a piece of an edge or vertex that isn't wholly there (a fillet's new rim along an old edge, a
+    /// corner of two bodies that comes apart): where another of its kind lies on it, it isn't told.
+    /// </summary>
+    Pieces = 4,
+
+    /// <summary>
+    /// Of two edges in one line between the same faces, or two faces in one plane, the record may say that each is the images of
+    /// both (a mitred offset's, which tells them by the faces that meet there): one whose images another shares isn't told.
+    /// </summary>
+    Alike = 8,
 }
 
 internal sealed partial class TagTable
@@ -156,9 +143,8 @@ internal sealed partial class TagTable
         var notes = ImmutableArray.CreateBuilder<Note>();
         // What became of each sub-shape, asked once however many tags it has
         var fates = new Dictionary<Shape, (List<Shape> Images, bool Told)>(ShapeComparer.Same);
-        HashSet<Shape>? runs = null;
         // Whether a tag may be called lost on the record's word
-        bool believed = (trust & ~(TagTrust.Runs | TagTrust.Replaces)) is TagTrust.Sure;
+        bool believed = !trust.HasFlag(TagTrust.Partial);
         var had = new Dictionary<ShapeKind, HashSet<Shape>>();
         foreach (var (here, source, main) in sources)
         {
@@ -279,10 +265,8 @@ internal sealed partial class TagTable
             // Everything was cut away: gone, whatever is recorded
             if (there.IsNothing)
                 return ([], true);
-            if (record is null || trust.HasFlag(TagTrust.Nothing))
+            if (record is null)
                 return ([], false);
-            if (trust.HasFlag(TagTrust.FacesOnly) && sub.Type != ShapeKind.Face || trust.HasFlag(TagTrust.NotVertices) && sub.Type == ShapeKind.Vertex)
-                return there.Holds(sub) ? ([sub], !there.AnyOn(sub, [sub])) : ([], false);
             var images = new List<Shape>();
             void Add(Shape image)
             {
@@ -298,22 +282,31 @@ internal sealed partial class TagTable
                     told = false;
             if (there.Holds(sub))
                 Add(sub);
-            // Gone, by the record: not if anything of its kind lies where it was, and then nothing made from it stands for it
-            bool gone = images.Count == 0;
-            if ((gone || trust.HasFlag(TagTrust.Partial) || trust.HasFlag(TagTrust.Runs) && sub.Type != ShapeKind.Face && !there.Holds(sub))
-                && there.AnyOn(sub, images))
-                told = false;
-            if (gone && sub.Type == ShapeKind.Edge && trust.HasFlag(TagTrust.Runs) && (runs ??= Mixed(sources.Select(s => s.Here), record, there)).Contains(sub))
-                return ([], false);
             var made = record.Generated(sub).Where(there.Holds).ToList();
-            if (gone && told && trust.HasFlag(TagTrust.Replaces))
+            // Where it is now, though that may be where it was: a face beside one that is offset
+            if (images.Count == 0 && trust.HasFlag(TagTrust.Replaces))
+            {
                 foreach (var one in made.Where(m => m.Type == sub.Type))
                     Add(one);
+                // Of two in one line between the same faces, or two faces in one plane, each may be said to be the images of both:
+                // which is whose isn't known
+                if (trust.HasFlag(TagTrust.Alike) && images.Count > 1 && Shared(sub, images))
+                    return ([], false);
+            }
+            // Gone, by the record: not if anything of its kind lies where it was
+            bool gone = images.Count == 0;
+            if ((gone || trust.HasFlag(TagTrust.Partial) || trust.HasFlag(TagTrust.Pieces) && sub.Type != ShapeKind.Face && (!there.Holds(sub) || made.Any(m => m.Type == sub.Type))) && there.AnyOn(sub, images))
+                told = false;
             foreach (var one in made.Where(m => m.Type != ShapeKind.Solid && Rank(m) > Rank(sub)))
                 Add(one);
             // With nothing of it at all, that it is gone is believed only of a record sure of it, that says so
             return (images, told && (images.Count > 0 || believed && record.IsRemoved(sub)));
         }
+
+        // Whether another sub-shape given is said to be one of the same images
+        bool Shared(Shape sub, List<Shape> images) =>
+            sources.SelectMany(s => TopoUtil.Unique(s.Here, sub.Type)).Any(other => !other.IsSame(sub)
+                && record!.Generated(other).Any(g => images.Any(i => i.IsSame(g))));
 
         // The mark on the piece of its edge that holds its point, its fraction measured again there; on a copy, at its fraction
         Mark? Holding(Mark mark, List<Shape> images)
@@ -350,44 +343,6 @@ internal sealed partial class TagTable
             if (ReferencePoints.Walk.PointOf((Edge)image, at).DistanceTo(point) <= Math.Max(1e-6, 10 * Remains.Within(image)))
                 return new Mark(image, at, point);
         return null;
-    }
-
-    /// <summary>
-    /// The edges of an input whose rounds the record may have mixed up: each that is gone and made faces, with those joined to
-    /// it, through one another, that are gone and made none. Told by what touches what, not by where the faces lie.
-    /// </summary>
-    private static HashSet<Shape> Mixed(IEnumerable<Shape> inputs, ModelHistory record, Remains there)
-    {
-        var mixed = new HashSet<Shape>(ShapeComparer.Same);
-        var rounded = new List<Shape>();
-        var none = new Dictionary<Shape, List<Shape>>(ShapeComparer.Same);
-        foreach (var edge in inputs.SelectMany(i => TopoUtil.Unique(i, ShapeKind.Edge)))
-        {
-            if (((Edge)edge).IsDegenerate || there.Holds(edge) || record.Modified(edge).Any(there.Holds))
-                continue;
-            int faces = record.Generated(edge).Count(g => g.Type == ShapeKind.Face && there.Holds(g));
-            if (faces > 0)
-                rounded.Add(edge);
-            else
-                foreach (var end in TopoUtil.Unique(edge, ShapeKind.Vertex))
-                    (none.TryGetValue(end, out var at) ? at : none[end] = []).Add(edge);
-        }
-        if (rounded.Count == 0 || none.Count == 0)
-            return mixed;
-        var reach = new Stack<Shape>();
-        foreach (var edge in rounded)
-        {
-            reach.Push(edge);
-            while (reach.TryPop(out var from))
-                foreach (var end in TopoUtil.Unique(from, ShapeKind.Vertex))
-                    foreach (var beside in none.TryGetValue(end, out var at) ? at : [])
-                        if (mixed.Add(beside))
-                        {
-                            mixed.Add(edge);
-                            reach.Push(beside);
-                        }
-        }
-        return mixed;
     }
 
     private static int Rank(Shape shape) => shape.Type switch { ShapeKind.Vertex => 0, ShapeKind.Edge => 1, ShapeKind.Face => 2, _ => 3 };

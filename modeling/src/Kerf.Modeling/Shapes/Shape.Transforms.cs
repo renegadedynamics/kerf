@@ -169,7 +169,7 @@ public static class ShapeOperations
             // A kernel shape can't carry what cleaning warns of (decision 3031)
             var (result, unified) = Failures.Uncarried(() => ShapeTransforms.Clean(shape.AsShape()));
             if (unified is not null)
-                result.MadeBy(before is null ? unified : before.Merge(unified));
+                result.MadeBy(before is null ? unified : before.Merge(unified.WithInputs([shape.AsShape()], [])));
             return shape.Narrowed(result);
         }
 
@@ -342,7 +342,7 @@ public static partial class ModelShapeOperations
                 if (unified is null)
                     return shape;
                 var record = shape.HistoryHere();
-                return (T)shape.ThroughStep(cleaned, record is null ? unified : record.Merge(unified), unified);
+                return (T)shape.ThroughStep(cleaned, record is null ? unified : record.Merge(unified.WithInputs([shape.Shape], [])), unified);
             });
         }
 
@@ -659,7 +659,8 @@ internal static class ModelShapeTransforms
         else
         {
             // The same step, moved: its record and who made what, carried through what the transformation did
-            var moved = ModelHistory.FromAlgorithm(images, _ => [], [shape.Shape], made);
+            // A transformation removes nothing
+            var moved = ModelHistory.FromAlgorithm(images, _ => [], _ => false, [shape.Shape], made);
             var record = shape.History is { } before ? ShapeTransforms.ThroughTransform(before, moved) : null;
             result = shape.ThroughStep(TopoUtil.Downcast(made), record, moved, copies: true);
         }

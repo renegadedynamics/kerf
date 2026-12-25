@@ -52,6 +52,34 @@ public class FilletTests
         }
     }
 
+    /// <summary>Edges that run on smoothly into one another are rounded in one run: each has the faces along itself, the last one
+    /// too, which had none, the one before it having them (decision 77009).</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Each_edge_of_a_smooth_run_generates_the_faces_along_it(bool chamfer)
+    {
+        var ellipse = new EllipseCurve3D(Frame3D.XY, 10, 5);
+        double[] ends = [0, 1, 2, Math.PI];
+        Edge[] arcs = [.. ends.Zip(ends.Skip(1)).Select(t => Edge.FromCurve(ellipse, new Interval(t.First, t.Second)).Value)];
+        Face face = Face.FromWire(Wire.FromEdges([.. arcs, Edge.Line(new(-10, 0, 0), new(10, 0, 0)).Value]).Value).Value;
+        Shape prism = face.Extrude(new Vector3D(0, 0, 5)).Value.Shape;
+        // The middle of each arc on top, and the edge there
+        Shape[] middles = [.. ends.Zip(ends.Skip(1)).Select(t => (t.First + t.Second) / 2)
+            .Select(t => (Shape)ShapeFactory.VertexAt(new Point3D(10 * Math.Cos(t), 5 * Math.Sin(t), 5)))];
+        Edge[] run = [.. middles.Select(m => prism.AllEdges().Single(e => MeasureOperations.Distance(e, m).Value.Value < 1e-6))];
+        ShapeWithHistory<Shape> made = chamfer ? FilletOperations.Chamfer(prism, run, 0.5).Value : FilletOperations.Fillet(prism, run, 0.5).Value;
+        foreach ((Edge edge, Shape middle) in run.Zip(middles))
+        {
+            Shape[] faces = [.. made.History.Generated(edge).Where(s => s.Type == ShapeKind.Face)];
+            Assert.NotEmpty(faces);
+            Assert.Contains(faces, f => MeasureOperations.Distance(f, middle).Value.Value < 0.5);
+        }
+        // None is another's: as many as there are, unless one face spans several edges
+        Shape[] all = [.. run.SelectMany(e => made.History.Generated(e)).Where(s => s.Type == ShapeKind.Face)];
+        Assert.True(all.Length <= 3, $"{all.Length} faces of 3 edges");
+    }
+
     [Fact]
     public void A_fillet_too_large_fails_and_names_its_edges()
     {

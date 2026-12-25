@@ -886,10 +886,12 @@ internal sealed class Lineage
     /// <param name="madeFromGone">Input sub-shapes whose images of their own kind are the step's though the sub-shapes are gone
     /// from the result (an outward shell's openings: the owner's exception to rule B, decision 2758).</param>
     /// <param name="tracked">Where the step's shapes' tracked sub-shapes are kept for its questions, if anywhere (decision 3566).</param>
+    /// <param name="unsaidKinds">The kinds of the input sub-shapes whose fate the record doesn't know: a result sub-shape of one of
+    /// them that it names nowhere may be one of those, so its maker is unknown.</param>
     public static Lineage Of(HistoryStep step, ImmutableArray<HistoryStep> ancestors, ModelHistory record, Shape result,
                              Func<Shape, Credit?> creditOf, CreditRule rule, ImmutableArray<HistoryStep> gaps, bool given = true,
                              HistoryStep? bornAs = null, IEnumerable<Shape>? madeFromGone = null,
-                             ModelHistory.TrackedMemo? tracked = null)
+                             ModelHistory.TrackedMemo? tracked = null, HashSet<ShapeKind>? unsaidKinds = null)
     {
         var exceptions = madeFromGone is null ? null : new HashSet<Shape>(madeFromGone, ShapeComparer.Same);
         bornAs ??= step;
@@ -1029,6 +1031,8 @@ internal sealed class Lineage
                 credit = Credit.Unrecorded(step);
 
             Named? named = sources.TryGetValue(sub, out var namedHere) ? namedHere : null;
+            if (credit is null && named is null && unsaidKinds is not null && unsaidKinds.Contains(sub.Type))
+                credit = Credit.Unrecorded(step);
             var derived = DerivationOf(sub, named);
             credits[i] = credit;
             derivs[i] = derived;
@@ -1043,7 +1047,7 @@ internal sealed class Lineage
         // from both, between them (DerivationKind.BetweenShapes). Found from the faces it bounds, not the geometry (decision
         // 2760); an edge bounding one face twice (a seam), more than two, two new ones, or one the record names nowhere,
         // stays unrecorded
-        if (rule == CreditRule.Carry && unrecorded is not null)
+        if (rule == CreditRule.Carry && unrecorded is not null && unsaidKinds?.Contains(ShapeKind.Edge) != true)
         {
             // The edges in question, and then the faces each bounds, read once for all of them
             Dictionary<Shape, int>? targets = null;

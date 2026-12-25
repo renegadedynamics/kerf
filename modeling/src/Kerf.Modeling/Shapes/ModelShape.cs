@@ -458,7 +458,8 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// <param name="rule">How the operation's inputs are credited.</param>
     /// <param name="name">The operation, for messages: "Join", "Fillet".</param>
     /// <param name="madeFromGone">Input sub-shapes whose own kind the step generated, and whose images are its own though
-    /// they are gone from the result: an outward shell's openings (the owner's exception to rule B, decision 2758).</param>
+    /// they are gone from the result: an outward shell's openings (the owner's exception to rule B, decision 2758), and
+    /// the corners a 2D fillet or chamfer cuts away, whose new ends are its own (kernel decision 74004).</param>
     /// <param name="trust">How far the record is believed about what had a tag (decision 77002).</param>
     /// <param name="partial">A record the operation keeps from the object, as it leaves some sub-shapes out: tags read it, where
     /// <paramref name="history"/> is null, one by one.</param>
@@ -534,8 +535,17 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         // their records more closely: KeepsAllOf)
         // Each shape's tracked sub-shapes, explored once for the questions below (decision 3566)
         var tracked = new ModelHistory.TrackedMemo();
-        if (rule != CreditRule.ConsumeAll && record.Unaccounted(inputs.Select(i => i._shape), made._shape, tracked).Count > 0)
-            return Lineage.AllUnknown(step, ancestors, gaps, made._shape);
+        // Where the record starts from all of it and only says that some fates aren't known (an edge an offset can't tell from
+        // another), what it names is right all the same: only what it names nowhere, of a kind with one of those, is unknown
+        // (kernel decision 74004)
+        HashSet<ShapeKind>? unsaidKinds = null;
+        if (rule != CreditRule.ConsumeAll && record.Unaccounted(inputs.Select(i => i._shape), made._shape, tracked) is { Count: > 0 } unsaid)
+        {
+            var started = new HashSet<Shape>(ModelHistory.TrackedSubshapes(record.ExistingInputs.Concat(record.AddedInputs), tracked), ShapeComparer.Same);
+            if (!unsaid.All(started.Contains))
+                return Lineage.AllUnknown(step, ancestors, gaps, made._shape);
+            unsaidKinds = [.. unsaid.Select(s => s.Type)];
+        }
         var credits = new Dictionary<Shape, Credit>(ShapeComparer.Same);
         foreach (var input in inputs)
         {
@@ -572,7 +582,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         }
         bool given = inputs.Count > 0 || record.ExistingInputs.Count + record.AddedInputs.Count > 0;
         return Lineage.Of(step, ancestors, record, made._shape, s => credits.TryGetValue(s, out var c) ? c : null, rule, gaps, given,
-                          madeFromGone: madeFromGone, tracked: tracked);
+                          madeFromGone: madeFromGone, tracked: tracked, unsaidKinds: unsaidKinds);
     }
 
     /// <summary>A sub-shape of this object where its history and lineage recorded it: moved back if the object has moved since.</summary>

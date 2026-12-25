@@ -7,3 +7,5 @@
 - `Generated` gave an edge the rounds or chamfers of other edges in one line with it, or on one circle, as those faces
   lie on one surface: on the top of two crossed bars, a round 14 mm away. Each edge now has its own faces only (decision
   77006). The solids are unchanged.
+- Where edges run on smoothly into one another, `Generated` gave the last one no face and the one before it both, as OCCT
+  does. Each now has its own (decision 77009).

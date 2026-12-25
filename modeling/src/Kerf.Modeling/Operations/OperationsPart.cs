@@ -52,7 +52,7 @@ public static partial class Operations
         var newSolid = parentSolids[0].Draft(faceList, neutralPlane, Angle.FromDegrees(angle));
 
         // Phase 5: in builder mode the drafted solid replaces the builder's part
-        return (Part)new Part([newSolid]).MadeBy(ModelHistory.Of([newSolid]), CreditRule.Carry, "Draft", trust: TagTrust.Moves | TagTrust.Replaces);
+        return (Part)new Part([newSolid]).MadeBy(ModelHistory.Of([newSolid]), CreditRule.Carry, "Draft", trust: TagTrust.Replaces);
     }
 
     /// <inheritdoc cref="Draft(IShape, IEnumerable{Face}, Frame3D, Angle)"/>
@@ -559,6 +559,6 @@ public static partial class Operations
         if (record is not null && !record.KeepsAllOf(faces.Select(f => (Shape)f), TopoUtil.MakeCompound(newSolids), everyPiece: true))
             (record, partial) = (null, record);
         // Everything thickened is the thickening's own, whatever its record says: the faces are consumed
-        return (Part)new Part(newSolids).MadeBy(record, CreditRule.ConsumeAll, "Thicken", trust: partial is null ? TagTrust.Replaces : TagTrust.Replaces | TagTrust.NotVertices, partial: partial);
+        return (Part)new Part(newSolids).MadeBy(record, CreditRule.ConsumeAll, "Thicken", trust: TagTrust.Replaces, partial: partial);
     }
 }

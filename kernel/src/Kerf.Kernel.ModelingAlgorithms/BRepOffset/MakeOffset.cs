@@ -503,6 +503,7 @@ internal sealed partial class MakeOffset
         _done = false;
         _generated.Clear();
         _resMap.Clear();
+        _sourcesRound = null;
     }
 
     //=================================================================================================
@@ -5243,35 +5244,12 @@ internal sealed partial class MakeOffset
         // OCCT's switch falls through from VERTEX to EDGE to FACE.
         if (type == ShapeKind.Vertex)
         {
-            if (_analyse.HasAncestor(theS))
+            // Kerf: OCCT's search among the ends of its edges' offsets could take the far end of one (decision 74003)
+            if (_resMap.Count == 0)
             {
-                HashSet<Shape> mFence = new(ShapeHasher.Instance);
-                NCollection_List<Shape> la = _analyse.Ancestors(theS);
-                NCollection_List<Shape>.Iterator itLA = new(la);
-                for (; _generated.IsEmpty() && itLA.More(); itLA.Next())
-                {
-                    Shape e = itLA.Value();
-                    if (!_initOffsetEdge.HasImage(e))
-                    {
-                        continue;
-                    }
-                    NCollection_List<Shape> leIm = new();
-                    _initOffsetEdge.LastImage(e, leIm);
-                    NCollection_List<Shape>.Iterator itLEIm = new(leIm);
-                    for (; _generated.IsEmpty() && itLEIm.More(); itLEIm.Next())
-                    {
-                        Iterator itV = new(itLEIm.Value());
-                        for (; itV.More(); itV.Next())
-                        {
-                            if (!mFence.Add(itV.Value()))
-                            {
-                                _generated.Append(itV.Value());
-                                break;
-                            }
-                        }
-                    }
-                }
+                Exploration.MapShapes(_offsetShape, _resMap);
             }
+            AppendVertexImages(theS, _generated);
         }
         if (type == ShapeKind.Vertex || type == ShapeKind.Edge)
         {
@@ -5323,16 +5301,13 @@ internal sealed partial class MakeOffset
             it.ChangeValue() = InternalFinal(it.Value());
         }
 
-        for (NCollection_List<Shape>.Iterator it = new(_generated); it.More();)
+        InternalKeepPresent(_generated);
+
+        // Kerf: an edge the offset bound nothing to, by the two faces beside it (decision 74003)
+        _edgeUnsure = false;
+        if (type == ShapeKind.Edge && _generated.IsEmpty())
         {
-            if (_resMap.Contains(it.Value()))
-            {
-                it.Next();
-            }
-            else
-            {
-                _generated.Remove(it);
-            }
+            AppendTiedEdge(theS, _generated);
         }
 
         return _generated;
@@ -5381,7 +5356,33 @@ internal sealed partial class MakeOffset
         }
 
         InternalAppendKept(shape0, _generated);
+        InternalKeepPresent(_generated);
         return _generated;
+    }
+
+    /// <summary>
+    /// Kerf: leaves in <paramref name="list"/> only what is in the result, each once: a seam's offset is in its list twice, and an
+    /// opening's list can hold the cap its rim was cut from, which OCCT's <c>Modified</c> gives though the result hasn't it
+    /// (decision 74003).
+    /// </summary>
+    internal void InternalKeepPresent(NCollection_List<Shape> list)
+    {
+        if (_resMap.Count == 0)
+        {
+            Exploration.MapShapes(_offsetShape, _resMap);
+        }
+        HashSet<Shape> once = new(ShapeHasher.Instance);
+        for (NCollection_List<Shape>.Iterator it = new(list); it.More();)
+        {
+            if (_resMap.Contains(it.Value()) && once.Add(it.Value()))
+            {
+                it.Next();
+            }
+            else
+            {
+                list.Remove(it);
+            }
+        }
     }
 
     /// <summary>
@@ -5458,7 +5459,9 @@ internal sealed partial class MakeOffset
             return false;
         }
 
-        return InternalGenerated(s).IsEmpty() && InternalModified(s).IsEmpty();
+        // Kerf: nor is a vertex or an edge deleted whose image can't be told from another's (decision 74003)
+        return InternalGenerated(s).IsEmpty() && !(s.Type == ShapeKind.Vertex && _vertexUnsure) && !(s.Type == ShapeKind.Edge && _edgeUnsure)
+            && InternalModified(s).IsEmpty();
     }
 
     //=================================================================================================

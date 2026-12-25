@@ -672,7 +672,7 @@ internal static partial class FilletLimits
         solid = BrepLibrary.RegularityEncoded(solid, newEdges, out History coded);
 
         // The new faces, and the edges they came from; the Boolean knows the rest
-        history.Merge(coded);
+        history.Merge(coded, keepsMakers: true);
         var sources = new Dictionary<Shape, List<Shape>>(ShapeHasher.Instance);
         foreach ((Shape source, Func<Face, bool> isNew) in made)
         {
@@ -847,7 +847,27 @@ internal static partial class FilletLimits
         {
             history.Remove(edge);
         }
+        DropAbsent(history, shape, ball);
         return Checked(shape, ball, history, cuts);
+    }
+
+    /// <summary>
+    /// Says of each edge and vertex of <paramref name="shape"/> that is neither in <paramref name="result"/> nor modified that it was
+    /// removed: for a result built here by replacing whole faces, which keeps everything it doesn't name, so that what isn't in it
+    /// went with a face that was replaced. Nothing said so before, and the record called every such edge removed by its silence
+    /// (decision 74001).
+    /// </summary>
+    private static void DropAbsent(History history, Shape shape, Shape result)
+    {
+        var present = new HashSet<Shape>(ShapeHasher.Instance);
+        Exploration.MapShapes(result, present);
+        foreach (Shape s in shape.AllEdges().Select(static e => (Shape)e).Concat(shape.AllVertices().Select(static v => (Shape)v)))
+        {
+            if (!present.Contains(s) && !history.IsRemoved(s) && history.Modified(s).Count == 0)
+            {
+                history.Remove(s);
+            }
+        }
     }
 
     /// <summary>What's cut from one corner, and how.</summary>

@@ -43,7 +43,8 @@ public class TagCorpusTests(ITestOutputHelper output)
 
     /// <summary>
     /// Seeds of longer runs on which a record was believed that shouldn't have been: a fillet's of a run of edges, a shell's edge,
-    /// a solid's offset, an offset of faces, a tool's face that shares a sliver with the part's.
+    /// a solid's offset, an offset of faces, a tool's face that shares a sliver with the part's; or on which the referee was wrong:
+    /// slivers of a revolved edge (3007), rounds that swallow an edge (3011), solids that touch (3016), a run's one long round.
     /// </summary>
     [Theory]
     [InlineData(1087)]
@@ -53,7 +54,16 @@ public class TagCorpusTests(ITestOutputHelper output)
     [InlineData(2080)]
     [InlineData(2111)]
     [InlineData(2145)]
+    [InlineData(3007)]
+    [InlineData(3011)]
+    [InlineData(3016)]
     [InlineData(3150)]
+    [InlineData(5004)]
+    [InlineData(5071)]
+    [InlineData(5100)]
+    [InlineData(6051)]
+    [InlineData(6058)]
+    [InlineData(6065)]
     public void Seeds_that_once_misled_a_tag_no_longer_do(int seed) =>
         Assert.Empty(Steps(new Random(seed)).SelectMany(step => TagReferee.Faults(step.Given, step.Made, step.Moves).Select(f => $"{step.Name}: {f}")));
 
@@ -311,8 +321,8 @@ public class TagCorpusTests(ITestOutputHelper output)
         var edges = part.Edges();
         var some = Enumerable.Range(0, 1 + r.Next(3)).Select(_ => edges[r.Next(edges.Count)]).Distinct().ToList();
         double size = r.Next(2) == 0 ? 0.5 : 1;
-        steps.Add(Step("fillet", one, () => Ops.Fillet(part, some, size), Rounds(12 * size)));
-        steps.Add(Step("chamfer", one, () => Ops.Chamfer(part, some, size), Rounds(12 * size)));
+        steps.Add(Step("fillet", one, () => Ops.Fillet(part, some, size), Rounds(12 * size) with { Picked = some }));
+        steps.Add(Step("chamfer", one, () => Ops.Chamfer(part, some, size), Rounds(12 * size) with { Picked = some }));
         var planes = part.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).ToList();
         if (planes.Count > 0)
         {
@@ -321,18 +331,20 @@ public class TagCorpusTests(ITestOutputHelper output)
             foreach (double wall in (double[])[-0.4, 0.4])
             {
                 var options = new ModelOffsetOptions { Openings = [open], Join = wall > 0 ? JoinKind.Intersection : JoinKind.Arc };
-                steps.Add(Step($"shell {wall}", one, () => Ops.Offset(part, wall, options), Moved(1.5)));
-                steps.Add(Step($"hollow {wall}", one, () => Ops.Hollow(part, wall, options), Moved(1.5)));
+                // The opening's rim stays in its plane
+                var shelled = Moved(1.5) with { Went = HistoryReferee.Went(part.Shape, new(f => ((Shape)f).IsSame(opened) ? 0 : wall, Rounded: wall < 0)) };
+                steps.Add(Step($"shell {wall}", one, () => Ops.Offset(part, wall, options), shelled));
+                steps.Add(Step($"hollow {wall}", one, () => Ops.Hollow(part, wall, options), shelled));
             }
-            steps.Add(Step("offset faces", one, () => Ops.OffsetFaces(part, [open], 0.5), new(Offsets: f => ((Shape)f).IsSame(opened) ? 0.5 : 0, Reach: 3) { Replaces = true }));
+            steps.Add(Step("offset faces", one, () => Ops.OffsetFaces(part, [open], 0.5), new(Offsets: f => ((Shape)f).IsSame(opened) ? 0.5 : 0, Reach: 3) { Replaces = true, Went = HistoryReferee.Went(part.Shape, new(f => ((Shape)f).IsSame(opened) ? 0.5 : 0)) }));
             var pull = open.NormalAt();
             if (part.Solids().Count == 1 && planes.FirstOrDefault(f => Math.Abs(f.NormalAt().Dot(pull)) < 1e-9) is { IsDefault: false } side)
                 steps.Add(Step("draft", one, () => Ops.Draft(part, side, Frame3D.At(open.Center(), zDirection: pull), Angle.FromDegrees(3)), Moved(4)));
             if (r.Next(2) == 0)
                 steps.Add(Step("cut hole", one, () => Ops.CutHole(part, [Placement.FromFrame(Frame3D.At(open.Center(), zDirection: pull))], 0.7)));
         }
-        steps.Add(Step("offset, round", one, () => Ops.Offset(part, 0.4), new(Offsets: _ => 0.4, Judged: ShapeKind.Face)));
-        steps.Add(Step("offset, mitred", one, () => Ops.Offset(part, 0.4, new ModelOffsetOptions { Join = JoinKind.Intersection }), new(Offsets: _ => 0.4, Judged: ShapeKind.Face)));
+        steps.Add(Step("offset, round", one, () => Ops.Offset(part, 0.4), new(Offsets: _ => 0.4, Reach: 0.401) { Replaces = true, Went = HistoryReferee.Went(part.Shape, new(_ => 0.4, Rounded: true)) }));
+        steps.Add(Step("offset, mitred", one, () => Ops.Offset(part, 0.4, new ModelOffsetOptions { Join = JoinKind.Intersection }), new(Offsets: _ => 0.4, Reach: 3) { Replaces = true, Went = HistoryReferee.Went(part.Shape, new(_ => 0.4)) }));
         var frame = Frame3D.At(Kerf.Measurement.MeasureOperations.Bounds(part.Shape, optimal: false).Value.Center + new Vector3D(0.1, 0, 0), zDirection: new Vector3D(1, r.Next(2) == 0 ? 0 : 0.3, 0));
         steps.Add(Step("split", one, () => Ops.Split(part, frame, r.Next(2) == 0 ? Keep.Both : Keep.Top)));
         var plane = Frame3D.At(new Point3D(12, 0, 0), zDirection: new Vector3D(1, 1, 0));

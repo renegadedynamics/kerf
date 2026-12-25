@@ -653,8 +653,7 @@ public static partial class Operations
                 $"The faces close but enclose no volume to speak of: {volume:G3} mm³, under a millionth of their box's {boxVolume:G3}."))
                 .WithValue("volume", volume).WithShapes([solid])]);
         var part = new Part((Shape)solid);
-        return (Part)part.MadeBy(ModelHistory.FromAlgorithm(s => sewing.History.Modified(s), s => sewing.History.Generated(s),
-                                                            faces.Select(f => (Shape)f), solid), CreditRule.Carry, "Enclose");
+        return (Part)part.MadeBy(ModelHistory.FromAlgorithm(sewing.History, faces.Select(f => (Shape)f), solid), CreditRule.Carry, "Enclose");
     }
 
     // The solid's faces checked for crossing one another (decision 3317): the kernel's validity check doesn't look, and a
@@ -765,7 +764,7 @@ public static partial class Operations
             var newFaces = EditSheetFaces(target, objectList, "chamfer",
                                           (face, inFace) => face.Chamfer2DOrThrow(length, distance2, inFace, referenceEdge, byAngle));
             var sheet = SewnSheet(newFaces);
-            return new Sketch((Shape)sheet).MadeBy(ModelHistory.Of([sheet]), CreditRule.Carry, "Chamfer");
+            return new Sketch((Shape)sheet).MadeBy(ModelHistory.Of([sheet]), CreditRule.Carry, "Chamfer", objectList);
         }
 
         switch (target.Dim)
@@ -775,7 +774,7 @@ public static partial class Operations
                 if (!objectList.All(o => o.IsEdge()))
                     throw new LayerArgumentException("3D chamfer operation takes only Edges");
                 var newPart = TopoUtil.As3D(target).ChamferedOrThrow(length, distance2, byAngle, objectList.Select(o => (Edge)o), referenceFace, options);
-                return new Part([newPart]).MadeBy(ModelHistory.Of([newPart]), CreditRule.Carry, "Chamfer", trust: TagTrust.Runs);
+                return new Part([newPart]).MadeBy(ModelHistory.Of([newPart]), CreditRule.Carry, "Chamfer", trust: TagTrust.Pieces);
             }
             case 2:
             {
@@ -788,7 +787,7 @@ public static partial class Operations
                     var inFace = face.Vertices().Where(v => objectList.Contains(v, ShapeComparer.Same)).ToList();
                     newFaces.Add(inFace.Count > 0 ? face.Chamfer2DOrThrow(length, distance2, inFace, referenceEdge, byAngle) : Kept(face));
                 }
-                return new Sketch(newFaces).MadeBy(ModelHistory.Of(newFaces), CreditRule.Carry, "Chamfer");
+                return new Sketch(newFaces).MadeBy(ModelHistory.Of(newFaces), CreditRule.Carry, "Chamfer", objectList);
             }
             case 1:
             {
@@ -885,7 +884,7 @@ public static partial class Operations
         if (target.IsShell())
         {
             var sheet = SewnSheet(EditSheetFaces(target, objectList, "fillet", (face, inFace) => face.Fillet2DOrThrow(radius, inFace)));
-            return new Sketch((Shape)sheet).MadeBy(ModelHistory.Of([sheet]), CreditRule.Carry, "Fillet");
+            return new Sketch((Shape)sheet).MadeBy(ModelHistory.Of([sheet]), CreditRule.Carry, "Fillet", objectList);
         }
 
         switch (target.Dim)
@@ -895,7 +894,7 @@ public static partial class Operations
                 if (!objectList.All(o => o.IsEdge()))
                     throw new LayerArgumentException("3D fillet operation takes only Edges");
                 var newPart = TopoUtil.As3D(target).FilletedOrThrow(radius, objectList.Select(o => (Edge)o), (options ?? ModelFilletOptions.Default).KernelFor(target, radius));
-                return new Part([newPart]).MadeBy(ModelHistory.Of([newPart]), CreditRule.Carry, "Fillet", trust: TagTrust.Runs);
+                return new Part([newPart]).MadeBy(ModelHistory.Of([newPart]), CreditRule.Carry, "Fillet", trust: TagTrust.Pieces);
             }
             case 2:
             {
@@ -908,7 +907,7 @@ public static partial class Operations
                     var inFace = face.Vertices().Where(v => objectList.Contains(v, ShapeComparer.Same)).ToList();
                     newFaces.Add(inFace.Count > 0 ? face.Fillet2DOrThrow(radius, inFace) : Kept(face));
                 }
-                return new Sketch(newFaces).MadeBy(ModelHistory.Of(newFaces), CreditRule.Carry, "Fillet");
+                return new Sketch(newFaces).MadeBy(ModelHistory.Of(newFaces), CreditRule.Carry, "Fillet", objectList);
             }
             case 1:
             {
@@ -979,7 +978,7 @@ public static partial class Operations
         if (wires.Count == 1)
         {
             var made = edit(wires[0], InnerVertices(wires[0], vertices));
-            return new Curve((Shape)made).MadeBy(ModelHistory.Of([made]), CreditRule.Carry, name);
+            return new Curve((Shape)made).MadeBy(ModelHistory.Of([made]), CreditRule.Carry, name, vertices);
         }
         // Each vertex goes to the piece it's a corner of (the wire edits find their corners by position, too); one on none
         // goes to the first, whose edit says it isn't on the wire
@@ -991,7 +990,7 @@ public static partial class Operations
             pieces[index < 0 ? 0 : index].Add(vertex);
         }
         var newWires = wires.Select((wire, i) => pieces[i].Count > 0 ? edit(wire, InnerVertices(wire, pieces[i])) : Kept(wire)).ToList();
-        return new Curve(newWires).MadeBy(ModelHistory.Of(newWires), CreditRule.Carry, name);
+        return new Curve(newWires).MadeBy(ModelHistory.Of(newWires), CreditRule.Carry, name, vertices);
     }
 
     // A face or wire an edit left as it was, noted as kept, so the edit's record names it among what it started from
@@ -1269,12 +1268,10 @@ public static partial class Operations
         if (Failures.Foreign(objectList.SelectMany(o => o.Faces()).Select(f => (Shape)f), openingList, "face", "to leave open") is { } foreign)
             throw foreign;
         var newSolids = new List<Shape>();
-        bool allOpened = openingList.Count > 0;
         foreach (var solid in solids)
         {
             var solidFaces = solid.Faces();
             var openingsInThisSolid = openingList.Where(f => solidFaces.Contains(f, ShapeComparer<Face>.Same)).ToList();
-            allOpened &= openingsInThisSolid.Count > 0;
             newSolids.Add(solid.Offset3D(openingsInThisSolid, amount, options.Tolerance, kind));
         }
 
@@ -1298,9 +1295,7 @@ public static partial class Operations
         // geometry (decision 2758)
         var (shellRecord, madeFromGone) = Outwards(record, openingList, amount);
         return OfInputDimension(objectList, made).MadeBy(shellRecord, CreditRule.Carry, openingList.Count > 0 ? "Shell" : "Offset", madeFromGone,
-            // A solid's offset ties some faces, edges and vertices to one that isn't theirs, so nothing is told of one, nor
-            // of a shell where another solid was offset closed (decision 77002)
-            allOpened ? TagTrust.Moves | TagTrust.FacesOnly | TagTrust.Replaces : TagTrust.Nothing, partial);
+            TagTrust.Replaces | TagTrust.Alike, partial);
     }
 
     // A shell's record as the owner ruled (decision 2758): grown outwards, each opening's rim, or band round a side opening,
@@ -1377,7 +1372,7 @@ public static partial class Operations
                 record = null;
         }
         var (shellRecord, madeFromGone) = Outwards(record, openingList, thickness);
-        return (Part)new Part(made).MadeBy(shellRecord, CreditRule.Carry, "Shell", madeFromGone, TagTrust.Moves | TagTrust.FacesOnly | TagTrust.Replaces);
+        return (Part)new Part(made).MadeBy(shellRecord, CreditRule.Carry, "Shell", madeFromGone, TagTrust.Replaces | TagTrust.Alike);
     }
 
     // ---- offset faces ----
@@ -1416,7 +1411,7 @@ public static partial class Operations
         using var log = HistoryLog.Open();
         log.Bring(target);
         var made = TopoUtil.As3D(target.Shape).FacesOffsetOrThrow(list.Select(f => (Face)f), distance);
-        return (Part)new Part([made]).MadeBy(ModelHistory.Of([made]), CreditRule.Carry, "OffsetFaces", trust: TagTrust.Moves | TagTrust.FacesOnly | TagTrust.Replaces);
+        return (Part)new Part([made]).MadeBy(ModelHistory.Of([made]), CreditRule.Carry, "OffsetFaces", trust: TagTrust.Replaces | TagTrust.Pieces | TagTrust.Alike);
     }
 
     /// <summary>A 2D offset as a wire: a single-edge offset comes back as its edge.</summary>

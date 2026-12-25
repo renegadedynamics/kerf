@@ -133,15 +133,16 @@ public static partial class ShapeExtensions
         /// more.
         /// </summary>
         /// <remarks>
-        /// Only for an algorithm whose history names every sub-shape of its inputs that it copies (as the kernel does when
+        /// <paramref name="replaces"/> for one that puts a new sub-shape of the same kind in another's place (an offset), which is
+        /// then gone (<see cref="ModelHistory.FromReplacing"/>). Only for an algorithm whose history names every sub-shape of its inputs that it copies (as the kernel does when
         /// it has to write into one), modified into its copy: one it doesn't name would be called new.
         /// </remarks>
-        internal TSelf MadeFrom(ShapeHistory history, IReadOnlyList<Shape> inputs)
+        internal TSelf MadeFrom(ShapeHistory history, IReadOnlyList<Shape> inputs, bool replaces = false)
         {
             if (HistoryLog.Current is null)
                 return self;
             // The kernel's history whole, as a Boolean's is: it already holds every relation, so nothing is asked again
-            var step = ModelHistory.FromHistory(history, inputs);
+            var step = replaces ? ModelHistory.FromReplacing(history, inputs, self.AsShape()) : ModelHistory.FromHistory(history, inputs);
             return self.MadeBy(ModelHistory.AfterSteps(inputs, step));
         }
 
