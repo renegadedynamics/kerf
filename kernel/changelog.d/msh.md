@@ -35,5 +35,5 @@
   smaller test files at four settings each, 2,254,430 faces are the same to the bit and 124 differ; none of those has more open
   sides or folds. Ten of those 1,737 meshes, of four files, now give `mesh.open`, and each is open.
 - **Cost:** 1.0 to 1.7 times as long on hollowed lofts with loose edges, up to 1.9 on a part with a face that is split, and
-  about the same elsewhere. A cone cut across near its tip takes 3 times (17 ms against 6), and the mesh with a narrow step up
-  to 1.7 times. A finished mesh is made no finer where the edges are loose.
+  about the same elsewhere. A cone cut across near its tip takes 3 times (17 ms against 6). A part whose narrow
+  step came out open takes 1.4 to 2.2 times, with up to 1.9 times the triangles. A finished mesh is made no finer where the edges are loose.

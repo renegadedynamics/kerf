@@ -803,14 +803,16 @@ public sealed class BRepMeshIncrementalMeshOracleTests(ITestOutputHelper output)
                     N.BRepGProp.SurfaceProperties(aNative, aN, false, true);
                     Properties aP = MassPropertiesBuilder.SurfaceProperties(aPort, false, true);
                     double aNArea = aN.Mass();
-                    using N.gp_Pnt aNC = aN.CentreOfMass();
+                    using N.gp_Pnt aNativeC = aN.CentreOfMass();
+                    // (read once, as recorded)
+                    Point3D aNC = Oracle.FromNative(aNativeC);
                     if (isSplit)
                     {
                         Properties anOwnP = MassPropertiesBuilder.SurfaceProperties(PortRead(aF1), false, false);
                         double anOwn = anOwnP.Mass();
                         Assert.True(Math.Abs(aP.Mass() - anOwn) < Math.Abs(aNArea - anOwn), $"{aWhat} area: {aP.Mass()}, native {aNArea}, the shape's {anOwn}");
                         double aFar = aP.CentreOfMass().DistanceTo(anOwnP.CentreOfMass());
-                        double aNFar = new Point3D(aNC.X(), aNC.Y(), aNC.Z()).DistanceTo(anOwnP.CentreOfMass());
+                        double aNFar = aNC.DistanceTo(anOwnP.CentreOfMass());
                         Assert.True(aFar < aNFar, $"{aWhat} centre: {aFar} from the shape's, native {aNFar}");
                     }
 
