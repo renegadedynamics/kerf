@@ -35,7 +35,9 @@
   word: two cusps in place of the corner, an arc of more than half a turn (at worst the outline inside out), or one that cut
   through a bend of what it removed. The arc now runs on from both edges, goes no more than half round and has nothing it cuts
   away inside its circle; of several such, the one that cuts least away, though where the nearest is one of them it stays. Where
-  there is none the radius is refused with `modeling.fillet-failed`, saying why. Those that were right are the same, and of
+  there is none the radius is refused with `modeling.fillet-failed`, saying why; but where one edge is free-form and no circle of
+  the radius is found touching both, it is refused with `modeling.no-solution` ("Unable to find a tangent arc"), as before. An
+  arc that fits is sometimes not found, and the radius then refused. Those that were right are the same, and of
   3,543 random corners between lines and arcs all but one, between two wide arcs.
 - **Fixed: `FindRegions` threw on a line shorter than the tolerance** (a box of 5e-8, say). It is left out, with the warning
   `modeling.curves-enclose-nothing`.
@@ -60,7 +62,7 @@
   For `Curve.Join` of splines smooth all round, give every spline the old curve's direction at both its ends, beside the
   conditions and weights it has: `point.With(new SplineTangent.Along(d))`, `d` being what 0.13 gives as `TangentAt(0)` of the edge
   that starts there. That holds for one spline or several (2,388 random joins of one to six came back within 4e-13). Two
-  splines of two points each have no old curve to give: 0.13 threw.
+  splines of two points each, with no tangent given, have no old curve to give: 0.13 threw.
 - **New refusals:** a plane or face asked to hold the tangent where the curve stops and turns straight back
   (`modeling.spline-tangent-undefined`), the same between splines joined smooth all round (`modeling.join-not-smooth`), and
   points too far apart to measure (`modeling.spline-failed`).
