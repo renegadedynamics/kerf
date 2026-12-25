@@ -3,6 +3,146 @@
 All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET packages). Versions follow [SemVer](https://semver.org); before
 1.0 a minor version may break the API.
 
+## 0.13.1
+
+0.13.1 is 0.13.0 with fixes to faults that users reported, and nothing new. Most gave a wrong result with nothing said.
+Three were new in 0.13.0: sweeps along long or wavy paths, threads of many turns refused, and mirrored BREP files read
+inside out. Nothing in the API changed, so rebuild and go on.
+
+What you may notice:
+
+- **Some results that were wrong are now an error:** a face moved through another or exactly onto one (`OffsetFaces`),
+  and a hollow part whose opening came out shut, as under a top with rounded edges. Each entry says what to do instead.
+  A ball cut by planes that meet, hollowed with its flats open, was given thin walls (issue 218), and some such solids
+  threw an exception (issue 222): all those reported now give an error.
+- **Read again** STEP files of parts turned from an arc that ends on the axis, or made of spheres, that came in wrong. A
+  part turned from an arc that starts and ends on the axis was written wrongly: export it again.
+- **Sweeps along long paths change** in their last places, or more where they were wrong.
+
+Everything under 0.13.0's "Known faults" still holds. Found since, silent, and not fixed here:
+
+- **`Add` and `Subtract` of a curved round wire and a ring it crosses** can leave the two as if they didn't touch (GitHub
+  issue 207). `Intersect` of the same two is refused. Check that the result is one solid.
+- **The mesh of a hollowed loft through three or more circles** can stray from its inner wall (issue 149).
+- **`OffsetFaces` of a flat face with a dimple or a dome in it** carries the round face on straight past its middle.
+- **`Fillet` or `Chamfer` of all the edges round a flat top** can take away a pin or boss standing on it, where the blend
+  reaches the pin's foot (issue 219). Blend the edges first and add the pin after.
+- **A hollow part with a slot in its rounded top and walls wider than the round** can come out with a side opening shut, or
+  with walls too thick, as in 0.13.0 though less often. Check its volume.
+
+### Fixed: a part of a sphere read from STEP as the rest of the sphere
+
+- **Fixed: `Step.Read` could give a face on a sphere as the rest of that sphere**, valid and with no diagnostic (kernel
+  decision 3730), where the face's boundary passes both poles. A hollow half ball of volume 23,631 was read as 881,147.
+
+### Fixed: BREP data that mirrors inside a solid
+
+- **Fixed: `Brep.Read` of a solid whose shell or faces the file places by a mirror gave a negative volume** with
+  `IsValid` true and the warning `exchange.mirror-inside` (issue 155; decision 3731). Where the solid was mirrored too,
+  which cancels it, 0.12.1 read it right and 0.13.0 didn't. A mirror at any level (compound, solid, shell, face), any
+  number deep, is now made part of the geometry, as `Moved` and `Located` do, and faces and edges that were shared stay
+  shared. A closed solid with a mirror inside it is read facing out, whether or not its writer had allowed for the mirror.
+- **Fixed: `Moved` and `Located` by a mirror left meshes stored on the faces inside out** (a BREP file's triangles, or an
+  STL's joined to surfaces; decision 3732). The solid itself was right. **As before**, a face mirrored alone, in no
+  shell, keeps its orientation while its surface turns over, so a new mesh of it faces the other way from the one stored
+  on it. Mirror the shell or the solid.
+- **Results change:** `exchange.mirror-inside` now says one of two things. Nothing tells which side of a shell's
+  mirrored faces is outside: a shell of the solid isn't closed, or is inside a void, or its faces don't all join, or
+  their edges say both ways, or the solid wouldn't be valid so turned; that shell is read as the data holds it, as
+  before, and every other mirror is settled. Or the file places a whole solid by a mirror and reverses it to allow for
+  that: it is read inside out, as in 0.13.0, which said nothing. Reverse it.
+- **Fixed: `Shape.IsValid` threw a `NullReferenceException`** for some solids with two shells facing out and more after
+  them, as a box, two voids and a lump beside it (decision 3733). Such a solid isn't valid, and the check now says so.
+
+### Fixed: a face lost from a mesh where a boss is flush with a block
+
+- **Fixed: a face with an internal edge could be left out of the mesh** (`mesh.faces-not-meshed`), as where a round boss
+  flush with a block's side is fused through a tube's wall (issue 150; decision 3734). The solid was right: the lone
+  line in the face is where the boss touches it, joined to the outline at a vertex. Such a face could also have a hole in
+  its mesh with nothing said. The hole is mended where joining the line to the outline does it, and else the face is
+  named in `mesh.faces-not-meshed`.
+
+### Fixed: the centre of a mirrored sketch
+
+- **Fixed: `Center()` of a mirrored sketch was (0, 0, 0)**, with nothing said (issue 208; kernel decision 3735), as was
+  `Center(CenterOf.Mass)`; also of any compound that holds its faces or edges in another compound, or holds faces beside
+  edges or shells. The area and the faces' own centres were right.
+- **Results change:** a compound's centre is weighed by the volume of its solids if it has one, else by the area of its
+  faces, else by the length of its edges, at any depth. `Shape.CombinedCenter` weighs a compound so too: of sketches or
+  curves, which had no weight, it gave no number.
+
+### Fixed: `OffsetFaces`
+
+- **A face can no longer be moved through one it isn't beside, or into another solid** (issue 192, kernel decision 3737): the part came
+  back valid, passing through itself, with a wrong volume. It is refused, `offset.faces-meet`, naming the face reached and, where it is
+  proved, how far the faces can go (`limit`). Where Kerf can't tell, the part carries the warning `offset.unverified`.
+- **A boss, pocket or pin is no longer left out of the result without a word.**
+- **Faces can be moved to leave a step, slot or floor under 0.001**, which was left with loose corners or refused (kernel decision 3739).
+- **Right results are no longer refused** where the moved face's area grows and then shrinks on the way (issue 183), or where the
+  face has a spline for its outline (issue 199; kernel decision 3738).
+- **Upgrade note: a face moved exactly onto another's plane is now refused where the result would keep walls of no height or films of no
+  thickness** (kernel decision 3737). A block's top moved down to its plate came back with the right volume and a face too many, and a later
+  cut, join or fillet of it failed. Move the face a little short or past, or cut the block away instead.
+
+### Fixed: `Hollow` and `Offset` with openings came out shut beside a concave edge
+
+- **Fixed: `Hollow`, and `Offset` with `Openings`, could return a closed solid with a face of no thickness over the
+  opening** (kernel decision 3740), where the opening has a concave edge: a side of a pad standing on a box, the floor of
+  a pocket, the inside of an L. It was valid and no diagnostic said anything; 0.12.1 and 0.13.0 do it too. The opening is now
+  open. Some offsets that were refused for the same reason are made.
+- **An opening that comes out covered whole, where no wall can reach across it, is an error** (kernel decision 3741), with
+  either `JoinKind`: a cavity or walls had been left out. It happens on the side of a pad with `JoinKind.Intersection`, and
+  outwards with `JoinKind.Arc` where two pads have sides in one plane. The other join sometimes makes the shell, but often doesn't.
+  Not told still, with either `JoinKind`: a shut opening all of which lies within the wall's thickness of the surfaces of the
+  faces that meet it (a pad's side over a tilted pocket); with `JoinKind.Intersection`, also one in line with a nearby face that has
+  a sharp edge.
+- **Opening a flat face whose edges are rounded is an error** (GitHub issue 179; kernel decision 3741) where it came out shut
+  in silence: a box, a slab or a pot with its top edges rounded, hollowed with the flat top open and the wall thinner than
+  the round. The opening isn't made yet. A way round, `top` being the flat face:
+  `part - Offset(part, -wall).Value - Extrude(top, -wall).Value`.
+- **A cylinder cut by slanted planes and opened at one of them is an error** where it came out valid, shut, without one of its
+  walls and with the wrong volume (GitHub issue 215), mostly with `JoinKind.Intersection`. Many such solids are still refused
+  with either `JoinKind`, and whether one is can turn on how it was built.
+- **Known:** `Fillet` along the edges of such an opening's rim often fails, with an error.
+
+### Fixed: parts turned from an arc that ends on the axis, through STEP
+
+- **Fixed: `ImportStep` lost the domed face of a part revolved from an arc that ends on the axis, its centre off the
+  axis** (kernel decision 3742; GitHub issue 148). The face came back with no area and the part with the wrong volume,
+  with no diagnostic; only `IsValid` was false. The files were right: read them again.
+- **Fixed: `ExportStep` of a part revolved from an arc that starts and ends on the axis** wrote a file that reads as the
+  whole circle revolved, valid and wrong (kernel decision 3743): a part of 170.9 came back as 2,131.8. Export such a part
+  again.
+- **Fixed: `ImportStep` never returned** on some hyperboloids with a hole beside the pole, and threw on some rings turned from a
+  hyperbola (kernel decisions 3744 and 3745).
+
+### Fixed: sweeps along long or wavy paths, a regression in 0.13.0
+
+- **Fixed: `Sweep` along a spline through many points came out worse at 0.13.0's finer default tolerance than at 0.12.1's**
+  (GitHub issue 181; kernel decision 3746). A disc of radius 1.2 round a closed spline through 48 points was 5.2e-4 off in
+  volume, with its skin up to 0.02 off, and `geometry.conversion-inexact` warned of up to 0.262. It is now 1.4e-8 off,
+  within its tolerance of 1.2e-5, with no warning. A finer tolerance no longer misses by more than a looser one,
+  except where the path's frame jumps, which is as it was.
+- **Fixed with it: Booleans and meshes of such a sweep** (issues 189 and 191). Joining a tie to the rail, or cutting one
+  from the other, gave valid solids wrong by up to 6 of the 7.07 mm³ they share, and the rail's mesh held 7% less than the
+  rail.
+- Sweeps that met their tolerance before are unchanged, to the last bit. The affected ones have more spans (163 in place
+  of 100 for the rail above).
+- **Fixed: the offset of a long or wavy sweep, and the thickening of a face with many spans, could close loosely** (kernel
+  decision 3747). The seam of the rail above, offset by 0.3, is now 6.1e-6 loose at the default tolerance, where 0.13.0 gave
+  0.262. Offsets of square sweeps along wavy paths still fail, or close loosely with a warning, as they did. An offset that
+  0.13.0 refused at once for such an edge may now be refused later, by the checks of its result.
+
+### Fixed: threads and ridges of many turns refused as crossing themselves (GitHub issue 158)
+
+- **Fixed: a screw's ridge or thread with level sides was refused from about six turns up**, however far apart its turns
+  (`construction.sweep-folds`, "face 1 crosses face 5"; kernel decision 3748; GitHub issue 158, new in 0.13.0). So were
+  some long round springs, square springs facing their axis, and threads with turns less than about 1e-5 apart. Those
+  of the issue build now, with the right volumes. Some clear ridges of about 13 turns and more are still refused, as
+  before: "its path couldn't be shown clear of itself".
+- **Results change:** many sweeps and some lofts winding several turns that were refused, though clear of themselves,
+  build.
+
 ## 0.13.0
 
 0.13.0 is about knowing how far to trust a result. Tolerances follow one rule you can read and set, reports say whether

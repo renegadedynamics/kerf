@@ -532,6 +532,46 @@ internal static class Failures
     }
 
     /// <summary>
+    /// What <paramref name="operation"/> gives and the warnings raised meanwhile, for a member that returns them beside its
+    /// answer; a step around it hears them too, and a failure carries them.
+    /// </summary>
+    internal static (T Value, ImmutableArray<Diagnostic> Warnings) Answered<T>(Func<T> operation)
+    {
+        T value;
+        WarningLog.Collector log;
+        using (log = WarningLog.Open())
+            value = WarningsOnFailure(log, operation);
+        return (value, [.. log.Raised]);
+    }
+
+    /// <summary>
+    /// What <paramref name="operation"/> gives, each warning raised meanwhile raised for the step running with
+    /// <paramref name="subject"/> before its words: one of several alike pieces of a step's work, saying which.
+    /// </summary>
+    internal static T Naming<T>(Func<string> subject, Func<T> operation)
+    {
+        // Not handed on as they are: said again below, named
+        WarningLog.Collector log;
+        using (log = WarningLog.Trying())
+        {
+            try
+            {
+                return operation();
+            }
+            finally
+            {
+                log.Dispose();
+                if (log.Raised.Count > 0)
+                {
+                    string name = subject();
+                    foreach (var warning in log.Raised)
+                        WarningLog.Raise(warning with { Message = $"{name}: {warning.Message}" });
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// A shorthand that makes an object (an operator, <c>Scaled</c>, <c>Clean</c>) run as a step: the object carries the
     /// warnings raised meanwhile (<see cref="ModelShape.WarningHistory"/>), and a failure, which it throws, carries them.
     /// </summary>

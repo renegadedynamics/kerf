@@ -306,7 +306,56 @@ public class GeomFill_SweepNativeTests(ITestOutputHelper output)
         }
         string[] aNWords = aN[k].Split(' '), aPWords = aP[k].Split(' ');
         return aNWords[0] == "PIPE" && aPWords[0] == "PIPE" && aNWords[1] == aPWords[1] && aNWords[2] == aPWords[2]
-               && BitConverter.Int64BitsToDouble(Convert.ToInt64(aPWords[3], 16)) < 1.0e-4;
+               && Number(aPWords[3]) < 1.0e-4 && IsThroughPoints(aN, aP, Number(aNWords[3]));
+    }
+
+    // Decision 3746: where native's fit ran out of its 30 spans and says its error is past the tolerance, 1e-4, the port's
+    // is made again with more, is within it, and passes through native's points
+    private static bool IsOutOfSpans(string theNative, string thePort)
+    {
+        string[] aN = theNative.Split('\n'), aP = thePort.Split('\n');
+        int i = 0;
+        while (i < aN.Length && i < aP.Length && aN[i] == aP[i])
+        {
+            ++i;
+        }
+        if (i == aN.Length || i == aP.Length)
+        {
+            return false;
+        }
+
+        string[] aNWords = aN[i].Split(' '), aPWords = aP[i].Split(' ');
+        int anError = aNWords[0] switch { "PIPE" => 3, "SWEEP" => 2, _ => 0 };
+        return anError > 0 && aNWords.Length == aPWords.Length
+               && Enumerable.Range(0, aNWords.Length).All(k => k == anError || aNWords[k] == aPWords[k])
+               && Error(aNWords) > 1.0e-4 && Error(aPWords) <= 1.0e-4 && Knots(aN).Length == 31 && Knots(aP).Length > 31
+               && IsThroughPoints(aN, aP, Error(aNWords));
+
+        double Error(string[] words) => Number(words[anError]);
+    }
+
+    private static double Number(string theHex) => BitConverter.Int64BitsToDouble(Convert.ToInt64(theHex, 16));
+
+    private static string[] Words(string[] theLines, string theTag) =>
+        theLines.FirstOrDefault(line => line.StartsWith(theTag + " ", StringComparison.Ordinal))?.Split(' ')[1..] ?? [];
+
+    // The surface's knots along the path
+    private static double[] Knots(string[] theLines) => [.. Words(theLines, "VK").Select(static knot => Number(knot.Split('x')[0]))];
+
+    // Whether the port's surface passes through native's points (GRID: five along the path at each of five across it), as
+    // near as the two fits' errors let it: 1e-4 each, or native's own error in its last span, which covers what its others
+    // didn't reach
+    private static bool IsThroughPoints(string[] theNative, string[] thePort, double theNativeError)
+    {
+        string[] aNPoints = Words(theNative, "GRID"), aPPoints = Words(thePort, "GRID");
+        double[] aKnots = Knots(theNative);
+        return aNPoints.Length == 25 && aPPoints.Length == 25 && Enumerable.Range(0, 25).All(k =>
+        {
+            double v = aKnots[0] + (aKnots[^1] - aKnots[0]) * (k % 5) / 4.0;
+            double[] aNPoint = [.. aNPoints[k].Split(',').Select(Number)], aPPoint = [.. aPPoints[k].Split(',').Select(Number)];
+            double anOff = Math.Sqrt(aNPoint.Zip(aPPoint, static (a, b) => (a - b) * (a - b)).Sum());
+            return anOff <= 1.0e-4 + (v > aKnots[^2] && v < aKnots[^1] ? Math.Max(theNativeError, 1.0e-4) : 1.0e-4);
+        });
     }
 
     [Theory]
@@ -324,7 +373,8 @@ public class GeomFill_SweepNativeTests(ITestOutputHelper output)
             {
                 return;
             }
-            if (IsPipeBetweenTwoSections(theKind, aNative, aPort) || IsSectionMoved(theKind, aNative, aPort) || IsGuideTrihedronFixed(theKind, aNative, aPort) || IsSecondDerivativeFixed(theKind, aNative, aPort))
+            if (IsPipeBetweenTwoSections(theKind, aNative, aPort) || IsSectionMoved(theKind, aNative, aPort) || IsGuideTrihedronFixed(theKind, aNative, aPort) || IsSecondDerivativeFixed(theKind, aNative, aPort)
+                || IsOutOfSpans(aNative, aPort))
             {
                 Interlocked.Increment(ref anIntended);
             }

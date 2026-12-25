@@ -464,7 +464,7 @@ public sealed class DrawCorpus(string theTestsDirectory)
     [
         "de/step_1/A7", "de/step_1/A8", "de/step_1/B6", "de/step_1/C5", "de/step_1/C7", "de/step_1/C9", "de/step_1/D9",
         "de/step_1/E1", "de/step_1/E2",
-        "de/step_1/E6", // its first read had 10 solids for the reference's 8 until decision 78001
+        "de/step_1/E6", // its first read had 10 solids for the reference's 8 until decision 3730
         "de/step_1/F2", "de/step_1/G4", "de/step_1/G5", "de/step_1/G8", "de/step_1/G9",
         "de/step_1/K5", "de/step_1/P8", "de/step_1/S3", "de/step_1/T4", "de/step_1/T6", "de/step_1/U1", "de/step_1/U7",
         "de/step_1/U8", "de/step_1/U9", "de/step_1/V1", "de/step_1/V2", "de/step_1/V3", "de/step_1/V4", "de/step_1/V5",
