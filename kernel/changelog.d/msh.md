@@ -19,7 +19,7 @@
   no volume. Some tori with such edges were also left open beside them. Of 300 spheres and 300 tori with three random
   edges, all are now closed, within their deflection and hold their volume.
   Of 2,800 random faces with one to five such edges, on seven kinds of solid, 2,788 are closed and of the right volume
-  (2,254 before), and the others say they aren't (152 said nothing before).
+  (2,254 before), and each of the others gives a warning or an error (152 gave none before).
 - **Fixed: a part cone had triangles of no width at its tip** (issue 131; decision 84404), eight on each tried.
 - **Results change:** parts with loose edges give a warning where they gave none. Meshes change only on faces that strayed
   from the deflection asked, at cone tips, and on faces with internal edges; a face that strayed has more triangles, at
