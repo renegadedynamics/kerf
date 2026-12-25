@@ -1077,6 +1077,7 @@ Kerf.Fillets.FilletDiagnostics.OffDistance			diagnostic	code fillet.off-distance
 Kerf.Fillets.FilletDiagnostics.OffRound			diagnostic	code fillet.off-round; new in 0.12.0 (decision 3180)
 Kerf.Fillets.FilletDiagnostics.PastFaceEnd			diagnostic	code fillet.past-face-end; new in 0.12.0 (lane FF round 2, decision 3187)
 Kerf.Fillets.FilletDiagnostics.RadiusChangesAtACorner			diagnostic	R1: new property for the inline code fillet.radius-changes-at-a-corner
+Kerf.Fillets.FilletDiagnostics.ReachesFeature			diagnostic	code fillet.reaches-feature; to fill
 Kerf.Fillets.FilletDiagnostics.SelfIntersecting			diagnostic	code fillet.self-intersecting; was Kerf.Fillets.FilletOperations.SelfIntersecting
 Kerf.Fillets.FilletDiagnostics.SizeNotComputed			diagnostic	code fillet.size-not-computed; to fill
 Kerf.Fillets.FilletDiagnostics.TangencyError	ChFi2d_TangencyError		diagnostic	code fillet.tangency-error; R1: new property for the 2D status's code, built from its name before

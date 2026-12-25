@@ -677,7 +677,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         Assert.Equal(8, loop.Length);
         Result<ShapeWithHistory<Shape>> made = drilled.Chamfer(loop, 3, Collapse);
         Assert.True(made.IsSuccess, made.Error?.Message);
-        Assert.True(made.Value.Shape.Validate().IsValid);
+        Assert.True(new Kerf.Engine.Healing.Checks.Analyzer(made.Value.Shape).IsValid());
 
         // The hole's middle is 1.5 under the slope, so it's 28.5 long on average
         double plain = prism.Chamfer([.. Top(prism, 30).OuterWire().Value.AllEdges()], 3, Collapse).Value.Shape.IntegrateVolume().Value;

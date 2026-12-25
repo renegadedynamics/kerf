@@ -283,7 +283,7 @@ public class FilletLimitsTests
         Shape disc = Solid.Cylinder(10, 5).Value.Shape.Cut(Solid.Cylinder(1, 5).Value.Shape.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(8, 0, 0))))).Value.Shape;
         var made = disc.Fillet([Circle(disc, 5)], 5);
         Assert.True(made.IsSuccess, made.Error?.Message);
-        Assert.True(made.Value.Shape.Validate().IsValid);
+        Assert.True(new Kerf.Engine.Healing.Checks.Analyzer(made.Value.Shape).IsValid());
 
         // The disc turned by Pappus, less the hole by columns: under the round at u from the wall the part is sqrt(25 − (5 − u)²) high
         double rounded = Math.PI * 500 - Math.PI * (20 * 25 * (1 - Math.PI / 4) - 125 * (5.0 / 3 - Math.PI / 2)), hole = 0;

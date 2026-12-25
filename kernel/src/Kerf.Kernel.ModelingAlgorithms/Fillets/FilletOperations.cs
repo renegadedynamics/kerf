@@ -406,7 +406,7 @@ public static class FilletOperations
                 return !options.CheckResult ? done
                     : FilletLimits.WithFeatures(solid, done, new FilletLimits.Asked(
                         [.. given.Select(static s => s.Edge)],
-                        new Lazy<IReadOnlyList<(Edge Edge, double Reach)>>(() => FilletLimits.FilletReaches(solid, given, options), LazyThreadSafetyMode.None),
+                        new FilletLimits.RoundKind(solid, given, options),
                         given.All(s => s.EndRadius is null && s.Radius == given[0].Radius) ? given[0].Radius : null,
                         given.Max(static s => Math.Max(s.Radius, s.EndRadius ?? 0.0)), "fillet",
                         (plain, _) =>
@@ -917,7 +917,7 @@ public static class FilletOperations
             return !options.CheckResult ? chamfered
                 : FilletLimits.WithFeatures(solid, chamfered, new FilletLimits.Asked(
                     [.. given.Select(static s => s.Edge)],
-                    new Lazy<IReadOnlyList<(Edge Edge, double Reach)>>(() => FilletLimits.ChamferReaches(solid, given, options), LazyThreadSafetyMode.None),
+                    new FilletLimits.ChamferKind(solid, given, options),
                     options.Mode == ChamferMode.ByDistances && given.All(s => s.Angle is null && s.Distance == given[0].Distance && (s.SecondDistance ?? s.Distance) == s.Distance)
                         ? given[0].Distance : null,
                     given.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0)), "chamfer",

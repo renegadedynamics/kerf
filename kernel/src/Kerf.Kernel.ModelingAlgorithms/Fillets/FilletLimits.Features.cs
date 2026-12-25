@@ -32,15 +32,37 @@ internal static partial class FilletLimits
     /// <summary>What the fillet or chamfer is, for <see cref="WithFeatures"/>: how to build it on the shape without the features,
     /// and how to check a result built here.</summary>
     /// <param name="Edges">The edges asked.</param>
-    /// <param name="Reaches">Every edge blended, with how far its contacts can be (loosely).</param>
+    /// <param name="ReachesOf">Every edge of the shape blended, with how far its contacts can be (loosely).</param>
     /// <param name="Size">The one radius or length, if there's one on every edge and both faces.</param>
     /// <param name="Largest">The largest radius or length, for messages.</param>
     /// <param name="What">"fillet" or "chamfer".</param>
     /// <param name="OnPart">The blend on another shape with the same edges, some of its faces in others' places.</param>
     /// <param name="Finish">An outcome made here through the operation's own checks.</param>
-    internal sealed record Asked(Edge[] Edges, Lazy<IReadOnlyList<(Edge Edge, double Reach)>> Reaches, double? Size, double Largest, string What,
+    internal sealed record Asked(Edge[] Edges, Kind ReachesOf, double? Size, double Largest, string What,
                                  Func<Shape, Func<Face, Face>, Result<ShapeWithHistory<Shape>>> OnPart,
-                                 Func<EngineOutcome, Result<ShapeWithHistory<Shape>>> Finish);
+                                 Func<EngineOutcome, Result<ShapeWithHistory<Shape>>> Finish)
+    {
+        private IReadOnlyList<(Edge Edge, double Reach)>? _reaches;
+
+        // Worked out where first wanted, inside WithFeatures' own checks: it measures, and can fail
+        public IReadOnlyList<(Edge Edge, double Reach)> Reaches => _reaches ??= ReachesOf.Reaches();
+    }
+
+    /// <summary>A fillet's or a chamfer's edges and options, for how far its contacts reach.</summary>
+    internal abstract record Kind(Shape Shape)
+    {
+        public abstract IReadOnlyList<(Edge Edge, double Reach)> Reaches();
+    }
+
+    internal sealed record RoundKind(Shape Shape, EdgeFillet[] Edges, FilletOptions Options) : Kind(Shape)
+    {
+        public override IReadOnlyList<(Edge Edge, double Reach)> Reaches() => [.. FilletReaches(Shape, Edges, Options)];
+    }
+
+    internal sealed record ChamferKind(Shape Shape, EdgeChamfer[] Edges, ChamferOptions Options) : Kind(Shape)
+    {
+        public override IReadOnlyList<(Edge Edge, double Reach)> Reaches() => [.. ChamferReaches(Shape, Edges, Options)];
+    }
 
     // A feature: the faces hanging on the feet, each foot an inner wire of a face that isn't the feature's
     private sealed record Feature(HashSet<Shape> Faces, List<(Face Support, Wire Foot)> Feet)
@@ -82,6 +104,9 @@ internal static partial class FilletLimits
         {
             return done;
         }
+        // Measures made on the side, theirs to judge: an inexact fit under one isn't the result's to warn of. What is built here brings its
+        // own operations' warnings
+        using InexactFits.Scope fits = InexactFits.WatchIsolated();
         try
         {
             if (shape.AllFaces().Any(static f => InnerWires(f).Any()) && HeldToFeatures(shape, done, blend, cut) is { } held)
@@ -93,7 +118,7 @@ internal static partial class FilletLimits
         catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {
             // A result that reached a feature and couldn't be checked isn't given
-            return done.IsSuccess ? Result<ShapeWithHistory<Shape>>.Failure(Reaches(shape, [], blend, unchecked_: true)) : done;
+            return done.IsSuccess ? Result<ShapeWithHistory<Shape>>.Failure(Unchecked(blend)) : done;
         }
     }
 
@@ -153,7 +178,7 @@ internal static partial class FilletLimits
         }
 
         MarkMixed(plain, features, volume);
-        (Shape Shape, History History)? right = Joined(blended.Shape, history, features, Ways(neighbours, blend), out List<Feature> blocked, out Shape? partly);
+        (Shape Shape, History History)? right = Joined(blended.Shape, history, features, Ways(neighbours, blend), out List<Feature> blocked, out Shape? partly, out List<Diagnostic> kept);
         if (right is { } answer)
         {
             if (done.IsSuccess && Agrees(answer.Shape, done.Value.Shape, features))
@@ -161,7 +186,7 @@ internal static partial class FilletLimits
                 return null;
             }
             Shape built = answer.Shape;
-            Result<ShapeWithHistory<Shape>> finished = blend.Finish(new EngineOutcome(true, () => built, answer.History, Warnings: warnings));
+            Result<ShapeWithHistory<Shape>> finished = blend.Finish(new EngineOutcome(true, () => built, answer.History, Warnings: [.. warnings, .. kept]));
             if (finished.IsSuccess)
             {
                 return finished;
@@ -179,7 +204,7 @@ internal static partial class FilletLimits
             // the edge, all of it for a boss the edge goes round
             double expected = BooleanVolumes.VolumeOf(rest) + blocked.Sum(static f => f.Volume);
             double change = Math.Abs(BooleanVolumes.VolumeOf(blended.Shape) - BooleanVolumes.VolumeOf(plain));
-            double length = blend.Reaches.Value.Sum(static r => Kerf.Measurement.MeasureOperations.IntegrateLengthOrThrow(r.Edge));
+            double length = blend.Reaches.Sum(static r => Kerf.Measurement.MeasureOperations.IntegrateLengthOrThrow(r.Edge));
             double wide = Math.Min(length, blocked.Sum(static f => f.Feet.Max(static x => x.Foot.AllEdges().Sum(static e => Kerf.Measurement.MeasureOperations.IntegrateLengthOrThrow(e)))));
             if (Math.Abs(BooleanVolumes.VolumeOf(done.Value.Shape) - expected) <= change * wide / length + 1e-7 * volume)
             {
@@ -218,7 +243,7 @@ internal static partial class FilletLimits
             return null;
         }
         var neighbours = new Neighbours(shape);
-        var beside = new HashSet<Shape>(blend.Reaches.Value.SelectMany(r => neighbours.Faces(r.Edge)).Select(static f => (Shape)f), ShapeHasher.Instance);
+        var beside = new HashSet<Shape>(blend.Reaches.SelectMany(r => neighbours.Faces(r.Edge)).Select(static f => (Shape)f), ShapeHasher.Instance);
         Kerf.Engine.Classification.SolidClassifier? classifier = null;
         foreach (Face face in gone.Where(f => !beside.Contains(f)))
         {
@@ -250,8 +275,10 @@ internal static partial class FilletLimits
 
     // The part's blend with the features put back: null where one stands or is sunk where no answer is known (blocked), with the blend
     // and the features that go with it whatever their place (partly)
-    private static (Shape Shape, History History)? Joined(Shape blended, History history, List<Feature> features, int way, out List<Feature> blocked, out Shape? partly)
+    private static (Shape Shape, History History)? Joined(Shape blended, History history, List<Feature> features, int way, out List<Feature> blocked, out Shape? partly,
+                                                             out List<Diagnostic> kept)
     {
+        kept = [];
         // Pockets go with convex edges and bosses with concave ones, whatever the order
         Feature[] commuting = [.. features.Where(f => !f.Mixed && way != 0 && f.Stands == way > 0)];
         Feature[] others = [.. features.Where(f => !commuting.Contains(f))];
@@ -282,6 +309,7 @@ internal static partial class FilletLimits
             {
                 return null;
             }
+            kept.AddRange(joined.Diagnostics.Where(static d => d.Severity == Severity.Warning));
             result = made.Shape.AllSolids().Length == 1 ? made.Shape.AllSolids()[0] : made.Shape;
             history.Merge(made.History.ToEngine(), keepsMakers: true);
         }
@@ -408,7 +436,7 @@ internal static partial class FilletLimits
     private static int Ways(Neighbours neighbours, Asked blend)
     {
         int way = 0;
-        foreach ((Edge edge, _) in blend.Reaches.Value)
+        foreach ((Edge edge, _) in blend.Reaches)
         {
             int turn = Turn(neighbours, edge);
             if (turn == 0 || (way != 0 && turn != way))
@@ -462,7 +490,7 @@ internal static partial class FilletLimits
     private static List<Feature> Near(Shape shape, Neighbours neighbours, Asked blend)
     {
         var reaches = new List<(Edge Edge, double Reach, IReadOnlyList<Face> Faces)>();
-        foreach ((Edge edge, double reach) in blend.Reaches.Value)
+        foreach ((Edge edge, double reach) in blend.Reaches)
         {
             IReadOnlyList<Face> faces = neighbours.Faces(edge);
             reaches.Add((edge, blend.Size is { } size && Contact(neighbours, edge, blend) is { } contact ? contact * size : reach, faces));
@@ -649,15 +677,15 @@ internal static partial class FilletLimits
         return (reshape.Apply(shape), history, bare);
     }
 
+    // The failure where the check itself failed: nothing measured, so nothing here can fail too
+    private static Diagnostic Unchecked(Asked blend) =>
+        Diagnostic.Error(FilletDiagnostics.ReachesFeature, Start(blend) + ", and what it left of it couldn't be checked.")
+            .WithShapes(blend.Edges.Select(static e => (Shape)e));
+
     // The failure: which feature, and the size that keeps clear of it, where every edge beside its foot gives that
-    private static Diagnostic Reaches(Shape shape, List<Feature> features, Asked blend, bool unchecked_ = false)
+    private static Diagnostic Reaches(Shape shape, List<Feature> features, Asked blend)
     {
         string size = SizeName(blend), start = Start(blend);
-        if (features.Count == 0 || unchecked_)
-        {
-            return Diagnostic.Error(FilletDiagnostics.ReachesFeature, start + ", and what it left of it couldn't be checked.")
-                .WithShapes(blend.Edges.Select(static e => (Shape)e));
-        }
         var neighbours = new Neighbours(shape);
         double? limit = blend.Size is null ? null : double.PositiveInfinity;
         Feature nearest = features[0];
@@ -665,7 +693,7 @@ internal static partial class FilletLimits
         {
             foreach ((Face support, Wire foot) in feature.Feet)
             {
-                foreach ((Edge edge, _) in blend.Reaches.Value)
+                foreach ((Edge edge, _) in blend.Reaches)
                 {
                     if (!neighbours.Faces(edge).Any(f => f.IsSame(support)))
                     {
