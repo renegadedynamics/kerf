@@ -229,7 +229,17 @@ internal static class CurveJoiner
                 var (edge, parameters) = SplineBuilder.BuildWithParameters([.. combined], whole);
                 var curve = edge.AsCurve();
                 for (int r = 0; r < run.Count; r++)
-                    joinDirections[r] = curve.Derivative(parameters[joinIndex[r]], 1).Normalized();
+                {
+                    if (r == run.Count - 1 && !whole)
+                        continue;   // the run's far end, no join of it
+                    var direction = curve.Derivative(parameters[joinIndex[r]], 1);
+                    // Splines out and back over one line stop where they turn: what is left of the derivative is rounding
+                    if (!(direction.Magnitude > SplineBuilder.Stopped))
+                        throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.JoinNotSmooth, string.Create(CultureInfo.InvariantCulture,
+                                $"Join {run[r]} can't be made smooth: one spline through all the points stops there and turns straight back, so it has no direction for the splines to share. Give one of them a tangent there (SplineTangent.Along)."))
+                            .WithValue("join", run[r]).WithValue("angle", Math.PI)]);
+                    joinDirections[r] = direction.Normalized();
+                }
             }
             for (int r = 0; r < run.Count; r++)
             {
