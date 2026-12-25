@@ -825,7 +825,7 @@ internal partial class WireFixer : RootFixer
                             bool     tmpUIsoDeg = false;
                             s.Singularity(j, ref preci, ref p3d, ref pd1, ref pd2, ref par1, ref par2, ref tmpUIsoDeg);
                             if (sac.Project(gac, p3d, MinTolerance(), out Point3D pr, out double split, true)
-                                < Max(preci, MinTolerance()))
+                                < Max(preci, MinTolerance()) && s.IsWithinReach(j, pr.DistanceTo(p3d)))
                             {
                                 if (split - a > Kerf.Engine.Foundation.Precision.PConfusion() && b - split > Kerf.Engine.Foundation.Precision.PConfusion())
                                 {

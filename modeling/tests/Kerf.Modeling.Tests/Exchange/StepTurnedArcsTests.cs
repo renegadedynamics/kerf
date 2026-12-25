@@ -294,6 +294,105 @@ public class StepTurnedArcsTests
         }
     }
 
+    // A hole at one pole that doesn't go through: the face's one bound is the hole's loop, and only the way it goes round says
+    // that the face is what lies outside it, on to the other pole. Turned round, the hole's own disc passed for the face
+    [Theory]
+    [InlineData(-3, 1)]
+    [InlineData(-3, -1)]
+    [InlineData(3, 1)]
+    [InlineData(3, -1)]
+    [InlineData(0.5, 1)]
+    public void A_lemon_or_an_apple_with_a_blind_hole_at_one_pole_comes_back_without_seams(double centre, int side)
+    {
+        const double radius = 6;
+        double half = Math.Acos(-centre / radius), high = Math.Sqrt(radius * radius - centre * centre), hole = Math.Min(1, (radius + centre) / 4);
+        var circle = new CircleCurve3D(In(centre, 0, 0), radius);
+        var profile = new Curve(Edge.FromCurve(circle, new Interval(2 * Math.PI - half, 2 * Math.PI + half)).Value)
+            + new Curve(new Line(new Point3D(0, 0, high), new Point3D(0, 0, -high)).Edge);
+        Part whole = Revolve(FillOutline(profile).Value, Axis3D.ZAxis).Value;
+        foreach (double angle in new[] { 0.0, 40, 135, 180, 250 })
+        {
+            Part part = whole - Placement.Translation(0, 0, side * 50) * Around(hole, angle) * new Cylinder(hole, 100);
+            Assert.True(part.Volume < whole.Volume * 0.999);
+            Seamless(part.Shape, part.Volume, $"hole at {angle}");
+        }
+    }
+
+    // A hole whose edge passes the pole within a file's uncertainty isn't at the pole: the pole is a feature of the surface,
+    // and a tolerance doesn't move the hole's edge to it
+    [Theory]
+    [InlineData(-3)]
+    [InlineData(3)]
+    [InlineData(0.5)]
+    public void A_hole_that_passes_the_pole_within_the_uncertainty_comes_back_as_it_was(double centre)
+    {
+        const double radius = 6;
+        double half = Math.Acos(-centre / radius), high = Math.Sqrt(radius * radius - centre * centre);
+        var circle = new CircleCurve3D(In(centre, 0, 0), radius);
+        var profile = new Curve(Edge.FromCurve(circle, new Interval(2 * Math.PI - half, 2 * Math.PI + half)).Value)
+            + new Curve(new Line(new Point3D(0, 0, high), new Point3D(0, 0, -high)).Edge);
+        Part whole = Revolve(FillOutline(profile).Value, Axis3D.ZAxis).Value;
+        foreach (double angle in new[] { 0.0, 40, 180 })
+        {
+            Part part = whole - Around(0.6 - 1e-3, angle) * new Cylinder(0.6, 60);
+            var stream = new MemoryStream();
+            Assert.True(Step.Write(ModelNode.Part(part.Shape), stream).IsSuccess);
+            string text = Regex.Replace(Without2D(Encoding.Latin1.GetString(stream.ToArray())), @"LENGTH_MEASURE\([^)]*\)(,#\d+,'distance_accuracy_value')", "LENGTH_MEASURE(1.E-3)$1");
+            Assert.Contains("LENGTH_MEASURE(1.E-3)", text);
+            Shape back = Step.Read(new MemoryStream(Encoding.Latin1.GetBytes(text))).Value.ToShape().Value;
+            double got = back.IntegrateVolume().Value;
+            Assert.True(Math.Abs(got / part.Volume - 1) < 1e-4 && back.IsValid, $"hole at {angle}: {got:G9} for {part.Volume:G9}, valid {back.IsValid}");
+        }
+    }
+
+    // A hole 1E-6 from the pole, whose loop's corner by the pole can be read at any angle: right, or said to be wrong. On the
+    // hyperbola the reading never ended (decision 79103)
+    [Theory]
+    [InlineData("spline", true)]
+    [InlineData("arc", true)]
+    [InlineData("hyperbola", false)]
+    [InlineData("hyperbola", true)]
+    public async Task A_hole_a_hair_from_the_pole_is_read_right_or_reported(string name, bool isSeamless)
+    {
+        var hyperbola = new HyperbolaCurve3D(In(1, 15, -90), 3, 4);
+        (CircleCurve3D arc, double rim, double end) = Arc(2, 100);
+        Part whole = name switch
+        {
+            "arc" => Capped(arc, rim, end).Part,
+            "hyperbola" => Capped(hyperbola, 1.1, Where(hyperbola, 1.1, -3, 0)).Part,
+            _ => Capped(new BezierCurve3D([new(6, 0, 2), new(4, 0, 6), new(2, 0, 7), new(0, 0, 7)]), 0, 1).Part,
+        };
+        int made = 0;
+        foreach (double hole in new[] { 0.6, 1.0 })
+        {
+            foreach (double angle in new[] { 0.0, 45, 90, 180, 250 })
+            {
+                Part part;
+                try
+                {
+                    part = whole - Around(hole + 1e-6, angle) * new Cylinder(hole, 60);
+                }
+                catch (ModelingException)
+                {
+                    continue; // the cut itself is refused, at some angles
+                }
+                made++;
+                var stream = new MemoryStream();
+                Assert.True(Step.Write(ModelNode.Part(part.Shape), stream).IsSuccess);
+                string text = Without2D(Encoding.Latin1.GetString(stream.ToArray()));
+                byte[] file = Encoding.Latin1.GetBytes(isSeamless ? WithoutSeam(text) : text);
+                Result<ModelNode> read = await Task.Run(() => Step.Read(new MemoryStream(file)))
+                    .WaitAsync(TimeSpan.FromSeconds(120));
+                Assert.True(read.IsSuccess);
+                Shape back = read.Value.ToShape().Value;
+                double got = back.IntegrateVolume().Match(value => value, _ => double.NaN);
+                bool right = Math.Abs(got / part.Volume - 1) < 1e-5 && back.IsValid;
+                Assert.True(right || read.Diagnostics.Any(), $"{name}, hole of {hole} at {angle}: {got:G9} for {part.Volume:G9}, valid {back.IsValid}, and not said");
+            }
+        }
+        Assert.True(made >= 4, $"{made} of 10 made");
+    }
+
     // Written, read, and what was read written again: a face read is on the whole curve turned, not on an arc of it
     [Theory]
     [InlineData("lemon")]

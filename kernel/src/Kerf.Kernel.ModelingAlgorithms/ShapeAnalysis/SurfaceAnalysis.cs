@@ -52,6 +52,10 @@ internal class SurfaceAnalysis : Transient
     protected double[]              _firstPar = new double[4];
     protected double[]              _lastPar  = new double[4];
     protected bool[]                _uIsoDeg  = new bool[4];
+    // Kerf (decision 79101): how far from it a point may be and count as at it, whatever the precision asked for: a pole
+    // inside the meridian's range is a feature of the surface that a boundary may pass close by, and a tolerance wider
+    // than that says nothing of the pole. Unlimited for OCCT's own
+    private double[] _reach = [double.PositiveInfinity, double.PositiveInfinity, double.PositiveInfinity, double.PositiveInfinity];
     protected bool                  _isos;
     protected double                _uf;
     protected double                _ul;
@@ -169,6 +173,7 @@ internal class SurfaceAnalysis : Transient
         {
             other.Singularity(i + 1, ref _preci[i], ref _p3d[i], ref _firstP2d[i], ref _lastP2d[i],
                               ref _firstPar[i], ref _lastPar[i], ref _uIsoDeg[i]);
+            _reach[i] = other._reach[i];
         }
     }
 
@@ -242,6 +247,7 @@ internal class SurfaceAnalysis : Transient
         Bounds(out double su1, out double su2, out double sv1, out double sv2); // modified by rln on 12/11/97 mySurf-> is deleted
 
         _nbDeg = 0; //: r3
+        Array.Fill(_reach, double.PositiveInfinity);
 
         if (_surf is ConicalSurface conicS)
         {
@@ -358,12 +364,16 @@ internal class SurfaceAnalysis : Transient
             Array.Resize(ref _firstPar, count);
             Array.Resize(ref _lastPar, count);
             Array.Resize(ref _uIsoDeg, count);
+            Array.Resize(ref _reach, count);
         }
     }
 
     // Kerf (decision 79101): past a pole the meridian goes on at the other side of the axis, and a point near the pole has a
     // foot on each side, half a turn apart, of which the search may find the farther. Searches again from the found foot's
-    // mirror image across each pole, and takes what is nearer. Not where the foot found is the point (_gap)
+    // mirror image across each pole, and takes what is nearer. Only for a point by the pole: no further from it than a
+    // tenth of the meridian's size, and its distance from the pole of the size of its distance from the foot found (_gap). Elsewhere the
+    // foot is the right one but for rounding, and a whole conic turned passes every point twice, half a turn apart, so
+    // rounding would choose between the two
     private void AcrossPoles(in Point3D point, double preci, ref double u, ref double v)
     {
         if (_gap <= preci || _surf is not RevolutionSurface || NativeHealingAtPoles.IsNative)
@@ -385,14 +395,16 @@ internal class SurfaceAnalysis : Transient
         double foundU = u, foundV = v;
         for (int i = 0; i < _nbDeg && _preci[i] <= preci; i++)
         {
-            if (_uIsoDeg[i])
+            // a reach is a ten-thousandth of the meridian's size
+            double apart = point.DistanceTo(_p3d[i]);
+            if (_uIsoDeg[i] || _gap < 1e-3 * apart || apart > 1e3 * _reach[i])
             {
                 continue;
             }
 
             var mirror = new Point2D(foundU + (foundU - first > Math.PI ? -Math.PI : Math.PI), 2.0 * _firstP2d[i].Y - foundV);
             var foot = new Point2D();
-            if (SurfaceNewton(mirror, point, preci, ref foot) != 0 && point.DistanceTo(Value(foot)) is var gap && gap < _gap)
+            if (SurfaceNewton(mirror, point, preci, ref foot) != 0 && point.DistanceTo(Value(foot)) is var gap && gap < _gap - global::Kerf.Engine.Foundation.Precision.Confusion())
             {
                 (u, v, _gap) = (foot.X, foot.Y, gap);
             }
@@ -431,7 +443,7 @@ internal class SurfaceAnalysis : Transient
         }
 
         double atBound = global::Kerf.Engine.Foundation.Precision.PConfusion();
-        foreach (double v in RevolutionPoles.Find(revolution, sv1, sv2))
+        foreach (double v in RevolutionPoles.Find(revolution, sv1, sv2, out double reach))
         {
             // the ends are listed already
             if (v - sv1 <= atBound || sv2 - v <= atBound)
@@ -448,6 +460,7 @@ internal class SurfaceAnalysis : Transient
             _firstPar[i] = su1;
             _lastPar[i] = su2;
             _uIsoDeg[i] = false;
+            _reach[i] = reach;
         }
     }
 
@@ -514,6 +527,12 @@ internal class SurfaceAnalysis : Transient
     }
 
     /// <summary>
+    /// Whether a point at <paramref name="distance"/> from the singularity of rank <paramref name="num"/> can be at it
+    /// (Kerf, decision 79101): always, but for a pole inside a turned surface's meridian, near which it must be.
+    /// </summary>
+    internal bool IsWithinReach(int num, double distance) => distance <= _reach[num - 1];
+
+    /// <summary>
     /// Returns true if a surface boundary is degenerated with <paramref name="preci"/> and the point is within
     /// <paramref name="preci"/> of its singular point.
     /// </summary>
@@ -528,7 +547,7 @@ internal class SurfaceAnalysis : Transient
         {
             _gap = _p3d[i].DistanceTo(p3d);
             // rln S4135
-            if (_gap <= preci)
+            if (_gap <= preci && _gap <= _reach[i])
             {
                 return true;
             }
@@ -557,7 +576,7 @@ internal class SurfaceAnalysis : Transient
         {
             _gap = _p3d[i].DistanceTo(p3d);
             // rln S4135
-            if (_gap <= preci)
+            if (_gap <= preci && _gap <= _reach[i])
             {
                 if (gapMin > _gap)
                 {
@@ -607,7 +626,7 @@ internal class SurfaceAnalysis : Transient
             }
 
             // rln S4135
-            if (gap2 <= preci * preci && gapMin > gap2)
+            if (gap2 <= preci * preci && gapMin > gap2 && gap2 <= _reach[i] * _reach[i])
             {
                 gapMin = gap2;
                 indMin = i;
@@ -659,7 +678,7 @@ internal class SurfaceAnalysis : Transient
                 gap2 = Min(gap2, _p3d[i].DistanceSquaredTo(Value(pnt2d[j])));
             }
 
-            if (gap2 <= prec2 && gapMin > gap2)
+            if (gap2 <= prec2 && gapMin > gap2 && gap2 <= _reach[i] * _reach[i])
             {
                 gapMin = gap2;
                 indMin = i;
@@ -672,6 +691,7 @@ internal class SurfaceAnalysis : Transient
         }
 
         _gap = Math.Sqrt(gapMin);
+        prec2 = Min(prec2, _reach[indMin] * _reach[indMin]);
         Point2D pk = new Point2D();
 
         int k;
@@ -2071,6 +2091,7 @@ internal class SurfaceAnalysis : Transient
                 bool tmpUIsoDeg = _uIsoDeg[minIndex];
                 _uIsoDeg[minIndex] = _uIsoDeg[i];
                 _uIsoDeg[i]        = tmpUIsoDeg;
+                (_reach[minIndex], _reach[i]) = (_reach[i], _reach[minIndex]);
             }
         }
     }

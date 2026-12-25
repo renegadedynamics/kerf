@@ -100,7 +100,7 @@ public class RevolutionPolesTests
     // A circle that turns back just short of the axis: where it is nearest, with its distance as the singularity's size
     [Theory]
     [InlineData(3e-8)]
-    [InlineData(1e-3)]
+    [InlineData(1e-4)]
     public void A_meridian_that_turns_back_short_of_the_axis_gives_where_it_is_nearest(double gap)
     {
         var surface = new RevolutionSurface(new CircleCurve3D(In(5 + gap, 0, 40), 5), Axis);
@@ -108,6 +108,34 @@ public class RevolutionPolesTests
         Assert.Equal(0, analysis.NbSingularities(gap));
         Assert.Equal(1, analysis.NbSingularities(2.0001 * gap));
         Assert.True(analysis.IsDegenerated(new Point3D(0, 0, 0), 2.0001 * gap));
+    }
+
+    // A ring's inside is no pole, however large the precision asked for; nor is a point by the pole at it, but for its own
+    [Fact]
+    public void A_pole_is_one_only_close_to_the_axis()
+    {
+        Assert.Empty(RevolutionPoles.Find(new RevolutionSurface(new CircleCurve3D(In(5.01, 0, 40), 5), Axis), 0, 2 * Math.PI));
+
+        var analysis = new SurfaceAnalysis(new RevolutionSurface(new CircleCurve3D(In(3, 1, 0), 5), Axis));
+        Assert.True(analysis.IsDegenerated(new Point3D(1e-4, 0, 5), 1e-3));
+        Assert.False(analysis.IsDegenerated(new Point3D(1e-3, 0, 5), 1e-2));
+    }
+
+    // A whole parabola turned passes every point twice, half a turn apart. Far from its pole a point keeps the foot it had
+    [Fact]
+    public void A_point_far_from_the_pole_keeps_its_foot()
+    {
+        var surface = new RevolutionSurface(new ParabolaCurve3D(In(0, 0, 90), 300), Axis);
+        for (int i = 0; i < 60; i++)
+        {
+            double u = 0.1 * i, v = -200 - 40 * i;
+            Point3D point = surface.Value(u, v);
+            Point2D now = new SurfaceAnalysis(surface).ValueOfUV(point, 1e-7);
+            using (NativeHealingAtPoles.Scope())
+            {
+                Assert.Equal(new SurfaceAnalysis(surface).ValueOfUV(point, 1e-7), now);
+            }
+        }
     }
 
     [Fact]

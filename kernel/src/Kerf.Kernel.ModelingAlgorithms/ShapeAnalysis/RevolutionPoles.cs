@@ -11,13 +11,17 @@ namespace Kerf.Engine.Healing.Analysis;
 /// point of the axis is at no distance from it in any direction, so with one direction across the axis chosen, the
 /// meridian's poles are among the roots of its height in that direction: a scalar function, solved in closed form for a
 /// line or a conic and by its control points and samples for the rest. The places where it comes nearest without a root
-/// are given too: an arc that ends within tolerance of the axis may turn back before it. How near each is is for the
-/// caller to measure.
+/// are given too: an arc that ends within tolerance of the axis may turn back before it. A place further from the axis
+/// than a ten-thousandth of the meridian's size is no pole and isn't given: a ring's inside, or a root of a meridian that
+/// isn't in a plane with the axis. How near each of the rest is is for the caller to measure.
 /// </summary>
 internal static class RevolutionPoles
 {
     /// <summary>The meridian's parameters of its meetings with the axis inside the range, in no order.</summary>
-    internal static List<double> Find(RevolutionSurface surface, double first, double last)
+    internal static List<double> Find(RevolutionSurface surface, double first, double last) => Find(surface, first, last, out _);
+
+    /// <summary>As the other, and gives how far from the axis or from a pole counts as at it, whatever the tolerance.</summary>
+    internal static List<double> Find(RevolutionSurface surface, double first, double last, out double reach)
     {
         Curve3D meridian = surface.BasisCurve;
         while (meridian is TrimmedCurve3D trimmed)
@@ -30,6 +34,7 @@ internal static class RevolutionPoles
         Point3D origin = axis.Origin;
         Vector3D Across(Vector3D w) => w - (along * w.Dot(along));
         var found = new List<double>();
+        double extent = 0.0;
 
         switch (meridian)
         {
@@ -40,6 +45,7 @@ internal static class RevolutionPoles
                 double square = step.Dot(step);
                 if (square > 1e-24)
                 {
+                    extent = Math.Sqrt(square);
                     Add(-from.Dot(step) / square);
                 }
                 break;
@@ -60,14 +66,17 @@ internal static class RevolutionPoles
                 switch (conic)
                 {
                     case CircleCurve3D circle:
+                        extent = circle.Radius;
                         Turns(a * circle.Radius, b * circle.Radius, c);
                         break;
                     case EllipseCurve3D ellipse:
+                        extent = ellipse.MajorRadius;
                         Turns(a * ellipse.MajorRadius, b * ellipse.MinorRadius, c);
                         break;
                     case HyperbolaCurve3D hyperbola:
                     {
                         // a cosh t + b sinh t + c = 0, a quadratic in e^t
+                        extent = Math.Max(hyperbola.MajorRadius, hyperbola.MinorRadius);
                         double p = a * hyperbola.MajorRadius, q = b * hyperbola.MinorRadius;
                         Quadratic(0.5 * (p + q), c, 0.5 * (p - q), w =>
                         {
@@ -80,6 +89,7 @@ internal static class RevolutionPoles
                     }
 
                     case ParabolaCurve3D parabola:
+                        extent = parabola.FocalLength;
                         Quadratic(a / (4.0 * parabola.FocalLength), b, c, Add);
                         break;
                 }
@@ -98,6 +108,8 @@ internal static class RevolutionPoles
                 break;
         }
 
+        double atPole = reach = 1e-4 * extent;
+        found.RemoveAll(v => !(Across(meridian.Value(v) - origin).Magnitude <= atPole));
         return found;
 
         void Add(double v)
@@ -168,6 +180,7 @@ internal static class RevolutionPoles
             }
 
             side /= size;
+            extent = size;
             for (int i = 1; i < ends.Upper(); i++)
             {
                 double from = ends[i], to = ends[i + 1];
