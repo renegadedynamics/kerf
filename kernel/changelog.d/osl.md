@@ -15,3 +15,11 @@
 - **`IntersectAllFaces` and `RemoveInternalEdges` don't matter to such a shell:** it is built as if both were set.
 - **Known, as with any offset of a round:** where the wall is within about 3e-4 of the round's radius but not equal to it, the
   shell is right but its mesh can be unclosed, so an STL of it doesn't read back as a solid. Use a wall equal to the round.
+
+### Fixed: a wall that covered part of its opening (lane OSL)
+
+- **Fixed: a thin wall outside a part whose opening runs on smoothly into a round could cover a strip of the opening**, valid and
+  with no diagnostic (decisions 75004 and 75005; GitHub issue 232). Outside a box with a top edge rounded by 4, its top open, a wall
+  of 0.2 covered a strip 1.28 wide. 0.13.1 made these where 0.13.0 refused them; beside upright rounds they were silent too. Now most are made right, with either join.
+- **A wall that still covers part of an opening, inwards or outwards, is refused** with `offset.failed`, which names the opening and
+  a place on it. Some openings beneath a rounded edge are, with the intersection join, as are some at the side of a slot with round ends.

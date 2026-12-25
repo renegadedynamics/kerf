@@ -9,3 +9,9 @@
   that ends less than about twice the wall beneath the opening, which a box with sharp edges can have; and openings whose shared sharp edge isn't square or is broken by a notch.
 - **Known, as with any `Offset` of a round:** where the wall is within about 3e-4 of the round's radius but not equal to it, the
   shell is right but its mesh can be unclosed, so an STL of it doesn't read back as a solid. Use a wall equal to the round.
+
+### Fixed: `Offset` and `Hollow` could cover part of an opening (lane OSL)
+
+- **Fixed: a thin wall put outside a part, its opening beside a rounded edge, could cover a strip of the opening**, valid and with no
+  diagnostic (GitHub issue 232; kernel decisions 75004 and 75005). 0.13.1 gave these with `JoinKind.Arc` where 0.13.0 gave an error. Most are now
+  made right, with either `JoinKind`; a wall that still covers part of an opening is an error.
