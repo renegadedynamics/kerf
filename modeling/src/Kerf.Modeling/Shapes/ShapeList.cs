@@ -52,6 +52,24 @@ public sealed class ShapeList<T> : IReadOnlyList<T>, IEquatable<ShapeList<T>> wh
     /// </summary>
     public IShape? Origin { get; }
 
+    // The origins of other selections added to this one (AddRange); default for none
+    private readonly ImmutableArray<IShape> _added;
+
+    private ShapeList(ImmutableArray<T> items, IShape? origin, ImmutableArray<IShape> added) : this(items, origin) => _added = added;
+
+    // Every shape this list says it was selected from: a shape added by itself may be from none of them
+    internal IEnumerable<IShape> Origins
+    {
+        get
+        {
+            if (Origin is { } origin)
+                yield return origin;
+            if (!_added.IsDefault)
+                foreach (var other in _added)
+                    yield return other;
+        }
+    }
+
     /// <summary>The number of shapes.</summary>
     public int Count => _items.Length;
 
@@ -74,13 +92,14 @@ public sealed class ShapeList<T> : IReadOnlyList<T>, IEquatable<ShapeList<T>> wh
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
     /// <summary>The shapes that pass a test, in order, keeping the list's <see cref="Origin"/>.</summary>
-    public ShapeList<T> Where(Func<T, bool> predicate) => new(Enumerable.Where(_items, predicate), Origin);
+    public ShapeList<T> Where(Func<T, bool> predicate) => new([.. Enumerable.Where(_items, predicate)], Origin, _added);
 
     /// <summary>This list with a shape added at the end.</summary>
-    public ShapeList<T> Add(T shape) => new(_items.Add(shape), Origin);
+    public ShapeList<T> Add(T shape) => new(_items.Add(shape), Origin, _added);
 
     /// <summary>This list with shapes added at the end.</summary>
-    public ShapeList<T> AddRange(IEnumerable<T> shapes) => new(_items.AddRange(shapes), Origin);
+    public ShapeList<T> AddRange(IEnumerable<T> shapes) => new(_items.AddRange(shapes), Origin,
+        shapes is ShapeList<T> other && other.Origins.Any() ? [.. _added.IsDefault ? [] : _added, .. other.Origins] : _added);
 
     /// <summary>The shapes of another type in the list.</summary>
     public ShapeList<TOther> OfType<TOther>() where TOther : struct, IShape<TOther> =>

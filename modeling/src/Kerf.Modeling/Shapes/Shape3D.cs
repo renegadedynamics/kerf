@@ -149,7 +149,7 @@ public static partial class Shape3DExtensions
                                                 : $"The chamfer with a length of {Formatting.Number(length)} failed; try a smaller length."),
                                             chamfered);
                 var result = Shape3DExtensions.Make3DResult(built.Shape);
-                return result.MadeBy(ModelHistory.FromAlgorithm(s => built.History.Modified(s), s => built.History.Generated(s), [self.AsShape()], result));
+                return result.MadeBy(ModelHistory.FromAlgorithm(built.History, [self.AsShape()], result).KeepingMakers());
             });
 
         /// <summary>
@@ -196,8 +196,7 @@ public static partial class Shape3DExtensions
                 if (!moved.TryKeep(out var built))
                     throw Failures.Failed(moved.Diagnostics);
                 var result = Shape3DExtensions.Make3DResult(built.Shape);
-                return result.MadeBy(ModelHistory.FromAlgorithm(s => built!.History.Modified(s), s => built!.History.Generated(s),
-                                                                 [self.AsShape()], result));
+                return result.MadeBy(ModelHistory.FromReplacing(built!.History, [self.AsShape()], result));
             });
 
         /// <summary>
@@ -252,8 +251,7 @@ public static partial class Shape3DExtensions
                                             Shape3DExtensions.EdgesAtFault(filleted.Diagnostics));
                 }
                 var result = Shape3DExtensions.Make3DResult(built.Shape);
-                return result.MadeBy(ModelHistory.FromAlgorithm(s => built!.History.Modified(s), s => built!.History.Generated(s),
-                                                                 [self.AsShape()], result));
+                return result.MadeBy(ModelHistory.FromAlgorithm(built!.History, [self.AsShape()], result).KeepingMakers());
             });
 
         /// <summary>
@@ -458,7 +456,8 @@ public static partial class Shape3DExtensions
                 result = Refereed(self.AsShape(), result, thickness, join, faceList, options.Tolerance);
             // Turning the solid forward or over keeps its faces. With openings the kernel's record names the faces the wall keeps
             // as modified into what stands for them (decision 2763); Operations.Offset checks that it names every one
-            return result.MadeFrom(thick.History, [self.AsShape()]);
+            // An offset face, edge or vertex takes its source's place, unless the wall keeps that too
+            return result.MadeFrom(thick.History, [self.AsShape()], replaces: true);
         }
 
         internal ShapeList<Shape>? IntersectCoreOfShape3D(object other, double tolerance, bool includeTouched)

@@ -278,7 +278,7 @@ public static partial class WireExtensions
                     throw new InvalidOperationException("An internal error occured creating the chamfer");
                 var result = ((Face)fixedShape).OuterWire().ValueOrFailure();
                 // The edges the chamfers trimmed are modified (OCCT's DescendantEdge); the builder answers nothing as generated
-                return (Wire)result.MadeBy(ModelHistory.FromAlgorithm(built.Modified, _ => [], [self], result));
+                return (Wire)result.MadeBy(ModelHistory.FromAlgorithm(built.History.Modified, _ => [], built.History.IsRemoved, [self], result));
             });
 
         /// <summary>This wire with its very short edges (below <paramref name="tolerance"/>) and gaps fixed.</summary>

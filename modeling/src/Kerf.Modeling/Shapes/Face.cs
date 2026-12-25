@@ -594,7 +594,7 @@ public static partial class FaceExtensions
                 if (!self.NormalAt().IsNear(face.NormalAt()))
                     face = (Face)(-face);
                 // The edges the chamfers trimmed are modified (OCCT's DescendantEdge); the builder answers nothing as generated
-                var record = ModelHistory.FromAlgorithm(built.Modified, _ => [], [self], face);
+                var record = ModelHistory.FromAlgorithm(built.History.Modified, _ => [], built.History.IsRemoved, [self], face);
                 return (Face)face.MadeBy(record.WithModified(self, face));
             });
 
@@ -697,8 +697,8 @@ internal static class Chamfers2D
     /// <exception cref="ModelingException">An angle that can't close at a corner: <see cref="ModelingDiagnostics.NoSolution"/>.</exception>
     /// <remarks>Each corner is passed down by its vertex: an arc and its chord meet at both ends, and a pair of edges alone
     /// chamfered whichever end the kernel found first (decision 3113).</remarks>
-    internal static (Face Shape, Func<Shape, IEnumerable<Shape>> Modified) Corners(Face face, List<(Vertex Corner, Edge First, Edge Second)> corners,
-                                                                                   double distance, double secondDistance, Angle? angle)
+    internal static (Face Shape, ShapeHistory History) Corners(Face face, List<(Vertex Corner, Edge First, Edge Second)> corners,
+                                                               double distance, double secondDistance, Angle? angle)
     {
         double[] seconds = [.. corners.Select(c => angle is { } a ? ByAngle(distance, a, c) : secondDistance)];
         double[] groups = [.. seconds.Distinct()];
@@ -706,7 +706,7 @@ internal static class Chamfers2D
         {
             var built = Failures.Get(face.Chamfer2D(corners.Select(static c => (c.Corner, c.First)), distance, groups.Length == 0 ? secondDistance : groups[0], checkResult: false),
                                      () => "2D chamfer");
-            return (built.Shape, s => built.History.Modified(s));
+            return (built.Shape, built.History);
         }
         // The way each edge leaves its corner, to find the corners again in the face each group leaves
         var leaving = corners.Select(c => (First: Leaving(c.First, c.Corner.Point), Second: Leaving(c.Second, c.Corner.Point))).ToList();
@@ -726,7 +726,7 @@ internal static class Chamfers2D
             histories.Add(built);
             current = built.Shape;
         }
-        return (current, s => Through(histories, s));
+        return (current, histories.Select(static h => ModelHistory.FromHistory(h.History).KeepingMakers()).Aggregate(static (r, h) => r.Merge(h)).ToHistory());
     }
 
     /// <summary>
@@ -787,25 +787,6 @@ internal static class Chamfers2D
             var d = curve.Derivatives(start ? range.Minimum : range.Maximum, 1).FirstDerivative;
             return d.Magnitude <= Constants.Tolerance ? null : (start ? d : -d) / d.Magnitude;
         }
-    }
-
-    // A shape's descendants through each group's chamfer in turn: none where no group modified it
-    private static IEnumerable<Shape> Through(List<ShapeWithHistory<Face>> histories, Shape shape)
-    {
-        List<Shape> current = [shape];
-        bool changed = false;
-        foreach (var step in histories)
-        {
-            var next = new List<Shape>();
-            foreach (var s in current)
-            {
-                var modified = step.History.Modified(s);
-                changed |= modified.Count > 0;
-                next.AddRange(modified.Count > 0 ? modified : [s]);
-            }
-            current = next;
-        }
-        return changed ? current : [];
     }
 
     // The second side for an angle from the first edge, the reference, which is straight (a curved one is refused: an angle

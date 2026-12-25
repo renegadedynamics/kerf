@@ -4,7 +4,7 @@ Kerf.Modeling is a .NET 10 CAD modelling library: build123d's API, in C#, over K
 Open CASCADE). This guide gets you from nothing to a part, a mesh and a STEP file, and covers what most often
 trips people up. If you know build123d, [name-map.md](name-map.md) lists every name that changed.
 
-Every example here was compiled and run against Kerf 0.13.0, and its volumes checked by hand.
+Every example here was compiled and run against Kerf 0.13.1, and its volumes checked by hand.
 
 ## 1. Setting up
 
@@ -12,7 +12,7 @@ You need the .NET 10 SDK (`dotnet --version` shows 10.0 or later). The quickest 
 `dotnet run`: no project file needed.
 
 ```csharp
-#:package Kerf.Modeling@0.13.0
+#:package Kerf.Modeling@0.13.1
 #:property PublishAot=false
 using Kerf;
 using Kerf.Geometry;
@@ -31,7 +31,7 @@ runs are quick.
 
 - `#:property PublishAot=false` stops a file-based app from pulling in the native-compilation package, which isn't
   needed and gives a NuGet warning.
-- In a project instead: `dotnet add package Kerf.Modeling --version 0.13.0`. It brings the four kernel packages with it.
+- In a project instead: `dotnet add package Kerf.Modeling --version 0.13.1`. It brings the four kernel packages with it.
 - The packages carry IL only (from 0.8.0), the same on every platform, so `dotnet run` compiles Kerf with the JIT as it
   goes. For a faster start, an application sets `PublishReadyToRun` when it publishes
   (`dotnet publish -r win-x64 -p:PublishReadyToRun=true`), which compiles Kerf ahead of time with it.
@@ -118,6 +118,9 @@ Sketch Section(IReadOnlyList<Point3D> points)
     return FillOutline([Kerf.Construction.ShapeFactory.FromCurve(spline.Value).Value]).Value;
 }
 ```
+
+The kernel's closed interpolation, used here for its parameters, guesses the first point's tangent, so its bend breaks there
+a little (less, the more points); a closed `Spline` through points (`periodic: true`) is even all round, whichever comes first.
 
 A section of several edges (an outline with corners) does the same edge by edge: each edge through the same number of
 points in every section, at `i / (m - 1)` for m points.
@@ -1017,8 +1020,8 @@ foreach (CurveJoin join in joined.Joins().Value)
   curve made, to 1e-9 rad; conditions that disagree fail with `modeling.spline-tangents-conflict` (its `point` and
   `angle`), a plane the curve would cross square with `modeling.spline-tangent-undefined`, and points in a row closer
   than 1e-6 with `modeling.spline-points-coincident`. `Weight` is the tangent's length, the curve's speed there: smaller
-  turns tighter, larger carries the direction further; left out, a length of about 1 taken from the points near it,
-  the same however the points and tangent are turned together. A weight here (and
+  turns tighter, larger carries the direction further; left out, it is 1 on a closed spline, and on an open one a length of about 1
+  taken from the points near it, the same however the points and tangent are turned together. A weight here (and
   a `BridgeEnd`'s `Weight`) is a tangent's length scale, not a NURBS (rational) weight as `BSpline`'s and `Bezier`'s are.
 - **Joined** (`Curve.Join(elements, smoothAt)`), each element starts where the one before it ends, within the larger
   of the two ends' vertex tolerances (1e-7 for curves Kerf makes), as `Wire.FromEdges` joins edges; a wider gap fails
@@ -1730,15 +1733,22 @@ given along their normals, out of the material when positive (other CAD systems'
 beside them extend or trim along their own surfaces to meet them, and the rest stay where they were. A round beside a
 moved face (a cylinder, torus or sphere tangent to it and to one other face) keeps its radius: Kerf takes it off, moves
 the faces, and rounds the edge again at that radius with its fillet's checks. Every moved face is checked to lie at the
-distance from where it was, and the volume against what the moved faces' areas, before and after, account for. A face
+distance from where it was, and the volume against what the moved faces' areas on the way account for. A face
 that meets a moved one tangentially and isn't such a round (a slot's round end beside its flat side) is refused, as is
 a round the fillet can't put back (past both its faces' ends) or a face moved through the solid, each saying which (a round
-past one face's end is put back as the fillet builds it there, with a `fillet.past-face-end` warning):
+past one face's end is put back as the fillet builds it there, with a `fillet.past-face-end` warning).
 
 ```csharp
 // A 60 x 40 x 10 box with a boss of radius 10 on it, its foot rounded 2: the boss's wall out 1, the round following
 Part grown = OffsetFaces(boss, [boss.Faces().Where(GeometryKind.Cylinder).Single()], 1).Value;   // 27863.0655 (Pappus)
 ```
+
+A face can't be moved through, or onto, one it isn't beside: a pocket's floor through the bottom doesn't make a hole, it is
+refused with `offset.faces-meet`, naming the face reached and, where Kerf can prove it, how far the face can go (the value
+`limit`). Cut the hole instead. It can be moved right past a smaller feature on a face beside it: a boss's wall grown over a
+pin lower than the boss takes the pin in. Where Kerf can't tell whether two faces meet (they lie within about their
+tolerances, 2e-7 on most parts, of each other), or whether a feature that is gone was passed over whole, the part carries an
+`offset.unverified` warning naming the faces.
 
 **A curved face can't be thickened past the centre it curves about.** Thickening a cylinder's round face inwards by
 its radius or more would carry it through its axis, where it turns inside out, and OCCT (and build123d) quietly made a
@@ -2200,10 +2210,10 @@ Reading it costs nothing.
 
 | Class | Means | Made by |
 |---|---|---|
-| `Exact` | exact by representation, up to rounding | primitives of lines, planes, conics and quadrics; an untapered, unfused extrusion along a line (a tapered one, one up to a shape, or two halves fused, state nothing: Unverified); a revolution; rigid moves and a uniform scale (its figures scaled) |
-| `Proved` | every figure exact or proved, rounding counted | `Verify()` of a Boolean or an import whose edges it proves |
+| `Exact` | exact by representation, up to rounding | primitives of lines, planes, conics and quadrics; an untapered, unfused extrusion along a line (a tapered one, one up to a shape, or two halves fused, state nothing: Unverified); a revolution; the flat faces `FindRegions` and `FillOutline` make of lines and arcs that meet to rounding (below); rigid moves and a uniform scale (its figures scaled) |
+| `Proved` | every figure exact or proved, rounding counted | `Verify()` of a Boolean, an import or a sketch made from curves whose edges it proves |
 | `Measured` | its figures are the largest a dense measure found (every knot span, every peak refined): **checked, not guaranteed** | Booleans (their new edges' tolerances as measured), patches, Gordon networks, lofts without rails (their figures measured on every span, decision 3516) |
-| `Unverified` | a figure coarser than that, or none stated | lofts with rails (a rail's `Strain` is an estimate), imports until verified, and every operation that states no figures yet (fillets, chamfers, offsets, sweeps, sewing) |
+| `Unverified` | a figure coarser than that, or none stated | lofts with rails (a rail's `Strain` is an estimate), imports until verified, sketches made from splines or from curves that only nearly meet, until verified, and every operation that states no figures yet (fillets, chamfers, offsets, sweeps, sewing) |
 
 The class is the weakest of the step's own (`StepClass`, with its `Reason`) and its inputs' (`Inputs`): a Boolean of an
 imported part reads `Unverified`. A step's figures are in `Faces` (a `FaceFigure` per face that isn't exact: its
@@ -2214,6 +2224,24 @@ that can only find the result wrong). A kernel shape passed where an object goes
 face) carries no class, so the result reads `Unverified` however exact the operation: pass the object itself (the
 `Rectangle`, the `Line`, the `Part`) to carry its class on. Nothing reads surer than its weakest input: copies, moves,
 labels and colours keep the class; a matrix or spline transformation states nothing and reads `Unverified`.
+
+**A sketch made from curves** (`FindRegions`, `FillOutline`; decision 84501) is judged by the faces that came out against
+the curves given. It is `Exact` where every edge is a line or an arc lying all along lines or arcs given, ends at its
+corners, lies in its flat face, and has no tolerance above the default 1e-7, each to rounding (50 ε of the coordinates, a
+wide arc's centre and radius among them, and 1e-9 at most), not to a tolerance. So a gap past 1e-9 that the operation closes
+makes it `Unverified`, and on a sketch of 10 at the origin one past 1.1e-13 does. So do a spline, a loose curve, and a curve
+so near an edge (2e-6) that it may have been taken as it, with a `Reason` saying which. Where its edges are still pieces of the curves given, `Verify()` proves them and reads `Proved`;
+where they were made anew (a gap in a side bridged, a spline's pieces joined again) it stays `Unverified`.
+
+**A wrapper** (`new Part(solids)`, `new Sketch(faces)`, `new Curve(edges)`, `new Assembly(parts)`; decision 84502) is as sure
+as the least sure of the objects its shapes came from. An assembly has the objects; the others are told by the list, so
+pass the selection itself: `new Part(part.Solids())`, or `a.Solids().AddRange(b.Solids())` for several. A shape picked out
+of a list, or a list made afresh (`[solid]`, LINQ's `Select`), has lost its object and reads `Unverified`, as one from
+elsewhere does. The same goes for a list of edges given to `FindRegions` or `FillOutline`: `circle.Edges()` carries the
+circle's class.
+
+`Verify()`'s `Reason` says what is missing where an input holds the class down (decision 84503): "an extrusion: exact by
+representation; no surer than what it was made from: …", with that input's own reason.
 
 ```csharp
 var drilled = new Box(20, 20, 10).Subtract(new Cylinder(4, 30)).Value;
@@ -2711,7 +2739,7 @@ by id and as Kerf edges, which `FillOutline` and `FindRegions` take. build123d h
 exact positions), so nothing here has a build123d counterpart. Its own documentation is in
 [sketching/docs](../../sketching/docs/model.md).
 
-The examples in this section were run against Kerf.Sketching 0.13.0's packages, and their numbers checked by hand.
+The examples in this section were run against Kerf.Sketching 0.13.1's packages, and their numbers checked by hand.
 
 ### The package
 
@@ -2719,7 +2747,7 @@ Kerf.Sketching is a package of its own, versioned with Kerf from 0.8.0, its firs
 which it brings with it, with the kernel's packages.
 
 ```csharp
-#:package Kerf.Sketching@0.13.0
+#:package Kerf.Sketching@0.13.1
 #:property PublishAot=false
 using Kerf;
 using Kerf.Geometry;     // Point2D
@@ -2729,7 +2757,7 @@ using Kerf.Sketching;
 using static Kerf.Modeling.Operations;
 ```
 
-In a project: `dotnet add package Kerf.Sketching --version 0.13.0`. Each Kerf.Sketching names the Kerf.Modeling
+In a project: `dotnet add package Kerf.Sketching --version 0.13.1`. Each Kerf.Sketching names the Kerf.Modeling
 it was built and checked with as the least it takes; to use a later Kerf.Modeling, reference that too.
 
 ### The model
