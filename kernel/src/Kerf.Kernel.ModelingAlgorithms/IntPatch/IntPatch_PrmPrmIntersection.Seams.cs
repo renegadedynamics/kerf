@@ -13,6 +13,45 @@ internal partial class PrmPrmIntersection
     private const int MostAcrossSeams = 64;
 
     /// <summary>
+    /// The same for the lines of an elementary surface and a parametric one, found by <see cref="ImpPrmIntersection"/> (issue 224):
+    /// a straight rod through a ring's seam crosses it in a loop whose piece past the seam, 0.036 to 0.3 long, was missed. Only
+    /// where each is a walked line, in finite ranges.
+    /// </summary>
+    internal static void WalkOnAcrossSeams(NCollection_Sequence<PatchLine> lines, SurfaceAdaptorBase surf1, TopolTool d1, SurfaceAdaptorBase surf2,
+                                           TopolTool d2, double tolTangency, double epsilon, double deflection, double increment)
+    {
+        foreach (double bound in (ReadOnlySpan<double>)[surf1.FirstUParameter(), surf1.LastUParameter(), surf1.FirstVParameter(), surf1.LastVParameter(),
+                                                        surf2.FirstUParameter(), surf2.LastUParameter(), surf2.FirstVParameter(), surf2.LastVParameter()])
+        {
+            if (global::Kerf.Engine.Foundation.Precision.IsInfinite(bound))
+            {
+                return;
+            }
+        }
+        var pair = new PrmPrmIntersection();
+        for (int i = 1; i <= lines.Length(); i++)
+        {
+            if (lines.Value(i) is not WLine)
+            {
+                return;
+            }
+            pair._sLin.Append(lines.Value(i));
+        }
+        int before = lines.Length();
+        PatchLine? last = before > 0 ? lines.Value(before) : null;
+        pair.WalkAcrossSeams(surf1, d1, surf2, d2, tolTangency, epsilon, deflection, increment);
+        if (pair._sLin.Length() == before && (before == 0 || ReferenceEquals(pair._sLin.Value(before), last)))
+        {
+            return;
+        }
+        lines.Clear();
+        for (int i = 1; i <= pair._sLin.Length(); i++)
+        {
+            lines.Append(pair._sLin.Value(i));
+        }
+    }
+
+    /// <summary>
     /// Walks on, from the other side of the seam, each line that ends on the seam of a surface closed that way where no line
     /// begins (decision 84801). A line is walked within the surfaces' ranges, so a loop that crosses a seam comes as a line on
     /// each side of it, each found only if the start points fell on it: of a loop with 7% of its length past a seam the short
