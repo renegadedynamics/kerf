@@ -23,7 +23,7 @@
 - **Fixed: a solid's mesh was open along a narrow step, and nothing said so** (issue 225; decision 84406). A post with a cap
   0.0081 narrower on top had 43 to 107 open sides in its STL at five of six deflections. The chords of the step's two
   circles crossed, and the mesher filled only a part between them. The chords that cross are now divided, only where the
-  face would come out open. Steps of 0.0001 and less are still open or unmeshed at some deflections, and say so.
+  face would come out open. At some deflections a step of 0.003 or less can still be left open or unmeshed, and says so.
 - **A closed solid whose mesh is open all the same now says so:** `mesh.open`, a warning of `Mesher.Mesh` and of the writers that
   mesh, with the number of open sides (`count`). The code was an error of `TriangleMesh` only; its new use is provisional.
 - **Fixed: a face with internal edges meshed at a second try** (0.13.1, decision 3734) **was measured against the deflection its
@@ -32,9 +32,9 @@
 - **Results change:** parts with loose edges give a warning where they gave none. Meshes change only on faces that strayed
   from the deflection asked, at cone tips, on faces with internal edges, on faces whose outline runs along itself both ways (such as a sphere's face in OCCT's
   `bug32332_2.brep`), and on faces that came out open and those beside. A face that strayed has more
-  triangles, at most four times as many and 1,000. Against 0.13.1, over 39 made parts, data/occ's 37 and a quarter of OCCT's
-  smaller test files at four settings each, 2,254,420 faces are the same to the bit and 134 differ; none of those has more open
-  sides or folds. Seven of those 1,737 meshes, of three files, now give `mesh.open`, and each is open; one file's meshes that were open are closed.
+  triangles, at most four times as many and 1,000. Against 0.13.1, over 39 made parts, data/occ's 37 and half of OCCT's
+  smaller test files at four settings each, 4,498,902 faces are the same to the bit and 173 differ. None of those is left with a hole or
+  a fold it didn't have. Seven of those 3,169 meshes, of three files, now give `mesh.open`, and each is open; one file's meshes that were open are closed.
 - **Cost:** 1.0 to 1.7 times as long on hollowed lofts with loose edges, up to 1.8 on most parts with a face that is split (2.3 on
   one turned part), and about the same elsewhere. A cone cut across near its tip takes 1.2 to 2.1 times (10 ms against 5). A part whose narrow
   step came out open takes 1.2 to 1.8 times, with up to 1.4 times the triangles, and 2.3 times (96 ms against 41) with a step of 0.001 at a deflection of 0.02. A finished mesh is made no finer where the edges are loose.
