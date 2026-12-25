@@ -173,15 +173,19 @@ internal static partial class TopoUtil
     {
         if (!made.TryGetInvalid(out var invalid))
             return made;
-        var repaired = Fix(invalid.Shape);
+        var fix = Failures.Get(invalid.Shape.Fix(UncheckedFix), () => "fix");
+        var repaired = fix.Shape;
         if (!repaired.IsValid)
             return made;
+        // What the fix rebuilt is in the result as what it made of it: the first history alone goes on naming what isn't there
+        // (kernel decision 74004)
+        var history = invalid.History.Then(fix.History);
         return wrong(repaired) switch
         {
-            null => Result<ShapeWithHistory<Shape>>.Success(new ShapeWithHistory<Shape>(repaired, invalid.History)),
-            { IsError: false } unchecked_ => Result<ShapeWithHistory<Shape>>.Success(new ShapeWithHistory<Shape>(repaired, invalid.History), [unchecked_]),
+            null => Result<ShapeWithHistory<Shape>>.Success(new ShapeWithHistory<Shape>(repaired, history)),
+            { IsError: false } unchecked_ => Result<ShapeWithHistory<Shape>>.Success(new ShapeWithHistory<Shape>(repaired, history), [unchecked_]),
             { } leftOut when leftOut.Code == OffsetDiagnostics.FaceLeftOut =>
-                Result<ShapeWithHistory<Shape>>.Invalid(new ShapeWithHistory<Shape>(repaired, invalid.History), [leftOut, .. made.Diagnostics]),
+                Result<ShapeWithHistory<Shape>>.Invalid(new ShapeWithHistory<Shape>(repaired, history), [leftOut, .. made.Diagnostics]),
             _ => made,
         };
     }

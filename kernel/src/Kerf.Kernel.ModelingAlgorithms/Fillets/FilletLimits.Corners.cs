@@ -347,7 +347,7 @@ internal static partial class FilletLimits
             return null;
         }
         var history = new History(merged);
-        history.Merge(outcome.History);
+        history.Merge(outcome.History, keepsMakers: true);
 
         // Each part of a merged edge made what the whole made
         foreach (EdgeFillet spec in specs)
@@ -488,7 +488,7 @@ internal static partial class FilletLimits
                 return null;
             }
             result = after;
-            history.Merge(cutting);
+            history.Merge(cutting, keepsMakers: true);
         }
         if (adds.Length > 0)
         {
@@ -497,7 +497,7 @@ internal static partial class FilletLimits
                 return null;
             }
             result = after;
-            history.Merge(adding);
+            history.Merge(adding, keepsMakers: true);
         }
         return result.AllSolids().Length != 1 ? null : Checked(shape, result.AllSolids()[0], history, volume, area, [.. made], ownSize: true);
     }

@@ -38,15 +38,14 @@ public static partial class SolidExtensions
                 var error = drafted.Error!;
                 Shape? problem = error.Shapes is [var shape, ..] ? shape : null;
                 // A face that couldn't be drafted is the problematic shape itself; a build that failed has no face
-                if (problem is { } p && p.IsFace() && faceList.FirstOrDefault(f => f.IsSame(p)) is { } face)
+                if (problem is { } p && p.IsFace() && faceList.FirstOrDefault(f => f.IsSame(p)) is { IsDefault: false } face)
                     throw Failures.Expected(ModelingDiagnostics.DraftFailed, $"The draft can't be added to the face at {face.Center().Describe("G6")}.",
                                             drafted.Diagnostics, null, p);
                 throw Failures.Expected(ModelingDiagnostics.DraftFailed, "The drafted solid couldn't be built.", drafted.Diagnostics, null,
                                         problem is { } q ? [q] : []);
             }
             var result = (Solid)built.Shape;
-            return (Solid)result.MadeBy(ModelHistory.FromAlgorithm(s => built.History.Modified(s), s => built.History.Generated(s),
-                                                                   [self], result));
+            return (Solid)result.MadeBy(ModelHistory.FromReplacing(built.History, [self], result));
         }
 
         // ---- Contacts ----
@@ -351,12 +350,9 @@ public static partial class SolidExtensions
             }
             if (result is { } madeBy)
             {
-                // The draft rebuilds the profile's edges and vertices, on its sides' new surfaces, and names them nowhere: each
-                // is where the profile's face, rebuilt, meets the side its edge made (decision 2763)
-                var rebuilt = ProfileRebuilt(profile, prism, prismBuilt.History, draft!.History, madeBy);
-                var record = ModelHistory.FromAlgorithm(s => prismBuilt.History.Modified(s), s => prismBuilt.History.Generated(s), [(Shape)profile], prism)
-                    .Merge(ModelHistory.FromAlgorithm(s => rebuilt.TryGetValue(s, out var image) ? [.. draft!.History.Modified(s), image] : draft!.History.Modified(s),
-                                                      s => draft!.History.Generated(s), [prism], result.Value));
+                // The draft's own record says where it put the profile's edges and vertices (kernel decision 74002)
+                var record = ModelHistory.FromAlgorithm(prismBuilt.History, [(Shape)profile], prism)
+                    .Merge(ModelHistory.FromReplacing(draft!.History, [prism], madeBy));
                 result = madeBy.MadeBy(DraftDerived(record, profile, prismBuilt.History, draft.History, madeBy));
             }
         }
@@ -600,12 +596,6 @@ public static partial class SolidExtensions
     }
 
     /// <summary>
-    /// Where a tapered extrusion's draft put the profile's edges and vertices, keyed by the prism's (the profile's own, or the
-    /// copies the prism made where it had to write into them, which its record names): an edge is the one edge the profile's
-    /// face, as the draft rebuilt it, shares with the drafted side the edge made; a vertex the one vertex the images of its
-    /// edges share. One that isn't exactly one shape is left out, and the record, unnamed for it, is dropped by its check.
-    /// </summary>
-    /// <summary>
     /// <paramref name="record"/>, a drafted taper's, with what each of the profile's edges and vertices made named too
     /// (decision 2759): the draft generates each side afresh from the prism's and rebuilds every edge and vertex on the new
     /// surfaces, so the record names neither the sides, the far edges, the edges along the taper nor the far corners as
@@ -659,53 +649,6 @@ public static partial class SolidExtensions
                 record = Named(record, vertex, farCorner[0]);
         }
         return record.AddingGenerated(added);
-    }
-
-    private static Dictionary<Shape, Shape> ProfileRebuilt(Face profile, Shape prism, ShapeHistory prismHistory, ShapeHistory draft, Solid result)
-    {
-        var images = new Dictionary<Shape, Shape>(ShapeComparer.Same);
-        var inPrism = new HashSet<Shape>(ModelHistory.TrackedSubshapes([prism]), ShapeComparer.Same);
-        // The prism's own form of a sub-shape of the profile, or null where that isn't one shape
-        Shape? InPrism(Shape sub)
-        {
-            if (inPrism.Contains(sub))
-                return sub;
-            var copies = prismHistory.Modified(sub).Where(inPrism.Contains).ToList();
-            return copies.Count == 1 ? copies[0] : null;
-        }
-        var present = new HashSet<Shape>(result.Faces().Select(f => (Shape)f), ShapeComparer.Same);
-        if (InPrism(profile) is not { } prismProfile)
-            return images;
-        var bottoms = draft.Modified(prismProfile).Where(present.Contains).ToList();
-        if (bottoms.Count != 1)
-            return images;
-        var bottomEdges = bottoms[0].Edges();
-        var edgeImages = new Dictionary<Shape, Shape>(ShapeComparer.Same);
-        foreach (var edge in profile.Edges())
-        {
-            if (InPrism(edge) is not { } prismEdge)
-                continue;
-            if (bottomEdges.Any(e => e.IsSame(prismEdge)))
-            {
-                edgeImages[edge] = prismEdge;
-                continue;
-            }
-            var sides = prismHistory.Generated(edge).Where(s => s.IsFace()).SelectMany(s => draft.Generated(s).Concat(draft.Modified(s)))
-                                    .Where(present.Contains).ToList();
-            var shared = bottomEdges.Where(e => sides.Any(side => side.Edges().Any(se => se.IsSame(e)))).ToList();
-            if (shared.Count == 1)
-                images[prismEdge] = edgeImages[edge] = shared[0];
-        }
-        foreach (var vertex in profile.Vertices())
-        {
-            var meeting = profile.Edges().Where(e => e.Vertices().Any(v => v.IsSame(vertex))).ToList();
-            if (meeting.Count == 0 || !meeting.All(e => edgeImages.ContainsKey(e)) || InPrism(vertex) is not { } prismVertex)
-                continue;
-            var common = edgeImages[meeting[0]].Vertices().Where(v => meeting.All(e => edgeImages[e].Vertices().Any(w => w.IsSame(v)))).ToList();
-            if (common.Count == 1 && !common[0].IsSame(prismVertex))
-                images[prismVertex] = common[0];
-        }
-        return images;
     }
 
     internal static Solid ExtrudeUntilCore(Face profile, Shape target, Vector3D direction, Until until)
