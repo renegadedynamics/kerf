@@ -12,6 +12,9 @@ internal partial class PrmPrmIntersection
     // The most lines walked on across seams for a pair of surfaces, so a walk that never closes ends
     private const int MostAcrossSeams = 64;
 
+    // The most points of a line walked on, a hundred times what a piece takes; a walk that goes round and round is dropped there
+    private const int MostWalkedPoints = 20000;
+
     /// <summary>
     /// The same for the lines of an elementary surface and a parametric one, found by <see cref="ImpPrmIntersection"/> (issue 224):
     /// a straight rod through a ring's seam crosses it in a loop whose piece past the seam, 0.036 to 0.3 long, was missed. Only
@@ -121,7 +124,7 @@ internal partial class PrmPrmIntersection
                         over[c] = (set & (1 << c)) == 0 ? at[c] : Math.Abs(at[c] - low[c]) <= near ? high[c] : low[c];
                     }
                     double step = finer switch { 0 => 1, 1 => 0.1, _ => 0.01 };
-                    walkings[finer] ??= new PWalking(surf1, surf2, tolTangency, epsilon, deflection * step, increment * step);
+                    walkings[finer] ??= new PWalking(surf1, surf2, tolTangency, epsilon, deflection * step, increment * step) { MostPoints = MostWalkedPoints };
                     if (WalkFrom(walkings[finer]!, over, surf1, d1, surf2, d2, tolTangency, deflection, strides))
                     {
                         walked++;
@@ -194,7 +197,7 @@ internal partial class PrmPrmIntersection
         }
         walking.Perform(start, surf1.FirstUParameter(), surf1.FirstVParameter(), surf2.FirstUParameter(), surf2.FirstVParameter(),
                         surf1.LastUParameter(), surf1.LastVParameter(), surf2.LastUParameter(), surf2.LastVParameter());
-        if (!walking.IsDone || walking.PointCount <= 2)
+        if (!walking.IsDone || walking.StoppedAtBound || walking.PointCount <= 2)
         {
             return false;
         }
