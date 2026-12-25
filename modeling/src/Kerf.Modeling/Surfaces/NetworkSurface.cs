@@ -39,8 +39,10 @@ namespace Kerf.Modeling;
 /// twice the curves' degree instead, as exactly through them (kernel decision 84101). It isn't where that would take over
 /// four times the poles (as where each curve has knots of its own), where it would bend much more sharply or fold (the
 /// crossings spaced too unevenly), where a family is closed, or where the crease is at the joins of arcs of 150° or more,
-/// which are made in pieces: the creased surface is then built and warned of, with the reason (<see cref="ModelingDiagnostics.NetworkCreased"/>), and Thicken, Hollow and Offset will fail on it. So the
-/// warning tells which was made; without it no crease of 0.003° or more was left.</para>
+/// which are made in pieces, or on a line where a curve given turns a corner: the creased surface is then built and warned of, with the reason (<see cref="ModelingDiagnostics.NetworkCreased"/>), and Thicken, Hollow and Offset will fail on it. So the
+/// warning tells which was made; without it no crease of 0.003° or more was left, but for a
+/// corner of a curve given itself, as far as the curves either side of it. One creased by less isn't smoothed, and Thicken,
+/// Hollow and Offset refuse it too.</para>
 /// <para>A cell bulging from the Coons patch of its own four curves by more
 /// than a quarter of its diagonal is warned of (<see cref="ModelingDiagnostics.NetworkRipples"/>): a deliberately wavy
 /// network is legitimate. Every failure carries the indexes of the curves in the lists given (from 0), a point and a

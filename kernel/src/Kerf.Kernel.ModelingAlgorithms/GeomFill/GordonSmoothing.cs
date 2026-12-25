@@ -20,16 +20,33 @@ internal enum GordonLaw
 /// <summary>Which surface a Gordon network was given (decision 84101): smooth, or why it was left as OCCT makes it.</summary>
 internal enum GordonForm
 {
-    /// <summary>OCCT's, with no crease worth smoothing.</summary>
+    /// <summary>OCCT's, with no crease a smooth law would take out: none, or one of its curves' own.</summary>
     Plain,
     /// <summary>Made again by a smooth law.</summary>
     Smooth,
-    /// <summary>Creased: closed, or no smooth law could be had or built.</summary>
+    /// <summary>Creased: no smooth law could be had or built.</summary>
     CreasedUnbuilt,
     /// <summary>Creased: the smooth surface would take too many poles.</summary>
     CreasedTooLarge,
-    /// <summary>Creased: the smooth surface bends much more sharply, or folds (<see cref="GordonSmoothing.IsFairAs"/>).</summary>
+    /// <summary>Creased: the smooth surface bends much more sharply, or folds (<see cref="GordonFairness"/>).</summary>
     CreasedFairer,
+}
+
+/// <summary>Why a Gordon surface was left with a crease (decision 84103), as the warnings' value <c>reason</c>.</summary>
+internal enum GordonCreaseReason
+{
+    /// <summary>The smooth surface would take over four times the poles.</summary>
+    TooLarge = 1,
+    /// <summary>It would bend much more sharply, or fold.</summary>
+    Fairer = 2,
+    /// <summary>It couldn't be made.</summary>
+    Unbuilt = 3,
+    /// <summary>The crease is where curves made in pieces, as arcs of 150° or more are, join: no law takes it out.</summary>
+    Pieces = 4,
+    /// <summary>It runs on across the surface from a corner that a curve given turns.</summary>
+    Corner = 5,
+    /// <summary>The surface is closed, and no smooth law is tried round a seam.</summary>
+    Closed = 6,
 }
 
 /// <summary>
@@ -205,120 +222,6 @@ internal sealed class GordonSmoothing
                 Add(k > 0 ? shared[k] : laws[i].Inverse(p.At), degree - kept);
             }
         return new GordonSmoothing(curves, laws, targets, [0, .. knots.Keys, 1], [degree + 1, .. knots.Values, degree + 1], degree);
-    }
-
-    /// <summary>
-    /// The largest turn of a surface's normal (radians) across its inner knots repeated to its degree, at its degree plus
-    /// two points on each span along them: from the poles either side of the row on the knot, so exact but for rounding.
-    /// </summary>
-    internal static double LargestTurn(BSplineSurface surface)
-    {
-        double largest = 0;
-        if (surface.IsUPeriodic || surface.IsVPeriodic)
-            return 0;   // a closed network: the law would have to join up at the seam too, so it is left as it is
-        foreach (var s in new[] { surface, surface.SwappedUV() })
-        {
-            int row = 1;
-            for (int k = 2; k < s.UKnotCount; k++)
-            {
-                row += s.UMultiplicity(k);
-                if (s.UMultiplicity(k) < s.UDegree)
-                    continue;
-                BSplineCurve3D before = Row(s, row - 1), line = Row(s, row), after = Row(s, row + 1);
-                for (int j = 1; j < s.VKnotCount; j++)
-                    for (int g = 0; g < s.VDegree + 2; g++)
-                    {
-                        double t = s.VKnot(j) + (s.VKnot(j + 1) - s.VKnot(j)) * (g + 0.5) / (s.VDegree + 2);
-                        Point3D at = line.Evaluate(t);
-                        Vector3D along = line.Derivative(t, 1), a = (at - before.Evaluate(t)).Cross(along), b = (after.Evaluate(t) - at).Cross(along);
-                        if (a.Magnitude > 0 && b.Magnitude > 0)
-                            largest = Math.Max(largest, Math.Atan2(a.Cross(b).Magnitude, a.Dot(b)));
-                    }
-            }
-        }
-        return largest;
-    }
-
-    /// <summary>
-    /// Whether the smooth surface is about as fair as the creased one it would replace (decision 84107): turned over
-    /// nowhere that one isn't, bent nowhere more than twice as sharply as that is at its sharpest, and with at most a
-    /// quarter more bending energy, but for a bend too slight to matter at its size. Where the crossings are spaced very
-    /// unevenly a curve's law nearly stops in places, and the surface bends there to a hundred times the
-    /// curvature or more, or folds.
-    /// </summary>
-    internal static bool IsFairAs(BSplineSurface smooth, BSplineSurface creased)
-    {
-        const double MostSharper = 2, MostEnergy = 1.25;
-        var (turnsOver, sharper, energy) = Fairness(smooth, creased);
-        return !turnsOver && sharper <= MostSharper && energy <= MostEnergy;
-    }
-
-    /// <summary>
-    /// How the smooth surface compares with the creased one: whether its normal is turned over anywhere, and how many times
-    /// that one's its largest curvature and its bending energy (the squares of the principal curvatures over its area) are.
-    /// Each has a floor by the network's size, a bend of a radius of twenty times its size, so a flat network's rounding is
-    /// never a ratio. Taken at three Gauss points each way of every span of the smooth one, so off the creases, the creased
-    /// one at the same parameters.
-    /// </summary>
-    internal static (bool TurnsOver, double Sharper, double Energy) Fairness(BSplineSurface smooth, BSplineSurface creased)
-    {
-        const double SlightBend = 0.05;
-        double[] at = [-Math.Sqrt(0.6), 0, Math.Sqrt(0.6)], by = [5 / 9.0, 8 / 9.0, 5 / 9.0];
-        double area = 0;
-        bool turnsOver = false;
-        double[] sharpest = [0, 0], energy = [0, 0];
-        var normals = new Vector3D[2];
-        for (int i = 1; i < smooth.UKnotCount; i++)
-        {
-            Cancellation.ThrowIfRequested();
-            double u0 = smooth.UKnot(i), hu = 0.5 * (smooth.UKnot(i + 1) - u0);
-            for (int j = 1; j < smooth.VKnotCount; j++)
-            {
-                double v0 = smooth.VKnot(j), hv = 0.5 * (smooth.VKnot(j + 1) - v0);
-                for (int a = 0; a < 3; a++)
-                    for (int b = 0; b < 3; b++)
-                    {
-                        for (int which = 0; which < 2; which++)
-                        {
-                            var d = (which == 0 ? smooth : creased).Derivatives(u0 + hu * (1 + at[a]), v0 + hv * (1 + at[b]), 2);
-                            var normal = d.DerivativeU.Cross(d.DerivativeV);
-                            double size = normal.Magnitude;
-                            normals[which] = normal;
-                            if (!(size > 0))
-                                continue;
-                            normal /= size;
-                            double e = d.DerivativeU.Dot(d.DerivativeU), f = d.DerivativeU.Dot(d.DerivativeV), g = d.DerivativeV.Dot(d.DerivativeV);
-                            double l = d.DerivativeUU.Dot(normal), m = d.DerivativeUV.Dot(normal), n = d.DerivativeVV.Dot(normal), under = size * size;
-                            // The principal curvatures' sum and product, so the sum of their squares and the larger
-                            double sum = (e * n - 2 * f * m + g * l) / under, product = (l * n - m * m) / under;
-                            double weight = by[a] * by[b] * hu * hv * size;
-                            sharpest[which] = Math.Max(sharpest[which], 0.5 * (Math.Abs(sum) + Math.Sqrt(Math.Max(0, sum * sum - 4 * product))));
-                            energy[which] += weight * Math.Max(0, sum * sum - 2 * product);
-                            if (which == 1)
-                                area += weight;
-                        }
-                        if (normals[0].Dot(normals[1]) < 0)
-                            turnsOver = true;
-                    }
-            }
-        }
-        double Over(double x, double y, double floor) => Math.Max(x, floor) / Math.Max(y, floor);
-        return (turnsOver, Over(sharpest[0], sharpest[1], SlightBend / Math.Sqrt(area)), Over(energy[0], energy[1], SlightBend * SlightBend));
-    }
-
-    // The row's poles as a curve in v
-    private static BSplineCurve3D Row(BSplineSurface surface, int row)
-    {
-        int count = surface.VControlPointCount;
-        var poles = new NCollection_Array1<Point3D>(1, count);
-        var weights = new NCollection_Array1<double>(1, count);
-        for (int k = 1; k <= count; k++)
-            (poles[k], weights[k]) = (surface.Pole(row, k), surface.Weight(row, k));
-        var knots = new NCollection_Array1<double>(1, surface.VKnotCount);
-        var mults = new NCollection_Array1<int>(1, surface.VKnotCount);
-        for (int k = 1; k <= surface.VKnotCount; k++)
-            (knots[k], mults[k]) = (surface.VKnot(k), surface.VMultiplicity(k));
-        return new BSplineCurve3D(poles, weights, knots, mults, surface.VDegree);
     }
 
     /// <summary>The curves composed with their laws, all of one degree on the same knots; null where one fails.</summary>

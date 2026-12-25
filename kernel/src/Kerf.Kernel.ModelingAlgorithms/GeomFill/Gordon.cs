@@ -474,16 +474,32 @@ internal class Gordon
     /// </summary>
     public Func<BSplineSurface, bool>? IsProvedUnfolded { get; init; }
 
+    /// <summary>Whether <see cref="Perform"/> measures the crease it leaves (<see cref="Left"/>).</summary>
+    public bool MeasuresCreases { get; init; }
+
+    /// <summary>The largest crease of <see cref="GordonSmoothing.LeastCrease"/> or more that was left, but for the corners of
+    /// the curves given, and why (decision 84103); null where there is none.</summary>
+    public (GordonCreaseReason Reason, GordonCrease Crease)? Left { get; private set; }
+
     /// <summary>Performs the Gordon surface construction.</summary>
     public void Perform()
     {
-        Form = GordonForm.Plain;
+        (Form, Left) = (GordonForm.Plain, null);
         long mostPoles = 0;
         _prepared = null;
         Build(GordonLaw.Linear, mostPoles, out _);
-        if (Law == GordonLaw.Linear || !IsDone || _report.IsApproximate || _surface is null
-            || !(GordonSmoothing.LargestTurn(_surface) > (GordonSmoothing.AskedLeast.Value ?? GordonSmoothing.LeastCrease)))
+        if ((Law == GordonLaw.Linear && !MeasuresCreases) || !IsDone || _surface is null)
         {
+            return;
+        }
+        // Closed, the law would have to join up at the seam too, so it is left as it is
+        bool isClosed = _surface.IsUPeriodic || _surface.IsVPeriodic, isTried = Law != GordonLaw.Linear && !isClosed && !_report.IsApproximate;
+        double least = GordonSmoothing.AskedLeast.Value ?? GordonSmoothing.LeastCrease;
+        var (free, beside) = Creases(!isTried, least);
+        // A line where a curve given turns a corner keeps its crease, smooth law or not: smoothed only for the other lines
+        if (!isTried || !(free?.Angle > least))
+        {
+            Leave(isClosed ? GordonCreaseReason.Closed : GordonCreaseReason.Unbuilt, free, beside);
             return;
         }
         // Kerf: creased, so made again by the smooth law; where that can't be had in the poles, fails, comes out past the
@@ -497,7 +513,7 @@ internal class Gordon
             Form = form != GordonForm.Smooth ? form
                 : !IsDone || _report.IsApproximate || _surface is null ? GordonForm.CreasedUnbuilt
                 : (long)_surface.UControlPointCount * _surface.VControlPointCount > mostPoles ? GordonForm.CreasedTooLarge
-                : !GordonSmoothing.AskedAnyway.Value && !(GordonSmoothing.IsFairAs(_surface, made._surface!) && (IsProvedUnfolded is null || IsProvedUnfolded(_surface))) ? GordonForm.CreasedFairer
+                : !GordonSmoothing.AskedAnyway.Value && !(GordonFairness.Of(_surface, made._surface!, _guideSurfaceParams, _profileSurfaceParams).IsFair && (IsProvedUnfolded is null || IsProvedUnfolded(_surface))) ? GordonForm.CreasedFairer
                 : GordonForm.Smooth;
         }
         catch (Exception caught) when (global::Kerf.Engine.Foundation.Refusal.IsFailure(caught))
@@ -508,6 +524,36 @@ internal class Gordon
         if (Form != GordonForm.Smooth)
         {
             (_surface, _report, _profiles, _guides, _profileParams, _guideParams, _isUClosed, _isVClosed, _profileSurfaceParams, _guideSurfaceParams) = made;
+        }
+        if (MeasuresCreases)
+        {
+            (free, beside) = Creases(true, GordonSmoothing.LeastCrease);
+            Leave(Form switch
+            {
+                GordonForm.CreasedTooLarge => GordonCreaseReason.TooLarge,
+                GordonForm.CreasedFairer => GordonCreaseReason.Fairer,
+                GordonForm.CreasedUnbuilt => GordonCreaseReason.Unbuilt,
+                // Smooth, or no curve needed a law: what is left on a line without a corner is no curve's speed
+                _ => GordonCreaseReason.Pieces,
+            }, free, beside);
+        }
+    }
+
+    // The creases of the surface as it stands
+    private (GordonCrease? Free, GordonCrease? Beside) Creases(bool isFull, double limit) =>
+        GordonCreases.Of(_surface!, [.. Enumerable.Range(0, _profiles.Length()).Select(i => _profiles.At(i)!)], _profileSurfaceParams,
+                         [.. Enumerable.Range(0, _guides.Length()).Select(i => _guides.At(i)!)], _guideSurfaceParams, limit, isFull);
+
+    // Says the larger crease was left, if either is worth saying, and why
+    private void Leave(GordonCreaseReason reason, GordonCrease? free, GordonCrease? beside)
+    {
+        if (free is { } f && f.Angle > GordonSmoothing.LeastCrease)
+        {
+            Left = (reason, f);
+        }
+        else if (beside is { } b && b.Angle > GordonSmoothing.LeastCrease)
+        {
+            Left = (GordonCreaseReason.Corner, b);
         }
     }
 

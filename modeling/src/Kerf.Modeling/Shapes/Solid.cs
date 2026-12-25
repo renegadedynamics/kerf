@@ -1013,8 +1013,8 @@ public static partial class SolidExtensions
                               : thickened.Error?.Code == OffsetDiagnostics.ConeApex
                                   ? ""
                                   : thickened.Diagnostics.Any(d => d.Code == OffsetDiagnostics.C0Geometry)
-                                      ? "One of its faces can't be offset: its surface has a crease or a corner across it, or is made of pieces that join there. "
-                                        + "A NetworkSurface that warned of a crease (modeling.network-creased), or that goes through arcs of 150° or more, is such a face: fit it instead (NetworkFit.WithinTolerance)."
+                                      ? "One of its faces can't be offset: its surface has a crease or a corner across it, or is made of pieces that join there, however smoothly. "
+                                        + "A NetworkSurface can be such a face, with a warning of its crease (modeling.network-creased) or, where the crease is under 0.003° or its curves are made in pieces (arcs of 150° or more), without one: fit it instead (NetworkFit.WithinTolerance)."
                                       : "The surface can't be thickened.",
                           thickened);
 

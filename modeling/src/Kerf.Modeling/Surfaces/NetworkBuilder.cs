@@ -298,6 +298,8 @@ internal static partial class NetworkBuilder
         GordonSurface? gordon = compact?.Surface;
         Measured? measure = compact?.Measure;
         Result<GordonSurface> made = compact is null ? Surfaces.Gordon(sectionCurves, railCurves, tolerance) : compact.Value.Surface;
+        // What the kernel said of the surface used: of a crease it left
+        IReadOnlyList<Diagnostic> creased = made.Diagnostics;
         string? inexact = null;
         Diagnostic? kernel = null;
         (Strand Strand, Point3D At)? worst = null;
@@ -356,7 +358,7 @@ internal static partial class NetworkBuilder
                     throw kernel is null ? Failures.Failed([failed]) : Failures.Failed([failed, kernel]);
                 }
             if (fitted is { } within && within.Measure.Stated <= tolerance && (request.Options.Fit == NetworkFit.ExactElseApproximate))
-                (gordon, measure) = (within.Surface with { IsApproximate = true }, within.Measure);
+                (gordon, measure, creased) = (within.Surface with { IsApproximate = true }, within.Measure, within.Said);
             else
             {
                 string would = fitted is not { } g ? " It couldn't be fitted approximately either."
@@ -387,7 +389,7 @@ internal static partial class NetworkBuilder
                     $"The network surface bulges {ripple.Bulge:G3} mm from the Coons patch of a cell's own four curves near {Formatting.Point(ripple.At)}, {ripple.Figure.Value:P0} of the cell's diagonal, more than {RippleLimit:P0}: it waves between its curves while meeting them. Uneven spacing along the curves does this; space their crossings more evenly, or add curves."))
                 .WithValue("section", ripple.Section).WithValue("rail", ripple.Rail).WithValue("ripple", ripple.Figure.Value).WithValue("bulge", ripple.Bulge), ripple.At));
         if (compact is null)
-            WarnOfCreases(surface, final, sections, rails, made.Diagnostics, canFit: !all.Any(c => c.ClosedWithin(tolerance)), token);
+            WarnOfCrease(surface, final, sections, rails, creased, canFit: !all.Any(c => c.ClosedWithin(tolerance)));
         if (gordon.IsApproximate)
         {
             // A fit is asked for to have a smaller surface: one that takes more poles than the exact one says so (decision 84104)
@@ -509,7 +511,7 @@ internal static partial class NetworkBuilder
     /// a twentieth of the tolerance of it, the exact construction through those, or else the kernel's approximate fallback;
     /// measured against the curves given. Null where neither builds.
     /// </summary>
-    private static (GordonSurface Surface, Measured Measure)? Fitted(List<Strand> sections, List<Strand> rails, double tolerance, CancellationToken token)
+    private static (GordonSurface Surface, Measured Measure, IReadOnlyList<Diagnostic> Said)? Fitted(List<Strand> sections, List<Strand> rails, double tolerance, CancellationToken token)
     {
         List<Curve3D>? Polynomial(List<Strand> strands)
         {
@@ -533,13 +535,14 @@ internal static partial class NetworkBuilder
             return curves;
         }
         GordonSurface? made = null;
-        if (Polynomial(sections) is { } s && Polynomial(rails) is { } r && Surfaces.Gordon(s, r, tolerance, true).TryGetValue(out var g))
-            made = g;
-        else if (Surfaces.Gordon([.. sections.Select(c => c.Curve)], [.. rails.Select(c => c.Curve)], tolerance, true).TryGetValue(out var k) && k.IsApproximate)
-            made = k;
+        IReadOnlyList<Diagnostic> said = [];
+        if (Polynomial(sections) is { } s && Polynomial(rails) is { } r && Surfaces.Gordon(s, r, tolerance, true) is var polynomial && polynomial.TryGetValue(out var g))
+            (made, said) = (g, polynomial.Diagnostics);
+        else if (Surfaces.Gordon([.. sections.Select(c => c.Curve)], [.. rails.Select(c => c.Curve)], tolerance, true) is var fallback && fallback.TryGetValue(out var k) && k.IsApproximate)
+            (made, said) = (k, fallback.Diagnostics);
         if (made is null || made.Surface.ControlPoints.RowCount * made.Surface.ControlPoints.ColumnCount > PoleLimit)
             return null;
-        return (made, Measure(made.Surface, sections, rails, made, tolerance, token));
+        return (made, Measure(made.Surface, sections, rails, made, tolerance, token), said);
     }
 
     // ---- Before building: the poles, and closed curves' seams ----

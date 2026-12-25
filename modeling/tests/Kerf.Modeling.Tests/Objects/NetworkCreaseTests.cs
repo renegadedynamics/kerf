@@ -294,7 +294,7 @@ public class NetworkCreaseTests(ITestOutputHelper output)
         var closed = NetworkSurface.Make([.. Enumerable.Range(0, 3).Select(i => (IShape)new Spline(Enumerable.Range(0, 9).Select(k => Round(i, k % 8))))],
                                          [.. Enumerable.Range(0, 4).Select(j => (IShape)new Spline(Enumerable.Range(0, 3).Select(i => Round(i, 2 * j))))]);
         Assert.True(closed.IsSuccess, closed.Error?.Message);
-        Assert.Equal(3, ReasonOf(closed));
+        Assert.Equal(6, ReasonOf(closed));
         Assert.Contains("A closed network isn't smoothed", closed.Diagnostics.Single(d => d.Code == ModelingDiagnostics.NetworkCreased).Message);
     }
 
@@ -319,11 +319,12 @@ public class NetworkCreaseTests(ITestOutputHelper output)
         var before = By(GordonLaw.Linear, () => NetworkSurface.Make(sections, rails));
         var made = NetworkSurface.Make(sections, rails);
         Assert.True(before.IsSuccess && made.IsSuccess, made.Error?.Message);
-        var (turnsOver, sharper, energy) = GordonSmoothing.Fairness(SurfaceOf(made.Value), SurfaceOf(before.Value));
-        output.WriteLine($"{SurfaceOf(made.Value).UDegree}: {sharper} times as sharp, {energy} the energy");
-        Assert.False(turnsOver);
+        double[] cells = [0, 0.25, 0.5, 0.75, 1];
+        var fairness = GordonFairness.Of(SurfaceOf(made.Value), SurfaceOf(before.Value), cells, cells);
+        output.WriteLine($"{SurfaceOf(made.Value).UDegree}: {fairness}");
+        Assert.True(fairness.IsFair);
         if (height <= 1e-3)
-            Assert.Equal((1.0, 1.0), (sharper, energy));
+            Assert.Equal((1.0, 1.0, 1.0), (fairness.Sharper, fairness.Energy, fairness.Nearby));
         Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkCreased);
     }
 
@@ -501,5 +502,223 @@ public class NetworkCreaseTests(ITestOutputHelper output)
                 Assert.Equal(0.37, law.Value(law.Inverse(0.37)), 1e-12);
             }
         }
+    }
+
+    // ---- Judged everywhere, and nothing left unsaid (from the lane's review) ----
+
+    // The crossings (i along the sections, j along the rails) moved each by up to `by` of the spacing, both ways
+    private static (double U, double V)[,] Moved(int n, int m, int seed, double by)
+    {
+        var random = new Random(seed * 7919 + n * 131 + m);
+        double R() => 2 * random.NextDouble() - 1;
+        for (int k = 0; k < 2 * (n + m); k++)
+            R();    // the review's probe drew these for its other styles
+        var at = new (double, double)[n, m];
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j < m; j++)
+            {
+                double u = (double)i / (n - 1), v = (double)j / (m - 1), a = by / (n - 1) * R(), b = by / (m - 1) * R();
+                at[i, j] = (i == 0 || i == n - 1 ? u : u + a, j == 0 || j == m - 1 ? v : v + b);
+            }
+        return at;
+    }
+
+    // A gentle panel of 100 x 60, its front edge rolled over a lip of a radius, or none
+    private static (List<IShape> Sections, List<IShape> Rails) Panel(int n, int m, int seed, double by, double lip)
+    {
+        var at = Moved(n, m, seed, by);
+        int front = lip > 0 ? 2 : 0;
+        var p = new Point3D[n + front, m];
+        for (int j = 0; j < m; j++)
+        {
+            for (int i = 0; i < n; i++)
+                p[i + front, j] = P(100 * at[i, j].U, 60 * at[i, j].V, 3 * Math.Sin(2 * at[i, j].U) * Math.Cos(2 * at[i, j].V));
+            if (front == 0)
+                continue;
+            var e = p[2, j];
+            double k = Math.Sqrt(0.5);
+            p[1, j] = P(e.X - lip * k, e.Y, e.Z - lip * (1 - k));
+            p[0, j] = P(e.X - lip, e.Y, e.Z - lip);
+        }
+        return Through(p);
+    }
+
+    // The sharpest bend at x of 2 and more (off the lip) and off the creases, at nine points each way of every span
+    private static double Sharpest(NetworkSurface network, double fromX)
+    {
+        var s = SurfaceOf(network);
+        double most = 0;
+        for (int i = 0; i + 1 < s.UKnots.Count; i++)
+            for (int j = 0; j + 1 < s.VKnots.Count; j++)
+                for (int g = 0; g < 81; g++)
+                {
+                    double u = s.UKnots[i] + (s.UKnots[i + 1] - s.UKnots[i]) * (g % 9 + 0.5) / 9, v = s.VKnots[j] + (s.VKnots[j + 1] - s.VKnots[j]) * (g / 9 + 0.5) / 9;
+                    if (s.Evaluate(u, v).X < fromX)
+                        continue;
+                    var d = s.Derivatives(u, v, 2);
+                    var n = d.DerivativeU.Cross(d.DerivativeV).Normalized();
+                    double e = d.DerivativeU.Dot(d.DerivativeU), f = d.DerivativeU.Dot(d.DerivativeV), h = d.DerivativeV.Dot(d.DerivativeV);
+                    double l = d.DerivativeUU.Dot(n), m = d.DerivativeUV.Dot(n), q = d.DerivativeVV.Dot(n), over = e * h - f * f;
+                    double mean = (e * q - 2 * f * m + h * l) / (2 * over), gauss = (l * q - m * m) / over;
+                    most = Math.Max(most, Math.Abs(mean) + Math.Sqrt(Math.Max(0, mean * mean - gauss)));
+                }
+        return most;
+    }
+
+    [Theory]
+    [InlineData(4, 6, 135, 0.22, 0)]
+    [InlineData(4, 6, 135, 0.22, 0.5)]
+    [InlineData(4, 6, 135, 0.22, 3)]
+    [InlineData(4, 6, 112, 0.22, 0.5)]
+    [InlineData(4, 6, 104, 0.22, 0.5)]
+    [InlineData(5, 5, 119, 0.22, 0.5)]
+    [InlineData(4, 4, 134, 0.3, 0.5)]
+    public void A_sharp_feature_does_not_hide_a_ripple_elsewhere(int n, int m, int seed, double by, double lip)
+    {
+        // Smoothed, each bends 8 to 48 times as sharply away from its lip, beside which that was no larger than the lip's own
+        var (sections, rails) = Panel(n, m, seed, by, lip);
+        var before = By(GordonLaw.Linear, () => NetworkSurface.Make(sections, rails));
+        var made = NetworkSurface.Make(sections, rails);
+        double was = Sharpest(before.Value, 2), now = Sharpest(made.Value, 2);
+        output.WriteLine($"away from the lip: {was:G3} per mm creased, {now:G3} as made");
+        Assert.True(now <= 2.2 * was);
+        Assert.Equal(2, ReasonOf(made));
+        Assert.Equal(SurfaceOf(before.Value).ControlPoints.Values, SurfaceOf(made.Value).ControlPoints.Values);
+    }
+
+    [Theory]
+    [InlineData(4, 4, 122, 0.15, 0.5)]
+    [InlineData(5, 5, 111, 0.15, 3)]
+    public void A_panel_with_a_lip_that_is_smoothed_well_everywhere_is_kept_smooth(int n, int m, int seed, double by, double lip)
+    {
+        var (sections, rails) = Panel(n, m, seed, by, lip);
+        var before = By(GordonLaw.Linear, () => NetworkSurface.Make(sections, rails));
+        Assert.True(before.Diagnostics.Single(d => d.Code == ModelingDiagnostics.NetworkCreased).TryGetValue("angle", out double angle) && angle > 0.2);
+        var made = NetworkSurface.Make(sections, rails);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkCreased);
+        Assert.True(Turn(SurfaceOf(made.Value)) < 1e-3);    // by differences, and the lip bends to 2 per mm
+        double was = Sharpest(before.Value, 2), now = Sharpest(made.Value, 2);
+        output.WriteLine($"away from the lip: {was:G3} per mm creased, {now:G3} as made");
+        Assert.True(now <= 2 * was);
+    }
+
+    // A polyline through the points, each corner at its length along
+    private static IShape Bent(IEnumerable<Point3D> through)
+    {
+        Point3D[] q = [.. through];
+        var knots = new double[q.Length];
+        for (int i = 1; i < q.Length; i++)
+            knots[i] = knots[i - 1] + q[i].DistanceTo(q[i - 1]);
+        return ShapeFactory.FromCurve(new BSplineCurve3D(q, knots, [2, .. Enumerable.Repeat(1, q.Length - 2), 2], 1)).Value;
+    }
+
+    // A wave of 10 x 10 through 4 x 4 uneven crossings
+    private static Point3D[,] Wave(double by)
+    {
+        var at = Moved(4, 4, 2, by);
+        var p = new Point3D[4, 4];
+        for (int i = 0; i < 4; i++)
+            for (int j = 0; j < 4; j++)
+                p[i, j] = P(10 * at[i, j].U, 10 * at[i, j].V, Math.Sin(5 * at[i, j].U) * Math.Cos(4 * at[i, j].V));
+        return p;
+    }
+
+    [Fact]
+    public void A_crease_away_from_a_curve_with_corners_is_warned_of_and_what_smoothing_cannot_mend_is_left_alone()
+    {
+        // A polyline each way: every line has a corner, so none could be smooth, and the splines away from it are creased too
+        var p = Wave(0.3);
+        var (sections, rails) = Through(p);
+        sections[1] = Bent(Enumerable.Range(0, 4).Select(i => p[i, 1]));
+        rails[1] = Bent(Enumerable.Range(0, 4).Select(j => p[1, j]));
+        var before = By(GordonLaw.Linear, () => NetworkSurface.Make(sections, rails));
+        var made = NetworkSurface.Make(sections, rails);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        var s = SurfaceOf(made.Value);
+        Assert.Equal(SurfaceOf(before.Value).ControlPoints.Values, s.ControlPoints.Values);
+        double most = 0;
+        foreach (bool inU in (bool[])[true, false])
+            foreach (double knot in (inU ? s.UKnots : s.VKnots).Skip(1).SkipLast(1))
+                foreach (double t in (double[])[0.7, 0.8, 0.9])
+                {
+                    Vector3D N(double k)
+                    {
+                        var d = inU ? s.Derivatives(k, t, 1) : s.Derivatives(t, k, 1);
+                        return d.DerivativeU.Cross(d.DerivativeV);
+                    }
+                    Vector3D a = N(knot - 1e-8), b = N(knot + 1e-8);
+                    most = Math.Max(most, Math.Atan2(a.Cross(b).Magnitude, a.Dot(b)) * 180 / Math.PI);
+                }
+        Assert.True(most > 1, $"{most}: the case has lost its crease");
+        Assert.Equal(5, ReasonOf(made));
+        var warning = made.Diagnostics.Single(d => d.Code == ModelingDiagnostics.NetworkCreased);
+        output.WriteLine(warning.Message);
+        Assert.True(warning.TryGetValue("angle", out double angle) && angle >= most - 1e-4);
+        Assert.Contains("turns a corner", warning.Message);
+    }
+
+    [Fact]
+    public void Polylines_alone_are_left_as_they_were_and_one_among_splines_still_lets_the_other_lines_be_smooth()
+    {
+        var p = Wave(0.06);
+        List<IShape> Lines(bool sections) => [.. Enumerable.Range(0, 4).Select(j => Bent(Enumerable.Range(0, 4).Select(i => sections ? p[i, j] : p[j, i])))];
+        // Every crease is at corners of the curves' own: nothing to gain, and nothing to say
+        BSplineSurface today = SurfaceOf(By(GordonLaw.Linear, () => NetworkSurface.Make(Lines(true), Lines(false))).Value);
+        var made = NetworkSurface.Make(Lines(true), Lines(false));
+        Assert.Equal(today.ControlPoints.Values, SurfaceOf(made.Value).ControlPoints.Values);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkCreased);
+
+        // One polyline among the sections corners on the lines along the rails; those along the sections come out smooth
+        var (sections, rails) = Through(p);
+        sections[1] = Bent(Enumerable.Range(0, 4).Select(i => p[i, 1]));
+        today = SurfaceOf(By(GordonLaw.Linear, () => NetworkSurface.Make(sections, rails)).Value);
+        made = NetworkSurface.Make(sections, rails);
+        var surface = SurfaceOf(made.Value);
+        Assert.True(surface.ControlPoints.Values.Length > today.ControlPoints.Values.Length);
+        Assert.All(Enumerable.Range(1, surface.VKnots.Count - 2), k => Assert.True(surface.VMultiplicities[k] < surface.VDegree));
+        Assert.Equal(5, ReasonOf(made));    // the corner's crease runs on between the splines beyond the curves next to it
+        Assert.False(Thicken(made.Value.Faces()[0], 0.05).IsSuccess);
+    }
+
+    [Theory]
+    [InlineData(0.00036, false)]
+    [InlineData(0.0003985, true)]    // a crease of 0.00316 degrees, whose peak the first samples read as under 0.003
+    public void A_crease_is_smoothed_from_the_limit_the_guide_gives(double by, bool isPast)
+    {
+        var moved = Moved(4, 4, 7, 1);
+        var p = new Point3D[4, 4];
+        for (int i = 0; i < 4; i++)
+            for (int j = 0; j < 4; j++)
+            {
+                double u = i / 3.0, v = j / 3.0;
+                (u, v) = (u + by * (moved[i, j].U - u), v + by * (moved[i, j].V - v));
+                p[i, j] = P(10 * u, 10 * v, 8 * (u - 0.5) * (v - 0.5));
+            }
+        var (sections, rails) = Through(p);
+        double turn = Turn(SurfaceOf(By(GordonLaw.Linear, () => NetworkSurface.Make(sections, rails)).Value));
+        output.WriteLine($"{turn:G5} degrees");
+        Assert.Equal(isPast, turn > 0.003);
+        Assert.InRange(turn, 0.0027, 0.0032);
+        var made = NetworkSurface.Make(sections, rails);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkCreased);
+        Assert.Equal(isPast ? 6 : 3, SurfaceOf(made.Value).UDegree);
+        Assert.Equal(isPast, Thicken(made.Value.Faces()[0], 0.3).IsSuccess);
+    }
+
+    [Fact]
+    public void The_kernel_warns_of_a_crease_where_arcs_join()
+    {
+        static Curve3D Trimmed(IShape arc)
+        {
+            Assert.True(arc.Edges()[0].TryGetCurve(out var curve, out var range));
+            return new TrimmedCurve3D(curve!, range.Minimum, range.Maximum);
+        }
+        var (sections, rails) = Arcs(Torus, 180, 90, 5, 6);
+        var made = Surfaces.Gordon([.. sections.Select(Trimmed)], [.. rails.Select(Trimmed)], 1e-5);
+        var warning = Assert.Single(made.Diagnostics, d => d.Code == ConstructionDiagnostics.GordonCreased);
+        output.WriteLine(warning.Message);
+        Assert.True(warning.TryGetValue("reason", out double reason) && reason == 4);
+        Assert.True(warning.TryGetValue("angle", out double angle));
+        Assert.Equal(11.1, angle, 0.1);
     }
 }

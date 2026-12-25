@@ -374,8 +374,9 @@ public static partial class Surfaces
     /// rational surface of up to three times the curves' degree. Where curves cross the others at different fractions of
     /// their lengths, native OCCT's surface has a crease between them at each inner crossing: past 0.003 degrees this one is
     /// smooth instead, just as exactly through its curves, at twice the degree (decision 84101), unless it would take over
-    /// four times the poles, bend much more sharply or fold, or a family is closed: then it is OCCT's, creased, with the
-    /// warning <see cref="ConstructionDiagnostics.GordonCreased"/> where it isn't closed.
+    /// four times the poles, bend much more sharply or fold, or a family is closed: then it is OCCT's, creased. Any crease
+    /// past 0.003 degrees left between the curves, those where arcs of 150 degrees or more join among them, is the warning
+    /// <see cref="ConstructionDiagnostics.GordonCreased"/>, with the reason.
     /// </summary>
     /// <remarks>
     /// Nothing here checks what a caller would want checked (decision 3529): where a profile meets a guide twice the
@@ -437,6 +438,7 @@ public static partial class Surfaces
             var gordon = new Engine.Construction.Surfaces.Gordon
             {
                 Law = Engine.Construction.Surfaces.GordonSmoothing.Asked.Value ?? Engine.Construction.Surfaces.GordonLaw.Quadratic,
+                MeasuresCreases = true,
                 IsProvedUnfolded = surface => Folds(surface, surface.Bounds, Cancellation.Current).TryGetValue(out var proof) && proof.Outcome == SurfaceFoldOutcome.Proved,
             };
             gordon.Init(profileArray, guideArray, tolerance);
@@ -470,16 +472,23 @@ public static partial class Surfaces
                     scale = Math.Max(scale, Math.Max(Math.Abs(poles[i, j].X), Math.Max(Math.Abs(poles[i, j].Y), Math.Abs(poles[i, j].Z))));
             var made = new GordonSurface(surface, report.IsApproximate, report.MaxContactGap,
                                      [.. gordon.ProfileParameters()], [.. gordon.GuideParameters()], Figure.Measured(deviation, scale));
-            return gordon.Form switch
+            if (gordon.Left is not { } left)
+                return made;
+            string why = left.Reason switch
             {
-                Engine.Construction.Surfaces.GordonForm.CreasedTooLarge => Creased(1, "would take over four times its poles"),
-                Engine.Construction.Surfaces.GordonForm.CreasedFairer => Creased(2, "bends much more sharply than it, or folds"),
-                Engine.Construction.Surfaces.GordonForm.CreasedUnbuilt => Creased(3, "couldn't be made"),
-                _ => made,
+                Engine.Construction.Surfaces.GordonCreaseReason.TooLarge => "the smooth surface that would take its place would take over four times its poles",
+                Engine.Construction.Surfaces.GordonCreaseReason.Fairer => "the smooth surface that would take its place bends much more sharply than it, or folds",
+                Engine.Construction.Surfaces.GordonCreaseReason.Unbuilt => "the smooth surface that would take its place couldn't be made",
+                Engine.Construction.Surfaces.GordonCreaseReason.Pieces => "curves made in pieces, as arcs of 150 degrees or more are, join there",
+                Engine.Construction.Surfaces.GordonCreaseReason.Corner => "a curve given turns a corner on the same line, and its crease runs on across the surface",
+                _ => "the surface is closed, and a closed one isn't smoothed",
             };
-
-            Result<GordonSurface> Creased(int reason, string why) => Result<GordonSurface>.Success(made, [Diagnostic.Warning(ConstructionDiagnostics.GordonCreased,
-                $"The Gordon surface has a crease of 0.003 degrees or more between its curves: the smooth surface that would take its place {why}. An offset of it will be refused.").WithValue("reason", reason)]);
+            double degrees = left.Crease.Angle * 180 / Math.PI;
+            var at = left.Crease.Point;
+            return Result<GordonSurface>.Success(made, [Diagnostic.Warning(ConstructionDiagnostics.GordonCreased, string.Create(CultureInfo.InvariantCulture,
+                    $"The Gordon surface has a crease of {degrees:G3} degrees between its curves, at its largest near ({at.X:G6}, {at.Y:G6}, {at.Z:G6}): {why}. An offset of it will be refused."))
+                .WithValue("reason", (int)left.Reason).WithValue("angle", degrees).WithValue(left.Crease.IsConstantU ? "u" : "v", left.Crease.Line)
+                .WithValue("x", at.X).WithValue("y", at.Y).WithValue("z", at.Z)]);
         }
         catch (Exception caught) when (Engine.Foundation.Refusal.IsFailure(caught))
         {
