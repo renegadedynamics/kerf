@@ -212,8 +212,9 @@ internal sealed partial class MakeOffset
             ? beside.Where(s => !s.IsSame(image)).Select(static s => (Shape?)s).FirstOrDefault() : null;
         if (beyond is not { } other)
         {
-            // A seam before and after
-            return across is null && beside is { Count: > 1 } && _analyse.HasAncestor(before) && _analyse.Ancestors(before).Extent() > 1;
+            // A seam before and after, or an open shell's border before and after
+            return across is null && beside is not null && _analyse.HasAncestor(before)
+                && beside.Count > 1 == _analyse.Ancestors(before).Extent() > 1;
         }
         Shape? source = _sourceOfFace!.TryGetValue(other, out Shape found) ? found : null;
         if (source is { } s)

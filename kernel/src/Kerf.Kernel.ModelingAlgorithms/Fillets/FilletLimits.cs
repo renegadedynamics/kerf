@@ -672,7 +672,7 @@ internal static partial class FilletLimits
         solid = BrepLibrary.RegularityEncoded(solid, newEdges, out History coded);
 
         // The new faces, and the edges they came from; the Boolean knows the rest
-        history.Merge(coded);
+        history.Merge(coded, keepsMakers: true);
         foreach ((Shape source, Func<Face, bool> isNew) in made)
         {
             Face[] faces = [.. solid.AllFaces().Where(isNew)];

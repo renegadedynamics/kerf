@@ -9,8 +9,8 @@
 - **Fixed: a round offset called the edges and corners its faces' offsets still meet in deleted** (decision 74003):
   every edge of a box offset inwards, and every concave one outwards. The new edge is now generated from the old, where the
   two faces share one edge before and after, in the same place along both; otherwise what became of it is unknown, not a deletion.
-- **Fixed: `ShapeHistory.Then` and `Compose` lost the removal of a shape that had generated something**, and what a
-  shape generated if it had been modified first (decision 74001; OCCT does the same).
+- **Fixed: a fillet or chamfer done in several steps lost the removal of an edge or corner that had generated something**
+  (decision 74001). The histories of Booleans, sections and splits, `ShapeHistory.Then` and `Compose` are unchanged.
 - **Results change:** histories only. The shapes made are the same to the bit.
 - **Known misses:** a new rim edge of a fillet that runs along an old edge isn't named from it.
 - **Cost:** on a busy machine, the fastest of two or three rounds: a mitred offset 37 to 44 ms, `OffsetFaces` 30 to 40 ms and a

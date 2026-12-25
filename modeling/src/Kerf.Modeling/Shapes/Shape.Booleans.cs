@@ -153,7 +153,7 @@ public static partial class ShapeExtensions
                 if (report is { IsValid: false })
                     throw Failures.Invalid(cleaned, report, what);
                 result = cleaned;
-                history = history.Merge(ModelHistory.FromHistory(unified.History));
+                history = history.Merge(ModelHistory.FromHistory(unified.History, [uncleaned]));
                 // The clean kept, its warnings are the step's (decision 3033)
                 Failures.Keep(simplified);
             }

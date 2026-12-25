@@ -982,7 +982,7 @@ internal static partial class ChamferMeet
                 history.AddModified(s, piece);
             }
         }
-        history.Merge(unified);
+        history.Merge(unified, keepsMakers: true);
         return new EngineOutcome(true, () => built, history);
     }
 

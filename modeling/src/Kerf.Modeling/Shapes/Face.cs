@@ -726,7 +726,7 @@ internal static class Chamfers2D
             histories.Add(built);
             current = built.Shape;
         }
-        return (current, ShapeHistory.Compose([.. histories.Select(static h => h.History)]));
+        return (current, histories.Select(static h => ModelHistory.FromHistory(h.History).KeepingMakers()).Aggregate(static (r, h) => r.Merge(h)).ToHistory());
     }
 
     /// <summary>
