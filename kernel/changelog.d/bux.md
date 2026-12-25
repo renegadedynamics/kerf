@@ -11,6 +11,10 @@
   84804): the check compares the volumes of all the inputs together, so what one tool shared hid what another didn't. It now
   also fails (`kerf.invalid-result`) where two solids of the result go through each other, unless the overlap is thinner than
   about 0.2% of the smaller solid's size, or a small corner.
+- **Fixed: a small ring cut from, joined to or crossed with a larger one could take 7.13 too much**, by where its seam lay
+  (issue 235; decision 84801).
+- **Known limit:** a union of several can still lose part of one tool with nothing said: a ring against a cylinder's side, with
+  a pin elsewhere (one row of issue 236). Join them one at a time.
 - **Fixed: a pipe shell round a right corner could leave the two tubes untrimmed, through each other** (decision 84801), where
   they cross over their seams, as an elliptic profile's can. OCCT 8.0.1 does this too.
 - **A union, cut, common, split or partition whose faces cross but aren't divided there now fails**
