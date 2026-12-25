@@ -59,6 +59,7 @@ public class TagCorpusTests(ITestOutputHelper output)
     [InlineData(3016)]
     [InlineData(3150)]
     [InlineData(5004)]
+    [InlineData(5052)]
     [InlineData(5071)]
     [InlineData(5100)]
     [InlineData(6051)]

@@ -152,10 +152,12 @@ internal static class TagReferee
                             faults.Add($"{Name(piece)} lies on {Name(source)}, tagged {tag}, and hasn't the tag ({made.Tagged(tag).Error?.Message ?? "found elsewhere"})");
                     }
                 }
-                // One of its own kind made from it may have its tag only where it is gone itself, or it is said that not all is known
+                // One of its own kind made from it may have its tag only where it is gone itself, it is said that not all is
+                // known, or it is a corner of four faces or more that came apart
                 if (moves.Replaces || source.Type == ShapeKind.Face)
                     foreach (int i in near)
-                        due.UnionWith(tags.Where(t => !there || moves.Went is not null && CodeOf(t) == ModelingDiagnostics.TagUnknown).Select(t => (i, t)));
+                        due.UnionWith(tags.Where(t => !there || moves.Went is not null && (CodeOf(t) == ModelingDiagnostics.TagUnknown
+                            || source.Type == ShapeKind.Vertex && Of(input, ShapeKind.Face).Count(f => TopoUtil.Unique(f, ShapeKind.Vertex).Any(v => v.IsSame(source))) > 3)).Select(t => (i, t)));
             }
             if (moves.Sides)
                 foreach (var (source, tags) in sources.Where(s => s.Source.Type == ShapeKind.Edge))
