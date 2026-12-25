@@ -387,7 +387,7 @@ internal static partial class NetworkBuilder
                     $"The network surface bulges {ripple.Bulge:G3} mm from the Coons patch of a cell's own four curves near {Formatting.Point(ripple.At)}, {ripple.Figure.Value:P0} of the cell's diagonal, more than {RippleLimit:P0}: it waves between its curves while meeting them. Uneven spacing along the curves does this; space their crossings more evenly, or add curves."))
                 .WithValue("section", ripple.Section).WithValue("rail", ripple.Rail).WithValue("ripple", ripple.Figure.Value).WithValue("bulge", ripple.Bulge), ripple.At));
         if (compact is null)
-            WarnOfCreases(surface, final, canFit: !all.Any(c => c.ClosedWithin(tolerance)), token);
+            WarnOfCreases(surface, final, sections, rails, canFit: !all.Any(c => c.ClosedWithin(tolerance)), token);
         if (gordon.IsApproximate)
         {
             // A fit is asked for to have a smaller surface: one that takes more poles than the exact one says so (decision 84104)

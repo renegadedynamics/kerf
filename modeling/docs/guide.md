@@ -1207,16 +1207,20 @@ What you get, and what is refused:
   refused `modeling.network-not-proved` with the proof's reason, never built unproved. A cell bulging from the Coons patch of its own four curves by more than a quarter of its
   diagonal is a warning (`modeling.network-ripples`): the surface waves between its curves while meeting them, which
   a deliberately wavy network may want. `Report.Ripple` gives the largest figure.
-- The surface is smooth between its curves where they are, so it can be thickened, hollowed and offset. Curves that cross
+- The surface is smooth between its curves where they are, so it can be thickened, hollowed and offset (but see arcs,
+  below). Curves that cross
   the others at different fractions of their lengths (a body whose sections' widths don't grow alike) need twice their
   degree for that: 6 for splines, still exactly through every curve, with about two to three times the poles.
-- One kind of network is left with a slight crease along each inner curve: where the smooth surface would take over four
-  times the poles (as where each spline goes through points of its own between the crossings), or where one family is
-  closed. A crease of 0.003° or more is then a warning, `modeling.network-creased`, with the angle, the curve and the point:
+- Some networks are left with a crease: where the smooth surface would take over four times the poles (as where each
+  spline goes through points of its own between the crossings), where one family is closed, or where arcs of 150° or more,
+  which are made in pieces, cross arcs (half a torus: 11° along the joins). A crease of 0.003° or more is then a warning, `modeling.network-creased`, with the angle, the curve and the point:
   Thicken, Hollow and Offset will fail on the face, and a fillet beside it may be held to a smaller radius. Without the
   warning, no such crease was left. So a small edit, as one more point on one spline, can turn a smooth surface into a creased
   one, with the warning, and move it slightly between its curves (by up to 0.1 mm on a car's body 180 mm long). Fit the network
   (below), which is always smooth, or put as many points on every spline of a family, spaced alike.
+- Arcs of 150° or more, and circles, can't be thickened, hollowed or offset in an exact network even without a crease (half
+  a cylinder), because of the joins between their pieces. Fit the network, or use arcs under 150°. A closed one can't be
+  fitted: build it in parts.
 - Curves of one family that meet at a tip (rails on to a nose) aren't built: the exact construction fails there and a
   fit folds at the tip, so it is refused as the kernel's failure at the tip (`modeling.network-failed`, value `tip` 1,
   the point and two of the curves). End them short of the tip on a curve across, and close the end another way.

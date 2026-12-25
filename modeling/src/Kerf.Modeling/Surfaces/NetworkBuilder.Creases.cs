@@ -8,7 +8,8 @@ namespace Kerf.Modeling;
 /// ratio. Along the curves that changes nothing; between them the surface's normal jumps: a crease along the whole of the
 /// curve across, which no curve given has. Where the crease is 0.003° or more the kernel then uses a smooth map (decision
 /// 84101), so one is left, and warned of, only where the smooth surface can't be had: it would take over four times the
-/// poles, the network is closed, or the smooth construction fails.
+/// poles, the network is closed, or the smooth construction fails. A second cause the smooth map doesn't touch: curves in
+/// pieces, as arcs of 150° or more are, whose weights turn at their joints where the curves across them don't.
 /// </summary>
 internal static partial class NetworkBuilder
 {
@@ -17,8 +18,8 @@ internal static partial class NetworkBuilder
     internal const double CreaseLimit = 0.003 * Math.PI / 180;
 
     /// <summary>The largest turn of the normal across a knot line: the angle, where, and the curve the line follows (its
-    /// family and number; -1 where it follows none).</summary>
-    private readonly record struct Crease(double Angle, Point3D At, bool AlongRail, int Curve);
+    /// family and number; -1 where it follows none); and a curve across it that is made of pieces joining there, if any.</summary>
+    private readonly record struct Crease(double Angle, Point3D At, bool AlongRail, int Curve, Strand? Joined);
 
     /// <summary>
     /// The largest crease the construction made. A crease can only lie on a knot repeated as often as the degree, where the
@@ -27,7 +28,7 @@ internal static partial class NetworkBuilder
     /// curve given turns a corner is that curve's own and isn't counted: on a curve that is smooth the construction makes
     /// no turn at all.
     /// </summary>
-    private static Crease? Creases(BSplineSurface surface, Measured measure, CancellationToken token)
+    private static Crease? Creases(BSplineSurface surface, Measured measure, List<Strand> sections, List<Strand> rails, CancellationToken token)
     {
         Crease? worst = null;
         var poles = surface.ControlPoints;
@@ -39,6 +40,7 @@ internal static partial class NetworkBuilder
             int rows = alongRail ? surface.UControlPointCount : surface.VControlPointCount;
             var (lines, curves) = alongRail ? (measure.U, measure.RailAtU) : (measure.V, measure.SectionAtV);
             var (across, along) = alongRail ? (measure.V, surface.VKnots) : (measure.U, surface.UKnots);
+            var (crossing, family) = alongRail ? (measure.SectionAtV, sections) : (measure.RailAtU, rails);
             int each = (surface.IsURational || surface.IsVRational ? 2 : 1) * (Math.Max(surface.UDegree, surface.VDegree) + 2);
             double[] sites = DenseMeasure.Sites(along[0], along[^1], [.. along], each);
             int row = 0;
@@ -65,12 +67,18 @@ internal static partial class NetworkBuilder
                 if (angle > (worst?.Angle ?? 0))
                 {
                     int near = Enumerable.Range(0, lines.Length).MinBy(i => Math.Abs(lines[i] - knots[k]));
-                    worst = new Crease(angle, line.Evaluate(at), alongRail, Math.Abs(lines[near] - knots[k]) <= 1e-9 * (knots[^1] - knots[0]) ? curves[near] : -1);
+                    var joined = Enumerable.Range(0, across.Length).Where(i => crossing[i] >= 0 && JoinsAt(family[crossing[i]], line.Evaluate(across[i]), 1e-8 * measure.Scale))
+                        .Select(i => family[crossing[i]]).FirstOrDefault();
+                    worst = new Crease(angle, line.Evaluate(at), alongRail, Math.Abs(lines[near] - knots[k]) <= 1e-9 * (knots[^1] - knots[0]) ? curves[near] : -1, joined);
                 }
             }
         }
         return worst;
     }
+
+    // Whether the curve, as the B-spline the kernel builds with, is made of pieces that join at the point
+    private static bool JoinsAt(Strand strand, Point3D at, double within) => strand.Curve.ToBSpline().TryGetValue(out var b)
+        && Enumerable.Range(1, Math.Max(0, b.Knots.Count - 2)).Any(k => b.Multiplicities[k] >= b.Degree && b.Evaluate(b.Knots[k]).DistanceTo(at) <= within);
 
     // A row of the surface's poles (or a column) as a curve along the other direction
     private static BSplineCurve3D Row(BSplineSurface surface, Grid<Point3D> grid, bool ofConstantU, int row)
@@ -91,17 +99,29 @@ internal static partial class NetworkBuilder
     }
 
     // Warned of past the limit, on a surface built exactly: a fitted one has no knot repeated
-    private static void WarnOfCreases(BSplineSurface surface, Measured measure, bool canFit, CancellationToken token)
+    private static void WarnOfCreases(BSplineSurface surface, Measured measure, List<Strand> sections, List<Strand> rails, bool canFit, CancellationToken token)
     {
-        if (Creases(surface, measure, token) is not { } crease || !(crease.Angle > CreaseLimit))
+        if (Creases(surface, measure, sections, rails, token) is not { } crease || !(crease.Angle > CreaseLimit))
             return;
         double degrees = crease.Angle * 180 / Math.PI;
         string name = crease.AlongRail ? "rail" : "section";
-        string wayRound = canFit
-            ? "The smooth form isn't made where it would take over four times the poles, as where each curve has knots of its own. Fit it within its tolerance (NetworkSurfaceOptions.Fit, NetworkFit.WithinTolerance), which is smooth, make each family's curves through as many points spaced alike, or space"
-            : "A closed network isn't smoothed. Space";
+        const string fit = "Fit it within its tolerance (NetworkSurfaceOptions.Fit, NetworkFit.WithinTolerance), which is smooth";
+        string why, wayRound;
+        if (crease.Joined is { } joined)
+        {
+            // Respacing the crossings, or smoothing the map between them, does nothing for this one
+            why = $"{joined.Name} {joined.Index + 1} is made of pieces that join there, as an arc of 150° or more is, and the exact construction bends where they do";
+            wayRound = canFit ? $"{fit}, or end the curves at the join and build a surface each side of it." : "End the closed curves at the join and build a surface each side of it.";
+        }
+        else
+        {
+            why = $"its curves cross the {name}s at different fractions of their lengths, and the exact construction bends where they do";
+            wayRound = canFit
+                ? $"The smooth form isn't made where it would take over four times the poles, as where each curve has knots of its own. {fit}, make each family's curves through as many points spaced alike, or space the crossings alike along every curve."
+                : "A closed network isn't smoothed. Space the crossings alike along every curve.";
+        }
         var warning = Diagnostic.Warning(ModelingDiagnostics.NetworkCreased, string.Create(CultureInfo.InvariantCulture,
-                $"The network surface has a crease of {degrees:G3}° between its curves{(crease.Curve >= 0 ? $", along {name} {crease.Curve + 1}" : "")}, at its largest near {Formatting.Point(crease.At)}: its curves cross the {name}s at different fractions of their lengths, and the exact construction bends where they do. Thicken, Hollow and Offset will fail on it, and a fillet beside it may fail or be held to a smaller radius. {wayRound} the crossings alike along every curve."))
+                $"The network surface has a crease of {degrees:G3}° between its curves{(crease.Curve >= 0 ? $", along {name} {crease.Curve + 1}" : "")}, at its largest near {Formatting.Point(crease.At)}: {why}. Thicken, Hollow and Offset will fail on it, and a fillet beside it may fail or be held to a smaller radius. {wayRound}"))
             .WithValue("angle", degrees);
         if (crease.Curve >= 0)
             warning = warning.WithValue(name, crease.Curve);

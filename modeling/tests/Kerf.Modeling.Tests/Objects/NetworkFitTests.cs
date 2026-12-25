@@ -271,7 +271,7 @@ public class NetworkFitTests(ITestOutputHelper output)
     }
 
     // Issue 171's network: a car's body, eight sections of seven points over the roof from sill to sill, seven rails
-    private static (List<Edge> Sections, List<Edge> Rails) Car()
+    private static (List<Edge> Sections, List<Edge> Rails) Car(int count = 8)
     {
         double[][] stations = [[0, 28, 11, 29, 16, 20, 20.5, 21.5], [28, 36.5, 8, 38, 19, 27, 27.5, 26.5], [60, 37, 7, 38.5, 21, 28, 30.5, 31.5], [86, 37, 7, 38.5, 22, 25, 39, 42],
             [110, 37.5, 7, 39, 23, 24, 43, 46.5], [140, 38, 8, 40, 24, 26, 38, 41], [165, 37, 10, 39, 24, 28, 32.5, 34], [180, 34, 13, 36, 23, 27, 30, 31]];
@@ -281,8 +281,8 @@ public class NetworkFitTests(ITestOutputHelper output)
             double y = j < 3 ? -1 : 1;
             return (j < 3 ? j : 6 - j) switch { 0 => P(s[0], y * s[1], s[2]), 1 => P(s[0], y * s[3], s[4]), 2 => P(s[0], y * s[5], s[6]), _ => P(s[0], 0, s[7]) };
         }
-        return ([.. Enumerable.Range(0, 8).Select(i => Spline([.. Enumerable.Range(0, 7).Select(j => G(i, j))]))],
-                [.. Enumerable.Range(0, 7).Select(j => Spline([.. Enumerable.Range(0, 8).Select(i => G(i, j))]))]);
+        return ([.. Enumerable.Range(0, count).Select(i => Spline([.. Enumerable.Range(0, 7).Select(j => G(i, j))]))],
+                [.. Enumerable.Range(0, 7).Select(j => Spline([.. Enumerable.Range(0, count).Select(i => G(i, j))]))]);
     }
 
     [Theory]
@@ -310,6 +310,18 @@ public class NetworkFitTests(ITestOutputHelper output)
         Assert.Equal(isLarger, warning.TryGetValue("exact", out double said) && said == exact);
         Assert.Equal(isLarger, warning.TryGetValue("poles", out double poles) && poles == network.Report.PoleCount);
         Assert.Equal(isLarger, warning.Message.Contains($"more than the {exact}"));
+    }
+
+    [Fact]
+    public void A_fit_never_takes_more_poles_than_every_span_halved_alike_took()
+    {
+        // The front half of the same car, for which splitting at the curves' own knots does worse along the rails (14 spans
+        // where 8 even ones fit): 737 poles before 0.14, by halving every span
+        var (sections, rails) = Car(4);
+        var network = Built(NetworkSurface.Make(Shapes(sections), Shapes(rails), Within));
+        Say("nose", network);
+        Assert.True(network.Report.PoleCount <= 737, $"{network.Report.PoleCount}");
+        Assert.True(Off(network, sections.Concat(rails), 40) <= network.Report.Deviation.Value + 1e-9);
     }
 
     [Fact]

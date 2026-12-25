@@ -134,6 +134,14 @@ public class NetworkCreaseTests(ITestOutputHelper output)
             ["nose, a hundredth of its shapes"] = Nose(0.01),
             ["roof, bent in its curves"] = ([.. at.Select(y => Bent(P(0, y, 0), P(3, y, 4), P(10, y, 0)))],
                                             [.. new[] { (0.0, 0.0), (3, 4), (10, 0) }.Select(q => Line(P(q.Item1, 0, q.Item2), P(q.Item1, 10, q.Item2)))]),
+            ["one section bent, the rest straight"] = ([Line(P(0, 0, 0), P(10, 0, 0)), Bent(P(0, 5, 0), P(3, 5, 1), P(10, 5, 0)), Line(P(0, 10, 0), P(10, 10, 0))],
+                                                       [Line(P(0, 0, 0), P(0, 10, 0)), new Spline([P(3, 0, 0), P(3, 5, 1), P(3, 10, 0)]), Line(P(10, 0, 0), P(10, 10, 0))]),
+            // Arcs of 150 degrees and more are made in pieces, and circles too, without a crease where the curves across are alike
+            ["half cylinder"] = ([.. at.Select(z => Arc((a, b) => P(5 * Math.Cos(a), 5 * Math.Sin(a), b), 0, 180, z, false))],
+                                 [.. new[] { 0.0, 90, 180 }.Select(a => a * Math.PI / 180).Select(a => Line(P(5 * Math.Cos(a), 5 * Math.Sin(a), 0), P(5 * Math.Cos(a), 5 * Math.Sin(a), 10)))]),
+            ["sphere, 170 by 120 degrees"] = Arcs(Sphere, 170, 60, 5, 4),
+            ["tube of circles, narrowing and widening"] = ([.. new[] { 5.0, 7, 4, 6 }.Select((r, i) => (IShape)Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.At(P(0, 0, 4 * i), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)), r)).Value)],
+                                                          [.. Enumerable.Range(0, 5).Select(k => k * Math.PI / 2).Select(a => new Spline(new[] { 5.0, 7, 4, 6 }.Select((r, i) => P(r * Math.Cos(a), r * Math.Sin(a), 4 * i))))]),
         };
         foreach (var (name, (sections, rails)) in networks)
         {
@@ -142,6 +150,46 @@ public class NetworkCreaseTests(ITestOutputHelper output)
             output.WriteLine($"{name}: turn {Turn(SurfaceOf(made.Value)):G3}°");
             Assert.True(made.Diagnostics.All(d => d.Code != ModelingDiagnostics.NetworkCreased), name);
         }
+    }
+
+    private static Point3D Sphere(double f, double t) => P(10 * Math.Cos(t) * Math.Cos(f), 10 * Math.Cos(t) * Math.Sin(f), 10 * Math.Sin(t));
+
+    private static Point3D Torus(double f, double t) => P((10 + 3 * Math.Cos(t)) * Math.Cos(f), (10 + 3 * Math.Cos(t)) * Math.Sin(f), 3 * Math.Sin(t));
+
+    // The arc of a surface of angles between two of one, at one of the other (degrees; or a length)
+    private static IShape Arc(Func<double, double, Point3D> on, double from, double to, double other, bool second)
+    {
+        Point3D At(double degrees) => second ? on(other, degrees * Math.PI / 180) : on(degrees * Math.PI / 180, other);
+        return new ThreePointArc(At(from), At(0.5 * (from + to)), At(to));
+    }
+
+    // A patch of it: 0 to `round` degrees round, `up` below to `up` above
+    private static (List<IShape> Sections, List<IShape> Rails) Arcs(Func<double, double, Point3D> on, double round, double up, int sections, int rails) =>
+        ([.. Enumerable.Range(0, sections).Select(k => Arc(on, -up, up, round * k / (sections - 1) * Math.PI / 180, true))],
+         [.. Enumerable.Range(0, rails).Select(k => Arc(on, 0, round, (2 * up * k / (rails - 1) - up) * Math.PI / 180, false))]);
+
+    [Theory]
+    [InlineData(5, 6)]   // no curve at the joins
+    [InlineData(5, 5)]   // a curve along each join
+    public void A_crease_where_arcs_are_made_in_pieces_says_that_and_not_to_respace_the_curves(int across, int along)
+    {
+        // Half a torus's outside through half circles: the kernel makes each in two pieces, whose weights turn where they
+        // join. The crossings are spaced alike on every curve, so spacing them is no way round
+        var (sections, rails) = Arcs(Torus, 180, 90, across, along);
+        var made = NetworkSurface.Make(sections, rails);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        double turn = Turn(SurfaceOf(made.Value));
+        var warned = made.Diagnostics.Where(d => d.Code == ModelingDiagnostics.NetworkCreased).ToList();
+        output.WriteLine($"{across} x {along}: turn {turn:G3}° {string.Join(" ", warned.Select(d => d.Message))}");
+        Assert.Equal(turn >= 0.003, warned.Count == 1);
+        Assert.True(turn > 1);
+        Assert.Contains("made of pieces that join there", warned[0].Message);
+        Assert.DoesNotContain("pace the crossings", warned[0].Message);
+        Assert.DoesNotContain("spaced alike", warned[0].Message);
+        // The way round it gives is one
+        var fitted = NetworkSurface.Make(sections, rails, new NetworkSurfaceOptions { Fit = NetworkFit.WithinTolerance }).Value;
+        Assert.True(Turn(SurfaceOf(fitted)) < 1e-4);
+        Assert.True(Thicken(fitted.Faces()[0], 0.2).IsSuccess);
     }
 
     [Fact]

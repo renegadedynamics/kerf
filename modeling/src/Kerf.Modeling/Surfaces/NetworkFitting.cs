@@ -217,12 +217,17 @@ internal static class NetworkFitting
         }
 
         // The knots: the blending functions' own, then a knot more in each span where a curve of the family is past the
-        // limit, and only there, until every curve fits (decision 84104). Where that comes to nothing, every span halved
-        // alike as far as the most spans allow, once
+        // limit, and only there, until every curve fits (decision 84104). Every span halved alike sometimes fits in fewer,
+        // where a knot of the curves' own is a poor place to split: tried after, in as many spans as are fewer. Where the
+        // first comes to nothing, every span halved alike as far as the most spans allow, once
         double[] coarse = [0, .. blend.InteriorKnots, 1];
         List<double> knots = [.. coarse];
         double[] natural = [.. own.SelectMany(at => at).Order()];
         Loose? loose = null;
+        Family? refined = null;
+        int pieces = 1;
+        List<double> Even() => [.. Enumerable.Range(0, coarse.Length - 1).SelectMany(k => Enumerable.Range(0, pieces)
+            .Select(g => coarse[k] + (coarse[k + 1] - coarse[k]) * g / pieces)), 1];
         for (bool isEven = false; ;)
         {
             loose = null;
@@ -339,7 +344,20 @@ internal static class NetworkFitting
                 }
             }
             if (allWithin)
-                return (new Family(order, targets, full, poles, cardinal, fitted, deviation), null, null);
+            {
+                var made = new Family(order, targets, full, poles, cardinal, fitted, deviation);
+                if (isEven)
+                    return (made, null, null);
+                (refined, isEven) = (made, true);
+            }
+            if (refined is not null)
+            {
+                pieces *= 2;
+                if ((coarse.Length - 1) * pieces + Degree >= refined.PoleCount)
+                    return (refined, null, null);
+                knots = Even();
+                continue;
+            }
             if (isEven)
                 return (null, null, loose);
             if (Refined(knots, past, coarse, natural) is { } finer)
@@ -348,14 +366,9 @@ internal static class NetworkFitting
                 continue;
             }
             isEven = true;
-            int pieces = 1;
             while ((coarse.Length - 1) * pieces * 2 <= MostSpans)
                 pieces *= 2;
-            knots = [];
-            for (int k = 0; k + 1 < coarse.Length; k++)
-                for (int g = 0; g < pieces; g++)
-                    knots.Add(coarse[k] + (coarse[k + 1] - coarse[k]) * g / pieces);
-            knots.Add(1);
+            knots = Even();
         }
     }
 

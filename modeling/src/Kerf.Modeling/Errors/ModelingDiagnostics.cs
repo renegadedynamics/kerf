@@ -1367,7 +1367,8 @@ public static class ModelingDiagnostics
     /// A warning: a <see cref="NetworkSurface"/> built exactly was left with a crease of 0.003° or more between its curves,
     /// along one of them, where the curves across it cross it at different fractions of their lengths (decision 84103).
     /// Without it the surface is smooth there, or creased by less. A crease is left only where the smooth form can't be had:
-    /// it would take over four times the poles, or a family is closed. Values <c>angle</c> (degrees,
+    /// it would take over four times the poles, a family is closed, or the crease is where arcs of 150° or more are made in
+    /// pieces, which the message says. A corner that a curve given turns itself isn't one. Values <c>angle</c> (degrees,
     /// the largest turn of its normal), <c>x</c>, <c>y</c>, <c>z</c> where, and <c>rail</c> or <c>section</c> the curve it runs
     /// along (from 0): <c>modeling.network-creased</c>. A creased face can't be thickened, hollowed or offset, and a fillet
     /// beside it can fail or be held to a smaller radius. Fit the network (<see cref="NetworkFit.WithinTolerance"/>), or space
