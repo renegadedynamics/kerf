@@ -222,6 +222,156 @@ public class SweptProofTests
         Assert.True(pairs > lines / 4, $"{pairs} pairs");
     }
 
+    // On a line square to the axis the height gives the curve's parameter in a step or two, while the line's own still moves:
+    // settled by the first alone, the crossing was put off a face that is part of a turn, and dropped (decision 78005).
+    // Judged by the profiles' formulas, whose sign changes along the line are the crossings
+    [Theory]
+    [InlineData("circle")]
+    [InlineData("ellipse")]
+    [InlineData("parabola")]
+    [InlineData("bezier")]
+    public void No_crossing_of_a_part_turn_is_missed_unsaid_by_a_line_square_to_the_axis_or_nearly(string kind)
+    {
+        (Curve3D profile, double from, double to, double half, Func<double, double, double> off) = kind switch
+        {
+            "circle" => (Profile("circle"), -Math.PI / 2, Math.PI / 2, 2.0, (Func<double, double, double>)((r, z) => (((r - 5) * (r - 5)) + (z * z)) - 4)),
+            "ellipse" => (Profile("ellipse"), -Math.PI / 2, Math.PI / 2, 1.0, (r, z) => ((r - 5) * (r - 5) / 9) + (z * z) - 1),
+            // r = 5 + z²/4 for |z| < 3
+            "parabola" => (new ParabolaCurve3D(new Frame3D(new Point3D(5, 0, 0), new Direction3D(0, -1, 0), new Direction3D(1, 0, 0)), 1), -3, 3, 3.0, (r, z) => r - 5 - (z * z / 4)),
+            // z = -1.2 + 2.4 t, r = 5 + 12 t (1 - t)
+            _ => (new BezierCurve3D([new Point3D(5, 0, -1.2), new Point3D(9, 0, -0.4), new Point3D(9, 0, 0.4), new Point3D(5, 0, 1.2)]), 0, 1, 1.2,
+                (r, z) => r - 5 - (3 * (1 - (z * z / 1.44)))),
+        };
+        var surface = new RevolutionSurface(profile, new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)));
+        var random = new Random(780053);
+        int asked = 0, settled = 0, crossings = 0;
+        foreach (double turn in (double[])[0.3, Math.PI / 2, 4])
+        {
+            SweptProof proof = Assert.IsType<SweptProof>(SweptProof.Of(Rect(surface, 0, turn, from, to)));
+            foreach (double tilt in (double[])[0, 1e-14, 1e-10, 1e-6, 1e-3])
+            {
+                for (int i = 0; i < 1200; i++)
+                {
+                    double height = i % 2 == 0 ? 0 : half * ((1.6 * random.NextDouble()) - 0.8), way = 2 * Math.PI * random.NextDouble();
+                    var start = new Point3D((20 * random.NextDouble()) - 10, (20 * random.NextDouble()) - 10, height);
+                    // every third as the classifier asks, from just behind the point; to 25, or far past the face
+                    double low = i % 3 == 0 ? -0.3 : -25, high = i % 5 == 0 ? 1000 : 25;
+                    var line = new Line3D(start, new Direction3D(Math.Cos(way), Math.Sin(way), tilt));
+                    var found = new List<RayProof.Crossing>();
+                    asked++;
+                    if (proof.Crossings(line, low, high, found) is not RayProof.Outcome.Proved)
+                    {
+                        continue;
+                    }
+
+                    settled++;
+                    Point3D At(double w) => start.Translated(new Vector3D(line.Direction) * w);
+                    double Off(double w)
+                    {
+                        Point3D p = At(w);
+                        return off(Math.Sqrt((p.X * p.X) + (p.Y * p.Y)), p.Z);
+                    }
+
+                    double before = low, sign = Off(low);
+                    for (int k = 1; k <= 300; k++)
+                    {
+                        double after = low + ((25 - low) * k / 300), next = Off(after);
+                        if (sign > 0 != next > 0)
+                        {
+                            (double a, double b) = (before, after);
+                            for (int h = 0; h < 60; h++)
+                            {
+                                double m = (a + b) / 2;
+                                (a, b) = Off(m) > 0 == sign > 0 ? (m, b) : (a, m);
+                            }
+
+                            Point3D p = At(a);
+                            double u = Math.Atan2(p.Y, p.X), angle = u < 0 ? u + (2 * Math.PI) : u;
+                            // the circle's and the ellipse's face is the half away from the axis
+                            bool on = angle > 1e-4 && angle < turn - 1e-4 && Math.Abs(p.Z) < 0.999 * half && (kind is "parabola" or "bezier" || Math.Sqrt((p.X * p.X) + (p.Y * p.Y)) > 5.001);
+                            if (on)
+                            {
+                                crossings++;
+                                Assert.True(found.Exists(c => Math.Abs(c.W - a) < 1e-6), $"{kind}, turn {turn}, from {start} along {line.Direction} in [{low}, {high}]: missed at {a}, found {string.Join(", ", found.Select(c => c.W))}");
+                            }
+                        }
+
+                        (before, sign) = (after, next);
+                    }
+                }
+            }
+        }
+
+        Assert.True(settled > 0.99 * asked, $"{settled} of {asked} settled");
+        Assert.True(crossings > asked / 10, $"{crossings} crossings");
+    }
+
+    // Under a mirrored placement the crossings are where the mirrored line has them, on the placed surface, and each goes the
+    // way the placed surface's own normal says, as the kernel's intersectors read it (decision 3659)
+    [Theory]
+    [InlineData("ellipse", true)]
+    [InlineData("spline", true)]
+    [InlineData("ellipse", false)]
+    [InlineData("spline", false)]
+    public void A_mirrored_face_is_crossed_where_and_as_its_placed_surface_is(string kind, bool revolved)
+    {
+        Curve3D profile = Profile(kind);
+        double first = profile.FirstParameter, last = profile.LastParameter, middle = (first + last) / 2;
+        Surface surface = revolved ? new RevolutionSurface(profile, new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)))
+            : new ExtrusionSurface(profile, new Direction3D(0.1, 1, 0.2));
+        Face face = revolved ? Rect(surface, 0, 2.5, first, last) : Rect(surface, first, middle, -4, 4);
+        SweptProof plain = Assert.IsType<SweptProof>(SweptProof.Of(face));
+        var mirror = new Placement(Transform3D.Mirror(new Frame3D(new Point3D(3, -2, 7), new Direction3D(1, 2, -3), new Direction3D(3, 0, 1))));
+        Shape placed = ((Shape)face).MovedAsPlacement(mirror), made = ((Shape)face).Moved(mirror);
+        Assert.True(placed.Placement.Transform.IsNegative);
+        Assert.False(made.Placement.Transform.IsNegative);
+        int crossings = 0;
+        foreach (Shape mirrored in (Shape[])[placed, placed.Reversed(), made, made.Reversed()])
+        {
+            Face at = ShapeCastsFace(mirrored);
+            SweptProof proof = Assert.IsType<SweptProof>(SweptProof.Of(at));
+            var adaptor = new Kerf.Engine.Topology.Adaptors.FaceSurfaceAdaptor(at, false);
+            var random = new Random(780054);
+            for (int i = 0; i < 400; i++)
+            {
+                double Away() => (random.NextDouble() * 16) - 8;
+                var line = new Line3D(new Point3D(Away(), Away(), Away() / 3), new Direction3D(random.NextDouble() - 0.5, random.NextDouble() - 0.5, i % 4 == 0 ? 0 : random.NextDouble() - 0.5));
+                var image = new Line3D(line.Origin.Transformed(mirror.Transform), new Direction3D(new Vector3D(line.Direction).Transformed(mirror.Transform)));
+                List<RayProof.Crossing> was = [], found = [];
+                Assert.Equal(plain.Crossings(line, -20, 20, was), proof.Crossings(image, -20, 20, found));
+                Assert.Equal(was.Select(c => c.W).Order(), found.Select(c => c.W).Order(), (a, b) => Math.Abs(a - b) < 1e-9);
+                foreach (RayProof.Crossing crossing in found)
+                {
+                    crossings++;
+                    adaptor.D1(crossing.U, crossing.V, out Point3D p, out Vector3D su, out Vector3D sv);
+                    Assert.True(p.DistanceTo(image.Origin.Translated(new Vector3D(image.Direction) * crossing.W)) < 1e-9);
+                    bool along = su.Cross(sv).Dot(new Vector3D(image.Direction)) > 0;
+                    Assert.Equal(along != (mirrored.Orientation == Orientation.Reversed), crossing.Leaving);
+                }
+            }
+        }
+
+        Assert.True(crossings > 400, $"{crossings}");
+    }
+
+    // A loft that tapers and turns on its way up is no sweep of one curve, nor is an offset or a non-uniformly scaled one:
+    // declined, and never proved by the wrong surface
+    [Fact]
+    public void Tapered_twisted_and_offset_sweeps_are_declined()
+    {
+        foreach ((double scale, double turn) in ((double, double)[])[(0.5, 0), (1, 0.6), (0.7, 0.4)])
+        {
+            Shape loft = MissedCrossingTests.Loft(scale, turn, ruled: true, out _);
+            Assert.Contains(loft.AllFaces(), f => f.TryGetSurface(out Surface? s) && s is not PlaneSurface);
+            Assert.All(loft.AllFaces(), f => Assert.Null(SweptProof.Of(f)));
+        }
+
+        var wall = new ExtrusionSurface(Profile("spline"), new Direction3D(0, 1, 0));
+        Assert.NotNull(SweptProof.Of(Rect(wall, 0, 4, 0, 4)));
+        Assert.Null(SweptProof.Of(Rect(new OffsetSurface(wall, 0.1), 0, 4, 0, 4)));
+        Assert.Null(SweptProof.Of(Rect(new TrimmedSurface(new OffsetSurface(new RevolutionSurface(Profile("spline"), new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1))), 0.1), 0, 3, 0, 4), 0, 3, 0, 4)));
+    }
+
     // The classifier proves a line out to the crossing that decides, found by the face's intersector, so the stretch ends
     // a rounding from the proof's own crossing: 1e-11 or so at 10,000 from the origin
     [Theory]

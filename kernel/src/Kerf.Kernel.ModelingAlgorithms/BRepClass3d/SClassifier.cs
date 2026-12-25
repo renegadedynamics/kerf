@@ -600,7 +600,10 @@ internal class SClassifier
             {
                 int asked = selectorLine.GetNbEdgeParam();
                 double margin = Max(10 * tol, 0.01 * par);
+                double counts = 2 * global::Kerf.Engine.Foundation.Precision.PConfusion();
                 selectorLine.SetCurrentLine(l, parmin < 0 ? -margin : par, parmin < 0 ? 0 : parmin + margin);
+                // no edge past the crossing counts below. A line aimed at a face often meets it a rounding past par
+                selectorLine.OnlyBetween(parmin < 0 ? parmin - counts : par, parmin < 0 ? 0 : parmin + counts);
                 tree.Select(selectorLine);
                 for (int i = asked + 1; i <= selectorLine.GetNbEdgeParam() && !isFaultyLine; i++)
                 {

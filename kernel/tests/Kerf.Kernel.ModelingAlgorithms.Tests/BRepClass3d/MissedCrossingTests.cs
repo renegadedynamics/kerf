@@ -278,4 +278,113 @@ public class MissedCrossingTests
         // most are given up, the edge being the nearest thing on the line; those that cross a face sooner ahead decide
         Assert.True(decided > 20, $"{decided} decided");
     }
+
+    // A wavy closed spline round the z axis, lofted to height 4 as it shrinks by `scale` and turns by `turn`; the inside of the
+    // ruled one by a polygon of the curve, as each height's section is the first scaled and turned
+    internal static Shape Loft(double scale, double turn, bool ruled, out Func<Point3D, double> inside)
+    {
+        Point3D[] points = [.. Enumerable.Range(0, 8).Select(i =>
+        {
+            double t = i * Math.PI / 4, r = i % 2 == 0 ? 3.4 : 2.7;
+            return new Point3D(r * Math.Cos(t), r * Math.Sin(t), 0);
+        })];
+        BSplineCurve3D curve = BSplineCurve3D.Interpolate(points, new InterpolationOptions { Periodic = true }).Value;
+        var top = new BSplineCurve3D([.. curve.InternalPoles().ToArray().Select(p => new Point3D(scale * ((p.X * Math.Cos(turn)) - (p.Y * Math.Sin(turn))), scale * ((p.X * Math.Sin(turn)) + (p.Y * Math.Cos(turn))), 4))],
+            [.. curve.Knots], [.. curve.Multiplicities], curve.Degree, curve.IsPeriodic);
+        var loft = new ThruSections(true, ruled);
+        loft.CheckCompatibility(false);
+        loft.AddWire(Wire.FromEdges([Edge.FromCurve(curve).Value]).Value);
+        loft.AddWire(Wire.FromEdges([Edge.FromCurve(top).Value]).Value);
+        loft.Build();
+        const int n = 4000;
+        var radii = new (double Angle, double Radius)[n];
+        for (int i = 0; i < n; i++)
+        {
+            Point3D q = curve.Value(curve.FirstParameter + ((curve.LastParameter - curve.FirstParameter) * i / n));
+            radii[i] = (Math.Atan2(q.Y, q.X), Math.Sqrt((q.X * q.X) + (q.Y * q.Y)));
+        }
+
+        Array.Sort(radii);
+        // how far inside the section's curve, seen from the axis, in the first section's size
+        inside = p =>
+        {
+            double v = p.Z / 4, c = 1 - v + (v * scale * Math.Cos(turn)), s = v * scale * Math.Sin(turn), size = (c * c) + (s * s);
+            double x = ((c * p.X) + (s * p.Y)) / size, y = ((c * p.Y) - (s * p.X)) / size;
+            int at = Array.BinarySearch(radii, (Math.Atan2(y, x), 0.0));
+            return radii[(at < 0 ? ~at : at) % n].Radius - Math.Sqrt((x * x) + (y * y));
+        };
+        return TestShapes.Frozen(loft.Shape());
+    }
+
+    [Theory]
+    [InlineData(0.5, 0)]
+    [InlineData(1, 0.6)]
+    [InlineData(0.7, 0.4)]
+    public void Points_by_a_tapered_or_twisted_loft_are_on_their_own_side(double scale, double turn)
+    {
+        var explorer = new SolidExplorer(Loft(scale, turn, ruled: true, out Func<Point3D, double> inside));
+        var random = new Random(780055);
+        int within = 0;
+        for (int i = 0; i < 1200; i++)
+        {
+            var p = new Point3D((8 * random.NextDouble()) - 4, (8 * random.NextDouble()) - 4, 0.01 + (3.98 * random.NextDouble()));
+            double by = inside(p);
+            if (Math.Abs(by) < 0.01)
+            {
+                continue;
+            }
+
+            within += by > 0 ? 1 : 0;
+            var classifier = new SClassifier();
+            classifier.Perform(explorer, p, 1e-7);
+            Assert.True(classifier.StateOrUnknown() == (by > 0 ? Containment.In : Containment.Out), $"{p}, {by} inside: {classifier.StateOrUnknown()}");
+        }
+
+        Assert.True(within > 200, $"{within}");
+    }
+
+    // Part of a ring of an elliptic section with a bore, mirrored: as Moved makes it, and with the mirror left in its shell's
+    // placement, where the kernel reads the faces inside out (decision 3659), so reversed. Half the points in its middle plane, where the lines
+    // the explorer aims are often square to the axis
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Points_in_a_mirrored_part_of_a_ring_are_on_their_own_side(bool asPlacement)
+    {
+        const double turn = 1.2;
+        Shape Turned(double a, double b)
+        {
+            var ellipse = new EllipseCurve3D(new Frame3D(new Point3D(8, 0, 0), new Direction3D(0, -1, 0), new Direction3D(1, 0, 0)), a, b);
+            Face section = Face.FromWire(Wire.FromEdges([Edge.FromCurve(ellipse).Value]).Value).Value;
+            return new ApiMakeRevol(section, new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), turn).Shape();
+        }
+
+        Shape solid = BooleanOperations.Cut([Turned(3, 1.2)], [Turned(0.03, 0.02)]).Value.Shape.AllSolids()[0];
+        Transform3D mirror = Transform3D.Mirror(new Frame3D(new Point3D(3, -2, 7), new Direction3D(1, 2, -3), new Direction3D(3, 0, 1)));
+        Shape mirrored = asPlacement ? Builder.MakeSolid(solid.AllShells().Select(s => ((Shape)s).MovedAsPlacement(new Placement(mirror)).Reversed())) : ((Shape)solid).Moved(new Placement(mirror));
+        Assert.All(mirrored.AllFaces(), f => Assert.Equal(asPlacement, ((Shape)f).Placement.Transform.IsNegative));
+        Assert.Contains(mirrored.AllFaces(), f => SweptProof.Of(f) is not null);
+        var explorer = new SolidExplorer(TestShapes.Frozen(mirrored));
+        var random = new Random(780056);
+        int within = 0;
+        for (int i = 0; i < 1200; i++)
+        {
+            double angle = 0.02 + (turn - 0.04) * random.NextDouble(), z = i % 2 == 0 ? 0 : 1.6 * (random.NextDouble() - 0.5);
+            double r = i % 3 == 0 ? 8 + (0.1 * (random.NextDouble() - 0.5)) : 4 + (8 * random.NextDouble());
+            double Off(double a, double b) => ((r - 8) * (r - 8) / (a * a)) + (z * z / (b * b)) - 1;
+            if (Math.Abs(Off(3, 1.2)) < 1e-3 || Math.Abs(Off(0.03, 0.02)) < 1e-3)
+            {
+                continue;
+            }
+
+            bool isIn = Off(3, 1.2) < 0 && Off(0.03, 0.02) > 0;
+            within += isIn ? 1 : 0;
+            Point3D p = new Point3D(r * Math.Cos(angle), r * Math.Sin(angle), z).Transformed(mirror);
+            var classifier = new SClassifier();
+            classifier.Perform(explorer, p, 1e-7);
+            Assert.True(classifier.StateOrUnknown() == (isIn ? Containment.In : Containment.Out), $"{r} from the axis, {z} up, at {angle}: {classifier.StateOrUnknown()}");
+        }
+
+        Assert.True(within > 500, $"{within}");
+    }
 }

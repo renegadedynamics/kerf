@@ -537,7 +537,7 @@ internal sealed class SweptProof
         double most = 1e-9 * (1 + Math.Abs(from) + Math.Abs(to));
         Enclosure lineDg = _revolved ? l.G1 + (w.Widened(2 * most) * l.G2) : l.G1;
         Enclosure determinant = (l.F1 * dg) - (lineDg * df);
-        if (determinant.ExcludesZero && Newton(piece, l, w, out double t, out double at))
+        if (determinant.ExcludesZero && Newton(piece, l, w, 1 + Math.Abs(from) + Math.Abs(to), out double t, out double at))
         {
             // in the piece, or past its side or the line's end by no more than the bounds on the two equations can move it: the
             // stretch often ends at a crossing, known only to its rounding. Never by more than a rounding: another piece's
@@ -646,8 +646,9 @@ internal sealed class SweptProof
         }
     }
 
-    // The piece's crossing by Newton's method on the two equations, from its middle: false where it doesn't settle
-    private bool Newton(in Piece piece, in Track l, Enclosure over, out double t, out double w)
+    // The piece's crossing by Newton's method on the two equations, from its middle: false where it doesn't settle. Both
+    // unknowns must: on a line square to the axis the height gives t in a step or two, while w still moves (decision 78005)
+    private bool Newton(in Piece piece, in Track l, Enclosure over, double scale, out double t, out double w)
     {
         (t, w) = (0.5, 0.5 * (over.Low + over.High));
         double f0 = Middle(l.F0), f1 = Middle(l.F1), g0 = Middle(l.G0), g1 = Middle(l.G1), g2 = Middle(l.G2), last = double.MaxValue;
@@ -671,12 +672,13 @@ internal sealed class SweptProof
             }
 
             // as close as rounding lets it
-            if (Math.Abs(dt) < 1e-15 || (Math.Abs(dt) < 1e-6 && Math.Abs(dt) >= 0.5 * last))
+            double step = Math.Max(Math.Abs(dt), Math.Abs(dw) / scale);
+            if (step < 1e-15 || (step < 1e-6 && step >= 0.5 * last))
             {
                 return true;
             }
 
-            last = Math.Abs(dt);
+            last = step;
         }
 
         return false;
@@ -780,6 +782,12 @@ internal sealed class SweptProof
 
                 if (off.Magnitude <= close || (i > 6 && off.Magnitude <= 100 * close))
                 {
+                    // the crossing it started from, to a rounding, and not another near by, which would stand for it
+                    if (!(Math.Abs(w - w0) <= 1e-9 * (1 + Math.Abs(from) + Math.Abs(to)) + (100 * close / (Math.Abs(across) / (normal.Magnitude * length)) / length)))
+                    {
+                        return false;
+                    }
+
                     if (w >= from && w <= to && !Add(found, first, new RayProof.Crossing(w, u, v, _outwardAgainst ? across < 0 : across > 0)))
                     {
                         return false;
@@ -800,13 +808,21 @@ internal sealed class SweptProof
                 }
             }
 
-            if (!settled && !(u0 < _u0 - (1e-3 * (_u1 - _u0)) || u0 > _u1 + (1e-3 * (_u1 - _u0))))
+            // Not settled, it is passed over only where it is off the face by a thousandth of its range. A turn is told only as
+            // far from the axis as w's rounding can't swing it
+            if (!settled && (!(u0 < _u0 - (1e-3 * (_u1 - _u0)) || u0 > _u1 + (1e-3 * (_u1 - _u0))) || (_revolved && !FarFromAxis(w0, l, 1e-4 * (_u1 - _u0), from, to))))
             {
                 return false;
             }
         }
 
         return true;
+    }
+
+    private static bool FarFromAxis(double w, in Track l, double turn, double from, double to)
+    {
+        double x = l.Ox + (w * l.Dx), y = l.Oy + (w * l.Dy);
+        return Math.Sqrt((x * x) + (y * y)) * turn > 1e-9 * (1 + Math.Abs(from) + Math.Abs(to)) * Math.Sqrt((l.Dx * l.Dx) + (l.Dy * l.Dy));
     }
 
     // A crossing found on two arcs, at their common end, is added once; two there that go opposite ways are a crease the
