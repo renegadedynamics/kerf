@@ -584,6 +584,11 @@ internal static partial class PatchBuilder
 
     // ---- Tangency asked ----
 
+    // Whether an edge along part of a face's edge is held to the face though another edge of the loop is matched to one of the
+    // face's edges whole. Off until agreed: without it such an edge is passed over, as before decision 84303, and patches
+    // made so today would change shape
+    internal static readonly AsyncLocal<bool> PartsBeside = new();
+
     // Each face asked tangent or curvature continuous to, matched to the loop's edges lying on it. A face in both lists is
     // one face, asked curvature continuous (which is tangent too)
     private static void MatchTangents(List<Run> loop, PatchOptions options, double match)
@@ -599,23 +604,23 @@ internal static partial class PatchBuilder
         {
             var faceEdges = face.SubShapes<Edge>().Where(e => !e.IsDegenerate).ToList();
             bool touched = false;
-            foreach (var run in loop)
+            // Each run with the face's edge it is, or lies on from end to end
+            var matches = loop.Select(run =>
             {
-                PatchTangentMatch? how = null;
-                Edge on = default;
-                bool part = false;
                 var same = faceEdges.FirstOrDefault(e => e.IsSame(run.Given));
                 if (!same.IsDefault)
-                    (how, on) = (PatchTangentMatch.Same, same);
-                else
-                    foreach (var e in faceEdges)
-                        if (Coincident(run, e, match))
-                        {
-                            (how, on) = (PatchTangentMatch.Coincident, e);
-                            break;
-                        }
-                // Along part of one of its edges (a trimmed edge of it, decision 84303)
-                if (how is null && faceEdges.FirstOrDefault(e => Along(run, e, match)) is { IsDefault: false } whole)
+                    return ((PatchTangentMatch?)PatchTangentMatch.Same, same);
+                var on = faceEdges.FirstOrDefault(e => Coincident(run, e, match));
+                return on.IsDefault ? (null, on) : (PatchTangentMatch.Coincident, on);
+            }).ToList();
+            // Then those along part of one of its edges (a trimmed edge of it, decision 84303): where no run is matched whole,
+            // else only while PartsBeside is set
+            bool parts = PartsBeside.Value || matches.All(m => m.Item1 is null);
+            foreach (var (run, (matched, matchedEdge)) in loop.Zip(matches))
+            {
+                var (how, on) = (matched, matchedEdge);
+                bool part = false;
+                if (how is null && parts && faceEdges.FirstOrDefault(e => Along(run, e, match)) is { IsDefault: false } whole)
                     (how, on, part) = (PatchTangentMatch.Coincident, whole, true);
                 if (how is null)
                     continue;
@@ -902,7 +907,7 @@ internal static partial class PatchBuilder
         if (!tangent && options.Points.IsEmpty && CoonsFor(sides.Count))
         {
             var coons = Coons(sides);
-            if (coons is { } face && !Folds(face) && Measured(PatchConstruction.Coons, face, loop) is { } measure
+            if (coons is { } face && !(Folds(face) && !(ProofOverGrid.Value && Unfolded(face))) && Measured(PatchConstruction.Coons, face, loop) is { } measure
                 && measure.Report.Deviation.Value <= tolerance)
             {
                 // Folding or passing through itself between the grid's points, it is refused, or made another way
@@ -1022,6 +1027,10 @@ internal static partial class PatchBuilder
         }
         return Surfaces.Coons(edges).TryKeep(out var made) ? made.Shape : null;
     }
+
+    // Whether a Coons patch the grid of normals takes for folded is made all the same where the kernel proves it isn't. Off:
+    // to be turned on with the kernel's exact Coons patch (decisions 84301, 84302), whose normal can turn sharply at an edge
+    internal static readonly AsyncLocal<bool> ProofOverGrid = new();
 
     // Whether a Coons patch's surface folds: its normal turning more than 90° between neighbors, or vanishing, inside
     private static bool Folds(Face face)

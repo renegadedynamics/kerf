@@ -1,5 +1,6 @@
 using System.Globalization;
 using Kerf.Construction;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling;
 
@@ -20,6 +21,11 @@ internal static partial class PatchBuilder
     // and where, beyond the strip, it lies over itself closer than a half circle's ends for the way between them, 2/π
     private const double TurnGap = 2 / Math.PI;
     private const int TurnGrid = 24;
+    // A crossing within a fill's face is looked for from the triangles of this grid over its surface
+    private const int CrossingGrid = 96;
+
+    // Whether the kernel proves the face neither folds nor passes through itself
+    private static bool Unfolded(Face face) => Surfaces.Folds(face).TryGetValue(out var proof) && proof.Outcome == SurfaceFoldOutcome.Proved;
 
     // A Coons patch that folds or passes through itself, as the error; null if it is proved not to, or that isn't known,
     // which `unproved` then says
@@ -43,6 +49,153 @@ internal static partial class PatchBuilder
         if (proof.At is { } p)
             error = error.WithValue("x", p.X).WithValue("y", p.Y).WithValue("z", p.Z);
         return error.WithShapes(edges);
+    }
+
+    // Where a fill's face folds or passes through itself, as the error; null if it isn't shown to. The kernel's proof covers
+    // the surface's whole box, and a fill's runs on past its loop, where it may cross itself and leave the face sound: so
+    // where the proof fails, a fold counts if it lies in the face, and a crossing is looked for in the face
+    private static Diagnostic? FillCrosses(Face face, double tolerance)
+    {
+        if (!Surfaces.Folds(face).TryGetValue(out var proof) || proof.Outcome == SurfaceFoldOutcome.Proved)
+            return null;
+        bool folds = proof.Outcome == SurfaceFoldOutcome.Folds && proof.At is { } fold && Holds(face, fold, tolerance);
+        if ((folds ? proof.At : CrossingIn(face, tolerance)) is not { } at)
+            return null;
+        return Diagnostic.Error(ModelingDiagnostics.PatchFolds, string.Create(CultureInfo.InvariantCulture,
+                $"The patch's variational surface {(folds ? "folds over" : "passes through")} itself at {Formatting.Point(at)}."))
+            .WithValue("x", at.X).WithValue("y", at.Y).WithValue("z", at.Z);
+    }
+
+    // A point at which the face passes through itself, both times within it or within the tolerance of its boundary: from
+    // each two triangles of a grid over it that cross, by Newton's method to a point the surface has at both parameters. Null
+    // if none is found, which a crossing smaller than the grid's cells may be
+    private static Point3D? CrossingIn(Face face, double tolerance)
+    {
+        if (!face.ToSurface().TryGetValue(out var surface))
+            return null;
+        var classifier = face.ParameterClassifier();
+        var (bu, bv) = surface.Bounds;
+        const int n = CrossingGrid;
+        double du = (bu.Maximum - bu.Minimum) / n, dv = (bv.Maximum - bv.Minimum) / n;
+        var points = new Point3D[n + 1, n + 1];
+        var inside = new bool[n + 1, n + 1];
+        for (int i = 0; i <= n; i++)
+            for (int j = 0; j <= n; j++)
+            {
+                double u = bu.Minimum + i * du, v = bv.Minimum + j * dv;
+                points[i, j] = surface.Evaluate(u, v);
+                inside[i, j] = classifier.Classify(new Point2D(u, v)).TryGetValue(out var where) && where is Containment.In or Containment.On;
+            }
+        // The triangles of the cells that reach into the face, and the boxes of space each passes through
+        var triangles = new List<(Point3D A, Point3D B, Point3D C, int I, int J)>();
+        double cell = 0;
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j < n; j++)
+            {
+                if (!inside[i, j] && !inside[i + 1, j] && !inside[i, j + 1] && !inside[i + 1, j + 1])
+                    continue;
+                triangles.Add((points[i, j], points[i + 1, j], points[i + 1, j + 1], i, j));
+                triangles.Add((points[i, j], points[i + 1, j + 1], points[i, j + 1], i, j));
+                cell += points[i, j].DistanceTo(points[i + 1, j + 1]);
+            }
+        cell /= Math.Max(1, triangles.Count / 2);
+        if (!(cell > 0))
+            return null;
+        int Box(double x) => (int)Math.Floor(x / cell);
+        var boxes = new Dictionary<(int, int, int), List<int>>();
+        var tried = new HashSet<(int, int)>();
+        for (int k = 0; k < triangles.Count; k++)
+        {
+            var (a, b, c, i, j) = triangles[k];
+            for (int x = Box(Math.Min(a.X, Math.Min(b.X, c.X))); x <= Box(Math.Max(a.X, Math.Max(b.X, c.X))); x++)
+                for (int y = Box(Math.Min(a.Y, Math.Min(b.Y, c.Y))); y <= Box(Math.Max(a.Y, Math.Max(b.Y, c.Y))); y++)
+                    for (int z = Box(Math.Min(a.Z, Math.Min(b.Z, c.Z))); z <= Box(Math.Max(a.Z, Math.Max(b.Z, c.Z))); z++)
+                    {
+                        if (!boxes.TryGetValue((x, y, z), out var held))
+                            boxes[(x, y, z)] = held = [];
+                        foreach (int m in held)
+                        {
+                            var o = triangles[m];
+                            if ((Math.Abs(o.I - i) <= 1 && Math.Abs(o.J - j) <= 1) || !tried.Add((m, k)))
+                                continue;
+                            if ((Cuts(a, b, c, o.A, o.B, o.C) || Cuts(o.A, o.B, o.C, a, b, c))
+                                && Meeting(classifier, surface, (bu.Minimum + (i + 0.5) * du, bv.Minimum + (j + 0.5) * dv),
+                                    (bu.Minimum + (o.I + 0.5) * du, bv.Minimum + (o.J + 0.5) * dv), du, dv, tolerance) is { } at)
+                                return at;
+                        }
+                        held.Add(k);
+                    }
+        }
+        return null;
+    }
+
+    // Whether a side of the first triangle passes through the second
+    private static bool Cuts(Point3D a, Point3D b, Point3D c, Point3D p, Point3D q, Point3D r)
+    {
+        var normal = (q - p).Cross(r - p);
+        bool Side(Point3D from, Point3D to)
+        {
+            double before = (from - p).Dot(normal), after = (to - p).Dot(normal);
+            if (before * after >= 0)
+                return false;
+            var x = from + (to - from) * (before / (before - after));
+            return (q - p).Cross(x - p).Dot(normal) > 0 && (r - q).Cross(x - q).Dot(normal) > 0 && (p - r).Cross(x - r).Dot(normal) > 0;
+        }
+        return Side(a, b) || Side(b, c) || Side(c, a);
+    }
+
+    // The point the surface has at two parameters near those given, by the least steps that close the gap; null unless both
+    // are held by the face, more than a cell apart
+    private static Point3D? Meeting(FaceParameterClassifier face, FaceSurface surface, (double U, double V) a, (double U, double V) b, double du, double dv, double tolerance)
+    {
+        var (bu, bv) = surface.Bounds;
+        for (int step = 0; step < 30; step++)
+        {
+            Point3D p = surface.Evaluate(a.U, a.V), q = surface.Evaluate(b.U, b.V);
+            var gap = q - p;
+            if (gap.Magnitude <= 1e-10)
+                return (Math.Abs(a.U - b.U) > du || Math.Abs(a.V - b.V) > dv) && Holds(face, surface, new Point2D(a.U, a.V), tolerance) && Holds(face, surface, new Point2D(b.U, b.V), tolerance) ? p : null;
+            var da = surface.Derivatives(a.U, a.V, 1);
+            var db = surface.Derivatives(b.U, b.V, 1);
+            // Steps in cells, so that neither direction outweighs the other
+            Vector3D[] ways = [da.DerivativeU * du, da.DerivativeV * dv, db.DerivativeU * -du, db.DerivativeV * -dv];
+            Vector3D x = default, y = default, z = default;
+            foreach (var w in ways)
+                (x, y, z) = (x + w * w.X, y + w * w.Y, z + w * w.Z);
+            double det = x.Dot(y.Cross(z));
+            if (!(Math.Abs(det) > 1e-300))
+                return null;
+            var pull = new Vector3D(y.Cross(z).Dot(gap), z.Cross(x).Dot(gap), x.Cross(y).Dot(gap)) / det;
+            a = (Math.Clamp(a.U + ways[0].Dot(pull) * du, bu.Minimum, bu.Maximum), Math.Clamp(a.V + ways[1].Dot(pull) * dv, bv.Minimum, bv.Maximum));
+            b = (Math.Clamp(b.U + ways[2].Dot(pull) * du, bu.Minimum, bu.Maximum), Math.Clamp(b.V + ways[3].Dot(pull) * dv, bv.Minimum, bv.Maximum));
+        }
+        return null;
+    }
+
+    // Whether p, a point of the face's surface, lies in the face or within the tolerance of its boundary
+    private static bool Holds(Face face, Point3D p, double tolerance)
+    {
+        var (uv, gap) = face.ParametersOf(p);
+        return gap <= 1e-6 && face.ToSurface().TryGetValue(out var surface) && Holds(face.ParameterClassifier(), surface, uv, tolerance);
+    }
+
+    private static bool Holds(FaceParameterClassifier face, FaceSurface surface, Point2D uv, double tolerance)
+    {
+        bool In(Point2D at) => face.Classify(at).TryGetValue(out var where) && where is Containment.In or Containment.On;
+        if (In(uv))
+            return true;
+        // A tolerance away along the surface, round about
+        var d = surface.Derivatives(uv.X, uv.Y, 1);
+        double u = d.DerivativeU.Magnitude, v = d.DerivativeV.Magnitude;
+        if (!(u > 0) || !(v > 0))
+            return false;
+        for (int k = 0; k < 16; k++)
+        {
+            var (sin, cos) = Math.SinCos(k * Math.PI / 8);
+            if (In(new Point2D(uv.X + tolerance * cos / u, uv.Y + tolerance * sin / v)))
+                return true;
+        }
+        return false;
     }
 
     /// <summary>

@@ -460,6 +460,12 @@ internal static partial class PatchBuilder
                             $"its surface pinches at corner {corner + 1}, curving {ratio:G3} times as tightly there as elsewhere"));
                         return null;
                     }
+                    // Through curves inside, it is a network's surface, which is proved there
+                    else if (loop.Through is null && FillCrosses(face, tolerance) is { } crosses)
+                    {
+                        refused = crosses;
+                        return null;
+                    }
                     else
                     {
                         s_fillTrace?.Invoke(string.Create(CultureInfo.InvariantCulture, $"measured in {System.Diagnostics.Stopwatch.GetElapsedTime(finishing).TotalMilliseconds:F0} ms"));

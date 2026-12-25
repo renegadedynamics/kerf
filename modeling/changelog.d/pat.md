@@ -6,9 +6,11 @@
 - **A Coons patch that turns back over itself without touching is said**: past a corner that turns in, the patch runs on
   beyond its loop and comes back over itself. It is made as before, with the warning `modeling.patch-folds` giving where,
   the normal's turn (`angle`) and how far over itself it lies (`distance`).
+- **Fixed: a variational fill could pass through itself within its loop without a word** (decision 84306), as a wall
+  wound more than once round with bent ends did. It is refused now, or a plate made instead.
 - **Fixed: `TangentTo` and `CurvatureTo` refused an edge along part of a face's edge** (`edge.Trim(0, 0.5)`; issue 164,
-  decision 84303). Such an edge is now matched, reported `PatchTangentMatch.Coincident`. **Results change** where a
-  loop's edge lay along part of an edge of a face given and wasn't noticed: the patch is now tangent there too.
+  decision 84303). Such an edge is now matched, reported `PatchTangentMatch.Coincident`. Beside an edge matched to that face
+  whole it is still passed over, as before: holding it there changes patches made today, and is the owner's to decide.
 - **Fixed: a loop with a network surface's exact edge was declined by the variational fill** (issue 166, decision 84304)
   where the edge's curve changes speed at its knots.
 - **A fill refused for its accuracy says what would do** (issue 165, decision 84305): the message ends with the

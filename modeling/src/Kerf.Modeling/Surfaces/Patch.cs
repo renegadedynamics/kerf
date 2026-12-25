@@ -132,7 +132,9 @@ public sealed record PatchOptions
 
     /// <summary>
     /// Faces the patch is to be tangent to (G1), each along the loop's edges that lie on it: the face's own edges, or edges
-    /// lying along one of them, or along part of one (an edge of the face trimmed), within 1e-6 mm, or a tenth of the applied tolerance if less (the report says which, and how each was matched). Empty for none.
+    /// lying along one of them, within 1e-6 mm, or a tenth of the applied tolerance if less (the report says which, and how
+    /// each was matched). An edge lying along part of one (an edge of the face trimmed) is matched too where no edge of the
+    /// loop is matched to that face whole; beside one that is, it is passed over. Empty for none.
     /// </summary>
     public ImmutableArray<Face> TangentTo { get; init; } = [];
 

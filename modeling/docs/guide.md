@@ -805,7 +805,9 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
   fails `modeling.patch-inexact`; one that lies outside the loop altogether fails `modeling.patch-point-outside`,
   naming the point and its distance.
 - **Tangency.** `TangentTo` makes the patch tangent (G1) to each face along the loop's edges lying on it: the face's own
-  edges, or edges lying along one or part of one, such as `edge.Trim(0, 0.5)`. The angle is
+  edges, or edges lying along one. An edge along part of one, such as `edge.Trim(0, 0.5)`, is taken too where no edge of
+  the loop is matched to that face whole; beside one that is, it is passed over, so look at the report's `Edges` for
+  which were held. The angle is
   measured with a side, from 0° (the patch carries on smoothly from the face) to 180° (it folds back over it), so a
   patch turned the wrong way is caught too. A patch that meets a face at more than `AngularTolerance` (0.01°) fails,
   `modeling.patch-not-tangent`, with the angle: a cylinder's top asked tangent to its side would have to turn straight

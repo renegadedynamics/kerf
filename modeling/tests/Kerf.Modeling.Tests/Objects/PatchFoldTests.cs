@@ -185,6 +185,74 @@ public class PatchFoldTests
         Assert.InRange(patch.Area, 23.9, 24.1);
     }
 
+    // A flat L with a notch, its longer side twice the loop's, and a loop filling the notch's corner and rising away from it:
+    // one edge is the notch's own, the next lies along half of the longer side
+    private static (Face Around, IShape[] Loop) Notch()
+    {
+        Point3D[] corners = [P(-10, -10, 0), P(10, -10, 0), P(10, 0, 0), P(0, 0, 0), P(0, 20, 0), P(-10, 20, 0)];
+        Face around = Patch.Make(corners.Select((p, i) => (IShape)new Line(p, corners[(i + 1) % 6]).Edges()[0])).Value.Faces()[0];
+        Edge whole = around.Edges().Single(e => e.PositionAt(0.5).DistanceTo(P(5, 0, 0)) < 1e-9);
+        Edge half = new Line(P(0, 0, 0), P(0, 10, 0)).Edges()[0];
+        Edge right = new Spline([new SplinePoint(P(10, 0, 0)).With(new SplineTangent.Along(new Vector3D(0, 1, 0))), P(10, 10, 2)]).Edges()[0];
+        Edge back = new Spline([new SplinePoint(P(0, 10, 0)).With(new SplineTangent.Along(new Vector3D(1, 0, 0))), P(10, 10, 2)]).Edges()[0];
+        return (around, [whole, right, back, half]);
+    }
+
+    [Fact]
+    public void An_edge_along_part_of_an_edge_is_passed_over_beside_a_whole_one_until_that_is_agreed()
+    {
+        var (around, loop) = Notch();
+        var options = new PatchOptions { TangentTo = [around] };
+        var today = Patch.Make(loop, options).Value;
+        Assert.Equal(1, today.Report.Edges.Count(e => e.TangentTo is not null));
+        PatchBuilder.PartsBeside.Value = true;
+        try
+        {
+            var both = Patch.Make(loop, options).Value;
+            Assert.Equal(2, both.Report.Edges.Count(e => e.TangentTo is not null));
+            Assert.InRange(both.Report.TangentAngle!.Value.Degrees, 0, 0.01);
+        }
+        finally
+        {
+            PatchBuilder.PartsBeside.Value = false;
+        }
+    }
+
+    // A wall of 390 degrees like Ribbon's, its two ends bent out in the middle, which makes six sides: a fill
+    [Fact]
+    public void A_fill_that_passes_through_itself_is_not_made()
+    {
+        double a = 390 * Math.PI / 180;
+        Point3D Low(double t) => P((20 + 4 * t / a) * Math.Cos(t), (20 + 4 * t / a) * Math.Sin(t), 0);
+        Point3D High(double t) => P((24 - 4 * t / a) * Math.Cos(t), (24 - 4 * t / a) * Math.Sin(t), 10);
+        Edge Rim(Func<double, Point3D> at) => new Spline([.. Enumerable.Range(0, 49).Select(k => at(a * k / 48))]).Edges()[0];
+        Point3D Bent(double t, double way) => P(22 * Math.Cos(t) - 3 * way * Math.Sin(t), 22 * Math.Sin(t) + 3 * way * Math.Cos(t), 5);
+        Point3D first = Bent(0, -1), last = Bent(a, 1);
+        var made = Patch.Make([Rim(Low), Line(Low(a), last), Line(last, High(a)), Rim(High), Line(High(0), first), Line(first, Low(0))],
+            new PatchOptions { Tolerance = 0.05 });
+        Assert.True(made.IsFailure);
+        Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.PatchFolds);
+    }
+
+    // The fill's surface crosses itself beyond a corner, outside the loop: the patch is sound, and is made
+    [Fact]
+    public void A_fill_whose_surface_crosses_itself_only_outside_the_loop_is_made()
+    {
+        Point3D[] p = [P(8.2, 2.7, 0.2), P(5.5, 6.4, -0.6), P(0.3, 9.3, -1.7), P(-3.9, 6.5, -0.7), P(-8.1, 2.2, -0.8), P(-5.5, -3.4, 1),
+            P(-4.1, -7.2, 1.7), P(1.4, -9, 1), P(6.1, -7.8, 0.1), P(5.6, -1.9, -0.4)];
+        var made = Patch.Make([.. Enumerable.Range(0, 5).Select(k => (IShape)new Spline(p[2 * k], p[2 * k + 1], p[(2 * k + 2) % 10]).Edges()[0])]);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(PatchConstruction.Variational, made.Value.Report.Construction);
+        Assert.Equal(SurfaceFoldOutcome.CrossesItself, Surfaces.Folds(made.Value.Faces()[0]).Value.Outcome);
+        Assert.Null(Folds(made));
+    }
+
+    // The kernel's exact Coons patch and this layer's trust in the proof over its grid of normals are one decision (84301,
+    // 84302): with one on and the other not, a sound patch of arcs is refused
+    [Fact]
+    public void The_exact_Coons_patch_and_the_proof_over_the_grid_are_on_or_off_together() =>
+        Assert.Equal(RationalCoons.Enabled.Value, PatchBuilder.ProofOverGrid.Value);
+
     // A curve smooth in space whose speed jumps threefold a third of the way along its parameter, as a network's exact
     // edge's does at its knots
     private static Edge Jumping()
