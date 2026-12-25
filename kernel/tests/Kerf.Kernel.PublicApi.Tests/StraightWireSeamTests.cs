@@ -55,6 +55,32 @@ public class StraightWireSeamTests
         }
     }
 
+    // However the wire is turned about its axis, so its own seam runs through the crossing too, and whichever end it is built from
+    [Theory]
+    [InlineData(40, -0.2, 0.1, 0)]
+    [InlineData(40.5, 0.2, 0, 0.5)]
+    [InlineData(40.5, 0.5, -0.2, 1)]
+    public void It_is_joined_and_cut_however_the_wires_own_seam_lies(double x, double y, double leanX, double leanY)
+    {
+        Shape ring = Solid.Torus(40, 1.5).Value.Shape;
+        double share = Share(40, 1.5, x, y, leanX, leanY, 1, 20), inRing = Volume(ring), within = 0.01 * share;
+        var axis = new Vector3D(leanX, leanY, 1);
+        Vector3D across = axis.Cross(new Vector3D(0, 1, 0)).Normalized(), other = axis.Normalized().Cross(across);
+        for (int i = 0; i < 16; i++)
+        {
+            double turn = Math.PI * i / 4;
+            Vector3D zero = (across * Math.Cos(turn)) + (other * Math.Sin(turn)), way = i < 8 ? axis : -axis;
+            Point3D foot = new Point3D(x, y, 0) - (way.Normalized() * 20);
+            Shape wire = Solid.Cylinder(1, 40, new Frame3D(foot, new Direction3D(way.X, way.Y, way.Z), new Direction3D(zero.X, zero.Y, zero.Z))).Value.Shape;
+
+            Shape joined = Made(BooleanOperations.Fuse([ring], [wire], Unchecked));
+            Assert.Single(joined.AllSolids());
+            Assert.Equal(share, inRing + Volume(wire) - Volume(joined), within);
+            Assert.Equal(share, inRing - Volume(Made(BooleanOperations.Cut([ring], [wire], Unchecked))), within);
+            Assert.Equal(share, Volume(Made(BooleanOperations.Intersect([ring], [wire], Unchecked))), within);
+        }
+    }
+
     [Fact]
     public void A_union_with_one_of_its_tools_left_whole_through_it_is_proved_wrong()
     {
