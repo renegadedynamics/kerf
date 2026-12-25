@@ -58,17 +58,14 @@ internal static class OffsetPlugs
         {
             return null;
         }
-        // The whole offset is built the careful way whatever was asked for: the quick one fails on rounds the wall is as thick as.
-        // Now and then it is the other way about, so what was asked for comes after
-        OffsetOptions asked = options with { CheckResult = true }, careful = asked with { IntersectAllFaces = true, RemoveInternalEdges = true };
-        foreach (OffsetOptions way in asked == careful ? [careful] : new[] { careful, asked })
+        // The whole offset is built the careful way whatever was asked for: the quick one fails on rounds the wall is as thick as, and
+        // can miss that a face moved in crosses one it doesn't meet
+        OffsetOptions careful = options with { CheckResult = true, IntersectAllFaces = true, RemoveInternalEdges = true };
+        foreach ((Solid inner, Func<Shape, IEnumerable<Shape>> images) in Within(input, distance, careful, beside, cancellationToken))
         {
-            foreach ((Solid inner, Func<Shape, IEnumerable<Shape>> images) in Within(input, distance, way, beside, cancellationToken))
+            if (Through(input, openings, -distance, options, inner, images, rounded, cancellationToken) is { } made)
             {
-                if (Through(input, openings, -distance, options, inner, images, rounded, cancellationToken) is { } made)
-                {
-                    return made;
-                }
+                return made;
             }
         }
         return null;
