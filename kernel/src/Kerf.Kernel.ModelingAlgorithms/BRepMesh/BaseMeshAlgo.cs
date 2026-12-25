@@ -73,7 +73,7 @@ internal abstract class BaseMeshAlgo : MeshAlgo
             _checker = ToAsked ? _checker : null;
             _parameters = parameters;
             _limit = Deflection.AskedLimit(dFace, parameters);
-            _made = dFace.GetDeflection();
+            _made = !ToAsked && dFace.RaisedDeflection > 0 ? dFace.RaisedDeflection : dFace.GetDeflection();
             _raised = _made > _limit * (1 + 1e-9);
             _structure = new DataStructureOfDelaun(storage: MeshWorkStorage.Rent()) { InProportion = true };
             if (parameters.Budget is { } budget)
@@ -137,8 +137,8 @@ internal abstract class BaseMeshAlgo : MeshAlgo
     // Kerf: whether the face's deflection is raised over the one asked
     private bool _raised;
 
-    // Kerf: the deflection the face is being made to, kept from the start, as a control's last pass puts its own furthest
-    // distance in its place
+    // Kerf: the deflection the face is being made to, as its edges' tolerances have it: not the face's deflection, in which a
+    // control's last pass puts its own furthest distance, and with which a second try is made
     private double _made;
 
     // Kerf: makes the face's mesh again to the deflection asked, and keeps the first where that can't be made (as past the

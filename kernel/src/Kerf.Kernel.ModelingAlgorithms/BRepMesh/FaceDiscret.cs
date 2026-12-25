@@ -139,6 +139,7 @@ internal class FaceDiscret : ModelAlgo
     /// ends of those edges joined to its outline where they share a vertex with it. The first mesh stays, bit for bit, until
     /// another has proved better: closed along the face's edges, and its area no further from the face's own than the first's
     /// was, or than the deflection allows. A face left with a hole, or with an area the deflection doesn't allow, is said to be.
+    /// A mesh that closes by folding over itself never gets here as whole: the algorithm makes it again or gives none (84405).
     /// </summary>
     private void Retry(FaceModel dFace, double deflection, ProgressRange range)
     {
@@ -154,7 +155,6 @@ internal class FaceDiscret : ModelAlgo
             return;
         }
 
-        double limit = Limit();
         var first = new Made(dFace);
         if (OwnArea(dFace) is { } area)
         {
@@ -206,8 +206,7 @@ internal class FaceDiscret : ModelAlgo
                     return false;
                 }
 
-                // Measured against the deflection asked, not the one it was made with
-                dFace.SetMeasured(MeshDeviation.Of(dFace.GetSurface(), dFace.MadeTriangulation!, limit));
+                // (measured by the algorithm, whatever it was made with, against the deflection asked: decision 84401)
                 _parameters.Budget?.Commit(dFace.MadeTriangulation!.TriangleCount - (first.Mesh?.TriangleCount ?? 0));
                 dFace.Holed = !(error <= allowed);
                 return true;

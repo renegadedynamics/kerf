@@ -60,6 +60,13 @@ internal abstract class FaceModel : TessellatedShapeModel, IStatusOwnerModel
     /// </summary>
     internal bool InternalEdgesJoined { get; set; }
 
+    /// <summary>
+    /// Kerf: the deflection the face is to be made to, raised by its edges' tolerances or not (decision 84401); 0 until worked
+    /// out. A control's last pass puts its own furthest distance in the face's deflection, and a second try at a face lost or
+    /// holed is made with that (decision 3734), so it is kept here.
+    /// </summary>
+    internal double RaisedDeflection { get; set; }
+
     private int _edgesOffSurface;
 
     /// <summary>

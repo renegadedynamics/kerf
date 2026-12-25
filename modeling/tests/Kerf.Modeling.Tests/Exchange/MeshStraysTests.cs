@@ -594,4 +594,84 @@ public class MeshStraysTests
         double raised = warning.Shapes.Max(face => 2 * Math.Max(face.SubShapes<Edge>().Max(e => Tool.Tolerance(e)), face.SubShapes<Vertex>().Max(v => Tool.Tolerance(v))));
         Assert.Contains(FormattableString.Invariant($"raise the deflection it is made to, to {raised:G4}."), warning.Message);
     }
+
+    // The solid with internal edges on its first face, straight in the face's parameters, each from its own point within the
+    // tolerance of one vertex, and every edge given a tolerance
+    private static Shape WithSpokes(Shape solid, bool oneWire, double tolerance, Point2D hub, params (Point2D End, double Start)[] lines)
+    {
+        var faces = solid.Faces();
+        Face face = faces[0];
+        var surface = Tool.Surface(face)!;
+        var builder = new BrepBuilder();
+        Shape forward = ((Shape)face).Oriented(Orientation.Forward), made = forward.EmptyCopied();
+        foreach (Shape wire in forward.TShape()!._shapes)
+            builder.Add(made, wire.MovedAsPlacement(forward.Placement));
+        Vertex middle = new();
+        builder.MakeVertex(ref middle, surface.Value(hub.X, hub.Y), 1e-3);
+        Wire spokes = new();
+        builder.MakeWire(ref spokes);
+        for (int i = 0; i < lines.Length; i++)
+        {
+            var (end, start) = lines[i];
+            Vertex far = new();
+            builder.MakeVertex(ref far, surface.Value(end.X, end.Y), 1e-7);
+            Edge line = new();
+            builder.MakeEdge(ref line);
+            builder.UpdateEdge(line, new LineCurve2D(hub, new Direction2D(end.X - hub.X, end.Y - hub.Y)), face, 1e-7);
+            builder.Add(line, ((Shape)middle).Oriented(Orientation.Forward));
+            builder.Add(line, ((Shape)far).Oriented(Orientation.Reversed));
+            builder.Range(line, start, hub.DistanceTo(end));
+            Assert.True(BrepLibrary.BuildCurves3d((Shape)line));
+            builder.Add(spokes, ((Shape)line).Oriented(Orientation.Internal));
+            if (!oneWire || i == lines.Length - 1)
+            {
+                builder.Add(made, spokes);
+                spokes = new();
+                builder.MakeWire(ref spokes);
+            }
+        }
+
+        Shape loose = new Copy(Solid.Create([Shell.Create(faces.Select((f, i) => i == 0 ? (Face)made.Oriented(((Shape)face).Orientation) : f))])).InternalShape();
+        foreach (Edge edge in loose.SubShapes<Edge>())
+            builder.UpdateEdge(edge, tolerance);
+        return loose;
+    }
+
+    [Fact]
+    public void A_face_meshed_at_a_second_try_is_measured_against_the_deflection_asked()
+    {
+        // Neither face can be meshed until its internal edges' ends are joined (decision 3734). The second try's mesh was then
+        // measured against the 0.06 its edges' tolerance raises it to, and the loft's face, 0.055 off at 0.05, said nothing
+        Shape loft = Loft([new Rectangle(8, 6), new Circle(3).Located(Placement.Translation(1, 0, 9))]).Value.Part.Shape.Solids()[0];
+        Shape Lofted(double tolerance) => WithSpokes(loft, oneWire: false, tolerance, new(0.6536300668509817, 0.3064036735130491),
+            (new(0.3985074701013544, 0.33696395977724525), 7.836071232255894E-05), (new(0.4510557992388754, 0.6026698650571842), 8.69553716202225E-05),
+            (new(0.4990424792044994, 0.7139903651382729), 7.1801030504248894E-06));
+        Shape Ball(double tolerance) => WithSpokes(new Sphere(5).Shape, oneWire: true, tolerance, new(4.267919602993814, -0.5218104624540933),
+            (new(2.090309869617712, -0.01840990239776019), 4.8522579191323856E-05), (new(1.2536158433097915, 0.21795201042613233), 0.00013972140675511235),
+            (new(2.6545399069822637, 0.5897566968242662), 0.0001917853257885034), (new(5.498682587673387, 0.138703197239207), 7.701809074882862E-05),
+            (new(2.6139598889444464, -0.2506670929638686), 5.8656750409534826E-05));
+        var options = new MeshOptions { LinearDeflection = 0.05, AngularDeflection = Angle.FromRadians(0.3) };
+
+        var meshed = Lofted(0.03).Mesh(options);
+        AssertClosed(meshed.Value);
+        var warning = Assert.Single(meshed.Diagnostics, d => d.Code.Value == Code);
+        Assert.Contains(warning.Shapes, f => f.SubShapes<Edge>().Count() > 4);
+        Assert.Contains("raise the deflection it is made to, to 0.06.", warning.Message);
+        Assert.Equal(0.05, warning.Values.Single(v => v.Name == "tolerance").Value, 1e-12);
+        Assert.Empty(Lofted(1e-7).Mesh(options).Diagnostics);
+
+        // And at a relative deflection, that of the face's size: 0.025 for the sphere. Within it with sound edges, and nothing
+        // is said of it then; 0.045 off with loose ones, and said to be
+        var relative = options with { LinearDeflection = 0.005, IsRelative = true };
+        var sound = Ball(1e-7).Mesh(relative);
+        Assert.DoesNotContain(sound.Diagnostics, d => d.Code.Value == Code);
+        AssertClosed(sound.Value);
+        double far = Furthest(Assert.Single(sound.Value.Faces), p => Math.Abs(5 - p.DistanceTo(Point3D.Origin)));
+        Assert.InRange(far, 0, 0.02501);
+        var loose = Ball(0.03).Mesh(relative);
+        warning = Assert.Single(loose.Diagnostics, d => d.Code.Value == Code);
+        far = Furthest(Assert.Single(loose.Value.Faces), p => Math.Abs(5 - p.DistanceTo(Point3D.Origin)), 12);
+        Assert.Equal(far, warning.Values.Single(v => v.Name == "measured").Value, 0.002);
+        Assert.Equal(0.025, warning.Values.Single(v => v.Name == "tolerance").Value, 1e-6);
+    }
 }

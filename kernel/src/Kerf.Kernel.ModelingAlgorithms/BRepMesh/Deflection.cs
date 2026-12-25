@@ -155,6 +155,7 @@ internal static class Deflection
         faceDeflection = Max(deflection, faceDeflection);
 
         dFace.SetDeflection(faceDeflection);
+        dFace.RaisedDeflection = faceDeflection;
         dFace.AskedDeflection = Max(deflection, asked);
     }
 
