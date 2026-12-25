@@ -89,20 +89,21 @@ internal class MeshShapeVisitor : ShapeVisitor
     // another of the face's wires bounds it. That area joins each edge to the next in the wire's list, so a sound outer wire
     // whose edges aren't listed in turn, as a Boolean leaves one, can come out negative, and a wire of internal edges, which
     // bounds nothing, was then meshed as the face's outline. Where the wire found bounds nothing, or bounds a hole, the first
-    // with a positive area is taken, each edge's part of it summed by itself, which their order doesn't change
+    // with a positive area is taken, each edge's part of it summed by itself, which their order doesn't change. Only on a face
+    // with a wire of internal edges: on another the wrong wire first changes only the nodes' order, and the mesh is OCCT's
     private static Wire OuterWire(in Face face)
     {
         Wire found = ShapeAnalysisAnalysis.OuterWire(face);
         Face forward = face;
         forward.Orient(Forward);
         Explorer wires = new(forward, ShapeKind.Wire);
-        if (!wires.More())
+        bool any = false;
+        for (; wires.More() && !any; wires.Next())
         {
-            return found;
+            any = IsInternal(wires.Current());
         }
 
-        wires.Next();
-        if (!wires.More() || Area(found, forward) > 0)
+        if (!any || Area(found, forward) > 0)
         {
             return found;
         }
@@ -117,6 +118,20 @@ internal class MeshShapeVisitor : ShapeVisitor
         }
 
         return found;
+    }
+
+    // Whether no edge of the wire bounds the face
+    private static bool IsInternal(in Shape wire)
+    {
+        for (Explorer edges = new(wire, ShapeKind.Edge); edges.More(); edges.Next())
+        {
+            if (edges.Current().Orientation is Forward or Reversed)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // The area a wire bounds in the face's parameters, positive to its left; an internal edge bounds none

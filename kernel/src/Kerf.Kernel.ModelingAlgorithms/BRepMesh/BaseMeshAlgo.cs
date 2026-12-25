@@ -73,7 +73,8 @@ internal abstract class BaseMeshAlgo : MeshAlgo
             _checker = ToAsked ? _checker : null;
             _parameters = parameters;
             _limit = Deflection.AskedLimit(dFace, parameters);
-            _raised = dFace.GetDeflection() > _limit * (1 + 1e-9);
+            _made = dFace.GetDeflection();
+            _raised = _made > _limit * (1 + 1e-9);
             _structure = new DataStructureOfDelaun(storage: MeshWorkStorage.Rent()) { InProportion = true };
             if (parameters.Budget is { } budget)
             {
@@ -136,12 +137,17 @@ internal abstract class BaseMeshAlgo : MeshAlgo
     // Kerf: whether the face's deflection is raised over the one asked
     private bool _raised;
 
+    // Kerf: the deflection the face is being made to, kept from the start, as a control's last pass puts its own furthest
+    // distance in its place
+    private double _made;
+
     // Kerf: makes the face's mesh again to the deflection asked, and keeps the first where that can't be made (as past the
     // budget) or is no nearer
     private void MakeAgain(FaceModel dFace, in ToolParameters parameters, Triangulation first)
     {
         MeshMeasure measure = _firstMeasure;
-        double raised = dFace.GetDeflection();
+        double raised = _made;
+        double last = dFace.GetDeflection();
         dFace.SetDeflection(measure.Limit);
         ToAsked = true;
         try
@@ -162,7 +168,7 @@ internal abstract class BaseMeshAlgo : MeshAlgo
 
         if (ReferenceEquals(dFace.MadeTriangulation, first))
         {
-            dFace.SetDeflection(raised);
+            dFace.SetDeflection(last);
             dFace.SetMeasured((whole ?? Whole(dFace.GetSurface(), first, measure)) with { Raised = raised });
             dFace.UnsetStatus(StatusModel.Failure);
         }
@@ -370,11 +376,25 @@ internal abstract class BaseMeshAlgo : MeshAlgo
 
         CollectNodes(triangulation);
 
-        // Kerf: holes the triangulation left beside the face's internal edges are filled (decision 84405)
+        // Kerf: a triangulation with a hole or a fold about the face's internal edges is made again on the same nodes (decision
+        // 84405); where it can't be, the face has no mesh, and is said to have none
         (HashSet<(int, int)> inside, HashSet<(int, int)> outline) = InternalLinks();
-        if (inside.Count > 0 && MeshGaps.Filled(triangulation, inside, outline) is { } filled)
+        if (inside.Count > 0)
         {
-            triangulation = filled;
+            Point2D[] at = StructureNodes(triangulation.NodeCount);
+            if (!ConstrainedMesh.IsSound(triangulation, at, outline))
+            {
+                if (ConstrainedMesh.Made(triangulation, at, inside, outline) is not { } sound)
+                {
+                    Broke = true;
+                    return;
+                }
+
+                triangulation = sound;
+            }
+
+            // (and a triangle there that is the right way round in the parameters can still face against the surface)
+            triangulation = MeshRefinement.Unfolded(_dFace!.GetSurface(), Checker(), triangulation, EdgeLinks(), _made) ?? triangulation;
         }
 
         // Kerf: triangles of no width at a cone's tip are taken out (decision 84404)
@@ -410,14 +430,18 @@ internal abstract class BaseMeshAlgo : MeshAlgo
             }
 
             // (to the deflection it was made to, where its edges' tolerances raise that and it isn't to be made again)
-            double limit = _raised ? _dFace!.GetDeflection() : _limit;
-            if (Math.Max(measure.Footed, measure.Unfooted) > limit
-                && MeshRefinement.Refined(_dFace!.GetSurface(), Checker(), triangulation, EdgeLinks(), _raised ? found.Past : found.Suspects, limit, _parameters.MinSize, most) is { } refined)
+            double limit = _raised ? _made : _limit;
+            List<Triangulation> split = Math.Max(measure.Footed, measure.Unfooted) > limit
+                ? MeshRefinement.Refined(_dFace!.GetSurface(), Checker(), triangulation, EdgeLinks(), _raised ? found.Past : found.Suspects, limit, _parameters.MinSize, most)
+                : [];
+            foreach (Triangulation refined in split)
             {
                 MeshMeasure after = Measured(refined, out _, found);
-                if (IsNearer(after, measure) || Math.Max(after.Footed, after.Unfooted) <= limit)
+                if ((IsNearer(after, measure) || Math.Max(after.Footed, after.Unfooted) <= limit)
+                    && !MeshRefinement.IsMoreFolded(_dFace!.GetSurface(), triangulation, refined, EdgeLinks()))
                 {
                     (triangulation, measure) = (refined, after);
+                    break;
                 }
             }
         }
@@ -431,7 +455,7 @@ internal abstract class BaseMeshAlgo : MeshAlgo
             }
         }
 
-        _dFace!.SetMeasured(measure with { Raised = _raised ? _dFace.GetDeflection() : 0.0 });
+        _dFace!.SetMeasured(measure with { Raised = _raised ? _made : 0.0 });
         // (once a face: one made again was counted by its first mesh)
         _parameters.Budget?.Commit(triangulation.TriangleCount - (ToAsked ? _first!.TriangleCount : 0));
         ShapeTool.AddInFace(_dFace!, triangulation);
@@ -476,7 +500,7 @@ internal abstract class BaseMeshAlgo : MeshAlgo
     {
         FaceSurfaceAdaptor surface = _dFace!.GetSurface();
         MeshMeasure measure = MeshDeviation.Of(surface, triangulation, _limit, Checker(), out found, before, untilOver,
-                                                _raised ? _dFace.GetDeflection() : 0.0);
+                                                _raised ? _made : 0.0);
         if (!measure.Strays)
         {
             return measure;
@@ -492,6 +516,18 @@ internal abstract class BaseMeshAlgo : MeshAlgo
         }
 
         return measure with { Edges = furthest };
+    }
+
+    // Kerf: the triangulation's nodes in the structure's parameters, the face's scaled, in which the triangulator works
+    private Point2D[] StructureNodes(int count)
+    {
+        var at = new Point2D[count];
+        foreach ((int node, int index) in _usedNodes!)
+        {
+            at[index - 1] = new Point2D(_structure!.GetNode(node).Coord());
+        }
+
+        return at;
     }
 
     // Kerf: the links of the face's internal edges, as EdgeLinks' are, and those of its outlines from node to node, the face to

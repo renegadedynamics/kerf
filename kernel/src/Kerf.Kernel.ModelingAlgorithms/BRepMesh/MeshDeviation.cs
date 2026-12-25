@@ -337,6 +337,9 @@ internal static class MeshDeviation
             (_bound, _torus, _feet, _poles) = MeansOf(surface);
         }
 
+        /// <summary>Whether a triangle's distance is worked out from its corners alone.</summary>
+        public bool IsClosedForm => _bound.Kind != BoundKind.None;
+
         /// <summary>What the surface's triangles are measured with.</summary>
         public (Bound Bound, Curvatures? Torus, Torus3D? Feet, PoleBounds? Poles) Means => (_bound, _torus, _feet, _poles);
 

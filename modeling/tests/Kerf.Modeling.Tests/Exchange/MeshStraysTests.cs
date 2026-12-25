@@ -1,8 +1,10 @@
 // A mesh is closed, wound one way, and within the deflection asked, or says that it isn't, with the true figure (kernel,
 // decisions 84401 to 84405; issues 149, 178 and 131, and internal edges on a sphere or a torus). Each figure is measured here
 // apart from the mesher's own check: from the turned part's profile, and by volume.
+using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Construction.Library;
 using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Meshing;
@@ -106,6 +108,52 @@ public class MeshStraysTests
             Assert.True(sides.Add((t.A, t.B)) && sides.Add((t.B, t.C)) && sides.Add((t.C, t.A)));
         }
         Assert.All(sides, s => Assert.Contains((s.Item2, s.Item1), sides));
+    }
+
+    // Every triangle wound one way in its face's parameters: a fold along the surface keeps the mesh closed, its volume and its
+    // distance from the surface, and shows only so. One no wider than rounding may come out either way
+    private static void AssertUnfolded(ShapeMesh mesh)
+    {
+        foreach (var face in mesh.Faces)
+        {
+            var at = face.ToSurfaceParameterArray();
+            double way = face.Face.Orientation == Orientation.Reversed ? -1 : 1;
+            Assert.All(face.ToTriangleArray(), t =>
+            {
+                var (a, b, c) = (at[t.A], at[t.B], at[t.C]);
+                double longest = Math.Max(a.DistanceSquaredTo(b), Math.Max(b.DistanceSquaredTo(c), c.DistanceSquaredTo(a)));
+                Assert.True(way * ((b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X)) >= -1e-9 * longest);
+            });
+        }
+    }
+
+    // How many triangles face against their surface, and their area, a triangle at a cone's tip seen from its other corners
+    private static (int Count, double Area) Against(ShapeMesh mesh)
+    {
+        int count = 0;
+        double area = 0;
+        foreach (var face in mesh.Faces)
+        {
+            var (nodes, at) = (face.ToNodeArray(), face.ToSurfaceParameterArray());
+            var surface = new FaceSurfaceAdaptor(face.Face);
+            double way = face.Face.Orientation == Orientation.Reversed ? -1 : 1;
+            foreach (var t in face.ToTriangleArray())
+            {
+                int[] corners = [.. new[] { t.A, t.B, t.C }.Where(i => face.Kind != SurfaceKind.Cone || !IsTip(surface.Cone(), nodes[i]))];
+                surface.D1(corners.Average(i => at[i].X), corners.Average(i => at[i].Y), out _, out Vector3D alongU, out Vector3D alongV);
+                var normal = new Vector3D(nodes[t.A], nodes[t.B]).Cross(new Vector3D(nodes[t.A], nodes[t.C]));
+                double longest = Math.Max(nodes[t.A].DistanceTo(nodes[t.B]), Math.Max(nodes[t.B].DistanceTo(nodes[t.C]), nodes[t.C].DistanceTo(nodes[t.A])));
+                if (normal.Magnitude > 1e-6 * longest * longest && way * normal.Dot(alongU.Cross(alongV)) < 0)
+                {
+                    count++;
+                    area += normal.Magnitude / 2;
+                }
+            }
+        }
+
+        return (count, area);
+
+        static bool IsTip(in Cone3D cone, in Point3D p) => p.DistanceTo(cone.Apex) < 1e-9;
     }
 
     private static double Value(Diagnostic warning, string name) => warning.Values.Single(v => v.Name == name).Value;
@@ -311,6 +359,7 @@ public class MeshStraysTests
             Assert.InRange(Volume(meshed.Value) / volume, 0.97, 1.0);
             Assert.Empty(meshed.Diagnostics);
             AssertClosed(meshed.Value);
+            AssertUnfolded(meshed.Value);
         }
     }
 
@@ -391,6 +440,7 @@ public class MeshStraysTests
 
             Assert.InRange(Volume(meshed.Value) / volume, 0.99, 1.01);
             AssertClosed(meshed.Value);
+            AssertUnfolded(meshed.Value);
         }
 
         // One the triangulator can't mesh, nor could before
@@ -407,5 +457,141 @@ public class MeshStraysTests
         Assert.DoesNotContain(meshed.Diagnostics, d => d.Code.Value == "mesh.faces-not-meshed");
         Assert.InRange(Volume(meshed.Value) / Volume(Meshed(loft, 0.05, 17).Value), 0.99, 1.01);
         AssertClosed(meshed.Value);
+        AssertUnfolded(meshed.Value);
+    }
+
+    // The solid with a ring of three to seven internal edges, or a chain of four, on one of its curved faces
+    private static Shape WithRingOrChain(Shape solid, bool ring, int seed)
+    {
+        var random = new Random(seed * 911 + 5);
+        var faces = solid.Faces();
+        var curved = faces.Where(f => new FaceSurfaceAdaptor(f).GetType() != SurfaceKind.Plane).ToArray();
+        Face face = curved[random.Next(curved.Length)];
+        var surface = Tool.Surface(face)!;
+        var builder = new BrepBuilder();
+        Shape forward = ((Shape)face).Oriented(Orientation.Forward), made = forward.EmptyCopied();
+        foreach (Shape wire in forward.TShape()!._shapes)
+            builder.Add(made, wire.MovedAsPlacement(forward.Placement));
+        BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+        List<Point2D> points = [];
+        if (ring)
+        {
+            int n = 3 + random.Next(5);
+            double turned = random.NextDouble();
+            for (int i = 0; i < n; i++)
+            {
+                double angle = turned + 2 * Math.PI * i / n, share = 0.08 + 0.2 * random.NextDouble();
+                points.Add(new(u0 + (u1 - u0) * (0.5 + share * Math.Cos(angle)), v0 + (v1 - v0) * (0.5 + share * Math.Sin(angle))));
+            }
+        }
+        else
+        {
+            for (int i = 0; i < 5; i++)
+                points.Add(new(u0 + (u1 - u0) * (0.2 + 0.6 * random.NextDouble()), v0 + (v1 - v0) * (0.2 + 0.14 * i)));
+        }
+
+        Vertex[] vertices = [.. points.Select(p =>
+        {
+            Vertex vertex = new();
+            builder.MakeVertex(ref vertex, surface.Value(p.X, p.Y), 1e-7);
+            return vertex;
+        })];
+        int count = ring ? points.Count : 4;
+        bool oneWire = random.Next(2) == 0;
+        Wire lines = new();
+        builder.MakeWire(ref lines);
+        for (int i = 0; i < count; i++)
+        {
+            int j = (i + 1) % points.Count;
+            Edge line = new();
+            builder.MakeEdge(ref line);
+            builder.UpdateEdge(line, new LineCurve2D(points[i], new Direction2D(points[j].X - points[i].X, points[j].Y - points[i].Y)), face, 1e-7);
+            builder.Add(line, ((Shape)vertices[i]).Oriented(Orientation.Forward));
+            builder.Add(line, ((Shape)vertices[j]).Oriented(Orientation.Reversed));
+            builder.Range(line, 0, points[i].DistanceTo(points[j]));
+            Assert.True(BrepLibrary.BuildCurves3d((Shape)line));
+            builder.Add(lines, ((Shape)line).Oriented(Orientation.Internal));
+            if (!oneWire || i == count - 1)
+            {
+                builder.Add(made, lines);
+                lines = new();
+                builder.MakeWire(ref lines);
+            }
+        }
+
+        return Solid.Create([Shell.Create(faces.Select(f => ((Shape)f).IsSame(face) ? (Face)made.Oriented(((Shape)face).Orientation) : f))]);
+    }
+
+    [Theory]
+    [InlineData("torus", 0.134)] // with the first mend, 48 triangles of seed 18 and 6 of seed 85 lay folded on the surface
+    [InlineData("loft", 0.097)] // 9 of seed 58
+    [InlineData("turned", 0.087)] // 6 of seed 38
+    public void Internal_edges_in_a_ring_or_a_chain_leave_no_fold(string part, double deflection)
+    {
+        Shape solid = (part switch
+        {
+            "torus" => new Torus(9, 3),
+            "loft" => Loft([CircleAt(6, 0), CircleAt(8, 6), CircleAt(6, 12)]).Value.Part,
+            _ => Revolve(FillOutline([new Spline([new(6, 0, 0), new(7, 0, 5), new(5, 0, 10)]), new Polyline(new Point3D(5, 0, 10), new Point3D(0, 0, 10), new Point3D(0, 0, 0), new Point3D(6, 0, 0))]).Value, Axis3D.ZAxis).Value,
+        }).Shape.Solids()[0];
+        var options = new MeshOptions { LinearDeflection = deflection, AngularDeflection = Angle.FromRadians(0.3) };
+        double volume = Volume(solid.Mesh(options).Value);
+        for (int seed = 0; seed < 90; seed++)
+        {
+            if (seed % 4 is 0 or 3)
+            {
+                continue;
+            }
+
+            var meshed = WithRingOrChain(solid, ring: seed % 4 == 2, seed).Mesh(options);
+            Assert.True(meshed.IsSuccess);
+            Assert.DoesNotContain(meshed.Diagnostics, d => d.Code.Value == "mesh.faces-not-meshed");
+            Assert.InRange(Volume(meshed.Value) / volume, 0.98, 1.02);
+            AssertClosed(meshed.Value);
+            AssertUnfolded(meshed.Value);
+        }
+    }
+
+    [Theory]
+    [InlineData(0.003, 0.5)]
+    [InlineData(0.0005, 0.2)]
+    public void Splitting_a_cut_cones_mesh_turns_no_triangle_over(double share, double angle)
+    {
+        // The cut passes near the tip. Splitting folded up to 30 triangles there: the tip's own parameters are those of one side
+        // of the cone, and halfway to there isn't on a link that comes to it
+        var cone = new Cone(10, 0, 20);
+        Part[] parts = [cone - Placement.Translation(5.2, 5, 0) * new Box(10, 10, 60), cone - Placement.Translation(3.2, 2, 0) * new Cylinder(1.8, 60)];
+        foreach (var part in parts)
+        {
+            double deflection = share * 34;
+            var meshed = part.Shape.Mesh(new MeshOptions { LinearDeflection = deflection, AngularDeflection = Angle.FromRadians(angle) });
+            AssertClosed(meshed.Value);
+            AssertUnfolded(meshed.Value);
+            Assert.Equal((0, 0.0), Against(meshed.Value));
+        }
+    }
+
+    [Fact]
+    public void A_face_with_loose_edges_is_split_to_the_deflection_they_raise_and_the_figure_is_that_one()
+    {
+        // The S-shaped side's edges with a tolerance of 0.006: it is made to 0.012 where 0.01 is asked. The figure said was the
+        // furthest distance the last pass left, 0.27, and the same figure kept the mesh from being split, so it stayed 0.21 off
+        var part = Turned([12, 12.15, 12, 11.85, 12], out var side);
+        Shape loose = new Copy(part.Shape).InternalShape();
+        var builder = new BrepBuilder();
+        foreach (Edge edge in loose.SubShapes<Edge>())
+            builder.UpdateEdge(edge, 0.006);
+        var meshed = Meshed(loose, 0.01);
+
+        double worst = meshed.Value.Faces.Where(f => f.Kind != SurfaceKind.Plane).Max(f => Furthest(f, p => side.Distance(p.X, p.Y, p.Z)));
+        Assert.InRange(worst, 0, 0.0121);
+        Assert.All(meshed.Diagnostics, d => Assert.Contains("raise the deflection it is made to, to 0.012.", d.Message));
+        AssertClosed(meshed.Value);
+
+        // And on hollows, whose edges come out loose: twice the largest tolerance of the face's edges and their vertices
+        var (_, hollow) = HollowedLoft();
+        var warning = Assert.Single(Meshed(hollow.Shape, 0.01).Diagnostics);
+        double raised = warning.Shapes.Max(face => 2 * Math.Max(face.SubShapes<Edge>().Max(e => Tool.Tolerance(e)), face.SubShapes<Vertex>().Max(v => Tool.Tolerance(v))));
+        Assert.Contains(FormattableString.Invariant($"raise the deflection it is made to, to {raised:G4}."), warning.Message);
     }
 }

@@ -217,7 +217,8 @@ succeeds with these warnings:
   and an extrusion or a revolution of a line or of such a curve (the patch under each box cut down to it); and on any
   other surface, an offset among them, sampled at the triangle's corners and middle and doubled, a bound that isn't
   proven, which the warning says. Spheres and tori are also measured as they're meshed and refined until they keep to
-  it. Triangles that stray once a face is made are split until they don't, to four times as many at most (decision
+  it. Triangles that stray once a face is made are split until they don't, to four times as many at most, and
+  only where that turns none over against the surface (decision
   84402). A face is made only to twice its edges' largest tolerance, but measured against the deflection asked (decision
   84401).
   What is left is named by the warning: `Shapes` holds the faces, the
