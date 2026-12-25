@@ -913,7 +913,7 @@ internal static partial class PatchBuilder
         {
             var coons = Coons(sides);
             var proof = new Unfolding(coons ?? default);
-            if (coons is { } face && !(Folds(face) && !(ProofOverGrid.Value && proof.Proof.Outcome == SurfaceFoldOutcome.Proved)) && Measured(PatchConstruction.Coons, face, loop) is { } measure
+            if (coons is { } face && !(Folds(face, FoldGrid) && !(ProofOverGrid.Value && proof.OverGrid)) && Measured(PatchConstruction.Coons, face, loop) is { } measure
                 && measure.Report.Deviation.Value <= tolerance)
             {
                 // Folding or passing through itself between the grid's points, it is refused, or made another way
@@ -1037,24 +1037,25 @@ internal static partial class PatchBuilder
         return Surfaces.Coons(edges).TryKeep(out var made) ? made.Shape : null;
     }
 
-    // Whether a Coons patch the grid of normals takes for folded is made all the same where the kernel proves it isn't. Off:
-    // to be turned on with the kernel's exact Coons patch (decisions 84301, 84302), whose normal can turn sharply at an edge
+    // Whether the kernel's proof, not the grid of normals, says if a Coons patch folds: one the grid takes for folded is made
+    // where the proof shows it isn't, and where the proof can't tell and a finer look finds nothing, with a warning. Off: to
+    // be turned on with the kernel's exact Coons patch (decisions 84301, 84302), whose normal can turn sharply at an edge
     internal static readonly AsyncLocal<bool> ProofOverGrid = new();
 
     // Whether a Coons patch's surface folds: its normal turning more than 90° between neighbors, or vanishing, inside
-    private static bool Folds(Face face)
+    private static bool Folds(Face face, int grid)
     {
         if (!face.ToSurface().TryGetValue(out var surface))
             return true;
         var (u, v) = surface.Bounds;
-        var normals = new Vector3D?[FoldGrid, FoldGrid];
-        for (int i = 0; i < FoldGrid; i++)
-            for (int j = 0; j < FoldGrid; j++)
+        var normals = new Vector3D?[grid, grid];
+        for (int i = 0; i < grid; i++)
+            for (int j = 0; j < grid; j++)
             {
-                double s = u.Minimum + (u.Maximum - u.Minimum) * i / (FoldGrid - 1), t = v.Minimum + (v.Maximum - v.Minimum) * j / (FoldGrid - 1);
+                double s = u.Minimum + (u.Maximum - u.Minimum) * i / (grid - 1), t = v.Minimum + (v.Maximum - v.Minimum) * j / (grid - 1);
                 var d = surface.Derivatives(s, t, 1);
                 var n = d.DerivativeU.Cross(d.DerivativeV);
-                bool inside = i > 0 && j > 0 && i < FoldGrid - 1 && j < FoldGrid - 1;
+                bool inside = i > 0 && j > 0 && i < grid - 1 && j < grid - 1;
                 if (n.Magnitude <= 1e-12 * Math.Max(1e-300, d.DerivativeU.Magnitude * d.DerivativeV.Magnitude))
                 {
                     if (inside)
@@ -1063,14 +1064,14 @@ internal static partial class PatchBuilder
                 }
                 normals[i, j] = n.Normalized();
             }
-        for (int i = 0; i < FoldGrid; i++)
-            for (int j = 0; j < FoldGrid; j++)
+        for (int i = 0; i < grid; i++)
+            for (int j = 0; j < grid; j++)
             {
                 if (normals[i, j] is not { } n)
                     continue;
-                if (i + 1 < FoldGrid && normals[i + 1, j] is { } nu && n.Dot(nu) < 0)
+                if (i + 1 < grid && normals[i + 1, j] is { } nu && n.Dot(nu) < 0)
                     return true;
-                if (j + 1 < FoldGrid && normals[i, j + 1] is { } nv && n.Dot(nv) < 0)
+                if (j + 1 < grid && normals[i, j + 1] is { } nv && n.Dot(nv) < 0)
                     return true;
             }
         return false;

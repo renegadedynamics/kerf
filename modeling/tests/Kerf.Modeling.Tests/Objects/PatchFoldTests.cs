@@ -386,6 +386,28 @@ public class PatchFoldTests
         }
     }
 
+    // Sound exact patches that the grid of normals takes for folded and the kernel's proof can't decide on are made, as
+    // today's patches of the same loops are (decision 84302)
+    [Fact]
+    public void An_exact_patch_no_check_finds_a_fault_in_is_made()
+    {
+        foreach (Edge[] loop in new[] { Mixed(1071), Arcs(30) })
+        {
+            Assert.True(Patch.Make(loop.Cast<IShape>()).IsSuccess);
+            (RationalCoons.Enabled.Value, PatchBuilder.ProofOverGrid.Value) = (true, true);
+            try
+            {
+                var made = Patch.Make(loop.Cast<IShape>());
+                Assert.True(made.IsSuccess, made.Error?.Message);
+                Assert.Equal(PatchConstruction.Coons, made.Value.Report.Construction);
+            }
+            finally
+            {
+                (RationalCoons.Enabled.Value, PatchBuilder.ProofOverGrid.Value) = (false, false);
+            }
+        }
+    }
+
     // The kernel's exact Coons patch and this layer's trust in the proof over its grid of normals are one decision (84301,
     // 84302): with one on and the other not, a sound patch of arcs is refused
     [Fact]

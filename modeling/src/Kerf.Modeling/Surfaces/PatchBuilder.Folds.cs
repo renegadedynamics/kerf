@@ -24,6 +24,9 @@ internal static partial class PatchBuilder
     // A crossing within a fill's face is looked for from the triangles of this grid over its surface
     private const int CrossingGrid = 96;
 
+    // Where the proof can't tell and the grid of normals sees a fold, normals on a grid of this many are looked at
+    private const int FinerFoldGrid = 401;
+
     /// <summary>The proof whether a Coons patch folds or passes through itself, made when first asked for.</summary>
     private sealed class Unfolding(Face face)
     {
@@ -31,6 +34,10 @@ internal static partial class PatchBuilder
 
         public SurfaceFoldProof Proof => _proof ??= Spread(face) ? new(SurfaceFoldOutcome.Proved, null, "")
             : Surfaces.Folds(face).TryGetValue(out var proof) ? proof : new(SurfaceFoldOutcome.NotProved, null, "the check failed");
+
+        // Whether the proof has the say over a grid of normals that sees a fold: it does where it knows, and where it doesn't
+        // if neither a fold nor a crossing is found on grids far finer
+        public bool OverGrid => Proof.Outcome != SurfaceFoldOutcome.NotProved || !PatchBuilder.Folds(face, FinerFoldGrid) && CrossingIn(face, 0) is null;
     }
 
     // A Coons patch that folds or passes through itself, as the error; null if it is proved not to, or that isn't known,
