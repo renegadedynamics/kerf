@@ -124,6 +124,25 @@ public class SwarfIssues2Issue150Tests
         }
     }
 
+    [Fact]
+    public void A_line_inside_a_face_does_not_silence_the_warning_of_a_mesh_short_of_volume()
+    {
+        // A thin bar at a coarse deflection loses more than 5% of its volume and warns; with one line inside its end the warning was missing
+        Shape bar = new Cylinder(0.5, 60).Shape;
+        var coarse = new MeshOptions { LinearDeflection = 3, AngularDeflection = Angle.FromRadians(3) };
+        Face end = bar.Faces().First(f => Kerf.Engine.Topology.Brep.Tool.Surface(f) is PlaneSurface);
+        Vertex hub = new();
+        new Kerf.Engine.Topology.Brep.BrepBuilder().MakeVertex(ref hub, Kerf.Engine.Topology.Brep.Tool.Surface(end)!.Value(0, 0), 1e-7);
+        Shape lined = WithLines(bar, end, hub, oneWire: false, (new(0, 0), new(0.2, 0.1)));
+        foreach (Shape shape in new[] { bar, lined })
+        {
+            var mesh = shape.Mesh(coarse);
+            Assert.True(mesh.IsSuccess);
+            Assert.True(Volume(mesh.Value) < 0.95 * bar.Volume, $"{Volume(mesh.Value)} of {bar.Volume}");
+            Assert.Contains(mesh.Diagnostics, d => d.Code.Value == "mesh.volume-short");
+        }
+    }
+
     private static readonly MeshOptions Fine = new() { LinearDeflection = 0.05, AngularDeflection = Angle.FromRadians(0.3) };
 
     // The solid with internal edges on one of its faces, straight in the face's parameters, all from one vertex

@@ -24,3 +24,5 @@
   line in the face is where the boss touches it, joined to the outline at a vertex. Such a face could also have a hole in
   its mesh with nothing said. The hole is mended where joining the line to the outline does it, and else the face is
   named in `mesh.faces-not-meshed`.
+- **Fixed: `mesh.volume-short` was never given for a solid with a line inside one of its faces**, however much of its volume a
+  coarse mesh lost (decision 79209).
