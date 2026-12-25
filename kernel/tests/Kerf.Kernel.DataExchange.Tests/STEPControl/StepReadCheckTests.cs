@@ -162,6 +162,17 @@ public class StepReadCheckTests
     }
 
     [Fact]
+    public void A_tolerance_that_comes_out_infinite_is_reported()
+    {
+        // Decision 3745: part of a ring turned from a hyperbola, a hole through it, with 3D curves only. The healing leaves a
+        // vertex with an infinite tolerance; the warning about it threw out of the read
+        Result<ModelNode> read = Step.Read(Path.Combine(AppContext.BaseDirectory, "STEPControl", "Inputs", "turned-hyperbola-ring.stp"));
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        Diagnostic grown = Assert.Single(read.Diagnostics, d => d.Code == ExchangeDiagnostics.ToleranceGrown);
+        Assert.True(grown.TryGetValue("largest", out double largest) && largest == double.MaxValue, grown.Message);
+    }
+
+    [Fact]
     public void Slivers_read_invalid_are_reported()
     {
         // Decision 2427: bug30790.step holds about 150 faces between two coincident edges, of no area; the healing says

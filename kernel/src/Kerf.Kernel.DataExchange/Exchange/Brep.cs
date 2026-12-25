@@ -2,10 +2,15 @@
 
 using System.Collections.Immutable;
 using System.Text;
+using Kerf.Engine.Classification;
 using Kerf.Engine.Exchange.Brep;
 using Kerf.Engine.Exchange.Brep.Binary;
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Geometry.Bounds;
+using Kerf.Engine.Healing.Checks;
+using Kerf.Engine.Measurement;
 using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Topology;
 
@@ -181,7 +186,7 @@ public static class Brep
             }
 
             // A mirror is made part of the geometry likewise, by a copy (decision 3659): counted as a scale's is
-            bool mirrored = shape.Placement.Transform.IsNegative || MirrorBelow(inner);
+            bool mirrored = MirroredPlacements.Holds(inner, out bool inside) || shape.Placement.Transform.IsNegative;
             if (mirrored && !scaled && uses > limits.MaxExpandedShapes)
             {
                 return Result<Shape>.Failure(Diagnostic.Error(ExchangeDiagnostics.LimitExceeded, FormattableString.Invariant(
@@ -208,14 +213,31 @@ public static class Brep
             // A mirror or a scale made part of the geometry may approximate a curve that has no exact form: said, below and here
             using InexactFits.Scope fits = InexactFits.Watch();
             ImmutableArray<Diagnostic> warnings = [];
-            if (mirrored)
+            if (mirrored && MirroredPlacements.TurnsASolidIn(shape, Encloses))
             {
-                inner = MirroredPlacements.Settled(inner, out bool left);
-                if (left)
+                warnings = [Diagnostic.Warning(ExchangeDiagnostics.MirrorInside,
+                    "The BREP data places a solid by a mirror that whoever wrote it had allowed for, as by reversing the solid. Kerf makes the mirror part of the solid's geometry and reverses its faces with it, as Moved does, so the solid is read inside out, its volume less than zero: reverse it.")];
+            }
+
+            if (inside)
+            {
+                Shape settled = MirroredPlacements.SettledInside(scaled ? inner : shape, Encloses, new ShellsWithin().Within, IsValid, out bool unclear);
+                if (unclear)
                 {
-                    warnings = [Diagnostic.Warning(ExchangeDiagnostics.MirrorInside,
-                        "The BREP data places a face inside a shell or solid by a mirror. Kerf makes a mirror part of the geometry of a whole shape or part, not of one face among its neighbours, so that solid is read as the data holds it, and its volume and its mesh may not agree on which way it faces: mirror the part that was placed so where it was made.")];
+                    warnings = [.. warnings, Diagnostic.Warning(ExchangeDiagnostics.MirrorInside,
+                        "The BREP data places faces of a shell by a mirror, and nothing tells which side of them is outside: a shell of the solid isn't closed, or is inside a void, or its faces don't all meet at shared edges, or the edges they share say both, or the solid wouldn't be valid with them turned. That shell is read as the data holds it, and its volume and its mesh may not agree on which way it faces: mirror the part that was placed so where it was made.")];
                 }
+
+                if (!scaled)
+                {
+                    return Result<Shape>.Success(settled, warnings);
+                }
+
+                inner = settled;
+            }
+            else if (mirrored)
+            {
+                inner = MirroredPlacements.Settled(inner);
             }
 
             if (shape.Placement.IsIdentity)
@@ -319,8 +341,109 @@ public static class Brep
     // the loop over what they find, every 256 steps: a step may compose a placement of a thousand items (decision 2696)
     private static double? ScaleBelow(in Shape shape) => PlacedBelow(shape, static scale => Math.Abs(Math.Abs(scale) - 1.0) > 1e-14);
 
-    // Whether a shape in the shape is placed by a mirror
-    private static bool MirrorBelow(in Shape shape) => PlacedBelow(shape, static scale => scale < 0) is not null;
+    // The volume a closed shell or a solid encloses, less than zero if it faces inwards. Asked two ways, by the integral and by a
+    // point far away, and zero, not told, unless both say the same
+    private static double Encloses(Shape shape)
+    {
+        Shape solid = shape.Type == ShapeKind.Shell ? Solid.Create([(Shell)shape]) : shape;
+        double volume = MassPropertiesBuilder.VolumeProperties(solid).Mass();
+        Containment far = SolidClassifier.InfinitePointState(solid, Precision.Confusion());
+        return (volume > 0 && far == Containment.Out) || (volume < 0 && far == Containment.In) ? volume : 0;
+    }
+
+    private static bool IsValid(Shape shape) => new Analyzer(shape, true).IsValid();
+
+    // Whether closed shells are inside each other, each shell's box and classifier kept
+    private sealed class ShellsWithin
+    {
+        private readonly Dictionary<Shape, (Box Box, SolidClassifier? Classifier, bool Inwards)> _shells = new(ShapeHasher.Instance);
+
+        // By the first three points of the inner's vertices and edges that aren't on the outer; null, not told, if all are or they
+        // don't agree. The boxes tell only that shells are apart: a box may be wider than its shell
+        internal bool? Within(Shape outer, Shape inner)
+        {
+            Cancellation.ThrowIfRequested();
+            var around = Of(outer, classify: false);
+            if (around.Box.IsOut(Of(inner, classify: false).Box))
+            {
+                return false;
+            }
+
+            around = Of(outer, classify: true);
+            bool? found = null;
+            int asked = 0;
+            for (var vertices = new Explorer(inner, ShapeKind.Vertex); vertices.More(); vertices.Next())
+            {
+                var vertex = ShapeCasts.Vertex(vertices.Current());
+                if (Told(Side(Tool.Pnt(vertex), Tool.Tolerance(vertex))))
+                {
+                    return found;
+                }
+            }
+
+            for (var edges = new Explorer(inner, ShapeKind.Edge); edges.More(); edges.Next())
+            {
+                var edge = ShapeCasts.Edge(edges.Current());
+                if (Tool.Curve(edge, out double first, out double last) is not { } curve)
+                {
+                    continue;
+                }
+
+                foreach (double part in new[] { 0.31, 0.68 })
+                {
+                    if (Told(Side(curve.Value(first + part * (last - first)), Tool.Tolerance(edge))))
+                    {
+                        return found;
+                    }
+                }
+            }
+
+            return found;
+
+            // Whether enough has been asked
+            bool Told(bool? side)
+            {
+                if (side is null)
+                {
+                    return false;
+                }
+
+                if (asked++ > 0 && found != side)
+                {
+                    found = null;
+                    return true;
+                }
+
+                found = side;
+                return asked == 3;
+            }
+
+            bool? Side(in Geometry.Point3D point, double tolerance)
+            {
+                around.Classifier!.Perform(point, tolerance);
+                // Which side is in is the other way about for one that faces inwards
+                return around.Classifier.State() is Containment.In or Containment.Out ? around.Classifier.State() == Containment.In ^ around.Inwards : null;
+            }
+        }
+
+        private (Box Box, SolidClassifier? Classifier, bool Inwards) Of(Shape shell, bool classify)
+        {
+            if (!_shells.TryGetValue(shell, out var kept))
+            {
+                Box box = new();
+                Kerf.Engine.Measurement.Bounds.Add(shell, ref box, false);
+                kept = (box, null, false);
+            }
+
+            if (classify && kept.Classifier is null)
+            {
+                var solid = Solid.Create([(Shell)shell]);
+                kept = (kept.Box, new SolidClassifier(solid), SolidClassifier.InfinitePointState(solid, Precision.Confusion()) == Containment.In);
+            }
+
+            return _shells[shell] = kept;
+        }
+    }
 
     private static double? PlacedBelow(in Shape shape, Func<double, bool> asked)
     {
