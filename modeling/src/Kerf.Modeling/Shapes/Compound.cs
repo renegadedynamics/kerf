@@ -1,4 +1,3 @@
-using Kerf.Measurement;
 
 namespace Kerf.Modeling;
 
@@ -107,16 +106,9 @@ public static partial class CompoundExtensions
                 throw new LayerArgumentException("Center of GEOMETRY is not supported for this object");
             case Kerf.Modeling.CenterOf.Mass:
             {
-                var dimension = TopoUtil.UnwrappedShapeType(self) switch
+                if (TopoUtil.DimensionWeighed(self) is not { } measured)
                 {
                     // Points of equal weight: their mean
-                    ShapeKind.Vertex => (Dimension?)null,
-                    ShapeKind.Edge or ShapeKind.Wire => Dimension.Length,
-                    ShapeKind.Face or ShapeKind.Shell => Dimension.Area,
-                    _ => Dimension.Volume,
-                };
-                if (dimension is not { } measured)
-                {
                     var points = self.Vertices().Select(v => v.Point).ToList();
                     return new Point3D(points.Average(p => p.X), points.Average(p => p.Y), points.Average(p => p.Z));
                 }

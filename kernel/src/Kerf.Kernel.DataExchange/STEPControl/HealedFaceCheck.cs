@@ -15,8 +15,9 @@ namespace Kerf.Engine.Exchange.Step;
 /// faces the healing reported on (a message on the face or anything in it: a seam added, a wire reversed, an edge fixed)
 /// and (d) the faces with a vertex the reader found off its edge's curve by more than the file's uncertainty
 /// (<see cref="TransientProcess.OffCurveVertices"/>), and (e) the faces bounded by two edges or fewer, slivers (decision
-/// 2427). Each such face of the healed shape is checked as the public
-/// <c>Validate</c> checks it, and those that fail go to <see cref="TransientProcess.InvalidFaces"/>, which
+/// 2427), and (f) the faces turned from a curve that goes on through the axis (decision 3742). Each such face of the
+/// healed shape is checked as the public <c>Validate</c> checks it, every turned face for an edge said to be a point that
+/// isn't one, and those that fail go to <see cref="TransientProcess.InvalidFaces"/>, which
 /// <c>Step.Read</c> turns into its warning (<c>exchange.invalid-face</c>).
 /// </summary>
 internal static class HealedFaceCheck
@@ -52,7 +53,12 @@ internal static class HealedFaceCheck
         for (var faces = new Explorer(before, ShapeKind.Face); faces.More(); faces.Next())
         {
             Shape face = faces.Current();
-            if (!seen.Add(face) || !IsSuspect(face, said, off))
+            if (!seen.Add(face))
+            {
+                continue;
+            }
+            bool isSuspect = IsSuspect(face, said, off);
+            if (!isSuspect && TurnedSurface(face) is null)
             {
                 continue;
             }
@@ -73,6 +79,15 @@ internal static class HealedFaceCheck
                 {
                     continue;
                 }
+                if (!isSuspect)
+                {
+                    // any turned face: the healing can put such an edge in and say nothing
+                    if (HasPoleEdgeOffAPole(piece))
+                    {
+                        tp.AddInvalidFace(piece, EntityOf(face, tp));
+                    }
+                    continue;
+                }
                 if (LostItsBoundary(face, piece) && EntityOf(face, tp) is { } entity)
                 {
                     // Kerf (decision 3135): its surface's whole extent, as a face with no bound on it is, so left out the
@@ -86,7 +101,7 @@ internal static class HealedFaceCheck
                 {
                     tp.AddBoundlessFace(piece);
                 }
-                else if (!new Analyzer(piece, true).IsValid())
+                else if (!new Analyzer(piece, true).IsValid() || HasPoleEdgeOffAPole(piece))
                 {
                     tp.AddInvalidFace(piece, EntityOf(face, tp));
                 }
@@ -270,7 +285,7 @@ internal static class HealedFaceCheck
     private static bool IsSuspect(in Shape face, HealingMessages? said,
                                   HashSet<Shape> off)
     {
-        if (HasTwoEdgesOrFewer(face))
+        if (HasTwoEdgesOrFewer(face) || HasPoleInsideMeridian(face))
         {
             return true;
         }
@@ -303,6 +318,92 @@ internal static class HealedFaceCheck
             }
         }
         return false;
+    }
+
+    // Kerf (decision 3742): whether the face is on a surface turned from a curve that goes on through the axis, inside its
+    // range: the healing works at such a pole, and says nothing where it fails
+    private static bool HasPoleInsideMeridian(in Shape face)
+    {
+        if (TurnedSurface(face) is not { } turned)
+        {
+            return false;
+        }
+
+        turned.ParameterBounds(out _, out _, out double low, out double high);
+        double atEnd = Foundation.Precision.PConfusion();
+        return global::Kerf.Engine.Healing.Analysis.RevolutionPoles.Find(turned, low, high).Exists(v => v - low > atEnd && high - v > atEnd);
+    }
+
+    // Kerf (decision 3742): whether an edge of a turned face said to be a point, as one at a pole is, goes round the surface
+    // where that is wide: put in where a boundary's pieces don't meet. The check of validity passes it. A vertex made wide
+    // enough to hold the whole rim doesn't excuse it, so a tenth of the face's size is too wide whatever the tolerance
+    private static bool HasPoleEdgeOffAPole(in Shape face)
+    {
+        if (TurnedSurface(face) is not { } turned)
+        {
+            return false;
+        }
+
+        for (var edges = new Explorer(face, ShapeKind.Edge); edges.More(); edges.Next())
+        {
+            Edge edge = ShapeCasts.Edge(edges.Current());
+            if (!global::Kerf.Engine.Topology.Brep.Tool.Degenerated(edge)
+                || global::Kerf.Engine.Topology.Brep.Tool.CurveOnSurface(edge, ShapeCasts.Face(face), out double first, out double last) is not { } curve)
+            {
+                continue;
+            }
+
+            Kerf.Geometry.Point2D from = curve.Value(first), to = curve.Value(last);
+            double across = 0.0;
+            for (int i = 1; i <= 4; i++)
+            {
+                across = Math.Max(across, turned.Value(from.X, from.Y).DistanceTo(
+                    turned.Value(from.X + 0.25 * i * (to.X - from.X), from.Y + 0.25 * i * (to.Y - from.Y))));
+            }
+            double tolerance = 0.0;
+            for (var ends = new Explorer(edge, ShapeKind.Vertex); ends.More(); ends.Next())
+            {
+                tolerance = Math.Max(tolerance, global::Kerf.Engine.Topology.Brep.Tool.Tolerance(ShapeCasts.Vertex(ends.Current())));
+            }
+            if (across <= 10.0 * Foundation.Precision.Confusion())
+            {
+                continue;
+            }
+            if (across > 10.0 * tolerance || across > 0.1 * SizeFrom(turned.Value(from.X, from.Y), face))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // How far the face's edges go from the point
+    private static double SizeFrom(Kerf.Geometry.Point3D point, in Shape face)
+    {
+        double size = 0.0;
+        for (var edges = new Explorer(face, ShapeKind.Edge); edges.More(); edges.Next())
+        {
+            if (global::Kerf.Engine.Topology.Brep.Tool.Curve(ShapeCasts.Edge(edges.Current()), out double first, out double last) is not { } curve)
+            {
+                continue;
+            }
+            for (int i = 0; i <= 4; i++)
+            {
+                size = Math.Max(size, curve.Value(first + 0.25 * i * (last - first)).DistanceTo(point));
+            }
+        }
+        return size;
+    }
+
+    // The surface of revolution the face is on, whole; null for another, and as OCCT's healing works
+    private static Kerf.Geometry.RevolutionSurface? TurnedSurface(in Shape face)
+    {
+        Kerf.Geometry.Surface? surface = global::Kerf.Engine.Topology.Brep.Tool.Surface(ShapeCasts.Face(face));
+        while (surface is Kerf.Geometry.TrimmedSurface trimmed)
+        {
+            surface = trimmed.BasisSurface;
+        }
+        return global::Kerf.Engine.Healing.Analysis.NativeHealingAtPoles.IsNative ? null : surface as Kerf.Geometry.RevolutionSurface;
     }
 
     private static bool HasTwoEdgesOrFewer(in Shape face)

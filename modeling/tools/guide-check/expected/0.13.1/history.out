@@ -1,0 +1,7 @@
+1 extruded: 5 of 6 faces new, the lowest at z 5.000 (guide: the sides and the top)
+2 cut: 1 new edge, a Circle of radius 4.000 at z 10.000 (guide: the circle in the top)
+3 filleted: 9 faces, volume 7793.243
+4 mirrored: 0 new
+5 swept: history kept, 2 new
+6 made by the boss: 5 faces, 9 with the rounds (guide: four walls and the top, and four rounds)
+exit 0
