@@ -374,7 +374,8 @@ public static partial class Surfaces
     /// rational surface of up to three times the curves' degree. Where curves cross the others at different fractions of
     /// their lengths, native OCCT's surface has a crease between them at each inner crossing: past 0.003 degrees this one is
     /// smooth instead, just as exactly through its curves, at twice the degree (decision 84101), unless it would take over
-    /// four times the poles or a family is closed, when it is OCCT's, creased.
+    /// four times the poles, bend much more sharply or fold, or a family is closed: then it is OCCT's, creased, with the
+    /// warning <see cref="ConstructionDiagnostics.GordonCreased"/> where it isn't closed.
     /// </summary>
     /// <remarks>
     /// Nothing here checks what a caller would want checked (decision 3529): where a profile meets a guide twice the
@@ -394,7 +395,8 @@ public static partial class Surfaces
     /// <param name="tolerance">The distance within which a profile and a guide are taken to meet, positive and finite.</param>
     /// <param name="allowApproximate">Where the exact construction fails (mixed rational curves past the highest degree),
     /// fit an approximate surface instead of failing; <see cref="GordonSurface.IsApproximate"/> says so.</param>
-    /// <returns>The surface and where the curves lie on it, or <see cref="ConstructionDiagnostics.GordonFailed"/>.</returns>
+    /// <returns>The surface and where the curves lie on it, or <see cref="ConstructionDiagnostics.GordonFailed"/>.
+    /// A crease left between the curves is a warning, <see cref="ConstructionDiagnostics.GordonCreased"/>.</returns>
     /// <exception cref="ArgumentException">Fewer than two profiles or guides, a null curve, or a tolerance that isn't
     /// positive and finite.</exception>
     public static Result<GordonSurface> Gordon(IReadOnlyList<Curve3D> profiles, IReadOnlyList<Curve3D> guides, double tolerance,
@@ -462,8 +464,18 @@ public static partial class Surfaces
             for (int i = 0; i < poles.RowCount; i++)
                 for (int j = 0; j < poles.ColumnCount; j++)
                     scale = Math.Max(scale, Math.Max(Math.Abs(poles[i, j].X), Math.Max(Math.Abs(poles[i, j].Y), Math.Abs(poles[i, j].Z))));
-            return new GordonSurface(surface, report.IsApproximate, report.MaxContactGap,
+            var made = new GordonSurface(surface, report.IsApproximate, report.MaxContactGap,
                                      [.. gordon.ProfileParameters()], [.. gordon.GuideParameters()], Figure.Measured(deviation, scale));
+            return gordon.Form switch
+            {
+                Engine.Construction.Surfaces.GordonForm.CreasedTooLarge => Creased(1, "would take over four times its poles"),
+                Engine.Construction.Surfaces.GordonForm.CreasedFairer => Creased(2, "bends much more sharply than it, or folds"),
+                Engine.Construction.Surfaces.GordonForm.CreasedUnbuilt => Creased(3, "couldn't be made"),
+                _ => made,
+            };
+
+            Result<GordonSurface> Creased(int reason, string why) => Result<GordonSurface>.Success(made, [Diagnostic.Warning(ConstructionDiagnostics.GordonCreased,
+                $"The Gordon surface has a crease of 0.003 degrees or more between its curves: the smooth surface that would take its place {why}. An offset of it will be refused.").WithValue("reason", reason)]);
         }
         catch (Exception caught) when (Engine.Foundation.Refusal.IsFailure(caught))
         {

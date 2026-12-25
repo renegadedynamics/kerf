@@ -464,9 +464,13 @@ internal class Gordon
     /// </summary>
     public GordonLaw Law { get; set; } = GordonLaw.Linear;
 
+    /// <summary>Which surface was made, and why (decision 84101).</summary>
+    public GordonForm Form { get; private set; }
+
     /// <summary>Performs the Gordon surface construction.</summary>
     public void Perform()
     {
+        Form = GordonForm.Plain;
         long mostPoles = 0;
         _prepared = null;
         Build(GordonLaw.Linear, mostPoles, out _);
@@ -475,21 +479,40 @@ internal class Gordon
         {
             return;
         }
-        // Kerf: creased, so made again by the smooth law; where that can't be had in the poles, fails or comes out past the
-        // tolerance, the one already made is kept (each build makes its own arrays, so nothing of it has changed)
+        // Kerf: creased, so made again by the smooth law; where that can't be had in the poles, fails, comes out past the
+        // tolerance or is much less fair, the one already made is kept (each build makes its own arrays, so nothing of it has changed)
         var made = (_surface, _report, _profiles, _guides, _profileParams, _guideParams, _isUClosed, _isVClosed, _profileSurfaceParams, _guideSurfaceParams);
-        mostPoles = GordonSmoothing.MostTimesLinear(Law) * _surface.UControlPointCount * _surface.VControlPointCount;
-        Build(Law, mostPoles, out bool isSmoothed);
-        if (!isSmoothed || !IsDone || _report.IsApproximate || _surface is null
-            || (long)_surface.UControlPointCount * _surface.VControlPointCount > mostPoles)
+        mostPoles = GordonSmoothing.AskedAnyway.Value ? GordonSmoothing.MostPoles
+            : Math.Min(GordonSmoothing.MostPoles, GordonSmoothing.MostTimesLinear(Law) * _surface.UControlPointCount * _surface.VControlPointCount);
+        try
+        {
+            Build(Law, mostPoles, out GordonForm form);
+            Form = form != GordonForm.Smooth ? form
+                : !IsDone || _report.IsApproximate || _surface is null ? GordonForm.CreasedUnbuilt
+                : (long)_surface.UControlPointCount * _surface.VControlPointCount > mostPoles ? GordonForm.CreasedTooLarge
+                : !GordonSmoothing.AskedAnyway.Value && !(GordonSmoothing.IsFairAs(_surface, made._surface!) && IsProvedUnfolded(_surface)) ? GordonForm.CreasedFairer
+                : GordonForm.Smooth;
+        }
+        catch (Exception caught) when (global::Kerf.Engine.Foundation.Refusal.IsFailure(caught))
+        {
+            // Whatever the smooth build threw, the creased surface is made already
+            Form = GordonForm.CreasedUnbuilt;
+        }
+        if (Form != GordonForm.Smooth)
         {
             (_surface, _report, _profiles, _guides, _profileParams, _guideParams, _isUClosed, _isVClosed, _profileSurfaceParams, _guideSurfaceParams) = made;
         }
     }
 
-    private void Build(GordonLaw law, long mostPoles, out bool isSmoothed)
+    // The proof every caller that needs a sheet holds it to: where the creased surface has it and the smooth one hasn't,
+    // the network would be refused for being smoothed
+    private static bool IsProvedUnfolded(BSplineSurface surface) =>
+        global::Kerf.Construction.Surfaces.Folds(surface, surface.Bounds, Cancellation.Current).TryGetValue(out var proof)
+        && proof.Outcome == global::Kerf.Construction.SurfaceFoldOutcome.Proved;
+
+    private void Build(GordonLaw law, long mostPoles, out GordonForm form)
     {
-        isSmoothed = false;
+        form = GordonForm.CreasedUnbuilt;
         ResetReport(ref _report);
         _surface = null;
         _isUClosed = false;
@@ -565,12 +588,12 @@ internal class Gordon
         bool hasApproximateReparametrization = false;
         // Kerf: a caller's time limit (Cancellation) is observed between the stages
         Cancellation.ThrowIfRequested();
-        isSmoothed = law != GordonLaw.Linear && network.EqualizeSmoothly(law, mostPoles);
-        if (law != GordonLaw.Linear && !isSmoothed)
+        form = law == GordonLaw.Linear ? GordonForm.Plain : network.EqualizeSmoothly(law, mostPoles);
+        if (law != GordonLaw.Linear && form != GordonForm.Smooth)
         {
             return;
         }
-        if (!isSmoothed && !network.EqualizeIntersectionParameters(_approximationMode == ApproximationMode.AllowApproximateFallback,
+        if (form != GordonForm.Smooth && !network.EqualizeIntersectionParameters(_approximationMode == ApproximationMode.AllowApproximateFallback,
                                                      ref hasApproximateReparametrization))
         {
             SetStatus(ref _report,
@@ -596,7 +619,7 @@ internal class Gordon
 
         // Kerf: a caller's time limit (Cancellation) is observed between the stages
         Cancellation.ThrowIfRequested();
-        NetworkSurface networkSurface = new() { KnotsAtCurves = isSmoothed && GordonSmoothing.AskedKnotsAtCurves.Value };
+        NetworkSurface networkSurface = new();
         networkSurface.Init(_profiles, _guides, profileParamValues.Array1(), guideParamValues.Array1(),
                              network.IntersectionPoints(), network.IntersectionWeights(), _tolerance, _isUClosed,
                              _isVClosed);

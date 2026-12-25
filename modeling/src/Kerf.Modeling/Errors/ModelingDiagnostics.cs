@@ -1367,12 +1367,14 @@ public static class ModelingDiagnostics
     /// A warning: a <see cref="NetworkSurface"/> built exactly was left with a crease of 0.003° or more between its curves,
     /// along one of them, where the curves across it cross it at different fractions of their lengths (decision 84103).
     /// Without it the surface is smooth there, or creased by less. A crease is left only where the smooth form can't be had:
-    /// it would take over four times the poles, a family is closed, or the crease is where arcs of 150° or more are made in
-    /// pieces, which the message says. A corner that a curve given turns itself isn't one. Values <c>angle</c> (degrees,
-    /// the largest turn of its normal), <c>x</c>, <c>y</c>, <c>z</c> where, and <c>rail</c> or <c>section</c> the curve it runs
-    /// along (from 0): <c>modeling.network-creased</c>. A creased face can't be thickened, hollowed or offset, and a fillet
-    /// beside it can fail or be held to a smaller radius. Fit the network (<see cref="NetworkFit.WithinTolerance"/>), or space
-    /// the crossings alike along every curve.
+    /// the message says why, and the value <c>reason</c> is one of these: 1, it would take over four times the poles; 2, it would
+    /// bend much more sharply than the creased surface, or fold; 3, it couldn't be made (a family is closed, say); 4, the
+    /// crease is where arcs of 150° or more are made in pieces, which it can't take out. A corner that a curve given turns
+    /// itself isn't one. Other values: <c>angle</c> (degrees, the largest turn of its normal), <c>x</c>, <c>y</c>, <c>z</c>
+    /// where, and <c>rail</c> or <c>section</c> the curve it runs along (from 0): <c>modeling.network-creased</c>. A creased
+    /// face can't be thickened, hollowed or offset, and a fillet beside it can fail or be held to a smaller radius. Fit the
+    /// network (<see cref="NetworkFit.WithinTolerance"/>), or do what the message says for its reason. Provisional in 0.14:
+    /// the code and its reasons may change.
     /// </summary>
     public static DiagnosticCode NetworkCreased { get; } = new("modeling.network-creased");
 

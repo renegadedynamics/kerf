@@ -1,6 +1,7 @@
 // Creases of a network surface built exactly (decisions 84101 to 84103; issues 151 and 152): the warning that says so,
 // the refusals that say why, and the smooth law that takes them out by default. The surface made before 0.14, creased, is
 // asked for through the kernel's internal switch (GordonSmoothing.Asked).
+using Kerf.Construction;
 using Kerf.Engine.Construction.Surfaces;
 using Kerf.Healing;
 using Xunit.Abstractions;
@@ -80,21 +81,6 @@ public class NetworkCreaseTests(ITestOutputHelper output)
         finally
         {
             GordonSmoothing.Asked.Value = before;
-        }
-    }
-
-    // By the blending whose knots are on the curves across (decision 84102's switch), or the default, at averages between
-    private static T Blended<T>(bool onCurves, Func<T> make)
-    {
-        bool before = GordonSmoothing.AskedKnotsAtCurves.Value;
-        GordonSmoothing.AskedKnotsAtCurves.Value = onCurves;
-        try
-        {
-            return make();
-        }
-        finally
-        {
-            GordonSmoothing.AskedKnotsAtCurves.Value = before;
         }
     }
 
@@ -198,6 +184,7 @@ public class NetworkCreaseTests(ITestOutputHelper output)
         output.WriteLine($"{across} x {along}: turn {turn:G3}° {string.Join(" ", warned.Select(d => d.Message))}");
         Assert.Equal(turn >= 0.003, warned.Count == 1);
         Assert.True(turn > 1);
+        Assert.Equal(4, ReasonOf(made));
         Assert.Contains("made of pieces that join there", warned[0].Message);
         Assert.DoesNotContain("pace the crossings", warned[0].Message);
         Assert.DoesNotContain("spaced alike", warned[0].Message);
@@ -219,19 +206,138 @@ public class NetworkCreaseTests(ITestOutputHelper output)
         Assert.Contains("NetworkFit.WithinTolerance", refused.Error.Message);
     }
 
+    // ---- The smooth surface against the creased one it replaces ----
+
+    // Crossings moved along both ways by up to 15% of the spacing on a sphere of radius 10, 100 degrees each way
+    private static Point3D[,] OnSphere(int n, int seed)
+    {
+        var random = new Random(seed);
+        var at = new Point3D[n, n];
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j < n; j++)
+            {
+                double a = 0.3 / (n - 1) * (random.NextDouble() - 0.5), b = 0.3 / (n - 1) * (random.NextDouble() - 0.5);
+                double u = (double)i / (n - 1) + (i == 0 || i == n - 1 ? 0 : a), v = (double)j / (n - 1) + (j == 0 || j == n - 1 ? 0 : b);
+                double x = (u - 0.5) * 100 * Math.PI / 180, y = (v - 0.5) * 100 * Math.PI / 180;
+                at[i, j] = P(10 * Math.Cos(y) * Math.Cos(x), 10 * Math.Cos(y) * Math.Sin(x), 10 * Math.Sin(y));
+            }
+        return at;
+    }
+
+    // Sixteen crossings on a car's body, moved so
+    private static readonly Point3D[,] OnBody =
+    {
+        { P(0, -28.000000000000004, 11.000000000000002), P(59.23196104526582, -37.01427776315921, 7.0054835729260025), P(118.40567203798949, -37.68784338211453, 7.162573853921782), P(180, -34, 13) },
+        { P(0, -17.14719484925039, 20.968313451748212), P(59.49164583782004, -15.845356613567295, 32.314508808206156), P(113.43366241746455, -11.437193997303194, 46.13134133274763), P(180.00000000000014, -22.222557684848983, 31.310772253563712) },
+        { P(0, 14.873386158596661, 21.236130392860975), P(64.99731580369472, 24.48220548686779, 32.898763757471656), P(111.68625862111944, 9.740306097046847, 46.32493596849183), P(179.99999999999986, 20.11248851485467, 31.609683681991395) },
+        { P(0, 28.000000000000007, 11.000000000000004), P(55.34068667588918, 37.09575969251735, 7.044152878101043), P(116.67958540652609, 37.6508940247917, 7.11967563493822), P(180.00000000000003, 34.00000000000001, 13.000000000000002) },
+    };
+
+    private static (List<IShape> Sections, List<IShape> Rails) Through(Point3D[,] at) =>
+        ([.. Enumerable.Range(0, at.GetLength(1)).Select(j => new Spline(Enumerable.Range(0, at.GetLength(0)).Select(i => at[i, j])))],
+         [.. Enumerable.Range(0, at.GetLength(0)).Select(i => new Spline(Enumerable.Range(0, at.GetLength(1)).Select(j => at[i, j])))]);
+
+    [Theory]
+    [InlineData("sphere")]
+    [InlineData("body")]
+    public void A_network_whose_smooth_surface_would_fold_is_built_creased_as_before(string which)
+    {
+        // Each was built before there was a smooth form, and refused for folding by it: its crossings are so unevenly spaced
+        // that one curve's law nearly stops
+        var (sections, rails) = Through(which == "sphere" ? OnSphere(6, 9) : OnBody);
+        var before = By(GordonLaw.Linear, () => NetworkSurface.Make(sections, rails));
+        Assert.True(before.IsSuccess);
+        var made = NetworkSurface.Make(sections, rails);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(2, ReasonOf(made));
+        Assert.Contains("bend much more sharply", made.Diagnostics.Single(d => d.Code == ModelingDiagnostics.NetworkCreased).Message);
+        Assert.Equal(SurfaceOf(before.Value).ControlPoints.Values, SurfaceOf(made.Value).ControlPoints.Values);
+        // Nor is a fit advised as the way round: it is refused here for folding too
+        Assert.DoesNotContain("Fit it", made.Diagnostics.Single(d => d.Code == ModelingDiagnostics.NetworkCreased).Message);
+        Assert.False(NetworkSurface.Make(sections, rails, new NetworkSurfaceOptions { Fit = NetworkFit.WithinTolerance }).IsSuccess);
+    }
+
+    private static Curve3D OfOne(IShape spline)
+    {
+        Assert.True(spline.Edges()[0].ToCurve().TryGetBSpline(out var curve));
+        return curve!;
+    }
+
+    // The reason a network's one crease warning gives; the kernel's own warning isn't handed on beside it
+    private static double ReasonOf(Result<NetworkSurface> made)
+    {
+        var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkCreased || d.Code == ConstructionDiagnostics.GordonCreased);
+        Assert.Equal(ModelingDiagnostics.NetworkCreased, warning.Code);
+        Assert.True(warning.TryGetValue("reason", out double reason));
+        return reason;
+    }
+
+    [Fact]
+    public void One_warning_says_why_a_crease_was_left_with_the_kernels_reason()
+    {
+        static Point3D H(double x, double y) => P(x, y, 3 * Math.Sin(x / 5) * Math.Cos(y / 7) + 0.02 * x * y / 5);
+        var many = new Point3D[14, 14];
+        for (int i = 0; i < 14; i++)
+            for (int j = 0; j < 14; j++)
+                many[i, j] = H(30.0 * i / 13, 30.0 * j / 13);
+        foreach (var (reason, (sections, rails)) in new[] { (1.0, Through(many)), (2.0, Through(OnBody)) })
+        {
+            Assert.Equal(reason, ReasonOf(NetworkSurface.Make(sections, rails)));
+            var kernel = Surfaces.Gordon([.. sections.Select(OfOne)], [.. rails.Select(OfOne)], 1e-5);
+            var said = Assert.Single(kernel.Diagnostics, d => d.Code == ConstructionDiagnostics.GordonCreased);
+            Assert.True(said.TryGetValue("reason", out double its) && its == reason);
+        }
+
+        // Closed: three loops of eight points, the middle one wider and off the others' axis, joined by four splines
+        static Point3D Round(int i, int k) =>
+            P((5 + i % 2) * Math.Cos(k * Math.PI / 4) + 0.4 * (i % 2), (5 + i % 2) * Math.Sin(k * Math.PI / 4), i == 1 ? 5 : 4 * i);
+        var closed = NetworkSurface.Make([.. Enumerable.Range(0, 3).Select(i => (IShape)new Spline(Enumerable.Range(0, 9).Select(k => Round(i, k % 8))))],
+                                         [.. Enumerable.Range(0, 4).Select(j => (IShape)new Spline(Enumerable.Range(0, 3).Select(i => Round(i, 2 * j))))]);
+        Assert.True(closed.IsSuccess, closed.Error?.Message);
+        Assert.Equal(3, ReasonOf(closed));
+        Assert.Contains("A closed network isn't smoothed", closed.Diagnostics.Single(d => d.Code == ModelingDiagnostics.NetworkCreased).Message);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1e-9)]
+    [InlineData(1e-6)]
+    [InlineData(1e-3)]
+    [InlineData(0.03)]
+    [InlineData(0.1)]
+    public void A_flat_or_nearly_flat_network_is_never_judged_by_its_rounding(double height)
+    {
+        var random = new Random(3);
+        var at = new Point3D[5, 5];
+        for (int i = 0; i < 5; i++)
+            for (int j = 0; j < 5; j++)
+            {
+                double x = 2.5 * i + (i is 0 or 4 ? 0 : 0.4 * (random.NextDouble() - 0.5)), y = 2.5 * j + (j is 0 or 4 ? 0 : 0.4 * (random.NextDouble() - 0.5));
+                at[i, j] = P(x, y, height * Math.Sin(x / 3) * Math.Cos(y / 4));
+            }
+        var (sections, rails) = Through(at);
+        var before = By(GordonLaw.Linear, () => NetworkSurface.Make(sections, rails));
+        var made = NetworkSurface.Make(sections, rails);
+        Assert.True(before.IsSuccess && made.IsSuccess, made.Error?.Message);
+        var (turnsOver, sharper, energy) = GordonSmoothing.Fairness(SurfaceOf(made.Value), SurfaceOf(before.Value));
+        output.WriteLine($"{SurfaceOf(made.Value).UDegree}: {sharper} times as sharp, {energy} the energy");
+        Assert.False(turnsOver);
+        if (height <= 1e-3)
+            Assert.Equal((1.0, 1.0), (sharper, energy));
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkCreased);
+    }
+
     // ---- The smooth law ----
 
     [Theory]
-    [InlineData("hull", false, false, 3600)]
-    [InlineData("hull", false, true, 2704)]
-    [InlineData("hull", true, false, null)]
-    [InlineData("nose", false, false, 680)]
-    [InlineData("nose", false, true, 544)]
-    [InlineData("nose", true, false, null)]
-    public void By_the_smooth_law_the_surface_meets_every_curve_without_a_crease_and_thickens(string which, bool cubic, bool onCurves, int? poles)
+    [InlineData("hull", false, 3600)]
+    [InlineData("hull", true, null)]
+    [InlineData("nose", false, 680)]
+    [InlineData("nose", true, null)]
+    public void By_the_smooth_law_the_surface_meets_every_curve_without_a_crease_and_thickens(string which, bool cubic, int? poles)
     {
         var (sections, rails) = which == "hull" ? Hull() : Nose(1);
-        var made = Blended(onCurves, () => By(cubic ? GordonLaw.Cubic : null, () => NetworkSurface.Make(sections, rails)));
+        var made = By(cubic ? GordonLaw.Cubic : null, () => NetworkSurface.Make(sections, rails));
         Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkCreased);
         var network = made.Value;
         var surface = SurfaceOf(network);
@@ -254,10 +360,8 @@ public class NetworkCreaseTests(ITestOutputHelper output)
         }
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void A_tight_rim_of_the_smooth_surface_takes_the_fillet_its_shape_allows(bool onCurves)
+    [Fact]
+    public void A_tight_rim_of_the_smooth_surface_takes_the_fillet_its_shape_allows()
     {
         // Issue 152: the front rim bends to a radius of about 3.3 beside a shoulder; its fillet was held to 2.66 by the crease
         var (sections, rails) = Nose(1);
@@ -272,7 +376,7 @@ public class NetworkCreaseTests(ITestOutputHelper output)
         }
         static List<Edge> Front(Part p) => [.. p.Edges().Where(e => Math.Abs(e.PositionAt(0.5).X) < 1e-6 && e.GeometryKind != GeometryKind.Line)];
         var creased = By(GordonLaw.Linear, Body);
-        var smooth = Blended(onCurves, Body);
+        var smooth = Body();
         double held = creased.FilletRadiusBound(Front(creased))!.Value.Value, bound = smooth.FilletRadiusBound(Front(smooth))!.Value.Value;
         output.WriteLine(FormattableString.Invariant($"bound {held:F4} creased, {bound:F4} smooth"));
         Assert.True(held < 2.7);
@@ -353,8 +457,7 @@ public class NetworkCreaseTests(ITestOutputHelper output)
     public void Where_every_knot_is_a_crossing_many_curves_take_the_smooth_surface_past_four_times_the_poles(int n, bool smooth)
     {
         // Every inner crossing is a knot of the laws, and the blending adds knots of its own between them, so a direction's
-        // poles come to more than twice the creased surface's as the curves grow in number. With the blending's knots on
-        // the curves (a switch, off: decision 84102) a direction takes 5n - 3 where no law needs an extra knot
+        // poles come to more than twice the creased surface's as the curves grow in number
         static Point3D H(double x, double y) => P(x, y, 3 * Math.Sin(x / 5) * Math.Cos(y / 7) + 0.02 * x * y / 5);
         double[] at = [.. Enumerable.Range(0, n).Select(k => 30.0 * k / (n - 1))];
         List<IShape> sections = [.. at.Select(y => new Spline([.. at.Select(x => H(x, y))]))], rails = [.. at.Select(x => new Spline([.. at.Select(y => H(x, y))]))];
@@ -364,11 +467,6 @@ public class NetworkCreaseTests(ITestOutputHelper output)
         Assert.Equal(smooth, made.Diagnostics.All(d => d.Code != ModelingDiagnostics.NetworkCreased));
         Assert.Equal(smooth, made.Value.Report.PoleCount > before);
         Assert.True(made.Value.Report.PoleCount <= 4 * before);
-
-        var onCurves = Blended(true, () => NetworkSurface.Make(sections, rails));
-        Assert.Equal((5 * n - 3) * (5 * n - 3), onCurves.Value.Report.PoleCount);
-        Assert.True(onCurves.Value.Report.PoleCount < 4 * before);
-        Assert.DoesNotContain(onCurves.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkCreased);
     }
 
     [Theory]

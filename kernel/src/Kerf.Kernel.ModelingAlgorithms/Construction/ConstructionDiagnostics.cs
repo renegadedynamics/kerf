@@ -82,6 +82,13 @@ public static class ConstructionDiagnostics
     /// </summary>
     public static DiagnosticCode GordonFailed { get; } = new("construction.gordon-failed");
 
+    /// <summary>A Gordon surface left with a crease of 0.003° or more between its curves, as the smooth one couldn't take its
+    /// place (<see cref="Surfaces.Gordon"/>, a warning): <c>construction.gordon-creased</c>, with why as its value
+    /// <c>reason</c>: 1 it would take over four times the poles, 2 it would bend much more sharply than this one, or
+    /// fold, 3 it couldn't be made. A closed (periodic) surface isn't measured, so isn't warned of. Provisional in 0.14: the
+    /// code and its reasons may change.</summary>
+    public static DiagnosticCode GordonCreased { get; } = new("construction.gordon-creased");
+
     /// <summary>A helix couldn't be built: <c>construction.helix-failed</c>.</summary>
     public static DiagnosticCode HelixFailed { get; } = new("construction.helix-failed");
 

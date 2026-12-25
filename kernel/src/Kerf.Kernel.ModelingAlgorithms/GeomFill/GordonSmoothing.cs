@@ -17,6 +17,21 @@ internal enum GordonLaw
     Cubic,
 }
 
+/// <summary>Which surface a Gordon network was given (decision 84101): smooth, or why it was left as OCCT makes it.</summary>
+internal enum GordonForm
+{
+    /// <summary>OCCT's, with no crease worth smoothing.</summary>
+    Plain,
+    /// <summary>Made again by a smooth law.</summary>
+    Smooth,
+    /// <summary>Creased: closed, or no smooth law could be had or built.</summary>
+    CreasedUnbuilt,
+    /// <summary>Creased: the smooth surface would take too many poles.</summary>
+    CreasedTooLarge,
+    /// <summary>Creased: the smooth surface bends much more sharply, or folds (<see cref="GordonSmoothing.IsFairAs"/>).</summary>
+    CreasedFairer,
+}
+
 /// <summary>
 /// Kerf (decision 84101): brings the curves of one family of a Gordon network to shared crossing parameters by a law
 /// that is smooth, where OCCT's (<see cref="GordonUtilities.RebuildCurve"/>) is linear between crossings.
@@ -51,12 +66,14 @@ internal sealed class GordonSmoothing
     internal static readonly AsyncLocal<double?> AskedLeast = new();
 
     /// <summary>
-    /// Whether a smooth surface's blending functions have their knots on the curves across
-    /// (<see cref="NetworkSurface.KnotsAtCurves"/>), and not at averages of three crossings, as OCCT's, for the calling
-    /// flow: fewer poles, but another surface between the curves (decision 84102, for the owner). Off by default; nothing
-    /// sets it but tests.
+    /// Whether a smooth surface is kept however unfair, or however many times the poles, for the calling flow: a switch for
+    /// measuring what is turned away; nothing sets it but tests.
     /// </summary>
-    internal static readonly AsyncLocal<bool> AskedKnotsAtCurves = new();
+    internal static readonly AsyncLocal<bool> AskedAnyway = new();
+
+    /// <summary>The most poles a smooth surface may take whatever the linear law's takes: Kerf.Modeling refuses a network of
+    /// more, so one just under it isn't smoothed past it.</summary>
+    internal const long MostPoles = 250_000;
 
     /// <summary>
     /// How many times the linear law's poles the smooth one may take: the square of its degree's times the curves'. Where
@@ -70,6 +87,9 @@ internal sealed class GordonSmoothing
     private const double Same = 1e-9;
     // A law must rise everywhere by at least this fraction of its least mean slope
     private const double LeastRise = 0.05;
+    // A slope at a point of a law with a knot more in each piece, at most this many times the mean of either piece beside
+    // it: the slope at the knot between, 2 m - (a + b) / 2, is then at least half the piece's mean m, so it never nears nought
+    private const double MostOfMean = 1.5;
 
     private readonly BSplineCurve3D[] _curves;
     private readonly Law[] _laws;
@@ -90,13 +110,12 @@ internal sealed class GordonSmoothing
     public long PoleCount()
     {
         long count = _mults.Sum() - _degree - 1;
-        if (!AskedKnotsAtCurves.Value)
-            for (int k = 1; k + 3 < _targets.Length; k++)
-            {
-                double at = (_targets[k] + _targets[k + 1] + _targets[k + 2]) / 3;
-                if (!_knots.Any(knot => Math.Abs(knot - at) <= Same))
-                    count += Math.Max(1, _degree - 2);
-            }
+        for (int k = 1; k + 3 < _targets.Length; k++)
+        {
+            double at = (_targets[k] + _targets[k + 1] + _targets[k + 2]) / 3;
+            if (!_knots.Any(knot => Math.Abs(knot - at) <= Same))
+                count += Math.Max(1, _degree - 2);
+        }
         return count;
     }
 
@@ -220,6 +239,73 @@ internal sealed class GordonSmoothing
         return largest;
     }
 
+    /// <summary>
+    /// Whether the smooth surface is about as fair as the creased one it would replace (decision 84101): turned over
+    /// nowhere that one isn't, bent nowhere more than twice as sharply as that is at its sharpest, and with at most a
+    /// quarter more bending energy, but for a bend too slight to matter at its size. Where the crossings are spaced very
+    /// unevenly a curve's law nearly stops in places, and the surface bends there to a hundred times the curvature, or
+    /// folds.
+    /// </summary>
+    internal static bool IsFairAs(BSplineSurface smooth, BSplineSurface creased)
+    {
+        const double MostSharper = 2, MostEnergy = 1.25;
+        var (turnsOver, sharper, energy) = Fairness(smooth, creased);
+        return !turnsOver && sharper <= MostSharper && energy <= MostEnergy;
+    }
+
+    /// <summary>
+    /// How the smooth surface compares with the creased one: whether its normal is turned over anywhere, and how many times
+    /// that one's its largest curvature and its bending energy (the squares of the principal curvatures over its area) are.
+    /// Each has a floor by the network's size, a bend of a radius of twenty times its size, so a flat network's rounding is
+    /// never a ratio. Taken at three Gauss points each way of every span of the smooth one, so off the creases, the creased
+    /// one at the same parameters.
+    /// </summary>
+    internal static (bool TurnsOver, double Sharper, double Energy) Fairness(BSplineSurface smooth, BSplineSurface creased)
+    {
+        const double SlightBend = 0.05;
+        double[] at = [-Math.Sqrt(0.6), 0, Math.Sqrt(0.6)], by = [5 / 9.0, 8 / 9.0, 5 / 9.0];
+        double area = 0;
+        bool turnsOver = false;
+        double[] sharpest = [0, 0], energy = [0, 0];
+        var normals = new Vector3D[2];
+        for (int i = 1; i < smooth.UKnotCount; i++)
+        {
+            Cancellation.ThrowIfRequested();
+            double u0 = smooth.UKnot(i), hu = 0.5 * (smooth.UKnot(i + 1) - u0);
+            for (int j = 1; j < smooth.VKnotCount; j++)
+            {
+                double v0 = smooth.VKnot(j), hv = 0.5 * (smooth.VKnot(j + 1) - v0);
+                for (int a = 0; a < 3; a++)
+                    for (int b = 0; b < 3; b++)
+                    {
+                        for (int which = 0; which < 2; which++)
+                        {
+                            var d = (which == 0 ? smooth : creased).Derivatives(u0 + hu * (1 + at[a]), v0 + hv * (1 + at[b]), 2);
+                            var normal = d.DerivativeU.Cross(d.DerivativeV);
+                            double size = normal.Magnitude;
+                            normals[which] = normal;
+                            if (!(size > 0))
+                                continue;
+                            normal /= size;
+                            double e = d.DerivativeU.Dot(d.DerivativeU), f = d.DerivativeU.Dot(d.DerivativeV), g = d.DerivativeV.Dot(d.DerivativeV);
+                            double l = d.DerivativeUU.Dot(normal), m = d.DerivativeUV.Dot(normal), n = d.DerivativeVV.Dot(normal), under = size * size;
+                            // The principal curvatures' sum and product, so the sum of their squares and the larger
+                            double sum = (e * n - 2 * f * m + g * l) / under, product = (l * n - m * m) / under;
+                            double weight = by[a] * by[b] * hu * hv * size;
+                            sharpest[which] = Math.Max(sharpest[which], 0.5 * (Math.Abs(sum) + Math.Sqrt(Math.Max(0, sum * sum - 4 * product))));
+                            energy[which] += weight * Math.Max(0, sum * sum - 2 * product);
+                            if (which == 1)
+                                area += weight;
+                        }
+                        if (normals[0].Dot(normals[1]) < 0)
+                            turnsOver = true;
+                    }
+            }
+        }
+        double Over(double x, double y, double floor) => Math.Max(x, floor) / Math.Max(y, floor);
+        return (turnsOver, Over(sharpest[0], sharpest[1], SlightBend / Math.Sqrt(area)), Over(energy[0], energy[1], SlightBend * SlightBend));
+    }
+
     // The row's poles as a curve in v
     private static BSplineCurve3D Row(BSplineSurface surface, int row)
     {
@@ -296,6 +382,7 @@ internal sealed class GordonSmoothing
         /// <summary>Its knots inside (0, 1).</summary>
         public IEnumerable<double> Knots => _x.Skip(1).Take(_x.Length - 2);
 
+
         /// <summary>Whether it rises everywhere: the least slope of any piece.</summary>
         public double LeastSlopeOfAll()
         {
@@ -340,7 +427,7 @@ internal sealed class GordonSmoothing
                 return made;
             var slope = Monotone(x, mean);
             for (int k = 0; k < n; k++)
-                slope[k] = Math.Min(slope[k], 1.9 * Math.Min(mean[Math.Max(0, k - 1)], mean[Math.Min(n - 2, k)]));
+                slope[k] = Math.Min(slope[k], MostOfMean * Math.Min(mean[Math.Max(0, k - 1)], mean[Math.Min(n - 2, k)]));
             List<double> px = [x[0]], py = [y[0]], ps = [slope[0]];
             for (int k = 0; k + 1 < n; k++)
             {

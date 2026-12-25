@@ -184,7 +184,7 @@ internal class NetworkSurface
 
     private static void MakeInterpolationBasis(NCollection_Array1<double> parameters, out int degree,
                                                NCollection_Array1<double> knots, NCollection_Array1<int> mults,
-                                               NCollection_Array1<double> flatKnots, bool atParameters = false)
+                                               NCollection_Array1<double> flatKnots)
     {
         int nbParams = parameters.Size();
         degree = Min(3, nbParams - 1);
@@ -202,8 +202,7 @@ internal class NetworkSurface
             {
                 sum += parameters.At(knotIdx + paramOffset);
             }
-            // Kerf: or on the parameters themselves, all but the first and last two (decision 84102)
-            knots.ChangeAt(knotIdx + 1) = atParameters ? parameters.At(knotIdx + 2) : sum / (double)degree;
+            knots.ChangeAt(knotIdx + 1) = sum / (double)degree;
             mults.ChangeAt(knotIdx + 1) = 1;
         }
         knots.ChangeAt(knots.Size() - 1) = parameters.At(parameters.Size() - 1);
@@ -286,9 +285,9 @@ internal class NetworkSurface
         public NCollection_Array1<int> Mults = new();
         public NCollection_Array1<double> FlatKnots = new();
 
-        public void Init(NCollection_Array1<double> parameters, bool atParameters)
+        public void Init(NCollection_Array1<double> parameters)
         {
-            MakeInterpolationBasis(parameters, out Degree, Knots, Mults, FlatKnots, atParameters);
+            MakeInterpolationBasis(parameters, out Degree, Knots, Mults, FlatKnots);
         }
     }
 
@@ -1460,7 +1459,7 @@ internal class NetworkSurface
                                                            NCollection_Array1<double> guideParameters,
                                                            NCollection_Array2<Point3D> intersectionPoints,
                                                            NCollection_Array2<double> intersectionWeights,
-                                                           bool isUClosed, bool knotsAtCurves, ref ResultStatus status)
+                                                           bool isUClosed, ref ResultStatus status)
     {
         status = ResultStatus.ConstructionFailed;
 
@@ -1494,10 +1493,10 @@ internal class NetworkSurface
           shouldCompleteUSeam ? closedIntersectionWeights : intersectionWeights;
 
         SkinningBasis uBasis = new();
-        uBasis.Init(aGuideParameters, knotsAtCurves);
+        uBasis.Init(aGuideParameters);
 
         SkinningBasis vBasis = new();
-        vBasis.Init(profileParameters, knotsAtCurves);
+        vBasis.Init(profileParameters);
 
         // The reference surface's weights: the caller's contact weights, or where a family is rational, the curves'
         NCollection_Array2<double> referenceWeights = new(aIntersectionWeights);
@@ -1595,13 +1594,6 @@ internal class NetworkSurface
         _surface = null;
     }
 
-    /// <summary>
-    /// Kerf (decision 84102): whether each family is blended by the cubic spline whose knots lie on the other family's
-    /// curves (all but the first and last two), not between them at the averages of three parameters as OCCT's do. A
-    /// surface that has knots on the curves already then takes none for the blending. Off by default.
-    /// </summary>
-    public bool KnotsAtCurves { get; set; }
-
     /// <summary>Performs the pole-based network surface construction.</summary>
     public void Perform()
     {
@@ -1626,7 +1618,7 @@ internal class NetworkSurface
             ResultStatus surfaceStatus = ResultStatus.ConstructionFailed;
             _surface = MakeNetworkSurface(_profiles, _guides, _profileParameters, _guideParameters,
                                            _intersectionPoints, _intersectionWeights, _isUClosed,
-                                           KnotsAtCurves, ref surfaceStatus);
+                                           ref surfaceStatus);
             if (_surface is null)
             {
                 _status = surfaceStatus;

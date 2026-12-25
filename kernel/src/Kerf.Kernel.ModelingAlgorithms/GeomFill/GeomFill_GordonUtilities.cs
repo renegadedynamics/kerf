@@ -1627,29 +1627,34 @@ internal static class GordonUtilities
 
         /// <summary>
         /// Kerf (decision 84101): brings both families to shared parameters by smooth laws, where one needs it and both
-        /// can have them within <paramref name="mostPoles"/>; false, with nothing changed, where not.
+        /// can have them within <paramref name="mostPoles"/>: <see cref="GordonForm.Smooth"/>. Else nothing is changed, and
+        /// it says why: <see cref="GordonForm.Plain"/> where no curve needs a law, so a crease is of the curves' own.
         /// </summary>
-        public bool EqualizeSmoothly(GordonLaw law, long mostPoles)
+        public GordonForm EqualizeSmoothly(GordonLaw law, long mostPoles)
         {
             _maxReparametrizationDeviation = 0.0;
             var profiles = Plan(law, _profiles, (i, k) => _profileParams.At(i, k), _guides.Size(), out double[] guideTargets, out bool profilesNeeded);
             var guides = Plan(law, _guides, (i, k) => _guideParams.At(k, i), _profiles.Size(), out double[] profileTargets, out bool guidesNeeded);
-            if ((!profilesNeeded && !guidesNeeded) || (profilesNeeded && profiles is null) || (guidesNeeded && guides is null))
+            if (!profilesNeeded && !guidesNeeded)
             {
-                return false;
+                return GordonForm.Plain;
+            }
+            if ((profilesNeeded && profiles is null) || (guidesNeeded && guides is null))
+            {
+                return GordonForm.CreasedUnbuilt;
             }
             // A family that needs no law keeps its curves; its poles are at least its first curve's
             long along = profiles?.PoleCount() ?? _profiles.At(0)!.ControlPointCount;
             long across = guides?.PoleCount() ?? _guides.At(0)!.ControlPointCount;
             if (along * across > mostPoles)
             {
-                return false;
+                return GordonForm.CreasedTooLarge;
             }
             BSplineCurve3D[]? newProfiles = profiles?.Curves();
             BSplineCurve3D[]? newGuides = guides?.Curves();
             if ((profiles is not null && newProfiles is null) || (guides is not null && newGuides is null))
             {
-                return false;
+                return GordonForm.CreasedUnbuilt;
             }
             for (int i = 0; newProfiles is not null && i < newProfiles.Length; ++i)
             {
@@ -1667,7 +1672,7 @@ internal static class GordonUtilities
                     _guideParams.ChangeAt(k, i) = profileTargets[k];
                 }
             }
-            return true;
+            return GordonForm.Smooth;
         }
 
         private static GordonSmoothing? Plan(GordonLaw law, NCollection_Array1<BSplineCurve3D?> family, Func<int, int, double> parameter,

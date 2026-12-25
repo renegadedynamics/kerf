@@ -118,6 +118,7 @@ Kerf.Construction.ConstructionDiagnostics.FillNotTangent			diagnostic	code const
 Kerf.Construction.ConstructionDiagnostics.FillSlopeKink			diagnostic	code construction.fill-slope-kink: a degree-3 fill refused at a straight joint where the slope jumps
 Kerf.Construction.ConstructionDiagnostics.FillUndetermined			diagnostic	code construction.fill-undetermined: a filling that leans on a plate polynomial its boundary leaves free
 Kerf.Construction.ConstructionDiagnostics.FillUnmeasured			diagnostic	code construction.fill-unmeasured: a fill whose plate couldn't be measured for determinacy (warning)
+Kerf.Construction.ConstructionDiagnostics.GordonCreased			diagnostic	code construction.gordon-creased; new in 0.14.0, provisional (decision 84101)
 Kerf.Construction.ConstructionDiagnostics.GordonFailed			diagnostic	code construction.gordon-failed; new in 0.13.0 (decision 3529)
 Kerf.Construction.ConstructionDiagnostics.HelixFailed			diagnostic	code construction.helix-failed; was Kerf.Construction.Sweeps.HelixFailed
 Kerf.Construction.ConstructionDiagnostics.HelixToleranceExceeded			diagnostic	code construction.helix-tolerance-exceeded; was Kerf.Construction.Sweeps.HelixTolerance
@@ -4488,7 +4489,7 @@ Kerf.Modeling.ModelingDiagnostics.MadeByShared		made_by_shared	diagnostic	code m
 Kerf.Modeling.ModelingDiagnostics.MadeByUnknown		made_by_unknown	diagnostic	code modeling.made-by-unknown; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.MixedDimensions		mixed_dimensions	diagnostic	code modeling.mixed-dimensions; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.NetworkApproximate			diagnostic	code modeling.network-approximate; new in 0.13.0 (decision 3530)
-Kerf.Modeling.ModelingDiagnostics.NetworkCreased			diagnostic	code modeling.network-creased; new in 0.14.0 (decision 84103)
+Kerf.Modeling.ModelingDiagnostics.NetworkCreased			diagnostic	code modeling.network-creased; new in 0.14.0, provisional (decision 84103)
 Kerf.Modeling.ModelingDiagnostics.NetworkCurvesMiss			diagnostic	code modeling.network-curves-miss; new in 0.13.0 (decision 3530)
 Kerf.Modeling.ModelingDiagnostics.NetworkFailed			diagnostic	code modeling.network-failed; new in 0.13.0 (decision 3530)
 Kerf.Modeling.ModelingDiagnostics.NetworkFolds			diagnostic	code modeling.network-folds; new in 0.13.0 (decision 3530)

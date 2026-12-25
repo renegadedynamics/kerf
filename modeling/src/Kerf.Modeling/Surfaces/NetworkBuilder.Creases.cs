@@ -1,4 +1,5 @@
 using System.Globalization;
+using Kerf.Construction;
 
 namespace Kerf.Modeling;
 
@@ -99,7 +100,7 @@ internal static partial class NetworkBuilder
     }
 
     // Warned of past the limit, on a surface built exactly: a fitted one has no knot repeated
-    private static void WarnOfCreases(BSplineSurface surface, Measured measure, List<Strand> sections, List<Strand> rails, bool canFit, CancellationToken token)
+    private static void WarnOfCreases(BSplineSurface surface, Measured measure, List<Strand> sections, List<Strand> rails, IReadOnlyList<Diagnostic> kernel, bool canFit, CancellationToken token)
     {
         if (Creases(surface, measure, sections, rails, token) is not { } crease || !(crease.Angle > CreaseLimit))
             return;
@@ -107,22 +108,32 @@ internal static partial class NetworkBuilder
         string name = crease.AlongRail ? "rail" : "section";
         const string fit = "Fit it within its tolerance (NetworkSurfaceOptions.Fit, NetworkFit.WithinTolerance), which is smooth";
         string why, wayRound;
+        // The kernel's reason (its warning isn't handed on: one crease, one warning), or 4 where the curves' own pieces make it
+        double? said = kernel.FirstOrDefault(d => d.Code == ConstructionDiagnostics.GordonCreased) is { } left && left.TryGetValue("reason", out double its) ? its : null;
+        double reason = said ?? 3;
+        // The kernel takes the largest turn at samples and this refines it, so one at the very limit is past it only here:
+        // the kernel left it as too slight to smooth, and so it is
+        if (said is null && canFit && crease.Joined is null && crease.Angle < 1.05 * CreaseLimit)
+            return;
         if (crease.Joined is { } joined)
         {
             // Respacing the crossings, or smoothing the map between them, does nothing for this one
+            reason = 4;
             why = $"{joined.Name} {joined.Index + 1} is made of pieces that join there, as an arc of 150° or more is, and the exact construction bends where they do";
             wayRound = canFit ? $"{fit}, or end the curves at the join and build a surface each side of it." : "End the closed curves at the join and build a surface each side of it.";
         }
         else
         {
             why = $"its curves cross the {name}s at different fractions of their lengths, and the exact construction bends where they do";
-            wayRound = canFit
-                ? $"The smooth form isn't made where it would take over four times the poles, as where each curve has knots of its own. {fit}, make each family's curves through as many points spaced alike, or space the crossings alike along every curve."
-                : "A closed network isn't smoothed. Space the crossings alike along every curve.";
+            // Why no smooth surface was made in its place, and only what would help there
+            wayRound = !canFit ? "A closed network isn't smoothed. Space the crossings alike along every curve."
+                : reason == 2 ? $"The smooth form would bend much more sharply than this one, or fold, for the crossings are spaced too unevenly. Space them more alike along every curve. A fit (NetworkSurfaceOptions.Fit) has no crease, but may bend as sharply, or fold and be refused."
+                : reason == 1 ? $"The smooth form would take over four times the poles, as where each curve has knots of its own or there are many curves. {fit}, or make each family's curves through as many points spaced alike."
+                : $"The smooth form couldn't be made. {fit}, or space the crossings alike along every curve.";
         }
         var warning = Diagnostic.Warning(ModelingDiagnostics.NetworkCreased, string.Create(CultureInfo.InvariantCulture,
                 $"The network surface has a crease of {degrees:G3}° between its curves{(crease.Curve >= 0 ? $", along {name} {crease.Curve + 1}" : "")}, at its largest near {Formatting.Point(crease.At)}: {why}. Thicken, Hollow and Offset will fail on it, and a fillet beside it may fail or be held to a smaller radius. {wayRound}"))
-            .WithValue("angle", degrees);
+            .WithValue("angle", degrees).WithValue("reason", reason);
         if (crease.Curve >= 0)
             warning = warning.WithValue(name, crease.Curve);
         WarningLog.Raise(Located(warning, crease.At));
