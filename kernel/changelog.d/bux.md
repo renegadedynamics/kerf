@@ -13,6 +13,8 @@
   about 0.2% of the smaller solid's size, or a small corner.
 - **Fixed: a small ring cut from, joined to or crossed with a larger one could take 7.13 too much**, by where its seam lay
   (issue 235; decision 84801).
+- **Fixed: a small ball cut from the side of an oval bar could run on without end** (issue 241; decision 84802). It is now
+  refused in about 2 s (`boolean.section-edge-lost`); the right cut still isn't made.
 - **Known limit:** a union of several can still lose part of one tool with nothing said: a ring against a cylinder's side, with
   a pin elsewhere (one row of issue 236). Join them one at a time.
 - **Fixed: a pipe shell round a right corner could leave the two tubes untrimmed, through each other** (decision 84801), where
