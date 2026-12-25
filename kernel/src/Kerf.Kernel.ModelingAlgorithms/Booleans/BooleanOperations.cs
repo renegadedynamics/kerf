@@ -1238,10 +1238,14 @@ public static partial class BooleanOperations
             s_building?.Invoke();
             bool done = operation.IsDone && !operation.HasErrors;
             // Every crossing of an object's face and a tool's at an angle is an edge of a common's, cut's or fuse's result as
-            // made, checked or not, as no later step has the crossings (decision 3342)
-            if (done && operation is BooleanOperation boolean && RuleOf(boolean) is not null)
+            // made, and of a split's or partition's, checked or not, as no later step has the crossings (decisions 3342, 84802).
+            // A section has no faces: a checked one's ends are looked at by SectionStopsShort, and an unchecked one's only where
+            // the curve is proved to go on
+            if (done)
             {
-                lost = SectionEdgesLost.Find(boolean, operation.InternalShape(), options.FuzzyTolerance);
+                lost = operation is not BooleanOperation boolean || RuleOf(boolean) is not null
+                    ? SectionEdgesLost.Find(operation, operation.InternalShape(), options.FuzzyTolerance)
+                    : options.CheckResult ? null : SectionEdgesLost.FindInSection(boolean, operation.InternalShape(), options.FuzzyTolerance);
             }
             if (done && options.Simplify)
             {
