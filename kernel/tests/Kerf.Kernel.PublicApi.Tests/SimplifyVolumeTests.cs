@@ -136,14 +136,55 @@ public class SimplifyVolumeTests
         return solid;
     }
 
-    // Whichever way it came to be so, a solid inside out is no success
+    // A solid inside out stays so: simplifying it doesn't turn it, nor is it refused for what it was given
     [Fact]
-    public void ASolidInsideOutIsNotSimplified()
+    public void ASolidInsideOutKeepsItsSign()
     {
         Shape ring = Solid.Torus(18.5, 1.5).Value.Shape;
-        Result<ShapeWithHistory<Shape>> simplified = ring.Reversed().Simplify(new SimplifyOptions { CheckResult = false });
-        Assert.True(simplified.IsFailure);
-        Assert.Equal(HealingDiagnostics.SimplifyFailed, simplified.Error!.Code);
-        Assert.True(ring.Simplify(new SimplifyOptions { CheckResult = false }).IsSuccess);
+        Shape simplified = ring.Reversed().Simplify(new SimplifyOptions { CheckResult = false }).Value.Shape;
+        Assert.Equal(-Volume(ring), Volume(simplified), 6);
+    }
+
+    // Quarters of a ring joined, three of them or two, wherever its seam lies: across the seam the merging goes wrong, and those
+    // faces are left as they are, said, where the simplification had been a success with faces that didn't close
+    [Theory]
+    [InlineData(new[] { 1, 2, 3 }, false)]
+    [InlineData(new[] { 0, 1, 2 }, false)]
+    [InlineData(new[] { 2, 3, 0 }, true)]
+    [InlineData(new[] { 3, 0, 1 }, true)]
+    [InlineData(new[] { 3, 0 }, false)]
+    [InlineData(new[] { 0, 1, 2, 3 }, false)]
+    public void QuartersOfARing(int[] quarters, bool isPartial)
+    {
+        Shape ring = Solid.Torus(10, 2).Value.Shape;
+        Shape[] pieces = [.. quarters.Select(q =>
+        {
+            Shape block = Solid.Box(50, 50, 100, new Frame3D(new Point3D(q is 0 or 3 ? 0 : -50, q is 0 or 1 ? 0 : -50, -50), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape;
+            return BooleanOperations.Intersect([ring], [block], AsMade).Value.Shape;
+        })];
+        Shape made = BooleanOperations.Fuse([pieces[0]], pieces[1..], AsMade).Value.Shape;
+        Assert.Equal(20 * Math.PI * Math.PI * quarters.Length, Volume(made), 5);
+        foreach (bool check in new[] { false, true })
+        {
+            Result<ShapeWithHistory<Shape>> simplified = made.Simplify(new SimplifyOptions { CheckResult = check });
+            Assert.True(simplified.IsSuccess);
+            Same(made, simplified.Value.Shape, string.Join(", ", quarters));
+            Assert.Equal(isPartial, simplified.Diagnostics.Any(d => d.Code == HealingDiagnostics.SimplifyFailed && !d.IsError));
+            Result<ShapeWithHistory<Shape>> within = BooleanOperations.Fuse([pieces[0]], pieces[1..], AsMade with { Simplify = true, CheckResult = check });
+            Same(made, within.Value.Shape, string.Join(", ", quarters));
+            Assert.Equal(isPartial, within.Diagnostics.Any(d => d.Code == BooleanDiagnostics.NotSimplified));
+        }
+    }
+
+    // The volume was right and the ring's face invalid, without a word where the check was off
+    [Fact]
+    public void AnOvalBarLessATiltedRingIsValidSimplified()
+    {
+        Edge oval = Edge.FromCurve(new EllipseCurve3D(new Ellipse3D(new Frame3D(Point3D.Origin, Direction3D.UnitZ, Direction3D.UnitX), 15, 10))).Value;
+        Shape bar = Face.FromWire(Wire.FromEdges([oval]).Value).Value.Extrude(new Vector3D(0, 0, 12)).Value.Shape;
+        Shape ring = Solid.Torus(10, 2, new Frame3D(new Point3D(4.5, 0.25, 6), new Direction3D(1, 0.5, 0.2), new Direction3D(-0.4599, 0.8833, 0.0914))).Value.Shape;
+        Shape made = BooleanOperations.Cut([bar], [ring], AsMade).Value.Shape;
+        Same(made, made.Simplify(new SimplifyOptions { CheckResult = false }).Value.Shape, "simplified");
+        Same(made, BooleanOperations.Cut([bar], [ring], AsMade with { Simplify = true }).Value.Shape, "simplified in the Boolean");
     }
 }

@@ -2,6 +2,7 @@
 
 using Kerf.Engine.Booleans.Tools;
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Healing.Upgrade;
 using Kerf.Engine.Measurement;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
@@ -14,7 +15,7 @@ namespace Kerf.Booleans;
 /// <summary>
 /// Whether a unification (OCCT's <c>ShapeUpgrade_UnifySameDomain</c>, a Boolean's <c>SimplifyResult</c> or <c>Simplify</c>) left
 /// the shape it was given as it was: only tidying, it may merge faces lying on one surface, never move a boundary (decision
-/// 2823). The faces it changed must cover the same area (decision 86904, <see cref="AreasAgree"/>); where they don't, or where it
+/// 2823). The faces it changed must cover the same area (decision 86904, <see cref="SameAreas"/>); where they don't, or where it
 /// changed a face on a sphere made with the spheres turned (decision 2820), or near-coincident with
 /// another of the shapes' spheres, the faces it
 /// changed are compared by the divergence theorem and, where they differ, the whole volumes (or, holding no solid, the areas
@@ -36,16 +37,17 @@ internal static partial class Unified
     /// solid, has the same area) to <paramref name="tolerance"/> over the area of the faces it changed; false where that couldn't
     /// be confirmed.
     /// </summary>
-    internal static bool Kept(Shape given, Shape unified, Func<double> tolerance)
+    internal static bool Kept(Shape given, Shape unified, Func<double> tolerance) => Kept(given, unified, tolerance, out _, out _);
+
+    // The faces taken that are to blame where it wasn't, and the faces made
+    private static bool Kept(Shape given, Shape unified, Func<double> tolerance, out List<Shape> blamed, out List<OnOneSurface> closed)
     {
+        blamed = [];
+        closed = [];
         if (given.IsDefault || unified.IsDefault || given.IsSame(unified))
         {
             return true;
         }
-        List<(Point3D Centre, double Radius)> asked = AskedSpheres(given, unified);
-        bool Asked(Shape face) => Tool.Surface(ShapeCasts.Face(face)) is SphericalSurface sphere
-            && asked.Exists(s => s.Centre.DistanceTo(sphere.Origin) <= Same * s.Radius && Math.Abs(s.Radius - sphere.Radius) <= Same * s.Radius);
-
         var inGiven = Faces(given);
         var inUnified = Faces(unified);
         // A face kept is one the unified shape uses as the given one did; one used the other way round counts as changed
@@ -58,25 +60,40 @@ internal static partial class Unified
             return true;
         }
 
+        List<(Point3D Centre, double Radius)> asked = AskedSpheres(given, unified);
+        bool Asked(Shape face) => Tool.Surface(ShapeCasts.Face(face)) is SphericalSurface sphere
+            && asked.Exists(s => s.Centre.DistanceTo(sphere.Origin) <= Same * s.Radius && Math.Abs(s.Radius - sphere.Radius) <= Same * s.Radius);
+        blamed = gone;
+
         try
         {
-            if ((asked.Count == 0 || !gone.Concat(made).Any(Asked)) && AreasAgree(gone, made, tolerance()))
+            Cover areas = SameAreas(gone, made, tolerance(), out List<OnOneSurface> all, out List<OnOneSurface> suspects);
+            closed = all;
+            bool isAsked = asked.Count > 0 && gone.Concat(made).Any(Asked);
+            if (areas == Cover.Same && !isAsked)
             {
                 return true;
             }
+            blamed = [.. suspects.SelectMany(static s => s.Gone)];
+            if (isAsked)
+            {
+                blamed.AddRange(gone.Where(Asked));
+            }
             Shape before = Compound(gone), after = Compound(made);
             double area = FacesArea(before);
+            bool SameArea(double one, double other) => Math.Abs(other - one) <= Rounding * Math.Max(one, other) + tolerance() * Math.Sqrt(one);
             if (!given.AllSolids().Any())
             {
-                double areaAfter = FacesArea(after);
-                return Math.Abs(areaAfter - area) <= Rounding * Math.Max(area, areaAfter) + tolerance() * Math.Sqrt(area);
+                return SameArea(area, FacesArea(after)) && suspects.TrueForAll(s => SameArea(FacesArea(Compound(s.Gone)), FacesArea(Compound(s.Made))));
             }
 
             // First the faces changed alone, by the divergence theorem, which a face kept adds to both sides alike: where those
             // agree, the boundary didn't move. Unify merges faces in every Kerf.Modeling Boolean, and the whole volumes cost a
-            // plate of 80 features half as much again as its unification (review 2 of the lane)
+            // plate of 80 features half as much again as its unification (review 2 of the lane). Not where a surface's area
+            // differs: a face lost or gained on a plane through the origin adds nothing here
             double changedBefore = Flux(before), changedAfter = Flux(after);
-            if (Math.Abs(changedAfter - changedBefore) <= tolerance() * area + Rounding * Math.Max(Math.Abs(changedBefore), Math.Abs(changedAfter)))
+            if (areas != Cover.Other && (areas == Cover.Same || SameArea(area, FacesArea(after)))
+                && Math.Abs(changedAfter - changedBefore) <= tolerance() * area + Rounding * Math.Max(Math.Abs(changedBefore), Math.Abs(changedAfter)))
             {
                 return true;
             }
@@ -91,6 +108,87 @@ internal static partial class Unified
         {
             return false;
         }
+    }
+
+    /// <summary>
+    /// The unification of <paramref name="given"/> by the unifier that <paramref name="make"/> sets up, and whether it kept the
+    /// shape as it was (<see cref="Kept(Shape, Shape, Func{double})"/>) and valid. Where the faces of some surfaces, merged, moved the
+    /// boundary or made an invalid face, those are left as they were and the rest is merged (decision 86907), which
+    /// <c>IsPartial</c> says. A shape that isn't valid itself is unified once: its unification may be the better one.
+    /// </summary>
+    internal static (UnifySameDomain Unifier, bool IsKept, bool IsPartial) Unify(Shape given, Func<UnifySameDomain> make, Func<double> tolerance)
+    {
+        UnifySameDomain first = make();
+        first.Build();
+        bool isKept = Kept(given, first.InternalShape(), tolerance, out List<Shape> blamed, out List<OnOneSurface> surfaces);
+        if (isKept)
+        {
+            blamed = Spoilt(surfaces);
+        }
+        if (blamed.Count == 0 || Validity.Problem(given, "The shape") is not null)
+        {
+            return (first, isKept, false);
+        }
+        var left = new List<Shape>();
+        for (int round = 0; round < 3 && blamed.Count > 0; round++)
+        {
+            left.AddRange(blamed);
+            UnifySameDomain next = make();
+            foreach (Shape face in left)
+            {
+                foreach (ShapeKind kind in (ReadOnlySpan<ShapeKind>)[ShapeKind.Edge, ShapeKind.Vertex])
+                {
+                    for (var parts = new Explorer(face, kind); parts.More(); parts.Next())
+                    {
+                        next.KeepShape(parts.Current());
+                    }
+                }
+            }
+            try
+            {
+                next.Build();
+            }
+            catch (Exception e) when (Refusal.IsFailure(e))
+            {
+                break;
+            }
+            bool isRight = Kept(given, next.InternalShape(), tolerance, out blamed, out surfaces);
+            if (isRight)
+            {
+                blamed = Spoilt(surfaces);
+                if (blamed.Count == 0)
+                {
+                    return (next, true, true);
+                }
+            }
+        }
+        return (first, false, false);
+    }
+
+    // The faces taken of a surface where a face made isn't valid. Asked only of the faces whose loops a unification mends in ways
+    // that can go wrong: those with a seam on a surface closed both ways, a point drawn out to an edge, edges inside, or an
+    // edge left with no curve on it
+    private static List<Shape> Spoilt(List<OnOneSurface> surfaces)
+    {
+        List<OnOneSurface> spoilt = surfaces.FindAll(static s => s.Made.Exists(static f => IsMended(f) && Validity.Problem(f, "The face") is not null));
+        // A face made on a new surface, a copy, came from those of a surface that has none now
+        return [.. surfaces.Where(s => spoilt.Contains(s) || s.Made.Count == 0 && spoilt.Exists(static t => t.Gone.Count == 0)).SelectMany(static s => s.Gone)];
+    }
+
+    private static bool IsMended(Shape shape)
+    {
+        Face face = ShapeCasts.Face(shape);
+        bool isClosed = Tool.Surface(face) is { } surface && surface.IsUClosed && surface.IsVClosed;
+        for (var edges = new Explorer(face, ShapeKind.Edge); edges.More(); edges.Next())
+        {
+            Edge edge = ShapeCasts.Edge(edges.Current());
+            if (edge.Orientation == Orientation.Internal || Tool.Degenerated(edge) || isClosed && Tool.IsClosed(edge, face)
+                || Tool.CurveOnSurface(edge, face, out _, out _) is null)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// <summary>Whether a solid of the shape whose shells are closed holds the point at infinity: a sign, which needs no volume.</summary>
