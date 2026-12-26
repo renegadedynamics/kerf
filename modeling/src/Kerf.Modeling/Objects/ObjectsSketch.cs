@@ -414,19 +414,30 @@ public class SlotCurve : BaseSketchObject
 
     private readonly IShape1D _curve;
 
+    private static Face BuildShape(IShape1D curve, double height)
+    {
+        var line = TopoUtil.AsWire(curve);
+        var outer = TopoUtil.AsWire(line.Offset2D(height / 2));
+        return FaceExtensions.MakeFromWires(outer, line.IsClosed ? Middle(line, height) : null, null);
+    }
+
+    // What a slot round a closed curve leaves open in the middle (decision 87604): the curve offset inwards, in several
+    // pieces where the slot meets itself across a waist, and none where it reaches all the way across
+    private static List<Wire> Middle(Wire line, double height)
+    {
+        try
+        {
+            return [TopoUtil.AsWire(line.Offset2D(-height / 2))];
+        }
+        catch (Exception e) when (OneD.PiecesOf(e) is not null)
+        {
+            return OneD.PiecesOf(e)!;
+        }
+    }
+
     /// <summary>The centre line, where it is: moved with the slot by its turn and every move, locate and mirror since
     /// (decision 3120).</summary>
     public IShape1D Curve => SinceBuiltCurve(_curve);
-internal static class Slots
-{
-    /// <summary>Refuses a slot of no width across (its <c>height</c>), before anything is built.</summary>
-    internal static void Width(double height)
-    {
-        if (!(height > 0) || !double.IsFinite(height))
-            throw new LayerArgumentOutOfRangeException(nameof(height), height, $"A slot needs a width: its height, the size across it, must be above 0 and finite; it was {Formatting.Number(height)}.");
-    }
-}
-
 
     /// <summary>The width across the slot.</summary>
     public double Height { get; }
@@ -449,27 +460,6 @@ public class SlotCenterPoint : BaseSketchObject
     /// <exception cref="ModelingException">
     /// <see cref="ModelingDiagnostics.NoSolution"/>: the centre and point coincide; or the slot couldn't be made
     /// (<see cref="Make"/> gives the same as a result).
-    private static Face BuildShape(IShape1D curve, double height)
-    {
-        var line = TopoUtil.AsWire(curve);
-        var outer = TopoUtil.AsWire(line.Offset2D(height / 2));
-        return FaceExtensions.MakeFromWires(outer, line.IsClosed ? Middle(line, height) : null, null);
-    }
-
-    // What a slot round a closed curve leaves open in the middle (decision 87604): the curve offset inwards, in several
-    // pieces where the slot meets itself across a waist, and none where it reaches all the way across
-    private static List<Wire> Middle(Wire line, double height)
-    {
-        try
-        {
-            return [TopoUtil.AsWire(line.Offset2D(-height / 2))];
-        }
-        catch (Exception e) when (OneD.PiecesOf(e) is not null)
-        {
-            return OneD.PiecesOf(e)!;
-        }
-    }
-
     /// </exception>
     public SlotCenterPoint(Point3D center, Point3D point, double height, Angle rotation = default)
         : base(() => Failures.Building(() => "slot", () => BuildShape(center, point, height)), rotation, null)
@@ -606,8 +596,16 @@ public class Superellipse : BaseSketchObject
                                             Alignment? align = null) =>
         Failures.Try(() => new Superellipse(width, height, exponent, pointCount, rotation, align));
 
-    /// <summary>A superellipse; above order 2 each quadrant is a spline through <paramref name="pointCount"/> points.</summary>
-    /// <exception cref="ArgumentException">The order isn't positive.</exception>
+    /// <summary>
+    /// A superellipse: a rhombus of order 1, an ellipse of order 2, nearer a rectangle the higher the order. Of any other
+    /// order each quadrant is a spline through <paramref name="pointCount"/> points of it, or through as many more as keep
+    /// it near.
+    /// </summary>
+    /// <remarks>
+    /// The spline through the points asked for is kept while it strays no more than 1% of its half sides; past that (order 5
+    /// or so, with the usual 16 points) points are added where it strays, until it is within 0.001%.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The order isn't positive and finite, or there are fewer than 2 points.</exception>
     public Superellipse(double width, double height, double exponent = 4, int pointCount = 16, Angle rotation = default, Alignment? align = null)
         : base(() => BuildShape(width, height, exponent, pointCount), rotation, align ?? Centered)
     {
@@ -616,13 +614,17 @@ public class Superellipse : BaseSketchObject
 
     private static Face BuildShape(double width, double height, double order, int pointCount)
     {
-        if (order <= 0)
-            throw new LayerArgumentException("Order must be greater than zero.");
+        if (!(order > 0) || !double.IsFinite(order))
+            throw new LayerArgumentException($"A superellipse's exponent (its order) must be above 0 and finite; it was {Formatting.Number(order)}.");
+        if (pointCount < 2)
+            throw new LayerArgumentOutOfRangeException(nameof(pointCount), pointCount, $"A superellipse's quadrant needs at least 2 points, its ends; it was given {pointCount}.");
         return Failures.Building(() => "superellipse", () => Build(width, height, order, pointCount));
     }
 
     private static Face Build(double width, double height, double order, int pointCount)
     {
+        Checks.Size(width, "A superellipse's width");
+        Checks.Size(height, "A superellipse's height");
         Edge topRight;
         if (order == 1)
             topRight = ShapeBuilders.LineEdge(new Point3D(width / 2, 0, 0), new Point3D(0, height / 2, 0));
@@ -640,10 +642,85 @@ public class Superellipse : BaseSketchObject
                 points.Add(new Point3D(x, y, 0));
             }
             points.Add(new Point3D(0.0, height / 2, 0));
-            topRight = ShapeBuilders.SplineEdge(points);
+            var spline = ShapeBuilders.SplineCurve(points);
+            topRight = Strays(spline, width / 2, height / 2, order, Kept, out _) <= Kept
+                ? EdgeExtensions.FromCurve(spline)
+                : Refined(width / 2, height / 2, order, pointCount);
         }
         var topLeft = topRight.Mirrored(Frame3D.YZ).Reversed();
         return FaceExtensions.MakeFromWires(WireExtensions.MakeWireOrEmpty([topRight, topLeft, topLeft.Mirrored(Frame3D.XZ).Reversed(), topRight.Mirrored(Frame3D.XZ).Reversed()]), null, null);
+    }
+
+    // How far a quadrant's spline may stray, as a part of the half sides: as asked for, and with points added
+    private const double Kept = 1e-2, Wanted = 1e-5;
+
+    // The quadrant through more points than asked for (decision 87606). They were spread by the ellipse's angle, which leaves
+    // a high order few at its corner: at order 100 the spline cut it off, 7.4 out on 20 x 10. They go in where it strays,
+    // halving the angle from the middle between two, and its ends lie along the sides, as the curve's do. It is made of half
+    // sides 1 and stretched, which a B-spline's poles take exactly: fitted 100 x 1 it ran back along its long side
+    private static Edge Refined(double a, double b, double order, int pointCount)
+    {
+        pointCount = Math.Max(pointCount, 3);
+        var angles = Enumerable.Range(0, pointCount).Select(i => i * Math.PI / 2 / (pointCount - 1)).ToList();
+        Point3D At(double angle)
+        {
+            var k = On(Math.Cos(angle), Math.Sin(angle), order);
+            return new Point3D(angle >= Math.PI / 2 ? 0 : k * Math.Cos(angle), angle <= 0 ? 0 : k * Math.Sin(angle), 0);
+        }
+        // Below order 1 the sides are hollow, and meet the axes along them
+        Vector3D?[] ends = order > 1 ? [new Vector3D(0, 1, 0), new Vector3D(-1, 0, 0)] : [new Vector3D(-1, 0, 0), new Vector3D(0, 1, 0)];
+        while (true)
+        {
+            var points = angles.ConvertAll(At);
+            var spline = ShapeBuilders.SplineCurve(points, ends);
+            var strays = Strays(spline, 1, 1, order, Wanted, out var astray);
+            // Each knot is one of the points
+            var split = astray.Where(i => i < points.Count - 1 && points[i].DistanceTo(points[i + 1]) > 5e-6).ToHashSet();
+            if (split.Count == 0 || angles.Count > 5000)
+                return strays <= Kept
+                    ? EdgeExtensions.FromCurve(new BSplineCurve3D([.. spline.ControlPoints.Select(p => new Point3D(a * p.X, b * p.Y, 0))],
+                                                                  [.. spline.Knots], [.. spline.Multiplicities], spline.Degree))
+                    : throw Failures.Expected(ModelingDiagnostics.SplineFailed,
+                        $"A superellipse of order {Formatting.Number(order)}, {Formatting.Number(2 * a)} by {Formatting.Number(2 * b)}, can't be followed by a spline: the nearest strays by {Formatting.Number(strays * 100)}% of its half sides. Give an order nearer 2, or a RectangleRounded.");
+            var more = new List<double>(angles.Count + split.Count);
+            for (int i = 0; i < angles.Count; i++)
+            {
+                more.Add(angles[i]);
+                if (split.Contains(i))
+                    more.Add((angles[i] + angles[i + 1]) / 2);
+            }
+            angles = more;
+        }
+    }
+
+    // How far (x, y), of the curve of half sides 1, is to be stretched from the middle to lie on it: (xⁿ + yⁿ) to the -1/n,
+    // the larger taken out so that a high power doesn't come to nothing
+    private static double On(double x, double y, double order)
+    {
+        var (large, less) = (Math.Max(Math.Abs(x), Math.Abs(y)), Math.Min(Math.Abs(x), Math.Abs(y)));
+        return 1 / (large * Math.Pow(1 + Math.Pow(less / large, order), 1 / order));
+    }
+
+    // The furthest a quadrant's spline lies from the curve, and the spans between its knots in which that is past the limit:
+    // measured with the half sides 1, from the middle, as is how far it runs back, for x only falls along it and y only rises
+    private static double Strays(BSplineCurve3D spline, double a, double b, double order, double limit, out HashSet<int> astray)
+    {
+        astray = [];
+        double most = 0, lastX = 1, lastY = 0;
+        const int steps = 8;
+        var knots = spline.Knots;
+        for (int k = 0; k < knots.Count - 1; k++)
+            for (int i = 1; i <= steps; i++)
+            {
+                var p = spline.Evaluate(knots[k] + (knots[k + 1] - knots[k]) * i / steps);
+                var (x, y) = (p.X / a, p.Y / b);
+                var off = Math.Max(Math.Abs(1 - On(x, y, order)) * Math.Sqrt(x * x + y * y), Math.Max(x - lastX, lastY - y));
+                (lastX, lastY) = (Math.Min(lastX, x), Math.Max(lastY, y));
+                most = Math.Max(most, off);
+                if (off > limit)
+                    astray.Add(k);
+            }
+        return most;
     }
 
     /// <summary>The width.</summary>
