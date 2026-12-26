@@ -28,7 +28,8 @@
 - **A fill refused for its accuracy says what would do** (issue 165, decision 84305): the message ends with the
   `Tolerance`, `AngularTolerance` and `CurvatureTolerance` that its finest grids would have met.
 - **A plate refused for being off its boundary names a tolerance to try** (issue 136, first item), such as for a point
-  raised in the middle of a square, where that is under a hundredth of the loop's size. It is often enough, not always.
+  raised in the middle of a square, where that is under a hundredth of the loop's size. It may not be enough: on random
+  loops raised at a point it worked for 20 of 20 with four sides and 1 of 5 with five.
 - **Nothing changes yet for patches of arcs.** The exact Coons patch of sides that are arcs is written and tested behind an
   internal switch that is off (decision 84301). It ends the jump in area as a wide arc passes 150° or 300° (issue 137),
   but moves the inside of ordinary patches with arcs, so turning it on is the owner's to decide. Loops all of splines,
