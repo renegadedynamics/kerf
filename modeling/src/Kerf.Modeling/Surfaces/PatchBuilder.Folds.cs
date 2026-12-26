@@ -85,18 +85,18 @@ internal static partial class PatchBuilder
         if (!Surfaces.Folds(face).TryGetValue(out var proof) || proof.Outcome == SurfaceFoldOutcome.Proved)
             return null;
         if (proof.Outcome == SurfaceFoldOutcome.Folds && proof.At is { } fold && Holds(face, fold))
-            return Refused("folds over", fold);
+            return Refused("folds over itself", fold);
         if (CrossingIn(face, tolerance) is not var (at, apart))
             return null;
         if (apart == 0)
-            return Refused("passes through", at);
+            return Refused("passes through itself, or comes within a micron of it,", at);
         near = Diagnostic.Warning(ModelingDiagnostics.PatchFolds, string.Create(CultureInfo.InvariantCulture,
                 $"The patch comes within {apart:G2} mm of itself near {Formatting.Point(at)}, less than its tolerance of {tolerance:G3} mm. It doesn't pass through itself as made: its surface does so only past its boundary. Ask a finer Tolerance to hold it apart."))
             .WithValue("distance", apart).WithValue("x", at.X).WithValue("y", at.Y).WithValue("z", at.Z);
         return null;
 
         static Diagnostic Refused(string how, Point3D at) => Diagnostic.Error(ModelingDiagnostics.PatchFolds, string.Create(CultureInfo.InvariantCulture,
-                $"The patch's variational surface {how} itself at {Formatting.Point(at)}. Patch the loop in parts."))
+                $"The patch's variational surface {how} at {Formatting.Point(at)}. Patch the loop in parts."))
             .WithValue("x", at.X).WithValue("y", at.Y).WithValue("z", at.Z);
     }
 
