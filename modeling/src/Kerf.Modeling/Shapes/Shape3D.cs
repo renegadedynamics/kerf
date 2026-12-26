@@ -279,7 +279,7 @@ public static partial class Shape3DExtensions
                 // As Fillet's: the selection's failure, where the kernel refused the argument
                 if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edgeItems, "edge", "to fillet") is { } foreign)
                     return Result<double>.Failure(foreign.Diagnostics);
-                return Shape3DExtensions.Largest(self.AsShape().FilletRadiusBound(edgeItems).ValueOrFailure(), r => Shape3DExtensions.Fits(self.AsShape().Fillet(edgeItems, r, ModelFilletOptions.Default.KernelFor(self.AsShape(), r, state: false))),
+                return Shape3DExtensions.Largest(self.AsShape().FilletRadiusBound(edgeItems).ValueOrFailure(), r => Shape3DExtensions.Fits(self.AsShape().Fillet(edgeItems, r, Shape3DExtensions.FilletOptionsFor(self.AsShape(), r, tolerance: null, state: false))),
                                                  2 * self.BoxWithWarnings().Diagonal, tolerance, maxIterations, ModelingDiagnostics.FilletFailed, "fillet radius");
             });
 
@@ -713,6 +713,15 @@ public static partial class Shape3DExtensions
         {
             Tolerance = ToleranceSizes.Applied(null, ModelingTolerances.Current.Chamfer, "chamfer", feature, part, extent, state, judged: !state).Value,
         };
+    }
+
+    // The kernel's options for a fillet of a radius: the tolerance given, or the rule's for this radius on this shape (decision 3704),
+    // a default stated, but not by a search's tries (state false), which build with the same (decision 86108)
+    internal static Kerf.Fillets.FilletOptions FilletOptionsFor(Shape shape, double radius, double? tolerance, bool state)
+    {
+        var (part, extent) = ToleranceSizes.Of(shape);
+        var applied = ToleranceSizes.Applied(tolerance, ModelingTolerances.Current.Fillet, "fillet", Math.Abs(radius), part, extent, state, judged: !state);
+        return new Kerf.Fillets.FilletOptions { Tolerances = new Kerf.Fillets.FilletTolerances { Approximation3D = applied.Value } };
     }
 
     // Whether a fillet or chamfer of a size fits, for the largest one's search: built, and not by cutting through a wall beside its

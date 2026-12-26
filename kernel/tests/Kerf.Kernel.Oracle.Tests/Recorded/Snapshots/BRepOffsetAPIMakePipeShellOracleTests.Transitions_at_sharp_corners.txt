@@ -18,3 +18,12 @@ item	corner case 17 3 segments ellipse RoundCorner
 	corner case 17 3 segments ellipse RoundCorner LastShape: port 37 lines, SHA-256 523947FD55D0FEFE
 	corner case 17 3 segments ellipse RoundCorner Generated: port 0.1: 0.2:2 0.3:7 0.4:0,35,39 0.5:15 0.6:28,22,24,42 0.7:29 0.8:34 2.1: 2.2:35,39,42,2,15,29 2.3:4,37,17,31; native 0.1: 0.2:2 0.3:7 0.4:0,39,43 0.5:15 0.6:0,46,50 0.7:31 0.8:38 2.1: 2.2:39,43,46,50,2,15,31 2.3:4,41,17,33
 	tape: replays as recorded, to step 2335
+item	corner case 28 2 segments ellipse RightCorner
+	corner case 28 2 segments ellipse RightCorner status: port PipeDone/True/True
+	corner case 28 2 segments ellipse RightCorner ErrorOnSurface: port 0
+	corner case 28 2 segments ellipse RightCorner MakeSolid: port False
+	corner case 28 2 segments ellipse RightCorner result: port 165 lines, SHA-256 85570C0B66A5024E; native 133 lines, SHA-256 4A0DC271DFAFD944
+	corner case 28 2 segments ellipse RightCorner FirstShape: port 37 lines, SHA-256 CA4AB22816851B06
+	corner case 28 2 segments ellipse RightCorner LastShape: port 37 lines, SHA-256 1C812D3364864AD2
+	corner case 28 2 segments ellipse RightCorner Generated: port 0.1: 0.2:2 0.3:7 0.4:8,10,12 0.5:13 0.6:17 2.1: 2.2:2,13 2.3:4,15; native 0.1: 0.2:2 0.3:7 0.4:14 0.5:9 0.6:15 2.1: 2.2:2,9 2.3:4,11
+	tape: replays as recorded, to step 3856
