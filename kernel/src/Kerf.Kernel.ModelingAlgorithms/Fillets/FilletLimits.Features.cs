@@ -220,6 +220,12 @@ internal static partial class FilletLimits
         using InexactFits.Scope fits = InexactFits.WatchIsolated();
         try
         {
+            // What keeps two rounds whole that overlap is no result (decision 87102)
+            if (done.IsSuccess && KeptTwice(shape, done.Value.Shape) is { } crossed)
+            {
+                done = Result<ShapeWithHistory<Shape>>.Failure(Twice(blend, crossed));
+            }
+
             // One way out: whatever part is given, as it came or built here, is looked over last. A part built here of the part without some
             // features had lost another, across a seam, that nothing looked for again (review 2)
             Result<ShapeWithHistory<Shape>>? held = shape.AllFaces().Any(static f => InnerWires(f).Any()) ? HeldToFeatures(shape, done, blend, cut) : null;
@@ -247,7 +253,14 @@ internal static partial class FilletLimits
         {
             return null;
         }
-        if (done.IsSuccess && Rolled(shape, done.Value.Shape, features, neighbours, blend))
+
+        // Beside a round that goes with this one whichever is made first, as two bosses' feet, the answer is the union of the two, always: the
+        // ball can roll on up the other round instead, for a while, and what it makes is less off the union than the checks here allow where
+        // they only just overlap, so there it has to be the union to the tolerance (decision 87103)
+        int way = Ways(neighbours, blend);
+        bool rounds = blend.What == "fillet" && way != 0 && features.Any(f => f.Leaning.Count > 0 && f.Volume > 0 == way > 0);
+        bool stands = done.IsSuccess && !(rounds && Roughly([shape], done.Value.Shape, blend.Largest));
+        if (stands && Rolled(shape, done.Value.Shape, features, neighbours, blend, rounds ? 10 * Tolerance : null))
         {
             return null;
         }
@@ -296,29 +309,31 @@ internal static partial class FilletLimits
         }
         if (blended is null)
         {
-            // No blend of the part without them: a failure is the blend's own; a result stands while it still has the features
+            // No blend of the part without them: a failure is the blend's own; a result stands while it still has the features, but for a ball gone
+            // on up another round, as the union can't be made (decision 87103)
+            if (rounds && done.IsSuccess && !AllButUnion())
+            {
+                return Result<ShapeWithHistory<Shape>>.Failure(Reaches(shape, features, blend, overlaps: true));
+            }
             return done.IsFailure || Kept(features, done.Value.Shape) || (cut && LeftOrTaken(features, done.Value.Shape)) ? (Result<ShapeWithHistory<Shape>>?)null : Result<ShapeWithHistory<Shape>>.Failure(Reaches(shape, features, blend));
         }
 
-        int way = Ways(neighbours, blend);
         var onBlend = new Made(blended.Shape);
         MarkMixed(plain, onBlend, way, features);
+        if (rounds && features.Any(static f => f.Mixed) && Unbored(shape, features, neighbours, way, volume, blend) is { } filled)
+        {
+            return filled;
+        }
 
-        if (done.IsSuccess && features.All(f => !f.Mixed && ((way != 0 && f.Stands == way > 0) || Clear(blended.Shape, f, way == 0)))
-            && MadeOf(shape, done.Value.Shape, blended.Shape, onBlend, plain, features, blend.Largest))
+        if (stands && features.All(f => !f.Mixed && ((way != 0 && f.Stands == way > 0) || Clear(blended.Shape, f, way == 0)))
+            && MadeOf(shape, done.Value.Shape, blended.Shape, onBlend, plain, features, rounds ? 0 : blend.Largest))
         {
             return null;
         }
-        (Shape Shape, History History)? right = Joined(blended.Shape, history, features, way, shape, out List<Feature> blocked, out Shape? partly, out List<Diagnostic> kept, out bool twice);
-        if (twice)
-        {
-            // Nothing to hold the algorithm's own to but the ball: rolled on up the other round, or at rest beside it, it's right as it is
-            return done.IsSuccess && Meets(shape, done.Value.Shape, blend) && BallClears(shape, done.Value.Shape, way, blend) ? (Result<ShapeWithHistory<Shape>>?)null
-                : Result<ShapeWithHistory<Shape>>.Failure([Reaches(shape, features, blend, overlaps: true), .. done.IsFailure ? done.Diagnostics : []]);
-        }
+        (Shape Shape, History History)? right = Joined(blended.Shape, history, features, way, shape, rounds ? blend.Largest : 0, out List<Feature> blocked, out Shape? partly, out List<Diagnostic> kept);
         if (right is { } answer)
         {
-            if (done.IsSuccess && Agrees(answer.Shape, done.Value.Shape, plain, features))
+            if (done.IsSuccess && !rounds && Agrees(answer.Shape, done.Value.Shape, plain, features))
             {
                 return null;
             }
@@ -355,7 +370,12 @@ internal static partial class FilletLimits
                 return null;
             }
         }
-        Diagnostic reaches = Reaches(shape, blocked.Count > 0 ? blocked : features, blend);
+        // The ball only so far up the other round that no one could tell it from the union, which can't be made
+        if (rounds && AllButUnion())
+        {
+            return null;
+        }
+        Diagnostic reaches = Reaches(shape, blocked.Count > 0 ? blocked : features, blend, overlaps: rounds && blocked.Count == 0);
 
         // One the size only just touches, or not even that, isn't in its way: the algorithm's own failure says more
         if (done.IsFailure && blend.Size is { } asked && reaches.TryGetValue(DiagnosticValue.Limit, out double clear) && clear >= asked * (1 - 1e-9))
@@ -363,6 +383,8 @@ internal static partial class FilletLimits
             return null;
         }
         return Result<ShapeWithHistory<Shape>>.Failure([reaches, .. done.IsFailure ? done.Diagnostics : []]);
+
+        bool AllButUnion() => stands && Rolled(shape, done.Value.Shape, features, neighbours, blend, Math.Min(1e-5, 1e-4 * blend.Largest));
     }
 
     // Whether the features are on the result's boundary, or for a hollow outside the result, taken away
@@ -552,11 +574,10 @@ internal static partial class FilletLimits
 
     // The part's blend with the features put back: null where one stands or is sunk where no answer is known (blocked), with the blend
     // and the features that go with it whatever their place (partly)
-    private static (Shape Shape, History History)? Joined(Shape blended, History history, List<Feature> features, int way, Shape part, out List<Feature> blocked, out Shape? partly,
-                                                             out List<Diagnostic> kept, out bool twice)
+    private static (Shape Shape, History History)? Joined(Shape blended, History history, List<Feature> features, int way, Shape part, double round, out List<Feature> blocked, out Shape? partly,
+                                                             out List<Diagnostic> kept)
     {
         kept = [];
-        twice = false;
         // Pockets go with convex edges and bosses with concave ones, whatever the order
         Feature[] commuting = [.. features.Where(f => !f.Mixed && way != 0 && f.Stands == way > 0)];
         Feature[] others = [.. features.Where(f => !commuting.Contains(f))];
@@ -588,9 +609,9 @@ internal static partial class FilletLimits
                 return null;
             }
             // Two rounds that overlap, each kept whole: valid, and wrong (decision 87102)
-            if (KeptInside(result, made.Shape, now, part))
+            // Or joined along an edge that is only roughly where they cross: a chord of it, 0.014 off, on a hole beside a square one
+            if (KeptTwice(part, made.Shape) is not null || (round > 0 && Roughly([result, .. solids], made.Shape, round)))
             {
-                twice = true;
                 return null;
             }
             kept.AddRange(joined.Diagnostics.Where(static d => d.Severity == Severity.Warning));
@@ -707,7 +728,7 @@ internal static partial class FilletLimits
     // and each feature's own points are on the result where they are inside the blend (a hollow's) or outside it (what
     // stands), and nowhere else. A ball that came to rest on a hollow's rim made a face that does not. The patches a
     // blend fits come out up to 2e-4 of its size apart from one part to the next, so a face may be off by as much as keeps the volume over
-    // all such faces within what Agrees allows
+    // all such faces within what Agrees allows; not at all where the largest radius is given as nought
     private static bool MadeOf(Shape shape, Shape made, Shape blended, Made plain, Shape without, List<Feature> features, double largest)
     {
         var there = new Made(made);
@@ -749,7 +770,7 @@ internal static partial class FilletLimits
             off.AddRange(spots.Where(s => !OnFresh(s) && plain.State(s) != Containment.On));
             area += off.Count > found ? Integral.Area(face) : 0;
         }
-        return off.Count == 0 || Math.Min(Slack(features, Apart(blended, without)) / area, FitOff * largest) is var near && off.All(s => plain.Beside(s, near));
+        return off.Count == 0 || (largest > 0 && Math.Min(Slack(features, Apart(blended, without)) / area, FitOff * largest) is var near && off.All(s => plain.Beside(s, near)));
     }
 
     // Whether the features are still on the result's boundary
@@ -1142,14 +1163,14 @@ internal static partial class FilletLimits
         Point3D at = Tool.Pnt(nearest.Feet[0].Foot.AllVertices()[0]);
         string what = nearest.Stands ? "standing on" : "sunk in";
         string said = $"{start}: the one {what} it at {At(at)} " + (overlaps
-            ? $"overlaps the {blend.What}, and the two couldn't be joined where they cross" : "would be left with part or all of its foot gone");
+            ? $"and the {blend.What} {Overlapping}" : "would be left with part or all of its foot gone");
         bool known = limit is { } l && double.IsFinite(l) && l > Tolerance;
         // Above it a round can still build, its ball resting against the foot of what stands there (decisions 3186 and 86105)
         said += !known ? $". A smaller {size} may keep clear of it."
+            : overlaps ? $". A {size} under {limit:G6} keeps clear of it."
             : blend.What == "fillet" && nearest.Stands ? $". A {size} under {limit:G6} keeps clear of it; one above that may still build where the round can rest against its foot."
             : $". A {size} under {limit:G6} keeps clear of it.";
-        // The other way about, the smaller ball rolls on up the larger round, and nothing has to be joined (decision 87103)
-        said += overlaps && blend.What == "fillet" ? " If it has a smaller round at its foot, make the larger round first: that often builds." : "";
+        said += overlaps ? " " + Joins : "";
         Diagnostic failure = Diagnostic.Error(FilletDiagnostics.ReachesFeature, said)
             .WithShapes([.. blend.Edges.Select(static e => (Shape)e), .. features.SelectMany(static f => f.Faces)]);
         return known ? failure.WithValue(DiagnosticValue.Limit, limit!.Value) : failure;
