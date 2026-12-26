@@ -18,7 +18,7 @@ public class TagMarkTests
     private static Edge At(ModelShape curve, double x, double y) => curve.Edges().Single(e => e.Center().DistanceTo(P(x, y)) < 1e-9);
 
     [Fact]
-    public void A_mark_is_the_point_at_its_fraction_and_names_its_edge()
+    public void A_mark_is_the_point_at_its_fraction_and_tags_its_edge()
     {
         var frame = Frame();
         var bottom = At(frame, 20, 0);

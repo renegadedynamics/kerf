@@ -679,6 +679,7 @@ internal abstract partial class FilletBuilderBase
                     ShapeFixFixer.SameParameter(f, false, sameParTol);
                 }
             }
+            RefusePatchesOffTheBall(); // Kerf (decision 86505)
         }
     }
 

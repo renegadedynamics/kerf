@@ -55,6 +55,13 @@ fillet2d grids and the fillet cases elsewhere were rerun after the fixes. The wh
 | chamfer/dist_dist_sequence/B7, chamfer/equal_dist_sequence B5 and B7 | Native's result is invalid at step 2 too. The port refuses, where OCCT's TODO expects the invalid shape (decision 1735); the cause is ChFi3d's one-stripe corner (decision 2143). dist_angle_sequence/B6 is built since (IMPROVEMENT) |
 | chamfer/equal_dist_sequence/B4 | Native's result is invalid at step 3 (OCCT's TODO; on MacOS it fails). The port refuses since decision 2143, for the same corner |
 
+### Refused since: a wrong corner that OCCT's script doesn't see
+
+| Case | What was wrong |
+|---|---|
+| blend/simple/W4 | The patch at the corner of its two rounds is folded: its area is negative and it can't be meshed. The script checks only the whole area. Refused since decision 86505 |
+| blend/tolblend_simple/F4 | The patch at the corner of its two rounds stands up to 0.033 outside the body they are cut from. Refused since decision 86505 |
+
 ### Draw-lite's limits
 
 | Cases | What's missing |

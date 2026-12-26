@@ -294,7 +294,7 @@ public abstract partial class ModelShape
             Assured.Unclassed();
         using var log = HistoryLog.Open();
         log.Bring(this);
-        log.Bring(given);
+        log.BringTools(given);
         var result = operation();
         var record = log.Find(result);
         if (this is T same && record is null && !result.IsDefault && result.IsSameAndOriented(Shape))
@@ -310,7 +310,7 @@ public abstract partial class ModelShape
         else
             Assured.Boolean();
         if (TopoUtil.IsNothing(result))
-            return CopyAttributesTo(zero());
+            return (T)CopyAttributesTo(zero()).NothingLeftBy(name);
         var held = holdResult || result.IsCompound() ? result : TopoUtil.MakeCompound([result]);
         return (T)CopyAttributesTo(make(held)).MadeBy(record, rule, name);
     }

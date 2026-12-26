@@ -169,6 +169,8 @@ internal sealed class HistoryLog : IDisposable
     private readonly HistoryLog? _outer;
     private readonly Dictionary<Shape, ModelHistory> _records = new(ShapeComparer.Same);
     private List<ModelShape>? _inputs;
+    // Those of the inputs that work on the rest: what a cut takes away, what is joined on
+    private HashSet<ModelShape>? _tools;
 
     private HistoryLog()
     {
@@ -194,7 +196,7 @@ internal sealed class HistoryLog : IDisposable
 
     /// <summary>
     /// Notes an object the operation was given, so that the lineage of what it makes reads who made each of its sub-shapes
-    /// (<see cref="ModelShape.MadeBy(ModelHistory?, CreditRule, string, IEnumerable{Shape}?)"/>). A shape given as a kernel shape brings none:
+    /// (<see cref="ModelShape.MadeBy(ModelHistory?, CreditRule, string, IEnumerable{Shape}?, TagTrust, ModelHistory?, Transform3D?)"/>). A shape given as a kernel shape brings none:
     /// what came from it is unknown from this operation on.
     /// </summary>
     internal void Bring(IShape? input)
@@ -214,6 +216,23 @@ internal sealed class HistoryLog : IDisposable
         foreach (var input in inputs)
             Bring(input);
     }
+
+    /// <summary>
+    /// Notes the objects an operation works with on the one brought first (what is cut away, joined on or intersected with):
+    /// inputs like the others, but a tag lost with one is no loss to warn of (the owner's ruling, 24 December 2026).
+    /// </summary>
+    internal void BringTools(IEnumerable<ModelShape> tools)
+    {
+        foreach (var tool in tools)
+        {
+            Bring(tool);
+            if (!_inputs!.Take(_inputs!.Count - 1).Contains(tool, ReferenceEqualityComparer.Instance))
+                (_tools ??= new(ReferenceEqualityComparer.Instance)).Add(tool);
+        }
+    }
+
+    /// <summary>Whether an input was brought as a tool (<see cref="BringTools"/>).</summary>
+    internal bool IsTool(ModelShape input) => _tools is not null && _tools.Contains(input);
 
     /// <summary>The objects the operation was given, as noted.</summary>
     internal IReadOnlyList<ModelShape> Inputs => _inputs ?? [];

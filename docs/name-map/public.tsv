@@ -1077,6 +1077,7 @@ Kerf.Fillets.FilletDiagnostics.OffDistance			diagnostic	code fillet.off-distance
 Kerf.Fillets.FilletDiagnostics.OffRound			diagnostic	code fillet.off-round; new in 0.12.0 (decision 3180)
 Kerf.Fillets.FilletDiagnostics.PastFaceEnd			diagnostic	code fillet.past-face-end; new in 0.12.0 (lane FF round 2, decision 3187)
 Kerf.Fillets.FilletDiagnostics.RadiusChangesAtACorner			diagnostic	R1: new property for the inline code fillet.radius-changes-at-a-corner
+Kerf.Fillets.FilletDiagnostics.ReachesFeature			diagnostic	code fillet.reaches-feature; new in 0.14.0 (decision 86101)
 Kerf.Fillets.FilletDiagnostics.SelfIntersecting			diagnostic	code fillet.self-intersecting; was Kerf.Fillets.FilletOperations.SelfIntersecting
 Kerf.Fillets.FilletDiagnostics.SizeNotComputed			diagnostic	code fillet.size-not-computed; to fill
 Kerf.Fillets.FilletDiagnostics.TangencyError	ChFi2d_TangencyError		diagnostic	code fillet.tangency-error; R1: new property for the 2D status's code, built from its name before
@@ -3116,6 +3117,7 @@ Kerf.Healing.HealingOperations.Fix			member
 Kerf.Healing.HealingOperations.FixFace			member	
 Kerf.Healing.HealingOperations.FixWireframe			member	
 Kerf.Healing.HealingOperations.MakeSolid			member	
+Kerf.Healing.HealingOperations.MarkSmoothEdges	BRepLib::EncodeRegularity		member	new in 0.14.0 (decision 86406); a functional overlay, not the in-place static
 Kerf.Healing.HealingOperations.MisorientedEdges			member	
 Kerf.Healing.HealingOperations.OpenBoundaries			member	was Kerf.Healing.HealingOperations.FreeBoundaries
 Kerf.Healing.HealingOperations.RaiseTolerances	BRep_Builder::UpdateEdge		member	new in 0.13.0 (decision 3712); raises, never lowers; a functional overlay, not the in-place builder
@@ -4567,8 +4569,8 @@ Kerf.Modeling.ModelingDiagnostics.SweepTurnsOver			diagnostic	code modeling.swee
 Kerf.Modeling.ModelingDiagnostics.SweepUpAlongPath			diagnostic	code modeling.sweep-up-along-path; new in 0.12.0 (decisions 3381 to 3394)
 Kerf.Modeling.ModelingDiagnostics.TagAmbiguous			diagnostic	code modeling.tag-ambiguous; new in 0.12.0 (decision 3400)
 Kerf.Modeling.ModelingDiagnostics.TagLost			diagnostic	code modeling.tag-lost; new in 0.12.0 (decision 3404)
-Kerf.Modeling.ModelingDiagnostics.TagNotCarried			diagnostic	code modeling.tag-not-carried; new in 0.12.0 (decision 3402)
 Kerf.Modeling.ModelingDiagnostics.TagNotFound			diagnostic	code modeling.tag-not-found; new in 0.12.0 (decision 3400)
+Kerf.Modeling.ModelingDiagnostics.TagUnknown			diagnostic	code modeling.tag-unknown; was TagNotCarried (decision 77002)
 Kerf.Modeling.ModelingDiagnostics.TaperApproximate		taper_approximate	diagnostic	code modeling.taper-approximate; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.TaperChangesShape		taper_changes_shape	diagnostic	code modeling.taper-changes-shape; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.TaperCornerGap		taper_corner_unmet	diagnostic	code modeling.taper-corner-gap; b123d derived (verify); was Kerf.Modeling.ModelingDiagnostics.TaperCornerUnmet

@@ -731,8 +731,15 @@ internal static partial class ControlledLoft
         // the rows', their pieces where other sections split them; the caps by the end sections (a face given, modified)
         var modified = new Dictionary<Shape, List<Shape>>(ShapeComparer.Same);
         var generated = new Dictionary<Shape, List<Shape>>(ShapeComparer.Same);
+        // Its edges where the faces run on smoothly are marked so, as an extrusion's, Sweeps.Loft's and a STEP file's are
+        // (decision 86406): a draft or a fillet goes on over such an edge, and a drawing shows it as smooth
+        var marked = Failures.Get(result.MarkSmoothEdges(), () => "marking a loft's smooth edges");
+        result = marked.Shape;
         void Add(Dictionary<Shape, List<Shape>> map, Shape from, Shape to)
         {
+            // The parts were built before the marks: each in the result is its marked copy
+            if (marked.History.Modified(to) is [var its])
+                to = its;
             if (!map.TryGetValue(from, out var list))
                 map[from] = list = [];
             if (!list.Any(x => x.IsSame(to)))
