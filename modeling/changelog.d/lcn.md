@@ -8,8 +8,8 @@
 - **Known differences, not new** (decision 86402): a loft to a point is still made of B-spline faces, and moving its faces
   is refused; so is moving some faces of a smooth loft of polygons or rounded rectangles, where a `Straight` loft of the
   same sections works.
-- **Fixed: a post of cones that meet at a slight angle, under 5.7°, is hollowed and offset exactly**, by `Revolve` as by `Loft`
-  (kernel decision 86404). Many were refused, or built with a grown tolerance.
+- **Fixed: a post of cones that meet at a slight angle, under 5.7°, is hollowed and offset exactly**, by `Revolve`, `Cone` and
+  `Cylinder` as by `Loft` (issue 249; kernel decision 86404). Many were refused, or built with a grown tolerance.
 - **Fixed: `Draft` of one side of a loft with rounded corners could be wrong, and said nothing** (kernel decision 86405): 73583.674
   for 72829.462. It now takes the corners along, as an extrusion's does (66551.404). Where a file's edges aren't marked smooth it is
   refused with `modeling.draft-failed`, saying that the corners weren't drafted with it.

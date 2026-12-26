@@ -9,10 +9,11 @@
   with lines and arcs: their edges from section to section are now lines run by their length, as a primitive's are. Drafts
   of such lofts build too. **Results change:** the parameter of such an edge runs from 0 to its length, where it ran from
   0 to 1; its points are the same.
-- **Fixed: cones and cylinders on one axis that meet at under 5.7° are offset exactly** (decision 86404), whatever made them. Hollows,
+- **Fixed: cones and cylinders on one axis that meet at under 5.7° are offset exactly** (issue 249; decision 86404), whatever made them. Hollows,
   mitred offsets and moved faces of such posts were refused, or built with a tolerance grown to the gap between their offset
   sides. **Results change:** the volume by up to a few millionths, to the exact one; a wall round a slight dent has a narrow round
-  face there; the `offset.tolerance-grown` warning goes.
+  face there; the `offset.tolerance-grown` warning goes. The inner edge of a pot that
+  bends slightly now lies where its walls cross, so its inner wall is meshed within the deflection (issue 246's pot).
 - **Fixed: a draft of a face that runs smoothly into one not drafted with it could be wrong, and said nothing** (decision 86405),
   where their edge isn't marked smooth: the face beside stood past the drafted one. It is now refused
   (`feature.draft-face-failed`), naming both faces. Draft the faces it runs into along with it.

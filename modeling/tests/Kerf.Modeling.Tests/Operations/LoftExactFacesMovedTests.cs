@@ -149,6 +149,90 @@ public class LoftExactFacesMovedTests
         }
     }
 
+    // One frustum on another, 10 high each, their sides leaning by the slopes given
+    private static Part Pot(double a, double b, double c)
+    {
+        var up = new Alignment(Align.Center, Align.Center, Align.Minimum);
+        Part Piece(double r, double s, double z) => (Part)(Placement.Translation(0, 0, z) * (r == s ? (Part)new Cylinder(r, 10, align: up) : new Cone(r, s, 10, align: up)));
+        return Made(Piece(a, b, 0).Add(Piece(b, c, 10)));
+    }
+
+    // Issue 249: a pot whose sides bend by under 0.1 radians, hollowed by 1. Its inner edge had a tolerance of the wall times the bend
+    // (0.105 at 0.1 then 0) and lay 0.05 from where the inner walls cross; straight then widening was refused with the default join
+    [Theory]
+    [InlineData(0.05, 0, JoinKind.Arc)]
+    [InlineData(0.05, 0, JoinKind.Intersection)]
+    [InlineData(0.1, 0, JoinKind.Arc)]
+    [InlineData(0.1, 0, JoinKind.Intersection)]
+    [InlineData(0.2, 0.1, JoinKind.Arc)]
+    [InlineData(0.2, 0.1, JoinKind.Intersection)]
+    [InlineData(0, 0.05, JoinKind.Arc)]
+    [InlineData(0, 0.05, JoinKind.Intersection)]
+    [InlineData(0, 0.09, JoinKind.Arc)]
+    [InlineData(0, 0.09, JoinKind.Intersection)]
+    public void A_pot_that_bends_slightly_has_its_inner_edge_where_its_walls_cross(double first, double second, JoinKind join)
+    {
+        double a = 15, b = a + 10 * first, c = b + 10 * second, l1 = Math.Sqrt(1 + first * first), l2 = Math.Sqrt(1 + second * second);
+        var p = Pot(a, b, c);
+        var pot = Made(Hollow(p, -1, new ModelOffsetOptions { Join = join, Openings = [Top(p)] }));
+        // The walls' crossing; or, where the outline is dented and the join is an arc, the two ends of the arc about the outer edge
+        double low = a - l1, crossing = 10 + (l2 - l1) / (second - first), radius = low + first * crossing, cavity;
+        List<(double R, double Z)> wanted;
+        if (join == JoinKind.Arc && second > first)
+        {
+            cavity = Cavity([(a, 0), (b, 10), (c, 20)], 1);
+            wanted = [(b - 1 / l1, 10 + first / l1), (b - 1 / l2, 10 + second / l2)];
+        }
+        else
+        {
+            cavity = Frustum(low + first, radius, crossing - 1) + Frustum(radius, c - l2, 20 - crossing);
+            wanted = [(radius, crossing)];
+        }
+        Assert.Equal(Frustum(a, b, 10) + Frustum(b, c, 10) - cavity, pot.Volume, 1e-7 * p.Volume);
+        // (Closed circles: the arc's own seam is an open one)
+        var inner = pot.Edges().Where(e => e.GeometryKind == GeometryKind.Circle && e.StartPoint().DistanceTo(e.EndPoint()) < 1e-9).Select(e => (Edge: e, At: e.StartPoint()))
+            .Select(e => (e.Edge, R: Math.Sqrt(e.At.X * e.At.X + e.At.Y * e.At.Y), e.At.Z)).Where(e => e.Z is > 2 and < 18 && e.R < b - 0.5).OrderBy(e => e.Z).ToList();
+        Assert.Equal(wanted.Count, inner.Count);
+        foreach (var (edge, at) in inner.Zip(wanted))
+        {
+            Assert.Equal(at.R, edge.R, 1e-6);
+            Assert.Equal(at.Z, edge.Z, 1e-6);
+        }
+        Assert.All(pot.Edges(), e => Assert.InRange(e.Tolerance, 0, 1e-6));
+    }
+
+    // Issue 246: the inner wall of such a pot, whose edge lay off it, was meshed too coarsely; now it is within the deflection
+    [Theory]
+    [InlineData(0.01)]
+    [InlineData(0.003)]
+    public void A_pot_that_bends_slightly_has_its_inner_wall_meshed_within_the_deflection(double deflection)
+    {
+        var p = Pot(10, 12, 13);
+        var pot = Made(Hollow(p, -1, new ModelOffsetOptions { Openings = [Top(p)] }));
+        double l1 = Math.Sqrt(1.04), l2 = Math.Sqrt(1.01), crossing = 10 + (l2 - l1) / (0.1 - 0.2), most = 0;
+        var mesh = Kerf.Meshing.Mesher.Mesh((Shape)pot, new Kerf.Meshing.MeshOptions { LinearDeflection = deflection, AngularDeflection = Angle.FromRadians(0.3) }).Value;
+        var seen = 0;
+        foreach (var face in mesh.Faces)
+        {
+            var at = face.NodePositions.ToArray();
+            var corners = face.Triangles.ToArray();
+            for (var i = 0; i < corners.Length; i += 3)
+                for (var k = 0; k < 3; k++)
+                {
+                    int m = 3 * corners[i + k], n = 3 * corners[i + (k + 1) % 3];
+                    double x = (at[m] + at[n]) / 2, y = (at[m + 1] + at[n + 1]) / 2, z = (at[m + 2] + at[n + 2]) / 2, r = Math.Sqrt(x * x + y * y);
+                    // The middles of the triangles' sides on the inner wall, clear of its floor, its rim and the bend
+                    if (z is < 1.01 or > 19.99 || Math.Abs(z - crossing) < 0.2)
+                        continue;
+                    var off = Math.Abs(r - (z < crossing ? 10 - l1 + 0.2 * z : 12 - l2 + 0.1 * (z - 10)));
+                    if (off < 0.5)
+                        (most, seen) = (Math.Max(most, off), seen + 1);
+                }
+        }
+        Assert.True(seen > 100, $"{seen} places");
+        Assert.InRange(most, 0, deflection);
+    }
+
     // What a hollow of two cones takes out, its floor a wall up and its top open: each side's line moved in square to itself, met by the
     // other's where the outline juts out and joined by an arc about the edge where it is dented
     private static double Cavity((double R, double Z)[] q, double t)
