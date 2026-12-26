@@ -226,7 +226,7 @@ public static partial class Operations
         List<Solid> pieces;
         try
         {
-            pieces = [.. Cells.Outside(wall, TopLevelSolids(part), brought: true).Where(Held).SelectMany(p => flow.Reached(p, full, [], out _, (wall, [.. TopLevelSolids(part)]))).Where(Held)];
+            pieces = [.. Cells.Cut(wall, [.. TopLevelSolids(part)], brought: true).Outside.Where(Held).SelectMany(p => flow.Reached(p, full, [], out _, (wall, [.. TopLevelSolids(part)]))).Where(Held)];
         }
         catch (Flow.Untold e)
         {

@@ -262,7 +262,7 @@ internal static class ShapeBuilders
         return (Shell)CleanKeepingValid(built.Shape);
     }
 
-    // A sweep's result cleaned, unless cleaning would make it invalid (ACT review 2: a closed path whose closing join turns
+    // A sweep's result, or an extrusion's or a revolution's up to a target, cleaned, unless cleaning would make it invalid (ACT review 2: a closed path whose closing join turns
     // below the join tolerance came back unorientable, a solid, or as one face, a shell, once its near-coplanar faces there
     // were unified); then as swept, saying it wasn't cleaned. Never an invalid shape as made: one that comes from the kernel
     // invalid is refused (kerf.invalid-result), solid or shell (review 3: the shell's own clean went unchecked)
@@ -273,9 +273,9 @@ internal static class ShapeBuilders
             return cleaned;
         var report = swept.Validate();
         if (!report.IsValid)
-            throw Failures.Invalid(swept, report, "the sweep");
+            throw Failures.Invalid(swept, report, "the result");
         WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.NotCleaned,
-            $"Unable to clean {swept.Describe()}: cleaning it made it invalid, so it is kept as swept, with its extra faces").WithShapes(swept));
+            $"Unable to clean {swept.Describe()}: cleaning it made it invalid, so it is kept as it was made, with its extra faces").WithShapes(swept));
         return swept;
     }
 

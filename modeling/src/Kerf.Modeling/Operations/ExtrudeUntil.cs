@@ -27,7 +27,10 @@ internal static class ExtrudeUntil
             var extrusion = Failures.Doing(() => "extrude", () => (Solid)TopoUtil.Extrude(profile, direction * maxDimension));
             limit = SurfaceLimiting(extrusion, target, profile, until, others);
             reached = PieceStoppedAt(extrusion, limit.AsShape(), profile, out var parts);
-            if (endOffset == 0 && Plainly(reached.Value, parts, extrusion.Volume))
+            // The surface parts the extrusion, so its pieces are the whole of it, and valid (decision 87202)
+            if (Math.Abs(parts.Sum(p => p.Volume) - extrusion.Volume) > 1e-7 * (extrusion.Volume + extrusion.Area) || !reached.Value.IsValid)
+                reached = null;
+            else if (endOffset == 0 && Plainly(reached.Value, parts, extrusion.Volume))
                 return reached.Value;
         }
         catch (ModelingException e)
@@ -69,7 +72,14 @@ internal static class ExtrudeUntil
         if (endOffset != 0)
             throw Failures.Expected(ModelingDiagnostics.ExtrudeFailed, "The profile is stopped by faces of the target that don't join into one, so there is no one surface to end "
                                     + $"{N(endOffset)} from. Leave EndOffset out, or extrude up to one face.", shapes: target);
-        return Cells.Joined(stop.Kept);
+        try
+        {
+            return Cells.Joined(stop.Kept);
+        }
+        catch (Flow.Untold e)
+        {
+            throw Failures.Expected(ModelingDiagnostics.ExtrudeFailed, $"The extrusion up to the target came out wrong: {e.Message}. Extrude up to one of its faces, or by an amount.", shapes: target);
+        }
 
         static string N(double value) => value.ToString("G6", CultureInfo.InvariantCulture);
 
@@ -282,7 +292,9 @@ internal static class ExtrudeUntil
             throw Failures.Expected(ModelingDiagnostics.ExtentNotReached, "The profile meets both sides of one round surface of the target, so which to carry on isn't told. Give something that covers the whole profile.", shapes: target);
         return (met[0], [leaving[0]]);
 
-        bool[] Both(Face face) => face.TryGetPlane(out _) ? [false] : [last, !last];
+        // A face the way crosses only one way, as a groove's or half a rod's, is itself the side to carry on (decision 87203)
+        bool[] Both(Face face) => face.TryGetPlane(out _) || !CarriesOn(face) ? [false]
+            : flow.Through(face) is var way && way.Enters != way.Leaves ? [Outward(face) == way.Leaves] : [last, !last];
 
         // Whether a face is a side of the extrusion, which could only touch the target
         bool RunsAlong(Face face)
@@ -308,7 +320,7 @@ internal static class ExtrudeUntil
         return new[] { 0.23, 0.5, 0.71 }.All(u => new[] { 0.31, 0.5, 0.83 }.All(v => b.PositionAt(u, v) is var p && (b.DistanceTo(p) > 1e-9 || a.DistanceTo(p) <= 1e-6)));
     }
 
-    private static bool CarriesOn(Face face) =>
+    internal static bool CarriesOn(Face face) =>
         face.TryGetPlane(out _) || face.ToSurface().ValueOrFailure() is var s && (s.TryGetCylinder(out _) || s.TryGetSphere(out _) || s.TryGetCone(out _));
 
     // Whether a face of a cylinder, cone or sphere faces away from its axis or center
@@ -378,7 +390,7 @@ internal static class ExtrudeUntil
         foreach (var piece in pieces)
             if (piece.Faces().Any(f => Math.Abs(f.Area - profile.Area) <= Constants.Tolerance * Math.Max(1, profile.Area)
                                        && (f.Center() - center).Magnitude <= Constants.Tolerance))
-                return (Solid)piece;   // a copy of the profile no record names, so none answers for the profile
+                return ((Solid)piece).AfterSteps([extrusion]);
         throw Failures.Expected(ModelingDiagnostics.ExtrudeFailed, "The extrusion up to the target is empty: no piece of it holds the profile.", shapes: profile);
     }
 

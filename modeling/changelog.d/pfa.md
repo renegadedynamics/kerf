@@ -4,7 +4,8 @@
   `modeling.extent-not-reached`. It used to return the uncovered part run on past the target, with no message. The new
   `ModelExtrudeOptions.ExtendTarget` ends the extrusion on the face reached carried on past its edges (planes, cylinders, cones and
   spheres; of a round one, the side that is met). A body in front of the face that stops the rest now stops what is over it.
-- `Extrude` up to a target with a `Taper` on a side that ends there is an argument error (81214); the taper was ignored.
+- `Extrude` up to a target with a `Taper` on a side that ends there is an argument error (81214); the taper was ignored (issue 270).
+- An extrusion up to a target whose cleaning would make it invalid is kept uncleaned, with `modeling.not-cleaned` (87202).
 
 ### Fixed
 

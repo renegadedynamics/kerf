@@ -1416,7 +1416,8 @@ What each operation records:
   tool's faces it brought in are last.
 - **`Extrude`** (one way, both ways, or up to a target): the sides and the far end are new, the profile isn't. A thin wall has no record.
 - **`Revolve`** (by an angle or up to a target): the sides and, short of a whole turn, the end; the start is a copy of the profile, so isn't new.
-- **`Rib`, `Web`**: the edges where the rib meets the part are new; its own faces and edges are last.
+- **`Rib`, `Web`**: the edges where a rib meets the part are new, and on a web those where ribs cross; their own faces and edges are last.
+  All the new edges of a rib that stands free on a plate can't be filleted at once, only its two long ones.
 - **`Fillet`, `Chamfer`, `Draft`**: the rounds, flats and drafted faces.
 - **`Loft`**: its sides and the edges along it; its ends are its first and last sections' faces, so aren't new. A loft of
   faces with holes, or one recovered, has a record that starts from nothing, and is all new.

@@ -32,18 +32,19 @@ internal static class Cells
         var solids = target.Solids().Select(s => (Shape)s).ToList();
         var loose = TopoUtil.TopLevelShapes(target).Where(s => !s.IsEmpty && s.Solids().Count == 0).ToList();
         List<Solid> Divided(List<Solid> pieces) => loose.Count > 0 ? [.. pieces.SelectMany(p => Pieces(p, loose, BooleanKind.Split))] : pieces;
-        var outside = Divided(solids.Count > 0 ? Outside(body, solids) : [body]);
+        var (cut, shared) = solids.Count > 0 ? Cut(body, solids) : ([body], null);
+        var outside = Divided(cut);
         if (last)
         {
             // The end is past all of the target, so what holds it is outside
             var free = new List<Solid>();
-            var cut = false;
+            var hid = false;
             foreach (var piece in outside.Where(p => On(p, end) > 0))
             {
                 try
                 {
                     free.AddRange(back.Reached(piece, end, sheets, out var hidden, (body, solids)));
-                    cut |= hidden;
+                    hid |= hidden;
                 }
                 catch (Flow.Untold) when (On(piece, start) > 0 && Misses())
                 {
@@ -51,18 +52,21 @@ internal static class Cells
                 }
             }
             if (free.Any(p => On(p, start) > 0))
-                return new Stop([], free, cut, false, false);
-            return new Stop(free.Count == 0 ? [body] : Outside(body, free.Select(p => (Shape)p)), free, cut, true, false);
+                return new Stop([], free, hid, false, false);
+            return new Stop(free.Count == 0 ? [body] : Rest(body, free, end), free, hid, true, false);
         }
         // Where the pieces outside hold all of the start there is no need of those inside
         var (holding, inside) = (outside.Where(p => On(p, start) > 0).ToList(), false);
         if (solids.Count > 0 && !(holding.Sum(p => On(p, start)) >= start.Area * (1 - 1e-9)))
         {
-            var within = Divided(Pieces(body, solids, BooleanKind.Common)).Where(p => On(p, start) > 0).ToList();
+            var within = Divided(shared ?? Pieces(body, solids, BooleanKind.Common)).Where(p => On(p, start) > 0).ToList();
             if (within.Count > 0 && holding.Count > 0)
                 return null;
             if (holding.Count == 0)
                 (holding, inside) = (within, true);
+            // A sliver of the start inside the target, too thin for the kernel to give as a piece
+            else if (start.Area - holding.Sum(p => On(p, start)) > 1e-9 * start.Area)
+                return null;
         }
         if (holding.Count == 0)
             return null;
@@ -102,11 +106,76 @@ internal static class Cells
     internal static Shape Joined(IReadOnlyList<Solid> pieces)
     {
         if (pieces.Count == 1)
-            return pieces[0];
+            return pieces[0].IsValid ? pieces[0] : throw new Flow.Untold("what is left isn't a valid solid");
         var given = pieces.Select(p => (Shape)p).ToList();
         var made = Failures.Get(TopoUtil.Boolean(BooleanKind.Fuse, [given[0]], [.. given.Skip(1)]), () => "fuse");
         var joined = TopoUtil.Downcast(made.Shape);
+        // Pieces that share nothing but faces, edges and corners hold together what they hold apart
+        if (!joined.IsValid || !Same(joined.Solids().Sum(s => s.Volume), pieces.Sum(p => p.Volume), pieces))
+            throw new Flow.Untold("the parts of it couldn't be joined");
         return (joined.IsCompound() ? TopoUtil.UnwrapCompound((Compound)joined) : joined).MadeFrom(made.History, given);
+    }
+
+    /// <summary>
+    /// The body's pieces outside the solids; and those inside, where they were asked for to check it: the two must be the whole of the body, and those outside valid (decision 87202).
+    /// They are asked for where the kernel warned of its cut, or a face is free-form: such a face can lose where it crosses the body with nothing said by the
+    /// cut, and only the common says so.
+    /// </summary>
+    /// <exception cref="Flow.Untold">They aren't the whole of the body.</exception>
+    internal static (List<Solid> Outside, List<Solid>? Inside) Cut(Solid body, List<Shape> solids, bool brought = false)
+    {
+        var (left, quiet) = Parted(body, solids, brought);
+        if (quiet && solids.All(s => s.Faces().All(ExtrudeUntil.CarriesOn)) && left.All(p => p.IsValid))
+            return (left, null);
+        var inside = Pieces(body, solids, BooleanKind.Common);
+        return AddsUp(body, left, inside) ? (left, inside) : throw new Flow.Untold("the kernel's cut of the way there by what is in it isn't right");
+    }
+
+    // Whether what was kept of a body and what was dropped are the whole of it, and what was kept valid (decision 87202)
+    private static bool AddsUp(Solid body, List<Solid> kept, List<Solid> dropped) =>
+        Same(kept.Sum(p => p.Volume) + dropped.Sum(p => p.Volume), body.Volume, [body]) && kept.All(p => p.IsValid);
+
+    // Volumes the same but for the kernel's own tolerance over their faces
+    private static bool Same(double a, double b, IEnumerable<Solid> of) => Math.Abs(a - b) <= 1e-7 * (Math.Abs(b) + of.Sum(s => s.Area));
+
+    // What is left of a body without the pieces of it reached from its end: they and it are the whole body, which costs nothing to ask. The pieces lie on it face to
+    // face, where the kernel's cut can lose some of it or give a piece back; what holds the end is one of those
+    private static List<Solid> Rest(Solid body, List<Solid> free, Face end)
+    {
+        var gone = free.Select(p => (Shape)p).ToList();
+        return Ways(left => AddsUp(body, left, free),
+        [
+            () => [.. Outside(body, gone).Where(p => On(p, end) == 0)],
+            () => [.. OneByOne(body, gone).Where(p => On(p, end) == 0)],
+            () => [.. MadeAgain(body, gone).Where(p => On(p, end) == 0)],
+        ]) ?? throw new Flow.Untold("what is left of the way there couldn't be cut from what lies past the target");
+    }
+
+    private static List<Solid> OneByOne(Solid body, List<Shape> tools) =>
+        tools.Aggregate(new List<Solid> { body }, (left, tool) => [.. left.SelectMany(p => Outside(p, [tool]))]);
+
+    // As the kernel makes a checked cut proved wrong
+    private static List<Solid> MadeAgain(Solid body, List<Shape> tools)
+    {
+        var made = Failures.Get(BooleanOperations.RetryWithVolumeCheck(global::Kerf.Booleans.BooleanKind.Cut, [body], tools, new BooleanOptions { Simplify = false, CheckResult = true }), () => "cut");
+        return [.. made.Shape.Solids().Select(s => s.MadeFrom(made.History, [body]))];
+    }
+
+    // The first way whose result is right, or null: one that fails in the kernel is as one that comes out wrong
+    private static List<Solid>? Ways(Func<List<Solid>, bool> right, IEnumerable<Func<List<Solid>>> ways)
+    {
+        foreach (var way in ways)
+        {
+            try
+            {
+                if (way() is { Count: > 0 } left && right(left))
+                    return left;
+            }
+            catch (ModelingException e) when (!Failures.DiagnosticsOf(e).Any(d => d.Code == DiagnosticCode.EngineFault))
+            {
+            }
+        }
+        return null;
     }
 
     /// <summary>What stops a body: see <see cref="UpTo"/>.</summary>
@@ -117,53 +186,87 @@ internal static class Cells
     /// <param name="Inside">Whether it starts inside the target.</param>
     internal sealed record Stop(List<Solid> Kept, List<Solid> Free, bool Hidden, bool Whole, bool Inside);
 
-    /// <summary>The body's pieces outside the solids.</summary>
-    /// <param name="body">The body.</param>
-    /// <param name="solids">What is cut from it.</param>
-    /// <param name="brought">Whether the body is itself brought into an operation on something else, as a rib's wall is.</param>
-    internal static List<Solid> Outside(Solid body, IEnumerable<Shape> solids, bool brought = false) => Pieces(body, [.. solids], BooleanKind.Cut, brought);
+    /// <summary>The body's pieces outside the solids, as the kernel cuts them.</summary>
+    internal static List<Solid> Outside(Solid body, IEnumerable<Shape> solids) => Pieces(body, [.. solids], BooleanKind.Cut);
 
     /// <summary>
     /// The body's pieces outside the shadows of what is in its way. Those meet the target's own faces edge to edge, and past a long thin strip the kernel's cut by them all
     /// can leave a solid in two parts: so what is left is checked, and made again one shadow at a time, then from the <paramref name="whole"/> it came from, then as a
     /// wrong checked Boolean is.
     /// </summary>
-    internal static List<Solid> Beside(Solid body, List<Shape> shadows, (Solid Body, List<Shape> Gone)? whole = null)
+    /// <param name="body">The body.</param>
+    /// <param name="shadows">What is hidden from its way.</param>
+    /// <param name="whole">The body it came from, and all that is gone from that.</param>
+    /// <param name="start">Where a straight way starts, none of which can be hidden; null for a turn, which can come round to it.</param>
+    internal static List<Solid> Beside(Solid body, List<Shape> shadows, (Solid Body, List<Shape> Gone)? whole = null, Shape? start = null)
     {
-        Func<List<Solid>>[] ways =
-        [
-            () => Outside(body, shadows),
-            () => shadows.Aggregate(new List<Solid> { body }, (left, shadow) => [.. left.SelectMany(p => Outside(p, [shadow]))]),
-            () => whole is { } from ? Outside(from.Body, from.Gone) : [],
-            () =>
-            {
-                var made = Failures.Get(BooleanOperations.RetryWithVolumeCheck(global::Kerf.Booleans.BooleanKind.Cut, [body], shadows, new BooleanOptions { Simplify = false, CheckResult = true }), () => "cut");
-                return [.. made.Shape.Solids().Select(s => s.MadeFrom(made.History, [body]))];
-            },
-        ];
-        ModelingException? failed = null;
-        foreach (var way in ways)
+        // Nothing hid from a straight way takes any of where it starts
+        bool Holds(Solid from, List<Solid> left) => start is not { } begin || left.Sum(p => On(p, begin)) >= On(from, begin) * (1 - 1e-6);
+        // Where the kernel said nothing of its cut it was right in every one of the lane's scenes, and wrong only where it warned: so what the shadows take is
+        // asked for only then
+        (List<Solid> Left, bool Quiet) first = ([], false);
+        try
         {
-            try
-            {
-                var left = way();
-                if (left.Count > 0 && left.All(p => p.IsValid))
-                    return left;
-            }
-            catch (ModelingException e)
-            {
-                failed = e;
-            }
+            first = Parted(body, shadows);
         }
-        throw failed ?? Failures.Expected(DiagnosticCode.InvalidResult, "What is left beside an obstacle isn't a valid solid.", shapes: body);
+        catch (ModelingException e) when (!Failures.DiagnosticsOf(e).Any(d => d.Code == DiagnosticCode.EngineFault))
+        {
+            // As one that comes out wrong: the other ways are tried
+        }
+        if (first is { Quiet: true, Left.Count: > 0 } && first.Left.All(p => p.IsValid) && Holds(body, first.Left))
+            return first.Left;
+        // Shadows lie on the body face to face, where the common often fails though the cut is right: the split's pieces then say what is what
+        List<Solid>? taken = null, parts = null;
+        bool Right(List<Solid> left)
+        {
+            if (!Holds(body, left))
+                return false;
+            if (parts is null)
+            {
+                try
+                {
+                    return AddsUp(body, left, taken ??= Pieces(body, shadows, BooleanKind.Common));
+                }
+                catch (ModelingException e) when (!Failures.DiagnosticsOf(e).Any(d => d.Code == DiagnosticCode.EngineFault))
+                {
+                    parts = Pieces(body, shadows, BooleanKind.Split);
+                }
+            }
+            var others = parts.ToList();
+            foreach (var piece in left)
+            {
+                var at = others.FindIndex(p => Same(p.Volume, piece.Volume, [piece]) && p.Center().DistanceTo(piece.Center()) <= 1e-6 * (1 + Math.Sqrt(piece.Area)));
+                if (at < 0)
+                    return false;
+                others.RemoveAt(at);
+            }
+            return others.Count > 0 && AddsUp(body, left, others);
+        }
+        return Ways(Right, [() => first.Left, () => OneByOne(body, shadows)])
+            ?? (whole is { } from ? Ways(left => Holds(from.Body, left) && AddsUp(from.Body, left, Pieces(from.Body, from.Gone, BooleanKind.Common)), [() => Outside(from.Body, from.Gone)]) : null)
+            ?? Ways(Right, [() => MadeAgain(body, shadows)])
+            ?? throw Failures.Expected(DiagnosticCode.InvalidResult, "What is left beside an obstacle isn't a valid solid.", shapes: body);
     }
 
-    // What a Boolean leaves of the body, each piece noting how it was made of it: of the body alone, as what the target brings is new to it (decision 81217)
-    private static List<Solid> Pieces(Solid body, List<Shape> with, BooleanKind kind, bool brought = false)
+    // The body's pieces outside the tools, and whether the kernel made them with nothing to say
+    private static (List<Solid> Left, bool Quiet) Parted(Solid body, List<Shape> tools, bool brought = false)
+    {
+        var made = TopoUtil.Boolean(BooleanKind.Cut, [body], tools);
+        var quiet = !made.Diagnostics.Any(d => d.Severity == Severity.Warning);
+        var cut = Failures.Get(made, () => "cut");
+        if (!brought)
+            return ([.. cut.Shape.Solids().Select(s => s.MadeFrom(cut.History, [body]))], quiet);
+        // The body is itself brought into an operation on something else, as a rib's wall is. Of the tools, which are that, the kernel tells what lies
+        // on them in the pieces cut away: not what becomes of them (decision 87204)
+        var own = ModelHistory.FromAlgorithm(cut.History.Modified, cut.History.Generated, cut.History.IsRemoved, [body], cut.Shape);
+        var record = ModelHistory.FromHistory(own.ToHistory(), [], [body]);
+        return ([.. cut.Shape.Solids().Select(s => s.MadeBy(record))], quiet);
+    }
+
+    // What a Boolean leaves of the body, each piece noting that it was made of the body alone, as what the target brings is new to it (decision 81217)
+    private static List<Solid> Pieces(Solid body, List<Shape> with, BooleanKind kind)
     {
         var made = Failures.Get(TopoUtil.Boolean(kind, [body], with), () => TopoUtil.BooleanName(kind));
-        if (brought)
-            return [.. made.Shape.Solids().Select(s => s.MadeBy(ModelHistory.FromHistory(made.History, [], [body])))];
         return [.. made.Shape.Solids().Select(s => s.MadeFrom(made.History, [body]))];
     }
 

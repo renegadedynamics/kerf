@@ -301,7 +301,8 @@ public static partial class Operations
         if (clean)
         {
             // Plain prisms line up with their profiles, and one with nothing to merge needs no clean: its record is the prism's
-            newSolids = [.. newSolids.Select((s, i) => prisms && TopoUtil.NothingToCleanAfterExtruding(faces[i], normals[i]) ? s : s.Clean())];
+            newSolids = [.. newSolids.Select((s, i) => prisms && TopoUtil.NothingToCleanAfterExtruding(faces[i], normals[i]) ? s
+                                                      : until is null ? s.Clean() : ShapeBuilders.CleanKeepingValid(s))];
         }
 
         // A taper's record is kept only where it names what became of every part of the profile: a step that rebuilds the
@@ -486,7 +487,8 @@ public static partial class Operations
         if (options.Clean)
             newSolids = [.. newSolids.Select(s => s.Clean())];
 
-        return (Part)new Part(newSolids).MadeBy(Recorded([.. profileFaces], newSolids), CreditRule.ConsumeAll, "Revolve");
+        // Of two sides the profile is inside: its tag goes to both ends, as an extrusion's both ways does (decision 77001)
+        return (Part)new Part(newSolids).MadeBy(Recorded([.. profileFaces], newSolids), CreditRule.ConsumeAll, "Revolve", trust: second > 0 ? TagTrust.Replaces : TagTrust.Sure);
     }
 
     // A profile turned about the axis, for a revolution to start from; what is made there is generated from the profile, which is inside
@@ -554,12 +556,13 @@ public static partial class Operations
             solids.Add(sides.Count == 1 ? sides[0] : sides[0].Fuse(sides.Skip(1)).AfterSteps(sides));
         }
         if (options.Clean)
-            solids = [.. solids.Select(s => s.Clean())];
+            solids = [.. solids.Select(ShapeBuilders.CleanKeepingValid)];
         Assured.Boolean();
         Assured.Inputs([profile]);
         // The target is a kernel shape, which carries no class
         Assured.Unclassed();
-        return (Part)new Part(new ShapeList<Shape>(solids).Solids()).MadeBy(Recorded([.. faces], solids), CreditRule.ConsumeAll, "Revolve");
+        return (Part)new Part(new ShapeList<Shape>(solids).Solids()).MadeBy(Recorded([.. faces], solids), CreditRule.ConsumeAll, "Revolve",
+            trust: options.BothDirections || options.SecondAngle is { Degrees: > 0 } ? TagTrust.Replaces : TagTrust.Sure);
     }
 
     // The most a revolution turns looking for its target: short of the full turn, so that its two ends are apart
@@ -592,7 +595,14 @@ public static partial class Operations
         var kept = stop.Kept;
         if (!(Math.Abs(kept.Sum(p => Cells.On(p, face)) - face.Area) <= 1e-6 * face.Area))
             throw Unreached("the profile lies in one of its faces, or partly inside it, so where it starts from isn't told.");
-        return Cells.Joined(kept);
+        try
+        {
+            return Cells.Joined(kept);
+        }
+        catch (Flow.Untold e)
+        {
+            throw Failures.Expected(ModelingDiagnostics.RevolveFailed, $"The revolution up to the target came out wrong: {e.Message}. Revolve up to one of its faces, or by an angle.", shapes: target);
+        }
     }
 
     /// <summary>

@@ -58,7 +58,7 @@ internal abstract class Flow
             hidden = true;
             cast.AddRange(shadows);
             var held = pieces.Sum(p => Cells.On(p, start));
-            pieces = [.. pieces.SelectMany(p => Told(() => Cells.Beside(p, shadows, alone && pieces.Count == 1 ? (from!.Value.Body, [.. from.Value.Solids, .. cast]) : null))).Where(p => Cells.On(p, start) > 0)];
+            pieces = [.. pieces.SelectMany(p => Told(() => Cells.Beside(p, shadows, alone && pieces.Count == 1 ? (from!.Value.Body, [.. from.Value.Solids, .. cast]) : null, this is Along ? start : null))).Where(p => Cells.On(p, start) > 0)];
             // Only going all the way round to where it started could what an obstacle hides take any of the start
             if (!(pieces.Sum(p => Cells.On(p, start)) >= held * (1 - 1e-6)))
                 throw new Untold("what lies behind an obstacle in its way reaches round to where it starts");
@@ -203,7 +203,16 @@ internal abstract class Flow
         // that, so it does through the face; if both, its edges are asked, and the points of the square themselves, whether they are on it
         var spans = DenseMeasure.SurfaceSpans.Of(face);
         var (u0, u1, v0, v1) = face.ParameterRange();
-        double Crossing(double u, double v) => face.NormalAtParameters(u, v).Dot(Way(TopoUtil.FacePosition(face, (u - u0) / (u1 - u0), (v - v0) / (v1 - v0))));
+        // How squarely the way crosses the face at a point of it, more than zero where it leaves; zero, which says nothing, where the face has no normal: at the
+        // pole of a dome or bowl, or a cone's tip. The points round it speak for it (decision 87201)
+        var surface = face.ToSurface().ValueOrFailure();
+        double Along(Point3D p, double u, double v)
+        {
+            var at = surface.Derivatives(u, v, 1);
+            var (normal, size) = (at.DerivativeU.Cross(at.DerivativeV), Math.Max(at.DerivativeU.Magnitude, at.DerivativeV.Magnitude));
+            return normal.Magnitude > 1e-12 * size * size ? normal.Normalized().Dot(Way(p)) * (face.Orientation == Orientation.Reversed ? -1 : 1) : 0;
+        }
+        double Crossing(double u, double v) => Along(TopoUtil.FacePosition(face, (u - u0) / (u1 - u0), (v - v0) / (v1 - v0)), u, v);
         var count = Math.Max(16, spans?.Each ?? 0);
         var (us, vs) = (DenseMeasure.Sites(u0, u1, spans?.Between(true, u0, u1) ?? [], count), DenseMeasure.Sites(v0, v1, spans?.Between(false, v0, v1) ?? [], count));
         var (most, mu, mv) = DenseMeasure.LargestAt(Crossing, us, vs);
@@ -216,7 +225,9 @@ internal abstract class Flow
             for (int i = 0; i <= 64 && !(enters && leaves); i++)
             {
                 var p = edge.PositionAt(i / 64.0);
-                Say(face.NormalAt(p).Dot(Way(p)));
+                if (!face.AsSurface().TryProjectNearest(p, out var nearest))
+                    throw new Untold("a point on the edge of a curved part of what is in its way couldn't be found on its surface");
+                Say(Along(p, nearest.U, nearest.V));
             }
         if (!enters && OnFace(lu, lv))
             enters = true;
