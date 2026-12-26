@@ -946,7 +946,7 @@ public static partial class BooleanOperations
     // volume is that one's to within what that tolerance over its faces holds; its history from the inputs as given, through the
     // turning. It costs a look at the poles of the inputs' spheres, and a Boolean only where one lies on the other inputs
     // The last of the ways turns poles that only come near the other inputs too, within a reach (decision 86703). No first result
-    // vouches for its vertices, which may be as loose as its edges, whose own bounds stand
+    // vouches for its vertices, which may be as loose as its edges, whose own bounds stand, and it is asked for at points too, as the Boolean it is compared with would lose the same crossing
     private static Result<ShapeWithHistory<Shape>>? WithSpheresTurned(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools,
                                                            BooleanOptions? options, CancellationToken cancellationToken, Shape? grown = null, Shape? first = null, double reach = 0)
     {
@@ -976,7 +976,8 @@ public static partial class BooleanOperations
             || Grown(arguments, tools, built.Shape, reach > 0 ? EdgesTolerance(built.Shape) : Vertices(grown ?? first))
             || (grown is { } grownFirst && !WithinTolerance(grownFirst, built.Shape))
             || !Consistent(rule, turned.Arguments, turned.Tools, built.Shape, options, cancellationToken)
-            || BooleanVolumes.CheckAgain(rule, arguments, tools, built.Shape, options?.FuzzyTolerance ?? 0) is not null)
+            || BooleanVolumes.CheckAgain(rule, arguments, tools, built.Shape, options?.FuzzyTolerance ?? 0) is not null
+            || (reach > 0 && !PointProof.Holds(rule, arguments, tools, built.Shape)))
         {
             return null;
         }

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Booleans;
+using Kerf.Engine.Foundation;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Geometry;
 using Kerf.Kernel.ModelingData.Tests;
@@ -45,7 +46,7 @@ public class PoleEndTests
         var many = new FClass2d(TestShapes.Frozen(KnotOverhangBoxTests.FaceOver(cylinder, 0, 2000 * Math.PI, 0, 1)), 1e-7);
         Assert.Equal(Containment.In, many.Perform(new Point2D(700 * Math.PI + 1, 0.5)));
         Assert.Equal(Containment.Out, many.Perform(new Point2D(1, 5)));
-        var tooMany = new FClass2d(TestShapes.Frozen(KnotOverhangBoxTests.FaceOver(cylinder, 0, 1e13, 0, 1)), 1e-7);
+        var tooMany = new FClass2d(TestShapes.Frozen(KnotOverhangBoxTests.FaceOver(cylinder, 0, 4e6 * Math.PI, 0, 1)), 1e-7);
         Assert.Throws<ConstructionErrorException>(() => tooMany.Perform(new Point2D(1, 5)));
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();

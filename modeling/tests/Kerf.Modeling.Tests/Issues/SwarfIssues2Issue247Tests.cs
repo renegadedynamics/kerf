@@ -22,4 +22,36 @@ public class SwarfIssues2Issue247Tests
         Assert.Equal(cut, cutMade.Value.Volume, 1e-3);
         Assert.Equal(common, commonMade.Value.Volume, 1e-3);
     }
+
+    /// <summary>
+    /// A ball two fifths in a ring, one of its poles by the ring's side: every Boolean of it with its sphere turned loses the same
+    /// crossing, so the common came out the whole ball (1.2696) and agreed with the cut. It is asked for at points, and right or
+    /// refused (decision 86703).
+    /// </summary>
+    [Fact]
+    public void A_ball_turned_that_loses_a_crossing_is_not_kept()
+    {
+        var ring = new Torus(7.041811576132575, 3.1990583807408686);
+        var ball = (Part)(Placement.FromFrame(Frame3D.At(new Point3D(10.240937129438604, 0.11503082177372762, -0.6717256516221274), xDirection: new Direction3D(1, 0, 0), zDirection: new Direction3D(0, 0, 1))) * new Sphere(0.6717256516221274));
+        Result<Part> common = ring.Intersect(ball), cut = ring.Subtract(ball);
+        Assert.True(common.IsFailure || Math.Abs(common.Value.Volume - 0.504) < 0.02);
+        Assert.True(cut.IsFailure || Math.Abs(ring.Volume - cut.Value.Volume - 0.504) < 0.02);
+    }
+
+    /// <summary>A Boolean that takes seconds stops soon after its limit (decision 86704).</summary>
+    [Fact]
+    public void A_limit_stops_a_long_cut()
+    {
+        Part bar = Extrude(new Ellipse(9, 9), 14).Value;
+        var ball = (Part)(Placement.FromFrame(Frame3D.At(new Point3D(8, 5, 7), xDirection: new Direction3D(-1, 0, 0), zDirection: new Direction3D(0, 1, -2))) * new Sphere(2));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Throws<TimeLimitExceededException>(() =>
+        {
+            using (Cancellation.Within(TimeSpan.FromMilliseconds(100)))
+            {
+                bar.Subtract(ball);
+            }
+        });
+        Assert.InRange(clock.Elapsed.TotalSeconds, 0, 20);
+    }
 }
