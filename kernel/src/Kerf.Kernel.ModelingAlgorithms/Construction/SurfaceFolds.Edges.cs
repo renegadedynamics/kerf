@@ -84,8 +84,8 @@ internal static partial class SurfaceFolds
         return hi > lo ? side : -1;
     }
 
-    // Fills each grid's sides with what lies across them
-    private static void Join(List<Sampled> grids, List<Face> faces, List<List<Edge>> edgesOf)
+    // Fills each grid's sides with what lies across them. facesOf: of each edge, the places in faces of those it is on, in order
+    private static void Join(List<Sampled> grids, List<Face> faces, List<List<Edge>> edgesOf, Dictionary<Shape, List<int>> facesOf)
     {
         var gridOf = new Dictionary<int, Sampled>();
         foreach (Sampled g in grids)
@@ -95,6 +95,8 @@ internal static partial class SurfaceFolds
 
         foreach (Sampled g in grids)
         {
+            // Kerf (decision 84703, placeholder)
+            Cancellation.ThrowIfRequested();
             Face face = faces[g.Face - 1];
             List<Edge> own = edgesOf[g.Face - 1];
             for (int k = 0; k < own.Count; k++)
@@ -122,20 +124,12 @@ internal static partial class SurfaceFolds
 
                 Sampled? other = null;
                 int otherSide = -1;
-                for (int b = 0; b < edgesOf.Count && other is null; b++)
+                // The first other face the edge is on
+                int b = facesOf[edge].FirstOrDefault(on => on != g.Face - 1, -1);
+                if (b >= 0 && gridOf.TryGetValue(b + 1, out Sampled? past))
                 {
-                    if (b == g.Face - 1 || !edgesOf[b].Any(e => e.IsSame(edge)))
-                    {
-                        continue;
-                    }
-
-                    if (gridOf.TryGetValue(b + 1, out Sampled? past))
-                    {
-                        otherSide = SideOf(edge, faces[b], past, out _, out _);
-                        other = otherSide < 0 ? null : past;
-                    }
-
-                    break;
+                    otherSide = SideOf(edge, faces[b], past, out _, out _);
+                    other = otherSide < 0 ? null : past;
                 }
 
                 g.Joins[side].Add(new Beyond(edge, tolerance, other, otherSide, lo, hi));

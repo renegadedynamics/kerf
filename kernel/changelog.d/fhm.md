@@ -14,5 +14,6 @@
   saying that the search for a crossing wasn't finished. No shape of the tests uses a thirtieth of a limit; a gear's
   section of over about 130 teeth along an arc does pass it, where the check used to take over 700 s for 50 teeth.
   The refusal gives the limit it reached. The pairs of pieces the check keeps are bounded, at about 1.2 GB for the whole
-  process; the rest of its memory grows with the number of faces, by about 57 KB a face, as before.
+  process; the rest of its memory grows with the number of faces, as before: by about
+  57 KB a face in ruled lofts, and more in threads.
 - **Cancelling** stops the check at every stage; the part that filled the memory didn't look.

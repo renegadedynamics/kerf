@@ -241,7 +241,7 @@ internal static partial class SurfaceFolds
         }
 
         // Kerf (decision 82401, placeholder): where parts of the result meet at an edge or a crease
-        Join(sampled, faceList, edgesOf);
+        Join(sampled, faceList, edgesOf, facesOf);
         return EdgeContact(sampled, cells, policy, work) ?? (work.Spent ? work.Stopped : null);
     }
 

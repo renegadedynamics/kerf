@@ -218,6 +218,45 @@ public class CrossingSearchTests
         }
     }
 
+    // Finding what lies across each face's sides had no look: 7.8 s without one for a ruled loft of 11,900 curved faces
+    [Fact]
+    public void Joining_the_faces_at_their_edges_looks_at_cancelling_for_each_face()
+    {
+        const int sides = 6, sections = 5, curved = sides * (sections - 1);
+        Shape made = Sweeps.Loft([.. Enumerable.Range(0, sections).Select(s => (Shape)Wire.Polygon([.. Enumerable.Range(0, sides).Select(k =>
+        {
+            double turn = 2 * Math.PI * k / sides + 0.1 * s;
+            return new Point3D(5 * Math.Cos(turn), 5 * Math.Sin(turn), 4 * s);
+        })], true).Value)], new LoftOptions { Ruled = true, CheckResult = false }).Value.Shape;
+        // The joining comes straight after what is searched without the edges
+        int before = Stop(int.MaxValue, edges: false).Readings, inJoin = 0;
+        for (int still = before - 2; still <= before + curved + 2; still++)
+        {
+            inJoin += Stop(still, edges: true).Where.Contains(".Join(", StringComparison.Ordinal) ? 1 : 0;
+        }
+
+        Assert.Equal(curved, inJoin);
+
+        (int Readings, string Where) Stop(int still, bool edges)
+        {
+            var clock = new LimitClock(still);
+            string where = "";
+            using (Cancellation.WithinOn(TimeSpan.FromHours(1), clock))
+            {
+                try
+                {
+                    Assert.Null(SurfaceFolds.Problem(made, ConstructionDiagnostics.LoftFolds, "loft", "", false, edges));
+                }
+                catch (TimeLimitExceededException e)
+                {
+                    where = e.StackTrace ?? "";
+                }
+            }
+
+            return (clock.Readings, where);
+        }
+    }
+
     // The near pairs were put in order without a look: 3 s from asking to stopping for a gear's section of 60 teeth along an
     // arc. A look at least every so many items, in whatever order they come, and the runtime's order
     [Theory]
