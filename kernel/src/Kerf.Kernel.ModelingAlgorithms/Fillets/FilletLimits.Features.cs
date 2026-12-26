@@ -588,7 +588,7 @@ internal static partial class FilletLimits
                 return null;
             }
             // Two rounds that overlap, each kept whole: valid, and wrong (decision 87102)
-            if (CountedTwice(result, made.Shape, now, part))
+            if (KeptInside(result, made.Shape, now, part))
             {
                 twice = true;
                 return null;
@@ -1148,6 +1148,8 @@ internal static partial class FilletLimits
         said += !known ? $". A smaller {size} may keep clear of it."
             : blend.What == "fillet" && nearest.Stands ? $". A {size} under {limit:G6} keeps clear of it; one above that may still build where the round can rest against its foot."
             : $". A {size} under {limit:G6} keeps clear of it.";
+        // The other way about, the smaller ball rolls on up the larger round, and nothing has to be joined (decision 87103)
+        said += overlaps && blend.What == "fillet" ? " If it has a smaller round at its foot, make the larger round first: that often builds." : "";
         Diagnostic failure = Diagnostic.Error(FilletDiagnostics.ReachesFeature, said)
             .WithShapes([.. blend.Edges.Select(static e => (Shape)e), .. features.SelectMany(static f => f.Faces)]);
         return known ? failure.WithValue(DiagnosticValue.Limit, limit!.Value) : failure;

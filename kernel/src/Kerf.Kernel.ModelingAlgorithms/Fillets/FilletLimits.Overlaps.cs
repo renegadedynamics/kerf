@@ -15,59 +15,104 @@ namespace Kerf.Fillets;
 // foot there is, which leaves a crease between them; and the ball rolled on up that foot, which is tangent to the plate, leaving none.
 internal static partial class FilletLimits
 {
-    // Points each way across a face looked for in the other round, nearer together towards the face's ends: two rounds that overlap a little do
-    // so along their outermost edges. And the most that are asked of the solid
-    private const int OverlapAcross = 48;
-    private const int OverlapAlong = 12;
-    private const int MostOverlapPoints = 256;
+    // Points each way across a face, to find what of it is beside the other round, and then across that; and the most the solids are asked of
+    private const int CoarseAcross = 96;
+    private const int FineAcross = 24;
+    private const int MostOverlapPoints = 128;
 
     /// <summary>
-    /// Whether a union of a part and some features, or a cut of hollows from it, counts twice what the part's blend and a feature both
-    /// take. Where two rounds tangent to one plane cross next to it, the Boolean can miss where they do and keep both whole, one inside the
-    /// other: the result checks as valid, and its volume is the two inputs' together, which breaks no rule of volumes. It is found by a
-    /// feature's points that are inside the other, and settled by what the two have in common (decision 87102).
+    /// Whether a union of a part and some features, or a cut of hollows from it, keeps a face of one that is inside the other. Where two
+    /// rounds tangent to one plane cross next to it, the Boolean can miss where they do and keep both whole: the result checks as valid, and
+    /// what they share is in its volume twice, which breaks no rule of volumes. A point of either's faces strictly inside the other is on
+    /// no boundary of the right result, so one that is on this one's shows it (decision 87102).
     /// </summary>
-    private static bool CountedTwice(Shape before, Shape made, IReadOnlyList<Feature> joined, Shape part)
+    private static bool KeptInside(Shape before, Shape made, IReadOnlyList<Feature> joined, Shape part)
     {
-        double all = joined.Sum(static f => Math.Abs(f.Volume));
-        double claimed = Math.Abs(Apart(made, before));
-        if (Math.Abs(claimed - all) > 1e-6 * all)
-        {
-            return false;
-        }
-
         // Only a face the blend made can be in a feature's way: the rest is as it was in the part
         var own = new HashSet<Surface?>(part.AllFaces().Select(static f => Tool.Surface(f, out _)), ReferenceEqualityComparer.Instance);
-        BoundingBox[] fresh = [.. before.AllFaces().Where(f => !own.Contains(Tool.Surface(f, out _))).Select(static f => f.BoundsOrThrow(optimal: false))];
-        Kerf.Engine.Classification.SolidClassifier? classifier = null;
-        double shared = 0;
+        Face[] fresh = [.. before.AllFaces().Where(f => !own.Contains(Tool.Surface(f, out _)))];
+        BoundingBox[] boxes = [.. fresh.Select(static f => f.BoundsOrThrow(optimal: false))];
+        var result = new Made(made);
         foreach (Feature feature in joined)
         {
-            Containment within = feature.Volume > 0 ? Containment.In : Containment.Out;
-            Point3D[] points = [.. feature.Faces.SelectMany(f => Fine(ShapeCasts.Face(f), fresh))];
-            int every = Math.Max(1, (points.Length + MostOverlapPoints - 1) / MostOverlapPoints);
-            bool overlaps = false;
-            for (int i = 0; i < points.Length && !overlaps; i += every)
-            {
-                Cancellation.ThrowIfRequested();
-                classifier ??= new Kerf.Engine.Classification.SolidClassifier(before);
-                classifier.Perform(points[i], 10 * Tolerance);
-                overlaps = classifier.State() == within;
-            }
-            if (!overlaps)
-            {
-                continue;
-            }
-            Result<ShapeWithHistory<Shape>> common = feature.Volume > 0
-                ? Kerf.Booleans.BooleanOperations.Intersect([before], [feature.Solid], AsItIs)
-                : Kerf.Booleans.BooleanOperations.Cut([feature.Solid], [before], AsItIs);
-            if (!common.TryGetValue(out ShapeWithHistory<Shape>? both) || both.Shape.AllSolids().Length == 0)
+            Face[] faces = [.. feature.Faces.Select(static f => ShapeCasts.Face(f))];
+            if (Kept(faces, boxes, before, feature.Volume > 0 ? Containment.In : Containment.Out)
+                || Kept(fresh, [.. faces.Select(static f => f.BoundsOrThrow(optimal: false))], feature.Solid, Containment.In))
             {
                 return true;
             }
-            shared += both.Shape.AllSolids().Sum(static s => Math.Abs(Integral.Volume(s)));
         }
-        return Math.Abs(claimed - (all - shared)) > Math.Max(1e-9 * all, 0.1 * shared);
+        return false;
+
+        bool Kept(Face[] looked, BoundingBox[] near, Shape other, Containment within)
+        {
+            Spot[] spots = [.. looked.SelectMany(f => Beside(f, near))];
+            int every = Math.Max(1, (spots.Length + MostOverlapPoints - 1) / MostOverlapPoints);
+            Kerf.Engine.Classification.SolidClassifier? classifier = null;
+            for (int i = 0; i < spots.Length; i += every)
+            {
+                Cancellation.ThrowIfRequested();
+                classifier ??= new Kerf.Engine.Classification.SolidClassifier(other);
+                classifier.Perform(spots[i].At, spots[i].Tolerance);
+                if (classifier.State() == within && result.State(spots[i]) == Containment.On)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    // Points of a face that are in one of the boxes, however little of the face is: its parameters are gone over, and then what is near a box
+    private static IEnumerable<Spot> Beside(Face given, BoundingBox[] boxes)
+    {
+        BoundingBox own = given.BoundsOrThrow(optimal: false);
+        if (!boxes.Any(b => b.Intersects(own)))
+        {
+            yield break;
+        }
+        Face face = ShapeCasts.Face(given.Oriented(Orientation.Forward));
+        var surface = new FaceSurfaceAdaptor(face);
+        BrepTools.UVBounds(face, out double u1, out double u2, out double v1, out double v2);
+        double du = (u2 - u1) / CoarseAcross, dv = (v2 - v1) / CoarseAcross;
+        surface.D1((u1 + u2) / 2, (v1 + v2) / 2, out _, out Vector3D alongU, out Vector3D alongV);
+
+        // A cell's size, so that none beside a box is passed over
+        double cell = (alongU.Magnitude * du) + (alongV.Magnitude * dv);
+        FClass2d? inside = null;
+        foreach (BoundingBox box in boxes.Where(b => b.Intersects(own)))
+        {
+            BoundingBox around = box.Enlarged(cell);
+            double a1 = double.MaxValue, a2 = double.MinValue, b1 = double.MaxValue, b2 = double.MinValue;
+            for (int i = 0; i <= CoarseAcross; i++)
+            {
+                for (int j = 0; j <= CoarseAcross; j++)
+                {
+                    double u = u1 + (i * du), v = v1 + (j * dv);
+                    if (around.Contains(surface.Value(u, v)))
+                    {
+                        (a1, a2, b1, b2) = (Math.Min(a1, u), Math.Max(a2, u), Math.Min(b1, v), Math.Max(b2, v));
+                    }
+                }
+            }
+            if (a1 > a2)
+            {
+                continue;
+            }
+            (a1, a2, b1, b2) = (Math.Max(u1, a1 - du), Math.Min(u2, a2 + du), Math.Max(v1, b1 - dv), Math.Min(v2, b2 + dv));
+            for (int i = 0; i < FineAcross; i++)
+            {
+                for (int j = 0; j < FineAcross; j++)
+                {
+                    var uv = new Point2D(a1 + ((a2 - a1) * (i + 0.5) / FineAcross), b1 + ((b2 - b1) * (j + 0.5) / FineAcross));
+                    Point3D at = surface.Value(uv.X, uv.Y);
+                    if (box.Contains(at) && (inside ??= new FClass2d(face, 1e-9)).Perform(uv) == Containment.In)
+                    {
+                        yield return new Spot(given, at, 10 * Tolerance);
+                    }
+                }
+            }
+        }
     }
 
     /// <summary>Of whole circles that share a plane, on edges that all turn one way, the one of the largest radius: where their rounds overlap, no one tool makes them
@@ -83,41 +128,6 @@ internal static partial class FilletLimits
         var once = new HashSet<Shape>(ShapeHasher.Instance);
         var twice = new HashSet<Shape>(faces.Where(f => !once.Add(f)), ShapeHasher.Instance);
         return twice.Count == 1 && neighbours.Normal(ShapeCasts.Face(twice.First())) is not null ? rims.MaxBy(static r => r.Radius) : null;
-    }
-
-    // Points across a face inside one of the boxes, close together at its ends
-    private static IEnumerable<Point3D> Fine(Face given, BoundingBox[] boxes)
-    {
-        BoundingBox own = given.BoundsOrThrow(optimal: false);
-        BoundingBox[] near = [.. boxes.Where(b => b.Intersects(own))];
-        if (near.Length == 0)
-        {
-            yield break;
-        }
-        Face face = ShapeCasts.Face(given.Oriented(Orientation.Forward));
-        var surface = new FaceSurfaceAdaptor(face);
-        BrepTools.UVBounds(face, out double u1, out double u2, out double v1, out double v2);
-        // The longer way gets more of them
-        surface.D1((u1 + u2) / 2, (v1 + v2) / 2, out _, out Vector3D du, out Vector3D dv);
-        bool longU = du.Magnitude * (u2 - u1) >= dv.Magnitude * (v2 - v1);
-        int across = longU ? OverlapAcross : OverlapAlong, along = longU ? OverlapAlong : OverlapAcross;
-        var inside = new FClass2d(face, 1e-9);
-        for (int i = 0; i < across; i++)
-        {
-            for (int j = 0; j < along; j++)
-            {
-                var uv = new Point2D(Place(u1, u2, i, across, longU), Place(v1, v2, j, along, !longU));
-                Point3D at = surface.Value(uv.X, uv.Y);
-                if (near.Any(b => b.Contains(at)) && inside.Perform(uv) == Containment.In)
-                {
-                    yield return at;
-                }
-            }
-        }
-
-        // Evenly along the face, and by the cosine across it
-        static double Place(double from, double to, int i, int count, bool even) =>
-            from + (to - from) * (even ? (i + 0.5) / count : (1 - Math.Cos(Math.PI * (i + 0.5) / count)) / 2);
     }
 
     /// <summary>
