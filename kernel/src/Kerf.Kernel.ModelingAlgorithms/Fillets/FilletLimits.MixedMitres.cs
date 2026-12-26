@@ -137,6 +137,11 @@ internal static partial class FilletLimits
     public static EngineOutcome? ConvexChamferInstead(Shape shape, Edge[] edges, double length) =>
         Safely(() => ConvexChamfer(shape, edges, length, meeting: true));
 
+    /// <summary>The vertices that two of the edges or more share.</summary>
+    public static Vertex[] Shared(IReadOnlyList<Edge> edges) =>
+        [.. edges.SelectMany(static e => e.AllVertices().DistinctBy(static v => (Shape)v, ShapeHasher.Instance)).GroupBy(static v => (Shape)v, ShapeHasher.Instance)
+                 .Where(static g => g.Count() > 1).Select(static g => g.First())];
+
     /// <summary>Whether the faces of these straight edges between planes meet at different angles; false where that isn't known.</summary>
     public static bool MeetAtDifferentAngles(Shape shape, IReadOnlyList<Edge> edges)
     {

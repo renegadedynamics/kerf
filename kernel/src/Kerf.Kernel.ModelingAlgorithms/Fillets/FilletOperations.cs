@@ -600,7 +600,9 @@ public static class FilletOperations
                         if (options.CheckResult && specs.All(s => s.EndRadius is null && s.Radius == specs[0].Radius)
                             && FilletLimits.WrongAtMixedMitre(solid, [.. specs.Select(static s => s.Edge)], outcome.Shape(), Alone, "fillet", "radius", specs[0].Radius, _ => specs[0].Radius) is { } wrong)
                         {
-                            return new EngineOutcome(false, static () => default, Failure: wrong, MoreFailures: [wrong]);
+                            // Built as that common part, where it can be (decision 87306)
+                            return FilletLimits.ManyEdgeMitres(solid, specs, options, Contours, fillet, Check, FilletLimits.Shared([.. specs.Select(static s => s.Edge)]))
+                                ?? new EngineOutcome(false, static () => default, Failure: wrong, MoreFailures: [wrong]);
                         }
                         built = outcome;
                         return outcome;
@@ -650,6 +652,13 @@ public static class FilletOperations
                     }
                     ImmutableArray<Diagnostic> faulty = Faulty(fillet, fillet.FaultyContourCount, fillet.FaultyContour, fillet.StripeStatus, specs.Length, "fillet");
                     ImmutableArray<Diagnostic> wrongCorners = PatchedCorners.Reasons(fillet, solid, specs);
+
+                    // Refused for the patch at a corner of three edges: the mitre there, what each round leaves alone in common (decision 87306)
+                    if (options.CheckResult && !wrongCorners.IsEmpty
+                        && FilletLimits.ManyEdgeMitres(solid, specs, options, Contours, fillet, Check, PatchedCorners.Refused(fillet)) is { } common)
+                    {
+                        return common;
+                    }
                     faulty = wrongCorners.IsEmpty ? faulty : faulty is [{ Shapes.Length: 0 }] ? wrongCorners : [.. wrongCorners, .. faulty];
                     if (fit is { } known && FilletLimits.TooLarge(known, specs) is { } tooLarge)
                     {

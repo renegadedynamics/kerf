@@ -37,17 +37,18 @@ internal static partial class FilletLimits
     /// <param name="contours">ChFi3d with the contours of the specs given, not built.</param>
     /// <param name="whole">That of all of them.</param>
     /// <param name="check">The operation's checks of a result.</param>
+    /// <param name="refused">Corners of three edges and two rounds to mitre as well, where ChFi3d's own is refused as wrong (decision 87306).</param>
     public static EngineOutcome? ManyEdgeMitres(Shape shape, EdgeFillet[] specs, FilletOptions options, Func<EdgeFillet[], MakeFillet> contours, MakeFillet whole,
-                                                Func<Shape, Diagnostic?> check)
+                                                Func<Shape, Diagnostic?> check, IReadOnlyList<Kerf.Topology.Vertex>? refused = null)
     {
         int count = whole.ContourCount;
         if (count < 2)
         {
             return null;
         }
-        var corners = whole.InternalBuilder().ContourCorners();
-        static bool Mitred((Kerf.Topology.Vertex Corner, int SharpEdges, List<(int Contour, Edge Edge, TypeOfConcavity Kind, double Radius)> Ends) c) =>
-            c.SharpEdges > 3 && c.Ends.Count > 1 && c.Ends.Count <= c.SharpEdges && !AllByOneRadius(c) && c.Ends[0].Kind is TypeOfConcavity.Convex or TypeOfConcavity.Concave
+        var corners = whole.InternalBuilder().ContourCorners(refused is not null);
+        bool Mitred((Kerf.Topology.Vertex Corner, int SharpEdges, List<(int Contour, Edge Edge, TypeOfConcavity Kind, double Radius)> Ends) c) =>
+            (c.SharpEdges > 3 || (c.Ends.Count == 2 && refused?.Any(v => v.IsSame(c.Corner)) == true)) && c.Ends.Count > 1 && c.Ends.Count <= c.SharpEdges && !AllByOneRadius(c) && c.Ends[0].Kind is TypeOfConcavity.Convex or TypeOfConcavity.Concave
             && c.Ends.TrueForAll(e => e.Kind == c.Ends[0].Kind) && c.Ends.DistinctBy(static e => e.Contour).Count() == c.Ends.Count;
         static bool AllByOneRadius((Kerf.Topology.Vertex Corner, int SharpEdges, List<(int Contour, Edge Edge, TypeOfConcavity Kind, double Radius)> Ends) c) =>
             c.Ends.Count == c.SharpEdges && c.Ends.TrueForAll(e => e.Radius == c.Ends[0].Radius);
@@ -58,7 +59,7 @@ internal static partial class FilletLimits
         }
         try
         {
-            return !(mitred.TrueForAll(static c => c.Ends.Count == 2) && WithoutPlates()) && (Runs(true) ?? Runs(false)) is { } runs ? Made(runs) : null;
+            return !(refused is null && mitred.TrueForAll(static c => c.Ends.Count == 2) && WithoutPlates()) && (Runs(true) ?? Runs(false)) is { } runs ? Made(runs) : null;
         }
         catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {

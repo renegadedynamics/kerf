@@ -87,7 +87,7 @@ public class AngledPrismLimitTests
     public void An_upright_and_a_top_edge_at_a_hexagons_corner_past_where_OCCTs_corner_goes_wrong()
     {
         // From 4.33 OCCT's corner left more at a longer length (436.03 at 4.4 after 418.53 at 4.3): the chamfer is built from its
-        // planes now, what the two edges' own have in common, falling as it should; the fillet fails, saying why
+        // planes now, what the two edges' own have in common, falling as it should; and the fillet as what its two rounds have in common
         Part hex = Extrude(new RegularPolygon(5, 6), 8).Value;
         var corner = hex.Vertices().OrderBy(v => v.X + v.Y + v.Z).Last();
         var at = hex.Edges().Where(e => e.Vertices().Any(w => w.IsSame(corner))).ToList();
@@ -95,8 +95,10 @@ public class AngledPrismLimitTests
         Same(Chamfer(hex, edges, 4.3), 418.527040);
         Same(Chamfer(hex, edges, 4.4), 413.994452);
         Same(Chamfer(hex, edges, 4.9), 390.084221);
-        Result<Part> fillet = Fillet(hex, edges, 4.4);
-        Assert.True(fillet.IsFailure);
-        Assert.Contains(fillet.Diagnostics, d => d.Message.Contains("is wrong where two of them meet at a corner at different angles", StringComparison.Ordinal));
+
+        // The fillet's volumes by one integral over the distance in from the top edge: the kernel's FilletAngledLimitTests has the formula
+        Same(Fillet(hex, edges, 4.3), 490.006396);
+        Same(Fillet(hex, edges, 4.4), 488.568960);
+        Same(Fillet(hex, edges, 4.9), 480.839649);
     }
 }

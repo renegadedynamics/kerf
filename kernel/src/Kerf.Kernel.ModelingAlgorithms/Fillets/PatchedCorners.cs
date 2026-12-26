@@ -23,6 +23,10 @@ internal static class PatchedCorners
     public static ImmutableArray<Diagnostic> Reasons(MakeFillet fillet, Shape shape, EdgeFillet[] specs) =>
         [.. fillet.InternalBuilder().PatchesOffTheBall.Where(static c => c.Refused).Select(c => Reason(c, shape, specs))];
 
+    /// <summary>The corners of two rounds ChFi3d's fillet was refused for.</summary>
+    public static Vertex[] Refused(MakeFillet fillet) =>
+        [.. fillet.InternalBuilder().PatchesOffTheBall.Where(static c => c.Refused && c.Rounds == 2).Select(static c => c.Corner)];
+
     private static Diagnostic Warning(PatchedCorner corner, EdgeFillet[] specs) =>
         Told(corner, specs, Diagnostic.Warning(FilletDiagnostics.CornerPatched,
             $"The fillet's corner at {At(corner)}, where {corner.SharpEdges} edges meet and {(corner.Rounds == 1 ? "one of them is" : $"{corner.Rounds} of them are")} rounded, "

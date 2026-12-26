@@ -1744,7 +1744,8 @@ limit is where they leave nothing of the face. On angled prisms the fillets at t
 prism's every edge to a capsule at its inradius, one top edge whose fillet ends on two faces at each end, three edges at a
 corner. Two fillets or chamfers meeting at a corner whose faces meet at different angles (an upright and a top edge of a
 hexagonal prism) are checked against each edge's own: where OCCT's corner comes out wrong, from 4.33 on a prism of radius
-5, the chamfer is built from its planes instead and the fillet fails, saying so.
+5, the chamfer is built from its planes instead, and the fillet as what its two rounds leave in common. A fillet whose corner can't
+be built so fails, saying which corner and how far off it would be.
 
 **Where four edges or more meet at a corner,** as at a pyramid's tip, every edge rounded by one radius leaves the ball's
 skin; anything else leaves the mitre. The ball's skin is what a ball of that radius touches as it rolls in the corner, and the
