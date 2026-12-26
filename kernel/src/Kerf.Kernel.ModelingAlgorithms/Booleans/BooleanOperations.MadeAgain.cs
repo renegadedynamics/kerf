@@ -72,9 +72,14 @@ public static partial class BooleanOperations
             {
                 continue;
             }
-            if (MadeTurned(rule, arguments, tools, turned, options, cancellationToken, null, null, proved: true, SeamsTurned) is { } made)
+            if (MadeTurned(rule, arguments, tools, turned, options, cancellationToken, null, null, proved: true, SeamsTurned, out bool tooThin) is { } made)
             {
                 return made;
+            }
+            // Right at every point asked, and the parts too thin to ask enough: no other way would be proved
+            if (tooThin)
+            {
+                return null;
             }
         }
         return null;
@@ -89,12 +94,35 @@ public static partial class BooleanOperations
     // without the growth (decision 87403): the check asks nothing within a tolerance of the result's boundary, so it can't see
     // what such an edge or vertex hides. A ball whose pole was 5e-5 from the seam of a tube was cut from it along an edge of 0.39,
     // 8% of what it takes missing, and a cone's tip in a ring was lost whole under a vertex of 1.98. Null where the result is as tight as it
-    // should be, or nothing better was made. Only the tolerances are read of an ordinary result
+    // should be, or nothing better was made; invalid where nothing was and points say it is wrong, which the caller refuses. Only the tolerances are read of an ordinary result
     private static Result<ShapeWithHistory<Shape>>? Tighter(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result,
                                                  BooleanOptions? options, CancellationToken cancellationToken) =>
         !IsLoose(arguments, tools, result) ? null
         : WithSpheresTurned(rule, arguments, tools, options, cancellationToken, first: result, reach: TurnedSpheres.Nearby)
-          ?? WithSeamsTurned(rule, arguments, tools, options, cancellationToken);
+          ?? WithSeamsTurned(rule, arguments, tools, options, cancellationToken)
+          ?? (Hides(rule, arguments, tools, result, LooseOfSize * Smallest(arguments.Concat(tools)))
+              ? Result<ShapeWithHistory<Shape>>.Invalid(new ShapeWithHistory<Shape>(result, ShapeHistory.Empty), HiddenByTolerance) : (Result<ShapeWithHistory<Shape>>?)null);
+
+    // Whether points say a loose result is wrong. They are classified in a copy of it with no tolerance past the slack, as one within
+    // the tolerance of a vertex is on the boundary: all the cone's tip took lay so near the vertex of 1.98
+    private static bool Hides(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, double slack)
+    {
+        if (!PointProof.Covers(arguments, tools))
+        {
+            return false;
+        }
+        var copies = new Kerf.Engine.Construction.Api.Copy(result, false);
+        Shape tight = copies.InternalModifiedShape(result);
+        new Kerf.Engine.Healing.Fixes.ShapeToleranceFixer().LimitTolerance(tight, 0, slack);
+        return PointProof.Contradicted(rule, arguments, tools, tight, slack);
+    }
+
+    private static Diagnostic HiddenByTolerance => Diagnostic.Error(DiagnosticCode.InvalidResult,
+        "The Boolean's result is wrong: points clear of the inputs' faces are in it where they shouldn't be, or aren't where they should, by an edge or a vertex whose tolerance grew so large that it hid where the inputs cross. Moving one of them a little may help.");
+
+    // The size of the smallest of some shapes, by their boxes
+    private static double Smallest(IEnumerable<Shape> shapes) =>
+        shapes.Min(static s => s.BoundsOrThrow(optimal: false) is { IsEmpty: false } box ? box.Minimum.DistanceTo(box.Maximum) : 0);
 
     private static bool IsLoose(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result)
     {
@@ -118,7 +146,7 @@ public static partial class BooleanOperations
     {
         double largest = Math.Max(EdgesTolerance(result), Vertices(result));
         return largest > Approximated * Math.Max(Kerf.Geometry.Tolerances.Linear, BooleanVolumes.LargestTolerance(arguments, tools, null))
-               && largest > LooseOfSize * arguments.Concat(tools).Append(result).Min(static s => s.BoundsOrThrow(optimal: false) is { IsEmpty: false } box ? box.Minimum.DistanceTo(box.Maximum) : 0);
+               && largest > LooseOfSize * Smallest(arguments.Concat(tools).Append(result));
     }
 
     private static readonly Diagnostic SeamsTurned =

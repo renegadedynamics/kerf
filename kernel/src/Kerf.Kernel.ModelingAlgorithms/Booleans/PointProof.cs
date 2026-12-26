@@ -37,11 +37,17 @@ internal static class PointProof
     /// Whether <paramref name="result"/> is proved to hold just what <paramref name="rule"/> of the inputs says, at every point
     /// asked. False where a point differs or can't be decided, or where the points don't reach enough of two solids to say.
     /// </summary>
-    internal static bool Holds(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result)
+    internal static bool Holds(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result) =>
+        Holds(rule, arguments, tools, result, out _);
+
+    // As above; tooThin says whether the points didn't reach a part of the inputs often enough, so that no other result of theirs
+    // can be proved either
+    internal static bool Holds(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, out bool tooThin)
     {
+        tooThin = false;
         try
         {
-            return HoldsAsked(rule, arguments, tools, result);
+            return HoldsAsked(rule, arguments, tools, result, out tooThin);
         }
         catch (Exception e) when (Engine.Foundation.Refusal.IsFailure(e))
         {
@@ -49,8 +55,9 @@ internal static class PointProof
         }
     }
 
-    private static bool HoldsAsked(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result)
+    private static bool HoldsAsked(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, out bool tooThin)
     {
+        tooThin = false;
         if (SolidsOf(arguments) is not { } first || SolidsOf(tools) is not { } second || SolidsOf([result]) is not { } made)
         {
             return false;
@@ -70,11 +77,59 @@ internal static class PointProof
                     any = true;
                     if (!asked.Of(one, other))
                     {
+                        tooThin = asked.Short;
                         return false;
                     }
                 }
             }
             return any;
+        }
+        finally
+        {
+            foreach (Classified solid in asked.Arguments.Concat(asked.Tools).Concat(asked.Result))
+            {
+                solid.Classifier.Destroy();
+            }
+        }
+    }
+
+    // How many points must say a result is wrong before it is refused for them, so that no one point misjudged does it
+    private const int Against = 2;
+
+    /// <summary>
+    /// Whether points say <paramref name="result"/> is wrong: <see cref="Against"/> or more that lie further than
+    /// <paramref name="slack"/> from the inputs' faces, where the result holds what the operation says it shouldn't or lacks what it
+    /// should (decision 87403). Not the opposite of being proved: a result neither proved nor contradicted stands.
+    /// </summary>
+    internal static bool Contradicted(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, double slack)
+    {
+        if (SolidsOf(arguments) is not { } first || SolidsOf(tools) is not { } second || SolidsOf([result]) is not { } made)
+        {
+            return false;
+        }
+        var asked = new Asked(rule, Of(first), Of(second), Of(made));
+        try
+        {
+            int against = 0;
+            foreach (Classified one in asked.Arguments)
+            {
+                foreach (Classified other in asked.Tools.Where(t => one.Box.Intersects(t.Box)))
+                {
+                    foreach (Point3D point in Enumerable.Range(1, Most).Select(i => At(i, one.Box, other.Box))
+                                 .Concat(Asked.Under(one, Coarse, [2 * slack, 8 * slack])).Concat(Asked.Under(other, Coarse, [2 * slack, 8 * slack])))
+                    {
+                        if (asked.Wrong(point, slack) && ++against >= Against)
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+        catch (Exception e) when (Engine.Foundation.Refusal.IsFailure(e))
+        {
+            return false;
         }
         finally
         {
@@ -124,8 +179,8 @@ internal static class PointProof
     }
 
     // The points each way on a face, the finer grid only where the first reached a part too seldom, and how deep under it, of
-    // the solid's size
-    private static readonly int[] UnderGrids = [24, 72];
+    // the solid's size. The finer one is asked in steps of a prime, so that its first points are spread over the face
+    private const int Coarse = 24, Fine = 53, Step = 1009;
     private static readonly double[] Depths = [1e-3, 1e-4, 1e-5];
 
     private sealed record Classified(Solid Solid, BoundingBox Box, SolidClassifier Classifier);
@@ -135,6 +190,9 @@ internal static class PointProof
 
     private sealed record Asked(BooleanKind Rule, List<Classified> Arguments, List<Classified> Tools, List<Classified> Result)
     {
+        /// <summary>Whether the points didn't reach a part of two solids often enough, which no other result of the same inputs changes.</summary>
+        public bool Short { get; private set; }
+
         // One solid of each side: points of the box they share until enough fall in each part of the two, then points of the box
         // each two of their faces share, where their crossing runs
         public bool Of(Classified one, Classified other)
@@ -154,7 +212,7 @@ internal static class PointProof
             }
             // A part too thin for those to fall in often is asked for just inside each solid's own faces, where it lies (decision
             // 87401): a ball of 5 in a ring's tube of 5, all but 0.014 of its 524
-            foreach (int grid in UnderGrids)
+            foreach (int grid in (ReadOnlySpan<int>)[Coarse, Fine])
             {
                 if ((Math.Min(both, first) < Hits && !UnderFaces(one, other, grid, ref both, ref first))
                     || (Math.Min(both, second) < Hits && !UnderFaces(other, one, grid, ref both, ref second)))
@@ -164,6 +222,7 @@ internal static class PointProof
             }
             if (Math.Min(both, Math.Min(first, second)) < Hits)
             {
+                Short = true;
                 return false;
             }
 
@@ -194,11 +253,53 @@ internal static class PointProof
             return true;
         }
 
+        // Whether a point is in two solids of a union's result, which then holds what they share twice: a cone and a ring left whole
+        // through each other hold each point of their union, and say nothing by that
+        private bool Twice(Point3D point) =>
+            Rule == BooleanKind.Fuse && Result.Count > 1 && Result.Count(solid => StateOf(solid, point) == Containment.In) > 1;
+
+        // Whether a point clear of the inputs' faces is in the result where it shouldn't be, or isn't where it should
+        public bool Wrong(in Point3D point, double slack)
+        {
+            Cancellation.ThrowIfRequested();
+            return !Right(point) && StateOf(Arguments, point, slack) is Containment.In or Containment.Out && StateOf(Tools, point, slack) is Containment.In or Containment.Out
+                   && StateOf(Result, point) is Containment.In or Containment.Out;
+        }
+
         // Points just inside a solid under a grid on each of its faces, at each depth: how many are in the other too, and how many
         // aren't; false where the result is wrong at one
         private bool UnderFaces(Classified solid, Classified other, int grid, ref int both, ref int alone)
         {
             double size = solid.Box.Minimum.DistanceTo(solid.Box.Maximum);
+            foreach (Point3D point in Under(solid, grid, [.. Depths.Select(d => d * size)]))
+            {
+                if (Math.Min(both, alone) >= Hits)
+                {
+                    return true;
+                }
+                // Only what is short is asked about: the result's own classifying costs the most
+                if (StateOf(solid, point) != Containment.In)
+                {
+                    continue;
+                }
+                Containment there = StateOf(other, point);
+                if (!(there == Containment.In && both < Hits) && !(there == Containment.Out && alone < Hits))
+                {
+                    continue;
+                }
+                if (!Right(point))
+                {
+                    return false;
+                }
+                both += there == Containment.In ? 1 : 0;
+                alone += there == Containment.Out ? 1 : 0;
+            }
+            return true;
+        }
+
+        // The points at each depth on both sides of a grid on each of a solid's faces
+        public static IEnumerable<Point3D> Under(Classified solid, int grid, double[] depths)
+        {
             foreach (Face face in solid.Solid.SubShapes<Face>().Take(FacePairs))
             {
                 var surface = new Engine.Topology.Adaptors.FaceSurfaceAdaptor(face, true);
@@ -207,38 +308,22 @@ internal static class PointProof
                 {
                     continue;
                 }
-                for (int i = 0; i < grid; i++)
+                for (int n = 0; n < grid * grid; n++)
                 {
-                    for (int j = 0; j < grid; j++)
+                    int k = (int)((long)n * Step % (grid * grid));
+                    surface.D1(u0 + (u1 - u0) * (k / grid + 0.5) / grid, v0 + (v1 - v0) * (k % grid + 0.5) / grid, out Point3D on, out Vector3D du, out Vector3D dv);
+                    Vector3D normal = du.Cross(dv);
+                    if (!(normal.Magnitude > 0))
                     {
-                        surface.D1(u0 + (u1 - u0) * (i + 0.5) / grid, v0 + (v1 - v0) * (j + 0.5) / grid, out Point3D on, out Vector3D du, out Vector3D dv);
-                        Vector3D normal = du.Cross(dv);
-                        if (!(normal.Magnitude > 0))
-                        {
-                            continue;
-                        }
-                        foreach (double depth in Depths)
-                        {
-                            foreach (int way in (ReadOnlySpan<int>)[1, -1])
-                            {
-                                Point3D point = on.Translated(normal * (way * depth * size / normal.Magnitude));
-                                if (StateOf(solid, point) != Containment.In)
-                                {
-                                    continue;
-                                }
-                                if (!Right(point))
-                                {
-                                    return false;
-                                }
-                                Containment there = StateOf(other, point);
-                                both += there == Containment.In ? 1 : 0;
-                                alone += there == Containment.Out ? 1 : 0;
-                            }
-                        }
+                        continue;
+                    }
+                    foreach (double depth in depths)
+                    {
+                        yield return on.Translated(normal * (depth / normal.Magnitude));
+                        yield return on.Translated(normal * (-depth / normal.Magnitude));
                     }
                 }
             }
-            return true;
         }
 
         // Whether the result has the point just where the operation says; a point on a boundary says nothing
@@ -263,7 +348,7 @@ internal static class PointProof
             return StateOf(Result, point) switch
             {
                 Containment.On => true,
-                Containment.In => expected,
+                Containment.In => expected && !Twice(point),
                 Containment.Out => !expected,
                 _ => false,
             };
@@ -292,12 +377,12 @@ internal static class PointProof
     }
 
     // In where one of the solids holds the point; otherwise unknown where one can't say, and on where one has it on its boundary
-    private static Containment StateOf(List<Classified> solids, in Point3D point)
+    private static Containment StateOf(List<Classified> solids, in Point3D point, double tolerance = Tolerances.Linear)
     {
         Containment state = Containment.Out;
         foreach (Classified solid in solids)
         {
-            Containment here = StateOf(solid, point);
+            Containment here = StateOf(solid, point, tolerance);
             if (here == Containment.In)
             {
                 return here;
@@ -310,13 +395,13 @@ internal static class PointProof
         return state;
     }
 
-    private static Containment StateOf(Classified solid, in Point3D point)
+    private static Containment StateOf(Classified solid, in Point3D point, double tolerance = Tolerances.Linear)
     {
         if (!solid.Box.Contains(point))
         {
             return Containment.Out;
         }
-        solid.Classifier.Perform(point, Tolerances.Linear);
+        solid.Classifier.Perform(point, tolerance);
         return solid.Classifier.StateOrUnknown();
     }
 }

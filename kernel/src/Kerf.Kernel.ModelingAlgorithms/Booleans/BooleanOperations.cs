@@ -98,7 +98,8 @@ public static partial class BooleanOperations
     /// faces again) and no retried result is given, a failure carrying that warning
     /// (<see cref="Kerf.Geometry.GeometryDiagnostics.ConversionInexact"/>) instead of null, so the warning is never dropped. Where the retry met a curve that runs
     /// round a surface many times over and <paramref name="result"/> couldn't be proved right, an invalid result holding it
-    /// (<see cref="DiagnosticCode.InvalidResult"/>), which the caller refuses. Its spherical faces have new seams and poles, so edges and vertices on them differ from the inputs': an
+    /// (<see cref="DiagnosticCode.InvalidResult"/>), which the caller refuses; so too where an edge's or a vertex's tolerance grew
+    /// past a thousandth of its size, nothing better was made and points say it is wrong (decision 87403). Its spherical faces have new seams and poles, so edges and vertices on them differ from the inputs': an
     /// edge may come back split where a new seam crosses it. The kernel's checked Booleans do this themselves; this is for a
     /// caller that makes its own result of them, as Kerf.Modeling does.
     /// </summary>
@@ -128,6 +129,10 @@ public static partial class BooleanOperations
         if (made.IsFailure)
         {
             // The result given stays only if it's proved, where the way was refused for a curve that ran away (decision 86705)
+            if (made.TryGetInvalid(out _))
+            {
+                return made;   // points say the result given is wrong (decision 87403)
+            }
             if (!made.Diagnostics.Any(TurnedSeams.IsFault) && RunawayCurves.Endless && Unproved(kind, arguments, tools, result))
             {
                 return Result<ShapeWithHistory<Shape>>.Invalid(new ShapeWithHistory<Shape>(result, ShapeHistory.Empty), ProvedByNothing);
@@ -1000,9 +1005,13 @@ public static partial class BooleanOperations
     {
         Result<ShapeWithHistory<Shape>>? again = FirstRight(rule, arguments, tools, options, cancellationToken, first);
         // Right by the check, but too loose for it to see what is under its edges and vertices (decision 87403)
-        return again is { } passed && passed.TryGetValue(out ShapeWithHistory<Shape>? loose) && Tighter(rule, arguments, tools, loose.Shape, options, cancellationToken) is { } tight
-            ? tight
-            : again;
+        if (again is not { } passed || !passed.TryGetValue(out ShapeWithHistory<Shape>? loose)
+            || Tighter(rule, arguments, tools, loose.Shape, options, cancellationToken) is not { } tight)
+        {
+            return again;
+        }
+        // One that points say is wrong is none at all: the first attempt's failure stands
+        return tight.TryGetInvalid(out _) ? (Result<ShapeWithHistory<Shape>>?)null : tight;
     }
 
     private static Result<ShapeWithHistory<Shape>>? FirstRight(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools,
@@ -1035,7 +1044,7 @@ public static partial class BooleanOperations
         {
             return Result<ShapeWithHistory<Shape>>.Failure(fault);
         }
-        return spheresTurned is not { } turned ? null : MadeTurned(rule, arguments, tools, turned, options, cancellationToken, grown, first, proved: reach > 0, SpheresTurned);
+        return spheresTurned is not { } turned ? null : MadeTurned(rule, arguments, tools, turned, options, cancellationToken, grown, first, proved: reach > 0, SpheresTurned, out _);
     }
 
     private static readonly Diagnostic SpheresTurned =
@@ -1045,8 +1054,9 @@ public static partial class BooleanOperations
     // and agrees with another of the same; with proved, by the points too
     private static Result<ShapeWithHistory<Shape>>? MadeTurned(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools,
                                                     (Shape[] Arguments, Shape[] Tools, ShapeHistory History) turned, BooleanOptions? options,
-                                                    CancellationToken cancellationToken, Shape? grown, Shape? first, bool proved, Diagnostic said)
+                                                    CancellationToken cancellationToken, Shape? grown, Shape? first, bool proved, Diagnostic said, out bool tooThin)
     {
+        tooThin = false;
         BooleanOperation again = rule switch
         {
             BooleanKind.Intersect => new EngineCommon(),
@@ -1064,7 +1074,7 @@ public static partial class BooleanOperations
             || (grown is { } grownFirst && !WithinTolerance(grownFirst, built.Shape))
             || !Consistent(rule, turned.Arguments, turned.Tools, built.Shape, options, cancellationToken, always: proved)
             || BooleanVolumes.CheckAgain(rule, arguments, tools, built.Shape, options?.FuzzyTolerance ?? 0) is not null
-            || (proved && !PointProof.Holds(rule, arguments, tools, built.Shape))
+            || (proved && !PointProof.Holds(rule, arguments, tools, built.Shape, out tooThin))
             || (!proved && Unproved(rule, arguments, tools, built.Shape)))
         {
             return null;

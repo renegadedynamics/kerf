@@ -95,28 +95,37 @@ public class SeamsMovedBooleanTests
         Right(cone.Volume - 56.689 - shared, 0.03, cone.Subtract([pin, ball]));
     }
 
-    /// <summary>Issue 244: four ball feet given together, refused where one after another they were right; the result's history knows each foot.</summary>
+    /// <summary>Issue 244: four ball feet given together, refused where one after another they were right.</summary>
     [Fact]
     public void Four_ball_feet_given_together()
     {
         Part box = new Cylinder(15, 30, align: Up);
-        Part[] feet = [.. new[] { (15, 0), (0, 15), (-15, 0), (0, -15) }.Select(p => (Part)(Placement.Translation(p.Item1, p.Item2, 0) * new Sphere(5)))];
-        Result<ShapeWithHistory<Shape>> made = BooleanOperations.Fuse([box.Shape], [.. feet.Select(f => f.Shape)]);
-        Assert.Equal(22809.335, made.Value.Shape.IntegrateVolume().Value, 0.05);
+        Right(22809.335, 0.05, box.Add([.. new[] { (15, 0), (0, 15), (-15, 0), (0, -15) }.Select(p => (Part)(Placement.Translation(p.Item1, p.Item2, 0) * new Sphere(5)))]));
+    }
+
+    /// <summary>The history of a union whose tools were taken one after another knows each input's faces (decision 87402).</summary>
+    [Fact]
+    public void The_history_runs_through_the_tools_taken_in_turn()
+    {
+        Shape cone = new Cone(10, 5, 20, align: Up).Shape, ball = At(new Sphere(5), new Point3D(-5, -5, 20), new Direction3D(1, 1, 1), new Direction3D(-1, -1, 2)).Shape;
+        Shape pin = ((Part)(Placement.Translation(7, 0, -15) * new Cylinder(1, 50, align: Up))).Shape;
+        Result<ShapeWithHistory<Shape>> made = BooleanOperations.Fuse([cone], [ball, pin]);
         Assert.Contains(made.Diagnostics, d => d.Code == BooleanDiagnostics.RetriedOneAfterAnother);
-        var faces = made.Value.Shape.SubShapes<Face>().ToList();
-        foreach (Face foot in feet.Select(f => ((Shape)f).SubShapes<Face>().Single()))
-        {
-            IReadOnlyList<Shape> now = [.. made.Value.History.Modified(foot)];
-            Assert.NotEmpty(now);
-            Assert.All(now, f => Assert.Contains(faces, g => g.IsSame(f)));
-        }
-        Right(22809.335, 0.05, box.Add(feet));
+        Knows(made.Value, cone, ball, pin);
+    }
+
+    /// <summary>Every face of a result is an input's, by the history.</summary>
+    private static void Knows(ShapeWithHistory<Shape> made, params Shape[] inputs)
+    {
+        var known = new List<Shape>();
+        foreach (Face face in inputs.SelectMany(s => s.SubShapes<Face>()))
+            known.AddRange(made.History.IsRemoved(face) ? [] : made.History.Modified(face) is { Count: > 0 } now ? now : [face]);
+        Assert.All(made.Shape.SubShapes<Face>(), f => Assert.Contains(known, k => k.IsSame(f)));
     }
 
     /// <summary>
-    /// Two cuts that passed the check with nothing said: a ball whose pole is 5e-5 from a tube's seam, cut along an edge of tolerance
-    /// 0.39 (0.0163 of 0.1854 left in), and a cone whose tip is on a ring's side, lost whole under a vertex of 1.98 (decision 87403).
+    /// A cut that passed the check with nothing said: a ball whose pole is 5e-5 from a tube's seam, cut along an edge of tolerance
+    /// 0.39 (0.0163 of 0.1854 left in; decision 87403).
     /// </summary>
     [Fact]
     public void A_result_too_loose_to_check_is_made_again()
@@ -124,9 +133,20 @@ public class SeamsMovedBooleanTests
         Part tube = Extrude(new Ellipse(5.755858454273948, 5.755858454273948), 13.614578413597577).Value;
         AllRight(tube, At(new Sphere(0.45728539673576973), new Point3D(5.755904182813622, 0.45728539673576973, 6.19479245769985), new Direction3D(0, -1, 0),
                           new Direction3D(0.009999500037496877, 0, 0.9999500037496877)), 0.18537, 0.0005);
-        AllRight(new Torus(9.373300361620867, 3.13015549124991),
-                 At(new Cone(2.844807222027303, 0, 8.53442166608191), new Point3D(12.503458697678, 0, -4.267210833040955), new Direction3D(0, 0, 1),
-                    new Direction3D(0.7759048097823875, -0.6308500028981193, 0)), 0.07407, 0.0005);
+    }
+
+    /// <summary>
+    /// And one that nothing makes right: a cone whose tip is on a ring's side, whose cut took nothing off under a vertex of 1.98
+    /// (0.0741 is shared). It is refused, not given (decision 87403).
+    /// </summary>
+    [Fact]
+    public void A_result_too_loose_that_points_say_is_wrong_is_refused()
+    {
+        Part ring = new Torus(9.373300361620867, 3.13015549124991);
+        Part cone = At(new Cone(2.844807222027303, 0, 8.53442166608191), new Point3D(12.503458697678, 0, -4.267210833040955), new Direction3D(0, 0, 1),
+                       new Direction3D(0.7759048097823875, -0.6308500028981193, 0));
+        Assert.False(ring.Subtract(cone).IsSuccess);
+        Assert.False(ring.Add(cone).IsSuccess);
     }
 
     /// <summary>The seams moved are the old ones' images, and the faces the inputs' own, in the history.</summary>
@@ -137,12 +157,6 @@ public class SeamsMovedBooleanTests
         Shape shank = At(new Cylinder(2, 30, align: Up), new Point3D(8, 0, 0), new Direction3D(1, 0, 0), new Direction3D(0, 0, -1)).Shape;
         Result<ShapeWithHistory<Shape>> made = BooleanOperations.Fuse([ring.Shape], [shank]);
         Assert.Contains(made.Diagnostics, d => d.Code == BooleanDiagnostics.RetriedWithSeamsTurned);
-        var faces = made.Value.Shape.SubShapes<Face>().ToList();
-        var known = new List<Shape>();
-        foreach (Face face in new[] { (Shape)ring.Shape, shank }.SelectMany(s => s.SubShapes<Face>()))
-        {
-            known.AddRange(made.Value.History.IsRemoved(face) ? [] : made.Value.History.Modified(face) is { Count: > 0 } now ? now : [face]);
-        }
-        Assert.All(faces, f => Assert.Contains(known, k => k.IsSame(f)));
+        Knows(made.Value, ring.Shape, shank);
     }
 }
