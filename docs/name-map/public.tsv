@@ -193,6 +193,7 @@ Kerf.Construction.FillOptions.Tolerance2D			member
 Kerf.Construction.FillOptions.Tolerance3D			member	
 Kerf.Construction.GordonSurface	GeomFill_Gordon::BuildReport		type	new in 0.13.0 (decision 3529)
 Kerf.Construction.GordonSurface.ContactGap			member	new in 0.13.0 (decision 3529)
+Kerf.Construction.GordonSurface.Creased			member	new in 0.14.0, provisional (decision 84110)
 Kerf.Construction.GordonSurface.Deconstruct			member	new in 0.13.0 (decision 3529)
 Kerf.Construction.GordonSurface.Deviation			member	new in 0.13.0 (decision 3521)
 Kerf.Construction.GordonSurface.Equals			member	new in 0.13.0 (decision 3529)

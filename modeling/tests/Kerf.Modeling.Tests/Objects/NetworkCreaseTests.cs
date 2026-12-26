@@ -826,6 +826,30 @@ public class NetworkCreaseTests(ITestOutputHelper output)
         Assert.DoesNotContain(own.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkCreased);
     }
 
+    [Fact]
+    public void A_smooth_surface_that_fails_a_check_gives_way_to_the_creased_one_that_passes_it()
+    {
+        // The smooth surface of this network folds. Kept in spite of that, by the tests' switch, it fails the check for
+        // folds in its turn, which the creased one passes: that is built then, with the warning, and to the bit as before
+        var (sections, rails) = Through(OnSphere(6, 9));
+        GordonSmoothing.AskedAnyway.Value = true;
+        Result<NetworkSurface> made;
+        try
+        {
+            made = NetworkSurface.Make(sections, rails);
+        }
+        finally
+        {
+            GordonSmoothing.AskedAnyway.Value = false;
+        }
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(3, ReasonOf(made));
+        Assert.Contains("failed a check", made.Diagnostics.Single(d => d.Code == ModelingDiagnostics.NetworkCreased).Message);
+        var before = By(GordonLaw.Linear, () => NetworkSurface.Make(sections, rails));
+        Assert.Equal(SurfaceOf(before.Value).ControlPoints.Values, SurfaceOf(made.Value).ControlPoints.Values);
+        Assert.Equal(before.Value.Report.Deviation, made.Value.Report.Deviation);
+    }
+
     [Theory]
     [InlineData(1, true)]
     [InlineData(1.1, true)]

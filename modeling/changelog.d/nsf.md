@@ -19,7 +19,8 @@
 - **New warning, `modeling.network-creased`** (provisional: it may change)**:** where no smooth surface is made, the creased
   one is built as before, and now says so and why (value `reason`): 1 the smooth one would take over four times the poles,
   which is every uneven network of about 8 x 8 curves or more; 2 it would bend much more sharply somewhere, or fold, for the less
-  even ones; 3 it couldn't be made; 4 arcs of 150° or more join in pieces there; 5 a curve given turns a corner, and the surface
+  even ones; 3 it couldn't be made, or
+  failed a check that the creased one passes; 4 arcs of 150° or more join in pieces there; 5 a curve given turns a corner, and the surface
   turns there by more than the corner does, or on between the others; 6 a family is closed. `Thicken`, `Hollow` and
   `Offset` will fail on it, and `Thicken`'s refusal says that a crease is why. Without the warning no crease of 0.003° or
   more was left, but for corners of the curves given themselves (and up to half as much again as one, as far as the curves

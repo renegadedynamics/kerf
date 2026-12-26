@@ -1369,7 +1369,7 @@ public static class ModelingDiagnostics
     /// Without it the surface is smooth there, or creased by less. A crease is left only where the smooth form can't be had:
     /// the message says why, and the value <c>reason</c> is one of these: 1, it would take over four times the poles; 2, it would
     /// bend much more sharply than the creased surface, or fold; 3, it couldn't be made (nor is
-    /// one tried for an approximate surface); 4, the
+    /// one tried for an approximate surface), or failed a check that this one passes; 4, the
     /// crease is where arcs of 150° or more are made in pieces, which it can't take out; 5, a curve given turns a corner
     /// there, and the surface turns there by more than the corner does; 6, a family is closed. A corner that a curve given turns
     /// itself isn't one, nor a turn of up to half as much again as far as the curves either side. Other values: <c>angle</c> (degrees, the largest turn of its normal), <c>x</c>, <c>y</c>, <c>z</c>

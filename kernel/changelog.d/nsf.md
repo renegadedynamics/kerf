@@ -10,7 +10,8 @@
   They have 1.6 to 4 times the poles, so take longer to mesh, and 1.3 to 2.9 times as long to make.
 - **Left creased, as before, with a new warning, `construction.gordon-creased`** (provisional: it may change), whose value
   `reason` says why: 1 the smooth surface would take over four times the poles (every uneven network of about 8 x 8 curves
-  or more), 2 it would bend much more sharply somewhere, or fold (the less even ones; decision 84107), 3 it couldn't be made, 4 curves made in
+  or more), 2 it would bend much more sharply somewhere, or fold (the less even ones; decision 84107), 3 it couldn't be made, or failed a check of the
+  caller's, 4 curves made in
   pieces, as arcs of 150° or more are, join there, 5 a curve given turns a corner on the same line, and the surface turns there by
   more than the corner does, 6 the surface is closed.
   It also gives the largest turn (`angle`, degrees), the point and the line (`u` or `v`).
@@ -18,3 +19,5 @@
   rounding, so between platforms: it then moves between its curves by up to 1.46 mm on a car-like body of 200 mm, 0.87 mm on a
   nose-like shape of 120 mm, and 1.6% of the size of a strongly curved patch (the largest found).
 - **Unchanged, to the bit:** networks creased by less than 0.003°, or not at all.
+- **New, provisional: `GordonSurface.Creased()`** gives the creased surface that a smooth one took the place of, or null, for a caller
+  whose own checks the smooth one fails (decision 84110).

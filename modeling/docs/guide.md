@@ -1222,7 +1222,7 @@ What you get, and what is refused:
      or more, and any whose splines each go through points of their own between the crossings;
   2. it would bend more than twice as sharply as the creased one does near there, or fold: the crossings are spaced very
      unevenly;
-  3. it couldn't be made;
+  3. it couldn't be made, or failed a check that the creased one passes;
   4. arcs of 150° or more, which are made in pieces, cross arcs (half a torus: 11° along the joins);
   5. a curve given turns a corner (a polyline), and away from that curve the surface turns there by more than the corner
      does, or on beyond the curves next to it;

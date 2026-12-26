@@ -481,10 +481,20 @@ internal class Gordon
     /// the curves given, and why (decision 84103); null where there is none.</summary>
     public (GordonCreaseReason Reason, GordonCrease Crease)? Left { get; private set; }
 
+    /// <summary>The surface as made, and what was measured of it.</summary>
+    internal sealed record Outcome(BSplineSurface Surface, BuildReport Report, IReadOnlyList<double> ProfileParameters, IReadOnlyList<double> GuideParameters,
+                                   (GordonCreaseReason Reason, GordonCrease Crease)? Left);
+
+    /// <summary>
+    /// Where a smooth surface was kept, the creased one it took the place of (decision 84110): for a caller with checks of its
+    /// own that the smooth one fails. Its crease is measured only when it is asked for. Null where none was replaced.
+    /// </summary>
+    public Func<Outcome>? Replaced { get; private set; }
+
     /// <summary>Performs the Gordon surface construction.</summary>
     public void Perform()
     {
-        (Form, Left) = (GordonForm.Plain, null);
+        (Form, Left, Replaced) = (GordonForm.Plain, null, null);
         long mostPoles = 0;
         _prepared = null;
         Build(GordonLaw.Linear, mostPoles, out _);
@@ -525,6 +535,15 @@ internal class Gordon
         {
             (_surface, _report, _profiles, _guides, _profileParams, _guideParams, _isUClosed, _isVClosed, _profileSurfaceParams, _guideSurfaceParams) = made;
         }
+        else
+        {
+            Replaced = () =>
+            {
+                made._surface!.Freeze();
+                var (free, beside) = Creases(made._surface, made._profiles, made._profileSurfaceParams, made._guides, made._guideSurfaceParams, true, GordonSmoothing.LeastCrease);
+                return new Outcome(made._surface, made._report, made._profileSurfaceParams, made._guideSurfaceParams, Larger(GordonCreaseReason.Unbuilt, free, beside));
+            };
+        }
         if (MeasuresCreases)
         {
             (free, beside) = Creases(true, GordonSmoothing.LeastCrease);
@@ -541,8 +560,12 @@ internal class Gordon
 
     // The creases of the surface as it stands
     private (GordonCrease? Free, GordonCrease? Beside) Creases(bool isFull, double limit) =>
-        GordonCreases.Of(_surface!, [.. Enumerable.Range(0, _profiles.Length()).Select(i => _profiles.At(i)!)], _profileSurfaceParams,
-                         [.. Enumerable.Range(0, _guides.Length()).Select(i => _guides.At(i)!)], _guideSurfaceParams, limit, isFull);
+        Creases(_surface!, _profiles, _profileSurfaceParams, _guides, _guideSurfaceParams, isFull, limit);
+
+    private static (GordonCrease? Free, GordonCrease? Beside) Creases(BSplineSurface surface, NCollection_Array1<BSplineCurve3D?> profiles, double[] profileV,
+                                                                     NCollection_Array1<BSplineCurve3D?> guides, double[] guideU, bool isFull, double limit) =>
+        GordonCreases.Of(surface, [.. Enumerable.Range(0, profiles.Length()).Select(i => profiles.At(i)!)], profileV,
+                         [.. Enumerable.Range(0, guides.Length()).Select(i => guides.At(i)!)], guideU, limit, isFull);
 
     // Says the larger crease was left, if either is worth saying, and why
     private void Leave(GordonCreaseReason reason, GordonCrease? free, GordonCrease? beside) => Left = Larger(reason, free, beside);

@@ -86,7 +86,7 @@ public static class ConstructionDiagnostics
     /// place (<see cref="Surfaces.Gordon"/>, a warning): <c>construction.gordon-creased</c>, with why as its value
     /// <c>reason</c>: 1 it would take over four times the poles, 2 it would bend much more sharply than this one, or
     /// fold, 3 it couldn't be made (nor is
-    /// one tried for an approximate surface), 4 curves made in pieces, as arcs of 150° or more are, join there, 5 a curve given turns a
+    /// one tried for an approximate surface), or failed a check of the caller's (<see cref="GordonSurface.Creased"/>), 4 curves made in pieces, as arcs of 150° or more are, join there, 5 a curve given turns a
     /// corner on the same line, and the surface turns there by more than the corner does, 6 the surface is closed. Other values:
     /// <c>angle</c> (degrees, the largest turn of its normal
     /// on such a line), <c>x</c>, <c>y</c>, <c>z</c> where, and <c>u</c> or <c>v</c>, the

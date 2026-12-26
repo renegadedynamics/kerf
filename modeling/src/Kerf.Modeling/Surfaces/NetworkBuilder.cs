@@ -289,15 +289,77 @@ internal static partial class NetworkBuilder
 
         // Asked tangent or curvature continuous at the boundary: the variational fill through the curves (decision 3522),
         // placed by the fitted surface where one was asked and made
-        if (continuous)
-            return Continuous(request, sections, rails, applied, cornerGap, shapes, token, compact);
+        var form = new Form();
+        (Face, NetworkSurfaceReport) Tried() => continuous ? Continuous(request, sections, rails, applied, cornerGap, shapes, token, form, compact)
+            : Exactly(request, sections, rails, all, applied, crossed, tips, crossings, cornerGap, shapes, token, form, compact);
 
+        // Every check below is the surface's own. A surface made smooth (kernel decision 84101) that fails one gives way to the
+        // creased one it took the place of, held to the same checks, so no network is refused for having been smoothed; what
+        // was warned of the one given up goes with it. Where neither passes, the refusal is the creased one's
+        using (var trial = WarningLog.Trying())
+            try
+            {
+                var made = Tried();
+                trial.Stands();
+                return made;
+            }
+            catch (ModelingException) when (!form.IsCreased && form.Used.Any(s => s.Creased() is not null))
+            {
+            }
+            catch (ModelingException)
+            {
+                trial.Stands();
+                throw;
+            }
+        form.IsCreased = true;
+        return Tried();
+    }
+
+    /// <summary>The kernel's surfaces used so far, and whether the creased one is to be used wherever it made a smooth one
+    /// (decision 84110).</summary>
+    private sealed class Form
+    {
+        public List<GordonSurface> Used { get; } = [];
+        public bool IsCreased { get; set; }
+    }
+
+    /// <summary>
+    /// The kernel's Gordon surface through the curves, measured; the creased one where <paramref name="form"/> asks for it,
+    /// or where the smooth one is measured past the tolerance. No measure where it wasn't built,
+    /// or takes too many poles where <paramref name="shapes"/> isn't given to refuse it with.
+    /// </summary>
+    private static (Result<GordonSurface> Made, Measured? Measure) Gordon(List<Curve3D> along, List<Curve3D> across, List<Strand> sections, List<Strand> rails, double tolerance,
+                                                                          bool allowApproximate, Form form, Shape[]? shapes, CancellationToken token)
+    {
+        var made = Surfaces.Gordon(along, across, tolerance, allowApproximate);
+        if (!made.TryGetValue(out var surface))
+            return (made, null);
+        if (form.IsCreased && surface.Creased() is { } creased)
+            (made, surface) = (creased, creased.Value);
+        form.Used.Add(surface);
+        if (shapes is not null)
+            CheckPoles(surface.Surface, shapes);
+        else if (surface.Surface.ControlPoints.RowCount * surface.Surface.ControlPoints.ColumnCount > PoleLimit)
+            return (made, null);
+        var measure = Measure(surface.Surface, sections, rails, surface, tolerance, token);
+        if (!(measure.Stated <= tolerance) && surface.Creased() is { } was)
+        {
+            form.IsCreased = true;
+            (made, measure) = (was, Measure(was.Value.Surface, sections, rails, was.Value, tolerance, token));
+        }
+        return (made, measure);
+    }
+
+    private static (Face Face, NetworkSurfaceReport Report) Exactly(Request request, List<Strand> sections, List<Strand> rails, List<Strand> all, AppliedTolerance applied,
+        Dictionary<(int Section, int Rail), Contact> crossed, List<Tip> tips, List<Point3D> crossings, double cornerGap, Shape[] shapes, CancellationToken token, Form form,
+        (GordonSurface Surface, Measured Measure)? compact)
+    {
+        double tolerance = applied.Value;
         // The kernel's Gordon surface: exact, or approximate where allowed (and, where not, tried to say what it would give)
-        var sectionCurves = sections.Select(c => c.Curve).ToList();
-        var railCurves = rails.Select(c => c.Curve).ToList();
         GordonSurface? gordon = compact?.Surface;
         Measured? measure = compact?.Measure;
-        Result<GordonSurface> made = compact is null ? Surfaces.Gordon(sectionCurves, railCurves, tolerance) : compact.Value.Surface;
+        var (made, taken) = compact is null ? Gordon([.. sections.Select(c => c.Curve)], [.. rails.Select(c => c.Curve)], sections, rails, tolerance, false, form, shapes, token)
+            : (compact.Value.Surface, null);
         // What the kernel said of the surface used: of a crease it left
         IReadOnlyList<Diagnostic> creased = made.Diagnostics;
         string? inexact = null;
@@ -309,8 +371,7 @@ internal static partial class NetworkBuilder
         }
         else if (made.TryGetValue(out var exact))
         {
-            CheckPoles(exact.Surface, shapes);
-            var measured = Measure(exact.Surface, sections, rails, exact, tolerance, token);
+            var measured = taken!;
             if (measured.Stated <= tolerance)
                 (gordon, measure) = (exact, measured);
             else
@@ -339,7 +400,7 @@ internal static partial class NetworkBuilder
             // Fitted: through polynomial curves within a twentieth of the tolerance of the rational ones, or the kernel's
             // approximate fallback; measured against the curves given, and checked for folds (which, where they are found,
             // are the refusal: an approximation that folds says the curves cross over each other between their crossings)
-            var fitted = Fitted(sections, rails, tolerance, token);
+            var fitted = Fitted(sections, rails, tolerance, form, token);
             if (fitted is { } f)
                 try
                 {
@@ -499,7 +560,7 @@ internal static partial class NetworkBuilder
     /// a twentieth of the tolerance of it, the exact construction through those, or else the kernel's approximate fallback;
     /// measured against the curves given. Null where neither builds.
     /// </summary>
-    private static (GordonSurface Surface, Measured Measure, IReadOnlyList<Diagnostic> Said)? Fitted(List<Strand> sections, List<Strand> rails, double tolerance, CancellationToken token)
+    private static (GordonSurface Surface, Measured Measure, IReadOnlyList<Diagnostic> Said)? Fitted(List<Strand> sections, List<Strand> rails, double tolerance, Form form, CancellationToken token)
     {
         List<Curve3D>? Polynomial(List<Strand> strands)
         {
@@ -522,15 +583,14 @@ internal static partial class NetworkBuilder
             }
             return curves;
         }
-        GordonSurface? made = null;
-        IReadOnlyList<Diagnostic> said = [];
-        if (Polynomial(sections) is { } s && Polynomial(rails) is { } r && Surfaces.Gordon(s, r, tolerance, true) is var polynomial && polynomial.TryGetValue(out var g))
-            (made, said) = (g, polynomial.Diagnostics);
-        else if (Surfaces.Gordon([.. sections.Select(c => c.Curve)], [.. rails.Select(c => c.Curve)], tolerance, true) is var fallback && fallback.TryGetValue(out var k) && k.IsApproximate)
-            (made, said) = (k, fallback.Diagnostics);
-        if (made is null || made.Surface.ControlPoints.RowCount * made.Surface.ControlPoints.ColumnCount > PoleLimit)
-            return null;
-        return (made, Measure(made.Surface, sections, rails, made, tolerance, token), said);
+        (Result<GordonSurface> Made, Measured? Measure) given = default;
+        bool isMade = Polynomial(sections) is { } s && Polynomial(rails) is { } r && (given = Gordon(s, r, sections, rails, tolerance, true, form, null, token)).Measure is not null;
+        if (!isMade && !given.Made.IsSuccess)
+        {
+            given = Gordon([.. sections.Select(c => c.Curve)], [.. rails.Select(c => c.Curve)], sections, rails, tolerance, true, form, null, token);
+            isMade = given.Measure is not null && given.Made.Value.IsApproximate;
+        }
+        return isMade ? (given.Made.Value, given.Measure!, given.Made.Diagnostics) : null;
     }
 
     // ---- Before building: the poles, and closed curves' seams ----
