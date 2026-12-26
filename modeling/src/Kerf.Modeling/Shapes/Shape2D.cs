@@ -250,8 +250,8 @@ public static partial class Shape2DExtensions
         /// so a cylinder changes radius and the faces of a shell stay joined.
         /// </summary>
         /// <remarks>
-        /// A curved surface offset by exactly its radius of curvature collapses and is rejected. Offsetting further turns the
-        /// surface inside out, which OCCT reports as success and isn't detected.
+        /// A curved surface offset by exactly its radius of curvature collapses and is rejected. Offsetting further folds the
+        /// surface over itself or turns it inside out, which is made and warned of (<c>offset.too-large</c>, with the radius).
         /// </remarks>
         /// <exception cref="ModelingException">The offset collapsed or failed (<see cref="ModelingDiagnostics.OffsetFailed"/>).</exception>
         internal Shape OffsetCore(double amount)
@@ -270,6 +270,9 @@ public static partial class Shape2DExtensions
             if (!offsetResult.TryKeep(out var built) || built.Shape.IsDefault)
                 throw Failures.Expected(ModelingDiagnostics.OffsetFailed, $"The offset of the {typeof(TSelf).Name} by {Formatting.Number(amount)} failed.",
                                         offsetResult);
+            // A face moved past the radius of a bend in it folds over itself: made, and said (kernel decision 87501)
+            foreach (var warning in offsetResult.Diagnostics)
+                WarningLog.Raise(warning);
             var offset = built.Shape;
             var result = (offset);
             // The builder always returns a shell; a face offsets to a single face

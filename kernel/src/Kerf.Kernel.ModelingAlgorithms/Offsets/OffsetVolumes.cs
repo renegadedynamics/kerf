@@ -131,6 +131,8 @@ public static class OffsetVolumes
         return ExpectedFailures.Verdict((input, distance, join, result, openings, operationName, cancellationToken), static a =>
             // Decision 3741: a repair can shut an opening again
             OffsetLids.Check(a.result, a.input, a.openings, a.distance, a.join, a.operationName) ??
+            // Decision 87501: a repair keeps no record of whose offset a face is, so every face is asked
+            (a.openings.Count == 0 ? OffsetFolds.Check(a.input, a.distance, OffsetOptions.Default.Tolerance, a.result, a.openings, null, a.operationName, a.cancellationToken) : null) ??
             OffsetReach.Check(a.input, a.distance, a.join, a.result, a.openings, a.openings.Count > 0 ? OffsetReach.Kind.Wall : OffsetReach.Kind.Offset,
                               a.operationName, a.cancellationToken, boundWall: true));
     }

@@ -121,7 +121,10 @@ public static class OffsetDiagnostics
     /// <see cref="DiagnosticValue.Limit"/> where the surface's own geometry gives it (thickening is refused past it, and builds
     /// under it), and as its <see cref="DiagnosticValue.Bound"/> where only a freeform face's samples do. An offset or wall
     /// carries no size: the face could rightly have gone, as a rounded box's edges do, so the radius is where that face turns
-    /// inside out, not where the operation stops working.</summary>
+    /// inside out, not where the operation stops working. Also a freeform face moved past the radius of a hollow bend in it, whose
+    /// fold couldn't be cut away (decision 87501): it names the face and the place, with the values <c>radius</c> (the
+    /// bend's), <c>distance</c> (asked) and <c>nearest</c> (how near the result comes); and, as a warning, such a fold in the
+    /// offset of a face or shell.</summary>
     public static DiagnosticCode TooLarge { get; } = new("offset.too-large");
 
     /// <summary>

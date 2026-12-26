@@ -352,7 +352,11 @@ public static partial class OffsetOperations
         Cancellation.ThrowIfRequested(cancellationToken);
         if (made.TryGetValue(out ShapeWithHistory<T>? built) && (wrong = Wrong(built, options.Join, out unverified)) is null)
         {
-            return unverified is null ? made : Result<ShapeWithHistory<T>>.Success(built, [.. made.Diagnostics, unverified]);
+            // A slight fold is cut away too where it can be
+            return unverified is null ? made
+                : unverified.Code == OffsetDiagnostics.TooLarge && input.AllSolids().Length > 0 && Creased(built, options) is { } trimmed
+                    ? Result<ShapeWithHistory<T>>.Success(trimmed.Made, [.. made.Diagnostics, .. Warned(trimmed.Unverified)])
+                : Result<ShapeWithHistory<T>>.Success(built, [.. made.Diagnostics, unverified]);
         }
         // Decision 87502: a fold is cut away along its crease, and what that leaves passes every check a first result does, or the
         // refusal stands
@@ -481,10 +485,16 @@ public static partial class OffsetOperations
             }
             if (input.AllSolids().Length == 0)
             {
+                // A face or shell that folds over itself is still said, as a warning: moved past a bend it has no inside to be wrong
+                // about (decision 87501)
+                notChecked = OffsetFolds.Check(input, distance, options.Tolerance, shape, openings, Images(result.History), what, cancellationToken) is { } over
+                    ? over with { Severity = Severity.Warning }
+                    : null;
                 return null;
             }
             // Decision 87501: a face moved past the radius of a hollow bend in it, its fold still in the result
-            if (OffsetFolds.Check(input, distance, options.Tolerance, shape, openings, Images(result.History), what, cancellationToken) is { } fold)
+            Diagnostic? fold = OffsetFolds.Check(input, distance, options.Tolerance, shape, openings, Images(result.History), what, cancellationToken);
+            if (fold is { IsError: true })
             {
                 return fold;
             }
@@ -499,6 +509,7 @@ public static partial class OffsetOperations
                 notChecked = reach;
                 return null;
             }
+            notChecked = reach is null ? fold : null;
             return reach;
         }
     }

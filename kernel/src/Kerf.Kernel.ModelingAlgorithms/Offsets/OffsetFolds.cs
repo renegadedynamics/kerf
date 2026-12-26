@@ -55,21 +55,43 @@ internal static class OffsetFolds
     /// <summary>
     /// The error naming the face (or edge) of <paramref name="input"/> whose moved surface folds over itself in
     /// <paramref name="result"/>, or null. <paramref name="images"/> says what became of a face or an edge; without it (a
-    /// repair keeps none) every face of the result is asked.
+    /// repair keeps none) every face of the result is asked. A fold no deeper than the engine's own fit is a warning, not an error.
     /// </summary>
     internal static Diagnostic? Check(Shape input, double distance, double tolerance, Shape result, IReadOnlyCollection<Face> openings,
                                       Func<Shape, IEnumerable<Shape>>? images, string what, CancellationToken cancellationToken) =>
-        Find(input, distance, tolerance, result, openings, images, cancellationToken) is { } fold ? Said(fold, distance, what) : null;
+        Find(input, distance, tolerance, result, openings, images, cancellationToken) is not { } fold ? null
+        : Slight(fold, distance) ? Folding(fold, distance, what)
+        : Said(fold, distance, what);
+
+    // Whether a fold is no deeper than the engine's own fit of an offset (1e-5, as the pipes round its edges are fitted)
+    private static bool Slight(in Fold fold, double distance)
+    {
+        double asked = Math.Abs(distance);
+        return asked - fold.Away <= Math.Min(1e-3 * asked, Math.Max(1e-5, 1e-5 * asked));
+    }
+
+    // A slight fold as a warning
+    private static Diagnostic Folding(in Fold fold, double distance, string what)
+    {
+        double asked = Math.Abs(distance);
+        return Diagnostic.Warning(OffsetDiagnostics.TooLarge,
+                $"{what} folds over itself slightly: {Which(fold)} was moved {Number(asked)} into a hollow bend of radius {Number(fold.Tightest.Radius)}, at {Place(fold.Tightest.At)}. At {Place(fold.At)} it is {(asked - fold.Away).ToString("G2", CultureInfo.CurrentCulture)} too near. Up to {Radius(fold)}, that radius, it doesn't fold.")
+            .WithShapes([fold.Source])
+            .WithValue("radius", fold.Tightest.Radius).WithValue("distance", asked).WithValue("nearest", fold.Away);
+    }
+
+    private static string Which(in Fold fold) => fold.Source.Type == ShapeKind.Face ? OffsetReach.Describe(fold.Source) : "the round join along an edge";
+
+    private static string Radius(in Fold fold) => fold.Tightest.Radius.ToString("G12", CultureInfo.CurrentCulture);
 
     /// <summary>A fold as the error <c>offset.too-large</c>.</summary>
     internal static Diagnostic Said(in Fold fold, double distance, string what)
     {
         double asked = Math.Abs(distance);
-        string which = fold.Source.Type == ShapeKind.Face ? OffsetReach.Describe(fold.Source) : "the round join along an edge";
         return Diagnostic.Error(OffsetDiagnostics.TooLarge,
-                $"{what} is wrong: {which} was moved {Number(asked)} into a hollow bend of radius {Number(fold.Tightest.Radius)}, at {Place(fold.Tightest.At)}, so its offset folds over itself there: at {Place(fold.At)} it is only {Number(fold.Away)} from the face. Up to {fold.Tightest.Radius.ToString("G12", CultureInfo.CurrentCulture)}, that radius, it doesn't fold.")
+                $"{what} is wrong: {Which(fold)} was moved {Number(asked)} into a hollow bend of radius {Number(fold.Tightest.Radius)}, at {Place(fold.Tightest.At)}, so its offset folds over itself there: at {Place(fold.At)} it is only {Number(fold.Away)} from the face. Up to {Radius(fold)}, that radius, it doesn't fold.")
             .WithShapes([fold.Source])
-            .WithValue(DiagnosticValue.Bound, fold.Tightest.Radius).WithValue("distance", asked).WithValue("nearest", fold.Away);
+            .WithValue("radius", fold.Tightest.Radius).WithValue("distance", asked).WithValue("nearest", fold.Away);
     }
 
     /// <summary>A fold the result holds, or null, as <see cref="Check"/>.</summary>
@@ -128,7 +150,7 @@ internal static class OffsetFolds
             ? null
             : Diagnostic.Info(OffsetDiagnostics.TooLarge,
                     $"{what} moves {(found.Source.Type == ShapeKind.Face ? OffsetReach.Describe(found.Source) : "the round join along an edge")} {Number(Math.Abs(distance))} into a hollow bend of radius {Number(found.Bend.Radius)}, at {Place(found.Bend.At)}, where its offset folds over itself, which is likely why. Up to that radius it doesn't.")
-                .WithShapes([found.Source]).WithValue(DiagnosticValue.Bound, found.Bend.Radius);
+                .WithShapes([found.Source]).WithValue("radius", found.Bend.Radius);
     }
 
     /// <summary>Each face and edge of the input that bends tighter than the distance on the side it moves to, with where, the
