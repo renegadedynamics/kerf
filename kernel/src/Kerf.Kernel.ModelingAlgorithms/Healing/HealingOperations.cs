@@ -152,6 +152,7 @@ public static class HealingOperations
             Shape input = NotNull(shape.AsShape());
             options ??= SimplifyOptions.Default;
             Shape? moved = null;
+            bool insideOut = false;
             Result<ShapeWithHistory<Shape>> unified = EngineOperation.Run<Shape>(_ =>
             {
                 var unify = new UnifySameDomain(input, options.MergeEdges, options.MergeFaces, options.ConcatBSplines);
@@ -178,10 +179,18 @@ public static class HealingOperations
                 {
                     moved = unify.Shape();
                 }
+                // Nor is a solid of less than no volume a success, whichever way it came to be so (decision 86904)
+                else if (Kerf.Booleans.Unified.IsInsideOut(unify.Shape()))
+                {
+                    moved = unify.Shape();
+                    insideOut = true;
+                }
                 return new EngineOutcome(true, () => unify.Shape(), unify.History());
             }, Diagnostic.Error(HealingDiagnostics.SimplifyFailed, "The shape's faces and edges couldn't be unified."), checkedAs: options.CheckResult ? "The unified shape" : null);
             return moved is not null && unified.TryGetValue(out ShapeWithHistory<Shape>? built)
-                ? Result<ShapeWithHistory<Shape>>.Invalid(built, Diagnostic.Error(HealingDiagnostics.SimplifyFailed, "Unifying the shape's faces would have moved its boundary: its volume or area changed."), unified.Diagnostics)
+                ? Result<ShapeWithHistory<Shape>>.Invalid(built, Diagnostic.Error(HealingDiagnostics.SimplifyFailed, insideOut
+                    ? "The shape has a solid that is inside out, its volume less than nothing, so it wasn't simplified. Reverse it first."
+                    : "Unifying the shape's faces would have moved its boundary: its volume or area changed."), unified.Diagnostics)
                 : unified;
         }
 

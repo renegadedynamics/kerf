@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Engine.Booleans.Tools;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Measurement;
 using Kerf.Engine.Topology;
@@ -13,15 +14,16 @@ namespace Kerf.Booleans;
 /// <summary>
 /// Whether a unification (OCCT's <c>ShapeUpgrade_UnifySameDomain</c>, a Boolean's <c>SimplifyResult</c> or <c>Simplify</c>) left
 /// the shape it was given as it was: only tidying, it may merge faces lying on one surface, never move a boundary (decision
-/// 2823). Asked only where it changed a face on a sphere made with the spheres turned (decision 2820), or near-coincident with
-/// another of the shapes' spheres; then the faces it
+/// 2823). The faces it changed must cover the same area (decision 86904, <see cref="AreasAgree"/>); where they don't, or where it
+/// changed a face on a sphere made with the spheres turned (decision 2820), or near-coincident with
+/// another of the shapes' spheres, the faces it
 /// changed are compared by the divergence theorem and, where they differ, the whole volumes (or, holding no solid, the areas
 /// of the faces it changed), to the tolerance over the area of the faces it changed and the precision they are measured to. A
 /// sphere's cap fused with its copy 1e-3 along y, made with the spheres turned, was right; unified, two slivers of its plane
 /// were merged into the plane's face and the sphere's face lost 0.059 of its area, the volume 1.46 short, which no check of
 /// the whole could see (2.2e-6 of it).
 /// </summary>
-internal static class Unified
+internal static partial class Unified
 {
     // The precision each side's faces are integrated to, of its own figure
     private static readonly MassOptions Precise = new() { Tolerance = 1e-9 };
@@ -41,10 +43,6 @@ internal static class Unified
             return true;
         }
         List<(Point3D Centre, double Radius)> asked = AskedSpheres(given, unified);
-        if (asked.Count == 0)
-        {
-            return true;
-        }
         bool Asked(Shape face) => Tool.Surface(ShapeCasts.Face(face)) is SphericalSurface sphere
             && asked.Exists(s => s.Centre.DistanceTo(sphere.Origin) <= Same * s.Radius && Math.Abs(s.Radius - sphere.Radius) <= Same * s.Radius);
 
@@ -59,13 +57,13 @@ internal static class Unified
         {
             return true;
         }
-        if (!gone.Concat(made).Any(Asked))
-        {
-            return true;
-        }
 
         try
         {
+            if ((asked.Count == 0 || !gone.Concat(made).Any(Asked)) && AreasAgree(gone, made, tolerance()))
+            {
+                return true;
+            }
             Shape before = Compound(gone), after = Compound(made);
             double area = FacesArea(before);
             if (!given.AllSolids().Any())
@@ -95,6 +93,28 @@ internal static class Unified
         }
     }
 
+    /// <summary>Whether a solid of the shape whose shells are closed holds the point at infinity: a sign, which needs no volume.</summary>
+    internal static bool IsInsideOut(Shape shape)
+    {
+        foreach (Solid solid in shape.AllSolids())
+        {
+            bool closed = false;
+            for (var shells = new Iterator(solid); shells.More(); shells.Next())
+            {
+                closed = shells.Value().Type == ShapeKind.Shell && Tool.IsClosed(shells.Value());
+                if (!closed)
+                {
+                    break;
+                }
+            }
+            if (closed && AlgoTools.IsInvertedSolid(solid))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // The volume faces bound by the divergence theorem, from the origin, each as it is used: for faces that don't close, a share
     // that only a difference of two sets with one boundary makes a volume of
     private static double Flux(Shape faces)
@@ -109,7 +129,7 @@ internal static class Unified
     // their crossing is near-tangent, and merging them moved the boundary (a cap's and a lens's, made turned; review 1 of the
     // lane). Their mark doesn't survive a copy, and a turned lens moved or read back from STEP, less a third sphere, was 0.62%
     // to 70% of the difference out (review 3), so the spheres are found by their geometry too, which survives. Merging faces
-    // elsewhere is what unification does every day, on every Kerf.Modeling Boolean, and isn't measured: measuring an ordinary
+    // elsewhere is what unification does every day, on every Kerf.Modeling Boolean, and only its areas are asked first: measuring an ordinary
     // plate's merged faces cost its unification a third as much again, and two overlapping filleted boxes' four times (review 2)
     private static List<(Point3D Centre, double Radius)> AskedSpheres(Shape given, Shape unified)
     {

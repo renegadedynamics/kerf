@@ -1267,8 +1267,11 @@ public static partial class BooleanOperations
                 }
                 // Both measured frozen, as published: the unifier copied the result as made at its entry, so it's done with
                 made.TShape()?.FreezeGraph();
+                // A simplified result that moved never stands in for a valid one, nor one turned inside out for any (decision 86904):
+                // a ring drilled clear of its seams was 809.27 as made, and -834.02 and invalid simplified
                 if (!Unified.Kept(made, operation.Shape(), () => InputsTolerance(operation) + options.FuzzyTolerance)
-                    && Validity.Problem(operation.Shape(), "The simplified result") is null && Validity.Problem(made, "The result as made") is null)
+                    && (Validity.Problem(made, "The result as made") is null
+                        || (Unified.IsInsideOut(operation.Shape()) && !Unified.IsInsideOut(made))))
                 {
                     unsimplified = true;
                     return new EngineOutcome(done, () => made, madeHistory, operation.GetReport());
