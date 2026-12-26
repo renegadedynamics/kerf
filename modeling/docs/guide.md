@@ -1212,7 +1212,8 @@ What you get, and what is refused:
   a deliberately wavy network may want. `Report.Ripple` gives the largest figure.
 - The surface is smooth between its curves where they are, so most can be thickened, hollowed and offset. Not all: see the
   creases left and the arcs, below; and curves that cross the others at almost the same fractions leave a crease of under
-  0.003°, too slight to smooth or to warn of, that `Thicken` still refuses. Such a network can be fitted (below). Curves that cross
+  0.003°, too slight to smooth or to warn of, that `Thicken` still refuses. Fit such a network (below): all 26 met in one trial
+  thicken so. Curves that cross
   the others at different fractions of their lengths (a body whose sections' widths don't grow alike) need twice their
   degree for that: 6 for splines, still exactly through every curve, with about one and a half to four times the poles.
 - Some networks are left with a crease, and a warning says so (`modeling.network-creased`, provisional in 0.14), with the
@@ -1223,18 +1224,33 @@ What you get, and what is refused:
      unevenly;
   3. it couldn't be made;
   4. arcs of 150° or more, which are made in pieces, cross arcs (half a torus: 11° along the joins);
-  5. a curve given turns a corner (a polyline), and its crease runs on between the other curves of its family;
+  5. a curve given turns a corner (a polyline), and away from that curve the surface turns there by more than the corner
+     does, or on beyond the curves next to it;
   6. a family is closed: a closed network isn't smoothed.
   Thicken, Hollow and Offset will fail on the face, and a fillet beside it may be held to a smaller radius. Without the
-  warning, no crease of 0.003° or more was left but a corner of a curve given, as far as the curves either side of that
-  one: a surface with one can't be thickened either.
-  For reason 2, space the crossings more alike along every curve: of 119 such networks tried, moving each crossing half way
-  to where every curve crosses at the same fractions made 81 smooth, and all the way left 93 without a crease. For reasons 1
-  and 4, fit the network (below). A fit has no crease, but look at it before using it: through unevenly spaced crossings it
-  can bend many times more sharply between the curves, and nothing warns of that. For reason 2 most do.
-- That warning also marks a switch between two surfaces. A small edit, as one more point on one spline or a crossing moved
-  slightly, can turn a smooth network into a creased one or back, and it then moves between its curves: by up to 0.7 mm
-  on a nose-like shape of 120 mm, and up to 1.6% of the size of a strongly curved patch. At the very limit rounding decides, so
+  warning, no crease of 0.003° or more was left but a corner of a curve given, and a turn of up to half as much
+  again as far as the curves either side of that one: a surface with one can't be thickened either.
+  What to do about it, by the reason:
+  - 1: fit the network (below), or, with up to seven curves a family, make each family's curves through as many points,
+    spaced alike: that took the crease out of 24 of 26 networks tried. With eight or nine a family it left 78 of 136 as
+    they were.
+  - 2: space the crossings more alike along every curve. Of 195 such networks tried, moving each crossing half way to where
+    every curve crosses at the same fractions made 119 smooth, and all of those thicken. Moving them all the way left 158
+    without a warning, but 26 of those can't be thickened: see the slight creases above.
+  - 4: fit the network, or end the curves at the join.
+  - 5: end the curves at the corner and build a surface each side of it. The parts of all 32 networks tried so thicken.
+    Rounding the corner with a line, a blend and a line takes the warning away and not the trouble: the pieces' joins are
+    left in the surface, and Thicken refused all 8 tried.
+
+  A fit has no crease, but look at it before using it: through unevenly spaced crossings it can bend many times more sharply
+  between the curves, and nothing warns of that. For reason 2 most do.
+- Smooth, a surface can bend more sharply near a ridge or a lip than the creased one would, without a warning: up to 5.8
+  times as sharply in the worst panel found (100 x 60 mm, a 2 mm ridge, a bend of about 14 mm radius beside it). Look at the
+  reflections where that matters.
+- The crease warning also marks a switch between two surfaces. A small edit, as one more point on one spline or a crossing moved
+  slightly, can turn a smooth network into a creased one or back, and it then moves between its curves: by up to
+  1.46 mm on a car-like body of 200 mm, 0.87 mm on a nose-like shape of 120 mm, and 1.6% of the size of a strongly curved
+  patch, the largest found. At the very limit rounding decides, so
   such a network can come out smooth on one kind of computer and creased on another. Few are that near: 4 of 747 uneven
   networks tried were within 1% of a limit.
 - Arcs of 150° or more, and circles, can't be thickened, hollowed or offset in an exact network even without a crease (half
