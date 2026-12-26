@@ -637,7 +637,8 @@ Each part of the profile stops at the first face it meets (`Until.Last`: the las
 profile, or has a hole over it, fails with `modeling.extent-not-reached`, for `Extrude` and `Revolve` alike. For an extrusion,
 `ExtendTarget` ends it on the face reached carried on past its edges instead, where that is a plane, cylinder, cone or sphere
 (of a round one, the side that is met); a target that covers the profile gives the same with or without it. A side that ends at a target takes
-no taper. Where something rests on the profile's plane along a line, the parts either side of it are two solids.
+no taper. Where something rests on the profile's plane along a line, the parts either side of it are two solids. A free-form target that may have an
+undercut adds the warning `modeling.extent-sampled`: it was looked for by samples, so a very narrow one could be missed.
 
 ```csharp
 Extrude(face, Until.Next, narrowStep, new ModelExtrudeOptions { ExtendTarget = true });      // on the step's plane, all over

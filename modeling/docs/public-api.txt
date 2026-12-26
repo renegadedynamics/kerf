@@ -1111,6 +1111,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode EncloseOpening { get; }
   public static DiagnosticCode EncloseSelfIntersects { get; }
   public static DiagnosticCode ExtentNotReached { get; }
+  public static DiagnosticCode ExtentSampled { get; }
   public static DiagnosticCode ExtrudeFailed { get; }
   public static DiagnosticCode FaceFailed { get; }
   public static DiagnosticCode FilletFailed { get; }

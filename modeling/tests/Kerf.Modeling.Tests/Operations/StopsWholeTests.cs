@@ -115,6 +115,7 @@ public class StopsWholeTests
     {
         { 149, Until.Last, 3.05131241, 568.447159 }, { 40, Until.Previous, 1.99019467, 564.63231 }, { 40, Until.First, 1.99019467, 589.5064 },
         { 82, Until.First, 1.84860701, 527.467319 }, { 161, Until.Last, 1.29657308, 84.7320622 }, { 224, Until.First, 3.08419158, 1409.97092 },
+        { 161, Until.Previous, 1.29657308, 232.148151 }, { 224, Until.Next, 3.08419158, 383.043652 },
     };
 
     [Theory, MemberData(nameof(Scenes))]
@@ -137,10 +138,75 @@ public class StopsWholeTests
                  + Placed(new Sphere(1.27922069), -3.11024789, 1.76665711, 8.88201268, -0.703482145, -0.119479305, 0.700598007),
         };
         var made = Extrude(Placement.Translation(0, 0, until is Until.Previous or Until.First ? 60 : 0) * new Circle(radius), until, target);
+        // Right answers that were refused, until lines along the way could vouch for them
+        if ((scene, until) is (161, Until.Previous) or (224, Until.Next))
+            Assert.True(made.IsSuccess);
         if (made.IsFailure)
             Assert.Contains(made.Error!.Code, new[] { ModelingDiagnostics.ExtrudeFailed, ModelingDiagnostics.ExtentNotReached });
         else
             Is(made, volume, 1e-4);
+    }
+
+    // ---- Askew, thin and free-form (the fourth review) ----
+
+    [Fact]
+    public void Askew_up_to_the_last_what_stands_to_the_side_counts()
+    {
+        // A loose ball past the disc, on the way but not over the profile
+        var way = new ModelExtrudeOptions { Direction = new Direction3D(0, -0.4, 1) };
+        var target = (Part)(Placement.Translation(0, -7.6, 19) * new Cylinder(8, 3) + Placement.Translation(0, -10.8, 27) * new Sphere(0.4));
+        // Over the ball's round of 0.4 the way goes on from the disc's top, at 20.5, to the ball's back
+        Is(Extrude(new Rectangle(8, 2), Until.Last, target, way), 331.652712, 1e-5);
+        // A plate past a slab: 8 up, and over the plate's shadow to its top or its far side
+        foreach (var z in new[] { 20, 30 })
+        {
+            var plates = (Part)(Placement.Translation(0, -6, 7) * new Box(60, 60, 2) + Placement.Translation(0, -z * 0.7, z) * new Box(3, 3, 2));
+            Is(Extrude(new Rectangle(4, 4), Until.Last, plates, new ModelExtrudeOptions { Direction = new Direction3D(0, -0.7, 1) }), z == 20 ? 280.914286 : 400.914286, 1e-6);
+            Is(Extrude(new Rectangle(4, 4), Until.First, plates, new ModelExtrudeOptions { Direction = new Direction3D(0, 0.7, -1) }), z == 20 ? 280.914286 : 400.914286, 1e-6);
+        }
+    }
+
+    [Theory, InlineData(0.005, 0.0015), InlineData(0.005, 0.01), InlineData(0.005, 0.03), InlineData(0.01, 0.0015), InlineData(0.01, 0.01), InlineData(0.01, 0.03), InlineData(1, 0.0015)]
+    public void A_strip_a_few_hundred_tolerances_wide_past_a_ball_is_right_or_refused(double size, double width)
+    {
+        // The ball is beside the middle of the strip, which passes over 1.4 to 3.9 of it: the cut took no notice of it, and said nothing
+        var target = ((Part)(Placement.Translation(0, 0, 41) * new Box(120, 120, 2) + Placement.Translation(4.3880862, -1.11661281, 19.1699826) * new Sphere(2.04987051))).Scaled(size, P(0, 0, 0));
+        var strip = Placement.Rotation(Axis3D.ZAxis, Angle.FromRadians(2.95389328)) * new Rectangle(40 * size, width * size);
+        // Along the middle line the ball hides what is over its underside
+        var (sin, cos) = Math.SinCos(2.95389328);
+        double sum = 0;
+        const int n = 200000;
+        for (int i = 0; i < n; i++)
+        {
+            var a = 40 * ((i + 0.5) / n - 0.5);
+            var left = 2.04987051 * 2.04987051 - Math.Pow(a * cos - 4.3880862, 2) - Math.Pow(a * sin + 1.11661281, 2);
+            sum += left > 0 ? 19.1699826 - Math.Sqrt(left) : 40;
+        }
+        var made = Extrude(strip, Until.Next, target);
+        if (made.IsSuccess)
+            Is(made, sum / n * 40 * width * size * size * size, 2e-4);
+        else
+            Assert.Equal(ModelingDiagnostics.ExtrudeFailed, made.Error!.Code);
+    }
+
+    [Fact]
+    public void A_free_form_face_that_may_have_an_undercut_is_warned_of()
+    {
+        // A prism on a spline: one that waves, and one that turns up like a quarter of a round, all but along the way at its end
+        static Part Under(double to, params Point3D[] points) => Extrude(FaceExtensions.MakeFromWires(WireExtensions.MakeWire([new Spline(points).Edges()[0],
+            .. new Polyline([points[^1], P(to, 0, 40), P(points[0].X, 0, 40), points[0]]).Edges()]), null, null), 30, new ModelExtrudeOptions { BothDirections = true }).ValueOrFailure();
+        var waved = Extrude(new Rectangle(30, 4), Until.Next, Under(30, P(-30, 0, 20), P(-10, 0, 22), P(10, 0, 18), P(30, 0, 20)));
+        Assert.True(waved.IsSuccess);
+        Assert.DoesNotContain(waved.Diagnostics, d => d.Code == ModelingDiagnostics.ExtentSampled);
+        // Nor of a dome over its pole, where it has no normal
+        Assert.DoesNotContain(Extrude(new Rectangle(6, 4), Until.Next, Spun([P(0, 0, 20), P(3, 0, 20.5), P(6, 0, 22), P(10, 0, 26)], 32).Body).Diagnostics, d => d.Code == ModelingDiagnostics.ExtentSampled);
+        var quarter = Enumerable.Range(0, 9).Select(i => P(10 * Math.Sin(i * Math.PI / 16), 0, 30 - 10 * Math.Cos(i * Math.PI / 16))).ToArray();
+        var steep = Extrude(Placement.Translation(5.995, 0, 0) * new Rectangle(8, 4), Until.Next, Under(10, quarter));
+        Is(steep, 4 * (8 * 30 - (Quarter(9.995) - Quarter(1.995))), 1e-4);
+        Assert.Contains(steep.Diagnostics, d => d.Code == ModelingDiagnostics.ExtentSampled);
+
+        // Under the round of 10, from its axis to x
+        static double Quarter(double x) => (x * Math.Sqrt(100 - x * x) + 100 * Math.Asin(x / 10)) / 2;
     }
 
     // ---- A face given alone ----

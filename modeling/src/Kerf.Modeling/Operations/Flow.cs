@@ -58,7 +58,7 @@ internal abstract class Flow
             hidden = true;
             cast.AddRange(shadows);
             var held = pieces.Sum(p => Cells.On(p, start));
-            pieces = [.. pieces.SelectMany(p => Told(() => Cells.Beside(p, shadows, alone && pieces.Count == 1 ? (from!.Value.Body, [.. from.Value.Solids, .. cast]) : null, this is Along ? start : null))).Where(p => Cells.On(p, start) > 0)];
+            pieces = [.. pieces.SelectMany(p => Told(() => Cells.Beside(p, shadows, alone && pieces.Count == 1 ? (from!.Value.Body, [.. from.Value.Solids, .. cast]) : null, this is Along ? start : null, RaysFrom(start), sheets))).Where(p => Cells.On(p, start) > 0)];
             // Only going all the way round to where it started could what an obstacle hides take any of the start
             if (!(pieces.Sum(p => Cells.On(p, start)) >= held * (1 - 1e-6)))
                 throw new Untold("what lies behind an obstacle in its way reaches round to where it starts");
@@ -77,6 +77,23 @@ internal abstract class Flow
             throw new Untold("something in its way stops some of it, and what lies behind that couldn't be cut away");
         }
     }
+
+    /// <summary>
+    /// Whether a free-form face that the way doesn't cross squarely all over was asked about: which way it crosses that is read at samples, every span of the face with
+    /// every peak refined, and no bound on what falls between them is proved (decision 87207).
+    /// </summary>
+    internal bool Sampled { get; private set; }
+
+    /// <summary>Warns that where the way stops was read from samples, if it was.</summary>
+    internal void Warn(Shape target)
+    {
+        if (Sampled)
+            WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.ExtentSampled, "A free-form face of the target may have an undercut, a part the way would meet from behind. It was looked for at samples of "
+                + "the face, so one narrower than their spacing could be missed: no bound on that is proved. Extrude or revolve up to that face alone, or by an amount, if it matters.").WithShapes([target]));
+    }
+
+    /// <summary>Lines along the way from its start, to ask a cut of what it sweeps by; null for a way that isn't straight.</summary>
+    internal Rays? RaysFrom(Shape start) => Constant is { } line ? new Rays(start, line) : null;
 
     /// <summary>Whether the way enters a piece anywhere but through its start, so that some of it lies behind an obstacle.</summary>
     internal bool Obstructed(Solid piece, Shape start) => Backs(piece, start, []).Count > 0;
@@ -213,12 +230,21 @@ internal abstract class Flow
             var (normal, size) = (at.DerivativeU.Cross(at.DerivativeV), Math.Max(at.DerivativeU.Magnitude, at.DerivativeV.Magnitude));
             return normal.Magnitude > 1e-12 * size * size ? normal.Normalized().Dot(Way(p)) * (face.Orientation == Orientation.Reversed ? -1 : 1) : 0;
         }
-        double Crossing(double u, double v) => Along(TopoUtil.FacePosition(face, (u - u0) / (u1 - u0), (v - v0) / (v1 - v0)), u, v);
+        var (lowest, highest) = (double.PositiveInfinity, double.NegativeInfinity);
+        double Crossing(double u, double v)
+        {
+            var along = Along(TopoUtil.FacePosition(face, (u - u0) / (u1 - u0), (v - v0) / (v1 - v0)), u, v);
+            if (along != 0)
+                (lowest, highest) = (Math.Min(lowest, along), Math.Max(highest, along));
+            return along;
+        }
         var count = Math.Max(16, spans?.Each ?? 0);
         var (us, vs) = (DenseMeasure.Sites(u0, u1, spans?.Between(true, u0, u1) ?? [], count), DenseMeasure.Sites(v0, v1, spans?.Between(false, v0, v1) ?? [], count));
         var (most, mu, mv) = DenseMeasure.LargestAt(Crossing, us, vs);
         var (least, lu, lv) = DenseMeasure.LargestAt((u, v) => -Crossing(u, v), us, vs);
-        const double some = 1e-7;
+        const double some = 1e-7, squarely = 0.05;
+        // Crossed squarely all over one way, or run along, it has no undercut to miss
+        Sampled |= !(lowest > squarely || highest < -squarely || lowest >= -1e-9 && highest <= 1e-9);
         if (!(most > some) || !(least > some))
             return (least > some, most > some);
         var (enters, leaves) = (false, false);

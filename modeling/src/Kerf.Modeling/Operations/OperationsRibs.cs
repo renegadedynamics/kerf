@@ -226,12 +226,13 @@ public static partial class Operations
         List<Solid> pieces;
         try
         {
-            pieces = [.. Cells.Cut(wall, [.. TopLevelSolids(part)], brought: true).Outside.Where(Held).SelectMany(p => flow.Reached(p, full, [], out _, (wall, [.. TopLevelSolids(part)]))).Where(Held)];
+            pieces = [.. Cells.Cut(wall, [.. TopLevelSolids(part)], (full, flow), brought: true).Outside.Where(Held).SelectMany(p => flow.Reached(p, full, [], out _, (wall, [.. TopLevelSolids(part)]))).Where(Held)];
         }
         catch (Flow.Untold e)
         {
             throw Refused(ModelingDiagnostics.RibFailed, $"can't be told where to stop: {e.Message}. Draw the line clear of what is in the way.");
         }
+        flow.Warn(part);
         if (pieces.Count == 0)
             throw Refused(ModelingDiagnostics.RibFailed, "has nowhere to start: its line lies inside the part.");
         foreach (var piece in pieces)

@@ -270,7 +270,8 @@ public static partial class Operations
                 {
                     if (target!.Value.IsEmpty)
                         throw new LayerArgumentException("The target to extrude up to is empty.", nameof(target));
-                    newSolids.Add(Failures.Doing(() => "extrude until", () => ExtrudeUntil.Of(face, target.Value, normal * sign, until!.Value, options.EndOffset, options.ExtendTarget)));
+                    var side = Failures.Doing(() => "extrude until", () => ExtrudeUntil.Of(face, target.Value, normal * sign, until!.Value, options.EndOffset, options.ExtendTarget));
+                    newSolids.Add(both ? NamingEnds(side, face, _ => normal) : side);
                 }
             }
         }
@@ -338,6 +339,19 @@ public static partial class Operations
             throw new LayerArgumentException("Both sides of the extrusion end at the target, and such a side isn't tapered: leave SecondTaper out.", nameof(options));
     }
 
+    // One of two sides, ended by a target: its end faces, which the target gave it, as made from the profile, as those of a side by an amount are. With the profile gone
+    // between the two sides, a tag on it is then on both ends (decision 87206)
+    private static Shape NamingEnds(Shape side, Face profile, Func<Point3D, Vector3D> way)
+    {
+        if (side.History is not { } record)
+            return side;
+        var ends = side.Faces().Where(f => !Cells.Lies(f, profile) && !RunsAlong(f)).ToList();
+        return side.MadeBy(record.AddingGenerated([.. ends.Select(f => ((Shape)profile, (Shape)f))]));
+
+        bool RunsAlong(Face face) => new[] { 0.2, 0.5, 0.8 }.All(u => new[] { 0.2, 0.5, 0.8 }.All(v => way(face.PositionAt(u, v)) is var w
+            && (w.Magnitude < 1e-9 || Math.Abs(face.NormalAt(u, v).Dot(w.Normalized())) < 1e-9)));
+    }
+
     // One face's sides: each from the face moved by the start offset, the first up to its amount or its target, the second the other
     // way. Untapered sides by amounts are one prism, from the face moved back by the second's
     private static List<Shape> Sides(Face face, Direction3D normal, int index, double? amount, Until? until, Shape? target,
@@ -369,7 +383,8 @@ public static partial class Operations
         {
             if (target!.Value.IsEmpty)
                 throw new LayerArgumentException("The target to extrude up to is empty.", nameof(target));
-            return Failures.Doing(() => "extrude until", () => ExtrudeUntil.Of(from, target.Value, along, to, options.EndOffset, options.ExtendTarget));
+            var side = Failures.Doing(() => "extrude until", () => ExtrudeUntil.Of(from, target.Value, along, to, options.EndOffset, options.ExtendTarget));
+            return second > 0 || options.BothDirections ? NamingEnds(side, from, _ => along) : side;
         }
         var sides = new List<Shape>();
         if (until is { } stop)
@@ -549,6 +564,8 @@ public static partial class Operations
                 sides.Add(Stopped(face, axis, -way, last, target));
             else if (options.SecondAngle is { Degrees: > 0 } second)
                 sides.Add(RevolvedSolid(face, Angle.FromDegrees(-way * second.Degrees), axis));
+            if (sides.Count == 2)
+                sides = [.. sides.Select((s, i) => i == 0 || options.BothDirections ? NamingEnds(s, face, p => axis.Direction.ToVector().Cross(p - axis.Origin)) : s)];
             // Past where the first side stopped the two would overlap, which a fuse hides
             if (sides.Count == 2 && TopoUtil.BoolOp([sides[0]], [sides[1]], BooleanKind.Common).Solids().Sum(s => s.Volume) > 1e-9 * sides[1].Solids().Sum(s => s.Volume))
                 throw Failures.Expected(ModelingDiagnostics.RevolveFailed,

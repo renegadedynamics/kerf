@@ -10,6 +10,18 @@ internal static class ExtrudeUntil
     // face reached carried on past its edges; where it covers all of it, that changes nothing. Several solids where the parts only meet along a line
     internal static Shape Of(Face profile, Shape target, Vector3D direction, Until until, double endOffset = 0, bool extend = false)
     {
+        var ways = new List<Flow>();
+        var ended = Ended(profile, target, direction, until, endOffset, extend, way =>
+        {
+            ways.Add(way);
+            return way;
+        });
+        ways.Find(w => w.Sampled)?.Warn(target);
+        return ended;
+    }
+
+    private static Shape Ended(Face profile, Shape target, Vector3D direction, Until until, double endOffset, bool extend, Func<Flow, Flow> noted)
+    {
         if (until is Until.Previous or Until.First)
         {
             direction = -direction;
@@ -43,11 +55,11 @@ internal static class ExtrudeUntil
         var body = Failures.Doing(() => "extrude", () => (Solid)TopoUtil.Extrude(profile, direction * length));
         var end = (Face)((Shape)profile).Moved(Placement.Translation(direction * length));
         var reach = 2 * length * direction.Magnitude;
-        var flow = new Flow.Along(direction, reach);
+        var flow = noted(new Flow.Along(direction, reach));
         Cells.Stop? stop;
         try
         {
-            stop = Cells.UpTo(body, target, profile, end, flow, new Flow.Along(-direction, reach), until == Until.Last);
+            stop = Cells.UpTo(body, target, profile, end, flow, noted(new Flow.Along(-direction, reach)), until == Until.Last);
         }
         catch (Flow.Untold e)
         {
@@ -97,7 +109,8 @@ internal static class ExtrudeUntil
             var within = 1e-6 + 1e-9 * piece.BoxWithWarnings(optimal: false).Diagonal;
             if (until == Until.Last)
             {
-                if (limit!.AsShape().Faces().Any(f => !f.TryGetPlane(out _)))
+                // Askew, the way goes on to the side of the piece's box as well
+                if (limit!.AsShape().Faces().Any(f => !f.TryGetPlane(out _)) || frame.ZDirection.ToVector().Cross(direction.Normalized()).Magnitude > 1e-9)
                     return PlainlyBeyond();
                 var (box, stops) = (Box(piece), Box(limit!.AsShape()));
                 if (stops.Maximum.Z - stops.Minimum.Z > within)
@@ -106,7 +119,7 @@ internal static class ExtrudeUntil
                 return !Met(_ => box.Maximum.Z > within ? (new Point3D(box.Minimum.X, box.Minimum.Y, stops.Minimum.Z), new Point3D(box.Maximum.X, box.Maximum.Y, double.PositiveInfinity))
                     : (new Point3D(box.Minimum.X, box.Minimum.Y, double.NegativeInfinity), new Point3D(box.Maximum.X, box.Maximum.Y, stops.Maximum.Z)));
             }
-            return !Met(tight => Box(piece, tight) is var b ? (b.Minimum, b.Maximum) : default) && !Hidden(new Flow.Along(direction, 1), piece, profile);
+            return !Met(tight => Box(piece, tight) is var b ? (b.Minimum, b.Maximum) : default) && !Hidden(noted(new Flow.Along(direction, 1)), piece, profile);
 
             // Whether another face of the target comes into a region, by their boxes: by loose ones first, as the tight box of a round face takes a while
             bool Met(Func<bool, (Point3D Low, Point3D High)> region)
@@ -140,7 +153,7 @@ internal static class ExtrudeUntil
                     return false;
                 var beyond = parts.Find(p => Cells.On(p, tip) > 0);
                 return !beyond.IsEmpty && Math.Abs(Cells.On(beyond, tip) - profile.Area) <= 1e-9 * profile.Area && Cells.On(beyond, profile) == 0
-                    && !Met(tight => Box(beyond, tight) is var b ? (b.Minimum, b.Maximum) : default) && !Hidden(new Flow.Along(-direction, 1), beyond, tip);
+                    && !Met(tight => Box(beyond, tight) is var b ? (b.Minimum, b.Maximum) : default) && !Hidden(noted(new Flow.Along(-direction, 1)), beyond, tip);
             }
         }
 

@@ -32,8 +32,9 @@ internal static class Cells
         var solids = target.Solids().Select(s => (Shape)s).ToList();
         var loose = TopoUtil.TopLevelShapes(target).Where(s => !s.IsEmpty && s.Solids().Count == 0).ToList();
         List<Solid> Divided(List<Solid> pieces) => loose.Count > 0 ? [.. pieces.SelectMany(p => Pieces(p, loose, BooleanKind.Split))] : pieces;
-        var (cut, shared) = solids.Count > 0 ? Cut(body, solids) : ([body], null);
+        var (cut, shared) = solids.Count > 0 ? Cut(body, solids, (start, flow)) : ([body], null);
         var outside = Divided(cut);
+        var rays = flow.RaysFrom(start);
         if (last)
         {
             // The end is past all of the target, so what holds it is outside
@@ -53,13 +54,13 @@ internal static class Cells
             }
             if (free.Any(p => On(p, start) > 0))
                 return new Stop([], free, hid, false, false);
-            return new Stop(free.Count == 0 ? [body] : Rest(body, free, end), free, hid, true, false);
+            return new Stop(free.Count == 0 ? [body] : Rest(body, free, end, rays), free, hid, true, false);
         }
         // Where the pieces outside hold all of the start there is no need of those inside
         var (holding, inside) = (outside.Where(p => On(p, start) > 0).ToList(), false);
         if (solids.Count > 0 && !(holding.Sum(p => On(p, start)) >= start.Area * (1 - 1e-9)))
         {
-            var within = Divided(shared ?? Pieces(body, solids, BooleanKind.Common)).Where(p => On(p, start) > 0).ToList();
+            var within = Divided(shared ?? Told(() => Pieces(body, solids, BooleanKind.Common))).Where(p => On(p, start) > 0).ToList();
             if (within.Count > 0 && holding.Count > 0)
                 return null;
             if (holding.Count == 0)
@@ -119,16 +120,80 @@ internal static class Cells
     /// <summary>
     /// The body's pieces outside the solids; and those inside, where they were asked for to check it: the two must be the whole of the body, and those outside valid (decision 87202).
     /// They are asked for where the kernel warned of its cut, or a face is free-form: such a face can lose where it crosses the body with nothing said by the
-    /// cut, and only the common says so.
+    /// cut, and only the common says so. Where the common can't be made or doesn't agree, lines along a straight way say whether the cut is right (decision 87205).
     /// </summary>
+    /// <param name="body">The body.</param>
+    /// <param name="solids">What it is cut by.</param>
+    /// <param name="swept">What the body was swept from, and its way.</param>
+    /// <param name="brought">Whether the body is brought into an operation on the solids.</param>
     /// <exception cref="Flow.Untold">They aren't the whole of the body.</exception>
-    internal static (List<Solid> Outside, List<Solid>? Inside) Cut(Solid body, List<Shape> solids, bool brought = false)
+    internal static (List<Solid> Outside, List<Solid>? Inside) Cut(Solid body, List<Shape> solids, (Shape Start, Flow Way) swept, bool brought = false)
     {
-        var (left, quiet) = Parted(body, solids, brought);
-        if (quiet && solids.All(s => s.Faces().All(ExtrudeUntil.CarriesOn)) && left.All(p => p.IsValid))
+        var rays = swept.Way.RaysFrom(swept.Start);
+        var (left, quiet, right, unnoticed) = Parted(body, solids, remade: rays is null, brought);
+        if (right)
+        {
+            if (quiet && solids.All(s => s.Faces().All(ExtrudeUntil.CarriesOn)) && left.All(p => p.IsValid) && unnoticed.All(Clear))
+                return (left, null);
+            try
+            {
+                var inside = Pieces(body, solids, BooleanKind.Common);
+                if (AddsUp(body, left, inside))
+                    return (left, inside);
+            }
+            catch (ModelingException e) when (IsExpected(e))
+            {
+                // Then only the lines can say
+            }
+        }
+        if (rays?.Outside(left, body, solids) == true)
             return (left, null);
-        var inside = Pieces(body, solids, BooleanKind.Common);
-        return AddsUp(body, left, inside) ? (left, inside) : throw new Flow.Untold("the kernel's cut of the way there by what is in it isn't right");
+        // One that lost an edge where faces cross, made again the kernel's other ways
+        if (!right && rays is not null && Remade() is { } again)
+            return again;
+        throw new Flow.Untold("the kernel's cut of the way there by what is in it isn't right");
+
+        (List<Solid>, List<Solid>?)? Remade()
+        {
+            try
+            {
+                (left, _, right, _) = Parted(body, solids, remade: true, brought);
+                if (!right)
+                    return null;
+                var inside = Pieces(body, solids, BooleanKind.Common);
+                return AddsUp(body, left, inside) ? (left, inside) : null;
+            }
+            catch (ModelingException e) when (IsExpected(e))
+            {
+                return null;
+            }
+        }
+
+        // Whether a solid none of whose faces the cut left a trace of is clear of the body, and not one it took no notice of
+        bool Clear(Shape solid)
+        {
+            using var measuring = WarningLog.Trying();
+            if (!body.BoxWithWarnings(optimal: false).Intersects(solid.BoxWithWarnings(optimal: false)))
+                return true;
+            if (rays is not null)
+                return rays.Gone(left, solid);
+            return BooleanOperations.Cut([body], [solid], new BooleanOptions { Simplify = false }).TryGetValue(out var checked_)
+                && Same(checked_.Shape.Solids().Sum(s => s.Volume), body.Volume, [body]);
+        }
+    }
+
+    private static bool IsExpected(ModelingException e) => !Failures.DiagnosticsOf(e).Any(d => d.Code == DiagnosticCode.EngineFault);
+
+    private static T Told<T>(Func<T> make)
+    {
+        try
+        {
+            return make();
+        }
+        catch (ModelingException e) when (IsExpected(e))
+        {
+            throw new Flow.Untold("the kernel couldn't cut the way there by what is in it");
+        }
     }
 
     // Whether what was kept of a body and what was dropped are the whole of it, and what was kept valid (decision 87202)
@@ -140,10 +205,10 @@ internal static class Cells
 
     // What is left of a body without the pieces of it reached from its end: they and it are the whole body, which costs nothing to ask. The pieces lie on it face to
     // face, where the kernel's cut can lose some of it or give a piece back; what holds the end is one of those
-    private static List<Solid> Rest(Solid body, List<Solid> free, Face end)
+    private static List<Solid> Rest(Solid body, List<Solid> free, Face end, Rays? rays)
     {
         var gone = free.Select(p => (Shape)p).ToList();
-        return Ways(left => AddsUp(body, left, free),
+        return Ways(left => AddsUp(body, left, free) || rays?.Outside(left, body, gone) == true,
         [
             () => [.. Outside(body, gone).Where(p => On(p, end) == 0)],
             () => [.. OneByOne(body, gone).Where(p => On(p, end) == 0)],
@@ -171,7 +236,7 @@ internal static class Cells
                 if (way() is { Count: > 0 } left && right(left))
                     return left;
             }
-            catch (ModelingException e) when (!Failures.DiagnosticsOf(e).Any(d => d.Code == DiagnosticCode.EngineFault))
+            catch (ModelingException e) when (IsExpected(e))
             {
             }
         }
@@ -198,22 +263,24 @@ internal static class Cells
     /// <param name="shadows">What is hidden from its way.</param>
     /// <param name="whole">The body it came from, and all that is gone from that.</param>
     /// <param name="start">Where a straight way starts, none of which can be hidden; null for a turn, which can come round to it.</param>
-    internal static List<Solid> Beside(Solid body, List<Shape> shadows, (Solid Body, List<Shape> Gone)? whole = null, Shape? start = null)
+    /// <param name="rays">Lines along the way, to ask where no other Boolean can say; null for a turn.</param>
+    /// <param name="sheets">Loose faces that stop the way.</param>
+    internal static List<Solid> Beside(Solid body, List<Shape> shadows, (Solid Body, List<Shape> Gone)? whole, Shape? start, Rays? rays, IReadOnlyList<Shape> sheets)
     {
         // Nothing hid from a straight way takes any of where it starts
         bool Holds(Solid from, List<Solid> left) => start is not { } begin || left.Sum(p => On(p, begin)) >= On(from, begin) * (1 - 1e-6);
         // Where the kernel said nothing of its cut it was right in every one of the lane's scenes, and wrong only where it warned: so what the shadows take is
         // asked for only then
-        (List<Solid> Left, bool Quiet) first = ([], false);
+        (List<Solid> Left, bool Quiet, bool Right, List<Shape> Unnoticed) first = ([], false, false, []);
         try
         {
-            first = Parted(body, shadows);
+            first = Parted(body, shadows, remade: rays is null);
         }
-        catch (ModelingException e) when (!Failures.DiagnosticsOf(e).Any(d => d.Code == DiagnosticCode.EngineFault))
+        catch (ModelingException e) when (IsExpected(e))
         {
             // As one that comes out wrong: the other ways are tried
         }
-        if (first is { Quiet: true, Left.Count: > 0 } && first.Left.All(p => p.IsValid) && Holds(body, first.Left))
+        if (first is { Quiet: true, Right: true, Left.Count: > 0 } && first.Left.All(p => p.IsValid) && Holds(body, first.Left) && first.Unnoticed.All(t => rays?.Gone(first.Left, t) != false))
             return first.Left;
         // Shadows lie on the body face to face, where the common often fails though the cut is right: the split's pieces then say what is what
         List<Solid>? taken = null, parts = null;
@@ -227,7 +294,7 @@ internal static class Cells
                 {
                     return AddsUp(body, left, taken ??= Pieces(body, shadows, BooleanKind.Common));
                 }
-                catch (ModelingException e) when (!Failures.DiagnosticsOf(e).Any(d => d.Code == DiagnosticCode.EngineFault))
+                catch (ModelingException e) when (IsExpected(e))
                 {
                     parts = Pieces(body, shadows, BooleanKind.Split);
                 }
@@ -242,25 +309,31 @@ internal static class Cells
             }
             return others.Count > 0 && AddsUp(body, left, others);
         }
-        return Ways(Right, [() => first.Left, () => OneByOne(body, shadows)])
+        // Where neither can be made, or they are wrong themselves, lines along the way say whether what is left is what it reaches: before the ways that take long
+        bool Seen(List<Solid> left) => rays is not null && Holds(body, left) && rays.Reached([.. left.Where(p => On(p, start!.Value) > 0)], body, sheets);
+        return (first.Right ? Ways(Right, [() => first.Left]) : null) ?? Ways(Seen, [() => first.Left]) ?? Ways(left => Right(left) || Seen(left), [() => OneByOne(body, shadows)])
             ?? (whole is { } from ? Ways(left => Holds(from.Body, left) && AddsUp(from.Body, left, Pieces(from.Body, from.Gone, BooleanKind.Common)), [() => Outside(from.Body, from.Gone)]) : null)
-            ?? Ways(Right, [() => MadeAgain(body, shadows)])
+            ?? Ways(left => Right(left) || Seen(left), [() => MadeAgain(body, shadows)])
             ?? throw Failures.Expected(DiagnosticCode.InvalidResult, "What is left beside an obstacle isn't a valid solid.", shapes: body);
     }
 
-    // The body's pieces outside the tools, and whether the kernel made them with nothing to say
-    private static (List<Solid> Left, bool Quiet) Parted(Solid body, List<Shape> tools, bool brought = false)
+    // The body's pieces outside the tools, whether the kernel made them with nothing to say, whether it holds them right (one it says is wrong can be right), and the
+    // tools that left no trace in them
+    private static (List<Solid> Left, bool Quiet, bool Right, List<Shape> Unnoticed) Parted(Solid body, List<Shape> tools, bool remade, bool brought = false)
     {
-        var made = TopoUtil.Boolean(BooleanKind.Cut, [body], tools);
+        var made = TopoUtil.Boolean(BooleanKind.Cut, [body], tools, retry: remade);
         var quiet = !made.Diagnostics.Any(d => d.Severity == Severity.Warning);
-        var cut = Failures.Get(made, () => "cut");
+        var right = !made.TryGetInvalid(out var cut);
+        if (right)
+            cut = Failures.Get(made, () => "cut");
+        List<Shape> unnoticed = [.. tools.Where(t => !t.Faces().Any(f => cut!.History.Modified(f).Any() || !cut.History.IsRemoved(f)))];
         if (!brought)
-            return ([.. cut.Shape.Solids().Select(s => s.MadeFrom(cut.History, [body]))], quiet);
+            return ([.. cut!.Shape.Solids().Select(s => s.MadeFrom(cut.History, [body]))], quiet, right, unnoticed);
         // The body is itself brought into an operation on something else, as a rib's wall is. Of the tools, which are that, the kernel tells what lies
         // on them in the pieces cut away: not what becomes of them (decision 87204)
-        var own = ModelHistory.FromAlgorithm(cut.History.Modified, cut.History.Generated, cut.History.IsRemoved, [body], cut.Shape);
+        var own = ModelHistory.FromAlgorithm(cut!.History.Modified, cut.History.Generated, cut.History.IsRemoved, [body], cut.Shape);
         var record = ModelHistory.FromHistory(own.ToHistory(), [], [body]);
-        return ([.. cut.Shape.Solids().Select(s => s.MadeBy(record))], quiet);
+        return ([.. cut.Shape.Solids().Select(s => s.MadeBy(record))], quiet, right, unnoticed);
     }
 
     // What a Boolean leaves of the body, each piece noting that it was made of the body alone, as what the target brings is new to it (decision 81217)

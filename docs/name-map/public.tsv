@@ -4469,6 +4469,7 @@ Kerf.Modeling.ModelingDiagnostics.EncloseOpen			diagnostic	code modeling.enclose
 Kerf.Modeling.ModelingDiagnostics.EncloseOpening			diagnostic	code modeling.enclose-opening; new in 0.13.0 (decision 3613)
 Kerf.Modeling.ModelingDiagnostics.EncloseSelfIntersects			diagnostic	code modeling.enclose-self-intersects; to fill
 Kerf.Modeling.ModelingDiagnostics.ExtentNotReached		limit_not_reached	diagnostic	code modeling.extent-not-reached; b123d derived (verify); was Kerf.Modeling.ModelingDiagnostics.LimitNotReached
+Kerf.Modeling.ModelingDiagnostics.ExtentSampled			diagnostic	code modeling.extent-sampled; new in 0.14.0 (decision 87207)
 Kerf.Modeling.ModelingDiagnostics.ExtrudeFailed		extrude_failed	diagnostic	code modeling.extrude-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.FaceFailed		face_failed	diagnostic	code modeling.face-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.FilletFailed		fillet_failed	diagnostic	code modeling.fillet-failed; b123d derived (verify)

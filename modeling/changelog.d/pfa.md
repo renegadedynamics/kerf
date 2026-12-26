@@ -6,9 +6,14 @@
   spheres; of a round one, the side that is met). A body in front of the face that stops the rest now stops what is over it.
 - `Extrude` up to a target with a `Taper` on a side that ends there is an argument error (81214); the taper was ignored (issue 270).
 - An extrusion up to a target whose cleaning would make it invalid is kept uncleaned, with `modeling.not-cleaned` (87202).
+- An extrusion or a revolution both ways, or with a second amount or angle, that ends at a target has the profile's tag on both end
+  faces (87206). It was lost, or on one of them.
+- New warning `modeling.extent-sampled` (87207): the target has a free-form face that may have an undercut, looked for only by samples.
 
 ### Fixed
 
+- `Extrude` up to the last face along a slanted direction left out a separate body further on that wasn't straight above the
+  profile, with no message (87208).
 - `CommonPlane` saw a wire by eight points along it, and missed a short bend on a long line (81215).
 
 ### New

@@ -65,6 +65,35 @@ public class PartFeatureTagTests
         Assert.Equal(2, On(made, "face").Count);
     }
 
+    [Theory, InlineData(true), InlineData(false)]
+    public void Two_sides_of_which_one_or_both_end_at_a_target_have_the_profiles_tag_on_both_ends(bool clean)
+    {
+        var both = new ModelExtrudeOptions { BothDirections = true, Clean = clean };
+        var slabs = (Part)(Box(-20, 20, -10, 10, 6, 8) + Box(-20, 20, -10, 10, -5, -4));
+        foreach (var (made, ends) in new[]
+        {
+            (Extrude(Profile(), Until.Next, slabs, both), new[] { -4.0, 6 }), (Extrude(Profile(), Until.Last, slabs, both), [-5.0, 8]),
+            (Extrude(Profile(), Until.Next, slabs, both with { BothDirections = false, SecondAmount = 3 }), [-3.0, 6]),
+        })
+        {
+            Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.TagLost || d.Code == ModelingDiagnostics.TagUnknown);
+            Assert.Equal(ends, On(made.Value, "face").Select(f => Math.Round(f.Center().Z, 9)).Order());
+            SideIs(made.Value, 6 * (ends[1] - ends[0]));
+        }
+        // Up to a step, each level of it is an end
+        var stepped = Extrude(Profile(), Until.Next, (Part)(slabs + Box(0, 20, -10, 10, 3, 4)), both);
+        Assert.Equal([-4.0, 3, 6], On(stepped.Value, "face").Select(f => Math.Round(f.Center().Z, 9)).Order());
+        // About an axis: up to walls a quarter turn either way, or one and 30 degrees back
+        var profile = Placement.FromFrame(Frame3D.At(P(10, 0, 0), zDirection: new Vector3D(0, -1, 0), xDirection: new Vector3D(1, 0, 0))) * Profile();
+        var walls = (Part)(Box(-2, 0, 1, 30, -10, 10) + Box(-2, 0, -30, -1, -10, 10));
+        var turned = new ModelRevolveOptions { BothDirections = true, Clean = clean };
+        foreach (var made in new[] { Revolve(profile, Axis3D.ZAxis, Until.Next, walls, turned), Revolve(profile, Axis3D.ZAxis, Until.Next, walls, turned with { BothDirections = false, SecondAngle = Angle.FromDegrees(30) }) })
+        {
+            Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.TagLost || d.Code == ModelingDiagnostics.TagUnknown);
+            Assert.Equal(2, On(made.Value, "face").Count);
+        }
+    }
+
     [Fact]
     public void A_rib_keeps_the_parts_tags_and_says_it_cannot_tell_its_lines()
     {

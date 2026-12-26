@@ -42,6 +42,12 @@ public static class ModelingDiagnostics
     public static DiagnosticCode RibNotReached { get; } = new("modeling.rib-not-reached");
 
     /// <summary>
+    /// A warning: an extrusion or revolution up to a target, or a rib, met a free-form face that may have an undercut, looked for at samples of the face with no
+    /// bound proved on what they miss: <c>modeling.extent-sampled</c>, with the target.
+    /// </summary>
+    public static DiagnosticCode ExtentSampled { get; } = new("modeling.extent-sampled");
+
+    /// <summary>
     /// A rib that can't be made of its line and direction: a closed line or several, one that turns back across the direction, a direction
     /// along the line or neither in its plane nor square to it, or a line inside the part: <c>modeling.rib-failed</c>, with the line.
     /// </summary>
