@@ -275,6 +275,59 @@ internal static partial class SurfaceFolds
             }
         }
 
+        /// <summary>
+        /// Whether the cubes could have come to a pair of <paramref name="item"/>'s by a cube of an item numbered up to
+        /// <paramref name="maker"/>: whether it shares a cube with one. If not, none of its pairs has a <see cref="Turn"/> of
+        /// such a maker's.
+        /// </summary>
+        public bool Reached(int item, int maker)
+        {
+            ref readonly Box box = ref _boxes[item];
+            if (_count == 0 || !IsNumber(box))
+            {
+                return false;
+            }
+
+            var (x0, y0, z0) = Key(box.X0, box.Y0, box.Z0);
+            var (x1, y1, z1) = Key(box.X1, box.Y1, box.Z1);
+            Span<int> todo = stackalloc int[64];
+            int left = 0;
+            todo[left++] = 0;
+            while (left > 0)
+            {
+                int at = todo[--left];
+                ref readonly Node node = ref _nodes[at];
+                if (node.Least > maker || !Shares(node.Box))
+                {
+                    continue;
+                }
+
+                if (node.Second > 0)
+                {
+                    todo[left++] = node.Second;
+                    todo[left++] = at + 1;
+                    continue;
+                }
+
+                for (int i = node.Lo; i < node.Hi; i++)
+                {
+                    if (_items[i] <= maker && Shares(_boxes[_items[i]]))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+
+            bool Shares(in Box other)
+            {
+                var (kx0, ky0, kz0) = Key(other.X0, other.Y0, other.Z0);
+                var (kx1, ky1, kz1) = Key(other.X1, other.Y1, other.Z1);
+                return kx0 <= x1 && kx1 >= x0 && ky0 <= y1 && ky1 >= y0 && kz0 <= z1 && kz1 >= z0;
+            }
+        }
+
         private (long X, long Y, long Z) Key(double x, double y, double z) =>
             ((long)Math.Floor(x / _cube), (long)Math.Floor(y / _cube), (long)Math.Floor(z / _cube));
     }

@@ -139,6 +139,28 @@ public class CrossingSearchTests
         }
     }
 
+    // Once a crossing is confirmed only what could come before it in the order is searched: a spring whose turns overlap
+    // was searched to its end before the first of its thousands of crossings was given
+    [Fact]
+    public void A_spring_whose_turns_overlap_is_refused_as_soon_when_it_is_long()
+    {
+        long few = Steps(4), many = Steps(24);
+        Assert.InRange(many, 1, 2 * few);
+
+        static long Steps(int turns)
+        {
+            const double radius = 10, pitch = 1.5;
+            double slope = Math.Atan(pitch / (2 * Math.PI * radius));
+            var across = new Frame3D(new Point3D(radius, 0, 0), new Direction3D(0, Math.Cos(slope), Math.Sin(slope)), Direction3D.UnitX);
+            Shape made = Sweeps.Sweep(Wire.FromEdges([Edge.Circle(new Circle3D(across, 1)).Value]).Value, Sweeps.Helix(radius, pitch, turns * pitch).Value,
+                                      new SweepOptions { Frame = SweepFrame.Frenet, CheckResult = false }).Value.Shape;
+            var work = new SurfaceFolds.Work();
+            Diagnostic? problem = SurfaceFolds.Problem(made, ConstructionDiagnostics.SweepFolds, "sweep", "Advice.", work: work);
+            Assert.Contains("crosses", problem?.Message ?? "", StringComparison.Ordinal);
+            return work.Done;
+        }
+    }
+
     [Fact]
     public void The_edges_and_the_mesh_of_a_loft_count_against_the_limits_too()
     {

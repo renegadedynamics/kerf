@@ -803,6 +803,11 @@ internal static partial class SurfaceFolds
             for (int s = 0; s < count; s++)
             {
                 Cancellation.ThrowIfRequested();
+                if (first is { } least && !tree.Reached(s, least.Maker))
+                {
+                    continue;
+                }
+
                 tree.After(s, close);
                 if (!work.Spend(1 + close.Count))
                 {
@@ -1497,41 +1502,60 @@ internal static partial class SurfaceFolds
             return facets;
         }
 
+        // Confirmed on the surfaces themselves (review 1, S2): a thin section twisting along a path crossed its
+        // neighbour's cells in triangles where the surfaces don't meet. Kerf (decision 3688): every
+        // pair, not only faces that meet elsewhere; the long cells of a coarse fit along a bent path stray from
+        // their surface by more than a thin section is thick, and opposite sides 0.1 apart were found crossing. The one
+        // given is the first confirmed in the order the cubes gave them (decision 84702, placeholder): once one is, only a
+        // triangle that shares a cube with an item up to its maker can have an earlier, and the others are passed over
         var pairs = new Pairs(all, boxes, adjacent, policy);
         var close = new List<int>();
-        for (int t = 0; t < all.Length; t++)
+        Place? first = null;
+        Finding crossing = default;
+        for (int t = 0; t < all.Length && !work.Spent; t++)
         {
             // Kerf (decision 3688): a thin section's many faces along a long path make many cells, and
             // the pairs took minutes; stopped when asked
             Cancellation.ThrowIfRequested();
+            if (first is { } least && !tree.Reached(t, least.Maker))
+            {
+                continue;
+            }
+
             tree.After(t, close);
-            if (!work.Spend(1 + close.Count) || !work.Keep(pairs.Crossing.Count + pairs.Near.Count))
+            if (!work.Spend(1 + close.Count) || !work.Keep(pairs.Near.Count))
             {
                 break;
             }
 
+            pairs.Crossing.Clear();
             pairs.Take(t, close);
+            foreach (var (ia, ib) in pairs.Crossing)
+            {
+                Cancellation.ThrowIfRequested();
+                if (first is { } before && tree.Turn(ia, ib)!.Value.CompareTo(before) >= 0)
+                {
+                    continue;
+                }
+
+                Cell c = all[ia], d = all[ib];
+                adjacent.TryGetValue(c.Face < d.Face ? (c.Face, d.Face) : (d.Face, c.Face), out List<Edge>? shared);
+                if (ConfirmedCrossing(FineOf(ia), FineOf(ib)) is { } found && Confirms(c, d, ref found, shared, policy))
+                {
+                    first = tree.Turn(ia, ib);
+                    crossing = new Finding(c.Face, found, c.Face == d.Face ? "crosses itself" : $"crosses face {d.Face}");
+                }
+
+                if (!work.Spend(ConfirmCost))
+                {
+                    break;
+                }
+            }
         }
 
-        // Confirmed on the surfaces themselves (review 1, S2): a thin section twisting along a path crossed its
-        // neighbour's cells in triangles where the surfaces don't meet. Kerf (decision 3688): every
-        // pair, not only faces that meet elsewhere; the long cells of a coarse fit along a bent path stray from
-        // their surface by more than a thin section is thick, and opposite sides 0.1 apart were found crossing. In the
-        // order the cubes gave them (decision 84702, placeholder), as the first confirmed is the one given
-        foreach (var (ia, ib) in pairs.Crossing.Select(p => (Pair: p, Turn: tree.Turn(p.S, p.T)!.Value)).OrderBy(p => p.Turn).Select(p => p.Pair))
+        if (first is not null)
         {
-            Cancellation.ThrowIfRequested();
-            Cell s = all[ia], t = all[ib];
-            adjacent.TryGetValue(s.Face < t.Face ? (s.Face, t.Face) : (t.Face, s.Face), out List<Edge>? shared);
-            if (ConfirmedCrossing(FineOf(ia), FineOf(ib)) is { } found && Confirms(s, t, ref found, shared, policy))
-            {
-                return new Finding(s.Face, found, s.Face == t.Face ? "crosses itself" : $"crosses face {t.Face}");
-            }
-
-            if (!work.Spend(ConfirmCost))
-            {
-                break;
-            }
+            return crossing;
         }
 
         if (work.Spent)
@@ -1576,7 +1600,7 @@ internal static partial class SurfaceFolds
         private (int, int) _faces = (-1, -1);
         private bool _share;
 
-        /// <summary>The pairs whose triangles cross.</summary>
+        /// <summary>The pairs whose triangles cross, until cleared.</summary>
         public List<(int S, int T)> Crossing { get; } = [];
 
         /// <summary>The pairs within reach that don't cross and face each other, and how far apart they are.</summary>
