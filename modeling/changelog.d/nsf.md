@@ -27,6 +27,8 @@
   either side).
 - **Networks with polylines** keep the creases of their corners, so still can't be thickened. They change only where some
   line without a corner was creased and is smooth now; a network of polylines alone is unchanged.
+  Of networks of polylines alone most now warn (reason 5) where their crossings are uneven: 208 of 285 tried, and 2 of 99 with
+  even crossings. Between the curves their surfaces turn by more than 1.5 times the corners given. The surfaces are as they were, to the bit.
 - **A small edit can switch a network** from smooth to creased or back, such as one more point on one spline. It then moves
   between its curves: by up to 1.46 mm on a car-like body of 200 mm, 0.87 mm on a nose-like shape of 120 mm,
   and 1.6% of the size of a strongly curved patch (the largest found). At the very limit rounding decides, so Windows and a Mac could differ.

@@ -1238,7 +1238,9 @@ What you get, and what is refused:
     every curve crosses at the same fractions made 119 smooth, and all of those thicken. Moving them all the way left 158
     without a warning, but 26 of those can't be thickened: see the slight creases above.
   - 4: fit the network, or end the curves at the join.
-  - 5: end the curves at the corner and build a surface each side of it. The parts of all 32 networks tried so thicken.
+  - 5: end the curves at the corner and build a surface each side of it. That works where the crossings are
+    fairly even: every part thickened in 23 of 23 networks with even crossings, 19 of 20 at 5% uneven, and 10 of 18 at 15%. A
+    part that can't be thickened has a crease of its own, and its warning says why.
     Rounding the corner with a line, a blend and a line takes the warning away and not the trouble: the pieces' joins are
     left in the surface, and Thicken refused all 8 tried.
 

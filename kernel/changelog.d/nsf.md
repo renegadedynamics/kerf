@@ -16,6 +16,8 @@
   pieces, as arcs of 150° or more are, join there, 5 a curve given turns a corner on the same line, and the surface turns there by
   more than the corner does, 6 the surface is closed.
   It also gives the largest turn (`angle`, degrees), the point and the line (`u` or `v`).
+- **Networks of polylines alone:** most now warn (reason 5) where their crossings are uneven: 208 of 285 tried, and 2 of 99 with
+  even crossings. Between the curves their surfaces turn by more than 1.5 times the corners given. The surfaces are as they were, to the bit.
 - **A small edit can switch a network** between the smooth surface and the creased one, and at the very limit so can
   rounding, so between platforms: it then moves between its curves by up to 1.46 mm on a car-like body of 200 mm, 0.87 mm on a
   nose-like shape of 120 mm, and 1.6% of the size of a strongly curved patch (the largest found).
