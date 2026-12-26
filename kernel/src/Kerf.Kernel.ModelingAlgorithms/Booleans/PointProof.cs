@@ -116,12 +116,15 @@ internal static class PointProof
         try
         {
             int against = 0;
-            foreach (Classified one in asked.Arguments)
+            // A union's tools are asked about against each other too
+            List<Classified> ones = rule == BooleanKind.Fuse ? [.. asked.Arguments, .. asked.Tools] : asked.Arguments;
+            for (int i = 0; i < ones.Count; i++)
             {
-                foreach (Classified other in asked.Tools.Where(t => one.Box.Intersects(t.Box)))
+                Classified one = ones[i];
+                foreach (Classified other in (rule == BooleanKind.Fuse ? ones.Skip(i + 1) : asked.Tools).Where(t => one.Box.Intersects(t.Box)))
                 {
-                    foreach (Point3D point in Enumerable.Range(1, Most).Select(i => At(i, one.Box, other.Box))
-                                 .Concat(Asked.Under(one, Coarse, [2 * slack, 8 * slack])).Concat(Asked.Under(other, Coarse, [2 * slack, 8 * slack])))
+                    foreach (Point3D point in Enumerable.Range(1, Most).Select(k => At(k, one.Box, other.Box))
+                                 .Concat(Under(one.Solid, Coarse, [2 * slack, 8 * slack])).Concat(Under(other.Solid, Coarse, [2 * slack, 8 * slack])))
                     {
                         if (asked.Wrong(point, slack) && ++against >= Against)
                         {
@@ -187,6 +190,35 @@ internal static class PointProof
     // the solid's size. The finer one is asked in steps of a prime, so that its first points are spread over the face
     private const int Coarse = 24, Fine = 53, Step = 1009;
     private static readonly double[] Depths = [1e-3, 1e-4, 1e-5];
+
+    // The points at each depth on both sides of a grid on each of a solid's faces
+    internal static IEnumerable<Point3D> Under(Shape solid, int grid, double[] depths)
+    {
+        foreach (Face face in solid.SubShapes<Face>().Take(FacePairs))
+        {
+            var surface = new Engine.Topology.Adaptors.FaceSurfaceAdaptor(face, true);
+            double u0 = surface.FirstUParameter(), u1 = surface.LastUParameter(), v0 = surface.FirstVParameter(), v1 = surface.LastVParameter();
+            if (!(double.Abs(u0) < 1e10 && double.Abs(u1) < 1e10 && double.Abs(v0) < 1e10 && double.Abs(v1) < 1e10))
+            {
+                continue;
+            }
+            for (int n = 0; n < grid * grid; n++)
+            {
+                int k = (int)((long)n * Step % (grid * grid));
+                surface.D1(u0 + (u1 - u0) * (k / grid + 0.5) / grid, v0 + (v1 - v0) * (k % grid + 0.5) / grid, out Point3D on, out Vector3D du, out Vector3D dv);
+                Vector3D normal = du.Cross(dv);
+                if (!(normal.Magnitude > 0))
+                {
+                    continue;
+                }
+                foreach (double depth in depths)
+                {
+                    yield return on.Translated(normal * (depth / normal.Magnitude));
+                    yield return on.Translated(normal * (-depth / normal.Magnitude));
+                }
+            }
+        }
+    }
 
     private sealed record Classified(Solid Solid, BoundingBox Box, SolidClassifier Classifier);
 
@@ -277,7 +309,7 @@ internal static class PointProof
         private bool UnderFaces(Classified solid, Classified other, int grid, ref int both, ref int alone)
         {
             double size = solid.Box.Minimum.DistanceTo(solid.Box.Maximum);
-            foreach (Point3D point in Under(solid, grid, [.. Depths.Select(d => d * size)]))
+            foreach (Point3D point in Under(solid.Solid, grid, [.. Depths.Select(d => d * size)]))
             {
                 if (Math.Min(both, alone) >= Hits)
                 {
@@ -309,35 +341,6 @@ internal static class PointProof
                 alone += there == Containment.Out ? 1 : 0;
             }
             return true;
-        }
-
-        // The points at each depth on both sides of a grid on each of a solid's faces
-        public static IEnumerable<Point3D> Under(Classified solid, int grid, double[] depths)
-        {
-            foreach (Face face in solid.Solid.SubShapes<Face>().Take(FacePairs))
-            {
-                var surface = new Engine.Topology.Adaptors.FaceSurfaceAdaptor(face, true);
-                double u0 = surface.FirstUParameter(), u1 = surface.LastUParameter(), v0 = surface.FirstVParameter(), v1 = surface.LastVParameter();
-                if (!(double.Abs(u0) < 1e10 && double.Abs(u1) < 1e10 && double.Abs(v0) < 1e10 && double.Abs(v1) < 1e10))
-                {
-                    continue;
-                }
-                for (int n = 0; n < grid * grid; n++)
-                {
-                    int k = (int)((long)n * Step % (grid * grid));
-                    surface.D1(u0 + (u1 - u0) * (k / grid + 0.5) / grid, v0 + (v1 - v0) * (k % grid + 0.5) / grid, out Point3D on, out Vector3D du, out Vector3D dv);
-                    Vector3D normal = du.Cross(dv);
-                    if (!(normal.Magnitude > 0))
-                    {
-                        continue;
-                    }
-                    foreach (double depth in depths)
-                    {
-                        yield return on.Translated(normal * (depth / normal.Magnitude));
-                        yield return on.Translated(normal * (-depth / normal.Magnitude));
-                    }
-                }
-            }
         }
 
         // For the two solids being asked about

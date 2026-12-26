@@ -370,7 +370,7 @@ public static class BooleanVolumes
                 _ => null,
             }) ?? ProvedByPoints(rule, shared, fuzzyValue, Math.Min(a.Sum, b.Sum)) ?? ProvedByInputFaces(rule, shared, fuzzyValue, Math.Min(a.Sum, b.Sum))
               ?? ProvedInsideTools(rule, shared, fuzzyValue, Math.Min(a.Sum, b.Sum))
-              ?? ProvedLostOfSeveral(rule, shared, fuzzyValue)
+              ?? ProvedOfSeveral(rule, shared, fuzzyValue)
               ?? ProvedThroughEachOther(rule, shared, fuzzyValue)
               // Kerf (decision 3148): a common of loose inputs, which those proofs ask only as deep as the loose tolerance, is asked
               // at a sound input's depth for a point in both inputs and out of it: what only that tolerance could excuse isn't
@@ -1753,8 +1753,10 @@ public static class BooleanVolumes
     // largest solid. A plate and a ball with a rod through it, all one object, fused with a small ball, gave the plate and the small
     // ball alone, 65065 for 71828, valid and inside every rule. But what a point on one solid's face says needs no other: it is in the
     // union, whatever the others are; it is in the cut if it is the object's and out of each tool; and in the common if a solid of
-    // the other side holds it. Two such points well outside the result prove that the result lost a part
-    private static Diagnostic? ProvedLostOfSeveral(BooleanKind rule, Shared shared, double fuzzyValue)
+    // the other side holds it. Two such points well outside the result prove that the result lost a part. And one on a tool's face
+    // is never inside a cut, nor one of a common's outside every solid of the other side: two that are prove that it kept a part (a
+    // ball and a rod cut from a block at once, the ball sticking out of the rod, left the ball's part of 25 in)
+    private static Diagnostic? ProvedOfSeveral(BooleanKind rule, Shared shared, double fuzzyValue)
     {
         (Classified[] objects, Classified[] tools) = shared.Solids();
         if (objects.Length == 1 && tools.Length == 1)
@@ -1768,10 +1770,6 @@ public static class BooleanVolumes
         Point3D first = default;
         foreach ((Classified own, bool isObject) in objects.Select(static o => (o, true)).Concat(tools.Select(static t => (t, false))))
         {
-            if (rule == BooleanKind.Cut && !isObject)
-            {
-                break;
-            }
             Classified[] others = isObject ? tools : objects;
             double depth = -1;
             foreach (Face face in own.Shape.AllFaces())
@@ -1799,7 +1797,13 @@ public static class BooleanVolumes
                         continue;
                     }
                     Point3D point = surface.Value(u, v);
-                    if (onIt.HoldsOnPlane(point) || (!empty && result.Quick(point) != Containment.Out))
+                    if (onIt.HoldsOnPlane(point))
+                    {
+                        continue;
+                    }
+                    Containment inResult = empty ? Containment.Out : result.Quick(point);
+                    if (inResult is not (Containment.In or Containment.Out) || (inResult == Containment.In && (rule == BooleanKind.Fuse || (rule == BooleanKind.Cut && isObject)))
+                        || (inResult == Containment.Out && rule == BooleanKind.Cut && !isObject))
                     {
                         continue;
                     }
@@ -1811,13 +1815,14 @@ public static class BooleanVolumes
                         }
                         depth = OverlapDepth * Math.Cbrt(VolumeOf(own.Shape)) + MarginOfTolerance * (shared.LargestTolerance + fuzzyValue);
                     }
-                    bool should = rule switch
+                    bool OutOfOthers() => others.All(o => o.Quick(point) == Containment.Out && o.Deep(point, depth));
+                    bool wrong = rule switch
                     {
                         BooleanKind.Fuse => true,
-                        BooleanKind.Cut => others.All(o => o.Quick(point) == Containment.Out && o.Deep(point, depth)),
-                        _ => others.Any(o => o.Quick(point) == Containment.In && o.Deep(point, depth)),
+                        BooleanKind.Cut => !isObject || OutOfOthers(),
+                        _ => inResult == Containment.In ? OutOfOthers() : others.Any(o => o.Quick(point) == Containment.In && o.Deep(point, depth)),
                     };
-                    if (!should || !(empty || result.Deep(point, depth)))
+                    if (!wrong || !(empty || result.Deep(point, depth)))
                     {
                         continue;
                     }
@@ -1828,7 +1833,7 @@ public static class BooleanVolumes
                     if (found >= 2)
                     {
                         return Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
-                            $"The {Name(rule)}'s result is wrong: it lost part of an input, as the point ({Figure(first.X)}, {Figure(first.Y)}, {Figure(first.Z)}) and others are on its solids' faces, should be in the result and are outside it."));
+                            $"The {Name(rule)}'s result is wrong: it {(inResult == Containment.In ? "kept" : "lost")} part of an input, as the point ({Figure(first.X)}, {Figure(first.Y)}, {Figure(first.Z)}) and others, on its solids' faces, show."));
                     }
                 }
             }

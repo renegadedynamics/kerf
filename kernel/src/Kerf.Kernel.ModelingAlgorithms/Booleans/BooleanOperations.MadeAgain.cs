@@ -101,16 +101,13 @@ public static partial class BooleanOperations
         : WithSpheresTurned(rule, arguments, tools, options, cancellationToken, first: result, reach: TurnedSpheres.Nearby)
           ?? WithSeamsTurned(rule, arguments, tools, options, cancellationToken)
           ?? (Hides(rule, arguments, tools, result, LooseOfSize * Smallest(arguments.Concat(tools)))
-              ? Result<ShapeWithHistory<Shape>>.Invalid(new ShapeWithHistory<Shape>(result, ShapeHistory.Empty), HiddenByTolerance) : (Result<ShapeWithHistory<Shape>>?)null);
+              ? InTurn(rule, arguments, tools, options, cancellationToken) ?? Result<ShapeWithHistory<Shape>>.Invalid(new ShapeWithHistory<Shape>(result, ShapeHistory.Empty), HiddenByTolerance) : (Result<ShapeWithHistory<Shape>>?)null);
 
     // Whether points say a loose result is wrong. They are classified in a copy of it with no tolerance past the slack, as one within
-    // the tolerance of a vertex is on the boundary: all the cone's tip took lay so near the vertex of 1.98
+    // the tolerance of a vertex is on the boundary: all the cone's tip took lay so near the vertex of 1.98. Unlike a proof, this needs no side's solids to
+    // lie clear of each other: a cone inside two rods that overlap was kept beside them, its vertex 9.75 loose (decision 87406)
     private static bool Hides(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, double slack)
     {
-        if (!PointProof.Covers(arguments, tools))
-        {
-            return false;
-        }
         var copies = new Kerf.Engine.Construction.Api.Copy(result, false);
         Shape tight = copies.InternalModifiedShape(result);
         new Kerf.Engine.Healing.Fixes.ShapeToleranceFixer().LimitTolerance(tight, 0, slack);

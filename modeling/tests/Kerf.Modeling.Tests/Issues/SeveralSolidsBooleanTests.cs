@@ -7,6 +7,8 @@ using Xunit;
 
 namespace Kerf.Modeling.Tests.Issues;
 
+using BooleanKind = Kerf.Booleans.BooleanKind;
+
 /// <summary>
 /// Booleans of several solids on a side, none lost with nothing said (decision 87406): a ball of 7.5 that only touches a plate, a rod
 /// through the ball, and a small ball half in the plate, added in every order. In 6 of the 24 one or two of them were gone.
@@ -53,4 +55,25 @@ public class SeveralSolidsBooleanTests
         Assert.Contains("lost part of an input", BooleanVolumes.Check(BooleanKind.Cut, [plate, body], [apart, small], plate)?.Message);
         Assert.Null(BooleanVolumes.Check(BooleanKind.Intersect, [plate, body], [block], new Part([plate, body]).Shape));
     }
+
+    /// <summary>A cone inside two joined rods, added to a plate with them at once, isn't kept as a solid of its own.</summary>
+    [Fact]
+    public void A_solid_inside_the_others_isn_t_kept_beside_them()
+    {
+        Part plate = (Part)(Placement.Translation(0, 0, 20.5) * new Box(60, 50, 6)), cone = (Part)(Placement.Translation(11, 3, 5.5) * new Cone(6, 3, 8));
+        Part one = Bar(11, 3, 5, 7), other = Bar(11, 3, 11, 6.5);
+        Assert.Equal(40189.29393, plate.Add([cone, one, other]).Value.Volume, 0.001);
+    }
+
+    /// <summary>A ball sticking out of a rod, cut from a block with the rod and a bar at once, is cut.</summary>
+    [Fact]
+    public void Each_tool_of_several_is_cut()
+    {
+        Part block = (Part)(Placement.Translation(0, 0, 12.75) * new Box(60, 50, 25.5)), ball = (Part)(Placement.Translation(-15, 0, 8) * new Sphere(2.5));
+        Part post = (Part)(Placement.Translation(14, 6, 17) * new Box(5, 40, 5));
+        Assert.Equal(67535.70767, block.Subtract([ball, Bar(14, 6, 8, 6.5), post]).Value.Volume, 0.001);
+    }
+
+    private static Part Bar(double x, double y, double z, double radius) =>
+        (Part)(Placement.Translation(x, y, z) * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(90), Angle.FromDegrees(0)) * new Cylinder(radius, 100));
 }
