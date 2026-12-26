@@ -91,7 +91,9 @@ public static class ConstructionDiagnostics
     /// <summary>
     /// A loft whose surface folds back on itself, so it crosses itself and its volume is wrong, though every edge lies on its
     /// faces and the validity check passes it: <c>construction.loft-folds</c>, carrying it. A closed loft of three squares 9 wide
-    /// at 120° on a radius of 30 was such a loft, 4,294.75 where its sections hold about 13,258.
+    /// at 120° on a radius of 30 was such a loft, 4,294.75 where its sections hold about 13,258. Also a loft whose surface
+    /// has so many pieces close to one another that the search for a crossing reached its work budget: the message then says it
+    /// wasn't finished, and its values are <c>steps</c> (taken) and <c>work-limit</c> (the budget).
     /// </summary>
     public static DiagnosticCode LoftFolds { get; } = new("construction.loft-folds");
 
@@ -135,7 +137,8 @@ public static class ConstructionDiagnostics
     /// <summary>
     /// A sweep whose surface folds back on itself or crosses itself, or whose solid's volume comes out less than nothing, so
     /// its volume is wrong, though the validity check passes it: <c>construction.sweep-folds</c>, carrying it. A circle of
-    /// radius 4.5 swept round a bend of radius 3 was such a sweep, a torus whose tube passes through its axis.
+    /// radius 4.5 swept round a bend of radius 3 was such a sweep, a torus whose tube passes through its axis. Also a sweep
+    /// whose search for a crossing reached its work budget, as for <see cref="LoftFolds"/>.
     /// </summary>
     public static DiagnosticCode SweepFolds { get; } = new("construction.sweep-folds");
 

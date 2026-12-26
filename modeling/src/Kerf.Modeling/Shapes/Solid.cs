@@ -406,7 +406,8 @@ public static partial class SolidExtensions
                         }
                         // A loft that folds back on itself is refused below as the taper's, with its figures and the whole
                         // solid carried, as one too far from the taper is (decision 2865): it's the taper that came out wrong
-                        catch (ModelingException e) when (e.Error.Code == ConstructionDiagnostics.LoftFolds && e.TryGetInvalid(out var folded) && folded.TryAs(out Solid foldedSolid))
+                        // (not one whose search for a crossing wasn't finished, kernel decision 84703: it may not fold)
+                        catch (ModelingException e) when (e.Error.Code == ConstructionDiagnostics.LoftFolds && !SearchUnfinished(e.Error) && e.TryGetInvalid(out var folded) && folded.TryAs(out Solid foldedSolid))
                         {
                             loft = foldedSolid;
                             folds = true;
@@ -558,6 +559,9 @@ public static partial class SolidExtensions
     // The most a lofted taper's volume may differ from its taper's, relatively, and still be built (decision 2934: the
     // half disc of the review, 1% short, its sides about 0.4 mm off)
     private const double MostVolumeError = 1e-3;
+
+    // Whether a loft was refused only because the search for a crossing in it stopped at its limit (kernel decision 84703)
+    internal static bool SearchUnfinished(Diagnostic refusal) => refusal.TryGetValue("work-limit", out _) || refusal.TryGetValue("pairs-limit", out _);
 
     /// <summary>
     /// How wire <paramref name="wire"/> of a tapered profile was built, in words that start a sentence's clause: its sides
