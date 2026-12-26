@@ -22,57 +22,46 @@ internal partial class FilletBuilderBase
     /// </summary>
     private const double PatchOffBall = 0.05;
 
-    // A patch where two rounds of constant radius meet at a corner of three edges, all convex or all concave, stands for the skin
-    // the rolling ball leaves there, so a ball of one of the radii that touches it rests on two of the faces round the corner.
-    // Where a patch isn't so, the corner is one that couldn't be built, and is refused as such. Where the edges differ the patch
-    // joins a convex round to a concave one, or goes round an edge, and isn't checked
+    // A patch where one round ends, or two meet, at a corner whose edges are all convex or all concave stands for the skin the
+    // rolling ball leaves there, so a ball of a round's radius that touches it rests on two of the faces round the corner. Where a
+    // patch isn't so, the corner is one that couldn't be built, and is refused as such. Where the edges differ the patch joins a
+    // convex round to a concave one, or goes round an edge, and where three rounds or more meet it can be a blend between them:
+    // those aren't checked. Where more than three edges meet OCCT blends the rounds too, and nearly every such patch is off the
+    // ball; those are checked only where two rounds meet and a mitre was mended, without which the fillet wasn't built (decision 86508)
     private void RefusePatchesOffTheBall()
     {
+        bool mended = _miterMended;
+        _miterMended = false;
         for (int j = 1; j <= _vDataMap.Extent(); j++)
         {
             Vertex corner = _vDataMap.FindKey(j);
-            if (!_eviMap.ContainsKey(corner) || ChFi3d_NumberOfSharpEdges(corner, _veMap, _efMap) != 3)
+            if (!_eviMap.ContainsKey(corner) || _vDataMap[j].Extent() > 2 || !EdgesAlike(corner)
+                || (ChFi3d_NumberOfSharpEdges(corner, _veMap, _efMap) != 3 && !(mended && _vDataMap[j].Extent() == 2)))
             {
                 continue;
             }
             List<double> radii = [];
-            int rounds = 0;
-            for (NCollection_List<Stripe>.Iterator it = new(_vDataMap[j]); it.More(); it.Next(), rounds++)
+            bool rounds = true;
+            for (NCollection_List<Stripe>.Iterator it = new(_vDataMap[j]); it.More(); it.Next())
             {
-                if (it.Value().Spine() is FilSpine spine && spine.IsConstant()
-                    && spine.Status(spine.FirstVertex().IsSame(corner)) == State.AllSame)
-                {
-                    radii.Add(spine.Radius());
-                }
+                rounds &= AddRadiiNear(corner, it.Value(), radii);
             }
-            if (rounds != 2 || radii.Count != 2)
+            if (!rounds)
             {
                 continue;
             }
-            List<Face> around = [];
-            for (NCollection_List<Shape>.Iterator it = new(_vfMap[corner]); it.More(); it.Next())
-            {
-                Face face = ShapeCasts.Face(it.Value());
-                if (!around.Exists(f => f.IsSame(face)))
-                {
-                    around.Add(face);
-                }
-            }
-            List<Face> patches = [];
+            List<Face> around = Distinct<Face>(_vfMap[corner], s => ShapeCasts.Face(s));
+            double worst = 0.0;
             foreach (int surface in _eviMap[corner])
             {
                 foreach (Shape made in _coup.NewFaces(surface))
                 {
-                    patches.Add(ShapeCasts.Face(made));
-                }
-            }
-            double worst = 0.0;
-            foreach (Face patch in patches)
-            {
-                // The feet found by stepping from the corner, which costs next to nothing; the kernel's own distance has the last word
-                if (OffTheBall(patch, corner, around, radii, false) > PatchOffBall)
-                {
-                    worst = Math.Max(worst, OffTheBall(patch, corner, around, radii, true));
+                    // The feet found by stepping from the corner, which costs next to nothing; the kernel's own distance has the last word
+                    Face patch = ShapeCasts.Face(made);
+                    if (OffTheBall(patch, corner, around, radii, false) > PatchOffBall)
+                    {
+                        worst = Math.Max(worst, OffTheBall(patch, corner, around, radii, true));
+                    }
                 }
             }
             if (worst > PatchOffBall)
@@ -82,6 +71,74 @@ internal partial class FilletBuilderBase
                 _done = false;
             }
         }
+    }
+
+    // The radii the ball of a round has near one of its ends: its own, or where it changes those of its law from the end to three
+    // radii along; false where it isn't known
+    private static bool AddRadiiNear(Vertex corner, Stripe stripe, List<double> radii)
+    {
+        if (stripe.Spine() is not FilSpine spine)
+        {
+            return false;
+        }
+        if (spine.IsConstant())
+        {
+            radii.Add(spine.Radius());
+            return true;
+        }
+        bool first = spine.FirstVertex().IsSame(corner);
+        double end = first ? spine.FirstParameter() : spine.LastParameter(), along = (first ? spine.LastParameter() : spine.FirstParameter()) - end;
+        if (spine.ElSpine(end) is not { } part || spine.Law(part) is not { } law)
+        {
+            return false;
+        }
+        double reach = Math.CopySign(Math.Min(Math.Abs(along), 3 * law.Value(end)), along);
+        for (int k = 0; k <= 8; k++)
+        {
+            radii.Add(law.Value(end + reach * k / 8));
+        }
+        return true;
+    }
+
+    // Whether the sharp edges at a corner are all convex, or all concave
+    private bool EdgesAlike(Vertex corner)
+    {
+        TypeOfConcavity? all = null;
+        foreach (Edge edge in Distinct<Edge>(_veMap[corner], s => ShapeCasts.Edge(s)))
+        {
+            if (Tool.Degenerated(edge))
+            {
+                continue;
+            }
+            List<Face> faces = Distinct<Face>(_efMap[edge], s => ShapeCasts.Face(s));
+            TypeOfConcavity kind = faces.Count == 2 ? ChFi3d.DefineConnectType(edge, faces[0], faces[1], 1e-4, true) : TypeOfConcavity.Tangential;
+            if (kind is TypeOfConcavity.Tangential)
+            {
+                continue; // a seam, or a smooth edge
+            }
+            if (kind is not (TypeOfConcavity.Convex or TypeOfConcavity.Concave) || (all is not null && all != kind))
+            {
+                return false;
+            }
+            all = kind;
+        }
+        return all is not null;
+    }
+
+    private static List<T> Distinct<T>(NCollection_List<Shape> shapes, Func<Shape, T> cast) where T : struct
+    {
+        List<Shape> seen = [];
+        List<T> distinct = [];
+        for (NCollection_List<Shape>.Iterator it = new(shapes); it.More(); it.Next())
+        {
+            Shape shape = it.Value();
+            if (!seen.Exists(s => s.IsSame(shape)))
+            {
+                seen.Add(shape);
+                distinct.Add(cast(shape));
+            }
+        }
+        return distinct;
     }
 
     // How far the balls that touch the patch at its middle, and half way from there to the middle of each edge, are from resting on

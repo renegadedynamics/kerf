@@ -226,6 +226,81 @@ public class FilletCornerGapTests
         Assert.Equal(volume, made.Value.Volume, within);
     }
 
+    private static Part Read(string body) =>
+        new(Importers.ImportBrep(Path.Combine(AppContext.BaseDirectory, "Reference", "Fillets", body + ".brep")).Value.Solids().Single());
+
+    private static Result<ShapeWithHistory<global::Kerf.Topology.Shape>> RoundEach(Part body, double tolerance, params EdgeFillet[] edges) =>
+        FilletOperations.Fillet((global::Kerf.Topology.Shape)body, edges, new FilletOptions { Tolerances = new FilletTolerances { Approximation3D = tolerance } });
+
+    // All three edges of a triangle on a hull of seven points: at 0.0589 the mitre at its corner of three edges was mended, and OCCT's
+    // blends at its two corners of six edges came with it, 0.2 of the radius off, where the fillet had been refused (decision 86508)
+    [Fact]
+    public void A_mended_miter_does_not_let_through_a_wrong_corner_of_six_edges()
+    {
+        Part hull = Read("hull-7");
+        var loop = hull.Faces().Where(f => f.Edges().Count >= 3).ElementAt(1).Edges();
+        Assert.Equal(3, loop.Count);
+        double r = 0.01 * loop.Min(e => e.Length);
+        Assert.Equal(0.058878, r, 1e-6);
+        var made = RoundEach(hull, 1e-5 * r, [.. loop.Select(e => new EdgeFillet((global::Kerf.Topology.Edge)e, r))]);
+        Assert.False(made.IsSuccess);
+        Assert.StartsWith("fillet.", made.Error!.Code.ToString(), StringComparison.Ordinal);
+    }
+
+    // The patch where one of two big rounds ends alone was 0.73 of the radius off (0.10 off the round's own cylinder on the hull), and that of two rounds that widen by 1.4 along
+    // their edges 3.9 of it (decision 86505)
+    [Theory]
+    [InlineData("cone-cut-tilted", 3, 7.969010038750083, 5, 10.359713050375108, 1.0, 5.7e-6)]
+    [InlineData("hull-7", 5, 0.7060162664743919, 10, 0.7060162664743919, 1.0, 1.34e-6)]
+    [InlineData("two-cylinders", 7, 0.038278160668992915, 8, 0.07655632133798583, 1.4, 2.5e-7)]
+    public void Patches_at_one_round_and_at_widening_rounds_are_checked(string body, int first, double r1, int second, double r2, double widens, double tolerance)
+    {
+        Part part = Read(body);
+        var edges = part.Edges();
+        EdgeFillet Of(int edge, double r) => new((global::Kerf.Topology.Edge)edges[edge], r) { EndRadius = widens == 1 ? null : r * widens };
+        Assert.False(RoundEach(part, tolerance, Of(first, r1), Of(second, r2)).IsSuccess);
+        Assert.True(RoundEach(part, tolerance, Of(first, r1 / 20), Of(second, r2 / 20)).IsSuccess);
+    }
+
+    // An upright edge 1,000 radii long beside a round half as big: the right mitre, found on the shorter stretches, not the patch
+    [Fact]
+    public void A_corner_at_the_end_of_a_thousand_radii_is_a_miter()
+    {
+        Part part = Read("long-thin-notched");
+        var edges = part.Edges();
+        var made = RoundEach(part, 1.13e-7, new EdgeFillet((global::Kerf.Topology.Edge)edges[20], 0.011276567197967092),
+                          new EdgeFillet((global::Kerf.Topology.Edge)edges[21], 0.022553134395934184));
+        Assert.True(made.IsSuccess, made.Error?.ToString());
+        Assert.Equal(part.Faces().Count + 2, new Part(made.Value.Shape).Faces().Count);
+    }
+
+    // Two chamfers a and b along the top of a cube take off (a^2 + b^2) L / 2 less what they share, a^2 b / 2 - a^3 / 6. Contacts a
+    // few 1e-4 apart were joined whatever the chamfers' size: here by a third of the smaller one (decision 86507)
+    [Theory]
+    [InlineData(0.0014, 0.0018)]
+    [InlineData(0.002, 0.0026)]
+    [InlineData(0.01, 0.0104)]
+    [InlineData(0.1, 0.1004)]
+    public void Small_chamfers_of_unequal_distances_are_not_joined_at_the_corner(double a, double b)
+    {
+        const double L = 0.5;
+        Part cube = new Box(L, L, L);
+        var top = cube.Edges().Where(e => e.PositionAt(0.5).Z > 0.249).ToList();
+        global::Kerf.Topology.Edge At(Func<Point3D, double> along) => (global::Kerf.Topology.Edge)top.Single(e => along(e.PositionAt(0.5)) > 0.249);
+        var made = FilletOperations.Chamfer((global::Kerf.Topology.Shape)cube, [EdgeChamfer.Symmetric(At(p => p.X), a), EdgeChamfer.Symmetric(At(p => p.Y), b)]);
+        Assert.True(made.IsSuccess, made.Error?.ToString());
+        var solid = new Part(made.Value.Shape);
+        double off = 0;
+        foreach (Point3D p in solid.Vertices().Select(v => v.Center()))
+        {
+            double x = L / 2 - p.X, y = L / 2 - p.Y, z = L / 2 - p.Z; // from the corner's three faces
+            off = Math.Max(off, Math.Max(a - x - z, b - y - z));      // past a chamfer's plane
+        }
+        Assert.InRange(off, 0, 1e-3 * a);
+        double shared = a * a * b / 2 - a * a * a / 6;
+        Assert.Equal((a * a + b * b) * L / 2 - shared, L * L * L - solid.Volume, 1e-3 * a * a * a + 1e-12);
+    }
+
     // Chamfers find their corner the same way
     [Theory]
     [InlineData(12e-6)]
