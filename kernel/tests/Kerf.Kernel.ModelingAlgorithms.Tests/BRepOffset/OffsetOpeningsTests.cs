@@ -113,6 +113,24 @@ public class OffsetOpeningsTests
         }
     }
 
+    // A groove from beside the opening into a round on its far side: over there its wall rises past the opening's plane, rightly, though
+    // the groove's face is the one that meets the opening
+    [Theory]
+    [InlineData(22.5, 4, 2, 0.3, 1252.2243)]
+    [InlineData(23.5, 4, 3, 2, 9085.3718)]
+    public void A_wall_away_from_the_opening_may_rise_past_its_plane(double y, double groove, double radius, double thickness, double volume)
+    {
+        Shape box = Box(0, 0, 0, 39, 28, 19);
+        Edge edge = box.AllEdges().Single(e => e.BoundsOrThrow(optimal: true) is var b && b.Minimum.Z > 18.9 && b.Minimum.Y > 27.9);
+        Shape cutter = Solid.Cylinder(groove, 41, new Frame3D(new Point3D(-1, y, 19), Direction3D.UnitX)).Value.Shape;
+        Solid part = One(box.Fillet([edge], radius).Value.Shape.Cut(cutter).Value.Shape);
+        Face top = part.AllFaces().Where(f => f.BoundsOrThrow(optimal: true).Minimum.Z > 19 - 1e-6).MinBy(f => f.BoundsOrThrow(optimal: true).Minimum.Y);
+        Result<ShapeWithHistory<Shape>> made = part.AsShape().ThickSolid([top], thickness,
+            new OffsetOptions { Tolerance = 3e-6, IntersectAllFaces = true, RemoveInternalEdges = true, Join = JoinKind.Intersection });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(volume, made.Value.Shape.IntegrateVolumeOrThrow(), 1e-3);
+    }
+
     // The quick ways to a distance that the checks use give what Distance gives
     [Fact]
     public void Distances_worked_out_quickly_are_the_distances()

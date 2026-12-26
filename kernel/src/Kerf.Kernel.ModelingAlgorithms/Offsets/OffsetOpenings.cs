@@ -202,7 +202,8 @@ internal static class OffsetOpenings
     }
 
     // A place where a wall made outwards goes on past a flat opening: beyond its plane, where none can reach but those of the faces
-    // that meet the opening and lie all behind it, which are to end there
+    // that meet the opening and lie all behind it, which are to end there. The place must be beside the opening: a groove's far side is
+    // the same face as the one that meets it, and beside a face there that has nothing to do with the opening its wall may rise past it
     private static Point3D? RunsPast(Point3D[][] ends, Shape input, IReadOnlyCollection<Face> openings, Face opening, double distance, JoinKind join)
     {
         FaceSurfaceAdaptor own = new(opening, false);
@@ -226,9 +227,11 @@ internal static class OffsetOpenings
             return null;
         }
         Kept[] others = [.. walls.Except(behind)];
+        var beside = new FaceDistances.One(opening);
         foreach (Point3D p in past)
         {
-            if (Array.Exists(behind, k => k.Surface.TryProjectNearest(p, out var on) && on.Point.DistanceTo(p) <= k.Slab) && !Array.Exists(others, k => k.Reaches(p)))
+            if (Array.Exists(behind, k => k.Surface.TryProjectNearest(p, out var on) && on.Point.DistanceTo(p) <= k.Slab) && !Array.Exists(others, k => k.Reaches(p))
+                && beside.To(p, double.PositiveInfinity) is { } near && !Array.Exists(others, k => k.Distance.Within(p, near)))
             {
                 return p;
             }
