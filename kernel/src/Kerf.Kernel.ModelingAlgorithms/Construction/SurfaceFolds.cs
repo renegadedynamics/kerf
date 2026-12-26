@@ -800,9 +800,14 @@ internal static partial class SurfaceFolds
             var close = new List<int>();
             Place? first = null;
             Point3D where = default;
-            foreach (int s in tree.InTurn(() => first))
+            foreach (var (s, from) in tree.InTurn())
             {
                 Cancellation.ThrowIfRequested();
+                if (first is { } least && least.CompareTo(from) < 0)
+                {
+                    break;
+                }
+
                 tree.After(s, close);
                 if (!work.Spend(1 + close.Count))
                 {
@@ -1500,18 +1505,22 @@ internal static partial class SurfaceFolds
         // Confirmed on the surfaces themselves (review 1, S2): a thin section twisting along a path crossed its
         // neighbour's cells in triangles where the surfaces don't meet. Kerf (decision 3688): every
         // pair, not only faces that meet elsewhere; the long cells of a coarse fit along a bent path stray from
-        // their surface by more than a thin section is thick, and opposite sides 0.1 apart were found crossing. The one
-        // given is the first confirmed in the order the cubes gave them (decision 84702, placeholder), and the triangles are
-        // come to in that order, so that the search ends soon after it
+        // their surface by more than a thin section is thick, and opposite sides 0.1 apart were found crossing. In the
+        // order the cubes gave them (decision 84702, placeholder), as the first confirmed is the one given: the triangles are
+        // come to in that order, and a pair waits until none before it can come
         var pairs = new Pairs(all, boxes, adjacent, policy, work.MostKept);
         var close = new List<int>();
-        Place? first = null;
-        Finding crossing = default;
-        foreach (int t in tree.InTurn(() => first))
+        var waiting = new PriorityQueue<(int S, int T), Place>();
+        foreach (var (t, from) in tree.InTurn())
         {
             // Kerf (decision 3688): a thin section's many faces along a long path make many cells, and
             // the pairs took minutes; stopped when asked
             Cancellation.ThrowIfRequested();
+            if (Confirmed(from) is { } early)
+            {
+                return early;
+            }
+
             tree.After(t, close);
             if (!work.Spend(1 + close.Count))
             {
@@ -1520,36 +1529,18 @@ internal static partial class SurfaceFolds
 
             pairs.Crossing.Clear();
             pairs.Take(t, close);
-            foreach (var (ia, ib) in pairs.Crossing)
+            foreach (var pair in pairs.Crossing)
             {
-                Cancellation.ThrowIfRequested();
-                if (first is { } before && tree.Turn(ia, ib)!.Value.CompareTo(before) >= 0)
-                {
-                    continue;
-                }
-
-                Cell c = all[ia], d = all[ib];
-                adjacent.TryGetValue(c.Face < d.Face ? (c.Face, d.Face) : (d.Face, c.Face), out List<Edge>? shared);
-                if (ConfirmedCrossing(FineOf(ia), FineOf(ib)) is { } found && Confirms(c, d, ref found, shared, policy))
-                {
-                    first = tree.Turn(ia, ib);
-                    crossing = new Finding(c.Face, found, c.Face == d.Face ? "crosses itself" : $"crosses face {d.Face}");
-                }
-
-                if (!work.Spend(ConfirmCost))
-                {
-                    break;
-                }
+                waiting.Enqueue(pair, tree.Turn(pair.S, pair.T)!.Value);
             }
 
-            // The near pairs are asked only if none crosses
-            if (work.Spent || first is null && !work.Keep(pairs.Kept))
+            if (!work.Keep(pairs.Kept + WaitingSize * waiting.Count))
             {
                 break;
             }
         }
 
-        if (first is not null)
+        if (Confirmed(null) is { } crossing)
         {
             return crossing;
         }
@@ -1559,12 +1550,34 @@ internal static partial class SurfaceFolds
             return work.Stopped;
         }
 
+        // The first confirmed of the waiting pairs before a place, or of them all
+        Finding? Confirmed(Place? before)
+        {
+            while (!work.Spent && waiting.TryPeek(out var pair, out Place place) && (before is not { } end || place.CompareTo(end) < 0))
+            {
+                Cancellation.ThrowIfRequested();
+                waiting.Dequeue();
+                Cell s = all[pair.S], t = all[pair.T];
+                adjacent.TryGetValue(s.Face < t.Face ? (s.Face, t.Face) : (t.Face, s.Face), out List<Edge>? shared);
+                if (ConfirmedCrossing(FineOf(pair.S), FineOf(pair.T)) is { } found && Confirms(s, t, ref found, shared, policy))
+                {
+                    return new Finding(s.Face, found, s.Face == t.Face ? "crosses itself" : $"crosses face {t.Face}");
+                }
+
+                work.Spend(ConfirmCost);
+            }
+
+            return null;
+        }
+
         // The nearest first, those as far apart as each other in the cubes' order (decision 84702, placeholder): of those the
         // first that crosses is given, and which that is is asked only once one does, with nothing kept beside the pairs
         List<(int S, int T, double Apart)> near = pairs.Near;
         OnceEach(near, tree);
         near.Sort(static (a, b) => a.Apart != b.Apart ? a.Apart.CompareTo(b.Apart) : a.S != b.S ? a.S.CompareTo(b.S) : a.T.CompareTo(b.T));
+        Place? first = null;
         double within = 0;
+        Finding nearest = default;
         foreach (var (si, ti, apart) in near)
         {
             Cancellation.ThrowIfRequested();
@@ -1589,11 +1602,11 @@ internal static partial class SurfaceFolds
             if (Approaches(s, ps, t, pt, shared, policy, out Point3D found))
             {
                 (first, within) = (tree.Turn(si, ti), apart);
-                crossing = new Finding(s.Face, found, s.Face == t.Face ? "crosses itself" : $"crosses face {t.Face}");
+                nearest = new Finding(s.Face, found, s.Face == t.Face ? "crosses itself" : $"crosses face {t.Face}");
             }
         }
 
-        return first is not null ? crossing : work.Spent ? work.Stopped : null;
+        return first is not null ? nearest : work.Spent ? work.Stopped : null;
     }
 
     // Of the near pairs, the first to be asked of each two cells': the nearest, then the cubes' first. A grid's triangles come

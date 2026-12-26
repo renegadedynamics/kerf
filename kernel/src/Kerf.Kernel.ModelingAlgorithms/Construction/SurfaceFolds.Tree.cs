@@ -10,6 +10,9 @@ internal static partial class SurfaceFolds
     private const int MostKept = 1 << 25;
     private const int ApproachCost = 64, ConfirmCost = 1024;
 
+    // A crossing pair waiting to be confirmed takes as much as three near pairs
+    private const int WaitingSize = 3;
+
     // The most cells whose finer triangles are kept at once (about 9 KB each)
     private const int MostFine = 4096;
 
@@ -276,12 +279,11 @@ internal static partial class SurfaceFolds
         }
 
         /// <summary>
-        /// The items in the order of the earliest <see cref="Turn"/> a pair of theirs with a later item could have, up to where
-        /// <paramref name="first"/>, the earliest found so far, comes before any that is left. Each item is come to by the first
-        /// item it shares a cube with, by the first cube they share: no pair of its own is of an earlier maker, nor of that maker
-        /// by an earlier cube.
+        /// The items in the order of the earliest <see cref="Turn"/> a pair of theirs with a later item could have, and that:
+        /// all the pairs before it are of the items given already. Each item is come to by the first item it shares a cube
+        /// with, by the first cube they share: no pair of its own is of an earlier maker, nor of that maker by an earlier cube.
         /// </summary>
-        public IEnumerable<int> InTurn(Func<Place?> first)
+        public IEnumerable<(int Item, Place From)> InTurn()
         {
             var left = new int[_count];
             for (int at = 0; at < _count; at++)
@@ -304,12 +306,7 @@ internal static partial class SurfaceFolds
                 come.Sort(ByCube);
                 foreach (var (x, y, z, item) in come)
                 {
-                    if (first() is { } found && found.CompareTo(new Place(maker, x, y, z, item, 0)) < 0)
-                    {
-                        yield break;
-                    }
-
-                    yield return item;
+                    yield return (item, new Place(maker, x, y, z, item, 0));
                 }
             }
         }
