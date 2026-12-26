@@ -91,7 +91,8 @@ internal static partial class NetworkBuilder
 
         // The inner curves, each sampled and placed on the reference by its nearest point, marching along it
         var inner = all.Where(c => !boundary.Contains(c)).ToList();
-        var seeds = SeedGrid(reference);
+        var sheet = new NetworkSheet(reference);
+        var seeds = SeedGrid(sheet);
         var curves = new List<PatchBuilder.ThroughCurve>();
         foreach (var strand in inner)
         {
@@ -103,8 +104,8 @@ internal static partial class NetworkBuilder
             {
                 t[k] = strand.Range.Minimum + (strand.Range.Maximum - strand.Range.Minimum) * k / ThroughPoints;
                 var p = strand.Curve.Evaluate(t[k]);
-                var near = NearestOn(reference, p, u, v);
-                if (near.At.DistanceTo(p) > tolerance && Seed(seeds, p) is var again && NearestOn(reference, p, again.U, again.V) is var other
+                var near = NearestOn(sheet, p, u, v);
+                if (near.At.DistanceTo(p) > tolerance && Seed(seeds, p) is var again && NearestOn(sheet, p, again.U, again.V) is var other
                     && other.At.DistanceTo(p) < near.At.DistanceTo(p))
                     near = other;
                 (u, v) = (near.U, near.V);

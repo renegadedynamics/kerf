@@ -785,6 +785,40 @@ public class NetworkCreaseTests(ITestOutputHelper output)
         Assert.True(made.Value.Report.Deviation.Value < 1e-9);
     }
 
+    [Theory]
+    [InlineData("smooth")]
+    [InlineData("creased")]
+    [InlineData("rational")]
+    public void The_measures_own_evaluation_is_the_kernels(string which)
+    {
+        // The measures sum only the poles that count, and keep the sums along a line (decision 84109): the same surface, at
+        // its knots and ends too, whichever way the points come
+        var (sections, rails) = which == "rational" ? Arcs(Torus, 180, 90, 5, 6) : Nose(1);
+        var surface = SurfaceOf(By(which == "creased" ? GordonLaw.Linear : null, () => NetworkSurface.Make(sections, rails)).Value);
+        Assert.Equal(which == "rational", surface.IsURational || surface.IsVRational);
+        var sheet = new NetworkSheet(surface);
+        double[] Along(IReadOnlyList<double> knots) => [.. knots, .. Enumerable.Range(0, 40).Select(k => knots[0] + (knots[^1] - knots[0]) * (k + 0.37) / 40)];
+        double[] us = Along(surface.UKnots), vs = Along(surface.VKnots);
+        double scale = surface.ControlPoints.Values.ToArray().Max(p => p.DistanceTo(Point3D.Origin));
+        double most = 0, mostSlope = 0;
+        void Compare(double u, double v)
+        {
+            var d = surface.Derivatives(u, v, 1);
+            most = Math.Max(most, sheet.Evaluate(u, v).DistanceTo(surface.Evaluate(u, v)));
+            var (point, slopeU, slopeV) = sheet.First(u, v);
+            most = Math.Max(most, point.DistanceTo(d.Point));
+            mostSlope = Math.Max(mostSlope, Math.Max((slopeU - d.DerivativeU).Magnitude / (scale + d.DerivativeU.Magnitude), (slopeV - d.DerivativeV).Magnitude / (scale + d.DerivativeV.Magnitude)));
+        }
+        foreach (double u in us)
+            foreach (double v in vs)
+                Compare(u, v);
+        foreach (double v in vs)
+            foreach (double u in us)
+                Compare(u, v);
+        output.WriteLine($"{most:G3} mm on {scale:G3}, slopes {mostSlope:G3}");
+        Assert.True(most <= 1e-13 * scale && mostSlope <= 1e-12);
+    }
+
     [Fact]
     public void The_kernel_warns_of_a_crease_where_arcs_join()
     {

@@ -972,7 +972,8 @@ internal static partial class NetworkBuilder
     private static Measured Measure(BSplineSurface surface, List<Strand> sections, List<Strand> rails, GordonSurface gordon, double tolerance, CancellationToken token)
     {
         var (ub, vb) = surface.Bounds;
-        var seeds = SeedGrid(surface);
+        var sheet = new NetworkSheet(surface);
+        var seeds = SeedGrid(sheet);
         double largest = 0;
         (Strand, Point3D) worst = (sections[0], sections[0].P[0]);
         var curves = new Dictionary<Strand, NetworkCurveReport>();
@@ -996,9 +997,9 @@ internal static partial class NetworkBuilder
             var (u, v) = Seed(seeds, strand.MP[0]);
             (double Distance, double U, double V) Foot(Point3D p, double u0, double v0)
             {
-                var (q, nu, nv) = NearestOn(surface, p, u0, v0);
+                var (q, nu, nv) = NearestOn(sheet, p, u0, v0);
                 double d = q.DistanceTo(p);
-                if (d > 1e-9 * (1 + Math.Abs(p.X) + Math.Abs(p.Y) + Math.Abs(p.Z)) && Seed(seeds, p) is var again && NearestOn(surface, p, again.U, again.V) is var other
+                if (d > 1e-9 * (1 + Math.Abs(p.X) + Math.Abs(p.Y) + Math.Abs(p.Z)) && Seed(seeds, p) is var again && NearestOn(sheet, p, again.U, again.V) is var other
                     && other.At.DistanceTo(p) < d)
                     (nu, nv, d) = (other.U, other.V, other.At.DistanceTo(p));
                 return (d, nu, nv);
@@ -1087,7 +1088,7 @@ internal static partial class NetworkBuilder
                 isoBreaks.Add(strand.IsSection ? uvs[i].U : uvs[i].V);
             }
             var isoSites = DenseMeasure.Sites(along.Minimum, along.Maximum, isoBreaks, Math.Max(surfaceEach, strand.Each));
-            var (fromCurve, fromCurveAt) = DenseMeasure.LargestAt(w => MeasuredDistanceToCurve(strand, strand.IsSection ? surface.Evaluate(w, isoValue) : surface.Evaluate(isoValue, w)),
+            var (fromCurve, fromCurveAt) = DenseMeasure.LargestAt(w => MeasuredDistanceToCurve(strand, strand.IsSection ? sheet.Evaluate(w, isoValue) : sheet.Evaluate(isoValue, w)),
                                                                   isoSites, floor, 1e-6, 0.25);
             if (fromCurve > off)
                 (off, offAt) = (fromCurve, strand.IsSection ? surface.Evaluate(fromCurveAt, isoValue) : surface.Evaluate(isoValue, fromCurveAt));
@@ -1100,10 +1101,10 @@ internal static partial class NetworkBuilder
     }
 
     // The surface's points on a grid, from which projections start
-    private static (int N, double[] U, double[] V, Point3D[,] P) SeedGrid(Surface surface)
+    private static (int N, double[] U, double[] V, Point3D[,] P) SeedGrid(NetworkSheet surface)
     {
         const int n = 24;
-        var (ub, vb) = surface.Bounds;
+        var (ub, vb) = surface.Surface.Bounds;
         var u = new double[n + 1];
         var v = new double[n + 1];
         var p = new Point3D[n + 1, n + 1];
@@ -1133,26 +1134,23 @@ internal static partial class NetworkBuilder
     }
 
     // The point of the surface nearest p, by Gauss-Newton steps from (u, v), kept in the surface's bounds
-    internal static (Point3D At, double U, double V) NearestOn(Surface surface, Point3D p, double u, double v)
+    private static (Point3D At, double U, double V) NearestOn(NetworkSheet surface, Point3D p, double u, double v)
     {
-        var (us, vs) = surface.Bounds;
-        var q = surface.Evaluate(u, v);
+        var (us, vs) = surface.Surface.Bounds;
+        var (q, su, sv) = surface.First(u, v);
         for (int iteration = 0; iteration < 30; iteration++)
         {
-            var d = surface.Derivatives(u, v, 1);
-            Vector3D su = d.DerivativeU, sv = d.DerivativeV, r = p - q;
+            Vector3D r = p - q;
             double a = su.Dot(su), b = su.Dot(sv), c = sv.Dot(sv), det = a * c - b * b;
             double ru = su.Dot(r), rv = sv.Dot(r), du, dv;
             if (Math.Abs(det) > 1e-14 * Math.Max(1e-300, a * c))
                 (du, dv) = ((c * ru - b * rv) / det, (a * rv - b * ru) / det);
             else
                 (du, dv) = (a > 1e-300 ? ru / a : 0, c > 1e-300 ? rv / c : 0);
-            u = Math.Clamp(u + du, us.Minimum, us.Maximum);
-            v = Math.Clamp(v + dv, vs.Minimum, vs.Maximum);
-            var next = surface.Evaluate(u, v);
-            bool done = next.DistanceTo(q) <= 1e-14 * (1 + Math.Abs(p.X) + Math.Abs(p.Y) + Math.Abs(p.Z));
-            q = next;
-            if (done)
+            (u, v) = (Math.Clamp(u + du, us.Minimum, us.Maximum), Math.Clamp(v + dv, vs.Minimum, vs.Maximum));
+            var was = q;
+            (q, su, sv) = surface.First(u, v);
+            if (q.DistanceTo(was) <= 1e-14 * (1 + Math.Abs(p.X) + Math.Abs(p.Y) + Math.Abs(p.Z)))
                 break;
         }
         return (q, u, v);
@@ -1265,6 +1263,7 @@ internal static partial class NetworkBuilder
     private static Ripple Ripples(BSplineSurface surface, Measured measure, CancellationToken token)
     {
         var (ub, vb) = surface.Bounds;
+        var sheet = new NetworkSheet(surface);
         var (u, railAt) = Lines(measure.U, measure.RailAtU, ub);
         var (v, sectionAt) = Lines(measure.V, measure.SectionAtV, vb);
         double[] uKnots = [.. surface.UKnots.Distinct()], vKnots = [.. surface.VKnots.Distinct()];
@@ -1274,8 +1273,8 @@ internal static partial class NetworkBuilder
             for (int b = 0; b + 1 < v.Length; b++)
             {
                 Cancellation.ThrowIfRequested(token);
-                Point3D p00 = surface.Evaluate(u[a], v[b]), p10 = surface.Evaluate(u[a + 1], v[b]),
-                        p01 = surface.Evaluate(u[a], v[b + 1]), p11 = surface.Evaluate(u[a + 1], v[b + 1]);
+                Point3D p00 = sheet.Evaluate(u[a], v[b]), p10 = sheet.Evaluate(u[a + 1], v[b]),
+                        p01 = sheet.Evaluate(u[a], v[b + 1]), p11 = sheet.Evaluate(u[a + 1], v[b + 1]);
                 double diagonal = Math.Max(p00.DistanceTo(p11), p10.DistanceTo(p01));
                 if (!(diagonal > 0))
                     continue;
@@ -1287,20 +1286,20 @@ internal static partial class NetworkBuilder
                 {
                     double s = (uu - u[a]) / (u[a + 1] - u[a]), t = (vv - v[b]) / (v[b + 1] - v[b]);
                     if (!acrossAt.TryGetValue(uu, out var across))
-                        acrossAt[uu] = across = (V(surface.Evaluate(uu, v[b])), V(surface.Evaluate(uu, v[b + 1])));
+                        acrossAt[uu] = across = (V(sheet.Evaluate(uu, v[b])), V(sheet.Evaluate(uu, v[b + 1])));
                     if (!alongAt.TryGetValue(vv, out var along))
-                        alongAt[vv] = along = (V(surface.Evaluate(u[a], vv)), V(surface.Evaluate(u[a + 1], vv)));
+                        alongAt[vv] = along = (V(sheet.Evaluate(u[a], vv)), V(sheet.Evaluate(u[a + 1], vv)));
                     Vector3D c = (1 - t) * across.Item1 + t * across.Item2
                                + (1 - s) * along.Item1 + s * along.Item2
                                - ((1 - s) * (1 - t) * V(p00) + s * (1 - t) * V(p10) + (1 - s) * t * V(p01) + s * t * V(p11));
-                    return (V(surface.Evaluate(uu, vv)) - c).Magnitude;
+                    return (V(sheet.Evaluate(uu, vv)) - c).Magnitude;
                 }
                 double scale = 4 * CellScale(surface, p00, p10, p01, p11) / diagonal;
                 var us = DenseMeasure.Sites(u[a], u[a + 1], uKnots, uEach);
                 var vs = DenseMeasure.Sites(v[b], v[b + 1], vKnots, vEach);
                 var (ratio, uu, vv) = DenseMeasure.LargestAt((x, y) => Bulge(x, y) / diagonal, us, vs, Figure.RoundingAllowance(0, scale));
                 if (ratio > worst.Ratio)
-                    worst = new Ripple(ratio, ratio * diagonal, surface.Evaluate(uu, vv), sectionAt[b], railAt[a], scale);
+                    worst = new Ripple(ratio, ratio * diagonal, sheet.Evaluate(uu, vv), sectionAt[b], railAt[a], scale);
             }
         return worst;
 
@@ -1333,6 +1332,7 @@ internal static partial class NetworkBuilder
     internal static void CheckFolds(BSplineSurface surface, double[] us, int[] railAtU, double[] vs, int[] sectionAtV)
     {
         var (ub, vb) = surface.Bounds;
+        var sheet = new NetworkSheet(surface);
         var (u, railAt) = Lines(us, railAtU, ub);
         var (v, sectionAt) = Lines(vs, sectionAtV, vb);
         // The cell's curves are named only where every curve found an iso of its own: on a folded surface a curve's
@@ -1363,7 +1363,7 @@ internal static partial class NetworkBuilder
             for (int j = 0; j <= nv; j++)
             {
                 double uu = Param(u, i), vv = Param(v, j);
-                if (NormalAt(surface, uu, vv) is { } n)
+                if (NormalAt(sheet, uu, vv) is { } n)
                 {
                     normals[i, j] = n;
                     continue;
@@ -1402,7 +1402,7 @@ internal static partial class NetworkBuilder
             for (int k = 0; k < 40; k++)
             {
                 double um = 0.5 * (u0 + u1), vm = 0.5 * (v0 + v1);
-                if (NormalAt(surface, um, vm) is not { } m)
+                if (NormalAt(sheet, um, vm) is not { } m)
                 {
                     (u0, v0, u1, v1) = (um, vm, um, vm);
                     break;
@@ -1459,11 +1459,11 @@ internal static partial class NetworkBuilder
     }
 
     // The surface's unit normal at (u, v), or null where its derivatives vanish or are parallel
-    private static Vector3D? NormalAt(Surface surface, double u, double v)
+    private static Vector3D? NormalAt(NetworkSheet surface, double u, double v)
     {
-        var d = surface.Derivatives(u, v, 1);
-        var n = d.DerivativeU.Cross(d.DerivativeV);
-        double scale = d.DerivativeU.Magnitude * d.DerivativeV.Magnitude;
+        var (_, du, dv) = surface.First(u, v);
+        var n = du.Cross(dv);
+        double scale = du.Magnitude * dv.Magnitude;
         return scale > 1e-300 && n.Magnitude > 1e-9 * scale ? n.Normalized() : null;
     }
 
