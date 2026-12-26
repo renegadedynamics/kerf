@@ -1,6 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
-using Kerf.Engine.Booleans.Tools;
+using Kerf.Engine.Classification;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Healing.Upgrade;
 using Kerf.Engine.Measurement;
@@ -205,7 +205,7 @@ internal static partial class Unified
                     break;
                 }
             }
-            if (closed && AlgoTools.IsInvertedSolid(solid))
+            if (closed && SolidClassifier.InfinitePointState(solid, 1.0e-7) == Containment.In)
             {
                 return true;
             }
