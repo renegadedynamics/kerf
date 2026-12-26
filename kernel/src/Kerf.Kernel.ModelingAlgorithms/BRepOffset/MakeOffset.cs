@@ -809,6 +809,7 @@ internal sealed partial class MakeOffset
             _analyse.SetOffsetValue(_offset);
             _analyse.SetFaceOffsetMap(_faceOffset);
         }
+        _analyse.SetMoves(_faceOffset, _offset, _tol);
         _analyse.Perform(_faceComp, tolAngle, ps.Next(steps[PIOperation_Analyse]));
         Explorer eExp = new(_faceComp, ShapeKind.Edge);
         for (; eExp.More(); eExp.Next())
@@ -2710,6 +2711,12 @@ internal sealed partial class MakeOffset
             theShell.Free(true);
             bb.Add(theShell, newSphericalFace);
             isModified = true;
+            // Kerf: recorded of the apex, as the sphere at any other vertex is; OCCT names it nowhere (decision 77011)
+            if (!_initOffsetFace.HasImage(apex))
+            {
+                _initOffsetFace.SetRoot(apex);
+                _initOffsetFace.Bind(apex, newSphericalFace);
+            }
             if (!theShell.ClosedFlag)
             {
                 if (Tool.IsClosed(theShell))

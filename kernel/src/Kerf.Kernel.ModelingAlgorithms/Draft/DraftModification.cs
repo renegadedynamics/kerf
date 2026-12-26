@@ -56,6 +56,7 @@ internal sealed partial class DraftModification : Modification
         _eMap.Clear();
         _vMap.Clear();
         _efMap.Clear();
+        _joints = null;
         _badShape = new Shape();
         _errStat = DraftErrorStatus.NoError;
     }

@@ -494,7 +494,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
                 Assert.True(rest.PositionAt(near).DistanceTo(p) < 1e-6);
                 Assert.True(arc.TangentAt(end).Cross(rest.TangentAt(near)).Magnitude < 1e-5);
             }
-            Assert.InRange(LeastRunOn(filleted, radius), 1 - 1e-9, 1);
+            Assert.InRange(LeastRunOn(filleted, radius), 1 - 1e-9, 1 + 1e-9);   // a cosine, which rounding may take past 1
 
             // As a sketch's face, and through the operation
             var sketch = new Sketch(new[] { (Shape)FaceOf(whole) });
@@ -538,7 +538,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
         {
             var corner = wire.Vertices().OrderByDistanceTo(new Point3D(0, 0, 0))[0];
             var filleted = wire.Fillet2DOrThrow(radius, [corner]);
-            Assert.InRange(LeastRunOn(filleted, radius), 1 - 1e-9, 1);
+            Assert.InRange(LeastRunOn(filleted, radius), 1 - 1e-9, 1 + 1e-9);   // a cosine, which rounding may take past 1
             // The arc in the corner's place: less than half a turn
             var arc = Assert.Single(filleted.Edges().Where(GeometryKind.Circle));
             Check.AlmostEqual(radius switch { 0.05 => 132.858, 0.1 => 123.154, _ => 114.884 }, arc.Length / radius * 180 / Math.PI, 3);
@@ -572,7 +572,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
                 continue;
             }
             var filleted = wire.Fillet2DOrThrow(radius, [corner]);
-            Assert.InRange(LeastRunOn(filleted, radius), 1 - 1e-9, 1);
+            Assert.InRange(LeastRunOn(filleted, radius), 1 - 1e-9, 1 + 1e-9);   // a cosine, which rounding may take past 1
             var arc = Assert.Single(filleted.Edges().Where(GeometryKind.Circle));
             output.WriteLine($"{arc.Length / radius * 180 / Math.PI} degrees");
             Assert.InRange(arc.Length / radius, 0, Math.PI);
