@@ -789,6 +789,76 @@ public class MeshStraysTests
             }
         }
     }
+    // A prism whose outline is a hexagon of radius 14 with its corners rounded, its y scaled by 1 - gap / 14
+    private static Part RoundedPrism(double gap)
+    {
+        Point3D[] corners = [.. Enumerable.Range(0, 7).Select(i => (i % 6) * Math.PI / 3).Select(a => new Point3D(14 * Math.Cos(a), (1 - gap / 14) * 14 * Math.Sin(a), 0))];
+        Sketch outline = FillOutline([new Polyline(corners)]).Value;
+        return (Part)Extrude(Fillet(outline, outline.Vertices(), 1.68).Value, 5).Value;
+    }
+
+    [Theory]
+    [InlineData(4.9e-5)]
+    [InlineData(1e-4)]
+    public void A_flat_face_with_a_ring_of_internal_edges_just_inside_its_outline_is_meshed_whole(double gap)
+    {
+        // The top of a prism with the outline of one a little smaller on it, whole or but for one edge: what a Boolean can leave
+        // where two prisms' ends lie so near. The nodes of the two can be one, and the outline as the triangulator's links have it
+        // is then no closed line, so the face was left out, though its mesh was sound (decision 84450)
+        Part part = RoundedPrism(0);
+        Shape solid = part.Shape.Solids()[0];
+        Face top = solid.Faces().Single(f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Plane && f.Edges().All(e => Math.Abs(e.PositionAt(0.5).Z - 5) < 1e-9));
+        Shape smaller = (Placement.Translation(0, 0, 5) * RoundedPrism(gap)).Shape.Solids()[0];
+        Edge[] ring = [.. smaller.Faces().Single(f => f.Edges().All(e => Math.Abs(e.PositionAt(0.5).Z - 5) < 1e-9)).Edges()];
+        Assert.Equal(12, ring.Length);
+        List<string> wrong = [];
+        for (int missing = -1; missing < ring.Length; missing++)
+        {
+            var builder = new BrepBuilder();
+            Shape forward = ((Shape)top).Oriented(Orientation.Forward), made = forward.EmptyCopied();
+            foreach (Shape wire in forward.TShape()!._shapes)
+                builder.Add(made, wire.MovedAsPlacement(forward.Placement));
+            Wire lines = new();
+            builder.MakeWire(ref lines);
+            for (int i = 0; i < ring.Length; i++)
+                if (i != missing)
+                    builder.Add(lines, ((Shape)ring[i]).Oriented(Orientation.Internal));
+            builder.Add(made, lines);
+            Shape with = Solid.Create([Shell.Create(solid.Faces().Select(f => ((Shape)f).IsSame(top) ? (Face)made.Oriented(((Shape)top).Orientation) : f))]);
+
+            foreach (double deflection in new[] { 0.1, 0.01 })
+            {
+                var meshed = Meshed(with, deflection);
+                Assert.True(meshed.IsSuccess);
+                if (meshed.Diagnostics.Any())
+                {
+                    wrong.Add($"without {missing}, at {deflection}: {string.Join(" ", meshed.Diagnostics.Select(d => d.Message))}");
+                    continue;
+                }
+
+                AssertClosed(meshed.Value);
+                Assert.InRange(Volume(meshed.Value) / part.Volume, 0.995, 1.0001);
+            }
+        }
+
+        Assert.True(wrong.Count == 0, string.Join("\n", wrong));
+    }
+
+    [Theory]
+    [InlineData(4.9e-5)]
+    [InlineData(1e-4)]
+    public void Two_prisms_whose_ends_nearly_meet_are_meshed_whole(double gap)
+    {
+        // The sum is valid and its volume right, but the lower prism's whole top is left in it, with 4 to 11 internal edges, and the
+        // other's bottom. So some edges have three faces, and the volume shows that both faces are meshed
+        Part sum = RoundedPrism(0) + Placement.Translation(0, 0, 5) * RoundedPrism(gap);
+        foreach (double deflection in new[] { 0.1, 0.01 })
+        {
+            var meshed = Meshed(sum.Shape, deflection);
+            Assert.Empty(meshed.Diagnostics);
+            Assert.InRange(Volume(meshed.Value) / sum.Volume, 0.995, 1.0001);
+        }
+    }
 
     // Issue 253: a drilled cone was up to 4.1 times its deflection off, with a warning on nearly every one
     [Theory]

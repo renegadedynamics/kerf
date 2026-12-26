@@ -391,7 +391,7 @@ internal abstract class BaseMeshAlgo : MeshAlgo
             Point2D[] at = StructureNodes(triangulation.NodeCount);
             if (!ConstrainedMesh.IsSound(triangulation, at, outline))
             {
-                if (ConstrainedMesh.Made(triangulation, at, inside, outline, _structure!.Count) is not { } sound)
+                if ((ConstrainedMesh.Made(triangulation, at, inside, outline, _structure!.Count) ?? MadeByWires(triangulation, at)) is not { } sound)
                 {
                     Broke = true;
                     return;
@@ -556,6 +556,54 @@ internal abstract class BaseMeshAlgo : MeshAlgo
         }
 
         return (inside, outline);
+    }
+
+    // Kerf: the triangulation, or it made again, where it is sound by the outline the face's wires have; null where neither is.
+    // The structure keeps a link once however many edges have it, and where one of an inner wire repeats another's it is marked as
+    // an internal edge's (as OCCT marks it, against holes about a wire of no area). An outline beside whose links an internal edge
+    // runs, too near for the nodes to be told apart, is then not closed as InternalLinks has it (decision 84450)
+    private Triangulation? MadeByWires(Triangulation triangulation, Point2D[] at)
+    {
+        (HashSet<(int, int)> inside, HashSet<(int, int)> outline) = WireLinks();
+        _structure!.Count(MeshWork.Link * 3L * triangulation.TriangleCount);
+        return ConstrainedMesh.IsSound(triangulation, at, outline)
+            ? triangulation
+            : ConstrainedMesh.Made(triangulation, at, inside, outline, _structure.Count);
+    }
+
+    // Kerf: the links InternalLinks gives, as the face's wires have them: one of the outline's that an internal edge repeats is the
+    // outline's, and one that two outlines have, each its own way along, bounds nothing
+    private (HashSet<(int, int)> Inside, HashSet<(int, int)> Outline) WireLinks()
+    {
+        HashSet<(int, int)> all = [], outline = [];
+        for (int wire = 0; wire < _dFace!.WiresNb(); wire++)
+        {
+            WireModel dWire = _dFace.GetWire(wire);
+            for (int edge = 0; edge < dWire.EdgesNb() && !dWire.IsSet(StatusModel.SelfIntersectingWire); edge++)
+            {
+                EdgeModel dEdge = dWire.GetEdge(edge);
+                PCurveModel pCurve = dEdge.GetPCurve(_dFace, dWire.GetEdgeOrientation(edge));
+                Orientation orientation = FixSeamEdgeOrientation(dEdge, pCurve);
+                _structure!.Count(MeshWork.Link * (long)pCurve.ParametersNb());
+                for (int i = 1; i < pCurve.ParametersNb(); i++)
+                {
+                    if (!_usedNodes!.TryGetValue(pCurve.GetIndex(i - 1), out int a) || !_usedNodes.TryGetValue(pCurve.GetIndex(i), out int b) || a == b)
+                    {
+                        continue;
+                    }
+
+                    (a, b) = orientation == Reversed ? (b - 1, a - 1) : (a - 1, b - 1);
+                    all.Add(a < b ? (a, b) : (b, a));
+                    if (orientation != Internal && !outline.Remove((b, a)))
+                    {
+                        outline.Add((a, b));
+                    }
+                }
+            }
+        }
+
+        all.RemoveWhere(link => outline.Contains(link) || outline.Contains((link.Item2, link.Item1)));
+        return (all, outline);
     }
 
     // Kerf: the links of the face's edges, by their nodes' places in the triangulation counted from 0, the lesser first
