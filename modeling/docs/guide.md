@@ -1731,7 +1731,11 @@ past one face's end is put back as the fillet builds it there, with a `fillet.pa
 Part grown = OffsetFaces(boss, [boss.Faces().Where(GeometryKind.Cylinder).Single()], 1).Value;   // 27863.0655 (Pappus)
 ```
 
-A face can't be moved through, or onto, one it isn't beside: a pocket's floor through the bottom doesn't make a hole, it is
+A flat face can be moved exactly level with the next that looks the same way: a step brought up to the one above it, a
+pocket's floor to the top, or a block's side out to the plate's becomes one face with it, and the walls between them go.
+Faces and edges that the move doesn't reach are the part's own, not remade.
+
+A face can't be moved through, or onto, any other it isn't beside: a pocket's floor through the bottom doesn't make a hole, it is
 refused with `offset.faces-meet`, naming the face reached and, where Kerf can prove it, how far the face can go (the value
 `limit`). Cut the hole instead. It can be moved right past a smaller feature on a face beside it: a boss's wall grown over a
 pin lower than the boss takes the pin in. Where Kerf can't tell whether two faces meet (they lie within about their
