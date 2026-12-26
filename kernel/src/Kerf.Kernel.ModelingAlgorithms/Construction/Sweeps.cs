@@ -892,7 +892,7 @@ public static class Sweeps
         IReadOnlyList<Shape>? matched = null;
         return EngineOperation.Run<Shape>(range =>
         {
-            var loft = new ThruSections(options.MakeSolid, options.Ruled, options.Tolerance);
+            var loft = new ThruSections(options.MakeSolid, options.Ruled, options.Tolerance) { LinesByLength = true };
             foreach (Shape section in inputs)
             {
                 if (section.Type == ShapeKind.Vertex)
