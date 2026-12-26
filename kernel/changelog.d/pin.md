@@ -1,7 +1,7 @@
 ### Fixed: fillets and chamfers that lost a pin, boss or pocket they reached (lane PIN, GitHub issue 219)
 
 - **Fixed: a fillet or chamfer of every edge round a face could remove a pin standing on it** (decisions 86101 to
-  86109), valid and without a word, where the blend reached the pin's foot. The same went for all kinds (one radius or
+  86110), valid and without a word, where the blend reached the pin's foot. The same went for all kinds (one radius or
   length, two lengths, variable, constant throat, rolling ball), on flat and round faces. It now fails with the new
   `fillet.reaches-feature`, which names the feature and, where the faces are flat or square to one another, the size
   under which the blend keeps clear of it (its `limit`). A fillet over that size still builds where its ball can rest
@@ -13,7 +13,8 @@
   whose floor edge is filled: the fill goes round its foot, and the result is the filled pocket with the post joined to
   it. On 1,674 blends of the test corpus 51 that failed are built, and 11 that built changed.
 - **Fixed: a fillet between two pins that run into each other, or by a square post beside a round rim, could leave
-  material standing over the top**, where its ball came to rest against each foot in turn. It's refused now (86106).
+  material standing over the top**, where its ball came to rest against each foot in turn. It's refused now (86106), across a cylinder's seam too, and where a
+  round reaches a post by a hundredth or less (86110).
 - **Upgrade note: some blends that succeeded now fail with `fillet.reaches-feature`**: those that had lost a feature,
   chamfers that had come to rest against a boss and cut into it, and fillets that left material standing beside one. Use a size under the `limit`, or add
   the pin after the blend. `FindMaximumFilletRadius` and `FindMaximumChamferDistance` now stop where a pin would be

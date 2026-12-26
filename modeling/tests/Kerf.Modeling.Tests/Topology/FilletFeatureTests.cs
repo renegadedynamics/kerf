@@ -8,7 +8,7 @@ namespace Kerf.Modeling.Tests.Topology;
 
 /// <summary>
 /// Fillets and chamfers that reach what stands on a face beside their edges or is sunk in it (GitHub issue 219; kernel decisions 86101
-/// to 86108). The issue: every edge round a flat top rounded, with a pin on the top nearer the edge than the radius, gave a valid
+/// to 86110). The issue: every edge round a flat top rounded, with a pin on the top nearer the edge than the radius, gave a valid
 /// part without the pin. A pocket or a hole goes with convex edges and a post with concave ones, and each volume here is held to
 /// one worked out apart from Kerf: the rim's by the layers of the section, the feature's by columns. Material standing in the way of a convex
 /// edge has no such answer, and fails with the size that keeps clear of it.
@@ -576,6 +576,82 @@ public class FilletFeatureTests
                 var above = new Point3D(x, y, 5.01);
                 Assert.True(part.IsInside(above) || !made.Value.IsInside(above), $"material at {above}");
             }
+        }
+    }
+
+    // The same two pins on a cylinder's side, across its seam: no feature that can be taken off, so only the last look sees them (review 3)
+    [Theory]
+    [InlineData(1.2, 2.8, 2.43)]
+    [InlineData(1.6, 2.8, 2.43)]
+    [InlineData(1.2, 3, 2.4)]
+    [InlineData(1.6, 3, 2.7)]
+    public void A_round_against_two_pins_across_the_seam_never_fills_between_them(double apart, double under, double size)
+    {
+        Part part = new Cylinder(12, 14);
+        foreach (double angle in new[] { -apart / 24, apart / 24 })
+        {
+            var radial = new Direction3D(Math.Cos(angle), Math.Sin(angle), 0);
+            part = Fused(part, (Part)(Placement.FromFrame(Frame3D.At(new Point3D(12 * radial.X, 12 * radial.Y, 7 - under), new Direction3D(0, 0, 1), radial)) * new Cylinder(1, 4)));
+        }
+        Result<Part> made = Fillet(part, Circle(part, 7, 12), size);
+        if (!made.IsSuccess)
+        {
+            Refused(made);
+            return;
+        }
+        for (double angle = -0.15; angle <= 0.15; angle += 0.01)
+        {
+            for (double z = 4; z < 7; z += 0.05)
+            {
+                foreach (double r in new[] { 12.01, 12.1, 12.3 })
+                {
+                    var beside = new Point3D(r * Math.Cos(angle), r * Math.Sin(angle), z);
+                    Assert.True(part.IsInside(beside) || !made.Value.IsInside(beside), $"material at {beside}");
+                }
+            }
+        }
+    }
+
+    // A post the round only just reaches: the ball comes to rest over so little of its foot that the volumes agree, but the faces it left were
+    // joined at a corner 0.003 to 0.1 wide, and points over the top there were inside the part (review 3)
+    [Theory]
+    [InlineData(1.3, 1.002)]
+    [InlineData(1.3, 1.005)]
+    [InlineData(2, 1.002)]
+    [InlineData(3.1, 1.002)]
+    [InlineData(3.1, 1.01)]
+    [InlineData(2, 0.998)]
+    public void A_round_that_only_just_reaches_a_post_is_closed_or_refused(double inside, double times)
+    {
+        const double y = 0.1;
+        double x = 12 - inside - 0.5;
+        Part part = Fused(new Cylinder(12, 10), Cube(1, 1, 4, 8, x, y));
+        double clear = 12 - Math.Sqrt((x + 0.5) * (x + 0.5) + (y + 0.5) * (y + 0.5));
+        Result<Part> made = Fillet(part, Circle(part, 5, 12), clear * times);
+        if (times < 1)
+        {
+            Assert.True(made.IsSuccess);
+        }
+        else if (!made.IsSuccess)
+        {
+            Refused(made);
+            return;
+        }
+        Assert.All(made.Value.Shape.AllVertices(), v => Assert.InRange(Kerf.Engine.Topology.Brep.Tool.Tolerance(v), 0, 2e-3 * clear));
+    }
+
+    // The outline of an end face with two corners cut in: the edges at their feet end where the blended ones do, so the ball doesn't reach them,
+    // and the corners there are as wide as their patches were fitted, 0.013 of the radius (decision 86110)
+    [OcctStepFact("trj3_s1-ac-214.stp")]
+    public void A_wide_corner_between_blended_edges_isnt_taken_for_a_foot()
+    {
+        Shape solid = Importers.ImportStep(OcctStep.File("trj3_s1-ac-214.stp")).Value.Shape.AllSolids()[2];
+        Edge[] outline = [.. Kerf.Engine.Topology.Tools.BrepTools.OuterWire(solid.AllFaces()[9]).AllEdges()];
+        foreach (double radius in new[] { 6.12442, 20.41473 })
+        {
+            Shape made = solid.Fillet(outline.Select(e => new EdgeFillet(e, radius))).Value.Shape;
+            Assert.Equal(19, made.AllFaces().Length);
+            Assert.InRange(made.Volume, solid.Volume * 0.99, solid.Volume);
         }
     }
 

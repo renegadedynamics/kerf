@@ -284,13 +284,76 @@ internal static partial class FilletLimits
     /// than the shape was. Where two pins run into each other the ball stops against one and starts against the other further on, and the two faces
     /// were joined at a corner 0.3 wide; the solid checks as valid, and is open there, so points over the top were inside it (decision 86106).
     /// </summary>
-    private static bool Meets(Shape shape, Shape made, Asked blend)
+    private static bool Meets(Shape shape, Shape made, Asked blend) => Loose(shape, made, blend).Count == 0;
+
+    // The corners and the edges' middles of what the blend made that are looser than that, and how loose
+    private static List<(Point3D At, double Wide)> Loose(Shape shape, Shape made, Asked blend)
     {
         var before = new HashSet<Shape>(shape.AllVertices().Select(static v => (Shape)v).Concat(shape.AllEdges().Select(static e => (Shape)e)), ShapeHasher.Instance);
-        double most = Math.Max(Loosest * blend.Largest, before.Max(static s => LoosenessOf(s)));
-        return made.AllVertices().Select(static v => (Shape)v).Concat(made.AllEdges().Select(static e => (Shape)e)).All(s => before.Contains(s) || LoosenessOf(s) <= most);
+        // Nor than ChFi3d makes any: it gives its corners 1e-5 at the least, and what it fits its tolerance, whatever the ball
+        double made3D = blend.ReachesOf is RoundKind kind ? Math.Max(1e-5, kind.Options.Tolerances.Approximation3D) : 1e-5;
+        double most = Math.Max(Math.Max(Loosest * blend.Largest, 2 * made3D), before.Max(static s => LoosenessOf(s)));
+        return [.. made.AllVertices().Select(static v => (Shape)v).Concat(made.AllEdges().Select(static e => (Shape)e)).Where(s => !before.Contains(s) && !(LoosenessOf(s) <= most))
+            .Select(static s => (Middle(s), LoosenessOf(s)))];
+
+        static Point3D Middle(Shape s)
+        {
+            if (s.Type == ShapeKind.Vertex)
+            {
+                return Tool.Pnt(ShapeCasts.Vertex(s));
+            }
+            Edge edge = ShapeCasts.Edge(s);
+            if (Tool.Degenerated(edge))
+            {
+                return Tool.Pnt(edge.AllVertices()[0]);
+            }
+            Tool.Range(edge, out double first, out double last);
+            return new EdgeCurveAdaptor(edge).Value((first + last) / 2);
+        }
 
         static double LoosenessOf(Shape s) => s.Type == ShapeKind.Vertex ? Tool.Tolerance(ShapeCasts.Vertex(s)) : Tool.Tolerance(ShapeCasts.Edge(s));
+    }
+
+    /// <summary>
+    /// A failure where a fillet's faces don't meet beside what its ball came to rest against: a corner or an edge it made, looser than <see
+    /// cref="Meets"/> takes, on an edge at the foot of what stands beside a convex edge blended, or of what is sunk beside a concave one. For all of a
+    /// part that isn't a feature that can be taken off, as two pins across a cylinder's seam, and where the results agreed: a post a
+    /// thousandth of the radius nearer than clear leaves a corner 0.003 wide, too little for the volumes to tell (decision 86110).
+    /// </summary>
+    private static Diagnostic? OpenAtFoot(Shape shape, Shape made, Asked blend)
+    {
+        if (blend.What != "fillet" || Loose(shape, made, blend) is not { Count: > 0 } loose)
+        {
+            return null;
+        }
+        var neighbours = new Neighbours(shape);
+        // An edge that ends where a blended one does isn't reached: the corner there is the blend's own, as wide as its patch was fitted
+        var asked = new HashSet<Shape>(blend.Reaches.SelectMany(static r => r.Edge.AllVertices().Select(static v => (Shape)v).Append(r.Edge)), ShapeHasher.Instance);
+        foreach ((Edge edge, _) in blend.Reaches)
+        {
+            int turn = Turn(neighbours, edge);
+            if (turn == 0)
+            {
+                continue;
+            }
+            foreach (Face support in neighbours.Faces(edge))
+            {
+                foreach (Edge foot in support.AllEdges().Where(e => !asked.Contains(e) && !Tool.Degenerated(e) && !e.AllVertices().Any(v => asked.Contains(v))))
+                {
+                    Cancellation.ThrowIfRequested();
+                    foreach ((Point3D at, double wide) in loose)
+                    {
+                        if (foot.BoundsOrThrow(optimal: false).Enlarged(wide).Contains(at) && Distance(at, foot) <= wide && Turn(neighbours, foot) == -turn)
+                        {
+                            return Diagnostic.Error(FilletDiagnostics.ReachesFeature,
+                                $"{Start(blend)}: at the foot of the one {(turn < 0 ? "standing on" : "sunk in")} it at {At(at)}, the round's faces don't meet. A smaller {SizeName(blend)} may keep clear of it.")
+                                .WithShapes([.. blend.Edges.Select(static e => (Shape)e), support]);
+                        }
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     // Of the ball's radius

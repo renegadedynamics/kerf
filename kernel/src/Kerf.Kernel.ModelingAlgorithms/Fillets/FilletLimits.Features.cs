@@ -236,7 +236,7 @@ internal static partial class FilletLimits
     // What is wrong with a part about to be given, of what doesn't need the part's blend without its features to see. A region cut from the
     // shape leaves what it doesn't reach overhanging (decision 3188)
     private static Diagnostic? Wrong(Shape shape, ShapeWithHistory<Shape> made, Asked blend, bool region, bool rebuilt) =>
-        StoodAndGone(shape, made, blend, rebuilt) ?? (region ? null : Climbed(shape, made.Shape, blend));
+        StoodAndGone(shape, made, blend, rebuilt) ?? (region ? null : Climbed(shape, made.Shape, blend)) ?? OpenAtFoot(shape, made.Shape, blend);
 
     // Null where the result, or the failure, stands as it is
     private static Result<ShapeWithHistory<Shape>>? HeldToFeatures(Shape shape, Result<ShapeWithHistory<Shape>> done, Asked blend, bool cut)
