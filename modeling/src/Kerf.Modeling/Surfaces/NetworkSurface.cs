@@ -34,6 +34,15 @@ namespace Kerf.Modeling;
 /// shows the whole surface has a normal everywhere and passes through no point twice, however small or near its
 /// boundary a fold or crossing would be. Where it finds one, the network is refused <c>network-folds</c> at the point;
 /// where it can show neither, <c>network-not-proved</c> with its reason: never built unproved (decision 3624).</para>
+/// <para>Smooth between its curves, where they are: curves that cross the others at different fractions of their lengths
+/// would give a crease along each inner curve, so where that would turn the normal by 0.003° or more the surface is built at
+/// twice the curves' degree instead, as exactly through them (kernel decision 84101). It isn't where that would take over
+/// four times the poles (as where each curve has knots of its own), where it would bend much more sharply or fold (the
+/// crossings spaced too unevenly), where a family is closed, or where the crease is at the joins of arcs of 150° or more,
+/// which are made in pieces, or on a line where a curve given turns a corner: the creased surface is then built and warned of, with the reason (<see cref="ModelingDiagnostics.NetworkCreased"/>), and Thicken, Hollow and Offset will fail on it. So the
+/// warning tells which was made; without it no crease of 0.003° or more was left, but for a
+/// corner of a curve given itself, and up to half as much again as far as the curves either side. One creased by less isn't smoothed, and Thicken,
+/// Hollow and Offset refuse it too.</para>
 /// <para>A cell bulging from the Coons patch of its own four curves by more
 /// than a quarter of its diagonal is warned of (<see cref="ModelingDiagnostics.NetworkRipples"/>): a deliberately wavy
 /// network is legitimate. Every failure carries the indexes of the curves in the lists given (from 0), a point and a
@@ -145,9 +154,10 @@ public sealed record NetworkSurfaceOptions
 /// <summary>How a <see cref="NetworkSurface"/> is made through its curves (<see cref="NetworkSurfaceOptions.Fit"/>).</summary>
 public enum NetworkFit
 {
-    /// <summary>Exactly through the curves given: the kernel's Gordon surface. It keeps every curve's knots, so curves
-    /// whose knots don't line up make a larger surface (six 11-point splines each way: 48 x 48 poles of degree 3, about
-    /// 0.15 s; rational curves, as arcs, three times their degree).</summary>
+    /// <summary>Exactly through the curves given: the kernel's Gordon surface, at twice their degree where that takes out a
+    /// crease (see <see cref="NetworkSurface"/>). It keeps every curve's knots, so curves whose knots don't line up make a
+    /// larger surface (six 11-point splines each way: 60 x 60 poles of degree 6, about 0.26 s; rational curves, as arcs,
+    /// three times their degree).</summary>
     Exact,
 
     /// <summary>
@@ -164,8 +174,8 @@ public enum NetworkFit
     /// Within the tolerance of the curves (decision 3544). Each curve is refitted as a cubic B-spline on one knot vector
     /// its family shares, crossing the other family at shared parameters and through the points where the curves given
     /// meet, within a quarter of the tolerance of the curve given; the surface is the Gordon surface of the refitted
-    /// curves on those knots, so it has only their poles (six 11-point splines each way: 27 x 15 of degree 3, in about
-    /// 50 ms). It is measured against the curves given like any other and refused past the tolerance
+    /// curves on those knots, so it has only their poles (six 11-point splines each way: 17 x 15 of degree 3, in about
+    /// 0.17 s). It is measured against the curves given like any other and refused past the tolerance
     /// (<see cref="ModelingDiagnostics.NetworkInexact"/>, as is a curve that can't be fitted on 128 spans: give a looser
     /// <see cref="NetworkSurfaceOptions.Tolerance"/>); built, it is warned of
     /// (<see cref="ModelingDiagnostics.NetworkApproximate"/>), <see cref="NetworkSurfaceReport.Exact"/> is false and

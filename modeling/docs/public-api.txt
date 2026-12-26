@@ -1146,6 +1146,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode MadeByUnknown { get; }
   public static DiagnosticCode MixedDimensions { get; }
   public static DiagnosticCode NetworkApproximate { get; }
+  public static DiagnosticCode NetworkCreased { get; }
   public static DiagnosticCode NetworkCurvesMiss { get; }
   public static DiagnosticCode NetworkFailed { get; }
   public static DiagnosticCode NetworkFolds { get; }
