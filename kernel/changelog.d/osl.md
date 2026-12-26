@@ -28,3 +28,5 @@
 
 - **`OffsetVolumes.CheckFaces` finds a face moved past its centre of curvature** and gives `offset.too-large` (decision 75006; GitHub
   issue 238). It has no history to go by, and passed one.
+- **Fixed: a thick solid that moved a hole a hair more than twice its radius could take five minutes to be refused** (decision
+  75007), since 0.13.1. It is refused at once.

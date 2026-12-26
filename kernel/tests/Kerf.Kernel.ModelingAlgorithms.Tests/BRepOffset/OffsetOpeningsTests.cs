@@ -109,6 +109,19 @@ public class OffsetOpeningsTests
         }
     }
 
+    // Moved by a hair more than twice its radius a hole's wall all but lies on itself, and splitting it to look for a lid took five
+    // minutes (decision 75007)
+    [Fact]
+    public void A_hole_moved_twice_its_radius_is_refused_at_once()
+    {
+        Shape part = One(Box(0, 0, 0, 30, 24, 20).Cut(Solid.Cylinder(3, 40, new Frame3D(new Point3D(15, 12, -5), Direction3D.UnitZ)).Value.Shape).Value.Shape).AsShape();
+        Face under = part.AllFaces().Single(f => f.BoundsOrThrow(optimal: true).Maximum.Z < 1e-3);
+        var options = new OffsetOptions { Tolerance = 3e-6, IntersectAllFaces = true, RemoveInternalEdges = true, Join = JoinKind.Arc };
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        Result<ShapeWithHistory<Shape>> made = part.ThickSolid([under], 6.0000003, options, cancellationToken: limit.Token);
+        Assert.Equal(OffsetDiagnostics.TooLarge, made.Error?.Code);
+    }
+
     // Shells made by hand, each with a strip over part of the opening: flat on it, sunk across it, and in its middle
     [Theory]
     [InlineData(-1, 5, 7, 18, 18.5)]

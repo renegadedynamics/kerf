@@ -151,6 +151,13 @@ internal static class OffsetLids
             }
         }
 
+        // A face turned inside out is wrong with or without the lids, and moved by twice its radius it all but lies on itself, where
+        // splitting it took minutes (decision 75007)
+        if (OffsetLimits.TurnedOver(input, openings, distance, solid, what) is { } turnedOver)
+        {
+            return new EngineOutcome(false, static () => default, Failure: turnedOver);
+        }
+
         Shape[] first = Around(faces, kept, traced, null), second = Around(faces, traced, kept, first);
         Result<ShapeWithHistory<Shape>> splitting = BooleanOperations.Partition([Compound.Create(first), Compound.Create(second)], new BooleanOptions { CheckResult = false });
         if (!splitting.TryGetValue(out ShapeWithHistory<Shape>? split))
