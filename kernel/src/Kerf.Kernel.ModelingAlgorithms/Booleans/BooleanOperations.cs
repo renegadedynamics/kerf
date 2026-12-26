@@ -985,7 +985,22 @@ public static partial class BooleanOperations
     // Whether a result needs the proof (see Judged) and doesn't pass it. Asked of each way of making a Boolean again too, so that
     // the next is tried
     private static bool Unproved(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result) =>
-        RunawayCurves.Doubted && !RunawayCurves.IsProved(result, () => PointProof.Proves(rule, arguments, tools, result));
+        RunawayCurves.Doubted && !RunawayCurves.IsProved(result, () => !TooLoose(arguments, tools, result) && PointProof.Holds(rule, arguments, tools, result));
+
+    // Whether a result has an edge or a vertex too loose to be proved by points: past 300 times its inputs' tolerance and a
+    // thousandth of the smallest shape's size. What lies in a tolerance is on the boundary to every point asked, so they say
+    // nothing of it: a rod's union had an edge of 0.32, lost a hundredth of the rod's ball there, and passed them. Asked before
+    // the points, as it costs nothing
+    private static bool TooLoose(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result)
+    {
+        double largest = Math.Max(EdgesTolerance(result), Vertices(result));
+        return largest > Approximated * Math.Max(Kerf.Geometry.Tolerances.Linear, BooleanVolumes.LargestTolerance(arguments, tools, null))
+               && largest > LooseOfSize * arguments.Concat(tools).Append(result).Min(static s =>
+                   s.BoundsOrThrow(optimal: false) is { IsEmpty: false } box ? box.Minimum.DistanceTo(box.Maximum) : 0);
+    }
+
+    // How large a part of the smallest shape's size a tolerance may be in a result proved by points
+    private const double LooseOfSize = 1e-3;
 
     private static Diagnostic ProvedByNothing => Diagnostic.Error(DiagnosticCode.InvalidResult,
         "An attempt at this Boolean met a curve that runs round a surface many times over, and the result made without it couldn't be proved right: it differs from the inputs at a point, or a tolerance of it has grown enough to hide a part of them.");

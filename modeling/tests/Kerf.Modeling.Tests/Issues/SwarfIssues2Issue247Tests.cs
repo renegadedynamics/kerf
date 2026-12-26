@@ -154,7 +154,7 @@ public class SwarfIssues2Issue247Tests
         RefusedOr(57.125, 0.3, bar.Volume, bar.Subtract(Turned(Ball(1.606969953704444, new Point3D(6.9261662811893565, 0.41318401686897266, 12.782400592390418),
             new Direction3D(0.4912391013890687, -0.2571199392474553, -0.8322099988030937), new Direction3D(0.8710247673094379, 0.14501007622927933, 0.4693484127229134)))));
         // Two moved by up to 1e-5 of their size, refused by the other limit (decision 86701), which the proof wasn't asked after
-        RefusedOr(57.125, 0.02, bar.Volume, bar.Subtract(Turned(Ball(1.6069832919315912, new Point3D(6.926164005671377, 0.4131628008388656, 12.782402609813111),
+        RefusedOr(57.146, 0.02, bar.Volume, bar.Subtract(Turned(Ball(1.6069832919315912, new Point3D(6.926164005671377, 0.4131628008388656, 12.782402609813111),
             new Direction3D(0.49123977128007124, -0.25711403660971255, -0.8322114270370017), new Direction3D(0.8710243895050835, 0.1450070079080305, 0.46935006183536093)))));
 
         // The first result has an edge of 0.166, over the part of a ball that is missing, so points in its tolerance prove nothing

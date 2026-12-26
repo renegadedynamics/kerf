@@ -474,7 +474,7 @@ public static class BooleanVolumes
     // ulps wide) is taken at the curve's parameter, as OCCT measures it: within a few percent on such spans, and a reach is a
     // magnitude, so that is close enough. Infinite only where even that can't be had: an infinite reach let every rule pass,
     // so a result past them all was kept as the tolerance's, quietly
-    internal static double RoughLength(Edge edge)
+    private static double RoughLength(Edge edge)
     {
         try
         {

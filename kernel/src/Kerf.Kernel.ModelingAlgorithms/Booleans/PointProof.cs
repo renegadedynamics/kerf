@@ -1,7 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Classification;
-using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Measurement;
 using Kerf.Topology;
@@ -38,46 +37,6 @@ internal static class PointProof
     /// </summary>
     internal static bool Covers(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools) =>
         SolidsOf(arguments) is { } first && SolidsOf(tools) is { } second && Apart(first) && Apart(second);
-
-    // What the edges and vertices grown by the Boolean may hide, of the smallest solid given
-    private const double Hidden = 1e-4;
-
-    /// <summary>
-    /// Whether <paramref name="result"/> is proved: none of its edges and vertices has a tolerance grown so far that they could
-    /// hide a part of it that counts, and it holds what it should at points (<see cref="Holds"/>). Tolerances first, as they cost
-    /// nothing, and as what lies in one is on the boundary to every point asked.
-    /// </summary>
-    internal static bool Proves(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result) =>
-        !Hides(arguments, tools, result) && Holds(rule, arguments, tools, result);
-
-    // Whether the edges and vertices of a result whose tolerance grew past ten times its inputs' largest could hide more than a
-    // ten-thousandth of the smallest solid given: the pipe round each edge and the ball round each vertex (decision 86705). A
-    // rod's fuse had an edge of 0.32, and lost a hundredth of the ball in it
-    private static bool Hides(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result)
-    {
-        double band = TurnedSpheres.Band * Math.Max(BooleanVolumes.LargestTolerance(arguments, tools, null), Tolerances.Linear);
-        double hidden = 0;
-        foreach (Vertex vertex in result.SubShapes<Vertex>())
-        {
-            double tolerance = Tool.Tolerance(vertex);
-            hidden += tolerance > band ? 4 * Math.PI / 3 * tolerance * tolerance * tolerance : 0;
-        }
-        foreach (Edge edge in result.SubShapes<Edge>())
-        {
-            double tolerance = Tool.Tolerance(edge);
-            if (tolerance > band && !Tool.Degenerated(edge))
-            {
-                hidden += Math.PI * tolerance * tolerance * BooleanVolumes.RoughLength(edge);
-            }
-        }
-        if (hidden == 0)
-        {
-            return false;
-        }
-        double smallest = arguments.Concat(tools).SelectMany(static s => s.SubShapes<Solid>()).Select(static s => Math.Abs(BooleanVolumes.VolumeOf(s)))
-                                   .DefaultIfEmpty(0).Min();
-        return !(hidden <= Hidden * smallest);
-    }
 
     /// <summary>
     /// Whether <paramref name="result"/> is proved to hold just what <paramref name="rule"/> of the inputs says, at every point
