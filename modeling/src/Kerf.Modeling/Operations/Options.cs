@@ -223,12 +223,8 @@ public sealed record ModelFilletOptions
 
     // The kernel's options for these, the tolerance the one given or the rule's for this radius on this part (decision 3704),
     // a default stated, but not by a search's tries, which build with the same (decision 86108)
-    internal Kerf.Fillets.FilletOptions KernelFor(Shape part, double radius, bool state = true)
-    {
-        var (size, extent) = ToleranceSizes.Of(part);
-        var applied = ToleranceSizes.Applied(Tolerance, ModelingTolerances.Current.Fillet, "fillet", Math.Abs(radius), size, extent, state, judged: !state);
-        return new Kerf.Fillets.FilletOptions { Tolerances = new Kerf.Fillets.FilletTolerances { Approximation3D = applied.Value } };
-    }
+    internal Kerf.Fillets.FilletOptions KernelFor(Shape part, double radius, bool state = true) =>
+        Shape3DExtensions.FilletOptionsFor(part, radius, Tolerance, state);
 }
 
 /// <summary>How <see cref="Operations.Revolve(IShape, Axis3D, Angle?, ModelRevolveOptions?)"/> revolves.</summary>

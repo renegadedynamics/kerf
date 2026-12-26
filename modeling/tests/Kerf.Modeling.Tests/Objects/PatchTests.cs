@@ -1477,7 +1477,7 @@ public class PatchTests(ITestOutputHelper output)
         // Review 1's rings, with points and without: 65 samples an edge missed the largest between them (1.79e-4 reported
         // as 5.4e-5). Now 128 an edge and each local largest refined (decision 3318): what is reported is no less than the
         // review's 2000 samples find, and within the tolerance, or refused.
-        // On the review's own curves, the kernel's: on Kerf's own, see the skipped test below, whose fault this doesn't meet
+        // On the review's own curves, the kernel's: on Kerf's own, see the test below
         var options = double.IsNaN(x) ? PatchOptions.Default : new PatchOptions { Points = [P(x, y, z)] };
         var made = Patch.Make([KernelWave(amplitude, k)], options);
         if (!made.IsSuccess)
@@ -1492,10 +1492,11 @@ public class PatchTests(ITestOutputHelper output)
         Assert.True(dense <= made.Value.Report.AppliedTolerance.Value);
     }
 
-    // A known fault of Patch's own, on the base too: on this ring it reports 1.32791e-4 where 1.33491e-4 is found at 0.7495 of the
-    // edge. It turns on rounding: the same ring with its poles a rounding error away reports 1.34124e-4, rightly. So the poles are
-    // written out, not made by Spline: an even closed spline (decision 84507) through WavePoints(6, 2), as first worked out
-    [Fact(Skip = "Patch reports 0.5% less than its largest deviation on this ring, poles fixed; to be mended with Patch's measure (lane PAT)")]
+    // Rounding decides whether the fault of decision 84307 shows on this ring: seen on Windows (1.32791e-4 reported where
+    // 1.33491e-4 is found at 0.7495 of the edge), not on an ARM Mac, where this passes with or without the mend. There
+    // The_reported_deviation_is_found_beside_a_knot_found_twice is the test that guards it. The poles are written out, not made by
+    // Spline, as a rounding error in them hides it too: an even closed spline (decision 84507) through WavePoints(6, 2)
+    [Fact]
     public void The_reported_deviation_is_the_largest_found_densely_on_a_ring_of_fixed_poles()
     {
         var ring = FixedRing();
@@ -1553,6 +1554,85 @@ public class PatchTests(ITestOutputHelper output)
         9.237295452499673, -3.903194138804782, 4.2292092589657, 9.666153425411643, -2.6719546965394745, 5.207401790459807,
         9.936279902011606, -1.366942313119483, 5.846435009082658,
     ];
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    public void The_reported_deviation_is_found_beside_a_knot_found_twice(int seed)
+    {
+        // An even closed cubic through a ring's 48 points, as given (seed 0) or its points moved by rounding (1e-13): its
+        // knots and the patch edge's are then one place found two ways, and the largest, 0.0003 of the way past one, was
+        // reported 1 % low (1.3279e-4 for 1.3412e-4) for some of these before decision 84307
+        var ring = EvenRing(6, 2, seed);
+        var made = Patch.Make([ring]).Value;
+        var face = FaceOf(made);
+        double dense = DenseOff(face, [ring]);
+        var surface = face.ToSurface().Value;
+        foreach (var edge in face.Edges().Where(e => !e.IsDegenerate))
+        {
+            var on = edge.CurveOnFace(face).Value!.Value;
+            foreach (double knot in new[] { 0.25, 0.5, 0.75 })
+                for (int i = -200; i <= 200; i++)
+                {
+                    var uv = on.Curve.Evaluate(on.Range.Minimum + (on.Range.Maximum - on.Range.Minimum) * (knot + i * 5e-6));
+                    dense = Math.Max(dense, ring.DistanceTo(surface.Evaluate(uv.X, uv.Y)));
+                }
+        }
+        output.WriteLine(FormattableString.Invariant($"seed {seed}: reported {made.Report.Deviation.Value:G6}, dense {dense:G6}"));
+        Assert.True(made.Report.Deviation.Value >= dense * (1 - 1e-6), $"{made.Report.Deviation.Value} < {dense}");
+    }
+
+    // A closed cubic of continuous curvature through 48 points of a ring, parted by its chords, its first knot double
+    private static Edge EvenRing(double amplitude, int k, int seed)
+    {
+        const int N = 48;
+        var random = new Random(seed);
+        double Off() => seed == 0 ? 0 : 1e-13 * (2 * random.NextDouble() - 1);
+        var at = Enumerable.Range(0, N).Select(i =>
+        {
+            double t = 2 * Math.PI * i / N;
+            return P(10 * Math.Cos(t) + Off(), 10 * Math.Sin(t) + Off(), amplitude * Math.Cos(k * t) + Off());
+        }).ToArray();
+        var length = Enumerable.Range(0, N).Select(i => at[i].DistanceTo(at[(i + 1) % N])).ToArray();
+        var knots = new double[N + 1];
+        for (int i = 0; i < N; i++)
+            knots[i + 1] = knots[i] + length[i];
+        // Its tangents, by Gauss-Seidel's steps: curvature continuous at each point
+        var slope = new Vector3D[N];
+        for (int step = 0; step < 300; step++)
+            for (int i = 0; i < N; i++)
+            {
+                int l = (i + N - 1) % N, r = (i + 1) % N;
+                var before = (at[i] - at[l]) / length[l];
+                var after = (at[r] - at[i]) / length[i];
+                slope[i] = ((before * length[i] + after * length[l]) * 3 - slope[l] * length[i] - slope[r] * length[l]) / (2 * (length[l] + length[i]));
+            }
+        double Knot(int i) => knots[(i % N + N) % N] + knots[N] * Math.Floor(i / (double)N);
+        var multiplicities = Enumerable.Range(0, N + 1).Select(i => i % N == 0 ? 2 : 1).ToArray();
+        var poles = new List<Point3D>();
+        for (int i = 0; i < N; i++)
+        {
+            if (multiplicities[i] == 2)
+                poles.Add(Blossom(i, knots[i], knots[i], Knot(i + 1)));
+            poles.Add(Blossom(i, knots[i], Knot(i + 1), multiplicities[i + 1] == 2 ? Knot(i + 1) : Knot(i + 2)));
+        }
+        poles.Insert(0, poles[^1]);
+        poles.RemoveAt(poles.Count - 1);
+        return ShapeFactory.FromCurve(new BSplineCurve3D([.. poles], [.. knots], multiplicities, 3, true)).Value;
+
+        Point3D Blossom(int i, double u, double v, double w)
+        {
+            var (p, q) = (at[i], at[(i + 1) % N]);
+            Point3D b1 = p + slope[i] * (length[i] / 3), b2 = q - slope[(i + 1) % N] * (length[i] / 3);
+            Point3D Between(Point3D x, Point3D y, double t) => x + (y - x) * ((t - knots[i]) / length[i]);
+            Point3D c0 = Between(p, b1, u), c1 = Between(b1, b2, u), c2 = Between(b2, q, u);
+            return Between(Between(c0, c1, v), Between(c1, c2, v), w);
+        }
+    }
 
     [Theory]
     [InlineData(30, 5, 0, 20)]

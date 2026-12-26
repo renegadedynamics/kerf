@@ -996,6 +996,12 @@ internal partial class PatchIntersection
                     }
                 }
 
+                // Kerf (decision 84801): each line that ends on a seam goes on from the seam's other side
+                if (!_isStartPnt)
+                {
+                    PrmPrmIntersection.WalkOnAcrossSeams(_slin, s1, d1, s2, d2, _tolTang, _tolArc, _fleche, _uvMaxStep);
+                }
+
                 for (int i = 1; i <= interip.PntCount; i++)
                 {
                     _spnt.Append(interip.Point(i));
