@@ -102,7 +102,12 @@ internal static class ShapeBuilders
     /// <param name="scale">Scale the tangents to the derivative of the Lagrange interpolation, using only their direction.</param>
     /// <param name="tolerance">How close points and how short tangents may be.</param>
     internal static Edge SplineEdge(IReadOnlyList<Point3D> points, IReadOnlyList<Vector3D?>? tangents = null, bool periodic = false,
-                                  IReadOnlyList<double>? parameters = null, bool scale = true, double tolerance = 1e-6)
+                                  IReadOnlyList<double>? parameters = null, bool scale = true, double tolerance = 1e-6) =>
+        EdgeExtensions.FromCurve(SplineCurve(points, tangents, periodic, parameters, scale, tolerance));
+
+    /// <summary>The curve of <see cref="SplineEdge"/>.</summary>
+    internal static BSplineCurve3D SplineCurve(IReadOnlyList<Point3D> points, IReadOnlyList<Vector3D?>? tangents = null, bool periodic = false,
+                                               IReadOnlyList<double>? parameters = null, bool scale = true, double tolerance = 1e-6)
     {
         var pnts = points.Select(p => p).ToArray();
         if (parameters is not null && parameters.Count != points.Count + (periodic ? 1 : 0))
@@ -136,7 +141,7 @@ internal static class ShapeBuilders
         var interpolated = BSplineCurve3D.Interpolate(pnts, options);
         if (!interpolated.TryKeep(out var curve))
             throw Failures.Expected(ModelingDiagnostics.SplineFailed, "No B-spline passes through the points.", interpolated.Diagnostics);
-        return EdgeExtensions.FromCurve(curve);
+        return curve;
     }
 
     // Before D3, the public Edge.MakeThreePointArc

@@ -402,9 +402,12 @@ public class SlotCurve : BaseSketchObject
     public static Result<SlotCurve> Make(IShape1D curve, double height, Angle rotation = default) =>
         Failures.Try(() => new SlotCurve(curve, height, rotation));
 
-    /// <summary>A slot round a curve.</summary>
+    /// <summary>
+    /// A slot round a curve: all within half of <paramref name="height"/> of it. Round a closed curve it is a ring, with the
+    /// middle left open where the slot is too narrow to reach across it.
+    /// </summary>
     public SlotCurve(IShape1D curve, double height, Angle rotation = default)
-        : base(() => Failures.Building(() => "slot", () => FaceExtensions.MakeFromWires((Wire)TopoUtil.AsWire(curve).Offset2D(height / 2).AsShape(), null, null)), rotation, null)
+        : base(() => { Slots.Width(height); return Failures.Building(() => "slot", () => BuildShape(curve, height)); }, rotation, null)
     {
         (_curve, Height) = (curve, height);
     }
@@ -414,6 +417,16 @@ public class SlotCurve : BaseSketchObject
     /// <summary>The centre line, where it is: moved with the slot by its turn and every move, locate and mirror since
     /// (decision 3120).</summary>
     public IShape1D Curve => SinceBuiltCurve(_curve);
+internal static class Slots
+{
+    /// <summary>Refuses a slot of no width across (its <c>height</c>), before anything is built.</summary>
+    internal static void Width(double height)
+    {
+        if (!(height > 0) || !double.IsFinite(height))
+            throw new LayerArgumentOutOfRangeException(nameof(height), height, $"A slot needs a width: its height, the size across it, must be above 0 and finite; it was {Formatting.Number(height)}.");
+    }
+}
+
 
     /// <summary>The width across the slot.</summary>
     public double Height { get; }
@@ -436,6 +449,27 @@ public class SlotCenterPoint : BaseSketchObject
     /// <exception cref="ModelingException">
     /// <see cref="ModelingDiagnostics.NoSolution"/>: the centre and point coincide; or the slot couldn't be made
     /// (<see cref="Make"/> gives the same as a result).
+    private static Face BuildShape(IShape1D curve, double height)
+    {
+        var line = TopoUtil.AsWire(curve);
+        var outer = TopoUtil.AsWire(line.Offset2D(height / 2));
+        return FaceExtensions.MakeFromWires(outer, line.IsClosed ? Middle(line, height) : null, null);
+    }
+
+    // What a slot round a closed curve leaves open in the middle (decision 87604): the curve offset inwards, in several
+    // pieces where the slot meets itself across a waist, and none where it reaches all the way across
+    private static List<Wire> Middle(Wire line, double height)
+    {
+        try
+        {
+            return [TopoUtil.AsWire(line.Offset2D(-height / 2))];
+        }
+        catch (Exception e) when (OneD.PiecesOf(e) is not null)
+        {
+            return OneD.PiecesOf(e)!;
+        }
+    }
+
     /// </exception>
     public SlotCenterPoint(Point3D center, Point3D point, double height, Angle rotation = default)
         : base(() => Failures.Building(() => "slot", () => BuildShape(center, point, height)), rotation, null)
