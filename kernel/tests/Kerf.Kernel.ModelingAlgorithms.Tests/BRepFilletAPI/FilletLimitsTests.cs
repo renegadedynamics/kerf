@@ -276,13 +276,28 @@ public class FilletLimitsTests
     }
 
     [Fact]
-    public void A_hole_in_the_way_of_a_rims_fillet_refuses_it_and_says_so()
+    public void A_hole_in_the_way_of_a_rims_fillet_is_drilled_through_it()
     {
-        // The tool would run through the hole, so the section's answer is wrong: the algorithm's failure stands
+        // The tool would run through the hole, so the section's answer is wrong, and the algorithm fails: refused until decision 86101,
+        // the round of the disc without the hole, drilled
         Shape disc = Solid.Cylinder(10, 5).Value.Shape.Cut(Solid.Cylinder(1, 5).Value.Shape.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(8, 0, 0))))).Value.Shape;
-        var failed = disc.Fillet([Circle(disc, 5)], 5);
-        Assert.True(failed.IsFailure);
-        Assert.Contains("can't be built yet", failed.Error!.Message, StringComparison.Ordinal);
+        var made = disc.Fillet([Circle(disc, 5)], 5);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(new Kerf.Engine.Healing.Checks.Analyzer(made.Value.Shape).IsValid());
+
+        // The disc turned by Pappus, less the hole by columns: under the round at u from the wall the part is sqrt(25 − (5 − u)²) high
+        double rounded = Math.PI * 500 - Math.PI * (20 * 25 * (1 - Math.PI / 4) - 125 * (5.0 / 3 - Math.PI / 2)), hole = 0;
+        const int n = 1000;
+        for (int i = 0; i < n; i++)
+        {
+            for (int j = 0; j < n; j++)
+            {
+                double r = (i + 0.5) / n, a = Math.PI * (j + 0.5) / n;
+                double u = 10 - Math.Sqrt(64 + 16 * r * Math.Cos(a) + r * r);
+                hole += 2 * r * Math.Sqrt(25 - (5 - u) * (5 - u)) * Math.PI / n / n;
+            }
+        }
+        Assert.Equal(rounded - hole, made.Value.Shape.IntegrateVolume().Value, 1e-4);
     }
 
     private static Shape? Corpus(string file)
@@ -423,5 +438,51 @@ public class FilletLimitsTests
         double before = box.AsShape().AllFaces().Length;
         _ = box.Fillet([box.AllEdges()[0]], 10).Value;
         Assert.Equal(before, box.AsShape().AllFaces().Length);
+    }
+
+    [Fact]
+    public void Its_own_token_is_heeded_while_the_features_it_reaches_are_checked()
+    {
+        // A box's four upright edges rounded with a pin on one side, 1 across and 1.5 from an edge. Cancelled at each of the times it looks,
+        // it looks no more than twice again: the checks combined shapes with no token in force, and went on for up to 2 s
+        Shape box = Solid.Box(20, 20, 10).Value.Shape;
+        Shape part = box.Fuse(Solid.Cylinder(0.5, 2, new Frame3D(new Point3D(1.5, 20, 5), Direction3D.D.Y)).Value.Shape).Value.Shape;
+        Edge[] edges = [.. part.AllEdges().Where(static e => Math.Abs(e.AllVertices()[0].Point.Z - e.AllVertices()[^1].Point.Z) > 9)];
+        Assert.Equal(4, edges.Length);
+        var all = new Looks(int.MaxValue, null);
+        // The first run also looks while it sets up what later ones find made
+        Assert.False(Run(new Looks(int.MaxValue, null), default).IsSuccess);
+        Assert.False(Run(all, default).IsSuccess);
+        Assert.InRange(all.Count, 10, int.MaxValue);
+        for (int at = 1; at < all.Count * 9 / 10; at += Math.Max(1, all.Count / 40))
+        {
+            using var source = new CancellationTokenSource();
+            var looks = new Looks(at, source);
+            Assert.ThrowsAny<OperationCanceledException>(() => Run(looks, source.Token));
+            Assert.InRange(looks.Count, at, at + 2);
+        }
+
+        Result<ShapeWithHistory<Shape>> Run(Looks looks, CancellationToken token)
+        {
+            using Cancellation.Scope scope = Cancellation.WithinOn(TimeSpan.FromHours(1), looks);
+            return part.Fillet(edges, 3, null, null, token);
+        }
+    }
+
+    // A clock that stands still, counts how often an operation looks at it, and cancels a source at one of the looks
+    private sealed class Looks(int at, CancellationTokenSource? source) : TimeProvider
+    {
+        private int _count;
+
+        public int Count => Volatile.Read(ref _count);
+
+        public override long GetTimestamp()
+        {
+            if (Interlocked.Increment(ref _count) == at)
+            {
+                source?.Cancel();
+            }
+            return 0;
+        }
     }
 }

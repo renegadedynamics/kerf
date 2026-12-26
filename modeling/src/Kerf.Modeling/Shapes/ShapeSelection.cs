@@ -225,7 +225,7 @@ public static class ShapeSelection
         /// <exception cref="InvalidOperationException">The list wasn't selected from a shape.</exception>
         /// <exception cref="ModelingException">The tag finds nothing of the list's kind on the object
         /// (<see cref="ModelingDiagnostics.TagNotFound"/>), the list was selected from a kernel shape, which carries no tags
-        /// (the same), or the tag is on an object this one was made from (<see cref="ModelingDiagnostics.TagNotCarried"/>).</exception>
+        /// (the same), or a step doesn't say what became of what had it (<see cref="ModelingDiagnostics.TagUnknown"/>).</exception>
         public ShapeList<T> Tagged(string tag)
         {
             TagTable.Checked(tag, nameof(tag));

@@ -8,8 +8,9 @@ public static partial class ModelShapeOperations
         /// A copy whose given vertices, edges or faces carry <paramref name="tag"/> as well, so that other features can find
         /// them by it (<see cref="ModelShape.Tagged(string)"/>, <see cref="Selector.Tagged"/>). A tag may be on many
         /// sub-shapes, and a sub-shape may carry many tags; tagging one again with the tag it has changes nothing. The tags
-        /// stay with this object and its placed copies (<c>Moved</c>, <c>Located</c>), not with what operations build from it
-        /// (decision 3402).
+        /// go with this object's copies and on to what operations make of the sub-shapes (<see cref="ModelShape.Tagged(string)"/>).
+        /// A tag that couldn't be told on this object (<see cref="ModelingDiagnostics.TagUnknown"/>) is settled by this: it is on
+        /// what is known of it and on what is given here.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="tag"/> or <paramref name="subShapes"/> is null.</exception>
         /// <exception cref="ArgumentException"><paramref name="tag"/> isn't a tag's text (1 to 32 letters, digits, '-' and '_',
@@ -46,8 +47,8 @@ public static partial class ModelShapeOperations
         /// A copy carrying <paramref name="tag"/> on the point at <paramref name="fraction"/> of <paramref name="edge"/>'s arc
         /// length from its start, as it runs (decision 3416): a point the edge passes through that is no vertex, and doesn't
         /// split it. <see cref="ModelShape.TaggedPoints(string)"/> finds it, with its edge and fraction; <c>Tagged</c>, which
-        /// gives vertices, edges and faces, doesn't. Kept by placed copies and carried by <c>FindRegions</c> and
-        /// <c>FillOutline</c> to the piece of the edge that holds the point, as other tags are.
+        /// gives vertices, edges and faces, doesn't. Carried by operations to the piece of the edge that holds the point, as
+        /// other tags are.
         /// </summary>
         /// <exception cref="ArgumentException"><paramref name="tag"/> isn't a tag's text, <paramref name="edge"/> isn't an edge
         /// of this object as it is now, or <paramref name="fraction"/> isn't from 0 to 1.</exception>
