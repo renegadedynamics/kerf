@@ -43,10 +43,10 @@ public class PoleEndTests
     public void A_face_over_many_turns_is_classified_and_over_too_many_refused()
     {
         var cylinder = new CylindricalSurface(World, 2);
-        var many = new FClass2d(TestShapes.Frozen(KnotOverhangBoxTests.FaceOver(cylinder, 0, 2000 * Math.PI, 0, 1)), 1e-7);
+        var many = new FClass2d(TestShapes.Frozen(KnotOverhangBoxTests.FaceOver(cylinder, 0, 2000 * Math.PI + 1, 0, 1)), 1e-7);
         Assert.Equal(Containment.In, many.Perform(new Point2D(700 * Math.PI + 1, 0.5)));
         Assert.Equal(Containment.Out, many.Perform(new Point2D(1, 5)));
-        var tooMany = new FClass2d(TestShapes.Frozen(KnotOverhangBoxTests.FaceOver(cylinder, 0, 4e6 * Math.PI, 0, 1)), 1e-7);
+        var tooMany = new FClass2d(TestShapes.Frozen(KnotOverhangBoxTests.FaceOver(cylinder, 0, 4e6 * Math.PI + 1, 0, 1)), 1e-7);
         Assert.Throws<ConstructionErrorException>(() => tooMany.Perform(new Point2D(1, 5)));
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
