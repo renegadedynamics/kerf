@@ -4,6 +4,7 @@
 
 using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Fillets.Data;
+using Kerf.Engine.Healing.Checks;
 using Kerf.Engine.Measurement.Distance;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
@@ -51,6 +52,10 @@ internal partial class FilletBuilderBase
                 continue;
             }
             List<Face> around = Distinct<Face>(_vfMap[corner], s => ShapeCasts.Face(s));
+            if (_vDataMap[j].Extent() == 1 && !around.TrueForAll(static f => Tool.Surface(f) is ElementarySurface))
+            {
+                continue; // one round runs on past the faces' ends, where a free-form face says nothing of where the ball would rest
+            }
             double worst = 0.0;
             foreach (int surface in _eviMap[corner])
             {
@@ -64,7 +69,9 @@ internal partial class FilletBuilderBase
                     }
                 }
             }
-            if (worst > PatchOffBall)
+            // Where one round alone ends and the solid is broken as well, the checks on the result find that and say more: a round past
+            // the ends of both faces is proved and warned of there, or refused as too large
+            if (worst > PatchOffBall && (_vDataMap[j].Extent() == 2 || new Analyzer(_shapeResult).IsValid()))
             {
                 _badvertices.Append(corner);
                 _hasresult = false;

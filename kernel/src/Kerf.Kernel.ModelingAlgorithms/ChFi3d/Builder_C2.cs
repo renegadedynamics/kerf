@@ -38,7 +38,7 @@ internal partial class FilletBuilderBase
     // Whether a mitre was made that OCCT's own searches don't find, so that this build would have failed (Kerf, decision 86508)
     private bool _miterMended;
 
-    // Whether OCCT would have joined the contacts and that is no great error beside the blends (Kerf, decision 86507)
+    // Whether OCCT would have joined the contacts (Kerf, decision 86507)
     private bool _mayJoin;
 
     public bool PerformTwoCornerbyInter(int index) =>
@@ -168,14 +168,14 @@ internal partial class FilletBuilderBase
         }
         Point3D psp1 = hpivot.Value(parCP1);
         Point3D psp2 = hpivot.Value(parCP2);
-        // Kerf (decision 86507): contacts are joined only where that is next to nothing beside the blends themselves: within 0.002 of
-        // the narrower one's width, or ten times that where the mitre with its gap can't be made. OCCT joins them within 10 tolerances
-        // whatever the size, 1e-3 for a chamfer of 0.006
+        // Kerf (decision 86507): contacts are joined at once only where that is next to nothing beside the blends themselves: within
+        // 0.002 of the narrower one's width. OCCT joins them within 10 tolerances whatever the size, 1e-3 for a chamfer of 0.006; that
+        // is done here where the mitre with its gap can't be made
         double gap = psp1.DistanceTo(psp2);
         double joined = 0.002 * Min(fd1.Vertex(isfirst1, 1).Point().DistanceTo(fd1.Vertex(isfirst1, 2).Point()),
                                     fd2.Vertex(isfirst2, 1).Point().DistanceTo(fd2.Vertex(isfirst2, 2).Point()));
         double sameparam = (inOneCurve || gap < Min(10.0 * _tolapp3d, joined)) ? 1.0 : 0.0; // OCCT: a bool in a double
-        _mayJoin = !inOneCurve && gap < Min(10.0 * _tolapp3d, 10.0 * joined);
+        _mayJoin = !inOneCurve && gap < 10.0 * _tolapp3d;
         bool mended = inOneCurve && gap >= 10.0 * _tolapp3d;
         // The searches below lay a chamfer's corner only to its tolerance. Where that is coarse beside the chamfer, 1e-4 for one of
         // 0.006, the corner is left to unit 15U4, which cuts it from the chamfers' own surfaces
@@ -219,6 +219,18 @@ internal partial class FilletBuilderBase
 
         Curve2D? pGc1 = null, pGc2 = null;
         Curve3D? gc = null;
+
+        bool parcrois = false;
+        Explorer expl = new();
+        for (expl.Init(pivot.Oriented(Forward), ShapeKind.Vertex); expl.More(); expl.Next())
+        {
+            if (expl.Current().IsSame(vtx))
+            {
+                parcrois = (expl.Current().Orientation == Forward);
+                break;
+            }
+        }
+        bool secondFurther = (parcrois && parCP2 > parCP1) || (!parcrois && parCP2 < parCP1);
 
         if (sameparam != 0.0)
         {
@@ -276,6 +288,12 @@ internal partial class FilletBuilderBase
             ref CommonPoint cparc1 = ref fd1.ChangeVertex(isfirst1, iFaArc1);
             ref CommonPoint cparc2 = ref fd2.ChangeVertex(isfirst2, iFaArc2);
             double tolparc = Max(cparc1.Tolerance(), cparc2.Tolerance());
+            if (secondFurther && gap >= joined)
+            {
+                // The contact further from the corner is the one left on the part; the other is cut away with it. OCCT keeps the
+                // first round's or chamfer's, whichever that is (Kerf, decision 86507)
+                cparc1 = cparc2;
+            }
             int iCurv = dStr.AddCurve(new DsCurve(gc, tolreached));
             // Corner1
             corner1.SetParameters(isfirst1, wFirst, wLast);
@@ -335,16 +353,6 @@ internal partial class FilletBuilderBase
             // on the opposing face with the surface of the big,
             // and finally intersect the big with the face at end
             // between this point and the point on arc.
-            bool parcrois = false;
-            Explorer expl = new();
-            for (expl.Init(pivot.Oriented(Forward), ShapeKind.Vertex); expl.More(); expl.Next())
-            {
-                if (expl.Current().IsSame(vtx))
-                {
-                    parcrois = (expl.Current().Orientation == Forward);
-                    break;
-                }
-            }
             Stripe? bigCD = null, smaCD = null;
             SurfData? bigFD = null, smaFD = null;
             SurfaceAdaptor? bigHS = null, smaHS = null;
@@ -352,7 +360,7 @@ internal partial class FilletBuilderBase
             bool isfirstBig = false, isfirstSma = false;
             double uIntPCBig = 0.0, uIntPCSma = 0.0;
 
-            if ((parcrois && parCP2 > parCP1) || (!parcrois && parCP2 < parCP1))
+            if (secondFurther)
             {
                 uIntPCBig = uIntPC2;
                 uIntPCSma = uIntPC1;

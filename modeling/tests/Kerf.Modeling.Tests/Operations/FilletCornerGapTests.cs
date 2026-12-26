@@ -275,19 +275,22 @@ public class FilletCornerGapTests
     }
 
     // Two chamfers a and b along the top of a cube take off (a^2 + b^2) L / 2 less what they share, a^2 b / 2 - a^3 / 6. Contacts a
-    // few 1e-4 apart were joined whatever the chamfers' size: here by a third of the smaller one (decision 86507)
+    // few 1e-4 apart were joined at the first chamfer's, which the second cuts away or not, by their order: a fifth of a off (decision 86507)
     [Theory]
-    [InlineData(0.0014, 0.0018)]
-    [InlineData(0.002, 0.0026)]
-    [InlineData(0.01, 0.0104)]
-    [InlineData(0.1, 0.1004)]
-    public void Small_chamfers_of_unequal_distances_are_not_joined_at_the_corner(double a, double b)
+    [InlineData(0.0014, 0.0018, false)]
+    [InlineData(0.0014, 0.0018, true)]
+    [InlineData(0.002, 0.0026, false)]
+    [InlineData(0.002, 0.0026, true)]
+    [InlineData(0.01, 0.0104, false)]
+    [InlineData(0.1, 0.1004, true)]
+    public void Small_chamfers_of_unequal_distances_meet_where_the_deeper_one_ends(double a, double b, bool deeperFirst)
     {
         const double L = 0.5;
         Part cube = new Box(L, L, L);
         var top = cube.Edges().Where(e => e.PositionAt(0.5).Z > 0.249).ToList();
         global::Kerf.Topology.Edge At(Func<Point3D, double> along) => (global::Kerf.Topology.Edge)top.Single(e => along(e.PositionAt(0.5)) > 0.249);
-        var made = FilletOperations.Chamfer((global::Kerf.Topology.Shape)cube, [EdgeChamfer.Symmetric(At(p => p.X), a), EdgeChamfer.Symmetric(At(p => p.Y), b)]);
+        EdgeChamfer[] both = [EdgeChamfer.Symmetric(At(p => p.X), a), EdgeChamfer.Symmetric(At(p => p.Y), b)];
+        var made = FilletOperations.Chamfer((global::Kerf.Topology.Shape)cube, deeperFirst ? [both[1], both[0]] : both);
         Assert.True(made.IsSuccess, made.Error?.ToString());
         var solid = new Part(made.Value.Shape);
         double off = 0;
