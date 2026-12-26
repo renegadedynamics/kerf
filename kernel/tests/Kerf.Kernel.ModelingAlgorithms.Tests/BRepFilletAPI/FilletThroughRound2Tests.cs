@@ -524,7 +524,9 @@ public class FilletThroughRound2Tests
         Shape cube = Fuse(Shelved(out _), Box(x, -4.8, -5.5, 1, 1, 0.6));
         var made = cube.Fillet(AlongX(cube, -5, -5), 2.5);
         Assert.False(made.IsSuccess);
-        Assert.Equal(FilletDiagnostics.OffRound, made.Error!.Code);
+        // The boss named (decision 86101), the algorithm's own failure after it
+        Assert.Equal(FilletDiagnostics.ReachesFeature, made.Error!.Code);
+        Assert.Contains(made.Diagnostics, static d => d.Code == FilletDiagnostics.OffRound);
         var chamfered = cube.Chamfer(AlongX(cube, -5, -5), 2.5);
         Assert.False(chamfered.IsSuccess);
     }

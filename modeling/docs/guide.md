@@ -1584,6 +1584,14 @@ no warning unless the round cuts into the notch's floor (`fillet.through-wall`),
 proud of the faces there. A pocket whose near wall runs along the edge counts as the face's end: `fillet.past-face-end`,
 its limit the wall's distance from the edge.
 
+**A fillet or chamfer that reaches something on a face beside its edges**: a pocket or a hole is cut through it, as if
+drilled after it. A pin or a boss has no such answer, and fails, the message naming it and, where the faces are flat or
+square to one another, the size under which the blend keeps clear of it (the `limit` of the kernel's
+`fillet.reaches-feature`). Use a smaller size, or add the pin after the blend. A fillet over that size can still build
+beside something wide enough for the ball to rest against: near a boss of radius 3 whose foot is 0.5 from the edge, a
+fillet of 3.2 rolls between the wall and the foot, a narrower round there with the boss whole. So
+`FindMaximumFilletRadius` can give more than that size. A chamfer has no ball, and fails.
+
 **An outline offset in its plane past a curve's tightest bend is near its distance, not exact,** and says so with the
 warning `offset.approximated`: where an edge other than a line or an arc bends tighter than the distance on the side
 it's offset to (text drawn out, an ellipse drawn in), the kernel puts a polyline in its place, a thousandth of the
@@ -1731,7 +1739,11 @@ past one face's end is put back as the fillet builds it there, with a `fillet.pa
 Part grown = OffsetFaces(boss, [boss.Faces().Where(GeometryKind.Cylinder).Single()], 1).Value;   // 27863.0655 (Pappus)
 ```
 
-A face can't be moved through, or onto, one it isn't beside: a pocket's floor through the bottom doesn't make a hole, it is
+A flat face can be moved exactly level with the next that looks the same way: a step brought up to the one above it, a
+pocket's floor to the top, or a block's side out to the plate's becomes one face with it, and the walls between them go.
+Faces and edges that the move doesn't reach are the part's own, not remade.
+
+A face can't be moved through, or onto, any other it isn't beside: a pocket's floor through the bottom doesn't make a hole, it is
 refused with `offset.faces-meet`, naming the face reached and, where Kerf can prove it, how far the face can go (the value
 `limit`). Cut the hole instead. It can be moved right past a smaller feature on a face beside it: a boss's wall grown over a
 pin lower than the boss takes the pin in. Where Kerf can't tell whether two faces meet (they lie within about their

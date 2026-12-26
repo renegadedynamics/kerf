@@ -282,14 +282,16 @@ public class OffsetFacesMeetTests(ITestOutputHelper output)
         Made(beside, [On(beside, p => Is(p.Z, 1))], 7, 27 + 4.5 * Math.PI);
     }
 
-    // A boss's top moved down onto the plate it stands on: walls of no height, valid and with the right volume
+    // A boss's top moved down onto the plate it stands on: walls of no height, valid and with the right volume, which was refused; now it
+    // becomes one with the plate's top (decision 86602)
     [Fact]
-    public void A_boss_moved_down_to_nothing_is_refused()
+    public void A_boss_moved_down_to_nothing_is_gone()
     {
         Shape plate = Fuse(Box(0, 0, 0, 40, 30, 10), Box(10, 10, 10, 6, 6, 5));
         Face top = On(plate, p => Is(p.Z, 15));
         Made(plate, [top], -4.9, 12000 + 3.6);
-        Assert.False(plate.OffsetFaces([top], -5).IsSuccess);
+        Made(plate, [top], -5, 12000);
+        Assert.Equal(6, plate.OffsetFaces([top], -5).Value.Shape.AllFaces().Length);
     }
 
     // Two sides of a plate moved out 3.5 with a pocket and a block on its top: the block was left out of the result, 496.75 for 508.75,
