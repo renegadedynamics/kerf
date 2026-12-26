@@ -32,22 +32,23 @@
 - **A plate refused for being off its boundary names a tolerance to try** (issue 136, first item), such as for a point
   raised in the middle of a square, where that is under a hundredth of the loop's size. It may not be enough: on random
   loops raised at a point it worked for 20 of 20 with four sides and 1 of 5 with five.
-- **Nothing changes yet for patches of arcs.** The exact Coons patch of sides that are arcs is written and tested behind an
-  internal switch that is off (decision 84301), as is holding an edge along part of a face's edge beside a whole one
-  (84303). Both change the shape of patches made today, so turning them on is the owner's to decide. The two notes below
-  are for the day each is turned on.
-- **Once `ExactCoons` is on. Upgrading: patches with arcs among their four sides change shape.**
+- **Fixed: a patch's shape jumped as a wide arc among its four sides passed 150° or 300°** (issue 137, decision 84301).
+  Such a patch is now the exact Coons patch of its sides.
+- **Upgrading: patches with arcs among their four sides change shape** (arcs of circles or ellipses, and other rational
+  curves), where nothing is asked tangent and no point given.
   - They become the exact Coons patch of their sides. The boundary stays exact and the inside moves: by about 1 % of the
     loop's size at the median, 11 % at worst, on random loops. No loop made before was lost, of 1843.
-  - The jump as a wide arc passes 150° or 300° (issue 137) goes, but for loops with two straight sides opposite each
-    other joined to arcs of unlike angles, which still jump by up to 0.13 mm.
+  - Loops with two straight sides opposite each other, joined to arcs of unlike angles, still jump at 150° and 300°, by up
+    to 0.13 mm.
   - A loop whose exact patch folds or passes through itself is made by the older blend, with the warning
     `modeling.patch-folds`. Its shape jumps from that of a loop a little different, by 0.18 to 4.8 mm on random loops 30 to
-    40 across, up to 12.7 % of the size.
-  - Some loops refused as folded, whose normal only turns sharply (corrugated roofs), are now made.
-  - Such patches take about 1.5 times as long to make as with the switch off, 4.2 at worst; most still take less than in the
-    release before. `Hollow` of a solid with one takes 2.1 to 2.7 times as long where all four sides are arcs, 1.0 to 1.6
-    with fewer.
+    40 across, up to 12.7 % of the size. About 1 random loop in 100 is made so.
+  - Near the bow at which that blend itself comes to cross, a loop can be made or refused by turns, in a band about a
+    ten-thousandth of the bow wide. What is made there is sound. If yours is one, patch it in parts.
+  - Some loops refused as folded, with or without arcs, whose normal only turns sharply (corrugated roofs), are now made:
+    the proof decides, not the grid of normals (decision 84302).
+  - Such patches take about half as long to make as in the release before at the median, 1.8 times at worst. `Hollow` of a
+    solid with one takes 2.1 to 2.7 times as long where all four sides are arcs, 1.0 to 1.6 with fewer.
   - `Hollow` can refuse a solid it took before: 1 of 309 tried, and none of the 147 ordinary ones.
   - Splines whose opposite sides have unlike knots are blended by control points as before, up to 1.9 mm off the Coons
     formula.

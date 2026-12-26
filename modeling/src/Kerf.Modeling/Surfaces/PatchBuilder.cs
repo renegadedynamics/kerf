@@ -979,9 +979,9 @@ internal static partial class PatchBuilder
         if (!tangent && options.Points.IsEmpty && CoonsFor(sides.Count))
         {
             var edges = SidesAsEdges(sides);
-            // Of arcs, the exact Coons patch first, where that is on (decision 84301); where it folds or passes through
-            // itself, the kernel's blend of the control points, if that is sound, so that no loop is refused for it
-            var exact = ExactCoons.Value && edges is not null ? ExactlyCoons(edges) : null;
+            // Of arcs, the exact Coons patch first (decision 84301); where it folds or passes through itself, the kernel's
+            // blend of the control points, if that is sound, so that no loop is refused for it
+            var exact = edges is not null ? ExactlyCoons(edges) : null;
             Diagnostic? crosses = null, blendCrosses = null;
             if (exact is { } first && CoonsOf(first, loop, null, out crosses) is { } best)
                 return best;
@@ -1107,20 +1107,15 @@ internal static partial class PatchBuilder
     private static Face? ExactlyCoons(List<Edge> sides) =>
         RationalCoons.Make(sides) is { } surface && ShapeFactory.FromSurface(surface, checkResult: true).TryKeep(out var face) ? face : null;
 
-    // Whether the Coons patch of sides that are arcs is made exactly, the kernel's blend of their control points only where
-    // the exact one folds or passes through itself; and whether the kernel's proof, not the grid of normals, says if a Coons
-    // patch folds: one the grid takes for folded is made where the proof shows it isn't, and where the proof can't tell and
-    // a finer look finds nothing, with a warning. The two go together, as an exact patch's normal can turn sharply at an
-    // edge. Off until its change of shape is agreed (decisions 84301, 84302); set for the calling flow by the tests
-    internal static readonly AsyncLocal<bool> ExactCoons = new();
-
     // The patch of a Coons face that meets its loop and isn't found to fold or pass through itself, warned of with `said`
-    // first; null if it isn't one, `crosses` then the error where the proof shows why
+    // first; null if it isn't one, `crosses` then the error where the proof shows why. The proof, not the grid of normals,
+    // says if it folds: one the grid takes for folded, as where the normal turns sharply at an edge, is made where the proof
+    // shows it isn't, and where the proof can't tell and a finer look finds nothing, with a warning (decision 84302)
     private static (Face, PatchReport)? CoonsOf(Face face, Loop loop, Diagnostic? said, out Diagnostic? crosses)
     {
         crosses = null;
         var proof = new Unfolding(face);
-        if (Folds(face, FoldGrid) && !(ExactCoons.Value && proof.OverGrid) || Measured(PatchConstruction.Coons, face, loop) is not { } measure
+        if (Folds(face, FoldGrid) && !proof.OverGrid || Measured(PatchConstruction.Coons, face, loop) is not { } measure
             || !(measure.Report.Deviation.Value <= loop.Tolerance))
             return null;
         crosses = Crosses(proof, loop, out var unproved);
