@@ -15,3 +15,9 @@
 - **Fixed: a thin wall put outside a part, its opening beside a rounded edge, could cover a strip of the opening**, valid and with no
   diagnostic (GitHub issue 232; kernel decisions 75004 and 75005). 0.13.1 gave these with `JoinKind.Arc` where 0.13.0 gave an error. Most are now
   made right, with either `JoinKind`; a wall that still covers part of an opening is an error.
+
+### Fixed: a wall twice a round's radius (lane OSL)
+
+- **Fixed: `Hollow` and `Offset` outwards, with an opening and `JoinKind.Intersection`, could give a wrong solid where the wall was exactly twice the
+  radius of a hollow round**, as at a boss's foot, valid and with no diagnostic (GitHub issue 238; kernel decision 75006). It is an error
+  now; `JoinKind.Arc` makes the shell.

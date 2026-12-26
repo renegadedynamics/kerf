@@ -3,6 +3,7 @@
 using Kerf.Booleans;
 using Kerf.Construction;
 using Kerf.Engine.Healing.Checks;
+using Kerf.Engine.Topology;
 using Kerf.Fillets;
 using Kerf.Geometry;
 using Kerf.Measurement;
@@ -81,6 +82,31 @@ public class OffsetOpeningsTests
             new OffsetOptions { Tolerance = 3e-6, IntersectAllFaces = true, RemoveInternalEdges = true, Join = JoinKind.Intersection });
         Assert.Equal(OffsetDiagnostics.Failed, made.Error?.Code);
         Assert.Contains("miss one another", made.Error!.Message, StringComparison.Ordinal);
+    }
+
+    // Results made by hand, as a repair can leave them: a face moved past its centre is there, on the far side of it, whichever way
+    // it faces (decision 75006, issue 238). Without it the same results pass
+    [Fact]
+    public void A_face_moved_past_its_centre_is_found_without_a_history()
+    {
+        Shape box = Box(0, 0, 0, 20, 20, 20);
+        Edge edge = box.AllEdges().First(e => e.BoundsOrThrow(optimal: true) is var b && b.Maximum.X < 0.1 && b.Maximum.Y < 0.1);
+        Shape rounded = One(box.Fillet([edge], 2).Value.Shape).AsShape(), inner = Box(3, 3, 3, 17, 17, 17);
+        Shape pin = Solid.Cylinder(1, 14, new Frame3D(new Point3D(2, 2, 3), Direction3D.UnitZ)).Value.Shape;
+        Shape both = Builder.MakeCompound(inner, pin);
+        Assert.Null(OffsetVolumes.CheckFaces(rounded, -3, JoinKind.Intersection, inner, [], "It"));
+        TurnedInsideOut(OffsetVolumes.CheckFaces(rounded, -3, JoinKind.Intersection, both, [], "It"));
+
+        Shape Ball(double radius) => Solid.Sphere(radius).Value.Shape.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(10, 10, 20))));
+        Shape dimpled = One(box.Cut(Ball(2)).Value.Shape).AsShape(), outer = Box(-3, -3, -3, 23, 23, 23);
+        Assert.Null(OffsetVolumes.CheckFaces(dimpled, 3, JoinKind.Intersection, outer, [], "It"));
+        TurnedInsideOut(OffsetVolumes.CheckFaces(dimpled, 3, JoinKind.Intersection, outer.Cut(Ball(1)).Value.Shape, [], "It"));
+
+        static void TurnedInsideOut(Diagnostic? found)
+        {
+            Assert.Equal(OffsetDiagnostics.TooLarge, found?.Code);
+            Assert.Contains("turned inside out", found!.Message, StringComparison.Ordinal);
+        }
     }
 
     // Shells made by hand, each with a strip over part of the opening: flat on it, sunk across it, and in its middle

@@ -32,6 +32,36 @@ public class OpenedShellTests
         }
     }
 
+    // A disc 20 by 10 with a boss of 5 up to 30, their top rims rounded 1 and the boss's foot by foot, the underside open. A wall twice
+    // the foot's round came out with the round moved past its centre and turned inside out, on its own surface again (kernel decision
+    // 75006, issue 238). The volumes are Pappus's sums
+    [Theory]
+    [InlineData(1, 6878.3641)]
+    [InlineData(1.5, 10875.4795)]
+    [InlineData(2, 15252.6267)]
+    public void A_wall_twice_a_bosss_foot_round_is_right_or_refused(double foot, double right)
+    {
+        var up = new Alignment(Align.Center, Align.Center, Align.Minimum);
+        Part part = new Cylinder(20, 10, align: up).Add(new Cylinder(5, 30, align: up)).Value;
+        foreach (var (z, radius, round) in new[] { (10.0, 20.0, 1.0), (30, 5, 1), (10, 5, foot) })
+        {
+            part = Fillet(part, part.Edges().Where(e => new[] { 0, 0.37 }.All(t => e.PositionAt(t) is var p && Math.Abs(p.Z - z) < 1e-6 && Math.Abs(Math.Sqrt(p.X * p.X + p.Y * p.Y) - radius) < 1e-6)).ToList(), round).Value;
+        }
+        Face under = part.Faces().Single(f => f.Center().DistanceTo(Point3D.Origin) < 1e-6);
+        foreach (JoinKind join in new[] { JoinKind.Arc, JoinKind.Intersection })
+        {
+            var options = new ModelOffsetOptions { Openings = [under], Join = join };
+            foreach (var made in new[] { Ops.Hollow(part, 2 * foot, options), Ops.Offset(part, 2 * foot, options) })
+            {
+                Assert.True(made.IsSuccess || join == JoinKind.Intersection);
+                if (made.IsSuccess)
+                {
+                    Assert.Equal(right, made.Value.Volume, 1e-3);
+                }
+            }
+        }
+    }
+
     [Fact]
     public void Offset_outwards_opens_the_inside_of_an_L()
     {

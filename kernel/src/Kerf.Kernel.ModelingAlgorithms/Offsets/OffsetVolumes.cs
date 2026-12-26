@@ -131,6 +131,8 @@ public static class OffsetVolumes
         return ExpectedFailures.Verdict((input, distance, join, result, openings, operationName, cancellationToken), static a =>
             // Decision 3741: a repair can shut an opening again
             OffsetLids.Check(a.result, a.input, a.openings, a.distance, a.join, a.operationName) ??
+            // Decision 75006: a repair can make a solid of one with a face turned inside out, and has no history to find it by
+            OffsetLimits.TurnedOver(a.input, a.openings, a.distance, a.result, a.operationName) ??
             OffsetOpenings.Covered(a.result, a.input, a.openings, a.distance, a.join, a.operationName) ??
             OffsetReach.Check(a.input, a.distance, a.join, a.result, a.openings, a.openings.Count > 0 ? OffsetReach.Kind.Wall : OffsetReach.Kind.Offset,
                               a.operationName, a.cancellationToken, boundWall: true));
