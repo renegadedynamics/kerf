@@ -221,7 +221,9 @@ internal static class SweepParts
             ends[Far(begin) <= Far(stop) ? 0 : 1].Faces.Add(cap);
         }
 
-        return [.. legs.Skip(1).Concat(rounds).Concat(ends).Where(p => p.Faces.Count > 0)];
+        // Where the path closes, nearly straight and so without a corner, the two ends lie flat on each other and each runs into
+        // the leg across the join by the turn's sliver. What else comes through an end there comes through a leg's side too
+        return [.. legs.Skip(1).Concat(rounds).Concat(location.IsClosed() ? [] : ends).Where(p => p.Faces.Count > 0)];
     }
 
     // The law's path in chords, each within a sixteenth of the reach of it, or as near as 256 of them come

@@ -1899,8 +1899,8 @@ public static partial class Operations
     }
 
     // Along the path as given, or cut at the corners inside its edges (kernel decision 84606): what is said then names the
-    // edges given. Each way in turn until one holds: slight corners beside a curved leg swept through and the others cut; all
-    // of them cut; and all but the sharper ones swept through. The kernel says how far a corner swept through is smoothed
+    // edges given. First with the slight corners beside a curved leg swept through and the others cut, and where that fails with
+    // all of them cut. The kernel says how far a corner swept through is smoothed
     private static Swept<ModelShape> SweepCore(IEnumerable<Shape> sections, Wire pathWire, ModelSweepOptions options, IEnumerable<IShape>? given = null)
     {
         var inside = PathCorners.Of(pathWire);
@@ -1909,9 +1909,11 @@ public static partial class Operations
         sections = [.. sections];
         // Each try cuts the corners it holds for; where corners are to be refused, only the sharper ones are, or all if that fails
         Func<(Angle Turn, bool Straight), bool> every = _ => true;
+        // One between two straight legs is cut exactly and at once, but not beside a corner swept through, where the sweep then often fails
+        bool curved = inside.Any(c => c.Turn <= PathCorners.Smoothed && !c.Straight);
         Func<(Angle Turn, bool Straight), bool>[] tries = options.Corners == SweepCorners.Refuse
             ? [c => c.Turn > PathCorners.Overlooked, every]
-            : [c => c.Turn > PathCorners.Slight || c.Straight, every, c => c.Turn > PathCorners.Smoothed];
+            : [c => c.Turn > PathCorners.Smoothed || c.Straight && !curved, every];
         ModelingException? failed = null;
         var tried = new HashSet<int>();
         foreach (var asked in tries)

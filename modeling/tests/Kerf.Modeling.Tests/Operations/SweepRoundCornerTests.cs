@@ -432,17 +432,21 @@ public class SweepRoundCornerTests
         }
     }
 
-    // Sharper, it is cut under Mitered and Round, or else swept through and said; and past 5.7 degrees never swept through
+    // Under Mitered and Round it is swept through and said up to 10.3 degrees, and cut past that; under Refuse up to 5.7
     [Fact]
-    public void A_corner_inside_an_edge_that_cannot_be_cut_is_swept_through_only_where_it_turns_little()
+    public void A_corner_inside_an_edge_is_swept_through_only_where_it_turns_little()
     {
         Edge[] arcs = Arcs(3);
         foreach (SweepCorners corners in new[] { SweepCorners.Mitered, SweepCorners.Round })
         {
             var made = Pipe(1, corners, Joined(arcs));
             Made(made, Math.PI * arcs.Sum(e => e.Length), 2e-4);
-            Assert.True(made.Value.Report.Corners.Length == 1 || made.Diagnostics.Any(d => d.Message.Contains("smoothed over")));
+            Assert.Empty(made.Value.Report.Corners);
+            Assert.Contains(made.Diagnostics, d => d.Message.Contains("smoothed over"));
         }
+        var sharper = Pipe(1, SweepCorners.Mitered, Joined(Arcs(12)));
+        Assert.True(sharper.IsSuccess ? sharper.Value.Report.Corners.Length == 1 : sharper.Error!.Message.Contains("couldn't be cut where they meet"),
+                    sharper.Error?.Message ?? "no corner is reported");
         var kept = Pipe(1, SweepCorners.Refuse, Joined(arcs));
         Made(kept, Math.PI * arcs.Sum(e => e.Length), 2e-4);
         Assert.Contains(kept.Diagnostics, d => d.Message.Contains("smoothed over"));

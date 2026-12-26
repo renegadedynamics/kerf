@@ -7,8 +7,8 @@
 - **Fixed: a corner inside one edge of a sweep's path wasn't seen as a corner** (kernel decision 84606; issue 197). A
   `ProjectedCurve` of several legs, or legs joined into one spline, is now cut at its corners, and
   `ModelSweepOptions.Corners` says what is done there as between two edges. `ProjectedCurve` still gives one edge.
-- **A slight corner inside an edge is still swept through, and now says so**: up to 1.15° beside a curved leg, up to 10.3° where it
-  can't be cut, and up to 5.7° under the default `SweepCorners.Refuse`. The sweep is smoothed over there, by about half
+- **A slight corner inside an edge is still swept through, and now says so**: up to 5.7° under the default `SweepCorners.Refuse`,
+  and up to 10.3° beside a curved leg under the others, unless that fails. The sweep is smoothed over there, by about half
   the square of the turn times the section's reach (1.6e-4 of it at 1°); past the sweep's tolerance the warning
   `geometry.conversion-inexact` gives the place, the turn and the distance, where nothing was said.
 - **Results change:** a path with a sharper corner inside an edge is refused under `SweepCorners.Refuse` as `modeling.sweep-corner`,

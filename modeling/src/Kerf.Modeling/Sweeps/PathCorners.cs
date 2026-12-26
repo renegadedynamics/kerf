@@ -15,14 +15,13 @@ namespace Kerf.Modeling;
 /// <param name="Corners">The corners cut at, in order along the path: the edge given, the point, and the turn.</param>
 internal sealed partial record PathCorners(Wire Path, ImmutableArray<int> Given, ImmutableArray<(int Edge, Point3D Point, Angle Turn)> Corners)
 {
-    /// <summary>A corner no sharper than this (1.15°) may be swept through before it is cut: the sweep then strays from the legs
-    /// carried on to the mitre by about half the turn's square, 2e-4, of the section's reach, and says so past its tolerance.</summary>
-    public static readonly Angle Slight = Angle.FromRadians(0.02);
-
-    /// <summary>Where corners are to be refused, one inside an edge no sharper than this (5.7°) is swept through: up to 5e-3 of the reach.</summary>
+    /// <summary>Where corners are to be refused, one inside an edge no sharper than this (5.7°) is swept through before it is
+    /// refused: the sweep then strays from the legs carried on to the mitre by about half the turn's square, 5e-3, of the
+    /// section's reach, and says so past its tolerance.</summary>
     public static readonly Angle Overlooked = Angle.FromRadians(0.1);
 
-    /// <summary>A corner no sharper than this (10.3°) is swept through where it can't be cut: up to 1.6e-2 of the reach.</summary>
+    /// <summary>Where they are to be mitred or rounded, one no sharper than this (10.3°) beside a curved leg is swept through before
+    /// it is cut, up to 1.6e-2 of the reach: in a chain two curved sides that near to each other are seldom cut, and looking costs 10 times the sweep and more.</summary>
     public static readonly Angle Smoothed = Angle.FromRadians(0.18);
 
     /// <summary>The turns of the corners inside the path's edges, past the sweep's own corner angle, and whether each lies between
