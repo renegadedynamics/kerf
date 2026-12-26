@@ -426,10 +426,117 @@ public class SweepRoundCornerTests
             Made(made, drawn.Area * arcs.Sum(e => e.Length), 3e-5);
             var said = made.Diagnostics.Where(d => d.Code.ToString() == "geometry.conversion-inexact").ToList();
             double off = said.Count > 0 && said[0].TryGetValue("largest", out double largest) ? largest : 0;
-            Assert.InRange(off, degrees == 1 ? 0.1 * turn * turn : 0, turn * turn + 5e-5);
+            Assert.InRange(off, degrees == 1 ? 0.1 * turn * turn : 0, turn * turn + 7e-5);
             if (off > 0)
                 Assert.Contains("swept through, so smoothed over", said[0].Message);
         }
+    }
+
+    // Two straight legs joined into one edge, turning little, in any heading and of unequal lengths: the cut between them, tried
+    // first, fails for some of these, and the sweep through the corner, right all along, was then not tried
+    [Theory]
+    [InlineData("ellipse", 30, 10, SweepCorners.Mitered)]
+    [InlineData("ellipse", 45, 7, SweepCorners.Mitered)]
+    [InlineData("ellipse", 0, 7, SweepCorners.Mitered)]
+    [InlineData("circle", 30, 10, SweepCorners.Round)]
+    [InlineData("circle", 45, 7, SweepCorners.Round)]
+    [InlineData("rectangle", 0, 7, SweepCorners.Round)]
+    public void Two_straight_legs_that_hardly_turn_are_swept_whatever_their_heading(string section, double heading, double second, SweepCorners corners)
+    {
+        Sketch drawn = section switch { "circle" => new Circle(1), "rectangle" => new Rectangle(2, 1), _ => new Ellipse(1, 0.5) };
+        foreach (double turn in new[] { 0.001, 0.01, 0.1, 0.5, 1, 3 })
+        {
+            Vector3D Way(double degrees) => new(Math.Cos(degrees * Math.PI / 180), Math.Sin(degrees * Math.PI / 180), 0);
+            Point3D middle = P(0, 0) + Way(heading) * 10;
+            Edge path = Joined(Straight(P(0, 0), middle), Straight(middle, middle + Way(heading + turn) * second));
+            Made(Sweep(path.PlacementAt(0.0) * drawn, ShapeFactory.FromEdges([path]).Value, new ModelSweepOptions { Corners = corners }), drawn.Area * (10 + second), 3e-5 + 0.2 * Math.Pow(turn * Math.PI / 180, 2));
+        }
+    }
+
+    // What is said of a corner smoothed over is no less than what is smoothed: points of the two legs' sides, up to the
+    // bisecting plane, are measured to the sweep's faces
+    [Theory]
+    [InlineData("off", 5, false)]
+    [InlineData("off", -5, false)]
+    [InlineData("L", 5, false)]
+    [InlineData("circle", 5, false)]
+    [InlineData("circle", 0.12, true)]
+    [InlineData("L", 0.1, true)]
+    public void What_is_said_of_a_corner_smoothed_over_is_no_less_than_it_is(string section, double degrees, bool arcs)
+    {
+        const double radius = 20, length = 10;
+        double turn = degrees * Math.PI / 180;
+        // The first leg ends at the origin going along x; the second turns left from there
+        (Point3D, Vector3D) First(double back) => arcs ? (P(-radius * Math.Sin(back / radius), radius * (1 - Math.Cos(back / radius))), new Vector3D(Math.Cos(back / radius), -Math.Sin(back / radius), 0))
+            : (P(-back, 0), new Vector3D(1, 0, 0));
+        (Point3D, Vector3D) Second(double on) => (P(radius * (Math.Sin(turn + on / radius) - Math.Sin(turn)), radius * (Math.Cos(turn) - Math.Cos(turn + on / radius))),
+            new Vector3D(Math.Cos(turn + on / radius), Math.Sin(turn + on / radius), 0));
+        Edge second = new ThreePointArc(P(0, 0), Second(length / 2).Item1, Second(length).Item1).Edges()[0];
+        Edge first = arcs ? new ThreePointArc(First(length).Item1, First(length / 2).Item1, P(0, 0)).Edges()[0] : Straight(First(length).Item1, P(0, 0));
+        Edge path = Joined(first, second);
+        (double X, double Y)[] corners = section switch
+        {
+            "off" => [(0.2, -0.5), (1, -0.5), (1, 0.5), (0.2, 0.5)],
+            "L" => [(-1, -1), (1, -1), (1, -0.4), (-0.4, -0.4), (-0.4, 1), (-1, 1)],
+            _ => [.. Enumerable.Range(0, 48).Select(i => (Math.Cos(i * Math.PI / 24), Math.Sin(i * Math.PI / 24)))],
+        };
+        Sketch drawn = section == "circle" ? new Circle(1)
+            : FillOutline([.. corners.Select((c, i) => new Line(P(c.X, c.Y), P(corners[(i + 1) % corners.Length].X, corners[(i + 1) % corners.Length].Y)))]).Value;
+        (Point3D start, Vector3D into) = First(length);
+        var made = Sweep(Placement.FromFrame(Frame3D.At(start, new Vector3D(-into.Y, into.X, 0), into)) * drawn, ShapeFactory.FromEdges([path]).Value,
+                         new ModelSweepOptions { Corners = SweepCorners.Refuse });
+        Assert.True(made.IsSuccess, made.Error?.ToString());
+        var said = made.Diagnostics.Where(d => d.Message.Contains("smoothed over")).ToList();
+        Assert.Single(said);
+        Assert.True(said[0].TryGetValue("largest", out double largest));
+
+        var faces = made.Value.Shape.Faces().ToList();
+        Vector3D bisecting = new Vector3D(1, 0, 0) + Second(0).Item2;
+        double strays = 0;
+        for (double from = 1e-3; from < 5; from *= 2)
+        {
+            foreach (int side in new[] { -1, 1 })
+            {
+                (Point3D at, Vector3D along) = side < 0 ? First(from) : Second(from);
+                foreach (var ((x, y), i) in corners.Select((c, i) => (c, i)))
+                {
+                    var next = corners[(i + 1) % corners.Length];
+                    foreach (double k in section == "circle" ? [0.0] : new[] { 0, 0.3, 0.7 })
+                    {
+                        Point3D point = at + new Vector3D(-along.Y, along.X, 0) * (x + k * (next.X - x)) + new Vector3D(0, 0, y + k * (next.Y - y));
+                        if ((point - P(0, 0)).Dot(bisecting) * side > 0)
+                            strays = Math.Max(strays, faces.Min(f => f.DistanceTo(point)));
+                    }
+                }
+            }
+        }
+
+        Assert.True(strays > 1e-5, $"{strays}");
+        Assert.InRange(largest, strays, 3 * strays);
+    }
+
+    // The kernel's own sweep and the modelling layer's fit the corner differently, and say the same of it: a pipe strays by 1 less
+    // the cosine of the turn, seen from either leg
+    [Theory]
+    [InlineData(1)]
+    [InlineData(5)]
+    [InlineData(9)]
+    public void The_kernel_and_the_layer_say_the_same_of_a_corner_smoothed_over(double degrees)
+    {
+        double turn = degrees * Math.PI / 180, strays = 1 - Math.Cos(turn);
+        Vector3D Way(double angle) => new(Math.Cos(angle), Math.Sin(angle), 0);
+        Point3D middle = P(0, 0) + Way(1.5) * 10;
+        Edge path = Joined(Straight(P(0, 0), middle), Straight(middle, middle + Way(1.5 + turn) * 10));
+        Wire along = ShapeFactory.FromEdges([path]).Value;
+        Sketch circle = Placement.FromFrame(Frame3D.At(P(0, 0), new Vector3D(0, 0, 1), Way(1.5))) * new Circle(1);
+        var made = Sweeps.Sweep(circle.Faces()[0].OuterWire().Value, along, new SweepOptions { Transition = TransitionMode.RightCorner });
+        Assert.True(made.IsSuccess, made.Error?.ToString());
+        Assert.InRange(Said(made.Diagnostics), strays, 1.3 * strays);
+        if (degrees < 5.7)
+            Assert.Equal(Said(made.Diagnostics), Said(Sweep(circle, along, new ModelSweepOptions { Corners = SweepCorners.Refuse }).Diagnostics), 0.03 * strays);
+
+        static double Said(IEnumerable<Diagnostic> diagnostics) =>
+            Assert.Single(diagnostics, d => d.Message.Contains("smoothed over")).TryGetValue("largest", out double largest) ? largest : 0;
     }
 
     // Under Mitered and Round it is swept through and said up to 10.3 degrees, and cut past that; under Refuse up to 5.7
@@ -451,6 +558,46 @@ public class SweepRoundCornerTests
         Made(kept, Math.PI * arcs.Sum(e => e.Length), 2e-4);
         Assert.Contains(kept.Diagnostics, d => d.Message.Contains("smoothed over"));
         Assert.Equal(ModelingDiagnostics.SweepCorner, Pipe(1, SweepCorners.Refuse, Joined(Arcs(6))).Error!.Code);
+    }
+
+    // The path's last leg comes back along its first, so the sweep's end lies in its start with their sides together: no face
+    // crosses another at an angle. Where it stops short of the start, or against it, it is right
+    [Theory]
+    [InlineData("circle", 3)]
+    [InlineData("circle", 0.5)]
+    [InlineData("circle", 0.01)]
+    [InlineData("circle", -0.01)]
+    [InlineData("circle", -0.5)]
+    [InlineData("ellipse", 3)]
+    [InlineData("ellipse", 0.01)]
+    [InlineData("ellipse", -0.01)]
+    [InlineData("rectangle", 3)]
+    [InlineData("rectangle", -0.01)]
+    public void A_path_that_runs_back_along_its_own_start_is_refused(string section, double over)
+    {
+        Sketch drawn = section switch { "circle" => new Circle(1), "rectangle" => new Rectangle(2, 1), _ => new Ellipse(1, 0.5) };
+        Point3D[] path = [P(0, 0), P(14, 0), P(14, 14), P(-14, 14), P(-14, 0), P(over, 0)];
+        // An ellipse can seldom be mitred at 90 degrees
+        foreach (SweepCorners corners in section == "ellipse" ? new[] { SweepCorners.Round } : [SweepCorners.Round, SweepCorners.Mitered])
+        {
+            var swept = Sweep(Placement.FromFrame(Frame3D.At(path[0], new Vector3D(0, 1, 0), new Vector3D(1, 0, 0))) * drawn, ShapeFactory.Polygon(path, closed: false).Value,
+                              new ModelSweepOptions { Corners = corners });
+            Assert.Equal(over < 0, swept.IsSuccess);
+            if (over > 0)
+                Assert.Contains("crosses itself", swept.Error!.Message);
+        }
+    }
+
+    // Two arcs of one circle that overlap: no corner, and no face through another
+    [Fact]
+    public void Arcs_that_lap_over_each_other_are_refused()
+    {
+        Point3D On(double degrees) => P(10 * Math.Cos(degrees * Math.PI / 180), 10 * Math.Sin(degrees * Math.PI / 180));
+        Edge Arc(double from, double to) => new ThreePointArc(On(from), On((from + to) / 2), On(to)).Edges()[0];
+        var swept = Pipe(1, SweepCorners.Round, Arc(0, 200), Arc(200, 380));
+        Assert.False(swept.IsSuccess);
+        Assert.Contains("crosses itself", swept.Error!.Message);
+        Assert.True(Pipe(1, SweepCorners.Round, Arc(0, 200), Arc(200, 340)).IsSuccess);
     }
 
     // Ellipses with their seam on the inside of a slight rounded corner, whose legs' seams end some thousandths apart there: right as
@@ -571,6 +718,7 @@ public class SweepRoundCornerTests
         Assert.NotEmpty(made.Shape.Faces());
         var given = Kerf.Construction.Sweeps.Sweep(disc, path, new Kerf.Construction.SweepOptions { CheckResult = false });
         Assert.True(given.IsSuccess, given.Error?.Message);
+        Assert.Contains(given.Diagnostics, d => d.Severity == Severity.Warning && d.Message.Contains("its shape and its volume are wrong at that corner"));
         Assert.Contains(given.Diagnostics, d => d.Severity == Severity.Warning && d.Message.Contains("couldn't be cut where they meet"));
     }
 

@@ -24,6 +24,52 @@ internal sealed partial record PathCorners(Wire Path, ImmutableArray<int> Given,
     /// it is cut, up to 1.6e-2 of the reach: in a chain two curved sides that near to each other are seldom cut, and looking costs 10 times the sweep and more.</summary>
     public static readonly Angle Smoothed = Angle.FromRadians(0.18);
 
+    /// <summary>
+    /// Whether a path's slight corners are cut before it is swept through them, all of them lying between straight legs: where
+    /// cutting is exact and mostly quick, and smoothing them over would show. Else the path is swept through them first.
+    /// <list type="bullet">
+    /// <item>With a sharp corner too, yes: that one is cut anyway, and best between legs that aren't fitted.</item>
+    /// <item>Flat sides, and cylinders for a mitre, are cut at once at any turn: yes, where a corner would be smoothed by more than the tolerance.</item>
+    /// <item>The rounded corner of a cylinder or another curved side: yes, where every corner turns by a degree or more, or one
+    /// by three. A corner under a degree takes 0.1 to 0.8 s, where the sweep takes 0.05, and nearly half fail; so a path with one is swept through,
+    /// unless that smooths another over by 1.4e-3 of the reach or more.</item>
+    /// <item>An ellipse's or a spline's mitre: no. Of ellipses' mitres of up to 10° 5 of 84 came out.</item>
+    /// </list>
+    /// </summary>
+    public static bool CutFirst(IReadOnlyList<Shape> sections, Wire path, IReadOnlyList<Angle> turns, ModelSweepOptions options)
+    {
+        if (turns.Any(t => t > Smoothed))
+            return true;
+        var kinds = sections.SelectMany(s => s.Edges()).Select(e => e.GeometryKind).ToHashSet();
+        bool mitred = options.Corners == SweepCorners.Mitered;
+        if (kinds.IsSubsetOf([GeometryKind.Line]) || mitred && kinds.IsSubsetOf([GeometryKind.Line, GeometryKind.Circle]))
+            return turns.Max() > Unseen(sections, path, options.Tolerance);
+        return !mitred && (turns.Min().Degrees >= 1 || turns.Max().Degrees >= 3);
+    }
+
+    // The sharpest corner that sweeping through smooths over by no more than the tolerance: by about half the turn's square of
+    // the sections' reach, and half as much again for what the kernel adds to what it measures before it says it
+    private static Angle Unseen(IReadOnlyList<Shape> sections, Wire path, double? tolerance)
+    {
+        double reach = 0;
+        foreach (var section in sections.Where(s => !s.IsEmpty))
+        {
+            if (!Kerf.Measurement.MeasureOperations.Bounds(section, false).TryGetValue(out var box) || box.IsEmpty || box.IsInfinite)
+                continue;
+            var (from, to) = (box.Minimum, box.Maximum);
+            foreach (double x in new[] { from.X, to.X })
+                foreach (double y in new[] { from.Y, to.Y })
+                    foreach (double z in new[] { from.Z, to.Z })
+                        reach = Math.Max(reach, path.DistanceTo(new Point3D(x, y, z)));
+        }
+
+        if (!(reach > 0))
+            return Angle.FromRadians(0);
+        var (part, extent) = ToleranceSizes.Of([.. sections, path]);
+        double allowed = tolerance ?? ModelingTolerances.Current.Sweep.Apply(reach, part, extent).Value;
+        return Angle.FromRadians(Math.Min(Math.Sqrt(2 * allowed / (1.5 * reach)), Smoothed.Radians));
+    }
+
     /// <summary>The turns of the corners inside the path's edges, past the sweep's own corner angle, and whether each lies between
     /// two straight legs; empty for all but a few paths, which are swept as given.</summary>
     public static ImmutableArray<(Angle Turn, bool Straight)> Of(Wire path) =>

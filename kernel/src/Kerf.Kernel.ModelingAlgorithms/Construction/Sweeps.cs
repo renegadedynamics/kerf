@@ -683,7 +683,8 @@ public static class Sweeps
             cornersTransformed = transformed is not null;
             // Kerf (decisions 84607, 84609): a corner the sweep couldn't make is an error of the checks below; unchecked, it is said
             Diagnostic? corner = !options.CheckResult && (pipe.CutLost ?? pipe.InsideFilled) is { } uncut
-                ? Diagnostic.Warning(ConstructionDiagnostics.SweepFailed, uncut) : null;
+                ? Diagnostic.Warning(ConstructionDiagnostics.SweepFailed, uncut
+                    + " The sweep wasn't to be checked, so what was made is given, but its shape and its volume are wrong at that corner, even if it is found valid.") : null;
             Diagnostic[] warnings = [.. new[] { misses, transformed, corner }.OfType<Diagnostic>()];
             // Checked below, a fold first: a folded sweep can be valid, and the fold is what went wrong (decision 2866)
             EngineOutcome outcome = new(true, pipe.Shape, MakerOutcome.HistoryOf(new PipeHistory(pipe, sections), inputs),
@@ -706,6 +707,8 @@ public static class Sweeps
                    ?? (cornersTransformed ? null : SurfaceFolds.CapProblem(made, ConstructionDiagnostics.SweepFolds, "sweep", SweepAdvice))
                    // Kerf (decision 84610): a corner, rounded or mitred, through another part of the sweep, its ends among them
                    ?? (built is null ? null : SweepParts.Problem(built, made, options.Tolerance, SweepAdvice))
+                   // Kerf (decision 84610): two legs that lie on each other, whose faces cross nowhere
+                   ?? (built is null || made.Type != ShapeKind.Solid ? null : SweepOverlaid.Problem(built, sections.Length == 1, options.Tolerance, SweepAdvice))
                    // Kerf (decision 84609): last, so that a fault the checks above find is said as before
                    ?? CornerProblem(built?.InsideFilled));
         turned = built is { CirclesTurned: true };

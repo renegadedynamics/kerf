@@ -4,6 +4,8 @@ using Kerf.Engine;
 using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Construction.Surfaces;
 using Kerf.Engine.Geometry.Adaptors;
+using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
@@ -41,6 +43,7 @@ internal static class SweepKinks
         (Point3D Point, double Turn, double Off)? worst = null;
         double reach = -1;
         List<(Face Face, int Path, bool PathAlongU)>? faces = null;
+        Section? section = null;
         for (int k = 1; k <= location.LawCount; k++)
         {
             SurfaceLocationLaw law = location.Law(k);
@@ -64,26 +67,28 @@ internal static class SweepKinks
                 {
                     reach = SweepMeasures.ReachOf(pipe);
                     faces = pipe.SweptFaces();
+                    section = oneSection ? Section.Of(pipe) : null;
                 }
 
-                // A face made exactly (the flat top of a sweep in a plane) isn't laid along the path, and isn't smoothed; its edges
-                // are its neighbours' too. With no other face there is nothing to measure, and the smoothing is reckoned
+                // A plane (the flat top of a sweep in a plane) isn't smoothed, and its edges are its neighbours' too. A face not laid
+                // along the path, or none at all, can't be measured, and there the smoothing is reckoned
+                double reckoned = 0.5 * turn * turn * reach;
                 double? off = null;
                 foreach (var face in faces!.Where(f => f.Path == k))
                 {
-                    if (Tool.Surface(face.Face) is not { } surface)
+                    if (Tool.Surface(face.Face) is not { } surface || surface is PlaneSurface)
                     {
                         continue;
                     }
 
                     BrepTools.UVBounds(face.Face, out double u0, out double u1, out double v0, out double v1);
-                    if (AlongPath(law, surface, (u0, u1, v0, v1), face.PathAlongU, 1e-3 * reach))
-                    {
-                        off = Math.Max(off ?? 0, Off(law, curve, at, step, reach, surface, (u0, u1, v0, v1), face.PathAlongU, oneSection));
-                    }
+                    // Near a corner smoothed over the faces stray along the path too, by up to 3e-3 of the reach at 5 degrees
+                    double found = AlongPath(law, surface, (u0, u1, v0, v1), face.PathAlongU, 0.05 * reach)
+                        ? Off(law, curve, at, step, reach, surface, (u0, u1, v0, v1), face.PathAlongU, section) : reckoned;
+                    off = Math.Max(off ?? 0, section is null ? Math.Max(found, reckoned) : found);
                 }
 
-                off ??= 0.5 * turn * turn * reach;
+                off ??= reckoned;
 
                 if (worst is null || Margin * off.Value > worst.Value.Off)
                 {
@@ -135,7 +140,7 @@ internal static class SweepKinks
     }
 
     private static double Off(SurfaceLocationLaw law, CurveAdaptorBase curve, double at, double step, double reach, Surface surface,
-                              (double U0, double U1, double V0, double V1) bounds, bool pathAlongU, bool oneSection)
+                              (double U0, double U1, double V0, double V1) bounds, bool pathAlongU, Section? only)
     {
         var (u0, u1, v0, v1) = bounds;
         (double lo, double hi) = pathAlongU ? (u0, u1) : (v0, v1);
@@ -152,8 +157,8 @@ internal static class SweepKinks
         double worst = 0;
         foreach (Leg leg in legs)
         {
-            // The section as that leg sweeps it, read from the face where the leg has run clear of the corner; where the
-            // sections change along the path, carried back from two such places in a line
+            // Where the sections change along the path, the section as that leg sweeps it is read from the face where the leg has
+            // run clear of the corner, and carried back from two such places in a line
             double end = leg.Side < 0 ? lo : hi, rate = leg.Speed;
             double clear = Math.Min(2 * Furthest * reach / rate, 0.75 * Math.Abs(end - at));
             if (!(clear > 0))
@@ -164,11 +169,11 @@ internal static class SweepKinks
             double far = at + leg.Side * clear, near = at + leg.Side * 0.75 * clear;
             var section = new Vector3D[Across + 1];
             var change = new Vector3D[Across + 1];
-            for (int j = 0; j <= Across; j++)
+            for (int j = 0; only is null && j <= Across; j++)
             {
                 double s = s0 + (s1 - s0) * j / Across;
                 section[j] = leg.Local(On(s, far)).Local;
-                change[j] = oneSection ? default : (section[j] - leg.Local(On(s, near)).Local) / (far - near);
+                change[j] = (section[j] - leg.Local(On(s, near)).Local) / (far - near);
             }
 
             for (int j = 0; j <= Across; j++)
@@ -193,6 +198,12 @@ internal static class SweepKinks
                     }
 
                     (Vector3D local, double foot) = leg.Local(made);
+                    if (only is not null)
+                    {
+                        worst = Math.Max(worst, only.Distance(local.X, local.Y));
+                        continue;
+                    }
+
                     Vector3D stray = local - (section[j] + change[j] * (foot - far));
                     if (length > 1e-12)
                     {
@@ -205,6 +216,75 @@ internal static class SweepKinks
         }
 
         return worst;
+    }
+
+    // The one section swept, drawn in the path's frame: its edges' curves, and points of them
+    private sealed class Section
+    {
+        private const int Looked = 32;
+        private readonly List<(EdgeCurveAdaptor Curve, double First, double Last, Point3D[] Points)> _edges = [];
+
+        public static Section? Of(MakePipeShell pipe)
+        {
+            var section = new Section();
+            foreach (Shape local in pipe.LocalSections())
+            {
+                for (Explorer edges = new(local, ShapeKind.Edge); edges.More(); edges.Next())
+                {
+                    Edge edge = ShapeCasts.Edge(edges.Current());
+                    if (Tool.Degenerated(edge))
+                    {
+                        continue;
+                    }
+
+                    var curve = new EdgeCurveAdaptor(edge);
+                    double first = curve.FirstParameter(), last = curve.LastParameter();
+                    section._edges.Add((curve, first, last, [.. Enumerable.Range(0, Looked + 1).Select(i => curve.Value(first + (last - first) * i / Looked))]));
+                }
+            }
+
+            return section._edges.Count > 0 ? section : null;
+        }
+
+        /// <summary>How far a point of the plane across the path lies from the section.</summary>
+        public double Distance(double x, double y)
+        {
+            double best = double.PositiveInfinity;
+            foreach (var (curve, first, last, points) in _edges)
+            {
+                int nearest = 0;
+                double square = double.PositiveInfinity;
+                for (int i = 0; i <= Looked; i++)
+                {
+                    double dx = points[i].X - x, dy = points[i].Y - y, d = dx * dx + dy * dy;
+                    if (d < square)
+                    {
+                        (nearest, square) = (i, d);
+                    }
+                }
+
+                // The nearest point of the curve is by it: by steps to the foot of the point, each held to the curve's range
+                double t = first + (last - first) * nearest / Looked;
+                for (int i = 0; i < 8; i++)
+                {
+                    var on = curve.EvalD1(t);
+                    double back = (x - on.Point.X) * on.D1.X + (y - on.Point.Y) * on.D1.Y;
+                    double next = Math.Clamp(t + back / (on.D1.X * on.D1.X + on.D1.Y * on.D1.Y), first, last);
+                    if (!double.IsFinite(next) || Math.Abs(next - t) <= 1e-12 * (last - first))
+                    {
+                        break;
+                    }
+
+                    t = next;
+                }
+
+                Point3D at = curve.Value(t);
+                square = Math.Min(square, (at.X - x) * (at.X - x) + (at.Y - y) * (at.Y - y));
+                best = Math.Min(best, square);
+            }
+
+            return Math.Sqrt(best);
+        }
     }
 
     // The path on one side of the corner, run on in a straight line past it
@@ -229,17 +309,18 @@ internal static class SweepKinks
 
         public Vector3D Tangent { get; }
 
-        /// <summary>The point across the path, in the frame where the path is square to the way to it, and the parameter there. Along
-        /// the path it has nothing: the frame may lean by part of the corner's turn close to it, which changes the way across
-        /// by that angle's square only.</summary>
+        /// <summary>The point across the path, in the frame where the path is square to the way to it, and the parameter there. Close
+        /// to the corner the law's frame may lean by part of the turn, so its first direction is set square to the leg.</summary>
         public (Vector3D Local, double Foot) Local(Point3D point)
         {
             double w = _at + new Vector3D(_end, point).Dot(Tangent) / Speed;
+            Vector3D along = Tangent;
             for (int i = 0; i < 12 && Side * (w - _at) > 0; i++)
             {
                 var on = _curve.EvalD1(w);
                 double move = new Vector3D(on.Point, point).Dot(on.D1) / on.D1.Dot(on.D1);
                 w += move;
+                along = on.D1.Normalized();
                 if (Math.Abs(move) * Speed < 1e-12)
                 {
                     break;
@@ -252,7 +333,14 @@ internal static class SweepKinks
             double own = Side * (w - _at) > _step ? w : _at + Side * _step;
             _law.D0(own, ref m, ref v);
             var from = new Vector3D(new Point3D(v.X, v.Y, v.Z), point);
-            return (new Vector3D(from.Dot(new Vector3D(m.Column(1))), from.Dot(new Vector3D(m.Column(2))), 0), w);
+            if (Side * (w - _at) <= 0)
+            {
+                along = Tangent;
+            }
+
+            var across = new Vector3D(m.Column(1));
+            across = (across - along * across.Dot(along)).Normalized();
+            return (new Vector3D(from.Dot(across), from.Dot(along.Cross(across)), 0), w);
         }
     }
 }

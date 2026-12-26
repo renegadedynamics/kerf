@@ -1901,26 +1901,32 @@ public static partial class Operations
     }
 
     // Along the path as given, or cut at the corners inside its edges (kernel decision 84606): what is said then names the
-    // edges given. First with the slight corners beside a curved leg swept through and the others cut, and where that fails with
-    // all of them cut. The kernel says how far a corner swept through is smoothed
+    // edges given. A corner is sharp or slight (PathCorners.Smoothed, or Overlooked where corners are to be refused). A sharp one is
+    // always cut. The slight ones of a path are all cut or all swept through, as a path without corners is, whichever is tried
+    // first, and the other way where that fails: so a sweep that comes out with them swept through is never refused.
+    //  - Cut first: where all lie between straight legs, cutting is quick and smoothing them over would show (PathCorners.CutFirst)
+    //  - Swept through first: any other, and all where corners are to be refused, when the second try only says which. Where the path
+    //    has a sharp corner too there is no second try: it is the sharp one that failed, and with the slight ones cut as well none
+    //    of 8 came out, for 4 times the time
+    // Some cut and some swept through is not tried: the legs beside a corner swept through are fitted, and cutting those takes 10
+    // times as long and often fails. The kernel says how far a corner swept through is smoothed
     private static Swept<ModelShape> SweepCore(IEnumerable<Shape> sections, Wire pathWire, ModelSweepOptions options, IEnumerable<IShape>? given = null)
     {
         var inside = PathCorners.Of(pathWire);
         if (inside.IsEmpty)
             return SweepAlong(sections, pathWire, options, given);
-        sections = [.. sections];
-        // Each try cuts the corners it holds for; where corners are to be refused, only the sharper ones are, or all if that fails
-        Func<(Angle Turn, bool Straight), bool> every = _ => true;
-        // One between two straight legs is cut exactly and at once, but not beside a corner swept through, where the sweep then often fails
-        bool curved = inside.Any(c => c.Turn <= PathCorners.Smoothed && !c.Straight);
-        Func<(Angle Turn, bool Straight), bool>[] tries = options.Corners == SweepCorners.Refuse
-            ? [c => c.Turn > PathCorners.Overlooked, every]
-            : [c => c.Turn > PathCorners.Smoothed || c.Straight && !curved, every];
+        List<Shape> own = [.. sections];
+        bool refuse = options.Corners == SweepCorners.Refuse;
+        var slight = refuse ? PathCorners.Overlooked : PathCorners.Smoothed;
+        bool cutFirst = !refuse && inside.All(c => c.Straight || c.Turn > slight) && PathCorners.CutFirst(own, pathWire, [.. inside.Select(c => c.Turn)], options);
+        Func<(Angle Turn, bool Straight), bool> through = c => c.Turn > slight, every = _ => true;
+        Func<(Angle Turn, bool Straight), bool>[] tries = cutFirst ? [every, through]
+            : !refuse && inside.Any(through) ? [through] : [through, every];
         ModelingException? failed = null;
         var tried = new HashSet<int>();
         foreach (var asked in tries)
         {
-            // As many corners cut is the same corners cut: each try's are among every sharper try's
+            // As many corners cut is the same corners cut
             int cuts = inside.Count(asked);
             if (!tried.Add(cuts))
                 continue;
@@ -1928,14 +1934,14 @@ public static partial class Operations
             using var attempt = WarningLog.Trying();
             try
             {
-                var swept = SweepAlong(sections, cut?.Path ?? pathWire, options, given);
+                var swept = SweepAlong(own, cut?.Path ?? pathWire, options, given);
                 attempt.Stands();
                 return cut is null ? swept : swept with { Report = cut.Named(swept.Report) };
             }
             catch (ModelingException e)
             {
                 // The path cut at every corner says best what is wrong
-                if (cuts == inside.Length)
+                if (cuts == inside.Length || failed is null && cut is not null)
                     failed = cut!.Named(e);
             }
         }

@@ -19,9 +19,10 @@
   (decision 84607). It is refused at the corner now, saying how little of the cut was found.
 - **Fixed: a mitred ellipse or closed spline could come out wrong with nothing said** (decision 84607): up to 9% too small, and passed as valid,
   where the cut between two straight legs ran along their sides. It is refused now, as `construction.sweep-failed`.
-- **Fixed: a sweep whose rounded corner, or the tip of whose mitred one, runs into another part of it was given as valid** (decision 84610).
+- **Fixed: a sweep whose rounded corner, or the tip of whose mitred one, runs into another part of it, or whose path runs back along itself, was given as valid** (decision 84610).
   It is refused as `construction.sweep-folds`.
 - **A corner inside an edge of the path that is swept through is said** (decision 84606): where the sweep strays from its legs by
   more than its tolerance there, `geometry.conversion-inexact` gives the place, the turn and the distance.
 - **A sliver left on the inside of a slight rounded corner is said** (decision 84609), as `geometry.conversion-inexact`, where it is
   wider than the sweep's tolerance.
+- **With `CheckResult = false` a corner that wasn't cut is said to leave the shape and its volume wrong there**, even where the shape is found valid (decision 84607).
