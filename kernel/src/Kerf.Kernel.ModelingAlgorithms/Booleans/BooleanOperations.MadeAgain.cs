@@ -31,7 +31,8 @@ public static partial class BooleanOperations
         }
         Result<ShapeWithHistory<Shape>> second = Part([begun.Shape], [.. tools.Skip(half)]);
         if (!second.TryGetValue(out ShapeWithHistory<Shape>? ended) || ended is null || !ended.Shape.Children.Any()
-            || BooleanVolumes.CheckAgain(rule, arguments, tools, ended.Shape, options.FuzzyTolerance) is not null)
+            || BooleanVolumes.CheckAgain(rule, arguments, tools, ended.Shape, options.FuzzyTolerance) is not null
+            || Unproved(rule, arguments, tools, ended.Shape))
         {
             return null;
         }

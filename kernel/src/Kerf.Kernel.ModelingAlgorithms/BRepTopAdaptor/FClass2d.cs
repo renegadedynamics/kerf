@@ -635,6 +635,7 @@ internal sealed class FClass2d
                 // Told from the face's range, at once: a million steps for each point asked about took 20 s of issue 247
                 if (periods == ManyPeriods + 1 && !(Turns(isUPer, _umax - _umin, uperiod) * Turns(isVPer, _vmax - _vmin, vperiod) <= MostPeriods))
                 {
+                    global::Kerf.Booleans.RunawayCurves.Report(endless: true);
                     throw new ConstructionErrorException("The curves bounding a face run over more than a million periods of its surface, so no point can be placed in it.");
                 }
             }

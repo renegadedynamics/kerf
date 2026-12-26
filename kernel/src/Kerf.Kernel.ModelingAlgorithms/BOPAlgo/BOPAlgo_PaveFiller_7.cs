@@ -1028,6 +1028,7 @@ internal partial class PaveFiller
             ends[2 * side + 1] = Nearest(surface, end, bOn);
             if (Winds(surface, start, ends[2 * side]) || Winds(surface, end, ends[2 * side + 1]))
             {
+                global::Kerf.Booleans.RunawayCurves.Report();
                 throw new ConstructionErrorException(
                     "The end of a section's curve on a face, moved to its vertex, would wind round the face's surface.");
             }
