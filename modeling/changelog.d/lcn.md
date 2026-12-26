@@ -17,6 +17,9 @@
   86406), as extrusions, `Sweeps.Loft` and STEP files do. Shapes, meshes, fillets and offsets are the same. What changes:
   - `Draft` of one side takes the faces it runs smoothly into along: a slot's round end, drafted outwards by 2°, was drafted
     alone (17893.210) and now takes the rest of the ring (19130.515).
+  - A side that several sections cut into flat bands is one side: `Draft` of any band, or of all, tilts the whole column, with any
+    number of sections (kernel decision 86407). With four square sections the top band could be drafted alone about its own foot
+    (77508.571). To draft one band alone, loft it as a solid of its own, draft that, and `Add` it to the rest.
   - Drawings give those edges as `LineKind.Smooth`, or `Seam` between two pieces of one surface, where they gave `Sharp`. A
     drawing that shows only `Sharp` edges and outlines no longer shows the eight uprights of a rounded prism.
   - Whatever selects or skips marked edges, as fillets and offsets do in choosing where to go on, may choose differently. None did

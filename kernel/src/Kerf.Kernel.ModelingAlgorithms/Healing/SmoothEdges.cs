@@ -10,12 +10,13 @@ using Kerf.Topology;
 namespace Kerf.Healing;
 
 // The marks of HealingOperations.MarkSmoothEdges (decision 86406): an edge is smooth where its two faces' normals agree all along it,
-// its ends included. OCCT's own test (BRepLib::ContinuityOfFaces) only says how smooth. Alone it won't do: it compares the surfaces'
-// derivatives square to the edge in their parameters, which aren't square to it in space where a surface is sheared, so it passes
-// over a tapered loft's corners, tangent to rounding; and it leaves the edge's ends out, where a slight corner may be.
+// its ends included, proved by SmoothProof. A few places are looked at first, to be done with a real corner quickly. OCCT's own test
+// (BRepLib::ContinuityOfFaces) only says how smooth. Alone it won't do: it looks at places, and a crease may lie between them; it
+// compares the surfaces' derivatives square to the edge in their parameters, which aren't square to it in space where a surface is
+// sheared, so it passes over a tapered loft's corners, tangent to rounding; and it leaves out the edge's ends.
 internal static class SmoothEdges
 {
-    private const int Samples = 21;
+    private const int Samples = 5;
 
     /// <summary>Marks the shape's smooth edges, in place: for a working overlay.</summary>
     internal static void Mark(in Shape shape, double within)
@@ -56,7 +57,6 @@ internal static class SmoothEdges
     // Whether the faces' normals, each out of its face's own side, agree all along the edge
     private static bool Meet(Edge edge, Face one, Face other, double within)
     {
-        Tool.Range(edge, out double first, out double last);
         // A seam's other side is the edge reversed
         Edge back = one.IsSame(other) ? ShapeCasts.Edge(edge.Reversed()) : edge;
         double apart = 2 * Math.Max(Precision.Confusion(), Tool.Tolerance(edge));
@@ -82,7 +82,7 @@ internal static class SmoothEdges
                 return false;
             }
         }
-        return true;
+        return SmoothProof.Agree(edge, one, back, other, within, apart);
     }
 
     private static (Point3D Point, Vector3D? Normal) On(Edge edge, Face face, double at)

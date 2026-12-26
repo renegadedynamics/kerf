@@ -121,9 +121,18 @@ public static class FeatureOperations
             Own(s, list.Select(p => p.Face), nameof(faces));
             Plane3D plane = neutralPlane;
             DraftAngle? done = null;
-            return EngineOperation.Run<Shape>(range =>
+            Result<ShapeWithHistory<Shape>> drafted = Made(false);
+            if (drafted.IsSuccess || done?.HasJoints != true)
             {
-                var draft = new DraftAngle(s);
+                return drafted;
+            }
+            // Sides in bands, where OCCT's way with the joints between them doesn't close (decision 86407)
+            Result<ShapeWithHistory<Shape>> again = Made(true);
+            return again.IsSuccess && done!.KeptJoint ? again : drafted;
+
+            Result<ShapeWithHistory<Shape>> Made(bool keepsJoints) => EngineOperation.Run<Shape>(range =>
+            {
+                var draft = new DraftAngle(s) { KeepsJoints = keepsJoints };
                 done = draft;
                 foreach ((Face face, double angle) in list)
                 {

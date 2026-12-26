@@ -100,7 +100,7 @@ internal sealed class Analyse
     //=================================================================================================
 
     private static void EdgeAnalyse(in Edge e, in Face f1, in Face f2, double sinTol,
-                                    NCollection_List<OffsetInterval> li)
+                                    (double Distance, double Tolerance)? move, NCollection_List<OffsetInterval> li)
     {
         Tool.Range(e, f1, out double f, out double l);
         OffsetInterval i = new();
@@ -143,7 +143,7 @@ internal sealed class Analyse
             if (!isMixedConcavity)
             {
                 // Kerf (decision 86404): cones and cylinders on one axis meet at one angle all round, so theirs is read as planes' is
-                if (CoaxialAndApart(e, f1, bAsurf1, f2, bAsurf2, sinTol, out TypeOfConcavity apart))
+                if (CoaxialAndApart(e, f1, bAsurf1, f2, bAsurf2, sinTol, move, out TypeOfConcavity apart))
                 {
                     connectType = apart;
                 }
@@ -169,14 +169,14 @@ internal sealed class Analyse
     //=================================================================================================
 
     // Kerf (decision 86404): the least angle, in radians, at which coaxial faces are taken to meet at an edge, not smoothly (ChFi3d's
-    // SmoothAngle too), for an offset that gives no angle of its own: one of nought, as where faces are moved
+    // SmoothAngle too)
     private const double LeastCoaxialAngle = 1e-6;
 
     // Kerf (decision 86404): whether two faces that are cones or cylinders about one axis meet at an edge, and how. OCCT takes any two
     // faces but planes that are within 0.1 radians of tangent for smooth: no join is made between their offsets, which part by the
     // angle times the distance (0.05 for 1), closed by a tolerance or not at all
     private static bool CoaxialAndApart(in Edge e, in Face f1, FaceSurfaceAdaptor s1, in Face f2, FaceSurfaceAdaptor s2, double sinTol,
-                                        out TypeOfConcavity type)
+                                        (double Distance, double Tolerance)? move, out TypeOfConcavity type)
     {
         type = TypeOfConcavity.Other;
         if (AxisOf(s1) is not { } a1 || AxisOf(s2) is not { } a2 || Tool.Continuity(e, f1, f2) > C0
@@ -185,9 +185,30 @@ internal sealed class Analyse
         {
             return false;
         }
-        // MakeOffset's angle is that at which the offsets part by 8 times its tolerance; the edges close over once it
-        type = global::Kerf.Engine.Fillets.ChFi3d.DefineConnectType(e, f1, f2, Max(sinTol / 8, LeastCoaxialAngle), false);
+        // Faces that don't move don't part, whatever their angle
+        if (move is { Distance: 0 })
+        {
+            return false;
+        }
+        // The angle at which the offsets part by the tolerance. MakeOffset's own is that of 8 times it; the edges close over once it
+        double angle = move is { } m ? Min(m.Tolerance / m.Distance, 1) : sinTol / 8;
+        type = global::Kerf.Engine.Fillets.ChFi3d.DefineConnectType(e, f1, f2, Max(angle, LeastCoaxialAngle), false);
         return type is TypeOfConcavity.Convex or TypeOfConcavity.Concave;
+    }
+
+    // Kerf (decision 86404): how far MakeOffset moves each face, and its tolerance; null where no caller said
+    private (Dictionary<Shape, double> Faces, double Others, double Tolerance)? _moves;
+
+    internal void SetMoves(Dictionary<Shape, double> faces, double others, double tolerance) => _moves = (faces, others, tolerance);
+
+    private (double Distance, double Tolerance)? MoveOf(in Face f1, in Face f2)
+    {
+        if (_moves is not { } moves)
+        {
+            return null;
+        }
+        double d1 = moves.Faces.TryGetValue(f1, out double own1) ? own1 : moves.Others, d2 = moves.Faces.TryGetValue(f2, out double own2) ? own2 : moves.Others;
+        return (Max(Math.Abs(d1), Math.Abs(d2)), moves.Tolerance);
     }
 
     private static Axis3D? AxisOf(FaceSurfaceAdaptor surface) => surface.GetType() switch
@@ -367,7 +388,7 @@ internal sealed class Analyse
                 {
                     Face f1 = ShapeCasts.Face(l.First());
                     Face f2 = ShapeCasts.Face(l.Last());
-                    EdgeAnalyse(e, f1, f2, sinTol, _mapEdgeType.GetValue(e));
+                    EdgeAnalyse(e, f1, f2, sinTol, MoveOf(f1, f2), _mapEdgeType.GetValue(e));
 
                     // For tangent faces add artificial perpendicular face
                     // to close the gap between them (if they have different offset values)
@@ -669,7 +690,7 @@ internal sealed class Analyse
 
                     _mapEdgeType.GetValue(e).Clear();
                     // Analyze edge again
-                    EdgeAnalyse(e, ShapeCasts.Face(fOpposite), fNew, sinTol, _mapEdgeType.GetValue(e));
+                    EdgeAnalyse(e, ShapeCasts.Face(fOpposite), fNew, sinTol, null, _mapEdgeType.GetValue(e));
 
                     // Analyze vertices
                     HashSet<Shape> fNewEdgeMap = new(ShapeHasher.Instance);
@@ -755,7 +776,7 @@ internal sealed class Analyse
                         if (lega.Extent() == 2)
                         {
                             EdgeAnalyse(eg, ShapeCasts.Face(lega.First()), ShapeCasts.Face(lega.Last()), sinTol,
-                                        _mapEdgeType.GetValue(eg));
+                                        MoveOf(ShapeCasts.Face(lega.First()), ShapeCasts.Face(lega.Last())), _mapEdgeType.GetValue(eg));
                         }
                     }
 
@@ -791,7 +812,7 @@ internal sealed class Analyse
                     lfOpposite.Append(fToRemove);
                     _ancestors.Add(eOpposite, lfOpposite);
                     _mapEdgeType[eOpposite] = new NCollection_List<OffsetInterval>();
-                    EdgeAnalyse(eOpposite, fNew, ShapeCasts.Face(fToRemove), sinTol, _mapEdgeType.GetValue(eOpposite));
+                    EdgeAnalyse(eOpposite, fNew, ShapeCasts.Face(fToRemove), sinTol, null, _mapEdgeType.GetValue(eOpposite));
 
                     if (!_replacement.TryGetValue(fToRemove, out Dictionary<Shape, Shape>? pEEMap))
                     {

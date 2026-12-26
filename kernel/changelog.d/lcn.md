@@ -16,6 +16,9 @@
 - **Fixed: a draft of a face that runs smoothly into one not drafted with it could be wrong, and said nothing** (decision 86405),
   where their edge isn't marked smooth: the face beside stood past the drafted one. It is now refused
   (`feature.draft-face-failed`), naming both faces. Draft the faces it runs into along with it.
+- **Fixed: a draft of a side made of bands in one plane, or on one cylinder or cone, marked smooth where they join, was refused**
+  (decision 86407). The bands are drafted as one, and the joints stay in their planes.
 - **New: `HealingOperations.MarkSmoothEdges(shape, tolerance)`** (decision 86406): the shape with its edges marked smooth where
-  their two faces run on into each other within an angle all along it (1e-12 radians by default). Drafts go on over such an edge, and drawings
+  their two faces run on into each other within an angle all along it (1e-12 radians by default): proved, not
+  sampled, for planes, cylinders, cones, spheres and B-splines along a line of their parameters; any other edge is left. Drafts go on over such an edge, and drawings
   give it as `LineKind.Smooth`, or `Seam` between two pieces of one surface.

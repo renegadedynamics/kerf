@@ -173,15 +173,16 @@ public class LoftExactFacesMovedTests
     }
 
     // The solid with no edge marked smooth, as a file may give it
-    private static Part Unmarked(Part part)
+    private static Part Unmarked(Part part) => new(Unmarked((Shape)part));
+
+    private static Shape Unmarked(Shape given)
     {
-        Shape given = part;
         using var overlay = Kerf.Engine.Topology.Tools.WorkingOverlay.Begin(given);
         var builder = new Kerf.Engine.Topology.Brep.BrepBuilder();
         foreach (var edge in given.Edges())
             if (given.Faces().Where(f => f.Edges().Any(e => e.IsSame(edge))).ToList() is [var one, var other])
                 builder.Continuity(edge, one, other, Continuity.C0);
-        return new Part(overlay.Finish(given));
+        return overlay.Finish(given);
     }
 
     // A drafted side that runs smoothly into corners not drafted with it, their edges not marked (decision 86405): the solid cut by the
@@ -211,6 +212,169 @@ public class LoftExactFacesMovedTests
             Near(Made(p.Subtract(past)).Volume, drafted.Value.Volume);
             if (degrees == 2)
                 Assert.Equal(72829.462, drafted.Value.Volume, 3);
+        }
+    }
+
+    // A rounded prism fused from boxes and cylinders, its uprights unmarked: at the neutral plane rounding puts the new edge 2e-6 the
+    // other side of the old one, which refused a right draft (decision 86405)
+    [Fact]
+    public void A_right_draft_isnt_refused_for_rounding_at_the_neutral_plane()
+    {
+        Part Upright(Part p, double x, double y) => (Part)(Placement.Translation(x, y, 30) * p);
+        var prism = Made(Upright(new Box(36, 20, 60), 0, 0).Add([(IShape)Upright(new Box(20, 36, 60), 0, 0), Upright(new Cylinder(8, 60), 10, 10),
+            Upright(new Cylinder(8, 60), -10, 10), Upright(new Cylinder(8, 60), 10, -10), Upright(new Cylinder(8, 60), -10, -10)]));
+        var side = prism.Faces().Single(f => f.GeometryKind == GeometryKind.Plane && f.Center().X < -17);
+        Assert.Equal(72829.4623, Made(Draft(prism, side, Frame3D.XY, Angle.FromDegrees(2))).Volume, 3);
+    }
+
+    // The same check from moves of 0.006 mm to 10: what is built is the solid less what the turned plane takes, and none is refused where
+    // the engine had it right
+    [Theory]
+    [InlineData(1e-4 * 1.01)]
+    [InlineData(1e-3)]
+    [InlineData(1e-2)]
+    [InlineData(0.16)]
+    public void A_draft_is_judged_by_how_far_it_moves_the_face(double angle)
+    {
+        Sketch Rounded(double z) => new Sketch(new RectangleRounded(36, 36, 8)).Moved(Placement.Translation(0, 0, z));
+        var p = Unmarked(Loft([Rounded(0), Rounded(60)], new ModelLoftOptions { Interpolation = LoftInterpolation.Straight }).Value.Part);
+        // The area past a line at depth d into a side, over the height
+        double Past(double d)
+        {
+            if (d >= 8)
+                return 20 * 8 + Math.PI * 32 + 36 * (d - 8);
+            var t = Math.Acos(1 - d / 8);
+            return 20 * d + 64 * (t - Math.Sin(t) * Math.Cos(t));
+        }
+        double gone = 0, steps = 20000;
+        for (var i = 0; i < steps; i++)
+            gone += Past((i + 0.5) / steps * 60 * Math.Tan(angle)) * 60 / steps;
+        foreach (var side in p.Faces().Where(f => f.GeometryKind == GeometryKind.Plane && Math.Abs(f.Center().Z - 30) < 1))
+        {
+            var raw = new Kerf.Engine.Features.Api.DraftAngle(p);
+            raw.Add(side, Direction3D.UnitZ, angle, new Plane3D(Point3D.Origin, Direction3D.UnitZ));
+            raw.Build();
+            var right = raw.IsDone && Math.Abs(p.Volume - new Part(raw.Shape()).Volume - gone) < 1e-3 * gone;
+            Assert.Equal(right, Draft(p, side, Frame3D.XY, Angle.FromRadians(angle)).IsSuccess);
+        }
+    }
+
+    // Sections one above another make each side a stack of bands in one plane, or on one cylinder: any of them, drafted, takes the
+    // column (and a rounded one's ring) along, as the extrusion's one side does (decisions 86406 and 86407)
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(7)]
+    public void A_side_in_bands_is_drafted_as_one(int sections)
+    {
+        foreach (var section in new[] { new Sketch(new Rectangle(36, 36)), new Sketch(new RectangleRounded(36, 36, 8)) })
+        {
+            var p = Loft(Enumerable.Range(0, sections).Select(i => section.Moved(Placement.Translation(0, 0, 60.0 * i / (sections - 1)))),
+                         new ModelLoftOptions { Interpolation = LoftInterpolation.Straight }).Value.Part;
+            var whole = Made(Extrude(section, 60));
+            static List<Face> Column(Part of) => [.. of.Faces().Where(f => f.GeometryKind == GeometryKind.Plane && f.Center().X > 17.9)];
+            Assert.Equal(sections - 1, Column(p).Count);
+            foreach (var (degrees, height) in new[] { (2.0, 0.0), (-2.0, 0.0), (2.0, 13.0), (-3.0, 40.0) })
+            {
+                var about = new Frame3D(new Point3D(0, 0, height), Direction3D.UnitZ, Direction3D.UnitX);
+                var wanted = Made(Draft(whole, Column(whole), about, Angle.FromDegrees(degrees))).Volume;
+                foreach (var faces in Column(p).Select(f => new List<Face> { f }).Append(Column(p)))
+                {
+                    var drafted = Made(Draft(p, faces, about, Angle.FromDegrees(degrees)));
+                    Assert.Equal(p.Faces().Count, drafted.Faces().Count);
+                    Near(wanted, drafted.Volume);
+                }
+            }
+        }
+    }
+
+    // One band of a column alone: made and drafted as a solid of its own, then added (the upgrade note of 86406)
+    [Fact]
+    public void One_band_is_drafted_alone_as_a_solid_of_its_own()
+    {
+        Sketch Square(double z) => new Sketch(new Rectangle(36, 36)).Moved(Placement.Translation(0, 0, z));
+        var straight = new ModelLoftOptions { Interpolation = LoftInterpolation.Straight };
+        var top = Loft([Square(40), Square(60)], straight).Value.Part;
+        var drafted = Made(Draft(top, top.Faces().Single(f => f.Center().X > 17.9), new Frame3D(new Point3D(0, 0, 40), Direction3D.UnitZ, Direction3D.UnitX), Angle.FromDegrees(2)));
+        Near(77760 - 36 * 200 * Math.Tan(Math.PI / 90), Made(Loft([Square(0), Square(20), Square(40)], straight).Value.Part.Add(drafted)).Volume);
+    }
+
+    // A side of 117 spans, with a small bump in the last section: the crease runs over a few spans of the edge below it, between places
+    // looked at, and the edge isn't marked; without the bump it is (decision 86406)
+    [Theory]
+    [InlineData(62, 0.5)]
+    [InlineData(9, 0.05)]
+    [InlineData(100, 1.7)]
+    [InlineData(62, 0)]
+    public void An_edge_creased_in_one_short_span_is_not_marked(int at, double bump)
+    {
+        double[] knots = [.. Enumerable.Range(0, 118).Select(i => i / 117.0)];
+        int[] times = [4, .. Enumerable.Repeat(1, 116), 4];
+        double[] all = [.. knots.SelectMany((k, i) => Enumerable.Repeat(k, times[i]))];
+        Sketch Section(double b, double z)
+        {
+            Point3D[] poles = [.. Enumerable.Range(0, 120).Select(i => new Point3D(-50 + 100 * (all[i + 1] + all[i + 2] + all[i + 3]) / 3, -20 - (i == at ? b : 0), z))];
+            return FillOutline(new IShape[] { new Curve(Edge.FromCurve(new BSplineCurve3D(poles, knots, times, 3)).Value), new Line(new Point3D(50, -20, z), new Point3D(50, 20, z)),
+                new Line(new Point3D(50, 20, z), new Point3D(-50, 20, z)), new Line(new Point3D(-50, 20, z), new Point3D(-50, -20, z)) }).Value;
+        }
+        var p = Loft([Section(0, 0), Section(0, 20), Section(bump, 40)], new ModelLoftOptions { Interpolation = LoftInterpolation.Straight }).Value.Part;
+        var joints = p.Edges().Where(e => Math.Abs(e.Center().Z - 20) < 1e-6 && Math.Abs(e.Center().Y + 20) < 1e-3).ToList();
+        Assert.NotEmpty(joints);
+        foreach (var joint in joints)
+        {
+            var faces = p.Faces().Where(f => f.Edges().Any(x => x.IsSame(joint))).ToList();
+            Assert.Equal(bump == 0, Kerf.Engine.Topology.Brep.Tool.Continuity(joint, faces[0], faces[1]) > Continuity.C0);
+        }
+    }
+
+    private static int Marked(Shape shape) => shape.Edges().Count(e => shape.Faces().Where(f => f.Edges().Any(x => x.IsSame(e))).ToList() is [var one, var other]
+        && Kerf.Engine.Topology.Brep.Tool.Continuity(e, one, other) > Continuity.C0);
+
+    // Two flat patches meeting on the z axis, the second leaning (by 0.46 radians at 5) over a twentieth of the edge. Sewing, which looks
+    // at places, marks it, so its mark is taken off first
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1e-9)]
+    [InlineData(5)]
+    public void A_crease_in_one_short_span_leaves_the_edge_unmarked(double lean)
+    {
+        double[] knots = [0, 26, 27.5, 29, 100];
+        Face Patch(Func<int, Point3D> left, Func<int, Point3D> right) => Face.FromSurface(new BSplineSurface(
+            new Grid<Point3D>(Enumerable.Range(0, 5).Select(left).Concat(Enumerable.Range(0, 5).Select(right)).ToArray(), 2, 5), [0, 1], knots, [2, 2], [2, 1, 1, 1, 2], 1, 1)).Value;
+        Face one = Patch(j => new(-10, 0, knots[j]), j => new(0, 0, knots[j])), other = Patch(j => new(0, 0, knots[j]), j => new(10, j == 2 ? lean : 0, knots[j]));
+        var sewn = Unmarked(Kerf.Healing.HealingOperations.Sew([(Shape)one, other]).Value.Shape);
+        Assert.Equal(0, Marked(sewn));
+        Assert.Equal(lean == 0 ? 1 : 0, Marked(Kerf.Healing.HealingOperations.MarkSmoothEdges(sewn).Value.Shape));
+    }
+
+    // Planes, cylinders and cones are proved from their equations: an extrusion's own marks, taken off, come back, and no others
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    public void An_extrusions_marks_come_back(double taper)
+    {
+        Shape made = Made(Extrude(new Sketch(new RectangleRounded(36, 30, 8)), 60, new ModelExtrudeOptions { Taper = Angle.FromDegrees(taper) }));
+        Assert.Equal(8, Marked(made));
+        Assert.Equal(0, Marked(Unmarked(made)));
+        Assert.Equal(8, Marked(Kerf.Healing.HealingOperations.MarkSmoothEdges(Unmarked(made)).Value.Shape));
+    }
+
+    // A kink of 1.1e-6 to 1.5e-6 radians between two cones, and the top moved alone: the sides don't move, so nothing parts them
+    // (decision 86404)
+    [Theory]
+    [InlineData(1.1e-6)]
+    [InlineData(1.5e-6)]
+    [InlineData(1e-4)]
+    public void A_post_with_a_slight_kink_has_its_top_moved(double kink)
+    {
+        foreach (var sign in new[] { 1, -1 })
+        {
+            double middle = 11 + sign * 10 * kink;
+            var profile = FillOutline(new Polyline(new Point3D[] { new(0, 0, 0), new(12, 0, 0), new(middle, 0, 20), new(10, 0, 40), new(0, 0, 40) }, close: true)).Value;
+            var post = Made(Revolve(profile, Axis3D.ZAxis));
+            double slope = (10 - middle) / 20;
+            Near(Frustum(12, middle, 20) + Frustum(middle, 10 + slope, 21), Made(OffsetFaces(post, [Top(post)], 1)).Volume);
         }
     }
 

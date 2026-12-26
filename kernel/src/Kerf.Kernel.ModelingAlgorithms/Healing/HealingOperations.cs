@@ -388,7 +388,9 @@ public static class HealingOperations
         /// it misses one, as on a tapered loft's corners). Drafts and fillets go
         /// on over such an edge, and drawings give it as <c>LineKind.Smooth</c>, or <c>Seam</c>
         /// between two pieces of one surface. An edge already marked is left as it is, and none
-        /// loses its mark. The shape isn't changed: the result shares every sub-shape that didn't change, and its history maps
+        /// loses its mark. Smooth all along it is proved, not sampled, between planes, cylinders, cones, spheres, and B-spline
+        /// and Bezier faces whose edge runs along a line of their parameters, as a loft's do; an edge beside any other surface,
+        /// or where the proof fails, is left unmarked. The shape isn't changed: the result shares every sub-shape that didn't change, and its history maps
         /// each one that did (and the faces and solids above it) to what stands for it now.
         /// </summary>
         /// <param name="tolerance">The most the two faces' normals may differ anywhere along the edge, its ends

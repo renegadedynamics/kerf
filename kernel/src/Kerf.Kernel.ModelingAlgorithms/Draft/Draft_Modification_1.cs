@@ -271,7 +271,8 @@ internal sealed partial class DraftModification
                     }
                     else
                     {
-                        newC = NewCurve(c, s, oris, direction, angle, neutralPlane);
+                        // Kerf (decision 86407): or a joint between bands, kept in its plane
+                        newC = KeptJointCurve(edg, c, newS) ?? NewCurve(c, s, oris, direction, angle, neutralPlane);
                         if (newC is null)
                         {
                             _badShape = edg;
@@ -1326,7 +1327,7 @@ internal sealed partial class DraftModification
 
                 Vertex tvv = ShapeCasts.Vertex(_vMap.KeyAt(ii));
                 VertexInfo vinf = _vMap.ValueAt(ii);
-                if (!Choose(_fMap, _eMap, tvv, vinf, ac, AS))
+                if (!ChooseJoint(vinf, ac, AS) && !Choose(_fMap, _eMap, tvv, vinf, ac, AS))
                 {
                     // no concerted edge => alignment of two consecutive edges.
                     Point3D pvt = new();

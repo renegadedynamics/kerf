@@ -102,8 +102,9 @@ internal static class DraftSides
         {
             return null;
         }
-        double tolerance = 10 * Math.Max(Precision.Confusion(), Math.Max(Tool.Tolerance(edge), Tool.Tolerance(beside)));
-        (Point3D Point, double Distance)? worst = null;
+        double tolerance = Math.Max(Precision.Confusion(), Math.Max(Tool.Tolerance(edge), Math.Max(Tool.Tolerance(face), Tool.Tolerance(beside))));
+        // The new edges' places, and how far each is off the drafted face's old surface: how far the draft moved the face there
+        var places = new List<(Point3D Point, double Moved)>();
         foreach (Shape image in images)
         {
             if (image.Type != ShapeKind.Edge || Tool.Curve(ShapeCasts.Edge(image), out double from, out double to) is not { } made)
@@ -113,43 +114,57 @@ internal static class DraftSides
             for (int i = 0; i < Samples; i++)
             {
                 Point3D p = made.Value(from + (to - from) * i / (Samples - 1));
-                // The nearest place on the old edge, or on its curve carried on, as a drafted edge can be longer than it was
-                ProjectPointOnCurve near = new(p, curve);
-                if (near.NbPoints() == 0)
-                {
-                    continue;
-                }
-                double t = Math.Clamp(near.LowerDistanceParameter(), Math.Min(first, last), Math.Max(first, last));
-                double t2 = f2 + (t - first) / (last - first) * (l2 - f2);
-                Point2D uv = pcurve.Value(t2);
-                surface.D1(uv.X, uv.Y, out _, out Vector3D du, out Vector3D dv);
-                Vector3D normal = du.Cross(dv), along = curve.DN(t, 1);
-                if (there.Orientation == Orientation.Reversed)
-                {
-                    along = along.Reversed();
-                }
-                Vector3D into = normal.Cross(along);
-                if (!(into.Magnitude > Precision.Confusion() * Precision.Confusion()))
-                {
-                    continue;
-                }
-                into = into.Normalized();
-                double back = -new Vector3D(near.NearestPoint(), p).Dot(into);
-                if (back <= (worst?.Distance ?? tolerance))
-                {
-                    continue;
-                }
-                // Back past the old edge: right only while the face beside goes on parting from the drafted face's old surface as it
-                // did at the edge
-                if (NormalNear(old, near.NearestPoint()) is not { } oldAtEdge || NormalNear(old, p) is not { } oldHere || NormalNear(surface, p) is not { } besideHere)
-                {
-                    continue;
-                }
-                double atEdge = into.Dot(oldAtEdge), here = (into - into.Dot(besideHere) * besideHere).Dot(oldHere);
-                if (Math.Abs(atEdge) < Tangent || atEdge * here < 0)
-                {
-                    worst = (p, back);
-                }
+                ProjectPointOnSurface onOld = new(p, old, Precision.Confusion());
+                places.Add((p, onOld.IsDone && onOld.NbPoints() > 0 ? onOld.LowerDistance() : 0));
+            }
+        }
+        // By the neutral plane the draft hardly moves the face, and the curves of both sides are as near the old edge as rounding: across
+        // a tangency a distance d apart shows as the root of 2 r d along the face beside (2e-6 for 2e-13 at a radius of 8). So only
+        // places moved by more than the shape's tolerance are judged; by more than a quarter of the most, where that is less
+        double least = Math.Min(tolerance, places.Count == 0 ? 0 : places.Max(static q => q.Moved) / 4);
+        (Point3D Point, double Distance)? worst = null;
+        foreach ((Point3D p, double by) in places)
+        {
+            if (by <= least)
+            {
+                continue;
+            }
+            // The nearest place on the old edge, or on its curve carried on, as a drafted edge can be longer than it was
+            ProjectPointOnCurve near = new(p, curve);
+            if (near.NbPoints() == 0)
+            {
+                continue;
+            }
+            double t = Math.Clamp(near.LowerDistanceParameter(), Math.Min(first, last), Math.Max(first, last));
+            double t2 = f2 + (t - first) / (last - first) * (l2 - f2);
+            Point2D uv = pcurve.Value(t2);
+            surface.D1(uv.X, uv.Y, out _, out Vector3D du, out Vector3D dv);
+            Vector3D normal = du.Cross(dv), along = curve.DN(t, 1);
+            if (there.Orientation == Orientation.Reversed)
+            {
+                along = along.Reversed();
+            }
+            Vector3D into = normal.Cross(along);
+            if (!(into.Magnitude > Precision.Confusion() * Precision.Confusion()))
+            {
+                continue;
+            }
+            into = into.Normalized();
+            double back = -new Vector3D(near.NearestPoint(), p).Dot(into);
+            if (back <= (worst?.Distance ?? tolerance))
+            {
+                continue;
+            }
+            // Back past the old edge: right only while the face beside goes on parting from the drafted face's old surface as it
+            // did at the edge
+            if (NormalNear(old, near.NearestPoint()) is not { } oldAtEdge || NormalNear(old, p) is not { } oldHere || NormalNear(surface, p) is not { } besideHere)
+            {
+                continue;
+            }
+            double atEdge = into.Dot(oldAtEdge), here = (into - into.Dot(besideHere) * besideHere).Dot(oldHere);
+            if (Math.Abs(atEdge) < Tangent || atEdge * here < 0)
+            {
+                worst = (p, back);
             }
         }
         return worst;

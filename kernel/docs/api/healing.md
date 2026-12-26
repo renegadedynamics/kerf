@@ -66,7 +66,9 @@ public sealed record SimplifyOptions
   is a wider fuzz: Booleans and checks treat anything within it of the part as touching it.
 - **`MarkSmoothEdges` marks, never unmarks** (decision 86406): an edge whose two faces run on into each other within the angle
   all along it (1e-12 radians by default, an extrusion's own) is marked smooth, as sweeps, ruled lofts and STEP files mark theirs. Drafts and fillets go on over such an
-  edge, and drawings give it as `LineKind.Smooth`, or `Seam` between two pieces of one surface.
+  edge, and drawings give it as `LineKind.Smooth`, or `Seam` between two pieces of one surface. That it is smooth all along is
+  proved, span by span, not sampled, for planes, cylinders, cones, spheres, and B-spline faces whose edge runs along a line of
+  their parameters, as a loft's do. An edge beside any other surface (a torus, say), or not proved, stays unmarked.
 - **Diagnostics:** `kerf.invalid-result`, `healing.sewing-failed`, `healing.simplify-failed`,
   `healing.shell-not-closed`; `ShapeProblem` codes from `BRepCheck_Status` by name (`check.not-closed`,
   `check.self-intersecting-wire`, `check.bad-orientation`…).
