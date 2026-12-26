@@ -2188,6 +2188,7 @@ public sealed record Kerf.Drawing.DrawingOptions : IEquatable<DrawingOptions>
   public MeshOptions? Mesh { get; init; }
   public bool CheckVisibility { get; init; }
   public bool IncludeHidden { get; init; }
+  public bool IncludeSeams { get; init; }
   public double? Tolerance { get; init; }
   public int IsoLineCount { get; init; }
   public static DrawingOptions Default { get; }

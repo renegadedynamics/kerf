@@ -558,6 +558,7 @@ Kerf.Drawing.DrawingOptions.Default			member
 Kerf.Drawing.DrawingOptions.Equals			member	to fill
 Kerf.Drawing.DrawingOptions.GetHashCode			member	to fill
 Kerf.Drawing.DrawingOptions.IncludeHidden			member	
+Kerf.Drawing.DrawingOptions.IncludeSeams			member	
 Kerf.Drawing.DrawingOptions.IsoLineCount			member	
 Kerf.Drawing.DrawingOptions.Mesh			member	
 Kerf.Drawing.DrawingOptions.Method			member	

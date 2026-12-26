@@ -506,7 +506,10 @@ public static class Svg
             }
         }
 
-        // A circle's or an ellipse's arc as SVG arcs: two for a whole one
+        // A circle's or an ellipse's arc as SVG arcs, in pieces of a quarter turn or less where it is more than a third of
+        // one (decision 87613). SVG gives an arc its ends and radii, and a reader works the centre out from them: near a half
+        // turn the ends' rounding moves it by the square root of the rounding times the radius (0.1 for a radius of 10 at
+        // three decimals), and at a third of a turn or less by about as much as the ends
         private void Arcs(StringBuilder d, TrimmedCurve2D arc)
         {
             Curve2D basis = arc.BasisCurve;
@@ -518,7 +521,7 @@ public static class Svg
 
             Point2D start = basis.Evaluate(u0);
             Move(d, start);
-            int pieces = span >= 2 * Math.PI - 1e-9 ? 2 : 1;
+            int pieces = span <= 2 * Math.PI / 3 + 1e-9 ? 1 : (int)Math.Ceiling(span / (Math.PI / 2) - 1e-9);
             for (int i = 1; i <= pieces; i++)
             {
                 double from = u0 + span * (i - 1) / pieces, to = i == pieces ? u1 : u0 + span * i / pieces;
@@ -526,9 +529,8 @@ public static class Svg
                 // Counter-clockwise in the view (Y up) looks the same on the page, where SVG's positive angles (its
                 // sweep 1) look clockwise (Y down)
                 double cross = (p.X - centre.X) * (m.Y - centre.Y) - (p.Y - centre.Y) * (m.X - centre.X);
-                bool large = to - from > Math.PI;
                 d.Append(" A ").Append(format.N(rx * page.Scale)).Append(' ').Append(format.N(ry * page.Scale)).Append(' ')
-                 .Append(format.N(rotation)).Append(large ? " 1 " : " 0 ").Append(cross > 0 ? "0 " : "1 ");
+                 .Append(format.N(rotation)).Append(" 0 ").Append(cross > 0 ? "0 " : "1 ");
                 Coordinates(d, q);
             }
         }
