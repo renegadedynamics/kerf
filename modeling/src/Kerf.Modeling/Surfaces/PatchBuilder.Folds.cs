@@ -33,8 +33,7 @@ internal static partial class PatchBuilder
         private readonly Face _face = face;
         private SurfaceFoldProof? _proof;
 
-        public SurfaceFoldProof Proof => _proof ??= Spread(_face) ? new(SurfaceFoldOutcome.Proved, null, "")
-            : Surfaces.Folds(_face).TryGetValue(out var proof) ? proof : new(SurfaceFoldOutcome.NotProved, null, "the check failed");
+        public SurfaceFoldProof Proof => _proof ??= Spread(_face) ? new(SurfaceFoldOutcome.Proved, null, "") : KernelProof(_face);
 
         // Whether the proof has the say over a grid of normals that sees a fold: it does where it knows, and where it doesn't
         // if neither a fold nor a crossing is found on grids far finer

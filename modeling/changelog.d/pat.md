@@ -3,6 +3,8 @@
 - **Fixed: `Patch` could make a four-sided patch that passes through itself, valid and without a word** (issue 135,
   decision 84302), such as a wall wound a little more than once round. It is now refused, `modeling.patch-folds`, with
   where, unless a plate can be made of the loop instead.
+- **The check is the same far from the origin as near it.** It looks at the patch as moved to its own middle; the patch is
+  made, and stays, where its loop is.
 - **A Coons patch that turns back over itself without touching is said**: past a corner that turns in, the patch runs on
   beyond its loop and comes back over itself. It is made as before, with the warning `modeling.patch-folds` giving where,
   the normal's turn (`angle`) and how far over itself it lies (`distance`).
