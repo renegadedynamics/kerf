@@ -37,10 +37,10 @@ internal static partial class FilletLimits
     /// <param name="Size">The one radius or length, if there's one on every edge and both faces.</param>
     /// <param name="Largest">The largest radius or length, for messages.</param>
     /// <param name="What">"fillet" or "chamfer".</param>
-    /// <param name="OnPart">The blend on another shape with the same edges, some of its faces in others' places.</param>
+    /// <param name="OnPart">The blend on another shape with the same edges, some of its faces in others' places, and that shape's volume.</param>
     /// <param name="Finish">An outcome made here through the operation's own checks.</param>
     internal sealed record Asked(Edge[] Edges, Kind ReachesOf, double? Size, double Largest, string What,
-                                 Func<Shape, Func<Face, Face>, Result<ShapeWithHistory<Shape>>> OnPart,
+                                 Func<Shape, Func<Face, Face>, double, Result<ShapeWithHistory<Shape>>> OnPart,
                                  Func<EngineOutcome, Result<ShapeWithHistory<Shape>>> Finish)
     {
         private IReadOnlyList<(Edge Edge, double Reach)>? _reaches;
@@ -100,7 +100,19 @@ internal static partial class FilletLimits
 
         public bool Has(Shape face) => _faces.Contains(face);
 
+        private readonly Dictionary<(Point3D At, double Tolerance), Containment> _known = [];
+
+        // Asked for the same point more than once, it's looked for once
         public Containment State(in Spot spot)
+        {
+            if (!_known.TryGetValue((spot.At, spot.Tolerance), out Containment known))
+            {
+                _known[(spot.At, spot.Tolerance)] = known = Look(spot);
+            }
+            return known;
+        }
+
+        private Containment Look(in Spot spot)
         {
             if (Has(spot.Face))
             {
@@ -258,7 +270,7 @@ internal static partial class FilletLimits
             {
                 break;
             }
-            Result<ShapeWithHistory<Shape>> made = blend.OnPart(plain, f => bare.TryGetValue(f, out Face face) ? ShapeCasts.Face(face.Oriented(f.Orientation)) : f);
+            Result<ShapeWithHistory<Shape>> made = blend.OnPart(plain, f => bare.TryGetValue(f, out Face face) ? ShapeCasts.Face(face.Oriented(f.Orientation)) : f, volume - features.Sum(static f => f.Volume));
             if (!made.IsSuccess)
             {
                 break;
@@ -288,11 +300,12 @@ internal static partial class FilletLimits
             return done.IsFailure || Kept(features, done.Value.Shape) || (cut && LeftOrTaken(features, done.Value.Shape)) ? (Result<ShapeWithHistory<Shape>>?)null : Result<ShapeWithHistory<Shape>>.Failure(Reaches(shape, features, blend));
         }
 
-        MarkMixed(plain, features);
-
         int way = Ways(neighbours, blend);
+        var onBlend = new Made(blended.Shape);
+        MarkMixed(plain, onBlend, way, features);
+
         if (done.IsSuccess && features.All(f => !f.Mixed && ((way != 0 && f.Stands == way > 0) || Clear(blended.Shape, f, way == 0)))
-            && MadeOf(shape, done.Value.Shape, blended.Shape, plain, features, blend.Largest))
+            && MadeOf(shape, done.Value.Shape, blended.Shape, onBlend, plain, features, blend.Largest))
         {
             return null;
         }
@@ -577,14 +590,17 @@ internal static partial class FilletLimits
 
     // Which of the features aren't a solid that added to the part without them, or cut from it, gives the part back. A hollow's walls are all
     // inside that part, and what stands is all outside it; one with some of each is neither
-    private static void MarkMixed(Shape plain, List<Feature> features)
+    // Where the blend only takes material (way), what is inside it was inside the part, and where it only adds, what is outside was
+    private static void MarkMixed(Shape plain, Made onBlend, int way, List<Feature> features)
     {
         var without = new Made(plain);
         foreach (Feature feature in features)
         {
-            Containment[] states = [.. (feature.Spots ?? []).Select(s => without.State(s)).Where(static s => s != Containment.On)];
+            Containment[] states = [.. (feature.Spots ?? []).Select(Without).Where(static s => s != Containment.On)];
             feature.Mixed = states.Length == 0 || states.Any(s => s != (feature.Volume > 0 ? Containment.Out : Containment.In));
         }
+
+        Containment Without(Spot spot) => way != 0 && onBlend.State(spot) is var after && after == (way < 0 ? Containment.In : Containment.Out) ? after : without.State(spot);
     }
 
     // Whether the feature goes on the blended part as it went on the part: its feet's own faces, the pieces of the supports inside them,
@@ -657,7 +673,7 @@ internal static partial class FilletLimits
         {
             builder.Add(all, face);
         }
-        return Kerf.Engine.Measurement.MassPropertiesBuilder.VolumeAbout(all, Tool.Pnt(faces.MinBy(static f => Integral.Area(f)).AllVertices()[0]), 1e-7);
+        return Kerf.Engine.Measurement.MassPropertiesBuilder.VolumeAbout(all, Tool.Pnt(faces.MinBy(static f => f.BoundsOrThrow(optimal: false).Size.Magnitude).AllVertices()[0]), 1e-7);
     }
 
     // Whether two results are the same as far as the features go: their volume, to well under the least feature's, and every
@@ -679,10 +695,9 @@ internal static partial class FilletLimits
     // stands), and nowhere else. A ball that came to rest on a hollow's rim made a face that does not. The patches a
     // blend fits come out up to 2e-4 of its size apart from one part to the next, so a face may be off by as much as keeps the volume over
     // all such faces within what Agrees allows
-    private static bool MadeOf(Shape shape, Shape made, Shape blended, Shape without, List<Feature> features, double largest)
+    private static bool MadeOf(Shape shape, Shape made, Shape blended, Made plain, Shape without, List<Feature> features, double largest)
     {
         var there = new Made(made);
-        var plain = new Made(blended);
         foreach (Feature feature in features)
         {
             if (feature.Spots is not { Count: > 0 } spots)
@@ -702,6 +717,12 @@ internal static partial class FilletLimits
         // The blend's own faces: any other lies in a surface of the shape's, and ends where these do. Not their vertices, which may be
         // well off where a hollow's mouth only just crosses the blend's border
         var before = new HashSet<Surface?>(shape.AllFaces().Select(static f => Tool.Surface(f, out _)), ReferenceEqualityComparer.Instance);
+        // A point on one of that blend's own faces is found there; the others need the point-in-solid test
+        (FaceSurfaceAdaptor Surface, BoundingBox Box, Lazy<FClass2d> Inside)[] fresh = [.. blended.AllFaces().Where(f => !before.Contains(Tool.Surface(f, out _)))
+            .Select(static f => (new FaceSurfaceAdaptor(f), f.BoundsOrThrow(optimal: false).Enlarged(Tolerance),
+                                 new Lazy<FClass2d>(() => new FClass2d(ShapeCasts.Face(f.Oriented(Orientation.Forward)), 1e-9), LazyThreadSafetyMode.None)))];
+        bool OnFresh(Spot s) => fresh.Any(f => f.Box.Contains(s.At) && Foot(f.Surface, s.At, out Point2D uv, out Point3D foot, out _)
+            && (foot - s.At).Magnitude <= Tolerance && f.Inside.Value.Perform(uv) == Containment.In);
         var off = new List<Spot>();
         double area = 0;
         foreach (Face face in made.AllFaces().Where(f => !before.Contains(Tool.Surface(f, out _))))
@@ -712,7 +733,7 @@ internal static partial class FilletLimits
                 return false;
             }
             int found = off.Count;
-            off.AddRange(spots.Where(s => plain.State(s) != Containment.On));
+            off.AddRange(spots.Where(s => !OnFresh(s) && plain.State(s) != Containment.On));
             area += off.Count > found ? Integral.Area(face) : 0;
         }
         return off.Count == 0 || Math.Min(Slack(features, Apart(blended, without)) / area, FitOff * largest) is var near && off.All(s => plain.Beside(s, near));

@@ -402,6 +402,7 @@ public static class FilletOperations
             Result<ShapeWithHistory<Shape>> Here(Shape solid, EdgeFillet[] given)
             {
                 bool cut = false;
+                using Kerf.Engine.Construction.Surfaces.ConstrainedFilling.Remembering corners = Kerf.Engine.Construction.Surfaces.ConstrainedFilling.Remember();
                 Result<ShapeWithHistory<Shape>> done = OnShape(solid, given, ref cut);
 
                 // The checks measure and combine outside any operation's own run, so the caller's token is put in force for them
@@ -412,10 +413,10 @@ public static class FilletOperations
                         new FilletLimits.RoundKind(solid, given, options),
                         given.All(s => s.EndRadius is null && s.Radius == given[0].Radius) ? given[0].Radius : null,
                         given.Max(static s => Math.Max(s.Radius, s.EndRadius ?? 0.0)), "fillet",
-                        (plain, _) =>
+                        (plain, _, volume) =>
                         {
                             bool plainCut = false;
-                            return OnShape(plain, given, ref plainCut);
+                            return OnShape(plain, given, ref plainCut, volume);
                         },
                         outcome => EngineOperation.Run<Shape>(_ => outcome, Failure, progress, cancellationToken, "The fillet's result",
                                                               made => FilletChecks(solid, given, made))), cut);
@@ -427,16 +428,16 @@ public static class FilletOperations
 
             // cut: whether the result is the round's own region cut from the shape (FilletLimits.RoundCut and PastFaceEnd), proved and right
             // whatever is beside the edge
-            Result<ShapeWithHistory<Shape>> OnShape(Shape solid, EdgeFillet[] given, ref bool cut)
+            Result<ShapeWithHistory<Shape>> OnShape(Shape solid, EdgeFillet[] given, ref bool cut, double? volume = null)
             {
                 bool regionCut = false;
-                Result<ShapeWithHistory<Shape>> onShape = Rounded(solid, given, () => regionCut = true);
+                Result<ShapeWithHistory<Shape>> onShape = Rounded(solid, given, () => regionCut = true, volume);
                 cut = regionCut;
                 return onShape;
             }
 
-            // The fillet by ChFi3d and Kerf's constructions beside it
-            Result<ShapeWithHistory<Shape>> Rounded(Shape solid, EdgeFillet[] given, Action regionCut)
+            // The fillet by ChFi3d and Kerf's constructions beside it. volume: the shape's, where it's known
+            Result<ShapeWithHistory<Shape>> Rounded(Shape solid, EdgeFillet[] given, Action regionCut, double? volume)
             {
 
                 // What the geometry already settles (decision 1898): within tolerance of the limit is the limit, past it nothing fits
@@ -715,7 +716,7 @@ public static class FilletOperations
                 Diagnostic? Check(Shape made) =>
                     Validity.ToleranceProblem(made, ToleranceLimit(solid, specs.Max(s => Math.Max(s.Radius, s.EndRadius ?? 0.0))), "The fillet's result")
                     ?? EdgeCrossings.Problem(solid, made, "The fillet's result", FilletDiagnostics.SelfIntersecting)
-                    ?? FilletLimits.VolumeChangeProblem(solid, made, filletReaches.Value, "The fillet's result", "a fillet of these radii");
+                    ?? FilletLimits.VolumeChangeProblem(solid, made, filletReaches.Value, "The fillet's result", "a fillet of these radii", before: volume);
 
                 // A face it made passes through another of the part, as a round wider than a wall beside its edge cuts into the space
                 // behind it: on a straight edge between planes, the round cut through, with a warning; otherwise the failure stands
@@ -916,6 +917,7 @@ public static class FilletOperations
                 return RollingBallChamfer(shape.AsShape(), given, options, progress, cancellationToken);
             }
             bool cut = false;
+            using Kerf.Engine.Construction.Surfaces.ConstrainedFilling.Remembering corners = Kerf.Engine.Construction.Surfaces.ConstrainedFilling.Remember();
             Result<ShapeWithHistory<Shape>> chamfered = Chamfered(solid, given, faces, () => cut = true);
             using Cancellation.Scope heeded = Cancellation.Enter(Cancellation.Effective(cancellationToken)); // for the checks, as a fillet's
             return !options.CheckResult ? chamfered
@@ -925,15 +927,15 @@ public static class FilletOperations
                     options.Mode == ChamferMode.ByDistances && given.All(s => s.Angle is null && s.Distance == given[0].Distance && (s.SecondDistance ?? s.Distance) == s.Distance)
                         ? given[0].Distance : null,
                     given.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0)), "chamfer",
-                    (plain, face) => Chamfered(plain, [.. given.Select(s => s.ReferenceFace is { } own ? s with { ReferenceFace = face(own) } : s)],
-                                               [.. faces.Select(face)], static () => { }),
+                    (plain, face, volume) => Chamfered(plain, [.. given.Select(s => s.ReferenceFace is { } own ? s with { ReferenceFace = face(own) } : s)],
+                                               [.. faces.Select(face)], static () => { }, volume),
                     outcome => EngineOperation.Run<Shape>(_ => outcome, ChamferFailureDefault, progress, cancellationToken, "The chamfer's result",
                         made => Validity.ToleranceProblem(made, ToleranceLimit(solid, given.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0))), "The chamfer's result")
                                 ?? EdgeCrossings.Problem(solid, made, "The chamfer's result", FilletDiagnostics.SelfIntersecting))), cut);
 
-            // The chamfer by ChFi3d and Kerf's constructions beside it. regionCut: called where its own region is cut from the shape, as a
+            // The chamfer by ChFi3d and Kerf's constructions beside it. volume: the shape's, where it's known. regionCut: called where its own region is cut from the shape, as a
             // fillet's
-            Result<ShapeWithHistory<Shape>> Chamfered(Shape solid, EdgeChamfer[] given, Face[] faces, Action regionCut)
+            Result<ShapeWithHistory<Shape>> Chamfered(Shape solid, EdgeChamfer[] given, Face[] faces, Action regionCut, double? volume = null)
             {
                 EdgeChamfer[] specs = given;
                 MakeChamfer? built = null;
@@ -1230,7 +1232,7 @@ public static class FilletOperations
                     Validity.ToleranceProblem(made, ToleranceLimit(solid, specs.Max(s => Math.Max(s.Distance, s.SecondDistance ?? 0.0))), "The chamfer's result")
                     ?? FilletLimits.RolledChordsProblem(made, angled, "The chamfer's result")
                     ?? EdgeCrossings.Problem(solid, made, "The chamfer's result", FilletDiagnostics.SelfIntersecting)
-                    ?? FilletLimits.VolumeChangeProblem(solid, made, chamferReaches.Value, "The chamfer's result", "a chamfer of these lengths", flatFacesOnly: true);
+                    ?? FilletLimits.VolumeChangeProblem(solid, made, chamferReaches.Value, "The chamfer's result", "a chamfer of these lengths", flatFacesOnly: true, before: volume);
 
                 // ChFi3d said it was done but what it made is broken, or failed a check, on a straight edge between a plane and a cylinder
                 // along it (with the wall as the edge's first face, the knife edge's chamfer was "Bad orientation of subshape" where with

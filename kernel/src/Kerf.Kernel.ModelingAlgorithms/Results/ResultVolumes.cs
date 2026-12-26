@@ -36,6 +36,10 @@ internal static class ResultVolumes
     internal static Diagnostic? ChangeProblem(Shape shape, Shape made, double mostLost, double mostGained, string what, string reach) =>
         Problem(shape, made, mostLost, mostGained, true, what, reach);
 
+    /// <summary>The same where the volumes are known: measured as the faces the two shapes don't share, not over both.</summary>
+    internal static Diagnostic? ChangeProblem(double before, double after, double mostLost, double mostGained, string what, string reach) =>
+        Problem(before, after, mostLost, mostGained, true, what, reach);
+
     private static Diagnostic? Problem(Shape shape, Shape made, double mostLost, double mostGained, bool eachWay, string what, string reach)
     {
         double most = Math.Max(mostLost, mostGained);
@@ -53,6 +57,12 @@ internal static class ResultVolumes
         {
             return null;
         }
+        return Problem(before, after, mostLost, mostGained, eachWay, what, reach);
+    }
+
+    private static Diagnostic? Problem(double before, double after, double mostLost, double mostGained, bool eachWay, string what, string reach)
+    {
+        double most = Math.Max(mostLost, mostGained);
         double changed = Math.Abs(after - before);
         bool lost = after < before;
         if (!double.IsFinite(changed) || changed <= (lost ? mostLost : mostGained) + Margin * Math.Max(Math.Abs(before), Math.Abs(after)))
