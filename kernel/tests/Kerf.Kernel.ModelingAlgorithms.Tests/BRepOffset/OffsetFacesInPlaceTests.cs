@@ -3,6 +3,7 @@
 using Kerf.Booleans;
 using Kerf.Construction;
 using Kerf.Engine.Topology.Adaptors;
+using Kerf.Fillets;
 using Kerf.Geometry;
 using Kerf.Healing;
 using Kerf.Measurement;
@@ -353,18 +354,78 @@ public class OffsetFacesInPlaceTests(ITestOutputHelper output)
         }
     }
 
-    // A wall that a round pocket only touches from within, the point left in the wall as a corner of no edge
+    // A wall with a corner in it that no edge ends at, as a Boolean leaves where something only touches: it threw. The bore that runs
+    // along this wall can't be moved off it and is refused, saying why; one in a wall otherwise plain goes with it
     [Fact]
     public void A_wall_with_a_corner_of_no_edge_is_moved_or_refused()
     {
+        static int Lone(Face f) => f.AsShape().Children.Count(static c => c.Type == ShapeKind.Vertex);
         Shape part = Cut(Fuse(Cut(Box(0, 0, 0, 22, 18, 14), Upright(21, 2, 3, 20, 4)), Ball(8, 5, 13, 5)), Upright(17, 0, 6, 20, 2));
         Face wall = On(part, p => Is(p.Y, 0));
-        output.WriteLine($"{wall.AsShape().Children.Count(static c => c.Type == ShapeKind.Vertex)} corners of no edge");
-        foreach (double by in new[] { 2.0, 0.5, -0.5 })
+        Assert.Equal(1, Lone(wall));
+        Result<ShapeWithHistory<Shape>> refused = part.OffsetFaces([wall], 2);
+        Assert.False(refused.IsSuccess);
+        Assert.Equal(OffsetDiagnostics.Failed, refused.Error!.Code);
+        Assert.Contains("with the faces and edges it has", refused.Error.Message, StringComparison.Ordinal);
+
+        Shape plate = Box(0, 0, 0, 40, 30, 10);
+        Face top = On(plate, p => Is(p.Z, 10));
+        var builder = new Kerf.Engine.Topology.Brep.BrepBuilder();
+        Vertex point = default;
+        builder.MakeVertex(ref point, new Point3D(12, 7, 10), Tolerances.Linear);
+        Shape marked = top.AsShape().EmptyCopied().Oriented(Orientation.Forward);
+        foreach (Shape wire in top.AsShape().Oriented(Orientation.Forward).Children)
         {
-            Result<ShapeWithHistory<Shape>> made = part.OffsetFaces([wall], by);
-            output.WriteLine(made.IsSuccess ? $"{by}: {Volume(made.Value.Shape):R}" : $"{by}: {made.Error!.Message}");
+            builder.Add(marked, wire);
         }
+        builder.Add(marked, point.AsShape().Oriented(Orientation.Internal));
+        Shape shell = plate.AllShells().Single().AsShape().EmptyCopied().Oriented(Orientation.Forward), solid = plate.AllSolids().Single().AsShape().EmptyCopied().Oriented(Orientation.Forward);
+        foreach (Face face in plate.AllFaces())
+        {
+            builder.Add(shell, face.IsSame(top) ? marked.Oriented(top.Orientation) : face);
+        }
+        shell.Closed(true);
+        builder.Add(solid, shell);
+        ShapeWithHistory<Shape> made = Moved(solid, [solid.AllFaces().Single(static f => Lone(f) == 1)], 1.5, 1200 * 11.5);
+        Vertex now = made.Shape.AllFaces().Single(static f => Lone(f) == 1).AsShape().Children.Where(static c => c.Type == ShapeKind.Vertex).Select(static c => (Vertex)c).Single();
+        Assert.Equal(0, now.Point.DistanceTo(new Point3D(12, 7, 11.5)), 1e-9);
+        Assert.True(Assert.Single(made.History.Modified(point)).IsSame(now));
+    }
+
+    // A hollow ball whose pole just touches the top: the top has the pole's corner, and no edge of its own at it
+    [Theory]
+    [InlineData(-2)]
+    [InlineData(-0.5)]
+    [InlineData(1)]
+    public void A_ball_that_touches_a_face_from_within_is_moved_or_refused(double by)
+    {
+        Shape part = Cut(Box(0, 0, 0, 37, 28, 8), Ball(11, 20, 5, 3));
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces([Round(part, SurfaceKind.Sphere)], by);
+        output.WriteLine(made.IsSuccess ? $"{Volume(made.Value.Shape):R}, {made.Diagnostics.Length} said" : made.Error!.Message);
+        if (made.IsSuccess)
+        {
+            Assert.Equal(Volume(Cut(Box(0, 0, 0, 37, 28, 8), Ball(11, 20, 5, 3 - by))), Volume(made.Value.Shape), 1e-4);
+        }
+        else
+        {
+            Assert.StartsWith("offset.", made.Error!.Code.Value, StringComparison.Ordinal);
+        }
+    }
+
+    // Half a ball on a box, copied as it is scaled, which trims its curves: the top moved down shows more of the ball
+    [Theory]
+    [InlineData(1, 0.04)]
+    [InlineData(25.4, 0.04)]
+    [InlineData(25.4, 0.5)]
+    [InlineData(0.1, 0.3)]
+    public void The_top_under_half_a_ball_moves_on_a_scaled_copy(double scale, double by)
+    {
+        Shape part = Fuse(Box(0, 0, 0, 28, 24, 14), Ball(13, 6, 14, 2)).Transformed(Transform3D.Scale(new Point3D(1, 2, 3), scale), true).Value.Shape;
+        Face top = part.AllFaces().Where(static f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Plane).MaxBy(static f => f.AllVertices().Min(static v => v.Point.Z));
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces([top], -by * scale);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        double truth = 28 * 24 * (14 - by) + 2.0 / 3 * Math.PI * 8 + Math.PI * (4 * by - by * by * by / 3);
+        Assert.Equal(truth, Volume(made.Value.Shape) / (scale * scale * scale), 1e-7);
     }
 
     // A slanting bore through a disk: that its wall is clear of the disk's was found by their distance, in 4 to 20 seconds
@@ -375,6 +436,27 @@ public class OffsetFacesInPlaceTests(ITestOutputHelper output)
         Shape part = Part(3);
         Face bore = part.AllFaces().Single(f => new FaceSurfaceAdaptor(f) is var a && a.GetType() == SurfaceKind.Cylinder && Is(a.Cylinder().Radius, 3));
         Moved(part, [bore], 0.108, Volume(Part(2.892)));
+    }
+
+    // Issue 240: a box with three or four of its top edges rounded, whose underside couldn't be moved
+    [Theory]
+    [InlineData(3, 1)]
+    [InlineData(4, 1)]
+    [InlineData(3, 3)]
+    [InlineData(4, 3)]
+    public void The_underside_of_a_box_rounded_on_top_moves(int edges, double radius)
+    {
+        Shape box = Box(0, 0, 0, 30, 20, 12);
+        Edge[] top = [.. box.AllEdges().Where(e => e.AllVertices().All(static v => Is(v.Point.Z, 12)) && (edges == 4 || !e.AllVertices().All(static v => Is(v.Point.Y, 0))))];
+        Assert.Equal(edges, top.Length);
+        Shape part = box.Fillet(top.Select(e => new EdgeFillet(e, radius)), FilletOptions.Default).Value.Shape;
+        Face under = On(part, p => Is(p.Z, 0));
+        (double along, int corners) = edges == 4 ? (100, 4) : (70, 2);
+        foreach (double by in new[] { 1, 0.1, -0.1, -1 })
+        {
+            // What the rounds take off: a square's corner less a quarter circle along each edge, less what two of them share at a corner
+            Moved(part, [under], by, 600 * (12 + by) - radius * radius * (1 - Math.PI / 4) * along + corners * Math.Pow(radius, 3) * (5.0 / 3 - Math.PI / 2));
+        }
     }
 
     // The corner that a step cut off a block and moving it level brings back is the step's own, moved

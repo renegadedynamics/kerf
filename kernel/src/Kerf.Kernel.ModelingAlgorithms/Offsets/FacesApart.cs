@@ -50,20 +50,17 @@ internal static class FacesApart
             {
                 return false;
             }
-            if (wide > high)
-            {
-                double u = (c.U0 + c.U1) / 2;
-                open.Push((c.U0, u, c.V0, c.V1));
-                open.Push((u, c.U1, c.V0, c.V1));
-            }
-            else
-            {
-                double v = (c.V0 + c.V1) / 2;
-                open.Push((c.U0, c.U1, c.V0, v));
-                open.Push((c.U0, c.U1, v, c.V1));
-            }
+            // The half nearer the other face first, so that where the two do meet a cell there is soon as small as the gap
+            double u = (c.U0 + c.U1) / 2, v = (c.V0 + c.V1) / 2;
+            ((double, double, double, double) One, (double, double, double, double) Two) half = wide > high
+                ? ((c.U0, u, c.V0, c.V1), (u, c.U1, c.V0, c.V1)) : ((c.U0, c.U1, c.V0, v), (c.U0, c.U1, v, c.V1));
+            bool one = From(half.One) < From(half.Two);
+            open.Push(one ? half.Two : half.One);
+            open.Push(one ? half.One : half.Two);
         }
         return true;
+
+        double From((double U0, double U1, double V0, double V1) c) => still.Away(cut.Cell(c.U0, c.U1, c.V0, c.V1).Middle);
     }
 
     // A flat or round face: its surface in its own frame, its range of parameters, and points along its edges

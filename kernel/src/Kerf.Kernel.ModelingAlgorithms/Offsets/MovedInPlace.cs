@@ -942,6 +942,11 @@ internal sealed class MovedInPlace : History.IAlgorithm
                     }
                     Curve2D one = side.Sheets.Length == 1 ? Tool.CurveOnSurface(side.Edge, sheet.Face, out double a, out double b)! : CurveOn(side.Edge, sheet, out a, out b)!;
                     Curve2D? two = side.Sheets.Length == 1 ? Tool.CurveOnSurface(ShapeCasts.Edge(side.Edge.Oriented(Orientation.Reversed)), sheet.Face, out _, out _) : null;
+                    // (a part that was copied has its lines trimmed)
+                    if (Whole(one) is LineCurve2D whole && Whole(two) is null or LineCurve2D)
+                    {
+                        (one, two) = (whole, Whole(two));
+                    }
                     if (one is LineCurve2D && two is null or LineCurve2D && Math.Abs(a - side.First) + Math.Abs(b - side.Last) < 1e-12 * (1 + Math.Abs(a) + Math.Abs(b))
                         || t0 >= side.First && t1 <= side.Last && a <= side.First && b >= side.Last)
                     {
@@ -1510,7 +1515,7 @@ internal sealed class MovedInPlace : History.IAlgorithm
             if (wire.Type == ShapeKind.Vertex && _images.TryGetValue(wire, out Shape lone))
             {
                 lone = lone.Oriented(wire.Orientation);
-                Point2D uv = _corners[wire].Lone!.Value;
+                Point2D uv = _corners[wire].Lone ?? OnOne(_corners[wire].At, sheet);
                 Builder.UpdateVertex(ShapeCasts.Vertex(lone), uv.X, uv.Y, face, Tolerances.Linear);
                 Builder.Add(face, lone);
                 continue;
