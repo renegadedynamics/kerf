@@ -33,11 +33,48 @@ internal sealed partial class DraftModification
 {
     //=================================================================================================
 
-    private bool InternalAdd(in Face F, in Direction3D direction, double angle, in Plane3D neutralPlane, bool flag = true)
+    // Kerf (decision 86408): OCCT calls itself for each face an edge leads to, so a ring or a column of many smooth sides overflows
+    // the stack. The faces on the way are kept in a stack of the walk's own instead, and taken in OCCT's order.
+    private bool InternalAdd(in Face f, in Direction3D direction, double angle, in Plane3D neutralPlane, bool flag = true)
+    {
+        var walk = new Stack<AddedFace>();
+        if (BeginFace(f, direction, angle, neutralPlane, flag) is { } first)
+        {
+            walk.Push(first);
+        }
+        while (walk.TryPeek(out AddedFace? face))
+        {
+            Cancellation.ThrowIfRequested();
+            if (!NextFace(face, direction, angle, neutralPlane, flag, out Face next))
+            {
+                walk.Pop();
+            }
+            else if (BeginFace(next, direction, angle, neutralPlane, flag) is { } added)
+            {
+                walk.Push(added);
+            }
+        }
+        return _badShape.IsDefault;
+    }
+
+    // A face on the walk: how far round its edges the walk has come, and what the edges need to know of it
+    private sealed class AddedFace(in Face face, Orientation side, Surface old, Surface? drafted, bool postponed)
+    {
+        public readonly Face Face = face;
+        public readonly Orientation Side = side;
+        public readonly Surface Old = old;
+        public readonly Surface? Drafted = drafted;
+        public readonly bool Postponed = postponed;
+        public readonly Explorer Edges = new(face, ShapeKind.Edge);
+        public readonly HashSet<Shape> Added = new(ShapeHasher.Instance);
+    }
+
+    // The face's new surface; null if the face was added before, or can't be
+    private AddedFace? BeginFace(in Face F, in Direction3D direction, double angle, in Plane3D neutralPlane, bool flag)
     {
         if (_fMap.ContainsKey(F))
         {
-            return (_badShape.IsDefault);
+            return null;
         }
 
         Orientation oris = Orientation(_shape, F);
@@ -85,14 +122,14 @@ internal sealed partial class DraftModification
                         {
                             _badShape = F;
                             _errStat = DraftErrorStatus.FaceRecomputation;
-                            return false;
+                            return null;
                         }
                     }
                     else
                     {
                         _badShape = F;
                         _errStat = DraftErrorStatus.FaceRecomputation;
-                        return false;
+                        return null;
                     }
 
                     CoordinateSystem axis = neutralPlane.CoordinateSystem;
@@ -117,7 +154,7 @@ internal sealed partial class DraftModification
             {
                 _badShape = F;
                 _errStat = DraftErrorStatus.FaceRecomputation;
-                return false;
+                return null;
             }
             // To avoid some problems with infinite restrictions
             Type typs = newS.GetType();
@@ -183,8 +220,20 @@ internal sealed partial class DraftModification
             }
         }
 
-        Explorer exp = new(F, ShapeKind.Edge);
-        HashSet<Shape> mapOfE = new(ShapeHasher.Instance);
+        return new AddedFace(F, oris, s, newS, postponed);
+    }
+
+    // The next face the walk goes to from this one: across its next smooth edge not met before. False at the end, or on an error
+    private bool NextFace(AddedFace face, in Direction3D direction, double angle, in Plane3D neutralPlane, bool flag, out Face next)
+    {
+        Face F = face.Face;
+        Surface s = face.Old;
+        Surface? newS = face.Drafted;
+        Orientation oris = face.Side;
+        bool postponed = face.Postponed;
+        Explorer exp = face.Edges;
+        HashSet<Shape> mapOfE = face.Added;
+        next = default;
         while (exp.More() && _badShape.IsDefault)
         {
             Edge edg = ShapeCasts.Edge(exp.Current());
@@ -291,8 +340,7 @@ internal sealed partial class DraftModification
                     mapOfE.Add(edg);
                     if (addface)
                     {
-                        bool fl = flag;
-                        Surface alocalSurface = Tool.Surface(otherF, out lo)!;
+                        Surface alocalSurface = Tool.Surface(otherF, out _)!;
                         if (alocalSurface.GetType() == typeof(TrimmedSurface))
                         {
                             alocalSurface = ((TrimmedSurface)alocalSurface).BasisSurface;
@@ -312,13 +360,17 @@ internal sealed partial class DraftModification
                                 }
                             }
                         }
-                        InternalAdd(otherF, direction, angle, neutralPlane, fl);
+                        next = otherF;
                     }
                 }
             }
             exp.Next();
+            if (!next.IsDefault)
+            {
+                return true;
+            }
         }
-        return (_badShape.IsDefault);
+        return false;
     }
 
     //=================================================================================================
@@ -339,6 +391,7 @@ internal sealed partial class DraftModification
 
         for (int i = 0; i < _fMap.Count; i++)
         {
+            Cancellation.ThrowIfRequested();
             Face fc = ShapeCasts.Face(_fMap.KeyAt(i));
 
             // Exploration of the edges of the face
@@ -373,8 +426,27 @@ internal sealed partial class DraftModification
             }
         }
 
-        Explorer anc = new();
-        bool found;
+        // Kerf: the edges at each vertex, in the shape's order; OCCT goes through all of the shape's edges for every vertex.
+        var edgesAt = new Dictionary<Shape, List<Edge>>(ShapeHasher.Instance);
+        for (Explorer anc = new(_shape, ShapeKind.Edge); anc.More(); anc.Next())
+        {
+            e = ShapeCasts.Edge(anc.Current());
+            Shape one = default;
+            for (vtiter.Init(e, ShapeKind.Vertex); vtiter.More(); vtiter.Next())
+            {
+                Shape at = vtiter.Current();
+                if (!one.IsDefault && one.IsSame(at))
+                {
+                    continue; // a closed edge has its vertex twice, and is met once
+                }
+                one = at;
+                if (!edgesAt.TryGetValue(at, out List<Edge>? here))
+                {
+                    edgesAt.Add(at, here = []);
+                }
+                here.Add(e);
+            }
+        }
 
         // Set edges containing modified vertices.
 
@@ -382,34 +454,16 @@ internal sealed partial class DraftModification
         {
             Vertex vt = ShapeCasts.Vertex(_vMap.KeyAt(i));
 
-            // Exploration of the ancestors of the vertex
-            anc.Init(_shape, ShapeKind.Edge);
-
-            while (anc.More())
+            Cancellation.ThrowIfRequested();
+            foreach (Edge there in edgesAt.TryGetValue(vt, out List<Edge>? all) ? all : [])
             {
-                e = ShapeCasts.Edge(anc.Current());
-                vtiter.Init(e, ShapeKind.Vertex);
-                found = false;
-                while (vtiter.More())
+                if (!_eMap.ContainsKey(there))
                 {
-                    if (vt.IsSame(ShapeCasts.Vertex(vtiter.Current())))
-                    {
-                        found = true;
-                        break;
-                    }
-                    vtiter.Next();
+                    DraftEdgeInfo eInf = new(false);
+                    _eMap.Add(there, eInf);
                 }
-                if (found)
-                {
-                    if (!_eMap.ContainsKey(e))
-                    {
-                        DraftEdgeInfo eInf = new(false);
-                        _eMap.Add(e, eInf);
-                    }
-                    _vMap.GetValue(vt).Add(e);
-                    _vMap.GetValue(vt).ChangeParameter(e) = Tool.Parameter(vt, e);
-                }
-                anc.Next();
+                _vMap.GetValue(vt).Add(there);
+                _vMap.GetValue(vt).ChangeParameter(there) = Tool.Parameter(vt, there);
             }
         }
 
@@ -618,6 +672,7 @@ internal sealed partial class DraftModification
 
             for (int i = 0; i < _fMap.Count; i++)
             {
+                Cancellation.ThrowIfRequested();
                 Face fk = ShapeCasts.Face(_fMap.KeyAt(i));
                 DraftFaceInfo finf = _fMap.ValueAt(i);
                 if (finf.NewGeometry() && finf.Geometry() is null)
@@ -720,6 +775,7 @@ internal sealed partial class DraftModification
             // Calculate new edges.
             for (int ii = 0; ii < _eMap.Count; ii++)
             {
+                Cancellation.ThrowIfRequested();
                 DraftEdgeInfo Einf = _eMap.ValueAt(ii);
 
                 Edge theEdge = ShapeCasts.Edge(_eMap.KeyAt(ii));
@@ -1322,6 +1378,7 @@ internal sealed partial class DraftModification
 
             for (int ii = 0; ii < _vMap.Count; ii++)
             {
+                Cancellation.ThrowIfRequested();
                 CurveAdaptor ac = hac;
                 SurfaceAdaptor AS = has;
 
@@ -1489,6 +1546,7 @@ internal sealed partial class DraftModification
 
         for (int i = 0; i < _eMap.Count; i++)
         {
+            Cancellation.ThrowIfRequested();
             Edge edg = ShapeCasts.Edge(_eMap.KeyAt(i));
 
             Exploration.Vertices(edg, out Vertex Vf, out Vertex Vl);

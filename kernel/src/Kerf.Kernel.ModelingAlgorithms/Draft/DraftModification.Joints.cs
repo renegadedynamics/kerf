@@ -21,9 +21,6 @@ internal sealed partial class DraftModification
     /// <summary>Whether joints keep to their planes; set before <see cref="Add"/>.</summary>
     internal bool KeepsJoints { get; set; }
 
-    /// <summary>Whether a drafted edge was a joint kept in its plane.</summary>
-    internal bool KeptJoint { get; private set; }
-
     /// <summary>Whether the shape has joints to keep.</summary>
     internal bool HasJoints => Joints().Count > 0;
 
@@ -63,7 +60,6 @@ internal sealed partial class DraftModification
         {
             return null;
         }
-        KeptJoint = true;
         return made;
     }
 

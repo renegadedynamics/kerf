@@ -373,6 +373,105 @@ public class LoftExactFacesMovedTests
         }
     }
 
+    // Run with little stack: a walk that called itself for each face would end the process at some hundreds of them
+    private static void OnASmallStack(Action body)
+    {
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo? failed = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                body();
+            }
+            catch (Exception e)
+            {
+                failed = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e);
+            }
+        }, 256 * 1024);
+        thread.Start();
+        thread.Join();
+        failed?.Throw();
+    }
+
+    // Flats and the arcs tangent to them, as many of each, round a circle of 30
+    private static Sketch ManySided(int sides)
+    {
+        int corners = sides / 2;
+        double half = Math.PI / corners, side = 60 * Math.Sin(half), cut = 0.3 * side;
+        Point3D Corner(int i) => new(30 * Math.Cos(2 * half * i), 30 * Math.Sin(2 * half * i), 0);
+        var curves = new List<Curve>();
+        for (int i = 0; i < corners; i++)
+        {
+            var (a, b, c) = (Corner(i), Corner(i + 1), Corner(i + 2));
+            var (from, to, next) = (a + (b - a) * 0.3, b + (a - b) * 0.3, b + (c - b) * 0.3);
+            curves.Add(new Line(from, to));
+            // The arc's middle: its radius is cut / tan(half), and its center that much over cos(half) in from the corner
+            double radius = cut / Math.Tan(half), at = 30 - cut / Math.Sin(half) + radius;
+            curves.Add(new ThreePointArc(to, new Point3D(at * Math.Cos(2 * half * (i + 1)), at * Math.Sin(2 * half * (i + 1)), 0), next));
+        }
+        return FillOutline(curves).Value;
+    }
+
+    // Half a minute in the making, so made once
+    private static readonly Lazy<Part> FiveThousandSided = new(() => Made(Extrude(ManySided(5000), 60)));
+
+    // An outline of area a and perimeter l, smooth and convex, drafted in all round by an angle of this tangent over a height h: at each
+    // height it is the outline moved in by d, whose area is a - l d + pi d²
+    private static double TiltedIn(double a, double l, double h, double tangent) =>
+        a * h - l * tangent * h * h / 2 + Math.PI * tangent * tangent * h * h * h / 3;
+
+    // A draft goes on from face to face over smooth edges, however many (decision 86408)
+    [Theory]
+    [InlineData(60, false)]
+    [InlineData(500, false)]
+    [InlineData(60, true)]
+    [InlineData(500, true)]
+    public void A_side_in_very_many_bands_is_drafted(int bands, bool rounded) => OnASmallStack(() =>
+    {
+        var section = rounded ? new Sketch(new RectangleRounded(36, 36, 8)) : new Sketch(new Rectangle(36, 36));
+        var p = Loft(Enumerable.Range(0, bands + 1).Select(i => section.Moved(Placement.Translation(0, 0, 60.0 * i / bands))),
+                     new ModelLoftOptions { Interpolation = LoftInterpolation.Straight }).Value.Part;
+        double tangent = Math.Tan(Math.PI / 180);
+        var drafted = Made(Draft(p, p.Faces().First(f => f.GeometryKind == GeometryKind.Plane && f.Center().X > 17.9), Frame3D.XY, Angle.FromDegrees(1)));
+        Assert.Equal(p.Faces().Count, drafted.Faces().Count);
+        Near(rounded ? TiltedIn(36 * 36 - (4 - Math.PI) * 64, 4 * 20 + 16 * Math.PI, 60, tangent) : 36 * 36 * 60 - 36 * tangent * 1800, drafted.Volume);
+    });
+
+    [Theory]
+    [InlineData(700)]
+    [InlineData(5000)]
+    public void An_extrusion_of_very_many_smooth_sides_is_drafted(int sides) => OnASmallStack(() =>
+    {
+        var p = sides == 5000 ? FiveThousandSided.Value : Made(Extrude(ManySided(sides), 60));
+        Assert.Equal(sides + 2, p.Faces().Count);
+        double half = 2 * Math.PI / sides, side = 60 * Math.Sin(half), radius = 0.3 * side / Math.Tan(half);
+        double perimeter = sides / 2 * 0.4 * side + 2 * Math.PI * radius;
+        // The corners' kites, less the sectors in them
+        double area = sides / 2 * (900 * Math.Sin(2 * half) / 2 - 0.3 * side * radius) + Math.PI * radius * radius;
+        Near(area * 60, p.Volume);
+        var drafted = Made(Draft(p, p.Faces().First(f => f.GeometryKind == GeometryKind.Plane && Math.Abs(f.Center().Z - 30) < 1), Frame3D.XY, Angle.FromDegrees(1)));
+        Assert.Equal(p.Faces().Count, drafted.Faces().Count);
+        Near(TiltedIn(area, perimeter, 60, Math.Tan(Math.PI / 180)), drafted.Volume);
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_draft_of_very_many_faces_stops_at_a_time_limit(bool bands) => OnASmallStack(() =>
+    {
+        var p = bands
+            ? Loft(Enumerable.Range(0, 501).Select(i => new Sketch(new RectangleRounded(36, 36, 8)).Moved(Placement.Translation(0, 0, 60.0 * i / 500))),
+                   new ModelLoftOptions { Interpolation = LoftInterpolation.Straight }).Value.Part
+            : FiveThousandSided.Value;
+        var side = p.Faces().First(f => f.GeometryKind == GeometryKind.Plane && Math.Abs(f.Center().Z - 30) < 1);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        using (Cancellation.Within(TimeSpan.FromMilliseconds(50)))
+        {
+            Assert.Throws<TimeLimitExceededException>(() => Draft(p, side, Frame3D.XY, Angle.FromDegrees(1)));
+        }
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"{clock.Elapsed}");
+    });
+
     // One band of a column alone: made and drafted as a solid of its own, then added (the upgrade note of 86406)
     [Fact]
     public void One_band_is_drafted_alone_as_a_solid_of_its_own()

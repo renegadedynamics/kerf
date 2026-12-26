@@ -19,6 +19,8 @@
   (`feature.draft-face-failed`), naming both faces. Draft the faces it runs into along with it.
 - **Fixed: a draft of a side made of bands in one plane, or on one cylinder or cone, marked smooth where they join, was refused**
   (decision 86407). The bands are drafted as one, and the joints stay in their planes.
+- **Fixed: a draft of a shape with some hundreds of smooth sides ended the process with a stack overflow** (decision 86408), such as
+  an extrusion of 700 sides. Any number of sides is drafted now, and `Cancellation` stops a long draft.
 - **New: `HealingOperations.MarkSmoothEdges(shape, tolerance)`** (decision 86406): the shape with its edges marked smooth where
   their two faces run on into each other within an angle all along it (1e-12 radians by default): proved, not
   sampled, for planes, cylinders, cones, spheres and B-splines along a line of their parameters; any other edge is left. Drafts go on over such an edge, and drawings

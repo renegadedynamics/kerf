@@ -151,14 +151,9 @@ public static class FeatureOperations
             MakerOutcome.Valid(pullDirection, nameof(pullDirection));
             (Face Face, double Angle)[] list = [.. faces];
             Own(s, list.Select(p => p.Face), nameof(faces));
-            (Result<ShapeWithHistory<Shape>> made, DraftAngle? done) = Drafted(s, list, pullDirection, neutralPlane, keepsJoints: false);
-            if (made.IsSuccess || done?.HasJoints != true)
-            {
-                return made;
-            }
-            // Sides in bands, where OCCT's way with the joints between them doesn't close (decision 86407)
-            (Result<ShapeWithHistory<Shape>> again, done) = Drafted(s, list, pullDirection, neutralPlane, keepsJoints: true);
-            return again.IsSuccess && done!.KeptJoint ? again : made;
+            // The joints of sides in bands stay in their planes; where that doesn't build, OCCT's way with them (decision 86407)
+            (Result<ShapeWithHistory<Shape>> made, DraftAngle? done) = Drafted(s, list, pullDirection, neutralPlane, keepsJoints: true);
+            return made.IsSuccess || done?.HasJoints != true ? made : Drafted(s, list, pullDirection, neutralPlane, keepsJoints: false).Made;
         }
 
         /// <summary>The shape with <paramref name="profile"/>, a face on <paramref name="sketchFace"/> (a face of the

@@ -57,6 +57,7 @@ internal static class DraftSides
         }
         foreach ((Face face, _) in drafted)
         {
+            Cancellation.ThrowIfRequested();
             foreach (Edge edge in face.AllEdges())
             {
                 if (Tool.Degenerated(edge) || !facesOf.TryGetValue(edge, out List<Face>? both) || both.Count != 2)
