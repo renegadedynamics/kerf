@@ -7,3 +7,5 @@
   an oval that touch their round foot's outline are written closed at all 14 each (issues 245 and 251).
 - **Fixed: a round post touching the side of its round foot was open there at most deflections,** 3 or 6 sides, with `mesh.open` (issue 251;
   decision 84451). Posts of 5 and 9 on a foot of 10, and of 6 on one of 25, are written closed at all 14 settings tried each.
+- **Fixed: an oval or a round post that touches its foot's outline was still open at some settings,** with `mesh.open` (issues 245 and 251;
+  decision 84452). Of 917 meshes of the parts of issues 237, 245 and 251 and others like them 2 are now open, and say so (214 before this lane).

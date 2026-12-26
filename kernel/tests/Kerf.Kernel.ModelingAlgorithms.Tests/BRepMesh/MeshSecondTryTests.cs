@@ -96,24 +96,25 @@ public class MeshSecondTryTests
     }
 
     // The limits are of counts, so the machine's speed and the threads don't come into it: with one step fewer allowed than the
-    // attempt takes it is ended, whichever thread takes the last, and the first mesh stands, every face of it
+    // attempt takes it is ended, whichever thread takes the last, and the first mesh stands, every face of it. (Allowed them all
+    // this one comes to nothing too: one that mends its face takes less than the first mesh, which it may always take)
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void An_attempt_is_ended_by_the_first_step_too_many_and_the_first_mesh_stands(bool parallel)
     {
-        Shape post = Post(9.99975, 9.9);
-        MeshWork took = Meshed(post, !parallel, 0.5, 0.2).SecondWork!;
+        Shape post = Post(10, 9.899999);
+        MeshWork took = Meshed(post, !parallel, 0.3, 0.05).SecondWork!;
+        Assert.False(took.IsOver);
         foreach ((long all, long vain) in new[] { (took.Done - 1, took.Vain), (took.Done, took.Vain - 1), (took.Done, took.Vain) })
         {
-            MeshContext context = Meshed(post, parallel, 0.5, 0.2, (all, vain));
-            var (first, _, taken) = Models(context);
-            Assert.Equal((all, vain) == (took.Done, took.Vain), taken);
-            Assert.NotEqual(taken, context.SecondWork!.IsOver);
-            if (taken)
+            MeshContext context = Meshed(post, parallel, 0.3, 0.05, (all, vain));
+            ModelModel first = context.FirstModel!;
+            Assert.Same(first, context.GetModel());
+            Assert.NotEqual((all, vain) == (took.Done, took.Vain), context.SecondWork!.IsOver);
+            if (!context.SecondWork.IsOver)
             {
                 Assert.Equal((took.Done, took.Vain), (context.SecondWork.Done, context.SecondWork.Vain));
-                continue;
             }
 
             for (int i = 0; i < first.FacesNb(); i++)
@@ -181,6 +182,18 @@ public class MeshSecondTryTests
 
         static int[] Points(FaceModel face) =>
             [.. Enumerable.Range(0, face.WiresNb()).SelectMany(w => Enumerable.Range(0, face.GetWire(w).EdgesNb()).Select(e => face.GetWire(w).GetEdge(e).GetCurve().ParametersNb()))];
+    }
+
+    [Fact]
+    public void A_shape_whose_faces_all_come_out_whole_is_meshed_once()
+    {
+        foreach (Shape shape in new[] { Standing(10, 5), Standing(25, 6), new ApiMakeCylinder(5, 10).Shape() })
+        {
+            MeshContext context = Meshed(shape, false, 0.3, 0.05);
+            Assert.NotNull(context.FirstModel);
+            Assert.Null(context.SecondModel);
+            Assert.Null(context.SecondWork);
+        }
     }
 
     [Fact]

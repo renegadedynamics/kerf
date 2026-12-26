@@ -798,6 +798,7 @@ public class MeshStraysTests
     }
 
     [Theory]
+    [InlineData(1e-3)]
     [InlineData(4.9e-5)]
     [InlineData(1e-4)]
     public void A_flat_face_with_a_ring_of_internal_edges_just_inside_its_outline_is_meshed_whole(double gap)

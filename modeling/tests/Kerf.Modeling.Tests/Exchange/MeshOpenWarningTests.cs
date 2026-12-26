@@ -70,6 +70,46 @@ public class MeshOpenWarningTests
         AssertWrittenClosed(part, 0.3, 0.2, 0.1, 0.05, 0.03, 0.02, 0.01);
     }
 
+    // Where two edges leave their vertex along each other, its two points on them are a rounding apart, and the chords cross there
+    // however often they are halved: that isn't a crossing (decision 84452)
+    [Theory]
+    [InlineData(5, 3, 180)]
+    [InlineData(5, 2, 37)]
+    [InlineData(10, 6, 180)]
+    [InlineData(13, 6, 180)]
+    [InlineData(10, 9, 90)]
+    public void A_round_post_touching_elsewhere_than_at_a_first_point_is_written_closed(double foot, double post, double degrees)
+    {
+        var up = new Alignment(Align.Center, Align.Center, Align.Minimum);
+        double at = degrees * Math.PI / 180;
+        AssertWrittenClosed(new Cylinder(foot, 5, align: up)
+            + Placement.Translation((foot - post) * Math.Cos(at), (foot - post) * Math.Sin(at), 5) * new Cylinder(post, 10, align: up), 0.1, 0.01);
+    }
+
+    // Three whose first mesh is open, each for its own reason: chords that cross, a node on a chord, and both beside two places
+    [Theory]
+    [InlineData("cap", 0.1)]
+    [InlineData("post", 0.1)]
+    [InlineData("oval", 0.2)]
+    public void A_mesh_made_again_is_the_same_serially_and_in_parallel(string which, double deflection)
+    {
+        var up = new Alignment(Align.Center, Align.Center, Align.Minimum);
+        Part part = which switch
+        {
+            "cap" => Post(0.0081),
+            "post" => new Cylinder(10, 5, align: up) + Placement.Translation(5, 0, 5) * new Cylinder(5, 10, align: up),
+            _ => new Cylinder(17, 5, align: up) + (Part)(Placement.Translation(0, 0, 5) * Extrude(new Ellipse(17, 16.5), 20).Value),
+        };
+        ShapeMesh Meshed(bool parallel) => part.Shape.Mesh(new MeshOptions { LinearDeflection = deflection, AngularDeflection = Angle.FromRadians(0.1), Parallel = parallel }).Value;
+        ShapeMesh serial = Meshed(false);
+        for (int i = 0; i < 5; i++)
+        {
+            ShapeMesh parallel = Meshed(true);
+            Assert.Equal(serial.ToPointArray(), parallel.ToPointArray());
+            Assert.Equal(serial.ToPointTriangleArray(), parallel.ToPointTriangleArray());
+        }
+    }
+
     // Closed at every deflection, of the right volume and with nothing said; the message has each that isn't
     private static void AssertWrittenClosed(Part part, double angle, params double[] deflections)
     {
@@ -95,9 +135,11 @@ public class MeshOpenWarningTests
         mesh.Triangles.SelectMany(t => new[] { (t[0], t[1]), (t[1], t[2]), (t[2], t[0]) }).CountBy(e => (Math.Min(e.Item1, e.Item2), Math.Max(e.Item1, e.Item2))).Count(e => e.Value % 2 == 1);
 
     // Issues 245 and 251: a post standing on a foot its outline touches from inside, at one point or at two. The meshes were
-    // open where they touch, and nothing said so; with 84406 alone it was said (decision 84451)
+    // open where they touch, and nothing said so; with 84406 alone it was said (decisions 84451 and 84452)
     [Theory]
     [InlineData("oval", 10, 9)]
+    [InlineData("oval", 10, 9.5)]
+    [InlineData("oval", 17, 16.5)]
     [InlineData("slot", 10, 5)]
     [InlineData("cylinder", 10, 5)]
     [InlineData("cylinder", 10, 9)]

@@ -5,3 +5,4 @@
 - **Fixed: the ring between a post and a cap a hair smaller was left out at many deflections** (issue 237; kernel decision 84451). The
   issue's part is now written closed at every setting tried, as are a slot and an oval that touch their round foot's outline (issues 245 and 251).
 - **Fixed: a round post touching the side of its round foot was open there at most deflections** (issue 251; kernel decision 84451).
+- **Fixed: an oval or a round post that touches its foot's outline was still open at some settings** (issues 245 and 251; kernel decision 84452).

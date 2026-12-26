@@ -333,7 +333,7 @@ internal class FaceChecker : Transient
                                             false,
                                             ref intPnt);
 
-            if (intStatus == Cross)
+            if (intStatus == Cross && !(_strict && IsAtEnd(intPnt, _segment) && IsAtEnd(intPnt, segment)))
             {
                 if (_strict)
                 {
@@ -400,6 +400,11 @@ internal class FaceChecker : Transient
 
             return false;
         }
+
+        // Kerf: whether the point is at an end of the segment, within the confusion distance. Two that cross at an end of each meet
+        // there, at one vertex with two points a rounding apart, and no halving parts them (decision 84452)
+        private static bool IsAtEnd(in Point2D point, in Segment segment) =>
+            Math.Min(point.DistanceSquaredTo(segment.Point1), point.DistanceSquaredTo(segment.Point2)) <= global::Kerf.Engine.Foundation.Precision.SquareConfusion();
 
         // Kerf: whether the point is on the segment between its ends, within the confusion distance. The triangulator then can't
         // tell which side of the link the node is on, and mostly leaves the face open, as where links cross
