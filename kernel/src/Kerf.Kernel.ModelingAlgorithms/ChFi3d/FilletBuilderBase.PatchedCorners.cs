@@ -39,6 +39,9 @@ internal partial class FilletBuilderBase
 
     private readonly List<PatchedCorner> _patchesOff = [];
 
+    /// <summary>Whether a corner that OCCT fills with a plate fails instead, which costs next to nothing (decision 87302).</summary>
+    internal bool StopAtPlates { get; set; }
+
     /// <summary>The corners the last <see cref="Compute"/> filled with a patch that is off the ball.</summary>
     internal IReadOnlyList<PatchedCorner> PatchesOffTheBall => _patchesOff;
 
@@ -308,6 +311,50 @@ internal partial class FilletBuilderBase
             radii.Add(law.Value(end + reach * k / 8));
         }
         return true;
+    }
+
+    /// <summary>
+    /// The corners where contours end, before anything is built: how many sharp edges meet at each, and the contours' ends there, each with
+    /// the edge it ends by and whether that is convex, concave or neither (a contour that starts and ends at a corner is there twice).
+    /// None at all where no two contours end at a corner of more than three.
+    /// </summary>
+    internal List<(Vertex Corner, int SharpEdges, List<(int Contour, Edge Edge, TypeOfConcavity Kind)> Ends)> ContourCorners()
+    {
+        List<(Vertex Corner, int SharpEdges, List<(int Contour, Edge Edge, TypeOfConcavity Kind)> Ends)> corners = [];
+        int contour = 0;
+        for (NCollection_List<Stripe>.Iterator it = new(_listStripe); it.More(); it.Next())
+        {
+            contour++;
+            if (it.Value().Spine() is not { IsPeriodic: false } spine)
+            {
+                continue;
+            }
+            foreach ((Vertex vertex, Edge edge) in new[] { (spine.FirstVertex(), spine.Edges(1)), (spine.LastVertex(), spine.Edges(spine.EdgeCount)) })
+            {
+                int at = corners.FindIndex(c => c.Corner.IsSame(vertex));
+                if (at < 0)
+                {
+                    at = corners.Count;
+                    corners.Add((vertex, _veMap.Contains(vertex) ? ChFi3d_NumberOfSharpEdges(vertex, _veMap, _efMap) : 0, []));
+                }
+                corners[at].Ends.Add((contour, edge, TypeOfConcavity.Other));
+            }
+        }
+        if (!corners.Exists(static c => c.SharpEdges > 3 && c.Ends.Count == 2))
+        {
+            return [];
+        }
+        foreach (var (_, _, ends) in corners)
+        {
+            for (int i = 0; i < ends.Count; i++)
+            {
+                if (Distinct<Face>(_efMap[ends[i].Edge], static s => ShapeCasts.Face(s)) is [var one, var two])
+                {
+                    ends[i] = ends[i] with { Kind = ChFi3d.DefineConnectType(ends[i].Edge, one, two, 1e-4, true) };
+                }
+            }
+        }
+        return corners;
     }
 
     // Whether the sharp edges at a corner are all convex, or all concave

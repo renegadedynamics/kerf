@@ -506,6 +506,11 @@ public static class FilletOperations
                             fillet = Contours(specs);
                         }
                     }
+                    // Two rounds that meet where four edges or more do: their mitre, which ChFi3d fills with a plate instead (decision 87302)
+                    if (options.CheckResult && FilletLimits.ManyEdgeMitres(solid, specs, options, Contours, fillet, Check) is { } mitres)
+                    {
+                        return mitres;
+                    }
                     EngineOutcome outcome = MakerOutcome.Of(fillet, range, [solid]);
                     if (outcome.IsDone)
                     {
