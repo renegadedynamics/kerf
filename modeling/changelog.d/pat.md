@@ -31,9 +31,30 @@
   raised in the middle of a square, where that is under a hundredth of the loop's size. It may not be enough: on random
   loops raised at a point it worked for 20 of 20 with four sides and 1 of 5 with five.
 - **Nothing changes yet for patches of arcs.** The exact Coons patch of sides that are arcs is written and tested behind an
-  internal switch that is off (decision 84301). It ends the jump in area as a wide arc passes 150° or 300° (issue 137),
-  but moves the inside of ordinary patches with arcs, so turning it on is the owner's to decide. Loops all of splines,
-  or of splines and lines, whose opposite sides have unlike knots are blended by control points with it on too, and still
-  aren't the Coons formula (up to 1.3 mm off, 13 of 102 random loops of mixed sides). **For the upgrade note, once it is
-  on:** a loop whose exact patch folds or passes through itself still builds, by the older blend, with the warning
-  `modeling.patch-folds`. Such a loop's shape can jump from that of a loop a little different: 0.4 to 2.1 mm on seven random loops about 40 across.
+  internal switch that is off (decision 84301), as is holding an edge along part of a face's edge beside a whole one
+  (84303). Both change the shape of patches made today, so turning them on is the owner's to decide. The two notes below
+  are for the day each is turned on.
+- **Once `ExactCoons` is on. Upgrading: patches with arcs among their four sides change shape.**
+  - They become the exact Coons patch of their sides. The boundary stays exact and the inside moves: by about 1 % of the
+    loop's size at the median, 11 % at worst, on random loops. No loop made before was lost, of 1843.
+  - The jump as a wide arc passes 150° or 300° (issue 137) goes, but for loops with two straight sides opposite each
+    other joined to arcs of unlike angles, which still jump by up to 0.13 mm.
+  - A loop whose exact patch folds or passes through itself is made by the older blend, with the warning
+    `modeling.patch-folds`. Its shape jumps from that of a loop a little different, by 0.18 to 4.8 mm on random loops 30 to
+    40 across, up to 12.7 % of the size.
+  - Some loops refused as folded, whose normal only turns sharply (corrugated roofs), are now made.
+  - Such patches take about 1.5 times as long to make as with the switch off, 4.2 at worst; most still take less than in the
+    release before. `Hollow` of a solid with one takes 2.1 to 2.7 times as long where all four sides are arcs, 1.0 to 1.6
+    with fewer.
+  - `Hollow` can refuse a solid it took before: 1 of 309 tried, and none of the 147 ordinary ones.
+  - Splines whose opposite sides have unlike knots are blended by control points as before, up to 1.9 mm off the Coons
+    formula.
+- **Once `PartsBeside` is on. Upgrading: some patches asked `TangentTo` or `CurvatureTo` a face change shape,** those with
+  one edge along part of an edge of the face and another along the whole of one of its edges.
+  - The partial edge is held to the face too, where it was passed over without a word: creases of up to 30° go to 0.01° or
+    less. The patch moves by 0.03 to 0.13 mm at the median, by kind, and 0.46 mm at worst, up to 2.6 % of the loop's size.
+  - Where the edge can't be held, the patch is as before, with the new warning `modeling.patch-tangent-face` naming the
+    edge. No loop made before was refused.
+  - Plates don't hold such an edge: they pass it over, with the warning.
+  - Loops with two such edges take longer: raised ones between a U's walls 1.2 to 1.6 times at the median and 5.4 at
+    worst, flat ones 2.5 times (4 to 11 ms). Loops with one take as long as before at the median, 2.4 times at worst.
