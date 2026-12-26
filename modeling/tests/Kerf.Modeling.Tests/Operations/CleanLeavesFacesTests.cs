@@ -25,14 +25,20 @@ public class CleanLeavesFacesTests
         Assert.Contains(cleaned.Warnings, w => w.Code == HealingDiagnostics.SimplifyFailed);
     }
 
-    // It came back invalid with the right volume, without a word
+    // The cut lost a crossing (volume 5571) until lane BUX (decision 84802), and its clean-up came back invalid, without a word.
+    // The right one's two pieces of the bar's side merge, with nothing to say
     [Fact]
     public void AnOvalBarLessATiltedRing()
     {
         Part bar = Extrude(new Ellipse(15, 10), 12).Value;
         Shape ring = Kerf.Topology.Solid.Torus(10, 2, new Frame3D(new Point3D(4.5, 0.25, 6), new Direction3D(1, 0.5, 0.2), new Direction3D(-0.4599, 0.8833, 0.0914))).Value.Shape;
         var made = new Part(BooleanOperations.Cut([bar.Solids()[0]], [ring], AsMade).Value.Shape.AllSolids()[0]);
-        IsKept(made, made.Clean());
+        Assert.Equal(5428.65174, made.Volume, 4);
+        Part cleaned = made.Clean();
+        Assert.True(cleaned.Shape.Validate().IsValid);
+        Assert.Equal(made.Volume, cleaned.Volume, 4);
+        Assert.Equal((8, 7), (made.Faces().Count(), cleaned.Faces().Count()));
+        Assert.Empty(cleaned.Warnings);
     }
 
     // Three quarters of a ring across its seam: merged, its faces didn't close
